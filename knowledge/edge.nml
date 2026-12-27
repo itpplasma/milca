@@ -403,14 +403,23 @@
     source = 'pedestal_pressure', 'poloidal_field', 'mu0', exponent = 1.0, -2.0, 1.0, coefficient = 2, dimensional = T, link = 'definition',
     evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'MHD', limit = 'nothing: definition', default = T /
 &relation name = 'ed_ped_width_kbm', target = 'pedestal_width', label = 'width at the kinetic ballooning limit', kind = 'power',
-    source = 'pedestal_beta_poloidal', exponent = 0.5, coefficient = 0.076, link = 'constraint', evidence = 'derived', accuracy = 'C',
-    configuration = 'tokamak', range_of = 'pedestal_beta_poloidal', range_lo = 0.05, range_hi = 0.6,
+    source = 'pedestal_beta_poloidal', exponent = 0.5, coefficient = 0.076, link = 'constraint', evidence = 'derived',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'pedestal_beta_poloidal', range_lo = 0.05, range_hi = 0.6,
     valid = 'conventional aspect ratio, type I modes', model = 'MHD', codes = 'EPED',
     limit = 'theory: other modes and neutrals also set the gradient',
-    contradiction = 'wider in spherical tokamaks and at high gas puff on JET with a metal wall', shared = 'pedestal', default = T /
+    contradiction = 'coefficient 0.06 to 0.13 in JET with a metal wall and in TCV, 0.1 in AUG and JT-60U, exponent 1 in NSTX',
+    shared = 'pedestal', default = T /
 &claim supports = 'ed_ped_width_kbm', stance = 'supports', reference = '10.1088/0029-5515/51/10/103016', read = 'F', kind = 'experiment',
     devices = 'DIII-D', points = 17, design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 0.93,
     text = 'EPED1 width 0.93 +- 0.15 of the measurement in 17 discharges. Calculated coefficient 0.084 +- 0.010 over 16 equilibria, 0.076 kept for historical reasons' /
+&claim supports = 'ed_ped_width_kbm', stance = 'supports', reference = '10.1063/1.3122146', read = 'F', kind = 'database',
+    devices = 'DIII-D', points = 4122, design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    text = 'fit of the coefficient 0.076 to 4122 time slices of DIII-D with significant scatter' /
+&claim supports = 'ed_ped_width_kbm', stance = 'contradicts', reference = '10.1088/1741-4326/abb79e', read = 'F',
+    kind = 'database', devices = 'AUG, C-Mod, JET, JT-60U, NSTX, TCV', design = 'observation', errors = 'none',
+    test = 'comparison', independent = T, deviation = 1.7,
+    text = 'coefficient 0.06 to 0.13 in JET with a metal wall and in TCV, 0.084 in C-Mod, 0.1 in AUG and JT-60U, exponent 1 in NSTX'
+    /
 &relation name = 'ed_ped_peeling', target = 'pedestal_beta_poloidal', label = 'peeling-ballooning limit at given width', kind = 'power',
     source = 'pedestal_width', exponent = 0.75, coefficient = 2.7, link = 'constraint', evidence = 'derived', accuracy = 'D',
     configuration = 'tokamak',
@@ -431,6 +440,10 @@
 &claim supports = 'ed_ped_height', stance = 'limits', reference = '10.1088/1741-4326/ac3293', read = 'F', kind = 'database',
     devices = 'AUG, JET, TCV', design = 'observation', errors = 'none', test = 'comparison', independent = T,
     text = 'the pedestal density has to be given and the separatrix density is set to a quarter of it, both with strong influence on the stability limit' /
+&claim supports = 'ed_ped_height', stance = 'supports', reference = '10.1088/1741-4326/abb79e', read = 'F', kind = 'database',
+    devices = 'JET', design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.2,
+    text = 'JET with a metal wall: height within 20 percent on average, as too narrow a width and too steep a gradient partly cancel, larger deviations occur'
+    /
 &relation name = 'ed_ped_energy', target = 'pedestal_energy', label = 'thermal energy at the pedestal pressure', kind = 'power',
     source = 'pedestal_pressure', 'volume', exponent = 1.0, 1.0, coefficient = 1.5, dimensional = T, link = 'definition', evidence = 'definition',
     accuracy = '0', configuration = 'tokamak', model = 'MHD', limit = 'nothing: definition', default = T /
@@ -521,6 +534,10 @@
 &claim supports = 'ed_width_eich', stance = 'contradicts', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'benchmark', devices = 'ITER',
     design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 6.0,
     text = 'two codes that reproduce present devices predict a sixfold width for ITER at 15 MA, and the law again at 5 MA. The codes name different causes, so the prediction is not confirmed' /
+&claim supports = 'ed_width_eich', stance = 'contradicts', reference = '10.1088/1741-4326/aa7efb', read = 'F',
+    kind = 'benchmark', devices = 'ITER', design = 'none', errors = 'none', test = 'comparison', independent = T,
+    deviation = 6.0,
+    text = 'kinetic code that agrees with the regression for C-Mod gives 5.9 mm for ITER at 15 MA against less than 1 mm' /
 &relation name = 'ed_width_eich_2013', target = 'power_width', label = 'regression of ASDEX Upgrade and JET', kind = 'power',
     source = 'magnetic_field', 'safety_factor', exponent = -0.7, 1.2, coefficient = 0.9, link = 'correlation', evidence = 'empirical',
     accuracy = 'C', configuration = 'tokamak', range_of = 'major_radius', range_lo = 1.65, range_hi = 2.96,
@@ -626,8 +643,10 @@
     coefficient = 0.5, link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both',
     valid = 'sound speed at the target, equal temperatures', model = 'EDGE', limit = 'inputs: loss of momentum to neutrals',
     derivation = 'ed_two_point_density', default = T /
-&claim supports = 'ed_two_point_density', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
-    text = 'without losses the target density rises as the cube of the upstream density' /
+&claim supports = 'ed_two_point_density', stance = 'supports', reference = '10.1201/9780367801489', read = 'F', kind = 'review',
+    errors = 'none', test = 'none',
+    text = 'eq. 5.4 and 5.12 of the two-point model: twice the target pressure equals the upstream pressure, target density rises as the cube of the upstream density'
+    /
 &relation name = 'ed_momentum_loss', target = 'momentum_fraction', label = 'loss of momentum to neutrals', kind = 'function',
     source = 'target_temperature', exponent = 0.295, coefficient = 0.72969, formula = '1.3*(1-exp(-target_temperature/1.8))**1.6', link = 'causal',
     evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', range_of = 'target_temperature', range_lo = 0.5, range_hi = 100,
@@ -639,22 +658,24 @@
     exponent = 0.5, -0.5, coefficient = 13841.0, link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both',
     valid = 'equal temperatures, isothermal flow', model = 'EDGE', codes = 'PIC codes', limit = 'theory: kinetic closure of the ion temperature',
     derivation = 'ed_sound_speed', default = T /
-&claim supports = 'ed_sound_speed', stance = 'supports', read = 'K', kind = 'proof', errors = 'none', test = 'none',
-    text = 'minimum speed of ions into a stationary sheath' /
+&claim supports = 'ed_sound_speed', stance = 'supports', reference = '10.1201/9780367801489', read = 'F', kind = 'proof',
+    errors = 'none', test = 'none',
+    text = 'eq. 5.4 and the derivation of the Bohm criterion: speed of ions at the entrance of the sheath' /
 &relation name = 'ed_floating_potential', target = 'floating_potential', label = 'drop of a floating sheath', kind = 'function', source = 'ion_mass',
     exponent = 0.176, coefficient = 2.5128, formula = '0.5*log(ion_mass*proton_mass/(4*pi*electron_mass))', link = 'constraint',
     evidence = 'derived', accuracy = 'C', configuration = 'both',
     valid = 'equal temperatures, no secondary emission, no net current. Coefficient and exponent for deuterium', model = 'EDGE',
     limit = 'theory: secondary electrons lower it', derivation = 'ed_floating_potential', default = T /
-&claim supports = 'ed_floating_potential', stance = 'supports', read = 'K', kind = 'proof', errors = 'none', test = 'none',
-    text = 'equality of ion flux at the sound speed and electron flux of a Maxwellian over the barrier' /
+&claim supports = 'ed_floating_potential', stance = 'supports', reference = '10.1201/9780367801489', read = 'F', kind = 'proof',
+    errors = 'none', test = 'none', text = 'eq. 2.60: 0.5 ln(2 pi m_e/m_i (1 + T_i/T_e))' /
 &relation name = 'ed_sheath_transmission', target = 'sheath_transmission', label = 'energy per ion that reaches the wall', kind = 'function',
     source = 'floating_potential', exponent = 0.387, coefficient = 4.9007, formula = '4.5+floating_potential', link = 'causal', evidence = 'derived',
     accuracy = 'C', configuration = 'both', valid = '2 for electrons, 2.5 for ions at equal temperature, no secondary emission', model = 'EDGE',
     limit = 'experiment: 5 to 9 from probes and thermography, partly below the theory',
     contradiction = 'values below 5 from probes in several tokamaks', default = T, curvature = 0.119, about = 2.84 /
-&claim supports = 'ed_sheath_transmission', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
-    text = '7 to 8 in deuterium, usual input of divertor codes' /
+&claim supports = 'ed_sheath_transmission', stance = 'supports', reference = '10.1201/9780367801489', read = 'F',
+    kind = 'review', errors = 'none', test = 'none',
+    text = 'eq. 2.89 to 2.95: electrons 5.5, ions 2, sum 7 to 8 at equal temperatures' /
 &relation name = 'ed_target_particle_flux', target = 'target_particle_flux', label = 'flux at the sound speed', kind = 'power',
     source = 'target_density', 'sheath_speed', exponent = 1.0, 1.0, coefficient = 1, dimensional = T, link = 'definition', evidence = 'definition',
     accuracy = '0', configuration = 'both', model = 'EDGE', limit = 'nothing: definition', default = T /
@@ -669,7 +690,8 @@
     exponent = 1.0, coefficient = 5, link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both',
     valid = 'ion charge 1: 2 T from the flow and 3 T from the sheath. For charge Z the factor is 2+3Z', model = 'EDGE',
     limit = 'theory: spread of the energy and collisions in the magnetic sheath', default = T /
-&claim supports = 'ed_impact_energy', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none', text = '2 T_i + 3 Z T_e' /
+&claim supports = 'ed_impact_energy', stance = 'supports', reference = '10.1201/9780367801489', read = 'F', kind = 'review',
+    errors = 'none', test = 'none', text = 'eq. 2.93: 2 T_i + 3 T_e for charge 1' /
 &relation name = 'ed_diffusive_width', target = 'far_sol_width', label = 'diffusion against loss along the field', kind = 'power',
     source = 'sol_diffusivity', 'connection_length', 'sol_sound_speed', exponent = 0.5, 0.5, -0.5, coefficient = 1000.0, link = 'causal',
     evidence = 'derived', accuracy = 'D', configuration = 'both', valid = 'no ionisation in the layer, density decay', model = 'EDGE',
@@ -699,14 +721,18 @@
     evidence = 'derived', accuracy = 'D', configuration = 'tokamak',
     valid = 'curvature of one sign as in a tokamak, filament smaller than the critical size, or detached from the sheath', model = 'EDGE',
     limit = 'theory: isolated filament without background', default = T /
-&claim supports = 'ed_blob_inertial', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
-    text = 'measured speeds of filaments lie between both limits, scatter about a factor 3' /
+&claim supports = 'ed_blob_inertial', stance = 'supports', reference = '10.1007/978-3-030-49594-7', read = 'F', kind = 'review',
+    errors = 'none', test = 'none',
+    text = 'p. 198 to 199: speed up to sqrt(2 (T_e + T_i)/M delta/R) at a density ratio of 1, about 1 km/s. Data support both limits'
+    /
 &relation name = 'ed_blob_critical', target = 'blob_size', label = 'size of the most stable filament', kind = 'power',
     source = 'connection_length', 'sol_gyroradius', 'major_radius', exponent = 0.4, 0.8, -0.2, coefficient = 1.1487, dimensional = T,
     link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', valid = 'equal speeds of both limits', model = 'EDGE',
     limit = 'theory: isolated filament without background', derivation = 'ed_blob_critical', default = T /
-&claim supports = 'ed_blob_critical', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
-    text = 'observed radii of 0.5 to 2 cm agree in order of magnitude' /
+&claim supports = 'ed_blob_critical', stance = 'supports', reference = '10.1103/physrevlett.115.215002', read = 'F',
+    kind = 'experiment', errors = 'none', test = 'comparison', devices = 'AUG',
+    text = 'speed changes from delta^0.5 to delta^-2 at a divertor collisionality of 1, critical size about 15 gyroradii. Coefficient not tested'
+    /
 &relation name = 'ed_sep_from_pressure', target = 'separatrix_density', label = 'separatrix density from the neutral pressure in the divertor',
     kind = 'power', source = 'divertor_pressure', exponent = 0.31, coefficient = 2.65e+19, link = 'correlation', evidence = 'empirical',
     accuracy = 'C', configuration = 'tokamak', range_of = 'divertor_pressure', range_lo = 0.3, range_hi = 10, valid = 'ASDEX Upgrade H-modes',
@@ -768,8 +794,10 @@
     source = 'impurity_charge', 'divertor_pressure', 'ionisation_ratio', exponent = -0.5, -0.4, -5.8, coefficient = 41, link = 'correlation',
     evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', range_of = 'divertor_pressure', range_lo = 0.5, range_hi = 8,
     valid = 'ASDEX Upgrade, H-mode', model = 'EMP', limit = 'experiment: one device', default = T /
-&claim supports = 'ed_enrichment', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
-    text = 'fit on ASDEX Upgrade as quoted in a power plant study, which finds 1 for argon and needs 6' /
+&claim supports = 'ed_enrichment', stance = 'supports', reference = '10.1088/1741-4326/ad3139', read = 'F', kind = 'database',
+    errors = 'statistical', test = 'none', devices = 'AUG', points = 45, deviation = 2.0, independent = F,
+    text = 'fig. 8: fit to nitrogen, neon, argon and krypton in 33 discharges, prediction within a factor 2, helium does not follow it'
+    /
 &relation name = 'ed_cooling_tungsten', target = 'cooling_factor', label = 'tungsten in a burning core', kind = 'power',
     source = 'electron_temperature', exponent = 0.0, coefficient = 5e-32, link = 'causal', evidence = 'empirical', accuracy = 'C',
     configuration = 'both', range_of = 'electron_temperature', range_lo = 10, range_hi = 20,
@@ -810,8 +838,10 @@
     formula = 'surface_binding_energy*(1+5.7*mass_ratio_projectile)*(1+mass_ratio_projectile)**2/(4*mass_ratio_projectile)', link = 'causal',
     evidence = 'empirical', accuracy = 'C', configuration = 'both', valid = 'mass ratio below 0.2. Exponent at 0.011, deuterium on tungsten: 217 eV',
     model = 'AN', limit = 'experiment: clean surfaces, normal incidence', default = T /
-&claim supports = 'ed_sputter_threshold', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
-    text = 'about 220 eV for deuterium on tungsten and 30 to 45 eV for light impurities and argon' /
+&claim supports = 'ed_sputter_threshold', stance = 'supports', reference = '10.1201/9780367801489', read = 'F',
+    kind = 'database', errors = 'none', test = 'none',
+    text = 'eq. 3.6 to 3.8, another form of the law: 216 eV for deuterium and 42 eV for oxygen on tungsten, 217 and 45 eV here'
+    /
 &relation name = 'ed_sputter_argon', target = 'sputter_yield', label = 'argon on tungsten at 10 eV', kind = 'power', source = 'impact_energy',
     exponent = 1.5, coefficient = 0.00010835, link = 'causal', evidence = 'empirical', accuracy = 'D', configuration = 'both',
     range_of = 'impact_energy', range_lo = 80, range_hi = 300,
@@ -854,8 +884,8 @@
     source = 'particle_confinement_time', 'unrecycled_fraction', exponent = 1.0, -1.0, coefficient = 1, link = 'definition', evidence = 'derived',
     accuracy = 'D', configuration = 'both', valid = 'recycled ions reach the core as well as the first ones', model = 'ZD',
     limit = 'inputs: recycling is close to 1 and drifts with the wall', derivation = 'ed_replacement_time', default = T /
-&claim supports = 'ed_replacement_time', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
-    text = 'the wall decides the density: a change of recycling from 0.98 to 0.99 doubles the time' /
+&claim supports = 'ed_replacement_time', stance = 'supports', reference = '10.1201/9780367801489', read = 'F', kind = 'review',
+    errors = 'none', test = 'none', text = 'eq. 27.1 to 27.3: particle time over one minus recycling' /
 
 ! Relations: walls and transients
 &relation name = 'ed_radiation_wall', target = 'radiation_wall_load', label = 'radiation on the first wall', kind = 'power',
@@ -1080,3 +1110,15 @@
 &reference doi = '10.48550/arXiv.2109.15189', short = 'Alonso 2022', title = 'Physics design point of high-field stellarator reactors' /
 &reference doi = '10.1088/1741-4326/aace92', short = 'Knolker 2018',
     title = 'Investigation of the role of pedestal pressure and collisionality on type-I ELM divertor heat loads in DIII-D' /
+&reference doi = '10.1201/9780367801489', short = 'Stangeby 2000', title = 'The Plasma Boundary of Magnetic Fusion Devices' /
+&reference doi = '10.1007/978-3-030-49594-7', short = 'Krasheninnikov 2020', title = 'On the Edge of Magnetic Fusion Devices' /
+&reference doi = '10.1103/physrevlett.115.215002', short = 'Carralero 2015',
+    title = 'Experimental validation of a filament transport model in turbulent magnetized plasmas' /
+&reference doi = '10.1088/1741-4326/ad3139', short = 'Kallenbach 2024',
+    title = 'Divertor enrichment of recycling impurity species (He, N2, Ne, Ar, Kr) in ASDEX Upgrade H-modes' /
+&reference doi = '10.1063/1.3122146', short = 'Snyder 2009',
+    title = 'Development and validation of a predictive model for the pedestal height' /
+&reference doi = '10.1088/1741-4326/abb79e', short = 'Frassinetti 2021',
+    title = 'Pedestal structure, stability and scalings in JET-ILW: the EUROfusion JET-ILW pedestal database' /
+&reference doi = '10.1088/1741-4326/aa7efb', short = 'Chang 2017',
+    title = 'Gyrokinetic projection of the divertor heat-flux width from present tokamaks to ITER' /

@@ -287,21 +287,23 @@
     valid = 'mean free path shorter than q R, classical part 1/q^2 smaller. Optimised stellarators reduce it by the ratio of parallel to perpendicular current',
     model = 'NEO', codes = 'NEO, SFINCS', limit = 'inputs: only the edge of cold plasmas is in this regime, where sources and neutrals matter',
     derivation = 'nc_chi_i_ps' /
-&relation name = 'nc_chi_e_banana', target = 'nc_electron_heat_diffusivity', label = 'electrons in the banana regime', kind = 'power',
-    source = 'safety_factor', 'electron_gyroradius', 'electron_collision_time', 'local_epsilon', exponent = 2, 2, -1, -1.5, coefficient = 1.5,
-    dimensional = T, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak', range_of = 'electron_collisionality',
-    range_lo = 0, range_hi = 0.3, valid = 'same random walk as ions, coefficient known to a factor 1.5', model = 'NEO', codes = 'NEO, NCLASS',
+&relation name = 'nc_chi_e_banana', target = 'nc_electron_heat_diffusivity', label = 'electrons in the banana regime',
+    kind = 'power', source = 'safety_factor', 'electron_gyroradius', 'electron_collision_time', 'local_epsilon', exponent = 2,
+    2, -1, -1.5, coefficient = 1.81, dimensional = T, link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'tokamak', range_of = 'electron_collisionality', range_lo = 0, range_hi = 0.3,
+    valid = 'flat density. With a density gradient that stops the particle flux 1.23', model = 'NEO', codes = 'NEO, NCLASS',
     limit = 'theory: irrelevant for measured electron losses, which are turbulent', default = T /
-&relation name = 'nc_d_banana', target = 'nc_particle_diffusivity', label = 'ambipolar particle diffusion, banana regime', kind = 'power',
-    source = 'safety_factor', 'electron_gyroradius', 'electron_collision_time', 'local_epsilon', exponent = 2, 2, -1, -1.5, coefficient = 1.1,
-    dimensional = T, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak', range_of = 'electron_collisionality',
-    range_lo = 0, range_hi = 0.3, valid = 'equal temperatures of electrons and ions', model = 'NEO', codes = 'NEO, NCLASS',
+&relation name = 'nc_d_banana', target = 'nc_particle_diffusivity', label = 'ambipolar particle diffusion, banana regime',
+    kind = 'power', source = 'safety_factor', 'electron_gyroradius', 'electron_collision_time', 'local_epsilon', exponent = 2,
+    2, -1, -1.5, coefficient = 2.24, dimensional = T, link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'tokamak', range_of = 'electron_collisionality', range_lo = 0, range_hi = 0.3,
+    valid = 'equal temperatures of electrons and ions', model = 'NEO', codes = 'NEO, NCLASS',
     limit = 'experiment: hidden below turbulent diffusion', default = T /
-&relation name = 'nc_d_ps', target = 'nc_particle_diffusivity', label = 'ambipolar particle diffusion, Pfirsch-Schluter regime', kind = 'power',
-    source = 'safety_factor', 'electron_gyroradius', 'electron_collision_time', exponent = 2, 2, -1, coefficient = 1.02, dimensional = T,
-    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', range_of = 'electron_collisionality', range_lo = 20,
-    range_hi = 1000, valid = 'equal temperatures, effective charge 1', model = 'NEO', codes = 'NEO', limit = 'experiment: edge only',
-    derivation = 'nc_d_ps' /
+&relation name = 'nc_d_ps', target = 'nc_particle_diffusivity', label = 'ambipolar particle diffusion, Pfirsch-Schluter regime',
+    kind = 'power', source = 'safety_factor', 'electron_gyroradius', 'electron_collision_time', exponent = 2, 2, -1,
+    coefficient = 1.34, dimensional = T, link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'electron_collisionality', range_lo = 20, range_hi = 1000, valid = 'equal temperatures, effective charge 1',
+    model = 'NEO', codes = 'NEO', limit = 'experiment: edge only', derivation = 'nc_d_ps' /
 &relation name = 'nc_anomaly', target = 'heat_diffusivity', label = 'measured transport as a multiple of the neoclassical one', kind = 'power',
     source = 'nc_ion_heat_diffusivity', 'anomaly_factor', exponent = 1, 1, coefficient = 1, dimensional = T, link = 'definition',
     evidence = 'definition', accuracy = '0', configuration = 'both', model = 'TR',
@@ -583,28 +585,34 @@
     contradiction = 'kinetic calculations with their electric field differ substantially from the quasilinear value', shared = 'plasma_response' /
 
 ! Claims: collisions and resistivity
-&claim supports = 'nc_coulomb_logarithm', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook formula, a change of the cut-off by a factor 2 changes the logarithm by 4 %' /
+&claim supports = 'nc_coulomb_logarithm', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'sect. 14.5: 15.2 - 0.5 ln(n/1e20) + ln T_e in m^-3 and keV, the same constant' /
 &claim supports = 'nc_electron_collision_time', stance = 'supports', reference = '10.1063/1.1528612', read = 'A', kind = 'experiment',
     design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.3,
     text = 'transverse resistivity of a laboratory plasma within 30 % of classical theory' /
-&claim supports = 'nc_ion_collision_time', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook definition by Braginskii' /
-&claim supports = 'nc_equipartition', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook energy exchange' /
-&claim supports = 'nc_bounce_frequency', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook guiding-centre motion' /
+&claim supports = 'nc_ion_collision_time', stance = 'supports', reference = 'https://openlibrary.org/isbn/0521807980',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'eq. 1.5: tau_ii times sqrt(2), as defined by Braginskii' /
+&claim supports = 'nc_equipartition', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'eq. 4.6.23 and sect. 14.6: m_i/(2 m_e) electron collision times, equal within 1 percent' /
+&claim supports = 'nc_bounce_frequency', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'sect. 3.12: v (r/2R)^0.5/(q R) for deeply trapped particles, the same coefficient' /
 &claim supports = 'nc_drift_speed', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
     independent = T, deviation = 0, text = 'textbook guiding-centre motion' /
 &claim supports = 'nc_precession_frequency', stance = 'supports', reference = '10.1063/1.4961084', read = 'F', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'two codes agree, the magnetic shear term matters for the resonances' /
-&claim supports = 'nc_trapped_fraction', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook expansion' /
+&claim supports = 'nc_trapped_fraction', stance = 'supports', reference = 'https://openlibrary.org/isbn/0521807980', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = '1.46 eps^0.5 confirmed, the next term of the expansion is not given' /
 &claim supports = 'nc_trapped_fraction_outboard', stance = 'supports', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none',
     independent = T, deviation = 0, text = 'follows from conservation of energy and magnetic moment' /
-&claim supports = 'nc_banana_width', stance = 'supports', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'follows from conservation of the canonical momentum' /
+&claim supports = 'nc_banana_width', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'proof', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'eq. 3.12.10: half-width is the gyroradius of the parallel speed in the poloidal field' /
 &claim supports = 'nc_banana_width', stance = 'supports', reference = '10.1063/5.0022117', read = 'F', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'orbits computed with GORILLA keep the canonical momentum in axisymmetry' /
@@ -636,16 +644,25 @@
 &claim supports = 'nc_chi_i_banana', stance = 'contradicts', reference = '10.1063/1.1499952', read = 'F', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'with the full orbits the ion heat conductivity near the axis is below the local value' /
-&claim supports = 'nc_chi_i_plateau', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook regime, coefficient derived here' /
-&claim supports = 'nc_chi_i_ps', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
-    deviation = 0, text = 'textbook regime, coefficient derived here from the parallel heat conductivity of Braginskii' /
-&claim supports = 'nc_chi_e_banana', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook regime, measured electron losses are ten to a hundred times larger' /
-&claim supports = 'nc_d_banana', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
-    deviation = 0, text = 'textbook regime' /
-&claim supports = 'nc_d_ps', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
-    deviation = 0, text = 'textbook regime' /
+&claim supports = 'nc_chi_i_banana', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.03,
+    text = 'eq. 4.6.26: coefficient 0.68, also 0.675 in Helander and Sigmar eq. 11.32, against 0.66 here' /
+&claim supports = 'nc_chi_i_plateau', stance = 'supports', reference = 'https://openlibrary.org/isbn/0521807980', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'eq. 10.11: coefficient 3 sqrt(pi)/4' /
+&claim supports = 'nc_chi_i_ps', stance = 'supports', reference = 'https://openlibrary.org/isbn/0521807980', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'chapter 9: classical value times 1.6 q^2' /
+&claim supports = 'nc_chi_e_banana', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'eq. 4.6.25: 1.81 without density gradient, 1.83 in Helander and Sigmar eq. 11.46, 1.23 without particle flux' /
+&claim supports = 'nc_d_banana', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'eq. 4.6.24: 1.12 (1 + T_i/T_e), 2.23 at equal temperatures in Helander and Sigmar eq. 11.43' /
+&claim supports = 'nc_d_ps', stance = 'supports', reference = 'https://openlibrary.org/isbn/0521807980', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0.985,
+    text = 'eq. 9.21: 1.32 at equal temperatures, resistivity 0.66 without parallel heat flow, 1.34 here from the coefficients of Braginskii'
+    /
 &claim supports = 'nc_confinement_limit', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
     independent = T, deviation = 0, text = 'solution of the diffusion equation in a cylinder' /
 
@@ -683,14 +700,16 @@
 &claim supports = 'nc_bootstrap_coefficient', stance = 'supports', reference = '10.1063/5.0012664', read = 'A', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'comparison', independent = F, deviation = 0,
     text = 'fitted to the drift-kinetic code NEO over collisionality, trapped fraction and effective charge' /
-&claim supports = 'nc_bootstrap_coefficient', stance = 'limits', reference = '10.1063/1.4736953', read = 'A', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'global code: older formula valid for collisionless edge electrons except at the separatrix, clearly too high at high collisionality and normal aspect ratio, too low near aspect ratio 1' /
+&claim supports = 'nc_bootstrap_coefficient', stance = 'limits', reference = '10.1063/1.4736953', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'global code: formula of Sauter agrees for collisionless edge electrons except at the separatrix, is clearly too high at high collisionality and normal aspect ratio, too low near aspect ratio 1'
+    /
 &claim supports = 'nc_bootstrap_density', stance = 'supports', reference = '10.1088/0741-3335/37/11/003', read = 'A', kind = 'review',
     devices = 'several tokamaks', design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'bootstrap current of tokamaks agrees with theory' /
-&claim supports = 'nc_bootstrap_fraction', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'rule of systems codes' /
+&claim supports = 'nc_bootstrap_fraction', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0.67,
+    text = 'sect. 4.9: constant typically about 1/3, 0.5 here' /
 &claim supports = 'nc_bootstrap_qs', stance = 'supports', reference = '10.1063/5.0098166', read = 'F', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'tokamak formula in quasisymmetric fields against a drift-kinetic code, equilibria made consistent' /
@@ -850,25 +869,31 @@
 &claim supports = 'nc_impurity_stellarator', stance = 'contradicts', reference = '10.1088/1741-4326/ac0e72', read = 'F', kind = 'benchmark',
     devices = 'LHD', points = 1, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'a global calculation finds a field that changes its sign with the radius and an outward carbon flux at inward field, as observed, still a factor 2 to 3 from the balance with turbulence. The local calculation has inward field at nearly all radii' /
-&claim supports = 'nc_impurity_stellarator', stance = 'contradicts', reference = '10.1063/1.3111097', read = 'A', kind = 'experiment',
-    devices = 'LHD', design = 'observation', errors = 'none', test = 'none', independent = T, deviation = 0,
-    text = 'carbon falls to 0.1 to 0.3 % of the plasma density in the core, outward convection of 1 m/s where the theory gives an inward one' /
-&claim supports = 'nc_impurity_stellarator', stance = 'limits', reference = '10.1017/s0022377820000574', read = 'A', kind = 'benchmark',
-    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'temperature screening returns close to quasisymmetry' /
+&claim supports = 'nc_impurity_stellarator', stance = 'contradicts', reference = '10.1063/1.3111097', read = 'F',
+    kind = 'experiment', devices = 'LHD', design = 'observation', errors = 'none', test = 'none', independent = T,
+    deviation = 0,
+    text = 'carbon falls to 0.1 to 0.3 % of the plasma density in the core, outward convection where the theory gives an inward one'
+    /
+&claim supports = 'nc_impurity_stellarator', stance = 'limits', reference = '10.1017/s0022377820000574', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'no temperature screening at low collisionality for real deviations from quasisymmetry, impurity flux mostly below 10 % of the turbulent estimate'
+    /
 
 ! Claims: fast ions
 &claim supports = 'nc_fast_orbit_width', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
     independent = T, deviation = 0, text = 'same derivation as for thermal ions' /
-&claim supports = 'nc_critical_energy', stance = 'supports', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'textbook formula by Stix' /
+&claim supports = 'nc_critical_energy', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'eq. 5.4.9: 14.8 T_e A_b/A_i^(2/3)' /
 &claim supports = 'nc_slowing_down_time', stance = 'supports', reference = '10.1088/1741-4326/ac0771', read = 'F', kind = 'experiment',
     devices = 'W7-X', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'decay of the diamagnetic energy after beam pulses compared with calculated slowing down' /
-&claim supports = 'nc_thermalisation_time', stance = 'supports', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none',
-    independent = T, deviation = 0, text = 'solution of the friction equation' /
-&claim supports = 'nc_ripple_well', stance = 'supports', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none', independent = T,
-    deviation = 0, text = 'geometry of the field' /
+&claim supports = 'nc_thermalisation_time', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'proof', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'sect. 5.4: tau_s/3 ln(1 + (E/E_c)^1.5)' /
+&claim supports = 'nc_ripple_well', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'proof', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'sect. 4.11: wells vanish where eps |sin theta|/(N q delta) exceeds 1' /
 &claim supports = 'nc_stochastic_ripple', stance = 'supports', reference = '10.1088/0029-5515/35/12/i11', read = 'A', kind = 'benchmark',
     devices = 'TFTR', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
     text = 'simple stochastic domain, adjusted to orbit calculations, predicts 6 to 10 % collisional loss of alpha particles' /
@@ -877,9 +902,9 @@
     text = 'measured variation of the loss with q(r) not explained by the orbit code, probably because the limiter shadows the detector' /
 &claim supports = 'nc_ripple_loss', stance = 'supports', reference = '10.1088/0029-5515/35/12/i11', read = 'A', kind = 'benchmark', devices = 'TFTR',
     design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0, text = 'losses rise beyond the threshold' /
-&claim supports = 'nc_gamma_c_loss', stance = 'supports', reference = '10.1088/1741-4326/ac2991', read = 'A', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'best of nine configurations have low values and lose less than 3 % of the energy with collisions' /
+&claim supports = 'nc_gamma_c_loss', stance = 'supports', reference = '10.1088/1741-4326/ac2991', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'configurations with low values and good quasisymmetry lose less than 3 % of the energy with collisions' /
 &claim supports = 'nc_gamma_c_loss', stance = 'limits', reference = '10.1088/1741-4326/ac2994', read = 'F', kind = 'benchmark', devices = 'W7-X',
     points = 24, design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'not usable for quantitative prediction of prompt losses, another classification correlates better with full orbits' /
@@ -891,8 +916,8 @@
     independent = T, deviation = 0, text = 'order of magnitude, no source gives a law' /
 &claim supports = 'nc_nonlocal_correction', stance = 'supports', reference = '10.1063/1.1499952', read = 'F', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'comparison', independent = T, deviation = 0, text = 'potato orbits lower the ion heat conductivity around the axis' /
-&claim supports = 'nc_nonlocal_correction', stance = 'supports', reference = '10.1088/1361-6587/aa7e5c', read = 'A', kind = 'benchmark',
-    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+&claim supports = 'nc_nonlocal_correction', stance = 'supports', reference = '10.1088/1361-6587/aa7e5c', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'global calculation of a pedestal: lower peak of the ion heat flux, shifted outward, stronger with heavier ions' /
 &claim supports = 'nc_nonlocal_correction', stance = 'contradicts', reference = '10.1063/1.1322560', read = 'A', kind = 'proof', design = 'none',
     errors = 'none', test = 'none', independent = T, deviation = 0,
@@ -936,9 +961,10 @@
 &claim supports = 'NEO', stance = 'limits', reference = '10.1088/1741-4326/ad2d3b', read = 'F', kind = 'benchmark', devices = 'W7-X', design = 'none',
     errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'local theory leaves the root open, the transition can lie outside the region with two local solutions, and in some cases only the global calculation decides whether it exists' /
-&claim supports = 'NEO', stance = 'limits', reference = '10.1063/1.4923434', read = 'A', kind = 'benchmark', design = 'none', errors = 'none',
-    test = 'comparison', independent = T, deviation = 0,
-    text = 'peak of the local fluxes at vanishing electric field is an artefact of the neglected magnetic drift within the surface, negligible in tokamaks' /
+&claim supports = 'NEO', stance = 'limits', reference = '10.1063/1.4923434', read = 'F', kind = 'benchmark', design = 'none',
+    errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'peak of the local fluxes at vanishing electric field is an artefact of the neglected magnetic drift within the surface'
+    /
 &claim supports = 'NEO', stance = 'limits', reference = '10.1063/1.4975611', read = 'A', kind = 'benchmark', devices = 'HSX, LHD, W7-X',
     design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'local models differ at large ExB drift, and at vanishing field without the tangential drift' /
@@ -1001,8 +1027,9 @@
 &claim supports = 'nc_momentum_transport_fit', stance = 'limits', reference = '10.1088/0741-3335/52/10/105007', read = 'F', kind = 'experiment',
     devices = 'JET', points = 1, design = 'intervention', errors = 'none', test = 'comparison', independent = F, deviation = 0,
     text = 'pinch between 0 and 20 m/s at the edge, depending on the functions of the fit' /
-&claim supports = 'nc_no_tangential_drift', stance = 'limits', reference = '10.1063/1.4923434', read = 'A', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'comparison', independent = T, deviation = 0, text = 'peak at vanishing field removed by the tangential drift' /
+&claim supports = 'nc_no_tangential_drift', stance = 'limits', reference = '10.1063/1.4923434', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'peak at vanishing field removed by the tangential drift, which makes the local phase space compressible' /
 &claim supports = 'nc_no_electric_field', stance = 'limits', reference = '10.1088/1741-4326/ac2994', read = 'F', kind = 'benchmark', devices = 'W7-X',
     design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
     text = 'electric field set to zero so that it does not hide the effect of the magnetic drift' /
@@ -1139,3 +1166,5 @@
 &reference doi = '10.1063/1.4869251', short = 'Wang 2014',
     title = 'Theory comparison and numerical benchmarking on neoclassical toroidal viscosity torque' /
 &reference doi = '10.1088/1741-4326/aa7fa4', short = 'Paul 2017', title = 'Rotation and neoclassical ripple transport in ITER' /
+&reference doi = 'https://openlibrary.org/isbn/0521807980', short = 'Helander 2002',
+    title = 'Collisional Transport in Magnetized Plasmas' /

@@ -98,9 +98,14 @@ program neoclassical_derivations
    call check_identity(suite, eng, 'nc_d_ps potential', diff(d, x)/p('q*R') - p('eta*2*q*(2*T*g/B)*cos(th)'))
    a = p('2*q**2*eta*n*2*T*g/B**2')*p('R/r*sin(th)+th+sin(2*th)/2')
    call check_identity(suite, eng, 'nc_d_ps flux average', diff(a, x) - p('n/(B*r)*(1+2*r/R*cos(th))')*diff(d, x))
-   ! The average is 2 q^2 eta n p'/B^2. With eta = 51/100 m/(n e^2 tau) and rho^2 = 2 m T/(e B)^2:
-   a = p('2*q**2*(51/100*m/(n*e**2*tau))*n*2*T/B**2')
-   call check_identity(suite, eng, 'nc_d_ps coefficient', a - p('51/50*q**2*(2*m*T/(e*B)**2)/tau'))
+   ! Braginskii: friction force F = 51/100 m n u/tau + 71/100 n t, heat flow 71/100 n T u - 316/100 n T tau/m t, t = dT/dl.
+   ! The heat cannot leave the flux tube, so the heat flow vanishes and t = 71/316 m u/tau. eta = F/(n e)/(n e u)
+   d = p('71/316*m*u/tau')
+   call check_identity(suite, eng, 'nc_d_ps heat flow', p('71/100*n*T*u') - p('316/100*n*T*tau/m')*d)
+   c = (p('51/100*m*n*u/tau') + p('71/100*n')*d)/p('n*e*n*e*u')
+   ! The average is 2 q^2 eta n p'/B^2. With rho^2 = 2 m T/(e B)^2:
+   a = p('2*q**2*n*2*T/B**2')*c
+   call check_identity(suite, eng, 'nc_d_ps coefficient', a - p('21157/15800*q**2*(2*m*T/(e*B)**2)/tau'))
 
    ! Drift of a trapped particle across the surface before the poloidal rotation reverses it: w = vd/omega_E,
    ! vd = T/(e B R), omega_E = E/(r B), r = eps R
