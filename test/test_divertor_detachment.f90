@@ -191,6 +191,11 @@ contains
         character(2), parameter :: name(5) = [character(2) :: 'C', 'N', 'O', 'Ne', 'Ar']
         type(cooling_t) :: s
         real(dp), parameter :: nucleus(5) = [6.0_dp, 7.0_dp, 8.0_dp, 10.0_dp, 18.0_dp]
+        !> Puetterich et al., Nucl. Fusion 50, 025012 (2010), Table 2: T [eV], L [W m^3], charge
+        real(dp), parameter :: tungsten(3, 6) = reshape([ &
+            100.0_dp, 1.67e-31_dp, 13.47_dp, 500.0_dp, 2.91e-31_dp, 22.81_dp, &
+            2000.0_dp, 4.38e-31_dp, 33.93_dp, 5000.0_dp, 1.87e-31_dp, 46.72_dp, &
+            1.0e4_dp, 1.33e-31_dp, 54.58_dp, 4.0e4_dp, 4.95e-32_dp, 66.83_dp], [3, 6])
         real(dp) :: left, right, a, b, z
         integer :: i, k
         do i = 1, size(name)
@@ -202,6 +207,13 @@ contains
             end do
             call cooling_charge(s, 1e4_dp, 1e19_dp, z, a)
             call close(z, nucleus(i), 0.05_dp, 'fully stripped '//name(i))
+        end do
+        call cooling_species('W', s, status)
+        do i = 1, size(tungsten, 2)
+            call cooling_rate(s, tungsten(1, i), tungsten(1, i), 1e19_dp, left, a, b)
+            call close(left, tungsten(2, i), 0.05_dp, 'cooling factor of tungsten')
+            call cooling_charge(s, tungsten(1, i), 1e19_dp, z, a)
+            call close(z, tungsten(3, i), 0.01_dp, 'mean charge of tungsten')
         end do
         call cooling_species('Xx', s, status)
         call require(status == COOLING_UNKNOWN, 'unknown species refused')

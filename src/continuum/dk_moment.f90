@@ -20,7 +20,7 @@ module milca_dk_moment
     implicit none
     private
     public :: moment_table_t, moment_table, moment_transport
-    public :: moment_collisions_t, moment_collisions, moment_transport_scaled
+    public :: moment_collisions_t, moment_collisions, moment_transport_scaled, moment_classical
     integer, parameter, public :: MOMENT_OK = 0, MOMENT_BAD_INPUT = 1, MOMENT_SINGULAR = 2, &
         MOMENT_OUTSIDE = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -238,12 +238,80 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: electric_rate, geometric
         real(dp), allocatable :: momentum(:, :), nu(:, :)
+        d = 0
+        call scaled_collisions(collisions, species, lnlambda, momentum, nu, status)
+        if (status /= MOMENT_OK) return
+        call solve(table, species, collisions%grid, momentum, nu, collisions%d3, collisions%d4, &
+            collisions%d6, d, status, electric_rate, geometric)
+    end subroutine moment_transport_scaled
+
+    subroutine moment_classical(q, kappa, collisions, species, lnlambda, geometric, d, status)
+        !! Adds the classical flux to d of any solver of the drift-kinetic equation, which does not
+        !! contain it. Arguments as in moment_transport_scaled
+        real(dp), intent(in) :: q, kappa, lnlambda(:, :), geometric
+        type(moment_collisions_t), intent(in) :: collisions
+        type(collop_species_t), intent(in) :: species(:)
+        real(dp), intent(inout) :: d(:, :, :, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: momentum(:, :), nu(:, :)
+        call scaled_collisions(collisions, species, lnlambda, momentum, nu, status)
+        if (status == MOMENT_OK) call add_classical(q, kappa, species, collisions%grid, momentum, &
+            collisions%d4, collisions%d6, geometric, d)
+    end subroutine moment_classical
+
+    pure function drift_force(q, kappa, species, grid) result(force)
+        !! Amplitude of the radial drift at (node, species) for the drives of density, temperature
+        !! and parallel field of every species
+        real(dp), intent(in) :: q, kappa
+        type(collop_species_t), intent(in) :: species(:)
+        type(collop_grid_t), intent(in) :: grid
+        real(dp), allocatable :: force(:, :)
+        integer :: a, k, m, nx
+        nx = grid%n - 1
+        allocate (force(nx*size(species), 3*size(species)), source=0.0_dp)
+        do a = 1, size(species)
+            do k = 1, nx
+                m = (a - 1)*nx + k
+                force(m, 3*a - 2) = -2*species(a)%t/(species(a)%z*collop_qe)*grid%x(k + 1) &
+                    /(collop_vth(species(a))*kappa*q)
+                force(m, 3*a - 1) = force(m, 3*a - 2)*grid%x(k + 1)**2
+            end do
+        end do
+    end function drift_force
+
+    subroutine add_classical(q, kappa, species, grid, momentum, d4, d6, geometric, d)
+        real(dp), intent(in) :: q, kappa, momentum(:, :), d4(:), d6(:), geometric
+        type(collop_species_t), intent(in) :: species(:)
+        type(collop_grid_t), intent(in) :: grid
+        real(dp), intent(inout) :: d(:, :, :, :)
+        real(dp), allocatable :: friction(:, :)
+        integer :: a, c, j, nx
+        nx = size(d4)
+        friction = matmul(momentum, drift_force(q, kappa, species, grid))
+        do c = 1, size(species)
+            do j = 1, 3
+                do a = 1, size(species)
+                    associate (f => 4*species(a)%t/(species(a)%z*collop_qe*sqrt(pi)*kappa*q) &
+                            *geometric/3*friction((a - 1)*nx + 1:a*nx, 3*(c - 1) + j))
+                        d(a, c, 1, j) = d(a, c, 1, j) + dot_product(d4, f)
+                        d(a, c, 2, j) = d(a, c, 2, j) + dot_product(d6, f)
+                    end associate
+                end do
+            end do
+        end do
+    end subroutine add_classical
+
+    subroutine scaled_collisions(collisions, species, lnlambda, momentum, nu, status)
+        type(moment_collisions_t), intent(in) :: collisions
+        type(collop_species_t), intent(in) :: species(:)
+        real(dp), intent(in) :: lnlambda(:, :)
+        real(dp), allocatable, intent(out) :: momentum(:, :), nu(:, :)
+        integer, intent(out) :: status
         real(dp) :: scale
         integer :: ns, nx, a, c, ia, ic
         ns = size(species)
-        d = 0
         status = MOMENT_BAD_INPUT
-        if (size(collisions%mass) /= ns .or. any(shape(d) /= [ns, ns, 3, 3])) return
+        if (size(collisions%mass) /= ns) return
         if (any(abs(species%m/collisions%mass - 1) > 1.0e-12_dp)) return
         if (any(abs(species%t/species(1)%t - 1) > 1.0e-12_dp)) return
         nx = size(collisions%d3)
@@ -264,9 +332,8 @@ contains
                     + scale*collisions%partner(:, :, a, c)
             end do
         end do
-        call solve(table, species, collisions%grid, momentum, nu, collisions%d3, collisions%d4, &
-            collisions%d6, d, status, electric_rate, geometric)
-    end subroutine moment_transport_scaled
+        status = MOMENT_OK
+    end subroutine scaled_collisions
 
     subroutine solve(table, species, grid, momentum, nu, d3, d4, d6, d, status, electric_rate, &
             geometric)
@@ -279,26 +346,22 @@ contains
         real(dp), intent(out) :: d(:, :, :, :)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: electric_rate, geometric
-        real(dp) :: vt(size(species)), tz(size(species)), rate, across, radial, fg
+        real(dp) :: vt(size(species)), tz(size(species)), rate, radial, fg
         real(dp), allocatable :: system(:, :), x(:, :), source(:, :), force(:, :), e(:, :, :)
         integer, allocatable :: pivot(:)
         integer :: ns, nx, nm, a, c, k, m, j, col, info
         ns = size(species); nx = size(d3); nm = nx*ns
-        d = 0; rate = 0; across = 0
+        d = 0; rate = 0
         if (present(electric_rate)) rate = abs(electric_rate)
-        if (present(geometric)) across = geometric
         allocate (e(3, 3, nm), system(2*nm, 2*nm), x(2*nm, 3*ns), source(2*nm, 3*ns), &
-            force(nm, 3*ns), pivot(2*nm))
+            pivot(2*nm))
+        force = drift_force(table%q, table%kappa, species, grid)
         do a = 1, ns
             vt(a) = collop_vth(species(a)); tz(a) = species(a)%t/(species(a)%z*collop_qe)
             do k = 1, nx
                 m = (a - 1)*nx + k
                 call interpolate(table, nu(k, a), rate/(vt(a)*grid%x(k + 1)), e(:, :, m), status)
                 if (status /= MOMENT_OK) return
-                ! Amplitude of the radial drift for the drives of density and temperature
-                force(m, :) = 0
-                force(m, 3*a - 2) = -2*tz(a)*grid%x(k + 1)/(vt(a)*table%kappa*table%q)
-                force(m, 3*a - 1) = force(m, 3*a - 2)*grid%x(k + 1)**2
             end do
         end do
         fg = 0
@@ -344,8 +407,7 @@ contains
                             ! The entry (1, 1) holds nu times the return flow of its own force
                             radial = r(DRIFT, DRIFT)*force(m, col) + r(DRIFT, ALONG)*along_b &
                                 + r(DRIFT, RETURN)*(source(nm + m, col) + nu(k, a)*(x(nm + m, col) &
-                                - fg*r(RETURN, DRIFT)*force(m, col))) &
-                                - across/3*dot_product(momentum(m, :), force(:, col))
+                                - fg*r(RETURN, DRIFT)*force(m, col)))
                             radial = -4*tz(a)/(sqrt(pi)*table%kappa*table%q)*radial
                             d(a, c, 1, j) = d(a, c, 1, j) + d4(k)*radial
                             d(a, c, 2, j) = d(a, c, 2, j) + d6(k)*radial
@@ -356,6 +418,8 @@ contains
                 end do
             end do
         end do
+        if (present(geometric)) call add_classical(table%q, table%kappa, species, grid, momentum, &
+            d4, d6, geometric, d)
         status = MOMENT_OK
     end subroutine solve
 

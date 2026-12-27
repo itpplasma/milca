@@ -39,6 +39,10 @@ python compare.py write w7x 3 35 35 120 w7x35      # case, potential / s in kV, 
 python compare.py read w7x35                       # SFINCS in SI units, needs h5py
 ```
 
+A charge and d ln n/drho after the directory add a trace of tungsten:
+`python compare.py write w7x 3 15 21 32 w7xw 40 -10`. Two gradients separate its D and V
+([results](../../docs/impurity-transport.md#checks)).
+
 SFINCS uses the trajectories of MILCA: electric drift with \(\langle B^2\rangle\), no change of speed or pitch by the electric
 field. It reads a VMEC file only under a name that starts with `wout_`.
 

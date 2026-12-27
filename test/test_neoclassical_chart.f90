@@ -36,7 +36,8 @@ program test_neoclassical_chart
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_chart_surfaces, bootstrap_parallel
     use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
-        neoclassical_surface_t, NEOCLASSICAL_OK
+        neoclassical_surface_t, neoclassical_geometry, NEOCLASSICAL_OK
+    use milca_dk_ambipolar, only: ambipolar_surface_t
     use milca_profile_geometry, only: profile_geometry_t, geometry_chart
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_fluxes, terms
@@ -80,6 +81,8 @@ contains
         tokamak%side = -1
         call solve(tokamak, 1, 0)
         call equal(1e-9_dp, 'other handedness')
+        call classical(tokamak, 1, 0)
+        call classical(helical, n, -1)
         ! One angle along the symmetry, then both
         call solve(helical, n, -1)
         call equal(1e-9_dp, 'helical field with its symmetry')
@@ -96,6 +99,19 @@ contains
         print '(a,es10.2)', 'electric field ', s(1)%parallel/reference%parallel - 1
         if (abs(s(1)%parallel/reference%parallel - 1) > 0.02_dp) error stop 'electric field'
     end subroutine symmetry
+
+    subroutine classical(field, nfp, helicity)
+        ! |grad psi| = |B| in this field, which leaves (B0/(G q))^2 of the tokamak
+        type(boozer_field_t), intent(in) :: field
+        integer, intent(in) :: nfp, helicity
+        type(ambipolar_surface_t) :: at
+        real(dp) :: b0, asymmetry, geometric
+        call neoclassical_geometry(field, nfp, 1.0_dp, rho(1), helicity, options, at, b0, &
+            asymmetry, status, geometric)
+        print '(a, 2es14.6)', 'classical factor ', geometric, (b0*tokamak%iota/tokamak%g)**2
+        if (status /= NEOCLASSICAL_OK) error stop 'geometry'
+        if (abs(geometric*(tokamak%g/(b0*tokamak%iota))**2 - 1) > 1e-10_dp) error stop 'classical'
+    end subroutine classical
 
     subroutine ambipolar()
         ! Without symmetry the electric field that pitch-angle scattering alone finds leaves fluxes that

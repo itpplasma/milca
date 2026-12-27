@@ -5,7 +5,13 @@ module milca_profile_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
-    use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t
+    use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t, &
+        neoclassical_geometry, NEOCLASSICAL_OK
+    use milca_dk_ambipolar, only: ambipolar_surface_t
+    use milca_dk_moment, only: moment_collisions_t
+    use milca_edge_cooling_rate, only: cooling_t, cooling_species, cooling_rate, COOLING_CORONAL
+    use milca_impurity_transport, only: impurity_surface_t, impurity_surface, impurity_circle, &
+        impurity_pair, impurity_profile, IMPURITY_OK
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart, &
         geometry_table, interpolate
     use milca_itg_lines, only: itg_faces
@@ -43,6 +49,9 @@ module milca_profile_case
         type(neoclassical_options_t) :: neoclassical
         !> Ion law from the field lines of the equilibrium (milca_itg_lines), for stellarators
         logical :: line_turbulence = .false.
+        !> Tungsten in coronal equilibrium (docs/impurity-transport.md) if tungsten > 0: density over
+        !! n_e at the edge, turbulent diffusivity [m^2/s] and speed [m/s], linear in rho, at rho = 1
+        real(dp) :: tungsten = 0, tungsten_diffusion = 0, tungsten_speed = 0
         real(dp), allocatable :: rows(:, :) !! lines of table
     end type profile_case_t
 contains
@@ -54,7 +63,8 @@ contains
         character(1024) :: equilibrium, table, reason
         real(dp) :: major, minor, elongation, field, iota(10), edge, density(10), power_e, &
             power_i, width_e, width_i, particles, width_n, edge_te, edge_ti, centre, &
-            spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti
+            spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti, tungsten, &
+            tungsten_diffusion, tungsten_speed
         integer :: cells, kinetic_radii, boozer(2), io, st
         logical :: solve_density, line_turbulence
         type(profile_model_t) :: model
@@ -62,7 +72,8 @@ contains
         namelist /profiles/ line_turbulence, kinetic_radii, boozer, kinetic_tolerance, neoclassical, &
             equilibrium, table, major, minor, elongation, field, iota, edge, cells, &
             solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, &
-            edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti
+            edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti, &
+            tungsten, tungsten_diffusion, tungsten_speed
         equilibrium = self%equilibrium; table = self%table; major = self%major
         minor = self%minor; elongation = self%elongation; field = self%field; iota = self%iota
         edge = self%edge; cells = self%cells; solve_density = self%solve_density
@@ -73,7 +84,8 @@ contains
         centre = self%centre; model = self%model; spread_input = self%spread_input
         kinetic_radii = self%kinetic_radii; boozer = self%boozer
         kinetic_tolerance = self%kinetic_tolerance; neoclassical = self%neoclassical
-        line_turbulence = self%line_turbulence
+        line_turbulence = self%line_turbulence; tungsten = self%tungsten
+        tungsten_diffusion = self%tungsten_diffusion; tungsten_speed = self%tungsten_speed
         message = ''
         open (newunit=io, file=path, status='old', action='read', iostat=st)
         if (st /= 0) then
@@ -89,7 +101,8 @@ contains
         self = profile_case_t(equilibrium, table, major, minor, elongation, field, iota, edge, &
             cells, solve_density, density, power_e, power_i, width_e, width_i, particles, &
             width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, model, spread_input, &
-            kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence)
+            kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence, &
+            tungsten, tungsten_diffusion, tungsten_speed)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
         if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
         if (message == '' .and. table /= '') &
@@ -97,9 +110,10 @@ contains
     end subroutine profile_case_read
 
     subroutine profile_case_solve(self, geometry, data, state, message, eq, nfp, unit, face, &
-            solved, change)
+            solved, change, tungsten)
         !! Steady state on geometry with the sources of profile_case_build. With kinetic_radii the
         !! drift-kinetic flux enters data, and solved are the solutions at the faces face.
+        !! tungsten: density [m^-3] at the nodes, its radiation is then part of data%loss.
         type(profile_case_t), intent(in) :: self
         type(profile_geometry_t), intent(in) :: geometry
         type(profile_input_t), intent(inout) :: data
@@ -111,44 +125,124 @@ contains
         integer, allocatable, intent(out), optional :: face(:)
         type(neoclassical_surface_t), allocatable, intent(out), optional :: solved(:)
         real(dp), intent(out), optional :: change
+        real(dp), allocatable, intent(out), optional :: tungsten(:)
+        integer, parameter :: tokamak_faces = 12, iterations = 60
         type(sfl_flux_t) :: chart
         type(neoclassical_surface_t) :: found(self%kinetic_radii)
-        integer :: at(self%kinetic_radii), st
+        type(impurity_surface_t), allocatable :: surfaces(:)
+        type(moment_collisions_t) :: pair
+        type(cooling_t) :: atom
+        real(dp), allocatable :: base(:), density(:), rate(:)
+        integer, allocatable :: at(:)
+        integer :: step, st
         real(dp) :: last
-        message = ''
-        if (self%kinetic_radii == 0) then
-            call profile_solve(geometry, self%model, data, self%centre, state)
-            if (state%status /= 0) message = 'no steady state found'
-            return
+        message = ''; last = 0
+        at = kinetic_faces(geometry%n, merge(self%kinetic_radii, tokamak_faces, &
+            self%kinetic_radii > 0))
+        if (self%kinetic_radii > 0) then
+            if (.not. present(eq) .or. self%kinetic_radii < 2) then
+                message = 'kinetic_radii has to be 2 or more, with equilibrium'
+                return
+            end if
+            associate (m => self%boozer(1), n => self%boozer(2))
+                call sfl_flux_init(chart, eq, SFL_BOOZER, nfp, 51, m, n, 4*m + 1, 4*n + 1, st)
+            end associate
+            if (st /= 0) then
+                message = 'Boozer angles'
+                return
+            end if
         end if
-        if (.not. present(eq) .or. self%kinetic_radii < 2) then
-            message = 'kinetic_radii has to be 2 or more, with equilibrium'
-            return
-        end if
-        associate (m => self%boozer(1), n => self%boozer(2))
-            call sfl_flux_init(chart, eq, SFL_BOOZER, nfp, 51, m, n, 4*m + 1, 4*n + 1, st)
-        end associate
-        if (st /= 0) then
-            message = 'Boozer angles'
-            return
-        end if
-        at = kinetic_faces(geometry%n, self%kinetic_radii)
-        call profile_solve_kinetic(chart, nfp, unit, geometry, self%model, data, self%centre, &
-            self%neoclassical, at, self%kinetic_tolerance, state, found, last, st)
-        select case (st)
-        case (KINETIC_OK)
-        case (KINETIC_NO_LAW)
-            message = 'drift kinetics in a stellarator needs model%ripple > 0'
-        case (KINETIC_NEGATIVE)
-            message = 'the drift-kinetic heat flux runs up a gradient'
-        case (KINETIC_NOT_SETTLED)
-            message = 'the drift-kinetic fluxes did not settle'
-        case default
-            message = 'no steady state with drift kinetics'
-        end select
-        if (present(face)) face = at
-        if (present(solved)) solved = found
+        if (self%tungsten > 0) call prepare_tungsten()
+        if (message /= '') return
+        base = data%loss
+        do step = 1, iterations
+            call solve_plasma()
+            if (message /= '' .or. self%tungsten <= 0) exit
+            call radiate()
+            if (message /= '') exit
+            ! The power that the next step loses differs by less than the balance has to be exact
+            if (step > 1 .and. sum(abs(base + rate - data%loss)*geometry%volume) &
+                <= 1.0e-4_dp*sum((data%heat_e + data%heat_i)*geometry%volume)) exit
+            data%loss = base + rate
+            if (step == iterations) message = 'the radiation of tungsten did not settle'
+        end do
+        if (present(face) .and. self%kinetic_radii > 0) face = at
+        if (present(solved) .and. self%kinetic_radii > 0) solved = found
         if (present(change)) change = last
+        if (present(tungsten) .and. allocated(density)) tungsten = density
+    contains
+        subroutine solve_plasma()
+            if (self%kinetic_radii == 0) then
+                call profile_solve(geometry, self%model, data, self%centre, state)
+                if (state%status /= 0) message = 'no steady state found'
+                return
+            end if
+            call profile_solve_kinetic(chart, nfp, unit, geometry, self%model, data, self%centre, &
+                self%neoclassical, at, self%kinetic_tolerance, state, found, last, st)
+            select case (st)
+            case (KINETIC_OK)
+            case (KINETIC_NO_LAW)
+                message = 'drift kinetics in a stellarator needs model%ripple > 0'
+            case (KINETIC_NEGATIVE)
+                message = 'the drift-kinetic heat flux runs up a gradient'
+            case (KINETIC_NOT_SETTLED)
+                message = 'the drift-kinetic fluxes did not settle'
+            case default
+                message = 'no steady state with drift kinetics'
+            end select
+        end subroutine solve_plasma
+
+        subroutine prepare_tungsten()
+            real(dp), parameter :: mass = 183.84_dp
+            type(ambipolar_surface_t) :: s
+            real(dp) :: b0, asymmetry, geometric, rho
+            integer :: k
+            ! The neoclassical part in a stellarator needs the electric field of kinetic_radii
+            if (self%kinetic_radii == 0 .and. self%model%ripple > 0) at = [integer ::]
+            if (size(at) == 0 .and. self%tungsten_diffusion <= 0) then
+                message = 'tungsten in a stellarator needs kinetic_radii or tungsten_diffusion'
+                return
+            end if
+            allocate (surfaces(size(at)))
+            call cooling_species('W', atom, st)
+            if (st == 0) call impurity_pair(self%model%mass, mass, pair, st)
+            do k = 1, size(at)
+                if (st /= IMPURITY_OK) exit
+                rho = (at(k) - 0.5_dp)*self%edge/geometry%n
+                if (self%kinetic_radii == 0) then
+                    call impurity_circle(geometry, at(k), merge(self%minor*rho, &
+                        geometry%radius(at(k)), self%minor > 0)/geometry%major, surfaces(k), st)
+                else
+                    call neoclassical_geometry(chart, nfp, unit, rho, 0, self%neoclassical, s, b0, &
+                        asymmetry, st, geometric)
+                    if (st == NEOCLASSICAL_OK) call impurity_surface(s%b, s%nper, s%q, &
+                        s%i_over_g, s%kappa, s%psi_r, geometric, self%neoclassical%legendre, &
+                        surfaces(k), st)
+                end if
+            end do
+            if (st /= IMPURITY_OK) message = 'responses of tungsten on the surfaces'
+        end subroutine prepare_tungsten
+
+        subroutine radiate()
+            ! Density of tungsten and what it radiates [W/m^3] in the state
+            real(dp) :: gradient(size(at)), dphi(size(at)), diffusion(geometry%n), &
+                speed(geometry%n), unused(2)
+            integer :: k
+            dphi = 0
+            if (self%kinetic_radii > 0) dphi = found%potential
+            diffusion = self%tungsten_diffusion
+            speed = [(self%tungsten_speed*(k - 0.5_dp)*self%edge/geometry%n, k=1, geometry%n)]
+            if (.not. allocated(density)) allocate (density(0:geometry%n), rate(0:geometry%n))
+            call impurity_profile(geometry, self%model, state%u, surfaces, at, pair, atom, dphi, &
+                diffusion, speed, self%tungsten*exp(state%u(3, geometry%n)), density, gradient, st)
+            if (st /= IMPURITY_OK) message = 'flux of tungsten'
+            do k = 0, geometry%n
+                associate (t => exp(state%u(1, k)))
+                    call cooling_rate(atom, t, t, COOLING_CORONAL, rate(k), unused(1), unused(2))
+                end associate
+                rate(k) = rate(k)*density(k)*exp(state%u(3, k))
+            end do
+        end subroutine radiate
     end subroutine profile_case_solve
 
     subroutine profile_case_build(self, n, geometry, data, message, eq, nfp, unit)

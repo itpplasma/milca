@@ -20,7 +20,7 @@ module milca_neoclassical_chart
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_electric
     implicit none
     private
-    public :: neoclassical_surfaces, neoclassical_parallel
+    public :: neoclassical_surfaces, neoclassical_parallel, neoclassical_geometry
 
     integer, parameter, public :: NEOCLASSICAL_OK = 0, NEOCLASSICAL_BAD_INPUT = 1, &
         NEOCLASSICAL_NO_ROOT = 2, NEOCLASSICAL_FAILED = 3
@@ -74,8 +74,8 @@ contains
         s%n_leg = options%legendre
         do k = 1, size(rho)
             associate (o => surfaces(k))
-                call geometry(boozer, nfp, unit, rho(k), plasma%helicity, options, s, b0, &
-                    o%asymmetry, status)
+                call neoclassical_geometry(boozer, nfp, unit, rho(k), plasma%helicity, options, s, &
+                    b0, o%asymmetry, status)
                 if (status == NEOCLASSICAL_OK) &
                     call profiles(plasma, options, rho(k), s, status)
                 call power_series(options%potential, rho(k)**2, unused, slope)
@@ -177,10 +177,11 @@ contains
         end function left_out
     end subroutine neoclassical_parallel
 
-    subroutine geometry(boozer, nfp, unit, rho, helicity, options, s, b0, asymmetry, status)
+    subroutine neoclassical_geometry(boozer, nfp, unit, rho, helicity, options, s, b0, asymmetry, &
+            status, geometric)
         ! |B| and the coefficients of the drift-kinetic equation in right-handed
         ! (psi, theta, phi). For |B|(theta - N phi) it is the equation of a tokamak with
-        ! iota - N and G + N I.
+        ! iota - N and G + N I. geometric: <|grad psi|^2/b^2>/(G q)^2 of moment_transport
         class(flux_equilibrium_t), intent(in) :: boozer
         integer, intent(in) :: nfp, helicity
         real(dp), intent(in) :: unit, rho
@@ -188,8 +189,10 @@ contains
         type(ambipolar_surface_t), intent(inout) :: s
         real(dp), intent(out) :: b0, asymmetry
         integer, intent(out) :: status
+        real(dp), intent(out), optional :: geometric
         type(flux_point_t) :: p
         real(dp) :: b(options%ntheta, options%nzeta), mean(options%ntheta), g, i, hand
+        real(dp) :: steep, weight
         integer :: turns
         call sample(helicity*nfp)
         mean = sum(b, 2)/size(b, 2)
@@ -207,13 +210,14 @@ contains
         call surface_coefficients(s%b, hand*p%iota - turns, g + turns*hand*i, hand*i, b0, s%q, &
             s%i_over_g, s%kappa, status)
         status = merge(NEOCLASSICAL_OK, NEOCLASSICAL_BAD_INPUT, status == SURFACE_OK)
+        if (present(geometric)) geometric = steep/weight*(s%psi_r*b0/((g + turns*hand*i)*s%q))**2
     contains
         subroutine sample(turns)
             ! At theta + turns phi. In left-handed angles theta runs backwards.
             integer, intent(in) :: turns
-            real(dp) :: f(3), phi
+            real(dp) :: f(3), phi, normal(3)
             integer :: j, k, at
-            g = 0; i = 0
+            g = 0; i = 0; steep = 0; weight = 0
             do j = 1, size(b, 2)
                 phi = 2*pi*(j - 1)/(size(b, 2)*nfp)
                 do k = 1, size(b, 1)
@@ -222,12 +226,18 @@ contains
                     hand = sign(1.0_dp, flux_jacobian(p))
                     at = merge(k, modulo(1 - k, size(b, 1)) + 1, hand > 0)
                     b(at, j) = norm2(f)
+                    associate (u => p%xu(:, 2), v => p%xu(:, 3))
+                        normal = [u(2)*v(3) - u(3)*v(2), u(3)*v(1) - u(1)*v(3), &
+                            u(1)*v(2) - u(2)*v(1)]/flux_jacobian(p)
+                    end associate
+                    steep = steep + sum(normal**2)/b(at, j)**4
+                    weight = weight + 1/b(at, j)**2
                     i = i + dot_product(f, p%xu(:, 2))/size(b)
                     g = g + dot_product(f, p%xu(:, 3))/size(b)
                 end do
             end do
         end subroutine sample
-    end subroutine geometry
+    end subroutine neoclassical_geometry
 
     subroutine profiles(plasma, options, rho, s, status)
         ! Species, Coulomb logarithms and gradients in rho
