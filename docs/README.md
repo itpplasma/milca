@@ -95,6 +95,7 @@ Overview with programs, comparisons and open problems:
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 - [Steady profiles of temperature and density](profile-transport.md)
+- [Electron cyclotron waves: rays, absorption and power deposition](electron-cyclotron-waves.md)
 
 ## Nonlinear MHD, walls and vacuum response
 

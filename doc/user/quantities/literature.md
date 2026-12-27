@@ -608,6 +608,8 @@ Read: F in part or full, A abstract only, K common knowledge without a source.
 | src_cutoff_x2 | [Wesson 2004](https://openlibrary.org/isbn/0198509227) | F | supports | review |  | 0 | none | none | none | yes | - | sect. 5.10: squared frequency ratio l (l - 1) = 2 for perpendicular launch, lower for oblique launch |
 | src_cutoff_o2 | [Wesson 2004](https://openlibrary.org/isbn/0198509227) | F | supports | review |  | 0 | none | none | none | yes | - | sect. 5.10: squared frequency ratio l^2 = 4 |
 | src_optical_depth_x2 | [Wesson 2004](https://openlibrary.org/isbn/0198509227) | F | supports | review |  | 0 | none | none | none | yes | - | sect. 5.10: proportional to R T_e/f at the best density, gamma 0.15 for X2 and 0.025 for O1 in m, keV and GHz |
+| src_optical_depth_x2 | [Dnestrovskij 2023](https://doi.org/10.1134/S0021364023602282) | F | supports | review |  | 0 | none | none | none | yes | - | eqs. 4 and 5: the same coefficient, 5.6 for 1e19 m^-3, 1 keV, 1 T and 1.5 m |
+| src_optical_depth_x2 | [Dnestrovskij 2023](https://doi.org/10.1134/S0021364023602282) | F | contradicts | experiment | T-10, TJ-II | 11 | observation | none | comparison | yes | \(0.56\) | figs. 2 and 3: absorbed fraction from a transport model 0.23 to 0.83, calculated 0.93 to 1 |
 | src_optical_depth_o2 | common knowledge | K | supports | review |  | 0 | none | none | none | yes | - | one more power of the temperature than X2 |
 | src_plasma_resistance | common knowledge | K | supports | review |  | 0 | none | none | none | yes | - | length over area |
 | src_loop_voltage | common knowledge | K | supports | review |  | 0 | none | none | none | yes | - | Ohm law |

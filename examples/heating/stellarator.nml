@@ -1,0 +1,10 @@
+! Stellarator with five periods, R0 = 5.5 m, ellipse of 0.45 m x 0.6 m on a helical axis, about 2.5 T:
+! nested_equilibrium --config stellarator.nml makes the equilibrium of stellarator_heating.nml
+&nested_input
+  nfp = 5, mpol = 1, ntor = 1, phiedge = 2.1,
+  rbc(0,0) = 5.5, rbc(-1,0) = 0.2, zbs(-1,0) = 0.2,
+  rbc(0,1) = 0.45, zbs(0,1) = 0.6,
+  iota(0) = 0.9, iota(1) = -0.1, pressure(0) = 2.0e4, pressure(1) = -2.0e4,
+  radial_elements = 6, degree = 4, map_mpol = 5, map_ntor = 4, tolerance = 1e-7
+  wout_file = 'wout_stellarator.nc'
+/

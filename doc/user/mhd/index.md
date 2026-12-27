@@ -8,6 +8,7 @@ ordered_subpage: equilibrium.md
                  current-diffusion.md
                  pellet.md
                  profile-transport.md
+                 electron-cyclotron-heating.md
                  benchmarks.md
                  gaps.md
 ---
@@ -56,6 +57,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | steady profiles of temperature and density | `profile_transport` | namelist with ellipses or a table, VMEC `wout` | [profile transport](profile-transport.html) |
 | tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
+| heating by electron cyclotron waves | `ec_heating` | namelist, VMEC `wout` | [electron cyclotron heating](electron-cyclotron-heating.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 
 [Benchmarks](benchmarks.html) lists the comparisons with other codes.

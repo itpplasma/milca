@@ -1,0 +1,9 @@
+# Brookman et al., Phys. Plasmas 28, 042507 (2021), doi 10.1063/1.5140992, CC BY 4.0, table I
+# Width of the deposition in rho: ray tracing (TORAY) and fit to modulated heating, density
+# fluctuations at the edge in relative units. Resolution of the print: half of the last digit
+# discharge, regime, ray, measured, fluctuations
+154532, limited L mode, 0.055, 0.15, 12
+165078, diverted L mode, 0.067, 0.15, 10
+157131, QH mode, 0.045, 0.09, 8
+165146, ELMy H mode, 0.072, 0.12, 5
+166192, L mode with negative triangularity, 0.046, 0.06, 3
