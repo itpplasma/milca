@@ -46,7 +46,7 @@ program test_itg_lines
     !! Turbulence laws of field lines (docs/profile-transport.md, "Stellarator turbulence")
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use circular_torus, only: torus_t
-    use milca_itg_lines, only: itg_line, itg_faces
+    use milca_itg_lines, only: field_line, itg_line, itg_faces
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_observables, inputs, observables
@@ -68,9 +68,9 @@ contains
         type(torus_t) :: eq
         real(dp), parameter :: rho = 0.6_dp, turns = 3
         integer, parameter :: n = 3000, fine = 300000
-        real(dp) :: fq, fs, gx, share, theta0, x, worst
+        real(dp) :: fq, fs, gx, share, theta0, x, worst, line(8, 33), angle(33), twist(33), fields
         integer :: i, k, status
-        worst = 0
+        worst = 0; fields = 0
         do i = 0, 31
             eq = torus_t(b0=2.0_dp*sign_of(i, 0), iota0=0.7_dp*sign_of(i, 1), up=sign_of(i, 2), &
                 shear=0.8_dp*ibits(i, 3, 1))
@@ -84,7 +84,25 @@ contains
                 if (cos(theta0 + x) + eq%shear*x*sin(theta0 + x) > 0) share = share + 1.0_dp/fine
             end do
             worst = max(worst, abs(fq - share - 0.2_dp), abs(fs - share - 0.4_dp), abs(gx - 1))
+            ! Fields of thin circles: B/B_r = |grad x| = 1, |grad y|^2 = 1 + shear^2 x^2 and both
+            ! drifts a/r0 (cos + shear x sin) for grad y, a/r0 sin for grad x with
+            ! grad x.grad y = shear x
+            eq%r0 = 1.0e4_dp
+            angle = [(turns*2*pi*(k - 17)/33.0_dp, k=1, 33)]
+            call field_line(eq, rho, theta0, 0.3_dp, eq%a, abs(eq%b0), &
+                turns*2*pi*eq%r0/eq%a/abs(eq%iota0*rho**(-eq%shear))/33, line, status)
+            if (status /= 0) error stop 'fields of the line'
+            twist = eq%shear*angle
+            fields = max(fields, maxval(abs(line(1:2, :) - 1)), &
+                maxval(abs(line(3, :)/(1 + twist**2) - 1)), &
+                maxval(abs(line(5:6, :)*eq%r0/eq%a - spread(cos(theta0 + angle) &
+                + twist*sin(theta0 + angle), 1, 2))/spread(1 + abs(twist), 1, 2)), &
+                maxval(abs(line(4, :)*line(7, :)*eq%r0/eq%a - twist*sin(theta0 + angle))/(1 + abs(twist))), &
+                maxval(abs(abs(line(4, :)) - abs(twist))/(1 + abs(twist))), &
+                maxval(abs(abs(line(7:8, :)*eq%r0/eq%a) - spread(abs(sin(theta0 + angle)), 1, 2))))
         end do
+        print '(a, es9.1)', 'fields at the points, 32 cases:    ', fields
+        if (fields > 1.0e-3_dp) error stop 'fields'
         print '(a, es9.1)', 'averages along the line, 32 cases: ', worst
         ! Points n of the line, 14 changes of sign, and the inverse aspect ratio rho a/r0
         if (worst > 5.0e-3_dp) error stop 'averages'

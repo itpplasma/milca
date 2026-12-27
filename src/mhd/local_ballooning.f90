@@ -407,15 +407,16 @@ contains
     end subroutine line_point
 
     subroutine line_geometry(equilibrium, rho, alpha, zeta0, s, mu, e, theta, bz, bb, k2, &
-            geodesic, status)
+            geodesic, status, radial)
         ! Field line theta + lambda - iota zeta = alpha at zeta = zeta0 + s: equilibrium data e and
         ! angle theta, B^zeta, B^2, k^2 and (B x kappa).k with the curvature kappa from
-        ! (B.grad) B and from grad(p + B^2/2).
+        ! (B.grad) B and from grad(p + B^2/2). radial: k.grad rho and the two (B x kappa).grad rho.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: rho, alpha, zeta0, s, mu
         type(flux_point_t), intent(out) :: e
         real(dp), intent(out) :: theta, bz, bb, k2, geodesic(2)
         integer, intent(out) :: status
+        real(dp), intent(out), optional :: radial(3)
         real(dp) :: zeta, step, jac, b(3), g(3, 3), q(3), t(12, 12), k(0:2), d(0:1), f(0:1)
         integer :: it
         status = 1
@@ -439,6 +440,11 @@ contains
         k2 = k(0) + s*(k(1) + s*k(2))
         geodesic = [d(0) + s*d(1), f(0) + s*f(1)]
         status = 0
+        if (.not. present(radial)) return
+        ! With iota' = -1 the coefficients of s are those of a wave vector along grad rho
+        call flux_ballooning_array(e%xu, e%psi1, e%iota, -1.0_dp, mu*e%pp, e%lam0(2), &
+            e%lam(1), e%lam(2), b, g, bz, bb, k, d, f)
+        radial = [k(1)/2 - e%iota1*s*k(2), d(1), f(1)]
     end subroutine line_geometry
 
     pure subroutine largest_eigenvalue(bend, drive, mass, h, value)
