@@ -64,6 +64,25 @@ errors, one benchmark inside of MILCA and one outside.
 
 R6 is in work.
 
+## Fusion power of tokamaks and stellarators
+
+The uncertain parts of a predicted fusion power are the turbulence, the edge and the impurities. Each step holds for tokamaks,
+quasi-symmetric and other stellarators, or states why not. Each names its evidence before the work starts.
+
+| Step | Model | Computing | Verification | Validation against measurements |
+|---|---|---|---|---|
+| F1 | edge barrier (R6) as edge value of the [profiles](profile-transport.md) | min | EPED heights | published heights of five tokamaks |
+| F2 | threshold and stiffness of ion turbulence in ITER and present tokamaks from F4 instead of a formula | s | published gyrokinetic profiles of ITER | profile database, JET stiffness |
+| F3 | operating map: density and heating within the limits of density, pressure, H-mode and wall, size against gain | s | 0-D balance, published operating points | published discharges |
+| F4 | [linear gyrokinetics on field lines](gyrokinetics.md) with kinetic electrons, collisions and trace impurities, quasilinear fluxes | 0.1 s per mode | GX, stella, GENE, analytic slab and trapped-electron limits | density peaking, W7-X profiles |
+| F5 | density profile from neoclassical and turbulent particle flux with sources | s | drift kinetics, source-free limit | peaking against collisionality, W7-X with and without pellets |
+| F6 | tungsten and other impurities in the core: neoclassical flux with the ambipolar electric field, turbulent flux of F4, radiation | s | analytic limits, SFINCS, NEO-2 | impurity confinement of W7-X and W7-AS, tungsten peaking of tokamaks |
+| F7 | best next measurement: narrowing of any prediction by any measurement | s | linear Gaussian case, Monte Carlo | discharges already published |
+
+In a tokamak and in a quasi-symmetric stellarator the neoclassical particle flux is ambipolar for any radial electric field at lowest order, and temperature
+gradients can screen impurities. In other stellarators the electric field follows from the fluxes. In the ion root it points inwards and pulls impurities in by
+\(Z e E_r/T\). F6 has to give both limits from one equation.
+
 ## Repositories
 
 | Repository | Content |

@@ -160,6 +160,19 @@ Cases, runs and results are in [plasma-islands](prediction-roadmap.md#repositori
 | I5 | island width from [current gradient, pressure and bootstrap current](resonance-range.md#saturated-island) of any nested equilibrium and [relaxed regions that hold these islands](current-sheet-equilibrium.md#relaxed-region), done. Open: coils, simulation of a torus with bootstrap current | 42 driven islands of the reduced equations within -5 to 0 % in width (90 %), tearing mode of a torus with aspect ratio 3 and 10 within the range |
 | I6 | islands with nested surfaces and profiles of their own. [Helical core](../benchmarks/helical-core/README.md) of a tokamak without island done, open: the (1, 1) island, for which [thin relaxed regions fail](current-sheet-equilibrium.md#relaxed-region) | published scan in the safety factor, VMEC++ within 2 % at the finest grids, onset of the linear mode |
 | I7 | [bootstrap current of islands as narrow as ion orbits](resonance-range.md#saturated-island) from published drift kinetics and [ideal, resistive and kinetic layers](kinetic-layer-response.md) in one matching (`gs_response_3d`), done. Open: own drift kinetics across an island, polarisation current | published drift-kinetic drive within 0.06, KAMEL in a cylinder |
+| I8 | drift kinetics across an island: helical flux surfaces of the island, orbits as wide as the island, collisions, bootstrap and polarisation current with the rotation frequency of the island | limits of a wide island (1 - 1.46 sqrt(epsilon) model), of a frozen island and of small rotation, published drift-kinetic and gyrokinetic results, threshold widths measured in tokamaks |
+| I9 | the polarisation current in the [balance of the island currents](resonance-range.md#saturated-island), with its error, for any nested equilibrium | sign and size against published theory in its limits, measured onset widths |
+
+### V. Models that check each other
+
+Where the ranges of two models overlap, their difference is a test. The [verification chain](verification-chain.md) lists every such pair with the
+common quantity, the common range, the tolerance from the errors of both and the test. A model without a partner in some part of its range is
+marked there as unchecked.
+
+| Step | Content | Gate |
+|---|---|---|
+| V1 | table of pairs in machine-readable form, checked against the registered tests, with a generated page | every model of the [confidence table](model-confidence.md) has a pair or is marked |
+| V2 | missing pairs, in the order of their weight in the predictions | tests that fail on a flipped sign or a dropped term |
 
 ## Division of work with TIAGO
 
