@@ -126,7 +126,7 @@ title: Codes and the quantities they deliver
 | relative deviation of the flux from its local value | error of local transport | DK |  | FORTEC-3D, EUTERPE, XGC, GORILLA, PERFECT |
 | electron heat diffusivity of a stochastic field | quasilinear transport along a stochastic field | DK |  | XGC, EMC3, E3D |
 | effective heat diffusivity | gyro-Bohm transport with the global level of W7-X, W7-AS and ASDEX Upgrade | RPT |  | ASTRA, TORAX |
-| effective heat diffusivity | critical gradient model | RPT |  | ASTRA |
+| effective heat diffusivity | critical gradient model | RPT | profile_transport | ASTRA, TORAX |
 | effective heat diffusivity | reduction of gyro-Bohm transport in small devices | GK |  | GTC, ORB5, GENE, GENE-3D |
 | linear growth rate of the dominant drift instability | growth of ion temperature gradient modes above threshold | GK | gk_tube_eik, gk_tube_turb | GENE, CGYRO, GS2, GX, stella, TGLF, QuaLiKiz |
 | critical gradient R/L_Ti of ion temperature gradient modes | linear threshold at flat density (tokamak) | AN |  | GENE, GS2, CGYRO |

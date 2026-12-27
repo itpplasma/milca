@@ -739,9 +739,12 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/map_spectrum.f90
     src/mhd/bootstrap_current.f90
     src/mhd/current_diffusion.f90
+    src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
+    src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90
     src/mhd/nested_seed_input.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_mrx_beltrami_leaves.f90
+    src/generated/milca_profile_transport_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 # Spline-Fourier map (docs/spline-fourier-map.md) against GVEC sub-steps.
 add_executable(test_spline_fourier_map test/test_spline_fourier_map.f90)
@@ -2318,10 +2321,18 @@ if(MILCA_FORTSYM_BUILD)
             fermi_gas quantum_fock quantum_evolution quantum_correlations
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
-            jellium_cell ocp island_seed thermal_screening rm_oracles)
+            jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
+    add_test(NAME profile_transport_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_profile_transport>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_profile_transport_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/profile-transport-regeneration
+        -DLEAF=milca_profile_transport_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(profile_transport_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_profile_transport)
     add_test(NAME gs_free_figures_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_gs_free_figures>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_gs_free_figures_leaves.f90

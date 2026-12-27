@@ -8,6 +8,7 @@ module milca_bootstrap_current
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_polynomial, only: lagrange_weights
     use fortnum_quadrature, only: gauss_legendre
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
     use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
     use milca_spline_fourier_leaves, only: sf_point_field
@@ -207,7 +208,7 @@ contains
         type(bootstrap_surface_t), intent(in) :: surface
         type(bootstrap_plasma_t), intent(in) :: plasma
         integer, intent(in) :: nfp
-        real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m
+        real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m, lne, lni
         jb = 0
         call power_series(plasma%density, surface%s, n, dn)
         call power_series(plasma%electron, surface%s, te, dte)
@@ -215,13 +216,13 @@ contains
         if (.not. (n > 0 .and. te > 0 .and. ti > 0)) return
         m = plasma%helicity*nfp
         ni = n/plasma%z
-        ! (10), (A13)-(A16). The Coulomb logarithms are positive also at an edge that is cold
-        ! up to rounding.
+        ! (10), (A13)-(A16)
+        call coulomb_electron(n, te, lne)
+        call coulomb_ion(ni, ti, plasma%z, lni)
         qr = abs((surface%g + surface%iota*surface%i)/(surface%iota - m)*surface%inverse) &
             /surface%eps**1.5_dp
-        nue = 6.921e-18_dp*qr*n*plasma%z*max(1.0_dp, 31.3_dp - log(sqrt(n)/te))/te**2
-        nui = 4.90e-18_dp*qr*ni*plasma%z**4 &
-            *max(1.0_dp, 30 - log(plasma%z**3*sqrt(ni)/ti**1.5_dp))/ti**2
+        nue = 6.921e-18_dp*qr*n*plasma%z*lne/te**2
+        nui = 4.90e-18_dp*qr*ni*plasma%z**4*lni/ti**2
         call bootstrap_coefficients(surface%trapped, nue, nui, plasma%z, l31, l32, alpha)
         jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
             *(l31*(n*te + ni*ti)*dn/n + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
