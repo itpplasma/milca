@@ -446,16 +446,17 @@ ideal outside and Taylor state inside. Normal displacement relative to that of t
   second order, and this costs more than the weak field-line bending beside the resonance.
 
 The unstable $m=2$ case relaxes into a state with an island. Its width follows from the helical flux in the middle of the
-region by the pendulum formula:
+region by the pendulum formula, with two harmonics:
 
-| Width of the region in $s$ | 0.05 | 0.07 | 0.10 | 0.10 | 0.15 |
-|---|---|---|---|---|---|
-| harmonics | 2 | 2 | 2 | 3 | 2 |
-| width of the island in $s$ | 0.053 | 0.076 | 0.117 | 0.117 | 0.185 |
+| Width of the region in $s$ | 0.05 | 0.07 | 0.10 | 0.15 | 0.20 | 0.25 | 0.30 | 0.35 | 0.40 | 0.45 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| width of the island in $s$ | 0.053 | 0.076 | 0.117 | 0.185 | 0.251 | 0.318 | 0.384 | 0.450 | 0.515 | 0.579 |
 
-The estimate reaches or exceeds the region at every width. The choice of the region sets the island, not yet the
-stability of the plasma around it. The displacement beside the region still grows with the harmonics, by a factor
-1.8 from two to three at $s=0.45$.
+- Three harmonics change the island at 0.10 by 0.3 %.
+- **Choice of the region:** the island grows with the region without a maximum, so the relaxed state does not select its width. The
+  [strip without helical current](resonance-range.md#saturated-island) does: 0.40 in $s$, hence an island of 0.50, range 0.45 to 0.63, and a
+  region of 0.39, range 0.35 to 0.49.
+- The displacement beside the region still grows with the harmonics, by a factor 1.8 from two to three at $s=0.45$.
 
 ### Free boundary
 

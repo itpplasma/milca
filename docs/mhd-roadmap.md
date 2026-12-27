@@ -154,7 +154,7 @@ Cases, runs and results are in [plasma-islands](prediction-roadmap.md#repositori
 | Step | Content | Gate |
 |---|---|---|
 | I1 (done) | [range between shielded and open resonances](resonance-range.md) of any nested equilibrium with its [tearing matrix](resonance-range.md#equilibria-of-any-shape) | rotating resistive cylinder and stellarator inside the range, tearing matrix from Bessel functions and Newcomb's equation |
-| I2 ([region](current-sheet-equilibrium.md#relaxed-region) done, width open) | thin relaxed region around a resonance between two ideal surfaces, in the Newton solve of the spline map, with a rule for the width of the region | width of one island in a cylinder against \(\Delta'\), NN2 and time evolution |
+| I2 (done) | thin relaxed region around a resonance between two ideal surfaces, in the [Newton solve of the spline map](current-sheet-equilibrium.md#relaxed-region), its width from the [strip without helical current](resonance-range.md#saturated-island) | saturated island in a cylinder within -21 to +10 % (90 % of 312 cases) of small-island theory, which published and own time evolution confirm within 2 % and 4 % |
 | I3 | bootstrap current from drift kinetics on the equilibrium in memory, formula for symmetric fields | published quasi-symmetric cases |
 | I4 | heat and particle balance on nested surfaces with current diffusion and radial electric field. Neoclassical, quasilinear and turbulent fluxes as separate terms | 1D limits, energy balance, published discharges with open data |
 | I5 | island width from \(\Delta'(w)\), coils and bootstrap current inside the equilibrium | tearing mode with bootstrap current of G4 |

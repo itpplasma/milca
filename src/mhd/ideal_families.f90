@@ -225,6 +225,7 @@ contains
         ! delta over the lowest eigenvalue that the force excites. below: number of directions in
         ! which K + delta M is negative, zero for a stable plasma. For a space with resonances the
         ! columns for unit forces on the reconnected fluxes follow in x, without forces on the edge.
+        ! A space with a wall on the edge takes a drive without columns.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, delta
@@ -237,14 +238,15 @@ contains
         complex(dp), allocatable :: force(:, :)
         integer :: k, fluxes
         status = 1
-        if (.not. allocated(space%vacuum) .or. allocated(space%wall_decay)) return
+        if (allocated(space%wall_decay)) return
+        if (.not. allocated(space%vacuum) .and. size(drive, 2) > 0) return
         if (allocated(space%potential_dof) .or. size(drive, 1) /= space%nh) return
         call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, info)
         if (info%code /= FORTSPARSE_OK) return
         fluxes = 0
         if (allocated(space%flux_dof)) fluxes = size(space%flux_dof)
         allocate (force(space%ndof, size(drive, 2) + fluxes), source=(0.0_dp, 0.0_dp))
-        force(space%radial_dof(space%nr, :), :size(drive, 2)) = -drive
+        if (size(drive, 2) > 0) force(space%radial_dof(space%nr, :), :size(drive, 2)) = -drive
         do k = 1, fluxes
             force(space%flux_dof(k), size(drive, 2) + k) = 1
         end do

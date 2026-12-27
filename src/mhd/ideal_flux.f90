@@ -27,7 +27,7 @@ module milca_ideal_flux
     implicit none
     private
     public :: flux_space_t, flux_space_init, flux_assemble, flux_equilibrium_t
-    public :: flux_point_t, flux_point, flux_energy_terms, flux_normal_spectrum, density_jets
+    public :: flux_point_t, flux_point, flux_energy_terms, flux_normal_spectrum, density_jets, aligned_jets
     public :: flux_continuum, flux_radial_form
 
     type :: flux_space_t
@@ -985,7 +985,12 @@ contains
         jets = 0; status = 1
         if (size(jets) /= 12 .and. .not. (size(jets) == 24 .and. allocated(space%potential_dof))) return
         ! A relaxed cell has no displacement between its faces
-        if (allocated(space%resonance)) return
+        if (allocated(space%resonance)) then
+            h = count(space%edges < rho)
+            if (h < 1 .or. h >= size(space%edges)) return
+            if (any(space%resonance%rho > space%edges(h - 1) &
+                .and. space%resonance%rho < space%edges(h))) return
+        end if
         call evaluate_bspline_basis(space%knots, space%degree, rho, sv, sd, status)
         if (status /= 0) return
         call evaluate_bspline_basis(space%knots(2:size(space%knots) - 1), &
