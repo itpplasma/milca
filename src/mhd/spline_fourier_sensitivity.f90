@@ -197,13 +197,20 @@ contains
 
     subroutine linear_tangent(self, change, response, status)
         !! The change of the state as a map: y, profile and edge flux hold their
-        !! changes, so that every linear function of a map applies to it.
+        !! changes, so that every linear function of a map applies to it. With a relaxed
+        !! region the edge alone may change.
         class(sf_linear_t), intent(inout) :: self
         type(sf_data_t), intent(in) :: change
         type(sf_map_t), intent(out) :: response
         integer, intent(out) :: status
         real(dp), allocatable :: load(:, :, :), slope(:, :), chip(:), extra(:)
         real(dp) :: flux(4, self%map%nrad)
+        status = SF_BAD_INPUT
+        ! the fluxes and the pressure of a relaxed region follow the profiles too
+        if (any(self%map%relaxed)) then
+            if (any(abs(change%iota) > 0) .or. any(abs(change%pressure) > 0) &
+                .or. abs(change%phiedge) > 0) return
+        end if
         associate (map => self%map)
             response = map
             response%y = 0
@@ -257,6 +264,8 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: lambda(:, :, :), product(:, :, :), slope(:, :)
         real(dp) :: flux(4, self%map%nrad), chip(self%map%nrad), iota(self%map%nrad)
+        status = SF_BAD_INPUT
+        if (any(self%map%relaxed)) return
         associate (map => self%map)
             allocate (lambda, mold=map%y)
             iota = 0

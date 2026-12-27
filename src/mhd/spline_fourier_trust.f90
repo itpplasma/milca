@@ -46,6 +46,8 @@ module milca_spline_fourier_trust
         sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
         sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, SF_NOT_CONVERGED, sf_map_set_gauge, &
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_border_width
+    use milca_spline_fourier_relaxed, only: sf_relaxed_t, sf_relaxed_init, sf_relaxed_energy, &
+        sf_relaxed_hessian
     implicit none
     private
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -54,6 +56,7 @@ module milca_spline_fourier_trust
     type, extends(constrained_problem_t) :: sf_trust_problem_t
         type(sf_map_t) :: map
         class(sf_boundary_force_t), pointer :: boundary => null()
+        type(sf_relaxed_t), allocatable :: relaxed(:) !! the relaxed regions of the map
         integer :: n = 0, kd = 0, nm = 0, keep = 0
         ! print the stage at which an evaluation fails
         logical :: talk = .false.
@@ -178,6 +181,14 @@ contains
         status = SF_BAD_INPUT
         if (.not. map%harmonic) return
         problem%map = map
+        allocate (problem%relaxed(count(map%relaxed)))
+        i = 0
+        do slot = 1, size(map%relaxed)
+            if (.not. map%relaxed(slot)) cycle
+            i = i + 1
+            call sf_relaxed_init(problem%relaxed(i), map, slot, status)
+            if (status /= SF_OK) return
+        end do
         problem%nm = map%nmode
         problem%n = map%nbasis*map%nband*map%nmode
         problem%kd = (map%degree + 1)*map%nband*map%nmode - 1
@@ -604,6 +615,8 @@ contains
         integer :: m, st, k, j, info
         integer, allocatable :: piv(:)
         positive = .false.
+        status = SF_BAD_INPUT
+        if (any(map%relaxed)) return ! their pressure is not in dpres
         call sf_trust_init(p, map, boundary, x, status, slice)
         if (status /= SF_OK) return
         status = SF_BAD_INPUT
@@ -788,7 +801,7 @@ contains
         integer, intent(out) :: status
         real(dp), intent(out), optional :: g(:)
         real(dp), allocatable :: gy(:, :, :), ge(:), gb(:, :, :)
-        real(dp) :: w, e, bound, b
+        real(dp) :: w, e, shells, bound, b
         logical :: folded
         integer :: st, slot, fl, k, i, q
         call to_map(self, x)
@@ -804,22 +817,30 @@ contains
             if (self%talk) print '(a,i0)', '  trust region: lambda elimination status ', st
             return
         end if
-        e = 0
+        e = 0; shells = 0
         if (present(g)) then
             allocate (gy(self%map%nbasis, self%nm, 3), ge(2*self%nm))
             call sf_map_energy(self%map, w, st, gradient=gy)
             if (st /= SF_OK) return
+            do i = 1, size(self%relaxed)
+                call sf_relaxed_energy(self%relaxed(i), self%map, shells, st, gradient=gy)
+                if (st /= SF_OK) return
+            end do
             if (associated(self%boundary)) call self%boundary%energy(self%map, e, st, gradient=ge)
         else
             call sf_map_energy(self%map, w, st)
             if (st /= SF_OK) return
+            do i = 1, size(self%relaxed)
+                call sf_relaxed_energy(self%relaxed(i), self%map, shells, st)
+                if (st /= SF_OK) return
+            end do
             if (associated(self%boundary)) call self%boundary%energy(self%map, e, st)
         end if
         if (st /= SF_OK) then
             if (self%talk) print '(a,i0)', '  trust region: energy or boundary term status ', st
             return
         end if
-        f = w + e + self%offset
+        f = w + shells + e + self%offset
         if (self%mu > 0) then
             ! the barrier points lie on the segments the fold check passed
             self%bmap%y = self%map%y
@@ -863,6 +884,10 @@ contains
         call sf_map_eliminate_lambda(self%map, st)
         if (st /= SF_OK) return
         call sf_map_hessian(self%map, self%ab, .false., self%border, self%corner)
+        do i = 1, size(self%relaxed)
+            call sf_relaxed_hessian(self%relaxed(i), self%map, self%ab, st)
+            if (st /= SF_OK) return
+        end do
         if (self%mu > 0) then
             if (.not. allocated(self%bab)) allocate (self%bab, mold=self%ab)
             ! the barrier map has no current target, so its border is lambda alone

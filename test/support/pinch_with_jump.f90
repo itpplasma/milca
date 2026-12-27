@@ -14,8 +14,7 @@ module pinch_with_jump
         real(dp) :: radius = 0, current(2) = 0
         real(dp) :: start = 0
     contains
-        procedure :: solve, edge, field, slope, response
-        procedure, private :: linear
+        procedure :: solve, edge, field, slope, response, linear
     end type pinch_t
 contains
     subroutine solve(self)

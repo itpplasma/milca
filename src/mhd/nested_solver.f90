@@ -71,11 +71,13 @@ contains
         real(dp), intent(in), optional :: gradient_scale
         real(dp) :: scale
         integer :: zero, local
-        if (map%nregion > 1) then
+        if (size(map%interfaces) > 0) then
             scale = -1
             if (present(gradient_scale)) scale = gradient_scale
             call nested_trust_solve(map, options, options%tolerance, scale, report, status)
             if (status /= SF_OK) return
+            ! the Hessian of the map alone lacks the relaxed regions
+            if (any(map%relaxed)) return
             call sf_map_inertia(map, report%negative, zero, report%inertia_reliable, local)
             if (local == SF_OK .and. report%negative > 0) status = SF_NO_MINIMUM
         else if (present(gradient_scale)) then
@@ -180,7 +182,7 @@ contains
         call sf_map_init(part, map%nfp, modes(1), modes(2), map%elements, map%degree, &
             options%angular_points(1), options%angular_points(2), 0, status, &
             harmonic=map%harmonic, asymmetric=map%asymmetric, interfaces=map%interfaces, &
-            halvings=map%halvings)
+            halvings=map%halvings, relaxed=map%relaxed)
         if (status /= SF_OK) return
         call sf_map_set_profiles(part, map%profile, map%phiedge, map%hot)
         if (allocated(map%current_target)) part%current_target = map%current_target
@@ -203,7 +205,8 @@ contains
         if (turns < 1 .or. mod(map%nfp, turns) /= 0 .or. allocated(map%curve)) return
         call sf_map_init(whole, map%nfp/turns, map%mpol, turns*map%ntor, map%elements, map%degree, &
             map%ntheta, turns*map%nphi, map%ngauss, status, harmonic=map%harmonic, &
-            asymmetric=asymmetric .or. map%asymmetric, interfaces=map%interfaces, halvings=map%halvings)
+            asymmetric=asymmetric .or. map%asymmetric, interfaces=map%interfaces, &
+                halvings=map%halvings, relaxed=map%relaxed)
         if (status /= SF_OK) return
         call sf_map_set_profiles(whole, map%profile, map%phiedge, map%hot)
         whole%chip = map%chip
