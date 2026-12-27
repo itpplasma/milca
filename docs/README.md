@@ -166,6 +166,7 @@ Overview with programs, comparisons and open problems:
   [foreign fixed-boundary inputs](equilibrium-import.md),
   [real-device applicability](devices.md),
   [current quench and runaway electrons](disruption-runaways.md),
+  [kinetic equation of runaway electrons](runaway-kinetics.md),
   [neutron load of the first wall](neutron-load.md),
   [vertical instability with walls and coils](vertical-stability.md),
   [public equilibria and coil sets](public-configurations.md)

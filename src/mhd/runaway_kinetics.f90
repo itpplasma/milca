@@ -15,13 +15,15 @@ module milca_runaway_kinetics
     use milca_beliaev_budker, only: juttner_frequencies, juttner_exchange
     use milca_current_quench_leaves, only: kinetic_collisions, radiation_drag, compton_node_jvp, &
         tritium_share_jvp
+    use milca_runaway_rates, only: quench_plasma_t, quench_composition, ARGUMENTS, AT_TEMPERATURE, &
+        AT_IMPURITY, AT_FIELD
     implicit none
     private
     public :: runaway_surface_t, runaway_surface, kinetic_medium_t, runaway_kinetics_t, &
         runaway_rates_t
     public :: kinetics_build, kinetics_operator, kinetics_solve, kinetics_rates, kinetics_step
     public :: kinetics_maxwell, kinetics_density, kinetics_current, kinetics_mass, &
-        kinetics_frequencies
+        kinetics_frequencies, kinetics_medium
 
     real(dp), parameter :: pi = acos(-1.0_dp), rest = 510998.95_dp   ! m c^2 [eV]
     !> Degree of the elements, points of the quadrature in momentum and pitch
@@ -76,7 +78,7 @@ module milca_runaway_kinetics
         real(dp) :: primary = 0         !! Dreicer mechanism, per electron and tau_c
         real(dp) :: growth = 0          !! avalanche, per runaway electron and tau_c
         real(dp) :: tritium = 0         !! share of the decays that run away
-        real(dp) :: compton = 0         !! cross section per electron over pi r_0^2, spectrum of ITER
+        real(dp) :: compton = 0         !! cross section per electron over pi r_0^2 in ITER
         real(dp) :: current = 0         !! <j.B>/<B> over e c n_e
         !> Steady distribution of density 1 and probability to run away
         real(dp), allocatable :: f(:), probability(:)
@@ -139,7 +141,8 @@ contains
         elements = 2*k + trapped
         allocate (self%edge(2, elements), self%part(elements), self%node(0:deg, elements))
         self%edge(:, :k) = reshape([(cut(e) - 1, cut(e + 1) - 1, e=1, k)], [2, k])
-        self%edge(:, elements - k + 1:) = reshape([(1 - cut(e + 1), 1 - cut(e), e=k, 1, -1)], [2, k])
+        self%edge(:, elements - k + 1:) = reshape([(1 - cut(e + 1), 1 - cut(e), &
+            e=k, 1, -1)], [2, k])
         self%part = 1; self%part(:k) = -1
         if (xt > 0) then
             cut = xt*[0.0_dp, 0.5_dp, 0.8_dp, 0.96_dp, 1.0_dp]
@@ -197,7 +200,8 @@ contains
                 end do
                 do j = 0, deg
                     to = self%node(j, e)
-                    if (self%part(e) /= 0) self%flow(to) = self%flow(to) + 0.75_dp*side*slope*w*phi(j)
+                    if (self%part(e) /= 0) self%flow(to) = self%flow(to) &
+                        + 0.75_dp*side*slope*w*phi(j)
                     do i = 0, deg
                         at = self%node(i, e)
                         h = phi(i)*dphi(j) + dphi(i)*phi(j)
@@ -278,6 +282,19 @@ contains
         end do
     end subroutine kinetics_build
 
+    type(kinetic_medium_t) function kinetics_medium(plasma, u) result(medium)
+        !! The background of the local laws with their arguments u
+        type(quench_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: u(ARGUMENTS)
+        real(dp) :: slope
+        associate (m => medium)
+            call quench_composition(plasma, u, m%z, slope, m%ne, m%zeff, m%lam0, m%lamc)
+            m%theta = exp(u(AT_TEMPERATURE))/rest
+            m%nz = u(AT_IMPURITY); m%zn = plasma%zn; m%field = u(AT_FIELD)
+            m%screen = plasma%screen; m%excite = plasma%excite
+        end associate
+    end function kinetics_medium
+
     subroutine kinetics_frequencies(medium, p, nus, nud, norm)
         !! Friction dp/dt = -nus p and deflection nud per tau_c at increasing momenta, norm of the
         !! Maxwellian
@@ -301,8 +318,8 @@ contains
         logical, intent(in) :: anchored
         integer, intent(out) :: status
         real(dp) :: nus(nq*self%elements), nud(nq*self%elements), norm, syn, br0, br1, drag, p, r(8)
-        real(dp) :: xq(nq), wq(nq), node(0:deg), phi(0:deg), dphi(0:deg), gamma, bremsstrahlung, xi(nx), &
-            wq_xi(nx), flux
+        real(dp) :: xq(nq), wq(nq), node(0:deg), phi(0:deg), dphi(0:deg), gamma, bremsstrahlung, &
+            xi(nx), wq_xi(nx), flux
         real(dp), allocatable :: block(:, :)
         integer :: e, q, a, c, n, m, i, info, last
         n = self%surface%n; m = deg*n; last = m - n + 1
@@ -314,8 +331,8 @@ contains
         call kinetics_frequencies(medium, reshape(self%pq, [size(self%pq)]), nus, nud, norm)
         call radiation_drag(medium%lamc, medium%ne, medium%nz, medium%z, medium%zn, medium%field, &
             syn, br0, br1)
-        !$omp parallel do private(e, q, a, c, i, r, xq, wq, node, phi, dphi, gamma, bremsstrahlung, &
-        !$omp& drag, p, block, xi, wq_xi, flux)
+        !$omp parallel do private(e, q, a, c, i, r, xq, wq, node, phi, dphi, gamma, &
+        !$omp& bremsstrahlung, drag, p, block, xi, wq_xi, flux)
         do e = 1, self%elements
             allocate (block(0:m + n - 1, 0:m + n - 1))
             block = 0
@@ -437,8 +454,8 @@ contains
                 associate (x => self%exchange(:, i, j))
                     do k = 0, deg
                         ! Slope of f over the Maxwellian, times the Maxwellian
-                        kernel(r*deg:r*deg + deg, c*deg + k) = kernel(r*deg:r*deg + deg, c*deg + k) &
-                            + w*((slope(k, i) + p**2/(gamma*medium%theta)*value(k, i)) &
+                        kernel(r*deg:r*deg + deg, c*deg + k) = kernel(r*deg:r*deg + deg, &
+                            c*deg + k) + w*((slope(k, i) + p**2/(gamma*medium%theta)*value(k, i)) &
                             *(slope(:, j)*x(1) + value(:, j)*x(3)) &
                             + value(k, i)*(slope(:, j)*x(2) + value(:, j)*x(4)))
                     end do
@@ -456,8 +473,8 @@ contains
             end do
         end do
         call forward(self, rank, self%response, 0.0_dp)
-        call dgemm('T', 'N', rank, rank, self%unknowns + 1, 1.0_dp, self%couple, self%unknowns + 1, &
-            self%response, self%unknowns + 1, 0.0_dp, self%small, rank)
+        call dgemm('T', 'N', rank, rank, self%unknowns + 1, 1.0_dp, self%couple, &
+            self%unknowns + 1, self%response, self%unknowns + 1, 0.0_dp, self%small, rank)
         do i = 1, rank
             self%small(i, i) = self%small(i, i) + 1
         end do
@@ -665,9 +682,9 @@ contains
     end function kinetics_maxwell
 
     subroutine kinetics_rates(self, medium, field, rates)
-        !! Steady generation of runaway electrons. The slowest mode decays by the rate of the Dreicer
-        !! mechanism. Its left eigenvector 1 - P has the probability P to run away, and a source of electrons
-        !! gives runaway electrons at the integral of the source times P.
+        !! Steady generation of runaway electrons: electrons that reach the largest momentum. The
+        !! slowest mode decays by the rate of the Dreicer mechanism. Its left eigenvector 1 - P has
+        !! the probability P to run away, and a source gives its integral times P
         type(runaway_kinetics_t), intent(inout) :: self
         type(kinetic_medium_t), intent(in) :: medium
         real(dp), intent(in) :: field
@@ -720,8 +737,8 @@ contains
                 do a = 0, deg
                     pitch = pitch + phi(a)*at_node(self, rates%probability, (e - 1)*deg + a)
                 end do
-                ! Rosenbluth and Putvinski, Nucl. Fusion 37, 1355 (1997), as (2.2) of Embreus et al.,
-                ! J. Plasma Phys. 84, 905840102 (2018): primary electrons of infinite energy along B,
+                ! Rosenbluth and Putvinski, Nucl. Fusion 37, 1355 (1997), as (2.2) of Embreus et
+                ! al., J. Plasma Phys. 84, 905840102 (2018): infinite primary energy along B,
                 ! their density proportional to B
                 forward_ = knock_on_pitch(self%surface, gamma)
                 rates%growth = rates%growth + wq(q)*p/gamma/(2*medium%lamc*(gamma - 1)**2) &
@@ -760,7 +777,8 @@ contains
             do e = 1, size(surface%part)
                 if (surface%part(e) == part .and. xi <= surface%edge(2, e)) exit
             end do
-            call lagrange_weights(deg + 1, xi, nodes_of(surface%edge(1, e), surface%edge(2, e)), phi)
+            call lagrange_weights(deg + 1, xi, nodes_of(surface%edge(1, e), &
+                surface%edge(2, e)), phi)
             weight(surface%node(:, e)) = weight(surface%node(:, e)) + phi*surface%weight(m) &
                 *surface%b(m)/surface%b1
         end do

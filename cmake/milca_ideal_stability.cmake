@@ -664,6 +664,15 @@ foreach(case decay diffusion gain energy threshold friction conversion sources d
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
     milca_test_labels(current_quench_${case} fast CLASSES mhd TARGETS test_current_quench)
 endforeach()
+# Distribution of runaway electrons in momentum and pitch (docs/runaway-kinetics.md).
+add_executable(test_runaway_kinetics test/test_runaway_kinetics.f90)
+target_link_libraries(test_runaway_kinetics PRIVATE milca_mhd)
+foreach(case frequencies conductivity trapped dreicer avalanche threshold radiation steps)
+    add_test(NAME runaway_kinetics_${case} COMMAND test_runaway_kinetics ${case})
+    set_tests_properties(runaway_kinetics_${case} PROPERTIES TIMEOUT 60 PROCESSORS 2
+        ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(runaway_kinetics_${case} fast CLASSES mhd TARGETS test_runaway_kinetics)
+endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-quench)
 add_test(NAME current_quench_program COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_quench.sh
     $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_quench> ${CMAKE_SOURCE_DIR}
