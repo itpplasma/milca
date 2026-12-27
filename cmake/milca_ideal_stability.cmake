@@ -125,6 +125,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/import/gvec_state.f90
     src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
+    src/import/chart_file.f90
     src/import/assignments.f90 src/import/stability_driver.f90
     src/import/stability_convergence.f90
     src/import/coil_growth.f90)
@@ -613,6 +614,30 @@ add_executable(test_current_diffusion_gradient test/test_current_diffusion_gradi
 target_link_libraries(test_current_diffusion_gradient PRIVATE milca_ideal_flux_charts)
 add_test(NAME current_diffusion_gradient COMMAND test_current_diffusion_gradient)
 set_tests_properties(current_diffusion_gradient PROPERTIES TIMEOUT 60 LABELS "mhd;equilibrium")
+# Neutron load of the wall (docs/neutron-load.md).
+add_executable(neutron_load app/neutron_load.f90)
+target_link_libraries(neutron_load PRIVATE milca_ideal_vmec milca_quantum)
+add_executable(test_neutron_load test/test_neutron_load.f90)
+target_link_libraries(test_neutron_load PRIVATE milca_mhd milca_quantum)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/neutron-load)
+foreach(case sphere cylinder ring balance symmetry distance power)
+    add_test(NAME neutron_load_${case} COMMAND test_neutron_load ${case})
+    set_tests_properties(neutron_load_${case} PROPERTIES TIMEOUT 120 PROCESSORS 4
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/neutron-load
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(neutron_load_${case} fast CLASSES mhd TARGETS test_neutron_load)
+endforeach()
+foreach(neutron_case "tokamak 1.3245 0.7798" "stellarator 1.1476 1.5247")
+    separate_arguments(neutron_case)
+    list(GET neutron_case 0 device)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/neutron-load/${device})
+    add_test(NAME neutron_load_program_${device} COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_neutron_load.sh
+        $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:neutron_load> ${CMAKE_SOURCE_DIR} ${neutron_case}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/neutron-load/${device})
+    set_tests_properties(neutron_load_program_${device} PROPERTIES TIMEOUT 120 PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(neutron_load_program_${device} fast CLASSES mhd apps TARGETS neutron_load nested_equilibrium)
+endforeach()
 # Current quench and runaway electrons (docs/disruption-runaways.md).
 add_executable(current_quench app/current_quench.f90)
 target_link_libraries(current_quench PRIVATE milca_ideal_vmec)

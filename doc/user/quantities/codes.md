@@ -206,10 +206,11 @@ title: Codes and the quantities they deliver
 | highest field at the conductor | modular coils of reactor designs (stellarator) | CIR | coil_box_vacuum | PROCESS, SIMSOPT, MAKEGRID |
 | distance of coils and plasma edge | field gradient on the plasma surface (stellarator) | CIR | coil_modes | REGCOIL, SIMSOPT, ONSET |
 | field harmonic at the plasma over that at the coil | decay of a field harmonic from coil to plasma | CIR | coil_modes | SIMSOPT, REGCOIL |
-| mean neutron power per first wall area | neutron power over plasma surface (stellarator) | ZD |  | PROCESS, OpenMC |
-| largest neutron power per first wall area | peaking of the wall load (stellarator) | ZD |  | PROCESS, OpenMC, MCNP |
-| largest neutron power per first wall area | peaking of the wall load (tokamak) | ZD |  | OpenMC, MCNP |
-| displacements per atom in steel per year of full power | damage of steel by neutrons | NUC |  | MCNP, OpenMC, FISPACT |
+| mean neutron power per first wall area | neutron power over plasma surface (tokamak) | ZD | neutron_load |  |
+| mean neutron power per first wall area | neutron power over plasma surface (stellarator) | ZD | neutron_load | PROCESS, OpenMC |
+| largest neutron power per first wall area | peaking of the wall load (stellarator) | ZD | neutron_load | PROCESS, OpenMC, MCNP |
+| largest neutron power per first wall area | peaking of the wall load (tokamak) | ZD | neutron_load | OpenMC, MCNP |
+| displacements per atom in steel per year of full power | damage of steel by neutrons | NUC | neutron_load | MCNP, OpenMC, FISPACT |
 | burnt over injected tritium | reactions against losses in the core | ZD |  | SOLPS-ITER, JINTRAC |
 | tritium atoms bred per burnt one | detailed blanket designs | NUC |  | MCNP, OpenMC |
 | heat delivered to the power cycle | heat of blanket, wall and divertor | ZD |  | PROCESS, SYCOMORE |

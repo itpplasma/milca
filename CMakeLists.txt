@@ -2165,6 +2165,7 @@ if(MILCA_FORTSYM_BUILD)
     configure_file(gen/milca_fortsym_revision.inc.in
         ${CMAKE_BINARY_DIR}/gen_include/milca_fortsym_revision.inc @ONLY)
     add_library(milca_gen_support STATIC gen/milca_gen_support.f90
+        gen/milca_gen_reactions.f90
         gen/milca_symbolic_physics.f90 gen/milca_symbolic_ideal.f90
         gen/milca_nn2_symbolic.f90)
     # FortSym's batch layout is a FortGen type.
@@ -2721,6 +2722,14 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_pellet_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/pellet-regeneration
         -DLEAF=milca_pellet_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_neutron_load gen/gen_neutron_load.f90)
+    target_link_libraries(gen_neutron_load PRIVATE milca_gen_support)
+    add_test(NAME neutron_load_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_neutron_load>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_neutron_load_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/neutron-load-regeneration
+        -DLEAF=milca_neutron_load_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
     target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
@@ -4547,6 +4556,11 @@ set_tests_properties(island_seed_none island_seed_leaves PROPERTIES
 target_sources(milca_mhd PRIVATE src/generated/milca_pellet_leaves.f90
     src/mhd/pellet.f90)
 set_source_files_properties(src/generated/milca_pellet_leaves.f90
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
+# Neutron load of the wall (docs/neutron-load.md).
+target_sources(milca_mhd PRIVATE src/generated/milca_neutron_load_leaves.f90
+    src/mhd/neutron_load.f90)
+set_source_files_properties(src/generated/milca_neutron_load_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 
 add_executable(test_nonnested_mapped test/test_nonnested_mapped.f90)

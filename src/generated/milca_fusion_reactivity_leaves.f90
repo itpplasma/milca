@@ -28,6 +28,41 @@ pure elemental subroutine bosch_hale_reactivity(t, c1, c2, c3, c4, c5, c6, c7, b
 end subroutine bosch_hale_reactivity
 
 
+pure elemental subroutine dt_reactivity(t, sigv, slope)
+    real(dp), intent(in) :: t
+    real(dp), intent(out) :: sigv, slope
+    real(dp) :: t_c_m_c_t_p_c, t_recip, t_c_m_c_t_p_c_t_recip, one_m_prod, inv_t, one_m_prod_inv_t, &
+        c_one_m_prod_inv_t, cbrt_c_one_m_prod_inv_t, exp_neg_prod, inv_t_sq, prod, sqrt_c_prod_inv_t, c, &
+        inv_one_m_prod, c_inv_one_m_prod, prod_2, c_2, prod_p_one, four_prod_p_one_power
+
+    t_c_m_c_t_p_c = t*(0.00460643_dp - t*0.00010675_dp) + 0.0151361_dp
+    t_recip = t/(t*(t*(t*1.366e-5_dp + 0.0135_dp) + 0.0751886_dp) + 1)
+    t_c_m_c_t_p_c_t_recip = t_c_m_c_t_p_c*t_recip
+    one_m_prod = 1 - t_c_m_c_t_p_c_t_recip
+    inv_t = 1.0_dp/t
+    one_m_prod_inv_t = one_m_prod*inv_t
+    c_one_m_prod_inv_t = one_m_prod_inv_t*295.5425148225_dp
+    cbrt_c_one_m_prod_inv_t = c_one_m_prod_inv_t**0.3333333333333333_dp
+    exp_neg_prod = exp(-cbrt_c_one_m_prod_inv_t*3)
+    inv_t_sq = inv_t**2
+    prod = inv_t_sq*cbrt_c_one_m_prod_inv_t
+    sqrt_c_prod_inv_t = sqrt(prod*inv_t*8.89160774494601e-7_dp)
+    c = 1.17302e-15_dp
+    inv_one_m_prod = 1.0_dp/one_m_prod
+    c_inv_one_m_prod = c*inv_one_m_prod
+    prod_2 = sqrt_c_prod_inv_t*c_inv_one_m_prod
+    c_2 = 8.666932018427223e-14_dp
+    prod_p_one = inv_one_m_prod*t_recip*(t_c_m_c_t_p_c - t_c_m_c_t_p_c_t_recip*(t*(t*4.098e-5_dp + &
+        0.027_dp) + 0.0751886_dp) + t*(0.00460643_dp - t*0.0002135_dp)) + 1
+    four_prod_p_one_power = prod_p_one*c_one_m_prod_inv_t**(-0.6666666666666666_dp)*4
+    sigv = prod_2*exp_neg_prod*t
+    slope = exp_neg_prod*(prod_2*prod_p_one + inv_t*(sqrt_c_prod_inv_t*c_2*four_prod_p_one_power - &
+        c_inv_one_m_prod*(inv_t_sq*four_prod_p_one_power*one_m_prod_inv_t*2.1898734281304684e-5_dp + prod* &
+        2.667482323483803e-6_dp)*0.5_dp/sqrt_c_prod_inv_t))
+
+end subroutine dt_reactivity
+
+
 pure elemental subroutine pb11_s_low(e, s)
     real(dp), intent(in) :: e
     real(dp), intent(out) :: s
