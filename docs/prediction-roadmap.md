@@ -78,10 +78,15 @@ quasi-symmetric and other stellarators, or states why not. Each names its eviden
 | F5 | density profile from neoclassical and turbulent particle flux with sources | s | drift kinetics, source-free limit | peaking against collisionality, W7-X with and without pellets |
 | F6 | tungsten and other impurities in the core: neoclassical flux with the ambipolar electric field, turbulent flux of F4, radiation | s | analytic limits, SFINCS, NEO-2 | impurity confinement of W7-X and W7-AS, tungsten peaking of tokamaks |
 | F7 | best next measurement: narrowing of any prediction by any measurement | s | linear Gaussian case, Monte Carlo | discharges already published |
+| F8 | runaway electrons: [kinetic seed and avalanche](disruption-runaways.md) on any nested surface, losses in stochastic fields and by drift orbits, effect on the current quench | s | limits of Connor and Hastie, Rosenbluth and Putvinski, conductivity of Braams and Karney, conservation of particles, DREAM | onset fields of TEXTOR, FTU, DIII-D, runaway currents and quench times of ASDEX Upgrade and JET, runaway electrons in coil ramps of ATF, HSX, TJ-II |
 
 In a tokamak and in a quasi-symmetric stellarator the neoclassical particle flux is ambipolar for any radial electric field at lowest order, and temperature
 gradients can screen impurities. In other stellarators the electric field follows from the fluxes. In the ion root it points inwards and pulls impurities in by
 \(Z e E_r/T\). F6 has to give both limits from one equation.
+
+Runaway electrons need a toroidal loop voltage and enough flux for the avalanche. In a tokamak and a quasi-axisymmetric stellarator with net current the
+flux is that of the current. In every stellarator it is that of the coils while their current changes. At constant coil currents and without net current
+there is none. F8 uses one kinetic equation for all of them, in which the field enters through averages over the surface.
 
 ## Repositories
 
