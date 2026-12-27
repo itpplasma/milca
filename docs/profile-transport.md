@@ -58,8 +58,12 @@ nested equilibrium, with its ambipolar electric field, replaces (P6). At a few r
 
 $$c_a(\rho_k)=\frac{V'\langle(\mathbf Q_a-\tfrac52T_a\mathbf\Gamma_a)\cdot\nabla\rho\rangle}{Q_a^{\rm closed}}, \tag{P8}$$
 
-linear in $\rho$ between them, with which the closed flux enters (P1). $\tfrac52T_a\Gamma_a$ drops because a pinch holds the density. State and factors
-are computed in turn until $\ln T$ changes by less than `kinetic_tolerance`. At the fixed point the drift-kinetic flux itself balances the sources,
+linear in $\rho$ between them, with which the closed flux enters (P1). With given density a pinch holds it and
+$\tfrac52T_a\Gamma_a$ drops. Otherwise the drift-kinetic particle flux enters as a flow proportional to the density,
+
+$$\Gamma=-V'\langle|\nabla\rho|^2\rangle(Dn'+\dots)+V'\,\frac{\langle\mathbf\Gamma_e\cdot\nabla\rho\rangle}{n_e}\Big|_{\rm kin}n_e, \tag{P9}$$
+
+whose speed over $r$ is linear in $\rho$ between the radii. State, factors and speeds are computed in turn until $\ln T$ and $\ln n$ change by less than `kinetic_tolerance`. At the fixed point the drift-kinetic flux itself balances the sources,
 whatever the closed law. The closed law only sets the speed: a change of $T$ enters the next factor with the error of its scaling, which made the
 change fall by 4 to 6 per step in the test. The derivatives hold the factors fixed. Impurities enter through the closed law alone.
 
@@ -87,7 +91,8 @@ of every node.
 | `derivatives` | central differences, adjoint against tangent | 4e-7, 7e-13 |
 | `order` | second order | ratio 3.98 |
 | `geometry` | cylinder, turning ellipses with two periods | 6e-3 (current), 2e-7 |
-| `neoclassical_chart_steady` (P8) | drift-kinetic flux equals the power deposited inside | 1e-3 |
+| `neoclassical_chart_steady` (P8), (P9) | drift-kinetic heat with the enthalpy of the particles equals the power deposited inside | 1e-3 |
+| the same | diffusion and drift-kinetic flux equal the particles born inside | 1e-3 |
 
 ## Collisional laws against drift kinetics
 
@@ -113,6 +118,9 @@ kinetic values are not converged. Tests `profile_transport_kinetic_*`.
 
 The closed ion flux is 0.22 MW from the axisymmetric law of a tokamak and 0.07 MW from the ripple. The first alone exceeds the drift-kinetic
 flux 4.8 times, so it does not hold in this optimised field. Central temperatures rise by 2 and 4 %, inside the model band of 11 and 16 %.
+
+With a source of $10^{19}$ s$^{-1}$ inside $\rho=0.3$ and $D=0.1$ m²/s instead of the given density, (P9) makes the profile hollow,
+$n(0)/n(0.9)=0.77$. The closed ripple law gives 0.82. $D$ is assumed, not measured.
 
 ## Benchmarks
 

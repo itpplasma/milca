@@ -109,23 +109,28 @@ contains
 
     subroutine steady_temperature()
         ! Ions without turbulence, heated in a tokamak: the drift-kinetic heat flux through a surface
-        ! carries the power deposited inside.
+        ! and the enthalpy of the particles carry the power deposited inside. Diffusion and the
+        ! drift-kinetic flux carry the particles born inside.
         integer, parameter :: cells = 20, count = 2
         type(profile_geometry_t) :: g
         type(profile_model_t) :: model
         type(profile_input_t) :: input
         type(profile_state_t) :: state
         type(neoclassical_surface_t) :: solved(count)
-        real(dp) :: change, flux(3, terms, cells), source(2, 0:cells), radiated, inside, heat, t
+        real(dp) :: change, flux(3, terms, cells), source(2, 0:cells), radiated, inside, heat, t, &
+            born, flow
+        real(dp), parameter :: elementary = 1.602176634e-19_dp
         integer :: k, j, face(count)
         tokamak%side = 1
         call geometry_chart(tokamak, 1, 1.0_dp, 8.0_dp, cells, 0.9_dp, g, status)
         if (status /= 0) error stop 'averages'
         model = profile_model_t(mass=2.014_dp, stiffness_i=0, stiffness_e=0, residual_i=0, &
-            residual_e=0, exchange=0, bremsstrahlung=0, chi_e=1)
+            residual_e=0, exchange=0, bremsstrahlung=0, chi_e=1, diffusivity=0.05_dp, pinch=0)
         allocate (input%heat_e(0:cells), input%heat_i(0:cells), source=1.0e-3_dp)
         allocate (input%loss(0:cells), source=0.0_dp)
         allocate (input%density(0:cells), source=5.0e19_dp)
+        allocate (input%particles(0:cells), source=2.0e18_dp)
+        input%solve_density = .true.
         input%heat_i = 4.0e3_dp; input%edge_te = 800; input%edge_ti = 800
         options%elements = 5
         face = kinetic_faces(cells, count)
@@ -138,11 +143,17 @@ contains
             j = face(k)
             inside = sum(source(2, :j - 1))
             t = exp(sum(state%u(2, j - 1:j))/2)
+            born = sum(g%volume(:j - 1)*input%particles(:j - 1))
+            flow = 4*acos(-1.0_dp)**2*g%major*g%radius(j)*g%slope(j)*solved(k)%particle(1)
             heat = 4*acos(-1.0_dp)**2*g%major*g%radius(j)*g%slope(j)*(solved(k)%energy(2) &
-                - 2.5_dp*1.602176634e-19_dp*t*solved(k)%particle(2))
-            print '(a, 5es12.4)', 'rho, T_i [eV], power inside and drift-kinetic flux [W], factor', &
+                - 2.5_dp*elementary*t*solved(k)%particle(2)) + 2.5_dp*elementary*t*born
+            print '(a, 5es12.4)', 'rho, T_i [eV], power inside and through [W], factor', &
                 (j - 0.5_dp)*0.9_dp/cells, t, inside, heat, input%kinetic(2, j)
             if (abs(heat/inside - 1) > 2.0e-2_dp) error stop 'power through the surface'
+            print '(a, 3es12.4)', 'particles born inside, diffusion and drift-kinetic flux [1/s]', &
+                born, flux(3, 3, j), flow
+            if (abs((flux(3, 3, j) + flow)/born - 1) > 2.0e-3_dp) &
+                error stop 'particles through the surface'
         end do
     end subroutine steady_temperature
 
