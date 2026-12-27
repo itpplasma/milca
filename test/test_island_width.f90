@@ -1,8 +1,8 @@
 program test_island_width
-    ! Strip without resonant helical current around the tearing-unstable resonance of a cylinder
-    ! (docs/resonance-range.md, saturated island) against the linear equations of the cylinder
-    ! outside the strip, with both sets of unknowns and in a twisted angle with 63 coupled
-    ! harmonics. mu0 = a = 1.
+    ! Saturated islands (docs/resonance-range.md) of cylinders against published resistive MHD and
+    ! simulated bootstrap-driven islands, their stiffness against the linear equations of the
+    ! cylinder, and both sets of unknowns and a twisted angle with 63 harmonics against each
+    ! other. mu0 = a = 1.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_island_width, only: saturated_islands, saturated_island_t, ISLAND_OK
@@ -15,41 +15,110 @@ program test_island_width
     type(cylinder_t) :: cylinder
     type(twisted_t) :: twisted
     type(saturated_island_t) :: island, coarse
-    real(dp) :: rs, want, error(2), stiffness
+    real(dp) :: rs, error(2), stiffness
     integer :: i, j, k
     ! Btheta = r/(1 + r^2), Bz^2 = 9 + 1/(1 + r^2)^2, no pressure
     cylinder = cylinder_t(a=1.0_dp, r0=r0, profile=7, slope=0.0_dp)
     rs = root(resonance, 0.1_dp, 0.95_dp)
-    want = 2*root(jump, 0.01_dp, 0.9_dp*min(rs, 1 - rs))
-    print '(a,2f10.6)', 'resonance, strip of the cylinder equations', rs, want
     coarse = single(cylinder, 0.04_dp, [2], [-1], 1, [4, 1])
     island = single(cylinder, 0.02_dp, [2], [-1], 1, [4, 1])
-    error = [coarse%strip, island%strip]/want - 1
-    print '(a,2es11.3)', 'errors with shells of 0.04 and 0.02', error
+    print '(a,es11.3)', 'width with a shell of 0.04 over 0.02', coarse%width/island%width - 1
     if (abs(island%rho - rs) > 1e-10_dp) error stop 'resonance'
     if (island%stiffness >= 0) error stop 'the resonance is tearing unstable'
-    ! 5e-3 from the cells beside the shell, 7e-4 if they grow half as fast
-    if (any(abs(error) > 1e-2_dp)) error stop 'strip'
     ! 2 W = -(2 pi)^2 [B_theta] psi/m, psi = r0 r b_r, without the error of first order in the shell
     stiffness = -(2*acos(-1.0_dp))**2*jump(1e-6_dp)/(mode*r0)
     print '(a,2f10.4)', 'stiffness, extrapolated and exact', &
         2*island%stiffness - coarse%stiffness, stiffness
     if (abs((2*island%stiffness - coarse%stiffness)/stiffness - 1) > 1e-2_dp) error stop 'stiffness'
     coarse = single(cylinder, 0.02_dp, [2], [-1], 1, [4, 1], aligned=.true.)
-    error = [coarse%strip/island%strip, coarse%stiffness/island%stiffness] - 1
-    print '(a,2es11.3)', 'unknowns along the field, strip and stiffness', error
+    error = [coarse%width/island%width, coarse%stiffness/island%stiffness] - 1
+    print '(a,2es11.3)', 'unknowns along the field, width and stiffness', error
     if (any(abs(error) > 5e-3_dp)) error stop 'unknowns along the field'
     twisted%a = 1; twisted%r0 = r0; twisted%profile = 7; twisted%slope = 0; twisted%k = 0.2_dp
     twisted%nper = 4
     coarse = single(twisted, 0.02_dp, [((j, j=2 - 4, 2 + 4), k=-3, 3)], &
         [((-1 + 4*k, j=2 - 4, 2 + 4), k=-3, 3)], 4, [32, 20])
-    print '(a,es11.3)', 'twisted angle against polar angle', coarse%strip/island%strip - 1
+    print '(a,es11.3)', 'twisted angle against polar angle', coarse%width/island%width - 1
     ! 4e-4 and 1e-4, with 35 harmonics 2e-3 and 0.1
-    if (abs(coarse%strip/island%strip - 1) > 2e-3_dp) error stop 'twisted angle'
+    if (abs(coarse%width/island%width - 1) > 2e-3_dp) error stop 'twisted angle'
     if (abs(4*coarse%stiffness/island%stiffness - 1) > 1e-2_dp) &
         error stop 'stiffness, twisted angle'
+    call published()
+    call bootstrap_driven()
+    call pressure_gradient()
     print '(a)', 'PASS island width'
 contains
+    !> SpeCyl, Fig. 4 of Loizu and Bonfiglio, arXiv:2305.16785: q = q0 (1 + (r/0.81)^2), mode 2/1
+    subroutine published()
+        real(dp), parameter :: q0(3) = [1.1_dp, 1.3_dp, 1.7_dp]
+        real(dp), parameter :: width(3) = [0.1047_dp, 0.1558_dp, 0.1120_dp]
+        do k = 1, 3
+            island = driven(2, [q0(k), 0.81_dp], 0.0_dp, 0.0_dp)
+            print '(a,f5.2,a,2f8.4)', 'q0 ', q0(k), ', width and SpeCyl ', island%width, width(k)
+            if (abs(island%width/width(k) - 1) > 0.08_dp) error stop 'published width'
+        end do
+    end subroutine published
+
+    !> Stationary islands of the reduced equations with bootstrap current and heat conduction
+    !> (benchmarks/island-width/bootstrap.py): q = 2.05 (1 + (r/0.9)^2), mode 3/1, which the current
+    !> gradient damps. Critical over full width, drive and full width in minor radii. The first one
+    !> is stable, the second is the seed, from which it grows.
+    subroutine bootstrap_driven()
+        real(dp), parameter :: cases(3, 2) = reshape([0.3_dp, 4.229_dp, 0.1007_dp, &
+            1.2_dp, 11.178_dp, 0.0498_dp], [3, 2])
+        real(dp), parameter :: tolerance(2) = [0.08_dp, 0.25_dp]
+        real(dp) :: found
+        do k = 1, 2
+            island = driven(3, [2.05_dp, 0.9_dp], cases(2, k)*cases(3, k) &
+                /(6.340_dp*0.9_dp*sqrt(3/2.05_dp - 1)), cases(1, k)*cases(3, k))
+            found = merge(island%width, island%seed, k == 1)
+            print '(a,4f9.4)', 'bootstrap: found, simulated, width, seed ', found, cases(3, k), &
+                island%width, island%seed
+            if (abs(found/cases(3, k) - 1) > tolerance(k)) &
+                error stop 'bootstrap-driven island'
+        end do
+        island = driven(3, [2.05_dp, 0.9_dp], 0.0_dp, 0.0_dp)
+        ! The curvature of the cylinder leaves 6.34 D/1.94 = 1e-3
+        if (island%width > 3e-3_dp) error stop 'island without drive'
+    end subroutine bootstrap_driven
+
+    !> Suydam's drive of the pressure gradient, D = -2 p' q^2/(r Bz^2 q'^2)
+    subroutine pressure_gradient()
+        real(dp) :: drive
+        island = single(cylinder_t(a=1.0_dp, r0=r0, profile=7, slope=0.05_dp), 0.02_dp, [2], [-1], &
+            1, [4, 1])
+        associate (r => island%rho)
+            drive = 2*0.05_dp/(9 - 0.05_dp*(1 - r**2) + 1/(1 + r**2)**2) &
+                /(2*r/(1 + r**2) + (-2*r/(1 + r**2)**3 + 0.05_dp*r) &
+                /(9 - 0.05_dp*(1 - r**2) + 1/(1 + r**2)**2))**2
+        end associate
+        print '(a,2f9.5)', 'pressure gradient, D ', island%curvature, drive
+        ! alpha_s - H = 1 - D + ...
+        if (abs(island%curvature*(1 - drive)/drive - 1) > 1e-2_dp) error stop 'pressure gradient'
+    end subroutine pressure_gradient
+
+    !> Large cylinder with the relative loss of shear by the bootstrap current at the resonance and
+    !> the critical width of heat conduction
+    function driven(m, safety, loss, critical) result(island)
+        integer, intent(in) :: m
+        real(dp), intent(in) :: safety(2), loss, critical
+        type(saturated_island_t) :: island
+        type(saturated_island_t), allocatable :: all(:)
+        real(dp), parameter :: long = 40
+        real(dp) :: radius, slope, wave
+        integer :: status
+        radius = safety(2)*sqrt(m/safety(1) - 1)
+        slope = -2*radius/safety(2)**2*safety(1)/real(m, dp)**2
+        wave = m*abs(slope)/long
+        ! d iota = long mu0 j/r for a current that is lost, and W_c^2 = 8 sqrt(ratio)/wave
+        call saturated_islands(cylinder_t(a=1.0_dp, r0=long, profile=8, safety=safety), &
+            1, [m], [-1], [4, 1], 8, 1.0_dp, 0.01_dp, all, status, &
+            bootstrap=[(loss*abs(slope)*radius/long, k=0, 4)], &
+            conduction=(critical**2*wave/8)**2)
+        if (status /= ISLAND_OK) error stop 'driven island'
+        island = all(1)
+    end function driven
+
     function single(equilibrium, shell, m, n, nfp, angles, aligned) result(island)
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: shell
@@ -62,8 +131,8 @@ contains
             aligned)
         if (status /= ISLAND_OK) error stop 'islands'
         do i = 1, size(all)
-            print '(a,2i4,5f10.5)', '  m, n, rho, stiffness, strip, range ', &
-                all(i)%m, all(i)%n, all(i)%rho, all(i)%stiffness, all(i)%strip, all(i)%range
+            print '(a,2i4,5f10.5)', '  m, n, rho, stiffness, width, range ', &
+                all(i)%m, all(i)%n, all(i)%rho, all(i)%stiffness, all(i)%width, all(i)%range
         end do
         island = all(findloc(all%m == 2 .and. all%n == -1, .true., 1))
     end function single

@@ -20,6 +20,12 @@ module milca_ideal_mercier
         real(dp) :: d_shear = 0, d_curr = 0, d_well = 0, d_geod = 0
         !> Sum of the four terms and the value of form (4.1).
         real(dp) :: total = 0, total_alt = 0
+        !> <mu0 J.B>/<B^2> and the sum of B^2/|grad psi|^2 over dS/|grad psi|, whose product over
+        !> 4 pi^2 is the shear of this current alone
+        real(dp) :: parallel = 0, compression = 0
+        !> H and D_R = E + F + H^2 of Glasser, Greene and Johnson (1975) with
+        !> E + F + H - 1/4 = -total/(4 d_shear), zero without shear
+        real(dp) :: h = 0, resistive = 0
     end type mercier_t
 contains
     subroutine flux_mercier(equilibrium, rho, nfp, ntheta, nzeta, mu, r, status)
@@ -34,12 +40,12 @@ contains
         real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12), jacr, grho(3), gzeta(3)
         real(dp) :: mj(3), b2, jb, gpsi2, w, w0, theta, zeta, psi1, psi2, iota1
         real(dp) :: a0, a1, s_b2, s_1b2, s_jb, s_jb2, s_j2, itor, gcov, ip, sg, &
-            spsi, mp, xib, xi2
+            spsi, mp, xib, xi2, v_jb, v_b2
         integer :: i, j
         status = 1
         if (rho <= 0 .or. rho >= 1 .or. nfp < 1 .or. ntheta < 1 .or. nzeta < 1) return
         a0 = 0; a1 = 0; s_b2 = 0; s_1b2 = 0; s_jb = 0; s_jb2 = 0; s_j2 = 0
-        itor = 0; gcov = 0
+        itor = 0; gcov = 0; v_jb = 0; v_b2 = 0
         w0 = nfp*(twopi/ntheta)*(twopi/(nfp*nzeta))
         do j = 1, nzeta
             do i = 1, ntheta
@@ -57,6 +63,7 @@ contains
                 a0 = a0 + w0*abs(jac)
                 a1 = a1 + w0*sign(1.0_dp, jac)*jacr
                 s_b2 = s_b2 + w*b2/gpsi2
+                v_jb = v_jb + w*jb; v_b2 = v_b2 + w*b2
                 s_1b2 = s_1b2 + w/b2
                 s_jb = s_jb + w*jb/gpsi2
                 s_jb2 = s_jb2 + w*jb**2/(b2*gpsi2)
@@ -81,6 +88,11 @@ contains
         r%d_well = mp/twopi**6*(spsi*r%vpp - mp*s_1b2)*s_b2
         r%d_geod = (s_jb**2 - s_b2*s_jb2)/twopi**6
         r%total = r%d_shear + r%d_curr + r%d_well + r%d_geod
+        r%parallel = v_jb/v_b2; r%compression = s_b2
+        if (r%d_shear > 0) then
+            r%h = sg*(s_jb - r%parallel*s_b2)/(4*pi**2*r%shear)
+            r%resistive = (0.5_dp - r%h)**2 - r%total/(4*r%d_shear)
+        end if
         ! Form (4.1) with Xi = mu0 J - I'(psi) B.
         xib = s_jb - ip*s_b2
         xi2 = s_j2 - 2*ip*s_jb + ip**2*s_b2

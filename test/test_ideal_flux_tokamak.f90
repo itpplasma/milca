@@ -373,6 +373,10 @@ contains
             mc%total_alt - mc%total
         if (sign(1.0_dp, mc%total) /= sign(1.0_dp, d_ref)) &
             error stop 'Mercier sign differs from the large-aspect limit'
+        ! D_R -> 2 mu0 p' (q^2 - 1)/(r B^2 q'^2)
+        d_ref = 2*dp_*(q*q - 1)/(reff*(b0*dq)**2)
+        print '(a,3es13.5)', 'D_R, large-aspect limit, H', mc%resistive, d_ref, mc%h
+        if (abs(mc%resistive/d_ref - 1) > 0.03_dp) error stop 'D_R'
     end subroutine compare
 
 end program test_ideal_flux_tokamak

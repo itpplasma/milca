@@ -95,53 +95,83 @@ in which the pressure is flat.
 
 ## Saturated island
 
-A resonance with \(S<0\) is tearing unstable and its island grows without a drive. Growth ends when the plasma around the
-island no longer drives a helical current at the resonance. With \(\mathbf B_1=\nabla\times(\boldsymbol\xi\times\mathbf B)\) the perturbed field
-outside, at unit flux \(\psi_j\) and the other resonances shielded, the resonant current between
-\(\rho_j-w/2\) and \(\rho_j+w/2\) is
+An island of width \(W\) in \(\rho\) stops growing where its drives cancel. `saturated_islands` finds this width for an equilibrium of any shape from
 
 $$
-I_j(w)=\frac1{im}\Big[\big\langle\mathbf B_1\cdot\partial_\theta\mathbf x\;e^{-i(m\vartheta+n\zeta)}\big\rangle\Big]_{\rho_j-w/2}^{\rho_j+w/2},\qquad
-S_{jj}=-\frac{(2\pi)^2}{\mu_0N}I_j(0), \tag{8}
+F(W)=K I_j(0.41W)-\frac{4\sigma}{0.41W}-0.62A^2W+\frac{C\delta}{W(1+C\delta/4)}=0,\qquad C=6.340. \tag{8}
 $$
 
-\(N\) the number of field periods and \(S\) the energy per period. In a long cylinder \(I(w)\propto[r\psi']/\psi(r_s)\), so \(I(0)\propto r_s\Delta'\). The strip
-\(w_0\) and the width \(W\) of the island are
+**Current outside of the island.** \(\mathbf B_1=\nabla\times(\boldsymbol\xi\times\mathbf B)\) is the ideal response for unit flux \(\psi_j\) with the other resonances shielded, and
+\(B_\vartheta,B_\rho\) are the harmonics \(e^{i(m\vartheta+n\zeta)}\) of its covariant components in straight field-line angles. The resonant current in the strip
+\(|\rho-\rho_j|<w/2\) and its factor to the jump \(\Delta'\) of \(\partial_\rho\ln\psi\) are
 
 $$
-I_j(w_0)=0,\qquad W=\frac{w_0}{0.81},\qquad \frac{w_0}{0.89}<W<\frac{w_0}{0.64}. \tag{9}
+I_j(w)=\frac1{im}\Big(\big[B_\vartheta\big]_{\rho_j-w/2}^{\rho_j+w/2}-im\!\int\! B_\rho\,d\rho\Big),\qquad
+K=\frac{m^2}{\Phi'^2}\Big\langle\frac{\sqrt gB^2}{|\nabla\rho|^2}\Big\rangle,\qquad S_{jj}=-\frac{(2\pi)^2}{\mu_0N}I_j(0), \tag{9}
 $$
 
-The factors are the median and the range of 90 % of 312 cylinders against the theory of small islands
-([Arcis, Escande and Ottaviani 2006](https://arxiv.org/abs/physics/0603204)): four forms of the current profile, modes 2/1, 3/2, 3/1 and 4/3,
-walls at 1 and 1.2 radii ([`benchmarks/island-width/cylinder.py`](../benchmarks/island-width/cylinder.py)). `saturated_islands` computes \(S_{jj}\), \(w_0\) and \(W\)
-for an equilibrium of any shape.
+\(\Phi\) the toroidal flux over \(2\pi\), \(\langle\cdot\rangle\) the mean over the angles, \(N\) the number of field periods, \(S\) the energy per period.
 
-Width over the radius for \(q=q_0(1+(r/0.81)^2)\), mode 2/1, wall at the edge. SpeCyl is resistive MHD and SPEC takes the relaxed
-volume at marginal stability, both from Fig. 4 of [Loizu and Bonfiglio 2023](https://arxiv.org/abs/2305.16785):
+**Currents lost inside.** A current with \(h=\mu_0\langle\mathbf j\cdot\mathbf B\rangle/\langle B^2\rangle\) contributes \(\Delta\iota'=\mp hK/m^2\) to the shear. The island flattens it, which changes
+the shear by
 
-| \(q_0\) | SpeCyl | small-island theory | (9) | range of (9) | SPEC |
+$$
+A=\frac{K}{m^2\iota'}\frac{dh}{d\rho},\qquad
+\delta=\Big(\delta_b+\frac{D_R}{\alpha-H}\Big)\Big[1+\Big(\frac{1.58W_c}{W}\Big)^4\Big]^{-1/2},\qquad \delta_b=-\frac{K h_b}{m^2\iota'},\qquad
+W_c^2=\frac{8}{m|\iota'\Phi'|}\sqrt{\frac{\chi_\perp\langle\sqrt g|\nabla\rho|^2\rangle}{\chi_\parallel\langle1/(\sqrt gB^2)\rangle}} \tag{10}
+$$
+
+- \(A\): gradient of the parallel current, per length. \(h_b\): bootstrap current. Both signs hold for \(\sqrt g>0\).
+- \(D_R=E+F+H^2\): curvature and pressure gradient ([Glasser, Greene and Johnson 1975](https://doi.org/10.1063/1.861224)). It enters the current of the island like the bootstrap current
+  ([Hegna 2016](https://www.osti.gov/servlets/purl/1471501), eq. 87).
+- \(\alpha=1-\sigma\), \(\sigma=\tfrac12-\sqrt{-D_I}\), \(D_I=E+F+H-\tfrac14\): \(\psi\propto|\rho-\rho_j|^\sigma\) in the pressure gradient. The second term of (8) removes the part of the curvature that
+  the ideal response already holds.
+- \(W_c\): width below which heat conduction across the surfaces restores the pressure gradient ([Fitzpatrick 1995](https://doi.org/10.1063/1.871434)).
+
+A bootstrap current drives islands for \(h_b\iota'<0\), as in tokamaks, and damps them for \(h_b\iota'>0\), as in many stellarators
+([Hegna and Callen 1994](https://doi.org/10.1063/1.870505)).
+
+**Constants.** 0.41 and 0.62 make (8) equal to the theory of small islands ([Arcis, Escande and Ottaviani 2006](https://arxiv.org/abs/physics/0603204)) to first order in \(W\).
+\(C\) is the [narrow-island coefficient](reduced-mhd-nn2.md#bootstrap-current). The 1/4 and 1.58 follow from stationary islands of the reduced equations in a cylinder. The range takes 0.78 and 0.30
+instead of 0.62.
+
+**Classical islands** ([`cylinder.py`](../benchmarks/island-width/cylinder.py)). Width over the radius for \(q=q_0(1+(r/0.81)^2)\), mode 2/1, wall at the edge. SpeCyl is resistive MHD and SPEC takes the relaxed volume
+at marginal stability, both from Fig. 4 of [Loizu and Bonfiglio 2023](https://arxiv.org/abs/2305.16785):
+
+| \(q_0\) | SpeCyl | small-island theory | (8) | range of (8) | SPEC |
 |---|---|---|---|---|---|
-| 1.05 | 0.064 | 0.063 | 0.052 | 0.047 to 0.066 | 0.075 |
-| 1.1 | 0.105 | 0.104 | 0.094 | 0.085 to 0.119 | 0.129 |
-| 1.3 | 0.156 | 0.158 | 0.160 | 0.146 to 0.203 | 0.204 |
-| 1.4 | 0.153 | 0.155 | 0.163 | 0.148 to 0.206 | 0.201 |
-| 1.5 | 0.144 | 0.145 | 0.156 | 0.142 to 0.197 | 0.186 |
-| 1.6 | 0.129 | 0.130 | 0.142 | 0.129 to 0.180 | 0.168 |
-| 1.7 | 0.112 | 0.112 | 0.123 | 0.112 to 0.156 | 0.140 |
-| 1.9 | 0.062 | 0.062 | 0.070 | 0.064 to 0.089 | 0.073 |
+| 1.05 | 0.064 | 0.063 | 0.062 | 0.058 to 0.070 | 0.075 |
+| 1.1 | 0.105 | 0.104 | 0.102 | 0.095 to 0.119 | 0.129 |
+| 1.3 | 0.156 | 0.158 | 0.156 | 0.144 to 0.189 | 0.204 |
+| 1.4 | 0.153 | 0.155 | 0.154 | 0.142 to 0.189 | 0.201 |
+| 1.5 | 0.144 | 0.145 | 0.145 | 0.133 to 0.180 | 0.186 |
+| 1.6 | 0.129 | 0.130 | 0.131 | 0.120 to 0.164 | 0.168 |
+| 1.7 | 0.112 | 0.112 | 0.113 | 0.103 to 0.142 | 0.140 |
+| 1.9 | 0.062 | 0.062 | 0.064 | 0.058 to 0.081 | 0.073 |
 
+- 311 cylinders with four forms of the current profile, modes 2/1, 3/2, 3/1 and 4/3 and walls at 1 and 1.2 radii: (8) over the theory is 1.00 to 1.07 (90 %) for uniform resistivity and 0.86 to 1.05 for a
+  uniform electric field. The range contains 95 % and 89 % of them.
 - MILCA's own full MHD of a cylinder with q = 1.5 (1 + (r/0.7)^4)^(1/2) ([case](stability-benchmarks.md#tearing-mode-of-a-cylinder-in-full-mhd)):
-  0.281 from its saturated energy, 0.292 by the theory and 0.280 by (9).
-- The derivative over the flux at the edges of the strip instead of that at the resonance, \([\psi'/\psi]=0\), gives widths 2.5 to 15 times too small.
-- The region in which a relaxed plasma turns marginal is 1.2 to 3.8 times (90 %) the width of the theory and does not exist for 172 of 319 cylinders.
+  0.281 from its saturated energy, 0.292 by the theory and 0.301 by (8).
 
-**Limits of (9).** Calibrated without pressure, bootstrap current, rotation and toroidal coupling. An island that reaches the next resonance,
-the axis or the edge has no width (`overlapping`). A strip narrower than the shell needs a thinner shell (`narrow`).
+**Islands with bootstrap current** ([`bootstrap.py`](../benchmarks/island-width/bootstrap.py)). 66 stationary islands of width 0.03 to 0.17 radii, modes 2/1, 3/1, 3/2, 4/3 and 5/2, from an independent solver of the reduced equations with bootstrap
+current and anisotropic heat conduction. (8) over simulation, 90 % of the cases:
+
+| Islands | Number | Width | Bootstrap current needed at the simulated width |
+|---|---|---|---|
+| driven, \(W_c<W/2\) | 42 | 0.95 to 1.00 | 1.00 to 1.09 |
+| damped by the bootstrap current | 11 | | 1.01 to 1.08 |
+| driven, \(W_c=0.5\) to \(2.5\,W\) | 13 | | 0.91 to 1.15 |
+
+- Near the threshold the balance is almost flat in \(W\), so an error of 10 % in the current can change the width by a factor of two. The smallest island that grows, `seed`, is 16 % below the
+  simulation at \(W_c=1.2W\) and 35 % above it at \(2.5W\).
+
+**Limits of (8).** Calibrated in cylinders at low pressure. No rotation, polarisation current or finite ion orbits, which set the threshold of islands narrower than an ion orbit. The curvature term has no
+simulation behind it here. An island that reaches the next resonance, the axis or the edge is `overlapping`, one whose strip is narrower than the shell is `narrow`.
 
 ## Limits
 
-- A tearing-unstable plasma and islands driven by their own bootstrap current have no bound. `error_field_range` refuses \(S\) that is not positive definite.
+- A tearing-unstable plasma and islands driven by their own bootstrap current have no bound of this kind, only the width (8). `error_field_range` refuses \(S\) that is not positive definite.
 - The layer has to be thin against the distance to the next resonance and to the scale of the current profile.
 - An island wider than the linear layer changes \(S\) through the current profile.
 - With surfaces that rotate in opposite directions and inertial layers no common \(\alpha\) exists. The same holds for a mode
