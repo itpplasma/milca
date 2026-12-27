@@ -742,7 +742,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/bootstrap_current.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
-    src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90
+    src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
     src/mhd/current_quench.f90

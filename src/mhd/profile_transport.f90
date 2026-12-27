@@ -11,6 +11,7 @@ module milca_profile_transport
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport_leaves, only: flux_ion_gradient_jvp, flux_electron_gradient_jvp, &
+        flux_electron_slab, flux_electron_slab_jvp, &
         flux_prescribed_jvp, flux_axisymmetric_jvp, flux_ripple_jvp, flux_convected_jvp, &
         flux_ion_gradient, flux_electron_gradient, flux_prescribed, flux_axisymmetric, &
         flux_ripple, flux_convected, power_densities, power_densities_jvp
@@ -47,6 +48,10 @@ module milca_profile_transport
         ! Turbulence, chi = q^nu T^(3/2) sqrt(m)/(e B)^2/R [stiffness (R/L_T - limit)_+ + residual]
         real(dp) :: q_exponent = 1.5_dp
         real(dp) :: stiffness_i = 1.2_dp, limit_i = 4.0_dp/3, limit_shear = 2
+        !> Factors on stiffness and threshold of milca_itg_lines, which replace the ion law above
+        !! on a geometry with field lines, and the rise of R/L_Ti,crit per R/L_n there
+        real(dp) :: line_stiffness = 1, line_limit = 1, line_density = 1.10_dp
+        real(dp) :: line_electron = 1 !! factor on the electron-scale flux there
         real(dp) :: stiffness_e = 0.95_dp, limit_e = 5
         real(dp) :: residual_i = 0.14_dp, residual_e = 0.14_dp
         real(dp) :: electron_share = 0.5_dp !! chi_e over chi_i of the ion modes
@@ -99,6 +104,8 @@ module milca_profile_transport
             integer, intent(out) :: info
         end subroutine dgbtrs
     end interface
+    !> Lowest density gradient -d ln n/drho in the runs behind the electron-scale flux, rounding
+    real(dp), parameter :: slab_low = 0.1_dp, slab_width = 0.02_dp
     integer, parameter :: band = 5, rows = 3*band + 1
 contains
     pure subroutine composition(model, main, ions, pair)
@@ -136,6 +143,7 @@ contains
         integer :: i
         real(dp) :: h, area, scale, gyro, limit, dil, main, pair, eps, coll, colle, star, step
         real(dp) :: ripe, ripi, root, mass, lne, lni, dlne, dlni, enthalpy, denthalpy
+        real(dp) :: gyro_i, stiff, base, dense
         h = g%edge/g%n
         area = qe*g%area(j)/h; scale = g%major/(g%slope(j)*h); mass = model%mass*amu
         call composition(model, main, dil, pair)
@@ -145,17 +153,35 @@ contains
                 m => model)
             gyro = g%q(j)**m%q_exponent*sqrt(mass/qe)/(g%field**2*g%major)
             limit = m%limit_i*(1 + m%limit_shear*max(0.0_dp, g%shear(j))/g%q(j))
-            if (m%stiffness_i > 0 .or. m%residual_i > 0) then
-                call flux_ion_gradient(te1, ti1, n1, te2, ti2, n2, area, scale, gyro, limit, &
-                    m%stiffness_i, m%residual_i, m%width, m%electron_share, m%diffusion_ratio, &
-                    m%pinch, dil, flux(1, 1), flux(2, 1), flux(3, 1))
-                call flux_ion_gradient_jvp(te1, ti1, n1, te2, ti2, n2, area, scale, gyro, limit, &
-                    m%stiffness_i, m%residual_i, m%width, m%electron_share, m%diffusion_ratio, &
-                    m%pinch, dil, a1, b1, c1, a2, b2, c2, o, o, -2*gyro*dk(FIELD), &
-                    limit*dk(LIMIT_I), m%stiffness_i*dk(STIFF_I), m%residual_i*dk(RESIDUAL), &
-                    o, o, o, o, o, dflux(1, 1), dflux(2, 1), dflux(3, 1))
+            gyro_i = gyro; stiff = m%stiffness_i; base = m%residual_i; dense = 0
+            if (allocated(g%line_limit)) then
+                ! T_i = T_e in the runs behind the law, where 1 + T_i/T_e = 2
+                gyro_i = sqrt(mass/qe)*g%line_strength(j)
+                limit = m%line_limit*g%line_limit(j)/2
+                stiff = m%line_stiffness; base = 0; dense = m%line_density
             end if
-            if (m%stiffness_e > 0 .or. m%residual_e > 0) then
+            if (stiff > 0 .or. base > 0) then
+                call flux_ion_gradient(te1, ti1, n1, te2, ti2, n2, area, scale, gyro_i, limit, &
+                    stiff, base, m%width, m%electron_share, m%diffusion_ratio, &
+                    m%pinch, dil, dense, flux(1, 1), flux(2, 1), flux(3, 1))
+                call flux_ion_gradient_jvp(te1, ti1, n1, te2, ti2, n2, area, scale, gyro_i, limit, &
+                    stiff, base, m%width, m%electron_share, m%diffusion_ratio, &
+                    m%pinch, dil, dense, a1, b1, c1, a2, b2, c2, o, o, -2*gyro_i*dk(FIELD), &
+                    limit*dk(LIMIT_I), stiff*dk(STIFF_I), base*dk(RESIDUAL), &
+                    o, o, o, o, o, o, dflux(1, 1), dflux(2, 1), dflux(3, 1))
+            end if
+            if (allocated(g%line_electron)) then
+                associate (gyro_e => sqrt(me/qe)*m%line_electron*g%line_electron(1, j), &
+                    p => g%line_electron(2:4, j), steep => 1/h, zeff => max(m%zeff, 1.0_dp))
+                    call flux_electron_slab(te1, ti1, n1, te2, ti2, n2, area, steep, gyro_e, &
+                        slab_low, p(1), p(2), p(3), zeff, slab_width, flux(1, 2), flux(2, 2), &
+                        flux(3, 2))
+                    call flux_electron_slab_jvp(te1, ti1, n1, te2, ti2, n2, area, steep, gyro_e, &
+                        slab_low, p(1), p(2), p(3), zeff, slab_width, a1, b1, c1, a2, b2, c2, &
+                        o, o, gyro_e*(dk(STIFF_E) - 2*dk(FIELD)), o, o, o, o, o, o, &
+                        dflux(1, 2), dflux(2, 2), dflux(3, 2))
+                end associate
+            else if (m%stiffness_e > 0 .or. m%residual_e > 0) then
                 call flux_electron_gradient(te1, ti1, n1, te2, ti2, n2, area, scale, gyro, &
                     m%limit_e, m%stiffness_e, m%residual_e, m%width, m%diffusion_ratio, m%pinch, &
                     flux(1, 2), flux(2, 2), flux(3, 2))

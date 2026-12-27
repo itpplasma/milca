@@ -7,40 +7,41 @@ private :: dp
 contains
 
 pure elemental subroutine flux_ion_gradient(te1, ti1, n1, te2, ti2, n2, area, scale, gyro, limit, &
-        stiff, base, width, share, dratio, pinch, dil, qe, qi, gam)
+        stiff, base, width, share, dratio, pinch, dil, dense, qe, qi, gam)
     real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, area, scale, gyro, limit, stiff, base, &
-        width, share, dratio, pinch, dil
+        width, share, dratio, pinch, dil, dense
     real(dp), intent(out) :: qe, qi, gam
-    real(dp) :: ti1_p_ti2, limit_total_m_prod, stiff_total, stiff_total_share, n1_p_n2, prod, &
-        n1_p_n2_prod
+    real(dp) :: ti1_p_ti2, total, prod, prod_share, n1_p_n2, prod_2, n1_p_n2_prod_2
 
     ti1_p_ti2 = ti1 + ti2
-    limit_total_m_prod = limit*(ti1_p_ti2/(te1 + te2) + 1) - scale*log(ti1/ti2)
-    stiff_total = stiff*(limit_total_m_prod - sqrt(limit_total_m_prod**2 + width**2))
-    stiff_total_share = stiff_total*share
+    total = limit*(ti1_p_ti2/(te1 + te2) + 1) - scale*(log(ti1/ti2) - dense*log(n1/n2))
+    prod = stiff*(total - sqrt(total**2 + width**2))
+    prod_share = prod*share
     n1_p_n2 = n1 + n2
-    prod = ti1_p_ti2*area*gyro*sqrt(ti1_p_ti2*0.5_dp)
-    n1_p_n2_prod = n1_p_n2*prod
-    qe = -stiff_total_share*n1_p_n2_prod*(te1 - te2)*0.125_dp
-    qi = -n1_p_n2_prod*dil*(ti1 - ti2)*(stiff_total*0.25_dp - base*0.5_dp)*0.5_dp
-    gam = stiff_total_share*prod*dratio*(n2 + n1_p_n2*pinch*0.5_dp/scale - n1)*0.25_dp
+    prod_2 = ti1_p_ti2*area*gyro*sqrt(ti1_p_ti2*0.5_dp)
+    n1_p_n2_prod_2 = n1_p_n2*prod_2
+    qe = -prod_share*n1_p_n2_prod_2*(te1 - te2)*0.125_dp
+    qi = -n1_p_n2_prod_2*dil*(ti1 - ti2)*(prod*0.25_dp - base*0.5_dp)*0.5_dp
+    gam = prod_share*prod_2*dratio*(n2 + n1_p_n2*pinch*0.5_dp/scale - n1)*0.25_dp
 
 end subroutine flux_ion_gradient
 
 
 pure elemental subroutine flux_ion_gradient_jvp(te1, ti1, n1, te2, ti2, n2, area, scale, gyro, &
-        limit, stiff, base, width, share, dratio, pinch, dil, dte1, dti1, dn1, dte2, dti2, dn2, darea, &
-        dscale, dgyro, dlimit, dstiff, dbase, dwidth, dshare, ddratio, dpinch, ddil, dqe, dqi, dgam)
+        limit, stiff, base, width, share, dratio, pinch, dil, dense, dte1, dti1, dn1, dte2, dti2, dn2, &
+        darea, dscale, dgyro, dlimit, dstiff, dbase, dwidth, dshare, ddratio, dpinch, ddil, ddense, dqe, &
+        dqi, dgam)
     real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, area, scale, gyro, limit, stiff, base, &
-        width, share, dratio, pinch, dil, dte1, dti1, dn1, dte2, dti2, dn2, darea, dscale, dgyro, dlimit, &
-        dstiff, dbase, dwidth, dshare, ddratio, dpinch, ddil
+        width, share, dratio, pinch, dil, dense, dte1, dti1, dn1, dte2, dti2, dn2, darea, dscale, dgyro, &
+        dlimit, dstiff, dbase, dwidth, dshare, ddratio, dpinch, ddil, ddense
     real(dp), intent(out) :: dqe, dqi, dgam
     real(dp) :: te1_m_te2, n1_p_n2, te1_m_te2_n1_p_n2, ti1_p_ti2, inv_te1_p_te2, &
-        ti1_p_ti2_inv_te1_p_te2, total, ti1_inv_ti2, log_ti1_inv_ti2, total_limit_m_prod, sqrt_total, &
-        total_2, total_2_share, total_2_share_stiff, sqrt_half_ti1_p_ti2, prod, prod_dgyro, prod_gyro, &
-        total_2_prod_gyro, dti1_p_dti2, total_3, prod_2, dti1_p_dti2_gyro_total, prod_3, total_4, prod_4, &
-        dn1_p_dn2, prod_4_darea, ti1_m_ti2, total_2_stiff, dqi_prod, ti1_m_ti2_dqi_prod, inv_scale, &
-        inv_scale_pinch, half_n1_p_n2, n2_p_prod_m_n1, n2_p_prod_m_n1_dratio
+        ti1_p_ti2_inv_te1_p_te2, total, ti1_inv_ti2, n1_inv_n2, log_n1_inv_n2, total_2, &
+        total_limit_m_2_scale, sqrt_total, total_3, total_3_share, total_3_share_stiff, sqrt_half_ti1_p_ti2, &
+        prod, prod_dgyro, prod_gyro, total_3_prod_gyro, dti1_p_dti2, total_4, prod_2, &
+        dti1_p_dti2_gyro_total, prod_3, total_5, prod_4, dn1_p_dn2, prod_4_darea, ti1_m_ti2, total_3_stiff, &
+        dqi_prod, ti1_m_ti2_dqi_prod, inv_scale, inv_scale_pinch, half_n1_p_n2, n2_p_prod_m_n1, &
+        n2_p_prod_m_n1_dratio
 
     te1_m_te2 = te1 - te2
     n1_p_n2 = n1 + n2
@@ -50,45 +51,48 @@ pure elemental subroutine flux_ion_gradient_jvp(te1, ti1, n1, te2, ti2, n2, area
     ti1_p_ti2_inv_te1_p_te2 = ti1_p_ti2*inv_te1_p_te2
     total = ti1_p_ti2_inv_te1_p_te2 + 1
     ti1_inv_ti2 = ti1/ti2
-    log_ti1_inv_ti2 = log(ti1_inv_ti2)
-    total_limit_m_prod = total*limit - log_ti1_inv_ti2*scale
-    sqrt_total = sqrt(total_limit_m_prod**2 + width**2)
-    total_2 = total_limit_m_prod - sqrt_total
-    total_2_share = total_2*share
-    total_2_share_stiff = total_2_share*stiff
+    n1_inv_n2 = n1/n2
+    log_n1_inv_n2 = log(n1_inv_n2)
+    total_2 = log(ti1_inv_ti2) - log_n1_inv_n2*dense
+    total_limit_m_2_scale = total*limit - total_2*scale
+    sqrt_total = sqrt(total_limit_m_2_scale**2 + width**2)
+    total_3 = total_limit_m_2_scale - sqrt_total
+    total_3_share = total_3*share
+    total_3_share_stiff = total_3_share*stiff
     sqrt_half_ti1_p_ti2 = sqrt(ti1_p_ti2*0.5_dp)
     prod = sqrt_half_ti1_p_ti2*ti1_p_ti2
     prod_dgyro = prod*dgyro
     prod_gyro = prod*gyro
-    total_2_prod_gyro = total_2*prod_gyro
+    total_3_prod_gyro = total_3*prod_gyro
     dti1_p_dti2 = dti1 + dti2
-    total_3 = log_ti1_inv_ti2*dscale + scale*(dti1 - ti1_inv_ti2*dti2)/ti1 - (total*dlimit - &
-        inv_te1_p_te2*limit*(ti1_p_ti2_inv_te1_p_te2*(dte1 + dte2) - dti1_p_dti2))
-    prod_2 = prod_gyro*stiff*(total_3 + (dwidth*width - total_limit_m_prod*total_3)/sqrt_total)
+    total_4 = total_2*dscale + scale*((dti1 - ti1_inv_ti2*dti2)/ti1 - (log_n1_inv_n2*ddense + dense* &
+        (dn1 - n1_inv_n2*dn2)/n1)) - (total*dlimit - inv_te1_p_te2*limit*(ti1_p_ti2_inv_te1_p_te2*(dte1 + &
+        dte2) - dti1_p_dti2))
+    prod_2 = prod_gyro*stiff*(total_4 + (dwidth*width - total_limit_m_2_scale*total_4)/sqrt_total)
     dti1_p_dti2_gyro_total = dti1_p_dti2*gyro*(sqrt_half_ti1_p_ti2 + ti1_p_ti2*0.25_dp/ &
         sqrt_half_ti1_p_ti2)
     prod_3 = dti1_p_dti2_gyro_total*stiff
-    total_4 = total_2_share*(prod_3 + prod_gyro*dstiff) + total_2_share_stiff*prod_dgyro + &
-        total_2_prod_gyro*dshare*stiff - prod_2*share
-    prod_4 = total_2_share_stiff*prod_gyro
+    total_5 = total_3_share*(prod_3 + prod_gyro*dstiff) + total_3_share_stiff*prod_dgyro + &
+        total_3_prod_gyro*dshare*stiff - prod_2*share
+    prod_4 = total_3_share_stiff*prod_gyro
     dn1_p_dn2 = dn1 + dn2
     prod_4_darea = prod_4*darea
     ti1_m_ti2 = ti1 - ti2
-    total_2_stiff = total_2*stiff
-    dqi_prod = prod_gyro*(base*0.5_dp - total_2_stiff*0.25_dp)
+    total_3_stiff = total_3*stiff
+    dqi_prod = prod_gyro*(base*0.5_dp - total_3_stiff*0.25_dp)
     ti1_m_ti2_dqi_prod = ti1_m_ti2*dqi_prod
     inv_scale = 1.0_dp/scale
     inv_scale_pinch = inv_scale*pinch
     half_n1_p_n2 = n1_p_n2*0.5_dp
     n2_p_prod_m_n1 = n2 + inv_scale_pinch*half_n1_p_n2 - n1
     n2_p_prod_m_n1_dratio = n2_p_prod_m_n1*dratio
-    dqe = -(prod_4_darea*te1_m_te2_n1_p_n2 + area*(total_4*te1_m_te2_n1_p_n2 + prod_4*(te1_m_te2* &
+    dqe = -(te1_m_te2_n1_p_n2*prod_4_darea + area*(total_5*te1_m_te2_n1_p_n2 + prod_4*(te1_m_te2* &
         dn1_p_dn2 + n1_p_n2*(dte1 - dte2))))*0.125_dp
-    dqi = (n1_p_n2*area*(ti1_m_ti2_dqi_prod*ddil + dil*(ti1_m_ti2*(prod_2 - total_2*prod_3 - &
-        prod_dgyro*total_2_stiff + prod_gyro*dbase*2 - total_2_prod_gyro*dstiff + base*(prod_dgyro + &
+    dqi = (n1_p_n2*area*(ti1_m_ti2_dqi_prod*ddil + dil*(ti1_m_ti2*(prod_2 - total_3*prod_3 - &
+        prod_dgyro*total_3_stiff + prod_gyro*dbase*2 - total_3_prod_gyro*dstiff + base*(prod_dgyro + &
         dti1_p_dti2_gyro_total)*2)*0.25_dp + dqi_prod*(dti1 - dti2))) + ti1_m_ti2_dqi_prod*dil*(n1_p_n2* &
         darea + dn1_p_dn2*area))*0.5_dp
-    dgam = (prod_4_darea*n2_p_prod_m_n1_dratio + area*(total_4*n2_p_prod_m_n1_dratio + prod_4* &
+    dgam = (prod_4_darea*n2_p_prod_m_n1_dratio + area*(total_5*n2_p_prod_m_n1_dratio + prod_4* &
         (n2_p_prod_m_n1*ddratio + dratio*(dn2 + dn1_p_dn2*inv_scale_pinch*0.5_dp + inv_scale*half_n1_p_n2* &
         (dpinch - inv_scale_pinch*dscale) - dn1))))*0.25_dp
 
@@ -96,35 +100,39 @@ end subroutine flux_ion_gradient_jvp
 
 
 pure elemental subroutine flux_ion_gradient_vjp(te1, ti1, n1, te2, ti2, n2, area, scale, gyro, &
-        limit, stiff, base, width, share, dratio, pinch, dil, bqe, bqi, bgam, gte1, gti1, gn1, gte2, gti2, &
-        gn2, garea, gscale, ggyro, glimit, gstiff, gbase, gwidth, gshare, gdratio, gpinch, gdil)
+        limit, stiff, base, width, share, dratio, pinch, dil, dense, bqe, bqi, bgam, gte1, gti1, gn1, gte2, &
+        gti2, gn2, garea, gscale, ggyro, glimit, gstiff, gbase, gwidth, gshare, gdratio, gpinch, gdil, &
+        gdense)
     real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, area, scale, gyro, limit, stiff, base, &
-        width, share, dratio, pinch, dil, bqe, bqi, bgam
+        width, share, dratio, pinch, dil, dense, bqe, bqi, bgam
     real(dp), intent(out) :: gte1, gti1, gn1, gte2, gti2, gn2, garea, gscale, ggyro, glimit, gstiff, &
-        gbase, gwidth, gshare, gdratio, gpinch, gdil
-    real(dp) :: ti1_p_ti2, inv_te1_p_te2, ti1_p_ti2_inv_te1_p_te2, total, inv_ti2, log_inv_ti2_ti1, &
-        total_limit_m_prod, sqrt_total, total_2, n1_p_n2, n1_p_n2_bqe, n1_p_n2_bqe_share, prod, ti1_m_ti2, &
-        n1_p_n2_ti1_m_ti2, bqi_dil, prod_2, inv_scale, inv_scale_pinch, n1_p_n2_inv_scale_pinch, &
-        n2_p_prod_m_n1, bgam_dratio, prod_3, te1_m_te2, two_prod_3_m_prod, prod_2_m_prod, prod_4, &
-        prod_2_m_prod_m_prod, prod_5, inv_te1_p_te2_prod_5, sqrt_half_ti1_p_ti2, prod_6, area_gyro, &
-        prod_6_area_gyro, prod_6_area_gyro_stiff, prod_7, half_base_m_prod, bqi_dil_half_base_m_prod, &
-        prod_8, n1_p_n2_prod_6_prod_8, prod_9, total_2_share, total_2_share_stiff, prod_10, &
-        prod_p_half_prod_10, prod_p_prod, c1_8_area_gyro, prod_11, ti1_m_ti2_prod_8_p_prod, &
-        c1_8_prod_6_area_gyro, half_n1_p_n2_ti1_m_ti2, prod_12
+        gbase, gwidth, gshare, gdratio, gpinch, gdil, gdense
+    real(dp) :: ti1_p_ti2, inv_te1_p_te2, ti1_p_ti2_inv_te1_p_te2, total, inv_ti2, inv_n2, &
+        log_inv_n2_n1, total_2, total_limit_m_2_scale, sqrt_total, total_3, n1_p_n2, n1_p_n2_bqe, &
+        n1_p_n2_bqe_share, prod, ti1_m_ti2, n1_p_n2_ti1_m_ti2, bqi_dil, prod_2, inv_scale, inv_scale_pinch, &
+        n1_p_n2_inv_scale_pinch, n2_p_prod_m_n1, bgam_dratio, prod_3, te1_m_te2, two_prod_3_m_prod, &
+        prod_2_m_prod, prod_4, prod_2_m_prod_m_prod, prod_5, inv_te1_p_te2_prod_5, sqrt_half_ti1_p_ti2, &
+        prod_6, area_gyro, prod_6_area_gyro, prod_6_area_gyro_stiff, prod_7, half_base_m_prod, &
+        bqi_dil_half_base_m_prod, prod_8, n1_p_n2_prod_6_prod_8, prod_9, prod_9_stiff, prod_6_prod_9_stiff, &
+        total_3_share, total_3_share_stiff, prod_10, prod_p_half_prod_10, prod_p_prod, c1_8_area_gyro, &
+        prod_11, prod_9_stiff_dense, ti1_m_ti2_prod_8_p_prod, c1_8_prod_6_area_gyro, half_n1_p_n2_ti1_m_ti2, &
+        prod_12
 
     ti1_p_ti2 = ti1 + ti2
     inv_te1_p_te2 = 1.0_dp/(te1 + te2)
     ti1_p_ti2_inv_te1_p_te2 = ti1_p_ti2*inv_te1_p_te2
     total = ti1_p_ti2_inv_te1_p_te2 + 1
     inv_ti2 = 1.0_dp/ti2
-    log_inv_ti2_ti1 = log(inv_ti2*ti1)
-    total_limit_m_prod = total*limit - log_inv_ti2_ti1*scale
-    sqrt_total = sqrt(total_limit_m_prod**2 + width**2)
-    total_2 = total_limit_m_prod - sqrt_total
+    inv_n2 = 1.0_dp/n2
+    log_inv_n2_n1 = log(inv_n2*n1)
+    total_2 = log(inv_ti2*ti1) - log_inv_n2_n1*dense
+    total_limit_m_2_scale = total*limit - total_2*scale
+    sqrt_total = sqrt(total_limit_m_2_scale**2 + width**2)
+    total_3 = total_limit_m_2_scale - sqrt_total
     n1_p_n2 = n1 + n2
     n1_p_n2_bqe = n1_p_n2*bqe
     n1_p_n2_bqe_share = n1_p_n2_bqe*share
-    prod = n1_p_n2_bqe_share*total_2
+    prod = total_3*n1_p_n2_bqe_share
     ti1_m_ti2 = ti1 - ti2
     n1_p_n2_ti1_m_ti2 = n1_p_n2*ti1_m_ti2
     bqi_dil = bqi*dil
@@ -139,8 +147,8 @@ pure elemental subroutine flux_ion_gradient_vjp(te1, ti1, n1, te2, ti2, n2, area
     two_prod_3_m_prod = prod_3*2 - n1_p_n2_bqe*te1_m_te2
     prod_2_m_prod = prod_2 - two_prod_3_m_prod*share
     prod_4 = prod_2_m_prod/sqrt_total
-    prod_2_m_prod_m_prod = prod_2_m_prod - prod_4*total_limit_m_prod
-    prod_5 = prod_2_m_prod_m_prod*ti1_p_ti2_inv_te1_p_te2*limit
+    prod_2_m_prod_m_prod = prod_2_m_prod - prod_4*total_limit_m_2_scale
+    prod_5 = ti1_p_ti2_inv_te1_p_te2*prod_2_m_prod_m_prod*limit
     inv_te1_p_te2_prod_5 = inv_te1_p_te2*prod_5
     sqrt_half_ti1_p_ti2 = sqrt(ti1_p_ti2*0.5_dp)
     prod_6 = ti1_p_ti2*sqrt_half_ti1_p_ti2
@@ -148,42 +156,46 @@ pure elemental subroutine flux_ion_gradient_vjp(te1, ti1, n1, te2, ti2, n2, area
     prod_6_area_gyro = prod_6*area_gyro
     prod_6_area_gyro_stiff = prod_6_area_gyro*stiff
     prod_7 = prod_6_area_gyro_stiff*0.125_dp
-    half_base_m_prod = base*0.5_dp - total_2*stiff*0.25_dp
+    half_base_m_prod = base*0.5_dp - total_3*stiff*0.25_dp
     bqi_dil_half_base_m_prod = bqi_dil*half_base_m_prod
     prod_8 = bqi_dil_half_base_m_prod*4
     n1_p_n2_prod_6_prod_8 = n1_p_n2*prod_6*prod_8
-    prod_9 = prod_2_m_prod_m_prod*prod_6*scale*stiff
-    total_2_share = total_2*share
-    total_2_share_stiff = total_2_share*stiff
-    prod_10 = two_prod_3_m_prod*total_2_share_stiff
+    prod_9 = prod_2_m_prod_m_prod*scale
+    prod_9_stiff = prod_9*stiff
+    prod_6_prod_9_stiff = prod_6*prod_9_stiff
+    total_3_share = total_3*share
+    total_3_share_stiff = total_3_share*stiff
+    prod_10 = two_prod_3_m_prod*total_3_share_stiff
     prod_p_half_prod_10 = prod_2*half_base_m_prod*2 + prod_10*0.5_dp
     prod_p_prod = ti1_p_ti2*prod_p_half_prod_10*0.5_dp/sqrt_half_ti1_p_ti2 + sqrt_half_ti1_p_ti2* &
-        ((prod_2*base + prod_3*total_2_share_stiff)*2 - stiff*(prod_5 + total_2*(prod_2 + n1_p_n2_bqe_share* &
+        ((prod_2*base + prod_3*total_3_share_stiff)*2 - stiff*(prod_5 + total_3*(prod_2 + n1_p_n2_bqe_share* &
         te1_m_te2)))
     c1_8_area_gyro = area_gyro*0.125_dp
-    prod_11 = bgam_dratio*total_2_share_stiff*2
-    ti1_m_ti2_prod_8_p_prod = ti1_m_ti2*prod_8 + total_2_share_stiff*(inv_scale_pinch*bgam_dratio - &
+    prod_11 = bgam_dratio*total_3_share_stiff*2
+    prod_9_stiff_dense = prod_9_stiff*dense
+    ti1_m_ti2_prod_8_p_prod = ti1_m_ti2*prod_8 + total_3_share_stiff*(inv_scale_pinch*bgam_dratio - &
         te1_m_te2*bqe)
     c1_8_prod_6_area_gyro = prod_6_area_gyro*0.125_dp
     half_n1_p_n2_ti1_m_ti2 = n1_p_n2_ti1_m_ti2*0.5_dp
-    prod_12 = inv_scale*bgam_dratio*total_2_share
+    prod_12 = inv_scale*bgam_dratio*total_3_share
     gte1 = -prod_7*(prod - inv_te1_p_te2_prod_5)
-    gti1 = c1_8_area_gyro*(n1_p_n2_prod_6_prod_8 + prod_p_prod + prod_9/ti1)
-    gn1 = -c1_8_prod_6_area_gyro*(prod_11 - ti1_m_ti2_prod_8_p_prod)
+    gti1 = c1_8_area_gyro*(n1_p_n2_prod_6_prod_8 + prod_p_prod + prod_6_prod_9_stiff/ti1)
+    gn1 = -c1_8_prod_6_area_gyro*(prod_11 + prod_9_stiff_dense/n1 - ti1_m_ti2_prod_8_p_prod)
     gte2 = prod_7*(prod + inv_te1_p_te2_prod_5)
-    gti2 = -c1_8_area_gyro*(n1_p_n2_prod_6_prod_8 + prod_9*inv_ti2 - prod_p_prod)
-    gn2 = c1_8_prod_6_area_gyro*(prod_11 + ti1_m_ti2_prod_8_p_prod)
+    gti2 = -c1_8_area_gyro*(n1_p_n2_prod_6_prod_8 + prod_6_prod_9_stiff*inv_ti2 - prod_p_prod)
+    gn2 = c1_8_prod_6_area_gyro*(prod_11 + ti1_m_ti2_prod_8_p_prod + prod_9_stiff_dense*inv_n2)
     garea = prod_6*gyro*(bqi_dil_half_base_m_prod*half_n1_p_n2_ti1_m_ti2 + prod_10*0.125_dp)
-    gscale = -prod_7*(n1_p_n2_inv_scale_pinch*prod_12 - prod_2_m_prod_m_prod*log_inv_ti2_ti1)
+    gscale = -prod_7*(n1_p_n2_inv_scale_pinch*prod_12 - prod_2_m_prod_m_prod*total_2)
     ggyro = prod_6*prod_p_half_prod_10*area*0.25_dp
     glimit = -prod_2_m_prod_m_prod*prod_7*total
-    gstiff = -prod_2_m_prod*c1_8_prod_6_area_gyro*total_2
+    gstiff = -total_3*prod_2_m_prod*c1_8_prod_6_area_gyro
     gbase = prod_2*prod_6_area_gyro*0.25_dp
     gwidth = prod_4*prod_7*width
-    gshare = two_prod_3_m_prod*prod_7*total_2
-    gdratio = n2_p_prod_m_n1*prod_6_area_gyro_stiff*total_2_share*bgam*0.25_dp
+    gshare = total_3*two_prod_3_m_prod*prod_7
+    gdratio = n2_p_prod_m_n1*prod_6_area_gyro_stiff*total_3_share*bgam*0.25_dp
     gpinch = n1_p_n2*prod_7*prod_12
     gdil = prod_6_area_gyro*half_base_m_prod*half_n1_p_n2_ti1_m_ti2*bqi
+    gdense = -prod_7*prod_9*log_inv_n2_n1
 
 end subroutine flux_ion_gradient_vjp
 
@@ -321,6 +333,185 @@ pure elemental subroutine flux_electron_gradient_vjp(te1, ti1, n1, te2, ti2, n2,
     gpinch = -n1_p_n2*quarter_prod_5*bgam_dratio_inv_scale
 
 end subroutine flux_electron_gradient_vjp
+
+
+pure elemental subroutine flux_electron_slab(te1, ti1, n1, te2, ti2, n2, area, steep, gyro, low, p1, &
+        p2, p3, zeff, width, qe, qi, gam)
+    real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, area, steep, gyro, low, p1, p2, p3, zeff, &
+        width
+    real(dp), intent(out) :: qe, qi, gam
+    real(dp) :: te1_p_te2, qe_total, width_sq, low_m_half_total, steep_log_te1_inv_te2, half_total, &
+        qe_total_2
+
+    te1_p_te2 = te1 + te2
+    qe_total = low - steep*log(n1/n2)
+    width_sq = width**2
+    low_m_half_total = low - (qe_total - sqrt(width_sq + qe_total**2))*0.5_dp
+    steep_log_te1_inv_te2 = steep*log(te1/te2)
+    half_total = (steep_log_te1_inv_te2 + sqrt(width_sq + steep_log_te1_inv_te2**2))*0.5_dp
+    qe_total_2 = low_m_half_total - half_total
+    qe = te1_p_te2*area*gyro*exp(p2*log(-(qe_total_2 - sqrt(width_sq + qe_total_2**2))*0.5_dp/ &
+        low_m_half_total) + p3*log(te1_p_te2*zeff/(ti1 + ti2)) - log(half_total)*(1 - p1))*sqrt(te1_p_te2* &
+        0.5_dp)*(n1 + n2)*(te1 - te2)*0.25_dp
+    qi = 0
+    gam = 0
+
+end subroutine flux_electron_slab
+
+
+pure elemental subroutine flux_electron_slab_jvp(te1, ti1, n1, te2, ti2, n2, area, steep, gyro, low, &
+        p1, p2, p3, zeff, width, dte1, dti1, dn1, dte2, dti2, dn2, darea, dsteep, dgyro, dlow, dp1, dp2, &
+        dp3, dzeff, dwidth, dqe, dqi, dgam)
+    real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, area, steep, gyro, low, p1, p2, p3, zeff, &
+        width, dte1, dti1, dn1, dte2, dti2, dn2, darea, dsteep, dgyro, dlow, dp1, dp2, dp3, dzeff, dwidth
+    real(dp), intent(out) :: dqe, dqi, dgam
+    real(dp) :: n1_inv_n2, log_n1_inv_n2, dqe_total, width_sq, norm_width_dqe_total, &
+        low_m_half_total, te1_inv_te2, log_te1_inv_te2, log_te1_inv_te2_steep, sqrt_norm_sq, dqe_total_2, &
+        half_dqe_total_2, dqe_total_3, sqrt_norm_sq_2, dqe_total_4, dqe_prod, log_neg_half_dqe_prod, &
+        te1_p_te2, te1_p_te2_zeff, dqe_prod_2, log_dqe_prod_2, log_half_dqe_total_2, one_m_p1, &
+        te1_p_te2_area, sqrt_half_te1_p_te2, te1_m_te2, te1_m_te2_gyro, n1_p_n2, dte1_p_dte2, dqe_prod_3, &
+        dqe_total_5, dwidth_width, dqe_total_6, dqe_total_7, dqe_total_7_p_prod, dqe_total_6_m_prod
+
+    n1_inv_n2 = n1/n2
+    log_n1_inv_n2 = log(n1_inv_n2)
+    dqe_total = low - log_n1_inv_n2*steep
+    width_sq = width**2
+    norm_width_dqe_total = sqrt(width_sq + dqe_total**2)
+    low_m_half_total = low - (dqe_total - norm_width_dqe_total)*0.5_dp
+    te1_inv_te2 = te1/te2
+    log_te1_inv_te2 = log(te1_inv_te2)
+    log_te1_inv_te2_steep = log_te1_inv_te2*steep
+    sqrt_norm_sq = sqrt(width_sq + log_te1_inv_te2_steep**2)
+    dqe_total_2 = sqrt_norm_sq + log_te1_inv_te2_steep
+    half_dqe_total_2 = dqe_total_2*0.5_dp
+    dqe_total_3 = low_m_half_total - half_dqe_total_2
+    sqrt_norm_sq_2 = sqrt(width_sq + dqe_total_3**2)
+    dqe_total_4 = dqe_total_3 - sqrt_norm_sq_2
+    dqe_prod = dqe_total_4/low_m_half_total
+    log_neg_half_dqe_prod = log(-dqe_prod*0.5_dp)
+    te1_p_te2 = te1 + te2
+    te1_p_te2_zeff = te1_p_te2*zeff
+    dqe_prod_2 = te1_p_te2_zeff/(ti1 + ti2)
+    log_dqe_prod_2 = log(dqe_prod_2)
+    log_half_dqe_total_2 = log(half_dqe_total_2)
+    one_m_p1 = 1 - p1
+    te1_p_te2_area = te1_p_te2*area
+    sqrt_half_te1_p_te2 = sqrt(te1_p_te2*0.5_dp)
+    te1_m_te2 = te1 - te2
+    te1_m_te2_gyro = te1_m_te2*gyro
+    n1_p_n2 = n1 + n2
+    dte1_p_dte2 = dte1 + dte2
+    dqe_prod_3 = te1_m_te2_gyro*dte1_p_dte2
+    dqe_total_5 = log_n1_inv_n2*dsteep - dlow + steep*(dn1 - n1_inv_n2*dn2)/n1
+    dwidth_width = dwidth*width
+    dqe_total_6 = dlow + (dqe_total_5 + (dwidth_width - dqe_total*dqe_total_5)/norm_width_dqe_total) &
+        *0.5_dp
+    dqe_total_7 = log_te1_inv_te2*dsteep + steep*(dte1 - te1_inv_te2*dte2)/te1
+    dqe_total_7_p_prod = dqe_total_7 + (dwidth_width + dqe_total_7*log_te1_inv_te2_steep)/ &
+        sqrt_norm_sq
+    dqe_total_6_m_prod = dqe_total_6 - dqe_total_7_p_prod*0.5_dp
+    dqe = exp(log_neg_half_dqe_prod*p2 + log_dqe_prod_2*p3 - log_half_dqe_total_2*one_m_p1)* &
+        (te1_p_te2_area*(sqrt_half_te1_p_te2*te1_m_te2_gyro*(dn1 + dn2) + n1_p_n2*dqe_prod_3*0.25_dp/ &
+        sqrt_half_te1_p_te2) + sqrt_half_te1_p_te2*n1_p_n2*(te1_p_te2*te1_m_te2_gyro*darea + te1_p_te2_area* &
+        (te1_m_te2*dgyro + te1_m_te2_gyro*(log_neg_half_dqe_prod*dp2 + log_dqe_prod_2*dp3 + &
+        log_half_dqe_total_2*dp1 - one_m_p1*dqe_total_7_p_prod/dqe_total_2 - p2*(dqe_prod*dqe_total_6 - &
+        (dqe_total_6_m_prod - (dwidth_width + dqe_total_3*dqe_total_6_m_prod)/sqrt_norm_sq_2))/dqe_total_4 + &
+        p3*(te1_p_te2*dzeff - dqe_prod_2*(dti1 + dti2) + dte1_p_dte2*zeff)/te1_p_te2_zeff) + gyro*(dte1 - &
+        dte2)) + dqe_prod_3*area))*0.25_dp
+    dqi = 0
+    dgam = 0
+
+end subroutine flux_electron_slab_jvp
+
+
+pure elemental subroutine flux_electron_slab_vjp(te1, ti1, n1, te2, ti2, n2, area, steep, gyro, low, &
+        p1, p2, p3, zeff, width, bqe, bqi, bgam, gte1, gti1, gn1, gte2, gti2, gn2, garea, gsteep, ggyro, &
+        glow, gp1, gp2, gp3, gzeff, gwidth)
+    real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, area, steep, gyro, low, p1, p2, p3, zeff, &
+        width, bqe, bqi, bgam
+    real(dp), intent(out) :: gte1, gti1, gn1, gte2, gti2, gn2, garea, gsteep, ggyro, glow, gp1, gp2, &
+        gp3, gzeff, gwidth
+    real(dp) :: te1_p_te2, sqrt_half_te1_p_te2, prod, one_m_p1, inv_te2, log_inv_te2_te1, &
+        log_inv_te2_te1_steep, width_sq, sqrt_norm_sq, total, inv_n2, log_inv_n2_n1, log_inv_n2_n1_steep, &
+        total_2, norm_width_total_2, total_3, total_m_total_3, quarter_total_m_total_3, &
+        sqrt_width_sq_p_prod, inv_sqrt_width_sq_p_prod, prod_p_half, total_4, p2_inv_total_4, total_5, &
+        inv_sqrt_norm_sq, total_5_prod_p_one, te1_m_te2, te1_m_te2_prod, prod_2, te1_m_te2_total, n1_p_n2, &
+        total_4_inv_total_3, log_total_4_inv_total_3, inv_ti1_p_ti2, log_prod, log_half_total, &
+        bqe_exp_total, bqe_exp_total_area, bqe_exp_total_area_gyro, prod_3, quarter_prod_3, &
+        te1_m_te2_prod_prod_3, prod_4, inv_ti1_p_ti2_prod_4, inv_norm_width_total_2, total_6, &
+        total_6_one_m_prod, prod_5, n1_p_n2_prod_5_steep, prod_6, prod_7, prod_8
+
+    te1_p_te2 = te1 + te2
+    sqrt_half_te1_p_te2 = sqrt(te1_p_te2*0.5_dp)
+    prod = te1_p_te2*sqrt_half_te1_p_te2
+    one_m_p1 = 1 - p1
+    inv_te2 = 1.0_dp/te2
+    log_inv_te2_te1 = log(inv_te2*te1)
+    log_inv_te2_te1_steep = log_inv_te2_te1*steep
+    width_sq = width**2
+    sqrt_norm_sq = sqrt(width_sq + log_inv_te2_te1_steep**2)
+    total = log_inv_te2_te1_steep + sqrt_norm_sq
+    inv_n2 = 1.0_dp/n2
+    log_inv_n2_n1 = log(inv_n2*n1)
+    log_inv_n2_n1_steep = log_inv_n2_n1*steep
+    total_2 = low - log_inv_n2_n1_steep
+    norm_width_total_2 = sqrt(width_sq + total_2**2)
+    total_3 = log_inv_n2_n1_steep + norm_width_total_2 + low
+    total_m_total_3 = total - total_3
+    quarter_total_m_total_3 = total_m_total_3*0.25_dp
+    sqrt_width_sq_p_prod = sqrt(width_sq + total_m_total_3*quarter_total_m_total_3)
+    inv_sqrt_width_sq_p_prod = 1.0_dp/sqrt_width_sq_p_prod
+    prod_p_half = quarter_total_m_total_3*inv_sqrt_width_sq_p_prod + 0.5_dp
+    total_4 = sqrt_width_sq_p_prod + total_m_total_3*0.5_dp
+    p2_inv_total_4 = p2/total_4
+    total_5 = one_m_p1/total - prod_p_half*p2_inv_total_4
+    inv_sqrt_norm_sq = 1.0_dp/sqrt_norm_sq
+    total_5_prod_p_one = total_5*(inv_sqrt_norm_sq*log_inv_te2_te1_steep + 1)
+    te1_m_te2 = te1 - te2
+    te1_m_te2_prod = te1_m_te2*prod
+    prod_2 = total_5_prod_p_one*te1_m_te2_prod*steep
+    te1_m_te2_total = te1_m_te2*(sqrt_half_te1_p_te2 + te1_p_te2*0.25_dp/sqrt_half_te1_p_te2 + &
+        sqrt_half_te1_p_te2*p3)
+    n1_p_n2 = n1 + n2
+    total_4_inv_total_3 = total_4/total_3
+    log_total_4_inv_total_3 = log(total_4_inv_total_3)
+    inv_ti1_p_ti2 = 1.0_dp/(ti1 + ti2)
+    log_prod = log(te1_p_te2*inv_ti1_p_ti2*zeff)
+    log_half_total = log(total*0.5_dp)
+    bqe_exp_total = bqe*exp(log_total_4_inv_total_3*p2 + log_prod*p3 - log_half_total*one_m_p1)
+    bqe_exp_total_area = bqe_exp_total*area
+    bqe_exp_total_area_gyro = bqe_exp_total_area*gyro
+    prod_3 = n1_p_n2*bqe_exp_total_area_gyro
+    quarter_prod_3 = prod_3*0.25_dp
+    te1_m_te2_prod_prod_3 = te1_m_te2_prod*prod_3
+    prod_4 = te1_m_te2_prod_prod_3*p3*0.25_dp
+    inv_ti1_p_ti2_prod_4 = inv_ti1_p_ti2*prod_4
+    inv_norm_width_total_2 = 1.0_dp/norm_width_total_2
+    total_6 = prod_p_half + total_4_inv_total_3
+    total_6_one_m_prod = total_6*(1 - total_2*inv_norm_width_total_2)
+    prod_5 = p2_inv_total_4*total_6_one_m_prod
+    n1_p_n2_prod_5_steep = n1_p_n2*prod_5*steep
+    prod_6 = te1_m_te2_prod*bqe_exp_total_area_gyro*0.25_dp
+    prod_7 = te1_m_te2_prod*n1_p_n2*0.25_dp
+    prod_8 = te1_m_te2_prod_prod_3*0.25_dp
+    gte1 = quarter_prod_3*(prod + te1_m_te2_total - prod_2/te1)
+    gti1 = -inv_ti1_p_ti2_prod_4
+    gn1 = prod_6*(1 - n1_p_n2_prod_5_steep/n1)
+    gte2 = quarter_prod_3*(te1_m_te2_total + prod_2*inv_te2 - prod)
+    gti2 = -inv_ti1_p_ti2_prod_4
+    gn2 = prod_6*(inv_n2*n1_p_n2_prod_5_steep + 1)
+    garea = bqe_exp_total*prod_7*gyro
+    gsteep = -prod_8*(log_inv_n2_n1*prod_5 + total_5_prod_p_one*log_inv_te2_te1)
+    ggyro = bqe_exp_total_area*prod_7
+    glow = -p2_inv_total_4*te1_m_te2_prod_prod_3*(total_6 - total_6_one_m_prod*0.5_dp)*0.5_dp
+    gp1 = log_half_total*prod_8
+    gp2 = log_total_4_inv_total_3*prod_8
+    gp3 = log_prod*prod_8
+    gzeff = prod_4/zeff
+    gwidth = -prod_8*width*(total_5*inv_sqrt_norm_sq - p2_inv_total_4*(inv_sqrt_width_sq_p_prod - &
+        inv_norm_width_total_2*total_6))
+
+end subroutine flux_electron_slab_vjp
 
 
 pure elemental subroutine flux_prescribed(te1, ti1, n1, te2, ti2, n2, area, scale, chie, chii, &

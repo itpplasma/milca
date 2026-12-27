@@ -45,6 +45,32 @@ $$\chi_e=\tfrac12\chi_i^{\rm ITG}(\chi_0=0)+q^{\nu}\,\frac{\sqrt{m_i}\,T_e^{3/2}
 | $\chi_0$ | 0.14 | factor 2 | [1], Fig. 9 |
 | $\kappa_i$ | (P4) | 30 % | formula of Guo and Romanelli as in [3] |
 
+<a id="stellarator-turbulence"></a>**Stellarator turbulence** (`line_turbulence = T` with an `equilibrium`, `src/mhd/itg_lines.f90`). (P4) and the second term of (P5) are fits to
+tokamaks. On a stellarator two fits to nonlinear gyrokinetic runs in stellarators replace them. With $a$ the minor radius, $x=a\rho$,
+$g_T=-d\ln T_i/d\rho$, $g_n=-d\ln n/d\rho$ and $B_r$ the toroidal flux over $\pi a^2$
+
+$$\frac{\langle\mathbf Q_i\cdot\nabla x\rangle}{\langle|\nabla x|\rangle}=0.857\,f_Q^{0.756}\,g_T\Big(g_T-0.277f_s^{-1.697}\frac{1+T_i/T_e}2-1.10\,g_n\Big)_+\,
+\frac{n\sqrt{m_i}\,T_i^{5/2}}{(eB_ra)^2}, \tag{P10}$$
+
+$$f_Q=\Big\langle\big[H(\text{curvature})+0.2\big]\frac{|\nabla x|^3B_r}B\Big\rangle_l,\qquad
+f_s=\Big\langle\big[H(\nabla B)+0.4\big]|\nabla x|\sqrt{\frac{B_r}B}\Big\rangle_l. \tag{P11}$$
+
+$H=1$ where the named drift is destabilising, otherwise 0, $\langle\cdot\rangle_l$ is the mean over the arc length $24\pi a$ of a field line. Threshold and flux are
+means over the four symmetric lines through $\theta=0,\pi$ and $\varphi=0$, half a period. The factor $(1+T_i/T_e)/2$ is that of (P4) and not part of the fit, whose runs
+have $T_i=T_e$. For the electron scale, with $g_e=-d\ln T_e/d\rho$ and $g_n\ge0.1$ [9]
+
+$$\frac{\langle\mathbf Q_e\cdot\nabla x\rangle}{\langle|\nabla x|\rangle}=c_0\,g_e^{p_1}\Big(\frac{g_e}{g_n}-1\Big)_+^{p_2}\Big(Z_{\rm eff}\frac{T_e}{T_i}\Big)^{p_3}\,\frac{n\sqrt{m_e}\,T_e^{5/2}}{(eB_ra)^2},\quad
+\begin{aligned}c_0&=0.43-1.27\rho+2.47\rho^2\\p_1&=2.80+0.55\rho-2.53\rho^2\\p_2&=1.04+0.17\rho,\ p_3=0.76\rho-1.83\end{aligned} \tag{P12}$$
+
+| Fit | Runs | Error |
+|---|---|---|
+| (P10) [8] | 100 705 field lines, Boltzmann electrons, $T_i=T_e$, half of the equilibria fitted | other half: factor 1.9 (one standard deviation), 79 % within 2, stability right in 93 % |
+| (P12) [9] | $0.1\le\rho\le0.8$ of one W7-X field, adiabatic ions, held at $\rho=0.8$ outside | 11 to 18 % at given radius |
+
+- The definition of $Q$ over $\langle|\nabla x|\rangle$ is that of the code of [8]. For [9] it is assumed.
+- $\chi_e=\chi_i/2$ from the ion scale stays as in (P5). It is a tokamak value.
+- (P10) does not hold in tokamaks: in the Cyclone case it gives 2.3 to 2.7 and nonlinear runs 7.2 [11]. They keep (P4).
+
 Collisional terms are the closed laws of the [tables](../doc/user/quantities/neoclassical.md): Chang and Hinton for the ions of an axisymmetric
 field, taken as published in secondary sources, and for a ripple $\epsilon_{\rm eff}$ the interpolation
 
@@ -90,6 +116,10 @@ of every node.
 | `balance`, all terms | integrated source equals edge flux, for heat and particles | 1e-13 |
 | `derivatives` | central differences, adjoint against tangent | 4e-7, 7e-13 |
 | `order` | second order | ratio 3.98 |
+| `itg_lines_circular` (P11) | circular torus, $H(\cos\theta+\hat s\theta\sin\theta)$, 32 signs, shears and lines | 2e-3 |
+| `itg_lines_faces` | the same at $\theta=0,\pi$ | 6e-4 |
+| `itg_lines_fluxes` (P10), (P12) | threshold at large stiffness, electron heat of the sources | 5e-4, 2e-3 |
+| `itg_lines_tangent` | central differences | 5e-9 |
 | `geometry` | cylinder, turning ellipses with two periods | 6e-3 (current), 2e-7 |
 | `neoclassical_chart_steady` (P8), (P9) | drift-kinetic heat with the enthalpy of the particles equals the power deposited inside | 1e-3 |
 | the same | diffusion and drift-kinetic flux equal the particles born inside | 1e-3 |
@@ -131,6 +161,7 @@ $n(0)/n(0.9)=0.77$. The closed ripple law gives 0.82. $D$ is assumed, not measur
 | TORAX [3], same law, 30 MW | $T_e,T_i$ over TORAX | median 1.000, range 0.998 to 1.005 |
 | TORAX, burning, 192.1 MW | 192.4 MW | median 0.998, range 0.995 to 1.003 |
 | ITER, $T=4.5$ keV assumed at $\rho=0.9$ | 412 MW, factor 1.7 | 430 MW, 35 to 2123, [chain](../examples/plasma-chain/iter-burn.nml) with IPB98(y,2) |
+| (P10) in W7-X at $\rho=0.8$, $g_T=3$, $g_n=1$, bean and triangular line | 4.3, 4.3 | 6.6, 6.3 of the codes stella and GENE [10] |
 | Stellaris, 268 MW net, (P7), $T=1$ keV assumed at $\rho=0.95$ | 370 MJ | 533 MJ of the design, which assumes ISS04 |
 
 ## Measurements
@@ -144,7 +175,8 @@ No coefficient was fitted to the data below.
 | 28 points of JET L-mode [6], $\rho=0.64$ | $R/L_{Ti}$ at measured flux | 0.89 to 1.00 | 0.81 to 1.05 |
 | 19 points, $\rho=0.33$, low rotation | | 1.40 | 1.14 to 1.76 |
 | 11 points, $\rho=0.33$, high rotation | | 0.73 | 0.62 to 0.84 |
-| 3 plasmas of W7-X [7] | $T_e(0)$, $T_i(0)$ | 0.46, 0.54 | 0.46 to 0.64, 0.53 to 0.62 |
+| 3 plasmas of W7-X [7], (P4), (P5) | $T_e(0)$, $T_i(0)$ | 0.46, 0.54 | 0.46 to 0.64, 0.53 to 0.62 |
+| the same, (P10), (P12) | | 1.23, 0.94 | 1.00 to 1.60, 0.85 to 1.00 |
 
 - The edge value at $\rho=0.8$ ties the profile to the measurement, so the ratio of the temperatures understates the error of the gradient.
 - $T_i$ of the hot-ion plasma JET 40542 is a factor 3 too low. In the TFTR supershot it is a factor 2 too high, because $\kappa_i$ grows with $T_i/T_e$.
@@ -155,14 +187,16 @@ No coefficient was fitted to the data below.
 
 $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \tag{P7}$$
 
-| W7-X, measured values from [7] | $T_e$ (P4), (P7), measured [keV] | $T_i$ (P4), (P7), measured [keV] |
-|---|---|---|
-| helium, 1.2 MW | 0.83, 1.15, 1.3 | 0.65, 0.77, 1.2 |
-| helium, 3.9 MW | 1.37, 3.61, 3.0 | 0.90, 1.24, 1.7 |
-| hydrogen, 3.9 MW | 1.52, 3.46, 3.3 | 0.99, 1.30, 1.6 |
+| W7-X, keV | $T_e$: (P4) | (P7) | (P10) | measured [7] | $T_i$: (P4) | (P7) | (P10) | measured |
+|---|---|---|---|---|---|---|---|---|
+| helium, 1.2 MW | 0.83 | 1.15 | 2.1 ± 0.4 | 1.3 | 0.65 | 0.77 | 1.20 ± 0.15 | 1.2 |
+| helium, 3.9 MW | 1.37 | 3.61 | 3.7 ± 0.9 | 3.0 | 0.90 | 1.24 | 1.45 ± 0.21 | 1.7 |
+| hydrogen, 3.9 MW | 1.52 | 3.46 | 3.3 ± 0.7 | 3.3 | 0.99 | 1.30 | 1.51 ± 0.22 | 1.6 |
 
-(P7) was chosen in [7] to describe these plasmas, so its agreement is no independent test. Both laws reproduce the weak rise of $T_i$ at 3.3 times the
-power, by 38 % and 61 % against 42 %.
+- (P7) was chosen in [7] to describe these plasmas, so its agreement is no independent test. (P10) and (P12) contain no measurement.
+- The electron law of tokamaks causes the cold plasma of (P4), (P5): with (P10) and that electron law $T_i$ stays at 0.67 to 1.05 keV.
+- $T_e$ at 1.2 MW is 60 % too high, 2.5 standard deviations of the model.
+- The stored energy of (P10) is 0.74 and 0.85 MJ at 3.9 MW against 0.52 MJ. The cause is open, no measured profile was compared.
 
 ## Contradicting evidence
 
@@ -175,7 +209,7 @@ power, by 38 % and 61 % against 42 %.
 
 - Heat pulses: no openly tabulated data were found, the electron stiffness is tested only through steady profiles.
 - Thresholds with density gradient and collisionality, rotation and electromagnetic effects.
-- A stellarator law with a threshold, and measured profiles instead of central values.
+- Stellarators: kinetic electrons at the ion scale, $T_i\ne T_e$, and measured profiles instead of central values.
 - Pedestal, so that the edge value need not be given.
 - Particle flux of the drift-kinetic solver in the density equation, derivatives through its factors.
 
@@ -188,3 +222,7 @@ power, by 38 % and 61 % against 42 %.
 5. Public release 2008, likewise Roach et al., Nucl. Fusion 48, 125001 (2008), doi:10.1088/0029-5515/48/12/125001
 6. Citrin et al., Nucl. Fusion 54, 023008 (2014), doi:10.1088/0029-5515/54/2/023008
 7. Beurskens et al., Nucl. Fusion 61, 116072 (2021), doi:10.1088/1741-4326/ac1653
+8. Landreman et al., J. Plasma Phys. 91, E120 (2025), doi:10.1017/S0022377825100536, data doi:10.5281/zenodo.14867777 (CC BY 4.0). Fit: [script](../benchmarks/profile-transport/stellarator_itg.py)
+9. Farcaş et al., arXiv:2511.04567, Eqs. (1) and (B1)
+10. González-Jerez et al., arXiv:2107.06060, test 5, converted to $v_{th}=\sqrt{T/m}$
+11. Mandell et al., arXiv:2209.06731, Table 1

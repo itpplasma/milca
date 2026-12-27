@@ -1,13 +1,16 @@
 """Central temperatures of Wendelstein 7-X plasmas with electron heating.
 
-    uv run --no-project --with numpy python -I wendelstein.py WORK_DIR PROFILE_TRANSPORT
+    uv run --no-project --with numpy python -I wendelstein.py WORK_DIR PROFILE_TRANSPORT [WOUT]
 
 Measured values from the text of Beurskens et al., Nucl. Fusion 61, 116072 (2021), CC BY 3.0: the
 power scan in helium (section 6, Fig. 7) and the hydrogen plasma of Fig. 3. The conditions are
 those of the simulations there: T = 100 eV at the edge, half of the power radiated between
 r/a = 0.8 and 1, effective ripple 0.8 %. The coefficients are the defaults of profile_transport,
 which come from tokamaks. The second set replaces its turbulence by the two diffusivities of the
-publication, chi_i = sqrt(m) T_i^1.5/(e a B^2) and chi_e = 0.7 m^2/s.
+publication, chi_i = sqrt(m) T_i^1.5/(e a B^2) and chi_e = 0.7 m^2/s. The third set takes the ion
+law from the field lines of the VMEC file WOUT, in the table of docs/profile-transport.md
+tests/test_files/wout_W7-X_without_coil_ripple_beta0p05_d23p4_tm_reference.nc of
+github.com/hiddenSymmetries/simsopt (MIT licence).
 """
 
 import pathlib
@@ -35,8 +38,12 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     rho = np.linspace(0.01, 1, 100)
     slope = 4 * np.pi**2 * MAJOR * MINOR**2 * rho
-    print("model      case              T_e [keV]   measured   T_i [keV]   measured   W [MJ]  measured")
-    for model, changes in MODELS.items():
+    print("model       case              T_e [keV]   measured   T_i [keV]   measured   W [MJ]  measured")
+    models = dict(MODELS)
+    if len(sys.argv) > 3:
+        wout = pathlib.Path(sys.argv[3]).resolve()
+        models["field lines"] = {"equilibrium": f"'{wout}'", "line_turbulence": "T"}
+    for model, changes in models.items():
         for case, (power, te, ti, mass, zeff, energy) in CASES.items():
             loss = np.where(rho >= 0.8, 1.0, 0.0)
             loss *= 0.5 * power / np.trapezoid(loss * slope, rho)
@@ -57,7 +64,7 @@ def main():
             axis = [float(v) for v in text.splitlines()[1].split()]
             stored = next(v for v in text.splitlines() if v.startswith("stored")).split()[3]
             errors = np.hypot(axis[5], axis[6]), np.hypot(axis[8], axis[9])
-            print(f"{model:10} {case:16} {axis[1] / 1e3:5.2f}+-{axis[1] / 1e3 * errors[0]:4.2f}  {te:6.1f}"
+            print(f"{model:11} {case:16} {axis[1] / 1e3:5.2f}+-{axis[1] / 1e3 * errors[0]:4.2f}  {te:6.1f}"
                   f"     {axis[2] / 1e3:5.2f}+-{axis[2] / 1e3 * errors[1]:4.2f}  {ti:6.1f}"
                   f"     {float(stored) / 1e6:6.2f}  {energy or '-'}")
 
