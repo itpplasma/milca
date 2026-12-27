@@ -8,14 +8,19 @@
 ! is centred on u, so that the 1/|u - u'| singularity of the kernel is
 ! integrated in spherical coordinates around it; otherwise it is centred on
 ! the background, which is then smooth and far from the singular point.
+!
+! juttner_frequencies gives the same coefficients on many momenta from two
+! integrals along p, juttner_exchange the momentum that a perturbation of the
+! first Legendre degree exchanges with the background.
 module milca_beliaev_budker
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_beliaev_budker_leaves, only: bb_kernel
+    use milca_beliaev_budker_leaves, only: bb_kernel, juttner_leaf, &
+        juttner_exchange_leaf
     use fortnum_quadrature, only: gauss_legendre
     implicit none
     private
 
-    public :: juttner_bb_coefficients
+    public :: juttner_bb_coefficients, juttner_frequencies, juttner_exchange
 
     real(dp), parameter :: pi = acos(-1.0_dp)
     !> Juttner tail cut: exp(-(gamma - 1)/theta) below exp(-TAIL).
@@ -41,6 +46,56 @@ contains
         d = d/norm
         a = a/norm
     end subroutine juttner_bb_coefficients
+
+    !> Friction nus, dp/dt = -nus p, and deflection nud, nud/2 d/dxi (1 - xi^2) d/dxi, per
+    !> Gamma n at increasing momenta p, norm: integral of p^2 exp(-(gamma - 1)/theta) dp.
+    !> The energy diffusion nus gamma theta follows from detailed balance.
+    subroutine juttner_frequencies(theta, p, nus, nud, norm)
+        real(dp), intent(in) :: theta, p(:)
+        real(dp), intent(out) :: nus(:), nud(:), norm
+        integer, parameter :: n = 12
+        real(dp) :: x(n), w(n), psi0, psi1, from, to, top, step, s(n), e(n)
+        integer :: i, m, pieces
+        call gauss_legendre(n, x, w)
+        x = (1 + x)/2; w = w/2
+        top = sqrt((1 + TAIL*theta)**2 - 1)
+        norm = juttner_norm(theta, 16)/(4*pi)
+        psi0 = 0; psi1 = 0; from = 0
+        do i = 1, size(p)
+            to = min(p(i), top)
+            pieces = 1 + int((to - from)*2/sqrt(theta))
+            step = (to - from)/pieces
+            do m = 1, pieces
+                s = from + (m - 1 + x)*step
+                e = exp(-s**2/((1 + sqrt(1 + s**2))*theta))
+                psi1 = psi1 + step*sum(w*e)
+                psi0 = psi0 + step*sum(w*e/sqrt(1 + s**2))
+            end do
+            from = to
+            call juttner_leaf(p(i), theta, psi0, psi1, norm, nus(i), nud(i))
+        end do
+    end subroutine juttner_frequencies
+
+    !> Integral over the angle between u and u' of grad(xi a(|u|)) . U . grad'(xi' c(|u'|)),
+    !> averaged over the common rotation of both: coefficients of a' c', a' c/p', a/p c' and
+    !> a c/(p p'), for the momenta p and q
+    pure subroutine juttner_exchange(p, q, part)
+        real(dp), intent(in) :: p, q
+        real(dp), intent(out) :: part(4)
+        integer, parameter :: n = 24
+        real(dp) :: x(n), w(n), delta, span, r, e(4)
+        integer :: m
+        call gauss_legendre(n, x, w)
+        part = 0
+        ! |u - u'|^2 = (p - q)^2 + p q r^2 with r^2 = 2 (1 - c): r = delta sinh removes the peak
+        delta = max(abs(p - q)/sqrt(p*q), 1.0e-3_dp)
+        span = asinh(2/delta)
+        do m = 1, n
+            r = delta*sinh(span*(1 + x(m))/2)
+            call juttner_exchange_leaf(p, q, r**2, e(1), e(2), e(3), e(4))
+            part = part + w(m)*span*sqrt(delta**2 + r**2)*r*e
+        end do
+    end subroutine juttner_exchange
 
     ! int exp(-(gamma - 1)/theta) d^3u, kinetic energy theta t^2
     real(dp) function juttner_norm(theta, n) result(norm)

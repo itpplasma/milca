@@ -80,6 +80,16 @@ contains
         nus = (lnee + nz/ne*bound*(log(1 + h**5)/5 - p**2/gamma**2))/lamc
         call w%emit('collision_logs', names(:13), ['lnus', 'lnud'], [log(nus), log(nud)], &
             ad=.true.)
+        ! The same with thermal bulk: free and spread are friction and deflection by the free
+        ! electrons per Gamma n, the logarithms of [2018], (2.8), tend to lam0 at thermal momentum
+        a(1) = sym('theta')
+        y = p**2/(gamma + 1)/a(1)
+        lnee = lam0 + log(1 + sqrt(y)**5)/5
+        lnei = lam0 + log(1 + (p*sqrt(2/a(1)))**5)/5
+        call w%emit('kinetic_collisions', [character(6) :: names(:13), 'theta', 'lam0', 'free', &
+            'spread'], ['nus', 'nud'], [(lnee*sym('free') + nz/ne*bound*(log(1 + h**5)/5 &
+            - p**2/gamma**2)*gamma**2/p**3)/lamc, (lnee*sym('spread') &
+            + (lnei*zeff + nz/ne*screen)*gamma/p**3)/lamc])
         ! Effective critical field over E_c, Hesslow et al., Plasma Phys. Control. Fusion 60,
         ! 074010 (2018), (7), (8), (11), (12), (15), (18), (23), (24)
         tail = nz/ne
@@ -90,6 +100,8 @@ contains
         syn = sym('bt')**2/(dec(1544_int64, 2)*lamc*ne)
         br0 = dec(35_int64, 2)*(1 + tail*(zn**2 - z))/(lamc*dec(137036_int64, 3))
         br1 = rat(20, 35)*br0
+        call w%emit('radiation_drag', [character(4) :: 'lamc', 'ne', 'nz', 'z', 'zn', 'bt'], &
+            ['syn', 'br0', 'br1'], [syn, br0, br1])
         spread = log(nd0/(2*ns1))
         x = 1 + tail*bound
         delta = nd0/ns1**2*(nd0*syn/x + br0 + br1*spread)

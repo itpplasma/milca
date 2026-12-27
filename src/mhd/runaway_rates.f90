@@ -11,7 +11,7 @@ module milca_runaway_rates
     implicit none
     private
     public :: quench_plasma_t, quench_plasma_build, local_rates, runaway_threshold, &
-        critical_momentum, runaway_folds
+        critical_momentum, runaway_folds, quench_composition
 
     !> Arguments of local_rates: current density and runaway current density [A/m^2], ln(T_e/eV),
     !> densities of hydrogen, impurity and tritium, photon flux [m^-2 s^-1], magnetic field [T] and
@@ -113,7 +113,7 @@ contains
         end subroutine one
     end subroutine fits
 
-    pure subroutine composition(plasma, u, z, z_w, ne, zeff, lam0, lamc)
+    pure subroutine quench_composition(plasma, u, z, z_w, ne, zeff, lam0, lamc)
         !! Charge of the impurity and its slope in ln T, electron density, effective charge, Coulomb
         !! logarithms of thermal and of relativistic electrons
         type(quench_plasma_t), intent(in) :: plasma
@@ -125,7 +125,7 @@ contains
         call coulomb_electron(ne*density_unit, exp(u(AT_TEMPERATURE)), lam0)
         ! Hesslow et al., Plasma Phys. Control. Fusion 60, 074010 (2018), (2)
         lamc = lam0 + (log(rest) - u(AT_TEMPERATURE))/2
-    end subroutine composition
+    end subroutine quench_composition
 
     pure subroutine local_rates(plasma, u, rate, jacobian)
         !! rate(RATES) and its derivatives in all arguments u(ARGUMENTS)
@@ -143,7 +143,7 @@ contains
         integer :: k
         associate (w => u(AT_TEMPERATURE), nd => u(AT_HYDROGEN), nz => u(AT_IMPURITY), &
                 zn => plasma%zn, a => plasma%screen, b => plasma%excite)
-            call composition(plasma, u, z, z_w, ne, zeff, lam0, lamc)
+            call quench_composition(plasma, u, z, z_w, ne, zeff, lam0, lamc)
             call fits(plasma, w, .false., cool, cool_w)
             t = exp(w)
             call spitzer_conductivity(t, zeff, lam0, sigma)
@@ -276,7 +276,7 @@ contains
         real(dp), intent(in) :: u(ARGUMENTS)
         real(dp), intent(out) :: free, effective
         real(dp) :: z, slope, ne, zeff, lam0, lamc, ratio
-        call composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
+        call quench_composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
         call field_unit(ne, lamc, free)
         ratio = 1
         associate (a => plasma%screen, b => plasma%excite)
@@ -291,7 +291,7 @@ contains
         type(quench_plasma_t), intent(in) :: plasma
         real(dp), intent(in) :: u(ARGUMENTS)
         real(dp) :: z, slope, ne, zeff, lam0, lamc, sigma, ec, lnn
-        call composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
+        call quench_composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
         call spitzer_conductivity(exp(u(AT_TEMPERATURE)), zeff, lam0, sigma)
         call field_unit(ne, lamc, ec)
         call momentum(plasma, lamc, ne, zeff, u(AT_IMPURITY), z, (u(AT_CURRENT) - u(AT_RUNAWAY)) &
@@ -305,7 +305,7 @@ contains
         type(quench_plasma_t), intent(in) :: plasma
         real(dp), intent(in) :: u(ARGUMENTS), flux
         real(dp) :: z, slope, ne, zeff, lam0, lamc
-        call composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
+        call quench_composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
         call avalanche_rate(flux, 0.0_dp, lamc, ne, 0.0_dp, log(1 + zeff), folds)
     end function runaway_folds
 end module milca_runaway_rates
