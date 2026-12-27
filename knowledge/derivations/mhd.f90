@@ -247,6 +247,12 @@ contains
       call same('current_quench_lr', p('m0*R*G/(eta*2*pi*R/(pi*ka*a**2))'), 'm0*ka*a**2*G/(2*eta)')
       ! Slowest decay of a cylinder, exp(-x1^2 D t/a^2), D = L_c v dB^2 with L_c = pi q R, v = c
       call same('runaway_loss_stochastic', p('1/(x1**2*(pi*q*R*c*dB**2)/a**2)'), 'a**2/(x1**2*pi*c*q*R*dB**2)')
+      ! Drift orbit without magnetic moment: dP/dz = (G p/e) d(1/B)/dt with 1/B = (1 - b cos(m t - n z))/B0,
+      ! t = io z, P = B0 r^2/2 the toroidal flux and G = B0 R. Amplitude dP = B0 r dr
+      e = p('(B0*R)*pm/(e*B0)*m*b/(m*io-n)/(B0*r)')
+      call same('runaway_orbit_shift', e, 'pm/(e*B0)*(R/r)*m*b/(m*io-n)')
+      call same('runaway_orbit_shift axisymmetric', subs(subs(subs(e, p('b'), p('r/R')), p('m'), p('1')), p('n'), p('0')), &
+         'pm/(e*B0*io)')
       ! m c^2 dg/dt = e E c, growth rate e E/(m c L s), s = sqrt(5 + Z)
       call same('runaway_energy', p('e*E*c/(e*E/(m*c*L*s))'), 'm*c**2*L*s')
       ! int E dt = chi/R for coil currents that decay to zero

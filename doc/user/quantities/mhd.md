@@ -82,6 +82,7 @@ flowchart LR
     runaway_log_gain["logarithm of the avalanche gain"]:::sand
     runaway_seed["share of the electrons that run away in the thermal quench"]:::sand
     runaway_loss_time["loss time of relativistic electrons in a stochastic field"]:::sand
+    runaway_orbit_shift["shift of the orbit of a relativistic electron from its flux surface"]:::fair
     runaway_energy["mean energy of an avalanche of runaway electrons"]:::fair
     magnetic_field["magnetic field on axis"]:::input
     magnetic_field -->|"1"| alfven_speed
@@ -309,6 +310,9 @@ flowchart LR
     safety_factor -->|"-1"| runaway_loss_time
     major_radius -->|"-1"| runaway_loss_time
     field_perturbation -->|"-2"| runaway_loss_time
+    runaway_energy -->|"1"| runaway_orbit_shift
+    safety_factor -->|"1"| runaway_orbit_shift
+    magnetic_field -->|"-1"| runaway_orbit_shift
     coulomb_logarithm -->|"1"| runaway_energy
     effective_charge -->|"0.0833"| runaway_energy
 ```
@@ -398,6 +402,7 @@ flowchart LR
 | share of the electrons that run away in the thermal quench | \(n_{seed}/n_e\) | 1 | \(1.00\cdot10^{-15}\) to \(0.01\) | - | - |  |
 | loss time of relativistic electrons in a stochastic field | \(\tau_{st}\) | s | \(1.00\cdot10^{-6}\) to \(0.1\) | - | - |  |
 | mean energy of an avalanche of runaway electrons | \(W_r\) | MeV | \(5\) to \(30\) | \(1\) to \(30\) | 20 % | hard X-ray and gamma-ray spectra, synchrotron radiation |
+| shift of the orbit of a relativistic electron from its flux surface | \(\delta_r\) | m | \(1.00\cdot10^{-3}\) to \(0.3\) | \(1.00\cdot10^{-3}\) to \(0.1\) | factor 2 | position of synchrotron light |
 | poloidal flux of the coils at the axis over 2 pi R | \(\chi_0/R\) | T m | - | \(0.02\) to \(0.6\) | 1 % | mutual inductance of the coils and the axis |
 
 ## Relations
@@ -500,5 +505,6 @@ flowchart LR
 | largest avalanche gain in a quasi-axisymmetric stellarator (stellarator) | \(\ln G= 1.4\,I_p\) | causal | simulated, [Ekmark 2026](https://doi.org/10.48550/arXiv.2607.29523) | factor 2 | precise quasi-axisymmetry with aspect ratio 6, parabolic current density, wall at 1.1 minor radii | theory: loss of the seed in stochastic fields, no measured quench |
 | electrons too fast to cool with the bulk | \(n_{seed}/n_e\propto \frac{1}{\,{\tau_{TQ}}^{3.4}}\) | causal | derived, [Insulander Bjoerk 2020](https://doi.org/10.1017/S0022377820000793), [Insulander Bjoerk 2021](https://doi.org/10.1088/1361-6587/ac07b5) against | factor 10 | local exponent at 0.2 ms, 5 keV, 3e19 m^-3 and 1 MA m^-2. It is -1.3 at 0.05 ms and -7 at 0.6 ms. All electrons stay confined | inputs: duration of the thermal quench is not measured, theory: loss of the seed in the stochastic field |
 | diffusion along stochastic field lines | \(\tau_{st}= \frac{1.84\cdot10^{-10}\,{a}^{2}}{\,q\,R\,{\delta B/B}^{2}}\) | causal | derived, [Svenningsson 2021](https://doi.org/10.1103/PhysRevLett.127.035001) | factor 10 | field stochastic everywhere, speed of light, orbit width below the size of the perturbation, cylinder. Remaining surfaces and islands stop the loss | inputs: amplitude and spectrum of the perturbation are not measured in the plasma |
+| drift of passing relativistic electrons | `p/(e B) (R/r) m b_mn/(m iota - n)` | causal | derived, [Tinguely 2018](https://doi.org/10.1088/1741-4326/aac444) | 20 % | passing electrons far above 0.5 MeV, axisymmetry or quasi-axisymmetry. Quasi-helical symmetry replaces q by 1/(N - iota). Resonances m iota = n make islands | inputs: energy of the runaway electrons |
 | energy gained during one e-folding of the avalanche | `m c^2 lnL sqrt(5 + Z)` | causal | derived, [Embreus 2018](https://doi.org/10.1017/S002237781700099X), [England 1991](https://doi.org/10.1063/1.859687) | 20 % | field far above the critical one, no losses and no synchrotron radiation, enough flux for several e-foldings. Local power law at charge 1 | theory: radiation and waves lower it near the critical field |
 | avalanche during the decay of the coil currents of a stellarator (stellarator) | `e chi_0/(m c R lnL sqrt(5 + Z))` | causal | derived, [Aleynikov 2025](https://doi.org/10.48550/arXiv.2509.15721), [Geiger 2026](https://doi.org/10.1088/1361-6587/aec325), [England 1991](https://doi.org/10.1063/1.859687) | factor 2 | ionised plasma, field far above the critical one, no net current. Local power law at charge 1. No avalanche for n_20 times quench time in s above 1 in W7-X | theory: neutral gas between discharges has other friction and ionisation, seed unknown |

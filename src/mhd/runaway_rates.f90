@@ -14,12 +14,13 @@ module milca_runaway_rates
         critical_momentum, runaway_folds, quench_composition
 
     !> Arguments of local_rates: current density and runaway current density [A/m^2], ln(T_e/eV),
-    !> densities of hydrogen, impurity and tritium, photon flux [m^-2 s^-1], magnetic field [T] and
-    !> factors on radiation, conductivity, avalanche, Dreicer rate and critical field
+    !> densities of hydrogen, impurity and tritium, photon flux [m^-2 s^-1], magnetic field [T],
+    !> factors on radiation, conductivity, avalanche, Dreicer rate and critical field, and the loss
+    !> of runaway electrons to the wall per time [1/s]
     integer, parameter, public :: AT_CURRENT = 1, AT_RUNAWAY = 2, AT_TEMPERATURE = 3, &
         AT_HYDROGEN = 4, AT_IMPURITY = 5, AT_TRITIUM = 6, AT_PHOTONS = 7, AT_FIELD = 8, &
         AT_RADIATION = 9, AT_CONDUCTIVITY = 10, AT_AVALANCHE = 11, AT_DREICER = 12, &
-        AT_CRITICAL = 13, ARGUMENTS = 13
+        AT_CRITICAL = 13, AT_LOSS = 14, ARGUMENTS = 14
     !> Results: electric field [V/m], d(runaway current density)/dt, d ln T/dt, growth rate [1/s]
     integer, parameter, public :: RATE_FIELD = 1, RATE_RUNAWAY = 2, RATE_TEMPERATURE = 3, &
         RATE_GROWTH = 4, RATES = 4
@@ -170,7 +171,8 @@ contains
             one = merge(0.0_dp, 1.0_dp, plasma%hold_temperature)
             rate(RATE_FIELD) = efield
             rate(RATE_GROWTH) = u(AT_AVALANCHE)*growth
-            rate(RATE_RUNAWAY) = rate(RATE_GROWTH)*u(AT_RUNAWAY) + u(AT_DREICER)*dreicer &
+            rate(RATE_RUNAWAY) = (rate(RATE_GROWTH) - u(AT_LOSS))*u(AT_RUNAWAY) &
+                + u(AT_DREICER)*dreicer &
                 + current_unit*(tritium_rate*u(AT_TRITIUM)*share &
                 + compton_area*u(AT_PHOTONS)*(nd + zn*nz)*compton)
             rate(RATE_TEMPERATURE) = one*heat
@@ -213,7 +215,8 @@ contains
                     jacobian(RATE_FIELD, k) = defield
                     jacobian(RATE_GROWTH, k) = du(AT_AVALANCHE)*growth + u(AT_AVALANCHE)*dgrowth
                     jacobian(RATE_RUNAWAY, k) = jacobian(RATE_GROWTH, k)*u(AT_RUNAWAY) &
-                        + rate(RATE_GROWTH)*du(AT_RUNAWAY) + du(AT_DREICER)*dreicer &
+                        + (rate(RATE_GROWTH) - u(AT_LOSS))*du(AT_RUNAWAY) &
+                        - du(AT_LOSS)*u(AT_RUNAWAY) + du(AT_DREICER)*dreicer &
                         + u(AT_DREICER)*ddreicer &
                         + current_unit*(tritium_rate*(du(AT_TRITIUM)*share + u(AT_TRITIUM)*dshare) &
                         + compton_area*(du(AT_PHOTONS)*(nd + zn*nz)*compton &

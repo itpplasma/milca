@@ -17,13 +17,13 @@ module milca_current_quench
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
 
     integer, parameter, public :: QUENCH_OK = 0, QUENCH_INVALID = 1, QUENCH_STALLED = 2
-    !> Parameters: current [A], then the arguments 4 to 13 of local_rates, factor on the
+    !> Parameters: current [A], then the arguments 4 to 14 of local_rates, factor on the
     !> cross-section at fixed shape, 1/wall time [1/s], start values of the runaway current density
     !> [A/m^2] and of the temperature [eV]
     integer, parameter, public :: PAR_CURRENT = 1, PAR_HYDROGEN = 2, PAR_IMPURITY = 3, &
         PAR_TRITIUM = 4, PAR_PHOTONS = 5, PAR_FIELD = 6, PAR_RADIATION = 7, PAR_CONDUCTIVITY = 8, &
-        PAR_AVALANCHE = 9, PAR_DREICER = 10, PAR_CRITICAL = 11, PAR_AREA = 12, PAR_WALL = 13, &
-        PAR_SEED = 14, PAR_TEMPERATURE = 15, PARAMETERS = 15
+        PAR_AVALANCHE = 9, PAR_DREICER = 10, PAR_CRITICAL = 11, PAR_LOSS = 12, PAR_AREA = 13, &
+        PAR_WALL = 14, PAR_SEED = 15, PAR_TEMPERATURE = 16, PARAMETERS = 16
     !> Outputs: time of the ohmic current from 80 to 20 % over 0.6 [s], largest and last runaway
     !> current [A], loop voltage on the axis when the ohmic current is at 99 % [V],
     !> after the temperature has found the balance of heating and radiation
@@ -40,6 +40,7 @@ module milca_current_quench
         real(dp) :: outside = 0                 !! inductance of the wall per length [H/m]
         !> current density at the start over the current [1/m^2]
         real(dp), allocatable :: shape(:)
+        real(dp), allocatable :: seed(:)    !! runaway current density at the start over PAR_SEED
     end type quench_geometry_t
 
     type :: quench_result_t
@@ -187,7 +188,8 @@ contains
         result%status = QUENCH_INVALID
         if (.not. allocated(geometry%shape)) return
         if (.not. (par(PAR_CURRENT) > 0 .and. par(PAR_HYDROGEN) > 0 .and. duration > 0)) return
-        if (any(par([PAR_IMPURITY, PAR_TRITIUM, PAR_PHOTONS, PAR_WALL, PAR_SEED]) < 0)) return
+        if (any(par([PAR_IMPURITY, PAR_TRITIUM, PAR_PHOTONS, PAR_WALL, PAR_SEED, &
+            PAR_LOSS]) < 0)) return
         if (.not. (par(PAR_TEMPERATURE) >= 1 .and. par(PAR_TEMPERATURE) <= 500)) return
         if (any(.not. par([PAR_CONDUCTIVITY, PAR_CRITICAL, PAR_AREA]) > 0)) return
         allocate (y(m), f(m), y1(m), f1(m), y2(m), f2(m), base(m), scale(m), err(m, 1), pivot(m))
@@ -195,7 +197,9 @@ contains
         allocate (s2(m, PARAMETERS), band(ldab, m), fp(m, PARAMETERS), log_(6, 0:most), keep(most))
         y = 0; s = 0
         do i = 1, n
-            y(3*i - 1) = par(PAR_SEED); s(3*i - 1, PAR_SEED) = 1
+            s(3*i - 1, PAR_SEED) = 1
+            if (allocated(geometry%seed)) s(3*i - 1, PAR_SEED) = geometry%seed(i)
+            y(3*i - 1) = par(PAR_SEED)*s(3*i - 1, PAR_SEED)
             y(3*i) = log(par(PAR_TEMPERATURE)); s(3*i, PAR_TEMPERATURE) = 1/par(PAR_TEMPERATURE)
         end do
         size_a = par(PAR_CURRENT)/(geometry%link(n))
@@ -295,7 +299,7 @@ contains
             integer :: c, r, at, up
             if (present(band)) band = 0
             if (present(fp)) fp = 0
-            u(AT_HYDROGEN:) = par(PAR_HYDROGEN:PAR_CRITICAL)
+            u(AT_HYDROGEN:) = par(PAR_HYDROGEN:PAR_LOSS)
             do c = 1, n
                 at = 3*c - 2; up = merge(m, at + 3, c == n)
                 area = geometry%area(c)*par(PAR_AREA)
@@ -321,7 +325,7 @@ contains
                     call put(at + r - 1, at + 2, jac(pick(r), AT_TEMPERATURE))
                     fp(at + r - 1, PAR_CURRENT) = row(r)*geometry%shape(c)/par(PAR_AREA)
                     fp(at + r - 1, PAR_AREA) = -row(r)*u(AT_CURRENT)/par(PAR_AREA)
-                    fp(at + r - 1, PAR_HYDROGEN:PAR_CRITICAL) = jac(pick(r), AT_HYDROGEN:)
+                    fp(at + r - 1, PAR_HYDROGEN:PAR_LOSS) = jac(pick(r), AT_HYDROGEN:)
                 end do
             end do
             ! The wall carries I_w = (dA/dt)/R_w and the flux outside is that of I + I_w

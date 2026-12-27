@@ -667,7 +667,7 @@ endforeach()
 # Distribution of runaway electrons in momentum and pitch (docs/runaway-kinetics.md).
 add_executable(test_runaway_kinetics test/test_runaway_kinetics.f90)
 target_link_libraries(test_runaway_kinetics PRIVATE milca_mhd)
-foreach(case frequencies conductivity trapped dreicer avalanche threshold radiation steps)
+foreach(case frequencies conductivity trapped dreicer avalanche threshold radiation steps cooling)
     add_test(NAME runaway_kinetics_${case} COMMAND test_runaway_kinetics ${case})
     set_tests_properties(runaway_kinetics_${case} PROPERTIES TIMEOUT 60 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")

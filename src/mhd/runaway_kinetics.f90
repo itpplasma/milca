@@ -14,14 +14,15 @@ module milca_runaway_kinetics
     use fortnum_quadrature, only: gauss_legendre, gauss_legendre_ab, gauss_lobatto_legendre
     use milca_beliaev_budker, only: juttner_frequencies, juttner_exchange
     use milca_current_quench_leaves, only: kinetic_collisions, radiation_drag, compton_node_jvp, &
-        tritium_share_jvp
+        tritium_share_jvp, field_unit
     use milca_runaway_rates, only: quench_plasma_t, quench_composition, ARGUMENTS, AT_TEMPERATURE, &
-        AT_IMPURITY, AT_FIELD
+        AT_CURRENT, AT_IMPURITY, AT_FIELD
     implicit none
     private
     public :: runaway_surface_t, runaway_surface, kinetic_medium_t, runaway_kinetics_t, &
         runaway_rates_t
-    public :: kinetics_build, kinetics_operator, kinetics_solve, kinetics_rates, kinetics_step
+    public :: kinetics_build, kinetics_operator, kinetics_solve, kinetics_rates, kinetics_step, &
+        kinetics_cooling
     public :: kinetics_maxwell, kinetics_density, kinetics_current, kinetics_mass, &
         kinetics_frequencies, kinetics_medium
 
@@ -784,23 +785,27 @@ contains
         end do
     end function knock_on_pitch
 
-    subroutine kinetics_step(self, medium, dt, field, f, status, current)
+    subroutine kinetics_step(self, medium, dt, field, f, status, current, lost)
         !! f after one step of the L-stable, stiffly accurate method of order 2 with two stages.
         !! medium, field and the step dt over tau_c at 1 - 1/sqrt(2) and at the end of the step.
-        !! current: the field on return drives this <j.B>/<B> over e c, on entry it is a guess
+        !! current: the field on return drives this <j.B>/<B> over e c, on entry it is a guess.
+        !! lost: electrons that passed the largest momentum
         type(runaway_kinetics_t), intent(inout) :: self
         type(kinetic_medium_t), intent(in) :: medium(2)
         real(dp), intent(in) :: dt(2)
         real(dp), intent(inout) :: field(2), f(0:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: current
+        real(dp), intent(out), optional :: lost
         real(dp), parameter :: part = 1 - 1/sqrt(2.0_dp)
         real(dp) :: start(0:self%unknowns), first(0:self%unknowns)
         start = kinetics_mass(self, f)
         call stage(1, start)
         if (status /= 0) return
         first = kinetics_mass(self, f)
+        if (present(lost)) lost = (1 - part)*dt(1)*dot_product(self%outflow, f)
         call stage(2, start + (1 - part)/part*(first - start))
+        if (present(lost)) lost = lost + part*dt(2)*dot_product(self%outflow, f)
     contains
         subroutine stage(k, right)
             integer, intent(in) :: k
@@ -827,4 +832,69 @@ contains
             status = 2
         end subroutine stage
     end subroutine kinetics_step
+
+    subroutine kinetics_cooling(self, plasma, u, hot, time, steps, runaway, status, field)
+        !! Runaway electrons left by a thermal quench at constant current density. The temperature
+        !! falls as exp(-t/time) from hot [eV] to that of u, and the impurity of u mixes in with it
+        type(runaway_kinetics_t), intent(inout) :: self
+        type(quench_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: u(ARGUMENTS), hot, time
+        integer, intent(in) :: steps
+        real(dp), intent(out) :: runaway                !! current density [A/m^2]
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: field(steps) !! at the end of the steps [V/m]
+        real(dp), parameter :: unit = 4.80320471e9_dp   ! e c 1e20 [A m]
+        real(dp), parameter :: inertia = 1.70450902e-3_dp   ! m c/e [V s/m]
+        real(dp), parameter :: length = 10              ! end over time: T within 5e-5 of hot
+        type(kinetic_medium_t) :: medium(2)
+        type(runaway_rates_t) :: rates
+        real(dp), allocatable :: f(:)
+        real(dp) :: critical(2), drive(2), dt, density, target, fast, ohmic, gone, more
+        integer :: i, k
+        runaway = 0; gone = 0; target = u(AT_CURRENT)/unit; dt = length*time/steps
+        call at(0.0_dp, 1)
+        density = medium(1)%ne
+        ! The start carries the current: the field is small, so that two steps find it
+        drive = 1.0e-3_dp/medium(1)%theta
+        do k = 1, 3
+            call kinetics_rates(self, medium(1), drive(1), rates)
+            status = rates%status
+            if (status /= 0) return
+            drive = drive*target/(rates%current*density)
+        end do
+        f = rates%f*density
+        do i = 1, steps
+            ! Electrons of the impurity are born cold
+            call at((i - 1)*dt, 1)
+            f = f + (medium(1)%ne - density)*kinetics_maxwell(self, medium(1)%theta)
+            density = medium(1)%ne
+            call at((i - 1/sqrt(2.0_dp))*dt, 1)
+            call at(i*dt, 2)
+            call kinetics_step(self, medium, dt*critical/inertia, drive, f, status, &
+                target - gone, more)
+            if (status /= 0) return
+            gone = gone + more
+            if (present(field)) field(i) = drive(2)*critical(2)
+        end do
+        call kinetics_rates(self, medium(2), drive(2), rates)
+        status = rates%status
+        fast = gone + pi*dot_product(rates%probability, kinetics_mass(self, f))
+        ! Electrons that carry the current without running away yet leave a field below that of
+        ! Ohm. 2 %: time in which the bulk follows the temperature
+        ohmic = rates%current*density
+        if (target - ohmic > 0.02_dp*target) fast = max(fast, target - ohmic)
+        runaway = unit*min(target, max(fast, 0.0_dp))
+    contains
+        subroutine at(t, k)
+            real(dp), intent(in) :: t
+            integer, intent(in) :: k
+            real(dp) :: now(ARGUMENTS), cold
+            cold = exp(u(AT_TEMPERATURE))
+            now = u
+            now(AT_TEMPERATURE) = log(cold + (hot - cold)*exp(-t/time))
+            now(AT_IMPURITY) = u(AT_IMPURITY)*(1 - exp(-t/time))
+            medium(k) = kinetics_medium(plasma, now)
+            call field_unit(medium(k)%ne, medium(k)%lamc, critical(k))
+        end subroutine at
+    end subroutine kinetics_cooling
 end module milca_runaway_kinetics
