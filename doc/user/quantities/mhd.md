@@ -25,7 +25,7 @@ flowchart LR
     viscous_time["momentum confinement time"]:::sand
     kinematic_viscosity["effective perpendicular kinematic viscosity"]:::sand
     magnetic_prandtl["viscosity over magnetic diffusivity"]:::firm
-    beta_poloidal["average pressure over poloidal magnetic pressure"]:::fair
+    beta_poloidal["average pressure over poloidal magnetic pressure"]:::firm
     beta_normalized["normalised beta, percent m T/MA"]:::firm
     safety_factor["safety factor"]:::firm
     core_safety_factor["safety factor in the inner half of the plasma"]:::fair
@@ -102,11 +102,9 @@ flowchart LR
     heat_diffusivity -->|"1"| kinematic_viscosity
     kinematic_viscosity -->|"1"| magnetic_prandtl
     resistivity -->|"-1"| magnetic_prandtl
+    pressure -->|"1"| beta_poloidal
+    poloidal_field -->|"-2"| beta_poloidal
     beta["volume average of the plasma beta"]:::input
-    beta -->|"1"| beta_poloidal
-    safety_factor -->|"2"| beta_poloidal
-    aspect_ratio["aspect ratio"]:::input
-    aspect_ratio -->|"2"| beta_poloidal
     beta -->|"1"| beta_normalized
     minor_radius -->|"1"| beta_normalized
     magnetic_field -->|"1"| beta_normalized
@@ -126,6 +124,7 @@ flowchart LR
     elongation -->|"1.545"| safety_factor
     triangularity["triangularity"]:::input
     triangularity -->|"0.201"| safety_factor
+    aspect_ratio["aspect ratio"]:::input
     aspect_ratio -->|"-0.246"| safety_factor
     major_radius -->|"1"| iota_change
     bootstrap_current["bootstrap current"]:::input
@@ -377,6 +376,7 @@ flowchart LR
 | momentum follows heat, turbulent Prandtl number near 1 (tokamak) | \(\nu= \,\chi\) | correlation | empirical, [Peeters 2011](https://doi.org/10.1088/0029-5515/51/9/094027) | factor 2 |  | experiment: torque and pinch uncertain |
 | magnetic Prandtl number | \(P_m= \frac{\,\mu_0\,\nu}{\,\eta}\) | definition | definition | exact | with the turbulent viscosity | nothing: definition |
 | definition of beta | \(\beta= \frac{2\,\mu_0\,p}{\,{B}^{2}}\) | definition | definition | exact | pressure averaged over the volume | nothing: definition |
+| pressure over the mean poloidal field pressure (tokamak) | \(\beta_p= \frac{2\,\mu_0\,p}{\,{B_\theta}^{2}}\) | definition | definition | exact |  | nothing: definition |
 | poloidal beta from beta (tokamak) | \(\beta_p= \,\beta\,{q}^{2}\,{A}^{2}\) | definition | derived, common knowledge | 20 % | circular cylinder, edge safety factor without shaping | theory: shaping changes the poloidal field |
 | normalised beta (tokamak) | \(\beta_N= \frac{100\,\beta\,a\,B}{\,I_p}\) | definition | definition | exact |  | nothing: definition |
 | normalised and poloidal beta (tokamak) | \(\beta_N= \frac{20\,\beta_p}{\,A\,q}\) | definition | derived, common knowledge | 20 % | circular cylinder | theory: shaping |
