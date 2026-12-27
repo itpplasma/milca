@@ -24,6 +24,7 @@ program test_vertical_stability
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines
     use fortnum_lapack_geev, only: fortnum_zgeev
     use milca_resistive_families, only: resistive_modes
+    use milca_vertical_stability
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), b = 1.6_dp, iota = 0.5_dp
     !> Semiaxis of the wall along Z: stable with an ideal wall, unstable with it
@@ -35,10 +36,17 @@ program test_vertical_stability
     type(vmec_flux_t) :: eq(2)
     real(dp) :: rate(2), change(3), want, got, error
     integer :: i, j, k
+    character(16) :: case
+    call get_command_argument(1, case)
+    if (case == 'circuits') then
+        call against_circuits()
+        print '(a)', 'PASS circuits against ideal MHD'
+        stop
+    end if
     do k = 1, 2
         call equilibrium(20*k, eq(k))
     end do
-    if (command_argument_count() > 0) then
+    if (case /= '') then
         call feedback()
         print '(a)', 'PASS feedback of the vertical position'
         stop
@@ -70,6 +78,56 @@ program test_vertical_stability
     end do
     print '(a)', 'PASS vertical stability'
 contains
+    !> Rates of milca_vertical_stability on the same equilibrium and walls. The straight plasma moves
+    !> rigidly with its flux. At small radius it also deforms and grows faster.
+    subroutine against_circuits()
+        integer, parameter :: radii(2) = [20, 4]
+        !> Bound of the difference without a wall and with one. Rigid core and vacuum grid leave
+        !> 2e-3 at R = 20
+        real(dp), parameter :: bound(2, 2) = reshape([2e-3_dp, 2e-3_dp, 0.035_dp, 0.015_dp], [2, 2])
+        type(vmec_flux_t) :: eq
+        real(dp) :: ideal, circuit
+        integer :: i, k
+        do k = 1, 2
+            call equilibrium(radii(k), eq)
+            do i = 1, 4
+                if (k == 2 .and. i == 2) cycle
+                ideal = growth(radii(k), eq, walls(merge(2, 1, i == 2)), conductances(i))
+                circuit = by_circuits(radii(k), eq, walls(merge(2, 1, i == 2)), conductances(i))
+                print '(a, i4, 2f7.1, 2f11.7, es10.2)', &
+                    'R, wall, conductance, ideal MHD, circuits, difference', radii(k), &
+                    walls(merge(2, 1, i == 2)), conductances(i), ideal, circuit, circuit/ideal - 1
+                if (abs(circuit/ideal - 1) > bound(min(i, 2), k)) error stop 'circuits: growth rate'
+            end do
+        end do
+    end subroutine against_circuits
+
+    real(dp) function by_circuits(major, eq, wall, conductance) result(rate)
+        integer, intent(in) :: major
+        type(vmec_flux_t), intent(in) :: eq
+        real(dp), intent(in) :: wall, conductance
+        real(dp), parameter :: mu0 = 4.0e-7_dp*pi
+        type(vertical_plasma_t) :: plasma
+        type(vertical_wall_t) :: shell
+        type(vertical_circuits_t) :: none
+        type(vertical_result_t) :: result
+        real(dp) :: par(PARAMETERS)
+        integer :: status
+        allocate (none%r(0), none%z(0), none%radius(0), none%turns(0, 0), none%resistance(0))
+        par = 0
+        call vertical_plasma_chart(eq, 1.0_dp, 1.0_dp, 64, plasma, par, status)
+        if (status /= VERTICAL_OK) error stop 'circuits: plasma'
+        ! Mass density 1/mu0: Alfven speed 1 m/s at 1 T
+        par(PAR_MASS) = 2*pi**2*major*b/mu0
+        shell%present = abs(conductance) > 0
+        shell%centre = major; shell%half_height = wall
+        shell%half_width = sqrt(wall**2 - b**2 + 1)
+        par(PAR_SHEET) = mu0*merge(1/(conductance*major), 1.0e-9_dp, conductance > 0)
+        call vertical_stability_run(plasma, shell, none, 0, .true., par, 64, result)
+        if (result%status /= VERTICAL_OK) error stop 'circuits: run'
+        rate = result%output(OUT_GROWTH)*major
+    end function by_circuits
+
     !> The section repeats with the angle 2 pi/major. n = 0 does not see the period, and the
     !> vacuum grid becomes short.
     subroutine equilibrium(major, eq)
@@ -110,7 +168,8 @@ contains
         complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
         real(dp), allocatable :: decay(:), surface(:, :), s
         real(dp) :: skew, change, theta, phi, r
-        integer :: i, j, ok
+        integer :: i, j, ok, np
+        np = max(10, 160/major)
         if (abs(conductance) > 0) then
             allocate (surface(3, nt*np))
             do j = 1, np

@@ -35,7 +35,7 @@ title: Codes and the quantities they deliver
 | resonant or non-axisymmetric field over B in the plasma | amplification of a field near the ideal limit (tokamak) | LIN | gs_response_3d | GPEC, MARS-F, M3D-C1, VMEC, CASTOR3D |
 | growth rate of the resistive wall mode | resistive wall mode without rotation (tokamak) | LIN | resistive_wall | MARS-F, MARS-K, MISK, CASTOR3D, VALEN, NIMROD |
 | rotation times Alfven time needed to stabilise the wall mode | rotation that stabilises the wall mode, constant (tokamak) | EMP |  | MARS-F, MARS-K, MISK |
-| growth rate of the vertical instability | vertical instability on the wall time (tokamak) | LIN | gs_free | TSC, CREATE, DINA, JOREK, M3D-C1, NIMROD |
+| growth rate of the vertical instability | vertical instability on the wall time (tokamak) | LIN | vertical_stability | TSC, CREATE, DINA, JOREK, M3D-C1, NIMROD |
 | linear growth rate of a tearing mode | tearing mode with constant flux (tokamak) | AN | reduced_tearing | CASTOR, MARS-F, M3D-C1, NIMROD, JOREK, PDD, RDCON |
 | linear growth rate of a tearing mode | tearing mode with a viscous layer (tokamak) | AN | reduced_tearing | TM1, M3D-C1, JOREK |
 | growth rate of the resistive internal kink | resistive internal kink at large drive | AN | reduced_tearing | CASTOR, M3D-C1, NIMROD, JOREK |

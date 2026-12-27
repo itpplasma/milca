@@ -1,0 +1,9 @@
+! vertical_stability tcv.nml: plasma of the tokamak TCV with its vessel as a uniform thin wall, after
+! figure 5 of Hofmann et al., Nucl. Fusion 37, 681 (1997), doi:10.1088/0029-5515/37/5/i10.
+! Measured growth rate 470 1/s.
+&vertical
+  major_radius = 0.87, minor_radius = 0.235, elongation = 1.61, triangularity = 0.27
+  current = 255e3, poloidal_beta = 0.3, internal_inductance = 1.0, density = 3e19
+  wall_centre = 0.88, wall_half_width = 0.27, wall_half_height = 0.77, wall_exponent = 8
+  wall_sheet_resistance = 4.0e-5, wall_points = 256
+/

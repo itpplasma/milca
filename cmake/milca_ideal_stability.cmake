@@ -164,7 +164,8 @@ add_executable(test_vertical_stability test/test_vertical_stability.f90)
 target_link_libraries(test_vertical_stability PRIVATE milca_ideal_vmec)
 add_test(NAME vertical_stability COMMAND test_vertical_stability)
 add_test(NAME vertical_stability_feedback COMMAND test_vertical_stability feedback)
-set_tests_properties(vertical_stability vertical_stability_feedback PROPERTIES TIMEOUT 300 PROCESSORS 4
+add_test(NAME vertical_stability_circuits COMMAND test_vertical_stability circuits)
+set_tests_properties(vertical_stability vertical_stability_feedback vertical_stability_circuits PROPERTIES TIMEOUT 300 PROCESSORS 4
     LABELS "mhd;stability;fast" ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_spline_fourier_sensitivity test/test_spline_fourier_sensitivity.f90)
 target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec milca_io)
@@ -656,6 +657,26 @@ add_test(NAME current_quench_program COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_c
 set_tests_properties(current_quench_program PROPERTIES TIMEOUT 120 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(current_quench_program slow CLASSES mhd apps TARGETS current_quench nested_equilibrium)
+# Vertical instability with circuits (docs/vertical-stability.md).
+add_executable(vertical_stability app/vertical_stability.f90)
+target_link_libraries(vertical_stability PRIVATE milca_ideal_vmec)
+add_executable(test_vertical_circuits test/test_vertical_circuits.f90)
+target_link_libraries(test_vertical_circuits PRIVATE milca_ideal_vmec)
+foreach(case derivative ellipse field shafranov wall invariance shift closed)
+    add_test(NAME vertical_circuits_${case} COMMAND test_vertical_circuits ${case})
+    set_tests_properties(vertical_circuits_${case} PROPERTIES TIMEOUT 60
+        ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(vertical_circuits_${case} fast CLASSES mhd TARGETS test_vertical_circuits)
+endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/vertical-stability)
+add_test(NAME vertical_stability_program COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_vertical_stability.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:mhd_stability> $<TARGET_FILE:vertical_stability>
+    $<TARGET_FILE:test_vertical_circuits> ${CMAKE_SOURCE_DIR}
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/vertical-stability)
+set_tests_properties(vertical_stability_program PROPERTIES TIMEOUT 180 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(vertical_stability_program slow CLASSES mhd apps
+    TARGETS vertical_stability nested_equilibrium mhd_stability test_vertical_circuits)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-diffusion)
 add_test(NAME current_diffusion_bootstrap COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_diffusion.sh
     $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_diffusion> ${CMAKE_SOURCE_DIR}/test/data/bootstrap_tokamak.nml

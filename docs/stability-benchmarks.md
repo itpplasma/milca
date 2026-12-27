@@ -818,6 +818,8 @@ per angle, and S follows from a small matrix in the harmonics of the angle. Grow
 - Values of the test `vertical_stability`, from an equilibrium in memory to the growth rate.
 - The solver has a rigid core of radius \(\sqrt{s_c}\). It lowers \(\gamma^2\) by 9e-4 at \(s_c=10^{-4}\) and by 1e-4 at \(10^{-5}\).
 - A plasma of resistivity 1e-4, 1e-5 and 1e-6 in units of \(\mu_0av_A\) grows more slowly than the ideal one by 15 %, 4.0 % and 0.6 % with the wall at 2.4 and s = 10.
+- A plasma that shifts rigidly in the same wall grows 2.8 % more slowly at R0 = 4 without a wall and 1.1 % with it
+  ([circuit model](vertical-stability.md#comparison-with-other-calculations)).
 - **Open:** no other code at low aspect ratio. The vacuum with its wall currents is verified there against coaxial filaments
   (`resistive_wall_linked`).
 
