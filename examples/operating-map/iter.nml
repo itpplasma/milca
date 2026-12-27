@@ -20,7 +20,7 @@
 &given_value name = 'impurity_charge', value = 7, error = 0.1 /
 &given_value name = 'impurity_concentration', value = 0.0145, error = 0.2 /
 &given_value name = 'cooling_factor', value = 1.4e-34, error = 0.3 /
-&given_value name = 'helium_time_ratio', lower = 3, upper = 10 /
+&given_value name = 'helium_time_ratio', lower = 3, upper = 10, basis = 'assumed' /
 ! Load of the target as in the design report, 8 MW/m^2 with 86 MW. Seeding adjusts the transmitted share
 &given_value name = 'sol_transmitted_fraction', value = 0.12 /
 &given_value name = 'outer_power_share', value = 0.6 /
@@ -36,3 +36,17 @@
 &limit_of quantity = 'separatrix_power', bound = 'lh_threshold_power', least = T /
 &limit_of quantity = 'neutron_wall_load', value = 4 /
 &limit_of quantity = 'target_heat_flux', value = 10 /
+! Candidates for the next measurement. The common shares are assumptions
+&candidate_measurement label = 'confinement of a DT plasma of JET, archived', quantity = 'confinement_time', device = 'jet-42982.nml',
+    error = 0.05, common = 0.5, evidence = 'archived discharges' /
+&candidate_measurement label = 'confinement in a new similarity scan', quantity = 'confinement_time', device = 'jet-42982.nml',
+    error = 0.03, common = 0.7, evidence = 'experiment days' /
+&candidate_measurement label = 'helium residence with ITER pumping', quantity = 'helium_time_ratio', device = 'jet-42982.nml',
+    error = 0.1, common = 0.7, evidence = 'experiment days' /
+&candidate_measurement label = 'stored energy in ITER at 15 MA', quantity = 'confinement_time', error = 0.05, evidence = 'new device' /
+&candidate_measurement label = 'ion threshold by gyrokinetic runs', quantity = 'ion threshold', error = 0.1,
+    evidence = 'high-fidelity simulation campaign' /
+&candidate_measurement label = 'ion stiffness by gyrokinetic runs', quantity = 'ion stiffness', error = 0.3,
+    evidence = 'high-fidelity simulation campaign' /
+&candidate_measurement label = 'edge barrier in present devices', quantity = 'edge T_e', error = 0.05, common = 0.7,
+    evidence = 'experiment days' /

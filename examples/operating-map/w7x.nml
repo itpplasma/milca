@@ -1,0 +1,9 @@
+! W7-X at high power, as a device that measures the confinement time (stellaris.nml)
+&case title = 'W7-X', configuration = 'stellarator', exists = T, targets = 'confinement_time' /
+&given_value name = 'major_radius', value = 5.5 /
+&given_value name = 'minor_radius', value = 0.5 /
+&given_value name = 'magnetic_field', value = 2.5, error = 0.01 /
+&given_value name = 'rotational_transform', value = 0.88, error = 0.02 /
+&given_value name = 'density', value = 8e19, error = 0.05 /
+&given_value name = 'heating_power', value = 5, error = 0.05 /
+&choose relation = 'tau_iss04', error = 0.37 /

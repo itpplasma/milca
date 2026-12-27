@@ -1,7 +1,8 @@
 # Models with coefficients from measurements on many devices, and the error budget of model chains.
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
-    src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90)
+    src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
+    src/empirical/next_measurement.f90)
 foreach(name model_budget scaling_law model_chain)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
@@ -21,6 +22,14 @@ target_link_libraries(test_operating_map PRIVATE milca_operating_profiles)
 add_test(NAME operating_map COMMAND test_operating_map ${CMAKE_SOURCE_DIR})
 set_tests_properties(operating_map PROPERTIES TIMEOUT 60)
 milca_test_labels(operating_map fast CLASSES empirical TARGETS test_operating_map)
+add_executable(test_next_measurement test/test_next_measurement.f90)
+target_link_libraries(test_next_measurement PRIVATE milca_empirical)
+add_test(NAME next_measurement COMMAND test_next_measurement ${CMAKE_SOURCE_DIR})
+set_tests_properties(next_measurement PROPERTIES TIMEOUT 30)
+milca_test_labels(next_measurement fast CLASSES empirical TARGETS test_next_measurement)
+# Needs the ITPA confinement database, which is not part of this repository
+add_executable(benchmark_next_device EXCLUDE_FROM_ALL benchmarks/next-measurement/next_device.f90)
+target_link_libraries(benchmark_next_device PRIVATE milca_empirical)
 if(MILCA_BUILD_EXTRAS)
     add_executable(operating_map app/operating_map.f90)
     target_link_libraries(operating_map PRIVATE milca_operating_profiles)

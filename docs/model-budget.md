@@ -3,7 +3,8 @@
 A calculation chains models: the field of the coils enters the plasma response, this the torque, this the rotation. The
 budget shows how far each result can be trusted, on which link it rests and which better model or measurement gains
 most. It uses the accuracy classes of [confidence in the physics models](model-confidence.md) and guides the design of a
-simulation. The error band of a finished calculation comes from its solvers and [derivatives](differentiability.md).
+simulation. [Best next measurement](next-measurement.md) extends it to nonlinear predictions and other devices.
+The error band of a finished calculation comes from its solvers and [derivatives](differentiability.md).
 
 ## Method
 
@@ -44,6 +45,7 @@ devices left out of the fit, the `accuracy` of a data-driven model.
 ## Program
 
 `model_budget INPUT` prints the error of every quantity and the steps that gain most, `model_budget INPUT mermaid` the graph.
+A measurement that names its `evidence` is printed with its cost.
 `model_budget INPUT choose` tries all combinations of the models listed for each quantity and prints those that no
 other beats in cost and error. The input is a namelist ([examples](../examples/model-budget)). The exponents there follow from
 the scalings named in each file. Classes that no source supports are assumptions.
@@ -114,7 +116,7 @@ Largest gains for fusion power, from factor 2.0
 
 | One step alone | error after it |
 |---|---|
-| measure stored energy to 5 % | 11 % |
+| measure stored energy to 5 %, 1.1 M€, 18 months | 11 % |
 | better model: confinement scaling to 5 % | 21 % |
 
 The scatter of 20 % of the confinement scaling becomes a factor of 2, because the fusion power heats the plasma.
