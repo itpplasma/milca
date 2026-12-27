@@ -37,6 +37,10 @@ program test_neoclassical_chart
         bootstrap_chart_surfaces, bootstrap_parallel
     use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
         neoclassical_surface_t, NEOCLASSICAL_OK
+    use milca_profile_geometry, only: profile_geometry_t, geometry_chart
+    use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
+        profile_fluxes, terms
+    use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK
     implicit none
     integer, parameter :: n = 4
     type(boozer_field_t) :: tokamak, helical
@@ -47,48 +51,101 @@ program test_neoclassical_chart
     type(neoclassical_surface_t) :: reference
     real(dp) :: rho(1), formula
     integer :: status
+    character(16) :: which
     rho = 0.6_dp
     plasma = bootstrap_plasma_t(5e19_dp*[1.0_dp, -0.5_dp], 1500*[1.0_dp, -0.8_dp], &
         1200*[1.0_dp, -0.7_dp], 1.0_dp, 0)
     helical = boozer_field_t(iota=1.3_dp, g=8.0_dp, i=0.4_dp, turns=-n)
     tokamak = boozer_field_t(iota=1.3_dp + n, g=8.0_dp - n*0.4_dp, i=0.4_dp)
     options%ntheta = 11; options%nzeta = 11; options%legendre = 24; options%elements = 6
-    call solve(tokamak, 1, 0)
-    reference = s(1)
-    call bootstrap_chart_surfaces(tokamak, 1, 1.0_dp, rho, 65, 1, surface, status)
-    formula = bootstrap_parallel(surface(1), plasma, 1)
-    print '(a,2es14.6)', 'tokamak, drift kinetics and formula ', reference%parallel, formula
-    if (abs(reference%parallel/formula - 1) > 0.05_dp) error stop 'formula'
-    print '(a,2es14.6)', 'particle fluxes of electrons and ions ', reference%particle
-    ! Momentum conservation makes them equal: 1.6 % apart with 4 elements of order 4 in speed,
-    ! 0.06 % with 6 of order 5 and 0.02 % with 12.
-    if (abs(reference%particle(2)/reference%particle(1) - 1) > 2e-3_dp) error stop 'ambipolar'
-    tokamak%side = -1
-    call solve(tokamak, 1, 0)
-    call equal(1e-9_dp, 'other handedness')
-    ! One angle along the symmetry, then both
-    call solve(helical, n, -1)
-    call equal(1e-9_dp, 'helical field with its symmetry')
-    helical%side = -1
-    call solve(helical, n, 1)
-    call equal(1e-9_dp, 'other handedness with its symmetry')
-    helical%side = 1
-    call solve(helical, n, 0)
-    if (s(1)%asymmetry < 0.5_dp) error stop 'asymmetry'
-    call equal(1e-6_dp, 'helical field without its symmetry')
-    ! The drift in the electric field is incompressible, which costs the equivalence 0.4 % here.
-    options%potential(2) = 3000
-    call solve(helical, n, 0)
-    print '(a,es10.2)', 'electric field ', s(1)%parallel/reference%parallel - 1
-    if (abs(s(1)%parallel/reference%parallel - 1) > 0.02_dp) error stop 'electric field'
-    ! Without symmetry the electric field that pitch-angle scattering alone finds leaves fluxes that
-    ! differ by a factor of two under the full operator.
-    helical%ripple = 0.05_dp; options%ambipolar = .true.
-    options%legendre = 16; options%elements = 5
-    call solve(helical, n, 0)
-    print '(a,3es14.6)', 'ambipolar field and fluxes ', s(1)%potential, s(1)%particle
-    if (abs(s(1)%particle(2)/s(1)%particle(1) - 1) > 3e-3_dp) error stop 'net radial current'
+    call get_command_argument(1, which)
+    select case (which)
+    case ('symmetry'); call symmetry()
+    case ('ambipolar'); call ambipolar()
+    case ('steady'); call steady_temperature()
+    case default; error stop 'unknown case'
+    end select
 contains
+    subroutine symmetry()
+        call solve(tokamak, 1, 0)
+        reference = s(1)
+        call bootstrap_chart_surfaces(tokamak, 1, 1.0_dp, rho, 65, 1, surface, status)
+        formula = bootstrap_parallel(surface(1), plasma, 1)
+        print '(a,2es14.6)', 'tokamak, drift kinetics and formula ', reference%parallel, formula
+        if (abs(reference%parallel/formula - 1) > 0.05_dp) error stop 'formula'
+        print '(a,2es14.6)', 'particle fluxes of electrons and ions ', reference%particle
+        ! Momentum conservation makes them equal: 1.6 % apart with 4 elements of order 4 in speed,
+        ! 0.06 % with 6 of order 5 and 0.02 % with 12.
+        if (abs(reference%particle(2)/reference%particle(1) - 1) > 2e-3_dp) error stop 'ambipolar'
+        tokamak%side = -1
+        call solve(tokamak, 1, 0)
+        call equal(1e-9_dp, 'other handedness')
+        ! One angle along the symmetry, then both
+        call solve(helical, n, -1)
+        call equal(1e-9_dp, 'helical field with its symmetry')
+        helical%side = -1
+        call solve(helical, n, 1)
+        call equal(1e-9_dp, 'other handedness with its symmetry')
+        helical%side = 1
+        call solve(helical, n, 0)
+        if (s(1)%asymmetry < 0.5_dp) error stop 'asymmetry'
+        call equal(1e-6_dp, 'helical field without its symmetry')
+        ! The drift in the electric field is incompressible, which costs the equivalence 0.4 % here.
+        options%potential(2) = 3000
+        call solve(helical, n, 0)
+        print '(a,es10.2)', 'electric field ', s(1)%parallel/reference%parallel - 1
+        if (abs(s(1)%parallel/reference%parallel - 1) > 0.02_dp) error stop 'electric field'
+    end subroutine symmetry
+
+    subroutine ambipolar()
+        ! Without symmetry the electric field that pitch-angle scattering alone finds leaves fluxes that
+        ! differ by a factor of two under the full operator.
+        helical%ripple = 0.05_dp; options%ambipolar = .true.
+        options%legendre = 16; options%elements = 5
+        call solve(helical, n, 0)
+        print '(a,3es14.6)', 'ambipolar field and fluxes ', s(1)%potential, s(1)%particle
+        if (abs(s(1)%particle(2)/s(1)%particle(1) - 1) > 3e-3_dp) error stop 'net radial current'
+    end subroutine ambipolar
+
+    subroutine steady_temperature()
+        ! Ions without turbulence, heated in a tokamak: the drift-kinetic heat flux through a surface
+        ! carries the power deposited inside.
+        integer, parameter :: cells = 20, count = 2
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input
+        type(profile_state_t) :: state
+        type(neoclassical_surface_t) :: solved(count)
+        real(dp) :: change, flux(3, terms, cells), source(2, 0:cells), radiated, inside, heat, t
+        integer :: k, j, face(count)
+        tokamak%side = 1
+        call geometry_chart(tokamak, 1, 1.0_dp, 8.0_dp, cells, 0.9_dp, g, status)
+        if (status /= 0) error stop 'averages'
+        model = profile_model_t(mass=2.014_dp, stiffness_i=0, stiffness_e=0, residual_i=0, &
+            residual_e=0, exchange=0, bremsstrahlung=0, chi_e=1)
+        allocate (input%heat_e(0:cells), input%heat_i(0:cells), source=1.0e-3_dp)
+        allocate (input%loss(0:cells), source=0.0_dp)
+        allocate (input%density(0:cells), source=5.0e19_dp)
+        input%heat_i = 4.0e3_dp; input%edge_te = 800; input%edge_ti = 800
+        options%elements = 5
+        face = kinetic_faces(cells, count)
+        call profile_solve_kinetic(tokamak, 1, 1.0_dp, g, model, input, 2.0e3_dp, options, face, &
+            3.0e-3_dp, state, solved, change, status)
+        print '(a, i0, es10.2)', 'status and last change ', status, change
+        if (status /= KINETIC_OK) error stop 'steady temperature'
+        call profile_fluxes(g, model, input, state, flux, source, radiated)
+        do k = 1, count
+            j = face(k)
+            inside = sum(source(2, :j - 1))
+            t = exp(sum(state%u(2, j - 1:j))/2)
+            heat = 4*acos(-1.0_dp)**2*g%major*g%radius(j)*g%slope(j)*(solved(k)%energy(2) &
+                - 2.5_dp*1.602176634e-19_dp*t*solved(k)%particle(2))
+            print '(a, 5es12.4)', 'rho, T_i [eV], power inside and drift-kinetic flux [W], factor', &
+                (j - 0.5_dp)*0.9_dp/cells, t, inside, heat, input%kinetic(2, j)
+            if (abs(heat/inside - 1) > 2.0e-2_dp) error stop 'power through the surface'
+        end do
+    end subroutine steady_temperature
+
     subroutine solve(field, nfp, helicity)
         type(boozer_field_t), intent(in) :: field
         integer, intent(in) :: nfp, helicity

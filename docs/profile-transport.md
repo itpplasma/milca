@@ -51,8 +51,17 @@ field, taken as published in secondary sources, and for a ripple $\epsilon_{\rm 
 $$\frac1\chi=\frac1{\chi_{1/\nu}}+\frac1{\chi_{\sqrt\nu}},\qquad \chi_{1/\nu}\propto\epsilon_{\rm eff}^{3/2}\frac{T^2\tau}{B^2R^2},\qquad
 \chi_{\sqrt\nu}\propto\Big(\frac{b_{10}}{\epsilon}\Big)^2\frac{T^2\epsilon^{3/2}}{\sqrt{\tau BR}\,E_r^{3/2}},\qquad E_r=c_E\frac{T_i}{ea}. \tag{P6}$$
 
-They are the fast form and not a second neoclassical model. `profile_input_t%kinetic` holds factors per face with which the fluxes of the
-[drift-kinetic solver](drift-kinetics.md) replace them. The outer iteration that computes the factors is open.
+They are the fast form and not a second neoclassical model.
+
+**Drift-kinetic heat flux** (`kinetic_radii`, `src/import/profile_kinetic.f90`). The [local drift-kinetic equation](bootstrap-current.md#drift-kinetics) of any
+nested equilibrium, with its ambipolar electric field, replaces (P6). At a few radii $\rho_k$ its conducted heat gives the factor
+
+$$c_a(\rho_k)=\frac{V'\langle(\mathbf Q_a-\tfrac52T_a\mathbf\Gamma_a)\cdot\nabla\rho\rangle}{Q_a^{\rm closed}}, \tag{P8}$$
+
+linear in $\rho$ between them, with which the closed flux enters (P1). $\tfrac52T_a\Gamma_a$ drops because a pinch holds the density. State and factors
+are computed in turn until $\ln T$ changes by less than `kinetic_tolerance`. At the fixed point the drift-kinetic flux itself balances the sources,
+whatever the closed law. The closed law only sets the speed: a change of $T$ enters the next factor with the error of its scaling, which made the
+change fall by 4 to 6 per step in the test. The derivatives hold the factors fixed. Impurities enter through the closed law alone.
 
 ## Solver
 
@@ -78,6 +87,7 @@ of every node.
 | `derivatives` | central differences, adjoint against tangent | 4e-7, 7e-13 |
 | `order` | second order | ratio 3.98 |
 | `geometry` | cylinder, turning ellipses with two periods | 6e-3 (current), 2e-7 |
+| `neoclassical_chart_steady` (P8) | drift-kinetic flux equals the power deposited inside | 1e-3 |
 
 ## Collisional laws against drift kinetics
 
@@ -92,6 +102,17 @@ in the stellarator with $\epsilon_{\rm eff}=8.4$ %, $eaE_r/T=0.5$ and 2.
 
 40 to 60 Legendre polynomials change $\chi_e$ in the stellarator by up to 34 % and $\chi_i$ by up to 13 %. Without electric field the
 kinetic values are not converged. Tests `profile_transport_kinetic_*`.
+
+[W7-X](../examples/profile-transport/w7x-kinetic.nml) at 3.5 MW with (P8) at three radii and the electric field of equal fluxes, 15 × 15 × 40 points without a resolution study:
+
+| | Closed laws | Drift kinetics |
+|---|---|---|
+| ion collisional flux near $\rho=0.45$ | 0.29 MW | 0.05 MW |
+| $T_e(0)$, $T_i(0)$ | 1.62, 1.18 keV | 1.66, 1.23 keV |
+| time, 8 threads | below 1 s | 6 min |
+
+The closed ion flux is 0.22 MW from the axisymmetric law of a tokamak and 0.07 MW from the ripple. The first alone exceeds the drift-kinetic
+flux 4.8 times, so it does not hold in this optimised field. Central temperatures rise by 2 and 4 %, inside the model band of 11 and 16 %.
 
 ## Benchmarks
 
@@ -148,7 +169,7 @@ power, by 38 % and 61 % against 42 %.
 - Thresholds with density gradient and collisionality, rotation and electromagnetic effects.
 - A stellarator law with a threshold, and measured profiles instead of central values.
 - Pedestal, so that the edge value need not be given.
-- Factors from the drift-kinetic solver and its ambipolar field in place of $c_E$.
+- Particle flux of the drift-kinetic solver in the density equation, derivatives through its factors.
 
 ## References
 
