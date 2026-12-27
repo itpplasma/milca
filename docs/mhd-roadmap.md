@@ -130,7 +130,7 @@ derivatives in coils, boundary and profiles.
 | Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
 | pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Ideal and resistive modes and those with a free edge [done](stability-benchmarks.md#hessian-of-the-map-energy). Growth rates of ideal and resistive modes with [D](stability-flux-coordinates.md#derivatives-of-the-growth-rate) | H6 |
 | signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
-| response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium. Open: harmonics resonant inside the plasma | C5 |
+| response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium. Harmonics resonant inside the plasma: [range](resonance-range.md#equilibria-of-any-shape) without D | C5 |
 | plasma current that still diffuses | reconstruct | done with [`current_diffusion`](current-diffusion.md), D | H8 |
 
 ### H. Open needs, in this order
@@ -153,7 +153,7 @@ Cases, runs and results are in [plasma-islands](prediction-roadmap.md#repositori
 
 | Step | Content | Gate |
 |---|---|---|
-| I1 (theory and cylinder done) | [range between shielded and open resonances](resonance-range.md), then \(S\) and \(c\) of any nested equilibrium from its response with sheet currents | reduced MHD with rotation and island states of NN2 inside the range |
+| I1 (done) | [range between shielded and open resonances](resonance-range.md) of any nested equilibrium with its [tearing matrix](resonance-range.md#equilibria-of-any-shape) | rotating resistive cylinder and stellarator inside the range, tearing matrix from Bessel functions and Newcomb's equation |
 | I2 | thin relaxed region around a resonance between two ideal surfaces, in the Newton solve of the spline map | width of one island in a cylinder against \(\Delta'\), NN2 and time evolution |
 | I3 | bootstrap current from drift kinetics on the equilibrium in memory, formula for symmetric fields | published quasi-symmetric cases |
 | I4 | heat and particle balance on nested surfaces with current diffusion and radial electric field. Neoclassical, quasilinear and turbulent fluxes as separate terms | 1D limits, energy balance, published discharges with open data |

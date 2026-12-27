@@ -22,6 +22,7 @@ module milca_ideal_flux
         flux_potential_array, flux_coupling_array, flux_hot_form_array
     use milca_ideal_dw, only: dw_intuitive_terms
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot
+    use milca_relaxed_layer, only: relaxed_shell, resonance_t
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
     private
@@ -51,11 +52,16 @@ module milca_ideal_flux
         !> space has the amplitudes of these wall currents as its last unknowns.
         complex(dp), allocatable :: wall_coupling(:, :)
         real(dp), allocatable :: wall_decay(:)
+        !> Resonances in cells that are thin relaxed shells between ideal ones, where the field may
+        !> reconnect at conserved helicity (milca_relaxed_layer), and the unknowns of their
+        !> reconnected fluxes. Allocated only if present.
+        type(resonance_t), allocatable :: resonance(:)
+        integer, allocatable :: flux_dof(:)
     end type flux_space_t
 
 contains
     subroutine flux_space_init(space, edges, degree, m, n, nfp, ntheta, nzeta, &
-            status, aligned, resistive, viscous, vacuum, wall_coupling, wall_decay)
+            status, aligned, resistive, viscous, vacuum, wall_coupling, wall_decay, resonance)
         ! D^rho vanishes on the axis and the wall, D^zeta on the axis, D^theta
         ! on the axis unless |m| = 1, as for the cylinder densities. All n must
         ! lie in one mode family, n = n0 mod nfp: the one-period quadrature
@@ -71,6 +77,9 @@ contains
         ! may jump, and vanish on the wall. With vacuum the edge is free: D^rho
         ! and the tangential potential keep their edge values, whose vacuum energy
         ! is this Hermitian matrix, and the edge is free of viscous stress.
+        ! The cells with a resonance are relaxed and keep only the values of D^rho on their two
+        ! faces and the reconnected fluxes, the last unknowns of the space. Such cells touch
+        ! neither each other nor the axis, wall or edge.
         type(flux_space_t), intent(out) :: space
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
@@ -78,8 +87,10 @@ contains
         logical, intent(in), optional :: aligned, resistive, viscous
         complex(dp), intent(in), optional :: vacuum(:, :), wall_coupling(:, :)
         real(dp), intent(in), optional :: wall_decay(:)
+        type(resonance_t), intent(in), optional :: resonance(:)
+        logical :: relaxed(size(edges) - 1)
         integer :: ne, k, h, at, next
-        logical :: potential, sticky, regular
+        logical :: potential, sticky, regular, inside
         status = 1
         potential = .false.
         if (present(resistive)) potential = resistive
@@ -110,6 +121,15 @@ contains
         if (edges(0) < 0) return
         if (.not. same_real_value(edges(ne), 1.0_dp)) return
         if (any(edges(1:) <= edges(:ne-1))) return
+        relaxed = .false.
+        if (present(resonance)) then
+            if (potential .or. sticky) return
+            relaxed = [(any(resonance%rho > edges(k - 1) .and. resonance%rho < edges(k)), k=1, ne)]
+            if (relaxed(1) .or. relaxed(ne) .or. any(relaxed(2:) .and. relaxed(:ne - 1))) return
+            if (any(resonance%harmonic < 1 .or. resonance%harmonic > size(m))) return
+            if (any([(any(.not. abs(edges - resonance(k)%rho) > 0), k=1, size(resonance))])) return
+            space%resonance = resonance
+        end if
         space%degree = degree; space%nh = size(m); space%nfp = nfp
         space%m = m; space%n = n; space%edges = edges
         space%ntheta = ntheta; space%nzeta = nzeta
@@ -131,10 +151,13 @@ contains
         ! components of one radial basis index are adjacent.
         next = 0
         do k = 1, space%nr
+            inside = relaxed(min((k - 1)/degree + 1, ne))
             do h = 1, space%nh
+                if (inside .and. modulo(k - 1, degree) /= 0) cycle
                 if (k >= 2 .and. (k < space%nr .or. present(vacuum))) then
                     next = next + 1; space%radial_dof(k, h) = next
                 end if
+                if (inside) cycle
                 regular = k /= 1 .or. abs(m(h)) == 1 .or. edges(0) > 0
                 if (k <= space%nr - merge(2, 1, sticky .and. .not. present(vacuum))) then
                     if (sticky .and. k > 1 .and. modulo(k, degree) == modulo(1, degree)) then
@@ -164,6 +187,10 @@ contains
             end do
         end do
         if (potential .and. present(wall_decay)) next = next + size(wall_decay)
+        if (present(resonance)) then
+            space%flux_dof = [(next + k, k=1, size(resonance))]
+            next = next + size(resonance)
+        end if
         space%ndof = next
         status = 0
     end subroutine flux_space_init
@@ -350,7 +377,7 @@ contains
         real(dp), allocatable :: angle(:, :)
         real(dp) :: wa, nu, inertial, parallel
         integer :: p_, nq, ne, na, nb, nloc, ntrip, nd, e, i, j, at, mr
-        integer :: bad, nf, nwall
+        integer :: bad, nf, nwall, nflux
         logical :: resistive
         call status_set(status, FORTSPARSE_INVALID_MATRIX, 'invalid flux input')
         if (space%ndof < 1) return
@@ -378,6 +405,10 @@ contains
         nwall = 0
         if (resistive .and. allocated(space%wall_decay)) nwall = size(space%wall_decay)
         ntrip = nloc*nloc*ne + nwall*(6*space%nh + 1)
+        ! and for each reconnected flux those with both faces of its shell and the other fluxes
+        nflux = 0
+        if (allocated(space%flux_dof)) nflux = size(space%flux_dof)
+        ntrip = ntrip + nflux*(4*space%nh + nflux)
         allocate(rows(ntrip), cols(ntrip), kval(ntrip), mval(ntrip))
         allocate(dval(merge(ntrip, 0, resistive)), source=(0.0_dp, 0.0_dp))
         rows = 1; cols = 1; kval = 0; mval = 0
@@ -472,6 +503,12 @@ contains
             logical :: outer
             integer :: dofs(nloc), harm(nloc), comp(nloc), q, a, l, c, k, first, ok
             integer :: ii, jj, ia, ib, dd, base, hh, at, row(4), col(4)
+            if (nflux > 0) then
+                if (any(in_cell(e))) then
+                    call shell(e, bad)
+                    return
+                end if
+            end if
             call gauss_legendre_ab(nq, space%edges(e - 1), space%edges(e), xq, wq)
             base = (e - 1)*nloc*nloc
             if (resistive) allocate(fd(24, 24, nd), wd(24, 24, na), &
@@ -573,6 +610,52 @@ contains
                 end do
             end do
         end subroutine element
+
+        pure function in_cell(e) result(inside)
+            integer, intent(in) :: e
+            logical :: inside(nflux)
+            inside = space%resonance%rho > space%edges(e - 1) .and. &
+                space%resonance%rho < space%edges(e)
+        end function in_cell
+
+        subroutine shell(e, bad)
+            integer, intent(in) :: e
+            integer, intent(inout) :: bad
+            complex(dp), allocatable :: form(:, :)
+            integer, allocatable :: own(:), dof(:)
+            integer :: i, j, at, ok, nface
+            own = pack([(i, i=1, nflux)], in_cell(e)); nface = 2*space%nh
+            allocate (form(nface + size(own), nface + size(own)))
+            call relaxed_shell(equilibrium, mu, space%edges(e - 1:e), space%resonance(own), p_, &
+                space%m, space%n, space%aligned, angle, pair, wave, form, ok)
+            bad = bad + ok
+            dof = [space%radial_dof((e - 1)*p_ + 1, :), space%radial_dof(e*p_ + 1, :), &
+                space%flux_dof(own)]
+            do j = 1, nface
+                do i = 1, nface
+                    at = (e - 1)*nloc*nloc + (local(j) - 1)*nloc + local(i)
+                    rows(at) = dof(i); cols(at) = dof(j); kval(at) = wa*form(i, j)
+                end do
+            end do
+            do j = 1, size(own)
+                at = nloc*nloc*ne + (own(j) - 1)*(2*nface + nflux)
+                do i = 1, nface + size(own)
+                    rows(at + i) = dof(i); cols(at + i) = dof(nface + j)
+                    kval(at + i) = wa*form(i, nface + j)
+                end do
+                at = at + nface + size(own)
+                do i = 1, nface
+                    rows(at + i) = dof(nface + j); cols(at + i) = dof(i)
+                    kval(at + i) = wa*form(nface + j, i)
+                end do
+            end do
+        end subroutine shell
+
+        pure integer function local(i)
+            ! Position of a value of D^rho on the inner and outer face in the block of its cell
+            integer, intent(in) :: i
+            local = nb*modulo(i - 1, space%nh) + merge(1, p_ + 1, i <= space%nh)
+        end function local
 
         pure complex(dp) function contract(form, test, trial)
             ! test^H form trial, for the jets of two basis functions.
@@ -901,6 +984,8 @@ contains
         logical :: outer
         jets = 0; status = 1
         if (size(jets) /= 12 .and. .not. (size(jets) == 24 .and. allocated(space%potential_dof))) return
+        ! A relaxed cell has no displacement between its faces
+        if (allocated(space%resonance)) return
         call evaluate_bspline_basis(space%knots, space%degree, rho, sv, sd, status)
         if (status /= 0) return
         call evaluate_bspline_basis(space%knots(2:size(space%knots) - 1), &

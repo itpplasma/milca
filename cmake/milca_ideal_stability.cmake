@@ -50,7 +50,7 @@ if(TARGET milca_gen_support)
     set_tests_properties(ideal_flux_exact_identities_and_regeneration PROPERTIES
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
-target_sources(milca_mhd PRIVATE src/mhd/nested_disc.f90 src/mhd/reduced_state.f90 src/mhd/vrmhd_nested.f90 src/mhd/flux_chart.f90 src/mhd/flux_label.f90 src/mhd/ideal_flux.f90
+target_sources(milca_mhd PRIVATE src/mhd/nested_disc.f90 src/mhd/reduced_state.f90 src/mhd/vrmhd_nested.f90 src/mhd/flux_chart.f90 src/mhd/flux_label.f90 src/mhd/relaxed_layer.f90 src/mhd/ideal_flux.f90
     src/mhd/family_bounds.f90 src/mhd/ideal_flux_gradient.f90 src/mhd/flux_symmetry.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/vacuum_gradient.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90 src/mhd/resistive_gradient.f90 src/mhd/resistive_wall.f90)
@@ -77,6 +77,12 @@ set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ideal_flux_vacuum ideal_flux_linked ideal_flux_wall_file ideal_flux_symmetry
     PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+add_executable(test_relaxed_layer test/test_relaxed_layer.f90)
+target_link_libraries(test_relaxed_layer PRIVATE milca_ideal_flux_charts)
+foreach(case bessel chart current pressure)
+    add_test(NAME relaxed_layer_${case} COMMAND test_relaxed_layer ${case})
+    milca_test_labels(relaxed_layer_${case} fast CLASSES mhd TARGETS test_relaxed_layer)
+endforeach()
 add_executable(test_island_ballooning test/test_island_ballooning.f90)
 target_link_libraries(test_island_ballooning PRIVATE milca_ideal_flux_charts)
 add_test(NAME island_ballooning COMMAND test_island_ballooning)
@@ -149,7 +155,8 @@ add_test(NAME error_field_coil COMMAND test_error_field coil)
 set_tests_properties(error_field_coil PROPERTIES TIMEOUT 1800 PROCESSORS 8
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 add_test(NAME error_field_gradient COMMAND test_error_field gradient)
-set_tests_properties(error_field_gradient PROPERTIES TIMEOUT 900 PROCESSORS 8
+add_test(NAME error_field_range COMMAND test_error_field range)
+set_tests_properties(error_field_gradient error_field_range PROPERTIES TIMEOUT 900 PROCESSORS 8
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 add_executable(test_vertical_stability test/test_vertical_stability.f90)
 target_link_libraries(test_vertical_stability PRIVATE milca_ideal_vmec)
