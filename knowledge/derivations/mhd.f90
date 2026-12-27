@@ -24,8 +24,20 @@ program derive_mhd
    call resistive_modes()
    call islands()
    call walls_and_disruptions()
+   call fishbone()
    call suite_end(suite, 'mhd.json')
 contains
+   subroutine fishbone()
+      ! Internal kink at marginal ideal stability with trapped fast ions of precession wd:
+      ! -i w/wA + b (w/wd) ln(1 - wd/w) = 0. For w < wd the logarithm is ln(wd/w - 1) + i pi.
+      ! Real part: w = wd/2. Imaginary part: b = wd/(pi wA).
+      call check_identity(suite, eng, 'fishbone_threshold_scaling real part', p('b*(1/2)*log(wd/(wd/2)-1)'))
+      call check_identity(suite, eng, 'fishbone_threshold_scaling imaginary part', &
+                          p('-(wd/2)/wA+pi*(wd/(pi*wA))*((wd/2)/wd)'))
+      ! wd = q E/(Z B R^2 e), wA = vA/R, pressure ratio b/beta.
+      call check_identity(suite, eng, 'fishbone_threshold_scaling exponents', &
+                          p('q*En/(Z*B*R**2*e)/(v/R)/beta-q*En/(Z*B*e*R*v*beta)'))
+   end subroutine
    subroutine equilibrium()
       ! Ampere: 2 pi a Bt = m0 I. Field line in a cylinder: q = a B/(R Bt).
       e = at('a*B/(R*Bt)', 'Bt', 'm0*I/(2*pi*a)')

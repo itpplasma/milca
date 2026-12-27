@@ -61,6 +61,9 @@ title: Codes and the quantities they deliver
 | edge overlap field over B at the suppression of edge localised modes | regression of the suppression threshold (tokamak) | EMP |  | GPEC |
 | the same without plasma | resonant field of a misplaced coil | AN | coils_3d | MAKEGRID, FOCUS, SIMSOPT |
 | edge mode amplitude over B | edge modes of LHD against Lundquist number (stellarator) | EMP |  | FAR3D, M3D-C1, JOREK |
+| alpha over thermal pressure at which fishbones start | calculated for ITER at 15 MA (tokamak) | MHD |  | XTOR-K, M3D-K |
+| time between sawtooth crashes | long sawteeth with alpha particles (tokamak) | EMP |  | ASTRA, TRANSP with a trigger model |
+| standard deviation of the coil shape that doubles the symmetry error | regression of filament coils of 6182 configurations (stellarator) | AN |  | SIMSOPT |
 | duration of the fast loss of thermal energy | fast thermal quench, short end (tokamak) | EMP | milca_jorek | JOREK, M3D-C1, NIMROD |
 | linear decay time of the current | lower bound of the current quench (tokamak) | EMP | milca_jorek | JOREK, DINA, TSC, M3D-C1 |
 | linear decay time of the current | decay of an inductance over a resistance (tokamak) | AN | milca_jorek | JOREK, DINA, GO, DREAM |
@@ -146,6 +149,12 @@ title: Codes and the quantities they deliver
 | energy confinement time | ITPA20, ELMy H-mode (tokamak) | EMP | scaling_law |  |
 | energy confinement time | ITPA20-IL, ITER-like subset (tokamak) | EMP | scaling_law |  |
 | energy confinement time | regression with a level and trends per device (tokamak) | EMP | scaling_law |  |
+| rise of the critical ion temperature gradient by fast ions | total over thermal pressure | GK |  | GENE, QuaLiKiz, TGLF |
+| ion heat flux with fast ions over that without at the same gradients | nonlinear calculations of two JET discharges (tokamak) | GK |  | GENE |
+| ion heat flux with fast ions over that without at the same gradients | calculated for a hydrogen minority in W7-X (stellarator) | GK |  | GENE |
+| confinement time of a trace impurity in the core | fit to iron injection in W7-X (stellarator) | EMP |  | STRAHL, pySTRAHL |
+| confinement time of a trace impurity in the core | fit to aluminium injection in W7-AS (stellarator) | EMP |  | STRAHL |
+| tungsten density at 0.1 over that at half radius | electron heat flux drives tungsten out (tokamak) | EMP |  | ASTRA, TGLF, FACIT |
 | largest density at the edge of the confined plasma | limit by resistive interchange turbulence (tokamak) | EDGE |  | GBS |
 | pedestal width in normalised poloidal flux | width at the kinetic ballooning limit (tokamak) | MHD |  | EPED |
 | pedestal pressure over poloidal magnetic pressure | peeling-ballooning limit at given width (tokamak) | MHD |  | ELITE, MISHKA, GATO |
@@ -156,6 +165,9 @@ title: Codes and the quantities they deliver
 | concentration of the seeded impurity in the divertor | radiation against conduction along the field (tokamak) | EDGE |  | SOLPS-ITER, SOLEDGE3X |
 | depth in which recycled neutrals are ionised | ionisation length of recycled neutrals | EDGE |  | EIRENE, DEGAS2, KN1D |
 | measured electric field at which runaway electrons appear | observed threshold of runaway electrons (tokamak) | FK |  | CODE, DREAM, LUKE |
+| divertor power over peak heat flux, all targets | island divertor of W7-X (stellarator) | EMP |  | EMC3-EIRENE |
+| decay length of the parallel heat flux at the outer midplane | probes at the outer midplane of W7-X (stellarator) | EMP |  | EMC3-EIRENE |
+| negative triangularity beyond which no edge localised modes occur | second stability closed at the edge (tokamak) | MHD |  | BALOO, ELITE |
 | reactivity of D-T in a Maxwellian plasma | fit to evaluated cross sections | NUC | pp_fusion_export (p-p chain only) | PROCESS, TRANSP, ASTRA |
 | fusion power | fusion power from pressure, profile and volume | ZD |  | PROCESS, TRANSP, ASTRA, TORAX |
 | pressure of the slowing down fast ions | pressure of slowing down alpha particles | COLL |  | PROCESS, ASCOT5, NUBEAM |
@@ -197,3 +209,12 @@ title: Codes and the quantities they deliver
 | tritium atoms bred per burnt one | detailed blanket designs | NUC |  | MCNP, OpenMC |
 | heat delivered to the power cycle | heat of blanket, wall and divertor | ZD |  | PROCESS, SYCOMORE |
 | electric power for pumps, cryogenics and buildings | pumps, cryogenics, buildings | ZD |  | PROCESS |
+| largest value of the gradient -r d beta_alpha/dr | classical slowing down without modes | DK |  | NUBEAM, ASCOT5 |
+| gradient -r d beta_alpha/dr at which Alfven modes start to grow | ion Landau and trapped electron damping (tokamak) | DK |  | NOVA-C, RBQ, TGLF-EP, ALPHA |
+| share of the alpha particles moved out of the inner half radius | ITER base case, alpha particles alone (tokamak) | DK |  | TGLF-EP, ALPHA, RBQ |
+| share of the alpha particles moved out of the inner half radius | ITER base case with beams of 1 MeV (tokamak) | DK |  | TGLF-EP, ALPHA |
+| saturated radial field of an Alfven eigenmode over B | saturation by trapping of fast ions in the wave | DK |  | ORB5, LIGKA, HAGIS, MEGA |
+| saturated radial field of an Alfven eigenmode over B | level measured in present tokamaks (tokamak) | DK |  | NOVA, MEGA |
+| alpha diffusivity by drift waves over the heat diffusivity | averaging over the orbit weakens drift waves | GK |  | GS2, GKW, GTC, GYRO |
+| toroidal electric field for a Townsend avalanche | Townsend avalanche in hydrogen isotopes (tokamak) | CIR |  | DYON |
+| auxiliary power that carries the plasma through the radiation of light impurities | ITER against prefill pressure (tokamak) | ZD |  | DYON |

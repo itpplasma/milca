@@ -5,6 +5,7 @@ program sources_derivations
    use fortsym_expr, only: expr_t, sym, operator(+), operator(-), operator(*), operator(/), operator(**)
    use fortsym_parse, only: parse_expr
    use fortsym_diff, only: diff
+   use fortsym_subs, only: subs
    use fortsym_engine_native, only: native_engine_t, make_native_engine
    use fortsym_check, only: suite_t, suite_begin, check_identity, suite_end
    implicit none
@@ -133,6 +134,25 @@ program sources_derivations
 
    ! Burn-up: reactions n^2 s/4 over the tritium leaving the core n/(2 tau), times the fuelling efficiency
    call check_identity(suite, eng, 'src_tritium_burnup', p('n**2*s/4/(n/(2*tau))*eta') - p('n*s*tau*eta/2'))
+
+   ! Alpha gradient. Flat density, T = T0 (1-u) with u = (r/a)^2, beta_alpha ~ p T^(5/2) ~ T^(7/2). The gradient
+   ! g = -r d/dr = -2 u d/du has its maximum at u = 2/7 with 2 (5/7)^(5/2) = 0.862
+   x = sym(arena, 'u')
+   a = p('-2*u')*diff(p('(1-u)**(7/2)'), x)
+   call check_identity(suite, eng, 'src_alpha_gradient slope', diff(a, x) - p('7*(1-u)**(3/2)*(1-7*u/2)'))
+   call check_identity(suite, eng, 'src_alpha_gradient value', subs(a, x, p('2/7')) - p('2*(5/7)**(5/2)'))
+
+   ! Saturation. A trapped fast ion in a wave of amplitude A obeys y'' = -K A y. It oscillates with c g, g the growth
+   ! rate, if A = (c g)^2/K, so the amplitude is quadratic in g
+   x = sym(arena, 't')
+   a = p('cos(c*g*t)')
+   call check_identity(suite, eng, 'src_mode_amplitude_trapping', diff(diff(a, x), x) + p('K*(c*g)**2/K')*a)
+
+   ! Avalanche curve E = C p/ln(D p L) with y = ln(D p L), p = exp(y)/(D L). Minimum at y = 1: E = C exp(1)/(D L)
+   x = sym(arena, 'y')
+   a = p('C*exp(y)/(D*L*y)')
+   call check_identity(suite, eng, 'src_breakdown_field_minimum slope', diff(a, x) - p('C*exp(y)*(y-1)/(D*L*y**2)'))
+   call check_identity(suite, eng, 'src_breakdown_field_minimum value', subs(a, x, p('1')) - p('C*exp(1)/(D*L)'))
 
    call suite_end(suite, '')
 contains

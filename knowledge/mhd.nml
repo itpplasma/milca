@@ -758,6 +758,74 @@
     devices = 'LHD', design = 'observation', errors = 'none', test = 'comparison', deviation = 1.07,
     text = 'square root of the amplitude falls with S to the power -0.355, the linear mode width with about -1/3. High beta at low field has low S, so modes in reactors are weaker than in these data' /
 
+! Internal modes with fast ions
+&quantity name = 'fishbone_threshold', label = 'alpha over thermal pressure at which fishbones start', symbol = '(p_\alpha/p)_c', unit = '1', tokamak = 0.03, 0.3 /
+&quantity name = 'fishbone_ratio', label = 'alpha pressure over the fishbone threshold', symbol = 'R_{fb}', unit = '1', tokamak = 0.01, 5 /
+&quantity name = 'core_resistive_time', label = 'resistive diffusion time of the region inside q = 1', symbol = '\tau_{R1}', unit = 's', tokamak = 0.01, 3000 /
+&quantity name = 'sawtooth_period_ratio', label = 'sawtooth period over the resistive time inside q = 1', symbol = '\tau_{st}/\tau_{R1}', unit = '1', tokamak = 0.002, 0.3 /
+&quantity name = 'sawtooth_beta_limit', label = 'normalised beta at which a sawtooth crash starts a neoclassical tearing mode', symbol = '\beta_{N,st}', unit = '1',
+    tokamak = 1, 5, measured = 'C', how = 'mode onset at a crash' /
+&relation name = 'fishbone_threshold_iter', target = 'fishbone_threshold', label = 'calculated for ITER at 15 MA', kind = 'power', coefficient = 0.084,
+    link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'tokamak',
+    valid = 'geometric mean of 6 and 10 % of the total beta at a central safety factor of 0.95 and 0.9, converted to the thermal pressure', model = 'MHD',
+    codes = 'XTOR-K, M3D-K', limit = 'inputs: central safety factor and radius of q = 1', shared = 'fast ions', default = T /
+&claim supports = 'fishbone_threshold_iter', stance = 'supports', reference = '10.1088/1741-4326/ab9255', read = 'F', kind = 'benchmark', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'threshold at 6 to 10 % of the total beta, expected alpha share 15 to 20 %, so ITER lies above it' /
+&claim supports = 'fishbone_threshold_iter', stance = 'limits', reference = '10.1103/PhysRevLett.132.075101', read = 'F', kind = 'experiment',
+    devices = 'DIII-D, ITER', points = 1, design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 0.82,
+    text = 'above the threshold zonal flows limit the mode. Fall of the neutron rate 1.1 % calculated and 0.9 +- 0.3 % measured in DIII-D, below 2 % of the fast ions moved in ITER' /
+&relation name = 'fishbone_threshold_scaling', target = 'fishbone_threshold', label = 'resonance with the precession of trapped fast ions', kind = 'power',
+    source = 'core_safety_factor', 'fast_ion_energy', 'fast_ion_charge', 'magnetic_field', 'local_epsilon', 'major_radius', 'alfven_speed', 'central_beta',
+    exponent = 1, 1, -1, -1, -1, -1, -1, -1, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'tokamak',
+    valid = 'internal kink at marginal ideal stability, deeply trapped ions of one energy. beta_h,c = omega_d/(pi omega_A) at omega = omega_d/2',
+    model = 'MHD', limit = 'theory: elongation, drift reversal, thermal ion drift and isotropic alpha particles change the number', shared = 'fast ions',
+    derivation = 'fishbone_threshold_scaling' /
+&claim supports = 'fishbone_threshold_scaling', stance = 'limits', reference = '10.1063/1.870485', read = 'F', kind = 'proof', design = 'none', errors = 'none',
+    test = 'none', independent = T, deviation = 0,
+    text = 'threshold in proportion to the precession frequency, lowered by elongation, by reversal of the drift and by the thermal ion diamagnetic frequency' /
+&relation name = 'fishbone_ratio', target = 'fishbone_ratio', label = 'alpha pressure over the threshold', kind = 'power', source = 'fast_pressure_ratio',
+    'fishbone_threshold', exponent = 1, -1, coefficient = 1, dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0',
+    configuration = 'tokamak', valid = 'above 1 the mode grows', model = 'MHD', limit = 'nothing: definition', shared = 'fast ions', default = T /
+&relation name = 'core_resistive_time', target = 'core_resistive_time', label = 'resistive diffusion time', kind = 'power',
+    source = 'mu0', 'inversion_radius', 'resistivity', exponent = 1, 2, -1, coefficient = 1, dimensional = T, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'tokamak', valid = 'uniform resistivity', model = 'MHD', limit = 'nothing: definition', default = T /
+&relation name = 'sawtooth_period_fast', target = 'sawtooth_period', label = 'long sawteeth with alpha particles', kind = 'power', source = 'core_resistive_time',
+    exponent = 1, coefficient = 0.036, dimensional = T, link = 'correlation', evidence = 'simulated', accuracy = 'E', configuration = 'tokamak',
+    valid = '40 s in ITER, predictions from 20 to 200 s', model = 'EMP', codes = 'ASTRA, TRANSP with a trigger model',
+    limit = 'theory: free constants of the trigger model change the period by a factor of 5', shared = 'fast ions' /
+&claim supports = 'sawtooth_period_fast', stance = 'supports', reference = '10.1088/0029-5515/53/6/066001', read = 'F', kind = 'review', devices = 'ITER, JET',
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = '20 to 50 s from transport calculations, which is 0.018 to 0.045 of the resistive time. 40 s follows from sawteeth of 1 s with fast ions in JET' /
+&claim supports = 'sawtooth_period_fast', stance = 'supports', reference = '10.1103/PhysRevLett.60.2148', read = 'A', kind = 'experiment', devices = 'JET',
+    design = 'intervention', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'phases without sawteeth of up to 1.6 s with more than 5 MW of additional heating' /
+&relation name = 'sawtooth_period_ratio', target = 'sawtooth_period_ratio', label = 'definition', kind = 'power', source = 'sawtooth_period',
+    'core_resistive_time', exponent = 1, -1, coefficient = 1, dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0',
+    configuration = 'tokamak', model = 'MHD', limit = 'nothing: definition', default = T /
+&relation name = 'sawtooth_beta_limit', target = 'sawtooth_beta_limit', label = 'long sawteeth start tearing modes at lower beta', kind = 'power',
+    source = 'sawtooth_period_ratio', exponent = -0.444, coefficient = 0.525, link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', range_of = 'sawtooth_period_ratio', range_lo = 0.018, range_hi = 0.063,
+    valid = 'ITER shape, power just above the H-mode threshold. Own line through two values of the published regression', model = 'EMP',
+    limit = 'experiment: shape, rotation and fast ions differ between the devices', shared = 'seed_island', default = T /
+&claim supports = 'sawtooth_beta_limit', stance = 'supports', reference = '10.1088/0029-5515/53/6/066001', read = 'F', kind = 'database',
+    devices = 'ASDEX Upgrade, DIII-D, HL-2A, JET, JT-60U, MAST, NSTX, TCV, Tore Supra', points = 200, design = 'observation', errors = 'none',
+    test = 'none', independent = F, deviation = 0, text = 'critical normalised beta in ITER 2.09 at a period of 50 s and 1.8 at about 70 s' /
+
+! Coil tolerance of stellarators
+&quantity name = 'crossover_field_error', label = 'normal field error at which coil and plasma break the symmetry equally', symbol = 'e_\times', unit = '1',
+    stellarator = 1e-5, 1e-2 /
+&quantity name = 'coil_build_tolerance', label = 'standard deviation of the coil shape that doubles the symmetry error', symbol = '\sigma_b', unit = 'm',
+    stellarator = 0.0005, 0.1, measured = 'A', how = 'metrology' /
+&relation name = 'coil_build_tolerance', target = 'coil_build_tolerance', label = 'regression of filament coils of 6182 configurations', kind = 'power',
+    source = 'minor_radius', 'crossover_field_error', exponent = 1, 0.77, coefficient = 4.29, dimensional = T, link = 'correlation', evidence = 'simulated',
+    accuracy = 'D', configuration = 'stellarator', valid = 'vacuum field, coils at the scale of ARIES-CS with a = 1.7 m, geometric scaling with the size',
+    model = 'AN', codes = 'SIMSOPT', limit = 'theory: vacuum, one family of coil errors. experiment: no built device tests the law',
+    contradiction = 'explained variance 0.92 for quasi-axisymmetric, 0.84 for quasi-helical and 0.65 for quasi-isodynamic plasmas', shared = 'coils', default = T /
+&claim supports = 'coil_build_tolerance', stance = 'supports', reference = '10.48550/arXiv.2612.20126', read = 'F', kind = 'benchmark', devices = 'W7-X, NCSX',
+    points = 6182, design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = '7.3 m times the field error to the power 0.77, R2 = 0.83. The tolerances of W7-X and NCSX scaled to this size are 6 and 8 mm' /
+
 ! Disruptions
 &quantity name = 'thermal_quench_time', label = 'duration of the fast loss of thermal energy', symbol = '\tau_{TQ}', unit = 's',
     tokamak = 5e-05, 0.003, measured = 'C', how = 'cyclotron emission, soft X-ray' /
@@ -1099,3 +1167,11 @@
 &reference doi = '10.1088/1361-6587/abea2e', short = 'Dudkovskaia 2021',
     title = 'Drift kinetic theory of neoclassical tearing modes in a low collisionality tokamak plasma: magnetic island threshold physics'
     /
+&reference doi = '10.1088/1741-4326/ab9255', short = 'Brochard 2020', title = 'Linear stability of the ITER 15 MA scenario against the alpha fishbone' /
+&reference doi = '10.1103/PhysRevLett.132.075101', short = 'Brochard 2024',
+    title = 'Saturation of Fishbone Instability by Self-Generated Zonal Flows in Tokamak Plasmas' /
+&reference doi = '10.1063/1.870485', short = 'Wu 1994', title = 'Alpha particle effects on the internal kink and fishbone modes' /
+&reference doi = '10.1088/0029-5515/53/6/066001', short = 'Chapman 2013',
+    title = 'Power requirements for electron cyclotron current drive and ion cyclotron resonance heating for sawtooth control in ITER' /
+&reference doi = '10.1103/PhysRevLett.60.2148', short = 'Campbell 1988', title = 'Stabilization of Sawteeth with Additional Heating in the JET Tokamak' /
+&reference doi = '10.48550/arXiv.2612.20126', short = 'Gil 2026', title = 'The ability to build vacuum stellarators is predetermined' /

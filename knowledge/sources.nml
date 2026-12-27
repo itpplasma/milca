@@ -857,6 +857,201 @@
     link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
     limit = 'nothing: exact at the stated definition', default = T /
 
+! modes driven by alpha particles
+&quantity name = 'central_beta', label = 'thermal beta on axis', symbol = '\beta_0', unit = '1', tokamak = 0.01, 0.4, stellarator = 0.01, 0.12, measured = 'C', how = 'Thomson scattering, charge exchange' /
+&quantity name = 'alpha_beta_gradient', label = 'largest value of the gradient -r d beta_alpha/dr', symbol = '-r\beta_\alpha''', unit = '1', tokamak = 0.0001, 0.05, stellarator = 0.0001, 0.05 /
+&quantity name = 'alpha_gradient_critical', label = 'gradient -r d beta_alpha/dr at which Alfven modes start to grow', symbol = '(-r\beta_\alpha'')_c', unit = '1', tokamak = 0.0005, 0.03, measured = 'D', how = 'onset of stiff fast ion transport in a power scan' /
+&quantity name = 'alpha_gradient_ratio', label = 'classical gradient of the alpha pressure over the critical one', symbol = 'R_c', unit = '1', tokamak = 0.05, 10 /
+&quantity name = 'alpha_redistributed_fraction', label = 'share of the alpha particles moved out of the inner half radius', symbol = 'f_{red}', unit = '1', tokamak = 0.01, 0.4, measured = 'D', how = 'neutron rate, fast-ion D-alpha light of beam ions' /
+&quantity name = 'alfven_mode_amplitude', label = 'saturated radial field of an Alfven eigenmode over B', symbol = '\delta B_r/B', unit = '1', tokamak = 1e-5, 2e-3, stellarator = 1e-5, 2e-3, measured = 'D', how = 'cyclotron emission, reflectometry with the calculated mode structure' /
+&quantity name = 'fast_energy_over_te', label = 'fast ion energy over electron temperature', symbol = 'E/T_e', unit = '1', tokamak = 10, 1000, stellarator = 10, 1000 /
+&quantity name = 'alpha_diffusivity_ratio', label = 'alpha diffusivity by drift waves over the heat diffusivity', symbol = 'D_\alpha/\chi', unit = '1', tokamak = 0.02, 0.3, stellarator = 0.02, 0.3 /
+&quantity name = 'alpha_diffusivity', label = 'diffusivity of alpha particles in drift waves', symbol = 'D_\alpha', unit = 'm^2 s^-1', tokamak = 0.005, 0.5, stellarator = 0.005, 0.5, measured = 'E', how = 'fast-ion D-alpha light of beam ions' /
+&relation name = 'src_central_beta', target = 'central_beta', label = 'beta on axis from the mean', kind = 'power',
+    source = 'pressure_peaking', 'beta', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = 'B', configuration = 'both', model = 'FORM', valid = 'same magnetic field in both, thermal part of beta',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_alpha_gradient', target = 'alpha_beta_gradient', label = 'classical slowing down without modes', kind = 'power',
+    source = 'fast_pressure_ratio', 'central_beta', exponent = 1, 1, coefficient = 0.862,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'DK',
+    valid = 'flat density, parabolic temperature, p_alpha/p on axis. beta_alpha follows T^3.5, the steepest point lies at r/a = 0.53',
+    codes = 'NUBEAM, ASCOT5', shared = 'fast ions', limit = 'inputs: temperature and density profiles', derivation = 'src_alpha_gradient', default = T /
+&claim supports = 'src_alpha_gradient', stance = 'supports', reference = '10.1017/s002237782610258x', read = 'F', kind = 'benchmark', devices = 'ARC',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'gradient of the alpha beta 3.5 times that of the temperature at 7 to 20 keV and flat density' /
+&relation name = 'src_alpha_gradient_critical', target = 'alpha_gradient_critical', label = 'ion Landau and trapped electron damping', kind = 'function',
+    source = 'central_beta', exponent = 1.8735, coefficient = 1.5314, curvature = -1.021, about = 0.05,
+    formula = '0.156 T^(-1/2) x^(-3)/(1-0.051 T x^2) (sigma x^5 exp(-x^2)/(2^1.5 (1+sigma/4)) + C), x = v_A/(3 v_i), C trapped electron damping',
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak', model = 'DK',
+    range_of = 'central_beta', range_lo = 0.03, range_hi = 0.08,
+    valid = 'deuterium and tritium, 90 percent fuel, 15 to 20 keV, Z_eff 1.6, normal shear, q near 1.3. The fit is within 10 percent of the formula, which hardly depends on T in this range',
+    codes = 'NOVA-C, RBQ, TGLF-EP, ALPHA', shared = 'fast ions',
+    contradiction = 'TFTR: threshold in alpha beta differs by a factor of 15 with the q profile, which the formula contains only weakly',
+    limit = 'theory: radiative and continuum damping left out. inputs: q profile', default = T /
+&claim supports = 'src_alpha_gradient_critical', stance = 'supports', reference = '10.1017/s002237782610258x', read = 'F', kind = 'benchmark', devices = 'ARC', points = 1,
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'closed form of the threshold with drive and damping, used next to kinetic mode calculations. Modest relaxation of the alpha profile, no alpha loss' /
+&claim supports = 'src_alpha_gradient_critical', stance = 'supports', reference = '10.1088/0029-5515/54/12/125001', read = 'F', kind = 'experiment', devices = 'DIII-D',
+    design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.5,
+    text = 'transport model with this threshold predicts the deficit of the neutron rate with beams within about 50 percent' /
+&claim supports = 'src_alpha_gradient_critical', stance = 'supports', reference = '10.1088/1741-4326/aa720c', read = 'F', kind = 'experiment', devices = 'DIII-D',
+    design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 0,
+    text = 'transport becomes stiff above a classical beam density gradient of 8e18 m^-4 at 70 to 80 keV, about 0.0055 in -r d beta/dr. The threshold differs between parts of velocity space' /
+&relation name = 'src_alpha_gradient_ratio', target = 'alpha_gradient_ratio', label = 'classical over critical gradient', kind = 'power',
+    source = 'alpha_beta_gradient', 'alpha_gradient_critical', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'DK',
+    valid = 'above 1 the profile relaxes towards the critical gradient. With beams the ratios of beam ions and alpha particles add up',
+    shared = 'fast ions', limit = 'nothing: exact at the stated definition', default = T /
+&claim supports = 'src_alpha_gradient_ratio', stance = 'supports', reference = '10.1088/1741-4326/ab54fb', read = 'F', kind = 'benchmark', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'sum of the ratios of alpha particles and beam ions above 1 is the condition for transport, because both drive the same modes' /
+&relation name = 'src_alpha_redistribution', target = 'alpha_redistributed_fraction', label = 'ITER base case, alpha particles alone', kind = 'power',
+    coefficient = 0.141,
+    link = 'correlation', evidence = 'simulated', accuracy = 'D', configuration = 'tokamak', model = 'DK',
+    valid = 'critical gradient transport, 15 MA. Nearly all alpha particles still slow down inside 0.8 of the radius, the loss at the edge is small',
+    codes = 'TGLF-EP, ALPHA, RBQ', shared = 'fast ions',
+    limit = 'experiment: no burning plasma. theory: width of the unstable region depends on the q profile', default = T /
+&claim supports = 'src_alpha_redistribution', stance = 'supports', reference = '10.1088/1741-4326/ab54fb', read = 'F', kind = 'benchmark', devices = 'ITER', points = 1,
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0, text = '14.1 percent of the alpha particles leave the inner half radius' /
+&relation name = 'src_alpha_redistribution_beams', target = 'alpha_redistributed_fraction', label = 'ITER base case with beams of 1 MeV', kind = 'power',
+    coefficient = 0.235,
+    link = 'correlation', evidence = 'simulated', accuracy = 'D', configuration = 'tokamak', model = 'DK',
+    valid = 'as without beams. 37 percent of the beam ions move as well', codes = 'TGLF-EP, ALPHA', shared = 'fast ions',
+    limit = 'experiment: no burning plasma. theory: width of the unstable region depends on the q profile' /
+&claim supports = 'src_alpha_redistribution_beams', stance = 'supports', reference = '10.1088/1741-4326/ab54fb', read = 'F', kind = 'benchmark', devices = 'ITER', points = 1,
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = '23.5 percent with beams. The q profile of steady operation lowers the redistribution by more than a quarter' /
+&relation name = 'src_mode_amplitude_trapping', target = 'alfven_mode_amplitude', label = 'saturation by trapping of fast ions in the wave', kind = 'power',
+    source = 'tae_drive', exponent = 2, coefficient = 0.57,
+    link = 'causal', evidence = 'simulated', accuracy = 'E', configuration = 'both', model = 'DK',
+    range_of = 'tae_drive', range_lo = 0.006, range_hi = 0.06,
+    valid = 'one mode without collisions and damping, bounce frequency 3.2 times the growth rate. Upper bound at strong drive',
+    codes = 'ORB5, LIGKA, HAGIS, MEGA', shared = 'fast ions',
+    contradiction = 'nonlinearity of the thermal plasma holds the amplitude at 1e-4 for a drive above 0.0075',
+    limit = 'theory: overlap of modes, zonal flows, collisions', derivation = 'src_mode_amplitude_trapping' /
+&claim supports = 'src_mode_amplitude_trapping', stance = 'supports', reference = '10.48550/arXiv.2604.15024', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'gyrokinetic calculation of the mode n = 6. Coefficient from delta B/B = 2e-3 at e phi/T_e = 2 and e phi/T_e = 0.02 at a growth rate of 0.6 percent of the frequency' /
+&claim supports = 'src_mode_amplitude_trapping', stance = 'supports', reference = '10.1007/s41614-018-0022-9', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'bounce frequency close to the linear growth rate at saturation, amplitude quadratic in the growth rate. Collisions replace this by a steady level' /
+&relation name = 'src_mode_amplitude', target = 'alfven_mode_amplitude', label = 'level measured in present tokamaks', kind = 'power',
+    coefficient = 0.0001,
+    link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', model = 'DK',
+    valid = 'one mode, moderate drive', codes = 'NOVA, MEGA', shared = 'fast ions',
+    limit = 'experiment: internal amplitude needs the calculated mode structure', default = T /
+&claim supports = 'src_mode_amplitude', stance = 'supports', reference = '10.1088/1741-4326/adb763', read = 'F', kind = 'review',
+    design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 2,
+    text = 'measured and calculated amplitudes near 1e-4 agree within a factor of 2' /
+&claim supports = 'src_mode_amplitude', stance = 'supports', reference = '10.48550/arXiv.2604.15024', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'with nonlinear thermal ions and electrons e phi/T_e stays near 0.1, which is delta B/B of 1e-4, for any stronger drive' /
+&claim supports = 'src_alpha_loss_tokamak', stance = 'supports', reference = '10.1088/1741-4326/aecf35', read = 'F', kind = 'benchmark', devices = 'SPARC',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'Alfven modes and tearing modes with assumed amplitudes of 5e-4 to 1.5e-3 lower the fusion power by 1 to 2 percent' /
+&relation name = 'src_fast_energy_over_te', target = 'fast_energy_over_te', label = 'definition', kind = 'power',
+    source = 'fast_ion_energy', 'electron_temperature', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_alpha_diffusivity_ratio', target = 'alpha_diffusivity_ratio', label = 'averaging over the orbit weakens drift waves', kind = 'function',
+    source = 'fast_energy_over_te', exponent = -0.7216, coefficient = 1.8402, curvature = 0.1276, about = 100,
+    formula = 'D/chi = 0.02 + 4.5 (T_e/E) + 8 (T_e/E)^2 + 350 (T_e/E)^3',
+    link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'both', model = 'GK',
+    range_of = 'fast_energy_over_te', range_lo = 30, range_hi = 1000,
+    valid = 'electrostatic, tokamak geometry at half radius, R/a = 3. The local law with curvature is within 7 percent of the formula. No stellarator calculation',
+    codes = 'GS2, GKW, GTC, GYRO', shared = 'fast ions',
+    contradiction = 'transport by magnetic flutter falls more slowly with energy, its size is disputed',
+    limit = 'experiment: no measurement with MeV ions', default = T /
+&claim supports = 'src_alpha_diffusivity_ratio', stance = 'supports', reference = '10.1088/0029-5515/55/12/123012', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'gives the formula of Angioni 2009 with its thermal pinch and uses it as background transport below the Alfven threshold' /
+&claim supports = 'src_alpha_diffusivity_ratio', stance = 'supports', reference = '10.1063/1.3379471', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'diffusivity falls as T/E for passing and isotropic ions and as (T/E)^2 for deeply trapped ions above E/T = 10' /
+&claim supports = 'src_alpha_diffusivity_ratio', stance = 'supports', reference = '10.1088/0029-5515/54/12/125001', read = 'F', kind = 'review', devices = 'DIII-D',
+    design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'transport of energetic beam ions by drift waves too small to be seen. Earlier reports of anomalous transport concern a low ratio E/T' /
+&relation name = 'src_alpha_diffusivity', target = 'alpha_diffusivity', label = 'alpha transport from the heat diffusivity', kind = 'power',
+    source = 'alpha_diffusivity_ratio', 'heat_diffusivity', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'GK',
+    shared = 'fast ions', limit = 'nothing: exact at the stated definition', default = T /
+
+! breakdown and start of the plasma
+&quantity name = 'prefill_pressure', label = 'gas pressure before breakdown', symbol = 'p_0', unit = 'Pa', tokamak = 0.0001, 0.02, stellarator = 0.0005, 0.03, measured = 'B', how = 'pressure gauge' /
+&quantity name = 'null_field_ratio', label = 'stray poloidal field over toroidal field in the null', symbol = 'B_\perp/B_\phi', unit = '1', tokamak = 0.00005, 0.005, measured = 'C', how = 'magnetic probes' /
+&quantity name = 'null_connection_length', label = 'length of the field line from the null to the wall', symbol = 'L_0', unit = 'm', tokamak = 50, 10000 /
+&quantity name = 'breakdown_field', label = 'toroidal electric field for a Townsend avalanche', symbol = 'E_{bd}', unit = 'V m^-1', tokamak = 0.005, 2, measured = 'B', how = 'flux loops' /
+&quantity name = 'breakdown_field_minimum', label = 'lowest breakdown field at the best pressure', symbol = 'E_{min}', unit = 'V m^-1', tokamak = 0.005, 1.5 /
+&quantity name = 'breakdown_voltage', label = 'loop voltage for a Townsend avalanche', symbol = 'V_{bd}', unit = 'V', tokamak = 0.1, 30, measured = 'A', how = 'flux loops' /
+&quantity name = 'burnthrough_power', label = 'auxiliary power that carries the plasma through the radiation of light impurities', symbol = 'P_{bt}', unit = 'MW', tokamak = 0.1, 12, measured = 'C', how = 'scan of the power at start' /
+&quantity name = 'preionisation_power', label = 'electron cyclotron power for ionisation before the loop voltage', symbol = 'P_{pre}', unit = 'MW', tokamak = 0.05, 15, measured = 'C', how = 'scan of the power at start' /
+&quantity name = 'startup_delay', label = 'time from the start of the microwaves to the plasma', symbol = '\tau_d', unit = 's', stellarator = 0.002, 0.1, measured = 'B', how = 'stray radiation, light of hydrogen' /
+&relation name = 'src_null_connection_length', target = 'null_connection_length', label = 'field line in the stray field', kind = 'power',
+    source = 'minor_radius', 'null_field_ratio', exponent = 1, -1, coefficient = 0.25, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak', model = 'CIR',
+    valid = 'convention with a quarter of the minor radius', shared = 'breakdown',
+    contradiction = 'field lines followed in the calculated field differ in length and do not order the experiments', limit = 'inputs: eddy currents in the vessel', default = T /
+&claim supports = 'src_null_connection_length', stance = 'contradicts', reference = '10.1088/1741-4326/ae3caa', read = 'F', kind = 'benchmark',
+    devices = 'VEST, MAST-U, EAST, DIII-D, KSTAR', points = 5, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'length of the field line is not a valid measure of the start of the plasma' /
+&relation name = 'src_breakdown_field', target = 'breakdown_field', label = 'Townsend avalanche in hydrogen isotopes', kind = 'function',
+    source = 'prefill_pressure', 'null_connection_length', exponent = 0.6336, -0.3664, coefficient = 57.1,
+    formula = 'E = 93.76 p/ln(3.83 p L), p in Pa, L in m, E in V/m',
+    link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'tokamak', model = 'CIR',
+    range_of = 'prefill_pressure', range_lo = 0.0002, range_hi = 0.01,
+    valid = 'exponents at p = 1e-3 Pa and L = 4000 m. The formula holds for p L above 0.71 Pa m, near its minimum the exponent of the pressure is 0',
+    codes = 'DYON', shared = 'breakdown',
+    contradiction = 'experiments fail far above the lower limit of the pressure in this curve',
+    limit = 'theory: space charge lowers the field in the avalanche, turbulence sets the losses', default = T /
+&claim supports = 'src_breakdown_field', stance = 'limits', reference = '10.1088/1741-4326/ae3caa', read = 'F', kind = 'benchmark',
+    devices = 'VEST, MAST-U, EAST, DIII-D, KSTAR', points = 5, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'gives the constants. The lowest pressure of a successful start lies far above the avalanche limit, simulations of the whole start agree better' /
+&claim supports = 'src_breakdown_field', stance = 'supports', reference = '10.1088/1741-4326/ac59ea', read = 'F', kind = 'experiment', devices = 'DIII-D, ITER',
+    design = 'observation', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'the vessel and the superconducting coils of ITER allow 0.3 V/m. Ohmic start in DIII-D at this field is fragile' /
+&relation name = 'src_breakdown_field_minimum', target = 'breakdown_field_minimum', label = 'minimum of the avalanche curve', kind = 'power',
+    source = 'null_connection_length', exponent = -1, coefficient = 66.54,
+    link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'tokamak', model = 'CIR',
+    valid = 'at the pressure p = 0.71 Pa m/L. Lower bound, no impurities and no loss except along the field', shared = 'breakdown',
+    limit = 'theory: losses across the field and radiation raise the field in practice', derivation = 'src_breakdown_field_minimum', default = T /
+&claim supports = 'src_breakdown_field_minimum', stance = 'limits', reference = '10.1088/1741-4326/ae3caa', read = 'F', kind = 'benchmark',
+    devices = 'VEST, MAST-U, EAST, DIII-D, KSTAR', points = 5, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'gives the constants of the curve. Its low pressure branch does not describe the failures of the experiments' /
+&relation name = 'src_breakdown_voltage', target = 'breakdown_voltage', label = 'voltage around the torus', kind = 'power',
+    source = 'major_radius', 'breakdown_field', exponent = 1, 1, coefficient = 6.283185, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'CIR', shared = 'breakdown',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_burnthrough_power', target = 'burnthrough_power', label = 'ITER against prefill pressure', kind = 'power',
+    source = 'prefill_pressure', exponent = 1.54, coefficient = 12400,
+    link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'tokamak', model = 'ZD',
+    range_of = 'prefill_pressure', range_lo = 0.0022, range_hi = 0.0085,
+    valid = 'ITER only, 1 percent carbon and 1 percent beryllium, vessel volume 1400 m^3. No auxiliary power needed below 0.001 Pa. Read from a figure',
+    codes = 'DYON', shared = 'breakdown',
+    limit = 'inputs: impurity influx from the wall, absorption of the microwaves at low temperature', default = T /
+&claim supports = 'src_burnthrough_power', stance = 'supports', reference = '10.1088/0741-3335/55/12/124032', read = 'F', kind = 'benchmark', devices = 'ITER', points = 5,
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.03, text = '1, 2, 4, 6 and 8 MW at 2.2, 3.3, 5.5, 7.0 and 8.5 mPa' /
+&claim supports = 'src_burnthrough_power', stance = 'supports', reference = '10.1088/0741-3335/38/9/007', read = 'A', kind = 'benchmark', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = '3 MW of absorbed microwaves suffice with beryllium, 5 MW may be marginal with carbon' /
+&relation name = 'src_preionisation_power', target = 'preionisation_power', label = 'ionisation threshold of DIII-D scaled with the area', kind = 'power',
+    source = 'major_radius', exponent = 2, coefficient = 0.173,
+    link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', model = 'EMP',
+    valid = 'one device, second harmonic, radial injection. The exponent is an assumption of the authors. A dense plasma before the loop voltage needs twice the power',
+    shared = 'breakdown', limit = 'experiment: one size. theory: absorption at low temperature', default = T /
+&claim supports = 'src_preionisation_power', stance = 'supports', reference = '10.1088/1741-4326/ac59ea', read = 'F', kind = 'experiment', devices = 'DIII-D',
+    design = 'intervention', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'threshold 0.5 MW for radial and 0.75 MW for tangential injection at R = 1.7 m, scaled by the authors to 6.5 MW for ITER' /
+&relation name = 'src_startup_delay', target = 'startup_delay', label = 'start by microwaves in closed flux surfaces', kind = 'power',
+    coefficient = 0.015,
+    link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'stellarator', model = 'EMP',
+    range_of = 'auxiliary_power', range_lo = 0.6, range_hi = 1.8,
+    valid = 'hydrogen, second harmonic, no dependence on pressure and power in the tested range',
+    contradiction = 'at 3 kW in WEGA the delay rises from 18 to 60 ms with the pressure',
+    limit = 'experiment: no scaling over devices', default = T /
+&claim supports = 'src_startup_delay', stance = 'supports', reference = '10.1051/epjconf/201714703002', read = 'F', kind = 'experiment', devices = 'W7-X',
+    design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'delay in hydrogen mostly below 15 ms and always below 30 ms at 0.6 to 1.8 MW. Full absorption comes earlier at higher pressure' /
+
 ! models
 &model name = 'ZD', label = 'zero-dimensional power balance', topic = 'fusion power and gain of a planned device',
     limit = 'inputs: confinement and profiles are prescribed',
@@ -1243,3 +1438,20 @@
     title = 'PROCESS: a systems code for fusion power plants - Part 2: Engineering' /
 &reference doi = '10.1088/0029-5515/29/12/006', short = 'Janev 1989',
     title = 'Penetration of energetic neutral beams into fusion plasmas' /
+&reference doi = '10.1017/s002237782610258x', short = 'Bonofiglo 2026', title = 'Reduced transport modelling of alpha particles in ARC burning plasmas' /
+&reference doi = '10.1088/1741-4326/aa720c', short = 'Collins 2017', title = 'Phase-space dependent critical gradient behavior of fast-ion transport due to Alfven eigenmodes' /
+&reference doi = '10.1088/1741-4326/ab54fb', short = 'Bass 2020', title = 'Prediction of Alfven eigenmode energetic particle transport in ITER scenarios with a critical gradient model' /
+&reference doi = '10.48550/arXiv.2604.15024', short = 'Chen 2026', title = 'On nonlinear saturation of toroidal Alfven eigenmode due to thermal plasma nonlinearities' /
+&reference doi = '10.1007/s41614-018-0022-9', short = 'Todo 2018', title = 'Introduction to the interaction between energetic particles and Alfven eigenmodes in toroidal plasmas' /
+&reference doi = '10.1088/1741-4326/adb763', short = 'Salewski 2025', title = 'Energetic particle physics: Chapter 7 of the special issue: on the path to tokamak burning plasma operation' /
+&reference doi = '10.1088/1741-4326/aecf35', short = 'Tinguely 2026', title = 'TAE and NTM-induced alpha transport and the effect on plasma performance for the SPARC Primary Reference Discharge' /
+&reference doi = '10.1088/0029-5515/55/12/123012', short = 'Waltz 2015',
+    title = 'Development and validation of a critical gradient energetic particle driven Alfven eigenmode transport model for DIII-D tilted neutral beam experiments' /
+&reference doi = '10.1063/1.3379471', short = 'Zhang 2010', title = 'Scalings of energetic particle transport by ion temperature gradient microturbulence' /
+&reference doi = '10.1088/1741-4326/ae3caa', short = 'Kim 2026',
+    title = 'Multi-machine validation of plasma initiation modelling and prospects for future devices: Predicting plasma initiation using only hardware design and control room input data' /
+&reference doi = '10.1088/0741-3335/55/12/124032', short = 'Kim 2013', title = 'Plasma burn-through simulations using the DYON code and predictions for ITER' /
+&reference doi = '10.1088/0741-3335/38/9/007', short = 'Lloyd 1996', title = 'ECRH-assisted start-up in ITER' /
+&reference doi = '10.1088/1741-4326/ac59ea', short = 'Sinha 2022', title = 'Studies of EC pre-ionization in DIII-D to support development of ITER plasma initiation' /
+&reference doi = '10.1051/epjconf/201714703002', short = 'Moseev 2017',
+    title = 'Experimental investigation of the ECRH stray radiation during the start-up phase in Wendelstein 7-X' /

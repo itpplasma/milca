@@ -110,6 +110,22 @@ flowchart LR
     recirculating_power["electric power used in the plant"]:::firm
     net_electric_power["electric power to the grid"]:::firm
     recirculating_fraction["used over generated electric power"]:::firm
+    central_beta["thermal beta on axis"]:::firm
+    alpha_beta_gradient["largest value of the gradient -r d beta_alpha/dr"]:::sand
+    alpha_gradient_critical["gradient -r d beta_alpha/dr at which Alfven modes start to grow"]:::sand
+    alpha_gradient_ratio["classical gradient of the alpha pressure over the critical one"]:::firm
+    alpha_redistributed_fraction["share of the alpha particles moved out of the inner half radius"]:::sand
+    alfven_mode_amplitude["saturated radial field of an Alfven eigenmode over B"]:::sand
+    fast_energy_over_te["fast ion energy over electron temperature"]:::firm
+    alpha_diffusivity_ratio["alpha diffusivity by drift waves over the heat diffusivity"]:::sand
+    alpha_diffusivity["diffusivity of alpha particles in drift waves"]:::firm
+    null_connection_length["length of the field line from the null to the wall"]:::sand
+    breakdown_field["toroidal electric field for a Townsend avalanche"]:::sand
+    breakdown_field_minimum["lowest breakdown field at the best pressure"]:::sand
+    breakdown_voltage["loop voltage for a Townsend avalanche"]:::firm
+    burnthrough_power["auxiliary power that carries the plasma through the radiation of light impurities"]:::sand
+    preionisation_power["electron cyclotron power for ionisation before the loop voltage"]:::sand
+    startup_delay["time from the start of the microwaves to the plasma"]:::sand
     electron_temperature["electron temperature"]:::input
     electron_temperature -->|"0.5"| debye_length
     density["electron density"]:::input
@@ -382,6 +398,31 @@ flowchart LR
     recirculating_power -->|"+"| net_electric_power
     recirculating_power -->|"1"| recirculating_fraction
     gross_electric_power -->|"-1"| recirculating_fraction
+    pressure_peaking -->|"1"| central_beta
+    beta["volume average of the plasma beta"]:::input
+    beta -->|"1"| central_beta
+    fast_pressure_ratio -->|"1"| alpha_beta_gradient
+    central_beta -->|"1"| alpha_beta_gradient
+    central_beta -->|"1.873"| alpha_gradient_critical
+    alpha_beta_gradient -->|"1"| alpha_gradient_ratio
+    alpha_gradient_critical -->|"-1"| alpha_gradient_ratio
+    fast_ion_energy -->|"1"| fast_energy_over_te
+    electron_temperature -->|"-1"| fast_energy_over_te
+    fast_energy_over_te -->|"-0.7216"| alpha_diffusivity_ratio
+    alpha_diffusivity_ratio -->|"1"| alpha_diffusivity
+    heat_diffusivity["effective heat diffusivity"]:::input
+    heat_diffusivity -->|"1"| alpha_diffusivity
+    minor_radius -->|"1"| null_connection_length
+    null_field_ratio["stray poloidal field over toroidal field in the null"]:::input
+    null_field_ratio -->|"-1"| null_connection_length
+    prefill_pressure["gas pressure before breakdown"]:::input
+    prefill_pressure -->|"0.6336"| breakdown_field
+    null_connection_length -->|"-0.3664"| breakdown_field
+    null_connection_length -->|"-1"| breakdown_field_minimum
+    major_radius -->|"1"| breakdown_voltage
+    breakdown_field -->|"1"| breakdown_voltage
+    prefill_pressure -->|"1.54"| burnthrough_power
+    major_radius -->|"2"| preionisation_power
 ```
 
 ## Quantities
@@ -490,6 +531,24 @@ flowchart LR
 | electric power to the grid | \(P_{net}\) | MW | \(0\) to \(1200\) | \(0\) to \(1200\) | - |  |
 | used over generated electric power | \(f_{rec}\) | 1 | \(0.1\) to \(0.6\) | \(0.1\) to \(0.5\) | - |  |
 | gross electric power over heat | \(\eta_{th}\) | 1 | \(0.31\) to \(0.5\) | \(0.31\) to \(0.5\) | - |  |
+| thermal beta on axis | \(\beta_0\) | 1 | \(0.01\) to \(0.4\) | \(0.01\) to \(0.12\) | 20 % | Thomson scattering, charge exchange |
+| largest value of the gradient -r d beta_alpha/dr | \(-r\beta_\alpha'\) | 1 | \(1.00\cdot10^{-4}\) to \(0.05\) | \(1.00\cdot10^{-4}\) to \(0.05\) | - |  |
+| gradient -r d beta_alpha/dr at which Alfven modes start to grow | \((-r\beta_\alpha')_c\) | 1 | \(5.00\cdot10^{-4}\) to \(0.03\) | - | factor 2 | onset of stiff fast ion transport in a power scan |
+| classical gradient of the alpha pressure over the critical one | \(R_c\) | 1 | \(0.05\) to \(10\) | - | - |  |
+| share of the alpha particles moved out of the inner half radius | \(f_{red}\) | 1 | \(0.01\) to \(0.4\) | - | factor 2 | neutron rate, fast-ion D-alpha light of beam ions |
+| saturated radial field of an Alfven eigenmode over B | \(\delta B_r/B\) | 1 | \(1.00\cdot10^{-5}\) to \(2.00\cdot10^{-3}\) | \(1.00\cdot10^{-5}\) to \(2.00\cdot10^{-3}\) | factor 2 | cyclotron emission, reflectometry with the calculated mode structure |
+| fast ion energy over electron temperature | \(E/T_e\) | 1 | \(10\) to \(1000\) | \(10\) to \(1000\) | - |  |
+| alpha diffusivity by drift waves over the heat diffusivity | \(D_\alpha/\chi\) | 1 | \(0.02\) to \(0.3\) | \(0.02\) to \(0.3\) | - |  |
+| diffusivity of alpha particles in drift waves | \(D_\alpha\) | m^2 s^-1 | \(5.00\cdot10^{-3}\) to \(0.5\) | \(5.00\cdot10^{-3}\) to \(0.5\) | factor 10 | fast-ion D-alpha light of beam ions |
+| gas pressure before breakdown | \(p_0\) | Pa | \(1.00\cdot10^{-4}\) to \(0.02\) | \(5.00\cdot10^{-4}\) to \(0.03\) | 5 % | pressure gauge |
+| stray poloidal field over toroidal field in the null | \(B_\perp/B_\phi\) | 1 | \(5.00\cdot10^{-5}\) to \(5.00\cdot10^{-3}\) | - | 20 % | magnetic probes |
+| length of the field line from the null to the wall | \(L_0\) | m | \(50\) to \(1.00\cdot10^{4}\) | - | - |  |
+| toroidal electric field for a Townsend avalanche | \(E_{bd}\) | V m^-1 | \(5.00\cdot10^{-3}\) to \(2\) | - | 5 % | flux loops |
+| lowest breakdown field at the best pressure | \(E_{min}\) | V m^-1 | \(5.00\cdot10^{-3}\) to \(1.5\) | - | - |  |
+| loop voltage for a Townsend avalanche | \(V_{bd}\) | V | \(0.1\) to \(30\) | - | 1 % | flux loops |
+| auxiliary power that carries the plasma through the radiation of light impurities | \(P_{bt}\) | MW | \(0.1\) to \(12\) | - | 20 % | scan of the power at start |
+| electron cyclotron power for ionisation before the loop voltage | \(P_{pre}\) | MW | \(0.05\) to \(15\) | - | 20 % | scan of the power at start |
+| time from the start of the microwaves to the plasma | \(\tau_d\) | s | - | \(2.00\cdot10^{-3}\) to \(0.1\) | 5 % | stray radiation, light of hydrogen |
 
 ## Relations
 
@@ -552,7 +611,7 @@ flowchart LR
 | drive by the gradient of the fast ion pressure | \(\gamma_f/\omega\propto \,{q_c}^{2}\,\beta_f\) | causal | derived, [Nazikian 1997](https://doi.org/10.1103/physrevlett.78.2976), [Nazikian 1997](https://doi.org/10.1103/physrevlett.78.2976), common knowledge | factor 10 | thin passing orbits, scaling only | theory: difference of drive and damping of similar size. inputs: q profile. **Disagreement:** TFTR: stable at a central alpha beta of 0.003 in standard discharges, unstable at 0.0002 with raised central q and weak shear |
 | orbit width equal to mode width | \(n_{TAE}= \frac{\,a}{\,{q_c}^{2}\,\rho_b}\) | causal | derived, [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001) | factor 2 | order of magnitude | theory: order of magnitude of the most unstable mode |
 | share that is not lost | \(f_\alpha= 1-f_L\) | definition | definition | exact |  | nothing: exact at the stated definition |
-| losses predicted for ITER and SPARC (tokamak) | \(f_L= 0.02\) | correlation | simulated, [Gorelenkov 2024](https://doi.org/10.1088/1741-4326/ad4c76), [Creely 2020](https://doi.org/10.1017/s0022377820001257), [Collins 2016](https://doi.org/10.1103/physrevlett.116.095001) | factor 2 | toroidal ripple below 0.5 percent, low amplitude of Alfven modes | experiment: no burning plasma. theory: saturation of overlapping modes with turbulence. **Disagreement:** above a critical gradient the transport in DIII-D becomes stiff, a small loss in one scenario does not transfer |
+| losses predicted for ITER and SPARC (tokamak) | \(f_L= 0.02\) | correlation | simulated, [Tinguely 2026](https://doi.org/10.1088/1741-4326/aecf35), [Gorelenkov 2024](https://doi.org/10.1088/1741-4326/ad4c76), [Creely 2020](https://doi.org/10.1017/s0022377820001257), [Collins 2016](https://doi.org/10.1103/physrevlett.116.095001) | factor 2 | toroidal ripple below 0.5 percent, low amplitude of Alfven modes | experiment: no burning plasma. theory: saturation of overlapping modes with turbulence. **Disagreement:** above a critical gradient the transport in DIII-D becomes stiff, a small loss in one scenario does not transfer |
 | losses of optimised reactor designs (stellarator) | \(f_L= 0.05\) | correlation | simulated, [Hegna 2025](https://doi.org/10.1017/s0022377825000364), [Lion 2021](https://doi.org/10.1088/1741-4326/ac2dbf) | factor 2 | collisional guiding centres, mostly without Alfven modes | experiment: no stellarator with alpha particles. inputs: coil ripple and beta. **Disagreement:** systems studies assume 0.8, recent optimised designs calculate above 0.985 |
 | bremsstrahlung of the volume | \(P_{br}= 5.34\cdot10^{-43}\,Z_{eff}\,{n}^{2}\,{T_e}^{0.5}\,V\) | causal | derived, [Wurzel 2022](https://doi.org/10.1063/5.0083990) | 5 % | \(T_e\) \(1\) to \(20\), nonrelativistic, mean values. Profiles change it by 10 to 30 percent, relativity by 5 to 10 percent at 20 keV | inputs: effective charge and profiles |
 | bremsstrahlung over alpha power | \(P_{br}/P_\alpha= \frac{3.443\,Z_{eff}}{\,{T_e}^{1.5}\,{f_{DT}}^{2}}\) | constraint | derived, [Wurzel 2022](https://doi.org/10.1063/5.0083990) | 20 % | \(T_e\) \(8\) to \(20\), flat profiles, T_e = T_i, square law of the reactivity. The exact ratio is 1 at 4.3 keV for a pure plasma | inputs: composition |
@@ -616,3 +675,21 @@ flowchart LR
 | sum of the electric consumers | \(P_{rec}= P_{he}+P_{bop}\) | definition | definition | exact |  | nothing: exact at the stated definition |
 | generated minus used power | \(P_{net}= P_{gr}-P_{rec}\) | definition | definition | exact | during burn. A pulsed plant delivers less on average | nothing: exact at the stated definition |
 | used over generated power | \(f_{rec}= \frac{\,P_{rec}}{\,P_{gr}}\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| beta on axis from the mean | \(\beta_0= \,p_0/\langle p\rangle\,\beta\) | definition | definition | 5 % | same magnetic field in both, thermal part of beta | nothing: exact at the stated definition |
+| classical slowing down without modes | \(-r\beta_\alpha'= 0.862\,p_\alpha/p\,\beta_0\) | causal | derived, [Bonofiglo 2026](https://doi.org/10.1017/s002237782610258x) | factor 2 | flat density, parabolic temperature, p_alpha/p on axis. beta_alpha follows T^3.5, the steepest point lies at r/a = 0.53 | inputs: temperature and density profiles |
+| ion Landau and trapped electron damping (tokamak) | `0.156 T^(-1/2) x^(-3)/(1-0.051 T x^2) (sigma x^5 exp(-x^2)/(2^1.5 (1+sigma/4)) + C), x = v_A/(3 v_i), C trapped electron damping` | causal | derived, [Bonofiglo 2026](https://doi.org/10.1017/s002237782610258x), [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001), [Collins 2017](https://doi.org/10.1088/1741-4326/aa720c) | factor 2 | \(\beta_0\) \(0.03\) to \(0.08\), deuterium and tritium, 90 percent fuel, 15 to 20 keV, Z_eff 1.6, normal shear, q near 1.3. The fit is within 10 percent of the formula, which hardly depends on T in this range | theory: radiative and continuum damping left out. inputs: q profile. **Disagreement:** TFTR: threshold in alpha beta differs by a factor of 15 with the q profile, which the formula contains only weakly |
+| classical over critical gradient (tokamak) | \(R_c= \frac{\,-r\beta_\alpha'}{\,(-r\beta_\alpha')_c}\) | definition | definition, [Bass 2020](https://doi.org/10.1088/1741-4326/ab54fb) | exact | above 1 the profile relaxes towards the critical gradient. With beams the ratios of beam ions and alpha particles add up | nothing: exact at the stated definition |
+| ITER base case, alpha particles alone (tokamak) | \(f_{red}= 0.141\) | correlation | simulated, [Bass 2020](https://doi.org/10.1088/1741-4326/ab54fb) | factor 2 | critical gradient transport, 15 MA. Nearly all alpha particles still slow down inside 0.8 of the radius, the loss at the edge is small | experiment: no burning plasma. theory: width of the unstable region depends on the q profile |
+| ITER base case with beams of 1 MeV (tokamak) | \(f_{red}= 0.235\) | correlation | simulated, [Bass 2020](https://doi.org/10.1088/1741-4326/ab54fb) | factor 2 | as without beams. 37 percent of the beam ions move as well | experiment: no burning plasma. theory: width of the unstable region depends on the q profile |
+| saturation by trapping of fast ions in the wave | \(\delta B_r/B= 0.57\,{\gamma_f/\omega}^{2}\) | causal | simulated, [Chen 2026](https://doi.org/10.48550/arXiv.2604.15024), [Todo 2018](https://doi.org/10.1007/s41614-018-0022-9) | factor 10 | \(\gamma_f/\omega\) \(6.00\cdot10^{-3}\) to \(0.06\), one mode without collisions and damping, bounce frequency 3.2 times the growth rate. Upper bound at strong drive | theory: overlap of modes, zonal flows, collisions. **Disagreement:** nonlinearity of the thermal plasma holds the amplitude at 1e-4 for a drive above 0.0075 |
+| level measured in present tokamaks (tokamak) | \(\delta B_r/B= 1.00\cdot10^{-4}\) | correlation | empirical, [Salewski 2025](https://doi.org/10.1088/1741-4326/adb763), [Chen 2026](https://doi.org/10.48550/arXiv.2604.15024) | factor 2 | one mode, moderate drive | experiment: internal amplitude needs the calculated mode structure |
+| definition | \(E/T_e= \frac{\,E_b}{\,T_e}\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| averaging over the orbit weakens drift waves | `D/chi = 0.02 + 4.5 (T_e/E) + 8 (T_e/E)^2 + 350 (T_e/E)^3` | causal | simulated, [Waltz 2015](https://doi.org/10.1088/0029-5515/55/12/123012), [Zhang 2010](https://doi.org/10.1063/1.3379471), [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001) | factor 2 | \(E/T_e\) \(30\) to \(1000\), electrostatic, tokamak geometry at half radius, R/a = 3. The local law with curvature is within 7 percent of the formula. No stellarator calculation | experiment: no measurement with MeV ions. **Disagreement:** transport by magnetic flutter falls more slowly with energy, its size is disputed |
+| alpha transport from the heat diffusivity | \(D_\alpha= \,D_\alpha/\chi\,\chi\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| field line in the stray field (tokamak) | \(L_0= \frac{0.25\,a}{\,B_\perp/B_\phi}\) | causal | derived, [Kim 2026](https://doi.org/10.1088/1741-4326/ae3caa) against | factor 2 | convention with a quarter of the minor radius | inputs: eddy currents in the vessel. **Disagreement:** field lines followed in the calculated field differ in length and do not order the experiments |
+| Townsend avalanche in hydrogen isotopes (tokamak) | `E = 93.76 p/ln(3.83 p L), p in Pa, L in m, E in V/m` | causal | derived, [Kim 2026](https://doi.org/10.1088/1741-4326/ae3caa), [Sinha 2022](https://doi.org/10.1088/1741-4326/ac59ea) | factor 10 | \(p_0\) \(2.00\cdot10^{-4}\) to \(0.01\), exponents at p = 1e-3 Pa and L = 4000 m. The formula holds for p L above 0.71 Pa m, near its minimum the exponent of the pressure is 0 | theory: space charge lowers the field in the avalanche, turbulence sets the losses. **Disagreement:** experiments fail far above the lower limit of the pressure in this curve |
+| minimum of the avalanche curve (tokamak) | \(E_{min}= \frac{66.54}{\,L_0}\) | causal | derived, [Kim 2026](https://doi.org/10.1088/1741-4326/ae3caa) | factor 10 | at the pressure p = 0.71 Pa m/L. Lower bound, no impurities and no loss except along the field | theory: losses across the field and radiation raise the field in practice |
+| voltage around the torus (tokamak) | \(V_{bd}= 6.283\,R\,E_{bd}\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| ITER against prefill pressure (tokamak) | \(P_{bt}= 1.24\cdot10^{4}\,{p_0}^{1.54}\) | causal | simulated, [Kim 2013](https://doi.org/10.1088/0741-3335/55/12/124032), [Lloyd 1996](https://doi.org/10.1088/0741-3335/38/9/007) | factor 2 | \(p_0\) \(2.20\cdot10^{-3}\) to \(8.50\cdot10^{-3}\), ITER only, 1 percent carbon and 1 percent beryllium, vessel volume 1400 m^3. No auxiliary power needed below 0.001 Pa. Read from a figure | inputs: impurity influx from the wall, absorption of the microwaves at low temperature |
+| ionisation threshold of DIII-D scaled with the area (tokamak) | \(P_{pre}= 0.173\,{R}^{2}\) | correlation | empirical, [Sinha 2022](https://doi.org/10.1088/1741-4326/ac59ea) | factor 2 | one device, second harmonic, radial injection. The exponent is an assumption of the authors. A dense plasma before the loop voltage needs twice the power | experiment: one size. theory: absorption at low temperature |
+| start by microwaves in closed flux surfaces (stellarator) | \(\tau_d= 0.015\) | correlation | empirical, [Moseev 2017](https://doi.org/10.1051/epjconf/201714703002) | factor 2 | \(P_{aux}\) \(0.6\) to \(1.8\), hydrogen, second harmonic, no dependence on pressure and power in the tested range | experiment: no scaling over devices. **Disagreement:** at 3 kW in WEGA the delay rises from 18 to 60 ms with the pressure |

@@ -48,6 +48,12 @@ flowchart LR
     confinement_time["energy confinement time"]:::fair
     h98["confinement time over IPB98(y,2)"]:::firm
     configuration_factor["confinement time over ISS04"]:::firm
+    fast_ion_threshold_gain["rise of the critical ion temperature gradient by fast ions"]:::fair
+    itg_threshold_fast["critical gradient R/L_Ti with fast ions"]:::firm
+    fast_ion_flux_ratio["ion heat flux with fast ions over that without at the same gradients"]:::sand
+    impurity_time["confinement time of a trace impurity in the core"]:::sand
+    hdh_density["density above which the high density H-mode without accumulation starts"]:::sand
+    tungsten_peaking["tungsten density at 0.1 over that at half radius"]:::sand
     ion_mass["mean ion mass"]:::input
     ion_mass -->|"0.5"| gyrobohm_diffusivity
     ion_temperature -->|"1.5"| gyrobohm_diffusivity
@@ -176,6 +182,16 @@ flowchart LR
     density -->|"-0.54"| configuration_factor
     magnetic_field -->|"-0.84"| configuration_factor
     rotational_transform -->|"-0.41"| configuration_factor
+    fast_pressure_ratio["alpha pressure over thermal pressure"]:::input
+    fast_pressure_ratio -->|"+"| fast_ion_threshold_gain
+    itg_threshold -->|"1"| itg_threshold_fast
+    fast_ion_threshold_gain -->|"1"| itg_threshold_fast
+    auxiliary_power["external heating power absorbed by the plasma"]:::input
+    auxiliary_power -->|"-0.4"| impurity_time
+    density -->|"0.2"| impurity_time
+    heating_power -->|"0.306"| hdh_density
+    electron_heat_fraction["electron heat flux over total heat flux near the axis"]:::input
+    electron_heat_fraction -->|"-1.3"| tungsten_peaking
 ```
 
 ## Quantities
@@ -209,6 +225,13 @@ flowchart LR
 | one plus triangularity | \(1+\delta\) | 1 | \(0.4\) to \(1.6\) | - | 20 % | equilibrium reconstruction |
 | density times temperature times confinement time | \(nT\tau_E\) | m^-3 keV s | \(1.00\cdot10^{17}\) to \(5.00\cdot10^{21}\) | \(1.00\cdot10^{17}\) to \(5.00\cdot10^{21}\) | 20 % | profiles and stored energy |
 | gyroradius rho_s over temperature gradient length | \(\rho_T^*\) | 1 | \(2.00\cdot10^{-3}\) to \(0.05\) | - | 20 % | derivative of a fitted profile |
+| rise of the critical ion temperature gradient by fast ions | \(G_f\) | 1 | \(1\) to \(1.5\) | \(1\) to \(1.3\) | - |  |
+| critical gradient R/L_Ti with fast ions | \((R/L_{Ti})_{c,f}\) | 1 | \(3\) to \(12\) | \(3\) to \(18\) | factor 2 | offset of the flux in a scan of the heating |
+| ion heat flux with fast ions over that without at the same gradients | \(q_f/q_0\) | 1 | \(0.05\) to \(1\) | \(0.2\) to \(1\) | - |  |
+| confinement time of a trace impurity in the core | \(\tau_I\) | s | - | \(0.02\) to \(1\) | 20 % | decay of the radiation after laser blow-off |
+| density above which the high density H-mode without accumulation starts | \(n_{HDH}\) | m^-3 | - | \(1.30\cdot10^{20}\) to \(5.00\cdot10^{20}\) | 5 % | density ramp, impurity radiation |
+| electron heat flux over total heat flux near the axis | \(Q_e/Q\) | 1 | \(0.1\) to \(0.9\) | - | 20 % | power balance |
+| tungsten density at 0.1 over that at half radius | \(n_W(0.1)/n_W(0.5)\) | 1 | \(0.5\) to \(10\) | - | 20 % | soft X-ray and vacuum ultraviolet spectroscopy |
 
 ## Relations
 
@@ -287,3 +310,12 @@ flowchart LR
 | early law for heliotrons (stellarator) | \(\tau_E= \frac{2.64\cdot10^{-15}\,{a}^{2}\,{R}^{0.75}\,{n}^{0.69}\,{B}^{0.84}}{\,{P}^{0.58}}\) | correlation | empirical, [Stroth 1996](https://doi.org/10.1088/0029-5515/36/8/I11) | 20 % | heliotrons and torsatrons | experiment: few devices |
 | LHD in hydrogen and deuterium (stellarator) | \(\tau_E= \frac{2.61\cdot10^{-16}\,{B}^{0.84}\,{n}^{0.76}}{\,{P}^{0.87}}\) | causal | empirical, [Yamada 2019](https://doi.org/10.1103/physrevlett.123.185001) | 5 % | LHD, beams, fixed size. Power degradation stronger than in ISS04 at up to twice the power | experiment: one device. **Disagreement:** JET H-mode rises as M^0.5 |
 | confinement relative to ISS04 (stellarator) | \(f_{ren}= \frac{1.36\cdot10^{11}\,\tau_E\,{P}^{0.61}}{\,{a}^{2.28}\,{R}^{0.64}\,{n}^{0.54}\,{B}^{0.84}\,{\iota}^{0.41}}\) | definition | definition | exact | 0.5 to 1 in the database | nothing: definition |
+| total over thermal pressure | \(G_f= 1+p_\alpha/p\) | causal | simulated, [Citrin 2023](https://doi.org/10.1088/1361-6587/acab2b) | 20 % | rule of transport models, local pressures, beta below the onset of ballooning modes. Not tested in stellarators | theory: one number stands for dilution, resonance and electromagnetic stabilisation. **Disagreement:** no stabilising resonance is expected for alpha particles at MeV energies |
+| threshold times gain | \((R/L_{Ti})_{c,f}= \,(R/L_{Ti})_c\,G_f\) | definition | definition | exact | the rule that scales the gradient down is the same as one that scales the threshold up | nothing: definition |
+| nonlinear calculations of two JET discharges (tokamak) | \(q_f/q_0= 0.22\) | causal | simulated, [Citrin 2013](https://doi.org/10.1103/physrevlett.111.155001) | factor 2 | fast ions of beams and ion cyclotron heating, low magnetic shear, gradients held fixed | theory: strongly nonlinear near the threshold, so the flux ratio does not transfer between plasmas |
+| calculated for a hydrogen minority in W7-X (stellarator) | \(q_f/q_0= 0.35\) | causal | simulated, [Di Siena 2020](https://doi.org/10.1103/PhysRevLett.125.105002) | factor 2 | largest effect found, 6 % minority at the resonant temperature, adiabatic electrons | experiment: not measured |
+| fit to iron injection in W7-X (stellarator) | \(\tau_I= \frac{1.43\cdot10^{-5}\,{n}^{0.2}}{\,{P_{aux}}^{0.4}}\) | correlation | empirical, [Wegner 2023](https://doi.org/10.1017/S0022377823000417), [Alcuson 2023](https://doi.org/10.1088/1741-4326/aceb76), [Takeiri 2017](https://doi.org/10.1088/1741-4326/aa7fc2) | factor 2 | electron cyclotron heating, turbulent plasmas, central density. Unit of the published coefficient taken as ms from the size of the data | theory: turbulent diffusion 100 times the neoclassical one, lost when turbulence is suppressed. **Disagreement:** up to 1 s when the density peaks and turbulence is reduced |
+| fit to aluminium injection in W7-AS (stellarator) | \(\tau_I= \frac{7.29\cdot10^{-24}\,{n}^{1.2}\,{a}^{2.4}\,{B}^{0.3}}{\,{P_{aux}}^{0.8}}\) | correlation | empirical, [Wegner 2023](https://doi.org/10.1017/S0022377823000417) | factor 2 | \(n\) \(1.00\cdot10^{19}\) to \(1.00\cdot10^{20}\), normal confinement with electron cyclotron heating. Not above the threshold of the high density H-mode | experiment: one device, strong increase with density does not hold in W7-X |
+| bound to the energy confinement time (stellarator) | \(\tau_I= 0.77\,\tau_E\) | correlation | empirical, [Langenberg 2018](https://doi.org/10.1088/1361-6587/aaeb74), [Wagner 2007](https://doi.org/10.1088/0741-3335/49/12B/S01) | 20 % | W7-X with turbulent transport. About 2 in the high density H-mode of W7-AS | experiment: one device per number |
+| transition density of W7-AS (stellarator) | \(n_{HDH}= 1.67\cdot10^{20}\,{P}^{0.306}\) | correlation | empirical, [Wagner 2002](https://www-pub.iaea.org/MTCD/publications/PDF/csp_019c/pdf/ov2_4.pdf) | factor 2 | \(P\) \(0.7\) to \(2.45\), W7-AS with island divertor and beam heating, three points. No dependence on size and field known | experiment: one device of 1 m^3 |
+| electron heat flux drives tungsten out (tokamak) | \(n_W(0.1)/n_W(0.5)= \frac{0.355}{\,{Q_e/Q}^{1.3}}\) | correlation | empirical, [Fajardo 2024](https://doi.org/10.1088/1741-4326/ad6f26) | factor 2 | \(Q_e/Q\) \(0.13\) to \(0.5\), ASDEX Upgrade H-modes with wave heating, heat flux at 0.25 of the radius. Own fit to values read from a figure, scatter 25 % | theory: neoclassical pinch depends on rotation and collisionality, both not in the law. **Disagreement:** ITER is predicted flat because the neoclassical pinch is negligible there |

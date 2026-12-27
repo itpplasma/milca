@@ -80,6 +80,9 @@ flowchart LR
     quench_heat_factor["energy per area over the square root of the duration"]:::firm
     melting_heat_factor["heat factor that melts the wall"]:::firm
     runaway_onset_field["measured electric field at which runaway electrons appear"]:::sand
+    wetted_area["divertor power over peak heat flux, all targets"]:::fair
+    strike_line_width["width of the heat flux on the target"]:::sand
+    elm_free_triangularity["negative triangularity beyond which no edge localised modes occur"]:::fair
     plasma_current["plasma current"]:::input
     plasma_current -->|"1"| greenwald_density
     minor_radius["minor radius"]:::input
@@ -322,6 +325,10 @@ flowchart LR
     wall_temperature_rise -->|"1"| melting_heat_factor
     runaway_critical_field["electric field below which no runaway electrons exist"]:::input
     runaway_critical_field -->|"1"| runaway_onset_field
+    separatrix_power -->|"0.44"| wetted_area
+    separatrix_power -->|"1"| target_heat_flux
+    sol_transmitted_fraction -->|"1"| target_heat_flux
+    wetted_area -->|"-1"| target_heat_flux
 ```
 
 ## Quantities
@@ -361,7 +368,7 @@ flowchart LR
 | electron density at the separatrix | \(n_{sep}\) | m^-3 | \(5.00\cdot10^{18}\) to \(3.00\cdot10^{20}\) | \(1.00\cdot10^{18}\) to \(1.00\cdot10^{20}\) | 20 % | Thomson scattering |
 | electron temperature at the separatrix | \(T_{sep}\) | eV | \(40\) to \(400\) | \(20\) to \(200\) | 20 % | Thomson scattering, two-point model |
 | collisionality of interchange turbulence at the separatrix | \(\alpha_t\) | 1 | \(0.05\) to \(1.4\) | - | 20 % | Thomson scattering |
-| decay length of the parallel heat flux at the outer midplane | \(\lambda_q\) | mm | \(0.3\) to \(8\) | - | 20 % | infrared thermography of the target |
+| decay length of the parallel heat flux at the outer midplane | \(\lambda_q\) | mm | \(0.3\) to \(8\) | \(5\) to \(20\) | 20 % | infrared thermography of the target, probes |
 | integral heat width mapped to the midplane | \(\lambda_{int}\) | mm | \(0.6\) to \(15\) | - | 20 % | infrared thermography |
 | spreading of the heat flux in the divertor mapped to the midplane | \(S\) | mm | \(0.2\) to \(4\) | - | 20 % | infrared thermography |
 | share of the power that flows to the outer divertor | \(f_{out}\) | 1 | \(0.4\) to \(0.8\) | - | 20 % | infrared thermography |
@@ -429,6 +436,9 @@ flowchart LR
 | atoms in the pellet | \(N_p\) | 1 | \(1.00\cdot10^{19}\) to \(1.00\cdot10^{22}\) | \(1.00\cdot10^{19}\) to \(1.00\cdot10^{22}\) | 20 % | microwave cavity |
 | speed of the pellet | \(v_p\) | m s^-1 | \(100\) to \(1500\) | \(100\) to \(1500\) | 1 % | time of flight |
 | measured electric field at which runaway electrons appear | \(E_{on}\) | V m^-1 | \(0.02\) to \(3\) | - | factor 2 | loop voltage and hard X-rays |
+| divertor power over peak heat flux, all targets | \(A_w\) | m^2 | \(0.3\) to \(5\) | \(0.3\) to \(10\) | 20 % | infrared thermography |
+| width of the heat flux on the target | \(w_t\) | mm | - | \(5\) to \(100\) | 20 % | infrared thermography |
+| negative triangularity beyond which no edge localised modes occur | \(-\delta_c\) | 1 | \(0.05\) to \(0.4\) | - | 20 % | equilibrium reconstruction |
 
 ## Relations
 
@@ -522,3 +532,8 @@ flowchart LR
 | heat factor of the thermal quench (tokamak) | \(F_{TQ}= \frac{\,W\,f_{TQ}}{\,A_{TQ}\,{\tau_{TQ}}^{0.5}}\) | definition | definition | exact | energy over area and square root of the duration | inputs: area and duration unknown within a factor 3 to 10 |
 | surface heated by a constant flux | \(F_{melt}= 8.86\cdot10^{-7}\,e_w\,\Delta T_m\) | causal | derived, [Sweeney 2020](https://doi.org/10.1017/s0022377820001129) | 5 % | semi-infinite wall, constant flux. Shorter peaks lower it | theory: constant properties, no vapour shield |
 | observed threshold of runaway electrons (tokamak) | \(E_{on}= 7\,E_c\) | correlation | empirical, [Granetz 2014](https://doi.org/10.1063/1.4886802), [Liu 2018](https://doi.org/10.1103/PhysRevLett.120.265001) | factor 2 | quiet flat top. 4.5 to 5 on C-Mod and KSTAR, 8.5 on FTU, 10 to 12 on DIII-D and TEXTOR. Onset depends on the detector | theory: waves and synchrotron radiation add friction. **Disagreement:** collisional theory gives 1 |
+| island divertor of W7-X (stellarator) | \(A_w= 0.7\,{P_{sep}}^{0.44}\) | correlation | empirical, [Niemann 2020](https://doi.org/10.1088/1741-4326/ab937a) | 20 % | \(P_{sep}\) \(1\) to \(4\), helium plasmas, standard configuration, attached. No dependence on density and radiated fraction. No size scaling | theory: transport across the island unknown. experiment: one device. **Disagreement:** models of the width with conduction give an exponent near 1/8 |
+| power over wetted area (stellarator) | \(q_t= \frac{\,P_{sep}\,1-f_{rad}}{\,A_w}\) | definition | derived, [Niemann 2020](https://doi.org/10.1088/1741-4326/ab937a) | 20 % | peak value with equal load on all divertor modules | inputs: load differs between modules because of error fields |
+| probes at the outer midplane of W7-X (stellarator) | \(\lambda_q= 11.5\) | correlation | empirical, [Sunn Pedersen 2019](https://doi.org/10.1088/1741-4326/ab280f) | 20 % | attached, connection length 100 to 400 m | experiment: one device, no published exponents |
+| helical divertor of LHD (stellarator) | \(w_t= 10\) | correlation | empirical, [Hayashi 2021](https://doi.org/10.1016/j.fusengdes.2021.112235) | factor 2 | 10 MW of beams, 5 to 10 MW m^-2 on the strike line. A channel of 30 mm next to it takes about 1 MW m^-2 | experiment: one plasma, no scan |
+| second stability closed at the edge (tokamak) | \(-\delta_c= 0.15\) | causal | empirical, [Nelson 2024](https://doi.org/10.1088/1361-6587/ad6a83) | 20 % | mean triangularity below -0.15 at any heating power in DIII-D | experiment: one device, shape and shear of a reactor differ |

@@ -811,6 +811,96 @@
     exponent = 1, -2.28, -0.64, 0.61, -0.54, -0.84, -0.41, coefficient = 1.35799e+11, link = 'definition', evidence = 'definition',
     accuracy = '0', configuration = 'stellarator', valid = '0.5 to 1 in the database', model = 'EMP', limit = 'nothing: definition', default = T /
 
+! Fast ions and turbulence
+&quantity name = 'fast_ion_threshold_gain', label = 'rise of the critical ion temperature gradient by fast ions', symbol = 'G_f', unit = '1', tokamak = 1, 1.5, stellarator = 1, 1.3 /
+&quantity name = 'itg_threshold_fast', label = 'critical gradient R/L_Ti with fast ions', symbol = '(R/L_{Ti})_{c,f}', unit = '1', tokamak = 3, 12, stellarator = 3, 18,
+    measured = 'D', how = 'offset of the flux in a scan of the heating' /
+&quantity name = 'fast_ion_flux_ratio', label = 'ion heat flux with fast ions over that without at the same gradients', symbol = 'q_f/q_0', unit = '1', tokamak = 0.05, 1,
+    stellarator = 0.2, 1 /
+&relation name = 'fast_ion_threshold_gain', target = 'fast_ion_threshold_gain', label = 'total over thermal pressure', kind = 'sum',
+    source = 'unity', 'fast_pressure_ratio', exponent = 1, 1, coefficient = 1, link = 'causal', evidence = 'simulated', accuracy = 'C',
+    configuration = 'both', valid = 'rule of transport models, local pressures, beta below the onset of ballooning modes. Not tested in stellarators', model = 'GK',
+    codes = 'GENE, QuaLiKiz, TGLF', limit = 'theory: one number stands for dilution, resonance and electromagnetic stabilisation', shared = 'fast ions',
+    contradiction = 'no stabilising resonance is expected for alpha particles at MeV energies', default = T /
+&claim supports = 'fast_ion_threshold_gain', stance = 'supports', reference = '10.1088/1361-6587/acab2b', read = 'F', kind = 'review', devices = 'JET',
+    design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'dividing the ion temperature gradient by total over thermal pressure in the turbulence model reproduces hybrid discharges with strong fast ion pressure' /
+&relation name = 'itg_threshold_fast', target = 'itg_threshold_fast', label = 'threshold times gain', kind = 'power',
+    source = 'itg_threshold', 'fast_ion_threshold_gain', exponent = 1, 1, coefficient = 1, dimensional = T, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'both', valid = 'the rule that scales the gradient down is the same as one that scales the threshold up', model = 'GK',
+    limit = 'nothing: definition', shared = 'fast ions', derivation = 'itg_threshold_fast', default = T /
+&relation name = 'fast_ion_flux_tokamak', target = 'fast_ion_flux_ratio', label = 'nonlinear calculations of two JET discharges', kind = 'power', coefficient = 0.22,
+    link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'tokamak',
+    valid = 'fast ions of beams and ion cyclotron heating, low magnetic shear, gradients held fixed', model = 'GK', codes = 'GENE',
+    limit = 'theory: strongly nonlinear near the threshold, so the flux ratio does not transfer between plasmas', shared = 'fast ions', default = T /
+&claim supports = 'fast_ion_flux_tokamak', stance = 'supports', reference = '10.1103/physrevlett.111.155001', read = 'F', kind = 'experiment', devices = 'JET',
+    points = 2, design = 'observation', errors = 'none', test = 'comparison', independent = F, deviation = 2.2,
+    text = 'flux falls by a factor of about 10 in one discharge and about 2 in the other, to the level of the power balance' /
+&relation name = 'fast_ion_flux_stellarator', target = 'fast_ion_flux_ratio', label = 'calculated for a hydrogen minority in W7-X', kind = 'power', coefficient = 0.35,
+    link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'stellarator',
+    valid = 'largest effect found, 6 % minority at the resonant temperature, adiabatic electrons', model = 'GK', codes = 'GENE',
+    limit = 'experiment: not measured', shared = 'fast ions', default = T /
+&claim supports = 'fast_ion_flux_stellarator', stance = 'supports', reference = '10.1103/PhysRevLett.125.105002', read = 'F', kind = 'benchmark', devices = 'W7-X',
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0, text = 'flux lower by up to 65 %, of which 15 % by dilution' /
+
+! Impurity confinement and accumulation
+&quantity name = 'impurity_time', label = 'confinement time of a trace impurity in the core', symbol = '\tau_I', unit = 's', stellarator = 0.02, 1,
+    measured = 'C', how = 'decay of the radiation after laser blow-off' /
+&quantity name = 'hdh_density', label = 'density above which the high density H-mode without accumulation starts', symbol = 'n_{HDH}', unit = 'm^-3',
+    stellarator = 1.3e20, 5e20, measured = 'B', how = 'density ramp, impurity radiation' /
+&quantity name = 'electron_heat_fraction', label = 'electron heat flux over total heat flux near the axis', symbol = 'Q_e/Q', unit = '1', tokamak = 0.1, 0.9,
+    measured = 'C', how = 'power balance' /
+&quantity name = 'tungsten_peaking', label = 'tungsten density at 0.1 over that at half radius', symbol = 'n_W(0.1)/n_W(0.5)', unit = '1', tokamak = 0.5, 10,
+    measured = 'C', how = 'soft X-ray and vacuum ultraviolet spectroscopy' /
+&relation name = 'impurity_time_w7x', target = 'impurity_time', label = 'fit to iron injection in W7-X', kind = 'power', source = 'auxiliary_power', 'density',
+    exponent = -0.4, 0.2, coefficient = 1.426e-5, link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'stellarator',
+    valid = 'electron cyclotron heating, turbulent plasmas, central density. Unit of the published coefficient taken as ms from the size of the data',
+    model = 'EMP', codes = 'STRAHL, pySTRAHL', limit = 'theory: turbulent diffusion 100 times the neoclassical one, lost when turbulence is suppressed',
+    contradiction = 'up to 1 s when the density peaks and turbulence is reduced', shared = 'impurity', default = T /
+&claim supports = 'impurity_time_w7x', stance = 'supports', reference = '10.1017/S0022377823000417', read = 'F', kind = 'review', devices = 'W7-X',
+    design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'exponents -0.4 of power and 0.2 of density, each with an error of 0.01, measured times 40 to 130 ms' /
+&claim supports = 'impurity_time_w7x', stance = 'limits', reference = '10.1088/1741-4326/aceb76', read = 'F', kind = 'experiment', devices = 'W7-X',
+    design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'neoclassical diffusivity of 0.001 m^2/s, about 100 times below the turbulent one. Impurities accumulate when turbulence is reduced' /
+&claim supports = 'impurity_time_w7x', stance = 'supports', reference = '10.1088/1741-4326/aa7fc2', read = 'F', kind = 'experiment', devices = 'LHD',
+    design = 'observation', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'LHD: no accumulation at any density above 10 MW of beam heating, accumulation in a window of density at lower power' /
+&relation name = 'impurity_time_w7as', target = 'impurity_time', label = 'fit to aluminium injection in W7-AS', kind = 'power',
+    source = 'auxiliary_power', 'density', 'minor_radius', 'magnetic_field', exponent = -0.8, 1.2, 2.4, 0.3, coefficient = 7.29e-24, link = 'correlation',
+    evidence = 'empirical', accuracy = 'D', configuration = 'stellarator', range_of = 'density', range_lo = 1e19, range_hi = 1e20,
+    valid = 'normal confinement with electron cyclotron heating. Not above the threshold of the high density H-mode', model = 'EMP', codes = 'STRAHL',
+    limit = 'experiment: one device, strong increase with density does not hold in W7-X', shared = 'impurity' /
+&claim supports = 'impurity_time_w7as', stance = 'supports', reference = '10.1017/S0022377823000417', read = 'F', kind = 'review', devices = 'W7-AS',
+    design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'exponents of power -0.8, density 1.2 and minor radius 2.4 with errors of 0.2, 0.2 and 0.4, field 0.3 with an error of 0.2' /
+&relation name = 'impurity_time_energy', target = 'impurity_time', label = 'bound to the energy confinement time', kind = 'power', source = 'confinement_time',
+    exponent = 1, coefficient = 0.77, dimensional = T, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'stellarator',
+    valid = 'W7-X with turbulent transport. About 2 in the high density H-mode of W7-AS', model = 'EMP', limit = 'experiment: one device per number',
+    shared = 'impurity' /
+&claim supports = 'impurity_time_energy', stance = 'supports', reference = '10.1088/1361-6587/aaeb74', read = 'F', kind = 'experiment', devices = 'W7-X',
+    design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'energy over impurity confinement time 1.3, both with similar dependence on power and density' /
+&claim supports = 'impurity_time_energy', stance = 'limits', reference = '10.1088/0741-3335/49/12B/S01', read = 'F', kind = 'review', devices = 'W7-AS',
+    design = 'observation', errors = 'none', test = 'none', independent = T, deviation = 2.6,
+    text = 'impurity over energy confinement time about 2 in a stationary high density H-mode, held for 85 energy confinement times' /
+&relation name = 'hdh_density_w7as', target = 'hdh_density', label = 'transition density of W7-AS', kind = 'power', source = 'heating_power', exponent = 0.306,
+    coefficient = 1.67e20, link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'stellarator', range_of = 'heating_power',
+    range_lo = 0.7, range_hi = 2.45, valid = 'W7-AS with island divertor and beam heating, three points. No dependence on size and field known', model = 'EMP',
+    limit = 'experiment: one device of 1 m^3', shared = 'impurity', default = T /
+&claim supports = 'hdh_density_w7as', stance = 'supports', reference = 'https://www-pub.iaea.org/MTCD/publications/PDF/csp_019c/pdf/ov2_4.pdf', read = 'F', kind = 'experiment',
+    devices = 'W7-AS', points = 3, design = 'intervention', errors = 'none', test = 'none', independent = F, deviation = 1.02,
+    text = '1.5, 1.8 and 2.2e20 m^-3 at 0.7, 1.4 and 2.45 MW. The impurity confinement time drops to about the energy confinement time' /
+&relation name = 'tungsten_peaking_heating', target = 'tungsten_peaking', label = 'electron heat flux drives tungsten out', kind = 'power',
+    source = 'electron_heat_fraction', exponent = -1.3, coefficient = 0.355, link = 'correlation', evidence = 'empirical', accuracy = 'D',
+    configuration = 'tokamak', range_of = 'electron_heat_fraction', range_lo = 0.13, range_hi = 0.5,
+    valid = 'ASDEX Upgrade H-modes with wave heating, heat flux at 0.25 of the radius. Own fit to values read from a figure, scatter 25 %',
+    model = 'EMP', codes = 'ASTRA, TGLF, FACIT', limit = 'theory: neoclassical pinch depends on rotation and collisionality, both not in the law',
+    contradiction = 'ITER is predicted flat because the neoclassical pinch is negligible there', shared = 'impurity', default = T /
+&claim supports = 'tungsten_peaking_heating', stance = 'supports', reference = '10.1088/1741-4326/ad6f26', read = 'F', kind = 'experiment',
+    devices = 'ASDEX Upgrade', points = 4, design = 'intervention', errors = 'none', test = 'comparison', independent = F, deviation = 1.25,
+    text = 'electron and ion cyclotron heating fall on one curve in the electron share of the heat flux. Read in the thesis with the same figures' /
+
 ! Models
 &model name = 'GK', label = 'gyrokinetics', topic = 'fluxes of the tokamak core',
     limit = 'inputs: gradients are known to 10 to 15 % and enter the flux with a power near 5',
@@ -1215,3 +1305,13 @@
     title = 'Confinement study of net-current free toroidal plasmas based on extended international stellarator database' /
 &reference doi = '10.1103/q59k-8m26', short = 'Bannmann 2026',
     title = 'Tokamak level performance in the optimized stellarator Wendelstein 7-X with stable peaked density profiles' /
+&reference doi = '10.1088/1361-6587/acab2b', short = 'Citrin 2023', title = 'Overview of tokamak turbulence stabilization by fast ions' /
+&reference doi = '10.1017/S0022377823000417', short = 'Wegner 2023', title = 'Overview of core impurity transport in the first divertor operation of Wendelstein 7-X' /
+&reference doi = '10.1088/1741-4326/aceb76', short = 'Alcuson 2023', title = 'Quantitative comparison of impurity transport in turbulence reduced and enhanced scenarios at Wendelstein 7-X' /
+&reference doi = '10.1088/1741-4326/aa7fc2', short = 'Takeiri 2017', title = 'Extension of the operational regime of the LHD towards a deuterium experiment' /
+&reference doi = '10.1088/1361-6587/aaeb74', short = 'Langenberg 2018',
+    title = 'Impurity transport studies at Wendelstein 7-X by means of x-ray imaging spectrometer measurements' /
+&reference doi = '10.1088/0741-3335/49/12B/S01', short = 'Wagner 2007', title = 'A quarter-century of H-mode studies' /
+&reference doi = '10.1088/1741-4326/ad6f26', short = 'Fajardo 2024',
+    title = 'Integrated modelling of tungsten accumulation control with wave heating: validation in ASDEX Upgrade and predictions for ITER' /
+&reference doi = 'https://www-pub.iaea.org/MTCD/publications/PDF/csp_019c/pdf/ov2_4.pdf', short = 'Wagner 2002', title = 'Major Results from Wendelstein 7-AS Stellarator' /
