@@ -541,6 +541,59 @@ radial cells and growing in number under refinement, if J is curl B/mu0. With
 the current of force balance (S3.0) it has none, neither without a core nor with one at
 s = 0.001. The LHD results below use a core at s = 0.03.
 
+## Radial current
+
+Force balance $J\times B=\nabla p$ has no current through the surfaces,
+
+\[
+\mu_0\sqrt g\,J^\rho=\partial_\theta B_\zeta-\partial_\zeta B_\theta=0. \tag{S3.58}
+\]
+
+At fixed R, Z, $\iota$ this is the stationary point of $\int B^2\,dV$ in $\lambda$, with $B$ linear in $\lambda$. VMEC, and the
+spline-Fourier map, solve it only for the harmonics that R and Z have. The harmonics above them stay in $J^\rho$. In the
+drift of a particle along $\rho$ they add to the gradient of the field,
+
+\[
+\sqrt g\,B\,\dot\rho\propto v_\parallel^2\,(\partial_\theta B_\zeta-\partial_\zeta B_\theta)
++\Big(v_\parallel^2+\tfrac12v_\perp^2\Big)\frac{B_\theta\partial_\zeta|B|-B_\zeta\partial_\theta|B|}{|B|}. \tag{S3.59}
+\]
+
+`flux_residual` gives the ratio of the root mean squares of the first bracket and the last fraction on a surface, from the jets of
+the chart at every point and not from the truncated `bsubumnc` and `bsubvmnc`. It splits the force error into
+
+\[
+\mathbf J\times\mathbf B-\nabla p=F_\rho\nabla\rho-\sqrt g\,J^\rho\,(B^\zeta\nabla\theta-B^\theta\nabla\zeta), \tag{S3.60}
+\]
+
+each part relative to $|\nabla(B^2/2\mu_0)|$. The second part falls with $J^\rho$ by construction, so only $F_\rho$ is a check. It contains radial
+derivatives and with them the noise of the radial grid.
+
+If the drift ratio exceeds 1 % on one of s = 0.1, 0.3, ..., 0.9, `vmec_flux_complete_lambda` solves (S3.58) for $\lambda$ with twice the modes in $\theta$ and
+$\zeta$ on every surface of the half grid. It keeps the result if the root mean square of $F_\rho$ falls. `vmec_flux_read` does this with a warning,
+`nested_equilibrium` for the `wout` file, the bootstrap current from drift kinetics and the output `radial_current_drift`. A species with $T_\perp\ne T_\parallel$ is left out, because its
+current is the curl of $\tau B$.
+
+| Equilibrium | Modes | Drift ratio | with twice the modes | $F_\rho$, five surfaces |
+|---|---|---|---|---|
+| W7-X, beta 4 %, VMEC++, 99 surfaces | 11, 12 | 6.3 % | 0.01 % | 0.67 -> 0.19 % |
+| same, 201 surfaces | 11, 12 | 6.5 % | 0.01 % | 0.79 -> 0.24 % |
+| Landreman-Paul QA, VMEC | 4, 5 | 3.8 % | 0.04 % | 0.66 -> 0.16 % |
+| `precise-qa-bootstrap.nml` | 6, 6 | 5.4 % | 0.05 % | 3.0 -> 1.1 % |
+| `spline-fourier-w7x-standard.nml` | 6, 6 | 5.3 % | 0.14 % | 3.4 -> 3.0 % |
+| `helical-core.nml` | 8, 4 | 2.4 % | 0.02 % | 19 -> 4.7 % |
+
+Largest drift ratio and root mean square of $F_\rho$ over $|\nabla(B^2/2\mu_0)|$ on the five surfaces. The radial grid of W7-X changes $F_\rho$ by a quarter, the new $\lambda$ by a factor of 3.
+In the W7-X deck $F_\rho$ is the error of R and Z, and on s = 0.9 alone it rises from 4.3 to 5.0 %.
+
+$|B|$ on the fixed boundary of W7-X, where R and Z agree in all runs, needs no second derivative. Its root mean square error over that of its ripple, against $m,n\le16$ with (S3.58):
+
+| $m,n\le$ | 6 | 8 | 10 | 12 |
+|---|---|---|---|---|
+| $\lambda$ of the solver | 1.12 % | 0.25 % | 0.14 % | 0.11 % |
+| $\lambda$ with twice the modes | 0.92 % | 0.16 % | 0.04 % | 0.01 % |
+
+A new solve of R and Z with this $\lambda$ gives 0.68 % and 0.13 % in the first two columns. Two more harmonics in R and Z gain more, so R and Z keep the solution with the shorter $\lambda$.
+
 ## Unknowns aligned with the field
 
 A flute-like interchange has a normal displacement constant along the field,

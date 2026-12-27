@@ -22,7 +22,8 @@ program test_spline_fourier_sensitivity
     use milca_resistive_families, only: resistive_modes
     use milca_resistive_gradient, only: resistive_growth_gradient
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t
-    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read, &
+        vmec_flux_complete_lambda
     use milca_spline_fourier_wout, only: sf_write_wout
     use milca_ideal_families, only: family_mode_t, family_lowest
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
@@ -75,7 +76,7 @@ program test_spline_fourier_sensitivity
     call sf_flux(base, ns, b0, eq, anisotropic=.true.)
     call family_lowest(space, eq, gam, 1.0_dp, 1e-6_dp, mode)
     if (mode%status /= 0) error stop 'mode'
-    call through_file(mode%lambda)
+    call through_file(eq)
     call flux_eigenvalue_gradient(space, eq, gam, 1.0_dp, mode%lambda, mode%x, points(1), ok)
     if (ok /= 0) error stop 'eigenvalue gradient'
     if (anisotropic) then
@@ -211,14 +212,19 @@ contains
         c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
     end function cross
 
-    subroutine through_file(lambda)
-        ! The same equilibrium from its VMEC file, in units of its own field on the axis.
-        real(dp), intent(in) :: lambda
-        type(vmec_flux_t) :: file
-        type(family_mode_t) :: again
+    subroutine through_file(eq)
+        ! The same equilibrium from its VMEC file, in units of its own field on the axis. The file
+        ! holds lambda with the modes that J^s = 0 needs.
+        type(vmec_flux_t), intent(in) :: eq
+        type(vmec_flux_t) :: file, full
+        type(family_mode_t) :: direct, again
         character(200) :: path, reason
-        real(dp) :: change
+        real(dp) :: change, drift(2), force(2)
         integer :: ok
+        full = eq
+        call vmec_flux_complete_lambda(full, drift, force)
+        call family_lowest(space, full, gam, 1.0_dp, 1e-6_dp, direct)
+        if (direct%status /= 0) error stop 'mode with the complete lambda'
         path = 'wout_spline_fourier_sensitivity_'//trim(argument)//'.nc'
         call sf_write_wout(base, trim(path), ns, ok)
         if (ok /= 0) error stop 'write the file'
@@ -226,7 +232,7 @@ contains
         if (ok /= 0) error stop 'read the file'
         call family_lowest(space, file, gam, 1.0_dp, 1e-6_dp, again)
         if (again%status /= 0) error stop 'mode of the file'
-        change = again%lambda*(file%b0/b0)**2/lambda - 1
+        change = again%lambda*(file%b0/b0)**2/direct%lambda - 1
         print '(a,es10.2)', 'change by the VMEC file', change
         if (abs(change) > 1e-10_dp) error stop 'VMEC file'
     end subroutine through_file

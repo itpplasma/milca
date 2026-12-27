@@ -49,6 +49,8 @@ changes shrink by a ratio $q>1/2$, $d\,q/(1-q)$.
 minimum is rippled or absent. The minimum with the harmonics m, n is refined to `map_mpol`,
 `map_ntor` with the soft modes held ([smooth state](spline-fourier-map.md#smooth-state)). Fixed
 boundary, prescribed iota or current. `force_error` in the output is the error of the result.
+`radial_current_drift` is the radial particle drift from $J^s\neq0$ over that from the gradient of $|B|$
+([radial current](stability-flux-coordinates.md#radial-current)).
 
 The boundary must run counterclockwise in (R, Z) for increasing theta.
 

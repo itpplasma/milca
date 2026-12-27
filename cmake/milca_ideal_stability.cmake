@@ -120,10 +120,11 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
-    src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90 src/mhd/error_field.f90
+    src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90
+    src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90
     src/import/gvec_state.f90
-    src/mhd/flux_sfl.f90
+    src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
     src/import/assignments.f90 src/import/stability_driver.f90
@@ -504,6 +505,12 @@ add_test(NAME gvec_state_stability_input COMMAND test_gvec_state
     ${CMAKE_SOURCE_DIR}/test/data/gvec-state)
 set_tests_properties(gvec_state_stability_input PROPERTIES
     TIMEOUT 30 LABELS "mhd;stability;fast" ENVIRONMENT "OMP_NUM_THREADS=2")
+add_executable(test_radial_current test/test_radial_current.f90)
+target_link_libraries(test_radial_current PRIVATE milca_ideal_vmec)
+add_test(NAME radial_current COMMAND test_radial_current)
+set_tests_properties(radial_current PROPERTIES TIMEOUT 60 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(radial_current fast CLASSES mhd stability TARGETS test_radial_current)
 add_executable(test_terpsichore_files test/test_terpsichore_files.f90)
 target_link_libraries(test_terpsichore_files PRIVATE milca_mhd milca_ideal_vmec)
 add_test(NAME terpsichore_files_deck COMMAND test_terpsichore_files deck

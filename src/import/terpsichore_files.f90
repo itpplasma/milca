@@ -3,13 +3,12 @@ module milca_terpsichore_files
     ! the equilibrium on unit 18 and the deck on unit 5. The equilibrium holds, for
     ! every full-grid surface and Nyquist mode, m, n, R, Z and the half-grid Jacobian of
     ! VMEC with phases m theta - n phi, then iota, mass, mu0 p, -phips and V' on the half
-    ! grid. It has no lambda, which follows from J^s = 0 (stream_function).
+    ! grid. It has no lambda, which follows from J^s = 0 (milca_stream_function).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         nf90_inquire_variable, nf90_inquire_dimension, NF90_NOWRITE, NF90_NOERR
-    use fortnum_cholesky, only: cholesky_factorization_t
-    use fortnum_status, only: fortnum_status_t, FORTNUM_OK
-    use milca_vmec_state, only: vmec_state_t, vmec_state_set, vmec_state_jet, spline_moments
+    use milca_vmec_state, only: vmec_state_set, spline_moments
+    use milca_stream_function, only: stream_function
     use milca_ideal_flux_vmec, only: vmec_flux_t
     implicit none
     private
@@ -251,7 +250,9 @@ contains
         allocate(lam(size(xm), ns), source=0.0_dp)
         ! phips = signgs Phi'/(2 pi), the sign of the Jacobian is in it.
         call vmec_state_set(eq%state, nfp, xm, xn, r, z, lam, -twopi*half(4, ns))
-        call stream_function(eq%state, half(1, :), half(4, :), lam, f, status)
+        allocate(f(ns))
+        call stream_function(eq%state, half(1, :), xm, xn, eq%state%odd, lam, f, status)
+        f = half(4, :)*f
         if (status /= 0) then
             reason = 'no lambda from J^s = 0 in '//path; return
         end if
@@ -287,74 +288,4 @@ contains
             v(n) = (15*h(n) - 10*h(n - 1) + 3*h(n - 2))/8
         end function on_full
     end subroutine terpsichore_equilibrium_read
-
-    subroutine stream_function(st, iota, phip, lam, f, status)
-        ! lambda = sum_k l_k sin(m_k theta - n_k phi) of every half-grid surface from
-        ! J^s = 0, the stationary point of int B^2 sqrt(g) in lambda, with
-        ! B = phip [(iota - lambda_phi) e_theta + (1 + lambda_theta) e_phi]/sqrt(g). f
-        ! is the mean covariant B_phi.
-        type(vmec_state_t), intent(in) :: st
-        real(dp), intent(in) :: iota(:), phip(:)
-        real(dp), intent(inout) :: lam(:, :)
-        real(dp), allocatable, intent(out) :: f(:)
-        integer, intent(out) :: status
-        integer, allocatable :: free(:)
-        integer :: j, k, nt, np, bad
-        free = pack([(k, k = 1, st%mnmax)], nint(st%xm) /= 0 .or. nint(st%xn) /= 0)
-        nt = max(16, 4*maxval(st%m) + 2)
-        np = max(1, 4*nint(maxval(abs(st%xn))/st%nfp) + 2)
-        if (maxval(abs(st%xn)) < 0.5_dp) np = 1
-        allocate(f(st%ns), source=0.0_dp)
-        bad = 0
-        !$omp parallel do schedule(dynamic) reduction(+:bad)
-        do j = 2, st%ns
-            call surface(j, bad)
-        end do
-        !$omp end parallel do
-        status = merge(1, 0, bad > 0)
-    contains
-        subroutine surface(j, bad)
-            integer, intent(in) :: j
-            integer, intent(inout) :: bad
-            real(dp) :: rj(10), zj(10), lj(10), th, ze, jac, tt, tz, zz, c(size(free)), &
-                u(size(free), 2*nt*np), v(size(free), 2*nt*np), e(2*nt*np), &
-                a(size(free), size(free)), x(size(free)), slope(2), w(3, nt*np)
-            type(cholesky_factorization_t) :: factor
-            type(fortnum_status_t) :: info
-            integer :: it, ip, q
-            q = 0
-            do ip = 0, np - 1
-                do it = 0, nt - 1
-                    q = q + 1
-                    th = twopi*it/nt; ze = twopi*ip/(np*st%nfp)
-                    call vmec_state_jet(st, sqrt(st%sh(j)), th, ze, rj, zj, lj)
-                    jac = abs(rj(1)*(rj(2)*zj(3) - rj(3)*zj(2)))
-                    tt = (rj(3)**2 + zj(3)**2)/jac
-                    tz = (rj(3)*rj(4) + zj(3)*zj(4))/jac
-                    zz = (rj(1)**2 + rj(4)**2 + zj(4)**2)/jac
-                    w(:, q) = [tt, tz, zz]
-                    c = cos(st%xm(free)*th - st%xn(free)*ze)
-                    ! (-lambda_phi, lambda_theta) of every harmonic.
-                    u(:, 2*q - 1) = st%xn(free)*c; u(:, 2*q) = st%xm(free)*c
-                    v(:, 2*q - 1) = tt*u(:, 2*q - 1) + tz*u(:, 2*q)
-                    v(:, 2*q) = tz*u(:, 2*q - 1) + zz*u(:, 2*q)
-                    e(2*q - 1) = iota(j); e(2*q) = 1
-                end do
-            end do
-            a = matmul(u, transpose(v))
-            x = -matmul(v, e)
-            call factor%factorize(a, info)
-            if (info%code == FORTNUM_OK) call factor%solve_vector(x, info)
-            if (info%code /= FORTNUM_OK) then
-                bad = bad + 1; return
-            end if
-            lam(free, j) = x
-            do q = 1, nt*np
-                slope = e(2*q - 1:2*q) + matmul(x, u(:, 2*q - 1:2*q))
-                f(j) = f(j) + phip(j)*(w(2, q)*slope(1) + w(3, q)*slope(2))/(nt*np)
-            end do
-            ! The jets are in rho, d s = 2 rho d rho.
-            f(j) = f(j)*2*sqrt(st%sh(j))
-        end subroutine surface
-    end subroutine stream_function
 end module milca_terpsichore_files

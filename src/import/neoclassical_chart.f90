@@ -6,7 +6,7 @@ module milca_neoclassical_chart
     use fortnum_polynomial, only: lagrange_weights
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
-    use milca_ideal_flux_vmec, only: vmec_flux_t
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_complete_lambda
     use milca_spline_fourier_map, only: sf_map_t
     use milca_spline_fourier_flux, only: sf_flux
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
@@ -115,12 +115,14 @@ contains
         type(sfl_flux_t) :: boozer
         type(bootstrap_surface_t) :: at
         real(dp) :: rho(nodes), ratio(nodes), weight(nodes, size(surfaces)), base(size(surfaces))
+        real(dp) :: drift(2), force(2)
         integer :: k, m, n
         status = NEOCLASSICAL_BAD_INPUT; change = 0
         if (nodes < 3) return
         rho = [(0.5_dp - 0.5_dp*cos(pi*(2*k - 1)/(2*nodes)), k=1, nodes)]
         m = max(2*maxval(map%m), 8); n = 2*maxval(abs(map%n))
         call sf_flux(map, 201, 1.0_dp, eq)
+        call vmec_flux_complete_lambda(eq, drift, force)
         call sfl_flux_init(boozer, eq, SFL_BOOZER, map%nfp, 51, m, n, 4*m + 1, 4*n + 1, status)
         if (status /= 0) then
             status = NEOCLASSICAL_BAD_INPUT

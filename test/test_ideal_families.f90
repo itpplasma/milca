@@ -339,7 +339,8 @@ contains
         end do
         call write_wout('wout_families_'//trim(mode)//'.nc', xm, xn, rmnc, zmns, lmns, phi, &
             iotaf, presf, bvco, -1)
-        call vmec_flux_read('wout_families_'//trim(mode)//'.nc', r0, eq, ok, reason)
+        call vmec_flux_read('wout_families_'//trim(mode)//'.nc', r0, eq, ok, reason, &
+            own_lambda=.true.)
         if (ok /= 0) error stop 'vmec_flux_read'
         if (abs(eq%b0 - 1) > 1e-14_dp) error stop 'B0'
         dev = 0
@@ -405,7 +406,8 @@ contains
                 -spread(sin(move), 2, ns)*rmnc, &
                 spread(sin(move), 2, ns)*zmns, &
                 spread(sin(move), 2, ns)*lmns)
-            call vmec_flux_read('wout_families_asymmetric.nc', r0, free, ok, reason)
+            call vmec_flux_read('wout_families_asymmetric.nc', r0, free, ok, reason, &
+            own_lambda=.true.)
             if (ok /= 0) error stop 'vmec_flux_read, lasym'
             turn = reshape([cos(origin(2)), sin(origin(2)), 0.0_dp, -sin(origin(2)), &
                 cos(origin(2)), 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
@@ -535,7 +537,8 @@ contains
         real(dp) :: dev, jac, bt, bzz, lo(3), hi(3)
         integer :: ok, trial, kind, i, j
         call vmec_chart()
-        call vmec_flux_read('wout_families_'//trim(mode)//'.nc', r0, eq, ok, reason)
+        call vmec_flux_read('wout_families_'//trim(mode)//'.nc', r0, eq, ok, reason, &
+            own_lambda=.true.)
         if (ok /= 0) error stop 'vmec_flux_read'
         ! The generic PEST angle over the VMEC chart is the VMEC adapter's
         ! straight angle.
