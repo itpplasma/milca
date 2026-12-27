@@ -1,4 +1,15 @@
-# Quantities, models, codes and evidence
+---
+title: Quantities, models, codes and evidence
+ordered_subpage: core.md
+                 sources.md
+                 mhd.md
+                 neoclassical.md
+                 transport.md
+                 edge.md
+                 codes.md
+                 models.md
+                 literature.md
+---
 
 Which quantity depends on which, with what exponent, from which model and code, with what evidence and error. The program
 `plasma_chain` turns any selection of these relations, measurements and assumptions into expected values with error bands.
@@ -7,11 +18,13 @@ Which quantity depends on which, with what exponent, from which model and code, 
 
 | View | Arrow or row | Page |
 |---|---|---|
-| model hierarchy | a model derived from another under an assumption | [graph of plasma models](https://itpplasma.github.io/milca/page/user/model-graph.html) |
-| quantities | a quantity that depends on another with an exponent | generated from [`knowledge/`](../knowledge/FORMAT.md), one page per topic |
-| codes | a code that solves a model and delivers a quantity | `plasma_tables codes` |
-| confidence | why a model is used, what limits it, which inputs are adjusted | `plasma_tables models`, [grades and sources](model-confidence.md) |
-| literature | a published result for or against a relation, and its quality | `plasma_tables literature` |
+| model hierarchy | a model derived from another under an assumption | [graph of plasma models](../model-graph.html) |
+| quantities | a quantity that depends on another with an exponent | [shared](core.html), [plant](sources.html), [equilibrium and stability](mhd.html), [collisional transport](neoclassical.html), [turbulence and confinement](transport.html), [edge and limits](edge.html) |
+| codes | a code that solves a model and delivers a quantity | [codes](codes.html) |
+| confidence | why a model is used, what limits it, which inputs are adjusted | [models](models.html), [grades and sources](https://github.com/itpplasma/milca/blob/main/docs/model-confidence.md) |
+| literature | a published result for or against a relation, and its quality | [results](literature.html) |
+
+The pages are written by `plasma_tables` from the tables in [`knowledge/`](https://github.com/itpplasma/milca/blob/main/knowledge/FORMAT.md).
 
 ## Chain
 
@@ -24,6 +37,10 @@ $$
 
 Newton's method solves (1) including loops, such as fusion heating that raises the temperature. Samples of \(e\) give samples
 of \(x\), whose median and 68 % band are printed. Large errors need no linearisation.
+
+**States without or with several solutions.** The program prints the share of samples in which a difference, such as a net torque
+or a heating power less radiation, would have to be negative. The bands hold for the other samples. A second warning gives the
+share of samples with another steady state, such as a cold and a burning plasma.
 
 **Measurements** \(y_k\) with error \(\sigma_k\) weight each sample with its likelihood (Bayes' rule),
 

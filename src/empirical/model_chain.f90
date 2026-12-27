@@ -1,5 +1,5 @@
 module milca_model_chain
-    !! Values and error bands of quantities from a chain of relations (docs/quantity-map.md).
+    !! Values and error bands of quantities from a chain of relations (doc/user/quantities/index.md).
     !! Every quantity is given, or follows from a relation of the tables, or has only its usual
     !! range. With x the logarithms of all quantities the chain is
     !!   x_i = ln f_i(x) + e_i,
@@ -205,7 +205,7 @@ contains
         if (node%unknown) node%sigma = accuracy_sigma('E')
     end subroutine error_of
 
-    subroutine chain_solve(self, e, x, power, status, most)
+    subroutine chain_solve(self, e, x, power, status, most, lowest)
         !! Newton iteration for x_i = ln f_i(x) + e_i from the start value x. power: d ln f_i/dx_j
         class(model_chain_t), intent(in) :: self
         real(dp), intent(in) :: e(:)
@@ -213,6 +213,7 @@ contains
         real(dp), intent(out) :: power(:, :)
         integer, intent(out) :: status
         integer, intent(in) :: most !! Largest number of iterations
+        real(dp), intent(in), optional :: lowest(:) !! A value below ends the search
         ! Accuracy of the logarithms, far below every error of a relation
         real(dp), parameter :: tolerance = 1e-10_dp, longest = 2
         real(dp) :: a(size(x), size(x)), step(size(x))
@@ -236,6 +237,9 @@ contains
             call dgesv(n, 1, a, n, pivot, step, n, info)
             if (info /= 0 .or. .not. all(ieee_is_finite(step))) return
             x = x + step*min(1.0_dp, longest/maxval(abs(step)))
+            if (present(lowest)) then
+                if (any(x < lowest)) return
+            end if
         end do
         if (iteration > most) return
         call exponents(self, x, power)
@@ -327,6 +331,8 @@ contains
         type(rng_t) :: random
         type(fortnum_status_t) :: seeded
         integer :: n, i, s, first, status, failed, part, step
+        ! Logarithm of a factor below the median at which a quantity counts as vanished
+        real(dp), parameter :: gone = 14
         n = size(self%node)
         allocate (e(n), source=0.0_dp)
         allocate (power(n, n))
@@ -359,7 +365,7 @@ contains
             do part = 1, 8, 7
                 x = middle
                 do step = 1, part
-                    call self%solve(e*step/part, x, power, status, 30)
+                    call self%solve(e*step/part, x, power, status, 30, middle - gone)
                     if (status /= 0) exit
                 end do
                 if (status == 0) exit

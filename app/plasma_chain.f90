@@ -1,5 +1,5 @@
 program plasma_chain
-    !! Expected values and errors of a chain of models for one device (docs/quantity-map.md):
+    !! Expected values and errors of a chain of models for one device (doc/user/quantities/index.md):
     !!   plasma_chain CASE.nml [KNOWLEDGE_DIRECTORY]
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
     use milca_knowledge, only: knowledge_t, topics

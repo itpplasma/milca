@@ -1,5 +1,5 @@
 program plasma_tables
-    !! Pages of the documentation from the tables in knowledge/ (docs/quantity-map.md):
+    !! Pages of the documentation from the tables in knowledge/ (doc/user/quantities/index.md):
     !!   plasma_tables PAGE [KNOWLEDGE_DIRECTORY]
     !! PAGE: a topic, `codes`, `models` or `literature`
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
@@ -40,12 +40,12 @@ contains
     function heading() result(text)
         character(:), allocatable :: text
         select case (page)
-        case ('core'); text = 'Quantities: shared by all topics'
-        case ('mhd'); text = 'Quantities: equilibrium and stability'
-        case ('neoclassical'); text = 'Quantities: collisional transport, orbits and rotation'
-        case ('transport'); text = 'Quantities: turbulence and confinement'
-        case ('edge'); text = 'Quantities: edge and operational limits'
-        case default; text = 'Quantities: basic parameters, fusion power, heating and technology'
+        case ('core'); text = 'Shared quantities'
+        case ('mhd'); text = 'Equilibrium and stability'
+        case ('neoclassical'); text = 'Collisional transport, orbits and rotation'
+        case ('transport'); text = 'Turbulence and confinement'
+        case ('edge'); text = 'Edge and operational limits'
+        case default; text = 'Basic parameters, fusion power, heating and technology'
         end select
     end function heading
 
@@ -257,7 +257,9 @@ contains
         do i = 1, size(tables%relation)
             associate (r => tables%relation(i))
                 if (.not. shown(i)) cycle
-                at = tables%find(r%target); seen(at) = .true.
+                at = tables%find(r%target)
+                if (seen(at)) cycle
+                seen(at) = .true.
                 ground = 'sand'
                 if (index('0AB', r%accuracy) > 0) ground = 'firm'
                 if (r%accuracy == 'C') ground = 'fair'
@@ -308,7 +310,7 @@ contains
 
     subroutine print_models()
         integer :: i
-        call head('Models: why they are used and what limits them')
+        call head('Use and limits of the models')
         do i = 1, size(tables%model)
             associate (m => tables%model(i))
                 print '(a)', '## '//trim(m%label)//': '//trim(m%topic), '', '- **Used because:** ' &
@@ -332,7 +334,7 @@ contains
 
     subroutine print_literature()
         integer :: i
-        call head('Literature: results and their quality')
+        call head('Published results and their quality')
         print '(a)', 'Read: F in part or full, A abstract only, K common knowledge without a source.', '', &
             '| Relation or model | Source | Read | Stance | Kind | Devices | Points | Design | Error bars | Test ' &
             //'| Independent | Measured over calculated | Result |', &

@@ -2,7 +2,7 @@ program test_model_chain
     ! Chains of relations against closed solutions: units, propagation of errors, loops,
     ! measurements, common causes and the tested range
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
-    use milca_knowledge, only: knowledge_t, quantity_t, relation_t, claim_t, unit_of
+    use milca_knowledge, only: knowledge_t, quantity_t, relation_t, claim_t, unit_of, topics
     use milca_model_chain, only: model_chain_t, given_t
     use milca_model_budget, only: model_budget_t
     implicit none
@@ -24,6 +24,7 @@ program test_model_chain
     call two_states()
     call bent_law()
     call refusals()
+    call shipped()
     if (failed) error stop 1
 contains
     subroutine check(name, value, expected, tolerance)
@@ -198,6 +199,29 @@ contains
         tables%relation(6)%exponent(1) = 0; tables%relation(6)%accuracy = 'C'
         tables%relation(6)%curvature = 0
     end subroutine bent_law
+
+    subroutine shipped()
+        ! The tables in knowledge/ have no defects and give the confinement time of 3.7 s that the
+        ! ITER Physics Basis, Nucl. Fusion 47 (2007) S1, states for 15 MA and 400 MW
+        type(knowledge_t) :: known
+        type(model_chain_t) :: chain
+        character(256) :: directory
+        character(8) :: none(0)
+        call get_command_argument(1, directory)
+        call known%read(trim(directory), topics)
+        if (known%message /= '') print '(a)', known%message
+        call check('shipped tables', merge(0.0_dp, 1.0_dp, known%message == ''), 0.0_dp, 0.0_dp)
+        if (known%message /= '') return
+        call chain%init(known, 'tokamak', ['confinement_time'], [ &
+            given_t('plasma_current', 15.0_dp, 0.0_dp), given_t('magnetic_field', 5.3_dp, 0.0_dp), &
+            given_t('density', 1.01e20_dp, 0.0_dp), given_t('heating_power', 87.0_dp, 0.0_dp), &
+            given_t('major_radius', 6.2_dp, 0.0_dp), given_t('minor_radius', 2.0_dp, 0.0_dp), &
+            given_t('aspect_ratio', 3.1_dp, 0.0_dp), given_t('elongation', 1.7_dp, 0.0_dp), &
+            given_t('ion_mass', 2.5_dp, 0.0_dp)], none)
+        if (chain%message == '') call chain%sample(samples, 7_int64)
+        if (chain%message /= '') print '(a)', chain%message
+        call check('ITER confinement time', chain%node(1)%middle, 3.7_dp, 0.1_dp)
+    end subroutine shipped
 
     subroutine refusals()
         type(model_chain_t) :: chain
