@@ -39,7 +39,29 @@ Impurities add the [thermal forces](edge-impurities.md#parallel-forces).
 
 A prescribed diffusion across the field is a random step \((2Dh)^{1/2}\) in both directions perpendicular to \(\mathbf b\).
 
+## Loads by cause
+
+`edge_divertor --config CASE` with a group `&loads` writes for each strip of the wall and each cause the power, its standard error, the particle flux, the mean energy and
+cosine at impact and the sputtered atoms (`CASE_loads.csv`, sums in `CASE_loads_summary.csv`). `test/edge_divertor_loads.nml` is an example.
+
+| Cause | Births | Energy | Motion |
+|---|---|---|---|
+| neutrons | D-T reactions \(n_Dn_T\langle\sigma v\rangle\) | 14.08 MeV | straight line |
+| radiation | \(n^2T^{1/2}\), and a given share uniform in a layer at the edge | given power | straight line |
+| alpha particles | D-T reactions | 3.52 MeV | (1), for the time `alpha_time_s` |
+| ions | layer outside of the boundary, \(e^{-d/\lambda_n}\) | Maxwellian | (1), sheath drop at the wall |
+| electrons | with the ions | \(2T_e\) per charge | as the ions |
+
+Ions and electrons together are scaled to the given power. Density and temperature of the plasma follow from their profiles over the label
+
+\[ x=1-\frac{\langle d\rangle}{\max\langle d\rangle}, \tag{3} \]
+
+with the distance \(d\) to the boundary of the closed region, averaged along the field line. It is constant on surfaces and in ergodic regions and needs neither nested
+surfaces nor a flux function. The background is a spline of \(\ln n\) and \(\ln T\).
+
 ## Checks
+
+`edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\).
 
 `ctest -R plasma_mc`, alpha particles of 3.52 MeV in a single-null tokamak of 2 m and 5 T:
 
@@ -53,11 +75,16 @@ A prescribed diffusion across the field is a random step \((2Dh)^{1/2}\) in both
 | speed after \(0.4\,\tau_s\) | \(v^3=(v_0^3+v_c^3)e^{-3t/\tau_s}-v_c^3\) with finite \(v/v_e\) | 0.3 % |
 | energy of tungsten in deuterium | \(\tfrac32T\) | \(1.508\pm0.031\) |
 | sum of all ends | births | \(10^{-12}\) |
+| straight lines from a point off the centre of a sphere | solid angle of each strip | \(\chi^2\) per strip 0.77 |
+| label (3) on five surfaces of the flux function | one value on each | spread below 0.003 |
 
 ## Limits of the model
 
 - Test particles: they do not change the plasma or the field.
 - The change from guiding centre to particle is of second order in the Larmor radius, 0.7 % of the flux between axis and edge here.
+- Radiation and neutrons end at the first surface: no reflection, scattering or volume heating.
+- The share of the ions that crosses the boundary at each place is not calculated. It comes with the transport of the edge.
+- A jump of \(n\) or \(T\) between profile and edge spreads over one cell of the grid.
 - Yields and reflection at normal incidence.
 - No finite Larmor radius in the drift between birth and wall.
 

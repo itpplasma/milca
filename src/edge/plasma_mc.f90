@@ -16,7 +16,7 @@ module milca_plasma_mc
     use milca_species, only: qe => elementary_charge_si
     use milca_edge_atomic_data, only: ATOMIC_OK
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_N, BG_T, BG_U, BG_RHO, BG_NF
-    use milca_edge_cells, only: edge_cells_t, cell_of, cells_draw
+    use milca_edge_cells, only: edge_cells_t, cell_of, cell_volume, cells_draw
     use milca_edge_field, only: FIELD_OK
     use milca_edge_impurity_background, only: imp_state_t, amu_si, epsilon0_si
     use milca_edge_impurity_leaves, only: impurity_kinetic_force, impurity_kinetic_force_series, &
@@ -28,21 +28,22 @@ module milca_plasma_mc
         sample_cosine, emission_energy_max
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
         orbit_velocity, orbit_frame, MOVE_FREE, MOVE_CENTRE, MOVE_FULL
-    use milca_edge_targets, only: mesh_segment_hit
+    use milca_edge_targets, only: mesh_segment_hit, mesh_inside
     implicit none
     private
     public :: mc_plasma_t, mc_particle_t, mc_control_t, mc_source_t, mc_volume_source_t, &
-        mc_wall_source_t, mc_result_t, mc_run, mc_collide
+        mc_wall_source_t, mc_result_t, mc_run, mc_collide, mc_volume_source
 
     integer, parameter, public :: MC_OK = 0, MC_BAD_INPUT = 1
     !> Ends of a history besides a deposition on the wall.
     integer, parameter, public :: MC_CORE = 1, MC_THERMAL = 2, MC_TIME = 3, MC_LOST = 4, &
         MC_ENDS = 4
     !> Per triangle: impacts, their energy [W], sum of the cosine to the
-    !> normal with the sign of the side, sputtered atoms, deposited
-    !> particles, squares of impacts and energy per marker.
+    !> normal with the sign of the side, sputtered atoms, power of the
+    !> electrons that neutralise the ions, 2 T each, deposited particles,
+    !> squares of impacts and energy per marker.
     integer, parameter, public :: TRI_COUNT = 1, TRI_ENERGY = 2, TRI_COS = 3, TRI_YIELD = 4, &
-        TRI_DEPOSIT = 5, TRI_COUNT2 = 6, TRI_ENERGY2 = 7, TRI_N = 7
+        TRI_ELECTRON = 5, TRI_DEPOSIT = 6, TRI_COUNT2 = 7, TRI_ENERGY2 = 8, TRI_N = 8
     !> Per cell: number of particles, atoms ionised per second, momentum
     !> along b [N] and energy [W] given to the plasma by collisions.
     integer, parameter, public :: CELL_NUMBER = 1, CELL_IONISED = 2, CELL_MOMENTUM = 3, &
@@ -100,7 +101,8 @@ module milca_plasma_mc
     end interface
 
     !> Isotropic births of one energy [J] and charge number with cumulative
-    !> shares cdf of the cells.
+    !> shares cdf of the cells, or of the Maxwellian of the plasma for the
+    !> energy 0. Photons and neutrons are atoms that nothing ionises.
     type, extends(mc_source_t) :: mc_volume_source_t
         type(edge_cells_t) :: cells
         real(dp), allocatable :: cdf(:)
@@ -497,8 +499,8 @@ contains
         r_n = 0; r_e = 0; y = 0
         tag = space%mesh%tag(tri)
         if (allocated(particle%wall)) call wall_response(particle%wall(tag), e, r_n, r_e, y, status)
-        res%tri(:TRI_YIELD, tri) = res%tri(:TRI_YIELD, tri) + &
-            p%w*[1.0_dp, e*qe, side*abs(cosine), y]
+        res%tri(:TRI_ELECTRON, tri) = res%tri(:TRI_ELECTRON, tri) + &
+            p%w*[1.0_dp, e*qe, side*abs(cosine), y, 2*te*qe*p%o%charge]
         res%tri(TRI_COUNT2:, tri) = res%tri(TRI_COUNT2:, tri) + [p%w, p%w*e*qe]**2
         if (p%first_orbit) res%prompt = res%prompt + p%w
         if (y > 0) then
@@ -583,18 +585,59 @@ contains
         type(orbit_t), intent(inout) :: o
         real(dp), intent(out) :: weight
         real(dp) :: u, u2, d(3)
-        integer :: status
+        integer :: status, k
         weight = 1
         call rng_uniform(g, u)
-        call cells_draw(self%cells, pick(self%cdf, u), g, o%x)
+        ! a cell may be cut by the wall
+        do k = 1, 1000
+            call cells_draw(self%cells, pick(self%cdf, u), g, o%x)
+            if (mesh_inside(space%mesh, o%x)) exit
+        end do
         call rng_uniform(g, u)
         call rng_uniform(g, u2)
         call polar_direction(2*u - 1, u2, d(1), d(2), d(3))
         o%v = sqrt(2*self%energy/o%mass)*d
         o%charge = self%charge
+        if (.not. self%energy > 0 .and. associated(space%bg)) call maxwellian(space, g, o)
         o%motion = merge(MOVE_CENTRE, MOVE_FREE, o%charge > 0)
         if (o%motion == MOVE_CENTRE) call orbit_centre(space, o, status)
     end subroutine volume_launch
+
+    subroutine maxwellian(space, g, o)
+        type(orbit_space_t), intent(in) :: space
+        type(rng_t), intent(inout) :: g
+        type(orbit_t), intent(inout) :: o
+        real(dp) :: f(BG_NF), b(3), n(3)
+        integer :: k, status
+        call bg3d_eval(space%bg, o%x, f)
+        call space%field%eval(o%x, b, status)
+        do k = 1, 3
+            call rng_normal(g, n(k))
+        end do
+        o%v = sqrt(max(f(BG_T), 0.0_dp)/o%mass)*n
+        if (status == FIELD_OK) o%v = o%v + f(BG_U)*b/norm2(b)
+    end subroutine maxwellian
+
+    !> Source of the births per volume and time emission(:) [m^-3 s^-1] in
+    !> the cells.
+    subroutine mc_volume_source(source, cells, emission, energy, charge)
+        type(mc_volume_source_t), intent(out) :: source
+        type(edge_cells_t), intent(in) :: cells
+        real(dp), intent(in) :: emission(:), energy, charge
+        real(dp) :: total
+        integer :: k
+        source%cells = cells
+        source%energy = energy
+        source%charge = charge
+        allocate (source%cdf(cells%n))
+        total = 0
+        do k = 1, cells%n
+            total = total + emission(k)*cell_volume(cells, k)
+            source%cdf(k) = total
+        end do
+        source%rate = total
+        if (total > 0) source%cdf = source%cdf/total
+    end subroutine mc_volume_source
 
     subroutine wall_launch(self, g, space, o, weight)
         class(mc_wall_source_t), intent(in) :: self

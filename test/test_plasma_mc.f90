@@ -2,7 +2,9 @@
 program test_plasma_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_rng, only: rng_t, rng_uniform, rng_normal
-    use milca_edge_background_3d, only: BG_NF, BG_N, BG_T
+    use milca_edge_background, only: b1_t
+    use milca_edge_background_3d, only: BG_NF, BG_N, BG_T, edge_bg3d_t, bg3d_build, bg3d_core, &
+        bg3d_eval
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_volume, cell_centre, cell_of
     use milca_edge_field, only: FIELD_OK
     use milca_edge_impurity_mc, only: marker_rng
@@ -12,7 +14,7 @@ program test_plasma_mc
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize, &
         mesh_segment_hit, mesh_inside
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
-        mc_result_t, mc_run, mc_collide, MC_OK, TRI_COUNT, TRI_DEPOSIT
+        mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, &
         alpha_mass = 6.6446573450e-27_dp, alpha_energy = 3.52e6_dp*qe, &
@@ -28,6 +30,8 @@ program test_plasma_mc
     case ('contours'); call contours()
     case ('slowing'); call slowing()
     case ('ledger'); call ledger()
+    case ('rays'); call rays()
+    case ('core'); call core()
     case default; error stop 'unknown check'
     end select
 contains
@@ -351,6 +355,114 @@ contains
             < 1e-12_dp, 'ledger')
         call require(sum(res%tri(TRI_COUNT, :)) > 0.02_dp*source%rate, 'losses')
     end subroutine ledger
+
+    !> Straight flights from a point at the distance e from the centre of a
+    !> sphere of radius a: (a - e cos t)/(4 pi (a^2 + e^2 - 2 a e cos t)^(3/2)).
+    subroutine rays()
+        integer, parameter :: n = 24
+        real(dp), parameter :: a = 2, e = 0.8_dp
+        type(edge_solovev_t), target :: unused
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_volume_source_t) :: source
+        type(edge_cells_t) :: cells
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: arc(2, 0:n), hits(n), exact, c, chi, worst, t
+        integer :: k, i
+        do k = 0, n
+            arc(:, k) = a*[sin(pi*k/n), -cos(pi*k/n)]
+        end do
+        call mesh_add_revolution(mesh, 1, arc, 0.0_dp, 2*pi, 180)
+        call mesh_finalize(mesh, 32)
+        space%field => unused
+        space%mesh => mesh
+        call cells_build(cells, [0.0_dp, 1e-4_dp], [e, e + 1e-4_dp], 1, 1, 1)
+        call mc_volume_source(source, cells, [1.0_dp], 1e6_dp*qe, 0.0_dp)
+        particle%mass = deuteron
+        control%markers = 400000; control%dt_factor = 1; control%step_length = 10
+        call mc_run(space, plasma, particle, source, control, res)
+        call require(res%status == MC_OK, 'run')
+        hits = 0
+        do k = 1, mesh%ntri
+            hits(mesh%strip(k)) = hits(mesh%strip(k)) + res%tri(TRI_COUNT, k)/source%rate
+        end do
+        chi = 0; worst = 0
+        do k = 1, n
+            exact = 0
+            do i = 1, 200
+                t = pi*(k - 1 + (i - 0.5_dp)/200)/n
+                c = -cos(t)
+                exact = exact + 2*pi*a**2*sin(t)*pi/n/200*(a - e*c)/ &
+                    (4*pi*(a**2 + e**2 - 2*a*e*c)**1.5_dp)
+            end do
+            chi = chi + (hits(k) - exact)**2/(exact/control%markers)/n
+            worst = max(worst, abs(hits(k)/exact - 1))
+        end do
+        print '(a,f7.3,a,f7.4,a,f9.6)', 'point in a sphere: chi^2 per strip', chi, &
+            '  largest deviation', worst, '  sum', sum(hits)
+        call require(chi < 1 + 4*sqrt(2.0_dp/n) .and. worst < 0.05_dp, 'point in a sphere')
+        call require(abs(sum(hits) - 1) < 1e-12_dp, 'closed wall')
+    end subroutine rays
+
+    !> Label of the core from field lines: one number per flux surface, and
+    !> the profiles on it.
+    subroutine core()
+        type(edge_bg3d_t) :: bg
+        real(dp) :: r(48), z(72), f(BG_NF), x(3), value(2, 5), p, phi
+        real(dp) :: theta, limit, t0
+        integer :: k, i, st
+        call tokamak()
+        r = [(1.24_dp + 1.5_dp*(k - 1)/47, k=1, 48)]
+        z = [(-1.4_dp + 2.7_dp*(k - 1)/71, k=1, 72)]
+        call bg3d_build(bg, field, mesh, b1_t(n_sep=1e19_dp, q_sep=1e8_dp, lambda_n=0.02_dp, &
+            lambda_q=0.02_dp), r, z, 4, 2*pi/180, 60.0_dp, 30.0_dp, st)
+        call require(st == 0, 'background')
+        ! ln T linear in x: ln T = ln T_0 - 2 x, continuous at the boundary
+        t0 = maxval(bg%values(BG_T, :, :, :), bg%inside)*exp(2.0_dp)
+        call bg3d_core(bg, field, [(0.05_dp*k, k=0, 20)], [(1e20_dp, k=0, 20)], &
+            [(t0*exp(-0.1_dp*k), k=0, 20)], 20, st)
+        call require(st == 0, 'core')
+        ! the plasma ends at the first surface that touches the wall
+        limit = 1
+        do k = 1, mesh%ntri
+            limit = min(limit, (psi(mesh%v(:, 1, k))/field%psi0 - field%psi_axis)/ &
+                (field%psi_x - field%psi_axis))
+        end do
+        do i = 1, 5
+            p = limit*(0.2_dp*i - 0.1_dp)
+            value(:, i) = [1.0_dp, 0.0_dp]
+            do k = 1, 16
+                theta = 2*pi*k/16
+                x = surface(p, theta)
+                phi = 0.3_dp*k
+                call bg3d_eval(bg, [x(1)*cos(phi), x(1)*sin(phi), x(3)], f)
+                value(:, i) = [min(value(1, i), log(t0/f(BG_T))/2), &
+                    max(value(2, i), log(t0/f(BG_T))/2)]
+            end do
+        end do
+        print '(a,f6.3,a,5(2f7.3,2x))', 'limit', limit, '  label on five surfaces', value
+        call require(all(value(2, :) - value(1, :) < 0.01_dp), 'one label per surface')
+        call require(all(value(1, 2:) > value(2, :4)), 'order of the labels')
+    end subroutine core
+
+    !> Point of the surface of the normalised flux p at the angle theta.
+    function surface(p, theta) result(x)
+        real(dp), intent(in) :: p, theta
+        real(dp) :: x(3), lo, hi, mid
+        integer :: it
+        lo = 0; hi = 1.5_dp
+        do it = 1, 50
+            mid = (lo + hi)/2
+            x = [field%axis(1) + mid*cos(theta), 0.0_dp, field%axis(2) + mid*sin(theta)]
+            if ((psi(x)/field%psi0 - field%psi_axis)/(field%psi_x - field%psi_axis) < p .and. &
+                mesh_inside(mesh, x)) then
+                lo = mid
+            else
+                hi = mid
+            end if
+        end do
+    end function surface
 
     subroutine require(ok, what)
         logical, intent(in) :: ok

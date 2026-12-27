@@ -1585,7 +1585,7 @@ endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
 target_link_libraries(test_plasma_mc PRIVATE milca_core)
-foreach(check invariants contours slowing ledger)
+foreach(check invariants contours slowing ledger rays core)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
@@ -3210,11 +3210,16 @@ set_tests_properties(edge_impurity_app_runaway PROPERTIES FIXTURES_REQUIRED edge
     PASS_REGULAR_EXPRESSION "edge_impurity: no steady state")
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
 add_executable(edge_divertor app/edge_divertor.f90)
-target_link_libraries(edge_divertor PRIVATE milca_continuum milca_io)
+target_link_libraries(edge_divertor PRIVATE milca_continuum milca_quantum milca_io)
 add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
     --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_sn_small.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_sn_app PROPERTIES PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8")
+add_test(NAME edge_divertor_loads_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_loads.sh
+    $<TARGET_FILE:edge_divertor> ${CMAKE_SOURCE_DIR}/test/edge_divertor_loads.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_divertor_loads_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
 add_test(NAME edge_divertor_sf_app COMMAND edge_divertor
     --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_sf_small.nml
