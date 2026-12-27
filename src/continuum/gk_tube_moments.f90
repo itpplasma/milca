@@ -26,8 +26,8 @@ module milca_gk_tube_moments
     use fortnum_lapack_lu, only: fortnum_zgbtrf, fortnum_zgbtrs, fortnum_zgetrf, fortnum_zgetrs
     use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, EIGEN_OK, EIGEN_NEAREST, &
         eigen_complex_operator_dp_t, eigen_complex_solve_dp_t
-    use milca_gk_flux_tube, only: gk_tube_t, hermite_functions, hermite_function_derivative, &
-        upwind_weights
+    use milca_gk_flux_tube, only: gk_tube_t, hermite_functions, hermite_function_derivative
+    use milca_gk_electrons, only: upwind_weights
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_moment_apply
     implicit none
     private

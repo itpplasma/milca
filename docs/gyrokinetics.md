@@ -319,6 +319,47 @@ On the 193-point Cyclone tube above at `n_v = 96`, `n_mu = 48` the leading
 eigenvalue is `0.216532 + 0.125235 i`, equal to the initial-value result in
 all six digits, in 3 min on 28 cores of an M3 Ultra.
 
+**Kinetic electrons.** `trapped > 0` adds the drift-kinetic response `H_e` of the electrons
+([gk_electrons.f90](../src/continuum/gk_electrons.f90)) to `gk_tube_eigen` and `gk_tube_root`. With `tau = T_i/T_e`, energy
+`E` in units of `T_e`, `xi = v_par/v`, the drift frequency `omega_de` and the drive
+`omega_Te = omega_n + omega_te (E - 3/2)`,
+
+```
+d(H_e + tau phi)/dt = -v_par gradpar dH_e/dz - i omega_de H_e - i omega_Te phi + C <H_e>,   (E1)
+(1 - <J0^2>_i) phi = int J0 G F_M d^3v - int H_e F_M d^3v.                                    (E2)
+```
+
+- Dropped: the electron Larmor radius, `(k_perp rho_e)^2/2` below 1e-3 for `k_y rho_i < 1`, and the magnetic fluctuation, `beta -> 0`.
+- `E` and `lambda = v_perp^2/(v^2 B)` are constant on an orbit, so (E1) has no mirror force. A cell of `lambda` is a closed orbit in one well
+  of `B` or an open line for passing electrons. Its share of the Maxwellian, the difference of `xi` between its edges, is exact at the
+  turning points. The method holds for any `B` along the line, with wells that merge as `lambda` falls.
+- `C <H_e>` scatters the orbit average in `lambda` across merging wells (Lorentz operator, collisions with ions and electrons). Passing electrons have no collisions.
+- Each orbit and energy is a band matrix. `gk_tube_root` solves `M(omega) phi = 0`, a matrix of the size of the line, by Newton's method with
+  the exact derivative of `M`. It gives the eigenvalue of `gk_tube_eigen` to rounding.
+- Particle fluxes of electrons and ions agree to 2e-8, which follows from (E2).
+
+Passing electrons extend `phi` along the line. The growth rate needs more turns than with Boltzmann electrons, Cyclone case of GX with
+`m_i/m_e = 3704`, `k_y rho = 0.3`:
+
+| Poloidal turns | 3 | 7 | 11 | 19 |
+|---|---|---|---|---|
+| gamma | 0.258 | 0.242 | 0.237 | 0.230 |
+
+Against GX (3 turns, output shipped with the code, last growth of `|phi|^2`), MILCA with 11 to 15 turns:
+
+| `k_y rho` | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 |
+|---|---|---|---|---|---|
+| gamma GX | 0.151 | 0.231 | 0.264 | 0.254 | 0.214 |
+| gamma MILCA | 0.155 | 0.234 | 0.259 | 0.248 | 0.214 |
+| omega GX | 0.135 | 0.236 | 0.352 | 0.468 | 0.574 |
+| omega MILCA | 0.118 | 0.223 | 0.338 | 0.451 | 0.562 |
+
+- Growth rates differ by 0 to 3 %, frequencies by 2 to 6 % and by 13 % at 0.2. The growth rate of GX still varies by 2 % between `t = 27` and 40.
+- MILCA changes by up to 3 % between 15 and 19 turns and by 2 % between 8 and 12 `mu` nodes.
+- Without kinetic electrons gamma is 0.125 at 0.3, about half.
+- An infinite mass ratio at 3 turns lowers gamma by 4 to 15 %, through the passing electrons. The finite orbit time of the trapped ones has no visible effect.
+- One mode takes 1 to 4 s with 11 turns on two threads.
+
 **Laguerre moments with collisions.** `gk_tube_moment_eigen`
 ([gk_tube_moments.f90](../src/continuum/gk_tube_moments.f90); application
 mode `meig`) expands `mu` as GX does, in Laguerre functions
