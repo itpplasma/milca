@@ -1,0 +1,11 @@
+! 2 MW of hydrogen at 55 keV into a stellarator with five periods. Equilibrium:
+! nested_equilibrium --config ../heating/stellarator.nml
+&injection
+  equilibrium = 'wout_stellarator.nc'
+  energy = 55, mass = 1, power = 2, shares = 0.55, 0.30, 0.15
+  launcher = 7.5, 0.0, 0.0, toroidal_angle = 20.0, radius = 0.15, focus = 2.0
+  density = 7.0e19, 6.9e19, 6.6e19, 6.0e19, 4.5e19, 1.0e19
+  temperature = 3000, 2800, 2200, 1400, 700, 100
+  zeff = 1.5, impurity = 6, ion_mass = 1
+  density_error = 0.05, temperature_error = 0.1, zeff_error = 0.3, energy_error = 0.01
+/

@@ -2327,7 +2327,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench spitzer)
+            current_quench spitzer neutral_beam)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -4665,6 +4665,7 @@ endif()
 include(cmake/milca_s0.cmake)
 include(cmake/milca_ideal_stability.cmake)
 include(cmake/milca_ec_waves.cmake)
+include(cmake/milca_neutral_beam.cmake)
 include(cmake/milca_mhd_batches.cmake)
 include(cmake/milca_e21.cmake)
 include(cmake/milca_operations.cmake)

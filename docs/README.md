@@ -96,6 +96,7 @@ Overview with programs, comparisons and open problems:
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 - [Steady profiles of temperature and density](profile-transport.md)
 - [Electron cyclotron waves: rays, absorption and power deposition](electron-cyclotron-waves.md)
+- [Neutral beams: births, heating, current and torque](neutral-beams.md)
 
 ## Nonlinear MHD, walls and vacuum response
 

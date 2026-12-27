@@ -6,10 +6,12 @@ program ec_heating
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_flux_chart, only: flux_point_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_flux_line, only: line_direction
+    use milca_profile_geometry, only: shell_volumes
     use milca_ec_waves, only: ec_wave_t, ec_point_t, EC_O_MODE, EC_X_MODE, EC_OK, EC_MISSED, &
         EC_REFLECTED, EC_RESONANCE
     use milca_ec_deposition, only: ec_flux_medium_t, ec_flux_medium, ec_beam_t, ec_result_t, &
-        ec_heat, ec_shell_volumes, ec_axis_field, EC_OUTPUTS
+        ec_heat, ec_axis_field, EC_OUTPUTS
     implicit none
     real(dp), parameter :: degree = acos(-1.0_dp)/180
     !> Width measured in five DIII-D plasmas over the width from ray tracing: smallest, median and
@@ -68,7 +70,8 @@ program ec_heating
     beam%wave = ec_wave_t(frequency, merge(EC_O_MODE, EC_X_MODE, mode == 'O'), tolerance)
     beam%position = [launcher(1)*cos(launcher(2)*degree), launcher(1)*sin(launcher(2)*degree), &
         launcher(3)]
-    beam%direction = aim(toroidal_angle*degree, poloidal_angle*degree)
+    beam%direction = line_direction(launcher(2)*degree, toroidal_angle*degree, &
+        poloidal_angle*degree)
     beam%radius = radius; beam%focus = focus; beam%rings = rings; beam%spokes = spokes
     edges = [(i/real(shells, dp), i=0, shells)]
     call ec_heat(medium, beam, edges, result, gradient=.true.)
@@ -101,7 +104,7 @@ program ec_heating
         '# width with the broadening by edge turbulence on DIII-D (low, median, high)', &
         values(4)*broadening
     print '(a, es9.2)', '# error of the dispersion relation along the rays', result%hamiltonian
-    volume = ec_shell_volumes(medium, edges)
+    volume = shell_volumes(source, source%state%nfp, edges)
     print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
     do i = 1, shells
         print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*result%power(i), &
@@ -109,15 +112,6 @@ program ec_heating
     end do
     if (len_trim(ray) > 0) call write_ray()
 contains
-    function aim(toroidal, poloidal) result(d)
-        real(dp), intent(in) :: toroidal, poloidal
-        real(dp) :: d(3), r, p
-        r = -cos(poloidal)*cos(toroidal); p = cos(poloidal)*sin(toroidal)
-        associate (phi => launcher(2)*degree)
-            d = [r*cos(phi) - p*sin(phi), r*sin(phi) + p*cos(phi), sin(poloidal)]
-        end associate
-    end function aim
-
     function outputs(r) result(v)
         type(ec_result_t), intent(in) :: r
         real(dp) :: v(4)
@@ -127,7 +121,7 @@ contains
     subroutine input_error(e)
         ! Independent relative errors of density, temperature and field and of the two angles
         real(dp), intent(out) :: e(4)
-        real(dp) :: change(EC_OUTPUTS, 5), turn(3), step
+        real(dp) :: change(EC_OUTPUTS, 5), turn(3), step, angles(2), shift(2)
         integer :: k
         do k = 1, 3
             change(:, k) = result%derivative(:, 7 + k)
@@ -136,10 +130,10 @@ contains
         change(:, 3) = change(:, 3)*field_error
         step = 1.0e-4_dp
         do k = 1, 2
-            turn = merge(1, 0, k == 1)*(aim(toroidal_angle*degree + step, poloidal_angle*degree) &
-                - aim(toroidal_angle*degree - step, poloidal_angle*degree)) &
-                + merge(1, 0, k == 2)*(aim(toroidal_angle*degree, poloidal_angle*degree + step) &
-                - aim(toroidal_angle*degree, poloidal_angle*degree - step))
+            angles = [toroidal_angle, poloidal_angle]*degree
+            shift = step*[merge(1, 0, k == 1), merge(1, 0, k == 2)]
+            turn = line_direction(launcher(2)*degree, angles(1) + shift(1), angles(2) + shift(2)) &
+                - line_direction(launcher(2)*degree, angles(1) - shift(1), angles(2) - shift(2))
             turn = turn/(2*step)
             ! The rotation vector d x delta d turns d by delta d
             turn = [beam%direction(2)*turn(3) - beam%direction(3)*turn(2), &

@@ -2,18 +2,19 @@ program test_pellet
     ! Limits, conservation laws and derivatives of docs/pellet-fuelling.md.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use ideal_flux_charts, only: circle_t, torus_t
-    use milca_pellet, only: pellet_t, pellet_plasma_t, pellet_chart_t, pellet_path_t, &
+    use milca_flux_line, only: line_plasma_t, line_spread
+    use milca_pellet, only: pellet_t, pellet_chart_t, pellet_path_t, &
         pellet_result_t, pellet_chart_build, pellet_path_build, pellet_ablate, &
-        pellet_displaced, pellet_spread, pellet_cooling, pellet_inputs, scaled_equilibrium_t
+        pellet_displaced, pellet_cooling, pellet_inputs, scaled_equilibrium_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), dalton = 1.66053907e-27_dp
     type(circle_t), target :: torus, slab
     type(scaled_equilibrium_t), target :: double
-    type(pellet_plasma_t) :: constant, linear, real_plasma
+    type(line_plasma_t) :: constant, linear, real_plasma
     type(pellet_chart_t) :: chart
-    constant = pellet_plasma_t([0.0_dp, 1.0_dp], [1.0_dp, 1.0_dp], [2.0_dp, 2.0_dp])
-    linear = pellet_plasma_t([0.0_dp, 1.0_dp], [0.8_dp, 0.0_dp], [3.0_dp, 0.0_dp])
-    real_plasma = pellet_plasma_t([0.0_dp, 0.6_dp, 1.0_dp], [0.8_dp, 0.7_dp, 0.2_dp], &
+    constant = line_plasma_t([0.0_dp, 1.0_dp], [1.0_dp, 1.0_dp], [2.0_dp, 2.0_dp])
+    linear = line_plasma_t([0.0_dp, 1.0_dp], [0.8_dp, 0.0_dp], [3.0_dp, 0.0_dp])
+    real_plasma = line_plasma_t([0.0_dp, 0.6_dp, 1.0_dp], [0.8_dp, 0.7_dp, 0.2_dp], &
         [3.0_dp, 1.5_dp, 0.1_dp])
     torus = circle_t(major=3.0_dp, tilt=-0.2_dp, iota=0.7_dp)
     slab = circle_t(major=100.0_dp)
@@ -170,7 +171,7 @@ contains
             call check(status == 0, 'path in a stellarator')
             call pellet_ablate(path, pellet, real_plasma, out, field)
             call pellet_displaced(field, path, 0.3_dp, label)
-            call pellet_spread(label, out%left, shells(:, k), lost(k))
+            call line_spread(label, out%left, shells(:, k), lost(k))
             depth(k) = out%depth; drive(k) = norm2(path%out(:, 20))
             call close(sum(shells(:, k)) + lost(k), out%atoms, 1.0e-12_dp, 'atoms, stellarator')
         end do
@@ -200,7 +201,7 @@ contains
             call check(out%burnt .eqv. k == 1, 'end of the pellet')
             do i = 0, 2
                 call pellet_displaced(chart, path, i*0.3_dp, label)
-                call pellet_spread(label, out%left, shells, lost)
+                call line_spread(label, out%left, shells, lost)
                 call close(sum(shells) + lost + out%left(200), out%atoms, 1.0e-13_dp, 'atoms')
                 call check(minval(shells) >= 0 .and. lost >= 0, 'sign of the source')
                 if (i == 0) call check(abs(lost) < 1.0e-6_dp*out%atoms, 'nothing lost')
@@ -208,10 +209,10 @@ contains
             end do
         end do
         ! Uniform between the ends of the step: labels 0.2 to 0.7 give 0.3/0.5 to [0, 0.5]
-        call pellet_spread([0.2_dp, 0.7_dp], [2.0_dp, 0.0_dp], shells(:2), lost)
+        call line_spread([0.2_dp, 0.7_dp], [2.0_dp, 0.0_dp], shells(:2), lost)
         call close(shells(1), 1.2_dp, 1.0e-13_dp, 'inner shell')
         call close(shells(2), 0.8_dp, 1.0e-13_dp, 'outer shell')
-        call pellet_spread([0.9_dp, 1.3_dp], [2.0_dp, 0.0_dp], shells(:2), lost)
+        call line_spread([0.9_dp, 1.3_dp], [2.0_dp, 0.0_dp], shells(:2), lost)
         call close(lost, 1.5_dp, 1.0e-13_dp, 'atoms beyond the edge')
         ! Energy: 3 n T of the plasma pays the ionisation
         shells = 0.3_dp
@@ -254,7 +255,7 @@ contains
         integer, intent(in) :: i
         real(dp), intent(in) :: h
         type(pellet_t) :: other
-        type(pellet_plasma_t) :: plasma
+        type(line_plasma_t) :: plasma
         other = pellet; plasma = real_plasma
         select case (i)
         case (1); plasma%density = exp(h)*plasma%density

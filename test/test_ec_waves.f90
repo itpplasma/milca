@@ -138,6 +138,7 @@ program test_ec_waves
     use milca_shkarofsky, only: shkarofsky, SHKAROFSKY_TOP
     use milca_ec_waves
     use milca_ec_deposition
+    use milca_profile_geometry, only: shell_volumes
     use ec_test_media
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), light = 299792458.0_dp
@@ -681,7 +682,7 @@ contains
         ! Flux coordinates against Cartesian ones, power balance, angular momentum, derivatives
         type(tube_t), target :: tube
         type(cartesian_t) :: direct
-        type(ec_flux_medium_t) :: medium, whole
+        type(ec_flux_medium_t) :: medium
         type(ec_beam_t) :: beam, moved
         type(ec_result_t) :: result, one, two
         type(ec_ray_t) :: ray
@@ -717,13 +718,12 @@ contains
         call require(result%depth, ray%z(7, last), 1.0e-6_dp*ray%z(7, last), 'optical depth')
         call require(result%mean*result%absorbed, ray%z(8, last), 1.0e-7_dp, 'int rho dP')
         ! int J = 4 pi^2 a^2 R0 I_0(2 h/R0) I_1(c)/c with c = 2 a/R0
-        volume = ec_shell_volumes(medium, edges)
+        volume = shell_volumes(tube, tube%n, edges)
         call require(sum(volume), 4*pi**2*tube%major*tube%minor**2*series(0, &
             2*tube%helix/tube%major) &
             *series(1, 2*tube%minor/tube%major), 1.0e-9_dp, 'volume')
         ! One of five field periods against the whole torus
-        whole = medium; whole%nfp = 1
-        call require(norm2(ec_shell_volumes(whole, edges) - volume), 0.0_dp, 1.0e-9_dp, &
+        call require(norm2(shell_volumes(tube, 1, edges) - volume), 0.0_dp, 1.0e-9_dp, &
             'field period')
         ! B = B0 R0/R (1 + (iota rho a/R0)^2/2 + ...) next to the helical axis at R = R0 exp(h/R0)
         call medium%evaluate([0.0_dp, 0.0_dp, 0.0_dp], point)

@@ -10,6 +10,7 @@ ordered_subpage: equilibrium.md
                  pellet.md
                  profile-transport.md
                  electron-cyclotron-heating.md
+                 neutral-beams.md
                  benchmarks.md
                  gaps.md
 ---
@@ -60,6 +61,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | current quench of a disruption, runaway electrons | `current_quench` | namelist, VMEC `wout` | [current quench](disruption-runaways.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | heating by electron cyclotron waves | `ec_heating` | namelist, VMEC `wout` | [electron cyclotron heating](electron-cyclotron-heating.html) |
+| heating, current and torque by neutral beams | `neutral_beam` | namelist, VMEC `wout` | [neutral beams](neutral-beams.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 
 [Benchmarks](benchmarks.html) lists the comparisons with other codes.

@@ -64,6 +64,7 @@
 &quantity name = 'beam_stopping_cross_section', label = 'effective cross section for ionisation of beam atoms', symbol = '\sigma_s', unit = 'm^2', tokamak = 2e-21, 1e-19, stellarator = 2e-21, 1e-19, measured = 'C', how = 'beam emission along the beam' /
 &quantity name = 'beam_penetration', label = 'penetration depth of the beam', symbol = '\lambda_b', unit = 'm', tokamak = 0.1, 10, stellarator = 0.1, 10, measured = 'C', how = 'beam emission along the beam' /
 &quantity name = 'beam_path_length', label = 'path of the beam through the plasma', symbol = 'L_b', unit = 'm', tokamak = 0.5, 12, stellarator = 0.5, 8, measured = 'A', how = 'geometry' /
+&quantity name = 'beam_optical_thickness', label = 'density times cross section times path of the beam', symbol = '\tau_b', unit = '1', tokamak = 0.5, 10, stellarator = 0.5, 7 /
 &quantity name = 'shine_through', label = 'share of the beam that crosses the plasma', symbol = 'f_{st}', unit = '1', tokamak = 0.0001, 0.6, stellarator = 0.001, 0.6, measured = 'C', how = 'heating of the beam dump' /
 &quantity name = 'beam_tangency_radius', label = 'tangency radius of the beam', symbol = 'R_t', unit = 'm', tokamak = 0.3, 6, stellarator = 0.3, 6, measured = 'A', how = 'geometry' /
 &quantity name = 'beam_particle_source', label = 'fast atoms per time', symbol = 'S_b', unit = 's^-1', tokamak = 1e+19, 3e+21, stellarator = 1e+19, 3e+21 /
@@ -383,7 +384,7 @@
 &relation name = 'src_heat_to_ions', target = 'fast_ion_heat_to_ions', label = 'classical slowing down', kind = 'function',
     source = 'fast_ion_energy_ratio', exponent = -0.7041, coefficient = 0.9566, curvature = -0.084, about = 5,
     formula = 'G = (E_c/E) int_0^(E/E_c) dy/(1 + y^1.5)',
-    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'COLL',
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'COLL', milca = 'neutral_beam',
     range_of = 'fast_ion_energy_ratio', range_lo = 1, range_hi = 30,
     valid = 'no losses. The fit is within 3 percent of the integral, beams have a ratio of about 2, alpha particles 5 to 15',
     shared = 'collisions',
@@ -512,30 +513,35 @@
 
 ! relations: neutral beams
 &relation name = 'src_beam_cross_section', target = 'beam_stopping_cross_section', label = 'ionisation of fast hydrogen atoms',
-    kind = 'power', source = 'fast_ion_energy', 'fast_ion_mass', exponent = -1, 1, coefficient = 1.8e-18, link = 'causal',
-    evidence = 'empirical', accuracy = 'D', configuration = 'both', model = 'FORM', range_of = 'fast_ion_energy', range_lo = 80,
-    range_hi = 1000, valid = 'above 100 keV per nucleon, 45 percent too large at 50 keV, ground state only',
-    codes = 'BEAMS3D, NUBEAM, OFMC, FIDASIM',
+    kind = 'power', source = 'fast_ion_energy', 'fast_ion_mass', exponent = -0.645, 0.645, coefficient = 4.96e-19, link = 'causal',
+    evidence = 'empirical', accuracy = 'C', configuration = 'both', model = 'FORM', range_of = 'fast_ion_energy', range_lo = 25,
+    range_hi = 1000, valid = 'power law within 6 percent of the fit of Suzuki 1998 for 25 to 1000 keV per nucleon at 5e19 m^-3, 3 keV and an effective charge of 1.5',
+    milca = 'neutral_beam', codes = 'BEAMS3D, NUBEAM, OFMC, FIDASIM',
     contradiction = 'calculations without excited states miss a large part of the stopping at high density',
-    shared = 'atomic data', limit = 'theory: excited states raise it by up to a factor of 2 at 1 MeV and high density',
+    shared = 'atomic data', limit = 'theory: atomic data 10 to 15 percent. inputs: effective charge, density raises it by 5 percent per factor 2',
     default = T /
 &relation name = 'src_beam_penetration', target = 'beam_penetration', label = 'mean free path of the beam', kind = 'power',
     source = 'density', 'beam_stopping_cross_section', exponent = -1, -1, coefficient = 1, dimensional = T,
     link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
     limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_beam_thickness', target = 'beam_optical_thickness', label = 'density times cross section times path', kind = 'power',
+    source = 'density', 'beam_stopping_cross_section', 'beam_path_length', exponent = 1, 1, 1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM', milca = 'neutral_beam',
+    limit = 'nothing: exact at the stated definition', default = T /
 &relation name = 'src_shine_through', target = 'shine_through', label = 'attenuation along the beam', kind = 'function',
-    source = 'density', 'beam_stopping_cross_section', 'beam_path_length', exponent = -3, -3, -3, coefficient = 1.344, dimensional = T,
+    source = 'beam_optical_thickness', exponent = -3, coefficient = 1.344, curvature = -1.5, about = 3,
     formula = 'exp(-n sigma L)',
     link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'FORM',
-    valid = 'local power law at the optical thickness 3, where exponent and thickness are equal',
-    codes = 'BEAMS3D, NUBEAM, BBNBI',
+    range_of = 'beam_optical_thickness', range_lo = 1.5, range_hi = 5,
+    valid = 'one energy. The parabola in the logarithm is within 15 percent of the exponential in the range and below 1 everywhere',
+    milca = 'neutral_beam', codes = 'BEAMS3D, NUBEAM, BBNBI',
     shared = 'atomic data',
     limit = 'inputs: density profile. experiment: beam dump heating is hard to calibrate', derivation = 'src_shine_through', default = T /
 &relation name = 'src_beam_torque', target = 'beam_torque', label = 'momentum of the beam', kind = 'power',
     source = 'beam_power', 'beam_tangency_radius', 'fast_ion_mass', 'proton_mass', 'fast_ion_energy', exponent = 1, 1, 0.5, 0.5, -0.5, coefficient = 1.414, dimensional = T,
     link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'FORM',
     valid = 'beam fully absorbed in the midplane. A stellarator without symmetry damps the flow',
-    codes = 'NUBEAM, ASCOT5, OFMC',
+    milca = 'neutral_beam', codes = 'NUBEAM, ASCOT5, OFMC',
     shared = 'fast ions',
     limit = 'experiment: loss of beam ions, share of half and third energy', derivation = 'src_beam_torque', default = T /
 &relation name = 'src_beam_particle_source', target = 'beam_particle_source', label = 'atoms per time', kind = 'power',
@@ -554,7 +560,7 @@
     link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', model = 'COLL',
     range_of = 'electron_temperature', range_lo = 2, range_hi = 13,
     valid = 'negative ion beams of 360 keV, temperature on axis. Saturates when the energy falls below twice the critical one',
-    codes = 'ACCOME, OFMC, NUBEAM, ASCOT5',
+    milca = 'neutral_beam', codes = 'ACCOME, OFMC, NUBEAM, ASCOT5',
     shared = 'fast ions',
     limit = 'experiment: loss of beam ions with modes. inputs: effective charge' /
 &relation name = 'src_eccd_efficiency', target = 'current_drive_efficiency', label = 'electron cyclotron current drive', kind = 'power',
@@ -1188,9 +1194,9 @@
     /
 &claim supports = 'src_synchrotron_stell', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'extension of the tokamak fit without a test' /
-&claim supports = 'src_beam_cross_section', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
-    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.7,
-    text = 'fig. 5.5.3, deuterium at 1e20: depth 0.4, 0.6, 0.82 m at 100, 200, 300 keV, here 0.28, 0.55, 0.83 m' /
+&claim supports = 'src_beam_cross_section', stance = 'limits', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.62,
+    text = 'fig. 5.5.3, deuterium at 1e20: depth 0.4, 0.6, 0.82 m at 100, 200, 300 keV, here 0.25, 0.39, 0.51 m' /
 &claim supports = 'src_beam_torque', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'momentum over energy is 2/v' /
 &claim supports = 'src_lhcd_efficiency', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
@@ -1316,8 +1322,17 @@
     text = 'complete calculation of the wave transport. Flat central temperature gives much larger losses than its parabolic approximation' /
 &claim supports = 'src_synchrotron', stance = 'limits', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.06, 
     text = 'fit to 3000 calculations with a scatter of 5.8 percent, wall reflection not measured' /
-&claim supports = 'src_beam_cross_section', stance = 'limits', reference = '10.1088/0741-3335/40/12/009', read = 'A', kind = 'experiment', devices = 'JT-60U', design = 'none', errors = 'none', test = 'comparison', independent = T, 
-    text = 'stopping through excited states is decisive at high density and high energy, shine-through with it agrees with JT-60U' /
+&claim supports = 'src_beam_cross_section', stance = 'supports', reference = '10.1088/0741-3335/40/12/009', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 1.06,
+    text = 'fit to calculations with excited states, 10 keV to 10 MeV per nucleon' /
+&claim supports = 'src_shine_through', stance = 'supports', reference = 'https://info.fusion.ciemat.es/OCS/EPS1998/WEB/98ICPP_W/E020PR.PDF', read = 'F',
+    kind = 'experiment', devices = 'JT-60U', points = 8, design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    deviation = 1.25,
+    text = '350 keV hydrogen, shine-through 0.05 to 0.5: measured over calculated 0.99 to 1.55 with the fit of Suzuki 1998 at an effective charge of 1.75' /
+&claim supports = 'src_shine_through', stance = 'supports', reference = 'https://pure.mpg.de/pubman/item/item_3282133', read = 'F',
+    kind = 'experiment', devices = 'W7-X', points = 2, design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    deviation = 1.05,
+    text = 'calorimetry 10.7 and 6.8 percent, neutral_beam 9.5 and 4.5 to 9.6 percent during the pulse' /
 &claim supports = 'src_beam_cross_section', stance = 'limits', reference = '10.1088/0029-5515/29/12/006', read = 'F',
     kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T,
     text = 'excited states raise the stopping by 50 to 100 percent above 1 MeV per nucleon at 1e20 m^-3, by less than 15 percent below 30 keV'
@@ -1425,6 +1440,8 @@
 &reference doi = '10.1017/s0022377825000364', short = 'Hegna 2025', title = 'The Infinity Two fusion pilot plant baseline plasma physics design' /
 &reference doi = '10.1088/1741-4326/ab0384', short = 'Puetterich 2019', title = 'Determination of the tolerable impurity concentrations in a fusion reactor using a consistent set of cooling factors' /
 &reference doi = '10.1088/0029-5515/41/6/301', short = 'Albajar 2001', title = 'Improved calculation of synchrotron radiation losses in realistic tokamak plasmas' /
+&reference doi = 'https://info.fusion.ciemat.es/OCS/EPS1998/WEB/98ICPP_W/E020PR.PDF', short = 'Naito 1998', title = 'Current drive by negative-ion-based neutral beam injector in JT-60U' /
+&reference doi = 'https://pure.mpg.de/pubman/item/item_3282133', short = 'Spanier 2021', title = 'Characterisation of neutral beam injection into the Wendelstein 7-X stellarator' /
 &reference doi = '10.1088/0741-3335/40/12/009', short = 'Suzuki 1998', title = 'Attenuation of high-energy neutral hydrogen beams in high-density plasmas' /
 &reference doi = '10.1088/1741-4326/ab8e61', short = 'Lazerson 2020', title = 'Validation of the BEAMS3D neutral beam deposition model on Wendelstein 7-X' /
 &reference doi = '10.1088/0029-5515/41/11/307', short = 'Oikawa 2001', title = 'Reactor relevant current drive and heating by N-NBI on JT-60U' /

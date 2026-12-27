@@ -7,9 +7,10 @@ program pellet_fuelling
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_ideal_flux_tokamak, only: tokamak_chart_t, tokamak_chart_init
     use milca_vacuum_surfaces, only: psi_grid_t, eqdsk_read
-    use milca_pellet, only: pellet_t, pellet_plasma_t, pellet_chart_t, pellet_path_t, &
+    use milca_flux_line, only: line_plasma_t, line_spread
+    use milca_pellet, only: pellet_t, pellet_chart_t, pellet_path_t, &
         pellet_result_t, pellet_chart_build, pellet_path_build, pellet_ablate, &
-        pellet_displaced, pellet_spread, pellet_cooling, scaled_equilibrium_t
+        pellet_displaced, pellet_cooling, scaled_equilibrium_t
     implicit none
     ! Measured penetration depths are within this factor of the model in two of three shots, the
     ! displacements between 0 and 2 times (8): docs/pellet-fuelling.md, measurements.
@@ -35,7 +36,7 @@ program pellet_fuelling
         density, temperature, errors, field_exponent, points, shells
     type(scaled_equilibrium_t), target :: eq
     type(pellet_t) :: pellet
-    type(pellet_plasma_t) :: plasma
+    type(line_plasma_t) :: plasma
     type(pellet_chart_t) :: chart
     type(pellet_path_t) :: path, coarse
     type(pellet_result_t) :: out, half, magnetic
@@ -67,7 +68,7 @@ program pellet_fuelling
         after(shells), cooled(shells))
     do i = 1, 4
         call pellet_displaced(chart, path, drift(i)*out%shift, label)
-        call pellet_spread(label, out%left, source(:, i), lost(i))
+        call line_spread(label, out%left, source(:, i), lost(i))
     end do
     call pellet_cooling(chart, pellet, plasma, source(:, 3), edge, volume, after, cooled)
     input_error = sqrt([sum((out%ddepth(:4)*errors)**2), sum((out%drho(:4)*errors)**2)])

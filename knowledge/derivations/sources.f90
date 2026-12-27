@@ -92,10 +92,13 @@ program sources_derivations
    call check_identity(suite, eng, 'src_tae_frequency crossing', a - p('2/(q*R)*(n*q-(m+1/2))'))
    call check_identity(suite, eng, 'src_tae_frequency', p('((m+1/2)/q-m/q)/R*vA/(2*pi)') - p('vA/(4*pi*q*R)'))
 
-   ! Beam attenuation dI/dl = -n sigma I. The local exponent of n is -n sigma l, equal to -3 at the optical thickness 3
+   ! Beam attenuation dI/dl = -n sigma I with the thickness t = n sigma l. In ln t, ln I = -t has the slope -t and half
+   ! of the second derivative -t/2: -3 and -1.5 at t = 3
    a = p('exp(-n*sig*l)')
    call check_identity(suite, eng, 'src_shine_through attenuation', diff(a, sym(arena, 'l')) + p('n*sig')*a)
-   call check_identity(suite, eng, 'src_shine_through exponent', p('n')*diff(a, sym(arena, 'n'))/a + p('n*sig*l'))
+   a = p('t')*diff(p('exp(-t)'), sym(arena, 't'))/p('exp(-t)')
+   call check_identity(suite, eng, 'src_shine_through exponent', a + p('t'))
+   call check_identity(suite, eng, 'src_shine_through curvature', p('t')*diff(a, sym(arena, 't'))/2 + p('t/2'))
 
    ! Beam torque. Atoms per time P/E, momentum m v, arm Rt, E = m v^2/2. Claim (sqrt(2) P Rt sqrt(m/E))^2
    call check_identity(suite, eng, 'src_beam_torque', p('(P/(m*v**2/2)*m*v*Rt)**2') - p('2*P**2*Rt**2*m/(m*v**2/2)'))

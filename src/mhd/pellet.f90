@@ -5,14 +5,15 @@ module milca_pellet
     ! Units: density 10^20 m^-3, temperature keV, atoms 10^20, lengths m, speed m/s, field T.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
-    use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
+    use milca_flux_label, only: flux_label_build, flux_table
+    use milca_flux_line, only: flux_space_t, line_plasma_t, line_integral
     use milca_pellet_leaves, only: pellet_gain, pellet_start, pellet_start_jvp, &
         pellet_left, pellet_left_jvp, pellet_cooled, pellet_shift, pellet_shift_jvp
     implicit none
     private
-    public :: pellet_t, pellet_plasma_t, pellet_chart_t, pellet_path_t, pellet_result_t
+    public :: pellet_t, pellet_chart_t, pellet_path_t, pellet_result_t
     public :: pellet_chart_build, pellet_path_build, pellet_ablate, pellet_displaced, &
-        pellet_spread, pellet_cooling, pellet_speed, scaled_equilibrium_t
+        pellet_cooling, pellet_speed, scaled_equilibrium_t
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp), dalton = 1.66053907e-27_dp
     real(dp), parameter, public :: deuterium = 2.014_dp
@@ -35,13 +36,6 @@ module milca_pellet
         real(dp) :: energy = 15.9e-3_dp !! to split and ionise the molecule [keV per atom]
     end type pellet_t
 
-    !> Electron density and temperature, linear between nodes of the root of the toroidal flux
-    type :: pellet_plasma_t
-        real(dp), allocatable :: rho(:), density(:), temperature(:)
-    contains
-        procedure :: at => plasma_at
-    end type pellet_plasma_t
-
     !> The equilibrium base with lengths times factor at the same field
     type, extends(flux_equilibrium_t) :: scaled_equilibrium_t
         class(flux_equilibrium_t), allocatable :: base
@@ -50,9 +44,7 @@ module milca_pellet
         procedure :: evaluate => scaled_evaluate
     end type scaled_equilibrium_t
 
-    type :: pellet_chart_t
-        type(flux_label_t) :: label
-        logical :: axisymmetric = .false.
+    type, extends(flux_space_t) :: pellet_chart_t
         real(dp) :: unit = 1 !! field [T] of the chart
         !> At the labels 0, 1/tables, ..., 1 of the chart: root of the normalised toroidal flux and
         !> enclosed volume
@@ -91,20 +83,6 @@ contains
         c = self%coefficient/(deuterium*dalton*1.0e20_dp) &
             /(2.0_dp**(5.0_dp/3)*2.0e-3_dp**(4.0_dp/3))
     end function pellet_speed
-
-    elemental subroutine plasma_at(self, rho, n, t)
-        class(pellet_plasma_t), intent(in) :: self
-        real(dp), intent(in) :: rho
-        real(dp), intent(out) :: n, t
-        integer :: i
-        real(dp) :: w
-        do i = 2, size(self%rho) - 1
-            if (rho < self%rho(i)) exit
-        end do
-        w = min(1.0_dp, max(0.0_dp, (rho - self%rho(i - 1))/(self%rho(i) - self%rho(i - 1))))
-        n = (1 - w)*self%density(i - 1) + w*self%density(i)
-        t = (1 - w)*self%temperature(i - 1) + w*self%temperature(i)
-    end subroutine plasma_at
 
     subroutine scaled_evaluate(self, rho, theta, zeta, point)
         class(scaled_equilibrium_t), intent(in) :: self
@@ -179,26 +157,13 @@ contains
         integer, intent(in) :: n
         type(pellet_path_t), intent(out) :: path
         integer, intent(out) :: status
-        integer, parameter :: scan = 400
-        real(dp) :: along(3), length, s(0:scan), enter, leave
-        logical :: in(0:scan)
+        real(dp) :: along(3), enter, leave
         type(flux_point_t) :: p
-        integer :: i, first, last
+        integer :: i
         status = 1
-        if (norm2(to - from) <= 0 .or. n < 2) return
-        along = (to - from)/norm2(to - from)
-        length = norm2(from) + chart%label%size
-        !$omp parallel do default(none) shared(s, in, chart, from, along, length) private(i)
-        do i = 0, scan
-            s(i) = length*i/scan
-            in(i) = inside(s(i))
-        end do
-        !$omp end parallel do
-        first = findloc(in, .true., 1) - 1
-        if (first < 1) return
-        last = first + findloc(in(first:), .false., 1) - 1
-        if (last < first) return
-        enter = bisect(s(first - 1), s(first)); leave = bisect(s(last), s(last - 1))
+        if (n < 2) return
+        call chart%chord(from, to, along, enter, leave, status)
+        if (status /= 0) return
         path%step = (leave - enter)/(2*n)
         allocate (path%label(0:2*n), path%rho(0:2*n), path%field(0:2*n), path%x(3, 0:2*n), &
             path%out(3, 0:2*n))
@@ -213,47 +178,7 @@ contains
             call chart%label%eq%evaluate(1.0e-6_dp, 0.0_dp, atan2(x(2), x(1)), p)
             path%angle = atan2(x(3) - p%x(3), norm2(x(:2)) - norm2(p%x(:2)))
         end associate
-        status = 0
-    contains
-        logical function inside(at)
-            real(dp), intent(in) :: at
-            real(dp) :: u(3), miss
-            type(flux_point_t) :: q
-            call find(chart, from + at*along, u, q, miss)
-            inside = miss < 1.0e-9_dp*chart%label%size
-        end function inside
-        real(dp) function bisect(outer, inner) result(b)
-            real(dp), intent(in) :: outer, inner
-            real(dp) :: a, c
-            integer :: k
-            a = outer; b = inner
-            do k = 1, 40
-                c = (a + b)/2
-                if (inside(c)) then
-                    b = c
-                else
-                    a = c
-                end if
-            end do
-        end function bisect
     end subroutine pellet_path_build
-
-    subroutine find(chart, x, u, point, miss)
-        !! chart%label%find, in an axisymmetric field from the plane zeta = 0
-        type(pellet_chart_t), intent(in) :: chart
-        real(dp), intent(in) :: x(3)
-        real(dp), intent(out) :: u(3), miss
-        type(flux_point_t), intent(out) :: point
-        real(dp) :: turn
-        if (.not. chart%axisymmetric) then
-            call chart%label%find(x, u, point, miss)
-            return
-        end if
-        turn = atan2(x(2), x(1))
-        call chart%label%find([norm2(x(:2)), 0.0_dp, x(3)], u, point, miss)
-        u(3) = u(3) + turn
-        call chart%label%eq%evaluate(u(1), u(2), u(3), point)
-    end subroutine find
 
     subroutine sample(chart, x, label, rho, field, out)
         type(pellet_chart_t), intent(in) :: chart
@@ -261,7 +186,7 @@ contains
         real(dp), intent(out) :: label, rho, field, out(3)
         type(flux_point_t) :: p
         real(dp) :: u(3), miss
-        call find(chart, x, u, p, miss)
+        call chart%find(x, u, p, miss)
         label = u(1); rho = flux_table(chart%toroidal, u(1))
         field = chart%unit*norm2(flux_field(p))
         ! The normal has no limit on the axis, and the angles of a surface near a separatrix have
@@ -351,7 +276,7 @@ contains
         !! Pellet on the path, (2) to (4). With the chart also the displacement (8) of the cloud.
         type(pellet_path_t), intent(in) :: path
         type(pellet_t), intent(in) :: pellet
-        type(pellet_plasma_t), intent(in) :: plasma
+        type(line_plasma_t), intent(in) :: plasma
         type(pellet_result_t), intent(out) :: out
         type(pellet_chart_t), intent(in), optional :: chart
         real(dp) :: used(0:ubound(path%rho, 1)), gain(0:ubound(path%rho, 1))
@@ -363,11 +288,7 @@ contains
             call plasma%at(path%rho(i), n, t)
             call pellet_gain(n, t, path%field(i), pellet%field_exponent, gain(i))
         end do
-        used(0) = 0
-        do i = 2, last, 2
-            used(i - 1) = used(i - 2) + h/12*(5*gain(i - 2) + 8*gain(i - 1) - gain(i))
-            used(i) = used(i - 2) + h/3*(gain(i - 2) + 4*gain(i - 1) + gain(i))
-        end do
+        call line_integral(gain, h, used)
         call pellet_start(pellet%radius, pellet%speed, pellet%solid, pellet%mass, c, deuterium, &
             out%atoms, reach)
         ! Columns of one: inputs of pellet_start_jvp r, v, solid, m, c, md
@@ -444,41 +365,18 @@ contains
         integer :: i
         !$omp parallel do default(none) shared(chart, path, shift, label) private(i, u, p, miss)
         do i = 0, ubound(label, 1)
-            call find(chart, path%x(:, i) + shift*path%out(:, i), u, p, miss)
+            call chart%find(path%x(:, i) + shift*path%out(:, i), u, p, miss)
             label(i) = u(1) + merge(miss/chart%minor, 0.0_dp, miss > 1.0e-9_dp*chart%label%size)
         end do
         !$omp end parallel do
     end subroutine pellet_displaced
-
-    pure subroutine pellet_spread(label, left, shells, lost)
-        !! Atoms left(i - 1) - left(i) of each step, uniform in the label between its ends, in equal
-        !! shells of the label in [0, 1] and beyond the edge. The sum is left(0) - left(last).
-        real(dp), intent(in) :: label(0:), left(0:)
-        real(dp), intent(out) :: shells(:), lost
-        real(dp) :: low, high, atoms, part, edge
-        integer :: i, k, n
-        n = size(shells); shells = 0; lost = 0
-        do i = 1, ubound(left, 1)
-            atoms = left(i - 1) - left(i)
-            low = n*min(label(i - 1), label(i)); high = n*max(label(i - 1), label(i))
-            if (high - low < 1.0e-9_dp) high = low + 1.0e-9_dp
-            edge = low
-            do k = int(low) + 1, n
-                part = (min(high, real(k, dp)) - edge)/(high - low)
-                shells(k) = shells(k) + part*atoms
-                edge = min(high, real(k, dp))
-                if (high <= k) exit
-            end do
-            lost = lost + (high - edge)/(high - low)*atoms
-        end do
-    end subroutine pellet_spread
 
     subroutine pellet_cooling(chart, pellet, plasma, shells, rho, volume, density, temperature)
         !! rho at the outer edge of each shell, its volume, and density and temperature after the
         !! atoms are ionised and thermalised in it at the energy of the plasma, (7).
         type(pellet_chart_t), intent(in) :: chart
         type(pellet_t), intent(in) :: pellet
-        type(pellet_plasma_t), intent(in) :: plasma
+        type(line_plasma_t), intent(in) :: plasma
         real(dp), intent(in) :: shells(:)
         real(dp), intent(out) :: rho(:), volume(:), density(:), temperature(:)
         real(dp) :: n, t, inner

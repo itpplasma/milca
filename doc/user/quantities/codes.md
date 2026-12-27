@@ -173,6 +173,7 @@ title: Codes and the quantities they deliver
 | negative triangularity beyond which no edge localised modes occur | second stability closed at the edge (tokamak) | MHD |  | BALOO, ELITE |
 | reactivity of D-T in a Maxwellian plasma | fit to evaluated cross sections | NUC | pp_fusion_export (p-p chain only) | PROCESS, TRANSP, ASTRA |
 | fusion power | fusion power from pressure, profile and volume | ZD |  | PROCESS, TRANSP, ASTRA, TORAX |
+| share of the fast ion power that heats ions | classical slowing down | COLL | neutral_beam |  |
 | pressure of the slowing down fast ions | pressure of slowing down alpha particles | COLL |  | PROCESS, ASCOT5, NUBEAM |
 | frequency of the toroidal Alfven eigenmode | centre of the toroidal gap (tokamak) | MHD | alfven_continuum, alfven_global | NOVA, LIGKA, AE3D |
 | frequency of the toroidal Alfven eigenmode | centre of the toroidal gap (stellarator) | MHD | ideal_alfven_vmec, alfven_continuum | AE3D, STELLGAP, CKA |
@@ -183,10 +184,11 @@ title: Codes and the quantities they deliver
 | line and recombination power inside the separatrix | impurity radiation | RX |  | ADAS, Aurora, STRAHL, PROCESS |
 | synchrotron power lost to the wall | fit to transport of cyclotron waves (tokamak) | RX |  | PROCESS, EXACTEC, CYTRAN |
 | synchrotron power lost to the wall | tokamak fit used for a stellarator (stellarator) | RX |  | PROCESS |
-| effective cross section for ionisation of beam atoms | ionisation of fast hydrogen atoms | FORM |  | BEAMS3D, NUBEAM, OFMC, FIDASIM |
-| share of the beam that crosses the plasma | attenuation along the beam | FORM |  | BEAMS3D, NUBEAM, BBNBI |
-| torque of neutral beams | momentum of the beam | FORM |  | NUBEAM, ASCOT5, OFMC |
-| density times radius times driven current over power | beam current drive with central electron temperature (tokamak) | COLL |  | ACCOME, OFMC, NUBEAM, ASCOT5 |
+| effective cross section for ionisation of beam atoms | ionisation of fast hydrogen atoms | FORM | neutral_beam | BEAMS3D, NUBEAM, OFMC, FIDASIM |
+| density times cross section times path of the beam | density times cross section times path | FORM | neutral_beam |  |
+| share of the beam that crosses the plasma | attenuation along the beam | FORM | neutral_beam | BEAMS3D, NUBEAM, BBNBI |
+| torque of neutral beams | momentum of the beam | FORM | neutral_beam | NUBEAM, ASCOT5, OFMC |
+| density times radius times driven current over power | beam current drive with central electron temperature (tokamak) | COLL | neutral_beam | ACCOME, OFMC, NUBEAM, ASCOT5 |
 | normalised efficiency of electron cyclotron current drive | effective charge at central deposition | COLL |  | TRAVIS, GRAY, TORBEAM, TORAY, CQL3D |
 | density times radius times driven current over power | ion cyclotron current drive (tokamak) | COLL |  | PROCESS, TORIC |
 | density times radius times driven current over power | lower hybrid current drive (tokamak) | COLL |  | PROCESS, LUKE, GENRAY, CQL3D |

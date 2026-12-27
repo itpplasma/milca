@@ -1,0 +1,342 @@
+module milca_neutral_beam
+    ! Deposition of a neutral beam along straight lines through nested flux surfaces and the steady
+    ! slowing down of its ions on the surface of their birth: power to electrons and ions, pressure,
+    ! driven current and torque (docs/neutral-beams.md, equation numbers from there).
+    ! Units: density 10^20 m^-3, temperature and energies keV, particles 10^20, power MW, energy MJ,
+    ! lengths m, field T, current A, torque N m.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_quadrature, only: gauss_legendre
+    use milca_beam_stopping, only: beam_stopping_t, beam_cross_section
+    use milca_bootstrap_current, only: bootstrap_surface_t, bootstrap_chart_surfaces, &
+        bootstrap_collisionality
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field
+    use milca_flux_label, only: flux_label_build
+    use milca_flux_line, only: flux_space_t, line_plasma_t, line_integral, line_spread, &
+        line_bundle
+    use milca_neutral_beam_leaves, only: beam_slowing, beam_slowing_jvp, beam_partition, &
+        beam_partition_jvp, beam_moments, beam_moments_jvp, beam_outputs, beam_outputs_jvp, &
+        beam_shield, beam_shield_jvp, bootstrap_l31, bootstrap_l31_jvp
+    use milca_profile_geometry, only: shell_volumes
+    implicit none
+    private
+    public :: beam_t, beam_plasma_t, beam_space_t, beam_line_t, beam_result_t, beam_slowing_t
+    public :: beam_space_build, beam_lines, beam_heat, beam_slow, beam_speed
+
+    real(dp), parameter :: dalton = 1.66053906660e-27_dp, elementary = 1.602176634e-19_dp
+    real(dp), parameter :: electron = 9.1093837015e-31_dp, eps0 = 8.8541878128e-12_dp
+    real(dp), parameter :: pi = acos(-1.0_dp)
+    !> MJ for 10^20 particles of 1 keV, charge [C] of 10^20 ions
+    real(dp), parameter :: unit_energy = elementary*1.0e17_dp, unit_charge = elementary*1.0e20_dp
+    !> Slowing-down time (6) [s] of ions of 1 u at 10^20 m^-3, 1 keV and a logarithm of 1
+    real(dp), parameter :: unit_time = 3*(2*pi)**1.5_dp*eps0**2*dalton &
+        *(1.0e3_dp*elementary)**1.5_dp/(sqrt(electron)*elementary**4*1.0e20_dp)
+
+    !> Inputs of the derivatives: logarithms of factors of the density and of the temperature, Zeff,
+    !> logarithms of the energy of the beam and of a factor of the stopping cross section
+    integer, parameter, public :: beam_inputs = 5
+    !> Outputs in every shell: births [10^20/s], power to electrons and ions [MW], parallel and
+    !> perpendicular pressure times the volume [MJ], fast ions [10^20], current of the fast ions
+    !> and with the electrons [A], torque [N m]
+    integer, parameter, public :: BEAM_BIRTH = 1, BEAM_ELECTRONS = 2, BEAM_IONS = 3, &
+        BEAM_PARALLEL = 4, BEAM_PERPENDICULAR = 5, BEAM_FAST = 6, BEAM_UNSHIELDED = 7, &
+        BEAM_CURRENT = 8, BEAM_TORQUE = 9, BEAM_QUANTITIES = 9
+
+    !> Gaussian beam of hydrogen atoms (line_bundle) with the shares of the power in the energies E,
+    !> E/2 and E/3
+    type :: beam_t
+        real(dp) :: energy = 0, mass = 2.014_dp, power = 0
+        real(dp) :: share(3) = [1.0_dp, 0.0_dp, 0.0_dp]
+        real(dp) :: position(3) = 0, direction(3) = [1.0_dp, 0.0_dp, 0.0_dp]
+        real(dp) :: radius = 0, focus = 0
+        integer :: rings = 1, spokes = 1
+    end type beam_t
+
+    !> Hydrogen ions of the mass ion and one impurity, that of stopping
+    type, extends(line_plasma_t) :: beam_plasma_t
+        real(dp) :: zeff = 1, ion = 2.014_dp
+        type(beam_stopping_t) :: stopping
+    end type beam_plasma_t
+
+    !> Equal shells of the label rho, the root of the toroidal flux
+    type, extends(flux_space_t) :: beam_space_t
+        real(dp) :: unit = 1 !! field [T] of the chart
+        real(dp), allocatable :: volume(:), flux(:) !! flux [T m^2] along phi through the shell
+        type(bootstrap_surface_t), allocatable :: surface(:) !! at the centres of the shells
+    end type beam_space_t
+
+    !> A line inside the plasma at an odd number of equidistant points
+    type :: beam_line_t
+        real(dp) :: weight = 0, step = 0, lever = 0 !! radius of tangency, positive along phi
+        logical :: inside = .false.
+        real(dp), allocatable :: label(:), pitch(:), field(:) !! pitch: v . B/(v B)
+    end type beam_line_t
+
+    type :: beam_slowing_t
+        !> Slowing-down time [s], speed over the critical speed, pitch-angle scattering (9), share of
+        !> the energy to the ions (10), life over tau, moments (11) and (12)
+        real(dp) :: tau = 0, x = 0, kappa = 0, share = 0, rest = 0, flow = 0, skew = 0
+        real(dp), dimension(beam_inputs) :: dtau = 0, dx = 0, dkappa = 0, dshare = 0, drest = 0, &
+            dflow = 0, dskew = 0
+    end type beam_slowing_t
+
+    type :: beam_result_t
+        !> Shares of the power that cross the plasma and that miss it
+        real(dp) :: shine = 0, missed = 0
+        real(dp) :: dshine(beam_inputs) = 0
+        !> Share of the ions born on trapped orbits, current [A] without them, mean of v . B/(v B)
+        real(dp) :: trapped = 0, passing = 0, pitch = 0
+        !> Power [MW] of 3 T/2 per ion, which the ions keep and the powers contain
+        real(dp) :: thermal = 0
+        real(dp), allocatable :: shell(:, :), derivative(:, :, :) !! (output, shell, input)
+    end type beam_result_t
+contains
+    elemental real(dp) function beam_speed(energy, mass)
+        !! [m/s] at the energy [keV] and mass [u]
+        real(dp), intent(in) :: energy, mass
+        beam_speed = sqrt(2.0e3_dp*elementary*energy/(mass*dalton))
+    end function beam_speed
+
+    subroutine beam_space_build(eq, nfp, unit, shells, space, status, axisymmetric)
+        !! eq has to outlive space, its label is the root of the toroidal flux.
+        class(flux_equilibrium_t), intent(in), target :: eq
+        integer, intent(in) :: nfp, shells
+        real(dp), intent(in) :: unit
+        type(beam_space_t), intent(out) :: space
+        integer, intent(out) :: status
+        logical, intent(in), optional :: axisymmetric
+        type(flux_point_t) :: p
+        integer :: k
+        if (present(axisymmetric)) space%axisymmetric = axisymmetric
+        call flux_label_build(eq, nfp, space%label, space%axisymmetric)
+        space%unit = unit
+        space%volume = shell_volumes(eq, nfp, [(k/real(shells, dp), k=0, shells)])
+        call bootstrap_chart_surfaces(eq, nfp, unit, [((k - 0.5_dp)/shells, k=1, shells)], 64, &
+            merge(1, 32, space%axisymmetric), space%surface, status)
+        if (status /= 0) return
+        call eq%evaluate(0.5_dp, 0.0_dp, 0.0_dp, p)
+        associate (b => flux_field(p))
+            space%flux = sign(2*pi, unit*(p%x(1)*b(2) - p%x(2)*b(1)))*abs(space%surface%psi_s) &
+                *[((2*k - 1)/real(shells, dp)**2, k=1, shells)]
+        end associate
+    end subroutine beam_space_build
+
+    subroutine beam_lines(space, beam, n, lines)
+        !! The lines of the beam with 2 n + 1 points each
+        type(beam_space_t), intent(in) :: space
+        type(beam_t), intent(in) :: beam
+        integer, intent(in) :: n
+        type(beam_line_t), allocatable, intent(out) :: lines(:)
+        real(dp), allocatable :: weight(:), x0(:, :), d0(:, :)
+        real(dp) :: along(3), enter, leave, x(3), u(3), b(3), miss
+        type(flux_point_t) :: p
+        integer :: i, k, status
+        call line_bundle(beam%position, beam%direction, beam%radius, beam%focus, beam%rings, &
+            beam%spokes, weight, x0, d0)
+        allocate (lines(size(weight)))
+        !$omp parallel do default(none) schedule(dynamic) shared(space, n, lines, weight, x0, d0) &
+        !$omp private(along, enter, leave, x, u, b, miss, p, i, status)
+        do k = 1, size(lines)
+            lines(k)%weight = weight(k)
+            call space%chord(x0(:, k), x0(:, k) + d0(:, k), along, enter, leave, status)
+            if (status /= 0) cycle
+            associate (o => lines(k))
+                o%inside = .true.
+                o%step = (leave - enter)/(2*n)
+                o%lever = x0(1, k)*along(2) - x0(2, k)*along(1)
+                allocate (o%label(0:2*n), o%pitch(0:2*n), o%field(0:2*n))
+                do i = 0, 2*n
+                    x = x0(:, k) + (enter + i*o%step)*along
+                    call space%find(x, u, p, miss)
+                    b = space%unit*flux_field(p)
+                    o%label(i) = u(1); o%field(i) = norm2(b)
+                    o%pitch(i) = dot_product(b, along)/o%field(i)
+                end do
+            end associate
+        end do
+        !$omp end parallel do
+    end subroutine beam_lines
+
+    pure subroutine beam_slow(plasma, energy, mass, n, t, slow)
+        !! (6) to (12) for ions born at the energy
+        type(beam_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: energy, mass, n, t
+        type(beam_slowing_t), intent(out) :: slow
+        integer, parameter :: nodes = 24
+        real(dp), parameter :: dn(beam_inputs) = [1, 0, 0, 0, 0], dt(beam_inputs) = [0, 1, 0, 0, 0]
+        real(dp), parameter :: dz(beam_inputs) = [0, 0, 1, 0, 0], de(beam_inputs) = [0, 0, 0, 1, 0]
+        real(dp) :: y(nodes), w(nodes), z, me, a, b
+        real(dp), dimension(beam_inputs) :: le, li, lz, dle, dli, dlz, da, db
+        integer :: i
+        z = plasma%stopping%charge; me = electron/dalton
+        associate (n1 => n*1.0e20_dp, t1 => t*1.0e3_dp, e1 => energy*1.0e3_dp)
+            call coulomb_electron(n1, t1, le, n1*dn, t1*dt, dle)
+            call coulomb_fast(n1, t1, e1, mass, 1.0_dp, plasma%ion, li, n1*dn, t1*dt, e1*de, dli)
+            call coulomb_fast(n1, t1, e1, mass, z, 2*z, lz, n1*dn, t1*dt, e1*de, dlz)
+        end associate
+        call beam_slowing(n, t, plasma%zeff, energy, mass, plasma%ion, z, le(1), li(1), lz(1), me, &
+            unit_time, slow%tau, slow%x, slow%kappa)
+        call beam_slowing_jvp(n, t, plasma%zeff, energy, mass, plasma%ion, z, le(1), li(1), lz(1), me, &
+            unit_time, n*dn, t*dt, dz, energy*de, 0.0_dp, 0.0_dp, 0.0_dp, dle, dli, dlz, &
+            0.0_dp, 0.0_dp, slow%dtau, slow%dx, slow%dkappa)
+        call beam_partition(slow%x, slow%share, slow%rest)
+        call beam_partition_jvp(slow%x, slow%dx, slow%dshare, slow%drest)
+        call gauss_legendre(nodes, y, w)
+        do i = 1, nodes
+            y(i) = (1 + y(i))/2
+            call beam_moments(y(i), slow%x, slow%kappa, a, b)
+            call beam_moments_jvp(y(i), slow%x, slow%kappa, 0.0_dp, slow%dx, slow%dkappa, da, db)
+            slow%flow = slow%flow + w(i)/2*a; slow%skew = slow%skew + w(i)/2*b
+            slow%dflow = slow%dflow + w(i)/2*da; slow%dskew = slow%dskew + w(i)/2*db
+        end do
+    end subroutine beam_slow
+
+    subroutine beam_heat(space, lines, beam, plasma, result)
+        type(beam_space_t), intent(in) :: space
+        type(beam_line_t), intent(in) :: lines(:)
+        type(beam_t), intent(in) :: beam
+        type(beam_plasma_t), intent(in) :: plasma
+        type(beam_result_t), intent(out) :: result
+        !> Births, their sums of the pitch, of its second Legendre polynomial, of the pitch on
+        !> passing orbits, of the lever arm, and the births on trapped orbits
+        integer, parameter :: moments = 6
+        real(dp) :: born(moments, size(space%volume), 0:beam_inputs)
+        real(dp) :: left(0:beam_inputs), rate, energy, share, atoms(3)
+        integer :: j, k
+        allocate (result%shell(BEAM_QUANTITIES, size(space%volume)), source=0.0_dp)
+        allocate (result%derivative(BEAM_QUANTITIES, size(space%volume), beam_inputs), &
+            source=0.0_dp)
+        do k = 1, size(lines)
+            if (.not. lines(k)%inside) result%missed = result%missed + lines(k)%weight
+        end do
+        atoms = 0
+        do j = 1, 3
+            if (.not. beam%share(j) > 0) cycle
+            energy = beam%energy/j; share = beam%share(j)
+            born = 0; left = 0
+            !$omp parallel do default(none) shared(space, lines, beam, plasma, energy) &
+            !$omp reduction(+:born, left)
+            do k = 1, size(lines)
+                if (lines(k)%inside .and. lines(k)%weight > 0) &
+                    call attenuate(space, lines(k), plasma, energy, beam%mass, born, left)
+            end do
+            !$omp end parallel do
+            result%shine = result%shine + share*left(0)
+            result%dshine = result%dshine + share*left(1:)
+            rate = beam%power*share/(energy*unit_energy)
+            born = rate*born
+            atoms = atoms + sum(born([1, 2, 6], :, 0), 2)
+            ! The power is given and the rate falls with the energy
+            born(:, :, 4) = born(:, :, 4) - born(:, :, 0)
+            do k = 1, size(space%volume)
+                call relax(space, k, plasma, energy, beam%mass, born(:, k, :), &
+                    result%shell(:, k), result%derivative(:, k, :), result%passing, &
+                    result%thermal)
+            end do
+        end do
+        if (.not. atoms(1) > 0) return
+        result%pitch = atoms(2)/atoms(1); result%trapped = atoms(3)/atoms(1)
+    end subroutine beam_heat
+
+    pure subroutine attenuate(space, line, plasma, energy, mass, born, through)
+        !! (1), (4), (5): adds the births of a beam of one atom, and what crosses the plasma, with
+        !! their derivatives
+        type(beam_space_t), intent(in) :: space
+        type(beam_line_t), intent(in) :: line
+        type(beam_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: energy, mass
+        real(dp), intent(inout) :: born(:, :, 0:), through(0:)
+        real(dp) :: rate(0:ubound(line%label, 1), 0:beam_inputs)
+        real(dp) :: depth(0:ubound(line%label, 1), 0:beam_inputs)
+        real(dp) :: atoms(0:ubound(line%label, 1), 0:beam_inputs)
+        real(dp) :: left(0:ubound(line%label, 1)), value(0:ubound(line%label, 1), size(born, 1))
+        real(dp) :: n, t, sigma, d(4), shells(size(born, 2)), lost
+        integer :: i, k, m, last, s
+        last = ubound(line%label, 1); s = size(born, 2)
+        do i = 0, last
+            call plasma%at(line%label(i), n, t)
+            call beam_cross_section(plasma%stopping, energy/mass, n, t, plasma%zeff, sigma, d)
+            rate(i, 0) = n*sigma
+            rate(i, 1:) = n*[sigma + d(2), d(3), d(4), d(1), sigma]
+            associate (xi => line%pitch(i), &
+                top => space%surface(min(s, 1 + int(line%label(i)*s)))%top)
+                value(i, :) = [1.0_dp, xi, 1.5_dp*xi**2 - 0.5_dp, xi, line%lever, 0.0_dp]
+                if (xi**2 < 1 - line%field(i)/top) value(i, [4, 6]) = [0.0_dp, 1.0_dp]
+            end associate
+        end do
+        do k = 0, beam_inputs
+            call line_integral(rate(:, k), line%step, depth(:, k))
+        end do
+        atoms(:, 0) = line%weight*exp(-depth(:, 0))
+        do k = 1, beam_inputs
+            atoms(:, k) = -atoms(:, 0)*depth(:, k)
+        end do
+        do k = 0, beam_inputs
+            do m = 1, size(born, 1)
+                left(0) = 0
+                do i = 1, last
+                    left(i) = left(i - 1) - (atoms(i - 1, k) - atoms(i, k)) &
+                        *(value(i - 1, m) + value(i, m))/2
+                end do
+                call line_spread(line%label, left, shells, lost)
+                born(m, :, k) = born(m, :, k) + shells
+            end do
+            through(k) = through(k) + atoms(last, k)
+        end do
+    end subroutine attenuate
+
+    pure subroutine relax(space, k, plasma, energy, mass, born, shell, derivative, &
+            passing, thermal)
+        !! (13) to (18): adds the outputs of the births in the shell k
+        type(beam_space_t), intent(in) :: space
+        integer, intent(in) :: k
+        type(beam_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: energy, mass, born(:, 0:)
+        real(dp), intent(inout) :: shell(:), derivative(:, :), passing, thermal
+        type(beam_slowing_t) :: slow
+        real(dp) :: n, t, nue, qr, l31, shield, root, v, e, area, momentum, out(6)
+        real(dp), dimension(beam_inputs) :: le, dnue, dle, dl31, dshield, dv, de
+        real(dp) :: dout(6, beam_inputs)
+        call plasma%at((k - 0.5_dp)/size(space%volume), n, t)
+        call beam_slow(plasma, energy, mass, n, t, slow)
+        associate (z => plasma%zeff, ft => space%surface(k)%trapped)
+            call bootstrap_collisionality(space%surface(k), 0.0_dp, n*1.0e20_dp, t*1.0e3_dp, z, &
+                nue, qr)
+            call coulomb_electron(n*1.0e20_dp, t*1.0e3_dp, le, n*1.0e20_dp*[1, 0, 0, 0, 0], &
+                t*1.0e3_dp*[0, 1, 0, 0, 0], dle)
+            dnue = nue*([1.0_dp, -2.0_dp, 1/z, 0.0_dp, 0.0_dp] + dle/le)
+            root = sqrt(max(z - 1, 0.0_dp))
+            call bootstrap_l31(ft, nue, z, root, l31)
+            ! The slope of the root at Zeff = 1 has no limit and is left out there
+            call bootstrap_l31_jvp(ft, nue, z, root, 0.0_dp, dnue, [0, 0, 1, 0, 0]*1.0_dp, &
+                merge(1/(2*max(root, 1.0e-6_dp)), 0.0_dp, root > 1.0e-6_dp)*[0, 0, 1, 0, 0], dl31)
+            call beam_shield(1.0_dp, z, l31, shield)
+            call beam_shield_jvp(1.0_dp, z, l31, 0.0_dp, [0, 0, 1, 0, 0]*1.0_dp, dl31, dshield)
+        end associate
+        v = beam_speed(energy, mass); dv = v/2*[0, 0, 0, 1, 0]
+        e = energy*unit_energy; de = e*[0, 0, 0, 1, 0]
+        call beam_outputs(born(1, 0), born(2, 0), born(3, 0), e, slow%tau, slow%share, &
+            slow%flow, slow%skew, v, unit_charge, shield, out(1), out(2), out(3), out(4), out(5), &
+            out(6))
+        call beam_outputs_jvp(born(1, 0), born(2, 0), born(3, 0), e, slow%tau, slow%share, &
+            slow%flow, slow%skew, v, unit_charge, shield, born(1, 1:), born(2, 1:), born(3, 1:), &
+            de, slow%dtau, slow%dshare, slow%dflow, slow%dskew, dv, 0.0_dp, dshield, dout(1, :), &
+            dout(2, :), dout(3, :), dout(4, :), dout(5, :), dout(6, :))
+        ! Current through the poloidal plane: <j . B>/<B^2>^(1/2) times flux over volume
+        area = space%flux(k)/(space%volume(k)*sqrt(space%surface(k)%b2))
+        momentum = mass*dalton*1.0e20_dp*v
+        passing = passing + area*shield*unit_charge*v*slow%tau*slow%flow*born(4, 0)
+        thermal = thermal + 1.5_dp*t*unit_energy*born(1, 0)
+        shell = shell + [born(1, 0), out(1:4), born(1, 0)*slow%tau*slow%rest, area*out(5:6), &
+            momentum*born(5, 0)]
+        derivative(BEAM_BIRTH, :) = derivative(BEAM_BIRTH, :) + born(1, 1:)
+        derivative(BEAM_ELECTRONS:BEAM_PERPENDICULAR, :) = &
+            derivative(BEAM_ELECTRONS:BEAM_PERPENDICULAR, :) + dout(1:4, :)
+        derivative(BEAM_FAST, :) = derivative(BEAM_FAST, :) + born(1, 1:)*slow%tau*slow%rest &
+            + born(1, 0)*(slow%dtau*slow%rest + slow%tau*slow%drest)
+        derivative(BEAM_UNSHIELDED:BEAM_CURRENT, :) = &
+            derivative(BEAM_UNSHIELDED:BEAM_CURRENT, :) + area*dout(5:6, :)
+        derivative(BEAM_TORQUE, :) = derivative(BEAM_TORQUE, :) + momentum*(born(5, 1:) &
+            + born(5, 0)*[0.0_dp, 0.0_dp, 0.0_dp, 0.5_dp, 0.0_dp])
+    end subroutine relax
+end module milca_neutral_beam

@@ -1,0 +1,148 @@
+!> Deposition of a neutral beam in a nested equilibrium, power to electrons and ions, pressure,
+!! driven current and torque of its fast ions (docs/neutral-beams.md).
+!! Usage: neutral_beam INPUT, with INPUT a namelist &injection (doc/user/mhd/neutral-beams.md,
+!! examples/neutral-beams).
+program neutral_beam
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use milca_beam_stopping, only: beam_stopping_build
+    use milca_flux_line, only: line_direction
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_neutral_beam
+    implicit none
+    real(dp), parameter :: degree = acos(-1.0_dp)/180
+    !> Accuracy of the stopping cross section, 10 to 15 % (Janev et al., Nucl. Fusion 29, 2125
+    !> (1989), for the same data)
+    real(dp), parameter :: stopping_error = 0.15_dp
+    integer, parameter :: most = 1000, listed = 8
+    character(15), parameter :: name(listed) = [character(15) :: 'shine-through', 'to electrons', &
+        'to ions', 'fast ions', 'their energy', 'unshielded', 'driven current', 'torque']
+    character(8), parameter :: unit(listed) = [character(8) :: 'of 1', 'MW', 'MW', '1e20', 'MJ', &
+        'kA', 'kA', 'N m']
+    character(1024) :: equilibrium = ''
+    ! Energy [keV], mass number, power [MW] and its shares at E, E/2 and E/3
+    real(dp) :: energy = 0, mass = 2, power = 1, shares(3) = [1.0_dp, 0.0_dp, 0.0_dp]
+    ! Launcher R [m], phi [deg], Z [m], angles [deg] and shape [m] of the beam as in ec_heating
+    real(dp) :: launcher(3) = 0, toroidal_angle = 0, poloidal_angle = 0, radius = 0, focus = 0
+    integer :: rings = 3, spokes = 8
+    ! n_e [m^-3] and T_e [eV] at equidistant rho from 0 to 1, Zeff, charge of the impurity, mass
+    ! number of the hydrogen ions
+    real(dp) :: density(most) = -1, temperature(most) = -1, zeff = 1.5_dp, ion_mass = 2
+    integer :: impurity = 6
+    ! Relative errors of density, temperature and energy, error of Zeff
+    real(dp) :: density_error = 0, temperature_error = 0, energy_error = 0, zeff_error = 0
+    integer :: shells = 20, points = 100
+    namelist /injection/ equilibrium, energy, mass, power, shares, launcher, toroidal_angle, &
+        poloidal_angle, radius, focus, rings, spokes, density, temperature, zeff, ion_mass, &
+        impurity, density_error, temperature_error, energy_error, zeff_error, shells, points
+    type(vmec_flux_t), target :: source
+    type(beam_space_t) :: space
+    type(beam_t) :: beam
+    type(beam_plasma_t) :: plasma
+    type(beam_line_t), allocatable :: lines(:)
+    type(beam_result_t) :: result, coarse
+    real(dp) :: values(listed), numerical(listed), input(listed), model(listed)
+    real(dp) :: slopes(listed, beam_inputs), lower(listed), errors(beam_inputs)
+    character(1024) :: arg, reason
+    logical :: axisymmetric
+    integer :: io, status, i, n
+    if (command_argument_count() /= 1) call fail('usage: neutral_beam INPUT')
+    call get_command_argument(1, arg)
+    open (newunit=io, file=trim(arg), status='old', action='read', iostat=status)
+    if (status /= 0) call fail('cannot open '//trim(arg))
+    read (io, nml=injection, iostat=status, iomsg=reason)
+    if (status /= 0) call fail('namelist injection: '//trim(reason))
+    close (io)
+    n = count(density >= 0)
+    if (n < 2 .or. count(temperature >= 0) /= n) &
+        call fail('density and temperature need the same number of at least two values')
+    if (.not. (energy > 0 .and. mass > 0 .and. power > 0 .and. min(rings, spokes) > 0)) &
+        call fail('energy, mass, power, rings and spokes must be positive')
+    if (abs(sum(shares) - 1) > 1.0e-3_dp .or. any(shares < 0)) call fail('shares must add up to 1')
+    if (shells < 2 .or. points < 4) call fail('shells or points too small')
+    call beam_stopping_build(ion_mass, impurity, plasma%stopping, status)
+    if (status /= 0) call fail('ion_mass or impurity without a cross section')
+    if (zeff < 1 .or. zeff > plasma%stopping%largest) call fail('zeff out of range')
+    if (energy/mass/3 < 10 .and. shares(3) > 0 .or. energy/mass < 10 .or. energy/mass > 1.0e4_dp) &
+        print '(a)', '# energy per mass number outside 10 to 10^4 keV, the range of the cross section'
+    call vmec_flux_read(trim(equilibrium), 1.0_dp, source, status, reason)
+    if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
+    axisymmetric = all(abs(source%state%xn) < 0.5_dp)
+    plasma%rho = [(i/real(n - 1, dp), i=0, n - 1)]
+    ! 1 eV keeps the logarithms finite at a cold edge
+    plasma%density = max(density(:n), 1.0e10_dp)/1.0e20_dp
+    plasma%temperature = max(temperature(:n), 1.0_dp)/1.0e3_dp
+    plasma%zeff = zeff; plasma%ion = ion_mass
+    beam = beam_t(energy, mass, power, shares/sum(shares), &
+        [launcher(1)*cos(launcher(2)*degree), launcher(1)*sin(launcher(2)*degree), launcher(3)], &
+        line_direction(launcher(2)*degree, toroidal_angle*degree, poloidal_angle*degree), radius, &
+        focus, rings, spokes)
+    call beam_space_build(source, merge(1, source%state%nfp, axisymmetric), source%b0, shells, &
+        space, status, axisymmetric)
+    if (status /= 0) call fail('surface averages')
+    call beam_lines(space, beam, points/2, lines)
+    call beam_heat(space, lines, beam, plasma, result)
+    beam%rings = max(rings - 1, 1)
+    call beam_lines(space, beam, max(points/4, 2), lines)
+    call beam_heat(space, lines, beam, plasma, coarse)
+    if (result%missed >= 1) call fail('the beam misses the plasma')
+    if (result%missed > 0) print '(a, f7.4)', '# share of the power that misses the plasma', &
+        result%missed
+    call summary(result, values, slopes)
+    call summary(coarse, numerical)
+    numerical = abs(values - numerical)
+    errors = [density_error, temperature_error, zeff_error, energy_error, 0.0_dp]
+    input = norm2(slopes*spread(errors, 1, listed), 2)
+    ! Stopping, energy that the ions keep, ions born on trapped orbits
+    lower = 0; lower(2) = result%thermal; lower(5) = values(5)*result%thermal &
+        /max(values(2) + values(3), tiny(1.0_dp))
+    lower(6) = (1 - result%passing/sign(max(abs(sum(result%shell(BEAM_CURRENT, :))), &
+        tiny(1.0_dp)), sum(result%shell(BEAM_CURRENT, :))))*values(6)
+    lower(7) = values(7) - result%passing/1.0e3_dp
+    model = hypot(slopes(:, 5)*stopping_error, lower)
+    print '(a)', '#                              value   numerical       input       model'
+    do i = 1, merge(listed, listed - 1, axisymmetric)
+        print '(a, a8, es14.4, 3es12.2)', name(i), unit(i), values(i), numerical(i), input(i), &
+            model(i)
+    end do
+    print '(a, 2f8.4)', '# mean pitch v.B/(v B) of the births, share of them on trapped orbits', &
+        result%pitch, result%trapped
+    print '(a)', '# left out: orbits, prompt losses and charge exchange of the fast ions'
+    print '(a)', '#    rho  births [1/(m^3 s)] electrons [W/m^3] ions [W/m^3]  p_par [Pa]'// &
+        '   p_perp [Pa]  current [A/m^2] torque [N/m^2]'
+    do i = 1, shells
+        associate (o => result%shell(:, i), v => space%volume(i))
+            print '(f8.4, 7es15.5)', (i - 0.5_dp)/shells, o(BEAM_BIRTH)*1.0e20_dp/v, &
+                o(BEAM_ELECTRONS:BEAM_IONS)*1.0e6_dp/v, &
+                o(BEAM_PARALLEL:BEAM_PERPENDICULAR)*1.0e6_dp/v, &
+                o(BEAM_CURRENT)*sqrt(space%surface(i)%b2)/space%flux(i), &
+                merge(o(BEAM_TORQUE)/v, 0.0_dp, axisymmetric)
+        end associate
+    end do
+contains
+    subroutine summary(r, v, d)
+        type(beam_result_t), intent(in) :: r
+        real(dp), intent(out) :: v(listed)
+        real(dp), intent(out), optional :: d(listed, beam_inputs)
+        integer :: k
+        v = totals(r%shell); v(1) = r%shine
+        if (.not. present(d)) return
+        do k = 1, beam_inputs
+            d(:, k) = totals(r%derivative(:, :, k)); d(1, k) = r%dshine(k)
+        end do
+    end subroutine summary
+
+    pure function totals(s) result(v)
+        real(dp), intent(in) :: s(:, :)
+        real(dp) :: v(listed), t(BEAM_QUANTITIES)
+        t = sum(s, 2)
+        v = [0.0_dp, t(BEAM_ELECTRONS), t(BEAM_IONS), t(BEAM_FAST), t(BEAM_PARALLEL)/2 &
+            + t(BEAM_PERPENDICULAR), t(BEAM_UNSHIELDED)/1.0e3_dp, t(BEAM_CURRENT)/1.0e3_dp, &
+            t(BEAM_TORQUE)]
+    end function totals
+
+    subroutine fail(message)
+        character(*), intent(in) :: message
+        write (error_unit, '(a)') 'neutral_beam: '//message
+        error stop 1
+    end subroutine fail
+end program neutral_beam
