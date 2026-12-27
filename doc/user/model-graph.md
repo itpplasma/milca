@@ -13,6 +13,11 @@ validity. The derivations behind the arrows are in the
 flowchart TB
     classDef spec fill:#ffffff,stroke:#999999,stroke-width:2px,stroke-dasharray:2 4
 
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef high fill:#cfe8d5,stroke:#2e7d4f,color:#111111
+    classDef medium fill:#fbeec2,stroke:#a67c00,color:#111111
+    classDef low fill:#f6cfc4,stroke:#b5452c,color:#111111
+
     TOE["unified theories (speculative): strings and M-theory,<br/>loop quantum gravity, asymptotic safety, causal sets"]:::spec
     GUT["grand unification and beyond the Standard Model<br/>(speculative): SU(5), SO(10), supersymmetry, axions"]:::spec
     QGR["semiclassical gravity: quantum fields in curved<br/>spacetime, Hawking radiation, Schwinger pairs"]
@@ -139,7 +144,15 @@ flowchart TB
     FORM --> DIM
     DIM --> TRIV
     TEQ --> TRIV
+
+    class QCD,QED,NUC,GR,PN,COLL,LIN high
+    class QGP,MOND,GK,NEO,GF,MF,MHD,EQ2,TR,RPT,SUR,AN,ZD medium
+    class BA,EQ3,EDGE low
 ```
+
+Colour: confidence that the model describes experiments, green high, yellow medium, red low, white open or without
+measurement. A box with several models has the colour of the weakest one that is graded. Exceptions, grades and
+sources are in [confidence in the physics models](https://github.com/itpplasma/milca/blob/main/docs/model-confidence.md).
 
 Dotted grey: speculative theory without experimental confirmation, used only
 through tractable limits. A dotted arrow supplies rates, sources or an
