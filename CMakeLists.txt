@@ -63,10 +63,10 @@ endif()
 set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
-set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "436fbab7e81e998e48dea03d76c6074c3c43202a")
-set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
-set(MILCA_FORTOPT_REVISION "310521e84986dbed94552a8920ff442e2803b564")
+set(MILCA_FORTPLOT_REVISION "e29495c91193ceca8a37ea22f443a68a30e103b9")
+set(MILCA_FORTNUM_REVISION "3ca42bfff96c50ee81cd7db2a7724cedd3568be5")
+set(MILCA_FORTIO_REVISION 26889d0c1b6c54c99e2d6d8e7f9f38c3e490c316)
+set(MILCA_FORTOPT_REVISION "5472f26953e832a869834a6dc8a3ab8728cbc3a6")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
@@ -112,7 +112,7 @@ target_link_libraries(milca_ode PUBLIC fortnum)
 # MAKEGRID coils reader with circuit groups (itpplasma/libneo#469) and the ten-column
 # Boozer .bc reader (itpplasma/libneo#509) and the measurement of islands shared with
 # TIAGO, from libneo main. Only these modules are compiled; libneo itself is not configured.
-set(MILCA_LIBNEO_REVISION "3c71bc4f690ea46aa1ea3fe2067a3056cb234e2d")
+set(MILCA_LIBNEO_REVISION "bab283be225aa20b75fae0c957c07c6caf56f762")
 # SOURCE_SUBDIR names a directory without CMakeLists.txt, so MakeAvailable only
 # populates; unlike a direct FetchContent_Populate it honours dependency
 # providers and FETCHCONTENT_SOURCE_DIR_LIBNEO in disconnected builds.
@@ -452,7 +452,7 @@ target_link_libraries(milca_core PUBLIC fortnum_lapack77)
 # expression-valued facade #185, batched shape-derivative directions #186,
 # period derivative in the shape tangents #187, polar geometry cached #188,
 # second shape derivatives and transposed shape products #189).
-set(MILCA_FORTFEM_REVISION "0b80904c7bd3214e03d29a0b6b70bd39d53e500b")
+set(MILCA_FORTFEM_REVISION "ec09a2a98bc21d8d575a141a02bb572361e9b17f")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
@@ -661,7 +661,7 @@ if(MILCA_ENABLE_CUDA_GS_SOLVE)
     enable_language(CUDA)
     set(FORTSPARSE_ENABLE_NATIVE_CUDA ON CACHE BOOL "" FORCE)
 endif()
-set(MILCA_FORTSPARSE_REVISION "a5bf876dcd48129bd204b54bd76999724cde8466")
+set(MILCA_FORTSPARSE_REVISION "512c04987c2cf03b3bb21e07954a5780ce3354c3")
 set(FORTSPARSE_ENABLE_SUPERLU OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_UMFPACK_IPC OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_MUMPS OFF CACHE BOOL "" FORCE)
@@ -2127,7 +2127,7 @@ if(MILCA_CHECK_LEAN)
         TIMEOUT 300 PROCESSORS 2)
 endif()
 set(MILCA_FORTSYM_BUILD "" CACHE PATH "Optional FortSym build tree for regeneration")
-set(MILCA_FORTSYM_REVISION "5f064a5959c88f6c9b88b6df8349a4a58e4b62ac")
+set(MILCA_FORTSYM_REVISION "cd4f7bb47e69a794da926ac9f03930efa9e49581")
 if(MILCA_FORTSYM_BUILD)
     file(STRINGS "${MILCA_FORTSYM_BUILD}/CMakeCache.txt" fortsym_source
         REGEX "^CMAKE_HOME_DIRECTORY:INTERNAL=")

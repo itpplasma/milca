@@ -2,7 +2,7 @@
 ! Radial integrands of the Rosenbluth potentials for the l=0 (Maxwellian)
 ! and l=1 (distortion, linear in q) parts. lo: s<v, hi: s>v.
 ! Potential H=int f/|v-v'|, G=int f|v-v'|; d=k-th v-derivative.
-! FortSym revision: 5f064a5959c88f6c9b88b6df8349a4a58e4b62ac
+! FortSym revision: cd4f7bb47e69a794da926ac9f03930efa9e49581
 module milca_homma_leaves
 use, intrinsic :: iso_fortran_env, only: dp => real64
 implicit none
