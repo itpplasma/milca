@@ -54,10 +54,12 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/isla
 | `margin` | poloidal harmonics on both sides of the resonant ones | 5 |
 | `boozer` | largest m and n/N_P of the Boozer angles, n = 0 for a tokamak | 24, 0 |
 | `density`, `electron_temperature`, `ion_temperature`, `effective_charge` | profiles as coefficients in s in m^-3 and eV for the bootstrap current, none without a density | |
-| `ion_mass` | in u. Ions keep the bootstrap current of islands narrower than about three of their banana orbits. 0 without this effect, as in fluid simulations | 2 |
+| `diffusivity`, `ion_mass` | in m²/s across the surfaces and in u. Switch on the [drift kinetics of the islands](https://github.com/itpplasma/milca/blob/main/docs/island-kinetics.md), minutes per resonance, which give the lost bootstrap current of narrow islands instead of `conduction` | 0, 2 |
 | `helicity` | M of a quasi-symmetric field strength \(B(\theta-MN_P\varphi)\) | 0 |
 | `conduction` | heat diffusivity across over along the field | 0 |
 | `cells`, `shell` | radial cells, width of the relaxed shells in rho | 16, 0.01 |
+
+With `diffusivity` the range contains islands that move with the electrons or the ions instead of the electric drift, and a second table gives the lost share of the bootstrap current over the width.
 
 Each line has the width in rho, its range and the width `seed` from which the island grows if it does not start by itself.
 The [rule](https://github.com/itpplasma/milca/blob/main/docs/resonance-range.md#saturated-island) agrees with simulations of cylinders, and of

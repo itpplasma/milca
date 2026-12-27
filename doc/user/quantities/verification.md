@@ -202,6 +202,7 @@ flowchart TB
         ideal_response["ideal response to external 3D fields"]
         resistive_mhd["nonlinear visco-resistive MHD"]
         kinetic_layer["kinetic resonant layer"]
+        island_kinetics["drift kinetics across an island"]
     end
     subgraph reduced["reduced models"]
         reduced_mhd["reduced MHD"]
@@ -222,10 +223,12 @@ flowchart TB
     linkStyle 5 stroke:#888888,stroke-width:3px
     tearing_exact ---|"0.3 %"| kinetic_layer
     linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    island_kinetics ---|"4.5 %"| island_width
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
     kinetic_layer ---|"1e-5"| reconnection_range
-    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
-    resistive_mhd ---|"1e-4"| reduced_mhd
     linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    resistive_mhd ---|"1e-4"| reduced_mhd
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -237,6 +240,7 @@ flowchart TB
 | tearing index of the cylinder and saturated island from the energy of the 3D equilibrium | energy of a small island, tearing index | \(w/a\) \(0.02\) to \(0.04\) | 0.9 %, accepted | 1.2 % | width of the relaxed shell, extrapolated. Cause: falls with the width of the shell | none | `island_width` `relaxed_layer_current` |
 | reduced MHD and saturated island from the energy of the 3D equilibrium | width of an island driven by bootstrap current | \(w/a\) \(0.04\) to \(0.1\) | 15 %, undecided | 16 % | pressure profile inside of the island | fitted bootstrap current | `island_width` |
 | tearing index of the cylinder and kinetic resonant layer | shielded field of an ideal plasma | \(\delta/r_s\) \(1.00\cdot10^{-3}\) to \(0.01\) | 0.3 %, verified | 0.4 % | width of the layer | none | `kinetic_layer_cylinder` `kinetic_layer_match` |
+| drift kinetics across an island and saturated island from the energy of the 3D equilibrium | bootstrap current lost in an island | \(\rho_\theta/w\) \(0.02\) | 4.5 %, accepted | 6.5 % | layer at the separatrix as wide as the ion orbits. Cause: falls from 14 % to 3 % while the orbits narrow from 0.1 to 0.01 half-widths | none | `dk_island_wide` |
 | kinetic resonant layer and range of reconnected fluxes | reconnected flux of three coupled surfaces | \(surfaces\) \(1\) to \(3\) | 1e-5, verified | 1e-5 | the range contains every layer | outer ideal region | `resonance_range` |
 | nonlinear visco-resistive MHD and reduced MHD | pressure change with sound waves and a source | \(S_0\) \(0.01\) to \(0.04\) | 1e-4, verified | 1e-4 | compression, order S_0 | none | `reduced_mhd_low_beta_limit` |
 
@@ -253,6 +257,7 @@ flowchart TB
         neoclassical_limits["banana, plateau and collisional limits"]
     end
     subgraph principles["first principles"]
+        island_kinetics["drift kinetics across an island"]
         collision_operator["Coulomb collision operator"]
         drift_kinetics_3d["drift kinetics in two angles"]
         drift_kinetics_2d["drift kinetics in one angle"]
@@ -268,32 +273,34 @@ flowchart TB
         fitted_neoclassical["fitted bootstrap current and conductivity"]
         closed_neoclassical["collisional laws of the profile solver"]
     end
-    collision_limits ---|"3e-11"| collision_operator
+    monoenergetic ---|"3e-5"| island_kinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
-    neoclassical_limits ---|"5e-6"| monoenergetic
+    collision_limits ---|"3e-11"| collision_operator
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
-    monoenergetic ---|"2e-14"| drift_kinetics_2d
+    neoclassical_limits ---|"5e-6"| monoenergetic
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
-    monoenergetic ---|"3e-9"| drift_kinetics_hp
+    monoenergetic ---|"2e-14"| drift_kinetics_2d
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    monoenergetic ---|"3e-9"| drift_kinetics_hp
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"1.0 %"| fitted_neoclassical
-    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
     drift_kinetics_2d ---|"8.9 %"| fitted_neoclassical
-    linkStyle 5 stroke:#b5452c,stroke-width:3px
-    drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
     linkStyle 6 stroke:#b5452c,stroke-width:3px
+    drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
+    linkStyle 7 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.5 %"| closed_neoclassical
-    linkStyle 7 stroke:#c99a00,stroke-width:3px
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
     ntv_finite_orbits ---|"1e-7"| ntv_thin_orbits
-    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
-    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 9 stroke:#2e7d4f,stroke-width:3px
-    collision_limits ---|"2e-4"| profile_solver
+    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 10 stroke:#2e7d4f,stroke-width:3px
-    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    collision_limits ---|"2e-4"| profile_solver
     linkStyle 11 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 12 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"14 %"| closed_neoclassical
-    linkStyle 12 stroke:#b5452c,stroke-width:3px
+    linkStyle 13 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -344,6 +351,7 @@ flowchart TB
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
+| drift kinetics at one energy and drift kinetics across an island | bootstrap coefficient without an island | \(\epsilon\) \(0.1\) | 3e-5, verified | 1e-4 | none, equal equations | pitch-angle scattering | `dk_island_frozen` |
 | collision integrals of Maxwellians, plasma dispersion and Coulomb collision operator | collision rates, friction, heat exchange | \(T_i/T_e\) \(0.7\) to \(1\) | 3e-11, verified | 1e-10 | none, equal equations | Coulomb logarithm | `dk_collop_rates` `dk_collop_exchange_pair` `dk_collop_fp_moments` |
 | banana, plateau and collisional limits and drift kinetics at one energy | radial diffusion and bootstrap coefficient | \(\nu_*\) \(1.00\cdot10^{-6}\) to \(1000\) | 5e-6, verified | 1e-5 | next order in the collision frequency | none | `dk_mono_banana` `dk_mono_plateau` `dk_mono_pfirsch_schlueter` `dk_mono_collisionless` |
 | drift kinetics at one energy and drift kinetics in one angle | coefficients of a quasi-helical field | \(\nu_*\) \(0.01\) to \(1\) | 2e-14, verified | 1e-10 | none, equal equations | Legendre polynomials | `dk_mono_quasisymmetric_3d` `ntv_surface_monoenergetic` |
@@ -764,6 +772,7 @@ flowchart TB
 | 3D equilibrium with islands | island with pressure gradient against an evolution |
 | height and width of the pedestal | not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements |
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |
+| drift kinetics across an island | islands as wide as ion orbits against an independent code |
 | gyrokinetics of a flux tube | nonlinear fluxes against the laws of the profile solver |
 | critical gradient from averages along field lines | stiffness is a fit to published runs, unchecked by an own nonlinear run |
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |

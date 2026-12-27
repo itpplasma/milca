@@ -1,0 +1,224 @@
+# Drift kinetics of magnetic islands
+
+Ions whose orbits are as wide as an island carry gradient and current across it. This decides how much bootstrap current a narrow island loses and which
+islands grow. `island_response` ([`dk_island.f90`](../src/continuum/dk_island.f90)) solves the drift-kinetic equation of ions and electrons around an island with collisions,
+diffusion and the potential of quasineutrality. `island_drive` ([`island_drive.f90`](../src/mhd/island_drive.f90)) gives the lost current on the surface of
+an equilibrium to the [balance of the island](resonance-range.md#saturated-island).
+
+## Equations
+
+**Field.** Boozer angles \(\theta,\varphi\), \(B=B(\psi,\eta)\) with \(\eta=\theta-N\varphi\), \(2\pi\psi\) the toroidal flux, \(\iota\) the rotational transform, \(G,I\) the
+covariant components of \(\mathbf B\). \(N=0\) is a tokamak, \(N\ne0\) a quasi-symmetric stellarator. The island has the angle
+\(\xi=m\theta-n\varphi\), the resonance \(\iota_s=n/m\), and the half-width \(w\) in a radius \(\rho\). With \(x=(\rho-\rho_s)/w\) and \(L=\iota'w/(\iota_s-N)\) its surfaces are
+
+$$
+\Omega=2x^2-\cos\xi. \tag{1}
+$$
+
+**Coordinates.** The canonical momentum of the symmetry, in half-widths, replaces \(x\) for a particle with speed \(Vv_t\), \(v_t=\sqrt{2T/M}\),
+\(\lambda=2\mu B_0/(MV^2v_t^2)\), \(b=B/B_0\), \(y=\sqrt{1-\lambda b}\), and direction \(\sigma=\pm1\) along the field:
+
+$$
+p=x-s,\qquad s=\sigma\hat\rho\,\frac{Vy}b, \tag{2}
+$$
+
+$$
+\hat\rho=\frac{Mv_t}{ZeB_0}\,\frac{G+NI}{(\iota_s-N)\,\psi'w}. \tag{3}
+$$
+
+\(\hat\rho\) is the poloidal gyroradius over the half-width, negative for electrons.
+
+**Slow motion.** \((\xi,p)\) are canonically conjugate up to a constant, so the action \(\oint P_\eta d\eta\) of the motion along \(\eta\) is the Hamiltonian of the slow motion. With
+\(\langle f\rangle=\oint f\,d\eta/2\pi\) over one orbit, per orbit
+
+$$
+\dot\xi=mL\,\partial_pS,\qquad \dot p=-mL\,\partial_\xi S, \tag{4}
+$$
+
+$$
+S=\sigma\Big\langle\tfrac{(p+s)^2}2-\tfrac{\cos\xi}4\Big\rangle+\frac{\hat\rho}{2L}\Big\langle\frac{\hat\Phi(p+s,\xi)+V^2\lambda\,\partial_xb\,(p+s)}{bVy}\Big\rangle,\qquad \hat\Phi=\frac{Ze\Phi}T. \tag{5}
+$$
+
+- First term: streaming along the perturbed field. Its surfaces are islands shifted by \(s\), the drift islands. For trapped particles the sum over \(\sigma\) removes \(\cos\xi\).
+- Second term: electric drift, which contains the rotation of the island, and magnetic drift.
+
+**Kinetic equation.** \(f=F(1-\hat\Phi)+Fg\), \(F\) the Maxwellian. With \(\nu\) the deflection rate per transit \(\tau=|G+\iota I|/(B_0|\iota-N|v_t)\), the diffusivity \(D\) across the surfaces and any
+\(\alpha(p,\xi,\lambda,\sigma)\)
+
+$$
+\int\!\alpha\,mL\{S,g\}+\Big\langle\frac{2\nu\lambda y}{b^2V}\,(\partial_\lambda-s'\partial_p)\alpha\,(\partial_\lambda-s'\partial_p)g\Big\rangle
++\Big\langle\frac{D\tau}{w^2}\frac{\partial_p\alpha\,\partial_pg}{bVy}\Big\rangle
+=\int\!\alpha\Big\langle\frac{2\nu_s\sigma u_s}b\Big\rangle, \tag{6}
+$$
+
+$$
+s'=\partial_\lambda s=-\frac{\sigma\hat\rho V}{2y}. \tag{7}
+$$
+
+- Pitch-angle scattering acts at a fixed position, which gives the derivatives in \(p\) and with them the neoclassical transport.
+- \(u_s\) is the flow, weighted with \(\nu_sV\), of the particles scattered at. Ions scatter at ions, electrons at electrons and ions. A rigid rotation \(g=p\) has the flow \(-\hat\rho/2b\) and no friction, which FortSym
+  proves for the generated terms:
+
+$$
+\partial_\lambda\Big\langle\frac{\lambda\hat\rho\sigma}{b^2}\Big\rangle=\Big\langle\frac{\hat\rho\sigma}{b^2}\Big\rangle. \tag{8}
+$$
+
+**Potential.** With the changes \(\delta n_{i,e}\) of the densities by \(g\) at fixed \(x\), averaged along the field, over their values far away,
+
+$$
+\frac{e\Phi}{T_e}\Big(1+\frac{ZT_e}{T_i}\Big)=\delta n_i-\delta n_e. \tag{9}
+$$
+
+**Far from the island.** \(g\to A(V)\,p+h(\lambda,\sigma)\) with
+
+$$
+A=\frac{n'}n+\frac{Ze\Phi'}T+\Big(V^2-\frac32\Big)\frac{T'}T. \tag{10}
+$$
+
+\(\Phi'\) is the electric field in the frame of the island. It sets the rotation: 0 for an island at rest where the electric drift vanishes, \(e\Phi'/T_e=p_e'/p_e\) for one that moves with the electrons, \(-(T_i/T_e)\,p_i'/p_i\) with the ions.
+
+**Lost current.** The current per flux of the island is that of the passing particles,
+
+$$
+I=\int\!dx\oint\!\frac{d\xi}{2\pi}\cos\xi\Big\langle\frac{j_\parallel}b\Big\rangle, \tag{11}
+$$
+
+$$
+R=\frac{I}{c\,j_0},\qquad c=-0.39626, \tag{12}
+$$
+
+\(j_0\) the current far away. \(c\) belongs to a wide island with \(j=0\) inside and the current \(j_0/(\oint\sqrt{2(\Omega+\cos\xi)}\,d\xi/2\pi\,\cdot\oint d\xi/2\pi\sqrt{2(\Omega+\cos\xi)})\)
+outside, and \(16|c|=6.340\) is \(C\) of the balance. \(R\) multiplies the bootstrap current there. It contains the polarisation current,
+the part of \(I\) that is not proportional to the gradients.
+
+## Dropped terms
+
+| Term | Reason |
+|---|---|
+| time to pass along \(\eta\) against that to pass the island | \(m\lvert L\rvert\ll1\). 0.1 to 0.4 in the tokamak below. `island_drive` stops at 0.5 and continues with \(1-R\propto1/w\) |
+| collisions within one orbit | \(\nu_*\ll1\), banana regime |
+| variation of \(\Phi\) along \(\eta\) | order \(\epsilon\) of \(\Phi\) |
+| energy scattering, friction between speeds beyond momentum | changes the ion flow coefficient 1.17 by order \(\epsilon^{1/2}\) |
+| gyroradius against \(w\) | \(\rho_i/w=\epsilon\hat\rho/q\) |
+| growth of the island, sound waves | the width changes on the resistive time |
+| force balance of the island around \(\varphi\) | it determines the rotation, which stays an input here |
+
+## Solution
+
+- Unknowns: 4 harmonics in \(\xi\), linear elements in \(p\) up to 400 half-widths, cubic elements in \(\lambda\) packed at the trapped-passing boundary, 4 speeds (Gauss-Laguerre).
+- \(g(-p,-\sigma)=-g(p,\sigma)\) halves the grid. The integrals of (5) and (6) over \(p\) are exact, so momentum is conserved to rounding.
+- One block-tridiagonal matrix per speed. GMRES finds the flow \(u_s\), Anderson's iteration the potential.
+- 1 to 5 s for one island and rotation on 4 cores. `island_drive` takes one to a few minutes for 7 widths and 3 rotations.
+- The kink at the separatrix makes the error of first order in 1/harmonics. `island_share` extrapolates from half as many and returns the difference.
+
+Reused: deflection rates of [`dk_collop`](../src/continuum/dk_collop.f90), Krylov solver, quadrature and roots of fortnum, `bootstrap_chart_surfaces`. No orbit is
+integrated in time. The bounce averages are quadratures on both sides of the minimum of \(B\) with a map that resolves barely trapped orbits. `orbit_wells` integrates wells of any field but
+loses accuracy there and returns no points at which \(g\) could be shifted.
+
+## Checks
+
+`dk_island_*`, `island_drive` and `island_width`:
+
+| Limit | Reference | Deviation |
+|---|---|---|
+| no island, density gradient | rigid rotation \(-\hat\rho/2b\) | 2e-6 |
+| no island, electrons on ions at rest | trapped fraction \(3D_{31}\) of `dk_mono` | 3e-5 |
+| no island, ion temperature gradient | flow coefficient 1.173 of the banana regime | 5e-5 |
+| \(\hat\rho=0.02\), weak diffusion | \(R=1\), deviation from -0.14 to -0.03 for \(\hat\rho=0.1\) to 0.01 | -0.045 |
+| \(\hat\rho=3\) and 5, light electrons | loss of the part of the current that electrons drive | -0.08 |
+| \(x\to-x\) | same \(R\) | 1e-6 |
+| stellarator with \(\iota-N=\iota_\mathrm{tokamak}\) | same input | rounding |
+
+## Results
+
+**Orbits alone do not stop an island.** In islands narrower than the ion orbits the ions keep their gradient and flow, the electrons still lose theirs. About
+55 to 60 % of the bootstrap current is lost for equal temperatures and gradients at \(\epsilon=0.1\), an island at rest.
+
+**Rotation and diffusion set the threshold.** \(R\) for \(\epsilon=0.17\), \(\nu_*=0.05\), \(D=1\) m²/s under the DIII-D conditions below:
+
+| full width over banana width | 16 | 9.7 | 6.9 | 5.4 | 4.0 | 3.0 | 2.2 | 1.6 | 1.1 |
+|---|---|---|---|---|---|---|---|---|---|
+| at rest | 0.50 | 0.52 | 0.51 | 0.48 | 0.44 | 0.41 | 0.37 | 0.33 | 0.23 |
+| with the ions | 0.73 | 0.91 | 0.98 | 1.01 | 1.03 | 1.04 | 0.97 | 0.83 | 0.46 |
+| with the electrons | 0.50 | 0.27 | -0.02 | -0.26 | -0.23 | -0.10 | 0.05 | 0.16 | 0.21 |
+
+A negative \(R\) damps the island. One that moves with the electrons does not grow below about 7 banana widths.
+
+The profiles decide which motion damps. In the [tokamak](../examples/stability/island_widths.nml) with flat density, \(D=1\) m²/s, at \(\rho=0.84\):
+
+| full width over banana width | 1.4 | 2.4 | 4.1 |
+|---|---|---|---|
+| at rest | 0.27 | 0.40 | 0.54 |
+| with the electrons | 0.35 | 0.39 | -0.03 |
+| with the ions | -0.68 | 0.47 | 1.16 |
+| error | 0.09 | 0.13 | 0.04 |
+
+The island saturates at \(W=0.22\), 0.18 to 0.33 over the three motions, and grows from \(W=0.03\). The value -0.68 moves from -0.76 to -0.73 between 4 and 8 harmonics.
+
+**Quasi-axisymmetric stellarator.** The [configuration with bootstrap current](../examples/nested-equilibrium/precise-qa-bootstrap.nml) on a coarser mesh, \(n/m=4/9\) at \(\rho=0.64\), \(D=1\) m²/s,
+[\(a=0.013\)](#fields-without-symmetry), 2 to 8 s per value:
+
+| full width over poloidal gyroradius | 0.7 | 1.5 | 4.0 |
+|---|---|---|---|
+| at rest | 0.38 | 0.66 | 0.73 |
+| with the electrons | -0.62 | -0.56 | 0.54 |
+| with the ions | 2.10 | 1.48 | 1.90 |
+
+**Polarisation current.** Part of \(R\) that is not proportional to the gradients, \(\hat\rho=0.5\), \(\epsilon=0.1\), density gradient only, \(\omega=e\Phi'n/(T_en')\): 1 moves
+with the electrons, -1 with the ions.
+
+| \(\omega\) | -3 | -2 | -1 | -0.5 | 0 | 1 | 2 |
+|---|---|---|---|---|---|---|---|
+| \(\nu_*=0.05\) | -0.13 | -0.02 | 0.03 | 0.03 | 0.00 | -0.08 | -0.20 |
+| \(\nu_*=0.005\) | -0.28 | -0.08 | 0.02 | 0.03 | -0.02 | -0.18 | -0.50 |
+
+- It drives the island for \(-1.6<\omega<0\) and damps it outside. The form \(-\omega(\omega+1)\) of [Imada and Wilson 2012](https://arxiv.org/abs/1203.0966) has the same sign except for \(-1.6<\omega<-1\).
+- It grows towards low collisionality, theirs towards high. Their coefficient excludes the layer at the separatrix, which \(I\) contains.
+- The proportional part changes more: from 1.1 at \(\omega=-1\) to 0.8 at rest and 0.5 at \(\omega=1\).
+
+**Published drift kinetics.** Points above the threshold in Fig. 8 of [Dudkovskaia et al. 2021](https://doi.org/10.1088/1361-6587/abea2e), \(\epsilon=0.1\), \(\nu_*=10^{-3}\), at rest, no
+diffusion. Reading error 0.05. \(R\) here for \(D\tau/w^2=10^{-2}\) and \(3\cdot10^{-3}\) of \(m|L|\) ([`kinetics.py`](../benchmarks/island-width/kinetics.py)):
+
+| \(w\) over poloidal gyroradius | 0.80 | 0.75 | 0.70 | 0.68 | 0.66 | 0.57 |
+|---|---|---|---|---|---|---|
+| published | 0.74 | 0.69 | 0.63 | 0.61 | 0.55 | 0.37 |
+| \(10^{-2}\) | 0.53 | 0.49 | 0.48* | 0.46* | 0.39* | 0.48* |
+| \(3\cdot10^{-3}\) | 0.59 | 0.54* | 0.51* | 0.48* | 0.47* | 0.50* |
+
+- Not reproduced. The published drive falls to zero at 0.46 gyroradii, here it levels off at the part of the electrons.
+- Both solve the same equations. The paper expands in weak collisions and drops diffusion. The limit of light electrons above and the balance of a rigid rotation support the present result, an independent
+  calculation at the published threshold is missing.
+- \*: the potential oscillates by 1 % to 10 % at this low collisionality, which moves \(R\) by about 0.02.
+
+**Measured marginal widths.** The width at which \(R/W\) is largest is the last one of an island whose drive is slowly reduced. In banana widths, against DIII-D and NSTX
+([La Haye et al. 2012](https://doi.org/10.1063/1.4729658), read from Fig. 11 of [Dudkovskaia et al. 2023](https://doi.org/10.1088/1741-4326/acfe8c)), with nominal machine parameters that the paper does not give:
+
+| | DIII-D, \(q_{95}=7\) | DIII-D, \(q_{95}=4\) | NSTX |
+|---|---|---|---|
+| \(\epsilon\) | 0.17 | 0.23 | 0.36 |
+| measured | 1.7 to 1.9, range 1.5 to 2.4 | 3.0, range 1.9 to 4.2 | 2.4 to 3.2 |
+| at rest, 1, 2, 5 m²/s | < 1.1, 1.6, 2.1 | < 0.9, 1.4, 1.9 | < 0.7 |
+| with the ions, 1, 2, 5 m²/s | 1.6, 2.1, 3.1 | 1.3, 1.7, 2.5 | < 0.7 |
+
+- DIII-D, \(q_{95}=7\): inside the measured range at rest with 2 and 5 m²/s and with the ions at 1 and 2 m²/s. \(q_{95}=4\): only at 5 m²/s.
+- Diffusivity and rotation were not measured, so this shows which values the data need and is no validation.
+- NSTX: too narrow by a factor of 3 or more. \(\nu_*\), profiles and shape of these plasmas are not contained.
+- The diffusivity of the narrow island is the largest unknown. A flux of the turbulence solver across an island would replace the input.
+
+## Fields without symmetry
+
+`island_surface` returns the part \(a\) of \(|B|\) without the symmetry over the modulation of the symmetric part. The solver ignores it, and results are unchecked for \(a>0.1\). Expected error of \(R\): the fraction of
+additional trapped particles, \(\sqrt a\) of the symmetric one. A general field needs wells that differ from field line to field line, whose particles drift across the
+surfaces, and \(|B|\) that depends on \(\xi\). Both need the action of every well as Hamiltonian in (4) instead of (5).
+
+## Open
+
+- Rotation of the island from the balance of forces.
+- Polarisation current outside of the separatrix layer alone, for the published limits of its size.
+- Low collisionality without diffusion, where the potential does not converge.
+
+## Sources
+
+- Equations of the same kind in a tokamak: Dudkovskaia et al. 2021 and 2023, [Imada et al. 2019](https://doi.org/10.1088/1741-4326/ab00ba).
+- Ion current inside narrow islands: [Poli et al. 2002](https://doi.org/10.1103/PhysRevLett.88.075001).
+- Polarisation current: Imada and Wilson 2012.

@@ -9,8 +9,10 @@ program island_widths
     use milca_ideal_families, only: family_harmonics
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
-        bootstrap_chart_surfaces, bootstrap_parallel, banana_width
-    use milca_island_width, only: saturated_island_t, saturated_islands
+        bootstrap_chart_surfaces, bootstrap_parallel
+    use milca_island_drive, only: island_drive
+    use milca_relaxed_layer, only: find_resonances, resonance_t
+    use milca_island_width, only: saturated_island_t, saturated_islands, island_drive_t
     implicit none
     real(dp), parameter :: mu0 = 16.0e-7_dp*atan(1.0_dp)
     integer, parameter :: nodes = 40
@@ -24,22 +26,26 @@ program island_widths
     ! helicity M of |B|(theta - M nfp phi)
     real(dp) :: density(10) = 0, electron_temperature(10) = 0, ion_temperature(10) = 0
     real(dp) :: effective_charge = 1
-    ! Mass of the ions [u], whose orbits keep the bootstrap current of narrow islands, 0 without
-    real(dp) :: ion_mass = 2
+    ! Mass of the ions [u] and diffusivity across the surfaces [m^2/s] of the drift kinetics that
+    ! give the bootstrap current lost in an island, without it for a diffusivity of 0
+    real(dp) :: ion_mass = 2, diffusivity = 0
     integer :: helicity = 0
     ! Heat diffusivity across over along the field
     real(dp) :: conduction = 0
     namelist /islands/ equilibrium, n, sidebands, margin, cells, boozer, shell, density, &
-        electron_temperature, ion_temperature, effective_charge, ion_mass, helicity, conduction
+        electron_temperature, ion_temperature, effective_charge, ion_mass, diffusivity, helicity, &
+        conduction
     type(vmec_flux_t) :: source
     type(sfl_flux_t) :: chart
     type(bootstrap_plasma_t) :: plasma
     type(bootstrap_surface_t), allocatable :: surfaces(:)
     type(saturated_island_t), allocatable :: found(:)
     type(flux_point_t) :: at
+    type(resonance_t), allocatable :: list(:)
+    type(island_drive_t), allocatable :: drives(:)
     integer, allocatable :: m(:), k(:)
-    integer :: status, io, i, nfp
-    real(dp) :: rho(0:nodes), iota(0:nodes), current(0:nodes), orbit(0:nodes)
+    integer :: status, io, i, j, nfp, angles(2)
+    real(dp) :: rho(0:nodes), iota(0:nodes), current(0:nodes)
     character(1024) :: arg, reason
     if (command_argument_count() /= 1) call fail('usage: island_widths INPUT')
     call get_command_argument(1, arg)
@@ -62,7 +68,7 @@ program island_widths
     call family_harmonics(nfp, n, sidebands, minval(iota), maxval(iota), margin, 200, m, k, status)
     if (status /= 0) &
         call fail('no harmonics: the rotational transform changes its sign or an input is wrong')
-    current = 0; orbit = 0
+    current = 0
     if (density(1) > 0) then
         call bootstrap_chart_surfaces(source, nfp, source%b0, rho, 64, &
             merge(1, 64, boozer(2) == 0), surfaces, status)
@@ -73,25 +79,57 @@ program island_widths
         current = mu0*bootstrap_parallel(surfaces, plasma, nfp)/surfaces%b2
         ! The trapped fraction vanishes on the axis, the formula has no limit there
         current(0) = 0
-        orbit = banana_width(surfaces, plasma, nfp, ion_mass)
-        orbit(0) = orbit(1)
     end if
-    call saturated_islands(chart, nfp, m, k, [4*maxval(abs(m)) + 8, &
-        merge(1, 8*(boozer(2) + sidebands) + 8, boozer(2) == 0)], cells, 1.0_dp, shell, found, status, aligned=.true., bootstrap=current, &
-        conduction=conduction, orbit=orbit)
+    angles = [4*maxval(abs(m)) + 8, merge(1, 8*(boozer(2) + sidebands) + 8, boozer(2) == 0)]
+    if (density(1) > 0 .and. diffusivity > 0) then
+        call find_resonances(chart, m, k, 1e-3_dp*shell, list, status)
+        if (status /= 0) call fail('resonances')
+        allocate (drives(size(list)))
+        do i = 1, size(list)
+            call island_drive(chart, nfp, source%b0, plasma, ion_mass, diffusivity, &
+                m(list(i)%harmonic), list(i)%rho, angles, drives(i), status)
+            if (status /= 0) call fail('drift kinetics of the island')
+        end do
+    end if
+    if (allocated(drives)) then
+        call saturated_islands(chart, nfp, m, k, angles, cells, 1.0_dp, shell, found, status, &
+            aligned=.true., bootstrap=current, conduction=conduction, drives=drives)
+    else
+        call saturated_islands(chart, nfp, m, k, angles, cells, 1.0_dp, shell, found, status, &
+            aligned=.true., bootstrap=current, conduction=conduction)
+    end if
     if (status /= 0) call fail('islands')
     print '(a)', '# widths in rho, the root of the normalised toroidal flux', &
-        '# bootstrap, curvature: relative change of the shear by the currents lost in the island,', &
+        '# bootstrap, curvature: relative change of the shear by the currents lost inside,', &
         '# positive if they drive it. critical: width below which heat conduction across the', &
-        '# surfaces restores the pressure gradient. orbit: banana width of thermal ions'
+        '# surfaces restores the pressure gradient'
     print '(a)', &
-        '#  m   n     rho   width    from      to    seed  bootstrap  curvature critical    orbit'
+        '#  m   n     rho   width    from      to    seed  bootstrap  curvature critical'
     do i = 1, size(found)
         associate (o => found(i))
-            print '(2i4, 5f8.4, 2f11.4, 2f9.4, 2a)', abs(o%m), o%n*sign(1, o%m), o%rho, o%width, &
-                o%range, o%seed, o%bootstrap, o%curvature, o%critical, o%orbit, &
+            print '(2i4, 5f8.4, 2f11.4, f9.4, 2a)', abs(o%m), o%n*sign(1, o%m), o%rho, o%width, &
+                o%range, o%seed, o%bootstrap, o%curvature, o%critical, &
                 trim(merge(' narrow', '       ', o%narrow)), &
                 trim(merge(' overlapping', '            ', o%overlapping))
+        end associate
+    end do
+    if (.not. allocated(drives)) stop
+    print '(a)', &
+        '# share of the bootstrap current that an island of full width W loses, at rest', &
+        '# where the electric drift vanishes, moving with the electrons and with the ions, and', &
+        '# the largest error of the solution. orbit: banana width of thermal ions', &
+        '#  m   n       W   W/orbit    at rest  electrons       ions      error'
+    do i = 1, size(drives)
+        associate (o => drives(i), at => found(i))
+            if (size(o%width) == 0) print '(2i4, a)', abs(at%m), at%n*sign(1, at%m), &
+                ' no width at which the drift kinetics hold, conduction used instead'
+            do j = 1, size(o%width)
+                print '(2i4, f8.4, f10.2, 4f11.3)', abs(at%m), at%n*sign(1, at%m), o%width(j), &
+                    o%width(j)/o%orbit, o%share(:, j), maxval(o%error(:, j))
+            end do
+            if (any(o%error > 0.05_dp)) print '(a)', '# error of the share above 0.05'
+            if (o%asymmetry > 0.1_dp) print '(a, f6.2, a)', '# unchecked: part of |B| without ' &
+                //'the symmetry over its modulation ', o%asymmetry
         end associate
     end do
 contains

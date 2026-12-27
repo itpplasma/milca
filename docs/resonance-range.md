@@ -131,20 +131,15 @@ $$
 A bootstrap current drives islands for \(h_b\iota'<0\), as in tokamaks, and damps them for \(h_b\iota'>0\), as in many stellarators
 ([Hegna and Callen 1994](https://doi.org/10.1063/1.870505)).
 
-**Ion orbits.** Ions on banana orbits as wide as the island carry their bootstrap current across it. With the width \(\rho_b\) of these orbits in \(\rho\), \(\delta_b\) in (10) becomes
+**Kinetic ions and electrons.** With the diffusivity \(D\) across the surfaces in m²/s the [drift kinetics of the island](island-kinetics.md) gives the share \(R(W)\) of the bootstrap current that is lost, and
 
 $$
-\delta_b\,\max\Big[0,\,1-\Big(\frac{c_o\rho_b}{W}\Big)^2\Big],\qquad
-\rho_b=\sqrt\epsilon\,\frac{\sqrt{2m_iT_i}}{e}\Big\langle\frac1B\Big\rangle\left|\frac{G+MN_PI}{(\iota-MN_P)\,\Phi'}\right|,\qquad c_o=2.85, \tag{11}
+\delta=\delta_bR(W)+\frac{D_R}{\alpha-H}\Big[1+\Big(\frac{1.58W_c}{W}\Big)^4\Big]^{-1/2}. \tag{11}
 $$
 
-\(m_i,T_i\) mass and temperature of the ions, \(G,I\) the covariant components of \(\mathbf B\) along \(\varphi\) and \(\vartheta\), \(\epsilon=(B_{max}-B_{min})/(B_{max}+B_{min})\), \(M\) the helicity of the
-quasi-symmetry, 0 in a tokamak. \(\rho_b\) follows from the conserved canonical momentum along the symmetry.
-
-- \(c_o\) is the full threshold width of the drift-kinetic calculation of [Dudkovskaia et al. 2021](https://doi.org/10.1088/1361-6587/abea2e) (\(\epsilon=0.1\), low collisionality). The range takes the
-  measured 2 to 3 banana widths.
-- The form (11) lies within 0.06 of six points above the threshold in Fig. 8 of that paper, for four gyroradii. Below the threshold the calculation gives damping, (11) no drive.
-- Not contained: the polarisation current of a rotating island, higher collisionality, and orbits of a stellarator without quasi-symmetry.
+- \(R\) contains the orbits, collisions, diffusion and the polarisation current, for tokamaks and quasi-symmetric stellarators.
+- The width holds for an island at rest where the electric drift vanishes. The range takes islands that move with the electrons and with the ions.
+- The [published threshold](https://doi.org/10.1088/1361-6587/abea2e) of 2.85 banana widths by orbits alone is not reproduced ([comparison](island-kinetics.md#results)).
 
 **Constants.** 0.41 and 0.62 make (8) equal to the theory of small islands ([Arcis, Escande and Ottaviani 2006](https://arxiv.org/abs/physics/0603204)) to first order in \(W\).
 \(C\) is the [narrow-island coefficient](reduced-mhd-nn2.md#bootstrap-current). The 1/4 and 1.58 follow from stationary islands of the reduced equations in a cylinder. The range takes 0.78 and 0.30
@@ -190,7 +185,7 @@ current and anisotropic heat conduction. (8) over simulation, 90 % of the cases:
 | 10 | 0.273 | 0.286 | 0.265 to 0.341 |
 | 3 | 0.223 | 0.229 | 0.211 to 0.275 |
 
-**Limits of (8).** Constants from cylinders at low pressure, tori only with circular section and without bootstrap current. No rotation or polarisation current. The curvature term has no
+**Limits of (8).** Constants from cylinders at low pressure, tori only with circular section and without bootstrap current. The rotation of the island is an input. The curvature term has no
 simulation behind it here. An island that reaches the next resonance, the axis or the edge is `overlapping`, one whose strip is narrower than the shell is `narrow`.
 
 ## Limits

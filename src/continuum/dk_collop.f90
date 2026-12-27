@@ -35,7 +35,7 @@ module milca_dk_collop
     private
     public :: collop_species_t, collop_grid_t, collop_t
     public :: collop_make_grid, collop_build, collop_build_jvp, collop_mass
-    public :: collop_basis, collop_nuhat, collop_vth, collop_moments, collop_weighted
+    public :: collop_basis, collop_nuhat, collop_vth, collop_deflection, collop_moments, collop_weighted
     integer, parameter, public :: COLLOP_LORENTZ = 1, COLLOP_TEST_PARTICLE = 2, &
         COLLOP_FULL = 3, COLLOP_KROOK = 4
     integer, parameter, public :: COLLOP_OK = 0, COLLOP_BAD_INPUT = 1
@@ -192,6 +192,13 @@ contains
         type(collop_species_t), intent(in) :: s
         collop_vth = sqrt(2*s%t/s%m)
     end function collop_vth
+
+    elemental real(dp) function collop_deflection(y) result(share)
+        !! Pitch-angle scattering by a Maxwellian over that by particles at rest, at y thermal
+        !! speeds of the scatterers: erf(y) - G(y) with the Chandrasekhar function G
+        real(dp), intent(in) :: y
+        share = erf(y) - (erf(y) - 2*y*exp(-y*y)/sqrt(pi))/(2*y*y)
+    end function collop_deflection
 
     !> nuhat_ab = n_b e_a^2 e_b^2 lnL/(4 pi eps0^2 m_a^2 v_ta^3) in 1/s.
     pure real(dp) function collop_nuhat(a, b, lnlambda)
