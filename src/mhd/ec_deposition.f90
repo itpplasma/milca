@@ -5,16 +5,15 @@ module milca_ec_deposition
     ! label.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_cubic_spline, only: cubic_spline_t, cubic_spline_init, cubic_spline_eval
-    use fortnum_quadrature, only: gauss_legendre
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
-    use milca_profile_geometry, only: volumes
+    use milca_flux_line, only: line_bundle
     use milca_ec_wave_leaves, only: ec_chart_field
     use milca_ec_waves, only: ec_medium_t, ec_point_t, ec_ray_t, ec_wave_t, ec_trace, &
         ec_trace_tangent, ec_refract, ec_solve, EC_OK, EC_MISSED, EC_STATE, EC_SCALES
     implicit none
     private
     public :: ec_flux_medium_t, ec_flux_medium, ec_enter, ec_beam_t, ec_result_t, ec_heat
-    public :: ec_shell_volumes, ec_deposit, ec_axis_field
+    public :: ec_deposit, ec_axis_field
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
     !> Parameters of the derivatives: translation of the launcher [m], rotation of the beam about
@@ -248,7 +247,8 @@ contains
         integer :: k, n
         wanted = .false.
         if (present(gradient)) wanted = gradient
-        call beam_rays(beam, weight, x0, d0)
+        call line_bundle(beam%position, beam%direction, beam%radius, beam%focus, beam%rings, &
+            beam%spokes, weight, x0, d0)
         n = size(weight)
         allocate (rays(n), share(size(edges) - 1, n), sums(EC_OUTPUTS, n), status(n))
         allocate (dsums(EC_OUTPUTS, EC_PARAMETERS, n))
@@ -346,59 +346,6 @@ contains
             end do
         end do
     end subroutine ec_deposit
-
-    subroutine beam_rays(beam, weight, x0, d0)
-        ! Gauss-Legendre rings in the enclosed power P = 1 - exp(-2 r^2/w^2) and, with weight 0, the
-        ! central ray as the last one
-        type(ec_beam_t), intent(in) :: beam
-        real(dp), allocatable, intent(out) :: weight(:), x0(:, :), d0(:, :)
-        real(dp) :: axis(3), e1(3), e2(3), offset(3), x(beam%rings), w(beam%rings), r, angle
-        integer :: i, j, k, n
-        axis = beam%direction/norm2(beam%direction)
-        e1 = 0; e1(minloc(abs(axis), 1)) = 1
-        e1 = e1 - axis*dot_product(axis, e1); e1 = e1/norm2(e1)
-        e2 = cross(axis, e1)
-        n = 1
-        if (beam%radius > 0) n = beam%rings*beam%spokes + 1
-        allocate (weight(n), x0(3, n), d0(3, n))
-        weight(n) = 1; x0(:, n) = beam%position; d0(:, n) = axis
-        if (n == 1) return
-        weight(n) = 0
-        call gauss_legendre(beam%rings, x, w)
-        k = 0
-        do i = 1, beam%rings
-            r = beam%radius*sqrt(-log((1 - x(i))/2)/2)
-            do j = 1, beam%spokes
-                k = k + 1
-                angle = twopi*(j + 0.5_dp*mod(i, 2))/beam%spokes
-                offset = r*(cos(angle)*e1 + sin(angle)*e2)
-                weight(k) = w(i)/2/beam%spokes
-                x0(:, k) = beam%position + offset
-                d0(:, k) = axis
-                if (abs(beam%focus) > 0) then
-                    d0(:, k) = sign(1.0_dp, beam%focus)*(beam%focus*axis - offset)
-                    d0(:, k) = d0(:, k)/norm2(d0(:, k))
-                end if
-            end do
-        end do
-    end subroutine beam_rays
-
-    function ec_shell_volumes(medium, edges) result(volume)
-        !! Volumes [m^3] between the labels edges
-        type(ec_flux_medium_t), intent(in) :: medium
-        real(dp), intent(in) :: edges(:)
-        real(dp) :: volume(size(edges) - 1)
-        integer, parameter :: order = 4
-        real(dp) :: x(order), w(order), rho(order, size(volume))
-        real(dp), allocatable :: slope(:), unused(:)
-        integer :: k
-        call gauss_legendre(order, x, w)
-        do k = 1, size(volume)
-            rho(:, k) = (edges(k) + edges(k + 1) + x*(edges(k + 1) - edges(k)))/2
-        end do
-        call volumes(medium%chart, medium%nfp, reshape(rho, [size(rho)]), slope, unused)
-        volume = matmul(w, reshape(slope, shape(rho)))*(edges(2:) - edges(:size(volume)))/2
-    end function ec_shell_volumes
 
     pure function cross(a, b) result(c)
         real(dp), intent(in) :: a(3), b(3)

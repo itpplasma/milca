@@ -35,6 +35,7 @@ open repository [milca-benchmark-data](https://github.com/itpplasma/milca-benchm
 | [stellarator mode families](https://github.com/itpplasma/milca/tree/main/benchmarks/stellarator-stability) | 3D | TERPSICHORE, M3D-C1, JOREK, published CAS3D and CASTOR3D ([results](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md)) |
 | [Alfvén continua, gap modes and fast-ion drive](https://github.com/itpplasma/milca/tree/main/benchmarks/alfven) | 2D, 3D | ALFVEX, STELLGAP, published CAS3D |
 | [electron cyclotron waves](https://github.com/itpplasma/milca/tree/main/benchmarks/electron-cyclotron-waves) | 2D, 3D | raytrax, TRAVIS, exact relativistic dispersion relation, measurements on five devices |
+| [neutral beams](https://github.com/itpplasma/milca/tree/main/benchmarks/neutral-beams) | 2D, 3D | BEAMS3D, measurements on JT-60U and W7-X |
 
 ## Nonlinear and reduced MHD
 

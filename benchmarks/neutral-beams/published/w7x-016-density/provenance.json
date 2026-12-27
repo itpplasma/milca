@@ -1,0 +1,369 @@
+{
+  "citation": "Spanier, Characterisation of Neutral Beam Injection into the Wendelstein 7-X Stellarator, master thesis, IPP report 2021-06, Fig. 4.14",
+  "doi": null,
+  "source": {
+    "kind": "pdf",
+    "path": "/tmp/isl/agents/neutral-beams/dig/o/w7x-016-density/spanier2021.pdf",
+    "sha256": "0c8b43f268e92bf2c4aa9988037973c2ad14fa5b20ee131542d2751763d25a2d",
+    "page": 66,
+    "page_size_pt": [
+      595.2760009765625,
+      841.8900146484375
+    ],
+    "region_pt": [
+      270.0,
+      70.0,
+      490.0,
+      230.0
+    ],
+    "dpi": 400.0,
+    "scale": 5.555555555555555,
+    "pixel_origin": [
+      1500,
+      388
+    ],
+    "renderer": "pypdfium2"
+  },
+  "plot_area_px": [
+    204,
+    91,
+    1033,
+    777
+  ],
+  "frame": null,
+  "ticks": {},
+  "calibration": {
+    "x": {
+      "scale": "linear",
+      "refs": [
+        [
+          239.5,
+          0.0
+        ],
+        [
+          382.1,
+          0.2
+        ],
+        [
+          525.0,
+          0.4
+        ],
+        [
+          668.0,
+          0.6
+        ],
+        [
+          810.9,
+          0.8
+        ],
+        [
+          953.5,
+          1.0
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 239.39999999999998,
+        "b": 714.2,
+        "t": "value"
+      },
+      "residuals_px": [
+        0.10000000000002274,
+        -0.13999999999998636,
+        -0.07999999999992724,
+        0.07999999999992724,
+        0.13999999999998636,
+        -0.10000000000002274
+      ],
+      "rms_residual_px": 0.13416407864996704,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    },
+    "y": {
+      "scale": "linear",
+      "refs": [
+        [
+          142.0,
+          1.4
+        ],
+        [
+          248.0,
+          1.2
+        ],
+        [
+          354.0,
+          1.0
+        ],
+        [
+          460.0,
+          0.8
+        ],
+        [
+          566.0,
+          0.6
+        ],
+        [
+          672.0,
+          0.4
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 884.0,
+        "b": -530.0000000000001,
+        "t": "value"
+      },
+      "residuals_px": [
+        1.1368683772161603e-13,
+        1.1368683772161603e-13,
+        1.1368683772161603e-13,
+        1.1368683772161603e-13,
+        0.0,
+        0.0
+      ],
+      "rms_residual_px": 1.1368683772161603e-13,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    }
+  },
+  "curves": [
+    {
+      "name": "20181009.016 at 2.15 s",
+      "method": "manual",
+      "points": 14,
+      "params": {
+        "sigma_px": 2.0
+      },
+      "rejected": []
+    },
+    {
+      "name": "20181009.016 at 4.85 s",
+      "method": "manual",
+      "points": 14,
+      "params": {
+        "sigma_px": 2.0
+      },
+      "rejected": []
+    }
+  ],
+  "uncertainty": "standard (1 sigma): pixel uncertainty of each point combined with the fitted-line uncertainty of the axis calibration",
+  "spec": {
+    "source": {
+      "pdf": "spanier2021.pdf",
+      "page": 66,
+      "region": [
+        270,
+        70,
+        490,
+        230
+      ],
+      "dpi": 400
+    },
+    "citation": "Spanier, Characterisation of Neutral Beam Injection into the Wendelstein 7-X Stellarator, master thesis, IPP report 2021-06, Fig. 4.14",
+    "plot_area": [
+      204,
+      91,
+      1033,
+      777
+    ],
+    "axes": {
+      "x": {
+        "scale": "linear",
+        "refs": [
+          [
+            239.5,
+            0
+          ],
+          [
+            382.1,
+            0.2
+          ],
+          [
+            525,
+            0.4
+          ],
+          [
+            668,
+            0.6
+          ],
+          [
+            810.9,
+            0.8
+          ],
+          [
+            953.5,
+            1
+          ]
+        ]
+      },
+      "y": {
+        "scale": "linear",
+        "refs": [
+          [
+            142,
+            1.4
+          ],
+          [
+            248,
+            1.2
+          ],
+          [
+            354,
+            1.0
+          ],
+          [
+            460,
+            0.8
+          ],
+          [
+            566,
+            0.6
+          ],
+          [
+            672,
+            0.4
+          ]
+        ]
+      }
+    },
+    "curves": [
+      {
+        "name": "20181009.016 at 2.15 s",
+        "method": "manual",
+        "sigma_px": 2,
+        "pixels": [
+          [
+            250,
+            481
+          ],
+          [
+            300,
+            480
+          ],
+          [
+            350,
+            481
+          ],
+          [
+            400,
+            487
+          ],
+          [
+            450,
+            500.5
+          ],
+          [
+            500,
+            523
+          ],
+          [
+            550,
+            551
+          ],
+          [
+            600,
+            576.5
+          ],
+          [
+            650,
+            596
+          ],
+          [
+            700,
+            612
+          ],
+          [
+            750,
+            628
+          ],
+          [
+            800,
+            642.5
+          ],
+          [
+            850,
+            658.5
+          ],
+          [
+            900,
+            676.5
+          ]
+        ]
+      },
+      {
+        "name": "20181009.016 at 4.85 s",
+        "method": "manual",
+        "sigma_px": 2,
+        "pixels": [
+          [
+            250,
+            133
+          ],
+          [
+            300,
+            147
+          ],
+          [
+            350,
+            172.5
+          ],
+          [
+            400,
+            214.5
+          ],
+          [
+            450,
+            281
+          ],
+          [
+            500,
+            367
+          ],
+          [
+            550,
+            464.5
+          ],
+          [
+            600,
+            537.5
+          ],
+          [
+            650,
+            584
+          ],
+          [
+            700,
+            612
+          ],
+          [
+            750,
+            628
+          ],
+          [
+            800,
+            642.5
+          ],
+          [
+            850,
+            658.5
+          ],
+          [
+            900,
+            674
+          ]
+        ]
+      }
+    ]
+  },
+  "environment": {
+    "tool": "figure_data",
+    "version": "0.1.0",
+    "python": "3.12.13",
+    "dependencies": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "pillow": "13.0.0",
+      "pypdfium2": "5.15.2",
+      "pdfplumber": "0.11.11",
+      "pdfminer.six": "20260107"
+    }
+  }
+}

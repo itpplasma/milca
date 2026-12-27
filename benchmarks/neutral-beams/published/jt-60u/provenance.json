@@ -1,0 +1,228 @@
+{
+  "citation": "Naito et al., Europhysics Conference Abstracts 22C (1998) 1182, ICPP and 25th EPS Conference, Fig. 2",
+  "doi": null,
+  "source": {
+    "kind": "pdf",
+    "path": "dig/o/jt-60u/naito1998.pdf",
+    "sha256": "1b0c6d0fb4472ff2bd4a1993d1a9999e1744298196a85c33ddf868faeafa21b8",
+    "page": 2,
+    "page_size_pt": [
+      595.0,
+      842.0
+    ],
+    "region_pt": [
+      340.0,
+      275.0,
+      530.0,
+      425.0
+    ],
+    "dpi": 500.0,
+    "scale": 6.944444444444445,
+    "pixel_origin": [
+      2361,
+      1909
+    ],
+    "renderer": "pypdfium2"
+  },
+  "plot_area_px": [
+    254,
+    72,
+    1258,
+    825
+  ],
+  "frame": null,
+  "ticks": {},
+  "calibration": {
+    "x": {
+      "scale": "linear",
+      "refs": [
+        [
+          253.5,
+          0.0
+        ],
+        [
+          588.5,
+          1.0
+        ],
+        [
+          924.0,
+          2.0
+        ],
+        [
+          1258.5,
+          3.0
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 253.54999999999995,
+        "b": 335.05,
+        "t": "value"
+      },
+      "residuals_px": [
+        -0.049999999999954525,
+        -0.09999999999990905,
+        0.35000000000002274,
+        -0.20000000000004547
+      ],
+      "rms_residual_px": 0.2958039891549904,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    },
+    "y": {
+      "scale": "log",
+      "refs": [
+        [
+          825.5,
+          0.01
+        ],
+        [
+          448.0,
+          0.1
+        ],
+        [
+          70.5,
+          1.0
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 70.5,
+        "b": -377.5,
+        "t": "log10(value)"
+      },
+      "residuals_px": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rms_residual_px": 0.0,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    }
+  },
+  "curves": [
+    {
+      "name": "JT-60U",
+      "method": "manual",
+      "points": 8,
+      "params": {
+        "sigma_px": 1.5
+      },
+      "rejected": []
+    }
+  ],
+  "uncertainty": "standard (1 sigma): pixel uncertainty of each point combined with the fitted-line uncertainty of the axis calibration",
+  "spec": {
+    "source": {
+      "pdf": "naito1998.pdf",
+      "page": 2,
+      "region": [
+        340,
+        275,
+        530,
+        425
+      ],
+      "dpi": 500
+    },
+    "citation": "Naito et al., Europhysics Conference Abstracts 22C (1998) 1182, ICPP and 25th EPS Conference, Fig. 2",
+    "plot_area": [
+      254,
+      72,
+      1258,
+      825
+    ],
+    "axes": {
+      "x": {
+        "scale": "linear",
+        "refs": [
+          [
+            253.5,
+            0
+          ],
+          [
+            588.5,
+            1
+          ],
+          [
+            924,
+            2
+          ],
+          [
+            1258.5,
+            3
+          ]
+        ]
+      },
+      "y": {
+        "scale": "log",
+        "refs": [
+          [
+            825.5,
+            0.01
+          ],
+          [
+            448,
+            0.1
+          ],
+          [
+            70.5,
+            1
+          ]
+        ]
+      }
+    },
+    "curves": [
+      {
+        "name": "JT-60U",
+        "method": "manual",
+        "sigma_px": 1.5,
+        "pixels": [
+          [
+            489,
+            197
+          ],
+          [
+            512,
+            183
+          ],
+          [
+            562,
+            207
+          ],
+          [
+            575,
+            212
+          ],
+          [
+            560,
+            246
+          ],
+          [
+            604,
+            259
+          ],
+          [
+            937,
+            433
+          ],
+          [
+            1201,
+            577
+          ]
+        ]
+      }
+    ]
+  },
+  "environment": {
+    "tool": "figure_data",
+    "version": "0.1.0",
+    "python": "3.12.13",
+    "dependencies": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "pillow": "13.0.0",
+      "pypdfium2": "5.15.2",
+      "pdfplumber": "0.11.11",
+      "pdfminer.six": "20260107"
+    }
+  }
+}

@@ -4,12 +4,13 @@ module milca_profile_geometry
     !! rho = sqrt(s), s the normalised toroidal flux.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use fortnum_quadrature, only: gauss_legendre
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_bootstrap_current, only: bootstrap_surface_t, bootstrap_chart_surfaces
     implicit none
     private
     public :: profile_geometry_t, geometry_ellipse, geometry_chart, geometry_table, interpolate
-    public :: volumes
+    public :: volumes, shell_volumes
 
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
 
@@ -174,6 +175,24 @@ contains
         end do
         !$omp end parallel do
     end subroutine volumes
+
+    function shell_volumes(eq, nfp, edges) result(volume)
+        !! Volumes [m^3] between the labels edges
+        class(flux_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: edges(:)
+        real(dp) :: volume(size(edges) - 1)
+        integer, parameter :: order = 4
+        real(dp) :: x(order), w(order), rho(order, size(volume))
+        real(dp), allocatable :: slope(:), unused(:)
+        integer :: k
+        call gauss_legendre(order, x, w)
+        do k = 1, size(volume)
+            rho(:, k) = (edges(k) + edges(k + 1) + x*(edges(k + 1) - edges(k)))/2
+        end do
+        call volumes(eq, nfp, reshape(rho, [size(rho)]), slope, unused)
+        volume = matmul(w, reshape(slope, shape(rho)))*(edges(2:) - edges(:size(volume)))/2
+    end function shell_volumes
 
     pure subroutine geometry_table(major, field, knots, volume_slope, grad2, radius, safety, &
             n, edge, self)

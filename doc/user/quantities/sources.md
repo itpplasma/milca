@@ -66,8 +66,9 @@ flowchart LR
     line_radiation_power["line and recombination power inside the separatrix"]:::sand
     synchrotron_power["synchrotron power lost to the wall"]:::fair
     core_radiation_power["radiated power inside the separatrix"]:::firm
-    beam_stopping_cross_section["effective cross section for ionisation of beam atoms"]:::sand
+    beam_stopping_cross_section["effective cross section for ionisation of beam atoms"]:::fair
     beam_penetration["penetration depth of the beam"]:::firm
+    beam_optical_thickness["density times cross section times path of the beam"]:::firm
     shine_through["share of the beam that crosses the plasma"]:::fair
     beam_torque["torque of neutral beams"]:::firm
     beam_particle_source["fast atoms per time"]:::firm
@@ -280,14 +281,15 @@ flowchart LR
     bremsstrahlung_power -->|"+"| core_radiation_power
     line_radiation_power -->|"+"| core_radiation_power
     synchrotron_power -->|"+"| core_radiation_power
-    fast_ion_energy -->|"-1"| beam_stopping_cross_section
-    fast_ion_mass -->|"1"| beam_stopping_cross_section
+    fast_ion_energy -->|"-0.645"| beam_stopping_cross_section
+    fast_ion_mass -->|"0.645"| beam_stopping_cross_section
     density -->|"-1"| beam_penetration
     beam_stopping_cross_section -->|"-1"| beam_penetration
-    density -->|"-3"| shine_through
-    beam_stopping_cross_section -->|"-3"| shine_through
+    density -->|"1"| beam_optical_thickness
+    beam_stopping_cross_section -->|"1"| beam_optical_thickness
     beam_path_length["path of the beam through the plasma"]:::input
-    beam_path_length -->|"-3"| shine_through
+    beam_path_length -->|"1"| beam_optical_thickness
+    beam_optical_thickness -->|"-3"| shine_through
     beam_power["injected neutral beam power"]:::input
     beam_power -->|"1"| beam_torque
     beam_tangency_radius["tangency radius of the beam"]:::input
@@ -482,6 +484,7 @@ flowchart LR
 | effective cross section for ionisation of beam atoms | \(\sigma_s\) | m^2 | \(2.00\cdot10^{-21}\) to \(1.00\cdot10^{-19}\) | \(2.00\cdot10^{-21}\) to \(1.00\cdot10^{-19}\) | 20 % | beam emission along the beam |
 | penetration depth of the beam | \(\lambda_b\) | m | \(0.1\) to \(10\) | \(0.1\) to \(10\) | 20 % | beam emission along the beam |
 | path of the beam through the plasma | \(L_b\) | m | \(0.5\) to \(12\) | \(0.5\) to \(8\) | 1 % | geometry |
+| density times cross section times path of the beam | \(\tau_b\) | 1 | \(0.5\) to \(10\) | \(0.5\) to \(7\) | - |  |
 | share of the beam that crosses the plasma | \(f_{st}\) | 1 | \(1.00\cdot10^{-4}\) to \(0.6\) | \(1.00\cdot10^{-3}\) to \(0.6\) | 20 % | heating of the beam dump |
 | tangency radius of the beam | \(R_t\) | m | \(0.3\) to \(6\) | \(0.3\) to \(6\) | 1 % | geometry |
 | fast atoms per time | \(S_b\) | s^-1 | \(1.00\cdot10^{19}\) to \(3.00\cdot10^{21}\) | \(1.00\cdot10^{19}\) to \(3.00\cdot10^{21}\) | - |  |
@@ -619,9 +622,10 @@ flowchart LR
 | fit to transport of cyclotron waves (tokamak) | `Albajar fit with the wall correction of Fidone` | causal | simulated, [Albajar 2001](https://doi.org/10.1088/0029-5515/41/6/301), common knowledge | 20 % | \(T_e\) \(5\) to \(50\), \(\kappa\) \(1\) to \(2.5\), local power law for a plant with R = 9 m, B = 5.9 T, mean T_e = 13 keV, central over mean temperature 2 | inputs: wall reflection is poorly known. experiment: no reactor plasma |
 | tokamak fit used for a stellarator (stellarator) | `Albajar fit with the wall correction of Fidone` | causal | assumed, common knowledge | factor 2 | local power law for R = 18 m, B = 6 T, mean T_e = 7 keV, elongation 1 | theory: field and surface of a stellarator are not in the fit. inputs: wall reflection |
 | sum of the losses by radiation | \(P_{rad}= P_{br}+P_{line}+P_{syn}\) | definition | definition | exact |  | nothing: exact at the stated definition |
-| ionisation of fast hydrogen atoms | \(\sigma_s= \frac{1.80\cdot10^{-18}\,A_b}{\,E_b}\) | causal | empirical, [Wesson 2004](https://openlibrary.org/isbn/0198509227), [Suzuki 1998](https://doi.org/10.1088/0741-3335/40/12/009), [Janev 1989](https://doi.org/10.1088/0029-5515/29/12/006) | factor 2 | \(E_b\) \(80\) to \(1000\), above 100 keV per nucleon, 45 percent too large at 50 keV, ground state only | theory: excited states raise it by up to a factor of 2 at 1 MeV and high density. **Disagreement:** calculations without excited states miss a large part of the stopping at high density |
+| ionisation of fast hydrogen atoms | \(\sigma_s= \frac{4.96\cdot10^{-19}\,{A_b}^{0.645}}{\,{E_b}^{0.645}}\) | causal | empirical, [Wesson 2004](https://openlibrary.org/isbn/0198509227), [Suzuki 1998](https://doi.org/10.1088/0741-3335/40/12/009), [Janev 1989](https://doi.org/10.1088/0029-5515/29/12/006) | 20 % | \(E_b\) \(25\) to \(1000\), power law within 6 percent of the fit of Suzuki 1998 for 25 to 1000 keV per nucleon at 5e19 m^-3, 3 keV and an effective charge of 1.5 | theory: atomic data 10 to 15 percent. inputs: effective charge, density raises it by 5 percent per factor 2. **Disagreement:** calculations without excited states miss a large part of the stopping at high density |
 | mean free path of the beam | \(\lambda_b= \frac{1}{\,n\,\sigma_s}\) | definition | definition | exact |  | nothing: exact at the stated definition |
-| attenuation along the beam | `exp(-n sigma L)` | causal | derived, [Lazerson 2020](https://doi.org/10.1088/1741-4326/ab8e61) | 20 % | local power law at the optical thickness 3, where exponent and thickness are equal | inputs: density profile. experiment: beam dump heating is hard to calibrate |
+| density times cross section times path | \(\tau_b= \,n\,\sigma_s\,L_b\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| attenuation along the beam | `exp(-n sigma L)` | causal | derived, [Naito 1998](https://info.fusion.ciemat.es/OCS/EPS1998/WEB/98ICPP_W/E020PR.PDF), [Spanier 2021](https://pure.mpg.de/pubman/item/item_3282133), [Lazerson 2020](https://doi.org/10.1088/1741-4326/ab8e61) | 20 % | \(\tau_b\) \(1.5\) to \(5\), one energy. The parabola in the logarithm is within 15 percent of the exponential in the range and below 1 everywhere | inputs: density profile. experiment: beam dump heating is hard to calibrate |
 | momentum of the beam | \(T_{NBI}= \frac{1.414\,P_b\,R_t\,{A_b}^{0.5}\,{m_p}^{0.5}}{\,{E_b}^{0.5}}\) | causal | derived, common knowledge | 5 % | beam fully absorbed in the midplane. A stellarator without symmetry damps the flow | experiment: loss of beam ions, share of half and third energy |
 | atoms per time | \(S_b= \frac{\,P_b}{\,E_b}\) | definition | definition | exact | one energy component. Half and third energy raise it | nothing: exact at the stated definition |
 | current from the normalised efficiency | \(I_{CD}= \frac{\,\gamma_{CD}\,P_{CD}}{\,n\,R}\) | definition | definition | exact |  | nothing: exact at the stated definition |

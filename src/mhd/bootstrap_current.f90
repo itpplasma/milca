@@ -11,6 +11,7 @@ module milca_bootstrap_current
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
     use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
+    use milca_neutral_beam_leaves, only: bootstrap_l31
     use milca_spline_fourier_leaves, only: sf_point_field
     use milca_spline_fourier_map, only: sf_map_t, radial_values, point_fields
     implicit none
@@ -18,7 +19,7 @@ module milca_bootstrap_current
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
     public :: bootstrap_surfaces, bootstrap_chart_surfaces, bootstrap_parallel, bootstrap_enclosed
     public :: bootstrap_ratio, bootstrap_vector, extremum, bootstrap_field_t, bootstrap_field_build
-    public :: power_series
+    public :: power_series, bootstrap_collisionality
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: elementary = 1.602176634e-19_dp
 
@@ -36,6 +37,7 @@ module milca_bootstrap_current
     type :: bootstrap_surface_t
         real(dp) :: s = 0, psi_s = 0, iota = 0, i = 0, g = 0, b2 = 0, inverse = 0
         real(dp) :: eps = 0, trapped = 0
+        real(dp) :: top = 0 !! Bmax
     end type bootstrap_surface_t
 
     !> k of the current (k . grad p) B at any point of a nested equilibrium.
@@ -50,12 +52,9 @@ contains
         !! (A2)-(A11), L34 = L31.
         real(dp), intent(in) :: ft, nue, nui, z
         real(dp), intent(out) :: l31, l32, alpha
-        real(dp) :: x, d, a0, w, zm
+        real(dp) :: x, a0, w, zm
         zm = z - 1
-        x = ft/(1 + 0.67_dp*(1 - 0.7_dp*ft)*sqrt(nue)/(0.56_dp + 0.44_dp*z) &
-            + (0.52_dp + 0.086_dp*sqrt(nue))*(1 + 0.87_dp*ft)*nue/(1 + 1.13_dp*sqrt(zm)))
-        d = z**1.2_dp - 0.71_dp
-        l31 = x*(1 + 0.15_dp/d) + (-0.22_dp*x**2 + 0.01_dp*x**3 + 0.06_dp*x**4)/d
+        call bootstrap_l31(ft, nue, z, sqrt(zm), l31)
         x = ft/(1 + 0.23_dp*(1 - 0.96_dp*ft)*sqrt(nue/z) + 0.13_dp*(1 - 0.38_dp*ft)*nue/z**2 &
             *(sqrt(1 + 2*sqrt(zm)) + ft**2*sqrt((0.075_dp + 0.25_dp*zm**2)*nue)))
         l32 = (0.1_dp + 0.6_dp*z)/(z*(0.77_dp + 0.63_dp*(1 + zm**1.1_dp)))*(x - x**4) &
@@ -160,6 +159,7 @@ contains
         o%b2 = sum(jac*b**2)/volume
         o%inverse = sum(jac/b)/volume
         top = extremum(b, maxloc(b)); bottom = extremum(b, minloc(b))
+        o%top = top
         o%eps = (top - bottom)/(top + bottom)
         ! lambda = (1 - x^2)/Bmax, smooth at the trapping boundary.
         total = 0
@@ -204,12 +204,24 @@ contains
         end do
     end function extremum
 
+    elemental subroutine bootstrap_collisionality(surface, m, n, te, z, nue, qr)
+        !! Electron collisionality (A13) and the factor q R/eps^1.5 of (10) in it and in (A14)
+        type(bootstrap_surface_t), intent(in) :: surface
+        real(dp), intent(in) :: m, n, te, z
+        real(dp), intent(out) :: nue, qr
+        real(dp) :: lne
+        call coulomb_electron(n, te, lne)
+        qr = abs((surface%g + surface%iota*surface%i)/(surface%iota - m)*surface%inverse) &
+            /surface%eps**1.5_dp
+        nue = 6.921e-18_dp*qr*n*z*lne/te**2
+    end subroutine bootstrap_collisionality
+
     elemental real(dp) function bootstrap_parallel(surface, plasma, nfp) result(jb)
         !! <j . B> [T A/m^2] of (A1), positive along B for a right-handed (psi, theta, phi).
         type(bootstrap_surface_t), intent(in) :: surface
         type(bootstrap_plasma_t), intent(in) :: plasma
         integer, intent(in) :: nfp
-        real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m, lne, lni
+        real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m, lni
         jb = 0
         call power_series(plasma%density, surface%s, n, dn)
         call power_series(plasma%electron, surface%s, te, dte)
@@ -218,11 +230,8 @@ contains
         m = plasma%helicity*nfp
         ni = n/plasma%z
         ! (10), (A13)-(A16)
-        call coulomb_electron(n, te, lne)
+        call bootstrap_collisionality(surface, m, n, te, plasma%z, nue, qr)
         call coulomb_ion(ni, ti, plasma%z, lni)
-        qr = abs((surface%g + surface%iota*surface%i)/(surface%iota - m)*surface%inverse) &
-            /surface%eps**1.5_dp
-        nue = 6.921e-18_dp*qr*n*plasma%z*lne/te**2
         nui = 4.90e-18_dp*qr*ni*plasma%z**4*lni/ti**2
         call bootstrap_coefficients(surface%trapped, nue, nui, plasma%z, l31, l32, alpha)
         jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
