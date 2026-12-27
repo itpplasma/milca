@@ -5,25 +5,38 @@ drives. Finite volumes in r, implicit Runge-Kutta steps. Lengths in the radius a
 a/vA. Shares nothing with MILCA. Usage: python cylinder.py [CELLS]
 """
 import sys
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
-R0, M, ETA, NU = 20.0, 2, 1e-5, 1e-5
+R0 = 20.0
 WALL_FLUX, DURATION = 5e-4, 1e5  # flux of m psi/a = 1e-3 B0 at the end
-Q0, WIDTH = 1.2, 0.7
-RESONANCE = WIDTH*np.sqrt(M/Q0 - 1)
 
 
-def q(r):
-    return Q0*(1 + (r/WIDTH)**2)
+@dataclass
+class Case:
+    m: int = 2
+    q0: float = 1.2
+    width: float = 0.7
+    eta: float = 1e-5
+    nu: float = 1e-5
+    spin: float = 4e-3
+
+    @property
+    def resonance(self):
+        return self.width*np.sqrt(self.m/self.q0 - 1)
+
+    def q(self, r):
+        return self.q0*(1 + (r/self.width)**2)
+
+    def rotation(self, r):
+        return self.spin*(1 - r*r)**2
 
 
-def rotation(r):
-    return 4e-3*(1 - r*r)**2
-
-
-def cylinder(cells):
+def equations(cells, case):
+    """Rate of change of the state for a flux at the wall, its Jacobian, and flux and rotation at the resonance."""
+    M, ETA, NU, RESONANCE, q, rotation = case.m, case.eta, case.nu, case.resonance, case.q, case.rotation
     # Cell faces, packed at the resonance. The last point is the wall.
     x = np.linspace(0, 1, 20001)
     density = 1 + 6*np.exp(-((x - RESONANCE)/0.08)**2)
@@ -91,20 +104,29 @@ def cylinder(cells):
         step = h*np.eye(y.size)
         return (rate(y[:, None] + step, wall) - rate(y[:, None] - step, wall))/(2*h)
 
+    def resonant(y):
+        psi, _, _, w0 = split(y)
+        turn = column(rotation(ri)) + slope@extend(potential_mean@w0, 0)/column(ri)
+        at = lambda v: np.array([np.interp(RESONANCE, ri, v[:, k]) for k in range(v.shape[1])])
+        return at(psi.real) + 1j*at(psi.imag), at(turn)/rotation(RESONANCE)
+
+    return rate, jacobian, resonant
+
+
+def cylinder(cells, case=Case()):
+    rate, jacobian, resonant = equations(cells, case)
     wall = lambda t: WALL_FLUX*t/DURATION
     times = np.linspace(0, DURATION, 101)
     run = solve_ivp(lambda t, y: rate(y, wall(t))[:, 0], (0, DURATION), np.zeros(6*cells), method='Radau',
                     rtol=1e-5, atol=1e-10, jac=lambda t, y: jacobian(y, wall(t)), t_eval=times)
-    psi, _, _, w0 = split(run.y)
-    turn = column(rotation(ri)) + slope@extend(potential_mean@w0, 0)/column(ri)
-    at = lambda v: np.array([np.interp(RESONANCE, ri, v[:, k]) for k in range(times.size)])
-    return times, np.abs(at(psi.real) + 1j*at(psi.imag)), at(turn)/rotation(RESONANCE)
+    flux, turn = resonant(run.y)
+    return times, np.abs(flux), turn
 
 
 if __name__ == '__main__':
     t, flux, turn = cylinder(int(sys.argv[1]) if len(sys.argv) > 1 else 200)
     print('# time [a/vA], field m psi/a at the wall and at the resonance [B0], rotation there over the initial one')
     for k in range(0, t.size, 5):
-        print(f'{t[k]:9.0f} {M*WALL_FLUX*t[k]/DURATION:11.4e} {M*flux[k]:11.4e} {turn[k]:8.4f}')
+        print(f'{t[k]:9.0f} {Case.m*WALL_FLUX*t[k]/DURATION:11.4e} {Case.m*flux[k]:11.4e} {turn[k]:8.4f}')
     k = np.argmax(turn < 0.5)
     print('# rotation at one half at', round(float(np.interp(-0.5, -turn[k-1:k+1], t[k-1:k+1]))))
