@@ -48,7 +48,7 @@ operating_map CASE.nml [KNOWLEDGE_DIRECTORY [MAP.csv]]
 ```
 
 [Examples](../examples/operating-map). `case`, `given_value`, `choose`, `correlated` are those of [`plasma_chain`](../doc/user/quantities/index.md#use).
-`limit_of` names a quantity and its bound. `map` holds ranges, $\lambda$, $b$, the factors on size and field at fixed shape and safety factor, and the
+`limit_of` names a quantity and its bound. `candidate_measurement` lists measurements to [rank](next-measurement.md). `map` holds ranges, $\lambda$, $b$, the factors on size and field at fixed shape and safety factor, and the
 input of the transport solver. A state takes 2 µs, 2000 best points 0.3 s, 2000 calculated profiles 2 s on 16 cores.
 
 | Limit | Tokamak | Stellarator |

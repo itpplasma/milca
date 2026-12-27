@@ -33,7 +33,7 @@ useful only where it comes close at a fraction of the cost, or where the transpo
 | EP6 | profiles \(T(r),n(r)\) instead of scalars: exact power and particle balance, neoclassical flux computed (I3, I4), only the remaining flux learned in dimensionless variables | one time slice against measured points: reduced \(\chi^2\), rms and cost next to integrated modelling and polynomial fits. Then devices left out |
 | EP7 | simulations as second source: gyrokinetic or quasilinear flux as prior mean, measurements correct it | gain over EP6 on left-out devices, bias of the simulation recovered on a synthetic case |
 | EP8 | rotation, bootstrap current and island widths with the range of [resonant shielding](resonance-range.md) | published discharges inside the range, or the reason |
-| EP9 | design of experiments: discharge or measurement with the largest gain for a target | choice confirmed on discharges already published |
+| EP9 (done) | [design of experiments](next-measurement.md): discharge or measurement with the largest gain for a target | choice confirmed on 15 of 16 published tokamaks |
 | EP10 (done) | [cost of progress](cost-model.md): money and work spent per part of plasma physics, marginal cost of a better model, a faster code or better evidence, change by AI | ranking of steps by narrower band per euro that survives the errors of its inputs |
 
 Flexible models without a law behind them fail outside their data. In a [public study](https://doi.org/10.5281/zenodo.23145187)
@@ -77,7 +77,7 @@ quasi-symmetric and other stellarators, or states why not. Each names its eviden
 | F4 | [linear gyrokinetics on field lines](gyrokinetics.md) with kinetic electrons, collisions and trace impurities, quasilinear fluxes | 0.1 s per mode | GX, stella, GENE, analytic slab and trapped-electron limits | density peaking, W7-X profiles |
 | F5 | density profile from neoclassical and turbulent particle flux with sources | s | drift kinetics, source-free limit | peaking against collisionality, W7-X with and without pellets |
 | F6 | tungsten and other impurities in the core: [neoclassical flux](impurity-transport.md) (done) with the ambipolar electric field, turbulent flux of F4, radiation | s | analytic limits, SFINCS, NEO-2 | impurity confinement of W7-X and W7-AS, tungsten peaking of tokamaks |
-| F7 | best next measurement: narrowing of any prediction by any measurement | s | linear Gaussian case, Monte Carlo | discharges already published |
+| F7 (done) | [best next measurement](next-measurement.md): narrowing of any prediction by any measurement, cost | s | linear Gaussian case, events in closed form | choice of the next device on published discharges of 16 tokamaks |
 | F8 | runaway electrons: [kinetic seed and avalanche](disruption-runaways.md) on any nested surface, losses in stochastic fields and by drift orbits, effect on the current quench | s | limits of Connor and Hastie, Rosenbluth and Putvinski, conductivity of Braams and Karney, conservation of particles, DREAM | onset fields of TEXTOR, FTU, DIII-D, runaway currents and quench times of ASDEX Upgrade and JET, runaway electrons in coil ramps of ATF, HSX, TJ-II |
 
 In a tokamak and in a quasi-symmetric stellarator the neoclassical particle flux is ambipolar for any radial electric field at lowest order, and temperature

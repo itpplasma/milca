@@ -17,7 +17,7 @@
 &given_value name = 'impurity_charge', value = 7.7, error = 0.1 /
 &given_value name = 'impurity_concentration', value = 0.0032, error = 0.58 /
 &given_value name = 'cooling_factor', lower = 1e-34, upper = 4e-34 /
-&given_value name = 'helium_time_ratio', lower = 3, upper = 10 /
+&given_value name = 'helium_time_ratio', lower = 3, upper = 10, basis = 'assumed' /
 &given_value name = 'sol_transmitted_fraction', value = 0.1 /
 &given_value name = 'alpha_confined_fraction', value = 0.95, error = 0.02 /
 ! Scatter of the level between ten stellarators, docs/scaling-laws.md
@@ -29,3 +29,16 @@
 &limit_of quantity = 'beta', bound = 'beta_limit' /
 &limit_of quantity = 'neutron_wall_load', value = 4 /
 &limit_of quantity = 'target_heat_flux', value = 10 /
+! Candidates for the next measurement. The common shares are assumptions, larger for a device closer to the plant
+&candidate_measurement label = 'confinement in W7-X', quantity = 'confinement_time', device = 'w7x.nml',
+    error = 0.05, common = 0.4, evidence = 'experiment days' /
+&candidate_measurement label = 'confinement in an intermediate device', quantity = 'confinement_time', device = 'intermediate-stellarator.nml',
+    error = 0.05, common = 0.8, evidence = 'new device' /
+&candidate_measurement label = 'ion turbulence in W7-X', quantity = 'residual turbulence', error = 0.1, common = 0.4,
+    evidence = 'experiment days' /
+&candidate_measurement label = 'ion turbulence by gyrokinetic runs', quantity = 'residual turbulence', error = 0.3,
+    evidence = 'high-fidelity simulation campaign' /
+&candidate_measurement label = 'ion turbulence in an intermediate device', quantity = 'residual turbulence', error = 0.1, common = 0.8,
+    evidence = 'new device' /
+&candidate_measurement label = 'density limit in W7-X', quantity = 'density_limit_stellarator', device = 'w7x.nml', error = 0.1,
+    common = 0.5, evidence = 'experiment days' /

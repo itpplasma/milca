@@ -9,15 +9,17 @@ program operating_map
     use milca_model_chain, only: NODE_GIVEN, NODE_RELATION
     use milca_operating_map, only: limit_t, map_input, map_options_t, moments_t, operating_t, &
         operating_map_t
+    use milca_next_measurement, only: candidate_t, candidates_read, expected_after, learned
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_operating_profiles, only: profiles_state
     use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build
     use milca_profile_geometry, only: profile_geometry_t
-    use milca_profile_transport, only: inputs, profile_input_t, profile_state_t
+    use milca_profile_transport, only: inputs, input_name, profile_input_t, profile_state_t
     implicit none
     type(chain_case_t) :: input
     type(map_options_t) :: options
     type(limit_t), allocatable :: limit(:)
+    type(candidate_t), allocatable :: candidate(:)
     type(operating_map_t) :: map
     type(operating_t) :: best
     type(operating_t), allocatable :: design(:)
@@ -35,6 +37,8 @@ program operating_map
     call input%read(trim(file))
     if (input%message /= '') call fail(input%message)
     call map_input(trim(file), options, limit, message)
+    if (message /= '') call fail(message)
+    call candidates_read(trim(file), trim(directory), candidate, message)
     if (message /= '') call fail(message)
     call map%init(trim(directory), input, options, limit)
     if (map%message /= '') call fail(map%message)
@@ -165,19 +169,19 @@ contains
         end associate
     end function label
 
-    subroutine sample_gains(delta, samples, at_design, at_best, power)
+    subroutine sample_gains(delta, samples, at_design, at_best, power, errors)
         !! Gains with the errors of all inputs and relations: of the hot state at the density and
         !! heating of the design, and of the best state inside of the limits. Ignition counts as
         !! the largest number, no state as 0.
         real(dp), intent(in) :: delta(:)
         integer, intent(in) :: samples
-        real(dp), allocatable, intent(out) :: at_design(:), at_best(:), power(:)
+        real(dp), allocatable, intent(out) :: at_design(:), at_best(:), power(:), errors(:, :)
         type(operating_map_t) :: coarse
         type(operating_t) :: op
         type(operating_t), allocatable :: states(:)
         type(rng_t) :: random
         type(fortnum_status_t) :: status
-        real(dp), allocatable :: errors(:, :), b(:)
+        real(dp), allocatable :: b(:)
         real(dp) :: n, p
         integer :: s
         logical :: burns
@@ -208,12 +212,12 @@ contains
     end subroutine sample_gains
 
     subroutine print_probability()
-        real(dp), allocatable :: fixed(:), free(:), power(:)
+        real(dp), allocatable :: fixed(:), free(:), power(:), errors(:, :), none_drawn(:, :)
         real(dp) :: q(3)
         integer(int64) :: start, finish, rate
         if (options%samples < 1) return
         call system_clock(start, rate)
-        call sample_gains(none, options%samples, fixed, free, power)
+        call sample_gains(none, options%samples, fixed, free, power, errors)
         call system_clock(finish)
         print '(a)', '', '## Probability with the errors of all inputs and relations', '', &
             '| | density and heating of the design | best point inside of the limits |', &
@@ -232,7 +236,63 @@ contains
             ' | ', 100*(1 - share(free, 1.0e-9_dp)), ' |'
         print '(/, i0, a, f0.1, a)', options%samples, ' samples, ', &
             real(finish - start, dp)/rate, ' s'
+        allocate (none_drawn(inputs, 0))
+        call print_next(free >= options%design_gain, errors, none_drawn)
     end subroutine print_probability
+
+    subroutine print_next(reached, errors, drawn)
+        ! What each candidate measurement adds to the knowledge if the design gain is reached
+        logical, intent(in) :: reached(:)
+        real(dp), intent(in) :: errors(:, :), drawn(:, :)
+        real(dp) :: y(size(reached)), m(size(reached)), belief(size(reached)), sigma, before, q(3)
+        real(dp), allocatable :: after(:), row(:, :)
+        integer, allocatable :: order(:)
+        real(dp), parameter :: least = 1 !! about the noise of 2000 samples [%]
+        integer :: k, i, at
+        if (size(candidate) == 0 .or. options%design_gain <= 0) return
+        y = merge(1.0_dp, 0.0_dp, reached)
+        before = sum(y)/size(y); before = sqrt(before*(1 - before))
+        if (before <= 0) return
+        allocate (after(size(candidate)), source=huge(1.0_dp)); allocate (row(3, size(candidate)))
+        do k = 1, size(candidate)
+            associate (c => candidate(k))
+                i = findloc(input_name, trim(c%quantity), 1)
+                if (i > 0) then
+                    if (size(drawn, 2) == 0) cycle
+                    m = sqrt(c%common)*drawn(i, :)
+                    sigma = sqrt(c%error**2 + (1 - c%common)*sum(drawn(i, :)**2)/size(y))
+                else if (c%device == '') then
+                    at = map%position(c%quantity)
+                    if (at == 0) &
+                        call fail('candidate_measurement: '//trim(c%quantity)//' is not needed')
+                    m = matmul(map%gain(at, :), errors); sigma = c%error
+                else
+                    call learned(map%tables, c, map%chain, errors, m, sigma, message)
+                    if (message /= '') call fail(message)
+                end if
+            end associate
+            call expected_after(y, m, sigma, after(k), belief)
+            q = quantiles(belief); row(:, k) = q
+        end do
+        print '(a)', '', '### Next measurement', '', '| Candidate | narrower by [%] | ' &
+            //'P(gain >= design) after it, 16 % to 84 % [%] | cost [MEUR] | months | ' &
+            //'narrower per MEUR [%] |', '|---|---|---|---|---|---|'
+        allocate (order(0))
+        do k = 1, size(candidate)
+            at = minloc(after, 1, [(.not. any(order == i) .and. after(i) < huge(1.0_dp), &
+                i=1, size(after))])
+            if (at == 0) exit
+            order = [order, at]
+            associate (c => candidate(at), gained => 100*max(0.0_dp, 1 - after(at)/before))
+                if (gained < least) cycle
+                print '(3a, f0.1, 2(a, f0.0), a, es8.1, a, f0.0, a, es8.1, a)', '| ', &
+                    trim(c%label), ' | ', gained, ' | ', 100*row(1, at), ' to ', 100*row(3, at), ' | ', c%cost, &
+                    ' | ', c%months, ' | ', gained/c%cost, ' |'
+            end associate
+        end do
+        print '(/, a, f0.0, a)', 'Candidates that narrow it by less than ', least, &
+            ' % are left out.'
+    end subroutine print_next
 
     subroutine print_profiles()
         ! The same balance with calculated profiles in place of the law and the assumed shapes
@@ -314,6 +374,8 @@ contains
             100*share(power/heating, options%design_gain), ' %'
         print '(a, f0.1, a)', 'no steady state: ', 100*(1 - share(power, 1.0e-9_dp)), ' %'
         print '(i0, a, f0.1, a)', options%samples, ' samples, ', real(finish - start, dp)/rate, ' s'
+        call print_next(power/heating >= options%design_gain, errors, &
+            draw*spread(case%spread_input, 2, options%samples))
     end subroutine print_profiles
 
     pure real(dp) function share(value, least)
@@ -355,7 +417,7 @@ contains
     end function quantiles
 
     subroutine print_sizes()
-        real(dp), allocatable :: delta(:), fixed(:), free(:), power(:)
+        real(dp), allocatable :: delta(:), fixed(:), free(:), power(:), errors(:, :)
         type(operating_map_t) :: scan
         type(operating_t) :: op
         integer :: i, j
@@ -372,7 +434,7 @@ contains
                 delta = map%scaled(options%size(i), options%field(j))
                 scan%options%density = options%density*exp(delta(map%position('density')))
                 call scan%best(scan%base(delta), op, burns, 4)
-                call sample_gains(delta, max(options%samples/10, 1), fixed, free, power)
+                call sample_gains(delta, max(options%samples/10, 1), fixed, free, power, errors)
                 write (radius, '(f0.2)') options%size(i) &
                     *exp(map%middle(map%position('major_radius')))
                 if (.not. op%allowed) then

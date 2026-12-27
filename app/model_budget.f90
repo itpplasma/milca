@@ -5,7 +5,8 @@
 !! &node per quantity (chains). `accuracy` is the class of the model or input that gives
 !! the quantity, `typical` the scatter of its value in other experiments. A prediction combines the
 !! two. `fitted` is the class of the model after a fit to the experiment at hand, `measured` that
-!! of a measurement of the quantity. Only an experiment has the last two.
+!! of a measurement of the quantity. Only an experiment has the last two. `evidence` is the kind of
+!! this measurement in knowledge/costs/evidence_cost.csv, which gives its cost.
 !!
 !! choose: every &option is another model for a node with its own accuracy, typical and cost. A
 !! model fitted to the experiments that gave the typical value must leave typical empty, since the
@@ -15,6 +16,7 @@
 program model_budget
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_model_budget, only: model_budget_t, accuracy_sigma
+    use milca_next_measurement, only: price_of
     implicit none
     integer, parameter :: inputs = 8
     character(*), parameter :: classes = 'ABCDE?'
@@ -27,6 +29,7 @@ program model_budget
         real(dp) :: power(inputs) = 0
         character(48) :: model = ''
         real(dp) :: cost = 0
+        character(48) :: evidence = ''
     end type node_t
     type :: option_t
         integer :: node = 0
@@ -77,12 +80,12 @@ contains
         character(256) :: reason
         character :: accuracy, typical, fitted, measured
         logical :: input
-        character(48) :: model
+        character(48) :: model, evidence
         real(dp) :: exponent(inputs), cost
         integer :: io, st, i, j, k
         namelist /budget/ title, target
         namelist /node/ name, label, input, accuracy, typical, fitted, measured, source, &
-            exponent, model, cost
+            exponent, model, cost, evidence
         namelist /option/ name, model, accuracy, typical, cost
         title = ''; target = ''
         open (newunit=io, file=file, status='old', action='read', iostat=st)
@@ -93,6 +96,7 @@ contains
         do
             name = ''; label = ''; input = .false.; accuracy = ' '; typical = ' '; fitted = ' '
             measured = ' '; source = ''; exponent = 0; model = ''; cost = 0
+            evidence = ''
             read (io, nml=node, iostat=st, iomsg=reason)
             if (is_iostat_end(st)) exit
             if (st /= 0) call fail('namelist node: '//trim(reason))
@@ -100,7 +104,7 @@ contains
             if (verify(typical//fitted//measured, classes//' ') > 0) &
                 call fail(trim(name)//': unknown accuracy class')
             nodes = [nodes, node_t(name, label, accuracy, typical, fitted, measured, input, source, &
-                exponent, model, cost)]
+                exponent, model, cost, evidence)]
         end do
         rewind (io)
         allocate (options(0))
@@ -198,8 +202,10 @@ contains
         ! Error of the target after one step alone: the own error one class smaller, or one measurement
         type(node_t), allocatable :: changed(:)
         type(model_budget_t) :: trial
-        character(96) :: action(2*size(nodes)), swap
-        real(dp) :: sigma(2*size(nodes)), least
+        character(160) :: action(2*size(nodes)), swap
+        character(:), allocatable :: message
+        character(48) :: price
+        real(dp) :: sigma(2*size(nodes)), least, cost, months
         integer :: i, j, n
         n = 0
         do i = 1, size(nodes)
@@ -207,7 +213,15 @@ contains
                 trial = prediction
                 call trial%measure(i, accuracy_sigma(nodes(i)%measured))
                 n = n + 1; sigma(n) = trial%sigma(goal)
-                action(n) = 'measure '//trim(nodes(i)%label)//' to '//in_words(accuracy_sigma(nodes(i)%measured))
+                price = ''
+                if (nodes(i)%evidence /= '') then
+                    message = ''
+                    call price_of('knowledge', nodes(i)%evidence, cost, months, message)
+                    if (message /= '') call fail(message)
+                    write (price, '(a, es7.1, a, f0.0, a)') ', ', cost, ' MEUR, ', months, ' months'
+                end if
+                action(n) = 'measure '//trim(nodes(i)%label)//' to ' &
+                    //in_words(accuracy_sigma(nodes(i)%measured))//trim(price)
             end if
             j = index(classes, nodes(i)%accuracy)
             if (j < 2) cycle
