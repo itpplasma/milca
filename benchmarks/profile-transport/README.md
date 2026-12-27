@@ -7,7 +7,7 @@ Results and references: [docs/profile-transport.md](../../docs/profile-transport
 | `torax_case.py` | TORAX v2.0.0, https://github.com/google-deepmind/torax, commit fcd40a629d77de5472f166f025d68e49f8c8c483 | Apache 2.0 |
 | `profile_database.py`, `ufile.py` | ITPA profile database, public releases of 1998 and 2008, copy of the Internet Archive | free with citation |
 | `jet_stiffness.py` | 58 points from the vector graphics of Fig. 1 of arXiv:1303.2217, reading error 0.01 in R/L_Ti, table 2 there prints experimental errors of 0.2 to 0.9 | numbers cited |
-| `wendelstein.py` | central values in the text of doi:10.1088/1741-4326/ac1653, two digits | CC BY 3.0 |
+| `wendelstein.py` | central values in the text and profiles read from Figs. 3 and 7 of doi:10.1088/1741-4326/ac1653 | CC BY 3.0 |
 | `stellarator_itg.py` | 100705 nonlinear gyrokinetic runs, doi:10.5281/zenodo.14867777 | CC BY 4.0 |
 
 The head of each script gives its command.

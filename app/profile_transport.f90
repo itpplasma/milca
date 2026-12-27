@@ -104,7 +104,7 @@ program profile_transport
     end do
     if (case%line_turbulence) then
         print '(a)', 'Central T_e and T_i over measured values in three plasmas of W7-X '// &
-            '1.0 to 1.6 and 0.85 to 1.0'
+            '0.9 to 1.3 and 0.8 to 0.9'
     else
         print '(a, 2f5.2, a)', 'Relative scatter of T_e and T_i of the default turbulence against '// &
             'tokamak discharges ', measured, ', a factor of 2 too cold in a stellarator'
