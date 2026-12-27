@@ -8,6 +8,7 @@ module milca_profile_case
     use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart, &
         geometry_table, interpolate
+    use milca_itg_lines, only: itg_faces
     use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
         KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
@@ -19,7 +20,8 @@ module milca_profile_case
 
     type :: profile_case_t
         character(1024) :: equilibrium = '', table = ''
-        !> Plasma: a VMEC file, a table or ellipses
+        !> Geometry from a VMEC file, a table or ellipses. Density and sources of the table count
+        !! with each of them
         real(dp) :: major = 0, minor = 0, elongation = 1, field = 0, iota(10) = 0, edge = 1
         integer :: cells = 100
         logical :: solve_density = .false.
@@ -39,6 +41,8 @@ module milca_profile_case
         integer :: kinetic_radii = 0, boozer(2) = [16, 12]
         real(dp) :: kinetic_tolerance = 1.0e-2_dp
         type(neoclassical_options_t) :: neoclassical
+        !> Ion law from the field lines of the equilibrium (milca_itg_lines), for stellarators
+        logical :: line_turbulence = .false.
         real(dp), allocatable :: rows(:, :) !! lines of table
     end type profile_case_t
 contains
@@ -52,10 +56,10 @@ contains
             power_i, width_e, width_i, particles, width_n, edge_te, edge_ti, centre, &
             spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti
         integer :: cells, kinetic_radii, boozer(2), io, st
-        logical :: solve_density
+        logical :: solve_density, line_turbulence
         type(profile_model_t) :: model
         type(neoclassical_options_t) :: neoclassical
-        namelist /profiles/ kinetic_radii, boozer, kinetic_tolerance, neoclassical, &
+        namelist /profiles/ line_turbulence, kinetic_radii, boozer, kinetic_tolerance, neoclassical, &
             equilibrium, table, major, minor, elongation, field, iota, edge, cells, &
             solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, &
             edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti
@@ -69,6 +73,7 @@ contains
         centre = self%centre; model = self%model; spread_input = self%spread_input
         kinetic_radii = self%kinetic_radii; boozer = self%boozer
         kinetic_tolerance = self%kinetic_tolerance; neoclassical = self%neoclassical
+        line_turbulence = self%line_turbulence
         message = ''
         open (newunit=io, file=path, status='old', action='read', iostat=st)
         if (st /= 0) then
@@ -84,10 +89,10 @@ contains
         self = profile_case_t(equilibrium, table, major, minor, elongation, field, iota, edge, &
             cells, solve_density, density, power_e, power_i, width_e, width_i, particles, &
             width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, model, spread_input, &
-            kinetic_radii, boozer, kinetic_tolerance, neoclassical)
+            kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
         if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
-        if (message == '' .and. table /= '' .and. equilibrium == '') &
+        if (message == '' .and. table /= '') &
             call read_table(trim(table), self%rows, message)
     end subroutine profile_case_read
 
@@ -167,19 +172,14 @@ contains
             if (major <= 0) major = axis_radius(eq, nfp)
             call geometry_chart(eq, nfp, unit, major, n, self%edge, geometry, st)
             if (st /= 0) message = 'averages over the flux surfaces'
+            if (st == 0 .and. self%line_turbulence) call itg_faces(eq, nfp, unit, geometry, st)
+            if (st /= 0 .and. message == '') message = 'field lines of the turbulence'
+        else if (self%line_turbulence) then
+            message = 'line_turbulence needs equilibrium'
         else if (allocated(self%rows)) then
             associate (rows => self%rows)
                 call geometry_table(self%major, self%field, rows(1, :), rows(2, :), rows(3, :), &
                     rows(4, :), rows(5, :), n, self%edge, geometry)
-                do j = 0, n
-                    associate (at => geometry%rho(j))
-                        data%density(j) = interpolate(rows(1, :), rows(6, :), at)
-                        data%heat_e(j) = interpolate(rows(1, :), rows(7, :), at)
-                        data%heat_i(j) = interpolate(rows(1, :), rows(8, :), at)
-                        data%loss(j) = interpolate(rows(1, :), rows(9, :), at)
-                        data%particles(j) = interpolate(rows(1, :), rows(10, :), at)
-                    end associate
-                end do
             end associate
         else if (min(self%major, self%minor, self%field, abs(self%iota(1))) > 0) then
             call geometry_ellipse(self%major, self%minor, self%elongation, self%field, self%iota, &
@@ -188,6 +188,15 @@ contains
             message = 'equilibrium, table or major, minor, field and iota are missing'
         end if
         if (message /= '') return
+        if (allocated(self%rows)) then
+            associate (rho => geometry%rho, rows => self%rows)
+                data%density = [(interpolate(rows(1, :), rows(6, :), rho(j)), j=0, n)]
+                data%heat_e = [(interpolate(rows(1, :), rows(7, :), rho(j)), j=0, n)]
+                data%heat_i = [(interpolate(rows(1, :), rows(8, :), rho(j)), j=0, n)]
+                data%loss = [(interpolate(rows(1, :), rows(9, :), rho(j)), j=0, n)]
+                data%particles = [(interpolate(rows(1, :), rows(10, :), rho(j)), j=0, n)]
+            end associate
+        end if
         associate (rho => geometry%rho, volume => geometry%volume)
             if (self%density(1) > 0) data%density = [(dot_product(self%density, &
                 [1.0_dp, rho(j)**[(2*i, i=1, 9)]]), j=0, n)]

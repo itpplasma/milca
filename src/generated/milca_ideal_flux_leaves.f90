@@ -5237,11 +5237,11 @@ pure elemental subroutine flux_ballooning(x11, x21, x31, x12, x22, x32, x13, x23
         l2, l3, b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33
     real(dp), intent(out) :: bz, bb, k0, k1, k2, d0, d1, e0, e1
     real(dp) :: x21_x32_m_x22_x31, x11_x32_m_x12_x31, x11_x22_m_x12_x21, x22_x33_m_x23_x32, &
-        x12_x33_m_x13_x32, x12_x23_m_x13_x22, inv_total, norm_sq_b1_b2_b3, l2_p_one, l3_m_iota, total, &
-        total_2, total_3, inv_total_sq, inv_total_sq_iota1, b1_g11, b1_g11_p_b2_g12_p_b3_g13, &
-        total_b2_p_total_2_b3, b2_g22, b2_g22_p_b1_g21_p_b3_g23, total_b1_m_total_3_b3, b3_g33, &
-        b3_g33_p_b1_g31_p_b2_g32, total_2_b1_p_total_3_b2, inv_total_pp, inv_total_pp_recip, &
-        two_inv_total_pp_recip, total_4, total_5, total_6, prod, total_7, total_8, total_9
+        x12_x33_m_x13_x32, x12_x23_m_x13_x22, total, inv_total, norm_sq_b1_b2_b3, l2_p_one, l3_m_iota, &
+        total_2, total_3, total_4, inv_total_sq, inv_total_sq_iota1, b1_g11, b1_g11_p_b2_g12_p_b3_g13, &
+        total_2_b2_p_total_3_b3, b2_g22, b2_g22_p_b1_g21_p_b3_g23, total_2_b1_m_total_4_b3, b3_g33, &
+        b3_g33_p_b1_g31_p_b2_g32, total_3_b1_p_total_4_b2, recip, total_5, total_6, total_7, recip_iota1, &
+        inv_total_pp, total_8, total_9, total_10
 
     x21_x32_m_x22_x31 = x21*x32 - x22*x31
     x11_x32_m_x12_x31 = x11*x32 - x12*x31
@@ -5249,48 +5249,48 @@ pure elemental subroutine flux_ballooning(x11, x21, x31, x12, x22, x32, x13, x23
     x22_x33_m_x23_x32 = x22*x33 - x23*x32
     x12_x33_m_x13_x32 = x12*x33 - x13*x32
     x12_x23_m_x13_x22 = x12*x23 - x13*x22
-    inv_total = 1.0_dp/(x22_x33_m_x23_x32*x11 - x12_x33_m_x13_x32*x21 + x12_x23_m_x13_x22*x31)
+    total = x22_x33_m_x23_x32*x11 - x12_x33_m_x13_x32*x21 + x12_x23_m_x13_x22*x31
+    inv_total = 1.0_dp/total
     norm_sq_b1_b2_b3 = b1**2 + b2**2 + b3**2
     l2_p_one = l2 + 1
     l3_m_iota = l3 - iota
-    total = l3_m_iota*x11_x22_m_x12_x21 + x12_x23_m_x13_x22*l1 - l2_p_one*(x11*x23 - x13*x21)
-    total_2 = l3_m_iota*x11_x32_m_x12_x31 + x12_x33_m_x13_x32*l1 - l2_p_one*(x11*x33 - x13*x31)
-    total_3 = x21_x32_m_x22_x31*l3_m_iota + x22_x33_m_x23_x32*l1 - l2_p_one*(x21*x33 - x23*x31)
+    total_2 = l3_m_iota*x11_x22_m_x12_x21 - l2_p_one*(x11*x23 - x13*x21) + x12_x23_m_x13_x22*l1
+    total_3 = l3_m_iota*x11_x32_m_x12_x31 - l2_p_one*(x11*x33 - x13*x31) + x12_x33_m_x13_x32*l1
+    total_4 = x21_x32_m_x22_x31*l3_m_iota - l2_p_one*(x21*x33 - x23*x31) + x22_x33_m_x23_x32*l1
     inv_total_sq = inv_total**2
     inv_total_sq_iota1 = inv_total_sq*iota1
     b1_g11 = b1*g11
     b1_g11_p_b2_g12_p_b3_g13 = b1_g11 + b2*g12 + b3*g13
-    total_b2_p_total_2_b3 = total*b2 + total_2*b3
+    total_2_b2_p_total_3_b3 = total_2*b2 + total_3*b3
     b2_g22 = b2*g22
     b2_g22_p_b1_g21_p_b3_g23 = b2_g22 + b1*g21 + b3*g23
-    total_b1_m_total_3_b3 = total*b1 - total_3*b3
+    total_2_b1_m_total_4_b3 = total_2*b1 - total_4*b3
     b3_g33 = b3*g33
     b3_g33_p_b1_g31_p_b2_g32 = b3_g33 + b1*g31 + b2*g32
-    total_2_b1_p_total_3_b2 = total_2*b1 + total_3*b2
+    total_3_b1_p_total_4_b2 = total_3*b1 + total_4*b2
+    recip = 1.0_dp/(total*norm_sq_b1_b2_b3)
+    total_5 = x12_x33_m_x13_x32*b3 + x12_x23_m_x13_x22*b2
+    total_6 = x12_x23_m_x13_x22*b1 - x22_x33_m_x23_x32*b3
+    total_7 = x22_x33_m_x23_x32*b2 + x12_x33_m_x13_x32*b1
+    recip_iota1 = recip*iota1
     inv_total_pp = inv_total*pp
-    inv_total_pp_recip = inv_total_pp/(psi1*norm_sq_b1_b2_b3**2)
-    two_inv_total_pp_recip = inv_total_pp_recip*2
-    total_4 = x12_x33_m_x13_x32*b3 + x12_x23_m_x13_x22*b2
-    total_5 = x12_x23_m_x13_x22*b1 - x22_x33_m_x23_x32*b3
-    total_6 = x22_x33_m_x23_x32*b2 + x12_x33_m_x13_x32*b1
-    prod = inv_total_pp_recip*iota1*2
-    total_7 = b1_g11 + inv_total_pp*x22_x33_m_x23_x32 + b2*g21 + b3*g31
-    total_8 = b2_g22 - inv_total_pp*x12_x33_m_x13_x32 + b1*g12 + b3*g32
-    total_9 = b3_g33 + inv_total_pp*x12_x23_m_x13_x22 + b1*g13 + b2*g23
+    total_8 = b1_g11 + inv_total_pp*x22_x33_m_x23_x32 + b2*g21 + b3*g31
+    total_9 = b2_g22 - inv_total_pp*x12_x33_m_x13_x32 + b1*g12 + b3*g32
+    total_10 = b3_g33 + inv_total_pp*x12_x23_m_x13_x22 + b1*g13 + b2*g23
     bz = inv_total*(x21_x32_m_x22_x31*b1 - x11_x32_m_x12_x31*b2 + x11_x22_m_x12_x21*b3)
     bb = norm_sq_b1_b2_b3
-    k0 = inv_total_sq*(total**2 + total_2**2 + total_3**2)
-    k1 = -inv_total_sq_iota1*(total*x12_x23_m_x13_x22 + total_2*x12_x33_m_x13_x32 + total_3* &
+    k0 = inv_total_sq*(total_2**2 + total_3**2 + total_4**2)
+    k1 = -inv_total_sq_iota1*(total_2*x12_x23_m_x13_x22 + total_3*x12_x33_m_x13_x32 + total_4* &
         x22_x33_m_x23_x32)*2
     k2 = inv_total_sq_iota1*iota1*(x22_x33_m_x23_x32**2 + x12_x33_m_x13_x32**2 + &
         x12_x23_m_x13_x22**2)
-    d0 = -two_inv_total_pp_recip*(b2_g22_p_b1_g21_p_b3_g23*total_b1_m_total_3_b3 - &
-        b1_g11_p_b2_g12_p_b3_g13*total_b2_p_total_2_b3 + b3_g33_p_b1_g31_p_b2_g32*total_2_b1_p_total_3_b2)
-    d1 = prod*(b2_g22_p_b1_g21_p_b3_g23*total_5 - b1_g11_p_b2_g12_p_b3_g13*total_4 + &
-        b3_g33_p_b1_g31_p_b2_g32*total_6)
-    e0 = -two_inv_total_pp_recip*(total_b1_m_total_3_b3*total_8 - total_b2_p_total_2_b3*total_7 + &
-        total_2_b1_p_total_3_b2*total_9)
-    e1 = prod*(total_5*total_8 - total_4*total_7 + total_6*total_9)
+    d0 = recip*(b2_g22_p_b1_g21_p_b3_g23*total_2_b1_m_total_4_b3 - b1_g11_p_b2_g12_p_b3_g13* &
+        total_2_b2_p_total_3_b3 + b3_g33_p_b1_g31_p_b2_g32*total_3_b1_p_total_4_b2)
+    d1 = -recip_iota1*(b2_g22_p_b1_g21_p_b3_g23*total_6 - b1_g11_p_b2_g12_p_b3_g13*total_5 + &
+        b3_g33_p_b1_g31_p_b2_g32*total_7)
+    e0 = recip*(total_2_b1_m_total_4_b3*total_9 - total_2_b2_p_total_3_b3*total_8 + &
+        total_3_b1_p_total_4_b2*total_10)
+    e1 = -recip_iota1*(total_6*total_9 - total_5*total_8 + total_7*total_10)
 
 end subroutine flux_ballooning
 

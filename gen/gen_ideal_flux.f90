@@ -722,9 +722,8 @@ contains
         ! Coefficients of the ballooning energy (docs/stability-flux-coordinates.md,
         ! section on the local ballooning limit). With s = zeta - zeta0 the wave vector is
         ! k = grad(theta + lambda) - iota grad zeta - s iota' grad rho, so
-        ! |k|^2 = k0 + k1 s + k2 s^2 and the drive
-        ! 2 (dp/dpsi) ((B.grad) B).(B x k)/B^4 = d0 + d1 s. In force balance
-        ! (B.grad) B = grad(p + B^2/2), which gives e0 + e1 s. The difference
+        ! |k|^2 = k0 + k1 s + k2 s^2 and (B x (B.grad) B).k/B^2 = d0 + d1 s. In force
+        ! balance (B.grad) B = grad(p + B^2/2), which gives e0 + e1 s. The difference
         ! of the two measures the equilibrium error in the growth rate.
         type(expr_t) :: bv(3), gv(3, 3), l1, ka(3), kb(3), curv(3), grb(3), b2, bxa(3), bxb(3)
         character(8) :: an(28)
@@ -748,9 +747,8 @@ contains
         bxa = cross(bv, ka); bxb = cross(bv, kb)
         call writer%emit('flux_ballooning', an, [character(8) :: 'bz', 'bb', 'k0', &
             'k1', 'k2', 'd0', 'd1', 'e0', 'e1'], [dot3(bv, dual(:, 3)), b2, dot3(ka, ka), &
-            2*dot3(ka, kb), dot3(kb, kb), 2*pp/psi1*dot3(curv, bxa)/b2**2, &
-            2*pp/psi1*dot3(curv, bxb)/b2**2, 2*pp/psi1*dot3(grb, bxa)/b2**2, &
-            2*pp/psi1*dot3(grb, bxb)/b2**2])
+            2*dot3(ka, kb), dot3(kb, kb), -dot3(curv, bxa)/b2, -dot3(curv, bxb)/b2, &
+            -dot3(grb, bxa)/b2, -dot3(grb, bxb)/b2])
     end subroutine emit_ballooning
 
     subroutine emit_ballooning_gradient()
