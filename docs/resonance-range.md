@@ -79,7 +79,7 @@ A displacement gives \(\psi_j=0\), so (4) with \(\psi=0\) is the shielded state.
 fields \(f\) on the edge
 
 $$
-2W=\min_{\boldsymbol\xi,\mathbf A}=\psi^\dagger S\psi-2\,\mathrm{Re}\,\psi^\dagger c+\text{const},\qquad
+\min_{\boldsymbol\xi,\mathbf A}2W=\psi^\dagger S\psi-2\,\mathrm{Re}\,\psi^\dagger c+\text{const},\qquad
 S^{-1}=\frac{\partial\psi}{\partial\,\text{force on }\psi}\Big|_{f=0},\qquad c=S\,\psi_\text{open}. \tag{7}
 $$
 
