@@ -2,11 +2,11 @@ program test_equilibrium_import
     ! Importers of foreign equilibrium inputs (docs/equilibrium-import.md):
     ! every fixture is written here, its expected boundary and profiles follow
     ! from the source convention by hand or from published inputs.
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_equilibrium_import, only: imported_equilibrium_t, import_write, profile_value, &
         boundary_point, mode_bounds, IMPORT_OK, IMPORT_UNSUPPORTED
     use milca_import_any, only: import_equilibrium
-    use fortio_hdf5_writer, only: hdf5_writer_t
+    use fortio_h5write, only: h5_writer_t
     use fortio_status, only: fortio_status_t
     use netcdf, only: nf90_create, nf90_def_dim, nf90_def_var, nf90_enddef, nf90_put_var, &
         nf90_close, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
@@ -208,7 +208,8 @@ contains
         ! e_phi by 0.3 rad, so a cross-section is not a phi plane. The raw
         ! grid points must lie on the imported surface.
         integer, parameter :: nfp = 3, nzeta = 15, ntheta = 9
-        type(hdf5_writer_t) :: w
+        type(h5_writer_t) :: w
+        integer(int64), parameter :: scalar(0) = [integer(int64) ::]
         type(fortio_status_t) :: status
         type(imported_equilibrium_t), allocatable :: eq
         real(dp) :: xyz(nfp*nzeta, 3), nv(nfp*nzeta, 3), bv(nfp*nzeta, 3)
@@ -230,25 +231,26 @@ contains
             x(:, i) = 0.4_dp*cos(theta(i)) + 0.03_dp*cos(theta(i) - nfp*zeta)
             y(:, i) = 0.5_dp*sin(theta(i)) + 0.02_dp*sin(2*theta(i) - nfp*zeta)
         end do
+        ! the file dimensions are in C order, reversed against the array
         call w%create(path('gframe.nc'), status)
-        call w%add_i32_scalar('NFP', nfp, status)
-        call w%define_group('axis', status)
-        call w%add_i32_scalar('axis/nzeta', nzeta, status)
-        call w%add_i32_scalar('axis/n_max', 4, status)
-        call w%add_r64_1('axis/zeta(:)', zeta, status)
-        call w%add_r64_2('axis/xyz(::)', xyz, status)
-        call w%add_r64_2('axis/Nxyz(::)', nv, status)
-        call w%add_r64_2('axis/Bxyz(::)', bv, status)
-        call w%define_group('boundary', status)
-        call w%add_i32_scalar('boundary/ntheta', ntheta, status)
-        call w%add_i32_scalar('boundary/nzeta', nzeta, status)
-        call w%add_i32_scalar('boundary/m_max', 4, status)
-        call w%add_i32_scalar('boundary/n_max', 7, status)
-        call w%add_i32_scalar('boundary/lasym', 0, status)
-        call w%add_r64_1('boundary/theta(:)', theta, status)
-        call w%add_r64_1('boundary/zeta(:)', zeta, status)
-        call w%add_r64_2('boundary/X(::)', x, status)
-        call w%add_r64_2('boundary/Y(::)', y, status)
+        call w%write('NFP', [nfp], status, scalar)
+        call w%create_group('axis', status)
+        call w%write('axis/nzeta', [nzeta], status, scalar)
+        call w%write('axis/n_max', [4], status, scalar)
+        call w%write('axis/zeta(:)', zeta, status)
+        call w%write('axis/xyz(::)', [xyz], status, int([3, nfp*nzeta], int64))
+        call w%write('axis/Nxyz(::)', [nv], status, int([3, nfp*nzeta], int64))
+        call w%write('axis/Bxyz(::)', [bv], status, int([3, nfp*nzeta], int64))
+        call w%create_group('boundary', status)
+        call w%write('boundary/ntheta', [ntheta], status, scalar)
+        call w%write('boundary/nzeta', [nzeta], status, scalar)
+        call w%write('boundary/m_max', [4], status, scalar)
+        call w%write('boundary/n_max', [7], status, scalar)
+        call w%write('boundary/lasym', [0], status, scalar)
+        call w%write('boundary/theta(:)', theta, status)
+        call w%write('boundary/zeta(:)', zeta, status)
+        call w%write('boundary/X(::)', [x], status, int([ntheta, nzeta], int64))
+        call w%write('boundary/Y(::)', [y], status, int([ntheta, nzeta], int64))
         call w%close(status)
         call check(status%ok(), 'G-frame fixture written')
         call write_text('gframe.ini', [character(80) :: 'which_hmap = 21', 'nfp = 3', &

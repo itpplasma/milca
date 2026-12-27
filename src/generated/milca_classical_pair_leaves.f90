@@ -2,7 +2,7 @@
 ! Periodic pair (C1) sampling law: 16-bin slab histogram g=16 x/n
 ! and Hoeffding radius 16 sqrt(h/(2n)) for confidence 1-2 exp(-h).
 ! Coulomb/Ewald physics: milca_coulomb_leaves.
-! FortSym revision: 5f064a5959c88f6c9b88b6df8349a4a58e4b62ac
+! FortSym revision: cd4f7bb47e69a794da926ac9f03930efa9e49581
 module milca_classical_pair_leaves
 use, intrinsic :: iso_fortran_env, only: dp => real64
 implicit none
