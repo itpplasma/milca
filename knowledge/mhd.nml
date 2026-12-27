@@ -94,10 +94,13 @@
 &relation name = 'beta_from_pressure', target = 'beta', label = 'definition of beta', kind = 'power', source = 'mu0', 'pressure', 'magnetic_field',
     exponent = 1, 1, -2, coefficient = 2, dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both',
     valid = 'pressure averaged over the volume', model = 'MHD', limit = 'nothing: definition' /
+&relation name = 'beta_poloidal_pressure', target = 'beta_poloidal', label = 'pressure over the mean poloidal field pressure', kind = 'power',
+    source = 'mu0', 'pressure', 'poloidal_field', exponent = 1, 1, -2, coefficient = 2, dimensional = T, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'MHD', limit = 'nothing: definition', default = T /
 &relation name = 'beta_poloidal_beta', target = 'beta_poloidal', label = 'poloidal beta from beta', kind = 'power',
     source = 'beta', 'safety_factor', 'aspect_ratio', exponent = 1, 2, 2, coefficient = 1, link = 'definition', evidence = 'derived', accuracy = 'C',
     configuration = 'tokamak', valid = 'circular cylinder, edge safety factor without shaping', model = 'EQ2',
-    limit = 'theory: shaping changes the poloidal field', derivation = 'beta_poloidal_beta', default = T /
+    limit = 'theory: shaping changes the poloidal field', derivation = 'beta_poloidal_beta' /
 &claim supports = 'beta_poloidal_beta', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none',
     test = 'none', text = 'follows from Ampere and the field line' /
 &relation name = 'beta_normalized_definition', target = 'beta_normalized', label = 'normalised beta', kind = 'power',
