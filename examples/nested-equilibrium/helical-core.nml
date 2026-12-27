@@ -1,0 +1,14 @@
+! Tokamak with an axisymmetric edge and a helical core (Cooper et al., PRL 105, 035003 (2010)):
+! elongation 2.4, q_min = 1.012, beta = 0.5 %. The start axis selects the helical branch. Without it
+! the solver stays on the axisymmetric state, which is an unstable stationary point. The harmonic form
+! of lambda needs far more elements and modes here (benchmarks/helical-core/README.md).
+&nested_input
+  nfp = 1, mpol = 2, ntor = 1, phiedge = 0.43
+  rbc(0,0) = 0.8, rbc(0,1) = 0.2, rbc(0,2) = 0.06, zbs(0,1) = 0.48
+  iota = 0.9, 0.2, 0, 0, 0, 0, -0.8
+  pressure = 8000, -8000
+  radial_elements = 12, map_mpol = 8, map_ntor = 4, tolerance = 1e-9
+  lambda_form = 'spline', max_iterations = 900, error_band = F
+  raxis_cc(0) = 0.83, raxis_cc(1) = -0.07, zaxis_cs(1) = 0.157
+  wout_file = 'wout_helical_core.nc'
+/
