@@ -6,6 +6,7 @@ ordered_subpage: equilibrium.md
                  response.md
                  nonlinear.md
                  current-diffusion.md
+                 disruption-runaways.md
                  pellet.md
                  profile-transport.md
                  benchmarks.md
@@ -55,6 +56,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | penetration of a fuel pellet and its source of density | `pellet_fuelling` | namelist, VMEC `wout` or G-EQDSK | [fuel pellets](pellet.html) |
 | steady profiles of temperature and density | `profile_transport` | namelist with ellipses or a table, VMEC `wout` | [profile transport](profile-transport.html) |
 | tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
+| current quench of a disruption, runaway electrons | `current_quench` | namelist, VMEC `wout` | [current quench](disruption-runaways.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 

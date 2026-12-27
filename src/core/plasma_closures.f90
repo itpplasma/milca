@@ -4,17 +4,16 @@
 !> spitzer_conductivity of milca_edge_background.
 module milca_plasma_closures
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spitzer_leaves, only: spitzer_conductivity
     implicit none
     private
     public :: spitzer_resistivity, bremsstrahlung, cooling_two_power
 contains
-    !> Resistivity along the field [ohm m]: 1.65e-9 ln(Lambda)/T_keV^(3/2) for charge 1
-    !> (Wesson, Tokamaks), times F(Z) with F(Z)/Z = 0.29 + 0.457/(1.077 + Z), normalised to
-    !> F(1) = 1.
+    !> Resistivity along the field [ohm m], (18a) of Sauter et al., Phys. Plasmas 6, 2834 (1999).
     pure real(dp) function spitzer_resistivity(t, zeff, lnlambda) result(eta)
         real(dp), intent(in) :: t, zeff, lnlambda
-        eta = 1.65e-9_dp*lnlambda*zeff*(0.29_dp + 0.457_dp/(1.077_dp + zeff)) &
-            /(0.29_dp + 0.457_dp/2.077_dp)/(t/1000)**1.5_dp
+        call spitzer_conductivity(t, zeff, lnlambda, eta)
+        eta = 1/eta
     end function spitzer_resistivity
 
     !> Bremsstrahlung over n_e^2 [W m^3] and its derivative in T.

@@ -66,13 +66,14 @@ title: Codes and the quantities they deliver
 | standard deviation of the coil shape that doubles the symmetry error | regression of filament coils of 6182 configurations (stellarator) | AN |  | SIMSOPT |
 | duration of the fast loss of thermal energy | fast thermal quench, short end (tokamak) | EMP | milca_jorek | JOREK, M3D-C1, NIMROD |
 | linear decay time of the current | lower bound of the current quench (tokamak) | EMP | milca_jorek | JOREK, DINA, TSC, M3D-C1 |
-| linear decay time of the current | decay of an inductance over a resistance (tokamak) | AN | milca_jorek | JOREK, DINA, GO, DREAM |
+| linear decay time of the current | decay of an inductance over a resistance (tokamak) | AN | current_quench | JOREK, DINA, GO, DREAM |
 | toroidal peaking of the halo current | upper bound of peaking times halo fraction (tokamak) | EMP |  | JOREK, M3D-C1, NIMROD, DINA |
 | vertical force on the vessel | vertical force with current squared (tokamak) | EMP | milca_jorek | JOREK, M3D-C1, DINA, TSC |
 | horizontal force on the vessel | horizontal force with current and field (tokamak) | EMP |  | JOREK, M3D, NIMROD, CarMa0NL |
 | amplitude of a locked mode that starts the thermal quench | mode amplitude at the start of the thermal quench (tokamak) | EMP |  | JOREK, M3D-C1 |
-| electric field below which no runaway electrons exist | relativistic friction field (tokamak) | AN |  | CODE, DREAM, CQL3D, LUKE |
-| logarithm of the avalanche gain | largest avalanche gain from the poloidal flux (tokamak) | AN | milca_jorek | DREAM, GO, JOREK, CODE |
+| electric field below which no runaway electrons exist | relativistic friction field (tokamak) | AN | current_quench | CODE, DREAM, CQL3D, LUKE |
+| logarithm of the avalanche gain | largest avalanche gain from the poloidal flux (tokamak) | AN | current_quench | DREAM, GO, JOREK, CODE |
+| logarithm of the avalanche gain | largest avalanche gain in a quasi-axisymmetric stellarator (stellarator) | AN | current_quench | DREAM |
 | Coulomb logarithm | electron Coulomb logarithm | COLL |  | all transport codes |
 | energy at which electrons and ions slow a fast ion equally | equal friction on electrons and ions | COLL |  | NUBEAM, ASCOT, BEAMS3D |
 | slowing-down time on electrons | friction of fast ions on electrons | COLL |  | NUBEAM, ASCOT, BEAMS3D, RABBIT |

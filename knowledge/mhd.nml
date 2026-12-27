@@ -872,11 +872,14 @@
 &relation name = 'current_quench_lr', target = 'current_quench_time', label = 'decay of an inductance over a resistance', kind = 'power',
     source = 'mu0', 'elongation', 'minor_radius', 'quench_resistivity', exponent = 1, 1, 2, -1, coefficient = 0.5, dimensional = T, link = 'causal',
     evidence = 'derived', accuracy = 'D', configuration = 'tokamak', valid = 'inductance factor 1, coupling to the wall neglected', model = 'AN',
-    milca = 'milca_jorek', codes = 'JOREK, DINA, GO, DREAM',
+    milca = 'current_quench', codes = 'JOREK, DINA, GO, DREAM',
     limit = 'inputs: temperature after the quench from radiation, resistivity with exponent -3/2 in it', shared = 'quench_temperature',
     derivation = 'current_quench_lr' /
 &claim supports = 'current_quench_lr', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none',
     test = 'none', text = 'circuit equation of the ring' /
+&claim supports = 'current_quench_lr', stance = 'contradicts', reference = '10.1088/1361-6587/ac07b5', read = 'F', kind = 'experiment',
+    devices = 'AUG', points = 4, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.8,
+    text = 'argon injection. Measured 3.8 to 4.7 ms, 1.6 to 1.9 times the program with the temperature from the balance of heating and radiation' /
 &relation name = 'halo_product', target = 'halo_peaking', label = 'upper bound of peaking times halo fraction', kind = 'power',
     source = 'halo_fraction', exponent = -1, coefficient = 0.75, link = 'constraint', evidence = 'empirical', accuracy = 'C',
     configuration = 'tokamak', range_of = 'halo_fraction', range_lo = 0.05, range_hi = 0.58, valid = 'bound, not a mean', model = 'EMP',
@@ -912,7 +915,7 @@
 &relation name = 'runaway_critical_field', target = 'runaway_critical_field', label = 'relativistic friction field', kind = 'power',
     source = 'density', 'elementary_charge', 'coulomb_logarithm', 'mu0', 'epsilon0', 'electron_mass', exponent = 1, 3, 1, 1, -1, -1,
     coefficient = 0.079577472, dimensional = T, link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'tokamak',
-    valid = 'collisions only, fully ionised plasma', model = 'AN', codes = 'CODE, DREAM, CQL3D, LUKE',
+    valid = 'collisions only, fully ionised plasma', model = 'AN', milca = 'current_quench', codes = 'CODE, DREAM, CQL3D, LUKE',
     limit = 'theory: synchrotron radiation, waves and partially ionised atoms raise it',
     contradiction = 'thresholds measured in many tokamaks 5 to 10 times higher', default = T /
 &claim supports = 'runaway_critical_field', stance = 'supports', reference = '10.1088/1741-4326/ab26c2', read = 'F',
@@ -921,14 +924,26 @@
 &claim supports = 'runaway_critical_field', stance = 'contradicts', reference = '10.1103/physrevlett.120.265001', read = 'F',
     kind = 'experiment', design = 'none', errors = 'none', test = 'none', devices = 'DIII-D', deviation = 7.0,
     text = 'runaways decay below 5 to 10 times the calculated field, scattering by whistler waves explains part of it' /
+&claim supports = 'runaway_critical_field', stance = 'contradicts', reference = '10.1063/1.4886802', read = 'F', kind = 'experiment',
+    devices = 'TEXTOR, FTU, DIII-D', points = 7, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 11.1,
+    text = 'onset in the flat top at 7.2 to 11.6 times the field of the program' /
 &relation name = 'runaway_avalanche', target = 'runaway_log_gain', label = 'largest avalanche gain from the poloidal flux', kind = 'power',
     source = 'plasma_current', exponent = 1, coefficient = 2.5, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak',
-    valid = 'all flux used, no losses, pure plasma', model = 'AN', milca = 'milca_jorek', codes = 'DREAM, GO, JOREK, CODE',
+    valid = 'all flux used, no losses, pure plasma, circular cross-section. Elongation divides by its mean with the inverse', model = 'AN',
+    milca = 'current_quench', codes = 'DREAM, GO, JOREK, CODE',
     limit = 'theory: loss of the seed in stochastic fields, bound electrons raise the gain', shared = 'runaway', default = T /
 &claim supports = 'runaway_avalanche', stance = 'supports', reference = '10.1088/1741-4326/ab26c2', read = 'F', kind = 'proof',
     design = 'none', errors = 'none', test = 'comparison', devices = 'ITER', deviation = 0.93,
     text = '70 to 100 V s in ITER give a logarithm of 30 to 39 in a pure plasma, 37 here at 15 MA. Injected impurities raise the gain by many orders of magnitude'
     /
+&relation name = 'runaway_avalanche_qa', target = 'runaway_log_gain', label = 'largest avalanche gain in a quasi-axisymmetric stellarator',
+    kind = 'power', source = 'plasma_current', exponent = 1, coefficient = 1.4, link = 'causal', evidence = 'simulated', accuracy = 'D',
+    configuration = 'stellarator', valid = 'precise quasi-axisymmetry with aspect ratio 6, parabolic current density, wall at 1.1 minor radii',
+    model = 'AN', milca = 'current_quench', codes = 'DREAM', limit = 'theory: loss of the seed in stochastic fields, no measured quench',
+    shared = 'runaway', default = T /
+&claim supports = 'runaway_avalanche_qa', stance = 'supports', reference = '10.48550/arXiv.2607.29523', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T,
+    text = 'DREAM at 10 MA: 140 A of runaway electrons in a similar stellarator, 520 kA in a circular tokamak of the same volume. Fast thermal quenches convert most of the current above 1 MA' /
 &claim supports = 'runaway_avalanche', stance = 'limits', reference = '10.1017/S0022377820001129', read = 'F', kind = 'benchmark', devices = 'SPARC',
     design = 'none', errors = 'none', test = 'none',
     text = 'test electrons in fields of a nonlinear simulation: 79 % of the seed lost, 100 % with a peaked profile, against no losses in the kinetic calculation' /
@@ -1161,6 +1176,11 @@
 &reference doi = '10.1088/0029-5515/51/9/094027', short = 'Peeters 2011', title = 'Overview of toroidal momentum transport' /
 &reference doi = '10.1088/1741-4326/ab26c2', short = 'Hesslow 2019',
     title = 'Influence of massive material injection on avalanche runaway generation during tokamak disruptions' /
+&reference doi = '10.1088/1361-6587/ac07b5', short = 'Insulander Bjoerk 2021',
+    title = 'Modelling of runaway electron dynamics during argon-induced disruptions in ASDEX Upgrade and JET' /
+&reference doi = '10.1063/1.4886802', short = 'Granetz 2014',
+    title = 'An ITPA joint experiment to study runaway electron generation and suppression' /
+&reference doi = '10.48550/arXiv.2607.29523', short = 'Ekmark 2026', title = 'Runaway Electrons in Stellarators: Unlikely or Unavoidable?' /
 &reference doi = '10.1063/1.3474922', short = 'Strauss 2010', title = 'Wall forces produced during ITER disruptions' /
 &reference doi = '10.1088/1741-4326/ad56a1', short = 'Ramasamy 2024',
     title = 'Nonlinear MHD modeling of soft beta limits in W7-AS' /

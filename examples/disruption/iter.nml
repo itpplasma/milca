@@ -1,0 +1,9 @@
+! current_quench iter.nml: 15 MA in a circular cross-section of ITER size after an injection of neon, the first case of
+! Vallhagen et al., J. Plasma Phys. 86, 475860401 (2020).
+&quench
+  major_radius = 6.2, minor_radius = 2, wall_ratio = 1.075, field = 5.3
+  current = 15e6, profile = 0.41, 1
+  hydrogen_density = 1e20, tritium_fraction = 0.5
+  impurity = 'Ne', impurity_density = 1e20
+  photon_flux = 1e18
+/

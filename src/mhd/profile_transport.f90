@@ -7,6 +7,7 @@ module milca_profile_transport
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
+    use milca_plasma_closures, only: spitzer_resistivity
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport_leaves, only: flux_ion_gradient_jvp, flux_electron_gradient_jvp, &
         flux_prescribed_jvp, flux_axisymmetric_jvp, flux_ripple_jvp, flux_convected_jvp, &
@@ -236,7 +237,8 @@ contains
             ! Resistivity of Spitzer, with the trapped particles of Redl et al. without collisions
             x = g%trapped(k)
             associate (z => max(model%zeff, 1.0_dp))
-                c(6) = g%current(k)**2*z*(0.58_dp + 0.74_dp/(0.76_dp + z))/1.9012e4_dp &
+                ! Powers of T and the Coulomb logarithm follow in power_densities
+                c(6) = g%current(k)**2*spitzer_resistivity(1.0_dp, z, 1.0_dp) &
                     /(1 - (1 + 0.21_dp/z)*x + 0.54_dp/z*x**2 - 0.33_dp/z*x**3)
             end associate
         end if

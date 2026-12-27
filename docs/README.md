@@ -158,6 +158,7 @@ Overview with programs, comparisons and open problems:
 - [Equilibria, imported candidates and inference](equilibria-inference.md),
   [foreign fixed-boundary inputs](equilibrium-import.md),
   [real-device applicability](devices.md),
+  [current quench and runaway electrons](disruption-runaways.md),
   [public equilibria and coil sets](public-configurations.md)
 - [Edge physics](edge-physics.md),
   [divertor detachment](divertor-detachment.md),

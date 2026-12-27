@@ -613,6 +613,24 @@ add_executable(test_current_diffusion_gradient test/test_current_diffusion_gradi
 target_link_libraries(test_current_diffusion_gradient PRIVATE milca_ideal_flux_charts)
 add_test(NAME current_diffusion_gradient COMMAND test_current_diffusion_gradient)
 set_tests_properties(current_diffusion_gradient PROPERTIES TIMEOUT 60 LABELS "mhd;equilibrium")
+# Current quench and runaway electrons (docs/disruption-runaways.md).
+add_executable(current_quench app/current_quench.f90)
+target_link_libraries(current_quench PRIVATE milca_ideal_vmec)
+add_executable(test_current_quench test/test_current_quench.f90)
+target_link_libraries(test_current_quench PRIVATE milca_ideal_flux_charts milca_continuum)
+foreach(case decay diffusion gain energy threshold friction conversion sources derivative surfaces)
+    add_test(NAME current_quench_${case} COMMAND test_current_quench ${case})
+    set_tests_properties(current_quench_${case} PROPERTIES TIMEOUT 60
+        ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(current_quench_${case} fast CLASSES mhd TARGETS test_current_quench)
+endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-quench)
+add_test(NAME current_quench_program COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_quench.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_quench> ${CMAKE_SOURCE_DIR}
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/current-quench)
+set_tests_properties(current_quench_program PROPERTIES TIMEOUT 120 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(current_quench_program slow CLASSES mhd apps TARGETS current_quench nested_equilibrium)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-diffusion)
 add_test(NAME current_diffusion_bootstrap COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_diffusion.sh
     $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_diffusion> ${CMAKE_SOURCE_DIR}/test/data/bootstrap_tokamak.nml

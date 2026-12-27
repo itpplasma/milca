@@ -566,7 +566,8 @@ target_link_libraries(milca_fem2d PUBLIC milca_spatial)
 add_executable(test_real_identity test/test_real_identity.f90)
 target_link_libraries(test_real_identity PRIVATE milca)
 add_test(NAME real_value_identity_edge_cases COMMAND test_real_identity)
-target_sources(milca_core PRIVATE src/core/newton_certificate.f90 src/core/plasma_closures.f90)
+target_sources(milca_core PRIVATE src/core/newton_certificate.f90 src/core/plasma_closures.f90
+    src/generated/milca_spitzer_leaves.f90)
 # Edge species, mass-action reaction ledgers, rate tables and surface tags
 # (docs/edge-physics.md).
 target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
@@ -741,10 +742,14 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90
+    src/generated/milca_current_quench_leaves.f90
+    src/mhd/runaway_rates.f90
+    src/mhd/current_quench.f90
     src/mhd/nested_seed_input.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_mrx_beltrami_leaves.f90
     src/generated/milca_profile_transport_leaves.f90
+    src/generated/milca_current_quench_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 # Spline-Fourier map (docs/spline-fourier-map.md) against GVEC sub-steps.
 add_executable(test_spline_fourier_map test/test_spline_fourier_map.f90)
@@ -2321,7 +2326,8 @@ if(MILCA_FORTSYM_BUILD)
             fermi_gas quantum_fock quantum_evolution quantum_correlations
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
-            jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport)
+            jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
+            current_quench spitzer)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2341,6 +2347,22 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(gs_free_figures_leaf_regeneration fast CLASSES equilibrium
         TARGETS gen_gs_free_figures)
+    add_test(NAME current_quench_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_current_quench>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_current_quench_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/current-quench-regeneration
+        -DLEAF=milca_current_quench_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(current_quench_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_current_quench)
+    add_test(NAME spitzer_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_spitzer>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_spitzer_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/spitzer-regeneration
+        -DLEAF=milca_spitzer_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(spitzer_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_spitzer)
     add_test(NAME sf_vacuum_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_sf_vacuum>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_sf_vacuum_leaves.f90
