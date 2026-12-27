@@ -26,6 +26,7 @@ useful only where it comes close at a fraction of the cost, or where the transpo
 |---|---|---|
 | EP1 (done) | [error budget](model-budget.md) of model chains, choice of models by cost and accuracy | hand-calculated cases |
 | EP2 (done) | [scaling laws](scaling-laws.md) with scatter between devices and similarity constraint | error on a left-out tokamak equals the predicted one within 10 % in the rms |
+| EPQ (done) | [quantities, relations, evidence](../doc/user/quantities/index.md) of all topics and chains of them with loops, measurements and errors | published operating points of ITER and Stellaris inside the bands |
 | EP3 | the same for stellarators, tokamaks and stellarators in one law | ISS04 reproduced from its data, error on left-out devices |
 | EP4 | [0-D balance](model-ladder-plan.md#0-d-balance) with fusion power, radiation and scaling laws, exact derivatives for the budget | published ITER reference point, derivatives equal to differences |
 | EP5 | generalised law: Gaussian process about the power law. Far from the data it returns to the power law | left-out devices not worse than EP2, better inside the data |
