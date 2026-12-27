@@ -319,14 +319,17 @@ contains
         end do
     end subroutine exponents
 
-    subroutine chain_sample(self, samples, seed)
+    subroutine chain_sample(self, samples, seed, start)
         !! Medians and bands of all quantities. The error of a relation outside its tested range
         !! grows with the distance, by its own size per half width of the range.
         class(model_chain_t), intent(inout) :: self
         integer, intent(in) :: samples
         integer(int64), intent(in) :: seed
+        real(dp), intent(in), optional :: start(:)
+            !! Per node: value near the wanted one of several steady states, 0 if left free
         real(dp), allocatable :: x(:), e(:), middle(:), draws(:, :), weight(:), logarithm(:)
         real(dp) :: common(size(self%node)), z
+        type(node_t), allocatable :: free(:)
         real(dp), allocatable :: power(:, :)
         type(rng_t) :: random
         type(fortnum_status_t) :: seeded
@@ -338,6 +341,16 @@ contains
         allocate (power(n, n))
         middle = self%node%constant
         where (self%node%kind == NODE_RELATION) middle = 0
+        if (present(start)) then
+            ! The start values are held first, then released
+            free = self%node
+            where (start > 0)
+                self%node%kind = NODE_GIVEN
+                self%node%constant = log(max(start, tiny(1.0_dp)))
+            end where
+            call self%solve(e, middle, power, status, 200)
+            self%node = free
+        end if
         call self%solve(e, middle, power, status, 200)
         if (status /= 0) then
             self%message = 'the relations have no common solution: '//loop_text(self)
@@ -348,7 +361,7 @@ contains
         allocate (draws(n, samples), logarithm(samples))
         call rng_seed(random, seed, seeded)
         failed = 0
-        allocate (self%reversed(n), source=0)
+        self%reversed = spread(0, 1, n)
         do s = 1, samples
             do i = 1, n
                 call rng_normal(random, common(i))
@@ -459,6 +472,8 @@ contains
         real(dp) :: lo, hi, distance
         integer :: i, k, j
         do i = 1, size(self%node)
+            self%node(i)%sigma = self%node(i)%sigma/(1 + self%node(i)%excess)
+            self%node(i)%excess = 0
             do k = 1, max_ranges
                 j = self%range_node(k, i)
                 if (j == 0) cycle

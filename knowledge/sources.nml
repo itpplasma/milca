@@ -14,6 +14,8 @@
 &quantity name = 'impurity_concentration', label = 'impurity density over electron density', symbol = 'c_I', unit = '1', tokamak = 1e-06, 0.05, stellarator = 1e-06, 0.05, measured = 'C', how = 'charge exchange and X-ray spectroscopy' /
 
 ! quantities: fusion and burn
+&quantity name = 'burn_temperature', label = 'ion temperature averaged with the squared pressure', symbol = 'T_b', unit = 'keV', tokamak = 5, 30, stellarator = 5, 25,
+    measured = 'C', how = 'neutron spectrum' /
 &quantity name = 'fusion_reactivity', label = 'reactivity of D-T in a Maxwellian plasma', symbol = '\langle\sigma v\rangle', unit = 'm^3 s^-1', tokamak = 1e-24, 9e-22, stellarator = 1e-24, 7e-22 /
 &quantity name = 'reactivity_slope', label = 'reactivity over the squared temperature', symbol = '\langle\sigma v\rangle/T^2', unit = 'm^3 s^-1 keV^-2', tokamak = 4e-25, 1.3e-24, stellarator = 4e-25, 1.3e-24 /
 &quantity name = 'fusion_energy', label = 'energy of one D-T reaction', symbol = 'E_{fus}', unit = 'MeV', tokamak = 17.59, 17.59, stellarator = 17.59, 17.59, measured = 'A', how = 'nuclear masses' /
@@ -202,24 +204,31 @@
     limit = 'theory: profile shape is prescribed, not predicted', derivation = 'src_profile_factor', default = T /
 
 ! relations: fusion
+&relation name = 'src_burn_temperature', target = 'burn_temperature', label = 'temperature where the fusion power arises', kind = 'power',
+    source = 'ion_temperature', exponent = 1, coefficient = 1.45, dimensional = T,
+    link = 'definition', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'ZD',
+    valid = 'T = T_0 (1-x)^a, n = n_0 (1-x)^b with x the enclosed share of the volume: T_b/T = (2a+2b+1)/(3a+2b+1) (a+b+1)/(b+1), 1.50 for a = 1, b = 0 and 1.46 for a = 1.2, b = 0.35',
+    limit = 'inputs: temperature profile', default = T /
+&claim supports = 'src_burn_temperature', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'integral of powers of 1-x' /
 &relation name = 'src_reactivity_bosch_hale', target = 'fusion_reactivity', label = 'fit to evaluated cross sections', kind = 'function',
-    source = 'ion_temperature', exponent = 1.953, coefficient = 1.385e-24, curvature = -0.813, about = 14,
+    source = 'burn_temperature', exponent = 1.953, coefficient = 1.385e-24, curvature = -0.813, about = 14,
     formula = 'Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)',
     link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'both', model = 'NUC',
-    range_of = 'ion_temperature', range_lo = 5, range_hi = 30,
+    range_of = 'burn_temperature', range_lo = 5, range_hi = 30,
     valid = 'Maxwellian ions. The parabola of the logarithms is within 1 percent of the fit from 5 to 30 keV, the fit holds from 0.2 to 100 keV',
     milca = 'pp_fusion_export (p-p chain only)',
     codes = 'PROCESS, TRANSP, ASTRA',
     shared = 'reactivity',
     limit = 'inputs: ion temperature', default = T /
 &relation name = 'src_reactivity_square', target = 'fusion_reactivity', label = 'square law for power balances', kind = 'power',
-    source = 'ion_temperature', exponent = 2, coefficient = 1.1e-24,
+    source = 'burn_temperature', exponent = 2, coefficient = 1.1e-24,
     link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'both', model = 'NUC',
-    range_of = 'ion_temperature', range_lo = 8, range_hi = 22,
+    range_of = 'burn_temperature', range_lo = 8, range_hi = 22,
     shared = 'reactivity',
     limit = 'theory: a convenient power, 12 percent low at 14 keV, 13 percent high at 8 keV and 22 percent high at 25 keV' /
 &relation name = 'src_reactivity_slope', target = 'reactivity_slope', label = 'reactivity per squared temperature', kind = 'power',
-    source = 'fusion_reactivity', 'ion_temperature', exponent = 1, -2, coefficient = 1, dimensional = T,
+    source = 'fusion_reactivity', 'burn_temperature', exponent = 1, -2, coefficient = 1, dimensional = T,
     link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'NUC',
     valid = 'flat within 12 percent from 9 to 20 keV',
     limit = 'nothing: exact at the stated definition', default = T /

@@ -29,6 +29,7 @@ flowchart LR
     fuel_fraction["deuterium and tritium density over electron density"]:::fair
     effective_charge["effective ion charge"]:::fair
     pressure_profile_factor["mean square over squared mean of the pressure"]:::fair
+    burn_temperature["ion temperature averaged with the squared pressure"]:::fair
     fusion_reactivity["reactivity of D-T in a Maxwellian plasma"]:::firm
     reactivity_slope["reactivity over the squared temperature"]:::firm
     alpha_energy["birth energy of the alpha particle"]:::firm
@@ -145,9 +146,10 @@ flowchart LR
     impurity_charge -->|"0.825"| effective_charge
     pressure_peaking["central over volume averaged pressure"]:::input
     pressure_peaking -->|"0.75"| pressure_profile_factor
-    ion_temperature -->|"1.953"| fusion_reactivity
+    ion_temperature -->|"1"| burn_temperature
+    burn_temperature -->|"1.953"| fusion_reactivity
     fusion_reactivity -->|"1"| reactivity_slope
-    ion_temperature -->|"-2"| reactivity_slope
+    burn_temperature -->|"-2"| reactivity_slope
     fusion_energy["energy of one D-T reaction"]:::input
     fusion_energy -->|"1"| alpha_energy
     density -->|"2"| fusion_power_density
@@ -378,6 +380,7 @@ flowchart LR
 | mean square over squared mean of the pressure | \(\langle p^2\rangle/\langle p\rangle^2\) | 1 | \(1.2\) to \(2.4\) | \(1.3\) to \(2.9\) | 20 % | profiles |
 | deuterium and tritium density over electron density | \(f_{DT}\) | 1 | \(0.6\) to \(1\) | \(0.6\) to \(1\) | 20 % | effective charge, helium spectroscopy, neutrons |
 | impurity density over electron density | \(c_I\) | 1 | \(1.00\cdot10^{-6}\) to \(0.05\) | \(1.00\cdot10^{-6}\) to \(0.05\) | 20 % | charge exchange and X-ray spectroscopy |
+| ion temperature averaged with the squared pressure | \(T_b\) | keV | \(5\) to \(30\) | \(5\) to \(25\) | 20 % | neutron spectrum |
 | reactivity of D-T in a Maxwellian plasma | \(\langle\sigma v\rangle\) | m^3 s^-1 | \(1.00\cdot10^{-24}\) to \(9.00\cdot10^{-22}\) | \(1.00\cdot10^{-24}\) to \(7.00\cdot10^{-22}\) | - |  |
 | reactivity over the squared temperature | \(\langle\sigma v\rangle/T^2\) | m^3 s^-1 keV^-2 | \(4.00\cdot10^{-25}\) to \(1.30\cdot10^{-24}\) | \(4.00\cdot10^{-25}\) to \(1.30\cdot10^{-24}\) | - |  |
 | energy of one D-T reaction | \(E_{fus}\) | MeV | \(17.59\) to \(17.59\) | \(17.59\) to \(17.59\) | 1 % | nuclear masses |
@@ -485,9 +488,10 @@ flowchart LR
 | dilution by one impurity | `(Z_I - Z_eff)/(Z_I - 1)` | constraint | derived, common knowledge | 20 % | one impurity species, local power law at Z_I = 6 and Z_eff = 1.8 | inputs: several impurities and helium ash, measured effective charge is uncertain by 20 percent |
 | one impurity in hydrogen | `1 + c_I Z_I (Z_I - 1)` | constraint | derived, common knowledge | 20 % | local power law at 2 percent of carbon | inputs: sources and transport of impurities are not predicted |
 | gain of a peaked pressure | `P^2/(2 P - 1) with the peaking P` | constraint | derived, common knowledge | 20 % | pressure proportional to (1 - rho^2)^(P-1), local power law at peaking 2.5 | theory: profile shape is prescribed, not predicted |
-| fit to evaluated cross sections | `Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)` | causal | empirical, [Bosch 1992](https://doi.org/10.1088/0029-5515/32/4/i07) | 5 % | \(T_i\) \(5\) to \(30\), Maxwellian ions. The parabola of the logarithms is within 1 percent of the fit from 5 to 30 keV, the fit holds from 0.2 to 100 keV | inputs: ion temperature |
-| square law for power balances | \(\langle\sigma v\rangle= 1.10\cdot10^{-24}\,{T_i}^{2}\) | correlation | empirical, [Bosch 1992](https://doi.org/10.1088/0029-5515/32/4/i07) | 20 % | \(T_i\) \(8\) to \(22\),  | theory: a convenient power, 12 percent low at 14 keV, 13 percent high at 8 keV and 22 percent high at 25 keV |
-| reactivity per squared temperature | \(\langle\sigma v\rangle/T^2= \frac{\,\langle\sigma v\rangle}{\,{T_i}^{2}}\) | definition | definition | exact | flat within 12 percent from 9 to 20 keV | nothing: exact at the stated definition |
+| temperature where the fusion power arises | \(T_b= 1.45\,T_i\) | definition | derived, common knowledge | 20 % | T = T_0 (1-x)^a, n = n_0 (1-x)^b with x the enclosed share of the volume: T_b/T = (2a+2b+1)/(3a+2b+1) (a+b+1)/(b+1), 1.50 for a = 1, b = 0 and 1.46 for a = 1.2, b = 0.35 | inputs: temperature profile |
+| fit to evaluated cross sections | `Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)` | causal | empirical, [Bosch 1992](https://doi.org/10.1088/0029-5515/32/4/i07) | 5 % | \(T_b\) \(5\) to \(30\), Maxwellian ions. The parabola of the logarithms is within 1 percent of the fit from 5 to 30 keV, the fit holds from 0.2 to 100 keV | inputs: ion temperature |
+| square law for power balances | \(\langle\sigma v\rangle= 1.10\cdot10^{-24}\,{T_b}^{2}\) | correlation | empirical, [Bosch 1992](https://doi.org/10.1088/0029-5515/32/4/i07) | 20 % | \(T_b\) \(8\) to \(22\),  | theory: a convenient power, 12 percent low at 14 keV, 13 percent high at 8 keV and 22 percent high at 25 keV |
+| reactivity per squared temperature | \(\langle\sigma v\rangle/T^2= \frac{\,\langle\sigma v\rangle}{\,{T_b}^{2}}\) | definition | definition | exact | flat within 12 percent from 9 to 20 keV | nothing: exact at the stated definition |
 | share of the alpha particle in the reaction energy | \(E_\alpha= 0.2013\,E_{fus}\) | constraint | derived, common knowledge | 5 % | reactants at rest. Mass ratio m_n/(m_n + m_alpha), 3.54 MeV. Relativity raises it to 3.56 MeV | nothing: exact at the stated definition |
 | reactions per volume times energy | \(p_{fus}= 0.25\,{n}^{2}\,{f_{DT}}^{2}\,\langle\sigma v\rangle\,E_{fus}\) | causal | derived, common knowledge | 5 % | equal deuterium and tritium densities, Maxwellian ions, no reactions of beam ions | inputs: temperature squared, density squared and dilution squared |
 | fusion power from pressure, profile and volume | \(P_{fus}= 0.0625\,\langle\sigma v\rangle/T^2\,E_{fus}\,{f_{DT}}^{2}\,\langle p^2\rangle/\langle p\rangle^2\,{p}^{2}\,V\) | causal | derived, [Maslov 2023](https://doi.org/10.1088/1741-4326/ace2d8), [Coleman 2025](https://doi.org/10.1088/1741-4326/ada6d9) | 20 % | T_e = T_i, volume averaged pressure, reactivity proportional to the squared temperature from 9 to 20 keV, parabolic pressure profile | inputs: temperature squared, density squared and dilution squared. **Disagreement:** in the JET record of 12.5 MW non-thermal reactions of beam ions dominate |

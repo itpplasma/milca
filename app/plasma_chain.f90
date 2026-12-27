@@ -10,7 +10,7 @@ program plasma_chain
     type(knowledge_t) :: tables
     type(model_chain_t) :: chain
     type(model_budget_t) :: budget
-    type(given_t), allocatable :: given(:)
+    type(given_t), allocatable :: given(:), state(:)
     character(32), allocatable :: target(:), chosen(:), kind(:)
     character(256) :: file, directory, title
     character(16) :: configuration
@@ -26,7 +26,7 @@ program plasma_chain
     if (tables%message /= '') call fail(tables%message)
     call chain%init(tables, configuration, target, given, chosen)
     if (chain%message /= '') call fail(chain%message)
-    call chain%sample(samples, 1_int64)
+    call chain%sample(samples, 1_int64, start_values())
     if (chain%message /= '') call fail(chain%message)
     call chain%budget(budget)
     call print_values()
@@ -51,6 +51,7 @@ contains
         namelist /case/ title, configuration, exists, targets
         namelist /given_value/ name, value, lower, upper, error, basis
         namelist /choose/ relation
+        namelist /state_near/ name, value
         open (newunit=io, file=file, status='old', action='read', iostat=status, iomsg=note)
         if (status /= 0) call fail(trim(note))
         title = ''; configuration = ''; exists = .true.; targets = ''
@@ -86,8 +87,30 @@ contains
             chosen = [chosen, relation]
         end do
         if (.not. is_iostat_end(status)) call fail('choose: '//trim(note))
+        allocate (state(0))
+        rewind (io)
+        do
+            name = ''; value = 0
+            read (io, nml=state_near, iostat=status, iomsg=note)
+            if (status /= 0) exit
+            if (value <= 0) call fail('state_near: '//trim(name)//' needs a positive value')
+            state = [state, given_t(name, value, 0.0_dp, .false.)]
+        end do
+        if (.not. is_iostat_end(status)) call fail('state_near: '//trim(note))
         close (io)
     end subroutine read_case
+
+    function start_values() result(start)
+        ! Per node of the chain the value of the wanted steady state, 0 where the case names none
+        real(dp) :: start(size(chain%node))
+        integer :: i, at
+        start = 0
+        do i = 1, size(state)
+            at = chain%position(tables%find(trim(state(i)%name)))
+            if (at == 0) call fail('state_near: '//trim(state(i)%name)//' is not in this chain')
+            start(at) = state(i)%value
+        end do
+    end function start_values
 
     function number(x) result(text)
         real(dp), intent(in) :: x

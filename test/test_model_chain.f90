@@ -181,6 +181,10 @@ contains
         call check('root', min(abs(chain%node(1)%middle - 4/3.0_dp), abs(chain%node(1)%middle - 4)), &
             0.0_dp, 1e-8_dp)
         call check('second root found', chain%several, 1.0_dp, 0.0_dp)
+        call chain%sample(20, 7_int64, [3.0_dp, spread(0.0_dp, 1, size(chain%node) - 1)])
+        call check('upper root', chain%node(1)%middle, 4.0_dp, 1e-8_dp)
+        call chain%sample(20, 7_int64, [1.1_dp, spread(0.0_dp, 1, size(chain%node) - 1)])
+        call check('lower root', chain%node(1)%middle, 4/3.0_dp, 1e-8_dp)
         tables%relation(4)%exponent(1) = exponent; tables%relation(3)%coefficient = coefficient
         call run(chain, ['energy'], [given_t('heating', 50.0_dp, 0.1_dp)])
         call check('single root', chain%several, 0.0_dp, 0.0_dp)

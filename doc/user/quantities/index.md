@@ -40,7 +40,7 @@ of \(x\), whose median and 68 % band are printed. Large errors need no linearisa
 
 **States without or with several solutions.** The program prints the share of samples in which a difference, such as a net torque
 or a heating power less radiation, would have to be negative. The bands hold for the other samples. A second warning gives the
-share of samples with another steady state, such as a cold and a burning plasma.
+share of samples with another steady state, such as a cold and a burning plasma. The group `state_near` selects one.
 
 **Measurements** \(y_k\) with error \(\sigma_k\) weight each sample with its likelihood (Bayes' rule),
 
@@ -99,6 +99,7 @@ plasma_chain examples/plasma-chain/CASE.nml
 | `case` | title, `configuration` (tokamak or stellarator), `exists`, `targets` |
 | `given_value` | name, `value` with relative `error`, or `lower` and `upper` for four standard deviations, `basis` = design, measured or assumed |
 | `choose` | a relation instead of the default one |
+| `state_near` | name and `value` of a quantity near the wanted one of several steady states |
 
 The output holds the values with bands, the weak points, the largest sources of error with the step that reduces them, and the graph of
 the chain. Computed errors of a finished calculation replace the classes as `given_value`.

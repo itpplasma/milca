@@ -497,6 +497,7 @@ Read: F in part or full, A abstract only, K common knowledge without a source.
 | ed_sputter_argon | common knowledge | K | supports | database |  | 0 |  | none | none | no | - | 1 tungsten atom per 8 argon ions at a target temperature of 10 eV |
 | ed_neutral_penetration | [Krieger 2025](https://doi.org/10.1088/1741-4326/adaf42) | F | limits | benchmark | AUG | 0 | observation | none | comparison | yes | - | codes underpredict neutral fluxes, compression and Balmer light in the divertor of ASDEX Upgrade with the measured upstream profiles |
 | ed_neutral_friction | common knowledge | K | supports | review |  | 0 |  | none | none | no | - | rate coefficient of charge exchange 2e-14 to 5e-14 m^3/s. A neutral density of 1e16 damps edge rotation in 3 ms |
+| ed_pellet | common knowledge | K | supports | database |  | 0 |  | none | none | no | - | regression of pellet data from several tokamaks, exponents near those of the neutral gas shielding model |
 | ed_replacement_time | common knowledge | K | supports | review |  | 0 |  | none | none | no | - | the wall decides the density: a change of recycling from 0.98 to 0.99 doubles the time |
 | ed_melting | [Sweeney 2020](https://doi.org/10.1017/s0022377820001129) | F | limits | review | SPARC | 0 | none | none | none | no | - | 35 MJ m^-2 s^-0.5 for a mitigated quench of SPARC with 80 percent radiated in 0.1 ms. Tungsten melts at 2.5 times this load, steel already at 0.32 times |
 | ed_runaway_onset | [Granetz 2014](https://doi.org/10.1063/1.4886802) | F | supports | experiment | C-Mod, DIII-D, FTU, KSTAR, TEXTOR | 0 | intervention | none | comparison | yes | \(7\) | growth turns into decay at 3 to 5 times the critical field on DIII-D, a test without detector sensitivity. The onset method gives 4.5 to 12 |
@@ -515,6 +516,7 @@ Read: F in part or full, A abstract only, K common knowledge without a source.
 | edge_pedestal_gradient | [Luda 2020](https://doi.org/10.1088/1741-4326/ab6c77) | F | supports | experiment | AUG | 0 | intervention | none | comparison | yes | - | scans of fuelling, power and current reproduced with one constant |
 | edge_impurity_fraction_fit | [Fuchert 2020](https://doi.org/10.1088/1741-4326/ab6d40) | F | limits | experiment | W7-X | 0 | observation | none | comparison | no | - | the fitted fraction equals the real one only if the radiation constant is exact |
 | edge_no_kinetic_sheath_yield | common knowledge | K | supports | review |  | 0 |  | none | none | no | - | near the threshold the tail of the energy distribution sets the yield |
+| src_burn_temperature | common knowledge | K | supports | proof |  | 0 | none | none | none | yes | - | integral of powers of 1-x |
 | src_surface_tokamak | common knowledge | K | supports | review |  | 0 | none | none | none | yes | - | 683 m^2 for ITER |
 | src_surface_stellarator | common knowledge | K | supports | review |  | 0 | none | none | none | yes | - | circle has the smallest circumference at given area |
 | src_fuel_fraction | common knowledge | K | supports | review |  | 0 | none | none | none | yes | - | quasineutrality |
