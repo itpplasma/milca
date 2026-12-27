@@ -4,15 +4,16 @@
 
 Measured values from the text of Beurskens et al., Nucl. Fusion 61, 116072 (2021), CC BY 3.0: the
 power scan in helium (section 6, Fig. 7) and the hydrogen plasma of Fig. 3. The electron density and
-the temperature at r/a = 0.6, where T_e = T_i, are read from both figures. The absorbed power inside
-rho follows Fig. 7(d) within 0.03 as 1 - exp(-(rho/0.21)^3). The other conditions are
+the temperature at r/a = 0.6, where T_e = T_i, are read from both figures. The absorbed power density
+exp(-((rho - 0.12)/0.12)^2) follows Fig. 3(a), and its integral Fig. 7(d) within 0.1 of the
+total. The other conditions are
 those of the simulations there: T = 100 eV at the edge, half of the power radiated between
 r/a = 0.8 and 1, effective ripple 0.8 %. The coefficients are the defaults of profile_transport,
 which come from tokamaks. The second set replaces its turbulence by the two diffusivities of the
 publication, chi_i = sqrt(m) T_i^1.5/(e a B^2) and chi_e = 0.7 m^2/s. The third set takes the ion
 law from the field lines of the VMEC file WOUT, in the table of docs/profile-transport.md
 tests/test_files/wout_W7-X_without_coil_ripple_beta0p05_d23p4_tm_reference.nc of
-github.com/hiddenSymmetries/simsopt (MIT licence).
+github.com/hiddenSymmetries/simsopt (MIT licence). WORK_DIR keeps the profiles of each run.
 """
 
 import pathlib
@@ -50,7 +51,8 @@ def main():
         models["field lines"] = {"equilibrium": f"'{wout}'", "line_turbulence": "T"}
     for model, changes in models.items():
         for case, (power, te, ti, middle, mass, zeff, energy, density) in CASES.items():
-            heating = power * 3 * rho**2 / 0.21**3 * np.exp(-(rho / 0.21)**3) / slope
+            heating = np.exp(-((rho - 0.12) / 0.12)**2)
+            heating *= power / np.trapezoid(heating * slope, rho)
             loss = np.where(rho >= 0.8, 1.0, 0.0)
             loss *= 0.5 * power / np.trapezoid(loss * slope, rho)
             ones = np.ones(len(rho))
@@ -74,6 +76,7 @@ def main():
                          for k in ("heating power", "radiated power")]
                 heating *= power / total[0]
                 loss *= 0.5 * power / total[1]
+            (work / f"{model} {case}.txt".replace(" ", "-")).write_text(text)
             axis = [float(v) for v in text.splitlines()[1].split()]
             lines = np.array([[float(v) for v in line.split()[:3]] for line in
                               text.split("\n\n")[0].splitlines()[1:] if line.strip()])
