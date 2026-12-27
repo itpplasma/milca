@@ -207,13 +207,18 @@ contains
         call evaluate(species%edge, species%fit, t, pick, ne_tau, rate, drate_dt, drate_dlt)
     end subroutine cooling_rate
 
-    !> Mean charge and its derivative in ln(n_e tau).
-    elemental subroutine cooling_charge(species, t, ne_tau, z, dz_dlt)
+    !> Mean charge and its derivatives in ln(n_e tau) and T, pick as in cooling_rate.
+    elemental subroutine cooling_charge(species, t, ne_tau, z, dz_dlt, pick, dz_dt)
         type(cooling_t), intent(in) :: species
         real(dp), intent(in) :: t, ne_tau
         real(dp), intent(out) :: z, dz_dlt
-        real(dp) :: unused
-        call evaluate(species%charge_edge, species%charge_fit, t, t, ne_tau, z, unused, dz_dlt)
+        real(dp), intent(in), optional :: pick
+        real(dp), intent(out), optional :: dz_dt
+        real(dp) :: range, slope
+        range = t
+        if (present(pick)) range = pick
+        call evaluate(species%charge_edge, species%charge_fit, t, range, ne_tau, z, slope, dz_dlt)
+        if (present(dz_dt)) dz_dt = slope
     end subroutine cooling_charge
 
     pure subroutine evaluate(edge, a, t, pick, ne_tau, y, dy_dt, dy_dlt)

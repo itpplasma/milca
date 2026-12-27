@@ -1,0 +1,10 @@
+! current_quench stellarator.nml: 5 MA in the quasi-axisymmetric stellarator of
+! nested_equilibrium --config examples/stability/precise_qa.nml, enlarged to a major radius of 10 m.
+&quench
+  equilibrium = 'wout_precise_qa_milca.nc'
+  major_radius = 10, field = 5, wall_ratio = 1.1
+  current = 5e6, profile = 2, 1
+  hydrogen_density = 1e20, tritium_fraction = 0.5
+  impurity = 'Ne', impurity_density = 1e19
+  photon_flux = 1e18, duration = 0.3
+/

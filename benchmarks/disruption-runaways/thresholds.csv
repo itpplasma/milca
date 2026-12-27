@@ -1,0 +1,11 @@
+# Loop electric field and electron density at the onset of runaway electrons in the flat top, printed values.
+# TEXTOR, FTU: Granetz et al., Phys. Plasmas 21, 072506 (2014), section III, osti.gov/servlets/purl/1376053.
+# DIII-D: R. Granetz, lecture at the 12th ITER International School, 30 June 2023, slide of the dedicated experiments.
+device,electric_field_V_m,density_1e20_m3
+TEXTOR,0.066,0.07
+FTU,0.17,0.25
+DIII-D 152892,0.052,0.046
+DIII-D 152893,0.055,0.050
+DIII-D 152897,0.053,0.048
+DIII-D 152899,0.054,0.047
+DIII-D 152786,0.060,0.056
