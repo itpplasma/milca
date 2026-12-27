@@ -29,7 +29,16 @@ program edge_divertor_main
     use milca_edge_coil_field, only: edge_coil_field_t
     use milca_coil_fourier, only: coil_fourier_read, coil_fourier_expand
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
-    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_build, bg3d_label, rho_cap, BG3D_OK
+    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_build, bg3d_core, bg3d_eval, bg3d_label, &
+        rho_cap, BG3D_OK, BG_N, BG_T, BG_RHO, BG_NF
+    use milca_edge_atomic_fits, only: yamamura_tawara
+    use milca_edge_cells, only: edge_cells_t, cells_build, cell_centre, cell_volume
+    use milca_edge_impurity_surface, only: imp_wall_t, WALL_DATA_SET
+    use milca_edge_orbit, only: orbit_space_t
+    use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
+        mc_result_t, mc_run, mc_volume_source, MC_OK, MC_TIME, TRI_COUNT, TRI_ENERGY, TRI_COS, &
+        TRI_YIELD, TRI_ELECTRON, TRI_ENERGY2, TRI_N
+    use milca_fusion_reactivity_leaves, only: dt_reactivity
     use milca_edge_wall_3d, only: wall3d_t, wall3d_result_t, wall3d_run, wall3d_flux, W3D_OK, &
         END_CORE, END_CONFINED, END_LOST
     use milca_result_io, only: run_t, result_file_t, runtime_git
@@ -102,6 +111,26 @@ program edge_divertor_main
     logical :: collisions = .true.
     integer(int64) :: seed = 1
     character(len=256) :: csv_dir = 'output'
+    ! &loads, optional: loads by cause on the same wall (docs/wall-loads.md).
+    ! Density and temperature at the label core_x (0 axis, 1 boundary of the
+    ! closed region), D-T fusion power (0: from the profiles), power of
+    ! thermal ions and electrons to the wall, power radiated from the closed
+    ! region with the share of a layer edge_layer_m inside its boundary, and
+    ! the time for which alpha particles are followed. load_markers is the
+    ! number of neutrons and of photons, markers that of the ions
+    real(dp) :: core_x(32) = -1, core_density_m3(32) = 0, core_temperature_ev(32) = 0, &
+        tritium_fraction = 0.5_dp, fusion_power_w = 0, thermal_power_w = 0, &
+        radiated_power_w = 0, radiated_edge_share = 0, edge_layer_m = 0.1_dp, &
+        alpha_time_s = 1e-3_dp, alpha_step_m = 0.1_dp
+    integer :: load_cells(3) = [60, 1, 100], load_markers = 100000, alpha_markers = 2000, &
+        core_turns = 30
+    logical :: gyration = .true.
+    character(len=2) :: wall_element = 'W'
+    real(dp) :: wall_mass_amu = 183.84_dp
+    namelist /loads/ core_x, core_density_m3, core_temperature_ev, tritium_fraction, &
+        fusion_power_w, thermal_power_w, radiated_power_w, radiated_edge_share, edge_layer_m, &
+        alpha_time_s, alpha_step_m, load_cells, load_markers, alpha_markers, core_turns, &
+        gyration, wall_element, wall_mass_amu
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /background/ species, mass_kg, charge_number, density_m3, coulomb_log, &
         source_m3_s, q_sep_w_m2, lambda_n_m, lambda_q_m
@@ -123,8 +152,9 @@ program edge_divertor_main
     type(edge_coil_field_t), target :: cf
     real(dp) :: axis(2) = 0, iota_axis = 0, guide(2) = 0
     class(edge_field_t), pointer :: field
-    type(edge_mesh_t) :: mesh
-    type(edge_bg3d_t) :: bg
+    type(edge_mesh_t), target :: mesh
+    type(edge_bg3d_t), target :: bg
+    logical :: with_loads
     type(b1_t) :: b
     type(wall3d_t) :: wc
     type(wall3d_result_t) :: res
@@ -136,6 +166,9 @@ program edge_divertor_main
     call read_group('geometry')
     call read_group('acceptance')
     call read_group('milca')
+    with_loads = run%has_config()
+    if (with_loads) with_loads = has_group(run%config_path, '&loads')
+    if (with_loads) call read_group('loads')
     if (run%argument_count() /= 0) error stop 'usage: edge_divertor --config CASE'
     call run%open_resolved(unit)
     write (unit, nml=benchmark_case)
@@ -143,6 +176,7 @@ program edge_divertor_main
     write (unit, nml=geometry)
     write (unit, nml=acceptance)
     write (unit, nml=milca)
+    if (with_loads) write (unit, nml=loads)
     call run%close_resolved(unit)
     call out%create(run)
     call runtime_git(commit, tree, 'edge_divertor')
@@ -173,9 +207,24 @@ program edge_divertor_main
     call wall3d_run(wc, field, mesh, bg, markers, dt_factor, seed, res, ios)
     if (ios /= W3D_OK .or. res%stuck > 0) error stop 'edge_divertor: Monte Carlo'
     call write_results()
+    if (with_loads) call loads_by_cause()
     call out%close()
 
 contains
+
+    logical function has_group(path, group) result(there)
+        character(*), intent(in) :: path, group
+        character(len=256) :: line
+        integer :: u, st
+        there = .false.
+        open (newunit=u, file=path, status='old', action='read')
+        do
+            read (u, '(a)', iostat=st) line
+            if (st /= 0) exit
+            there = there .or. index(adjustl(line), group) == 1
+        end do
+        close (u)
+    end function has_group
 
     subroutine read_group(group)
         character(*), intent(in) :: group
@@ -193,6 +242,8 @@ contains
                 read (unit, nml=geometry, iostat=ios, iomsg=msg)
             case ('acceptance')
                 read (unit, nml=acceptance, iostat=ios, iomsg=msg)
+            case ('loads')
+                read (unit, nml=loads, iostat=ios, iomsg=msg)
             case default
                 read (unit, nml=milca, iostat=ios, iomsg=msg)
             end select
@@ -533,6 +584,194 @@ contains
         write (csv, '(a,2(",",g0))') 'energy_out_over_birth', esum/res%birth_energy, 0.0_dp
         close (csv)
     end subroutine write_results
+
+    ! Thermal particles, alpha particles, neutrons and radiation on the
+    ! strips of the wall, all by milca_plasma_mc.
+    subroutine loads_by_cause()
+        integer, parameter :: ncause = 5
+        character(len=9), parameter :: names(ncause) = [character(len=9) :: 'ion', 'electron', &
+            'alpha', 'neutron', 'radiation']
+        real(dp), parameter :: mev = 1.602176634e-13_dp, alpha_energy = 3.52_dp*mev, &
+            neutron_energy = 14.08_dp*mev, alpha_mass = 6.6446573450e-27_dp, &
+            neutron_mass = 1.67492750056e-27_dp, amu = 1.66053906660e-27_dp
+        type(edge_cells_t) :: cells
+        type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: ion, alpha, ray
+        type(mc_control_t) :: control
+        type(mc_volume_source_t) :: births
+        type(mc_result_t) :: r(4)
+        real(dp), allocatable :: fusion(:), light(:), thermal(:), tri(:, :, :), strip(:, :, :), &
+            total(:, :)
+        real(dp) :: f(BG_NF), x(3), rate, slope, scale, layer(2), born(4)
+        integer :: nx, k, j, t, st, c
+        nx = count(core_x >= 0)
+        call bg3d_core(bg, field, core_x(:nx), core_density_m3(:nx), &
+            core_temperature_ev(:nx)*collop_qe, core_turns, st)
+        if (st /= BG3D_OK) error stop 'edge_divertor: core profiles'
+        call cells_build(cells, bg%r([1, size(bg%r)]), bg%z([1, size(bg%z)]), load_cells(1), &
+            load_cells(3), load_cells(2)*max(field%periods, 1))
+        allocate (fusion(cells%n), light(cells%n), thermal(cells%n), source=0.0_dp)
+        layer = 0
+        do k = 1, cells%n
+            x = cell_centre(cells, k)
+            if (.not. inside_point(x)) cycle
+            call bg3d_eval(bg, x, f)
+            if (f(BG_RHO) >= 0) then
+                if (f(BG_RHO) <= rho_birth_m) thermal(k) = exp(-f(BG_RHO)/lambda_n_m)
+                cycle
+            end if
+            ! below 0.2 keV outside of the fit and without fusion
+            if (f(BG_T) > 200*collop_qe) then
+                call dt_reactivity(f(BG_T)/(1e3_dp*collop_qe), rate, slope)
+                fusion(k) = tritium_fraction*(1 - tritium_fraction)*f(BG_N)**2*rate
+            end if
+            ! bremsstrahlung, and line radiation of a layer at the edge
+            light(k) = f(BG_N)**2*sqrt(max(f(BG_T), 0.0_dp))
+            layer(1) = layer(1) + light(k)*cell_volume(cells, k)
+            if (f(BG_RHO) > -edge_layer_m) layer(2) = layer(2) + cell_volume(cells, k)
+        end do
+        light = light*(1 - radiated_edge_share)/max(layer(1), tiny(1.0_dp))
+        do k = 1, cells%n
+            if (.not. inside_point(cell_centre(cells, k))) cycle
+            call bg3d_eval(bg, cell_centre(cells, k), f)
+            if (f(BG_RHO) < 0 .and. f(BG_RHO) > -edge_layer_m) &
+                light(k) = light(k) + radiated_edge_share/max(layer(2), tiny(1.0_dp))
+        end do
+        light = light*radiated_power_w/neutron_energy
+        rate = sum([(fusion(k)*cell_volume(cells, k), k=1, cells%n)])*(alpha_energy + &
+            neutron_energy)
+        if (fusion_power_w > 0 .and. rate > 0) then
+            fusion = fusion*fusion_power_w/rate
+            rate = fusion_power_w
+        end if
+
+        space%field => field
+        space%mesh => mesh
+        plasma%bg => bg
+        plasma%coulomb_log = coulomb_log
+        plasma%mass = [mass_kg]; plasma%charge = [charge_number]
+        plasma%share = [1/charge_number]
+        control%seed = seed
+        born = 0
+        ! neutrons and photons: straight lines from the cells
+        ray%mass = neutron_mass
+        control%markers = load_markers; control%t_max = 1e-5_dp; control%dt_factor = 1
+        control%step_length = 100
+        call mc_volume_source(births, cells, fusion, neutron_energy, 0.0_dp)
+        born(3) = births%rate*neutron_energy
+        call mc_run(space, plasma, ray, births, control, r(3))
+        control%seed = seed + 1
+        call mc_volume_source(births, cells, light, neutron_energy, 0.0_dp)
+        born(4) = births%rate*neutron_energy
+        call mc_run(space, plasma, ray, births, control, r(4))
+        ! alpha particles
+        space%gyro = gyration
+        alpha%mass = alpha_mass
+        alpha%wall = [(target_of('He', 2.0_dp, 4.0026_dp), k=1, mesh%ntag)]
+        control%seed = seed + 2
+        control%markers = alpha_markers; control%dt_factor = 0.05_dp
+        control%step_length = alpha_step_m/control%dt_factor; control%t_max = alpha_time_s
+        control%thermal_factor = 1.5_dp
+        call mc_volume_source(births, cells, fusion, alpha_energy, 2.0_dp)
+        born(2) = births%rate*alpha_energy
+        call mc_run(space, plasma, alpha, births, control, r(2))
+        ! thermal ions, electrons with 2 T for each of them
+        space%bg => bg
+        ion%mass = mass_kg
+        ion%sheath_drop = b%phi_sheath
+        ion%wall = [(target_of(species(1:1), charge_number, mass_kg/amu), k=1, mesh%ntag)]
+        control%seed = seed + 3
+        control%markers = markers; control%dt_factor = dt_factor
+        control%step_length = step_length_m; control%t_max = t_max_s
+        control%thermal_factor = 0; control%core_depth = delta_core_m
+        call mc_volume_source(births, cells, thermal, 0.0_dp, charge_number)
+        call mc_run(space, plasma, ion, births, control, r(1))
+        do k = 1, 4
+            if (r(k)%status /= MC_OK) error stop 'edge_divertor: loads'
+        end do
+        scale = 0
+        if (thermal_power_w > 0) scale = thermal_power_w/(sum(r(1)%tri(TRI_ENERGY, :)) + &
+            sum(r(1)%tri(TRI_ELECTRON, :)))
+        r(1)%tri(:TRI_ELECTRON, :) = r(1)%tri(:TRI_ELECTRON, :)*scale
+        r(1)%tri(TRI_ENERGY2, :) = r(1)%tri(TRI_ENERGY2, :)*scale**2
+        born(1) = thermal_power_w
+
+        ! power, its square per marker, particles, cosine and sputtered atoms
+        allocate (tri(5, ncause, mesh%ntri), strip(5, ncause, mesh%nstrip), &
+            total(ncause, mesh%ntag))
+        do c = 1, ncause
+            j = merge(c, c - 1, c == 1)
+            tri(1, c, :) = r(j)%tri(TRI_ENERGY, :)
+            tri(2, c, :) = r(j)%tri(TRI_ENERGY2, :)
+            tri(3, c, :) = r(j)%tri(TRI_COUNT, :)
+            tri(4, c, :) = abs(r(j)%tri(TRI_COS, :))
+            tri(5, c, :) = r(j)%tri(TRI_YIELD, :)
+        end do
+        tri(1, 2, :) = r(1)%tri(TRI_ELECTRON, :)
+        tri(2:5, 2, :) = 0
+        strip = 0
+        total = 0
+        do t = 1, mesh%ntri
+            if (mesh%strip(t) > 0) strip(:, :, mesh%strip(t)) = strip(:, :, mesh%strip(t)) + &
+                tri(:, :, t)
+            total(:, mesh%tag(t)) = total(:, mesh%tag(t)) + tri(1, :, t)
+        end do
+        open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_loads.csv', &
+            status='replace', action='write')
+        write (csv, '(a)') '# code: MILCA edge_divertor', '# code_revision: '//commit// &
+            merge(' (dirty)', '        ', tree /= 'clean'), '# case_file: '//run%config_path, &
+            '# per strip and cause: power density with standard error, particle flux density, '// &
+            'mean energy, mean cosine to the normal, sputtered atoms of '//trim(wall_element)
+        write (csv, '(a)') 'surface,s_lo_m,s_hi_m,r_m,z_m,phi_rad,area_m2,cause,power_W_m2,'// &
+            'err_power_W_m2,particle_flux_m2_s,energy_eV,cosine,sputtered_m2_s'
+        do k = 1, mesh%nstrip
+            do c = 1, ncause
+                associate (q => strip(:, c, k), a => mesh%strip_area(k))
+                    write (csv, '(a,6(",",g0),",",a,6(",",g0))') &
+                        trim(tag_names(mesh%strip_tag(k))), mesh%s_lo(k), &
+                        mesh%s_hi(k), mesh%strip_rz(:, k), mesh%strip_phi(k), a, &
+                        trim(names(c)), q(1)/a, sqrt(q(2))/a, merge(q(3), 0.0_dp, c /= 5)/a, &
+                        merge(q(1)/max(q(3), tiny(1.0_dp))/collop_qe, 0.0_dp, c /= 5), &
+                        q(4)/max(q(3), tiny(1.0_dp)), q(5)/a
+                end associate
+            end do
+        end do
+        close (csv)
+        open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_loads_summary.csv', &
+            status='replace', action='write')
+        write (csv, '(a)') 'cause,surface,power_W,share_of_the_source,peak_W_m2,err_peak_W_m2,'// &
+            'sputtered_s'
+        do c = 1, ncause
+            do t = 1, mesh%ntag
+                associate (q => strip(1, c, :)/mesh%strip_area)
+                    k = maxloc(q, 1, mask=mesh%strip_tag == t)
+                    if (k == 0) cycle
+                    write (csv, '(a,",",a,5(",",g0))') trim(names(c)), trim(tag_names(t)), &
+                        total(c, t), total(c, t)/max(born(max(1, c - 1)), tiny(1.0_dp)), q(k), &
+                        sqrt(strip(2, c, k))/mesh%strip_area(k), &
+                        sum(tri(5, c, :), mask=mesh%tag == t)
+                end associate
+            end do
+        end do
+        write (csv, '(a,5(",",g0))') 'fusion_power,all', rate, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp
+        write (csv, '(a,5(",",g0))') 'alpha_confined,plasma', r(2)%ends(2, MC_TIME), &
+            r(2)%ends(2, MC_TIME)/max(born(2), tiny(1.0_dp)), 0.0_dp, 0.0_dp, 0.0_dp
+        close (csv)
+    end subroutine loads_by_cause
+
+    ! Physical sputtering of the wall by an ion, absorbed on impact.
+    function target_of(symbol, z, m) result(w)
+        character(*), intent(in) :: symbol
+        real(dp), intent(in) :: z, m
+        type(imp_wall_t) :: w
+        integer :: st
+        call yamamura_tawara(w%y_data, symbol, z, m, trim(wall_element), wall_mass_amu, st)
+        if (st /= 0) error stop 'edge_divertor: no sputtering data for wall_element'
+        w%yield = WALL_DATA_SET
+        w%m_impurity = m; w%m_wall = wall_mass_amu
+        w%self = .false.
+    end function target_of
 
     ! Outer-midplane radius [m] of the surface psi = p (bisection outward
     ! from the axis).
