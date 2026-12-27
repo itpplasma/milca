@@ -1,0 +1,6 @@
+work,low,mid,high,basis,source
+code,1.5,4,15,assumption: between the factor 2 of whole companies and the ratio of MILCA to published codes,metr_anthropic
+analysis,1,2,5,assumption: tools solve 92 % of clean and 48 % of noisy tasks,rsi_pde
+checking,0.7,1.3,2.5,assumption: load of reviewers doubles in companies and failures pass the own checks,enterprise
+machine,1,1,1.1,no measurement of a gain found,recall
+building,1,1,1.25,modelled gain of one project by an interested party,construction

@@ -1,0 +1,15 @@
+item,low,mid,high,unit,price_year,basis,source,valid
+exchange rate,1.068,1.0695,1.197,USD per EUR,2026,fixing of 24 December 2026 and range of the year,ecb,2026-12-24
+core hour at a public centre,0.0035,0.0045,0.009,EUR per core-h,2023,LUMI price of 0.57 EUR per node hour with 128 cores; upper end is an assumption for inflation and smaller centres,lumi_price,2023-11
+core hour in the cloud,0.02,0.038,0.06,EUR per core-h,2026,7.73 USD per hour for 192 cores; range is an assumption for reservations and regions,trucost,2026-10-15
+GPU hour at a public centre,0.4,0.535,1.1,EUR per GPU-h,2023,LUMI price for one MI250X; upper end is an assumption for newer cards,lumi_price,2023-11
+GPU hour in the cloud,2.5,4.0,6.4,EUR per GPU-h,2026,H100: market median 3.67 to 4.94 USD and 6.88 USD at a large provider,gpu_market,2026-12
+power per core with cooling,0.004,0.0065,0.01,kW,2026,assumption: 0.5 to 0.9 kW per node of 128 cores and 20 % for cooling,recall,2026-12
+power per GPU with host and cooling,0.25,0.55,1.1,kW,2022,Frontier: 0.85 to 2.28 kW per node of 4 cards; upper end is an assumption for H100,frontier_power,2024
+electricity,0.12,0.18,0.25,EUR per kWh,2026,mean of the EU for non-household consumers; range is an assumption for countries,eurostat,2026-06
+purchase of one H100,20000,23000,32000,EUR,2026,market price of the card alone,gpu_market,2026-12
+person day,440,650,1200,EUR,2026,postdoc rate of 88200 EUR over 200 days; middle and upper end are an assumption for overhead and seniority,dfg,2026-12
+tokamak experiment day,600000,800000,1300000,EUR,2026,DIII-D request for 2027: 61 million USD for 16 weeks; 4 to 5 days per week and the upper end are assumptions,doe27,2026
+stellarator experiment day,400000,660000,1000000,EUR,2021,W7-X: 1440 million EUR over 27 years and an assumed 80 days per year,w7x_cost,2021
+share of an experiment day used by one proposal,0.2,0.4,1,1,2026,assumption: a proposal at ASDEX Upgrade asks for 10 of 20 pulses of a day,aug_ops,2026
+effort per journal article,0.4,0.9,1.8,person-years,2026,"assumption of factor 2: upper end from 0.56 articles per author and year, lower end from 65000 EUR per article",paper_rate,2026
