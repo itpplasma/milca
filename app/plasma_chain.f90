@@ -193,12 +193,20 @@ contains
 
     subroutine print_warnings()
         integer :: i, k
+        real(dp) :: range(2)
         print '(a)', '', '## Weak points', ''
         do i = 1, size(chain%node)
             associate (n => chain%node(i))
                 if (n%kind == NODE_USUAL) print '(a)', '- '//label(i) &
                     //': no relation or input, only the usual range.'
                 if (n%kind /= NODE_RELATION) cycle
+                associate (q => tables%quantity(n%quantity))
+                    range = q%tokamak
+                    if (configuration == 'stellarator') range = q%stellarator
+                    if (range(2) > range(1) .and. (n%middle < range(1) .or. n%middle > range(2))) &
+                        print '(a)', '- '//label(i)//': outside of the range '//number(range(1)) &
+                            //' to '//number(range(2))//' of present and planned devices.'
+                end associate
                 associate (r => tables%relation(n%relation))
                     if (n%excess > 0) print '(a)', '- '//trim(r%label) &
                         //': used '//number(n%excess)//' half widths outside of its tested range, error enlarged.'

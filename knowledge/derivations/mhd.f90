@@ -30,6 +30,9 @@ contains
       ! Ampere: 2 pi a Bt = m0 I. Field line in a cylinder: q = a B/(R Bt).
       e = at('a*B/(R*Bt)', 'Bt', 'm0*I/(2*pi*a)')
       call same('safety_factor_current', e, '2*pi*a**2*B/(m0*R*I)')
+      ! Mean field on an ellipse of circumference 2 pi a s, s = sqrt((1 + k^2)/2). Exponent of k: -(k/s) ds/dk = -k^2/(1 + k^2)
+      g = p('((1+k**2)/2)**(1/2)')
+      call same('poloidal_field_current', p('-k')*diff(g, sym(arena, 'k'))/g, '-k**2/(1+k**2)')
       ! iota = 1/q, so an additional current dI changes iota by diota.
       f = p('1')/at('2*pi*a**2*B/(m0*R*I)', 'I', 'I+dI') - p('1')/p('2*pi*a**2*B/(m0*R*I)')
       call same('iota_from_current', f, 'm0*R*dI/(2*pi*a**2*B)')

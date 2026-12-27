@@ -108,6 +108,22 @@
     accuracy = 'C', configuration = 'tokamak', valid = 'circular cylinder', model = 'EQ2', limit = 'theory: shaping', derivation = 'beta_n_poloidal' /
 &claim supports = 'beta_n_poloidal', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none',
     text = 'follows from the two definitions' /
+&relation name = 'safety_factor_stellarator', target = 'safety_factor', label = 'inverse transform', kind = 'power',
+    source = 'rotational_transform', exponent = -1, coefficient = 1, link = 'definition', evidence = 'definition', accuracy = '0',
+    configuration = 'stellarator', model = 'EQ2', limit = 'nothing: definition', default = T /
+&relation name = 'core_safety_factor_stellarator', target = 'core_safety_factor', label = 'inverse transform at low shear', kind = 'power',
+    source = 'rotational_transform', exponent = -1, coefficient = 1, link = 'constraint', evidence = 'assumed', accuracy = 'C',
+    configuration = 'stellarator', valid = 'change of the transform over the radius below 20 percent', model = 'EQ2',
+    limit = 'nothing: an equilibrium solver replaces it', default = T /
+&claim supports = 'core_safety_factor_stellarator', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none',
+    test = 'none', text = 'W7-X and quasi-isodynamic designs have a flat transform, heliotrons do not' /
+&relation name = 'poloidal_field_current', target = 'poloidal_field', label = 'mean field of the current around an ellipse', kind = 'function',
+    source = 'mu0', 'plasma_current', 'minor_radius', 'elongation', exponent = 1, 1, -1, -0.743, coefficient = 0.16929,
+    formula = 'mu0 I/(2 pi a sqrt((1+k^2)/2))', dimensional = T, link = 'constraint', evidence = 'derived', accuracy = 'C',
+    configuration = 'tokamak', valid = 'average over the surface, local power law at elongation 1.7. The outer midplane lies 10 to 20 percent higher',
+    model = 'EQ2', milca = 'gs_phase1', limit = 'nothing: an equilibrium solver replaces it', derivation = 'poloidal_field_current', default = T /
+&claim supports = 'poloidal_field_current', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none',
+    test = 'none', text = 'Ampere law on the plasma surface, circumference of an ellipse' /
 &relation name = 'safety_factor_current', target = 'safety_factor', label = 'safety factor of a circular cylinder', kind = 'power',
     source = 'minor_radius', 'magnetic_field', 'major_radius', 'plasma_current', 'mu0', exponent = 2, 1, -1, -1, -1, coefficient = 6.2831853,
     dimensional = T, link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'tokamak',
@@ -479,7 +495,7 @@
     tokamak = 0.01, 0.1 /
 &quantity name = 'sawtooth_crash_time', label = 'duration of the temperature crash', symbol = '\tau_{cr}', unit = 's', tokamak = 2e-05, 0.0003,
     stellarator = 1e-05, 0.0001, measured = 'B', how = 'soft X-ray, cyclotron emission' /
-&quantity name = 'sawtooth_period', label = 'time between sawtooth crashes', symbol = '\tau_{st}', unit = 's', tokamak = 0.002, 2,
+&quantity name = 'sawtooth_period', label = 'time between sawtooth crashes', symbol = '\tau_{st}', unit = 's', tokamak = 0.002, 100,
     stellarator = 0.001, 0.1, measured = 'A', how = 'soft X-ray, cyclotron emission' /
 &quantity name = 'inversion_radius', label = 'radius of the sawtooth inversion', symbol = 'r_i', unit = 'm', tokamak = 0.03, 1.2, measured = 'B',
     how = 'soft X-ray' /

@@ -7,6 +7,7 @@ title: Codes and the quantities they deliver
 | Quantity | Relation | Model | MILCA | Other codes |
 |---|---|---|---|---|
 | decay time of the slowest current mode | slowest diffusion mode of a cylinder, first zero of J0 squared | AN | current_diffusion | ASTRA, TRANSP |
+| poloidal magnetic field | mean field of the current around an ellipse (tokamak) | EQ2 | gs_phase1 |  |
 | safety factor | safety factor of a circular cylinder (tokamak) | EQ2 | gs_phase1 |  |
 | safety factor | safety factor at 95 % flux with shape (tokamak) | EQ2 | gs_phase1 | EFIT, CHEASE, HELENA, FreeGS |
 | change of the edge transform by a toroidal current | transform added by the bootstrap current | EQ3 | nested_equilibrium | VMEC, DESC, GVEC |
@@ -161,8 +162,8 @@ title: Codes and the quantities they deliver
 | frequency of the toroidal Alfven eigenmode | centre of the toroidal gap (tokamak) | MHD | alfven_continuum, alfven_global | NOVA, LIGKA, AE3D |
 | frequency of the toroidal Alfven eigenmode | centre of the toroidal gap (stellarator) | MHD | ideal_alfven_vmec, alfven_continuum | AE3D, STELLGAP, CKA |
 | linear drive of the mode by fast ions over its frequency | drive by the gradient of the fast ion pressure | DK |  | NOVA-K, LIGKA, ORB5, GTC, HYMAGYC |
-| share of the alpha power that stays in the plasma | predicted for ITER and SPARC (tokamak) | DK |  | ASCOT5, NUBEAM with RBQ, OFMC, SPIRAL |
-| share of the alpha power that stays in the plasma | optimised reactor designs (stellarator) | DK | boozer_orbit_scan, orbit_spectrum | SIMPLE, ASCOT5, BEAMS3D |
+| lost fraction of the fast-ion energy | losses predicted for ITER and SPARC (tokamak) | DK |  | ASCOT5, NUBEAM with RBQ, OFMC, SPIRAL |
+| lost fraction of the fast-ion energy | losses of optimised reactor designs (stellarator) | DK | boozer_orbit_scan, orbit_spectrum | SIMPLE, ASCOT5, BEAMS3D |
 | bremsstrahlung power | bremsstrahlung of the volume | RX |  | PROCESS, ADAS, Aurora |
 | line and recombination power inside the separatrix | impurity radiation | RX |  | ADAS, Aurora, STRAHL, PROCESS |
 | synchrotron power lost to the wall | fit to transport of cyclotron waves (tokamak) | RX |  | PROCESS, EXACTEC, CYTRAN |

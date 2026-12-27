@@ -10,10 +10,10 @@
 &given_value name = 'aspect_ratio', value = 3.1 /
 &given_value name = 'elongation', value = 1.7, error = 0.02 /
 &given_value name = 'ion_mass', value = 2.5 /
-! Mixture of helium and beryllium with little heavier impurity
-&given_value name = 'impurity_charge', lower = 3, upper = 6, basis = 'assumed' /
+! One impurity that stands for 2 % beryllium and 0.12 % argon, with which the design has an effective charge of 1.7
+&given_value name = 'impurity_charge', value = 7, error = 0.1, basis = 'assumed' /
+&given_value name = 'impurity_concentration', value = 0.0145, error = 0.2, basis = 'assumed' /
 &given_value name = 'line_radiation_power', lower = 10, upper = 40, basis = 'assumed' /
 &given_value name = 'ohmic_power', lower = 0.5, upper = 2, basis = 'assumed' /
-&given_value name = 'effective_charge', value = 1.7, error = 0.1 /
 &given_value name = 'triangularity', value = 0.33, error = 0.05 /
 &choose relation = 'src_heating_net' /

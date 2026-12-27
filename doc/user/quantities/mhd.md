@@ -28,6 +28,8 @@ flowchart LR
     beta_poloidal["average pressure over poloidal magnetic pressure"]:::fair
     beta_normalized["normalised beta, percent m T/MA"]:::firm
     safety_factor["safety factor"]:::firm
+    core_safety_factor["safety factor in the inner half of the plasma"]:::fair
+    poloidal_field["poloidal magnetic field"]:::fair
     iota_change["change of the edge transform by a toroidal current"]:::firm
     internal_inductance["normalised internal inductance"]:::fair
     poloidal_energy["energy of the poloidal field inside the plasma"]:::firm
@@ -110,11 +112,17 @@ flowchart LR
     magnetic_field -->|"1"| beta_normalized
     plasma_current["plasma current"]:::input
     plasma_current -->|"-1"| beta_normalized
+    rotational_transform["rotational transform over 2 pi"]:::input
+    rotational_transform -->|"-1"| safety_factor
+    rotational_transform -->|"-1"| core_safety_factor
+    plasma_current -->|"1"| poloidal_field
+    minor_radius -->|"-1"| poloidal_field
+    elongation["elongation"]:::input
+    elongation -->|"-0.743"| poloidal_field
     minor_radius -->|"2"| safety_factor
     magnetic_field -->|"1"| safety_factor
     major_radius -->|"-1"| safety_factor
     plasma_current -->|"-1"| safety_factor
-    elongation["elongation"]:::input
     elongation -->|"1.545"| safety_factor
     triangularity["triangularity"]:::input
     triangularity -->|"0.201"| safety_factor
@@ -142,7 +150,6 @@ flowchart LR
     safety_factor -->|"2"| axis_shift_ratio
     aspect_ratio -->|"1"| axis_shift_ratio
     beta -->|"1"| axis_shift_ratio
-    rotational_transform["rotational transform over 2 pi"]:::input
     rotational_transform -->|"-2"| axis_shift_ratio
     aspect_ratio -->|"1"| axis_shift_ratio
     electron_temperature["electron temperature"]:::input
@@ -272,7 +279,6 @@ flowchart LR
     plasma_current -->|"1"| sideways_force
     magnetic_field -->|"1"| sideways_force
     minor_radius -->|"1"| sideways_force
-    poloidal_field["poloidal magnetic field"]:::input
     poloidal_field -->|"1"| disruptive_mode_field
     density -->|"1"| runaway_critical_field
     coulomb_logarithm["Coulomb logarithm"]:::input
@@ -337,7 +343,7 @@ flowchart LR
 | poloidal beta below which the neoclassical mode decays | \(\beta_{p,m}\) | 1 | \(0.1\) to \(1.5\) | - | 20 % | slow reduction of the heating power |
 | ion poloidal gyroradius over minor radius | \(\rho_{\theta*}\) | 1 | \(0.01\) to \(0.1\) | - | - |  |
 | duration of the temperature crash | \(\tau_{cr}\) | s | \(2.00\cdot10^{-5}\) to \(3.00\cdot10^{-4}\) | \(1.00\cdot10^{-5}\) to \(1.00\cdot10^{-4}\) | 5 % | soft X-ray, cyclotron emission |
-| time between sawtooth crashes | \(\tau_{st}\) | s | \(2.00\cdot10^{-3}\) to \(2\) | \(1.00\cdot10^{-3}\) to \(0.1\) | 1 % | soft X-ray, cyclotron emission |
+| time between sawtooth crashes | \(\tau_{st}\) | s | \(2.00\cdot10^{-3}\) to \(100\) | \(1.00\cdot10^{-3}\) to \(0.1\) | 1 % | soft X-ray, cyclotron emission |
 | radius of the sawtooth inversion | \(r_i\) | m | \(0.03\) to \(1.2\) | - | 5 % | soft X-ray |
 | n = 1 overlap field over B at the onset of a locked mode | \(\delta_1\) | 1 | \(3.00\cdot10^{-5}\) to \(1.00\cdot10^{-3}\) | - | 5 % | slow ramp of coil currents |
 | n = 2 overlap field over B at the onset of a locked mode | \(\delta_2\) | 1 | \(1.00\cdot10^{-4}\) to \(3.00\cdot10^{-3}\) | - | 5 % | slow ramp of coil currents |
@@ -374,6 +380,9 @@ flowchart LR
 | poloidal beta from beta (tokamak) | \(\beta_p= \,\beta\,{q}^{2}\,{A}^{2}\) | definition | derived, common knowledge | 20 % | circular cylinder, edge safety factor without shaping | theory: shaping changes the poloidal field |
 | normalised beta (tokamak) | \(\beta_N= \frac{100\,\beta\,a\,B}{\,I_p}\) | definition | definition | exact |  | nothing: definition |
 | normalised and poloidal beta (tokamak) | \(\beta_N= \frac{20\,\beta_p}{\,A\,q}\) | definition | derived, common knowledge | 20 % | circular cylinder | theory: shaping |
+| inverse transform (stellarator) | \(q= \frac{1}{\,\iota}\) | definition | definition | exact |  | nothing: definition |
+| inverse transform at low shear (stellarator) | \(q_c= \frac{1}{\,\iota}\) | constraint | assumed, common knowledge | 20 % | change of the transform over the radius below 20 percent | nothing: an equilibrium solver replaces it |
+| mean field of the current around an ellipse (tokamak) | `mu0 I/(2 pi a sqrt((1+k^2)/2))` | constraint | derived, common knowledge | 20 % | average over the surface, local power law at elongation 1.7. The outer midplane lies 10 to 20 percent higher | nothing: an equilibrium solver replaces it |
 | safety factor of a circular cylinder (tokamak) | \(q= \frac{6.283\,{a}^{2}\,B}{\,R\,I_p\,\mu_0}\) | constraint | derived, common knowledge | 20 % | circular cross section, large aspect ratio | theory: toroidicity and shape enter, inputs: none |
 | safety factor at 95 % flux with shape (tokamak) | `5 a^2 B/(R I) (1+k^2(1+2 d^2-1.2 d^3))/2 (1.17-0.65/A)/(1-1/A^2)^2, I in MA` | constraint | empirical, common knowledge | 5 % | fit to equilibria with separatrix, usual aspect ratio. Local power law at elongation 1.7, triangularity 0.33, aspect ratio 3.1 | nothing: an equilibrium solver replaces it |
 | transform added by the bootstrap current | \(\Delta\iota= \frac{0.1592\,\mu_0\,R\,I_{bs}}{\,{a}^{2}\,B}\) | causal | derived, [Geiger 2010](https://doi.org/10.1002/ctpp.200900028) | 5 % | circular cylinder, current inside the surface | inputs: bootstrap current to 20 % or worse |
