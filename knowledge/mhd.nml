@@ -457,7 +457,7 @@
 &relation name = 'vertical_growth', target = 'vertical_growth_rate', label = 'vertical instability on the wall time', kind = 'function',
     source = 'wall_time', 'decay_index_ratio', exponent = -1, 2, coefficient = 4,
     formula = 'x/((1-x) tau_w), x = n/n_c below 1, local exponent of x here at 0.5', link = 'causal', evidence = 'derived', accuracy = 'D',
-    configuration = 'tokamak', valid = 'one wall mode, passively stable on the Alfven time. Local power law at decay index ratio 0.5', model = 'LIN', milca = 'gs_free',
+    configuration = 'tokamak', valid = 'one wall mode, passively stable on the Alfven time. Local power law at decay index ratio 0.5', model = 'LIN', milca = 'vertical_stability',
     codes = 'TSC, CREATE, DINA, JOREK, M3D-C1, NIMROD', limit = 'inputs: wall model', shared = 'wall', default = T /
 &claim supports = 'vertical_growth', stance = 'supports', reference = '10.1017/S0022377820001129', read = 'F', kind = 'experiment',
     devices = 'Alcator C-Mod', design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 1.2,
@@ -466,6 +466,12 @@
     design = 'none', errors = 'none', test = 'none', deviation = 1.1,
     text = 'three nonlinear codes agree within 10 percent, growth linear in the wall resistivity for a conducting wall and a cold halo'
     /
+&claim supports = 'vertical_growth', stance = 'supports', reference = '10.1088/0029-5515/37/5/i10', read = 'F', kind = 'experiment',
+    devices = 'TCV', points = 19, design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 1.57,
+    text = 'rigid plasma in a uniform vessel: measured over calculated 1.15 to 2.34, internal inductance and minor radius assumed. The dependence on triangularity is not reproduced' /
+&claim supports = 'vertical_growth', stance = 'limits', reference = '10.1063/1.4878615', read = 'A', kind = 'experiment',
+    devices = 'CTH', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    text = 'stellarator with plasma current: vertical drift at low external transform and high elongation, suppressed by external transform' /
 
 ! Tearing modes, islands, reconnection
 &quantity name = 'poloidal_mode', label = 'poloidal mode number', symbol = 'm', unit = '1', tokamak = 1, 12, stellarator = 1, 12 /
@@ -1135,6 +1141,10 @@
     title = 'Comparisons of linear and nonlinear plasma response models for non-axisymmetric perturbations' /
 &reference doi = '10.1088/0741-3335/59/1/014027', short = 'Piovesan 2016',
     title = 'Impact of ideal MHD stability limits on high-beta hybrid operation' /
+&reference doi = '10.1088/0029-5515/37/5/i10', short = 'Hofmann 1997',
+    title = 'Vertical instability in TCV: comparison of experimental and theoretical growth rates' /
+&reference doi = '10.1063/1.4878615', short = 'ArchMiller 2014',
+    title = 'Suppression of vertical instability in elongated current-carrying plasmas by applying stellarator rotational transform' /
 &reference doi = '10.1063/1.5127664', short = 'Krebs 2020',
     title = 'Axisymmetric simulations of vertical displacement events in tokamaks: A benchmark of M3D-C1, NIMROD, and JOREK' /
 &reference doi = '10.1063/5.0037115', short = 'Artola 2021',

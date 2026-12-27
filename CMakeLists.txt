@@ -745,11 +745,15 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
     src/mhd/current_quench.f90
+    src/generated/milca_vertical_stability_leaves.f90
+    src/mhd/vertical_stability.f90
+    src/mhd/vertical_transform.f90
     src/mhd/nested_seed_input.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_mrx_beltrami_leaves.f90
     src/generated/milca_profile_transport_leaves.f90
     src/generated/milca_current_quench_leaves.f90
+    src/generated/milca_vertical_stability_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 # Spline-Fourier map (docs/spline-fourier-map.md) against GVEC sub-steps.
 add_executable(test_spline_fourier_map test/test_spline_fourier_map.f90)
@@ -2328,7 +2332,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench spitzer neutral_beam)
+            current_quench spitzer neutral_beam vertical_stability)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2356,6 +2360,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(current_quench_leaf_regeneration fast CLASSES mhd
         TARGETS gen_current_quench)
+    add_test(NAME vertical_stability_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_vertical_stability>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_vertical_stability_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/vertical-stability-regeneration
+        -DLEAF=milca_vertical_stability_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(vertical_stability_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_vertical_stability)
     add_test(NAME spitzer_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_spitzer>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_spitzer_leaves.f90

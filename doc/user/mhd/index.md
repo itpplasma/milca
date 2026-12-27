@@ -7,6 +7,7 @@ ordered_subpage: equilibrium.md
                  nonlinear.md
                  current-diffusion.md
                  disruption-runaways.md
+                 vertical-stability.md
                  pellet.md
                  profile-transport.md
                  electron-cyclotron-heating.md
@@ -61,6 +62,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | current quench of a disruption, runaway electrons | `current_quench` | namelist, VMEC `wout` | [current quench](disruption-runaways.html) |
 | load of the first wall by neutrons, damage and lifetime | `neutron_load` | namelist, VMEC `wout` or G-EQDSK, wall | [neutron load](neutron-load.html) |
+| vertical instability with wall, coils and control | `vertical_stability` | namelist, VMEC `wout` | [vertical instability](vertical-stability.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | heating by electron cyclotron waves | `ec_heating` | namelist, VMEC `wout` | [electron cyclotron heating](electron-cyclotron-heating.html) |
 | heating, current and torque by neutral beams | `neutral_beam` | namelist, VMEC `wout` | [neutral beams](neutral-beams.html) |

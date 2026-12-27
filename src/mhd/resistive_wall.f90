@@ -22,7 +22,8 @@ module milca_resistive_wall
 contains
     subroutine wall_growth(space, equilibrium, gam, mu, delta, mode, growth, change)
         ! growth of the fastest mode in v_A/L, zero if the plasma is stable without
-        ! the wall, and its displacement mode%x. mode%below counts the eigenvalues below
+        ! the wall or grows a thousand times more slowly than the slowest wall current
+        ! decays, and its displacement mode%x. mode%below counts the eigenvalues below
         ! -delta with the wall made ideal. change is the relative change of growth in
         ! the last step, whose square estimates its error. A rate within 1e-6 of that with
         ! the ideal wall, next to which the matrix is singular, is not resolved further.
@@ -45,6 +46,10 @@ contains
         if (mode%below > 0) then
             if (mode%status == 1) return
             growth = sqrt(-mode%lambda)*(1 + merge(1e-6_dp, 1e-3_dp, mode%status == 0))
+        else
+            ! At zero growth flows along the field and closed flows on a surface have no energy,
+            ! and the response is the rounding error of a singular matrix.
+            growth = 1e-3_dp*minval(space%wall_decay)
         end if
         mode%status = 1
         call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status)
@@ -56,7 +61,9 @@ contains
             ! Stable without a wall, or a wall that acts as an ideal one
             if (step == 1 .and. lowest >= 0) then
                 mode%status = 0; change = 0
-                if (mode%below == 0) mode%lambda = 0
+                if (mode%below == 0) then
+                    mode%lambda = 0; growth = 0
+                end if
                 return
             end if
             ! The rate at which Q vanishes for this x and the currents
