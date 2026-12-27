@@ -166,7 +166,16 @@ current and anisotropic heat conduction. (8) over simulation, 90 % of the cases:
 - Near the threshold the balance is almost flat in \(W\), so an error of 10 % in the current can change the width by a factor of two. The smallest island that grows, `seed`, is 16 % below the
   simulation at \(W_c=1.2W\) and 35 % above it at \(2.5W\).
 
-**Limits of (8).** Calibrated in cylinders at low pressure. No rotation, polarisation current or finite ion orbits, which set the threshold of islands narrower than an ion orbit. The curvature term has no
+**Islands in a torus.** Mode (2, 1) of [a circular tokamak in full MHD](stability-benchmarks.md#tearing-mode-of-a-torus-in-full-mhd) with
+\(q=1.5\,(1+(r/0.7)^4)^{1/2}\) in the cylinder, driven by the current gradient. Width in \(\rho\), in the simulation from field lines
+([`torus.py`](../benchmarks/island-width/torus.py)):
+
+| \(R_0/a\) | simulation | (8) | range of (8) |
+|---|---|---|---|
+| 10 | 0.273 | 0.286 | 0.265 to 0.341 |
+| 3 | 0.223 | 0.229 | 0.211 to 0.275 |
+
+**Limits of (8).** Constants from cylinders at low pressure, tori only with circular section and without bootstrap current. No rotation, polarisation current or finite ion orbits, which set the threshold of islands narrower than an ion orbit. The curvature term has no
 simulation behind it here. An island that reaches the next resonance, the axis or the edge is `overlapping`, one whose strip is narrower than the shell is `narrow`.
 
 ## Limits

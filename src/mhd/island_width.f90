@@ -250,7 +250,7 @@ contains
                     along = along + 1/(abs(jac)*sum(b**2))
                 end do
             end do
-            critical_width = sqrt(8*sqrt(ratio*across/along)/(island%m*abs(here%shear)*e%psi1**2))
+            critical_width = sqrt(8*sqrt(ratio*across/along)/(abs(island%m*here%shear)*e%psi1**2))
         end function critical_width
 
         real(dp) function current(half, status)

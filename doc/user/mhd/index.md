@@ -49,6 +49,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | kink, tearing and ballooning modes | `mhd_stability` | VMEC `wout` | [stability](stability.html) |
 | Alfvén waves and drive by fast ions | `ideal_continuum_vmec`, `ideal_alfven_vmec`, `alfven_continuum`, `alfven_global`, `tae_drive` | VMEC `wout` or Boozer `.bc` | [Alfvén waves](alfven.html) |
 | tokamak in the field of external coils | `gs_vacuum_3d`, `gs_response_3d` | G-EQDSK, coils | [response](response.html) |
+| width of saturated islands | `island_widths` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |

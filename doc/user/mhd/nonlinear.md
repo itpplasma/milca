@@ -35,6 +35,33 @@ The reduced model with `CHI_PERP` prints the growth rates of the state nearest t
 steady flow of a plasma of unit density instead. Both programs print profiles, the
 second also the resonant field and the O and X points.
 
+## Width of saturated islands
+
+`island_widths` gives the width at which the island of each resonance stops growing, from the nested equilibrium alone and
+in seconds:
+
+```sh
+nested_equilibrium --config neoclassical_tokamak.nml
+island_widths island_widths.nml
+```
+
+The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/island_widths.nml) is a namelist `&islands`:
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `equilibrium` | VMEC file | |
+| `n`, `sidebands` | toroidal mode numbers n + k N_P, \|k\| <= `sidebands`, N_P the number of field periods | 1, 0 |
+| `margin` | poloidal harmonics on both sides of the resonant ones | 5 |
+| `boozer` | largest m and n/N_P of the Boozer angles, n = 0 for a tokamak | 24, 0 |
+| `density`, `electron_temperature`, `ion_temperature`, `effective_charge` | profiles as coefficients in s in m^-3 and eV for the bootstrap current, none without a density | |
+| `helicity` | M of a quasi-symmetric field strength \(B(\theta-MN_P\varphi)\) | 0 |
+| `conduction` | heat diffusivity across over along the field | 0 |
+| `cells`, `shell` | radial cells, width of the relaxed shells in rho | 16, 0.01 |
+
+Each line has the width in rho, its range and the width `seed` from which the island grows if it does not start by itself.
+The [rule](https://github.com/itpplasma/milca/blob/main/docs/resonance-range.md#saturated-island) agrees with simulations of cylinders, and of
+circular tori without bootstrap current, within its range. The bootstrap current is that of quasi-symmetry. Increase `margin`, `sidebands` and `boozer` until the widths settle.
+
 ## Tearing mode up to saturation
 
 `reduced_tearing` follows a tearing mode of a tokamak or stellarator through its growth to the saturated island,
@@ -186,6 +213,7 @@ their meaning, without `eigenvalues` and `near`. In addition:
 | `harmonics` | toroidal mode numbers 0, n, ..., `harmonics` n of the evolution, `duration = 0` stops after the linear rates | 2 |
 | `equilibrium` | VMEC file of a torus with circular section, for example from `nested_equilibrium`. It replaces `r0`, `q0`, `q_width`, `q_power`, `beta_poloidal` and the heated region. `edge_temperature` times the axis pressure is added to the pressure | |
 | `equilibrium_edge` | edge length of the triangles of the axisymmetric equilibrium | 0.1 |
+| `field_file` | text file of the magnetic field at the last output, for [field lines and islands](https://github.com/itpplasma/milca/blob/main/benchmarks/island-width/torus.py) | none |
 
 It prints the two rates next to `growth`, and over time the energies of field and flow in each toroidal mode number.
 

@@ -10,7 +10,8 @@ program toroidal_evolution
     use milca_vrmhd_stationary, only: vrmhd_stationary_t, vrmhd_stationary_build
     use milca_vrmhd_drive, only: vrmhd_drive_build, VRMHD_LOOP_VOLTAGE_SOURCE
     use milca_vrmhd_steady, only: vrmhd_steady_solve, vrmhd_steady_options_t, vrmhd_steady_report_t
-    use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_build, vrmhd_fourier_spectrum, vrmhd_fourier_angles
+    use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_build, vrmhd_fourier_spectrum, vrmhd_fourier_angles, &
+        vrmhd_fourier_data, vrmhd_fourier_wavenumber
     use milca_vrmhd_fourier_nonlinear, only: VRMHD_NEGATIVE
     use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, &
         vrmhd_fourier_evolve_expand, vrmhd_fourier_energies, vrmhd_fourier_evolve_amplitudes
@@ -38,9 +39,11 @@ program toroidal_evolution
     real(dp) :: seed = 1.0e-6_dp, duration = 0, output_step = 10, tolerance = 1.0e-4_dp
     ! VMEC file of a circular torus, in place of r0, q0, q_width, q_power, beta_poloidal and the heated region
     character(1024) :: equilibrium = ''
+    ! Text file of the last magnetic field printed, none if empty
+    character(1024) :: field_file = ''
     namelist /torus/ m, n, r0, q0, q_width, q_power, beta_poloidal, edge_temperature, heat_centre, heat_width, &
         lundquist, prandtl, chi_perpendicular, chi_ratio, density_diffusion, isothermal, equilibrium, rings, degree, &
-        packing, equilibrium_edge, growth, harmonics, seed, duration, output_step, tolerance
+        packing, equilibrium_edge, growth, harmonics, seed, duration, output_step, tolerance, field_file
     integer, parameter :: linear_modes = 2
     type(vrmhd_cylinder_profile_t) :: prof
     type(meridian_mesh_t) :: mesh
@@ -260,6 +263,7 @@ contains
             call vrmhd_fourier_energies(coupled, p%mu0, all, magnetic, kinetic, st)
             print '(f12.2, 3i8, 20es16.8)', state%t, steps, problem%factorizations, report%krylov_iterations, &
                 (magnetic(k), kinetic(k), k=1, harmonics + 1)
+            if (field_file /= '') call write_field(coupled, all, state%t)
             if (state%t >= duration) exit
             call bdf_integrate_to(problem, state, min(state%t + output_step, duration), options, report, info)
             if (info%code /= FORTNUM_OK .and. report%callback_status == VRMHD_NEGATIVE) &
@@ -267,6 +271,39 @@ contains
             if (info%code /= FORTNUM_OK) call fail('time step')
             steps = steps + report%accepted
         end do
+    end subroutine
+
+    subroutine write_field(op, u, t)
+        ! B = sum over n of c_n cos(n phi) + s_n sin(n phi) at the points of the elements
+        type(vrmhd_fourier_t), intent(in) :: op
+        real(dp), intent(in) :: u(:), t
+        integer, parameter :: field(3) = [25, 26, 27] ! B in the data of a point
+        real(dp), dimension(36, op%section%nlocal) :: basis, orbit
+        real(dp) :: x(2), weight, values(36), b(3, 2, size(op%harmonic))
+        integer :: triangle, q, k, c, io
+        open (newunit=io, file=trim(field_file), status='replace', action='write', iostat=st)
+        if (st /= 0) call fail('cannot write '//trim(field_file))
+        write (io, '(a, es16.8, a, *(i4))') '# time', t, ', n =', op%harmonic
+        write (io, '(a)') '# R, Z, weight of the point in a section, then for each n B_R, B_phi, B_Z of c_n and of s_n'
+        do triangle = 1, op%section%fs%mm%topology%n_triangles
+            do q = 1, op%section%fs%nq
+                call vrmhd_fourier_data(op, triangle, q, x, weight, basis, orbit, st)
+                if (st /= 0) call fail('field at a point')
+                b = 0
+                associate (map => op%section%map(:, triangle), size_of => op%section%ndof)
+                    do k = 1, size(op%harmonic)
+                        do c = 1, op%copies(k)
+                            values = matmul(basis, u(op%offset(k) + (c - 1)*size_of + map))
+                            if (op%copies(k) == 2) values = values + (3 - 2*c)*vrmhd_fourier_wavenumber(op, k) &
+                                *matmul(orbit, u(op%offset(k) + (2 - c)*size_of + map))
+                            b(:, c, k) = values(field)
+                        end do
+                    end do
+                end associate
+                write (io, '(*(es17.9))') x, weight, b
+            end do
+        end do
+        close (io)
     end subroutine
 
     subroutine fail(text)
