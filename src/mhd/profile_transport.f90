@@ -68,6 +68,9 @@ module milca_profile_transport
         !> Factors (electrons, ions) of the closed collisional laws at the faces 1:n if allocated,
         !! the fluxes of a drift-kinetic solver over those of profile_fluxes
         real(dp), allocatable :: kinetic(:, :)
+        !> Particle flow of a drift-kinetic solver over the density at the faces 1:n [m^3/s] if
+        !! allocated, instead of the closed laws. Counts if solve_density
+        real(dp), allocatable :: drift(:)
     end type profile_input_t
 
     type :: profile_state_t
@@ -131,7 +134,7 @@ contains
         real(dp), parameter :: o = 0
         integer :: i
         real(dp) :: h, area, scale, gyro, limit, dil, main, pair, eps, coll, colle, star, step
-        real(dp) :: ripe, ripi, root, mass, lne, lni, dlne, dlni
+        real(dp) :: ripe, ripi, root, mass, lne, lni, dlne, dlni, enthalpy, denthalpy
         h = g%edge/g%n
         area = qe*g%area(j)/h; scale = g%major/(g%slope(j)*h); mass = model%mass*amu
         call composition(model, main, dil, pair)
@@ -204,12 +207,20 @@ contains
                     dflux(i, 4:5) = dflux(i, 4:5)*input%kinetic(mod(i - 1, 2) + 1, j)
                 end do
             end if
+            ! The closed laws leave the enthalpy of the ripple flux to flux_convected, the
+            ! drift-kinetic heat already holds it
+            enthalpy = flux(3, 5); denthalpy = dflux(3, 5)
+            if (allocated(input%drift)) then
+                flux(3, 4:5) = [0.0_dp, qe*input%drift(j)*(n1 + n2)/2]
+                dflux(3, 4:5) = [0.0_dp, qe*input%drift(j)*(c1 + c2)/2]
+                enthalpy = 0; denthalpy = 0
+            end if
             if (input%solve_density) then
                 associate (gam => sum(flux(3, :5)), dgam => sum(dflux(3, :5)))
-                    call flux_convected(te1, ti1, te2, ti2, gam, flux(3, 5), dil, flux(1, 6), &
+                    call flux_convected(te1, ti1, te2, ti2, gam, enthalpy, dil, flux(1, 6), &
                         flux(2, 6))
-                    call flux_convected_jvp(te1, ti1, te2, ti2, gam, flux(3, 5), dil, a1, b1, &
-                        a2, b2, dgam, dflux(3, 5), o, dflux(1, 6), dflux(2, 6))
+                    call flux_convected_jvp(te1, ti1, te2, ti2, gam, enthalpy, dil, a1, b1, &
+                        a2, b2, dgam, denthalpy, o, dflux(1, 6), dflux(2, 6))
                 end associate
             else
                 flux(3, :) = 0; dflux(3, :) = 0

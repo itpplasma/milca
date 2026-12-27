@@ -27,7 +27,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `centre` | central temperature at the start, selects the burning or the cold state | 5000 |
 | `model%zeff`, `model%fuel` | effective charge, 1 for deuterium and tritium | 1, 0 |
 | `model%ripple` | effective ripple to the power 3/2, from `wells_eps_eff` | 0 |
-| `kinetic_radii` | with `equilibrium`: number of radii at which the drift-kinetic equation gives the collisional heat flux, 0 takes closed laws | 0 |
+| `kinetic_radii` | with `equilibrium`: number of radii at which the drift-kinetic equation gives the collisional heat flux, and with `solve_density` the particle flux, 0 takes closed laws | 0 |
 | `neoclassical%...`, `boozer` | its settings as in [`nested_equilibrium`](../nested-equilibrium.html#bootstrap-current), harmonics of the Boozer angles | , 16, 12 |
 | `kinetic_tolerance` | change of the logarithm of T at which the iteration ends | 0.01 |
 | `spread_input` | relative errors of the 17 inputs | see the program |

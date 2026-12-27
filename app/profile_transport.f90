@@ -83,6 +83,7 @@ program profile_transport
     factors = input
     call build(cells/2, half, input)
     ! A face of the half grid lies in the middle between two faces 2 j - 1 and 2 j
+    if (allocated(factors%drift)) input%drift = (factors%drift(1::2) + factors%drift(2::2))/2
     if (allocated(factors%kinetic)) &
         input%kinetic = (factors%kinetic(:, 1::2) + factors%kinetic(:, 2::2))/2
     call profile_solve(half, model, input, centre, coarse)
@@ -142,8 +143,8 @@ contains
         type(neoclassical_surface_t) :: solved(kinetic_radii)
         integer :: face(kinetic_radii), j
         real(dp) :: last
-        if (equilibrium == '' .or. solve_density .or. kinetic_radii < 2) &
-            call fail('kinetic_radii has to be 2 or more, with equilibrium and a given density')
+        if (equilibrium == '' .or. kinetic_radii < 2) &
+            call fail('kinetic_radii has to be 2 or more, with equilibrium')
         call sfl_flux_init(chart, eq, SFL_BOOZER, eq%state%nfp, 51, boozer(1), boozer(2), &
             4*boozer(1) + 1, 4*boozer(2) + 1, st)
         if (st /= 0) call fail('Boozer angles')
@@ -156,12 +157,13 @@ contains
         if (st == KINETIC_NOT_SETTLED) call fail('the drift-kinetic fluxes did not settle')
         if (st /= KINETIC_OK) call fail('no steady state with drift kinetics')
         print '(a)', '# Drift kinetics: rho, flux over that of the closed laws '// &
-            '(electrons, ions), <j.B> [T A/m^2], dPhi/drho [V]'
+            '(electrons, ions), <j.B> [T A/m^2], dPhi/drho [V], '// &
+            'particle flux [m^-2 s^-1]'
         do j = 1, kinetic_radii
-            print '(f7.4, 4es12.4)', (face(j) - 0.5_dp)*edge/cells, input%kinetic(:, face(j)), &
-                solved(j)%parallel, solved(j)%potential
+            print '(f7.4, 5es12.4)', (face(j) - 0.5_dp)*edge/cells, input%kinetic(:, face(j)), &
+                solved(j)%parallel, solved(j)%potential, solved(j)%particle(1)
         end do
-        print '(a, es9.1, /)', 'last change of ln T ', last
+        print '(a, es9.1, /)', 'last change of ln T and ln n ', last
     end subroutine kinetic_state
 
     subroutine read_table()

@@ -1,5 +1,5 @@
 module milca_profile_kinetic
-    !! Steady temperatures with the collisional heat flux of the local drift-kinetic equation
+    !! Steady temperatures and density with the collisional fluxes of the local drift-kinetic equation
     !! (docs/profile-transport.md, "Drift-kinetic heat flux"). The closed laws of
     !! milca_profile_transport carry the flux between the outer iterations.
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -29,7 +29,8 @@ contains
             tolerance, state, solved, change, status)
         !! boozer: chart in Boozer angles with the field in units of unit [T]. The drift-kinetic
         !! equation is solved at the given faces, its flux over that of the closed laws is linear in
-        !! rho between them. change: largest change of ln T in the last iteration.
+        !! rho between them. With input%solve_density its particle flux enters too, as a flow
+        !! proportional to the density. change: largest change of ln T and ln n in the last iteration.
         class(flux_equilibrium_t), intent(in) :: boozer
         integer, intent(in) :: nfp, face(:)
         real(dp), intent(in) :: unit, centre, tolerance
@@ -45,7 +46,8 @@ contains
         type(neoclassical_surface_t), allocatable :: one(:)
         type(profile_model_t) :: pure_plasma
         type(profile_input_t) :: laws
-        real(dp) :: factor(2, size(face)), rho(size(face)), closed(3, terms, g%n), &
+        real(dp) :: factor(2, size(face)), rho(size(face)), speed(size(face)), &
+            closed(3, terms, g%n), &
             unused(2, 0:g%n), radiated, before(3, 0:g%n), h, heat(2)
         integer :: k, a, j, step
         h = g%edge/g%n
@@ -56,13 +58,15 @@ contains
         if (allocated(laws%kinetic)) deallocate (laws%kinetic)
         if (allocated(input%kinetic)) deallocate (input%kinetic)
         allocate (input%kinetic(2, g%n), source=1.0_dp)
+        if (allocated(laws%drift)) deallocate (laws%drift)
+        if (allocated(input%drift)) deallocate (input%drift)
         change = huge(1.0_dp); before = 0
         do step = 1, iterations
             if (step == 1) call profile_solve(g, model, input, centre, state)
             if (step > 1) call profile_solve(g, model, input, centre, state, before)
             status = KINETIC_NO_STATE
             if (state%status /= 0) return
-            change = maxval(abs(state%u(1:2, :) - before(1:2, :)))
+            change = maxval(abs(state%u - before))
             status = KINETIC_OK
             if (step > 1 .and. change <= tolerance) return
             before = state%u
@@ -76,6 +80,9 @@ contains
                     status = KINETIC_FAILED
                     return
                 end if
+                ! Outward speed of the particles over the radius, finite on the axis
+                speed(k) = solved(k)%particle(1)/g%radius(j) &
+                    /((exp(state%u(3, j - 1)) + exp(state%u(3, j)))/2)
                 ! Conducted heat through the face [W]: V' <(Q - 5/2 T Gamma) . grad rho>
                 heat = 4*pi**2*g%major*g%radius(j)*g%slope(j)*(solved(k)%energy &
                     - 2.5_dp*elementary*mean_temperature(j)*solved(k)%particle)
@@ -91,6 +98,8 @@ contains
                     end associate
                 end do
             end do
+            if (input%solve_density) input%drift = [(4*pi**2*g%major*g%radius(j)**2*g%slope(j) &
+                *interpolate(rho, speed, (j - 0.5_dp)*h), j=1, g%n)]
             do j = 1, g%n
                 do a = 1, 2
                     input%kinetic(a, j) = interpolate(rho, factor(a, :), (j - 0.5_dp)*h)
