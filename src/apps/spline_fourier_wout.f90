@@ -8,6 +8,8 @@ module milca_spline_fourier_wout
         nf90_put_var, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_R, SF_Z, SF_LAMBDA
     use milca_spline_fourier_surfaces, only: sf_surfaces_t, sf_to_surfaces
+    use milca_spline_fourier_flux, only: sf_flux
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_complete_lambda
     implicit none
     private
     public :: sf_write_wout
@@ -23,13 +25,28 @@ contains
         !> For the equilibrium at another resolution: factor of nested_error_band.
         real(dp), intent(in), optional :: band_factor
         type(sf_surfaces_t) :: surfaces
+        type(vmec_flux_t) :: eq
+        real(dp), allocatable :: c(:, :, :)
+        integer, allocatable :: even(:), odd(:)
         real(dp), dimension(ns) :: s, iotas, pres, bvco, buco
-        real(dp) :: unused, x(3), b(3), jac, v(10)
+        real(dp) :: drift(2), force(2), unused, x(3), b(3), jac, v(10)
         integer :: j, k, l, point_status, file, nmode, dims(3), ids(24)
         s = [((j - 1.0_dp)/(ns - 1), j=1, ns)]
-        nmode = count(map%odd == 0)
         iotas = 0; pres = 0; bvco = 0; buco = 0
         call sf_to_surfaces(map, ns, surfaces)
+        ! lambda with more modes than R and Z, zero there, where J^s is not small
+        call sf_flux(map, ns, 1.0_dp, eq, anisotropic=.true.)
+        call vmec_flux_complete_lambda(eq, drift, force)
+        associate (st => eq%state)
+            allocate (c(st%mnmax, ns, 3), source=0.0_dp)
+            c(:map%nmode, :, :) = surfaces%c
+            do j = 2, ns
+                c(:, j, SF_LAMBDA) = st%hl(:, j)*sqrt(st%sh(j))**st%parity
+            end do
+            even = pack([(k, k=1, st%mnmax)], st%odd == 0)
+            odd = pack([(k, k=1, st%mnmax)], st%odd == 1)
+        end associate
+        nmode = size(even)
         do j = 2, ns
             call map%profile%evaluate(s(j) - s(2)/2, iotas(j), pres(j), unused)
         end do
@@ -88,8 +105,8 @@ contains
         call check(nf90_put_var(file, ids(3), nmode))
         call check(nf90_put_var(file, ids(4), merge(1, 0, map%asymmetric)))
         call check(nf90_put_var(file, ids(5), -1))
-        call check(nf90_put_var(file, ids(6), real(map%m(:nmode), dp)))
-        call check(nf90_put_var(file, ids(7), real(map%n(:nmode)*map%nfp, dp)))
+        call check(nf90_put_var(file, ids(6), eq%state%xm(even)))
+        call check(nf90_put_var(file, ids(7), eq%state%xn(even)))
         call check(nf90_put_var(file, ids(8), map%phiedge*s))
         call check(nf90_put_var(file, ids(9), surfaces%iota))
         call check(nf90_put_var(file, ids(10), iotas))
@@ -97,13 +114,13 @@ contains
         call check(nf90_put_var(file, ids(12), pres/mu0))
         call check(nf90_put_var(file, ids(13), bvco))
         call check(nf90_put_var(file, ids(14), buco))
-        call check(nf90_put_var(file, ids(15), surfaces%c(:nmode, :, SF_R)))
-        call check(nf90_put_var(file, ids(16), surfaces%c(:nmode, :, SF_Z)))
-        call check(nf90_put_var(file, ids(17), surfaces%c(:nmode, :, SF_LAMBDA)))
+        call check(nf90_put_var(file, ids(15), c(even, :, SF_R)))
+        call check(nf90_put_var(file, ids(16), c(even, :, SF_Z)))
+        call check(nf90_put_var(file, ids(17), c(even, :, SF_LAMBDA)))
         if (map%asymmetric) then
-            call check(nf90_put_var(file, ids(18), surfaces%c(nmode + 1:, :, SF_R)))
-            call check(nf90_put_var(file, ids(19), -surfaces%c(nmode + 1:, :, SF_Z)))
-            call check(nf90_put_var(file, ids(20), -surfaces%c(nmode + 1:, :, SF_LAMBDA)))
+            call check(nf90_put_var(file, ids(18), c(odd, :, SF_R)))
+            call check(nf90_put_var(file, ids(19), -c(odd, :, SF_Z)))
+            call check(nf90_put_var(file, ids(20), -c(odd, :, SF_LAMBDA)))
         end if
         if (allocated(map%hot)) then
             call check(nf90_put_var(file, ids(21), map%hot%profile/mu0))

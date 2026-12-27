@@ -13,19 +13,22 @@ module milca_ideal_flux_vmec
     ! reference density of density_s the eigenvalue lambda of
     ! milca_ideal_flux is omega^2 rho mu0/B0^2 in m^-2, and
     ! omega^2/omega_A^2 = lambda r0^2 for omega_A = B0/(r0 sqrt(mu0 rho)).
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         nf90_inquire_variable, nf90_inquire_dimension, &
         NF90_NOWRITE, NF90_NOERR
     use milca_vmec_state, only: vmec_state_t, vmec_state_read, vmec_state_set, vmec_state_jet, &
         spline_moments, radial_spline
+    use milca_stream_function, only: stream_function
+    use milca_flux_residual, only: flux_residual
     use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
     use milca_ideal_flux_leaves, only: flux_toroidal_chart, flux_straight_angle
     use milca_flux_chart, only: flux_hot_t, flux_hot
     use milca_hot_pressure, only: hot_pressure_t
     implicit none
     private
-    public :: vmec_flux_t, vmec_flux_read, vmec_flux_set, vmec_force_error, band_file
+    public :: vmec_flux_t, vmec_flux_read, vmec_flux_set, vmec_flux_free_lambda, &
+        vmec_flux_complete_lambda, vmec_force_error, band_file
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp), mu0 = 4e-7_dp*acos(-1.0_dp)
 
@@ -62,7 +65,7 @@ contains
         name = path(:stem)//'_band.nc'
     end function band_file
 
-    subroutine vmec_flux_read(path, r0, eq, status, reason, anisotropic)
+    subroutine vmec_flux_read(path, r0, eq, status, reason, anisotropic, own_lambda)
         character(*), intent(in) :: path
         real(dp), intent(in) :: r0
         type(vmec_flux_t), intent(out) :: eq
@@ -70,9 +73,12 @@ contains
         character(*), intent(out) :: reason
         !> The caller takes a species with T_perp /= T_par into account. Without it such a file is refused.
         logical, intent(in), optional :: anisotropic
+        !> Keep lambda of the file, for a field that is not in equilibrium
+        logical, intent(in), optional :: own_lambda
         type(hot_pressure_t) :: hot
         integer :: ncid, signgs, ns, id, ok, dims(1), n
         real(dp), allocatable :: bvco(:)
+        real(dp) :: drift(2), force(2)
         call vmec_state_read(path, eq%state, status, reason)
         if (status /= 0) return
         status = 1
@@ -132,7 +138,58 @@ contains
             allocate (eq%hot, source=hot)
         end if
         status = 0
+        if (present(own_lambda)) then
+            if (own_lambda) return
+        end if
+        call vmec_flux_complete_lambda(eq, drift, force)
+        if (force(2) < force(1)) then
+            write (error_unit, '(3a, f5.1, a, f5.2, a, 2(a, es7.1))') 'warning: ', path, ': too few' &
+                //' modes of lambda, radial drift from J^s ', 100*drift(1), ' % of the grad B drift, ', &
+                100*drift(2), ' % with lambda from J^s = 0', ', radial force error ', force(1), ' -> ', &
+                force(2)
+        else if (drift(1) > 0.01_dp) then
+            write (error_unit, '(3a, f5.1, a)') 'warning: ', path, ': radial drift from J^s ', &
+                100*drift(1), ' % of the grad B drift, lambda from J^s = 0 raises the force error'
+        end if
     end subroutine vmec_flux_read
+
+    subroutine vmec_flux_complete_lambda(eq, drift, force)
+        ! VMEC and a truncated map give lambda the modes of R and Z. The harmonics of J^s above
+        ! them stay and let particles drift. With twice the modes J^s vanishes. The new lambda
+        ! enters eq if it also lowers the radial force error, which J^s = 0 does not contain.
+        type(vmec_flux_t), intent(inout) :: eq
+        !> Before and after: largest radial drift from J^s over that from the gradient of |B| and
+        !! root mean square of the radial force error (flux_residual) on five surfaces
+        real(dp), intent(out) :: drift(2), force(2)
+        real(dp), parameter :: limit = 0.01_dp
+        type(vmec_flux_t) :: more
+        integer :: m, n, status
+        m = maxval(eq%state%m); n = nint(maxval(abs(eq%state%xn))/eq%state%nfp)
+        call measure(eq, drift(1), force(1))
+        drift(2) = drift(1); force(2) = force(1)
+        ! With T_perp /= T_par J is the curl of tau B
+        if (drift(1) <= limit .or. allocated(eq%hot)) return
+        more = eq
+        call vmec_flux_free_lambda(more, 2*m, 2*n, status)
+        if (status /= 0) return
+        call measure(more, drift(2), force(2))
+        if (force(2) < force(1)) eq = more
+    contains
+        subroutine measure(eq, drift, force)
+            type(vmec_flux_t), intent(in) :: eq
+            real(dp), intent(out) :: drift, force
+            real(dp), parameter :: s(5) = [0.1_dp, 0.3_dp, 0.5_dp, 0.7_dp, 0.9_dp]
+            real(dp) :: d, radial, helical
+            integer :: k
+            drift = 0; force = 0
+            do k = 1, size(s)
+                call flux_residual(eq, eq%state%nfp, sqrt(s(k)), [6*m + 1, 6*n + 1], d, radial, &
+                    helical)
+                drift = max(drift, d); force = force + radial**2/size(s)
+            end do
+            force = sqrt(force)
+        end subroutine measure
+    end subroutine vmec_flux_complete_lambda
 
     subroutine vmec_flux_set(eq, nfp, xm, xn, c, iota, pres, phis, odd)
         ! The equilibrium from the coefficients c(mode, surface, 1:3) of R, Z and
@@ -146,6 +203,40 @@ contains
         eq%phis = phis
         call set_profiles(eq, iota, pres)
     end subroutine vmec_flux_set
+
+    subroutine vmec_flux_free_lambda(eq, mpol, ntor, status)
+        ! lambda with the modes of R and Z and those up to mpol, ntor from J^s = 0 on every
+        ! surface of the half grid. R, Z and the profiles stay.
+        type(vmec_flux_t), intent(inout) :: eq
+        integer, intent(in) :: mpol, ntor
+        integer, intent(out) :: status
+        real(dp), allocatable :: xm(:), xn(:), r(:, :), z(:, :), lam(:, :), f(:), iota(:)
+        integer, allocatable :: odd(:)
+        real(dp) :: v(1), d1(1), d2(1)
+        integer :: j, m, n, o, old
+        associate (st => eq%state)
+            xm = st%xm; xn = st%xn; odd = st%odd; old = st%mnmax
+            do o = 0, maxval(st%odd)
+                do m = 0, mpol
+                    do n = merge(0, -ntor, m == 0), ntor
+                        if (any(st%m == m .and. nint(st%xn) == n*st%nfp .and. st%odd == o)) cycle
+                        xm = [xm, real(m, dp)]; xn = [xn, real(n*st%nfp, dp)]; odd = [odd, o]
+                    end do
+                end do
+            end do
+            allocate (r(size(xm), st%ns), z(size(xm), st%ns), source=0.0_dp)
+            allocate (lam(size(xm), st%ns), f(st%ns), iota(st%ns))
+            do j = 1, st%ns
+                r(:old, j) = st%hr(:, j)*sqrt(st%sf(j))**st%parity
+                z(:old, j) = st%hz(:, j)*sqrt(st%sf(j))**st%parity
+                call radial_spline(st%sf, eq%iota, eq%iota_m, st%sh(j), v, d1, d2)
+                iota(j) = v(1)
+            end do
+            call stream_function(st, iota, xm, xn, odd, lam, f, status)
+            if (status /= 0) return
+            call vmec_state_set(st, st%nfp, xm, xn, r, z, lam, st%phiedge, odd)
+        end associate
+    end subroutine vmec_flux_free_lambda
 
     subroutine set_profiles(eq, iota, pres)
         type(vmec_flux_t), intent(inout) :: eq

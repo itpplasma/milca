@@ -29,7 +29,8 @@ program nested_equilibrium
     use milca_flux_map_error, only: sfu_quantities, sfu_distance
     use milca_spline_fourier_flux, only: sf_flux
     use milca_spline_fourier_surfaces, only: sf_surface_count
-    use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error
+    use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error, &
+        vmec_flux_complete_lambda
     use milca_map_spectrum, only: map_lowest
     use milca_nested_solver, only: nested_options_t, nested_reference, nested_fixed_boundary, nested_trust_solve, &
         nested_smooth, nested_free_boundary, nested_flux_surface, nested_slice_start, &
@@ -650,6 +651,7 @@ contains
         type(bootstrap_surface_t), allocatable, intent(in) :: surfaces(:)
         real(dp), intent(in) :: current_edge, fold_bound
         type(vmec_flux_t) :: flux
+        real(dp) :: drift(2), radial_force(2)
         type(sf_map_t) :: neighbour
         real(dp) :: band_factor
         call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
@@ -717,8 +719,14 @@ contains
             'certified lower bound of the Jacobian / its maximum (sf_map_fold_check)')
         call result%write('folded_trials', real(sf_report%folded_trials, dp), '1', &
             'Newton trials rejected because the map folds between quadrature points')
-        if (maxval(abs(sf%pres)) > 0 .and. .not. along_curve) then
+        if (.not. along_curve) then
             call sf_flux(sf, sf_surface_count(sf), 1.0_dp, flux, anisotropic=.true.)
+            call vmec_flux_complete_lambda(flux, drift, radial_force)
+            call result%write('radial_current_drift', drift(merge(2, 1, radial_force(2) < &
+                radial_force(1))), '1', 'radial particle drift from J^s, which is zero in an' &
+                //' exact equilibrium / that from the gradient of |B|, largest on s = 0.1 to 0.9')
+        end if
+        if (maxval(abs(sf%pres)) > 0 .and. .not. along_curve) then
             call result%write('force_error', vmec_force_error(flux), '1', 'largest surface mean of' &
                 //' |(J x B - grad p)_rho|/|dp/drho| on s = 0.1, 0.3, ..., 0.9')
         end if
