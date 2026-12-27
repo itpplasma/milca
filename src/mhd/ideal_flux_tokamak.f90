@@ -187,6 +187,7 @@ contains
         ! lambda_theta, lambda_zeta, d(rho, theta, zeta) lambda_theta,
         ! d(rho, zeta) lambda_zeta; lambda does not depend on zeta here.
         point%lam = [lj(2), 0.0_dp, lj(5), lj(6), 0.0_dp, 0.0_dp, 0.0_dp]
+        point%lam0 = [lj(0), lj(1), lj(4)]
         point%p = p; point%pp = dpx*psin1
         point%density = self%density
     end subroutine tokamak_evaluate

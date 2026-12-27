@@ -121,13 +121,14 @@ contains
     end subroutine field_and_balance
 
     subroutine jets_check(chart, label)
-        ! Chart jets against central differences of the chart position.
+        ! Chart jets against central differences of the chart position, those of lambda against
+        ! differences of lambda itself.
         type(tokamak_chart_t), intent(in) :: chart
         character(*), intent(in) :: label
         type(flux_point_t) :: pt, pp_, pm
-        real(dp) :: u(3), h, e1, e2, xp(3), xm(3)
+        real(dp) :: u(3), h, e1, e2, e3, xp(3), xm(3), shift(3)
         integer :: k, i
-        h = 1e-5_dp; e1 = 0; e2 = 0
+        h = 1e-5_dp; e1 = 0; e2 = 0; e3 = 0
         do i = 1, 6
             u = [0.2_dp + 0.13_dp*i, 0.8_dp*i, 0.3_dp]
             call chart%evaluate(u(1), u(2), u(3), pt)
@@ -142,10 +143,13 @@ contains
                 call chart%evaluate(u(1) - h*d(k, 1), u(2) - h*d(k, 2), &
                     u(3) - h*d(k, 3), pm)
                 e2 = max(e2, maxval(abs((pp_%xu - pm%xu)/(2*h) - pt%xuu(:, :, k))))
+                shift(k) = (pp_%lam0(1) - pm%lam0(1))/(2*h)
+                if (k == 1) e3 = max(e3, abs((pp_%lam0(2) - pm%lam0(2))/(2*h) - pt%lam0(3)))
             end do
+            e3 = max(e3, maxval(abs(shift - [pt%lam0(2), pt%lam(1:2)])))
         end do
-        print '(a,a,2es10.2)', label, ' jet errors x_u, x_uu', e1, e2
-        if (e1 > 1e-8_dp .or. e2 > 1e-7_dp) error stop 'chart jets'
+        print '(a,a,3es10.2)', label, ' jet errors x_u, x_uu, lambda', e1, e2, e3
+        if (e1 > 1e-8_dp .or. e2 > 1e-7_dp .or. e3 > 1e-7_dp) error stop 'chart jets'
     end subroutine jets_check
 
     pure real(dp) function d(k, j)
