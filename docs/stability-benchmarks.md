@@ -1495,7 +1495,7 @@ gamma is the layer at q = 2:
   Without symmetry the plasma is stable at 2.70e4 Pa. At 2.72e4 Pa 55 harmonics or 400 cells change gamma by 3 %, which
   is 0.02 % in p_c.
 - DCON ends the plasma at a normalised flux of 0.999. With 0.9999 its limit without symmetry falls from 2.697e4 to 2.693e4 Pa.
-- Without symmetry the equilibrium needs the free lambda (`lambda_form = 'spline'`). With the harmonic lambda the poloidal angle
+- Without symmetry the equilibrium needs a reference angle (`angle_elements = 16`). Without it the poloidal angle
   turns fast below the edge, the 401 surfaces of the file do not resolve it, and DCON's energy at 2.70e4 Pa changes from -0.012 to
   -0.006 between 160 and 320 surfaces instead of from -0.0048 to -0.0039.
 

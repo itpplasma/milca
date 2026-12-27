@@ -7,8 +7,9 @@ program test_spline_fourier_start
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, sf_map_centroid_axis, sf_map_fold_check, sf_map_point, &
-        sf_map_set_profiles, SF_OK
+        sf_map_set_profiles, sf_map_energy, SF_OK
     use milca_spline_fourier_start, only: sf_map_harmonic_start, sf_map_prolong
+    use milca_spline_fourier_surfaces, only: sf_surfaces_t, sf_to_surfaces
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_equilibrium_import, only: imported_equilibrium_t, IMPORT_OK
     use milca_import_any, only: import_equilibrium
@@ -122,5 +123,49 @@ contains
         end if
         print '(a,a,es10.3)', name, ': largest change of a point by prolongation (m)', worst
         ok = ok .and. worst < 1e-11_dp
+        if (status == SF_OK) call check_reference(name, map, fine, b)
+    end subroutine
+
+    subroutine check_reference(name, map, fine, b)
+        ! A spline lambda becomes the reference of the harmonic one: lambda and the field keep
+        ! every point, and the energy is that of the spline lambda with the same coefficients.
+        character(*), intent(in) :: name
+        type(sf_map_t), intent(in) :: map
+        type(sf_map_t), intent(inout) :: fine
+        real(dp), intent(in) :: b(:, :, 0:)
+        type(sf_map_t) :: free, twin
+        type(sf_surfaces_t) :: surfaces, expected
+        real(dp) :: x(3), y(3), field(3), other(3), jac, worst, rho, theta, phi, energy(2)
+        integer :: status, i, k
+        call sf_map_init(free, map%nfp, map%mpol, map%ntor, map%elements, map%degree, 0, 0, 0, status)
+        call sf_map_set_boundary(free, b, map%ntor, status)
+        call sf_map_set_profiles(free, map%profile, map%phiedge)
+        free%y(:, :, 1:2) = map%y(:, :, 1:2)
+        do k = 1, free%nmode
+            do i = 1, free%nbasis
+                if (.not. free%fixed(i, k, 3)) free%y(i, k, 3) = 0.05_dp*sin(3.0_dp*i + 1.7_dp*k)
+            end do
+        end do
+        call sf_map_prolong(free, fine, status)
+        ok = ok .and. status == SF_OK .and. allocated(fine%reference)
+        worst = 0
+        do i = 1, 40
+            rho = (i - 0.5_dp)/40; theta = 2.4_dp*i; phi = 0.7_dp*i
+            call sf_map_point(free, rho, theta, phi, x, field, jac, status)
+            call sf_map_point(fine, rho, theta, phi, y, other, jac, status)
+            worst = max(worst, maxval(abs(x - y)), maxval(abs(field - other))/norm2(field))
+        end do
+        call sf_map_init(twin, fine%nfp, fine%mpol, fine%ntor, fine%elements, fine%degree, 0, 0, 0, status)
+        call sf_map_set_boundary(twin, b, map%ntor, status)
+        call sf_map_set_profiles(twin, map%profile, map%phiedge)
+        twin%y(:, :, 1:2) = fine%y(:, :, 1:2); twin%y(:, :, 3) = fine%reference
+        call sf_map_energy(fine, energy(1), status)
+        call sf_map_energy(twin, energy(2), status)
+        call sf_to_surfaces(fine, 9, surfaces)
+        call sf_to_surfaces(twin, 9, expected)
+        print '(a,a,3es10.3)', name, ': reference angle, change of a point, energy, surfaces', worst, &
+            abs(energy(1)/energy(2) - 1), maxval(abs(surfaces%c - expected%c))
+        ok = ok .and. worst < 1e-9_dp .and. abs(energy(1)/energy(2) - 1) < 1e-13_dp .and. &
+            maxval(abs(surfaces%c - expected%c)) < 1e-13_dp
     end subroutine
 end program test_spline_fourier_start

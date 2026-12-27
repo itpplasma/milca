@@ -60,7 +60,7 @@ def solve(case, name, phiedge, profiles, mpol):
                  for m in range(mpol + 1)]
     text += profiles
     # The angle of the lopsided edge turns too fast below the edge with the harmonic lambda
-    text += ["  radial_elements = 32, lambda_form = 'spline'," if case == 'lopsided'
+    text += ["  radial_elements = 32, angle_elements = 16," if case == 'lopsided'
              else '  radial_elements = 16,',
              f"  map_mpol = {mpol + 4}, map_ntor = 0, raxis_cc = 1.0,",
              f"  max_iterations = 400, wout_file = '{name}.nc'", '/']

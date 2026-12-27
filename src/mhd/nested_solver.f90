@@ -14,7 +14,7 @@ module milca_nested_solver
         sf_trust_init
     use milca_spline_fourier_free_boundary, only: sf_external_field_t, sf_vacuum_t, &
         sf_vacuum_init, sf_vacuum_circulation
-    use milca_spline_fourier_start, only: sf_map_resized
+    use milca_spline_fourier_start, only: sf_map_resized, sf_map_prolong
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, flux_surface_resample, FS_OK
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
@@ -22,7 +22,7 @@ module milca_nested_solver
     private
     public :: nested_options_t, nested_fixed_boundary, nested_trust_solve, nested_smooth
     public :: nested_free_boundary, nested_flux_surface, nested_slice_start, nested_vacuum, nested_resized
-    public :: nested_newton_estimate, nested_unfold
+    public :: nested_newton_estimate, nested_unfold, nested_reference
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -134,6 +134,30 @@ contains
             res%gradients, ', rejected ', res%rejected
     end subroutine
 
+    subroutine nested_reference(coarse, map, options, report, status)
+        !! Solves coarse, a start with the spline lambda on few elements, and starts map there with
+        !! that lambda as its reference. The free angle is stiff on few elements, and on map the
+        !! harmonic lambda leaves no freedom in it (docs/spline-fourier-map.md#reference-angle).
+        type(sf_map_t), intent(inout) :: coarse, map
+        type(nested_options_t), intent(in) :: options
+        type(sf_map_report_t), intent(inout) :: report
+        integer, intent(out) :: status
+        type(sf_map_t) :: start
+        real(dp) :: bound
+        logical :: folded
+        call sf_map_solve(coarse, options%tolerance, options%max_iterations, report, &
+            status, verbose=options%verbose)
+        if (options%progress) print '(a,i0,a,i0,a,i0,a,es22.15)', 'spline_fourier angle: elements ', &
+            coarse%elements, ', status ', status, ', iterations ', report%iterations, ', W ', report%energy
+        if (status /= SF_OK) return
+        start = map
+        call sf_map_prolong(coarse, start, status)
+        if (status /= SF_OK) return
+        call sf_map_fold_check(start, folded, bound)
+        status = merge(SF_FOLDED, SF_OK, folded)
+        if (.not. folded) map = start
+    end subroutine
+
     subroutine nested_smooth(map, start, options, report, status)
         !! The minimum with the harmonics start(1), start(2), then two more of each per level
         !! up to those of map with the soft modes held (sf_smooth_solve).
@@ -189,6 +213,7 @@ contains
         mode = [(findloc(map%m == part%m(k) .and. map%n == part%n(k) .and. &
             map%odd == part%odd(k), .true., 1), k=1, part%nmode)]
         part%y = map%y(:, mode, :)
+        if (allocated(map%reference)) part%reference = map%reference(:, mode)
     end subroutine
 
     subroutine nested_unfold(map, turns, asymmetric, whole, status)
@@ -211,10 +236,12 @@ contains
         call sf_map_set_profiles(whole, map%profile, map%phiedge, map%hot)
         whole%chip = map%chip
         if (allocated(map%current_target)) whole%current_target = map%current_target
+        if (allocated(map%reference)) allocate (whole%reference(whole%nbasis, whole%nmode), source=0.0_dp)
         do k = 1, map%nmode
             at = findloc(whole%m == map%m(k) .and. whole%n == turns*map%n(k) .and. &
                 whole%odd == map%odd(k), .true., 1)
             whole%y(:, at, :) = map%y(:, k, :)
+            if (allocated(map%reference)) whole%reference(:, at) = map%reference(:, k)
         end do
         call sf_map_free_boundary(whole)
     end subroutine

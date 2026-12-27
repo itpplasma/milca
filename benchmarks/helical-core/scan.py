@@ -12,7 +12,7 @@ DECK = """&nested_input
   iota = 0.9, {slope}, 0, 0, 0, 0, {edge:.3f}
   pressure = 8000, -8000
   radial_elements = {elements}, map_mpol = {m}, map_ntor = {n}, tolerance = 1e-9
-  lambda_form = 'spline', max_iterations = 900, error_band = F
+  angle_elements = 12, max_iterations = 900, error_band = F
   {axis}
   wout_file = 'wout.nc'
 /

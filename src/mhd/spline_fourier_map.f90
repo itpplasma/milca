@@ -50,7 +50,7 @@ module milca_spline_fourier_map
     public :: add_point_gradient, current_weight, current_iota
     public :: indefinite_factor_t, indefinite_factor, indefinite_solve
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
-    public :: radial_values, point_fields, analyse, synthesize, sf_map_radial_basis
+    public :: radial_values, radial_state, sf_map_lambda, point_fields, analyse, synthesize, sf_map_radial_basis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
         SF_NOT_CONVERGED = 3, SF_SINGULAR = 4, SF_NO_MINIMUM = 5
     integer, parameter, public :: SF_R = 1, SF_Z = 2, SF_LAMBDA = 3
@@ -199,6 +199,10 @@ module milca_spline_fourier_map
         ! continuous, so the jump of lambda at an interface is no gauge.
         logical :: harmonic = .false.
         integer :: nband = 3
+        ! reference(slot, k): a held spline part of lambda, added to the harmonic one. It
+        ! moves the angle that the harmonic lambda selects to one that few harmonics of R
+        ! and Z represent (docs/spline-fourier-map.md#reference-angle).
+        real(dp), allocatable :: reference(:, :)
         real(dp), allocatable :: rpow(:, :)
         ! Fold check (sf_map_fold_check): nfold Chebyshev nodes per element,
         ! fold_psi like psi at fold_rho(node, element), fold_bern(j, node) the
@@ -1272,16 +1276,19 @@ contains
     end subroutine
 
     subroutine sf_map_full(map, c)
-        !! Spline coefficients c(slot, mode, field) of the regular state.
+        !! Spline coefficients c(slot, mode, field) of the regular state. Those of a harmonic
+        !! lambda are the coefficients of its reference.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: c(:, :, :)
         integer :: k, nd, mc, p, e, a
         p = map%degree
         c = map%y
+        if (map%harmonic) c(:, :, SF_LAMBDA) = 0
+        if (allocated(map%reference)) c(:, :, SF_LAMBDA) = map%reference
         do e = 1, map%nelem
             if (.not. relaxed_element(map, e)) cycle
             do a = 1, p - 1
-                c(e + a, :, :) = ((p - a)*map%y(e, :, :) + a*map%y(e + p, :, :))/p
+                c(e + a, :, :) = ((p - a)*c(e, :, :) + a*c(e + p, :, :))/p
             end do
         end do
         do k = 1, map%nmode
@@ -1291,7 +1298,7 @@ contains
             if (nd > p) then
                 c(1:nd, k, :) = 0
             else
-                c(1:nd, k, :) = matmul(map%axis(1:nd, 1:p + 1 - nd, mc), map%y(nd + 1:p + 1, k, :))
+                c(1:nd, k, :) = matmul(map%axis(1:nd, 1:p + 1 - nd, mc), c(nd + 1:p + 1, k, :))
             end if
         end do
     end subroutine
@@ -1331,6 +1338,34 @@ contains
             end do
         end if
     end subroutine
+
+    subroutine radial_state(map, r, a)
+        !! radial_values of the state of map, with the reference of lambda
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: r
+        real(dp), intent(out) :: a(:, 0:, :)
+        integer :: k, e
+        call radial_values(map, r, map%y, a)
+        if (.not. allocated(map%reference)) return
+        e = map%elem(r)
+        do k = 1, map%nmode
+            a(k, 0, SF_LAMBDA) = a(k, 0, SF_LAMBDA) &
+                + sum(map%psi(:, 0, map%m(k), r)*map%reference(e:e + map%degree, k))
+        end do
+    end subroutine
+
+    pure real(dp) function sf_map_lambda(map, k, rho, e, psi) result(l)
+        !! Coefficient of mode k of lambda at rho, where element e has the basis values psi
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: k, e
+        real(dp), intent(in) :: rho, psi(:)
+        if (.not. map%harmonic) then
+            l = dot_product(psi, map%y(e:e + map%degree, k, SF_LAMBDA))
+            return
+        end if
+        l = rho**map%m(k)*map%y(region_of(map, rho), k, SF_LAMBDA)
+        if (allocated(map%reference)) l = l + dot_product(psi, map%reference(e:e + map%degree, k))
+    end function
 
     pure complex(dp) function factor(map, u, k) result(c)
         !! (i m)^dtheta (-i n nfp)^dphi of local variable u and mode k. The
@@ -1484,7 +1519,7 @@ contains
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
                 do r = map%first(ee), map%first(ee + 1) - 1
-                    call radial_values(map, r, map%y, a)
+                    call radial_state(map, r, a)
                     call point_fields(map, a, v)
                     weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
                     if (map%barrier .and. want) then
@@ -1630,7 +1665,7 @@ contains
         integer :: i, j
         allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), hc(map%ntheta, map%nphi, 10), &
             gc(map%ntheta, map%nphi), hcc(map%ntheta, map%nphi))
-        call radial_values(map, r, map%y, a)
+        call radial_state(map, r, a)
         call point_fields(map, a, v)
         weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
         if (allocated(map%hot)) then
@@ -1891,7 +1926,7 @@ contains
         u1(1:2*mt, 1:map%nphi, 1:np) => work(o + 1:); o = o + 2*mt*map%nphi*np
         x(1:map%nphi, 1:2*mt, 1:np) => work(o + 1:); o = o + 2*mt*map%nphi*np
         y(1:2*ntt, 1:2*mt*np) => work(o + 1:)
-        call radial_values(map, r, map%y, a)
+        call radial_state(map, r, a)
         call point_fields(map, a, v)
         weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
         do j = 1, map%nphi
@@ -2214,6 +2249,7 @@ contains
         if (present(verbose)) talk = verbose
         status = SF_BAD_INPUT
         if (any(map%relaxed)) return ! solved by milca_spline_fourier_trust
+        if (present(boundary) .and. .not. map%harmonic) return
         nm = map%nmode; nb = sf_map_border_width(map)
         n = map%nbasis*map%nband*nm
         kd = (map%degree + 1)*map%nband*nm - 1
@@ -2318,11 +2354,7 @@ contains
                 end do
             end do
             if (present(boundary)) then
-                if (map%harmonic) then
-                    call gauge_band(ab, gv, kd, tgauge, gidx, keep, border)
-                else
-                    call gauge_band(ab, gv, kd, tgauge, gidx, keep)
-                end if
+                call gauge_band(ab, gv, kd, tgauge, gidx, keep, border)
                 diag = ab(1, :)
             end if
             if (bord) then
@@ -2400,7 +2432,7 @@ contains
                     map%y = y0
                     dpar = (cnow + gd)/(1 + ge)
                     d = d - dpar*e
-                    if (map%harmonic) dl = dl - dpar*el
+                    dl = dl - dpar*el
                     call boundary%shift_parameter(dpar)
                 end if
                 call add_step(map, d)
@@ -2587,7 +2619,7 @@ contains
             end if
             if (.not. allocated(kz)) return
             x0 = x
-            if (map%harmonic) xl0 = xl
+            xl0 = xl
             ! the sweeps contract by |M^-1 K|, about 3e-3 on the CTH-like
             ! deck; a growing correction means they diverge
             chg = huge(1.0_dp)
@@ -2596,16 +2628,14 @@ contains
                 rr = [(0.0_dp, i=1, n)]
                 rr(gidx) = -matmul(kz, x(gidx))
                 call dpbtrs('L', n, kd, 1, fac, kd + 1, rr, n, info_)
-                if (map%harmonic) then
-                    rrl = matmul(transpose(border), -rr)
-                    call dpotrs('L', nb, 1, schur, nb, rrl, nb, info_)
-                    rr = rr - matmul(ay, rrl)
-                    xl = xl0 + rrl
-                end if
+                rrl = matmul(transpose(border), -rr)
+                call dpotrs('L', nb, 1, schur, nb, rrl, nb, info_)
+                rr = rr - matmul(ay, rrl)
+                xl = xl0 + rrl
                 x = x0 + rr
                 if (norm2(x - xprev) >= chg) then
                     x = x0
-                    if (map%harmonic) xl = xl0
+                    xl = xl0
                     exit
                 end if
                 chg = norm2(x - xprev)
@@ -2620,7 +2650,7 @@ contains
             h = 1.0e-6_dp/max(tiny(1.0_dp), maxval(abs(x)))
             map%y = y0
             call add_step(map, h*x)
-            if (map%harmonic) call add_lambda(map, map%y, h*xl)
+            call add_lambda(map, map%y, h*xl)
             call sf_map_eliminate_lambda(map, st)
             call boundary%constraint(map, cs, st)
             slope = (cs - cnow)/h
@@ -3191,7 +3221,7 @@ contains
                 rad(0) = sum(dv(0, :)*c(:, k, ufield(u)))
                 rad(1) = sum(dv(1, :)*c(:, k, ufield(u)))
                 if (map%harmonic .and. ufield(u) == SF_LAMBDA) &
-                    rad = rho**map%m(k)*map%y(region_of(map, rho), k, SF_LAMBDA)
+                    rad(0) = rad(0) + rho**map%m(k)*map%y(region_of(map, rho), k, SF_LAMBDA)
                 w = rad(urho(u))
                 if (ufield(u) == SF_R) then
                     u10(u) = u10(u) + w*real(factor(map, u, k)*cmplx(cs, sn, dp))
@@ -3204,7 +3234,7 @@ contains
         x(3) = 0
         do k = 1, map%nmode
             w = sum(dv(0, :)*c(:, k, SF_LAMBDA))
-            if (map%harmonic) w = rho**map%m(k)*map%y(region_of(map, rho), k, SF_LAMBDA)
+            if (map%harmonic) w = w + rho**map%m(k)*map%y(region_of(map, rho), k, SF_LAMBDA)
             x(3) = x(3) + w*sf_map_wave(map, k, SF_LAMBDA, theta, phi)
         end do
         if (allocated(map%curve)) then
@@ -3281,7 +3311,7 @@ contains
         if (any(map%relaxed)) return ! no points there
         status = SF_OK
         do r = 1, map%nrad
-            call radial_values(map, r, map%y, a)
+            call radial_state(map, r, a)
             call point_fields(map, a, v)
             call sf_point_energy(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
                 v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), &

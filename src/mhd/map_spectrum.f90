@@ -4,7 +4,7 @@ module milca_map_spectrum
     ! energy of milca_ideal_flux.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_hessian, sf_map_dof, &
-        radial_values, point_fields, sf_map_border_width, lambda_column, add_lambda, SF_R, SF_Z
+        radial_state, point_fields, sf_map_border_width, lambda_column, add_lambda, SF_R, SF_Z
     use milca_spline_fourier_leaves, only: sf_point_field
     use fortnum_eigen, only: lanczos, eigen_options_t, eigen_stats_t, EIGEN_NEAREST, &
         EIGEN_OK, eigen_real_operator_dp_t, eigen_real_solve_dp_t
@@ -208,7 +208,7 @@ contains
             end do
         end do
         do r = 1, map%nrad
-            call radial_values(map, r, map%y, a)
+            call radial_state(map, r, a)
             call point_fields(map, a, v)
             weight = map%wrad(r)*4*pi**2/size(p, 1)
             ! p(:, 1:3): RR, RZ, ZZ of J (1 - b b), 4:5 times xi per dlambda, 6 twice.

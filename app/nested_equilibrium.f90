@@ -30,7 +30,7 @@ program nested_equilibrium
     use milca_spline_fourier_flux, only: sf_flux
     use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error
     use milca_map_spectrum, only: map_lowest
-    use milca_nested_solver, only: nested_options_t, nested_fixed_boundary, nested_trust_solve, &
+    use milca_nested_solver, only: nested_options_t, nested_reference, nested_fixed_boundary, nested_trust_solve, &
         nested_smooth, nested_free_boundary, nested_flux_surface, nested_slice_start, &
         nested_vacuum, nested_newton_estimate, nested_unfold
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
@@ -194,9 +194,8 @@ program nested_equilibrium
     integer :: flux_surface_modes(2)
     integer :: vacuum_nystrom_grid(2)
     ! Radial B-splines times Fourier modes (docs/spline-fourier-map.md) with
-    ! radial_elements, map_mpol poloidal modes, lambda_form 'spline' or
-    ! 'harmonic' and angular_points (theta, phi per period; 0: 4 m + 1).
-    character(16) :: lambda_form
+    ! radial_elements, map_mpol poloidal modes and angular_points (theta, phi per
+    ! period; 0: 4 m + 1).
     ! direction: 'inverse', the inverse map X(rho, theta, phi)
     ! from flux coordinates to space (docs/spline-fourier-map.md), or 'direct',
     ! the direct flux map u from space to the flux disc on the chart
@@ -204,6 +203,9 @@ program nested_equilibrium
     ! map (docs/flux-map.md)
     character(8) :: direction, direct_chart
     integer :: radial_elements, map_mpol, angular_points(2)
+    ! angle_elements > 0: the solve starts from one with the spline lambda on so many elements
+    ! and keeps its angle (docs/spline-fourier-map.md#reference-angle)
+    integer :: angle_elements
     ! start axis as VMEC's RAXIS_CC, ZAXIS_CS (cos/sin(-n nfp phi));
     ! all zero: the boundary centroid. A start that folds about a given axis
     ! is replaced by the harmonic start map, which has no axis.
@@ -225,13 +227,13 @@ program nested_equilibrium
         vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, &
             free_angle, free_closure, free_start, free_continuation, flux_surface_modes, &
         current_method, vacuum_method, vacuum_nystrom_grid, radial_elements, &
-        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
+        map_mpol, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         neoclassical_radii, neoclassical, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
-        mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band
+        mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -257,7 +259,7 @@ program nested_equilibrium
     flux_surface_modes = 0
     vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
-    radial_elements = -1; map_mpol = -1; lambda_form = 'harmonic'
+    radial_elements = -1; map_mpol = -1; angle_elements = 0
     angular_points = 0; raxis_cc = 0; zaxis_cs = 0; deck_raxis_cc = 0; deck_zaxis_cs = 0
     curve_c = 0; curve_s = 0; normal_c = 0; normal_s = 0
     direction = 'inverse'; direct_chart = 'initial'
@@ -320,10 +322,10 @@ program nested_equilibrium
     sheets = count(sheet_s >= 0)
     if (sheets > 0) then
         if (any(sheet_s(:sheets) < 0) .or. bootstrap .or. (free_boundary .and. .not. prescribe_current) .or. &
-            direction /= 'inverse' .or. lambda_form /= 'harmonic' .or. along_curve .or. &
+            direction /= 'inverse' .or. along_curve .or. &
             len_trim(wout_file) > 0 .or. any(abs(hot_pressure) > 0)) error stop 'nested_equilibrium:' &
             //" sheet_s needs a fixed boundary or prescribe_current, direction = 'inverse'," &
-            //" lambda_form = 'harmonic' and no wout_file, bootstrap or hot_pressure"
+            //" no wout_file, bootstrap or hot_pressure"
         if (prescribe_current .and. (current_method /= 'legendre' .or. any(abs(sheet_iota) > 0) .or. &
             (free_boundary .and. free_solver /= 'trust'))) error stop 'nested_equilibrium:' &
             //" sheet_s with prescribe_current needs current_method = 'legendre', free_solver = 'trust'" &
@@ -341,9 +343,8 @@ program nested_equilibrium
             error stop 'nested_equilibrium: hot_pressure excludes' &
             //" direction = 'direct', bootstrap and coil_growth_file, which need p = p(s)"
     end if
-    if (mass_density > 0 .and. (direction /= 'inverse' .or. free_boundary .or. along_curve .or. &
-        lambda_form /= 'harmonic')) error stop 'nested_equilibrium: mass_density needs a fixed boundary,' &
-        //" direction = 'inverse' and lambda_form = 'harmonic'"
+    if (mass_density > 0 .and. (direction /= 'inverse' .or. free_boundary .or. along_curve)) &
+        error stop "nested_equilibrium: mass_density needs a fixed boundary and direction = 'inverse'"
     call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
     call profile%evaluate(1.0_dp, iota_edge, unused, unused)
     if (len_trim(wout_file) > 0 .and. direction /= 'inverse') &
@@ -376,10 +377,6 @@ contains
             error stop 'nested_equilibrium: direction = direct takes a prescribed iota, not prescribe_current'
         if (free_boundary .and. direction == 'direct' .and. direct_chart /= 'solved') &
             error stop 'nested_equilibrium: direct free_boundary needs direct_chart = solved'
-        if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
-            error stop 'nested_equilibrium: lambda_form is spline or harmonic'
-        if (smooth .and. lambda_form /= 'harmonic') &
-            error stop 'nested_equilibrium: smooth_start needs lambda_form = harmonic'
         automatic_mpol = map_mpol < 0
         automatic_ntor = map_ntor < 0 .and. ntor > 0
         automatic_mesh = radial_elements < 0
@@ -396,7 +393,7 @@ contains
         map_ntor = merge(ntor + 2, max(map_ntor, ntor), automatic_ntor)
         if (automatic_mesh) radial_elements = 8
         if (direction == 'direct') then
-            call sf_start(sf)
+            call sf_start(sf, radial_elements, harmonic=.true.)
             call direct_spline_fourier(sf, map_mpol, map_ntor)
             return
         end if
@@ -459,18 +456,21 @@ contains
         confirmed = k == 1 .or. error > target
     end subroutine
 
-    subroutine sf_start(sf)
-        ! The start map at map_mpol, map_ntor and radial_elements, without folds.
+    subroutine sf_start(sf, elements, harmonic)
+        ! The start map at map_mpol, map_ntor and elements, without folds. A free lambda
+        ! has no jump at a sheet, so its elements ignore the sheets.
         type(sf_map_t), intent(out) :: sf
+        integer, intent(in) :: elements
+        logical, intent(in) :: harmonic
         logical :: asymmetric
         integer :: nt
         nt = map_ntor
         asymmetric = maxval(abs(boundary_input(2:3, :, :))) > 0
         if (asymmetric .and. direction == 'direct') call fail('direction = direct needs a stellarator' &
             //' symmetric boundary')
-        call sf_map_init(sf, nfp, map_mpol, nt, radial_elements, degree, angular_points(1), &
-            angular_points(2), 0, status, harmonic=lambda_form == 'harmonic', asymmetric=asymmetric, &
-            interfaces=sqrt(sheet_s(:sheets)), halvings=sheet_halvings)
+        call sf_map_init(sf, nfp, map_mpol, nt, elements, degree, angular_points(1), &
+            angular_points(2), 0, status, harmonic=harmonic, asymmetric=asymmetric, &
+            interfaces=sqrt(sheet_s(:merge(sheets, 0, harmonic))), halvings=sheet_halvings)
         if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2' &
             //' in every region between sheets, degree >= 1, sheet_halvings >= 0')
         if (along_curve) then
@@ -502,7 +502,7 @@ contains
         if (allocated(sf%y) .and. .not. free_boundary) then
             last_level = sf; gscale = sf_report%initial_gradient
         end if
-        call sf_start(sf)
+        call sf_start(sf, radial_elements, harmonic=.true.)
         if (gscale > 0) then
             cold = sf
             call sf_map_prolong(last_level, sf, status)
@@ -512,13 +512,18 @@ contains
                 sf = cold; gscale = -1
             end if
         end if
+        if (angle_elements > 0 .and. gscale < 0) then
+            call sf_start(cold, angle_elements, harmonic=.false.)
+            call nested_reference(cold, sf, options, sf_report, status)
+            if (status /= SF_OK) call fail('spline_fourier: the solve on angle_elements ' &
+                //'did not converge, no reference angle')
+            gscale = sf_report%initial_gradient
+        end if
         ! I_target(rho) at every radial point by the Legendre transform in iota.
         ! The polynomial through iota_nodes of the iota loop is wrong by 0.006
         ! on the edge of the QI deck however many nodes it has
         legendre = prescribe_current .and. current_method == 'legendre' .and. &
-            (free_solver == 'trust' .or. (.not. free_boundary .and. lambda_form == 'harmonic'))
-        if (legendre .and. lambda_form /= 'harmonic') call fail('spline_fourier: the' &
-            //' prescribed current with free_solver = trust needs lambda_form = harmonic')
+            (free_solver == 'trust' .or. .not. free_boundary)
         if (legendre) then
             ! first estimate of the bootstrap current: start map, iota of the input
             if (bootstrap) then
@@ -862,9 +867,7 @@ contains
     end subroutine
 
     subroutine admit_bootstrap()
-        if (direction /= 'inverse' .or. &
-            lambda_form /= 'harmonic') &
-            error stop 'nested_equilibrium: bootstrap needs direction = inverse'
+        if (direction /= 'inverse') error stop 'nested_equilibrium: bootstrap needs direction = inverse'
         if (any(pressure /= 0) .or. any(pressure_values /= 0) .or. pressure_type /= 'power_series') &
             error stop 'nested_equilibrium: bootstrap takes the pressure from the kinetic profiles'
         if (last(density) + max(last(electron_temperature), last(ion_temperature)) > kmax) &

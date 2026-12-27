@@ -34,6 +34,8 @@ program gen_spline_fourier_map
     type(engine_result_t) :: proof
     type(expr_t) :: u(10), phip, chip, p, mu0, sigma, cyl(3, 3), q(3, 3), d(3, 3)
     type(expr_t) :: b(3), jac, density, g(10), h(55), field(3), b2
+    character(4), parameter :: ename(3) = [character(4) :: 'er', 'et', 'ep']
+    type(expr_t) :: e(3), change(10), gauge
     type(expr_t) :: v(5), jb, barrier, gb(5), hb(15)
     type(expr_t) :: gc, hc(10), hcc, vc(3), db(3, 3), dx(3, 3)
     ! The energy at a given flux density a = (a1, a2, a3) over s = (r, rr, rt, rp, zr, zt, zp)
@@ -106,6 +108,19 @@ program gen_spline_fourier_map
                 error stop 'spline-Fourier (lambda, chip) Gram form unproved'
         end do
     end do
+    ! A relabelling eta(rho, theta, phi) of theta changes R and Z by R_theta eta and
+    ! Z_theta eta and lambda by (1 + lambda_theta) eta, and with them w by
+    ! d(eta w)/dtheta, so that W stays. Without the terms in eta, which are the
+    ! derivative of w along theta, the changes of u are those in the derivatives of eta:
+    e = [(sym(ename(j)), j=1, 3)]
+    change = [num(0), u(3)*e(1), u(3)*e(2), u(3)*e(3), num(0), u(7)*e(1), u(7)*e(2), u(7)*e(3), &
+        (1 + u(9))*e(2), (1 + u(9))*e(3)]
+    gauge = -density*e(2)
+    do i = 1, 10
+        gauge = gauge + diff(density, u(i))*change(i)
+    end do
+    proof = engine%zero_test(gauge)
+    if (proof%verdict /= VERDICT_TRUE) error stop 'spline-Fourier relabelling unproved'
     do i = 1, 10
         g(i) = diff(density, u(i))
         hc(i) = diff(gc, u(i))

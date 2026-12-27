@@ -368,15 +368,44 @@ contains
         status = 0
     end subroutine
 
+    subroutine fit_reference(map, k, values, status)
+        !! The reference of mode k from its values at the radial points
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(in) :: k
+        real(dp), intent(in) :: values(:)
+        integer, intent(out) :: status
+        real(dp) :: g(map%nbasis, map%nbasis), b(map%nbasis, 1)
+        integer :: r, a, e
+        g = 0; b = 0
+        do r = 1, map%nrad
+            e = map%elem(r)
+            associate (psi => map%psi(:, 0, map%m(k), r))
+                b(e:e + map%degree, 1) = b(e:e + map%degree, 1) + map%wrad(r)*values(r)*psi
+                do a = 0, map%degree
+                    g(e:e + map%degree, e + a) = g(e:e + map%degree, e + a) &
+                        + map%wrad(r)*psi(a + 1)*psi
+                end do
+            end associate
+        end do
+        ! slots that the axis fixes or that a relaxed region holds carry no point
+        do a = 1, map%nbasis
+            if (.not. g(a, a) > 0) g(a, a) = 1
+        end do
+        call dposv('U', map%nbasis, 1, g, map%nbasis, b, map%nbasis, status)
+        if (status == 0) map%reference(:, k) = b(:, 1)
+    end subroutine
+
     subroutine sf_map_prolong(from, map, status)
         !! R and Z of map below its boundary slot from the state from of the
         !! same boundary with other modes or radial elements: the common modes
         !! of from fitted in rho, the others zero. Exact where the splines of
-        !! map contain those of from. lambda = 0.
+        !! map contain those of from. lambda = 0, or for a harmonic lambda the spline lambda or
+        !! the reference of from as its reference.
         type(sf_map_t), intent(in) :: from
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
         real(dp) :: psi(0:from%degree, 0:0, 0:from%mpol, map%nrad), coef(map%nrad, 2)
+        real(dp), allocatable :: held(:, :)
         integer :: k, l, r, e(map%nrad)
         status = SF_BAD_INPUT
         if (from%nfp /= map%nfp) return
@@ -386,6 +415,12 @@ contains
         end do
         map%y(:map%nbasis - 1, :, :) = 0
         map%y(:, :, SF_LAMBDA) = 0
+        if (allocated(map%reference)) deallocate (map%reference)
+        if (map%harmonic) then
+            if (allocated(from%reference)) held = from%reference
+            if (.not. from%harmonic) held = from%y(:, :, SF_LAMBDA)
+            if (allocated(held)) allocate (map%reference(map%nbasis, map%nmode), source=0.0_dp)
+        end if
         do k = 1, map%nmode
             l = findloc(from%m == map%m(k) .and. from%n == map%n(k) .and. from%odd == map%odd(k), .true., 1)
             if (l == 0) cycle
@@ -393,6 +428,12 @@ contains
                 coef(r, :) = matmul(psi(:, 0, map%m(k), r), from%y(e(r):e(r) + from%degree, l, 1:2))
             end do
             call fit_mode(map, k, coef, status)
+            if (status /= 0) return
+            if (.not. allocated(held)) cycle
+            do r = 1, map%nrad
+                coef(r, 1) = dot_product(psi(:, 0, map%m(k), r), held(e(r):e(r) + from%degree, l))
+            end do
+            call fit_reference(map, k, coef(:, 1), status)
             if (status /= 0) return
         end do
         status = SF_OK
