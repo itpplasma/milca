@@ -59,10 +59,10 @@ errors, one benchmark inside of MILCA and one outside.
 | R5 (done) | [steady profiles with critical gradient and neoclassical flux](profile-transport.md) (I4, EP6) | fusion power | s |
 | R6 | pressure limit of the edge barrier from ballooning and peeling modes | fusion power of a tokamak | min |
 | R7 | vertical instability with conducting walls | elongation, disruptions | s |
-| R8 | neutral beam deposition and slowing down | heating, current drive, fast-ion pressure | s |
+| R8 (done) | [neutral beam deposition and slowing down](neutral-beams.md) | heating, current drive, fast-ion pressure | s |
 | R9 | neutron load of the wall in 3D | lifetime of the blanket | s |
 
-R6 to R9 are in work.
+R6, R7 and R9 are in work.
 
 ## Repositories
 

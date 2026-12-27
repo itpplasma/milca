@@ -158,7 +158,7 @@ Cases, runs and results are in [plasma-islands](prediction-roadmap.md#repositori
 | I3 (done) | [bootstrap current and fluxes from drift kinetics](bootstrap-current.md#drift-kinetics) on any nested equilibrium in memory with ambipolar electric field, one angle or a formula for symmetric fields | SFINCS in W7-X and two quasi-symmetric stellarators, NEO-2 in a tokamak |
 | I4 | [steady temperatures](profile-transport.md) and density from drift-kinetic fluxes, ambipolar electric field and turbulence laws as separate terms, [diffusion of the current](current-diffusion.md), both done. Open: one loop with current and equilibrium, quasilinear fluxes | 1D limits, energy balance, published discharges with open data |
 | I5 | island width from [current gradient, pressure and bootstrap current](resonance-range.md#saturated-island) of any nested equilibrium and [relaxed regions that hold these islands](current-sheet-equilibrium.md#relaxed-region), done. Open: coils, simulation of a torus with bootstrap current | 42 driven islands of the reduced equations within -5 to 0 % in width (90 %), tearing mode of a torus with aspect ratio 3 and 10 within the range |
-| I6 | islands with nested surfaces and profiles of their own | helical core without island first, then the (1, 1) island |
+| I6 | islands with nested surfaces and profiles of their own. [Helical core](../benchmarks/helical-core/README.md) of a tokamak without island done, open: the (1, 1) island | published scan in the safety factor, VMEC++ within 2 % at the finest grids, onset of the linear mode |
 | I7 | drift kinetics across small islands, turbulence in stellarators, one interface for ideal, resistive and kinetic layers | KAMEL in a cylinder |
 
 ## Division of work with TIAGO

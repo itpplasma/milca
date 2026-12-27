@@ -83,7 +83,7 @@ tokamak and a prescribed current, are in
 | `displaced_nfp`, `displaced_lasym` | field periods of these equilibria, a divisor of `nfp` (0: `nfp`), and whether they lose stellarator symmetry. Errors of single coils need 1 and `.true.` | 0, .false. |
 | `symmetry_surfaces(k)` | free boundary with `coils_file` and `prescribe_current`: surfaces s on which the deviation from the quasi-symmetry `helicity` is taken; writes it and its [derivatives in every coil](#growth-rate-and-coils) | none |
 | `error_band` | estimated error of the results from two more resolutions, see [Error bands](#error-bands) | `.true.` |
-| `lambda_form` | `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
+| `lambda_form` | `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space), which needs far fewer modes for a [displaced core](https://github.com/itpplasma/milca/blob/main/benchmarks/helical-core/README.md) | `harmonic` |
 | `raxis_cc(n)`, `zaxis_cs(n)` | start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
 | `angular_points(2)` | quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1, required with automatic modes | 0, 0 |
 | `prescribe_current` | match the enclosed toroidal current `current(k)` (A, coefficients of s^k) instead of keeping `iota` | false |
