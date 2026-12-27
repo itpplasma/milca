@@ -178,8 +178,9 @@ No coefficient was fitted to the data below.
 | 28 points of JET L-mode [6], $\rho=0.64$ | $R/L_{Ti}$ at measured flux | 0.89 to 1.00 | 0.81 to 1.05 |
 | 19 points, $\rho=0.33$, low rotation | | 1.40 | 1.14 to 1.76 |
 | 11 points, $\rho=0.33$, high rotation | | 0.73 | 0.62 to 0.84 |
-| 3 plasmas of W7-X [7], (P4), (P5) | $T_e(0)$, $T_i(0)$ | 0.46, 0.54 | 0.46 to 0.64, 0.53 to 0.62 |
-| the same, (P10), (P12) | | 1.23, 0.94 | 1.00 to 1.60, 0.85 to 1.00 |
+| 3 plasmas of W7-X [7], (P4), (P5) | $T_e(0)$, $T_i(0)$ | 0.46, 0.56 | 0.43 to 0.58, 0.54 to 0.64 |
+| the same, (P10), (P12) | | 1.00, 0.84 | 0.88 to 1.27, 0.79 to 0.87 |
+| the same, (P10), (P12) | $T_e$, $T_i$ at $\rho=0.6$ | 0.95, 0.86 | 0.81 to 1.04, 0.76 to 1.06 |
 
 - The edge value at $\rho=0.8$ ties the profile to the measurement, so the ratio of the temperatures understates the error of the gradient.
 - $T_i$ of the hot-ion plasma JET 40542 is a factor 3 too low. In the TFTR supershot it is a factor 2 too high, because $\kappa_i$ grows with $T_i/T_e$.
@@ -192,14 +193,16 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 
 | W7-X, keV | $T_e$: (P4) | (P7) | (P10) | measured [7] | $T_i$: (P4) | (P7) | (P10) | measured |
 |---|---|---|---|---|---|---|---|---|
-| helium, 1.2 MW | 0.83 | 1.15 | 2.1 ± 0.4 | 1.3 | 0.65 | 0.77 | 1.20 ± 0.15 | 1.2 |
-| helium, 3.9 MW | 1.37 | 3.61 | 3.7 ± 0.9 | 3.0 | 0.90 | 1.24 | 1.45 ± 0.21 | 1.7 |
-| hydrogen, 3.9 MW | 1.52 | 3.46 | 3.3 ± 0.7 | 3.3 | 0.99 | 1.30 | 1.51 ± 0.22 | 1.6 |
+| helium, 1.2 MW | 0.75 | 0.98 | 1.2 ± 0.3 | 1.3 | 0.67 | 0.79 | 1.04 ± 0.19 | 1.2 |
+| helium, 3.9 MW | 1.29 | 3.03 | 3.8 ± 1.3 | 3.0 | 0.92 | 1.31 | 1.34 ± 0.24 | 1.7 |
+| hydrogen, 3.9 MW | 1.51 | 3.31 | 3.3 ± 1.0 | 3.3 | 1.02 | 1.37 | 1.34 ± 0.26 | 1.6 |
 
 - (P7) was chosen in [7] to describe these plasmas, so its agreement is no independent test. (P10) and (P12) contain no measurement.
-- The electron law of tokamaks causes the cold plasma of (P4), (P5): with (P10) and that electron law $T_i$ stays at 0.67 to 1.05 keV.
-- $T_e$ at 1.2 MW is 60 % too high, 2.5 standard deviations of the model.
-- The stored energy of (P10) is 0.74 and 0.85 MJ at 3.9 MW against 0.52 MJ. The cause is open, no measured profile was compared.
+- Without the electron-scale flux (P12) $T_e(0)$ rises to 4.6 and 5.1 keV at 3.9 MW.
+- Stored energy at 3.9 MW: 0.49 MJ in helium and 0.52 MJ in hydrogen with (P10), 0.52 ± 0.04 MJ measured.
+- Density and absorbed power are the profiles in Figs. 3 and 7 of [7]. They matter: a flat density of $7.5\cdot10^{19}$ m$^{-3}$ raises the energy to 0.74 and 0.85 MJ, and
+  heating within a Gaussian of width 0.15 raises $T_e(0)$ to 2.0 keV at 1.2 MW and 4.0 to 4.8 keV at 3.9 MW.
+- (P10) underestimates $T_i(0)$ in all three plasmas, by 13 to 21 %.
 
 ## Contradicting evidence
 
@@ -212,7 +215,7 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 
 - Heat pulses: no openly tabulated data were found, the electron stiffness is tested only through steady profiles.
 - Thresholds with density gradient and collisionality, rotation and electromagnetic effects.
-- Stellarators: kinetic electrons at the ion scale, $T_i\ne T_e$, and measured profiles instead of central values.
+- Stellarators: kinetic electrons at the ion scale, $T_i\ne T_e$.
 - Pedestal, so that the edge value need not be given.
 - Particle flux of the drift-kinetic solver in the density equation, derivatives through its factors.
 
