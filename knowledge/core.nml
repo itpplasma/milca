@@ -1,0 +1,48 @@
+! Quantities that several topics share
+&quantity name = 'major_radius', label = 'major radius', symbol = 'R', unit = 'm', tokamak = 0.7, 9, stellarator = 1.2, 14, measured = 'A', how = 'geometry' /
+&quantity name = 'minor_radius', label = 'minor radius', symbol = 'a', unit = 'm', tokamak = 0.2, 3, stellarator = 0.1, 1.8, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'aspect_ratio', label = 'aspect ratio', symbol = 'A', unit = '1', tokamak = 1.3, 4, stellarator = 5, 12, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'elongation', label = 'elongation', symbol = '\kappa', unit = '1', tokamak = 1, 2.5, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'triangularity', label = 'triangularity', symbol = '\delta', unit = '1', tokamak = -0.6, 0.6, measured = 'C', how = 'equilibrium reconstruction' /
+&quantity name = 'volume', label = 'plasma volume', symbol = 'V', unit = 'm^3', tokamak = 1, 2500, stellarator = 1, 2000, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'surface_area', label = 'plasma surface', symbol = 'S', unit = 'm^2', tokamak = 5, 1500, stellarator = 5, 1500, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'magnetic_field', label = 'magnetic field on axis', symbol = 'B', unit = 'T', tokamak = 0.5, 12, stellarator = 0.5, 9, measured = 'A', how = 'coil currents' /
+&quantity name = 'poloidal_field', label = 'poloidal magnetic field', symbol = 'B_\theta', unit = 'T', tokamak = 0.1, 3, measured = 'B', how = 'magnetic probes' /
+&quantity name = 'plasma_current', label = 'plasma current', symbol = 'I_p', unit = 'MA', tokamak = 0.1, 20, stellarator = 0, 0.15, measured = 'A', how = 'Rogowski coil' /
+&quantity name = 'current_density', label = 'current density', symbol = 'j', unit = 'A m^-2', tokamak = 1e5, 1e7, measured = 'C', how = 'motional Stark effect, polarimetry' /
+&quantity name = 'safety_factor', label = 'safety factor', symbol = 'q', unit = '1', tokamak = 1, 10, stellarator = 0.6, 3, measured = 'B', how = 'reconstruction with motional Stark effect' /
+&quantity name = 'rotational_transform', label = 'rotational transform over 2 pi', symbol = '\iota', unit = '1', tokamak = 0.1, 1, stellarator = 0.3, 1.6, measured = 'B', how = 'electron beam in vacuum, reconstruction' /
+&quantity name = 'magnetic_shear', label = 'magnetic shear', symbol = 's', unit = '1', tokamak = -1, 5, stellarator = -1, 0.5, measured = 'C', how = 'reconstruction' /
+&quantity name = 'density', label = 'electron density', symbol = 'n', unit = 'm^-3', tokamak = 1e19, 5e20, stellarator = 1e19, 1e21, measured = 'B', how = 'interferometry, Thomson scattering' /
+&quantity name = 'electron_temperature', label = 'electron temperature', symbol = 'T_e', unit = 'keV', tokamak = 0.5, 30, stellarator = 0.5, 20, measured = 'B', how = 'Thomson scattering, cyclotron emission' /
+&quantity name = 'ion_temperature', label = 'ion temperature', symbol = 'T_i', unit = 'keV', tokamak = 0.5, 40, stellarator = 0.5, 20, measured = 'B', how = 'charge exchange spectroscopy' /
+&quantity name = 'pressure', label = 'plasma pressure', symbol = 'p', unit = 'Pa', tokamak = 1e3, 1e6, stellarator = 1e3, 1e6, measured = 'C', how = 'profiles, diamagnetic loop' /
+&quantity name = 'stored_energy', label = 'stored energy', symbol = 'W', unit = 'MJ', tokamak = 0.01, 400, stellarator = 0.01, 600, measured = 'B', how = 'diamagnetic loop, reconstruction' /
+&quantity name = 'beta', label = 'volume average of the plasma beta', symbol = '\beta', unit = '1', tokamak = 0.005, 0.4, stellarator = 0.005, 0.05, measured = 'C', how = 'diamagnetic loop' /
+&quantity name = 'effective_charge', label = 'effective ion charge', symbol = 'Z_{eff}', unit = '1', tokamak = 1, 4, stellarator = 1, 4, measured = 'C', how = 'bremsstrahlung' /
+&quantity name = 'ion_mass', label = 'mean ion mass', symbol = 'M', unit = '1', tokamak = 1, 3, stellarator = 1, 3, measured = 'B', how = 'spectroscopy' /
+&quantity name = 'heating_power', label = 'power that heats the plasma', symbol = 'P', unit = 'MW', tokamak = 0.5, 500, stellarator = 0.5, 600, measured = 'C', how = 'absorbed power, calculated' /
+&quantity name = 'fusion_power', label = 'fusion power', symbol = 'P_{fus}', unit = 'MW', tokamak = 0, 3000, stellarator = 0, 3000, measured = 'B', how = 'neutron counters' /
+&quantity name = 'confinement_time', label = 'energy confinement time', symbol = '\tau_E', unit = 's', tokamak = 0.01, 5, stellarator = 0.01, 3, measured = 'C', how = 'stored energy over power' /
+&quantity name = 'collisionality', label = 'collision frequency over bounce frequency', symbol = '\nu_*', unit = '1', tokamak = 0.005, 10, stellarator = 0.005, 10, measured = 'C', how = 'from density and temperature' /
+&quantity name = 'coulomb_logarithm', label = 'Coulomb logarithm', symbol = '\ln\Lambda', unit = '1', tokamak = 14, 20, stellarator = 14, 20 /
+&quantity name = 'electron_collision_time', label = 'electron collision time', symbol = '\tau_e', unit = 's', tokamak = 1e-6, 1e-3, stellarator = 1e-6, 1e-3 /
+&quantity name = 'ion_collision_time', label = 'ion collision time', symbol = '\tau_i', unit = 's', tokamak = 1e-4, 0.1, stellarator = 1e-4, 0.1 /
+&quantity name = 'ion_thermal_speed', label = 'ion thermal speed sqrt(2 T/m)', symbol = 'v_{Ti}', unit = 'm s^-1', tokamak = 2e5, 2e6, stellarator = 2e5, 2e6 /
+&quantity name = 'ion_gyroradius', label = 'thermal ion gyroradius', symbol = '\rho_i', unit = 'm', tokamak = 1e-3, 1e-2, stellarator = 1e-3, 1e-2 /
+&quantity name = 'normalized_gyroradius', label = 'gyroradius over minor radius', symbol = '\rho_*', unit = '1', tokamak = 1e-3, 2e-2, stellarator = 1e-3, 3e-2 /
+&quantity name = 'alfven_speed', label = 'Alfven speed', symbol = 'v_A', unit = 'm s^-1', tokamak = 2e6, 2e7, stellarator = 2e6, 2e7 /
+&quantity name = 'resistivity', label = 'parallel resistivity', symbol = '\eta', unit = 'ohm m', tokamak = 1e-10, 1e-6, stellarator = 1e-10, 1e-6, measured = 'C', how = 'loop voltage' /
+&quantity name = 'bootstrap_current', label = 'bootstrap current', symbol = 'I_{bs}', unit = 'MA', tokamak = 0.05, 10, stellarator = 0, 0.15, measured = 'C', how = 'current balance' /
+&quantity name = 'electric_field', label = 'radial electric field', symbol = 'E_r', unit = 'V m^-1', tokamak = 1e3, 1e5, stellarator = 1e3, 5e4, measured = 'C', how = 'charge exchange spectroscopy, Doppler reflectometry, ion beam probe' /
+&quantity name = 'toroidal_rotation', label = 'toroidal angular velocity', symbol = '\Omega', unit = 'rad s^-1', tokamak = 1e3, 3e5, stellarator = 0, 3e4, measured = 'B', how = 'charge exchange spectroscopy' /
+&quantity name = 'heat_diffusivity', label = 'effective heat diffusivity', symbol = '\chi', unit = 'm^2 s^-1', tokamak = 0.3, 5, stellarator = 0.3, 5, measured = 'D', how = 'power balance, heat pulses' /
+&quantity name = 'particle_diffusivity', label = 'particle diffusivity', symbol = 'D', unit = 'm^2 s^-1', tokamak = 0.1, 3, stellarator = 0.1, 3, measured = 'D', how = 'gas modulation' /
+&quantity name = 'temperature_gradient', label = 'normalised temperature gradient R/L_T', symbol = 'R/L_T', unit = '1', tokamak = 3, 15, stellarator = 3, 30, measured = 'C', how = 'derivative of a fitted profile' /
+&quantity name = 'field_perturbation', label = 'resonant or non-axisymmetric field over B in the plasma', symbol = '\delta B/B', unit = '1', tokamak = 1e-5, 1e-2, stellarator = 1e-5, 1e-3 /
+&quantity name = 'vacuum_perturbation', label = 'the same without plasma', symbol = '\delta B_{vac}/B', unit = '1', tokamak = 1e-5, 1e-3, stellarator = 1e-5, 1e-3, measured = 'B', how = 'coil currents, electron beam' /
+&quantity name = 'mu0', label = 'vacuum permeability', symbol = '\mu_0', unit = 'H m^-1', constant = 1.25663706127e-6 /
+&quantity name = 'elementary_charge', label = 'elementary charge', symbol = 'e', unit = 'C', constant = 1.602176634e-19 /
+&quantity name = 'electron_mass', label = 'electron mass', symbol = 'm_e', unit = 'kg', constant = 9.1093837139e-31 /
+&quantity name = 'proton_mass', label = 'proton mass', symbol = 'm_p', unit = 'kg', constant = 1.67262192595e-27 /
+&quantity name = 'epsilon0', label = 'vacuum permittivity', symbol = '\varepsilon_0', unit = 'F m^-1', constant = 8.8541878188e-12 /

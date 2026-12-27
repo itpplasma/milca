@@ -1,0 +1,403 @@
+module milca_knowledge
+    !! Tables of physical quantities and of the relations between them (knowledge/FORMAT.md).
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    private
+    public :: quantity_t, relation_t, claim_t, model_t, adjustment_t, knowledge_t, reference_t, &
+        unit_of
+
+    integer, parameter, public :: name_length = 32, max_sources = 16, max_ranges = 4
+    integer, parameter :: text_length = 1024
+    !> Files of the tables in knowledge/
+    character(name_length), parameter, public :: topics(*) = [character(name_length) :: 'core', &
+        'mhd', 'neoclassical', 'transport', 'edge', 'sources']
+
+    type :: quantity_t
+        character(name_length) :: name = ''
+        character(text_length) :: label = '', symbol = '', unit = '', how = ''
+        character :: measured = ' '
+        real(dp) :: tokamak(2) = 0, stellarator(2) = 0
+        real(dp) :: constant = 0 !! value of a constant of nature, else 0
+        real(dp) :: scale = 1, dimension(4) = 0 !! unit in SI, powers of m, kg, s, A
+        character(name_length) :: topic = '' !! file that defines it
+    end type quantity_t
+
+    type :: relation_t
+        character(name_length) :: name = '', target = '', kind = '', source(max_sources) = '', &
+            link = '', evidence = '', configuration = '', range_of(max_ranges) = '', model = '', &
+            shared = '', derivation = '', topic = ''
+        character(text_length) :: label = '', formula = '', valid = '', milca = '', codes = '', &
+            limit = '', contradiction = ''
+        character :: accuracy = ' '
+        real(dp) :: exponent(max_sources) = 0, coefficient = 0
+        real(dp) :: range_lo(max_ranges) = 0, range_hi(max_ranges) = 0
+        logical :: dimensional = .false., default = .false.
+    end type relation_t
+
+    type :: claim_t
+        character(name_length) :: supports = '', stance = '', kind = '', design = '', errors = '', &
+            test = ''
+        character(text_length) :: reference = '', devices = '', text = ''
+        character :: read = ' '
+        integer :: points = 0
+        logical :: independent = .false.
+        real(dp) :: deviation = 0
+    end type claim_t
+
+    type :: model_t
+        character(name_length) :: name = ''
+        character(text_length) :: label = '', topic = '', limit = '', argument = '', &
+            contradiction = '', next = ''
+    end type model_t
+
+    type :: adjustment_t
+        character(name_length) :: name = '', model = '', quantity = '', reason = '', &
+            sensitivity = ''
+        character(text_length) :: text = '', consequence = ''
+        real(dp) :: factor(2) = 0, exponent = 0
+    end type adjustment_t
+
+    type :: reference_t
+        character(text_length) :: doi = '', short = '', title = ''
+    end type reference_t
+
+    type :: knowledge_t
+        type(quantity_t), allocatable :: quantity(:)
+        type(relation_t), allocatable :: relation(:)
+        type(claim_t), allocatable :: claim(:)
+        type(model_t), allocatable :: model(:)
+        type(adjustment_t), allocatable :: adjustment(:)
+        type(reference_t), allocatable :: reference(:)
+        character(:), allocatable :: message !! first defect found, empty if there is none
+    contains
+        procedure :: read => knowledge_read
+        procedure :: check => knowledge_check
+        procedure :: find => find_quantity
+        procedure :: factor => si_factor
+    end type knowledge_t
+
+contains
+
+    subroutine knowledge_read(self, directory, topics)
+        !! Reads directory/TOPIC.nml for all topics and checks them, message is empty on success
+        class(knowledge_t), intent(out) :: self
+        character(*), intent(in) :: directory, topics(:)
+        integer :: k
+        allocate (self%quantity(0), self%relation(0), self%claim(0), self%model(0), &
+            self%adjustment(0), self%reference(0))
+        self%message = ''
+        do k = 1, size(topics)
+            call read_topic(self, directory//'/'//trim(topics(k))//'.nml', topics(k))
+            if (self%message /= '') return
+        end do
+        call self%check()
+    end subroutine knowledge_read
+
+    subroutine read_topic(self, file, topic)
+        class(knowledge_t), intent(inout) :: self
+        character(*), intent(in) :: file, topic
+        character(256) :: note
+        integer :: io, status
+        open (newunit=io, file=file, status='old', action='read', iostat=status, iomsg=note)
+        if (status /= 0) then
+            self%message = file//': '//trim(note)
+            return
+        end if
+        call read_quantities(self%quantity, io, topic, status, note)
+        if (is_iostat_end(status)) call read_relations(self%relation, io, topic, status, note)
+        if (is_iostat_end(status)) call read_claims(self%claim, io, status, note)
+        if (is_iostat_end(status)) call read_models(self%model, io, status, note)
+        if (is_iostat_end(status)) call read_adjustments(self%adjustment, io, status, note)
+        if (is_iostat_end(status)) call read_references(self%reference, io, status, note)
+        if (.not. is_iostat_end(status)) self%message = file//': '//trim(note)
+        close (io)
+    end subroutine read_topic
+
+    subroutine read_quantities(table, io, topic, status, note)
+        type(quantity_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        character(*), intent(in) :: topic
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: name
+        character(text_length) :: label, symbol, unit, how
+        character :: measured
+        real(dp) :: tokamak(2), stellarator(2), constant
+        namelist /quantity/ name, label, symbol, unit, how, measured, tokamak, stellarator, &
+            constant
+        rewind (io)
+        do
+            name = ''; label = ''; symbol = ''; unit = ''; how = ''; measured = ' '
+            tokamak = 0; stellarator = 0; constant = 0
+            read (io, nml=quantity, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, quantity_t(name=name, label=label, symbol=symbol, unit=unit, &
+                how=how, measured=measured, tokamak=tokamak, stellarator=stellarator, &
+                constant=constant, topic=topic)]
+        end do
+    end subroutine read_quantities
+
+    subroutine read_relations(table, io, topic, status, note)
+        type(relation_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        character(*), intent(in) :: topic
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: name, target, kind, source(max_sources), link, evidence, &
+            configuration, range_of(max_ranges), model, shared, derivation
+        character(text_length) :: label, formula, valid, milca, codes, limit, contradiction
+        character :: accuracy
+        real(dp) :: exponent(max_sources), coefficient, range_lo(max_ranges), &
+            range_hi(max_ranges)
+        logical :: dimensional, default
+        namelist /relation/ name, target, kind, source, link, evidence, configuration, &
+            range_of, model, shared, derivation, label, formula, valid, milca, codes, limit, &
+            contradiction, accuracy, exponent, coefficient, range_lo, range_hi, dimensional, &
+            default
+        rewind (io)
+        do
+            name = ''; target = ''; kind = ''; source = ''; link = ''
+            evidence = ''; configuration = ''; range_of = ''; model = ''
+            shared = ''; derivation = ''; label = ''; formula = ''; valid = ''
+            milca = ''; codes = ''; limit = ''; contradiction = ''; accuracy = ' '
+            exponent = 0; coefficient = 0; range_lo = 0; range_hi = 0
+            dimensional = .false.; default = .false.
+            read (io, nml=relation, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, relation_t(name=name, target=target, kind=kind, source=source, &
+                link=link, evidence=evidence, configuration=configuration, range_of=range_of, &
+                model=model, shared=shared, derivation=derivation, label=label, &
+                formula=formula, valid=valid, milca=milca, codes=codes, limit=limit, &
+                contradiction=contradiction, accuracy=accuracy, exponent=exponent, &
+                coefficient=coefficient, range_lo=range_lo, range_hi=range_hi, &
+                dimensional=dimensional, default=default, topic=topic)]
+        end do
+    end subroutine read_relations
+
+    subroutine read_claims(table, io, status, note)
+        type(claim_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: supports, stance, kind, design, errors, test
+        character(text_length) :: reference, devices, text
+        character :: read
+        integer :: points
+        logical :: independent
+        real(dp) :: deviation
+        namelist /claim/ supports, stance, kind, design, errors, test, reference, devices, &
+            text, read, points, independent, deviation
+        rewind (io)
+        do
+            supports = ''; stance = ''; kind = ''; design = ''; errors = ''
+            test = ''; reference = ''; devices = ''; text = ''; read = ' '
+            points = 0; independent = .false.; deviation = 0
+            read (io, nml=claim, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, claim_t(supports=supports, stance=stance, kind=kind, &
+                design=design, errors=errors, test=test, reference=reference, &
+                devices=devices, text=text, read=read, points=points, &
+                independent=independent, deviation=deviation)]
+        end do
+    end subroutine read_claims
+
+    subroutine read_models(table, io, status, note)
+        type(model_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: name
+        character(text_length) :: label, topic, limit, argument, contradiction, next
+        namelist /model/ name, label, topic, limit, argument, contradiction, next
+        rewind (io)
+        do
+            name = ''; label = ''; topic = ''; limit = ''; argument = ''
+            contradiction = ''; next = ''
+            read (io, nml=model, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, model_t(name=name, label=label, topic=topic, limit=limit, &
+                argument=argument, contradiction=contradiction, next=next)]
+        end do
+    end subroutine read_models
+
+    subroutine read_adjustments(table, io, status, note)
+        type(adjustment_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: name, model, quantity, reason, sensitivity
+        character(text_length) :: text, consequence
+        real(dp) :: factor(2), exponent
+        namelist /adjustment/ name, model, quantity, reason, sensitivity, text, consequence, &
+            factor, exponent
+        rewind (io)
+        do
+            name = ''; model = ''; quantity = ''; reason = ''; sensitivity = ''
+            text = ''; consequence = ''; factor = 0; exponent = 0
+            read (io, nml=adjustment, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, adjustment_t(name=name, model=model, quantity=quantity, &
+                reason=reason, sensitivity=sensitivity, text=text, consequence=consequence, &
+                factor=factor, exponent=exponent)]
+        end do
+    end subroutine read_adjustments
+
+    subroutine read_references(table, io, status, note)
+        type(reference_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(text_length) :: doi, short, title
+        namelist /reference/ doi, short, title
+        rewind (io)
+        do
+            doi = ''; short = ''; title = ''
+            read (io, nml=reference, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, reference_t(doi=doi, short=short, title=title)]
+        end do
+    end subroutine read_references
+
+    subroutine knowledge_check(self)
+        !! Names, units, dimensions and evidence. The first defect goes into message.
+        class(knowledge_t), intent(inout) :: self
+        integer :: i, k, target, source
+        real(dp) :: dimension(4)
+        logical :: valid
+        do i = 1, size(self%quantity)
+            associate (q => self%quantity(i))
+                if (find_quantity(self, q%name) /= i) &
+                    call defect('quantity '//trim(q%name)//' twice')
+                call unit_of(q%unit, q%scale, q%dimension, valid)
+                if (.not. valid) call defect('quantity '//trim(q%name)//': unit '//trim(q%unit))
+            end associate
+        end do
+        do i = 1, size(self%relation)
+            associate (r => self%relation(i))
+                target = find_quantity(self, r%target)
+                if (target == 0) call defect(trim(r%name)//': target '//trim(r%target))
+                if (count(self%relation%name == r%name) > 1) &
+                    call defect('relation '//trim(r%name)//' twice')
+                if (.not. any(r%kind == [character(8) :: 'power', 'sum', 'function'])) &
+                    call defect(trim(r%name)//': kind '//trim(r%kind))
+                if (index('ABCDE?0', r%accuracy) == 0) call defect(trim(r%name)//': accuracy')
+                dimension = 0
+                do k = 1, max_sources
+                    if (r%source(k) == '') cycle
+                    source = find_quantity(self, r%source(k))
+                    if (source == 0) then
+                        call defect(trim(r%name)//': source '//trim(r%source(k)))
+                        cycle
+                    end if
+                    dimension = dimension + r%exponent(k)*self%quantity(source)%dimension
+                    if (r%kind == 'sum' .and. target > 0) then
+                        if (any(abs(self%quantity(source)%dimension &
+                            - self%quantity(target)%dimension) > 1e-9_dp)) &
+                            call defect(trim(r%name)//': units of the sum')
+                    end if
+                end do
+                if (r%dimensional .and. target > 0) then
+                    if (any(abs(dimension - self%quantity(target)%dimension) > 1e-3_dp)) &
+                        call defect(trim(r%name)//': dimensions')
+                end if
+                if (r%evidence /= 'definition' .and. .not. any(self%claim%supports == r%name)) &
+                    call defect(trim(r%name)//': no evidence')
+            end associate
+        end do
+    contains
+        subroutine defect(text)
+            character(*), intent(in) :: text
+            if (self%message == '') self%message = text
+        end subroutine defect
+    end subroutine knowledge_check
+
+    pure integer function find_quantity(self, name) result(at)
+        !! Position of a quantity, 0 if there is none
+        class(knowledge_t), intent(in) :: self
+        character(*), intent(in) :: name
+        do at = 1, size(self%quantity)
+            if (self%quantity(at)%name == name) return
+        end do
+        at = 0
+    end function find_quantity
+
+    pure real(dp) function si_factor(self, r) result(factor)
+        !! Coefficient of a power law for the quantities in the units of the tables. That of a
+        !! relation with `dimensional` holds in SI units.
+        class(knowledge_t), intent(in) :: self
+        type(relation_t), intent(in) :: r
+        integer :: k
+        factor = r%coefficient
+        if (.not. r%dimensional) return
+        factor = factor/self%quantity(find_quantity(self, r%target))%scale
+        do k = 1, max_sources
+            if (r%source(k) == '') cycle
+            factor = factor*self%quantity(find_quantity(self, r%source(k)))%scale**r%exponent(k)
+        end do
+    end function si_factor
+
+    pure subroutine unit_of(text, scale, dimension, valid)
+        !! Unit as a product such as `kg m^2 s^-2`: its value in SI and its powers of m, kg, s, A
+        character(*), intent(in) :: text
+        real(dp), intent(out) :: scale, dimension(4)
+        logical, intent(out) :: valid
+        character(:), allocatable :: rest, factor
+        real(dp) :: power, part, part_dimension(4)
+        integer :: at, status
+        scale = 1; dimension = 0; valid = .true.
+        rest = trim(adjustl(text))//' '
+        do while (rest /= '')
+            at = index(rest, ' ')
+            factor = rest(:at - 1); rest = adjustl(rest(at + 1:))//' '
+            at = index(factor, '^'); power = 1
+            if (at > 0) then
+                read (factor(at + 1:), *, iostat=status) power
+                valid = valid .and. status == 0
+                factor = factor(:at - 1)
+            end if
+            call named_unit(factor, part, part_dimension, valid)
+            if (.not. valid) return
+            scale = scale*part**power; dimension = dimension + power*part_dimension
+        end do
+    end subroutine unit_of
+
+    pure subroutine named_unit(name, scale, dimension, valid)
+        character(*), intent(in) :: name
+        real(dp), intent(out) :: scale, dimension(4)
+        logical, intent(inout) :: valid
+        type :: named_t
+            character(4) :: name
+            real(dp) :: scale
+            integer :: power(4)
+        end type named_t
+        real(dp), parameter :: ev = 1.602176634e-19_dp
+        integer, parameter :: joule(4) = [2, 1, -2, 0], watt(4) = [2, 1, -3, 0], &
+            ampere(4) = [0, 0, 0, 1], volt(4) = [2, 1, -3, -1], none(4) = 0
+        type(named_t), parameter :: known(*) = [named_t('m', 1.0_dp, [1, 0, 0, 0]), &
+            named_t('kg', 1.0_dp, [0, 1, 0, 0]), named_t('s', 1.0_dp, [0, 0, 1, 0]), &
+            named_t('A', 1.0_dp, ampere), named_t('N', 1.0_dp, [1, 1, -2, 0]), &
+            named_t('J', 1.0_dp, joule), named_t('W', 1.0_dp, watt), &
+            named_t('Pa', 1.0_dp, [-1, 1, -2, 0]), named_t('C', 1.0_dp, [0, 0, 1, 1]), &
+            named_t('V', 1.0_dp, volt), named_t('T', 1.0_dp, [0, 1, -2, -1]), &
+            named_t('Wb', 1.0_dp, [2, 1, -2, -1]), named_t('F', 1.0_dp, [-2, -1, 4, 2]), &
+            named_t('H', 1.0_dp, [2, 1, -2, -2]), named_t('ohm', 1.0_dp, [2, 1, -3, -2]), &
+            named_t('Hz', 1.0_dp, [0, 0, -1, 0]), named_t('eV', ev, joule), &
+            named_t('keV', 1e3_dp*ev, joule), named_t('MeV', 1e6_dp*ev, joule), &
+            named_t('MJ', 1e6_dp, joule), named_t('kJ', 1e3_dp, joule), &
+            named_t('kW', 1e3_dp, watt), named_t('MW', 1e6_dp, watt), named_t('GW', 1e9_dp, watt), &
+            named_t('kA', 1e3_dp, ampere), named_t('MA', 1e6_dp, ampere), &
+            named_t('kV', 1e3_dp, volt), named_t('cm', 1e-2_dp, [1, 0, 0, 0]), &
+            named_t('mm', 1e-3_dp, [1, 0, 0, 0]), named_t('ms', 1e-3_dp, [0, 0, 1, 0]), &
+            named_t('e19', 1e19_dp, none), named_t('e20', 1e20_dp, none), &
+            named_t('rad', 1.0_dp, none), named_t('1', 1.0_dp, none), &
+            named_t('mol', 6.02214076e23_dp, none), named_t('K', 1.380649e-23_dp, joule)]
+        integer :: k
+        scale = 1; dimension = 0
+        do k = 1, size(known)
+            if (known(k)%name /= name) cycle
+            scale = known(k)%scale; dimension = known(k)%power
+            return
+        end do
+        valid = .false.
+    end subroutine named_unit
+end module milca_knowledge
