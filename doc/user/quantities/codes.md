@@ -74,6 +74,9 @@ title: Codes and the quantities they deliver
 | electric field below which no runaway electrons exist | relativistic friction field (tokamak) | AN | current_quench | CODE, DREAM, CQL3D, LUKE |
 | logarithm of the avalanche gain | largest avalanche gain from the poloidal flux (tokamak) | AN | current_quench | DREAM, GO, JOREK, CODE |
 | logarithm of the avalanche gain | largest avalanche gain in a quasi-axisymmetric stellarator (stellarator) | AN | current_quench | DREAM |
+| share of the electrons that run away in the thermal quench | electrons too fast to cool with the bulk | FK |  | CODE, DREAM, GO |
+| loss time of relativistic electrons in a stochastic field | diffusion along stochastic field lines | AN |  | DREAM, ASCOT5 |
+| mean energy of an avalanche of runaway electrons | energy gained during one e-folding of the avalanche | AN |  | CODE, DREAM |
 | Coulomb logarithm | electron Coulomb logarithm | COLL |  | all transport codes |
 | energy at which electrons and ions slow a fast ion equally | equal friction on electrons and ions | COLL |  | NUBEAM, ASCOT, BEAMS3D |
 | slowing-down time on electrons | friction of fast ions on electrons | COLL |  | NUBEAM, ASCOT, BEAMS3D, RABBIT |

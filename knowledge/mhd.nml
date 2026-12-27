@@ -851,7 +851,15 @@
     tokamak = 0.0005, 0.01, measured = 'B', how = 'saddle coils' /
 &quantity name = 'runaway_critical_field', label = 'electric field below which no runaway electrons exist', symbol = 'E_c', unit = 'V m^-1',
     tokamak = 0.005, 5, measured = 'D', how = 'loop voltage at the onset' /
-&quantity name = 'runaway_log_gain', label = 'logarithm of the avalanche gain', symbol = '\ln G', unit = '1', tokamak = 0.5, 50 /
+&quantity name = 'runaway_log_gain', label = 'logarithm of the avalanche gain', symbol = '\ln G', unit = '1', tokamak = 0.5, 50, stellarator = 0, 14 /
+&quantity name = 'runaway_seed', label = 'share of the electrons that run away in the thermal quench', symbol = 'n_{seed}/n_e', unit = '1',
+    tokamak = 1e-15, 0.01 /
+&quantity name = 'runaway_loss_time', label = 'loss time of relativistic electrons in a stochastic field', symbol = '\tau_{st}', unit = 's',
+    tokamak = 1e-06, 0.1 /
+&quantity name = 'runaway_energy', label = 'mean energy of an avalanche of runaway electrons', symbol = 'W_r', unit = 'MeV', tokamak = 5, 30,
+    stellarator = 1, 30, measured = 'C', how = 'hard X-ray and gamma-ray spectra, synchrotron radiation' /
+&quantity name = 'coil_flux_per_radius', label = 'poloidal flux of the coils at the axis over 2 pi R', symbol = '\chi_0/R', unit = 'T m',
+    stellarator = 0.02, 0.6, measured = 'A', how = 'mutual inductance of the coils and the axis' /
 &relation name = 'thermal_quench_min', target = 'thermal_quench_time', label = 'fast thermal quench, short end', kind = 'power',
     source = 'minor_radius', exponent = 1, coefficient = 8.8e-05, link = 'causal', evidence = 'empirical', accuracy = 'E', configuration = 'tokamak',
     valid = 'lower end of the data, exponent approximate', model = 'EMP', milca = 'milca_jorek', codes = 'JOREK, M3D-C1, NIMROD',
@@ -953,6 +961,50 @@
 &claim supports = 'runaway_avalanche', stance = 'limits', reference = '10.1017/S0022377820001129', read = 'F', kind = 'benchmark', devices = 'SPARC',
     design = 'none', errors = 'none', test = 'none',
     text = 'test electrons in fields of a nonlinear simulation: 79 % of the seed lost, 100 % with a peaked profile, against no losses in the kinetic calculation' /
+&relation name = 'runaway_hot_tail', target = 'runaway_seed', label = 'electrons too fast to cool with the bulk', kind = 'power',
+    source = 'thermal_quench_time', exponent = -3.4, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'both',
+    valid = 'local exponent at 0.2 ms, 5 keV, 3e19 m^-3 and 1 MA m^-2. It is -1.3 at 0.05 ms and -7 at 0.6 ms. All electrons stay confined', model = 'FK',
+    codes = 'CODE, DREAM, GO',
+    limit = 'inputs: duration of the thermal quench is not measured, theory: loss of the seed in the stochastic field', shared = 'runaway', default = T /
+&claim supports = 'runaway_hot_tail', stance = 'supports', reference = '10.1017/S0022377820000793', read = 'F', kind = 'benchmark',
+    devices = 'AUG', points = 11, design = 'none', errors = 'none', test = 'none', independent = F,
+    text = 'kinetic calculation: the whole current runs away below 0.03 ms, nothing above 0.35 ms. The duration was chosen to match the discharges' /
+&claim supports = 'runaway_hot_tail', stance = 'contradicts', reference = '10.1088/1361-6587/ac07b5', read = 'F', kind = 'experiment',
+    devices = 'AUG', points = 4, design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'most or all of the calculated seed has to be lost to reproduce the measured runaway currents' /
+&relation name = 'runaway_loss_stochastic', target = 'runaway_loss_time', label = 'diffusion along stochastic field lines', kind = 'power',
+    source = 'minor_radius', 'safety_factor', 'major_radius', 'field_perturbation', exponent = 2, -1, -1, -2, coefficient = 1.83596e-10, link = 'causal',
+    evidence = 'derived', accuracy = 'E', configuration = 'both',
+    valid = 'field stochastic everywhere, speed of light, orbit width below the size of the perturbation, cylinder. Remaining surfaces and islands stop the loss',
+    model = 'AN', codes = 'DREAM, ASCOT5', limit = 'inputs: amplitude and spectrum of the perturbation are not measured in the plasma',
+    shared = 'runaway', default = T, derivation = 'runaway_loss_stochastic' /
+&claim supports = 'runaway_loss_stochastic', stance = 'supports', reference = '10.1103/PhysRevLett.127.035001', read = 'F', kind = 'benchmark',
+    devices = 'ITER', design = 'none', errors = 'none', test = 'none',
+    text = 'thermal quench with the same coefficient. 0.16 % of the field gives 0.3 ms and removes most of the seed, larger amplitudes cool faster and can raise it' /
+&relation name = 'runaway_energy', target = 'runaway_energy', label = 'energy gained during one e-folding of the avalanche', kind = 'function',
+    source = 'coulomb_logarithm', 'effective_charge', exponent = 1, 0.0833, coefficient = 1.2517, formula = 'm c^2 lnL sqrt(5 + Z)', link = 'causal',
+    evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'field far above the critical one, no losses and no synchrotron radiation, enough flux for several e-foldings. Local power law at charge 1',
+    model = 'AN', codes = 'CODE, DREAM', limit = 'theory: radiation and waves lower it near the critical field', shared = 'runaway', default = T,
+    derivation = 'runaway_energy' /
+&claim supports = 'runaway_energy', stance = 'supports', reference = '10.1017/S002237781700099X', read = 'F', kind = 'review', design = 'none',
+    errors = 'none', test = 'none', text = 'energy lnL/C MeV after one e-folding, C = 2/sqrt(5 + Z) for the rate of Rosenbluth and Putvinski' /
+&claim supports = 'runaway_energy', stance = 'limits', reference = '10.1063/1.859687', read = 'A', kind = 'experiment', devices = 'ATF',
+    design = 'observation', errors = 'none', test = 'none', text = 'torsatron, field ramps without avalanche: mean of a few MeV, largest 12 to 15 MeV' /
+&relation name = 'runaway_coil_quench', target = 'runaway_log_gain', label = 'avalanche during the decay of the coil currents of a stellarator',
+    kind = 'function', source = 'coil_flux_per_radius', 'coulomb_logarithm', 'effective_charge', exponent = 1, -1, -0.0833, coefficient = 239.51,
+    formula = 'e chi_0/(m c R lnL sqrt(5 + Z))', link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'stellarator',
+    valid = 'ionised plasma, field far above the critical one, no net current. Local power law at charge 1. No avalanche for n_20 times quench time in s above 1 in W7-X',
+    model = 'AN', limit = 'theory: neutral gas between discharges has other friction and ionisation, seed unknown', shared = 'runaway',
+    derivation = 'runaway_coil_quench' /
+&claim supports = 'runaway_coil_quench', stance = 'supports', reference = '10.48550/arXiv.2509.15721', read = 'F', kind = 'benchmark',
+    devices = 'W7-X', design = 'none', errors = 'none', test = 'none',
+    text = 'gain of order one in a plasma of W7-X, 1e5 in a reactor at 1e19 m^-3. In the empty vessel up to 1e45 as the upper limit' /
+&claim supports = 'runaway_coil_quench', stance = 'supports', reference = '10.1088/1361-6587/aec325', read = 'F', kind = 'experiment',
+    devices = 'HSX', points = 2, design = 'intervention', errors = 'none', test = 'comparison',
+    text = 'runaway electrons with net current and X-rays during the ramp of the coils to 1 T, absent with a gas puff before' /
+&claim supports = 'runaway_coil_quench', stance = 'supports', reference = '10.1063/1.859687', read = 'A', kind = 'experiment', devices = 'ATF',
+    design = 'observation', errors = 'none', test = 'none', text = 'runaway electrons mainly during field ramps, well confined on vacuum surfaces' /
 
 ! Models: use beyond formal validity
 &model name = 'LIN', label = 'ideal energy, comparison theorems', topic = 'what is proven on ideal stability at low collisionality',
@@ -1190,6 +1242,15 @@
     title = 'Modelling of runaway electron dynamics during argon-induced disruptions in ASDEX Upgrade and JET' /
 &reference doi = '10.1063/1.4886802', short = 'Granetz 2014',
     title = 'An ITPA joint experiment to study runaway electron generation and suppression' /
+&reference doi = '10.1017/S0022377820000793', short = 'Insulander Bjoerk 2020',
+    title = 'Kinetic modelling of runaway electron generation in argon-induced disruptions in ASDEX Upgrade' /
+&reference doi = '10.1103/PhysRevLett.127.035001', short = 'Svenningsson 2021',
+    title = 'Hot-tail runaway seed landscape during the thermal quench in tokamaks' /
+&reference doi = '10.1017/S002237781700099X', short = 'Embreus 2018',
+    title = 'On the relativistic large-angle electron collision operator for runaway avalanches in plasmas' /
+&reference doi = '10.1063/1.859687', short = 'England 1991', title = 'Runaway electron studies in the ATF torsatron' /
+&reference doi = '10.48550/arXiv.2509.15721', short = 'Aleynikov 2025', title = 'Runaway electrons during a coil quench in stellarators' /
+&reference doi = '10.1088/1361-6587/aec325', short = 'Geiger 2026', title = 'The HSX stellarator: history, design, construction and operation' /
 &reference doi = '10.48550/arXiv.2607.29523', short = 'Ekmark 2026', title = 'Runaway Electrons in Stellarators: Unlikely or Unavoidable?' /
 &reference doi = '10.1063/1.3474922', short = 'Strauss 2010', title = 'Wall forces produced during ITER disruptions' /
 &reference doi = '10.1088/1741-4326/ad56a1', short = 'Ramasamy 2024',
