@@ -34,6 +34,7 @@ of the best usual measurement, blank if it is not measured. `how`: the measureme
 | link | `definition`, `constraint` (no direction by itself, such as force balance), `causal`, `correlation` |
 | evidence | `definition`, `proven` (theorem), `derived` (from a model, name the assumption in `valid`), `simulated`, `empirical`, `assumed` |
 | accuracy | relation against reality, one standard deviation: `A` 1 %, `B` 5 %, `C` 20 %, `D` factor 2, `E` factor 10, `?` unknown. Exact definitions: `0` |
+| sigma | measured standard deviation of ln(measured/relation) on cases outside of the fit. Replaces the class in chains |
 | configuration | `both`, `tokamak`, `stellarator` |
 | range_of, range_lo, range_hi | quantity and range in which it was tested. Repeat up to 4 entries as arrays |
 | model | node of `doc/user/model-graph.md`, such as `NEO`, `MHD`, `GK`, `EMP` |

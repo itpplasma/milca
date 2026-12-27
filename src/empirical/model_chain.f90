@@ -146,6 +146,7 @@ contains
                         new%constant = 0
                         if (r%kind /= 'sum') new%constant = log(tables%factor(r))
                         call error_of(r%accuracy, new)
+                        if (r%sigma > 0) new%sigma = r%sigma
                         do k = 1, max_sources
                             if (r%source(k) == '') cycle
                             new%source(k) = add(r%source(k))

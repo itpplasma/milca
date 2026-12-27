@@ -81,6 +81,29 @@ devices, where JET and ASDEX Upgrade each appear once per wall material. `free =
 Rows of one discharge count as independent, which makes the error of the trends inside a device too small. The inputs carry no
 measurement error.
 
+## Stellarators
+
+The database behind ISS95 and ISS04 is not public. Two open papers hold its points as vector graphics, measured time against
+law: [Dinklage et al. 2007](https://doi.org/10.13182/fst07-a1281) with 2202 points of nine devices and [Stroth et al.
+2021](https://doi.org/10.1088/1741-4326/abbc4a) with W7-X and ASDEX Upgrade. They give the error of a law per device, not new
+exponents, because only the product of the inputs is known.
+
+| Device | points | measured/ISS95 | scatter of ln | used for the ISS95 fit |
+|---|---|---|---|---|
+| ATF, CHS, Heliotron E | 545 | 0.70, 0.69, 0.68 | 0.23, 0.17, 0.22 | yes |
+| W7-A, W7-AS | 586 | 1.11, 1.40 | 0.26, 0.32 | yes |
+| Heliotron J | 54 | 0.84 | 0.41 | no |
+| HSX | 539 | 0.73 | 0.37 | no |
+| LHD | 162 | 1.22 | 0.24 | no |
+| TJ-II | 316 | 0.40 | 0.17 | no |
+| W7-X | 109 | 1.17 | 0.07 | no |
+
+- The level varies between the ten devices by 0.37 in \(\ln\tau\). The five devices outside of the fit deviate by 0.45 in the rms,
+  a factor of 1.6. Left-out tokamaks deviate by 0.21.
+- The 20 % quoted for ISS04 hold with a factor fitted to each configuration. Without it W7-X lies 28 % below ISS04.
+- The L-mode of ASDEX Upgrade lies at 1.12 times ISS95, inside the range of the stellarators.
+- HSX plasmas hold fast electrons, and ISS04 left them out of its fit.
+
 ## Program
 
 `scaling_law INPUT` prints the law, the table of left-out devices, published laws on the same rows and predictions. Any table
