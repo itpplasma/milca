@@ -22,6 +22,7 @@ module milca_ideal_flux
         flux_potential_array, flux_coupling_array, flux_hot_form_array
     use milca_ideal_dw, only: dw_intuitive_terms
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot
+    use milca_relaxed_layer, only: relaxed_shell
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
     private
@@ -51,11 +52,14 @@ module milca_ideal_flux
         !> space has the amplitudes of these wall currents as its last unknowns.
         complex(dp), allocatable :: wall_coupling(:, :)
         real(dp), allocatable :: wall_decay(:)
+        !> Cells that are thin relaxed shells between ideal ones, where the field may
+        !> reconnect at conserved helicity (milca_relaxed_layer). Allocated only if present.
+        logical, allocatable :: relaxed(:)
     end type flux_space_t
 
 contains
     subroutine flux_space_init(space, edges, degree, m, n, nfp, ntheta, nzeta, &
-            status, aligned, resistive, viscous, vacuum, wall_coupling, wall_decay)
+            status, aligned, resistive, viscous, vacuum, wall_coupling, wall_decay, relaxed)
         ! D^rho vanishes on the axis and the wall, D^zeta on the axis, D^theta
         ! on the axis unless |m| = 1, as for the cylinder densities. All n must
         ! lie in one mode family, n = n0 mod nfp: the one-period quadrature
@@ -71,6 +75,8 @@ contains
         ! may jump, and vanish on the wall. With vacuum the edge is free: D^rho
         ! and the tangential potential keep their edge values, whose vacuum energy
         ! is this Hermitian matrix, and the edge is free of viscous stress.
+        ! A relaxed cell keeps only the values of D^rho on its two faces. Such cells touch
+        ! neither each other nor the axis, wall or edge.
         type(flux_space_t), intent(out) :: space
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
@@ -78,8 +84,9 @@ contains
         logical, intent(in), optional :: aligned, resistive, viscous
         complex(dp), intent(in), optional :: vacuum(:, :), wall_coupling(:, :)
         real(dp), intent(in), optional :: wall_decay(:)
+        logical, intent(in), optional :: relaxed(:)
         integer :: ne, k, h, at, next
-        logical :: potential, sticky, regular
+        logical :: potential, sticky, regular, inside
         status = 1
         potential = .false.
         if (present(resistive)) potential = resistive
@@ -110,6 +117,11 @@ contains
         if (edges(0) < 0) return
         if (.not. same_real_value(edges(ne), 1.0_dp)) return
         if (any(edges(1:) <= edges(:ne-1))) return
+        if (present(relaxed)) then
+            if (size(relaxed) /= ne .or. potential .or. sticky .or. space%aligned) return
+            if (relaxed(1) .or. relaxed(ne) .or. any(relaxed(2:) .and. relaxed(:ne - 1))) return
+            space%relaxed = relaxed
+        end if
         space%degree = degree; space%nh = size(m); space%nfp = nfp
         space%m = m; space%n = n; space%edges = edges
         space%ntheta = ntheta; space%nzeta = nzeta
@@ -131,10 +143,14 @@ contains
         ! components of one radial basis index are adjacent.
         next = 0
         do k = 1, space%nr
+            inside = .false.
+            if (present(relaxed)) inside = relaxed(min((k - 1)/degree + 1, ne))
             do h = 1, space%nh
+                if (inside .and. modulo(k - 1, degree) /= 0) cycle
                 if (k >= 2 .and. (k < space%nr .or. present(vacuum))) then
                     next = next + 1; space%radial_dof(k, h) = next
                 end if
+                if (inside) cycle
                 regular = k /= 1 .or. abs(m(h)) == 1 .or. edges(0) > 0
                 if (k <= space%nr - merge(2, 1, sticky .and. .not. present(vacuum))) then
                     if (sticky .and. k > 1 .and. modulo(k, degree) == modulo(1, degree)) then
@@ -472,6 +488,12 @@ contains
             logical :: outer
             integer :: dofs(nloc), harm(nloc), comp(nloc), q, a, l, c, k, first, ok
             integer :: ii, jj, ia, ib, dd, base, hh, at, row(4), col(4)
+            if (allocated(space%relaxed)) then
+                if (space%relaxed(e)) then
+                    call shell(e, bad)
+                    return
+                end if
+            end if
             call gauss_legendre_ab(nq, space%edges(e - 1), space%edges(e), xq, wq)
             base = (e - 1)*nloc*nloc
             if (resistive) allocate(fd(24, 24, nd), wd(24, 24, na), &
@@ -573,6 +595,29 @@ contains
                 end do
             end do
         end subroutine element
+
+        subroutine shell(e, bad)
+            integer, intent(in) :: e
+            integer, intent(inout) :: bad
+            complex(dp) :: form(2*space%nh, 2*space%nh)
+            integer :: face(2*space%nh), i, j, at, ok
+            call relaxed_shell(equilibrium, mu, space%edges(e - 1:e), p_, space%m, space%n, &
+                angle, pair, wave, form, ok)
+            bad = bad + ok
+            face = [space%radial_dof((e - 1)*p_ + 1, :), space%radial_dof(e*p_ + 1, :)]
+            ! Local positions of the values of D^rho on the inner and outer face
+            do j = 1, 2*space%nh
+                do i = 1, 2*space%nh
+                    at = (e - 1)*nloc*nloc + (local(j) - 1)*nloc + local(i)
+                    rows(at) = face(i); cols(at) = face(j); kval(at) = wa*form(i, j)
+                end do
+            end do
+        end subroutine shell
+
+        pure integer function local(i)
+            integer, intent(in) :: i
+            local = nb*modulo(i - 1, space%nh) + merge(1, p_ + 1, i <= space%nh)
+        end function local
 
         pure complex(dp) function contract(form, test, trial)
             ! test^H form trial, for the jets of two basis functions.
