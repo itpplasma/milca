@@ -197,6 +197,9 @@ contains
                 end associate
             end associate
         end do
+        if (chain%unsolved > 0) print '(a)', '- In '//number(100*chain%unsolved) &
+            //' % of the samples a quantity reaches zero or changes its sign, for example a rotation that ' &
+            //'reverses. The bands hold for the others.'
         if (size(chain%measured) > 0) print '(a, i0, a, i0, a)', '- ', nint(chain%effective), &
             ' of ', samples, ' samples carry the result after the measurements.'
     end subroutine print_warnings

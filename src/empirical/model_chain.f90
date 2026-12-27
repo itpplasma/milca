@@ -20,6 +20,10 @@ module milca_model_chain
     ! between independence and one common error
     real(dp), parameter :: shared_part = 0.5_dp
 
+    ! Largest share of samples without a solution for which bands are still given: those of 68 %
+    ! exclude 16 % on each side
+    real(dp), parameter :: most_unsolved = 0.16_dp
+
     type :: given_t
         !! Value of a quantity in the unit of the tables. A measured value corrects the relation
         !! for this quantity, any other value replaces it.
@@ -42,8 +46,10 @@ module milca_model_chain
     type :: model_chain_t
         type(node_t), allocatable :: node(:)
         type(given_t), allocatable :: measured(:)
-        real(dp), allocatable :: power(:, :) !! local exponents d ln x_i/d ln x_j at the median
+        real(dp), allocatable :: power(:, :) !! local exponents d ln x_i/d ln x_j without errors
         real(dp) :: effective = 0 !! number of samples that the weighted ones are worth
+        real(dp) :: unsolved = 0
+            !! Share of samples without a solution in positive quantities, such as a reversed flow
         character(:), allocatable :: message !! empty on success
         type(relation_t), allocatable, private :: relation(:)
         real(dp), allocatable, private :: scale(:, :)
@@ -203,10 +209,10 @@ contains
         real(dp), intent(inout) :: x(:)
         real(dp), intent(out) :: power(:, :)
         integer, intent(out) :: status
-        integer, parameter :: most = 60
+        integer, parameter :: most = 30
         ! Accuracy of the logarithms, far below every error of a relation
         real(dp), parameter :: tolerance = 1e-10_dp, longest = 2
-        real(dp) :: a(size(x), size(x)), step(size(x)), f
+        real(dp) :: a(size(x), size(x)), step(size(x))
         integer :: pivot(size(x)), n, i, iteration, info
         interface
             subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
@@ -219,50 +225,82 @@ contains
         n = size(x); status = 1
         do iteration = 1, most
             do i = 1, n
-                call right_side(self, i, x, f, power(i, :), info)
+                call residual(self, i, x, e(i), step(i), power(i, :), info)
                 if (info /= 0) return
-                step(i) = f + e(i) - x(i)
             end do
-            if (maxval(abs(step)) < tolerance) then
-                status = 0
-                return
-            end if
+            if (maxval(abs(step)) < tolerance) exit
             a = -power
-            do i = 1, n
-                a(i, i) = a(i, i) + 1
-            end do
             call dgesv(n, 1, a, n, pivot, step, n, info)
             if (info /= 0 .or. .not. all(ieee_is_finite(step))) return
             x = x + step*min(1.0_dp, longest/maxval(abs(step)))
         end do
+        if (iteration > most) return
+        call exponents(self, x, power)
+        status = 0
     end subroutine chain_solve
 
-    pure subroutine right_side(self, i, x, f, power, status)
+    pure subroutine residual(self, i, x, e, r, slope, status)
+        ! ln f_i(x) + e - x_i and its derivatives. The negative terms of a sum join its result on
+        ! the other side, P = exp(x_i - e) + N, so that both sides stay positive for every x.
         class(model_chain_t), intent(in) :: self
         integer, intent(in) :: i
-        real(dp), intent(in) :: x(:)
-        real(dp), intent(out) :: f, power(:)
+        real(dp), intent(in) :: x(:), e
+        real(dp), intent(out) :: r, slope(:)
         integer, intent(out) :: status
-        real(dp) :: total, part
+        real(dp) :: plus, minus, part, rest(size(x))
         integer :: k, j
-        f = self%node(i)%constant; power = 0; status = 0
+        slope = 0; slope(i) = -1; status = 0
+        r = self%node(i)%constant + e - x(i)
         if (self%node(i)%kind /= NODE_RELATION) return
-        total = 0
+        if (self%relation(i)%kind /= 'sum') then
+            do k = 1, max_sources
+                j = self%node(i)%source(k)
+                if (j == 0) cycle
+                r = r + self%scale(k, i)*x(j); slope(j) = slope(j) + self%scale(k, i)
+            end do
+            return
+        end if
+        minus = exp(x(i) - e); plus = 0
+        rest = 0; rest(i) = minus; slope = 0
         do k = 1, max_sources
             j = self%node(i)%source(k)
             if (j == 0) cycle
-            if (self%relation(i)%kind == 'sum') then
-                part = self%scale(k, i)*exp(x(j))
-                total = total + part; power(j) = power(j) + part
+            part = self%scale(k, i)*exp(x(j))
+            if (part > 0) then
+                plus = plus + part; slope(j) = slope(j) + part
             else
-                f = f + self%scale(k, i)*x(j); power(j) = power(j) + self%scale(k, i)
+                minus = minus - part; rest(j) = rest(j) - part
             end if
         end do
-        if (self%relation(i)%kind /= 'sum') return
-        if (.not. total > 0) status = 1
+        status = merge(0, 1, plus > 0 .and. minus > 0)
         if (status /= 0) return
-        f = log(total); power = power/total
-    end subroutine right_side
+        r = log(plus/minus); slope = slope/plus - rest/minus
+    end subroutine residual
+
+    pure subroutine exponents(self, x, power)
+        ! d ln f_i/dx_j at a solution x
+        class(model_chain_t), intent(in) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: power(:, :)
+        real(dp) :: total
+        integer :: i, k, j
+        power = 0
+        do i = 1, size(x)
+            if (self%node(i)%kind /= NODE_RELATION) cycle
+            total = 0
+            do k = 1, max_sources
+                j = self%node(i)%source(k)
+                if (j == 0) cycle
+                if (self%relation(i)%kind /= 'sum') then
+                    power(i, j) = power(i, j) + self%scale(k, i)
+                else
+                    total = total + self%scale(k, i)*exp(x(j))
+                    power(i, j) = power(i, j) + self%scale(k, i)*exp(x(j))
+                end if
+            end do
+            if (self%relation(i)%kind == 'sum') power(i, :) = power(i, :)/total
+        end do
+    end subroutine exponents
 
     subroutine chain_sample(self, samples, seed)
         !! Medians and bands of all quantities. The error of a relation outside its tested range
@@ -271,12 +309,14 @@ contains
         integer, intent(in) :: samples
         integer(int64), intent(in) :: seed
         real(dp), allocatable :: x(:), e(:), middle(:), draws(:, :), weight(:), logarithm(:)
-        real(dp) :: common(size(self%node)), z, power(size(self%node), size(self%node))
+        real(dp) :: common(size(self%node)), z
+        real(dp), allocatable :: power(:, :)
         type(rng_t) :: random
         type(fortnum_status_t) :: seeded
-        integer :: n, i, s, first, status, failed
+        integer :: n, i, s, first, status, failed, part, step
         n = size(self%node)
         allocate (e(n), source=0.0_dp)
+        allocate (power(n, n))
         middle = self%node%constant
         where (self%node%kind == NODE_RELATION) middle = 0
         call self%solve(e, middle, power, status)
@@ -301,8 +341,15 @@ contains
                 if (first > 0) z = sqrt(shared_part)*common(first) + sqrt(1 - shared_part)*z
                 e(i) = self%node(i)%sigma*z
             end do
-            x = middle
-            call self%solve(e, x, power, status)
+            ! Large errors are switched on in steps where Newton's method fails from the median
+            do part = 1, 8, 7
+                x = middle
+                do step = 1, part
+                    call self%solve(e*step/part, x, power, status)
+                    if (status /= 0) exit
+                end do
+                if (status == 0) exit
+            end do
             logarithm(s) = -huge(1.0_dp)
             draws(:, s) = middle
             if (status /= 0) failed = failed + 1
@@ -313,18 +360,15 @@ contains
                     - log(self%measured(i)%value))/self%measured(i)%sigma)**2/2
             end do
         end do
-        if (failed > samples/100) then
-            self%message = 'more than 1 % of the samples have no solution'
+        self%unsolved = real(failed, dp)/samples
+        if (self%unsolved > most_unsolved) then
+            self%message = 'too many samples have no solution with positive quantities'
             return
         end if
         weight = exp(logarithm - maxval(logarithm)); weight = weight/sum(weight)
         self%effective = 1/sum(weight**2)
         do i = 1, n
             call quantiles(draws(i, :), weight, self%node(i))
-        end do
-        x = log(self%node%middle)
-        do i = 1, n
-            call right_side(self, i, x, z, self%power(i, :), status)
         end do
     end subroutine chain_sample
 

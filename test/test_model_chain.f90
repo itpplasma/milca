@@ -17,6 +17,7 @@ program test_model_chain
     call build()
     call pressure()
     call feedback()
+    call difference()
     call measurement()
     call common_cause()
     call extrapolation()
@@ -49,7 +50,8 @@ contains
         tables%quantity = [quantity('density', 'e20 m^-3'), quantity('temperature', 'keV'), &
             quantity('pressure', 'Pa'), quantity('heating', 'MW'), quantity('power', 'MW'), &
             quantity('alpha', 'kW'), quantity('energy', 'MJ'), quantity('left', '1'), &
-            quantity('right', '1'), quantity('both', '1')]
+            quantity('right', '1'), quantity('both', '1'), &
+            quantity('spin', 'MW'), quantity('brake', 'MW')]
         tables%relation = [ &
             relation('pressure', [character(12) :: 'density', 'temperature'], [1.0_dp, 1.0_dp], 2.0_dp), &
             relation('power', [character(12) :: 'heating', 'alpha'], [1.0_dp, 1.0_dp], 0.0_dp), &
@@ -57,9 +59,11 @@ contains
             relation('energy', ['power'], [0.31_dp], 1.0_dp), &
             relation('left', ['heating'], [0.0_dp], 1.0_dp), &
             relation('right', ['heating'], [0.0_dp], 1.0_dp), &
-            relation('both', [character(12) :: 'left', 'right'], [1.0_dp, 1.0_dp], 1.0_dp)]
+            relation('both', [character(12) :: 'left', 'right'], [1.0_dp, 1.0_dp], 1.0_dp), &
+            relation('spin', [character(12) :: 'heating', 'brake'], [1.0_dp, -1.0_dp], 0.0_dp), &
+            relation('brake', ['spin'], [1.0_dp], 40.0_dp)]
         tables%relation(1)%dimensional = .true.
-        tables%relation(2)%kind = 'sum'
+        tables%relation([2, 8])%kind = 'sum'
         tables%relation(5:6)%accuracy = 'C'; tables%relation(5:6)%shared = 'cause'
         allocate (tables%claim(0), tables%reference(0), tables%model(0), tables%adjustment(0))
         tables%message = ''
@@ -124,6 +128,14 @@ contains
             0.05_dp*0.31_dp*(1 - share)/(1 - 0.62_dp*share), 1e-5_dp)
     end subroutine feedback
 
+    subroutine difference()
+        ! Rotation braked by a torque proportional to itself: w = 5 - 40 w, w = 5/41. Newton starts
+        ! where the brake exceeds the drive.
+        type(model_chain_t) :: chain
+        call run(chain, ['spin'], [given_t('heating', 5.0_dp, 0.0_dp)])
+        call check('difference of torques', chain%node(1)%middle, 5/41.0_dp, 1e-10_dp)
+    end subroutine difference
+
     subroutine measurement()
         ! Two estimates of one logarithm combine by their inverse variances
         type(model_chain_t) :: chain
@@ -159,6 +171,12 @@ contains
     subroutine refusals()
         type(model_chain_t) :: chain
         character(8) :: none(0)
+        call chain%init(tables, 'tokamak', ['pressure'], [given_t('density', 1.0_dp, 0.1_dp)], none)
+        ! 1 - 2 has no positive solution
+        call chain%init(tables, 'tokamak', ['spin'], [given_t('heating', 1.0_dp, 0.0_dp), &
+            given_t('brake', 2.0_dp, 0.0_dp)], none)
+        call chain%sample(10, 1_int64)
+        call check('difference below zero', merge(1.0_dp, 0.0_dp, chain%message == ''), 0.0_dp, 0.0_dp)
         call chain%init(tables, 'tokamak', ['pressure'], [given_t('density', 1.0_dp, 0.1_dp)], none)
         call check('input without value', merge(1.0_dp, 0.0_dp, chain%message == ''), 0.0_dp, 0.0_dp)
         tables%relation(1)%exponent(2) = 2

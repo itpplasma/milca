@@ -1,0 +1,12 @@
+! Braking of a large tokamak, about the size of JET, by an error field
+&case title = 'Rotation of a tokamak with an error field', configuration = 'tokamak', exists = T,
+    targets = 'toroidal_rotation', 'ntv_torque' /
+&given_value name = 'major_radius', value = 3 /
+&given_value name = 'minor_radius', value = 0.95 /
+&given_value name = 'elongation', value = 1.6, error = 0.03 /
+&given_value name = 'triangularity', value = 0.3, error = 0.1 /
+&given_value name = 'magnetic_field', value = 2.5, error = 0.01 /
+&given_value name = 'plasma_current', value = 2, error = 0.01 /
+&given_value name = 'density', value = 4e19, error = 0.05 /
+&given_value name = 'heating_power', value = 15, error = 0.1 /
+&given_value name = 'vacuum_perturbation', value = 1e-4, error = 0.1 /

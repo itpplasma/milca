@@ -1,0 +1,1187 @@
+! Plasma parameters, fusion, radiation, heating, current drive, fast ions, tritium, magnets and plant.
+! Relations of the kind function carry the local power law at the point named in valid. T_e = T_i and singly charged ions unless stated.
+
+! quantities: plasma parameters
+&quantity name = 'debye_length', label = 'electron Debye length', symbol = '\lambda_D', unit = 'm', tokamak = 1e-05, 0.0002, stellarator = 1e-05, 0.0002 /
+&quantity name = 'debye_number', label = 'electrons in a Debye sphere', symbol = 'N_D', unit = '1', tokamak = 1000000.0, 1000000000.0, stellarator = 1000000.0, 1000000000.0 /
+&quantity name = 'electron_plasma_frequency', label = 'electron plasma angular frequency', symbol = '\omega_{pe}', unit = 'rad s^-1', tokamak = 180000000000.0, 1300000000000.0, stellarator = 180000000000.0, 1800000000000.0 /
+&quantity name = 'electron_cyclotron_frequency', label = 'electron cyclotron angular frequency on axis', symbol = '\omega_{ce}', unit = 'rad s^-1', tokamak = 88000000000.0, 2100000000000.0, stellarator = 88000000000.0, 1600000000000.0, measured = 'A', how = 'coil currents, resonance of the heating waves' /
+&quantity name = 'ion_cyclotron_frequency', label = 'ion cyclotron angular frequency on axis', symbol = '\omega_{ci}', unit = 'rad s^-1', tokamak = 16000000.0, 1200000000.0, stellarator = 16000000.0, 860000000.0 /
+&quantity name = 'energy_density', label = 'thermal energy density', symbol = 'w', unit = 'Pa', tokamak = 1500, 1500000.0, stellarator = 1500, 1500000.0, measured = 'C', how = 'profiles' /
+&quantity name = 'pressure_peaking', label = 'central over volume averaged pressure', symbol = 'p_0/\langle p\rangle', unit = '1', tokamak = 1.8, 4, stellarator = 2, 5, measured = 'C', how = 'profiles' /
+&quantity name = 'pressure_profile_factor', label = 'mean square over squared mean of the pressure', symbol = '\langle p^2\rangle/\langle p\rangle^2', unit = '1', tokamak = 1.2, 2.4, stellarator = 1.3, 2.9, measured = 'C', how = 'profiles' /
+&quantity name = 'fuel_fraction', label = 'deuterium and tritium density over electron density', symbol = 'f_{DT}', unit = '1', tokamak = 0.6, 1, stellarator = 0.6, 1, measured = 'C', how = 'effective charge, helium spectroscopy, neutrons' /
+&quantity name = 'impurity_concentration', label = 'impurity density over electron density', symbol = 'c_I', unit = '1', tokamak = 1e-06, 0.05, stellarator = 1e-06, 0.05, measured = 'C', how = 'charge exchange and X-ray spectroscopy' /
+
+! quantities: fusion and burn
+&quantity name = 'fusion_reactivity', label = 'reactivity of D-T in a Maxwellian plasma', symbol = '\langle\sigma v\rangle', unit = 'm^3 s^-1', tokamak = 1e-24, 9e-22, stellarator = 1e-24, 7e-22 /
+&quantity name = 'reactivity_slope', label = 'reactivity over the squared temperature', symbol = '\langle\sigma v\rangle/T^2', unit = 'm^3 s^-1 keV^-2', tokamak = 4e-25, 1.3e-24, stellarator = 4e-25, 1.3e-24 /
+&quantity name = 'fusion_energy', label = 'energy of one D-T reaction', symbol = 'E_{fus}', unit = 'MeV', tokamak = 17.59, 17.59, stellarator = 17.59, 17.59, measured = 'A', how = 'nuclear masses' /
+&quantity name = 'alpha_energy', label = 'birth energy of the alpha particle', symbol = 'E_\alpha', unit = 'MeV', tokamak = 3.5, 3.57, stellarator = 3.5, 3.57, measured = 'A', how = 'spectrometer' /
+&quantity name = 'fusion_power_density', label = 'fusion power per volume', symbol = 'p_{fus}', unit = 'W m^-3', tokamak = 10000, 10000000.0, stellarator = 10000, 10000000.0, measured = 'B', how = 'neutron cameras' /
+&quantity name = 'alpha_power', label = 'fusion power in alpha particles', symbol = 'P_\alpha', unit = 'MW', tokamak = 0, 600, stellarator = 0, 600, measured = 'B', how = 'neutron counters' /
+&quantity name = 'neutron_power', label = 'fusion power in neutrons', symbol = 'P_n', unit = 'MW', tokamak = 0, 2400, stellarator = 0, 2400, measured = 'B', how = 'neutron counters' /
+&quantity name = 'alpha_heating_power', label = 'power that alpha particles deposit in the plasma', symbol = 'P_{\alpha,h}', unit = 'MW', tokamak = 0, 600, stellarator = 0, 600, measured = 'D', how = 'electron temperature after the beams are switched off' /
+&quantity name = 'alpha_confined_fraction', label = 'share of the alpha power that stays in the plasma', symbol = 'f_\alpha', unit = '1', tokamak = 0.9, 1, stellarator = 0.7, 1 /
+&quantity name = 'auxiliary_power', label = 'external heating power absorbed by the plasma', symbol = 'P_{aux}', unit = 'MW', tokamak = 0.5, 150, stellarator = 0.5, 100, measured = 'B', how = 'beam calorimetry, modulation of the power' /
+&quantity name = 'fusion_gain', label = 'fusion power over external heating power', symbol = 'Q', unit = '1', tokamak = 0.01, 50, stellarator = 0.01, 100, measured = 'B', how = 'neutron counters, calorimetry' /
+&quantity name = 'triple_product_required', label = 'density times temperature times confinement time needed for the gain Q', symbol = '(nT\tau_E)_Q', unit = 'm^-3 keV s', tokamak = 1e+20, 8e+21, stellarator = 1e+20, 8e+21 /
+&quantity name = 'lawson_parameter', label = 'density times energy confinement time', symbol = 'n\tau_E', unit = 'm^-3 s', tokamak = 1e+17, 3e+20, stellarator = 1e+17, 4e+20, measured = 'C', how = 'profiles and power balance' /
+&quantity name = 'alpha_power_fraction', label = 'alpha heating over total heating', symbol = 'f_h', unit = '1', tokamak = 0.002, 1, stellarator = 0.002, 1 /
+&quantity name = 'loss_exponent', label = 'exponent of the power loss in the stored energy', symbol = '1/(1-\alpha_P)', unit = '1', tokamak = 2, 3.5, stellarator = 2, 3 /
+&quantity name = 'burn_growth', label = 'growth rate of a thermal excursion times the confinement time', symbol = '\gamma_b\tau_E', unit = '1' /
+
+! quantities: fast ions
+&quantity name = 'fast_ion_speed', label = 'speed of the fast ion', symbol = 'v_f', unit = 'm s^-1', tokamak = 2000000.0, 13500000.0, stellarator = 2000000.0, 13500000.0 /
+&quantity name = 'fast_ion_heat_to_ions', label = 'share of the fast ion power that heats ions', symbol = 'G_i', unit = '1', tokamak = 0.1, 0.9, stellarator = 0.1, 0.9, measured = 'D', how = 'power balance' /
+&quantity name = 'fast_ion_pressure', label = 'pressure of the slowing down fast ions', symbol = 'p_f', unit = 'Pa', tokamak = 50, 200000.0, stellarator = 50, 200000.0, measured = 'D', how = 'fast-ion D-alpha light, neutral particle analysers' /
+&quantity name = 'fast_ion_beta', label = 'beta of the fast ions', symbol = '\beta_f', unit = '1', tokamak = 0.0001, 0.03, stellarator = 0.0001, 0.01, measured = 'D', how = 'stored energy minus thermal energy' /
+&quantity name = 'fast_pressure_ratio', label = 'alpha pressure over thermal pressure', symbol = 'p_\alpha/p', unit = '1', tokamak = 0.001, 0.35, stellarator = 0.001, 0.2 /
+&quantity name = 'alfven_mach', label = 'fast ion speed over Alfven speed', symbol = 'v_f/v_A', unit = '1', tokamak = 0.2, 4, stellarator = 0.2, 3 /
+&quantity name = 'tae_frequency', label = 'frequency of the toroidal Alfven eigenmode', symbol = 'f_{TAE}', unit = 'Hz', tokamak = 30000, 1000000.0, stellarator = 30000, 1000000.0, measured = 'A', how = 'magnetic probes, reflectometry' /
+&quantity name = 'tae_drive', label = 'linear drive of the mode by fast ions over its frequency', symbol = '\gamma_f/\omega', unit = '1', tokamak = 0.0001, 0.1, stellarator = 0.0001, 0.1 /
+&quantity name = 'tae_mode_number', label = 'toroidal number of the most unstable mode', symbol = 'n_{TAE}', unit = '1', tokamak = 2, 40, stellarator = 1, 40, measured = 'A', how = 'magnetic probes' /
+
+! quantities: radiation
+&quantity name = 'bremsstrahlung_power', label = 'bremsstrahlung power', symbol = 'P_{br}', unit = 'MW', tokamak = 0.001, 120, stellarator = 0.001, 150, measured = 'C', how = 'visible continuum, bolometers' /
+&quantity name = 'line_radiation_power', label = 'line and recombination power inside the separatrix', symbol = 'P_{line}', unit = 'MW', tokamak = 0.01, 300, stellarator = 0.01, 300, measured = 'C', how = 'bolometer tomography' /
+&quantity name = 'synchrotron_power', label = 'synchrotron power lost to the wall', symbol = 'P_{syn}', unit = 'MW', tokamak = 0.0001, 60, stellarator = 0.0001, 30 /
+&quantity name = 'core_radiation_power', label = 'radiated power inside the separatrix', symbol = 'P_{rad}', unit = 'MW', tokamak = 0.05, 350, stellarator = 0.05, 350, measured = 'C', how = 'bolometer tomography' /
+&quantity name = 'cooling_factor', label = 'radiated power per electron and impurity ion', symbol = 'L_Z', unit = 'W m^3', tokamak = 1e-35, 1e-30, stellarator = 1e-35, 1e-30, measured = 'D', how = 'bolometers with known impurity density' /
+&quantity name = 'wall_absorption', label = 'one minus the wall reflection of cyclotron waves', symbol = '1-r_w', unit = '1', tokamak = 0.05, 0.5, stellarator = 0.05, 0.5 /
+&quantity name = 'bremsstrahlung_fraction', label = 'bremsstrahlung over alpha power', symbol = 'P_{br}/P_\alpha', unit = '1', tokamak = 0.05, 1, stellarator = 0.05, 1 /
+
+! quantities: heating and current drive
+&quantity name = 'beam_power', label = 'injected neutral beam power', symbol = 'P_b', unit = 'MW', tokamak = 0.5, 40, stellarator = 0.5, 30, measured = 'B', how = 'calorimetry' /
+&quantity name = 'beam_stopping_cross_section', label = 'effective cross section for ionisation of beam atoms', symbol = '\sigma_s', unit = 'm^2', tokamak = 2e-21, 1e-19, stellarator = 2e-21, 1e-19, measured = 'C', how = 'beam emission along the beam' /
+&quantity name = 'beam_penetration', label = 'penetration depth of the beam', symbol = '\lambda_b', unit = 'm', tokamak = 0.1, 10, stellarator = 0.1, 10, measured = 'C', how = 'beam emission along the beam' /
+&quantity name = 'beam_path_length', label = 'path of the beam through the plasma', symbol = 'L_b', unit = 'm', tokamak = 0.5, 12, stellarator = 0.5, 8, measured = 'A', how = 'geometry' /
+&quantity name = 'shine_through', label = 'share of the beam that crosses the plasma', symbol = 'f_{st}', unit = '1', tokamak = 0.0001, 0.6, stellarator = 0.001, 0.6, measured = 'C', how = 'heating of the beam dump' /
+&quantity name = 'beam_tangency_radius', label = 'tangency radius of the beam', symbol = 'R_t', unit = 'm', tokamak = 0.3, 6, stellarator = 0.3, 6, measured = 'A', how = 'geometry' /
+&quantity name = 'beam_particle_source', label = 'fast atoms per time', symbol = 'S_b', unit = 's^-1', tokamak = 1e+19, 3e+21, stellarator = 1e+19, 3e+21 /
+&quantity name = 'current_drive_power', label = 'power used for current drive', symbol = 'P_{CD}', unit = 'MW', tokamak = 0.5, 120, stellarator = 0.5, 10, measured = 'B', how = 'calorimetry' /
+&quantity name = 'current_drive_efficiency', label = 'density times radius times driven current over power', symbol = '\gamma_{CD}', unit = 'e20 A W^-1 m^-2', tokamak = 0.02, 0.5, stellarator = 0.01, 0.2, measured = 'C', how = 'motional Stark effect, loop voltage' /
+&quantity name = 'driven_current', label = 'current driven by beams and waves', symbol = 'I_{CD}', unit = 'MA', tokamak = 0.02, 10, stellarator = 0.001, 0.05, measured = 'C', how = 'motional Stark effect, loop voltage' /
+&quantity name = 'eccd_figure_of_merit', label = 'normalised efficiency of electron cyclotron current drive', symbol = '\zeta_{CD}', unit = '1', tokamak = 0.05, 0.5, stellarator = 0.05, 0.5, measured = 'C', how = 'motional Stark effect' /
+&quantity name = 'cutoff_density', label = 'highest electron density for electron cyclotron heating', symbol = 'n_c', unit = 'm^-3', tokamak = 2.5e+18, 2.8e+21, stellarator = 2.5e+18, 1.6e+21, measured = 'B', how = 'loss of absorption' /
+&quantity name = 'ec_optical_depth', label = 'optical depth of the plasma for electron cyclotron waves', symbol = '\tau_{ec}', unit = '1' /
+&quantity name = 'wall_plug_efficiency', label = 'absorbed heating power over electric power', symbol = '\eta_{wp}', unit = '1', tokamak = 0.2, 0.6, stellarator = 0.2, 0.6, measured = 'B', how = 'electric meters' /
+
+! quantities: ohmic circuit
+&quantity name = 'plasma_resistance', label = 'resistance of the plasma ring', symbol = 'R_p', unit = 'ohm', tokamak = 1e-09, 5e-07, measured = 'C', how = 'loop voltage over current' /
+&quantity name = 'noninductive_current', label = 'bootstrap and driven current', symbol = 'I_{ni}', unit = 'MA', tokamak = 0.05, 15, measured = 'C', how = 'equilibrium with motional Stark effect' /
+&quantity name = 'inductive_current', label = 'current driven by the transformer', symbol = 'I_{ind}', unit = 'MA', tokamak = 0.02, 15, measured = 'C', how = 'loop voltage' /
+&quantity name = 'noninductive_fraction', label = 'share of the current without transformer', symbol = 'f_{ni}', unit = '1', tokamak = 0.1, 1, measured = 'C', how = 'loop voltage' /
+&quantity name = 'loop_voltage', label = 'loop voltage in the flat top', symbol = 'V_{loop}', unit = 'V', tokamak = 0.01, 1, measured = 'B', how = 'flux loops' /
+&quantity name = 'ohmic_power', label = 'ohmic heating power', symbol = 'P_\Omega', unit = 'MW', tokamak = 0.1, 3, measured = 'B', how = 'loop voltage and current' /
+&quantity name = 'plasma_inductance', label = 'self inductance of the plasma ring', symbol = 'L_p', unit = 'H', tokamak = 1e-06, 2e-05, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'inductive_flux', label = 'flux for the magnetic energy of the current', symbol = '\Psi_{ind}', unit = 'Wb', tokamak = 0.1, 250, measured = 'B', how = 'flux loops' /
+&quantity name = 'resistive_flux', label = 'flux lost in the resistance during current rise', symbol = '\Psi_{res}', unit = 'Wb', tokamak = 0.05, 90, measured = 'C', how = 'flux loops' /
+&quantity name = 'flux_swing', label = 'flux that the central solenoid and the vertical field provide', symbol = '\Psi', unit = 'Wb', tokamak = 1, 600, measured = 'A', how = 'coil currents' /
+&quantity name = 'burn_flux', label = 'flux left for the flat top', symbol = '\Psi_b', unit = 'Wb', tokamak = 0.3, 300, measured = 'B', how = 'flux loops' /
+&quantity name = 'flat_top_time', label = 'length of the flat top', symbol = 't_{ft}', unit = 's', tokamak = 0.5, 10000, measured = 'A', how = 'clock' /
+
+! quantities: magnets
+&quantity name = 'coil_current_total', label = 'sum of the toroidal field coil currents times turns', symbol = 'NI', unit = 'MA', tokamak = 1, 400, stellarator = 2, 800, measured = 'A', how = 'current meters' /
+&quantity name = 'coil_peak_field', label = 'highest field at the conductor', symbol = 'B_{max}', unit = 'T', tokamak = 1, 25, stellarator = 1, 25, measured = 'B', how = 'Hall probes, calculation' /
+&quantity name = 'inboard_build', label = 'distance from the plasma to the conductor on the inside', symbol = '\Delta_i', unit = 'm', tokamak = 0.1, 1.8 /
+&quantity name = 'magnetic_pressure', label = 'magnetic pressure at the conductor', symbol = 'B_{max}^2/2\mu_0', unit = 'Pa', tokamak = 400000.0, 250000000.0, stellarator = 400000.0, 250000000.0 /
+&quantity name = 'coil_stress', label = 'peak stress in the coil structure', symbol = '\sigma_c', unit = 'Pa', tokamak = 50000000.0, 1000000000.0, stellarator = 50000000.0, 1000000000.0, measured = 'C', how = 'strain gauges' /
+&quantity name = 'magnet_energy', label = 'energy stored in the coils', symbol = 'W_m', unit = 'MJ', tokamak = 1, 200000.0, stellarator = 10, 200000.0, measured = 'B', how = 'inductance and current' /
+&quantity name = 'structure_mass', label = 'mass of the coil structure', symbol = 'M_s', unit = 'kg', tokamak = 1000, 20000000.0, stellarator = 10000, 20000000.0, measured = 'A', how = 'weight' /
+&quantity name = 'structure_density', label = 'mass density of steel', symbol = '\rho_s', unit = 'kg m^-3', tokamak = 7900, 7900, stellarator = 7900, 7900, measured = 'A', how = 'weight' /
+&quantity name = 'field_gradient_length', label = 'smallest length of the field gradient on the plasma surface', symbol = 'L_{\nabla B}', unit = 'm', stellarator = 0.3, 6 /
+&quantity name = 'coil_harmonic_ratio', label = 'field harmonic at the plasma over that at the coil', symbol = 'b_m(a)/b_m(r_c)', unit = '1', tokamak = 0.0001, 1, stellarator = 0.0001, 1 /
+
+! quantities: neutrons, tritium and plant
+&quantity name = 'neutron_wall_load', label = 'mean neutron power per first wall area', symbol = 'q_n', unit = 'MW m^-2', tokamak = 0.01, 3, stellarator = 0.01, 3, measured = 'B', how = 'neutron cameras' /
+&quantity name = 'neutron_peak_load', label = 'largest neutron power per first wall area', symbol = '\hat q_n', unit = 'MW m^-2', tokamak = 0.01, 4.5, stellarator = 0.01, 4.5 /
+&quantity name = 'wall_damage_rate', label = 'displacements per atom in steel per year of full power', symbol = '\dot d', unit = '1', tokamak = 0.1, 30, stellarator = 0.1, 40 /
+&quantity name = 'tritium_consumption', label = 'burnt tritium mass per time', symbol = '\dot m_T', unit = 'kg s^-1', tokamak = 1e-09, 6e-06, stellarator = 1e-09, 6e-06, measured = 'B', how = 'neutron counters' /
+&quantity name = 'tritium_burnup', label = 'burnt over injected tritium', symbol = 'f_b', unit = '1', tokamak = 0.001, 0.1, stellarator = 0.001, 0.1, measured = 'C', how = 'neutrons and gas balance' /
+&quantity name = 'tritium_residence_time', label = 'mean residence time of a tritium ion with recycling', symbol = '\tau_T^*', unit = 's', tokamak = 0.1, 30, stellarator = 0.1, 30, measured = 'D', how = 'decay after a pulse of tritium' /
+&quantity name = 'fuelling_efficiency', label = 'share of the injected fuel that reaches the core', symbol = '\eta_f', unit = '1', tokamak = 0.05, 0.9, stellarator = 0.05, 0.9, measured = 'D', how = 'rise of the density after pellets' /
+&quantity name = 'tritium_startup_inventory', label = 'tritium needed to start a plant', symbol = 'm_{T,0}', unit = 'kg', tokamak = 0.3, 30, stellarator = 0.3, 30 /
+&quantity name = 'tritium_breeding_ratio', label = 'tritium atoms bred per burnt one', symbol = 'TBR', unit = '1', tokamak = 0.9, 1.3, stellarator = 0.9, 1.3, measured = 'C', how = 'mock-ups with 14 MeV neutrons, no reactor' /
+&quantity name = 'thermal_power', label = 'heat delivered to the power cycle', symbol = 'P_{th}', unit = 'MW', tokamak = 400, 3600, stellarator = 400, 3600 /
+&quantity name = 'gross_electric_power', label = 'electric power of the generator', symbol = 'P_{gr}', unit = 'MW', tokamak = 150, 1500, stellarator = 150, 1500 /
+&quantity name = 'heating_electric_power', label = 'electric power for heating and current drive', symbol = 'P_{he}', unit = 'MW', tokamak = 20, 400, stellarator = 10, 200 /
+&quantity name = 'balance_of_plant_power', label = 'electric power for pumps, cryogenics and buildings', symbol = 'P_{bop}', unit = 'MW', tokamak = 20, 350, stellarator = 20, 350 /
+&quantity name = 'recirculating_power', label = 'electric power used in the plant', symbol = 'P_{rec}', unit = 'MW', tokamak = 40, 600, stellarator = 30, 500 /
+&quantity name = 'net_electric_power', label = 'electric power to the grid', symbol = 'P_{net}', unit = 'MW', tokamak = 0, 1200, stellarator = 0, 1200 /
+&quantity name = 'recirculating_fraction', label = 'used over generated electric power', symbol = 'f_{rec}', unit = '1', tokamak = 0.1, 0.6, stellarator = 0.1, 0.5 /
+&quantity name = 'thermal_efficiency', label = 'gross electric power over heat', symbol = '\eta_{th}', unit = '1', tokamak = 0.31, 0.5, stellarator = 0.31, 0.5 /
+
+! relations: plasma parameters
+&relation name = 'src_debye_length', target = 'debye_length', label = 'screening length of the electrons', kind = 'power',
+    source = 'epsilon0', 'electron_temperature', 'density', 'elementary_charge', exponent = 0.5, 0.5, -0.5, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    valid = 'electron response only. With ions at the same temperature smaller by sqrt(2)',
+    limit = 'nothing: exact at the stated definition', derivation = 'src_debye_length', default = T /
+&relation name = 'src_debye_number', target = 'debye_number', label = 'electrons in a Debye sphere', kind = 'power',
+    source = 'density', 'debye_length', exponent = 1, 3, coefficient = 4.189, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_electron_plasma_frequency', target = 'electron_plasma_frequency', label = 'oscillation of electrons against ions', kind = 'power',
+    source = 'density', 'elementary_charge', 'epsilon0', 'electron_mass', exponent = 0.5, 1, -0.5, -0.5, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', derivation = 'src_electron_plasma_frequency', default = T /
+&relation name = 'src_electron_cyclotron_freq', target = 'electron_cyclotron_frequency', label = 'gyration of electrons', kind = 'power',
+    source = 'elementary_charge', 'magnetic_field', 'electron_mass', exponent = 1, 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    valid = 'without the relativistic mass, 4 percent at 20 keV',
+    limit = 'nothing: exact at the stated definition', derivation = 'src_electron_cyclotron_freq', default = T /
+&relation name = 'src_ion_cyclotron_freq', target = 'ion_cyclotron_frequency', label = 'gyration of singly charged ions', kind = 'power',
+    source = 'elementary_charge', 'magnetic_field', 'ion_mass', 'proton_mass', exponent = 1, 1, -1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_rho_star', target = 'normalized_gyroradius', label = 'ion gyroradius over minor radius', kind = 'power',
+    source = 'ion_gyroradius', 'minor_radius', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_pressure', target = 'pressure', label = 'ideal gas of electrons and ions', kind = 'function',
+    source = 'density', 'electron_temperature', 'ion_temperature', exponent = 1, 0.5, 0.5, coefficient = 2, dimensional = T,
+    formula = 'n (T_e + T_i)',
+    link = 'definition', evidence = 'definition', accuracy = 'B', configuration = 'both', model = 'FORM',
+    valid = 'equal densities of electrons and ions. Local exponents at T_e = T_i',
+    limit = 'inputs: dilution and fast ions are neglected', default = T /
+&relation name = 'src_energy_density', target = 'energy_density', label = 'three degrees of freedom', kind = 'power',
+    source = 'pressure', exponent = 1, coefficient = 1.5, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_stored_energy', target = 'stored_energy', label = 'energy density times volume', kind = 'power',
+    source = 'pressure', 'volume', exponent = 1, 1, coefficient = 1.5, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    valid = 'volume averaged pressure',
+    limit = 'nothing: exact at the stated definition' /
+&relation name = 'src_aspect_ratio', target = 'aspect_ratio', label = 'aspect ratio', kind = 'power',
+    source = 'major_radius', 'minor_radius', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_volume_tokamak', target = 'volume', label = 'ellipse turned around the axis', kind = 'power',
+    source = 'major_radius', 'minor_radius', 'elongation', exponent = 1, 2, 1, coefficient = 19.74, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = 'B', configuration = 'tokamak', model = 'FORM',
+    limit = 'nothing: triangularity lowers it by a few percent', default = T /
+&relation name = 'src_volume_stellarator', target = 'volume', label = 'definition of the effective minor radius', kind = 'power',
+    source = 'major_radius', 'minor_radius', exponent = 1, 2, coefficient = 19.74, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'stellarator', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_surface_tokamak', target = 'surface_area', label = 'surface of the elliptic torus', kind = 'function',
+    source = 'major_radius', 'minor_radius', 'elongation', exponent = 1, 1, 0.743, coefficient = 37.12, dimensional = T,
+    formula = '4 pi^2 R a sqrt((1 + kappa^2)/2)',
+    link = 'definition', evidence = 'derived', accuracy = 'B', configuration = 'tokamak', model = 'FORM',
+    valid = 'local power law at elongation 1.7',
+    limit = 'nothing: geometry of the actual boundary is known', default = T /
+&relation name = 'src_surface_stellarator', target = 'surface_area', label = 'circular torus of the same volume', kind = 'power',
+    source = 'major_radius', 'minor_radius', exponent = 1, 1, coefficient = 39.48, dimensional = T,
+    link = 'definition', evidence = 'derived', accuracy = 'C', configuration = 'stellarator', model = 'FORM',
+    valid = 'lower bound at given volume, bumpy surfaces are larger',
+    limit = 'nothing: geometry of the actual boundary is known', default = T /
+
+! relations: composition and profiles
+&relation name = 'src_fuel_fraction', target = 'fuel_fraction', label = 'dilution by one impurity', kind = 'function',
+    source = 'impurity_charge', 'effective_charge', exponent = 0.229, -0.429, coefficient = 0.7171,
+    formula = '(Z_I - Z_eff)/(Z_I - 1)',
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'TRIV',
+    valid = 'one impurity species, local power law at Z_I = 6 and Z_eff = 1.8',
+    shared = 'composition',
+    limit = 'inputs: several impurities and helium ash, measured effective charge is uncertain by 20 percent', derivation = 'src_fuel_fraction', default = T /
+&relation name = 'src_effective_charge', target = 'effective_charge', label = 'one impurity in hydrogen', kind = 'function',
+    source = 'impurity_concentration', 'impurity_charge', exponent = 0.375, 0.825, coefficient = 1.582,
+    formula = '1 + c_I Z_I (Z_I - 1)',
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'TRIV',
+    valid = 'local power law at 2 percent of carbon',
+    shared = 'composition',
+    limit = 'inputs: sources and transport of impurities are not predicted', default = T /
+&relation name = 'src_profile_factor', target = 'pressure_profile_factor', label = 'gain of a peaked pressure', kind = 'function',
+    source = 'pressure_peaking', exponent = 0.75, coefficient = 0.7859,
+    formula = 'P^2/(2 P - 1) with the peaking P',
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'ZD',
+    valid = 'pressure proportional to (1 - rho^2)^(P-1), local power law at peaking 2.5',
+    shared = 'profiles',
+    limit = 'theory: profile shape is prescribed, not predicted', derivation = 'src_profile_factor', default = T /
+
+! relations: fusion
+&relation name = 'src_reactivity_bosch_hale', target = 'fusion_reactivity', label = 'fit to evaluated cross sections', kind = 'function',
+    source = 'ion_temperature', exponent = 1.94, coefficient = 1.438e-24,
+    formula = 'Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)',
+    link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'both', model = 'NUC',
+    range_of = 'ion_temperature', range_lo = 0.2, range_hi = 100,
+    valid = 'Maxwellian ions. Local power law at 14 keV, within 12 percent of the fit from 10 to 20 keV',
+    milca = 'pp_fusion_export (p-p chain only)',
+    codes = 'PROCESS, TRANSP, ASTRA',
+    shared = 'reactivity',
+    limit = 'experiment: cross sections known to 3 percent. inputs: ion temperature enters with the power 2', default = T /
+&relation name = 'src_reactivity_10kev', target = 'fusion_reactivity', label = 'the same near 10 keV', kind = 'function',
+    source = 'ion_temperature', exponent = 2.52, coefficient = 3.431e-25,
+    formula = 'Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)',
+    link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'both', model = 'NUC',
+    range_of = 'ion_temperature', range_lo = 8, range_hi = 12,
+    shared = 'reactivity',
+    limit = 'inputs: ion temperature' /
+&relation name = 'src_reactivity_20kev', target = 'fusion_reactivity', label = 'the same near 20 keV', kind = 'function',
+    source = 'ion_temperature', exponent = 1.36, coefficient = 7.364e-24,
+    formula = 'Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)',
+    link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'both', model = 'NUC',
+    range_of = 'ion_temperature', range_lo = 17, range_hi = 24,
+    shared = 'reactivity',
+    limit = 'inputs: ion temperature' /
+&relation name = 'src_reactivity_square', target = 'fusion_reactivity', label = 'square law for power balances', kind = 'power',
+    source = 'ion_temperature', exponent = 2, coefficient = 1.1e-24,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'both', model = 'NUC',
+    range_of = 'ion_temperature', range_lo = 8, range_hi = 22,
+    shared = 'reactivity',
+    limit = 'theory: a convenient power, 12 percent low at 14 keV, 13 percent high at 8 keV and 22 percent high at 25 keV' /
+&relation name = 'src_reactivity_slope', target = 'reactivity_slope', label = 'reactivity per squared temperature', kind = 'power',
+    source = 'fusion_reactivity', 'ion_temperature', exponent = 1, -2, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'NUC',
+    valid = 'flat within 12 percent from 9 to 20 keV',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_alpha_energy', target = 'alpha_energy', label = 'share of the alpha particle in the reaction energy', kind = 'power',
+    source = 'fusion_energy', exponent = 1, coefficient = 0.2013, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'NUC',
+    valid = 'reactants at rest. Mass ratio m_n/(m_n + m_alpha), 3.54 MeV. Relativity raises it to 3.56 MeV',
+    limit = 'nothing: exact at the stated definition', derivation = 'src_alpha_energy', default = T /
+&relation name = 'src_fusion_power_density', target = 'fusion_power_density', label = 'reactions per volume times energy', kind = 'power',
+    source = 'density', 'fuel_fraction', 'fusion_reactivity', 'fusion_energy', exponent = 2, 2, 1, 1, coefficient = 0.25, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'NUC',
+    valid = 'equal deuterium and tritium densities, Maxwellian ions, no reactions of beam ions',
+    shared = 'reactivity',
+    limit = 'inputs: temperature squared, density squared and dilution squared', default = T /
+&relation name = 'src_fusion_power_pressure', target = 'fusion_power', label = 'fusion power from pressure, profile and volume', kind = 'power',
+    source = 'reactivity_slope', 'fusion_energy', 'fuel_fraction', 'pressure_profile_factor', 'pressure', 'volume', exponent = 1, 1, 2, 1, 2, 1, coefficient = 0.0625, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'ZD',
+    valid = 'T_e = T_i, volume averaged pressure, reactivity proportional to the squared temperature from 9 to 20 keV, parabolic pressure profile',
+    codes = 'PROCESS, TRANSP, ASTRA, TORAX',
+    contradiction = 'in the JET record of 12.5 MW non-thermal reactions of beam ions dominate',
+    shared = 'pressure',
+    limit = 'inputs: temperature squared, density squared and dilution squared', derivation = 'src_fusion_power_pressure', default = T /
+&relation name = 'src_fusion_power_beta', target = 'fusion_power', label = 'fusion power from beta, field and volume', kind = 'power',
+    source = 'reactivity_slope', 'fusion_energy', 'fuel_fraction', 'pressure_profile_factor', 'beta', 'magnetic_field', 'volume', 'mu0', exponent = 1, 1, 2, 1, 2, 4, 1, -2, coefficient = 0.01562, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'ZD',
+    valid = 'as src_fusion_power_pressure',
+    shared = 'pressure',
+    limit = 'inputs: temperature squared, density squared and dilution squared', derivation = 'src_fusion_power_beta' /
+&relation name = 'src_fusion_power_h_factor', target = 'fusion_power', label = 'EU-DEMO in five turbulence models', kind = 'power',
+    source = 'h98', exponent = 4.6, coefficient = 2527,
+    link = 'correlation', evidence = 'simulated', accuracy = 'D', configuration = 'tokamak', model = 'RPT',
+    range_of = 'h98', range_lo = 0.89, range_hi = 1,
+    valid = 'one design, scatter 25 percent around the fit',
+    contradiction = 'models that all claim validation give 1.6 to 3.0 GW for the same design',
+    shared = 'turbulence',
+    limit = 'theory: turbulence model, five points only' /
+&relation name = 'src_alpha_power', target = 'alpha_power', label = 'alpha share of the fusion power', kind = 'power',
+    source = 'fusion_power', exponent = 1, coefficient = 0.2,
+    link = 'constraint', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'NUC',
+    limit = 'nothing: kinematics', default = T /
+&relation name = 'src_neutron_power', target = 'neutron_power', label = 'neutron share of the fusion power', kind = 'power',
+    source = 'fusion_power', exponent = 1, coefficient = 0.8,
+    link = 'constraint', evidence = 'derived', accuracy = 'A', configuration = 'both', model = 'NUC',
+    limit = 'nothing: kinematics', default = T /
+&relation name = 'src_alpha_heating', target = 'alpha_heating_power', label = 'alpha heating after losses', kind = 'power',
+    source = 'alpha_power', 'alpha_confined_fraction', exponent = 1, 1, coefficient = 1,
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'DK',
+    contradiction = 'no measurement in a plasma dominated by alpha heating exists',
+    shared = 'fast ions',
+    limit = 'experiment: seen in the electrons of TFTR and JET at low gain only', default = T /
+&relation name = 'src_fusion_gain', target = 'fusion_gain', label = 'fusion power over external power', kind = 'power',
+    source = 'fusion_power', 'auxiliary_power', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    valid = 'absorbed power, ohmic power excluded',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_heating_power', target = 'heating_power', label = 'sum of the heat sources', kind = 'sum',
+    source = 'alpha_heating_power', 'auxiliary_power', 'ohmic_power', exponent = 1, 1, 1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'ZD',
+    valid = 'radiation not subtracted',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_heating_power_stell', target = 'heating_power', label = 'sum of the heat sources', kind = 'sum',
+    source = 'alpha_heating_power', 'auxiliary_power', exponent = 1, 1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'stellarator', model = 'ZD',
+    valid = 'radiation not subtracted',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_heating_from_gain', target = 'heating_power', label = 'heating power at given gain', kind = 'function',
+    source = 'fusion_power', 'fusion_gain', exponent = 1, -0.333, coefficient = 0.6458,
+    formula = 'P_fus (1/5 + 1/Q)',
+    link = 'constraint', evidence = 'derived', accuracy = 'A', configuration = 'both', model = 'ZD',
+    valid = 'all alpha particles confined, local power law at Q = 10',
+    limit = 'nothing: power balance' /
+&relation name = 'src_lawson_parameter', target = 'lawson_parameter', label = 'density times confinement time', kind = 'power',
+    source = 'density', 'confinement_time', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_ignition_triple_product', target = 'triple_product_required', label = 'ignition without radiation', kind = 'power',
+    source = 'reactivity_slope', 'alpha_energy', 'fuel_fraction', exponent = -1, -1, -2, coefficient = 12, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'ZD',
+    valid = 'flat profiles, T_e = T_i, 9 to 20 keV. Bremsstrahlung raises it by 6 percent at 15 keV in a pure plasma',
+    shared = 'reactivity',
+    limit = 'inputs: dilution. theory: profiles and radiation', derivation = 'src_ignition_triple_product' /
+&relation name = 'src_triple_product_gain', target = 'triple_product_required', label = 'triple product for the gain Q', kind = 'function',
+    source = 'reactivity_slope', 'alpha_energy', 'fuel_fraction', 'fusion_gain', exponent = -1, -1, -2, 0.3333, coefficient = 3.713, dimensional = T,
+    formula = '12 T^2/(<sigma v> E_alpha f^2 (1 + 5/Q))',
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'ZD',
+    valid = 'as src_ignition_triple_product, local power law at Q = 10',
+    shared = 'reactivity',
+    limit = 'inputs: dilution. theory: profiles and radiation', derivation = 'src_triple_product_gain', default = T /
+
+! relations: burn control
+&relation name = 'src_alpha_power_fraction', target = 'alpha_power_fraction', label = 'alpha share of the heating', kind = 'function',
+    source = 'fusion_gain', exponent = 0.333, coefficient = 0.3097,
+    formula = 'Q/(Q + 5)',
+    link = 'constraint', evidence = 'derived', accuracy = 'A', configuration = 'both', model = 'ZD',
+    valid = 'local power law at Q = 10',
+    limit = 'nothing: power balance', default = T /
+&relation name = 'src_loss_exponent_tokamak', target = 'loss_exponent', label = 'power degradation 0.69 of IPB98(y,2)', kind = 'power',
+    coefficient = 3.226,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', model = 'EMP',
+    shared = 'confinement scaling',
+    limit = 'theory: whether the scaling holds with alpha heating is open', default = T /
+&relation name = 'src_loss_exponent_stellarator', target = 'loss_exponent', label = 'power degradation 0.61 of ISS04', kind = 'power',
+    coefficient = 2.564,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'stellarator', model = 'EMP',
+    shared = 'confinement scaling',
+    limit = 'theory: whether the scaling holds with alpha heating is open', default = T /
+&relation name = 'src_burn_growth', target = 'burn_growth', label = 'thermal stability of the burn at fixed density', kind = 'sum',
+    source = 'alpha_power_fraction', 'loss_exponent', exponent = 2, -1, coefficient = 1,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'ZD',
+    valid = 'reactivity proportional to the squared temperature. At 5 keV the first exponent is 3.6, at 10 keV 2.5, at 20 keV 1.4',
+    shared = 'confinement scaling',
+    limit = 'theory: response of transport to a change of temperature. experiment: no burning plasma', derivation = 'src_burn_growth', default = T /
+
+! relations: fast ions
+&relation name = 'src_fast_ion_speed', target = 'fast_ion_speed', label = 'speed from energy', kind = 'power',
+    source = 'fast_ion_energy', 'fast_ion_mass', 'proton_mass', exponent = 0.5, -0.5, -0.5, coefficient = 1.414, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_heat_to_ions_beam', target = 'fast_ion_heat_to_ions', label = 'ion share for E = 2 E_c, beams', kind = 'function',
+    source = 'fast_ion_energy', 'critical_energy', exponent = -0.529, 0.529, coefficient = 0.8,
+    formula = 'G = (E_c/E) int_0^(E/E_c) dy/(1 + y^1.5)',
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'COLL',
+    valid = 'classical slowing down without losses, local power law at E/E_c = 2',
+    shared = 'collisions',
+    limit = 'experiment: anomalous slowing down and losses with Alfven modes', default = T /
+&relation name = 'src_heat_to_ions_alpha', target = 'fast_ion_heat_to_ions', label = 'ion share for E = 7 E_c, alpha particles', kind = 'function',
+    source = 'fast_ion_energy', 'critical_energy', exponent = -0.786, 0.786, coefficient = 1.103,
+    formula = 'G = (E_c/E) int_0^(E/E_c) dy/(1 + y^1.5)',
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'COLL',
+    valid = 'local power law at E/E_c = 7, alpha particles at 15 keV',
+    shared = 'collisions',
+    limit = 'experiment: anomalous slowing down and losses with Alfven modes' /
+&relation name = 'src_alpha_pressure', target = 'fast_ion_pressure', label = 'pressure of slowing down alpha particles', kind = 'power',
+    source = 'fusion_power_density', 'alpha_energy', 'fusion_energy', 'slowing_down_time', exponent = 1, 1, -1, 1, coefficient = 0.2563, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'COLL',
+    valid = 'isotropic, no losses. Factor 0.77 for drag on ions at 15 keV, 0.83 at 10 keV, 0.71 at 20 keV',
+    codes = 'PROCESS, ASCOT5, NUBEAM',
+    shared = 'fast ions',
+    limit = 'experiment: anomalous slowing down and losses with Alfven modes', derivation = 'src_alpha_pressure', default = T /
+&relation name = 'src_fast_ion_beta', target = 'fast_ion_beta', label = 'fast ion pressure over magnetic pressure', kind = 'power',
+    source = 'fast_ion_pressure', 'mu0', 'magnetic_field', exponent = 1, 1, -2, coefficient = 2, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_alpha_pressure_ratio', target = 'fast_pressure_ratio', label = 'alpha pressure over thermal pressure', kind = 'power',
+    source = 'electron_temperature', 'fuel_fraction', exponent = 2.5, 2, coefficient = 0.0001458,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'ZD',
+    range_of = 'electron_temperature', range_lo = 8, range_hi = 20,
+    valid = 'T_e = T_i, Coulomb logarithm 17, normalised at 15 keV, square law of the reactivity. Saturates near 0.35 above 30 keV',
+    contradiction = 'density profile control and Alfven modes change it, transport codes agree within 15 percent of each other only for classical slowing down',
+    shared = 'fast ions',
+    limit = 'experiment: anomalous slowing down and losses with Alfven modes', derivation = 'src_alpha_pressure_ratio', default = T /
+&relation name = 'src_alfven_mach', target = 'alfven_mach', label = 'speed ratio that decides on the resonance', kind = 'power',
+    source = 'fast_ion_speed', 'alfven_speed', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    valid = 'resonances of the toroidal eigenmode at 1 and 1/3',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_tae_frequency', target = 'tae_frequency', label = 'centre of the toroidal gap', kind = 'power',
+    source = 'alfven_speed', 'safety_factor', 'major_radius', exponent = 1, -1, -1, coefficient = 0.07958, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'tokamak', model = 'MHD',
+    valid = 'large aspect ratio, crossing of the neighbours m and m+1',
+    milca = 'alfven_continuum, alfven_global',
+    codes = 'NOVA, LIGKA, AE3D',
+    shared = 'equilibrium',
+    limit = 'inputs: safety factor and mass density at the position of the mode', derivation = 'src_tae_frequency', default = T /
+&relation name = 'src_tae_frequency_stell', target = 'tae_frequency', label = 'centre of the toroidal gap', kind = 'power',
+    source = 'alfven_speed', 'rotational_transform', 'major_radius', exponent = 1, 1, -1, coefficient = 0.07958, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'stellarator', model = 'MHD',
+    valid = 'toroidal gap only, helical gaps lie higher',
+    milca = 'ideal_alfven_vmec, alfven_continuum',
+    codes = 'AE3D, STELLGAP, CKA',
+    shared = 'equilibrium',
+    limit = 'inputs: transform and mass density at the position of the mode', default = T /
+&relation name = 'src_tae_drive', target = 'tae_drive', label = 'drive by the gradient of the fast ion pressure', kind = 'power',
+    source = 'safety_factor', 'fast_ion_beta', exponent = 2, 1, coefficient = 0,
+    link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'both', model = 'DK',
+    valid = 'thin passing orbits, scaling only',
+    codes = 'NOVA-K, LIGKA, ORB5, GTC, HYMAGYC',
+    contradiction = 'TFTR: stable at a central alpha beta of 0.003 in standard discharges, unstable at 0.0002 with raised central q and weak shear',
+    shared = 'fast ions',
+    limit = 'theory: difference of drive and damping of similar size. inputs: q profile', default = T /
+&relation name = 'src_tae_mode_number', target = 'tae_mode_number', label = 'orbit width equal to mode width', kind = 'power',
+    source = 'minor_radius', 'safety_factor', 'fast_ion_gyroradius', exponent = 1, -2, -1, coefficient = 1,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'DK',
+    valid = 'order of magnitude',
+    shared = 'fast ions',
+    limit = 'theory: order of magnitude of the most unstable mode', default = T /
+&relation name = 'src_alpha_confined_tokamak', target = 'alpha_confined_fraction', label = 'predicted for ITER and SPARC', kind = 'power',
+    coefficient = 0.98,
+    link = 'correlation', evidence = 'simulated', accuracy = 'B', configuration = 'tokamak', model = 'DK',
+    valid = 'toroidal ripple below 0.5 percent, low amplitude of Alfven modes',
+    codes = 'ASCOT5, NUBEAM with RBQ, OFMC, SPIRAL',
+    contradiction = 'above a critical gradient the transport in DIII-D becomes stiff, a small loss in one scenario does not transfer',
+    shared = 'fast ions',
+    limit = 'experiment: no burning plasma. theory: saturation of overlapping modes with turbulence', default = T /
+&relation name = 'src_alpha_confined_stellarator', target = 'alpha_confined_fraction', label = 'optimised reactor designs', kind = 'power',
+    coefficient = 0.95,
+    link = 'correlation', evidence = 'simulated', accuracy = 'C', configuration = 'stellarator', model = 'DK',
+    valid = 'collisional guiding centres, mostly without Alfven modes',
+    milca = 'boozer_orbit_scan, orbit_spectrum',
+    codes = 'SIMPLE, ASCOT5, BEAMS3D',
+    contradiction = 'systems studies assume 0.8, recent optimised designs calculate above 0.985',
+    shared = 'fast ions',
+    limit = 'experiment: no stellarator with alpha particles. inputs: coil ripple and beta', default = T /
+
+! relations: radiation
+&relation name = 'src_bremsstrahlung', target = 'bremsstrahlung_power', label = 'bremsstrahlung of the volume', kind = 'power',
+    source = 'effective_charge', 'density', 'electron_temperature', 'volume', exponent = 1, 2, 0.5, 1, coefficient = 5.34e-43,
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'RX',
+    range_of = 'electron_temperature', range_lo = 1, range_hi = 20,
+    valid = 'nonrelativistic, mean values. Profiles change it by 10 to 30 percent, relativity by 5 to 10 percent at 20 keV',
+    codes = 'PROCESS, ADAS, Aurora',
+    shared = 'composition',
+    limit = 'inputs: effective charge and profiles', default = T /
+&relation name = 'src_bremsstrahlung_fraction', target = 'bremsstrahlung_fraction', label = 'bremsstrahlung over alpha power', kind = 'power',
+    source = 'effective_charge', 'electron_temperature', 'fuel_fraction', exponent = 1, -1.5, -2, coefficient = 3.443,
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'ZD',
+    range_of = 'electron_temperature', range_lo = 8, range_hi = 20,
+    valid = 'flat profiles, T_e = T_i, square law of the reactivity. The exact ratio is 1 at 4.3 keV for a pure plasma',
+    shared = 'composition',
+    limit = 'inputs: composition', default = T /
+&relation name = 'src_line_radiation', target = 'line_radiation_power', label = 'impurity radiation', kind = 'power',
+    source = 'density', 'impurity_concentration', 'cooling_factor', 'volume', exponent = 2, 1, 1, 1, coefficient = 1, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'RX',
+    valid = 'coronal equilibrium, bremsstrahlung contained in the cooling factor must not be counted twice',
+    codes = 'ADAS, Aurora, STRAHL, PROCESS',
+    contradiction = 'for tungsten the number of electron configurations changes the calculated power by up to a factor of 2',
+    shared = 'composition',
+    limit = 'inputs: impurity density profile. theory: transport against ionisation equilibrium', default = T /
+&relation name = 'src_synchrotron', target = 'synchrotron_power', label = 'fit to transport of cyclotron waves', kind = 'function',
+    source = 'major_radius', 'minor_radius', 'elongation', 'magnetic_field', 'density', 'electron_temperature', 'wall_absorption', exponent = 0.841, 1.59, 0.79, 2.57, 0.427, 2.5, 0.573, coefficient = 5.545e-14,
+    formula = 'Albajar fit with the wall correction of Fidone',
+    link = 'causal', evidence = 'simulated', accuracy = 'C', configuration = 'tokamak', model = 'RX',
+    range_of = 'electron_temperature', 'elongation', range_lo = 5, 1, range_hi = 50, 2.5,
+    valid = 'local power law for a plant with R = 9 m, B = 5.9 T, mean T_e = 13 keV, central over mean temperature 2',
+    codes = 'PROCESS, EXACTEC, CYTRAN',
+    shared = 'wall reflection',
+    limit = 'inputs: wall reflection is poorly known. experiment: no reactor plasma', default = T /
+&relation name = 'src_synchrotron_stell', target = 'synchrotron_power', label = 'tokamak fit used for a stellarator', kind = 'function',
+    source = 'major_radius', 'minor_radius', 'magnetic_field', 'density', 'electron_temperature', 'wall_absorption', exponent = 0.997, 1.4, 2.6, 0.402, 2.16, 0.598, coefficient = 2.965e-13,
+    formula = 'Albajar fit with the wall correction of Fidone',
+    link = 'causal', evidence = 'assumed', accuracy = 'D', configuration = 'stellarator', model = 'RX',
+    valid = 'local power law for R = 18 m, B = 6 T, mean T_e = 7 keV, elongation 1',
+    codes = 'PROCESS',
+    shared = 'wall reflection',
+    limit = 'theory: field and surface of a stellarator are not in the fit. inputs: wall reflection', default = T /
+&relation name = 'src_core_radiation', target = 'core_radiation_power', label = 'sum of the losses by radiation', kind = 'sum',
+    source = 'bremsstrahlung_power', 'line_radiation_power', 'synchrotron_power', exponent = 1, 1, 1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'RX',
+    limit = 'nothing: exact at the stated definition', default = T /
+
+! relations: neutral beams
+&relation name = 'src_beam_cross_section', target = 'beam_stopping_cross_section', label = 'ionisation of fast hydrogen atoms', kind = 'power',
+    source = 'fast_ion_energy', 'fast_ion_mass', exponent = -1, 1, coefficient = 1.8e-18,
+    link = 'causal', evidence = 'empirical', accuracy = 'D', configuration = 'both', model = 'FORM',
+    range_of = 'fast_ion_energy', range_lo = 80, range_hi = 1000,
+    valid = 'above 40 keV per nucleon, ground state only',
+    codes = 'BEAMS3D, NUBEAM, OFMC, FIDASIM',
+    contradiction = 'calculations without excited states miss a large part of the stopping at high density',
+    shared = 'atomic data',
+    limit = 'theory: excited states raise it by up to a factor of 2 at 1 MeV and high density', default = T /
+&relation name = 'src_beam_penetration', target = 'beam_penetration', label = 'mean free path of the beam', kind = 'power',
+    source = 'density', 'beam_stopping_cross_section', exponent = -1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_shine_through', target = 'shine_through', label = 'attenuation along the beam', kind = 'function',
+    source = 'density', 'beam_stopping_cross_section', 'beam_path_length', exponent = -3, -3, -3, coefficient = 1.344, dimensional = T,
+    formula = 'exp(-n sigma L)',
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'FORM',
+    valid = 'local power law at the optical thickness 3, where exponent and thickness are equal',
+    codes = 'BEAMS3D, NUBEAM, BBNBI',
+    shared = 'atomic data',
+    limit = 'inputs: density profile. experiment: beam dump heating is hard to calibrate', derivation = 'src_shine_through', default = T /
+&relation name = 'src_beam_torque', target = 'beam_torque', label = 'momentum of the beam', kind = 'power',
+    source = 'beam_power', 'beam_tangency_radius', 'fast_ion_mass', 'proton_mass', 'fast_ion_energy', exponent = 1, 1, 0.5, 0.5, -0.5, coefficient = 1.414, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'FORM',
+    valid = 'beam fully absorbed in the midplane. A stellarator without symmetry damps the flow',
+    codes = 'NUBEAM, ASCOT5, OFMC',
+    shared = 'fast ions',
+    limit = 'experiment: loss of beam ions, share of half and third energy', derivation = 'src_beam_torque', default = T /
+&relation name = 'src_beam_particle_source', target = 'beam_particle_source', label = 'atoms per time', kind = 'power',
+    source = 'beam_power', 'fast_ion_energy', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    valid = 'one energy component. Half and third energy raise it',
+    limit = 'nothing: exact at the stated definition', default = T /
+
+! relations: current drive
+&relation name = 'src_driven_current', target = 'driven_current', label = 'current from the normalised efficiency', kind = 'power',
+    source = 'current_drive_efficiency', 'current_drive_power', 'density', 'major_radius', exponent = 1, 1, -1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_nbcd_efficiency', target = 'current_drive_efficiency', label = 'beam current drive with central electron temperature', kind = 'power',
+    source = 'electron_temperature', exponent = 1, coefficient = 0.011,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', model = 'COLL',
+    range_of = 'electron_temperature', range_lo = 2, range_hi = 13,
+    valid = 'negative ion beams of 360 keV, temperature on axis. Saturates when the energy falls below twice the critical one',
+    codes = 'ACCOME, OFMC, NUBEAM, ASCOT5',
+    shared = 'fast ions',
+    limit = 'experiment: loss of beam ions with modes. inputs: effective charge' /
+&relation name = 'src_eccd_efficiency', target = 'current_drive_efficiency', label = 'electron cyclotron current drive', kind = 'power',
+    source = 'eccd_figure_of_merit', 'epsilon0', 'electron_temperature', 'elementary_charge', exponent = 1, 2, 1, -3, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'COLL',
+    valid = 'definition of the figure of merit with the local temperature',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_eccd_figure_of_merit', target = 'eccd_figure_of_merit', label = 'effective charge at central deposition', kind = 'function',
+    source = 'effective_charge', exponent = -0.5, coefficient = 0.3055,
+    formula = '0.18 * 4.8/(2 + Z_eff)',
+    link = 'causal', evidence = 'simulated', accuracy = 'C', configuration = 'both', model = 'COLL',
+    valid = 'ray tracing for reactors, local power law at Z_eff = 2. Off axis lower by trapping',
+    codes = 'TRAVIS, GRAY, TORBEAM, TORAY, CQL3D',
+    contradiction = 'first DIII-D data lay well above the collisionless theory near half radius, later data agree with the Fokker-Planck model with electric field',
+    shared = 'collisions',
+    limit = 'inputs: effective charge, trapped particles off axis', default = T /
+&relation name = 'src_iccd_efficiency', target = 'current_drive_efficiency', label = 'ion cyclotron current drive', kind = 'function',
+    source = 'electron_temperature', 'effective_charge', exponent = 1, -0.5, coefficient = 0.02227,
+    formula = '0.063 T_e/(2 + Z_eff)',
+    link = 'correlation', evidence = 'assumed', accuracy = 'D', configuration = 'tokamak', model = 'COLL',
+    valid = 'design guideline of 1989, density weighted temperature, local power law at Z_eff = 2',
+    codes = 'PROCESS, TORIC',
+    limit = 'experiment: coupling and parasitic absorption' /
+&relation name = 'src_lhcd_efficiency', target = 'current_drive_efficiency', label = 'lower hybrid current drive', kind = 'function',
+    source = 'electron_temperature', exponent = 0.77, coefficient = 0.03043,
+    formula = 'Ehst fit: T_e^0.77 (0.034 + 0.196 beta) g(Z_eff)',
+    link = 'correlation', evidence = 'assumed', accuracy = 'D', configuration = 'tokamak', model = 'COLL',
+    valid = 'Z_eff = 2, beta small against 0.17',
+    codes = 'PROCESS, LUKE, GENRAY, CQL3D',
+    contradiction = 'driven current collapses at high density in several tokamaks',
+    limit = 'theory: spectral gap. experiment: loss of the current above a density threshold' /
+&relation name = 'src_cutoff_o1', target = 'cutoff_density', label = 'ordinary mode at the first harmonic', kind = 'power',
+    source = 'epsilon0', 'magnetic_field', 'electron_mass', exponent = 1, 2, -1, coefficient = 1, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'A', configuration = 'both', model = 'FORM',
+    valid = 'cold plasma, resonance on axis',
+    codes = 'TRAVIS, GRAY, TORBEAM',
+    limit = 'nothing: cold plasma theory. Refraction lowers the usable density by 10 to 20 percent', derivation = 'src_cutoff_o1', default = T /
+&relation name = 'src_cutoff_x2', target = 'cutoff_density', label = 'extraordinary mode at the second harmonic', kind = 'power',
+    source = 'epsilon0', 'magnetic_field', 'electron_mass', exponent = 1, 2, -1, coefficient = 2, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'A', configuration = 'both', model = 'FORM',
+    valid = 'perpendicular propagation, 1.2e20 m^-3 at 2.5 T',
+    codes = 'TRAVIS, GRAY, TORBEAM',
+    limit = 'nothing: cold plasma theory. Refraction lowers the usable density by 10 to 20 percent', derivation = 'src_cutoff_x2' /
+&relation name = 'src_cutoff_o2', target = 'cutoff_density', label = 'ordinary mode at the second harmonic', kind = 'power',
+    source = 'epsilon0', 'magnetic_field', 'electron_mass', exponent = 1, 2, -1, coefficient = 4, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'A', configuration = 'both', model = 'FORM',
+    valid = '2.4e20 m^-3 at 2.5 T',
+    codes = 'TRAVIS, GRAY, TORBEAM',
+    limit = 'inputs: electron temperature must exceed about 3 keV for absorption', derivation = 'src_cutoff_o2' /
+&relation name = 'src_optical_depth_x2', target = 'ec_optical_depth', label = 'absorption of the X2 and O1 modes', kind = 'power',
+    source = 'density', 'electron_temperature', 'major_radius', 'magnetic_field', exponent = 1, 1, 1, -1, coefficient = 0,
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'FK',
+    valid = 'perpendicular or oblique incidence, scaling only',
+    codes = 'TRAVIS, GRAY, TORBEAM',
+    limit = 'nothing: linear absorption is well tested. theory: quasilinear flattening at high power density', default = T /
+&relation name = 'src_optical_depth_o2', target = 'ec_optical_depth', label = 'absorption of the O2 mode', kind = 'power',
+    source = 'density', 'electron_temperature', 'major_radius', 'magnetic_field', exponent = 1, 2, 1, -1, coefficient = 0,
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'FK',
+    valid = 'scaling only',
+    codes = 'TRAVIS, GRAY, TORBEAM',
+    limit = 'inputs: electron temperature' /
+
+! relations: ohmic circuit
+&relation name = 'src_plasma_resistance', target = 'plasma_resistance', label = 'uniform ring', kind = 'power',
+    source = 'resistivity', 'major_radius', 'minor_radius', 'elongation', exponent = 1, 1, -2, -1, coefficient = 2, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', model = 'CIR',
+    valid = 'uniform resistivity. A peaked temperature lowers the resistance',
+    milca = 'current_diffusion',
+    shared = 'resistivity',
+    limit = 'inputs: temperature and effective charge profiles', derivation = 'src_plasma_resistance', default = T /
+&relation name = 'src_plasma_resistance_fit', target = 'plasma_resistance', label = 'design guideline with trapped electrons', kind = 'power',
+    source = 'effective_charge', 'major_radius', 'elongation', 'minor_radius', 'electron_temperature', exponent = 1, 1, -1, -2, -1.5, coefficient = 1.659e-07,
+    link = 'causal', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', model = 'NEO',
+    range_of = 'aspect_ratio', range_lo = 2.5, range_hi = 4,
+    valid = 'parabolic profiles. Factor 4.3 - 0.6 A for trapped electrons taken at A = 3.1',
+    codes = 'PROCESS',
+    contradiction = 'EU-DEMO studies multiply it by 0.66 to match a transport code',
+    shared = 'resistivity',
+    limit = 'inputs: density weighted temperature, effective charge' /
+&relation name = 'src_noninductive_current', target = 'noninductive_current', label = 'bootstrap plus driven current', kind = 'sum',
+    source = 'bootstrap_current', 'driven_current', exponent = 1, 1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'CIR',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_inductive_current', target = 'inductive_current', label = 'rest of the plasma current', kind = 'sum',
+    source = 'plasma_current', 'noninductive_current', exponent = 1, -1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'CIR',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_noninductive_fraction', target = 'noninductive_fraction', label = 'share without transformer', kind = 'power',
+    source = 'noninductive_current', 'plasma_current', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'CIR',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_loop_voltage', target = 'loop_voltage', label = 'Ohm law of the ring in the flat top', kind = 'power',
+    source = 'plasma_resistance', 'inductive_current', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'A', configuration = 'tokamak', model = 'CIR',
+    valid = 'relaxed current profile',
+    milca = 'current_diffusion',
+    shared = 'resistivity',
+    limit = 'nothing: Ohm law. inputs: resistance and bootstrap current', default = T /
+&relation name = 'src_ohmic_power', target = 'ohmic_power', label = 'power from the transformer', kind = 'power',
+    source = 'loop_voltage', 'plasma_current', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = '0', configuration = 'tokamak', model = 'CIR',
+    valid = 'steady magnetic energy',
+    limit = 'nothing: energy balance of the ring', default = T /
+&relation name = 'src_plasma_inductance', target = 'plasma_inductance', label = 'circular ring', kind = 'function',
+    source = 'mu0', 'major_radius', 'aspect_ratio', 'internal_inductance', exponent = 1, 1, 0.611, 0.26, coefficient = 0.8548, dimensional = T,
+    formula = 'mu0 R (ln(8 A) - 2 + l_i/2)',
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', model = 'CIR',
+    valid = 'circular section, local power law at A = 3.1 and l_i = 0.85. Elongation lowers it by 10 to 20 percent',
+    codes = 'FreeGS, CREATE, TokaMaker',
+    limit = 'nothing: equilibrium codes give it exactly', default = T /
+&relation name = 'src_inductive_flux', target = 'inductive_flux', label = 'flux for the magnetic energy', kind = 'power',
+    source = 'plasma_inductance', 'plasma_current', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'CIR',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_resistive_flux', target = 'resistive_flux', label = 'Ejima scaling of the current rise', kind = 'power',
+    source = 'mu0', 'major_radius', 'plasma_current', exponent = 1, 1, 1, coefficient = 0.4, dimensional = T,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', model = 'EMP',
+    range_of = 'major_radius', 'plasma_current', range_lo = 1.4, 0.3, range_hi = 1.5, 2,
+    valid = 'coefficient 0.4 to 0.5 in ohmic plasmas, lower with early heating',
+    codes = 'PROCESS, METIS, ASTRA',
+    contradiction = 'EU-DEMO studies assume 0.2',
+    shared = 'resistivity',
+    limit = 'experiment: depends on heating and speed of the rise', default = T /
+&relation name = 'src_burn_flux', target = 'burn_flux', label = 'flux left after the rise', kind = 'sum',
+    source = 'flux_swing', 'inductive_flux', 'resistive_flux', exponent = 1, -1, -1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'CIR',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_flat_top_time', target = 'flat_top_time', label = 'duration of the inductive flat top', kind = 'power',
+    source = 'burn_flux', 'loop_voltage', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'A', configuration = 'tokamak', model = 'CIR',
+    valid = 'flux limit only, not heat or neutrons',
+    shared = 'resistivity',
+    limit = 'inputs: difference of large fluxes over a small voltage', default = T /
+
+! relations: magnets
+&relation name = 'src_coil_current', target = 'coil_current_total', label = 'Ampere law around the axis', kind = 'power',
+    source = 'mu0', 'major_radius', 'magnetic_field', exponent = -1, 1, 1, coefficient = 6.283, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = '0', configuration = 'tokamak', model = 'CIR',
+    valid = 'vacuum field',
+    limit = 'nothing: exact without plasma', derivation = 'src_coil_current', default = T /
+&relation name = 'src_coil_current_stell', target = 'coil_current_total', label = 'Ampere law, winding axis', kind = 'power',
+    source = 'mu0', 'major_radius', 'magnetic_field', exponent = -1, 1, 1, coefficient = 6.723, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'B', configuration = 'stellarator', model = 'CIR',
+    valid = '1.07 for the axis excursion and the mean over the axis in three Helias designs',
+    limit = 'nothing: exact for the integral along the axis', default = T /
+&relation name = 'src_coil_peak_field', target = 'coil_peak_field', label = 'decay with 1/R from the inner leg', kind = 'function',
+    source = 'magnetic_field', 'major_radius', 'minor_radius', 'inboard_build', exponent = 1, -1.21, 0.714, 0.5, coefficient = 10.38,
+    formula = 'B R/(R - a - Delta_i)',
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'tokamak', model = 'CIR',
+    valid = 'local power law at ITER size, 11.8 T for 5.3 T on axis',
+    codes = 'PROCESS, SIMSOPT',
+    shared = 'radial build',
+    limit = 'nothing: field calculation. Discrete coils add 5 to 10 percent', derivation = 'src_coil_peak_field', default = T /
+&relation name = 'src_coil_peak_field_stell', target = 'coil_peak_field', label = 'modular coils of reactor designs', kind = 'power',
+    source = 'magnetic_field', exponent = 1, coefficient = 2.47,
+    link = 'correlation', evidence = 'simulated', accuracy = 'C', configuration = 'stellarator', model = 'CIR',
+    range_of = 'magnetic_field', range_lo = 4.9, range_hi = 9,
+    valid = 'seven designs with W7-X, Helias and quasi-isodynamic coils, ratio 2.05 to 2.73',
+    milca = 'coil_box_vacuum',
+    codes = 'PROCESS, SIMSOPT, MAKEGRID',
+    shared = 'radial build',
+    limit = 'inputs: coil shape and winding pack size', default = T /
+&relation name = 'src_magnetic_pressure', target = 'magnetic_pressure', label = 'energy density of the field', kind = 'power',
+    source = 'coil_peak_field', 'mu0', exponent = 2, -1, coefficient = 0.5, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'CIR',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_coil_stress', target = 'coil_stress', label = 'stress of existing and designed coils', kind = 'power',
+    source = 'magnetic_pressure', exponent = 1, coefficient = 7.5, dimensional = T,
+    link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'both', model = 'EMP',
+    range_of = 'coil_peak_field', range_lo = 13, range_hi = 20,
+    valid = 'two points: 1 GPa at 20 T for a test coil and 650 MPa for a Helias plant with 13.5 T at the conductor assumed',
+    shared = 'radial build',
+    limit = 'inputs: share of steel and shape of the support. theory: finite elements for each design', default = T /
+&relation name = 'src_magnet_energy_tokamak', target = 'magnet_energy', label = 'field energy in units of the plasma volume', kind = 'power',
+    source = 'magnetic_field', 'volume', 'mu0', exponent = 2, 1, -1, coefficient = 2.5, dimensional = T,
+    link = 'correlation', evidence = 'simulated', accuracy = 'C', configuration = 'tokamak', model = 'EMP',
+    range_of = 'magnetic_field', range_lo = 4.1, range_hi = 4.6,
+    valid = 'three EU-DEMO design points, 5.0 times B^2 V/(2 mu0) within 3 percent. More in devices with a large blanket relative to the plasma',
+    limit = 'nothing: field calculation for a given design', default = T /
+&relation name = 'src_magnet_energy_stell', target = 'magnet_energy', label = 'field energy in units of the plasma volume', kind = 'power',
+    source = 'magnetic_field', 'volume', 'mu0', exponent = 2, 1, -1, coefficient = 3.26, dimensional = T,
+    link = 'correlation', evidence = 'simulated', accuracy = 'C', configuration = 'stellarator', model = 'EMP',
+    range_of = 'magnetic_field', range_lo = 5.4, range_hi = 7.1,
+    valid = 'three Helias designs, 5.9 to 7.2 times B^2 V/(2 mu0)',
+    limit = 'nothing: field calculation for a given design', default = T /
+&relation name = 'src_structure_mass', target = 'structure_mass', label = 'virial theorem, lower bound', kind = 'power',
+    source = 'structure_density', 'magnet_energy', 'coil_stress', exponent = 1, 1, -1, coefficient = 1, dimensional = T,
+    link = 'constraint', evidence = 'proven', accuracy = 'E', configuration = 'both', model = 'CIR',
+    valid = 'lower bound for a structure in tension at uniform stress',
+    contradiction = 'the coils and structure of a 150 GJ Helias design weigh 12 times the bound at 650 MPa',
+    limit = 'theory: only a bound, real structures weigh several times more', default = T /
+&relation name = 'src_coil_distance', target = 'coil_distance', label = 'field gradient on the plasma surface', kind = 'power',
+    source = 'field_gradient_length', exponent = 1, coefficient = 0,
+    link = 'correlation', evidence = 'simulated', accuracy = 'C', configuration = 'stellarator', model = 'CIR',
+    valid = 'more than 40 configurations at equal minor radius, squared correlation 0.94, line with an intercept',
+    milca = 'coil_modes',
+    codes = 'REGCOIL, SIMSOPT, ONSET',
+    shared = 'coil complexity',
+    limit = 'theory: scaling only, slope depends on the allowed coil complexity and field error', default = T /
+&relation name = 'src_coil_harmonic_decay', target = 'coil_harmonic_ratio', label = 'decay of a field harmonic from coil to plasma', kind = 'function',
+    source = 'minor_radius', 'coil_distance', exponent = 2.1, -2.1, coefficient = 0.03332,
+    formula = '(a/(a + d))^(m-1)',
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'CIR',
+    valid = 'local power law for m = 6, a = 1.8 m, d = 1.3 m. The exponents grow with m - 1',
+    milca = 'coil_modes',
+    codes = 'SIMSOPT, REGCOIL',
+    shared = 'coil complexity',
+    limit = 'theory: cylinder, bent coils mix the harmonics', derivation = 'src_coil_harmonic_decay', default = T /
+&relation name = 'src_reactor_radius_field', target = 'major_radius', label = 'stellarator with fixed fusion power and gain', kind = 'power',
+    source = 'magnetic_field', exponent = -1.377, coefficient = 225,
+    link = 'constraint', evidence = 'derived', accuracy = 'D', configuration = 'stellarator', model = 'ZD',
+    range_of = 'magnetic_field', range_lo = 5, range_hi = 9,
+    valid = 'reactors only: about 3 GW, aspect ratio 9 to 10, ISS04 with fixed shape and temperature. Coefficient from R = 18 m at 5 T and 12.7 m at 9 T, 27 percent apart',
+    shared = 'confinement scaling',
+    limit = 'theory: confinement scaling far outside its data', derivation = 'src_reactor_radius_field' /
+
+! relations: neutrons, tritium and plant
+&relation name = 'src_neutron_wall_load', target = 'neutron_wall_load', label = 'neutron power over plasma surface', kind = 'power',
+    source = 'neutron_power', 'surface_area', exponent = 1, -1, coefficient = 0.85, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'tokamak', model = 'ZD',
+    valid = 'factor 0.85 for a wall 10 to 15 percent larger than the plasma',
+    limit = 'nothing: geometry of the wall', default = T /
+&relation name = 'src_neutron_wall_load_stell', target = 'neutron_wall_load', label = 'neutron power over plasma surface', kind = 'power',
+    source = 'neutron_power', 'surface_area', exponent = 1, -1, coefficient = 0.69, dimensional = T,
+    link = 'causal', evidence = 'simulated', accuracy = 'B', configuration = 'stellarator', model = 'ZD',
+    valid = 'surface 4 pi^2 R a. Ratio 0.67 to 0.74 in three Helias designs',
+    codes = 'PROCESS, OpenMC',
+    limit = 'nothing: geometry of the wall', default = T /
+&relation name = 'src_neutron_peak_load', target = 'neutron_peak_load', label = 'peaking of the wall load', kind = 'power',
+    source = 'neutron_wall_load', exponent = 1, coefficient = 1.56, dimensional = T,
+    link = 'correlation', evidence = 'simulated', accuracy = 'C', configuration = 'stellarator', model = 'ZD',
+    valid = 'three Helias designs, 1.53 to 1.59',
+    codes = 'PROCESS, OpenMC, MCNP',
+    limit = 'nothing: transport calculation for a given wall', default = T /
+&relation name = 'src_neutron_peak_load_tok', target = 'neutron_peak_load', label = 'peaking of the wall load', kind = 'power',
+    source = 'neutron_wall_load', exponent = 1, coefficient = 1.4, dimensional = T,
+    link = 'correlation', evidence = 'assumed', accuracy = 'C', configuration = 'tokamak', model = 'ZD',
+    codes = 'OpenMC, MCNP',
+    limit = 'nothing: transport calculation for a given wall', default = T /
+&relation name = 'src_wall_damage', target = 'wall_damage_rate', label = 'damage of steel by neutrons', kind = 'power',
+    source = 'neutron_wall_load', exponent = 1, coefficient = 10,
+    link = 'causal', evidence = 'simulated', accuracy = 'C', configuration = 'both', model = 'NUC',
+    valid = 'per year of full power at the first wall',
+    codes = 'MCNP, OpenMC, FISPACT',
+    limit = 'experiment: no source of 14 MeV neutrons at high fluence', default = T /
+&relation name = 'src_tritium_consumption', target = 'tritium_consumption', label = 'one triton per reaction', kind = 'power',
+    source = 'fusion_power', 'fusion_energy', 'proton_mass', exponent = 1, -1, 1, coefficient = 2.994, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = '0', configuration = 'both', model = 'NUC',
+    valid = '56 kg per GW and year of full power',
+    limit = 'nothing: counting', default = T /
+&relation name = 'src_tritium_burnup', target = 'tritium_burnup', label = 'reactions against losses in the core', kind = 'power',
+    source = 'density', 'fusion_reactivity', 'tritium_residence_time', 'fuelling_efficiency', exponent = 1, 1, 1, 1, coefficient = 0.5, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'ZD',
+    valid = 'burn-up small against one, equal mixture',
+    codes = 'SOLPS-ITER, JINTRAC',
+    contradiction = 'edge modelling of ITER gives 0.36 percent with a mixed gas feed and 1.8 to 3.6 percent with tritium in pellets only',
+    shared = 'fuelling',
+    limit = 'theory: edge fuelling and recycling. experiment: no burning plasma', derivation = 'src_tritium_burnup', default = T /
+&relation name = 'src_tritium_startup', target = 'tritium_startup_inventory', label = 'tritium in the fuel cycle at the start', kind = 'power',
+    source = 'fusion_power', 'tritium_burnup', exponent = 1, -1, coefficient = 7.333e-05,
+    link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'both', model = 'ZD',
+    valid = '4 h processing time, one day of reserve in a quarter of the system. Burn-up times fuelling efficiency 2 percent gives 11 kg at 3 GW',
+    shared = 'fuelling',
+    limit = 'inputs: processing time and reserve. experiment: no plant', default = T /
+&relation name = 'src_breeding_ratio', target = 'tritium_breeding_ratio', label = 'detailed blanket designs', kind = 'power',
+    coefficient = 1.1,
+    link = 'correlation', evidence = 'simulated', accuracy = 'B', configuration = 'both', model = 'NUC',
+    valid = 'upper limit 1.15 in detailed designs',
+    codes = 'MCNP, OpenMC',
+    contradiction = 'a stellarator concept quotes an optimistic 1.3',
+    limit = 'experiment: no blanket has been operated. inputs: openings, steel share, nuclear data', default = T /
+&relation name = 'src_thermal_power', target = 'thermal_power', label = 'heat of blanket, wall and divertor', kind = 'sum',
+    source = 'neutron_power', 'alpha_power', 'auxiliary_power', exponent = 1.2, 1, 1, coefficient = 1,
+    link = 'constraint', evidence = 'derived', accuracy = 'B', configuration = 'both', model = 'ZD',
+    valid = 'divertor heat used, pump heat neglected',
+    codes = 'PROCESS, SYCOMORE',
+    limit = 'inputs: energy multiplication of the blanket 1.2 to 1.27', default = T /
+&relation name = 'src_gross_electric', target = 'gross_electric_power', label = 'power cycle', kind = 'power',
+    source = 'thermal_power', 'thermal_efficiency', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_heating_electric', target = 'heating_electric_power', label = 'power supply of the heating', kind = 'power',
+    source = 'auxiliary_power', 'wall_plug_efficiency', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_balance_of_plant', target = 'balance_of_plant_power', label = 'pumps, cryogenics, buildings', kind = 'power',
+    source = 'thermal_power', exponent = 1, coefficient = 0.06, dimensional = T,
+    link = 'correlation', evidence = 'assumed', accuracy = 'D', configuration = 'both', model = 'ZD',
+    codes = 'PROCESS',
+    limit = 'inputs: coolant. Helium pumps need up to 8.5 percent of the heat, water pumps 0.05 percent', default = T /
+&relation name = 'src_recirculating_power', target = 'recirculating_power', label = 'sum of the electric consumers', kind = 'sum',
+    source = 'heating_electric_power', 'balance_of_plant_power', exponent = 1, 1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_net_electric', target = 'net_electric_power', label = 'generated minus used power', kind = 'sum',
+    source = 'gross_electric_power', 'recirculating_power', exponent = 1, -1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    valid = 'during burn. A pulsed plant delivers less on average',
+    limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_recirculating_fraction', target = 'recirculating_fraction', label = 'used over generated power', kind = 'power',
+    source = 'recirculating_power', 'gross_electric_power', exponent = 1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    limit = 'nothing: exact at the stated definition', default = T /
+
+! models
+&model name = 'ZD', label = 'zero-dimensional power balance', topic = 'fusion power and gain of a planned device',
+    limit = 'inputs: confinement and profiles are prescribed',
+    argument = 'one design needs thousands of evaluations, and the errors of density limit, confinement and composition exceed those of the averages',
+    contradiction = 'five validated turbulence models give 1.6 to 3.0 GW for one EU-DEMO design',
+    next = 'measured profiles and gain in SPARC and ITER, until then a band from the turbulence models' /
+&model name = 'ZD', label = 'systems codes such as PROCESS', topic = 'net electric power of a plant',
+    limit = 'inputs: optimisation drives the design to the edge of every assumption, so an error of one assumption always lowers the output',
+    argument = 'consistent geometry and power flows in one calculation. Two implementations of the coil model differ by 4 percent in the peak field for one design',
+    contradiction = 'a margin of 0.11 in the confinement factor costs 150 MW of 500 MW net electric power',
+    next = 'publish each design point with the probability to reach its target instead of one number' /
+&model name = 'ZD', label = 'thermal stability of the burn', topic = 'control of the fusion power',
+    limit = 'theory: transport response to alpha heating',
+    argument = 'the exponent of the losses in the stored energy exceeds that of the alpha power above 7 keV with IPB98(y,2) and 10 keV with ISS04, if these hold with alpha heating',
+    next = 'temperature perturbations in SPARC or ITER at a gain above 5' /
+&model name = 'NUC', label = 'thermonuclear reactivity', topic = 'ions that are not Maxwellian',
+    limit = 'inputs: tails of the ion distribution',
+    argument = 'collisions keep the bulk close to a Maxwellian in reactors. In present devices beams and waves create up to half and more of the reactions',
+    contradiction = 'the largest fusion power of JET came from beam ions on thermal ions',
+    next = 'neutron spectra that separate both contributions in every record discharge' /
+&model name = 'COLL', label = 'classical slowing down', topic = 'fast ions with Alfven modes and turbulence',
+    limit = 'experiment: loss and redistribution depend on many small modes',
+    argument = 'drag and scattering of single fast ions agree with measurements in quiet plasmas',
+    contradiction = 'stiff transport above a threshold in DIII-D, up to factor 2 between calculated and measured particle source of beams in W7-X',
+    next = 'critical gradient of fast ions measured at reactor values of speed over Alfven speed' /
+&model name = 'DK', label = 'linear stability of Alfven eigenmodes', topic = 'threshold of alpha driven modes',
+    limit = 'theory: small difference of drive and damping, sensitive to the q profile',
+    argument = 'frequency and structure are reliable, so the modes that can exist are known even if the threshold is not',
+    contradiction = 'threshold in TFTR differs by a factor of 15 in alpha beta between discharges with different q profile',
+    next = 'range of alpha transport between no modes and the critical gradient instead of one growth rate' /
+&model name = 'RX', label = 'radiation in ionisation equilibrium', topic = 'impurities that move faster than they ionise',
+    limit = 'inputs: impurity content is not predicted',
+    argument = 'in the hot core transport is slow against ionisation. Zero-dimensional limits of the impurity content agree with a transport code within a factor of 1.5',
+    contradiction = 'calculated cooling factors of tungsten differ by up to a factor of 2 with the set of configurations',
+    next = 'bolometry with measured impurity density at 10 to 20 keV' /
+&model name = 'CIR', label = 'coils as filaments or simple winding packs', topic = 'peak field, forces and distance of stellarator coils',
+    limit = 'numerics: the winding pack size sets the peak field',
+    argument = 'the vacuum field on the axis is exact to 1e-5, only the field at the conductor depends on the finite size',
+    contradiction = 'stress in the support structure is missing in the stellarator version of PROCESS',
+    next = 'coil sets with finite size, load deformation and tolerances in the optimisation' /
+
+! inputs set to conventional or artificial values
+&adjustment name = 'src_profile_shape', model = 'ZD', quantity = 'pressure_profile_factor', factor = 0.7, 1.4, reason = 'convention', sensitivity = 'strong', exponent = 1,
+    text = 'peaking is prescribed, such as temperature 2.0 and density 1.5 for tokamaks, 3.0 and 1.0 for stellarators',
+    consequence = 'fusion power is proportional to the factor. Ratios between designs with equal shape remain valid' /
+&adjustment name = 'src_effective_charge_input', model = 'ZD', quantity = 'effective_charge', factor = 0.6, 1.4, reason = 'convention', sensitivity = 'strong',
+    text = 'fixed value between 1.5 and 3.4 in performance studies, the impurity source is not calculated',
+    consequence = 'dilution and radiation change with it, the triple product needed grows by a factor of 3 over this range with carbon, without radiation' /
+&adjustment name = 'src_h_factor_input', model = 'ZD', quantity = 'h98', factor = 1, 1.5, reason = 'convention', sensitivity = 'strong', exponent = 4.6,
+    text = 'factor of 1 or more on the confinement scaling is chosen to reach the target',
+    consequence = 'gain and net power hold only if the factor is reached. Fusion power of a burning plasma changes with its power 4 in the five models of EU-DEMO' /
+&adjustment name = 'src_stellarator_renormalisation', model = 'ZD', quantity = 'confinement_time', factor = 1, 2, reason = 'fit', sensitivity = 'strong',
+    text = 'factor per configuration in the ISS04 scaling is iterated within user limits, no method predicts it',
+    consequence = 'design point shows the confinement that is needed, not the one that is expected' /
+&adjustment name = 'src_alpha_confinement_input', model = 'ZD', quantity = 'alpha_confined_fraction', factor = 0.8, 1.05, reason = 'convention', sensitivity = 'weak',
+    text = '0.8 for stellarators in PROCESS, 1 or 0.95 for tokamaks',
+    consequence = 'gain changes strongly only near ignition. Local heat load of lost alpha particles is not covered' /
+&adjustment name = 'src_core_radiation_reduction', model = 'ZD', quantity = 'core_radiation_power', factor = 0.3, 1, reason = 'fit', sensitivity = 'strong',
+    text = 'only a part of the calculated radiation is subtracted from the heating power to match transport codes with the confinement scaling',
+    consequence = 'the scaling was fitted without this subtraction, so radiation and confinement factor cannot be judged separately' /
+&adjustment name = 'src_wall_reflection_input', model = 'RX', quantity = 'wall_absorption', factor = 0.4, 3, reason = 'convention', sensitivity = 'weak', exponent = 0.6,
+    text = 'reflection of 0.6 is assumed without measurement for a reactor wall',
+    consequence = 'synchrotron loss changes as the power 0.6 of the absorption, relevant above 20 keV and 8 T' /
+&adjustment name = 'src_resistance_factor', model = 'ZD', quantity = 'plasma_resistance', factor = 0.66, 0.66, reason = 'fit', sensitivity = 'strong', exponent = -1,
+    text = 'factor 0.66 on the design guideline matches calculations with ASTRA for EU-DEMO',
+    consequence = 'flat top time is inversely proportional to it. It does not transfer to other profiles' /
+&adjustment name = 'src_ejima_input', model = 'ZD', quantity = 'resistive_flux', factor = 0.4, 1, reason = 'convention', sensitivity = 'weak',
+    text = 'coefficient 0.2 for early heating against 0.4 measured in ohmic plasmas',
+    consequence = 'flat top time of a design with a small solenoid is optimistic' /
+&adjustment name = 'src_current_drive_input', model = 'ZD', quantity = 'current_drive_efficiency', factor = 0.7, 1.5, reason = 'convention', sensitivity = 'strong', exponent = 1,
+    text = 'normalised efficiency 0.3 independent of temperature and radius',
+    consequence = 'holds near the axis at 25 keV central temperature. Off axis it falls by trapping' /
+&adjustment name = 'src_wall_plug_input', model = 'ZD', quantity = 'wall_plug_efficiency', factor = 1, 1.6, reason = 'convention', sensitivity = 'strong', exponent = -1,
+    text = '0.4 to 0.5 for gyrotrons and beams, present systems reach 0.2 to 0.4 including transmission',
+    consequence = 'recirculating power of steady-state tokamaks scales inversely. Weak for ignited stellarators' /
+&adjustment name = 'src_thermal_efficiency_input', model = 'ZD', quantity = 'thermal_efficiency', factor = 0.95, 1.3, reason = 'convention', sensitivity = 'strong', exponent = 1.4,
+    text = '0.316 for water, 0.41 for helium, more for advanced blankets that were never built',
+    consequence = 'net power is more sensitive than gross power by the factor 1/(1 - recirculating fraction)' /
+&adjustment name = 'src_slowing_down_classical', model = 'COLL', quantity = 'slowing_down_time', factor = 1, 2, reason = 'missing_physics', sensitivity = 'unknown',
+    text = 'classical value is kept although Alfven modes and turbulence shorten the residence of fast ions',
+    consequence = 'alpha pressure and heating profile are upper limits. Total alpha heating stays valid while losses are small' /
+&adjustment name = 'src_tae_amplitude', model = 'DK', quantity = 'tae_drive', factor = 1, 100, reason = 'missing_physics', sensitivity = 'strong',
+    text = 'mode amplitude is prescribed or damping is raised to match the measured loss of fast ions',
+    consequence = 'position of the resonances remains valid, the size of the loss does not transfer' /
+&adjustment name = 'src_deterministic_coils', model = 'CIR', quantity = 'coil_misplacement', factor = 0, 0, reason = 'convention', sensitivity = 'strong',
+    text = 'optimised coils are exact filaments without deviation, load deformation or winding pack',
+    consequence = 'field quality below the level of 1e-4 is not reached by the real coils' /
+&adjustment name = 'src_stellarator_stress', model = 'CIR', quantity = 'coil_stress', factor = 0, 1, reason = 'missing_physics', sensitivity = 'unknown',
+    text = 'stress of the support structure is ignored, only the ground insulation is checked',
+    consequence = 'field strength in stellarator design scans has no upper limit from the structure' /
+&adjustment name = 'src_edge_temperature', model = 'RPT', quantity = 'electron_temperature', factor = 0.5, 2, reason = 'convention', sensitivity = 'strong', exponent = 1,
+    text = 'temperature at the edge of the calculation, such as 2 keV at 90 percent of the radius, is prescribed',
+    consequence = 'core of a stiff plasma follows this value, so the fusion power is an assumption in part' /
+&adjustment name = 'src_helium_ash', model = 'ZD', quantity = 'fuel_fraction', factor = 0.95, 1.1, reason = 'convention', sensitivity = 'strong', exponent = 2,
+    text = 'helium content of 5 percent or 5 confinement times of residence is assumed',
+    consequence = 'fusion power changes with the square. Ignition disappears beyond about 15 confinement times' /
+
+! evidence
+&claim supports = 'src_surface_tokamak', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '683 m^2 for ITER' /
+&claim supports = 'src_surface_stellarator', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'circle has the smallest circumference at given area' /
+&claim supports = 'src_fuel_fraction', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'quasineutrality' /
+&claim supports = 'src_effective_charge', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'quasineutrality and definition of the effective charge' /
+&claim supports = 'src_profile_factor', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'integral over the cross section' /
+&claim supports = 'src_alpha_energy', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'momentum conservation' /
+&claim supports = 'src_fusion_power_density', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'product of the densities at equal mixture' /
+&claim supports = 'src_alpha_power', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '3.5 of 17.6 MeV' /
+&claim supports = 'src_neutron_power', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '14.1 of 17.6 MeV' /
+&claim supports = 'src_heating_from_gain', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'sum of alpha and external power' /
+&claim supports = 'src_alpha_power_fraction', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'definition of the gain' /
+&claim supports = 'src_loss_exponent_tokamak', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '1/(1 - 0.69)' /
+&claim supports = 'src_heat_to_ions_beam', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'integral of the drag over the energy' /
+&claim supports = 'src_tae_frequency', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'gap frequency v_A/(2 q R)' /
+&claim supports = 'src_tae_frequency_stell', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'gap frequency iota v_A/(2 R)' /
+&claim supports = 'src_synchrotron_stell', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'extension of the tokamak fit without a test' /
+&claim supports = 'src_beam_cross_section', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'penetration depth 5.5e17 E/(A n) in m, keV and m^-3' /
+&claim supports = 'src_beam_torque', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'momentum over energy is 2/v' /
+&claim supports = 'src_lhcd_efficiency', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'lower hybrid waves have the highest efficiency at low temperature and fail to penetrate a reactor' /
+&claim supports = 'src_cutoff_o1', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'plasma frequency equal to wave frequency' /
+&claim supports = 'src_cutoff_x2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'right-hand cutoff at twice the cyclotron frequency' /
+&claim supports = 'src_cutoff_o2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'plasma frequency equal to twice the cyclotron frequency' /
+&claim supports = 'src_optical_depth_x2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'linear theory of cyclotron absorption' /
+&claim supports = 'src_optical_depth_o2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'one more power of the temperature than X2' /
+&claim supports = 'src_plasma_resistance', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'length over area' /
+&claim supports = 'src_loop_voltage', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'Ohm law' /
+&claim supports = 'src_ohmic_power', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'Poynting theorem' /
+&claim supports = 'src_plasma_inductance', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'inductance of a thin ring' /
+&claim supports = 'src_flat_top_time', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'induction law' /
+&claim supports = 'src_coil_peak_field', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'toroidal field proportional to 1/R' /
+&claim supports = 'src_structure_mass', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'virial theorem of magnetostatics' /
+&claim supports = 'src_coil_harmonic_decay', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'vacuum solution r^m in a cylinder' /
+&claim supports = 'src_neutron_wall_load', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'wall area from the radial build' /
+&claim supports = 'src_neutron_peak_load_tok', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'outer midplane 1.3 to 1.5 times the mean' /
+&claim supports = 'src_wall_damage', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'about 10 displacements per atom for 1 MW a/m^2' /
+&claim supports = 'src_tritium_consumption', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'mass of the triton' /
+&claim supports = 'src_thermal_power', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'energy balance with exothermic breeding reactions' /
+&claim supports = 'src_reactivity_bosch_hale', stance = 'supports', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'chi2', independent = F, deviation = 1.03, 
+    text = 'absolute uncertainty 3 percent for D-T, fit deviates by at most 0.25 percent from 0.2 to 100 keV' /
+&claim supports = 'src_reactivity_10kev', stance = 'supports', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'chi2', independent = F, deviation = 1.03, 
+    text = 'absolute uncertainty 3 percent for D-T, fit deviates by at most 0.25 percent from 0.2 to 100 keV' /
+&claim supports = 'src_reactivity_20kev', stance = 'supports', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'chi2', independent = F, deviation = 1.03, 
+    text = 'absolute uncertainty 3 percent for D-T, fit deviates by at most 0.25 percent from 0.2 to 100 keV' /
+&claim supports = 'src_reactivity_square', stance = 'limits', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'comparison', independent = T, deviation = 1.1, 
+    text = 'comparison with the fit: ratio 0.88 at 8 keV, 1.12 at 14 keV, 0.98 at 20 keV and 0.82 at 25 keV' /
+&claim supports = 'src_fusion_power_pressure', stance = 'limits', reference = '10.1088/1741-4326/ace2d8', read = 'A', kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T, 
+    text = '12.5 MW and gain 0.38 in JET with dominant non-thermal reactivity in a mixture of 15 to 85 parts of D and T, as predicted' /
+&claim supports = 'src_fusion_power_pressure', stance = 'supports', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'reactivity follows the squared ion temperature between 10.5 and 18.5 keV and is linear above' /
+&claim supports = 'src_fusion_power_beta', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'common scaling of the fusion power density' /
+&claim supports = 'src_fusion_power_h_factor', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'benchmark', points = 5, design = 'none', errors = 'none', test = 'comparison', independent = F, 
+    text = 'five turbulence models give 1.6, 1.7, 2.0, 2.4 and 3.0 GW at confinement factors 0.89, 0.94, 0.98, 0.99 and 1.00' /
+&claim supports = 'src_alpha_heating', stance = 'supports', reference = '10.1103/physrevlett.131.075101', read = 'A', kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T, 
+    text = 'electron temperature after beam switch-off in JET shows heating by alpha particles' /
+&claim supports = 'src_ignition_triple_product', stance = 'supports', reference = '10.1063/5.0083990', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'minimum 2.9e21 m^-3 keV s at 14 keV for a pure plasma with bremsstrahlung and flat profiles' /
+&claim supports = 'src_triple_product_gain', stance = 'limits', reference = '10.1063/5.0083990', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'effective charge from 1.5 to 3.4 and profile shapes give a wide band for each gain. Highest gain of a tokamak was 0.64 in JET' /
+&claim supports = 'src_loss_exponent_stellarator', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = F, 
+    text = 'exponent -0.61 of the power in ISS04 as used in PROCESS' /
+&claim supports = 'src_burn_growth', stance = 'limits', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'no experiment has reached a gain at which the burn could be unstable' /
+&claim supports = 'nc_slowing_down_time', stance = 'supports', reference = '10.1088/0029-5515/38/9/303', read = 'A', kind = 'experiment', devices = 'TFTR', design = 'observation', errors = 'none', test = 'comparison', independent = T, 
+    text = 'spectra and density ratios of confined alpha particles and tritons in quiet TFTR plasmas agree with classical thermalisation' /
+&claim supports = 'nc_slowing_down_time', stance = 'limits', reference = '10.1088/1741-4326/ac0771', read = 'F', kind = 'experiment', devices = 'W7-X', design = 'observation', errors = 'statistical', test = 'comparison', independent = T, 
+    text = 'rise times agree at low and medium density and exceed the calculated ones at high density, error bar about 20 ms' /
+&claim supports = 'nc_critical_energy', stance = 'supports', reference = '10.1088/1741-4326/ac0771', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, 
+    text = 'slowing down in BEAMS3D passes from ion to electron drag at the predicted energy of 19 T_e for deuterium' /
+&claim supports = 'src_heat_to_ions_alpha', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'electrons receive most of the alpha power' /
+&claim supports = 'src_alpha_pressure', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'integral of the slowing down distribution' /
+&claim supports = 'src_alpha_pressure_ratio', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'design guideline of 1989 with the temperature exponent 5/2 agrees within 15 percent with transport calculations from 5 to 20 keV' /
+&claim supports = 'src_tae_drive', stance = 'supports', reference = '10.1103/physrevlett.78.2976', read = 'F', kind = 'experiment', devices = 'TFTR', design = 'observation', errors = 'none', test = 'comparison', independent = T, 
+    text = 'modes at a central alpha beta of 0.0002 with raised central q, 0.0004 at lower q, as calculated' /
+&claim supports = 'src_tae_drive', stance = 'limits', reference = '10.1103/physrevlett.78.2976', read = 'F', kind = 'experiment', devices = 'TFTR', design = 'observation', errors = 'none', test = 'comparison', independent = T, 
+    text = 'no modes at an alpha beta of 0.003 in the discharges with the highest fusion power' /
+&claim supports = 'src_tae_drive', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'drive proportional to q^2 and to the fast ion beta' /
+&claim supports = 'src_tae_mode_number', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'width of the mode r/(n q) equal to the orbit width q rho' /
+&claim supports = 'src_alpha_confined_tokamak', stance = 'supports', reference = '10.1088/1741-4326/ad4c76', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'loss of 1.7 percent by Alfven modes in the steady-state scenario of ITER, core depleted, turbulence not included' /
+&claim supports = 'src_alpha_confined_tokamak', stance = 'supports', reference = '10.1017/s0022377820001257', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'ripple loss below 1 percent in SPARC at 0.3 percent ripple' /
+&claim supports = 'src_alpha_confined_tokamak', stance = 'limits', reference = '10.1103/physrevlett.116.095001', read = 'A', kind = 'experiment', devices = 'DIII-D', design = 'intervention', errors = 'none', test = 'comparison', independent = T, 
+    text = 'transport of fast ions in DIII-D becomes stiff above a threshold with many small Alfven modes' /
+&claim supports = 'src_alpha_confined_stellarator', stance = 'supports', reference = '10.1017/s0022377825000364', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'energy loss below 1.5 percent for Infinity Two without the interaction with global modes' /
+&claim supports = 'src_alpha_confined_stellarator', stance = 'limits', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '0.8 assumed for three Helias plants' /
+&claim supports = 'src_bremsstrahlung', stance = 'supports', reference = '10.1063/5.0083990', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'coefficient 5.34e-37 W m^3 keV^-1/2' /
+&claim supports = 'src_bremsstrahlung_fraction', stance = 'supports', reference = '10.1063/5.0083990', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'ignition impossible below 4.3 keV because bremsstrahlung exceeds the alpha power' /
+&claim supports = 'src_line_radiation', stance = 'limits', reference = '10.1088/1741-4326/ab0384', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.5, 
+    text = 'tolerable impurity content from a zero-dimensional model within a factor of 1.5 of a transport code. Radiated power of tungsten changes by a factor of 2 with the number of configurations' /
+&claim supports = 'src_synchrotron', stance = 'supports', reference = '10.1088/0029-5515/41/6/301', read = 'A', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, 
+    text = 'complete calculation of the wave transport. Flat central temperature gives much larger losses than its parabolic approximation' /
+&claim supports = 'src_synchrotron', stance = 'limits', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.06, 
+    text = 'fit to 3000 calculations with a scatter of 5.8 percent, wall reflection not measured' /
+&claim supports = 'src_beam_cross_section', stance = 'limits', reference = '10.1088/0741-3335/40/12/009', read = 'A', kind = 'experiment', devices = 'JT-60U', design = 'none', errors = 'none', test = 'comparison', independent = T, 
+    text = 'stopping through excited states is decisive at high density and high energy, shine-through with it agrees with JT-60U' /
+&claim supports = 'src_shine_through', stance = 'supports', reference = '10.1088/1741-4326/ab8e61', read = 'F', kind = 'experiment', devices = 'W7-X', design = 'observation', errors = 'none', test = 'comparison', independent = T, 
+    text = 'relative attenuation in W7-X agrees with BEAMS3D if reconstructed profiles are used, no absolute calibration' /
+&claim supports = 'src_nbcd_efficiency', stance = 'supports', reference = '10.1088/0029-5515/41/11/307', read = 'F', kind = 'experiment', devices = 'JT-60U', design = 'observation', errors = 'statistical', test = 'comparison', independent = F, deviation = 1.15, 
+    text = '0.155 at 13 keV and 0.1 at 10 keV on axis, measured current equal to the calculated one from 0.1 to 1 MA. Loss of 7 percent with a beam driven instability' /
+&claim supports = 'src_eccd_figure_of_merit', stance = 'supports', reference = '10.1088/0029-5515/53/1/013011', read = 'A', kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'midplane injection is limited by absorption at the second harmonic, injection from the top reaches the efficiency of beams in DEMO' /
+&claim supports = 'src_eccd_figure_of_merit', stance = 'contradicts', reference = '10.2172/353437', read = 'A', kind = 'experiment', devices = 'DIII-D', design = 'intervention', errors = 'none', test = 'comparison', independent = T, 
+    text = 'driven current near half radius exceeds the collisionless calculation by a substantial amount' /
+&claim supports = 'src_eccd_figure_of_merit', stance = 'supports', reference = '', read = 'K', kind = 'experiment', devices = 'DIII-D', design = 'none', errors = 'none', test = 'comparison', independent = T, 
+    text = 'later DIII-D data agree with the Fokker-Planck model with electric field over a wide range' /
+&claim supports = 'src_iccd_efficiency', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'ITER physics design guidelines of 1989 as documented for PROCESS' /
+&claim supports = 'src_plasma_resistance_fit', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0.66, 
+    text = 'factor 0.66 needed to match calculations with ASTRA for EU-DEMO' /
+&claim supports = 'src_resistive_flux', stance = 'supports', reference = '10.1088/0029-5515/22/10/006', read = 'A', kind = 'experiment', devices = 'Doublet III', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.12, 
+    text = '2.0 +- 0.2 Wb/MA at the plasma surface for R = 1.43 m, 40 percent of it resistive, equal to a coefficient of 0.45' /
+&claim supports = 'src_coil_current', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.004, 
+    text = '255 and 256 MA in two implementations of the coil model for one DEMO design' /
+&claim supports = 'src_coil_current_stell', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', points = 3, design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 1.07, 
+    text = '409, 564 and 765 MA against 371, 528 and 732 MA from R and B alone' /
+&claim supports = 'src_coil_peak_field_stell', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', points = 6, design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 1.1, 
+    text = 'ratio 2.69, 2.50 and 2.05 for Helias 3, 4 and 5, and 2.32, 2.70 and 2.54 for W7-X with 30, 50 and 60 coils' /
+&claim supports = 'src_coil_stress', stance = 'supports', reference = '10.1109/tasc.2023.3332613', read = 'F', kind = 'experiment', devices = 'SPARC model coil', points = 1, design = 'intervention', errors = 'none', test = 'comparison', independent = F, 
+    text = 'almost 1 GPa in the case at 20.1 T, field as calculated' /
+&claim supports = 'src_coil_stress', stance = 'supports', reference = '10.1016/j.fusengdes.2017.05.034', read = 'F', kind = 'review', points = 1, design = 'none', errors = 'none', test = 'none', independent = F, 
+    text = '650 MPa in a Helias plant at 6 T on axis' /
+&claim supports = 'src_magnet_energy_tokamak', stance = 'supports', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'benchmark', points = 3, design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.03, 
+    text = '104, 109 and 118 GJ for 4.13, 4.39 and 4.56 T and 3132, 2805 and 2791 m^3' /
+&claim supports = 'src_magnet_energy_stell', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', points = 3, design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.1, 
+    text = '106, 122 and 150 GJ for 5.42, 5.77 and 7.07 T and 1260, 1560 and 1160 m^3' /
+&claim supports = 'src_coil_distance', stance = 'supports', reference = '10.1088/1361-6587/ad1a3e', read = 'F', kind = 'benchmark', points = 40, design = 'none', errors = 'none', test = 'comparison', independent = T, 
+    text = 'squared correlation 0.94 over more than 40 plasmas, slope and intercept depend on the allowed current density and field error' /
+&claim supports = 'src_reactor_radius_field', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'a published design study with fixed geometry finds the exponent -4/3 with 18 m at 5 T, 3 GW and Q = 40' /
+&claim supports = 'src_reactor_radius_field', stance = 'limits', reference = '10.1016/j.fusengdes.2025.114868', read = 'A', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'high-field quasi-isodynamic design with high-temperature superconductors' /
+&claim supports = 'src_neutron_wall_load_stell', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', points = 3, design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.05, 
+    text = 'mean load 1.33, 1.09 and 1.36 MW/m^2 at 2900, 3060 and 3170 MW' /
+&claim supports = 'src_neutron_peak_load', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', points = 3, design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.02, 
+    text = 'largest load 2.03, 1.73 and 2.12 MW/m^2' /
+&claim supports = 'src_tritium_burnup', stance = 'contradicts', reference = '10.1088/1741-4326/abbf35', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'burn-up of 0.36 percent for ITER with a mixed feed, 1.8 to 3.6 percent with tritium in pellets, below the estimate for the core' /
+&claim supports = 'src_tritium_startup', stance = 'supports', reference = '10.1088/1741-4326/abbf35', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = F, 
+    text = '11 kg for 3 GW at 2 percent and 4 h, below 5 kg at 5 percent and 1 h, linear in the fusion power' /
+&claim supports = 'src_breeding_ratio', stance = 'limits', reference = '10.1088/1741-4326/abbf35', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'at most 1.15 in the most detailed designs, up to 10 percent error from neglected structure, 2 to 6 percent from nuclear data' /
+&claim supports = 'src_breeding_ratio', stance = 'supports', reference = '', read = 'K', kind = 'experiment', design = 'none', errors = 'full', test = 'comparison', independent = T, deviation = 1.1, 
+    text = 'tritium in a pebble bed mock-up under 14 MeV neutrons 10 percent above the calculation, 2 sigma error 9 to 10 percent' /
+&claim supports = 'src_balance_of_plant', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'defaults for coolant pumps in PROCESS' /
+&claim supports = 'ZD', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, 
+    text = 'margin of 0.11 in the confinement factor costs 150 MW of net electric power' /
+&claim supports = 'ZD', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.04, 
+    text = 'peak field 12.7 against 13.2 T, stored energy 175 against 182 GJ in two coil models of PROCESS' /
+&claim supports = 'CIR', stance = 'limits', reference = '10.48550/arxiv.2507.12681', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'loads deform the coils of Stellaris by an estimated 15 mm' /
+&claim supports = 'NUC', stance = 'limits', reference = '10.1088/1741-4326/ace2d8', read = 'A', kind = 'experiment', devices = 'JET', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'record fusion power of JET from beam ions on thermal ions' /
+&claim supports = 'COLL', stance = 'limits', reference = '10.1088/1741-4326/ac0771', read = 'F', kind = 'experiment', devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.5, 
+    text = 'calculated particle source of the beams a factor of 2 above the measured rise of the density' /
+&claim supports = 'DK', stance = 'limits', reference = '10.1103/physrevlett.116.095001', read = 'A', kind = 'experiment', devices = 'DIII-D', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'equilibrium fast ion profile unchanged when the drive grows' /
+&claim supports = 'RX', stance = 'limits', reference = '10.1088/1741-4326/ab0384', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 1.5, 
+    text = 'zero-dimensional impurity limits within a factor of 1.5 of a transport code' /
+&claim supports = 'src_edge_temperature', stance = 'limits', reference = '10.1017/s0022377825000364', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '2 keV at 90 percent of the radius prescribed in the 800 MW scenario, the authors name no way to predict it' /
+&claim supports = 'src_effective_charge_input', stance = 'limits', reference = '10.1063/5.0083990', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '1.5 and 3.4 as limits for SPARC and ITER' /
+&claim supports = 'src_wall_reflection_input', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '0.6 for EU-DEMO' /
+&claim supports = 'src_wall_plug_input', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '0.4 for electron cyclotron waves in EU-DEMO' /
+&claim supports = 'src_thermal_efficiency_input', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '0.316 for EU-DEMO' /
+&claim supports = 'src_ejima_input', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '0.2 for EU-DEMO' /
+&claim supports = 'src_current_drive_input', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = '0.3 for EU-DEMO' /
+&claim supports = 'src_stellarator_renormalisation', stance = 'limits', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'factor iterated within user limits, no reliable method to calculate it before' /
+&claim supports = 'src_stellarator_stress', stance = 'limits', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
+    text = 'stress in the coil structure ignored' /
+
+! references
+&reference doi = '10.1088/0029-5515/32/4/i07', short = 'Bosch 1992', title = 'Improved formulas for fusion cross-sections and thermal reactivities' /
+&reference doi = '10.1088/1741-4326/ace2d8', short = 'Maslov 2023', title = 'JET D-T scenario with optimized non-thermal fusion' /
+&reference doi = '10.1088/1741-4326/ada6d9', short = 'Coleman 2025', title = 'Definition of an EU-DEMO design point robust to epistemic plasma physics uncertainties' /
+&reference doi = '10.1103/physrevlett.131.075101', short = 'Kiptily 2023', title = 'Evidence of Electron Heating by Alpha Particles in JET Deuterium-Tritium Plasmas' /
+&reference doi = '10.1063/5.0083990', short = 'Wurzel 2022', title = 'Progress toward fusion energy breakeven and gain as measured against the Lawson criterion' /
+&reference doi = '10.1088/1741-4326/ac2dbf', short = 'Lion 2021', title = 'A general stellarator version of the systems code PROCESS' /
+&reference doi = '10.1088/0029-5515/38/9/303', short = 'Medley 1998', title = 'Confined trapped alpha behaviour in TFTR deuterium-tritium plasmas' /
+&reference doi = '10.1088/1741-4326/ac0771', short = 'Lazerson 2021', title = 'Modeling and measurement of energetic particle slowing down in Wendelstein 7-X' /
+&reference doi = '10.1103/physrevlett.78.2976', short = 'Nazikian 1997', title = 'Alpha-Particle-Driven Toroidal Alfven Eigenmodes in the Tokamak Fusion Test Reactor' /
+&reference doi = '10.1088/1741-4326/ad4c76', short = 'Gorelenkov 2024', title = 'Fast ion relaxation in ITER mediated by Alfven instabilities' /
+&reference doi = '10.1017/s0022377820001257', short = 'Creely 2020', title = 'Overview of the SPARC tokamak' /
+&reference doi = '10.1103/physrevlett.116.095001', short = 'Collins 2016', title = 'Observation of Critical-Gradient Behavior in Alfven-Eigenmode-Induced Fast-Ion Transport' /
+&reference doi = '10.1017/s0022377825000364', short = 'Hegna 2025', title = 'The Infinity Two fusion pilot plant baseline plasma physics design' /
+&reference doi = '10.1088/1741-4326/ab0384', short = 'Puetterich 2019', title = 'Determination of the tolerable impurity concentrations in a fusion reactor using a consistent set of cooling factors' /
+&reference doi = '10.1088/0029-5515/41/6/301', short = 'Albajar 2001', title = 'Improved calculation of synchrotron radiation losses in realistic tokamak plasmas' /
+&reference doi = '10.1088/0741-3335/40/12/009', short = 'Suzuki 1998', title = 'Attenuation of high-energy neutral hydrogen beams in high-density plasmas' /
+&reference doi = '10.1088/1741-4326/ab8e61', short = 'Lazerson 2020', title = 'Validation of the BEAMS3D neutral beam deposition model on Wendelstein 7-X' /
+&reference doi = '10.1088/0029-5515/41/11/307', short = 'Oikawa 2001', title = 'Reactor relevant current drive and heating by N-NBI on JT-60U' /
+&reference doi = '10.1088/0029-5515/53/1/013011', short = 'Poli 2013', title = 'Electron-cyclotron-current-drive efficiency in DEMO plasmas' /
+&reference doi = '10.2172/353437', short = 'Luce 1999', title = 'Electron cyclotron current drive in DIII-D' /
+&reference doi = '10.1088/0029-5515/22/10/006', short = 'Ejima 1982', title = 'Volt-second analysis and consumption in Doublet III plasmas' /
+&reference doi = '10.1109/tasc.2023.3332613', short = 'Hartwig 2024', title = 'The SPARC Toroidal Field Model Coil Program' /
+&reference doi = '10.1016/j.fusengdes.2017.05.034', short = 'Warmer 2017', title = 'From W7-X to a HELIAS fusion power plant: On engineering considerations for next-step stellarator devices' /
+&reference doi = '10.1088/1361-6587/ad1a3e', short = 'Kappel 2024', title = 'The magnetic gradient scale length explains why certain plasmas require close external magnetic coils' /
+&reference doi = '10.1016/j.fusengdes.2025.114868', short = 'Lion 2025', title = 'Stellaris: A high-field quasi-isodynamic stellarator for a prototypical fusion power plant' /
+&reference doi = '10.1088/1741-4326/abbf35', short = 'Abdou 2020', title = 'Physics and technology considerations for the deuterium-tritium fuel cycle and conditions for tritium fuel self sufficiency' /
+&reference doi = '10.48550/arxiv.2507.12681', short = 'Gil 2025', title = 'Efficient Computation of Stellarator Coils with an Augmented Lagrangian Optimization Method' /
