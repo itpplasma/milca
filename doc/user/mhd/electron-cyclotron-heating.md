@@ -4,7 +4,7 @@ title: Electron cyclotron heating
 
 `ec_heating` follows a beam of electron cyclotron waves through a tokamak or stellarator and gives the absorbed power and its
 profile over the flux surfaces ([equations, limits and comparisons](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-waves.md)).
-The equilibrium is a VMEC file. A run takes seconds.
+The equilibrium is a VMEC or G-EQDSK file. A run takes seconds.
 
 ```sh
 nested_equilibrium --config stellarator.nml
@@ -16,7 +16,7 @@ second harmonic of the cyclotron frequency. The input is a namelist `&heating` i
 
 | Entry | Meaning | Default |
 |---|---|---|
-| `equilibrium` | VMEC file | |
+| `equilibrium` | VMEC `wout` or G-EQDSK file, G-EQDSK to 0.99 of the poloidal flux | |
 | `mode`, `frequency` | `'O'` or `'X'`, frequency in Hz | O |
 | `launcher` | R in m, toroidal angle in degrees, Z in m of the start of the beam outside of the plasma | |
 | `toroidal_angle`, `poloidal_angle` | direction in degrees: 0, 0 points to the torus axis, positive values to larger toroidal angle and upwards | 0, 0 |
