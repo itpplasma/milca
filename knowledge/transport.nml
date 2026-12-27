@@ -1,0 +1,1169 @@
+! Turbulent transport and confinement of tokamaks and stellarators.
+! Scaling laws are printed with density in 10^19 m^-3 or 10^20 m^-3. The coefficients here hold for m^-3.
+
+! Quantities
+&quantity name = 'bohm_diffusivity', label = 'Bohm diffusivity T/(16 e B)', symbol = '\chi_B', unit = 'm^2 s^-1', tokamak = 5, 500,
+    stellarator = 5, 500 /
+&quantity name = 'gyrobohm_diffusivity', label = 'gyro-Bohm diffusivity rho_i^2 v_Ti/a', symbol = '\chi_{gB}', unit = 'm^2 s^-1',
+    tokamak = 0.1, 50, stellarator = 0.1, 50 /
+&quantity name = 'gyrofrequency', label = 'ion gyrofrequency', symbol = '\omega_{ci}', unit = 's^-1', tokamak = 3e+07, 1e+09,
+    stellarator = 3e+07, 1e+09 /
+&quantity name = 'normalized_confinement', label = 'confinement time times ion gyrofrequency', symbol = '\omega_{ci}\tau_E',
+    unit = '1', tokamak = 100000, 3e+09, stellarator = 100000, 3e+09, measured = 'C', how = 'from confinement time and field' /
+&quantity name = 'growth_rate', label = 'linear growth rate of the dominant drift instability', symbol = '\gamma', unit = 's^-1',
+    tokamak = 10000, 1e+06, stellarator = 10000, 1e+06 /
+&quantity name = 'net_growth_rate', label = 'growth rate reduced by flow shear', symbol = '\gamma_{net}', unit = 's^-1',
+    tokamak = 1000, 1e+06, stellarator = 1000, 1e+06 /
+&quantity name = 'exb_shear', label = 'shearing rate of the E x B flow', symbol = '\gamma_E', unit = 's^-1', tokamak = 1000, 1e+06,
+    stellarator = 1000, 1e+06, measured = 'D', how = 'derivative of the electric field' /
+&quantity name = 'zonal_residual', label = 'part of a zonal flow left after collisionless damping', symbol = 'R_{ZF}', unit = '1',
+    tokamak = 0.01, 0.5, stellarator = 0.001, 0.5 /
+&quantity name = 'itg_threshold', label = 'critical gradient R/L_Ti of ion temperature gradient modes', symbol = '(R/L_{Ti})_c',
+    unit = '1', tokamak = 3, 8, stellarator = 3, 15, measured = 'D', how = 'offset of the flux in a scan of the heating' /
+&quantity name = 'tem_threshold', label = 'critical gradient R/L_Te of trapped electron modes', symbol = '(R/L_{Te})_c', unit = '1',
+    tokamak = 2, 8, measured = 'D', how = 'jump of the heat pulse diffusivity' /
+&quantity name = 'etg_threshold', label = 'critical gradient R/L_Te of electron temperature gradient modes',
+    symbol = '(R/L_{Te})_c^{ETG}', unit = '1', tokamak = 3, 15, stellarator = 3, 20 /
+&quantity name = 'density_gradient', label = 'normalised density gradient R/L_n', symbol = 'R/L_n', unit = '1', tokamak = 0.2, 8,
+    stellarator = 0.2, 15, measured = 'D', how = 'derivative of a fitted profile' /
+&quantity name = 'stiffness', label = 'sensitivity d ln q/d ln (R/L_T) of the heat flux to the gradient', symbol = 'S_T',
+    unit = '1', tokamak = 1.5, 15, stellarator = 1.5, 15, measured = 'D', how = 'heat pulses, scans of the deposition' /
+&quantity name = 'heat_flux', label = 'heat flux through a flux surface', symbol = 'q_h', unit = 'W m^-2', tokamak = 10000, 1e+06,
+    stellarator = 10000, 500000, measured = 'C', how = 'power balance' /
+&quantity name = 'heat_pulse_diffusivity', label = 'diffusivity of a heat pulse', symbol = '\chi^{HP}', unit = 'm^2 s^-1',
+    tokamak = 0.5, 30, stellarator = 0.5, 30, measured = 'D', how = 'modulated heating' /
+&quantity name = 'temperature_peaking', label = 'core over edge temperature', symbol = 'T_0/T_{ped}', unit = '1', tokamak = 1.5, 6,
+    stellarator = 2, 10, measured = 'B', how = 'Thomson scattering, charge exchange' /
+&quantity name = 'prandtl_number', label = 'momentum over ion heat diffusivity', symbol = 'Pr', unit = '1', tokamak = 0.2, 2,
+    measured = 'D', how = 'modulated beam torque' /
+&quantity name = 'momentum_pinch', label = 'inward momentum pinch -R V/chi_phi', symbol = '-RV_\varphi/\chi_\varphi', unit = '1',
+    tokamak = 1, 10, measured = 'D', how = 'modulated beam torque' /
+&quantity name = 'particle_pinch', label = 'inward particle pinch -R V/D', symbol = '-RV/D', unit = '1', tokamak = 0.2, 5,
+    stellarator = -3, 5, measured = 'D', how = 'gas modulation, source-free profiles' /
+&quantity name = 'density_peaking', label = 'central over mean electron density', symbol = 'n_0/\langle n\rangle', unit = '1',
+    tokamak = 1, 2, stellarator = 0.8, 2, measured = 'B', how = 'interferometry, Thomson scattering' /
+&quantity name = 'impurity_diffusivity', label = 'impurity diffusivity', symbol = 'D_Z', unit = 'm^2 s^-1', tokamak = 0.1, 5,
+    stellarator = 0.1, 5, measured = 'D', how = 'laser blow-off' /
+&quantity name = 'particle_time', label = 'particle confinement time without recycling', symbol = '\tau_p', unit = 's',
+    tokamak = 0.01, 20, stellarator = 0.01, 20, measured = 'E', how = 'source of neutrals and content' /
+&quantity name = 'h98', label = 'confinement time over IPB98(y,2)', symbol = 'H_{98}', unit = '1', tokamak = 0.5, 1.8,
+    measured = 'C', how = 'stored energy over power' /
+&quantity name = 'configuration_factor', label = 'confinement time over ISS04', symbol = 'f_{ren}', unit = '1',
+    stellarator = 0.3, 1.5, measured = 'C', how = 'stored energy over power' /
+&quantity name = 'triangularity_factor', label = 'one plus triangularity', symbol = '1+\delta', unit = '1', tokamak = 0.4, 1.6,
+    measured = 'C', how = 'equilibrium reconstruction' /
+&quantity name = 'triple_product', label = 'density times temperature times confinement time', symbol = 'nT\tau_E',
+    unit = 'm^-3 keV s', tokamak = 1e+17, 5e+21, stellarator = 1e+17, 5e+21, measured = 'C', how = 'profiles and stored energy' /
+&quantity name = 'barrier_parameter', label = 'gyroradius rho_s over temperature gradient length', symbol = '\rho_T^*', unit = '1',
+    tokamak = 0.002, 0.05, measured = 'C', how = 'derivative of a fitted profile' /
+
+! Diffusivities
+&relation name = 'gyrobohm_diffusivity', target = 'gyrobohm_diffusivity', label = 'random walk of a gyroradius at the rate v_Ti/a',
+    kind = 'power', source = 'ion_mass', 'proton_mass', 'ion_temperature', 'elementary_charge', 'magnetic_field', 'minor_radius',
+    exponent = 0.5, 0.5, 1.5, -2, -2, -1, coefficient = 2.82843, dimensional = T, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'both', valid = 'rho_i with v_Ti = sqrt(2 T/m), other conventions differ by factors up to 3',
+    model = 'DIM', limit = 'nothing: unit of the diffusivity', derivation = 'gyrobohm_diffusivity', default = T /
+&relation name = 'bohm_diffusivity', target = 'bohm_diffusivity', label = 'step of a gyroradius per gyration, over 32',
+    kind = 'power', source = 'ion_temperature', 'elementary_charge', 'magnetic_field', exponent = 1, -1, -1, coefficient = 0.0625,
+    dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'DIM',
+    limit = 'nothing: unit of the diffusivity', derivation = 'bohm_diffusivity', default = T /
+&relation name = 'gyrobohm_over_bohm', target = 'gyrobohm_diffusivity', label = 'gyro-Bohm from Bohm diffusivity', kind = 'power',
+    source = 'bohm_diffusivity', 'normalized_gyroradius', exponent = 1, 1, coefficient = 32, dimensional = T, link = 'definition',
+    evidence = 'proven', accuracy = '0', configuration = 'both', model = 'DIM', limit = 'nothing: identity',
+    derivation = 'gyrobohm_over_bohm' /
+&claim supports = 'gyrobohm_over_bohm', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'follows from the two definitions' /
+&relation name = 'chi_gyrobohm_fit', target = 'heat_diffusivity',
+    label = 'gyro-Bohm transport with the global level of W7-X, W7-AS and ASDEX Upgrade', kind = 'power',
+    source = 'gyrobohm_diffusivity', 'safety_factor', 'minor_radius', 'major_radius', exponent = 1, 1.5, 0.5, -0.5,
+    coefficient = 0.254, link = 'causal', evidence = 'empirical', accuracy = 'D', configuration = 'both',
+    valid = 'L-mode and electron-heated stellarators. Level converted from the fitted confinement time with chi = 3 a^2/(16 tau) for hydrogen, q^1.5 added ad hoc',
+    model = 'RPT', codes = 'ASTRA, TORAX', limit = 'theory: distance to the threshold is taken as constant',
+    contradiction = 'W7-X after pellets is about 5 times lower', shared = 'gradient_length', default = T /
+&claim supports = 'chi_gyrobohm_fit', stance = 'supports', reference = '10.1088/1741-4326/abbc4a', read = 'F', kind = 'database',
+    devices = 'ASDEX Upgrade, W7-X, W7-AS', design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 1.11,
+    text = 'one fitted prefactor describes both device types, standard deviation 11 %, the current dependence was put in by hand' /
+&claim supports = 'chi_gyrobohm_fit', stance = 'contradicts', reference = '10.1088/1741-4326/ab7867', read = 'F',
+    kind = 'experiment', devices = 'W7-X', points = 15, design = 'intervention', errors = 'none', test = 'comparison',
+    independent = T, deviation = 0.2,
+    text = 'heat transport 10 times neoclassical with gas fuelling and 2 times after pellets at similar density and power' /
+&relation name = 'chi_critical_gradient', target = 'heat_diffusivity', label = 'critical gradient model', kind = 'function',
+    source = 'gyrobohm_diffusivity', 'safety_factor', 'temperature_gradient', 'itg_threshold', exponent = 1, 1.5, 4.3, -3.3,
+    coefficient = 0, formula = 'chi = chi_s q^1.5 chi_gB (R/L_T - (R/L_T)_c) for R/L_T above the threshold, chi_s from 0.1 to 5',
+    link = 'causal', evidence = 'empirical', accuracy = 'D', configuration = 'both',
+    valid = 'local exponents at R/L_T = 1.3 times the threshold', model = 'RPT', codes = 'ASTRA',
+    limit = 'inputs: distance to the threshold is smaller than the error of the gradient',
+    contradiction = 'chi_s differs by more than 10 between discharges with and without rotation', shared = 'gradient_length' /
+&claim supports = 'chi_critical_gradient', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F',
+    kind = 'review', devices = 'ASDEX Upgrade, DIII-D, FTU', design = 'intervention', errors = 'none', test = 'comparison',
+    independent = F, deviation = 0,
+    text = 'threshold and gyro-Bohm factor T^1.5 q^1.5 describe electron heat transport with power modulation in several tokamaks' /
+&claim supports = 'chi_critical_gradient', stance = 'limits', reference = '10.1103/physrevlett.102.175002', read = 'A',
+    kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'rotation raises R/L_Ti mainly by a lower stiffness and not by the threshold' /
+&relation name = 'chi_from_time', target = 'heat_diffusivity', label = 'effective diffusivity from the confinement time',
+    kind = 'power', source = 'minor_radius', 'confinement_time', exponent = 2, -1, coefficient = 0.1875, dimensional = T,
+    link = 'definition', evidence = 'derived', accuracy = 'D', configuration = 'both',
+    valid = 'uniform heating, density and diffusivity in a cylinder, cold edge. A pedestal lowers the true value', model = 'TR',
+    limit = 'theory: heating, density and diffusivity are not uniform', derivation = 'diffusivity_from_time' /
+&claim supports = 'chi_from_time', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'elementary solution of the heat equation' /
+&relation name = 'chi_finite_size', target = 'heat_diffusivity', label = 'reduction of gyro-Bohm transport in small devices',
+    kind = 'function', source = 'gyrobohm_diffusivity', 'normalized_gyroradius', exponent = 1, -0.5, coefficient = 0,
+    formula = 'chi = chi_gB F(rho_*), F falls with rho_* and is constant for rho_* below 1/300', link = 'causal',
+    evidence = 'simulated', accuracy = 'D', configuration = 'both', range_of = 'normalized_gyroradius', range_lo = 0.001,
+    range_hi = 0.02, valid = 'exponent -0.5 at rho_* near 0.01 is a middle between Bohm -1 and gyro-Bohm 0', model = 'GK',
+    codes = 'GTC, ORB5, GENE, GENE-3D', limit = 'numerics: few global runs at small rho_*, most with adiabatic electrons',
+    contradiction = 'the cause is the width of the gradient region and not the device size', shared = 'global_effects' /
+&claim supports = 'chi_finite_size', stance = 'supports', reference = '10.1103/physrevlett.88.195004', read = 'A',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'gradual transition from Bohm scaling at present sizes to gyro-Bohm scaling at larger ones' /
+&claim supports = 'chi_finite_size', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'transition quoted at a/rho_i above 300' /
+&claim supports = 'chi_finite_size', stance = 'limits', reference = '10.1103/physrevlett.105.155001', read = 'A',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'two global codes agree, the width of the strong gradient region in gyroradii sets the reduction' /
+&relation name = 'heat_pulse_ratio', target = 'heat_pulse_diffusivity', label = 'heat pulse over power balance diffusivity',
+    kind = 'power', source = 'heat_diffusivity', 'stiffness', exponent = 1, 1, coefficient = 1, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'flux depends on the local gradient only', model = 'RPT',
+    limit = 'theory: coupling to density and the other species is left out', derivation = 'heat_pulse_ratio', default = T /
+&claim supports = 'heat_pulse_ratio', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    devices = 'ASDEX Upgrade, DIII-D', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'jump of the pulse diffusivity where the gradient crosses the threshold' /
+
+! Instabilities and saturation
+&relation name = 'itg_growth_rate', target = 'growth_rate', label = 'growth of ion temperature gradient modes above threshold',
+    kind = 'power', source = 'ion_thermal_speed', 'major_radius', exponent = 1, -1, coefficient = 0.3, dimensional = T,
+    link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'both',
+    valid = 'R/L_T well above threshold, wavelength of a few gyroradii', model = 'GK', milca = 'gk_tube_eik, gk_tube_turb',
+    codes = 'GENE, CGYRO, GS2, GX, stella, TGLF, QuaLiKiz', limit = 'inputs: distance to the threshold', default = T /
+&claim supports = 'itg_growth_rate', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none',
+    errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'linear codes agree on the growth rate at equal input to a few per cent, the coefficient varies with gradients and geometry' /
+&relation name = 'itg_threshold_tokamak', target = 'itg_threshold', label = 'linear threshold at flat density', kind = 'function',
+    source = 'ion_temperature', 'electron_temperature', 'magnetic_shear', 'safety_factor', exponent = 0.5, -0.5, 0.5, -0.5,
+    coefficient = 0, formula = '(R/L_Ti)_c = 4/3 (1 + T_i/T_e) (1 + 2 s/q)', link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'tokamak', valid = 'R/L_n below 2, exponents at T_i = T_e, s = 1, q = 2', model = 'AN',
+    codes = 'GENE, GS2, CGYRO', limit = 'theory: circular surfaces, adiabatic electrons, no zonal flows',
+    contradiction = 'zonal flows raise the effective threshold from about 4 to 6 in the Cyclone case', default = T /
+&claim supports = 'itg_threshold_tokamak', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none',
+    errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'analytic limit of the toroidal mode, checked against linear codes' /
+&claim supports = 'itg_threshold_tokamak', stance = 'limits', reference = '10.1063/1.873896', read = 'A', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'gyrokinetic and gyrofluid codes agree linearly, nonlinear fluxes differ' /
+&claim supports = 'itg_threshold_tokamak', stance = 'limits', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'threshold rises by self-generated zonal flows' /
+&relation name = 'tem_threshold_fit', target = 'tem_threshold', label = 'threshold of trapped electron modes', kind = 'function',
+    source = 'magnetic_shear', 'density_gradient', 'aspect_ratio', exponent = 0.54, -0.53, 0.32, coefficient = 0,
+    formula = '(R/L_Te)_c = (0.357 e^0.5 + 0.271)/e^0.5 (4.90 - 1.31 R/L_n + 2.68 s + ln(1 + 20 nu_eff)), e = r/R', link = 'causal',
+    evidence = 'simulated', accuracy = 'D', configuration = 'tokamak',
+    valid = '1 < R/L_n < 3, electron heating, exponents at s = 1, R/L_n = 2, e = 0.17, nu_eff = 0', model = 'GK', codes = 'GS2',
+    limit = 'inputs: density gradient and collisionality', shared = 'gradient_length', default = T /
+&claim supports = 'tem_threshold_fit', stance = 'supports', reference = '10.1063/1.1848111', read = 'A', kind = 'experiment',
+    devices = 'ASDEX Upgrade', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'dominant trapped electron mode reproduces threshold, pulse speed and moderate stiffness' /
+&claim supports = 'tem_threshold_fit', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    devices = 'ASDEX Upgrade', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 1,
+    text = 'calculated and measured threshold R/L_Te near 4' /
+&relation name = 'etg_threshold_fit', target = 'etg_threshold', label = 'threshold of electron temperature gradient modes',
+    kind = 'function', source = 'effective_charge', 'electron_temperature', 'ion_temperature', 'magnetic_shear', 'safety_factor',
+    exponent = 0.6, 0.6, -0.6, 0.42, -0.42, coefficient = 0,
+    formula = '(R/L_Te)_c = (1 + Z_eff T_e/T_i) (1.33 + 1.91 s/q) (1 - 1.5 e), at least 0.8 R/L_n', link = 'causal',
+    evidence = 'simulated', accuracy = 'C', configuration = 'tokamak',
+    valid = 'circular surfaces, exponents at Z_eff = 1.5, T_e = T_i, s/q = 0.5', model = 'GK', codes = 'GENE',
+    limit = 'theory: linear threshold, coupling to ion scales left out', default = T /
+&claim supports = 'etg_threshold_fit', stance = 'supports', reference = '10.1063/1.1391261', read = 'A', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'algebraic fit to linear gyrokinetic calculations, reduces to known limits' /
+&relation name = 'zonal_residual_tokamak', target = 'zonal_residual', label = 'zonal flow left in a tokamak', kind = 'function',
+    source = 'safety_factor', 'aspect_ratio', exponent = -1.86, -0.46, coefficient = 0, formula = '1/(1 + 1.6 q^2/e^0.5), e = r/R',
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', valid = 'exponents at q = 2, e = 0.17',
+    model = 'GK', codes = 'GENE, EUTERPE, GTC', limit = 'theory: large aspect ratio, long waves, no collisions', default = T /
+&claim supports = 'zonal_residual_tokamak', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none',
+    errors = 'none', test = 'comparison', independent = T, deviation = 0, text = 'standard test of gyrokinetic codes' /
+&claim supports = 'zonal_residual_tokamak', stance = 'limits', reference = '10.1103/physrevlett.80.724', read = 'A', kind = 'proof',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'linear collisionless processes do not damp the flow fully, gyrofluid closures that do so overestimate transport' /
+&relation name = 'zonal_residual_stellarator', target = 'zonal_residual', label = 'zonal flow left in a stellarator',
+    kind = 'function', source = 'aspect_ratio', exponent = 0, coefficient = 0,
+    formula = 'orbit averages in the full field, no closed formula. Trapped particles that drift radially lower it',
+    link = 'causal', evidence = 'simulated', accuracy = 'C', configuration = 'stellarator', model = 'GK',
+    codes = 'GENE, EUTERPE, stella, CAS3D-K', limit = 'experiment: no measured residual',
+    contradiction = 'adiabatic electrons give a wrong value even at long wavelength', default = T /
+&claim supports = 'zonal_residual_stellarator', stance = 'supports', reference = '10.48550/arXiv.1505.03000', read = 'F',
+    kind = 'benchmark', devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'kinetic formula agrees with two codes in W7-X, error of adiabatic electrons quantified' /
+&relation name = 'stiffness_from_threshold', target = 'stiffness', label = 'sensitivity of the flux near the threshold',
+    kind = 'function', source = 'temperature_gradient', 'itg_threshold', exponent = -2.7, 2.7, coefficient = 0,
+    formula = '(2 g - g_c)/(g - g_c), g = R/L_T, g_c its threshold', link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'both', valid = 'flux K g (g - g_c), exponents at g = 1.3 g_c, where the value is 5.3', model = 'RPT',
+    limit = 'inputs: threshold and gradient', shared = 'gradient_length', derivation = 'stiffness_from_threshold', default = T /
+&claim supports = 'stiffness_from_threshold', stance = 'limits', reference = '10.1088/0029-5515/53/8/083027', read = 'F',
+    kind = 'experiment', devices = 'DIII-D', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 2,
+    text = 'TGLF and GYRO underpredict the flux in an electron heating scan and miss the measured onset of the fluctuations' /
+&claim supports = 'stiffness_from_threshold', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F',
+    kind = 'review', devices = 'DIII-D', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'ion and electron fluxes of a DIII-D discharge match when the ion gradient moves by 10 to 15 %' /
+&claim supports = 'stiffness_from_threshold', stance = 'limits', reference = '10.1103/physrevlett.107.135004', read = 'A',
+    kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0,
+    text = 'low stiffness needs rotation shear and low magnetic shear, nonlinear electrostatic simulations do not show it' /
+
+! Flow shear and transport barriers
+&relation name = 'exb_shear_rate', target = 'exb_shear', label = 'shearing rate from the radial electric field', kind = 'power',
+    source = 'electric_field', 'magnetic_field', 'minor_radius', exponent = 1, -1, -1, coefficient = 1, dimensional = T,
+    link = 'definition', evidence = 'derived', accuracy = 'D', configuration = 'both',
+    valid = 'E_r varies on the length a. Narrow layers shear faster by a over their width', model = 'FORM',
+    limit = 'experiment: second derivative of a measured profile', default = T /
+&claim supports = 'exb_shear_rate', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'order of magnitude of (r/q) d/dr(q E_r/(r B))' /
+&relation name = 'diamagnetic_shear', target = 'exb_shear', label = 'shear of the diamagnetic electric field', kind = 'power',
+    source = 'ion_thermal_speed', 'normalized_gyroradius', 'minor_radius', exponent = 1, 1, -1, coefficient = 0.5, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', valid = 'E_r = T/(e a)', model = 'DIM',
+    limit = 'theory: plasma without rotation, gradient length a',
+    contradiction = 'driven rotation of present tokamaks is faster and does not scale with rho_*', derivation = 'diamagnetic_shear' /
+&claim supports = 'diamagnetic_shear', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    devices = 'DIII-D', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'beam-driven rotation dominates the shear in DIII-D, the pressure term is expected to matter in ITER' /
+&relation name = 'shear_quench', target = 'net_growth_rate', label = 'linear quench rule', kind = 'sum',
+    source = 'growth_rate', 'exb_shear', exponent = 1, -0.5, coefficient = 1, link = 'causal', evidence = 'simulated',
+    accuracy = 'C', configuration = 'tokamak', valid = 'flow without parallel shear drive. Coefficients from 0.5 to 0.75 in use',
+    model = 'GK', codes = 'GYRO, TGLF, QuaLiKiz', limit = 'theory: parallel flow shear drives its own instability',
+    contradiction = 'with parallel shear at high q no level of flow shear quenches the transport', shared = 'flow_shear', default = T /
+&claim supports = 'shear_quench', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'coefficient 0.5 with kinetic electrons, 0.6 to 0.75 with adiabatic electrons' /
+&claim supports = 'shear_quench', stance = 'supports', reference = '10.1103/RevModPhys.72.109', read = 'A', kind = 'review',
+    design = 'observation', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'reduction occurs once the straining rate exceeds the nonlinear decorrelation rate' /
+&claim supports = 'shear_quench', stance = 'limits', reference = '10.1103/physrevlett.111.155001', read = 'A', kind = 'benchmark',
+    devices = 'JET', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'the low ion stiffness first ascribed to rotation follows from electromagnetic effects of fast ions' /
+&relation name = 'barrier_criterion', target = 'barrier_parameter', label = 'gyroradius over gradient length', kind = 'power',
+    source = 'normalized_gyroradius', 'temperature_gradient', 'aspect_ratio', exponent = 1, 1, -1, coefficient = 0.707,
+    dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak',
+    valid = 'rho_s = rho_i/sqrt(2) at T_e = T_i. A barrier is counted above 0.014 in JET', model = 'FORM',
+    limit = 'nothing: definition', default = T /
+&claim supports = 'barrier_criterion', stance = 'supports', reference = '', read = 'K', kind = 'database', devices = 'JET',
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'threshold 0.014 chosen from JET discharges' /
+&claim supports = 'barrier_criterion', stance = 'supports', reference = '10.1088/0741-3335/45/6/307', read = 'A',
+    kind = 'experiment', devices = 'JET', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0,
+    text = 'barriers sit where the shearing rate exceeds the growth rate, low magnetic shear lowers the growth rate first' /
+
+! Profiles, flux and energy
+&relation name = 'flux_from_power', target = 'heat_flux', label = 'power through the plasma surface', kind = 'power',
+    source = 'heating_power', 'surface_area', exponent = 1, -1, coefficient = 1, dimensional = T, link = 'constraint',
+    evidence = 'derived', accuracy = 'B', configuration = 'both', valid = 'steady state without core radiation', model = 'TR',
+    codes = 'ASTRA, TRANSP, JINTRAC, TORAX', limit = 'inputs: absorbed power, radiation and exchange between species', default = T /
+&claim supports = 'flux_from_power', stance = 'limits', reference = '10.1088/0029-5515/47/3/001', read = 'F', kind = 'database',
+    devices = '18 tokamaks', points = 10382, design = 'observation', errors = 'statistical', test = 'none', independent = T,
+    deviation = 1.142, text = 'quoted error of the loss power 14 %' /
+&relation name = 'conducted_flux', target = 'heat_flux', label = 'definition of the effective diffusivity', kind = 'power',
+    source = 'density', 'heat_diffusivity', 'ion_temperature', 'temperature_gradient', 'major_radius', exponent = 1, 1, 1, 1, -1,
+    coefficient = 1, dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both',
+    valid = 'one species. Convection and off-diagonal fluxes are hidden in chi', model = 'TR', limit = 'nothing: definition' /
+&relation name = 'stiff_temperature', target = 'ion_temperature', label = 'temperature with the gradient held at its threshold',
+    kind = 'power', source = 'heating_power', 'density', 'magnetic_field', 'minor_radius', 'major_radius', 'ion_mass',
+    exponent = 0.4, -0.4, 0.8, 0.4, -0.4, -0.2, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'both', valid = 'gyro-Bohm heat flux at fixed gradient', model = 'RPT',
+    limit = 'theory: threshold and stiffness taken as constant', contradiction = 'W7-X with electron heating shows no rise of T_i',
+    shared = 'gradient_length', derivation = 'stiff_temperature' /
+&claim supports = 'stiff_temperature', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'equal to power degradation P^-0.6 of the confinement time' /
+&claim supports = 'stiff_temperature', stance = 'contradicts', reference = '10.1088/1741-4326/ac1653', read = 'A',
+    kind = 'experiment', devices = 'W7-X', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'normalised ion gradient falls as the ion heat flux rises' /
+&relation name = 'w7x_ion_clamping', target = 'ion_temperature', label = 'central ion temperature of electron-heated W7-X plasmas',
+    kind = 'power', source = 'heating_power', exponent = 0, coefficient = 1.5, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'stellarator', range_of = 'heating_power', 'density', range_lo = 1, 1e+18,
+    range_hi = 7, 1.5e+20, valid = 'gas fuelling, electron cyclotron heating', model = 'EMP', codes = 'GENE-3D, KNOSOS, Tango',
+    limit = 'theory: weak exchange and T_e/T_i lower the threshold', contradiction = 'above 3 keV after pellets with 5 MW' /
+&claim supports = 'w7x_ion_clamping', stance = 'supports', reference = '10.1088/1741-4326/ac1653', read = 'A', kind = 'experiment',
+    devices = 'W7-X', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 1.13,
+    text = '1.5 +- 0.2 keV between 1 and 7 MW, dedicated power scan at constant density' /
+&claim supports = 'w7x_ion_clamping', stance = 'supports', reference = '10.1088/1741-4326/acc3af', read = 'F', kind = 'benchmark',
+    devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'global gyrokinetic profiles reproduce the limit, neoclassical transport and electric field change T_i by about 10 %, direct ion heating removes the limit' /
+&claim supports = 'w7x_ion_clamping', stance = 'contradicts', reference = '10.1088/1741-4326/ab7867', read = 'F',
+    kind = 'experiment', devices = 'W7-X', points = 15, design = 'intervention', errors = 'none', test = 'comparison',
+    independent = T, deviation = 2, text = 'ion temperature above 3 keV after pellets, density peaking stabilises the turbulence' /
+&relation name = 'core_over_edge_temperature', target = 'temperature_peaking', label = 'peaking set by the gradient',
+    kind = 'function', source = 'temperature_gradient', 'aspect_ratio', exponent = 1.3, -1.3, coefficient = 0,
+    formula = 'exp(g d/R), g = mean R/L_T, d = distance of the two radii', link = 'constraint', evidence = 'derived',
+    accuracy = 'B', configuration = 'both', valid = 'exponents at g = 6, d = 0.65 a, A = 3', model = 'TR',
+    limit = 'inputs: gradient near the axis and edge temperature', derivation = 'core_over_edge_temperature', default = T /
+&claim supports = 'core_over_edge_temperature', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'integral of the definition of the gradient' /
+&relation name = 'energy_from_power', target = 'stored_energy', label = 'stored energy in steady state', kind = 'power',
+    source = 'heating_power', 'confinement_time', exponent = 1, 1, coefficient = 1, dimensional = T, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'both', model = 'ZD',
+    limit = 'nothing: definition of the confinement time', default = T /
+&relation name = 'confinement_from_energy', target = 'confinement_time', label = 'measured confinement time', kind = 'power',
+    source = 'stored_energy', 'heating_power', exponent = 1, -1, coefficient = 1, dimensional = T, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'both',
+    valid = 'steady state. Power enters the measured time, so its error correlates with the regressor', model = 'ZD',
+    limit = 'nothing: definition' /
+&relation name = 'beta_from_energy', target = 'beta', label = 'mean beta from the stored energy', kind = 'power',
+    source = 'mu0', 'stored_energy', 'magnetic_field', 'volume', exponent = 1, 1, -2, -1, coefficient = 1.33333, dimensional = T,
+    link = 'constraint', evidence = 'proven', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: isotropic pressure', derivation = 'beta_from_energy', default = T /
+&claim supports = 'beta_from_energy', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'W = 3/2 p V with isotropic pressure' /
+&relation name = 'temperature_from_energy', target = 'ion_temperature', label = 'mean temperature from the stored energy',
+    kind = 'power', source = 'stored_energy', 'density', 'volume', exponent = 1, -1, -1, coefficient = 0.333333, dimensional = T,
+    link = 'constraint', evidence = 'derived', accuracy = 'B', configuration = 'both',
+    valid = 'T_i = T_e, pure hydrogen plasma, thermal energy', model = 'ZD', limit = 'inputs: dilution and unequal temperatures', default = T /
+&claim supports = 'temperature_from_energy', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'W = 3 n T V' /
+&relation name = 'equal_temperatures', target = 'electron_temperature', label = 'electrons as hot as the ions', kind = 'power',
+    source = 'ion_temperature', exponent = 1, coefficient = 1, link = 'correlation', evidence = 'assumed', accuracy = 'C',
+    configuration = 'both', valid = 'energy exchange faster than transport, dense plasma', model = 'ZD',
+    limit = 'inputs: share of the heating that goes to the electrons',
+    contradiction = 'T_e above T_i by a factor of up to 3 with electron heating at low density', default = T /
+&claim supports = 'equal_temperatures', stance = 'limits', reference = '', read = 'K', kind = 'experiment', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'electron heated stellarators and tokamaks at low density have T_e above T_i' /
+&relation name = 'triple_product_power', target = 'triple_product', label = 'triple product from power and confinement',
+    kind = 'power', source = 'heating_power', 'confinement_time', 'volume', exponent = 1, 2, -1, coefficient = 0.333333,
+    dimensional = T, link = 'constraint', evidence = 'proven', accuracy = 'B', configuration = 'both',
+    valid = 'n T tau with W = 3 n T V', model = 'ZD', limit = 'inputs: profiles and dilution',
+    derivation = 'triple_product_from_power', default = T /
+&claim supports = 'triple_product_power', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'error of the confinement time enters twice' /
+
+! Momentum
+&relation name = 'momentum_from_heat', target = 'momentum_diffusivity', label = 'momentum follows heat', kind = 'power',
+    source = 'prandtl_number', 'heat_diffusivity', exponent = 1, 1, coefficient = 1, dimensional = T, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'TR', codes = 'ASTRA, JINTRAC, TRANSP',
+    limit = 'nothing: definition of the Prandtl number', default = T /
+&relation name = 'prandtl_value', target = 'prandtl_number', label = 'Prandtl number, independent of the plasma parameters',
+    kind = 'power', source = 'collisionality', 'density_gradient', 'safety_factor', exponent = 0, 0, 0, coefficient = 1,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', model = 'EMP', codes = 'GKW, QuaLiKiz',
+    limit = 'experiment: separation of diffusion, pinch and residual stress',
+    contradiction = '0.18 to 0.35 in JET when the pinch is left out', shared = 'momentum_pinch', default = T /
+&claim supports = 'prandtl_value', stance = 'supports', reference = '10.1088/0029-5515/51/12/123002', read = 'A',
+    kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0,
+    text = 'no dependence on density gradient, collisionality and q, values above the gyrokinetic ones, most in L-mode' /
+&claim supports = 'prandtl_value', stance = 'limits', reference = '10.1088/0029-5515/54/4/045001', read = 'F', kind = 'review',
+    devices = 'JET', design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 4,
+    text = 'JET values of 0.18 to 0.35 come from an analysis without pinch, near unity with it' /
+&relation name = 'momentum_pinch_jet', target = 'momentum_pinch', label = 'pinch number of momentum', kind = 'function',
+    source = 'density_gradient', exponent = 0.63, coefficient = 0, formula = '1.2 R/L_n + 1.4', link = 'causal',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'exponent at R/L_n = 2', model = 'EMP',
+    codes = 'GKW, GS2, QuaLiKiz', limit = 'experiment: one device, residual stress not separated',
+    contradiction = 'gyrokinetic dependence on R/L_n is weaker', shared = 'momentum_pinch', default = T /
+&claim supports = 'momentum_pinch_jet', stance = 'supports', reference = '10.1088/0029-5515/51/12/123002', read = 'A',
+    kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'significance', independent = F,
+    deviation = 0, text = 'torque modulation separates diffusion and pinch, no dependence on collisionality' /
+&claim supports = 'momentum_pinch_jet', stance = 'supports', reference = '10.1088/0029-5515/52/4/042001', read = 'A',
+    kind = 'database', devices = 'JET', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = '1 at r/a = 0.25 to 5 at 0.85, linear gyrokinetics agrees' /
+&claim supports = 'momentum_pinch_jet', stance = 'supports', reference = '10.1103/physrevlett.98.265003', read = 'A',
+    kind = 'proof', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'the Coriolis drift couples density, temperature and flow' /
+
+! Particles and impurities
+&relation name = 'particle_from_heat', target = 'particle_diffusivity',
+    label = 'particle diffusivity as a fraction of the heat diffusivity', kind = 'power', source = 'heat_diffusivity', exponent = 1,
+    coefficient = 0.5, link = 'correlation', evidence = 'assumed', accuracy = 'D', configuration = 'both',
+    valid = 'ratios from 0.2 to 1 in use', model = 'TR', codes = 'ASTRA, JINTRAC',
+    limit = 'experiment: flux of neutrals is not measured well', shared = 'particle_source', default = T /
+&claim supports = 'particle_from_heat', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none',
+    errors = 'none', test = 'none', independent = F, deviation = 0, text = 'usual choice of transport simulations' /
+&relation name = 'sourcefree_density_gradient', target = 'density_gradient', label = 'density gradient without core source',
+    kind = 'power', source = 'particle_pinch', exponent = 1, coefficient = 1, link = 'constraint', evidence = 'proven',
+    accuracy = 'B', configuration = 'both', valid = 'no particle source inside the surface, steady state', model = 'TR',
+    limit = 'inputs: beam source and Ware pinch', derivation = 'sourcefree_gradient', default = T /
+&claim supports = 'sourcefree_density_gradient', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'zero flux of diffusion and pinch' /
+&relation name = 'density_peaking_fit', target = 'density_peaking', label = 'density peaking against collisionality',
+    kind = 'function', source = 'collisionality', 'beta', exponent = -0.09, -0.06, coefficient = 0,
+    formula = '1.35 - 0.12 ln(nu_eff) - 4 beta + 1.3 G, G = beam source over diffusion', link = 'correlation',
+    evidence = 'empirical', accuracy = 'B', configuration = 'tokamak',
+    valid = 'ELMy H-mode, nu_eff = collision over curvature drift frequency, exponents at peaking 1.35 and beta 2 %', model = 'EMP',
+    limit = 'theory: cause of the pinch at high collisionality',
+    contradiction = 'the density limit fraction fits equally well without C-Mod data', shared = 'particle_source', default = T /
+&claim supports = 'density_peaking_fit', stance = 'supports', reference = '10.1088/0029-5515/47/9/033', read = 'A',
+    kind = 'database', devices = 'ASDEX Upgrade, JET', design = 'observation', errors = 'none', test = 'significance',
+    independent = F, deviation = 0,
+    text = 'collisionality is the leading variable after the combination of two devices, the beam source adds a smaller part' /
+&claim supports = 'density_peaking_fit', stance = 'supports', reference = '10.1088/0029-5515/47/9/l03', read = 'A',
+    kind = 'experiment', devices = 'Alcator C-Mod', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'C-Mod breaks the correlation of collisionality and density limit fraction, 1.4 to 1.6 expected for ITER' /
+&relation name = 'particle_time_ratio', target = 'particle_time', label = 'particle over energy confinement time', kind = 'power',
+    source = 'confinement_time', exponent = 1, coefficient = 3, dimensional = T, link = 'correlation', evidence = 'assumed',
+    accuracy = 'E', configuration = 'both', valid = 'with recycling the effective time is 5 to 10 energy confinement times',
+    model = 'ZD', limit = 'experiment: recycling and fuelling efficiency', default = T /
+&claim supports = 'particle_time_ratio', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none',
+    errors = 'none', test = 'none', independent = F, deviation = 0, text = 'usual input of zero-dimensional models' /
+&relation name = 'impurity_turbulent', target = 'impurity_diffusivity', label = 'turbulent impurity diffusivity follows heat',
+    kind = 'power', source = 'heat_diffusivity', exponent = 1, coefficient = 1, dimensional = T, link = 'correlation',
+    evidence = 'assumed', accuracy = 'D', configuration = 'both',
+    valid = 'outside barriers and the core without turbulence, where neoclassical convection of heavy ions rules', model = 'EMP',
+    codes = 'STRAHL, QuaLiKiz, GKW', limit = 'experiment: impurity sources', shared = 'particle_source', default = T /
+&claim supports = 'impurity_turbulent', stance = 'supports', reference = '10.1088/1741-4326/aaff71', read = 'A',
+    kind = 'experiment', devices = 'W7-X', design = 'intervention', errors = 'statistical', test = 'chi2', independent = F,
+    deviation = 0, text = 'iron diffusion more than 100 times neoclassical, convection as neoclassical' /
+&claim supports = 'impurity_turbulent', stance = 'limits', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    devices = 'JET, ASDEX Upgrade, DIII-D, JT-60U', design = 'intervention', errors = 'none', test = 'none', independent = T,
+    deviation = 0, text = 'barriers with peaked density accumulate heavy impurities, central wave heating reduces it' /
+
+! Confinement time in dimensionless form
+&relation name = 'gyrofrequency_def', target = 'gyrofrequency', label = 'ion gyrofrequency', kind = 'power',
+    source = 'elementary_charge', 'magnetic_field', 'ion_mass', 'proton_mass', exponent = 1, 1, -1, -1, coefficient = 1,
+    dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
+    limit = 'nothing: definition', default = T /
+&relation name = 'normalized_confinement_def', target = 'normalized_confinement', label = 'definition', kind = 'power',
+    source = 'confinement_time', 'gyrofrequency', exponent = 1, 1, coefficient = 1, dimensional = T, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'both', model = 'DIM', limit = 'nothing: definition' /
+&relation name = 'kadomtsev_form', target = 'normalized_confinement', label = 'similarity of the confinement time',
+    kind = 'function', source = 'normalized_gyroradius', 'beta', 'collisionality', 'safety_factor',
+    exponent = -2.7, -0.2, -0.1, -1.5, coefficient = 0,
+    formula = 'omega_ci tau_E = F(rho_*, beta, nu_*, q, geometry, M, T_e/T_i, Mach number)', link = 'constraint',
+    evidence = 'proven', accuracy = 'B', configuration = 'both',
+    valid = 'transport from the kinetic equation with Maxwell equations, long wavelength against the Debye length. Exponents are the middle of scans and fits',
+    model = 'DIM', milca = 'scaling_law',
+    limit = 'theory: quantities outside rho_*, beta, nu_* such as neutrals, radiation and the wall',
+    contradiction = 'matching the density limit fraction in place of nu_* fails' /
+&claim supports = 'kadomtsev_form', stance = 'supports', reference = '10.1088/0029-5515/17/5/015', read = 'A', kind = 'proof',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'invariance of the plasma equations restricts every scaling law' /
+&claim supports = 'kadomtsev_form', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    devices = 'JET, DIII-D, Alcator C-Mod', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 0, text = 'pairs of discharges in different tokamaks with equal numbers have equal normalised diffusivity' /
+&relation name = 'normalized_time_gyrobohm', target = 'normalized_confinement', label = 'gyro-Bohm transport', kind = 'power',
+    source = 'normalized_gyroradius', exponent = -3, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'both', model = 'DIM', limit = 'theory: local transport, small rho_*', derivation = 'normalized_time_gyrobohm' /
+&claim supports = 'normalized_time_gyrobohm', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F',
+    kind = 'review', devices = 'DIII-D', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'electrons always gyro-Bohm in scans of rho_*, ions not in all regimes' /
+&claim supports = 'normalized_time_gyrobohm', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
+    kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 0, text = 'exponent -2.98 at fixed other numbers in the regression for hydrogen and deuterium' /
+&relation name = 'normalized_time_bohm', target = 'normalized_confinement', label = 'Bohm transport', kind = 'power',
+    source = 'normalized_gyroradius', exponent = -2, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'both', model = 'DIM', limit = 'theory: eddies of the size of the plasma', derivation = 'normalized_time_bohm' /
+&claim supports = 'normalized_time_bohm', stance = 'supports', reference = '10.1088/1741-4326/abdb91', read = 'F',
+    kind = 'database', devices = 'ITER-like subset of 18 tokamaks', design = 'observation', errors = 'full', test = 'bayes',
+    independent = F, deviation = 0,
+    text = 'Bayesian fit in dimensionless variables -1.97 +- 0.33, least squares on the same data -2.22' /
+&relation name = 'tau98_dimensionless', target = 'normalized_confinement', label = 'IPB98(y,2) in dimensionless variables',
+    kind = 'power', source = 'normalized_gyroradius', 'beta', 'collisionality', 'safety_factor', 'ion_mass',
+    exponent = -2.694, -0.895, -0.008, -3, 0.96, coefficient = 0, link = 'correlation', evidence = 'derived', accuracy = 'D',
+    configuration = 'tokamak', model = 'EMP', limit = 'experiment: beta, nu_* and q collinear in the database',
+    contradiction = 'dedicated scans show no loss with beta in JET and DIII-D and a loss with collisionality',
+    shared = 'confinement_database', derivation = 'tau98_dimensionless' /
+&claim supports = 'tau98_dimensionless', stance = 'supports', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'printed exponents -2.69, -0.90, -0.0081 and -2.99 agree with the conversion' /
+&claim supports = 'tau98_dimensionless', stance = 'contradicts', reference = '10.1088/0029-5515/38/8/306', read = 'A',
+    kind = 'experiment', devices = 'DIII-D', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 0, text = 'exponent of beta 0.03 +- 0.11 in H-mode and -0.05 +- 0.10 in L-mode against -0.90' /
+&claim supports = 'tau98_dimensionless', stance = 'contradicts', reference = '10.1088/0029-5515/47/3/001', read = 'F',
+    kind = 'database', devices = '18 tokamaks', design = 'observation', errors = 'full', test = 'none', independent = F,
+    deviation = 0,
+    text = 'errors in all variables included: exponent of beta -0.57, removed when the error of the power is raised further' /
+&relation name = 'itpa20_dimensionless', target = 'normalized_confinement', label = 'ITPA20 in dimensionless variables',
+    kind = 'power', source = 'normalized_gyroradius', 'beta', 'collisionality', 'safety_factor',
+    exponent = -2.325, -1.15, -0.146, -2.96, coefficient = 0, link = 'correlation', evidence = 'derived', accuracy = 'D',
+    configuration = 'tokamak', model = 'EMP', limit = 'experiment: collinear inputs, the conversion multiplies the errors',
+    contradiction = 'a fit of the ITER-like subset in dimensionless variables gives beta 0.12 +- 0.22',
+    shared = 'confinement_database', derivation = 'itpa20_dimensionless' /
+&claim supports = 'itpa20_dimensionless', stance = 'limits', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    design = 'observation', errors = 'full', test = 'bayes', independent = F, deviation = 0,
+    text = 'conversion from engineering variables gives large error bars, the order of fit and conversion decides on beta' /
+&relation name = 'itpa_direct_dimensionless', target = 'normalized_confinement', label = 'Bayesian fit in dimensionless variables',
+    kind = 'power',
+    source = 'normalized_gyroradius', 'beta', 'collisionality', 'safety_factor', 'triangularity_factor', 'elongation', 'ion_mass',
+    exponent = -1.97, 0.12, -0.426, -1.03, 0.14, 1.89, 0.62, coefficient = 0, link = 'correlation', evidence = 'empirical',
+    accuracy = 'D', configuration = 'tokamak', valid = 'ELMy H-mode, ITER-like subset, scatter 0.31 in ln tau', model = 'EMP',
+    limit = 'experiment: hidden variables such as rotation and heating mix', shared = 'confinement_database', default = T /
+&claim supports = 'itpa_direct_dimensionless', stance = 'supports', reference = '10.1088/1741-4326/abdb91', read = 'F',
+    kind = 'database', devices = 'ITER-like tokamaks', design = 'observation', errors = 'full', test = 'bayes', independent = F,
+    deviation = 1.36, text = 'agrees with most beta and collisionality scans, predicts 2.53 +- 0.88 s for ITER' /
+&relation name = 'beta_scan_jet_d3d', target = 'normalized_confinement', label = 'beta scans in JET and DIII-D', kind = 'power',
+    source = 'beta', exponent = 0, coefficient = 0, link = 'causal', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', valid = 'ELMy H-mode at fixed rho_*, nu_*, q, low triangularity, beta_N 0.7 to 2', model = 'EMP',
+    limit = 'experiment: pedestal and shape change with beta', contradiction = 'ASDEX Upgrade -0.9, JT-60U -0.6 to -0.7',
+    shared = 'beta_scan' /
+&claim supports = 'beta_scan_jet_d3d', stance = 'supports', reference = '10.1088/0741-3335/46/5A/023', read = 'A',
+    kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 1.09, text = 'B tau changes by less than 9 % over a factor of 2.8 in beta' /
+&claim supports = 'beta_scan_jet_d3d', stance = 'supports', reference = '10.1088/0029-5515/38/8/306', read = 'A',
+    kind = 'experiment', devices = 'DIII-D', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 0, text = 'exponent 0.03 +- 0.11 for beta_N 0.8 to 1.7' /
+&relation name = 'beta_scan_aug_jt60', target = 'normalized_confinement', label = 'beta scans in ASDEX Upgrade and JT-60U',
+    kind = 'power', source = 'beta', exponent = -0.8, coefficient = 0, link = 'causal', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', valid = 'ELMy H-mode at fixed rho_*, nu_*, q, beta_N 1.4 to 2.2 in ASDEX Upgrade', model = 'EMP',
+    limit = 'theory: microtearing modes, pedestal and fuelling are candidates', contradiction = 'JET and DIII-D show no dependence',
+    shared = 'beta_scan' /
+&claim supports = 'beta_scan_aug_jt60', stance = 'supports', reference = '10.1088/0029-5515/47/5/014', read = 'A',
+    kind = 'experiment', devices = 'ASDEX Upgrade', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'exponent -0.9 in two sets of discharges, local diffusivity rises as beta^0.65' /
+&claim supports = 'beta_scan_aug_jt60', stance = 'supports', reference = '10.1088/0029-5515/46/8/003', read = 'A',
+    kind = 'experiment', devices = 'JT-60U', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'exponent -0.6 to -0.7 in the database and in a dedicated scan' /
+&claim supports = 'beta_scan_aug_jt60', stance = 'limits', reference = '10.1088/0741-3335/48/6/007', read = 'A', kind = 'database',
+    devices = 'JT-60U, JET, ASDEX Upgrade', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'shape and fuelling can explain the difference between devices' /
+&relation name = 'collisionality_scan', target = 'normalized_confinement', label = 'collisionality scans', kind = 'power',
+    source = 'collisionality', exponent = -0.35, coefficient = 0, link = 'causal', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', valid = 'H-mode at fixed rho_*, beta, q. NSTX steeper', model = 'EMP',
+    limit = 'experiment: few scans, exponent differs between devices', contradiction = 'IPB98(y,2) has -0.01',
+    shared = 'collisionality_scan' /
+&claim supports = 'collisionality_scan', stance = 'supports', reference = '', read = 'K', kind = 'experiment',
+    devices = 'DIII-D, JET', design = 'intervention', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'about -0.35 in DIII-D and JET, near -0.9 in spherical tokamaks' /
+&claim supports = 'collisionality_scan', stance = 'supports', reference = '10.1088/0029-5515/47/7/001', read = 'A',
+    kind = 'experiment', devices = 'NSTX', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'strong increase of confinement with falling collisionality, weak loss with beta' /
+&claim supports = 'collisionality_scan', stance = 'supports', reference = '10.1088/0029-5515/47/3/001', read = 'F', kind = 'review',
+    design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'negative dependence in dedicated scans against almost none in IPB98(y,2), exponents differ between machines' /
+&relation name = 'iss04_dimensionless', target = 'normalized_confinement', label = 'ISS04 in dimensionless variables',
+    kind = 'power', source = 'normalized_gyroradius', 'beta', 'collisionality', 'rotational_transform',
+    exponent = -2.808, -0.173, -0.006, 1.051, coefficient = 0, link = 'correlation', evidence = 'derived', accuracy = 'D',
+    configuration = 'stellarator', model = 'EMP', limit = 'inputs: factor per configuration was fitted first',
+    contradiction = 'a subset of W7-AS prefers the collisional model without beta', shared = 'stellarator_database',
+    derivation = 'iss04_dimensionless' /
+&claim supports = 'iss04_dimensionless', stance = 'limits', reference = '10.13182/FST07-A1281', read = 'F', kind = 'database',
+    devices = 'W7-AS', points = 266, design = 'observation', errors = 'statistical', test = 'bayes', independent = T, deviation = 0,
+    text = 'Bayesian comparison of kinetic models on W7-AS at low beta disagrees with the dimensionless form of ISS04, no model preferred at high beta' /
+&claim supports = 'iss04_dimensionless', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
+    kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 0, text = 'LHD: rho_* -2.98, nu_* 0.19, beta -0.30, mass 0.99' /
+
+! Confinement time from theory
+&relation name = 'tau_gyrobohm', target = 'confinement_time', label = 'gyro-Bohm transport in engineering variables',
+    kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'safety_factor', 'ion_mass',
+    exponent = 2.2, 0.8, -0.6, 0.6, 0.8, -0.6, -0.2, coefficient = 3.54315e-13, link = 'causal', evidence = 'derived',
+    accuracy = 'D', configuration = 'both',
+    valid = 'gradient length sqrt(a R), a from the plasma cross section. Prefactor fitted to hydrogen plasmas', model = 'RPT',
+    limit = 'theory: fixed distance to the threshold, no pedestal',
+    contradiction = 'measured dependence on ion mass has the opposite sign', shared = 'stellarator_database',
+    derivation = 'tau_gyrobohm' /
+&claim supports = 'tau_gyrobohm', stance = 'supports', reference = '10.1088/1741-4326/abbc4a', read = 'F', kind = 'database',
+    devices = 'ASDEX Upgrade, W7-X, W7-AS', design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 1.11, text = 'one free prefactor, exponents close to ISS04, tokamak L-mode 7 % lower and H-mode 76 % higher' /
+&claim supports = 'tau_gyrobohm', stance = 'contradicts', reference = '10.1017/s0022377820000781', read = 'A', kind = 'experiment',
+    devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'JET H-mode rises with ion mass as M^0.5' /
+&relation name = 'tau_bohm', target = 'confinement_time', label = 'Bohm transport in engineering variables', kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', exponent = 2, 0.5, -0.5, 0.5, 0.5,
+    coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'DIM',
+    limit = 'theory: no mechanism for the step size', derivation = 'tau_bohm' /
+&claim supports = 'tau_bohm', stance = 'supports', reference = '', read = 'K', kind = 'experiment', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0, text = 'describes some L-mode ion transport in small devices' /
+&relation name = 'tau_tglf_field', target = 'confinement_time', label = 'L-mode against field from quasilinear transport',
+    kind = 'power', source = 'magnetic_field', exponent = 0.1, coefficient = 0, link = 'causal', evidence = 'simulated',
+    accuracy = 'B', configuration = 'tokamak', valid = 'fixed current and size, 0.07 with ion and 0.26 with electron heating',
+    model = 'GF', codes = 'ASTRA with TGLF-SAT2', limit = 'theory: edge of the L-mode, saturation rule', shared = 'quasilinear_fit' /
+&claim supports = 'tau_tglf_field', stance = 'supports', reference = '10.1088/1741-4326/acc193', read = 'F', kind = 'experiment',
+    devices = 'ASDEX Upgrade', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'measured dependence very small, precise exponent not possible. Calculated: weaker E x B shear cancels the gyro-Bohm factor, 0.54 without E x B shear' /
+&relation name = 'tau_tglf_size', target = 'confinement_time', label = 'L-mode against size from quasilinear transport',
+    kind = 'power', source = 'major_radius', exponent = 2.77, coefficient = 0, link = 'causal', evidence = 'simulated',
+    accuracy = '?', configuration = 'tokamak', valid = 'current scaled with the size. 2.55 to 2.59 at other choices', model = 'GF',
+    codes = 'ASTRA with TGLF-SAT2', limit = 'experiment: no test at reactor size',
+    contradiction = 'ITER89-P has 1.5 and the L-mode IPB98 law 1.83', shared = 'quasilinear_fit' /
+&claim supports = 'tau_tglf_size', stance = 'limits', reference = '10.1088/1741-4326/acc193', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'calculated size exponent exceeds that of the L-mode laws' /
+
+! Confinement time of tokamaks, regressions
+&relation name = 'tau_ipb98y2', target = 'confinement_time', label = 'IPB98(y,2), ELMy H-mode', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.93, 0.15, 0.41, -0.69, 1.97, 0.78, -0.58, 0.19, coefficient = 9.11457e-10, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'major_radius', 'plasma_current', 'heating_power', 'density', range_lo = 0.28, 0.16, 0.15, 1.2e+19,
+    range_hi = 3.4, 5.1, 24.7, 4.3e+20, valid = 'thermal energy, loss power through the separatrix, elongation V/(2 pi^2 a^2 R)',
+    model = 'EMP', milca = 'scaling_law', limit = 'experiment: hidden variables, collinear inputs',
+    contradiction = 'overpredicts near the density limit in metallic devices, beta -0.9 against none in JET and DIII-D scans',
+    shared = 'confinement_database', default = T /
+&claim supports = 'tau_ipb98y2', stance = 'supports', reference = '', read = 'K', kind = 'database', design = 'observation',
+    errors = 'none', test = 'chi2', independent = F, deviation = 0,
+    text = 'derived from version 5 of database 3 with least squares' /
+&claim supports = 'tau_ipb98y2', stance = 'supports', reference = '10.1088/1741-4326/ac3293', read = 'F', kind = 'experiment',
+    devices = 'ASDEX Upgrade', points = 50, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 1.22, text = '50 discharges, mean relative error 22 %, integrated modelling 5.8 %' /
+&claim supports = 'tau_ipb98y2', stance = 'limits', reference = '10.1088/0029-5515/47/3/001', read = 'F', kind = 'database',
+    devices = '18 tokamaks', points = 10382, design = 'observation', errors = 'full', test = 'none', independent = F,
+    deviation = 1.14,
+    text = 'errors of energy and power, both 14 %, are as large as the spread of the smallest principal components, least squares is biased' /
+&claim supports = 'tau_ipb98y2', stance = 'limits', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.5,
+    text = 'ITER at 348 MW: 1.4 s from this law, 2.1 s from the electrostatic gyro-Bohm law, which agrees with beta scans' /
+&claim supports = 'tau_ipb98y2', stance = 'limits', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'data exclude strong barriers, pellets, activity near the beta limit, high radiation and transients' /
+&relation name = 'tau_itpa20', target = 'confinement_time', label = 'ITPA20, ELMy H-mode', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'triangularity_factor', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.98, 0.22, 0.24, -0.669, 1.71, 0.36, 0.8, -0.35, 0.2, coefficient = 1.45974e-06, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'major_radius', 'plasma_current', 'heating_power',
+    range_lo = 0.28, 0.16, 0.15, range_hi = 3.4, 5.1, 24.7, valid = 'exponents must not be varied one at a time', model = 'EMP',
+    milca = 'scaling_law', limit = 'experiment: two near collinearities among current, field, size and aspect ratio',
+    contradiction = 'same data as IPB98(y,2) in large part', shared = 'confinement_database' /
+&claim supports = 'tau_itpa20', stance = 'supports', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    devices = '18 tokamaks', points = 6228, design = 'observation', errors = 'full', test = 'bayes', independent = F,
+    deviation = 1.2, text = 'ITER 3.07 +- 0.46 s, wide exponents: size +- 0.32, aspect ratio +- 0.66' /
+&relation name = 'tau_itpa20_il', target = 'confinement_time', label = 'ITPA20-IL, ITER-like subset', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'triangularity_factor', 'elongation', 'ion_mass',
+    exponent = 1.29, -0.13, 0.147, -0.644, 1.19, 0.56, 0.67, 0.3, coefficient = 0.000107913, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    valid = 'ITER-like shape, q and aspect ratio. Prefactor 0.035 to 0.126 within one standard deviation', model = 'EMP',
+    milca = 'scaling_law', limit = 'experiment: few devices of similar shape',
+    contradiction = 'metal and carbon walls differ, size exponent 0.67 against 1.40', shared = 'confinement_database' /
+&claim supports = 'tau_itpa20_il', stance = 'supports', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    devices = 'ITER-like tokamaks', design = 'observation', errors = 'full', test = 'bayes', independent = F, deviation = 1.18,
+    text = 'ITER 2.90 +- 0.46 s, 2.58 s Bayesian, 2.71 s robust regression' /
+&relation name = 'tau_own_fit', target = 'confinement_time', label = 'regression with a level and trends per device',
+    kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'triangularity_factor', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 1, 0.22, 0.3, -0.68, 1.87, 0.6, 0.47, -0.42, 0.37, coefficient = 9.1355e-08, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    valid = 'ELMy H-mode. Level from the printed prediction for ITER, rounded', model = 'EMP', milca = 'scaling_law',
+    limit = 'experiment: differences between devices are not explained by the inputs',
+    contradiction = 'ITER 4.1 s against 3.07 s of ITPA20 from the same data', shared = 'confinement_database' /
+&claim supports = 'tau_own_fit', stance = 'supports', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    devices = '18 tokamaks', points = 6228, design = 'observation', errors = 'statistical', test = 'holdout', independent = T,
+    deviation = 1.21,
+    text = 'fit of the public data of this paper: 21 % on a device left out, ITER 3.2 to 5.3 s, rows of one discharge count as independent' /
+&relation name = 'tau_errors_in_variables', target = 'confinement_time', label = 'H-mode with errors in all variables',
+    kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.75, 0.32, 0.35, -0.62, 2, 1.14, -0.76, 0.06, coefficient = 1.24249e-08, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'standard data of database 3', model = 'EMP',
+    limit = 'inputs: quoted measurement errors are estimates of the teams', shared = 'confinement_database' /
+&claim supports = 'tau_errors_in_variables', stance = 'supports', reference = '10.1088/0029-5515/47/3/001', read = 'F',
+    kind = 'database', devices = '18 tokamaks', design = 'observation', errors = 'full', test = 'none', independent = F,
+    deviation = 0, text = 'current and field change most against least squares, beta exponent -0.57' /
+&relation name = 'tau_electrostatic_gyrobohm', target = 'confinement_time',
+    label = 'H-mode constrained to electrostatic gyro-Bohm transport', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'minor_radius', 'elongation', 'ion_mass',
+    exponent = 0.83, 0.07, 0.49, -0.55, 1.81, 0.3, 0.75, 0.14, coefficient = 1.37138e-11, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    valid = 'exponent of the elongation 0.75. The review prints 1.75, which misses its own ITER value by 1.75', model = 'EMP',
+    limit = 'theory: absence of a beta dependence is imposed',
+    contradiction = 'ASDEX Upgrade and JT-60U lose confinement with beta', shared = 'confinement_database',
+    derivation = 'tau_electrostatic_gyrobohm' /
+&claim supports = 'tau_electrostatic_gyrobohm', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'ITER 4.57 s at 87 MW, reproduced here with elongation exponent 0.75. The printed 3.46 s at 348 MW does not follow from the formula, which gives 2.1 s' /
+&relation name = 'tau_electrostatic', target = 'confinement_time', label = 'H-mode constrained to transport without beta',
+    kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.72, 0.09, 0.51, -0.55, 2.14, 0.74, -0.78, 0.1, coefficient = 9.94326e-12, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', model = 'EMP',
+    limit = 'theory: absence of a beta dependence is imposed',
+    contradiction = 'ASDEX Upgrade and JT-60U lose confinement with beta', shared = 'confinement_database' /
+&claim supports = 'tau_electrostatic', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'dimensionless form rho_* -2.8, beta 0, nu_* -0.09. ITER 3.75 s at 87 MW, as IPB98(y,2)' /
+&relation name = 'tau_iter89p', target = 'confinement_time', label = 'ITER89-P, L-mode, total energy', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.85, 0.2, 0.1, -0.5, 1.5, 0.5, -0.3, 0.5, coefficient = 0.00048, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', valid = 'L-mode with auxiliary heating, a and R enter as R^1.2 a^0.3', model = 'EMP',
+    limit = 'experiment: fast ions included in the energy', contradiction = 'W7-AS data prefer the Lackner-Gottardi law by 37 dB',
+    shared = 'l_mode_database' /
+&claim supports = 'tau_iter89p', stance = 'supports', reference = '10.1088/0029-5515/30/10/001', read = 'A', kind = 'database',
+    design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'multiplicity of L-mode laws traced to little variation of one shape combination in the data' /
+&claim supports = 'tau_iter89p', stance = 'limits', reference = '10.1088/0029-5515/36/6/I05', read = 'F', kind = 'database',
+    devices = 'W7-AS', points = 199, design = 'observation', errors = 'statistical', test = 'bayes', independent = T, deviation = 0,
+    text = 'Bayesian comparison on W7-AS, result can change with revised data' /
+&relation name = 'tau_l_thermal', target = 'confinement_time', label = 'L-mode, thermal energy, 1997', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.96, 0.03, 0.4, -0.73, 1.83, 0.64, 0.06, 0.2, coefficient = 5.77734e-10, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'L-mode', model = 'EMP',
+    limit = 'experiment: hidden variables', shared = 'l_mode_database' /
+&claim supports = 'tau_l_thermal', stance = 'supports', reference = '', read = 'K', kind = 'database', design = 'observation',
+    errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'ITER L-mode database, similar to IPB98(y,2) in form and about half its value' /
+&relation name = 'tau_goldston', target = 'confinement_time', label = 'Goldston law, auxiliary heating', kind = 'power',
+    source = 'plasma_current', 'heating_power', 'major_radius', 'minor_radius', 'elongation', exponent = 1, -0.5, 1.75, -0.37, 0.5,
+    coefficient = 0.037, link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak',
+    valid = 'L-mode, no ohmic part', model = 'EMP', limit = 'experiment: small devices of 1984',
+    contradiction = 'violates the similarity constraint, 6.0 in place of 5', shared = 'l_mode_database' /
+&claim supports = 'tau_goldston', stance = 'supports', reference = '10.1088/0741-3335/26/1A/308', read = 'A', kind = 'review',
+    design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'first law with power degradation for strong auxiliary heating' /
+&relation name = 'tau_spherical', target = 'confinement_time', label = 'H-mode of a spherical tokamak', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', exponent = 0.57, 1.08, 0.44, -0.73, coefficient = 0,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'aspect_ratio',
+    range_lo = 1.25, range_hi = 1.5, valid = 'NSTX, aspect ratio 1.3', model = 'EMP',
+    limit = 'experiment: one device, small ranges', contradiction = 'current dominates over the field at usual aspect ratio',
+    shared = 'spherical_tokamak' /
+&claim supports = 'tau_spherical', stance = 'supports', reference = '10.1088/0029-5515/47/7/001', read = 'A', kind = 'experiment',
+    devices = 'NSTX', design = 'intervention', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'strong field and weaker current dependence, electron transport falls with field and ion transport with current. Exponents from memory' /
+&relation name = 'tau_mass_jet', target = 'confinement_time', label = 'isotope experiments in JET H-mode', kind = 'power',
+    source = 'ion_mass', exponent = 0.5, coefficient = 0, link = 'causal', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', valid = 'ELMy H-mode in hydrogen and deuterium', model = 'EMP',
+    limit = 'theory: part of core, collisions and pedestal', contradiction = 'LHD shows none, gyro-Bohm gives -0.2 at fixed power',
+    shared = 'isotope' /
+&claim supports = 'tau_mass_jet', stance = 'supports', reference = '10.1017/s0022377820000781', read = 'A', kind = 'experiment',
+    devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'energy, momentum and particle confinement rise alike, gyrokinetics reproduces it with collisions, flow shear and dilution' /
+&claim supports = 'tau_mass_jet', stance = 'supports', reference = '10.1103/physrevlett.125.015001', read = 'A', kind = 'benchmark',
+    devices = 'DIII-D', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'nonadiabatic electrons reverse the gyro-Bohm mass scaling at the edge' /
+&claim supports = 'tau_mass_jet', stance = 'limits', reference = '10.1088/1741-4326/ad8804', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'core turbulence of ITER shows weak or no isotope effect, so the gain rests on the pedestal' /
+&relation name = 'h98_definition', target = 'h98', label = 'confinement relative to IPB98(y,2)', kind = 'power',
+    source = 'confinement_time', 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 1, -0.93, -0.15, -0.41, 0.69, -1.97, -0.78, 0.58, -0.19, coefficient = 1.09714e+09, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'tokamak',
+    valid = '1 +- 0.2 in the database. L-mode about 0.5, hybrid scenarios 1.2 to 1.5', model = 'EMP', limit = 'nothing: definition', default = T /
+
+! Confinement time of stellarators, regressions
+&relation name = 'tau_iss95', target = 'confinement_time', label = 'ISS95', kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    exponent = 2.21, 0.65, -0.59, 0.51, 0.83, 0.4, coefficient = 1.61297e-11, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.1, 0.6,
+    range_hi = 0.25, 2.4, valid = 'L-mode, transform at 2/3 of the radius. 0.105 replaces 0.079 for W7-AS', model = 'EMP',
+    limit = 'inputs: density and power rise together in every device', shared = 'stellarator_database' /
+&claim supports = 'tau_iss95', stance = 'supports', reference = '10.1088/0029-5515/36/8/I11', read = 'F', kind = 'database',
+    devices = 'ATF, CHS, Heliotron-E, W7-A, W7-AS', points = 812, design = 'observation', errors = 'statistical', test = 'chi2',
+    independent = F, deviation = 1.23, text = 'scatter 0.0905 in log10, 23 %, correlation of power and density up to 0.95' /
+&claim supports = 'tau_iss95', stance = 'supports', reference = '10.1088/1741-4326/abbc4a', read = 'F', kind = 'experiment',
+    devices = 'W7-X', design = 'observation', errors = 'statistical', test = 'holdout', independent = T, deviation = 1.11,
+    text = 'the W7-AS form predicts W7-X, 30 times larger in volume, within 11 % and describes L-mode of ASDEX Upgrade' /
+&relation name = 'tau_iss04', target = 'confinement_time', label = 'ISS04', kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    exponent = 2.28, 0.64, -0.61, 0.54, 0.84, 0.41, coefficient = 7.36385e-12, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.1, 0.6,
+    range_hi = 0.6, 5.5, valid = 'multiply by the configuration factor, 1 for W7-AS', model = 'EMP',
+    limit = 'inputs: factor per configuration is fitted to the same data',
+    contradiction = 'error 0.24 without the factors against 0.027 with them', shared = 'stellarator_database', default = T /
+&claim supports = 'tau_iss04', stance = 'supports', reference = '10.13182/FST07-A1281', read = 'F', kind = 'database',
+    devices = '9 stellarators', points = 3300, design = 'observation', errors = 'statistical', test = 'chi2', independent = F,
+    deviation = 1.27, text = 'scatter 0.0267 with one factor per group, 0.2366 on the original data' /
+&claim supports = 'tau_iss04', stance = 'supports', reference = '10.1088/1741-4326/ab6d40', read = 'F', kind = 'experiment',
+    devices = 'W7-X', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0.75,
+    text = 'density dependence confirmed at low radiation, configuration factor 0.7 to 0.8, weaker at high radiation' /
+&claim supports = 'tau_iss04', stance = 'contradicts', reference = '10.1088/1741-4326/ab7867', read = 'F', kind = 'experiment',
+    devices = 'W7-X', points = 15, design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 1.3,
+    text = '30 % above the law after pellets, for a few confinement times' /
+&claim supports = 'tau_iss04', stance = 'limits', reference = '10.1088/1741-4326/ac0cbb', read = 'A', kind = 'database',
+    design = 'observation', errors = 'none', test = 'bayes', independent = F, deviation = 0,
+    text = 'symbolic regression needs no factor per configuration but exponential terms and separate laws with and without shear' /
+&relation name = 'tau_iss04_weighted', target = 'confinement_time', label = 'ISS04 data with another weighting of the groups',
+    kind = 'power', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    exponent = 2.4, 0.64, -0.57, 0.55, 0.9, 0.09, coefficient = 4.86094e-12, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'stellarator', valid = 'same data as ISS04', model = 'EMP',
+    limit = 'inputs: weights and grouping', contradiction = 'transform exponent 0.09 against 0.41', shared = 'stellarator_database' /
+&claim supports = 'tau_iss04_weighted', stance = 'supports', reference = '10.13182/FST07-A1281', read = 'F', kind = 'database',
+    devices = '9 stellarators', design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 0,
+    text = 'weighting and normalisation change the dependence on the transform by a factor of 4' /
+&relation name = 'tau_lhd_law', target = 'confinement_time', label = 'early law for heliotrons', kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', exponent = 2, 0.75, -0.58, 0.69, 0.84,
+    coefficient = 2.63924e-15, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'stellarator',
+    valid = 'heliotrons and torsatrons', model = 'EMP', limit = 'experiment: few devices', shared = 'stellarator_database' /
+&claim supports = 'tau_lhd_law', stance = 'supports', reference = '10.1088/0029-5515/36/8/I11', read = 'F', kind = 'database',
+    design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'quoted for comparison, no dependence on the transform' /
+&relation name = 'tau_lhd_isotope', target = 'confinement_time', label = 'LHD in hydrogen and deuterium', kind = 'power',
+    source = 'ion_mass', 'magnetic_field', 'density', 'heating_power', exponent = 0, 0.84, 0.76, -0.87, coefficient = 2.61416e-16,
+    link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'stellarator',
+    valid = 'LHD, beams, fixed size. Power degradation stronger than in ISS04 at up to twice the power', model = 'EMP',
+    limit = 'experiment: one device', contradiction = 'JET H-mode rises as M^0.5', shared = 'isotope' /
+&claim supports = 'tau_lhd_isotope', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
+    kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'chi2', independent = F,
+    deviation = 1.03, text = 'no dependence on ion mass 0.00 +- 0.02, scatter 3 %' /
+&relation name = 'configuration_factor_def', target = 'configuration_factor', label = 'confinement relative to ISS04',
+    kind = 'power',
+    source = 'confinement_time', 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    exponent = 1, -2.28, -0.64, 0.61, -0.54, -0.84, -0.41, coefficient = 1.35799e+11, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'stellarator', valid = '0.5 to 1 in the database', model = 'EMP', limit = 'nothing: definition', default = T /
+
+! Models
+&model name = 'GK', label = 'gyrokinetics', topic = 'fluxes of the tokamak core',
+    limit = 'inputs: gradients are known to 10 to 15 % and enter the flux with a power near 5',
+    argument = 'Small parameters rho_* and fluctuation level are well satisfied in the core. Predicted profiles at given heating are insensitive to the stiffness.',
+    contradiction = 'Measured and calculated flux differ by up to a factor of 2 in electron heating scans.',
+    next = 'Profile prediction from the sources for blind discharges on several devices, with fluctuations compared at the same time' /
+&claim supports = 'GK', stance = 'supports', reference = '10.1038/s41467-025-56997-2', read = 'F', kind = 'experiment',
+    devices = 'ASDEX Upgrade', points = 2, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 0, text = 'several fluctuation measurements agree after gradients were varied within errors to match the fluxes' /
+&claim supports = 'GK', stance = 'contradicts', reference = '10.1088/0029-5515/53/8/083027', read = 'F', kind = 'experiment',
+    devices = 'DIII-D', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 2,
+    text = 'fluxes underpredicted in low-density L-mode, temperature fluctuations by a factor of two or more' /
+&claim supports = 'GK', stance = 'supports', reference = '10.1088/0029-5515/56/1/014004', read = 'A', kind = 'experiment',
+    devices = 'Alcator C-Mod', design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'ion and electron scales together match fluxes and stiffness, ion scales alone do not' /
+&model name = 'GK_stellarator', label = 'gyrokinetics', topic = 'profiles of stellarators',
+    limit = 'experiment: a handful of W7-X discharges with edge values taken from the measurement',
+    argument = 'The equations are those of the tokamak. The field varies on the surface, so flux tubes differ and zonal flows damp otherwise.',
+    contradiction = 'Adiabatic electrons give wrong zonal flows and too low ion heat flux.',
+    next = 'Blind prediction of W7-X profiles with the edge predicted as well, and of a second stellarator' /
+&claim supports = 'GK_stellarator', stance = 'supports', reference = '10.48550/arXiv.2503.08943', read = 'F', kind = 'experiment',
+    devices = 'W7-X', points = 4, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 0, text = 'temperatures within error bars for four scenarios, values at 0.8 of the radius fixed to the measurement' /
+&claim supports = 'GK_stellarator', stance = 'limits', reference = '10.1103/PRXEnergy.3.023010', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'kinetic electrons raise the ion heat flux, more in W7-X than in quasi-isodynamic designs with maximum J. Collisions neglected' /
+&model name = 'GK_local', label = 'gyrokinetics', topic = 'local limit and one-dimensional diffusion',
+    limit = 'theory: gradient regions are only 10 to 100 gyroradii wide in present devices',
+    argument = 'Reactors have small rho_*, where the local limit holds best outside barriers and the edge.',
+    contradiction = 'Avalanches and spreading carry heat into stable regions. Fast cold pulses, once taken as proof of nonlocal transport, follow from a local model.',
+    next = 'Global simulations with kinetic electrons at the rho_* of present devices and reactors at equal other numbers' /
+&claim supports = 'GK_local', stance = 'limits', reference = '10.1103/physrevlett.84.1192', read = 'A', kind = 'experiment',
+    devices = 'DIII-D', design = 'observation', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'intermittent radial propagation with 1/f spectra' /
+&claim supports = 'GK_local', stance = 'supports', reference = '10.1103/physrevlett.120.075001', read = 'A', kind = 'experiment',
+    devices = 'Alcator C-Mod', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'local quasilinear transport reproduces rise time and density limit of cold pulses' /
+&claim supports = 'GK_local', stance = 'limits', reference = '10.1103/physrevlett.105.155001', read = 'A', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'width of the gradient region in gyroradii sets the departure from the local flux' /
+&claim supports = 'GK_local', stance = 'supports', reference = '10.1088/1741-4326/acc3af', read = 'F', kind = 'benchmark',
+    devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'three-dimensional effects found negligible for the ion temperature of W7-X' /
+&model name = 'GK_electromagnetic', label = 'gyrokinetics', topic = 'pressure and fast ions',
+    limit = 'numerics: runs near the kinetic ballooning limit do not saturate reliably',
+    argument = 'Pressure below the ballooning threshold weakens ion temperature gradient turbulence in tokamaks.',
+    contradiction = 'In W7-X the heat flux rises from beta of 1 %, below the limit of ideal modes at 3 %. In JET fast ions lower the flux.',
+    next = 'Beta scan of W7-X with ion heating, beta scans in tokamaks with fluctuation data' /
+&claim supports = 'GK_electromagnetic', stance = 'limits', reference = '10.1103/physrevlett.131.185101', read = 'F',
+    kind = 'benchmark', devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'subdominant kinetic ballooning modes erode zonal flows' /
+&claim supports = 'GK_electromagnetic', stance = 'supports', reference = '10.1103/physrevlett.111.155001', read = 'A',
+    kind = 'benchmark', devices = 'JET', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'nonlinear electromagnetic stabilisation by fast ion pressure explains the low ion stiffness' /
+&claim supports = 'GK_electromagnetic', stance = 'supports', reference = '10.1103/PhysRevLett.125.105002', read = 'F',
+    kind = 'benchmark', devices = 'W7-X', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'resonant fast ions reduce turbulence by up to 65 % in a calculated W7-X case with adiabatic electrons, no measurement' /
+&model name = 'GF_quasilinear', label = 'gyrofluid', topic = 'quasilinear fluxes of TGLF and QuaLiKiz',
+    limit = 'theory: saturation level is fitted to nonlinear runs',
+    argument = 'Weights from linear modes hold for weak turbulence, and the fit carries the rest. Predictive runs of a full discharge become possible.',
+    contradiction = 'Error against the simulations 16 % for energy and 34 % for particle fluxes in the last fit, above 50 % in the version before.',
+    next = 'Fit and test on separate sets of nonlinear runs, stellarator geometry included' /
+&claim supports = 'GF_quasilinear', stance = 'supports', reference = '10.1088/1741-4326/ac243a', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'statistical', test = 'comparison', independent = F, deviation = 1.17,
+    text = 'ion energy 16.2 %, electron energy 16.6 %, particles 33.5 % over 13 scans, 53 to 75 % with the earlier rule' /
+&claim supports = 'GF_quasilinear', stance = 'supports', reference = '10.1088/1361-6587/aa8aeb', read = 'F', kind = 'experiment',
+    devices = 'JET', points = 2, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 1.25, text = 'JET profiles within 5 to 25 %, electron-scale level tuned to one JET discharge, no finite beta' /
+&claim supports = 'GF_quasilinear', stance = 'supports', reference = '10.1088/0029-5515/53/8/083027', read = 'F',
+    kind = 'experiment', devices = 'DIII-D', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 1.15,
+    text = 'offset below 10 % and scatter below 15 % in H-mode temperatures, gradients differ systematically, fidelity falls with power' /
+&claim supports = 'GF_quasilinear', stance = 'supports', reference = '10.1088/1741-4326/ad5a1b', read = 'A', kind = 'review',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'shortfall of L-mode edge transport removed by a new saturation rule' /
+&model name = 'TR_integrated', label = 'macro transport', topic = 'integrated modelling against scaling laws',
+    limit = 'inputs: pedestal, edge and radiation are partly empirical',
+    argument = 'Engineering inputs as for a scaling law, transport from physics and few empirical parts.',
+    contradiction = 'The model with 5.8 % error was built and tested on the same tokamak.',
+    next = 'The same model without change on devices not used for its empirical parts, including large ones' /
+&claim supports = 'TR_integrated', stance = 'supports', reference = '10.1088/1741-4326/ac3293', read = 'F', kind = 'experiment',
+    devices = 'ASDEX Upgrade', points = 50, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 1.058, text = 'mean relative error 5.8 % against 22 % of IPB98(y,2), empirical parts from the same device' /
+&claim supports = 'TR_integrated', stance = 'supports', reference = '10.48550/arXiv.2409.05894', read = 'F', kind = 'database',
+    devices = 'DIII-D', points = 6571, design = 'observation', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 1.15,
+    text = 'stored energy 15 % over 6571 time slices from measured edge values, small devices of the database worse' /
+&claim supports = 'TR_integrated', stance = 'supports', reference = '10.1088/1741-4326/ad8804', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.89,
+    text = 'ITER baseline from nonlinear gyrokinetics: gain 9.4, H98 0.89, with a given pedestal and without fast ions' /
+&model name = 'SUR_transport', label = 'surrogates', topic = 'neural networks for quasilinear fluxes',
+    limit = 'theory: parent model',
+    argument = 'Error against the parent is smaller than that of the parent against nonlinear runs.',
+    contradiction = 'A network beats a scaling law by 10 percentage points on one device and says nothing on others.',
+    next = 'Networks trained on nonlinear runs with an error estimate outside the training range' /
+&claim supports = 'SUR_transport', stance = 'supports', reference = '10.48550/arXiv.2509.07024', read = 'F', kind = 'database',
+    devices = 'DIII-D', points = 4500, design = 'observation', errors = 'statistical', test = 'holdout', independent = T,
+    deviation = 0, text = 'stored energy 10 percentage points better than IPB98(y,2), an integral that hides errors of the profile' /
+&claim supports = 'SUR_transport', stance = 'limits', reference = '10.1063/1.5134126', read = 'A', kind = 'experiment',
+    devices = 'JET', points = 3, design = 'observation', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'three JET discharges, limited by the parent model' /
+&claim supports = 'SUR_transport', stance = 'supports', reference = '10.1088/1741-4326/ac64b2', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'statistical', test = 'comparison', independent = T, deviation = 1.05,
+    text = 'a surrogate steers nonlinear runs, final fluxes come from the runs, gain settles within 5 %' /
+&model name = 'EMP_tokamak', label = 'regressions', topic = 'causes behind the exponents',
+    limit = 'experiment: current, field and size vary together between devices, and a hidden variable that acts on inputs and result biases the exponents',
+    argument = 'A law predicts devices like those in the data. It does not tell the effect of one actuator.',
+    contradiction = 'Beta exponent -0.90 in the law and 0.0 in JET and DIII-D scans. The confinement time contains the power, whose error alone creates degradation.',
+    next = 'Equal single-actuator scans at fixed other numbers in several devices, then a fit of scans and database together' /
+&claim supports = 'EMP_tokamak', stance = 'limits', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    design = 'observation', errors = 'full', test = 'bayes', independent = F, deviation = 0,
+    text = 'two near collinearities among level, current, field, size and aspect ratio. Rotation and heating mix are missing variables' /
+&claim supports = 'EMP_tokamak', stance = 'limits', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    design = 'observation', errors = 'full', test = 'none', independent = F, deviation = 0,
+    text = 'three of eight principal components vary less than the measurement error' /
+&claim supports = 'EMP_tokamak', stance = 'limits', reference = '10.1088/0029-5515/47/7/001', read = 'A', kind = 'experiment',
+    devices = 'NSTX', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'at low aspect ratio field and current exchange their role' /
+&model name = 'EMP_extrapolation', label = 'regressions', topic = 'prediction of a new device',
+    limit = 'experiment: largest device 3 m, ITER 6 m, reactor 9 m',
+    argument = 'Similarity limits the exponents. JET to ITER is mainly a step in rho_*.',
+    contradiction = 'ITER from the same database: 2.5, 2.6, 2.9, 3.1 and 4.1 s, depending on method and subset.',
+    next = 'Devices left out of the fit as the measure of error, large devices last' /
+&claim supports = 'EMP_extrapolation', stance = 'limits', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
+    design = 'observation', errors = 'full', test = 'bayes', independent = F, deviation = 1.35,
+    text = 'ITER 2.53 +- 0.88 s in dimensionless and 2.90 +- 0.46 s in engineering variables' /
+&claim supports = 'EMP_extrapolation', stance = 'supports', reference = '10.1063/1.2961043', read = 'A', kind = 'review',
+    design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'scans of single numbers agree mostly with drift wave turbulence and carry the extrapolation' /
+&model name = 'EMP_stellarator', label = 'regressions', topic = 'one law for all configurations',
+    limit = 'inputs: factor per configuration absorbs unknown physics',
+    argument = 'Turbulence limits all optimised devices, so size, field and power act alike.',
+    contradiction = 'W7-X reaches 0.7 to 0.8 of ISS04 with gas and 1.3 after pellets, with the same field.',
+    next = 'Configuration scans in W7-X at equal density profile, factor replaced by calculated geometry' /
+&claim supports = 'EMP_stellarator', stance = 'limits', reference = '10.1088/1741-4326/ac0cbb', read = 'A', kind = 'database',
+    design = 'observation', errors = 'none', test = 'bayes', independent = F, deviation = 0,
+    text = 'factors hide correlations and leave no confidence interval' /
+&claim supports = 'EMP_stellarator', stance = 'supports', reference = '10.1088/0029-5515/39/7/302', read = 'A', kind = 'database',
+    devices = 'W7-AS', points = 153, design = 'intervention', errors = 'statistical', test = 'bayes', independent = T,
+    deviation = 0, text = 'model comparison under similarity predicts density and power scans of W7-AS that were not in the fit' /
+
+! Artificial inputs
+&adjustment name = 'gk_gradients', model = 'GK', quantity = 'temperature_gradient', factor = 0.85, 1.15, reason = 'fit',
+    sensitivity = 'strong', exponent = 5,
+    text = 'gradients moved within their errors until the heat flux matches the power balance',
+    consequence = 'the flux is no test any more. Fluctuations, cross phases and other channels remain tests' /
+&claim supports = 'gk_gradients', stance = 'supports', reference = '10.1038/s41467-025-56997-2', read = 'F', kind = 'experiment',
+    devices = 'ASDEX Upgrade', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'normalised gradients varied within error bars for best agreement of both heat fluxes' /
+&claim supports = 'gk_gradients', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    devices = 'DIII-D', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'agreement within 10 to 15 % change of the ion gradient' /
+&adjustment name = 'gk_mass_ratio', model = 'GK', quantity = 'electron_mass', factor = 1, 9, reason = 'numerics',
+    sensitivity = 'unknown', text = 'heavier electrons, mass ratio 400 or more, make runs with ion and electron scales affordable',
+    consequence = 'trends of the coupling remain, level of electron transport and isotope effect do not transfer' /
+&claim supports = 'gk_mass_ratio', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'common in the first simulations with both scales, separation of scales falls from 60 to 20' /
+&claim supports = 'gk_mass_ratio', stance = 'limits', reference = '10.1103/physrevlett.125.015001', read = 'A', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'the electron to ion mass ratio itself sets the isotope dependence at the edge' /
+&adjustment name = 'gk_adiabatic_electrons', model = 'GK', quantity = 'electron_mass', factor = 0, 0, reason = 'numerics',
+    sensitivity = 'strong', text = 'massless electrons respond at once, trapped electrons are lost',
+    consequence = 'no particle flux, no trapped electron modes, ion heat flux too low, zonal flow of stellarators wrong. Comparisons of linear ion modes between configurations remain' /
+&claim supports = 'gk_adiabatic_electrons', stance = 'supports', reference = '10.48550/arXiv.1505.03000', read = 'F',
+    kind = 'proof', devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'wrong residual in stellarators at every wavelength' /
+&claim supports = 'gk_adiabatic_electrons', stance = 'supports', reference = '10.1103/PRXEnergy.3.023010', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'ion heat flux rises with kinetic electrons, order of the configurations stays' /
+&adjustment name = 'gk_electrostatic', model = 'GK', quantity = 'beta', factor = 0, 1, reason = 'numerics', sensitivity = 'strong',
+    text = 'electron current and magnetic fluctuations dropped',
+    consequence = 'valid well below the ballooning threshold. Stabilisation by pressure and fast ions and microtearing are lost' /
+&claim supports = 'gk_electrostatic', stance = 'supports', reference = '10.1088/1361-6587/aa8aeb', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'QuaLiKiz assumes beta = 0, microtearing and finite beta stabilisation are missing' /
+&adjustment name = 'gk_collisionless', model = 'GK', quantity = 'collisionality', factor = 0, 0, reason = 'numerics',
+    sensitivity = 'unknown', text = 'collisions dropped or replaced by numerical dissipation',
+    consequence = 'ion modes far above threshold remain. Trapped electron modes, zonal flow damping and particle pinch change' /
+&claim supports = 'gk_collisionless', stance = 'supports', reference = '10.1103/PRXEnergy.3.023010', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'collisions neglected in the turbulence of new stellarator designs' /
+&claim supports = 'gk_collisionless', stance = 'limits', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'calculated particle pinch often disappears at the real collisionality' /
+&adjustment name = 'gk_local_limit', model = 'GK', quantity = 'normalized_gyroradius', factor = 0, 0, reason = 'convention',
+    sensitivity = 'weak', exponent = -0.5, text = 'flux tubes take the limit of vanishing gyroradius at constant gradients',
+    consequence = 'good in the core of large devices, too high flux in small devices, barriers and pedestals' /
+&claim supports = 'gk_local_limit', stance = 'supports', reference = '10.1103/physrevlett.105.155001', read = 'A',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'global flux falls below the local one for narrow gradient regions' /
+&adjustment name = 'ql_saturation', model = 'GF', quantity = 'heat_diffusivity', factor = 0.5, 2, reason = 'fit',
+    sensitivity = 'strong', exponent = 1, text = 'level of the fluctuations and prefactors fitted to nonlinear runs',
+    consequence = 'valid inside the parameter range of the runs. The absolute level is no prediction' /
+&claim supports = 'ql_saturation', stance = 'supports', reference = '10.1088/1741-4326/ac243a', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'overall factor changed again to fit scans of gradients and q' /
+&claim supports = 'ql_saturation', stance = 'supports', reference = '10.1088/1361-6587/aa8aeb', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'electron-scale prefactor set by simulations of one JET discharge' /
+&adjustment name = 'adhoc_diffusivity', model = 'TR', quantity = 'heat_diffusivity', factor = 0.2, 5, reason = 'fit',
+    sensitivity = 'strong', exponent = 1,
+    text = 'diffusivity chosen to reproduce the measured profile, or constant values near 1 m^2/s',
+    consequence = 'describes the discharge only. No prediction for other heating, size or field' /
+&claim supports = 'adhoc_diffusivity', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none',
+    errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'usual in studies of current drive, equilibrium and edge that need a profile' /
+&adjustment name = 'fixed_edge_profile', model = 'TR', quantity = 'temperature_peaking', factor = 1, 1, reason = 'fit',
+    sensitivity = 'strong', text = 'temperature and density at 0.8 to 0.9 of the radius fixed to the measurement',
+    consequence = 'the core gradient is tested, stored energy and confinement time only in part because stiff cores follow the edge' /
+&claim supports = 'fixed_edge_profile', stance = 'supports', reference = '10.48550/arXiv.2503.08943', read = 'F',
+    kind = 'experiment', devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'boundary at 0.8 of the radius taken from fits of the data, other boundary values tried once the density evolves' /
+&adjustment name = 'density_feedback', model = 'TR', quantity = 'density', factor = 1, 1, reason = 'fit', sensitivity = 'strong',
+    text = 'influx of neutrals controlled until the measured particle content is reached',
+    consequence = 'heat transport is tested, density and fuelling are not' /
+&claim supports = 'density_feedback', stance = 'supports', reference = '10.1088/1741-4326/ac592b', read = 'A', kind = 'experiment',
+    devices = 'ASDEX Upgrade', design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'feedback keeps the simulated particle content at the measured one' /
+&adjustment name = 'fixed_effective_charge', model = 'TR', quantity = 'effective_charge', factor = 0.5, 1.5,
+    reason = 'missing_physics', sensitivity = 'weak',
+    text = 'impurity content set by hand, stands for sources and transport of impurities',
+    consequence = 'temperatures hold in clean plasmas with metal walls, dilution and radiation in seeded plasmas do not' /
+&claim supports = 'fixed_effective_charge', stance = 'supports', reference = '10.1088/1741-4326/ac3293', read = 'F',
+    kind = 'experiment', devices = 'ASDEX Upgrade', design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'fixed value 1.2 for most of 50 discharges, result reported as insensitive' /
+&adjustment name = 'exb_multiplier', model = 'GF', quantity = 'exb_shear', factor = 0, 1, reason = 'fit', sensitivity = 'strong',
+    text = 'multiplier of the shearing rate chosen per discharge, or shear switched off',
+    consequence = 'stands for wrong rotation and quench rule. Barriers and high rotation are no prediction' /
+&claim supports = 'exb_multiplier', stance = 'supports', reference = '10.1088/1741-4326/acc193', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'without shear the field exponent of the confinement time rises from 0.07 to 0.54 with ion heating' /
+&adjustment name = 'particle_ratio', model = 'TR', quantity = 'particle_diffusivity', factor = 0.2, 5, reason = 'convention',
+    sensitivity = 'strong', text = 'diffusivity as fixed fraction of the heat diffusivity, pinch chosen to fit the density',
+    consequence = 'density peaking, fuel mix and impurity content are inputs in effect' /
+&claim supports = 'particle_ratio', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none',
+    errors = 'none', test = 'none', independent = F, deviation = 0, text = 'common in scenario modelling of reactors' /
+&adjustment name = 'design_h_factor', model = 'ZD', quantity = 'h98', factor = 1, 1.6, reason = 'missing_physics',
+    sensitivity = 'strong', exponent = 1,
+    text = 'confinement factor above 1 assumed for a reactor, stands for improved core transport',
+    consequence = 'fusion gain follows the assumption. Gain at H = 0.8 to 1 shows the risk' /
+&claim supports = 'design_h_factor', stance = 'limits', reference = '10.1088/1741-4326/ac1654', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0.7,
+    text = 'SPARC keeps gain above 2 at a factor of 0.7, two standard deviations below the database' /
+&adjustment name = 'stellarator_renormalisation', model = 'EMP', quantity = 'configuration_factor', factor = 0.4, 1, reason = 'fit',
+    sensitivity = 'strong', exponent = 1, text = 'confinement times of each configuration multiplied by a factor before the fit',
+    consequence = 'trends within a device remain, absolute level of a new configuration is unknown by the spread of the factors' /
+&claim supports = 'stellarator_renormalisation', stance = 'supports', reference = '10.13182/FST07-A1281', read = 'F',
+    kind = 'database', design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 0,
+    text = 'error of the law falls by a factor of 9 through the factors' /
+
+! References
+&reference doi = '10.1088/1741-4326/abdb91', short = 'Verdoolaege 2021',
+    title = 'The updated ITPA global H-mode confinement database: description and analysis' /
+&reference doi = '10.1088/0029-5515/47/3/001', short = 'McDonald 2007',
+    title = 'Recent progress on the development and analysis of the ITPA global H-mode confinement database' /
+&reference doi = '10.1088/0029-5515/47/6/S02', short = 'Doyle 2007', title = 'Chapter 2: Plasma confinement and transport' /
+&reference doi = '10.1088/0029-5515/36/8/I11', short = 'Stroth 1996',
+    title = 'Energy confinement scaling from the international stellarator database' /
+&reference doi = '10.1088/1741-4326/abbc4a', short = 'Stroth 2021',
+    title = 'Stellarator-tokamak energy confinement comparison based on ASDEX Upgrade and Wendelstein 7-X hydrogen plasmas' /
+&reference doi = '10.1103/physrevlett.123.185001', short = 'Yamada 2019',
+    title = 'Isotope effect on energy confinement time and thermal transport in neutral-beam-heated stellarator-heliotron plasmas' /
+&reference doi = '10.13182/FST07-A1281', short = 'Dinklage 2007',
+    title = 'Assessment of global stellarator confinement: status of the international stellarator confinement database' /
+&reference doi = '10.1088/1741-4326/ab6d40', short = 'Fuchert 2020',
+    title = 'Increasing the density in Wendelstein 7-X: benefits and limitations' /
+&reference doi = '10.1088/1741-4326/ab7867', short = 'Bozhenkov 2020',
+    title = 'High-performance plasmas after pellet injections in Wendelstein 7-X' /
+&reference doi = '10.1088/1741-4326/ac1653', short = 'Beurskens 2021',
+    title = 'Ion temperature clamping in Wendelstein 7-X electron cyclotron heated plasmas' /
+&reference doi = '10.1088/1741-4326/acc3af', short = 'Banon Navarro 2023',
+    title = 'First-principles based plasma profile predictions for optimized stellarators' /
+&reference doi = '10.48550/arXiv.2503.08943', short = 'GENE-KNOSOS-Tango 2025',
+    title = 'Validation of a comprehensive first-principles-based framework for predicting the performance of future stellarators' /
+&reference doi = '10.1038/s41467-025-56997-2', short = 'Hoefler 2025',
+    title = 'Milestone in predicting core plasma turbulence: successful multi-channel validation of the gyrokinetic code GENE' /
+&reference doi = '10.1088/0029-5515/53/8/083027', short = 'Holland 2013',
+    title = 'Validation studies of gyrofluid and gyrokinetic predictions of transport and turbulence stiffness using the DIII-D tokamak' /
+&reference doi = '10.1088/1741-4326/ac3293', short = 'Luda 2021',
+    title = 'Validation of a full-plasma integrated modeling approach on ASDEX Upgrade' /
+&reference doi = '10.1088/1741-4326/ac243a', short = 'Staebler 2021',
+    title = 'Verification of a quasi-linear model for gyrokinetic turbulent transport' /
+&reference doi = '10.1088/1361-6587/aa8aeb', short = 'Citrin 2017',
+    title = 'Tractable flux-driven temperature, density, and rotation profile evolution with the quasilinear gyrokinetic transport model QuaLiKiz' /
+&reference doi = '10.1088/1741-4326/acc193', short = 'Angioni 2023',
+    title = 'The dependence of tokamak L-mode confinement on magnetic field and plasma size, from a magnetic field scan experiment at ASDEX Upgrade to full-radius integrated modelling and fusion reactor predictions' /
+&reference doi = '10.1088/1741-4326/ac592b', short = 'Angioni 2022',
+    title = 'Confinement properties of L-mode plasmas in ASDEX Upgrade and full-radius predictions of the TGLF transport model' /
+&reference doi = '10.1088/0029-5515/54/4/045001', short = 'Ida 2014',
+    title = 'Rotation and momentum transport in tokamaks and helical systems' /
+&reference doi = '10.1088/0029-5515/51/12/123002', short = 'Tala 2011',
+    title = 'Parametric dependences of momentum pinch and Prandtl number in JET' /
+&reference doi = '10.1088/0029-5515/52/4/042001', short = 'Weisen 2012',
+    title = 'Identification of the ubiquitous Coriolis momentum pinch in JET tokamak plasmas' /
+&reference doi = '10.1017/s0022377820000781', short = 'Weisen 2020',
+    title = 'Isotope dependence of energy, momentum and particle confinement in tokamaks' /
+&reference doi = '10.1103/physrevlett.125.015001', short = 'Belli 2020',
+    title = 'Reversal of simple hydrogenic isotope scaling laws in tokamak edge turbulence' /
+&reference doi = '10.1088/1741-4326/ad8804', short = 'Howard 2025',
+    title = 'Prediction of performance and turbulence in ITER burning plasmas via nonlinear gyrokinetic profile prediction' /
+&reference doi = '10.1088/0029-5515/38/8/306', short = 'Petty 1998',
+    title = 'Scaling of heat transport with beta in the DIII-D tokamak' /
+&reference doi = '10.1088/0029-5515/47/9/033', short = 'Angioni 2007',
+    title = 'Scaling of density peaking in H-mode plasmas based on a combined database of AUG and JET observations' /
+&reference doi = '10.1088/0029-5515/47/9/l03', short = 'Greenwald 2007',
+    title = 'Density profile peaking in low collisionality H-modes: comparison of Alcator C-Mod data to ASDEX Upgrade/JET scalings' /
+&reference doi = '10.1088/1741-4326/aaff71', short = 'Geiger 2019',
+    title = 'Observation of anomalous impurity transport during low-density experiments in W7-X with laser blow-off injections of iron' /
+&reference doi = '10.1103/physrevlett.88.195004', short = 'Lin 2002',
+    title = 'Size scaling of turbulent transport in magnetically confined plasmas' /
+&reference doi = '10.1103/physrevlett.105.155001', short = 'McMillan 2010', title = 'System size effects on gyrokinetic turbulence' /
+&reference doi = '10.1103/physrevlett.80.724', short = 'Rosenbluth 1998',
+    title = 'Poloidal flow driven by ion-temperature-gradient turbulence in tokamaks' /
+&reference doi = '10.48550/arXiv.1505.03000', short = 'Monreal 2016',
+    title = 'Residual zonal flows in tokamaks and stellarators at arbitrary wavelengths' /
+&reference doi = '10.1103/physrevlett.120.075001', short = 'Rodriguez-Fernandez 2018',
+    title = 'Explaining cold-pulse dynamics in tokamak plasmas using local turbulent transport models' /
+&reference doi = '10.1103/physrevlett.84.1192', short = 'Politzer 2000',
+    title = 'Observation of avalanchelike phenomena in a magnetically confined plasma' /
+&reference doi = '10.1063/1.1391261', short = 'Jenko 2001',
+    title = 'Critical gradient formula for toroidal electron temperature gradient modes' /
+&reference doi = '10.1063/1.1848111', short = 'Peeters 2005',
+    title = 'Linear gyrokinetic stability calculations of electron heat dominated plasmas in ASDEX Upgrade' /
+&reference doi = '10.1063/1.873896', short = 'Dimits 2000',
+    title = 'Comparisons and physics basis of tokamak transport models and turbulence simulations' /
+&reference doi = '10.1103/physrevlett.102.175002', short = 'Mantica 2009',
+    title = 'Experimental study of the ion critical-gradient length and stiffness level and the impact of rotation in the JET tokamak' /
+&reference doi = '10.1103/physrevlett.107.135004', short = 'Mantica 2011',
+    title = 'A key to improved ion core confinement in the JET tokamak: ion stiffness mitigation due to combined plasma rotation and low magnetic shear' /
+&reference doi = '10.1103/physrevlett.111.155001', short = 'Citrin 2013',
+    title = 'Nonlinear stabilization of tokamak microturbulence by fast ions' /
+&reference doi = '10.1088/0029-5515/17/5/015', short = 'Connor 1977', title = 'Scaling laws for plasma confinement' /
+&reference doi = '10.1088/0029-5515/39/7/302', short = 'Preuss 1999',
+    title = 'Dimensionally exact form-free energy confinement scaling in W7-AS' /
+&reference doi = '10.1088/0029-5515/36/6/I05', short = 'Dose 1996',
+    title = 'A Bayesian approach to the global confinement time scaling in W7-AS' /
+&reference doi = '10.1088/1741-4326/ac0cbb', short = 'Murari 2021',
+    title = 'Scaling laws of the energy confinement time in stellarators without renormalization factors' /
+&reference doi = '10.1088/0029-5515/47/5/014', short = 'Vermare 2007',
+    title = 'Study of the beta dependence of confinement and heat transport in ASDEX Upgrade' /
+&reference doi = '10.1088/0029-5515/46/8/003', short = 'Urano 2006',
+    title = 'Confinement degradation with beta for ELMy H-mode plasmas in JT-60U tokamak' /
+&reference doi = '10.1088/0741-3335/48/6/007', short = 'Takizuka 2006',
+    title = 'Origin of the various beta dependences of ELMy H-mode confinement properties' /
+&reference doi = '10.1088/0741-3335/46/5A/023', short = 'McDonald 2004',
+    title = 'The beta scaling of energy confinement in ELMy H-modes in JET' /
+&reference doi = '10.1103/physrevlett.131.185101', short = 'Mulholland 2023',
+    title = 'Enhanced transport at high plasma pressure and subthreshold kinetic ballooning modes in Wendelstein 7-X' /
+&reference doi = '10.1103/PhysRevLett.125.105002', short = 'Di Siena 2020',
+    title = 'Turbulence suppression by energetic particle effects in modern optimized stellarators' /
+&reference doi = '10.1103/PRXEnergy.3.023010', short = 'Goodman 2024',
+    title = 'Quasi-isodynamic stellarators with low turbulence as fusion reactor candidates' /
+&reference doi = '10.1088/0029-5515/47/7/001', short = 'Kaye 2007',
+    title = 'Confinement and local transport in the National Spherical Torus Experiment (NSTX)' /
+&reference doi = '10.1088/0741-3335/45/6/307', short = 'JET barriers 2003',
+    title = 'JET internal transport barriers: experiment vs theory' /
+&reference doi = '10.1103/RevModPhys.72.109', short = 'Terry 2000',
+    title = 'Suppression of turbulence and transport by sheared flow' /
+&reference doi = '10.1088/0029-5515/56/1/014004', short = 'Howard 2016',
+    title = 'Multi-scale gyrokinetic simulation of tokamak plasmas: enhanced heat loss due to cross-scale coupling of plasma turbulence' /
+&reference doi = '10.1088/1741-4326/ac64b2', short = 'Rodriguez-Fernandez 2022a',
+    title = 'Nonlinear gyrokinetic predictions of SPARC burning plasma profiles enabled by surrogate modeling' /
+&reference doi = '10.1088/1741-4326/ac1654', short = 'Rodriguez-Fernandez 2022b',
+    title = 'Overview of the SPARC physics basis towards the exploration of burning-plasma regimes in high-field, compact tokamaks' /
+&reference doi = '10.1088/0741-3335/26/1A/308', short = 'Goldston 1984',
+    title = 'Energy confinement scaling in tokamaks: some implications of recent experiments with ohmic and strong auxiliary heating' /
+&reference doi = '10.1088/0029-5515/30/10/001', short = 'Yushmanov 1990', title = 'Scalings for tokamak energy confinement' /
+&reference doi = '10.48550/arXiv.2409.05894', short = 'FUSE 2024',
+    title = 'FUSE (Fusion Synthesis Engine): a next generation framework for integrated design of fusion pilot plants' /
+&reference doi = '10.48550/arXiv.2509.07024', short = 'TGLF-WINN 2025',
+    title = 'TGLF-WINN: data-efficient deep learning surrogate for turbulent transport modeling in fusion' /
+&reference doi = '10.1088/1741-4326/ad5a1b', short = 'Staebler 2024',
+    title = 'Successful prediction of tokamak transport in the L-mode regime' /
+&reference doi = '10.1063/1.5134126', short = 'van de Plassche 2020',
+    title = 'Fast modeling of turbulent transport in fusion plasmas using neural networks' /
+&reference doi = '10.1063/1.2961043', short = 'Petty 2008', title = 'Sizing up plasmas using dimensionless parameters' /
+&reference doi = '10.1103/physrevlett.98.265003', short = 'Peeters 2007',
+    title = 'Toroidal momentum pinch velocity due to the Coriolis drift effect on small scale instabilities in a toroidal plasma' /
