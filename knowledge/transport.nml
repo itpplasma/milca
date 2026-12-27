@@ -775,6 +775,13 @@
 &claim supports = 'tau_iss04', stance = 'limits', reference = '10.1088/1741-4326/ac0cbb', read = 'A', kind = 'database',
     design = 'observation', errors = 'none', test = 'bayes', independent = F, deviation = 0,
     text = 'symbolic regression needs no factor per configuration but exponential terms and separate laws with and without shear' /
+&claim supports = 'tau_iss04', stance = 'limits', reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F',
+    kind = 'database', devices = 'LHD, W7-AS, CHS, Heliotron E, Heliotron J, TJ-II', points = 1482, design = 'observation',
+    errors = 'none', test = 'holdout', independent = F, deviation = 1.39,
+    text = 'factor 0.21 effective_ripple^-0.46 between devices, exponent -0.29 to 0.41 inside, 1.5 to 2.7 times too high for W7-X' /
+&claim supports = 'tau_iss04', stance = 'supports', reference = '10.1103/q59k-8m26', read = 'F', kind = 'experiment',
+    devices = 'W7-X', points = 7, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.15,
+    text = 'discharges of 2024 and 2025 with peaked density reach 0.82 to 1.16 of the law, gas-fuelled ones 0.72' /
 &relation name = 'tau_iss04_weighted', target = 'confinement_time', label = 'ISS04 data with another weighting of the groups',
     kind = 'power', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
     exponent = 2.4, 0.64, -0.57, 0.55, 0.9, 0.09, coefficient = 4.86094e-12, link = 'correlation', evidence = 'empirical',
@@ -1204,3 +1211,7 @@
     /
 &reference doi = '10.1063/1.2889008', short = 'Kinsey 2008',
     title = 'The first transport code simulations using the trapped gyro-Landau-fluid model' /
+&reference doi = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', short = 'Yamada 2004',
+    title = 'Confinement study of net-current free toroidal plasmas based on extended international stellarator database' /
+&reference doi = '10.1103/q59k-8m26', short = 'Bannmann 2026',
+    title = 'Tokamak level performance in the optimized stellarator Wendelstein 7-X with stable peaked density profiles' /
