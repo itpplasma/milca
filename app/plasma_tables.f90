@@ -76,7 +76,7 @@ contains
                 if (r%topic /= page) cycle
                 print '(a)', '| '//trim(r%label)//device(r)//' | '//formula(r)//' | ' &
                     //trim(r%link)//' | '//trim(r%evidence)//claims(r%name)//' | ' &
-                    //accuracy_text(r%accuracy)//' | '//tested(r)//trim(r%valid)//' | ' &
+                    //error_text(r)//' | '//tested(r)//trim(r%valid)//' | ' &
                     //trim(r%limit)//disagreement(r)//' |'
             end associate
         end do
@@ -101,6 +101,16 @@ contains
         text = ''
         if (r%contradiction /= '') text = '. **Disagreement:** '//trim(r%contradiction)
     end function disagreement
+
+    function error_text(r) result(text)
+        type(relation_t), intent(in) :: r
+        character(:), allocatable :: text
+        character(16) :: buffer
+        text = accuracy_text(r%accuracy)
+        if (r%sigma <= 0) return
+        write (buffer, '(f0.2)') exp(r%sigma)
+        text = 'factor '//trim(buffer)//', measured'
+    end function error_text
 
     function accuracy_text(letter) result(text)
         character, intent(in) :: letter

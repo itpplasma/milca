@@ -200,6 +200,11 @@ contains
         call run(chain, ['right'], [given_t('heating', 6.0_dp, 0.0_dp)])
         call check('bent law', log(chain%node(1)%middle), 2*log(6.0_dp) - 0.8_dp*part**2, 1e-9_dp)
         call check('its exponent', chain%power(1, chain%position(tables%find('heating'))), 2 - 1.6_dp*part, 1e-9_dp)
+        tables%relation(6)%sigma = 0.4_dp
+        call run(chain, ['right'], [given_t('heating', 6.0_dp, 0.0_dp)])
+        call check('measured error', log(chain%node(1)%high/chain%node(1)%low)/2, quantile*0.4_dp, &
+            noise*0.4_dp)
+        tables%relation(6)%sigma = 0
         tables%relation(6)%exponent(1) = 0; tables%relation(6)%accuracy = 'C'
         tables%relation(6)%curvature = 0
     end subroutine bent_law

@@ -631,7 +631,7 @@
     kind = 'power',
     source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'triangularity_factor', 'elongation', 'aspect_ratio', 'ion_mass',
     exponent = 1, 0.22, 0.3, -0.68, 1.87, 0.6, 0.47, -0.42, 0.37, coefficient = 9.1355e-08, link = 'correlation',
-    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    evidence = 'empirical', accuracy = 'C', sigma = 0.21, configuration = 'tokamak',
     valid = 'ELMy H-mode. Level from the printed prediction for ITER, rounded', model = 'EMP', milca = 'scaling_law',
     limit = 'experiment: differences between devices are not explained by the inputs',
     contradiction = 'ITER 4.1 s against 3.07 s of ITPA20 from the same data', shared = 'confinement_database' /
@@ -731,9 +731,13 @@
 &relation name = 'tau_iss95', target = 'confinement_time', label = 'ISS95', kind = 'power',
     source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
     exponent = 2.21, 0.65, -0.59, 0.51, 0.83, 0.4, coefficient = 1.61297e-11, link = 'correlation', evidence = 'empirical',
-    accuracy = 'C', configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.1, 0.6,
-    range_hi = 0.25, 2.4, valid = 'L-mode, transform at 2/3 of the radius. 0.105 replaces 0.079 for W7-AS', model = 'EMP',
-    limit = 'inputs: density and power rise together in every device', shared = 'stellarator_database' /
+    accuracy = 'D', sigma = 0.40, configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.09, 0.9,
+    range_hi = 0.6, 5.5, valid = 'L-mode, transform at 2/3 of the radius. 0.105 replaces 0.079 for W7-AS. Error for a device outside of the fit', model = 'EMP',
+    limit = 'experiment: differences between configurations are not explained by the inputs', shared = 'stellarator_database', default = T /
+&claim supports = 'tau_iss95', stance = 'limits', reference = '10.13182/FST07-A1281', read = 'F', kind = 'database',
+    devices = 'HSX, TJ-II, Heliotron J, LHD, W7-X', points = 1180, design = 'observation', errors = 'none', test = 'holdout',
+    independent = T, deviation = 1.57,
+    text = 'measured over predicted per device 0.73, 0.40, 0.84, 1.22 and 1.17, read from the figures, W7-X from Stroth 2021' /
 &claim supports = 'tau_iss95', stance = 'supports', reference = '10.1088/0029-5515/36/8/I11', read = 'F', kind = 'database',
     devices = 'ATF, CHS, Heliotron-E, W7-A, W7-AS', points = 812, design = 'observation', errors = 'statistical', test = 'chi2',
     independent = F, deviation = 1.23, text = 'scatter 0.0905 in log10, 23 %, correlation of power and density up to 0.95' /
@@ -744,9 +748,9 @@
     source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
     exponent = 2.28, 0.64, -0.61, 0.54, 0.84, 0.41, coefficient = 7.36385e-12, link = 'correlation', evidence = 'empirical',
     accuracy = 'C', configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.1, 0.6,
-    range_hi = 0.6, 5.5, valid = 'multiply by the configuration factor, 1 for W7-AS', model = 'EMP',
+    range_hi = 0.6, 5.5, valid = 'known configuration factor, 1 for W7-AS, 0.3 to 1 for others', model = 'EMP',
     limit = 'inputs: factor per configuration is fitted to the same data',
-    contradiction = 'error 0.24 without the factors against 0.027 with them', shared = 'stellarator_database', default = T /
+    contradiction = 'error 0.24 without the factors against 0.027 with them', shared = 'stellarator_database' /
 &claim supports = 'tau_iss04', stance = 'supports', reference = '10.13182/FST07-A1281', read = 'F', kind = 'database',
     devices = '9 stellarators', points = 3300, design = 'observation', errors = 'statistical', test = 'chi2', independent = F,
     deviation = 1.27, text = 'scatter 0.0267 with one factor per group, 0.2366 on the original data' /
