@@ -43,6 +43,27 @@ the balances exact. A smooth correction common
 to all devices (EP5) does not transfer to a new one. The scatter between devices therefore points to quantities the
 database does not hold, such as profiles, rotation and impurities, or to differences between the measurements.
 
+## Reduced models for reactors
+
+New models are taken in the order of their effect on a reactor design against the work and the computing time they cost. The order is a
+judgement from the [quantity tables](../doc/user/quantities/index.md) and the [cost model](cost-model.md). Each model meets the
+[contract of a rung](model-ladder-plan.md#contract-of-a-rung): derivation, analytical limits, generated kernels, exact derivatives, separate
+errors, one benchmark inside of MILCA and one outside.
+
+| Step | Model | Decides | Computing |
+|---|---|---|---|
+| R1 | radiating divertor and detachment on one field line | heat load and erosion of the target | ms |
+| R2 | current quench with runaway electrons | damage by a disruption, tokamak | ms |
+| R3 | pellet ablation and deposition | density in the core | ms |
+| R4 | electron cyclotron rays, absorption, current drive | heating of stellarators, control of islands | s |
+| R5 | steady profiles with critical gradient and neoclassical flux (I4, EP6) | fusion power | s |
+| R6 | pressure limit of the edge barrier from ballooning and peeling modes | fusion power of a tokamak | min |
+| R7 | vertical instability with conducting walls | elongation, disruptions | s |
+| R8 | neutral beam deposition and slowing down | heating, current drive, fast-ion pressure | s |
+| R9 | neutron load of the wall in 3D | lifetime of the blanket | s |
+
+R1 to R5 are in work, R6 to R9 follow.
+
 ## Repositories
 
 | Repository | Content |
