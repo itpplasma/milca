@@ -455,7 +455,7 @@ region by the pendulum formula, with two harmonics:
 - Three harmonics change the island at 0.10 by 0.3 %.
 - **Choice of the region:** the island grows with the region without a maximum, so the relaxed state does not select its width. The
   [strip without helical current](resonance-range.md#saturated-island) does: 0.40 in $s$, hence an island of 0.50, range 0.45 to 0.63, and a
-  region of 0.39, range 0.35 to 0.49.
+  region of 0.39, range 0.35 to 0.49. This island has 0.37 $a$, more than twice the widths that simulations confirm.
 - The displacement beside the region still grows with the harmonics, by a factor 1.8 from two to three at $s=0.45$.
 
 ### Free boundary
