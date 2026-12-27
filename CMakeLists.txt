@@ -589,7 +589,8 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
     src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
-    src/edge/divertor_coils.f90 src/edge/obj_mesh.f90)
+    src/edge/divertor_coils.f90 src/edge/obj_mesh.f90 src/edge/orbit.f90
+    src/edge/cells.f90 src/edge/plasma_mc.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_divertor_detachment_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
@@ -1580,6 +1581,14 @@ foreach(check solovev q95 torus gc mesh obj balance)
     add_test(NAME edge_divertor_${check} COMMAND test_edge_divertor ${check})
     set_tests_properties(edge_divertor_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8")
+endforeach()
+# Test particles from the axis to the wall (docs/wall-loads.md).
+add_executable(test_plasma_mc test/test_plasma_mc.f90)
+target_link_libraries(test_plasma_mc PRIVATE milca_core)
+foreach(check invariants contours slowing ledger)
+    add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
+    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
+        ENVIRONMENT "OMP_NUM_THREADS=2")
 endforeach()
 add_executable(test_edge_divertor_shapes test/test_edge_divertor_shapes.f90)
 target_link_libraries(test_edge_divertor_shapes PRIVATE milca)
