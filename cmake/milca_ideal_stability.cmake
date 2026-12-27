@@ -198,6 +198,29 @@ add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
 add_executable(island_widths app/island_widths.f90)
 target_link_libraries(island_widths PRIVATE milca_ideal_vmec)
+add_executable(pellet_fuelling app/pellet_fuelling.f90)
+target_link_libraries(pellet_fuelling PRIVATE milca_ideal_vmec)
+add_executable(test_pellet test/test_pellet.f90)
+target_link_libraries(test_pellet PRIVATE milca_ideal_flux_charts)
+add_test(NAME pellet COMMAND test_pellet)
+# Accepted version of 2026-12-27: end at rho = 0.943 and 0.588, all atoms and 0.33 of them kept
+# after the drift.
+foreach(pellet_case "tokamak 0.943 1.0" "stellarator 0.588 0.33")
+    separate_arguments(pellet_case)
+    list(GET pellet_case 0 device)
+    list(GET pellet_case 1 rho)
+    list(GET pellet_case 2 kept)
+    add_test(NAME pellet_program_${device} COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/pellet
+        sh -c "$<TARGET_FILE:nested_equilibrium> --config ${CMAKE_SOURCE_DIR}/examples/pellet/${device}_equilibrium.nml \
+            && $<TARGET_FILE:pellet_fuelling> ${CMAKE_SOURCE_DIR}/examples/pellet/${device}.nml \
+            | awk '{print} /^rho at the end/ && ($5 - ${rho})^2 < 1e-5 {found += 1} \
+                /^fuelling efficiency/ && ($5 - ${kept})^2 < 1e-4 {found += 1} END {exit found != 2}'")
+    milca_test_labels(pellet_program_${device} fast CLASSES mhd apps TARGETS pellet_fuelling nested_equilibrium)
+endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/pellet)
+set_tests_properties(pellet pellet_program_tokamak pellet_program_stellarator PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(pellet fast CLASSES mhd TARGETS test_pellet)
 add_executable(reduced_tearing app/reduced_tearing.f90)
 target_link_libraries(reduced_tearing PRIVATE milca_ideal_vmec)
 add_executable(test_reduced_tearing test/test_reduced_tearing.f90)

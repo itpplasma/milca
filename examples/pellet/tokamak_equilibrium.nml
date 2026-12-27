@@ -1,0 +1,11 @@
+! Tokamak of the size of ITER, R0 = 6.2 m, a = 2 m, elongation 1.7, 5.3 T:
+! nested_equilibrium --config tokamak_equilibrium.nml makes the equilibrium of tokamak.nml.
+&nested_input
+  nfp = 1, mpol = 2, ntor = 0, phiedge = 113
+  rbc(0,0) = 6.2, rbc(0,1) = 2.0, zbs(0,1) = 3.4
+  rbc(0,2) = 0.15
+  iota = 1.0, -0.7
+  pressure = 6e5, -6e5
+  radial_elements = 8, map_mpol = 8, tolerance = 1e-10
+  wout_file = 'wout_pellet_tokamak.nc'
+/

@@ -8,7 +8,7 @@ module milca_flux_chart
     use milca_hot_pressure, only: hot_pressure_t
     implicit none
     private
-    public :: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot
+    public :: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot, flux_field, flux_jacobian
 
     !> Pointwise equilibrium data at (rho, theta, zeta): Cartesian chart jets,
     !> toroidal flux per radian psi(rho), iota, lambda jets, pressure, density.
@@ -55,6 +55,23 @@ module milca_flux_chart
         end subroutine flux_evaluate
     end interface
 contains
+    pure function flux_field(point) result(b)
+        !! Cartesian components of B in the units of the chart
+        type(flux_point_t), intent(in) :: point
+        real(dp) :: b(3)
+        b = point%psi1/flux_jacobian(point)*((point%iota - point%lam(2))*point%xu(:, 2) &
+            + (1 + point%lam(1))*point%xu(:, 3))
+    end function flux_field
+
+    pure real(dp) function flux_jacobian(point)
+        !! x_rho . x_theta x x_zeta
+        type(flux_point_t), intent(in) :: point
+        associate (a => point%xu(:, 1), b => point%xu(:, 2), c => point%xu(:, 3))
+            flux_jacobian = a(1)*(b(2)*c(3) - b(3)*c(2)) + a(2)*(b(3)*c(1) - b(1)*c(3)) &
+                + a(3)*(b(1)*c(2) - b(2)*c(1))
+        end associate
+    end function flux_jacobian
+
     pure type(flux_hot_t) function flux_hot(point, field, mu) result(hot)
         type(flux_point_t), intent(in) :: point
         real(dp), intent(in) :: field, mu !! B and mu0 in the units of the point

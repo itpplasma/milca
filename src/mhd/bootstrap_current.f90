@@ -8,7 +8,7 @@ module milca_bootstrap_current
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_polynomial, only: lagrange_weights
     use fortnum_quadrature, only: gauss_legendre
-    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
     use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
     use milca_spline_fourier_leaves, only: sf_point_field
     use milca_spline_fourier_map, only: sf_map_t, radial_values, point_fields
@@ -130,9 +130,8 @@ contains
                 do j = 1, nphi
                     do i = 1, ntheta
                         call eq%evaluate(rho(r), 2*pi*i/ntheta, 2*pi*j/(nphi*nfp), p)
-                        jac(i, j) = dot_product(p%xu(:, 1), cross(p%xu(:, 2), p%xu(:, 3)))
-                        f = unit*p%psi1/jac(i, j)*((p%iota - p%lam(2))*p%xu(:, 2) &
-                            + (1 + p%lam(1))*p%xu(:, 3))
+                        jac(i, j) = flux_jacobian(p)
+                        f = unit*flux_field(p)
                         o%i = o%i + dot_product(f, p%xu(:, 2))/size(b)
                         o%g = o%g + dot_product(f, p%xu(:, 3))/size(b)
                         b(i, j) = norm2(f)

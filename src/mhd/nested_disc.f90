@@ -3,7 +3,7 @@ module milca_nested_disc
     !! polar coordinates: reference domain of the reduced and of the full model.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_meridian_feec_n, only: meridian_feec_t, meridian_lagrange_nodes
-    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field
     use milca_ideal_flux_leaves, only: flux_jets_array
     use milca_nonnested_mapped, only: nn_map_t
     use milca_nonnested_coupled, only: nc_trig
@@ -30,7 +30,7 @@ contains
         type(nested_disc_t) :: d
         integer, parameter :: nt = 128, nz = 128
         type(flux_point_t) :: p
-        real(dp) :: area, g, b(3), jac
+        real(dp) :: area, g
         integer :: i, j
         d%eq => eq; d%unit = unit
         area = 0; g = 0
@@ -42,9 +42,7 @@ contains
                     area = area + twopi*r*p%xu(3, 2)/(nt*nz)
                     d%twist = max(d%twist, norm2(p%x(1:2)/r - [cos(twopi*j/nz), sin(twopi*j/nz)]))
                 end associate
-                jac = dot_product(p%xu(:, 1), cross(p%xu(:, 2), p%xu(:, 3)))
-                b = p%psi1/jac*((p%iota - p%lam(2))*p%xu(:, 2) + (1 + p%lam(1))*p%xu(:, 3))
-                g = g + unit*dot_product(b, p%xu(:, 3))/(nt*nz)
+                g = g + unit*dot_product(flux_field(p), p%xu(:, 3))/(nt*nz)
             end do
         end do
         d%a = sqrt(abs(area)/(twopi/2)); d%turn = sign(1.0_dp, area)
@@ -117,8 +115,7 @@ contains
         type(flux_point_t), intent(in) :: p
         real(dp), intent(in) :: phi
         real(dp) :: b(3)
-        b = nested_disc_components(p%psi1/dot_product(p%xu(:, 1), cross(p%xu(:, 2), p%xu(:, 3))) &
-            *((p%iota - p%lam(2))*p%xu(:, 2) + (1 + p%lam(1))*p%xu(:, 3)), phi)
+        b = nested_disc_components(flux_field(p), phi)
     end function
 
     function nested_disc_current(x, phi) result(j)
@@ -142,9 +139,4 @@ contains
         c = disc%sense*disc%unit*[b(1)*cos(phi) + b(2)*sin(phi), b(2)*cos(phi) - b(1)*sin(phi), b(3)]
     end function
 
-    pure function cross(a, b) result(c)
-        real(dp), intent(in) :: a(3), b(3)
-        real(dp) :: c(3)
-        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
-    end function
 end module milca_nested_disc

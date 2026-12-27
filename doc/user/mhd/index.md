@@ -6,6 +6,7 @@ ordered_subpage: equilibrium.md
                  response.md
                  nonlinear.md
                  current-diffusion.md
+                 pellet.md
                  benchmarks.md
                  gaps.md
 ---
@@ -50,6 +51,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | Alfvén waves and drive by fast ions | `ideal_continuum_vmec`, `ideal_alfven_vmec`, `alfven_continuum`, `alfven_global`, `tae_drive` | VMEC `wout` or Boozer `.bc` | [Alfvén waves](alfven.html) |
 | tokamak in the field of external coils | `gs_vacuum_3d`, `gs_response_3d` | G-EQDSK, coils | [response](response.html) |
 | width of saturated islands | `island_widths` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
+| penetration of a fuel pellet and its source of density | `pellet_fuelling` | namelist, VMEC `wout` or G-EQDSK | [fuel pellets](pellet.html) |
 | tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |

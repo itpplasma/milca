@@ -165,6 +165,7 @@ title: Codes and the quantities they deliver
 | concentration of the seeded impurity in the divertor | nitrogen at a target temperature of 4 eV (tokamak) | EDGE | divertor_detachment | extended-lengyel |
 | concentration of the seeded impurity in the divertor | radiation against conduction along the field (tokamak) | EDGE |  | SOLPS-ITER, SOLEDGE3X |
 | depth in which recycled neutrals are ionised | ionisation length of recycled neutrals | EDGE |  | EIRENE, DEGAS2, KN1D |
+| penetration depth of a pellet over minor radius | ablation by electrons of the plasma | EMP | pellet_fuelling | PAM, HPI2 |
 | measured electric field at which runaway electrons appear | observed threshold of runaway electrons (tokamak) | FK |  | CODE, DREAM, LUKE |
 | divertor power over peak heat flux, all targets | island divertor of W7-X (stellarator) | EMP |  | EMC3-EIRENE |
 | decay length of the parallel heat flux at the outer midplane | probes at the outer midplane of W7-X (stellarator) | EMP |  | EMC3-EIRENE |
