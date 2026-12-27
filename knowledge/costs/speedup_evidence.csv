@@ -1,0 +1,23 @@
+case,state,comparison,low,mid,high,date,ai,source
+SIMPLE flux coordinates,scalar code,CPU for equal steps,10,12.5,15,2026-12,yes,simple_repo
+SIMPLE Boozer coordinates,scalar code,CPU for equal steps,10,12,14,2026-12,yes,simple_repo
+SIMPLE Meiss coordinates,scalar code,CPU for equal steps,15,18,21,2026-12,yes,simple_repo
+KIM kernel,scalar code,CPU with one thread,60,86,100,2026-11,yes,kamel_repo
+NEO-RT repeated work,scalar code,CPU,3,3.4,3.8,2026-12,yes,neort_repo
+TIAGO posterior,scalar code,CPU,11,12,13,2026-11,yes,tiago_repo
+TIAGO coil field,scalar code,CPU,2.8,2.8,5.4,2026-11,yes,tiago_repo
+libneo coil field,scalar code,CPU,3,8,23,2026-11,yes,libneo_repo
+MILCA torque kernel,scalar code,CPU,80,100,120,2026-11,yes,milca_repo
+MILCA flux map,scalar code,CPU,9,10,11,2026-12,yes,milca_repo
+MILCA free boundary,scalar code,CPU,1.6,2.3,2.3,2026-12,yes,milca_repo
+MILCA prescribed current,scalar code,CPU,1.5,1.6,1.7,2026-12,yes,milca_repo
+SIMPLE on GPU,first GPU version,GPU for short traces,17,47,60,2026-12,yes,simple_repo
+iGENE against GENE,tuned production code,same card and precision,1.2,1.29,1.4,2026-10,partly,igene
+iGENE with own FFT,tuned production code,same card,2,2.15,2.63,2026-10,partly,igene
+gyaradax against GKW,production code,double precision,2.2,2.5,2.9,2026-04,yes,gyaradax
+TRIMEG++ against CPU node,production code,node against node,2.1,4,6.1,2026-11,partly,trimeg
+yancc against SFINCS,production code,new algorithm and card,5,5,10,2026-07,no,yancc
+XCoil optimisation,production code,complete solution,10,30,100,2026-12,partly,xcoil
+ASCOT5 against ASCOT4,production code,same CPU,4,5,6,2019-08,no,ascot5
+JOREK preconditioner,tuned production code,same CPU,3,3,3.5,2021-01,no,jorek_precond
+JOREK matrix,tuned production code,same CPU,2,2,2,2018-10,no,jorek_matrix

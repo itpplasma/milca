@@ -34,7 +34,7 @@ useful only where it comes close at a fraction of the cost, or where the transpo
 | EP7 | simulations as second source: gyrokinetic or quasilinear flux as prior mean, measurements correct it | gain over EP6 on left-out devices, bias of the simulation recovered on a synthetic case |
 | EP8 | rotation, bootstrap current and island widths with the range of [resonant shielding](resonance-range.md) | published discharges inside the range, or the reason |
 | EP9 | design of experiments: discharge or measurement with the largest gain for a target | choice confirmed on discharges already published |
-| EP10 | cost of progress: money and work spent per part of plasma physics, marginal cost of a better model, a faster code or better evidence, change by AI | ranking of steps by narrower band per euro that survives the errors of its inputs |
+| EP10 (done) | [cost of progress](cost-model.md): money and work spent per part of plasma physics, marginal cost of a better model, a faster code or better evidence, change by AI | ranking of steps by narrower band per euro that survives the errors of its inputs |
 
 Flexible models without a law behind them fail outside their data. In a [public study](https://doi.org/10.5281/zenodo.23145187)
 of the tokamak set a random forest beats the power law by 29 % on known devices and has twice its error on unknown ones. The

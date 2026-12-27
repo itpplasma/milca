@@ -1,0 +1,29 @@
+relation,kind,ratio,evidence,source
+torque in JET with the field without plasma,drift kinetic torque,0.25,comparison,https://doi.org/10.1088/0741-3335/52/10/105007
+the same in a second paper,drift kinetic torque,0.1,comparison,https://doi.org/10.1088/0029-5515/52/8/083007
+torque in JET with the measured displacement,drift kinetic torque,4,comparison,https://doi.org/10.1088/0029-5515/52/8/083007
+torque in EAST,drift kinetic torque,2.75,comparison,https://doi.org/10.1063/1.5098526
+poloidal rotation in JET,neoclassical,10,comparison,https://doi.org/10.1103/PhysRevLett.95.155003
+electron transport in W7-X,neoclassical,10,comparison,https://doi.org/10.1088/1741-4326/ab7867
+bootstrap current in W7-X,neoclassical,1.5,comparison,https://doi.org/10.1088/1741-4326/abd61a
+collision operator in W7-X,neoclassical,0.5,comparison,https://doi.org/10.1088/1741-4326/ac0771
+gyro-Bohm fit in W7-X,fitted law,0.2,comparison,https://doi.org/10.1088/1741-4326/ab7867
+gyrokinetic flux in DIII-D,simulation,2,comparison,https://doi.org/10.1088/0029-5515/53/8/083027
+quasilinear flux in DIII-D,simulation,1.15,comparison,https://doi.org/10.1088/0029-5515/53/8/083027
+integrated model of DIII-D,simulation,1.15,comparison,https://arxiv.org/abs/2409.05894
+width of the pedestal,simulation,0.93,comparison,https://doi.org/10.1088/0029-5515/51/10/103016
+height of the pedestal,simulation,1.2,comparison,https://doi.org/10.1088/0029-5515/51/10/103016
+vertical growth rate,simulation,1.2,comparison,https://doi.org/10.1017/S0022377820001129
+island of W7-X without plasma,simulation,1.01,comparison,https://doi.org/10.1038/ncomms13493
+density limit in MST,fitted law,10,comparison,https://doi.org/10.1103/PhysRevLett.133.055101
+density limit in EAST,fitted law,1.65,comparison,https://arxiv.org/abs/2505.02710
+density limit in DIII-D,fitted law,1.3,comparison,https://doi.org/10.1038/s41586-024-07313-3
+power threshold of the H-mode,fitted law,0.7,comparison,https://doi.org/10.1088/1741-4326/ae39f2
+heat of edge modes,fitted law,2,comparison,https://doi.org/10.1088/1741-4326/adaf42
+own confinement law on 18 tokamaks,fitted law,1.21,left out,https://doi.org/10.1088/1741-4326/abdb91
+ISS95 on later devices,fitted law,1.57,left out,https://doi.org/10.13182/FST07-A1281
+ISS04 in W7-X,fitted law,1.3,comparison,https://doi.org/10.1088/1741-4326/ab7867
+ISS04 in W7-X (other campaign),fitted law,0.75,comparison,https://doi.org/10.1088/1741-4326/ab6d40
+ripple law of ten devices in W7-X,fitted law,2.7,left out,results/stellarator-confinement/ripple.txt
+beta limit without wall,fitted law,1.1,comparison,https://doi.org/10.1088/0741-3335/52/12/123001
+runaway onset,neoclassical,7,comparison,https://doi.org/10.1063/1.4886802
