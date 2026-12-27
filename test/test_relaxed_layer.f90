@@ -3,6 +3,8 @@ program test_relaxed_layer
     ! relaxed shell at the resonance (docs/resonance-range.md, shells), mu0 = a = 1.
     !   bessel   force-free field, open and shielded flux from Bessel functions
     !   chart    the same in a helically twisted angle, 25 coupled harmonics
+    !   current  J.B/B^2 with a gradient at the resonance, against the equation of Newcomb
+    !   pressure the same with a pressure gradient
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_equilibrium_t
     use milca_ideal_families, only: family_response
@@ -17,18 +19,22 @@ program test_relaxed_layer
     integer :: m, n, k
     real(dp) :: r0
     call get_command_argument(1, mode)
-    if (mode == 'bessel') call bessel()
-    if (mode == 'chart') call chart()
-    if (mode == 'current') then
+    select case (mode)
+    case ('bessel')
+        call bessel()
+    case ('chart')
+        call chart()
+    case ('current')
         m = 2; n = -1; r0 = 1.4_dp
         call profiles(3, 0.0_dp, 0.5_dp, 0.9_dp)
-    end if
-    if (mode == 'pressure') then
+    case ('pressure')
         m = 2; n = -1; r0 = 2.0_dp
-        do k = 0, 3
+        do k = 1, 3
             call profiles(7, 0.02_dp*k, 0.1_dp, 0.95_dp)
         end do
-    end if
+    case default
+        error stop 'usage: test_relaxed_layer bessel|chart|current|pressure'
+    end select
     print '(a)', 'PASS relaxed layer ('//trim(mode)//')'
 contains
     !> The edge energies differ by (2 pi)^2 F^2/(R0 (m^2 + k^2)) (psi'/psi) |D|^2 at the edge,
@@ -39,9 +45,6 @@ contains
         real(dp) :: stiff(2), x(2)
         integer :: j
         type(fortnum_status_t) :: stat
-        do j = 1, 9
-            print *, 0.1*j, field(0.1_dp*j)
-        end do
         call root_brent(field, 0.5_dp, 0.99_dp, rs, stat, xtol=1e-14_dp)
         if (stat%code /= 0) error stop 'resonance'
         cyl = cylinder_t(a=1.0_dp, r0=1/kz, profile=4, alpha=alpha)
@@ -50,36 +53,42 @@ contains
         outer = inner*y(0) - outer*s(0)
         want = (2*acos(-1.0_dp))**2*kz*field(1.0_dp)**2/(1 + kz**2) &
             *(inner(1)/inner(0) - outer(1)/outer(0))
-        print *, 'rs', rs, 'tearing', inner(1)/inner(0), outer(1)/outer(0), want
         width = 0.08_dp
-        do j = 1, 6
+        do j = 1, 3
             x = response(cyl, rs, width, [1], [1], 1, 4, 1)
             stiff = 1/x
             got = stiff(2) - stiff(1)
-            print '(es10.2,5es16.7)', width, stiff, got, got/want - 1
+            print '(a,es9.2,2es16.7,es10.2)', 'width, open minus shielded, exact, error', width, &
+                got, want, got/want - 1
+            ! 4.5e-6, 6e-7, -4e-6 with cells that grow by 1.25
+            if (abs(got/want - 1) > 1e-5_dp) error stop 'force-free cylinder'
             width = width/2
         end do
     end subroutine bessel
 
-    !> The same in the angle theta with geometric angle theta + k rho^2 sin(theta - 2 zeta), a
+    !> The same with the angle theta and the geometric angle theta + k rho^2 sin(theta - 2 zeta), a
     !> chart with two field periods that couples the harmonics.
     subroutine chart()
         type(twisted_t) :: tw
         type(fortnum_status_t) :: stat
         integer, allocatable :: mm(:), nn(:)
-        real(dp) :: rs, width, want(2), got(2)
-        integer :: w, i, j
+        real(dp) :: rs, want(2), got(2), error(2, 2)
+        integer :: w, j
         call root_brent(field, 0.5_dp, 0.99_dp, rs, stat, xtol=1e-14_dp)
+        if (stat%code /= 0) error stop 'resonance'
         cyl = cylinder_t(a=1.0_dp, r0=1/kz, profile=4, alpha=alpha)
         tw%a = 1; tw%r0 = 1/kz; tw%profile = 4; tw%alpha = alpha; tw%k = 0.2_dp; tw%nper = 2
-        width = 0.02_dp
-        want = response(cyl, rs, width, [1], [1], 1, 4, 1)
+        want = 1/response(cyl, rs, 0.02_dp, [1], [1], 1, 4, 1) - 400
         do w = 1, 2
             mm = [((j, j=1 - 2*w, 1 + 2*w), k=-w, w)]
             nn = [((1 + 2*k, j=1 - 2*w, 1 + 2*w), k=-w, w)]
-            got = response(tw, rs, width, mm, nn, 2, 24, 16, untwist(mm, nn))
-            print '(es10.2,i4,4es14.5,es12.3)', width, w, got, want, (got(2) - got(1))/(want(2) - want(1)) - 1
+            got = 1/response(tw, rs, 0.02_dp, mm, nn, 2, 24, 16, untwist(mm, nn)) - 400
+            error(:, w) = got/want - 1
+            print '(a,i2,4es14.5,2es10.2)', 'window, energy shielded and open, exact, errors', w, &
+                got, want, error(:, w)
         end do
+        ! 0.12 and 0.32 with one sideband, 3.1e-3 and 7e-4 with two
+        if (any(abs(error(:, 2)) > min(5e-3_dp, abs(error(:, 1))/20))) error stop 'twisted chart'
     end subroutine chart
 
     !> Harmonics of D in the geometric angle, of which the first is (1, 1), from those in theta:
@@ -113,7 +122,7 @@ contains
         real(dp), intent(in) :: slope, lo, hi
         type(fortnum_status_t) :: stat
         real(dp), parameter :: near = 1e-7_dp
-        real(dp) :: rs, z(2), h(2), power, open, shielded, want, width, stiff(2)
+        real(dp) :: rs, z(2), h(2), power, open, shielded, want, width, stiff(2), error(4)
         integer :: j
         cyl = cylinder_t(a=1.0_dp, r0=r0, profile=profile, slope=slope)
         call root_brent(phase, lo, hi, rs, stat, xtol=1e-14_dp)
@@ -123,9 +132,8 @@ contains
         z = [1.0_dp, h(1)*(power - 0.5_dp)/near]
         call integrate(rs, rs + near, 1.0_dp, .true., z)
         shielded = z(2)/z(1)
-        print *, 'rs', rs, '2s', 2*power
         width = 0.08_dp
-        do j = 1, 6
+        do j = 1, size(error)
             h = newcomb(1e-3_dp, .true.)
             z = [1e-3_dp, h(1)]*1e-3_dp**(abs(m) - 2)
             z(2) = z(2)*(abs(m) - 1)
@@ -141,9 +149,15 @@ contains
             open = z(2)/z(1)
             want = (2*acos(-1.0_dp))**2/r0*(open - shielded)
             stiff = 1/response(cyl, rs, width, [m], [n], 1, 4, 1)
-            print '(es10.2,5es16.7)', width, stiff, stiff(2) - stiff(1), want, (stiff(2) - stiff(1))/want - 1
+            error(j) = (stiff(2) - stiff(1))/want - 1
+            print '(a,es9.2,2es16.7,es10.2)', 'width, open minus shielded, Newcomb, error', width, &
+                stiff(2) - stiff(1), want, error(j)
             width = width/2
         end do
+        ! First order in the width, for which the shell has one value of the current J.B/B^2 and
+        ! of the pressure: ratios 0.35 to 0.54 of successive errors
+        if (any(abs(error(2:)) > 0.57_dp*abs(error(:3))) .or. abs(error(4)) > 2e-2_dp) &
+            error stop 'equation of Newcomb'
     end subroutine profiles
 
     pure real(dp) function phase(r)
@@ -229,14 +243,15 @@ contains
         real(dp), allocatable :: edges(:)
         logical, allocatable :: relaxed(:)
         integer :: state, k, ok
-        vacuum = 0; drive = 0; drive(1, 1) = -1
+        ! The assembly integrates over one of nfp field periods
+        vacuum = 0; drive = 0; drive(1, 1) = -1.0_dp/nfp
         do k = 1, size(m)
-            vacuum(k, k) = 400
+            vacuum(k, k) = 400.0_dp/nfp
         end do
         if (present(edge)) then
-            vacuum = 400*matmul(conjg(transpose(edge)), edge)
+            vacuum = 400*matmul(conjg(transpose(edge)), edge)/nfp
             vacuum = (vacuum + conjg(transpose(vacuum)))/2
-            drive(:, 1) = -conjg(edge(1, :))
+            drive(:, 1) = -conjg(edge(1, :))/nfp
         end if
         do state = 1, 2
             edges = packed(rs, width, state == 1)
@@ -246,8 +261,8 @@ contains
                 relaxed=relaxed)
             if (ok /= 0) error stop 'space'
             call family_response(space, equilibrium, 0.0_dp, 1.0_dp, 1e-11_dp, drive, u, ok)
-            if (ok /= 0) then; print *, 'state', state; error stop 'response'; end if
-            x(state) = -real(dot_product(drive(:, 1), u(space%radial_dof(space%nr, :), 1)), dp)
+            if (ok /= 0) error stop 'response'
+            x(state) = -nfp*real(dot_product(drive(:, 1), u(space%radial_dof(space%nr, :), 1)), dp)
         end do
     end function response
 

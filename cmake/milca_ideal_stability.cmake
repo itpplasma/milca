@@ -79,7 +79,7 @@ set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_executable(test_relaxed_layer test/test_relaxed_layer.f90)
 target_link_libraries(test_relaxed_layer PRIVATE milca_ideal_flux_charts)
-foreach(case bessel chart)
+foreach(case bessel chart current pressure)
     add_test(NAME relaxed_layer_${case} COMMAND test_relaxed_layer ${case})
     milca_test_labels(relaxed_layer_${case} fast CLASSES mhd TARGETS test_relaxed_layer)
 endforeach()
