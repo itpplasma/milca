@@ -7,7 +7,7 @@ module milca_profile_transport
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
-    use milca_plasma_closures, only: spitzer_resistivity
+    use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport_leaves, only: flux_ion_gradient_jvp, flux_electron_gradient_jvp, &
         flux_prescribed_jvp, flux_axisymmetric_jvp, flux_ripple_jvp, flux_convected_jvp, &
@@ -225,11 +225,12 @@ contains
         integer, intent(in) :: k
         real(dp), intent(in) :: s(3), ds(3), dk(inputs)
         real(dp), intent(out) :: power(2), dpower(2), alpha, dalpha
-        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, x, lne, dlne
+        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, x, lne, dlne, brems, unused
         call composition(model, main, ions, pair)
         c = 0; dc = 0
         c(1) = model%exchange*3*me/amu*pair*qe*sqrt(2.0_dp)*collision_rate(me, 1.0_dp)
-        c(2) = model%bremsstrahlung*5.34e-37_dp*max(model%zeff, model%charge)*sqrt(1.0e-3_dp)
+        call bremsstrahlung(1.0_dp, max(model%zeff, model%charge), brems, unused)
+        c(2) = model%bremsstrahlung*brems
         c(3) = model%cooling
         c(4) = 0.25_dp*(model%fuel*main)**2*3.52e6_dp*qe*model%alpha_confined
         c(5) = model%critical_energy
