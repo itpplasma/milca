@@ -206,7 +206,7 @@ contains
         call sf_map_init(part, map%nfp, modes(1), modes(2), map%elements, map%degree, &
             options%angular_points(1), options%angular_points(2), 0, status, &
             harmonic=map%harmonic, asymmetric=map%asymmetric, interfaces=map%interfaces, &
-            halvings=map%halvings, relaxed=map%relaxed)
+            halvings=map%halvings, relaxed=map%relaxed, packing=map%packing)
         if (status /= SF_OK) return
         call sf_map_set_profiles(part, map%profile, map%phiedge, map%hot)
         if (allocated(map%current_target)) part%current_target = map%current_target
@@ -231,7 +231,7 @@ contains
         call sf_map_init(whole, map%nfp/turns, map%mpol, turns*map%ntor, map%elements, map%degree, &
             map%ntheta, turns*map%nphi, map%ngauss, status, harmonic=map%harmonic, &
             asymmetric=asymmetric .or. map%asymmetric, interfaces=map%interfaces, &
-                halvings=map%halvings, relaxed=map%relaxed)
+                halvings=map%halvings, relaxed=map%relaxed, packing=map%packing)
         if (status /= SF_OK) return
         call sf_map_set_profiles(whole, map%profile, map%phiedge, map%hot)
         whole%chip = map%chip

@@ -7,7 +7,7 @@ module milca_spline_fourier_surfaces
     use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, sf_map_lambda, region_of, SF_LAMBDA
     implicit none
     private
-    public :: sf_surfaces_t, sf_to_surfaces, sf_from_surfaces
+    public :: sf_surface_count, sf_surfaces_t, sf_to_surfaces, sf_from_surfaces
     public :: sf_profile_size, sf_profile_basis
 
     !> Coefficients (mode, surface, field) of R, Z, lambda, iota and mu0 p.
@@ -15,6 +15,16 @@ module milca_spline_fourier_surfaces
         real(dp), allocatable :: c(:, :, :), iota(:), pres(:)
     end type sf_surfaces_t
 contains
+    pure integer function sf_surface_count(map) result(ns)
+        !! Surfaces uniform in s = rho^2 that keep the error of the cubic splines of their readers
+        !! below that of the map: spacing h/4 for the smallest element h in rho, eight surfaces
+        !! in such an element at the edge. At least 401.
+        type(sf_map_t), intent(in) :: map
+        associate (x => map%packing, last => size(map%packing))
+            ns = max(401, 1 + ceiling(4*map%elements/((last - 1)*minval(x(2:) - x(:last - 1)))))
+        end associate
+    end function sf_surface_count
+
     subroutine sf_to_surfaces(map, ns, surfaces)
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: ns

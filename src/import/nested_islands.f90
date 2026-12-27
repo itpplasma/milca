@@ -87,7 +87,8 @@ contains
             shape(sides))
         call sf_map_init(map, ideal%nfp, ideal%mpol, ideal%ntor, &
             max(ideal%elements, 4*size(open) + 4), ideal%degree, 0, 0, 0, status, harmonic=.true., interfaces=pack(sides, .true.), &
-            halvings=2, relaxed=[.false., (.true., .false., i=1, size(open))])
+            halvings=2, relaxed=[.false., (.true., .false., i=1, size(open))], &
+            packing=ideal%packing)
         if (status /= SF_OK) return
         call sf_map_set_profiles(map, ideal%profile, ideal%phiedge)
         map%y(map%nbasis, :, :) = ideal%y(ideal%nbasis, :, :)
