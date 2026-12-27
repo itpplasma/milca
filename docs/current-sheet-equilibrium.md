@@ -470,6 +470,10 @@ $$W=\frac4{|\Phi'|/2\pi}\sqrt{\frac{2h}{m\,\iota_a}},\qquad
 - **Tokamak**, $R_0=3a$, mode (2, 1): the island of 0.229 needs a region of 0.184 with the toroidal harmonics n = 0 to 2, but of 0.28 with n = 0
   and 1. As in the pinch the second harmonic is needed.
 - The displacement beside the region still grows with the harmonics, by a factor 1.8 from two to three in the pinch at a region of 0.32.
+- **No thin (1, 1) island.** The same pinch with $q=1$ at $s=1/2$, $q(0)=0.83$, no pressure: with regions of 0.32 and 0.20 in $\rho$ (four harmonics) the
+  island is 0.77 and 0.48 wide, more than the region. Below 0.2 the two faces touch and no state is found, for islands of 0.1 to 0.4 and two or
+  four harmonics. The mode $m=1$ shifts the core as a whole. A relaxed region that contains
+  the axis is not built.
 - Limits: those of the relaxed region, prescribed $\iota$ and no overlap of regions. Each island takes 2 to 4 solutions of the equilibrium.
 
 ### Free boundary
