@@ -1,0 +1,18 @@
+{
+  "source": {"pdf": "hen21.pdf", "page": 7, "region": [45.3, 454.3, 280.9, 634.3], "dpi": 300},
+  "citation": "Henderson et al., Nucl. Mater. Energy 28 (2021) 101000, Fig. 9, ASDEX Upgrade 33029 to 33032. x: divertor electron temperature in eV, y: measured over threshold nitrogen concentration",
+  "doi": "10.1016/j.nme.2021.101000",
+  "plot_area": "auto",
+  "axes": {
+    "x": {"scale": "linear", "refs": [[135, 0.0], [959, 20.0]]},
+    "y": {"scale": "linear", "refs": [[629, 0.0], [6, 2.0]]}
+  },
+  "curves": [
+    {"name": "marker", "method": "manual", "sigma_px": 1.0,
+     "pixels": [[302.5, 339.6], [398.0, 387.7], [618.0, 446.0], [744.6, 486.1]]},
+    {"name": "low", "method": "manual", "sigma_px": 1.0,
+     "pixels": [[302.5, 446.5], [398.0, 476.5], [618.0, 501.5], [744.6, 524.5]]},
+    {"name": "high", "method": "manual", "sigma_px": 1.0,
+     "pixels": [[302.5, 232.5], [398.0, 299.5], [618.0, 390.5], [744.6, 447.5]]}
+  ]
+}

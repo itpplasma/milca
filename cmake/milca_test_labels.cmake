@@ -105,7 +105,7 @@ foreach(check coefficients sputtering parallel kinetic retention leakage perp re
 endforeach()
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
         edge_atomic_fits edge_atomic_readers edge_atomic_default edge_atomic_user
-        edge_charge_state_default)
+        edge_charge_state_default divertor_detachment)
     milca_test_labels(${edge_test} fast CLASSES core TARGETS test_${edge_test})
 endforeach()
 foreach(check two_level three_level coronal_limit tangent carbon)
@@ -323,6 +323,8 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_edge_test_ion)
     milca_test_labels(edge_background_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_background)
+    milca_test_labels(divertor_detachment_leaf_regeneration fast CLASSES core
+        TARGETS gen_divertor_detachment)
     milca_test_labels(edge_torus_orbit_leaf_regeneration fast CLASSES continuum
         TARGETS gen_edge_torus_orbit)
     milca_test_labels(edge_atomic_leaf_regeneration fast CLASSES core

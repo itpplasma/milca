@@ -56,7 +56,6 @@ program gen_edge_impurity
     type(expr_t) :: mp, mt, zp, zt, ac(6), rr
     type(expr_t) :: te, drop, cospsi, cs, omega
     type(expr_t) :: tt, tau, cst, ds, lam, mach, fcond, beta, tu_tt, l, gleak, tperp, nt
-    type(expr_t) :: s, q_par, kappa0, tprof
     type(expr_t) :: t, vx, vy, om, dx, dy
     type(expr_t) :: v1, v2, v3, a1, a3, d1, d2, d3, mi_kg, bf, qe, cs_l, om_l, v_mps
     type(expr_t) :: xi, pdf_fm, surv_fm, anti_fm
@@ -311,15 +310,6 @@ program gen_edge_impurity
     call w%emit('leakage_temperature', ['ds', 'nt', 'z '], ['lam_coef', 't_leak  '], &
         [num_r('6.8')*rat(1000000000000000_int64, 1_int64)/(nt*z**2), &
         sqrt(ds*nt*z**2/(10*num_r('6.8')*rat(1000000000000000_int64, 1_int64)))])
-
-    ! --- conduction-limited profile ---------------------------------------
-    s = sym('s'); q_par = sym('q'); kappa0 = sym('kappa0')
-    tprof = (tt**rat(7_int64, 2_int64) + 7*fcond*q_par*s/(2*kappa0))**rat(2_int64, 7_int64)
-    ! kappa_0 T^(5/2) dT/ds = (2 kappa_0/7) d(T^(7/2))/ds with T^(7/2) below.
-    call prove(2*kappa0/7*diff(tt**rat(7_int64, 2_int64) + 7*fcond*q_par*s/(2*kappa0), s) &
-        - fcond*q_par, 'conducted heat flux is f q')
-    call w%emit('conduction_profile', ['s     ', 'tt    ', 'q     ', 'kappa0', 'fcond '], &
-        ['t    ', 'dt_ds'], [tprof, diff(tprof, s)])
 
     ! --- gyration about B = B e_z: dv/dt = omega v x e_z ---------------------
     t = sym('t'); vx = sym('vx'); vy = sym('vy'); om = sym('om')

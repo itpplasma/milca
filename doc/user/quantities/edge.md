@@ -259,11 +259,9 @@ flowchart LR
     divertor_impurity -->|"-0.419"| detachment_parameter
     impurity_efficiency["radiation of an impurity relative to deuterium in the detachment law"]:::input
     impurity_efficiency -->|"-0.419"| detachment_parameter
-    separatrix_power -->|"1.34"| divertor_impurity
-    major_radius -->|"-1.34"| divertor_impurity
-    divertor_pressure -->|"-1.34"| divertor_impurity
-    integral_power_width -->|"-1.34"| divertor_impurity
-    impurity_efficiency -->|"-1"| divertor_impurity
+    parallel_heat_flux -->|"1.59"| divertor_impurity
+    separatrix_density -->|"-2.457"| divertor_impurity
+    connection_length -->|"-0.883"| divertor_impurity
     impurity_charge["charge number of the impurity"]:::input
     impurity_charge -->|"-0.5"| impurity_enrichment
     divertor_pressure -->|"-0.4"| impurity_enrichment
@@ -510,7 +508,8 @@ flowchart LR
 | size of the most stable filament | \(\delta_b= \frac{1.149\,{L_\parallel}^{0.4}\,{\rho_s}^{0.8}}{\,{R}^{0.2}}\) | causal | derived, [Carralero 2015](https://doi.org/10.1103/physrevlett.115.215002) | factor 2 | equal speeds of both limits | theory: isolated filament without background |
 | separatrix density from the neutral pressure in the divertor (tokamak) | \(n_{sep}= 2.65\cdot10^{19}\,{p_0}^{0.31}\) | correlation | empirical, [Luda 2020](https://doi.org/10.1088/1741-4326/ab6c77), [Krieger 2025](https://doi.org/10.1088/1741-4326/adaf42) | 20 % | \(p_0\) \(0.3\) to \(10\), ASDEX Upgrade H-modes | experiment: fitted on ASDEX Upgrade, depends on the closure of the divertor. **Disagreement:** ITER with its closed divertor is expected to saturate |
 | degree of detachment (tokamak) | `6.5*separatrix_power/(major_radius*divertor_pressure*integral_power_width*(1+impurity_efficiency*divertor_impurity))` | correlation | empirical, [Body 2025](https://doi.org/10.48550/arXiv.2504.05486) | 20 % | \(P_{sep}\) \(1\) to \(15\), 1 is partial detachment. Efficiency 18 nitrogen, 45 neon, 90 argon. Exponents of the impurity at 4 percent nitrogen | theory: explained by an extended conduction model, size dependence hardly tested. **Disagreement:** mixed seeding gives 32 for neon and 188 for argon |
-| impurity needed for partial detachment (tokamak) | `max(0,(6.5*separatrix_power/(major_radius*divertor_pressure*integral_power_width)-1)/impurity_efficiency)` | constraint | derived, [Body 2025](https://doi.org/10.48550/arXiv.2504.05486) | factor 2 | detachment parameter 1. Exponents at 4 percent nitrogen | inputs: difference of two terms, sensitive near the threshold |
+| impurity needed for partial detachment (tokamak) | `max(0,(6.5*separatrix_power/(major_radius*divertor_pressure*integral_power_width)-1)/impurity_efficiency)` | constraint | derived, [Body 2025](https://doi.org/10.48550/arXiv.2504.05486) | factor 2 | detachment parameter 1. Exponents at 4 percent nitrogen | inputs: difference of two terms, no power law away from 4 percent and therefore not used in chains |
+| nitrogen at a target temperature of 4 eV (tokamak) | \(c_{Z,div}= \frac{6.28\cdot10^{43}\,{q_\parallel}^{1.59}}{\,{n_{sep}}^{2.457}\,{L_\parallel}^{0.883}}\) | causal | simulated, [Henderson 2021](https://doi.org/10.1016/j.nme.2021.101000) against, [Henderson 2021](https://doi.org/10.1016/j.nme.2021.101000) | factor 3.13, measured | \(q_\parallel\) \(250\) to \(800\), \(n_{sep}\) \(2.00\cdot10^{19}\) to \(4.00\cdot10^{19}\), \(L_\parallel\) \(15\) to \(30\), spreading by 2.75 in the divertor. The power law follows the program within 7 percent above 2.5 percent nitrogen, below it is too high by up to 40 percent | theory: heat flux width and spreading in detached plasmas. **Disagreement:** concentration 3.6 to 5.3 times above ASDEX Upgrade, 1.1 to 1.6 times above JET |
 | nitrogen at detachment (tokamak) | \(c_{Z,div}\propto \frac{\,{P_{sep}}^{1.19}}{\,{n_{sep}}^{2.77}}\) | correlation | empirical, [Henderson 2021](https://doi.org/10.1016/j.nme.2021.101000) | 20 % | \(n_{sep}\) \(1.50\cdot10^{19}\) to \(5.00\cdot10^{19}\), nitrogen, partial detachment, power to the outer divertor | experiment: size dependence unknown, coefficient not read |
 | radiation against conduction along the field (tokamak) | \(c_{Z,div}= \frac{5.00\cdot10^{11}\,{q_\parallel}^{2}}{\,\kappa_0\,{n_{sep}}^{2}\,{T_{sep}}^{2}\,L_{INT}}\) | causal | derived, [Body 2025](https://doi.org/10.48550/arXiv.2504.05486) against | factor 10 | all power radiated at constant pressure, equal impurity fraction along the field | theory: no cross-field spreading, no convection, no neutral losses. **Disagreement:** factor 5.5 above ASDEX Upgrade, 2.9 above JET and 4.3 above SOLPS |
 | the same with the upstream temperature inserted (tokamak) | \(c_{Z,div}= \frac{9.11\cdot10^{7}\,{q_\parallel}^{1.429}}{\,{L_\parallel}^{0.5714}\,{\kappa_0}^{0.4286}\,{n_{sep}}^{2}\,L_{INT}}\) | causal | derived, [Henderson 2021](https://doi.org/10.1016/j.nme.2021.101000) | factor 10 | as before | theory: as before |

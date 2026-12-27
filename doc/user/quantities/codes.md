@@ -162,6 +162,7 @@ title: Codes and the quantities they deliver
 | length of the field line from the midplane to the target | half the way around the torus for q turns (tokamak) | EDGE |  | field line tracing |
 | length of the field line from the midplane to the target | island divertor (stellarator) | EDGE |  | EMC3 |
 | ion speed at the sheath entrance | Bohm speed | EDGE |  | PIC codes |
+| concentration of the seeded impurity in the divertor | nitrogen at a target temperature of 4 eV (tokamak) | EDGE | divertor_detachment | extended-lengyel |
 | concentration of the seeded impurity in the divertor | radiation against conduction along the field (tokamak) | EDGE |  | SOLPS-ITER, SOLEDGE3X |
 | depth in which recycled neutrals are ionised | ionisation length of recycled neutrals | EDGE |  | EIRENE, DEGAS2, KN1D |
 | measured electric field at which runaway electrons appear | observed threshold of runaway electrons (tokamak) | FK |  | CODE, DREAM, LUKE |

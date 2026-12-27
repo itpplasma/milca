@@ -1,0 +1,14 @@
+! Nitrogen concentration for a target at 4 eV in ASDEX Upgrade. Discharge 39520: 5.5 MW, 1 MA,
+! 2.5 T, separatrix density 3.3e19 1/m^3 (Body et al. 2025, Table 2, after Kallenbach 2024).
+&line
+  density = 3.3e19                    ! 1/m^3
+  length = 20, length_divertor = 5    ! m, midplane to target and X-point to target
+  species = 'N'
+  target_temperature = 4              ! eV
+  flux_error = 0.2, density_error = 0.1
+/
+&tokamak
+  power = 5.5e6, current = 1e6, field = 2.5
+  major_radius = 1.65, minor_radius = 0.5, elongation = 1.6
+  spreading = 2e-3                    ! m, Henderson et al. (2021)
+/

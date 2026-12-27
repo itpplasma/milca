@@ -18,7 +18,7 @@ flags="--target=wasm32-unknown-emscripten --separate-compilation --realloc-lhs-a
 rm -rf "$out/obj"
 mkdir -p "$out/obj"
 cd "$out/obj"
-for f in mhd/ballooning_s_alpha mhd/cylinder_stability continuum/tokamak_discharge; do
+for f in core/plasma_closures mhd/ballooning_s_alpha mhd/cylinder_stability continuum/tokamak_discharge; do
     "$lf" -c $flags "$top/src/$f.f90" -o "$(basename "$f").o"
 done
 "$emcc" --target=wasm32-unknown-emscripten -O2 -sALLOW_MEMORY_GROWTH \

@@ -762,13 +762,27 @@
     text = 'fitted on nitrogen seeded ASDEX Upgrade plasmas, also describes the onset on JET and MAST-U and in simulations of TCV' /
 &relation name = 'ed_detach_impurity', target = 'divertor_impurity', label = 'impurity needed for partial detachment', kind = 'function',
     source = 'separatrix_power', 'major_radius', 'divertor_pressure', 'integral_power_width', 'impurity_efficiency',
-    exponent = 1.34, -1.34, -1.34, -1.34, -1.0, coefficient = 5.7502,
+    exponent = 1.34, -1.34, -1.34, -1.34, -1.0, coefficient = 0,
     formula = 'max(0,(6.5*separatrix_power/(major_radius*divertor_pressure*integral_power_width)-1)/impurity_efficiency)', link = 'constraint',
     evidence = 'derived', accuracy = 'D', configuration = 'tokamak', valid = 'detachment parameter 1. Exponents at 4 percent nitrogen',
-    model = 'EMP', limit = 'inputs: difference of two terms, sensitive near the threshold', shared = 'power_width', default = T /
+    model = 'EMP', limit = 'inputs: difference of two terms, no power law away from 4 percent and therefore not used in chains', shared = 'power_width' /
 &claim supports = 'ed_detach_impurity', stance = 'limits', reference = '10.48550/arXiv.2504.05486', read = 'F', kind = 'benchmark', devices = 'AUG',
     design = 'none', errors = 'none', test = 'comparison', independent = T,
     text = 'the needed concentration follows no power law. Fitted exponents of the density move from -2 to -3.2 with the chosen points' /
+&relation name = 'ed_detach_balance', target = 'divertor_impurity', label = 'nitrogen at a target temperature of 4 eV', kind = 'power',
+    source = 'parallel_heat_flux', 'separatrix_density', 'connection_length', exponent = 1.59, -2.457, -0.883, coefficient = 6.2796e+43,
+    link = 'causal', evidence = 'simulated', accuracy = 'E', sigma = 1.14, configuration = 'tokamak',
+    range_of = 'parallel_heat_flux', 'separatrix_density', 'connection_length', range_lo = 250, 2e+19, 15, range_hi = 800, 4e+19, 30,
+    valid = 'spreading by 2.75 in the divertor. The power law follows the program within 7 percent above 2.5 percent nitrogen, below it is too high by up to 40 percent',
+    model = 'EDGE', milca = 'divertor_detachment', codes = 'extended-lengyel',
+    limit = 'theory: heat flux width and spreading in detached plasmas', shared = 'power_width', default = T,
+    contradiction = 'concentration 3.6 to 5.3 times above ASDEX Upgrade, 1.1 to 1.6 times above JET' /
+&claim supports = 'ed_detach_balance', stance = 'contradicts', reference = '10.1016/j.nme.2021.101000', read = 'F', kind = 'experiment',
+    devices = 'AUG', points = 13, design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 0.22,
+    text = 'points of figure 8a at an assumed 2.7 MW to the outer divertor, density from the regression. Median of measured over calculated concentration' /
+&claim supports = 'ed_detach_balance', stance = 'supports', reference = '10.1016/j.nme.2021.101000', read = 'F', kind = 'experiment',
+    devices = 'JET', points = 10, design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 0.76,
+    text = 'points of figure 8b at 6.25 MW, density from the regression. Calculated exponent of the density -2.4, measured -2.43 +- 0.27' /
 &relation name = 'ed_detach_henderson', target = 'divertor_impurity', label = 'nitrogen at detachment', kind = 'power',
     source = 'separatrix_power', 'separatrix_density', exponent = 1.19, -2.77, coefficient = 0, link = 'correlation', evidence = 'empirical',
     accuracy = 'C', configuration = 'tokamak', range_of = 'separatrix_density', range_lo = 1.5e+19, range_hi = 5e+19,

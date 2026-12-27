@@ -158,6 +158,7 @@ Overview with programs, comparisons and open problems:
   [real-device applicability](devices.md),
   [public equilibria and coil sets](public-configurations.md)
 - [Edge physics](edge-physics.md),
+  [divertor detachment](divertor-detachment.md),
   [trace impurities on a prescribed background](edge-impurities.md) and
   [their benchmarks](edge-impurity-benchmarks.md),
   [reacting and partially ionized plasmas](reacting-partially-ionized.md),

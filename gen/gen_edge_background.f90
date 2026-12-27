@@ -12,6 +12,7 @@ program gen_edge_background
     type(leaf_writer_t) :: w
     type(expr_t) :: mu, tau, phi, pi, lnl, qe, coulomb, me, eps0, kappa0
     type(expr_t) :: tu, nu, q, gam, mi, l, tt, nt, res, s, t, mach, n, cs
+    type(expr_t) :: fcond, dtds
     type(expr_t) :: r, th, ph, r0, b0, qs, big_r, bphi, btheta, rho
 
     pi = pi_expr()
@@ -68,14 +69,21 @@ program gen_edge_background
     ! potential gradient is the electron force balance with the thermal force,
     ! e dphi/ds = (1/n) dp_e/ds + 0.71 dT/ds (NRL Formulary 2019, p. 37).
     s = sym('s'); tt = sym('tt'); tu = sym('tu')
-    t = (tt**rat(7_8, 2_8) + 7*q*s/(2*kappa0))**rat(2_8, 7_8)
+    ! conduction_profile: share fcond of the heat flux q conducted.
+    fcond = sym('fcond')
+    t = (tt**rat(7_8, 2_8) + 7*fcond*q*s/(2*kappa0))**rat(2_8, 7_8)
+    call require(2*kappa0/7*diff(tt**rat(7_8, 2_8) + 7*fcond*q*s/(2*kappa0), s) - fcond*q, &
+        'conducted heat flux is f q')
+    call w%emit('conduction_profile', ['s     ', 'tt    ', 'q     ', 'kappa0', 'fcond '], &
+        ['t    ', 'dt_ds'], [t, diff(t, s)])
+    t = sym('t'); dtds = sym('dt_ds')
     mach = 1 - s/l
     n = nu*tu/(t*(1 + mach**2))
     cs = sqrt(2*t/mi)
     call require(n*t*(1 + mach**2) - nu*tu, 'total pressure constant along the tube')
-    call w%emit('two_point_profile', ['s     ', 'tt    ', 'q     ', 'kappa0', 'l     ', &
-        'nu    ', 'tu    ', 'mi    '], ['t      ', 'mach   ', 'n      ', 'cs     ', 'edphids'], &
-        [t, mach, n, cs, diff(n*t, s)/n + rat(71_8, 100_8)*diff(t, s)])
+    call w%emit('two_point_flow', ['s    ', 't    ', 'dt_ds', 'l    ', 'nu   ', 'tu   ', &
+        'mi   '], ['mach   ', 'n      ', 'cs     ', 'edphids'], &
+        [mach, n, cs, diff(nu*tu/(1 + mach**2), s)/n + rat(71_8, 100_8)*dtds])
 
     ! Circular concentric torus, constant safety factor q, no Shafranov shift:
     ! B = (b0 r0/R)(e_phi + r/(qs r0) e_theta), R = r0 + r cos(theta), position

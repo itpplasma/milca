@@ -472,19 +472,6 @@ pure elemental subroutine leakage_temperature(ds, nt, z, lam_coef, t_leak)
 end subroutine leakage_temperature
 
 
-pure elemental subroutine conduction_profile(s, tt, q, kappa0, fcond, t, dt_ds)
-    real(dp), intent(in) :: s, tt, q, kappa0, fcond
-    real(dp), intent(out) :: t, dt_ds
-    real(dp) :: fcond_q_inv_kappa0, sqrt_tt_pow7_p_prod
-
-    fcond_q_inv_kappa0 = fcond*q/kappa0
-    sqrt_tt_pow7_p_prod = sqrt(tt)**7 + fcond_q_inv_kappa0*s*3.5_dp
-    t = sqrt_tt_pow7_p_prod**0.2857142857142857_dp
-    dt_ds = fcond_q_inv_kappa0*sqrt_tt_pow7_p_prod**(-0.7142857142857143_dp)
-
-end subroutine conduction_profile
-
-
 pure elemental subroutine gyro_displacement(t, vx, vy, om, dx, dy)
     real(dp), intent(in) :: t, vx, vy, om
     real(dp), intent(out) :: dx, dy
