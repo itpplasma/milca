@@ -13,6 +13,8 @@ program nested_equilibrium
     use milca_spline_fourier_wout, only: sf_write_wout
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed
+    use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t, neoclassical_parallel, &
+        NEOCLASSICAL_OK
     use milca_equilibrium_chart, only: curve_chart_t
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, &
@@ -97,6 +99,12 @@ program nested_equilibrium
     logical :: bootstrap
     real(dp) :: density(0:kmax), electron_temperature(0:kmax), ion_temperature(0:kmax)
     real(dp) :: effective_charge, bootstrap_change
+    ! drift kinetics at neoclassical_radii radii instead of the formula, for any field
+    integer :: neoclassical_radii
+    type(neoclassical_options_t) :: neoclassical
+    type(neoclassical_surface_t), allocatable :: neoclassical_solved(:)
+    real(dp), allocatable :: parallel_current(:)
+    real(dp) :: neoclassical_change
     integer :: helicity, bootstrap_iterations
     type(bootstrap_plasma_t) :: plasma
     real(dp), allocatable :: bootstrap_knots(:), bootstrap_values(:), bootstrap_slopes(:)
@@ -220,6 +228,7 @@ program nested_equilibrium
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
+        neoclassical_radii, neoclassical, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
         mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band
@@ -253,7 +262,7 @@ program nested_equilibrium
     curve_c = 0; curve_s = 0; normal_c = 0; normal_s = 0
     direction = 'inverse'; direct_chart = 'initial'
     bootstrap = .false.; density = 0; electron_temperature = 0; ion_temperature = 0
-    effective_charge = 1; helicity = 0
+    effective_charge = 1; helicity = 0; neoclassical_radii = 0
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -673,11 +682,14 @@ contains
                 'equilibria solved for the bootstrap current')
             call result%write('bootstrap_change', bootstrap_change, '1', &
                 'largest change of the bootstrap current in the last update / its maximum')
+            if (neoclassical_radii > 0) call result%write('neoclassical_change', &
+                neoclassical_change, '1', 'largest change of bootstrap_parallel / its maximum if' &
+                //' one drift-kinetic radius is left out')
             call result%write('s', surfaces%s, '1', 'normalised toroidal flux', dims='surface')
             call result%write('iota', surfaces%iota, '1', 'rotational transform', dims='surface')
             call result%write('toroidal_current', surface_current(surfaces), 'A', &
                 'enclosed toroidal current', dims='surface')
-            call result%write('bootstrap_parallel', bootstrap_parallel(surfaces, plasma, nfp), &
+            call result%write('bootstrap_parallel', parallel_current, &
                 'T A/m^2', 'bootstrap current <j . B>, positive where it raises current(k)', &
                 dims='surface')
             call result%write('trapped_fraction', surfaces%trapped, '1', &
@@ -891,8 +903,14 @@ contains
         integer :: k, local
         call bootstrap_surfaces(sf, surfaces, local)
         if (local /= 0) call fail('bootstrap: a surface average is not finite')
-        call bootstrap_enclosed(sf, surfaces, bootstrap_parallel(surfaces, plasma, nfp), &
-            knots, values, slopes)
+        if (neoclassical_radii > 0) then
+            call neoclassical_parallel(sf, surfaces, plasma, neoclassical, neoclassical_radii, &
+                parallel_current, neoclassical_change, neoclassical_solved, local)
+            if (local /= NEOCLASSICAL_OK) call fail('bootstrap: the drift-kinetic solution failed')
+        else
+            parallel_current = bootstrap_parallel(surfaces, plasma, nfp)
+        end if
+        call bootstrap_enclosed(sf, surfaces, parallel_current, knots, values, slopes)
         if (.not. all(ieee_is_finite(values))) call fail('bootstrap: the current is not finite')
         bootstrap_change = 1
         if (allocated(bootstrap_values)) bootstrap_change = &

@@ -14,8 +14,13 @@
 !! FGMRES is right-preconditioned by one dk_mono factorisation per eigenmode
 !! of R^-1 C_4 (complex pairs by their real and imaginary parts), with the
 !! diagonal of V^-1 R^-1 C_l V as the rate of degree l: exact for pitch-angle
-!! scattering. Memory is that of n_x n_s monoenergetic
-!! surface problems; the modes are factorised and solved in parallel.
+!! scattering. The electric drift is diagonal in the speed nodes and not in the
+!! modes. With an electric field a second factorisation per node, with the
+!! diagonal of C_l, therefore solves for the residual that the first one leaves:
+!!     z = P_1 r,   z <- z + P_2 (r - A z).
+!! On a W7-X surface at 3 keV this takes 64 iterations, the modes alone do not
+!! converge and the nodes alone take 950. Memory is that of n_x n_s monoenergetic
+!! surface problems per factorisation, solved in parallel.
 module milca_dk_surface
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -31,7 +36,7 @@ module milca_dk_surface
         dk_surface_flux_point, dk_surface_torque_point, dk_surface_prescribed_flux_point
     implicit none
     private
-    public :: surface_transport, surface_fluxes, surface_prescribed_fluxes
+    public :: surface_transport, surface_fluxes, surface_prescribed_fluxes, surface_coefficients
     public :: surface_full_exb_t, surface_full_exb_setup, surface_full_exb_apply
     integer, parameter, public :: SURFACE_OK = 0, SURFACE_BAD_INPUT = 1, &
         SURFACE_SINGULAR = 2, SURFACE_NO_CONVERGENCE = 3
@@ -52,17 +57,23 @@ module milca_dk_surface
             mass(:, :), speed_derivative(:, :), speed_pitch(:, :), pitch_derivative(:, :)
     end type
 
+    !> Factorisations that are diagonal in the coordinates V^-1 h of the speed nodes.
+    type :: transport_basis_t
+        type(mono_factor_t), allocatable :: factor(:)
+        real(dp), allocatable :: v(:, :), inverse(:, :)
+    end type
     !> Data of surface_transport that its bordered operator and modal
     !> preconditioner read: h(n, 0:lmax, nm) with nm = ns nx speed nodes.
     type :: transport_data_t
         integer :: n = 0, lmax = 0, nm = 0, ns = 0, nx = 0
         logical :: full = .false.
         real(dp) :: rate = 0
-        type(mono_factor_t), pointer :: geo => null(), modes(:) => null()
+        type(mono_factor_t), pointer :: geo => null()
+        type(transport_basis_t), pointer :: bases(:) => null()
         type(surface_full_exb_t), pointer :: full_exb => null()
         real(dp), pointer :: lo(:, :, :) => null(), up(:, :, :) => null(), &
             coll(:, :, :) => null(), electric_rows(:) => null(), rinv(:) => null(), &
-            v(:, :) => null(), vu(:, :) => null(), ratio(:, :) => null(), &
+            ratio(:, :) => null(), &
             vt(:) => null(), d3(:) => null()
     end type
     !> y = A x with the border: h-rows plus mu at l = 0, then <w h_0> rows.
@@ -71,7 +82,7 @@ module milca_dk_surface
     contains
         procedure :: apply => transport_apply
     end type
-    !> x = P^-1 input, one bordered dk_mono solve per mode.
+    !> x = P^-1 input, one bordered dk_mono solve per mode and basis.
     type, extends(real_linear_operator_t) :: transport_preconditioner_t
         type(transport_data_t) :: t
     contains
@@ -104,6 +115,25 @@ module milca_dk_surface
     end interface
 
 contains
+
+    !> Coefficients of surface_transport from |B| on its grid [T], iota and the covariant
+    !! Boozer components g along phi and i along theta [T m]: b becomes |B|/b0 with the mean b0,
+    !! q = 1/iota, i_over_g = I/G, kappa = iota b0/(G + iota I).
+    subroutine surface_coefficients(b, iota, g, i, b0, q, i_over_g, kappa, status)
+        real(dp), intent(inout) :: b(:, :)
+        real(dp), intent(in) :: iota, g, i
+        real(dp), intent(out) :: b0, q, i_over_g, kappa
+        integer, intent(out) :: status
+        status = SURFACE_BAD_INPUT
+        b0 = sum(b)/size(b); q = 0; i_over_g = 0; kappa = 0
+        if (.not. all(b > 0) .or. iota == 0 .or. g == 0) return
+        if (mod(size(b, 1), 2) == 0 .or. mod(size(b, 2), 2) == 0 .or. size(b, 1) < 3) return
+        b = b/b0
+        q = 1/iota
+        i_over_g = i/g
+        kappa = iota*b0/(g + iota*i)
+        status = SURFACE_OK
+    end subroutine surface_coefficients
 
     !> Weak full electrostatic drift on a fixed surface with f = exp(-x^2) h.
     !! The velocity coordinate x is in thermal-speed units and the pitch
@@ -364,10 +394,10 @@ contains
         real(dp), intent(out), optional :: d_prescribed(:, :), solution(:, 0:, :, :, :)
         logical, intent(in), optional :: drives(3)
         type(mono_factor_t), target :: geo
-        type(mono_factor_t), allocatable, target :: modes(:)
+        type(transport_basis_t), allocatable, target :: bases(:)
         type(surface_full_exb_t), target :: full_exb
         real(dp), allocatable, target :: ratio(:, :), d3(:), vt(:), coll(:, :, :), &
-            lo(:, :, :), up(:, :, :), v(:, :), vu(:, :), rinv(:), electric_rows(:)
+            lo(:, :, :), up(:, :, :), rinv(:), electric_rows(:)
         real(dp), allocatable :: rows(:, :, :, :, :), d4(:), d6(:), &
             tz(:), rhs(:, :, :), x(:, :, :), radial(:), measure(:), bv(:), &
             electric_unit(:), dx(:, :, :), d_par(:, :), b_par(:), &
@@ -471,7 +501,16 @@ contains
         end do
         rinv = 1/reshape(ratio, [nm])
         status = SURFACE_SINGULAR
-        call modal_factors(st)
+        allocate (bases(2))
+        call collision_modes(bases(1), st)
+        if (st == SURFACE_OK .and. size(bases) > 1) then
+            allocate (bases(2)%v(nm, nm), source=0.0_dp)
+            do k = 1, nm
+                bases(2)%v(k, k) = 1
+            end do
+            bases(2)%inverse = bases(2)%v
+            call factorise(bases(2), st)
+        end if
         if (st /= SURFACE_OK) return
 
         bv = reshape(b, [n])
@@ -714,37 +753,47 @@ contains
                 *(8/3.0_dp*h(:, 0) + 4/15.0_dp*h(:, 2)))
         end function flux
 
-        !> V, V^-1 and one dk_mono factorisation per eigenmode of R^-1 C_4.
-        subroutine modal_factors(status)
+        !> Eigenmodes of R^-1 C_4 with their factorisations.
+        subroutine collision_modes(basis, status)
+            type(transport_basis_t), intent(inout) :: basis
             integer, intent(out) :: status
-            real(dp), allocatable :: w(:, :), wr(:), wi(:), work(:), vl(:, :), collision_rate(:, :), &
-                mode_electric(:)
-            integer, allocatable :: piv(:), mode_status(:)
-            integer :: m, info, a, k, first, last
+            real(dp), allocatable :: w(:, :), wr(:), wi(:), work(:), vl(:, :)
+            integer, allocatable :: piv(:)
+            integer :: m, info
             status = SURFACE_SINGULAR
-            allocate (w(nm, nm), wr(nm), wi(nm), work(8*nm), vl(1, 1), v(nm, nm), &
-                vu(nm, nm), piv(nm), collision_rate(0:lmax, nm), mode_status(nm))
+            allocate (w(nm, nm), wr(nm), wi(nm), work(8*nm), vl(1, 1), piv(nm), &
+                basis%v(nm, nm))
+            allocate (basis%inverse(nm, nm), source=0.0_dp)
             ! Eigenvectors of degree 4: fewest FGMRES iterations among degrees 1
             ! to 9 on the DIII-D helical core (2402 for degree 1, 857 for 4).
             do m = 1, nm
                 w(m, :) = rinv(m)*coll(m, :, min(4, lmax))
             end do
-            call dgeev('N', 'V', nm, w, nm, wr, wi, vl, 1, v, nm, work, size(work), info)
+            call dgeev('N', 'V', nm, w, nm, wr, wi, vl, 1, basis%v, nm, work, size(work), info)
             if (info /= 0) return
             ! A complex pair enters V as its real and imaginary parts, a real
             ! basis in which the mode block is 2 x 2 and its diagonal the real part.
-            w = v
-            vu = 0
+            w = basis%v
             do m = 1, nm
-                vu(m, m) = 1
+                basis%inverse(m, m) = 1
             end do
-            call dgesv(nm, nm, w, nm, piv, vu, nm, info)
+            call dgesv(nm, nm, w, nm, piv, basis%inverse, nm, info)
             if (info /= 0) return
+            call factorise(basis, status)
+        end subroutine collision_modes
+
+        !> One dk_mono factorisation per column of V with the diagonals of V^-1 R^-1 C_l V
+        !> and of the electric drift.
+        subroutine factorise(basis, status)
+            type(transport_basis_t), intent(inout) :: basis
+            integer, intent(out) :: status
+            real(dp) :: w(nm, nm), collision_rate(0:lmax, nm), mode_electric(nm)
+            integer :: m, a, k, first, last, mode_status(nm)
             do l = 0, lmax
                 do m = 1, nm
                     w(m, :) = rinv(m)*coll(m, :, l)
                 end do
-                w = matmul(vu, matmul(w, v))
+                w = matmul(basis%inverse, matmul(w, basis%v))
                 do m = 1, nm
                     collision_rate(l, m) = -w(m, m)
                 end do
@@ -758,23 +807,22 @@ contains
                         w(first+k-1, first:last) = rate*full_exb%mass(k+1, 2:)/(vt(a)*d3(k))
                     end do
                 end do
-                w = matmul(vu, matmul(w, v))
+                w = matmul(basis%inverse, matmul(w, basis%v))
             else
-                w = matmul(vu, spread(rinv*electric_rows, 2, nm)*v)
+                w = matmul(basis%inverse, spread(rinv*electric_rows, 2, nm)*basis%v)
             end if
             mode_electric = [(w(m, m), m=1, nm)]
-            allocate (modes(nm))
+            allocate (basis%factor(nm))
             !$omp parallel do schedule(dynamic, 1) default(shared) private(m)
             do m = 1, nm
-                modes(m) = geo
-                if (full .and. rate /= 0) modes(m)%exb = full_exb%d_perp
-                modes(m)%omega_e = mode_electric(m)
-                call mono_factor_rates(modes(m), collision_rate(:, m), mode_status(m))
+                basis%factor(m) = geo
+                if (full .and. rate /= 0) basis%factor(m)%exb = full_exb%d_perp
+                basis%factor(m)%omega_e = mode_electric(m)
+                call mono_factor_rates(basis%factor(m), collision_rate(:, m), mode_status(m))
             end do
             !$omp end parallel do
-            if (any(mode_status /= MONO_OK)) return
-            status = SURFACE_OK
-        end subroutine modal_factors
+            status = merge(SURFACE_OK, SURFACE_SINGULAR, all(mode_status == MONO_OK))
+        end subroutine factorise
 
         !> FGMRES on the bordered operator: unknowns h(n, 0:lmax, nm) and the
         !> density sources mu(nm).
@@ -830,14 +878,12 @@ contains
             t%n = n; t%lmax = lmax; t%nm = nm; t%ns = ns; t%nx = nx
             t%full = full; t%rate = rate
             t%geo => geo; t%full_exb => full_exb
-            if (allocated(modes)) t%modes => modes
+            if (allocated(bases)) t%bases => bases
             if (allocated(lo)) t%lo => lo
             if (allocated(up)) t%up => up
             if (allocated(coll)) t%coll => coll
             if (allocated(electric_rows)) t%electric_rows => electric_rows
             if (allocated(rinv)) t%rinv => rinv
-            if (allocated(v)) t%v => v
-            if (allocated(vu)) t%vu => vu
             if (allocated(ratio)) t%ratio => ratio
             if (allocated(vt)) t%vt => vt
             if (allocated(d3)) t%d3 => d3
@@ -925,46 +971,64 @@ contains
         end do
     end subroutine transport_full_electric
 
-    !> x = P^-1 input: modal coordinates V^-1 R^-1 for the rows and V^-1
-    !> for the constraints, one bordered dk_mono solve per mode, back by V
-    !> (h) and R V (mu).
+    !> x = P^-1 input: every basis solves for the residual that those before it leave.
     subroutine transport_precondition(self, input, output)
         class(transport_preconditioner_t), intent(inout) :: self
         real(dp), intent(in) :: input(:)
         real(dp), intent(out) :: output(:)
+        type(transport_operator_t) :: operator
+        real(dp), allocatable :: product(:), change(:)
+        integer :: k
+        call basis_solve(self%t, self%t%bases(1), input, output)
+        if (size(self%t%bases) == 1) return
+        operator%t = self%t
+        allocate (product(size(input)), change(size(input)))
+        do k = 2, size(self%t%bases)
+            call operator%apply(output, product)
+            call basis_solve(self%t, self%t%bases(k), input - product, change)
+            output = output + change
+        end do
+    end subroutine transport_precondition
+
+    !> Modal coordinates V^-1 R^-1 for the rows and V^-1
+    !> for the constraints, one bordered dk_mono solve per mode, back by V
+    !> (h) and R V (mu).
+    subroutine basis_solve(t, basis, input, output)
+        type(transport_data_t), intent(in) :: t
+        type(transport_basis_t), intent(in) :: basis
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
         real(dp), allocatable :: r(:, :, :), z(:, :, :), c(:), cm(:), mu(:)
         integer :: l, m, nh, n, lmax, nm
-        associate (t => self%t)
-            n = t%n; lmax = t%lmax; nm = t%nm
-            nh = n*(lmax + 1)*nm
-            r = reshape(input(1:nh), [n, lmax + 1, nm])
-            allocate (z(n, lmax + 1, nm), mu(nm))
-            do l = 1, lmax + 1
-                do m = 1, nm
-                    r(:, l, m) = t%rinv(m)*r(:, l, m)
-                end do
-                z(:, l, :) = matmul(r(:, l, :), transpose(t%vu))
-            end do
-            c = input(nh + 1:nh + nm)
-            cm = matmul(t%vu, c)
-            !$omp parallel do schedule(dynamic, 1) default(shared) private(m)
+        n = t%n; lmax = t%lmax; nm = t%nm
+        nh = n*(lmax + 1)*nm
+        r = reshape(input(1:nh), [n, lmax + 1, nm])
+        allocate (z(n, lmax + 1, nm), mu(nm))
+        do l = 1, lmax + 1
             do m = 1, nm
-                block
-                    real(dp), allocatable :: xm(:, :, :)
-                    real(dp) :: mum(1)
-                    integer :: st
-                    call mono_solve(t%modes(m), reshape(z(:, :, m), [n, lmax + 1, 1]), &
-                        [cm(m)], xm, mum, st)
-                    z(:, :, m) = xm(:, :, 1)
-                    mu(m) = mum(1)
-                end block
+                r(:, l, m) = t%rinv(m)*r(:, l, m)
             end do
-            !$omp end parallel do
-            do l = 1, lmax + 1
-                r(:, l, :) = matmul(z(:, l, :), transpose(t%v))
-            end do
-            output(1:nh) = reshape(r, [nh])
-            output(nh + 1:nh + nm) = matmul(t%v, mu)/t%rinv
-        end associate
-    end subroutine transport_precondition
+            z(:, l, :) = matmul(r(:, l, :), transpose(basis%inverse))
+        end do
+        c = input(nh + 1:nh + nm)
+        cm = matmul(basis%inverse, c)
+        !$omp parallel do schedule(dynamic, 1) default(shared) private(m)
+        do m = 1, nm
+            block
+                real(dp), allocatable :: xm(:, :, :)
+                real(dp) :: mum(1)
+                integer :: st
+                call mono_solve(basis%factor(m), reshape(z(:, :, m), [n, lmax + 1, 1]), &
+                    [cm(m)], xm, mum, st)
+                z(:, :, m) = xm(:, :, 1)
+                mu(m) = mum(1)
+            end block
+        end do
+        !$omp end parallel do
+        do l = 1, lmax + 1
+            r(:, l, :) = matmul(z(:, l, :), transpose(basis%v))
+        end do
+        output(1:nh) = reshape(r, [nh])
+        output(nh + 1:nh + nm) = matmul(basis%v, mu)/t%rinv
+    end subroutine basis_solve
 end module milca_dk_surface

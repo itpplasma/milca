@@ -272,7 +272,7 @@
     link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', range_of = 'collisionality', 'local_epsilon', range_lo = 0, 0.1,
     range_hi = 0.3, 0.3,
     valid = 'coefficient 0.66 + 1.88 epsilon^0.5 - 1.54 epsilon, 1.10 to 1.23 in the range. The fit overestimates at medium aspect ratio',
-    model = 'NEO', milca = 'dk_surface_profile', codes = 'NEO, NCLASS, NEO-2, SFINCS',
+    model = 'NEO', milca = 'dk_surface_profile, neoclassical_surfaces', codes = 'NEO, NCLASS, NEO-2, SFINCS',
     limit = 'theory: local limit, fails where orbits are as wide as the gradient length',
     contradiction = 'ion heat flux below the local value near the axis in calculations with full orbits', shared = 'collisions',
     derivation = 'nc_chi_i_banana', default = T /
@@ -319,7 +319,7 @@
     coefficient = 2.145e7, link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'stellarator', range_of = 'mono_collisionality',
     range_lo = 1e-5, range_hi = 0.01,
     valid = 'temperature exponent 3.5 with the collision time, zero particle flux, effective charge 1, small electric field', model = 'NEO',
-    milca = 'wells_eps_eff, dk_surface_profile', codes = 'NEO, NEO-2, SFINCS, DKES, MONKES',
+    milca = 'wells_eps_eff, dk_surface_profile, neoclassical_surfaces', codes = 'NEO, NEO-2, SFINCS, DKES, MONKES',
     limit = 'experiment: no plasma in which this flux was measured apart from turbulence', shared = 'effective_ripple', derivation = 'nc_chi_e_1nu',
     default = T /
 &relation name = 'nc_d_1nu', target = 'nc_particle_diffusivity', label = 'electrons in the 1/nu regime', kind = 'power',
@@ -358,13 +358,13 @@
     formula = '1.52 X - 0.76 X^2 + 0.034 X^3 + 0.21 X^4, X = f_t/(1 + 0.67 (1 - 0.7 f_t) sqrt(nu) + (0.52 + 0.086 sqrt(nu)) (1 + 0.87 f_t) nu)',
     link = 'causal', evidence = 'derived', accuracy = 'B', configuration = 'both', range_of = 'electron_collisionality', range_lo = 0.001,
     range_hi = 100, valid = 'effective charge 1, exponents and coefficient at a trapped fraction of 0.5 and collisionality 0.05', model = 'NEO',
-    milca = 'dk_surface_profile', codes = 'NEO, SIMSOPT, TORAX', limit = 'theory: local, axisymmetric or quasisymmetric',
+    milca = 'dk_surface_profile, neoclassical_surfaces', codes = 'NEO, SIMSOPT, TORAX', limit = 'theory: local, axisymmetric or quasisymmetric',
     contradiction = 'the formula of Sauter is inaccurate at the high collisionality of the edge and with impurities', default = T /
 &relation name = 'nc_bootstrap_density', target = 'bootstrap_current_density', label = 'current driven by the pressure gradient', kind = 'power',
     source = 'bootstrap_coefficient', 'pressure', 'poloidal_field', 'pressure_length', exponent = 1, 1, -1, -1, coefficient = 0.7, dimensional = T,
     link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak',
     valid = 'equal temperatures. Factor 1 for a density gradient, 0.57 for a temperature gradient alone, 0.79 for equal gradient lengths',
-    model = 'NEO', milca = 'bootstrap_current, dk_surface_profile', codes = 'NEO, NCLASS, NEO-2, SFINCS',
+    model = 'NEO', milca = 'bootstrap_current, dk_surface_profile, neoclassical_surfaces', codes = 'NEO, NCLASS, NEO-2, SFINCS',
     limit = 'inputs: gradients of fitted profiles, split into density and temperature', shared = 'gradients', default = T /
 &relation name = 'nc_bootstrap_fraction', target = 'bootstrap_fraction', label = 'global scaling', kind = 'power',
     source = 'aspect_ratio', 'beta_poloidal', exponent = -0.5, 1, coefficient = 0.5, link = 'causal', evidence = 'derived', accuracy = 'D',
@@ -387,7 +387,7 @@
 &relation name = 'nc_bootstrap_stellarator', target = 'bootstrap_current', label = 'scaling without symmetry', kind = 'power',
     source = 'pressure', 'minor_radius', 'magnetic_field', 'rotational_transform', exponent = 1, 1, -1, -1, coefficient = 0, link = 'causal',
     evidence = 'derived', accuracy = 'C', configuration = 'stellarator', range_of = 'bootstrap_current', range_lo = -0.007, range_hi = 0.017,
-    valid = 'geometric factor from a drift-kinetic code', model = 'NEO', milca = 'bootstrap_current, dk_surface_profile',
+    valid = 'geometric factor from a drift-kinetic code', model = 'NEO', milca = 'bootstrap_current, dk_surface_profile, neoclassical_surfaces',
     codes = 'NEO-2, SFINCS, DKES, NTSS', limit = 'theory: collisionless limit reached slowly, offset of the order of the tokamak value',
     contradiction = 'the collisionless formula of Shaing and Callen is not approached in the 1/nu regime', shared = 'electric_field', default = T /
 
@@ -414,7 +414,7 @@
     source = 'ion_temperature', 'magnetic_field', 'ion_temperature_length', exponent = 1, -1, -1, coefficient = 1170, link = 'causal',
     evidence = 'derived', accuracy = 'E', configuration = 'tokamak', range_of = 'collisionality', range_lo = 0, range_hi = 0.1,
     valid = 'coefficient 1.17 at small inverse aspect ratio, -0.5 in the plateau and -2.1 in the Pfirsch-Schluter regime', model = 'NEO',
-    milca = 'dk_surface_profile', codes = 'NEO, NCLASS, NEO-2', limit = 'experiment: measured speeds up to ten times larger in transport barriers',
+    milca = 'dk_surface_profile, neoclassical_surfaces', codes = 'NEO, NCLASS, NEO-2', limit = 'experiment: measured speeds up to ten times larger in transport barriers',
     contradiction = 'JET transport barriers a factor 10 above, DIII-D core above, NSTX near or below, edge of ASDEX Upgrade in agreement',
     shared = 'electric_field', default = T /
 &relation name = 'nc_exb_rotation', target = 'exb_rotation', label = 'definition', kind = 'power',

@@ -88,10 +88,15 @@ tokamak and a prescribed current, are in
 | `angular_points(2)` | quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1, required with automatic modes | 0, 0 |
 | `prescribe_current` | match the enclosed toroidal current `current(k)` (A, coefficients of s^k) instead of keeping `iota` | false |
 | `max_current_iterations`, `current_tolerance` | Newton steps on iota and the largest iota increment of the last step; with automatic resolution at most a tenth of the active `fourier_tolerance` and `mesh_tolerance` | 30, 1e-5 |
-| `bootstrap` | add the bootstrap current of a quasi-symmetric field to `current(k)` and take the pressure from the kinetic profiles ([bootstrap current](#bootstrap-current)) | false |
+| `bootstrap` | add the bootstrap current to `current(k)` and take the pressure from the kinetic profiles ([bootstrap current](#bootstrap-current)) | false |
 | `density(k)`, `electron_temperature(k)`, `ion_temperature(k)` | `bootstrap`: electron density (m^-3) and temperatures (eV), coefficients of s^k | 0 |
 | `effective_charge` | `bootstrap`: charge Z of the single ion species, ion density `density`/Z | 1 |
 | `helicity` | `bootstrap` and `symmetry_surfaces`: B depends on theta - `helicity` nfp phi in Boozer angles, 0 for a quasi-axisymmetric field or a tokamak, 1 or -1 for a quasi-helical field | 0 |
+| `neoclassical_radii` | `bootstrap`: 0 takes the formula for tokamaks and quasi-symmetric fields, 3 or more solves the drift-kinetic equation at so many radii, for any field | 0 |
+| `neoclassical%ntheta`, `%nzeta`, `%legendre`, `%elements`, `%order`, `%speed` | drift kinetics: angular points of one field period (odd), Legendre polynomials (even), elements, order and upper end of the speed grid | 25, 25, 60, 6, 5, 5 |
+| `neoclassical%ambipolar`, `%potential(k)` | electric field from equal fluxes of both charges, otherwise from the potential (V), coefficients of s^(k-1) | false, 0 |
+| `neoclassical%symmetry` | largest relative deviation from the symmetry of `helicity` at which one angle suffices | 0.02 |
+| `neoclassical%mass`, `%logarithms(2)` | ion mass (u), Coulomb logarithms of electrons and of ions with ions, 0 computes them | 2.014, 0 |
 | `iota_nodes` | `current_method = 'iota_loop'` and free boundary with `free_solver = 'newton'`: Chebyshev-Gauss surfaces of the matched iota polynomial, 2 to 32; -1 takes 6 | -1 |
 | `free_boundary` | the boundary is the initial guess of a free-boundary solve | false |
 | `mgrid_file`, `extcur(k)` | MAKEGRID mgrid file of the coil groups and the current of group k (VMEC's EXTCUR) | none, 0 |
@@ -154,8 +159,18 @@ The input gives density and temperatures instead of `pressure`:
 - The result file adds `bootstrap_current` and, against `s`, the profiles `iota`,
   `toroidal_current` and `bootstrap_parallel` (⟨j·B⟩).
 
-The formula holds for tokamaks and quasi-symmetric fields. For other fields it is
-not valid ([bootstrap current](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md)).
+The formula holds for tokamaks and quasi-symmetric fields. For any other field solve the
+[drift-kinetic equation](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md#drift-kinetics):
+
+```fortran
+  neoclassical_radii = 5, neoclassical%ambipolar = .true.,
+  neoclassical%ntheta = 21, neoclassical%nzeta = 21,
+```
+
+- One radius takes seconds with a symmetry and minutes with up to 20 GB of memory without one.
+- `neoclassical_change` in the result is the largest relative change of the current if one radius is left out. Raise
+  `neoclassical_radii` if it is too large, and compare two angular resolutions.
+- `neoclassical_surfaces examples/neoclassical/w7x.nml` prints current, electric field and fluxes of a VMEC file.
 
 ## Lowest ideal mode
 

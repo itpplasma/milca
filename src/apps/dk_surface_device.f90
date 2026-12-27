@@ -22,7 +22,8 @@ module milca_dk_surface_device
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, boozer_surface, &
         boozer_point, boozer_point_t, BOOZER_OK
-    use milca_dk_surface, only: surface_transport, surface_fluxes, SURFACE_OK
+    use milca_dk_surface, only: surface_transport, surface_fluxes, &
+        surface_coefficients, SURFACE_OK
     use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, &
         collop_vth, collop_nuhat, COLLOP_OK
     use milca_dk_mono_leaves, only: dk_surface_force_point
@@ -118,8 +119,7 @@ contains
         type(boozer_point_t) :: pt
         integer :: i, j
         status = DKS_BAD_INPUT
-        if (mod(n_theta, 2) == 0 .or. mod(n_zeta, 2) == 0 .or. n_theta < 3) return
-        if (surf%iota == 0 .or. surf%g_cov == 0) return
+        if (n_theta < 1 .or. n_zeta < 1) return
         allocate (b(n_theta, n_zeta))
         do j = 1, n_zeta
             do i = 1, n_theta
@@ -127,13 +127,9 @@ contains
                 b(i, j) = pt%bmod
             end do
         end do
-        b0 = sum(b)/size(b)
-        if (.not. (b0 > 0) .or. any(b <= 0)) return
-        b = b/b0
-        q = 1/surf%iota
-        i_over_g = surf%i_cov/surf%g_cov
-        kappa = surf%iota*b0/(surf%g_cov + surf%iota*surf%i_cov)
-        status = DKS_OK
+        call surface_coefficients(b, surf%iota, surf%g_cov, surf%i_cov, b0, q, i_over_g, kappa, &
+            status)
+        status = merge(DKS_OK, DKS_BAD_INPUT, status == SURFACE_OK)
     end subroutine dk_surface_geometry
 
     subroutine dk_surface_profile(eq, inp, result, status)

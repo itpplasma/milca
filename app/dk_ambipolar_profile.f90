@@ -9,7 +9,6 @@
 !!   minor_radius  a [m] of r = a sqrt(s); 0 takes a of the file header
 !!   n_theta, n_zeta (odd), n_leg (even), x_max, nelem, order: resolution
 !!   collisions    1 pitch-angle scattering (default), 3 full linearised operator
-!!                 (does not converge on the W7-X case of the benchmark)
 !!   ion_mass [kg], ion_z, lnlambda (one Coulomb logarithm for all pairs)
 !!   er_min, er_max [V/m], n_scan: uniform scan that brackets the roots, or
 !!   er_list       an increasing list of scan points [V/m] instead

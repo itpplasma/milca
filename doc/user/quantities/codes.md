@@ -87,26 +87,26 @@ title: Codes and the quantities they deliver
 | resistivity without trapped particles | Spitzer resistivity with electron collisions | COLL |  | SPITZER in all transport codes |
 | parallel resistivity | trapped particles carry no current (tokamak) | NEO | dk_surface_profile, current_diffusion | NEO, NCLASS, TORAX |
 | parallel resistivity | trapped particles in the collisionless limit, older fit (tokamak) | NEO |  | ONETWO, ASTRA |
-| neoclassical ion heat diffusivity | banana regime (tokamak) | NEO | dk_surface_profile | NEO, NCLASS, NEO-2, SFINCS |
+| neoclassical ion heat diffusivity | banana regime (tokamak) | NEO | dk_surface_profile, neoclassical_surfaces | NEO, NCLASS, NEO-2, SFINCS |
 | neoclassical ion heat diffusivity | plateau regime, independent of collisions | NEO |  | NEO, SFINCS, DKES |
 | neoclassical ion heat diffusivity | Pfirsch-Schluter regime | NEO |  | NEO, SFINCS |
 | neoclassical electron heat diffusivity | electrons in the banana regime (tokamak) | NEO |  | NEO, NCLASS |
 | neoclassical particle diffusivity | ambipolar particle diffusion, banana regime (tokamak) | NEO |  | NEO, NCLASS |
 | neoclassical particle diffusivity | ambipolar particle diffusion, Pfirsch-Schluter regime (tokamak) | NEO |  | NEO |
-| neoclassical electron heat diffusivity | electrons in the 1/nu regime (stellarator) | NEO | wells_eps_eff, dk_surface_profile | NEO, NEO-2, SFINCS, DKES, MONKES |
+| neoclassical electron heat diffusivity | electrons in the 1/nu regime (stellarator) | NEO | wells_eps_eff, dk_surface_profile, neoclassical_surfaces | NEO, NEO-2, SFINCS, DKES, MONKES |
 | neoclassical particle diffusivity | electrons in the 1/nu regime (stellarator) | NEO |  | NEO, NEO-2, SFINCS, DKES |
 | neoclassical ion heat diffusivity | ions in the 1/nu regime (stellarator) | NEO |  | NEO, NEO-2 |
 | neoclassical ion heat diffusivity | ions in the sqrt(nu) regime (stellarator) | NEO |  | SFINCS, DKES, GSRAKE, KNOSOS |
 | neoclassical ion heat diffusivity | ions in the nu regime (stellarator) | NEO |  | SFINCS, DKES |
 | ratio of electron to ion temperature above which the electron root appears | transition to the electron root (stellarator) | DK |  | EUTERPE, NEOTRANSP |
-| coefficient of the pressure gradient in the bootstrap current | fit to the drift-kinetic code NEO | NEO | dk_surface_profile | NEO, SIMSOPT, TORAX |
-| bootstrap current density | current driven by the pressure gradient (tokamak) | NEO | bootstrap_current, dk_surface_profile | NEO, NCLASS, NEO-2, SFINCS |
+| coefficient of the pressure gradient in the bootstrap current | fit to the drift-kinetic code NEO | NEO | dk_surface_profile, neoclassical_surfaces | NEO, SIMSOPT, TORAX |
+| bootstrap current density | current driven by the pressure gradient (tokamak) | NEO | bootstrap_current, dk_surface_profile, neoclassical_surfaces | NEO, NCLASS, NEO-2, SFINCS |
 | bootstrap over plasma current | global scaling (tokamak) | NEO |  | systems codes |
 | bootstrap current density | tokamak formula in a quasisymmetric stellarator (stellarator) | NEO |  | SIMSOPT, SFINCS, DESC |
-| bootstrap current | scaling without symmetry (stellarator) | NEO | bootstrap_current, dk_surface_profile | NEO-2, SFINCS, DKES, NTSS |
+| bootstrap current | scaling without symmetry (stellarator) | NEO | bootstrap_current, dk_surface_profile, neoclassical_surfaces | NEO-2, SFINCS, DKES, NTSS |
 | radial electric field | radial force balance of the ions (tokamak) | MF | dk_ambipolar_profile | every analysis of charge exchange spectroscopy |
 | radial electric field | field well at the edge of the H-mode (tokamak) | NEO |  | NEOART, HAGIS |
-| poloidal speed of the main ions | neoclassical poloidal flow, banana regime (tokamak) | NEO | dk_surface_profile | NEO, NCLASS, NEO-2 |
+| poloidal speed of the main ions | neoclassical poloidal flow, banana regime (tokamak) | NEO | dk_surface_profile, neoclassical_surfaces | NEO, NCLASS, NEO-2 |
 | radial electric field | ambipolar field with ions in the sqrt(nu) regime (stellarator) | NEO | dk_ambipolar_profile | SFINCS, DKES, NTSS, EUTERPE |
 | radial electric field | ambipolar field with electrons in the 1/nu regime (stellarator) | NEO |  | SFINCS, DKES, EUTERPE, PENTA |
 | resonant or non-axisymmetric field over B in the plasma | field change seen by a displaced flux surface (tokamak) | LIN | ntv_profile | GPEC, MARS-F, M3D-C1 |

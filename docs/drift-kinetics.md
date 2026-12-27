@@ -242,10 +242,16 @@ right-preconditioned by one `dk_mono` block factorisation of real n x n
 blocks per degree for each eigenmode of R^-1 C_4, with the diagonal of
 V^-1 R^-1 C_l V as the rate of degree l. The density null space of each speed
 node is bordered as in `dk_mono`. No block couples surface points with speed
-nodes, so memory grows like n^2 per mode instead of (2 n n_x n_s)^2. The
+nodes, so memory grows like 2 n^2 per mode instead of (2 n n_x n_s)^2. The
 eigenmode degree 4 was chosen by iteration count. Iteration counts do not
-grow with the surface grid. The cost per iteration is the memory traffic of
-the preconditioner (about 3 n^2 values per degree and mode per application).
+grow with the surface grid. The electric drift is diagonal in the speed nodes
+and not in these modes. A second factorisation per speed node, with the
+diagonal of V^-1 R^-1 C_l V replaced by that of C_l, therefore solves for the
+residual that the first one leaves, z = P_1 r, then z + P_2 (r - A z). On a W7-X
+surface at 3 keV with electric field this takes 64 iterations, the modes alone
+stagnate and the nodes alone take 950. The cost per iteration is the memory
+traffic of the preconditioner (about 6 n^2 values per degree and mode per
+application).
 
 Reference checks of the 3D surface operator:
 
