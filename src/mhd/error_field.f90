@@ -5,7 +5,7 @@ module milca_error_field
     !! gives the same data for an eigenmode.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_periodic_derivative
-    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_field, flux_jacobian
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_response
     use milca_relaxed_layer, only: relaxed_mesh, find_resonances, resonance_t
@@ -180,8 +180,7 @@ contains
             do i = 1, grid(1)
                 call equilibrium%evaluate(1.0_dp, twopi*(i - 1)/grid(1), &
                     twopi*(j - 1)/(nfp*grid(2)), e)
-                b = e%psi1*((e%iota - e%lam(2))*e%xu(:, 2) + (1 + e%lam(1))*e%xu(:, 3)) &
-                    /dot_product(e%xu(:, 1), cross(e%xu(:, 2), e%xu(:, 3)))
+                b = flux_field(e)
                 covariant = matmul(b, e%xu(:, 2:3))
                 low = min(low, covariant); high = max(high, covariant)
                 bent = max(bent, maxval(abs(e%lam(1:2))))
@@ -257,7 +256,7 @@ contains
                         associate (at => part%at(:, volume + k))
                             at = [1.0_dp, twopi*(i - 1)/grid(1), twopi*(j - 1)/(nfp*grid(2))]
                             call equilibrium%evaluate(at(1), at(2), at(3), e)
-                            jac = dot_product(e%xu(:, 1), cross(e%xu(:, 2), e%xu(:, 3)))
+                            jac = flux_jacobian(e)
                             wave = exp(cmplx(0, space%m*at(2) + space%n*at(3), dp))/jac
                         end associate
                         energy = 0
@@ -450,8 +449,7 @@ contains
                 at = i + grid(1)*(l - 1)
                 call equilibrium%evaluate(1.0_dp, twopi*(i - 1)/grid(1), twopi*(l - 1)/last, e)
                 normal(:, at) = cross(e%xu(:, 2), e%xu(:, 3))
-                b(:, at) = e%psi1*((e%iota - e%lam(2))*e%xu(:, 2) + (1 + e%lam(1))*e%xu(:, 3)) &
-                    /dot_product(e%xu(:, 1), normal(:, at))
+                b(:, at) = flux_field(e)
                 slope(:, at) = normal(:, at)/sum(normal(:, at)**2)
                 if (in_field) steps(at, :) = steps(at, :)/sum(b(:, at)**2)
             end do

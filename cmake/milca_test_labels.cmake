@@ -327,6 +327,7 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_divertor_detachment)
     milca_test_labels(edge_torus_orbit_leaf_regeneration fast CLASSES continuum
         TARGETS gen_edge_torus_orbit)
+    milca_test_labels(pellet_leaf_regeneration fast CLASSES mhd TARGETS gen_pellet)
     milca_test_labels(edge_atomic_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_atomic)
     milca_test_labels(edge_divertor_leaf_regeneration fast CLASSES core

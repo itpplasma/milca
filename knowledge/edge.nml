@@ -889,12 +889,20 @@
     text = 'rate coefficient of charge exchange 2e-14 to 5e-14 m^3/s. A neutral density of 1e16 damps edge rotation in 3 ms' /
 &relation name = 'ed_pellet', target = 'pellet_penetration', label = 'ablation by electrons of the plasma', kind = 'power',
     source = 'electron_temperature', 'density', 'pellet_atoms', 'pellet_speed', exponent = -0.55556, -0.11111, 0.18519, 0.33333,
-    coefficient = 0.002607, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'both',
-    valid = 'central temperature and density, injection from the outside', model = 'EMP',
-    limit = 'theory: drift of the ablated plasma moves the deposition',
-    contradiction = 'deposition differs from the ablation, deeper from the high field side', default = T /
-&claim supports = 'ed_pellet', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
-    text = 'regression of pellet data from several tokamaks, exponents near those of the neutral gas shielding model' /
+    coefficient = 0.002607, link = 'correlation', evidence = 'empirical', accuracy = 'C', sigma = 0.28, configuration = 'both',
+    valid = 'density and temperature linear in the minor radius, central values, few fast ions', model = 'EMP', milca = 'pellet_fuelling',
+    codes = 'PAM, HPI2',
+    limit = 'theory: fast ions, profiles that are not linear, drift of the ablated plasma that moves the deposition',
+    contradiction = 'depth 1.8 times larger from the inside in ASDEX Upgrade, 0.7 times with fast ions in LHD', default = T /
+&claim supports = 'ed_pellet', stance = 'limits', reference = '10.1088/1741-4326/ae2a4f', read = 'F', kind = 'experiment', devices = 'W7-X',
+    points = 745, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.39,
+    text = 'depth 1.39 times the law from the outside, 0.96 times from the inside. A fit has the exponent -0.13 of the temperature' /
+&claim supports = 'ed_pellet', stance = 'supports', reference = '10.1585/pfr.1.033', read = 'F', kind = 'experiment', devices = 'LHD',
+    points = 86, design = 'observation', errors = 'full', test = 'comparison', independent = T, deviation = 0.91,
+    text = 'fast ions below 5 % of the stored energy' /
+&claim supports = 'ed_pellet', stance = 'contradicts', reference = '10.1585/pfr.1.033', read = 'F', kind = 'experiment', devices = 'LHD',
+    points = 43, design = 'observation', errors = 'full', test = 'comparison', independent = T, deviation = 0.72,
+    text = 'fast ions above 5 % of the stored energy ablate the pellet earlier' /
 &relation name = 'ed_unrecycled', target = 'unrecycled_fraction', label = 'definition', kind = 'function', source = 'recycling_coefficient',
     exponent = -49.0, coefficient = 0.007432, formula = '1-recycling_coefficient', link = 'definition', evidence = 'definition', accuracy = '0',
     configuration = 'both', model = 'ZD', limit = 'nothing: definition', default = T, curvature = -1264.1, about = 0.98 /
@@ -1184,6 +1192,10 @@
     title = 'Pedestal structure, stability and scalings in JET-ILW: the EUROfusion JET-ILW pedestal database' /
 &reference doi = '10.1088/1741-4326/aa7efb', short = 'Chang 2017',
     title = 'Gyrokinetic projection of the divertor heat-flux width from present tokamaks to ITER' /
+&reference doi = '10.1088/1741-4326/ae2a4f', short = 'Damm 2026',
+    title = 'Core plasma fueling by fast inward particle transport after hydrogen pellet injection in Wendelstein 7-X' /
+&reference doi = '10.1585/pfr.1.033', short = 'Hoshino 2006',
+    title = 'Observation of the Effect of Energetic Ions on Pellet Ablation in the Large Helical Device' /
 &reference doi = '10.1088/1741-4326/ab937a', short = 'Niemann 2020', title = 'Large wetted areas of divertor power loads at Wendelstein 7-X' /
 &reference doi = '10.1088/1741-4326/ab280f', short = 'Sunn Pedersen 2019', title = 'First divertor physics studies in Wendelstein 7-X' /
 &reference doi = '10.1016/j.fusengdes.2021.112235', short = 'Hayashi 2021',

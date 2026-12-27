@@ -17,21 +17,25 @@ module milca_flux_label
         procedure :: pressure_gradient => flux_label_pressure_gradient
     end type flux_label_t
 contains
-    subroutine flux_label_build(eq, nfp, label)
+    subroutine flux_label_build(eq, nfp, label, axisymmetric)
+        !! axisymmetric: first guesses in the plane zeta = 0 only, for points near it
         class(flux_equilibrium_t), intent(in), target :: eq
         integer, intent(in) :: nfp
         type(flux_label_t), intent(out) :: label
-        integer, parameter :: nr = 8, nt = 32, nz = 32
+        logical, intent(in), optional :: axisymmetric
+        integer, parameter :: nr = 8, nt = 32
         type(flux_point_t) :: p
-        integer :: i, j, k, l
+        integer :: i, j, k, l, planes
         label%eq => eq
-        allocate (label%x(3, nr*nt*nz*nfp), label%u(3, nr*nt*nz*nfp))
+        planes = 32*nfp
+        if (present(axisymmetric)) planes = merge(1, planes, axisymmetric)
+        allocate (label%x(3, nr*nt*planes), label%u(3, nr*nt*planes))
         !$omp parallel do default(shared) private(i, j, k, l, p) schedule(static)
-        do l = 1, nz*nfp
+        do l = 1, planes
             do k = 1, nt
                 do i = 1, nr
                     j = i + nr*(k - 1 + nt*(l - 1))
-                    label%u(:, j) = [i/real(nr, dp), twopi*k/nt, twopi*l/(nz*nfp)]
+                    label%u(:, j) = [i/real(nr, dp), twopi*k/nt, twopi*l/planes]
                     call eq%evaluate(label%u(1, j), label%u(2, j), label%u(3, j), p)
                     label%x(:, j) = p%x
                 end do

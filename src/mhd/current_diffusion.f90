@@ -6,7 +6,7 @@ module milca_current_diffusion
     !!     I = dpsi/drho (S11 iota + S12),
     !! J_d the current that is driven without a loop voltage. The shape and G stay those of the start.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_jacobian
     use milca_ideal_flux_gradient, only: flux_gradient_t
     implicit none
     private
@@ -332,8 +332,8 @@ contains
         do j = 1, angles
             do i = 1, angles
                 call eq%evaluate(sqrt(s), 2*pi*i/angles, 2*pi*j/(angles*nfp), p)
-                associate (a => p%xu(:, 1), b => p%xu(:, 2), c => p%xu(:, 3))
-                    jac = a(1)*(b(2)*c(3) - b(3)*c(2)) + a(2)*(b(3)*c(1) - b(1)*c(3)) + a(3)*(b(1)*c(2) - b(2)*c(1))
+                associate (b => p%xu(:, 2), c => p%xu(:, 3))
+                    jac = flux_jacobian(p)
                     f = unit*p%psi1/jac*(-p%lam(2)*b + (1 + p%lam(1))*c)
                     slope = slope + weight*unit*p%psi1/jac*dot_product(b, b)
                     offset = offset + weight*dot_product(f, b)

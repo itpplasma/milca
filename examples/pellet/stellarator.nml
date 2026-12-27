@@ -1,0 +1,14 @@
+! Hydrogen pellet from the outside of a stellarator:
+! pellet_fuelling stellarator.nml after nested_equilibrium --config stellarator_equilibrium.nml.
+&pellets
+  equilibrium = 'wout_pellet_stellarator.nc'
+  launch = 6.5, 0, 0              ! R [m], Z [m], phi [degree], outside the plasma
+  target = 5.5, 0, 0              ! a point on the path
+  fuel = 'H'
+  radius = 1.0e-3                 ! m, of the sphere of the same volume
+  speed = 200                     ! m/s
+  rho = 0, 0.6, 1                 ! root of the normalised toroidal flux
+  density = 6e19, 6e19, 1.5e19    ! m^-3
+  temperature = 2000, 800, 100    ! eV
+  errors = 0.05, 0.1, 0.03, 0.05  ! relative, of density, temperature, radius and speed
+/

@@ -2681,6 +2681,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-loop-regeneration
         -DLEAF=milca_edge_loop_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_pellet gen/gen_pellet.f90)
+    target_link_libraries(gen_pellet PRIVATE milca_gen_support)
+    add_test(NAME pellet_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_pellet>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_pellet_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/pellet-regeneration
+        -DLEAF=milca_pellet_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
     target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
     add_test(NAME edge_atomic_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -4501,6 +4509,12 @@ set_tests_properties(island_seed_seed island_seed_ladder PROPERTIES
 set_tests_properties(island_seed_none island_seed_leaves PROPERTIES
     TIMEOUT 300 PROCESSORS 1
     ENVIRONMENT "OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1")
+
+# Pellet fuelling (docs/pellet-fuelling.md).
+target_sources(milca_mhd PRIVATE src/generated/milca_pellet_leaves.f90
+    src/mhd/pellet.f90)
+set_source_files_properties(src/generated/milca_pellet_leaves.f90
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 
 add_executable(test_nonnested_mapped test/test_nonnested_mapped.f90)
 target_link_libraries(test_nonnested_mapped PRIVATE milca)

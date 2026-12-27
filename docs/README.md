@@ -93,6 +93,7 @@ Overview with programs, comparisons and open problems:
   [response calibration and qualification](response-qualification.md)
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
+- [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 
 ## Nonlinear MHD, walls and vacuum response
 
