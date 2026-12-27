@@ -8,6 +8,8 @@ program test_island_width
     use milca_island_width, only: saturated_islands, saturated_island_t, ISLAND_OK
     use ideal_flux_charts, only: cylinder_t, twisted_t
     implicit none
+    ! Internal procedures are passed as arguments and need no trampoline with static host variables
+    save
     real(dp), parameter :: r0 = 2.2_dp, wavenumber = -1/r0, near = 1e-7_dp
     integer, parameter :: mode = 2
     type(cylinder_t) :: cylinder
