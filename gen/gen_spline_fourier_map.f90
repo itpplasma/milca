@@ -36,6 +36,11 @@ program gen_spline_fourier_map
     type(expr_t) :: b(3), jac, density, g(10), h(55), field(3), b2
     type(expr_t) :: v(5), jb, barrier, gb(5), hb(15)
     type(expr_t) :: gc, hc(10), hcc, vc(3), db(3, 3), dx(3, 3)
+    ! The energy at a given flux density a = (a1, a2, a3) over s = (r, rr, rt, rp, zr, zt, zp)
+    character(4), parameter :: snames(7) = [character(4) :: 'r', 'rr', 'rt', 'rp', 'zr', 'zt', 'zp']
+    integer, parameter :: svar(7) = [1, 2, 3, 4, 6, 7, 8]
+    type(expr_t) :: a(3), given, jgiven, gs(7), hs(28)
+    character(4) :: gsn(7), hsn(28)
     ! A point of the edge with its tangents and field in Cartesian components
     character(4), parameter :: edge_in(14) = [character(4) :: names, 'phip', 'chip', 'c', 's'], &
         edge_out(12) = [character(4) :: 'x1', 'x2', 'x3', 't1', 't2', 't3', 'f1', 'f2', 'f3', &
@@ -140,6 +145,25 @@ program gen_spline_fourier_map
             if (proof%verdict /= VERDICT_TRUE) error stop 'fold barrier Hessian unproved'
         end do
     end do
+    ! Given flux density, as of the Beltrami field in a relaxed region, with b^rho /= 0. It
+    ! is held in the derivatives, and at b of the frozen fluxes the density is the one above.
+    do i = 1, 3
+        write (gsn(i), '(a,i1)') 'a', i
+        a(i) = sym(trim(gsn(i)))
+    end do
+    given = frozen_energy(d, a, p, mu0, sigma, jgiven)
+    proof = engine%zero_test(subs_many(given, a, b) - density)
+    if (proof%verdict /= VERDICT_TRUE) error stop 'energy at a given flux density unproved'
+    n = 0
+    do j = 1, 7
+        write (gsn(j), '(a,i1)') 'g', j
+        gs(j) = diff(given, u(svar(j)))
+        do i = 1, j
+            n = n + 1
+            write (hsn(n), '(a,i2.2)') 'h', n
+            hs(n) = diff(gs(i), u(svar(j)))
+        end do
+    end do
     ! X = (R cos phi, R sin phi, Z) with c = cos phi, s = sin phi
     c = sym('c'); s = sym('s')
     edge(1:3) = [u(1)*c, u(1)*s, u(5)]
@@ -192,6 +216,13 @@ program gen_spline_fourier_map
         [barrier, jb, gb])
     call w%emit('sf_point_barrier_hessian', bnames, [character(4) :: 'b', 'jac', gbn, hbn], &
         [barrier, jb, gb, hb])
+    call w%line('! The energy at a given flux density a over (r, rr, rt, rp, zr, zt, zp).')
+    call w%emit('sf_given_energy', [character(4) :: snames, 'a1', 'a2', 'a3', 'p', 'mu0'], &
+        ['w  ', 'jac'], [given, jgiven])
+    call w%emit('sf_given_gradient', [character(4) :: snames, 'a1', 'a2', 'a3', 'p', 'mu0'], &
+        [character(4) :: 'w', 'jac', gsn], [given, jgiven, gs])
+    call w%emit('sf_given_hessian', [character(4) :: snames, 'a1', 'a2', 'a3', 'p', 'mu0'], &
+        [character(4) :: 'w', 'jac', gsn, hsn], [given, jgiven, gs, hs])
     call w%line('end module milca_spline_fourier_leaves')
     call w%close()
 end program gen_spline_fourier_map

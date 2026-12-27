@@ -417,15 +417,17 @@ contains
         free = .not. all(from%fixed(from%nbasis, :, SF_R:SF_Z))
         elements = merge((3*from%elements + 1)/2, (2*from%elements + 1)/3, finer)
         halvings = from%halvings
-        if (from%nregion > 1) halvings = max(0, halvings + step)
+        if (size(from%interfaces) > 0) halvings = max(0, halvings + step)
         change = step
         if (present(harmonics)) change = merge(step, 0, harmonics)
         associate (mpol => from%mpol + 2*change, ntor => from%ntor + merge(change, 0, from%ntor > 0))
-            if (mpol < 2 .or. (from%ntor > 0 .and. ntor < 1) .or. elements < 2*from%nregion) return
+            if (mpol < 2 .or. (from%ntor > 0 .and. ntor < 1) &
+                .or. elements < 2*size(from%relaxed)) return
             if (.not. free .and. any(abs(from%y(from%nbasis, :, SF_R:SF_Z)) > absent*maxval(abs( &
                 from%y(from%nbasis, :, SF_R:SF_Z))) .and. spread(from%m > mpol .or. abs(from%n) > ntor, 2, 2))) return
             call sf_map_init(map, from%nfp, mpol, ntor, elements, from%degree, 0, 0, 0, status, &
-                harmonic=from%harmonic, asymmetric=from%asymmetric, interfaces=from%interfaces, halvings=halvings)
+                harmonic=from%harmonic, asymmetric=from%asymmetric, interfaces=from%interfaces, &
+                halvings=halvings, relaxed=from%relaxed)
         end associate
         if (status /= SF_OK) return
         if (allocated(from%curve)) call sf_map_set_curve(map, from%curve, status)

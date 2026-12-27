@@ -22,7 +22,7 @@ module milca_mrx_beltrami
         mrx_point_hessian_jvp, mrx_point_field_jvp
     implicit none
     private
-    public :: mrx_helicity_curvature
+    public :: mrx_helicity_curvature, mrx_flux_density, pack_dofs
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
@@ -657,6 +657,22 @@ contains
             end do
         end do
         r = pack_dofs(reg, c)
+    end subroutine
+
+    subroutine mrx_flux_density(reg, map, b)
+        ! b(:, :, 1:3, r) = curl A = (b^rho, b^theta, b^phi), J times the contravariant
+        ! field, at the points of map. It does not depend on R and Z.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: b(:, :, :, :)
+        real(dp) :: v(map%ntheta, map%nphi, 6)
+        integer :: r
+        do r = 1, map%nrad
+            call local_fields(reg, map, map%elem(r), map%psi(:, :, :, r), reg%y, v)
+            b(:, :, 1, r) = v(:, :, 6) - v(:, :, 3)
+            b(:, :, 2, r) = -v(:, :, 5)
+            b(:, :, 3, r) = v(:, :, 2)
+        end do
     end subroutine
 
     subroutine local_fields(reg, map, e, psi, y, v)

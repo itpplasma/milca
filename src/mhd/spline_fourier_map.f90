@@ -21,7 +21,8 @@ module milca_spline_fourier_map
     use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_spline_fourier_leaves, only: sf_point_energy, sf_point_gradient, &
         sf_point_hessian, sf_point_field, sf_point_barrier, sf_point_barrier_gradient, &
-        sf_point_barrier_hessian, sf_point_chip_gradient, sf_point_chip_hessian
+        sf_point_barrier_hessian, sf_point_chip_gradient, sf_point_chip_hessian, &
+        sf_given_energy, sf_given_gradient, sf_given_hessian
     use milca_equilibrium_chart, only: curve_chart_t
     use milca_hot_pressure, only: hot_pressure_t, hot_point_t, hot_point, hot_gradient, hot_hessian, &
         hot_chip_hessian
@@ -64,6 +65,8 @@ module milca_spline_fourier_map
     integer, parameter :: uclass(10) = [1, 2, 1, 1, 3, 4, 3, 3, 5, 5]
     ! The local variables of the fold barrier: R, R_rho, R_theta, Z_rho, Z_theta.
     integer, parameter :: bvar(5) = [1, 2, 3, 6, 7]
+    ! the local variables of the energy at a given flux density
+    integer, parameter :: gvar(7) = [1, 2, 3, 4, 6, 7, 8]
     integer, parameter :: cfield(5) = [1, 1, 2, 2, 3], crho(5) = [0, 1, 0, 1, 0]
     interface
         subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
@@ -132,9 +135,14 @@ module milca_spline_fourier_map
         real(dp) :: mu0 = 1
         ! interfaces: rho where iota and p may jump (sheet currents). R and Z are
         ! continuous there and their slopes free: breaks repeats the value degree
-        ! times, and the empty elements between carry no radial points. Between two
-        ! interfaces lies one region, its number at a radial point region(r).
+        ! times, and the empty elements between carry no radial points.
+        ! relaxed(j): the region between interfaces j - 1 and j is no ideal plasma. It is
+        ! one element without radial points, R and Z linear in rho between its faces, and its
+        ! energy is that of milca_spline_fourier_relaxed. The angle of the plasma inside
+        ! it is not tied to that outside, so both have one harmonic lambda.
+        ! region(r) counts the sets of lambda, nregion in all, at a radial point.
         real(dp), allocatable :: interfaces(:)
+        logical, allocatable :: relaxed(:)
         integer :: nregion = 1
         ! elements and halvings towards the interfaces, as given to sf_map_init
         integer :: elements = 0, halvings = 0
@@ -202,6 +210,9 @@ module milca_spline_fourier_map
         ! barrier: the points are those of sf_map_barrier_points and the
         ! density is the fold barrier -log J in place of w
         logical :: barrier = .false.
+        ! given(i, j, :, r): the flux density (b^rho, b^theta, b^phi) at the points, held
+        ! in the derivatives, in place of that of the frozen fluxes
+        real(dp), allocatable :: given(:, :, :, :)
         ! coefficients y(slot, mode, field) of the regular basis; fixed(...)
         real(dp), allocatable :: y(:, :, :)
         logical, allocatable :: fixed(:, :, :)
@@ -393,7 +404,8 @@ contains
     end function
 
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
-                           ngauss, status, harmonic, annulus, asymmetric, interfaces, halvings)
+                           ngauss, status, harmonic, annulus, asymmetric, interfaces, &
+                           halvings, relaxed)
         !! nelem elements in rho, uniform between the interfaces (type sf_map_t), and each one
         !! at an interface shrinks towards it by 2^-halvings (radial_elements); ntheta, nphi <= 0 choose 4 mpol + 1 and
         !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
@@ -403,29 +415,38 @@ contains
         logical, intent(in), optional :: harmonic, annulus, asymmetric
         real(dp), intent(in), optional :: interfaces(:)
         integer, intent(in), optional :: halvings
+        logical, intent(in), optional :: relaxed(:) !! per region
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp), allocatable :: xg(:), wg(:), dv(:, :)
         real(dp) :: h
-        integer :: e, g, r, k, mm, nn, i, j
+        integer :: e, g, r, k, mm, nn, i, j, n
         status = SF_BAD_INPUT
         allocate (map%interfaces(0))
         if (present(interfaces)) map%interfaces = interfaces
-        map%nregion = size(map%interfaces) + 1
+        n = size(map%interfaces) + 1
+        allocate (map%relaxed(n), source=.false.)
+        if (present(relaxed)) then
+            if (size(relaxed) /= n) return
+            map%relaxed = relaxed
+            if (map%relaxed(1) .or. map%relaxed(n)) return
+            if (any(map%relaxed(2:) .and. map%relaxed(:n - 1))) return
+        end if
+        map%nregion = n - 2*count(map%relaxed)
         map%elements = nelem
-        if (present(halvings) .and. map%nregion > 1) map%halvings = halvings
+        if (present(halvings) .and. n > 1) map%halvings = halvings
         if (map%halvings < 0) return
-        if (map%nregion > 1) then
+        if (n > 1) then
             ! the angle of the regions is fixed by the harmonic lambda only
             if (.not. present(harmonic)) return
             if (.not. harmonic .or. present(annulus)) return
             if (any([map%interfaces, 1.0_dp] <= [0.0_dp, map%interfaces])) return
         end if
         if (nfp < 1 .or. mpol < 0 .or. ntor < 0 .or. degree < 1) return
-        if (nelem < 2*map%nregion) return
+        if (nelem < 2*n - count(map%relaxed)) return
         map%nfp = nfp; map%mpol = mpol; map%ntor = ntor
         map%degree = degree
-        call radial_elements(map%interfaces, nelem, map%halvings, degree, map%breaks)
+        call radial_elements(map%interfaces, map%relaxed, nelem, map%halvings, degree, map%breaks)
         map%nelem = ubound(map%breaks, 1)
         map%nbasis = map%nelem + degree
         map%ntheta = merge(ntheta, 4*mpol + 1, ntheta > 0)
@@ -456,7 +477,8 @@ contains
         if (present(annulus)) map%annulus = annulus
         if (map%annulus) map%naxis = 0
         status = SF_BAD_INPUT
-        map%nrad = map%ngauss*count(map%breaks(1:) > map%breaks(:map%nelem - 1))
+        map%nrad = map%ngauss*(count(map%breaks(1:) > map%breaks(:map%nelem - 1)) &
+            - count(map%relaxed))
         allocate (xg(map%ngauss), wg(map%ngauss), dv(0:1, map%nbasis))
         call gauss_legendre(map%ngauss, xg, wg)
         allocate (map%rho(map%nrad), map%wrad(map%nrad), map%elem(map%nrad), map%region(map%nrad), &
@@ -466,7 +488,7 @@ contains
         do e = 1, map%nelem
             map%first(e) = r + 1
             h = map%breaks(e) - map%breaks(e - 1)
-            if (.not. h > 0) cycle
+            if (.not. h > 0 .or. relaxed_element(map, e)) cycle
             do g = 1, map%ngauss
                 r = r + 1
                 map%rho(r) = map%breaks(e - 1) + 0.5_dp*h*(xg(g) + 1)
@@ -498,6 +520,9 @@ contains
         do k = 1, map%nmode
             map%fixed(1:map%naxis(min(map%m(k), degree + 1)), k, :) = .true.
         end do
+        do e = 1, map%nelem
+            if (relaxed_element(map, e)) map%fixed(e + 1:e + degree - 1, :, :) = .true.
+        end do
         map%fixed(map%nbasis, :, SF_R:SF_Z) = .true.
         if (map%annulus) map%fixed(1, :, SF_R:SF_Z) = .true.
         if (present(harmonic)) map%harmonic = harmonic
@@ -520,7 +545,7 @@ contains
         status = SF_OK
     end subroutine
 
-    pure subroutine radial_elements(interfaces, nelem, halvings, degree, breaks)
+    pure subroutine radial_elements(interfaces, relaxed, nelem, halvings, degree, breaks)
         !! nelem elements, each region divided evenly, at least in two, and the next element
         !! always given to the region with the longest ones. The element at an interface is
         !! then cut at 2^-1/2, 2^-1, ..., 2^-halvings of its length from it: m iota - n continued
@@ -528,8 +553,9 @@ contains
         !! resonant displacement varies on that scale (docs/current-sheet-equilibrium.md).
         !! With elements halved each time the splines of continuity degree - 1 gain one
         !! coefficient per octave, too few for that displacement.
-        !! Interfaces appear degree times.
+        !! Interfaces appear degree times. A relaxed region is one element.
         real(dp), intent(in) :: interfaces(:)
+        logical, intent(in) :: relaxed(:)
         integer, intent(in) :: nelem, halvings, degree
         real(dp), allocatable, intent(out) :: breaks(:)
         real(dp) :: ends(0:size(interfaces) + 1)
@@ -537,16 +563,16 @@ contains
         integer :: parts(size(interfaces) + 1), n, j, e, at
         n = size(parts)
         ends = [0.0_dp, interfaces, 1.0_dp]
-        parts = merge(2, 1, n > 1)
+        parts = merge(2, 1, n > 1 .and. .not. relaxed)
         do e = sum(parts) + 1, nelem
-            j = maxloc((ends(1:) - ends(:n - 1))/parts, 1)
+            j = maxloc((ends(1:) - ends(:n - 1))/parts, 1, mask=.not. relaxed)
             parts(j) = parts(j) + 1
         end do
-        allocate (breaks(0:nelem + (n - 1)*(degree - 1 + 4*halvings)))
+        allocate (breaks(0:nelem + (n - 1)*(degree - 1 + 4*halvings) - 4*halvings*count(relaxed)))
         breaks(0) = 0; at = 0
         do j = 1, n
             h = (ends(j) - ends(j - 1))/parts(j)
-            if (j > 1) then
+            if (j > 1 .and. .not. relaxed(j)) then
                 breaks(at + 1:at + 2*halvings) = [(ends(j - 1) + h/sqrt(2.0_dp)**e, e=2*halvings, 1, -1)]
                 at = at + 2*halvings
             end if
@@ -555,8 +581,10 @@ contains
             end do
             at = at + parts(j) - 1
             if (j == n) exit
-            breaks(at + 1:at + 2*halvings) = [(ends(j) - h/sqrt(2.0_dp)**e, e=1, 2*halvings)]
-            at = at + 2*halvings
+            if (.not. relaxed(j)) then
+                breaks(at + 1:at + 2*halvings) = [(ends(j) - h/sqrt(2.0_dp)**e, e=1, 2*halvings)]
+                at = at + 2*halvings
+            end if
             breaks(at + 1:at + degree) = ends(j)
             at = at + degree
         end do
@@ -567,7 +595,18 @@ contains
         !! An interface belongs to the region outside it, as the element of sf_map_radial_basis.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho
-        region = 1 + count(map%interfaces <= rho)
+        integer :: n
+        n = size(map%interfaces)
+        region = 1 + count(map%interfaces <= rho .and. .not. (map%relaxed(:n) .or. map%relaxed(2:)))
+    end function
+
+    pure logical function relaxed_element(map, e)
+        !! Whether radial element e is a relaxed region.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: e
+        relaxed_element = map%breaks(e) > map%breaks(e - 1)
+        if (relaxed_element) relaxed_element = &
+            map%relaxed(1 + count(map%interfaces <= (map%breaks(e) + map%breaks(e - 1))/2))
     end function
 
     subroutine sf_map_set_curve(map, curve, status)
@@ -769,7 +808,7 @@ contains
             grid(map%ftheta, map%fphi))
         !$omp do schedule(dynamic)
         do e = 1, map%nelem
-            if (map%first(e + 1) == map%first(e)) cycle
+            if (.not. map%breaks(e) > map%breaks(e - 1)) cycle
             do k = 1, map%nfold
                 do f = 1, 2
                     do d = 0, 1
@@ -858,7 +897,7 @@ contains
         ! B is geometric: the current term of W_I is not part of it
         if (allocated(bmap%current_target)) deallocate (bmap%current_target)
         nb = map%nfold + 1
-        bmap%ngauss = nb; bmap%nrad = map%nrad/map%ngauss*nb
+        bmap%ngauss = nb; bmap%nrad = nb*count(map%breaks(1:) > map%breaks(:map%nelem - 1))
         deallocate (bmap%rho, bmap%wrad, bmap%elem, bmap%region, bmap%psi, bmap%rpow, bmap%phip, &
             bmap%chip, bmap%pres, bmap%theta, bmap%phi, bmap%eth, bmap%eph)
         allocate (bmap%rho(bmap%nrad), bmap%wrad(bmap%nrad), bmap%elem(bmap%nrad))
@@ -882,7 +921,8 @@ contains
                 else
                     ! the inner side of an interface
                     bmap%rho(r) = map%breaks(e)
-                    if (e < map%nelem .and. map%nregion > 1) bmap%rho(r) = map%breaks(e)*(1 - 4*epsilon(h))
+                    if (e < map%nelem .and. size(map%interfaces) > 0) &
+                        bmap%rho(r) = map%breaks(e)*(1 - 4*epsilon(h))
                     call bspline_eval_deriv(ws, bmap%rho(r), 1, dv, fstat)
                     if (fstat%code /= FORTNUM_OK) return
                     call regular_basis(map, e, dv, bmap%psi(:, :, :, r))
@@ -930,13 +970,24 @@ contains
     pure subroutine regular_basis(map, e, dv, psi)
         !! psi(a, d, m): the basis of slot e + a in the regular coordinates,
         !! B_s + sum_j axis(j, s - nd) B_j for a free slot s <= p + 1, B_s beyond,
-        !! and zero on the fixed slots.
+        !! and zero on the fixed slots. In a relaxed region the slots of its faces e and
+        !! e + p carry the linear functions, whose coefficients are linear too.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: e
         real(dp), intent(in) :: dv(0:, :)
         real(dp), intent(out) :: psi(0:, 0:, 0:)
         integer :: mm, mc, nd, a, s, j, p
         p = map%degree
+        if (relaxed_element(map, e)) then
+            psi = 0
+            do a = 0, p
+                do mm = 0, map%mpol
+                    psi(0, :, mm) = psi(0, :, mm) + (p - a)*dv(:, e + a)/p
+                    psi(p, :, mm) = psi(p, :, mm) + a*dv(:, e + a)/p
+                end do
+            end do
+            return
+        end if
         do mm = 0, map%mpol
             mc = min(mm, p + 1)
             nd = map%naxis(mc)
@@ -1158,6 +1209,9 @@ contains
             end do
         end do
         map%y(:, :, SF_LAMBDA) = 0
+        do b = 1, map%nelem
+            if (relaxed_element(map, b)) map%y(b + 1:b + p - 1, :, :) = 0
+        end do
         do k = 1, map%nmode
             map%y(1:map%naxis(min(map%m(k), p + 1)), k, :) = 0
         end do
@@ -1221,9 +1275,15 @@ contains
         !! Spline coefficients c(slot, mode, field) of the regular state.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: c(:, :, :)
-        integer :: k, nd, mc, p
+        integer :: k, nd, mc, p, e, a
         p = map%degree
         c = map%y
+        do e = 1, map%nelem
+            if (.not. relaxed_element(map, e)) cycle
+            do a = 1, p - 1
+                c(e + a, :, :) = ((p - a)*map%y(e, :, :) + a*map%y(e + p, :, :))/p
+            end do
+        end do
         do k = 1, map%nmode
             mc = min(map%m(k), p + 1)
             nd = map%naxis(mc)
@@ -1435,6 +1495,18 @@ contains
                     else if (map%barrier) then
                         call sf_point_barrier(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 6), &
                             v(:, :, 7), w, jac)
+                    else if (allocated(map%given) .and. want) then
+                        gp = 0
+                        call sf_given_gradient(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
+                            v(:, :, 6), v(:, :, 7), v(:, :, 8), map%given(:, :, 1, r), &
+                            map%given(:, :, 2, r), map%given(:, :, 3, r), map%pres(r), map%mu0, &
+                            w, jac, gp(:, :, 1), gp(:, :, 2), gp(:, :, 3), gp(:, :, 4), &
+                            gp(:, :, 6), gp(:, :, 7), gp(:, :, 8))
+                    else if (allocated(map%given)) then
+                        call sf_given_energy(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
+                            v(:, :, 6), v(:, :, 7), v(:, :, 8), map%given(:, :, 1, r), &
+                            map%given(:, :, 2, r), map%given(:, :, 3, r), map%pres(r), &
+                            map%mu0, w, jac)
                     else if (allocated(map%hot)) then
                         do j = 1, map%nphi
                             do i = 1, map%ntheta
@@ -1621,6 +1693,7 @@ contains
         ulo = merge(9, 1, lambda_only)
         sel = [(u, u=ulo, 10)]
         if (map%barrier) sel = barrier_variables(map)
+        if (allocated(map%given)) sel = gvar
         ! fields in the band: R, Z (harmonic), lambda alone, or all three
         flo = merge(3, 1, lambda_only); fhi = merge(2, 3, map%harmonic)
         ! cos/sin(M theta_i), M = 0..2 mpol, and cos/sin(N nfp phi_j), |N| <= 2 ntor
@@ -1803,7 +1876,7 @@ contains
         real(dp), intent(inout), target :: work(:)
         real(dp), pointer :: v(:, :, :), hp(:, :, :), u1(:, :, :), x(:, :, :), y(:, :)
         real(dp) :: a(map%nmode, 0:1, 3), h(55), w, jac, g(10), weight, ar(map%nmode, 10)
-        real(dp) :: gb(5), hb(15)
+        real(dp) :: gb(5), hb(15), hg(28)
         real(dp) :: re, im
         real(dp) :: pa(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol, 0:1, 0:1)
         real(dp) :: pb(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol, 0:1, 0:1)
@@ -1833,6 +1906,21 @@ contains
                         do puu = 1, pu
                             p = p + 1
                             h(bvar(puu) + bvar(pu)*(bvar(pu) - 1)/2) = hb(p)
+                        end do
+                    end do
+                else if (allocated(map%given)) then
+                    call sf_given_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
+                        v(i, j, 6), v(i, j, 7), v(i, j, 8), map%given(i, j, 1, r), &
+                        map%given(i, j, 2, r), map%given(i, j, 3, r), map%pres(r), map%mu0, w, &
+                        jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), hg(1), hg(2), hg(3), &
+                        hg(4), hg(5), hg(6), hg(7), hg(8), hg(9), hg(10), hg(11), hg(12), &
+                        hg(13), hg(14), hg(15), hg(16), hg(17), hg(18), hg(19), hg(20), &
+                        hg(21), hg(22), hg(23), hg(24), hg(25), hg(26), hg(27), hg(28))
+                    p = 0; h = 0
+                    do pu = 1, 7
+                        do puu = 1, pu
+                            p = p + 1
+                            h(gvar(puu) + gvar(pu)*(gvar(pu) - 1)/2) = hg(p)
                         end do
                     end do
                 else if (allocated(map%hot)) then
@@ -2124,6 +2212,8 @@ contains
         talk = .false.
         indefinite_now = .false.; last_indefinite = .false.; newton_folded = .false.
         if (present(verbose)) talk = verbose
+        status = SF_BAD_INPUT
+        if (any(map%relaxed)) return ! solved by milca_spline_fourier_trust
         nm = map%nmode; nb = sf_map_border_width(map)
         n = map%nbasis*map%nband*nm
         kd = (map%degree + 1)*map%nband*nm - 1
@@ -3073,7 +3163,8 @@ contains
         !! x = (R, Z, lambda), cylindrical b = (B_R, B_phi, B_Z) and J at a point;
         !! v: the local variables (R, R_rho, R_theta, R_phi, Z, ..., lambda_phi).
         !! With a curve x = (q1, q2, lambda), b along its N, T and B, and v as in point_fields.
-        !! An interface returns its outer side.
+        !! An interface returns its outer side. In a relaxed region the ideal field does not
+        !! exist: SF_BAD_INPUT.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho, theta, phi
         real(dp), intent(out) :: x(3), b(3), jac
@@ -3086,6 +3177,7 @@ contains
         integer :: u, k
         status = SF_BAD_INPUT
         if (rho < 0 .or. rho > 1) return
+        if (map%relaxed(1 + count(map%interfaces <= rho))) return
         call bspline_init(ws, map%degree + 1, map%nelem + 1, fstat)
         call bspline_set_knots(ws, map%breaks, fstat)
         call bspline_eval_deriv(ws, rho, 1, dv, fstat)
@@ -3152,7 +3244,7 @@ contains
         real(dp) :: x(3), b(3, 2), jac, v(10), n(3), t(3), db(3), total(2), iota, p, unused, rho
         integer :: side
         status = SF_BAD_INPUT
-        if (j < 1 .or. j >= map%nregion .or. allocated(map%curve)) return
+        if (j < 1 .or. j > size(map%interfaces) .or. allocated(map%curve)) return
         do side = 1, 2
             rho = map%interfaces(j)*(1 + (2*side - 3)*16*epsilon(rho))
             call sf_map_point(map, rho, theta, phi, x, b(:, side), jac, status, v)
@@ -3185,6 +3277,8 @@ contains
         type(hot_point_t) :: at
         integer :: r, i, j, local
         volume = 0; area = 0; magnetic = 0; kinetic = 0; current = 0
+        status = SF_BAD_INPUT
+        if (any(map%relaxed)) return ! no points there
         status = SF_OK
         do r = 1, map%nrad
             call radial_values(map, r, map%y, a)

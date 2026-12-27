@@ -496,4 +496,158 @@ pure elemental subroutine sf_point_barrier_hessian(r, rr, rt, zr, zt, b, jac, gb
 
 end subroutine sf_point_barrier_hessian
 
+! The energy at a given flux density a over (r, rr, rt, rp, zr, zt, zp).
+
+pure elemental subroutine sf_given_energy(r, rr, rt, rp, zr, zt, zp, a1, a2, a3, p, mu0, w, jac)
+    real(dp), intent(in) :: r, rr, rt, rp, zr, zt, zp, a1, a2, a3, p, mu0
+    real(dp), intent(out) :: w, jac
+    real(dp) :: r_rr_zt_m_rt_zr
+
+    r_rr_zt_m_rt_zr = r*(rr*zt - rt*zr)
+    w = ((a1*rr + a2*rt + a3*rp)**2 + (a1*zr + a2*zt + a3*zp)**2 + a3**2*r**2)*0.5_dp/ &
+        (r_rr_zt_m_rt_zr*mu0) - r_rr_zt_m_rt_zr*p
+    jac = r_rr_zt_m_rt_zr
+
+end subroutine sf_given_energy
+
+
+pure elemental subroutine sf_given_gradient(r, rr, rt, rp, zr, zt, zp, a1, a2, a3, p, mu0, w, jac, &
+        g1, g2, g3, g4, g5, g6, g7)
+    real(dp), intent(in) :: r, rr, rt, rp, zr, zt, zp, a1, a2, a3, p, mu0
+    real(dp), intent(out) :: w, jac, g1, g2, g3, g4, g5, g6, g7
+    real(dp) :: rr_zt_m_rt_zr, p_r, a1_rr_p_a2_rt_p_a3_rp, a1_zr_p_a2_zt_p_a3_zp, a3_sq, inv_r, &
+        inv_rr_zt_m_rt_zr, prod, inv_r_prod, inv_r_prod_total, prod_2, prod_3, p_r_p_half_prod_2, prod_4
+
+    rr_zt_m_rt_zr = rr*zt - rt*zr
+    p_r = p*r
+    a1_rr_p_a2_rt_p_a3_rp = a1*rr + a2*rt + a3*rp
+    a1_zr_p_a2_zt_p_a3_zp = a1*zr + a2*zt + a3*zp
+    a3_sq = a3**2
+    inv_r = 1.0_dp/r
+    inv_rr_zt_m_rt_zr = 1.0_dp/rr_zt_m_rt_zr
+    prod = inv_rr_zt_m_rt_zr/mu0
+    inv_r_prod = inv_r*prod
+    inv_r_prod_total = inv_r_prod*(a1_rr_p_a2_rt_p_a3_rp**2 + a1_zr_p_a2_zt_p_a3_zp**2 + a3_sq*r**2)
+    prod_2 = inv_r_prod_total*inv_rr_zt_m_rt_zr
+    prod_3 = a1_rr_p_a2_rt_p_a3_rp*inv_r_prod
+    p_r_p_half_prod_2 = p_r + prod_2*0.5_dp
+    prod_4 = a1_zr_p_a2_zt_p_a3_zp*inv_r_prod
+    w = inv_r_prod_total*0.5_dp - rr_zt_m_rt_zr*p_r
+    jac = rr_zt_m_rt_zr*r
+    g1 = a3_sq*prod - rr_zt_m_rt_zr*p - inv_r_prod_total*inv_r*0.5_dp
+    g2 = -prod_2*zt*0.5_dp - (p_r*zt - prod_3*a1)
+    g3 = prod_3*a2 + p_r_p_half_prod_2*zr
+    g4 = prod_3*a3
+    g5 = p_r_p_half_prod_2*rt + prod_4*a1
+    g6 = prod_4*a2 - p_r_p_half_prod_2*rr
+    g7 = prod_4*a3
+
+end subroutine sf_given_gradient
+
+
+pure elemental subroutine sf_given_hessian(r, rr, rt, rp, zr, zt, zp, a1, a2, a3, p, mu0, w, jac, &
+        g1, g2, g3, g4, g5, g6, g7, h01, h02, h03, h04, h05, h06, h07, h08, h09, h10, h11, h12, h13, h14, &
+        h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28)
+    real(dp), intent(in) :: r, rr, rt, rp, zr, zt, zp, a1, a2, a3, p, mu0
+    real(dp), intent(out) :: w, jac, g1, g2, g3, g4, g5, g6, g7, h01, h02, h03, h04, h05, h06, h07, &
+        h08, h09, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, &
+        h28
+    real(dp) :: rr_zt_m_rt_zr, p_r, a1_rr_p_a2_rt_p_a3_rp, a1_zr, a2_zt, a1_zr_p_a2_zt_p_a3_zp, &
+        a3_sq, total, inv_mu0, inv_rr_zt_m_rt_zr, inv_r, inv_rr_zt_m_rt_zr_inv_r, prod, total_inv_r_sq, &
+        inv_mu0_total, inv_rr_zt_m_rt_zr_prod, prod_2, a1_rr_p_a2_rt_p_a3_rp_a1, a1_rr_p_a2_rt_p_a3_rp_a2, &
+        p_r_p_half_prod_2, a1_rr_p_a2_rt_p_a3_rp_a3, a1_zr_p_a2_zt_p_a3_zp_a1, a1_zr_p_a2_zt_p_a3_zp_a2, &
+        a1_zr_p_a2_zt_p_a3_zp_a3, inv_r_prod, inv_rr_zt_m_rt_zr_sq, p_p_prod, prod_3, prod_4, prod_5, &
+        prod_6, prod_6_zt, prod_7, prod_6_zr, prod_7_p_prod_6_zr, inv_rr_zt_m_rt_zr_total, total_2, &
+        inv_r_total_2, inv_mu0_a3, prod_a3_sq, total_3, prod_8, prod_5_rt, prod_9, prod_10, &
+        prod_7_m_prod_10, prod_11
+
+    rr_zt_m_rt_zr = rr*zt - rt*zr
+    p_r = p*r
+    a1_rr_p_a2_rt_p_a3_rp = a1*rr + a2*rt + a3*rp
+    a1_zr = a1*zr
+    a2_zt = a2*zt
+    a1_zr_p_a2_zt_p_a3_zp = a1_zr + a2_zt + a3*zp
+    a3_sq = a3**2
+    total = a1_rr_p_a2_rt_p_a3_rp**2 + a1_zr_p_a2_zt_p_a3_zp**2 + a3_sq*r**2
+    inv_mu0 = 1.0_dp/mu0
+    inv_rr_zt_m_rt_zr = 1.0_dp/rr_zt_m_rt_zr
+    inv_r = 1.0_dp/r
+    inv_rr_zt_m_rt_zr_inv_r = inv_rr_zt_m_rt_zr*inv_r
+    prod = inv_rr_zt_m_rt_zr_inv_r*inv_mu0
+    total_inv_r_sq = total*inv_r**2
+    inv_mu0_total = inv_mu0*(a3_sq - total_inv_r_sq*0.5_dp)
+    inv_rr_zt_m_rt_zr_prod = inv_rr_zt_m_rt_zr*prod
+    prod_2 = inv_rr_zt_m_rt_zr_prod*total
+    a1_rr_p_a2_rt_p_a3_rp_a1 = a1_rr_p_a2_rt_p_a3_rp*a1
+    a1_rr_p_a2_rt_p_a3_rp_a2 = a1_rr_p_a2_rt_p_a3_rp*a2
+    p_r_p_half_prod_2 = p_r + prod_2*0.5_dp
+    a1_rr_p_a2_rt_p_a3_rp_a3 = a1_rr_p_a2_rt_p_a3_rp*a3
+    a1_zr_p_a2_zt_p_a3_zp_a1 = a1_zr_p_a2_zt_p_a3_zp*a1
+    a1_zr_p_a2_zt_p_a3_zp_a2 = a1_zr_p_a2_zt_p_a3_zp*a2
+    a1_zr_p_a2_zt_p_a3_zp_a3 = a1_zr_p_a2_zt_p_a3_zp*a3
+    inv_r_prod = inv_r*prod
+    inv_rr_zt_m_rt_zr_sq = inv_rr_zt_m_rt_zr**2
+    p_p_prod = p + inv_mu0_total*inv_rr_zt_m_rt_zr_sq
+    prod_3 = inv_rr_zt_m_rt_zr_inv_r*inv_rr_zt_m_rt_zr_sq*total
+    prod_4 = inv_rr_zt_m_rt_zr_inv_r*a1
+    prod_5 = inv_rr_zt_m_rt_zr*inv_rr_zt_m_rt_zr_inv_r
+    prod_6 = a1_rr_p_a2_rt_p_a3_rp*prod_5
+    prod_6_zt = prod_6*zt
+    prod_7 = inv_rr_zt_m_rt_zr_inv_r*a2
+    prod_6_zr = prod_6*zr
+    prod_7_p_prod_6_zr = prod_7 + prod_6_zr
+    inv_rr_zt_m_rt_zr_total = inv_rr_zt_m_rt_zr*total
+    total_2 = a1_rr_p_a2_rt_p_a3_rp_a2 + inv_rr_zt_m_rt_zr_total*zr
+    inv_r_total_2 = inv_r*total_2
+    inv_mu0_a3 = inv_mu0*a3
+    prod_a3_sq = prod*a3_sq
+    total_3 = a1_rr_p_a2_rt_p_a3_rp_a1 - inv_rr_zt_m_rt_zr_total*zt
+    prod_8 = inv_rr_zt_m_rt_zr_prod*a1_rr_p_a2_rt_p_a3_rp_a3
+    prod_5_rt = prod_5*rt
+    prod_9 = prod_5_rt*a1_zr_p_a2_zt_p_a3_zp
+    prod_10 = prod_5*a1_zr_p_a2_zt_p_a3_zp*rr
+    prod_7_m_prod_10 = prod_7 - prod_10
+    prod_11 = inv_rr_zt_m_rt_zr_prod*a1_zr_p_a2_zt_p_a3_zp_a3
+    w = prod*total*0.5_dp - rr_zt_m_rt_zr*p_r
+    jac = rr_zt_m_rt_zr*r
+    g1 = inv_rr_zt_m_rt_zr*inv_mu0_total - rr_zt_m_rt_zr*p
+    g2 = -prod_2*zt*0.5_dp - (p_r*zt - prod*a1_rr_p_a2_rt_p_a3_rp_a1)
+    g3 = prod*a1_rr_p_a2_rt_p_a3_rp_a2 + p_r_p_half_prod_2*zr
+    g4 = prod*a1_rr_p_a2_rt_p_a3_rp_a3
+    g5 = prod*a1_zr_p_a2_zt_p_a3_zp_a1 + p_r_p_half_prod_2*rt
+    g6 = prod*a1_zr_p_a2_zt_p_a3_zp_a2 - p_r_p_half_prod_2*rr
+    g7 = prod*a1_zr_p_a2_zt_p_a3_zp_a3
+    h01 = -prod*(a3_sq - total_inv_r_sq)
+    h02 = -a1_rr_p_a2_rt_p_a3_rp_a1*inv_r_prod - p_p_prod*zt
+    h03 = inv_mu0*(prod_3*zt**2 + a1*(prod_4 - prod_6_zt*2))
+    h04 = p_p_prod*zr - a1_rr_p_a2_rt_p_a3_rp_a2*inv_r_prod
+    h05 = inv_mu0*(prod_7_p_prod_6_zr*a1 - inv_rr_zt_m_rt_zr_sq*inv_r_total_2*zt)
+    h06 = inv_mu0*(prod_3*zr**2 + a2*(prod_7 + prod_6_zr*2))
+    h07 = -a1_rr_p_a2_rt_p_a3_rp_a3*inv_r_prod
+    h08 = inv_mu0_a3*(prod_4 - prod_6_zt)
+    h09 = prod_7_p_prod_6_zr*inv_mu0_a3
+    h10 = prod_a3_sq
+    h11 = p_p_prod*rt - a1_zr_p_a2_zt_p_a3_zp_a1*inv_r_prod
+    h12 = -inv_rr_zt_m_rt_zr_prod*(a1_zr_p_a2_zt_p_a3_zp_a1*zt - total_3*rt)
+    h13 = p_r_p_half_prod_2 + inv_rr_zt_m_rt_zr_sq*inv_mu0*(inv_r*a1_zr*a1_zr_p_a2_zt_p_a3_zp + &
+        inv_r_total_2*rt)
+    h14 = prod_8*rt
+    h15 = inv_mu0*(prod_3*rt**2 + a1*(prod_4 + prod_9*2))
+    h16 = -a1_zr_p_a2_zt_p_a3_zp_a2*inv_r_prod - p_p_prod*rr
+    h17 = -inv_rr_zt_m_rt_zr_prod*(total_3*rr + a2_zt*a1_zr_p_a2_zt_p_a3_zp) - p_r_p_half_prod_2
+    h18 = inv_rr_zt_m_rt_zr_prod*(a1_zr_p_a2_zt_p_a3_zp_a2*zr - total_2*rr)
+    h19 = -prod_8*rr
+    h20 = inv_mu0*(prod_5_rt*(a1_zr_p_a2_zt_p_a3_zp_a2 - inv_rr_zt_m_rt_zr_total*rr) + &
+        prod_7_m_prod_10*a1)
+    h21 = inv_mu0*(prod_3*rr**2 + a2*(prod_7 - prod_10*2))
+    h22 = -a1_zr_p_a2_zt_p_a3_zp_a3*inv_r_prod
+    h23 = -prod_11*zt
+    h24 = prod_11*zr
+    h25 = 0
+    h26 = inv_mu0_a3*(prod_4 + prod_9)
+    h27 = inv_mu0_a3*prod_7_m_prod_10
+    h28 = prod_a3_sq
+
+end subroutine sf_given_hessian
+
 end module milca_spline_fourier_leaves

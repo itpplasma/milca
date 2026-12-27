@@ -405,6 +405,58 @@ at seven surfaces, relative to the boundary displacement, degree 7:
 - The vacuum grid of a free boundary needs about equal spacing in both angles. 12 instead of 96 planes per period reversed the sign of
   the displacement of a tokamak near an external kink.
 
+### Relaxed region
+
+Between two interfaces $\rho_1<\rho_*<\rho_2$ the ideal energy is replaced by that of a Taylor state, so that field lines
+reconnect there and the resonance opens into an island:
+
+$$E(X)=\min_{\mathbf A}\int\frac{B^2}{2}dV-pV,\qquad \Delta\Phi,\ \Delta\chi,\ H\ \text{fixed}, \tag{9.4}$$
+
+$$\Delta\Phi=\Phi(\rho_2)-\Phi(\rho_1),\qquad \Delta\chi=\int\iota\,d\Phi,\qquad
+|H|=\Big|\int(\Phi-\Phi_1)\,d\chi-(\chi-\chi_1)\,d\Phi\Big|. \tag{9.5}$$
+
+$X$ are the coefficients of $R$ and $Z$ at the two faces, $\Phi$ and $\chi$ the toroidal and poloidal flux with $d\chi=\iota\,d\Phi$, $H$
+the helicity and $p$ the mean of $\mu_0p$ over $\Phi$. The minimum has $\nabla\times\mathbf B=\mu\mathbf B$ with one constant $\mu$ and is computed by the
+[Beltrami solver](equilibrium-mrxmhd.md). With $y$ the coefficients of $\mathbf A$, $K(X,\mu)$ the matrix of the constrained energy
+$W=\tfrac12y^TKy$ and $y_\mu=dy/d\mu$:
+
+$$\delta E=\tfrac12y^T\delta K\,y-p\,\delta V, \tag{9.6}$$
+
+$$\delta^2E=\tfrac12y^T\delta^2K\,y-p\,\delta^2V-(\delta K\,y)^TK^{-1}(\delta K\,y)-\frac{(y_\mu^T\delta K\,y)^2}{W_{\mu\mu}}. \tag{9.7}$$
+
+Both faces lie within the band of the Hessian. The poloidal angles on the two sides are independent, so one set of harmonic $\lambda$ serves
+both. Input: `relaxed` of `sf_map_init`, solution by `nested_fixed_boundary`, linear response by `sf_linear_t`. Limits:
+stellarator symmetry, prescribed $\iota$, cylindrical coordinates.
+
+Test `test/test_spline_fourier_relaxed.f90`: pinch of length $2\pi R_0$ as a torus with $R_0=100a$ and 100 periods, no pressure, relaxed
+region $0.45<s<0.55$, edge displaced by $\cos(m\theta-N\varphi)$, $\iota=N/m$ at $s=1/2$. Reference: ordinary differential equations of the pinch,
+ideal outside and Taylor state inside. Normal displacement relative to that of the edge:
+
+| $m$, $d\iota/ds$ | code | $s=0.1$ | 0.3 | 0.43 | 0.57 | 0.7 | 0.9 | negative eigenvalues |
+|---|---|---|---|---|---|---|---|---|
+| 5, $-5$ | equations | -0.0253 | -0.3707 | -1.6502 | 1.3240 | 0.8299 | 0.9127 | |
+| | torus | -0.0259 | -0.3681 | -1.6451 | 1.3213 | 0.8289 | 0.9122 | 0 |
+| 2, $-20$ | equations | 0.3866 | 0.8062 | 1.3480 | 0.6078 | 0.8396 | 0.9547 | |
+| | torus | 0.3866 | 0.8061 | 1.3480 | 0.6077 | 0.8395 | 0.9547 | 1 |
+
+- For $m=5$ the deviation falls from 3.1e-3 to 5e-4 of the largest value at $R_0=400a$. It is the curvature of the torus.
+- For $m=2$ the axisymmetric state is a saddle point: one tearing mode is unstable at fixed boundary.
+- Finite amplitude, $m=5$, $R_0=400a$, edge displaced by $10^{-4}a$: $-1.644$ at $s=0.43$ against $-1.650$ of the linear equations with harmonics
+  up to $2(m,N)$, but $-0.66$ with the first alone. Without the second harmonic the surfaces cannot follow the displacement to
+  second order, and this costs more than the weak field-line bending beside the resonance.
+
+The unstable $m=2$ case relaxes into a state with an island. Its width follows from the helical flux in the middle of the
+region by the pendulum formula:
+
+| Width of the region in $s$ | 0.05 | 0.07 | 0.10 | 0.10 | 0.15 |
+|---|---|---|---|---|---|
+| harmonics | 2 | 2 | 2 | 3 | 2 |
+| width of the island in $s$ | 0.053 | 0.076 | 0.117 | 0.117 | 0.185 |
+
+The island fills every region offered to it. Its width is set by the choice of the region, not yet by the
+stability of the plasma around it. The displacement beside the region still grows with the harmonics, by a factor
+1.8 from two to three at $s=0.45$.
+
 ### Free boundary
 
 `equilibrium_nested_free-boundary-sheet`: tokamak with 50 kA and coils, $p$ from 600 Pa to zero with a step of $-300$ Pa at $s=1/2$, against

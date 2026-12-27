@@ -718,6 +718,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/spline_fourier_edge.f90
     src/mhd/spline_fourier_flux_map.f90 src/generated/milca_sf_vacuum_leaves.f90
     src/mhd/spline_fourier_free_boundary.f90 src/mhd/spline_fourier_trust.f90
+    src/mhd/spline_fourier_relaxed.f90
     src/mhd/flux_surface_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
     src/mhd/mrx_coils.f90
@@ -747,7 +748,8 @@ set_tests_properties(spline_fourier_map_derivatives PROPERTIES
 milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
     TARGETS test_spline_fourier_map)
 # Jumps of iota and pressure (docs/current-sheet-equilibrium.md) against the screw pinch.
-add_library(milca_pinch_test STATIC test/support/pinch_with_jump.f90)
+add_library(milca_pinch_test STATIC test/support/pinch_with_jump.f90
+    test/support/pinch_with_shell.f90)
 add_executable(test_spline_fourier_interface test/test_spline_fourier_interface.f90)
 target_link_libraries(test_spline_fourier_interface PRIVATE milca milca_pinch_test)
 add_test(NAME spline_fourier_interface COMMAND test_spline_fourier_interface)
@@ -763,6 +765,14 @@ set_tests_properties(spline_fourier_shielding PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_shielding fast CLASSES mhd
     TARGETS test_spline_fourier_shielding)
+# Relaxed region around a resonance (docs/current-sheet-equilibrium.md#relaxed-region).
+add_executable(test_spline_fourier_relaxed test/test_spline_fourier_relaxed.f90)
+target_link_libraries(test_spline_fourier_relaxed PRIVATE milca milca_pinch_test)
+add_test(NAME spline_fourier_relaxed COMMAND test_spline_fourier_relaxed)
+set_tests_properties(spline_fourier_relaxed PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_relaxed fast CLASSES mhd
+    TARGETS test_spline_fourier_relaxed)
 # Error bands of coarse equilibria against far finer ones (docs/spline-fourier-map.md#error-bands).
 add_executable(test_nested_error test/test_nested_error.f90)
 target_link_libraries(test_nested_error PRIVATE milca)
