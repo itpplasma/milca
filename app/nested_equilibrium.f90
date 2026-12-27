@@ -28,6 +28,7 @@ program nested_equilibrium
     use milca_refinement_band, only: refinement_band, settled_ratio, largest_ratio
     use milca_flux_map_error, only: sfu_quantities, sfu_distance
     use milca_spline_fourier_flux, only: sf_flux
+    use milca_spline_fourier_surfaces, only: sf_surface_count
     use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error
     use milca_map_spectrum, only: map_lowest
     use milca_nested_solver, only: nested_options_t, nested_reference, nested_fixed_boundary, nested_trust_solve, &
@@ -82,6 +83,9 @@ program nested_equilibrium
     integer :: sheets
     ! halvings of the elements beside every sheet towards it (sf_map_init)
     integer :: sheet_halvings
+    ! rho at equal shares of the elements, from 0 to 1 (sf_map_init, packing)
+    real(dp) :: radial_breaks(0:512)
+    real(dp), allocatable :: packing(:)
     character(16) :: iota_type, pressure_type, current_type
     integer :: n_knots
     real(dp) :: profile_knots(knot_max), iota_values(knot_max), iota_slopes(knot_max)
@@ -233,12 +237,13 @@ program nested_equilibrium
         neoclassical_radii, neoclassical, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
-        mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements
+        mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements, &
+        radial_breaks
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
     hot_pressure = 0; hot_anisotropy = 1; hot_critical_field = 0; mass_density = 0
-    sheet_s = -1; sheet_iota = 0; sheet_pressure = 0; sheet_halvings = 0
+    sheet_s = -1; sheet_iota = 0; sheet_pressure = 0; sheet_halvings = 0; radial_breaks = 0
     ! near a resonance the free boundary amplifies the radial error of the
     ! edge field, which at 8 elements is 5x smaller at degree 5 than 3
     ! (docs/spline-fourier-map.md#free-boundary)
@@ -320,6 +325,10 @@ program nested_equilibrium
     if (pressure_type == 'hermite') call profile%set_hermite_pressure( &
         profile_knots(:n_knots), mu0*pressure_values(:n_knots), mu0*pressure_slopes(:n_knots))
     sheets = count(sheet_s >= 0)
+    packing = [0.0_dp, 1.0_dp]
+    if (any(radial_breaks > 0)) packing = radial_breaks(:findloc(radial_breaks > 0, .true., 1, back=.true.) - 1)
+    if (size(packing) > 2 .and. direction /= 'inverse') &
+        error stop "nested_equilibrium: radial_breaks needs direction = 'inverse'"
     if (sheets > 0) then
         if (any(sheet_s(:sheets) < 0) .or. bootstrap .or. (free_boundary .and. .not. prescribe_current) .or. &
             direction /= 'inverse' .or. along_curve .or. &
@@ -470,9 +479,10 @@ contains
             //' symmetric boundary')
         call sf_map_init(sf, nfp, map_mpol, nt, elements, degree, angular_points(1), &
             angular_points(2), 0, status, harmonic=harmonic, asymmetric=asymmetric, &
-            interfaces=sqrt(sheet_s(:merge(sheets, 0, harmonic))), halvings=sheet_halvings)
+            interfaces=sqrt(sheet_s(:merge(sheets, 0, harmonic))), halvings=sheet_halvings, &
+            packing=pack(packing, harmonic .or. packing <= 0 .or. packing >= 1))
         if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2' &
-            //' in every region between sheets, degree >= 1, sheet_halvings >= 0')
+            //' in every region between sheets, degree >= 1, sheet_halvings >= 0, radial_breaks from 0 to 1')
         if (along_curve) then
             call sf_map_set_curve(sf, curve, status)
             if (status /= SF_OK) call fail('spline_fourier: curve')
@@ -708,7 +718,7 @@ contains
         call result%write('folded_trials', real(sf_report%folded_trials, dp), '1', &
             'Newton trials rejected because the map folds between quadrature points')
         if (maxval(abs(sf%pres)) > 0 .and. .not. along_curve) then
-            call sf_flux(sf, 401, 1.0_dp, flux, anisotropic=.true.)
+            call sf_flux(sf, sf_surface_count(sf), 1.0_dp, flux, anisotropic=.true.)
             call result%write('force_error', vmec_force_error(flux), '1', 'largest surface mean of' &
                 //' |(J x B - grad p)_rho|/|dp/drho| on s = 0.1, 0.3, ..., 0.9')
         end if
@@ -743,7 +753,7 @@ contains
             neighbour, band_factor)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
-            call sf_write_wout(sf, trim(wout_file), 401, status)
+            call sf_write_wout(sf, trim(wout_file), sf_surface_count(sf), status)
             if (status /= 0) call fail('wout_file: cannot write '//trim(wout_file))
         end if
         call spline_fourier_export(sf, sf_report)
@@ -792,7 +802,8 @@ contains
         if (ok /= SF_OK) return
         call result%write('error_ratio', band%ratio, '1', &
             'change of the flux surfaces in the second refinement / that in the first')
-        if (len_trim(wout_file) > 0) call sf_write_wout(neighbour, band_file(trim(wout_file)), 401, ok, factor)
+        if (len_trim(wout_file) > 0) &
+            call sf_write_wout(neighbour, band_file(trim(wout_file)), sf_surface_count(neighbour), ok, factor)
         if (ok /= 0) call fail('wout_file: cannot write '//band_file(trim(wout_file)))
         if (.not. band%converging) return
         error = abs(band%corrected - band%value) + band%band

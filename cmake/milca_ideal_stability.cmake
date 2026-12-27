@@ -196,6 +196,13 @@ foreach(kind fixed free kink)
         PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 endforeach()
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
+# Elements packed at a steep edge against a fine uniform mesh (docs/spline-fourier-map.md#packed-elements)
+add_executable(test_packed_elements test/test_packed_elements.f90)
+target_link_libraries(test_packed_elements PRIVATE milca_ideal_vmec)
+add_test(NAME packed_elements COMMAND test_packed_elements)
+set_tests_properties(packed_elements PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(packed_elements fast CLASSES mhd TARGETS test_packed_elements)
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
 add_executable(island_widths app/island_widths.f90)

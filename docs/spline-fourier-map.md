@@ -158,11 +158,24 @@ Against the lowest $W$ found: 48 elements for the tokamak, (12, 10) modes for W7
 
 - In mild shapes (rotating ellipse, circular tokamak) it gains nothing, so it is off by default. A [displaced core](../benchmarks/helical-core/README.md) is not resolved with $\lambda_0=0$ and needs $n=12$.
 - Many elements also give $\lambda_0$ the roughness of the truncation, which a coarser or differently placed mesh cannot follow. In a tokamak with three sheets, two or three elements in the regions between them, $n=9$ raises $W$ by 9e-7 and makes stable directions unstable, $n=2$ gives the lowest $W$ in a third of the time.
+- $n$ between 4 and 12, with $1/n$ no shorter than the longest element of the fine mesh, which otherwise cannot follow $\lambda_0$.
 - With `angle_elements` $=$ `radial_elements` the state is the free minimum, which agrees with GVEC to $10^{-10}$ in $W$ on seven public decks.
 - The coarse solve needs the full `tolerance`. At a relative gradient of 1e-4 it leaves $\lambda_0$ rough, and the force error of the rotating ellipse is 1.7 instead of 0.02.
 - With sheets the coarse solve ignores them, so $\lambda_0$ is smooth and only the harmonic part jumps.
 - Freeing $\lambda$ on the solved map of the displaced core lowers $W$ by 1e-8 of it.
 - Worse choices of $\lambda_0$: its free minimum at fixed $R$, $Z$, repeated, creeps along the valley. The relabelling of least $\int|\nabla X|^2$ costs more energy at (8, 4) modes than the displacement of the core gains. A Dirichlet term on $\lambda$ in the coarse solve raises the force error.
+
+<a id="packed-elements"></a>
+**Packed elements.** `radial_breaks` $=0,x_1,\dots,x_K=1$ places the elements at a steep layer. They are uniform in the label $u$ with
+
+$$\rho(u)\ \text{linear between}\ \rho(k/K)=x_k , \tag{17b}$$
+
+so $x=(0,1)$ is the uniform mesh, and sheets keep their place. Two conditions hold in a layer of width $w$ in $\rho$:
+
+- About ten elements in $w$. For the edge of a tokamak with $w=0.16$ the mean radial force error is 0.3, 0.1 and 0.015 of the largest pressure gradient with 3, 6 and 13 elements in $w$.
+- The output holds $4/h+1$ surfaces uniform in $s$, $h$ the smallest element, and at least 401. With $w=0.045$, 60 elements and $h=0.0017$ the cubic splines through 401 surfaces leave an error of 0.15, those through 2355 leave 0.006.
+
+With 12 elements the packing (0, 0.3, 0.6, 0.8, 0.88, 0.94, 1) lowers the force error of a pressure $1-s/2-s^{12}/2$ from 0.24 to 0.026 and the distance of the surfaces from the solution with 60 uniform elements from 3.3e-6 m to 3.9e-7 m (`test/test_packed_elements.f90`).
 
 **Newton.** $(H+\delta\,\mathrm{diag}H_{XX})d=-g$, $\delta$ raised on a failed
 Cholesky or a rejected ratio test with the predicted decrease

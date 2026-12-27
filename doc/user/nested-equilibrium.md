@@ -76,7 +76,7 @@ tokamak and a prescribed current, are in
 | `tolerance`, `max_iterations` | free reduced-gradient reduction and Newton limit per level | 1e-8, 200 |
 | `smooth_start` | m, n: fixed boundary only, the smooth state of a plasma unstable within its field period, started from the minimum with these harmonics. The minimum with more harmonics is a displaced state | 0, 0 |
 | `mass_density` | mass density (kg/m^3) of the [lowest ideal mode](#lowest-ideal-mode), fixed boundary only; 0 leaves it out | 0 |
-| `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, for example for [`mhd_stability`](mhd/stability.html) | none |
+| `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, more with short [`radial_breaks`](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md#packed-elements), for example for [`mhd_stability`](mhd/stability.html) | none |
 | `coils_file` | free boundary: MAKEGRID file of coil polylines instead of `mgrid_file` | none |
 | `coil_growth_file` | free boundary with `coils_file` and `prescribe_current`: input of [`mhd_stability`](mhd/stability.html) for an ideal mode with `free = T`; writes its growth rate and the [derivatives in every coil](#growth-rate-and-coils) | none |
 | `displaced_coils(k)` | with `coil_growth_file`: up to 64 MAKEGRID files with the same coils at other places; the equilibrium follows each of them and gives its [growth rate and derivatives](#growth-rate-and-coils) | none |
@@ -84,6 +84,7 @@ tokamak and a prescribed current, are in
 | `symmetry_surfaces(k)` | free boundary with `coils_file` and `prescribe_current`: surfaces s on which the deviation from the quasi-symmetry `helicity` is taken; writes it and its [derivatives in every coil](#growth-rate-and-coils) | none |
 | `error_band` | estimated error of the results from two more resolutions, see [Error bands](#error-bands) | `.true.` |
 | `angle_elements` | start from a solve with a free poloidal angle on so many elements and keep its [angle](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md#reference-angle). 4 suits most shapes, elongated sections gain up to 12, a [displaced core](https://github.com/itpplasma/milca/blob/main/benchmarks/helical-core/README.md) needs 12. Not more elements than `radial_elements` puts between two sheets. 0 leaves it out | 0 |
+| `radial_breaks` | up to 513 values of \(\rho=\sqrt s\) from 0 to 1 that share the elements equally, for a [steep layer](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md#packed-elements) such as an edge barrier. Default uniform |
 | `raxis_cc(n)`, `zaxis_cs(n)` | start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
 | `angular_points(2)` | quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1, required with automatic modes | 0, 0 |
 | `prescribe_current` | match the enclosed toroidal current `current(k)` (A, coefficients of s^k) instead of keeping `iota` | false |

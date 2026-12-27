@@ -146,6 +146,8 @@ module milca_spline_fourier_map
         integer :: nregion = 1
         ! elements and halvings towards the interfaces, as given to sf_map_init
         integer :: elements = 0, halvings = 0
+        ! rho at equal shares of the elements (radial_elements)
+        real(dp), allocatable :: packing(:)
         integer, allocatable :: region(:)
         ! modes k: (m, n) with cos/sin(m theta - n nfp phi); (0, 0) first
         integer, allocatable :: m(:), n(:)
@@ -409,8 +411,8 @@ contains
 
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
                            ngauss, status, harmonic, annulus, asymmetric, interfaces, &
-                           halvings, relaxed)
-        !! nelem elements in rho, uniform between the interfaces (type sf_map_t), and each one
+                           halvings, relaxed, packing)
+        !! nelem elements in rho, by default uniform between the interfaces (type sf_map_t), and each one
         !! at an interface shrinks towards it by 2^-halvings (radial_elements); ntheta, nphi <= 0 choose 4 mpol + 1 and
         !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
         type(sf_map_t), intent(out) :: map
@@ -420,6 +422,7 @@ contains
         real(dp), intent(in), optional :: interfaces(:)
         integer, intent(in), optional :: halvings
         logical, intent(in), optional :: relaxed(:) !! per region
+        real(dp), intent(in), optional :: packing(:) !! from 0 to 1, increasing
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp), allocatable :: xg(:), wg(:), dv(:, :)
@@ -440,6 +443,12 @@ contains
         map%elements = nelem
         if (present(halvings) .and. n > 1) map%halvings = halvings
         if (map%halvings < 0) return
+        map%packing = [0.0_dp, 1.0_dp]
+        if (present(packing)) map%packing = packing
+        associate (x => map%packing, last => size(map%packing))
+            if (last < 2) return
+            if (abs(x(1)) > 0 .or. abs(x(last) - 1) > 0 .or. any(x(2:) <= x(:last - 1))) return
+        end associate
         if (n > 1) then
             ! the angle of the regions is fixed by the harmonic lambda only
             if (.not. present(harmonic)) return
@@ -450,7 +459,8 @@ contains
         if (nelem < 2*n - count(map%relaxed)) return
         map%nfp = nfp; map%mpol = mpol; map%ntor = ntor
         map%degree = degree
-        call radial_elements(map%interfaces, map%relaxed, nelem, map%halvings, degree, map%breaks)
+        call radial_elements(map%interfaces, map%relaxed, nelem, map%halvings, degree, &
+            map%packing, map%breaks)
         map%nelem = ubound(map%breaks, 1)
         map%nbasis = map%nelem + degree
         map%ntheta = merge(ntheta, 4*mpol + 1, ntheta > 0)
@@ -549,7 +559,7 @@ contains
         status = SF_OK
     end subroutine
 
-    pure subroutine radial_elements(interfaces, relaxed, nelem, halvings, degree, breaks)
+    pure subroutine radial_elements(interfaces, relaxed, nelem, halvings, degree, packing, breaks)
         !! nelem elements, each region divided evenly, at least in two, and the next element
         !! always given to the region with the longest ones. The element at an interface is
         !! then cut at 2^-1/2, 2^-1, ..., 2^-halvings of its length from it: m iota - n continued
@@ -558,15 +568,19 @@ contains
         !! With elements halved each time the splines of continuity degree - 1 gain one
         !! coefficient per octave, too few for that displacement.
         !! Interfaces appear degree times. A relaxed region is one element.
+        !! All lengths are those of a label u in [0, 1]. Its equal steps are the entries of packing,
+        !! linear between them, so [0, 1] leaves u = rho.
         real(dp), intent(in) :: interfaces(:)
         logical, intent(in) :: relaxed(:)
         integer, intent(in) :: nelem, halvings, degree
+        real(dp), intent(in) :: packing(:)
         real(dp), allocatable, intent(out) :: breaks(:)
         real(dp) :: ends(0:size(interfaces) + 1)
-        real(dp) :: h
+        real(dp) :: h, label(size(packing))
         integer :: parts(size(interfaces) + 1), n, j, e, at
         n = size(parts)
-        ends = [0.0_dp, interfaces, 1.0_dp]
+        label = [(real(j, dp)/(size(packing) - 1), j=0, size(packing) - 1)]
+        ends = [0.0_dp, linear(packing, label, interfaces), 1.0_dp]
         parts = merge(2, 1, n > 1 .and. .not. relaxed)
         do e = sum(parts) + 1, nelem
             j = maxloc((ends(1:) - ends(:n - 1))/parts, 1, mask=.not. relaxed)
@@ -592,8 +606,24 @@ contains
             breaks(at + 1:at + degree) = ends(j)
             at = at + degree
         end do
+        breaks = linear(label, packing, breaks)
+        do j = 1, n - 1
+            ! rounding must not split an interface
+            where (abs(breaks - interfaces(j)) < 1e-13_dp) breaks = interfaces(j)
+        end do
         breaks(ubound(breaks, 1)) = 1
     end subroutine
+
+    pure function linear(x, y, at) result(value)
+        !! Through the points (x, y), x increasing.
+        real(dp), intent(in) :: x(:), y(:), at(:)
+        real(dp) :: value(size(at))
+        integer :: i, k
+        do i = 1, size(at)
+            k = max(1, min(size(x) - 1, count(x <= at(i))))
+            value(i) = y(k) + (y(k + 1) - y(k))*((at(i) - x(k))/(x(k + 1) - x(k)))
+        end do
+    end function linear
 
     pure elemental integer function region_of(map, rho) result(region)
         !! An interface belongs to the region outside it, as the element of sf_map_radial_basis.

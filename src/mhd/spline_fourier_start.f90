@@ -468,7 +468,7 @@ contains
                 from%y(from%nbasis, :, SF_R:SF_Z))) .and. spread(from%m > mpol .or. abs(from%n) > ntor, 2, 2))) return
             call sf_map_init(map, from%nfp, mpol, ntor, elements, from%degree, 0, 0, 0, status, &
                 harmonic=from%harmonic, asymmetric=from%asymmetric, interfaces=from%interfaces, &
-                halvings=halvings, relaxed=from%relaxed)
+                halvings=halvings, relaxed=from%relaxed, packing=from%packing)
         end associate
         if (status /= SF_OK) return
         if (allocated(from%curve)) call sf_map_set_curve(map, from%curve, status)
