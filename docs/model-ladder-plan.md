@@ -155,7 +155,8 @@ that sensitivities and operating-point optimisation use the same residual.
 Ladder check: the 0-D energy against the volume integral of the 1.5-D
 transport solution with the same sources, the radiation terms against the
 radiation rung, the fusion power against the reactivity rung. Scaling laws are
-reported as fits with their database range, never extrapolated silently.
+reported as fits with their database range, never extrapolated silently. Their
+[fit over many devices](scaling-laws.md) runs, with the error for a new device.
 
 ### Reduced profile transport
 

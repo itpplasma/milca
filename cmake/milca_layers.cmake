@@ -5,6 +5,7 @@
 #   L0  milca_core         intervals, ODE, species, sort keys, statistics, laboratory
 #   L1  milca_fem2d        FortFEM slice, triangle bases, CSR/direct solvers, GS options
 #   L1  milca_pairs        Ewald, PME, N-body, pair laws, radial DVR, collision kernels
+#   L1  milca_empirical    models fitted to many devices, error budget of model chains
 #   L2  milca_equilibrium  GS, equilibrium, 3D coils, equilibrated bounds
 #   L2  milca_mhd          MHD, ideal maps, response, vacuum surfaces, nonnested
 #   L2  milca_classical, milca_quantum, milca_continuum
@@ -15,7 +16,7 @@
 # milca_layering test checks the Fortran use graph against that assignment.
 # `milca` is the umbrella INTERFACE target for consumers that want everything.
 
-set(MILCA_LAYER_CLASSES field core fem2d pairs equilibrium mhd classical quantum continuum)
+set(MILCA_LAYER_CLASSES field core empirical fem2d pairs equilibrium mhd classical quantum continuum)
 # Test labels: the layer classes plus apps for application-only tests.
 set(MILCA_TEST_CLASSES ${MILCA_LAYER_CLASSES} apps)
 set(MILCA_LAYER_LIBRARIES)
@@ -26,6 +27,7 @@ endforeach()
 target_link_libraries(milca_field PUBLIC fortnum)
 target_link_libraries(milca_core PUBLIC milca_intervals milca_ode milca_field)
 target_link_libraries(milca_fem2d PUBLIC milca_core)
+target_link_libraries(milca_empirical PUBLIC milca_core fortopt)
 target_link_libraries(milca_pairs PUBLIC milca_core)
 target_link_libraries(milca_equilibrium PUBLIC milca_fem2d)
 target_link_libraries(milca_mhd PUBLIC milca_equilibrium milca_fem2d fortopt)

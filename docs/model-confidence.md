@@ -106,7 +106,7 @@ plasma, which is rarely measured that well. Such a model needs a comparison betw
 | gyrokinetics, stellarators | ? | ? | F2 | C5 | open | W7-X: transport about 10 times neoclassical with gas fuelling, 2 times after pellets [20] |
 | turbulence at the edge | X1 − | D* | F3 | C4 | low | TCV-X21: good at the midplane, poor at the divertor, sources adjusted [29] |
 | Alfvén eigenmodes | X3 | C* | F2 | C2 to C3 | medium | mode structure in DIII-D [30] |
-| confinement scaling of tokamaks | X4 | C | F3 | C0 | medium | IPB98(y,2) against 50 discharges of ASDEX Upgrade: mean error 22 %, integrated modelling 5.8 % [28]. Database, exponents and their uncertainty [31, 43] |
+| confinement scaling of tokamaks | X4 | C | F3 | C0 | medium | IPB98(y,2) against 50 discharges of ASDEX Upgrade: mean error 22 %, integrated modelling 5.8 % [28]. Database, exponents and their uncertainty [31, 43]. [Own fit](scaling-laws.md): 21 % on a device left out |
 | confinement scaling of stellarators | X4 | C | F3 | C0 | medium | scatter 0.09 in log10, 23 %, over five devices, also describes tokamaks in L-mode [44]. ISS04 needs a factor per configuration [45], other fits do not [33] |
 | density limit | X4 | C* | F3 | C0 | medium | similar in all devices [32], predicted better by the collisionality of the edge [46] |
 | surrogates of turbulent fluxes | X2 | C* | F3 | C0 | medium | three JET discharges, limited by the parent model [34] |
@@ -218,7 +218,7 @@ Read in part or in full: F. Abstract only: A.
 40. Will 2014, [10.12942/lrr-2014-4](https://doi.org/10.12942/lrr-2014-4), A
 41. Famaey and McGaugh 2012, [10.12942/lrr-2012-10](https://doi.org/10.12942/lrr-2012-10), A
 42. Planck 2018, [10.1051/0004-6361/201833910](https://doi.org/10.1051/0004-6361/201833910), A
-43. ITPA database 2021, [10.1088/1741-4326/abdb91](https://doi.org/10.1088/1741-4326/abdb91), A
+43. ITPA database 2021, [10.1088/1741-4326/abdb91](https://doi.org/10.1088/1741-4326/abdb91), F
 44. Stroth 1996, [10.1088/0029-5515/36/8/I11](https://doi.org/10.1088/0029-5515/36/8/I11), F
 45. ISS04, 2005, [10.1088/0029-5515/45/12/024](https://doi.org/10.1088/0029-5515/45/12/024), A
 46. density limit 2025, [10.1088/1741-4326/ad90f0](https://doi.org/10.1088/1741-4326/ad90f0), F

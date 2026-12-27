@@ -148,6 +148,8 @@ derivatives in coils, boundary and profiles.
 ### I. Islands and transport
 
 Each result carries the range over the mechanisms it does not resolve. The steps narrow this range where it matters.
+Cases, runs and results are in [plasma-islands](prediction-roadmap.md#repositories), the use in predictions in the
+[prediction roadmap](prediction-roadmap.md).
 
 | Step | Content | Gate |
 |---|---|---|
@@ -162,7 +164,7 @@ Each result carries the range over the mechanisms it does not resolve. The steps
 ## Division of work with TIAGO
 
 [TIAGO](https://github.com/itpplasma/tiago) infers plasma states from diagnostic signals. MILCA computes the states and their
-derivatives and contains no sensor model, calibration, likelihood, prior or posterior.
+derivatives and contains no sensor model, no calibration and no posterior of a discharge.
 
 | Part | TIAGO at 8ff4d42 | MILCA | Work |
 |---|---|---|---|

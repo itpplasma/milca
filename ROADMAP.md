@@ -23,7 +23,9 @@ features or raw runtime alone. Keep the group's human effort on physics.
 
 ## Current work (ordered by priority)
 
-The order of all magnetohydrodynamic work is in the [MHD roadmap](docs/mhd-roadmap.md).
+The order of all magnetohydrodynamic work, with islands and transport, is in the [MHD roadmap](docs/mhd-roadmap.md). The
+order of empirical models and of predictions with their error is in the [prediction roadmap](docs/prediction-roadmap.md),
+which also divides the work between MILCA, TIAGO and the project repositories.
 
 The order follows what open-source codes already provide, after the P0 gates:
 

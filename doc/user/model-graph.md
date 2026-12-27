@@ -61,6 +61,7 @@ flowchart TB
     GFL["self-gravitating fluids with cooling"]
     RPT["reduced profile transport: 1.5D,<br/>critical gradient, stiff models"]
     SUR["surrogates: neural networks and tables<br/>trained on the rungs above"]
+    EMP["regressions over many devices: scaling laws<br/>with similarity constraint, profiles"]
     AN["analytic equilibria and limits: Solov'ev, Shafranov shift,<br/>Troyon, Greenwald, Mercier, Suydam"]
     CIR["circuit and filament models:<br/>plasma current, vertical stability"]
     ZD["0-D balance: power and particles, confinement<br/>scaling, Lawson, POPCON, systems model"]
@@ -135,6 +136,8 @@ flowchart TB
     EQ2 --> CIR
     RPT --> ZD
     CIR --> ZD
+    EMP -.-> ZD
+    EMP -.-> RPT
     AN --> ZD
     FK --> TEQ
     QF --> TEQ
@@ -146,7 +149,7 @@ flowchart TB
     TEQ --> TRIV
 
     class QCD,QED,NUC,GR,PN,COLL,LIN high
-    class QGP,MOND,GK,NEO,GF,MF,MHD,EQ2,TR,RPT,SUR,AN,ZD medium
+    class QGP,MOND,GK,NEO,GF,MF,MHD,EQ2,TR,RPT,SUR,EMP,AN,ZD medium
     class BA,EQ3,EDGE low
 ```
 
@@ -178,6 +181,7 @@ alternative field equation to a model instead of deriving it.
 | 3D equilibria | [spline-Fourier map](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md), [non-nested](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-nonnested.md), [Taylor](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-beltrami.md) |
 | edge | [edge physics](https://github.com/itpplasma/milca/blob/main/docs/edge-physics.md) |
 | reacting plasmas, radiation | [reacting](https://github.com/itpplasma/milca/blob/main/docs/reacting-partially-ionized.md), [radiation](https://github.com/itpplasma/milca/blob/main/docs/radiation.md) |
+| scaling laws, regressions over many devices | [scaling laws](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md), [prediction roadmap](https://github.com/itpplasma/milca/blob/main/docs/prediction-roadmap.md) |
 | macro transport | [transport and multiscale](https://github.com/itpplasma/milca/blob/main/docs/transport-multiscale.md) |
 | QED in a box, QED kinetics, radiation collisions | [QED and radiation](https://github.com/itpplasma/milca/blob/main/docs/qed-radiation.md) |
 | nuclear reactions | [nuclear reactions](https://github.com/itpplasma/milca/blob/main/docs/nuclear-reactions.md), [pp fusion](https://github.com/itpplasma/milca/blob/main/docs/pp-fusion.md) |
