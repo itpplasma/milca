@@ -91,6 +91,7 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/tear
 | `tolerance` | relative error of one time step | 1e-2 |
 | `rotation` | coefficients in s of the angular frequency \(d\Phi/d\psi\) in rad/s, \(\Phi\) the electric potential, \(\psi\) the toroidal flux over \(2\pi\). A torque holds it. It and its derivative have to vanish at the edge | 0 |
 | `error_field` | normal field in T at the edge with poloidal mode number `q` and n = 1 at the end of the run. It grows linearly from 0 | 0 |
+| `field_file` | text file of the magnetic field at the last output of a tokamak, for [field lines and islands](https://github.com/itpplasma/milca/blob/main/benchmarks/island-width/torus.py) | none |
 | `eigenvalues`, `near` | number of modes of the final state to print, those nearest to the growth rate `near` in 1/s | 0, 0 |
 
 It prints the energy of the poloidal field in each toroidal harmonic, the phase of n = 1 and the number of time steps.
