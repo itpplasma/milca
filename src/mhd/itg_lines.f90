@@ -11,45 +11,41 @@ module milca_itg_lines
     use milca_profile_geometry, only: profile_geometry_t
     implicit none
     private
-    public :: itg_line, itg_faces
+    public :: field_line, itg_line, itg_faces
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: strength = 0.857_dp, slope_q = 0.756_dp
     real(dp), parameter :: threshold = 0.277_dp, slope_s = 1.697_dp
 contains
-    subroutine itg_line(eq, rho, theta0, zeta0, minor, reference, length, n, fq, fs, gx, status)
-        !! Averages over n points in equal steps of the arc length on a line of the given length in
-        !! units of minor, centred at the angles theta0 and zeta0:
-        !!   f_q = <(H(-b x kappa.grad y) + 0.2) |grad x|^3 B_r/B>,
-        !!   f_s = <(H(-b x grad B.grad y) + 0.4) |grad x| (B_r/B)^(1/2)>,
-        !!   gx = <|grad x|/B>/<1/B>,
-        !! x = minor rho, H = 1 where the drift is destabilising. reference: B_r in units of eq.
+    subroutine field_line(eq, rho, theta0, zeta0, minor, reference, step, line, status)
+        !! Fields at points in equal steps of the arc length [minor] on a line centred at the angles
+        !! theta0 and zeta0 with x = minor rho and B = B_r grad y x grad x, grad y without the
+        !! secular part at the centre. line(:, i) = B/B_r, |grad x|^2, |grad y|^2,
+        !! grad x.grad y, the drifts minor (b x kappa).k and minor (b x grad B).k/B times B_r/B for
+        !! k = grad y, positive where they destabilise, and both for k = grad x. reference: B_r in
+        !! units of eq
         class(flux_equilibrium_t), intent(in) :: eq
-        real(dp), intent(in) :: rho, theta0, zeta0, minor, reference, length
-        integer, intent(in) :: n
-        real(dp), intent(out) :: fq, fs, gx
+        real(dp), intent(in) :: rho, theta0, zeta0, minor, reference, step
+        real(dp), intent(out) :: line(:, :)
         integer, intent(out) :: status
         type(flux_point_t) :: e
-        real(dp) :: alpha, step, s, k1, k2, k3, k4, grad, curvature, drift, b, weight
-        integer :: i, side
-        fq = 0; fs = 0; gx = 0; weight = 0
+        real(dp) :: alpha, s, k1, k2, k3, k4, now(8)
+        integer :: i, side, n
+        n = size(line, 2)
+        status = 0
         call eq%evaluate(rho, theta0, zeta0, e)
         alpha = theta0 + e%lam0(1) - e%iota*zeta0
-        step = length*minor/n
         do side = -1, 1, 2
             s = 0
+            if (mod(n, 2) == 1) call point(s, k1)
+            if (mod(n, 2) == 1) line(:, (n + 1)/2) = now
             do i = 1, n/2
-                ! Midpoints of the steps: half a step to the first one
-                call advance(merge(0.5_dp, 1.0_dp, i == 1)*side*step)
+                ! An even number of points lies half a step off the centre
+                call advance(merge(0.5_dp, 1.0_dp, i == 1 .and. mod(n, 2) == 0)*side*step*minor)
+                if (status == 0) call point(s, k1)
                 if (status /= 0) return
-                call point(s, k1)
-                if (status /= 0) return
-                fq = fq + (merge(1.2_dp, 0.2_dp, curvature > 0)*grad**3/b)/n
-                fs = fs + (merge(1.4_dp, 0.4_dp, drift > 0)*grad/sqrt(b))/n
-                gx = gx + grad/b
-                weight = weight + 1/b
+                line(:, merge(n/2 + 1 - i, (n + 1)/2 + i, side == -1)) = now
             end do
         end do
-        gx = gx/weight
     contains
         subroutine advance(h)
             real(dp), intent(in) :: h
@@ -61,25 +57,55 @@ contains
         end subroutine advance
 
         subroutine point(at, slope)
-            !! Drifts, |grad x| and B/B_r at zeta0 + at, slope = d zeta/dl
+            !! now at zeta0 + at, slope = d zeta/dl
             real(dp), intent(in) :: at
             real(dp), intent(out) :: slope
-            real(dp) :: angle, bz, bb, wave2, geodesic(2), normal(3)
+            real(dp) :: angle, bz, bb, wave2, geodesic(2), radial(3), sense
             call line_geometry(eq, rho, alpha, zeta0, at, 0.0_dp, e, angle, bz, bb, wave2, &
-                geodesic, status)
+                geodesic, status, radial)
             slope = 1
             if (status /= 0) return
             slope = abs(bz)/sqrt(bb)
+            ! kappa.grad psi < 0 destabilises. Without pressure the second value is that of
+            ! grad(B^2/2) alone
+            sense = -sign(1.0_dp, e%psi1)
+            associate (y => minor*rho)
+                now = [sqrt(bb)/reference, minor**2*radial_square(e), y**2*wave2, &
+                    minor*y*sense*radial(1), sense*minor*y*reference*geodesic/bb, &
+                    minor**2*reference*radial(2:3)/bb]
+            end associate
+        end subroutine point
+
+        pure real(dp) function radial_square(e)
+            !! |grad rho|^2
+            type(flux_point_t), intent(in) :: e
+            real(dp) :: normal(3)
             associate (a => e%xu(:, 2), c => e%xu(:, 3))
                 normal = [a(2)*c(3) - a(3)*c(2), a(3)*c(1) - a(1)*c(3), a(1)*c(2) - a(2)*c(1)]
             end associate
-            grad = minor*norm2(normal)/abs(dot_product(e%xu(:, 1), normal))
-            b = sqrt(bb)/reference
-            ! kappa.grad psi < 0 destabilises. Without pressure the second value is that of
-            ! grad(B^2/2) alone
-            curvature = -sign(1.0_dp, e%psi1)*geodesic(1)
-            drift = -sign(1.0_dp, e%psi1)*geodesic(2)
-        end subroutine point
+            radial_square = sum(normal**2)/dot_product(e%xu(:, 1), normal)**2
+        end function radial_square
+    end subroutine field_line
+
+    subroutine itg_line(eq, rho, theta0, zeta0, minor, reference, length, n, fq, fs, gx, status)
+        !! Averages over n points on a line of the given length in units of minor:
+        !!   f_q = <(H(curvature) + 0.2) |grad x|^3 B_r/B>,
+        !!   f_s = <(H(grad B) + 0.4) |grad x| (B_r/B)^(1/2)>,
+        !!   gx = <|grad x|/B>/<1/B>, H = 1 where the drift is destabilising.
+        class(flux_equilibrium_t), intent(in) :: eq
+        real(dp), intent(in) :: rho, theta0, zeta0, minor, reference, length
+        integer, intent(in) :: n
+        real(dp), intent(out) :: fq, fs, gx
+        integer, intent(out) :: status
+        real(dp) :: line(8, n)
+        fq = 0; fs = 0; gx = 0
+        call field_line(eq, rho, theta0, zeta0, minor, reference, length/n, line, status)
+        if (status /= 0) return
+        associate (b => line(1, :), grad => sqrt(line(2, :)))
+            fq = sum(merge(1.2_dp, 0.2_dp, line(5, :) > 0)*grad**3/b)/n
+            fs = sum(merge(1.4_dp, 0.4_dp, line(6, :) > 0)*grad/sqrt(b))/n
+            gx = sum(grad/b)/sum(1/b)
+        end associate
     end subroutine itg_line
 
     subroutine itg_faces(eq, nfp, unit, g, status)

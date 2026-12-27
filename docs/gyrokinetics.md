@@ -319,6 +319,11 @@ On the 193-point Cyclone tube above at `n_v = 96`, `n_mu = 48` the leading
 eigenvalue is `0.216532 + 0.125235 i`, equal to the initial-value result in
 all six digits, in 3 min on 28 cores of an M3 Ultra.
 
+**Local tokamak equilibrium.** [gk_miller.f90](../src/continuum/gk_miller.f90) gives the field line of a flux surface with elongation, triangularity and
+shift, `R = R0(r) + r cos(theta + asin(delta) sin theta)`, `Z = kappa r sin theta`, without pressure gradient in the equilibrium. The shear of the field line
+follows from the Grad-Shafranov equation on the surface. Test `gk_miller`: all fields of the circular Cyclone case agree with GX to 5e-5.
+[itg_lines.f90](../src/mhd/itg_lines.f90) gives the same fields for any nested equilibrium.
+
 **Integral equation on the line.** [gk_line.f90](../src/continuum/gk_line.f90) gives growth rates, mode structures and quasilinear fluxes of any
 number of kinetic species, electrons and trace impurities included. Species `s` has the charge `Z`, density `n` over `n_e`, temperature `T` and mass `m` over the reference.
 Its nonadiabatic response `H` at energy `E`, over `T_s`, and pitch `lambda = v_perp^2/(v^2 B)` obeys
@@ -330,8 +335,9 @@ omega_T = -k_y [f + t (E - 3/2)],   f = -a dln n/dx,   t = -a dln T/dx,         
 sum_s Z n (Z/T phi - int J0 H F_M d^3v) = 0.                                          (I4)
 ```
 
-`c` and `g` are the curvature and grad-B drifts per `k_y`, `C` scatters the orbit average `<H>` of trapped particles in pitch. Dropped: magnetic
-fluctuations (`beta -> 0`), collisions of passing particles, energy scattering.
+`c` and `g` are the curvature and grad-B drifts per `k_y`, `C` scatters averages `<H>` in pitch. The line is cut into parts of about one turn. An average
+covers one pitch cell on one part, for trapped particles in both directions, for passing ones in one. Dropped: magnetic fluctuations (`beta -> 0`), energy
+scattering, momentum conservation of collisions.
 
 - `E` and `lambda` are constant along an orbit, so (I1) has no mirror force and is solved by an integrating factor. With `u = |v_par|` and
   `a = i (omega_d - omega) dl/u` over a step, `J0 phi` linear in time,
@@ -345,6 +351,8 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 - A cell of `lambda` holds the exact share of the Maxwellian, the difference of `xi` between its edges, also at the turning points.
 - (I4) becomes `M(omega) phi = 0`, a matrix of the size of the line. Two-sided inverse iteration with the exact `M'` finds a root in 4 to 7 steps.
   A contour integral gives start values for all roots in a region.
+- An electron that leaves the trapped region keeps its `H` over several turns, since a transit is short against `1/omega`, and returns to a well.
+  With `H = 0` for passing particles in `C` the growth rate at `nu = 0.1` was 12 % too low.
 - The flux of each species splits into the parts of `omega Z/T`, `f` and `t`: convection, diffusion and thermodiffusion.
 
 | Test `gk_line` | Reference | Deviation |
@@ -365,6 +373,18 @@ Cyclone case of GX with `m_i/m_e = 3704`, 3 turns, 16 + 8 pitch cells, 12 energi
 | omega GX | 0.135 | 0.236 | 0.352 | 0.468 | 0.574 |
 | omega MILCA | 0.118 | 0.222 | 0.341 | 0.459 | 0.567 |
 
+Against [CGYRO](https://zenodo.org/records/14505760) (43 cases, `k_y rho` = 0.03 to 1, growth rates above 0.05, Sugama collisions), with
+[gk_miller.f90](../src/continuum/gk_miller.f90), 3 turns, 14 + 6 pitch cells, 10 energies:
+
+| Cases | mean ratio of growth rates | `(omega - omega_CGYRO)/k_y` |
+|---|---|---|
+| 33 cases, `nu = 0.1`: gradients, shear, `T_i/T_e`, `q`, elongation, shift, radius, isotopes | 0.96 to 1.04 | -0.12 to 0.01 |
+| 8 cases, `nu = 0.01` and `0.05` | 1.01 to 1.06 | -0.08 to 0.01 |
+| `nu = 1`, `a/L_n = 1` | 0.98 | -0.02 |
+| `nu = 1`, `a/L_n = 3` | 1.24 | -0.09 |
+
+- The last case is trapped-electron driven and collisional. The dropped parts of the collision operator act there most.
+- The number of points should be the same on each turn. Otherwise the maxima of `B` are sampled unequally and wells merge.
 - The frequency differs from GX by 1 to 6 %, by 12 % at 0.2. The cause is open.
 - 7 turns, twice the points, twice the pitch cells or 20 energies change gamma by up to 1.5 % for `k_y rho` up to 0.6.
 - A root takes 0.04 s with Boltzmann and 0.1 s with kinetic electrons on one thread. An upwind grid along the line for the same orbits took 5 to 10 s,

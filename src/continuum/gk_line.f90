@@ -12,7 +12,8 @@ module milca_gk_line
     !! step, and closed at the turning points of a well. (2) is then M(omega) phi = 0.
     !! A pitch cell lambda_- .. lambda_+ holds the share xi_- - xi_+ of the Maxwellian and moves
     !! at xi = (lambda_+ - lambda_-) B/(2 share), which conserves particles. Collisions scatter
-    !! the orbit average <H> of trapped particles in lambda, H = 0 at the trapping boundary.
+    !! averages <H> in lambda over one part of the line, for passing particles over one direction and
+    !! for trapped ones over both. Without passing cells H = 0 at the trapping boundary.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_lapack_lu, only: fortnum_zgetrf, fortnum_zgetrs
     use fortnum_lapack_ggev, only: fortnum_zggev
@@ -35,23 +36,36 @@ module milca_gk_line
         real(dp), allocatable :: bmag(:), wave2(:), curvature(:), gradb(:)
         integer :: nz = 0, cells = 0, trapped = 0 !! trapped cells come first
         integer, allocatable :: first(:), last(:)
-        real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :), mass(:) !! (z, cell)
-        real(dp), allocatable :: pitch(:, :) !! d_xi (1 - xi^2) d_xi/2 between orbit averages
+        integer, allocatable :: part(:), offset(:, :) !! part of a point, (direction, cell)
+        real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :) !! (z, cell)
+        !> d_xi (1 - xi^2) d_xi/2 between averages, in the order of average_index, and their weights
+        real(dp), allocatable :: pitch(:, :), mass(:)
         real(dp), allocatable :: energy(:), weight(:)
     end type gk_line_t
 contains
-    subroutine gk_line_setup(t, trapped, passing, energies)
-        !! Orbits for the fields of t: numbers of trapped and passing pitch cells and of energies
+    pure integer function average_index(t, cell, side, z) result(i)
+        !! Average that a particle of a cell and direction at point z belongs to
+        type(gk_line_t), intent(in) :: t
+        integer, intent(in) :: cell, side, z
+        i = t%offset(side, cell) + t%part(z)
+    end function average_index
+
+    subroutine gk_line_setup(t, trapped, passing, energies, parts)
+        !! Orbits for the fields of t: numbers of trapped and passing pitch cells, of energies and
+        !! of parts of the line, about one per turn (default 1)
         type(gk_line_t), intent(inout) :: t
         integer, intent(in) :: trapped, passing, energies
-        real(dp) :: bmax, lo, hi, step
-        real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :), mass(:), conduct(:)
-        integer, allocatable :: first(:), last(:), below(:)
-        integer :: before(size(t%bmag)), well(size(t%bmag)), z, j, k, most, cells
+        integer, intent(in), optional :: parts
+        real(dp) :: bmax, lo, hi, step, edge
+        real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :), bound(:, :)
+        integer, allocatable :: first(:), last(:), below(:, :)
+        integer :: before(size(t%bmag)), z, j, k, a, b, side, most, cells
         t%nz = size(t%bmag)
         bmax = maxval(t%bmag)
+        t%part = [(1, z=1, t%nz)]
+        if (present(parts)) t%part = [(1 + (z - 1)*parts/t%nz, z=1, t%nz)]
         most = t%nz*trapped + passing
-        allocate (first(most), last(most), below(most), mass(most), conduct(most))
+        allocate (first(most), last(most), bound(2, most), below(t%nz, most))
         allocate (share(t%nz, most), speed(t%nz, most), xi2(t%nz, most), source=0.0_dp)
         cells = 0
         before = 0
@@ -59,23 +73,19 @@ contains
             step = (1/minval(t%bmag) - 1/bmax)/trapped
             lo = 1/bmax + (j - 1)*step
             hi = lo + step
-            well = 0
             z = 1
             do while (z <= t%nz)
                 if (lo*t%bmag(z) < 1) then
                     call add_cell(z)
-                    well(first(cells):last(cells)) = cells
-                    ! Diffusion through lambda_-, the edge of this cell and part of the well below
-                    associate (b => t%bmag(first(cells):last(cells)))
-                        conduct(cells) = lo*sum(sqrt(max(0.0_dp, 1 - lo*b))/b) &
-                            /(step*merge(1.0_dp, 0.5_dp, j > 1))
-                    end associate
-                    below(cells) = maxval(before(first(cells):last(cells)))
+                    below(:, cells) = before
                     z = last(cells)
                 end if
                 z = z + 1
             end do
-            before = well
+            before = 0
+            do k = 1, cells
+                if (bound(1, k) >= lo) before(first(k):last(k)) = k
+            end do
         end do
         t%trapped = cells
         do j = 1, passing
@@ -85,17 +95,54 @@ contains
             call add_cell(1)
         end do
         t%cells = cells
-        t%first = first(:cells); t%last = last(:cells); t%mass = mass(:cells)
+        t%first = first(:cells); t%last = last(:cells)
         t%share = share(:, :cells); t%speed = speed(:, :cells); t%xi2 = xi2(:, :cells)
-        if (allocated(t%pitch)) deallocate (t%pitch, t%energy, t%weight)
-        allocate (t%pitch(t%trapped, t%trapped), source=0.0_dp)
-        do k = 1, t%trapped
-            t%pitch(k, k) = t%pitch(k, k) - conduct(k)/mass(k)
-            j = below(k)
-            if (j == 0) cycle
-            t%pitch(k, j) = conduct(k)/mass(k)
-            t%pitch(j, k) = conduct(k)/mass(j)
-            t%pitch(j, j) = t%pitch(j, j) - conduct(k)/mass(j)
+        if (allocated(t%pitch)) deallocate (t%pitch, t%mass, t%energy, t%weight)
+        if (allocated(t%offset)) deallocate (t%offset)
+        allocate (t%offset(2, cells))
+        k = 0
+        do j = 1, cells
+            do side = 1, 2
+                t%offset(side, j) = k + 1 - t%part(first(j))
+                if (side == 2 .or. j > t%trapped) k = k + t%part(last(j)) - t%part(first(j)) + 1
+            end do
+        end do
+        allocate (t%pitch(k, k), t%mass(k), source=0.0_dp)
+        do k = 1, cells
+            do side = 1, 2
+                do z = first(k), last(k)
+                    a = average_index(t, k, side, z)
+                    t%mass(a) = t%mass(a) + share(z, k)/t%bmag(z)/2
+                end do
+            end do
+        end do
+        ! Diffusion through the edge between neighbours, trapped cells towards smaller lambda and
+        ! passing ones towards larger
+        do k = 1, cells
+            do z = first(k), last(k)
+                if (k <= t%trapped) then
+                    j = below(z, k)
+                    if (j == 0 .and. passing > 0) j = t%trapped + 1
+                    edge = bound(1, k)
+                else
+                    j = k - 1
+                    if (k == t%trapped + 1) cycle
+                    edge = bound(2, k)
+                end if
+                step = (bound(2, k) - bound(1, k))/2
+                if (j > 0) step = step + (bound(2, j) - bound(1, j))/2
+                do side = 1, 2
+                    associate (c => edge*sqrt(max(0.0_dp, 1 - edge*t%bmag(z)))/t%bmag(z)/step/2)
+                        a = average_index(t, k, side, z)
+                        t%pitch(a, a) = t%pitch(a, a) - c/t%mass(a)
+                        if (j == 0) cycle
+                        b = average_index(t, j, side, z)
+                        t%pitch(a, b) = t%pitch(a, b) + c/t%mass(a)
+                        t%pitch(b, a) = t%pitch(b, a) + c/t%mass(b)
+                        t%pitch(b, b) = t%pitch(b, b) - c/t%mass(b)
+                    end associate
+                end do
+            end do
         end do
         allocate (t%energy(energies), t%weight(energies))
         call gauss_gen_laguerre(energies, 0.5_dp, t%energy, t%weight)
@@ -107,6 +154,7 @@ contains
             integer :: i
             cells = cells + 1
             first(cells) = start
+            bound(:, cells) = [lo, hi]
             do i = start, t%nz
                 a = sqrt(max(0.0_dp, 1 - lo*t%bmag(i)))
                 b = sqrt(max(0.0_dp, 1 - hi*t%bmag(i)))
@@ -116,7 +164,6 @@ contains
                 speed(i, cells) = (hi - lo)*t%bmag(i)/(2*(a - b))
                 xi2(i, cells) = (a**2 + a*b + b**2)/3
             end do
-            mass(cells) = sum(share(:, cells)/t%bmag)
         end subroutine add_cell
     end subroutine gk_line_setup
 
@@ -152,18 +199,19 @@ contains
     subroutine orbit(t, s, k, e, ky, omega, h, dh, unit, dunit, gyro, phi)
         !! H of (1) on cell k at energy e without collisions, and its derivative in omega. The
         !! columns are the points of the cell where phi = 1, or the terms omega Z/T, f and t of the
-        !! source for a given phi. unit: response to a source 1.
+        !! source for a given phi. unit: response to a source 1 in the average of its last index.
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
         integer, intent(in) :: k, e
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: omega
         complex(dp), intent(out) :: h(:, :, :), dh(:, :, :) !! (column, point, direction)
-        complex(dp), intent(out) :: unit(:, :), dunit(:, :) !! (point, direction)
+        complex(dp), intent(out) :: unit(:, :, :), dunit(:, :, :) !! (point, direction, part)
         real(dp), intent(out) :: gyro(:) !! J0
         complex(dp), intent(in), optional :: phi(:)
         complex(dp), dimension(size(gyro) + 1) :: a, decay, start, finish, d_decay, d_start, d_finish
-        complex(dp) :: source(3), dsource(3), run(size(h, 1) + 1), drun(size(h, 1) + 1)
+        complex(dp) :: source(3), dsource(3), run(size(h, 1) + size(unit, 3)), &
+            drun(size(h, 1) + size(unit, 3))
         complex(dp) :: total, dtotal, close
         real(dp) :: time(size(gyro) + 1), drift(size(gyro)), u
         integer :: n, m, i, from, to, z, side, lap, laps
@@ -209,8 +257,6 @@ contains
                     else
                         drun = decay(z)*drun - (0, 1)*time(z)*d_decay(z)*run
                         run = decay(z)*run
-                        run(m + 1) = run(m + 1) + time(z)*(start(z) + finish(z))
-                        drun(m + 1) = drun(m + 1) - (0, 1)*time(z)**2*(d_start(z) + d_finish(z))
                         call add(from, time(z)*start(z), -(0, 1)*time(z)**2*d_start(z))
                         call add(to, time(z)*finish(z), -(0, 1)*time(z)**2*d_finish(z))
                         if (lap == 1) then
@@ -220,7 +266,7 @@ contains
                     end if
                     if (lap < laps) cycle
                     h(:, to, side) = run(:m); dh(:, to, side) = drun(:m)
-                    unit(to, side) = run(m + 1); dunit(to, side) = drun(m + 1)
+                    unit(to, side, :) = run(m + 1:); dunit(to, side, :) = drun(m + 1:)
                 end do
             end do
             if (lap == laps) exit
@@ -233,6 +279,10 @@ contains
             integer, intent(in) :: i
             complex(dp), intent(in) :: x, dx
             complex(dp) :: field
+            integer :: part
+            part = m + 1 + t%part(t%first(k) - 1 + i) - t%part(t%first(k))
+            run(part) = run(part) + x
+            drun(part) = drun(part) + dx
             field = gyro(i)
             if (present(phi)) then
                 field = field*phi(t%first(k) - 1 + i)
@@ -256,24 +306,25 @@ contains
         complex(dp), intent(in), optional :: phi(:)
         complex(dp), allocatable :: h(:, :, :), dh(:, :, :), closure(:, :), dclosure(:, :)
         complex(dp), allocatable :: mean(:, :), dmean(:, :), back(:, :), dback(:, :)
-        complex(dp), allocatable :: unit(:, :), dunit(:, :), x(:), dx(:)
+        complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :), x(:), dx(:)
         real(dp) :: gyro(t%nz), w, v, rate, per_orbit
         integer, allocatable :: pivot(:)
-        integer :: e, k, i, n, m, nt, z, at, to, info
+        integer :: e, k, i, j, n, m, nt, z, at, to, info, side, parts, own
         density = 0; slope = 0; heat = 0
         m = size(density, 1)
-        nt = merge(t%trapped, 0, s%nu > 0)
+        nt = merge(size(t%mass), 0, s%nu > 0)
         allocate (closure(nt, nt), dclosure(nt, nt), pivot(nt), mean(nt, m), dmean(nt, m), &
             back(t%nz, nt), dback(t%nz, nt))
         do e = 1, size(t%energy)
             v = sqrt(t%energy(e))
             rate = s%nu/v**3*(s%zeff + (1 - 1/(2*v**2))*erf(v) + exp(-v**2)/(v*sqrt(acos(-1.0_dp))))
-            mean = 0; dmean = 0; back = 0; dback = 0
+            mean = 0; dmean = 0; back = 0; dback = 0; closure = 0; dclosure = 0
             do k = 1, t%cells
                 n = t%last(k) - t%first(k) + 1
                 at = merge(1, t%first(k), present(phi)) - 1
                 to = merge(3, n, present(phi))
-                allocate (h(to, n, 2), dh(to, n, 2), unit(n, 2), dunit(n, 2))
+                parts = t%part(t%last(k)) - t%part(t%first(k)) + 1
+                allocate (h(to, n, 2), dh(to, n, 2), unit(n, 2, parts), dunit(n, 2, parts))
                 call orbit(t, s, k, e, ky, omega, h, dh, unit, dunit, gyro(:n), phi)
                 do i = 1, n
                     z = t%first(k) + i - 1
@@ -283,25 +334,33 @@ contains
                     density(at + 1:at + to, z) = density(at + 1:at + to, z) + w*x
                     slope(at + 1:at + to, z) = slope(at + 1:at + to, z) + w*dx
                     heat(at + 1:at + to, z) = heat(at + 1:at + to, z) + w*t%energy(e)*x
-                    if (k > nt) cycle
-                    per_orbit = t%share(z, k)/t%bmag(z)/t%mass(k)
-                    mean(k, at + 1:at + to) = mean(k, at + 1:at + to) + per_orbit*x
-                    dmean(k, at + 1:at + to) = dmean(k, at + 1:at + to) + per_orbit*dx
-                    back(z, k) = w*sum(unit(i, :))/2
-                    dback(z, k) = w*sum(dunit(i, :))/2
+                    if (nt == 0) cycle
+                    do side = 1, 2
+                        own = average_index(t, k, side, z)
+                        per_orbit = t%share(z, k)/t%bmag(z)/t%mass(own)/2
+                        mean(own, at + 1:at + to) = mean(own, at + 1:at + to) + per_orbit*h(:, i, side)
+                        dmean(own, at + 1:at + to) = dmean(own, at + 1:at + to) &
+                            + per_orbit*dh(:, i, side)
+                        do j = 1, parts
+                            ! The first average of this cell and direction, then along the line
+                            associate (from => average_index(t, k, side, t%first(k)) + j - 1)
+                                back(z, from) = back(z, from) + w*unit(i, side, j)/2
+                                dback(z, from) = dback(z, from) + w*dunit(i, side, j)/2
+                                closure(own, from) = closure(own, from) + per_orbit*unit(i, side, j)
+                                dclosure(own, from) = dclosure(own, from) + per_orbit*dunit(i, side, j)
+                            end associate
+                        end do
+                    end do
                 end do
-                if (k <= nt) then
-                    associate (per => t%share(t%first(k):t%last(k), k) &
-                        /t%bmag(t%first(k):t%last(k))/t%mass(k)/2)
-                        ! 1 - <unit> C and the derivative of <unit> C
-                        closure(k, :) = -rate*sum(per*sum(unit, 2))*t%pitch(k, :)
-                        closure(k, k) = closure(k, k) + 1
-                        dclosure(k, :) = rate*sum(per*sum(dunit, 2))*t%pitch(k, :)
-                    end associate
-                end if
                 deallocate (h, dh, unit, dunit)
             end do
             if (nt == 0) cycle
+            ! 1 - <unit> C and the derivative of <unit> C
+            closure = -rate*matmul(closure, t%pitch)
+            dclosure = rate*matmul(dclosure, t%pitch)
+            do k = 1, nt
+                closure(k, k) = closure(k, k) + 1
+            end do
             call fortnum_zgetrf(nt, nt, closure, nt, pivot, info)
             call fortnum_zgetrs('N', nt, m, closure, nt, pivot, mean, nt, info)
             dmean = dmean + matmul(dclosure, mean)
