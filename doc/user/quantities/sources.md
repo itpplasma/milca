@@ -26,8 +26,10 @@ flowchart LR
     aspect_ratio["aspect ratio"]:::firm
     volume["plasma volume"]:::firm
     surface_area["plasma surface"]:::firm
-    fuel_fraction["deuterium and tritium density over electron density"]:::fair
-    effective_charge["effective ion charge"]:::fair
+    fuel_fraction["deuterium and tritium density over electron density"]:::firm
+    impurity_electrons["charge density of the impurity over electron density"]:::firm
+    impurity_charge_square["impurity density times squared charge over electron density"]:::firm
+    effective_charge["effective ion charge"]:::firm
     pressure_profile_factor["mean square over squared mean of the pressure"]:::fair
     burn_temperature["ion temperature averaged with the squared pressure"]:::fair
     fusion_reactivity["reactivity of D-T in a Maxwellian plasma"]:::firm
@@ -44,8 +46,11 @@ flowchart LR
     triple_product_required["density times temperature times confinement time needed for the gain Q"]:::fair
     alpha_power_fraction["alpha heating over total heating"]:::firm
     loss_exponent["exponent of the power loss in the stored energy"]:::fair
-    burn_growth["growth rate of a thermal excursion times the confinement time"]:::sand
+    reactivity_exponent["exponent of the temperature in the reactivity"]:::firm
+    alpha_response["relative rise of the alpha heating with the stored energy over total heating"]:::fair
+    burn_stability["rise of the losses over rise of the alpha heating with the stored energy"]:::fair
     fast_ion_speed["speed of the fast ion"]:::firm
+    fast_ion_energy_ratio["birth energy of fast ions over critical energy"]:::firm
     fast_ion_heat_to_ions["share of the fast ion power that heats ions"]:::fair
     fast_ion_pressure["pressure of the slowing down fast ions"]:::sand
     fast_ion_beta["beta of the fast ions"]:::firm
@@ -55,6 +60,7 @@ flowchart LR
     tae_drive["linear drive of the mode by fast ions over its frequency"]:::sand
     tae_mode_number["toroidal number of the most unstable mode"]:::sand
     alpha_confined_fraction["share of the alpha power that stays in the plasma"]:::firm
+    fast_ion_loss_fraction["lost fraction of the fast-ion energy"]:::sand
     bremsstrahlung_power["bremsstrahlung power"]:::firm
     bremsstrahlung_fraction["bremsstrahlung over alpha power"]:::fair
     line_radiation_power["line and recombination power inside the separatrix"]:::sand
@@ -138,12 +144,18 @@ flowchart LR
     elongation -->|"0.743"| surface_area
     major_radius -->|"1"| surface_area
     minor_radius -->|"1"| surface_area
-    impurity_charge["charge number of the impurity"]:::input
-    impurity_charge -->|"0.229"| fuel_fraction
-    effective_charge -->|"-0.429"| fuel_fraction
+    helium_concentration["helium ash density over electron density"]:::input
+    helium_concentration -->|"+"| fuel_fraction
+    impurity_electrons -->|"+"| fuel_fraction
     impurity_concentration["impurity density over electron density"]:::input
-    impurity_concentration -->|"0.375"| effective_charge
-    impurity_charge -->|"0.825"| effective_charge
+    impurity_concentration -->|"1"| impurity_electrons
+    impurity_charge["charge number of the impurity"]:::input
+    impurity_charge -->|"1"| impurity_electrons
+    impurity_concentration -->|"1"| impurity_charge_square
+    impurity_charge -->|"2"| impurity_charge_square
+    fuel_fraction -->|"+"| effective_charge
+    helium_concentration -->|"+"| effective_charge
+    impurity_charge_square -->|"+"| effective_charge
     pressure_peaking["central over volume averaged pressure"]:::input
     pressure_peaking -->|"0.75"| pressure_profile_factor
     ion_temperature -->|"1"| burn_temperature
@@ -181,16 +193,21 @@ flowchart LR
     alpha_energy -->|"-1"| triple_product_required
     fuel_fraction -->|"-2"| triple_product_required
     fusion_gain -->|"0.3333"| triple_product_required
-    fusion_gain -->|"0.333"| alpha_power_fraction
-    alpha_power_fraction -->|"+"| burn_growth
-    loss_exponent -->|"+"| burn_growth
+    alpha_heating_power -->|"1"| alpha_power_fraction
+    heating_power -->|"-1"| alpha_power_fraction
+    burn_temperature -->|"-0.8982"| reactivity_exponent
+    alpha_power_fraction -->|"1"| alpha_response
+    reactivity_exponent -->|"1"| alpha_response
+    loss_exponent -->|"1"| burn_stability
+    alpha_response -->|"-1"| burn_stability
     fast_ion_energy["birth energy of fast ions"]:::input
     fast_ion_energy -->|"0.5"| fast_ion_speed
     fast_ion_mass["fast ion mass number"]:::input
     fast_ion_mass -->|"-0.5"| fast_ion_speed
-    fast_ion_energy -->|"-0.529"| fast_ion_heat_to_ions
+    fast_ion_energy -->|"1"| fast_ion_energy_ratio
     critical_energy["energy at which electrons and ions slow a fast ion equally"]:::input
-    critical_energy -->|"0.529"| fast_ion_heat_to_ions
+    critical_energy -->|"-1"| fast_ion_energy_ratio
+    fast_ion_energy_ratio -->|"-0.7041"| fast_ion_heat_to_ions
     fusion_power_density -->|"1"| fast_ion_pressure
     alpha_energy -->|"1"| fast_ion_pressure
     fusion_energy -->|"-1"| fast_ion_pressure
@@ -204,19 +221,20 @@ flowchart LR
     alfven_speed["Alfven speed"]:::input
     alfven_speed -->|"-1"| alfven_mach
     alfven_speed -->|"1"| tae_frequency
-    safety_factor["safety factor"]:::input
-    safety_factor -->|"-1"| tae_frequency
+    core_safety_factor["safety factor in the inner half of the plasma"]:::input
+    core_safety_factor -->|"-1"| tae_frequency
     major_radius -->|"-1"| tae_frequency
     alfven_speed -->|"1"| tae_frequency
     rotational_transform["rotational transform over 2 pi"]:::input
     rotational_transform -->|"1"| tae_frequency
     major_radius -->|"-1"| tae_frequency
-    safety_factor -->|"2"| tae_drive
+    core_safety_factor -->|"2"| tae_drive
     fast_ion_beta -->|"1"| tae_drive
     minor_radius -->|"1"| tae_mode_number
-    safety_factor -->|"-2"| tae_mode_number
+    core_safety_factor -->|"-2"| tae_mode_number
     fast_ion_gyroradius["gyroradius of fast ions at birth"]:::input
     fast_ion_gyroradius -->|"-1"| tae_mode_number
+    fast_ion_loss_fraction -->|"+"| alpha_confined_fraction
     effective_charge -->|"1"| bremsstrahlung_power
     density -->|"2"| bremsstrahlung_power
     electron_temperature -->|"0.5"| bremsstrahlung_power
@@ -380,12 +398,15 @@ flowchart LR
 | mean square over squared mean of the pressure | \(\langle p^2\rangle/\langle p\rangle^2\) | 1 | \(1.2\) to \(2.4\) | \(1.3\) to \(2.9\) | 20 % | profiles |
 | deuterium and tritium density over electron density | \(f_{DT}\) | 1 | \(0.6\) to \(1\) | \(0.6\) to \(1\) | 20 % | effective charge, helium spectroscopy, neutrons |
 | impurity density over electron density | \(c_I\) | 1 | \(1.00\cdot10^{-6}\) to \(0.05\) | \(1.00\cdot10^{-6}\) to \(0.05\) | 20 % | charge exchange and X-ray spectroscopy |
+| one | \(1\) | 1 | \(1\) | \(1\) | - |  |
+| charge density of the impurity over electron density | \(c_IZ_I\) | 1 | \(1.00\cdot10^{-3}\) to \(0.3\) | \(1.00\cdot10^{-3}\) to \(0.3\) | - |  |
+| impurity density times squared charge over electron density | \(c_IZ_I^2\) | 1 | \(0.01\) to \(3\) | \(0.01\) to \(3\) | - |  |
 | ion temperature averaged with the squared pressure | \(T_b\) | keV | \(5\) to \(30\) | \(5\) to \(25\) | 20 % | neutron spectrum |
 | reactivity of D-T in a Maxwellian plasma | \(\langle\sigma v\rangle\) | m^3 s^-1 | \(1.00\cdot10^{-24}\) to \(9.00\cdot10^{-22}\) | \(1.00\cdot10^{-24}\) to \(7.00\cdot10^{-22}\) | - |  |
 | reactivity over the squared temperature | \(\langle\sigma v\rangle/T^2\) | m^3 s^-1 keV^-2 | \(4.00\cdot10^{-25}\) to \(1.30\cdot10^{-24}\) | \(4.00\cdot10^{-25}\) to \(1.30\cdot10^{-24}\) | - |  |
 | energy of one D-T reaction | \(E_{fus}\) | MeV | \(17.59\) to \(17.59\) | \(17.59\) to \(17.59\) | 1 % | nuclear masses |
 | birth energy of the alpha particle | \(E_\alpha\) | MeV | \(3.5\) to \(3.57\) | \(3.5\) to \(3.57\) | 1 % | spectrometer |
-| fusion power per volume | \(p_{fus}\) | W m^-3 | \(1.00\cdot10^{4}\) to \(1.00\cdot10^{7}\) | \(1.00\cdot10^{4}\) to \(1.00\cdot10^{7}\) | 5 % | neutron cameras |
+| fusion power per volume | \(p_{fus}\) | W m^-3 | \(1\) to \(1.00\cdot10^{8}\) | \(1\) to \(1.00\cdot10^{8}\) | 5 % | neutron cameras |
 | fusion power in alpha particles | \(P_\alpha\) | MW | \(0\) to \(600\) | \(0\) to \(600\) | 5 % | neutron counters |
 | fusion power in neutrons | \(P_n\) | MW | \(0\) to \(2400\) | \(0\) to \(2400\) | 5 % | neutron counters |
 | power that alpha particles deposit in the plasma | \(P_{\alpha,h}\) | MW | \(0\) to \(600\) | \(0\) to \(600\) | factor 2 | electron temperature after the beams are switched off |
@@ -393,11 +414,14 @@ flowchart LR
 | external heating power absorbed by the plasma | \(P_{aux}\) | MW | \(0.5\) to \(150\) | \(0.5\) to \(100\) | 5 % | beam calorimetry, modulation of the power |
 | fusion power over external heating power | \(Q\) | 1 | \(0.01\) to \(50\) | \(0.01\) to \(100\) | 5 % | neutron counters, calorimetry |
 | density times temperature times confinement time needed for the gain Q | \((nT\tau_E)_Q\) | m^-3 keV s | \(1.00\cdot10^{20}\) to \(8.00\cdot10^{21}\) | \(1.00\cdot10^{20}\) to \(8.00\cdot10^{21}\) | - |  |
-| density times energy confinement time | \(n\tau_E\) | m^-3 s | \(1.00\cdot10^{17}\) to \(3.00\cdot10^{20}\) | \(1.00\cdot10^{17}\) to \(4.00\cdot10^{20}\) | 20 % | profiles and power balance |
+| density times energy confinement time | \(n\tau_E\) | m^-3 s | \(1.00\cdot10^{17}\) to \(1.00\cdot10^{21}\) | \(1.00\cdot10^{17}\) to \(1.00\cdot10^{21}\) | 20 % | profiles and power balance |
 | alpha heating over total heating | \(f_h\) | 1 | \(2.00\cdot10^{-3}\) to \(1\) | \(2.00\cdot10^{-3}\) to \(1\) | - |  |
 | exponent of the power loss in the stored energy | \(1/(1-\alpha_P)\) | 1 | \(2\) to \(3.5\) | \(2\) to \(3\) | - |  |
-| growth rate of a thermal excursion times the confinement time | \(\gamma_b\tau_E\) | 1 | - | - | - |  |
+| exponent of the temperature in the reactivity | \(\partial\ln\langle\sigma v\rangle/\partial\ln T\) | 1 | \(0.8\) to \(4\) | \(0.8\) to \(4\) | - |  |
+| relative rise of the alpha heating with the stored energy over total heating | \(f_h\nu\) | 1 | \(2.00\cdot10^{-3}\) to \(4\) | \(2.00\cdot10^{-3}\) to \(4\) | - |  |
+| rise of the losses over rise of the alpha heating with the stored energy | \(S_b\) | 1 | \(0.7\) to \(2000\) | \(0.6\) to \(2000\) | - |  |
 | speed of the fast ion | \(v_f\) | m s^-1 | \(2.00\cdot10^{6}\) to \(1.35\cdot10^{7}\) | \(2.00\cdot10^{6}\) to \(1.35\cdot10^{7}\) | - |  |
+| birth energy of fast ions over critical energy | \(E/E_c\) | 1 | \(0.5\) to \(30\) | \(0.5\) to \(30\) | - |  |
 | share of the fast ion power that heats ions | \(G_i\) | 1 | \(0.1\) to \(0.9\) | \(0.1\) to \(0.9\) | factor 2 | power balance |
 | pressure of the slowing down fast ions | \(p_f\) | Pa | \(50\) to \(2.00\cdot10^{5}\) | \(50\) to \(2.00\cdot10^{5}\) | factor 2 | fast-ion D-alpha light, neutral particle analysers |
 | beta of the fast ions | \(\beta_f\) | 1 | \(1.00\cdot10^{-4}\) to \(0.03\) | \(1.00\cdot10^{-4}\) to \(0.01\) | factor 2 | stored energy minus thermal energy |
@@ -485,8 +509,10 @@ flowchart LR
 | definition of the effective minor radius (stellarator) | \(V= 19.74\,R\,{a}^{2}\) | definition | definition | exact |  | nothing: exact at the stated definition |
 | surface of the elliptic torus (tokamak) | `4 pi^2 R a sqrt((1 + kappa^2)/2)` | definition | derived, common knowledge | 5 % | local power law at elongation 1.7 | nothing: geometry of the actual boundary is known |
 | circular torus of the same volume (stellarator) | \(S= 39.48\,R\,a\) | definition | derived, common knowledge | 20 % | lower bound at given volume, bumpy surfaces are larger | nothing: geometry of the actual boundary is known |
-| dilution by one impurity | `(Z_I - Z_eff)/(Z_I - 1)` | constraint | derived, common knowledge | 20 % | one impurity species, local power law at Z_I = 6 and Z_eff = 1.8 | inputs: several impurities and helium ash, measured effective charge is uncertain by 20 percent |
-| one impurity in hydrogen | `1 + c_I Z_I (Z_I - 1)` | constraint | derived, common knowledge | 20 % | local power law at 2 percent of carbon | inputs: sources and transport of impurities are not predicted |
+| dilution by helium and impurity | \(f_{DT}= 1-2\,c_{He}-c_IZ_I\) | constraint | proven, common knowledge | exact | quasineutrality with fully ionised helium and one impurity species that stands for the mixture | inputs: helium and impurity content of the core |
+| charge density of the impurity | \(c_IZ_I= \,c_I\,Z_z\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| share of the impurity in the effective charge | \(c_IZ_I^2= \,c_I\,{Z_z}^{2}\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| hydrogen, helium and one impurity | \(Z_{eff}= f_{DT}+4\,c_{He}+c_IZ_I^2\) | constraint | proven, common knowledge | exact | fully ionised helium and one impurity species that stands for the mixture | inputs: sources and transport of impurities are not predicted |
 | gain of a peaked pressure | `P^2/(2 P - 1) with the peaking P` | constraint | derived, common knowledge | 20 % | pressure proportional to (1 - rho^2)^(P-1), local power law at peaking 2.5 | theory: profile shape is prescribed, not predicted |
 | temperature where the fusion power arises | \(T_b= 1.45\,T_i\) | definition | derived, common knowledge | 20 % | T = T_0 (1-x)^a, n = n_0 (1-x)^b with x the enclosed share of the volume: T_b/T = (2a+2b+1)/(3a+2b+1) (a+b+1)/(b+1), 1.50 for a = 1, b = 0 and 1.46 for a = 1.2, b = 0.35 | inputs: temperature profile |
 | fit to evaluated cross sections | `Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)` | causal | empirical, [Bosch 1992](https://doi.org/10.1088/0029-5515/32/4/i07) | 5 % | \(T_b\) \(5\) to \(30\), Maxwellian ions. The parabola of the logarithms is within 1 percent of the fit from 5 to 30 keV, the fit holds from 0.2 to 100 keV | inputs: ion temperature |
@@ -508,23 +534,26 @@ flowchart LR
 | density times confinement time | \(n\tau_E= \,n\,\tau_E\) | definition | definition | exact |  | nothing: exact at the stated definition |
 | ignition without radiation | \((nT\tau_E)_Q= \frac{12}{\,\langle\sigma v\rangle/T^2\,E_\alpha\,{f_{DT}}^{2}}\) | constraint | derived, [Wurzel 2022](https://doi.org/10.1063/5.0083990) | 20 % | flat profiles, T_e = T_i, 9 to 20 keV. Bremsstrahlung raises it by 6 percent at 15 keV in a pure plasma | inputs: dilution. theory: profiles and radiation |
 | triple product for the gain Q | `12 T^2/(<sigma v> E_alpha f^2 (1 + 5/Q))` | constraint | derived, [Wurzel 2022](https://doi.org/10.1063/5.0083990) | 20 % | as src_ignition_triple_product, local power law at Q = 10 | inputs: dilution. theory: profiles and radiation |
-| alpha share of the heating | `Q/(Q + 5)` | constraint | derived, common knowledge | 1 % | local power law at Q = 10 | nothing: power balance |
+| alpha share of the heating | \(f_h= \frac{\,P_{\alpha,h}}{\,P}\) | definition | definition, common knowledge | exact | Q/(Q + 5) without losses of alpha particles, ohmic heating and radiation | nothing: exact at the stated definition |
 | power degradation 0.69 of IPB98(y,2) (tokamak) | \(1/(1-\alpha_P)= 3.226\) | correlation | empirical, common knowledge | 20 % |  | theory: whether the scaling holds with alpha heating is open |
 | power degradation 0.61 of ISS04 (stellarator) | \(1/(1-\alpha_P)= 2.564\) | correlation | empirical, [Lion 2021](https://doi.org/10.1088/1741-4326/ac2dbf) | 20 % |  | theory: whether the scaling holds with alpha heating is open |
-| thermal stability of the burn at fixed density | \(\gamma_b\tau_E= 2\,f_h-1/(1-\alpha_P)\) | causal | derived, common knowledge | factor 2 | reactivity proportional to the squared temperature. At 5 keV the first exponent is 3.6, at 10 keV 2.5, at 20 keV 1.4 | theory: response of transport to a change of temperature. experiment: no burning plasma |
+| slope of the reactivity in the temperature | `d ln(sigma v)/d ln T of the Bosch-Hale fit` | constraint | derived, common knowledge | 5 % | \(T_b\) \(5\) to \(30\), Maxwellian ions. The fit is within 2 percent of the slope from 5 keV (3.6) to 30 keV (0.8) | inputs: ion temperature |
+| rise of the alpha heating with the stored energy | \(f_h\nu= \,f_h\,\partial\ln\langle\sigma v\rangle/\partial\ln T\) | causal | derived, common knowledge | 20 % | fixed density, equal relative change of all temperatures, alpha particles slow down faster than the energy is lost | theory: response of density and profiles |
+| thermal stability of the burn at fixed density | \(S_b= \frac{\,1/(1-\alpha_P)}{\,f_h\nu}\) | causal | derived, common knowledge | 20 % | stable above 1. Growth rate times confinement time is alpha_response - loss_exponent. Constant radiation and external heating | theory: response of transport to a change of temperature. experiment: no burning plasma |
 | speed from energy | \(v_f= \frac{1.414\,{E_b}^{0.5}}{\,{A_b}^{0.5}\,{m_p}^{0.5}}\) | definition | definition | exact |  | nothing: exact at the stated definition |
-| ion share for E = 2 E_c, beams | `G = (E_c/E) int_0^(E/E_c) dy/(1 + y^1.5)` | causal | derived, [Wesson 2004](https://openlibrary.org/isbn/0198509227) | 20 % | classical slowing down without losses, local power law at E/E_c = 2 | experiment: anomalous slowing down and losses with Alfven modes |
-| ion share for E = 7 E_c, alpha particles | `G = (E_c/E) int_0^(E/E_c) dy/(1 + y^1.5)` | causal | derived, [Wesson 2004](https://openlibrary.org/isbn/0198509227) | 20 % | local power law at E/E_c = 7, alpha particles at 15 keV | experiment: anomalous slowing down and losses with Alfven modes |
+| birth energy over critical energy | \(E/E_c= \frac{\,E_b}{\,E_c}\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| classical slowing down | `G = (E_c/E) int_0^(E/E_c) dy/(1 + y^1.5)` | causal | derived, [Wesson 2004](https://openlibrary.org/isbn/0198509227) | 20 % | \(E/E_c\) \(1\) to \(30\), no losses. The fit is within 3 percent of the integral, beams have a ratio of about 2, alpha particles 5 to 15 | experiment: anomalous slowing down and losses with Alfven modes |
 | pressure of slowing down alpha particles | \(p_f= \frac{0.2563\,p_{fus}\,E_\alpha\,\tau_s}{\,E_{fus}}\) | causal | derived, common knowledge | factor 2 | isotropic, no losses. Factor 0.77 for drag on ions at 15 keV, 0.83 at 10 keV, 0.71 at 20 keV | experiment: anomalous slowing down and losses with Alfven modes |
 | fast ion pressure over magnetic pressure | \(\beta_f= \frac{2\,p_f\,\mu_0}{\,{B}^{2}}\) | definition | definition | exact |  | nothing: exact at the stated definition |
 | alpha pressure over thermal pressure | \(p_\alpha/p= 1.46\cdot10^{-4}\,{T_e}^{2.5}\,{f_{DT}}^{2}\) | causal | derived, common knowledge | factor 2 | \(T_e\) \(8\) to \(20\), T_e = T_i, Coulomb logarithm 17, normalised at 15 keV, square law of the reactivity. Saturates near 0.35 above 30 keV | experiment: anomalous slowing down and losses with Alfven modes. **Disagreement:** density profile control and Alfven modes change it, transport codes agree within 15 percent of each other only for classical slowing down |
 | speed ratio that decides on the resonance | \(v_f/v_A= \frac{\,v_f}{\,v_A}\) | definition | definition | exact | resonances of the toroidal eigenmode at 1 and 1/3 | nothing: exact at the stated definition |
-| centre of the toroidal gap (tokamak) | \(f_{TAE}= \frac{0.0796\,v_A}{\,q\,R}\) | causal | derived, [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001) | 5 % | large aspect ratio, crossing of the neighbours m and m+1 | inputs: safety factor and mass density at the position of the mode |
+| centre of the toroidal gap (tokamak) | \(f_{TAE}= \frac{0.0796\,v_A}{\,q_c\,R}\) | causal | derived, [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001) | 5 % | large aspect ratio, crossing of the neighbours m and m+1 | inputs: safety factor and mass density at the position of the mode |
 | centre of the toroidal gap (stellarator) | \(f_{TAE}= \frac{0.0796\,v_A\,\iota}{\,R}\) | causal | derived, [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001) | 5 % | toroidal gap only, helical gaps lie higher | inputs: transform and mass density at the position of the mode |
-| drive by the gradient of the fast ion pressure | \(\gamma_f/\omega\propto \,{q}^{2}\,\beta_f\) | causal | derived, [Nazikian 1997](https://doi.org/10.1103/physrevlett.78.2976), [Nazikian 1997](https://doi.org/10.1103/physrevlett.78.2976), common knowledge | factor 10 | thin passing orbits, scaling only | theory: difference of drive and damping of similar size. inputs: q profile. **Disagreement:** TFTR: stable at a central alpha beta of 0.003 in standard discharges, unstable at 0.0002 with raised central q and weak shear |
-| orbit width equal to mode width | \(n_{TAE}= \frac{\,a}{\,{q}^{2}\,\rho_b}\) | causal | derived, [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001) | factor 2 | order of magnitude | theory: order of magnitude of the most unstable mode |
-| predicted for ITER and SPARC (tokamak) | \(f_\alpha= 0.98\) | correlation | simulated, [Gorelenkov 2024](https://doi.org/10.1088/1741-4326/ad4c76), [Creely 2020](https://doi.org/10.1017/s0022377820001257), [Collins 2016](https://doi.org/10.1103/physrevlett.116.095001) | 5 % | toroidal ripple below 0.5 percent, low amplitude of Alfven modes | experiment: no burning plasma. theory: saturation of overlapping modes with turbulence. **Disagreement:** above a critical gradient the transport in DIII-D becomes stiff, a small loss in one scenario does not transfer |
-| optimised reactor designs (stellarator) | \(f_\alpha= 0.95\) | correlation | simulated, [Hegna 2025](https://doi.org/10.1017/s0022377825000364), [Lion 2021](https://doi.org/10.1088/1741-4326/ac2dbf) | 20 % | collisional guiding centres, mostly without Alfven modes | experiment: no stellarator with alpha particles. inputs: coil ripple and beta. **Disagreement:** systems studies assume 0.8, recent optimised designs calculate above 0.985 |
+| drive by the gradient of the fast ion pressure | \(\gamma_f/\omega\propto \,{q_c}^{2}\,\beta_f\) | causal | derived, [Nazikian 1997](https://doi.org/10.1103/physrevlett.78.2976), [Nazikian 1997](https://doi.org/10.1103/physrevlett.78.2976), common knowledge | factor 10 | thin passing orbits, scaling only | theory: difference of drive and damping of similar size. inputs: q profile. **Disagreement:** TFTR: stable at a central alpha beta of 0.003 in standard discharges, unstable at 0.0002 with raised central q and weak shear |
+| orbit width equal to mode width | \(n_{TAE}= \frac{\,a}{\,{q_c}^{2}\,\rho_b}\) | causal | derived, [Gorelenkov 2014](https://doi.org/10.1088/0029-5515/54/12/125001) | factor 2 | order of magnitude | theory: order of magnitude of the most unstable mode |
+| share that is not lost | \(f_\alpha= 1-f_L\) | definition | definition | exact |  | nothing: exact at the stated definition |
+| losses predicted for ITER and SPARC (tokamak) | \(f_L= 0.02\) | correlation | simulated, [Gorelenkov 2024](https://doi.org/10.1088/1741-4326/ad4c76), [Creely 2020](https://doi.org/10.1017/s0022377820001257), [Collins 2016](https://doi.org/10.1103/physrevlett.116.095001) | factor 2 | toroidal ripple below 0.5 percent, low amplitude of Alfven modes | experiment: no burning plasma. theory: saturation of overlapping modes with turbulence. **Disagreement:** above a critical gradient the transport in DIII-D becomes stiff, a small loss in one scenario does not transfer |
+| losses of optimised reactor designs (stellarator) | \(f_L= 0.05\) | correlation | simulated, [Hegna 2025](https://doi.org/10.1017/s0022377825000364), [Lion 2021](https://doi.org/10.1088/1741-4326/ac2dbf) | factor 2 | collisional guiding centres, mostly without Alfven modes | experiment: no stellarator with alpha particles. inputs: coil ripple and beta. **Disagreement:** systems studies assume 0.8, recent optimised designs calculate above 0.985 |
 | bremsstrahlung of the volume | \(P_{br}= 5.34\cdot10^{-43}\,Z_{eff}\,{n}^{2}\,{T_e}^{0.5}\,V\) | causal | derived, [Wurzel 2022](https://doi.org/10.1063/5.0083990) | 5 % | \(T_e\) \(1\) to \(20\), nonrelativistic, mean values. Profiles change it by 10 to 30 percent, relativity by 5 to 10 percent at 20 keV | inputs: effective charge and profiles |
 | bremsstrahlung over alpha power | \(P_{br}/P_\alpha= \frac{3.443\,Z_{eff}}{\,{T_e}^{1.5}\,{f_{DT}}^{2}}\) | constraint | derived, [Wurzel 2022](https://doi.org/10.1063/5.0083990) | 20 % | \(T_e\) \(8\) to \(20\), flat profiles, T_e = T_i, square law of the reactivity. The exact ratio is 1 at 4.3 keV for a pure plasma | inputs: composition |
 | impurity radiation | \(P_{line}= \,{n}^{2}\,c_I\,L_Z\,V\) | causal | derived, [Puetterich 2019](https://doi.org/10.1088/1741-4326/ab0384) | factor 2 | coronal equilibrium, bremsstrahlung contained in the cooling factor must not be counted twice | inputs: impurity density profile. theory: transport against ionisation equilibrium. **Disagreement:** for tungsten the number of electron configurations changes the calculated power by up to a factor of 2 |

@@ -359,7 +359,7 @@
 &relation name = 'ed_lh_martin_mass', target = 'lh_threshold_power', label = 'ITPA scaling with the isotope mass', kind = 'power',
     source = 'density', 'magnetic_field', 'surface_area', 'ion_mass', exponent = 0.717, 0.803, 0.941, -1.0, coefficient = 4.4612e-16,
     link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'as above, mass 1 to 3', model = 'EMP',
-    limit = 'theory: isotope effect without accepted mechanism', shared = 'lh_database' /
+    limit = 'theory: isotope effect without accepted mechanism', shared = 'lh_database', default = T /
 &claim supports = 'ed_lh_martin_mass', stance = 'supports', reference = '10.1088/1742-6596/123/1/012033', read = 'F', kind = 'database',
     devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
     text = 'threshold as 1/M, 20 percent lower in deuterium-tritium than in deuterium' /
@@ -394,6 +394,10 @@
 &claim supports = 'ed_lh_field', stance = 'supports', reference = '10.1088/0741-3335/56/7/075018', read = 'F', kind = 'experiment', devices = 'AUG',
     design = 'observation', errors = 'statistical', test = 'comparison', independent = T,
     text = 'the depth of the well equals the ion pressure gradient term in hydrogen, deuterium and helium, and its shear rises with confinement' /
+&relation name = 'ed_separatrix_power', target = 'separatrix_power', label = 'heat sources less core radiation', kind = 'sum',
+    source = 'alpha_heating_power', 'auxiliary_power', 'ohmic_power', 'core_radiation_power', exponent = 1, 1, 1, -1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'ZD',
+    valid = 'steady state', limit = 'inputs: radiation inside the separatrix', default = T /
 &relation name = 'ed_lh_ratio', target = 'lh_power_ratio', label = 'definition', kind = 'power', source = 'separatrix_power', 'lh_threshold_power',
     exponent = 1.0, -1.0, coefficient = 1, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'EMP',
     limit = 'nothing: definition', default = T /

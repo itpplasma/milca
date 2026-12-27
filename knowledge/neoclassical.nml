@@ -534,7 +534,7 @@
 
 ! Relations: fast ions and tokamak ripple
 &relation name = 'nc_fast_orbit_width', target = 'fast_orbit_width', label = 'width of wide orbits in the core', kind = 'power',
-    source = 'safety_factor', 'fast_ion_gyroradius', 'major_radius', exponent = 0.6667, 0.6667, 0.3333, coefficient = 1, dimensional = T,
+    source = 'core_safety_factor', 'fast_ion_gyroradius', 'major_radius', exponent = 0.6667, 0.6667, 0.3333, coefficient = 1, dimensional = T,
     link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak',
     valid = 'orbit wider than its distance to the axis, prompt loss if the width approaches the minor radius', model = 'DK',
     codes = 'ASCOT, ORBIT, GORILLA', limit = 'inputs: safety factor near the axis', derivation = 'nc_potato_width', default = T /
@@ -558,12 +558,12 @@
 &relation name = 'nc_ripple_loss', target = 'fast_ion_loss_fraction', label = 'losses grow with the ripple above the threshold', kind = 'power',
     source = 'toroidal_ripple', 'stochastic_ripple_threshold', exponent = 1, -1, coefficient = 0, link = 'correlation', evidence = 'assumed',
     accuracy = 'E', configuration = 'tokamak', valid = 'order only, collisions add to the loss', model = 'DK', codes = 'ASCOT, ORBIT',
-    limit = 'theory: exponent assumed, the lost fraction needs orbits and the wall', default = T /
+    limit = 'theory: exponent assumed, the lost fraction needs orbits and the wall' /
 &relation name = 'nc_gamma_c_loss', target = 'fast_ion_loss_fraction', label = 'losses fall with alignment of the second invariant', kind = 'power',
     source = 'gamma_c', exponent = 1, coefficient = 0, link = 'correlation', evidence = 'simulated', accuracy = 'E', configuration = 'stellarator',
     valid = 'nine configurations scaled to one reactor size', model = 'BA', codes = 'SIMPLE, ANTS, ASCOT, BEAMS3D',
     limit = 'theory: exponent assumed, only the ranking of configurations is known',
-    contradiction = 'losses by chaotic orbits are not contained in the bounce average', default = T /
+    contradiction = 'losses by chaotic orbits are not contained in the bounce average' /
 
 ! Relations: limits of local transport
 &relation name = 'nc_orbit_locality', target = 'orbit_locality', label = 'orbit width over gradient length', kind = 'power',

@@ -24,8 +24,10 @@ flowchart LR
     density_limit_h["largest edge line average density in H-mode"]:::fair
     density_limit_stellarator["largest line average density of a stellarator"]:::fair
     lh_threshold_flux["threshold power over plasma surface"]:::firm
+    lh_threshold_power["power needed for the transition from L-mode to H-mode"]:::fair
     lh_density_minimum["density of lowest threshold power"]:::fair
     lh_ion_power["ion heat flux at the edge at the transition"]:::sand
+    separatrix_power["power crossing the separatrix"]:::firm
     lh_power_ratio["power across the separatrix over the threshold"]:::firm
     pedestal_beta_poloidal["pedestal pressure over poloidal magnetic pressure"]:::firm
     pedestal_width["pedestal width in normalised poloidal flux"]:::fair
@@ -90,7 +92,6 @@ flowchart LR
     ion_mass["mean ion mass"]:::input
     ion_mass -->|"0.1667"| density_limit_edge
     minor_radius -->|"0.2143"| density_limit_edge
-    separatrix_power["power crossing the separatrix"]:::input
     separatrix_power -->|"0.4762"| density_limit_edge
     major_radius["major radius"]:::input
     major_radius -->|"-1.024"| density_limit_edge
@@ -123,10 +124,13 @@ flowchart LR
     magnetic_field -->|"0.3415"| density_limit_stellarator
     rotational_transform["rotational transform over 2 pi"]:::input
     rotational_transform -->|"0.1667"| density_limit_stellarator
-    lh_threshold_power["power needed for the transition from L-mode to H-mode"]:::input
     lh_threshold_power -->|"1"| lh_threshold_flux
     surface_area["plasma surface"]:::input
     surface_area -->|"-1"| lh_threshold_flux
+    density -->|"0.717"| lh_threshold_power
+    magnetic_field -->|"0.803"| lh_threshold_power
+    surface_area -->|"0.941"| lh_threshold_power
+    ion_mass -->|"-1"| lh_threshold_power
     plasma_current -->|"0.34"| lh_density_minimum
     minor_radius -->|"-1.35"| lh_density_minimum
     magnetic_field -->|"0.62"| lh_density_minimum
@@ -134,6 +138,14 @@ flowchart LR
     density -->|"1.05"| lh_ion_power
     magnetic_field -->|"0.68"| lh_ion_power
     surface_area -->|"0.93"| lh_ion_power
+    alpha_heating_power["power that alpha particles deposit in the plasma"]:::input
+    alpha_heating_power -->|"+"| separatrix_power
+    auxiliary_power["external heating power absorbed by the plasma"]:::input
+    auxiliary_power -->|"+"| separatrix_power
+    ohmic_power["ohmic heating power"]:::input
+    ohmic_power -->|"+"| separatrix_power
+    core_radiation_power["radiated power inside the separatrix"]:::input
+    core_radiation_power -->|"+"| separatrix_power
     separatrix_power -->|"1"| lh_power_ratio
     lh_threshold_power -->|"-1"| lh_power_ratio
     pedestal_pressure -->|"1"| pedestal_beta_poloidal
@@ -442,6 +454,7 @@ flowchart LR
 | density of the lowest threshold (tokamak) | \(n_{min}= \frac{7.00\cdot10^{18}\,{I_p}^{0.34}\,{B}^{0.62}\,{R}^{0.4}}{\,{a}^{1.35}}\) | correlation | empirical, common knowledge | 20 % | electron heating, deuterium | theory: coupling of electrons and ions assumed |
 | ion heat flux at the transition (tokamak) | \(Q_{i,LH}= 3.25\cdot10^{-23}\,{n}^{1.05}\,{B}^{0.68}\,{S}^{0.93}\) | correlation | empirical, common knowledge | factor 2 | deuterium, low density and high density branch together | experiment: two devices, ion flux from power balance |
 | electric field at the transition (tokamak) | \(E_r= 6700\,B\) | causal | empirical, [Viezzer 2014](https://doi.org/10.1088/0741-3335/56/7/075018) | 20 % | depth of the well at the edge, E x B speed of 6.7 km/s | experiment: one device, a few discharges |
+| heat sources less core radiation (tokamak) | \(P_{sep}= P_{\alpha,h}+P_{aux}+P_\Omega-P_{rad}\) | definition | definition | exact | steady state | inputs: radiation inside the separatrix |
 | definition (tokamak) | \(f_{LH}= \frac{\,P_{sep}}{\,P_{LH}}\) | definition | definition | exact |  | nothing: definition |
 | definition (tokamak) | \(\beta_{p,ped}= \frac{2\,p_{ped}\,\mu_0}{\,{B_\theta}^{2}}\) | definition | definition | exact |  | nothing: definition |
 | width at the kinetic ballooning limit (tokamak) | \(\Delta_\psi= 0.076\,{\beta_{p,ped}}^{0.5}\) | constraint | derived, [Snyder 2011](https://doi.org/10.1088/0029-5515/51/10/103016), [Snyder 2009](https://doi.org/10.1063/1.3122146), [Frassinetti 2021](https://doi.org/10.1088/1741-4326/abb79e) against | 20 % | \(\beta_{p,ped}\) \(0.05\) to \(0.6\), conventional aspect ratio, type I modes | theory: other modes and neutrals also set the gradient. **Disagreement:** coefficient 0.06 to 0.13 in JET with a metal wall and in TCV, 0.1 in AUG and JT-60U, exponent 1 in NSTX |

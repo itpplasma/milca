@@ -70,7 +70,6 @@ flowchart LR
     thermalisation_time["time from birth to thermal energy"]:::firm
     ripple_well_parameter["slope of the main field over slope of the ripple"]:::firm
     stochastic_ripple_threshold["ripple above which banana orbits become stochastic"]:::sand
-    fast_ion_loss_fraction["lost fraction of the fast-ion energy"]:::sand
     nonlocal_correction["relative deviation of the flux from its local value"]:::sand
     stochastic_heat_diffusivity["electron heat diffusivity of a stochastic field"]:::sand
     density["electron density"]:::input
@@ -299,7 +298,8 @@ flowchart LR
     electric_field -->|"1"| impurity_gradient
     major_radius -->|"1"| impurity_gradient
     ion_temperature -->|"-1"| impurity_gradient
-    safety_factor -->|"0.6667"| fast_orbit_width
+    core_safety_factor["safety factor in the inner half of the plasma"]:::input
+    core_safety_factor -->|"0.6667"| fast_orbit_width
     fast_ion_gyroradius -->|"0.6667"| fast_orbit_width
     major_radius -->|"0.3333"| fast_orbit_width
     slowing_down_time -->|"1"| thermalisation_time
@@ -317,10 +317,6 @@ flowchart LR
     fast_ion_gyroradius -->|"-1"| stochastic_ripple_threshold
     safety_factor_slope["radial derivative of the safety factor"]:::input
     safety_factor_slope -->|"-1"| stochastic_ripple_threshold
-    toroidal_ripple -->|"1"| fast_ion_loss_fraction
-    stochastic_ripple_threshold -->|"-1"| fast_ion_loss_fraction
-    gamma_c["misalignment of the contours of the second invariant with flux surfaces"]:::input
-    gamma_c -->|"1"| fast_ion_loss_fraction
     banana_width -->|"1"| orbit_locality
     ion_temperature_length -->|"-1"| orbit_locality
     orbit_locality -->|"1"| nonlocal_correction
@@ -480,7 +476,7 @@ flowchart LR
 | inward drive minus temperature screening (tokamak) | \(R/L_n-H R/L_T= R/L_n-0.5\,R/L_T\) | causal | derived, [Hirshman 1981](https://doi.org/10.1088/0029-5515/21/9/003), [Angioni 2021](https://doi.org/10.1088/1361-6587/abfc9a) | factor 2 | low collisionality, trace impurity, no rotation. Outward if R/L_T exceeds twice R/L_n | theory: poloidal asymmetry of heavy impurities changes the screening, even its sign |
 | source-free equilibrium of the impurity (tokamak) | \(R/L_{nz}= \,Z_z\,R/L_n-H R/L_T\) | causal | derived, common knowledge | factor 2 | neoclassical transport alone | experiment: turbulence flattens the profile where it dominates |
 | accumulation by an inward electric field (stellarator) | \(R/L_{nz}= \frac{1.00\cdot10^{-3}\,Z_z\,E_r\,R}{\,T_i}\) | causal | derived, [Fujita 2021](https://doi.org/10.1088/1741-4326/ac0e72) against, [Ida 2009](https://doi.org/10.1063/1.3111097) against, [Martin 2020](https://doi.org/10.1017/s0022377820000574) | factor 10 | Boltzmann relation of a trace impurity, upper bound of the peaking | theory: temperature screening, potential variation on the surface and turbulence act against it. **Disagreement:** impurity hole of LHD: hollow profile at an inward field |
-| width of wide orbits in the core (tokamak) | \(w_f= \,{q}^{0.6667}\,{\rho_b}^{0.6667}\,{R}^{0.3333}\) | causal | derived, common knowledge | 20 % | orbit wider than its distance to the axis, prompt loss if the width approaches the minor radius | inputs: safety factor near the axis |
+| width of wide orbits in the core (tokamak) | \(w_f= \,{q_c}^{0.6667}\,{\rho_b}^{0.6667}\,{R}^{0.3333}\) | causal | derived, common knowledge | 20 % | orbit wider than its distance to the axis, prompt loss if the width approaches the minor radius | inputs: safety factor near the axis |
 | slowing down on electrons and ions | `slowing_down_time/3*log(1 + (fast_ion_energy/critical_energy)^1.5)` | causal | derived, [Wesson 2004](https://openlibrary.org/isbn/0198509227) | 5 % | exponents and coefficient at an energy ratio of 7, alpha particles at 15 keV | theory: waves and turbulence redistribute fast ions before they are slow |
 | condition for local ripple wells (tokamak) | \(\alpha_r= \frac{\,\epsilon}{\,N\,q\,\delta}\) | causal | proven, [Wesson 2004](https://openlibrary.org/isbn/0198509227) | 5 % | at the midplane angle of 90 degrees, wells exist where the parameter times the sine of the poloidal angle is below 1 | nothing: geometry |
 | overlap of ripple resonances of banana orbits (tokamak) | \(\delta_s= \frac{0.1796\,{\epsilon}^{1.5}}{\,{N}^{1.5}\,{q}^{1.5}\,\rho_b\,q^{\prime}}\) | causal | derived, [Redi 1995](https://doi.org/10.1088/0029-5515/35/12/i11), [Zweben 1998](https://doi.org/10.1088/0029-5515/38/5/308) against | factor 2 | coefficient pi^-1.5, banana tips above and below the axis | theory: a threshold in one pitch angle replaces the map of orbits. **Disagreement:** dependence of the TFTR losses on q(r) not explained by the orbit code |

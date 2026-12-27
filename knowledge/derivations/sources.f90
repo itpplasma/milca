@@ -33,10 +33,11 @@ program sources_derivations
    call check_identity(suite, eng, 'src_electron_cyclotron_freq x', p('m')*diff(p('cos(e*B/m*t)'), x) + p('e*B*sin(e*B/m*t)'))
    call check_identity(suite, eng, 'src_electron_cyclotron_freq y', p('m')*diff(p('sin(e*B/m*t)'), x) - p('e*B*cos(e*B/m*t)'))
 
-   ! Dilution. Quasineutrality f + Z c = 1 gives c, the definition of the effective charge f + Z^2 c = Zeff must follow
-   a = p('(Z-Y)/(Z-1)')
-   b = (p('1') - a)/p('Z')
-   call check_identity(suite, eng, 'src_fuel_fraction', a + p('Z**2')*b - p('Y'))
+   ! Dilution. The charges f + 2 h + Z c of fuel, helium and impurity add up to 1. With the effective charge
+   ! Y = f + 4 h + Z^2 c the impurity content is c = (Y - 1 - 2 h)/(Z (Z - 1))
+   a = p('1-2*h-Z*c')
+   b = a + p('4*h+Z**2*c')
+   call check_identity(suite, eng, 'src_fuel_fraction', (b - p('1+2*h'))/p('Z*(Z-1)') - p('c'))
 
    ! Profile factor. p = p0 (1 - x)^(P-1) with x = rho^2. Means are integrals over x from 0 to 1: 1/P and 1/(2 P - 1)
    x = sym(arena, 'x')
@@ -65,11 +66,14 @@ program sources_derivations
    a = p('Q/(Q+5)')
    call check_identity(suite, eng, 'src_triple_product_gain exponent', p('Q')*diff(a, sym(arena, 'Q'))/a - p('5/(Q+5)'))
 
-   ! Burn stability. dy/dt = (h y^2 + 1 - h - y^L)/tau for y = W/W0, alpha power ~ T^2, loss ~ W^L.
+   ! Alpha share. Alpha power is a fifth of the fusion power Q Pe
+   call check_identity(suite, eng, 'src_alpha_power_fraction', p('(Q*Pe/5)/(Q*Pe/5+Pe)') - p('Q/(Q+5)'))
+
+   ! Burn stability. dy/dt = (h y^g + 1 - h - y^L)/tau for y = W/W0, alpha power ~ T^g, loss ~ W^L.
    ! Growth rate times tau is the derivative of the right side at y = 1
-   a = diff(p('h*y**2+1-h-y**L'), sym(arena, 'y'))
-   call check_identity(suite, eng, 'src_burn_growth derivative', a - p('2*h*y-L*y**L/y'))
-   call check_identity(suite, eng, 'src_burn_growth at y = 1', p('2*h*1-L*1**L/1') - p('2*h-L'))
+   a = diff(p('h*y**g+1-h-y**L'), sym(arena, 'y'))
+   call check_identity(suite, eng, 'src_burn_stability derivative', a - p('g*h*y**g/y-L*y**L/y'))
+   call check_identity(suite, eng, 'src_burn_stability at y = 1', p('g*h*1**g/1-L*1**L/1') - p('g*h-L'))
 
    ! Slowing down dv/dt = -(v^3 + c^3)/(v^2 tau), source S per volume at v0. Steady distribution N(v) = S tau v^2/(v^3 + c^3)
    x = sym(arena, 'v')

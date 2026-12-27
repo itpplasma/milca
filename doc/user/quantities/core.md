@@ -21,13 +21,14 @@ title: Shared quantities
 | plasma current | \(I_p\) | MA | \(0.1\) to \(20\) | \(0\) to \(0.15\) | 1 % | Rogowski coil |
 | current density | \(j\) | A m^-2 | \(1.00\cdot10^{5}\) to \(1.00\cdot10^{7}\) | - | 20 % | motional Stark effect, polarimetry |
 | safety factor | \(q\) | 1 | \(1\) to \(10\) | \(0.6\) to \(3\) | 5 % | reconstruction with motional Stark effect |
+| safety factor in the inner half of the plasma | \(q_c\) | 1 | \(1\) to \(2.5\) | \(0.6\) to \(3\) | 5 % | reconstruction with motional Stark effect |
 | rotational transform over 2 pi | \(\iota\) | 1 | \(0.1\) to \(1\) | \(0.3\) to \(1.6\) | 5 % | electron beam in vacuum, reconstruction |
 | magnetic shear | \(s\) | 1 | \(-1\) to \(5\) | \(-1\) to \(0.5\) | 20 % | reconstruction |
 | electron density | \(n\) | m^-3 | \(1.00\cdot10^{19}\) to \(5.00\cdot10^{20}\) | \(1.00\cdot10^{19}\) to \(1.00\cdot10^{21}\) | 5 % | interferometry, Thomson scattering |
 | electron temperature | \(T_e\) | keV | \(0.5\) to \(30\) | \(0.5\) to \(20\) | 5 % | Thomson scattering, cyclotron emission |
 | ion temperature | \(T_i\) | keV | \(0.5\) to \(40\) | \(0.5\) to \(20\) | 5 % | charge exchange spectroscopy |
 | plasma pressure | \(p\) | Pa | \(1000\) to \(1.00\cdot10^{6}\) | \(1000\) to \(1.00\cdot10^{6}\) | 20 % | profiles, diamagnetic loop |
-| stored energy | \(W\) | MJ | \(0.01\) to \(400\) | \(0.01\) to \(600\) | 5 % | diamagnetic loop, reconstruction |
+| stored energy | \(W\) | MJ | \(0.01\) to \(1500\) | \(0.01\) to \(1000\) | 5 % | diamagnetic loop, reconstruction |
 | volume average of the plasma beta | \(\beta\) | 1 | \(5.00\cdot10^{-3}\) to \(0.4\) | \(5.00\cdot10^{-3}\) to \(0.05\) | 20 % | diamagnetic loop |
 | effective ion charge | \(Z_{eff}\) | 1 | \(1\) to \(4\) | \(1\) to \(4\) | 20 % | bremsstrahlung |
 | mean ion mass | \(M\) | 1 | \(1\) to \(3\) | \(1\) to \(3\) | 5 % | spectroscopy |
