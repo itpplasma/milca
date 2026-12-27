@@ -1,6 +1,7 @@
 # Models with coefficients from measurements on many devices, and the error budget of model chains.
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
-    src/empirical/knowledge.f90 src/empirical/model_chain.f90)
+    src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
+    src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90)
 foreach(name model_budget scaling_law model_chain)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
@@ -12,7 +13,17 @@ foreach(name model_budget scaling_law model_chain)
         target_link_libraries(${name} PRIVATE milca_empirical)
     endif()
 endforeach()
+# The same map with calculated profiles, which need the geometry of an equilibrium
+add_library(milca_operating_profiles STATIC src/import/operating_profiles.f90)
+target_link_libraries(milca_operating_profiles PUBLIC milca_empirical milca_ideal_vmec)
+add_executable(test_operating_map test/test_operating_map.f90)
+target_link_libraries(test_operating_map PRIVATE milca_operating_profiles)
+add_test(NAME operating_map COMMAND test_operating_map ${CMAKE_SOURCE_DIR})
+set_tests_properties(operating_map PROPERTIES TIMEOUT 60)
+milca_test_labels(operating_map fast CLASSES empirical TARGETS test_operating_map)
 if(MILCA_BUILD_EXTRAS)
+    add_executable(operating_map app/operating_map.f90)
+    target_link_libraries(operating_map PRIVATE milca_operating_profiles)
     foreach(name plasma_chain plasma_tables)
         add_executable(${name} app/${name}.f90)
         target_link_libraries(${name} PRIVATE milca_empirical)

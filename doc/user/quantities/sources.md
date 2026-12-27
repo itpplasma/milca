@@ -438,6 +438,8 @@ flowchart LR
 | ion cyclotron angular frequency on axis | \(\omega_{ci}\) | rad s^-1 | \(1.60\cdot10^{7}\) to \(1.20\cdot10^{9}\) | \(1.60\cdot10^{7}\) to \(8.60\cdot10^{8}\) | - |  |
 | thermal energy density | \(w\) | Pa | \(1500\) to \(1.50\cdot10^{6}\) | \(1500\) to \(1.50\cdot10^{6}\) | 20 % | profiles |
 | central over volume averaged pressure | \(p_0/\langle p\rangle\) | 1 | \(1.8\) to \(4\) | \(2\) to \(5\) | 20 % | profiles |
+| central over volume averaged electron temperature | \(T_0/\langle T\rangle\) | 1 | \(1.6\) to \(3\) | \(1.6\) to \(4\) | 5 % | Thomson scattering |
+| ion over electron temperature | \(T_i/T_e\) | 1 | \(0.7\) to \(1.2\) | \(0.5\) to \(1\) | 5 % | charge exchange spectroscopy |
 | mean square over squared mean of the pressure | \(\langle p^2\rangle/\langle p\rangle^2\) | 1 | \(1.2\) to \(2.4\) | \(1.3\) to \(2.9\) | 20 % | profiles |
 | deuterium and tritium density over electron density | \(f_{DT}\) | 1 | \(0.6\) to \(1\) | \(0.6\) to \(1\) | 20 % | effective charge, helium spectroscopy, neutrons |
 | impurity density over electron density | \(c_I\) | 1 | \(1.00\cdot10^{-6}\) to \(0.05\) | \(1.00\cdot10^{-6}\) to \(0.05\) | 20 % | charge exchange and X-ray spectroscopy |
