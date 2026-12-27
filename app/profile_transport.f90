@@ -104,8 +104,8 @@ program profile_transport
     end do
     print '(a, 2f5.2, a)', 'Relative scatter of T_e and T_i of the default turbulence against '// &
         'tokamak discharges ', measured, ', a factor of 2 too cold in a stellarator'
-    print '(a, i0, a, f7.2, a)', 'Newton steps ', state%steps, ', time ', &
-        1.0e3_dp*(t1 - t0)/real(rate, dp), ' ms'
+    print '(a, i0, a, es9.2, a)', 'Newton steps ', state%steps, ', time ', &
+        (t1 - t0)/real(rate, dp), ' s'
 contains
     subroutine fail(message)
         character(*), intent(in) :: message
