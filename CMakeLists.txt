@@ -368,7 +368,7 @@ target_sources(milca_classical PRIVATE src/classical/ocp.f90 src/classical/pair_
 target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/continuum/gk_slab.f90
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/gk_slab_pic_metal.f90
-    src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_electrons.f90
+    src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90
     src/continuum/gk_tube_nonlinear.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
@@ -1768,11 +1768,11 @@ target_link_libraries(test_gk_tube_eigen PRIVATE milca)
 add_test(NAME gk_tube_eigen COMMAND test_gk_tube_eigen ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_tube_eigen fast CLASSES continuum TARGETS test_gk_tube_eigen)
 set_tests_properties(gk_tube_eigen PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
-add_executable(test_gk_electrons test/test_gk_electrons.f90)
-target_link_libraries(test_gk_electrons PRIVATE milca)
-add_test(NAME gk_electrons COMMAND test_gk_electrons ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
-milca_test_labels(gk_electrons fast CLASSES continuum TARGETS test_gk_electrons)
-set_tests_properties(gk_electrons PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_executable(test_gk_line test/test_gk_line.f90)
+target_link_libraries(test_gk_line PRIVATE milca)
+add_test(NAME gk_line COMMAND test_gk_line ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_line fast CLASSES continuum TARGETS test_gk_line)
+set_tests_properties(gk_line PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_gk_tube_moments test/test_gk_tube_moments.f90)
 target_link_libraries(test_gk_tube_moments PRIVATE milca)
 add_test(NAME gk_tube_moments COMMAND test_gk_tube_moments ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
