@@ -114,7 +114,7 @@ title: Use and limits of the models
 
 ## gyrokinetics: profiles of stellarators
 
-- **Used because:** The equations are those of the tokamak. The field varies on the surface, so flux tubes differ and zonal flows damp otherwise., [GENE-KNOSOS-Tango 2025](https://doi.org/10.48550/arXiv.2503.08943), [Goodman 2024](https://doi.org/10.1103/PRXEnergy.3.023010)
+- **Used because:** The equations are those of the tokamak. The field varies on the surface, so flux tubes differ and zonal flows damp otherwise., [GENE-KNOSOS-Tango 2025](https://doi.org/10.48550/arXiv.2503.08943), [Goodman 2024](https://doi.org/10.1103/PRXEnergy.3.023010), [Wilms 2024](https://doi.org/10.1088/1741-4326/ad6675)
 - **Limited by** experiment: a handful of W7-X discharges with edge values taken from the measurement
 - **Disagreement:** Adiabatic electrons give wrong zonal flows and too low ion heat flux.
 - **Next:** Blind prediction of W7-X profiles with the edge predicted as well, and of a second stellarator
@@ -135,7 +135,7 @@ title: Use and limits of the models
 
 ## gyrofluid: quasilinear fluxes of TGLF and QuaLiKiz
 
-- **Used because:** Weights from linear modes hold for weak turbulence, and the fit carries the rest. Predictive runs of a full discharge become possible., [Staebler 2021](https://doi.org/10.1088/1741-4326/ac243a), [Citrin 2017](https://doi.org/10.1088/1361-6587/aa8aeb), [Holland 2013](https://doi.org/10.1088/0029-5515/53/8/083027), [Staebler 2024](https://doi.org/10.1088/1741-4326/ad5a1b)
+- **Used because:** Weights from linear modes hold for weak turbulence, and the fit carries the rest. Predictive runs of a full discharge become possible., [Staebler 2021](https://doi.org/10.1088/1741-4326/ac243a), [Citrin 2017](https://doi.org/10.1088/1361-6587/aa8aeb), [Holland 2013](https://doi.org/10.1088/0029-5515/53/8/083027), [Staebler 2024](https://doi.org/10.1088/1741-4326/ad5a1b), [Kinsey 2008](https://doi.org/10.1063/1.2889008)
 - **Limited by** theory: saturation level is fitted to nonlinear runs
 - **Disagreement:** Error against the simulations 16 % for energy and 34 % for particle fluxes in the last fit, above 50 % in the version before.
 - **Next:** Fit and test on separate sets of nonlinear runs, stellarator geometry included
@@ -310,7 +310,7 @@ Inputs that calculations set away from their physical value.
 | MHD | parallel resistivity | \(40\) to \(40\) | numerics: JOREK of suppression in KSTAR, also half of the diamagnetic term, [Kim 2020](https://doi.org/10.1088/1741-4326/ab5cf0) | strong | penetration is easier and ballooning modes are less stabilised, agreement with the experiment counts as fitted |
 | MHD | parallel resistivity | \(10\) to \(10\) | numerics: JOREK of external fields in ASDEX Upgrade, [Orain 2019](https://doi.org/10.1063/1.5091843), [Orain 2016](https://doi.org/10.1088/0029-5515/57/2/022013) | strong | islands and chaotic layer too large. The bifurcation at weak electron flow remains with smaller islands |
 | MHD | parallel resistivity | \(10\) to \(10\) | numerics: benchmark of three codes for a vertical event, the wall resistivity and the diffusivities are raised by the same factor, [Artola 2021](https://doi.org/10.1063/5.0037115) | strong | a common factor keeps the order of the times, the event runs ten times faster. Ratios to the Alfven time do not transfer |
-| MHD | parallel resistivity | \(1000\) to \(1.00\cdot10^{6}\) | numerics: ITER disruption with S = 1e5 on axis and 1e2 at the wall, factor follows from S of the experiment, common knowledge | strong | quench times and rotation of the force are not predictions. Forces are given against growth times wall time instead |
+| MHD | parallel resistivity | \(1000\) to \(1.00\cdot10^{6}\) | numerics: ITER disruption with S = 1e5 on axis and 1e2 at the wall, factor follows from S of the experiment, [Strauss 2010](https://doi.org/10.1063/1.3474922) | strong | quench times and rotation of the force are not predictions. Forces are given against growth times wall time instead |
 | MHD | parallel resistivity | \(1\) to \(10\) | numerics: in the current quench the decay time is inversely proportional to the resistivity. Physical values are possible in the cold plasma, the core is cut off at a fixed temperature, [Hoelzl 2021](https://doi.org/10.1088/1741-4326/abf99f), [Artola 2021b](https://doi.org/10.48550/arXiv.2112.05600) | strong | a cut-off in the hot core changes little, a raised value in the cold plasma shortens the quench in proportion |
 | MHD | parallel resistivity | - | numerics: disruption by a wall mode, the drive is ideal, [Wan 2026](https://doi.org/10.48550/arXiv.2606.02349) | weak | the sign is reversed: higher resistivity delays the onset. Order of the thermal quench is kept |
 | MHD | parallel resistivity | \(1\) to \(6\) | numerics: constant value above 2.1 keV for low modes after material injection, [Kong 2024](https://doi.org/10.1088/1741-4326/ad96ca) | weak | low modes and drift of the material unaffected according to the authors, no scan |

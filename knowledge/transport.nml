@@ -136,25 +136,25 @@
 
 ! Instabilities and saturation
 &relation name = 'itg_growth_rate', target = 'growth_rate', label = 'growth of ion temperature gradient modes above threshold',
-    kind = 'power', source = 'ion_thermal_speed', 'major_radius', exponent = 1, -1, coefficient = 0.3, dimensional = T,
+    kind = 'power', source = 'ion_thermal_speed', 'major_radius', exponent = 1, -1, coefficient = 0.19, dimensional = T,
     link = 'causal', evidence = 'simulated', accuracy = 'D', configuration = 'both',
-    valid = 'R/L_T well above threshold, wavelength of a few gyroradii', model = 'GK', milca = 'gk_tube_eik, gk_tube_turb',
+    valid = 'gradients of the Cyclone case, wavelength of a few gyroradii', model = 'GK', milca = 'gk_tube_eik, gk_tube_turb',
     codes = 'GENE, CGYRO, GS2, GX, stella, TGLF, QuaLiKiz', limit = 'inputs: distance to the threshold', default = T /
-&claim supports = 'itg_growth_rate', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'linear codes agree on the growth rate at equal input to a few per cent, the coefficient varies with gradients and geometry' /
+&claim supports = 'itg_growth_rate', stance = 'supports', reference = '10.1063/1.873896', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.0,
+    text = 'fig. 1: largest growth rate 0.19 v_T/R in the Cyclone case, R/L_T = 6.9 and R/L_n = 2.2, linear codes agree' /
 &relation name = 'itg_threshold_tokamak', target = 'itg_threshold', label = 'linear threshold at flat density', kind = 'function',
     source = 'ion_temperature', 'electron_temperature', 'magnetic_shear', 'safety_factor', exponent = 0.5, -0.5, 0.5, -0.5,
     coefficient = 0, formula = '(R/L_Ti)_c = 4/3 (1 + T_i/T_e) (1 + 2 s/q)', link = 'causal', evidence = 'derived', accuracy = 'D',
     configuration = 'tokamak', valid = 'R/L_n below 2, exponents at T_i = T_e, s = 1, q = 2', model = 'AN',
     codes = 'GENE, GS2, CGYRO', limit = 'theory: circular surfaces, adiabatic electrons, no zonal flows',
     contradiction = 'zonal flows raise the effective threshold from about 4 to 6 in the Cyclone case', default = T /
-&claim supports = 'itg_threshold_tokamak', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'analytic limit of the toroidal mode, checked against linear codes' /
-&claim supports = 'itg_threshold_tokamak', stance = 'limits', reference = '10.1063/1.873896', read = 'A', kind = 'benchmark',
-    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'gyrokinetic and gyrofluid codes agree linearly, nonlinear fluxes differ' /
+&claim supports = 'itg_threshold_tokamak', stance = 'supports', reference = '10.1063/1.859023', read = 'F', kind = 'proof',
+    design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'constant part 4/3 (1 + T_i/T_e) confirmed, dependence on shear and safety factor not contained' /
+&claim supports = 'itg_threshold_tokamak', stance = 'limits', reference = '10.1063/1.873896', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.7,
+    text = 'Cyclone case: linear threshold 4.0 against 5.7 from the formula, flux sets in at 6.0 because of zonal flows' /
 &claim supports = 'itg_threshold_tokamak', stance = 'limits', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
     design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
     text = 'threshold rises by self-generated zonal flows' /
@@ -184,8 +184,9 @@
     source = 'safety_factor', 'aspect_ratio', exponent = -1.86, -0.46, coefficient = 0, formula = '1/(1 + 1.6 q^2/e^0.5), e = r/R',
     link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', valid = 'exponents at q = 2, e = 0.17',
     model = 'GK', codes = 'GENE, EUTERPE, GTC', limit = 'theory: large aspect ratio, long waves, no collisions', default = T /
-&claim supports = 'zonal_residual_tokamak', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'comparison', independent = T, deviation = 0, text = 'standard test of gyrokinetic codes' /
+&claim supports = 'zonal_residual_tokamak', stance = 'supports', reference = '10.48550/arxiv.1505.03000', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'eq. 47: 1/(1 + 1.6 q^2/sqrt(eps)) for long waves, compared with calculations of a kinetic code' /
 &claim supports = 'zonal_residual_tokamak', stance = 'limits', reference = '10.1103/physrevlett.80.724', read = 'A', kind = 'proof',
     design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
     text = 'linear collisionless processes do not damp the flow fully, gyrofluid closures that do so overestimate transport' /
@@ -242,9 +243,10 @@
 &claim supports = 'shear_quench', stance = 'supports', reference = '10.1103/RevModPhys.72.109', read = 'A', kind = 'review',
     design = 'observation', errors = 'none', test = 'none', independent = T, deviation = 0,
     text = 'reduction occurs once the straining rate exceeds the nonlinear decorrelation rate' /
-&claim supports = 'shear_quench', stance = 'limits', reference = '10.1103/physrevlett.111.155001', read = 'A', kind = 'benchmark',
-    devices = 'JET', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'the low ion stiffness first ascribed to rotation follows from electromagnetic effects of fast ions' /
+&claim supports = 'shear_quench', stance = 'limits', reference = '10.1103/physrevlett.111.155001', read = 'F',
+    kind = 'benchmark', devices = 'JET', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
+    text = 'the low ion stiffness first ascribed to rotation follows from electromagnetic effects of thermal and fast ion pressure, flow shear is insufficient'
+    /
 &relation name = 'barrier_criterion', target = 'barrier_parameter', label = 'gyroradius over gradient length', kind = 'power',
     source = 'normalized_gyroradius', 'temperature_gradient', 'aspect_ratio', exponent = 1, 1, -1, coefficient = 0.707,
     dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak',
@@ -296,6 +298,11 @@
 &claim supports = 'w7x_ion_clamping', stance = 'contradicts', reference = '10.1088/1741-4326/ab7867', read = 'F',
     kind = 'experiment', devices = 'W7-X', points = 15, design = 'intervention', errors = 'none', test = 'comparison',
     independent = T, deviation = 2, text = 'ion temperature above 3 keV after pellets, density peaking stabilises the turbulence' /
+&claim supports = 'w7x_ion_clamping', stance = 'supports', reference = '10.1088/1741-4326/ac112f', read = 'F',
+    kind = 'experiment', devices = 'W7-X', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    deviation = 1.13,
+    text = 'limit of 1.7 keV in all electron-heated plasmas above 5e19 m^-3, with flat density and strong ion-scale fluctuations'
+    /
 &relation name = 'core_over_edge_temperature', target = 'temperature_peaking', label = 'peaking set by the gradient',
     kind = 'function', source = 'temperature_gradient', 'aspect_ratio', exponent = 1.3, -1.3, coefficient = 0,
     formula = 'exp(g d/R), g = mean R/L_T, d = distance of the two radii', link = 'constraint', evidence = 'derived',
@@ -368,9 +375,10 @@
 &claim supports = 'momentum_pinch_jet', stance = 'supports', reference = '10.1088/0029-5515/52/4/042001', read = 'A',
     kind = 'database', devices = 'JET', design = 'observation', errors = 'none', test = 'comparison', independent = T,
     deviation = 0, text = '1 at r/a = 0.25 to 5 at 0.85, linear gyrokinetics agrees' /
-&claim supports = 'momentum_pinch_jet', stance = 'supports', reference = '10.1103/physrevlett.98.265003', read = 'A',
+&claim supports = 'momentum_pinch_jet', stance = 'supports', reference = '10.1103/physrevlett.98.265003', read = 'F',
     kind = 'proof', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
-    text = 'the Coriolis drift couples density, temperature and flow' /
+    text = 'the Coriolis drift gives an inward pinch, its size depends strongly on density gradient and shear and little on the safety factor'
+    /
 
 ! Particles and impurities
 &relation name = 'particle_from_heat', target = 'particle_diffusivity',
@@ -556,9 +564,9 @@
 &claim supports = 'tau_gyrobohm', stance = 'supports', reference = '10.1088/1741-4326/abbc4a', read = 'F', kind = 'database',
     devices = 'ASDEX Upgrade, W7-X, W7-AS', design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
     deviation = 1.11, text = 'one free prefactor, exponents close to ISS04, tokamak L-mode 7 % lower and H-mode 76 % higher' /
-&claim supports = 'tau_gyrobohm', stance = 'contradicts', reference = '10.1017/s0022377820000781', read = 'A', kind = 'experiment',
-    devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'JET H-mode rises with ion mass as M^0.5' /
+&claim supports = 'tau_gyrobohm', stance = 'contradicts', reference = '10.1017/s0022377820000781', read = 'F',
+    kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0, text = 'JET H-mode rises with ion mass as M^0.5 against M^-0.5 of the local law' /
 &relation name = 'tau_bohm', target = 'confinement_time', label = 'Bohm transport in engineering variables', kind = 'power',
     source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', exponent = 2, 0.5, -0.5, 0.5, 0.5,
     coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'DIM',
@@ -591,9 +599,9 @@
     model = 'EMP', milca = 'scaling_law', limit = 'experiment: hidden variables, collinear inputs',
     contradiction = 'overpredicts near the density limit in metallic devices, beta -0.9 against none in JET and DIII-D scans',
     shared = 'confinement_database', default = T /
-&claim supports = 'tau_ipb98y2', stance = 'supports', reference = '', read = 'K', kind = 'database', design = 'observation',
-    errors = 'none', test = 'chi2', independent = F, deviation = 0,
-    text = 'derived from version 5 of database 3 with least squares' /
+&claim supports = 'tau_ipb98y2', stance = 'supports', reference = '10.1088/0029-5515/39/12/302', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 1.145, points = 1310,
+    text = 'eq. 20: least squares on 1310 points, error 14.5 percent, 4.9 s for ITER' /
 &claim supports = 'tau_ipb98y2', stance = 'supports', reference = '10.1088/1741-4326/ac3293', read = 'F', kind = 'experiment',
     devices = 'ASDEX Upgrade', points = 50, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
     deviation = 1.22, text = '50 discharges, mean relative error 22 %, integrated modelling 5.8 %' /
@@ -676,9 +684,10 @@
     accuracy = 'C', configuration = 'tokamak', valid = 'L-mode with auxiliary heating, a and R enter as R^1.2 a^0.3', model = 'EMP',
     limit = 'experiment: fast ions included in the energy', contradiction = 'W7-AS data prefer the Lackner-Gottardi law by 37 dB',
     shared = 'l_mode_database' /
-&claim supports = 'tau_iter89p', stance = 'supports', reference = '10.1088/0029-5515/30/10/001', read = 'A', kind = 'database',
+&claim supports = 'tau_iter89p', stance = 'supports', reference = '10.1088/0029-5515/30/10/001', read = 'F', kind = 'database',
     design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
-    text = 'multiplicity of L-mode laws traced to little variation of one shape combination in the data' /
+    text = 'multiplicity of L-mode laws traced to little variation of one shape combination, dependence on the safety factor poorly determined'
+    /
 &claim supports = 'tau_iter89p', stance = 'limits', reference = '10.1088/0029-5515/36/6/I05', read = 'F', kind = 'database',
     devices = 'W7-AS', points = 199, design = 'observation', errors = 'statistical', test = 'bayes', independent = T, deviation = 0,
     text = 'Bayesian comparison on W7-AS, result can change with revised data' /
@@ -687,9 +696,11 @@
     exponent = 0.96, 0.03, 0.4, -0.73, 1.83, 0.64, 0.06, 0.2, coefficient = 5.77734e-10, link = 'correlation',
     evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'L-mode', model = 'EMP',
     limit = 'experiment: hidden variables', shared = 'l_mode_database' /
-&claim supports = 'tau_l_thermal', stance = 'supports', reference = '', read = 'K', kind = 'database', design = 'observation',
-    errors = 'none', test = 'none', independent = F, deviation = 0,
-    text = 'ITER L-mode database, similar to IPB98(y,2) in form and about half its value' /
+&claim supports = 'tau_l_thermal', stance = 'supports', reference = '10.1088/0029-5515/37/9/i10', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0, points = 1312,
+    devices = '13 tokamaks',
+    text = 'table XIV: 1312 points of 13 devices, standard error of the exponents 0.01 to 0.04, mean of a single device up to 40 percent off'
+    /
 &relation name = 'tau_goldston', target = 'confinement_time', label = 'Goldston law, auxiliary heating', kind = 'power',
     source = 'plasma_current', 'heating_power', 'major_radius', 'minor_radius', 'elongation', exponent = 1, -0.5, 1.75, -0.37, 0.5,
     coefficient = 0.037, link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak',
@@ -712,9 +723,10 @@
     configuration = 'tokamak', valid = 'ELMy H-mode in hydrogen and deuterium', model = 'EMP',
     limit = 'theory: part of core, collisions and pedestal', contradiction = 'LHD shows none, gyro-Bohm gives -0.2 at fixed power',
     shared = 'isotope' /
-&claim supports = 'tau_mass_jet', stance = 'supports', reference = '10.1017/s0022377820000781', read = 'A', kind = 'experiment',
+&claim supports = 'tau_mass_jet', stance = 'supports', reference = '10.1017/s0022377820000781', read = 'F', kind = 'experiment',
     devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'energy, momentum and particle confinement rise alike, gyrokinetics reproduces it with collisions, flow shear and dilution' /
+    text = 'energy, momentum and particle confinement rise alike, gyrokinetics reproduces it with collisions, flow shear and dilution. L-mode only M^0.14'
+    /
 &claim supports = 'tau_mass_jet', stance = 'supports', reference = '10.1103/physrevlett.125.015001', read = 'A', kind = 'benchmark',
     devices = 'DIII-D', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'nonadiabatic electrons reverse the gyro-Bohm mass scaling at the edge' /
@@ -818,6 +830,10 @@
 &claim supports = 'GK_stellarator', stance = 'limits', reference = '10.1103/PRXEnergy.3.023010', read = 'F', kind = 'benchmark',
     design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'kinetic electrons raise the ion heat flux, more in W7-X than in quasi-isodynamic designs with maximum J. Collisions neglected' /
+&claim supports = 'GK_stellarator', stance = 'limits', reference = '10.1088/1741-4326/ad6675', read = 'F', kind = 'benchmark',
+    devices = 'W7-X', points = 1, design = 'none', errors = 'none', test = 'comparison', independent = T,
+    text = 'W7-X discharge: local calculations overestimate the flux in the outer region, flow shear removes part of it. Trapped electron and electron-scale modes contribute'
+    /
 &model name = 'GK_local', label = 'gyrokinetics', topic = 'local limit and one-dimensional diffusion',
     limit = 'theory: gradient regions are only 10 to 100 gyroradii wide in present devices',
     argument = 'Reactors have small rho_*, where the local limit holds best outside barriers and the edge.',
@@ -843,9 +859,10 @@
 &claim supports = 'GK_electromagnetic', stance = 'limits', reference = '10.1103/physrevlett.131.185101', read = 'F',
     kind = 'benchmark', devices = 'W7-X', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'subdominant kinetic ballooning modes erode zonal flows' /
-&claim supports = 'GK_electromagnetic', stance = 'supports', reference = '10.1103/physrevlett.111.155001', read = 'A',
+&claim supports = 'GK_electromagnetic', stance = 'supports', reference = '10.1103/physrevlett.111.155001', read = 'F',
     kind = 'benchmark', devices = 'JET', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'nonlinear electromagnetic stabilisation by fast ion pressure explains the low ion stiffness' /
+    text = 'nonlinear electromagnetic stabilisation by thermal and fast ion pressure explains the low ion stiffness, stronger at low shear'
+    /
 &claim supports = 'GK_electromagnetic', stance = 'supports', reference = '10.1103/PhysRevLett.125.105002', read = 'F',
     kind = 'benchmark', devices = 'W7-X', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
     text = 'resonant fast ions reduce turbulence by up to 65 % in a calculated W7-X case with adiabatic electrons, no measurement' /
@@ -867,6 +884,10 @@
 &claim supports = 'GF_quasilinear', stance = 'supports', reference = '10.1088/1741-4326/ad5a1b', read = 'A', kind = 'review',
     design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
     text = 'shortfall of L-mode edge transport removed by a new saturation rule' /
+&claim supports = 'GF_quasilinear', stance = 'supports', reference = '10.1063/1.2889008', read = 'F', kind = 'benchmark',
+    points = 96, design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.19,
+    text = 'TGLF: error of 17 and 20 percent for ion and electron heat flux in 83 nonlinear calculations, 44 percent for particles, 19 percent in stored energy for 96 discharges'
+    /
 &model name = 'TR_integrated', label = 'macro transport', topic = 'integrated modelling against scaling laws',
     limit = 'inputs: pedestal, edge and radiation are partly empirical',
     argument = 'Engineering inputs as for a scaling law, transport from physics and few empirical parts.',
@@ -890,7 +911,7 @@
 &claim supports = 'SUR_transport', stance = 'supports', reference = '10.48550/arXiv.2509.07024', read = 'F', kind = 'database',
     devices = 'DIII-D', points = 4500, design = 'observation', errors = 'statistical', test = 'holdout', independent = T,
     deviation = 0, text = 'stored energy 10 percentage points better than IPB98(y,2), an integral that hides errors of the profile' /
-&claim supports = 'SUR_transport', stance = 'limits', reference = '10.1063/1.5134126', read = 'A', kind = 'experiment',
+&claim supports = 'SUR_transport', stance = 'limits', reference = '10.1063/1.5134126', read = 'F', kind = 'experiment',
     devices = 'JET', points = 3, design = 'observation', errors = 'none', test = 'comparison', independent = F, deviation = 0,
     text = 'three JET discharges, limited by the parent model' /
 &claim supports = 'SUR_transport', stance = 'supports', reference = '10.1088/1741-4326/ac64b2', read = 'F', kind = 'benchmark',
@@ -1171,3 +1192,15 @@
 &reference doi = '10.1063/1.2961043', short = 'Petty 2008', title = 'Sizing up plasmas using dimensionless parameters' /
 &reference doi = '10.1103/physrevlett.98.265003', short = 'Peeters 2007',
     title = 'Toroidal momentum pinch velocity due to the Coriolis drift effect on small scale instabilities in a toroidal plasma' /
+&reference doi = '10.1063/1.859023', short = 'Romanelli 1989',
+    title = 'Ion temperature-gradient-driven modes and anomalous ion transport in tokamaks' /
+&reference doi = '10.1088/0029-5515/39/12/302', short = 'ITER Physics Basis 1999',
+    title = 'Chapter 2: Plasma confinement and transport' /
+&reference doi = '10.1088/0029-5515/37/9/i10', short = 'Kaye 1997', title = 'ITER L mode confinement database' /
+&reference doi = '10.1088/1741-4326/ac112f', short = 'Carralero 2021',
+    title = 'An experimental characterization of core turbulence regimes in Wendelstein 7-X' /
+&reference doi = '10.1088/1741-4326/ad6675', short = 'Wilms 2024',
+    title = 'Global gyrokinetic analysis of Wendelstein 7-X discharge: unveiling the importance of trapped-electron-mode and electron-temperature-gradient turbulence'
+    /
+&reference doi = '10.1063/1.2889008', short = 'Kinsey 2008',
+    title = 'The first transport code simulations using the trapped gyro-Landau-fluid model' /
