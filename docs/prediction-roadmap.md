@@ -27,9 +27,9 @@ useful only where it comes close at a fraction of the cost, or where the transpo
 | EP1 (done) | [error budget](model-budget.md) of model chains, choice of models by cost and accuracy | hand-calculated cases |
 | EP2 (done) | [scaling laws](scaling-laws.md) with scatter between devices and similarity constraint | error on a left-out tokamak equals the predicted one within 10 % in the rms |
 | EPQ (done) | [quantities, relations, evidence](../doc/user/quantities/index.md) of all topics and chains of them with loops, measurements and errors | published operating points of ITER and Stellaris inside the bands |
-| EP3 | the same for stellarators, tokamaks and stellarators in one law | ISS04 reproduced from its data, error on left-out devices |
-| EP4 | [0-D balance](model-ladder-plan.md#0-d-balance) with fusion power, radiation and scaling laws, exact derivatives for the budget | published ITER reference point, derivatives equal to differences |
-| EP5 | generalised law: Gaussian process about the power law. Far from the data it returns to the power law | left-out devices not worse than EP2, better inside the data |
+| EP3 (waits for data) | the same for stellarators, tokamaks and stellarators in one law | ISS04 reproduced from its data, error on left-out devices. The international stellarator database is not open and its servers are offline |
+| EP4 (done) | [0-D balance](model-ladder-plan.md#0-d-balance) with fusion power, radiation and scaling laws, exact derivatives for the budget | published ITER reference point (430 MW and 3.65 s against 400 to 500 MW and 3.7 s) with the [chain](../doc/user/quantities/index.md) `iter-burn`, gain of a loop against its exact value |
+| EP5 (tested, not adopted) | generalised law: Gaussian process about the power law. Far from the data it returns to the power law | failed: error on left-out devices 0.24 to 0.27 against 0.23 of the power law, on left-out blocks of discharges of known devices 0.135 against 0.143 |
 | EP6 | profiles \(T(r),n(r)\) instead of scalars: exact power and particle balance, neoclassical flux computed (I3, I4), only the remaining flux learned in dimensionless variables | one time slice against measured points: reduced \(\chi^2\), rms and cost next to integrated modelling and polynomial fits. Then devices left out |
 | EP7 | simulations as second source: gyrokinetic or quasilinear flux as prior mean, measurements correct it | gain over EP6 on left-out devices, bias of the simulation recovered on a synthetic case |
 | EP8 | rotation, bootstrap current and island widths with the range of [resonant shielding](resonance-range.md) | published discharges inside the range, or the reason |
@@ -37,8 +37,10 @@ useful only where it comes close at a fraction of the cost, or where the transpo
 
 Flexible models without a law behind them fail outside their data. In a [public study](https://doi.org/10.5281/zenodo.23145187)
 of the tokamak set a random forest beats the power law by 29 % on known devices and has twice its error on unknown ones. The
-similarity constraint gave the smallest error for devices larger than all others. EP5 to EP7 therefore keep the constraint and
-the balances exact.
+similarity constraint gave the smallest error for devices larger than all others. EP6 and EP7 therefore keep the constraint and
+the balances exact. A smooth correction common
+to all devices (EP5) does not transfer to a new one. The scatter between devices therefore points to quantities the
+database does not hold, such as profiles, rotation and impurities, or to differences between the measurements.
 
 ## Repositories
 
