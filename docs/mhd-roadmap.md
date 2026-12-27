@@ -171,8 +171,8 @@ marked there as unchecked.
 
 | Step | Content | Gate |
 |---|---|---|
-| V1 | table of pairs in machine-readable form, checked against the registered tests, with a generated page | every model of the [confidence table](model-confidence.md) has a pair or is marked |
-| V2 | missing pairs, in the order of their weight in the predictions | tests that fail on a flipped sign or a dropped term |
+| V1 (done) | table of pairs in machine-readable form, checked against the registered tests, with a generated page | every model of the [confidence table](model-confidence.md) has a pair or is marked |
+| V2 (done) | missing pairs, in the order of their weight in the predictions. [Remaining gaps](verification-chain.md#gaps) need models that do not exist yet | tests that fail on a flipped sign or a dropped term |
 
 ## Division of work with TIAGO
 

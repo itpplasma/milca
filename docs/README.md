@@ -9,6 +9,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Graph of plasma models](https://itpplasma.github.io/milca/page/user/model-graph.html): every model and its reductions
 - [Verification chain](verification-chain.md): models that check each other where their ranges overlap
 - [Confidence in the physics models](model-confidence.md): evidence, accuracy, freedom to tune, sensitivity and cost of every model, codes with licences
+- [Models that check each other](verification-chain.md): pairs of models with a common range, limits of a chain of checks, gaps, recipe for a new pair
 - [Prediction roadmap](prediction-roadmap.md): empirical models, combination with simulation, repositories
 - [Quantities, models, codes and evidence](../doc/user/quantities/index.md): what depends on what, with errors, sources and chains
 - [Error budget of model chains](model-budget.md): weakest links, choice of models by cost

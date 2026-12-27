@@ -3,7 +3,8 @@ program plasma_tables
     !!   plasma_tables PAGE [KNOWLEDGE_DIRECTORY]
     !! PAGE: a topic, `codes`, `models` or `literature`
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
-    use milca_knowledge, only: knowledge_t, relation_t, topics, max_sources
+    use milca_knowledge, only: knowledge_t, relation_t, pair_t, topics, fields, levels, &
+        max_sources, max_ranges
     implicit none
     type(knowledge_t) :: tables
     character(256) :: page, directory
@@ -18,6 +19,7 @@ program plasma_tables
     case ('codes'); call print_codes()
     case ('models'); call print_models()
     case ('literature'); call print_literature()
+    case ('verification'); call print_verification()
     case default
         if (.not. any(topics == page)) call fail('no page '//trim(page))
         call print_topic()
@@ -359,6 +361,198 @@ contains
             end associate
         end do
     end subroutine print_literature
+
+    subroutine print_verification()
+        integer :: i, k
+        call head('Models that check each other')
+        print '(a)', 'Two models with a common range of validity must agree there within their ' &
+            //'errors. [Method, limits and gaps](https://github.com/itpplasma/milca/blob/main/' &
+            //'docs/verification-chain.md). All differences are relative.', '', &
+            '| Colour of the line | Verdict |', '|---|---|', &
+            '| green | verified: difference found and explained difference at most 1 % |', &
+            '| yellow | accepted: difference inside the explained one, with known cause |', &
+            '| grey | undecided: explained difference above 1 % without shown cause |', &
+            '| red | open: difference larger than explained |', '', &
+            'Numbers at the lines: largest difference found. Dashed boxes: models without a check.'
+        do i = 1, size(fields)
+            if (.not. any(tables%rung%field == fields(i))) cycle
+            print '(a)', '', '## '//field_title(fields(i))
+            if (any(tables%pair%configuration /= 'both' &
+                .and. field_of(tables%pair) == fields(i))) then
+                call print_chain(fields(i), 'tokamak')
+                call print_chain(fields(i), 'stellarator')
+            else
+                call print_chain(fields(i), '')
+            end if
+            if (.not. any(field_of(tables%pair) == fields(i))) cycle
+            print '(a)', '', '| Models | Common quantity | Range | Found | Explained | ' &
+                //'Neglected term, cause | Shared, not checked | Tests |', &
+                '|---|---|---|---|---|---|---|---|'
+            do k = 1, size(tables%pair)
+                associate (p => tables%pair(k))
+                    if (field_of(p) /= fields(i)) cycle
+                    print '(a)', '| '//rung_label(p%first)//' and '//rung_label(p%second)//' | ' &
+                        //trim(p%quantity)//' | '//ranges(p)//' | '//share(p%deviation)//', ' &
+                        //p%status()//' | '//share(p%allowed())//' | '//reason(p)//' | ' &
+                        //trim(p%shared)//' | '//tests(p)//' |'
+                end associate
+            end do
+        end do
+        print '(a)', '', '## Gaps', '', '| Model | Missing |', '|---|---|'
+        do i = 1, size(tables%rung)
+            if (tables%rung(i)%gap /= '') print '(a)', '| '//trim(tables%rung(i)%label)//' | ' &
+                //trim(tables%rung(i)%gap)//' |'
+        end do
+    end subroutine print_verification
+
+    subroutine print_chain(field, device)
+        !! Models of the field and the lines between them. device: blank for both
+        character(*), intent(in) :: field, device
+        character(24), parameter :: title(size(levels)) = [character(24) :: 'exact solutions', &
+            'first principles', 'reduced models', 'empirical laws']
+        character(24), parameter :: colour(4) = [character(24) :: '#2e7d4f', '#c99a00', '#888888', &
+            '#b5452c']
+        character(9), parameter :: verdict(4) = [character(9) :: 'verified', 'accepted', &
+            'undecided', 'open']
+        logical :: line(size(tables%pair)), box(size(tables%rung))
+        integer :: i, k, count_lines
+        character(8) :: number_text
+        do k = 1, size(line)
+            line(k) = field_of(tables%pair(k)) == field &
+                .and. holds(tables%pair(k)%configuration, device)
+        end do
+        do i = 1, size(box)
+            associate (r => tables%rung(i))
+                box(i) = any(line .and. (tables%pair%first == r%name &
+                    .or. tables%pair%second == r%name)) &
+                    .or. (r%field == field .and. holds(r%configuration, device) &
+                    .and. lonely(r%name))
+            end associate
+        end do
+        if (.not. any(box)) return
+        if (device == 'tokamak') print '(a)', '', '### Tokamak'
+        if (device == 'stellarator') print '(a)', '', '### Stellarator'
+        print '(a)', '', '```mermaid', 'flowchart TB', &
+            '    classDef default fill:#ffffff,stroke:#777777,color:#111111', &
+            '    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111'
+        do k = 1, size(levels)
+            if (.not. any(box .and. tables%rung%level == levels(k))) cycle
+            print '(a)', '    subgraph '//trim(levels(k))//'["'//trim(title(k))//'"]'
+            do i = 1, size(box)
+                associate (r => tables%rung(i))
+                    if (box(i) .and. r%level == levels(k)) print '(a)', '        ' &
+                        //trim(r%name)//'["'//trim(r%label)//'"]' &
+                        //trim(merge(':::lonely', '         ', lonely(r%name)))
+                end associate
+            end do
+            print '(a)', '    end'
+        end do
+        count_lines = 0
+        do k = 1, size(line)
+            if (.not. line(k)) cycle
+            associate (p => tables%pair(k))
+                print '(a)', '    '//trim(p%first)//' ---|"'//share(p%deviation)//'"| ' &
+                    //trim(p%second)
+                write (number_text, '(i0)') count_lines
+                print '(a)', '    linkStyle '//trim(number_text)//' stroke:' &
+                    //trim(colour(findloc(verdict == p%status(), .true., 1)))//',stroke-width:3px'
+            end associate
+            count_lines = count_lines + 1
+        end do
+        print '(a)', '```'
+    end subroutine print_chain
+
+    pure logical function holds(configuration, device)
+        character(*), intent(in) :: configuration, device
+        holds = device == '' .or. configuration == 'both' .or. configuration == 'symmetric' &
+            .or. configuration == device
+    end function holds
+
+    pure logical function lonely(name)
+        character(*), intent(in) :: name
+        lonely = .not. any(tables%pair%first == name .or. tables%pair%second == name)
+    end function lonely
+
+    elemental function field_of(p) result(field)
+        type(pair_t), intent(in) :: p
+        character(len(tables%rung%field)) :: field
+        field = tables%rung(findloc(tables%rung%name == p%first, .true., 1))%field
+    end function field_of
+
+    function field_title(field) result(text)
+        character(*), intent(in) :: field
+        character(:), allocatable :: text
+        select case (field)
+        case ('equilibrium'); text = 'Equilibrium'
+        case ('stability'); text = 'Stability'
+        case ('islands'); text = 'Islands and nonlinear magnetohydrodynamics'
+        case ('neoclassical'); text = 'Collisional transport and orbits'
+        case ('turbulence'); text = 'Turbulence and confinement'
+        case ('waves'); text = 'Waves'
+        case ('fast'); text = 'Fast particles'
+        case ('edge'); text = 'Edge and wall'
+        case ('burn'); text = 'Burn and power balance'
+        case ('disruption'); text = 'Disruptions'
+        case default; text = 'Foundations and other fields of physics'
+        end select
+    end function field_title
+
+    function rung_label(name) result(text)
+        character(*), intent(in) :: name
+        character(:), allocatable :: text
+        text = trim(tables%rung(findloc(tables%rung%name == name, .true., 1))%label)
+    end function rung_label
+
+    function ranges(p) result(text)
+        type(pair_t), intent(in) :: p
+        character(:), allocatable :: text
+        integer :: k
+        text = ''
+        do k = 1, max_ranges
+            if (p%parameter(k) == '') cycle
+            if (k > 1) text = text//', '
+            text = text//math(p%parameter(k))//' '//math(number(p%range_lo(k)))
+            if (p%range_hi(k) > p%range_lo(k)) text = text//' to '//math(number(p%range_hi(k)))
+        end do
+    end function ranges
+
+    function reason(p) result(text)
+        type(pair_t), intent(in) :: p
+        character(:), allocatable :: text
+        text = trim(p%term)
+        if (p%kind == 'equations') text = 'none, equal equations'
+        if (p%cause /= '') text = text//'. Cause: '//trim(p%cause)
+    end function reason
+
+    function tests(p) result(text)
+        type(pair_t), intent(in) :: p
+        character(:), allocatable :: text
+        integer :: k
+        text = '`'//trim(p%test(1))//'`'
+        do k = 2, max_ranges
+            if (p%test(k) /= '') text = text//' `'//trim(p%test(k))//'`'
+        end do
+    end function tests
+
+    function share(x) result(text)
+        !! In percent, small numbers with an exponent
+        real(dp), intent(in) :: x
+        character(:), allocatable :: text
+        character(16) :: buffer
+        integer :: power
+        if (x >= 1.0e-3_dp) then
+            write (buffer, '(f0.1)') 100*x
+            if (x >= 0.0995_dp) write (buffer, '(i0)') nint(100*x)
+            text = trim(buffer)//' %'
+            if (text(1:1) == '.') text = '0'//text
+        else if (x > 0) then
+            power = floor(log10(x) + 1.0e-9_dp)
+            write (buffer, '(i0, a, i0)') nint(x/10.0_dp**power), 'e', power
+            text = trim(buffer)
+        else
+            text = '0'
+        end if
+    end function share
 
     function dash(x) result(text)
         real(dp), intent(in) :: x

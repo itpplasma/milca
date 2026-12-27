@@ -1,0 +1,462 @@
+program test_model_pairs
+    !! Pairs of models in the range where both hold (docs/verification-chain.md). The deviations
+    !! and their explanation are in knowledge/verification.nml.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_boozer_file, only: boozer_surface_t
+    use milca_bootstrap_leaves, only: bootstrap_conductivity
+    use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
+        bootstrap_parallel, neoclassical_conductivity
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
+    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, COLLOP_FULL
+    use milca_dk_mono, only: mono_coefficients_t, mono_coefficients_3d, MONO_OK
+    use milca_dk_surface, only: surface_coefficients, surface_transport, surface_fluxes, SURFACE_OK
+    use milca_fusion_reactivity_leaves, only: bosch_hale_reactivity
+    use milca_neutral_beam, only: beam_plasma_t, beam_slowing_t, beam_slow
+    use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals
+    use milca_plasma_closures, only: bremsstrahlung
+    use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
+    use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
+        profile_solve, profile_observables, inputs, observables
+    use milca_qed_bremsstrahlung, only: nucleus_thermal_power, electron_energy_radiated
+    use milca_qed_thermal, only: pair_energy_rate
+    use milca_runaway_kinetics, only: runaway_surface_t, runaway_kinetics_t, kinetic_medium_t, &
+        runaway_rates_t, runaway_surface, kinetics_build, kinetics_medium, kinetics_rates
+    use milca_runaway_rates
+    use milca_wells_ripple, only: wells_eps_eff
+    implicit none
+    save
+    real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, me = 9.1093837e-31_dp, &
+        amu = 1.66053907e-27_dp, light = 299792458.0_dp
+    character(16) :: which
+    call get_command_argument(1, which)
+    select case (which)
+    case ('similarity'); call similarity()
+    case ('fusion'); call fusion()
+    case ('alpha'); call alpha()
+    case ('radiation'); call radiation()
+    case ('orbits'); call orbits()
+    case ('current'); call current()
+    case ('ripple'); call ripple()
+    case ('avalanche'); call avalanche()
+    case ('resistance'); call resistance()
+    case default; error stop 'unknown case'
+    end select
+contains
+    subroutine machine(length, field, density, temperature, model, time)
+        !! B tau_E of a plasma whose length, field, density and temperature are the given multiples
+        !! of those of a reference. The heat density follows n T/tau with tau B = const.
+        real(dp), intent(in) :: length, field, density, temperature
+        type(profile_model_t), intent(in) :: model
+        real(dp), intent(out) :: time
+        type(profile_geometry_t) :: g
+        type(profile_input_t) :: input
+        type(profile_state_t) :: state
+        real(dp) :: value(observables), change(observables, inputs), power
+        integer, parameter :: n = 40
+        call geometry_ellipse(3*length, length, 1.6_dp, 2.5_dp*field, [1.0_dp, -0.7_dp], n, &
+            0.9_dp, g)
+        ! Gyro-Bohm: 1/tau = chi/length^2 with chi of T^1.5/(B^2 length)
+        power = density*temperature**2.5_dp/(field**2*length**3)
+        allocate (input%heat_e(0:n), input%heat_i(0:n), input%loss(0:n), source=0.0_dp)
+        input%heat_e = 2.0e5_dp*power*exp(-(g%rho/0.4_dp)**2); input%heat_i = input%heat_e/2
+        allocate (input%density(0:n)); input%density = 5.0e19_dp*density*(1 - 0.5_dp*g%rho**2)
+        input%edge_te = 500*temperature; input%edge_ti = 400*temperature
+        call profile_solve(g, model, input, 3.0e3_dp*temperature, state)
+        if (state%status /= 0) error stop 'no steady state'
+        call profile_observables(g, model, input, state, value, change)
+        time = value(7)*2.5_dp*field
+    end subroutine machine
+
+    subroutine similarity()
+        !! Plasmas with equal rho_*, beta, nu_* and shape have the same B tau_E
+        !! At constant beta and nu_*, B tau_E falls with rho_*^-3 for gyro-Bohm transport and with
+        !! rho_*^-2.69 for IPB98(y,2).
+        type(profile_model_t) :: model
+        real(dp) :: a, b, exact, mu, slope, law
+        real(dp), parameter :: scale = 2
+        model%bremsstrahlung = 0; model%ripple = 1.0e-3_dp
+        call machine(1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp, model, a)
+        call machine(scale, scale**(-1.25_dp), scale**(-2), scale**(-0.5_dp), model, b)
+        print '(a, 3f12.6)', 'B tau_E of similar plasmas and ratio ', a, b, b/a
+        if (abs(b/a - 1) > 1.0e-3_dp) error stop 'similar plasmas'
+        ! The Coulomb logarithm of the ions, near 17, grows by ln(2)/4 and raises the axisymmetric
+        ! collisional loss in proportion
+        model = profile_model_t(bremsstrahlung=0, stiffness_i=0, stiffness_e=0, residual_i=0, &
+            residual_e=0, exchange=1.0e4_dp)
+        call machine(1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp, model, a)
+        call machine(scale, scale**(-1.25_dp), scale**(-2), scale**(-0.5_dp), model, b)
+        print '(a, 3f12.6)', 'collisions alone ', a, b, b/a
+        if (abs(1 - b/a - log(scale)/4/17) > 0.004_dp) error stop 'similar collisional plasmas'
+        model = profile_model_t(bremsstrahlung=0)
+        model%axisymmetric = 0; model%ripple = 0; model%exchange = 0
+        call machine(1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp, model, a)
+        call machine(scale, scale**(-1.25_dp), scale**(-2), scale**(-0.5_dp), model, b)
+        exact = b/a - 1
+        print '(a, es10.2)', 'without collisions ', exact
+        if (abs(exact) > 1.0e-9_dp) error stop 'similar plasmas without collisions'
+        model = profile_model_t(bremsstrahlung=0)
+        mu = 1.1_dp
+        call machine(1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp, model, a)
+        call machine(1.0_dp, mu, mu**(4.0_dp/3), mu**(2.0_dp/3), model, b)
+        slope = -1.5_dp*log(b/a)/log(mu)
+        ! IPB98(y,2): I^0.93 B^0.15 n^0.41 P^-0.69 with I of B and P of n T/tau
+        law = -1.5_dp*(1 + (0.93_dp + 0.15_dp + 0.41_dp*4/3 - 0.69_dp*2)/(1 - 0.69_dp))
+        print '(a, 2f9.4)', 'exponent of rho_*, solver and IPB98(y,2) ', slope, law
+        if (abs(slope + 3) > 0.03_dp) error stop 'gyro-Bohm'
+        if (abs(slope/law - 1) > 0.13_dp) error stop 'scaling law'
+    end subroutine similarity
+
+    subroutine fusion()
+        !! 0-D fusion power, 1/16 (<sigma v>/T^2) E V <p>^2 F with F = <p^2>/<p>^2, against the
+        !! profiles. The reactivity over T^2 is taken at the temperature averaged with p^2.
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input
+        type(profile_state_t) :: state
+        real(dp) :: value(observables), change(observables, inputs), volume, mean, square, hot, &
+            rate, power, ratio(3), edge
+        real(dp), allocatable :: p(:), t(:)
+        integer, parameter :: n = 40
+        integer :: k
+        model%fuel = 1; model%bremsstrahlung = 0; model%exchange = 1.0e3_dp
+        do k = 1, 3
+            call geometry_ellipse(6.2_dp, 2.0_dp, 1.7_dp, 5.3_dp, [1.0_dp, -0.7_dp], n, 0.9_dp, g)
+            if (allocated(input%loss)) deallocate (input%loss, input%density, input%heat_e, &
+                input%heat_i)
+            allocate (input%loss(0:n), source=0.0_dp)
+            allocate (input%density(0:n), source=1.0e20_dp)
+            input%heat_e = 2.0e4_dp*4**(k - 1)*exp(-(g%rho/0.4_dp)**2)
+            input%heat_i = input%heat_e
+            edge = 2.0e3_dp*k; input%edge_te = edge; input%edge_ti = edge
+            call profile_solve(g, model, input, 1.0e4_dp, state)
+            if (state%status /= 0) error stop 'no steady state'
+            call profile_observables(g, model, input, state, value, change)
+            t = exp(state%u(2, :)); p = 2*qe*input%density*t
+            volume = sum(g%volume)
+            mean = sum(g%volume*p)/volume; square = sum(g%volume*p**2)/volume
+            hot = sum(g%volume*p**2*t)/sum(g%volume*p**2)
+            ! Bosch and Hale 1992, table VII, cm^3/s
+            call bosch_hale_reactivity(hot/1000, 1.17302e-9_dp, 1.51361e-2_dp, 7.51886e-2_dp, &
+                4.60643e-3_dp, 1.35e-2_dp, -1.0675e-4_dp, 1.366e-5_dp, 34.3827_dp, 1124656.0_dp, &
+                rate)
+            power = 1.0e-6_dp*rate/(qe*hot)**2*17.59e6_dp*qe*volume*mean**2*(square/mean**2)/16
+            ratio(k) = power/value(5)
+            print '(a, f7.2, a, f8.4)', 'T_i [keV] ', hot/1000, &
+                ', 0-D over profile fusion power ', ratio(k)
+        end do
+        if (any(abs(ratio - 1) > 0.12_dp)) error stop 'fusion power'
+    end subroutine fusion
+
+    subroutine alpha()
+        !! Share of the alpha power to the ions: the profile solver takes the critical energy
+        !! 40 T_e, the slowing-down model finds it from the Coulomb logarithms.
+        type(profile_model_t) :: model
+        type(beam_plasma_t) :: plasma
+        type(beam_slowing_t) :: slow
+        real(dp), parameter :: energy = 3520
+        real(dp) :: t, critical, share, y, dy, error
+        integer :: i, k
+        integer, parameter :: m = 4000
+        plasma%ion = 2.5_dp; plasma%zeff = 1
+        error = 0
+        do i = 1, 3
+            t = 5*2**(i - 1)
+            call beam_slow(plasma, energy, 4.0015_dp, 1.0_dp, t, slow)
+            critical = energy/slow%x**2/t
+            ! Integral of dE/(1 + (E/E_c)^1.5) from 0 to E, over E
+            share = 0; dy = 1.0_dp/m
+            do k = 1, m
+                y = (k - 0.5_dp)*dy
+                share = share + dy/(1 + (y*energy/(model%critical_energy*t))**1.5_dp)
+            end do
+            print '(a, f6.1, a, f7.2, a, 2f8.4)', 'T_e [keV] ', t, ', E_c/T_e ', critical, &
+                ', share to the ions ', share, slow%share
+            error = max(error, abs(share/slow%share - 1))
+        end do
+        print '(a, es10.2)', 'largest deviation of the share ', error
+        if (error > 0.10_dp) error stop 'alpha heating of ions'
+    end subroutine alpha
+
+    subroutine radiation()
+        !! 5.35e-37 Z_eff n_e^2 sqrt(T) of the profile solver against Bethe-Heitler cross sections
+        !! and electron-electron collisions, both averaged over relativistic Maxwellians
+        real(dp), parameter :: unit = 7.2973525693e-3_dp*2.8179403262e-15_dp**2*me*light**3, &
+            rest = me*light**2/(1.0e3_dp*qe)
+        real(dp), parameter :: t(3) = [1.25_dp, 5.0_dp, 20.0_dp]
+        real(dp) :: fit, slope, nuclei, pairs, ratio(3)
+        integer :: i
+        do i = 1, 3
+            call bremsstrahlung(1.0_dp, 1.0_dp, fit, slope)
+            fit = fit*sqrt(t(i)*1.0e3_dp)
+            nuclei = nucleus_thermal_power(t(i)/rest, 16, 10, 10, 40.0_dp)*unit
+            ratio(i) = fit/nuclei
+            print '(a, f6.2, a, es11.4, a, f8.4)', 'T_e [keV] ', t(i), ', at ions [W m^3] ', &
+                nuclei, ', fit over it ', ratio(i)
+        end do
+        pairs = 0.5_dp*pair_energy_rate(t(3)/rest, 8, radiated)*unit
+        print '(a, f8.4)', 'fit over all collisions at the highest temperature ', &
+            fit/(nuclei + pairs)
+        ! The correction at the ions grows as T/(m c^2)
+        if (abs(ratio(1) - 1) > 0.005_dp) error stop 'nonrelativistic limit'
+        if (abs((1 - ratio(3))/(1 - ratio(2)) - 4) > 0.5_dp) error stop 'relativistic correction'
+        if (abs(fit/(nuclei + pairs) - 0.902_dp) > 0.01_dp) error stop 'electron collisions'
+    end subroutine radiation
+
+    real(dp) function radiated(s)
+        real(dp), intent(in) :: s
+        radiated = electron_energy_radiated(s, 8)
+    end function radiated
+
+    subroutine orbits()
+        !! Trapped particles in |B|(theta - N phi) and in the tokamak with iota - N and G + N I
+        type(boozer_surface_t) :: helical, tokamak
+        type(well_t), allocatable :: a(:), b(:)
+        real(dp), parameter :: field = 2, iota = 0.63_dp, g = 6, i0 = 0.2_dp
+        integer, parameter :: n = 4
+        real(dp) :: eta, error(3)
+        integer :: k
+        call circular(helical, iota, g, i0, field*[1.0_dp, -0.08_dp, 0.02_dp], &
+            [0, 1, 2], [0, n, 2*n])
+        call circular(tokamak, iota - n, g + n*i0, i0, field*[1.0_dp, -0.08_dp, 0.02_dp], &
+            [0, 1, 2], [0, 0, 0])
+        error = 0
+        do k = 1, 3
+            eta = 1/(field*(0.95_dp + 0.04_dp*k))
+            call orbit_wells_find(helical, 0.0_dp, eta, -0.3_dp*pi, 0.9_dp*pi, 1024, a)
+            call orbit_wells_find(tokamak, 0.0_dp, eta, -pi, pi, 1024, b)
+            if (size(a) < 1 .or. size(b) < 1) error stop 'no wells'
+            call orbit_well_integrals(helical, 0.0_dp, eta, 256, a(1))
+            call orbit_well_integrals(tokamak, 0.0_dp, eta, 256, b(1))
+            print '(a, 4f12.6)', 'bounce length and action [m] ', a(1)%tau_hat, b(1)%tau_hat, &
+                a(1)%action_hat, b(1)%action_hat
+            error(k) = max(abs(a(1)%tau_hat/b(1)%tau_hat + 1), &
+                abs(a(1)%action_hat/b(1)%action_hat + 1))
+        end do
+        print '(a, 3es10.2)', 'deviations ', error
+        if (any(error > 1.0e-9_dp)) error stop 'isomorphic tokamak'
+    end subroutine orbits
+
+    subroutine circular(surface, iota, g, i, b, m, n)
+        !! Circular torus with the given harmonics of |B|
+        type(boozer_surface_t), intent(out) :: surface
+        real(dp), intent(in) :: iota, g, i, b(:)
+        integer, intent(in) :: m(:), n(:)
+        real(dp) :: zero(size(b))
+        zero = 0
+        surface%s = 0.5_dp; surface%iota = iota; surface%g_cov = g; surface%i_cov = i
+        surface%psi_prime = b(1)*0.125_dp; surface%nper = 1; surface%chart = 1
+        surface%m = m; surface%n = n; surface%bmn = b
+        surface%rmn = zero; surface%zmn = zero; surface%rmn_s = zero; surface%zmn_s = zero
+        surface%rmn(1) = 3
+        where (m == 1 .and. n == 0)
+            surface%rmn = 0.5_dp*sqrt(0.5_dp); surface%zmn = surface%rmn
+            surface%rmn_s = surface%rmn; surface%zmn_s = surface%rmn
+        end where
+        surface%vmn = zero; surface%vmn_s = zero; surface%bmn_s = zero
+        surface%rma = zero; surface%zma = zero; surface%vma = zero; surface%bma = zero
+        surface%rma_s = zero; surface%zma_s = zero; surface%vma_s = zero; surface%bma_s = zero
+    end subroutine circular
+
+    subroutine drift_kinetics(eps, n, nt, legendre, o, plasma, jb, sigma, nue)
+        !! Bootstrap current <j . B> and conductivity <j . B>/<E . B> of a circular surface with
+        !! ions and electrons at 2 keV
+        real(dp), intent(in) :: eps, n
+        integer, intent(in) :: nt, legendre
+        type(bootstrap_surface_t), intent(out) :: o
+        type(bootstrap_plasma_t), intent(out) :: plasma
+        real(dp), intent(out) :: jb, sigma, nue
+        real(dp), parameter :: iota = 0.7_dp, g = 6, field = 2, te = 2.0e3_dp, psi_s = 0.25_dp
+        real(dp) :: b(nt, 1), d(2, 2, 3, 3), b0, q, ig, kappa, lne, lni, i0, flow(2), unused(2), &
+            more(2)
+        type(collop_species_t) :: species(2)
+        type(collop_grid_t) :: grid
+        integer :: i, its, status
+        i0 = iota*g*eps**2
+        b(:, 1) = field/(1 + eps*cos([(2*pi*(i - 1)/nt, i=1, nt)]))
+        call averages(b(:, 1), o)
+        o%s = 0.5_dp; o%psi_s = psi_s; o%iota = iota; o%g = g; o%i = i0
+        call surface_coefficients(b, iota, g, i0, b0, q, ig, kappa, status)
+        call collop_make_grid(5.0_dp, 6, 5, grid, status)
+        plasma = bootstrap_plasma_t(n*[1.25_dp, -0.5_dp], te*[1.4_dp, -0.8_dp], &
+            te*[1.4_dp, -0.8_dp], 1.0_dp, 0)
+        call coulomb_electron(n, te, lne)
+        call coulomb_ion(n, te, 1.0_dp, lni)
+        species = [collop_species_t(me, -1.0_dp, n, qe*te), &
+            collop_species_t(2.014_dp*amu, 1.0_dp, n, qe*te)]
+        call surface_transport(b, 1, q, ig, kappa, species, reshape([lne, lne, lne, lni], &
+            [2, 2]), grid, COLLOP_FULL, legendre, d, its, status)
+        if (status /= SURFACE_OK) error stop 'drift kinetics'
+        call surface_fluxes(d, q, ig, species, -0.5_dp/psi_s*[1.0_dp, 1.0_dp], &
+            -0.8_dp/psi_s*[1.0_dp, 1.0_dp], 0.0_dp, 0.0_dp, unused, more, flow, status)
+        jb = b0*qe*n*(flow(2) - flow(1))
+        ! E . B = field b^2: <j . B>/<E . B>
+        call surface_fluxes(d, q, ig, species, [0.0_dp, 0.0_dp], [0.0_dp, 0.0_dp], 0.0_dp, &
+            1.0_dp, unused, more, flow, status)
+        sigma = qe*n*(flow(2) - flow(1))/(o%b2/b0**2)
+        nue = 6.921e-18_dp*(g + iota*i0)/iota*o%inverse*n*lne/te**2/o%eps**1.5_dp
+    end subroutine drift_kinetics
+
+    subroutine current()
+        !! Bootstrap current and conductivity of the fitted formulas against the drift-kinetic
+        !! equation from the banana to the Pfirsch-Schlueter regime of electrons
+        integer, parameter :: points = 3
+        real(dp) :: jb, sigma, ratio(points, 2), nue
+        type(bootstrap_plasma_t) :: plasma
+        type(bootstrap_surface_t) :: o
+        integer :: k
+        do k = 1, points
+            call drift_kinetics(0.15_dp, 3.0e19_dp*10.0_dp**(0.75_dp*(k - 1)), 33, 60, o, &
+                plasma, jb, sigma, nue)
+            ratio(k, 1) = bootstrap_parallel(o, plasma, 1)/jb
+            ratio(k, 2) = neoclassical_conductivity(o, plasma, 1)/sigma
+            print '(a, es9.2, a, 2es11.3, 2f8.4)', 'nu_e* ', nue, &
+                ', <j.B>, sigma and formulas over them ', jb, sigma, ratio(k, :)
+        end do
+        if (any(abs(ratio(:2, 1) - 1) > 0.03_dp)) error stop 'bootstrap current'
+        if (any(abs(ratio(:, 2) - 1) > 0.04_dp)) error stop 'conductivity'
+        ! The fit falls behind the solver beyond nu_e* = 1 (docs/verification-chain.md)
+        if (abs(ratio(3, 1) - 1) > 0.12_dp) error stop 'bootstrap current at high collisionality'
+    end subroutine current
+
+    subroutine averages(b, o)
+        !! Flux-surface averages in Boozer angles, weight 1/B^2, and the trapped fraction
+        real(dp), intent(in) :: b(:)
+        type(bootstrap_surface_t), intent(inout) :: o
+        real(dp) :: total, lambda, top
+        integer, parameter :: m = 20000
+        integer :: k
+        top = maxval(b)
+        o%b2 = size(b)/sum(1/b**2); o%inverse = sum(1/b**3)/sum(1/b**2)
+        o%eps = (top - minval(b))/(top + minval(b)); o%top = top
+        total = 0
+        do k = 1, m
+            ! lambda = (1 - x^2)/top
+            lambda = (1 - ((k - 0.5_dp)/m)**2)/top
+            total = total + 2*(k - 0.5_dp)/m/top*lambda/m*sum(1/b**2)/sum(sqrt(1 - lambda*b)/b**2)
+        end do
+        o%trapped = 1 - 0.75_dp*o%b2*total
+    end subroutine averages
+
+    subroutine ripple()
+        !! Radial diffusion of trapped particles without electric field: the line integral of the
+        !! wells gives the limit nu -> 0 of the drift-kinetic coefficient,
+        !!     D11 = 4 (2 eps_eff)^1.5/(9 pi nu) (r iota/(2 r0^2))^2
+        !! in the units of milca_dk_mono (v = 1, G/Omega_0 = 1).
+        real(dp), parameter :: iota = 0.63_dp, r0 = 3, r = 0.5_dp*sqrt(0.5_dp), field = 2, &
+            helical(2) = [0.05_dp, 0.10_dp], rate(2) = [2.5e-4_dp, 6.25e-5_dp]
+        integer, parameter :: nt = 21, nz = 21, legendre = 160
+        type(boozer_surface_t) :: surface
+        type(mono_coefficients_t) :: c
+        real(dp) :: b(nt, nz), eps, eps32, limit, ratio(2)
+        integer :: i, j, k, status
+        eps = r/r0
+        do j = 1, 2
+            call circular(surface, iota, field*r0, 0.0_dp, field*[1.0_dp, -helical(j), -eps], &
+                [0, 1, 1], [0, 4, 0])
+            call wells_eps_eff(surface, r0, field, 0.3_dp, 60, 8, 16, 32, eps32, status)
+            do k = 1, nz
+                do i = 1, nt
+                    b(i, k) = 1 - eps*cos(2*pi*(i - 1)/nt) &
+                        - helical(j)*cos(2*pi*(i - 1)/nt - 2*pi*(k - 1)/nz)
+                end do
+            end do
+            limit = 4*2**1.5_dp*eps32/(9*pi)*(r*iota/(2*r0**2))**2
+            do k = 1, 2
+                call mono_coefficients_3d(b, 4, 1/iota, 0.0_dp, iota/r0, rate(k), legendre, c, &
+                    status)
+                if (status /= MONO_OK) error stop 'drift kinetics'
+                ratio(k) = abs(c%d11)*rate(k)/limit
+            end do
+            print '(a, f6.3, a, f8.5, a, 3f8.4)', 'helical ripple ', helical(j), ', effective ', &
+                eps32**(2.0_dp/3), ', nu D11 over the limit ', ratio, 2*ratio(2) - ratio(1)
+            ! The layer at the trapping boundary adds a term in sqrt(nu)
+            if (abs(2*ratio(2) - ratio(1) - 1) > 0.10_dp) error stop 'effective ripple'
+        end do
+    end subroutine ripple
+
+    subroutine avalanche()
+        !! Growth of the runaway electrons in the current quench over that of the kinetic equation:
+        !! 5 eV, 1e20 m^-3 of deuterium, without and with 1e20 m^-3 of neon, 5.3 T
+        real(dp), parameter :: over(4) = [1.2_dp, 2.0_dp, 5.0_dp, 20.0_dp], neon(2) = [1e-4_dp, &
+            1.0_dp]
+        type(runaway_surface_t) :: surface
+        type(runaway_kinetics_t) :: grid
+        type(runaway_rates_t) :: kinetic
+        type(quench_plasma_t) :: plasma
+        real(dp) :: u(ARGUMENTS), law(RATE_GROWTH), free, effective, ratio(size(over), 2)
+        integer :: i, k, status
+        call quench_plasma_build('Ne', 1.0e19_dp, plasma, status)
+        if (status /= 0) error stop 'neon'
+        call runaway_surface([1.0_dp], [1.0_dp], 0.003_dp, 1, surface)
+        call kinetics_build(surface, 5.0_dp, 5.0_dp, 20.0_dp, 1, grid)
+        do k = 1, 2
+            u = 1
+            u([AT_RUNAWAY, AT_TRITIUM, AT_PHOTONS, AT_DREICER]) = 0
+            u(AT_TEMPERATURE) = log(5.0_dp); u(AT_IMPURITY) = neon(k); u(AT_FIELD) = 5.3_dp
+            call runaway_threshold(plasma, u, free, effective)
+            do i = 1, size(over)
+                call kinetics_rates(grid, kinetics_medium(plasma, u), effective/free*over(i), &
+                    kinetic)
+                u(AT_CURRENT) = 1
+                call local_rates(plasma, u, law)
+                u(AT_CURRENT) = over(i)*effective/law(RATE_FIELD)
+                call local_rates(plasma, u, law)
+                ratio(i, k) = law(RATE_GROWTH)*me*light/(qe*free)/kinetic%growth
+            end do
+            print '(a, es8.1, a, 4f8.4)', 'n_Ne/n_D ', neon(k), ', law over kinetic growth ', &
+                ratio(:, k)
+        end do
+        if (any(abs(ratio(3:, 2) - 1) > 0.2_dp)) error stop 'avalanche with neon'
+        ! The law is low in hydrogen and near the threshold (docs/runaway-kinetics.md#results)
+        if (any(abs(ratio(3:, 1) - 1) > 0.3_dp)) error stop 'avalanche'
+        if (any(ratio(1, :) > ratio(2, :) .or. ratio(2, :) > ratio(3, :))) error stop 'threshold'
+    end subroutine avalanche
+
+    subroutine resistance()
+        !! Conductivity without collisions of trapped electrons over that without trapped ones, for
+        !! Z = 1: relativistic kinetic equation averaged over the orbits, fitted formula, and
+        !! drift-kinetic equation extrapolated in the square root of the collision frequency
+        integer, parameter :: n = 64
+        real(dp), parameter :: eps(3) = [0.03_dp, 0.1_dp, 0.3_dp], te = 100
+        type(runaway_surface_t) :: surface
+        type(runaway_kinetics_t) :: grid
+        type(runaway_rates_t) :: rates
+        type(bootstrap_surface_t) :: o
+        type(quench_plasma_t) :: plasma
+        type(kinetic_medium_t) :: medium
+        type(bootstrap_plasma_t) :: none
+        real(dp) :: b(n), u(ARGUMENTS), straight, fitted, ratio(size(eps)), jb, sigma(2), nue(2), &
+            limit
+        integer :: i, k, status
+        call quench_plasma_build('Ne', 1.0e19_dp, plasma, status)
+        u = 1
+        u([AT_RUNAWAY, AT_TRITIUM, AT_PHOTONS, AT_DREICER]) = 0
+        u(AT_TEMPERATURE) = log(te); u(AT_IMPURITY) = 1.0e-6_dp
+        medium = kinetics_medium(plasma, u)
+        do k = 0, size(eps)
+            b = 1
+            if (k > 0) b = 1/(1 + eps(k)*cos([(2*pi*(i - 0.5_dp)/n, i=1, n)]))
+            call runaway_surface(b, 1/b**2, 0.3_dp, 1, surface)
+            call kinetics_build(surface, te, te, 0.5_dp, 1, grid)
+            call kinetics_rates(grid, medium, 1.0_dp, rates)
+            if (k == 0) straight = rates%current
+            if (k == 0) cycle
+            call averages(b, o)
+            call bootstrap_conductivity(o%trapped, 0.0_dp, 1.0_dp, 0.0_dp, fitted)
+            ratio(k) = fitted/(rates%current/straight)
+            print '(a, f7.4, 2(a, f7.4))', 'trapped fraction ', o%trapped, ', conductivity ', &
+                rates%current/straight, ', formula over it ', ratio(k)
+        end do
+        do i = 1, 2
+            call drift_kinetics(eps(3), 1.0e19_dp*4.0_dp**(1 - i), 49, 100, o, none, jb, sigma(i), &
+                nue(i))
+            ! In units of Spitzer: the formula without its factor
+            call bootstrap_conductivity(o%trapped, nue(i), 1.0_dp, 0.0_dp, fitted)
+            sigma(i) = sigma(i)*fitted/neoclassical_conductivity(o, none, 1)
+        end do
+        limit = (sqrt(nue(1))*sigma(2) - sqrt(nue(2))*sigma(1))/(sqrt(nue(1)) - sqrt(nue(2)))
+        print '(a, 2es9.2, a, 3f8.4)', 'drift kinetics at nu_e* ', nue, ', limit ', sigma, limit
+        if (abs(limit*straight/rates%current - 1) > 0.03_dp) error stop 'two kinetic equations'
+        if (any(ratio < 1 .or. ratio > 1.25_dp)) error stop 'conductivity without collisions'
+    end subroutine resistance
+end program test_model_pairs
