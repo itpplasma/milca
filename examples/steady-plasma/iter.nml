@@ -1,0 +1,11 @@
+! Steady ITER plasma at 15 MA with 50 MW of heating: transport, bootstrap and ohmic current and the
+! nested equilibrium together (docs/steady-plasma.md). Boundary R = 6.2 m, a = 2 m without X-point.
+! Start nested_equilibrium --config iter.nml in this directory.
+&nested_input
+  nfp = 1, mpol = 3, ntor = 0, phiedge = 122
+  rbc(0,0) = 6.2, rbc(0,1) = 2.0, rbc(0,2) = 0.2
+  zbs(0,1) = 3.5
+  iota = 1.0, -0.7
+  bootstrap = T, transport_file = 'iter-profiles.nml', total_current = 15e6, sawtooth_iota = 1
+  radial_elements = 10, map_mpol = 10
+/

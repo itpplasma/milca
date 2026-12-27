@@ -93,6 +93,7 @@ tokamak and a prescribed current, are in
 | `density(k)`, `electron_temperature(k)`, `ion_temperature(k)` | `bootstrap`: electron density (m^-3) and temperatures (eV), coefficients of s^k | 0 |
 | `effective_charge` | `bootstrap`: charge Z of the single ion species, ion density `density`/Z | 1 |
 | `helicity` | `bootstrap` and `symmetry_surfaces`: B depends on theta - `helicity` nfp phi in Boozer angles, 0 for a quasi-axisymmetric field or a tokamak, 1 or -1 for a quasi-helical field | 0 |
+| `transport_file`, `total_current`, `sawtooth_iota` | `bootstrap`: file with `&profiles` for the temperatures, enclosed current (A) that a loop voltage completes, largest `iota` in a tokamak ([steady plasma](#steady-plasma)) | '', 0, 0 |
 | `neoclassical_radii` | `bootstrap`: 0 takes the formula for tokamaks and quasi-symmetric fields, 3 or more solves the drift-kinetic equation at so many radii, for any field | 0 |
 | `neoclassical%ntheta`, `%nzeta`, `%legendre`, `%elements`, `%order`, `%speed` | drift kinetics: angular points of one field period (odd), Legendre polynomials (even), elements, order and upper end of the speed grid | 25, 25, 60, 6, 5, 5 |
 | `neoclassical%ambipolar`, `%potential(k)` | electric field from equal fluxes of both charges, otherwise from the potential (V), coefficients of s^(k-1) | false, 0 |
@@ -172,6 +173,26 @@ The formula holds for tokamaks and quasi-symmetric fields. For any other field s
 - `neoclassical_change` in the result is the largest relative change of the current if one radius is left out. Raise
   `neoclassical_radii` if it is too large, and compare two angular resolutions.
 - `neoclassical_surfaces examples/neoclassical/w7x.nml` prints current, electric field and fluxes of a VMEC file.
+
+## Steady plasma
+
+```sh
+cd examples/steady-plasma && nested_equilibrium --config iter.nml
+```
+
+`transport_file` replaces density and temperatures by the steady state of [`profile_transport`](mhd/profile-transport.html) on the surfaces of
+the equilibrium. With `total_current` a loop voltage drives what `current(k)` and the bootstrap current leave
+([equations, tests and limits](https://github.com/itpplasma/milca/blob/main/docs/steady-plasma.md)):
+
+```fortran
+  bootstrap = T, transport_file = 'iter-profiles.nml', total_current = 15e6, sawtooth_iota = 1
+```
+
+- The file holds a namelist `&profiles` with `density` and without `equilibrium`, `table` and `model%ohmic`.
+- With `edge` below 1 the temperatures fall from `edge_te`, `edge_ti` there to `boundary_te`, `boundary_ti` at the plasma edge.
+- `sawtooth_iota = 1` keeps q at or above 1. Without it a hot core can contract to q far below 1.
+- `kinetic_radii` in the file and `neoclassical_radii` take heat flux and bootstrap current of a field without symmetry from drift kinetics.
+- The result file adds `loop_voltage`, the profiles against `profile_s` and `transport_...` with stored energy, fusion power and confinement time.
 
 ## Lowest ideal mode
 

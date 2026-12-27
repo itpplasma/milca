@@ -35,6 +35,7 @@ module milca_spline_fourier_map
     implicit none
     private
     public :: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, sf_map_set_boundary
+    public :: sf_map_set_pressure
     public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
     public :: sf_map_enclosed_current, sf_map_border_width, sf_map_sheet
@@ -1080,6 +1081,18 @@ contains
             map%hot = hot
             map%hot_pres = [(hot%at(map%rho(r)**2), r=1, map%nrad)]
         end if
+    end subroutine
+
+    subroutine sf_map_set_pressure(map, knots, values, slopes)
+        !! mu0 p and its slopes in s on knots, for a map that keeps its rotational transform
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: knots(:), values(:), slopes(:)
+        real(dp) :: unused(2)
+        integer :: r
+        call map%profile%set_hermite_pressure(knots, values, slopes)
+        do r = 1, map%nrad
+            call map%profile%evaluate(map%rho(r)**2, unused(1), map%pres(r), unused(2))
+        end do
     end subroutine
 
     subroutine sf_map_set_boundary(map, boundary, nb, status, inner)

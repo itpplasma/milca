@@ -1,0 +1,9 @@
+! Circular tokamak at uniform temperature and density. The loop voltage has the reference
+! benchmarks/steady-plasma/ohmic.py 20 1 5 1e6 10000 5e19
+&nested_input
+  nfp = 1, mpol = 1, ntor = 0, phiedge = 15.70796327
+  rbc(0,0) = 20, rbc(0,1) = 1, zbs(0,1) = 1
+  iota = 0.8
+  bootstrap = T, density = 5e19, electron_temperature = 10000, ion_temperature = 10000, total_current = 1000000
+  radial_elements = 6, map_mpol = 4
+/

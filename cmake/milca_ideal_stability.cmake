@@ -719,13 +719,14 @@ foreach(case tokamak stellarator)
 endforeach()
 add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
 target_link_libraries(test_bootstrap_current PRIVATE milca_ideal_flux_charts)
-foreach(case formula average chart label extremum current)
+foreach(case formula conductivity average chart label extremum current)
     add_test(NAME bootstrap_current_${case} COMMAND test_bootstrap_current ${case})
     set_tests_properties(bootstrap_current_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(bootstrap_current_${case} fast CLASSES mhd TARGETS test_bootstrap_current)
 endforeach()
-target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90 src/import/profile_kinetic.f90)
+target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90 src/import/profile_kinetic.f90
+    src/import/profile_case.f90 src/import/steady_plasma.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
 foreach(case symmetry ambipolar steady)
@@ -757,6 +758,23 @@ set_tests_properties(bootstrap_current_published PROPERTIES TIMEOUT 600
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(bootstrap_current_published slow CLASSES mhd
     TARGETS test_bootstrap_app nested_equilibrium)
+add_executable(test_steady_plasma test/test_steady_plasma.f90)
+target_link_libraries(test_steady_plasma PRIVATE milca_io)
+foreach(case voltage balance)
+    set(input ${CMAKE_SOURCE_DIR}/test/data/ohmic_tokamak.nml)
+    if(case STREQUAL balance)
+        set(input ${CMAKE_SOURCE_DIR}/examples/steady-plasma/iter.nml)
+    endif()
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/steady-plasma/${case})
+    add_test(NAME steady_plasma_${case} WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/steady-plasma/${case}
+        COMMAND sh -c "cp ${CMAKE_SOURCE_DIR}/examples/steady-plasma/iter-profiles.nml . \
+            && $<TARGET_FILE:nested_equilibrium> --config ${input} \
+            && $<TARGET_FILE:test_steady_plasma> ${case} output/nested_equilibrium.nc")
+    set_tests_properties(steady_plasma_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(steady_plasma_${case} fast CLASSES mhd apps
+        TARGETS test_steady_plasma nested_equilibrium)
+endforeach()
 target_sources(milca_mhd PRIVATE src/mhd/resonance_range.f90)
 add_executable(test_resonance_range test/test_resonance_range.f90)
 target_link_libraries(test_resonance_range PRIVATE milca_mhd milca)

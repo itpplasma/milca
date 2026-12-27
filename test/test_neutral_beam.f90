@@ -6,7 +6,8 @@ program test_neutral_beam
     use milca_beam_stopping, only: beam_stopping_t, beam_stopping_build, beam_cross_section
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
-    use milca_neutral_beam_leaves, only: bootstrap_l31, beam_shield
+    use milca_neutral_beam_leaves, only: beam_shield
+    use milca_bootstrap_leaves, only: bootstrap_l31
     use milca_rosenbluth_reference, only: homma_pair_t, homma_coeff_t, homma_point
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), unit_energy = 0.01602176634_dp

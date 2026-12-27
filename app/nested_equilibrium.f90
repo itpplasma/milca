@@ -6,11 +6,14 @@ program nested_equilibrium
     ! of coil groups tabulated in an mgrid file, scaled by extcur
     ! (milca_spline_fourier_free_boundary). Writes the solved state's global quantities
     ! for cross-code comparison.
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_toroidal_profile, only: toroidal_profile_t, hermite_profile_evaluate
     use milca_result_io, only: run_t, result_file_t
     use milca_spline_fourier_wout, only: sf_write_wout
+    use milca_steady_plasma, only: steady_profiles, ohmic_parallel
+    use milca_profile_case, only: profile_case_t, profile_case_read
+    use milca_profile_transport, only: observables, observable_name
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed
     use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t, neoclassical_parallel, &
@@ -18,7 +21,7 @@ program nested_equilibrium
     use milca_equilibrium_chart, only: curve_chart_t
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, &
-        sf_map_set_boundary, sf_map_report_t, sf_map_point, sf_map_eliminate_lambda, &
+        sf_map_set_pressure, sf_map_set_boundary, sf_map_report_t, sf_map_point, sf_map_eliminate_lambda, &
         sf_map_integrals, sf_map_fold_check, sf_map_sheet, SF_OK, SF_FOLDED, SF_NOT_CONVERGED, SF_NO_MINIMUM
     use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
         sf_direct_field_flip, sf_vacuum_t, sf_mgrid_field_t, sf_vacuum_export, &
@@ -103,7 +106,7 @@ program nested_equilibrium
     ! the kinetic profiles, coefficients of s^k in m^-3 and eV, give the pressure
     logical :: bootstrap
     real(dp) :: density(0:kmax), electron_temperature(0:kmax), ion_temperature(0:kmax)
-    real(dp) :: effective_charge, bootstrap_change
+    real(dp) :: effective_charge, bootstrap_change, bootstrap_share
     ! drift kinetics at neoclassical_radii radii instead of the formula, for any field
     integer :: neoclassical_radii
     type(neoclassical_options_t) :: neoclassical
@@ -113,6 +116,14 @@ program nested_equilibrium
     integer :: helicity, bootstrap_iterations
     type(bootstrap_plasma_t) :: plasma
     real(dp), allocatable :: bootstrap_knots(:), bootstrap_values(:), bootstrap_slopes(:)
+    ! steady plasma: file with &profiles for transport, whose temperatures and density replace
+    ! those above, and the enclosed current that a loop voltage completes (0: no voltage)
+    character(512) :: transport_file
+    real(dp) :: total_current, loop_voltage, transport_values(observables)
+    ! largest iota of a tokamak that sawteeth leave on average (0: no limit)
+    real(dp) :: sawtooth_iota
+    type(profile_case_t) :: steady
+    logical :: transport
     real(dp) :: volume, area, magnetic, kinetic, raxis
     real(dp) :: iota_axis, iota_edge, p_axis, unused
     type(run_t) :: run
@@ -235,7 +246,7 @@ program nested_equilibrium
         map_mpol, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
-        neoclassical_radii, neoclassical, &
+        neoclassical_radii, neoclassical, transport_file, total_current, sawtooth_iota, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
         mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements, &
@@ -271,6 +282,7 @@ program nested_equilibrium
     direction = 'inverse'; direct_chart = 'initial'
     bootstrap = .false.; density = 0; electron_temperature = 0; ion_temperature = 0
     effective_charge = 1; helicity = 0; neoclassical_radii = 0
+    transport_file = ''; total_current = 0; loop_voltage = 0; sawtooth_iota = 0
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -294,7 +306,14 @@ program nested_equilibrium
     if (.not. mesh_tolerance > 0) error stop 'nested_equilibrium: mesh_tolerance'
     if (iota_nodes > iota_nodes_max .or. (iota_nodes >= 0 .and. iota_nodes < 2)) &
         error stop 'nested_equilibrium: iota_nodes from 2 to 32, or -1'
+    transport = len_trim(transport_file) > 0
     if (bootstrap) call admit_bootstrap()
+    if (transport .and. .not. bootstrap) &
+        error stop 'nested_equilibrium: transport_file needs bootstrap'
+    if (sawtooth_iota > 0 .and. (ntor > 0 .or. .not. bootstrap)) &
+        error stop 'nested_equilibrium: sawtooth_iota needs bootstrap and an axisymmetric boundary'
+    if (abs(total_current) > 0 .and. .not. bootstrap) &
+        error stop 'nested_equilibrium: total_current needs bootstrap'
     along_curve = any(curve_c /= 0) .or. any(curve_s /= 0)
     if (along_curve) call admit_curve()
     if (current_method /= 'legendre' .and. current_method /= 'iota_loop') &
@@ -310,7 +329,7 @@ program nested_equilibrium
     write (unit, nml=nested_input)
     call run%close_resolved(unit)
 
-    if (bootstrap) pressure = kinetic_pressure()
+    if (bootstrap .and. .not. transport) pressure = kinetic_pressure()
 
     ! boundary(1:4, n, m) = (rc, rs, zc, zs) of cos/sin(m theta - n nfp phi)
     allocate (boundary_input(4, -ntor:ntor, 0:mpol))
@@ -693,12 +712,15 @@ contains
         call result%write('energy', magnetic - kinetic, 'T^2 m^3', 'int (B^2/2 - mu0 p) dV')
         call result%write('ctor', current_edge, 'A', 'enclosed toroidal current at the edge')
         if (bootstrap) then
-            call result%write('bootstrap_current', bootstrap_values(size(bootstrap_values)), 'A', &
+            call result%write('bootstrap_current', bootstrap_share, 'A', &
                 'enclosed bootstrap current at the edge')
             call result%write('bootstrap_iterations', real(bootstrap_iterations, dp), '1', &
                 'equilibria solved for the bootstrap current')
             call result%write('bootstrap_change', bootstrap_change, '1', &
                 'largest change of the bootstrap current in the last update / its maximum')
+            if (abs(total_current) > 0) call result%write('loop_voltage', loop_voltage, 'V', &
+                'voltage along the torus that completes total_current')
+            if (transport) call write_steady()
             if (neoclassical_radii > 0) call result%write('neoclassical_change', &
                 neoclassical_change, '1', 'largest change of bootstrap_parallel / its maximum if' &
                 //' one drift-kinetic radius is left out')
@@ -886,14 +908,31 @@ contains
     end subroutine
 
     subroutine admit_bootstrap()
+        character(:), allocatable :: reason
         if (direction /= 'inverse') error stop 'nested_equilibrium: bootstrap needs direction = inverse'
         if (any(pressure /= 0) .or. any(pressure_values /= 0) .or. pressure_type /= 'power_series') &
             error stop 'nested_equilibrium: bootstrap takes the pressure from the kinetic profiles'
         if (last(density) + max(last(electron_temperature), last(ion_temperature)) > kmax) &
             error stop 'nested_equilibrium: the product of the kinetic profiles exceeds degree 32'
-        if (.not. (density(0) > 0 .and. electron_temperature(0) > 0 .and. ion_temperature(0) > 0 &
-            .and. effective_charge >= 1)) &
+        if (transport) then
+            if (any([density, electron_temperature, ion_temperature] /= 0)) error stop &
+                'nested_equilibrium: transport_file holds the density and gives the temperatures'
+            call profile_case_read(trim(transport_file), steady, reason)
+            if (reason == '' .and. (steady%equilibrium /= '' .or. steady%table /= '' .or. &
+                steady%density(1) <= 0)) reason = 'needs density and no equilibrium or table'
+            if (reason == '' .and. steady%model%ohmic) &
+                reason = 'total_current gives the ohmic heating, not model%ohmic'
+            if (reason == '' .and. neoclassical_radii > 0 .and. &
+                steady%model%zeff > steady%model%charge) &
+                reason = 'neoclassical_radii holds a plasma of one ion species'
+            if (reason /= '') then
+                write (error_unit, '(a)') trim(transport_file)//': '//reason
+                error stop 1
+            end if
+        else if (.not. (density(0) > 0 .and. electron_temperature(0) > 0 .and. ion_temperature(0) > 0 &
+            .and. effective_charge >= 1)) then
             error stop 'nested_equilibrium: bootstrap needs density, temperatures and effective_charge >= 1'
+        end if
         if (iota(0) == 0 .and. iota_type == 'power_series') &
             error stop 'nested_equilibrium: bootstrap needs iota as start value'
         prescribe_current = .true.; current_method = 'legendre'; free_solver = 'trust'
@@ -922,9 +961,13 @@ contains
         type(sf_map_t), intent(inout) :: sf
         type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
         real(dp), allocatable :: knots(:), values(:), slopes(:)
+        real(dp), allocatable :: ohmic(:), ohmic_slopes(:)
+        real(dp) :: pressure_change, limit, other
         integer :: k, local
         call bootstrap_surfaces(sf, surfaces, local)
         if (local /= 0) call fail('bootstrap: a surface average is not finite')
+        pressure_change = 0
+        if (transport) call transport_update(sf, pressure_change)
         if (neoclassical_radii > 0) then
             call neoclassical_parallel(sf, surfaces, plasma, neoclassical, neoclassical_radii, &
                 parallel_current, neoclassical_change, neoclassical_solved, local)
@@ -933,16 +976,69 @@ contains
             parallel_current = bootstrap_parallel(surfaces, plasma, nfp)
         end if
         call bootstrap_enclosed(sf, surfaces, parallel_current, knots, values, slopes)
+        bootstrap_share = values(size(values))
+        if (abs(total_current) > 0) then
+            call bootstrap_enclosed(sf, surfaces, ohmic_parallel(surfaces, plasma, nfp), knots, &
+                ohmic, ohmic_slopes)
+            loop_voltage = (total_current - prescribed_current(1.0_dp) - bootstrap_share) &
+                /ohmic(size(ohmic))
+            values = values + loop_voltage*ohmic; slopes = slopes + loop_voltage*ohmic_slopes
+        end if
+        if (sawtooth_iota > 0) then
+            ! Without helical field the enclosed current is proportional to iota
+            do k = 1, size(surfaces)
+                limit = surface_current(surfaces(k))*sawtooth_iota/abs(surfaces(k)%iota)
+                other = prescribed_current(surfaces(k)%s)
+                if (abs(values(k + 1) + other) > abs(limit)) values(k + 1) = limit - other
+            end do
+        end if
         if (.not. all(ieee_is_finite(values))) call fail('bootstrap: the current is not finite')
         bootstrap_change = 1
         if (allocated(bootstrap_values)) bootstrap_change = &
-            maxval(abs(values - bootstrap_values))/max(tiny(1.0_dp), maxval(abs(values)))
+            max(pressure_change, maxval(abs(values - bootstrap_values))/max(tiny(1.0_dp), &
+            maxval(abs(values))))
         print '(a,i0,a,es14.6,a,es10.3)', 'bootstrap: equilibria ', bootstrap_iterations, &
             ', current (A) ', values(size(values)), ', change ', bootstrap_change
         bootstrap_knots = knots; bootstrap_values = values; bootstrap_slopes = slopes
         do k = 1, sf%nrad
             sf%current_target(k) = current_target(sf%rho(k)**2)
         end do
+    end subroutine
+
+    subroutine write_steady()
+        character(12), parameter :: name(observables) = [character(12) :: 'te_axis', 'ti_axis', &
+            'ne_axis', 'stored', 'fusion', 'heating', 'confinement'], unit(observables) = &
+            [character(12) :: 'eV', 'eV', 'm^-3', 'J', 'W', 'W', 's']
+        integer :: k
+        do k = 1, observables
+            call result%write('transport_'//trim(name(k)), transport_values(k), trim(unit(k)), &
+                trim(observable_name(k)(:index(observable_name(k), '[') - 1)))
+        end do
+        call result%write('profile_s', plasma%knots, '1', 'normalised toroidal flux', &
+            dims='profile')
+        call result%write('electron_density', plasma%values(:, 1), 'm^-3', 'electron density', &
+            dims='profile')
+        call result%write('electron_temperature', plasma%values(:, 2), 'eV', &
+            'electron temperature', dims='profile')
+        call result%write('ion_temperature', plasma%values(:, 3), 'eV', 'ion temperature', &
+            dims='profile')
+    end subroutine
+
+    subroutine transport_update(sf, change)
+        ! steady density, temperatures and pressure on the surfaces of sf. change: that of the
+        ! pressure over its maximum
+        type(sf_map_t), intent(inout) :: sf
+        real(dp), intent(out) :: change
+        real(dp), allocatable :: value(:), slope(:)
+        real(dp) :: before(sf%nrad)
+        character(:), allocatable :: reason
+        call steady_profiles(steady, sf, helicity, loop_voltage, plasma, value, slope, &
+            transport_values, reason)
+        if (reason /= '') call fail(trim(transport_file)//': '//reason)
+        before = sf%pres
+        call profile%set_hermite_pressure(plasma%knots, mu0*value, mu0*slope)
+        call sf_map_set_pressure(sf, plasma%knots, mu0*value, mu0*slope)
+        change = maxval(abs(sf%pres - before))/maxval(abs(sf%pres))
     end subroutine
 
     subroutine bootstrap_loop(sf, sf_report, surfaces)
@@ -1705,20 +1801,26 @@ contains
     end subroutine
 
     real(dp) function current_target(t)
-        ! prescribed enclosed toroidal current (A) at normalised toroidal flux t
+        ! enclosed toroidal current (A) at normalised toroidal flux t
         real(dp), intent(in) :: t
         real(dp) :: unused, extra
-        integer :: k
-        if (current_type == 'hermite') then
-            call hermite_profile_evaluate(profile_knots(:n_knots), current_values(:n_knots), &
-                current_slopes(:n_knots), t, current_target, unused)
-        else
-            current_target = sum(current*t**[(k, k=0, kmax)])
-        end if
+        current_target = prescribed_current(t)
         if (allocated(bootstrap_knots)) then
             call hermite_profile_evaluate(bootstrap_knots, bootstrap_values, bootstrap_slopes, &
                 t, extra, unused)
             current_target = current_target + extra
+        end if
+    end function
+
+    real(dp) function prescribed_current(t) result(value)
+        real(dp), intent(in) :: t
+        real(dp) :: unused
+        integer :: k
+        if (current_type == 'hermite') then
+            call hermite_profile_evaluate(profile_knots(:n_knots), current_values(:n_knots), &
+                current_slopes(:n_knots), t, value, unused)
+        else
+            value = sum(current*t**[(k, k=0, kmax)])
         end if
     end function
 
