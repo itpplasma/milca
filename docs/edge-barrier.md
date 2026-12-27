@@ -102,16 +102,33 @@ JET, 2.5 MA, 2.4 T, \(n_t=7\cdot10^{19}\) m\(^{-3}\), measured 10 to 18 kPa:
 |---|---|---|---|---|
 | largest ratio (2) | 0 | 0.67 | 1.02 | above 2.26 |
 
+Heights of all cases of the table, band from the nine variations of the inputs and of \(c\) in the width law:
+
+| Case | Reference [kPa] | Limit [kPa] | Band [kPa] | Limit / reference |
+|---|---|---|---|---|
+| ITER (reference is the EPED prediction) | 92 | 89 | 67 to 117 | 0.97 |
+| JET | 14 | 13.5 | 12 to 16.5 | 0.97 |
+| Alcator C-Mod | 35 | 57 | 53 to 73 | 1.63 |
+| DIII-D 122804 | 2.8 | 2.2 | 2.1 to 2.3 | 0.79 |
+| DIII-D 122811 | 2.5 | 3.8 | 3.5 to 4.0 | 1.53 |
+| MAST 29795, 30422 | 1.6, 1.8 | below 0.35 of the measurement | | |
+| MAST 24763, 30358 | 2.2, 2.8 | none in the scan | | |
+
+- Conventional aspect ratio: the four measurements give an rms of 0.35 in \(\ln p_t\), a factor of 1.4. The band of the inputs contains
+  one of the four measurements, so the inputs do not explain the scatter.
+- MAST: the model has no predictive value. Two plasmas are unstable at \(n=5\) from the lowest pressure on, two are stable throughout.
+
 ## Validity
 
-- Tokamaks with a smooth nested edge and modes limited by ideal stability (type I bursts).
+- Tokamaks of conventional aspect ratio with a smooth nested edge and modes limited by ideal stability (type I bursts), within a
+  factor of 1.4 (rms). Not for spherical tokamaks.
 - \(n\le30\), at low aspect ratio \(n\lesssim20\). Larger \(n\) lower the limit: published calculations for MAST find the first
   unstable modes at \(n=35\) to 50 (Knolker et al. 2021).
 - Density, \(\beta_N\) and effective charge are inputs.
 
 ## Open
 
-- Heights of MAST, DIII-D and Alcator C-Mod and the error band of each case.
+- Spherical tokamaks: the measured safety factor at the edge and \(n>30\).
 - Edge with an X-point.
 
 ## References
