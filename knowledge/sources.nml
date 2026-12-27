@@ -203,29 +203,15 @@
 
 ! relations: fusion
 &relation name = 'src_reactivity_bosch_hale', target = 'fusion_reactivity', label = 'fit to evaluated cross sections', kind = 'function',
-    source = 'ion_temperature', exponent = 1.94, coefficient = 1.438e-24,
+    source = 'ion_temperature', exponent = 1.953, coefficient = 1.385e-24, curvature = -0.813, about = 14,
     formula = 'Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)',
     link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'both', model = 'NUC',
-    range_of = 'ion_temperature', range_lo = 0.2, range_hi = 100,
-    valid = 'Maxwellian ions. Local power law at 14 keV, within 12 percent of the fit from 10 to 20 keV',
+    range_of = 'ion_temperature', range_lo = 5, range_hi = 30,
+    valid = 'Maxwellian ions. The parabola of the logarithms is within 1 percent of the fit from 5 to 30 keV, the fit holds from 0.2 to 100 keV',
     milca = 'pp_fusion_export (p-p chain only)',
     codes = 'PROCESS, TRANSP, ASTRA',
     shared = 'reactivity',
-    limit = 'experiment: cross sections known to 3 percent. inputs: ion temperature enters with the power 2', default = T /
-&relation name = 'src_reactivity_10kev', target = 'fusion_reactivity', label = 'the same near 10 keV', kind = 'function',
-    source = 'ion_temperature', exponent = 2.52, coefficient = 3.431e-25,
-    formula = 'Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)',
-    link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'both', model = 'NUC',
-    range_of = 'ion_temperature', range_lo = 8, range_hi = 12,
-    shared = 'reactivity',
-    limit = 'inputs: ion temperature' /
-&relation name = 'src_reactivity_20kev', target = 'fusion_reactivity', label = 'the same near 20 keV', kind = 'function',
-    source = 'ion_temperature', exponent = 1.36, coefficient = 7.364e-24,
-    formula = 'Bosch-Hale fit: C1 theta sqrt(xi/(m c^2 T^3)) exp(-3 xi)',
-    link = 'causal', evidence = 'empirical', accuracy = 'B', configuration = 'both', model = 'NUC',
-    range_of = 'ion_temperature', range_lo = 17, range_hi = 24,
-    shared = 'reactivity',
-    limit = 'inputs: ion temperature' /
+    limit = 'inputs: ion temperature', default = T /
 &relation name = 'src_reactivity_square', target = 'fusion_reactivity', label = 'square law for power balances', kind = 'power',
     source = 'ion_temperature', exponent = 2, coefficient = 1.1e-24,
     link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'both', model = 'NUC',
@@ -294,6 +280,11 @@
     link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'ZD',
     valid = 'radiation not subtracted',
     limit = 'nothing: exact at the stated definition', default = T /
+&relation name = 'src_heating_net', target = 'heating_power', label = 'heat sources less core radiation', kind = 'sum',
+    source = 'alpha_heating_power', 'auxiliary_power', 'ohmic_power', 'core_radiation_power', exponent = 1, 1, 1, -1, coefficient = 1,
+    link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'ZD',
+    valid = 'convention of the ITER design for the loss power in a confinement law',
+    limit = 'inputs: the laws were fitted without this subtraction' /
 &relation name = 'src_heating_power_stell', target = 'heating_power', label = 'sum of the heat sources', kind = 'sum',
     source = 'alpha_heating_power', 'auxiliary_power', exponent = 1, 1, coefficient = 1,
     link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'stellarator', model = 'ZD',
@@ -1007,10 +998,6 @@
 &claim supports = 'src_thermal_power', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'energy balance with exothermic breeding reactions' /
 &claim supports = 'src_reactivity_bosch_hale', stance = 'supports', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'chi2', independent = F, deviation = 1.03, 
-    text = 'absolute uncertainty 3 percent for D-T, fit deviates by at most 0.25 percent from 0.2 to 100 keV' /
-&claim supports = 'src_reactivity_10kev', stance = 'supports', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'chi2', independent = F, deviation = 1.03, 
-    text = 'absolute uncertainty 3 percent for D-T, fit deviates by at most 0.25 percent from 0.2 to 100 keV' /
-&claim supports = 'src_reactivity_20kev', stance = 'supports', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'chi2', independent = F, deviation = 1.03, 
     text = 'absolute uncertainty 3 percent for D-T, fit deviates by at most 0.25 percent from 0.2 to 100 keV' /
 &claim supports = 'src_reactivity_square', stance = 'limits', reference = '10.1088/0029-5515/32/4/i07', read = 'F', kind = 'database', design = 'none', errors = 'full', test = 'comparison', independent = T, deviation = 1.1, 
     text = 'comparison with the fit: ratio 0.88 at 8 keV, 1.12 at 14 keV, 0.98 at 20 keV and 0.82 at 25 keV' /

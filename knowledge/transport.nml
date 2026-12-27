@@ -324,6 +324,14 @@
     valid = 'T_i = T_e, pure hydrogen plasma, thermal energy', model = 'ZD', limit = 'inputs: dilution and unequal temperatures', default = T /
 &claim supports = 'temperature_from_energy', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none',
     errors = 'none', test = 'none', independent = T, deviation = 0, text = 'W = 3 n T V' /
+&relation name = 'equal_temperatures', target = 'electron_temperature', label = 'electrons as hot as the ions', kind = 'power',
+    source = 'ion_temperature', exponent = 1, coefficient = 1, link = 'correlation', evidence = 'assumed', accuracy = 'C',
+    configuration = 'both', valid = 'energy exchange faster than transport, dense plasma', model = 'ZD',
+    limit = 'inputs: share of the heating that goes to the electrons',
+    contradiction = 'T_e above T_i by a factor of up to 3 with electron heating at low density', default = T /
+&claim supports = 'equal_temperatures', stance = 'limits', reference = '', read = 'K', kind = 'experiment', design = 'none',
+    errors = 'none', test = 'none', independent = T, deviation = 0,
+    text = 'electron heated stellarators and tokamaks at low density have T_e above T_i' /
 &relation name = 'triple_product_power', target = 'triple_product', label = 'triple product from power and confinement',
     kind = 'power', source = 'heating_power', 'confinement_time', 'volume', exponent = 1, 2, -1, coefficient = 0.333333,
     dimensional = T, link = 'constraint', evidence = 'proven', accuracy = 'B', configuration = 'both',

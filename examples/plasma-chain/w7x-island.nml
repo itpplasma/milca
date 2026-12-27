@@ -1,0 +1,11 @@
+! Confinement of W7-X with electron heating and the island at its edge resonance iota = 5/5
+&case title = 'Confinement and edge island of W7-X', configuration = 'stellarator', exists = T,
+    targets = 'confinement_time', 'stored_energy', 'beta', 'ion_temperature', 'island_width' /
+&given_value name = 'magnetic_field', value = 2.5, error = 0.01 /
+&given_value name = 'density', value = 6e19, error = 0.05 /
+&given_value name = 'heating_power', value = 5, error = 0.05 /
+&given_value name = 'major_radius', value = 5.5 /
+&given_value name = 'minor_radius', value = 0.5, error = 0.02 /
+&given_value name = 'rotational_transform', value = 0.95, error = 0.02 /
+&given_value name = 'poloidal_mode', value = 5 /
+&given_value name = 'magnetic_shear', lower = 0.05, upper = 0.2, basis = 'assumed' /

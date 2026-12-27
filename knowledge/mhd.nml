@@ -115,9 +115,9 @@
     test = 'none', text = 'Ampere law and field line equation' /
 &relation name = 'safety_factor_shaped', target = 'safety_factor', label = 'safety factor at 95 % flux with shape', kind = 'function',
     source = 'minor_radius', 'magnetic_field', 'major_radius', 'plasma_current', 'elongation', 'triangularity', 'aspect_ratio',
-    exponent = 2, 1, -1, -1, 1.5, 0.2, -0.4, coefficient = 5, formula = '5 a^2 B/(R I) (1+k^2(1+2 d^2-1.2 d^3))/2 (1.17-0.65/A)/(1-1/A^2)^2, I in MA',
+    exponent = 2, 1, -1, -1, 1.545, 0.201, -0.246, coefficient = 9.5576, formula = '5 a^2 B/(R I) (1+k^2(1+2 d^2-1.2 d^3))/2 (1.17-0.65/A)/(1-1/A^2)^2, I in MA',
     link = 'constraint', evidence = 'empirical', accuracy = 'B', configuration = 'tokamak',
-    valid = 'fit to equilibria with separatrix, usual aspect ratio', model = 'EQ2', milca = 'gs_phase1', codes = 'EFIT, CHEASE, HELENA, FreeGS',
+    valid = 'fit to equilibria with separatrix, usual aspect ratio. Local power law at elongation 1.7, triangularity 0.33, aspect ratio 3.1', model = 'EQ2', milca = 'gs_phase1', codes = 'EFIT, CHEASE, HELENA, FreeGS',
     limit = 'nothing: an equilibrium solver replaces it', default = T /
 &claim supports = 'safety_factor_shaped', stance = 'supports', reference = '', read = 'K', kind = 'benchmark', design = 'none', errors = 'none',
     test = 'none', text = 'standard fit of the ITER design to calculated equilibria' /
@@ -130,9 +130,9 @@
     points = 1, design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.94,
     text = '10 kA change the edge transform of W7-X by 0.0166 at 2.5 T, the cylinder gives 0.0176' /
 &relation name = 'internal_inductance_peaking', target = 'internal_inductance', label = 'inductance of the current profile j0 (1-r^2/a^2)^nu',
-    kind = 'function', source = 'safety_factor_ratio', exponent = 0.56, coefficient = 1, formula = 'ln(1.65+0.89 nu), nu = qa/q0-1',
+    kind = 'function', source = 'safety_factor_ratio', exponent = 0.632, coefficient = 0.61556, formula = 'ln(1.65+0.89 nu), nu = qa/q0-1',
     link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'tokamak',
-    valid = 'one-parameter current profile, exact values 1/2 for nu = 0 and 11/12 for nu = 1', model = 'EQ2', milca = 'gs_phase1',
+    valid = 'one-parameter current profile, exact values 1/2 for nu = 0 and 11/12 for nu = 1. Local power law at safety factor ratio 3', model = 'EQ2', milca = 'gs_phase1',
     limit = 'inputs: shape of the current profile', shared = 'current_profile', derivation = 'internal_inductance', default = T /
 &claim supports = 'internal_inductance_peaking', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none',
     test = 'none', text = 'textbook fit, off by 0.2 % at nu = 0 and 1.6 % at nu = 1 from the exact values' /
@@ -143,16 +143,16 @@
 &claim supports = 'poloidal_energy', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none',
     text = 'integral of the field energy' /
 &relation name = 'vertical_field', target = 'vertical_field', label = 'radial force balance of the ring', kind = 'function',
-    source = 'mu0', 'plasma_current', 'major_radius', 'beta_poloidal', 'internal_inductance', 'aspect_ratio', exponent = 1, 1, -1, 0.3, 0.15, 0.3,
-    coefficient = 0.079577472, formula = 'mu0 I/(4 pi R) (ln(8 A)+bp+li/2-3/2)', link = 'constraint', evidence = 'derived', accuracy = 'B',
-    configuration = 'tokamak', valid = 'slender circular ring', model = 'EQ2', milca = 'gs_free', codes = 'EFIT, FreeGS',
+    source = 'mu0', 'plasma_current', 'major_radius', 'beta_poloidal', 'internal_inductance', 'aspect_ratio', exponent = 1, 1, -1, 0.247, 0.15, 0.353,
+    coefficient = 0.16938, formula = 'mu0 I/(4 pi R) (ln(8 A)+bp+li/2-3/2)', link = 'constraint', evidence = 'derived', accuracy = 'B',
+    configuration = 'tokamak', valid = 'slender circular ring. Local power law at beta poloidal 0.7, internal inductance 0.85, aspect ratio 3.1', model = 'EQ2', milca = 'gs_free', codes = 'EFIT, FreeGS',
     limit = 'nothing: free-boundary equilibria replace it', derivation = 'vertical_field', default = T /
 &claim supports = 'vertical_field', stance = 'supports', reference = '10.1017/CBO9780511795046', read = 'F', kind = 'proof', design = 'none',
     errors = 'none', test = 'none', text = 'equation 6.90 of the monograph, first derived by Shafranov' /
 &relation name = 'axis_shift_low_beta', target = 'axis_shift', label = 'Shafranov shift at low beta', kind = 'function',
-    source = 'minor_radius', 'major_radius', 'beta_poloidal', 'internal_inductance', exponent = 2, -1, 0.7, 0.3, coefficient = 0.5,
+    source = 'minor_radius', 'major_radius', 'beta_poloidal', 'internal_inductance', exponent = 2, -1, 0.622, 0.378, coefficient = 0.74671,
     formula = 'a^2/(2 R) (bp+li/2)', link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak',
-    valid = 'uniform current and parabolic pressure, shift well below a/2', model = 'EQ2', milca = 'gs_phase1', codes = 'EFIT, CHEASE',
+    valid = 'uniform current and parabolic pressure, shift well below a/2. Local power law at beta poloidal 0.7, internal inductance 0.85', model = 'EQ2', milca = 'gs_phase1', codes = 'EFIT, CHEASE',
     limit = 'inputs: pressure and current profile', contradiction = 'at the equilibrium limit bp = A it gives a/2, the high-beta solution a/3',
     shared = 'pressure', derivation = 'shafranov_shift', default = T /
 &claim supports = 'axis_shift_low_beta', stance = 'limits', reference = '10.1017/CBO9780511795046', read = 'F', kind = 'proof', design = 'none',
@@ -223,16 +223,16 @@
 &quantity name = 'zpinch_gradient_limit', label = 'largest stable -d ln p/d ln r with closed field lines', symbol = '\alpha_{int}', unit = '1',
     tokamak = 1.5, 3.6 /
 &relation name = 'zpinch_ideal', target = 'zpinch_gradient_limit', label = 'interchange limit, ideal closure', kind = 'function',
-    source = 'beta_poloidal', exponent = -0.29, coefficient = 1, formula = '20/(6+5 b), b = 2 mu0 p/B_theta^2, local exponent at b = 0.5',
+    source = 'beta_poloidal', exponent = -0.294, coefficient = 1.9191, formula = '20/(6+5 b), b = 2 mu0 p/B_theta^2, local exponent at b = 0.5',
     link = 'causal', evidence = 'proven', accuracy = 'C', configuration = 'tokamak',
-    valid = 'm = 0 mode of a Z pinch, model case of closed field lines', model = 'LIN', milca = 'ideal_cylinder',
+    valid = 'm = 0 mode of a Z pinch, model case of closed field lines. Local power law at beta poloidal 0.5', model = 'LIN', milca = 'ideal_cylinder',
     limit = 'theory: collisional closure', shared = 'closure', derivation = 'zpinch_ideal' /
 &claim supports = 'zpinch_ideal', stance = 'supports', reference = '10.1017/CBO9780511795046', read = 'F', kind = 'proof', design = 'none',
     errors = 'none', test = 'none', text = 'Kadomtsev criterion, equation 11.48 with adiabatic index 5/3' /
 &relation name = 'zpinch_kinetic', target = 'zpinch_gradient_limit', label = 'interchange limit, collisionless closure', kind = 'function',
-    source = 'beta_poloidal', exponent = -0.18, coefficient = 1, formula = '(14+5 b)/(4 (1+b)), b = 2 mu0 p/B_theta^2, local exponent at b = 0.5',
+    source = 'beta_poloidal', exponent = -0.182, coefficient = 2.4241, formula = '(14+5 b)/(4 (1+b)), b = 2 mu0 p/B_theta^2, local exponent at b = 0.5',
     link = 'causal', evidence = 'proven', accuracy = 'C', configuration = 'tokamak',
-    valid = 'm = 0 mode of a Z pinch, double adiabatic and kinetic energy are equal here', model = 'LIN', milca = 'ideal_cylinder',
+    valid = 'm = 0 mode of a Z pinch, double adiabatic and kinetic energy are equal here. Local power law at beta poloidal 0.5', model = 'LIN', milca = 'ideal_cylinder',
     limit = 'nothing: static isotropic equilibrium, small gyroradius', shared = 'closure', derivation = 'zpinch_kinetic', default = T /
 &claim supports = 'zpinch_kinetic', stance = 'supports', reference = '10.1017/CBO9780511795046', read = 'F', kind = 'proof', design = 'none',
     errors = 'none', test = 'none', deviation = 1.05,
@@ -285,9 +285,9 @@
     devices = 'W7-AS', design = 'observation', errors = 'none', test = 'none',
     text = 'discharges of W7-AS start in configurations that the Mercier criterion calls unstable at all radii and still reach high beta' /
 &relation name = 'mercier_gradient', target = 'pressure_gradient_limit', label = 'local interchange in a torus', kind = 'function',
-    source = 'magnetic_field', 'magnetic_shear', 'mu0', 'minor_radius', 'safety_factor', exponent = 2, 2, -1, -1, 8.5, coefficient = 0.125,
+    source = 'magnetic_field', 'magnetic_shear', 'mu0', 'minor_radius', 'safety_factor', exponent = 2, 2, -1, -1, 8.526, coefficient = 1.6154,
     formula = 'Suydam gradient over 1-q^2, no limit for q above 1, local exponent of q at q = 0.9', link = 'causal', evidence = 'derived',
-    accuracy = 'D', configuration = 'tokamak', valid = 'circular surfaces, low beta, large aspect ratio, necessary condition', model = 'LIN',
+    accuracy = 'D', configuration = 'tokamak', valid = 'circular surfaces, low beta, large aspect ratio, necessary condition. Local power law at safety factor 0.9', model = 'LIN',
     milca = 'ideal_mercier', codes = 'TERPSICHORE, COBRAVMEC', limit = 'theory: only the axis region with q below 1 is limited', shared = 'closure' /
 &claim supports = 'mercier_gradient', stance = 'supports', reference = '10.1103/RevModPhys.54.801', read = 'F', kind = 'review', design = 'none',
     errors = 'none', test = 'none',
@@ -394,9 +394,9 @@
 &quantity name = 'wall_mode_rotation', label = 'rotation times Alfven time needed to stabilise the wall mode', symbol = '\Omega_c\tau_A', unit = '1',
     tokamak = 0.002, 0.03, measured = 'C', how = 'braking by fields or balanced beams' /
 &relation name = 'resonant_amplification', target = 'field_perturbation', label = 'amplification of a field near the ideal limit', kind = 'function',
-    source = 'vacuum_perturbation', 'nowall_fraction', exponent = 1, 1, coefficient = 1,
+    source = 'vacuum_perturbation', 'nowall_fraction', exponent = 1, 1, coefficient = 4,
     formula = 'b_vac/(1-x), x = beta/beta_nowall, local exponent of x is x/(1-x)', link = 'causal', evidence = 'derived', accuracy = 'D',
-    configuration = 'tokamak', valid = 'one dominant kink, below the limit without wall, non-resonant part', model = 'LIN', milca = 'gs_response_3d',
+    configuration = 'tokamak', valid = 'one dominant kink, below the limit without wall, non-resonant part. Local power law at nowall fraction 0.5', model = 'LIN', milca = 'gs_response_3d',
     codes = 'GPEC, MARS-F, M3D-C1, VMEC, CASTOR3D', limit = 'inputs: distance to the limit, theory: damping by kinetic resonances near it',
     contradiction = 'ideal response fails close to the limit', shared = 'plasma_response', derivation = 'resonant_amplification', default = T /
 &claim supports = 'resonant_amplification', stance = 'supports', reference = '10.1088/1741-4326/ac263a', read = 'F', kind = 'benchmark',
@@ -411,9 +411,9 @@
     devices = 'ASDEX Upgrade', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
     text = 'n = 1 response of ASDEX Upgrade near the limit: scans of the axis safety factor within its error do not explain the mismatch in the core' /
 &relation name = 'rwm_growth', target = 'wall_mode_growth', label = 'resistive wall mode without rotation', kind = 'function',
-    source = 'wall_time', 'wall_fraction', exponent = -1, 2, coefficient = 1, formula = 'c/((1-c) tau_w), local exponent 1/(1-c), here at c = 0.5',
+    source = 'wall_time', 'wall_fraction', exponent = -1, 2, coefficient = 4, formula = 'c/((1-c) tau_w), local exponent 1/(1-c), here at c = 0.5',
     link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak',
-    valid = 'thin wall, energies linear in beta, no rotation and no kinetic damping', model = 'LIN', milca = 'resistive_wall',
+    valid = 'thin wall, energies linear in beta, no rotation and no kinetic damping. Local power law at wall fraction 0.5', model = 'LIN', milca = 'resistive_wall',
     codes = 'MARS-F, MARS-K, MISK, CASTOR3D, VALEN, NIMROD', limit = 'theory: damping by particle resonances decides, inputs: rotation profile',
     contradiction = 'observed stability above the limit without wall at rotation below 1 % of the Alfven frequency', shared = 'plasma_response',
     derivation = 'rwm_growth', default = T /
@@ -428,9 +428,9 @@
     devices = 'DIII-D, JT-60U, NSTX', design = 'intervention', errors = 'none', test = 'comparison', deviation = 0.3,
     text = 'DIII-D with magnetic braking: threshold a few per cent of the Alfven frequency as in theory with sound damping. DIII-D and JT-60U with low torque: below 1 %' /
 &relation name = 'vertical_growth', target = 'vertical_growth_rate', label = 'vertical instability on the wall time', kind = 'function',
-    source = 'wall_time', 'decay_index_ratio', exponent = -1, 2, coefficient = 1,
+    source = 'wall_time', 'decay_index_ratio', exponent = -1, 2, coefficient = 4,
     formula = 'x/((1-x) tau_w), x = n/n_c below 1, local exponent of x here at 0.5', link = 'causal', evidence = 'derived', accuracy = 'D',
-    configuration = 'tokamak', valid = 'one wall mode, passively stable on the Alfven time', model = 'LIN', milca = 'gs_free',
+    configuration = 'tokamak', valid = 'one wall mode, passively stable on the Alfven time. Local power law at decay index ratio 0.5', model = 'LIN', milca = 'gs_free',
     codes = 'TSC, CREATE, DINA, JOREK, M3D-C1, NIMROD', limit = 'inputs: wall model', shared = 'wall', default = T /
 &claim supports = 'vertical_growth', stance = 'supports', reference = '10.1017/S0022377820001129', read = 'F', kind = 'experiment',
     devices = 'Alcator C-Mod', design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 1.2,

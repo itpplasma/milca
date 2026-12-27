@@ -30,6 +30,7 @@ of the best usual measurement, blank if it is not measured. `how`: the measureme
 |---|---|
 | kind | `power`: target = coefficient times the product of source^exponent. `sum`: target = sum of exponent times source, equal units. `function`: a formula in `formula`, with `exponent` its local exponents at usual values |
 | coefficient | in SI units and constants for relations with `dimensional = T`, which are checked for their dimensions, else in the units of the quantities. 0 if only the scaling is known |
+| curvature, about | extra factor exp(curvature ln(source/about)^2) of a relation with one source, for laws that bend |
 | link | `definition`, `constraint` (no direction by itself, such as force balance), `causal`, `correlation` |
 | evidence | `definition`, `proven` (theorem), `derived` (from a model, name the assumption in `valid`), `simulated`, `empirical`, `assumed` |
 | accuracy | relation against reality, one standard deviation: `A` 1 %, `B` 5 %, `C` 20 %, `D` factor 2, `E` factor 10, `?` unknown. Exact definitions: `0` |

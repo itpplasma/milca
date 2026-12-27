@@ -30,6 +30,7 @@ module milca_knowledge
             limit = '', contradiction = ''
         character :: accuracy = ' '
         real(dp) :: exponent(max_sources) = 0, coefficient = 0
+        real(dp) :: curvature = 0, about = 0 !! factor exp(curvature ln(source/about)^2), one source
         real(dp) :: range_lo(max_ranges) = 0, range_hi(max_ranges) = 0
         logical :: dimensional = .false., default = .false.
     end type relation_t
@@ -148,12 +149,12 @@ contains
         character(text_length) :: label, formula, valid, milca, codes, limit, contradiction
         character :: accuracy
         real(dp) :: exponent(max_sources), coefficient, range_lo(max_ranges), &
-            range_hi(max_ranges)
+            range_hi(max_ranges), curvature, about
         logical :: dimensional, default
         namelist /relation/ name, target, kind, source, link, evidence, configuration, &
             range_of, model, shared, derivation, label, formula, valid, milca, codes, limit, &
             contradiction, accuracy, exponent, coefficient, range_lo, range_hi, dimensional, &
-            default
+            default, curvature, about
         rewind (io)
         do
             name = ''; target = ''; kind = ''; source = ''; link = ''
@@ -161,7 +162,7 @@ contains
             shared = ''; derivation = ''; label = ''; formula = ''; valid = ''
             milca = ''; codes = ''; limit = ''; contradiction = ''; accuracy = ' '
             exponent = 0; coefficient = 0; range_lo = 0; range_hi = 0
-            dimensional = .false.; default = .false.
+            dimensional = .false.; default = .false.; curvature = 0; about = 0
             read (io, nml=relation, iostat=status, iomsg=note)
             if (status /= 0) return
             table = [table, relation_t(name=name, target=target, kind=kind, source=source, &
@@ -170,7 +171,8 @@ contains
                 formula=formula, valid=valid, milca=milca, codes=codes, limit=limit, &
                 contradiction=contradiction, accuracy=accuracy, exponent=exponent, &
                 coefficient=coefficient, range_lo=range_lo, range_hi=range_hi, &
-                dimensional=dimensional, default=default, topic=topic)]
+                dimensional=dimensional, default=default, curvature=curvature, about=about, &
+                topic=topic)]
         end do
     end subroutine read_relations
 

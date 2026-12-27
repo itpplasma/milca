@@ -20,9 +20,8 @@ module milca_model_chain
     ! between independence and one common error
     real(dp), parameter :: shared_part = 0.5_dp
 
-    ! Largest share of samples without a solution for which bands are still given: those of 68 %
-    ! exclude 16 % on each side
-    real(dp), parameter :: most_unsolved = 0.16_dp
+    ! Largest share of samples without a solution for which bands of the others are given
+    real(dp), parameter :: most_unsolved = 0.5_dp
 
     type :: given_t
         !! Value of a quantity in the unit of the tables. A measured value corrects the relation
@@ -50,6 +49,8 @@ module milca_model_chain
         real(dp) :: effective = 0 !! number of samples that the weighted ones are worth
         real(dp) :: unsolved = 0
             !! Share of samples without a solution in positive quantities, such as a reversed flow
+        integer, allocatable :: reversed(:)
+            !! Per quantity: samples without a solution in which it is the difference that vanishes
         character(:), allocatable :: message !! empty on success
         type(relation_t), allocatable, private :: relation(:)
         real(dp), allocatable, private :: scale(:, :)
@@ -202,14 +203,14 @@ contains
         if (node%unknown) node%sigma = accuracy_sigma('E')
     end subroutine error_of
 
-    subroutine chain_solve(self, e, x, power, status)
+    subroutine chain_solve(self, e, x, power, status, most)
         !! Newton iteration for x_i = ln f_i(x) + e_i from the start value x. power: d ln f_i/dx_j
         class(model_chain_t), intent(in) :: self
         real(dp), intent(in) :: e(:)
         real(dp), intent(inout) :: x(:)
         real(dp), intent(out) :: power(:, :)
         integer, intent(out) :: status
-        integer, parameter :: most = 30
+        integer, intent(in) :: most !! Largest number of iterations
         ! Accuracy of the logarithms, far below every error of a relation
         real(dp), parameter :: tolerance = 1e-10_dp, longest = 2
         real(dp) :: a(size(x), size(x)), step(size(x))
@@ -258,6 +259,11 @@ contains
                 if (j == 0) cycle
                 r = r + self%scale(k, i)*x(j); slope(j) = slope(j) + self%scale(k, i)
             end do
+            if (abs(self%relation(i)%curvature) > 0) then
+                j = self%node(i)%source(1); part = x(j) - log(self%relation(i)%about)
+                r = r + self%relation(i)%curvature*part**2
+                slope(j) = slope(j) + 2*self%relation(i)%curvature*part
+            end if
             return
         end if
         minus = exp(x(i) - e); plus = 0
@@ -299,6 +305,11 @@ contains
                 end if
             end do
             if (self%relation(i)%kind == 'sum') power(i, :) = power(i, :)/total
+            if (abs(self%relation(i)%curvature) > 0) then
+                j = self%node(i)%source(1)
+                power(i, j) = power(i, j) &
+                    + 2*self%relation(i)%curvature*(x(j) - log(self%relation(i)%about))
+            end if
         end do
     end subroutine exponents
 
@@ -319,7 +330,7 @@ contains
         allocate (power(n, n))
         middle = self%node%constant
         where (self%node%kind == NODE_RELATION) middle = 0
-        call self%solve(e, middle, power, status)
+        call self%solve(e, middle, power, status, 200)
         if (status /= 0) then
             self%message = 'the relations have no common solution: '//loop_text(self)
             return
@@ -329,6 +340,7 @@ contains
         allocate (draws(n, samples), logarithm(samples))
         call rng_seed(random, seed, seeded)
         failed = 0
+        allocate (self%reversed(n), source=0)
         do s = 1, samples
             do i = 1, n
                 call rng_normal(random, common(i))
@@ -345,15 +357,20 @@ contains
             do part = 1, 8, 7
                 x = middle
                 do step = 1, part
-                    call self%solve(e*step/part, x, power, status)
+                    call self%solve(e*step/part, x, power, status, 30)
                     if (status /= 0) exit
                 end do
                 if (status == 0) exit
             end do
             logarithm(s) = -huge(1.0_dp)
             draws(:, s) = middle
-            if (status /= 0) failed = failed + 1
-            if (status /= 0) cycle
+            if (status /= 0) then
+                failed = failed + 1
+                i = minloc(x - middle, 1, [(any(self%scale(:, i) < 0) &
+                    .and. self%relation(i)%kind == 'sum', i = 1, n)])
+                if (i > 0) self%reversed(i) = self%reversed(i) + 1
+                cycle
+            end if
             draws(:, s) = x; logarithm(s) = 0
             do i = 1, size(self%measured)
                 logarithm(s) = logarithm(s) - ((x(self%measured_node(i)) &
