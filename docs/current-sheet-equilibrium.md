@@ -445,18 +445,32 @@ ideal outside and Taylor state inside. Normal displacement relative to that of t
   up to $2(m,N)$, but $-0.66$ with the first alone. Without the second harmonic the surfaces cannot follow the displacement to
   second order, and this costs more than the weak field-line bending beside the resonance.
 
-The unstable $m=2$ case relaxes into a state with an island. Its width follows from the helical flux in the middle of the
-region by the pendulum formula, with two harmonics:
+The unstable $m=2$ case relaxes into a state with an island.
 
-| Width of the region in $s$ | 0.05 | 0.07 | 0.10 | 0.15 | 0.20 | 0.25 | 0.30 | 0.35 | 0.40 | 0.45 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| width of the island in $s$ | 0.053 | 0.076 | 0.117 | 0.185 | 0.251 | 0.318 | 0.384 | 0.450 | 0.515 | 0.579 |
+**Islands of given width.** The island grows with the region without a maximum, so the relaxed state does not select its width. The
+[currents of the saturated island](resonance-range.md#saturated-island) do. `nested_islands` puts a region at every resonance with such an
+island into a solved nested state and changes the widths of the regions until the islands have those of `saturated_islands`. The full width in
+$\rho$ follows from the harmonic $h=|\langle b^\rho e^{-i(m\vartheta+n\zeta)}\rangle|$ of the flux density $b^i=\sqrt gB^i$ in the middle of
+the region, in the straight angle $\vartheta$ of the nested state and with the shear in the region, $x$ the coordinate across it:
 
-- Three harmonics change the island at 0.10 by 0.3 %.
-- **Choice of the region:** the island grows with the region without a maximum, so the relaxed state does not select its width. The
-  [width of the saturated island](resonance-range.md#saturated-island) does: 0.55 in $s$, range 0.51 to 0.66, hence a region of 0.43, range
-  0.39 to 0.51 (extrapolated). This island has 0.39 $a$, more than twice the widths that simulations confirm.
-- The displacement beside the region still grows with the harmonics, by a factor 1.8 from two to three at $s=0.45$.
+$$W=\frac4{|\Phi'|/2\pi}\sqrt{\frac{2h}{m\,\iota_a}},\qquad
+\iota_a=\frac{\big|\big\langle\partial_x(b^\theta+\tfrac nm\,b^\zeta)\big\rangle\big|}{\langle(b^\zeta)^2/(\partial_\theta\vartheta)^2\rangle_\vartheta}. \tag{9.8}$$
+
+- **Shear.** The helicity is fixed. Faces displaced by $\pm\epsilon$ half widths of the region towards an island lower $\iota_a$ by
+  $1+\tfrac32\epsilon^2$, 30 % in the test below. With the shear of the nested state (9.8) gives 0.20 for an island of 0.24.
+- **Test `nested_islands`**, the pinch above, island of 0.2: the separatrix of the helical flux in the region has the width (9.8) within 3 %. This is
+  the change of the shear across the island.
+- **Pinch**, mode (2, 1), two harmonics:
+
+| Island in $\rho$ | 0.10 | 0.20 | 0.30 | 0.39 | 0.46 |
+|---|---|---|---|---|---|
+| region in $\rho$ | 0.074 | 0.126 | 0.179 | 0.227 | 0.266 |
+
+- The width at saturation is 0.39, range 0.36 to 0.46. It is more than twice the widths that simulations of cylinders confirm.
+- **Tokamak**, $R_0=3a$, mode (2, 1): the island of 0.229 needs a region of 0.184 with the toroidal harmonics n = 0 to 2, but of 0.28 with n = 0
+  and 1. As in the pinch the second harmonic is needed.
+- The displacement beside the region still grows with the harmonics, by a factor 1.8 from two to three in the pinch at a region of 0.32.
+- Limits: those of the relaxed region, prescribed $\iota$ and no overlap of regions. Each island takes 2 to 4 solutions of the equilibrium.
 
 ### Free boundary
 

@@ -121,6 +121,7 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90 src/mhd/error_field.f90
+    src/import/nested_islands.f90
     src/import/gvec_state.f90
     src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
@@ -195,6 +196,8 @@ endforeach()
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
+add_executable(island_widths app/island_widths.f90)
+target_link_libraries(island_widths PRIVATE milca_ideal_vmec)
 add_executable(reduced_tearing app/reduced_tearing.f90)
 target_link_libraries(reduced_tearing PRIVATE milca_ideal_vmec)
 add_executable(test_reduced_tearing test/test_reduced_tearing.f90)
@@ -204,6 +207,15 @@ add_test(NAME reduced_tearing_program COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/reduced-tearing)
 set_tests_properties(reduced_tearing_program PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+# Accepted version of 2026-12-27: width 0.278 in Boozer angles, 0.279 in those of the VMEC file. No island without bootstrap current.
+add_test(NAME island_widths_program COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/island-widths
+    sh -c "$<TARGET_FILE:nested_equilibrium> --config ${CMAKE_SOURCE_DIR}/examples/stability/neoclassical_tokamak.nml \
+        && $<TARGET_FILE:island_widths> ${CMAKE_SOURCE_DIR}/examples/stability/island_widths.nml \
+        | awk '{print} $1 == 2 && $2 == -1 && $4 > 0.274 && $4 < 0.282 {found = 1} END {exit !found}'")
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/island-widths)
+set_tests_properties(island_widths_program PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(island_widths_program fast CLASSES mhd apps TARGETS island_widths nested_equilibrium)
 add_executable(test_error_field_penetration test/test_error_field_penetration.f90)
 add_test(NAME reduced_tearing_error_field COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/reduced-tearing
     sh -c "$<TARGET_FILE:nested_equilibrium> --config ${CMAKE_SOURCE_DIR}/examples/stability/rotating_tokamak.nml \
@@ -614,3 +626,11 @@ add_executable(test_island_width test/test_island_width.f90)
 target_link_libraries(test_island_width PRIVATE milca_ideal_flux_charts)
 add_test(NAME island_width COMMAND test_island_width)
 milca_test_labels(island_width fast CLASSES mhd TARGETS test_island_width)
+
+# Relaxed regions for islands of given widths (docs/current-sheet-equilibrium.md#relaxed-region).
+add_executable(test_nested_islands test/test_nested_islands.f90)
+target_link_libraries(test_nested_islands PRIVATE milca_ideal_vmec)
+add_test(NAME nested_islands COMMAND test_nested_islands)
+set_tests_properties(nested_islands PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(nested_islands fast CLASSES mhd TARGETS test_nested_islands)

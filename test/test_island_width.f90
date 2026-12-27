@@ -112,7 +112,7 @@ contains
         wave = m*abs(slope)/long
         ! d iota = long mu0 j/r for a current that is lost, and W_c^2 = 8 sqrt(ratio)/wave
         call saturated_islands(cylinder_t(a=1.0_dp, r0=long, profile=8, safety=safety), &
-            1, [m], [-1], [4, 1], 8, 1.0_dp, 0.01_dp, all, status, &
+            1, [-m], [1], [4, 1], 8, 1.0_dp, 0.01_dp, all, status, &
             bootstrap=[(loss*abs(slope)*radius/long, k=0, 4)], &
             conduction=(critical**2*wave/8)**2)
         if (status /= ISLAND_OK) error stop 'driven island'

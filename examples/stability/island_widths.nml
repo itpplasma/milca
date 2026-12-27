@@ -1,0 +1,9 @@
+! Islands n = 1 of the tokamak whose (2, 1) mode only the bootstrap current drives:
+! island_widths island_widths.nml after nested_equilibrium --config neoclassical_tokamak.nml.
+&islands
+  equilibrium = 'wout_neoclassical.nc'
+  n = 1
+  density = 5e17                  ! m^-3
+  electron_temperature = 2900, -2900, ion_temperature = 2900, -2900 ! eV
+  conduction = 1e-8               ! heat diffusivity across over along the field
+/
