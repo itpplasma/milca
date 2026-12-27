@@ -69,29 +69,33 @@ pure elemental subroutine two_point_residual(tu, nu, q, gam, mi, l, kappa0, res,
 end subroutine two_point_residual
 
 
-pure elemental subroutine two_point_profile(s, tt, q, kappa0, l, nu, tu, mi, t, mach, n, cs, &
-        edphids)
-    real(dp), intent(in) :: s, tt, q, kappa0, l, nu, tu, mi
-    real(dp), intent(out) :: t, mach, n, cs, edphids
-    real(dp) :: q_inv_kappa0, total, total_pow_c2_7, inv_l, one_m_inv_l_s, one_m_inv_l_s_sq_p_one, &
-        two_total_pow_c2_7, edphids_prod
+pure elemental subroutine conduction_profile(s, tt, q, kappa0, fcond, t, dt_ds)
+    real(dp), intent(in) :: s, tt, q, kappa0, fcond
+    real(dp), intent(out) :: t, dt_ds
+    real(dp) :: fcond_q_inv_kappa0, sqrt_tt_pow7_p_prod
 
-    q_inv_kappa0 = q/kappa0
-    total = sqrt(tt)**7 + q_inv_kappa0*s*3.5_dp
-    total_pow_c2_7 = total**0.2857142857142857_dp
-    inv_l = 1.0_dp/l
-    one_m_inv_l_s = 1 - inv_l*s
-    one_m_inv_l_s_sq_p_one = one_m_inv_l_s**2 + 1
-    two_total_pow_c2_7 = total_pow_c2_7*2
-    edphids_prod = q_inv_kappa0*total**(-0.7142857142857143_dp)
-    t = total_pow_c2_7
-    mach = one_m_inv_l_s
-    n = nu*tu/(total_pow_c2_7*one_m_inv_l_s_sq_p_one)
-    cs = sqrt(two_total_pow_c2_7/mi)
-    edphids = edphids_prod*1.71_dp - (one_m_inv_l_s_sq_p_one*edphids_prod - inv_l*one_m_inv_l_s* &
-        two_total_pow_c2_7)/one_m_inv_l_s_sq_p_one
+    fcond_q_inv_kappa0 = fcond*q/kappa0
+    sqrt_tt_pow7_p_prod = sqrt(tt)**7 + fcond_q_inv_kappa0*s*3.5_dp
+    t = sqrt_tt_pow7_p_prod**0.2857142857142857_dp
+    dt_ds = fcond_q_inv_kappa0*sqrt_tt_pow7_p_prod**(-0.7142857142857143_dp)
 
-end subroutine two_point_profile
+end subroutine conduction_profile
+
+
+pure elemental subroutine two_point_flow(s, t, dt_ds, l, nu, tu, mi, mach, n, cs, edphids)
+    real(dp), intent(in) :: s, t, dt_ds, l, nu, tu, mi
+    real(dp), intent(out) :: mach, n, cs, edphids
+    real(dp) :: one_m_s_inv_l, one_m_s_inv_l_sq_p_one, two_t
+
+    one_m_s_inv_l = 1 - s/l
+    one_m_s_inv_l_sq_p_one = one_m_s_inv_l**2 + 1
+    two_t = t*2
+    mach = one_m_s_inv_l
+    n = nu*tu/(one_m_s_inv_l_sq_p_one*t)
+    cs = sqrt(two_t/mi)
+    edphids = one_m_s_inv_l*two_t/(one_m_s_inv_l_sq_p_one*l) + dt_ds*0.71_dp
+
+end subroutine two_point_flow
 
 
 pure elemental subroutine torus_field(r, th, ph, r0, b0, qs, x, y, z, bx, by, bz)

@@ -42,12 +42,12 @@ end subroutine cooling_fit
 
 
 pure elemental subroutine detachment_state(tt, tu, c, q, n, gam, mi, kap0, s, lz, zs, zf, qe, a1, &
-        w1, s1, a2, w2, s2, a3, w3, s3, qt, nt, tcc, ycc, yu, as, af, d, kap)
+        w1, s1, a2, w2, s2, a3, w3, s3, h, qt, nt, tcc, ycc, yu, as, af, d, kap, r)
     real(dp), intent(in) :: tt, tu, c, q, n, gam, mi, kap0, s, lz, zs, zf, qe, a1, w1, s1, a2, w2, &
-        s2, a3, w3, s3
-    real(dp), intent(out) :: qt, nt, tcc, ycc, yu, as, af, d, kap
-    real(dp) :: two_tt, a2_exp_s2_log_val, n_tu, n_tu_qe, prod, zf_p_c_zs_p_one, kap0_inv_total, &
-        prod_2
+        s2, a3, w3, s3, h
+    real(dp), intent(out) :: qt, nt, tcc, ycc, yu, as, af, d, kap, r
+    real(dp) :: two_tt, a2_exp_s2_log_val, n_tu, n_tu_qe, prod, zf_p_c_zs_p_one, total, &
+        kap0_inv_total, prod_2
 
     two_tt = tt*2
     a2_exp_s2_log_val = a2*exp(s2*log(1 - exp(-tt/w2)))
@@ -55,7 +55,8 @@ pure elemental subroutine detachment_state(tt, tu, c, q, n, gam, mi, kap0, s, lz
     n_tu_qe = n_tu*qe
     prod = a2_exp_s2_log_val*n_tu_qe*gam*sqrt(two_tt*qe/mi)
     zf_p_c_zs_p_one = zf + c*zs + 1
-    kap0_inv_total = kap0/(zf_p_c_zs_p_one*0.252_dp + sqrt(zf_p_c_zs_p_one)*0.076_dp + 0.672_dp)
+    total = zf_p_c_zs_p_one*0.252_dp + sqrt(zf_p_c_zs_p_one)*0.076_dp + 0.672_dp
+    kap0_inv_total = kap0/total
     prod_2 = kap0_inv_total*lz*n_tu**2
     qt = prod*0.5_dp
     nt = a2_exp_s2_log_val*n_tu*0.5_dp/tt
@@ -66,44 +67,45 @@ pure elemental subroutine detachment_state(tt, tu, c, q, n, gam, mi, kap0, s, lz
     af = prod_2*2
     d = n_tu_qe*kap0_inv_total*s*0.5714285714285714_dp
     kap = kap0_inv_total
+    r = n_tu_qe*total*h/kap0
 
 end subroutine detachment_state
 
 
 pure elemental subroutine detachment_state_jvp(tt, tu, c, q, n, gam, mi, kap0, s, lz, zs, zf, qe, &
-        a1, w1, s1, a2, w2, s2, a3, w3, s3, dtt, dtu, dc, dq, dn, dgam, dmi, dkap0, ds, dlz, dzs, dzf, dqe, &
-        da1, dw1, ds1, da2, dw2, ds2, da3, dw3, ds3, dqt, dnt, dtcc, dycc, dyu, das, daf, dd, dkap)
+        a1, w1, s1, a2, w2, s2, a3, w3, s3, h, dtt, dtu, dc, dq, dn, dgam, dmi, dkap0, ds, dlz, dzs, dzf, &
+        dqe, da1, dw1, ds1, da2, dw2, ds2, da3, dw3, ds3, dh, dqt, dnt, dtcc, dycc, dyu, das, daf, dd, dkap, &
+        dr)
     real(dp), intent(in) :: tt, tu, c, q, n, gam, mi, kap0, s, lz, zs, zf, qe, a1, w1, s1, a2, w2, &
-        s2, a3, w3, s3, dtt, dtu, dc, dq, dn, dgam, dmi, dkap0, ds, dlz, dzs, dzf, dqe, da1, dw1, ds1, da2, &
-        dw2, ds2, da3, dw3, ds3
-    real(dp), intent(out) :: dqt, dnt, dtcc, dycc, dyu, das, daf, dd, dkap
-    real(dp) :: n_tu, n_tu_dqe, qe_tt_inv_mi, sqrt_two_qe_tt_inv_mi, prod, prod_a2, tt_inv_w2, &
-        exp_neg_tt_inv_w2, one_m_exp_neg_tt_inv_w2, log_val, log_val_ds2_p_prod, n_tu_qe, n_tu_qe_prod_a2, &
-        dn_tu_p_dtu_n, dn_tu_p_dtu_n_a2, total, exp_log_val_s2, half_exp_log_val_s2, inv_tt, tt_inv_w3, &
+        s2, a3, w3, s3, h, dtt, dtu, dc, dq, dn, dgam, dmi, dkap0, ds, dlz, dzs, dzf, dqe, da1, dw1, ds1, &
+        da2, dw2, ds2, da3, dw3, ds3, dh
+    real(dp), intent(out) :: dqt, dnt, dtcc, dycc, dyu, das, daf, dd, dkap, dr
+    real(dp) :: tt_inv_w2, exp_neg_tt_inv_w2, one_m_exp_neg_tt_inv_w2, log_val, prod_p_log_val_ds2, &
+        n_tu, n_tu_qe, qe_tt_inv_mi, sqrt_two_qe_tt_inv_mi, sqrt_two_qe_tt_inv_mi_a2, prod, prod_n_tu_qe, &
+        dn_tu_p_dtu_n, total, prod_p_prod, exp_log_val_s2, half_exp_log_val_s2, inv_tt, tt_inv_w3, &
         exp_neg_tt_inv_w3, one_m_exp_neg_tt_inv_w3, dtcc_log_val, exp_dtcc_log_val_s3, exp_log_val_s2_a2, &
         inv_exp_log_val_s2_a2, tt_inv_w1, exp_neg_tt_inv_w1, one_m_exp_neg_tt_inv_w1, dycc_log_val, &
-        a1_exp_dycc_log_val_s1, dycc_recip, n_tu_sq, n_tu_sq_lz, n_tu_sq_lz_kap0, zf_p_c_zs_p_one, &
-        sqrt_zf_p_c_zs_p_one, inv_total, prod_2, total_2, two_inv_total, kap0_s
+        a1_exp_dycc_log_val_s1, dycc_recip, prod_dycc_recip, prod_dycc_recip_n_tu_qe, n_tu_sq, n_tu_sq_lz, &
+        n_tu_sq_lz_kap0, zf_p_c_zs_p_one, sqrt_zf_p_c_zs_p_one, total_2, inv_total_2, prod_2, total_3, &
+        two_inv_total_2, dkap0_m_prod_2_kap0, inv_kap0
 
-    n_tu = n*tu
-    n_tu_dqe = n_tu*dqe
-    qe_tt_inv_mi = qe*tt/mi
-    sqrt_two_qe_tt_inv_mi = sqrt(qe_tt_inv_mi*2)
-    prod = sqrt_two_qe_tt_inv_mi*gam
-    prod_a2 = prod*a2
     tt_inv_w2 = tt/w2
     exp_neg_tt_inv_w2 = exp(-tt_inv_w2)
     one_m_exp_neg_tt_inv_w2 = 1 - exp_neg_tt_inv_w2
     log_val = log(one_m_exp_neg_tt_inv_w2)
-    log_val_ds2_p_prod = log_val*ds2 + exp_neg_tt_inv_w2*s2*(dtt - tt_inv_w2*dw2)/ &
-        (one_m_exp_neg_tt_inv_w2*w2)
+    prod_p_log_val_ds2 = exp_neg_tt_inv_w2*s2*(dtt - tt_inv_w2*dw2)/(one_m_exp_neg_tt_inv_w2*w2) + &
+        log_val*ds2
+    n_tu = n*tu
     n_tu_qe = n_tu*qe
-    n_tu_qe_prod_a2 = n_tu_qe*prod_a2
+    qe_tt_inv_mi = qe*tt/mi
+    sqrt_two_qe_tt_inv_mi = sqrt(qe_tt_inv_mi*2)
+    sqrt_two_qe_tt_inv_mi_a2 = sqrt_two_qe_tt_inv_mi*a2
+    prod = sqrt_two_qe_tt_inv_mi_a2*gam
+    prod_n_tu_qe = prod*n_tu_qe
     dn_tu_p_dtu_n = dn*tu + dtu*n
-    dn_tu_p_dtu_n_a2 = dn_tu_p_dtu_n*a2
-    total = log_val_ds2_p_prod*n_tu_qe_prod_a2 + n_tu_qe*(prod*da2 + a2*(sqrt_two_qe_tt_inv_mi* &
-        dgam + gam*(dqe*tt - qe_tt_inv_mi*dmi + dtt*qe)/(sqrt_two_qe_tt_inv_mi*mi))) + dn_tu_p_dtu_n_a2* &
-        prod*qe + n_tu_dqe*prod_a2
+    total = dn_tu_p_dtu_n*qe + n_tu*dqe
+    prod_p_prod = sqrt_two_qe_tt_inv_mi_a2*n_tu_qe*dgam + n_tu_qe*gam*(sqrt_two_qe_tt_inv_mi*da2 + &
+        a2*(dqe*tt - qe_tt_inv_mi*dmi + dtt*qe)/(sqrt_two_qe_tt_inv_mi*mi))
     exp_log_val_s2 = exp(log_val*s2)
     half_exp_log_val_s2 = exp_log_val_s2*0.5_dp
     inv_tt = 1.0_dp/tt
@@ -120,43 +122,50 @@ pure elemental subroutine detachment_state_jvp(tt, tu, c, q, n, gam, mi, kap0, s
     dycc_log_val = log(one_m_exp_neg_tt_inv_w1)
     a1_exp_dycc_log_val_s1 = a1*exp(dycc_log_val*s1)
     dycc_recip = 1.0_dp/a1_exp_dycc_log_val_s1
+    prod_dycc_recip = prod*dycc_recip
+    prod_dycc_recip_n_tu_qe = prod_dycc_recip*n_tu_qe
     n_tu_sq = n_tu**2
     n_tu_sq_lz = n_tu_sq*lz
     n_tu_sq_lz_kap0 = n_tu_sq_lz*kap0
     zf_p_c_zs_p_one = zf + c*zs + 1
     sqrt_zf_p_c_zs_p_one = sqrt(zf_p_c_zs_p_one)
-    inv_total = 1.0_dp/(zf_p_c_zs_p_one*0.252_dp + sqrt_zf_p_c_zs_p_one*0.076_dp + 0.672_dp)
-    prod_2 = inv_total*(dzf + c*dzs + dc*zs)*(0.038_dp/sqrt_zf_p_c_zs_p_one + 0.252_dp)
-    total_2 = n_tu_sq_lz*dkap0 - n_tu_sq_lz_kap0*prod_2 + kap0*(n_tu*dn_tu_p_dtu_n*lz*2 + n_tu_sq* &
+    total_2 = zf_p_c_zs_p_one*0.252_dp + sqrt_zf_p_c_zs_p_one*0.076_dp + 0.672_dp
+    inv_total_2 = 1.0_dp/total_2
+    prod_2 = inv_total_2*(dzf + c*dzs + dc*zs)*(0.038_dp/sqrt_zf_p_c_zs_p_one + 0.252_dp)
+    total_3 = n_tu_sq_lz*dkap0 - n_tu_sq_lz_kap0*prod_2 + kap0*(dn_tu_p_dtu_n*n_tu*lz*2 + n_tu_sq* &
         dlz)
-    two_inv_total = inv_total*2
-    kap0_s = kap0*s
-    dqt = total*half_exp_log_val_s2
-    dnt = half_exp_log_val_s2*inv_tt*(dn_tu_p_dtu_n_a2 + n_tu*(da2 + a2*(log_val_ds2_p_prod - &
+    two_inv_total_2 = inv_total_2*2
+    dkap0_m_prod_2_kap0 = dkap0 - prod_2*kap0
+    inv_kap0 = 1.0_dp/kap0
+    dqt = half_exp_log_val_s2*(prod_p_prod + prod*total + prod_n_tu_qe*prod_p_log_val_ds2)
+    dnt = half_exp_log_val_s2*inv_tt*(dn_tu_p_dtu_n*a2 + n_tu*(da2 + a2*(prod_p_log_val_ds2 - &
         inv_tt*dtt)))
     dtcc = -(exp_dtcc_log_val_s3*inv_exp_log_val_s2_a2*tt*(da3 + a3*(exp_neg_tt_inv_w3*s3*(dtt - &
         tt_inv_w3*dw3)/(one_m_exp_neg_tt_inv_w3*w3) + dtcc_log_val*ds3)) - (1 - exp_dtcc_log_val_s3*a3)* &
-        (inv_exp_log_val_s2_a2*dtt - tt*(da2 + log_val_ds2_p_prod*a2)/(exp_log_val_s2_a2*a2)))*2
-    dycc = -n_tu_qe_prod_a2*exp_log_val_s2*half_exp_log_val_s2*dycc_recip*(n_tu_qe_prod_a2*(da1 + &
-        a1*(exp_neg_tt_inv_w1*s1*(dtt - tt_inv_w1*dw1)/(one_m_exp_neg_tt_inv_w1*w1) + dycc_log_val*ds1))/ &
-        (a1_exp_dycc_log_val_s1*a1) - total*dycc_recip)
+        (inv_exp_log_val_s2_a2*dtt - tt*(da2 + prod_p_log_val_ds2*a2)/(exp_log_val_s2_a2*a2)))*2
+    dycc = exp_log_val_s2*half_exp_log_val_s2*prod_dycc_recip_n_tu_qe*(total*prod_dycc_recip - &
+        prod_n_tu_qe*(da1 + a1*(exp_neg_tt_inv_w1*s1*(dtt - tt_inv_w1*dw1)/(one_m_exp_neg_tt_inv_w1*w1) + &
+        dycc_log_val*ds1))/(a1_exp_dycc_log_val_s1*a1) + prod_p_prod*dycc_recip + prod_dycc_recip_n_tu_qe* &
+        prod_p_log_val_ds2)
     dyu = dq*q*2
-    das = two_inv_total*(n_tu_sq_lz_kap0*dc + total_2*c)
-    daf = total_2*two_inv_total
-    dd = inv_total*(n_tu_qe*(dkap0*s - prod_2*kap0_s + ds*kap0) + kap0_s*(n_tu_dqe + dn_tu_p_dtu_n* &
-        qe))*0.5714285714285714_dp
-    dkap = inv_total*(dkap0 - prod_2*kap0)
+    das = two_inv_total_2*(n_tu_sq_lz_kap0*dc + total_3*c)
+    daf = total_3*two_inv_total_2
+    dd = inv_total_2*(n_tu_qe*(dkap0*s + ds*kap0) + kap0*s*(total - prod_2*n_tu_qe))* &
+        0.5714285714285714_dp
+    dkap = inv_total_2*dkap0_m_prod_2_kap0
+    dr = total_2*inv_kap0*(n_tu_qe*dh + h*(total - dkap0_m_prod_2_kap0*inv_kap0*n_tu_qe))
 
 end subroutine detachment_state_jvp
 
 
 pure elemental subroutine detachment_state_vjp(tt, tu, c, q, n, gam, mi, kap0, s, lz, zs, zf, qe, &
-        a1, w1, s1, a2, w2, s2, a3, w3, s3, bqt, bnt, btcc, bycc, byu, bas, baf, bd, bkap, gtt, gtu, gc, gq, &
-        gn, ggam, gmi, gkap0, gs, glz, gzs, gzf, gqe, ga1, gw1, gs1, ga2, gw2, gs2, ga3, gw3, gs3)
+        a1, w1, s1, a2, w2, s2, a3, w3, s3, h, bqt, bnt, btcc, bycc, byu, bas, baf, bd, bkap, br, gtt, gtu, &
+        gc, gq, gn, ggam, gmi, gkap0, gs, glz, gzs, gzf, gqe, ga1, gw1, gs1, ga2, gw2, gs2, ga3, gw3, gs3, &
+        gh)
     real(dp), intent(in) :: tt, tu, c, q, n, gam, mi, kap0, s, lz, zs, zf, qe, a1, w1, s1, a2, w2, &
-        s2, a3, w3, s3, bqt, bnt, btcc, bycc, byu, bas, baf, bd, bkap
+        s2, a3, w3, s3, h, bqt, bnt, btcc, bycc, byu, bas, baf, bd, bkap, br
     real(dp), intent(out) :: gtt, gtu, gc, gq, gn, ggam, gmi, gkap0, gs, glz, gzs, gzf, gqe, ga1, &
-        gw1, gs1, ga2, gw2, gs2, ga3, gw3, gs3
+        gw1, gs1, ga2, gw2, gs2, ga3, gw3, gs3, gh
     real(dp) :: inv_w3, inv_w3_tt, exp_neg_inv_w3_tt, one_m_exp_neg_inv_w3_tt, log_val, &
         exp_log_val_s3, exp_log_val_s3_a3, inv_w2, inv_w2_tt, exp_neg_inv_w2_tt, one_m_exp_neg_inv_w2_tt, &
         log_val_2, exp_log_val_2_s2, inv_exp_log_val_2_s2, inv_a2, prod, prod_2, inv_tt, inv_tt_bnt, &
@@ -164,10 +173,10 @@ pure elemental subroutine detachment_state_vjp(tt, tu, c, q, n, gam, mi, kap0, s
         n_tu_exp_log_val_2_s2_a2, prod_4, qe_inv_mi_gam_qe, inv_w1, inv_w1_tt, exp_neg_inv_w1_tt, &
         one_m_exp_neg_inv_w1_tt, log_val_3, inv_a1, prod_5, gam_qe_prod_5, prod_6, prod_7, prod_8, &
         prod_exp_log_val_s3_a3, prod_9, prod_10, recip_bqt_p_prod, n_tu_lz, baf_p_c_bas, zf_p_c_zs_p_one, &
-        sqrt_zf_p_c_zs_p_one, inv_total, inv_total_kap0, prod_11, bd_s, c4_7_inv_total_kap0, &
-        bd_s_c4_7_inv_total_kap0, half_prod_3_p_prod, exp_log_val_2_s2_a2_gam, total_2, two_n_tu, prod_12, &
-        prod_12_prod_p_c, prod_13, prod_14, prod_7_tt, half_total_n_tu, n_tu_prod_6, exp_log_val_2_s2_total, &
-        two_tt
+        sqrt_zf_p_c_zs_p_one, total_2, inv_total_2, inv_total_2_kap0, prod_11, half_prod_3_p_prod, &
+        exp_log_val_2_s2_a2_gam, bd_s, c4_7_inv_total_2_kap0, total_2_inv_kap0, total_2_inv_kap0_br, &
+        total_2_inv_kap0_br_h, total_3, total_4, two_n_tu, prod_12, prod_12_prod_p_c, prod_13, n_tu_qe, &
+        prod_14, prod_7_tt, half_total_n_tu, n_tu_prod_6, exp_log_val_2_s2_total, two_tt
 
     inv_w3 = 1.0_dp/w3
     inv_w3_tt = inv_w3*tt
@@ -218,21 +227,27 @@ pure elemental subroutine detachment_state_vjp(tt, tu, c, q, n, gam, mi, kap0, s
     baf_p_c_bas = baf + bas*c
     zf_p_c_zs_p_one = zf + c*zs + 1
     sqrt_zf_p_c_zs_p_one = sqrt(zf_p_c_zs_p_one)
-    inv_total = 1.0_dp/(zf_p_c_zs_p_one*0.252_dp + sqrt_zf_p_c_zs_p_one*0.076_dp + 0.672_dp)
-    inv_total_kap0 = inv_total*kap0
-    prod_11 = baf_p_c_bas*inv_total_kap0
-    bd_s = bd*s
-    c4_7_inv_total_kap0 = inv_total_kap0*0.5714285714285714_dp
-    bd_s_c4_7_inv_total_kap0 = bd_s*c4_7_inv_total_kap0
+    total_2 = zf_p_c_zs_p_one*0.252_dp + sqrt_zf_p_c_zs_p_one*0.076_dp + 0.672_dp
+    inv_total_2 = 1.0_dp/total_2
+    inv_total_2_kap0 = inv_total_2*kap0
+    prod_11 = baf_p_c_bas*inv_total_2_kap0
     half_prod_3_p_prod = prod_3*0.5_dp + qe_inv_mi_gam_qe*prod_5*tt
     exp_log_val_2_s2_a2_gam = exp_log_val_2_s2_a2*gam
-    total_2 = inv_tt_bnt*exp_log_val_2_s2_a2*0.5_dp + n_tu_lz*prod_11*4 + qe* &
-        (bd_s_c4_7_inv_total_kap0 + half_prod_3_p_prod*exp_log_val_2_s2_a2_gam)
+    bd_s = bd*s
+    c4_7_inv_total_2_kap0 = inv_total_2_kap0*0.5714285714285714_dp
+    total_2_inv_kap0 = total_2/kap0
+    total_2_inv_kap0_br = total_2_inv_kap0*br
+    total_2_inv_kap0_br_h = total_2_inv_kap0_br*h
+    total_3 = total_2_inv_kap0_br_h + bd_s*c4_7_inv_total_2_kap0
+    total_4 = inv_tt_bnt*exp_log_val_2_s2_a2*0.5_dp + n_tu_lz*prod_11*4 + qe*(total_3 + &
+        half_prod_3_p_prod*exp_log_val_2_s2_a2_gam)
     two_n_tu = n_tu*2
-    prod_12 = inv_total*(bkap + two_n_tu*(n_tu_lz*baf_p_c_bas + bd_s*qe*0.2857142857142857_dp))
+    prod_12 = inv_total_2*(bkap + n_tu*(n_tu_lz*baf_p_c_bas*2 + qe*(bd_s*0.5714285714285714_dp - &
+        total_2_inv_kap0*total_2_inv_kap0_br_h)))
     prod_12_prod_p_c = prod_12*(0.038_dp/sqrt_zf_p_c_zs_p_one + 0.252_dp)
     prod_13 = qe_inv_mi_tt*recip_bqt_p_prod
-    prod_14 = inv_total_kap0*prod_12_prod_p_c
+    n_tu_qe = n_tu*qe
+    prod_14 = inv_total_2_kap0*prod_12_prod_p_c
     prod_7_tt = prod_7*tt
     half_total_n_tu = total*n_tu*0.5_dp
     n_tu_prod_6 = n_tu*prod_6
@@ -241,19 +256,18 @@ pure elemental subroutine detachment_state_vjp(tt, tu, c, q, n, gam, mi, kap0, s
     two_tt = tt*2
     gtt = prod_2 - prod_4*(inv_tt*inv_tt_bnt - qe_inv_mi_gam_qe*recip_bqt_p_prod) + prod_8*(total* &
         prod_4 - tt*(prod_2 - prod_7)) - tt*(inv_w3*prod_9 + prod_7*prod_10)
-    gtu = total_2*n
-    gc = inv_total_kap0*(n_tu_lz*two_n_tu*bas - prod_12_prod_p_c*zs)
+    gtu = total_4*n
+    gc = inv_total_2_kap0*(n_tu_lz*two_n_tu*bas - prod_12_prod_p_c*zs)
     gq = byu*q*2
-    gn = total_2*tu
+    gn = total_4*tu
     ggam = n_tu_exp_log_val_2_s2_a2*half_prod_3_p_prod*qe
     gmi = -qe_inv_mi*prod_4*prod_13*gam
     gkap0 = prod_12
-    gs = n_tu*c4_7_inv_total_kap0*bd*qe
+    gs = c4_7_inv_total_2_kap0*n_tu_qe*bd
     glz = n_tu*prod_11*two_n_tu
     gzs = -prod_14*c
     gzf = -prod_14
-    gqe = n_tu*(bd_s_c4_7_inv_total_kap0 + exp_log_val_2_s2_a2_gam*(half_prod_3_p_prod + prod_13* &
-        0.5_dp))
+    gqe = n_tu*(total_3 + exp_log_val_2_s2_a2_gam*(half_prod_3_p_prod + prod_13*0.5_dp))
     ga1 = -inv_a1*prod_7_tt
     gw1 = inv_w1_tt*prod_10*prod_7_tt
     gs1 = -log_val_3*prod_7_tt
@@ -263,22 +277,26 @@ pure elemental subroutine detachment_state_vjp(tt, tu, c, q, n, gam, mi, kap0, s
     ga3 = -prod*exp_log_val_s3*two_tt
     gw3 = prod_9*inv_w3_tt**2
     gs3 = -prod_exp_log_val_s3_a3*log_val*two_tt
+    gh = total_2_inv_kap0_br*n_tu_qe
 
 end subroutine detachment_state_vjp
 
 
-pure elemental subroutine detachment_slope(t, ls, lf, y, as, af, d, kap, dy_dt, dx_dt, drad)
-    real(dp), intent(in) :: t, ls, lf, y, as, af, d, kap
+pure elemental subroutine detachment_slope(t, ls, lf, y, as, af, d, kap, r, dy_dt, dx_dt, drad)
+    real(dp), intent(in) :: t, ls, lf, y, as, af, d, kap, r
     real(dp), intent(out) :: dy_dt, dx_dt, drad
-    real(dp) :: sqrt_t, sqrt_t_pow4, af_lf_p_as_ls, sqrt_t_inv_sqrt_y
+    real(dp) :: sqrt_t, inv_t, inv_t_r, total, sqrt_t_pow4, af_lf_p_as_ls, inv_sqrt_y
 
     sqrt_t = sqrt(t)
+    inv_t = 1.0_dp/t
+    inv_t_r = inv_t*r
+    total = sqrt_t + inv_t_r*inv_t**2
     sqrt_t_pow4 = sqrt_t**4
     af_lf_p_as_ls = af*lf + as*ls
-    sqrt_t_inv_sqrt_y = sqrt_t/sqrt(y)
-    dy_dt = sqrt_t*(af_lf_p_as_ls + sqrt_t_pow4*d*3.5_dp)
-    dx_dt = sqrt_t_pow4*sqrt_t_inv_sqrt_y*kap
-    drad = af_lf_p_as_ls*sqrt_t_inv_sqrt_y*0.5_dp
+    inv_sqrt_y = 1.0_dp/sqrt(y)
+    dy_dt = total*(af_lf_p_as_ls + sqrt_t_pow4*d*3.5_dp)
+    dx_dt = inv_sqrt_y*kap*(inv_t_r + sqrt_t*sqrt_t_pow4)
+    drad = total*af_lf_p_as_ls*inv_sqrt_y*0.5_dp
 
 end subroutine detachment_slope
 

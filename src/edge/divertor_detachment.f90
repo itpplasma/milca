@@ -18,7 +18,7 @@ module milca_divertor_detachment
     implicit none
     private
     public :: detachment_t, detachment_result_t, detachment_threshold, detachment_target
-    public :: detachment_curve, detachment_error
+    public :: detachment_curve, detachment_error, detachment_tested
 
     integer, parameter, public :: DETACHMENT_OK = 0, DETACHMENT_INVALID = 1, &
         DETACHMENT_NOT_CONVERGED = 2, DETACHMENT_COLDER = 3
@@ -26,13 +26,14 @@ module milca_divertor_detachment
     !> detachment_threshold and the concentration of detachment_target.
     integer, parameter, public :: IN_FLUX = 1, IN_DENSITY = 2, IN_LENGTH = 3, &
         IN_LENGTH_DIVERTOR = 4, IN_EXPANSION = 5, IN_SHEATH = 6, IN_MASS = 7, &
-        IN_CONDUCTIVITY = 8, IN_LOSS = 9, IN_COOLING = 10, IN_NE_TAU = 11, IN_GIVEN = 12
+        IN_CONDUCTIVITY = 8, IN_LOSS = 9, IN_COOLING = 10, IN_NE_TAU = 11, &
+        IN_CROSS = 12, IN_GIVEN = 13
     integer, parameter, public :: OUT_TARGET_T = 1, OUT_UPSTREAM_T = 2, OUT_DIVERTOR_T = 3, &
         OUT_CONCENTRATION = 4, OUT_TARGET_FLUX = 5, OUT_TARGET_DENSITY = 6, OUT_RADIATED = 7, &
         OUT_LOST = 8
-    integer, parameter, public :: DETACHMENT_NIN = 12, DETACHMENT_NOUT = 8
-    integer, parameter :: ng = 8, nv = 15
-    ! Columns of the system: unknowns first, then the inputs IN_FLUX to IN_NE_TAU.
+    integer, parameter, public :: DETACHMENT_NIN = 13, DETACHMENT_NOUT = 8
+    integer, parameter :: ng = 8, nv = 16
+    ! Columns of the system: unknowns first, then the inputs IN_FLUX to IN_CROSS.
     integer, parameter :: v_tu = 1, v_td = 2, v_c = 3, v_tt = 4
     !> No layer: heat, momentum and particles pass unchanged, density halves at Mach 1.
     real(dp), parameter, public :: DETACHMENT_NO_LAYER(3, 3) = reshape([1.0_dp, 1e-4_dp, &
@@ -46,10 +47,14 @@ module milca_divertor_detachment
         !> Cross section of the flux tube in the divertor over that upstream.
         real(dp) :: expansion = 1
         !> Sheath transmission of the total heat, ion mass [kg], conductivity over T^(5/2)
-        !> [W m^-1 eV^-7/2] at effective charge 1.
-        real(dp) :: sheath = 8, mass = 3.3435837768e-27_dp, conductivity = 2390
+        !> [W m^-1 eV^-7/2] at effective charge 1, spitzer_conductivity of
+        !> milca_edge_background.
+        real(dp) :: sheath = 8, mass = 3.3435837768e-27_dp, conductivity = 0
         !> Cross-field loss chi/width^2 [s^-1] of the thermal energy of one species.
         real(dp) :: loss = 0
+        !> Heat conducted across the field towards the target, (chi_e + chi_i)/pitch^2 [m^2/s]
+        !> with the pitch of the line in the island (Feng et al. 2006). Small in tokamaks.
+        real(dp) :: cross = 0
         !> Factor on all cooling rates, n_e tau of the impurity [m^-3 s], temperature of its
         !> mean charge [eV].
         real(dp) :: cooling = 1, ne_tau = 0.5e17_dp, charge_temperature = 30
@@ -93,8 +98,8 @@ module milca_divertor_detachment
         real(dp) :: length = 0, y1 = 0, radiated = 0
         !> Slope of y and of the length in T at both ends.
         real(dp) :: slope(2) = 0, step(2) = 0
-        !> y1 and length differentiated by y0, as, af, d and ln(n_e tau).
-        real(dp) :: dy(5) = 0, dl(5) = 0
+        !> y1 and length differentiated by y0, as, af, d, ln(n_e tau) and r.
+        real(dp) :: dy(6) = 0, dl(6) = 0
         logical :: ok = .false.
     end type segment_t
 contains
@@ -208,19 +213,28 @@ contains
         end do
     end function detachment_error
 
+    !> Inside the range of the measurements, tokamak divertors with lines of 20 to 27 m. In
+    !> islands opposite flows exchange momentum, which this balance leaves out: the target of
+    !> W7-X comes out 2 to 7 times too cold (docs/divertor-detachment.md, Measurements).
+    pure logical function detachment_tested(d)
+        type(detachment_t), intent(in) :: d
+        real(dp), parameter :: longest = 60
+        detachment_tested = d%length <= longest .and. .not. d%cross > 0
+    end function detachment_tested
+
     pure function inputs(d, given) result(p)
         type(detachment_t), intent(in) :: d
         real(dp), intent(in) :: given
         real(dp) :: p(DETACHMENT_NIN)
         p = [d%flux, d%density, d%length, d%length_divertor, d%expansion, d%sheath, d%mass, &
-            d%conductivity, d%loss, d%cooling, d%ne_tau, given]
+            d%conductivity, d%loss, d%cooling, d%ne_tau, d%cross, given]
     end function inputs
 
     pure logical function valid(d)
         type(detachment_t), intent(in) :: d
         valid = min(d%flux, d%density, d%length_divertor, d%expansion, d%sheath, d%mass, &
             d%conductivity, d%cooling, d%ne_tau, d%panel, d%charge_temperature) > 0 .and. &
-            d%length > d%length_divertor .and. d%loss >= 0 .and. all(d%layer > 0)
+            d%length > d%length_divertor .and. min(d%loss, d%cross) >= 0 .and. all(d%layer > 0)
         if (.not. valid) return
         valid = allocated(d%species) .and. allocated(d%share) .and. allocated(d%fixed)
         if (.not. valid) return
@@ -258,7 +272,7 @@ contains
         real(dp), intent(in) :: tt
         real(dp), intent(out) :: v(4)
         type(segment_t) :: a, b
-        real(dp) :: s(9), zs, zf, dz(2), square
+        real(dp) :: s(10), zs, zf, dz(2), square
         call charges(d, zs, zf, dz)
         call state(d, [1.0_dp, 1.0_dp, 0.0_dp, tt], zs, zf, s)
         v(v_td) = (s(3)**3.5_dp + 3.5_dp*d%flux/d%expansion*d%length_divertor/s(9))**(2.0_dp/7)
@@ -268,8 +282,9 @@ contains
         v(v_c) = 1
         call state(d, v, zs, zf, s)
         ! Coefficient of c in the squared flux, with the flux of the layer.
-        call segment(d, rule, s(3), v(v_td), s(4), s(6), s(7), s(8), s(9), a)
-        call segment(d, rule, v(v_td), v(v_tu), d%expansion**2*s(4), s(6), s(7), s(8), s(9), b)
+        call segment(d, rule, s(3), v(v_td), s(4), s(6), s(7), s(8), s(9), s(10), a)
+        call segment(d, rule, v(v_td), v(v_tu), d%expansion**2*s(4), s(6), s(7), s(8), s(9), &
+            s(10), b)
         square = d%expansion**2*a%y1 + b%y1 - d%expansion**2*s(4)
         v(v_c) = 1 - (square - d%flux**2)/(s(6)*(d%expansion**2*a%dy(2) + b%dy(2)))
     end subroutine first_guess
@@ -321,10 +336,10 @@ contains
         real(dp), intent(out) :: f(3), jac(3, nv)
         logical, intent(out) :: ok
         type(segment_t), intent(out), optional :: parts(2)
-        real(dp), intent(out), optional :: values(9), tangents(9, nv)
+        real(dp), intent(out), optional :: values(10), tangents(10, nv)
         type(segment_t) :: a, b
-        real(dp) :: s(9), ds(9), zs, zf, dz(2), b2, l1, l2, dl1, dl2, dy1, dy2, dt0, seed(nv)
-        real(dp) :: change(5), l0(3)
+        real(dp) :: s(10), ds(10), zs, zf, dz(2), b2, l1, l2, dl1, dl2, dy1, dy2, dt0, seed(nv)
+        real(dp) :: change(6), l0(3)
         integer :: j
         f = 0; jac = 0
         ok = .false.
@@ -333,10 +348,10 @@ contains
         if (.not. (1 + v(v_c)*zs + zf > 0)) return
         call state(d, v, zs, zf, s)
         if (.not. (v(v_td) > s(3) .and. v(v_tu) > v(v_td))) return
-        call segment(d, rule, s(3), v(v_td), s(4), s(6), s(7), s(8), s(9), a)
+        call segment(d, rule, s(3), v(v_td), s(4), s(6), s(7), s(8), s(9), s(10), a)
         if (.not. a%ok) return
         b2 = d%expansion**2
-        call segment(d, rule, v(v_td), v(v_tu), b2*a%y1, s(6), s(7), s(8), s(9), b)
+        call segment(d, rule, v(v_td), v(v_tu), b2*a%y1, s(6), s(7), s(8), s(9), s(10), b)
         if (.not. b%ok) return
         ok = .true.
         l1 = d%length_divertor
@@ -349,7 +364,8 @@ contains
             l0 = seed([4 + IN_LENGTH, 4 + IN_LENGTH_DIVERTOR, 4 + IN_EXPANSION])
             ! Divertor: starts at the layer.
             dt0 = ds(3)
-            change = [ds(4) - a%slope(1)*dt0, ds(6), ds(7), ds(8), seed(4 + IN_NE_TAU)/d%ne_tau]
+            change = [ds(4) - a%slope(1)*dt0, ds(6), ds(7), ds(8), seed(4 + IN_NE_TAU)/d%ne_tau, &
+                ds(10)]
             dl1 = dot_product(a%dl, change) + a%length*ds(9)/s(9) &
                 + a%step(2)*seed(v_td) - a%step(1)*dt0
             dy1 = dot_product(a%dy, change) + a%slope(2)*seed(v_td)
@@ -374,7 +390,7 @@ contains
         real(dp), intent(inout) :: jac(3, nv)
         type(detachment_result_t), intent(inout) :: r
         type(segment_t) :: part(2)
-        real(dp) :: s(9), ds(9, nv), f(3), dv(4), total(9), rhs(3), area, dlost, b, q, dq, db
+        real(dp) :: s(10), ds(10, nv), f(3), dv(4), total(10), rhs(3), area, dlost, b, q, dq, db
         real(dp) :: length, dlength
         integer :: column(DETACHMENT_NIN), given, i, k
         logical :: ok
@@ -416,17 +432,18 @@ contains
 
     !> Integrates from t0 to t1 in panels of ln T that end at the edges of the cooling fits and
     !> resolve the growth of y.
-    subroutine segment(d, rule, t0, t1, y0, as, af, dw, kap, g)
+    subroutine segment(d, rule, t0, t1, y0, as, af, dw, kap, r, g)
         type(detachment_t), intent(in) :: d
         type(rule_t), intent(in) :: rule
-        real(dp), intent(in) :: t0, t1, y0, as, af, dw, kap
+        real(dp), intent(in) :: t0, t1, y0, as, af, dw, kap, r
         type(segment_t), intent(out) :: g
-        real(dp) :: x, x1, h, y, slope, step, unused, mid, t(ng), jac(ng), dy(5, ng), f(ng), ff(ng)
+        real(dp) :: x, x1, h, y, slope, step, unused, mid, t(ng), jac(ng), dy(6, ng), f(ng), ff(ng)
         real(dp) :: yy(ng), dx(ng), rad(ng), l(4), w(ng), ls(ng), lf(ng), lt(ng), sl(ng)
+        real(dp) :: wide(ng), dr(ng)
         integer :: i, k, panel
         x = log(t0); x1 = log(t1); y = y0
         call rates(d, t0, t0, as, af, l)
-        call detachment_slope(t0, l(1), l(2), y, as, af, dw, kap, g%slope(1), g%step(1), unused)
+        call detachment_slope(t0, l(1), l(2), y, as, af, dw, kap, r, g%slope(1), g%step(1), unused)
         slope = g%slope(1)*t0
         do panel = 1, 2000
             h = min(d%panel, x1 - x)
@@ -445,31 +462,36 @@ contains
                 call rates(d, t(i), mid, as, af, l)
                 ls(i) = l(1); lf(i) = l(2); lt(i) = l(3)
             end do
-            f = sqrt(t)*ls*jac
-            ff = sqrt(t)*lf*jac
+            wide = 1 + r*t**(-3.5_dp)
+            f = wide*sqrt(t)*ls*jac
+            ff = wide*sqrt(t)*lf*jac
+            dr = t**(-3)*(as*ls + af*lf)*jac
             dy(1, :) = 1
             dy(2, :) = g%dy(2) + matmul(rule%cumulative, f)
             dy(3, :) = g%dy(3) + matmul(rule%cumulative, ff)
-            dy(4, :) = t**3.5_dp - t0**3.5_dp
-            dy(5, :) = g%dy(5) + matmul(rule%cumulative, sqrt(t)*lt*jac)
+            dy(4, :) = t**3.5_dp - t0**3.5_dp + 3.5_dp*r*log(t/t0)
+            dy(5, :) = g%dy(5) + matmul(rule%cumulative, wide*sqrt(t)*lt*jac)
+            dy(6, :) = g%dy(6) + matmul(rule%cumulative, dr) + 3.5_dp*dw*log(t/exp(x))
             yy = y0 + as*dy(2, :) + af*dy(3, :) + dw*dy(4, :)
             if (.not. all(yy > 0)) return
-            call detachment_slope(t, ls, lf, yy, as, af, dw, kap, sl, dx, rad)
+            call detachment_slope(t, ls, lf, yy, as, af, dw, kap, r, sl, dx, rad)
             g%length = g%length + sum(w*dx)
             g%radiated = g%radiated + sum(w*rad)
-            do k = 1, 5
+            do k = 1, 6
                 g%dl(k) = g%dl(k) - sum(w*dx*dy(k, :)/yy)/2
             end do
+            g%dl(6) = g%dl(6) + sum(w*dx*t**(-3.5_dp)/wide)
             g%dy(2) = g%dy(2) + sum(rule%w*f)
             g%dy(3) = g%dy(3) + sum(rule%w*ff)
-            g%dy(5) = g%dy(5) + sum(w*sqrt(t)*lt)
+            g%dy(5) = g%dy(5) + sum(w*wide*sqrt(t)*lt)
+            g%dy(6) = g%dy(6) + sum(rule%w*dr) + 3.5_dp*dw*h
             x = x + h
             if (x1 - x < 1e-14_dp*max(1.0_dp, abs(x1))) x = x1
-            g%dy(4) = exp(3.5_dp*x) - t0**3.5_dp
+            g%dy(4) = exp(3.5_dp*x) - t0**3.5_dp + 3.5_dp*r*(x - log(t0))
             y = y0 + as*g%dy(2) + af*g%dy(3) + dw*g%dy(4)
             if (.not. y > 0) return
             call rates(d, exp(x), merge(mid, exp(x), x >= x1), as, af, l)
-            call detachment_slope(exp(x), l(1), l(2), y, as, af, dw, kap, g%slope(2), &
+            call detachment_slope(exp(x), l(1), l(2), y, as, af, dw, kap, r, g%slope(2), &
                 g%step(2), unused)
             slope = g%slope(2)*exp(x)
             if (x >= x1) exit
@@ -515,29 +537,29 @@ contains
     pure subroutine state(d, v, zs, zf, s)
         type(detachment_t), intent(in) :: d
         real(dp), intent(in) :: v(4), zs, zf
-        real(dp), intent(out) :: s(9)
+        real(dp), intent(out) :: s(10)
         call detachment_state(v(v_tt), v(v_tu), v(v_c), d%flux, d%density, d%sheath, d%mass, &
             d%conductivity, d%loss, d%cooling, zs, zf, elementary_charge_si, d%layer(1, 1), &
             d%layer(2, 1), d%layer(3, 1), d%layer(1, 2), d%layer(2, 2), d%layer(3, 2), &
-            d%layer(1, 3), d%layer(2, 3), d%layer(3, 3), s(1), s(2), s(3), s(4), s(5), s(6), &
-            s(7), s(8), s(9))
+            d%layer(1, 3), d%layer(2, 3), d%layer(3, 3), d%cross, s(1), s(2), s(3), &
+            s(4), s(5), s(6), s(7), s(8), s(9), s(10))
     end subroutine state
 
     pure subroutine state_tangent(d, v, zs, zf, dz, seed, ds)
         type(detachment_t), intent(in) :: d
         real(dp), intent(in) :: v(4), zs, zf, dz(2), seed(nv)
-        real(dp), intent(out) :: ds(9)
+        real(dp), intent(out) :: ds(10)
         real(dp) :: dlt
         dlt = seed(4 + IN_NE_TAU)/d%ne_tau
         call detachment_state_jvp(v(v_tt), v(v_tu), v(v_c), d%flux, d%density, d%sheath, &
             d%mass, d%conductivity, d%loss, d%cooling, zs, zf, elementary_charge_si, &
             d%layer(1, 1), d%layer(2, 1), d%layer(3, 1), d%layer(1, 2), d%layer(2, 2), &
-            d%layer(3, 2), d%layer(1, 3), d%layer(2, 3), d%layer(3, 3), seed(v_tt), &
+            d%layer(3, 2), d%layer(1, 3), d%layer(2, 3), d%layer(3, 3), d%cross, seed(v_tt), &
             seed(v_tu), seed(v_c), seed(4 + IN_FLUX), seed(4 + IN_DENSITY), &
             seed(4 + IN_SHEATH), seed(4 + IN_MASS), seed(4 + IN_CONDUCTIVITY), &
             seed(4 + IN_LOSS), seed(4 + IN_COOLING), dz(1)*dlt, dz(2)*dlt, 0.0_dp, 0.0_dp, &
-            0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, ds(1), ds(2), &
-            ds(3), ds(4), ds(5), ds(6), ds(7), ds(8), ds(9))
+            0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, seed(4 + IN_CROSS), &
+            ds(1), ds(2), ds(3), ds(4), ds(5), ds(6), ds(7), ds(8), ds(9), ds(10))
     end subroutine state_tangent
 
     pure function solve3(a, b) result(x)

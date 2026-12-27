@@ -8,12 +8,13 @@
    10.1088/1741-4326/ade4d9.
 3. Target temperature against concentration, Fig. 9 of Henderson et al. (2021).
 4. W7-X 20180814.024, values in the text of Schmitz et al. (2021),
-   10.1088/1741-4326/abb51e: 90 eV upstream and 40 eV at the target with 35 % of the power
-   radiated, 40 eV and 8 to 13 eV with 75 to 80 %. Effective charge 1.5: at most 1.7 % carbon.
+   10.1088/1741-4326/abb51e, 35 % of the power radiated: 3.0 MW/m^2 at the target, 40 eV there,
+   90 eV (Thomson scattering) and 40 eV (helium beam) upstream, 4 to 6e19 1/m^3. Effective
+   charge 1.5: at most 1.7 % carbon.
 """
 
 import csv
-from math import pi
+from math import radians, sin
 from pathlib import Path
 from statistics import median, quantiles
 
@@ -106,19 +107,40 @@ def curve():
 
 
 def island():
-    """Parallel heat flux P L/(4 pi^2 R a W): power P through the area of the last closed
-    surface times the radial pitch W/L of the island, Feng et al. (2021): W = 7 cm, 2 L = 350 m,
-    P about 1 MW of 4.3 MW, the rest goes across the field."""
-    length, width, radii = 175.0, 0.07, (5.5, 0.5)
-    print("# W7-X: parallel MW, carbon %, target eV, upstream eV, radiated share")
-    for power in (1e6, 2e6, 4.3e6):
-        flux = power * length / (4 * pi**2 * radii[0] * radii[1] * width)
-        for carbon in (0.0, 0.0167):
-            o, = run([({"flux": flux, "density": 5e19, "length": length, "length_divertor": 30.0,
-                        "species": "C", "concentration": carbon}, None)])
-            state = (f"{o['target_temperature']:7.1f}{o['upstream_temperature']:7.0f}"
-                     f"{o['radiated']:7.2f}" if "target_temperature" in o else "   below 1")
-            print(f"{power / 1e6:5.1f}{100 * carbon:6.2f}{state}")
+    """Parallel heat flux at the target from the measured 3.0 MW/m^2 across it and the angle of
+    incidence, 2 degrees by design (Feng et al. 2022). The upstream heat flux
+    follows by bisection. Half of the line from target to target of 180 m, pitch 2.5e-3 (Feng et
+    al., EPS 2008, Table 1, enlarged islands as in this discharge), diffusivity of electrons
+    plus ions 3 m^2/s (Feng et al. 2021). Without cross-field conduction the pitch is 0."""
+    measured = 3.0e6
+    print("# W7-X, 35 % radiated: angle, density 1e19/m3, half length m, carbon %, pitch, "
+          "diffusivity | upstream MW/m2, target eV (measured 40), upstream eV (40 and 90), "
+          "radiated")
+    base = {"angle": 2.0, "density": 5e19, "length": 90.0, "carbon": 0.0, "pitch": 0.0,
+            "diffusivity": 3.0}
+    across = {**base, "pitch": 2.5e-3}
+    for c in (base, across, {**across, "angle": 1.0}, {**across, "angle": 3.0},
+              {**across, "density": 4e19}, {**across, "density": 6e19},
+              {**across, "length": 140.0},
+              {**across, "carbon": 0.005}, {**across, "carbon": 0.0167},
+              {**across, "pitch": 1.5e-3}, {**across, "pitch": 1e-3}):
+        target = measured / sin(radians(c["angle"]))
+        low, high = target, 10 * target
+        for _ in range(30):
+            flux = (low * high) ** 0.5
+            o, = run([({"flux": flux, "density": c["density"], "length": c["length"],
+                        "length_divertor": c["length"] / 4, "species": "C",
+                        "concentration": c["carbon"], "pitch": c["pitch"],
+                        "diffusivity": c["diffusivity"]}, None)])
+            low, high = (flux, high) if o.get("target_flux", 0) < target else (low, flux)
+        if abs(o.get("target_flux", 0) / target - 1) > 1e-3:
+            print(f"{100 * c['carbon']:.2f} % carbon: no hot state with this flux, the target "
+                  "jumps to the cold one")
+            continue
+        print(f"{c['angle']:4.0f}{c['density'] / 1e19:5.0f}{c['length']:6.0f}"
+              f"{100 * c['carbon']:6.2f}{c['pitch']:8.4f}{c['diffusivity']:5.1f} |"
+              f"{flux / 1e6:7.0f}{o['target_temperature']:7.1f}{o['upstream_temperature']:7.0f}"
+              f"{o['radiated']:7.2f}")
 
 
 if __name__ == "__main__":

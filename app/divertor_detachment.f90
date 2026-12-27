@@ -5,6 +5,7 @@
 program divertor_detachment
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, iostat_end
     use milca_edge_cooling_rate, only: cooling_t, cooling_species
+    use milca_edge_background, only: spitzer_conductivity
     use milca_divertor_detachment
     implicit none
     real(dp), parameter :: pi = 4*atan(1.0_dp), atomic_mass = 1.66053907e-27_dp
@@ -14,16 +15,18 @@ program divertor_detachment
     integer, parameter :: most = 5, npoint = 60
     ! Upstream parallel heat flux [W/m^2], density [1/m^3], lengths [m], area ratio
     real(dp) :: flux, density, length, length_divertor, expansion
-    ! Cross-field heat diffusivity [m^2/s] and width [m] of the loss to neighbouring lines
-    real(dp) :: diffusivity, width
-    real(dp) :: ion_mass, sheath, ne_tau, target_temperature, concentration
+    ! Cross-field heat diffusivity of electrons plus ions [m^2/s], width [m] of the loss to
+    ! neighbouring lines, pitch of the line in an island: heat conducted down the island
+    real(dp) :: diffusivity, width, pitch
+    real(dp) :: ion_mass, sheath, coulomb_log, ne_tau, target_temperature, concentration
     character(4) :: species(most)
     real(dp) :: share(most), fixed(most)
     ! Relative errors: heat flux, density, both lengths, expansion, loss, cooling, residence
     real(dp) :: flux_error, density_error, length_error, expansion_error, loss_error, &
         cooling_error, ne_tau_error
     namelist /line/ flux, density, length, length_divertor, expansion, diffusivity, width, &
-        ion_mass, sheath, ne_tau, target_temperature, concentration, species, share, fixed, &
+        pitch, ion_mass, sheath, coulomb_log, ne_tau, target_temperature, concentration, &
+        species, share, fixed, &
         flux_error, density_error, length_error, expansion_error, loss_error, cooling_error, &
         ne_tau_error
     ! Power over the separatrix [W], share of the outer divertor, radii [m], elongation,
@@ -62,7 +65,8 @@ program divertor_detachment
 contains
     subroutine defaults()
         flux = 0; density = 0; length = 0; length_divertor = 0; expansion = 1
-        diffusivity = 0; width = 0; ion_mass = 2.0141_dp; sheath = 8; ne_tau = 0.5e17_dp
+        diffusivity = 0; width = 0; pitch = 0; ion_mass = 2.0141_dp; sheath = 8
+        coulomb_log = 13; ne_tau = 0.5e17_dp
         target_temperature = 4; concentration = -1
         species = ''; share = 0; fixed = 0
         species(1) = 'N'; share(1) = 1
@@ -102,11 +106,16 @@ contains
         d%flux = flux; d%density = density
         d%length = length; d%length_divertor = length_divertor
         d%expansion = expansion; d%sheath = sheath; d%mass = ion_mass*atomic_mass
-        d%ne_tau = ne_tau; d%loss = 0
+        d%ne_tau = ne_tau; d%loss = 0; d%cross = 0
+        d%conductivity = 0
+        if (coulomb_log > 0) d%conductivity = spitzer_conductivity(coulomb_log)
         if (width > 0) d%loss = diffusivity/width**2
+        if (pitch > 0) d%cross = diffusivity/pitch**2
         print '(a, es10.3, a, es10.3, a, f7.2, a, f7.2, a, f6.3)', '# flux', flux, &
             ' W/m2  density', density, ' 1/m3  length', length, ' m  divertor', &
             length_divertor, ' m  expansion', expansion
+        if (.not. detachment_tested(d)) print '(a)', 'OUTSIDE VALIDITY: island or line '// &
+            'above 60 m, no momentum loss. In W7-X the target is 2 to 7 times too cold.'
     end subroutine set_line
 
     subroutine threshold()
@@ -125,7 +134,8 @@ contains
         call halved(target_temperature, .true., fine)
         sigma = detachment_error(d, r, target_temperature, relative(0.0_dp))
         call show(r, fine, sigma)
-        print '(a, 2f9.5)', 'model range of concentration ', r%concentration/ratio_high, &
+        if (detachment_tested(d)) print '(a, 2f9.5)', &
+            'model range of concentration ', r%concentration/ratio_high, &
             r%concentration/ratio_low
         ! A maximum at a hotter target: the plasma jumps from there to the cold state.
         t = target_temperature*(100/target_temperature)**([(i, i=0, npoint - 1)]/(npoint - 1.0_dp))
@@ -149,6 +159,7 @@ contains
         call halved(concentration, .false., fine)
         call show(r, fine, detachment_error(d, r, concentration, relative(0.0_dp)))
         if (r%roots > 1) print '(i0, a)', r%roots, ' states, this is the hottest'
+        if (.not. detachment_tested(d)) return
         do i = 1, 2
             call detachment_target(d, concentration*factor(i), r, status)
             if (status == DETACHMENT_OK) then

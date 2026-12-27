@@ -1,10 +1,11 @@
-! Target temperature of a long field line in the island divertor of Wendelstein 7-X with carbon
-! and heat lost across the field. Lengths after Feng et al. (2021), heat flux and width of the
-! loss are estimates. The measured target is hotter (docs/divertor-detachment.md, Measurements).
+! Island divertor of Wendelstein 7-X, discharge 20180814.024, 35 % radiated. The heat flux gives
+! the 3 MW/m^2 of Schmitz et al. (2021) on a target at 2 degrees. Length and pitch after Feng et
+! al. (EPS 2008). The program marks the case as outside its validity: measured are 40 eV at the
+! target, calculated 9 eV (docs/divertor-detachment.md, Measurements).
 &line
-  flux = 1e8, density = 2e19          ! W/m^2 along the field, 1/m^3
-  length = 175, length_divertor = 30  ! m
-  diffusivity = 0.75, width = 0.15    ! m^2/s, m
-  species = 'C', concentration = 0.01
-  flux_error = 0.3, density_error = 0.1, loss_error = 0.5
+  flux = 1.21e8, density = 5e19         ! W/m^2 along the field, 1/m^3
+  length = 90, length_divertor = 22.5   ! m
+  diffusivity = 3, pitch = 2.5e-3       ! m^2/s of electrons plus ions, line in the island
+  species = 'C', concentration = 0
+  flux_error = 0.3, density_error = 0.2
 /

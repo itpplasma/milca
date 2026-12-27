@@ -23,6 +23,7 @@ module milca_tokamak_discharge
     use, intrinsic :: iso_c_binding, only: c_double, c_int
     use milca_cylinder_stability, only: cyl_current_from_q, cyl_kink_energy, &
         cyl_tearing_delta_prime, CYL_OK, CYL_RESONANT_INSIDE
+    use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung, cooling_two_power
     use milca_ballooning_s_alpha, only: ballooning_critical_alpha, &
         ballooning_first_zero, BALLOON_OK
     implicit none
@@ -131,25 +132,21 @@ contains
     pure real(dp) function spitzer(p, t) result(eta)
         type(plasma_t), intent(in) :: p
         real(dp), intent(in) :: t
-        real(dp) :: fz
-        fz = p%zeff*(0.29_dp + 0.457_dp/(1.077_dp + p%zeff)) &
-            /(0.29_dp + 0.457_dp/2.077_dp)
-        eta = 1.65e-9_dp*lnlam*fz/max(t, 1e-3_dp)**1.5_dp
+        eta = spitzer_resistivity(1000*max(t, 1e-3_dp), p%zeff, lnlam)
     end function
 
-    !> Radiated power density / n_e^2 [W m^3]: bremsstrahlung and a carbon-like
-    !> impurity cooling curve (surrogate: peak 1.5e-31 W m^3 at 10 eV, T^-1
-    !> above and T^3 below the peak).
+    !> Radiated power density / n_e^2 [W m^3], t in keV: bremsstrahlung and a carbon-like
+    !> impurity cooling curve 2 L0/(u + u^-3), u = t/10 eV, L0 = 1.5e-31 W m^3: T^3 below its
+    !> maximum 3^(3/4)/2 L0 at u = 3^(1/4), T^-1 above.
     pure subroutine radiation(p, t, l, dl)
         type(plasma_t), intent(in) :: p
         real(dp), intent(in) :: t
         real(dp), intent(out) :: l, dl
-        real(dp) :: u, den, dden
-        u = t/0.010_dp
-        den = u + u**(-3)
-        dden = (1 - 3*u**(-4))/0.010_dp
-        l = p%fimp*2*1.5e-31_dp/den + 5.35e-37_dp*p%zeff*sqrt(t)
-        dl = -p%fimp*2*1.5e-31_dp*dden/den**2 + 0.5_dp*5.35e-37_dp*p%zeff/sqrt(t)
+        real(dp) :: lb, dlb
+        call cooling_two_power(1000*t, 3**0.75_dp/2*1.5e-31_dp, 10*3**0.25_dp, 3.0_dp, 1.0_dp, l, dl)
+        call bremsstrahlung(1000*t, p%zeff, lb, dlb)
+        l = p%fimp*l + lb
+        dl = 1000*(p%fimp*dl + dlb)
     end subroutine
 
     pure subroutine q_profile(p, q)

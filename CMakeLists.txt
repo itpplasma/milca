@@ -566,7 +566,7 @@ target_link_libraries(milca_fem2d PUBLIC milca_spatial)
 add_executable(test_real_identity test/test_real_identity.f90)
 target_link_libraries(test_real_identity PRIVATE milca)
 add_test(NAME real_value_identity_edge_cases COMMAND test_real_identity)
-target_sources(milca_core PRIVATE src/core/newton_certificate.f90)
+target_sources(milca_core PRIVATE src/core/newton_certificate.f90 src/core/plasma_closures.f90)
 # Edge species, mass-action reaction ledgers, rate tables and surface tags
 # (docs/edge-physics.md).
 target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
@@ -3017,6 +3017,9 @@ endforeach()
 # of 2026-12-27 that agrees with github.com/cfs-energy/extended-lengyel.
 set_tests_properties(divertor_detachment_asdex_upgrade PROPERTIES PASS_REGULAR_EXPRESSION
     "flux +4\\.48[0-9]E.08.*concentration +8\\.(09|10)[0-9]+E-02")
+# The balance has no momentum loss, so an island divertor gets no model range.
+set_tests_properties(divertor_detachment_island_divertor PROPERTIES PASS_REGULAR_EXPRESSION
+    "OUTSIDE VALIDITY" FAIL_REGULAR_EXPRESSION "model range")
 # B1 edge background writer (docs/edge-background.md).
 add_executable(edge_background app/edge_background.f90)
 target_link_libraries(edge_background PRIVATE milca_core milca_io)

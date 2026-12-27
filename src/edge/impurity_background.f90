@@ -30,7 +30,7 @@
 module milca_edge_impurity_background
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_cubic_spline, only: cubic_spline_t, cubic_spline_init, cubic_spline_eval
-    use milca_edge_impurity_leaves, only: conduction_profile
+    use milca_edge_background_leaves, only: conduction_profile
     implicit none
     private
     public :: imp_profile_t, imp_background_t, imp_state_t, imp_background_eval, imp_profile_eval

@@ -4,6 +4,7 @@ module milca_edge_radiative_limit
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: iso_c_binding, only: c_double, c_int
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung, cooling_two_power
     implicit none
     private
     real(dp), parameter :: elementary_charge = 1.602176634e-19_dp
@@ -26,21 +27,6 @@ module milca_edge_radiative_limit
     public :: edge_equilibrium_density, edge_density_limit, &
         greenwald_reference_density, milca_edge_density_abi
 contains
-    !> Trace-impurity radiation: smooth two-power surrogate with its maximum
-    !> L(Tp)=Lpeak; coefficients MUST be fitted to declared atomic data.
-    pure subroutine cooling(model, t, l, dl)
-        type(edge_model_t), intent(in) :: model
-        real(dp), intent(in) :: t
-        real(dp), intent(out) :: l, dl
-        real(dp) :: x, a, b, u
-        a = model%cooling_low_power
-        b = model%cooling_high_power
-        x = t/model%cooling_tpeak
-        u = x**(a+b)
-        l = model%cooling_peak*(a+b)*x**a/(b+a*u)
-        dl = l*(a-a*(a+b)*u/(b+a*u))/t
-    end subroutine
-
     pure logical function valid(model,t) result(ok)
         type(edge_model_t), intent(in) :: model
         real(dp), intent(in) :: t
@@ -60,27 +46,29 @@ contains
     !> Edge energy equation (at fixed n, fixed j):
     !> F(T,n)=P_ext + eta_Spitzer(T)*j^2 - n*D(T) - n^2*L_eff(T).
     !> D(T)=(3/2)*e*chi_e*(T-T_wall)/width^2, for electron heat only.
-    !> L_eff=fz*Lz(T)+5.35e-37*sqrt(T_eV/1000) [W m^3].
+    !> L_eff=fz*Lz(T) + bremsstrahlung [W m^3]. Lz is a two-power surrogate with its maximum
+    !> L(Tp)=Lpeak; coefficients MUST be fitted to declared atomic data.
     !> n_eq(T) solves F=0. Stability requires F_T(T,n_eq)<0.
     pure subroutine edge_equilibrium_density(model,t,n_eq,net_dT,status)
         type(edge_model_t), intent(in) :: model
         real(dp), intent(in) :: t
         real(dp), intent(out) :: n_eq, net_dT
         integer, intent(out) :: status
-        real(dp) :: eta, qheat, heat, dheat, lz, dlz, lff, ll, dll
+        real(dp) :: eta, qheat, heat, dheat, lz, dlz, lff, dlff, ll, dll
         real(dp) :: d, dd, discriminant
         n_eq = 0; net_dT = 0
         status = EDGE_INVALID
         if (.not. valid(model,t)) return
-        eta = 5.2e-5_dp*model%zeff*model%coulomb_log/t**1.5_dp
+        eta = spitzer_resistivity(t, model%zeff, model%coulomb_log)
         heat = eta*model%j_parallel**2
         dheat = -1.5_dp*heat/t
         qheat = model%p_external + heat
         if (qheat <= 0) return
-        call cooling(model,t,lz,dlz)
-        lff = 5.35e-37_dp*sqrt(t/1000.0_dp)
+        call cooling_two_power(t, model%cooling_peak, model%cooling_tpeak, &
+            model%cooling_low_power, model%cooling_high_power, lz, dlz)
+        call bremsstrahlung(t, model%zeff, lff, dlff)
         ll = model%impurity_fraction*lz+lff
-        dll = model%impurity_fraction*dlz+lff/(2*t)
+        dll = model%impurity_fraction*dlz+dlff
         dd = 1.5_dp*elementary_charge*model%chi_e/model%shell_width**2
         d = dd*(t-model%t_wall)
         discriminant = sqrt(d*d+4*ll*qheat)

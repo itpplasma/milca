@@ -31,14 +31,15 @@ not affect the steady fold or the sign of linear thermal growth.
 The resistivity is the Spitzer-like closure
 
 ```math
-\eta_\parallel = 5.2\times 10^{-5}
-\frac{Z_{\rm eff}\ln\Lambda}{T_e^{3/2}}\quad[\Omega\,\mathrm{m}],
+\eta_\parallel = 5.22\times 10^{-5}
+\frac{F(Z_{\rm eff})\ln\Lambda}{T_e^{3/2}}\quad[\Omega\,\mathrm{m}],\qquad
+F(Z)=\frac{Z}{0.51}\left(0.29+\frac{0.457}{1.077+Z}\right),
 ```
 
-and the deuterium free-free cooling rate is
+and the free-free cooling rate is
 
 ```math
-L_{\rm D,ff} = 5.35\times 10^{-37}
+L_{\rm D,ff} = 5.35\times 10^{-37}Z_{\rm eff}
 \sqrt{T_e[\mathrm{keV}]}\quad[\mathrm{W\,m^3}].
 ```
 

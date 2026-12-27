@@ -18,6 +18,7 @@ program test_divertor_detachment
     call exact_length()
     call cross_field()
     call expansion()
+    call across_island()
     call cooling_fits()
     call balance()
     call derivatives()
@@ -28,6 +29,7 @@ contains
         type(detachment_t) :: d
         integer :: st
         d%flux = 5e8_dp; d%density = 3.3e19_dp; d%length = 20; d%length_divertor = 5
+        d%conductivity = 2390
         d%species = [cooling_t :: cooling_t(), cooling_t()]
         call cooling_species('N ', d%species(1), st)
         call require(st == COOLING_OK, 'nitrogen')
@@ -148,6 +150,27 @@ contains
             'conduction of the remaining heat')
     end subroutine cross_field
 
+    !> Conduction across the island adds e D p ln(T_u/T_t) to (2 kappa/7) (T_u^(7/2) -
+    !> T_t^(7/2)) in the conducted heat q L, with D = (chi_e + chi_i)/pitch^2.
+    subroutine across_island()
+        type(detachment_t) :: d
+        type(detachment_result_t) :: r, without
+        real(dp) :: across
+        d = tube()
+        d%layer = DETACHMENT_NO_LAYER
+        d%flux = 2e7_dp; d%length = 90; d%length_divertor = 20; d%density = 4e19_dp
+        call detachment_target(d, 0.0_dp, without, status, coldest=0.1_dp)
+        d%cross = 3/2.5e-3_dp**2
+        call detachment_target(d, 0.0_dp, r, status, coldest=0.1_dp)
+        call require(status == DETACHMENT_OK, 'conduction across the island solved')
+        across = ev*d%cross*d%density*r%upstream_temperature &
+            *log(r%upstream_temperature/r%target_temperature)
+        call close(d%conductivity*2/7*(r%upstream_temperature**3.5_dp &
+            - r%target_temperature**3.5_dp) + across, d%flux*d%length, 1e-9_dp, 'both channels')
+        call require(across > 0.05_dp*d%flux*d%length .and. r%target_temperature &
+            > without%target_temperature, 'the second channel warms the target')
+    end subroutine across_island
+
     !> Conduction through a tube that widens by the factor b at the divertor entrance.
     subroutine expansion()
         type(detachment_t) :: d
@@ -211,7 +234,7 @@ contains
         real(dp) :: given(2), h, p, q(DETACHMENT_NOUT), scale(DETACHMENT_NOUT)
         integer :: i, k, mode
         d = tube()
-        d%expansion = 3; d%loss = 200; d%fixed = [0.0_dp, 5e-4_dp]
+        d%expansion = 3; d%loss = 200; d%fixed = [0.0_dp, 5e-4_dp]; d%cross = 2e6_dp
         given = [6.0_dp, 0.0_dp]
         call detachment_threshold(d, given(1), r, status)
         given(2) = 0.6_dp*r%concentration
@@ -235,6 +258,7 @@ contains
                     case (IN_LOSS); e%loss = d%loss*(1 + h)
                     case (IN_COOLING); e%cooling = d%cooling*(1 + h)
                     case (IN_NE_TAU); e%ne_tau = d%ne_tau*(1 + h)
+                    case (IN_CROSS); e%cross = d%cross*(1 + h)
                     case (IN_GIVEN); p = p*(1 + h)
                     end select
                     if (k == 1) call solve(e, p, mode, up)
@@ -263,7 +287,7 @@ contains
         real(dp), intent(in) :: given
         real(dp) :: p(DETACHMENT_NIN)
         p = [d%flux, d%density, d%length, d%length_divertor, d%expansion, d%sheath, d%mass, &
-            d%conductivity, d%loss, d%cooling, d%ne_tau, given]
+            d%conductivity, d%loss, d%cooling, d%ne_tau, d%cross, given]
         value = p(i)
     end function value
 

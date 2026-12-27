@@ -12,7 +12,7 @@ program gen_divertor_detachment
     type(leaf_writer_t) :: w
     type(expr_t) :: a(0:9), t, u, v, ten, poly, rate
     type(expr_t) :: tt, tu, c, q, n, gam, mi, kap0, s, lz, zs, zf, qe, fit(3, 3), g(3)
-    type(expr_t) :: p, qt, nt, tcc, ycc, as, af, d, kap, zeff, kz
+    type(expr_t) :: p, qt, nt, tcc, ycc, as, af, d, kap, zeff, kz, h, r, wide
     type(expr_t) :: y, ls, lf, flux, dtdx, dqdx, y0, m
     integer :: i
     character(2) :: id(0:9)
@@ -67,25 +67,33 @@ program gen_divertor_detachment
     as = 2*kap*p**2*c*lz
     af = 2*kap*p**2*lz
     d = 4*kap*qe*s*p/7
+    ! Heat carried down the island by cross-field conduction, e h n dT/dx along the line with
+    ! h = (chi_e + chi_i)/pitch^2, over the parallel one: r T^(-7/2) (Feng et al. 2006, (1)).
+    h = sym('h')
+    r = qe*h*p/kap
     call w%emit('detachment_state', [character(4) :: 'tt', 'tu', 'c', 'q', 'n', 'gam', 'mi', &
         'kap0', 's', 'lz', 'zs', 'zf', 'qe', 'a1', 'w1', 's1', 'a2', 'w2', &
-        's2', 'a3', 'w3', 's3'], &
-        [character(3) :: 'qt', 'nt', 'tcc', 'ycc', 'yu', 'as', 'af', 'd', 'kap'], &
-        [qt, nt, tcc, ycc, q**2, as, af, d, kap], ad=.true.)
+        's2', 'a3', 'w3', 's3', 'h'], &
+        [character(3) :: 'qt', 'nt', 'tcc', 'ycc', 'yu', 'as', 'af', 'd', 'kap', 'r'], &
+        [qt, nt, tcc, ycc, q**2, as, af, d, kap, r], ad=.true.)
 
-    ! Balance along x from the target: q = kap T^(5/2) dT/dx, dq/dx = p^2 L/T^2 + e s p.
+    ! Balance along x from the target: q = kap (1 + r T^(-7/2)) T^(5/2) dT/dx,
+    ! dq/dx = p^2 L/T^2 + e s p.
     as = sym('as'); af = sym('af'); d = sym('d'); kap = sym('kap'); y = sym('y')
-    ls = sym('ls'); lf = sym('lf'); p = sym('p')
+    ls = sym('ls'); lf = sym('lf'); p = sym('p'); r = sym('r')
+    wide = 1 + r*t**(-rat(7_8, 2_8))
     flux = sqrt(y)
-    dtdx = flux/(kap*t**rat(5_8, 2_8))
+    dtdx = flux/(kap*wide*t**rat(5_8, 2_8))
     dqdx = p**2*lz*(c*ls + lf)/t**2 + qe*s*p
-    call require(2*flux*dqdx/dtdx - (2*kap*p**2*lz*(c*ls + lf)*sqrt(t) &
+    call require(2*flux*dqdx/dtdx - wide*(2*kap*p**2*lz*(c*ls + lf)*sqrt(t) &
         + rat(7_8, 2_8)*(4*kap*qe*s*p/7)*t**rat(5_8, 2_8)), 'slope of the squared flux')
     call w%emit('detachment_slope', [character(3) :: 't', 'ls', 'lf', 'y', 'as', 'af', &
-        'd', 'kap'], &
+        'd', 'kap', 'r'], &
         [character(6) :: 'dy_dt', 'dx_dt', 'drad'], &
-        [sqrt(t)*(as*ls + af*lf) + rat(7_8, 2_8)*d*t**rat(5_8, 2_8), 1/dtdx, &
-        sqrt(t)*(as*ls + af*lf)/(2*flux)])
+        [wide*(sqrt(t)*(as*ls + af*lf) + rat(7_8, 2_8)*d*t**rat(5_8, 2_8)), 1/dtdx, &
+        wide*sqrt(t)*(as*ls + af*lf)/(2*flux)])
+    call require(diff(rat(2_8, 7_8)*t**rat(7_8, 2_8) + r*log(t), t) - wide*t**rat(5_8, 2_8), &
+        'conducted heat integrated along the line')
 
     ! Limits. Power law L = l0 T^m without cross-field loss, and the exact length for m = 2.
     m = sym('m'); y0 = sym('y0')

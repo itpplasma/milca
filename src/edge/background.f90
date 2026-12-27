@@ -24,11 +24,12 @@ module milca_edge_background
     use fortnum_quadrature, only: gauss_legendre
     use milca_species, only: elementary_charge_si, electron_mass_si, coulomb_si
     use milca_edge_background_leaves, only: sheath_floating, spitzer_kappa0, &
-        two_point_target, two_point_residual, two_point_profile, torus_field, torus_line
+        two_point_target, two_point_residual, two_point_flow, conduction_profile, torus_field, &
+        torus_line
     implicit none
     private
     public :: b1_t, b1_tube_t, b1_state_t, b1_setup, b1_tube, b1_chart_point, &
-        b1_position, b1_upstream, b1_line, b1_target_tube, b1_tube_point
+        b1_position, b1_upstream, b1_line, b1_target_tube, b1_tube_point, spitzer_conductivity
 
     integer, parameter, public :: B1_SLAB = 1, B1_CYLINDER = 2, B1_TORUS = 3
     integer, parameter, public :: B1_OK = 0, B1_INVALID = 1, B1_NO_ROOT = 2
@@ -74,6 +75,14 @@ module milca_edge_background
         type(b1_tube_t) :: tube
     end type
 contains
+
+    !> Parallel electron heat conductivity over T^(5/2) [W m^-1 eV^-7/2] at effective charge 1.
+    elemental function spitzer_conductivity(lnlambda) result(kappa)
+        real(dp), intent(in) :: lnlambda
+        real(dp) :: kappa
+        call spitzer_kappa0(lnlambda, elementary_charge_si, coulomb_si, electron_mass_si, kappa)
+        kappa = kappa*elementary_charge_si**3.5_dp
+    end function spitzer_conductivity
 
     subroutine b1_setup(b, status)
         type(b1_t), intent(inout) :: b
@@ -240,9 +249,10 @@ contains
         type(b1_tube_t), intent(in) :: tube
         real(dp), intent(in) :: s
         real(dp), intent(out) :: t, n, u
-        real(dp) :: mach, cs, unused
-        call two_point_profile(s, tube%t_t, tube%q, b%kappa0, tube%half_length, tube%n_u, &
-            tube%t_u, b%m_i, t, mach, n, cs, unused)
+        real(dp) :: mach, cs, dt_ds, unused
+        call conduction_profile(s, tube%t_t, tube%q, b%kappa0, 1.0_dp, t, dt_ds)
+        call two_point_flow(s, t, dt_ds, tube%half_length, tube%n_u, tube%t_u, b%m_i, mach, n, &
+            cs, unused)
         u = mach*cs
     end subroutine along
 
@@ -252,13 +262,15 @@ contains
         type(b1_t), intent(in) :: b
         type(b1_tube_t), intent(in) :: tube
         real(dp), intent(in) :: s
-        real(dp) :: phi, xq(nquad), wq(nquad), t, mach, n, cs, g
+        real(dp) :: phi, xq(nquad), wq(nquad), t, mach, n, cs, g, sk, dt_ds
         integer :: k
         call gauss_legendre(nquad, xq, wq)
         phi = b%phi_sheath*tube%t_t
         do k = 1, nquad
-            call two_point_profile(s*(xq(k) + 1)/2, tube%t_t, tube%q, b%kappa0, &
-                tube%half_length, tube%n_u, tube%t_u, b%m_i, t, mach, n, cs, g)
+            sk = s*(xq(k) + 1)/2
+            call conduction_profile(sk, tube%t_t, tube%q, b%kappa0, 1.0_dp, t, dt_ds)
+            call two_point_flow(sk, t, dt_ds, tube%half_length, tube%n_u, tube%t_u, b%m_i, &
+                mach, n, cs, g)
             phi = phi + wq(k)*s/2*g
         end do
         phi = phi/elementary_charge_si

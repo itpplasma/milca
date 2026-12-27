@@ -10,6 +10,7 @@ Both use the cooling rates of Mavrin (2017) as given in radas.
 """
 
 import itertools
+from math import pi, sqrt
 
 import numpy as np
 from cfspopcon.unit_handling import magnitude_in_units, ureg
@@ -27,6 +28,7 @@ from extended_lengyel.spatial_lengyel_model.spatial_lengyel_ode import (
     spatial_lengyel_change_in_state_vector as right_side)
 from radas.mavrin_reference.read_mavrin_data import (
     compute_Mavrin_polynomial_fit_single as polynomial)
+from scipy.constants import electron_mass, elementary_charge, epsilon_0
 from scipy.integrate import solve_ivp
 
 from program import run
@@ -34,6 +36,10 @@ from program import run
 FULL = {"N": "nitrogen", "Ne": "neon", "Ar": "argon"}
 NE_TAU = 0.5e17
 SHEATH, MASS, LENGTH, DIVERTOR = 8.0, 2.0141, 20.0, 5.0
+# Coulomb logarithm at which the conductivity of the program is the 2390 W/(m eV^(7/2)) of that
+# code, inverse of spitzer_kappa0 in gen/gen_edge_background.f90.
+COULOMB_LOG = (0.9574614729634384 * (4 * pi * epsilon_0) ** 2
+               / (sqrt(electron_mass) * elementary_charge**0.5 * 2390.0))
 DATA = MavrinData()
 
 
@@ -59,7 +65,7 @@ def main():
         keys.append((s, q, n, b, t))
         cases.append(({"flux": q, "density": n, "length": LENGTH, "length_divertor": DIVERTOR,
                        "expansion": b, "species": s, "target_temperature": t,
-                       "ion_mass": MASS}, None))
+                       "ion_mass": MASS, "coulomb_log": COULOMB_LOG}, None))
     ours = run(cases)
     line, quick, exact = [], [], []
     print("# species flux density expansion T_t | c program, ratios of c for solver and formula, "

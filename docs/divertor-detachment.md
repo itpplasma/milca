@@ -19,18 +19,22 @@ elementary charge. Electrons and ions have the same temperature.
 | \(p=n_uT_u\) | pressure of one species | eV/m³ |
 | \(c\), \(c_f\) | concentration of the seeded and of a constant impurity over \(n\) | 1 |
 | \(L_z(T)\) | cooling rate of one impurity ion per electron | W m³ |
-| \(\kappa=\kappa_0/\kappa_z\) | heat conductivity over \(T^{5/2}\), \(\kappa_0=2390\), \(\kappa_z=0.672+0.076Z^{1/2}+0.252Z\) | W/(m eV\(^{7/2}\)) |
+| \(\kappa=\kappa_0/\kappa_z\) | heat conductivity over \(T^{5/2}\), \(\kappa_0=31030/\ln\Lambda\), Coulomb logarithm \(\ln\Lambda=13\), \(\kappa_z=0.672+0.076Z^{1/2}+0.252Z\) | W/(m eV\(^{7/2}\)) |
 | \(Z=1+\sum_k c_k Z_k(Z_k-1)\) | effective charge with the mean ion charge \(Z_k\) at 30 eV | 1 |
 | \(s=\chi_\perp/w^2\) | heat loss to neighbouring lines, diffusivity over width squared | 1/s |
+| \(h=(\chi_e+\chi_i)/\Theta^2\) | cross-field conduction seen along the line, \(\Theta\) pitch of the line in the island, 0 in tokamaks | m²/s |
 | \(b\) | area of the flux tube in the divertor over that upstream | 1 |
 | \(\gamma=8\), \(m_i\) | heat transmission of the sheath, ion mass | 1, kg |
 
 Above a thin layer in front of the target,
 
 $$
-q=\kappa T^{5/2}\frac{dT}{dx},\qquad
+q=\left(\kappa T^{5/2}+e\,h\,n\right)\frac{dT}{dx},\qquad
 \frac{dq}{dx}=n^2\,(cL_z+c_fL_f)+e\,s\,nT,\qquad nT=p. \tag{1}
 $$
+
+The term with \(h\) is the heat that crosses the island towards the target (Feng et al. 2006,
+Eq. (1)). With \(r=ehp/\kappa\) the bracket is \(\kappa T^{5/2}(1+rT^{-7/2})\).
 
 The heat flux jumps from \(q\) to \(bq\) at the divertor entrance on the way upstream. At the
 sheath and across the layer,
@@ -50,18 +54,22 @@ within 20 %. \(L_z\) and \(Z_k\) for C, N, O, Ne and Ar are the fits of Mavrin (
 stay for a time \(\tau\), \(n_e\tau=5\cdot10^{16}\) s/m³ by default. They jump by up to 33 % between
 their temperature ranges, so 15 % serves as their error.
 
+The balance holds on one open field line of a tokamak or an island divertor. Flux surfaces and
+their symmetries do not enter, so the equilibrium interface for nested surfaces does not apply.
+The geometry enters through \(L\), \(L_d\), \(b\) and \(\Theta\).
+
 ## Solution
 
 1. Dividing the two equations of (1) removes \(x\). With \(y=q^2\),
-   \(dy/dT=2\kappa p^2\sqrt T\,(cL_z+c_fL_f)+2\kappa e s p\,T^{5/2}\).
+   \(dy/dT=(1+rT^{-7/2})\left[2\kappa p^2\sqrt T\,(cL_z+c_fL_f)+2\kappa e s p\,T^{5/2}\right]\).
 2. Integration gives
-   $$ y(T)=y_l+2\kappa p^2\!\int_{T_l}^{T}\!\!\sqrt{T'}\,(cL_z+c_fL_f)\,dT'
-      +\tfrac47\kappa e s p\,(T^{7/2}-T_l^{7/2}). \tag{4} $$
+   $$ y(T)=y_l+2\kappa p^2\!\int_{T_l}^{T}\!\!(1+rT'^{-7/2})\sqrt{T'}\,(cL_z+c_fL_f)\,dT'
+      +\tfrac47\kappa e s p\left(T^{7/2}-T_l^{7/2}+\tfrac72r\ln\tfrac{T}{T_l}\right). \tag{4} $$
 3. The length follows from the first equation of (1),
-   $$ x(T)=\int_{T_l}^{T}\frac{\kappa T'^{5/2}}{\sqrt{y(T')}}\,dT'. \tag{5} $$
+   $$ x(T)=\int_{T_l}^{T}\frac{\kappa T'^{5/2}(1+rT'^{-7/2})}{\sqrt{y(T')}}\,dT'. \tag{5} $$
 4. Three conditions, \(x(T_d)=L_d\), \(x(T_u)=L\) and \(y(T_u)=q_u^2\), determine \(T_u\), \(T_d\) and
    either \(c\) for a given \(T_t\) or \(T_t\) for a given \(c\).
-5. Differentiating these conditions gives the exact derivatives of all results in the eleven inputs.
+5. Differentiating these conditions gives the exact derivatives of all results in the thirteen inputs.
 
 Dropped terms in (1) and (2):
 
@@ -81,6 +89,7 @@ Dropped terms in (1) and (2):
 | \(L_z=l_0T^m\) | \(q_u^2-q_t^2=2\kappa p^2cl_0\frac{T_u^{m+3/2}-T_t^{m+3/2}}{m+3/2}\) | \(10^{-10}\) |
 | \(L_z=l_0T^2\) | \(L=(q_u-q_t)/(p^2cl_0)\) | \(10^{-10}\) |
 | loss across the field only | \(q_u-q_t=esp L\) | \(10^{-9}\) |
+| conduction along and across, no loss | \(\frac{2\kappa}{7}(T_u^{7/2}-T_t^{7/2})+ehp\ln\frac{T_u}{T_t}=q_uL\) | \(10^{-9}\) |
 | wider tube only | \(T_u^{7/2}-T_t^{7/2}=\frac{7q_u}{2\kappa}\left(L-L_d+\frac{L_d}{b}\right)\) | \(10^{-9}\) |
 
 The shares of radiation, cross-field loss, layer and target add up to 1 within \(10^{-9}\).
@@ -137,20 +146,33 @@ spreading \(S=2\) mm of Henderson et al. (2021).
 - Contradicted: the jump. ASDEX Upgrade 33029 to 33032 cool smoothly from 15 to 4 eV while the
   concentration doubles. The model needs at least as much at 15 eV as at 4 eV.
 
-W7-X, discharge 20180814.024 (Schmitz et al. 2021), one case and thus weak evidence:
+W7-X, discharge 20180814.024 with 35 % of the power radiated (Schmitz et al. 2021), one case and
+thus weak evidence. Measured are 3.0 MW/m² across the target, \(n_u=4\) to \(6\cdot10^{19}\) m\(^{-3}\) and
+the temperatures of the first row. The angle between line and target is 2° by design (Feng et al.
+2022), so \(q_t=86\) MW/m². \(L=90\) m and \(\Theta=2.5\cdot10^{-3}\) follow from Table 1 of Feng et al.
+(2008) for enlarged islands as in this discharge, \(\chi_e+\chi_i=3\) m²/s from Feng et al. (2021).
 
-| | Upstream | Target |
+| | \(T_t\) in eV | \(T_u\) in eV |
 |---|---|---|
-| measured, 35 % radiated | 90 eV (Thomson scattering), 40 eV (helium beam) | 40 eV |
-| measured, 75 to 80 % radiated | 40 eV (Thomson scattering) | 8 to 13 eV |
-| calculated without impurity, 4.3 MW along the field | 130 eV | 3 eV |
-| calculated without impurity, 1 to 2 MW along the field | - | below 1 eV |
+| measured | 40 | 90 (Thomson scattering), 40 (helium beam) |
+| calculated, \(\chi_e+\chi_i=0\) | 8.7 | 115 |
+| calculated, (1) | 9.1 | 111 |
+| \(\Theta=1.0\cdot10^{-3}\) | 11.7 | 94 |
+| angle 1° and 3° | 22 and 5.9 | 131 and 104 |
+| \(n_u=4\) and \(6\cdot10^{19}\) m\(^{-3}\) | 13 and 6.9 | 109 and 114 |
+| \(L=140\) m | 7.4 | 130 |
 
-The model fails here. Half of a wall-to-wall length of 350 m, \(n_u=5\cdot10^{19}\) m\(^{-3}\) and constant
-pressure make the target cold before any impurity radiates. Simulations of the same divertor
-(Feng et al. 2021) send about 1 of 4.3 MW along the field and the rest across the islands, and
-they state that a one-dimensional momentum balance does not suffice. The loss term \(s\) removes
-heat and makes the target colder still.
+- The target is 2 to 7 times too cold. Heat conduction across the island adds 0.4 eV and does not
+  repair it. It exceeds the parallel conduction only below 32 eV.
+- Any loss of heat lowers \(T_t\) at a given \(q_u\).
+- At \(T_t=40\) eV, the measured \(q_t\) needs 0.48 of the upstream pressure at 90 eV
+  and more than all of it at 40 eV. The first value means a loss of momentum, which Feng et al. (2006)
+  derive from friction between opposite flows in the island and which (2) leaves out. No published
+  coefficient for W7-X was found.
+- With 0.5 % carbon or more no hot state with this \(q_t\) exists.
+
+The program marks lines above 60 m and every case with \(\Theta\) as outside its validity and gives no
+model range for them.
 
 Grade: D to E in the scale of the [plasma tables](../knowledge/FORMAT.md), for tokamaks.
 
@@ -160,9 +182,10 @@ Grade: D to E in the scale of the [plasma tables](../knowledge/FORMAT.md), for t
 |---|---|
 | numerical, panels halved | below \(10^{-11}\) in \(T_u\) and \(c\) |
 | inputs | from the derivatives, \(\partial\ln c/\partial\ln q_u=1.6\), \(\partial\ln c/\partial\ln n_u=-2.5\) in ASDEX Upgrade |
+| model, island | \(T_t\) 2 to 7 times too low in W7-X, outside the validity |
 | model, tokamak | measured \(c\) between 1/5.3 and 1/1.1 of the calculated one |
 
-The program prints all three. Use it for \(T_t=2\) to 50 eV, the range of the layer fits, and
+The program prints all three. Use it for tokamaks, \(T_t=2\) to 50 eV, the range of the layer fits, and
 0.1 to 10 MW/m² perpendicular to the target. One state costs 0.06 ms with its derivatives, a target
 temperature from a concentration 2 ms.
 
@@ -174,7 +197,7 @@ terms and has no such law.
 ## Open points
 
 - Width of the heat flux in dense plasmas, the largest error in tokamaks.
-- Island divertor with exchange between opposite flows and heat conduction across the island.
+- Momentum exchange between opposite flows in an island divertor, with a measured coefficient.
 - Measured concentrations of neon and argon, and of the power of each point in ASDEX Upgrade.
 
 ## References
@@ -182,6 +205,9 @@ terms and has no such law.
 - T. Body, A. Kallenbach, T. Eich, Nucl. Fusion (2025), [10.1088/1741-4326/ade4d9](https://doi.org/10.1088/1741-4326/ade4d9), read as arXiv 2504.05486v2. Conductivity after Brown and Goldston (2021) as given there.
 - S. S. Henderson et al., Nucl. Mater. Energy 28, 101000 (2021), [10.1016/j.nme.2021.101000](https://doi.org/10.1016/j.nme.2021.101000).
 - O. Schmitz et al., Nucl. Fusion (2021), [10.1088/1741-4326/abb51e](https://doi.org/10.1088/1741-4326/abb51e), read as author manuscript.
+- Y. Feng et al., Nucl. Fusion 46, 807 (2006), [10.1088/0029-5515/46/8/006](https://doi.org/10.1088/0029-5515/46/8/006).
+- Y. Feng et al., 35th EPS Conference on Plasma Physics (2008), [item 2142648](https://pure.mpg.de/pubman/faces/ViewItemOverviewPage.jsp?itemId=item_2142648).
+- Y. Feng et al., Plasma Phys. Control. Fusion 64, 125012 (2022), [10.1088/1361-6587/ac9ed9](https://doi.org/10.1088/1361-6587/ac9ed9).
 - Y. Feng et al., Nucl. Fusion 61, 086012 (2021), [10.1088/1741-4326/ac0772](https://doi.org/10.1088/1741-4326/ac0772).
 - Fits of A. A. Mavrin, J. Fusion Energy 36, 161 (2017), [10.1007/s10894-017-0136-z](https://doi.org/10.1007/s10894-017-0136-z), taken from the lists in TORAX (commit fcd40a62) and radas, which agree in all 600 coefficients. The paper itself was not read.
 - Width of the heat flux: T. Eich et al., Nucl. Fusion 53, 093031 (2013), as restated in [10.1088/1741-4326/adaf42](https://doi.org/10.1088/1741-4326/adaf42).
