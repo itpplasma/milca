@@ -738,6 +738,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/nested_current.f90
     src/mhd/nested_operation.f90
     src/mhd/map_spectrum.f90
+    src/generated/milca_bootstrap_leaves.f90
     src/mhd/bootstrap_current.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
@@ -2332,7 +2333,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench spitzer neutral_beam vertical_stability)
+            current_quench spitzer bootstrap neutral_beam vertical_stability)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2376,6 +2377,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(spitzer_leaf_regeneration fast CLASSES mhd
         TARGETS gen_spitzer)
+    add_test(NAME bootstrap_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_bootstrap>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_bootstrap_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/bootstrap-regeneration
+        -DLEAF=milca_bootstrap_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(bootstrap_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_bootstrap)
     add_test(NAME sf_vacuum_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_sf_vacuum>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_sf_vacuum_leaves.f90

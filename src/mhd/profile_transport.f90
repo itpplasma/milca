@@ -6,6 +6,7 @@ module milca_profile_transport
     !! Jacobian. The solution carries its derivatives in the logarithms of the model inputs.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use milca_bootstrap_leaves, only: bootstrap_conductivity
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
@@ -16,7 +17,7 @@ module milca_profile_transport
     implicit none
     private
     public :: profile_model_t, profile_input_t, profile_state_t, profile_solve, profile_adjoint
-    public :: profile_observables, profile_fluxes
+    public :: profile_observables, profile_fluxes, composition
 
     integer, parameter, public :: inputs = 17, observables = 7, terms = 6
     character(24), parameter, public :: input_name(inputs) = [character(24) :: &
@@ -236,7 +237,7 @@ contains
         integer, intent(in) :: k
         real(dp), intent(in) :: s(3), ds(3), dk(inputs)
         real(dp), intent(out) :: power(2), dpower(2), alpha, dalpha
-        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, x, lne, dlne, brems, unused
+        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, ratio, lne, dlne, brems, unused
         call composition(model, main, ions, pair)
         c = 0; dc = 0
         c(1) = model%exchange*3*me/amu*pair*qe*sqrt(2.0_dp)*collision_rate(me, 1.0_dp)
@@ -247,11 +248,10 @@ contains
         c(5) = model%critical_energy
         if (model%ohmic) then
             ! Resistivity of Spitzer, with the trapped particles of Redl et al. without collisions
-            x = g%trapped(k)
-            associate (z => max(model%zeff, 1.0_dp))
+            associate (z => max(model%zeff, 1.0_dp), x => g%trapped(k))
                 ! Powers of T and the Coulomb logarithm follow in power_densities
-                c(6) = g%current(k)**2*spitzer_resistivity(1.0_dp, z, 1.0_dp) &
-                    /(1 - (1 + 0.21_dp/z)*x + 0.54_dp/z*x**2 - 0.33_dp/z*x**3)
+                call bootstrap_conductivity(x, 0.0_dp, z, sqrt(z - 1), ratio)
+                c(6) = g%current(k)**2*spitzer_resistivity(1.0_dp, z, 1.0_dp)/ratio
             end associate
         end if
         dc(1) = c(1)*dk(EXCHANGE)
