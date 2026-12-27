@@ -1,0 +1,235 @@
+{
+  "citation": "Dnestrovskij et al., JETP Letters 118 (2023) 255, Fig. 2, CC BY 4.0",
+  "doi": "10.1134/S0021364023602282",
+  "source": {
+    "kind": "pdf",
+    "path": "dnestrovskij2023.pdf",
+    "sha256": "5d57bda3cb083b0f6b18f606f31af34728c4f5557e1b93da1889cd0bc1660617",
+    "page": 4,
+    "page_size_pt": [
+      612.0,
+      792.0
+    ],
+    "region_pt": [
+      300.0,
+      80.0,
+      570.0,
+      260.0
+    ],
+    "dpi": 300.0,
+    "scale": 4.166666666666667,
+    "pixel_origin": [
+      1250,
+      333
+    ],
+    "renderer": "pypdfium2"
+  },
+  "plot_area_px": [
+    175,
+    0,
+    1012,
+    580
+  ],
+  "frame": null,
+  "ticks": {},
+  "calibration": {
+    "x": {
+      "scale": "linear",
+      "refs": [
+        [
+          174.0,
+          0.0
+        ],
+        [
+          394.5,
+          1.0
+        ],
+        [
+          615.5,
+          2.0
+        ],
+        [
+          836.0,
+          3.0
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 173.95000000000005,
+        "b": 220.7,
+        "t": "value"
+      },
+      "residuals_px": [
+        0.049999999999954525,
+        -0.1500000000000341,
+        0.14999999999997726,
+        -0.049999999999954525
+      ],
+      "rms_residual_px": 0.15811388300840998,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    },
+    "y": {
+      "scale": "linear",
+      "refs": [
+        [
+          580.5,
+          0.0
+        ],
+        [
+          458.0,
+          0.2
+        ],
+        [
+          335.0,
+          0.4
+        ],
+        [
+          212.5,
+          0.6
+        ],
+        [
+          89.5,
+          0.8
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 580.6,
+        "b": -613.75,
+        "t": "value"
+      },
+      "residuals_px": [
+        -0.10000000000002274,
+        0.14999999999997726,
+        -0.10000000000002274,
+        0.14999999999997726,
+        -0.10000000000002274
+      ],
+      "rms_residual_px": 0.15811388300841897,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    }
+  },
+  "curves": [
+    {
+      "name": "T-10",
+      "method": "manual",
+      "points": 5,
+      "params": {
+        "sigma_px": 1.5
+      },
+      "rejected": []
+    }
+  ],
+  "uncertainty": "standard (1 sigma): pixel uncertainty of each point combined with the fitted-line uncertainty of the axis calibration",
+  "spec": {
+    "source": {
+      "pdf": "dnestrovskij2023.pdf",
+      "page": 4,
+      "region": [
+        300,
+        80,
+        570,
+        260
+      ],
+      "dpi": 300
+    },
+    "citation": "Dnestrovskij et al., JETP Letters 118 (2023) 255, Fig. 2, CC BY 4.0",
+    "doi": "10.1134/S0021364023602282",
+    "plot_area": [
+      175,
+      0,
+      1012,
+      580
+    ],
+    "axes": {
+      "x": {
+        "scale": "linear",
+        "refs": [
+          [
+            174,
+            0
+          ],
+          [
+            394.5,
+            1
+          ],
+          [
+            615.5,
+            2
+          ],
+          [
+            836,
+            3
+          ]
+        ]
+      },
+      "y": {
+        "scale": "linear",
+        "refs": [
+          [
+            580.5,
+            0
+          ],
+          [
+            458,
+            0.2
+          ],
+          [
+            335,
+            0.4
+          ],
+          [
+            212.5,
+            0.6
+          ],
+          [
+            89.5,
+            0.8
+          ]
+        ]
+      }
+    },
+    "curves": [
+      {
+        "name": "T-10",
+        "method": "manual",
+        "pixels": [
+          [
+            420.5,
+            372
+          ],
+          [
+            557.5,
+            236.5
+          ],
+          [
+            637,
+            138
+          ],
+          [
+            646,
+            132
+          ],
+          [
+            677,
+            120
+          ]
+        ],
+        "sigma_px": 1.5
+      }
+    ]
+  },
+  "environment": {
+    "tool": "figure_data",
+    "version": "0.1.0",
+    "python": "3.14.6",
+    "dependencies": {
+      "numpy": "2.5.1",
+      "scipy": "1.18.0",
+      "pillow": "12.3.0",
+      "pypdfium2": "5.16.1",
+      "pdfplumber": "0.11.10",
+      "pdfminer.six": "20260107"
+    }
+  }
+}

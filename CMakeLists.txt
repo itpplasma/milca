@@ -2310,7 +2310,7 @@ if(MILCA_FORTSYM_BUILD)
         WILL_FAIL TRUE WORKING_DIRECTORY ${gs_check_dir}/wrong_weight)
     foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_xi
             ideal_response_error equilibrium_core curve_chart toroidal_profile
-            spline_fourier_map hot_pressure mrx_beltrami nonnested reduced_mhd islands metriplectic
+            spline_fourier_map hot_pressure ec_waves mrx_beltrami nonnested reduced_mhd islands metriplectic
             sf_vacuum nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
@@ -4642,6 +4642,7 @@ if(MILCA_BUILD_CUDA_PRECISION_BENCHMARK)
 endif()
 include(cmake/milca_s0.cmake)
 include(cmake/milca_ideal_stability.cmake)
+include(cmake/milca_ec_waves.cmake)
 include(cmake/milca_mhd_batches.cmake)
 include(cmake/milca_e21.cmake)
 include(cmake/milca_operations.cmake)

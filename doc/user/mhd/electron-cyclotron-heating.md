@@ -1,0 +1,47 @@
+---
+title: Electron cyclotron heating
+---
+
+`ec_heating` follows a beam of electron cyclotron waves through a tokamak or stellarator and gives the absorbed power and its
+profile over the flux surfaces ([equations, limits and comparisons](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-waves.md)).
+The equilibrium is a VMEC file. A run takes seconds.
+
+```sh
+nested_equilibrium --config stellarator.nml
+ec_heating stellarator_heating.nml
+```
+
+The [examples](https://github.com/itpplasma/milca/tree/main/examples/heating) are a tokamak with the X mode and a stellarator with the O mode, both at the
+second harmonic of the cyclotron frequency. The input is a namelist `&heating` in SI units:
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `equilibrium` | VMEC file | |
+| `mode`, `frequency` | `'O'` or `'X'`, frequency in Hz | O |
+| `launcher` | R in m, toroidal angle in degrees, Z in m of the start of the beam outside of the plasma | |
+| `toroidal_angle`, `poloidal_angle` | direction in degrees: 0, 0 points to the torus axis, positive values to larger toroidal angle and upwards | 0, 0 |
+| `radius`, `focus` | radius of the beam at the launcher at 1/e² of the central power and distance to its focus in m, 0 for one ray and for parallel rays | 0, 0 |
+| `rings`, `spokes` | rays of the beam | 3, 8 |
+| `density`, `temperature` | electrons in m^-3 and eV at equidistant rho from 0 to 1, rho the root of the normalised toroidal flux | |
+| `axis_field` | field on the axis at toroidal angle 0 in T, 0 for that of the file | 0 |
+| `power` | launched power in MW | 1 |
+| `density_error`, `temperature_error`, `field_error`, `angle_error` | relative input errors, that of the angles in degrees | 0 |
+| `shells`, `tolerance`, `ray` | shells of the profile, relative error of an integration step, file for the central ray | 50, 1e-7, none |
+
+Output for the stellarator:
+
+```text
+#                              value   numerical       input       model
+absorbed fraction          0.92894    3.07E-05    1.75E-02    3.74E-03
+optical depth              2.65220    3.71E-06    2.47E-01    5.30E-02
+mean rho                   0.19522    8.66E-06    1.92E-02
+width in rho (rms)         0.08401    1.17E-05    9.57E-03
+# width with the broadening by edge turbulence on DIII-D (low, median, high)  0.10921  0.16801  0.22681
+```
+
+The columns are the value and its errors from the numerical resolution, from the input and from the absorption model. Then follow the rays that
+miss the plasma or are reflected and the power and power density of every shell.
+
+Use the median broadened width for narrow deposition, for example to stabilise a magnetic island. Below \(1.2\times10^{19}\,B[\mathrm T]\) m^-3 the
+T-10 tokamak and the TJ-II stellarator infer a smaller absorption of the X mode than calculated, and the program says so. Driven
+current, a second pass and diffraction are not calculated.

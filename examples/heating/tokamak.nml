@@ -1,0 +1,9 @@
+! Tokamak R0 = 1.7 m, a = 0.6 m, elongation 1.5, about 2 T:
+! nested_equilibrium --config tokamak.nml makes the equilibrium of tokamak_heating.nml
+&nested_input
+  nfp = 1, mpol = 1, ntor = 0, phiedge = 3.4
+  rbc(0,0) = 1.7, rbc(0,1) = 0.6, zbs(0,1) = 0.9
+  iota = 0.95, -0.65, pressure = 2.0e4, -2.0e4
+  radial_elements = 8, map_mpol = 8, tolerance = 1e-9
+  wout_file = 'wout_tokamak.nc'
+/

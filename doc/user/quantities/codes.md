@@ -192,8 +192,8 @@ title: Codes and the quantities they deliver
 | highest electron density for electron cyclotron heating | ordinary mode at the first harmonic | FORM |  | TRAVIS, GRAY, TORBEAM |
 | highest electron density for electron cyclotron heating | extraordinary mode at the second harmonic | FORM |  | TRAVIS, GRAY, TORBEAM |
 | highest electron density for electron cyclotron heating | ordinary mode at the second harmonic | FORM |  | TRAVIS, GRAY, TORBEAM |
-| optical depth of the plasma for electron cyclotron waves | absorption of the X2 and O1 modes | FK |  | TRAVIS, GRAY, TORBEAM |
-| optical depth of the plasma for electron cyclotron waves | absorption of the O2 mode | FK |  | TRAVIS, GRAY, TORBEAM |
+| optical depth of the plasma for electron cyclotron waves | absorption of the X2 mode, the O1 mode has half of it | FK | ec_heating | TRAVIS, GRAY, TORBEAM, raytrax |
+| optical depth of the plasma for electron cyclotron waves | absorption of the O2 mode | FK | ec_heating | TRAVIS, GRAY, TORBEAM, raytrax |
 | resistance of the plasma ring | uniform ring (tokamak) | CIR | current_diffusion |  |
 | resistance of the plasma ring | design guideline with trapped electrons (tokamak) | NEO |  | PROCESS |
 | loop voltage in the flat top | Ohm law of the ring in the flat top (tokamak) | CIR | current_diffusion |  |

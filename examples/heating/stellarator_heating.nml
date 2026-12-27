@@ -1,0 +1,9 @@
+! O mode at the second harmonic, above the cut-off density of the X mode
+&heating
+  equilibrium = 'wout_stellarator.nc', mode = 'O', frequency = 140e9, axis_field = 2.52
+  launcher = 6.6, 0.0, 0.1, toroidal_angle = 18.0, poloidal_angle = -5.0
+  radius = 0.03, focus = 1.0, power = 1.0
+  density = 1.3e20, 1.3e20, 1.3e20, 1.2e20, 1.0e20, 1.0e19
+  temperature = 4000, 3800, 3000, 1800, 700, 100
+  density_error = 0.05, temperature_error = 0.1, field_error = 0.005, angle_error = 0.5
+/

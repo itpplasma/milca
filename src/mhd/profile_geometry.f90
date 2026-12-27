@@ -9,6 +9,7 @@ module milca_profile_geometry
     implicit none
     private
     public :: profile_geometry_t, geometry_ellipse, geometry_chart, geometry_table, interpolate
+    public :: volumes
 
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
 

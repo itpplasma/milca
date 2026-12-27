@@ -604,18 +604,20 @@
     valid = '2.4e20 m^-3 at 2.5 T',
     codes = 'TRAVIS, GRAY, TORBEAM',
     limit = 'inputs: electron temperature must exceed about 3 keV for absorption', derivation = 'src_cutoff_o2' /
-&relation name = 'src_optical_depth_x2', target = 'ec_optical_depth', label = 'absorption of the X2 and O1 modes', kind = 'power',
-    source = 'density', 'electron_temperature', 'major_radius', 'magnetic_field', exponent = 1, 1, 1, -1, coefficient = 0,
+&relation name = 'src_optical_depth_x2', target = 'ec_optical_depth', label = 'absorption of the X2 mode, the O1 mode has half of it', kind = 'power',
+    source = 'density', 'electron_temperature', 'major_radius', 'magnetic_field', exponent = 1, 1, 1, -1, coefficient = 3.71e-19,
     link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'FK',
-    valid = 'perpendicular or oblique incidence, scaling only',
-    codes = 'TRAVIS, GRAY, TORBEAM',
-    limit = 'nothing: linear absorption is well tested. theory: quasilinear flattening at high power density', default = T /
+    valid = 'one pass across the field through the resonance, field as 1/R, density far below the cut-off, below 20 keV',
+    milca = 'ec_heating', codes = 'TRAVIS, GRAY, TORBEAM, raytrax',
+    limit = 'nothing: linear absorption is well tested. theory: quasilinear flattening at high power density',
+    contradiction = 'T-10 and TJ-II infer 0.25 to 0.83 of the calculated absorbed power from the transport below 1.2e19 B[T] m^-3',
+    derivation = 'src_optical_depth_x2', default = T /
 &relation name = 'src_optical_depth_o2', target = 'ec_optical_depth', label = 'absorption of the O2 mode', kind = 'power',
-    source = 'density', 'electron_temperature', 'major_radius', 'magnetic_field', exponent = 1, 2, 1, -1, coefficient = 0,
-    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both', model = 'FK',
-    valid = 'scaling only',
-    codes = 'TRAVIS, GRAY, TORBEAM',
-    limit = 'inputs: electron temperature' /
+    source = 'density', 'electron_temperature', 'major_radius', 'magnetic_field', exponent = 1, 2, 1, -1, coefficient = 7.26e-22,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', model = 'FK',
+    valid = 'one pass across the field through the resonance, field as 1/R, density far below the cut-off. An angle to the normal raises it',
+    milca = 'ec_heating', codes = 'TRAVIS, GRAY, TORBEAM, raytrax',
+    limit = 'inputs: electron temperature', derivation = 'src_optical_depth_o2' /
 
 ! relations: ohmic circuit
 &relation name = 'src_plasma_resistance', target = 'plasma_resistance', label = 'uniform ring', kind = 'power',
@@ -1205,6 +1207,13 @@
 &claim supports = 'src_optical_depth_x2', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
     read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
     text = 'sect. 5.10: proportional to R T_e/f at the best density, gamma 0.15 for X2 and 0.025 for O1 in m, keV and GHz' /
+&claim supports = 'src_optical_depth_x2', stance = 'supports', reference = '10.1134/S0021364023602282', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'eqs. 4 and 5: the same coefficient, 5.6 for 1e19 m^-3, 1 keV, 1 T and 1.5 m' /
+&claim supports = 'src_optical_depth_x2', stance = 'contradicts', reference = '10.1134/S0021364023602282', read = 'F',
+    kind = 'experiment', devices = 'T-10, TJ-II', points = 11, design = 'observation', errors = 'none', test = 'comparison',
+    independent = T, deviation = 0.56,
+    text = 'figs. 2 and 3: absorbed fraction from a transport model 0.23 to 0.83, calculated 0.93 to 1' /
 &claim supports = 'src_optical_depth_o2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'one more power of the temperature than X2' /
 &claim supports = 'src_plasma_resistance', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
@@ -1455,3 +1464,5 @@
 &reference doi = '10.1088/1741-4326/ac59ea', short = 'Sinha 2022', title = 'Studies of EC pre-ionization in DIII-D to support development of ITER plasma initiation' /
 &reference doi = '10.1051/epjconf/201714703002', short = 'Moseev 2017',
     title = 'Experimental investigation of the ECRH stray radiation during the start-up phase in Wendelstein 7-X' /
+&reference doi = '10.1134/S0021364023602282', short = 'Dnestrovskij 2023',
+    title = 'Absorption of Microwaves During Plasma Heating at the Second Harmonic of Electron Cyclotron Resonance in Tokamaks and Stellarators: Linear Theory and Experiment' /

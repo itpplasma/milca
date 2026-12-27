@@ -107,6 +107,24 @@ program sources_derivations
                        p('(2*e*B/m)**2-(2*e*B/m)*(e*B/m)') - p('(2*eps0*B**2/m)*e**2/(eps0*m)'))
    call check_identity(suite, eng, 'src_cutoff_o2', p('(4*eps0*B**2/m)*e**2/(eps0*m)') - p('(2*e*B/m)**2'))
 
+   ! Optical depth across the field. tau = k/N int dx e*.eps_a.e with eps_a = pi mu X <|Pi|^2 delta(gamma - n Y)>,
+   ! mu = m c^2/T, and n Y = 1 + x/R gives the factor R. Low density: N = 1, X2 and O2 at Y = 1/2, O1 at Y = 1.
+   ! X2: Pi = u J_2'(2 u) = u^2/2. O2: Pi = w J_2(2 u) = w u^2/2. O1: Pi = w J_1(u) = w u/2, u across and w along B.
+   ! <w^2> = 1/mu, <u^2> = 2/mu, <u^4> = 8/mu^2 from the integral of mu u^(k+1) exp(-mu u^2/2)
+   x = sym(arena, 'u')
+   call check_identity(suite, eng, 'src_optical_depth_x2 moment', &
+                       diff(p('-(u**4+4*u**2/mu+8/mu**2)*exp(-mu*u**2/2)'), x) - p('mu*u**5*exp(-mu*u**2/2)'))
+   ! k = 2 wc/c, X = wp^2/(4 wc^2). Claim pi wp^2/wc^2 T/(m c^2) wc R/c, times T/(m c^2) for O2, half of it for O1
+   call check_identity(suite, eng, 'src_optical_depth_x2', &
+                       p('(2*wc/c)*R*pi*mu*(wp**2/(4*wc**2))*(8/mu**2)/4') - p('pi*wp**2/wc**2/mu*wc*R/c'))
+   call check_identity(suite, eng, 'src_optical_depth_o2', &
+                       p('(2*wc/c)*R*pi*mu*(wp**2/(4*wc**2))*(1/mu)*(8/mu**2)/4') - p('pi*wp**2/wc**2/mu**2*wc*R/c'))
+   call check_identity(suite, eng, 'src_optical_depth_x2 half for O1', &
+                       p('(wc/c)*R*pi*mu*(wp**2/wc**2)*(1/mu)*(2/mu)/4') - p('pi*wp**2/wc**2/mu*wc*R/c/2'))
+   ! Claim in units: n T R/B times pi e/(eps0 c m c^2)
+   call check_identity(suite, eng, 'src_optical_depth_x2 units', &
+                       p('pi*(n*e**2/(eps0*m))/(e*B/m)**2*(T/(m*c**2))*(e*B/m)*R/c') - p('pi*e/(eps0*c)*n*T*R/(B*m*c**2)'))
+
    ! Ring of length 2 pi R and section pi a^2 kappa
    call check_identity(suite, eng, 'src_plasma_resistance', p('eta*(2*pi*R)/(pi*a**2*kap)') - p('2*eta*R/(kap*a**2)'))
 
