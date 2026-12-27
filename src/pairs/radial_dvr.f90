@@ -305,6 +305,10 @@ contains
         call cpu_time(estimator_start)
         call radial_band_matvec(hb, v, hv)
         do j = 1, m
+            ! LAPACK leaves eps*||H|| in e(j), which the finest cells at r = 0 make
+            ! large against weakly bound levels. The error of the Rayleigh quotient
+            ! is quadratic in the residual.
+            e(j) = dot_product(v(:, j), hv(:, j))/dot_product(v(:, j), v(:, j))
             resid(j) = norm2(hv(:, j) - e(j)*v(:, j))
         end do
         orthogonality = 0

@@ -1,0 +1,35 @@
+code,case,low,mid,high,unit,machine,year,basis,source
+GENE-X,one run of ASDEX Upgrade or TCV,230000,790000,1150000,core-h,Pitagora CPU,2026,stated for 5 runs in two papers,genex_validation
+GENE-X,validation campaign,2100000,2800000,3600000,core-h,Pitagora CPU,2026,totals of two papers,genex_validation
+GENE-X,TCV on a velocity grid (0.5 ms),2200000,2200000,2200000,core-h,Marconi A3,2024,stated,genex_spectral
+GENE-X,TCV with spectral velocity space,46000,75000,100000,core-h,Marconi A3,2024,stated,genex_spectral
+GENE,one radial position,10000,100000,1000000,core-h,CPU,2022,stated as order of magnitude,gene_tango_2204
+GENE,global ITER profile prediction,240000,240000,240000,GPU-h,Leonardo A100,2025,60000 node hours with 4 cards,gene_iter
+CGYRO,one ion scale run (SPARC),150,200,250,GPU-h,Perlmutter A100,2024,80000 GPU hours over the runs of 12 scenarios,cgyro_sparc
+CGYRO,one ion scale run (ITER),100,144,190,GPU-h,Perlmutter A100,2024,12 nodes with 4 cards for about 3 hours,cgyro_iter
+CGYRO,ITER profile at five radii,4320,10080,10080,GPU-h,Perlmutter A100,2024,30 to 70 runs,cgyro_iter
+CGYRO,DIII-D fluxes at five radii,720,720,720,GPU-h,A100,2023,stated,cgyro_d3d
+XGC,edge of ITER,400000,790000,790000,GPU-h,Frontier,2024,4096 nodes for 2 days; the slide also states 0.1 million node hours,xgc_olcf
+GX,run with adiabatic electrons,0.5,2,6,GPU-h,A100,2022,28 min on 1 card to 90 min on 4 cards,gx
+GX,run with kinetic electrons,27,27,27,GPU-h,A100,2023,2.25 h on 12 cards,gx
+GX,stellarator profile prediction with T3D,48,48,48,GPU-h,A100,2026,stated,gx_t3d
+stella,stellarator run with adiabatic electrons,20000,46000,46000,core-h,CPU,2023,46000 core hours are stated for stella or GENE; low is an assumption,gx
+GKW,ion temperature gradient case,300,300,300,core-h,CPU,2025,stated,itg_surrogate
+TGLF,fluxes of one profile,0.001,0.003,0.03,core-h,CPU,2024,10 core seconds,cgyro_sparc
+GRILLIX,ASDEX Upgrade 2 ms,1300,1300,6700,node-h,CPU,2025,edge part and whole coupled run,grillix_aug
+GRILLIX,W7-AS 1.8 ms,1800000,1800000,1800000,core-h,CPU,2026,stated,grillix_stell
+GBS,COMPASS,12000000,12000000,12000000,core-h,CPU,2026,stated,gbs_compass
+SOLEDGE3X,turbulent run,1000000,1000000,1000000,core-h,CPU,2026,stated,soledge3x
+Hermes-3,TCV per ms,6000,6000,6000,core-h,CPU,2025,stated,hermes
+SOLPS-ITER,one steady state,200,1000,5000,core-h,CPU,2025,assumption: days to weeks on few cores,solps_surrogate
+M3D-C1,nonlinear stellarator run,100,1000,10000,node-h,CPU or GPU,2025,stated as a range,m3dc1_slides
+M3D-C1,nonlinear run of LHD,48000,48000,48000,core-h,CPU,2024,stated,m3dc1_lhd
+M3D-C1,axisymmetric disruption,1000,1000,3000,core-h,CPU,2019,order of magnitude,vde_2d3d
+NIMROD,disruption in three dimensions,30000,100000,300000,core-h,CPU,2019,order of magnitude stated for M3D-C1 and NIMROD,vde_2d3d
+JOREK,nonlinear run,30000,100000,1000000,core-h,CPU,2026,open: no number found; analogy with M3D-C1 and NIMROD,recall
+FAR3d,nonlinear run of ITER,2528,2528,4800,GPU-h,GPU,2026,2528 GPU hours; the text also states 250 to 300 node hours,far3d
+ASCOT5,reactor alphas,100,1000,10000,core-h,CPU,2026,open: no number found; assumption,recall
+GEM,nonlinear run,10000,100000,1000000,core-h,CPU,2026,open: no number found; analogy with GENE,recall
+SIMPLE,1024 alphas for 10 ms,0.005,0.007,0.01,core-h,16 cores,2026,1.1 to 2.2 s on 16 cores,simple_repo
+DESC,precise quasi-helical optimisation,0.1,0.12,0.2,GPU-h,GPU,2025,7 min on a card and 22 min on a CPU,desc_slides
+VMEC,one equilibrium with Boozer coordinates,0.005,0.01,1,core-h,CPU,2023,19 s; upper end is an assumption for fine grids,vmec_time

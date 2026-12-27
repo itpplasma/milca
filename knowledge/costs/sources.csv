@@ -1,0 +1,64 @@
+key,address,read,year
+trucost,https://aws.amazon.com/ec2/instance-types/hpc7a/ (price from tracker trucost of 15 October 2026),price tracker,2026
+gpu_market,market trackers of H100 rental prices December 2026,price tracker,2026
+lumi_price,https://www.enccb.be/sites/www.enccb.be/files/2023-11/LUMI-BE-UserDay2023-Kurt_Lust.pdf,full,2023
+eurostat,https://ec.europa.eu/eurostat (electricity for non-household consumers first half of 2026 release of 4 November 2026),abstract,2026
+frontier_power,https://icl.utk.edu/files/publications/2022/icl-utk-1570-2022.pdf,part,2022
+ecb,https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html,snippet,2026
+dfg,https://www.dfg.de (form 60.12 personnel rates 2026),full,2026
+w7x_cost,https://www.ipp.mpg.de/w7x,full,2026
+doe27,https://www.energy.gov/science (Fusion Energy Sciences budget request for 2027),part,2026
+nstx_doe,https://www.energy.gov (NSTX-U recovery project),snippet,2024
+aug_ops,https://doi.org/10.1088/1741-4326/aeae51,part,2026
+mast_ts,https://www.iter.org (note on the MAST Thomson scattering system),snippet,2009
+paper_rate,https://arxiv.org/abs/1509.07857,part,2015
+genex_spectral,https://arxiv.org/abs/2411.09232,part,2024
+genex_validation,https://arxiv.org/abs/2610.06144,part,2026
+gene_tango_2204,https://arxiv.org/abs/2204.05651,part,2022
+gene_iter,https://arxiv.org/abs/2511.03336,part,2025
+cgyro_sparc,https://arxiv.org/abs/2403.15633,part,2024
+cgyro_d3d,https://arxiv.org/abs/2312.12610,part,2023
+cgyro_iter,https://arxiv.org/abs/2404.17040,part,2024
+cgyro_perf,https://gacode.io/performance.html,full,2026
+xgc_olcf,https://www.olcf.ornl.gov (user meeting 2024 slides of C.S. Chang),part,2024
+gx,https://arxiv.org/abs/2209.06731,part,2022
+gx_t3d,https://arxiv.org/abs/2609.28730,part,2026
+itg_surrogate,https://arxiv.org/abs/2503.23676,part,2025
+hermes,https://arxiv.org/abs/2506.12180,part,2025
+grillix_aug,https://doi.org/10.1088/1741-4326/ae1a98,snippet,2025
+grillix_stell,https://doi.org/10.1002/ctpp.70112,snippet,2026
+gbs_compass,https://doi.org/10.1088/1741-4326/ae8282,snippet,2026
+soledge3x,https://doi.org/10.1088/1741-4326/ae6ab4,snippet,2026
+m3dc1_slides,EFTC 2025 slides of N. Ferraro,part,2025
+m3dc1_lhd,Physics of Plasmas 31 102509 (2024),snippet,2024
+vde_2d3d,https://www.osti.gov/biblio/1505779,part,2019
+far3d,https://arxiv.org/abs/2608.11058,part,2026
+solps_surrogate,https://arxiv.org/abs/2512.23884,part,2025
+desc_slides,OSSFE 2025 slides on DESC,part,2025
+vmec_time,https://arxiv.org/abs/2302.11369,snippet,2023
+igene,https://arxiv.org/abs/2610.33561,part,2026
+gyaradax,https://arxiv.org/abs/2604.06085,part,2026
+trimeg,https://arxiv.org/abs/2611.12209,part,2026
+yancc,https://arxiv.org/abs/2607.20861,part,2026
+xcoil,https://arxiv.org/abs/2612.20118,part,2026
+orb5x,https://arxiv.org/abs/2607.17363,part,2026
+ascot5,https://arxiv.org/abs/1908.02482,part,2019
+jorek_precond,https://arxiv.org/abs/2101.08646,abstract,2021
+jorek_matrix,https://arxiv.org/abs/1810.04413,part,2018
+jorek_review,https://arxiv.org/abs/2011.09120,part,2021
+simple_repo,https://github.com/itpplasma/SIMPLE (pull requests 864 to 925 and changelog),repository,2026
+kamel_repo,https://github.com/itpplasma/KAMEL (pull requests 401 and 402),repository,2026
+neort_repo,https://github.com/itpplasma/NEO-RT (pull request 271),repository,2026
+tiago_repo,https://github.com/itpplasma/TIAGO,repository,2026
+libneo_repo,https://github.com/itpplasma/libneo,repository,2026
+milca_repo,https://github.com/itpplasma/milca,repository,2026
+repo_scan,search of the sources of the named open code for threads / MPI / GPU directives,repository,2026
+recall,general knowledge without a source read for this table,none,2026
+metr_anthropic,METR assessment at Anthropic of 5 November 2026,part,2026
+enterprise,https://arxiv.org/abs/2607.01904,part,2026
+rsi_pde,https://arxiv.org/abs/2611.14949,part,2026
+lean_cost,https://arxiv.org/abs/2606.05400,part,2026
+construction,Suffolk and MIT study of September 2026,snippet,2026
+relations,tables in knowledge/ of this repository,full,2026
+tokens,usage fields of the local logs of 12 to 27 December 2026 (totals only),full,2026
+git,git history of the named repository,full,2026

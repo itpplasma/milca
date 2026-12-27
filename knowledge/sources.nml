@@ -485,15 +485,14 @@
     limit = 'nothing: exact at the stated definition', default = T /
 
 ! relations: neutral beams
-&relation name = 'src_beam_cross_section', target = 'beam_stopping_cross_section', label = 'ionisation of fast hydrogen atoms', kind = 'power',
-    source = 'fast_ion_energy', 'fast_ion_mass', exponent = -1, 1, coefficient = 1.8e-18,
-    link = 'causal', evidence = 'empirical', accuracy = 'D', configuration = 'both', model = 'FORM',
-    range_of = 'fast_ion_energy', range_lo = 80, range_hi = 1000,
-    valid = 'above 40 keV per nucleon, ground state only',
+&relation name = 'src_beam_cross_section', target = 'beam_stopping_cross_section', label = 'ionisation of fast hydrogen atoms',
+    kind = 'power', source = 'fast_ion_energy', 'fast_ion_mass', exponent = -1, 1, coefficient = 1.8e-18, link = 'causal',
+    evidence = 'empirical', accuracy = 'D', configuration = 'both', model = 'FORM', range_of = 'fast_ion_energy', range_lo = 80,
+    range_hi = 1000, valid = 'above 100 keV per nucleon, 45 percent too large at 50 keV, ground state only',
     codes = 'BEAMS3D, NUBEAM, OFMC, FIDASIM',
     contradiction = 'calculations without excited states miss a large part of the stopping at high density',
-    shared = 'atomic data',
-    limit = 'theory: excited states raise it by up to a factor of 2 at 1 MeV and high density', default = T /
+    shared = 'atomic data', limit = 'theory: excited states raise it by up to a factor of 2 at 1 MeV and high density',
+    default = T /
 &relation name = 'src_beam_penetration', target = 'beam_penetration', label = 'mean free path of the beam', kind = 'power',
     source = 'density', 'beam_stopping_cross_section', exponent = -1, -1, coefficient = 1, dimensional = T,
     link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', model = 'FORM',
@@ -738,13 +737,12 @@
     codes = 'SIMSOPT, REGCOIL',
     shared = 'coil complexity',
     limit = 'theory: cylinder, bent coils mix the harmonics', derivation = 'src_coil_harmonic_decay', default = T /
-&relation name = 'src_reactor_radius_field', target = 'major_radius', label = 'stellarator with fixed fusion power and gain', kind = 'power',
-    source = 'magnetic_field', exponent = -1.377, coefficient = 225,
-    link = 'constraint', evidence = 'derived', accuracy = 'D', configuration = 'stellarator', model = 'ZD',
-    range_of = 'magnetic_field', range_lo = 5, range_hi = 9,
-    valid = 'reactors only: about 3 GW, aspect ratio 9 to 10, ISS04 with fixed shape and temperature. Coefficient from R = 18 m at 5 T and 12.7 m at 9 T, 27 percent apart',
-    shared = 'confinement scaling',
-    limit = 'theory: confinement scaling far outside its data', derivation = 'src_reactor_radius_field' /
+&relation name = 'src_reactor_radius_field', target = 'major_radius', label = 'stellarator with fixed fusion power and gain',
+    kind = 'power', source = 'magnetic_field', exponent = -1.377, coefficient = 208, link = 'constraint', evidence = 'derived',
+    accuracy = 'D', configuration = 'stellarator', model = 'ZD', range_of = 'magnetic_field', range_lo = 5, range_hi = 9,
+    valid = 'reactors only: about 3 GW, aspect ratio 9 to 10, ISS04 with fixed shape and temperature. Coefficient is the mean of 18 m at 5 T and 12.7 m at 9 T, each 26 percent off',
+    shared = 'confinement scaling', limit = 'theory: confinement scaling far outside its data',
+    derivation = 'src_reactor_radius_field' /
 
 ! relations: neutrons, tritium and plant
 &relation name = 'src_neutron_wall_load', target = 'neutron_wall_load', label = 'neutron power over plasma surface', kind = 'power',
@@ -770,11 +768,10 @@
     codes = 'OpenMC, MCNP',
     limit = 'nothing: transport calculation for a given wall', default = T /
 &relation name = 'src_wall_damage', target = 'wall_damage_rate', label = 'damage of steel by neutrons', kind = 'power',
-    source = 'neutron_wall_load', exponent = 1, coefficient = 10,
-    link = 'causal', evidence = 'simulated', accuracy = 'C', configuration = 'both', model = 'NUC',
-    valid = 'per year of full power at the first wall',
-    codes = 'MCNP, OpenMC, FISPACT',
-    limit = 'experiment: no source of 14 MeV neutrons at high fluence', default = T /
+    source = 'neutron_wall_load', exponent = 1, coefficient = 8, link = 'causal', evidence = 'simulated', accuracy = 'C',
+    configuration = 'both', model = 'NUC',
+    valid = 'per year of full power at the first wall, usual damage model without recombination in the cascade',
+    codes = 'MCNP, OpenMC, FISPACT', limit = 'experiment: no source of 14 MeV neutrons at high fluence', default = T /
 &relation name = 'src_tritium_consumption', target = 'tritium_consumption', label = 'one triton per reaction', kind = 'power',
     source = 'fusion_power', 'fusion_energy', 'proton_mass', exponent = 1, -1, 1, coefficient = 2.994, dimensional = T,
     link = 'constraint', evidence = 'derived', accuracy = '0', configuration = 'both', model = 'NUC',
@@ -956,28 +953,37 @@
     text = 'definition of the gain' /
 &claim supports = 'src_loss_exponent_tokamak', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = '1/(1 - 0.69)' /
-&claim supports = 'src_heat_to_ions_beam', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'integral of the drag over the energy' /
-&claim supports = 'src_tae_frequency', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'gap frequency v_A/(2 q R)' /
-&claim supports = 'src_tae_frequency_stell', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'gap frequency iota v_A/(2 R)' /
+&claim supports = 'src_heat_to_ions_beam', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'eq. 5.4.12: the same integral' /
+&claim supports = 'src_tae_frequency', stance = 'supports', reference = '10.1088/0029-5515/54/12/125001', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'v_A/(4 pi q R), the gap of coupled poloidal harmonics' /
+&claim supports = 'src_tae_frequency_stell', stance = 'supports', reference = '10.1088/0029-5515/54/12/125001', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'general gap frequency reduces to this form for the toroidal gap, geometry of stellarators lowers it by less than 10 percent'
+    /
 &claim supports = 'src_synchrotron_stell', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'extension of the tokamak fit without a test' /
-&claim supports = 'src_beam_cross_section', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'penetration depth 5.5e17 E/(A n) in m, keV and m^-3' /
+&claim supports = 'src_beam_cross_section', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.7,
+    text = 'fig. 5.5.3, deuterium at 1e20: depth 0.4, 0.6, 0.82 m at 100, 200, 300 keV, here 0.28, 0.55, 0.83 m' /
 &claim supports = 'src_beam_torque', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'momentum over energy is 2/v' /
 &claim supports = 'src_lhcd_efficiency', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'lower hybrid waves have the highest efficiency at low temperature and fail to penetrate a reactor' /
-&claim supports = 'src_cutoff_o1', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'plasma frequency equal to wave frequency' /
-&claim supports = 'src_cutoff_x2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'right-hand cutoff at twice the cyclotron frequency' /
-&claim supports = 'src_cutoff_o2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'plasma frequency equal to twice the cyclotron frequency' /
-&claim supports = 'src_optical_depth_x2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'linear theory of cyclotron absorption' /
+&claim supports = 'src_cutoff_o1', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'sect. 5.10: plasma frequency equal to the wave frequency' /
+&claim supports = 'src_cutoff_x2', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'sect. 5.10: squared frequency ratio l (l - 1) = 2 for perpendicular launch, lower for oblique launch' /
+&claim supports = 'src_cutoff_o2', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'sect. 5.10: squared frequency ratio l^2 = 4' /
+&claim supports = 'src_optical_depth_x2', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'sect. 5.10: proportional to R T_e/f at the best density, gamma 0.15 for X2 and 0.025 for O1 in m, keV and GHz' /
 &claim supports = 'src_optical_depth_o2', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'one more power of the temperature than X2' /
 &claim supports = 'src_plasma_resistance', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
@@ -1000,8 +1006,14 @@
     text = 'wall area from the radial build' /
 &claim supports = 'src_neutron_peak_load_tok', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'outer midplane 1.3 to 1.5 times the mean' /
-&claim supports = 'src_wall_damage', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'about 10 displacements per atom for 1 MW a/m^2' /
+&claim supports = 'src_wall_damage', stance = 'supports', reference = '10.1016/j.fusengdes.2015.11.051', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, deviation = 1.0,
+    text = 'European DEMO, inboard wall at 1.15 MW/m^2: 8.1 to 10.4 per year of full power for four blankets, 7 to 9 per MW a/m^2'
+    /
+&claim supports = 'src_wall_damage', stance = 'supports', reference = '10.1016/j.fusengdes.2025.114868', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.08,
+    text = 'Stellaris at a peak load of 4.05 MW/m^2: 34.9 per year with the usual damage model, 10.7 with recombination in the cascade'
+    /
 &claim supports = 'src_tritium_consumption', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'mass of the triton' /
 &claim supports = 'src_thermal_power', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
@@ -1014,8 +1026,10 @@
     text = '12.5 MW and gain 0.38 in JET with dominant non-thermal reactivity in a mixture of 15 to 85 parts of D and T, as predicted' /
 &claim supports = 'src_fusion_power_pressure', stance = 'supports', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'reactivity follows the squared ion temperature between 10.5 and 18.5 keV and is linear above' /
-&claim supports = 'src_fusion_power_beta', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'common scaling of the fusion power density' /
+&claim supports = 'src_fusion_power_beta', stance = 'supports', reference = '10.1088/1741-4326/ab48a5', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'product of squared beta and reactivity over squared temperature confirmed, optimum near 13 keV. The field enters through the definition of beta'
+    /
 &claim supports = 'src_fusion_power_h_factor', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'benchmark', points = 5, design = 'none', errors = 'none', test = 'comparison', independent = F, 
     text = 'five turbulence models give 1.6, 1.7, 2.0, 2.4 and 3.0 GW at confinement factors 0.89, 0.94, 0.98, 0.99 and 1.00' /
 &claim supports = 'src_alpha_heating', stance = 'supports', reference = '10.1103/physrevlett.131.075101', read = 'A', kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T, 
@@ -1034,8 +1048,9 @@
     text = 'rise times agree at low and medium density and exceed the calculated ones at high density, error bar about 20 ms' /
 &claim supports = 'nc_critical_energy', stance = 'supports', reference = '10.1088/1741-4326/ac0771', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, 
     text = 'slowing down in BEAMS3D passes from ion to electron drag at the predicted energy of 19 T_e for deuterium' /
-&claim supports = 'src_heat_to_ions_alpha', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'electrons receive most of the alpha power' /
+&claim supports = 'src_heat_to_ions_alpha', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'eq. 5.4.12: the same integral' /
 &claim supports = 'src_alpha_pressure', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'integral of the slowing down distribution' /
 &claim supports = 'src_alpha_pressure_ratio', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
@@ -1046,8 +1061,10 @@
     text = 'no modes at an alpha beta of 0.003 in the discharges with the highest fusion power' /
 &claim supports = 'src_tae_drive', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'drive proportional to q^2 and to the fast ion beta' /
-&claim supports = 'src_tae_mode_number', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'width of the mode r/(n q) equal to the orbit width q rho' /
+&claim supports = 'src_tae_mode_number', stance = 'limits', reference = '10.1088/0029-5515/54/12/125001', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'sect. 7: orbit width comparable to the mode width confirmed, but the estimate given is a/(q rho_f), a factor q higher'
+    /
 &claim supports = 'src_alpha_confined_tokamak', stance = 'supports', reference = '10.1088/1741-4326/ad4c76', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, 
     text = 'loss of 1.7 percent by Alfven modes in the steady-state scenario of ITER, core depleted, turbulence not included' /
 &claim supports = 'src_alpha_confined_tokamak', stance = 'supports', reference = '10.1017/s0022377820001257', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'none', independent = T, 
@@ -1070,6 +1087,10 @@
     text = 'fit to 3000 calculations with a scatter of 5.8 percent, wall reflection not measured' /
 &claim supports = 'src_beam_cross_section', stance = 'limits', reference = '10.1088/0741-3335/40/12/009', read = 'A', kind = 'experiment', devices = 'JT-60U', design = 'none', errors = 'none', test = 'comparison', independent = T, 
     text = 'stopping through excited states is decisive at high density and high energy, shine-through with it agrees with JT-60U' /
+&claim supports = 'src_beam_cross_section', stance = 'limits', reference = '10.1088/0029-5515/29/12/006', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T,
+    text = 'excited states raise the stopping by 50 to 100 percent above 1 MeV per nucleon at 1e20 m^-3, by less than 15 percent below 30 keV'
+    /
 &claim supports = 'src_shine_through', stance = 'supports', reference = '10.1088/1741-4326/ab8e61', read = 'F', kind = 'experiment', devices = 'W7-X', design = 'observation', errors = 'none', test = 'comparison', independent = T, 
     text = 'relative attenuation in W7-X agrees with BEAMS3D if reconstructed profiles are used, no absolute calibration' /
 &claim supports = 'src_nbcd_efficiency', stance = 'supports', reference = '10.1088/0029-5515/41/11/307', read = 'F', kind = 'experiment', devices = 'JT-60U', design = 'observation', errors = 'statistical', test = 'comparison', independent = F, deviation = 1.15, 
@@ -1102,10 +1123,13 @@
     text = '106, 122 and 150 GJ for 5.42, 5.77 and 7.07 T and 1260, 1560 and 1160 m^3' /
 &claim supports = 'src_coil_distance', stance = 'supports', reference = '10.1088/1361-6587/ad1a3e', read = 'F', kind = 'benchmark', points = 40, design = 'none', errors = 'none', test = 'comparison', independent = T, 
     text = 'squared correlation 0.94 over more than 40 plasmas, slope and intercept depend on the allowed current density and field error' /
-&claim supports = 'src_reactor_radius_field', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'a published design study with fixed geometry finds the exponent -4/3 with 18 m at 5 T, 3 GW and Q = 40' /
-&claim supports = 'src_reactor_radius_field', stance = 'limits', reference = '10.1016/j.fusengdes.2025.114868', read = 'A', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'high-field quasi-isodynamic design with high-temperature superconductors' /
+&claim supports = 'src_reactor_radius_field', stance = 'supports', reference = '10.48550/arxiv.2109.15189', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0.79,
+    text = 'table 2: 7, 9, 13.5, 18, 22 m at 10.0, 8.3, 6.2, 5.0, 4.3 T, exponent -4/3. At 5 T the radius is 0.79 of the law here'
+    /
+&claim supports = 'src_reactor_radius_field', stance = 'limits', reference = '10.1016/j.fusengdes.2025.114868', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.26,
+    text = 'Stellaris: 12.7 m at 9 T, 1.26 times the law here' /
 &claim supports = 'src_neutron_wall_load_stell', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', points = 3, design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.05, 
     text = 'mean load 1.33, 1.09 and 1.36 MW/m^2 at 2900, 3060 and 3170 MW' /
 &claim supports = 'src_neutron_peak_load', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', points = 3, design = 'none', errors = 'none', test = 'none', independent = F, deviation = 1.02, 
@@ -1118,8 +1142,9 @@
     text = 'at most 1.15 in the most detailed designs, up to 10 percent error from neglected structure, 2 to 6 percent from nuclear data' /
 &claim supports = 'src_breeding_ratio', stance = 'supports', reference = '', read = 'K', kind = 'experiment', design = 'none', errors = 'full', test = 'comparison', independent = T, deviation = 1.1, 
     text = 'tritium in a pebble bed mock-up under 14 MeV neutrons 10 percent above the calculation, 2 sigma error 9 to 10 percent' /
-&claim supports = 'src_balance_of_plant', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T, 
-    text = 'defaults for coolant pumps in PROCESS' /
+&claim supports = 'src_balance_of_plant', stance = 'limits', reference = '10.1016/j.fusengdes.2016.01.007', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none', independent = T,
+    text = 'coolant pumps take 0.05 percent of the heat with water and 8.5 percent with helium, a total share is not given' /
 &claim supports = 'ZD', stance = 'limits', reference = '10.1088/1741-4326/ada6d9', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, 
     text = 'margin of 0.11 in the confinement factor costs 150 MW of net electric power' /
 &claim supports = 'ZD', stance = 'supports', reference = '10.1088/1741-4326/ac2dbf', read = 'F', kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 1.04, 
@@ -1181,3 +1206,13 @@
 &reference doi = '10.1016/j.fusengdes.2025.114868', short = 'Lion 2025', title = 'Stellaris: A high-field quasi-isodynamic stellarator for a prototypical fusion power plant' /
 &reference doi = '10.1088/1741-4326/abbf35', short = 'Abdou 2020', title = 'Physics and technology considerations for the deuterium-tritium fuel cycle and conditions for tritium fuel self sufficiency' /
 &reference doi = '10.48550/arxiv.2507.12681', short = 'Gil 2025', title = 'Efficient Computation of Stellarator Coils with an Augmented Lagrangian Optimization Method' /
+&reference doi = '10.1088/0029-5515/54/12/125001', short = 'Gorelenkov 2014',
+    title = 'Energetic particle physics in fusion research in preparation for burning plasma experiments' /
+&reference doi = '10.1016/j.fusengdes.2015.11.051', short = 'Fischer 2016',
+    title = 'Neutronic performance issues of the breeding blanket options for the European DEMO fusion power plant' /
+&reference doi = '10.1088/1741-4326/ab48a5', short = 'Sarazin 2020',
+    title = 'Impact of scaling laws on tokamak reactor dimensioning' /
+&reference doi = '10.1016/j.fusengdes.2016.01.007', short = 'Kovari 2016',
+    title = 'PROCESS: a systems code for fusion power plants - Part 2: Engineering' /
+&reference doi = '10.1088/0029-5515/29/12/006', short = 'Janev 1989',
+    title = 'Penetration of energetic neutral beams into fusion plasmas' /

@@ -16,7 +16,7 @@ if(NOT TARGET fortgen_runtime)
     set(FORTGEN_BUILD_TESTING OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(milca_cpu_fortgen
         GIT_REPOSITORY https://github.com/lazy-fortran/fortgen.git
-        GIT_TAG b4ae22e1cc46116db1404a5579167febf1a4344f)
+        GIT_TAG e00f1f1c739ce6118904a15751e75c7001c57853)
     FetchContent_MakeAvailable(milca_cpu_fortgen)
 endif()
 target_link_libraries(benchmark_cpu_precision PRIVATE
@@ -40,28 +40,10 @@ if(NOT TARGET milca_mhd)
         PROPERTIES LABELS "mhd;performance")
     return()
 endif()
-# Compile unchanged source slices, as for MILCA's existing FortNum targets.
-# Separate names preserve the production dependency pins and FP64 default.
-include(FetchContent)
-FetchContent_Declare(milca_precision_fortnum
-    GIT_REPOSITORY https://github.com/lazy-fortran/fortnum.git
-    GIT_TAG 9dd415ef9366967e6af89098941edf92b0df19c9)
-FetchContent_Declare(milca_precision_fortsparse
-    GIT_REPOSITORY https://github.com/lazy-fortran/fortsparse.git
-    GIT_TAG ed0b670cf849574fe45da1269e86a1d4b7554004)
-foreach(dependency milca_precision_fortnum milca_precision_fortsparse)
-    FetchContent_GetProperties(${dependency})
-    if(NOT ${dependency}_POPULATED)
-        FetchContent_Populate(${dependency})
-    endif()
-endforeach()
-add_library(milca_cpu_precision_framework
-    ${milca_precision_fortnum_SOURCE_DIR}/src/linalg/fortnum_precision.f90
-    ${milca_precision_fortnum_SOURCE_DIR}/src/linalg/fortnum_precision_vector.f90
-    ${milca_precision_fortnum_SOURCE_DIR}/src/linalg/fortnum_refinement.f90
-    ${milca_precision_fortsparse_SOURCE_DIR}/src/fortsparse_precision_csr.f90)
-target_link_libraries(milca_cpu_precision_framework PUBLIC
-    milca_ode fortgen_runtime OpenMP::OpenMP_Fortran)
+# The precision modules belong to the pinned fortnum and fortsparse targets.
+add_library(milca_cpu_precision_framework INTERFACE)
+target_link_libraries(milca_cpu_precision_framework INTERFACE
+    fortsparse fortnum fortgen_runtime OpenMP::OpenMP_Fortran)
 add_executable(benchmark_cpu_solve app/benchmark_cpu_solve.f90)
 target_link_libraries(benchmark_cpu_solve PRIVATE
     milca_equilibrium milca_cpu_precision_framework)

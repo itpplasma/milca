@@ -1,0 +1,11 @@
+kind,work,days_low,days_mid,days_high,money_low,money_mid,money_high,months_low,months_mid,months_high,shows,does_not_show,basis,source
+proof or exact solution,analysis,2,10,60,200,1000,6000,0.1,0.5,3,equations are solved correctly,that the equations describe a plasma,assumption for days; machine proofs cost 175 to 5900 EUR per run,lean_cost
+new code,code,200,1700,8000,200,2000,20000,3,18,60,solution of a chosen model,that the model describes a plasma,VMEC++ to M3D-C1 with author-years times the assumed share of time,git
+comparison of codes,checking,5,25,100,100,2000,50000,0.3,2,8,error of solution and of input,that the shared model is right,assumption,recall
+high-fidelity simulation campaign,analysis,30,100,300,1000,13000,100000,2,6,18,what the model predicts,that the prediction is right,GENE-X campaign of 2.8 million core hours at public price; days are an assumption,genex_validation
+published data and points of figures,analysis,0.2,3,20,50,500,3000,0.05,0.3,2,error on past devices in the published range,causes and conditions nobody published,ten stellarators took under an hour of machine work in the prediction project; upper end is an assumption,tokens
+archived discharges,analysis,10,60,200,500,3000,20000,2,6,18,error with full profiles and error bars,conditions never run,assumption,recall
+experiment days,machine,20,80,250,400000,1000000,4000000,9,18,36,response to one changed quantity,values outside of the range of the device,price of a day and 1 to 3 days per question; months are an assumption,doe27
+new diagnostic,machine,200,800,2500,300000,2300000,8000000,18,36,72,quantity that was never measured,other devices,MAST Thomson scattering 2 million pounds,mast_ts
+upgrade of a device,building,5000,20000,80000,20000000,100000000,250000000,36,72,120,new range of operation,reactor scale,ST40 at 49 million EUR and NSTX-U repair at 186 million EUR,nstx_doe
+new device,building,100000,300000,1000000,460000000,1500000000,25000000000,120,216,360,extrapolation itself,the next larger device,W7-X to ITER,w7x_cost

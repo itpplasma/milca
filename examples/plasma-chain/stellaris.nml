@@ -12,3 +12,5 @@
 &given_value name = 'auxiliary_power', value = 14.77, error = 0.05 /
 &given_value name = 'alpha_confined_fraction', value = 0.95, error = 0.02 /
 &given_value name = 'fusion_power', value = 2700, error = 0.02 /
+! The design assumes the confinement of W7-AS, a configuration factor of 1
+&choose relation = 'tau_iss04' /

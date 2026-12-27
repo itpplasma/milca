@@ -1,0 +1,9 @@
+group,relations,basis,source
+all relations,441,count,relations
+definitions,95,count,relations
+prediction of left-out data,5,count,relations
+independent comparison with measurement,75,count,relations
+fit or no stated test,63,count,relations
+proof or comparison of codes only,95,count,relations
+review or nothing,108,count,relations
+untested and probably testable with published data,124,upper limit: target measured to factor 2 and all inputs measured; existence of data not checked,relations

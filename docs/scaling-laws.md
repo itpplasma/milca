@@ -81,6 +81,41 @@ devices, where JET and ASDEX Upgrade each appear once per wall material. `free =
 Rows of one discharge count as independent, which makes the error of the trends inside a device too small. The inputs carry no
 measurement error.
 
+## Trends inside and between devices
+
+A trend over all devices can differ from the trend inside each of them (Simpson's paradox). The confinement time rises as
+\(P^{0.67}\) over all rows of the tokamak set, but falls as \(P^{-0.65\pm0.03}\) inside the devices with the other inputs held fixed.
+The law has -0.68 ± 0.04. All other exponents agree within one standard deviation too, except the size, which hardly varies inside a
+device and rests on the comparison of devices alone. A law whose exponents fail this test is not used for a new device.
+
+## Stellarators
+
+The database behind ISS95 and ISS04 is not public. Two open papers hold its points as vector graphics, measured time against
+law: [Dinklage et al. 2007](https://doi.org/10.13182/fst07-a1281) with 2202 points of nine devices and [Stroth et al.
+2021](https://doi.org/10.1088/1741-4326/abbc4a) with W7-X and ASDEX Upgrade. They give the error of a law per device, not new
+exponents, because only the product of the inputs is known.
+
+| Device | points | measured/ISS95 | scatter of ln | used for the ISS95 fit |
+|---|---|---|---|---|
+| ATF, CHS, Heliotron E | 545 | 0.70, 0.69, 0.68 | 0.23, 0.17, 0.22 | yes |
+| W7-A, W7-AS | 586 | 1.11, 1.40 | 0.26, 0.32 | yes |
+| Heliotron J | 54 | 0.84 | 0.41 | no |
+| HSX | 539 | 0.73 | 0.37 | no |
+| LHD | 162 | 1.22 | 0.24 | no |
+| TJ-II | 316 | 0.40 | 0.17 | no |
+| W7-X | 109 | 1.17 | 0.07 | no |
+
+- The level varies between the ten devices by 0.37 in \(\ln\tau\). The five devices outside of the fit deviate by 0.45 in the rms,
+  a factor of 1.6. Left-out tokamaks deviate by 0.21.
+- The 20 % quoted for ISS04 hold with a factor fitted to each configuration. Without it W7-X lies 28 % below ISS04.
+- These W7-X plasmas are fuelled by gas. With a density peaked by neutral beams W7-X reached 0.82 to 1.16 of ISS04 in 2024 and
+  2025 ([Bannmann et al. 2026](https://doi.org/10.1103/q59k-8m26)). A prediction has to state the kind of plasma.
+- The effective ripple \(\epsilon\) does not replace the factor. The points of six devices in [Yamada et al.
+  2004](https://www.osti.gov/etdeweb/servlets/purl/20633172) give \(0.21\,\epsilon^{-0.46}\), but the exponent inside the devices is
+  -0.29 (LHD), -0.21 (CHS) and 0.41 (Heliotron E). W7-X with \(\epsilon=0.009\) gets 1.5 to 2.7 times its measured confinement.
+- The L-mode of ASDEX Upgrade lies at 1.12 times ISS95, inside the range of the stellarators.
+- HSX plasmas hold fast electrons, and ISS04 left them out of its fit.
+
 ## Program
 
 `scaling_law INPUT` prints the law, the table of left-out devices, published laws on the same rows and predictions. Any table

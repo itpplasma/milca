@@ -83,8 +83,10 @@
 &relation name = 'viscosity_from_heat', target = 'kinematic_viscosity', label = 'momentum follows heat, turbulent Prandtl number near 1',
     kind = 'power', source = 'heat_diffusivity', exponent = 1, coefficient = 1, link = 'correlation', evidence = 'empirical', accuracy = 'D',
     configuration = 'tokamak', model = 'EMP', limit = 'experiment: torque and pinch uncertain', shared = 'turbulence', default = T /
-&claim supports = 'viscosity_from_heat', stance = 'supports', reference = '', read = 'K', kind = 'experiment', design = 'none', errors = 'none',
-    test = 'none', text = 'momentum and heat diffusivities of similar size in heated tokamak plasmas' /
+&claim supports = 'viscosity_from_heat', stance = 'supports', reference = '10.1088/0029-5515/51/9/094027', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none',
+    text = 'Prandtl number 0.24 to 1.2 in gyrokinetic simulations, 0.1 to 0.4 without separation of the pinch in the outer region'
+    /
 &relation name = 'magnetic_prandtl', target = 'magnetic_prandtl', label = 'magnetic Prandtl number', kind = 'power',
     source = 'mu0', 'kinematic_viscosity', 'resistivity', exponent = 1, 1, -1, coefficient = 1, dimensional = T, link = 'definition',
     evidence = 'definition', accuracy = '0', configuration = 'both', valid = 'with the turbulent viscosity', model = 'MHD',
@@ -134,8 +136,9 @@
     link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'tokamak',
     valid = 'one-parameter current profile, exact values 1/2 for nu = 0 and 11/12 for nu = 1. Local power law at safety factor ratio 3', model = 'EQ2', milca = 'gs_phase1',
     limit = 'inputs: shape of the current profile', shared = 'current_profile', derivation = 'internal_inductance', default = T /
-&claim supports = 'internal_inductance_peaking', stance = 'supports', reference = '', read = 'K', kind = 'review', design = 'none', errors = 'none',
-    test = 'none', text = 'textbook fit, off by 0.2 % at nu = 0 and 1.6 % at nu = 1 from the exact values' /
+&claim supports = 'internal_inductance_peaking', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227',
+    read = 'F', kind = 'review', design = 'none', errors = 'none', test = 'none',
+    text = 'sect. 3.7: ln(1.65 + 0.89 nu), equal within 2 percent' /
 &relation name = 'poloidal_energy', target = 'poloidal_energy', label = 'energy of the poloidal field in the plasma', kind = 'power',
     source = 'mu0', 'major_radius', 'internal_inductance', 'plasma_current', exponent = 1, 1, 1, 2, coefficient = 0.25, dimensional = T,
     link = 'definition', evidence = 'derived', accuracy = 'B', configuration = 'tokamak', valid = 'large aspect ratio', model = 'EQ2',
@@ -162,8 +165,9 @@
     source = 'beta', 'safety_factor', 'aspect_ratio', exponent = 1, 2, 1, coefficient = 0.5, link = 'causal', evidence = 'derived', accuracy = 'C',
     configuration = 'tokamak', valid = 'poloidal beta well above li/2', model = 'EQ2', milca = 'gs_phase1', limit = 'inputs: profiles',
     shared = 'pressure', derivation = 'shift_over_a_beta', default = T /
-&claim supports = 'axis_shift_beta', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none',
-    text = 'limit of the shift equation' /
+&claim supports = 'axis_shift_beta', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'proof', design = 'none', errors = 'none', test = 'none',
+    text = 'eq. 3.8.5: slope of the shift at the edge -(a/R)(beta_p + l_i/2), the law here is its limit at high poloidal beta' /
 &relation name = 'axis_shift_stellarator', target = 'axis_shift_ratio', label = 'shift of a classical stellarator', kind = 'power',
     source = 'beta', 'rotational_transform', 'aspect_ratio', exponent = 1, -2, 1, coefficient = 0.5, link = 'causal', evidence = 'derived',
     accuracy = 'D', configuration = 'stellarator',
@@ -314,9 +318,9 @@
 &claim supports = 'troyon_limit', stance = 'supports', reference = '10.1088/0741-3335/52/12/123001', read = 'F', kind = 'database',
     devices = 'DIII-D, PBX-M, JET, PBX, Doublet III, PDX, ISX-B, JT-60U, ASDEX, TOSCA, TFTR', design = 'observation', errors = 'none',
     test = 'comparison', deviation = 1.25, text = 'beta reached in eleven tokamaks until 1994 is bounded by a line with normalised beta 3.5' /
-&claim supports = 'troyon_limit', stance = 'contradicts', reference = '10.1063/1.872270', read = 'A', kind = 'database', devices = 'several',
-    design = 'observation', errors = 'none', test = 'comparison',
-    text = 'long pulses at low collisionality end significantly below the ideal limit, islands with bootstrap drive limit them and reduce confinement by 10 to 20 %' /
+&claim supports = 'troyon_limit', stance = 'contradicts', reference = '10.1063/1.872270', read = 'F', kind = 'database',
+    devices = 'several', design = 'observation', errors = 'none', test = 'comparison',
+    text = 'long pulses end at a beta far below the ideal limit because of islands driven by the bootstrap current' /
 &claim supports = 'troyon_limit', stance = 'limits', reference = '10.1088/0741-3335/52/12/123001', read = 'F', kind = 'experiment',
     devices = 'DIII-D', points = 1, design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 1.1,
     text = 'DIII-D reached twice the limit without wall by error field correction and rotation, within 10 % of the calculated limit with ideal wall. Growth time 0.3 ms against a wall time of 3 ms' /
@@ -369,6 +373,10 @@
 &claim supports = 'stellarator_beta_soft', stance = 'supports', reference = '10.1103/physrevlett.133.135102', read = 'F', kind = 'benchmark',
     devices = 'W7-X', design = 'none', errors = 'none', test = 'none',
     text = 'nonlinear calculation of W7-X: ballooning modes above 5 % saturate without crash, in a configuration without shear a crash occurs at 1 %' /
+&claim supports = 'stellarator_beta_soft', stance = 'supports', reference = '10.1088/1741-4326/ad56a1', read = 'F',
+    kind = 'benchmark', devices = 'W7-AS', design = 'none', errors = 'none', test = 'comparison', independent = T,
+    text = 'nonlinear calculation at a realistic resistivity: islands overlap mildly and beta saturates without a crash. In the experiment mode activity ended above 2.5 %'
+    /
 &relation name = 'vertical_elongation', target = 'elongation_limit', label = 'elongation with feedback, constant', kind = 'power',
     source = 'aspect_ratio', exponent = 0, coefficient = 1.8, link = 'causal', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
     valid = 'aspect ratio near 3, conducting wall and feedback', model = 'EMP', milca = 'gs_free', codes = 'TSC, CREATE, FreeGS',
@@ -435,8 +443,10 @@
 &claim supports = 'vertical_growth', stance = 'supports', reference = '10.1017/S0022377820001129', read = 'F', kind = 'experiment',
     devices = 'Alcator C-Mod', design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 1.2,
     text = 'frequency of vertical events in Alcator C-Mod rises at n/n_c = 1.2, theory predicts 1' /
-&claim supports = 'vertical_growth', stance = 'supports', reference = '10.1063/1.5127664', read = 'A', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'none', text = 'three nonlinear codes agree, growth linear in the wall resistivity for a conducting wall and a cold halo' /
+&claim supports = 'vertical_growth', stance = 'supports', reference = '10.1063/1.5127664', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'none', deviation = 1.1,
+    text = 'three nonlinear codes agree within 10 percent, growth linear in the wall resistivity for a conducting wall and a cold halo'
+    /
 
 ! Tearing modes, islands, reconnection
 &quantity name = 'poloidal_mode', label = 'poloidal mode number', symbol = 'm', unit = '1', tokamak = 1, 12, stellarator = 1, 12 /
@@ -481,8 +491,9 @@
     limit = 'theory: layer thinner than the gyroradius, inputs: drive from second derivatives of profiles',
     contradiction = 'experimental islands are born from other modes at widths beyond the linear phase', shared = 'layer',
     derivation = 'tearing_growth', default = T /
-&claim supports = 'tearing_growth', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none', test = 'none',
-    text = 'classical result of Furth, Killeen and Rosenbluth, coefficient 0.55' /
+&claim supports = 'tearing_growth', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'proof', design = 'none', errors = 'none', test = 'none',
+    text = 'eq. 6.8.17 to 6.8.20: coefficient 0.55 and exponents 4/5, -3/5, -2/5' /
 &claim supports = 'tearing_growth', stance = 'supports', reference = '10.1088/1741-4326/abf99f', read = 'F', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'none', deviation = 1.05, text = 'two nonlinear codes agree within 5 % at S = 1e6 on growth and saturation' /
 &relation name = 'viscotearing_growth', target = 'tearing_growth_rate', label = 'tearing mode with a viscous layer', kind = 'power',
@@ -527,8 +538,9 @@
     link = 'definition', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', valid = 'chains m/n and (m+1)/n of equal width',
     model = 'EQ3', milca = 'island_diagnostics', limit = 'inputs: widths with shielding', shared = 'plasma_response', derivation = 'chirikov_overlap',
     default = T /
-&claim supports = 'chirikov_overlap', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none',
-    test = 'none', text = 'distance of the resonances from the shear' /
+&claim supports = 'chirikov_overlap', stance = 'supports', reference = 'https://openlibrary.org/isbn/0198509227', read = 'F',
+    kind = 'proof', design = 'none', errors = 'none', test = 'none',
+    text = 'eq. 4.18.3: sum of the half-widths over the distance of the resonances' /
 &relation name = 'shielded_field', target = 'reconnected_field', label = 'field that penetrates a rotating plasma', kind = 'power',
     source = 'vacuum_perturbation', 'poloidal_mode', 'slip_frequency', 'layer_time', exponent = 1, 1, -1, -1, coefficient = 2, link = 'causal',
     evidence = 'derived', accuracy = 'E', configuration = 'both',
@@ -569,9 +581,11 @@
     milca = 'island_closure', codes = 'TM1, NIMROD, JOREK, M3D-C1, XTOR',
     limit = 'inputs: stability index not measured, theory: bootstrap current inside the island', shared = 'bootstrap',
     derivation = 'ntm_saturated_width' /
-&claim supports = 'ntm_saturated_width', stance = 'supports', reference = '10.1063/1.872270', read = 'A', kind = 'database', devices = 'several',
-    design = 'observation', errors = 'none', test = 'comparison', independent = F,
-    text = 'size of saturated islands in several tokamaks consistent with the modified Rutherford equation' /
+&claim supports = 'ntm_saturated_width', stance = 'supports', reference = '10.1063/1.872270', read = 'F', kind = 'database',
+    devices = 'AUG, COMPASS-D, DIII-D, JT-60U, TFTR', design = 'observation', errors = 'none', test = 'comparison',
+    independent = F,
+    text = 'ASDEX Upgrade, COMPASS-D, DIII-D, JT-60U and TFTR: calculated widths of large islands agree with the measured ones, threshold width not predicted'
+    /
 &claim supports = 'ntm_saturated_width', stance = 'supports', reference = '10.1063/5.0009110', read = 'A', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'none', text = 'saturated width of theory equal to that of the simulation' /
 &relation name = 'ntm_marginal_beta', target = 'ntm_beta_threshold', label = 'marginal poloidal beta', kind = 'power',
@@ -594,6 +608,9 @@
 &claim supports = 'ntm_onset_gyroradius', stance = 'limits', reference = '10.1088/1741-4326/ab00ba', read = 'F', kind = 'benchmark', design = 'none',
     errors = 'none', test = 'none',
     text = 'drift-kinetic theory: islands comparable to the ion poloidal gyroradius keep the density gradient, which sets the threshold' /
+&claim supports = 'ntm_onset_gyroradius', stance = 'supports', reference = '10.1088/1361-6587/abea2e', read = 'F',
+    kind = 'benchmark', devices = 'several', design = 'none', errors = 'none', test = 'comparison', independent = T,
+    deviation = 0.9, text = 'drift-kinetic threshold: full island width of 2.85 ion banana widths, 2 to 3 measured' /
 &relation name = 'kadomtsev_time', target = 'sawtooth_crash_time', label = 'complete reconnection with a resistive sheet', kind = 'power',
     source = 'alfven_time', 'resistive_time', exponent = 0.5, 0.5, coefficient = 0.2, link = 'causal', evidence = 'derived', accuracy = 'E',
     configuration = 'both', valid = 'one fluid, S below the plasmoid threshold 4e4, inversion radius 0.4 of the minor radius', model = 'AN',
@@ -606,8 +623,10 @@
     source = 'alfven_time', exponent = 1, coefficient = 200, link = 'causal', evidence = 'empirical', accuracy = 'E', configuration = 'both',
     valid = 'reconnection speed about 0.01 of the Alfven speed in the helical field', model = 'MF', codes = 'TM1, M3D-C1, XTOR',
     limit = 'theory: electron pressure and inertia in the sheet, three-dimensional onset', shared = 'reconnection', default = T /
-&claim supports = 'crash_time_fast', stance = 'supports', reference = '10.1063/1.3420208', read = 'A', kind = 'benchmark', design = 'none',
-    errors = 'none', test = 'none', text = 'above S = 4e4 the reconnection rate is nearly independent of S' /
+&claim supports = 'crash_time_fast', stance = 'supports', reference = '10.1063/1.3420208', read = 'F', kind = 'benchmark',
+    design = 'none', errors = 'none', test = 'none',
+    text = 'reconnection at 0.01 of the Alfven speed for S above 4e4, independent of S. Two-fluid and kinetic codes find ten times more'
+    /
 &claim supports = 'crash_time_fast', stance = 'supports', reference = '10.1088/1741-4326/aba72b', read = 'F', kind = 'experiment', devices = 'W7-X',
     design = 'observation', errors = 'none', test = 'comparison',
     text = 'core expelled within about 20 microseconds, consistent with a two-fluid calculation' /
@@ -748,8 +767,10 @@
 &claim supports = 'thermal_quench_min', stance = 'supports', reference = '10.1017/S0022377820001129', read = 'F', kind = 'database',
     devices = 'several', design = 'observation', errors = 'none', test = 'none', deviation = 4,
     text = 'duration about proportional to the minor radius, 50 microseconds at 0.57 m, up to 1 ms if the field matters' /
-&claim supports = 'thermal_quench_min', stance = 'contradicts', reference = '10.1063/5.0052795', read = 'A', kind = 'benchmark', devices = 'ITER',
-    design = 'none', errors = 'none', test = 'none', text = 'simulation of ITER with a locked mode: almost 100 ms because the wall holds the mode' /
+&claim supports = 'thermal_quench_min', stance = 'contradicts', reference = '10.1063/5.0052795', read = 'F', kind = 'benchmark',
+    devices = 'ITER', design = 'none', errors = 'none', test = 'none', deviation = 50,
+    text = 'simulation of ITER with a locked mode: above 10 ms, up to almost 100 ms with a cold edge, as the wall slows the mode'
+    /
 &relation name = 'current_quench_min', target = 'current_quench_time', label = 'lower bound of the current quench', kind = 'power',
     source = 'elongation', 'minor_radius', exponent = 1, 2, coefficient = 0.0052464, link = 'constraint', evidence = 'empirical', accuracy = 'C',
     configuration = 'tokamak', valid = 'bound, not a mean. Aspect ratio above 2.5, area pi k a^2, linear decay from 80 to 20 %', model = 'EMP',
@@ -807,16 +828,20 @@
     valid = 'collisions only, fully ionised plasma', model = 'AN', codes = 'CODE, DREAM, CQL3D, LUKE',
     limit = 'theory: synchrotron radiation, waves and partially ionised atoms raise it',
     contradiction = 'thresholds measured in many tokamaks 5 to 10 times higher', default = T /
-&claim supports = 'runaway_critical_field', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none',
-    test = 'none', text = 'friction of relativistic electrons after Connor and Hastie' /
-&claim supports = 'runaway_critical_field', stance = 'contradicts', reference = '', read = 'K', kind = 'experiment', design = 'none', errors = 'none',
-    test = 'none', text = 'measured onset at 5 to 10 times the calculated field' /
+&claim supports = 'runaway_critical_field', stance = 'supports', reference = '10.1088/1741-4326/ab26c2', read = 'F',
+    kind = 'review', design = 'none', errors = 'none', test = 'none',
+    text = 'field m c/(e tau_c) of Connor and Hastie with tau_c from collisions. Impurity atoms and radiation raise it' /
+&claim supports = 'runaway_critical_field', stance = 'contradicts', reference = '10.1103/physrevlett.120.265001', read = 'F',
+    kind = 'experiment', design = 'none', errors = 'none', test = 'none', devices = 'DIII-D', deviation = 7.0,
+    text = 'runaways decay below 5 to 10 times the calculated field, scattering by whistler waves explains part of it' /
 &relation name = 'runaway_avalanche', target = 'runaway_log_gain', label = 'largest avalanche gain from the poloidal flux', kind = 'power',
     source = 'plasma_current', exponent = 1, coefficient = 2.5, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak',
     valid = 'all flux used, no losses, pure plasma', model = 'AN', milca = 'milca_jorek', codes = 'DREAM, GO, JOREK, CODE',
     limit = 'theory: loss of the seed in stochastic fields, bound electrons raise the gain', shared = 'runaway', default = T /
-&claim supports = 'runaway_avalanche', stance = 'supports', reference = '', read = 'K', kind = 'proof', design = 'none', errors = 'none',
-    test = 'none', text = 'Rosenbluth and Putvinski estimate' /
+&claim supports = 'runaway_avalanche', stance = 'supports', reference = '10.1088/1741-4326/ab26c2', read = 'F', kind = 'proof',
+    design = 'none', errors = 'none', test = 'comparison', devices = 'ITER', deviation = 0.93,
+    text = '70 to 100 V s in ITER give a logarithm of 30 to 39 in a pure plasma, 37 here at 15 MA. Injected impurities raise the gain by many orders of magnitude'
+    /
 &claim supports = 'runaway_avalanche', stance = 'limits', reference = '10.1017/S0022377820001129', read = 'F', kind = 'benchmark', devices = 'SPARC',
     design = 'none', errors = 'none', test = 'none',
     text = 'test electrons in fields of a nonlinear simulation: 79 % of the seed lost, 100 % with a peaked profile, against no losses in the kinetic calculation' /
@@ -894,8 +919,10 @@
 &adjustment name = 'resistivity_disruption_old', model = 'MHD', quantity = 'resistivity', factor = 1000, 1000000, reason = 'numerics',
     sensitivity = 'strong', text = 'ITER disruption with S = 1e5 on axis and 1e2 at the wall, factor follows from S of the experiment',
     consequence = 'quench times and rotation of the force are not predictions. Forces are given against growth times wall time instead' /
-&claim supports = 'resistivity_disruption_old', stance = 'limits', reference = '', read = 'K', kind = 'benchmark', design = 'none', errors = 'none',
-    test = 'none', text = 'public report of Strauss 2010 on wall forces in ITER disruptions gives S = 1e5 on axis and 1e2 at the wall' /
+&claim supports = 'resistivity_disruption_old', stance = 'limits', reference = '10.1063/1.3474922', read = 'F',
+    kind = 'benchmark', design = 'none', errors = 'none', test = 'none',
+    text = 'simulation of wall forces in ITER at a Lundquist number of 1e5 on axis and 1e2 at the wall, lower than in experiments for numerical reasons'
+    /
 &adjustment name = 'resistivity_quench', model = 'MHD', quantity = 'resistivity', factor = 1, 10, reason = 'numerics', sensitivity = 'strong',
     exponent = -1,
     text = 'in the current quench the decay time is inversely proportional to the resistivity. Physical values are possible in the cold plasma, the core is cut off at a fixed temperature',
@@ -945,8 +972,9 @@
 &adjustment name = 'wall_resistivity', model = 'MHD', quantity = 'wall_time', factor = 0.1, 1, reason = 'numerics', sensitivity = 'strong',
     exponent = -1, text = 'wall time shortened to bridge the distance to the Alfven time',
     consequence = 'growth inversely proportional to the wall time. Valid if wall, plasma and halo times keep their order' /
-&claim supports = 'wall_resistivity', stance = 'supports', reference = '10.1063/1.5127664', read = 'A', kind = 'benchmark', devices = 'NSTX',
-    design = 'none', errors = 'none', test = 'none', text = 'growth linear in the wall resistivity for sufficiently conducting walls and cold halo' /
+&claim supports = 'wall_resistivity', stance = 'supports', reference = '10.1063/1.5127664', read = 'F', kind = 'benchmark',
+    devices = 'NSTX', design = 'none', errors = 'none', test = 'none', deviation = 1.1,
+    text = 'growth linear in the wall resistivity for a conducting wall and a cold halo, codes agree within 10 percent' /
 &adjustment name = 'adiabatic_index', model = 'LIN', quantity = 'sound_speed', factor = 0, 1, reason = 'convention', sensitivity = 'weak',
     text = 'index 5/3 in linear codes, some set it to 0 or remove the parallel motion',
     consequence = 'marginal points of ergodic systems unchanged, growth rates and sound continua are not' /
@@ -966,9 +994,10 @@
 &adjustment name = 'transport_sources', model = 'MHD', quantity = 'heat_diffusivity', reason = 'fit', sensitivity = 'strong',
     text = 'perpendicular diffusivities and sources fixed so that the profiles before the event match the experiment',
     consequence = 'fast phases unaffected. Recovery, period of edge modes and sawteeth follow the chosen values' /
-&claim supports = 'transport_sources', stance = 'supports', reference = '10.1088/1741-4326/abbc87', read = 'A', kind = 'benchmark',
-    devices = 'ASDEX Upgrade', design = 'none', errors = 'none', test = 'none', independent = F,
-    text = 'period of edge modes in simulations inversely proportional to the heating power, crash of 0.5 ms compares qualitatively with ASDEX Upgrade' /
+&claim supports = 'transport_sources', stance = 'supports', reference = '10.1088/1741-4326/abbc87', read = 'F',
+    kind = 'benchmark', devices = 'ASDEX Upgrade', design = 'none', errors = 'none', test = 'none', independent = F,
+    text = 'frequency of edge modes in simulations proportional to the heating power, crash compares qualitatively with ASDEX Upgrade'
+    /
 
 ! References
 &reference doi = '10.1017/CBO9780511795046', short = 'Freidberg 2014', title = 'Ideal MHD' /
@@ -1041,3 +1070,13 @@
 &reference doi = '10.1088/1361-6587/ae0f51', short = 'Liu 2025', title = 'Effects of hyper-resistivity on edge localized modes' /
 &reference doi = '10.1088/1741-4326/abbc87', short = 'Cathey 2020',
     title = 'Non-linear extended MHD simulations of type-I edge localised mode cycles in ASDEX Upgrade and their underlying triggering mechanism' /
+&reference doi = 'https://openlibrary.org/isbn/0198509227', short = 'Wesson 2004', title = 'Tokamaks' /
+&reference doi = '10.1088/0029-5515/51/9/094027', short = 'Peeters 2011', title = 'Overview of toroidal momentum transport' /
+&reference doi = '10.1088/1741-4326/ab26c2', short = 'Hesslow 2019',
+    title = 'Influence of massive material injection on avalanche runaway generation during tokamak disruptions' /
+&reference doi = '10.1063/1.3474922', short = 'Strauss 2010', title = 'Wall forces produced during ITER disruptions' /
+&reference doi = '10.1088/1741-4326/ad56a1', short = 'Ramasamy 2024',
+    title = 'Nonlinear MHD modeling of soft beta limits in W7-AS' /
+&reference doi = '10.1088/1361-6587/abea2e', short = 'Dudkovskaia 2021',
+    title = 'Drift kinetic theory of neoclassical tearing modes in a low collisionality tokamak plasma: magnetic island threshold physics'
+    /
