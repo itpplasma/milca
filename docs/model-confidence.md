@@ -146,7 +146,7 @@ gradient. Predicting the flux at given profiles is the sensitive one.
 | nested equilibria | range between shielded and reconnected resonances with every result, then islands with profiles of their own |
 | bootstrap current | drift kinetics on states with islands in the equilibrium loop |
 | torque of 3D fields | field, orbits and \(E_r\) solved together, with the derivative of the torque in all inputs |
-| tearing threshold | drift-kinetic ions across an island of the width of their orbits |
+| tearing threshold | own drift-kinetic ions across an island of the width of their orbits, with the polarisation current of a rotating island |
 | turbulence | quasilinear fluxes for stellarators and around islands with error bars from the nonlinear runs |
 | transport | profiles, current and equilibrium in one Newton solve with derivatives |
 | edge | uncertainty of sources and boundary conditions carried to the target |
