@@ -21,6 +21,8 @@ program test_model_chain
     call measurement()
     call common_cause()
     call extrapolation()
+    call two_states()
+    call bent_law()
     call refusals()
     if (failed) error stop 1
 contains
@@ -168,10 +170,38 @@ contains
             noise*0.6_dp)
     end subroutine extrapolation
 
+    subroutine two_states()
+        ! w = h + a w^2 with h = 1, a = 3/16 has the roots 4/3 and 4
+        type(model_chain_t) :: chain
+        real(dp) :: exponent, coefficient
+        exponent = tables%relation(4)%exponent(1); coefficient = tables%relation(3)%coefficient
+        tables%relation(4)%exponent(1) = 1; tables%relation(3)%coefficient = 187.5_dp
+        call run(chain, ['energy'], [given_t('heating', 1.0_dp, 0.0_dp)])
+        call check('root', min(abs(chain%node(1)%middle - 4/3.0_dp), abs(chain%node(1)%middle - 4)), &
+            0.0_dp, 1e-8_dp)
+        call check('second root found', chain%several, 1.0_dp, 0.0_dp)
+        tables%relation(4)%exponent(1) = exponent; tables%relation(3)%coefficient = coefficient
+        call run(chain, ['energy'], [given_t('heating', 50.0_dp, 0.1_dp)])
+        call check('single root', chain%several, 0.0_dp, 0.0_dp)
+    end subroutine two_states
+
+    subroutine bent_law()
+        ! right = h^2 exp(-0.8 ln(h/2)^2) at h = 6
+        type(model_chain_t) :: chain
+        real(dp) :: part
+        part = log(3.0_dp)
+        tables%relation(6)%exponent(1) = 2; tables%relation(6)%accuracy = '0'
+        tables%relation(6)%curvature = -0.8_dp; tables%relation(6)%about = 2
+        call run(chain, ['right'], [given_t('heating', 6.0_dp, 0.0_dp)])
+        call check('bent law', log(chain%node(1)%middle), 2*log(6.0_dp) - 0.8_dp*part**2, 1e-9_dp)
+        call check('its exponent', chain%power(1, chain%position(tables%find('heating'))), 2 - 1.6_dp*part, 1e-9_dp)
+        tables%relation(6)%exponent(1) = 0; tables%relation(6)%accuracy = 'C'
+        tables%relation(6)%curvature = 0
+    end subroutine bent_law
+
     subroutine refusals()
         type(model_chain_t) :: chain
         character(8) :: none(0)
-        call chain%init(tables, 'tokamak', ['pressure'], [given_t('density', 1.0_dp, 0.1_dp)], none)
         ! 1 - 2 has no positive solution
         call chain%init(tables, 'tokamak', ['spin'], [given_t('heating', 1.0_dp, 0.0_dp), &
             given_t('brake', 2.0_dp, 0.0_dp)], none)

@@ -49,6 +49,8 @@ module milca_model_chain
         real(dp) :: effective = 0 !! number of samples that the weighted ones are worth
         real(dp) :: unsolved = 0
             !! Share of samples without a solution in positive quantities, such as a reversed flow
+        real(dp) :: several = 0
+            !! Share of samples in which other start values lead to another solution
         integer, allocatable :: reversed(:)
             !! Per quantity: samples without a solution in which it is the difference that vanishes
         character(:), allocatable :: message !! empty on success
@@ -378,6 +380,7 @@ contains
             end do
         end do
         self%unsolved = real(failed, dp)/samples
+        call count_solutions(self, draws, logarithm)
         if (self%unsolved > most_unsolved) then
             self%message = 'too many samples have no solution with positive quantities'
             return
@@ -388,6 +391,60 @@ contains
             call quantiles(draws(i, :), weight, self%node(i))
         end do
     end subroutine chain_sample
+
+    subroutine count_solutions(self, draws, logarithm)
+        ! Repeats a part of the samples from values far below and above their solutions. A burning
+        ! plasma can have a cold and a hot steady state for the same input.
+        class(model_chain_t), intent(inout) :: self
+        real(dp), intent(in) :: draws(:, :), logarithm(:)
+        integer, parameter :: every = 20
+        real(dp), parameter :: far = 2, distinct = 0.01_dp
+        real(dp), allocatable :: power(:, :)
+        real(dp) :: e(size(self%node)), x(size(self%node)), side
+        integer :: s, i, status, tried, other
+        logical :: differs
+        allocate (power(size(self%node), size(self%node)))
+        tried = 0; other = 0
+        do s = 1, size(logarithm), every
+            if (logarithm(s) <= -huge(1.0_dp)) cycle
+            ! The errors of the sample follow from its solution
+            e = 0
+            do i = 1, size(e)
+                e(i) = error_at(self, i, draws(:, s))
+            end do
+            differs = .false.
+            side = -far
+            do i = 1, 2
+                x = draws(:, s)
+                where (self%node%kind == NODE_RELATION) x = x + side
+                call self%solve(e, x, power, status, 30)
+                if (status == 0) differs = differs .or. any(abs(x - draws(:, s)) > distinct)
+                side = far
+            end do
+            tried = tried + 1
+            if (differs) other = other + 1
+        end do
+        if (tried > 0) self%several = real(other, dp)/tried
+    end subroutine count_solutions
+
+    pure real(dp) function error_at(self, i, x) result(e)
+        ! Error e of relation i with which x solves it, x_i = ln f_i(x) + e
+        class(model_chain_t), intent(in) :: self
+        integer, intent(in) :: i
+        real(dp), intent(in) :: x(:)
+        real(dp) :: slope(size(x)), total
+        integer :: k, status
+        if (self%relation(i)%kind == 'sum' .and. self%node(i)%kind == NODE_RELATION) then
+            total = 0
+            do k = 1, count(self%node(i)%source > 0)
+                total = total + self%scale(k, i)*exp(x(self%node(i)%source(k)))
+            end do
+            e = x(i) - log(total)
+        else
+            call residual(self, i, x, 0.0_dp, e, slope, status)
+            e = -e
+        end if
+    end function error_at
 
     subroutine widen(self, x)
         ! Errors outside of the tested range, at the medians x of the first solution

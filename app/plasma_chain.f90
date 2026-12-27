@@ -201,6 +201,9 @@ contains
             //' % of the samples no steady state with positive values exists, mostly because of the ' &
             //trim(tables%quantity(chain%node(maxloc(chain%reversed, 1))%quantity)%label) &
             //'. The bands hold for the others.'
+        if (chain%several > 0) print '(a)', '- In '//number(100*chain%several) &
+            //' % of the samples other start values lead to another steady state, such as a cold and a ' &
+            //'burning plasma. The values belong to the one next to the medians.'
         if (size(chain%measured) > 0) print '(a, i0, a, i0, a)', '- ', nint(chain%effective), &
             ' of ', samples, ' samples carry the result after the measurements.'
     end subroutine print_warnings
