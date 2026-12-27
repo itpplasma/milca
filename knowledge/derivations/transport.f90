@@ -87,6 +87,9 @@ program transport_derivations
                 '-271/90', '1/180', '-5/36', '-1/180')
    call convert('iss04_dimensionless', '0', '84/100', '54/100', '-61/100', '292/100', &
                 '-73/26', '-9/52', '-1/156', '-1/156')
+   ! Fast ions: the flux q = S (g p/(p + f) - c) with the gradient g scaled by thermal over total pressure starts at the
+   ! gradient c (1 + f/p).
+   call check_identity(suite, eng, 'itg_threshold_fast', p('S*(c*(1+f/k)*k/(k+f)-c)'))
    call suite_end(suite, 'transport-identities.json')
 contains
    subroutine convert(name, i, b, n, w, r, rho, beta, nu, size)

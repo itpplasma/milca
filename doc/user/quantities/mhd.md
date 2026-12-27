@@ -66,6 +66,12 @@ flowchart LR
     edge_overlap_threshold["edge overlap field over B at the suppression of edge localised modes"]:::sand
     vacuum_perturbation["the same without plasma"]:::sand
     interchange_amplitude["edge mode amplitude over B"]:::sand
+    fishbone_threshold["alpha over thermal pressure at which fishbones start"]:::sand
+    fishbone_ratio["alpha pressure over the fishbone threshold"]:::firm
+    core_resistive_time["resistive diffusion time of the region inside q = 1"]:::firm
+    sawtooth_period_ratio["sawtooth period over the resistive time inside q = 1"]:::firm
+    sawtooth_beta_limit["normalised beta at which a sawtooth crash starts a neoclassical tearing mode"]:::fair
+    coil_build_tolerance["standard deviation of the coil shape that doubles the symmetry error"]:::sand
     thermal_quench_time["duration of the fast loss of thermal energy"]:::sand
     current_quench_time["linear decay time of the current"]:::fair
     halo_peaking["toroidal peaking of the halo current"]:::fair
@@ -269,6 +275,17 @@ flowchart LR
     coil_distance["distance of coils and plasma edge"]:::input
     coil_distance -->|"-1"| vacuum_perturbation
     lundquist_number -->|"-0.71"| interchange_amplitude
+    fast_pressure_ratio["alpha pressure over thermal pressure"]:::input
+    fast_pressure_ratio -->|"1"| fishbone_ratio
+    fishbone_threshold -->|"-1"| fishbone_ratio
+    inversion_radius -->|"2"| core_resistive_time
+    resistivity -->|"-1"| core_resistive_time
+    sawtooth_period -->|"1"| sawtooth_period_ratio
+    core_resistive_time -->|"-1"| sawtooth_period_ratio
+    sawtooth_period_ratio -->|"-0.444"| sawtooth_beta_limit
+    minor_radius -->|"1"| coil_build_tolerance
+    crossover_field_error["normal field error at which coil and plasma break the symmetry equally"]:::input
+    crossover_field_error -->|"0.77"| coil_build_tolerance
     minor_radius -->|"1"| thermal_quench_time
     elongation -->|"1"| current_quench_time
     minor_radius -->|"2"| current_quench_time
@@ -350,6 +367,13 @@ flowchart LR
 | displacement or tilt of a coil | \(\delta x\) | m | \(5.00\cdot10^{-4}\) to \(0.01\) | \(5.00\cdot10^{-4}\) to \(0.01\) | 1 % | metrology |
 | distance of coils and plasma edge | \(d_c\) | m | \(0.3\) to \(3\) | \(0.2\) to \(2\) | 1 % | metrology |
 | edge mode amplitude over B | \(b_\theta/B\) | 1 | - | \(1.00\cdot10^{-6}\) to \(1.00\cdot10^{-4}\) | 5 % | magnetic probes |
+| alpha over thermal pressure at which fishbones start | \((p_\alpha/p)_c\) | 1 | \(0.03\) to \(0.3\) | - | - |  |
+| alpha pressure over the fishbone threshold | \(R_{fb}\) | 1 | \(0.01\) to \(5\) | - | - |  |
+| resistive diffusion time of the region inside q = 1 | \(\tau_{R1}\) | s | \(0.01\) to \(3000\) | - | - |  |
+| sawtooth period over the resistive time inside q = 1 | \(\tau_{st}/\tau_{R1}\) | 1 | \(2.00\cdot10^{-3}\) to \(0.3\) | - | - |  |
+| normalised beta at which a sawtooth crash starts a neoclassical tearing mode | \(\beta_{N,st}\) | 1 | \(1\) to \(5\) | - | 20 % | mode onset at a crash |
+| normal field error at which coil and plasma break the symmetry equally | \(e_\times\) | 1 | - | \(1.00\cdot10^{-5}\) to \(0.01\) | - |  |
+| standard deviation of the coil shape that doubles the symmetry error | \(\sigma_b\) | m | - | \(5.00\cdot10^{-4}\) to \(0.1\) | 1 % | metrology |
 | duration of the fast loss of thermal energy | \(\tau_{TQ}\) | s | \(5.00\cdot10^{-5}\) to \(3.00\cdot10^{-3}\) | - | 20 % | cyclotron emission, soft X-ray |
 | linear decay time of the current | \(\tau_{CQ}\) | s | \(1.00\cdot10^{-3}\) to \(0.2\) | - | 1 % | Rogowski coil, 80 to 20 % of the current |
 | resistivity after the thermal quench | \(\eta_{CQ}\) | ohm m | \(3.00\cdot10^{-6}\) to \(1.00\cdot10^{-3}\) | - | factor 2 | voltage and current |
@@ -441,6 +465,14 @@ flowchart LR
 | regression of the suppression threshold (tokamak) | \(\delta_e\propto \frac{\,{\beta_N}^{0.77}}{\,{n}^{0.22}\,{B}^{1.19}\,{l_i}^{0.77}}\) | correlation | empirical, [Logan 2025](https://doi.org/10.1088/1741-4326/ade0cf) against | factor 2 | pedestal density, no size exponent because the data do not constrain it | experiment: explained variance 20 % |
 | resonant field of a misplaced coil | \(\delta B_{vac}/B= \frac{0.1\,\delta x}{\,d_c}\) | causal | assumed, common knowledge | factor 10 | one coil out of about ten, low mode numbers | nothing: Biot-Savart calculation with measured coil positions replaces it |
 | edge modes of LHD against Lundquist number (stellarator) | \(b_\theta/B\propto \frac{1}{\,{S}^{0.71}}\) | correlation | empirical, [Sakakibara 2008](https://doi.org/10.1088/0741-3335/50/12/124014) | factor 2 | \(S\) \(1.00\cdot10^{5}\) to \(1.00\cdot10^{7}\), beta 2.5 to 3 %, envelope of the amplitudes | theory: nonlinear saturation |
+| calculated for ITER at 15 MA (tokamak) | \((p_\alpha/p)_c= 0.084\) | causal | simulated, [Brochard 2020](https://doi.org/10.1088/1741-4326/ab9255), [Brochard 2024](https://doi.org/10.1103/PhysRevLett.132.075101) | factor 2 | geometric mean of 6 and 10 % of the total beta at a central safety factor of 0.95 and 0.9, converted to the thermal pressure | inputs: central safety factor and radius of q = 1 |
+| resonance with the precession of trapped fast ions (tokamak) | \((p_\alpha/p)_c\propto \frac{\,q_c\,E_b}{\,Z_b\,B\,\epsilon\,R\,v_A\,\beta_0}\) | causal | derived, [Wu 1994](https://doi.org/10.1063/1.870485) | factor 10 | internal kink at marginal ideal stability, deeply trapped ions of one energy. beta_h,c = omega_d/(pi omega_A) at omega = omega_d/2 | theory: elongation, drift reversal, thermal ion drift and isotropic alpha particles change the number |
+| alpha pressure over the threshold (tokamak) | \(R_{fb}= \frac{\,p_\alpha/p}{\,(p_\alpha/p)_c}\) | definition | definition | exact | above 1 the mode grows | nothing: definition |
+| resistive diffusion time (tokamak) | \(\tau_{R1}= \frac{\,\mu_0\,{r_i}^{2}}{\,\eta}\) | definition | definition | exact | uniform resistivity | nothing: definition |
+| long sawteeth with alpha particles (tokamak) | \(\tau_{st}= 0.036\,\tau_{R1}\) | correlation | simulated, [Chapman 2013](https://doi.org/10.1088/0029-5515/53/6/066001), [Campbell 1988](https://doi.org/10.1103/PhysRevLett.60.2148) | factor 10 | 40 s in ITER, predictions from 20 to 200 s | theory: free constants of the trigger model change the period by a factor of 5 |
+| definition (tokamak) | \(\tau_{st}/\tau_{R1}= \frac{\,\tau_{st}}{\,\tau_{R1}}\) | definition | definition | exact |  | nothing: definition |
+| long sawteeth start tearing modes at lower beta (tokamak) | \(\beta_{N,st}= \frac{0.525}{\,{\tau_{st}/\tau_{R1}}^{0.444}}\) | correlation | empirical, [Chapman 2013](https://doi.org/10.1088/0029-5515/53/6/066001) | 20 % | \(\tau_{st}/\tau_{R1}\) \(0.018\) to \(0.063\), ITER shape, power just above the H-mode threshold. Own line through two values of the published regression | experiment: shape, rotation and fast ions differ between the devices |
+| regression of filament coils of 6182 configurations (stellarator) | \(\sigma_b= 4.29\,a\,{e_\times}^{0.77}\) | correlation | simulated, [Gil 2026](https://doi.org/10.48550/arXiv.2612.20126) | factor 2 | vacuum field, coils at the scale of ARIES-CS with a = 1.7 m, geometric scaling with the size | theory: vacuum, one family of coil errors. experiment: no built device tests the law. **Disagreement:** explained variance 0.92 for quasi-axisymmetric, 0.84 for quasi-helical and 0.65 for quasi-isodynamic plasmas |
 | fast thermal quench, short end (tokamak) | \(\tau_{TQ}= 8.80\cdot10^{-5}\,a\) | causal | empirical, [Sweeney 2020](https://doi.org/10.1017/S0022377820001129), [Strauss 2021](https://doi.org/10.1063/5.0052795) against | factor 10 | lower end of the data, exponent approximate | experiment: definition of start and end, theory: several mechanisms. **Disagreement:** Alcator C-Mod lies far above, which allows 0.05 to 1 ms for one design |
 | lower bound of the current quench (tokamak) | \(\tau_{CQ}= 5.25\cdot10^{-3}\,\kappa\,{a}^{2}\) | constraint | empirical, [Eidietis 2015](https://doi.org/10.1088/0029-5515/55/6/063030), [Eidietis 2015](https://doi.org/10.1088/0029-5515/55/6/063030) against | 20 % | bound, not a mean. Aspect ratio above 2.5, area pi k a^2, linear decay from 80 to 20 % | experiment: radiating impurities differ, theory: temperature after the quench. **Disagreement:** spherical tokamaks fall below 0.6 ms m^-2, Alcator C-Mod stays above 2.5 ms m^-2 |
 | decay of an inductance over a resistance (tokamak) | \(\tau_{CQ}= \frac{0.5\,\mu_0\,\kappa\,{a}^{2}}{\,\eta_{CQ}}\) | causal | derived, common knowledge | factor 2 | inductance factor 1, coupling to the wall neglected | inputs: temperature after the quench from radiation, resistivity with exponent -3/2 in it |

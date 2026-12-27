@@ -75,7 +75,7 @@
 &quantity name = 'turbulence_parameter', label = 'collisionality of interchange turbulence at the separatrix', symbol = '\alpha_t', unit = '1',
     tokamak = 0.05, 1.4, measured = 'C', how = 'Thomson scattering' /
 &quantity name = 'power_width', label = 'decay length of the parallel heat flux at the outer midplane', symbol = '\lambda_q', unit = 'mm',
-    tokamak = 0.3, 8, measured = 'C', how = 'infrared thermography of the target' /
+    tokamak = 0.3, 8, stellarator = 5, 20, measured = 'C', how = 'infrared thermography of the target, probes' /
 &quantity name = 'integral_power_width', label = 'integral heat width mapped to the midplane', symbol = '\lambda_{int}', unit = 'mm',
     tokamak = 0.6, 15, measured = 'C', how = 'infrared thermography' /
 &quantity name = 'spreading_width', label = 'spreading of the heat flux in the divertor mapped to the midplane', symbol = 'S', unit = 'mm',
@@ -921,6 +921,50 @@
     devices = 'DIII-D', design = 'none', errors = 'none', test = 'comparison', independent = T,
     text = 'scattering by whistler waves excited by the runaway electrons raises threshold and growth rate towards the measured values of DIII-D' /
 
+! Stellarator divertors
+&quantity name = 'wetted_area', label = 'divertor power over peak heat flux, all targets', symbol = 'A_w', unit = 'm^2', tokamak = 0.3, 5, stellarator = 0.3, 10,
+    measured = 'C', how = 'infrared thermography' /
+&quantity name = 'strike_line_width', label = 'width of the heat flux on the target', symbol = 'w_t', unit = 'mm', stellarator = 5, 100, measured = 'C',
+    how = 'infrared thermography' /
+&relation name = 'ed_wetted_area_w7x', target = 'wetted_area', label = 'island divertor of W7-X', kind = 'power', source = 'separatrix_power', exponent = 0.44,
+    coefficient = 0.7, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'stellarator', range_of = 'separatrix_power',
+    range_lo = 1, range_hi = 4, valid = 'helium plasmas, standard configuration, attached. No dependence on density and radiated fraction. No size scaling',
+    model = 'EMP', codes = 'EMC3-EIRENE', limit = 'theory: transport across the island unknown. experiment: one device', shared = 'power_width',
+    contradiction = 'models of the width with conduction give an exponent near 1/8', default = T /
+&claim supports = 'ed_wetted_area_w7x', stance = 'supports', reference = '10.1088/1741-4326/ab937a', read = 'F', kind = 'experiment', devices = 'W7-X',
+    points = 60, design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.25,
+    text = 'exponent 0.44 +- 0.03, R2 = 0.64, area from 0.6 to 1.5 m^2 at 1 to 4 MW. Coefficient taken from the middle of this range. Up to 1.7 m^2 in hydrogen' /
+&relation name = 'ed_target_flux_stellarator', target = 'target_heat_flux', label = 'power over wetted area', kind = 'power',
+    source = 'separatrix_power', 'sol_transmitted_fraction', 'wetted_area', exponent = 1, 1, -1, coefficient = 1, dimensional = T, link = 'definition',
+    evidence = 'derived', accuracy = 'C', configuration = 'stellarator', valid = 'peak value with equal load on all divertor modules', model = 'EDGE',
+    limit = 'inputs: load differs between modules because of error fields', shared = 'power_width', default = T /
+&claim supports = 'ed_target_flux_stellarator', stance = 'supports', reference = '10.1088/1741-4326/ab937a', read = 'F', kind = 'experiment', devices = 'W7-X',
+    design = 'none', errors = 'none', test = 'none', independent = F, deviation = 0, text = 'definition of the wetted area by the peak heat flux of each divertor' /
+&relation name = 'ed_width_w7x', target = 'power_width', label = 'probes at the outer midplane of W7-X', kind = 'power', coefficient = 11.5,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'stellarator',
+    valid = 'attached, connection length 100 to 400 m', model = 'EMP', codes = 'EMC3-EIRENE',
+    limit = 'experiment: one device, no published exponents', shared = 'power_width', default = T /
+&claim supports = 'ed_width_w7x', stance = 'supports', reference = '10.1088/1741-4326/ab280f', read = 'F', kind = 'experiment', devices = 'W7-X',
+    design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 1.25,
+    text = '9 to 14 mm, three times the 3.8 mm of the tokamak regression at the poloidal field of 0.22 T' /
+&relation name = 'ed_strike_width_lhd', target = 'strike_line_width', label = 'helical divertor of LHD', kind = 'power', coefficient = 10, link = 'correlation',
+    evidence = 'empirical', accuracy = 'D', configuration = 'stellarator',
+    valid = '10 MW of beams, 5 to 10 MW m^-2 on the strike line. A channel of 30 mm next to it takes about 1 MW m^-2', model = 'EMP',
+    limit = 'experiment: one plasma, no scan', shared = 'power_width', default = T /
+&claim supports = 'ed_strike_width_lhd', stance = 'supports', reference = '10.1016/j.fusengdes.2021.112235', read = 'F', kind = 'experiment', devices = 'LHD',
+    points = 1, design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'thermography with a finite element model of the target' /
+
+! Negative triangularity
+&quantity name = 'elm_free_triangularity', label = 'negative triangularity beyond which no edge localised modes occur', symbol = '-\delta_c', unit = '1',
+    tokamak = 0.05, 0.4, measured = 'C', how = 'equilibrium reconstruction' /
+&relation name = 'ed_elm_free_triangularity', target = 'elm_free_triangularity', label = 'second stability closed at the edge', kind = 'power', coefficient = 0.15,
+    link = 'causal', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'mean triangularity below -0.15 at any heating power in DIII-D',
+    model = 'MHD', codes = 'BALOO, ELITE', limit = 'experiment: one device, shape and shear of a reactor differ', shared = 'pedestal', default = T /
+&claim supports = 'ed_elm_free_triangularity', stance = 'supports', reference = '10.1088/1361-6587/ad6a83', read = 'F', kind = 'database', devices = 'DIII-D',
+    design = 'intervention', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'no plasma beyond -0.15 reaches the H-mode with edge localised modes, even far above the threshold power. Ballooning stability explains the value' /
+
 ! Models
 &model name = 'EDGE', label = 'fluid models of the scrape-off layer', topic = 'transport codes with fitted cross-field coefficients',
     limit = 'theory: no predictive law for the cross-field transport',
@@ -1126,3 +1170,8 @@
     title = 'Pedestal structure, stability and scalings in JET-ILW: the EUROfusion JET-ILW pedestal database' /
 &reference doi = '10.1088/1741-4326/aa7efb', short = 'Chang 2017',
     title = 'Gyrokinetic projection of the divertor heat-flux width from present tokamaks to ITER' /
+&reference doi = '10.1088/1741-4326/ab937a', short = 'Niemann 2020', title = 'Large wetted areas of divertor power loads at Wendelstein 7-X' /
+&reference doi = '10.1088/1741-4326/ab280f', short = 'Sunn Pedersen 2019', title = 'First divertor physics studies in Wendelstein 7-X' /
+&reference doi = '10.1016/j.fusengdes.2021.112235', short = 'Hayashi 2021',
+    title = 'Divertor heat load distribution measurements with infrared thermography in the LHD helical divertor' /
+&reference doi = '10.1088/1361-6587/ad6a83', short = 'Nelson 2024', title = 'Characterization of the ELM-free negative triangularity edge on DIII-D' /
