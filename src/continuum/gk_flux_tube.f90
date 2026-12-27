@@ -1,5 +1,5 @@
 !> Linear electrostatic gyrokinetics of one flux tube with kinetic ions and
-!! Boltzmann or kinetic electrons, the GK1 rung of docs/gyrokinetics.md, as an initial
+!! Boltzmann electrons, the GK1 rung of docs/gyrokinetics.md, as an initial
 !! value problem along the field-line coordinate z. Units v_ti = rho_i = 1.
 !! With F_M = exp(-v^2/2 - mu B)/(2 pi)^(3/2), h = F_M H and g = F_M G the
 !! gyrokinetic equation divided by F_M reads
@@ -29,12 +29,6 @@
 !! The field term has rank nz, so (A - sigma)^(-1) follows from the band LU
 !! of L - sigma and the nz x nz capacitance matrix C = 1 + P (L - sigma)^(-1) U
 !! (Woodbury). The band entries are probed from L itself.
-!! With trapped > 0 gk_tube_eigen and gk_tube_root add the response H_e of the
-!! electrons (milca_gk_electrons), G_e = H_e + tau_ie phi,
-!!   dG_e/dt = -v_par gradpar dH_e/dz - i omega_de H_e - i omega_Te phi + C H_e, (4)
-!! along closed orbits in the wells and open ones of the passing electrons.
-!! (2) gains -int H_e F_M on the right, so that (3) keeps its form with a
-!! small band matrix per orbit and energy.
 module milca_gk_flux_tube
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
@@ -42,13 +36,12 @@ module milca_gk_flux_tube
     use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, EIGEN_OK, EIGEN_NEAREST, &
         eigen_complex_operator_dp_t, eigen_complex_solve_dp_t
     use fortnum_ode_rkc, only: rkc_scheme_t, rkc_scheme, rkc_complex_rhs_t, rkc_step
-    use milca_gk_electrons, only: gk_electrons_t, upwind_weights
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply, &
         dougherty_fv_apply
     implicit none
     private
-    public :: gk_tube_t, gk_tube_frequency, gk_tube_eigen, gk_tube_root, hermite_functions, &
-        hermite_function_derivative
+    public :: gk_tube_t, gk_tube_frequency, gk_tube_eigen, hermite_functions, hermite_function_derivative, &
+        upwind_weights
     real(dp), parameter :: pi = 4*atan(1.0_dp)
 
     !> Coefficients on the uniform z grid z(1:nz) (periodic: z(nz) + dz is z(1)).
@@ -68,10 +61,6 @@ module milca_gk_flux_tube
         !> rest over dt by RK4, collisions over dt/2; 0: RK4 of everything
         integer :: rkc_stages = 0
         real(dp) :: rkc_damping = 2.0_dp/13
-        !> Trapped and passing pitch cells and energies of the electrons, 0: Boltzmann electrons.
-        !> Counts in gk_tube_eigen and gk_tube_root. mass: m_i/m_e, omega_te like omega_t, nu_e the collision frequency at v = v_te
-        integer :: trapped = 0, passing = 0, energies = 8
-        real(dp) :: mass = 3672, omega_te = 0, nu_e = 0, zeff = 1
     end type
 
     !> Velocity nodes and the coefficients of (1)-(2) at every node and z.
@@ -95,8 +84,6 @@ module milca_gk_flux_tube
         integer :: bw = 0
         complex(dp), allocatable :: ab(:, :, :), cap(:, :)
         integer, allocatable :: ipiv(:, :), cpiv(:)
-        type(gk_electrons_t) :: t
-        integer :: ions = 0, size = 0 !! of the state of the ions and of the whole one
     end type
 
     type, extends(eigen_complex_operator_dp_t) :: tube_apply_t
@@ -219,24 +206,21 @@ contains
     !> Status 1: invalid input or nu > 0 (the Dougherty operator couples the mu
     !> nodes, so L is not banded per mu); 3: the band LU fails its check;
     !> 4: Krylov-Schur did not converge.
-    subroutine gk_tube_eigen(p, nv, nmu, omega_s, omega, phi, status, residual, flux)
+    subroutine gk_tube_eigen(p, nv, nmu, omega_s, omega, phi, status, residual)
         type(gk_tube_t), intent(in) :: p
         integer, intent(in) :: nv, nmu
         complex(dp), intent(in) :: omega_s
         complex(dp), intent(out) :: omega(:), phi(:, :)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: residual(:)
-        !> Particle flux of ions and electrons, heat flux of ions and electrons in n T_i, along
-        !> grad x per k_y and per surface average of |phi|^2
-        real(dp), intent(out), optional :: flux(:, :)
         type(tube_shift_t), target :: s
         type(tube_apply_t) :: ap
         type(tube_solve_t) :: sv
         type(eigen_options_t) :: options
         type(eigen_stats_t) :: stats
-        complex(dp), allocatable :: start(:, :, :), first(:), vec(:, :), lam(:)
+        complex(dp), allocatable :: start(:, :, :), vec(:, :), lam(:)
         real(dp), allocatable :: res(:)
-        integer :: nz, nev, a, c, k, info, im, ng
+        integer :: nz, nev, a, c, k, info, im
         status = 1
         omega = 0; phi = 0
         nz = size(p%z); nev = size(omega)
@@ -265,14 +249,11 @@ contains
             end do
         end if
         ap%s => s; sv%s => s
-        ng = nv*nmu*nz
-        allocate (first(s%size), source=(0.5_dp, 0.2_dp))
-        first(:ng) = reshape(start, [ng])
         options%which = EIGEN_NEAREST
         options%max_basis = max(24, 3*nev)
         options%max_restarts = 200
-        allocate (vec(size(first), nev), lam(nev), res(nev))
-        call krylov_schur(ap, first, lam, vec, res, 1.0e-10_dp, options, &
+        allocate (vec(nv*nmu*nz, nev), lam(nev), res(nev))
+        call krylov_schur(ap, reshape(start, [nv*nmu*nz]), lam, vec, res, 1.0e-10_dp, options, &
             info, stats, solve_shift=sv, sigma=s%sigma)
         if (present(residual)) residual = res(:min(nev, size(residual)))
         if (info /= EIGEN_OK) then
@@ -281,64 +262,13 @@ contains
         end if
         omega = (0, 1)*lam
         do k = 1, nev
-            call shift_field(s, vec(:, k), phi(:, k))
-            if (present(flux)) call shift_flux(s, vec(:, k), phi(:, k), flux(:, k))
+            do c = 1, nz
+                phi(c, k) = tube_field(s%o, vec(:, k), c)
+            end do
             phi(:, k) = phi(:, k)/phi(maxloc(abs(phi(:, k)), 1), k)
         end do
         status = 0
     end subroutine gk_tube_eigen
-
-    !> One eigenvalue from the start omega by Newton's method on C(sigma) phi = 0, sigma = -i omega,
-    !> the nz x nz matrix of (3): with C' = P (L - sigma)^(-2) U
-    !>   psi = C^(-1) C' phi,  sigma <- sigma - (phi^* phi)/(phi^* psi),  phi <- psi.           (5)
-    !> phi on input is the start, 0 for a pulse. steps: iterations. Status 1: invalid input;
-    !> 3: factorisation; 4: no convergence to |d omega| < tolerance |omega|. flux as in gk_tube_eigen.
-    subroutine gk_tube_root(p, nv, nmu, tolerance, omega, phi, status, flux, steps)
-        type(gk_tube_t), intent(in) :: p
-        integer, intent(in) :: nv, nmu
-        real(dp), intent(in) :: tolerance
-        complex(dp), intent(inout) :: omega, phi(:)
-        integer, intent(out) :: status
-        real(dp), intent(out), optional :: flux(4)
-        integer, intent(out), optional :: steps
-        integer, parameter :: most = 25
-        type(tube_shift_t) :: s
-        complex(dp), allocatable :: g(:), psi(:)
-        complex(dp) :: change
-        integer :: nz, it, info
-        status = 1
-        nz = size(p%z)
-        if (nz < 8 .or. nv < 2 .or. nmu < 1 .or. p%nu > 0 .or. size(phi) /= nz) return
-        if (all(phi == 0)) phi = exp(-(p%z/(0.1_dp*(p%z(nz) - p%z(1))))**2)
-        s%p = p
-        call tube_setup(p, nv, nmu, s%o)
-        do it = 1, most
-            if (present(steps)) steps = it
-            s%sigma = -(0, 1)*omega
-            call shift_factor(s, status)
-            if (status /= 0) return
-            if (.not. allocated(g)) allocate (g(s%size), psi(nz))
-            phi = phi/sqrt(sum(abs(phi)**2))
-            call field_image(s, phi, g)
-            call band_solve(s, g)
-            call band_solve(s, g)
-            call shift_field(s, g, psi)
-            call fortnum_zgetrs('N', nz, 1, s%cap, nz, s%cpiv, psi, nz, info)
-            change = -1/dot_product(phi, psi)
-            phi = psi
-            omega = omega + (0, 1)*change
-            if (abs(change) < tolerance*abs(omega)) exit
-        end do
-        status = merge(0, 4, it <= most)
-        if (status == 0 .and. present(flux)) then
-            ! g = -(L - sigma)^(-1) U phi of the eigenvector
-            call field_image(s, phi, g)
-            call band_solve(s, g)
-            g = -g
-            call shift_flux(s, g, phi, flux)
-        end if
-        phi = phi/phi(maxloc(abs(phi), 1))
-    end subroutine gk_tube_root
 
     !> Velocity nodes and coefficients of p on nv Hermite and nmu mu nodes, or
     !> on nv x nmu finite volumes.
@@ -513,6 +443,18 @@ contains
         d = d/dz
     end function upwind_dz
 
+    !> dz d/dz of the third-order upwind difference for speed sv, as weights
+    !> of the points at offsets -2 .. 2.
+    pure function upwind_weights(sv) result(w)
+        real(dp), intent(in) :: sv
+        real(dp) :: w(-2:2)
+        if (sv > 0) then
+            w = [1, -6, 3, 2, 0]/6.0_dp
+        else
+            w = [0, -2, -3, 6, -1]/6.0_dp
+        end if
+    end function upwind_weights
+
     !> Band LU of L - sigma for every mu node (index a + nv (c - 1), half
     !> bandwidth 2 nv from the upwind stencil, all of it when periodic) and LU of
     !> the capacitance matrix C of (3); status 3 if a factor fails or the band
@@ -520,7 +462,7 @@ contains
     subroutine shift_factor(s, status)
         type(tube_shift_t), intent(inout) :: s
         integer, intent(out) :: status
-        complex(dp), allocatable :: x(:, :, :), y(:, :, :), u(:, :, :), column(:)
+        complex(dp), allocatable :: x(:, :, :), y(:, :, :), u(:, :, :)
         complex(dp) :: e(s%o%nz)
         real(dp) :: scale
         integer :: nv, nmu, nz, nb, bw, ncol, k, a, c, i, j, b, info, fails
@@ -528,8 +470,7 @@ contains
         nv = s%o%nv; nmu = s%o%nmu; nz = s%o%nz; nb = nv*nz
         bw = merge(nb - 1, min(2*nv, nb - 1), s%p%periodic)
         s%bw = bw
-        if (.not. allocated(s%ab)) &
-            allocate (s%ab(3*bw + 1, nb, nmu), s%ipiv(nb, nmu), s%cap(nz, nz), s%cpiv(nz))
+        allocate (s%ab(3*bw + 1, nb, nmu), s%ipiv(nb, nmu), s%cap(nz, nz), s%cpiv(nz))
         allocate (x(nv, nmu, nz), y(nv, nmu, nz))
         ! Columns more than 2 bw apart share one probe of L.
         ncol = min(2*bw + 1, nb)
@@ -556,8 +497,6 @@ contains
         end do
         !$omp end parallel do
         if (fails > 0) return
-        call factor_electrons(s, info)
-        if (info /= 0) return
         ! The probe assumes the band: check (L - sigma) M^(-1) x = x.
         do c = 1, nz
             do b = 1, nmu
@@ -568,7 +507,7 @@ contains
             end do
         end do
         y = x
-        call ion_solve(s, y)
+        call band_solve(s, y)
         allocate (u(nv, nmu, nz))
         call tube_stream(s%p, s%o, y, e, u, ALL_TERMS)
         scale = sqrt(sum(abs(u)**2)) + abs(s%sigma)*sqrt(sum(abs(y)**2))
@@ -576,16 +515,16 @@ contains
         if (.not. sqrt(sum(abs(u)**2)) <= 1.0e-10_dp*scale) return
         ! C = 1 + P M^(-1) U, one column per z point.
         fails = 0
-        !$omp parallel do schedule(dynamic) private(e, column) reduction(+:fails)
+        !$omp parallel do schedule(dynamic) private(e, u, c) reduction(+:fails)
         do k = 1, nz
-            allocate (column(s%size))
             e = 0
             e(k) = 1
-            call field_image(s, e, column)
-            call band_solve(s, column)
-            call shift_field(s, column, s%cap(:, k))
+            call field_image(s, e, u)
+            call band_solve(s, u)
+            do c = 1, nz
+                s%cap(c, k) = tube_field(s%o, u, c)
+            end do
             s%cap(k, k) = s%cap(k, k) + 1
-            deallocate (column)
         end do
         !$omp end parallel do
         call fortnum_zgetrf(nz, nz, s%cap, nz, s%cpiv, info)
@@ -593,87 +532,22 @@ contains
         status = 0
     end subroutine shift_factor
 
-    !> Electrons of L - sigma, whose part of tau_ie phi enters den of (2).
-    subroutine factor_electrons(s, info)
-        type(tube_shift_t), intent(inout) :: s
-        integer, intent(out) :: info
-        info = 0
-        s%ions = s%o%nv*s%o%nmu*s%o%nz
-        s%size = s%ions
-        if (s%p%trapped < 1) return
-        associate (p => s%p, t => s%t)
-            if (t%states == 0) then
-                call t%setup(p%bmag, p%cv, p%gb, p%tau_ie, sqrt(p%mass/p%tau_ie)*p%gradpar/s%o%dz, &
-                    p%nu_e, p%zeff, p%trapped, p%passing, p%energies)
-                s%o%den = s%o%den - p%tau_ie*sum(t%share(:, :t%cells), 2)
-            end if
-            s%size = s%ions + t%states*t%ne
-            call t%factor(s%sigma, info)
-        end associate
-    end subroutine factor_electrons
-
-    !> phi = P g from quasineutrality (2).
-    subroutine shift_field(s, g, phi)
-        type(tube_shift_t), intent(in) :: s
-        complex(dp), intent(in) :: g(:)
-        complex(dp), intent(out) :: phi(s%o%nz)
-        complex(dp) :: electrons(s%o%nz)
-        integer :: c
-        do c = 1, s%o%nz
-            phi(c) = tube_field(s%o, g, c)
-        end do
-        if (s%p%trapped < 1) return
-        call s%t%moment(g(s%ions + 1:), 0*s%t%energy + 1, electrons)
-        phi = phi - electrons/s%o%den
-    end subroutine shift_field
-
-    !> d = L h + D phi of (3), ions and electrons, for h and phi given independently.
-    subroutine shift_stream(s, h, phi, d)
-        type(tube_shift_t), intent(in) :: s
-        complex(dp), intent(in) :: h(:), phi(s%o%nz)
-        complex(dp), intent(out) :: d(:)
-        call tube_stream(s%p, s%o, h, phi, d, ALL_TERMS)
-        if (s%p%trapped > 0) call s%t%stream(h(s%ions + 1:), phi, s%p%omega_n, s%p%omega_te, &
-            d(s%ions + 1:))
-    end subroutine shift_stream
-
-    !> h = g + S phi, h = H sqrt(F_M) of the ions and H_e of the electrons.
-    subroutine shift_response(s, g, phi, h)
-        type(tube_shift_t), intent(in) :: s
-        complex(dp), intent(in) :: g(:), phi(s%o%nz)
-        complex(dp), intent(out) :: h(:)
-        integer :: c, n, e, k, z, at
-        n = s%o%nv*s%o%nmu
-        do c = 1, s%o%nz
-            h(n*(c - 1) + 1:n*c) = g(n*(c - 1) + 1:n*c) &
-                + reshape(s%o%j0(:, :, c)*s%o%sf(:, :, c), [n])*phi(c)
-        end do
-        if (s%p%trapped < 1) return
-        at = s%ions
-        do e = 1, s%t%ne
-            do k = 1, s%t%cells
-                do z = s%t%first(k), s%t%last(k)
-                    h(at + 1:at + 2) = g(at + 1:at + 2) - s%p%tau_ie*phi(z)
-                    at = at + 2
-                end do
-            end do
-        end do
-    end subroutine shift_response
-
     !> u = U phi = L S phi + D phi of (3).
     subroutine field_image(s, phi, u)
         type(tube_shift_t), intent(in) :: s
         complex(dp), intent(in) :: phi(s%o%nz)
-        complex(dp), intent(out) :: u(:)
-        complex(dp), allocatable :: h(:), zero(:)
-        allocate (zero(size(u)), source=(0.0_dp, 0.0_dp))
-        allocate (h, mold=zero)
-        call shift_response(s, zero, phi, h)
-        call shift_stream(s, h, phi, u)
+        complex(dp), intent(out) :: u(s%o%nv, s%o%nmu, s%o%nz)
+        complex(dp), allocatable :: h(:, :, :)
+        integer :: c
+        allocate (h(s%o%nv, s%o%nmu, s%o%nz))
+        do c = 1, s%o%nz
+            h(:, :, c) = s%o%j0(:, :, c)*s%o%sf(:, :, c)*phi(c)
+        end do
+        call tube_stream(s%p, s%o, h, phi, u, ALL_TERMS)
     end subroutine field_image
 
-    !> x = (L - sigma)^(-1) x of the ions from the band factors, mu node by mu node.
-    subroutine ion_solve(s, x)
+    !> x = (L - sigma)^(-1) x from the band factors, mu node by mu node.
+    subroutine band_solve(s, x)
         type(tube_shift_t), intent(in) :: s
         complex(dp), intent(inout) :: x(s%o%nv, s%o%nmu, s%o%nz)
         complex(dp) :: r(s%o%nv, s%o%nz)
@@ -686,54 +560,13 @@ contains
             x(:, b, :) = r
         end do
         !$omp end parallel do
-    end subroutine ion_solve
-
-    !> x = (L - sigma)^(-1) x, ions and electrons.
-    subroutine band_solve(s, x)
-        type(tube_shift_t), intent(in) :: s
-        complex(dp), intent(inout) :: x(:)
-        call ion_solve(s, x)
-        if (s%p%trapped > 0) call s%t%solve(x(s%ions + 1:))
     end subroutine band_solve
-
-    !> Fluxes k_y Im(phi^* moment of H) over k_y <|phi|^2>, moments with J_0 of the ions.
-    subroutine shift_flux(s, g, phi, flux)
-        type(tube_shift_t), intent(in) :: s
-        complex(dp), intent(in) :: g(:), phi(s%o%nz)
-        real(dp), intent(out) :: flux(4)
-        complex(dp) :: h(size(g)), moment(s%o%nz, 4), x(s%o%nv, s%o%nmu)
-        real(dp) :: energy(s%o%nv, s%o%nmu)
-        integer :: c, b, n
-        call shift_response(s, g, phi, h)
-        moment = 0
-        n = s%o%nv*s%o%nmu
-        do c = 1, s%o%nz
-            x = s%o%w(:, :, c)*s%o%j0(:, :, c)*reshape(h(n*(c - 1) + 1:n*c), [s%o%nv, s%o%nmu])
-            do b = 1, s%o%nmu
-                energy(:, b) = s%o%v**2/2 + s%o%mu(b)*s%p%bmag(c)
-            end do
-            moment(c, 1) = sum(x)
-            moment(c, 3) = sum(energy*x)
-        end do
-        if (s%p%trapped > 0) then
-            call s%t%moment(h(s%ions + 1:), 0*s%t%energy + 1, moment(:, 2))
-            call s%t%moment(h(s%ions + 1:), s%t%energy/s%p%tau_ie, moment(:, 4))
-        end if
-        do c = 1, 4
-            flux(c) = sum(aimag(conjg(phi)*moment(:, c))/s%p%bmag)/sum(abs(phi)**2/s%p%bmag)
-        end do
-    end subroutine shift_flux
 
     subroutine tube_apply(self, x, y)
         class(tube_apply_t), intent(inout) :: self
         complex(dp), intent(in) :: x(:)
         complex(dp), intent(out) :: y(:)
-        complex(dp) :: phi(self%s%o%nz)
-        complex(dp), allocatable :: h(:)
-        allocate (h, mold=x)
-        call shift_field(self%s, x, phi)
-        call shift_response(self%s, x, phi, h)
-        call shift_stream(self%s, h, phi, y)
+        call tube_rhs(self%s%p, self%s%o, x, y, ALL_TERMS)
     end subroutine tube_apply
 
     !> y = (A - sigma)^(-1) x by Woodbury: y = z - M^(-1) U C^(-1) P z,
@@ -745,9 +578,12 @@ contains
         integer, intent(out) :: info
         complex(dp), allocatable :: u(:)
         complex(dp) :: phi(self%s%o%nz)
+        integer :: c
         y = x
         call band_solve(self%s, y)
-        call shift_field(self%s, y, phi)
+        do c = 1, self%s%o%nz
+            phi(c) = tube_field(self%s%o, y, c)
+        end do
         call fortnum_zgetrs('N', self%s%o%nz, 1, self%s%cap, self%s%o%nz, self%s%cpiv, phi, &
             self%s%o%nz, info)
         if (info /= 0) return
