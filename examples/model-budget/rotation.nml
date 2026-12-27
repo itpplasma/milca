@@ -1,0 +1,16 @@
+! Rotation braked by a non-axisymmetric field. Collisional 1/nu regime with the torque proportional
+! to the radial electric field: torque ~ b^2 T^(5/2) E_r. The plasma pressure is half its ideal limit,
+! so the amplification 1/(1 - beta/beta_max) of the field has the exponent 1. Injected torque =
+! momentum/confinement time + braking torque, both of equal size.
+&budget title = 'Rotation braked by a non-axisymmetric field', target = 'rotation' /
+&node name = 'coil', label = 'field of the coils', input = T, accuracy = 'A', measured = 'A' /
+&node name = 'pressure', label = 'pressure', input = T, accuracy = 'C', measured = 'B' /
+&node name = 'temperature', label = 'ion temperature', input = T, accuracy = 'C', measured = 'B' /
+&node name = 'field', label = 'field in the plasma', accuracy = 'C',
+      source = 'coil', 'pressure', exponent = 1, 1 /
+&node name = 'torque', label = 'braking torque', accuracy = 'D', measured = 'C',
+      source = 'field', 'temperature', 'er', exponent = 2, 2.5, 1 /
+&node name = 'momentum', label = 'momentum confinement', accuracy = 'D', fitted = 'C' /
+&node name = 'rotation', label = 'rotation', accuracy = 'A', measured = 'B',
+      source = 'momentum', 'torque', exponent = 1, -1 /
+&node name = 'er', label = 'radial electric field', accuracy = 'C', measured = 'C', source = 'rotation', exponent = 1 /

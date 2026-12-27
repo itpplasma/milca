@@ -1,0 +1,18 @@
+! Core temperature of a stellarator with fixed heating: T ~ P/(n chi). Turbulence carries 90 % of the heat
+! (gas-fuelled W7-X discharges, 10.1088/1741-4326/ab7867). Turbulent diffusivity ~ T^(3/2) (gyro-Bohm), neoclassical ~ T^(7/2)/n
+! (1/nu regime). Heat diffusivities of other experiments scatter by a factor of about 2.
+&budget title = 'Temperature with anomalous transport', target = 'temperature' /
+&node name = 'heating', label = 'heating power', input = T, accuracy = 'B', measured = 'B' /
+&node name = 'density', label = 'density', input = T, accuracy = 'C', measured = 'B' /
+&node name = 'turbulent', label = 'turbulent diffusivity', accuracy = '?', model = 'typical diffusivity', typical = 'D', fitted = 'C',
+      source = 'temperature', exponent = 1.5 /
+&node name = 'neoclassical', label = 'neoclassical diffusivity', accuracy = 'D', model = '1/nu formula', cost = 0.01,
+      source = 'temperature', 'density', exponent = 3.5, -1 /
+&node name = 'total', label = 'heat diffusivity', accuracy = 'A',
+      source = 'turbulent', 'neoclassical', exponent = 0.9, 0.1 /
+&node name = 'temperature', label = 'temperature', accuracy = 'A', measured = 'B',
+      source = 'heating', 'density', 'total', exponent = 1, -1, -1 /
+&option name = 'turbulent', model = 'quasilinear flux', accuracy = 'D', typical = 'D', cost = 1 /
+&option name = 'turbulent', model = 'regression with gyro-Bohm constraint', accuracy = 'D', cost = 0.01 /
+&option name = 'turbulent', model = 'nonlinear gyrokinetics', accuracy = 'C', typical = 'D', cost = 1e6 /
+&option name = 'neoclassical', model = 'drift kinetics', accuracy = 'C', cost = 100 /

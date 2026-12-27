@@ -1,0 +1,10 @@
+! Tokamak at Q = 10, alpha particles give 2/3 of the heating. Energy confinement
+! time ~ n^0.41 P^-0.69 (IPB98(y,2)), stored energy W = tau P, fusion power ~ W^2 between 10 and 20 keV.
+&budget title = 'Fusion power of a tokamak at Q = 10', target = 'fusion' /
+&node name = 'density', label = 'density', input = T, accuracy = 'B', measured = 'B' /
+&node name = 'heating', label = 'external heating', input = T, accuracy = 'B', measured = 'B' /
+&node name = 'scaling', label = 'confinement scaling', accuracy = 'C', fitted = 'B' /
+&node name = 'power', label = 'heating power', accuracy = 'A', source = 'heating', 'fusion', exponent = 0.33, 0.67 /
+&node name = 'energy', label = 'stored energy', accuracy = 'A', measured = 'B',
+      source = 'scaling', 'density', 'power', exponent = 1, 0.41, 0.31 /
+&node name = 'fusion', label = 'fusion power', accuracy = 'B', measured = 'B', source = 'energy', exponent = 2 /

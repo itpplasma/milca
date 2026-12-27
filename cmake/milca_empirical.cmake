@@ -1,0 +1,13 @@
+# Models with coefficients from measurements on many devices, and the error budget of model chains.
+target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90)
+foreach(name model_budget scaling_law)
+    add_executable(test_${name} test/test_${name}.f90)
+    target_link_libraries(test_${name} PRIVATE milca_empirical)
+    add_test(NAME ${name} COMMAND test_${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 30)
+    milca_test_labels(${name} fast CLASSES empirical TARGETS test_${name})
+    if(MILCA_BUILD_EXTRAS)
+        add_executable(${name} app/${name}.f90)
+        target_link_libraries(${name} PRIVATE milca_empirical)
+    endif()
+endforeach()

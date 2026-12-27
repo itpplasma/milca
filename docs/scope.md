@@ -102,7 +102,8 @@ radiation transfer are outside the scope and left to external codes. QED,
 nuclear reactions, gravity and general relativity are inside
 ([QED and radiation](qed-radiation.md), [nuclear reactions](nuclear-reactions.md),
 [gravity](gravity.md)). Reconstruction and diagnostic inference belong to the
-separate TIAGO project, which consumes milca models.
+separate TIAGO project, which consumes milca models. Empirical models fitted to
+many devices are inside ([scaling laws](scaling-laws.md)).
 
 ## Software stack
 

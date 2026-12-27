@@ -8,6 +8,9 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Scope and design principles](scope.md)
 - [Graph of plasma models](https://itpplasma.github.io/milca/page/user/model-graph.html): every model and its reductions
 - [Confidence in the physics models](model-confidence.md): evidence, accuracy, freedom to tune, sensitivity and cost of every model, codes with licences
+- [Prediction roadmap](prediction-roadmap.md): empirical models, combination with simulation, repositories
+- [Error budget of model chains](model-budget.md): weakest links, choice of models by cost
+- [Scaling laws over many devices](scaling-laws.md): exponents, similarity constraint, error for a new device
 - [Model ladder plan](model-ladder-plan.md): implementation and checks of every rung, from speculative unified theories to trivial models
 - [DESIGN.md](../DESIGN.md): canonical architecture
 - [ROADMAP.md](../ROADMAP.md): plan and priorities

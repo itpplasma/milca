@@ -4585,6 +4585,7 @@ include(cmake/milca_operations.cmake)
 include(cmake/milca_separatrix.cmake)
 include(cmake/milca_current_sheet.cmake)
 include(cmake/milca_drift_turbulence.cmake)
+include(cmake/milca_empirical.cmake)
 target_sources(milca_feec_n PRIVATE
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_parametric_bem_products.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_bem_high_order_products.f90

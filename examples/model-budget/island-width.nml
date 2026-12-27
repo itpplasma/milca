@@ -1,0 +1,15 @@
+! Island at an m = 5 resonance of a stellarator with 20 % of its transform from the bootstrap current
+! and a shear d ln iota/d ln r = 1/4. The resonant field of the coils grows as r^5, and the resonance
+! moves by d ln r = -d ln iota/shear, hence the exponent -20. Width ~ sqrt(flux).
+&budget title = 'Island of a stellarator with bootstrap current', target = 'width' /
+&node name = 'coil', label = 'resonant field of the coils', input = T, accuracy = 'C', measured = 'B' /
+&node name = 'pressure', label = 'pressure', accuracy = 'C', measured = 'B' /
+&node name = 'bootstrap', label = 'bootstrap current', accuracy = 'C', measured = 'B',
+      source = 'pressure', exponent = 1 /
+&node name = 'iota', label = 'rotational transform', accuracy = 'A', source = 'bootstrap', exponent = 0.2 /
+&node name = 'vacuum', label = 'coil field at the resonance', accuracy = 'A',
+      source = 'coil', 'iota', exponent = 1, -20 /
+&node name = 'layer', label = 'shielding in the layer', accuracy = 'E' /
+&node name = 'flux', label = 'reconnected flux', accuracy = 'A',
+      source = 'vacuum', 'layer', exponent = 1, 1 /
+&node name = 'width', label = 'island width', accuracy = 'A', measured = 'D', source = 'flux', exponent = 0.5 /

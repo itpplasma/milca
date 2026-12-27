@@ -701,7 +701,9 @@ MILCA owns forward physics, stationary/evolution solves, observables,
 JVP/VJP/implicit-adjoint actions, numerical certificates and model-reduction
 error estimates. TIAGO owns reconstruction/inference from experimental data:
 likelihoods, diagnostic/calibration nuisance parameters, priors and posterior
-uncertainty.
+uncertainty. The division is by object: TIAGO infers the state of one concrete
+discharge. Coefficients of a model that is common to many devices, such as a
+[scaling law](docs/scaling-laws.md), are fitted in MILCA with their covariance.
 
 For a MILCA state defined by \(R(U,\theta)=0\), TIAGO should be able to
 consume matrix-free actions for the composed diagnostic map without knowing
