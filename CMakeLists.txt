@@ -2708,6 +2708,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/divertor-detachment-regeneration
         -DLEAF=milca_divertor_detachment_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_operating_map gen/gen_operating_map.f90)
+    target_link_libraries(gen_operating_map PRIVATE milca_gen_support)
+    add_test(NAME operating_map_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_operating_map>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_operating_map_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/operating-map-regeneration
+        -DLEAF=milca_operating_map_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_test_ion gen/gen_edge_test_ion.f90)
     target_link_libraries(gen_edge_test_ion PRIVATE milca_gen_support)
     add_test(NAME edge_test_ion_leaf_regeneration COMMAND ${CMAKE_COMMAND}

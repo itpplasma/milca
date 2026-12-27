@@ -9,6 +9,8 @@
 &quantity name = 'ion_cyclotron_frequency', label = 'ion cyclotron angular frequency on axis', symbol = '\omega_{ci}', unit = 'rad s^-1', tokamak = 16000000.0, 1200000000.0, stellarator = 16000000.0, 860000000.0 /
 &quantity name = 'energy_density', label = 'thermal energy density', symbol = 'w', unit = 'Pa', tokamak = 1500, 1500000.0, stellarator = 1500, 1500000.0, measured = 'C', how = 'profiles' /
 &quantity name = 'pressure_peaking', label = 'central over volume averaged pressure', symbol = 'p_0/\langle p\rangle', unit = '1', tokamak = 1.8, 4, stellarator = 2, 5, measured = 'C', how = 'profiles' /
+&quantity name = 'temperature_over_mean', label = 'central over volume averaged electron temperature', symbol = 'T_0/\langle T\rangle', unit = '1', tokamak = 1.6, 3, stellarator = 1.6, 4, measured = 'B', how = 'Thomson scattering' /
+&quantity name = 'temperature_ratio', label = 'ion over electron temperature', symbol = 'T_i/T_e', unit = '1', tokamak = 0.7, 1.2, stellarator = 0.5, 1, measured = 'B', how = 'charge exchange spectroscopy' /
 &quantity name = 'pressure_profile_factor', label = 'mean square over squared mean of the pressure', symbol = '\langle p^2\rangle/\langle p\rangle^2', unit = '1', tokamak = 1.2, 2.4, stellarator = 1.3, 2.9, measured = 'C', how = 'profiles' /
 &quantity name = 'fuel_fraction', label = 'deuterium and tritium density over electron density', symbol = 'f_{DT}', unit = '1', tokamak = 0.6, 1, stellarator = 0.6, 1, measured = 'C', how = 'effective charge, helium spectroscopy, neutrons' /
 &quantity name = 'impurity_concentration', label = 'impurity density over electron density', symbol = 'c_I', unit = '1', tokamak = 1e-06, 0.05, stellarator = 1e-06, 0.05, measured = 'C', how = 'charge exchange and X-ray spectroscopy' /

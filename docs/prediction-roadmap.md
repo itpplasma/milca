@@ -73,7 +73,7 @@ quasi-symmetric and other stellarators, or states why not. Each names its eviden
 |---|---|---|---|---|
 | F1 | edge barrier (R6) as edge value of the [profiles](profile-transport.md) | min | EPED heights | published heights of five tokamaks |
 | F2 | threshold and stiffness of ion turbulence in ITER and present tokamaks from F4 instead of a formula | s | published gyrokinetic profiles of ITER | profile database, JET stiffness |
-| F3 | operating map: density and heating within the limits of density, pressure, H-mode and wall, size against gain | s | 0-D balance, published operating points | published discharges |
+| F3 (done) | [operating map](operating-map.md): density and heating within the limits of density, pressure, H-mode and wall, size against gain | s | 0-D balance, operating points of the ITER design within 3 % | two JET discharges with tritium |
 | F4 | [linear gyrokinetics on field lines](gyrokinetics.md) with kinetic electrons, collisions and trace impurities, quasilinear fluxes | 0.1 s per mode | GX, stella, GENE, analytic slab and trapped-electron limits | density peaking, W7-X profiles |
 | F5 | density profile from neoclassical and turbulent particle flux with sources | s | drift kinetics, source-free limit | peaking against collisionality, W7-X with and without pellets |
 | F6 | tungsten and other impurities in the core: [neoclassical flux](impurity-transport.md) (done) with the ambipolar electric field, turbulent flux of F4, radiation | s | analytic limits, SFINCS, NEO-2 | impurity confinement of W7-X and W7-AS, tungsten peaking of tokamaks |

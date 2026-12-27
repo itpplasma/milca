@@ -13,6 +13,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Quantities, models, codes and evidence](../doc/user/quantities/index.md): what depends on what, with errors, sources and chains
 - [Error budget of model chains](model-budget.md): weakest links, choice of models by cost
 - [Cost of models, codes and evidence](cost-model.md): price of a better model or of a test, speedup of 67 codes
+- [Operating map](operating-map.md): fusion power and gain within all limits, start, probability of a gain
 - [Scaling laws over many devices](scaling-laws.md): exponents, similarity constraint, error for a new device
 - [Model ladder plan](model-ladder-plan.md): implementation and checks of every rung, from speculative unified theories to trivial models
 - [DESIGN.md](../DESIGN.md): canonical architecture

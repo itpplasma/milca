@@ -98,7 +98,8 @@ plasma_chain examples/plasma-chain/CASE.nml
 |---|---|
 | `case` | title, `configuration` (tokamak or stellarator), `exists`, `targets` |
 | `given_value` | name, `value` with relative `error`, or `lower` and `upper` for four standard deviations, `basis` = design, measured or assumed |
-| `choose` | a relation instead of the default one |
+| `choose` | a relation instead of the default one, with `error` if the error for this device is known |
+| `correlated` | `names` of two given values and the correlation `value` of their errors |
 | `state_near` | name and `value` of a quantity near the wanted one of several steady states |
 
 The output holds the values with bands, the weak points, the largest sources of error with the step that reduces them, and the graph of

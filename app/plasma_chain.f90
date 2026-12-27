@@ -4,27 +4,27 @@ program plasma_chain
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
     use milca_knowledge, only: knowledge_t, topics
     use milca_model_budget, only: accuracy_sigma, model_budget_t
-    use milca_model_chain, only: model_chain_t, given_t, NODE_GIVEN, NODE_RELATION, NODE_USUAL
+    use milca_chain_case, only: chain_case_t
+    use milca_model_chain, only: model_chain_t, NODE_GIVEN, NODE_RELATION, NODE_USUAL
     implicit none
     integer, parameter :: samples = 20000
     type(knowledge_t) :: tables
     type(model_chain_t) :: chain
     type(model_budget_t) :: budget
-    type(given_t), allocatable :: given(:), state(:)
-    character(32), allocatable :: target(:), chosen(:), kind(:)
-    character(256) :: file, directory, title
-    character(16) :: configuration
-    logical :: exists
+    type(chain_case_t) :: input
+    character(256) :: file, directory
 
     if (command_argument_count() < 1) &
         call fail('usage: plasma_chain CASE.nml [KNOWLEDGE_DIRECTORY]')
     call get_command_argument(1, file)
     directory = 'knowledge'
     if (command_argument_count() > 1) call get_command_argument(2, directory)
-    call read_case(trim(file))
+    call input%read(trim(file))
+    if (input%message /= '') call fail(input%message)
     call tables%read(trim(directory), topics)
     if (tables%message /= '') call fail(tables%message)
-    call chain%init(tables, configuration, target, given, chosen)
+    call chain%init(tables, input%configuration, input%target, input%given, input%chosen)
+    if (chain%message == '') call chain%correlate(tables, input%correlated)
     if (chain%message /= '') call fail(chain%message)
     call chain%sample(samples, 1_int64, start_values())
     if (chain%message /= '') call fail(chain%message)
@@ -42,73 +42,15 @@ contains
         error stop 1
     end subroutine fail
 
-    subroutine read_case(file)
-        character(*), intent(in) :: file
-        character(32) :: targets(16), name, relation, basis
-        character(256) :: note
-        real(dp) :: value, lower, upper, error
-        integer :: io, status
-        namelist /case/ title, configuration, exists, targets
-        namelist /given_value/ name, value, lower, upper, error, basis
-        namelist /choose/ relation
-        namelist /state_near/ name, value
-        open (newunit=io, file=file, status='old', action='read', iostat=status, iomsg=note)
-        if (status /= 0) call fail(trim(note))
-        title = ''; configuration = ''; exists = .true.; targets = ''
-        read (io, nml=case, iostat=status, iomsg=note)
-        if (status /= 0) call fail('case: '//trim(note))
-        if (.not. any(configuration == [character(16) :: 'tokamak', 'stellarator'])) &
-            call fail('configuration is tokamak or stellarator')
-        target = pack(targets, targets /= '')
-        if (size(target) < 1) call fail('no targets')
-        allocate (given(0), kind(0), chosen(0))
-        rewind (io)
-        do
-            name = ''; value = 0; lower = 0; upper = 0; error = 0; basis = 'design'
-            read (io, nml=given_value, iostat=status, iomsg=note)
-            if (status /= 0) exit
-            if (.not. any(basis == [character(32) :: 'design', 'measured', 'assumed'])) &
-                call fail(trim(name)//': basis is design, measured or assumed')
-            if (basis == 'measured' .and. .not. exists) &
-                call fail(trim(name)//': nothing is measured on a device that does not exist')
-            if (upper > lower .and. lower > 0) then
-                ! A range holds two standard deviations of the logarithm on each side
-                value = sqrt(lower*upper); error = log(upper/lower)/4
-            end if
-            given = [given, given_t(name, value, error, basis == 'measured')]
-            kind = [kind, basis]
-        end do
-        if (.not. is_iostat_end(status)) call fail('given_value: '//trim(note))
-        rewind (io)
-        do
-            relation = ''
-            read (io, nml=choose, iostat=status, iomsg=note)
-            if (status /= 0) exit
-            chosen = [chosen, relation]
-        end do
-        if (.not. is_iostat_end(status)) call fail('choose: '//trim(note))
-        allocate (state(0))
-        rewind (io)
-        do
-            name = ''; value = 0
-            read (io, nml=state_near, iostat=status, iomsg=note)
-            if (status /= 0) exit
-            if (value <= 0) call fail('state_near: '//trim(name)//' needs a positive value')
-            state = [state, given_t(name, value, 0.0_dp, .false.)]
-        end do
-        if (.not. is_iostat_end(status)) call fail('state_near: '//trim(note))
-        close (io)
-    end subroutine read_case
-
     function start_values() result(start)
         ! Per node of the chain the value of the wanted steady state, 0 where the case names none
         real(dp) :: start(size(chain%node))
         integer :: i, at
         start = 0
-        do i = 1, size(state)
-            at = chain%position(tables%find(trim(state(i)%name)))
-            if (at == 0) call fail('state_near: '//trim(state(i)%name)//' is not in this chain')
-            start(at) = state(i)%value
+        do i = 1, size(input%state)
+            at = chain%position(tables%find(trim(input%state(i)%name)))
+            if (at == 0) call fail('state_near: '//trim(input%state(i)%name)//' is not in this chain')
+            start(at) = input%state(i)%value
         end do
     end function start_values
 
@@ -161,9 +103,9 @@ contains
         case (NODE_USUAL)
             text = 'usual range of present and planned devices | assumed'
         case default
-            g = findloc(given%name, tables%quantity(chain%node(i)%quantity)%name, 1)
+            g = findloc(input%given%name, tables%quantity(chain%node(i)%quantity)%name, 1)
             text = 'constant of nature | definition'
-            if (g > 0) text = 'input | '//trim(kind(g))
+            if (g > 0) text = 'input | '//trim(input%kind(g))
         end select
     end function origin
 
@@ -175,7 +117,7 @@ contains
     subroutine print_values()
         integer :: i
         character(:), allocatable :: unit
-        print '(a)', '# '//trim(title), '', &
+        print '(a)', '# '//trim(input%title), '', &
             '| Quantity | Value | 68 % band | Unit | From | Evidence | Error of this step |', &
             '|---|---|---|---|---|---|---|'
         do i = 1, size(chain%node)
@@ -183,8 +125,8 @@ contains
             associate (n => chain%node(i))
                 unit = trim(tables%quantity(n%quantity)%unit)
                 if (unit == '1') unit = '-'
-                print '(a)', '| '//trim(merge('**', '  ', i <= size(target)))//label(i) &
-                    //trim(merge('**', '  ', i <= size(target)))//' | '//number(n%middle)//' | ' &
+                print '(a)', '| '//trim(merge('**', '  ', i <= size(input%target)))//label(i) &
+                    //trim(merge('**', '  ', i <= size(input%target)))//' | '//number(n%middle)//' | ' &
                     //number(n%low)//' to '//number(n%high)//' | '//unit//' | '//origin(i)//' | ' &
                     //in_words(n%sigma)//' |'
             end associate
@@ -202,7 +144,7 @@ contains
                 if (n%kind /= NODE_RELATION) cycle
                 associate (q => tables%quantity(n%quantity))
                     range = q%tokamak
-                    if (configuration == 'stellarator') range = q%stellarator
+                    if (input%configuration == 'stellarator') range = q%stellarator
                     if (range(2) > range(1) .and. (n%middle < range(1) .or. n%middle > range(2))) &
                         print '(a)', '- '//label(i)//': outside of the range '//number(range(1)) &
                             //' to '//number(range(2))//' of present and planned devices.'
@@ -248,7 +190,7 @@ contains
         if (budget%status /= 0) return
         print '(a)', '', '## Where the error comes from', '', &
             '| Result | Source of error | Share | What reduces it |', '|---|---|---|---|'
-        do i = 1, size(target)
+        do i = 1, size(input%target)
             part = (budget%own_part(i, :)*budget%own)**2
             do k = 1, min(4, n)
                 at = maxloc(part, 1)
@@ -269,9 +211,9 @@ contains
             if (chain%node(i)%kind == NODE_GIVEN) text = 'a tighter input'
             if (chain%node(i)%kind == NODE_RELATION) then
                 text = trim(tables%relation(chain%node(i)%relation)%limit)
-                if (.not. exists) text = text//'. Test on existing devices at similar conditions'
+                if (.not. input%exists) text = text//'. Test on existing devices at similar conditions'
             end if
-            if (exists .and. q%measured /= ' ') text = text//'. Measurement to ' &
+            if (input%exists .and. q%measured /= ' ') text = text//'. Measurement to ' &
                 //in_words(accuracy_sigma(q%measured))//': '//trim(q%how)
         end associate
     end function advice
