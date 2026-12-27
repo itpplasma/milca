@@ -72,8 +72,8 @@ DREAM [3], cooling from 5 keV to 50 eV with 1 ms at 3e19 m^-3, field of 1 MA/m^2
 | 1e20 m^-3 of neon | 0.41 | 0.67 | 0.78 | 0.99 | 1.09 | 1.07 |
 
 - **Trapped electrons.** At $B_\mathrm{max}/B_\mathrm{min} = 1.9$ they lower the avalanche at $E = 10$, $Z = 1$ by a factor of 2.4.
-- **Conductivity.** At $Z = 1$ and a trapped fraction of 0.25, 0.46, 0.75 it is 4, 10 and 19 % below the fit of Redl et al. used in MILCA for vanishing collisionality. The
-  cause is open.
+- **Conductivity.** At $Z = 1$ and a trapped fraction of 0.25, 0.46, 0.75 it is 4, 10 and 19 % below the fit of Redl et al. used in MILCA for vanishing collisionality.
+  The drift-kinetic solver with energies and ions gives the same value within 2 % at 0.75 (test `model_pairs_resistance`), so the fit is too high.
 
 ## Range of validity
 

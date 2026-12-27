@@ -102,3 +102,47 @@ One result of one publication for one relation or model.
 ```fortran
 &reference doi = '10.1088/0029-5515/52/8/083007', short = 'Sun 2012', title = 'full title' /
 ```
+
+## rung
+
+A physics model as MILCA implements it. Only in `verification.nml`.
+
+```fortran
+&rung name = 'wells', field = 'neoclassical', level = 'reduced', configuration = 'both',
+    label = 'trapped particles in the wells of a field line', confidence = 'neoclassical perpendicular transport',
+    milca = 'wells_ripple, wells_kinetic', gap = 'no check with electric field' /
+```
+
+| Field | Values |
+|---|---|
+| field | `equilibrium`, `stability`, `islands`, `neoclassical`, `turbulence`, `waves`, `fast`, `edge`, `burn`, `disruption`, `foundation` |
+| level | `exact` (solution in closed form), `principles`, `reduced`, `empirical` |
+| configuration | `both`, `tokamak`, `stellarator` |
+| confidence | up to 4 rows of the tables in `docs/model-confidence.md` that grade the model |
+| gap | reason if the model has no pair, else what no pair covers. Required without a pair |
+
+## pair
+
+Two rungs in their common range ([method](../docs/verification-chain.md)). All differences and errors are relative.
+
+```fortran
+&pair name = 'ripple_line_integral', first = 'monoenergetic', second = 'wells', kind = 'limit', configuration = 'stellarator',
+    quantity = 'radial diffusion of trapped particles', parameter = '\nu R/v', range_lo = 6e-5, range_hi = 2.5e-4,
+    term = 'collisional layer at the trapping boundary, \(\sqrt\nu\)', neglected = 0.08, error = 0.01, 0.002, deviation = 0.07,
+    cause = 'grows as the square root of the collision frequency', shared = 'field strength', test = 'model_pairs_ripple' /
+```
+
+| Field | Values |
+|---|---|
+| kind | `equations` (equal equations, other discretisation), `limit` (one model follows from the other in a limit), `fit` (formula fitted to solutions of the other model) |
+| configuration | `both`, `tokamak`, `stellarator`, `symmetric` (quasi-symmetric field against the tokamak with equal equations) |
+| parameter, range_lo, range_hi | up to 4 dimensionless parameters and the range covered by the test |
+| term, neglected | what the reduced model leaves out and the size of it in the range, measured or from its order |
+| error | numerical error of both models, from refinement |
+| deviation | largest difference found, else the bound of the test |
+| cause | shown cause of a difference above 1 % |
+| shared | input or assumption common to both, whose error the pair cannot find |
+| test | registered tests, up to 4 |
+
+The verdict follows the [comparison rule](../docs/error-control-strategy.md#comparison-of-two-results) with
+\(D\) = neglected + error(1) + error(2).
