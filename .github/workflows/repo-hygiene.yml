@@ -14,6 +14,19 @@ on:
 permissions:
   contents: read
 jobs:
+  # Figures and data belong to the project repositories. The shared check lets images pass.
+  text-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: No binary files, images or PDFs
+        run: |
+          {
+            git diff --numstat "$(git hash-object -t tree /dev/null)" HEAD | awk '$1 == "-"'
+            git ls-files | grep -iE '\.(png|apng|jpe?g|gif|webp|svg|pdf|e?ps)$' || true
+          } | tee found
+          test ! -s found
   repo-hygiene:
     uses: itpplasma/.github/.github/workflows/repo-hygiene.yml@ce7ac855a44a2532cd5dccf01f736ccffac4e528
     with:
