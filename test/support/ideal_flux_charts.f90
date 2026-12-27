@@ -17,6 +17,8 @@ module ideal_flux_charts
         !> Profile 7: Btheta = r/(1 + r^2), p = slope (a^2 - r^2)/2 and
         !> Bz^2 = 9 - 2 p + 1/(1 + r^2)^2, a peaked current with pressure.
         real(dp) :: slope = 0
+        !> Profile 8: Bz = 1, q = safety(1) (1 + (r/safety(2))^2), p at the edge zero.
+        real(dp) :: safety(2) = 1
         !> Relative conductivity conductivity(0) + conductivity(1) rho^2.
         real(dp) :: conductivity(0:1) = [1, 0]
         !> Angular velocity along zeta: rotation(0) + rotation(1) rho^2.
@@ -130,6 +132,12 @@ contains
         else if (self%profile == 7) then
             p = self%slope*(cyl_a**2 - r*r)/2; pp = -self%slope*r
             bz = sqrt(9 - 2*p + 1/(1 + r*r)**2); bzp = (-pp - 2*r/(1 + r*r)**3)/bz
+        else if (self%profile == 8) then
+            associate (q0 => self%safety(1), width => self%safety(2))
+                bz = 1; bzp = 0
+                p = (width/(cyl_r0*q0))**2/2*(1/(1 + (r/width)**2)**2 - 1/(1 + (cyl_a/width)**2)**2)
+                pp = -2*r/(cyl_r0*q0)**2/(1 + (r/width)**2)**3
+            end associate
         else
             bz = 1; bzp = 0; p = 0.3_dp; pp = 0
         end if
@@ -156,6 +164,9 @@ contains
         else if (self%profile == 7) then
             point%iota = cyl_r0/(bz*(1 + r*r))
             point%iota1 = -cyl_a*point%iota*(bzp/bz + 2*r/(1 + r*r))
+        else if (self%profile == 8) then
+            point%iota = 1/(self%safety(1)*(1 + (r/self%safety(2))**2))
+            point%iota1 = -cyl_a*point%iota**2*self%safety(1)*2*r/self%safety(2)**2
         else if (self%profile /= 2) then
             point%iota = cyl_r0/bz
             point%iota1 = -cyl_a*cyl_r0*bzp/bz**2

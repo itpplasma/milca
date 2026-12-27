@@ -1,11 +1,14 @@
 module milca_island_width
-    !! Width of the saturated island of a tearing-unstable resonance from the ideal plasma around it
+    !! Width of saturated islands from the ideal plasma around them, driven by the current gradient,
+    !! the pressure and the bootstrap current
     !! (docs/resonance-range.md, saturated island).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     use milca_ideal_flux, only: flux_space_t, flux_space_init, density_jets, aligned_jets
     use milca_ideal_families, only: family_response
+    use milca_ideal_mercier, only: mercier_t, flux_mercier
+    use milca_flux_label, only: flux_table
     use milca_relaxed_layer, only: relaxed_mesh, find_resonances, resonance_t
     use fortnum_lapack_syev, only: fortnum_zheev
     implicit none
@@ -14,33 +17,48 @@ module milca_island_width
 
     integer, parameter, public :: ISLAND_OK = 0, ISLAND_BAD_INPUT = 1, ISLAND_IDEAL_UNSTABLE = 2, &
         ISLAND_FAILED = 3
-    !> Width of the strip without helical current over that of the island: 5 %, median and 95 % of
-    !! the cylinders in benchmarks/island-width/cylinder.py
-    real(dp), parameter :: strip_share(3) = [0.64_dp, 0.81_dp, 0.89_dp]
+    !> Width of the strip around the resonance over that of the island whose current it carries
+    real(dp), parameter :: strip_share = 0.41_dp
+    !> Loss of drive by the current gradient, value and range (benchmarks/island-width)
+    real(dp), parameter :: gradient_loss(3) = [0.62_dp, 0.78_dp, 0.30_dp]
+    !> Drive of a current lost inside the island (docs/reduced-mhd-nn2.md, B4)
+    real(dp), parameter :: lost_current = 6.340_dp
+    !> Heat conduction across the surfaces fills an island narrower than this times critical
+    real(dp), parameter :: filling = 1.58_dp
     !> Radius of the rigid core of a space in Boozer angles
     real(dp), parameter :: core = 1e-3_dp
-    !> Inertia that makes displacements along the field definite, which cost no energy
-    real(dp), parameter :: inertia = 1e-8_dp
+    !> Inertia that makes displacements along the field definite, which cost no energy, over the
+    !! bending energy at the edge of the shells
+    real(dp), parameter :: inertia = 1e-4_dp
+    real(dp), parameter :: pi = acos(-1.0_dp)
 
     type, public :: saturated_island_t
         integer :: m = 0, n = 0
         real(dp) :: rho = 0
         !> 2 W = stiffness |psi|^2 per field period, negative for a tearing-unstable resonance
         real(dp) :: stiffness = 0
-        !> Width in rho of the strip that carries no resonant helical current, 0 if stable
-        real(dp) :: strip = 0
-        !> Full width of the island in rho and its range
+        !> Full width of the island in rho and its range, 0 without an island
         real(dp) :: width = 0, range(2) = 0
-        !> The strip is narrower than the shell or reaches the next resonance, the axis or the edge
+        !> Width from which an island grows to it, 0 if it grows by itself
+        real(dp) :: seed = 0
+        !> Change of the shear by the lost bootstrap current, relative, and the same for the
+        !! curvature: D_R/(alpha_s - H). Positive values drive the island.
+        real(dp) :: bootstrap = 0, curvature = 0
+        !> Width below which heat conduction across the surfaces restores the pressure gradient
+        real(dp) :: critical = 0
+        !> The strip is narrower than the shell or the island reaches the next resonance, the axis
+        !! or the edge
         logical :: narrow = .false., overlapping = .false.
     end type saturated_island_t
 contains
     subroutine saturated_islands(equilibrium, nfp, m, n, angles, cells, mu, shell, islands, &
-            status, aligned, vacuum)
+            status, aligned, vacuum, bootstrap, conduction)
         !! Islands at all resonances of one mode family with the harmonics exp(i(m theta + n zeta)),
         !! each with the other resonances shielded. angles: points in theta and zeta on a period.
         !! shell: width in rho of the relaxed shells, error of first order in it. aligned, vacuum:
-        !! flux_space_init, a conducting wall on the edge without vacuum.
+        !! flux_space_init, a conducting wall on the edge without vacuum. bootstrap: mu0 <j.B>/<B^2>
+        !! of the bootstrap current at rho = 0, 1/k, ..., 1. conduction: perpendicular over parallel
+        !! heat diffusivity, 0 if absent.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), angles(2), cells
         real(dp), intent(in) :: mu, shell
@@ -48,6 +66,7 @@ contains
         integer, intent(out) :: status
         logical, intent(in), optional :: aligned
         complex(dp), intent(in), optional :: vacuum(:, :)
+        real(dp), intent(in), optional :: bootstrap(0:), conduction
         type(flux_space_t) :: space
         type(resonance_t), allocatable :: list(:)
         complex(dp) :: none(size(m), 0)
@@ -58,6 +77,12 @@ contains
         allocate (islands(0))
         if (.not. (shell > 0 .and. shell < 1) .or. cells < 1 .or. any(angles < 1)) return
         if (size(m) /= size(n)) return
+        if (present(bootstrap)) then
+            if (size(bootstrap) < 4) return
+        end if
+        if (present(conduction)) then
+            if (.not. conduction >= 0) return
+        end if
         call find_resonances(equilibrium, m, n, 1e-3_dp*shell, list, status)
         if (status /= 0) status = ISLAND_BAD_INPUT
         if (status /= 0 .or. size(list) == 0) return
@@ -69,7 +94,9 @@ contains
             vacuum=vacuum, resonance=list)
         if (status /= 0) status = ISLAND_BAD_INPUT
         if (status /= 0) return
-        call family_response(space, equilibrium, 0.0_dp, mu, inertia, none, x, status, below)
+        call family_response(space, equilibrium, 0.0_dp, mu, &
+            inertia*bending(equilibrium, m(list%harmonic), list%rho, shell/2), none, x, status, &
+            below)
         if (status /= 0) status = ISLAND_FAILED
         if (status /= 0) return
         call invert(x(space%flux_dof, :), stiffness, negative, status)
@@ -84,82 +111,178 @@ contains
             h = list(k)%harmonic
             islands(k)%m = m(h); islands(k)%n = n(h); islands(k)%rho = list(k)%rho
             islands(k)%stiffness = real(stiffness(k, k), dp)
-            if (islands(k)%stiffness >= 0) cycle
-            call strip(equilibrium, space, matmul(x, stiffness(:, k)), islands(k), status)
+            call balance(equilibrium, space, mu, matmul(x, stiffness(:, k)), islands(k), status, &
+                bootstrap, conduction)
             if (status /= 0) return
         end do
     end subroutine saturated_islands
 
-    subroutine strip(equilibrium, space, x, island, status)
-        ! x: displacement for unit flux at the island and none at the other resonances
+    real(dp) function bending(equilibrium, m, rho, distance)
+        ! Smallest (k.B)^2/density at a distance in rho from the resonances rho
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: m(:)
+        real(dp), intent(in) :: rho(:), distance
+        type(flux_point_t) :: e
+        real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12)
+        integer :: k
+        bending = huge(bending)
+        do k = 1, size(m)
+            call equilibrium%evaluate(rho(k), 0.0_dp, 0.0_dp, e)
+            call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%pp, e%lam, jac, &
+                b, g, q, t)
+            bending = min(bending, (m(k)*e%iota1*distance*e%psi1/jac)**2/e%density)
+        end do
+    end function bending
+
+    subroutine balance(equilibrium, space, mu, x, island, status, bootstrap, conduction)
+        ! Widths at which the drive of the island vanishes. x: displacement for unit flux at the
+        ! island and none at the other resonances
         class(flux_equilibrium_t), intent(in) :: equilibrium
         type(flux_space_t), intent(in) :: space
+        real(dp), intent(in) :: mu
         complex(dp), intent(in) :: x(:)
         type(saturated_island_t), intent(inout) :: island
         integer, intent(out) :: status
-        integer, parameter :: samples = 64
-        real(dp) :: near, far, left, right, value_left, value_right, middle, value
-        integer :: k, cell
+        real(dp), intent(in), optional :: bootstrap(0:), conduction
+        integer, parameter :: samples = 48, fine = 4000
+        type(mercier_t) :: here, below, above
+        real(dp) :: near, far, half(0:samples), outside(0:samples), step, scale, gradient, small
+        real(dp) :: lost, width, value, last, seed, widest, crossing
+        integer :: k, i, cell
         ! The shell lies between edges(cell - 1) and edges(cell)
         cell = count(space%edges < island%rho)
         associate (edges => space%edges)
-            near = max(island%rho - edges(cell - 1), edges(cell) - island%rho)
+            near = max(island%rho - edges(cell - 1), edges(cell) - island%rho)*(1 + 1e-6_dp)
             far = min(island%rho - edges(0), edges(ubound(edges, 1)) - island%rho)
             do k = 1, size(space%resonance)
                 if (abs(space%resonance(k)%rho - island%rho) <= near) cycle
                 far = min(far, abs(space%resonance(k)%rho - island%rho) - near)
             end do
         end associate
-        left = near*(1 + 1e-6_dp)
-        value_left = current(left, status)
-        if (status /= 0) return
-        if (value_left <= 0) then
-            island%narrow = .true.
-            return
-        end if
-        do k = 1, samples
-            right = near*(far/near)**(k/real(samples, dp))*(1 - 1e-6_dp*k/samples)
-            if (right <= left) cycle
-            value_right = current(right, status)
-            if (status /= 0) return
-            if (value_right <= 0) exit
-            left = right; value_left = value_right
-        end do
-        if (k > samples) then
+        if (far <= near) then
             island%overlapping = .true.
             return
         end if
-        do while (right - left > 1e-8_dp*island%rho)
-            middle = (left + right)/2
-            value = current(middle, status)
+        step = 1e-2_dp*min(island%rho, 1 - island%rho)
+        call surface(island%rho, here); if (status /= 0) return
+        call surface(island%rho - step, below); if (status /= 0) return
+        call surface(island%rho + step, above); if (status /= 0) return
+        ! Current over flux to the jump of the logarithmic derivative of the flux
+        scale = island%m**2*here%compression*abs(slope())/(4*pi**2)
+        gradient = shear((above%parallel - below%parallel)/(2*step))
+        ! The flux grows as distance^small in the pressure gradient, whose part of the current goes
+        ! into curvature
+        small = 0.5_dp - sqrt(max(here%total/(4*here%d_shear), 0.0_dp))
+        island%curvature = here%resistive/(1 - small - here%h)
+        if (present(bootstrap)) island%bootstrap = shear(flux_table(bootstrap, island%rho))
+        if (present(conduction)) island%critical = critical_width(conduction)
+        do k = 0, samples
+            half(k) = near*(max(strip_share*far, near)/near)**(k/real(samples, dp))
+            outside(k) = scale*current(half(k), status)*(near/half(k))**small - 2*small/half(k)
             if (status /= 0) return
-            if (value > 0) then
-                left = middle
-            else
-                right = middle
-            end if
         end do
-        island%strip = left + right
-        island%width = island%strip/strip_share(2)
-        island%range = island%strip/strip_share([3, 1])
+        do i = 1, size(gradient_loss)
+            widest = 0; seed = 0; last = 0; island%overlapping = .false.
+            do k = 1, fine
+                width = 2*far*k/fine
+                lost = lost_current*(island%bootstrap + island%curvature) &
+                    /sqrt(1 + (filling*island%critical/width)**4)
+                value = interpolated(strip_share*width/2) - gradient_loss(i)*gradient**2*width &
+                    + lost/(width*max(1 + lost/4, 0.1_dp))
+                if (k > 1 .and. (last > 0 .neqv. value > 0)) then
+                    crossing = width - 2*far/fine*value/(value - last)
+                    if (value > 0) seed = crossing
+                    if (value <= 0) widest = crossing
+                end if
+                last = value
+            end do
+            island%overlapping = last > 0
+            if (island%overlapping) widest = 2*far
+            if (i > 1) then
+                island%range(i - 1) = widest
+                cycle
+            end if
+            island%width = widest
+            if (widest > 0) island%seed = merge(seed, 0.0_dp, seed < widest)
+        end do
+        island%overlapping = island%width >= 2*far
+        island%narrow = island%width > 0 .and. strip_share*island%width < 2*near
     contains
+        subroutine surface(rho, average)
+            real(dp), intent(in) :: rho
+            type(mercier_t), intent(out) :: average
+            call flux_mercier(equilibrium, rho, space%nfp, space%ntheta, space%nzeta, mu, average, &
+                status)
+            if (status /= 0 .or. .not. average%d_shear > 0) status = ISLAND_FAILED
+        end subroutine surface
+
+        real(dp) function slope()
+            ! Toroidal flux over 2 pi per rho
+            type(flux_point_t) :: e
+            call equilibrium%evaluate(island%rho, 0.0_dp, 0.0_dp, e)
+            slope = e%psi1
+        end function slope
+
+        real(dp) function shear(parallel)
+            ! Loss of the shear with the current parallel = mu0 <j.B>/<B^2>, over the shear
+            real(dp), intent(in) :: parallel
+            shear = -orientation(equilibrium, island%rho)*sign(1.0_dp, slope()) &
+                *parallel*here%compression/(4*pi**2*here%shear)
+        end function shear
+
+        real(dp) function critical_width(ratio)
+            ! Conduction along the field over the island balances that across the surfaces
+            real(dp), intent(in) :: ratio
+            type(flux_point_t) :: e
+            real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12), normal(3), across, along
+            integer :: i, j
+            across = 0; along = 0
+            do j = 1, space%nzeta
+                do i = 1, space%ntheta
+                    call equilibrium%evaluate(island%rho, 2*pi*(i - 1)/space%ntheta, &
+                        2*pi*(j - 1)/(space%nfp*space%nzeta), e)
+                    call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%pp, &
+                        e%lam, jac, b, g, q, t)
+                    normal = [e%xu(2, 2)*e%xu(3, 3) - e%xu(3, 2)*e%xu(2, 3), &
+                        e%xu(3, 2)*e%xu(1, 3) - e%xu(1, 2)*e%xu(3, 3), &
+                        e%xu(1, 2)*e%xu(2, 3) - e%xu(2, 2)*e%xu(1, 3)]
+                    across = across + sum(normal**2)/abs(jac)
+                    along = along + 1/(abs(jac)*sum(b**2))
+                end do
+            end do
+            critical_width = sqrt(8*sqrt(ratio*across/along)/(island%m*abs(here%shear)*e%psi1**2))
+        end function critical_width
+
         real(dp) function current(half, status)
             ! Resonant helical current between rho -+ half over the flux, positive if it drives the
             ! growth of the island
             real(dp), intent(in) :: half
             integer, intent(out) :: status
-            complex(dp) :: inner, outer
+            complex(dp) :: inner(2), outer(2)
             current = 0
             inner = tangential_field(equilibrium, space, x, island, island%rho - half, status)
             if (status /= 0) return
             outer = tangential_field(equilibrium, space, x, island, island%rho + half, status)
-            current = aimag(outer - inner)/island%m*orientation(equilibrium, island%rho)
+            current = aimag(outer(1) - inner(1) - half*(outer(2) + inner(2)))/island%m &
+                *orientation(equilibrium, island%rho)
         end function current
-    end subroutine strip
 
-    complex(dp) function tangential_field(equilibrium, space, x, island, rho, status) result(field)
+        real(dp) function interpolated(at)
+            real(dp), intent(in) :: at
+            real(dp) :: place
+            integer :: j
+            place = 0
+            if (at > near .and. half(samples) > near) &
+                place = samples*log(at/near)/log(half(samples)/near)
+            j = min(int(place), samples - 1)
+            interpolated = outside(j) + (place - j)*(outside(j + 1) - outside(j))
+        end function interpolated
+    end subroutine balance
+
+    function tangential_field(equilibrium, space, x, island, rho, status) result(field)
         !! Harmonic (m, n) in straight angles of the perturbed B along theta at fixed position,
-        !! the average of B1.x_theta exp(-i(m (theta + lambda) + n zeta))
+        !! the average of B1.x_theta exp(-i(m (theta + lambda) + n zeta)), and its derivative in rho
+        !! without the helical current
         class(flux_equilibrium_t), intent(in) :: equilibrium
         type(flux_space_t), intent(in) :: space
         complex(dp), intent(in) :: x(:)
@@ -167,6 +290,7 @@ contains
         real(dp), intent(in) :: rho
         integer, intent(out) :: status
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        complex(dp) :: field(2), phase
         type(flux_point_t) :: e
         real(dp) :: theta, zeta, jac, b(3), g(3, 3), q(3), t(12, 12), unknowns(12, 12)
         complex(dp) :: jets(12), xi(3), slope(3, 3), change(3)
@@ -191,8 +315,9 @@ contains
                 slope = reshape(matmul(t(4:12, :), jets), [3, 3])
                 ! curl(xi x B) = B.grad xi - xi.grad B - B div xi
                 change = matmul(slope, b) - matmul(g, xi) - b*sum([(slope(k, k), k=1, 3)])
-                field = field + sum(change*e%xu(:, 2)) &
-                    *exp(cmplx(0, -(island%m*(theta + e%lam0(1)) + island%n*zeta), dp))
+                phase = exp(cmplx(0, -(island%m*(theta + e%lam0(1)) + island%n*zeta), dp))
+                field = field + phase*[sum(change*e%xu(:, 2)), cmplx(0, island%m, dp) &
+                    *sum(change*((1 + e%lam(1))*e%xu(:, 1) - e%lam0(2)*e%xu(:, 2)))]
             end do
         end do
         field = field/(space%ntheta*space%nzeta)
