@@ -166,6 +166,7 @@ Overview with programs, comparisons and open problems:
   [public equilibria and coil sets](public-configurations.md)
 - [Edge physics](edge-physics.md),
   [divertor detachment](divertor-detachment.md),
+  [height of the edge barrier](edge-barrier.md),
   [trace impurities on a prescribed background](edge-impurities.md) and
   [their benchmarks](edge-impurity-benchmarks.md),
   [reacting and partially ionized plasmas](reacting-partially-ionized.md),

@@ -62,7 +62,7 @@ errors, one benchmark inside of MILCA and one outside.
 | R8 (done) | [neutral beam deposition and slowing down](neutral-beams.md) | heating, current drive, fast-ion pressure | s |
 | R9 (done) | [neutron load of the wall in 3D](neutron-load.md) | lifetime of the blanket | s |
 
-R6 is in work.
+R6 is in work: [height of the edge barrier](edge-barrier.md), 87 kPa for ITER against 92 kPa of EPED, comparison with measurements open.
 
 ## Repositories
 
