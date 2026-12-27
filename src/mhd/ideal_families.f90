@@ -6,10 +6,11 @@ module milca_ideal_families
     ! the families n = n0 mod nfp. Family -n0 is the complex conjugate of
     ! family n0, so n0 = 0, ..., nfp/2 cover the spectrum: 1 + nfp/2 families
     ! (integer division).
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, i8 => int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, csc_matvec, &
-        sparse_solver_t, sparse_factor, sparse_solve_block, sparse_destroy, &
+        sparse_solver_t, sparse_factor, sparse_solve_block, sparse_destroy, sparse_inertia, &
+        FORTSPARSE_INERTIA_RELIABLE, &
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_HERMITIAN, FORTSPARSE_SYM_GENERAL
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST, &
         EIGEN_INVALID
@@ -217,25 +218,37 @@ contains
         call nearest_modes(pencil, mass, modes, report)
     end subroutine family_near
 
-    subroutine family_response(space, equilibrium, gam, mu, delta, drive, x, status)
+    subroutine family_response(space, equilibrium, gam, mu, delta, drive, x, status, below)
         ! Static displacements x(:, k) of a stable plasma under forces drive(:, k) on the edge
         ! values of the radial unknown (vacuum_matrix), K x = -drive. Displacements along B cost no
         ! energy at gam = 0: K + delta M replaces K, which changes x by the order of
-        ! delta over the lowest eigenvalue that the force excites.
+        ! delta over the lowest eigenvalue that the force excites. below: number of directions in
+        ! which K + delta M is negative, zero for a stable plasma. For a space with resonances the
+        ! columns for unit forces on the reconnected fluxes follow in x, without forces on the edge.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, delta
         complex(dp), intent(in) :: drive(:, :)
         complex(dp), allocatable, intent(out) :: x(:, :)
         integer, intent(out) :: status
+        integer, intent(out), optional :: below
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: info
+        complex(dp), allocatable :: force(:, :)
+        integer :: k, fluxes
         status = 1
         if (.not. allocated(space%vacuum) .or. allocated(space%wall_decay)) return
         if (allocated(space%potential_dof) .or. size(drive, 1) /= space%nh) return
         call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, info)
         if (info%code /= FORTSPARSE_OK) return
-        call edge_response(space, stiffness, mass, cmplx(delta, 0, dp), -drive, x, info)
+        fluxes = 0
+        if (allocated(space%flux_dof)) fluxes = size(space%flux_dof)
+        allocate (force(space%ndof, size(drive, 2) + fluxes), source=(0.0_dp, 0.0_dp))
+        force(space%radial_dof(space%nr, :), :size(drive, 2)) = -drive
+        do k = 1, fluxes
+            force(space%flux_dof(k), size(drive, 2) + k) = 1
+        end do
+        call static_response(space, stiffness, mass, cmplx(delta, 0, dp), force, x, info, below)
         if (info%code == FORTSPARSE_OK) status = 0
     end subroutine family_response
 
@@ -247,12 +260,27 @@ contains
         complex(dp), intent(in) :: square, force(:, :)
         complex(dp), allocatable, intent(out) :: response(:, :)
         type(fortsparse_status_t), intent(out) :: status
-        type(csc_z_t) :: shifted
-        type(sparse_solver_t) :: factor
         complex(dp), allocatable :: right(:, :)
         allocate (right(space%ndof, size(force, 2)), source=(0.0_dp, 0.0_dp))
-        allocate (response(space%ndof, size(force, 2)))
         right(space%radial_dof(space%nr, :), :) = force
+        call static_response(space, stiffness, mass, square, right, response, status)
+    end subroutine edge_response
+
+    subroutine static_response(space, stiffness, mass, square, force, response, status, below)
+        ! (K + square M)^(-1) force. below: number of negative eigenvalues of the matrix for a
+        ! real square, -1 if it is not known
+        type(flux_space_t), intent(in) :: space
+        type(csc_z_t), intent(in) :: stiffness, mass
+        complex(dp), intent(in) :: square, force(:, :)
+        complex(dp), allocatable, intent(out) :: response(:, :)
+        type(fortsparse_status_t), intent(out) :: status
+        integer, intent(out), optional :: below
+        type(csc_z_t) :: shifted
+        type(sparse_solver_t) :: factor
+        integer(i8) :: negative, zero, positive
+        integer :: reliable
+        if (present(below)) below = -1
+        allocate (response(space%ndof, size(force, 2)))
         shifted = stiffness
         shifted%val = stiffness%val + square*mass%val
         factor%backend_id = FORTSPARSE_BACKEND_NATIVE
@@ -261,9 +289,14 @@ contains
         factor%refine = .true.
         call sparse_factor(factor, shifted, status)
         if (status%code /= FORTSPARSE_OK) return
-        call sparse_solve_block(factor, right, response, status)
+        if (present(below)) then
+            call sparse_inertia(factor, negative, zero, positive, reliable, status)
+            if (status%code /= FORTSPARSE_OK) return
+            if (reliable == FORTSPARSE_INERTIA_RELIABLE) below = int(negative)
+        end if
+        call sparse_solve_block(factor, force, response, status)
         call sparse_destroy(factor)
-    end subroutine edge_response
+    end subroutine static_response
 
     subroutine nearest_modes(pencil, mass, modes, report)
         ! Shift-invert Lanczos at the shift of the pencil.

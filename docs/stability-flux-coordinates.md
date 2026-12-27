@@ -1028,7 +1028,8 @@ the moved edge vanishes to 1e-7, and the virtual casing gives a changed field in
 
 - **Limit:** where iota passes n/m of the external field, the ideal plasma shields it by a current sheet. With iota from
   0.375 to 0.163 the harmonics (4, -1) and (5, -1) then differ by more than their size between both solutions, the
-  others agree to 1e-3.
+  others agree to 1e-3. `error_field_range` gives the shielded and the open state and the
+  [range between them](resonance-range.md#equilibria-of-any-shape).
 
 | CTest | Reference |
 |---|---|

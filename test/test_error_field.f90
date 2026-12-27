@@ -33,7 +33,8 @@ program test_error_field
     ! which is exact at any shape and pressure. coil: one displaced coil against the
     ! equilibrium of the plasma without symmetry, solved for both signs of the displacement.
     ! mode: a moving edge without external fields. gradient: derivative of the field of the
-    ! plasma at two probes, for another pressure and other coil currents.
+    ! plasma at two probes, for another pressure and other coil currents. range: signals between
+    ! shielded and open resonances inside the plasma, and those of resistive layers.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial
@@ -43,8 +44,17 @@ program test_error_field
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_coils_3d, only: coil_set_from_polylines
     use milca_ideal_flux_vmec, only: vmec_flux_t
-    use milca_error_field, only: error_field_response, error_field_gradient, mode_edge
+    use milca_error_field, only: error_field_response, error_field_range, &
+        error_field_gradient, mode_edge
     use error_field_difference, only: difference_t
+    use milca_flux_chart, only: flux_point_t
+    use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble
+    use milca_ideal_families, only: family_response, edge_response
+    use milca_relaxed_layer, only: relaxed_mesh, find_resonances, resonance_t
+    use milca_vacuum_family, only: vacuum_matrix
+    use fortsparse, only: csc_z_t, fortsparse_status_t
+    use milca_resonance_range, only: resonance_range, RANGE_OK, RANGE_BAD_INPUT
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_jvp
     use milca_spline_fourier_edge, only: sf_edge_t, sf_edge
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_periodic_derivative
@@ -68,13 +78,17 @@ program test_error_field
     select case (mode)
     case ('rigid', 'mode')
         current = 0.3e6_dp; pressure = 0.004_dp; loops = 2.8e5_dp; windows = 3.5e5_dp
+    case ('range')
+        current = 0.3e6_dp; pressure = 0; loops = 2.8e5_dp; windows = 3.5e5_dp
     case ('coil', 'gradient')
         ! iota below 1/7: no surface in resonance with the displaced coil
         current = 0.1e6_dp; pressure = 0.00044_dp; loops = 0.93e5_dp; windows = 1.2e5_dp
     case default
-        error stop 'usage: test_error_field rigid|mode|coil|gradient'
+        error stop 'usage: test_error_field rigid|mode|coil|gradient|range'
     end select
-    cells = merge(10, 6, mode == 'gradient')
+    cells = 6
+    if (mode == 'gradient') cells = 10
+    if (mode == 'range') cells = 12
     call solve(map, nfp, 0.0_dp)
     if (mode == 'gradient') start = map%y
     call sf_flux(map, 61, 1.0_dp, eq)
@@ -92,6 +106,8 @@ program test_error_field
         call moving_edge()
     case ('gradient')
         call signal_gradient()
+    case ('range')
+        call resonance_signals()
     case default
         call one_coil()
     end select
@@ -126,6 +142,135 @@ contains
         print '(a)', 'PASS plasma follows its coils'
     end subroutine rigid
 
+    subroutine resonance_signals()
+        ! Resonances of n = -1 at iota = 1/4 and 1/5. Shielded and open: the signals of the two
+        ! edges from the virtual casing differ by the diameter of the range.
+        integer, parameter :: mmax = 5, nmax = 1
+        real(dp), parameter :: width = 0.04_dp
+        real(dp), parameter :: place(3, 2) = reshape([-4.0_dp, 3.4_dp, 1.0_dp, &
+            0.3_dp, -5.6_dp, -0.5_dp], [3, 2])
+        real(dp), parameter :: dipole(3, 2) = reshape([0.3_dp, 0.5_dp, 1.0_dp, &
+            1.0_dp, -0.4_dp, 0.6_dp], [3, 2])
+        type(sfl_flux_t) :: chart
+        type(flux_point_t) :: e
+        type(sf_edge_t), allocatable :: open(:)
+        real(dp) :: sensors(3, all, 2), centre(2, 1), radius(2, 1), signal(2)
+        integer :: s, at
+        call sfl_flux_init(chart, eq, SFL_BOOZER, nfp, 41, 10, 5, 32, 24, ok)
+        if (ok /= 0) error stop 'chart'
+        do j = 1, nfp*np
+            do i = 1, nt
+                at = i + nt*(j - 1)
+                call chart%evaluate(1.0_dp, 2*pi*(i - 1)/nt, 2*pi*(j - 1)/(nfp*np), e)
+                edge%x(:, at) = e%x
+                edge%x_theta(:, at) = e%xu(:, 2); edge%x_phi(:, at) = e%xu(:, 3)
+                edge%b(:, at) = e%psi1*(e%iota*e%xu(:, 2) + e%xu(:, 3)) &
+                    /dot_product(e%xu(:, 1), cross(e%xu(:, 2), e%xu(:, 3)))
+            end do
+        end do
+        allocate (applied(3, all, 1))
+        call window_field(edge%x, windows, applied(:, :, 1))
+        do s = 1, 2
+            call dipole_field(edge%x, place(:, s), dipole(:, s), sensors(:, :, s))
+        end do
+        call error_field_range(chart, nfp, mmax, nmax, 8, [nt, np], 1.0_dp, width, 0.0_dp, &
+            applied, sensors, change, open, centre, radius, skew, ok)
+        if (ok /= RANGE_OK) error stop 'range'
+        do s = 1, 2
+            signal(1) = dot_product(dipole(:, s), casing(edge, change(1), place(:, s)))
+            signal(2) = dot_product(dipole(:, s), casing(edge, open(1), place(:, s)))
+            print '(a,i2,4es12.4)', 'sensor, shielded, open - shielded, twice the centre, radius', &
+                s, signal(1), signal(2) - signal(1), 2*centre(s, 1), radius(s, 1)
+            ! 1.2 % and 0.2 % on this grid of the casing
+            if (abs((signal(2) - signal(1))/(2*centre(s, 1)) - 1) > 2e-2_dp) error stop 'signals'
+            if (radius(s, 1) < abs(centre(s, 1))) error stop 'radius'
+        end do
+        call error_field_range(eq, nfp, mmax, nmax, 8, [nt, np], 1.0_dp, width, 0.0_dp, applied, &
+            sensors, change, open, centre, radius, skew, ok)
+        if (ok /= RANGE_BAD_INPUT) error stop 'angles other than those of Boozer'
+        call layers(chart)
+        print '(a)', 'PASS range between shielded and open resonances'
+    end subroutine resonance_signals
+
+    subroutine layers(chart)
+        ! A plasma with resistivity and inertia, exp(i omega t), against the range of the response
+        ! to a force on the harmonic (-5, 1) of the edge. The edge itself is ideal.
+        type(sfl_flux_t), intent(in) :: chart
+        real(dp), parameter :: width = 0.04_dp, resistivity = 1e-9_dp, &
+            omega(3) = [5e-6_dp, 2e-5_dp, 1e-4_dp]
+        integer, parameter :: nh = 15, m(nh) = [((-i, i=3, 7), j=1, 3)], &
+            n(nh) = [((nfp*j + 1, i=3, 7), j=-1, 1)]
+        type(resonance_t), allocatable :: list(:)
+        type(flux_space_t) :: space
+        type(csc_z_t) :: stiffness, mass, damping, shifted
+        type(fortsparse_status_t) :: info
+        complex(dp), allocatable :: energy(:, :), x(:, :), tearing(:, :), outer(:, :)
+        complex(dp) :: drive(nh, 1), full(2*nh, 2*nh), source(4, 1), shielded, middle(1), signal
+        real(dp), allocatable :: edges(:), fine(:)
+        real(dp) :: reach(1), distance(2), place, gap
+        integer :: k, t, h
+        call vacuum_matrix(chart, nfp, m, n, nt, np, 1.0_dp, .true., energy, skew, ok)
+        if (ok /= 0) error stop 'vacuum'
+        drive(:, 1) = merge(1, 0, m == -5 .and. n == 1)
+        call find_resonances(chart, m, n, 1e-3_dp*width, list, ok)
+        if (ok /= 0 .or. size(list) /= 4) error stop 'resonances'
+        call relaxed_mesh(list%rho, width, 8, edges)
+        edges(1) = 1e-3_dp
+        call flux_space_init(space, edges, 3, m, n, nfp, 32, 16, ok, .true., vacuum=energy, &
+            resonance=list)
+        if (ok /= 0) error stop 'space'
+        call family_response(space, chart, 0.0_dp, 1.0_dp, 1e-8_dp, drive, x, ok)
+        if (ok /= 0) error stop 'response'
+        h = findloc(m == -5 .and. n == 1, .true., 1)
+        tearing = x(space%flux_dof, 2:)
+        allocate (outer(4, 4), source=(0.0_dp, 0.0_dp))
+        do k = 1, 4
+            outer(k, k) = 1
+        end do
+        call zposv('U', 4, 4, tearing, 4, outer, 4, ok)
+        if (ok /= 0) error stop 'tearing matrix'
+        outer = (outer + conjg(transpose(outer)))/2
+        source = matmul(outer, x(space%flux_dof, 1:1))
+        gap = real(dot_product(source(:, 1), x(space%flux_dof, 1)), dp)
+        shielded = -x(space%radial_dof(space%nr, h), 1) - gap
+        ! Cells down to the resistive layers
+        fine = edges(1:1)
+        do i = 2, size(edges)
+            do k = 1, size(list)
+                place = list(k)%rho
+                if (place > edges(i - 1) .and. place < edges(i)) fine = [fine, &
+                    (place - width/2/1.9_dp**j, j=1, 10), (place + width/2/1.9_dp**j, j=10, 1, -1)]
+            end do
+            fine = [fine, edges(i)]
+        end do
+        full = 0; full(:nh, :nh) = energy
+        do k = nh + 1, 2*nh
+            full(k, k) = 1e6_dp
+        end do
+        call flux_space_init(space, fine, 3, m, n, nfp, 32, 16, ok, .true., .true., vacuum=full)
+        if (ok /= 0) error stop 'resistive space'
+        call flux_assemble(space, chart, 0.0_dp, 1.0_dp, stiffness, mass, info, &
+            resistivity=resistivity, damping=damping)
+        if (info%code /= 0) error stop 'resistive plasma'
+        shifted = stiffness
+        do t = 1, size(omega)
+            shifted%val = stiffness%val + cmplx(0, omega(t), dp)*damping%val - omega(t)**2*mass%val
+            call edge_response(space, shifted, mass, cmplx(0, tiny(1.0_dp), dp), -drive, x, info)
+            if (info%code /= 0) error stop 'resistive response'
+            signal = (-x(space%radial_dof(space%nr, h), 1) - shielded)/gap
+            do k = 1, 2
+                call resonance_range(outer, source(:, 1), source, (k - 1)*pi/8, middle, reach, ok)
+                if (ok /= RANGE_OK) error stop 'disc'
+                distance(k) = abs(signal*gap - middle(1))/reach(1)
+            end do
+            print '(a,es9.1,4f8.3)', 'omega, (response - shielded)/(open - shielded), distance', &
+                omega(t), signal, distance
+            if (distance(2) > 1) error stop 'layer outside the range'
+            ! Inertia turns the phase of the layer matrix beyond 90 degrees
+            if (t == 2 .and. distance(1) < 1.1_dp) error stop 'phase of the layer'
+        end do
+    end subroutine layers
+
     subroutine signal_gradient()
         ! The first window moves and the plasma responds. Its field at probes outside, from the
         ! virtual casing of the moved edge, is differenced between re-solved equilibria.
@@ -143,7 +288,7 @@ contains
             derivative, error, kept
         integer :: side, s, parameter
         allocate (applied(3, all, 1))
-        call window_field(edge%x, applied(:, :, 1))
+        call window_field(edge%x, 1.2e5_dp, applied(:, :, 1))
         do s = 1, probes
             call dipole_field(edge%x, place(:, s), dipole(:, s), sensors(:, :, s))
         end do
@@ -165,7 +310,7 @@ contains
                 end associate
                 call sf_flux(other, 61, 1.0_dp, tangent%side(side))
                 call edge_of(other, moved)
-                call window_field(moved%x, field(:, :, 1))
+                call window_field(moved%x, 1.2e5_dp, field(:, :, 1))
                 call error_field_response(tangent%side(side), nfp, 7, 2, 6, [nt, np], 1.0_dp, field, &
                     change, skew, ok)
                 if (ok /= 0) error stop 'response'
@@ -187,15 +332,15 @@ contains
         print '(a)', 'PASS derivative of the response in the equilibrium'
     end subroutine signal_gradient
 
-    subroutine window_field(x, b)
-        ! Change of the field per displacement of the first window at the currents of the start
-        real(dp), intent(in) :: x(:, :)
+    subroutine window_field(x, present_windows, b)
+        ! Change of the field per displacement of the first window at the current present_windows
+        real(dp), intent(in) :: x(:, :), present_windows
         real(dp), intent(out) :: b(:, :)
         real(dp), parameter :: step = 1e-3_dp
         type(sf_direct_field_t) :: field
         real(dp) :: side(3, size(x, 2), 2), grad(3, 3, size(x, 2)), now
         integer :: k
-        now = windows; windows = 1.2e5_dp
+        now = windows; windows = present_windows
         do k = 1, 2
             call coils(field, merge(step, -step, k == 1))
             call field%field_jacobian(x, side(:, :, k), grad, ok)

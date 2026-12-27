@@ -127,9 +127,11 @@ contains
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa
         integer :: el, iq, i, j, k, nq, na, ok, bad
+        status = 1; value = 0
+        if (allocated(space%resonance)) return
         nq = size(xq); na = space%ntheta*space%nzeta
         wa = twopi/space%ntheta*(twopi/(space%nfp*space%nzeta))
-        bad = 0; value = 0
+        bad = 0
         !$omp parallel do default(shared) schedule(dynamic) reduction(+: bad, value) &
         !$omp private(iq, i, j, k, xq, wq, ok)
         do el = 1, size(space%edges) - 1

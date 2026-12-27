@@ -8,6 +8,8 @@ module milca_error_field
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_response
+    use milca_relaxed_layer, only: relaxed_mesh, find_resonances, resonance_t
+    use milca_resonance_range, only: resonance_range, RANGE_OK, RANGE_BAD_INPUT, RANGE_UNSTABLE
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_form_points, &
         flux_form_gradient, flux_point_scaled
     use milca_vacuum_gradient, only: edge_energy_gradient
@@ -15,11 +17,21 @@ module milca_error_field
     use milca_vacuum_family, only: vacuum_matrix
     implicit none
     private
-    public :: error_field_response, error_field_gradient, mode_edge
+    public :: error_field_response, error_field_range, error_field_gradient, mode_edge
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
     ! Inertia that makes displacements along B unique, relative to the bending energy
     real(dp), parameter :: inertia = 1e-8_dp
+    ! Radius of the rigid core that unknowns aligned with the field need
+    real(dp), parameter :: core = 1e-3_dp
+
+    !> Vacuum around a mode family with the harmonics m, n: its energy, the field on the edge per
+    !> unit of the edge values, the forces of the external fields and their fields at rest.
+    type :: outside_t
+        logical :: aligned = .false. !! unknowns of flux_space_t
+        integer, allocatable :: m(:), n(:)
+        complex(dp), allocatable :: energy(:, :), unit(:, :, :), drive(:, :), field(:, :, :)
+    end type outside_t
 contains
     subroutine error_field_response(equilibrium, nfp, mmax, nmax, cells, grid, mu, applied, &
             change, asymmetry, status)
@@ -56,6 +68,144 @@ contains
         end do
         call edge_change(equilibrium, nfp, grid, moved, field, change)
     end subroutine error_field_response
+
+    subroutine error_field_range(equilibrium, nfp, mmax, nmax, cells, grid, mu, width, lag, &
+            applied, sensors, shielded, open, centre, radius, asymmetry, status)
+        !! Range of the signals of sensors for every layer at the resonances inside the plasma
+        !! (docs/resonance-range.md, equilibria of any shape). equilibrium: in Boozer angles, in
+        !! which the resonant part of the displacement is one harmonic, which any other table of
+        !! harmonics cuts. mmax: about 6 above the m of the last resonance.
+        !! applied(3, :, a), sensors(3, :, s):
+        !! external fields and fields of the sensors as in error_field_gradient. shielded(a),
+        !! open(a): change of the edge as in error_field_response without a reconnected flux and
+        !! with relaxed shells of the given width in rho at all resonances. The signal of s under
+        !! the field a is that of the shielded state plus centre(s, a) within radius(s, a).
+        !! lag: resonance_range, other than 0 only if the resonant harmonics of a family have one
+        !! sign of m. status: RANGE_BAD_INPUT, or RANGE_UNSTABLE for a
+        !! plasma that is ideally or tearing unstable.
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: nfp, mmax, nmax, cells, grid(2)
+        real(dp), intent(in) :: mu, width, lag, applied(:, :, :), sensors(:, :, :)
+        type(sf_edge_t), allocatable, intent(out) :: shielded(:), open(:)
+        real(dp), intent(out) :: centre(:, :), radius(:, :), asymmetry
+        integer, intent(out) :: status
+        type(outside_t) :: outside
+        type(resonance_t), allocatable :: list(:)
+        complex(dp), allocatable :: edge(:, :), flux(:, :), outer(:, :, :), tearing(:, :), &
+            source(:, :), unit_edge(:, :), middle(:)
+        real(dp), allocatable :: all_fields(:, :, :), moved(:, :, :), field(:, :, :, :), &
+            edges(:), reach(:)
+        real(dp) :: skew, share
+        integer :: family, a, k, points, last
+        points = product(grid)*nfp; last = size(applied, 3)
+        asymmetry = 0; centre = 0; radius = 0; status = RANGE_BAD_INPUT
+        if (nfp < 2 .or. size(applied, 2) /= points .or. size(sensors, 2) /= points) return
+        if (any(shape(centre) /= [size(sensors, 3), last])) return
+        if (any(shape(radius) /= shape(centre))) return
+        if (.not. (width > 0 .and. width < 1) .or. cells < 1) return
+        if (.not. boozer_angles(equilibrium, nfp, grid)) return
+        allocate (all_fields(3, points, last + size(sensors, 3)))
+        all_fields(:, :, :last) = applied; all_fields(:, :, last + 1:) = sensors
+        allocate (moved(points, last, 2), field(3, points, last, 2), source=0.0_dp)
+        allocate (middle(size(sensors, 3)), reach(size(sensors, 3)))
+        do family = 1, nfp/2
+            call surround(equilibrium, nfp, family, mmax, nmax, grid, mu, all_fields, outside, &
+                skew, status, aligned=.true.)
+            if (status /= 0) return
+            asymmetry = max(asymmetry, skew)
+            call find_resonances(equilibrium, outside%m, outside%n, 1e-3_dp*width, list, status)
+            if (status /= 0) return
+            status = RANGE_BAD_INPUT
+            if (abs(lag) > 0 .and. any(outside%m(list%harmonic) > 0) &
+                .and. any(outside%m(list%harmonic) < 0)) return
+            call respond_open(status)
+            if (status /= 0) return
+            call add_family(nfp, family, outside%m, outside%n, grid, edge(:, :last), &
+                outer(:, :, :last), moved(:, :, 2), field(:, :, :, 2))
+            if (size(list) > 0) then
+                ! Forces that hold the fluxes at zero: tearing psi = source
+                call invert(tearing, status)
+                if (status /= 0) return
+                source = matmul(tearing, flux)
+                edge = edge - matmul(unit_edge, source)
+                do k = 1, size(outer, 2)
+                    outer(:, k, :) = outside%field(:, k, :) + matmul(outside%unit(:, k, :), edge)
+                end do
+                ! The energies on all periods, twice if the family is not its own conjugate
+                share = mu*nfp*merge(1, 2, 2*family == nfp)
+                do a = 1, last
+                    call resonance_range(tearing, source(:, a), source(:, last + 1:), lag, middle, &
+                        reach, status)
+                    if (status /= RANGE_OK) return
+                    centre(:, a) = centre(:, a) + share*real(middle, dp)
+                    radius(:, a) = radius(:, a) + share*reach
+                end do
+            end if
+            call add_family(nfp, family, outside%m, outside%n, grid, edge(:, :last), &
+                outer(:, :, :last), moved(:, :, 1), field(:, :, :, 1))
+        end do
+        call edge_change(equilibrium, nfp, grid, moved(:, :, 1), field(:, :, :, 1), shielded, &
+            .true.)
+        call edge_change(equilibrium, nfp, grid, moved(:, :, 2), field(:, :, :, 2), open, .true.)
+    contains
+        subroutine respond_open(status)
+            ! Edge, field and fluxes with open resonances, tearing: the fluxes and unit_edge: the
+            ! edge under unit forces on the fluxes
+            integer, intent(out) :: status
+            type(flux_space_t) :: space
+            complex(dp), allocatable :: x(:, :)
+            integer :: below, forced
+            call relaxed_mesh(list%rho, width, cells, edges)
+            edges(1) = min(core, edges(2)/2)
+            call respond_inside(equilibrium, nfp, mmax, nmax, edges, mu, outside, space, x, outer, &
+                status, list, below)
+            if (status /= 0) return
+            status = merge(RANGE_OK, RANGE_UNSTABLE, below == 0)
+            forced = size(all_fields, 3)
+            edge = x(space%radial_dof(space%nr, :), :forced)
+            unit_edge = x(space%radial_dof(space%nr, :), forced + 1:)
+            flux = x(space%flux_dof, :forced); tearing = x(space%flux_dof, forced + 1:)
+        end subroutine respond_open
+    end subroutine error_field_range
+
+    logical function boozer_angles(equilibrium, nfp, grid)
+        ! Whether B_theta and B_zeta are constant on the edge and field lines straight, to 1 %
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: nfp, grid(2)
+        type(flux_point_t) :: e
+        real(dp) :: low(2), high(2), covariant(2), b(3), bent
+        integer :: i, j
+        low = huge(low); high = -huge(high); bent = 0
+        do j = 1, grid(2)
+            do i = 1, grid(1)
+                call equilibrium%evaluate(1.0_dp, twopi*(i - 1)/grid(1), &
+                    twopi*(j - 1)/(nfp*grid(2)), e)
+                b = e%psi1*((e%iota - e%lam(2))*e%xu(:, 2) + (1 + e%lam(1))*e%xu(:, 3)) &
+                    /dot_product(e%xu(:, 1), cross(e%xu(:, 2), e%xu(:, 3)))
+                covariant = matmul(b, e%xu(:, 2:3))
+                low = min(low, covariant); high = max(high, covariant)
+                bent = max(bent, maxval(abs(e%lam(1:2))))
+            end do
+        end do
+        boozer_angles = all(high - low < 1e-2_dp*maxval(abs(high))) .and. bent < 1e-2_dp
+    end function boozer_angles
+
+    subroutine invert(matrix, status)
+        ! Inverse of a Hermitian positive definite matrix
+        complex(dp), allocatable, intent(inout) :: matrix(:, :)
+        integer, intent(out) :: status
+        complex(dp) :: a(size(matrix, 1), size(matrix, 1))
+        integer :: k, n, info
+        n = size(matrix, 1)
+        a = (matrix + conjg(transpose(matrix)))/2
+        matrix = 0
+        do k = 1, n
+            matrix(k, k) = 1
+        end do
+        call zposv('U', n, n, a, n, matrix, n, info)
+        matrix = (matrix + conjg(transpose(matrix)))/2
+        status = merge(RANGE_OK, RANGE_UNSTABLE, info == 0)
+    end subroutine invert
 
     subroutine error_field_gradient(equilibrium, nfp, mmax, nmax, cells, grid, mu, applied, &
             sensors, gradient, asymmetry, status)
@@ -135,26 +285,62 @@ contains
         complex(dp), allocatable, intent(out) :: x(:, :), outer(:, :, :)
         real(dp), intent(out) :: asymmetry
         integer, intent(out) :: status
-        integer, allocatable :: m(:), n(:)
-        complex(dp), allocatable :: vacuum(:, :), drive(:, :), unit(:, :, :), edge(:, :)
-        integer :: first, i, j, k
+        type(outside_t) :: outside
+        integer :: k
+        call surround(equilibrium, nfp, family, mmax, nmax, grid, mu, applied, outside, asymmetry, &
+            status)
+        if (status /= 0) return
+        call respond_inside(equilibrium, nfp, mmax, nmax, [(k/real(cells, dp), k=0, cells)], mu, &
+            outside, space, x, outer, status)
+    end subroutine respond
+
+    subroutine surround(equilibrium, nfp, family, mmax, nmax, grid, mu, applied, outside, &
+            asymmetry, status, aligned)
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: nfp, family, mmax, nmax, grid(2)
+        real(dp), intent(in) :: mu, applied(:, :, :)
+        type(outside_t), intent(out) :: outside
+        real(dp), intent(out) :: asymmetry
+        integer, intent(out) :: status
+        logical, intent(in), optional :: aligned
+        integer :: first, i, j
+        outside%aligned = present(aligned)
+        if (present(aligned)) outside%aligned = aligned
         ! A family that is its own conjugate needs both signs of every n
         first = merge(-nmax - 1, -nmax, 2*family == nfp)
-        m = [((i, i=-mmax, mmax), j=first, nmax)]
-        n = [((nfp*j + family, i=-mmax, mmax), j=first, nmax)]
-        call vacuum_matrix(equilibrium, nfp, m, n, grid(1), grid(2), mu, .false., vacuum, &
-            asymmetry, status, edge_field=unit, applied=applied, drive=drive, applied_field=outer)
+        outside%m = [((i, i=-mmax, mmax), j=first, nmax)]
+        outside%n = [((nfp*j + family, i=-mmax, mmax), j=first, nmax)]
+        call vacuum_matrix(equilibrium, nfp, outside%m, outside%n, grid(1), grid(2), mu, &
+            outside%aligned, outside%energy, asymmetry, status, edge_field=outside%unit, &
+            applied=applied, drive=outside%drive, applied_field=outside%field)
+    end subroutine surround
+
+    subroutine respond_inside(equilibrium, nfp, mmax, nmax, edges, mu, outside, space, x, outer, &
+            status, resonance, below)
+        ! resonance: with relaxed shells there (flux_space_init). below: family_response
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: nfp, mmax, nmax
+        real(dp), intent(in) :: edges(:), mu
+        type(outside_t), intent(in) :: outside
+        type(flux_space_t), intent(out) :: space
+        complex(dp), allocatable, intent(out) :: x(:, :), outer(:, :, :)
+        integer, intent(out) :: status
+        type(resonance_t), intent(in), optional :: resonance(:)
+        integer, intent(out), optional :: below
+        complex(dp), allocatable :: edge(:, :)
+        integer :: k
+        call flux_space_init(space, edges, 3, outside%m, outside%n, nfp, 4*mmax + 4, 4*nmax + 12, &
+            status, outside%aligned, vacuum=outside%energy, resonance=resonance)
         if (status /= 0) return
-        call flux_space_init(space, [(k/real(cells, dp), k=0, cells)], 3, m, n, nfp, &
-            4*mmax + 4, 4*nmax + 12, status, vacuum=vacuum)
+        call family_response(space, equilibrium, 0.0_dp, mu, inertia, outside%drive, x, status, &
+            below)
         if (status /= 0) return
-        call family_response(space, equilibrium, 0.0_dp, mu, inertia, drive, x, status)
-        if (status /= 0) return
-        edge = x(space%radial_dof(space%nr, :), :)
-        do k = 1, product(grid)
-            outer(:, k, :) = outer(:, k, :) + matmul(unit(:, k, :), edge)
+        edge = x(space%radial_dof(space%nr, :), :size(outside%drive, 2))
+        outer = outside%field
+        do k = 1, size(outer, 2)
+            outer(:, k, :) = outer(:, k, :) + matmul(outside%unit(:, k, :), edge)
         end do
-    end subroutine respond
+    end subroutine respond_inside
 
     subroutine append_scaled(total, part, factor)
         type(flux_gradient_t), intent(inout) :: total
@@ -239,18 +425,24 @@ contains
         end do
     end subroutine add_family
 
-    subroutine edge_change(equilibrium, nfp, grid, moved, field, change)
-        ! The unknown is the displacement times the area vector x_theta x x_zeta. The
-        ! field follows the edge, which adds the displacement times its normal gradient.
+    subroutine edge_change(equilibrium, nfp, grid, moved, field, change, aligned)
+        ! The unknown is the displacement times the area vector x_theta x x_zeta, and times B^2 if
+        ! it is aligned with the field. The field follows the edge, which adds the displacement
+        ! times its normal gradient.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, grid(2)
         real(dp), intent(in) :: moved(:, :), field(:, :, :)
         type(sf_edge_t), allocatable, intent(out) :: change(:)
+        logical, intent(in), optional :: aligned
         real(dp), dimension(3, size(moved, 1)) :: b, bt, bz, normal, slope
         real(dp) :: dt(grid(1), grid(1)), dz(nfp*grid(2), nfp*grid(2)), dual(3, 2)
         type(flux_point_t) :: e
+        real(dp) :: steps(size(moved, 1), size(moved, 2))
+        logical :: in_field
         integer :: i, at, c, l, last
-        last = nfp*grid(2)
+        last = nfp*grid(2); steps = moved
+        in_field = .false.
+        if (present(aligned)) in_field = aligned
         dt = toroidal_nystrom_periodic_derivative(grid(1))
         dz = toroidal_nystrom_periodic_derivative(last)
         do l = 1, last
@@ -261,6 +453,7 @@ contains
                 b(:, at) = e%psi1*((e%iota - e%lam(2))*e%xu(:, 2) + (1 + e%lam(1))*e%xu(:, 3)) &
                     /dot_product(e%xu(:, 1), normal(:, at))
                 slope(:, at) = normal(:, at)/sum(normal(:, at)**2)
+                if (in_field) steps(at, :) = steps(at, :)/sum(b(:, at)**2)
             end do
         end do
         call derivatives(b, dt, dz, bt, bz)
@@ -282,8 +475,8 @@ contains
         allocate (change(size(moved, 2)))
         do c = 1, size(change)
             allocate (change(c)%x_theta, mold=b); allocate (change(c)%x_phi, mold=b)
-            change(c)%x = normal*spread(moved(:, c), 1, 3)
-            change(c)%b = field(:, :, c) + slope*spread(moved(:, c), 1, 3)
+            change(c)%x = normal*spread(steps(:, c), 1, 3)
+            change(c)%b = field(:, :, c) + slope*spread(steps(:, c), 1, 3)
             call derivatives(change(c)%x, dt, dz, change(c)%x_theta, change(c)%x_phi)
         end do
     end subroutine edge_change

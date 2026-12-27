@@ -50,6 +50,7 @@ contains
         lower = -huge(1.0_dp); status = 1
         if (.not. lambda < 0 .or. .not. space%edges(0) > 0) return
         if (allocated(space%potential_dof) .or. allocated(space%wall_decay)) return
+        if (allocated(space%resonance)) return
         step = 1.0e-4_dp
         if (present(tol)) step = tol
         if (.not. step > 0) return
