@@ -1,0 +1,32 @@
+module milca_gen_reactions
+    ! Laws of fusion reactions that several generators use.
+    use, intrinsic :: iso_fortran_env, only: int64
+    use fortsym_expr, only: expr_t, rat, sqrt, exp, operator(+), operator(-), operator(*), &
+        operator(/), operator(**)
+    implicit none
+    private
+    public :: dt_reactivity_law
+contains
+    function dt_reactivity_law(t, unit) result(sigv)
+        !! D + T -> 4He + n in a Maxwellian of temperature t [keV], Bosch and Hale, Nucl. Fusion
+        !! 32, 611 (1992), Table VII and Eqs. (12)-(14), for 0.2 to 100 keV within 0.25 %.
+        !! unit = 9 gives cm^3/s, unit = 15 gives m^3/s.
+        type(expr_t), intent(in) :: t
+        integer, intent(in) :: unit
+        type(expr_t) :: sigv, theta, xi
+        theta = t/(1 - t*(d(151361, 7) + t*(d(460643, 8) - t*d(10675, 8))) &
+            /(1 + t*(d(751886, 7) + t*(d(135, 4) + t*d(1366, 8)))))
+        xi = (d(343827, 4)**2/(4*theta))**rat(1_int64, 3_int64)
+        sigv = d(117302, 5 + unit)*theta*sqrt(xi/(1124656*t**3))*exp(-3*xi)
+    end function dt_reactivity_law
+
+    function d(digits, places) result(v)
+        integer, intent(in) :: digits, places
+        type(expr_t) :: v
+        if (places > 18) then
+            v = rat(int(digits, int64), 10_int64**18)/rat(10_int64**(places - 18), 1_int64)
+        else
+            v = rat(int(digits, int64), 10_int64**places)
+        end if
+    end function d
+end module milca_gen_reactions

@@ -11,6 +11,7 @@ ordered_subpage: equilibrium.md
                  profile-transport.md
                  electron-cyclotron-heating.md
                  neutral-beams.md
+                 neutron-load.md
                  benchmarks.md
                  gaps.md
 ---
@@ -59,6 +60,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | steady profiles of temperature and density | `profile_transport` | namelist with ellipses or a table, VMEC `wout` | [profile transport](profile-transport.html) |
 | tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | current quench of a disruption, runaway electrons | `current_quench` | namelist, VMEC `wout` | [current quench](disruption-runaways.html) |
+| load of the first wall by neutrons, damage and lifetime | `neutron_load` | namelist, VMEC `wout` or G-EQDSK, wall | [neutron load](neutron-load.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | heating by electron cyclotron waves | `ec_heating` | namelist, VMEC `wout` | [electron cyclotron heating](electron-cyclotron-heating.html) |
 | heating, current and torque by neutral beams | `neutral_beam` | namelist, VMEC `wout` | [neutral beams](neutral-beams.html) |

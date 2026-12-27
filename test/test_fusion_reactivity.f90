@@ -7,7 +7,7 @@ program test_fusion_reactivity
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_fusion_reactivity
     use milca_fusion_reactivity_leaves, only: bosch_hale_s, bosch_hale_reactivity, &
-        pb11_s_low, pb11_s_mid, pb11_s_high
+        dt_reactivity, pb11_s_low, pb11_s_mid, pb11_s_high
     implicit none
     ! Bosch and Hale (1992), D + T -> 4He + n
     real(dp), parameter :: dt_bg = 34.3827_dp, dt_mrc2 = 1124656.0_dp
@@ -17,7 +17,8 @@ program test_fusion_reactivity
         4.60643e-3_dp, 1.35e-2_dp, -1.0675e-4_dp, 1.366e-5_dp]
     real(dp), parameter :: temps(5) = [2.0_dp, 5.0_dp, 10.0_dp, 20.0_dp, 50.0_dp]
     real(dp), parameter :: pb_temps(4) = [50.0_dp, 150.0_dp, 300.0_dp, 600.0_dp]
-    real(dp) :: none(0), integrated, fit, lo, hi, fine, coarse
+    real(dp) :: none(0), integrated, fit, lo, hi, fine, coarse, leaf, slope, upper, lower, unused
+    real(dp), parameter :: h = 1e-4_dp
     integer :: i
 
     do i = 1, size(temps)
@@ -29,6 +30,12 @@ program test_fusion_reactivity
         ! Tables IV and VII are separate fits to the same R-matrix results,
         ! each good to a fraction of a percent
         call require(abs(integrated/fit - 1) < 1e-2_dp, "D-T reactivity against Bosch-Hale fit")
+        call dt_reactivity(temps(i), leaf, slope)
+        call require(abs(1e6_dp*leaf/integrated - 1) < 1e-2_dp, "D-T rate in m^3/s")
+        call dt_reactivity(temps(i)*(1 + h), upper, unused)
+        call dt_reactivity(temps(i)*(1 - h), lower, unused)
+        ! Truncation h^2/6 times the third derivative in ln T, below 100 of the value
+        call require(abs(slope*temps(i) - (upper - lower)/(2*h)) < 1e-6_dp*leaf, "D-T slope")
     end do
 
     call pb11_s_low(400.0_dp, lo)

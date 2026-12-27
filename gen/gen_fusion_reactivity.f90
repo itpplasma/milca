@@ -8,7 +8,9 @@ program gen_fusion_reactivity
     use, intrinsic :: iso_fortran_env, only: int64
     use fortsym_expr, only: expr_t, sym, rat, exp, sqrt, operator(+), operator(-), operator(*), &
                             operator(/), operator(**)
+    use fortsym_diff, only: diff
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
+    use milca_gen_reactions, only: dt_reactivity_law
     implicit none
     type(leaf_writer_t) :: w
     type(expr_t) :: e, t, a(5), b(4), c(7), bg, mrc2, theta, xi, x, s3
@@ -48,6 +50,9 @@ program gen_fusion_reactivity
     call w%emit('bosch_hale_reactivity', ['t   ', 'c1  ', 'c2  ', 'c3  ', 'c4  ', 'c5  ', &
         'c6  ', 'c7  ', 'bg  ', 'mrc2'], ['sigv'], &
         [c(1)*theta*sqrt(xi/(mrc2*t**3))*exp(-3*xi)])
+    ! D + T -> 4He + n with the coefficients in place, m^3/s, and its derivative
+    call w%emit('dt_reactivity', ['t'], [character(5) :: 'sigv', 'slope'], &
+        [dt_reactivity_law(t, 15), diff(dt_reactivity_law(t, 15), t)])
     ! p-11B S factor in MeV b, E in keV: below 400 keV with the 148 keV
     ! resonance, 400-700 keV polynomial, 700 keV-10 MeV resonance sum
     call w%emit('pb11_s_low', ['e'], ['s'], [197 + num_r('0.240')*e + num_r('2.31e-4')*e**2 + &

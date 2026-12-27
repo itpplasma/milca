@@ -4,11 +4,12 @@ program gen_profile_transport
     ! Temperatures in eV, densities in m^-3. Fluxes: heat in W, particles times the elementary
     ! charge in A. area: e V' <|grad rho|^2>/h, scale: R/(r' h), h the distance of the nodes in rho.
     use, intrinsic :: iso_fortran_env, only: int64
-    use fortsym_expr, only: expr_t, sym, rat, sqrt, exp, log, atan, operator(+), &
+    use fortsym_expr, only: expr_t, sym, rat, sqrt, log, atan, operator(+), &
         operator(-), operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
+    use milca_gen_reactions, only: dt_reactivity_law
     implicit none
     type(leaf_writer_t) :: w
     character(5), parameter :: state(6) = [character(5) :: 'te1', 'ti1', 'n1', 'te2', 'ti2', 'n2']
@@ -16,7 +17,7 @@ program gen_profile_transport
     type(expr_t) :: te1, ti1, n1, te2, ti2, n2, te, ti, n, area, scale, dil, half
     type(expr_t) :: gyro, limit, stiff, base, width, share, dratio, pinch, excess, rise, chi, d
     type(expr_t) :: coll, tau, star, step, eps, nustar, k, chie, chii, x1, x2, gam
-    type(expr_t) :: z, frac, sv, theta, xi, tk, energy, lne, pair
+    type(expr_t) :: z, frac, sv, tk, energy, lne, pair
 
     half = r('0.5')
     te1 = sym('te1'); ti1 = sym('ti1'); n1 = sym('n1')
@@ -100,10 +101,7 @@ program gen_profile_transport
     lne = sym('lne')
     pair = n*lne/(te*sqrt(te))
     tk = ti/1000
-    theta = tk/(1 - tk*(r('1.51361e-2') + tk*(r('4.60643e-3') - tk*r('1.0675e-4'))) &
-        /(1 + tk*(r('7.51886e-2') + tk*(r('1.35e-2') + tk*r('1.366e-5')))))
-    xi = (r('34.3827')**2/(4*theta))**rat(1_int64, 3_int64)
-    sv = r('1.17302e-15')*theta*sqrt(xi/(1124656*tk**3))*exp(-3*xi)
+    sv = dt_reactivity_law(tk, 15)
     ! Share of the ions in the heating by particles that slow down from the energy z^2 times the
     ! critical one: z^2 share = int_0^(z^2) dy/(1 + y^(3/2)) = int_0^z 2 t dt/(1 + t^3)
     z = sym('z')

@@ -4,9 +4,7 @@
 !! (doc/user/mhd/pellet.md, examples/pellet/tokamak.nml).
 program pellet_fuelling
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
-    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
-    use milca_ideal_flux_tokamak, only: tokamak_chart_t, tokamak_chart_init
-    use milca_vacuum_surfaces, only: psi_grid_t, eqdsk_read
+    use milca_chart_file, only: chart_file_read
     use milca_flux_line, only: line_plasma_t, line_spread
     use milca_pellet, only: pellet_t, pellet_chart_t, pellet_path_t, &
         pellet_result_t, pellet_chart_build, pellet_path_build, pellet_ablate, &
@@ -53,7 +51,10 @@ program pellet_fuelling
     if (status /= 0) call fail('namelist pellets: '//trim(reason))
     close (io)
     call check
-    call read_equilibrium
+    eq%factor = scale
+    call chart_file_read(trim(equilibrium), eq%base, nfp, unit, axisymmetric, status, reason)
+    if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
+    unit = field*unit
     call pellet_chart_build(eq, nfp, unit, chart, axisymmetric)
     from = cartesian(launch); to = cartesian(target)
     call pellet_path_build(chart, from, to, points, path, status)
@@ -126,37 +127,6 @@ contains
         plasma%rho = rho(:m); plasma%density = n0*density(:m)
         plasma%temperature = t0*temperature(:m)
     end subroutine check
-
-    subroutine read_equilibrium
-        type(vmec_flux_t), allocatable :: vmec
-        type(tokamak_chart_t), allocatable :: tokamak
-        type(psi_grid_t) :: grid
-        character(4) :: magic
-        eq%factor = scale
-        ! NetCDF files begin with CDF or, on HDF5, with HDF in the second byte
-        open (newunit=io, file=trim(equilibrium), access='stream', form='unformatted', &
-            status='old', action='read', iostat=status)
-        if (status /= 0) call fail('cannot open '//trim(equilibrium))
-        read (io, iostat=status) magic
-        close (io)
-        if (magic(1:3) == 'CDF' .or. magic(2:4) == 'HDF') then
-            allocate (vmec)
-            call vmec_flux_read(trim(equilibrium), 1.0_dp, vmec, status, reason)
-            if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
-            unit = field*vmec%b0; nfp = vmec%state%nfp
-            axisymmetric = all(abs(vmec%state%xn) < 0.5_dp)
-            call move_alloc(vmec, eq%base)
-        else
-            allocate (tokamak)
-            call eqdsk_read(trim(equilibrium), grid, status)
-            if (status /= 0) call fail('cannot read '//trim(equilibrium))
-            ! A separatrix has no regular chart: the plasma ends at 0.99 of the poloidal flux
-            call tokamak_chart_init(tokamak, grid, 0.99_dp, 0, 40, 24, 96, 512, 1.0_dp, status)
-            if (status /= 0) call fail('flux coordinates of '//trim(equilibrium))
-            unit = field; nfp = 1; axisymmetric = .true.
-            call move_alloc(tokamak, eq%base)
-        end if
-    end subroutine read_equilibrium
 
     pure function cartesian(p) result(x)
         real(dp), intent(in) :: p(3)

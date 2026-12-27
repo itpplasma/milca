@@ -1,0 +1,12 @@
+! Stellarator with five periods and R = 19 m, 3 GW, wall 0.3 m outside of the plasma. The
+! equilibrium is made with nested_equilibrium --config ../pellet/stellarator_equilibrium.nml
+&neutrons
+  equilibrium = 'wout_pellet_stellarator.nc', scale = 3.5
+  rho = 0, 0.2, 0.4, 0.6, 0.8, 0.9, 1
+  density = 3.0e20, 2.95e20, 2.8e20, 2.55e20, 2.1e20, 1.7e20, 0.3e20
+  temperature = 15, 14.3, 12.2, 8.8, 4.4, 2.0, 0.3
+  fusion_power = 3e9
+  wall_distance = 0.3
+  errors = 0.1, 0.1, 0.1, 0.05
+  map_file = 'load_stellarator.txt'
+/
