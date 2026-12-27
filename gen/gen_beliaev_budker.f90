@@ -6,7 +6,7 @@ program gen_beliaev_budker
     ! r = gamma gamma' - u.u', w^2 = r^2 - 1, momenta u = p/(m c), and the
     ! test-particle coefficients on a cold background (f' = delta(u')),
     ! D^ij = U^ij(u,0)/2 and A^i = -(1/2) d U^ij/d u'_j at u' = 0, per Gamma n.
-    use fortsym, only: expr_t, sym, num, sqrt, diff, subs, &
+    use fortsym, only: expr_t, sym, num, sqrt, exp, diff, subs, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
@@ -55,10 +55,48 @@ program gen_beliaev_budker
         ['k11', 'k12', 'k22', 'k13', 'k23', 'k33'], full)
     call w%emit('bb_cold', ['ux', 'uy', 'uz'], &
         ['d11', 'd12', 'd22', 'd13', 'd23', 'd33', 'ax ', 'ay ', 'az '], [cold_d, cold_a])
+    call frequencies()
+    call exchange()
     call w%line('end module milca_beliaev_budker_leaves')
     call w%close()
 
 contains
+
+    ! Friction nus, dp/dt = -nus p, and deflection nud, pitch operator nud/2 d/dxi (1 - xi^2) d/dxi,
+    ! per Gamma n on a Juttner background. psi0, psi1: integrals of exp(-(gamma - 1)/theta) up to p
+    ! with and without 1/gamma, norm: integral of p^2 times the same over all p. Form of DREAM
+    ! (MIT licence, commit 536ad443, SlowingDownFrequency.cpp, PitchScatterFrequency.cpp) except the
+    ! factor gamma of the last term of nud, which the integrals of the kernel above require.
+    subroutine frequencies()
+        type(expr_t) :: p, theta, psi0, psi1, gamma, tail, nus, nud
+        p = sym('p'); theta = sym('theta'); psi0 = sym('psi0'); psi1 = sym('psi1')
+        gamma = sqrt(1 + p**2)
+        tail = p*exp(-p**2/((gamma + 1)*theta))
+        nus = theta/sym('norm')*(gamma**2*psi1 - theta*psi0 + (theta*gamma - 1)*tail)/p**3
+        nud = theta/sym('norm')*((p**2*gamma**2 + theta**2)*psi0 + theta*(2*p**4 - 1)*psi1 &
+            + gamma*theta*(gamma + theta*(2*p**2 - 1))*tail)/(gamma*p**5)
+        call w%emit('juttner_leaf', ['p    ', 'theta', 'psi0 ', 'psi1 ', 'norm '], &
+            ['nus', 'nud'], [nus, nud])
+    end subroutine frequencies
+
+    ! Integrand of juttner_exchange per dh, h = 2 (1 - cos) of the angle between u and u'. With
+    ! W = gamma gamma' w^3/r^2 U the projections on the directions e, e' of u, u' are
+    !   e.W.e = (gamma p' sin)^2, e'.W.e' = (gamma' p sin)^2, e.W.e' = gamma gamma' p p' sin^2
+    ! and tr W = 2 w^2 + (p p' sin)^2, free of the cancellation of w^2 = r^2 - 1 at u = u'.
+    subroutine exchange()
+        type(expr_t) :: p, q, h, gp, gq, c, s2, m, w2, scale, along, across, back, trace
+        p = sym('p'); q = sym('q'); h = sym('h')
+        gp = sqrt(1 + p**2); gq = sqrt(1 + q**2)
+        c = 1 - h/2; s2 = h*(1 - h/4)
+        m = (p - q)**2/(gp*gq + p*q + 1) + p*q*h/2
+        w2 = m*(m + 2)
+        scale = (1 + m)**2/(gp*gq*w2*sqrt(w2))/6
+        along = gp**2*q**2*s2; back = gq**2*p**2*s2; across = c*gp*gq*p*q*s2
+        trace = 2*w2 + p**2*q**2*s2
+        call w%emit('juttner_exchange_leaf', ['p', 'q', 'h'], ['e1', 'e2', 'e3', 'e4'], &
+            [scale*across, scale*(along - across), scale*(back - across), &
+            scale*(trace - along - back + across)])
+    end subroutine exchange
 
     function merge_one(i, j) result(e)
         integer, intent(in) :: i, j

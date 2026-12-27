@@ -102,7 +102,7 @@ coil point and current, [checked on displaced coils](../benchmarks/coil-toleranc
 | G3 (done) | large parallel heat conduction: the direct factorisation needs no preconditioner. [Island with bootstrap current](reduced-mhd-nn2.md#bootstrap-current) at chi_par/chi_perp = 1e10 | 2 to 5 Newton steps at ratios from 1e2 to 1e14, island flux within 1.5e-3 of the cylinder |
 | G4 | neoclassical tearing modes: bootstrap current that follows the pressure in the island, in Ohm's law of NN2 and of its evolution. Done: [current (k.grad p) B](reduced-mhd-nn2.md#bootstrap-current) in both models with derivatives, k from the [formula for quasi-symmetry](bootstrap-current.md), drive of an island equal to an independent cylinder solution to 0.5 %, and that one approaches the modified Rutherford equation, 2.5 % below it at the smallest critical width. The program `reduced_tearing` evolves a mode with pressure and bootstrap current. `coil_box_equilibrium` holds a stellarator with bootstrap current in its coils with a free boundary, with the current and transform within 0.7 % of the [nested state](equilibrium-nonnested-nn2.md#nested-equilibrium-as-input). Next growth and saturation against JOREK. | saturated width in a slab as in [Balkovic et al. 2024](https://doi.org/10.1088/1361-6587/ad97dd) and the modified Rutherford equation, (2, 1) mode of a tokamak against M3D-C1, then a quasi-symmetric stellarator |
 
-G4 gives drive and saturation. The smallest island that grows depends on drift-kinetic ions and stays open.
+G4 gives drive and saturation. The smallest island that grows depends on drift-kinetic ions, [published](resonance-range.md#saturated-island) for low collisionality.
 
 Nested solvers get no time evolution, because reconnection breaks their surfaces.
 They keep the steady ideal states and their stability.
@@ -125,7 +125,7 @@ derivatives in coils, boundary and profiles.
 | tearing mode up to saturation | assess | reduced MHD done in tokamaks, [in a stellarator](stability-benchmarks.md#saturation-of-a-tearing-mode) without a second code | G2 |
 | pressure-driven modes up to saturation, whether a linear limit is a hard one | assess | [linear rates and saturation](stability-benchmarks.md#pressure-driven-modes-of-a-torus-in-full-mhd) of a tokamak done | H4 |
 | full MHD in a torus with islands: compression and parallel flow | assess | cylinder and axisymmetric torus done up to saturation, linear modes and saturated island of [stellarators](stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse-in-full-mhd) done | H3 |
-| neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold needs drift-kinetic ions | G4 |
+| neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold from published drift kinetics, polarisation current open | G4, I7 |
 | rotation against an error field: shielding or penetration | assess, tolerances | reduced MHD [done](stability-benchmarks.md#penetration-of-an-error-field) | H5 |
 | Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
 | pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Ideal and resistive modes and those with a free edge [done](stability-benchmarks.md#hessian-of-the-map-energy). Growth rates of ideal and resistive modes with [D](stability-flux-coordinates.md#derivatives-of-the-growth-rate) | H6 |
@@ -156,10 +156,23 @@ Cases, runs and results are in [plasma-islands](prediction-roadmap.md#repositori
 | I1 (done) | [range between shielded and open resonances](resonance-range.md) of any nested equilibrium with its [tearing matrix](resonance-range.md#equilibria-of-any-shape) | rotating resistive cylinder and stellarator inside the range, tearing matrix from Bessel functions and Newcomb's equation |
 | I2 (done) | thin relaxed region around a resonance between two ideal surfaces, in the [Newton solve of the spline map](current-sheet-equilibrium.md#relaxed-region), its width from the [balance of the island currents](resonance-range.md#saturated-island) | classical islands of 311 cylinders within -14 to +7 % of small-island theory (90 %), which published and own time evolution confirm within 2 % and 4 % |
 | I3 (done) | [bootstrap current and fluxes from drift kinetics](bootstrap-current.md#drift-kinetics) on any nested equilibrium in memory with ambipolar electric field, one angle or a formula for symmetric fields | SFINCS in W7-X and two quasi-symmetric stellarators, NEO-2 in a tokamak |
-| I4 | [steady temperatures](profile-transport.md) and density from drift-kinetic fluxes, ambipolar electric field and turbulence laws as separate terms, [diffusion of the current](current-diffusion.md), both done. Open: one loop with current and equilibrium, quasilinear fluxes | 1D limits, energy balance, published discharges with open data |
+| I4 | [steady temperatures](profile-transport.md) and density from drift-kinetic fluxes, ambipolar electric field and turbulence laws as separate terms, for [stellarators from field lines](profile-transport.md#stellarator-turbulence), [diffusion of the current](current-diffusion.md), and their [steady state with the equilibrium](steady-plasma.md), done. Open: kinetic electrons in the stellarator law | 1D limits, energy balance, published discharges with open data |
 | I5 | island width from [current gradient, pressure and bootstrap current](resonance-range.md#saturated-island) of any nested equilibrium and [relaxed regions that hold these islands](current-sheet-equilibrium.md#relaxed-region), done. Open: coils, simulation of a torus with bootstrap current | 42 driven islands of the reduced equations within -5 to 0 % in width (90 %), tearing mode of a torus with aspect ratio 3 and 10 within the range |
-| I6 | islands with nested surfaces and profiles of their own. [Helical core](../benchmarks/helical-core/README.md) of a tokamak without island done, open: the (1, 1) island | published scan in the safety factor, VMEC++ within 2 % at the finest grids, onset of the linear mode |
-| I7 | drift kinetics across small islands, turbulence in stellarators, one interface for ideal, resistive and kinetic layers | KAMEL in a cylinder |
+| I6 | islands with nested surfaces and profiles of their own. [Helical core](../benchmarks/helical-core/README.md) of a tokamak without island done, open: the (1, 1) island, for which [thin relaxed regions fail](current-sheet-equilibrium.md#relaxed-region) | published scan in the safety factor, VMEC++ within 2 % at the finest grids, onset of the linear mode |
+| I7 | [bootstrap current of islands as narrow as ion orbits](resonance-range.md#saturated-island) from published drift kinetics and [ideal, resistive and kinetic layers](kinetic-layer-response.md) in one matching (`gs_response_3d`), done. Open: own drift kinetics across an island, polarisation current | published drift-kinetic drive within 0.06, KAMEL in a cylinder |
+| I8 | drift kinetics across an island: helical flux surfaces of the island, orbits as wide as the island, collisions, bootstrap and polarisation current with the rotation frequency of the island | limits of a wide island (1 - 1.46 sqrt(epsilon) model), of a frozen island and of small rotation, published drift-kinetic and gyrokinetic results, threshold widths measured in tokamaks |
+| I9 | the polarisation current in the [balance of the island currents](resonance-range.md#saturated-island), with its error, for any nested equilibrium | sign and size against published theory in its limits, measured onset widths |
+
+### V. Models that check each other
+
+Where the ranges of two models overlap, their difference is a test. The [verification chain](verification-chain.md) lists every such pair with the
+common quantity, the common range, the tolerance from the errors of both and the test. A model without a partner in some part of its range is
+marked there as unchecked.
+
+| Step | Content | Gate |
+|---|---|---|
+| V1 (done) | table of pairs in machine-readable form, checked against the registered tests, with a generated page | every model of the [confidence table](model-confidence.md) has a pair or is marked |
+| V2 (done) | missing pairs, in the order of their weight in the predictions. [Remaining gaps](verification-chain.md#gaps) need models that do not exist yet | tests that fail on a flipped sign or a dropped term |
 
 ## Division of work with TIAGO
 

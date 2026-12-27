@@ -146,8 +146,9 @@
     tokamak = 0.9, 1.8 /
 &quantity name = 'helium_concentration', label = 'helium ash density over electron density', symbol = 'c_{He}', unit = '1', tokamak = 0, 0.15,
     stellarator = 0, 0.15, measured = 'C', how = 'charge exchange spectroscopy' /
+! ELMy H-mode with pumping: 2.8 and 3.9 in JT-60U (IAEA-CN-69/EX5/5), 6 to 8 in JT-60U and 8 to 10 in DIII-D (ITER Physics Basis, chapter 2)
 &quantity name = 'helium_time_ratio', label = 'helium residence time over energy confinement time', symbol = '\rho_*^{He}', unit = '1',
-    tokamak = 4, 15, stellarator = 4, 15, measured = 'C', how = 'decay after a helium puff' /
+    tokamak = 3, 10, stellarator = 3, 10, measured = 'C', how = 'decay after a helium puff' /
 &quantity name = 'helium_pumping_speed', label = 'volume pumped per second', symbol = 'S_p', unit = 'm^3 s^-1', tokamak = 1, 150,
     stellarator = 1, 150, measured = 'B', how = 'gas calibration' /
 &quantity name = 'impurity_limit', label = 'largest xenon concentration that permits burn', symbol = 'c_{Xe,max}', unit = '1',

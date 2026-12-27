@@ -1,0 +1,11 @@
+! Transport of examples/profile-transport/iter.nml for the operating map. The temperature at the top of the pedestal is
+! assumed, with the error of published barrier heights. Density, heating and impurities come from the map.
+&profiles
+  major = 6.2, minor = 2, elongation = 1.7, field = 5.3
+  iota = 1, -0.7
+  edge = 0.9, cells = 40
+  density = 1e20
+  power_e = 33e6, power_i = 17e6, width_e = 0.35, width_i = 0.35
+  edge_te = 4500, edge_ti = 4500, centre = 20000
+  spread_input(4:5) = 0.2, 0.2
+/

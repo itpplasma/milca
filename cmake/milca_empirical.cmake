@@ -1,6 +1,8 @@
 # Models with coefficients from measurements on many devices, and the error budget of model chains.
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
-    src/empirical/knowledge.f90 src/empirical/model_chain.f90)
+    src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
+    src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
+    src/empirical/next_measurement.f90)
 foreach(name model_budget scaling_law model_chain)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
@@ -12,17 +14,47 @@ foreach(name model_budget scaling_law model_chain)
         target_link_libraries(${name} PRIVATE milca_empirical)
     endif()
 endforeach()
+# The same map with calculated profiles, which need the geometry of an equilibrium
+add_library(milca_operating_profiles STATIC src/import/operating_profiles.f90)
+target_link_libraries(milca_operating_profiles PUBLIC milca_empirical milca_ideal_vmec)
+add_executable(test_operating_map test/test_operating_map.f90)
+target_link_libraries(test_operating_map PRIVATE milca_operating_profiles)
+add_test(NAME operating_map COMMAND test_operating_map ${CMAKE_SOURCE_DIR})
+set_tests_properties(operating_map PROPERTIES TIMEOUT 60)
+milca_test_labels(operating_map fast CLASSES empirical TARGETS test_operating_map)
+add_executable(test_next_measurement test/test_next_measurement.f90)
+target_link_libraries(test_next_measurement PRIVATE milca_empirical)
+add_test(NAME next_measurement COMMAND test_next_measurement ${CMAKE_SOURCE_DIR})
+set_tests_properties(next_measurement PROPERTIES TIMEOUT 30)
+milca_test_labels(next_measurement fast CLASSES empirical TARGETS test_next_measurement)
+# Needs the ITPA confinement database, which is not part of this repository
+add_executable(benchmark_next_device EXCLUDE_FROM_ALL benchmarks/next-measurement/next_device.f90)
+target_link_libraries(benchmark_next_device PRIVATE milca_empirical)
 if(MILCA_BUILD_EXTRAS)
+    add_executable(operating_map app/operating_map.f90)
+    target_link_libraries(operating_map PRIVATE milca_operating_profiles)
     foreach(name plasma_chain plasma_tables)
         add_executable(${name} app/${name}.f90)
         target_link_libraries(${name} PRIVATE milca_empirical)
     endforeach()
-    foreach(page core sources mhd neoclassical transport edge codes models literature)
+    foreach(page core sources mhd neoclassical transport edge codes models literature verification)
         add_test(NAME quantity_page_${page} COMMAND ${CMAKE_COMMAND}
             -DPROGRAM=$<TARGET_FILE:plasma_tables> -DPAGE=${page} -DSOURCE=${CMAKE_SOURCE_DIR}
             -DWORK=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_quantity_page.cmake)
         milca_test_labels(quantity_page_${page} fast CLASSES empirical TARGETS plasma_tables)
     endforeach()
+    # The names of all tests, known at the end of the configuration, for the table of model pairs
+    function(milca_write_test_names)
+        get_property(names DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY TESTS)
+        list(JOIN names "\n" text)
+        file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/registered_tests.txt CONTENT "${text}\n")
+    endfunction()
+    cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL milca_write_test_names)
+    add_executable(test_verification_table test/test_verification_table.f90)
+    target_link_libraries(test_verification_table PRIVATE milca_empirical)
+    add_test(NAME verification_table COMMAND test_verification_table ${CMAKE_SOURCE_DIR}/knowledge
+        ${CMAKE_BINARY_DIR}/registered_tests.txt ${CMAKE_SOURCE_DIR}/docs/model-confidence.md)
+    milca_test_labels(verification_table fast CLASSES empirical TARGETS test_verification_table)
     file(GLOB chains ${CMAKE_SOURCE_DIR}/examples/plasma-chain/*.nml)
     foreach(chain IN LISTS chains)
         cmake_path(GET chain STEM name)

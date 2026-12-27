@@ -401,7 +401,7 @@ flowchart LR
 | impurity concentration in the divertor over that in the core | \(\eta_Z\) | 1 | \(0.2\) to \(20\) | - | factor 2 | spectroscopy, penning gauge |
 | first ionisation energy over that of hydrogen | \(E_{iz,Z}/E_{iz,H}\) | 1 | \(0.9\) to \(1.8\) | - | - |  |
 | helium ash density over electron density | \(c_{He}\) | 1 | \(0\) to \(0.15\) | \(0\) to \(0.15\) | 20 % | charge exchange spectroscopy |
-| helium residence time over energy confinement time | \(\rho_*^{He}\) | 1 | \(4\) to \(15\) | \(4\) to \(15\) | 20 % | decay after a helium puff |
+| helium residence time over energy confinement time | \(\rho_*^{He}\) | 1 | \(3\) to \(10\) | \(3\) to \(10\) | 20 % | decay after a helium puff |
 | volume pumped per second | \(S_p\) | m^3 s^-1 | \(1\) to \(150\) | \(1\) to \(150\) | 5 % | gas calibration |
 | largest xenon concentration that permits burn | \(c_{Xe,max}\) | 1 | \(1.00\cdot10^{-5}\) to \(1.00\cdot10^{-3}\) | \(1.00\cdot10^{-5}\) to \(1.00\cdot10^{-3}\) | - |  |
 | ion energy at impact on the target | \(E_i\) | eV | \(2\) to \(300\) | \(5\) to \(300\) | factor 2 | from the temperature |

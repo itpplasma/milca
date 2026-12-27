@@ -8,7 +8,7 @@ module milca_gk_eik
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     private
-    public :: gk_eik_t, gk_eik_read, gk_eik_derivative
+    public :: gk_eik_t, gk_eik_read, gk_eik_extend, gk_eik_derivative
 
     type :: gk_eik_t
         real(dp), allocatable :: theta(:), gbdrift(:), gradpar(:), grho(:), cvdrift(:), gds2(:), bmag(:), &
@@ -54,6 +54,31 @@ contains
         close (u)
         if (ios == 0) status = 0
     end subroutine gk_eik_read
+
+    !> Axisymmetric line e continued to turns poloidal turns on each side of its middle turn, on
+    !> every stride-th point. A turn by 2 pi m equals the ballooning angle theta_0 = -2 pi m.
+    pure function gk_eik_extend(e, turns, stride) result(x)
+        type(gk_eik_t), intent(in) :: e
+        integer, intent(in) :: turns, stride
+        type(gk_eik_t) :: x
+        real(dp), parameter :: turn = 2*acos(-1.0_dp)
+        real(dp), allocatable :: t(:)
+        integer, allocatable :: at(:)
+        integer :: middle, n, half, k
+        middle = (size(e%theta) + 1)/2
+        n = nint(turn/(e%theta(2) - e%theta(1)))/stride
+        half = n/2 + n*turns
+        at = [(middle + stride*(modulo(k + n/2, n) - n/2), k=-half, half)]
+        t = [(-turn*floor(real(k + n/2, dp)/n), k=-half, half)]
+        x%shat = e%shat; x%kxfac = e%kxfac; x%q = e%q
+        x%theta = e%theta(at) - t
+        x%gradpar = e%gradpar(at); x%grho = e%grho(at); x%bmag = e%bmag(at)
+        x%cvdrift0 = e%cvdrift0(at); x%gbdrift0 = e%gbdrift0(at); x%gds22 = e%gds22(at)
+        x%cvdrift = e%cvdrift(at) + t*x%cvdrift0
+        x%gbdrift = e%gbdrift(at) + t*x%gbdrift0
+        x%gds21 = e%gds21(at) + t*x%gds22
+        x%gds2 = e%gds2(at) + 2*t*e%gds21(at) + t**2*x%gds22
+    end function gk_eik_extend
 
     !> df/dx on the uniform points x: fourth-order central differences,
     !> one-sided at the ends.

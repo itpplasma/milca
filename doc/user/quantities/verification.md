@@ -1,0 +1,780 @@
+---
+title: Models that check each other
+---
+
+<!-- Written by plasma_tables from knowledge/, do not edit. -->
+
+Two models with a common range of validity must agree there within their errors. [Method, limits and gaps](https://github.com/itpplasma/milca/blob/main/docs/verification-chain.md). All differences are relative.
+
+| Colour of the line | Verdict |
+|---|---|
+| green | verified: difference found and explained difference at most 1 % |
+| yellow | accepted: difference inside the explained one, with known cause |
+| grey | undecided: explained difference above 1 % without shown cause |
+| red | open: difference larger than explained |
+
+Numbers at the lines: largest difference found. Dashed boxes: models without a check.
+
+## Equilibrium
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        exact_equilibrium["exact equilibria: Solov'ev, screw pinch, sheared toroidal states"]
+    end
+    subgraph principles["first principles"]
+        grad_shafranov["Grad-Shafranov equation"]
+        nested_map["nested 3D equilibrium"]
+        gvec["nested 3D equilibrium of GVEC"]
+        relaxed_regions["relaxed regions between ideal interfaces"]
+        nonnested["3D equilibrium with islands"]
+        resistive_mhd["nonlinear visco-resistive MHD"]
+    end
+    subgraph reduced["reduced models"]
+        shafranov["expansion in the inverse aspect ratio (Shafranov)"]
+        island_width["saturated island from the energy of the 3D equilibrium"]
+    end
+    exact_equilibrium ---|"5e-6"| grad_shafranov
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    grad_shafranov ---|"2.8 %"| shafranov
+    linkStyle 1 stroke:#c99a00,stroke-width:3px
+    exact_equilibrium ---|"2e-5"| nested_map
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    gvec ---|"3e-5"| nested_map
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    grad_shafranov ---|"1.0 %"| resistive_mhd
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    exact_equilibrium ---|"1e-4"| nonnested
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    relaxed_regions ---|"3.0 %"| island_width
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    nested_map ---|"0.1 %"| resistive_mhd
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        exact_equilibrium["exact equilibria: Solov'ev, screw pinch, sheared toroidal states"]
+    end
+    subgraph principles["first principles"]
+        coil_field["vacuum field of coils"]
+        nested_map["nested 3D equilibrium"]
+        gvec["nested 3D equilibrium of GVEC"]
+        relaxed_regions["relaxed regions between ideal interfaces"]
+        nonnested["3D equilibrium with islands"]
+    end
+    subgraph reduced["reduced models"]
+        island_width["saturated island from the energy of the 3D equilibrium"]
+    end
+    coil_field ---|"1e-4"| relaxed_regions
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    exact_equilibrium ---|"2e-5"| nested_map
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    gvec ---|"3e-5"| nested_map
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    exact_equilibrium ---|"1e-4"| nonnested
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    coil_field ---|"1.0 %"| nonnested
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    relaxed_regions ---|"3.0 %"| island_width
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| exact equilibria: Solov'ev, screw pinch, sheared toroidal states and Grad-Shafranov equation | poloidal flux | \(a/R_0\) \(0.3\) | 5e-6, verified | 8e-6 | none, equal equations | none | `gs_spline_solovev_rate` |
+| Grad-Shafranov equation and expansion in the inverse aspect ratio (Shafranov) | vertical field of a free plasma | \(a/R_0\) \(0.0625\) to \(0.25\) | 2.8 %, accepted | 3.1 % | \((a/R_0)^2\). Cause: falls as the square of the inverse aspect ratio in three steps | current profile | `gs_free_boundary_t5_large_aspect_shafranov` |
+| vacuum field of coils and relaxed regions between ideal interfaces | field of the coils inside a surface | \(\beta\) \(0\) | 1e-4, verified | 2e-4 | none, equal equations | none | `mrx_beltrami_qa_biot_savart` |
+| exact equilibria: Solov'ev, screw pinch, sheared toroidal states and nested 3D equilibrium | magnetic field with shear and pressure | \(modes\) \(8\) | 2e-5, verified | 2e-5 | none, equal equations | none | `spline_fourier_exact_landreman` `spline_fourier_exact_sheared` `spline_fourier_exact_issan` |
+| nested 3D equilibrium of GVEC and nested 3D equilibrium | energy and axis of the equilibrium | \(periods\) \(1\) to \(5\) | 3e-5, verified | 2e-4 | none, equal equations | boundary, profiles, spline space | `spline_fourier_gvec_tokamak` `spline_fourier_gvec_qa` `equilibrium_nested_sf-inverse-vs-gvec-w7x` |
+| Grad-Shafranov equation and nonlinear visco-resistive MHD | shift of the axis at rest | \(a/R_0\) \(0.1\) to \(0.33\), \(\beta_p\) \(0.02\) to \(1\) | 1.0 %, verified | 1.0 % | none, equal equations | current profile | `vrmhd_torus_shafranov` |
+| exact equilibria: Solov'ev, screw pinch, sheared toroidal states and 3D equilibrium with islands | field and pressure of an axisymmetric state | \(elements\) \(8\) to \(32\) | 1e-4, verified | 2e-4 | none, equal equations | none | `nonnested_coupled_solovev_p2` `nonnested_n0_solovev_p3` |
+| vacuum field of coils and 3D equilibrium with islands | width of a vacuum island | \(w/a\) \(0.17\) | 1.0 %, accepted | 1.1 % | none, equal equations. Cause: mesh, largest element 0.2 % of the island at the last refinement | none | `nonnested_vacuum_helical_coil_island` |
+| relaxed regions between ideal interfaces and saturated island from the energy of the 3D equilibrium | width of an island | \(w/a\) \(0.2\) | 3.0 %, accepted | 5.0 % | change of the shear across the island, \((w/a)^2\). Cause: change of the shear across the island | outer ideal region | `nested_islands` |
+| nested 3D equilibrium and nonlinear visco-resistive MHD | field and current density of an elliptic tokamak | \(\beta\) \(0.01\) | 0.1 %, verified | 0.1 % | none, equal equations | none | `vrmhd_nested_ellipse` |
+
+## Stability
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        ideal_exact["ideal modes of the cylinder: Newcomb, Bessel, Suydam"]
+    end
+    subgraph principles["first principles"]
+        relaxed_regions["relaxed regions between ideal interfaces"]
+        ideal_modes["linear ideal MHD in flux coordinates"]
+        ideal_tokamak["linear ideal MHD, single toroidal mode"]
+        energy_hessian["second variation of the energy of the 3D equilibrium"]
+        ideal_response["ideal response to external 3D fields"]
+        resistive_mhd["nonlinear visco-resistive MHD"]
+    end
+    subgraph reduced["reduced models"]
+        shafranov["expansion in the inverse aspect ratio (Shafranov)"]
+        thin_wall["thin resistive wall around a plasma"]
+        filament_circuits["plasma as rigid filaments with circuits"]
+    end
+    subgraph empirical["empirical laws"]
+        pedestal_limit["height and width of the pedestal"]:::lonely
+    end
+    ideal_exact ---|"5e-4"| relaxed_regions
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"1e-6"| ideal_modes
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"0.6 %"| thin_wall
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"0.6 %"| ideal_response
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    ideal_modes ---|"2.8 %"| filament_circuits
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    ideal_tokamak ---|"3.5 %"| resistive_mhd
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
+    ideal_tokamak ---|"2e-6"| energy_hessian
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    ideal_tokamak ---|"1.3 %"| shafranov
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        ideal_exact["ideal modes of the cylinder: Newcomb, Bessel, Suydam"]
+    end
+    subgraph principles["first principles"]
+        relaxed_regions["relaxed regions between ideal interfaces"]
+        ideal_modes["linear ideal MHD in flux coordinates"]
+        energy_hessian["second variation of the energy of the 3D equilibrium"]
+        ideal_response["ideal response to external 3D fields"]
+    end
+    subgraph reduced["reduced models"]
+        thin_wall["thin resistive wall around a plasma"]
+    end
+    ideal_exact ---|"5e-4"| relaxed_regions
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"1e-6"| ideal_modes
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"0.6 %"| thin_wall
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"0.6 %"| ideal_response
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    ideal_modes ---|"0.9 %"| energy_hessian
+    linkStyle 4 stroke:#888888,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| ideal modes of the cylinder: Newcomb, Bessel, Suydam and relaxed regions between ideal interfaces | second variation of the energy | \(a/R_0\) \(0.05\) to \(0.1\) | 5e-4, verified | 0.2 % | \((a/R_0)^2\) | none | `mrx_stability` |
+| ideal modes of the cylinder: Newcomb, Bessel, Suydam and linear ideal MHD in flux coordinates | growth rate of kinks, continuum, ballooning | \(m\) \(0\) to \(3\) | 1e-6, verified | 1e-6 | none, equal equations | none | `ideal_flux_kink` `ideal_flux_ballooning` `ideal_cylinder_bounds` `ideal_flux_continuum` |
+| ideal modes of the cylinder: Newcomb, Bessel, Suydam and thin resistive wall around a plasma | growth rate with a resistive wall | \(a/R_0\) \(0.025\) to \(0.05\), \(\tau_w/\tau_A\) \(1\) to \(1.00\cdot10^{4}\) | 0.6 %, verified | 0.7 % | \((a/R_0)^2\), extrapolated | wall as a thin sheet | `resistive_wall_kink` `resistive_wall_shell` |
+| ideal modes of the cylinder: Newcomb, Bessel, Suydam and ideal response to external 3D fields | perturbed field over the radius with pressure and current | \(a/R_0\) \(0.025\) to \(0.1\), \(\beta\) \(0\) to \(0.5\) | 0.6 %, verified | 0.8 % | \((a/R_0)^2\) | none | `mhd_newcomb_screw_pinch_limit` |
+| linear ideal MHD in flux coordinates and plasma as rigid filaments with circuits | growth rate of the vertical mode with a wall | \(a/R_0\) \(0.05\) to \(0.25\) | 2.8 %, accepted | 3.1 % | \((a/R_0)^2\). Cause: falls to 0.1 % at an aspect ratio of 20 | uniform current density | `vertical_stability_circuits` `vertical_circuits_ellipse` |
+| linear ideal MHD, single toroidal mode and nonlinear visco-resistive MHD | growth rate of a resistive tearing mode | \(a/R_0\) \(0.1\), \(S\) \(3.30\cdot10^{4}\) | 3.5 %, accepted | 3.7 % | none, equal equations. Cause: 8 rings of elements in the test, 0.06 % on 12 | none | `toroidal_evolution_linear` |
+| linear ideal MHD, single toroidal mode and second variation of the energy of the 3D equilibrium | lowest eigenvalue of the energy of a torus | \(elements\) \(12\) | 2e-6, verified | 4e-5 | none, equal equations | same equilibrium | `map_spectrum_torus` |
+| linear ideal MHD in flux coordinates and second variation of the energy of the 3D equilibrium | energy of the lowest perturbation | \(m\) \(10\) | 0.9 %, undecided | 22 % | none, equal equations | same equilibrium | `map_spectrum_qa` |
+| linear ideal MHD, single toroidal mode and expansion in the inverse aspect ratio (Shafranov) | Mercier criterion of a circular tokamak | \(a/R_0\) \(0.05\) to \(0.1\) | 1.3 %, accepted | 1.3 % | \((a/R_0)^2\), from the value at half the ratio. Cause: falls by 4 when the inverse aspect ratio is halved | none | `ideal_flux_tokamak_mercier` |
+
+## Islands and nonlinear magnetohydrodynamics
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        tearing_exact["tearing index of the cylinder"]
+    end
+    subgraph principles["first principles"]
+        ideal_response["ideal response to external 3D fields"]
+        resistive_mhd["nonlinear visco-resistive MHD"]
+        kinetic_layer["kinetic resonant layer"]
+    end
+    subgraph reduced["reduced models"]
+        reduced_mhd["reduced MHD"]
+        island_width["saturated island from the energy of the 3D equilibrium"]
+        reconnection_range["range of reconnected fluxes"]
+    end
+    tearing_exact ---|"0.8 %"| ideal_response
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    tearing_exact ---|"10e-4"| reduced_mhd
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    resistive_mhd ---|"1.6 %"| reduced_mhd
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    resistive_mhd ---|"4.9 %"| reduced_mhd
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    tearing_exact ---|"0.9 %"| island_width
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    reduced_mhd ---|"15 %"| island_width
+    linkStyle 5 stroke:#888888,stroke-width:3px
+    tearing_exact ---|"0.3 %"| kinetic_layer
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    kinetic_layer ---|"1e-5"| reconnection_range
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    resistive_mhd ---|"1e-4"| reduced_mhd
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| tearing index of the cylinder and ideal response to external 3D fields | tearing index from the ideal response | \(a/R_0\) \(0.025\) | 0.8 %, verified | 1.0 % | \((a/R_0)^2\) | none | `mhd_closure_tearing_delta_prime` |
+| tearing index of the cylinder and reduced MHD | growth rate of a tearing mode | \(a/R_0\) \(0.025\) | 10e-4, verified | 0.1 % | none, equal equations | ordering of reduced MHD | `reduced_mhd_tearing_growth` `reduced_mhd_tearing_neoclassical` |
+| nonlinear visco-resistive MHD and reduced MHD | growth rate of a tearing mode | \(a/R_0\) \(0.1\), \(S\) \(1000\) to \(3.30\cdot10^{4}\) | 1.6 %, accepted | 2.7 % | \((a/R_0)^2\). Cause: 1.6 % from 8 rings of elements, 0.6 % remain on 16 | isothermal closure | `helical_evolution_linear` `vrmhd_cylinder_linear` |
+| nonlinear visco-resistive MHD and reduced MHD | magnetic energy of the saturated island | \(a/R_0\) \(0.1\), \(S\) \(3.30\cdot10^{4}\) | 4.9 %, accepted | 5.1 % | \((a/R_0)^2\). Cause: coarse elements of the test | isothermal closure | `helical_evolution_saturation` |
+| tearing index of the cylinder and saturated island from the energy of the 3D equilibrium | energy of a small island, tearing index | \(w/a\) \(0.02\) to \(0.04\) | 0.9 %, accepted | 1.2 % | width of the relaxed shell, extrapolated. Cause: falls with the width of the shell | none | `island_width` `relaxed_layer_current` |
+| reduced MHD and saturated island from the energy of the 3D equilibrium | width of an island driven by bootstrap current | \(w/a\) \(0.04\) to \(0.1\) | 15 %, undecided | 16 % | pressure profile inside of the island | fitted bootstrap current | `island_width` |
+| tearing index of the cylinder and kinetic resonant layer | shielded field of an ideal plasma | \(\delta/r_s\) \(1.00\cdot10^{-3}\) to \(0.01\) | 0.3 %, verified | 0.4 % | width of the layer | none | `kinetic_layer_cylinder` `kinetic_layer_match` |
+| kinetic resonant layer and range of reconnected fluxes | reconnected flux of three coupled surfaces | \(surfaces\) \(1\) to \(3\) | 1e-5, verified | 1e-5 | the range contains every layer | outer ideal region | `resonance_range` |
+| nonlinear visco-resistive MHD and reduced MHD | pressure change with sound waves and a source | \(S_0\) \(0.01\) to \(0.04\) | 1e-4, verified | 1e-4 | compression, order S_0 | none | `reduced_mhd_low_beta_limit` |
+
+## Collisional transport and orbits
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        collision_limits["collision integrals of Maxwellians, plasma dispersion"]
+        neoclassical_limits["banana, plateau and collisional limits"]
+    end
+    subgraph principles["first principles"]
+        collision_operator["Coulomb collision operator"]
+        drift_kinetics_3d["drift kinetics in two angles"]
+        drift_kinetics_2d["drift kinetics in one angle"]
+        drift_kinetics_hp["drift kinetics with adaptive elements"]
+        ntv_finite_orbits["torque of 3D fields with orbits of finite width"]
+    end
+    subgraph reduced["reduced models"]
+        monoenergetic["drift kinetics at one energy"]
+        ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        profile_solver["steady profiles of temperature and density"]
+    end
+    subgraph empirical["empirical laws"]
+        fitted_neoclassical["fitted bootstrap current and conductivity"]
+        closed_neoclassical["collisional laws of the profile solver"]
+    end
+    collision_limits ---|"3e-11"| collision_operator
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    neoclassical_limits ---|"5e-6"| monoenergetic
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    monoenergetic ---|"2e-14"| drift_kinetics_2d
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    monoenergetic ---|"3e-9"| drift_kinetics_hp
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_2d ---|"1.0 %"| fitted_neoclassical
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    drift_kinetics_2d ---|"8.9 %"| fitted_neoclassical
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
+    drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
+    linkStyle 6 stroke:#b5452c,stroke-width:3px
+    neoclassical_limits ---|"1.5 %"| closed_neoclassical
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
+    ntv_finite_orbits ---|"1e-7"| ntv_thin_orbits
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
+    collision_limits ---|"2e-4"| profile_solver
+    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 11 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_2d ---|"14 %"| closed_neoclassical
+    linkStyle 12 stroke:#b5452c,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        collision_limits["collision integrals of Maxwellians, plasma dispersion"]
+    end
+    subgraph principles["first principles"]
+        collision_operator["Coulomb collision operator"]
+        drift_kinetics_3d["drift kinetics in two angles"]
+        drift_kinetics_2d["drift kinetics in one angle"]
+    end
+    subgraph reduced["reduced models"]
+        monoenergetic["drift kinetics at one energy"]
+        wells["trapped particles in the wells of a field line"]
+        ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        profile_solver["steady profiles of temperature and density"]
+    end
+    subgraph empirical["empirical laws"]
+        fitted_neoclassical["fitted bootstrap current and conductivity"]
+        closed_neoclassical["collisional laws of the profile solver"]
+    end
+    collision_limits ---|"3e-11"| collision_operator
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    monoenergetic ---|"2e-14"| drift_kinetics_2d
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    monoenergetic ---|"7.0 %"| wells
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    drift_kinetics_2d ---|"1.0 %"| fitted_neoclassical
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    drift_kinetics_2d ---|"8.9 %"| fitted_neoclassical
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
+    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    collision_limits ---|"2e-4"| profile_solver
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"22 %"| closed_neoclassical
+    linkStyle 9 stroke:#888888,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| collision integrals of Maxwellians, plasma dispersion and Coulomb collision operator | collision rates, friction, heat exchange | \(T_i/T_e\) \(0.7\) to \(1\) | 3e-11, verified | 1e-10 | none, equal equations | Coulomb logarithm | `dk_collop_rates` `dk_collop_exchange_pair` `dk_collop_fp_moments` |
+| banana, plateau and collisional limits and drift kinetics at one energy | radial diffusion and bootstrap coefficient | \(\nu_*\) \(1.00\cdot10^{-6}\) to \(1000\) | 5e-6, verified | 1e-5 | next order in the collision frequency | none | `dk_mono_banana` `dk_mono_plateau` `dk_mono_pfirsch_schlueter` `dk_mono_collisionless` |
+| drift kinetics at one energy and drift kinetics in one angle | coefficients of a quasi-helical field | \(\nu_*\) \(0.01\) to \(1\) | 2e-14, verified | 1e-10 | none, equal equations | Legendre polynomials | `dk_mono_quasisymmetric_3d` `ntv_surface_monoenergetic` |
+| drift kinetics at one energy and drift kinetics with adaptive elements | radial diffusion, bootstrap, conductivity | \(\nu_*\) \(1.00\cdot10^{-3}\) to \(1\) | 3e-9, verified | 6e-9 | none, equal equations | pitch-angle scattering | `dk_hp_reference` |
+| drift kinetics at one energy and trapped particles in the wells of a field line | diffusion of ripple-trapped particles, effective ripple | \(\nu R/v\) \(6.00\cdot10^{-5}\) to \(2.50\cdot10^{-4}\), \(\epsilon_h\) \(0.05\) to \(0.1\) | 7.0 %, accepted | 11 % | layer at the trapping boundary, \(\sqrt\nu\). Cause: the excess halves when the collision frequency falls by 4 | none | `model_pairs_ripple` |
+| drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current | \(\nu_{*e}\) \(0.065\) to \(0.35\), \(\epsilon\) \(0.15\) | 1.0 %, accepted | 8.9 % | fit error against SFINCS. Cause: fit of one trapped fraction | Coulomb logarithm | `model_pairs_current` `neoclassical_chart_symmetry` `bootstrap_current_published` |
+| drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current of a collisional plasma | \(\nu_{*e}\) \(1.85\), \(\epsilon\) \(0.15\) | 8.9 %, open | 8.4 % | fit error against SFINCS | Coulomb logarithm | `model_pairs_current` |
+| drift kinetics in one angle and fitted bootstrap current and conductivity | parallel conductivity | \(\nu_{*e}\) \(0.065\) to \(1.85\), \(\epsilon\) \(0.15\) | 2.7 %, open | 0.5 % | error of the fit, not given | Coulomb logarithm | `model_pairs_current` |
+| banana, plateau and collisional limits and collisional laws of the profile solver | ion heat conductivity | \(\epsilon\) \(0.02\) | 1.5 %, accepted | 2.1 % | finite collisionality. Cause: interpolation between both limits | none | `profile_transport_neoclassical` |
+| torque of 3D fields with orbits of finite width and torque of 3D fields on thin orbits | torque of a non-axisymmetric field | \(\rho_\theta/a\) \(1.00\cdot10^{-4}\) to \(1.00\cdot10^{-3}\) | 1e-7, verified | 1e-6 | orbit width | plasma response as input | `ntv_orbit_geometry_thin` |
+| torque of 3D fields on thin orbits and drift kinetics in one angle | fluxes and torque | \(\nu_*\) \(0.01\) to \(1\) | 2e-11, verified | 2e-10 | none, equal equations | collision operator | `ntv_surface_quasisymmetric` `ntv_surface_axisymmetric` |
+| collision integrals of Maxwellians, plasma dispersion and steady profiles of temperature and density | heat exchange of electrons and ions | \(T_i/T_e\) \(0.5\) to \(1\) | 2e-4, verified | 0.1 % | none, equal equations | Coulomb logarithm | `profile_transport_exchange` |
+| drift kinetics in two angles and drift kinetics in one angle | bootstrap current and radial fluxes | \(eaE_r/T\) \(0\) | 1e-13, verified | 2e-9 | none, equal equations | Legendre polynomials, collision operator | `neoclassical_chart_symmetry` |
+| drift kinetics in one angle and collisional laws of the profile solver | heat diffusivity of ions | \(n_e [m^{-3}]\) \(2.00\cdot10^{18}\) to \(2.00\cdot10^{21}\), \(\epsilon\) \(0.12\) | 14 %, open | 1.0 % | error of the fit, not given. Cause: fit of Chang and Hinton, low at high collision frequency | Coulomb logarithm | `profile_transport_kinetic_tokamak` |
+| drift kinetics in two angles and collisional laws of the profile solver | heat diffusivities of electrons and ions | \(\epsilon_{eff}\) \(0.084\) | 22 %, undecided | 34 % | error of the interpolation, not given | Coulomb logarithm | `profile_transport_kinetic_stellarator` |
+
+## Turbulence and confinement
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        dispersion_relation["dispersion relation of the uniform slab"]
+    end
+    subgraph principles["first principles"]
+        gyrokinetics["gyrokinetics of a flux tube"]
+        gyrokinetic_markers["gyrokinetics with markers"]
+    end
+    subgraph reduced["reduced models"]
+        drift_fluid["drift waves in a fluid (Hasegawa-Wakatani)"]
+        drift_alfven_fluid["electromagnetic drift waves in a fluid"]
+        quasilinear["quasilinear and gyrofluid fluxes"]
+    end
+    subgraph empirical["empirical laws"]
+        critical_gradient["critical gradient from averages along field lines"]
+        critical_gradient_tokamak["critical gradient of circular tokamaks"]
+    end
+    dispersion_relation ---|"0.2 %"| gyrokinetics
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"0.5 %"| gyrokinetic_markers
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    critical_gradient ---|"0.2 %"| critical_gradient_tokamak
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"3e-14"| drift_fluid
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    drift_fluid ---|"8e-9"| drift_alfven_fluid
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    gyrokinetics ---|"0.3 %"| quasilinear
+    linkStyle 5 stroke:#888888,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        dispersion_relation["dispersion relation of the uniform slab"]
+    end
+    subgraph principles["first principles"]
+        gyrokinetics["gyrokinetics of a flux tube"]
+        gyrokinetic_markers["gyrokinetics with markers"]
+    end
+    subgraph reduced["reduced models"]
+        drift_fluid["drift waves in a fluid (Hasegawa-Wakatani)"]
+        drift_alfven_fluid["electromagnetic drift waves in a fluid"]
+        quasilinear["quasilinear and gyrofluid fluxes"]
+    end
+    dispersion_relation ---|"0.2 %"| gyrokinetics
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"0.5 %"| gyrokinetic_markers
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"3e-14"| drift_fluid
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    drift_fluid ---|"8e-9"| drift_alfven_fluid
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    gyrokinetics ---|"0.3 %"| quasilinear
+    linkStyle 4 stroke:#888888,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| dispersion relation of the uniform slab and gyrokinetics of a flux tube | frequency and growth of ion modes in a slab | \(k_\perp\rho_i\) \(0.3\) | 0.2 %, verified | 0.3 % | none, equal equations | adiabatic electrons | `gk_tube_slab` `gk_tube_eigen` `gk_tube_moments` `gk_slab_itg` |
+| dispersion relation of the uniform slab and gyrokinetics with markers | frequency and growth of ion modes in a slab | \(k_\perp\rho_i\) \(0.3\) | 0.5 %, verified | 1.0 % | none, equal equations | adiabatic electrons | `gk_slab_pic_itg` |
+| critical gradient from averages along field lines and critical gradient of circular tokamaks | threshold and stiffness of ion and electron modes | \(a/R_0\) \(0.01\) to \(0.03\) | 0.2 %, verified | 0.3 % | shape of the surfaces, \(a/R_0\) | fit to published gyrokinetic runs | `itg_lines_circular` `itg_lines_faces` `itg_lines_fluxes` |
+| dispersion relation of the uniform slab and drift waves in a fluid (Hasegawa-Wakatani) | frequency and growth of drift waves | \(k_y\rho_s\) \(0.1\) to \(2\) | 3e-14, verified | 1e-13 | none, equal equations | fluid equations | `hasegawa_wakatani_oracles` `drift_dispersion_fluid_roots` |
+| drift waves in a fluid (Hasegawa-Wakatani) and electromagnetic drift waves in a fluid | growth of drift waves without induction | \(\beta m_i/m_e\) \(1.00\cdot10^{-9}\) to \(1.00\cdot10^{-8}\) | 8e-9, verified | 1e-8 | induction and inertia of electrons | cold ions | `drift_dispersion_fluid_roots` `drift_alfven_oracles` |
+| gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | linear growth rate and frequency of the Cyclone case | \(k_y\rho_i\) \(0.3\) | 0.3 %, undecided | 2.0 % | none, equal equations | geometry file, adiabatic electrons | `gk_line` |
+
+## Waves
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        alfven_cylinder["Alfven continuum of the cylinder"]
+        cyclotron_exact["rays in a slab, absorption of a cold plasma"]
+    end
+    subgraph principles["first principles"]
+        alfven_modes["Alfven modes of the 3D equilibrium"]
+        hot_dielectric["dielectric tensor from the distribution function"]
+    end
+    subgraph reduced["reduced models"]
+        cyclotron_rays["rays of electron cyclotron waves"]
+    end
+    alfven_cylinder ---|"0.1 %"| alfven_modes
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_exact ---|"1.0 %"| cyclotron_rays
+    linkStyle 1 stroke:#c99a00,stroke-width:3px
+    hot_dielectric ---|"1.0 %"| cyclotron_rays
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    hot_dielectric ---|"9.6 %"| cyclotron_rays
+    linkStyle 3 stroke:#b5452c,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| Alfven continuum of the cylinder and Alfven modes of the 3D equilibrium | frequencies of the continuum | \(m\) \(0\) to \(4\) | 0.1 %, verified | 0.1 % | none, equal equations | incompressible | `alfven_continuum_cylinder` `alfven_global_modes` |
+| rays in a slab, absorption of a cold plasma and rays of electron cyclotron waves | path, refraction, optical depth | \(T_e [keV]\) \(0.2\) | 1.0 %, accepted | 1.1 % | temperature in the optical depth. Cause: vanishes in proportion to the temperature | geometrical optics | `ec_waves_slab` `ec_waves_snell` `ec_waves_depth` `ec_waves_absorption` |
+| dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves | \(T_e [keV]\) \(0.17\) to \(10\) | 1.0 %, accepted | 2.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
+| dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves in a hot plasma | \(T_e [keV]\) \(20\) | 9.6 %, open | 4.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
+
+## Fast particles
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph principles["first principles"]
+        guiding_centre["orbits of guiding centres"]
+        beam_fokker_planck["Fokker-Planck equation of fast ions"]
+    end
+    subgraph reduced["reduced models"]
+        thin_orbits["trapped orbits of vanishing width"]
+        thin_orbits_tokamak["thin orbits of the equivalent tokamak"]
+        slowing_down["beam deposition and slowing down"]
+    end
+    subgraph empirical["empirical laws"]
+        alpha_heating["alpha heating with a fixed critical energy"]
+    end
+    guiding_centre ---|"1e-11"| thin_orbits
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    thin_orbits ---|"4e-11"| thin_orbits_tokamak
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    beam_fokker_planck ---|"0.2 %"| slowing_down
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    slowing_down ---|"4.6 %"| alpha_heating
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph principles["first principles"]
+        guiding_centre["orbits of guiding centres"]
+        beam_fokker_planck["Fokker-Planck equation of fast ions"]
+    end
+    subgraph reduced["reduced models"]
+        thin_orbits["trapped orbits of vanishing width"]
+        thin_orbits_tokamak["thin orbits of the equivalent tokamak"]
+        slowing_down["beam deposition and slowing down"]
+    end
+    subgraph empirical["empirical laws"]
+        alpha_heating["alpha heating with a fixed critical energy"]
+    end
+    guiding_centre ---|"1e-11"| thin_orbits
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    thin_orbits ---|"4e-11"| thin_orbits_tokamak
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    beam_fokker_planck ---|"0.2 %"| slowing_down
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    slowing_down ---|"4.6 %"| alpha_heating
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| orbits of guiding centres and trapped orbits of vanishing width | bounce frequency | \(\rho_\theta/a\) \(1.00\cdot10^{-6}\) | 1e-11, verified | 3e-10 | square of the orbit width | none | `boozer_orbit_thin_bounce` `fow_drive_thin_limit` |
+| trapped orbits of vanishing width and thin orbits of the equivalent tokamak | bounce time and action | \(\epsilon\) \(0.08\) | 4e-11, verified | 2e-9 | none, equal equations | same quadrature | `model_pairs_orbits` |
+| Fokker-Planck equation of fast ions and beam deposition and slowing down | current, pressure and heating of fast ions | \(v/v_c\) \(1\) to \(3\) | 0.2 %, verified | 0.2 % | none, equal equations | Coulomb logarithm, no finite orbits | `neutral_beam` |
+| beam deposition and slowing down and alpha heating with a fixed critical energy | share of the alpha power to the ions | \(T_e [keV]\) \(5\) to \(20\) | 4.6 %, accepted | 5.2 % | Coulomb logarithms in the critical energy. Cause: critical energy 40.7 to 42.2 against 40 electron temperatures | no losses | `model_pairs_alpha` |
+
+## Edge and wall
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        neutron_exact["neutrons in a sphere, cylinder and ring"]
+    end
+    subgraph principles["first principles"]
+        wall_kinetics["ion orbits to the wall, continuum"]
+        wall_markers["ion orbits to the wall, Monte Carlo"]
+        neutron_3d["neutrons on a 3D wall"]
+    end
+    subgraph reduced["reduced models"]
+        edge_line["heat conduction along a field line with radiation"]
+        density_limit["radiative limit of the edge density"]:::lonely
+    end
+    subgraph empirical["empirical laws"]
+        two_point["two-point model of the scrape-off layer"]
+    end
+    edge_line ---|"0.2 %"| two_point
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    wall_kinetics ---|"1.3 %"| wall_markers
+    linkStyle 1 stroke:#c99a00,stroke-width:3px
+    neutron_exact ---|"0.8 %"| neutron_3d
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    neutron_exact ---|"3.1 %"| neutron_3d
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| heat conduction along a field line with radiation and two-point model of the scrape-off layer | temperature and density at the target | \(P_{rad}/P\) \(0\) | 0.2 %, verified | 0.2 % | radiation along the line | Spitzer conductivity, sheath | `divertor_detachment` `edge_background` |
+| ion orbits to the wall, continuum and ion orbits to the wall, Monte Carlo | confinement time and energy of ions lost to a limiter | \(\nu\tau\) \(1\) | 1.3 %, accepted | 2.7 % | none, equal equations. Cause: statistical error of the markers, 1.2 % and 0.8 % | source, no electric field | `edge_wall_torus_slab_limit` `edge_wall_losses` |
+| neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a sphere with a source at the distance e from the centre, and of a ring | \(e/a\) \(0\) to \(0.4\) | 0.8 %, accepted | 1.2 % | none, equal equations. Cause: the flat facets of the sphere lie 0.6 % of the radius inside | no scattering | `neutron_load_sphere` `neutron_load_ring` |
+| neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a torus against a cylinder | \(a/R_0\) \(0.02\) to \(0.04\) | 3.1 %, accepted | 4.1 % | \(a/R_0\). Cause: proportional to the inverse aspect ratio | no scattering | `neutron_load_cylinder` |
+
+## Burn and power balance
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        profile_exact["profiles of constant conductivity"]
+    end
+    subgraph principles["first principles"]
+        reaction_rates["fusion cross sections averaged over energies"]
+        bremsstrahlung_qed["bremsstrahlung from cross sections"]
+    end
+    subgraph reduced["reduced models"]
+        profile_solver["steady profiles of temperature and density"]
+    end
+    subgraph empirical["empirical laws"]
+        confinement_law["scaling laws of the energy confinement"]
+        zero_d["0-D power balance"]
+        reactivity_fit["fitted reactivity of D-T (Bosch and Hale)"]
+        bremsstrahlung_fit["bremsstrahlung law of the profile solver"]
+    end
+    profile_solver ---|"11 %"| confinement_law
+    linkStyle 0 stroke:#c99a00,stroke-width:3px
+    profile_exact ---|"2e-15"| profile_solver
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    profile_solver ---|"9.8 %"| zero_d
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    reaction_rates ---|"0.8 %"| reactivity_fit
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    bremsstrahlung_qed ---|"2.3 %"| bremsstrahlung_fit
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    bremsstrahlung_qed ---|"10 %"| bremsstrahlung_fit
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        profile_exact["profiles of constant conductivity"]
+    end
+    subgraph principles["first principles"]
+        reaction_rates["fusion cross sections averaged over energies"]
+        bremsstrahlung_qed["bremsstrahlung from cross sections"]
+    end
+    subgraph reduced["reduced models"]
+        profile_solver["steady profiles of temperature and density"]
+    end
+    subgraph empirical["empirical laws"]
+        zero_d["0-D power balance"]
+        reactivity_fit["fitted reactivity of D-T (Bosch and Hale)"]
+        bremsstrahlung_fit["bremsstrahlung law of the profile solver"]
+    end
+    profile_exact ---|"2e-15"| profile_solver
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    profile_solver ---|"9.8 %"| zero_d
+    linkStyle 1 stroke:#c99a00,stroke-width:3px
+    reaction_rates ---|"0.8 %"| reactivity_fit
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    bremsstrahlung_qed ---|"2.3 %"| bremsstrahlung_fit
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    bremsstrahlung_qed ---|"10 %"| bremsstrahlung_fit
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| steady profiles of temperature and density and scaling laws of the energy confinement | exponent of the gyroradius in \(B\tau_E\) at constant \(\beta\), \(\nu_*\) | \(\rho_*/\rho_{*0}\) \(0.94\) to \(1\) | 11 %, accepted | 14 % | transport with other scaling than gyro-Bohm. Cause: the law gives -2.69, gyro-Bohm transport -3 | none | `model_pairs_similarity` `scaling_law` |
+| profiles of constant conductivity and steady profiles of temperature and density | temperatures at constant conductivity | \(T_{edge}/T_0\) \(0.01\) to \(0.1\) | 2e-15, verified | 1e-10 | none, equal equations | none | `profile_transport_parabola` `profile_transport_sources` |
+| steady profiles of temperature and density and 0-D power balance | fusion power | \(T_b [keV]\) \(5\) to \(15.5\) | 9.8 %, accepted | 10 % | curvature of \(\langle\sigma v\rangle/T^2\) over the profile. Cause: the maximum near 14 keV lies above its average over the profile | reactivity, equal temperatures, pure fuel | `model_pairs_fusion` |
+| fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivity of D-T | \(T_i [keV]\) \(2\) to \(50\) | 0.8 %, accepted | 1.0 % | difference of two fits of the cross sections. Cause: cross section and reactivity are fitted separately | measured cross sections | `fusion_reactivity` |
+| bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung of electrons at ions | \(T_e [keV]\) \(1.25\) to \(20\) | 2.3 %, accepted | 2.6 % | \(T_e/m_ec^2\). Cause: relativistic correction, linear in the temperature | Born approximation | `model_pairs_radiation` |
+| bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung with collisions of electrons | \(T_e [keV]\) \(1.25\) to \(20\) | 10 %, open | 0.4 % | collisions of electrons with electrons, not in the law. Cause: missing term | Born approximation | `model_pairs_radiation` |
+
+## Disruptions
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph principles["first principles"]
+        drift_kinetics_2d["drift kinetics in one angle"]
+        runaway_kinetics["relativistic kinetic equation of electrons"]
+        relativistic_friction["relativistic collisional friction"]
+    end
+    subgraph reduced["reduced models"]
+        runaway_diffusion["current quench with runaway electrons"]
+        current_diffusion["diffusion of the current"]
+    end
+    subgraph empirical["empirical laws"]
+        fitted_neoclassical["fitted bootstrap current and conductivity"]
+    end
+    current_diffusion ---|"6e-5"| runaway_diffusion
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    relativistic_friction ---|"3e-4"| runaway_diffusion
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    runaway_kinetics ---|"9.4 %"| runaway_diffusion
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    runaway_kinetics ---|"27 %"| runaway_diffusion
+    linkStyle 3 stroke:#b5452c,stroke-width:3px
+    runaway_kinetics ---|"70 %"| runaway_diffusion
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    runaway_kinetics ---|"1.8 %"| drift_kinetics_2d
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
+    runaway_kinetics ---|"21 %"| fitted_neoclassical
+    linkStyle 6 stroke:#b5452c,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph principles["first principles"]
+        runaway_kinetics["relativistic kinetic equation of electrons"]
+        relativistic_friction["relativistic collisional friction"]
+    end
+    subgraph reduced["reduced models"]
+        runaway_diffusion["current quench with runaway electrons"]
+        current_diffusion["diffusion of the current"]
+    end
+    subgraph empirical["empirical laws"]
+        fitted_neoclassical["fitted bootstrap current and conductivity"]
+    end
+    current_diffusion ---|"6e-5"| runaway_diffusion
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    relativistic_friction ---|"3e-4"| runaway_diffusion
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    runaway_kinetics ---|"9.4 %"| runaway_diffusion
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    runaway_kinetics ---|"27 %"| runaway_diffusion
+    linkStyle 3 stroke:#b5452c,stroke-width:3px
+    runaway_kinetics ---|"70 %"| runaway_diffusion
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    runaway_kinetics ---|"21 %"| fitted_neoclassical
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| diffusion of the current and current quench with runaway electrons | decay of the current without runaway electrons | \(I_{RE}/I_p\) \(0\) | 6e-5, verified | 2e-4 | none in this limit | Spitzer resistivity | `current_quench_diffusion` `current_diffusion_cylinder` `current_quench_surfaces` |
+| relativistic collisional friction and current quench with runaway electrons | smallest friction, critical field | \(T_e/m_ec^2\) \(1.00\cdot10^{-5}\) to \(1.00\cdot10^{-4}\) | 3e-4, verified | 4e-4 | temperature of the plasma | Coulomb logarithm | `current_quench_friction` |
+| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons with neon | \(E/E_{eff}\) \(5\) to \(20\), \(n_{Ne}/n_D\) \(1\) | 9.4 %, accepted | 21 % | error of the law stated by its authors. Cause: fit | screening by bound electrons, source of the avalanche | `model_pairs_avalanche` `runaway_kinetics_threshold` |
+| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons in hydrogen | \(E/E_{eff}\) \(5\) to \(20\) | 27 %, open | 21 % | error of the law stated by its authors | source of the avalanche | `model_pairs_avalanche` |
+| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons near the critical field | \(E/E_{eff}\) \(1.2\) to \(2\) | 70 %, open | 21 % | error of the law stated by its authors | source of the avalanche | `model_pairs_avalanche` |
+| relativistic kinetic equation of electrons and drift kinetics in one angle | conductivity with trapped electrons | \(\nu_{*e}\) \(0\), \(\epsilon\) \(0.3\) | 1.8 %, accepted | 2.5 % | none, equal equations. Cause: extrapolation to vanishing collisions | none | `model_pairs_resistance` |
+| relativistic kinetic equation of electrons and fitted bootstrap current and conductivity | conductivity without collisions of trapped electrons | \(f_t\) \(0.25\) to \(0.75\) | 21 %, open | 0.5 % | error of the fit, not given | none | `model_pairs_resistance` |
+
+## Foundations and other fields of physics
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        gravity_exact["Plummer sphere, virial theorem"]
+    end
+    subgraph principles["first principles"]
+        nbody_gravity["self-gravitating particles"]
+        qumond["modified gravity (QUMOND)"]
+        qcd["QCD and quark-gluon plasma"]:::lonely
+        unified["grand unification, quantum gravity, strings"]:::lonely
+    end
+    gravity_exact ---|"2.4 %"| nbody_gravity
+    linkStyle 0 stroke:#c99a00,stroke-width:3px
+    gravity_exact ---|"6e-4"| qumond
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| Plummer sphere, virial theorem and self-gravitating particles | virial ratio and energy of a Plummer sphere | \(1/\sqrt N\) \(0.03\) | 2.4 %, accepted | 3.0 % | none, equal equations. Cause: finite number of particles | softened force | `plummer_equilibrium` |
+| Plummer sphere, virial theorem and modified gravity (QUMOND) | potential of a Plummer sphere | \(g/a_0\) \(1.00\cdot10^{-5}\) to \(1\) | 6e-4, verified | 8e-4 | none, equal equations | none | `qumond_limits` |
+
+## Gaps
+
+| Model | Missing |
+|---|---|
+| 3D equilibrium with islands | island with pressure gradient against an evolution |
+| height and width of the pedestal | not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements |
+| nonlinear visco-resistive MHD | Hall and two-fluid terms |
+| gyrokinetics of a flux tube | nonlinear fluxes against the laws of the profile solver |
+| critical gradient from averages along field lines | stiffness is a fit to published runs, unchecked by an own nonlinear run |
+| drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |
+| quasilinear and gyrofluid fluxes | saturation rule against nonlinear fluxes |
+| scaling laws of the energy confinement | the law of stellarators against the profile solver |
+| rays of electron cyclotron waves | full waves near cutoffs and in small beams |
+| beam deposition and slowing down | finite orbits and losses |
+| radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
+| steady profiles of temperature and density | time dependence against the steady state |
+| current quench with runaway electrons | losses in stochastic fields, 3D wall |
+| relativistic kinetic equation of electrons | finite orbits, losses |
+| self-gravitating particles | post-Newtonian terms are not implemented |
+| QCD and quark-gluon plasma | not implemented (model ladder, step L5) |
+| grand unification, quantum gravity, strings | no prediction for a plasma to compare |

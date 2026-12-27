@@ -7,11 +7,15 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 
 - [Scope and design principles](scope.md)
 - [Graph of plasma models](https://itpplasma.github.io/milca/page/user/model-graph.html): every model and its reductions
+- [Verification chain](verification-chain.md): models that check each other where their ranges overlap
 - [Confidence in the physics models](model-confidence.md): evidence, accuracy, freedom to tune, sensitivity and cost of every model, codes with licences
+- [Models that check each other](verification-chain.md): pairs of models with a common range, limits of a chain of checks, gaps, recipe for a new pair
 - [Prediction roadmap](prediction-roadmap.md): empirical models, combination with simulation, repositories
 - [Quantities, models, codes and evidence](../doc/user/quantities/index.md): what depends on what, with errors, sources and chains
 - [Error budget of model chains](model-budget.md): weakest links, choice of models by cost
 - [Cost of models, codes and evidence](cost-model.md): price of a better model or of a test, speedup of 67 codes
+- [Operating map](operating-map.md): fusion power and gain within all limits, start, probability of a gain
+- [Best next measurement](next-measurement.md): narrowing of a prediction by a measurement, cost, test on 16 tokamaks
 - [Scaling laws over many devices](scaling-laws.md): exponents, similarity constraint, error for a new device
 - [Model ladder plan](model-ladder-plan.md): implementation and checks of every rung, from speculative unified theories to trivial models
 - [DESIGN.md](../DESIGN.md): canonical architecture
@@ -51,7 +55,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Exact nested 3D references (Landreman, Issan et al.)](nested-oracles.md)
 - [Input of `nested_equilibrium`](nested-equilibrium-input.md),
   [spline-Fourier inverse map](spline-fourier-map.md),
-  [bootstrap current](bootstrap-current.md)
+  [bootstrap current](bootstrap-current.md),
+  [steady plasma](steady-plasma.md)
 - [Direct flux map](flux-map.md)
 - [Eulerian vector potential and labels](eulerian-3d.md)
 - [Current sheets at rational surfaces (weak ideal, class b)](current-sheet-equilibrium.md)
@@ -92,6 +97,7 @@ Overview with programs, comparisons and open problems:
 - [Strip jets and preconditioning](response-strip-jets.md),
   [response calibration and qualification](response-qualification.md)
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
+- [Neoclassical transport of impurities](impurity-transport.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 - [Steady profiles of temperature and density](profile-transport.md)
@@ -161,12 +167,14 @@ Overview with programs, comparisons and open problems:
   [foreign fixed-boundary inputs](equilibrium-import.md),
   [real-device applicability](devices.md),
   [current quench and runaway electrons](disruption-runaways.md),
+  [kinetic equation of runaway electrons](runaway-kinetics.md),
   [neutron load of the first wall](neutron-load.md),
   [vertical instability with walls and coils](vertical-stability.md),
   [public equilibria and coil sets](public-configurations.md)
 - [Edge physics](edge-physics.md),
   [divertor detachment](divertor-detachment.md),
   [height of the edge barrier](edge-barrier.md),
+  [loads of wall and divertor in 3D](wall-loads.md),
   [trace impurities on a prescribed background](edge-impurities.md) and
   [their benchmarks](edge-impurity-benchmarks.md),
   [reacting and partially ionized plasmas](reacting-partially-ionized.md),

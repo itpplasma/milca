@@ -245,6 +245,12 @@ contains
       call same('resonant_amplification', e, '2*m/(m-L)')
       ! Decay of the current: L_i dI/dt = -R_p I, L_i = m0 R G, R_p = eta 2 pi R/(pi ka a^2).
       call same('current_quench_lr', p('m0*R*G/(eta*2*pi*R/(pi*ka*a**2))'), 'm0*ka*a**2*G/(2*eta)')
+      ! Slowest decay of a cylinder, exp(-x1^2 D t/a^2), D = L_c v dB^2 with L_c = pi q R, v = c
+      call same('runaway_loss_stochastic', p('1/(x1**2*(pi*q*R*c*dB**2)/a**2)'), 'a**2/(x1**2*pi*c*q*R*dB**2)')
+      ! m c^2 dg/dt = e E c, growth rate e E/(m c L s), s = sqrt(5 + Z)
+      call same('runaway_energy', p('e*E*c/(e*E/(m*c*L*s))'), 'm*c**2*L*s')
+      ! int E dt = chi/R for coil currents that decay to zero
+      call same('runaway_coil_quench', p('e/(m*c*L*s)*(chi/R)'), 'e*chi/(m*c*R*L*s)')
    end subroutine
    function p(text) result(e)
       character(*), intent(in) :: text

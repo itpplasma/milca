@@ -4,13 +4,18 @@ module milca_knowledge
     implicit none
     private
     public :: quantity_t, relation_t, claim_t, model_t, adjustment_t, knowledge_t, reference_t, &
-        unit_of
+        rung_t, pair_t, unit_of
 
     integer, parameter, public :: name_length = 32, max_sources = 16, max_ranges = 4
     integer, parameter :: text_length = 1024
     !> Files of the tables in knowledge/
     character(name_length), parameter, public :: topics(*) = [character(name_length) :: 'core', &
-        'mhd', 'neoclassical', 'transport', 'edge', 'sources']
+        'mhd', 'neoclassical', 'transport', 'edge', 'sources', 'verification']
+    !> Fields of physics of the implemented models and their rungs from first principles down
+    character(name_length), parameter, public :: fields(*) = [character(name_length) :: &
+        'equilibrium', 'stability', 'islands', 'neoclassical', 'turbulence', 'waves', 'fast', &
+        'edge', 'burn', 'disruption', 'foundation'], &
+        levels(*) = [character(name_length) :: 'exact', 'principles', 'reduced', 'empirical']
 
     type :: quantity_t
         character(name_length) :: name = ''
@@ -63,6 +68,27 @@ module milca_knowledge
         character(text_length) :: doi = '', short = '', title = ''
     end type reference_t
 
+    !> A model as implemented here
+    type :: rung_t
+        character(name_length) :: name = '', field = '', level = '', configuration = ''
+        character(text_length) :: label = '', confidence(max_ranges) = '', milca = '', gap = ''
+    end type rung_t
+
+    !> Two implemented models in their common range. Differences and errors are relative
+    type :: pair_t
+        character(name_length) :: name = '', first = '', second = '', kind = '', &
+            configuration = '', parameter(max_ranges) = ''
+        character(text_length) :: test(max_ranges) = '', quantity = '', term = ''
+        character(text_length) :: cause = '', shared = ''
+        real(dp) :: range_lo(max_ranges) = 0, range_hi(max_ranges) = 0
+        real(dp) :: neglected = 0 !! size of the neglected term
+        real(dp) :: error(2) = 0 !! numerical errors of both models
+        real(dp) :: deviation = -1 !! largest one found in the range
+    contains
+        procedure :: allowed => pair_allowed
+        procedure :: status => pair_status
+    end type pair_t
+
     type :: knowledge_t
         type(quantity_t), allocatable :: quantity(:)
         type(relation_t), allocatable :: relation(:)
@@ -70,10 +96,13 @@ module milca_knowledge
         type(model_t), allocatable :: model(:)
         type(adjustment_t), allocatable :: adjustment(:)
         type(reference_t), allocatable :: reference(:)
+        type(rung_t), allocatable :: rung(:)
+        type(pair_t), allocatable :: pair(:)
         character(:), allocatable :: message !! first defect found, empty if there is none
     contains
         procedure :: read => knowledge_read
         procedure :: check => knowledge_check
+        procedure :: check_pairs => knowledge_check_pairs
         procedure :: find => find_quantity
         procedure :: factor => si_factor
     end type knowledge_t
@@ -86,7 +115,7 @@ contains
         character(*), intent(in) :: directory, topics(:)
         integer :: k
         allocate (self%quantity(0), self%relation(0), self%claim(0), self%model(0), &
-            self%adjustment(0), self%reference(0))
+            self%adjustment(0), self%reference(0), self%rung(0), self%pair(0))
         self%message = ''
         do k = 1, size(topics)
             call read_topic(self, directory//'/'//trim(topics(k))//'.nml', topics(k))
@@ -111,6 +140,8 @@ contains
         if (is_iostat_end(status)) call read_models(self%model, io, status, note)
         if (is_iostat_end(status)) call read_adjustments(self%adjustment, io, status, note)
         if (is_iostat_end(status)) call read_references(self%reference, io, status, note)
+        if (is_iostat_end(status)) call read_rungs(self%rung, io, status, note)
+        if (is_iostat_end(status)) call read_pairs(self%pair, io, status, note)
         if (.not. is_iostat_end(status)) self%message = file//': '//trim(note)
         close (io)
     end subroutine read_topic
@@ -261,12 +292,113 @@ contains
         end do
     end subroutine read_references
 
+    subroutine read_rungs(table, io, status, note)
+        type(rung_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: name, field, level, configuration
+        character(text_length) :: label, confidence(max_ranges), milca, gap
+        namelist /rung/ name, field, level, configuration, label, confidence, milca, gap
+        rewind (io)
+        do
+            name = ''; field = ''; level = ''; configuration = ''
+            label = ''; confidence = ''; milca = ''; gap = ''
+            read (io, nml=rung, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, rung_t(name=name, field=field, level=level, &
+                configuration=configuration, label=label, confidence=confidence, milca=milca, &
+                gap=gap)]
+        end do
+    end subroutine read_rungs
+
+    subroutine read_pairs(table, io, status, note)
+        type(pair_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: name, first, second, kind, configuration, &
+            parameter(max_ranges)
+        character(text_length) :: test(max_ranges), quantity, term, cause, shared
+        real(dp) :: range_lo(max_ranges), range_hi(max_ranges), neglected, error(2), deviation
+        namelist /pair/ name, first, second, kind, configuration, parameter, test, quantity, &
+            term, cause, shared, range_lo, range_hi, neglected, error, deviation
+        rewind (io)
+        do
+            name = ''; first = ''; second = ''; kind = ''; configuration = ''; parameter = ''
+            test = ''; quantity = ''; term = ''; cause = ''; shared = ''
+            range_lo = 0; range_hi = 0; neglected = 0; error = 0; deviation = -1
+            read (io, nml=pair, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, pair_t(name=name, first=first, second=second, kind=kind, &
+                configuration=configuration, parameter=parameter, test=test, quantity=quantity, &
+                term=term, cause=cause, shared=shared, range_lo=range_lo, range_hi=range_hi, &
+                neglected=neglected, error=error, deviation=deviation)]
+        end do
+    end subroutine read_pairs
+
+    pure real(dp) function pair_allowed(self) result(d)
+        !! D of docs/error-control-strategy.md: deviation that is explained at most
+        class(pair_t), intent(in) :: self
+        d = self%neglected + sum(self%error)
+    end function pair_allowed
+
+    pure function pair_status(self) result(status)
+        !! Verdict of docs/error-control-strategy.md#comparison-of-two-results
+        class(pair_t), intent(in) :: self
+        character(:), allocatable :: status
+        ! Decimal inputs add up to 0.01 with rounding
+        if (self%deviation > self%allowed()*(1 + 1.0e-12_dp)) then
+            status = 'open'
+        else if (self%allowed() <= 0.01_dp*(1 + 1.0e-12_dp)) then
+            status = 'verified'
+        else if (self%cause /= '') then
+            status = 'accepted'
+        else
+            status = 'undecided'
+        end if
+    end function pair_status
+
+    subroutine knowledge_check_pairs(self, tests, confidence)
+        !! Every test of a pair is among the registered ones, and every model of the confidence
+        !! table belongs to an implemented model. The first defect goes into message.
+        class(knowledge_t), intent(inout) :: self
+        character(*), intent(in) :: tests(:), confidence(:)
+        integer :: i, k
+        if (self%message /= '') return
+        do i = 1, size(self%pair)
+            do k = 1, max_ranges
+                if (self%pair(i)%test(k) == '' .or. any(tests == self%pair(i)%test(k))) cycle
+                self%message = 'pair '//trim(self%pair(i)%name)//': no test ' &
+                    //trim(self%pair(i)%test(k))
+                return
+            end do
+        end do
+        do i = 1, size(confidence)
+            if (any([(any(self%rung(k)%confidence == confidence(i)), k=1, size(self%rung))])) cycle
+            self%message = 'no rung for the graded model '//trim(confidence(i))
+            return
+        end do
+        do i = 1, size(self%rung)
+            do k = 1, max_ranges
+                if (self%rung(i)%confidence(k) == '') cycle
+                if (any(confidence == self%rung(i)%confidence(k))) cycle
+                self%message = 'rung '//trim(self%rung(i)%name)//': no graded model ' &
+                    //trim(self%rung(i)%confidence(k))
+                return
+            end do
+        end do
+    end subroutine knowledge_check_pairs
+
     subroutine knowledge_check(self)
         !! Names, units, dimensions and evidence. The first defect goes into message.
         class(knowledge_t), intent(inout) :: self
         integer :: i, k, target, source
         real(dp) :: dimension(4)
         logical :: valid
+        character(name_length), parameter :: kinds(*) = [character(name_length) :: 'equations', &
+            'limit', 'fit'], configurations(*) = [character(name_length) :: 'both', 'tokamak', &
+            'symmetric', 'stellarator']
         do i = 1, size(self%quantity)
             associate (q => self%quantity(i))
                 if (find_quantity(self, q%name) /= i) &
@@ -305,6 +437,37 @@ contains
                 end if
                 if (r%evidence /= 'definition' .and. .not. any(self%claim%supports == r%name)) &
                     call defect(trim(r%name)//': no evidence')
+            end associate
+        end do
+        do i = 1, size(self%rung)
+            associate (r => self%rung(i))
+                if (count(self%rung%name == r%name) > 1) &
+                    call defect('rung '//trim(r%name)//' twice')
+                if (.not. any(fields == r%field) .or. .not. any(levels == r%level) &
+                    .or. .not. any(configurations == r%configuration)) &
+                    call defect('rung '//trim(r%name)//': field, level or configuration')
+                if (r%gap == '' .and. .not. any(self%pair%first == r%name) &
+                    .and. .not. any(self%pair%second == r%name)) &
+                    call defect('rung '//trim(r%name)//': neither a pair nor a reason in gap')
+            end associate
+        end do
+        do i = 1, size(self%pair)
+            associate (p => self%pair(i))
+                if (count(self%pair%name == p%name) > 1) &
+                    call defect('pair '//trim(p%name)//' twice')
+                if (p%first == p%second .or. .not. any(self%rung%name == p%first) &
+                    .or. .not. any(self%rung%name == p%second)) &
+                    call defect('pair '//trim(p%name)//': rungs')
+                if (.not. any(kinds == p%kind) .or. .not. any(configurations == p%configuration)) &
+                    call defect('pair '//trim(p%name)//': kind or configuration')
+                if (p%quantity == '' .or. p%test(1) == '' .or. p%parameter(1) == '') &
+                    call defect('pair '//trim(p%name)//': quantity, range or test missing')
+                if (any(p%parameter /= '' .and. p%range_lo > p%range_hi)) &
+                    call defect('pair '//trim(p%name)//': range')
+                if (p%kind /= 'equations' .and. p%term == '') &
+                    call defect('pair '//trim(p%name)//': neglected term missing')
+                if (p%deviation < 0 .or. p%neglected < 0 .or. any(p%error < 0)) &
+                    call defect('pair '//trim(p%name)//': deviation or errors')
             end associate
         end do
     contains

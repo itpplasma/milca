@@ -157,9 +157,7 @@ contains
         real(dp) function scale(o)
             type(bootstrap_surface_t), intent(in) :: o
             real(dp) :: n, te, ti, dn, dte, dti
-            call power_series(plasma%density, o%s, n, dn)
-            call power_series(plasma%electron, o%s, te, dte)
-            call power_series(plasma%ion, o%s, ti, dti)
+            call plasma%at(o%s, n, te, ti, dn, dte, dti)
             scale = o%trapped*abs(o%g/(o%iota*o%psi_s))*elementary*((te + ti/plasma%z)*abs(dn) &
                 + n*(abs(dte) + abs(dti)/plasma%z))
         end function scale
@@ -239,9 +237,7 @@ contains
         type(ambipolar_surface_t), intent(inout) :: s
         integer, intent(out) :: status
         real(dp) :: n, te, ti, dn, dte, dti, light, heavy
-        call power_series(plasma%density, rho**2, n, dn)
-        call power_series(plasma%electron, rho**2, te, dte)
-        call power_series(plasma%ion, rho**2, ti, dti)
+        call plasma%at(rho**2, n, te, ti, dn, dte, dti)
         status = NEOCLASSICAL_BAD_INPUT
         if (.not. (n > 0 .and. te > 0 .and. ti > 0 .and. plasma%z > 0)) return
         call coulomb_electron(n, te, light)

@@ -11,24 +11,34 @@ module milca_bootstrap_current
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
     use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
-    use milca_neutral_beam_leaves, only: bootstrap_l31
+    use milca_bootstrap_leaves, only: bootstrap_l31, bootstrap_l32, bootstrap_alpha, &
+        bootstrap_conductivity
+    use milca_spitzer_leaves, only: spitzer_conductivity
     use milca_spline_fourier_leaves, only: sf_point_field
     use milca_spline_fourier_map, only: sf_map_t, radial_state, point_fields
+    use milca_toroidal_profile, only: hermite_profile_evaluate
     implicit none
     private
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
     public :: bootstrap_surfaces, bootstrap_chart_surfaces, bootstrap_parallel, bootstrap_enclosed
     public :: bootstrap_ratio, bootstrap_vector, extremum, bootstrap_field_t, bootstrap_field_build
-    public :: power_series, bootstrap_collisionality
+    public :: power_series, bootstrap_collisionality, neoclassical_conductivity, banana_width
     real(dp), parameter :: pi = acos(-1.0_dp)
-    real(dp), parameter :: elementary = 1.602176634e-19_dp
+    real(dp), parameter :: elementary = 1.602176634e-19_dp, dalton = 1.66053906892e-27_dp
 
     !> Ascending coefficients in s of n_e [m^-3], T_e and T_i [eV]. One ion species of
     !> charge z with n_i = n_e/z. |B| depends on theta_B - helicity nfp phi_B.
+    !> With impurities z is the effective charge and ions the density of all ions over n_e.
     type :: bootstrap_plasma_t
         real(dp), allocatable :: density(:), electron(:), ion(:)
         real(dp) :: z = 1
         integer :: helicity = 0
+        real(dp) :: ions = 0 !! 1/z unless positive
+        !> Instead of the coefficients: (n_e, T_e, T_i) and their slopes in s on knots
+        real(dp), allocatable :: knots(:), values(:, :), slopes(:, :)
+    contains
+        procedure :: at => bootstrap_plasma_at
+        procedure :: share => bootstrap_plasma_share
     end type bootstrap_plasma_t
 
     !> Averages on one surface: s, d psi/d s with psi the toroidal flux over 2 pi [T m^2],
@@ -52,24 +62,11 @@ contains
         !! (A2)-(A11), L34 = L31.
         real(dp), intent(in) :: ft, nue, nui, z
         real(dp), intent(out) :: l31, l32, alpha
-        real(dp) :: x, a0, w, zm
-        zm = z - 1
-        call bootstrap_l31(ft, nue, z, sqrt(zm), l31)
-        x = ft/(1 + 0.23_dp*(1 - 0.96_dp*ft)*sqrt(nue/z) + 0.13_dp*(1 - 0.38_dp*ft)*nue/z**2 &
-            *(sqrt(1 + 2*sqrt(zm)) + ft**2*sqrt((0.075_dp + 0.25_dp*zm**2)*nue)))
-        l32 = (0.1_dp + 0.6_dp*z)/(z*(0.77_dp + 0.63_dp*(1 + zm**1.1_dp)))*(x - x**4) &
-            + 0.7_dp/(1 + 0.2_dp*z)*(x**2 - x**4 - 1.2_dp*(x**3 - x**4)) &
-            + 1.3_dp/(1 + 0.5_dp*z)*x**4
-        x = ft/(1 + 0.87_dp*(1 + 0.39_dp*ft)*sqrt(nue)/(1 + 2.95_dp*zm**2) &
-            + 1.53_dp*(1 - 0.37_dp*ft)*nue*(2 + 0.375_dp*zm))
-        l32 = l32 - (0.4_dp + 1.93_dp*z)/(z*(0.8_dp + 0.6_dp*z))*(x - x**4) &
-            + 5.5_dp/(1.5_dp + 2*z)*(x**2 - x**4 - 0.8_dp*(x**3 - x**4)) &
-            - 1.3_dp/(1 + 0.5_dp*z)*x**4
-        a0 = -(0.62_dp + 0.055_dp*zm)/(0.53_dp + 0.17_dp*zm)*(1 - ft) &
-            /(1 - (0.31_dp - 0.065_dp*zm)*ft - 0.25_dp*ft**2)
-        w = nui**2*ft**6
-        alpha = ((a0 + 0.7_dp*z*sqrt(ft*nui))/(1 + 0.18_dp*sqrt(nui)) - 0.002_dp*w) &
-            /(1 + 0.004_dp*w)
+        real(dp) :: root
+        root = sqrt(z - 1)
+        call bootstrap_l31(ft, nue, z, root, l31)
+        call bootstrap_l32(ft, nue, z, root, l32)
+        call bootstrap_alpha(ft, nui, z, alpha)
     end subroutine bootstrap_coefficients
 
     subroutine bootstrap_surfaces(map, surfaces, status)
@@ -223,9 +220,7 @@ contains
         integer, intent(in) :: nfp
         real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m, lni
         jb = 0
-        call power_series(plasma%density, surface%s, n, dn)
-        call power_series(plasma%electron, surface%s, te, dte)
-        call power_series(plasma%ion, surface%s, ti, dti)
+        call plasma%at(surface%s, n, te, ti, dn, dte, dti)
         if (.not. (n > 0 .and. te > 0 .and. ti > 0)) return
         m = plasma%helicity*nfp
         ni = n/plasma%z
@@ -234,9 +229,64 @@ contains
         call coulomb_ion(ni, ti, plasma%z, lni)
         nui = 4.90e-18_dp*qr*ni*plasma%z**4*lni/ti**2
         call bootstrap_coefficients(surface%trapped, nue, nui, plasma%z, l31, l32, alpha)
+        ni = n*plasma%share()
         jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
             *(l31*(n*te + ni*ti)*dn/n + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
     end function bootstrap_parallel
+
+    elemental real(dp) function banana_width(surface, plasma, nfp, mass) result(width)
+        !! Width in rho = sqrt(s) of the banana orbits of ions with charge 1, mass [u] and the speed
+        !! sqrt(2 T_i/mass), sqrt(eps) times their gyroradius in the field that closes the orbits
+        !! (docs/resonance-range.md, eq. 11)
+        type(bootstrap_surface_t), intent(in) :: surface
+        type(bootstrap_plasma_t), intent(in) :: plasma
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: mass
+        real(dp) :: n, te, ti, slope(3), m
+        call plasma%at(surface%s, n, te, ti, slope(1), slope(2), slope(3))
+        m = plasma%helicity*nfp
+        width = sqrt(surface%eps*2*max(ti, 0.0_dp)*mass*dalton/elementary)*surface%inverse &
+            *abs((surface%g + m*surface%i)/((surface%iota - m)*2*sqrt(surface%s)*surface%psi_s))
+    end function banana_width
+
+    elemental real(dp) function neoclassical_conductivity(surface, plasma, nfp) result(sigma)
+        !! Along the field [S/m]: Spitzer with the trapped electrons of Redl et al.
+        type(bootstrap_surface_t), intent(in) :: surface
+        type(bootstrap_plasma_t), intent(in) :: plasma
+        integer, intent(in) :: nfp
+        real(dp) :: n, te, ti, slope(3), nue, qr, lne, ratio
+        call plasma%at(surface%s, n, te, ti, slope(1), slope(2), slope(3))
+        call bootstrap_collisionality(surface, real(plasma%helicity*nfp, dp), n, te, plasma%z, &
+            nue, qr)
+        call bootstrap_conductivity(surface%trapped, nue, plasma%z, sqrt(plasma%z - 1), ratio)
+        call coulomb_electron(n, te, lne)
+        call spitzer_conductivity(te, plasma%z, lne, sigma)
+        sigma = sigma*ratio
+    end function neoclassical_conductivity
+
+    pure subroutine bootstrap_plasma_at(self, s, n, te, ti, dn, dte, dti)
+        !! n_e, T_e, T_i and their slopes in s
+        class(bootstrap_plasma_t), intent(in) :: self
+        real(dp), intent(in) :: s
+        real(dp), intent(out) :: n, te, ti, dn, dte, dti
+        if (.not. allocated(self%knots)) then
+            call power_series(self%density, s, n, dn)
+            call power_series(self%electron, s, te, dte)
+            call power_series(self%ion, s, ti, dti)
+            return
+        end if
+        associate (x => self%knots, v => self%values, d => self%slopes)
+            call hermite_profile_evaluate(x, v(:, 1), d(:, 1), s, n, slope=dn)
+            call hermite_profile_evaluate(x, v(:, 2), d(:, 2), s, te, slope=dte)
+            call hermite_profile_evaluate(x, v(:, 3), d(:, 3), s, ti, slope=dti)
+        end associate
+    end subroutine bootstrap_plasma_at
+
+    pure real(dp) function bootstrap_plasma_share(self) result(share)
+        class(bootstrap_plasma_t), intent(in) :: self
+        share = 1/self%z
+        if (self%ions > 0) share = self%ions
+    end function bootstrap_plasma_share
 
     elemental real(dp) function bootstrap_ratio(surface, plasma, nfp) result(c)
         !! c = <j . B>/(<B^2> dp/ds) [1/T], zero where the pressure is flat. The current
@@ -245,10 +295,8 @@ contains
         type(bootstrap_plasma_t), intent(in) :: plasma
         integer, intent(in) :: nfp
         real(dp) :: n, te, ti, dn, dte, dti, slope
-        call power_series(plasma%density, surface%s, n, dn)
-        call power_series(plasma%electron, surface%s, te, dte)
-        call power_series(plasma%ion, surface%s, ti, dti)
-        slope = elementary*(dn*(te + ti/plasma%z) + n*(dte + dti/plasma%z))
+        call plasma%at(surface%s, n, te, ti, dn, dte, dti)
+        slope = elementary*(dn*(te + ti*plasma%share()) + n*(dte + dti*plasma%share()))
         c = 0
         if (slope /= 0) c = bootstrap_parallel(surface, plasma, nfp)/(surface%b2*slope)
     end function bootstrap_ratio

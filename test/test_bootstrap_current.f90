@@ -1,6 +1,8 @@
 program test_bootstrap_current
     ! formula: <j . B> of the quasi-symmetric Redl formula against simsopt (MIT,
     !     https://github.com/hiddenSymmetries/simsopt, j_dot_B_Redl).
+    ! conductivity: over that of Spitzer against calculate_L33 of TORAX (Apache-2.0,
+    !     https://github.com/google-deepmind/torax, neoclassical/formulas/redl.py).
     ! average: surface averages and trapped fraction of B = b0 (1 + e cos theta) with
     !     Jacobian ~ 1 + w cos theta against adaptive quadrature (SciPy).
     ! chart: the averages of the same field from a flux chart, its formula in a left-handed
@@ -18,6 +20,7 @@ program test_bootstrap_current
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, &
         TR_CONVERGED
     use milca_flux_chart, only: flux_point_t
+    use milca_bootstrap_leaves, only: bootstrap_conductivity
     use milca_flux_label, only: flux_label_t, flux_label_build
     use ideal_flux_charts, only: circle_t, rippled_t
     use milca_bootstrap_current
@@ -28,6 +31,8 @@ program test_bootstrap_current
     select case (case)
     case ('formula')
         call formula()
+    case ('conductivity')
+        call conductivity()
     case ('average')
         call average()
     case ('chart')
@@ -39,7 +44,7 @@ program test_bootstrap_current
     case ('current')
         call current()
     case default
-        error stop 'usage: test_bootstrap_current formula|average|chart|label|extremum|current'
+        error stop 'usage: test_bootstrap_current formula|conductivity|average|chart|label|extremum|current'
     end select
 contains
     subroutine formula()
@@ -69,6 +74,17 @@ contains
             if (any(abs(jb/expected(:, c) - 1) > 1e-11_dp)) error stop 'formula'
         end do
     end subroutine formula
+
+    subroutine conductivity()
+        ! trapped fraction, collisionality, effective charge
+        real(dp), parameter :: ft(3) = [0.3_dp, 0.6_dp, 0.8_dp], nue(3) = [0.05_dp, 0.5_dp, 10.0_dp], &
+            z(3) = [1.0_dp, 1.8_dp, 2.5_dp], expected(3) = [6.961584808316604e-1_dp, &
+            5.356042382502201e-1_dp, 7.972705897091211e-1_dp]
+        real(dp) :: ratio(3)
+        call bootstrap_conductivity(ft, nue, z, sqrt(z - 1), ratio)
+        print '(a,3es22.14)', 'conductivity ', ratio
+        if (any(abs(ratio/expected - 1) > 1.0e-13_dp)) error stop 'conductivity'
+    end subroutine conductivity
 
     subroutine average()
         ! |B| = b0 (1 + e cos theta) and Jacobian ~ 1 + w cos theta, e and w linear in rho.

@@ -301,37 +301,12 @@ out at s = 0.5: MILCA extrapolates to the Landreman-Catto limit. Resolution
 in theta and zeta, not in the Legendre index, limits the low nu* end, as on
 the axisymmetric surface.
 
-#### Thermal model 2 (monoenergetic plus momentum correction)
+#### Thermal coefficients from monoenergetic responses
 
-`mono_thermal_coefficients` treats electrons and one ion species from
-monoenergetic coefficients with the momentum correction of
-[Sugama and Nishimura (2002)](https://doi.org/10.1063/1.1512917) (SN). Every
-speed node is one `mono_coefficients_3d` solve at nu = nu_D^a(x)/v. SN
-Eq. (43) (a generated leaf) turns D11, D13, D33 into the monoenergetic
-viscosity and flux coefficients M, N, L. Eq. (36) integrates them over energy
-on the nodes, and Eqs. (C5)-(C13) give the transport matrix with the
-13-moment friction of electrons and ions to lowest order in
-(m_e/m_i)^(1/2). The Pfirsch-Schlueter flux is not part of SN's (C5) and is
-missing from model 2.
-
-Normalisation: SN's DKES source sigma_1 is c_s v^2 times the radial drift of
-`dk_mono` with c_s = 2 G m/(Z e B0), for the poloidal flux per radian as
-radial label. Reading sigma_1 = -(1/2) v_d.grad(s) with
-v_d.grad(psi) = v_par b.grad(I v_par/Omega) gives half of that. With the
-half, SN's symmetric-case identity N_aj/M_aj = L_aj/N_aj =
-(c_1 B_theta + c_2 B_zeta)/(e (c_1 psi' - c_2 chi') <B^2>) (Eqs. (46), (D4))
-fails by exactly that factor on an axisymmetric field. The factor holds on a
-quasi-helical field, whose geometric factor is
-(G + N I)/(Z e (N q - 1) <B^2>), and in the bootstrap current of model 3,
-which uses NEO-2-validated units. Its origin in SN's definitions is open.
-
-Validity: model 2 is intrinsically ambipolar in the symmetric case by
-construction. On a nearly symmetric 3D surface it overestimates the
-non-ambipolar ion flux, because the dropped ion-electron friction and the
-13-moment truncation matter most there, and at higher collisionality it
-lacks the Pfirsch-Schlueter flux. Model 2 serves conductivity and the
-density-driven bootstrap current, not the radial fluxes of nearly symmetric
-3D surfaces.
+`moment_transport` gives the transport matrix of any number of species, with the
+Pfirsch-Schlueter flux and the bootstrap current, from tabulated monoenergetic
+responses and the full collision operator of the parallel flow. Equations, errors
+and limits: [impurity-transport.md](impurity-transport.md).
 
 ### Prescribed in-surface potential and local parallel flow
 

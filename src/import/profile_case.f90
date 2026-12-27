@@ -1,0 +1,268 @@
+module milca_profile_case
+    !! Input &profiles of the steady profiles of temperature and density and their solution
+    !! (docs/profile-transport.md), for profile_transport and for the steady plasma of
+    !! nested_equilibrium (docs/steady-plasma.md)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
+    use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t
+    use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart, &
+        geometry_table, interpolate
+    use milca_itg_lines, only: itg_faces
+    use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
+        KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
+    use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
+        profile_solve, inputs
+    implicit none
+    private
+    public :: profile_case_t, profile_case_read, profile_case_build, profile_case_solve
+    integer, parameter :: columns = 10
+
+    type :: profile_case_t
+        character(1024) :: equilibrium = '', table = ''
+        !> Geometry from a VMEC file, a table or ellipses. Density and sources of the table count
+        !! with each of them
+        real(dp) :: major = 0, minor = 0, elongation = 1, field = 0, iota(10) = 0, edge = 1
+        integer :: cells = 100
+        logical :: solve_density = .false.
+        !> Density as coefficients in s [m^-3], heating [W] and particles [1/s] in Gaussians of rho
+        real(dp) :: density(10) = 0, power_e = 0, power_i = 0, width_e = 0.4_dp, width_i = 0.4_dp
+        real(dp) :: particles = 0, width_n = 0.4_dp, edge_te = 100, edge_ti = 100
+        real(dp) :: centre = 5.0e3_dp
+        !> Temperatures at rho = 1 if the plasma goes on beyond edge < 1 (milca_steady_plasma)
+        real(dp) :: boundary_te = 100, boundary_ti = 100
+        type(profile_model_t) :: model
+        !> Standard deviations of the logarithms: heating (2), density, edge temperatures (2),
+        !! then the published range of thresholds, stiffness and collisional laws
+        real(dp) :: spread_input(inputs) = [0.1_dp, 0.1_dp, 0.05_dp, 0.1_dp, 0.1_dp, 0.3_dp, &
+            0.68_dp, 0.25_dp, 0.92_dp, 0.69_dp, 0.2_dp, 0.69_dp, 0.0_dp, 0.1_dp, 0.1_dp, &
+            0.05_dp, 0.0_dp]
+        !> Drift kinetics at kinetic_radii radii in place of the closed collisional laws
+        integer :: kinetic_radii = 0, boozer(2) = [16, 12]
+        real(dp) :: kinetic_tolerance = 1.0e-2_dp
+        type(neoclassical_options_t) :: neoclassical
+        !> Ion law from the field lines of the equilibrium (milca_itg_lines), for stellarators
+        logical :: line_turbulence = .false.
+        real(dp), allocatable :: rows(:, :) !! lines of table
+    end type profile_case_t
+contains
+    subroutine profile_case_read(path, self, message)
+        !! message is empty if the input is complete
+        character(*), intent(in) :: path
+        type(profile_case_t), intent(out) :: self
+        character(:), allocatable, intent(out) :: message
+        character(1024) :: equilibrium, table, reason
+        real(dp) :: major, minor, elongation, field, iota(10), edge, density(10), power_e, &
+            power_i, width_e, width_i, particles, width_n, edge_te, edge_ti, centre, &
+            spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti
+        integer :: cells, kinetic_radii, boozer(2), io, st
+        logical :: solve_density, line_turbulence
+        type(profile_model_t) :: model
+        type(neoclassical_options_t) :: neoclassical
+        namelist /profiles/ line_turbulence, kinetic_radii, boozer, kinetic_tolerance, neoclassical, &
+            equilibrium, table, major, minor, elongation, field, iota, edge, cells, &
+            solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, &
+            edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti
+        equilibrium = self%equilibrium; table = self%table; major = self%major
+        minor = self%minor; elongation = self%elongation; field = self%field; iota = self%iota
+        edge = self%edge; cells = self%cells; solve_density = self%solve_density
+        density = self%density; power_e = self%power_e; power_i = self%power_i
+        width_e = self%width_e; width_i = self%width_i; particles = self%particles
+        width_n = self%width_n; edge_te = self%edge_te; edge_ti = self%edge_ti
+        boundary_te = self%boundary_te; boundary_ti = self%boundary_ti
+        centre = self%centre; model = self%model; spread_input = self%spread_input
+        kinetic_radii = self%kinetic_radii; boozer = self%boozer
+        kinetic_tolerance = self%kinetic_tolerance; neoclassical = self%neoclassical
+        line_turbulence = self%line_turbulence
+        message = ''
+        open (newunit=io, file=path, status='old', action='read', iostat=st)
+        if (st /= 0) then
+            message = 'cannot open '//path
+            return
+        end if
+        read (io, nml=profiles, iostat=st, iomsg=reason)
+        close (io)
+        if (st /= 0) then
+            message = 'namelist profiles: '//trim(reason)
+            return
+        end if
+        self = profile_case_t(equilibrium, table, major, minor, elongation, field, iota, edge, &
+            cells, solve_density, density, power_e, power_i, width_e, width_i, particles, &
+            width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, model, spread_input, &
+            kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence)
+        if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
+        if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
+        if (message == '' .and. table /= '') &
+            call read_table(trim(table), self%rows, message)
+    end subroutine profile_case_read
+
+    subroutine profile_case_solve(self, geometry, data, state, message, eq, nfp, unit, face, &
+            solved, change)
+        !! Steady state on geometry with the sources of profile_case_build. With kinetic_radii the
+        !! drift-kinetic flux enters data, and solved are the solutions at the faces face.
+        type(profile_case_t), intent(in) :: self
+        type(profile_geometry_t), intent(in) :: geometry
+        type(profile_input_t), intent(inout) :: data
+        type(profile_state_t), intent(out) :: state
+        character(:), allocatable, intent(out) :: message
+        class(flux_equilibrium_t), intent(in), optional :: eq
+        integer, intent(in), optional :: nfp
+        real(dp), intent(in), optional :: unit
+        integer, allocatable, intent(out), optional :: face(:)
+        type(neoclassical_surface_t), allocatable, intent(out), optional :: solved(:)
+        real(dp), intent(out), optional :: change
+        type(sfl_flux_t) :: chart
+        type(neoclassical_surface_t) :: found(self%kinetic_radii)
+        integer :: at(self%kinetic_radii), st
+        real(dp) :: last
+        message = ''
+        if (self%kinetic_radii == 0) then
+            call profile_solve(geometry, self%model, data, self%centre, state)
+            if (state%status /= 0) message = 'no steady state found'
+            return
+        end if
+        if (.not. present(eq) .or. self%kinetic_radii < 2) then
+            message = 'kinetic_radii has to be 2 or more, with equilibrium'
+            return
+        end if
+        associate (m => self%boozer(1), n => self%boozer(2))
+            call sfl_flux_init(chart, eq, SFL_BOOZER, nfp, 51, m, n, 4*m + 1, 4*n + 1, st)
+        end associate
+        if (st /= 0) then
+            message = 'Boozer angles'
+            return
+        end if
+        at = kinetic_faces(geometry%n, self%kinetic_radii)
+        call profile_solve_kinetic(chart, nfp, unit, geometry, self%model, data, self%centre, &
+            self%neoclassical, at, self%kinetic_tolerance, state, found, last, st)
+        select case (st)
+        case (KINETIC_OK)
+        case (KINETIC_NO_LAW)
+            message = 'drift kinetics in a stellarator needs model%ripple > 0'
+        case (KINETIC_NEGATIVE)
+            message = 'the drift-kinetic heat flux runs up a gradient'
+        case (KINETIC_NOT_SETTLED)
+            message = 'the drift-kinetic fluxes did not settle'
+        case default
+            message = 'no steady state with drift kinetics'
+        end select
+        if (present(face)) face = at
+        if (present(solved)) solved = found
+        if (present(change)) change = last
+    end subroutine profile_case_solve
+
+    subroutine profile_case_build(self, n, geometry, data, message, eq, nfp, unit)
+        !! Geometry and sources on n cells. eq: nested equilibrium with the field in units of
+        !! unit [T], otherwise the table or the ellipses of the input
+        type(profile_case_t), intent(in) :: self
+        integer, intent(in) :: n
+        type(profile_geometry_t), intent(out) :: geometry
+        type(profile_input_t), intent(out) :: data
+        character(:), allocatable, intent(out) :: message
+        class(flux_equilibrium_t), intent(in), optional :: eq
+        integer, intent(in), optional :: nfp
+        real(dp), intent(in), optional :: unit
+        real(dp) :: major
+        integer :: i, j, st
+        message = ''
+        allocate (data%heat_e(0:n), data%heat_i(0:n), data%loss(0:n), data%density(0:n), &
+            data%particles(0:n), source=0.0_dp)
+        if (present(eq)) then
+            major = self%major
+            if (major <= 0) major = axis_radius(eq, nfp)
+            call geometry_chart(eq, nfp, unit, major, n, self%edge, geometry, st)
+            if (st /= 0) message = 'averages over the flux surfaces'
+            if (st == 0 .and. self%line_turbulence) call itg_faces(eq, nfp, unit, geometry, st)
+            if (st /= 0 .and. message == '') message = 'field lines of the turbulence'
+        else if (self%line_turbulence) then
+            message = 'line_turbulence needs equilibrium'
+        else if (allocated(self%rows)) then
+            associate (rows => self%rows)
+                call geometry_table(self%major, self%field, rows(1, :), rows(2, :), rows(3, :), &
+                    rows(4, :), rows(5, :), n, self%edge, geometry)
+            end associate
+        else if (min(self%major, self%minor, self%field, abs(self%iota(1))) > 0) then
+            call geometry_ellipse(self%major, self%minor, self%elongation, self%field, self%iota, &
+                n, self%edge, geometry)
+        else
+            message = 'equilibrium, table or major, minor, field and iota are missing'
+        end if
+        if (message /= '') return
+        if (allocated(self%rows)) then
+            associate (rho => geometry%rho, rows => self%rows)
+                data%density = [(interpolate(rows(1, :), rows(6, :), rho(j)), j=0, n)]
+                data%heat_e = [(interpolate(rows(1, :), rows(7, :), rho(j)), j=0, n)]
+                data%heat_i = [(interpolate(rows(1, :), rows(8, :), rho(j)), j=0, n)]
+                data%loss = [(interpolate(rows(1, :), rows(9, :), rho(j)), j=0, n)]
+                data%particles = [(interpolate(rows(1, :), rows(10, :), rho(j)), j=0, n)]
+            end associate
+        end if
+        associate (rho => geometry%rho, volume => geometry%volume)
+            if (self%density(1) > 0) data%density = [(dot_product(self%density, &
+                [1.0_dp, rho(j)**[(2*i, i=1, 9)]]), j=0, n)]
+            if (.not. all(data%density > 0)) message = 'the density has to be positive'
+            data%heat_e = data%heat_e + self%power_e*shape_of(rho, volume, self%width_e)
+            data%heat_i = data%heat_i + self%power_i*shape_of(rho, volume, self%width_i)
+            data%particles = data%particles + self%particles*shape_of(rho, volume, self%width_n)
+        end associate
+        data%edge_te = self%edge_te; data%edge_ti = self%edge_ti
+        data%solve_density = self%solve_density
+    end subroutine profile_case_build
+
+    real(dp) function axis_radius(eq, nfp) result(major)
+        class(flux_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: nfp
+        type(flux_point_t) :: p
+        integer :: j
+        major = 0
+        do j = 1, 16
+            call eq%evaluate(1.0e-3_dp, 0.0_dp, 2*acos(-1.0_dp)*j/(16*nfp), p)
+            major = major + norm2(p%x(1:2))/16
+        end do
+    end function axis_radius
+
+    subroutine read_table(path, rows, message)
+        !! Columns: rho, V' [m^3], <|grad rho|^2> [m^-2], r [m], q, n_e, power densities into
+        !! electrons, ions and out by radiation [W/m^3], particles [m^-3 s^-1]
+        character(*), intent(in) :: path
+        real(dp), allocatable, intent(out) :: rows(:, :)
+        character(:), allocatable, intent(inout) :: message
+        real(dp) :: row(columns)
+        real(dp), allocatable :: grown(:, :)
+        character(1024) :: line
+        integer :: io, st
+        allocate (rows(columns, 0))
+        open (newunit=io, file=path, status='old', action='read', iostat=st)
+        if (st /= 0) then
+            message = 'cannot open '//path
+            return
+        end if
+        do
+            read (io, '(a)', iostat=st) line
+            if (st /= 0) exit
+            if (line == '' .or. adjustl(line(1:1)) == '#') cycle
+            read (line, *, iostat=st) row
+            if (st /= 0) then
+                message = path//': ten numbers per line'
+                exit
+            end if
+            grown = reshape([rows, row], [columns, size(rows, 2) + 1])
+            call move_alloc(grown, rows)
+        end do
+        close (io)
+        if (message /= '') return
+        if (size(rows, 2) < 2) then
+            message = path//': two lines at least'
+        else if (rows(1, 1) <= 0 .or. any(rows(1, 2:) <= rows(1, :size(rows, 2) - 1))) then
+            message = path//': rho has to be positive and to rise'
+        end if
+    end subroutine read_table
+
+    pure function shape_of(rho, volume, width) result(density_of)
+        !! Gaussian of unit integral over the volume
+        real(dp), intent(in) :: rho(:), volume(:), width
+        real(dp) :: density_of(size(rho))
+        density_of = exp(-(rho/width)**2)
+        density_of = density_of/sum(density_of*volume)
+    end function shape_of
+end module milca_profile_case

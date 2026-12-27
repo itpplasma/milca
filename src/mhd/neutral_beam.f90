@@ -16,7 +16,8 @@ module milca_neutral_beam
         line_bundle
     use milca_neutral_beam_leaves, only: beam_slowing, beam_slowing_jvp, beam_partition, &
         beam_partition_jvp, beam_moments, beam_moments_jvp, beam_outputs, beam_outputs_jvp, &
-        beam_shield, beam_shield_jvp, bootstrap_l31, bootstrap_l31_jvp
+        beam_shield, beam_shield_jvp
+    use milca_bootstrap_leaves, only: bootstrap_l31, bootstrap_l31_jvp
     use milca_profile_geometry, only: shell_volumes
     implicit none
     private

@@ -280,6 +280,54 @@ pure elemental subroutine collision_logs_vjp(lamc, ne, zeff, nz, z, zn, a0, a1, 
 end subroutine collision_logs_vjp
 
 
+pure elemental subroutine kinetic_collisions(lamc, ne, zeff, nz, z, zn, a0, a1, a2, b0, b1, b2, q, &
+        theta, lam0, free, spread, nus, nud)
+    real(dp), intent(in) :: lamc, ne, zeff, nz, z, zn, a0, a1, a2, b0, b1, b2, q, theta, lam0, free, &
+        spread
+    real(dp), intent(out) :: nus, nud
+    real(dp) :: inv_theta, exp_q, exp_q_sq, exp_q_sq_p_one, sqrt_exp_q_sq_p_one, exp_q_sq_inv_total, &
+        lam0_p_prod, zn_m_z, exp_q_exp_q_sq_sq, nz_inv_ne, inv_exp_q_cube, inv_lamc, exp_prod, &
+        exp_prod_p_one
+
+    inv_theta = 1.0_dp/theta
+    exp_q = exp(q)
+    exp_q_sq = exp_q**2
+    exp_q_sq_p_one = exp_q_sq + 1
+    sqrt_exp_q_sq_p_one = sqrt(exp_q_sq_p_one)
+    exp_q_sq_inv_total = exp_q_sq/(sqrt_exp_q_sq_p_one + 1)
+    lam0_p_prod = lam0 + log(sqrt(inv_theta*exp_q_sq_inv_total)**5 + 1)*0.2_dp
+    zn_m_z = zn - z
+    exp_q_exp_q_sq_sq = exp_q*exp_q_sq**2
+    nz_inv_ne = nz/ne
+    inv_exp_q_cube = 1.0_dp/exp_q**3
+    inv_lamc = 1.0_dp/lamc
+    exp_prod = exp((a0 + q + z*(a1 + a2*z))*1.5_dp)
+    exp_prod_p_one = exp_prod + 1
+    nus = inv_lamc*(nz_inv_ne*inv_exp_q_cube*exp_q_sq_p_one*zn_m_z*(log(exp_q_exp_q_sq_sq*exp(b0 + &
+        z*(b1 + b2*z))**5*sqrt(exp_q_sq_inv_total)**5 + 1)*0.2_dp - exp_q_sq/exp_q_sq_p_one) + lam0_p_prod* &
+        free)
+    nud = inv_lamc*(lam0_p_prod*spread - inv_exp_q_cube*sqrt_exp_q_sq_p_one*(nz_inv_ne*(exp_prod* &
+        zn_m_z**2/exp_prod_p_one - log(exp_prod_p_one)*(zn**2 - z**2))*0.6666666666666666_dp - zeff*(lam0 + &
+        log(exp_q_exp_q_sq_sq*sqrt(inv_theta*2)**5 + 1)*0.2_dp)))
+
+end subroutine kinetic_collisions
+
+
+pure elemental subroutine radiation_drag(lamc, ne, nz, z, zn, bt, syn, br0, br1)
+    real(dp), intent(in) :: lamc, ne, nz, z, zn, bt
+    real(dp), intent(out) :: syn, br0, br1
+    real(dp) :: inv_ne, inv_lamc, inv_lamc_total
+
+    inv_ne = 1.0_dp/ne
+    inv_lamc = 1.0_dp/lamc
+    inv_lamc_total = inv_lamc*(inv_ne*nz*(zn**2 - z) + 1)
+    syn = inv_ne*inv_lamc*bt**2*0.06476683937823834_dp
+    br0 = inv_lamc_total*0.0025540733821769464_dp
+    br1 = inv_lamc_total*0.001459470504101112_dp
+
+end subroutine radiation_drag
+
+
 pure elemental subroutine critical_ratio(lamc, ne, zeff, nz, z, zn, a0, a1, a2, b0, b1, b2, bt, &
         ratio)
     real(dp), intent(in) :: lamc, ne, zeff, nz, z, zn, a0, a1, a2, b0, b1, b2, bt

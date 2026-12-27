@@ -4,7 +4,7 @@ program gen_profile_transport
     ! Temperatures in eV, densities in m^-3. Fluxes: heat in W, particles times the elementary
     ! charge in A. area: e V' <|grad rho|^2>/h, scale: R/(r' h), h the distance of the nodes in rho.
     use, intrinsic :: iso_fortran_env, only: int64
-    use fortsym_expr, only: expr_t, sym, rat, sqrt, log, atan, operator(+), &
+    use fortsym_expr, only: expr_t, sym, rat, sqrt, log, exp, atan, operator(+), &
         operator(-), operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
@@ -17,7 +17,7 @@ program gen_profile_transport
     type(expr_t) :: te1, ti1, n1, te2, ti2, n2, te, ti, n, area, scale, dil, half
     type(expr_t) :: gyro, limit, stiff, base, width, share, dratio, pinch, excess, rise, chi, d
     type(expr_t) :: coll, tau, star, step, eps, nustar, k, chie, chii, x1, x2, gam
-    type(expr_t) :: z, frac, sv, tk, energy, lne, pair
+    type(expr_t) :: steep, low, grad, ngrad, z, frac, sv, tk, energy, lne, pair
 
     half = r('0.5')
     te1 = sym('te1'); ti1 = sym('ti1'); n1 = sym('n1')
@@ -32,27 +32,39 @@ program gen_profile_transport
     call w%line('implicit none')
     call w%line('contains')
 
-    ! Turbulence above a critical ion temperature gradient. max(x, 0) is rounded over width.
+    ! Turbulence above a critical ion temperature gradient, raised by dense per unit of density
+    ! gradient. max(x, 0) is rounded over width.
     gyro = sym('gyro'); limit = sym('limit'); stiff = sym('stiff'); base = sym('base')
     width = sym('width'); share = sym('share'); dratio = sym('dratio'); pinch = sym('pinch')
-    excess = scale*log(ti1/ti2) - limit*(1 + ti/te)
-    rise = half*(excess + sqrt(excess**2 + width**2))
+    excess = scale*(log(ti1/ti2) - sym('dense')*log(n1/n2)) - limit*(1 + ti/te)
+    rise = rounded(excess)
     chi = gyro*ti*sqrt(ti)*stiff*rise
     d = dratio*share*chi
     call w%emit('flux_ion_gradient', [character(6) :: state, 'area', 'scale', 'gyro', 'limit', &
-        'stiff', 'base', 'width', 'share', 'dratio', 'pinch', 'dil'], fluxes, &
+        'stiff', 'base', 'width', 'share', 'dratio', 'pinch', 'dil', 'dense'], fluxes, &
         [area*n*share*chi*(te1 - te2), &
         area*n*dil*(chi + gyro*ti*sqrt(ti)*base)*(ti1 - ti2), &
         area*d*(n1 - n2 - pinch*n/scale)], ad=.true.)
 
     ! Turbulence above a critical electron temperature gradient
     excess = scale*log(te1/te2) - limit
-    rise = half*(excess + sqrt(excess**2 + width**2))
+    rise = rounded(excess)
     chi = gyro*te*sqrt(te)*(stiff*rise + base)
     d = dratio*chi
     call w%emit('flux_electron_gradient', [character(6) :: state, 'area', 'scale', 'gyro', &
         'limit', 'stiff', 'base', 'width', 'dratio', 'pinch'], fluxes, &
         [area*n*chi*(te1 - te2), 0*te1, area*d*(n1 - n2 - pinch*n/scale)], ad=.true.)
+
+    ! Electron-scale turbulence of a stellarator, chi ~ g^(p1-1) (g/g_n - 1)_+^p2 (Z T_e/T_i)^p3
+    ! with g = -d ln T_e/drho and g_n = -d ln n/drho, held above low
+    steep = sym('steep'); low = sym('low'); width = sym('width')
+    grad = rounded(steep*log(te1/te2))
+    ngrad = low + rounded(steep*log(n1/n2) - low)
+    chi = sym('gyro')*te*sqrt(te)*exp((sym('p1') - 1)*log(grad) &
+        + sym('p2')*log(rounded(grad - ngrad)/ngrad) + sym('p3')*log(sym('zeff')*te/ti))
+    call w%emit('flux_electron_slab', [character(5) :: state, 'area', 'steep', 'gyro', 'low', &
+        'p1', 'p2', 'p3', 'zeff', 'width'], fluxes, &
+        [area*n*chi*(te1 - te2), 0*te1, 0*te1], ad=.true.)
 
     ! Prescribed diffusivities [m^2/s]
     call w%emit('flux_prescribed', [character(5) :: state, 'area', 'scale', 'chie', 'chii', &
@@ -118,6 +130,13 @@ program gen_profile_transport
     call w%line('end module milca_profile_transport_leaves')
     call w%close()
 contains
+    function rounded(x) result(f)
+        !! max(x, 0), rounded over width
+        type(expr_t), intent(in) :: x
+        type(expr_t) :: f
+        f = half*(x + sqrt(x**2 + width**2))
+    end function rounded
+
     function primitive(t) result(f)
         type(expr_t), intent(in) :: t
         type(expr_t) :: f

@@ -3,7 +3,7 @@ program test_model_chain
     ! measurements, common causes and the tested range
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_knowledge, only: knowledge_t, quantity_t, relation_t, claim_t, unit_of, topics
-    use milca_model_chain, only: model_chain_t, given_t
+    use milca_model_chain, only: model_chain_t, given_t, chosen_t, correlated_t
     use milca_model_budget, only: model_budget_t
     implicit none
     integer, parameter :: samples = 40000
@@ -68,7 +68,8 @@ contains
         tables%relation(1)%dimensional = .true.
         tables%relation([2, 8])%kind = 'sum'
         tables%relation(5:6)%accuracy = 'C'; tables%relation(5:6)%shared = 'cause'
-        allocate (tables%claim(0), tables%reference(0), tables%model(0), tables%adjustment(0))
+        allocate (tables%claim(0), tables%reference(0), tables%model(0), tables%adjustment(0), &
+            tables%rung(0), tables%pair(0))
         tables%message = ''
         call tables%check()
         if (tables%message /= '') print '(a)', tables%message
@@ -93,7 +94,7 @@ contains
         type(model_chain_t), intent(out) :: chain
         character(*), intent(in) :: targets(:)
         type(given_t), intent(in) :: given(:)
-        character(8) :: none(0)
+        type(chosen_t) :: none(0)
         call chain%init(tables, 'tokamak', targets, given, none)
         if (chain%message == '') call chain%sample(samples, 7_int64)
         if (chain%message /= '') print '(a)', chain%message
@@ -158,6 +159,19 @@ contains
         call run(chain, ['both'], [given_t('heating', 1.0_dp, 0.0_dp)])
         call check('common cause', log(chain%node(1)%high/chain%node(1)%low)/2, &
             quantile*0.2_dp*sqrt(3.0_dp), noise*0.35_dp)
+        ! The same factors as values with a correlation of -0.6
+        call chain%init(tables, 'tokamak', ['both'], [given_t('left', 2.0_dp, 0.2_dp), &
+            given_t('right', 3.0_dp, 0.2_dp)], [chosen_t ::])
+        call chain%correlate(tables, [correlated_t([character(24) :: 'left', 'right'], -0.6_dp)])
+        call chain%sample(samples, 1_int64)
+        call check('correlated values', log(chain%node(1)%high/chain%node(1)%low)/2, &
+            quantile*0.2_dp*sqrt(2*0.4_dp), noise*0.18_dp)
+        ! A stated error replaces the class
+        call chain%init(tables, 'tokamak', ['left'], [given_t('heating', 1.0_dp, 0.0_dp)], &
+            [chosen_t(tables%relation(5)%name, 0.07_dp)])
+        call chain%sample(samples, 1_int64)
+        call check('stated error', log(chain%node(1)%high/chain%node(1)%low)/2, &
+            quantile*0.07_dp, noise*0.07_dp)
     end subroutine common_cause
 
     subroutine extrapolation()
@@ -215,7 +229,7 @@ contains
         type(knowledge_t) :: known
         type(model_chain_t) :: chain
         character(256) :: directory
-        character(8) :: none(0)
+        type(chosen_t) :: none(0)
         call get_command_argument(1, directory)
         call known%read(trim(directory), topics)
         if (known%message /= '') print '(a)', known%message
@@ -234,7 +248,7 @@ contains
 
     subroutine refusals()
         type(model_chain_t) :: chain
-        character(8) :: none(0)
+        type(chosen_t) :: none(0)
         ! 1 - 2 has no positive solution
         call chain%init(tables, 'tokamak', ['spin'], [given_t('heating', 1.0_dp, 0.0_dp), &
             given_t('brake', 2.0_dp, 0.0_dp)], none)

@@ -24,6 +24,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `solve_density`, `particles`, `width_n` | solve for the density with a source in 1/s. `model%pinch` is \(-RV/D\) | false |
 | `power_e`, `power_i`, `width_e`, `width_i` | heating in W, Gaussian in `rho` | 0, 0, 0.4, 0.4 |
 | `edge_te`, `edge_ti` | temperatures at `edge` | 100 |
+| `boundary_te`, `boundary_ti` | temperatures at `rho` = 1 with `edge` below 1, only for a [steady plasma](../nested-equilibrium.html#steady-plasma) | 100 |
 | `centre` | central temperature at the start, selects the burning or the cold state | 5000 |
 | `model%zeff`, `model%fuel` | effective charge, 1 for deuterium and tritium | 1, 0 |
 | `model%ripple` | effective ripple to the power 3/2, from `wells_eps_eff` | 0 |

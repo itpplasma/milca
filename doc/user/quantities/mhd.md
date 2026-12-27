@@ -80,6 +80,9 @@ flowchart LR
     disruptive_mode_field["amplitude of a locked mode that starts the thermal quench"]:::fair
     runaway_critical_field["electric field below which no runaway electrons exist"]:::sand
     runaway_log_gain["logarithm of the avalanche gain"]:::sand
+    runaway_seed["share of the electrons that run away in the thermal quench"]:::sand
+    runaway_loss_time["loss time of relativistic electrons in a stochastic field"]:::sand
+    runaway_energy["mean energy of an avalanche of runaway electrons"]:::fair
     magnetic_field["magnetic field on axis"]:::input
     magnetic_field -->|"1"| alfven_speed
     density["electron density"]:::input
@@ -301,6 +304,13 @@ flowchart LR
     coulomb_logarithm -->|"1"| runaway_critical_field
     plasma_current -->|"1"| runaway_log_gain
     plasma_current -->|"1"| runaway_log_gain
+    thermal_quench_time -->|"-3.4"| runaway_seed
+    minor_radius -->|"2"| runaway_loss_time
+    safety_factor -->|"-1"| runaway_loss_time
+    major_radius -->|"-1"| runaway_loss_time
+    field_perturbation -->|"-2"| runaway_loss_time
+    coulomb_logarithm -->|"1"| runaway_energy
+    effective_charge -->|"0.0833"| runaway_energy
 ```
 
 ## Quantities
@@ -384,7 +394,11 @@ flowchart LR
 | horizontal force on the vessel | \(F_x\) | N | \(1.00\cdot10^{4}\) to \(5.00\cdot10^{7}\) | - | 20 % | displacement of the vessel |
 | amplitude of a locked mode that starts the thermal quench | \(B_{ML}\) | T | \(5.00\cdot10^{-4}\) to \(0.01\) | - | 5 % | saddle coils |
 | electric field below which no runaway electrons exist | \(E_c\) | V m^-1 | \(5.00\cdot10^{-3}\) to \(5\) | - | factor 2 | loop voltage at the onset |
-| logarithm of the avalanche gain | \(\ln G\) | 1 | \(0.5\) to \(50\) | - | - |  |
+| logarithm of the avalanche gain | \(\ln G\) | 1 | \(0.5\) to \(50\) | \(0\) to \(14\) | - |  |
+| share of the electrons that run away in the thermal quench | \(n_{seed}/n_e\) | 1 | \(1.00\cdot10^{-15}\) to \(0.01\) | - | - |  |
+| loss time of relativistic electrons in a stochastic field | \(\tau_{st}\) | s | \(1.00\cdot10^{-6}\) to \(0.1\) | - | - |  |
+| mean energy of an avalanche of runaway electrons | \(W_r\) | MeV | \(5\) to \(30\) | \(1\) to \(30\) | 20 % | hard X-ray and gamma-ray spectra, synchrotron radiation |
+| poloidal flux of the coils at the axis over 2 pi R | \(\chi_0/R\) | T m | - | \(0.02\) to \(0.6\) | 1 % | mutual inductance of the coils and the axis |
 
 ## Relations
 
@@ -484,3 +498,7 @@ flowchart LR
 | relativistic friction field (tokamak) | \(E_c= \frac{0.0796\,n\,{e}^{3}\,\ln\Lambda\,\mu_0}{\,\varepsilon_0\,m_e}\) | causal | derived, [Hesslow 2019](https://doi.org/10.1088/1741-4326/ab26c2), [source](https://doi.org/10.1103/physrevlett.120.265001) against, [Granetz 2014](https://doi.org/10.1063/1.4886802) against | factor 10 | collisions only, fully ionised plasma | theory: synchrotron radiation, waves and partially ionised atoms raise it. **Disagreement:** thresholds measured in many tokamaks 5 to 10 times higher |
 | largest avalanche gain from the poloidal flux (tokamak) | \(\ln G= 2.5\,I_p\) | causal | derived, [Hesslow 2019](https://doi.org/10.1088/1741-4326/ab26c2), [Sweeney 2020](https://doi.org/10.1017/S0022377820001129) | factor 2 | all flux used, no losses, pure plasma, circular cross-section. Elongation divides by its mean with the inverse | theory: loss of the seed in stochastic fields, bound electrons raise the gain |
 | largest avalanche gain in a quasi-axisymmetric stellarator (stellarator) | \(\ln G= 1.4\,I_p\) | causal | simulated, [Ekmark 2026](https://doi.org/10.48550/arXiv.2607.29523) | factor 2 | precise quasi-axisymmetry with aspect ratio 6, parabolic current density, wall at 1.1 minor radii | theory: loss of the seed in stochastic fields, no measured quench |
+| electrons too fast to cool with the bulk | \(n_{seed}/n_e\propto \frac{1}{\,{\tau_{TQ}}^{3.4}}\) | causal | derived, [Insulander Bjoerk 2020](https://doi.org/10.1017/S0022377820000793), [Insulander Bjoerk 2021](https://doi.org/10.1088/1361-6587/ac07b5) against | factor 10 | local exponent at 0.2 ms, 5 keV, 3e19 m^-3 and 1 MA m^-2. It is -1.3 at 0.05 ms and -7 at 0.6 ms. All electrons stay confined | inputs: duration of the thermal quench is not measured, theory: loss of the seed in the stochastic field |
+| diffusion along stochastic field lines | \(\tau_{st}= \frac{1.84\cdot10^{-10}\,{a}^{2}}{\,q\,R\,{\delta B/B}^{2}}\) | causal | derived, [Svenningsson 2021](https://doi.org/10.1103/PhysRevLett.127.035001) | factor 10 | field stochastic everywhere, speed of light, orbit width below the size of the perturbation, cylinder. Remaining surfaces and islands stop the loss | inputs: amplitude and spectrum of the perturbation are not measured in the plasma |
+| energy gained during one e-folding of the avalanche | `m c^2 lnL sqrt(5 + Z)` | causal | derived, [Embreus 2018](https://doi.org/10.1017/S002237781700099X), [England 1991](https://doi.org/10.1063/1.859687) | 20 % | field far above the critical one, no losses and no synchrotron radiation, enough flux for several e-foldings. Local power law at charge 1 | theory: radiation and waves lower it near the critical field |
+| avalanche during the decay of the coil currents of a stellarator (stellarator) | `e chi_0/(m c R lnL sqrt(5 + Z))` | causal | derived, [Aleynikov 2025](https://doi.org/10.48550/arXiv.2509.15721), [Geiger 2026](https://doi.org/10.1088/1361-6587/aec325), [England 1991](https://doi.org/10.1063/1.859687) | factor 2 | ionised plasma, field far above the critical one, no net current. Local power law at charge 1. No avalanche for n_20 times quench time in s above 1 in W7-X | theory: neutral gas between discharges has other friction and ionisation, seed unknown |

@@ -17,7 +17,7 @@ module milca_local_ballooning
     implicit none
     private
     public :: ballooning_t, local_ballooning, surface_ballooning, resistive_ballooning
-    public :: field_line_ballooning, ballooning_gradient
+    public :: field_line_ballooning, ballooning_gradient, line_geometry
 
     !> Largest gamma^2 (units: length of the chart, sqrt(mu rho) and B of the
     !> equilibrium), its discretization error estimate and field line. balance
@@ -394,35 +394,58 @@ contains
         integer, intent(out) :: status
         real(dp), intent(out), optional :: wave2, theta
         type(flux_point_t) :: e
-        real(dp) :: angle, zeta, step, jac, b(3), g(3, 3), q(3), t(12, 12), bz, bb, &
-            k(0:2), d(0:1), f(0:1), k2
+        real(dp) :: angle, bz, bb, k2, geodesic(2)
+        bend = 0; drive = 0; mass = 0
+        call line_geometry(equilibrium, rho, alpha, zeta0, s, mu, e, angle, bz, bb, k2, geodesic, &
+            status)
+        if (status /= 0) return
+        if (present(theta)) theta = angle
+        if (present(wave2)) wave2 = k2
+        bend = abs(bz)*k2/bb
+        drive = 2*mu*e%pp/e%psi1*geodesic/(bb*abs(bz))
+        mass = mu*e%density*k2/(bb*abs(bz))
+    end subroutine line_point
+
+    subroutine line_geometry(equilibrium, rho, alpha, zeta0, s, mu, e, theta, bz, bb, k2, &
+            geodesic, status, radial)
+        ! Field line theta + lambda - iota zeta = alpha at zeta = zeta0 + s: equilibrium data e and
+        ! angle theta, B^zeta, B^2, k^2 and (B x kappa).k with the curvature kappa from
+        ! (B.grad) B and from grad(p + B^2/2). radial: k.grad rho and the two (B x kappa).grad rho.
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: rho, alpha, zeta0, s, mu
+        type(flux_point_t), intent(out) :: e
+        real(dp), intent(out) :: theta, bz, bb, k2, geodesic(2)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: radial(3)
+        real(dp) :: zeta, step, jac, b(3), g(3, 3), q(3), t(12, 12), k(0:2), d(0:1), f(0:1)
         integer :: it
         status = 1
-        bend = 0; drive = 0; mass = 0
+        bz = 0; bb = 0; k2 = 0; geodesic = 0
         zeta = zeta0 + s
         call equilibrium%evaluate(rho, alpha, zeta, e)
-        angle = alpha + e%iota*zeta
+        theta = alpha + e%iota*zeta
         do it = 1, 30
-            call equilibrium%evaluate(rho, angle, zeta, e)
-            step = (angle + e%lam0(1) - e%iota*zeta - alpha)/(1 + e%lam(1))
-            angle = angle - step
-            if (abs(step) < 1e-12_dp*(1 + abs(angle))) exit
+            call equilibrium%evaluate(rho, theta, zeta, e)
+            step = (theta + e%lam0(1) - e%iota*zeta - alpha)/(1 + e%lam(1))
+            theta = theta - step
+            if (abs(step) < 1e-12_dp*(1 + abs(theta))) exit
         end do
         if (it > 30) return
-        call equilibrium%evaluate(rho, angle, zeta, e)
+        call equilibrium%evaluate(rho, theta, zeta, e)
         call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%pp, e%lam, &
             jac, b, g, q, t)
         call flux_ballooning_array(e%xu, e%psi1, e%iota, e%iota1, mu*e%pp, e%lam0(2), &
             e%lam(1), e%lam(2), b, g, bz, bb, k, d, f)
         ! grad alpha itself carries -iota' zeta grad psi, so s and not zeta enters.
         k2 = k(0) + s*(k(1) + s*k(2))
-        if (present(theta)) theta = angle
-        if (present(wave2)) wave2 = k2
-        bend = abs(bz)*k2/bb
-        drive = -[d(0) + s*d(1), f(0) + s*f(1)]/abs(bz)
-        mass = mu*e%density*k2/(bb*abs(bz))
+        geodesic = [d(0) + s*d(1), f(0) + s*f(1)]
         status = 0
-    end subroutine line_point
+        if (.not. present(radial)) return
+        ! With iota' = -1 the coefficients of s are those of a wave vector along grad rho
+        call flux_ballooning_array(e%xu, e%psi1, e%iota, -1.0_dp, mu*e%pp, e%lam0(2), &
+            e%lam(1), e%lam(2), b, g, bz, bb, k, d, f)
+        radial = [k(1)/2 - e%iota1*s*k(2), d(1), f(1)]
+    end subroutine line_geometry
 
     pure subroutine largest_eigenvalue(bend, drive, mass, h, value)
         ! (bend X')' + drive X = value mass X, X = 0 at both ends; bend at the

@@ -23,6 +23,13 @@ module milca_profile_geometry
         real(dp), allocatable :: area(:), radius(:), slope(:), q(:), shear(:)
         !> Nodes 0:n: parallel current density [A/m^2], trapped fraction
         real(dp), allocatable :: current(:), trapped(:)
+        !> Faces 1:n if the turbulence follows from field lines (milca_itg_lines): threshold in
+        !! R/L_Ti without density gradient at T_i = T_e and chi_i/(sqrt(m/e) T_i^1.5) per unit of
+        !! R/L_Ti above it [T^-2 m^-1]
+        real(dp), allocatable :: line_limit(:), line_strength(:)
+        !> Likewise chi_e/(sqrt(m_e/e) T_e^1.5) [T^-2 m^-1] and the exponents of the gradient, of
+        !! eta_e - 1 and of Z_eff T_e/T_i
+        real(dp), allocatable :: line_electron(:, :)
     end type profile_geometry_t
 contains
     pure subroutine prepare(n, edge, major, field, self, x, h)

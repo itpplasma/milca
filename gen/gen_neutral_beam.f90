@@ -121,18 +121,9 @@ contains
     end subroutine emit_moments
 
     subroutine emit_shielding()
-        ! (18), and L31 of docs/bootstrap-current.md, (A3) and (A4), with root = sqrt(z - 1)
-        type(expr_t) :: ft, nue, z, root, x, d
-        ft = sym('ft'); nue = sym('nue'); z = sym('z'); root = sym('root')
-        x = ft/(1 + rat(67, 100)*(1 - rat(7, 10)*ft)*sqrt(nue)/(rat(56, 100) + rat(44, 100)*z) &
-            + (rat(52, 100) + rat(86, 1000)*sqrt(nue))*(1 + rat(87, 100)*ft)*nue &
-            /(1 + rat(113, 100)*root))
-        d = z**rat(12, 10) - rat(71, 100)
-        call w%emit('bootstrap_l31', [character(4) :: 'ft', 'nue', 'z', 'root'], ['l31'], &
-            [x*(1 + rat(15, 100)/d) + (-rat(22, 100)*x**2 + rat(1, 100)*x**3 &
-            + rat(6, 100)*x**4)/d], ad=.true.)
+        ! (18), L31 of gen_bootstrap
         call w%emit('beam_shield', [character(6) :: 'charge', 'z', 'l31'], ['shield'], &
-            [1 - sym('charge')/z*(1 - sym('l31'))], ad=.true.)
+            [1 - sym('charge')/sym('z')*(1 - sym('l31'))], ad=.true.)
     end subroutine emit_shielding
 
     function power(base, k) result(value)

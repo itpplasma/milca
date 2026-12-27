@@ -83,6 +83,9 @@ endforeach()
 foreach(check solovev q95 torus gc mesh obj balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
+foreach(check invariants contours slowing ledger)
+    milca_test_labels(plasma_mc_${check} fast CLASSES core TARGETS test_plasma_mc)
+endforeach()
 foreach(check loop snowflake split xdivertor superx)
     milca_test_labels(edge_divertor_shapes_${check} fast CLASSES equilibrium
         TARGETS test_edge_divertor_shapes)
@@ -325,6 +328,8 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_edge_background)
     milca_test_labels(divertor_detachment_leaf_regeneration fast CLASSES core
         TARGETS gen_divertor_detachment)
+    milca_test_labels(operating_map_leaf_regeneration fast CLASSES empirical
+        TARGETS gen_operating_map)
     milca_test_labels(edge_torus_orbit_leaf_regeneration fast CLASSES continuum
         TARGETS gen_edge_torus_orbit)
     milca_test_labels(pellet_leaf_regeneration fast CLASSES mhd TARGETS gen_pellet)

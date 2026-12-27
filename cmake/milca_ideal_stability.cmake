@@ -664,6 +664,15 @@ foreach(case decay diffusion gain energy threshold friction conversion sources d
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
     milca_test_labels(current_quench_${case} fast CLASSES mhd TARGETS test_current_quench)
 endforeach()
+# Distribution of runaway electrons in momentum and pitch (docs/runaway-kinetics.md).
+add_executable(test_runaway_kinetics test/test_runaway_kinetics.f90)
+target_link_libraries(test_runaway_kinetics PRIVATE milca_mhd)
+foreach(case frequencies conductivity trapped dreicer avalanche threshold radiation steps)
+    add_test(NAME runaway_kinetics_${case} COMMAND test_runaway_kinetics ${case})
+    set_tests_properties(runaway_kinetics_${case} PROPERTIES TIMEOUT 60 PROCESSORS 2
+        ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(runaway_kinetics_${case} fast CLASSES mhd TARGETS test_runaway_kinetics)
+endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-quench)
 add_test(NAME current_quench_program COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_quench.sh
     $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_quench> ${CMAKE_SOURCE_DIR}
@@ -708,6 +717,13 @@ foreach(case parabola threshold neoclassical exchange sources balance derivative
     set_tests_properties(profile_transport_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(profile_transport_${case} fast CLASSES mhd TARGETS test_profile_transport)
 endforeach()
+add_executable(test_itg_lines test/test_itg_lines.f90)
+target_link_libraries(test_itg_lines PRIVATE milca)
+foreach(case circular faces fluxes tangent)
+    add_test(NAME itg_lines_${case} COMMAND test_itg_lines ${case})
+    set_tests_properties(itg_lines_${case} PROPERTIES TIMEOUT 60)
+    milca_test_labels(itg_lines_${case} fast CLASSES mhd TARGETS test_itg_lines)
+endforeach()
 add_executable(test_profile_transport_kinetic test/test_profile_transport_kinetic.f90)
 target_link_libraries(test_profile_transport_kinetic PRIVATE milca)
 foreach(case tokamak stellarator)
@@ -719,13 +735,14 @@ foreach(case tokamak stellarator)
 endforeach()
 add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
 target_link_libraries(test_bootstrap_current PRIVATE milca_ideal_flux_charts)
-foreach(case formula average chart label extremum current)
+foreach(case formula conductivity average chart label extremum current)
     add_test(NAME bootstrap_current_${case} COMMAND test_bootstrap_current ${case})
     set_tests_properties(bootstrap_current_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(bootstrap_current_${case} fast CLASSES mhd TARGETS test_bootstrap_current)
 endforeach()
-target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90 src/import/profile_kinetic.f90)
+target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90 src/import/profile_kinetic.f90
+    src/import/profile_case.f90 src/import/steady_plasma.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
 foreach(case symmetry ambipolar steady)
@@ -733,6 +750,15 @@ foreach(case symmetry ambipolar steady)
     set_tests_properties(neoclassical_chart_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(neoclassical_chart_${case} fast CLASSES mhd continuum TARGETS test_neoclassical_chart)
+endforeach()
+# Pairs of models that hold in the same range (docs/verification-chain.md)
+add_executable(test_model_pairs test/test_model_pairs.f90)
+target_link_libraries(test_model_pairs PRIVATE milca_ideal_vmec milca_quantum)
+foreach(case similarity fusion alpha radiation orbits current ripple avalanche resistance)
+    add_test(NAME model_pairs_${case} COMMAND test_model_pairs ${case})
+    set_tests_properties(model_pairs_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(model_pairs_${case} fast CLASSES mhd TARGETS test_model_pairs)
 endforeach()
 add_executable(neoclassical_surfaces app/neoclassical_surfaces.f90)
 target_link_libraries(neoclassical_surfaces PRIVATE milca_ideal_vmec)
@@ -757,6 +783,23 @@ set_tests_properties(bootstrap_current_published PROPERTIES TIMEOUT 600
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(bootstrap_current_published slow CLASSES mhd
     TARGETS test_bootstrap_app nested_equilibrium)
+add_executable(test_steady_plasma test/test_steady_plasma.f90)
+target_link_libraries(test_steady_plasma PRIVATE milca_io)
+foreach(case voltage balance)
+    set(input ${CMAKE_SOURCE_DIR}/test/data/ohmic_tokamak.nml)
+    if(case STREQUAL balance)
+        set(input ${CMAKE_SOURCE_DIR}/examples/steady-plasma/iter.nml)
+    endif()
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/steady-plasma/${case})
+    add_test(NAME steady_plasma_${case} WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/steady-plasma/${case}
+        COMMAND sh -c "cp ${CMAKE_SOURCE_DIR}/examples/steady-plasma/iter-profiles.nml . \
+            && $<TARGET_FILE:nested_equilibrium> --config ${input} \
+            && $<TARGET_FILE:test_steady_plasma> ${case} output/nested_equilibrium.nc")
+    set_tests_properties(steady_plasma_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(steady_plasma_${case} fast CLASSES mhd apps
+        TARGETS test_steady_plasma nested_equilibrium)
+endforeach()
 target_sources(milca_mhd PRIVATE src/mhd/resonance_range.f90)
 add_executable(test_resonance_range test/test_resonance_range.f90)
 target_link_libraries(test_resonance_range PRIVATE milca_mhd milca)

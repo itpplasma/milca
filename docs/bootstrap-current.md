@@ -162,12 +162,12 @@ the particle flux and of the flux of kinetic energy.
 | QA | MILCA, 31 × 15 × 100 | -2.449e6 | 4.400e17 | 9.814e17 | 1.142e3 | 2.058e4 |
 | | MILCA, one angle | -2.450e6 | 4.340e17 | 4.350e17 | 1.116e3 | 1.825e4 |
 | | SFINCS, 51 × 15 × 140 | -2.471e6 | 4.398e17 | 9.684e17 | 1.140e3 | 2.060e4 |
-| QH | MILCA, 31 × 15 × 100 | -1.079e6 | 3.825e16 | 3.573e17 | 1.247e2 | 4.031e3 |
-| | SFINCS, 31 × 21 × 100 | -1.108e6 | 3.939e16 | 3.626e17 | 1.272e2 | 4.158e3 |
+| QH | MILCA, 41 × 21 × 140 | -1.064e6 | 3.762e16 | 3.498e17 | 1.230e2 | 3.973e3 |
+| | SFINCS, 61 × 41 × 160 | -1.059e6 | 3.735e16 | 3.485e17 | 1.223e2 | 3.960e3 |
 | W7-X, 3 kV · s | MILCA, 35 × 35 × 100 | -4.534e4 | 4.312e18 | 1.079e19 | 5.579e3 | 1.331e4 |
 | | SFINCS, 43 × 43 × 160 | -4.549e4 | 4.313e18 | 1.076e19 | 5.581e3 | 1.333e4 |
-| W7-X, no field | MILCA, 35 × 35 × 100 | -3.302e4 | 3.510e18 | 3.634e20 | 4.778e3 | 4.758e5 |
-| | SFINCS, 35 × 35 × 120 | -3.077e4 | 3.513e18 | 3.635e20 | 4.780e3 | 4.759e5 |
+| W7-X, no field | MILCA, 43 × 43 × 100 | -3.295e4 | 3.509e18 | 3.630e20 | 4.775e3 | 4.751e5 |
+| | SFINCS, 59 × 59 × 200 | -3.270e4 | 3.514e18 | 3.637e20 | 4.782e3 | 4.763e5 |
 
 | Tokamak | \(\langle j\cdot B\rangle\) (T A/m²) |
 | --- | --- |
@@ -175,9 +175,10 @@ the particle flux and of the flux of kinetic energy.
 | MILCA, 41 points, 120 polynomials | -9.370e5 |
 | NEO-2, 6 and 8 Laguerre and Legendre functions | -9.369e5, -9.356e5 |
 
-- Current: 0.9 % (QA), 2.7 % (QH), 0.3 % (W7-X with field), 7.3 % (W7-X without field), 0.15 % (tokamak). Without field
-  MILCA moves by 1.6 % from 27 × 27 to 35 × 35 points, while the SFINCS current is not converged, it moves from -2.23e4 (21 × 21 × 100) over -2.93e4 (27 × 27 × 100) to -3.08e4.
-- Fluxes: up to 3.2 %.
+- Current: 0.9 % (QA), 0.4 % (QH), 0.3 % (W7-X with field), 0.8 % (W7-X without field), 0.15 % (tokamak).
+- Last refinement, W7-X without field: MILCA changes by 0.2 % from 35 × 35 to 43 × 43 points, SFINCS by 0.6 % from
+  51 × 51 to 59 × 59.
+- Fluxes: up to 1.3 %.
 - One angle: the current of the QA field agrees within 0.01 % with both angles in 2.7 s instead of 4 min. The ion flux of
   the remaining asymmetry is lost, so one angle gives 0.44 of the ion particle flux and 0.89 of the ion heat flux.
 - W7-X, field from equal fluxes: \(d\Phi/d\sqrt s=5.76\) kV, \(\langle j\cdot B\rangle=-3.86\cdot10^4\) T A/m². Formula (2) for a

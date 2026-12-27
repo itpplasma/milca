@@ -8,13 +8,14 @@ ordered_subpage: core.md
                  edge.md
                  codes.md
                  models.md
+                 verification.md
                  literature.md
 ---
 
 Which quantity depends on which, with what exponent, from which model and code, with what evidence and error. The program
 `plasma_chain` turns any selection of these relations, measurements and assumptions into expected values with error bands.
 
-## Five views of the same tables
+## Six views of the same tables
 
 | View | Arrow or row | Page |
 |---|---|---|
@@ -22,6 +23,7 @@ Which quantity depends on which, with what exponent, from which model and code, 
 | quantities | a quantity that depends on another with an exponent | [shared](core.html), [plant](sources.html), [equilibrium and stability](mhd.html), [collisional transport](neoclassical.html), [turbulence and confinement](transport.html), [edge and limits](edge.html) |
 | codes | a code that solves a model and delivers a quantity | [codes](codes.html) |
 | confidence | why a model is used, what limits it, which inputs are adjusted | [models](models.html), [grades and sources](https://github.com/itpplasma/milca/blob/main/docs/model-confidence.md) |
+| checks | two models that agree in their common range, with the difference found | [models that check each other](verification.html) |
 | literature | a published result for or against a relation, and its quality | [results](literature.html) |
 
 The pages are written by `plasma_tables` from the tables in [`knowledge/`](https://github.com/itpplasma/milca/blob/main/knowledge/FORMAT.md).
@@ -98,7 +100,8 @@ plasma_chain examples/plasma-chain/CASE.nml
 |---|---|
 | `case` | title, `configuration` (tokamak or stellarator), `exists`, `targets` |
 | `given_value` | name, `value` with relative `error`, or `lower` and `upper` for four standard deviations, `basis` = design, measured or assumed |
-| `choose` | a relation instead of the default one |
+| `choose` | a relation instead of the default one, with `error` if the error for this device is known |
+| `correlated` | `names` of two given values and the correlation `value` of their errors |
 | `state_near` | name and `value` of a quantity near the wanted one of several steady states |
 
 The output holds the values with bands, the weak points, the largest sources of error with the step that reduces them, and the graph of

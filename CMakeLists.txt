@@ -368,7 +368,8 @@ target_sources(milca_classical PRIVATE src/classical/ocp.f90 src/classical/pair_
 target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/continuum/gk_slab.f90
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/gk_slab_pic_metal.f90
-    src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_tube_nonlinear.f90
+    src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_miller.f90
+    src/continuum/gk_tube_nonlinear.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
@@ -379,11 +380,10 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_fp_relaxation_leaves.f90 src/continuum/fp_relaxation.f90
     src/generated/milca_dk_pitch_leaves.f90 src/continuum/dk_pitch.f90
     src/generated/milca_dk_mono_leaves.f90 src/continuum/dk_mono.f90
-    src/continuum/dk_mono_thermal.f90
     src/generated/milca_dk_hp_leaves.f90 src/continuum/dk_hp.f90
     src/continuum/dk_hp_energy.f90
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
-    src/continuum/dk_surface.f90
+    src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
     src/continuum/edge_wall_slab.f90
@@ -399,8 +399,10 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_debye_sphere_leaves.f90 src/continuum/debye_sphere_reference.f90
     src/generated/milca_slab_oscillation_leaves.f90 src/continuum/slab_oscillation.f90
     src/generated/milca_shielding_dynamics_leaves.f90 src/continuum/shielding_dynamics.f90
-    src/generated/milca_homma_leaves.f90 src/continuum/rosenbluth_reference.f90
-    src/generated/milca_beliaev_budker_leaves.f90 src/continuum/beliaev_budker.f90)
+    src/generated/milca_homma_leaves.f90 src/continuum/rosenbluth_reference.f90)
+# Relativistic collision operator, shared by the continuum and the MHD layer.
+target_sources(milca_core PRIVATE src/generated/milca_beliaev_budker_leaves.f90
+    src/core/beliaev_budker.f90)
 set_source_files_properties(
     src/generated/milca_species_leaves.f90 src/generated/milca_coulomb_leaves.f90
     src/generated/milca_ocp_leaves.f90
@@ -587,7 +589,8 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
     src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
-    src/edge/divertor_coils.f90 src/edge/obj_mesh.f90)
+    src/edge/divertor_coils.f90 src/edge/obj_mesh.f90 src/edge/orbit.f90
+    src/edge/cells.f90 src/edge/plasma_mc.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_divertor_detachment_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
@@ -738,12 +741,14 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/nested_current.f90
     src/mhd/nested_operation.f90
     src/mhd/map_spectrum.f90
+    src/generated/milca_bootstrap_leaves.f90
     src/mhd/bootstrap_current.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
-    src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90
+    src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
+    src/mhd/runaway_kinetics.f90
     src/mhd/current_quench.f90
     src/generated/milca_vertical_stability_leaves.f90
     src/mhd/vertical_stability.f90
@@ -1577,6 +1582,14 @@ foreach(check solovev q95 torus gc mesh obj balance)
     set_tests_properties(edge_divertor_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8")
 endforeach()
+# Test particles from the axis to the wall (docs/wall-loads.md).
+add_executable(test_plasma_mc test/test_plasma_mc.f90)
+target_link_libraries(test_plasma_mc PRIVATE milca_core)
+foreach(check invariants contours slowing ledger)
+    add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
+    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
+        ENVIRONMENT "OMP_NUM_THREADS=2")
+endforeach()
 add_executable(test_edge_divertor_shapes test/test_edge_divertor_shapes.f90)
 target_link_libraries(test_edge_divertor_shapes PRIVATE milca)
 foreach(check loop snowflake split xdivertor superx)
@@ -1604,12 +1617,11 @@ if(MILCA_DATA_DIR AND EXISTS "${MILCA_DATA_DIR}/test/data/neo2_collop_devcase2.t
         ${MILCA_DATA_DIR}/test/data/neo2_collop_devcase2.txt)
 endif()
 milca_test_labels(dk_collop_neo2_matrix fast CLASSES continuum TARGETS test_dk_collop)
-add_executable(test_dk_mono_thermal test/test_dk_mono_thermal.f90)
-target_link_libraries(test_dk_mono_thermal PRIVATE milca)
-foreach(check symmetric ambipolar onsager)
-    add_test(NAME dk_mono_thermal_${check} COMMAND test_dk_mono_thermal ${check})
-    milca_test_labels(dk_mono_thermal_${check} fast CLASSES continuum
-        TARGETS test_dk_mono_thermal)
+add_executable(test_dk_moment test/test_dk_moment.f90)
+target_link_libraries(test_dk_moment PRIVATE milca)
+foreach(check friction symmetry onsager electric kinetic scaled)
+    add_test(NAME dk_moment_${check} COMMAND test_dk_moment ${check})
+    milca_test_labels(dk_moment_${check} fast CLASSES continuum TARGETS test_dk_moment)
 endforeach()
 add_executable(test_dk_mono test/test_dk_mono.f90)
 target_link_libraries(test_dk_mono PRIVATE milca)
@@ -1766,6 +1778,16 @@ target_link_libraries(test_gk_tube_eigen PRIVATE milca)
 add_test(NAME gk_tube_eigen COMMAND test_gk_tube_eigen ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_tube_eigen fast CLASSES continuum TARGETS test_gk_tube_eigen)
 set_tests_properties(gk_tube_eigen PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_executable(test_gk_line test/test_gk_line.f90)
+target_link_libraries(test_gk_line PRIVATE milca)
+add_test(NAME gk_line COMMAND test_gk_line ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_line fast CLASSES continuum TARGETS test_gk_line)
+set_tests_properties(gk_line PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_executable(test_gk_miller test/test_gk_miller.f90)
+target_link_libraries(test_gk_miller PRIVATE milca)
+add_test(NAME gk_miller COMMAND test_gk_miller ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_miller fast CLASSES continuum TARGETS test_gk_miller)
+set_tests_properties(gk_miller PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_gk_tube_moments test/test_gk_tube_moments.f90)
 target_link_libraries(test_gk_tube_moments PRIVATE milca)
 add_test(NAME gk_tube_moments COMMAND test_gk_tube_moments ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
@@ -2332,7 +2354,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench spitzer neutral_beam vertical_stability)
+            current_quench spitzer bootstrap neutral_beam vertical_stability)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2376,6 +2398,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(spitzer_leaf_regeneration fast CLASSES mhd
         TARGETS gen_spitzer)
+    add_test(NAME bootstrap_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_bootstrap>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_bootstrap_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/bootstrap-regeneration
+        -DLEAF=milca_bootstrap_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(bootstrap_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_bootstrap)
     add_test(NAME sf_vacuum_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_sf_vacuum>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_sf_vacuum_leaves.f90
@@ -2694,6 +2724,14 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_divertor_detachment_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/divertor-detachment-regeneration
         -DLEAF=milca_divertor_detachment_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_operating_map gen/gen_operating_map.f90)
+    target_link_libraries(gen_operating_map PRIVATE milca_gen_support)
+    add_test(NAME operating_map_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_operating_map>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_operating_map_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/operating-map-regeneration
+        -DLEAF=milca_operating_map_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_test_ion gen/gen_edge_test_ion.f90)
     target_link_libraries(gen_edge_test_ion PRIVATE milca_gen_support)
