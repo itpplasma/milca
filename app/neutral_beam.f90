@@ -6,7 +6,8 @@ program neutral_beam
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_beam_stopping, only: beam_stopping_build
     use milca_flux_line, only: line_direction
-    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_chart_file, only: chart_file_read
+    use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
     implicit none
     real(dp), parameter :: degree = acos(-1.0_dp)/180
@@ -34,7 +35,7 @@ program neutral_beam
     namelist /injection/ equilibrium, energy, mass, power, shares, launcher, toroidal_angle, &
         poloidal_angle, radius, focus, rings, spokes, density, temperature, zeff, ion_mass, &
         impurity, density_error, temperature_error, energy_error, zeff_error, shells, points
-    type(vmec_flux_t), target :: source
+    class(flux_equilibrium_t), allocatable, target :: source
     type(beam_space_t) :: space
     type(beam_t) :: beam
     type(beam_plasma_t) :: plasma
@@ -44,7 +45,8 @@ program neutral_beam
     real(dp) :: slopes(listed, beam_inputs), lower(listed), errors(beam_inputs)
     character(1024) :: arg, reason
     logical :: axisymmetric
-    integer :: io, status, i, n
+    real(dp) :: field
+    integer :: io, status, i, n, nfp
     if (command_argument_count() /= 1) call fail('usage: neutral_beam INPUT')
     call get_command_argument(1, arg)
     open (newunit=io, file=trim(arg), status='old', action='read', iostat=status)
@@ -64,9 +66,8 @@ program neutral_beam
     if (zeff < 1 .or. zeff > plasma%stopping%largest) call fail('zeff out of range')
     if (energy/mass/3 < 10 .and. shares(3) > 0 .or. energy/mass < 10 .or. energy/mass > 1.0e4_dp) &
         print '(a)', '# energy per mass number outside 10 to 10^4 keV, the range of the cross section'
-    call vmec_flux_read(trim(equilibrium), 1.0_dp, source, status, reason)
+    call chart_file_read(trim(equilibrium), source, nfp, field, axisymmetric, status, reason)
     if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
-    axisymmetric = all(abs(source%state%xn) < 0.5_dp)
     plasma%rho = [(i/real(n - 1, dp), i=0, n - 1)]
     ! 1 eV keeps the logarithms finite at a cold edge
     plasma%density = max(density(:n), 1.0e10_dp)/1.0e20_dp
@@ -76,7 +77,7 @@ program neutral_beam
         [launcher(1)*cos(launcher(2)*degree), launcher(1)*sin(launcher(2)*degree), launcher(3)], &
         line_direction(launcher(2)*degree, toroidal_angle*degree, poloidal_angle*degree), radius, &
         focus, rings, spokes)
-    call beam_space_build(source, merge(1, source%state%nfp, axisymmetric), source%b0, shells, &
+    call beam_space_build(source, merge(1, nfp, axisymmetric), field, shells, &
         space, status, axisymmetric)
     if (status /= 0) call fail('surface averages')
     call beam_lines(space, beam, points/2, lines)

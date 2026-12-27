@@ -22,7 +22,7 @@ program test_ideal_flux_tokamak
         psin_wall = 0.8_dp
     real(dp) :: f0
     type(psi_grid_t) :: grid
-    type(tokamak_chart_t) :: pest, hamada, geometric
+    type(tokamak_chart_t) :: pest, hamada, geometric, toroidal
     character(32) :: mode
     integer :: ok
     mode = 'all'
@@ -38,19 +38,38 @@ program test_ideal_flux_tokamak
     call tokamak_chart_init(geometric, grid, psin_wall, 0, 24, 24, 96, 512, &
         1.0_dp, ok)
     if (ok /= 0) error stop 'geometric chart'
+    call tokamak_chart_init(toroidal, grid, psin_wall, 0, 24, 24, 96, 512, &
+        1.0_dp, ok, toroidal=.true.)
+    if (ok /= 0) error stop 'chart over the toroidal flux'
     if (mode == 'all' .or. mode == 'field') then
         call jets_check(pest, 'PEST  ')
         call jets_check(hamada, 'Hamada')
         call jets_check(geometric, 'geom. ')
+        call jets_check(toroidal, 'tor.  ')
+        call toroidal_label()
         call field_and_balance(pest, 'PEST  ')
         call field_and_balance(hamada, 'Hamada')
         call field_and_balance(geometric, 'geom. ')
+        call field_and_balance(toroidal, 'tor.  ')
     end if
     if (mode == 'all' .or. mode == 'invariance') call invariance()
     if (mode == 'all' .or. mode == 'mercier') call mercier_large_aspect()
     if (mode == 'all' .or. mode == 'aligned') call aligned_boozer()
     print '(a)', 'PASS ideal flux tokamak ('//trim(mode)//')'
 contains
+    subroutine toroidal_label()
+        ! d psi/d rho of the toroidal flux psi is proportional to rho if rho**2 is this flux
+        type(flux_point_t) :: pt
+        real(dp) :: slope(20)
+        integer :: i
+        do i = 1, 20
+            call toroidal%evaluate(i/20.0_dp, 0.0_dp, 0.0_dp, pt)
+            slope(i) = pt%psi1/(i/20.0_dp)
+        end do
+        print '(a,es10.2)', 'spread of the flux per rho**2', maxval(slope)/minval(slope) - 1
+        if (maxval(slope)/minval(slope) > 1.001_dp) error stop 'label is not the toroidal flux'
+    end subroutine toroidal_label
+
     subroutine solovev_grid(g)
         type(psi_grid_t), intent(out) :: g
         integer, parameter :: nr = 641, nz = 801, nf = 101

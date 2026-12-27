@@ -4,8 +4,8 @@
 !! (doc/user/mhd/electron-cyclotron-heating.md, examples/heating/ec_heating.nml).
 program ec_heating
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
-    use milca_flux_chart, only: flux_point_t
-    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    use milca_chart_file, only: chart_file_read
     use milca_flux_line, only: line_direction
     use milca_profile_geometry, only: shell_volumes
     use milca_ec_waves, only: ec_wave_t, ec_point_t, EC_O_MODE, EC_X_MODE, EC_OK, EC_MISSED, &
@@ -37,7 +37,7 @@ program ec_heating
     namelist /heating/ equilibrium, ray, mode, launcher, toroidal_angle, poloidal_angle, &
         frequency, power, axis_field, radius, focus, rings, spokes, density, temperature, &
         density_error, temperature_error, field_error, angle_error, shells, tolerance
-    type(vmec_flux_t), target :: source
+    class(flux_equilibrium_t), allocatable, target :: source
     type(ec_flux_medium_t) :: medium
     type(ec_beam_t) :: beam
     type(ec_result_t) :: result, coarse
@@ -45,7 +45,8 @@ program ec_heating
     real(dp), allocatable :: edges(:), volume(:), rho(:)
     real(dp) :: values(4), numerical(4), input(4), field, model
     character(1024) :: arg, reason
-    integer :: io, status, i, n
+    logical :: axisymmetric
+    integer :: io, status, i, n, nfp
     if (command_argument_count() /= 1) call fail('usage: ec_heating INPUT')
     call get_command_argument(1, arg)
     open (newunit=io, file=trim(arg), status='old', action='read', iostat=status)
@@ -59,11 +60,10 @@ program ec_heating
     if (.not. (frequency > 0 .and. shells > 0 .and. rings > 0 .and. spokes > 0)) &
         call fail('frequency, shells, rings and spokes must be positive')
     if (index('OX', mode) == 0) call fail('mode must be O or X')
-    call vmec_flux_read(trim(equilibrium), 1.0_dp, source, status, reason)
+    call chart_file_read(trim(equilibrium), source, nfp, field, axisymmetric, status, reason)
     if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
     rho = [(i/real(n - 1, dp), i=0, n - 1)]
-    field = source%b0
-    call ec_flux_medium(source, field, source%state%nfp, rho**2, density(:n), &
+    call ec_flux_medium(source, field, nfp, rho**2, density(:n), &
         max(temperature(:n), 1.0_dp), medium, status)
     if (status /= 0) call fail('profiles')
     if (axis_field > 0) medium%field = field*axis_field/ec_axis_field(medium)
@@ -104,7 +104,7 @@ program ec_heating
         '# width with the broadening by edge turbulence on DIII-D (low, median, high)', &
         values(4)*broadening
     print '(a, es9.2)', '# error of the dispersion relation along the rays', result%hamiltonian
-    volume = shell_volumes(source, source%state%nfp, edges)
+    volume = shell_volumes(source, nfp, edges)
     print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
     do i = 1, shells
         print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*result%power(i), &

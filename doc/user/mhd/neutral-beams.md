@@ -4,7 +4,7 @@ title: Neutral beams
 
 `neutral_beam` follows a neutral beam through a tokamak or stellarator and gives the power that crosses the plasma, and for every flux
 surface the births of fast ions, their heating of electrons and ions, pressure, driven current and, in a tokamak, torque
-([equations, limits and comparisons](https://github.com/itpplasma/milca/blob/main/docs/neutral-beams.md)). The equilibrium is a VMEC file. A run
+([equations, limits and comparisons](https://github.com/itpplasma/milca/blob/main/docs/neutral-beams.md)). The equilibrium is a VMEC or G-EQDSK file. A run
 takes less than a second.
 
 ```sh
@@ -17,7 +17,7 @@ a stellarator. The input is a namelist `&injection`:
 
 | Entry | Meaning | Default |
 |---|---|---|
-| `equilibrium` | VMEC file | |
+| `equilibrium` | VMEC `wout` or G-EQDSK file, G-EQDSK to 0.99 of the poloidal flux | |
 | `energy`, `mass`, `power` | full energy in keV, mass number, power in MW | -, 2, 1 |
 | `shares` | shares of the power at the full, half and third energy | 1, 0, 0 |
 | `launcher` | R in m, toroidal angle in degrees, Z in m of a point of the axis of the beam outside of the plasma | |

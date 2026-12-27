@@ -10,7 +10,7 @@ module milca_chart_file
     public :: chart_file_read
 contains
     subroutine chart_file_read(path, eq, nfp, unit, axisymmetric, status, reason)
-        !! VMEC wout file or G-EQDSK file
+        !! VMEC wout file or G-EQDSK file, rho the root of the normalised toroidal flux
         character(*), intent(in) :: path
         class(flux_equilibrium_t), allocatable, intent(out) :: eq
         integer, intent(out) :: nfp, status
@@ -45,7 +45,8 @@ contains
             reason = 'not a VMEC or G-EQDSK file'
             if (status /= 0) return
             ! A separatrix has no regular chart: the plasma ends at 0.99 of the poloidal flux
-            call tokamak_chart_init(tokamak, grid, 0.99_dp, 0, 40, 24, 96, 512, 1.0_dp, status)
+            call tokamak_chart_init(tokamak, grid, 0.99_dp, 0, 40, 24, 96, 512, 1.0_dp, status, &
+                toroidal=.true.)
             reason = 'no flux coordinates'
             if (status /= 0) return
             call move_alloc(tokamak, eq)

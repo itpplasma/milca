@@ -1,7 +1,8 @@
 module milca_ideal_flux_tokamak
     ! Axisymmetric equilibrium from a poloidal-flux grid (G-EQDSK) as a chart
     ! for milca_ideal_flux (docs/stability-flux-coordinates.md, P1e.3). rho = sqrt(psin/psin_max)
-    ! with the wall on the surface psin_max; theta is the straight-field-line
+    ! with the wall on the surface psin_max, or on request the root of the toroidal flux
+    ! over that of the wall; theta is the straight-field-line
     ! angle (PEST or Hamada) of milca_vacuum_surfaces and zeta the straight
     ! toroidal angle, phi = zeta + nu - q theta; with angle = 0 theta is the
     ! geometric angle about the axis, zeta = phi and the stream function
@@ -32,24 +33,25 @@ module milca_ideal_flux_tokamak
         real(dp) :: psi_sign = 1, iota_sign = 1
         type(bspline_workspace_t) :: ws
         !> Columns: R cos, R sin, Z cos, Z sin, shift cos, shift sin, lambda cos,
-        !> lambda sin for m = 0..mmax, then |q|.
+        !> lambda sin for m = 0..mmax, then |q| and psin.
         real(dp), allocatable :: coef(:, :)
     contains
         procedure :: evaluate => tokamak_evaluate
     end type tokamak_chart_t
 contains
     subroutine tokamak_chart_init(chart, grid, psin_max, angle, mmax, nbreak, &
-            nsample, ntheta, density, status)
+            nsample, ntheta, density, status, toroidal)
         type(tokamak_chart_t), intent(out) :: chart
         type(psi_grid_t), intent(in) :: grid
         real(dp), intent(in) :: psin_max, density
         integer, intent(in) :: angle, mmax, nbreak, nsample, ntheta
         integer, intent(out) :: status
-        type(surface_t) :: surf
+        logical, intent(in), optional :: toroidal !! rho from the toroidal flux
+        type(surface_t), allocatable :: surfaces(:)
         type(fortnum_status_t) :: fs
         type(flux_point_t) :: pt
         real(dp), allocatable :: a(:, :), y(:, :), basis(:, :), work(:)
-        real(dp) :: s, rho, ts, w, scale, dual(3, 3), jac, bvec(3), lam, shift
+        real(dp) :: s(nsample), rho, ts, w, scale, dual(3, 3), jac, bvec(3), lam, shift
         integer :: i, j, m, ncol, info, ok
         status = 1
         if (psin_max <= 0 .or. psin_max >= 1 .or. mmax < 0) return
@@ -62,15 +64,22 @@ contains
             nbreak - 1)], fs)
         if (fs%code /= FORTNUM_OK) return
         if (nsample < chart%ws%ncoef) return
-        ncol = 8*(mmax + 1) + 1
+        ncol = 8*(mmax + 1) + 2
         allocate(a(nsample, chart%ws%ncoef), y(nsample, ncol), &
-            basis(0:0, chart%ws%ncoef))
+            basis(0:0, chart%ws%ncoef), surfaces(nsample))
+        s = [((i - 0.5_dp)/nsample, i = 1, nsample)]
         do i = 1, nsample
-            s = (i - 0.5_dp)/nsample; rho = sqrt(s)
-            call bspline_eval_deriv(chart%ws, s, 0, basis, fs)
-            a(i, :) = basis(0, :)
-            call surface_build(grid, psin_max*s, ntheta, surf, ok)
+            call surface_build(grid, psin_max*s(i), ntheta, surfaces(i), ok)
             if (ok /= 0) return
+        end do
+        if (present(toroidal)) then
+            if (toroidal) s = toroidal_flux(abs(surfaces%q))
+        end if
+        do i = 1, nsample
+            associate (surf => surfaces(i))
+            rho = sqrt(s(i))
+            call bspline_eval_deriv(chart%ws, s(i), 0, basis, fs)
+            a(i, :) = basis(0, :)
             y(i, :) = 0
             do j = 1, ntheta
                 if (angle == 0) then
@@ -103,7 +112,8 @@ contains
                         + scale*shift*sin(m*ts)
                 end do
             end do
-            y(i, ncol) = abs(surf%q)
+            y(i, ncol - 1:) = [abs(surf%q), surf%psin]
+            end associate
         end do
         allocate(work(64*(nsample + ncol)))
         call dgels('N', nsample, chart%ws%ncoef, ncol, a, nsample, y, nsample, &
@@ -125,14 +135,30 @@ contains
         status = 0
     end subroutine tokamak_chart_init
 
+    pure function toroidal_flux(q) result(s)
+        !! Integral of q over the poloidal flux up to the centres of equal intervals over that of
+        !! all intervals. The trapezoidal rule keeps s = 0 on the axis, where q is extrapolated
+        !! with a parabola, so R - R_axis stays proportional to sqrt(s) there.
+        real(dp), intent(in) :: q(:)
+        real(dp) :: s(size(q))
+        real(dp), parameter :: ends(3) = [15, -10, 3]/8.0_dp
+        integer :: i, n
+        n = size(q)
+        s(1) = (dot_product(ends, q(:3)) + q(1))/4
+        do i = 2, n
+            s(i) = s(i - 1) + (q(i - 1) + q(i))/2
+        end do
+        s = s/(s(n) + (dot_product(ends, q(n:n - 2:-1)) + q(n))/4)
+    end function toroidal_flux
+
     subroutine tokamak_evaluate(self, rho, theta, zeta, point)
         class(tokamak_chart_t), intent(in) :: self
         real(dp), intent(in) :: rho, theta, zeta
         type(flux_point_t), intent(out) :: point
-        real(dp) :: col(0:2, size(self%coef, 2)), s
+        real(dp) :: col(0:2, size(self%coef, 2))
         real(dp) :: rj(0:9), zj(0:9), fj(0:9), lj(0:9), q, qr, f, df, p, dpx, &
-            psin, dps
-        s = rho*rho
+            psin1, psin2
+        integer :: n
         call synthesize(self, rho, theta, zeta, rj, zj, fj, col, lj)
         call flux_toroidal_chart(rj(0), rj(1), rj(2), rj(3), rj(4), rj(5), rj(6), &
             rj(7), rj(8), rj(9), zj(1), zj(2), zj(3), zj(4), zj(5), zj(6), zj(7), &
@@ -149,19 +175,19 @@ contains
             point%xuu(1,3,3), point%xuu(2,3,3), point%xuu(3,3,3))
         point%x = [rj(0)*cos(fj(0)), rj(0)*sin(fj(0)), zj(0)]
         call symmetrize(point%xuu)
-        ! |q| and its rho derivatives from the s fit.
-        q = col(0, size(col, 2)); qr = 2*rho*col(1, size(col, 2))
-        dps = 2*self%psin_max*self%dpsi
-        point%psi1 = self%psi_sign*dps*rho*q
-        point%psi2 = self%psi_sign*dps*(q + rho*qr)
+        ! |q| and psin and their rho derivatives from the s fit.
+        n = size(col, 2)
+        q = col(0, n - 1); qr = 2*rho*col(1, n - 1)
+        psin1 = 2*rho*col(1, n); psin2 = 2*col(1, n) + 4*rho**2*col(2, n)
+        call profiles_of_psin(self%grid, col(0, n), f, df, p, dpx)
+        point%psi1 = self%psi_sign*self%dpsi*q*psin1
+        point%psi2 = self%psi_sign*self%dpsi*(q*psin2 + qr*psin1)
         point%iota = self%iota_sign/q
         point%iota1 = -self%iota_sign*qr/q**2
         ! lambda_theta, lambda_zeta, d(rho, theta, zeta) lambda_theta,
         ! d(rho, zeta) lambda_zeta; lambda does not depend on zeta here.
         point%lam = [lj(2), 0.0_dp, lj(5), lj(6), 0.0_dp, 0.0_dp, 0.0_dp]
-        psin = self%psin_max*s
-        call profiles_of_psin(self%grid, psin, f, df, p, dpx)
-        point%p = p; point%pp = dpx*2*rho*self%psin_max
+        point%p = p; point%pp = dpx*psin1
         point%density = self%density
     end subroutine tokamak_evaluate
 
