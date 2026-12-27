@@ -453,7 +453,7 @@ region by the pendulum formula:
 | harmonics | 2 | 2 | 2 | 3 | 2 |
 | width of the island in $s$ | 0.053 | 0.076 | 0.117 | 0.117 | 0.185 |
 
-The island fills every region offered to it. Its width is set by the choice of the region, not yet by the
+The estimate reaches or exceeds the region at every width. The choice of the region sets the island, not yet the
 stability of the plasma around it. The displacement beside the region still grows with the harmonics, by a factor
 1.8 from two to three at $s=0.45$.
 
@@ -518,7 +518,7 @@ is measured with $N=25$, 50, 100 at $R_0/(Na)=1$.
 $a=1$ m, 100 field periods, $p=0$, toroidal flux 6.28 Wb, $m\le9$, $|n|\le3$, $\delta=10^{-4}$ m, and at the boundary
 
 $$R=R_0+a\cos\theta+\tfrac\delta2\big[\cos(3\theta-N\varphi)+\cos(\theta-N\varphi)\big],\quad
-Z=a\sin\theta+\tfrac\delta2\big[\sin(3\theta-N\varphi)-\sin(\theta-N\varphi)\big]. \tag{9.4}$$
+Z=a\sin\theta+\tfrac\delta2\big[\sin(3\theta-N\varphi)-\sin(\theta-N\varphi)\big]. \tag{9.8}$$
 
 | Published result | Runs here |
 |---|---|
