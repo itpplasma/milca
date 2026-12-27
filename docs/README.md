@@ -94,6 +94,7 @@ Overview with programs, comparisons and open problems:
 - [Strip jets and preconditioning](response-strip-jets.md),
   [response calibration and qualification](response-qualification.md)
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
+- [Neoclassical transport of impurities](impurity-transport.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 - [Steady profiles of temperature and density](profile-transport.md)

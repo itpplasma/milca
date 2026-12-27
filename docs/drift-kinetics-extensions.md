@@ -235,7 +235,7 @@ NEO-2-PAR (stellarator transport, relativistic operator):
 | Feature | Check |
 |---|---|
 | monoenergetic D11, D31, D33 (`mono_coefficients_3d`) and the full-operator transport matrix of a 3D surface (`ntv_surface_coefficients`), ripple trapping, E_r | exact against the axisymmetric solver under quasisymmetry. ICNTS, MONKES and NEO-2-PAR. K1 in [drift-kinetics.md](drift-kinetics.md) |
-| bootstrap coefficient of stellarators. Thermal coefficients from monoenergetic ones with the Sugama-Nishimura correction (`mono_thermal_coefficients`) | rabe on the Landreman-Paul QH equilibrium. Shaing-Callen limit. ICNTS published values. Error of the Sugama-Nishimura correction against the full operator |
+| bootstrap coefficient of stellarators. Thermal coefficients from monoenergetic responses with conserved parallel momentum (`moment_transport`, [impurity-transport.md](impurity-transport.md)) | rabe on the Landreman-Paul QH equilibrium. Shaing-Callen limit. ICNTS published values. Full operator (`surface_transport`) |
 | relativistic Braams-Karney operator and the generalised Spitzer function (current drive) | NEO-2-PAR |
 
 NEO-RT (thin-orbit resonant transport in action-angle variables):
