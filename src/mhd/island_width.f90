@@ -13,7 +13,7 @@ module milca_island_width
     use fortnum_lapack_syev, only: fortnum_zheev
     implicit none
     private
-    public :: saturated_islands
+    public :: saturated_islands, orbit_drive
 
     integer, parameter, public :: ISLAND_OK = 0, ISLAND_BAD_INPUT = 1, ISLAND_IDEAL_UNSTABLE = 2, &
         ISLAND_FAILED = 3
@@ -25,6 +25,9 @@ module milca_island_width
     real(dp), parameter :: lost_current = 6.340_dp
     !> Heat conduction across the surfaces fills an island narrower than this times critical
     real(dp), parameter :: filling = 1.58_dp
+    !> Ions keep the bootstrap current in an island narrower than this times their banana width, in
+    !! drift kinetics and the range of measurements (docs/resonance-range.md)
+    real(dp), parameter :: orbit_widths(3) = [2.85_dp, 3.0_dp, 2.0_dp]
     !> Radius of the rigid core of a space in Boozer angles
     real(dp), parameter :: core = 1e-3_dp
     !> Inertia that makes displacements along the field definite, which cost no energy, over the
@@ -46,19 +49,22 @@ module milca_island_width
         real(dp) :: bootstrap = 0, curvature = 0
         !> Width below which heat conduction across the surfaces restores the pressure gradient
         real(dp) :: critical = 0
+        !> Width in rho of the banana orbits of thermal ions
+        real(dp) :: orbit = 0
         !> The strip is narrower than the shell or the island reaches the next resonance, the axis
         !! or the edge
         logical :: narrow = .false., overlapping = .false.
     end type saturated_island_t
 contains
     subroutine saturated_islands(equilibrium, nfp, m, n, angles, cells, mu, shell, islands, &
-            status, aligned, vacuum, bootstrap, conduction)
+            status, aligned, vacuum, bootstrap, conduction, orbit)
         !! Islands at all resonances of one mode family with the harmonics exp(i(m theta + n zeta)),
         !! each with the other resonances shielded. angles: points in theta and zeta on a period.
         !! shell: width in rho of the relaxed shells, error of first order in it. aligned, vacuum:
         !! flux_space_init, a conducting wall on the edge without vacuum. bootstrap: mu0 <j.B>/<B^2>
         !! of the bootstrap current at rho = 0, 1/k, ..., 1. conduction: perpendicular over parallel
-        !! heat diffusivity, 0 if absent.
+        !! heat diffusivity, 0 if absent. orbit: width in rho of the banana orbits of thermal ions
+        !! at the same radii as bootstrap, 0 if absent.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), angles(2), cells
         real(dp), intent(in) :: mu, shell
@@ -66,7 +72,7 @@ contains
         integer, intent(out) :: status
         logical, intent(in), optional :: aligned
         complex(dp), intent(in), optional :: vacuum(:, :)
-        real(dp), intent(in), optional :: bootstrap(0:), conduction
+        real(dp), intent(in), optional :: bootstrap(0:), conduction, orbit(0:)
         type(flux_space_t) :: space
         type(resonance_t), allocatable :: list(:)
         complex(dp) :: none(size(m), 0)
@@ -82,6 +88,9 @@ contains
         end if
         if (present(conduction)) then
             if (.not. conduction >= 0) return
+        end if
+        if (present(orbit)) then
+            if (size(orbit) < 4 .or. .not. all(orbit >= 0)) return
         end if
         call find_resonances(equilibrium, m, n, 1e-3_dp*shell, list, status)
         if (status /= 0) status = ISLAND_BAD_INPUT
@@ -112,10 +121,17 @@ contains
             islands(k)%m = m(h); islands(k)%n = n(h); islands(k)%rho = list(k)%rho
             islands(k)%stiffness = real(stiffness(k, k), dp)
             call balance(equilibrium, space, mu, matmul(x, stiffness(:, k)), islands(k), status, &
-                bootstrap, conduction)
+                bootstrap, conduction, orbit)
             if (status /= 0) return
         end do
     end subroutine saturated_islands
+
+    elemental real(dp) function orbit_drive(width, kept) result(drive)
+        !! Share of the bootstrap current that an island loses if ions keep it in islands
+        !! narrower than kept
+        real(dp), intent(in) :: width, kept
+        drive = max(0.0_dp, 1 - (kept/width)**2)
+    end function orbit_drive
 
     real(dp) function bending(equilibrium, m, rho, distance)
         ! Smallest (k.B)^2/density at a distance in rho from the resonances rho
@@ -134,7 +150,7 @@ contains
         end do
     end function bending
 
-    subroutine balance(equilibrium, space, mu, x, island, status, bootstrap, conduction)
+    subroutine balance(equilibrium, space, mu, x, island, status, bootstrap, conduction, orbit)
         ! Widths at which the drive of the island vanishes. x: displacement for unit flux at the
         ! island and none at the other resonances
         class(flux_equilibrium_t), intent(in) :: equilibrium
@@ -143,7 +159,7 @@ contains
         complex(dp), intent(in) :: x(:)
         type(saturated_island_t), intent(inout) :: island
         integer, intent(out) :: status
-        real(dp), intent(in), optional :: bootstrap(0:), conduction
+        real(dp), intent(in), optional :: bootstrap(0:), conduction, orbit(0:)
         integer, parameter :: samples = 48, fine = 4000
         type(mercier_t) :: here, below, above
         real(dp) :: near, far, half(0:samples), outside(0:samples), step, scale, gradient, small
@@ -176,6 +192,7 @@ contains
         island%curvature = here%resistive/(1 - small - here%h)
         if (present(bootstrap)) island%bootstrap = shear(flux_table(bootstrap, island%rho))
         if (present(conduction)) island%critical = critical_width(conduction)
+        if (present(orbit)) island%orbit = flux_table(orbit, island%rho)
         do k = 0, samples
             half(k) = near*(max(strip_share*far, near)/near)**(k/real(samples, dp))
             outside(k) = scale*current(half(k), status)*(near/half(k))**small - 2*small/half(k)
@@ -185,7 +202,8 @@ contains
             widest = 0; seed = 0; last = 0; island%overlapping = .false.
             do k = 1, fine
                 width = 2*far*k/fine
-                lost = lost_current*(island%bootstrap + island%curvature) &
+                lost = lost_current*(island%curvature + island%bootstrap &
+                    *orbit_drive(width, orbit_widths(i)*island%orbit)) &
                     /sqrt(1 + (filling*island%critical/width)**4)
                 value = interpolated(strip_share*width/2) - gradient_loss(i)*gradient**2*width &
                     + lost/(width*max(1 + lost/4, 0.1_dp))

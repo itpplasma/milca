@@ -138,13 +138,16 @@ in the stellarator with $\epsilon_{\rm eff}=8.4$ %, $eaE_r/T=0.5$ and 2.
 40 to 60 Legendre polynomials change $\chi_e$ in the stellarator by up to 34 % and $\chi_i$ by up to 13 %. Without electric field the
 kinetic values are not converged. Tests `profile_transport_kinetic_*`.
 
-[W7-X](../examples/profile-transport/w7x-kinetic.nml) at 3.5 MW with (P8) at three radii and the electric field of equal fluxes, 15 × 15 × 40 points without a resolution study:
+[W7-X](../examples/profile-transport/w7x-kinetic.nml) at 3.5 MW with (P8) at three radii and the electric field of equal fluxes, 15 × 15 × 40 points:
 
 | | Closed laws | Drift kinetics |
 |---|---|---|
 | ion collisional flux near $\rho=0.45$ | 0.29 MW | 0.05 MW |
 | $T_e(0)$, $T_i(0)$ | 1.62, 1.18 keV | 1.66, 1.23 keV |
 | time, 8 threads | below 1 s | 6 min |
+
+- 21 × 21 × 60 and 27 × 27 × 60 points change the temperatures by less than 0.1 % and the ion collisional flux by 3 %.
+- The parallel current on the three grids is -3740, -4090, -3850 T A/m² at $\rho=0.44$ and -2660, -2500, -2520 at 0.83. At 0.07 it is not converged: -35, -670, -1250.
 
 The closed ion flux is 0.22 MW from the axisymmetric law of a tokamak and 0.07 MW from the ripple. The first alone exceeds the drift-kinetic
 flux 4.8 times, so it does not hold in this optimised field. Central temperatures rise by 2 and 4 %, inside the model band of 11 and 16 %.

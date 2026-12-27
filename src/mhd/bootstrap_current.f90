@@ -22,9 +22,9 @@ module milca_bootstrap_current
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
     public :: bootstrap_surfaces, bootstrap_chart_surfaces, bootstrap_parallel, bootstrap_enclosed
     public :: bootstrap_ratio, bootstrap_vector, extremum, bootstrap_field_t, bootstrap_field_build
-    public :: power_series, bootstrap_collisionality, neoclassical_conductivity
+    public :: power_series, bootstrap_collisionality, neoclassical_conductivity, banana_width
     real(dp), parameter :: pi = acos(-1.0_dp)
-    real(dp), parameter :: elementary = 1.602176634e-19_dp
+    real(dp), parameter :: elementary = 1.602176634e-19_dp, dalton = 1.66053906892e-27_dp
 
     !> Ascending coefficients in s of n_e [m^-3], T_e and T_i [eV]. One ion species of
     !> charge z with n_i = n_e/z. |B| depends on theta_B - helicity nfp phi_B.
@@ -233,6 +233,21 @@ contains
         jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
             *(l31*(n*te + ni*ti)*dn/n + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
     end function bootstrap_parallel
+
+    elemental real(dp) function banana_width(surface, plasma, nfp, mass) result(width)
+        !! Width in rho = sqrt(s) of the banana orbits of ions with charge 1, mass [u] and the speed
+        !! sqrt(2 T_i/mass), sqrt(eps) times their gyroradius in the field that closes the orbits
+        !! (docs/resonance-range.md, eq. 11)
+        type(bootstrap_surface_t), intent(in) :: surface
+        type(bootstrap_plasma_t), intent(in) :: plasma
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: mass
+        real(dp) :: n, te, ti, slope(3), m
+        call plasma%at(surface%s, n, te, ti, slope(1), slope(2), slope(3))
+        m = plasma%helicity*nfp
+        width = sqrt(surface%eps*2*max(ti, 0.0_dp)*mass*dalton/elementary)*surface%inverse &
+            *abs((surface%g + m*surface%i)/((surface%iota - m)*2*sqrt(surface%s)*surface%psi_s))
+    end function banana_width
 
     elemental real(dp) function neoclassical_conductivity(surface, plasma, nfp) result(sigma)
         !! Along the field [S/m]: Spitzer with the trapped electrons of Redl et al.
