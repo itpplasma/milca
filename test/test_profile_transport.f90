@@ -233,13 +233,13 @@ contains
         end do
         print '(a, 5f10.6)', 'volume, alpha power, stored energy, radiation, ion share: ', &
             sum(g%volume)/volume, value(6)/alpha, value(4)/(3*n*t*qe*volume), &
-            radiated/(volume*(5.34e-37_dp*n**2*sqrt(t/1000) + 1.0e-35_dp*n**2)), &
+            radiated/(volume*(5.35e-37_dp*n**2*sqrt(t/1000) + 1.0e-35_dp*n**2)), &
             sum(source(2, :))/value(6)/share
         if (abs(sum(g%volume)/volume - 1) > 1.0e-12_dp) error stop 'volume'
         if (abs(value(6)/alpha - 1) > 1.0e-5_dp) error stop 'alpha power'
         if (abs(value(5)/value(6)/5 - 1) > 1.0e-12_dp) error stop 'fusion power'
         if (abs(value(4)/(3*n*t*qe*volume) - 1) > 1.0e-5_dp) error stop 'stored energy'
-        if (abs(radiated/(volume*n**2*(5.34e-37_dp*sqrt(t/1000) + 1.0e-35_dp)) - 1) > 1.0e-5_dp) &
+        if (abs(radiated/(volume*n**2*(5.35e-37_dp*sqrt(t/1000) + 1.0e-35_dp)) - 1) > 1.0e-5_dp) &
             error stop 'radiation'
         if (abs(sum(source(2, :))/value(6)/share - 1) > 1.0e-5_dp) error stop 'ion share'
     end subroutine sources

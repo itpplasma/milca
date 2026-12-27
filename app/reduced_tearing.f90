@@ -11,12 +11,13 @@ program reduced_tearing
     use milca_nonnested_mapped, only: nn_map_t
     use milca_reduced_state, only: rm_nested_state
     use milca_nested_disc, only: nested_disc_rings
-    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_tabulate, reduced_system
+    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_tabulate, nc_trig, &
+        point_frame, reduced_system
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_field_t, bootstrap_field_build
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, rm_pencil, rm_motion_t, rm_fixed
     use milca_reduced_mhd_evolution, only: rm_evolution_t, rm_evolution_init, rm_evolve
     use milca_shift_invert, only: shift_invert_spectrum
-    use fortfem_meridian_feec_n, only: meridian_lagrange_nodes, meridian_point_basis
+    use fortfem_meridian_feec_n, only: meridian_lagrange_nodes, meridian_point_basis, meridian_qgrad
     use fortsparse, only: csc_t, sparse_solver_t, sparse_factor, sparse_solve, fortsparse_status_t, &
         status_ok
     implicit none
@@ -41,10 +42,11 @@ program reduced_tearing
     ! flux over 2 pi. error_field: normal field [T] on the wall of poloidal mode number q at n = 1 at the end
     ! of the run, which grows in time from 0.
     real(dp) :: rotation(10) = 0, error_field = 0
+    character(1024) :: field_file = '' ! magnetic field at the last output
     namelist /evolution/ equilibrium, mass_density, resistivity, viscosity, growth, duration, &
         amplitude, tolerance, q, rings, degree, modes, outputs, &
         chi_parallel, chi_perp, density, electron_temperature, ion_temperature, effective_charge, &
-        eigenvalues, near, rotation, error_field
+        eigenvalues, near, rotation, error_field, field_file
     type(nn_map_t), target :: map
     type(vmec_flux_t), target :: eq
     type(bootstrap_field_t) :: drive
@@ -130,6 +132,7 @@ program reduced_tearing
         call rm_evolve(flow, x, duration/unit/outputs, dt, tolerance, report, steps, st)
         if (st /= 0) call fail(trim(report%message))
         call energies(i*duration/outputs)
+        if (field_file /= '') call write_field(i*duration/outputs)
     end do
     if (eigenvalues > 0) call final_modes()
 contains
@@ -345,6 +348,57 @@ contains
             + x(lay%iu + 2*lay%n0 + 1:lay%iu + 3*lay%n0)**2, 1)
         print '(es13.6, *(es14.6))', time, e, atan2(x(lay%iu + 2*lay%n0 + i_max), &
             x(lay%iu + lay%n0 + i_max)), real(steps, dp), at_resonance()
+    end subroutine
+
+    subroutine write_field(time)
+        ! B = B_v + grad u x B_v = sum over n of c_n cos(n phi) + s_n sin(n phi) at the points of the
+        ! elements, in a torus whose section does not depend on phi
+        real(dp), intent(in) :: time
+        real(dp) :: value(field%fs%nl0), grad(2, field%fs%nl0), pb(3, 3), pg(3, 3), position(2), first(2), &
+            weight, volume, phi, at(2), trig(2*modes + 1), slope(2*modes + 1), vacuum(3), u(3), &
+            b(3, 2, 0:modes)
+        real(dp), dimension(2*modes + 1) :: u_r, u_z, u_value
+        integer :: t, point, j, k, block, angles
+        angles = 4*modes + 1
+        open (newunit=io, file=trim(field_file), status='replace', action='write', iostat=st)
+        if (st /= 0) call fail('cannot write '//trim(field_file))
+        write (io, '(a, es16.8, a, *(i4))') '# time', time, ', n =', [(k, k=0, modes)]
+        write (io, '(a)') '# R, Z, weight of the point in a section, then for each n B_R, B_phi, B_Z of c_n and of s_n'
+        do t = 1, field%fs%mm%topology%n_triangles
+            do point = 1, field%fs%nq
+                call meridian_qgrad(field%fs, t, point, at, weight, value, grad, st)
+                if (st /= 0) call fail('field at a point')
+                associate (dof => field%fs%sp(0)%dof(:, t))
+                    do block = 0, 2*modes
+                        associate (part => x(lay%iu + block*lay%n0 + dof))
+                            u_value(block + 1) = dot_product(value, part)
+                            u_r(block + 1) = dot_product(grad(1, :), part)
+                            u_z(block + 1) = dot_product(grad(2, :), part)
+                        end associate
+                    end do
+                end associate
+                b = 0
+                do j = 1, angles
+                    phi = twopi*(j - 1)/angles
+                    call point_frame(field, problem, t, value, grad, at, phi, pb, pg, volume, position, st)
+                    if (st /= 0) call fail('field at a point')
+                    if (j == 1) first = position
+                    if (norm2(position - first) > 1.0e-6_dp*radius()) &
+                        call fail('field_file needs a section that does not depend on phi')
+                    vacuum = [0.0_dp, field%f_vac/position(1), 0.0_dp]
+                    if (allocated(problem%background)) vacuum = vacuum + problem%background(:, j, point, t)
+                    call nc_trig(modes, phi, trig, slope)
+                    u = matmul(pg, [dot_product(trig, u_r), dot_product(slope, u_value)/at(1), dot_product(trig, u_z)])
+                    u = vacuum + cross(u, vacuum)
+                    do k = 0, modes
+                        b(:, 1, k) = b(:, 1, k) + u*cos(k*phi)*merge(1, 2, k == 0)/angles
+                        b(:, 2, k) = b(:, 2, k) + u*sin(k*phi)*merge(1, 2, k == 0)/angles
+                    end do
+                end do
+                write (io, '(*(es17.9))') position, weight*volume, b
+            end do
+        end do
+        close (io)
     end subroutine
 
     function at_resonance() result(values)

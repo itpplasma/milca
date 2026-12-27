@@ -25,7 +25,7 @@ $$P_e=P_e^{\rm ext}+P_\alpha(1-f)+P_\Omega-P_{ei}-P_{\rm br}-P_{\rm line},\qquad
 $$P_{ei}=3n_e(T_e-T_i)\frac{m_e}{\tau_e}\sum_j\frac{n_jZ_j^2}{n_em_j},\quad P_\alpha=n_Dn_T\langle\sigma v\rangle E_\alpha,\quad
 f=\frac1x\int_0^x\frac{dy}{1+y^{3/2}},\ x=\frac{E_\alpha}{40\,T_e}. \tag{P3}$$
 
-$\langle\sigma v\rangle$ is the fit of Bosch and Hale, $P_{\rm br}=5.34\cdot10^{-37}Z_{\rm eff}n_e^2\sqrt{T_e/{\rm keV}}$ W/m³. $P_\Omega$ uses the
+$\langle\sigma v\rangle$ is the fit of Bosch and Hale, $P_{\rm br}=5.35\cdot10^{-37}Z_{\rm eff}n_e^2\sqrt{T_e/{\rm keV}}$ W/m³. $P_\Omega$ uses the
 conductivity of Redl et al. without collisions.
 
 ## Fluxes
