@@ -12,7 +12,7 @@ module milca_edge_targets
     implicit none
     private
     public :: edge_mesh_t, mesh_add_revolution, mesh_add_triangles, mesh_finalize, &
-        mesh_segment_hit, mesh_inside
+        mesh_segment_hit, mesh_inside, mesh_near
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -190,6 +190,23 @@ contains
             end if
         end do
     end subroutine mesh_segment_hit
+
+    !> A cell with triangles overlaps the cube of half width r about p.
+    pure logical function mesh_near(mesh, p, r) result(near)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p(3), r
+        integer :: lo3(3), hi3(3), j, k, row
+        near = .true.
+        lo3 = cell_index(mesh, p - r)
+        hi3 = cell_index(mesh, p + r)
+        do k = lo3(3), hi3(3)
+            do j = lo3(2), hi3(2)
+                row = mesh%nc(1)*((j - 1) + mesh%nc(2)*(k - 1))
+                if (mesh%first(row + hi3(1) + 1) > mesh%first(row + lo3(1))) return
+            end do
+        end do
+        near = .false.
+    end function mesh_near
 
     pure subroutine piece_hit(mesh, p0, p1, f, t, closed_only)
         type(edge_mesh_t), intent(in) :: mesh
