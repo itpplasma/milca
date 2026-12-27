@@ -54,7 +54,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 ## Non-nested equilibrium and islands
 
 - [Equilibria with islands](island-equilibrium.md),
-  [island driven by an external field in a cylinder](island-driven-cylinder.md)
+  [island driven by an external field in a cylinder](island-driven-cylinder.md),
+  [range between shielded and open resonances](resonance-range.md)
 - [NN1: vacuum and Solov'ev on the FEEC complex](equilibrium-nonnested.md),
   [mapped 3D domains](nn1-mapped-3d.md),
   [quasi-axisymmetric vacuum benchmark](nn1-qa-benchmark.md)

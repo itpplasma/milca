@@ -17,3 +17,6 @@ Units: minor radius a, field B0 and a/v_A. m = 2, q = 1.2 (1 + (r/0.7)^2), resis
 ```sh
 uv run --no-project --with numpy --with scipy python cylinder.py 300
 ```
+
+`range.py [CELLS]` gives the steady linear response over rotation, resistivity and viscosity against the
+[range that needs no layer model](../../docs/resonance-range.md).

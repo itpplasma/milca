@@ -145,6 +145,20 @@ derivatives in coils, boundary and profiles.
 | H7 (done) | [family n = 0 plus multiples of the periods](stability-benchmarks.md#external-kink-with-a-resistive-wall) with free edge, wall and resistive plasma | closed against triangulated wall within 0.1 %, limits without a wall and with an ideal one within 0.3 % |
 | H8 (done) | [current diffusion](current-diffusion.md) between equilibria, with bootstrap current, program `current_diffusion` | decay of the current in a cylinder, \(5.783\,\eta/a^2\), within 5e-6. Bootstrap current of the nested solver within 0.12 %. [Derivatives](current-diffusion.md#derivatives) equal to differences |
 
+### I. Islands and transport
+
+Each result carries the range over the mechanisms it does not resolve. The steps narrow this range where it matters.
+
+| Step | Content | Gate |
+|---|---|---|
+| I1 (theory and cylinder done) | [range between shielded and open resonances](resonance-range.md), then \(S\) and \(c\) of any nested equilibrium from its response with sheet currents | reduced MHD with rotation and island states of NN2 inside the range |
+| I2 | thin relaxed region around a resonance between two ideal surfaces, in the Newton solve of the spline map | width of one island in a cylinder against \(\Delta'\), NN2 and time evolution |
+| I3 | bootstrap current from drift kinetics on the equilibrium in memory, formula for symmetric fields | published quasi-symmetric cases |
+| I4 | heat and particle balance on nested surfaces with current diffusion and radial electric field. Neoclassical, quasilinear and turbulent fluxes as separate terms | 1D limits, energy balance, published discharges with open data |
+| I5 | island width from \(\Delta'(w)\), coils and bootstrap current inside the equilibrium | tearing mode with bootstrap current of G4 |
+| I6 | islands with nested surfaces and profiles of their own | helical core without island first, then the (1, 1) island |
+| I7 | drift kinetics across small islands, turbulence in stellarators, one interface for ideal, resistive and kinetic layers | KAMEL in a cylinder |
+
 ## Division of work with TIAGO
 
 [TIAGO](https://github.com/itpplasma/tiago) infers plasma states from diagnostic signals. MILCA computes the states and their

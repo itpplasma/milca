@@ -597,3 +597,8 @@ set_tests_properties(bootstrap_current_published PROPERTIES TIMEOUT 600
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(bootstrap_current_published slow CLASSES mhd
     TARGETS test_bootstrap_app nested_equilibrium)
+target_sources(milca_mhd PRIVATE src/mhd/resonance_range.f90)
+add_executable(test_resonance_range test/test_resonance_range.f90)
+target_link_libraries(test_resonance_range PRIVATE milca_mhd milca)
+add_test(NAME resonance_range COMMAND test_resonance_range)
+set_tests_properties(resonance_range PROPERTIES TIMEOUT 30 LABELS "mhd;stability;fast")
