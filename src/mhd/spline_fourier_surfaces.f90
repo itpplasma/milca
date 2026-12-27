@@ -4,7 +4,7 @@ module milca_spline_fourier_surfaces
     ! half grid), and the transpose of this linear map.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_toroidal_profile, only: toroidal_profile_t
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, region_of, SF_LAMBDA
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, sf_map_lambda, region_of, SF_LAMBDA
     implicit none
     private
     public :: sf_surfaces_t, sf_to_surfaces, sf_from_surfaces
@@ -29,8 +29,8 @@ contains
                 if (f == SF_LAMBDA .and. j == 1) cycle
                 call sf_map_radial_basis(map, sqrt(flux(j, ns, f)), e, psi, status)
                 do k = 1, map%nmode
-                    if (f == SF_LAMBDA .and. map%harmonic) then
-                        surfaces%c(k, j, f) = sqrt(flux(j, ns, f))**map%m(k)*map%y(region_of(map, sqrt(flux(j, ns, f))), k, f)
+                    if (f == SF_LAMBDA) then
+                        surfaces%c(k, j, f) = sf_map_lambda(map, k, sqrt(flux(j, ns, f)), e, psi(:, 0, map%m(k)))
                     else
                         surfaces%c(k, j, f) = sum(psi(:, 0, map%m(k))*map%y(e:e + map%degree, k, f))
                     end if

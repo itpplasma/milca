@@ -1,5 +1,5 @@
 # Import DECK, solve it with spline_fourier at RESOLUTION "elements degree
-# mpol ntor" in GVEC's lambda space, and check W and the axis against GVEC
+# mpol ntor" from an angle of GVEC's lambda space, and check W and the axis against GVEC
 # (test_spline_fourier_gvec_app). KEYS: extra namelist keys (optional file),
 # EXTRA: further keys (optional string, e.g. direction = 'direct',).
 # REJECT: keys (optional string) that the app must refuse with an error stop
@@ -29,7 +29,7 @@ endif()
 file(READ "${WORK}/base.nml" nml)
 string(REPLACE "&nested_input" "&nested_input
   radial_elements = ${elements}, degree = ${degree},
-  map_mpol = ${mpol}, map_ntor = ${ntor}, lambda_form = 'spline', tolerance = 1e-10,
+  map_mpol = ${mpol}, map_ntor = ${ntor}, angle_elements = ${elements}, tolerance = 1e-10,
   max_iterations = 400, ${extra} ${EXTRA}" nml "${nml}")
 file(WRITE "${WORK}/case.nml" "${nml}")
 if(REJECT)

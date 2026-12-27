@@ -9,7 +9,8 @@ module milca_spline_fourier_sensitivity
     ! current makes iota part of y. In free boundary y contains the edge, F the
     ! vacuum energy, and K is bordered by the rows that fix the poloidal angle.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_dof, radial_values, point_fields, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_dof, radial_values, radial_state, &
+        point_fields, &
         add_point_gradient, current_weight, current_iota, indefinite_factor_t, &
         indefinite_factor, indefinite_solve, sf_boundary_force_t, SF_OK, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, lambda_vector, add_lambda
@@ -404,7 +405,7 @@ contains
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
                 do r = map%first(ee), map%first(ee + 1) - 1
-                    call radial_values(map, r, map%y, a)
+                    call radial_state(map, r, a)
                     call point_fields(map, a, v)
                     call radial_values(map, r, dy, a)
                     call point_fields(map, a, dv, tangent=.true.)

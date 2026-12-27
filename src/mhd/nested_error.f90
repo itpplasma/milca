@@ -20,8 +20,6 @@ module milca_nested_error
     public :: nested_band_t, nested_error_band, nested_distance, nested_quantities
 
     real(dp), parameter :: pi = acos(-1.0_dp)
-    !> Relative gradient at which the surfaces are settled with a free angle.
-    real(dp), parameter :: loose = 1e-8_dp
     !> Distances below this part of the minor radius are rounding.
     real(dp), parameter :: rounding = 1e-9_dp
     character(20), parameter, public :: band_name(6) = [character(20) :: 'magnetic_energy', &
@@ -149,17 +147,14 @@ contains
         message = ''
         near = options
         near%continuation = .false.; near%mpol_start = 0
-        ! with the spline lambda the last steps mostly move the angle within the surfaces
-        if (.not. map%harmonic) near%tolerance = max(near%tolerance, loose)
         if (present(tangent)) then
             if (tangent) then
                 call nested_flux_surface(map, coils, near, report, status, message, r, z, left)
                 return
             end if
         end if
-        ! the Newton steps need an isolated state, hence the harmonic lambda. A free edge moves too far:
-        ! from 6 to 4 harmonics of a quasi-axisymmetric plasma a step lowers the gradient by 1 %
-        if (map%harmonic .and. .not. present(coils)) then
+        ! a free edge moves too far: from 6 to 4 harmonics of a quasi-axisymmetric plasma a step lowers the gradient by 1 %
+        if (.not. present(coils)) then
             start = map
             call newton(map, near, gradient, status, saddle)
             if (status == SF_OK) return

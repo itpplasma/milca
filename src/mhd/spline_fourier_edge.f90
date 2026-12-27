@@ -123,6 +123,8 @@ contains
             do k = 1, map%nmode
                 if (field(i) == SF_LAMBDA .and. map%harmonic) then
                     a = state%y(map%nregion, k, SF_LAMBDA)
+                    if (.not. changed .and. allocated(map%reference)) &
+                        a = a + dot_product(psi(:, 0, map%m(k)), map%reference(e:e + map%degree, k))
                 else
                     a = dot_product(psi(:, radial(i), map%m(k)), &
                         state%y(e:e + map%degree, k, field(i)))

@@ -104,14 +104,18 @@ $\delta X=-(H_{XX}-H_{X\lambda}H_{\lambda\lambda}^{-1}H_{\lambda X})^{-1}g_X$, t
 
 $$X'=X\circ\psi,\qquad \lambda'=\lambda\circ\psi+\eta,\qquad \psi=(\rho,\theta+\eta,\varphi) \tag{16}$$
 
-leaves (1) unchanged. The truncation of (3) breaks it only at the truncation
+leaves (1) unchanged: `gen/gen_spline_fourier_map.f90` proves $\delta w=\partial_\theta(\eta w)$. The truncation of (3) breaks it only at the truncation
 level, so the spline-$\lambda$ energy has a flat valley: Hessian eigenvalues
-near zero, with eigenvectors almost entirely in $\lambda$. The harmonic
-$\lambda$ removes the $\eta$ freedom:
+near zero, with eigenvectors almost entirely in $\lambda$. A harmonic
+$\lambda$ on top of a held reference $\lambda_0$ removes the $\eta$ freedom:
 
-$$\lambda=\sum_k \rho^{m_k}l_k\sin(m_k\theta-n_kN\varphi), \tag{17}$$
+$$\lambda=\lambda_0(\rho,\theta,\varphi)+\sum_k \rho^{m_k}l_k\sin(m_k\theta-n_kN\varphi), \tag{17}$$
 
-regular by (4). $l$ couples to every slot, so the Hessian is a band block $A$
+regular by (4). By (16) a small $\eta$ changes $\lambda$ by $(1+\lambda_\theta)\eta$. If this stays in the space (17),
+
+$$(1+\lambda_\theta)\,\eta=\sum_k\rho^{m_k}\delta l_k\sin(m_k\theta-n_kN\varphi),\qquad \eta(1,\cdot)=0\ \Rightarrow\ \delta l_k=0\ \Rightarrow\ \eta=0, \tag{17a}$$
+
+because $1+\lambda_\theta>0$. No relabelling is left, whatever $\lambda_0$ is. $\lambda_0=0$ is the default. $l$ couples to every slot, so the Hessian is a band block $A$
 (R, Z) with a border $B$ and corner $C$:
 
 $$S=C-B^TA^{-1}B,\qquad S\,\delta l=-B^TA^{-1}(-g_X),\qquad \delta X=-A^{-1}(g_X+B\,\delta l), \tag{18}$$
@@ -139,9 +143,26 @@ $$[\![p+B^2/2\mu_0]\!]=0,\qquad K=n\times[\![B]\!]/\mu_0. \tag{18c}$$
 
 Input `sheet_s`, `sheet_iota`, `sheet_pressure`, results and tests in [current sheets](current-sheet-equilibrium.md#interfaces-in-the-map).
 
-**Curved valley.** The relabelling (16) composes the map with $\psi$, so it is nonlinear in the coefficients and its valley is curved there. The quadratic model holds only in a small region along the valley, and negative curvature does not limit the step: an exact trust-region step (Moré–Sorensen on the band Hessian) ends almost every step on the boundary. In the spline-$\lambda$ space Newton therefore needs tens to hundreds of steps.
+**Curved valley.** The relabelling (16) composes the map with $\psi$, so it is nonlinear in the coefficients and its valley is curved there. With a free spline $\lambda$ the physics settles within about ten Newton steps, and up to 200 more move the angle at the level of the truncation. On many elements the angle lines then bunch until the map folds.
 
-**Floor of the harmonic $\lambda$.** Its space lacks the radial freedom of $\lambda$, so its minimum lies above the spline-$\lambda$ one. The difference falls with radial resolution. In an up-down asymmetric tokamak (triangularity 0.45 above, 0 below) $\theta$ then turns against the magnetic angle by 0.07 rad within the outer fifth of the radius. The mean force error at $s=0.5$ falls from 9e-3 of the largest pressure gradient with 16 elements to 2e-5 with 48. `lambda_form = 'harmonic'` is the default, `'spline'` is GVEC's space.
+<a id="reference-angle"></a>
+**Reference angle.** $\lambda_0$ selects the angle, and the truncated $R$, $Z$ represent some angles better than others. `angle_elements` $=n$ takes $\lambda_0$ and the start from a solve with the free spline $\lambda$ on $n$ elements, where the energy itself selects the angle. The solve on `radial_elements` then has no freedom in the angle and converges quadratically. $W$ is an upper bound of the true minimum up to quadrature, so the lower value is the better one:
+
+| Relative excess of $W$, 16 elements | Modes | $\lambda_0=0$ | $n=2$ | 4 | 8 |
+|---|---|---|---|---|---|
+| tokamak, elongation 2.4 | (12, 0) | 5.9e-6 | 1.6e-6 | 2.5e-7 | 6.4e-8 |
+| W7-X | (8, 6) | 5.2e-7 | 4.4e-7 | 2.4e-7 | 1.4e-7 |
+| bean | (8, 6) | 5.5e-7 | 4.1e-7 | 5.1e-7 | 0 |
+
+Against the lowest $W$ found: 48 elements for the tokamak, (12, 10) modes for W7-X, $n=8$ for the bean.
+
+- In mild shapes (rotating ellipse, circular tokamak) it gains nothing, so it is off by default. A [displaced core](../benchmarks/helical-core/README.md) is not resolved with $\lambda_0=0$ and needs $n=12$.
+- Many elements also give $\lambda_0$ the roughness of the truncation, which a coarser or differently placed mesh cannot follow. In a tokamak with three sheets, two or three elements in the regions between them, $n=9$ raises $W$ by 9e-7 and makes stable directions unstable, $n=2$ gives the lowest $W$ in a third of the time.
+- With `angle_elements` $=$ `radial_elements` the state is the free minimum, which agrees with GVEC to $10^{-10}$ in $W$ on seven public decks.
+- The coarse solve needs the full `tolerance`. At a relative gradient of 1e-4 it leaves $\lambda_0$ rough, and the force error of the rotating ellipse is 1.7 instead of 0.02.
+- With sheets the coarse solve ignores them, so $\lambda_0$ is smooth and only the harmonic part jumps.
+- Freeing $\lambda$ on the solved map of the displaced core lowers $W$ by 1e-8 of it.
+- Worse choices of $\lambda_0$: its free minimum at fixed $R$, $Z$, repeated, creeps along the valley. The relabelling of least $\int|\nabla X|^2$ costs more energy at (8, 4) modes than the displacement of the core gains. A Dirichlet term on $\lambda$ in the coarse solve raises the force error.
 
 **Newton.** $(H+\delta\,\mathrm{diag}H_{XX})d=-g$, $\delta$ raised on a failed
 Cholesky or a rejected ratio test with the predicted decrease
@@ -277,9 +298,8 @@ halving in the norm of the energy. The assumption that q holds beyond \(u_2\) is
   distances do not shrink, it becomes \(u_1\) and then \(u_0\), and its own distance to \(u_2\) adds to the band.
 - With a fixed edge each state starts from its neighbour by Newton steps with the exact Hessian. Where they fail or end
   at a saddle point, the solver of the given state takes over. That solver is used from the start with a free edge, which moves too far for
-  Newton steps, and with `lambda_form = 'spline'`, whose states are not isolated in the angle. Fewer harmonics move the slice angle of a free
-  edge, and the interior moves with it by \(\rho^m\) in every harmonic, or the map folds. With the spline lambda a relative gradient of
-  1e-8 suffices, because the last steps move the angle within the surfaces.
+  Newton steps, Fewer harmonics move the slice angle of a free
+  edge, and the interior moves with it by \(\rho^m\) in every harmonic, or the map folds.
 - A result \(f\) derived from the equilibrium, such as a growth rate, has the band
   \(\lvert f(u_1)-f(u_2)\rvert\,q/(1-q)\) around \(f(u_2)\). `nested_equilibrium` writes the neighbour and the factor next to `wout_file`.
 - `direction = 'direct'` takes the same rule from two coarser solves. With a fixed edge its chart keeps the harmonics of the edge and only the

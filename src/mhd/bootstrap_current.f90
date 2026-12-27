@@ -13,7 +13,7 @@ module milca_bootstrap_current
     use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
     use milca_neutral_beam_leaves, only: bootstrap_l31
     use milca_spline_fourier_leaves, only: sf_point_field
-    use milca_spline_fourier_map, only: sf_map_t, radial_values, point_fields
+    use milca_spline_fourier_map, only: sf_map_t, radial_state, point_fields
     implicit none
     private
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
@@ -85,7 +85,7 @@ contains
             b(map%ntheta, map%nphi), jac(map%ntheta, map%nphi))
         !$omp parallel do default(shared) private(a, v, b, jac, f, i, j)
         do r = 1, map%nrad
-            call radial_values(map, r, map%y, a)
+            call radial_state(map, r, a)
             call point_fields(map, a, v)
             associate (o => surfaces(r))
                 o%s = map%rho(r)**2
