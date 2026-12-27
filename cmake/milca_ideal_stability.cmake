@@ -619,6 +619,27 @@ add_test(NAME current_diffusion_bootstrap COMMAND sh ${CMAKE_SOURCE_DIR}/test/ch
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/current-diffusion)
 set_tests_properties(current_diffusion_bootstrap PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;equilibrium"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+# Steady profiles of the temperatures and the density (docs/profile-transport.md).
+add_executable(profile_transport app/profile_transport.f90)
+target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
+add_executable(test_profile_transport test/test_profile_transport.f90
+    src/generated/milca_fusion_reactivity_leaves.f90)
+target_link_libraries(test_profile_transport PRIVATE milca_ideal_flux_charts)
+foreach(case parabola threshold neoclassical exchange sources balance derivatives order
+        geometry kinetic)
+    add_test(NAME profile_transport_${case} COMMAND test_profile_transport ${case})
+    set_tests_properties(profile_transport_${case} PROPERTIES TIMEOUT 60)
+    milca_test_labels(profile_transport_${case} fast CLASSES mhd TARGETS test_profile_transport)
+endforeach()
+add_executable(test_profile_transport_kinetic test/test_profile_transport_kinetic.f90)
+target_link_libraries(test_profile_transport_kinetic PRIVATE milca)
+foreach(case tokamak stellarator)
+    add_test(NAME profile_transport_kinetic_${case} COMMAND test_profile_transport_kinetic ${case})
+    set_tests_properties(profile_transport_kinetic_${case} PROPERTIES TIMEOUT 120 PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(profile_transport_kinetic_${case} fast CLASSES mhd
+        TARGETS test_profile_transport_kinetic)
+endforeach()
 add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
 target_link_libraries(test_bootstrap_current PRIVATE milca_ideal_flux_charts)
 foreach(case formula average chart label extremum current)

@@ -94,6 +94,7 @@ Overview with programs, comparisons and open problems:
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
+- [Steady profiles of temperature and density](profile-transport.md)
 
 ## Nonlinear MHD, walls and vacuum response
 

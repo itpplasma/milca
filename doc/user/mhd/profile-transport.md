@@ -1,0 +1,33 @@
+title: Temperature and density profiles
+---
+
+`profile_transport` computes the steady profiles of electron and ion temperature, and optionally density, that balance
+heating, fusion, radiation and transport in a tokamak or stellarator. It prints the errors from the grid, from the inputs and from
+the published ranges of the transport coefficients separately
+([equations and tests](https://github.com/itpplasma/milca/blob/main/docs/profile-transport.md)).
+
+```sh
+profile_transport iter.nml
+```
+
+The input ([tokamak](https://github.com/itpplasma/milca/blob/main/examples/profile-transport/iter.nml),
+[stellarator](https://github.com/itpplasma/milca/blob/main/examples/profile-transport/stellaris.nml)) is a namelist `&profiles` in SI units, temperatures
+in eV. `rho` is the square root of the normalized toroidal flux.
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `equilibrium` | VMEC file | |
+| `major`, `minor`, `elongation`, `field`, `iota` | similar ellipses instead, `iota` as coefficients of powers of `rho**2` | |
+| `table` | file with `rho`, dV/drho, the average of \(\lvert\nabla\rho\rvert^2\), minor radius, q, density, heating of electrons and ions, radiation, particle source, instead | |
+| `edge`, `cells` | outermost `rho`, even number of cells | 1, 100 |
+| `density` | coefficients of powers of `rho**2` | |
+| `solve_density`, `particles`, `width_n` | solve for the density with a source in 1/s. `model%pinch` is \(-RV/D\) | false |
+| `power_e`, `power_i`, `width_e`, `width_i` | heating in W, Gaussian in `rho` | 0, 0, 0.4, 0.4 |
+| `edge_te`, `edge_ti` | temperatures at `edge` | 100 |
+| `centre` | central temperature at the start, selects the burning or the cold state | 5000 |
+| `model%zeff`, `model%fuel` | effective charge, 1 for deuterium and tritium | 1, 0 |
+| `model%ripple` | effective ripple to the power 3/2, from `wells_eps_eff` | 0 |
+| `spread_input` | relative errors of the 17 inputs | see the program |
+
+The turbulence coefficients come from tokamaks. In a stellarator with electron heating use the values of the stellarator example, which follow
+measurements in Wendelstein 7-X.

@@ -92,7 +92,7 @@
     source = 'gyrobohm_diffusivity', 'safety_factor', 'temperature_gradient', 'itg_threshold', exponent = 1, 1.5, 4.3, -3.3,
     coefficient = 0, formula = 'chi = chi_s q^1.5 chi_gB (R/L_T - (R/L_T)_c) for R/L_T above the threshold, chi_s from 0.1 to 5',
     link = 'causal', evidence = 'empirical', accuracy = 'D', configuration = 'both',
-    valid = 'local exponents at R/L_T = 1.3 times the threshold', model = 'RPT', codes = 'ASTRA',
+    valid = 'local exponents at R/L_T = 1.3 times the threshold', model = 'RPT', milca = 'profile_transport', codes = 'ASTRA, TORAX',
     limit = 'inputs: distance to the threshold is smaller than the error of the gradient',
     contradiction = 'chi_s differs by more than 10 between discharges with and without rotation', shared = 'gradient_length' /
 &claim supports = 'chi_critical_gradient', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F',
@@ -102,6 +102,16 @@
 &claim supports = 'chi_critical_gradient', stance = 'limits', reference = '10.1103/physrevlett.102.175002', read = 'A',
     kind = 'experiment', devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
     deviation = 0, text = 'rotation raises R/L_Ti mainly by a lower stiffness and not by the threshold' /
+&claim supports = 'chi_critical_gradient', stance = 'supports', reference = '10.1088/0029-5515/48/12/125001', read = 'A',
+    kind = 'database', devices = 'ASDEX Upgrade, DIII-D, JET, JT-60U, TFTR', points = 7, design = 'observation', errors = 'none',
+    test = 'holdout', independent = T, deviation = 1.25,
+    text = 'electron temperature at rho 0.4 within 25 % at given temperature at rho 0.8, ion temperature within a factor 1.8' /
+&claim supports = 'chi_critical_gradient', stance = 'limits', reference = '10.1088/0029-5515/54/2/023008', read = 'F',
+    kind = 'experiment', devices = 'JET', points = 58, design = 'intervention', errors = 'none', test = 'holdout', independent = T,
+    deviation = 0.9, text = 'gradient at the measured flux within 20 % at rho 0.64. At rho 0.33 40 % too large at low rotation and 27 % too small at high rotation' /
+&claim supports = 'chi_critical_gradient', stance = 'limits', reference = '10.1088/1741-4326/ac1653', read = 'F',
+    kind = 'experiment', devices = 'W7-X', points = 3, design = 'intervention', errors = 'statistical', test = 'holdout',
+    independent = T, deviation = 1.8, text = 'coefficients of tokamaks give about half of the central temperatures of W7-X' /
 &relation name = 'chi_from_time', target = 'heat_diffusivity', label = 'effective diffusivity from the confinement time',
     kind = 'power', source = 'minor_radius', 'confinement_time', exponent = 2, -1, coefficient = 0.1875, dimensional = T,
     link = 'definition', evidence = 'derived', accuracy = 'D', configuration = 'both',
@@ -1312,6 +1322,10 @@
 &reference doi = '10.1088/1361-6587/aaeb74', short = 'Langenberg 2018',
     title = 'Impurity transport studies at Wendelstein 7-X by means of x-ray imaging spectrometer measurements' /
 &reference doi = '10.1088/0741-3335/49/12B/S01', short = 'Wagner 2007', title = 'A quarter-century of H-mode studies' /
+&reference doi = '10.1088/0029-5515/54/2/023008', short = 'Citrin 2014',
+    title = 'Ion temperature profile stiffness: non-linear gyrokinetic simulations and comparison with experiment' /
+&reference doi = '10.1088/0029-5515/48/12/125001', short = 'Roach 2008',
+    title = 'The 2008 Public Release of the International Multi-tokamak Confinement Profile Database' /
 &reference doi = '10.1088/1741-4326/ad6f26', short = 'Fajardo 2024',
     title = 'Integrated modelling of tungsten accumulation control with wave heating: validation in ASDEX Upgrade and predictions for ITER' /
 &reference doi = 'https://www-pub.iaea.org/MTCD/publications/PDF/csp_019c/pdf/ov2_4.pdf', short = 'Wagner 2002', title = 'Major Results from Wendelstein 7-AS Stellarator' /
