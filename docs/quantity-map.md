@@ -1,0 +1,87 @@
+# Quantities, models, codes and evidence
+
+Which quantity depends on which, with what exponent, from which model and code, with what evidence and error. The program
+`plasma_chain` turns any selection of these relations, measurements and assumptions into expected values with error bands.
+
+## Five views of the same tables
+
+| View | Arrow or row | Page |
+|---|---|---|
+| model hierarchy | a model derived from another under an assumption | [graph of plasma models](https://itpplasma.github.io/milca/page/user/model-graph.html) |
+| quantities | a quantity that depends on another with an exponent | generated from [`knowledge/`](../knowledge/FORMAT.md), one page per topic |
+| codes | a code that solves a model and delivers a quantity | `plasma_tables codes` |
+| confidence | why a model is used, what limits it, which inputs are adjusted | `plasma_tables models`, [grades and sources](model-confidence.md) |
+| literature | a published result for or against a relation, and its quality | `plasma_tables literature` |
+
+## Chain
+
+Each quantity \(x_i\) has one origin: an input with its error, a relation \(f_i\), or the usual range of present and planned
+devices if nothing better is known. With logarithms and the error \(e_i\) of the relation or input,
+
+$$
+\ln x_i=\ln f_i(x_1,x_2,\dots)+e_i. \tag{1}
+$$
+
+Newton's method solves (1) including loops, such as fusion heating that raises the temperature. Samples of \(e\) give samples
+of \(x\), whose median and 68 % band are printed. Large errors need no linearisation.
+
+**Measurements** \(y_k\) with error \(\sigma_k\) weight each sample with its likelihood (Bayes' rule),
+
+$$
+w\propto\exp\Big[-\sum_k\frac{(\ln x_k-\ln y_k)^2}{2\sigma_k^2}\Big]. \tag{2}
+$$
+
+They correct every quantity that shares errors with the measured one. The program prints how many samples carry the result.
+For a device that does not exist it refuses measurements and names the test on existing devices instead.
+
+**Extrapolation.** Relations carry the range in which they were tested. At a distance of \(d\) half widths outside of this range,
+in logarithms, the error grows to \((1+d)\) times its value inside. This rule is an assumption.
+
+**Common causes.** Errors of relations with the same cause, such as two torques from one uncertain field, share half of their
+variance. This share is an assumption too.
+
+**Accuracy.** Class A to E stands for a standard deviation of 1 %, 5 %, 20 %, a factor of 2 and of 10. Relations with unknown error
+count as E and are named in the output.
+
+## Causes and correlations
+
+Prediction for a discharge like those in a database needs a correlation. The design of a device changes some inputs alone and needs
+causes. Every relation is therefore marked:
+
+| Mark | Meaning | Example |
+|---|---|---|
+| definition | true by its meaning | \(\beta=2\mu_0p/B^2\) |
+| constraint | holds without a direction, what is controlled decides | force balance |
+| causal | changing the source changes the target | torque of a field perturbation |
+| correlation | seen together, the cause may be a third quantity or the selection of the data | density and current in confinement databases |
+
+Beams that give heat and momentum, or the selection of successful discharges, create correlations without a cause. A scan that
+changes one actuator alone separates them, and such scans are marked `intervention` in the literature table.
+
+## Quality of evidence
+
+| Strongest to weakest | |
+|---|---|
+| prediction of data left out, or of another device, with full error bars | independent test |
+| Bayesian comparison of models | depends on the assumed prior ranges |
+| \(\chi^2\) with full error bars | tests one model |
+| significance | with thousands of points nearly every effect is significant, also a small or wrong one |
+| agreement in a plot without error bars | trend |
+| agreement after inputs were adjusted | fit, no test |
+
+Results that use the same data count once. Failures are published less often than successes.
+
+## Use
+
+```
+plasma_chain examples/plasma-chain/CASE.nml
+```
+
+| Group in the input | Content |
+|---|---|
+| `case` | title, `configuration` (tokamak or stellarator), `exists`, `targets` |
+| `given_value` | name, `value` with relative `error`, or `lower` and `upper` for four standard deviations, `basis` = design, measured or assumed |
+| `choose` | a relation instead of the default one |
+
+The output holds the values with bands, the weak points, the largest sources of error with the step that reduces them, and the graph of
+the chain. Computed errors of a finished calculation replace the classes as `given_value`.

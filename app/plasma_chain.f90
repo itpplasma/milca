@@ -100,7 +100,7 @@ contains
             if (x >= 100) write (buffer, '(i0)') nint(x)
             if (buffer(1:1) == '.') buffer = '0'//buffer
         else
-            write (buffer, '(es8.1)') x
+            write (buffer, '(es9.2)') x
         end if
         text = trim(adjustl(buffer))
     end function number
@@ -177,8 +177,8 @@ contains
                     //': no relation or input, only the usual range.'
                 if (n%kind /= NODE_RELATION) cycle
                 associate (r => tables%relation(n%relation))
-                    if (n%excess > 0) print '(a, f0.1, a)', '- '//trim(r%label) &
-                        //': used ', n%excess, ' half widths outside of its tested range, error enlarged.'
+                    if (n%excess > 0) print '(a)', '- '//trim(r%label) &
+                        //': used '//number(n%excess)//' half widths outside of its tested range, error enlarged.'
                     if (n%unknown) print '(a)', '- '//trim(r%label) &
                         //': error unknown, a factor of 10 assumed.'
                     if (r%link == 'correlation') print '(a)', '- '//trim(r%label) &

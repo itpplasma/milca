@@ -376,7 +376,8 @@ contains
         type(named_t), parameter :: known(*) = [named_t('m', 1.0_dp, [1, 0, 0, 0]), &
             named_t('kg', 1.0_dp, [0, 1, 0, 0]), named_t('s', 1.0_dp, [0, 0, 1, 0]), &
             named_t('A', 1.0_dp, ampere), named_t('N', 1.0_dp, [1, 1, -2, 0]), &
-            named_t('J', 1.0_dp, joule), named_t('W', 1.0_dp, watt), &
+            named_t('MN', 1e6_dp, [1, 1, -2, 0]), named_t('J', 1.0_dp, joule), &
+            named_t('W', 1.0_dp, watt), &
             named_t('Pa', 1.0_dp, [-1, 1, -2, 0]), named_t('C', 1.0_dp, [0, 0, 1, 1]), &
             named_t('V', 1.0_dp, volt), named_t('T', 1.0_dp, [0, 1, -2, -1]), &
             named_t('Wb', 1.0_dp, [2, 1, -2, -1]), named_t('F', 1.0_dp, [-2, -1, 4, 2]), &
