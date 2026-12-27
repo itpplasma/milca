@@ -399,8 +399,10 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_debye_sphere_leaves.f90 src/continuum/debye_sphere_reference.f90
     src/generated/milca_slab_oscillation_leaves.f90 src/continuum/slab_oscillation.f90
     src/generated/milca_shielding_dynamics_leaves.f90 src/continuum/shielding_dynamics.f90
-    src/generated/milca_homma_leaves.f90 src/continuum/rosenbluth_reference.f90
-    src/generated/milca_beliaev_budker_leaves.f90 src/continuum/beliaev_budker.f90)
+    src/generated/milca_homma_leaves.f90 src/continuum/rosenbluth_reference.f90)
+# Relativistic collision operator, shared by the continuum and the MHD layer.
+target_sources(milca_core PRIVATE src/generated/milca_beliaev_budker_leaves.f90
+    src/core/beliaev_budker.f90)
 set_source_files_properties(
     src/generated/milca_species_leaves.f90 src/generated/milca_coulomb_leaves.f90
     src/generated/milca_ocp_leaves.f90
@@ -745,6 +747,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
+    src/mhd/runaway_kinetics.f90
     src/mhd/current_quench.f90
     src/generated/milca_vertical_stability_leaves.f90
     src/mhd/vertical_stability.f90
