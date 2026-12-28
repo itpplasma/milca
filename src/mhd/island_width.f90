@@ -46,6 +46,9 @@ module milca_island_width
         real(dp) :: bootstrap = 0, curvature = 0
         !> Width below which heat conduction across the surfaces restores the pressure gradient
         real(dp) :: critical = 0
+        !> D_I of Mercier, set in an ideally unstable plasma, which has no widths. Interchange
+        !! modes at the resonance are unstable for positive values
+        real(dp) :: interchange = 0
         !> The strip is narrower than the shell or the island reaches the next resonance, the axis
         !! or the edge
         logical :: narrow = .false., overlapping = .false.
@@ -70,7 +73,7 @@ contains
         !! of the bootstrap current at rho = 0, 1/k, ..., 1. conduction: perpendicular over parallel
         !! heat diffusivity, 0 if absent. drives: share of the bootstrap current that the islands
         !! lose, from drift kinetics, in the order of islands, instead of the effect of conduction
-        !! on it. Without widths the latter.
+        !! on it. Without widths the latter. ISLAND_IDEAL_UNSTABLE: resonances without widths.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), angles(2), cells
         real(dp), intent(in) :: mu, shell
@@ -121,6 +124,7 @@ contains
         ! Negative directions that remain at shielded resonances
         if (below /= negative) then
             status = merge(ISLAND_IDEAL_UNSTABLE, ISLAND_FAILED, below > negative)
+            if (status == ISLAND_IDEAL_UNSTABLE) call find_interchanges()
             return
         end if
         deallocate (islands); allocate (islands(size(list)))
@@ -137,6 +141,21 @@ contains
             end if
             if (status /= 0) return
         end do
+    contains
+        subroutine find_interchanges()
+            ! Resonances with their D_I instead of widths
+            type(mercier_t) :: here
+            integer :: i, info
+            deallocate (islands); allocate (islands(size(list)))
+            do i = 1, size(islands)
+                islands(i)%m = m(list(i)%harmonic); islands(i)%n = n(list(i)%harmonic)
+                islands(i)%rho = list(i)%rho
+                call flux_mercier(equilibrium, list(i)%rho, nfp, angles(1), angles(2), mu, here, &
+                    info)
+                if (info == 0 .and. here%d_shear > 0) &
+                    islands(i)%interchange = -here%total/(4*here%d_shear)
+            end do
+        end subroutine find_interchanges
     end subroutine saturated_islands
 
     pure real(dp) function island_drive_at(self, width, bound) result(share)
