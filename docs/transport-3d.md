@@ -12,8 +12,10 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | density, parallel flow of one ion species | done, `milca_flow_3d`, run for a tokamak in 2D and a flux tube in 3D |
 | potential, E x B, magnetic drifts | done, `milca_flow_3d`, both run for a tokamak in 2D |
 | charge states of a trace impurity | done, `milca_charge_states_3d` |
+| atoms from recycling, hydrogen and impurity radiation in the same matrix | done, `milca_atoms_3d`, checked in a slab and on a line |
+| atoms together with drifts, in a stellarator, against the measurement of TCV | open |
 | neoclassical ions inside \(\rho=1\) of an axisymmetric field, heat conduction of a stellarator | done, `milca_core_closure` |
-| impurity that changes the plasma, neoclassical particle flux of a stellarator | open |
+| friction of an impurity on the plasma, neoclassical particle flux of a stellarator | open |
 
 ## Four approaches with one mesh
 
@@ -177,6 +179,40 @@ falls over a cell, down to \(-10^{-3}\) of the maximum in the test and not in th
 lines \(w_k=0\), because an error of the interpolated \(T_i\) enters with \(\beta_k\approx2.1k^2\) for carbon. All charges of a node are solved together. \(I\), \(\alpha\) and the
 radiation come from ADF11 files.
 
+## Atoms and radiation
+
+Charge exchange gives the atoms the temperature \(T_i\) and the flow of the ions. Their density \(N\) is one more unknown per node, \(\ln N\). With the rate
+coefficients \(I\) of ionisation, \(\alpha\) of recombination and \(X\) of charge exchange
+
+$$\nabla\cdot\boldsymbol\Gamma=\alpha n^2-InN,\qquad \boldsymbol\Gamma=\ell\Big(\frac{X}{X+I}Nu\mathbf b-\frac{\nabla(NT_i)}{m_in(X+I)}\Big),\qquad
+\ell=\Big[1+\Big(\frac{\Gamma_0}{\alpha_NN\sqrt{T_i/2\pi m_i}}\Big)^2\Big]^{-1/2}, \tag{20}$$
+
+with \(\Gamma_0\) the flux for \(\ell=1\) and \(\alpha_N=0.7\), chosen by the slab below and not by experiments. \(\ell\) holds for each direction of the mesh and contains
+the gradient of \(T_i\) in the same way. The atoms carry \(m_iu\) and \(\frac52T_i\) and conduct heat and momentum with the same mean free path. (2) and (3)
+hold for ions and atoms together, so that no exchange between them appears. \(p_i\) of the force contains \(NT_i\).
+
+| Loss of the electrons per volume | Data |
+|---|---|
+| \(13.6\,\mathrm{eV}\,(InN-\alpha n^2)\) | ADF11 `scd`, `acd` |
+| light of the atoms \(P_{LT}nN\) | `plt` |
+| recombination light and bremsstrahlung \(P_{RB}n^2\) | `prb` |
+| impurity \(c\,n^2L(T_e)\) with a given share \(c\) (`radiator`, `radiator_share`) or that of the charge states (18) (`impurity_radiates`) | [cooling rates](edge-impurities.md) |
+
+The wall returns the share `recycling` of the ions as atoms at rest with `release_ev`. Atoms that meet the wall beside a cell leave momentum and energy there, the share
+`pump` stays. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value.
+
+A held \(\ell\) gives steps that converge from any guess, its derivative the last digits. The density at the far end of a leg is taken node by node with positive
+weights. With the mean of the logarithms an empty node loses the atoms of its neighbours and the iteration diverges.
+
+Depth of the atoms in a slab of 5·10¹⁹ m⁻³ against [particles](wall-loads.md) with the same rates:
+
+| \(T\) | 2 eV | 10 eV | 20 eV | 100 eV |
+|---|---|---|---|---|
+| fluid over particles, \(\alpha_N=0.7\) | 1.01 | 0.93 | 1.02 | 1.13 |
+| without limit | 1.01 | 1.42 | 1.55 | 1.81 |
+
+`atom_files` takes the ADF11 files of ionisation, recombination, lines, continuum and charge exchange in this order.
+
 ## Radius and one dimension
 
 $$-\nabla\cdot(\mathbf bD_\parallel\nabla_\parallel u+D_\perp\nabla_\perp u)=\begin{cases}1&\text{closed lines}\\0&\text{open lines}\end{cases},\qquad
@@ -220,10 +256,26 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
+| particles and energy of ions, electrons and atoms, uniform flow | \(10^{-15}\), \(10^{-14}\) |
+| Jacobian with atoms | \(5\cdot10^{-9}\) |
+| atoms between plates, exact solution, 15 and 45 planes | 10.3 % and 1.1 % |
+| line of 10 m with recycling and 2 % impurity against the [line model](divertor-detachment.md) | table below |
 | neoclassical ions on a circular surface, \(r/R=0.01\) | \(q\), \(G+\iota I\) \(10^{-5}\), trapped fraction 0.03 % from \(1.46\sqrt\epsilon\), \(\chi_i\) 0.9 % below the banana limit |
 | ripple in a circular torus, 0.6 and 1.1 m²/s of ripple next to 1 m²/s, against the profile solver | mean \(T_e\) 0.5 %, \(T_i\) 0.3 % |
 | 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
 | the same field with a larger island and an absorbing wall | density of [particles](wall-loads.md#fluid-particles-through-an-island) with the same coefficients |
+
+Line with 50 MW/m², 99 % recycling, a radiator \(L=1.2\cdot10^{-34}\,T_e\) W m³ and rounded rates of hydrogen, 45 cells, 3 s. The line model
+replaces the atoms by a fit of the losses in front of the target:
+
+| density upstream, 10¹⁹ m⁻³ | 3 | 5 | 8 |
+|---|---|---|---|
+| \(T_u\) here, line model | 47.3, 48.5 eV | 45.9, 46.6 eV | 45.0, 45.9 eV |
+| \(T_t\) | 23.0, 26.1 eV | 6.3, 6.9 eV | 1.5, 1.2 eV |
+| power on the target | 0.88, 0.83 | 0.60, 0.58 | 0.16, 0.14 |
+| pressure at the target over upstream | 1.05 | 1.03 | 0.40 |
+
+The line ends at a plane of symmetry. Between two equal targets one end detaches alone: 40 and 14 eV at 3·10¹⁹ m⁻³.
 
 Numerical transport across the field, \(T=1.1-r^2\) on circular surfaces with 8 steps around the torus, largest error of \(T\):
 
@@ -254,7 +306,8 @@ G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds ro
 | `_profiles.csv` | mean on the surface, spread on it, error from \(\chi\), one-dimensional result |
 | `_strips.csv`, `_loads.csv` | heat load of the targets, mean and largest value around the torus, value per triangle |
 | `_nodes.csv` | solution on the nodes of one field period |
-| `_summary.csv` | stored energy, confinement time, axis, power per surface, balance |
+| `_summary.csv` | stored energy, confinement time, axis, power per surface, balance, radiation, ionisation |
+| `_atoms.csv` | density of the atoms against `atom_markers` particles in the same plasma |
 
 The power of a leg reaches the wall along \(5\times5\) lines through the cell of its node, so that the loads add up to the power that leaves the plasma. They resolve the size of a cell, not more.
 
@@ -334,6 +387,8 @@ Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rat
 | the same with \(d_k\) on \(2\times2\) nodes | 3.5 ms | 5.8 ms | | 10.2 ms |
 | inner target, outer target, vessel, side | 0.18, 0.26, 0.04, 0.52 | 0.19, 0.33, 0.03, 0.45 | 0.17, 0.38, 0.01, 0.45 | 0.18, 0.40, 0.01, 0.41 |
 | radiation at \(10^{20}\) s⁻¹ | 17.2 kW | 16.7 kW | 16.5 kW | 16.3 kW |
+
+With `impurity_radiates` the plasma on 44 × 72 nodes takes up the 17.2 kW in three rounds, which change it by 1.1 % and then by less than \(10^{-4}\).
 
 The content changes by 3 % between the last two grids. With \(d_k\) on the positive weights the numerical diffusivity \(d_kh^2/(8s^2)\) exceeded \(D\) and mixed the
 closed lines next to the separatrix with the open ones.
@@ -460,8 +515,8 @@ inner target follows the measured order:
 - Classical parallel transport needs a mean free path shorter than the line. \(L_c\) reproduces the kinetic heat flux of the electrons within 40 %. For ions \(L_c\), and for both \(\alpha_a\), are not tested against kinetics.
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
-- An impurity is a trace. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
-- Recycling enters as the given particle source, not from the flux on the targets.
+- An impurity takes energy but no particles and momentum from the plasma. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
+- Atoms are a fluid. Behind a mean free path longer than the plasma is wide \(\ell\) sets their flux. At walls that keep every atom the fluid ionises 0.76 of the share of kinetic atoms. Molecules are missing.
 
 ## Sources
 
@@ -471,4 +526,5 @@ inner target follows the measured order:
 - D. Sharma, Y. Feng, F. Sardei, Nucl. Fusion 46, S127 (2006), [10.1088/0029-5515/46/4/S03](https://doi.org/10.1088/0029-5515/46/4/S03), Sec. 4 and Fig. 4.
 - R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
 - ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
+- ADAS, hydrogen `scd12_h`, `acd12_h`, `plt12_h`, `prb12_h`, `ccd96_h`, from the same source.
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.

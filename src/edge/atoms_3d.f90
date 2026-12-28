@@ -1,0 +1,462 @@
+!> Atoms of the fuel and radiation in the plasma of milca_flow_3d (docs/transport-3d.md).
+!>
+!> Charge exchange ties the atoms to the temperature and the flow of the ions, so they add
+!> one unknown per node, the logarithm of their density, to the same Newton matrix. The
+!> equations of the ions for energy and momentum become those of ions and atoms together.
+module milca_atoms_3d
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, &
+        sparse_solver_t, sparse_factor, sparse_solve, sparse_free, &
+        fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
+    use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
+    use milca_edge_cooling_rate, only: cooling_t, cooling_rate
+    use milca_edge_transport_leaves, only: atom_node, atom_cross, atom_leg, &
+        atom_side, atom_cross_limit, atom_leg_limit
+    use milca_field_aligned_mesh, only: fa_mesh_t
+    use milca_species, only: qe => elementary_charge_si
+    implicit none
+    private
+    public :: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, atoms_solve, &
+        radiation_terms, exchange_matrix, ln_rate
+
+    real(dp), parameter, public :: ionisation_ev = 13.598_dp
+
+    type :: atoms_t
+        !> Share of the ions into the wall that returns as atoms, share of the atoms that the
+        !> wall keeps when they meet it, and the energy of those that it releases [eV].
+        real(dp) :: recycling = 1, pump = 0, release = 3
+        !> Largest flux in units of that of a Maxwellian through a surface, n (T/(2 pi m))^(1/2).
+        real(dp) :: limit = 0.7_dp
+        !> Share of the limit in the derivatives (see approach) and the last change of the atoms.
+        real(dp) :: tangent = 1, change = 0
+        !> Share of the side faces of the cells next to the wall that is wall for the atoms.
+        real(dp) :: side = 1
+        !> Rate coefficients [m^3/s] of ionisation, recombination and charge exchange and
+        !> powers [W m^3] of lines and of recombination with bremsstrahlung, by temperature and
+        !> density. A process without data is absent.
+        type(atomic_data_t) :: ionisation, recombination, exchange, line, continuum
+    contains
+        procedure :: approach => atoms_approach
+    end type
+
+    !> Impurity of the density share(a) n at node a with the cooling rate of species.
+    type :: impurity_radiation_t
+        type(cooling_t) :: species
+        real(dp) :: ne_tau = 5e16_dp           !< [s/m^3]
+        real(dp), allocatable :: share(:)
+    end type
+
+    !> Entries of a sparse matrix.
+    type :: triplets_t
+        integer :: top = 0
+        integer, allocatable :: row(:), col(:)
+        real(dp), allocatable :: value(:)
+    contains
+        procedure :: add => triplets_add
+    end type
+contains
+
+    subroutine triplets_add(self, row, col, value)
+        class(triplets_t), intent(inout) :: self
+        integer, intent(in) :: row, col
+        real(dp), intent(in) :: value
+        if (.not. abs(value) > 0) return
+        if (.not. allocated(self%row)) allocate (self%row(1024), self%col(1024), self%value(1024))
+        if (self%top == size(self%row)) then
+            self%row = [self%row, self%row]; self%col = [self%col, self%col]
+            self%value = [self%value, self%value]
+        end if
+        self%top = self%top + 1
+        self%row(self%top) = row; self%col(self%top) = col; self%value(self%top) = value
+    end subroutine triplets_add
+
+    !> Derivatives for the next step after a change of ln n by change. Where the atoms fly over many
+    !> cells the limit switches with the sign of the gradient, and Newton converges from nearby
+    !> only. With a held limit the steps converge from any guess, but linearly. The derivative of
+    !> the limit comes in as far as the changes fall.
+    subroutine atoms_approach(self, change)
+        class(atoms_t), intent(inout) :: self
+        real(dp), intent(in) :: change
+        real(dp) :: left
+        left = (1 - self%tangent)*merge(0.5_dp, 2.0_dp, change < self%change)
+        if (left < 1e-3_dp) left = merge(0.0_dp, 0.1_dp, change < self%change)
+        self%tangent = merge(0.0_dp, 1 - min(left, 1.0_dp), change > 0.1_dp)
+        self%change = change
+    end subroutine atoms_approach
+
+    !> Logarithm of a rate at ln T and ln n and its derivatives. The tables end where the
+    !> values hardly matter.
+    subroutine ln_rate(data, ln_t, ln_n, f, df)
+        type(atomic_data_t), intent(in) :: data
+        real(dp), intent(in) :: ln_t, ln_n
+        real(dp), intent(out) :: f, df(2)
+        real(dp) :: t, n, x(2), value
+        integer :: status
+        f = -700; df = 0
+        if (data%form == 0) return
+        associate (p => data%provenance)
+            t = exp(ln_t); n = exp(ln_n)
+            x(1) = min(max(t, p%x_range(1)), p%x_range(2)); x(2) = n
+            if (data%second_dependent) x(2) = min(max(n, p%second_range(1)), p%second_range(2))
+        end associate
+        call atomic_eval(data, x(1), x(2), value, df(1), df(2), status)
+        if (status /= ATOMIC_OK) value = -1
+        f = log(value)
+        df = merge(df*x/value, 0.0_dp, .not. abs(x - [t, n]) > 0 .and. [.true., &
+            data%second_dependent])
+    end subroutine ln_rate
+
+    !> Adds to the outflow r(equation, node) of milca_flow_3d what atoms carry, gain and lose.
+    !> y holds ln Te, ln Ti, ln n, u in units of speed and in its last row the logarithm of
+    !> the density of the atoms. ions(1, l) is the flux [1/s] into the wall along leg l, the
+    !> rest its derivatives in the plasma of its node. unit are the units of the equations.
+    !> total: radiated power, ions made [1/s], atoms kept by the wall [1/s] and the power that
+    !> atoms bring to the wall less that of those released.
+    subroutine atoms_terms(m, gas, mass, speed, y, ions, unit, r, total, jac)
+        type(fa_mesh_t), intent(in) :: m
+        type(atoms_t), intent(in) :: gas
+        real(dp), intent(in) :: mass, speed, y(:, :), ions(:, :), unit(:)
+        real(dp), intent(inout) :: r(:, :)
+        type(triplets_t), intent(inout), optional :: jac
+        real(dp), intent(out) :: total(4)
+        real(dp), parameter :: one_way = 1/sqrt(8*atan(1.0_dp))
+        !> Logarithm of the diffusivity and share of the flow with derivatives in the unknowns
+        !> of the node.
+        real(dp) :: path(5, m%n), follow(5, m%n)
+        real(dp) :: lim, flux, u, heat
+        integer :: n, na, a, l, i
+        n = m%n; na = size(y, 1); total = 0
+        lim = gas%limit*one_way
+        call nodes()
+        do i = 1, m%nlinks
+            associate (at => merge(m%link(:, i), m%link(1, i), m%link(:, i) > 0))
+                if (at(2) /= at(1)) call cross(at(:2), m%c(1, i))
+                if (at(3) /= at(1)) call cross(at([1, 3]), m%c(3, i))
+            end associate
+        end do
+        do l = 1, m%nlegs
+            a = m%from(l)
+            if (m%tri(l) == 0) then
+                call leg()
+                cycle
+            end if
+            ! Ions return from the wall at rest.
+            flux = gas%recycling*ions(1, l); u = speed*y(4, a)
+            heat = qe*gas%release + mass*u**2/2
+            total(4) = total(4) - flux*qe*gas%release
+            r(na, a) = r(na, a) - flux*unit(na)
+            r(2, a) = r(2, a) - flux*heat
+            do i = 1, size(ions, 1) - 1
+                call put(na, a, i, a, -gas%recycling*ions(1 + i, l)*unit(na))
+                call put(2, a, i, a, -gas%recycling*ions(1 + i, l)*heat)
+            end do
+            call put(2, a, 4, a, -flux*mass*u*speed)
+        end do
+    contains
+        subroutine put(e1, a1, e2, a2, value)
+            integer, intent(in) :: e1, a1, e2, a2
+            real(dp), intent(in) :: value
+            if (present(jac)) call jac%add((e1 - 1)*n + a1, (e2 - 1)*n + a2, value)
+        end subroutine put
+
+        ! Ionisation, recombination, radiation and the wall beside the node.
+        subroutine nodes()
+            real(dp) :: k(5), dk(2, 5), f(9, 4), s(4, 3), d(5, 4), cost
+            integer :: b, e, j
+            integer, parameter :: of(5) = [2, 1, 1, 1, 1]    ! temperature of each rate
+            do b = 1, n
+                call ln_rate(gas%exchange, y(2, b), y(3, b), k(1), dk(:, 1))
+                call ln_rate(gas%ionisation, y(1, b), y(3, b), k(2), dk(:, 2))
+                call ln_rate(gas%recombination, y(1, b), y(3, b), k(3), dk(:, 3))
+                call ln_rate(gas%line, y(1, b), y(3, b), k(4), dk(:, 4))
+                call ln_rate(gas%continuum, y(1, b), y(3, b), k(5), dk(:, 5))
+                call atom_node(y(3, b), y(na, b), y(2, b), k(1), k(2), k(3), k(4), k(5), &
+                    m%vol(b), mass, qe, f(1, 1), f(2, 1), f(3, 1), f(4, 1), f(5, 1), f(6, 1), &
+                    f(7, 1), f(8, 1), f(9, 1), f(1, 2), f(2, 2), f(3, 2), f(4, 2), f(5, 2), &
+                    f(6, 2), f(7, 2), f(8, 2), f(9, 2), f(1, 3), f(2, 3), f(3, 3), f(4, 3), &
+                    f(5, 3), f(6, 3), f(7, 3), f(8, 3), f(9, 3), f(1, 4), f(2, 4), f(3, 4), &
+                    f(4, 4), f(5, 4), f(6, 4), f(7, 4), f(8, 4), f(9, 4))
+                ! Derivatives in ln Te, ln Ti, ln n and the density of the atoms.
+                d = 0
+                d(1, :) = f(1, :)
+                d(3, :) = f(4, :)
+                d(4, :) = f(2, :) + matmul(dk(2, :), f(5:9, :))
+                d(5, :) = f(3, :)
+                do j = 1, 5
+                    d(1 + of(j), :) = d(1 + of(j), :) + dk(1, j)*f(4 + j, :)
+                end do
+                path(:, b) = d(:, 1); follow(:, b) = d(:, 2)
+                cost = qe*ionisation_ev
+                r(1, b) = r(1, b) + cost*d(1, 3) + d(1, 4)
+                r(3, b) = r(3, b) - d(1, 3)*unit(3)
+                r(na, b) = r(na, b) + d(1, 3)*unit(na)
+                total(1:2) = total(1:2) + d(1, [4, 3])
+                do j = 1, 4
+                    e = merge(na, j, j == 4)
+                    call put(1, b, e, b, cost*d(1 + j, 3) + d(1 + j, 4))
+                    call put(3, b, e, b, -d(1 + j, 3)*unit(3))
+                    call put(na, b, e, b, d(1 + j, 3)*unit(na))
+                end do
+                if (.not. gas%side*m%side(b) > 0) cycle
+                call atom_side(y(na, b), y(2, b), speed*y(4, b), gas%side*m%side(b), gas%pump, &
+                    gas%release, one_way, mass, qe, s(1, 1), s(2, 1), s(3, 1), s(4, 1), s(1, 2), &
+                    s(2, 2), s(3, 2), s(4, 2), s(1, 3), s(2, 3), s(3, 3), s(4, 3))
+                s(4, :) = s(4, :)*speed
+                total(3) = total(3) + s(1, 1)
+                total(4) = total(4) + s(1, 3) + speed*y(4, b)*s(1, 2) - &
+                    mass*(speed*y(4, b))**2/2*s(1, 1)
+                do j = 1, 3
+                    e = merge(na, merge(4, 2, j == 2), j == 1)
+                    r(e, b) = r(e, b) + s(1, j)*unit(e)
+                    call put(e, b, na, b, s(2, j)*unit(e))
+                    call put(e, b, 2, b, s(3, j)*unit(e))
+                    call put(e, b, 4, b, s(4, j)*unit(e))
+                end do
+            end do
+        end subroutine nodes
+
+        ! Derivatives in the diffusivity or the share of the flow of node b, times df.
+        subroutine chain(e1, a1, b, df, by)
+            integer, intent(in) :: e1, a1, b
+            real(dp), intent(in) :: df, by(:)
+            integer :: j
+            do j = 1, 3
+                call put(e1, a1, j, b, df*by(1 + j))
+            end do
+        end subroutine chain
+
+        ! From node at(1) to at(2).
+        subroutine cross(at, c)
+            integer, intent(in) :: at(2)
+            real(dp), intent(in) :: c
+            real(dp) :: f(9, 4), g(2, 3), h(6)
+            integer :: i1, j, k, e, sg
+            integer, parameter :: eq(4) = [0, 4, 2, 2]
+            g(:, 1) = y(na, at); g(:, 2) = y(2, at); g(:, 3) = speed*y(4, at)
+            call atom_cross_limit(g(1, 1), g(2, 1), g(1, 2), g(2, 2), path(1, at(1)), c, &
+                m%vol(at(1))/4, lim, mass, qe, &
+                merge(1.0_dp, 0.0_dp, sum(g(1, :2)) > sum(g(2, :2))), h(1), h(2), h(3), h(4), &
+                h(5), h(6))
+            call atom_cross(g(1, 1), g(2, 1), g(1, 2), g(2, 2), g(1, 3), g(2, 3), &
+                path(1, at(1)), h(1), c, mass, qe, &
+                f(1, 1), f(2, 1), f(3, 1), f(4, 1), f(5, 1), f(6, 1), f(7, 1), f(8, 1), &
+                f(9, 1), f(1, 2), f(2, 2), f(3, 2), f(4, 2), f(5, 2), f(6, 2), f(7, 2), &
+                f(8, 2), f(9, 2), f(1, 3), f(2, 3), f(3, 3), f(4, 3), f(5, 3), f(6, 3), &
+                f(7, 3), f(8, 3), f(9, 3), f(1, 4), f(2, 4), f(3, 4), f(4, 4), f(5, 4), &
+                f(6, 4), f(7, 4), f(8, 4), f(9, 4))
+            do i1 = 1, 4
+                f([2, 3, 4, 5, 8], i1) = f([2, 3, 4, 5, 8], i1) + gas%tangent*f(9, i1)*h(2:6)
+            end do
+            f(6:7, :) = f(6:7, :)*speed
+            do i1 = 1, 4
+                e = merge(na, eq(i1), i1 == 1)
+                ! Both nodes share the heat of the viscosity.
+                f(:, i1) = f(:, i1)*merge(-0.5_dp, unit(e), i1 == 4)
+                do k = 1, 2
+                    sg = merge(1, 3 - 2*k, i1 == 4)
+                    r(e, at(k)) = r(e, at(k)) + sg*f(1, i1)
+                    do j = 1, 2
+                        call put(e, at(k), na, at(j), sg*f(1 + j, i1))
+                        call put(e, at(k), 2, at(j), sg*f(3 + j, i1))
+                        call put(e, at(k), 4, at(j), sg*f(5 + j, i1))
+                    end do
+                    call chain(e, at(k), at(1), sg*f(8, i1), path(:, at(1)))
+                end do
+            end do
+        end subroutine cross
+
+        ! From the node of leg l to every node b around its far end, and force and work on the
+        ! node. Each of them trades with its own density and a positive weight: with the mean of
+        ! the logarithms an empty node pays for the atoms of its neighbours.
+        subroutine leg()
+            real(dp) :: t(10, 5), h(9), end(3), own(3), aa, ab, w, all, sg, wp, line(1 + 2*na)
+            integer :: i1, j, k, e, p, b, up
+            integer, parameter :: what(3) = [0, 2, 4], eq(5) = [0, 4, 2, 4, 2]
+            sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
+            own = [y(na, a), y(2, a), sg*speed*y(4, a)]
+            all = sum(max(m%share(m%first(l):m%first(l + 1) - 1), 0.0_dp))
+            do k = m%first(l), m%first(l + 1) - 1
+                if (.not. m%share(k) > 0) cycle
+                b = m%node(k); w = m%share(k)/all
+                end = [y(na, b), y(2, b), sg*speed*y(4, b)]
+                aa = w*m%area(l)*m%bmean(l)/norm2(m%b(:, a))
+                ab = w*m%area(l)*m%bmean(l)/m%bend(l)
+                wp = merge(1.0_dp, 0.0_dp, aa*own(3) + ab*end(3) > 0)
+                do up = 1, 0, -1
+                    call atom_leg_limit(own(1), end(1), own(2), end(2), own(3), end(3), &
+                        path(1, a), follow(1, a), aa, ab, w*m%area(l), m%length(l), lim, mass, &
+                        qe, wp, real(up, dp), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8), &
+                        h(9))
+                    call atom_leg(own(1), end(1), own(2), end(2), own(3), end(3), path(1, a), &
+                        follow(1, a), h(1), aa, ab, w*m%area(l), m%length(l), mass, qe, &
+                        real(up, dp), wp, &
+                        t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
+                        t(9, 1), t(10, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), &
+                        t(6, 2), t(7, 2), t(8, 2), t(9, 2), t(10, 2), t(1, 3), t(2, 3), &
+                        t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3), t(8, 3), t(9, 3), &
+                        t(10, 3), t(1, 4), t(2, 4), t(3, 4), t(4, 4), t(5, 4), t(6, 4), &
+                        t(7, 4), t(8, 4), t(9, 4), t(10, 4), t(1, 5), t(2, 5), t(3, 5), &
+                        t(4, 5), t(5, 5), t(6, 5), t(7, 5), t(8, 5), t(9, 5), t(10, 5))
+                    if (t(1, 1) >= 0) exit
+                end do
+                do i1 = 1, 5
+                    t(2:9, i1) = t(2:9, i1) + gas%tangent*t(10, i1)*h(2:9)
+                end do
+                t(6:7, :) = t(6:7, :)*sg*speed
+                do i1 = 1, 5
+                    e = merge(na, eq(i1), i1 == 1)
+                    t(:, i1) = t(:, i1)*unit(e)*merge(sg, 1.0_dp, e == 4)*merge(-1, 1, i1 == 5)
+                    ! Value and derivatives in the node, those of the diffusivity and of the
+                    ! share among them, and in the far end.
+                    line = 0
+                    line(1) = t(1, i1)
+                    line(2:4) = t(8, i1)*path(2:4, a) + t(9, i1)*follow(2:4, a)
+                    do j = 1, 3
+                        p = merge(na, what(j), j == 1)
+                        line(1 + p) = line(1 + p) + t(2*j, i1)
+                        line(1 + na + p) = t(2*j + 1, i1)
+                    end do
+                    r(e, a) = r(e, a) + line(1)
+                    if (i1 < 4) r(e, b) = r(e, b) - line(1)
+                    do p = 1, na
+                        call put(e, a, p, a, line(1 + p))
+                        call put(e, a, p, b, line(1 + na + p))
+                        if (i1 > 3) cycle
+                        call put(e, b, p, a, -line(1 + p))
+                        call put(e, b, p, b, -line(1 + na + p))
+                    end do
+                end do
+            end do
+        end subroutine leg
+    end subroutine atoms_terms
+
+    !> Logarithm of the density of atoms in the last row of y for a plasma in the other rows,
+    !> which gives the atoms source [1/s] at each node and ions [1/s] along each leg.
+    subroutine atoms_solve(m, gas, mass, speed, y, ions, ok, source)
+        type(fa_mesh_t), intent(in) :: m
+        type(atoms_t), intent(in) :: gas
+        real(dp), intent(in) :: mass, speed, ions(:)
+        real(dp), intent(inout) :: y(:, :)
+        logical, intent(out) :: ok
+        real(dp), intent(in), optional :: source(:)
+        type(triplets_t) :: jac
+        type(csc_t) :: a
+        type(sparse_solver_t) :: solver
+        type(fortsparse_status_t) :: st
+        integer, allocatable :: mine(:), row(:), col(:)
+        real(dp), allocatable :: value(:)
+        real(dp) :: r(size(y, 1), m%n), arrive(size(y, 1), m%nlegs), unit(size(y, 1)), d(m%n), &
+            total(4)
+        type(atoms_t) :: now
+        integer :: it, na, k, top
+        na = size(y, 1)
+        arrive = 0; arrive(1, :) = ions
+        ok = .false.
+        ! Without the limit of the flux the equation is linear.
+        now = gas
+        now%limit = 1e9_dp; now%tangent = 0
+        do it = 1, 200
+            ! Every equation counts in units of its own node.
+            unit = 1
+            r = 0; jac%top = 0
+            call atoms_terms(m, now, mass, speed, y, arrive, unit, r, total, jac)
+            if (present(source)) r(na, :) = r(na, :) - source
+            top = (na - 1)*m%n
+            mine = pack([(k, k=1, jac%top)], jac%row(:jac%top) > top .and. jac%col(:jac%top) > top)
+            row = jac%row(mine) - top; col = jac%col(mine) - top; value = jac%value(mine)
+            d = 0
+            do k = 1, size(row)
+                if (row(k) == col(k)) d(row(k)) = d(row(k)) + value(k)
+            end do
+            call csc_from_triplet(m%n, m%n, row, col, value/d(row), a, st)
+            solver%options%lu_method = FORTSPARSE_LU_SUPERNODAL
+            call sparse_factor(solver, a, st)
+            if (.not. status_ok(st)) return
+            r(na, :) = -r(na, :)/d
+            call sparse_solve(solver, r(na, :), d, st)
+            call sparse_free(solver)
+            y(na, :) = y(na, :) + log(max(1 + d, 0.1_dp))
+            if (it > 2) now%limit = gas%limit
+            if (it > 3) call now%approach(maxval(abs(d)))
+            ok = it > 4 .and. maxval(abs(d)) < 1e-9_dp
+            if (ok) return
+        end do
+    end subroutine atoms_solve
+
+    !> Derivative of the exchange of the flux df with the far ends of the given weights:
+    !> step^T dF with the rows own node minus far end in step.
+    subroutine exchange_matrix(m, weight, df, a)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp), intent(in) :: weight(:), df(:, :, :)
+        type(csc_t), intent(out) :: a
+        type(csc_t) :: step, flux, back
+        type(fortsparse_status_t) :: st
+        integer, allocatable :: row(:), col(:)
+        real(dp), allocatable :: value(:)
+        integer :: e, s, k, l, p, nt, n
+        nt = size(df, 2); n = m%n
+        k = nt**2*(m%nlegs + size(m%node))
+        allocate (row(k), col(k), value(k))
+        p = 0
+        do l = 1, m%nlegs
+            if (m%tri(l) > 0) cycle
+            do e = 1, nt
+                p = p + 1
+                row(p) = nt*(l - 1) + e; col(p) = (e - 1)*n + m%from(l); value(p) = 1
+                do k = m%first(l), m%first(l + 1) - 1
+                    if (.not. abs(weight(k)) > 0) cycle
+                    p = p + 1
+                    row(p) = nt*(l - 1) + e; col(p) = (e - 1)*n + m%node(k)
+                    value(p) = -weight(k)
+                end do
+            end do
+        end do
+        call csc_from_triplet(nt*m%nlegs, nt*n, row(:p), col(:p), value(:p), step, st)
+        p = 0
+        do l = 1, m%nlegs
+            if (m%tri(l) > 0) cycle
+            do e = 1, nt
+                do s = 1, nt
+                    if (abs(df(1 + s, e, l)) > 0) then
+                        p = p + 1
+                        row(p) = nt*(l - 1) + e; col(p) = (s - 1)*n + m%from(l)
+                        value(p) = df(1 + s, e, l)
+                    end if
+                    if (.not. abs(df(1 + nt + s, e, l)) > 0) cycle
+                    do k = m%first(l), m%first(l + 1) - 1
+                        if (.not. abs(weight(k)) > 0) cycle
+                        p = p + 1
+                        row(p) = nt*(l - 1) + e; col(p) = (s - 1)*n + m%node(k)
+                        value(p) = weight(k)*df(1 + nt + s, e, l)
+                    end do
+                end do
+            end do
+        end do
+        call csc_from_triplet(nt*m%nlegs, nt*n, row(:p), col(:p), value(:p), flux, st)
+        call csc_transpose(step, back, st)
+        call csc_matmul(back, flux, a, st)
+    end subroutine exchange_matrix
+
+    !> Power that an impurity radiates from the electrons of every node.
+    subroutine radiation_terms(m, dirt, y, r, jac, power)
+        type(fa_mesh_t), intent(in) :: m
+        type(impurity_radiation_t), intent(in) :: dirt
+        real(dp), intent(in) :: y(:, :)
+        real(dp), intent(inout) :: r(:, :)
+        type(triplets_t), intent(inout), optional :: jac
+        real(dp), intent(out) :: power(:)
+        real(dp) :: rate, dt, dl, t
+        integer :: a
+        do a = 1, m%n
+            t = exp(y(1, a))
+            call cooling_rate(dirt%species, t, t, dirt%ne_tau, rate, dt, dl)
+            power(a) = m%vol(a)*dirt%share(a)*exp(2*y(3, a))
+            r(1, a) = r(1, a) + power(a)*rate
+            if (present(jac)) then
+                call jac%add(a, a, power(a)*t*dt)
+                call jac%add(a, 2*m%n + a, 2*power(a)*rate)
+            end if
+            power(a) = power(a)*rate
+        end do
+    end subroutine radiation_terms
+end module milca_atoms_3d

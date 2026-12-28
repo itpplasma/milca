@@ -8,17 +8,26 @@ program edge_transport_main
     ! <case_id>_nodes.csv (the solution on the nodes of one field period) and
     ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_atoms_3d, only: ionisation_ev, atoms_solve, ln_rate
     use milca_charge_states_3d, only: impurity_t, charge_states_solve
     use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions, &
         ripple_t, ripple_conduction
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
     use milca_edge_atomic_readers, only: atomic_read_adf11
+    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, BG_NF, BG_N, BG_T, BG_U, BG_RHO
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
         axis, tag_names
+    use milca_edge_cooling_rate, only: cooling_species, cooling_rate, COOLING_OK
+    use milca_edge_cells, only: edge_cells_t, cells_build, cell_of, cell_volume
+    use milca_edge_impurity_mc, only: RATES_DATA
+    use milca_edge_orbit, only: orbit_space_t
+    use milca_edge_targets, only: mesh_inside
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed, volt
+    use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
+        mc_recycling_source_t, MC_OK, MC_IONISED, MC_TIME, MC_LOST, CELL_NUMBER
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
         wall_load, free_path_length, plasma_nodes
     use milca_species, only: qe => elementary_charge_si
@@ -58,6 +67,23 @@ program edge_transport_main
     integer :: impurity_charge = 0
     real(dp) :: impurity_mass_u = 12.011_dp, impurity_s = 1e20_dp, impurity_rho = 1.02_dp
     character(len=256) :: impurity_files(4) = ''
+    ! impurity_radiates cools the electrons with this trace, in rounds of impurity and plasma.
+    ! Instead radiator_share of the density radiates as the element radiator.
+    logical :: impurity_radiates = .false.
+    character(len=2) :: radiator = 'C'
+    real(dp) :: radiator_share = 0
+    ! atom_files, ADF11 files of ionisation, recombination, lines, recombination radiation and
+    ! charge exchange of hydrogen, add atoms of the fuel: recycling is the share of the ions
+    ! that returns from the wall, pump the share of the atoms meeting the wall that stays,
+    ! release_ev the energy of the others, atom_limit the largest flux over that of a
+    ! Maxwellian. atom_markers > 0 follows as many atoms through the plasma, with the
+    ! temperature of the electrons for the ions as well, next to the fluid in the same plasma,
+    ! and writes <case_id>_atoms.csv.
+    ! density_separatrix_m3 > 0 multiplies particles_s to meet this density.
+    character(len=256) :: atom_files(5) = ''
+    real(dp) :: recycling = 1, pump = 0, release_ev = 3, atom_limit = 0.7_dp, &
+        density_separatrix_m3 = 0
+    integer :: atom_markers = 0
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -88,7 +114,9 @@ program edge_transport_main
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, &
         conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
-        impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files
+        impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
+        impurity_radiates, radiator, radiator_share, atom_files, recycling, pump, release_ev, &
+        atom_limit, atom_markers, density_separatrix_m3
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
     type(fa_mesh_t) :: m, radial
@@ -155,6 +183,7 @@ program edge_transport_main
     call write_profiles()
     call write_nodes()
     if (impurity_charge > 0 .and. particles_s > 0) call write_impurity()
+    if (atom_markers > 0 .and. allocated(model%atoms)) call atoms_as_particles()
     call write_loads()
 contains
 
@@ -299,7 +328,9 @@ contains
     ! Density, flow and temperatures together, from the temperatures at given density.
     subroutine solve_flow()
         real(dp), allocatable :: all(:, :, :)
-        allocate (flow%y(merge(5, 4, potential), m%n), source=0.0_dp)
+        call setup_losses()
+        allocate (flow%y(merge(5, 4, potential) + merge(1, 0, allocated(model%atoms)), m%n), &
+            source=0.0_dp)
         flow%y(:2, :) = state%y
         flow%y(3, :) = model%ln_n
         if (potential) then
@@ -314,15 +345,91 @@ contains
             ! Below 1.7 Te the thermal force would call for huge currents of electrons.
             flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
         end if
+        if (allocated(model%atoms)) call first_atoms()
         call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true.)
         if (st /= HEAT_OK) error stop 'edge_transport: flow'
+        if (impurity_charge > 0 .and. impurity_radiates) call radiating_impurity()
         allocate (all(size(flow%y, 1), m%n, 3))
         call flow_response(m, model, flow, all, st)
         dy = all(:2, :, :)
         state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
         state%wall = flow%wall(:2, :); state%side = flow%side(:2)
         state%defect = flow%defect(1); state%iterations = flow%iterations
+        ! Ions become atoms on the wall, which keeps the energy of the ionisation and gives that
+        ! of the released atoms.
+        if (allocated(model%atoms)) state%wall(2, :) = state%wall(2, :) + qe*flow%wall(3, :)* &
+            (ionisation_ev - recycling*release_ev)
     end subroutine solve_flow
+
+    ! Plasma without atoms and the atoms in it as first guess.
+    subroutine first_atoms()
+        type(flow_model_t) :: bare
+        type(flow_state_t) :: first
+        integer :: top
+        top = size(flow%y, 1)
+        bare = model
+        deallocate (bare%atoms)
+        first%y = flow%y(:top - 1, :)
+        call flow_solve(m, bare, first, st, 1e-3_dp, max_iterations=500, verbose=.true.)
+        if (st /= HEAT_OK) error stop 'edge_transport: flow without atoms'
+        flow%y(:top - 1, :) = first%y
+        flow%y(top, :) = first%y(3, :) - 5
+        flow%fuel = first%fuel
+        call atoms_solve(m, model%atoms, mass_kg, speed, flow%y, first%wall(3, :), ok)
+        if (.not. ok) error stop 'edge_transport: first atoms'
+    end subroutine first_atoms
+
+    subroutine setup_losses()
+        integer :: status(5)
+        if (len_trim(atom_files(1)) > 0) then
+            allocate (model%atoms)
+            associate (a => model%atoms)
+                a%recycling = recycling; a%pump = pump; a%release = release_ev
+                a%limit = atom_limit
+                status = ATOMIC_OK
+                call atomic_read_adf11(trim(atom_files(1)), 1, a%ionisation, status(1))
+                call atomic_read_adf11(trim(atom_files(2)), 1, a%recombination, status(2))
+                call atomic_read_adf11(trim(atom_files(3)), 1, a%line, status(3))
+                call atomic_read_adf11(trim(atom_files(4)), 1, a%continuum, status(4))
+                call atomic_read_adf11(trim(atom_files(5)), 1, a%exchange, status(5))
+            end associate
+            if (any(status /= ATOMIC_OK)) error stop 'edge_transport: atom_files'
+        end if
+        if (radiator_share > 0 .or. impurity_radiates) then
+            allocate (model%dirt)
+            call cooling_species(radiator, model%dirt%species, st)
+            if (st /= COOLING_OK) error stop 'edge_transport: radiator'
+            allocate (model%dirt%share(m%n), source=merge(0.0_dp, radiator_share, &
+                impurity_radiates))
+        end if
+        if (density_separatrix_m3 > 0) then
+            model%gauge = m%vol*exp(-((label%rho - 1)/0.02_dp)**2)
+            model%gauge = model%gauge/sum(model%gauge)
+            model%aim = log(density_separatrix_m3)
+        end if
+    end subroutine setup_losses
+
+    ! The share of the density that radiates like the element radiator as much as all charges
+    ! of the trace, until the plasma no longer changes.
+    subroutine radiating_impurity()
+        real(dp), allocatable :: power(:), old(:, :), t(:), rate(:), a(:), b(:)
+        integer :: round
+        allocate (rate(m%n), a(m%n), b(m%n))
+        do round = 1, 30
+            old = flow%y
+            state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
+            call trace_of_impurity(power)
+            t = exp(state%y(1, :))
+            call cooling_rate(model%dirt%species, t, t, model%dirt%ne_tau, rate, a, b)
+            model%dirt%share = power/(m%vol*exp(2*model%ln_n)*rate)
+            call flow_solve(m, model, flow, st, tolerance, max_iterations=500)
+            if (st /= HEAT_OK) error stop 'edge_transport: flow with impurity'
+            print '(a, i3, 2es10.2)', ' impurity, change and radiation', round, &
+                maxval(abs(flow%y - old)), sum(power)
+            if (maxval(abs(flow%y - old)) < 1e-4_dp) return
+        end do
+        error stop 'edge_transport: impurity and plasma'
+    end subroutine radiating_impurity
 
     subroutine clock(t)
         real(dp), intent(out) :: t
@@ -494,6 +601,20 @@ contains
         call row('ti_axis_1d_ev', exp(state1%y(2, 1)), 0.0_dp)
         call row('power_exchange_W', state%exchange, 0.0_dp)
         call row('power_W_side', sum(state%side), 0.0_dp)
+        if (allocated(model%atoms)) then
+            associate (a => exp(flow%y(size(flow%y, 1), :)))
+                call row('particles_s', flow%fuel*particles_s, 0.0_dp)
+                call row('particle_balance', flow%defect(2)/sum(flow%wall(3, :)), 0.0_dp)
+                call row('ions_to_wall_s', sum(flow%wall(3, :)), 0.0_dp)
+                call row('ionisation_s', flow%atoms(2), 0.0_dp)
+                call row('atoms_pumped_s', flow%atoms(3), 0.0_dp)
+                call row('atoms_in_vessel', sum(m%vol*a), 0.0_dp)
+                call row('atoms_in_vessel_inside', sum(m%vol*a, mask=label%rho < 1), 0.0_dp)
+                call row('radiation_W_hydrogen', flow%atoms(1), 0.0_dp)
+                call row('power_W_atoms_to_wall', flow%atoms(4), 0.0_dp)
+            end associate
+        end if
+        if (allocated(model%dirt)) call row('radiation_W_impurity', flow%dirt, 0.0_dp)
         do j = 1, mesh%ntag
             call row('power_W_'//trim(tag_names(j)), sum(state%wall, &
                 mask=spread(on_tag(j), 1, 2)), 0.0_dp)
@@ -517,30 +638,32 @@ contains
     end subroutine row
 
     subroutine write_nodes()
-        real(dp) :: mach, phi
+        real(dp) :: mach, phi, neutral
         integer :: a, out
         open (newunit=out, file=path//'_nodes.csv', status='replace', action='write')
         write (out, '(a)') 'r_m,phi_rad,z_m,volume_m3,rho,open,reach_minus_m,reach_plus_m,'// &
-            'n_m3,te_ev,ti_ev,mach,potential_v'
+            'n_m3,te_ev,ti_ev,mach,potential_v,atoms_m3'
         do a = 1, m%n
-            mach = 0; phi = 0
+            mach = 0; phi = 0; neutral = 0
+            if (allocated(model%atoms)) neutral = exp(flow%y(size(flow%y, 1), a))
             if (allocated(flow%y)) mach = flow%y(4, a)*speed/sqrt(qe*sum(exp(state%y(:, a)))/ &
                 mass_kg)
             if (potential) phi = volt*flow%y(5, a)
-            write (out, '(5(es14.6,","),i0,7(",",es14.6))') m%x(:, a), m%vol(a), &
+            write (out, '(5(es14.6,","),i0,8(",",es14.6))') m%x(:, a), m%vol(a), &
                 label%rho(a), merge(1, 0, label%open(a)), label%reach(:, a), &
-                exp(model%ln_n(a)), exp(state%y(:, a)), mach, phi
+                exp(model%ln_n(a)), exp(state%y(:, a)), mach, phi, neutral
         end do
         close (out)
     end subroutine write_nodes
 
-    ! Density of every charge as mean on the surfaces, content, radiation and where the
-    ! impurity leaves.
-    subroutine write_impurity()
+    ! Density n of every charge, ions into the wall per leg and radiation of each node [W].
+    subroutine trace_of_impurity(power, n, wall, lost)
+        real(dp), allocatable, intent(out) :: power(:)
+        real(dp), allocatable, intent(out), optional :: n(:, :), wall(:, :)
+        real(dp), intent(out), optional :: lost
         type(impurity_t) :: imp
-        real(dp), allocatable :: n(:, :), wall(:, :), power(:), mean(:, :), rate(:)
-        real(dp) :: inside, lost
-        integer :: k, f, out
+        real(dp), allocatable :: n1(:, :), wall1(:, :), rate(:)
+        integer :: k, f
         imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
         imp%coulomb_log = coulomb_log; imp%length = model%free
         imp%decay = decay_m
@@ -549,15 +672,14 @@ contains
         imp%source = imp%source*impurity_s/sum(imp%source)
         allocate (imp%ionisation(impurity_charge - 1, m%n), source=0.0_dp)
         allocate (imp%recombination(impurity_charge - 1, m%n), source=0.0_dp)
-        allocate (n(impurity_charge, m%n), wall(impurity_charge, m%nlegs), &
-            mean(knots, impurity_charge), rate(m%n))
+        allocate (n1(impurity_charge, m%n), wall1(impurity_charge, m%nlegs), rate(m%n))
         allocate (power(m%n), source=0.0_dp)
         do k = 1, impurity_charge - 1
             ! Block k + 1 holds the ionisation of charge k and the recombination of k + 1.
             call coefficient(impurity_files(1), k + 1, imp%ionisation(k, :))
             call coefficient(impurity_files(2), k + 1, imp%recombination(k, :))
         end do
-        call charge_states_solve(m, imp, flow%y, n, wall, ok)
+        call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok)
         if (.not. ok) error stop 'edge_transport: impurity'
         do f = 3, 4
             if (len_trim(impurity_files(f)) == 0) cycle
@@ -565,9 +687,23 @@ contains
                 ! Lines of charge k are in block k + 1, recombination of charge k in block k.
                 if (f == 3 .and. k == impurity_charge) cycle
                 call coefficient(impurity_files(f), k + 4 - f, rate)
-                power = power + rate*exp(model%ln_n)*n(k, :)*m%vol
+                power = power + rate*exp(model%ln_n)*n1(k, :)*m%vol
             end do
         end do
+        if (present(lost)) lost = 0
+        if (present(lost) .and. decay_m > 0) lost = sum(matmul(n1, m%side*imp%d))/decay_m
+        if (present(n)) call move_alloc(n1, n)
+        if (present(wall)) call move_alloc(wall1, wall)
+    end subroutine trace_of_impurity
+
+    ! Density of every charge as mean on the surfaces, content, radiation and where the
+    ! impurity leaves.
+    subroutine write_impurity()
+        real(dp), allocatable :: n(:, :), wall(:, :), power(:), mean(:, :)
+        real(dp) :: inside, lost
+        integer :: k, out
+        allocate (mean(knots, impurity_charge))
+        call trace_of_impurity(power, n, wall, lost)
         do k = 1, impurity_charge
             call shell_mean(label%rho, m%vol, n(k, :), rho, mean(:, k))
         end do
@@ -584,8 +720,6 @@ contains
         call row('impurity_confinement_s', inside/impurity_s, 0.0_dp)
         call row('impurity_radiation_W', sum(power), 0.0_dp)
         call row('impurity_radiation_W_inside', sum(power, mask=label%rho < 1), 0.0_dp)
-        lost = 0
-        if (decay_m > 0) lost = sum(matmul(n, m%side*imp%d))/decay_m
         call row('impurity_balance', (sum(wall) + lost)/impurity_s - 1, 0.0_dp)
         call row('impurity_share_side', lost/impurity_s, 0.0_dp)
         do j = 1, mesh%ntag
@@ -614,6 +748,132 @@ contains
             if (status /= ATOMIC_OK) error stop 'edge_transport: atomic rate'
         end do
     end subroutine coefficient
+
+    ! Atoms of the ions into the wall as particles and as fluid in the same plasma.
+    subroutine atoms_as_particles()
+        type(edge_bg3d_t), target :: bg
+        type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: atom
+        type(mc_recycling_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        type(edge_cells_t) :: cells
+        real(dp), allocatable :: y(:, :), values(:, :, :, :), arrive(:, :), sum1(:, :)
+        logical, allocatable :: known(:, :, :), before(:, :, :)
+        real(dp) :: r(grid_nodes(1)), z(grid_nodes(2)), found(2), inside(2), x(3), dr, dz
+        integer :: a, k, l, nk, top, out
+        top = size(flow%y, 1)
+        y = flow%y
+        y(2, :) = y(1, :)
+        call atoms_solve(m, model%atoms, mass_kg, speed, y, flow%wall(3, :), ok)
+        if (.not. ok) error stop 'edge_transport: atoms of the comparison'
+        associate (r2 => m%grid%r, z2 => m%grid%z)
+            dr = r2(2, 1) - r2(1, 1); dz = z2(2, 1) - z2(1, 1)
+            r = [(minval(r2) + (maxval(r2) - minval(r2))*(i - 1)/(size(r) - 1), i=1, size(r))]
+            z = [(minval(z2) + (maxval(z2) - minval(z2))*(i - 1)/(size(z) - 1), i=1, size(z))]
+            nk = max(m%stored, 4)
+            allocate (values(BG_NF, size(r), nk, size(z)), source=0.0_dp)
+            allocate (known(size(r), nk, size(z)), source=.false.)
+            values(BG_T, :, :, :) = qe
+            do k = 1, nk
+                l = min(k, m%stored)
+                do j = 1, size(z)
+                    do i = 1, size(r)
+                        a = 0
+                        if (abs(r(i) - r2(near(r2(:, l), r(i)), l)) < dr .and. &
+                            abs(z(j) - z2(near(z2(:, l), z(j)), l)) < dz) &
+                            a = m%id(near(r2(:, l), r(i)), near(z2(:, l), z(j)), l)
+                        if (a == 0) cycle
+                        known(i, k, j) = .true.
+                        values([BG_N, BG_T, BG_U, BG_RHO], i, k, j) = [exp(y(3, a)), &
+                            qe*exp(y(1, a)), speed*y(4, a), label%rho(a) - 1]
+                    end do
+                end do
+            end do
+        end associate
+        ! The plasma fades beside the mesh.
+        do l = 1, size(r) + size(z)
+            if (all(known)) exit
+            before = known
+            do j = 1, size(z)
+                do i = 1, size(r)
+                    do k = 1, nk
+                        if (before(i, k, j)) cycle
+                        sum1 = reshape([real(dp) :: ], [BG_NF, 0])
+                        do a = max(i - 1, 1), min(i + 1, size(r))
+                            if (before(a, k, j)) sum1 = reshape([sum1, values(:, a, k, j)], &
+                                [BG_NF, size(sum1, 2) + 1])
+                        end do
+                        do a = max(j - 1, 1), min(j + 1, size(z))
+                            if (before(i, k, a)) sum1 = reshape([sum1, values(:, i, k, a)], &
+                                [BG_NF, size(sum1, 2) + 1])
+                        end do
+                        if (size(sum1, 2) == 0) cycle
+                        values(:, i, k, j) = sum(sum1, 2)/size(sum1, 2)
+                        values(BG_N, i, k, j) = max(values(BG_N, i, k, j)/3, 1e14_dp)
+                        known(i, k, j) = .true.
+                    end do
+                end do
+            end do
+        end do
+        call bg3d_given(bg, 2*pi/max(field%periods, 1), r, z, values, st)
+        if (st /= 0) error stop 'edge_transport: plasma of the atoms'
+        space%field => field; space%mesh => mesh; plasma%bg => bg
+        plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        atom%mass = mass_kg; atom%recycling = 1 - pump; atom%release_energy = release_ev
+        allocate (atom%wall(mesh%ntag), atom%exchange_data)
+        atom%rates%kind = RATES_DATA
+        allocate (atom%rates%ionisation_data(0:0), atom%rates%recombination_data(1:1))
+        atom%rates%ionisation_data(0) = model%atoms%ionisation
+        atom%exchange_data = model%atoms%exchange
+        allocate (arrive(2, mesh%ntri), source%side(mesh%ntri), source%cdf(mesh%ntri), &
+            source%fast(mesh%ntri), source%e_fast(mesh%ntri), source=0.0_dp)
+        call wall_load(m, spread(flow%wall(3, :)/2, 1, 2), field, mesh, 5, arrive)
+        do l = 1, mesh%ntri
+            source%cdf(l) = sum(arrive(:, l))
+            if (l > 1) source%cdf(l) = source%cdf(l) + source%cdf(l - 1)
+            source%side(l) = merge(1, -1, mesh_inside(mesh, sum(mesh%v(:, :, l), 2)/3 + &
+                1e-4_dp*mesh%normal(:, l)))
+        end do
+        source%cdf = source%cdf/source%cdf(mesh%ntri)
+        source%rate = recycling*sum(flow%wall(3, :)); source%e_slow = release_ev
+        control%markers = atom_markers; control%until_ionised = .true.; control%t_max = 1
+        control%dt_factor = 1; control%step_length = dr
+        call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
+            z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
+        call mc_run(space, plasma, atom, source, control, res, cells)
+        if (res%status /= MC_OK) error stop 'edge_transport: particles of the atoms'
+        open (newunit=out, file=path//'_atoms.csv', status='replace', action='write')
+        write (out, '(a)') 'r_m,z_m,volume_m3,rho,atoms_fluid_m3,atoms_particles_m3,ionisation_m3_s'
+        found = 0; inside = 0
+        do a = 1, m%n
+            x = [m%x(1, a)*cos(m%x(2, a)), m%x(1, a)*sin(m%x(2, a)), m%x(3, a)]
+            l = cell_of(cells, x)
+            if (l == 0) cycle
+            block
+                real(dp) :: rate, slope(2), n1(2)
+                call ln_rate(model%atoms%ionisation, y(1, a), y(3, a), rate, slope)
+                n1 = [exp(y(top, a)), res%cell(CELL_NUMBER, l)/cell_volume(cells, l)]
+                found = found + n1*m%vol(a)
+                if (label%rho(a) < 1) inside = inside + n1*m%vol(a)*exp(rate + y(3, a))
+                write (out, '(6(es14.6,","),es14.6)') m%x([1, 3], a), m%vol(a), label%rho(a), n1, &
+                    n1(1)*exp(rate + y(3, a))
+            end block
+        end do
+        close (out)
+        call row('atoms_fluid', found(1), 0.0_dp)
+        call row('atoms_particles', found(2), 0.0_dp)
+        call row('share_ionised_inside_fluid', inside(1)/source%rate, 0.0_dp)
+        call row('share_ionised_inside_particles', inside(2)/source%rate, 0.0_dp)
+        call row('share_ionised_particles', res%ends(1, MC_IONISED)/res%launched, 0.0_dp)
+        call row('share_lost_particles', sum(res%ends(1, [MC_TIME, MC_LOST]))/res%launched, 0.0_dp)
+    end subroutine atoms_as_particles
+
+    pure integer function near(grid, x)
+        real(dp), intent(in) :: grid(:), x
+        near = minloc(abs(grid - x), 1)
+    end function near
 
     ! Loads of the targets over one field period: per triangle, and per strip with the mean
     ! and the largest value among bins of half a step between planes around the torus.
