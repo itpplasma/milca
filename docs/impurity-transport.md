@@ -78,8 +78,7 @@ classical flux. \(D\) does not depend on \(Z\), so the sum over the charge state
 
 ## Results
 
-**Largest tungsten density.** Tungsten without source, turbulent diffusivity \(D_t\) and speed \(V_t\) proportional to
-\(\rho\). Numbers: density over \(n_e\) at the edge of the model.
+**Largest tungsten density.** Tungsten without source, uniform turbulent diffusivity \(D_t\), speed \(V_t\,\rho\). Numbers: density over \(n_e\) at the edge of the model.
 
 | Plasma ([inputs](profile-transport.md)) | Criterion | \(V_t=0\) | \(V_t<0\) | \(V_t>0\) |
 |---|---|---|---|---|

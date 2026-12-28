@@ -49,8 +49,8 @@ module milca_profile_case
         type(neoclassical_options_t) :: neoclassical
         !> Ion law from the field lines of the equilibrium (milca_itg_lines), for stellarators
         logical :: line_turbulence = .false.
-        !> Tungsten in coronal equilibrium (docs/impurity-transport.md) if tungsten > 0: density over
-        !! n_e at the edge, turbulent diffusivity [m^2/s] and speed [m/s], linear in rho, at rho = 1
+        !> Tungsten in coronal equilibrium (docs/impurity-transport.md) if tungsten > 0: density
+        !! over n_e at the edge, uniform turbulent diffusivity [m^2/s], speed ~ rho [m/s] at rho = 1
         real(dp) :: tungsten = 0, tungsten_diffusion = 0, tungsten_speed = 0
         real(dp), allocatable :: rows(:, :) !! lines of table
     end type profile_case_t

@@ -1,7 +1,7 @@
 !> Radial transport of a trace impurity (docs/impurity-transport.md):
 !!   zero_flux    collisional tungsten without source: n_z ~ n_i^Z T^(-Z/2) on a surface of a
 !!                tokamak, independent of the electric field;
-!!   operators    the same tokamak on one angle (tabulated responses) and on two (surface_transport),
+!!   operators    the same tokamak on one angle (table) and on two (surface_transport),
 !!                with the classical flux;
 !!   convection   given D and V against exp(integral of V/D) and signs of the flow;
 !!   confinement  cylinder: a^2/(j_01^2 D) without convection, a^2/(4 D) with V = -2 D r/a^2, where
@@ -71,7 +71,7 @@ contains
             -1.0_dp, -2.0_dp, 0.0_dp, 50.0_dp, 1e14_dp, d(2), v(2), st)
         if (st /= IMPURITY_OK) error stop 'coefficients'
         print '(a, 4es12.4)', 'D and V of both operators ', d, v
-        ! Pitch-angle scattering alone in the degrees above 1, relative to the parts of V that cancel
+        ! Pitch-angle scattering alone in the degrees above 1, over the parts of V that cancel
         if (abs(d(1)/d(2) - 1) > 0.05_dp) error stop 'diffusion'
         if (abs(v(1) - v(2)) > 0.05_dp*50*d(2)) error stop 'speed'
     end subroutine operators

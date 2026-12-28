@@ -31,7 +31,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `kinetic_radii` | with `equilibrium`: number of radii at which the drift-kinetic equation gives the collisional heat flux, and with `solve_density` the particle flux, 0 takes closed laws | 0 |
 | `neoclassical%...`, `boozer` | its settings as in [`nested_equilibrium`](../nested-equilibrium.html#bootstrap-current), harmonics of the Boozer angles | , 16, 12 |
 | `tungsten` | density of tungsten over \(n_e\) at `edge`, which radiates in coronal equilibrium ([equations](https://github.com/itpplasma/milca/blob/main/docs/impurity-transport.md)). Its neoclassical flux counts in a tokamak, and in a stellarator with `kinetic_radii` | 0 |
-| `tungsten_diffusion`, `tungsten_speed` | its turbulent diffusivity in m²/s and speed in m/s, positive outwards, proportional to `rho`, at `rho` = 1 | 0, 0 |
+| `tungsten_diffusion`, `tungsten_speed` | its uniform turbulent diffusivity in m²/s, and its speed in m/s at `rho` = 1, positive outwards and proportional to `rho` | 0, 0 |
 | `kinetic_tolerance` | change of the logarithm of T at which the iteration ends | 0.01 |
 | `spread_input` | relative errors of the 17 inputs | see the program |
 
