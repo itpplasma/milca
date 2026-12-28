@@ -82,7 +82,7 @@ $$\mathbf y(\mathbf g_k)=\mathbf N_k(\mathbf g_1,\dots,\mathbf g_K),\qquad
 - $\mathbf N$ is the integral of (P2) minus the collisional fluxes, from the profile solver with prescribed gradients in 3 ms.
 - Newton steps solve (P13) at all faces together. $\partial\mathbf N/\partial\mathbf g$ contains the exchange between electrons and ions and the $\alpha$ power, $\partial\mathbf y/\partial\mathbf g$
   and $\partial\mathbf y/\partial\ln(T_e,T_i,n)$ come from finite steps along followed modes. A gradient changes by at most a quarter, or 0.25, per step. A step has to reduce the difference and is halved otherwise.
-- A new search for modes takes about 200 processor seconds and following them from the last gradients 4, so the gradient of a stable surface rises until modes appear.
+- A new search for modes takes about 400 processor seconds and following them from the last gradients 20, so the gradient of a stable surface rises until modes appear.
 - Where a mode appears, $\mathbf y$ can jump across the demand. The state then stays at this gradient, enclosed by the last refused step.
 - A search for further modes checks the last state.
 - With given density the modes carry the total heat flux, $\mathbf y_k$ without $-\frac52T\Gamma$, because the particle flux that holds this density is unknown.

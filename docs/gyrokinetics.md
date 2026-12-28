@@ -416,41 +416,40 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   `l` is the length of the mode in poloidal turns.
 - The sum takes the three fastest modes `j` of a wave number, which share the intensity by `p_j`. An ion and an electron mode often grow alike and carry different
   heat. With the fastest mode alone the flux jumps where they cross, by a third of the ion heat in a case near the threshold, and Newton steps for profiles do not settle.
-- `C = 26.5` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
+- `C = 27` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore starts at gradients 1.5 times as large and follows the modes down in three steps, also between
-  neighbouring wave numbers. In a weakly driven tokamak case the contour alone gives 0.18 instead of 0.30 of the ion heat flux in these units. Three other paths
-  give 0.30 as well. It changes the runs of the table by at most 18 % and the medians by at most 6 %.
-- With three kinetic species a search takes about 200 processor seconds and following the modes of a near state 4.
+  neighbouring wave numbers. In a weakly driven tokamak case the contour alone gives 0.6 of the ion heat flux, and three other paths give the full one.
+- With two kinetic species and magnetic fluctuations a search takes about 400 processor seconds and following the modes of a near state 20.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|
-| CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.04 / 0.85 | 1.41 / 1.56 |
-| stella, Cyclone case, `a/L_n < 1` | not fitted | 4 | 0.64 / 0.36 | 1.6 / 2.7 |
-| stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.97 / 0.85 | 1.23 / 1.46 |
-| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.56 / 0.57 | 1.8 / 1.7 |
-| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 3.2 / 3.5 | 3.2 / 3.8 |
-| stella, NCSX, `a/L_n < 1` | not fitted | 4 | 0.30 / 0.25 | 3.4 / 4.7 |
-| stella, NCSX, `a/L_n >= 1` | not fitted | 17 | 1.6 / 2.0 | 3.5 / 3.5 |
+| CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.05 / 0.86 | 1.41 / 1.56 |
+| stella, Cyclone case, `a/L_n < 1` | not fitted | 4 | 0.58 / 0.36 | 1.8 / 2.9 |
+| stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.91 / 0.85 | 1.25 / 1.46 |
+| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.45 / 0.44 | 2.1 / 2.1 |
+| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 2.5 / 2.8 | 2.6 / 3.1 |
+| stella, NCSX, `a/L_n < 1` | not fitted | 4 | 0.27 / 0.23 | 3.8 / 5.1 |
+| stella, NCSX, `a/L_n >= 1` | not fitted | 17 | 1.4 / 1.8 | 3.3 / 3.4 |
 
-- Close to the threshold (`a/L_T = 1.5` at `a/L_n = 1`) the flux is 2.8 to 4.2 times too low, at `a/L_T >= 3` within 1.5.
-- In W7-X with `a/L_n >= 1` it is about 3 times too high. The nonlinear stabilisation by the density gradient is stronger than the drop of `gamma^2`.
+- Close to the threshold (`a/L_T = 1.5` at `a/L_n = 1`) the flux is 2.1 to 4.1 times too low, at `a/L_T >= 3` within 1.6.
+- In W7-X with `a/L_n >= 1` it is about 2.6 times too high. The nonlinear stabilisation by the density gradient is stronger than the drop of `gamma^2`.
 - The error in stellarators is a factor of 3 to 4, against 1.4 to 1.6 in tokamaks.
 - Growth rates in W7-X are near those of the stella runs: 0.19 and 0.19 at `a/L_n = 1`, 0.19 and 0.17 at 2, 0.16 and 0.12 at 3.
 - Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I6).
 
 **Electron scale.** At wave lengths of the electron gyroradius the ions do not respond. `gk_electron_scale` solves the same equations in the units of the
-electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 135`, the median of 18 published results:
+electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 156`, the median of 18 published results:
 
 | Nonlinear results | Number | Median ratio | rms factor |
 |---|---|---|---|
-| GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.84 | 1.37 |
-| GYRO, `m_i/m_e = 900`, standard case, `k_y rho_s > 1` | 1 | 2.5 | |
-| GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.23 | 1.55 |
-| all | 18 | 1.00 | 1.53 |
+| GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.96 | 1.24 |
+| GYRO, `m_i/m_e = 900`, standard case, `k_y rho_s > 1` | 1 | 2.8 | |
+| GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.01 | 1.32 |
+| all | 18 | 1.00 | 1.41 |
 
-- `C` is 5.1 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
+- `C` is 5.8 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
 - The thermal speed of the Cyclone runs is taken as `(T/m)^(1/2)`. The source does not define it.
 - The two scales add. Interaction between them, found weak by GYRO at strong drive of both, is left out.
 
