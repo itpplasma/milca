@@ -627,6 +627,8 @@ flowchart TB
     linkStyle 5 stroke:#c99a00,stroke-width:3px
     neutron_exact ---|"3.1 %"| neutron_3d
     linkStyle 6 stroke:#c99a00,stroke-width:3px
+    neutron_3d ---|"3.0 %"| orbit_monte_carlo
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -638,6 +640,7 @@ flowchart TB
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | particles left in a sphere after diffusion across a toroidal field | \(Dt/a^2\) \(0.05\) to \(0.25\) | 0.8 %, accepted | 1.3 % | none, equal equations. Cause: statistical error of the markers | none | `plasma_mc_sphere` |
 | neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a sphere with a source at the distance e from the centre, and of a ring | \(e/a\) \(0\) to \(0.4\) | 0.8 %, accepted | 1.2 % | none, equal equations. Cause: the flat facets of the sphere lie 0.6 % of the radius inside | no scattering | `neutron_load_sphere` `neutron_load_ring` |
 | neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a torus against a cylinder | \(a/R_0\) \(0.02\) to \(0.04\) | 3.1 %, accepted | 4.1 % | \(a/R_0\). Cause: proportional to the inverse aspect ratio | no scattering | `neutron_load_cylinder` |
+| neutrons on a 3D wall and orbits with collisions from the axis to the wall | neutron load of the cells of a concave helical wall | \(E_n [MeV]\) \(14.1\) | 3.0 %, accepted | 3.2 % | none, equal equations. Cause: statistical error of the neutrons per cell | triangles of the wall, no scattering | `neutron_load_flights` |
 
 ## Burn and power balance
 
