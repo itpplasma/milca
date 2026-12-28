@@ -244,7 +244,7 @@ Fitzpatrick (1995), \(r_s\) radius, \(s_s\) shear, \(n\) toroidal mode number. T
 ## Program
 
 `edge_transport --config CASE` takes `&geometry` of [`edge_divertor`](edge-divertor.md), which covers single and double null, limiter,
-coils with island divertor and closed vessels. `saddle_*` adds rows of perturbation coils to a tokamak. `&plasma` holds density, heat and coefficients, `&numerics` the grid.
+G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds rows of perturbation coils to a tokamak. `&plasma` holds density, heat and coefficients, `&numerics` the grid.
 
 | File | Content |
 |---|---|

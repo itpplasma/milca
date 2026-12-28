@@ -9,9 +9,11 @@ program test_edge_divertor_gs
     !                         outside it runs along the leg, R_x/R_t
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_grad_shafranov, only: gs_state_t
-    use milca_edge_gs_field, only: gs_mesh_read, gs_mesh_sample, gs_mesh_grid_field
+    use milca_edge_gs_field, only: gs_mesh_read, gs_mesh_sample, gs_mesh_grid_field, &
+        geqdsk_grid_field
     use milca_edge_grid_field, only: edge_grid_field_t
     use milca_edge_field, only: FIELD_OK
+    use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_jet, SOLOVEV_SN, SOLOVEV_OK
     implicit none
     real(dp), parameter :: f_vac = 1.65_dp*2.5_dp
     real(dp), parameter :: xs_sn(2) = [1.458_dp, -0.987_dp]
@@ -29,12 +31,64 @@ program test_edge_divertor_gs
         call xdivertor_check()
     case ('superx')
         call superx_check()
+    case ('geqdsk')
+        call geqdsk_check()
     case default
-        error stop 'usage: test_edge_divertor_gs xdivertor XD dpsin | superx SX'
+        error stop 'usage: test_edge_divertor_gs xdivertor XD dpsin | superx SX | geqdsk'
     end select
     if (failures > 0) error stop 1
 
 contains
+
+    ! Solov'ev flux with constant F through a G-EQDSK file. Cubic splines leave h^3 in B.
+    subroutine geqdsk_check()
+        type(edge_solovev_t) :: sv
+        real(dp), parameter :: pi = acos(-1.0_dp)
+        character(*), parameter :: path = 'edge_divertor_check.eqdsk'
+        real(dp), allocatable :: psi(:, :)
+        real(dp) :: jet(6), axis(2), b(3), exact(3), x(3), error(2)
+        integer :: c, i, k, nr, nz, u, st
+        sv%psi0 = 5
+        call solovev_fit(sv, SOLOVEV_SN, 0.32_dp, 1.7_dp, 0.33_dp, [0.88_dp, -0.6_dp], &
+            [0.88_dp, 0.6_dp], 0.0_dp, st)
+        call require(st == SOLOVEV_OK, 'Solovev fit')
+        do c = 1, 2
+            nr = 32*c + 1; nz = 64*c + 1
+            allocate (psi(nr, nz))
+            do k = 1, nz
+                do i = 1, nr
+                    x = [1 + 1.2_dp*i/nr, 0.0_dp, -1.4_dp + 2.6_dp*(k - 1)/(nz - 1)]
+                    call solovev_jet(sv, x([1, 3])/sv%r0, jet)
+                    psi(i, k) = 2*pi*sv%psi0*jet(1)
+                end do
+            end do
+            open (newunit=u, file=path, status='replace', action='write')
+            write (u, '(a48,3i4)') 'test', 0, nr, nz
+            write (u, '(5es16.9)') 1.2_dp*(nr - 1)/nr, 2.6_dp, sv%r0, 1 + 1.2_dp/nr, -0.1_dp
+            write (u, '(5es16.9)') sv%axis, spread(0.0_dp, 1, 13)
+            write (u, '(5es16.9)') spread(0.0_dp, 1, nr)
+            write (u, '(5es16.9)') spread(0.0_dp, 1, nr)
+            write (u, '(5es16.9)') spread(0.0_dp, 1, nr)
+            write (u, '(5es16.9)') spread(0.0_dp, 1, nr)
+            write (u, '(5es16.9)') psi
+            close (u)
+            deallocate (psi)
+            call geqdsk_grid_field(path, .true., sv%r0*sv%b0, g, axis, st)
+            call require(st == 0, 'G-EQDSK file')
+            call require(maxval(abs(axis - sv%axis)) < 1e-8_dp, 'axis of the file')
+            error(c) = 0
+            do i = 1, 200
+                x = [1.1_dp + i*0.005_dp, 0.0_dp, -1.3_dp + 2.3_dp*modulo(i*0.618_dp, 1.0_dp)]
+                call g%eval(x, b, st)
+                call sv%eval(x, exact, st)
+                error(c) = max(error(c), norm2(b - exact)/norm2(exact))
+            end do
+        end do
+        open (newunit=u, file=path, status='old')
+        close (u, status='delete')
+        print '(a, 2es10.2)', 'field of a G-EQDSK file, two grids', error
+        call require(error(2) < 1e-4_dp .and. error(1)/error(2) > 6, 'field of the file')
+    end subroutine geqdsk_check
 
     subroutine load(path, gs)
         character(*), intent(in) :: path
