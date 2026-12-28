@@ -29,7 +29,7 @@ module milca_edge_background_3d
     use milca_edge_fieldline, only: fieldline_follow, fieldline_point, fieldline_step, LINE_HIT
     implicit none
     private
-    public :: edge_bg3d_t, bg3d_build, bg3d_core, bg3d_eval, bg3d_label, rho_cap
+    public :: edge_bg3d_t, bg3d_build, bg3d_given, bg3d_core, bg3d_eval, bg3d_label, rho_cap
 
     integer, parameter, public :: BG3D_OK = 0, BG3D_BAD_INPUT = 1, BG3D_B1_FAILED = 2
     !> Components of the interpolated background.
@@ -175,6 +175,25 @@ contains
             bg%iface(:, bg%niface(k), k) = [(r(i1) + r(i2))/2, (z(j1) + z(j2))/2]
         end subroutine pair
     end subroutine bg3d_build
+
+    !> Background from given values(BG_NF, size(r), nphi, size(z)) on uniform
+    !> planes over the period [rad], for the result of another edge model.
+    subroutine bg3d_given(bg, period, r, z, values, status)
+        type(edge_bg3d_t), intent(out) :: bg
+        real(dp), intent(in) :: period, r(:), z(:), values(:, :, :, :)
+        integer, intent(out) :: status
+        integer :: k, nphi
+        status = BG3D_BAD_INPUT
+        nphi = size(values, 3)
+        if (any(shape(values) /= [BG_NF, size(r), nphi, size(z)]) .or. nphi < 4) return
+        bg%period = period
+        bg%r = r
+        bg%z = z
+        bg%phi = [(period*(k - 1)/nphi, k=1, nphi)]
+        bg%values = values
+        bg%rho = values(BG_RHO, :, :, :)
+        call interpolate(bg, status)
+    end subroutine bg3d_given
 
     !> Profiles of the closed region. The mean of the distance to its boundary
     !> along a field line is constant on nested surfaces, islands and

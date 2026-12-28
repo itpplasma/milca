@@ -1590,6 +1590,13 @@ foreach(check invariants contours slowing ledger rays core)
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
 endforeach()
+add_executable(test_wall_erosion test/test_wall_erosion.f90)
+target_link_libraries(test_wall_erosion PRIVATE milca_core)
+foreach(check prompt sheath samples)
+    add_test(NAME wall_erosion_${check} COMMAND test_wall_erosion ${check})
+    set_tests_properties(wall_erosion_${check} PROPERTIES TIMEOUT 300 PROCESSORS 4
+        SKIP_RETURN_CODE 77 ENVIRONMENT "OMP_NUM_THREADS=4")
+endforeach()
 add_executable(test_edge_divertor_shapes test/test_edge_divertor_shapes.f90)
 target_link_libraries(test_edge_divertor_shapes PRIVATE milca)
 foreach(check loop snowflake split xdivertor superx)

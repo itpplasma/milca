@@ -22,6 +22,16 @@ An alpha particle of 3.5 MeV gyrates with 5 cm at 5 T, more than the shadow of a
 \(\mathbf X=\mathbf x+m\,\mathbf v\times\mathbf B/(ZeB^2)\) whose ring of radius \(1.1\,\rho\) meets the wall is therefore followed as a particle, with a random gyration
 angle, until it hits or its ring is clear after a full gyration. The impact has the place, energy and angle of the particle.
 
+### Sheath
+
+In front of a floating wall a particle feels, at the distance \(d\) from the closest triangle with normal \(\hat{\mathbf n}\) [3],
+
+\[ \frac{e\Phi}{T_e}=-V_c\,e^{-d/l}-(V-V_c)\,e^{-d/2\lambda_D},\qquad V_c=\min\bigl(-\ln|\mathbf b\cdot\hat{\mathbf n}|,V\bigr),\qquad
+l=\frac{\sqrt{(T_e+T_i)/m_i}}{\omega_{ci}}, \tag{4} \]
+
+\(V=2.84\) for deuterium with \(T_i=T_e\). \(V_c\) accelerates the flow to the sound speed along the normal. Densities follow \(n\,e^{e\Phi/T_e}\).
+Steps are at most a tenth of the distance to the wall, plus a tenth of the decay length.
+
 ## Collisions
 
 On electrons and every ion species \(b\) with a Maxwellian of density \(n_b\), temperature \(T\) and flow \(u_\parallel\), per step \(h\) with \(\mathbf u=\mathbf v-u_\parallel\mathbf b\),
@@ -59,6 +69,30 @@ Ions and electrons together are scaled to the given power. Density and temperatu
 with the distance \(d\) to the boundary of the closed region, averaged along the field line. It is constant on surfaces and in ergodic regions and needs neither nested
 surfaces nor a flux function. The background is a spline of \(\ln n\) and \(\ln T\).
 
+## Erosion
+
+`mc_wall_source` launches the atoms that a run has sputtered, with Thompson energies and cosine directions. They are ionised, turn about the field, meet the plasma by (1),
+diffuse and return, sputter or pass the boundary of the closed region. The last share is the source of the [impurities in the plasma](impurity-transport.md).
+
+| Check | Reference | Result |
+|---|---|---|
+| return on the first gyration, wall along \(\mathbf B\), launch along the normal, ionisation rate \(\nu\) | \(1-e^{-\nu/\omega_c}\) | within 1.3 standard errors for \(\nu/\omega_c\) of 0.3, 1 and 3 |
+| energy of an ion after (4) at 5 and 1.5 degrees | \(V\,T_e\) | within 0.5 % |
+
+Tungsten samples in DIII-D, 2.25 T at 1.5 degrees to the wall, \(D_\perp=1\) m²/s, sputtered by C³⁺ (`wall_erosion_samples`, runs with the user's ADF11 files of tungsten).
+Share of the sputtered atoms that returns to the sample:
+
+| Density, temperature | Diameter | MILCA | Other code | Measured |
+|---|---|---|---|---|
+| \(1.5\times10^{19}\) m⁻³, 31 eV [3] | 1 cm | 59 % | 63 to 67 % | 63 %, corrected 67 % |
+| | 1 mm | 8 % | 9 to 14 % | |
+| \(4.5\times10^{19}\) m⁻³, 20 eV [4] | 1 cm | 75 % | 74 % | 71 %, corrected |
+| | 1 mm | 16 % | 19 % | |
+
+Without the field (4) the first sample gets back 50 %. The statistical error is below 0.4 %. The density of the first experiment is that of the sheath calculation in [3], and a
+density of \(2.5\times10^{19}\) m⁻³ gives 68 %. The returning ions of the second case have 51 eV and 46 degrees to the normal, against 97 eV and 17 degrees in [4], whose sheath
+keeps a Debye part at this angle. Self-sputtering is therefore less certain than the return.
+
 ## Checks
 
 `edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\).
@@ -86,9 +120,12 @@ surfaces nor a flux function. The background is a spline of \(\ln n\) and \(\ln 
 - The share of the ions that crosses the boundary at each place is not calculated. It comes with the transport of the edge.
 - A jump of \(n\) or \(T\) between profile and edge spreads over one cell of the grid.
 - Yields and reflection at normal incidence.
+- The sheath (4) changes at the edge between two triangles, where the energy of a particle jumps.
 - No finite Larmor radius in the drift between birth and wall.
 
 ## Sources
 
-- P. Helander and D. J. Sigmar, Collisional Transport in Magnetized Plasmas (Cambridge, 2002), Chs. 3 and 6.
-- Y. Homma and A. Hatayama, J. Comput. Phys. 231, 3211 (2012), [doi](https://doi.org/10.1016/j.jcp.2011.12.037).
+1. P. Helander and D. J. Sigmar, Collisional Transport in Magnetized Plasmas (Cambridge, 2002), Chs. 3 and 6.
+2. Y. Homma and A. Hatayama, J. Comput. Phys. 231, 3211 (2012), [doi](https://doi.org/10.1016/j.jcp.2011.12.037).
+3. R. Ding et al., Simulation of gross and net erosion of high-Z materials in the DIII-D divertor, [OSTI 1238648](https://www.osti.gov/servlets/purl/1238648).
+4. J. N. Brooks et al., Analysis of a tungsten sputtering experiment in DIII-D, [OSTI 1184989](https://www.osti.gov/servlets/purl/1184989).

@@ -9,24 +9,30 @@
 !> With space%gyro a guiding centre whose gyration ring reaches the wall is
 !> followed as a particle until it hits the wall or its ring is clear again
 !> after a full gyration. Place, energy and angle of the impact then include
-!> the gyration. Without it the guiding centre itself has to reach the wall.
+!> the gyration. With sheath_drop the particle also feels the field in front
+!> of a floating wall. Without gyro the guiding centre itself has to reach the wall.
 module milca_edge_orbit
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_species, only: qe => elementary_charge_si
     use milca_edge_field, only: edge_field_t, FIELD_OK
-    use milca_edge_targets, only: edge_mesh_t, mesh_segment_hit, mesh_near
-    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_PHI, BG_NF
+    use milca_edge_targets, only: edge_mesh_t, mesh_segment_hit, mesh_near, mesh_nearest
+    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_PHI, BG_N, BG_T, BG_NF
     use milca_edge_divertor_leaves, only: gc_cart
-    use milca_edge_impurity_leaves, only: uniform_field_orbit
+    use milca_edge_impurity_leaves, only: uniform_field_orbit, presheath_layer, &
+        sheath_profile
+    use milca_edge_impurity_background, only: epsilon0_si
     implicit none
     private
     public :: orbit_t, orbit_space_t, orbit_move, orbit_centre, orbit_particle, orbit_velocity, &
-        orbit_frame
+        orbit_frame, orbit_sheath
 
     integer, parameter, public :: MOVE_FREE = 0, MOVE_CENTRE = 1, MOVE_FULL = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! points of the gyration ring that are tested, steps per gyration
     integer, parameter :: ring_points = 8, gyro_steps = 64
+    ! the sheath field ends at this number of widths of the pre-sheath, and
+    ! a step in it is at most this share of the distance to the wall
+    real(dp), parameter :: sheath_reach = 7, sheath_step = 0.1_dp
 
     !> Position x [m] of the particle, or of its guiding centre for
     !> MOVE_CENTRE, where u is the parallel velocity and w = mu/(Ze).
@@ -37,12 +43,15 @@ module milca_edge_orbit
         real(dp) :: turn = 0
     end type
 
-    !> Without bg there is no electric field.
+    !> Without bg there is no electric field. With gyro and bg, sheath_drop is
+    !> the potential of a floating wall below the plasma over T_e/e, and
+    !> ion_mass [kg] that of the ions of the plasma.
     type :: orbit_space_t
         class(edge_field_t), pointer :: field => null()
         type(edge_mesh_t), pointer :: mesh => null()
         type(edge_bg3d_t), pointer :: bg => null()
         logical :: gyro = .false.
+        real(dp) :: sheath_drop = 0, ion_mass = 0
     end type
 contains
 
@@ -55,8 +64,9 @@ contains
         real(dp), intent(in) :: dt, phase
         real(dp), intent(out) :: used
         integer, intent(out) :: tri, status
-        real(dp) :: x1(3), y(4), y1(4), f
+        real(dp) :: x1(3), y(4), y1(4), f, step
         type(orbit_t) :: p
+        logical :: touches
         status = FIELD_OK
         used = dt; tri = 0
         select case (o%motion)
@@ -67,24 +77,36 @@ contains
             call full_step()
         case default
             y = [o%x, o%u]
-            call centre_step(s, o, dt, y, y1, status)
-            if (status /= FIELD_OK) return
-            if (s%gyro) then
+            do
+                call centre_step(s, o, used, y, y1, status)
+                if (status /= FIELD_OK) return
+                if (.not. s%gyro) exit
                 p = o
                 p%x = y1(1:3); p%u = y1(4)
-                if (ring_touches(s, p)) then
-                    call orbit_particle(s, o, phase, status)
-                    if (status /= FIELD_OK) return
-                    used = 0
-                    ! a ring born across the wall is on it at once
-                    call mesh_segment_hit(s%mesh, y(1:3), o%x, f, tri)
-                    if (tri > 0) o%x = y(1:3) + f*(o%x - y(1:3))
-                    return
+                touches = ring_touches(s, p)
+                if (.not. touches) then
+                    call mesh_segment_hit(s%mesh, y(1:3), y1(1:3), f, tri)
+                    if (tri == 0) exit
+                    tri = 0
                 end if
-            end if
+                ! up to the wall as a guiding centre, the last step as a
+                ! particle
+                if (norm2(y1(1:3) - y(1:3)) > max(ring_radius(s, p), 1e-3_dp)) then
+                    used = used/2
+                    cycle
+                end if
+                call orbit_particle(s, o, phase, status)
+                if (status /= FIELD_OK) return
+                used = 0
+                ! a ring born across the wall is on it at once
+                call mesh_segment_hit(s%mesh, y(1:3), o%x, f, tri)
+                if (tri > 0) o%x = y(1:3) + f*(o%x - y(1:3))
+                return
+            end do
+            step = used
             x1 = y1(1:3)
             call arrive()
-            o%u = o%u + used/dt*(y1(4) - o%u)
+            o%u = o%u + used/step*(y1(4) - o%u)
         end select
     contains
         subroutine arrive()
@@ -97,10 +119,11 @@ contains
         end subroutine arrive
 
         subroutine full_step()
-            real(dp) :: b(3), bmod, e(3), e1(3), e2(3), e3(3), om, a, d(3), v(3), h
+            real(dp) :: b(3), bmod, e(3), e1(3), e2(3), e3(3), om, a, d(3), v(3), h, phi, room
             integer :: k
             h = 0
             tri = 0
+            call orbit_sheath(s, o%x, phi, e, room)
             ! the field is needed for the length of the step, the middle of it
             ! for its value
             do k = 1, 2
@@ -108,11 +131,12 @@ contains
                 if (status /= FIELD_OK) return
                 bmod = norm2(b)
                 om = o%charge*qe*bmod/o%mass
-                h = min(dt, 2*pi/(abs(om)*gyro_steps))
+                h = min(dt, 2*pi/(abs(om)*gyro_steps), room/max(norm2(o%v), tiny(1.0_dp)))
             end do
             used = h
             e3 = b/bmod
-            e = electric(s, o%x + o%v*h/2)*o%charge*qe/o%mass
+            call orbit_sheath(s, o%x + o%v*h/2, phi, e, room)
+            e = (e + electric(s, o%x + o%v*h/2))*o%charge*qe/o%mass
             d = e - dot_product(e, e3)*e3
             a = norm2(d)
             if (a > 0) then
@@ -203,18 +227,58 @@ contains
         e2 = cross(e3, e1)
     end subroutine orbit_frame
 
-    ! The ring of a guiding centre, a tenth wider, meets the wall.
+    !> Field in front of a floating wall: the potential phi over T_e/e, the
+    !> field e [V/m] and the longest step [m] in it. The drop within the
+    !> magnetic pre-sheath is that to the sound speed along the normal,
+    !> -ln sin(angle between b and the wall), at most the whole drop.
+    subroutine orbit_sheath(s, x, phi, e, step)
+        type(orbit_space_t), intent(in) :: s
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: phi, e(3), step
+        real(dp) :: f(BG_NF), b(3), q(3), te, width, d, v_c, slope, lambda, unused(3)
+        integer :: tri, status
+        phi = 0; e = 0; step = huge(1.0_dp)
+        if (.not. (s%sheath_drop > 0 .and. s%gyro .and. associated(s%bg))) return
+        call s%field%eval(x, b, status)
+        if (status /= FIELD_OK) return
+        call bg3d_eval(s%bg, x, f)
+        te = max(f(BG_T)/qe, 1e-3_dp)
+        call presheath_layer(te, te, s%ion_mass, norm2(b), qe, 1.0_dp, 0.0_dp, unused(1), width, &
+            unused(2), unused(3))
+        call mesh_nearest(s%mesh, x, sheath_reach*width, q, tri)
+        if (tri == 0) return
+        d = norm2(x - q)
+        v_c = abs(dot_product(b, s%mesh%normal(:, tri)))/norm2(b)
+        v_c = min(-log(max(v_c, 1e-9_dp)), s%sheath_drop)
+        call sheath_profile(d, v_c, s%sheath_drop - v_c, width, te, max(f(BG_N), 1.0_dp), &
+            epsilon0_si, qe, phi, slope, lambda)
+        e = -te*slope*(x - q)/max(d, tiny(1.0_dp))
+        step = sheath_step*(d + merge(lambda, width, v_c < s%sheath_drop))
+    end subroutine orbit_sheath
+
+    real(dp) function ring_radius(s, o) result(rho)
+        type(orbit_space_t), intent(in) :: s
+        type(orbit_t), intent(in) :: o
+        real(dp) :: b(3)
+        integer :: status
+        rho = 0
+        call s%field%eval(o%x, b, status)
+        if (status == FIELD_OK) rho = sqrt(2*abs(o%w*o%mass/(o%charge*qe*norm2(b))))
+    end function ring_radius
+
+    ! The ring of a guiding centre, a tenth wider, meets the wall or its
+    ! sheath.
     logical function ring_touches(s, o) result(touches)
         type(orbit_space_t), intent(in) :: s
         type(orbit_t), intent(in) :: o
         type(orbit_t) :: p
-        real(dp) :: b(3), rho, f
+        real(dp) :: rho, f, phi, e(3), step
         integer :: k, status, tri
         touches = .false.
-        call s%field%eval(o%x, b, status)
-        if (status /= FIELD_OK) return
-        rho = 1.1_dp*sqrt(2*abs(o%w*o%mass/(o%charge*qe*norm2(b))))
-        if (.not. mesh_near(s%mesh, o%x, rho)) return
+        rho = 1.1_dp*ring_radius(s, o)
+        call orbit_sheath(s, o%x, phi, e, step)
+        touches = phi < 0
+        if (touches .or. .not. mesh_near(s%mesh, o%x, rho)) return
         touches = .true.
         do k = 1, ring_points
             p = o
