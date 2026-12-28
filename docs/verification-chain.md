@@ -71,9 +71,10 @@ Tests `model_pairs_*`, in the order of the weight in the predictions.
 | bootstrap current | fitted formula, drift kinetics | \(\nu_{*e}=0.07\) to 0.35 | 1 % | |
 | | | \(\nu_{*e}=1.9\) | formula 9 % below | range of the fit |
 | parallel conductivity | fitted formula, drift kinetics | \(\nu_{*e}=0.07\) to 1.9 | formula 1 to 3 % above | fit |
-| the same, \(\nu_{*e}\to0\), \(Z=1\) | fitted formula, relativistic kinetic equation | \(f_t=0.25\), 0.46, 0.75 | formula 4, 9, 21 % above | fit: the two kinetic equations agree within 2 % |
-| growth of runaway electrons | law of the current quench, relativistic kinetic equation | \(E=5\) to 20 \(E_\text{eff}\) | with neon 1 to 9 %, in hydrogen 18 to 27 % below | error of the law, stated as 20 % |
-| | | \(E=1.2\,E_\text{eff}\) | law 60 to 70 % below | open |
+| the same, \(\nu_{*e}\to0\), \(Z=1\) | relativistic kinetic equation, full collision operator of the drift kinetics | \(f_t=0.25\), 0.46, 0.75 | 3e-4, 4e-4, 6e-4 with the momentum returned in degree 1 | mesh |
+| | | | 0.7, 1.7, 2.8 % below that with all degrees | degrees 3, 5, ... are missing |
+| | fitted formula, full collision operator | | formula 4, 9, 20 % above | fit |
+| growth of runaway electrons | law of the current quench, relativistic kinetic equation | \(E=1.2\) to 20 \(E_\text{eff}\) | with neon 9 to 18 % above, in hydrogen 15 to 21 % below | error of the law, stated as 20 % |
 | effective ripple | field-line integral, drift kinetics | \(\nu R/v\to0\) | 4 and 7 % | collisional layer, extrapolated in \(\sqrt\nu\) |
 | bounce time, action | \(\lvert B\rvert(\theta-N\varphi)\), tokamak with \(\iota-N\), \(G+NI\) | \(\epsilon=0.08\) | 4e-11 | |
 

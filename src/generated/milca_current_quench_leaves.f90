@@ -653,55 +653,81 @@ pure elemental subroutine field_unit_vjp(ne, lamc, bec, gne, glamc)
 end subroutine field_unit_vjp
 
 
-pure elemental subroutine avalanche_rate(efield, eeff, lamc, ne, nb, lnn, growth)
-    real(dp), intent(in) :: efield, eeff, lamc, ne, nb, lnn
+pure elemental subroutine avalanche_rate(efield, eeff, lamc, ne, nb, lnn, near, growth)
+    real(dp), intent(in) :: efield, eeff, lamc, ne, nb, lnn, near
     real(dp), intent(out) :: growth
+    real(dp) :: efield_m_eeff
 
-    growth = (efield - eeff)*(nb + ne)*586.6792_dp/(lamc*ne*sqrt(exp(lnn) + 4))
+    efield_m_eeff = efield - eeff
+    growth = efield_m_eeff*(nb + ne)*(efield_m_eeff*eeff*near/(efield_m_eeff**2 + eeff**2*0.0049_dp) &
+        + 1)*586.6792_dp/(lamc*ne*sqrt(exp(lnn) + 4))
 
 end subroutine avalanche_rate
 
 
-pure elemental subroutine avalanche_rate_jvp(efield, eeff, lamc, ne, nb, lnn, defield, deeff, dlamc, &
-        dne, dnb, dlnn, dgrowth)
-    real(dp), intent(in) :: efield, eeff, lamc, ne, nb, lnn, defield, deeff, dlamc, dne, dnb, dlnn
+pure elemental subroutine avalanche_rate_jvp(efield, eeff, lamc, ne, nb, lnn, near, defield, deeff, &
+        dlamc, dne, dnb, dlnn, dnear, dgrowth)
+    real(dp), intent(in) :: efield, eeff, lamc, ne, nb, lnn, near, defield, deeff, dlamc, dne, dnb, &
+        dlnn, dnear
     real(dp), intent(out) :: dgrowth
-    real(dp) :: inv_lamc, exp_lnn, inv_sqrt_exp_lnn_p_four, inv_ne, nb_p_ne
+    real(dp) :: inv_lamc, exp_lnn, inv_sqrt_exp_lnn_p_four, inv_ne, eeff_m_efield, inv_total, &
+        eeff_m_efield_eeff, dgrowth_prod, one_m_dgrowth_prod, nb_p_ne, deeff_m_defield
 
     inv_lamc = 1.0_dp/lamc
     exp_lnn = exp(lnn)
     inv_sqrt_exp_lnn_p_four = 1.0_dp/sqrt(exp_lnn + 4)
     inv_ne = 1.0_dp/ne
+    eeff_m_efield = eeff - efield
+    inv_total = 1.0_dp/(eeff_m_efield**2 + eeff**2*0.0049_dp)
+    eeff_m_efield_eeff = eeff_m_efield*eeff
+    dgrowth_prod = inv_total*eeff_m_efield_eeff*near
+    one_m_dgrowth_prod = 1 - dgrowth_prod
     nb_p_ne = nb + ne
-    dgrowth = inv_lamc*inv_sqrt_exp_lnn_p_four*inv_ne*(nb_p_ne*(defield - deeff) + (dnb + dne - &
-        nb_p_ne*(inv_lamc*dlamc + exp_lnn*dlnn*inv_sqrt_exp_lnn_p_four**2*0.5_dp + inv_ne*dne))*(efield - &
-        eeff))*586.6792_dp
+    deeff_m_defield = deeff - defield
+    dgrowth = -inv_lamc*inv_sqrt_exp_lnn_p_four*inv_ne*(one_m_dgrowth_prod*(nb_p_ne* &
+        deeff_m_defield + eeff_m_efield*(dnb + dne)) - nb_p_ne*eeff_m_efield*(inv_total*(eeff_m_efield_eeff* &
+        dnear - dgrowth_prod*(deeff_m_defield*eeff_m_efield*2 + deeff*eeff*0.0098_dp) + near* &
+        (deeff_m_defield*eeff + eeff_m_efield*deeff)) + one_m_dgrowth_prod*(inv_lamc*dlamc + exp_lnn*dlnn* &
+        inv_sqrt_exp_lnn_p_four**2*0.5_dp + inv_ne*dne)))*586.6792_dp
 
 end subroutine avalanche_rate_jvp
 
 
-pure elemental subroutine avalanche_rate_vjp(efield, eeff, lamc, ne, nb, lnn, bgrowth, gefield, &
-        geeff, glamc, gne, gnb, glnn)
-    real(dp), intent(in) :: efield, eeff, lamc, ne, nb, lnn, bgrowth
-    real(dp), intent(out) :: gefield, geeff, glamc, gne, gnb, glnn
-    real(dp) :: nb_p_ne, inv_ne, inv_lamc, exp_lnn, inv_sqrt_exp_lnn_p_four, prod, c_nb_p_ne_prod, &
-        prod_efield_m_eeff, prod_2
+pure elemental subroutine avalanche_rate_vjp(efield, eeff, lamc, ne, nb, lnn, near, bgrowth, &
+        gefield, geeff, glamc, gne, gnb, glnn, gnear)
+    real(dp), intent(in) :: efield, eeff, lamc, ne, nb, lnn, near, bgrowth
+    real(dp), intent(out) :: gefield, geeff, glamc, gne, gnb, glnn, gnear
+    real(dp) :: eeff_m_efield, eeff_m_efield_sq, eeff_sq, inv_total, prod, prod_eeff, prod_2, &
+        one_m_prod_eeff, total, nb_p_ne, inv_ne, inv_lamc, exp_lnn, inv_sqrt_exp_lnn_p_four, prod_3, &
+        nb_p_ne_prod_3, c_nb_p_ne_prod_3, prod_4, nb_p_ne_prod_3_prod_4, prod_3_prod_4
 
+    eeff_m_efield = eeff - efield
+    eeff_m_efield_sq = eeff_m_efield**2
+    eeff_sq = eeff**2
+    inv_total = 1.0_dp/(eeff_m_efield_sq + eeff_sq*0.0049_dp)
+    prod = eeff_m_efield*inv_total*near
+    prod_eeff = prod*eeff
+    prod_2 = eeff_m_efield_sq*inv_total
+    one_m_prod_eeff = 1 - prod_eeff
+    total = one_m_prod_eeff + prod_eeff*prod_2*2 - prod_eeff
     nb_p_ne = nb + ne
     inv_ne = 1.0_dp/ne
     inv_lamc = 1.0_dp/lamc
     exp_lnn = exp(lnn)
     inv_sqrt_exp_lnn_p_four = 1.0_dp/sqrt(exp_lnn + 4)
-    prod = inv_ne*inv_lamc*inv_sqrt_exp_lnn_p_four*bgrowth
-    c_nb_p_ne_prod = nb_p_ne*prod*586.6792_dp
-    prod_efield_m_eeff = prod*(efield - eeff)
-    prod_2 = nb_p_ne*prod_efield_m_eeff
-    gefield = c_nb_p_ne_prod
-    geeff = -c_nb_p_ne_prod
-    glamc = -inv_lamc*prod_2*586.6792_dp
-    gne = prod_efield_m_eeff*(1 - nb_p_ne*inv_ne)*586.6792_dp
-    gnb = prod_efield_m_eeff*586.6792_dp
-    glnn = -exp_lnn*prod_2*inv_sqrt_exp_lnn_p_four**2*293.3396_dp
+    prod_3 = inv_ne*inv_lamc*inv_sqrt_exp_lnn_p_four*bgrowth
+    nb_p_ne_prod_3 = nb_p_ne*prod_3
+    c_nb_p_ne_prod_3 = nb_p_ne_prod_3*586.6792_dp
+    prod_4 = eeff_m_efield*one_m_prod_eeff
+    nb_p_ne_prod_3_prod_4 = nb_p_ne_prod_3*prod_4
+    prod_3_prod_4 = prod_3*prod_4
+    gefield = c_nb_p_ne_prod_3*total
+    geeff = -c_nb_p_ne_prod_3*(total - eeff_m_efield*prod*(1 - eeff_sq*inv_total*0.0098_dp))
+    glamc = inv_lamc*nb_p_ne_prod_3_prod_4*586.6792_dp
+    gne = -prod_3_prod_4*(1 - nb_p_ne*inv_ne)*586.6792_dp
+    gnb = -prod_3_prod_4*586.6792_dp
+    glnn = exp_lnn*nb_p_ne_prod_3_prod_4*inv_sqrt_exp_lnn_p_four**2*293.3396_dp
+    gnear = c_nb_p_ne_prod_3*prod_2*eeff
 
 end subroutine avalanche_rate_vjp
 
@@ -1213,5 +1239,80 @@ pure elemental subroutine temperature_rate_vjp(jo, efield, ne, nd, nz, w, cool, 
     gfrad = prod_2_ne_brate*neg_c_prod
 
 end subroutine temperature_rate_vjp
+
+
+pure elemental subroutine heat_conduction(w, sigma, ne, nd, nz, length, db, chi, conduct, capacity)
+    real(dp), intent(in) :: w, sigma, ne, nd, nz, length, db, chi
+    real(dp), intent(out) :: conduct, capacity
+    real(dp) :: exp_w, c
+
+    exp_w = exp(w)
+    c = 111969959439.81093_dp
+    conduct = ne*(chi + db**2/(ne*9.937551274177215_dp/(exp_w*sigma) + 0.5_dp/(length*sqrt(exp_w*c)) &
+        ))*16.02176634_dp
+    capacity = exp_w*(nd + ne + nz)*24.03264951_dp
+
+end subroutine heat_conduction
+
+
+pure elemental subroutine heat_conduction_jvp(w, sigma, ne, nd, nz, length, db, chi, dw, dsigma, &
+        dne, dnd, dnz, dlength, ddb, dchi, dconduct, dcapacity)
+    real(dp), intent(in) :: w, sigma, ne, nd, nz, length, db, chi, dw, dsigma, dne, dnd, dnz, &
+        dlength, ddb, dchi
+    real(dp), intent(out) :: dconduct, dcapacity
+    real(dp) :: exp_w, exp_w_sigma, c, sqrt_c_exp_w, inv_sqrt_c_exp_w_length, db_inv_total, c_2
+
+    exp_w = exp(w)
+    exp_w_sigma = exp_w*sigma
+    c = 111969959439.81093_dp
+    sqrt_c_exp_w = sqrt(exp_w*c)
+    inv_sqrt_c_exp_w_length = 1.0_dp/(sqrt_c_exp_w*length)
+    db_inv_total = db/(inv_sqrt_c_exp_w_length*0.5_dp + ne*9.937551274177215_dp/exp_w_sigma)
+    c_2 = 223939918879.62186_dp
+    dconduct = (dne*(chi + db_inv_total*db) + ne*(dchi + db_inv_total*(db_inv_total* &
+        (inv_sqrt_c_exp_w_length**2*(exp_w*c_2*dw*length*0.5_dp/sqrt_c_exp_w + sqrt_c_exp_w*dlength*2)* &
+        0.25_dp + (ne*(dsigma + dw*sigma)*25.831011037959183_dp - dne*sigma*25.831011037959183_dp)* &
+        0.3847139881429258_dp/(exp_w_sigma*sigma)) + ddb*2)))*16.02176634_dp
+    dcapacity = exp_w*(dnd + dne + dnz + dw*(nd + ne + nz))*24.03264951_dp
+
+end subroutine heat_conduction_jvp
+
+
+pure elemental subroutine heat_conduction_vjp(w, sigma, ne, nd, nz, length, db, chi, bconduct, &
+        bcapacity, gw, gsigma, gne, gnd, gnz, glength, gdb, gchi)
+    real(dp), intent(in) :: w, sigma, ne, nd, nz, length, db, chi, bconduct, bcapacity
+    real(dp), intent(out) :: gw, gsigma, gne, gnd, gnz, glength, gdb, gchi
+    real(dp) :: exp_w, c_bcapacity, ne_inv_exp_w, inv_c, c, inv_length, c_2, prod, inv_sigma, &
+        ne_inv_exp_w_inv_sigma, c_ne_inv_exp_w_inv_sigma, db_inv_total, db_inv_total_bconduct, prod_2, &
+        prod_2_ne, exp_w_c_bcapacity
+
+    exp_w = exp(w)
+    c_bcapacity = bcapacity*24.03264951_dp
+    ne_inv_exp_w = ne/exp_w
+    inv_c = 8.930966886145445e-12_dp
+    c = 896978263621.964_dp
+    inv_length = 1.0_dp/length
+    c_2 = 111969959439.81093_dp
+    prod = inv_length/sqrt(exp_w*c_2)
+    inv_sigma = 1.0_dp/sigma
+    ne_inv_exp_w_inv_sigma = ne_inv_exp_w*inv_sigma
+    c_ne_inv_exp_w_inv_sigma = ne_inv_exp_w_inv_sigma*1.5921712450663662E+002_dp
+    db_inv_total = db/(ne_inv_exp_w_inv_sigma*9.937551274177215_dp + prod*0.5_dp)
+    db_inv_total_bconduct = db_inv_total*bconduct
+    prod_2 = db_inv_total*db_inv_total_bconduct
+    prod_2_ne = prod_2*ne
+    exp_w_c_bcapacity = exp_w*c_bcapacity
+    gw = exp_w*(prod_2*ne_inv_exp_w*(c_ne_inv_exp_w_inv_sigma + inv_c*c*prod*0.5_dp) + c_bcapacity* &
+        (nd + ne + nz))
+    gsigma = c_ne_inv_exp_w_inv_sigma*prod_2_ne*inv_sigma
+    gne = exp_w_c_bcapacity + bconduct*((chi + db_inv_total*db)*16.02176634_dp - &
+        ne_inv_exp_w_inv_sigma*db_inv_total**2*1.5921712450663662E+002_dp)
+    gnd = exp_w_c_bcapacity
+    gnz = exp_w_c_bcapacity
+    glength = prod_2_ne*inv_length*prod*8.01088317_dp
+    gdb = db_inv_total_bconduct*ne*32.04353268_dp
+    gchi = bconduct*ne*16.02176634_dp
+
+end subroutine heat_conduction_vjp
 
 end module milca_current_quench_leaves

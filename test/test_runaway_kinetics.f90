@@ -19,6 +19,7 @@ program test_runaway_kinetics
     case ('radiation'); call radiation()
     case ('steps'); call steps()
     case ('cooling'); call cooling()
+    case ('interpolation'); call interpolation()
     case default; error stop 'unknown case'
     end select
     print '(a)', 'PASS '//trim(name)
@@ -186,12 +187,67 @@ contains
         end do
         print *, rates%growth
         call check(rates(1)%growth < 2.0e-2_dp*rates(2)%growth, 'threshold')
-        call local_rates(plasma, u, law)
-        u(AT_CURRENT) = 5*effective/law(RATE_FIELD)
-        call local_rates(plasma, u, law)
         tau = 9.1093837e-31_dp*2.99792458e8_dp/(1.602176634e-19_dp*free)
-        call close_to(rates(3)%growth/tau, law(RATE_GROWTH), 0.2_dp, 'growth')
+        do i = 2, 3
+            u(AT_CURRENT) = 1
+            call local_rates(plasma, u, law)
+            u(AT_CURRENT) = over(i)*effective/law(RATE_FIELD)
+            call local_rates(plasma, u, law)
+            ! At 1.1 without the excess near the threshold: 0.27
+            call close_to(rates(i)%growth/tau, law(RATE_GROWTH), 0.2_dp, 'growth')
+        end do
     end subroutine threshold
+
+    subroutine interpolation()
+        !! Dreicer rate of the current quench between its nodes against the kinetic equation, and
+        !! its derivatives against differences. Neon with partial screening
+        type(runaway_surface_t) :: surface
+        type(runaway_kinetics_t) :: grid
+        type(runaway_rates_t) :: direct
+        type(kinetic_medium_t) :: medium
+        type(quench_plasma_t) :: plasma, complete
+        real(dp), parameter :: temperature(3) = [2.3_dp, 7.0_dp, 60.0_dp], &
+            share(3) = [0.045_dp, 0.033_dp, 0.027_dp]
+        integer, parameter :: vary(4) = [AT_CURRENT, AT_TEMPERATURE, AT_HYDROGEN, AT_IMPURITY]
+        real(dp) :: u(ARGUMENTS), v(ARGUMENTS), law(RATES), jac(RATES, ARGUMENTS), up(RATES), &
+            down(RATES), formula(RATES), free, effective, step
+        integer :: i, k, status
+        call quench_plasma_build('Ne', 1.0e19_dp, complete, status)
+        u = 1
+        u([AT_RUNAWAY, AT_TRITIUM, AT_PHOTONS]) = 0
+        u(AT_IMPURITY) = 0.3_dp; u(AT_FIELD) = 5.3_dp
+        plasma = complete
+        call kinetics_dreicer(plasma, u, status)
+        call check(status == 0, 'table')
+        call runaway_surface([1.0_dp], [1.0_dp], 0.03_dp, 1, surface)
+        do i = 1, 3
+            u(AT_CURRENT) = 1; u(AT_TEMPERATURE) = log(temperature(i))
+            call local_rates(plasma, u, law)
+            call runaway_threshold(plasma, u, free, effective)
+            medium = kinetics_medium(plasma, u)
+            ! Field over that of Dreicer, E_c m c^2/T with the thermal logarithm
+            u(AT_CURRENT) = share(i)*free*medium%lam0/medium%lamc/medium%theta/law(RATE_FIELD)
+            call local_rates(plasma, u, law, jac)
+            call local_rates(complete, u, formula)
+            call kinetics_build(surface, temperature(i), temperature(i), &
+                60*sqrt(medium%theta), 1, grid)
+            call kinetics_rates(grid, medium, law(RATE_FIELD)/free, direct)
+            print '(a, f8.5)', 'over the rate of complete screening', &
+                law(RATE_RUNAWAY)/formula(RATE_RUNAWAY)
+            ! n_e e c/tau_c
+            call close_to(law(RATE_RUNAWAY), direct%primary*medium%ne*1.0e20_dp &
+                *1.602176634e-19_dp**2*free/9.1093837e-31_dp, 0.1_dp, 'Dreicer rate')
+            do k = 1, size(vary)
+                step = 1.0e-5_dp*max(abs(u(vary(k))), 1.0e-3_dp)
+                v = u; v(vary(k)) = u(vary(k)) + step
+                call local_rates(plasma, v, up)
+                v(vary(k)) = u(vary(k)) - step
+                call local_rates(plasma, v, down)
+                call close_to(jac(RATE_RUNAWAY, vary(k)), (up(RATE_RUNAWAY) - down(RATE_RUNAWAY)) &
+                    /(2*step), 1.0e-6_dp, 'derivative')
+            end do
+        end do
+    end subroutine interpolation
 
     subroutine radiation()
         !! Force of synchrotron radiation on a drifting hot distribution: the energy decreases by

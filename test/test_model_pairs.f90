@@ -7,9 +7,11 @@ program test_model_pairs
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_parallel, neoclassical_conductivity
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
-    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, COLLOP_FULL
+    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_t, collop_make_grid, &
+        collop_build, COLLOP_FULL, COLLOP_TEST_PARTICLE
     use milca_dk_mono, only: mono_coefficients_t, mono_coefficients_3d, MONO_OK
     use milca_dk_surface, only: surface_coefficients, surface_transport, surface_fluxes, SURFACE_OK
+    use fortnum_quadrature, only: gauss_legendre
     use milca_fusion_reactivity_leaves, only: bosch_hale_reactivity
     use milca_neutral_beam, only: beam_plasma_t, beam_slowing_t, beam_slow
     use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals
@@ -28,6 +30,14 @@ program test_model_pairs
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, me = 9.1093837e-31_dp, &
         amu = 1.66053907e-27_dp, light = 299792458.0_dp
     character(16) :: which
+    interface
+        subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+            import :: dp
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+            integer, intent(out) :: ipiv(*), info
+        end subroutine dgesv
+    end interface
     call get_command_argument(1, which)
     select case (which)
     case ('similarity'); call similarity()
@@ -406,46 +416,48 @@ contains
             print '(a, es8.1, a, 4f8.4)', 'n_Ne/n_D ', neon(k), ', law over kinetic growth ', &
                 ratio(:, k)
         end do
-        if (any(abs(ratio(3:, 2) - 1) > 0.2_dp)) error stop 'avalanche with neon'
-        ! The law is low in hydrogen and near the threshold (docs/runaway-kinetics.md#results)
-        if (any(abs(ratio(3:, 1) - 1) > 0.3_dp)) error stop 'avalanche'
-        if (any(ratio(1, :) > ratio(2, :) .or. ratio(2, :) > ratio(3, :))) error stop 'threshold'
+        ! The law is low in hydrogen (docs/runaway-kinetics.md#results). Without its term near the
+        ! critical field the ratios at 1.2 are 0.29 and 0.41
+        if (any(abs(ratio(:, 2) - 1) > 0.2_dp)) error stop 'avalanche with neon'
+        if (any(abs(ratio(:, 1) - 1) > 0.3_dp)) error stop 'avalanche'
     end subroutine avalanche
 
     subroutine resistance()
         !! Conductivity without collisions of trapped electrons over that without trapped ones, for
-        !! Z = 1: relativistic kinetic equation averaged over the orbits, fitted formula, and
-        !! drift-kinetic equation extrapolated in the square root of the collision frequency
-        integer, parameter :: n = 64
-        real(dp), parameter :: eps(3) = [0.03_dp, 0.1_dp, 0.3_dp], te = 100
+        !! Z = 1 and a constant Coulomb logarithm: relativistic kinetic equation averaged over the
+        !! orbits, the same with the collision operator of the drift-kinetic solver, fitted formula,
+        !! and that solver extrapolated in the square root of the collision frequency
+        integer, parameter :: n = 64, degrees = 11
+        real(dp), parameter :: eps(3) = [0.03_dp, 0.1_dp, 0.3_dp], te = 10
         type(runaway_surface_t) :: surface
         type(runaway_kinetics_t) :: grid
         type(runaway_rates_t) :: rates
         type(bootstrap_surface_t) :: o
-        type(quench_plasma_t) :: plasma
         type(kinetic_medium_t) :: medium
         type(bootstrap_plasma_t) :: none
-        real(dp) :: b(n), u(ARGUMENTS), straight, fitted, ratio(size(eps)), jb, sigma(2), nue(2), &
-            limit
-        integer :: i, k, status
-        call quench_plasma_build('Ne', 1.0e19_dp, plasma, status)
-        u = 1
-        u([AT_RUNAWAY, AT_TRITIUM, AT_PHOTONS, AT_DREICER]) = 0
-        u(AT_TEMPERATURE) = log(te); u(AT_IMPURITY) = 1.0e-6_dp
-        medium = kinetics_medium(plasma, u)
+        real(dp) :: b(n), straight, fitted, ratio(size(eps), 3), jb, sigma(2), nue(2), limit
+        integer :: i, k
+        medium%theta = te*qe/(me*light**2); medium%ne = 1
+        medium%lam0 = 1.0e6_dp; medium%lamc = medium%lam0
         do k = 0, size(eps)
             b = 1
             if (k > 0) b = 1/(1 + eps(k)*cos([(2*pi*(i - 0.5_dp)/n, i=1, n)]))
-            call runaway_surface(b, 1/b**2, 0.3_dp, 1, surface)
-            call kinetics_build(surface, te, te, 0.5_dp, 1, grid)
-            call kinetics_rates(grid, medium, 1.0_dp, rates)
+            call runaway_surface(b, 1/b**2, 0.03_dp, 2, surface)
+            call kinetics_build(surface, te, te, 0.1_dp, 2, grid)
+            call kinetics_rates(grid, medium, 1.0e-5_dp/medium%theta, rates)
             if (k == 0) straight = rates%current
             if (k == 0) cycle
             call averages(b, o)
             call bootstrap_conductivity(o%trapped, 0.0_dp, 1.0_dp, 0.0_dp, fitted)
-            ratio(k) = fitted/(rates%current/straight)
-            print '(a, f7.4, 2(a, f7.4))', 'trapped fraction ', o%trapped, ', conductivity ', &
-                rates%current/straight, ', formula over it ', ratio(k)
+            ratio(k, :) = [rates%current/straight, banana(b/maxval(b), 1), &
+                banana(b/maxval(b), degrees)]
+            print '(a, f7.4, a, f8.5, a, 2f8.5, a, f7.4)', 'trapped fraction ', o%trapped, &
+                ', conductivity ', ratio(k, 1), ', full operator with degree 1, all ', &
+                ratio(k, 2:), ', formula ', fitted
+            ! Both have the momentum returned in the first Legendre degree
+            if (abs(ratio(k, 1)/ratio(k, 2) - 1) > 1.0e-3_dp) error stop 'two operators'
+            if (abs(ratio(k, 1)/ratio(k, 3) - 1) > 0.03_dp) error stop 'higher degrees'
+            if (fitted < ratio(k, 3) .or. fitted > 1.2_dp*ratio(k, 3)) error stop 'formula'
         end do
         do i = 1, 2
             call drift_kinetics(eps(3), 1.0e19_dp*4.0_dp**(1 - i), 49, 100, o, none, jb, sigma(i), &
@@ -456,7 +468,95 @@ contains
         end do
         limit = (sqrt(nue(1))*sigma(2) - sqrt(nue(2))*sigma(1))/(sqrt(nue(1)) - sqrt(nue(2)))
         print '(a, 2es9.2, a, 3f8.4)', 'drift kinetics at nu_e* ', nue, ', limit ', sigma, limit
-        if (abs(limit*straight/rates%current - 1) > 0.03_dp) error stop 'two kinetic equations'
-        if (any(ratio < 1 .or. ratio > 1.25_dp)) error stop 'conductivity without collisions'
+        if (abs(limit/ratio(3, 3) - 1) > 0.03_dp) error stop 'two kinetic equations'
     end subroutine resistance
+    real(dp) function banana(b, degrees) result(ratio)
+        !! Conductivity of a hydrogen plasma without collisions of trapped electrons over that
+        !! without trapped ones, b = B/Bmax at points of equal weight 1/b^2. The full collision
+        !! operator of the drift-kinetic solver, the momentum returned by the other electrons in
+        !! Legendre degrees 1, 3, ... degrees. The distribution s^2 P(s), s^2 = 1 - lambda, is
+        !! constant along the field line and odd in the parallel velocity.
+        real(dp), intent(in) :: b(:)
+        integer, intent(in) :: degrees
+        integer, parameter :: modes = 14, points = 40
+        type(collop_species_t) :: species(2)
+        type(collop_grid_t) :: grid
+        type(collop_t) :: full, test
+        real(dp) :: s(points), ws(points), phi(points, modes), slope(points, modes), xi(points), &
+            w(points), p(0:degrees, points), t(modes, 0:degrees), weight, lnl(2, 2), even, odd
+        real(dp) :: same(modes, modes), turn(modes, modes), back(modes, modes, 0:degrees), &
+            drive(modes)
+        real(dp), allocatable :: a(:, :), right(:, :), x(:, :), push(:), first(:, :)
+        integer, allocatable :: pivot(:)
+        integer :: i, j, k, l, m, n, info
+        species = [collop_species_t(me, -1.0_dp, 1.0e19_dp, qe*100), &
+            collop_species_t(2.014_dp*amu, 1.0_dp, 1.0e19_dp, qe*100)]
+        lnl = 15
+        call collop_make_grid(6.0_dp, 8, 6, grid, info)
+        call collop_build(species, lnl, grid, COLLOP_FULL, degrees, full, info)
+        call collop_build(species, lnl, grid, COLLOP_TEST_PARTICLE, 1, test, info)
+        n = grid%n
+        call gauss_legendre(points, s, ws)
+        s = (1 + s)/2; ws = ws/2
+        do i = 1, points
+            even = 1; odd = 2*s(i) - 1
+            phi(i, 1) = s(i)**2; slope(i, 1) = 2*s(i)
+            phi(i, 2) = s(i)**2*odd; slope(i, 2) = 2*s(i)*odd + 2*s(i)**2
+            do m = 3, modes
+                ! Chebyshev polynomials q = s^2 T_k(2 s - 1) by their recurrence
+                phi(i, m) = 2*odd*phi(i, m - 1) - phi(i, m - 2)
+                slope(i, m) = 2*odd*slope(i, m - 1) + 4*phi(i, m - 1) - slope(i, m - 2)
+            end do
+        end do
+        same = 0; turn = 0; back = 0; drive = 0
+        do k = 1, size(b)
+            weight = (1/b(k)**2)/sum(1/b**2)
+            xi = sqrt(1 - b(k)*(1 - s**2)); w = 2*ws*b(k)*s/xi   ! both signs
+            p(0, :) = 1; p(1, :) = xi
+            do l = 2, degrees
+                p(l, :) = ((2*l - 1)*xi*p(l - 1, :) - (l - 1)*p(l - 2, :))/l
+            end do
+            do m = 1, modes
+                do l = 1, degrees, 2
+                    t(m, l) = (2*l + 1)/2.0_dp*sum(w*phi(:, m)*p(l, :))
+                end do
+                drive(m) = drive(m) + weight*b(k)*sum(w*xi*phi(:, m))
+                do j = 1, modes
+                    same(m, j) = same(m, j) + weight*sum(w*phi(:, m)*phi(:, j))/2
+                    turn(m, j) = turn(m, j) + weight*sum(w*(1 - xi**2)*(xi/(b(k)*s))**2 &
+                        *slope(:, m)*slope(:, j))/2
+                end do
+            end do
+            do l = 1, degrees, 2
+                back(:, :, l) = back(:, :, l) + weight*matmul(t(:, l:l), transpose(t(:, l:l)))
+            end do
+        end do
+        ! (2 l + 1) times the matrices of the test particles are A + l (l + 1) B
+        allocate (a(modes*n, modes*n), right(modes*n, 1), first(n, n), x(n, 1), pivot(modes*n))
+        do m = 1, modes
+            do j = 1, modes
+                associate (block => a((m - 1)*n + 1:m*n, (j - 1)*n + 1:j*n))
+                    block = same(m, j)*test%a(:n, :n, 0) + turn(m, j)/2 &
+                        *(3*test%a(:n, :n, 1) - test%a(:n, :n, 0))
+                    do l = 1, degrees, 2
+                        block = block + back(m, j, l)*(full%a(:n, :n, l) - (test%a(:n, :n, 0) &
+                            + l*(l + 1)/2.0_dp*(3*test%a(:n, :n, 1) - test%a(:n, :n, 0))) &
+                            /(2*l + 1))
+                    end do
+                end associate
+            end do
+        end do
+        push = grid%w*grid%x**3*exp(-grid%x**2)
+        do m = 1, modes
+            right((m - 1)*n + 1:m*n, 1) = drive(m)*push
+        end do
+        x = right
+        call dgesv(modes*n, 1, a, modes*n, pivot, x, modes*n, info)
+        ratio = -sum(x*right)
+        first = full%a(:n, :n, 1); right = reshape(push, [n, 1])
+        x = right
+        call dgesv(n, 1, first, n, pivot, x, n, info)
+        if (info /= 0) error stop 'full operator'
+        ratio = ratio/(-sum(x*right)*4/9*size(b)/sum(1/b**2))
+    end function banana
 end program test_model_pairs
