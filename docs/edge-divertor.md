@@ -11,7 +11,8 @@ guiding-centre Monte Carlo to the targets. The layer is
 (`src/equilibrium/`) and `milca_edge_wall_3d` (`src/continuum/`);
 `edge_divertor` runs the cases. The fields are Solov'ev tokamaks with one
 or two X-points, optionally shaped by circular divertor coils, free-boundary
-Grad–Shafranov tokamaks of `gs_free`, and vacuum fields of filament coils.
+Grad–Shafranov tokamaks of `gs_free`, tokamaks from the flux in a G-EQDSK file (`kind = 'geqdsk'`, with
+\(B_\varphi=F_{\rm edge}/R\) also inside the plasma), and vacuum fields of filament coils.
 
 ## Field
 
