@@ -397,6 +397,7 @@ Against [CGYRO](https://zenodo.org/records/14505760) (43 cases, `k_y rho` = 0.03
 | `nu = 1`, `a/L_n = 1` | 1.05 | 0.07 |
 | `nu = 1`, `a/L_n = 3` | 1.22 | 0.01 |
 
+- With a density gradient of 3 three turns are up to 3 % above the converged growth rate. The test `gk_miller` therefore uses 7.
 - The last case is trapped-electron driven and collisional. The dropped parts of the collision operator act there most.
 - Twice the trapped or the passing cells change the ratios by less than 0.02 in 10 of 11 cases, by 0.04 in one.
 - Trapped orbits end at every maximum of `B` that equals the largest up to 1e-10. Without this margin rounding decides which wells of a tokamak merge. The growth
