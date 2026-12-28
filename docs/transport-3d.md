@@ -10,7 +10,7 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | mesh, heat balance of electrons and ions, sheath, wall loads | done, `milca_field_aligned_mesh`, `milca_field_aligned_solver`, `milca_heat_3d` |
 | radius, surface averages, reduction to one dimension, program for any field and wall | done, `milca_transport_profiles`, `edge_transport` |
 | density, parallel flow of one ion species | done, `milca_flow_3d`, run for a tokamak in 2D and a flux tube in 3D |
-| potential, E x B, magnetic drifts | done, `milca_flow_3d`, potential run for a tokamak in 2D, drifts tested without a full case |
+| potential, E x B, magnetic drifts | done, `milca_flow_3d`, both run for a tokamak in 2D |
 | charge states of a trace impurity | done, `milca_charge_states_3d` |
 | neoclassical ions inside \(\rho=1\) of an axisymmetric field | done, `milca_core_closure` |
 | impurity that changes the plasma, neoclassical fluxes of a stellarator | open |
@@ -285,8 +285,18 @@ The same plasma and heating with two nulls and with a limiter on the inner wall,
 | largest load | 5.9 inner, 7.0 outer MW/m² | 3.3 inner, 5.7 outer MW/m², upper and lower equal to \(10^{-14}\) | 10.1 MW/m² |
 | power on inner and outer targets | 44, 55 % | 32, 68 % | 93 % on the limiter |
 
-With the potential and \(D_\sigma=1\) m²/s the plates take 4.3 and 6.2 MW/m² instead of 5.1 and 7.0 on the coarse grid and the stored energy changes
-by 1 %. \(\phi\) is 160 V on average outside \(\rho=1\), 3 to 4 \(T_e/e\).
+Potential with \(D_\sigma=1\) m²/s and drifts outside \(\rho=0.9\) in the case with one null, 68 × 110 nodes:
+
+| | without | potential | potential and drifts |
+|---|---|---|---|
+| largest load inner, outer, MW/m² | 5.1, 7.0 | 4.3, 6.2 | 3.4, 3.9 |
+| power on inner and outer targets | 45, 54 % | 45, 55 % | 42, 55 % |
+| stored energy | 441 kJ | 437 kJ | 399 kJ |
+| mean density inside \(\rho=0.5\), 10¹⁹ m⁻³ | 1.3 | 1.3 | 0.86 |
+| power on the wall against input | \(1\cdot10^{-4}\) | \(1\cdot10^{-4}\) | \(2\cdot10^{-3}\) |
+
+\(\phi\) is 160 V on average for \(1.05<\rho<1.2\), 3 to 4 \(T_e/e\). The loss of density through the edge by drifts has not been compared between grids, and
+the case with the field reversed is open.
 
 Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rates of 1996. The shares are ions into each surface:
 
