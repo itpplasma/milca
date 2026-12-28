@@ -135,6 +135,7 @@ contains
                 input%heat_i)
             allocate (input%loss(0:n), source=0.0_dp)
             allocate (input%density(0:n), source=1.0e20_dp)
+            allocate (input%heat_e(0:n), input%heat_i(0:n))
             input%heat_e = 2.0e4_dp*4**(k - 1)*exp(-(g%rho/0.4_dp)**2)
             input%heat_i = input%heat_e
             edge = 2.0e3_dp*k; input%edge_te = edge; input%edge_ti = edge

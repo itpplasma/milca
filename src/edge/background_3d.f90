@@ -26,7 +26,8 @@ module milca_edge_background_3d
     use milca_edge_background, only: b1_t, b1_state_t, b1_setup, b1_tube_point, B1_OK
     use milca_edge_field, only: edge_field_t
     use milca_edge_targets, only: edge_mesh_t, mesh_inside
-    use milca_edge_fieldline, only: fieldline_follow, fieldline_point, fieldline_step, LINE_HIT
+    use milca_edge_fieldline, only: fieldline_follow, fieldline_point, fieldline_step, LINE_HIT, &
+        LINE_OPEN_END
     implicit none
     private
     public :: edge_bg3d_t, bg3d_build, bg3d_given, bg3d_core, bg3d_eval, bg3d_label, rho_cap
@@ -227,6 +228,9 @@ contains
                     do m = 1, turns*per_turn - 1
                         phi = bg%phi(k) + 2*pi*(m - 1)/per_turn
                         call fieldline_step(field, phi, y, 2*pi/per_turn, y1, st)
+                        ! Outside of the grid the field may be singular
+                        if (y1(1) < bg%r(1) .or. y1(1) > bg%r(size(bg%r)) .or. &
+                            y1(2) < bg%z(1) .or. y1(2) > bg%z(size(bg%z))) st = LINE_OPEN_END
                         if (st /= 0) exit
                         y = y1
                         phi = phi + 2*pi/per_turn

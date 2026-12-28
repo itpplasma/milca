@@ -78,7 +78,7 @@ contains
             else if (text(i)(1:1) /= '|') then
                 inside = .false.
             else if (inside .and. text(i)(2:2) /= '-') then
-                names = [names, adjustl(text(i)(2:index(text(i)(2:), '|')))]
+                names = [character(long) :: names, adjustl(text(i)(2:index(text(i)(2:), '|')))]
             end if
         end do
     end function graded
