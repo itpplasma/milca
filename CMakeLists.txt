@@ -385,6 +385,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/dk_hp_energy.f90
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
     src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
+    src/generated/milca_dk_island_leaves.f90 src/continuum/dk_island.f90
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
     src/continuum/edge_wall_slab.f90
@@ -590,7 +591,20 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
     src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
-    src/edge/divertor_coils.f90 src/edge/obj_mesh.f90)
+    src/edge/divertor_coils.f90 src/edge/obj_mesh.f90 src/edge/orbit.f90
+    src/edge/cells.f90 src/edge/plasma_mc.f90)
+# Transport in three dimensions from the axis to the wall (docs/transport-3d.md).
+target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
+    src/edge/field_aligned_mesh.f90)
+target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
+    src/edge/heat_3d.f90)
+add_executable(test_heat_3d test/test_heat_3d.f90)
+target_link_libraries(test_heat_3d PRIVATE milca_continuum)
+foreach(check conservation derivative two_point order pollution island)
+    add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
+    set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4")
+endforeach()
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_divertor_detachment_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
@@ -1547,7 +1561,8 @@ add_executable(boozer_orbit_scan app/boozer_orbit_scan.f90)
 target_link_libraries(boozer_orbit_scan PRIVATE milca)
 add_executable(test_boozer_orbit test/test_boozer_orbit.f90)
 target_link_libraries(test_boozer_orbit PRIVATE milca)
-foreach(check deeply_trapped thin_bounce finite_bounce invariants pitch_map shear potential pitch_bracket)
+foreach(check deeply_trapped thin_bounce finite_bounce invariants pitch_map shear potential pitch_bracket
+        relativistic)
     add_test(NAME boozer_orbit_${check} COMMAND test_boozer_orbit ${check})
     milca_test_labels(boozer_orbit_${check} fast CLASSES equilibrium
         TARGETS test_boozer_orbit)
@@ -1582,6 +1597,21 @@ foreach(check solovev q95 torus gc mesh obj balance)
     set_tests_properties(edge_divertor_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8")
 endforeach()
+# Test particles from the axis to the wall (docs/wall-loads.md).
+add_executable(test_plasma_mc test/test_plasma_mc.f90)
+target_link_libraries(test_plasma_mc PRIVATE milca_core)
+foreach(check invariants contours slowing ledger rays core)
+    add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
+    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
+        ENVIRONMENT "OMP_NUM_THREADS=2")
+endforeach()
+add_executable(test_wall_erosion test/test_wall_erosion.f90)
+target_link_libraries(test_wall_erosion PRIVATE milca_core)
+foreach(check prompt sheath samples)
+    add_test(NAME wall_erosion_${check} COMMAND test_wall_erosion ${check})
+    set_tests_properties(wall_erosion_${check} PROPERTIES TIMEOUT 300 PROCESSORS 4
+        SKIP_RETURN_CODE 77 ENVIRONMENT "OMP_NUM_THREADS=4")
+endforeach()
 add_executable(test_edge_divertor_shapes test/test_edge_divertor_shapes.f90)
 target_link_libraries(test_edge_divertor_shapes PRIVATE milca)
 foreach(check loop snowflake split xdivertor superx)
@@ -1615,6 +1645,12 @@ foreach(check friction symmetry onsager electric kinetic scaled)
     add_test(NAME dk_moment_${check} COMMAND test_dk_moment ${check})
     milca_test_labels(dk_moment_${check} fast CLASSES continuum TARGETS test_dk_moment)
 endforeach()
+add_executable(test_impurity_transport test/test_impurity_transport.f90)
+target_link_libraries(test_impurity_transport PRIVATE milca_ideal_vmec)
+foreach(check zero_flux operators convection confinement)
+    add_test(NAME impurity_transport_${check} COMMAND test_impurity_transport ${check})
+    milca_test_labels(impurity_transport_${check} fast CLASSES mhd TARGETS test_impurity_transport)
+endforeach()
 add_executable(test_dk_mono test/test_dk_mono.f90)
 target_link_libraries(test_dk_mono PRIVATE milca)
 add_executable(test_dk_ambipolar test/test_dk_ambipolar.f90)
@@ -1642,6 +1678,13 @@ if(MILCA_DATA_DIR AND EXISTS "${MILCA_DATA_DIR}/test/data/sfincs_mono_exb.txt")
         ${MILCA_DATA_DIR}/test/data/sfincs_mono_exb.txt)
 endif()
 milca_test_labels(dk_mono_exb_sfincs fast CLASSES continuum TARGETS test_dk_mono_exb)
+add_executable(test_dk_island test/test_dk_island.f90)
+target_link_libraries(test_dk_island PRIVATE milca)
+foreach(check frozen wide narrow mirror rotation)
+    add_test(NAME dk_island_${check} COMMAND test_dk_island ${check})
+    set_tests_properties(dk_island_${check} PROPERTIES PROCESSORS 5 ENVIRONMENT "OMP_NUM_THREADS=5")
+    milca_test_labels(dk_island_${check} fast CLASSES continuum TARGETS test_dk_island)
+endforeach()
 foreach(check collisionless banana pfirsch_schlueter plateau onsager jvp estimate
         factor_api coupling quasisymmetric_3d monkes)
     add_test(NAME dk_mono_${check} COMMAND test_dk_mono ${check})
@@ -2343,7 +2386,7 @@ if(MILCA_FORTSYM_BUILD)
             sf_vacuum nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
-            alfven_continuum orbit_spectrum gs_coarea gs_free_figures gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
+            alfven_continuum orbit_spectrum gs_coarea gs_free_figures gs_inverse boozer_file boozer_orbit dk_pitch dk_island dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
             gs_reference_error laboratory poisson fp fp_relaxation transport toroidal_momentum
             streaming streaming_moments
             debye_sphere slab_oscillation shielding_dynamics interaction cloud homma
@@ -2435,6 +2478,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(dk_pitch_leaf_regeneration fast CLASSES continuum
         TARGETS gen_dk_pitch)
+    add_test(NAME dk_island_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_dk_island>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_dk_island_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/dk-island-regeneration
+        -DLEAF=milca_dk_island_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(dk_island_leaf_regeneration fast CLASSES continuum
+        TARGETS gen_dk_island)
     add_test(NAME dk_mono_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_dk_mono>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_dk_mono_leaves.f90
@@ -2713,6 +2764,14 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_background_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/edge-background-regeneration
         -DLEAF=milca_edge_background_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_transport gen/gen_edge_transport.f90)
+    target_link_libraries(gen_edge_transport PRIVATE milca_gen_support)
+    add_test(NAME edge_transport_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_transport>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_transport_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-transport-regeneration
+        -DLEAF=milca_edge_transport_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_divertor_detachment gen/gen_divertor_detachment.f90)
     target_link_libraries(gen_divertor_detachment PRIVATE milca_gen_support)
@@ -3207,11 +3266,17 @@ set_tests_properties(edge_impurity_app_runaway PROPERTIES FIXTURES_REQUIRED edge
     PASS_REGULAR_EXPRESSION "edge_impurity: no steady state")
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
 add_executable(edge_divertor app/edge_divertor.f90)
-target_link_libraries(edge_divertor PRIVATE milca_continuum milca_io)
+target_link_libraries(edge_divertor PRIVATE milca_continuum milca_quantum milca_io)
 add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
     --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_sn_small.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_sn_app PROPERTIES PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8")
+add_test(NAME edge_divertor_loads_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_loads.sh
+    $<TARGET_FILE:edge_divertor> ${CMAKE_SOURCE_DIR}/test/edge_divertor_loads.nml
+    ${CMAKE_SOURCE_DIR}/test/data/edge_impurity_rates
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_divertor_loads_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
 add_test(NAME edge_divertor_sf_app COMMAND edge_divertor
     --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_sf_small.nml

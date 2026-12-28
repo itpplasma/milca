@@ -60,7 +60,7 @@ module milca_ntv_device
     use milca_ntv_orbit_geometry, only: hp_orbit_geometry_t, hp_orbit_geometry, &
         hp_orbit_perturbation, hp_orbit_confined
     use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, &
-        collop_nuhat, collop_vth, COLLOP_OK
+        collop_nuhat, collop_vth, collop_deflection, COLLOP_OK
     implicit none
     private
     public :: ntv_species_t, ntv_profile_t, ntv_resolution_t, ntv_species_result_t
@@ -224,16 +224,15 @@ contains
         type(ntv_species_t), intent(in) :: species(:)
         real(dp), intent(in) :: density(:), temperature(:), kappa(:), x
         integer, intent(in) :: a
-        real(dp) :: va, y, g, nu_ab
+        real(dp) :: va, y, nu_ab
         integer :: b
         va = sqrt(2*temperature(a)/species(a)%mass)
         nu = 0
         do b = 1, size(species)
             y = sqrt(x*temperature(a)*species(b)%mass/(temperature(b)*species(a)%mass))
-            g = (erf(y) - 2*y*exp(-y*y)/sqrt(pi))/(2*y*y)
             nu_ab = 3*sqrt(pi)/8*va*kappa(a)*density(b)*species(b)%z**2 &
                 /(density(a)*species(a)%z**2)
-            nu = nu + nu_ab*(erf(y) - g)/x**1.5_dp
+            nu = nu + nu_ab*collop_deflection(y)/x**1.5_dp
         end do
     end function deflection_frequency
 

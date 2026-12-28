@@ -12,7 +12,7 @@ module milca_edge_targets
     implicit none
     private
     public :: edge_mesh_t, mesh_add_revolution, mesh_add_triangles, mesh_finalize, &
-        mesh_segment_hit, mesh_inside
+        mesh_segment_hit, mesh_inside, mesh_near, mesh_nearest
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -190,6 +190,86 @@ contains
             end if
         end do
     end subroutine mesh_segment_hit
+
+    !> A cell with triangles overlaps the cube of half width r about p.
+    pure logical function mesh_near(mesh, p, r) result(near)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p(3), r
+        integer :: lo3(3), hi3(3), j, k, row
+        near = .true.
+        lo3 = cell_index(mesh, p - r)
+        hi3 = cell_index(mesh, p + r)
+        do k = lo3(3), hi3(3)
+            do j = lo3(2), hi3(2)
+                row = mesh%nc(1)*((j - 1) + mesh%nc(2)*(k - 1))
+                if (mesh%first(row + hi3(1) + 1) > mesh%first(row + lo3(1))) return
+            end do
+        end do
+        near = .false.
+    end function mesh_near
+
+    !> Closest point q of the mesh within the distance r of p, and its
+    !> triangle t (0: none).
+    pure subroutine mesh_nearest(mesh, p, r, q, t)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p(3), r
+        real(dp), intent(out) :: q(3)
+        integer, intent(out) :: t
+        integer :: lo3(3), hi3(3), i, j, k, cell, m
+        real(dp) :: best, c(3)
+        q = p
+        t = 0
+        best = r**2
+        lo3 = cell_index(mesh, p - r)
+        hi3 = cell_index(mesh, p + r)
+        do k = lo3(3), hi3(3)
+            do j = lo3(2), hi3(2)
+                do i = lo3(1), hi3(1)
+                    cell = i + mesh%nc(1)*((j - 1) + mesh%nc(2)*(k - 1))
+                    do m = mesh%first(cell), mesh%first(cell + 1) - 1
+                        ! the plane is the cheaper bound
+                        if (dot_product(p - mesh%v(:, 1, mesh%items(m)), &
+                            mesh%normal(:, mesh%items(m)))**2 > best) cycle
+                        c = closest_point(mesh%v(:, :, mesh%items(m)), p)
+                        if (dot_product(p - c, p - c) >= best) cycle
+                        best = dot_product(p - c, p - c)
+                        q = c
+                        t = mesh%items(m)
+                    end do
+                end do
+            end do
+        end do
+    end subroutine mesh_nearest
+
+    ! Closest point of a triangle: the foot of the perpendicular if it lies
+    ! inside, else the closest point of the edges.
+    pure function closest_point(v, p) result(c)
+        real(dp), intent(in) :: v(3, 3), p(3)
+        real(dp) :: c(3), e1(3), e2(3), d(3), a11, a12, a22, b1, b2, det, s, t, best, q(3), e(3)
+        integer :: k
+        e1 = v(:, 2) - v(:, 1)
+        e2 = v(:, 3) - v(:, 1)
+        d = p - v(:, 1)
+        a11 = dot_product(e1, e1); a12 = dot_product(e1, e2); a22 = dot_product(e2, e2)
+        b1 = dot_product(d, e1); b2 = dot_product(d, e2)
+        det = a11*a22 - a12**2
+        if (det > 0) then
+            s = (a22*b1 - a12*b2)/det
+            t = (a11*b2 - a12*b1)/det
+            c = v(:, 1) + s*e1 + t*e2
+            if (s >= 0 .and. t >= 0 .and. s + t <= 1) return
+        end if
+        best = huge(1.0_dp)
+        do k = 1, 3
+            e = v(:, mod(k, 3) + 1) - v(:, k)
+            s = dot_product(p - v(:, k), e)/max(dot_product(e, e), tiny(1.0_dp))
+            q = v(:, k) + min(max(s, 0.0_dp), 1.0_dp)*e
+            if (dot_product(p - q, p - q) < best) then
+                best = dot_product(p - q, p - q)
+                c = q
+            end if
+        end do
+    end function closest_point
 
     pure subroutine piece_hit(mesh, p0, p1, f, t, closed_only)
         type(edge_mesh_t), intent(in) :: mesh

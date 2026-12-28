@@ -858,6 +858,8 @@
     tokamak = 1e-06, 0.1 /
 &quantity name = 'runaway_energy', label = 'mean energy of an avalanche of runaway electrons', symbol = 'W_r', unit = 'MeV', tokamak = 5, 30,
     stellarator = 1, 30, measured = 'C', how = 'hard X-ray and gamma-ray spectra, synchrotron radiation' /
+&quantity name = 'runaway_orbit_shift', label = 'shift of the orbit of a relativistic electron from its flux surface', symbol = '\delta_r', unit = 'm',
+    tokamak = 0.001, 0.3, stellarator = 0.001, 0.1, measured = 'D', how = 'position of synchrotron light' /
 &quantity name = 'coil_flux_per_radius', label = 'poloidal flux of the coils at the axis over 2 pi R', symbol = '\chi_0/R', unit = 'T m',
     stellarator = 0.02, 0.6, measured = 'A', how = 'mutual inductance of the coils and the axis' /
 &relation name = 'thermal_quench_min', target = 'thermal_quench_time', label = 'fast thermal quench, short end', kind = 'power',
@@ -964,7 +966,7 @@
 &relation name = 'runaway_hot_tail', target = 'runaway_seed', label = 'electrons too fast to cool with the bulk', kind = 'power',
     source = 'thermal_quench_time', exponent = -3.4, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'both',
     valid = 'local exponent at 0.2 ms, 5 keV, 3e19 m^-3 and 1 MA m^-2. It is -1.3 at 0.05 ms and -7 at 0.6 ms. All electrons stay confined', model = 'FK',
-    codes = 'CODE, DREAM, GO',
+    milca = 'current_quench', codes = 'CODE, DREAM, GO',
     limit = 'inputs: duration of the thermal quench is not measured, theory: loss of the seed in the stochastic field', shared = 'runaway', default = T /
 &claim supports = 'runaway_hot_tail', stance = 'supports', reference = '10.1017/S0022377820000793', read = 'F', kind = 'benchmark',
     devices = 'AUG', points = 11, design = 'none', errors = 'none', test = 'none', independent = F,
@@ -981,6 +983,14 @@
 &claim supports = 'runaway_loss_stochastic', stance = 'supports', reference = '10.1103/PhysRevLett.127.035001', read = 'F', kind = 'benchmark',
     devices = 'ITER', design = 'none', errors = 'none', test = 'none',
     text = 'thermal quench with the same coefficient. 0.16 % of the field gives 0.3 ms and removes most of the seed, larger amplitudes cool faster and can raise it' /
+&relation name = 'runaway_orbit_shift', target = 'runaway_orbit_shift', label = 'drift of passing relativistic electrons', kind = 'power',
+    source = 'runaway_energy', 'safety_factor', 'magnetic_field', exponent = 1, 1, -1, coefficient = 0.0033356,
+    formula = 'p/(e B) (R/r) m b_mn/(m iota - n)', link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'passing electrons far above 0.5 MeV, axisymmetry or quasi-axisymmetry. Quasi-helical symmetry replaces q by 1/(N - iota). Resonances m iota = n make islands',
+    model = 'AN', milca = 'boozer_orbit', limit = 'inputs: energy of the runaway electrons', shared = 'runaway', default = T, derivation = 'runaway_orbit_shift' /
+&claim supports = 'runaway_orbit_shift', stance = 'supports', reference = '10.1088/1741-4326/aac444', read = 'F', kind = 'experiment',
+    devices = 'Alcator C-Mod', points = 1, design = 'observation', errors = 'none', test = 'comparison',
+    text = 'same shift. Synchrotron spectra end when orbits near q = 3/2 reach the edge, 30 ms before the calculated time. 360 MeV stay confined on the axis at 1 MA' /
 &relation name = 'runaway_energy', target = 'runaway_energy', label = 'energy gained during one e-folding of the avalanche', kind = 'function',
     source = 'coulomb_logarithm', 'effective_charge', exponent = 1, 0.0833, coefficient = 1.2517, formula = 'm c^2 lnL sqrt(5 + Z)', link = 'causal',
     evidence = 'derived', accuracy = 'C', configuration = 'both',
@@ -1240,6 +1250,8 @@
     title = 'Influence of massive material injection on avalanche runaway generation during tokamak disruptions' /
 &reference doi = '10.1088/1361-6587/ac07b5', short = 'Insulander Bjoerk 2021',
     title = 'Modelling of runaway electron dynamics during argon-induced disruptions in ASDEX Upgrade and JET' /
+&reference doi = '10.1088/1741-4326/aac444', short = 'Tinguely 2018',
+    title = 'Measurements of runaway electron synchrotron spectra at high magnetic fields in Alcator C-Mod' /
 &reference doi = '10.1063/1.4886802', short = 'Granetz 2014',
     title = 'An ITPA joint experiment to study runaway electron generation and suppression' /
 &reference doi = '10.1017/S0022377820000793', short = 'Insulander Bjoerk 2020',

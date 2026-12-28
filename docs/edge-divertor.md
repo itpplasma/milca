@@ -346,7 +346,7 @@ of \(\rho=0\) with the half length \(l_{\rm closed}\). The B1 two-point state of
 Target distances below 1 mm are raised to 1 mm. Nodes outside the wall
 take the mean of their assigned neighbours, front by front, so that a cubic
 tensor B-spline in \((R,\varphi,Z)\), periodic in \(\varphi\), interpolates
-\((\Phi,n,T,u_\parallel,\rho,L)\) up to the wall without the values behind
+\((\Phi,\ln n,\ln T,u_\parallel,\rho,L)\) up to the wall without the values behind
 it. For axisymmetric fields one plane is traced and copied.
 
 In this tokamak the label is the distance of the stagnation point outside

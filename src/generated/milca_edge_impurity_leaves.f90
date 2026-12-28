@@ -424,6 +424,24 @@ pure elemental subroutine presheath_layer(te, ti, mi, b, qe, cospsi, drop, v_mps
 end subroutine presheath_layer
 
 
+pure elemental subroutine sheath_profile(d, v_c, v_d, width, te, n, eps0, qe, phi, slope, lambda)
+    real(dp), intent(in) :: d, v_c, v_d, width, te, n, eps0, qe
+    real(dp), intent(out) :: phi, slope, lambda
+    real(dp) :: inv_width, v_c_exp_neg_inv_width_d, sqrt_eps0_te_inv_n_qe, half_recip, &
+        v_d_exp_neg_half_recip_d
+
+    inv_width = 1.0_dp/width
+    v_c_exp_neg_inv_width_d = v_c*exp(-inv_width*d)
+    sqrt_eps0_te_inv_n_qe = sqrt(eps0*te/(n*qe))
+    half_recip = 0.5_dp/sqrt_eps0_te_inv_n_qe
+    v_d_exp_neg_half_recip_d = v_d*exp(-half_recip*d)
+    phi = -v_c_exp_neg_inv_width_d - v_d_exp_neg_half_recip_d
+    slope = inv_width*v_c_exp_neg_inv_width_d + half_recip*v_d_exp_neg_half_recip_d
+    lambda = sqrt_eps0_te_inv_n_qe*2
+
+end subroutine sheath_profile
+
+
 pure elemental subroutine roth_fussmann_length(tt, tau, mz, cst, e, lam)
     real(dp), intent(in) :: tt, tau, mz, cst, e
     real(dp), intent(out) :: lam

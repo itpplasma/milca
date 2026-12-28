@@ -83,11 +83,18 @@ endforeach()
 foreach(check solovev q95 torus gc mesh obj balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
+foreach(check invariants contours slowing ledger rays core)
+    milca_test_labels(plasma_mc_${check} fast CLASSES core TARGETS test_plasma_mc)
+endforeach()
+foreach(check prompt sheath samples)
+    milca_test_labels(wall_erosion_${check} fast CLASSES core TARGETS test_wall_erosion)
+endforeach()
 foreach(check loop snowflake split xdivertor superx)
     milca_test_labels(edge_divertor_shapes_${check} fast CLASSES equilibrium
         TARGETS test_edge_divertor_shapes)
 endforeach()
 milca_test_labels(edge_divertor_sn_app fast CLASSES apps TARGETS edge_divertor)
+milca_test_labels(edge_divertor_loads_app fast CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_sf_app slow CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_w7x_app slow CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_star_lite_app slow CLASSES apps TARGETS edge_divertor)
@@ -315,6 +322,9 @@ milca_test_labels(plummer_equilibrium fast CLASSES classical TARGETS test_plumme
 milca_test_labels(fuzzy_dark_matter_soliton fast CLASSES quantum TARGETS test_fuzzy_soliton)
 milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
+foreach(check conservation derivative two_point order pollution island)
+    milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
+endforeach()
 if(MILCA_FORTSYM_BUILD)
     milca_test_labels(qed_leaf_regeneration fast CLASSES quantum TARGETS gen_qed)
     milca_test_labels(beliaev_budker_leaf_regeneration fast CLASSES continuum
@@ -323,6 +333,8 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_edge_test_ion)
     milca_test_labels(edge_background_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_background)
+    milca_test_labels(edge_transport_leaf_regeneration fast CLASSES core
+        TARGETS gen_edge_transport)
     milca_test_labels(divertor_detachment_leaf_regeneration fast CLASSES core
         TARGETS gen_divertor_detachment)
     milca_test_labels(operating_map_leaf_regeneration fast CLASSES empirical

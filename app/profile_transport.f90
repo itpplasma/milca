@@ -27,7 +27,7 @@ program profile_transport
     type(profile_state_t) :: state, coarse
     type(neoclassical_surface_t), allocatable :: solved(:)
     integer, allocatable :: face(:)
-    real(dp), allocatable :: flux(:, :, :), source(:, :), error(:, :, :)
+    real(dp), allocatable :: flux(:, :, :), source(:, :), error(:, :, :), tungsten(:)
     real(dp) :: value(observables), change(observables, inputs), rough(observables), &
         unused(observables, inputs), radiated, last
     integer :: k, i, st
@@ -44,9 +44,9 @@ program profile_transport
     call system_clock(t0, rate)
     if (case%equilibrium /= '') then
         call profile_case_solve(case, g, input, state, message, eq, eq%state%nfp, eq%b0, face, &
-            solved, last)
+            solved, last, tungsten)
     else
-        call profile_case_solve(case, g, input, state, message)
+        call profile_case_solve(case, g, input, state, message, tungsten=tungsten)
     end if
     if (message /= '') call fail(message)
     call system_clock(t1)
@@ -60,6 +60,7 @@ program profile_transport
     if (allocated(factors%drift)) input%drift = (factors%drift(1::2) + factors%drift(2::2))/2
     if (allocated(factors%kinetic)) &
         input%kinetic = (factors%kinetic(:, 1::2) + factors%kinetic(:, 2::2))/2
+    if (allocated(tungsten)) input%loss = factors%loss(0::2)
     call profile_solve(half, case%model, input, case%centre, coarse)
     if (coarse%status /= 0) call fail('no steady state found on half of the cells')
     call profile_observables(half, case%model, input, coarse, rough, unused)
@@ -82,6 +83,12 @@ program profile_transport
         print '(f7.4, 3es12.4, 6es9.1)', g%rho(k), exp(state%u(:, k)), error(1, k, :), &
             error(2, k, :)
     end do
+    if (allocated(tungsten)) then
+        print '(/, a)', '# rho, density of tungsten over n_e, its radiation [W/m^3]'
+        do k = 0, case%cells, max(1, case%cells/20)
+            print '(f7.4, 2es12.4)', g%rho(k), tungsten(k)/exp(state%u(3, k)), factors%loss(k)
+        end do
+    end if
     print '(/, a)', '# Power through the surface near rho = edge/2 and the outermost one [W]'
     do i = 1, terms
         if (any(flux(:, i, :) /= 0)) print '(a, t26, 2(a, 2es12.3))', term_name(i), &

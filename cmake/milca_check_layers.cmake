@@ -7,6 +7,7 @@ cmake_minimum_required(VERSION 3.22)
 # application module.
 set(rank_field 0)
 set(rank_core 1)
+set(rank_empirical 2)
 set(rank_fem2d 2)
 set(rank_pairs 2)
 foreach(class equilibrium mhd classical quantum continuum)

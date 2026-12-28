@@ -1,0 +1,474 @@
+!> Checks of the particle orbits and collisions of docs/wall-loads.md.
+program test_plasma_mc
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64
+    use fortnum_rng, only: rng_t, rng_uniform, rng_normal
+    use milca_edge_background, only: b1_t
+    use milca_edge_background_3d, only: BG_NF, BG_N, BG_T, edge_bg3d_t, bg3d_build, bg3d_core, &
+        bg3d_eval
+    use milca_edge_cells, only: edge_cells_t, cells_build, cell_volume, cell_centre, cell_of
+    use milca_edge_field, only: FIELD_OK
+    use milca_edge_impurity_mc, only: marker_rng
+    use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
+        orbit_particle, MOVE_CENTRE
+    use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_jet, solovev_q, SOLOVEV_SN
+    use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize, &
+        mesh_segment_hit, mesh_inside
+    use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
+        mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, &
+        alpha_mass = 6.6446573450e-27_dp, alpha_energy = 3.52e6_dp*qe, &
+        deuteron = 3.3435837768e-27_dp, triton = 5.0073567512e-27_dp, electron = 9.1093837015e-31_dp
+    type(edge_solovev_t), target :: field
+    type(edge_mesh_t), target :: mesh
+    type(orbit_space_t) :: space
+    character(16) :: which
+
+    call get_command_argument(1, which)
+    select case (which)
+    case ('invariants'); call invariants()
+    case ('contours'); call contours()
+    case ('slowing'); call slowing()
+    case ('ledger'); call ledger()
+    case ('rays'); call rays()
+    case ('core'); call core()
+    case default; error stop 'unknown check'
+    end select
+contains
+
+    !> A tokamak of 2 m and 5 T with a wall 5 to 10 cm from the plasma, so
+    !> that many alpha particles are lost on their first orbit.
+    subroutine tokamak()
+        real(dp), parameter :: eps = 0.32_dp, kappa = 1.7_dp, delta = 0.33_dp
+        real(dp) :: q, wall(2, 65), t
+        integer :: k, st
+        field%r0 = 2; field%b0 = 5; field%psi0 = 1
+        call solovev_fit(field, SOLOVEV_SN, eps, kappa, delta, [1 - 1.1_dp*delta*eps, &
+            -1.1_dp*kappa*eps], [1.0_dp, 1.0_dp], 0.0_dp, st)
+        call require(st == 0, 'equilibrium')
+        call solovev_q(field, 0.95_dp, 256, q, st)
+        field%psi0 = field%psi0*q/4
+        do k = 0, 64
+            t = 2*pi*k/64
+            wall(:, k + 1) = [2 + 0.72_dp*cos(t + 0.33_dp*sin(t)), 1.32_dp*sin(t) - 0.05_dp]
+        end do
+        call mesh_add_revolution(mesh, 1, wall, 0.0_dp, 2*pi, 720)
+        call mesh_finalize(mesh, 48)
+        space%field => field
+        space%mesh => mesh
+    end subroutine tokamak
+
+    subroutine alpha(g, o)
+        type(rng_t), intent(inout) :: g
+        type(orbit_t), intent(out) :: o
+        real(dp) :: u(5), v, x(3), phi
+        integer :: k, status
+        o%mass = alpha_mass; o%charge = 2
+        do
+            do k = 1, 5
+                call rng_uniform(g, u(k))
+            end do
+            phi = 2*pi*u(3)
+            x = [(1.4_dp + 1.2_dp*u(1))*[cos(phi), sin(phi)], -1 + 2*u(2)]
+            if (psi(x) < field%psi_x*field%psi0 .neqv. field%psi0 > 0) cycle
+            if (mesh_inside(mesh, x)) exit
+        end do
+        v = sqrt(2*alpha_energy/alpha_mass)
+        o%x = x
+        o%v = v*[sqrt(1 - (2*u(4) - 1)**2)*[cos(2*pi*u(5)), sin(2*pi*u(5))], 2*u(4) - 1]
+        call orbit_centre(space, o, status)
+        call require(status == FIELD_OK, 'launch')
+    end subroutine alpha
+
+    real(dp) function psi(x)
+        real(dp), intent(in) :: x(3)
+        real(dp) :: jet(6)
+        call solovev_jet(field, [hypot(x(1), x(2)), x(3)]/field%r0, jet)
+        psi = field%psi0*jet(1)
+    end function psi
+
+    !> Energy and canonical momentum Z e Psi + m R v_phi of the particle, and
+    !> Z e Psi + m u R b_phi of the guiding centre. Neither is used by the
+    !> orbit.
+    subroutine constants(o, energy, momentum, mu)
+        type(orbit_t), intent(in) :: o
+        real(dp), intent(out) :: energy, momentum, mu
+        real(dp) :: b(3), bmod
+        integer :: status
+        call field%eval(o%x, b, status)
+        bmod = norm2(b)
+        if (o%motion == MOVE_CENTRE) then
+            mu = o%w*o%charge*qe
+            energy = o%mass*o%u**2/2 + mu*bmod
+            momentum = o%charge*qe*psi(o%x) + o%mass*o%u*(o%x(1)*b(2) - o%x(2)*b(1))/bmod
+        else
+            energy = o%mass*dot_product(o%v, o%v)/2
+            momentum = o%charge*qe*psi(o%x) + o%mass*(o%x(1)*o%v(2) - o%x(2)*o%v(1))
+            mu = energy - o%mass*dot_product(o%v, b/bmod)**2/2
+            mu = mu/bmod
+        end if
+    end subroutine constants
+
+    !> Constants of the motion on each part of an orbit, as guiding centre
+    !> and as particle at the wall, and the momentum of a particle against
+    !> that of its guiding centre, which is of second order in the Larmor
+    !> radius and falls with the square of the field.
+    subroutine invariants()
+        type(orbit_t) :: o, p
+        type(rng_t) :: g
+        real(dp) :: c0(3), c1(3), worst(2, 2), scale, used, u, t, step(2), jump(2)
+        integer :: m, k, tri, status, hits(2), before
+        call tokamak()
+        worst = 0; hits = 0
+        scale = 2*qe*abs((field%psi_axis - field%psi_x)*field%psi0)
+        do k = 1, 2
+            space%gyro = k == 2
+            do m = 1, 150
+                call marker_rng(5_int64, m, g)
+                call alpha(g, o)
+                call constants(o, c0(1), c0(2), c0(3))
+                t = 0; tri = 0
+                do while (t < 5e-5_dp .and. tri == 0)
+                    call rng_uniform(g, u)
+                    before = o%motion
+                    call orbit_move(space, o, 0.03_dp/1.3e7_dp, u, used, tri, status)
+                    if (status /= FIELD_OK) exit
+                    t = t + used
+                    call constants(o, c1(1), c1(2), c1(3))
+                    if (o%motion /= before) c0 = c1
+                    step = [abs(c1(1)/c0(1) - 1), abs(c1(2) - c0(2))/scale]
+                    worst(:, k) = max(worst(:, k), step)
+                end do
+                if (tri > 0) hits(k) = hits(k) + 1
+            end do
+        end do
+        print '(a,2i5,a,2es10.2,a,2es10.2)', 'lost', hits, '  energy', worst(1, :), &
+            '  momentum', worst(2, :)
+        call require(all(hits > 15), 'losses')
+        ! 1/64 of a gyration and 3 cm of a guiding centre per step
+        call require(all(worst(1, :) < 1e-4_dp) .and. all(worst(2, :) < 1e-3_dp), 'constants')
+        jump = 0
+        do k = 1, 2
+            do m = 1, 200
+                call marker_rng(6_int64, m, g)
+                call alpha(g, o)
+                p = o
+                call orbit_particle(space, p, m/200.0_dp, status)
+                call constants(o, c0(1), c0(2), c0(3))
+                call constants(p, c1(1), c1(2), c1(3))
+                jump(k) = jump(k) + (c1(2) - c0(2))**2/scale**2/200
+            end do
+            field%b0 = 3*field%b0; field%psi0 = 3*field%psi0; scale = 3*scale
+        end do
+        jump = sqrt(jump)
+        print '(a,3es10.2)', 'momentum of particle and guiding centre at B, 3 B, ratio', jump, &
+            jump(1)/jump(2)
+        call require(abs(jump(1)/jump(2)/9 - 1) < 0.1_dp, 'second order in the Larmor radius')
+    end subroutine invariants
+
+    !> With E, mu and the momentum given, the guiding centre stays on a curve
+    !> in (R, Z). A particle is lost if the curve through its birth meets the
+    !> wall. The curve is traced as the level line of the energy, without
+    !> time, drifts or the mirror force.
+    subroutine contours()
+        type(orbit_t) :: o, birth
+        type(rng_t) :: g
+        real(dp) :: used, t, ends(2, 2), hit(2), distance
+        integer :: m, tri, status, lost, wrong
+        logical :: reaches
+        integer, parameter :: n = 300
+        call tokamak()
+        lost = 0; wrong = 0; distance = 0
+        do m = 1, n
+            call marker_rng(9_int64, m, g)
+            call alpha(g, birth)
+            o = birth
+            t = 0; tri = 0
+            do while (t < 5e-5_dp .and. tri == 0)
+                call orbit_move(space, o, 0.03_dp/1.3e7_dp, 0.0_dp, used, tri, status)
+                if (status /= FIELD_OK) exit
+                t = t + used
+            end do
+            call level_line(birth, reaches, ends)
+            if (tri > 0) lost = lost + 1
+            if (reaches .neqv. tri > 0) then
+                wrong = wrong + 1
+            else if (tri > 0) then
+                hit = [hypot(o%x(1), o%x(2)), o%x(3)]
+                distance = max(distance, min(norm2(hit - ends(:, 1)), norm2(hit - ends(:, 2))))
+            end if
+        end do
+        print '(3(a,i4),a,es10.2)', 'born', n, '  lost', lost, '  not as the curve', wrong, &
+            '  distance of the impacts [m]', distance
+        call require(lost > 30 .and. lost < n - 30, 'losses')
+        ! an orbit that touches the wall may go either way
+        call require(wrong <= 1, 'loss of every particle')
+        call require(distance < 3e-3_dp, 'place of the impact')
+    end subroutine contours
+
+    subroutine level_line(o, reaches, ends)
+        type(orbit_t), intent(in) :: o
+        logical, intent(out) :: reaches
+        real(dp), intent(out) :: ends(2, 2)
+        real(dp), parameter :: h = 2e-3_dp
+        real(dp) :: c(3), y(2), y0(2), grad(2), tangent(2), f, fr, y1(2)
+        integer :: k, side, it, tri
+        call constants(o, c(1), c(2), c(3))
+        y0 = [hypot(o%x(1), o%x(2)), o%x(3)]
+        reaches = .false.
+        ends = 0
+        do side = 1, 2
+            y = y0
+            do k = 1, 20000
+                call slope(o, c, y, f, grad)
+                tangent = merge(1.0_dp, -1.0_dp, side == 1)*[-grad(2), grad(1)]/norm2(grad)
+                y1 = y + h*tangent
+                do it = 1, 4
+                    call slope(o, c, y1, f, grad)
+                    y1 = y1 - f*grad/dot_product(grad, grad)
+                end do
+                call mesh_segment_hit(mesh, [y(1), 0.0_dp, y(2)], [y1(1), 0.0_dp, y1(2)], fr, tri)
+                if (tri > 0) then
+                    reaches = .true.
+                    ends(:, side) = y + fr*(y1 - y)
+                    exit
+                end if
+                y = y1
+                if (k > 10 .and. norm2(y - y0) < 0.8_dp*h) return
+            end do
+        end do
+    end subroutine level_line
+
+    !> Energy at the point z = (R, Z) for the energy, momentum and mu c of
+    !> the birth, over that of the birth, minus one, by its definition.
+    real(dp) function excess(o, c, z)
+        type(orbit_t), intent(in) :: o
+        real(dp), intent(in) :: c(3), z(2)
+        real(dp) :: b(3), bmod, u
+        integer :: status
+        call field%eval([z(1), 0.0_dp, z(2)], b, status)
+        bmod = norm2(b)
+        u = (c(2) - o%charge*qe*psi([z(1), 0.0_dp, z(2)]))*bmod/(o%mass*z(1)*b(2))
+        excess = (o%mass*u**2/2 + c(3)*bmod)/c(1) - 1
+    end function excess
+
+    subroutine slope(o, c, z, f, d)
+        type(orbit_t), intent(in) :: o
+        real(dp), intent(in) :: c(3), z(2)
+        real(dp), intent(out) :: f, d(2)
+        real(dp), parameter :: s = 1e-5_dp
+        f = excess(o, c, z)
+        d = [excess(o, c, z + [s, 0.0_dp]) - excess(o, c, z - [s, 0.0_dp]), &
+            excess(o, c, z + [0.0_dp, s]) - excess(o, c, z - [0.0_dp, s])]/(2*s)
+    end subroutine slope
+
+    !> Mean speed of slowing down alpha particles against
+    !> v^3 = (v_0^3 + v_c^3) exp(-3 t/tau) - v_c^3, and the energy 3/2 T of
+    !> tungsten in equilibrium with deuterium.
+    subroutine slowing()
+        integer, parameter :: n = 400, steps = 400
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(rng_t) :: g
+        real(dp) :: f(BG_NF), df(3, BG_NF), v(3), b(3), nu, tau, vc3, vte, t, h, mean, v0, exact, &
+            energy, error
+        integer :: m, k
+        plasma%mass = [deuteron, triton]
+        plasma%charge = [1.0_dp, 1.0_dp]
+        plasma%share = [0.5_dp, 0.5_dp]
+        plasma%coulomb_log = 17
+        f = 0; df = 0
+        f(BG_N) = 1e20_dp; f(BG_T) = 1e4_dp*qe
+        b = [0.0_dp, 3.0_dp, 4.0_dp]
+        particle%mass = alpha_mass
+        vte = sqrt(2*f(BG_T)/electron)
+        tau = 3*(2*pi)**1.5_dp*8.8541878128e-12_dp**2*alpha_mass*f(BG_T)**1.5_dp/ &
+            (sqrt(electron)*4*qe**4*f(BG_N)*17)
+        vc3 = 3*sqrt(pi)/4*electron*(0.5_dp/deuteron + 0.5_dp/triton)*vte**3
+        v0 = sqrt(2*alpha_energy/alpha_mass)
+        t = 0.4_dp*tau
+        h = t/steps
+        mean = 0
+        do m = 1, n
+            call marker_rng(3_int64, m, g)
+            v = [v0, 0.0_dp, 0.0_dp]
+            do k = 1, steps
+                call mc_collide(plasma, particle, 2.0_dp, f, df, b, h, g, v, nu)
+            end do
+            mean = mean + norm2(v)/n
+        end do
+        exact = ((v0**3 + vc3)*exp(-3*t/tau) - vc3)**(1/3.0_dp)
+        print '(a,3f9.5)', 'speed of alpha particles after 0.4 tau, exact, ratio', mean/v0, &
+            exact/v0, mean/exact
+        ! electrons are not infinitely fast: 1 - (3/5)(v/v_te)^2 of the drag
+        call require(abs(mean/exact - 1 - 0.4_dp*0.6_dp*(0.85_dp*v0/vte)**2) < 5e-3_dp, &
+            'slowing down')
+        particle%mass = 183.84_dp*1.66053906660e-27_dp
+        plasma%mass = [deuteron]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        f(BG_T) = 20*qe
+        energy = 0
+        v = 0
+        call marker_rng(4_int64, 1, g)
+        call mc_collide(plasma, particle, 5.0_dp, f, df, b, 0.0_dp, g, v, nu)
+        h = 0.02_dp/nu
+        do k = 1, 400000
+            call mc_collide(plasma, particle, 5.0_dp, f, df, b, h, g, v, nu)
+            if (k > 1000) energy = energy + particle%mass*dot_product(v, v)/2/399000/f(BG_T)
+        end do
+        ! 3/2 +- sqrt(3/2) over the root of the number of correlation times
+        error = 3*sqrt(1.5_dp/(399000*0.02_dp/5))
+        print '(a,f8.4,a,f7.4)', 'energy of tungsten over T', energy, ' +-', error/3
+        call require(abs(energy - 1.5_dp) < error, 'equilibrium')
+    end subroutine slowing
+
+    !> Volumes of the cells, and every particle ends once.
+    subroutine ledger()
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_volume_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: volume, x(3), s
+        integer :: k
+        call tokamak()
+        space%gyro = .true.
+        call cells_build(source%cells, [1.3_dp, 2.7_dp], [-1.1_dp, 1.1_dp], 14, 22, 3)
+        volume = sum([(cell_volume(source%cells, k), k=1, source%cells%n)])
+        call require(abs(volume/(pi*(2.7_dp**2 - 1.3_dp**2)*2.2_dp) - 1) < 1e-12_dp, 'volume')
+        allocate (source%cdf(source%cells%n))
+        s = 0
+        do k = 1, source%cells%n
+            x = cell_centre(source%cells, k)
+            call require(cell_of(source%cells, x) == k, 'index of a cell')
+            if (norm2([hypot(x(1), x(2)) - 2, x(3)]) < 0.4_dp) s = s + cell_volume(source%cells, k)
+            source%cdf(k) = s
+        end do
+        source%cdf = source%cdf/s
+        source%energy = alpha_energy; source%charge = 2; source%rate = 1e18_dp
+        particle%mass = alpha_mass
+        control%markers = 400; control%t_max = 2e-5_dp; control%dt_factor = 0.05_dp
+        call mc_run(space, plasma, particle, source, control, res)
+        call require(res%status == MC_OK, 'run')
+        print '(a,2f9.5)', 'share lost, sum of all ends', sum(res%tri(TRI_COUNT, :))/source%rate, &
+            (sum(res%tri(TRI_DEPOSIT, :)) + sum(res%ends(1, :)))/source%rate
+        call require(abs((sum(res%tri(TRI_DEPOSIT, :)) + sum(res%ends(1, :)))/source%rate - 1) &
+            < 1e-12_dp, 'ledger')
+        call require(sum(res%tri(TRI_COUNT, :)) > 0.02_dp*source%rate, 'losses')
+    end subroutine ledger
+
+    !> Straight flights from a point at the distance e from the centre of a
+    !> sphere of radius a: (a - e cos t)/(4 pi (a^2 + e^2 - 2 a e cos t)^(3/2)).
+    subroutine rays()
+        integer, parameter :: n = 24
+        real(dp), parameter :: a = 2, e = 0.8_dp
+        type(edge_solovev_t), target :: unused
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_volume_source_t) :: source
+        type(edge_cells_t) :: cells
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: arc(2, 0:n), hits(n), exact, c, chi, worst, t
+        integer :: k, i
+        do k = 0, n
+            arc(:, k) = a*[sin(pi*k/n), -cos(pi*k/n)]
+        end do
+        call mesh_add_revolution(mesh, 1, arc, 0.0_dp, 2*pi, 180)
+        call mesh_finalize(mesh, 32)
+        space%field => unused
+        space%mesh => mesh
+        call cells_build(cells, [0.0_dp, 1e-4_dp], [e, e + 1e-4_dp], 1, 1, 1)
+        call mc_volume_source(source, cells, [1.0_dp], 1e6_dp*qe, 0.0_dp)
+        particle%mass = deuteron
+        control%markers = 400000; control%dt_factor = 1; control%step_length = 10
+        call mc_run(space, plasma, particle, source, control, res)
+        call require(res%status == MC_OK, 'run')
+        hits = 0
+        do k = 1, mesh%ntri
+            hits(mesh%strip(k)) = hits(mesh%strip(k)) + res%tri(TRI_COUNT, k)/source%rate
+        end do
+        chi = 0; worst = 0
+        do k = 1, n
+            exact = 0
+            do i = 1, 200
+                t = pi*(k - 1 + (i - 0.5_dp)/200)/n
+                c = -cos(t)
+                exact = exact + 2*pi*a**2*sin(t)*pi/n/200*(a - e*c)/ &
+                    (4*pi*(a**2 + e**2 - 2*a*e*c)**1.5_dp)
+            end do
+            chi = chi + (hits(k) - exact)**2/(exact/control%markers)/n
+            worst = max(worst, abs(hits(k)/exact - 1))
+        end do
+        print '(a,f7.3,a,f7.4,a,f9.6)', 'point in a sphere: chi^2 per strip', chi, &
+            '  largest deviation', worst, '  sum', sum(hits)
+        call require(chi < 1 + 4*sqrt(2.0_dp/n) .and. worst < 0.05_dp, 'point in a sphere')
+        call require(abs(sum(hits) - 1) < 1e-12_dp, 'closed wall')
+    end subroutine rays
+
+    !> Label of the core from field lines: one number per flux surface, and
+    !> the profiles on it.
+    subroutine core()
+        type(edge_bg3d_t) :: bg
+        real(dp) :: r(48), z(72), f(BG_NF), x(3), value(2, 5), p, phi
+        real(dp) :: theta, limit, t0
+        integer :: k, i, st
+        call tokamak()
+        r = [(1.24_dp + 1.5_dp*(k - 1)/47, k=1, 48)]
+        z = [(-1.4_dp + 2.7_dp*(k - 1)/71, k=1, 72)]
+        call bg3d_build(bg, field, mesh, b1_t(n_sep=1e19_dp, q_sep=1e8_dp, lambda_n=0.02_dp, &
+            lambda_q=0.02_dp), r, z, 4, 2*pi/180, 60.0_dp, 30.0_dp, st)
+        call require(st == 0, 'background')
+        ! ln T linear in x: ln T = ln T_0 - 2 x, continuous at the boundary
+        t0 = maxval(bg%values(BG_T, :, :, :), bg%inside)*exp(2.0_dp)
+        call bg3d_core(bg, field, [(0.05_dp*k, k=0, 20)], [(1e20_dp, k=0, 20)], &
+            [(t0*exp(-0.1_dp*k), k=0, 20)], 20, st)
+        call require(st == 0, 'core')
+        ! the plasma ends at the first surface that touches the wall
+        limit = 1
+        do k = 1, mesh%ntri
+            limit = min(limit, (psi(mesh%v(:, 1, k))/field%psi0 - field%psi_axis)/ &
+                (field%psi_x - field%psi_axis))
+        end do
+        do i = 1, 5
+            p = limit*(0.2_dp*i - 0.1_dp)
+            value(:, i) = [1.0_dp, 0.0_dp]
+            do k = 1, 16
+                theta = 2*pi*k/16
+                x = surface(p, theta)
+                phi = 0.3_dp*k
+                call bg3d_eval(bg, [x(1)*cos(phi), x(1)*sin(phi), x(3)], f)
+                value(:, i) = [min(value(1, i), log(t0/f(BG_T))/2), &
+                    max(value(2, i), log(t0/f(BG_T))/2)]
+            end do
+        end do
+        print '(a,f6.3,a,5(2f7.3,2x))', 'limit', limit, '  label on five surfaces', value
+        call require(all(value(2, :) - value(1, :) < 0.01_dp), 'one label per surface')
+        call require(all(value(1, 2:) > value(2, :4)), 'order of the labels')
+    end subroutine core
+
+    !> Point of the surface of the normalised flux p at the angle theta.
+    function surface(p, theta) result(x)
+        real(dp), intent(in) :: p, theta
+        real(dp) :: x(3), lo, hi, mid
+        integer :: it
+        lo = 0; hi = 1.5_dp
+        do it = 1, 50
+            mid = (lo + hi)/2
+            x = [field%axis(1) + mid*cos(theta), 0.0_dp, field%axis(2) + mid*sin(theta)]
+            if ((psi(x)/field%psi0 - field%psi_axis)/(field%psi_x - field%psi_axis) < p .and. &
+                mesh_inside(mesh, x)) then
+                lo = mid
+            else
+                hi = mid
+            end if
+        end do
+    end function surface
+
+    subroutine require(ok, what)
+        logical, intent(in) :: ok
+        character(*), intent(in) :: what
+        if (ok) return
+        print '(a)', 'FAILED: '//what
+        error stop 1
+    end subroutine require
+end program test_plasma_mc

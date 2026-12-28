@@ -56,7 +56,7 @@ module milca_edge_impurity_mc
     implicit none
     private
     public :: imp_rates_t, imp_source_t, imp_config_t, imp_result_t, imp_run, imp_rate_eval, &
-        imp_prompt_fraction, imp_data_effect_t, imp_data_effect
+        imp_prompt_fraction, imp_data_effect_t, imp_data_effect, marker_rng
     real(dp), parameter :: qe = elementary_charge_si, pi = 4*atan(1.0_dp)
     ! optical depths below this count as used up (rounding of the event step)
     real(dp), parameter :: depth_rounding = 1e-12_dp
@@ -516,6 +516,7 @@ contains
         call imp_background_eval(bg, merge(bg%length, 0.0_dp, wall == WALL_HIGH), st, x)
     end subroutine
 
+    !> Independent random stream of marker m.
     subroutine marker_rng(seed, m, g)
         integer(int64), intent(in) :: seed
         integer, intent(in) :: m

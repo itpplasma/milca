@@ -23,17 +23,18 @@ def value(text, label):
     return [float(x) for x in found.split()]
 
 
+durations = [30, 60, 100, 200]
 ratios = {"time": [], "runaway": []}
 print("discharge  quench time [ms]: model +- input +- laws, measured  runaway current [kA]: with and "
       "without Dreicer rate, measured")
 for row in table("experiments.csv"):
     deck = work / (row["discharge"].replace(" ", "_") + ".nml")
-    def run(dreicer):
+    def run(dreicer, more=""):
         deck.write_text(f"""&quench major_radius = {row['major_radius_m']}, minor_radius = {row['minor_radius_m']},
   elongation = {row['elongation']}, wall_ratio = {row['wall_ratio']}, field = {row['field_T']},
   current = {row['current_A']}, profile = 2, {row['profile_exponent']}, hydrogen_density = {row['deuterium_m3']},
   impurity = 'Ar', impurity_density = {row['argon_m3']}, density_error = 0.1, impurity_error = 0.5,
-  duration = 0.2, dreicer = {dreicer} /
+  duration = 0.2, dreicer = {dreicer} {more} /
 """)
         return subprocess.run([program, deck], capture_output=True, text=True, check=True).stdout
 
@@ -51,6 +52,12 @@ for row in table("experiments.csv"):
         known = "< 70"
     print(f"{row['discharge']:10} {time[0]*1e3:6.2f} {time[2]*1e3:6.2f} {time[3]*1e3:6.2f} {measured*1e3:6.1f}"
           f"   {runaway/1e3:8.1f} {quiet/1e3:8.1f} {known:>6}")
+    if row["core_temperature_eV"] == "-":
+        continue
+    # The duration of the thermal quench is not measured
+    seeded = [value(run("F", f"core_temperature = {row['core_temperature_eV']}, thermal_quench_time = {t}e-6"),
+                    "largest runaway current [A]")[0] / 1e3 for t in durations]
+    print("  with the hot tail of thermal quenches of", durations, "us:", "".join(f"{x:7.0f}" for x in seeded), "kA")
 for name, list_ in ratios.items():
     print(f"model/measurement, {name}: median {statistics.median(list_):.2f}, range {min(list_):.2f} to "
           f"{max(list_):.2f}, {len(list_)} discharges")

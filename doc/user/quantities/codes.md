@@ -74,8 +74,9 @@ title: Codes and the quantities they deliver
 | electric field below which no runaway electrons exist | relativistic friction field (tokamak) | AN | current_quench | CODE, DREAM, CQL3D, LUKE |
 | logarithm of the avalanche gain | largest avalanche gain from the poloidal flux (tokamak) | AN | current_quench | DREAM, GO, JOREK, CODE |
 | logarithm of the avalanche gain | largest avalanche gain in a quasi-axisymmetric stellarator (stellarator) | AN | current_quench | DREAM |
-| share of the electrons that run away in the thermal quench | electrons too fast to cool with the bulk | FK |  | CODE, DREAM, GO |
+| share of the electrons that run away in the thermal quench | electrons too fast to cool with the bulk | FK | current_quench | CODE, DREAM, GO |
 | loss time of relativistic electrons in a stochastic field | diffusion along stochastic field lines | AN |  | DREAM, ASCOT5 |
+| shift of the orbit of a relativistic electron from its flux surface | drift of passing relativistic electrons | AN | boozer_orbit |  |
 | mean energy of an avalanche of runaway electrons | energy gained during one e-folding of the avalanche | AN |  | CODE, DREAM |
 | Coulomb logarithm | electron Coulomb logarithm | COLL |  | all transport codes |
 | energy at which electrons and ions slow a fast ion equally | equal friction on electrons and ions | COLL |  | NUBEAM, ASCOT, BEAMS3D |
@@ -162,7 +163,7 @@ title: Codes and the quantities they deliver
 | largest density at the edge of the confined plasma | limit by resistive interchange turbulence (tokamak) | EDGE |  | GBS |
 | pedestal width in normalised poloidal flux | width at the kinetic ballooning limit (tokamak) | MHD |  | EPED |
 | pedestal pressure over poloidal magnetic pressure | peeling-ballooning limit at given width (tokamak) | MHD |  | ELITE, MISHKA, GATO |
-| total pressure at the top of the pedestal | both limits together (tokamak) | MHD |  | EPED |
+| total pressure at the top of the pedestal | both limits together (tokamak) | MHD | height.py | EPED |
 | length of the field line from the midplane to the target | half the way around the torus for q turns (tokamak) | EDGE |  | field line tracing |
 | length of the field line from the midplane to the target | island divertor (stellarator) | EDGE |  | EMC3 |
 | ion speed at the sheath entrance | Bohm speed | EDGE |  | PIC codes |

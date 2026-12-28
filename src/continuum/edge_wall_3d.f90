@@ -2,8 +2,7 @@
 !> targets and the B1 background of its open flux tubes
 !> (docs/edge-divertor.md).
 !>
-!> Guiding centres move in Cartesian coordinates (gc_cart: drifts, mirror
-!> force and E = -grad Phi of the background), one RK4 step at a time, and
+!> Guiding centres move by milca_edge_orbit, one step at a time, and
 !> receive after each step the collision kicks of edge_wall_mc in the frame
 !> of the background flow (wall_torus_collide). The source is
 !> S0 n_u(rho)/n_sep per volume on open field lines with 0 <= rho <= rho_birth,
@@ -15,12 +14,12 @@ module milca_edge_wall_3d
     use fortnum_rng, only: rng_t, rng_uniform, rng_normal
     use milca_dk_collop, only: collop_species_t, collop_nuhat, collop_vth
     use milca_edge_field, only: edge_field_t, FIELD_OK
-    use milca_edge_targets, only: edge_mesh_t, mesh_segment_hit, mesh_inside
+    use milca_edge_targets, only: edge_mesh_t, mesh_inside
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_PHI, BG_N, BG_T, BG_U, &
         BG_RHO, BG_NF
     use milca_edge_wall_mc, only: wall_mc_marker_rng, wall_mc_rates
     use milca_edge_wall_torus, only: wall_torus_collide
-    use milca_edge_divertor_leaves, only: gc_cart
+    use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move
     implicit none
     private
     public :: wall3d_t, wall3d_result_t, wall3d_run, wall3d_flux
@@ -54,9 +53,9 @@ contains
 
     subroutine wall3d_run(c, field, mesh, bg, markers, dt_factor, seed, res, status)
         type(wall3d_t), intent(in) :: c
-        class(edge_field_t), intent(in) :: field
-        type(edge_mesh_t), intent(in) :: mesh
-        type(edge_bg3d_t), intent(in) :: bg
+        class(edge_field_t), intent(in), target :: field
+        type(edge_mesh_t), intent(in), target :: mesh
+        type(edge_bg3d_t), intent(in), target :: bg
         integer, intent(in) :: markers
         real(dp), intent(in) :: dt_factor
         integer(int64), intent(in) :: seed
@@ -128,19 +127,26 @@ contains
     !> time t [s], birth energy p [J] and the number of source draws.
     subroutine trace(c, field, mesh, bg, dt_factor, g, kind, e, t, p, trials, ok)
         type(wall3d_t), intent(in) :: c
-        class(edge_field_t), intent(in) :: field
-        type(edge_mesh_t), intent(in) :: mesh
-        type(edge_bg3d_t), intent(in) :: bg
+        class(edge_field_t), intent(in), target :: field
+        type(edge_mesh_t), intent(in), target :: mesh
+        type(edge_bg3d_t), intent(in), target :: bg
         real(dp), intent(in) :: dt_factor
         type(rng_t), intent(inout) :: g
         integer, intent(out) :: kind
         real(dp), intent(out) :: e, t, p
         integer(int64), intent(out) :: trials
         logical, intent(out) :: ok
-        real(dp) :: y(4), y1(4), f(BG_NF), b(3), bmod, vt, nuhat, x, nud, k, a, dt, uu, &
-            u3(3), vperp2, mw, km, zq, fr, r2lo, r2hi, v, rr, ph
+        real(dp) :: y(4), f(BG_NF), b(3), bmod, vt, nuhat, x, nud, k, a, dt, uu, &
+            u3(3), vperp2, mw, km, zq, used, r2lo, r2hi, v, rr, ph
         integer(int64) :: step
         integer :: j, tri, st
+        type(orbit_space_t) :: space
+        type(orbit_t) :: o
+        space%field => field
+        space%mesh => mesh
+        space%bg => bg
+        o%mass = c%mass
+        o%charge = c%charge_number
         km = c%mass/(c%charge_number*qe)
         zq = c%charge_number*qe
         ok = .false.
@@ -181,29 +187,28 @@ contains
         mw = km*vperp2/(2*bmod)
         p = c%mass*(y(4)**2 + vperp2)/2 + zq*f(BG_PHI)
         do step = 1, max_steps
+            o%x = y(1:3); o%u = y(4); o%w = mw
             v = sqrt(y(4)**2 + vperp2)
             x = sqrt((y(4) - f(BG_U))**2 + vperp2)/vt
             call wall_mc_rates(x, 1.0_dp, nud, k, a)
             dt = c%step_length/v
             if (c%collisions .and. nuhat > 0) dt = min(dt, min(1.0_dp, 1/nud, x**2/k)/nuhat)
             dt = min(dt_factor*dt, c%t_max - t)
-            call rk4(dt, y, y1, st)
+            call orbit_move(space, o, dt, 0.0_dp, used, tri, st)
             if (st /= FIELD_OK) then
                 kind = -END_LOST
                 e = c%mass*(y(4)**2 + vperp2)/2 + zq*f(BG_PHI)
                 ok = .true.
                 return
             end if
-            call mesh_segment_hit(mesh, y(1:3), y1(1:3), fr, tri)
+            t = t + used
             if (tri > 0) then
                 kind = tri
                 e = c%mass*(y(4)**2 + vperp2)/2 + zq*f(BG_PHI)
-                t = t + fr*dt
                 ok = .true.
                 return
             end if
-            y = y1
-            t = t + dt
+            y = [o%x, o%u]
             call bg3d_eval(bg, y(1:3), f)
             if (f(BG_RHO) < -c%delta_core) then
                 kind = -END_CORE
@@ -239,33 +244,5 @@ contains
             nuhat = collop_nuhat(sp, sp, c%coulomb_log)
         end subroutine plasma
 
-        subroutine rk4(h, y, y1, status)
-            real(dp), intent(in) :: h, y(4)
-            real(dp), intent(out) :: y1(4)
-            integer, intent(out) :: status
-            real(dp) :: k1(4), k2(4), k3(4), k4(4)
-            integer :: s(4)
-            call rhs(y, k1, s(1))
-            call rhs(y + h/2*k1, k2, s(2))
-            call rhs(y + h/2*k2, k3, s(3))
-            call rhs(y + h*k3, k4, s(4))
-            status = maxval(s)
-            y1 = y + h/6*(k1 + 2*k2 + 2*k3 + k4)
-        end subroutine rk4
-
-        subroutine rhs(z, d, s1)
-            real(dp), intent(in) :: z(4)
-            real(dp), intent(out) :: d(4)
-            integer, intent(out) :: s1
-            real(dp) :: bb(3), jj(3, 3), ff(BG_NF), df(3, BG_NF), bm
-            d = 0
-            call field%eval(z(1:3), bb, s1, jj)
-            if (s1 /= FIELD_OK) return
-            call bg3d_eval(bg, z(1:3), ff, df)
-            ! E = -grad Phi
-            call gc_cart(bb(1), bb(2), bb(3), jj(1, 1), jj(1, 2), jj(1, 3), jj(2, 1), &
-                jj(2, 2), jj(2, 3), jj(3, 1), jj(3, 2), jj(3, 3), -df(1, BG_PHI), &
-                -df(2, BG_PHI), -df(3, BG_PHI), z(4), mw, km, d(1), d(2), d(3), d(4), bm)
-        end subroutine rhs
     end subroutine trace
 end module milca_edge_wall_3d

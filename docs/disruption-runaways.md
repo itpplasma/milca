@@ -17,21 +17,20 @@ $$I(s, t) = I(s, 0) + c(s)\,\frac{\partial A}{\partial s}, \tag{1}$$
 
 $$\frac{\partial A}{\partial t} = E = \frac{j - j_r}{\sigma(T)}, \tag{2}$$
 
-$$\frac{\partial j_r}{\partial t} = \Gamma(E, T)\,j_r + e c\,(\dot n_\mathrm{D} + \dot n_\mathrm{T} + \dot n_\mathrm{C}), \tag{3}$$
+$$\frac{\partial j_r}{\partial t} = \left(\Gamma(E, T) - \frac1{\tau_r}\right) j_r + e c\,(\dot n_\mathrm{D} + \dot n_\mathrm{T} + \dot n_\mathrm{C}), \tag{3}$$
 
 $$\tfrac32 (n_e + n_H + n_Z)\,\frac{\partial T}{\partial t} = (j - j_r)E - n_e n_Z L_Z(T). \tag{4}$$
 
 $n_e = n_H + \langle Z\rangle n_Z$ for hydrogen and one impurity. $\sigma$ is the conductivity of Spitzer, $L_Z$ the radiated power per ion and
 electron, $\Gamma$ the avalanche rate and $\dot n$ the sources by the Dreicer mechanism (D), tritium decay (T) and Compton scattering (C) of
-electrons that move with the speed of light $c$. The steps from the kinetic and fluid equations drop
+electrons that move with the speed of light $c$. $\tau_r$ is their confinement time, infinite by default. The steps from the kinetic and fluid equations drop
 
 - the inertia of the electrons in Ohm's law, $\nu_{ei}\tau_{CQ} \gg 1$,
 - the trapped particles in $\sigma$, since the collision frequency at 5 eV is far above the bounce frequency,
 - the heat conduction in (4), which removes hot channels (see [range](#range-of-validity)),
 - bremsstrahlung of hydrogen, below 1e-4 of the line radiation at 5 eV,
 - the variation of $R$ and $B$ on a surface, of order $(a/R)^2$,
-- losses of runaway electrons and their collisional heating of the plasma,
-- the hot tail of the distribution before the quench, which enters as a given start value of $j_r$.
+- the collisional heating of the plasma by runaway electrons.
 
 **Surfaces.** $\psi$ is the toroidal flux over $2\pi$, $\rho = \sqrt s$, $S_{11}$ and $G$ the averages (C4) and (C2) of
 [current diffusion](current-diffusion.md), $V' = dV/d\psi$. The transform changes by $\Delta\iota = R\,\partial_s A/\psi_s$ and the
@@ -62,6 +61,21 @@ Hastie [3] is an upper limit for impurities [7] and is off by default. The progr
 
 **Radiation and charge.** Fits of Mavrin [8] in `milca_edge_cooling_rate`. The model blends their jumps between temperature ranges, up to 33 %, over
 0.2 decades and continues them below 1 eV as power laws.
+
+**Start.** The [kinetic equation](runaway-kinetics.md) of a cooling $T_0(s)\,e^{-t/\tau_{TQ}}$ at constant $j$ gives $j_r(s, 0)$ on six surfaces. The
+impurity mixes in with the cooling. A second factor is the share that survives a stochastic field.
+
+**Losses.** In a field that is stochastic with $\delta B/B$ everywhere, the slowest decay in a cylinder has
+
+$$\tau_r = \frac{a^2}{x_1^2\,\pi c\,qR\,(\delta B/B)^2}. \tag{7a}$$
+
+The orbit of a passing electron of momentum $p$ leaves its surface by
+
+$$\delta_r = \frac{p}{eB}\,\frac Rr\sum_{m,n}\frac{m\,b_{mn}}{m\iota - n},\qquad \frac1B = \frac1{B_0}\Big(1 - \sum b_{mn}\cos(m\theta - n\varphi)\Big), \tag{7b}$$
+
+which is $qp/(eB)$ in a tokamak and in quasi-axisymmetry and $p/(eB(N - \iota))$ in quasi-helical symmetry. Electrons closer to the edge than $\delta_r$ are lost. At 20 MeV
+this is 8 cm for $q = 3$ in ASDEX Upgrade, 4 cm in ITER, 2 cm in HSX at 1 T. A layer of this width at the edge carries little of $j_r$, and the model leaves it out. The
+guiding-centre code of MILCA follows relativistic electrons with the mass $\gamma m_e$, exact without electric potential (test `boozer_orbit_relativistic`, 0.4 %).
 
 ## Limits
 
@@ -127,10 +141,22 @@ quench times differ by 2 % at fixed temperature and by up to 23 % with (4), wher
 | runaway current, Dreicer rate off | 6 | 0 | E |
 | onset field in the flat top over $E_c$, TEXTOR, FTU, DIII-D [13] | 7 | measured/MILCA median 11.1, 7.2 to 11.6 | contradicts (3) |
 
+Runaway current of ASDEX Upgrade [kA] with the hot tail, for the time $\tau_{TQ}$ of the thermal quench, which is not measured, no losses:
+
+| Discharge | 30 us | 60 us | 100 us | 200 us | measured |
+|---|---|---|---|---|---|
+| 33108 | 327 | 91 | 2 | 0 | 240 |
+| 34183 | 462 | 296 | 189 | 246 | 240 |
+| 35649 | 443 | 253 | 96 | 127 | 210 |
+| 35650 | 412 | 182 | 100 | 169 | 220 |
+
+- One time of 60 us gives 0.4 to 1.2 of the measured currents. Without the hot tail and the Dreicer rate the model has none.
+- The increase from 100 to 200 us is the Dreicer mechanism during the longer cooling at constant current.
+- Insulander Bjoerk et al. [11] need losses, since their thermal quenches convert more current. The quench time and the losses cannot be separated by the current alone.
 - Argon density of ASDEX Upgrade: 20 % of the injected atoms, the assumption of [11].
-- The avalanche has 1.8 e-folds in ASDEX Upgrade. The start value of $j_r$ decides these discharges, and it comes from the hot tail, which the
-  model lacks. They do not test (7).
+- The avalanche has 1.8 e-folds in ASDEX Upgrade. The start value of $j_r$ decides these discharges, and it comes from the hot tail, and they do not test (7).
 - JET 81928 has below 70 kA of runaway electrons, the model with the Dreicer rate gives 1.6 MA.
+- The Dreicer mechanism alone delays the visible [onset](runaway-kinetics.md#results) to 5 to 10 $E_c$ at 0.7 to 1.5 keV.
 - Whistler waves scatter runaway electrons and explain part of the onset field [14]. (3) without waves gives the upper limit of the runaway current.
 - The ITER case below has 0.55 ms per m^2 of cross-section, the lower edge of the tokamak database [15] is 1.67 ms/m^2.
 - No published stellarator quench with runaway electrons was found.
@@ -149,6 +175,8 @@ ITER, 1e20 m^-3 each of hydrogen (half tritium) and neon, 5.3 T, Compton photons
 The errors of the laws are 30 % in $L_Z$, 10 % in $\sigma$, 20 % in $\Gamma$ and 10 % in $E_\mathrm{eff}$. The measured quench times above are 1.6 to 1.9
 times larger, which the program prints with its result.
 
+With the hot tail of a thermal quench from 20 keV within 1 ms the runaway current is 9.4 MA, as tritium and Compton scattering already saturate the avalanche.
+
 **Stellarators.** The gain follows from the poloidal flux of the net current, not from the external transform. In precise quasi-axisymmetry with $R = 10$ m and
 aspect ratio 6.5, complete screening gives 1.40 e-folds per MA, a circular tokamak of equal cross-section 2.54. The shaped cross-section raises $S_{11}$ and
 lowers the flux per current, as $2/(\kappa + 1/\kappa)$ does in (10).
@@ -163,17 +191,36 @@ lowers the flux per current, as $2/(\kappa + 1/\kappa)$ does in (10).
 - The model holds for stellarators with net current and nested surfaces, such as quasi-axisymmetric ones with bootstrap current. Without net current, as in
   W7-X or heliotrons, there is no current quench and the program stops.
 
+**Hot tail of a stellarator.** The same quasi-axisymmetric stellarator, 1e19 m^-3 of neon, 15 keV on the axis, all electrons confined:
+
+| Net current [MA] | $\tau_{TQ}$ [ms] | Runaway current, tritium and Compton only | with hot tail |
+|---|---|---|---|
+| 2 | 1 | | 0.14 kA, 24 kA for 0.67 ms |
+| 5 | 1 | 0.14 kA | 270 kA |
+
+Runaway electrons therefore matter in quasi-axisymmetric reactors with some MA of bootstrap current and thermal quenches of about 1 ms. Ekmark et al. [16] set the limits at 5 MA,
+20 eV after the quench and 2.8 ms, of which two are needed.
+
+**Stellarators without net current.** The loop voltage is that of changing coil currents. A change of the poloidal flux of the coils by $2\pi\chi_0$ within $t$ gives
+
+$$E = \frac{\chi_0}{Rt},\qquad \ln G \le \frac{e\,\chi_0}{m_ec R\ln\Lambda_c\sqrt{5 + Z}}. \tag{11}$$
+
+- W7-X, $\chi_0/R$ = 0.06 T m: $\ln G \approx 1$, and $E < E_c$ for $n_{20}\,t > 0.7$ s. Runaway electrons need density below 1e19 m^-3 during a coil quench of seconds.
+- A reactor with 0.5 T m: $\ln G \approx 8$ to 12, if the coils discharge at 1e19 m^-3 [17].
+- Without plasma the friction is that of the neutral gas and the flux is the same. ATF [18] and HSX [19] saw runaway electrons in the ramps of the field, HSX none with a gas puff before.
+- At constant coil currents and without current drive $E = 0$, and the model gives none.
+
 ## Range of validity
 
 - $T$ from 1 to 1000 eV. Below 1 eV hydrogen recombines, which (4) lacks. This happens above about 1e21 m^-3 of hydrogen.
 - Impurity radiation above ohmic heating at the start. Otherwise a hot channel stays, as in the JET cases, because heat conduction and magnetic stochasticity are missing.
 - $E_\mathrm{eff}$ within 9 % up to ten impurity ions per hydrogen ion.
-- Upper limit of the runaway current for a given start value: no losses, no waves, fixed surfaces without vertical motion.
+- Upper limit of the runaway current for a given start value and confinement time: no waves, fixed surfaces without vertical motion.
 
 ## Open points
 
-- Start value of $j_r$ from the hot tail.
-- Dreicer rate with partial screening [7].
+- Dreicer rate with partial screening [7] during the current quench.
+- Duration of the thermal quench and stochastic losses in it, which are not measured in the discharges above.
 - Radial heat conduction and recombination of hydrogen.
 
 ## References
@@ -194,3 +241,6 @@ lowers the flux per current, as $2/(\kappa + 1/\kappa)$ does in (10).
 14. Liu et al., Phys. Rev. Lett. 120, 265001 (2018), [doi](https://doi.org/10.1103/PhysRevLett.120.265001)
 15. Eidietis et al., Nucl. Fusion 55, 063030 (2015), [doi](https://doi.org/10.1088/0029-5515/55/6/063030)
 16. Ekmark et al., [arXiv:2607.29523](https://arxiv.org/abs/2607.29523)
+17. Aleynikov et al., [arXiv:2509.15721](https://arxiv.org/abs/2509.15721)
+18. England et al., Phys. Fluids B 3, 1671 (1991), [doi](https://doi.org/10.1063/1.859687), abstract
+19. Geiger et al., Plasma Phys. Control. Fusion (2026), [doi](https://doi.org/10.1088/1361-6587/aec325)

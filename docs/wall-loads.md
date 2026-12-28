@@ -1,0 +1,145 @@
+# Loads of wall and divertor in 3D
+
+Monte Carlo of test particles from the magnetic axis to a triangulated wall, for tokamaks, stellarators and every divertor or limiter
+([F10](prediction-roadmap.md#fusion-power-of-tokamaks-and-stellarators)). The field is a function of space
+([fields and targets](edge-divertor.md)). Nested surfaces, symmetry and a separatrix are not needed.
+
+| Module | Content |
+|---|---|
+| `milca_edge_orbit` | motion of one particle over a step, shared with the [thermal ions](edge-divertor.md#monte-carlo) |
+| `milca_plasma_mc` | history of a particle: motion, collisions, charge, wall response, tallies |
+| `milca_edge_cells` | cells for volume sources and for the exchange with the plasma |
+
+## Motion
+
+| State | Equation | Step |
+|---|---|---|
+| atom | straight line | to the next event or triangle |
+| guiding centre | (8), (9) of [edge divertor](edge-divertor.md#monte-carlo) | RK4 at fixed \(\mu\) |
+| ion near a wall | \(m\dot{\mathbf v}=Ze(\mathbf E+\mathbf v\times\mathbf B)\) | exact in the field at the middle of 1/64 of a gyration |
+
+An alpha particle of 3.5 MeV gyrates with 5 cm at 5 T, more than the shadow of a tile. A guiding centre
+\(\mathbf X=\mathbf x+m\,\mathbf v\times\mathbf B/(ZeB^2)\) whose ring of radius \(1.1\,\rho\) meets the wall is therefore followed as a particle, with a random gyration
+angle, until it hits or its ring is clear after a full gyration. The impact has the place, energy and angle of the particle.
+
+### Sheath
+
+In front of a floating wall a particle feels, at the distance \(d\) from the closest triangle with normal \(\hat{\mathbf n}\) [3],
+
+\[ \frac{e\Phi}{T_e}=-V_c\,e^{-d/l}-(V-V_c)\,e^{-d/2\lambda_D},\qquad V_c=\min\bigl(-\ln|\mathbf b\cdot\hat{\mathbf n}|,V\bigr),\qquad
+l=\frac{\sqrt{(T_e+T_i)/m_i}}{\omega_{ci}}, \tag{4} \]
+
+\(V=2.84\) for deuterium with \(T_i=T_e\). \(V_c\) accelerates the flow to the sound speed along the normal. Densities follow \(n\,e^{e\Phi/T_e}\).
+Steps are at most a tenth of the distance to the wall, plus a tenth of the decay length.
+
+## Collisions
+
+On electrons and every ion species \(b\) with a Maxwellian of density \(n_b\), temperature \(T\) and flow \(u_\parallel\), per step \(h\) with \(\mathbf u=\mathbf v-u_\parallel\mathbf b\),
+\(x=u/v_b\), \(v_b^2=2T/m_b\):
+
+\[ \Delta\mathbf v=\sum_b\frac{\Gamma_b a_b}{v_b^2}\hat{\mathbf u}\,h
++\Bigl(2h\sum_b\frac{\Gamma_bD_{\parallel b}}{v_b}\Bigr)^{1/2}n_1\hat{\mathbf u}
++\Bigl(2h\sum_b\frac{\Gamma_bD_{\perp b}}{v_b}\Bigr)^{1/2}(n_2\mathbf e_1+n_3\mathbf e_2), \tag{1} \]
+
+\[ \Gamma_b=\frac{Z^2Z_b^2e^4n_b\ln\Lambda}{4\pi\varepsilon_0^2m^2},\qquad a_b=-\Bigl(1+\frac m{m_b}\Bigr)2G(x),\qquad D_{\parallel b}=\frac{G(x)}x,\qquad
+D_{\perp b}=\frac{\operatorname{erf}x-G(x)}{2x}, \tag{2} \]
+
+with normal deviates \(n_i\) and the Chandrasekhar function \(G\). The momentum \(-m\Delta\mathbf v\cdot\mathbf b\) and the energy that the plasma receives are summed per cell.
+Impurities add the [thermal forces](edge-impurities.md#parallel-forces).
+
+A prescribed diffusion across the field is a random step \((2Dh)^{1/2}\) in both directions perpendicular to \(\mathbf b\).
+
+## Loads by cause
+
+`edge_divertor --config CASE` with a group `&loads` writes for each strip of the wall and each cause the power, its standard error, the particle flux, the mean energy and
+cosine at impact and the sputtered atoms (`CASE_loads.csv`, sums in `CASE_loads_summary.csv`). `test/edge_divertor_loads.nml` is an example.
+
+| Cause | Births | Energy | Motion |
+|---|---|---|---|
+| neutrons | D-T reactions \(n_Dn_T\langle\sigma v\rangle\) | 14.08 MeV | straight line |
+| radiation | \(n^2T^{1/2}\), and a given share uniform in a layer at the edge | given power | straight line |
+| alpha particles | D-T reactions | 3.52 MeV | (1), for the time `alpha_time_s` |
+| ions | layer outside of the boundary, \(e^{-d/\lambda_n}\) | Maxwellian | (1), sheath drop at the wall |
+| light impurity | with the ions, a given share of them | Maxwellian | (1) with thermal force, sheath drop |
+| electrons | with the ions | \(2T_e\) per charge | as the ions |
+
+Ions, impurity and electrons together are scaled to the given power. Density and temperature of the plasma follow from their profiles over the label
+
+\[ x=1-\frac{\langle d\rangle}{\max\langle d\rangle}, \tag{3} \]
+
+with the distance \(d\) to the boundary of the closed region, averaged along the field line. It is constant on surfaces and in ergodic regions and needs neither nested
+surfaces nor a flux function. The background is a spline of \(\ln n\) and \(\ln T\).
+
+## Erosion
+
+`mc_wall_source` launches the atoms that a run has sputtered, with Thompson energies and cosine directions. They are ionised, turn about the field, meet the plasma by (1),
+diffuse and return, sputter or pass the boundary of the closed region. The last share is the source of the [impurities in the plasma](impurity-transport.md).
+
+With `erosion_markers` in `&loads` and the ADF11 files of the wall material, `edge_divertor` follows the atoms that ions, alpha particles and the light impurity sputter and writes
+gross and net erosion and the loss in mm per year of plasma for each strip (`CASE_erosion.csv`), and the atoms per second that cross the boundary and reach `delta_core_m`
+behind it (`CASE_erosion_summary.csv`).
+
+**Neutrons.** A neutron of 14.08 MeV gives a tungsten atom at most \(\varepsilon=4A\,E_n/(A+1)^2=303\) keV. With at most 5 barn per atom, all energy left within
+\(\Delta=1\) nm of the surface and \(U_s=8.68\) eV per released atom,
+
+\[ Y_n<\frac{N\sigma\Delta\,\varepsilon}{U_s}=1.1\times10^{-3}. \tag{5} \]
+
+A load of 1 MW/m² removes less than \(5\times10^{14}\) atoms/(m² s) or 0.3 µm per year. Plasma ions at a target remove \(10^{20}\) to \(10^{22}\) atoms/(m² s).
+
+| Check | Reference | Result |
+|---|---|---|
+| return on the first gyration, wall along \(\mathbf B\), launch along the normal, ionisation rate \(\nu\) | \(1-e^{-\nu/\omega_c}\) | within 1.3 standard errors for \(\nu/\omega_c\) of 0.3, 1 and 3 |
+| energy of an ion after (4) at 5 and 1.5 degrees | \(V\,T_e\) | within 0.5 % |
+
+Tungsten samples in DIII-D, 2.25 T at 1.5 degrees to the wall, \(D_\perp=1\) m²/s, sputtered by C³⁺ (`wall_erosion_samples`, runs with the user's ADF11 files of tungsten).
+Share of the sputtered atoms that returns to the sample:
+
+| Density, temperature | Diameter | MILCA | Other code | Measured |
+|---|---|---|---|---|
+| \(1.5\times10^{19}\) m⁻³, 31 eV [3] | 1 cm | 59 % | 63 to 67 % | 63 %, corrected 67 % |
+| | 1 mm | 8 % | 9 to 14 % | |
+| \(4.5\times10^{19}\) m⁻³, 20 eV [4] | 1 cm | 75 % | 74 % | 71 %, corrected |
+| | 1 mm | 16 % | 19 % | |
+
+Without the field (4) the first sample gets back 50 %. The statistical error is below 0.4 %. The density of the first experiment is that of the sheath calculation in [3], and a
+density of \(2.5\times10^{19}\) m⁻³ gives 68 %. The returning ions of the second case have 51 eV and 46 degrees to the normal, against 97 eV and 17 degrees in [4], whose sheath
+keeps a Debye part at this angle. Self-sputtering is therefore less certain than the return.
+
+## Checks
+
+`edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\). Every sputtered atom ends once, and the net loss of the wall equals the atoms that do not come back.
+
+`ctest -R plasma_mc`, alpha particles of 3.52 MeV in a single-null tokamak of 2 m and 5 T:
+
+| Check | Reference | Result |
+|---|---|---|
+| lost or not, 300 births | level line of the energy in \((R,Z)\) at given \(\mu\) and \(P_\varphi\), without time or drifts | all 300 agree, 63 lost |
+| place of the impact | end of this line | within 0.4 mm |
+| energy, \(P_\varphi\) as guiding centre | constant | \(1\times10^{-5}\), \(8\times10^{-5}\) |
+| energy, \(P_\varphi\) as particle | constant | \(1\times10^{-9}\), \(3\times10^{-4}\) |
+| \(P_\varphi\) of particle against guiding centre, field times 3 | falls by 9 | 8.96 |
+| speed after \(0.4\,\tau_s\) | \(v^3=(v_0^3+v_c^3)e^{-3t/\tau_s}-v_c^3\) with finite \(v/v_e\) | 0.3 % |
+| energy of tungsten in deuterium | \(\tfrac32T\) | \(1.508\pm0.031\) |
+| sum of all ends | births | \(10^{-12}\) |
+| straight lines from a point off the centre of a sphere | solid angle of each strip | \(\chi^2\) per strip 0.77 |
+| label (3) on five surfaces of the flux function | one value on each | spread below 0.003 |
+
+## Limits of the model
+
+- Test particles: they do not change the plasma or the field.
+- The change from guiding centre to particle is of second order in the Larmor radius, 0.7 % of the flux between axis and edge here.
+- Radiation and neutrons end at the first surface: no reflection, scattering or volume heating.
+- The share of the ions that crosses the boundary at each place is not calculated. It comes with the transport of the edge.
+- A jump of \(n\) or \(T\) between profile and edge spreads over one cell of the grid.
+- The plasma is given. Tungsten that radiates, dilutes or cools the edge does not act back on it.
+- One mean energy of the impacts per triangle sets the largest energy of the sputtered atoms.
+- Yields and reflection at normal incidence.
+- The sheath (4) changes at the edge between two triangles, where the energy of a particle jumps.
+- No finite Larmor radius in the drift between birth and wall.
+
+## Sources
+
+1. P. Helander and D. J. Sigmar, Collisional Transport in Magnetized Plasmas (Cambridge, 2002), Chs. 3 and 6.
+2. Y. Homma and A. Hatayama, J. Comput. Phys. 231, 3211 (2012), [doi](https://doi.org/10.1016/j.jcp.2011.12.037).
+3. R. Ding et al., Simulation of gross and net erosion of high-Z materials in the DIII-D divertor, [OSTI 1238648](https://www.osti.gov/servlets/purl/1238648).
+4. J. N. Brooks et al., Analysis of a tungsten sputtering experiment in DIII-D, [OSTI 1184989](https://www.osti.gov/servlets/purl/1184989).

@@ -6,7 +6,8 @@ program test_island_width
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, banana_width
-    use milca_island_width, only: saturated_islands, saturated_island_t, orbit_drive, ISLAND_OK
+    use milca_island_width, only: saturated_islands, saturated_island_t, island_drive_t, &
+        ISLAND_OK
     use ideal_flux_charts, only: cylinder_t, twisted_t
     implicit none
     ! Internal procedures are passed as arguments and need no trampoline with static host variables
@@ -47,7 +48,7 @@ program test_island_width
     call published()
     call bootstrap_driven()
     call pressure_gradient()
-    call finite_orbits()
+    call lost_share()
     print '(a)', 'PASS island width'
 contains
     !> SpeCyl, Fig. 4 of Loizu and Bonfiglio, arXiv:2305.16785: q = q0 (1 + (r/0.81)^2), mode 2/1
@@ -99,53 +100,61 @@ contains
         if (abs(island%curvature*(1 - drive)/drive - 1) > 1e-2_dp) error stop 'pressure gradient'
     end subroutine pressure_gradient
 
-    !> Drive over that of a large island at half-widths w, read from Fig. 8 of Dudkovskaia et al.,
-    !> doi:10.1088/1361-6587/abea2e, for poloidal gyroradii rho. The banana width is sqrt(0.1) rho.
-    subroutine finite_orbits()
-        real(dp), parameter :: rho(6) = [1, 2, 3, 3, 4, 5]*1e-3_dp
-        real(dp), parameter :: w(6) = [0.8_dp, 1.5_dp, 1.7_dp, 2.1_dp, 2.7_dp, 3.3_dp]*1e-3_dp
-        real(dp), parameter :: drive(6) = [10.7_dp, 5.35_dp, 2.55_dp, 3.5_dp, 2.6_dp, 1.95_dp]
-        real(dp), parameter :: large = 11.6e-3_dp ! drive times w of the dashed line
+    !> A share of the lost bootstrap current acts like a smaller current, separately for the width
+    !! and its range
+    subroutine lost_share()
         type(bootstrap_plasma_t) :: plasma
-        real(dp) :: error(6), gyroradius
-        error = orbit_drive(2*w, 2.85_dp*sqrt(0.1_dp)*rho) - drive*w/large
-        print '(a,6f8.3)', 'finite orbits, formula minus drift kinetics ', error
-        ! Reading error of 0.3 in the drive and of 5e-5 in w
-        if (any(abs(error) > 0.08_dp)) error stop 'finite orbits'
+        type(island_drive_t) :: table
+        type(saturated_island_t) :: part
+        real(dp) :: width
+        real(dp), parameter :: share(3) = [0.5_dp, 0.25_dp, 0.75_dp]
         ! Circular tokamak: width q rho_i/sqrt(eps) over a, with B = 2.5 T, R0 = 3 m, a = 1 m,
         ! q = 2, r = 0.6 m and 2 keV deuterium, rho_i = 3.656 mm
         plasma%density = [1e19_dp]; plasma%electron = [2e3_dp]; plasma%ion = [2e3_dp]
-        gyroradius = banana_width(bootstrap_surface_t(s=0.36_dp, psi_s=1.25_dp, iota=0.5_dp, &
+        width = banana_width(bootstrap_surface_t(s=0.36_dp, psi_s=1.25_dp, iota=0.5_dp, &
             g=7.5_dp, inverse=0.4_dp, eps=0.2_dp), plasma, 1, 2.014_dp)
-        print '(a,2f9.5)', 'banana width ', gyroradius, 2*3.656e-3_dp/sqrt(0.2_dp)
-        if (abs(gyroradius/(2*3.656e-3_dp/sqrt(0.2_dp)) - 1) > 1e-3_dp) error stop 'banana width'
-        ! A strong drive leaves the seed next to the width below which ions keep the current
-        island = driven(3, [2.05_dp, 0.9_dp], 0.3_dp, 0.0_dp, 0.02_dp)
-        print '(a,2f9.5)', 'seed and width of the orbits ', island%seed, 2.85_dp*0.02_dp
-        if (island%seed < 2.85_dp*0.02_dp .or. island%seed > 1.15_dp*2.85_dp*0.02_dp) error stop 'seed'
-    end subroutine finite_orbits
+        print '(a,2f9.5)', 'banana width ', width, 2*3.656e-3_dp/sqrt(0.2_dp)
+        if (abs(width/(2*3.656e-3_dp/sqrt(0.2_dp)) - 1) > 1e-3_dp) error stop 'banana width'
+        ! Constant between 0.001 and 0.9
+        table%width = [1e-3_dp, 0.9_dp]
+        table%share = reshape([share, share], [3, 2])
+        island = driven(3, [2.05_dp, 0.9_dp], 0.6_dp, 0.0_dp, table)
+        do k = 1, 3
+            part = driven(3, [2.05_dp, 0.9_dp], 0.6_dp*share(k), 0.0_dp)
+            print '(a,6f9.5)', 'lost share ', island%width, island%range, part%width, part%range
+            if (k == 1 .and. abs(island%width/part%width - 1) > 1e-10_dp) error stop 'share'
+            if (k == 1) cycle
+            if (abs(island%range(k - 1)/part%range(k - 1) - 1) > 1e-10_dp) error stop 'range'
+        end do
+        ! No drive in narrow islands leaves a seed between them and the wide ones
+        table%width = [0.02_dp, 0.03_dp, 0.9_dp]
+        table%share = reshape([0.0_dp, 0.0_dp, 0.0_dp, share, share], [3, 3])
+        island = driven(3, [2.05_dp, 0.9_dp], 0.6_dp, 0.0_dp, table)
+        print '(a,f9.5)', 'seed ', island%seed
+        if (island%seed < 0.02_dp .or. island%seed > 0.03_dp) error stop 'seed'
+    end subroutine lost_share
 
     !> Large cylinder with the relative loss of shear by the bootstrap current at the resonance and
-    !> the critical width of heat conduction and the width of the ion orbits
-    function driven(m, safety, loss, critical, orbit) result(island)
+    !> the critical width of heat conduction or the table of the drift kinetics
+    function driven(m, safety, loss, critical, table) result(island)
         integer, intent(in) :: m
         real(dp), intent(in) :: safety(2), loss, critical
-        real(dp), intent(in), optional :: orbit
+        type(island_drive_t), intent(in), optional :: table
         type(saturated_island_t) :: island
         type(saturated_island_t), allocatable :: all(:)
         real(dp), parameter :: long = 40
-        real(dp) :: radius, slope, wave, banana
+        real(dp) :: radius, slope, wave
+        type(island_drive_t), allocatable :: drives(:)
         integer :: status
-        banana = 0
-        if (present(orbit)) banana = orbit
+        if (present(table)) drives = [table]
         radius = safety(2)*sqrt(m/safety(1) - 1)
         slope = -2*radius/safety(2)**2*safety(1)/real(m, dp)**2
         wave = m*abs(slope)/long
         ! d iota = long mu0 j/r for a current that is lost, and W_c^2 = 8 sqrt(ratio)/wave
         call saturated_islands(cylinder_t(a=1.0_dp, r0=long, profile=8, safety=safety), &
             1, [-m], [1], [4, 1], 8, 1.0_dp, 0.01_dp, all, status, &
-            bootstrap=[(loss*abs(slope)*radius/long, k=0, 4)], &
-            conduction=(critical**2*wave/8)**2, orbit=[(banana, k=0, 4)])
+            bootstrap=[(loss*abs(slope)*radius/long, i=0, 4)], &
+            conduction=(critical**2*wave/8)**2, drives=drives)
         if (status /= ISLAND_OK) error stop 'driven island'
         island = all(1)
     end function driven

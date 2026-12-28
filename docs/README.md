@@ -96,7 +96,8 @@ Overview with programs, comparisons and open problems:
   [unified response operator family](response-unified.md)
 - [Strip jets and preconditioning](response-strip-jets.md),
   [response calibration and qualification](response-qualification.md)
-- [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
+- [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md),
+  [magnetic islands](island-kinetics.md)
 - [Neoclassical transport of impurities](impurity-transport.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
@@ -171,8 +172,11 @@ Overview with programs, comparisons and open problems:
   [neutron load of the first wall](neutron-load.md),
   [vertical instability with walls and coils](vertical-stability.md),
   [public equilibria and coil sets](public-configurations.md)
+- [Fluid transport in three dimensions](transport-3d.md) from the axis to the wall
 - [Edge physics](edge-physics.md),
   [divertor detachment](divertor-detachment.md),
+  [height of the edge barrier](edge-barrier.md),
+  [loads of wall and divertor in 3D](wall-loads.md),
   [trace impurities on a prescribed background](edge-impurities.md) and
   [their benchmarks](edge-impurity-benchmarks.md),
   [reacting and partially ionized plasmas](reacting-partially-ionized.md),

@@ -122,7 +122,7 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
-    src/import/nested_islands.f90
+    src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
     src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
@@ -208,6 +208,10 @@ add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
 add_executable(island_widths app/island_widths.f90)
 target_link_libraries(island_widths PRIVATE milca_ideal_vmec)
+add_executable(test_island_drive test/test_island_drive.f90)
+target_link_libraries(test_island_drive PRIVATE milca_ideal_vmec)
+add_test(NAME island_drive COMMAND test_island_drive)
+milca_test_labels(island_drive fast CLASSES mhd TARGETS test_island_drive)
 add_executable(pellet_fuelling app/pellet_fuelling.f90)
 target_link_libraries(pellet_fuelling PRIVATE milca_ideal_vmec)
 add_executable(test_pellet test/test_pellet.f90)
@@ -667,7 +671,7 @@ endforeach()
 # Distribution of runaway electrons in momentum and pitch (docs/runaway-kinetics.md).
 add_executable(test_runaway_kinetics test/test_runaway_kinetics.f90)
 target_link_libraries(test_runaway_kinetics PRIVATE milca_mhd)
-foreach(case frequencies conductivity trapped dreicer avalanche threshold radiation steps)
+foreach(case frequencies conductivity trapped dreicer avalanche threshold radiation steps cooling)
     add_test(NAME runaway_kinetics_${case} COMMAND test_runaway_kinetics ${case})
     set_tests_properties(runaway_kinetics_${case} PROPERTIES TIMEOUT 60 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
@@ -741,7 +745,8 @@ foreach(case formula conductivity average chart label extremum current)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(bootstrap_current_${case} fast CLASSES mhd TARGETS test_bootstrap_current)
 endforeach()
-target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90 src/import/profile_kinetic.f90
+target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90
+    src/import/impurity_transport.f90 src/import/profile_kinetic.f90
     src/import/profile_turbulence.f90 src/import/profile_case.f90 src/import/steady_plasma.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
@@ -810,6 +815,8 @@ add_executable(test_island_width test/test_island_width.f90)
 target_link_libraries(test_island_width PRIVATE milca_ideal_flux_charts)
 add_test(NAME island_width COMMAND test_island_width)
 milca_test_labels(island_width fast CLASSES mhd TARGETS test_island_width)
+add_executable(benchmark_island_kinetics EXCLUDE_FROM_ALL benchmarks/island-width/kinetics.f90)
+target_link_libraries(benchmark_island_kinetics PRIVATE milca)
 
 # Relaxed regions for islands of given widths (docs/current-sheet-equilibrium.md#relaxed-region).
 add_executable(test_nested_islands test/test_nested_islands.f90)
@@ -818,3 +825,24 @@ add_test(NAME nested_islands COMMAND test_nested_islands)
 set_tests_properties(nested_islands PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(nested_islands fast CLASSES mhd TARGETS test_nested_islands)
+# Height of the edge barrier (docs/edge-barrier.md).
+add_executable(barrier_current app/barrier_current.f90)
+target_link_libraries(barrier_current PRIVATE milca_ideal_vmec)
+add_test(NAME stability_period COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_stability_period.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:mhd_stability> ${CMAKE_SOURCE_DIR}
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/stability-period)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/stability-period)
+set_tests_properties(stability_period PROPERTIES TIMEOUT 120 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(stability_period slow CLASSES mhd apps TARGETS nested_equilibrium mhd_stability)
+if(Python3_FOUND)
+    # Exit code 77: NumPy is missing.
+    add_test(NAME edge_barrier_current COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/test/check_edge_barrier.py
+        $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:barrier_current> $<TARGET_FILE:neoclassical_surfaces>
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-barrier-current)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-barrier-current)
+    set_tests_properties(edge_barrier_current PROPERTIES TIMEOUT 120 PROCESSORS 4 SKIP_RETURN_CODE 77
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(edge_barrier_current fast CLASSES mhd apps
+        TARGETS nested_equilibrium barrier_current neoclassical_surfaces)
+endif()

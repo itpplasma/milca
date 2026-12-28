@@ -17,7 +17,7 @@
 !> outside the wall take the mean of their assigned neighbours, front by
 !> front, so that the interpolation near the wall continues the plasma
 !> side. A cubic tensor B-spline, periodic in phi, interpolates
-!> (Phi, n, T, u_par, rho, L) between the nodes.
+!> (Phi, ln n, ln T, u_par, rho, L) between the nodes.
 module milca_edge_background_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
@@ -26,10 +26,10 @@ module milca_edge_background_3d
     use milca_edge_background, only: b1_t, b1_state_t, b1_setup, b1_tube_point, B1_OK
     use milca_edge_field, only: edge_field_t
     use milca_edge_targets, only: edge_mesh_t, mesh_inside
-    use milca_edge_fieldline, only: fieldline_follow, fieldline_point, LINE_HIT
+    use milca_edge_fieldline, only: fieldline_follow, fieldline_point, fieldline_step, LINE_HIT
     implicit none
     private
-    public :: edge_bg3d_t, bg3d_build, bg3d_eval, bg3d_label, rho_cap
+    public :: edge_bg3d_t, bg3d_build, bg3d_given, bg3d_core, bg3d_eval, bg3d_label, rho_cap
 
     integer, parameter, public :: BG3D_OK = 0, BG3D_BAD_INPUT = 1, BG3D_B1_FAILED = 2
     !> Components of the interpolated background.
@@ -70,7 +70,6 @@ contains
         real(dp) :: x(3), lp, lm, xe(3), xm(3), d
         real(dp), allocatable :: mid(:, :, :, :)
         type(b1_state_t) :: s
-        type(fortnum_status_t) :: fs
         status = BG3D_BAD_INPUT
         nr = size(r)
         nz = size(z)
@@ -164,10 +163,7 @@ contains
         status = BG3D_B1_FAILED
         if (bad > 0) return
         call fill_outside(bg)
-        call tensor_bspline_init(bg%spline, r, bg%phi, z, bg%values, 3, &
-            [.false., .true., .false.], [0.0_dp, bg%period, 0.0_dp], fs)
-        if (fs%code /= FORTNUM_OK) return
-        status = BG3D_OK
+        call interpolate(bg, status)
     contains
         subroutine pair(i1, j1, i2, j2)
             integer, intent(in) :: i1, j1, i2, j2
@@ -179,6 +175,108 @@ contains
             bg%iface(:, bg%niface(k), k) = [(r(i1) + r(i2))/2, (z(j1) + z(j2))/2]
         end subroutine pair
     end subroutine bg3d_build
+
+    !> Background from given values(BG_NF, size(r), nphi, size(z)) on uniform
+    !> planes over the period [rad], for the result of another edge model.
+    subroutine bg3d_given(bg, period, r, z, values, status)
+        type(edge_bg3d_t), intent(out) :: bg
+        real(dp), intent(in) :: period, r(:), z(:), values(:, :, :, :)
+        integer, intent(out) :: status
+        integer :: k, nphi
+        status = BG3D_BAD_INPUT
+        nphi = size(values, 3)
+        if (any(shape(values) /= [BG_NF, size(r), nphi, size(z)]) .or. nphi < 4) return
+        bg%period = period
+        bg%r = r
+        bg%z = z
+        bg%phi = [(period*(k - 1)/nphi, k=1, nphi)]
+        bg%values = values
+        bg%rho = values(BG_RHO, :, :, :)
+        call interpolate(bg, status)
+    end subroutine bg3d_given
+
+    !> Profiles of the closed region. The mean of the distance to its boundary
+    !> along a field line is constant on nested surfaces, islands and
+    !> stochastic regions alike. It gives the label x = 1 - mean/largest mean,
+    !> 0 on the axis and 1 at the boundary, on which density [m^-3] and
+    !> temperature [J] are linear between the knots x(:).
+    subroutine bg3d_core(bg, field, x, n, t, turns, status)
+        type(edge_bg3d_t), intent(inout) :: bg
+        class(edge_field_t), intent(in) :: field
+        real(dp), intent(in) :: x(:), n(:), t(:)
+        integer, intent(in) :: turns
+        integer, intent(out) :: status
+        integer, parameter :: per_turn = 72
+        real(dp) :: y(3), y1(3), f(BG_NF), w, sw, sm, phi, u, label
+        real(dp), allocatable :: mean(:, :, :)
+        integer :: i, j, k, m, st, nk, l
+        status = BG3D_BAD_INPUT
+        if (size(x) < 2 .or. size(n) /= size(x) .or. size(t) /= size(x) .or. turns < 1) return
+        if (any(x(2:) <= x(:size(x) - 1)) .or. any(n < 0) .or. any(t <= 0)) return
+        allocate (mean, mold=bg%rho)
+        mean = 0
+        nk = merge(1, size(bg%phi), field%periods == 0)
+        !$omp parallel do collapse(3) schedule(dynamic, 16) &
+        !$omp private(y, y1, f, w, sw, sm, phi, m, st, u)
+        do j = 1, size(bg%z)
+            do k = 1, nk
+                do i = 1, size(bg%r)
+                    if (.not. bg%inside(i, k, j) .or. bg%open(i, k, j)) cycle
+                    y = [bg%r(i), bg%z(j), 0.0_dp]
+                    sw = 0; sm = 0
+                    do m = 1, turns*per_turn - 1
+                        phi = bg%phi(k) + 2*pi*(m - 1)/per_turn
+                        call fieldline_step(field, phi, y, 2*pi/per_turn, y1, st)
+                        if (st /= 0) exit
+                        y = y1
+                        phi = phi + 2*pi/per_turn
+                        call bg3d_eval(bg, [y(1)*cos(phi), y(1)*sin(phi), y(2)], f)
+                        ! smooth window, the mean of a quasi-periodic line
+                        ! then converges faster than any power
+                        u = real(m, dp)/(turns*per_turn)
+                        w = exp(-1/(u*(1 - u)))
+                        sw = sw + w
+                        sm = sm - w*f(BG_RHO)
+                    end do
+                    ! a line longer than lmax that leaves in the end belongs to
+                    ! the boundary
+                    if (st == 0) mean(i, k, j) = max(sm/sw, 0.0_dp)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        do k = nk + 1, size(bg%phi)
+            mean(:, k, :) = mean(:, 1, :)
+        end do
+        if (.not. maxval(mean) > 0) return
+        do j = 1, size(bg%z)
+            do k = 1, size(bg%phi)
+                do i = 1, size(bg%r)
+                    if (.not. bg%inside(i, k, j) .or. bg%open(i, k, j)) cycle
+                    label = min(max(1 - mean(i, k, j)/maxval(mean(:, k, :)), x(1)), x(size(x)))
+                    l = min(max(count(x <= label), 1), size(x) - 1)
+                    u = (label - x(l))/(x(l + 1) - x(l))
+                    bg%values(BG_N, i, k, j) = n(l) + u*(n(l + 1) - n(l))
+                    bg%values(BG_T, i, k, j) = t(l) + u*(t(l + 1) - t(l))
+                end do
+            end do
+        end do
+        call interpolate(bg, status)
+    end subroutine bg3d_core
+
+    ! Density and temperature decay exponentially next to the closed region.
+    ! The spline of their logarithms keeps them positive on a coarse grid.
+    subroutine interpolate(bg, status)
+        type(edge_bg3d_t), intent(inout) :: bg
+        integer, intent(out) :: status
+        real(dp), allocatable :: y(:, :, :, :)
+        type(fortnum_status_t) :: fs
+        y = bg%values
+        y(BG_N:BG_T, :, :, :) = log(max(y(BG_N:BG_T, :, :, :), tiny(1.0_dp)))
+        call tensor_bspline_init(bg%spline, bg%r, bg%phi, bg%z, y, 3, &
+            [.false., .true., .false.], [0.0_dp, bg%period, 0.0_dp], fs)
+        status = merge(BG3D_OK, BG3D_BAD_INPUT, fs%code == FORTNUM_OK)
+    end subroutine interpolate
 
     !> Labels beyond 30 decay lengths enter the two-point model as 30 decay
     !> lengths, where the upstream density and heat flux are below 1e-13 of
@@ -273,6 +371,7 @@ contains
         real(dp), intent(out) :: f(BG_NF)
         real(dp), intent(out), optional :: df(3, BG_NF)
         real(dp) :: p(3, 1), f1(BG_NF, 1), d1(3, BG_NF, 1), r, c, s
+        integer :: k
         type(fortnum_status_t) :: fs
         r = hypot(x(1), x(2))
         c = x(1)/r
@@ -289,5 +388,10 @@ contains
             call tensor_bspline_eval(bg%spline, p, f1, fs)
         end if
         f = f1(:, 1)
+        f(BG_N:BG_T) = exp(f(BG_N:BG_T))
+        if (.not. present(df)) return
+        do k = BG_N, BG_T
+            df(:, k) = f(k)*df(:, k)
+        end do
     end subroutine bg3d_eval
 end module milca_edge_background_3d
