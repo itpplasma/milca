@@ -561,87 +561,89 @@ contains
         complex(dp) :: chi(s%nkx, s%nky), r1(s%nkx, s%nky), r2(s%nkx, s%nky)
         integer :: a, a2
         chi = s%j0(b, k, :, :)*s%phi(k, :, :)
-        call to_grid(s, chi, t, s%fa(:, :, t))
+        call to_grid(s, chi, t)
         s%cx(:, :, t) = real(s%fa(:, :, t), dp)
         s%cy(:, :, t) = aimag(s%fa(:, :, t))
         do a = 1, s%nv, 2
             a2 = min(a + 1, s%nv)
-            call to_grid(s, q(a, b, k, :, :), t, s%fa(:, :, t))
+            call to_grid(s, q(a, b, k, :, :), t)
             s%fb(:, :, t) = cmplx(s%kxfac*(real(s%fa(:, :, t), dp)*s%cy(:, :, t) &
                 - aimag(s%fa(:, :, t))*s%cx(:, :, t)), 0, dp)
             if (a2 > a) then
-                call to_grid(s, q(a2, b, k, :, :), t, s%fa(:, :, t))
+                call to_grid(s, q(a2, b, k, :, :), t)
                 s%fb(:, :, t) = s%fb(:, :, t) + cmplx(0, s%kxfac*(real(s%fa(:, :, t), dp)*s%cy(:, :, t) &
                     - aimag(s%fa(:, :, t))*s%cx(:, :, t)), dp)
             end if
-            call from_grid(s, t, s%fb(:, :, t), r1, r2)
+            call from_grid(s, t, r1, r2)
             d(a, :, :) = d(a, :, :) + r1
             if (a2 > a) d(a2, :, :) = d(a2, :, :) + r2
         end do
     end subroutine nonlinear_slab
 
-    !> f = d/dx u + i d/dy u on the nx x ny grid for the dealiased half
+    !> s%fa(:, :, t) = d/dx u + i d/dy u on the nx x ny grid for the dealiased half
     !> spectrum u (k_y >= 0; k_y = 0 taken from k_x >= 0 and its conjugate).
-    subroutine to_grid(s, u, t, f)
+    subroutine to_grid(s, u, t)
         type(gk_nl_t), intent(inout) :: s
         complex(dp), intent(in) :: u(:, :)
         integer, intent(in) :: t
-        complex(dp), intent(out) :: f(:, :)
         complex(dp) :: ax, ay
         integer :: i, j, ix, ixm
-        f = 0
-        do j = 1, s%nky
-            do i = 1, s%nkx
-                if (j == 1 .and. s%ikx(i) < 0) cycle
-                ax = (0, 1)*s%kx(i)*u(i, j); ay = (0, 1)*s%ky(j)*u(i, j)
-                ix = modulo(s%ikx(i), s%nx) + 1
-                ixm = modulo(-s%ikx(i), s%nx) + 1
-                f(ix, j) = ax + (0, 1)*ay
-                if (j > 1) then
-                    f(ixm, s%ny - j + 2) = conjg(ax) + (0, 1)*conjg(ay)
-                else if (s%ikx(i) > 0) then
-                    f(ixm, 1) = conjg(ax) + (0, 1)*conjg(ay)
-                end if
+        associate (f => s%fa(:, :, t))
+            f = 0
+            do j = 1, s%nky
+                do i = 1, s%nkx
+                    if (j == 1 .and. s%ikx(i) < 0) cycle
+                    ax = (0, 1)*s%kx(i)*u(i, j); ay = (0, 1)*s%ky(j)*u(i, j)
+                    ix = modulo(s%ikx(i), s%nx) + 1
+                    ixm = modulo(-s%ikx(i), s%nx) + 1
+                    f(ix, j) = ax + (0, 1)*ay
+                    if (j > 1) then
+                        f(ixm, s%ny - j + 2) = conjg(ax) + (0, 1)*conjg(ay)
+                    else if (s%ikx(i) > 0) then
+                        f(ixm, 1) = conjg(ax) + (0, 1)*conjg(ay)
+                    end if
+                end do
             end do
-        end do
-        do j = 1, s%nky
-            call fft_c2c(f(:, j), 1, s%planx, s%wsx(t))
-            if (j > 1) call fft_c2c(f(:, s%ny - j + 2), 1, s%planx, s%wsx(t))
-        end do
-        do ix = 1, s%nx
-            s%ybuf(:, t) = f(ix, :)
-            call fft_c2c(s%ybuf(:, t), 1, s%plany, s%wsy(t))
-            f(ix, :) = s%ybuf(:, t)
-        end do
+            do j = 1, s%nky
+                call fft_c2c(f(:, j), 1, s%planx, s%wsx(t))
+                if (j > 1) call fft_c2c(f(:, s%ny - j + 2), 1, s%planx, s%wsx(t))
+            end do
+            do ix = 1, s%nx
+                s%ybuf(:, t) = f(ix, :)
+                call fft_c2c(s%ybuf(:, t), 1, s%plany, s%wsy(t))
+                f(ix, :) = s%ybuf(:, t)
+            end do
+        end associate
     end subroutine to_grid
 
-    !> Dealiased half spectra r1, r2 of the real and imaginary parts of f
-    !> (f is overwritten), normalised so that to_grid inverts the transform.
-    subroutine from_grid(s, t, f, r1, r2)
+    !> Dealiased half spectra r1, r2 of the real and imaginary parts of
+    !> s%fb(:, :, t) (overwritten), normalised so that to_grid inverts the transform.
+    subroutine from_grid(s, t, r1, r2)
         type(gk_nl_t), intent(inout) :: s
         integer, intent(in) :: t
-        complex(dp), intent(inout) :: f(:, :)
         complex(dp), intent(out) :: r1(:, :), r2(:, :)
         complex(dp) :: zp, zm
         integer :: i, j, ix
-        do ix = 1, s%nx
-            s%ybuf(:, t) = f(ix, :)
-            call fft_c2c(s%ybuf(:, t), -1, s%plany, s%wsy(t))
-            f(ix, :) = s%ybuf(:, t)
-        end do
-        do j = 1, s%nky
-            call fft_c2c(f(:, j), -1, s%planx, s%wsx(t))
-            if (j > 1) call fft_c2c(f(:, s%ny - j + 2), -1, s%planx, s%wsx(t))
-        end do
-        do j = 1, s%nky
-            do i = 1, s%nkx
-                zp = f(modulo(s%ikx(i), s%nx) + 1, j)
-                zm = conjg(f(modulo(-s%ikx(i), s%nx) + 1, modulo(s%ny - j + 1, s%ny) + 1))
-                r1(i, j) = (zp + zm)/(2*s%nx*s%ny)
-                r2(i, j) = (0, -1)*(zp - zm)/(2*s%nx*s%ny)
+        associate (f => s%fb(:, :, t))
+            do ix = 1, s%nx
+                s%ybuf(:, t) = f(ix, :)
+                call fft_c2c(s%ybuf(:, t), -1, s%plany, s%wsy(t))
+                f(ix, :) = s%ybuf(:, t)
             end do
-        end do
-        r1(1, 1) = 0; r2(1, 1) = 0
+            do j = 1, s%nky
+                call fft_c2c(f(:, j), -1, s%planx, s%wsx(t))
+                if (j > 1) call fft_c2c(f(:, s%ny - j + 2), -1, s%planx, s%wsx(t))
+            end do
+            do j = 1, s%nky
+                do i = 1, s%nkx
+                    zp = f(modulo(s%ikx(i), s%nx) + 1, j)
+                    zm = conjg(f(modulo(-s%ikx(i), s%nx) + 1, modulo(s%ny - j + 1, s%ny) + 1))
+                    r1(i, j) = (zp + zm)/(2*s%nx*s%ny)
+                    r2(i, j) = (0, -1)*(zp - zm)/(2*s%nx*s%ny)
+                end do
+            end do
+            r1(1, 1) = 0; r2(1, 1) = 0
+        end associate
     end subroutine from_grid
 
     !> Adaptive step: cfl times the RK4 bound of the linear rate plus the
@@ -654,7 +656,7 @@ contains
         if (s%nonlinear) then
             call gk_nl_fields(s, s%q)
             do k = 1, s%nz
-                call to_grid(s, s%phi(k, :, :), 1, s%fa(:, :, 1))
+                call to_grid(s, s%phi(k, :, :), 1)
                 vx = max(vx, maxval(abs(aimag(s%fa(:, :, 1)))))
                 vy = max(vy, maxval(abs(real(s%fa(:, :, 1), dp))))
             end do

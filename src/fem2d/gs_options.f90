@@ -17,14 +17,14 @@ module milca_gs_options
 contains
     subroutine read_environment()
         logical :: done
-        !$omp atomic read
+        !$omp atomic read acquire
         done = initialised
         if (done) return
         !$omp critical (milca_gs_options)
         if (.not. initialised) then
             call parse_environment()
-            ! Published last: a concurrent reader never sees a partial read.
-            !$omp atomic write
+            ! Released last: a reader that acquires .true. sees all options.
+            !$omp atomic write release
             initialised = .true.
         end if
         !$omp end critical (milca_gs_options)

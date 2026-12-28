@@ -91,6 +91,15 @@ contains
         end if
     end subroutine require
 
+    subroutine setup(ok, what)
+        !! A failed step leaves nothing defined to check.
+        logical, intent(in) :: ok
+        character(len=*), intent(in) :: what
+        if (ok) return
+        print '(2a)', 'FAIL: ', what
+        error stop 'setup or solve failed'
+    end subroutine setup
+
     function exact_flux(r, z) result(psi)
         real(dp), intent(in) :: r, z
         real(dp) :: psi, g(1, 2)
@@ -285,31 +294,31 @@ contains
         integer :: status
         integer(8) :: t0, t1, t2, rate
         call build_state(state, n_outer, order, status)
-        call require(status == 0, 'mesh')
+        call setup(status == 0, 'mesh')
         call gs_coupling_build(state, coupling, status)
-        call require(status == GS_COUPLING_OK, 'coupling')
+        call setup(status == GS_COUPLING_OK, 'coupling')
         call gs_coupling_coil_load(state, coupling, coils, coil_load, status)
         call gs_coupling_source_load(state, linear_density, f_load, status, n_gauss=10)
         rhs = f_load + matmul(coil_load, currents)
         call gs_coupled_solve(coupling, rhs, psi, status, relative_tolerance=1.0e-13_dp)
-        call require(status == GS_COUPLING_OK, 'coupled solve')
+        call setup(status == GS_COUPLING_OK, 'coupled solve')
         call system_clock(t0, rate)
         call gs_coupled_estimator_build(state, coupling, est, status, set=coils)
         if (status /= GS_CM_OK) print '(a,i3)', '   estimator status ', status
-        call require(status == GS_CM_OK, 'estimator build')
+        call setup(status == GS_CM_OK, 'estimator build')
         bl = matmul(est%coil_moments, currents)
         call system_clock(t1)
         call gs_coupled_majorant(state, est, psi, linear_source, bl, res, status)
         call system_clock(t2)
         print '(a,i7,a,f8.3,a,f8.3)', '   nodes ', size(psi), '  estimator build s ', &
             real(t1 - t0, dp)/rate, '  majorant s ', real(t2 - t1, dp)/rate
-        call require(status == GS_CM_OK, 'coupled majorant')
+        call setup(status == GS_CM_OK, 'coupled majorant')
         call require(res%exterior_status == 'unavailable-bem-remainder', &
             'measured interface norm does not bound the continuous BEM remainder')
         if (trim(mode) == 'quick') then
             call gs_coupled_majorant(state, est, psi, linear_source, &
                 bl + 1.0_dp, shifted, status)
-            call require(status == GS_CM_OK, 'perturbed boundary estimate')
+            call setup(status == GS_CM_OK, 'perturbed boundary estimate')
             call require(shifted%neumann_defect > res%neumann_defect, &
                 'arbitrary boundary-load mismatch increases interface defect')
             call require(abs(shifted%flux_defect - res%flux_defect) &
@@ -325,7 +334,7 @@ contains
         ! Shape goal: mollified point value; Ip goal: Ampere on Gamma_c.
         call gs_coupled_goal(state, est, psi, linear_source, bl, goal_weight, &
                              0.0_dp*bl, majorant, shape_goal, status)
-        call require(status == GS_CM_OK, 'shape goal')
+        call setup(status == GS_CM_OK, 'shape goal')
         q_exact = exact_goal()
         print '(a,es12.4,a,es10.2,a,es10.2,a,es10.2)', '   shape goal Q* ', q_exact, &
             '  Q*-Q_h ', q_exact - shape_goal%value, '  rho ', shape_goal%correction, &
@@ -335,7 +344,7 @@ contains
         call gs_coupled_goal(state, est, psi, linear_source, bl, zero_weight, &
                              gs_coupled_ip_moments(est, gs_mu0), majorant, ip_goal, &
                              status)
-        call require(status == GS_CM_OK, 'Ip goal')
+        call setup(status == GS_CM_OK, 'Ip goal')
         ! The bump carries no net current: Ip* = 0. The adjoint z = 1/mu0 lies
         ! in V_h, so the bound vanishes and Ip_h + rho is the volume current
         ! int f/mu0 up to the quadrature of f: tolerance 1e-7 of int |f|/mu0.
@@ -443,7 +452,7 @@ contains
         allocate (cfg%points(2, 1))
         cfg%points(:, 1) = limiter
         call gs_fb_setup(state, sys, law, cfg, coils, status)
-        call require(status == GS_FB_OK, 'fb setup')
+        call setup(status == GS_FB_OK, 'fb setup')
         call gs_coupling_source_load(state, forcing_density, f_load, status, n_gauss=12)
         sys%extra_load = f_load
         allocate (exact(size(state%points, 2)))
@@ -452,12 +461,12 @@ contains
         end do
         state%psi = exact
         call gs_fb_newton(state, sys, currents, status, history)
-        call require(status == GS_FB_OK, label//': Newton converged')
+        call setup(status == GS_FB_OK, label//': Newton converged')
         call gs_coupled_estimator_build(state, sys%coupling, est, status, set=coils)
         if (status /= GS_CM_OK) print '(a,i3)', '   estimator status ', status
-        call require(status == GS_CM_OK, 'fb estimator build')
+        call setup(status == GS_CM_OK, 'fb estimator build')
         call gs_fb_majorant(state, sys, est, currents, res, status, forcing)
-        call require(status == GS_CM_OK, 'fb majorant')
+        call setup(status == GS_CM_OK, 'fb majorant')
         error = energy_error(state, est, state%psi)
         bound = res%bound
         print '(a,a,i4,a,es10.3,a,es10.3,a,es10.3,a,f7.4,a,i4,a,f6.3)', label, &
@@ -487,12 +496,12 @@ contains
             call require(abs(certificate%bound - res%bound) <= 1.0e-10_dp*res%bound, &
                          label//': certificate bound equals M0/beta')
             call gs_fb_inf_sup(state, sys, ev, beta_dense, its, status)
-            call require(status == GS_CM_OK, 'inf-sup direct call')
+            call setup(status == GS_CM_OK, 'inf-sup direct call')
         end if
         call gs_fb_goal(state, sys, est, currents, goal_weight, &
                         0.0_dp*est%coil_moments(:, 1), res%frozen%majorant, goal, &
                         status)
-        call require(status == GS_CM_OK, 'fb goal')
+        call setup(status == GS_CM_OK, 'fb goal')
         q_exact = exact_goal()
         print '(a,es10.2,a,es10.2,a,es10.2)', '   shape goal Q*-Q_h ', &
             q_exact - goal%value, '  rho ', goal%correction, '  |||z_h||| M0 ', &
@@ -544,7 +553,7 @@ contains
             call gs_fb_jacobian_apply(state, sys, ev, e, j(:, i))
         end do
         call dpotrf('L', n, a, n, info)
-        call require(info == 0, 'dense Cholesky of A')
+        call setup(info == 0, 'dense Cholesky of A')
         call dtrsm('L', 'L', 'N', 'N', n, n, 1.0_dp, a, n, j, n)
         call dtrsm('R', 'L', 'T', 'N', n, n, 1.0_dp, a, n, j, n)
         allocate (s(n), u(1, 1), vt(1, 1), work(1))
@@ -553,7 +562,7 @@ contains
         deallocate (work)
         allocate (work(lwork))
         call dgesvd('N', 'N', n, n, j, n, s, u, 1, vt, 1, work, lwork, info)
-        call require(info == 0, 'dense SVD')
+        call setup(info == 0, 'dense SVD')
         beta = s(n)
     end function dense_inf_sup
 
@@ -568,7 +577,7 @@ contains
         free = [.true., .true., .false.]
         call gs_coil_current_bounds(d, 0.3_dp, [1.0_dp, 2.0_dp, 1.0_dp], free, rows, &
                                     bounds, status, sens)
-        call require(status == GS_CM_OK, 'coil bounds status')
+        call setup(status == GS_CM_OK, 'coil bounds status')
         call require(bounds(3) == 0.0_dp, 'fixed circuit has no bound')
         do k = 1, 2
             dr = rows*sign(1.0_dp, sens(k, :))
