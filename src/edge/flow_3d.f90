@@ -802,7 +802,7 @@ contains
                 exp(-state%y(1, :))))
             if (allocated(model%atoms)) then
                 state%change = max(state%change, maxval(abs(d(na, :))))
-                call now%atoms%approach(maxval(abs(d(na, :))))
+                call now%atoms%approach(maxval(abs(d(na, :))), 1.0_dp)
             end if
             if (allocated(model%gauge)) state%change = max(state%change, abs(more))
             state%iterations = it
