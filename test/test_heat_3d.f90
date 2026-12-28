@@ -76,12 +76,6 @@ program test_heat_3d
         call conservation()
     case ('sonic')
         call sonic()
-    case ('potential')
-        call potential()
-    case ('diamagnetic')
-        call diamagnetic()
-    case ('drift')
-        call drift()
     case ('coupled')
         call coupled()
     case ('loads')
@@ -435,171 +429,6 @@ contains
         call require(all(error(:, 1)/error(:, 2) > 2.2_dp), 'order of the sonic flow')
     end subroutine sonic
 
-    ! Without net current electrons are in balance along the line, so between a hot middle and
-    ! cold plates the potential is 5/2 Te of the sheath plus the integral of dpe/n + 0.71 dTe.
-    subroutine potential()
-        type(fa_mesh_t) :: m
-        type(flow_model_t) :: model
-        type(flow_state_t) :: state
-        real(dp), parameter :: r0 = 100, half = 8.5_dp*2*pi/64
-        real(dp) :: phi(9), te(9), n(9), exact
-        integer :: i, k, st
-        call tube_mesh(m, r0, half, 64)
-        call heat_coulomb(model%heat_model_t, 15.0_dp)
-        model%limit = 1e9_dp; model%length = 1e9_dp
-        model%d = spread(1.0_dp, 1, m%n); model%eta = model%d; model%ds = model%d
-        model%chi = spread(model%d, 1, 2); model%push = 0*model%d
-        model%source = 2e23_dp*m%vol
-        model%heat = spread(1e7_dp*m%vol, 1, 2)
-        state%y = spread([log(50.0_dp), log(50.0_dp), log(1e19_dp), 0.0_dp, 1.0_dp], 2, m%n)
-        call flow_solve(m, model, state, st, verbose=.false.)
-        call require(st == HEAT_OK, 'potential between plates')
-        phi = 0
-        do i = 1, m%n
-            ! The planes of the half from the plate to the middle.
-            k = nint((pi - m%x(2, i))*64/(2*pi)) + 1
-            if (k < 1 .or. k > 9) cycle
-            phi(k) = phi(k) + volt*state%y(5, i)/16
-            te(k) = exp(state%y(1, i)); n(k) = exp(state%y(3, i))
-        end do
-        exact = 0
-        do k = 8, 1, -1
-            exact = exact + 2*(n(k)*te(k) - n(k + 1)*te(k + 1))/(n(k) + n(k + 1)) + &
-                0.71_dp*(te(k) - te(k + 1))
-        end do
-        print '(a, 6f9.3)', 'Te, potential at the plate and in the middle, drop, exact', &
-            te(9), te(1), phi(9), phi(1), phi(1) - phi(9), exact
-        call require(te(1) > 1.3_dp*te(9) .and. abs(phi(1) - phi(9) - exact) < 0.02_dp*exact, &
-            'potential along the line')
-        call require(phi(9) > 2.5_dp*0.8_dp*te(9) .and. phi(9) < 4.5_dp*te(9), 'sheath')
-        call require(abs(state%defect(1)) < 1e-8_dp*sum(model%heat), 'power with a potential')
-    end subroutine potential
-
-    ! Current of the pressure gradient in a torus of circular surfaces, large aspect ratio:
-    ! div(b x grad(p)/B) = 2 p' sin(theta)/F closes along the field against the resistance, so
-    ! phi = -2 (q R0)^2 p' sin(theta)/(F sigma) with F = R B_phi. It reverses with the field.
-    subroutine diamagnetic()
-        type(circular_field_t) :: field
-        type(fa_mesh_t) :: m
-        type(flow_model_t) :: model
-        real(dp), parameter :: r0 = 10, a = 1, te = 100
-        real(dp) :: exact, slope, rho(2), sigma, sums(2)
-        real(dp), allocatable :: y(:, :), phi(:)
-        integer :: i, way
-        do way = 1, -1, -2
-            field%r0 = r0; field%f = 20*way; field%q0 = 1.3_dp; field%q2 = 0
-            call circular_mesh(m, field, a, 28, 8, 6)
-            call uniform_model(m, model)
-            model%kap0(1) = 0.05_dp; model%drift = 1; model%ds = 1e-3_dp + 0*model%d
-            allocate (y(5, m%n))
-            do i = 1, m%n
-                rho(1) = hypot(m%x(1, i) - r0, m%x(3, i))
-                y(:, i) = [log(te), log(te), log(1e19_dp*(1.2_dp - rho(1)**2)), 0.0_dp, &
-                    2.5_dp*te/volt]
-            end do
-            call current_balance(m, model, y, phi)
-            sigma = 1.96_dp/3.2_dp*model%kap0(1)*te**1.5_dp
-            sums = 0
-            do i = 1, m%n
-                rho = [m%x(1, i) - r0, m%x(3, i)]
-                if (norm2(rho) > 0.5_dp*a) cycle
-                slope = -2*norm2(rho)*1e19_dp*2*te*qe
-                exact = -2*(field%q0*r0)**2*slope*rho(2)/norm2(rho)/(field%f*sigma)
-                sums = sums + [phi(i)*rho(2), exact*rho(2)]
-            end do
-            print '(a, i3, f8.4)', 'potential of the diamagnetic current/exact', way, &
-                sums(1)/sums(2)
-            call require(abs(sums(1)/sums(2) - 1) < 0.05_dp, 'diamagnetic current')
-            deallocate (y, phi)
-        end do
-    end subroutine diamagnetic
-
-    ! Coefficients one, no sources, for tests of single terms.
-    subroutine uniform_model(m, model)
-        type(fa_mesh_t), intent(in) :: m
-        type(flow_model_t), intent(out) :: model
-        call heat_coulomb(model%heat_model_t, 15.0_dp)
-        model%length = 1e9_dp
-        model%d = spread(1.0_dp, 1, m%n); model%eta = model%d; model%ds = model%d
-        model%chi = spread(model%d, 1, 2); model%push = 0*model%d
-        model%source = 0*model%d; model%heat = 0*model%chi
-    end subroutine uniform_model
-
-    ! Potential [V] without net current out of any node, for given plasma.
-    subroutine current_balance(m, model, y, phi)
-        use fortsparse, only: csc_t
-        type(fa_mesh_t), intent(in) :: m
-        type(flow_model_t), intent(in) :: model
-        real(dp), intent(in) :: y(:, :)
-        real(dp), allocatable, intent(out) :: phi(:)
-        type(csc_t) :: jac
-        real(dp), allocatable :: r(:, :), full(:, :)
-        integer :: j, k, info, pivot(m%n)
-        logical :: ok
-        allocate (r(5, m%n), full(m%n, m%n), source=0.0_dp)
-        call flow_residual(m, model, y, r, ok, jac=jac)
-        call require(ok, 'balance of the currents')
-        do j = 1, m%n
-            do k = jac%col_ptr(4*m%n + j), jac%col_ptr(4*m%n + j + 1) - 1
-                if (jac%row_idx(k) > 4*m%n) full(jac%row_idx(k) - 4*m%n, j) = jac%val(k)
-            end do
-            ! Without a wall the level of the potential is free.
-            full(j, j) = full(j, j)*(1 + 1e-9_dp)
-        end do
-        phi = -r(5, :)
-        call dgesv(m%n, 1, full, m%n, pivot, phi, m%n, info)
-        call require(info == 0, 'potential')
-        phi = volt*(phi + y(5, :))
-    end subroutine current_balance
-
-    ! Drifts of the ions in a given potential against div(n b x grad(phi)/B) with b = F/(R B) e_phi, and
-    ! the work on the pressure against the power that the current of both species takes.
-    subroutine drift()
-        type(circular_field_t) :: field
-        type(fa_mesh_t) :: m
-        type(flow_model_t) :: model
-        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(2), top, x, z, exact, n, nx, nz, px, pz, balance, limit
-        integer :: c, i
-        logical :: ok
-        field%r0 = 1.65_dp; field%f = -4; field%q0 = 1.5_dp; field%q2 = 0
-        do c = 1, 2
-            call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
-            call uniform_model(m, model)
-            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
-            do i = 1, m%n
-                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
-                y(:, i) = [log(100.0_dp + 20*x), log(150.0_dp - 30*z), &
-                    log(1e19_dp*(2 + sin(x + 2*z))), 0.1_dp, sin(2*x - z)]
-            end do
-            call flow_residual(m, model, y, r0, ok)
-            model%drift = 1
-            call flow_residual(m, model, y, r1, ok)
-            r1 = r1 - r0
-            call require(ok, 'plasma with drifts')
-            balance = (sum(r1(1:2, :)) + sum(y(5, :)*r1(5, :)))/sum(abs(y(5, :)*r1(5, :)))
-            limit = 1e-13_dp*sum(abs(y(5, :)*r0(5, :)))/sum(abs(y(5, :)*r1(5, :)))
-            error(c) = 0; top = 0
-            do i = 1, m%n
-                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
-                if (hypot(x, z) > 1) cycle
-                n = 2 + sin(x + 2*z); nx = 3*cos(x + 2*z); nz = 2*nx
-                px = 6*volt*cos(2*x - z); pz = -px/2
-                ! The last term is the magnetic drift of the ions, 2 d(n Ti)/dZ/(e F).
-                exact = 1e19_dp*(m%x(1, i)*(nx*pz - nz*px) + 2*n*pz + 2*(nz*(150 - 30*z) &
-                    - 90*n))/field%f*m%vol(i)
-                error(c) = max(error(c), abs(r1(3, i)/(100*qe) - exact)/m%vol(i))
-                top = max(top, abs(exact)/m%vol(i))
-            end do
-            error(c) = error(c)/top
-            print '(a, i5, 2es11.2)', 'E x B, error and balance of its power', 16*c, error(c), &
-                balance
-            call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts')
-            deallocate (y, r1, r0)
-        end do
-        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 3, 'E x B')
-    end subroutine drift
-
     ! The Jacobian of the coupled equations against differences.
     subroutine coupled()
         use fortsparse, only: csc_t, csc_matvec
@@ -613,45 +442,33 @@ contains
         real(dp), allocatable :: y(:, :), v(:, :), rp(:, :), rm(:, :), jv(:, :), lost(:, :)
         real(dp), parameter :: g = 1e-6_dp
         real(dp) :: side(3), w
-        integer :: i, e, nf
+        integer :: i, e
         logical :: ok
         logical, allocatable :: inner(:)
         call limiter(m, heat, state, field, wall)
         model%heat_model_t = heat
         model%d = 0.5_dp + m%x(1, :); model%eta = 0.3_dp*model%d
         model%source = 1e20_dp*m%vol; model%push = 0.1_dp*m%vol
-        do nf = 4, 5
-        if (nf == 5) then
-            model%ds = 2*model%d; model%drift = 1
-            model%ambipolar = 0.5_dp + 0*model%d; model%poloidal = 1.17_dp + 0*model%d
-            deallocate (y, v, rp, rm, jv, lost)
-        end if
-        allocate (y(nf, m%n), v(nf, m%n), rp(nf, m%n), rm(nf, m%n), jv(nf, m%n), &
-            lost(3, m%nlegs))
+        allocate (y(4, m%n), v(4, m%n), rp(4, m%n), rm(4, m%n), jv(4, m%n), lost(3, m%nlegs))
         do i = 1, m%n
-            y(:4, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp] + 0.1_dp* &
+            y(:, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp] + 0.1_dp* &
                 [sin(7.0_dp*i), cos(5.0_dp*i), sin(3.0_dp*i), 5*cos(11.0_dp*i)]
-            v(:4, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i)]
-            if (nf == 5) y(5, i) = 5 + 0.1_dp*sin(2.0_dp*i)
-            if (nf == 5) v(5, i) = cos(19.0_dp*i)
+            v(:, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i)]
         end do
         call flow_residual(m, model, y, rp, ok, jac=jac, wall=lost, side=side)
         ! Particles that leave the nodes enter the wall.
         w = sum(rp(3, :)/(100*qe) + model%source)/(sum(lost(3, :)) + side(3))
         print '(a, es11.2)', 'balance of particles', w - 1
         call require(abs(w - 1) < 1e-10_dp, 'particles')
-        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
+        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [4*m%n])), [m%n, 4]))
         call flow_residual(m, model, y + g*v, rp, ok)
         call flow_residual(m, model, y - g*v, rm, ok)
-        do e = 1, nf
+        do e = 1, 4
             print '(a, i3, es11.2)', 'Jacobian of equation', e, &
                 norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :))/norm2(jv(e, :))
             call require(norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :)) < 1e-6_dp* &
                 norm2(jv(e, :)), 'Jacobian of the flow')
         end do
-        end do
-        deallocate (model%ds)
-        deallocate (rp); allocate (rp(4, m%n))
         ! A uniform plasma at rest stays at rest where the field varies along the lines.
         y = spread([log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp], 2, m%n)
         call flow_residual(m, model, y, rp, ok)

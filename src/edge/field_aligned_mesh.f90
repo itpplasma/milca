@@ -60,11 +60,6 @@ module milca_field_aligned_mesh
         !> a weight is negative and the density falls over a few cells. Next to open lines
         !> they are the positive weights of order 2, else the same as weight.
         real(dp), allocatable :: share(:)
-        !> Faces between neighbours 1 and 2 in the plane, which look along +R or +Z, and the six
-        !> nodes around their two ends. turn times a potential in V at these nodes is the volume
-        !> per time [m^3/s] that E x B carries through the face.
-        integer, allocatable :: face(:, :)
-        real(dp), allocatable :: turn(:, :)
         !> Side faces of cells next to the wall [m^2], per node.
         real(dp), allocatable :: side(:)
         !> Nodes whose line meets the wall within one step.
@@ -165,7 +160,6 @@ contains
         end do
         if (bad > 0) return
         call plane_links(m, dphi*copies)
-        call plane_faces(m, dphi*copies)
         m%near = [(max(t(-1, a)%tri, t(1, a)%tri) > 0, a=1, m%n)]
         open_line = m%near
         if (allocated(grid%open)) open_line = open_line .or. pack(grid%open, m%id > 0)
@@ -442,55 +436,6 @@ contains
             end do
         end do
     end subroutine lagrange
-
-    !> With b . grad(phi) = 0 the drift across the field moves plasma through the plane with
-    !> e_phi x grad(phi)/B_phi. The difference of the potential between the ends of a face,
-    !> each the mean of the nodes around it, makes a uniform plasma flow without divergence
-    !> but for the gradient of R/B_phi.
-    subroutine plane_faces(m, angle)
-        type(fa_mesh_t), intent(inout) :: m
-        real(dp), intent(in) :: angle
-        integer :: i, j, k, l, pass, along, a, b, e(2), up(2), id(6), s
-        real(dp) :: c(6)
-        do pass = 1, 2
-            l = 0
-            do k = 1, m%stored
-                do j = 1, size(m%grid%z, 1)
-                    do i = 1, size(m%grid%r, 1)
-                        do along = 1, 2
-                            e = merge([1, 0], [0, 1], along == 1)
-                            a = node(i, j); b = node(i + e(1), j + e(2))
-                            if (min(a, b) == 0) cycle
-                            l = l + 1
-                            if (pass == 1) cycle
-                            id(1:2) = [a, b]
-                            c = 0
-                            do s = 1, 2
-                                up = (2*s - 3)*[e(2), e(1)]
-                                id(2*s + 1:2*s + 2) = [node(i + up(1), j + up(2)), &
-                                    node(i + up(1) + e(1), j + up(2) + e(2))]
-                                associate (q => id([1, 2, 2*s + 1, 2*s + 2]))
-                                    c([1, 2, 2*s + 1, 2*s + 2]) = c([1, 2, 2*s + 1, 2*s + 2]) &
-                                        + (2*s - 3)*merge(1.0_dp, 0.0_dp, q > 0)/count(q > 0)
-                                end associate
-                            end do
-                            m%face(:, l) = merge(id, a, id > 0)
-                            m%turn(:, l) = c*angle*(3 - 2*along)*sum(m%x(1, [a, b]) &
-                                /m%b(2, [a, b]))/2
-                        end do
-                    end do
-                end do
-            end do
-            if (pass == 1) allocate (m%face(6, l), m%turn(6, l))
-        end do
-    contains
-        pure integer function node(i1, j1)
-            integer, intent(in) :: i1, j1
-            node = 0
-            if (min(i1, j1) >= 1 .and. i1 <= size(m%id, 1) .and. j1 <= size(m%id, 2)) &
-                node = m%id(i1, j1, k)
-        end function node
-    end subroutine plane_faces
 
     !> Volumes and links. With b.grad u = 0 the angle derivative of u is
     !> -(b_R u_R + b_Z u_Z) R/b_phi, so that |grad u|^2 in the plane carries the
