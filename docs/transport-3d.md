@@ -345,7 +345,7 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 - The peak load of a tokamak target needs cells of 5 mm, that of the W7-X plates 80 nodes over the radius of a plane.
 - A stellarator needs 24 nodes across the narrow section of its surfaces.
-- Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer (F11).
+- Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer. [Drift kinetics](edge-line-kinetics.md) gives \(L_c\approx0.3\) of the length between the walls for electrons, within 40 % in the heat flux.
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity is a trace. Charge 1 does not recombine to atoms, and collisions between impurities are left out.

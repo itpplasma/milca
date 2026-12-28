@@ -77,6 +77,9 @@ $$\Delta t=c\min\Bigl(\frac1{\hat\nu},\frac1{\nu_D},\frac{v^2}{K}\Bigr). \tag{6}
 The generator proves that \(e^{-x^2}\) is stationary. The scheme is first order
 in \(c\); runs at \(c\) and \(c/2\) are extrapolated linearly.
 
+A sheath with the drop \(\phi T/e\) (argument `phi`) reflects markers with \(x^2\xi^2<\phi\), as in the
+[drift kinetics along open lines](edge-line-kinetics.md).
+
 ## Limits
 
 - collisionless, \(\nu_*\to0\): \(\varepsilon\to3/2\), every ion leaves with its
