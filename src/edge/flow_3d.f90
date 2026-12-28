@@ -810,6 +810,9 @@ contains
                 cycle
             end if
             d(:4, :) = d(:4, :)*min(1.0_dp, 1/largest)
+            ! The upstream end of a leg or face changes from step to step. The mean of two
+            ! states ends such a cycle.
+            if (stuck > 3) d = d/2
             state%y = state%y + d
             if (step > 1e-2_dp .and. path < goal .and. state%change < 0.1_dp) then
                 settled = state%y; last = path
