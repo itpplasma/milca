@@ -295,6 +295,18 @@ program gen_edge_impurity
     call w%emit('presheath_layer', ['te    ', 'ti    ', 'mi    ', 'b     ', 'qe    ', 'cospsi', &
         'drop  '], ['v_mps', 'width', 'field', 'v_ds '], &
         [v_mps, cs_l/om_l, -v_mps*om_l/cs_l, -drop*te - v_mps])
+    ! Potential in front of a wall over T_e/e at the distance d (Brooks'
+    ! form, Ding et al., OSTI 1238648, Eq. 2): v_c over the magnetic
+    ! pre-sheath of the width l and v_d over twice the Debye length.
+    block
+        type(expr_t) :: dw, vc, vd, lw, ld, nw, phi
+        dw = sym('d'); vc = sym('v_c'); vd = sym('v_d'); lw = sym('width'); nw = sym('n')
+        ld = 2*sqrt(sym('eps0')*te/(nw*qe))
+        phi = -(vc*exp(-dw/lw) + vd*exp(-dw/ld))
+        call prove(subs(phi, dw, zero) + vc + vd, 'sheath: whole drop at the wall')
+        call w%emit('sheath_profile', ['d    ', 'v_c  ', 'v_d  ', 'width', 'te   ', 'n    ', &
+            'eps0 ', 'qe   '], ['phi   ', 'slope ', 'lambda'], [phi, diff(phi, dw), ld])
+    end block
 
     ! --- retention model estimates ------------------------------------------
     tt = sym('tt'); tau = sym('tau'); cst = sym('cst'); ds = sym('ds'); lam = sym('lam')

@@ -27,12 +27,12 @@ module milca_plasma_mc
     use milca_edge_impurity_surface, only: imp_wall_t, wall_response, sample_thompson, &
         sample_cosine, emission_energy_max
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
-        orbit_velocity, orbit_frame, MOVE_FREE, MOVE_CENTRE, MOVE_FULL
+        orbit_velocity, orbit_frame, orbit_sheath, MOVE_FREE, MOVE_CENTRE, MOVE_FULL
     use milca_edge_targets, only: mesh_segment_hit, mesh_inside
     implicit none
     private
     public :: mc_plasma_t, mc_particle_t, mc_control_t, mc_source_t, mc_volume_source_t, &
-        mc_wall_source_t, mc_result_t, mc_run, mc_collide, mc_volume_source
+        mc_wall_source_t, mc_result_t, mc_run, mc_collide, mc_volume_source, mc_wall_source
 
     integer, parameter, public :: MC_OK = 0, MC_BAD_INPUT = 1
     !> Ends of a history besides a deposition on the wall.
@@ -60,7 +60,8 @@ module milca_plasma_mc
 
     !> The traced element: mass [kg], nuclear charge, effective rates, wall
     !> response per tag of the mesh (none: every impact is a deposition),
-    !> random walk across the field [m^2/s], sheath drop e dphi/T_e.
+    !> random walk across the field [m^2/s], sheath drop e dphi/T_e that an
+    !> ion gains on impact if the orbit does not resolve the sheath.
     type :: mc_particle_t
         real(dp) :: mass = 0
         integer :: nuclear = 1
@@ -229,12 +230,12 @@ contains
         type(mc_result_t), intent(inout) :: res
         type(edge_cells_t), intent(in), optional :: cells
         real(dp) :: f(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
-            speed, before(3), given(2)
+            speed, before(3), given(2), phi, e(3), step
         integer :: tri, status, rate_status(2), cell
         logical :: ended, ions
         type(imp_state_t) :: st
         ions = allocated(plasma%mass)
-        f = 0; df = 0
+        f = 0; df = 0; step = huge(1.0_dp)
         do
             if (associated(plasma%bg)) then
                 call bg3d_eval(plasma%bg, p%o%x, f, df)
@@ -243,6 +244,11 @@ contains
                 if (f(BG_RHO) < 0 .and. p%o%charge > 0 .and. .not. p%crossed) then
                     p%crossed = .true.
                     res%penetrated = res%penetrated + p%w
+                end if
+                ! electrons and ions follow the potential of the sheath
+                if (p%o%motion /= MOVE_CENTRE) then
+                    call orbit_sheath(space, p%o%x, phi, e, step)
+                    f(BG_N) = f(BG_N)*exp(phi)
                 end if
             end if
             call rng_uniform(g, u)
@@ -280,6 +286,7 @@ contains
                 if (nu > 0) dt = min(dt, 1/nu)
             end if
             dt = min(control%dt_factor*dt, control%t_max - p%t)
+            if (p%o%motion == MOVE_FREE) dt = min(dt, step/max(speed, tiny(1.0_dp)))
             if (ionise + recombine > 0) dt = min(dt, p%depth/(ionise + recombine))
             cell = 0
             if (present(cells)) cell = cell_of(cells, p%o%x)
@@ -305,7 +312,7 @@ contains
                     if (cell > 0) res%cell(CELL_MOMENTUM:CELL_POWER, cell) = &
                         res%cell(CELL_MOMENTUM:CELL_POWER, cell) + p%w*given
                 end if
-                if (particle%d_perp > 0 .and. p%o%motion == MOVE_CENTRE) &
+                if (particle%d_perp > 0) &
                     call random_walk(space, particle%d_perp*used, g, p%o, tri)
             end if
             if (tri > 0) then
@@ -495,7 +502,8 @@ contains
         end associate
         ! the plasma is on the side the particle came from
         side = -sign(1.0_dp, cosine)
-        e = particle%mass*dot_product(v, v)/(2*qe) + p%o%charge*particle%sheath_drop*te
+        e = particle%mass*dot_product(v, v)/(2*qe)
+        if (.not. space%sheath_drop > 0) e = e + p%o%charge*particle%sheath_drop*te
         r_n = 0; r_e = 0; y = 0
         tag = space%mesh%tag(tri)
         if (allocated(particle%wall)) call wall_response(particle%wall(tag), e, r_n, r_e, y, status)
@@ -638,6 +646,30 @@ contains
         source%rate = total
         if (total > 0) source%cdf = source%cdf/total
     end subroutine mc_volume_source
+
+    !> Source of the wall atoms that the particles of the run res sputtered,
+    !> for the masses m1 of the particles and m2 of the wall [amu]. The
+    !> largest energy of an atom follows from the mean energy of the impacts.
+    subroutine mc_wall_source(source, res, m1, m2, e_bind)
+        type(mc_wall_source_t), intent(out) :: source
+        type(mc_result_t), intent(in) :: res
+        real(dp), intent(in) :: m1, m2, e_bind
+        real(dp) :: total
+        integer :: t, n
+        n = size(res%tri, 2)
+        allocate (source%cdf(n), source%side(n), source%emax(n))
+        source%e_bind = e_bind
+        total = 0
+        do t = 1, n
+            total = total + res%tri(TRI_YIELD, t)
+            source%cdf(t) = total
+            source%side(t) = sign(1.0_dp, res%tri(TRI_COS, t))
+            source%emax(t) = max(emission_energy_max(m1, m2, e_bind, res%tri(TRI_ENERGY, t)/ &
+                max(qe*res%tri(TRI_COUNT, t), tiny(1.0_dp)), .false.), 0.0_dp)
+        end do
+        source%rate = total
+        if (total > 0) source%cdf = source%cdf/total
+    end subroutine mc_wall_source
 
     subroutine wall_launch(self, g, space, o, weight)
         class(mc_wall_source_t), intent(in) :: self
