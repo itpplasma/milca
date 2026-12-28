@@ -1,0 +1,488 @@
+module heat_3d_case
+    ! Analytic fields for the checks: circular surfaces about R0 with the
+    ! rotational transform 1/(q0 + q2 r^2), optionally with the island flux
+    ! eps r^2 cos(2 theta + phi), and a purely toroidal field.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_edge_field, only: edge_field_t, FIELD_OK
+    use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, FA_OK
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp), big = 1e60_dp
+    type, extends(edge_field_t) :: circular_field_t
+        real(dp) :: r0 = 3, f = 3, q0 = 1.5_dp, q2 = 1, eps = 0
+        logical :: straight = .false.
+    contains
+        procedure :: eval => circular_eval
+    end type
+contains
+    subroutine circular_eval(self, x, b, status, jac)
+        class(circular_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: jac(3, 3)
+        real(dp) :: r, phi, d, u, v, c(3)
+        r = hypot(x(1), x(2)); phi = atan2(x(2), x(1))
+        d = r - self%r0
+        u = self%f/(self%r0*(self%q0 + self%q2*(d*d + x(3)**2)))
+        v = u*x(3) - self%eps*2*(x(3)*cos(phi) + d*sin(phi))
+        u = u*d + self%eps*2*(d*cos(phi) - x(3)*sin(phi))
+        if (self%straight) then
+            u = 0; v = 0
+        end if
+        c = [v, self%f, -u]/r
+        b = [c(1)*cos(phi) - c(2)*sin(phi), c(1)*sin(phi) + c(2)*cos(phi), c(3)]
+        status = FIELD_OK
+        if (present(jac)) jac = 0
+    end subroutine circular_eval
+
+    subroutine circular_mesh(m, field, a, cells, planes, order)
+        type(fa_mesh_t), intent(out) :: m
+        type(circular_field_t), intent(in) :: field
+        real(dp), intent(in) :: a
+        integer, intent(in) :: cells, planes, order
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        integer :: i, st
+        call mesh_add_revolution(wall, 1, reshape([(field%r0 + a*cos(2*pi*i/128), &
+            a*sin(2*pi*i/128), i=0, 128)], [2, 129]), 0.0_dp, 2*pi, 180)
+        call mesh_finalize(wall, 64)
+        grid%r = [(field%r0 + a*(2*(i - 0.5_dp)/cells - 1), i=1, cells)]
+        grid%z = grid%r - field%r0
+        grid%planes = planes; grid%order = order
+        call fa_build(m, field, wall, grid, st)
+        if (st /= FA_OK) error stop 'mesh'
+    end subroutine circular_mesh
+end module heat_3d_case
+
+program test_heat_3d
+    use heat_3d_case
+    use milca_heat_3d
+    use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
+    use milca_species, only: qe => elementary_charge_si
+    implicit none
+    character(32) :: check
+    call get_command_argument(1, check)
+    select case (check)
+    case ('conservation')
+        call conservation()
+    case ('derivative')
+        call derivative()
+    case ('two_point')
+        call two_point()
+    case ('order')
+        call order()
+    case ('pollution')
+        call pollution()
+    case ('island')
+        call island()
+    case default
+        error stop 'unknown check'
+    end select
+contains
+    subroutine require(ok, what)
+        logical, intent(in) :: ok
+        character(*), intent(in) :: what
+        if (ok) return
+        print '(a)', 'failed: '//what
+        error stop 1
+    end subroutine require
+
+    ! Linear conduction without limits, exchange and loss at the wall.
+    subroutine linear_model(model, m, chi_par, chi_perp)
+        type(heat_model_t), intent(out) :: model
+        type(fa_mesh_t), intent(in) :: m
+        real(dp), intent(in) :: chi_par, chi_perp
+        model%kap0 = chi_par*qe; model%power = 0; model%limit = big; model%length = big
+        allocate (model%ln_n(m%n), source=0.0_dp)
+        allocate (model%chi(2, m%n), source=chi_perp)
+        allocate (model%heat(2, m%n), source=0.0_dp)
+        allocate (model%fixed(m%n)); allocate (model%value(2, m%n), source=0.0_dp)
+        model%fixed = .false.
+    end subroutine linear_model
+
+    ! Limiter tokamak in keV and 1e19 m^-3 with all terms.
+    subroutine limiter(m, model, state)
+        type(fa_mesh_t), intent(out) :: m
+        type(heat_model_t), intent(out) :: model
+        type(heat_state_t), intent(out) :: state
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        integer :: i, st
+        field%r0 = 1.65_dp; field%f = 4; field%q2 = 8; field%q0 = 1.2_dp
+        field%periods = 0
+        call mesh_add_revolution(wall, 1, reshape([1.2_dp, -0.5_dp, 2.1_dp, -0.5_dp, 2.1_dp, &
+            0.5_dp, 1.2_dp, 0.5_dp, 1.2_dp, -0.5_dp], [2, 5]), 0.0_dp, 2*pi, 90)
+        call mesh_finalize(wall, 32)
+        grid%r = [(1.2_dp + 0.9_dp*(i - 0.5_dp)/24, i=1, 24)]
+        grid%z = [(-0.5_dp + (i - 0.5_dp)/26, i=1, 26)]
+        grid%planes = 12; grid%order = 4
+        call fa_build(m, field, wall, grid, st)
+        call require(st == FA_OK, 'limiter mesh')
+        call heat_coulomb(model, 15.0_dp)
+        model%ln_n = log(1e19_dp*(1 + m%x(3, :)))
+        allocate (model%chi(2, m%n))
+        model%chi(1, :) = 1; model%chi(2, :) = 0.5_dp + m%x(1, :)
+        allocate (model%heat(2, m%n))
+        do i = 1, m%n
+            model%heat(:, i) = [2e6_dp, 1e6_dp]*m%vol(i)*exp(-((m%x(1, i) - 1.65_dp)**2 &
+                + m%x(3, i)**2)/0.04_dp)
+        end do
+        model%decay = 0.05_dp
+        allocate (state%y(2, m%n), source=log(100.0_dp))
+    end subroutine limiter
+
+    ! Every watt that enters leaves through the targets or the side wall. The
+    ! volume and the cross sections are those of the torus.
+    subroutine conservation()
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        real(dp) :: total
+        integer :: st, l
+        call limiter(m, model, state)
+        call require(abs(sum(m%vol)/(2*pi*1.65_dp*0.9_dp) - 1) < 1e-12_dp, 'volume')
+        do l = 1, m%nlegs
+            if (m%tri(l) > 0) cycle
+            call require(abs(sum(m%weight(m%first(l):m%first(l + 1) - 1)) - 1) < 1e-12_dp, &
+                'weights')
+        end do
+        call heat_solve(m, model, state, st, verbose=.true.)
+        call require(st == HEAT_OK, 'solution')
+        total = sum(model%heat)
+        print '(a, 5es12.4)', 'P, target e, i, side e, i', total, sum(state%wall, dim=2), &
+            state%side
+        print '(a, 2es12.4)', 'exchange, defect', state%exchange, state%defect
+        call require(abs(sum(state%wall) + sum(state%side) - total) < 1e-9_dp*total, 'balance')
+        call require(minval(sum(state%wall, dim=2)) > 0, 'both species reach the wall')
+        call require(abs(sum(model%heat(1, :)) - state%exchange - sum(state%wall(1, :)) &
+            - state%side(1)) < 1e-9_dp*total, 'electron balance')
+    end subroutine conservation
+
+    ! The Jacobian and the response in chi against differences.
+    subroutine derivative()
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model, moved
+        type(heat_state_t) :: state, up, down
+        real(dp), allocatable :: dy(:, :, :), v(:, :), rp(:), rm(:), jv(:)
+        real(dp), parameter :: h = 1e-4_dp, g = 1e-6_dp
+        integer :: st, i, s
+        logical :: ok
+        call limiter(m, model, state)
+        allocate (v(2, m%n), rp(2*m%n), rm(2*m%n), jv(2*m%n), dy(2, m%n, 2))
+        do i = 1, m%n
+            state%y(:, i) = log(200.0_dp) + [sin(7.0_dp*i), cos(5.0_dp*i)]*0.1_dp
+            v(:, i) = [cos(3.0_dp*i), sin(11.0_dp*i)]
+        end do
+        call directional(m, model, state%y, v, jv)
+        call heat_residual(m, model, state%y + g*v, rp, ok)
+        call heat_residual(m, model, state%y - g*v, rm, ok)
+        print '(a, es10.2)', 'Jacobian', norm2((rp - rm)/(2*g) - jv)/norm2(jv)
+        call require(norm2((rp - rm)/(2*g) - jv) < 1e-6_dp*norm2(jv), 'Jacobian')
+        state%y = log(100.0_dp)
+        call heat_solve(m, model, state, st)
+        call heat_response(m, model, state, dy, st)
+        do s = 1, 2
+            up = state; down = state
+            moved = model; moved%chi(s, :) = model%chi(s, :)*exp(h)
+            call heat_solve(m, moved, up, st)
+            moved%chi(s, :) = model%chi(s, :)*exp(-h)
+            call heat_solve(m, moved, down, st)
+            v = (up%y - down%y)/(2*h)
+            print '(a, 2es10.2)', 'response', maxval(abs(v - dy(:, :, s))), maxval(abs(v))
+            call require(maxval(abs(v - dy(:, :, s))) < 1e-5_dp*maxval(abs(v)), 'response')
+        end do
+    end subroutine derivative
+
+    subroutine directional(m, model, y, v, jv)
+        use fortsparse, only: csc_t, csc_matvec
+        type(fa_mesh_t), intent(in) :: m
+        type(heat_model_t), intent(in) :: model
+        real(dp), intent(in) :: y(:, :), v(:, :)
+        real(dp), intent(out) :: jv(:)
+        type(csc_t) :: jac
+        real(dp) :: r(size(jv))
+        logical :: ok
+        call heat_residual(m, model, y, r, ok, jac=jac)
+        jv = csc_matvec(jac, [v(1, :), v(2, :)])
+    end subroutine directional
+
+    ! Straight lines between two plates: the power enters half way, so the
+    ! two-point model of docs/edge-background.md is the exact answer.
+    subroutine two_point()
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        type(b1_t) :: b
+        type(b1_tube_t) :: tube
+        real(dp), parameter :: r0 = 100, q = 5e7_dp
+        real(dp) :: phi, half, tt, z(2), f(2), df(2, 3), error, share
+        integer :: i, k, st, l
+        logical :: ok
+        field%r0 = r0; field%straight = .true.; field%periods = 1
+        grid%planes = 64; grid%order = 4; grid%substeps = 20
+        half = 8.3_dp*2*pi/64
+        grid%r = [(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)]
+        grid%z = [(1e-4_dp*(i - 2.5_dp), i=1, 4)]
+        ! Box around phi = pi with the plates at pi -+ half.
+        do k = 0, 1
+            phi = pi + (2*k - 1)*half
+            call mesh_add_plate(wall, r0, phi)
+        end do
+        call mesh_add_revolution(wall, 1, reshape([r0 - 0.05_dp, -0.05_dp, r0 + 0.05_dp, &
+            -0.05_dp, r0 + 0.05_dp, 0.05_dp, r0 - 0.05_dp, 0.05_dp, r0 - 0.05_dp, -0.05_dp], &
+            [2, 5]), pi - half, pi + half, 200)
+        call mesh_finalize(wall, 64)
+        call fa_build(m, field, wall, grid, st)
+        call require(st == FA_OK, 'tube mesh')
+        call require(m%n == 17*16, 'planes between the plates')
+        b = b1_t(n_sep=2e19_dp, q_sep=q, lambda_n=1.0_dp, lambda_q=1.0_dp, &
+            m_i=3.3435837768e-27_dp, lnlambda=15.0_dp)
+        call b1_setup(b, st)
+        ! Both species share the conduction and the sheath of one fluid.
+        call heat_coulomb(model, 15.0_dp)
+        model%kap0 = model%kap0(1)/2; model%limit = big; model%length = big
+        model%gamma = b%gamma/2; model%tau0 = 0
+        call b1_tube(b, 0.0_dp, r0*half, tube, st)
+        call require(st == B1_OK, 'two-point model')
+        allocate (model%chi(2, m%n), source=0.0_dp)
+        allocate (model%heat(2, m%n), source=0.0_dp)
+        allocate (state%y(2, m%n), source=log(50.0_dp))
+        ! The density follows from the pressure of the plasma at rest.
+        tt = tube%t_t/qe
+        model%ln_n = log(2e19_dp*tube%t_u/qe/(tt**3.5_dp + 3.5_dp*q*r0*(half &
+            - abs(m%x(2, :) - pi))/(2*model%kap0(1)))**(2/7.0_dp))
+        ! Two half tubes: q flows to either side from the middle plane.
+        do i = 1, m%n
+            if (abs(m%x(2, i) - pi) < 1e-9_dp) model%heat(:, i) = q*m%vol(i) &
+                /(m%x(1, i)*2*pi/grid%planes)
+        end do
+        error = 0
+        call heat_solve(m, model, state, st, verbose=.true.)
+        call require(st == HEAT_OK, 'tube solution')
+        do i = 1, m%n
+            if (abs(m%x(2, i) - pi) > 1e-9_dp) cycle
+            error = max(error, maxval(abs(exp(state%y(:, i))*qe/tube%t_u - 1)))
+        end do
+        share = 0
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            call wall_state(model, m, l, model%ln_n(m%from(l)), state%y(:, m%from(l)), z, f, df, &
+                ok)
+            share = share + sum(f)
+            error = max(error, maxval(abs(exp(z)*qe/tube%t_t - 1)))
+        end do
+        print '(a, 2f8.2, es10.2)', 'two-point Tu, Tt, error', tube%t_u/qe, tube%t_t/qe, error
+        call require(error < 1e-5_dp, 'temperatures of the two-point model')
+        call require(abs(share/sum(model%heat) - 1) < 1e-9_dp, 'power')
+    end subroutine two_point
+
+    subroutine mesh_add_plate(wall, r0, phi)
+        use milca_edge_targets, only: mesh_add_triangles
+        type(edge_mesh_t), intent(inout) :: wall
+        real(dp), intent(in) :: r0, phi
+        real(dp) :: p(3, 4), t(3, 3, 2)
+        integer :: i
+        p(1, :) = r0 + 0.05_dp*[-1, 1, 1, -1]; p(3, :) = 0.05_dp*[-1, -1, 1, 1]
+        do i = 1, 4
+            p(:2, i) = p(1, i)*[cos(phi), sin(phi)]
+        end do
+        t(:, :, 1) = p(:, [1, 2, 3]); t(:, :, 2) = p(:, [1, 3, 4])
+        call mesh_add_triangles(wall, 1, t, [0, 0])
+    end subroutine mesh_add_plate
+
+    ! Manufactured T with a gradient along and across the field.
+    subroutine order()
+        real(dp) :: e(3), p
+        integer :: k
+        do k = 1, 3
+            e(k) = manufactured(6*2**k, 4*2**k, 1e2_dp, 4)
+        end do
+        p = log(e(2)/e(3))/log(2.0_dp)
+        print '(a, 3es11.3, f7.3)', 'errors, order', e, p
+        call require(p > 1.8_dp .and. e(3) < 3e-3_dp, 'second order')
+    end subroutine order
+
+    real(dp) function manufactured(cells, planes, ratio, o) result(e)
+        integer, intent(in) :: cells, planes, o
+        real(dp), intent(in) :: ratio
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        type(circular_field_t) :: field
+        real(dp) :: x(3), s, fp(3), fm(3), g(3), h
+        integer :: i, st, c
+        field%eps = 1e-3_dp
+        call circular_mesh(m, field, 1.0_dp, cells, planes, o)
+        call linear_model(model, m, ratio, 1.0_dp)
+        model%tau0 = 0
+        do i = 1, m%n
+            x = m%x(:, i)
+            s = 0
+            do c = 1, 3
+                do st = 1, 2
+                    h = 1e-3_dp*st
+                    g = x; g(c) = x(c) + h
+                    fp = heat_flux(field, g, ratio)
+                    g(c) = x(c) - h
+                    fm = heat_flux(field, g, ratio)
+                    s = s - merge(4.0_dp/3, -1.0_dp/3, st == 1)*(fp(c) - fm(c))/(2*h*x(1))
+                end do
+            end do
+            model%heat(:, i) = -s*m%vol(i)*qe*[1.0_dp, 0.5_dp]
+            model%value(:, i) = log(exact(x)*[1.0_dp, 0.5_dp])
+            model%fixed(i) = hypot(x(1) - field%r0, x(3)) > 0.85_dp
+        end do
+        state%y = model%value
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'manufactured solution')
+        e = maxval(abs(exp(state%y(1, :) - model%value(1, :)) - 1))
+        print '(a, 2i5, 2es11.3)', 'cells, planes, error', cells, planes, e, &
+            maxval(abs(exp(state%y(2, :) - model%value(2, :)) - 1))
+    end function manufactured
+
+    pure real(dp) function exact(x) result(t)
+        real(dp), intent(in) :: x(3)
+        t = 2 + (1 - (x(1) - 3)**2 - x(3)**2)*(1 + 0.3_dp*x(3)*sin(x(2)) &
+            + 0.2_dp*(x(1) - 3)*cos(x(2)))
+    end function exact
+
+    ! (R q_R, R q_phi/R, R q_Z) of the solved operator: conduction along b and
+    ! the tensor I + b_p b_p/b_phi^2 in the plane.
+    function heat_flux(field, x, ratio) result(f)
+        type(circular_field_t), intent(in) :: field
+        real(dp), intent(in) :: x(3), ratio
+        real(dp) :: f(3), gt(3), b(3), h(3), par, beta, d, u, v
+        integer :: st
+        d = x(1) - 3
+        u = 1 - d**2 - x(3)**2
+        v = 1 + 0.3_dp*x(3)*sin(x(2)) + 0.2_dp*d*cos(x(2))
+        gt = [-2*d*v + u*0.2_dp*cos(x(2)), u*(0.3_dp*x(3)*cos(x(2)) - 0.2_dp*d*sin(x(2)))/x(1), &
+            -2*x(3)*v + u*0.3_dp*sin(x(2))]
+        call field%eval([x(1)*cos(x(2)), x(1)*sin(x(2)), x(3)], b, st)
+        h = [b(1)*cos(x(2)) + b(2)*sin(x(2)), -b(1)*sin(x(2)) + b(2)*cos(x(2)), b(3)]/norm2(b)
+        par = dot_product(h, gt)
+        beta = (h(1)*gt(1) + h(3)*gt(3))/h(2)**2
+        f = -x(1)*ratio*par*h
+        f(1) = f(1) - x(1)*(gt(1) + h(1)*beta)
+        f(3) = f(3) - x(1)*(gt(3) + h(3)*beta)
+        f(2) = f(2)/x(1)
+    end function heat_flux
+
+    ! T(r) on circular surfaces: any conduction along the field that reaches it
+    ! is an error of the mesh.
+    subroutine pollution()
+        real(dp), parameter :: ratio(3) = [1e6_dp, 1e8_dp, 1e10_dp]
+        real(dp) :: e(3)
+        integer :: k, j
+        do k = 1, 3
+            do j = 1, 3
+                e(j) = surface_error(24*k, 8, 4, ratio(j))
+            end do
+            print '(a, i4, 3es10.2)', 'cells, error at 1e6, 1e8, 1e10', 24*k, e
+        end do
+        call require(e(2) < 2e-3_dp, 'conduction across the surfaces')
+    end subroutine pollution
+
+    real(dp) function surface_error(cells, planes, o, ratio) result(e)
+        integer, intent(in) :: cells, planes, o
+        real(dp), intent(in) :: ratio
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        type(circular_field_t) :: field
+        real(dp) :: d, r2
+        integer :: i, st
+        field%periods = 0
+        call circular_mesh(m, field, 1.0_dp, cells, planes, o)
+        call linear_model(model, m, ratio, 1.0_dp)
+        do i = 1, m%n
+            d = m%x(1, i) - field%r0; r2 = d**2 + m%x(3, i)**2
+            ! T = 1.1 - r^2 and -div(grad T) = 4 + 2 (R - R0)/R
+            model%value(:, i) = log(1.1_dp - r2)
+            model%heat(:, i) = qe*m%vol(i)*(4 + 2*d/m%x(1, i))
+            model%fixed(i) = r2 > 0.85_dp**2
+        end do
+        state%y = model%value
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'surface solution')
+        e = maxval(abs(exp(state%y(1, :)) - exp(model%value(1, :))))
+    end function surface_error
+
+    ! Island 2/1 of benchmarks/island-heat-jorek: T = 0 at r = 1, source
+    ! exp(-(r/0.3)^2). Prints T/T(axis) at phi = 0 through the O point and through
+    ! the X point for the arguments ratio, cells, planes, order.
+    subroutine island()
+        character(32) :: arg
+        real(dp) :: ratio, axis
+        integer :: cells, planes, o, i
+        real(dp), allocatable :: cut(:, :), r(:)
+        real(dp), parameter :: reference(2, 6) = reshape([0.728795_dp, 0.735669_dp, &
+            0.450001_dp, 0.463647_dp, &
+            0.314598_dp, 0.320923_dp, &
+            0.230478_dp, 0.225868_dp, &
+            0.153741_dp, 0.144126_dp, &
+            0.073386_dp, 0.067018_dp], [2, 6])
+        if (command_argument_count() < 5) then
+            ! island_heat 1e5 32 3 8 32, cubic finite elements on a polar mesh.
+            r = [0.30_dp, 0.50_dp, 0.62_dp, 0.71_dp, 0.80_dp, 0.90_dp]
+            call island_cut(1e5_dp, 48, 8, 4, r, cut, axis)
+            print '(a, es10.2)', 'difference to finite elements', maxval(abs(cut - reference))
+            call require(maxval(abs(cut - reference)) < 1.5e-3_dp, 'island profile')
+            return
+        end if
+        call get_command_argument(2, arg); read (arg, *) ratio
+        call get_command_argument(3, arg); read (arg, *) cells
+        call get_command_argument(4, arg); read (arg, *) planes
+        call get_command_argument(5, arg); read (arg, *) o
+        r = [(i/100.0_dp, i=0, 99)]
+        call island_cut(ratio, cells, planes, o, r, cut, axis)
+        do i = 1, size(r)
+            print '(f6.3, 2f12.8)', r(i), cut(:, i)
+        end do
+    end subroutine island
+
+    subroutine island_cut(ratio, cells, planes, o, r, cut, axis)
+        use milca_field_aligned_mesh, only: fa_foot
+        real(dp), intent(in) :: ratio, r(:)
+        integer, intent(in) :: cells, planes, o
+        real(dp), allocatable, intent(out) :: cut(:, :)
+        real(dp), intent(out) :: axis
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        type(circular_field_t) :: field
+        real(dp) :: d, w(o*o)
+        integer :: i, j, st, node(o*o), c
+        field%eps = 1e-3_dp
+        call circular_mesh(m, field, 1.0_dp + 6.0_dp/cells, cells, planes, o)
+        call linear_model(model, m, ratio, 1.0_dp)
+        do i = 1, m%n
+            d = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            model%heat(:, i) = qe*m%vol(i)*exp(-(d/0.3_dp)**2)
+            ! The slope at r = 1 is the power over the surface.
+            model%fixed(i) = d >= 1
+            model%value(:, i) = log(1 - 0.045_dp*(d - 1))
+        end do
+        allocate (state%y(2, m%n), source=0.0_dp)
+        call heat_solve(m, model, state, st)
+        print '(a, i7, 3i5, 2es10.2)', 'island', m%n, state%iterations, state%krylov, &
+            state%factors, state%seconds, state%change
+        call require(st == HEAT_OK, 'island solution')
+        allocate (cut(2, size(r)))
+        call fa_foot(m, 1, [field%r0, 0.0_dp], node, w, c)
+        axis = sum(w(:c)*(exp(state%y(1, node(:c))) - 1))
+        do i = 1, size(r)
+            do j = 1, 2
+                call fa_foot(m, 1, [field%r0, 0.0_dp] + r(i)*merge([1, 0], [0, 1], j == 1), &
+                    node, w, c)
+                cut(j, i) = sum(w(:c)*(exp(state%y(1, node(:c))) - 1))
+            end do
+        end do
+        cut = cut/axis
+    end subroutine island_cut
+end program test_heat_3d

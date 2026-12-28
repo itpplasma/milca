@@ -1,0 +1,130 @@
+# Fluid transport in three dimensions from the axis to the wall
+
+Which temperatures, densities and wall loads follow from given heating, fuelling and cross-field
+coefficients when the field has islands, stochastic regions and open lines? One solver covers the
+tokamak with and without perturbation, the stellarator, limiters and all divertors. Roadmap item
+[F9](prediction-roadmap.md#fusion-power-of-tokamaks-and-stellarators).
+
+| Part | State |
+|---|---|
+| mesh, heat balance of electrons and ions, sheath, wall loads | done, `milca_field_aligned_mesh`, `milca_field_aligned_solver`, `milca_heat_3d` |
+| density, parallel flow | next |
+| potential, drifts, several charge states | open |
+
+## Four approaches with one mesh
+
+| | Continuum | Monte Carlo |
+|---|---|---|
+| Fluid | F9, the main solver for profiles and wall loads | random walk with the same coefficients, check of F9 on simple cases |
+| Kinetic | F11, drift kinetics on this mesh where the mean free path is long | F10, neutrals, impurities, alphas, thermal ions as check |
+
+They share the field, the wall, the mesh, atomic rates, sources and cross-field coefficients. The mesh
+holds no equation, so a velocity-space node uses the same links as a fluid field.
+
+## Equations
+
+\(\mathbf b=\mathbf B/B\), \(\nabla_\parallel=\mathbf b\cdot\nabla\), \(\nabla_\perp=\nabla-\mathbf b\nabla_\parallel\). Species \(s\) with
+charge \(Z_s\), mass \(m_s\), density \(n_s\), parallel flow \(u_s\), temperatures \(T_e\), \(T_i\) in energy units, potential \(\phi\).
+
+$$\nabla\cdot(n_su_s\mathbf b-D_s\nabla_\perp n_s)=S_s, \tag{1}$$
+$$\nabla\cdot(m_sn_su_s^2\mathbf b-m_su_sD_s\nabla_\perp n_s-\eta_s\nabla_\perp u_s)=-\nabla_\parallel(n_sT_i)-Z_sen_s\nabla_\parallel\phi+R_s+M_s, \tag{2}$$
+$$\nabla\cdot(\tfrac52n_au_aT_a\mathbf b+q_a\mathbf b-n_a\chi_a\nabla_\perp T_a-\tfrac52T_aD_a\nabla_\perp n_a)=u_a\nabla_\parallel p_a\pm P_{ei}+P_a,\quad a=e,i, \tag{3}$$
+$$\nabla\cdot(j_\parallel\mathbf b-\sigma_\perp\nabla_\perp\phi)=0,\qquad
+j_\parallel=\sigma_\parallel\Big(\frac{\nabla_\parallel p_e}{en_e}+\frac{0.71}e\nabla_\parallel T_e-\nabla_\parallel\phi\Big),\qquad n_e=\sum_sZ_sn_s. \tag{4}$$
+
+| Symbol | Meaning | Source of the value |
+|---|---|---|
+| \(D,\chi,\eta,\sigma_\perp\) | cross-field coefficients, one value per node | given with an error, neoclassical part from the drift-kinetic solvers |
+| \(S,M,P\) | particles, momentum, heat per volume | given arrays: heating, neutrals, impurities (F10) |
+| \(R_s\) | friction and thermal force | classical |
+| \(P_{ei}\) | collisional exchange | classical |
+
+| Term | Worth |
+|---|---|
+| conduction \(q_a\) | the upstream temperature of an open line, flat temperature in islands |
+| \(\tfrac52nuT\) | most of the heat in front of a target with recycling |
+| \(m n u^2\) | half of the pressure at the target |
+| \(\nabla\cdot(\mathbf v_E n)\) with \(\mathbf v_E\) from \(\phi\) | in and out asymmetry of the targets |
+| time derivative, gyroviscosity, fluctuations | dropped: steady state, \(\rho/L\), contained in \(D,\chi\) |
+
+The step solved now is (3) with \(u=0\), \(D=0\):
+
+$$-\nabla\cdot(\mathbf b\,q_a)\;=\;\dots,\qquad q_a=\frac{q_a^{SH}}{(1+\kappa_a/\kappa_a^{fs})\sqrt{1+(q/q_a^{lim})^2}},\qquad
+q_a^{SH}=-\kappa_{0a}T_a^{5/2}\nabla_\parallel T_a, \tag{5}$$
+
+with \(q\) the numerator over the first factor, \(\kappa^{fs}_a=n v_aL_c\) the conduction over the length \(L_c\) at long mean free path,
+\(v_a=\sqrt{T_a/m_a}\) and \(q^{lim}_a=\alpha_anv_aT_a\). \(\kappa_{0e}\) is that of the [edge background](edge-background.md), Eq. (3), and
+\(\kappa_{0i}/\kappa_{0e}=\frac{3.9}{3.2}\sqrt{2m_e/m_i}\). At the wall
+
+$$q_a=\gamma_an_tc_sT_{a,t},\qquad c_s=\sqrt{\frac{T_{e,t}+T_{i,t}}{m_i}},\qquad 2n_t(T_e+T_i)_t=n(T_e+T_i), \tag{6}$$
+
+where the right side is the last node before the wall. The side of the wall that no line reaches takes \(n\chi T/\lambda\) or nothing.
+
+## Discretisation
+
+Nodes lie on a grid \((R,Z)\) in planes \(\varphi_k\) inside the wall. From each node the field line is followed to the next plane on
+either side or to the wall. Interpolation with \(4\times4\) nodes gives the state at the far end.
+
+$$P_l=A_l\,\frac{K(T_i)-K(\hat T_l)}{s_l},\qquad K=\kappa_0\frac{T^{7/2}}{7/2},\qquad \ln\hat T_l=\sum_jw_{lj}\ln T_j,\qquad
+A_l=\frac{d\Phi_i}{s_l^{-1}\int B\,ds}. \tag{7}$$
+
+The power \(P_l\) leaves node \(i\) and arrives at the nodes \(j\) in the shares \(w_{lj}\). Energy is therefore conserved exactly and
+conduction stays symmetric. Across the field
+
+$$\int n\chi|\nabla_\perp T|^2dV,\qquad |\nabla_\perp T|^2=|\nabla_pT|^2+\frac{(\mathbf b_p\cdot\nabla_pT)^2}{b_\varphi^2}, \tag{8}$$
+
+with \(\nabla_p\) in the plane. (8) drops \(\nabla_\parallel T\) in \(\nabla_\perp\), an error of \(\chi_\perp/\chi_\parallel\).
+
+| Choice | Reason |
+|---|---|
+| lines followed to the next plane instead of a mesh along surfaces | no surfaces in islands, at X points and in stochastic regions |
+| not the finite elements of [NN2](equilibrium-nonnested-nn2.md) | toroidal modes do not fit a wall that changes with \(\varphi\), the matrix couples all modes |
+| flux returned with the weights that read the state | error of the interpolation enters squared, (9) |
+| \(\ln T\) | temperatures stay positive, exponential decay is a straight line |
+| conduction integrated in (7) | a step of 1 m to the target is exact |
+
+A field that is symmetric in \(\varphi\) needs one plane, whose lines return to it. This is the 2D case, without approximation. One
+dimension, \(T(\psi)\), is the same system restricted to functions of the surface.
+
+Newton uses exact derivatives, also those in \(\chi\). Field lines couple a plane to its neighbours only. One plane is solved by sparse
+elimination, a ring of planes by dense blocks plane by plane. Old factors precondition the later steps.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| heat into the wall against heating, limiter in a torus | \(10^{-13}\) |
+| two-point model, one line between plates | \(5\cdot10^{-7}\) in \(T_u\) and \(T_t\) |
+| given \(T\) with gradients along and across the field | order 2.05 with grid and planes refined together |
+| Jacobian, derivative in \(\chi\) | \(4\cdot10^{-8}\), \(7\cdot10^{-9}\) against differences |
+| 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
+
+Numerical transport across the field, \(T=1.1-r^2\) on circular surfaces with 8 steps around the torus, largest error of \(T\):
+
+| nodes over the minor radius | \(\chi_\parallel/\chi_\perp=10^6\) | \(10^8\) | \(10^{10}\) |
+|---|---|---|---|
+| 12 | 0.06 | 0.25 | 0.99 |
+| 24 | \(4\cdot10^{-4}\) | 0.011 | 0.28 |
+| 36 | \(9\cdot10^{-6}\) | \(3\cdot10^{-4}\) | 0.012 |
+
+$$\frac{\chi_{num}}{\chi_\perp}\sim\frac{\chi_\parallel}{\chi_\perp}\Big(\frac{c\,h^4\,\partial^4\ln T}{s\,|\nabla\ln T|}\Big)^2, \tag{9}$$
+
+with grid spacing \(h\) and step \(s\) along the line. In a plasma \(\kappa^{fs}\) limits \(\chi_\parallel\) to \(v_eL_c\), \(10^8\) m²/s at 1 keV and 10 m.
+
+Island of width \(W=0.18\) in the same field against the critical width \(W_c=\sqrt8\,(\chi_\perp/\chi_\parallel)^{1/4}\sqrt{r_sR_0/(s_sn)}\) of
+Fitzpatrick (1995), \(r_s\) radius, \(s_s\) shear, \(n\) toroidal mode number. The gradient at the O point is relative to the one without flattening:
+
+| \(W/W_c\) | 0.17 | 0.55 | 0.97 | 1.7 | 3.1 |
+|---|---|---|---|---|---|
+| gradient | 1.00 | 0.95 | 0.80 | 0.53 | 0.18 |
+
+## Limits of validity
+
+- Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer (F11).
+- The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
+- The density is an input until (1) and (2) are solved.
+
+## Sources
+
+- R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
+- Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.
