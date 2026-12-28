@@ -7,7 +7,7 @@ program test_nested_error
         sf_map_set_profiles, sf_map_initial, sf_map_report_t, sf_map_free_boundary, sf_map_energy, SF_R, SF_Z
     use milca_spline_fourier_trust, only: sf_trust_problem_t, sf_trust_init
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t
-    use milca_nested_solver, only: nested_fixed_boundary, nested_options_t, nested_resized
+    use milca_nested_solver, only: nested_fixed_boundary, nested_ladder, nested_options_t, nested_resized
     use milca_nested_error, only: nested_band_t, nested_error_band, nested_distance, nested_quantities, &
         band_name
     use milca_toroidal_profile, only: toroidal_profile_t
@@ -23,6 +23,7 @@ program test_nested_error
     ! (m, n) = (5, 5)*k with iota = 6/5 inside: harmonics beyond the first cutoff act
     call resonant()
     call free_edge()
+    call ladder()
     if (failures > 0) error stop 1
     print '(a)', 'PASS error bands of nested equilibria'
 contains
@@ -114,13 +115,48 @@ contains
         call check('free edge: on the slice', status == 0 .and. moved < 1e-8_dp)
     end subroutine free_edge
 
-    subroutine solve(mpol, ntor, elements, degree, iota, sheet, map, gradient)
+    subroutine ladder()
+        !! From the coarser grids the solver reaches the equilibrium of the cold start in fewer steps, with
+        !! prescribed iota and with the current of that equilibrium.
+        type(sf_map_t) :: start, cold, map
+        type(sf_map_report_t) :: report, direct
+        real(dp), allocatable :: slope(:)
+        real(dp) :: gradient, energy, reference, distance
+        character(8) :: name
+        integer :: status, k
+        call begin(8, 3, 16, 3, 0.86_dp, [real(dp) ::], start)
+        do k = 1, 2
+            name = merge('iota    ', 'current ', k == 1)
+            if (k == 2) then
+                allocate (slope(start%nrad))
+                call sf_map_energy(cold, energy, status, gchip=slope)
+                start%current_target = slope/(start%wrad*2*pi*4e-7_dp*pi/start%mu0)
+            end if
+            cold = start
+            call nested_fixed_boundary(cold, options, direct, status)
+            call check('ladder, '//trim(name)//': cold start', status == 0)
+            map = start
+            call nested_ladder(map, options, gradient)
+            call check('ladder, '//trim(name)//': gradient of the cold start', &
+                abs(gradient/direct%initial_gradient - 1) < 1e-10_dp)
+            call nested_fixed_boundary(map, options, report, status, gradient)
+            call nested_distance(map, cold, distance, status)
+            call sf_map_energy(map, energy, status)
+            call sf_map_energy(cold, reference, status)
+            print '(a,2(a,i0),2(a,es9.2))', trim(name), ': steps ', report%iterations, ' for ', &
+                direct%iterations, ', distance (m) ', distance, ', energy ', energy/reference - 1
+            call check('ladder, '//trim(name)//': same equilibrium', distance < 1e-6_dp .and. &
+                abs(energy/reference - 1) < 1e-13_dp)
+            call check('ladder, '//trim(name)//': fewer steps', report%iterations < direct%iterations)
+            call check('ladder, '//trim(name)//': minimum', report%negative == 0)
+        end do
+    end subroutine ladder
+
+    subroutine begin(mpol, ntor, elements, degree, iota, sheet, map)
         integer, intent(in) :: mpol, ntor, elements, degree
         real(dp), intent(in) :: iota, sheet(:)
         type(sf_map_t), intent(out) :: map
-        real(dp), intent(out) :: gradient
         type(toroidal_profile_t) :: profile
-        type(sf_map_report_t) :: report
         real(dp) :: boundary(4, -1:1, 0:2)
         integer :: status
         call sf_map_init(map, 5, mpol, ntor, elements, degree, 0, 0, 0, status, harmonic=.true., &
@@ -135,6 +171,16 @@ contains
         boundary(1, 1, 1) = -0.25_dp; boundary(4, 1, 1) = 0.25_dp
         call sf_map_set_boundary(map, boundary, 1, status)
         call sf_map_initial(map, [5.0_dp, 0.0_dp], [0.0_dp, 0.0_dp], status)
+    end subroutine begin
+
+    subroutine solve(mpol, ntor, elements, degree, iota, sheet, map, gradient)
+        integer, intent(in) :: mpol, ntor, elements, degree
+        real(dp), intent(in) :: iota, sheet(:)
+        type(sf_map_t), intent(out) :: map
+        real(dp), intent(out) :: gradient
+        type(sf_map_report_t) :: report
+        integer :: status
+        call begin(mpol, ntor, elements, degree, iota, sheet, map)
         call nested_fixed_boundary(map, options, report, status)
         if (status /= 0) print '(a,i0,a,es9.2)', 'solve: status ', status, ', gradient ', &
             report%gradient/report%initial_gradient

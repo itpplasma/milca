@@ -23,13 +23,13 @@ module milca_nested_operation
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
-        sf_map_set_boundary, sf_map_report_t, sf_map_eliminate_lambda, SF_OK, &
+        sf_map_set_boundary, sf_map_report_t, SF_OK, &
         SF_NOT_CONVERGED, SF_FOLDED
     use milca_spline_fourier_start, only: sf_map_start
     use milca_spline_fourier_surfaces, only: sf_surfaces_t, sf_to_surfaces, sf_from_surfaces, &
         sf_profile_basis
     use milca_spline_fourier_sensitivity, only: sf_linear_t, sf_data_t
-    use milca_nested_solver, only: nested_options_t, nested_fixed_boundary, nested_trust_solve
+    use milca_nested_solver, only: nested_options_t, nested_fixed_boundary
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_operation_contract, only: OP_OK, OP_INVALID_INPUT, OP_NOT_CONVERGED, &
         OP_SINGULAR, OP_INTERNAL, put_message, put_description
@@ -197,15 +197,7 @@ contains
         if (grid%prescribe_current) map%current_target = &
             matmul(powers(map%rho**2, size(data%drive)), data%drive)
         options%tolerance = 1e-11_dp
-        if (grid%prescribe_current) then
-            call nested_trust_solve(map, options, options%tolerance, -1.0_dp, report, local)
-            ! The trust region stalls where the gradient reaches its roundoff floor.
-            if (local == SF_NOT_CONVERGED .and. report%gradient <= 1e-9_dp &
-                *report%initial_gradient) local = SF_OK
-            if (local == SF_OK) call sf_map_eliminate_lambda(map, local)
-        else
-            call nested_fixed_boundary(map, options, report, local)
-        end if
+        call nested_fixed_boundary(map, options, report, local)
         status = OP_NOT_CONVERGED
         select case (local)
         case (SF_OK)

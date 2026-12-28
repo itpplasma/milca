@@ -197,6 +197,19 @@ $$F+\mu B,\qquad B=\sum_q w_q\,(-\log J_q), \tag{20}$$
 
 with $F$ the free-boundary energy and $q$ the points of (19), the $3p$ Chebyshev nodes and the outer end of every element on its angular grid, $w_q$ the element width over $3p+1$ times the angular weight. Stage $k$ starts with $\mu_k|\nabla B|=t_k|\nabla F|$ and ends at $|\nabla(F+\mu_kB)|\le t_k|\nabla F|$, both gradients taken at the start, with $t_1=10^{-1}$ and $t_{k+1}=\min(t_k/10,\,t_k^{3/2})$. The last stage has $\mu=0$, so the returned state minimises $F$ itself. $B$ is finite wherever (19) passes, and $-\log J$ with its exact gradient and Hessian comes from `gen/gen_spline_fourier_map.f90`.
 
+## Coarse-to-fine start
+
+A cold start in fixed boundary is solved first on fewer elements and harmonics, down to 8 elements, to a relative gradient of $10^{-4}$, and each solution starts the next grid (`nested_ladder`). Far
+from the minimum a step gains as much on the poor space and costs far less. The result is the same: the energies agree to 15 digits. If a poorer space has no solution, the solve starts on the full
+grid.
+
+N3ARE stellarator with prescribed current, tolerance $10^{-8}$, 12 threads of an Apple M3 Ultra, with output and without error band:
+
+| Elements, degree, harmonics $(m, n)$ | Trust region from the cold start | Trust region with coarse grids | Newton with coarse grids |
+|---|---|---|---|
+| 16, 3, (10, 8) | 41 s | 21 s | 8.7 s |
+| 16, 5, (12, 10) | | 76 s | 30 s |
+
 ## Prescribed current
 
 With a prescribed enclosed toroidal current $I_*(\rho)$ (`prescribe_current`,
@@ -218,9 +231,9 @@ is, also with [sheet currents](#model) between the points, stationary in $\chi_r
 
 $$B_{g,n_\mathrm{mode}+r}=\frac{\partial^2W_h}{\partial x_g\,\partial\chi_r},\qquad \nabla^2W_I=A-BC^{-1}B^T. \tag{24}$$
 
-The fixed boundary is one trust-region solve of $W_I$ (`sf_trust_solve` without a boundary term), the free boundary one solve of $W_I-W_v$ at the circulation $\mu_{0,\mathrm{SI}}I_*(1)$: no $\iota$ loop, no circulation passes. Between the radial points $\iota$ is the cubic Hermite in $s$ through $\chi_r/\Phi'_r$ (`current_iota`).
+The fixed boundary is one Newton solve of $W_I$ (`sf_map_solve`), with interfaces one trust-region solve, the free boundary one solve of $W_I-W_v$ at the circulation $\mu_{0,\mathrm{SI}}I_*(1)$: no $\iota$ loop, no circulation passes. Between the radial points $\iota$ is the cubic Hermite in $s$ through $\chi_r/\Phi'_r$ (`current_iota`).
 
-With `prescribe_current` and `free_solver = 'trust'`, $W_I$ is the default (`current_method = 'legendre'`). `current_method = 'iota_loop'` runs the $\iota$ loop (`nested_match_current`) instead: Broyden's method on $\iota$ at `iota_nodes` surfaces, with the map solved again at fixed $\iota$ in every step. `free_solver = 'newton'` always runs the loop.
+With `prescribe_current` and `free_solver = 'trust'` (needed in free boundary only), $W_I$ is the default (`current_method = 'legendre'`). `current_method = 'iota_loop'` runs the $\iota$ loop (`nested_match_current`) instead: Broyden's method on $\iota$ at `iota_nodes` surfaces, with the map solved again at fixed $\iota$ in every step. `free_solver = 'newton'` always runs the loop.
 
 | deck, 16 threads | $\iota$ loop | $W_I$, trust region | $\Delta r_\mathrm{axis}$ | $\Delta W_B/W_B$ | $\Delta\iota_\mathrm{edge}$ |
 |---|---|---|---|---|---|

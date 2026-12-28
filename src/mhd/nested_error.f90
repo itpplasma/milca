@@ -12,7 +12,7 @@ module milca_nested_error
         SF_NO_MINIMUM
     use milca_spline_fourier_sensitivity, only: sf_linear_t
     use milca_spline_fourier_free_boundary, only: sf_external_field_t, sf_vacuum_t
-    use milca_nested_solver, only: nested_options_t, nested_trust_solve, &
+    use milca_nested_solver, only: nested_options_t, &
         nested_fixed_boundary, nested_free_boundary, nested_flux_surface, nested_resized
     use milca_refinement_band, only: least_ratio, largest_ratio, settled_ratio, refinement_band
     implicit none
@@ -163,8 +163,6 @@ contains
         if (present(coils)) then
             report%initial_gradient = gradient
             call nested_free_boundary(map, coils, near, report, status, message, exterior, circulation)
-        else if (allocated(map%current_target)) then
-            call nested_trust_solve(map, near, near%tolerance, gradient, report, status)
         else
             call nested_fixed_boundary(map, near, report, status, gradient)
         end if
