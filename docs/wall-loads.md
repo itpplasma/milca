@@ -209,6 +209,7 @@ The same in the scaled NCSX field at \(s=0.35\) of the toroidal flux, \(\iota=0.
 | 0.001 | 0.018 | 3 % | \(0.990\pm0.012\) |
 | 0.001, electric drift \(\omega_E/v=0.001\) 1/m | 0.018 | 3 % | \(1.022\pm0.014\) |
 | 0.0003 | 0.005 | 1 % | \(1.037\pm0.018\) |
+| 0.0003, electric drift \(\omega_E/v=0.001\) 1/m | 0.005 | 1 % | \(1.005\pm0.024\) |
 
 At \(s=0.5\), \(\iota=0.4285\) next to 3/7, the orbits give \(0.081\pm0.001\) of drift kinetics at \(\nu/v=0.01\) 1/m. The kinetic equation stays on one surface, where a harmonic
 of \(B\) is resonant. The orbits, which move by 0.03 in \(s\) (rms), leave the resonance. Coefficients of one surface do not hold there.

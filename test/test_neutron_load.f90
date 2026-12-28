@@ -8,6 +8,10 @@ module neutron_load_cases
     use milca_fusion_reactivity, only: maxwellian_reactivity
     use milca_fusion_reactivity_leaves, only: bosch_hale_s, dt_reactivity
     use milca_neutron_load
+    use milca_edge_solovev, only: edge_solovev_t
+    use milca_edge_orbit, only: orbit_space_t
+    use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, &
+        mc_point_source_t, mc_run, MC_OK, TRI_COUNT
     implicit none
     !> R = major + minor rho (cos t + helix cos(t - nfp z)), Z = minor rho (elongation sin t
     !> - helix sin(t - nfp z)), phi = z
@@ -278,6 +282,66 @@ contains
         end subroutine sums
     end subroutine balance
 
+    subroutine flights(markers)
+        !! Straight flights to the first hit from births drawn at random against the quadrature
+        !! with lines of sight from the wall, on a helical torus with a concave wall
+        integer, intent(in) :: markers
+        integer, parameter :: periods = 3
+        type(shaped_t) :: eq
+        type(neutron_source_t) :: source, births
+        type(neutron_wall_t), target :: wall
+        type(neutron_load_t) :: load
+        type(edge_solovev_t), target :: unused
+        type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_point_source_t) :: drawn
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp), allocatable :: points(:, :, :), shift(:, :, :), q(:), hits(:)
+        real(dp) :: total, chi, noise
+        integer :: i, j, k, n, cells
+        call helical(eq, 0.2_dp, 10, 32, 24, source, wall, points, shift)
+        call neutron_wall_grid(points, periods, wall, shift, reduce=.false.)
+        call neutron_load(source, wall, load)
+        cells = size(load%area)
+        ! Neutrons per cell and second, parabolic emission squared
+        q = matmul(load%matrix, (1 - source%rho**2)**2)*load%area
+        call neutron_source(eq, periods, 12, 48, 48, births)
+        n = size(births%volume)
+        allocate (drawn%x(3, n), drawn%cdf(n))
+        total = 0; n = 0
+        do k = 1, size(births%rho)
+            do j = 1, size(births%x, 3)
+                do i = 1, size(births%x, 2)
+                    n = n + 1
+                    total = total + births%weight(k)*births%volume(i, j, k)* &
+                        (1 - births%rho(k)**2)**2
+                    drawn%x(:, n) = births%x(:, i, j, k); drawn%cdf(n) = total
+                end do
+            end do
+        end do
+        drawn%cdf = drawn%cdf/total; drawn%rate = total; drawn%energy = 2.25e-12_dp
+        particle%mass = 1.67492750e-27_dp
+        space%field => unused; space%mesh => wall%mesh
+        control%markers = markers; control%dt_factor = 1; control%step_length = 10
+        call mc_run(space, plasma, particle, drawn, control, res)
+        if (res%status /= MC_OK) error stop 'run'
+        allocate (hits(cells), source=0.0_dp)
+        do k = 1, size(res%tri, 2)
+            i = 1 + mod((k - 1)/4, cells)
+            hits(i) = hits(i) + res%tri(TRI_COUNT, k)/wall%copies
+        end do
+        ! Variance of the hits over their mean, each marker counts for one of the periods
+        noise = total/(real(markers, dp)*wall%copies)
+        chi = sum((hits - q)**2/(q*noise))/cells
+        print '(a, 2f8.4)', 'rms deviation of the cells and its statistical part', &
+            norm2(hits/q - 1)/sqrt(real(cells, dp)), sqrt(sum(noise/q)/cells)
+        call check(chi - 1, 3*sqrt(2.0_dp/cells), 'chi^2 per cell - 1')
+        call check(sum(hits)*wall%copies/total - 1, 1.0e-10_dp, 'sum of the hits')
+        call check(sum(hits)/sum(q) - 1, 6.0e-3_dp, 'sum of the wall')
+    end subroutine flights
+
     subroutine symmetry()
         !! One plane of a tokamak and half a period of a helical torus against the whole torus
         type(shaped_t) :: eq
@@ -406,6 +470,7 @@ program test_neutron_load
     case ('ring'); call ring()
     case ('balance'); call balance()
     case ('symmetry'); call symmetry()
+    case ('flights'); call flights(1000000)
     case ('distance'); call distance()
     case ('power'); call power()
     case default; error stop 'unknown case'

@@ -639,7 +639,7 @@ target_link_libraries(neutron_load PRIVATE milca_ideal_vmec milca_quantum)
 add_executable(test_neutron_load test/test_neutron_load.f90)
 target_link_libraries(test_neutron_load PRIVATE milca_mhd milca_quantum)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/neutron-load)
-foreach(case sphere cylinder ring balance symmetry distance power)
+foreach(case sphere cylinder ring balance symmetry distance power flights)
     add_test(NAME neutron_load_${case} COMMAND test_neutron_load ${case})
     set_tests_properties(neutron_load_${case} PROPERTIES TIMEOUT 120 PROCESSORS 4
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/neutron-load
