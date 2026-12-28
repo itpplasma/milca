@@ -184,6 +184,18 @@ contains
         call boozer_field(bf, 0, bf%axi)
     end subroutine load_boozer_file
 
+    !> False for a perturbation file, whose R and Z, if any, are displacements
+    !> without the major radius of the mode (0, 0).
+    pure logical function has_geometry(bf)
+        type(boozer_file_t), intent(in) :: bf
+        integer :: k
+        has_geometry = .false.
+        do k = 1, bf%d%nmode
+            if (bf%d%m(k) == 0 .and. bf%d%n(k) == 0) has_geometry = bf%d%rmnc(1, k) > 0
+            if (has_geometry) return
+        end do
+    end function has_geometry
+
     !> Whether the geometry has the phase m theta + n N_p phi_B. In Boozer
     !> coordinates B is parallel to t = X_phiB + iota X_theta and |B| |t| =
     !> |G + iota I| is constant on a surface. Read with the wrong sign the file
@@ -195,6 +207,7 @@ contains
         real(dp) :: minus_variation
         integer :: status
         plus = .false.
+        if (.not. has_geometry(bf)) return
         call boozer_surface(bf, bf%d%s((bf%d%nsurf + 1)/2), surf, status)
         if (status /= BOOZER_OK) return
         minus_variation = tangent_variation(surf)
@@ -260,6 +273,8 @@ contains
         type(boozer_point_t) :: p
         real(dp) :: jac(4), g_cov, i_cov
         integer :: k
+        status = BOOZER_OK
+        if (.not. has_geometry(bf)) return
         call boozer_surface(bf, bf%d%s((bf%d%nsurf + 1)/2), surf, status)
         if (status /= BOOZER_OK) return
         status = BOOZER_ORIENTATION

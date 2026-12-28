@@ -240,8 +240,9 @@ E. Strumberger: a = m theta + n N phi_B,  phi = phi_B + (2 pi/N) sum v
 In Boozer coordinates |B| |e_φ + ι e_θ| = |G + ιI| is constant on a surface.
 Read in the wrong convention the file is the mirror image, where this holds
 only for −ι. The reader takes the second convention, n → −n and v → −v, if it
-at least halves the variation on the middle surface. A file without geometry
-is read as the first. The perturbation files of the NTV device and of
+at least halves the variation on the middle surface. A file without the
+major radius in its (0, 0) mode, such as a perturbation file with or without
+displacements, has no geometry and is read as the first. The perturbation files of the NTV device and of
 `orbit_spectrum` keep the n of the file (`boozer_adopt_chart`).
 
 The file has no handedness flag and producers differ in the sign of the flux.

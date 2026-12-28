@@ -963,12 +963,14 @@ contains
         call write_file('ntv_chart_pert.bc', .true.)
         call load_boozer_file('ntv_chart_eq.bc', eq, status)
         call load_boozer_file('ntv_chart_pert.bc', pert, status)
+        call check('chart: perturbation file', status == BOOZER_OK)
         call ntv_device_profile(eq, pert, 3, sp, prof, res, right, status)
         call check('chart: right-handed file', status == DEVICE_OK .and. eq%chart > 0)
         call write_file('ntv_chart_eq.bc', .false., left=.true.)
         call write_file('ntv_chart_pert.bc', .true., left=.true.)
         call load_boozer_file('ntv_chart_eq.bc', eq, status)
         call load_boozer_file('ntv_chart_pert.bc', pert, status)
+        call check('chart: perturbation file', status == BOOZER_OK)
         call ntv_device_profile(eq, pert, -3, sp, prof, res, left, status)
         call check('chart: left-handed file', status == DEVICE_OK .and. eq%chart < 0)
         if (failures > 0) return
@@ -1002,8 +1004,9 @@ contains
             if (perturbation) then
                 write (unit, '(2i5,4es24.16)') 0, 3*h, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp
                 do m = 1, 4
-                    write (unit, '(2i5,4es24.16)') m, 3*h, 0.0_dp, 0.0_dp, 0.0_dp, &
-                        1e-3_dp*b0*s**(0.5_dp*m)/m
+                    ! Displacements of R and Z, as in files of perturbed equilibria.
+                    write (unit, '(2i5,4es24.16)') m, 3*h, 1e-3_dp*s**(0.5_dp*m)/m, &
+                        -h*1e-3_dp*s**(0.5_dp*m)/m, 0.0_dp, 1e-3_dp*b0*s**(0.5_dp*m)/m
                 end do
             else
                 write (unit, '(2i5,4es24.16)') 0, 0, r0, 0.0_dp, 0.0_dp, b0
