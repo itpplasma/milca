@@ -17,6 +17,9 @@ program gen_edge_transport
     !   its power.
     ! - leg_current, cross_current: current along and across the field and its power.
     ! - carried_face: what the drift carries between two cells.
+    ! - atom_node: diffusivity of atoms, their ionisation and radiation.
+    ! - atom_cross, atom_leg, atom_side: what atoms carry in the plane, along the field and
+    !   to the wall.
     use fortsym_expr, only: expr_t, sym, rat, exp, log, sqrt, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
@@ -27,7 +30,7 @@ program gen_edge_transport
     type(expr_t) :: la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
         ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, &
-        x, lam, ph, pa, pb, pi
+        x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh
 
 
     call w%open('gen_edge_transport', 'src/generated/milca_edge_transport_leaves.f90')
@@ -180,6 +183,79 @@ program gen_edge_transport
     call emit_all('carried_face', [character(3) :: 'za', 'zb', 'ua', 'ub'], &
         [character(3) :: 's'], [character(3) :: 'f', 'p'], &
         [gas, gas*(ua + ub - up*(ub - ua))/2])
+
+    ! Atoms of the density exp(ln) in a plasma of the density exp(li), with the logarithms of
+    ! the rate coefficients of charge exchange kc, ionisation ki and recombination kr and of
+    ! the powers of lines pl and recombination pr: logarithm of the diffusivity T/(m nu),
+    ! share of the flow of the ions that charge exchange gives to the atoms, net ionisation
+    ! and radiation in the volume.
+    ti = exp(sym('kc')); te = exp(sym('ki')); n = exp(li); u = exp(sym('ln'))
+    call emit_all('atom_node', [character(3) :: 'li', 'ln', 'ii', 'kc', 'ki', 'kr', 'pl', 'pr'], &
+        [character(3) :: 'vol', 'm', 'qe'], [character(3) :: 'd', 's', 'z', 'p'], &
+        [ii + log(qe/m) - li - log(ti + te), ti/(ti + te), &
+        sym('vol')*n*(u*te - n*exp(sym('kr'))), &
+        sym('vol')*n*(u*exp(sym('pl')) + n*exp(sym('pr')))])
+
+    ! Diffusion of atoms down their pressure from the node i to its neighbour a. With the
+    ! conduction and the viscosity of the same collisions it is limited to the share lim of
+    ! the flux n (T/m)^(1/2) of the side with the higher pressure (hi = 1 at i) where pressure
+    ! or temperature change over a mean free path. Each direction has its own limit: a common
+    ! one lets a denser neighbour raise the flux in the other direction, and the balance of a
+    ! node loses its unique solution. A quarter vol of the cell holds the gradient. The small
+    ! mixed term b_R b_Z of the plane is left out, whose flux from a neighbour makes negative
+    ! densities where the atoms have died out. The logarithm lb of the limit is an unknown of
+    ! its own, so that an iteration can hold it.
+    ni = sym('ni'); na = sym('na'); nb = sym('nb'); lim = sym('lim')
+    pi = exp(ni + ii); pa = exp(na + ia)
+    tm = (exp(ii) + exp(ia))/2
+    c = caa/sym('vol')*(((pi - pa)/(sym('hi')*pi + (1 - sym('hi'))*pa))**2 + &
+        ((exp(ii) - exp(ia))/tm)**2)
+    call emit_all('atom_cross_limit', [character(3) :: 'ni', 'na', 'ii', 'ia', 'di'], &
+        [character(3) :: 'caa', 'vol', 'lim', 'm', 'qe', 'hi'], [character(3) :: 'b'], &
+        [-log(1 + exp(2*sym('di'))*c*m/(lim**2*qe*tm))/2])
+    d = exp(sym('di') + sym('lb'))
+    n = d*exp(-ii)*caa*(pi - pa)
+    fa = m*d*exp(ni)*caa*(ui - ua)
+    call emit_all('atom_cross', [character(3) :: 'ni', 'na', 'ii', 'ia', 'ui', 'ua', 'di', &
+        'lb'], [character(3) :: 'caa', 'm', 'qe'], &
+        [character(3) :: 'n', 'm', 'i', 'h'], &
+        [n, m*n*(ui + ua)/2 + fa, rat(5_8, 4_8)*qe*(exp(ii) + exp(ia))*n + &
+        rat(5_8, 2_8)*qe*d*exp(ni)*caa*(exp(ii) - exp(ia)), &
+        fa*(ui - ua)])
+
+    ! The same along the field from the node a to the end b, with the share sh of the flow of
+    ! the ions, that carries the density wp na + (1 - wp) nb. The limit holds for the sum, or
+    ! a flow faster than it would pile up atoms without end. hi = 1 where the flux comes from a:
+    ! the flux then rises with the density there and falls with that at the other end. Force and
+    ! work as in leg_flow.
+    sh = sym('sh')
+    pa = exp(na + ia); pb = exp(nb + ib)
+    tm = (exp(ia) + exp(ib))/2
+    d = exp(sym('da'))*area/s
+    u = sh*(aa*ua + ab*ub)/2
+    n = d*exp(-ia)*(pa - pb) + u*(sym('wp')*exp(na) + (1 - sym('wp'))*exp(nb))
+    c = lim**2*qe*tm/m
+    call emit_all('atom_leg_limit', [character(3) :: 'na', 'nb', 'ia', 'ib', 'ua', 'ub', &
+        'da', 'sh'], [character(4) :: 'aa', 'ab', 'area', 's', 'lim', 'm', 'qe', 'wp', 'hi'], &
+        [character(3) :: 'b'], [-log(1 + (n*tm/(sym('hi')*pa + (1 - sym('hi'))*pb))**2/ &
+        (area**2*c + u**2) + (d/area*(exp(ia) - exp(ib))/tm)**2/c)/2])
+    n = n*exp(sym('lb')); d = d*exp(sym('lb'))
+    up = sym('up')
+    fa = aa*qe*(pb - pa)
+    call emit_all('atom_leg', [character(3) :: 'na', 'nb', 'ia', 'ib', 'ua', 'ub', 'da', 'sh', &
+        'lb'], [character(4) :: 'aa', 'ab', 'area', 's', 'm', 'qe', 'up', 'wp'], &
+        [character(3) :: 'n', 'm', 'i', 'f', 'v'], &
+        [n, m*n*(up*ua + (1 - up)*ub), rat(5_8, 2_8)*qe*(up*exp(ia) + (1 - up)*exp(ib))*n + &
+        rat(5_8, 4_8)*qe*d*(exp(na) + exp(nb))*(exp(ia) - exp(ib)), fa, &
+        ua*fa + m*n*(2*up - 1)*(ua - ub)**2/2])
+
+    ! Atoms that meet the wall leave their momentum and energy. The share pump of them stays,
+    ! the others return at rest with the energy rel in eV.
+    n = area*exp(ni)*sqrt(qe*exp(ii)/m)*sym('lim')
+    call emit_all('atom_side', [character(3) :: 'ni', 'ii', 'ui'], [character(4) :: 'area', &
+        'pump', 'rel', 'lim', 'm', 'qe'], [character(3) :: 'n', 'm', 'i'], &
+        [sym('pump')*n, m*n*ui, 2*qe*exp(ii)*n - (1 - sym('pump'))*n*(qe*sym('rel') + &
+        m*ui**2/2)])
 
     call w%line('end module milca_edge_transport_leaves')
     call w%close()

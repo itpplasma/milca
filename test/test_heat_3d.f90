@@ -104,6 +104,14 @@ program test_heat_3d
         call ripple()
     case ('coupled')
         call coupled()
+    case ('atoms')
+        call atoms()
+    case ('atom_line')
+        call atom_line()
+    case ('atoms_kinetic')
+        call atoms_kinetic()
+    case ('detachment')
+        call detachment()
     case ('loads')
         call loads()
     case ('boxes')
@@ -784,6 +792,349 @@ contains
             call require(count(inner) > m%n/4 .and. w < 1e-10_dp, 'plasma at rest')
         end do
     end subroutine coupled
+
+    ! Rate y0 (T/eV)^a (n/1e19 m^-3)^b.
+    subroutine power_law(data, quantity, y0, a, b)
+        use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, atomic_log_poly, &
+            ATOMIC_OK
+        type(atomic_data_t), intent(out) :: data
+        integer, intent(in) :: quantity
+        real(dp), intent(in) :: y0, a, b
+        type(atomic_provenance_t) :: p
+        integer :: st
+        p%x_range = [1e-2_dp, 1e5_dp]; p%second_range = [1e10_dp, 1e24_dp]
+        call atomic_log_poly(data, quantity, reshape([0.0_dp, a, b, 0.0_dp], [2, 2]), y0, &
+            1e-19_dp, p, st)
+        call require(st == ATOMIC_OK, 'rate')
+    end subroutine power_law
+
+    ! Exact derivatives with atoms and radiation, and what leaves the plasma at any state
+    ! against what the wall, the radiation and the new ions take.
+    subroutine atoms()
+        use fortsparse, only: csc_t, csc_matvec
+        use milca_atoms_3d, only: atoms_t, impurity_radiation_t, ionisation_ev
+        use milca_edge_atomic_data, only: ATOMIC_RATE, ATOMIC_POWER
+        use milca_edge_cooling_rate, only: cooling_power_law
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: heat
+        type(heat_state_t) :: state
+        type(flow_model_t) :: model
+        type(csc_t) :: jac
+        real(dp), allocatable :: y(:, :), v(:, :), rp(:, :), rm(:, :), jv(:, :), lost(:, :)
+        real(dp), parameter :: g = 1e-6_dp
+        real(dp) :: side(3), losses(5), w, u, given
+        integer :: i, e, nf
+        logical :: ok
+        call limiter(m, heat, state, field, wall)
+        model%heat_model_t = heat
+        model%d = 0.5_dp + m%x(1, :); model%eta = 0.3_dp*model%d
+        model%source = 1e20_dp*m%vol; model%push = 0*m%vol
+        allocate (model%atoms, model%dirt)
+        model%atoms%recycling = 0.9_dp; model%atoms%pump = 0.1_dp
+        call power_law(model%atoms%ionisation, ATOMIC_RATE, 1e-15_dp, 0.6_dp, 0.1_dp)
+        call power_law(model%atoms%recombination, ATOMIC_RATE, 1e-16_dp, -0.7_dp, 0.2_dp)
+        call power_law(model%atoms%exchange, ATOMIC_RATE, 1e-14_dp, 0.4_dp, -0.1_dp)
+        call power_law(model%atoms%line, ATOMIC_POWER, 1e-32_dp, 0.3_dp, -0.2_dp)
+        call power_law(model%atoms%continuum, ATOMIC_POWER, 1e-34_dp, 0.5_dp, 0.1_dp)
+        model%dirt%species = cooling_power_law(1e-33_dp, 0.5_dp)
+        model%dirt%share = 0.01_dp*m%x(1, :)
+        do nf = 5, 6
+            if (nf == 6) then
+                model%ds = 2*model%d
+                deallocate (y, v, rp, rm, jv, lost)
+            end if
+            allocate (y(nf, m%n), v(nf, m%n), rp(nf, m%n), rm(nf, m%n), jv(nf, m%n), &
+                lost(3, m%nlegs))
+            do i = 1, m%n
+                y(:4, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp] + 0.1_dp* &
+                    [sin(7.0_dp*i), cos(5.0_dp*i), sin(3.0_dp*i), 5*cos(11.0_dp*i)]
+                v(:4, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i)]
+                y(5, i) = 5 + 0.1_dp*sin(2.0_dp*i)
+                v(5, i) = cos(19.0_dp*i)
+                y(nf, i) = log(1e17_dp) + 0.3_dp*sin(23.0_dp*i)
+                v(nf, i) = cos(29.0_dp*i)
+            end do
+            call flow_residual(m, model, y, rp, ok, jac=jac)
+            jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
+            call flow_residual(m, model, y + g*v, rp, ok)
+            call flow_residual(m, model, y - g*v, rm, ok)
+            do e = 1, nf
+                print '(a, i3, es11.2)', 'Jacobian of equation', e, &
+                    norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :))/norm2(jv(e, :))
+                call require(norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :)) < 1e-6_dp* &
+                    norm2(jv(e, :)), 'Jacobian with atoms')
+            end do
+            ! The energy of the flow holds up to its interpolation, which a uniform flow avoids.
+            y(4, :) = 0.7_dp
+            call flow_residual(m, model, y, rp, ok, wall=lost, side=side, losses=losses)
+            call require(ok, 'residual')
+            ! Ions and atoms leave through the wall only.
+            given = sum(model%source)
+            w = sum(rp([3, nf], :))/(100*qe) + given
+            u = sum(lost(3, :))*(1 - model%atoms%recycling) + side(3) + losses(3)
+            print '(a, 2es11.2)', 'balance of particles', w/u - 1, losses(3)/u
+            call require(abs(w/u - 1) < 1e-10_dp .and. losses(3) > 0.01_dp*u, 'particles')
+            ! Heat and motion lose what the wall, the light and the new ions take.
+            w = sum(rp(:2, :)) + sum(model%heat)
+            do i = 1, m%n
+                u = speed*y(4, i)
+                ! The residuals of particles and momentum change the kinetic energy.
+                w = w + u*rp(4, i)/speed - model%mass(2)*u**2/2*(rp(3, i) + rp(nf, i))/(100*qe)
+                if (nf == 6) w = w + y(5, i)*rp(5, i)
+            end do
+            u = sum(lost(:2, :)) + sum(side(:2)) + losses(1) + qe*ionisation_ev*losses(2) + &
+                losses(4) + losses(5)
+            print '(a, 5es11.2)', 'balance of energy   ', w/u - 1, losses([1, 4, 5])/u, &
+                qe*ionisation_ev*losses(2)/u
+            call require(abs(w/u - 1) < 1e-10_dp, 'energy')
+        end do
+    end subroutine atoms
+
+    ! Atoms between two plates of a uniform plasma at rest against the balance of diffusion
+    ! and ionisation, N = F l/D cosh(x/l)/sinh(h/l) at the distance x from the middle.
+    subroutine atom_line()
+        use milca_atoms_3d, only: atoms_t, atoms_solve
+        use milca_edge_atomic_data, only: ATOMIC_RATE
+        type(fa_mesh_t) :: m
+        type(atoms_t) :: gas
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, &
+            n = 1e18_dp, t = 10, flux = 1e21_dp, &
+            mass = 3.3435837768e-27_dp
+        real(dp), allocatable :: y(:, :), ions(:)
+        real(dp) :: error(2), diffusivity, depth, exact, x
+        integer :: c, i, l
+        logical :: ok
+        gas%limit = 1e9_dp; gas%side = 0; gas%recycling = 0.8_dp
+        call power_law(gas%ionisation, ATOMIC_RATE, 5e-15_dp, 0.0_dp, 0.0_dp)
+        call power_law(gas%exchange, ATOMIC_RATE, 1e-14_dp, 0.0_dp, 0.0_dp)
+        diffusivity = qe*t/(mass*n*1.5e-14_dp)
+        depth = sqrt(diffusivity/(n*5e-15_dp))
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 12*3**c)
+            if (c == 2) deallocate (y, ions)
+            allocate (y(5, m%n), ions(m%nlegs), source=0.0_dp)
+            y(1:2, :) = log(t); y(3, :) = log(n); y(5, :) = log(1e17_dp)
+            do l = 1, m%nlegs
+                if (m%tri(l) > 0) ions(l) = flux*m%area(l)
+            end do
+            call atoms_solve(m, gas, mass, 1e5_dp, y, ions, ok)
+            call require(ok, 'density of the atoms')
+            error(c) = 0
+            do i = 1, m%n
+                x = (m%x(2, i) - pi)*r0
+                exact = 0.8_dp*flux*depth/diffusivity*cosh(x/depth)/sinh(r0*half/depth)
+                error(c) = max(error(c), abs(exp(y(5, i))/exact - 1))
+            end do
+            print '(a, i5, es10.2)', 'atoms between plates', m%n/16, error(c)
+        end do
+        call require(error(2) < 0.015_dp .and. error(1) > 7*error(2), 'diffusion and ionisation')
+    end subroutine atom_line
+
+    ! Atoms from one wall of a box in a uniform plasma as fluid and as particles, whose walls
+    ! return every atom. The mean depth compares both. With the temperature the ratio of
+    ! ionisation to charge exchange grows and the depth in mean free paths falls.
+    subroutine atoms_kinetic()
+        use milca_atoms_3d, only: atoms_t, atoms_solve
+        use milca_edge_atomic_data, only: ATOMIC_RATE
+        use milca_edge_background_3d, only: BG_NF, BG_N, BG_T, edge_bg3d_t, bg3d_given
+        use milca_edge_cells, only: edge_cells_t, cells_build, cell_volume
+        use milca_edge_impurity_mc, only: RATES_CONSTANT
+        use milca_edge_orbit, only: orbit_space_t
+        use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, &
+            mc_recycling_source_t, mc_run, MC_OK, MC_IONISED, CELL_NUMBER
+        real(dp), parameter :: r0 = 5, half = 0.2_dp, width = 0.4_dp, n = 5e19_dp, &
+            mass = 3.3435837768e-27_dp
+        integer, parameter :: cells = 40, cases = 4
+        ! T, ionisation, charge exchange. Hydrogen at 5e19 m^-3, rounded.
+        real(dp), parameter :: rates(3, cases) = reshape([2.0_dp, 3.6e-17_dp, 0.95e-14_dp, &
+            10.0_dp, 9.2e-15_dp, 1.76e-14_dp, 20.0_dp, 2.1e-14_dp, 2.3e-14_dp, &
+            100.0_dp, 4.1e-14_dp, 4.2e-14_dp], [3, cases])
+        type(circular_field_t), target :: field
+        type(edge_mesh_t), target :: wall
+        type(edge_bg3d_t), target :: bg
+        type(fa_mesh_t) :: m
+        type(fa_grid_t) :: grid
+        type(atoms_t) :: gas
+        type(orbit_space_t) :: space
+        type(edge_cells_t) :: tally
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: atom
+        type(mc_recycling_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp), allocatable :: y(:, :), give(:), ions(:)
+        real(dp) :: values(BG_NF, 6, 4, 6), depth(2), ratio(cases), f(cells/2, 2)
+        integer :: k, i, st
+        logical :: ok
+        field%r0 = r0; field%straight = .true.
+        call mesh_add_revolution(wall, 1, reshape([r0 - width, -half, r0, -half, r0, half, &
+            r0 - width, half, r0 - width, -half], [2, 5]), 0.0_dp, 2*pi, 720)
+        call mesh_finalize(wall, 48)
+        field%periods = 0
+        grid%r = spread([(r0 - width + width*(i - 0.5_dp)/cells, i=1, cells)], 2, 1)
+        grid%z = spread([(half*(2*(i - 0.5_dp)/cells - 1), i=1, cells)], 2, 1)
+        grid%planes = 12; grid%order = 4
+        call fa_build(m, field, wall, grid, st)
+        call require(st == FA_OK, 'box')
+        allocate (y(5, m%n), give(m%n), ions(m%nlegs), source=0.0_dp)
+        give = merge(m%vol, 0.0_dp, m%x(1, :) > r0 - 0.7_dp*width/cells)
+        give = give/sum(give)
+        gas%pump = 0; gas%recycling = 0
+        plasma%mass = [mass]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        allocate (atom%wall(1)); atom%recycling = 1; atom%release_energy = 3
+        space%field => field; space%mesh => wall; plasma%bg => bg
+        atom%mass = mass; atom%rates%kind = RATES_CONSTANT
+        allocate (atom%rates%ionisation(0:1), atom%rates%recombination(0:1), source=0.0_dp)
+        allocate (source%cdf(wall%ntri), source%side(wall%ntri), source%fast(wall%ntri), &
+            source%e_fast(wall%ntri), source=0.0_dp)
+        do k = 1, wall%ntri
+            if (all(abs(hypot(wall%v(1, :, k), wall%v(2, :, k)) - r0) < 1e-9_dp)) &
+                source%cdf(k) = 1
+            source%side(k) = -sign(1.0_dp, wall%normal(1, k)*wall%v(1, 1, k) + &
+                wall%normal(2, k)*wall%v(2, 1, k))
+            if (k > 1) source%cdf(k) = source%cdf(k - 1) + source%cdf(k)
+        end do
+        source%cdf = source%cdf/source%cdf(wall%ntri)
+        source%rate = 1
+        call cells_build(tally, [r0 - width, r0], [-half, half], cells/2, 1, 1)
+        control%markers = 10000; control%until_ionised = .true.; control%dt_factor = 0.1_dp
+        control%step_length = 0.1_dp
+        do k = 1, cases
+            associate (t => rates(1, k), ionise => rates(2, k), exchange => rates(3, k))
+                call power_law(gas%ionisation, ATOMIC_RATE, ionise, 0.0_dp, 0.0_dp)
+                call power_law(gas%exchange, ATOMIC_RATE, exchange, 0.0_dp, 0.0_dp)
+                y(1:2, :) = log(t); y(3, :) = log(n); y(4, :) = 0; y(5, :) = log(1e10_dp)
+                gas%release = 3
+                call atoms_solve(m, gas, mass, speed, y, ions, ok, give)
+                call require(ok, 'fluid atoms')
+                values = 0; values(BG_N, :, :, :) = n; values(BG_T, :, :, :) = t*qe
+                call bg3d_given(bg, 2*pi, [(r0 - 1 + 0.3_dp*i, i=0, 5)], &
+                    [(-0.5_dp + 0.2_dp*i, i=0, 5)], values, st)
+                call require(st == 0, 'plasma')
+                atom%rates%ionisation(0) = ionise
+                atom%exchange = exchange; source%e_slow = 3
+                call mc_run(space, plasma, atom, source, control, res, tally)
+                call require(res%status == MC_OK, 'particles')
+                f = 0
+                do i = 1, m%n
+                    st = min(int((r0 - m%x(1, i))/(2*width/cells)) + 1, cells/2)
+                    f(st, 1) = f(st, 1) + exp(y(5, i))*m%vol(i)
+                end do
+                f(:, 2) = res%cell(CELL_NUMBER, cells/2:1:-1)
+                ! mean depth of the atoms
+                depth = [(sum(f(:, i)*[(st - 0.5_dp, st=1, cells/2)])/sum(f(:, i)), i=1, 2)]
+                ratio(k) = depth(1)/depth(2)
+                print '(f6.0, a, f6.2, a, 2f7.2, a, f6.3)', t, ' eV, mean free path', &
+                    100*sqrt(qe*t/mass)/(n*(ionise + exchange)), ' cm, depth of fluid and '// &
+                    'particles', 100*depth*2*width/cells, ' cm, ratio', ratio(k)
+                call require(abs(res%ends(1, MC_IONISED) - 1) < 1e-3_dp, 'atoms return')
+            end associate
+        end do
+        call require(abs(ratio(1) - 1) < 0.03_dp, 'atoms of many collisions')
+        call require(maxval(abs(ratio(2:3) - 1)) < 0.12_dp, 'atoms above the threshold')
+    end subroutine atoms_kinetic
+
+    ! Rates of hydrogen, rounded fits to ADF11 of 1996 and 2012 between 1e19 and 1e21 m^-3:
+    ! within 20 % for the light from 5 eV on, 30 % for the ionisation from 5 eV on.
+    subroutine hydrogen(gas)
+        use milca_atoms_3d, only: atoms_t
+        use milca_edge_atomic_data, only: atomic_table, atomic_provenance_t, ATOMIC_RATE, &
+            ATOMIC_POWER, ATOMIC_OK
+        type(atoms_t), intent(inout) :: gas
+        type(atomic_provenance_t) :: p
+        real(dp) :: t(41), n(9), rate(41, 9), light(41, 9)
+        integer :: i, k, st(2)
+        t = [(0.5_dp*2000**((i - 1)/40.0_dp), i=1, 41)]
+        n = [(10**(18 + (i - 1)/2.0_dp), i=1, 9)]
+        do k = 1, 9
+            rate(:, k) = 2.1e-14_dp*t**0.16_dp*exp(-13.6_dp/t)*(1 + sqrt(n(k)/1e21_dp))
+            light(:, k) = 5.6e-32_dp*exp(-10.2_dp/t)/(1 + (n(k)/5e20_dp)**0.7_dp)
+        end do
+        call atomic_table(gas%ionisation, ATOMIC_RATE, t, n, rate, p, st(1))
+        call atomic_table(gas%line, ATOMIC_POWER, t, n, light, p, st(2))
+        call power_law(gas%recombination, ATOMIC_RATE, 6.4e-19_dp, -1.0_dp, 0.1_dp)
+        call power_law(gas%exchange, ATOMIC_RATE, 7.2e-15_dp, 0.39_dp, 0.0_dp)
+        call power_law(gas%continuum, ATOMIC_POWER, 1.2e-36_dp, -0.6_dp, 0.0_dp)
+        call require(all(st == ATOMIC_OK), 'rates of hydrogen')
+    end subroutine hydrogen
+
+    ! One line with recycling and 2 % of a radiating impurity against the line model, whose
+    ! layer in front of the target is a fit to other calculations with atoms: attached, in
+    ! between, detached.
+    subroutine detachment()
+        use milca_divertor_detachment, only: detachment_t, detachment_result_t, &
+            detachment_target, DETACHMENT_OK
+        use milca_edge_cooling_rate, only: cooling_power_law
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(flow_state_t) :: state
+        type(detachment_t) :: d
+        type(detachment_result_t) :: exact
+        integer, parameter :: cases = 3, planes = 108
+        real(dp), parameter :: length = 10, half = 7.5_dp*2*pi/36, q = 5e7_dp, l0 = 1.2e-34_dp, &
+            c = 0.02_dp, upstream(cases) = [3e19_dp, 5e19_dp, 8e19_dp]
+        real(dp) :: tu, tt, found(3, cases), total, at_wall
+        logical, allocatable :: closed(:)
+        integer :: i, k, st, middle, plate
+        call tube_mesh(m, length/(2*half), half, planes)
+        ! Half of a line: with two plates one end detaches first and the solution loses its
+        ! symmetry.
+        closed = m%tri > 0 .and. m%x(2, m%from) < pi
+        where (closed) m%area = 1e-9_dp*m%area
+        plate = findloc(m%tri > 0 .and. .not. closed, .true., 1)
+        plate = m%from(plate)
+        allocate (model%gauge(m%n), source=0.0_dp)
+        model%gauge(pack(m%from, closed)) = 1.0_dp/count(closed)
+        middle = maxloc(model%gauge, 1)
+        call heat_coulomb(model%heat_model_t, 13.0_dp)
+        ! Strong exchange gives both species one temperature.
+        model%limit = big; model%length = big; model%tau0 = model%tau0/300
+        allocate (model%chi(2, m%n), source=1.0_dp)
+        model%d = model%chi(1, :); model%eta = model%d; model%push = 0*model%d
+        model%source = 1e20_dp*m%vol/sum(m%vol)
+        model%heat = 0*model%chi
+        do i = 1, m%n
+            if (model%gauge(i) > 0) model%heat(:, i) = q/2*m%vol(i)*planes/(m%x(1, i)*2*pi)
+        end do
+        total = sum(model%heat)
+        allocate (model%atoms, model%dirt)
+        call hydrogen(model%atoms)
+        model%atoms%recycling = 0.99_dp; model%atoms%side = 0
+        model%dirt%species = cooling_power_law(l0, 1.0_dp); model%dirt%share = 0*model%d + c
+        d%flux = q; d%length = length; d%length_divertor = length/4
+        d%conductivity = sum(model%kap0); d%species = [cooling_power_law(l0, 1.0_dp)]
+        d%share = [1.0_dp]; d%fixed = [0.0_dp]
+        state%y = spread([log(40.0_dp), log(40.0_dp), log(3e19_dp), 0.0_dp, log(1e16_dp)], 2, m%n)
+        do k = 1, cases
+            model%aim = log(upstream(k)); d%density = upstream(k)
+            call flow_solve(m, model, state, st, max_iterations=300)
+            call require(st == HEAT_OK, 'line with atoms')
+            call require(maxval(abs(state%defect/[total, sum(state%wall(3, :))])) < 1e-8_dp, &
+                'balance of power and particles')
+            call detachment_target(d, c, exact, st, coldest=0.3_dp)
+            call require(st == DETACHMENT_OK, 'line model')
+            tu = exp(state%y(1, middle)); tt = exp(state%y(1, plate))
+            at_wall = sum(state%wall(1:2, :))/total
+            found(:, k) = [tu/exact%upstream_temperature, tt/exact%target_temperature, &
+                at_wall - exact%transmitted]
+            print '(a, es8.1, 3(a, 2f7.2))', 'density', upstream(k), ', T upstream', tu, &
+                exact%upstream_temperature, ', target', tt, exact%target_temperature, &
+                ', power on it', at_wall, exact%transmitted
+            print '(a, 5f7.3)', '   pressure of the plasma at the target over upstream, light '// &
+                'of atoms, ionisation, impurity', &
+                exp(state%y(3, plate))*(sum(exp(state%y(1:2, plate))) + model%mass(2)* &
+                (speed*state%y(4, plate))**2/qe)/(2*upstream(k)*tu), &
+                state%atoms(1)/total, qe*13.6_dp*state%atoms(2)/total, state%dirt/total
+        end do
+        ! The fit of the line model scatters by about these amounts. Its target is that of the
+        ! sheath, here the cell in front of it.
+        call require(maxval(abs(found(1, :) - 1)) < 0.03_dp, 'temperature upstream')
+        call require(maxval(abs(found(2, :2) - 1)) < 0.2_dp, 'temperature of the target')
+        call require(found(2, 3) < 2 .and. tt < 3, 'detached target')
+        call require(maxval(abs(found(3, :))) < 0.08_dp, 'power on the target')
+    end subroutine detachment
 
     ! Straight lines between two plates: the power enters half way, so the
     ! two-point model of docs/edge-background.md is the exact answer.
