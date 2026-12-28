@@ -39,6 +39,11 @@ MODELS = {
 }
 
 
+def integral(f, x):
+    """Trapezoidal rule, whose name in numpy differs between versions 1 and 2"""
+    return ((f[1:] + f[:-1]) / 2 * np.diff(x)).sum()
+
+
 def main():
     work, program = pathlib.Path(sys.argv[1]), str(pathlib.Path(sys.argv[2]).resolve())
     work.mkdir(parents=True, exist_ok=True)
@@ -58,9 +63,9 @@ def main():
             if len(sys.argv) > 5 and sys.argv[5] != case:
                 continue
             heating = np.exp(-((rho - 0.12) / 0.12)**2)
-            heating *= power / np.trapezoid(heating * slope, rho)
+            heating *= power / integral(heating * slope, rho)
             loss = np.where(rho >= 0.8, 1.0, 0.0)
-            loss *= 0.5 * power / np.trapezoid(loss * slope, rho)
+            loss *= 0.5 * power / integral(loss * slope, rho)
             ones = np.ones(len(rho))
             shape = np.polyfit(np.square(RADII), density, 2)
             settings = {

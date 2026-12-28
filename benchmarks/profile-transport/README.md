@@ -8,6 +8,7 @@ Results and references: [docs/profile-transport.md](../../docs/profile-transport
 | `profile_database.py`, `ufile.py` | ITPA profile database, public releases of 1998 and 2008, copy of the Internet Archive | free with citation |
 | `jet_stiffness.py` | 58 points from the vector graphics of Fig. 1 of arXiv:1303.2217, reading error 0.01 in R/L_Ti, table 2 there prints experimental errors of 0.2 to 0.9 | numbers cited |
 | `wendelstein.py` | central values in the text and profiles read from Figs. 3 and 7 of doi:10.1088/1741-4326/ac1653 | CC BY 3.0 |
+| `iter_gene.py` | profiles, sources and results of ITER with GENE-Tango, vector graphics of arXiv:2511.03336 | numbers cited |
 | `stellarator_itg.py` | 100705 nonlinear gyrokinetic runs, doi:10.5281/zenodo.14867777 | CC BY 4.0 |
 
 The head of each script gives its command.

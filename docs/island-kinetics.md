@@ -229,7 +229,23 @@ Mean over \(\xi\): density above that of the unperturbed gradient over \(n'w\), 
 
 - \(R\) agrees within its statistical error, densities and ion current within 0.03 near the island.
 - The electrons of the orbits carry 0.08 less current at every \(x\). The solver drops the collisions within one orbit, which
-  lower the bootstrap current by a part of order \(\nu_*^{1/2}=0.2\). Markers at \(\nu_*=10^{-3}\) will show whether this is the reason.
+  lower the bootstrap current by a part of order \(\nu_*^{1/2}=0.2\). At \(\nu_*=10^{-3}\) this part is 0.03.
+
+**The same at \(\nu_*=10^{-3}\)**, runs of 20000 markers, \(R\) with the standard error of the mean:
+
+| \(D\tau/w^2\) over \(m|L|\) | \(w\) over poloidal gyroradius | runs | \(R\), orbits | `island_response` |
+|---|---|---|---|---|
+| 0.01 | 1 | 6 | 0.23 ± 0.10 | 0.22 |
+| 0.01 | 0.57 | 3 | 0.21 ± 0.09 | 0.26 |
+| 0.01 | 3 | 3 | -0.01 ± 0.09 | 0.15 |
+| 0.003 | 0.57 | 3 | 0.43 ± 0.03 | 0.38 |
+| 0.003 | 1 | 3 | 0.33 ± 0.09 | 0.35 |
+| 0.003 | 3 | 3 | -0.12 ± 0.27 | 0.29 |
+
+- The first row follows the markers for \(4560/(m|L|)\) before the average, the short runs with the same parameters for a third of it, the others for a like share of \(w^2/D\). Three such short runs gave
+  0.46 ± 0.05 in the first row and an ion flow of 0.55 instead of 0.65 at \(x=0.9\), solver 0.65. The scatter between seeds does not contain this error of the start.
+- The electron current of the first row is 0.09 ± 0.06, 0.12 ± 0.04 and 0.17 ± 0.04 at \(x=0.5,0.9,1.7\), solver 0.07, 0.16 and 0.23. The orbits do not
+  contradict the solver at one gyroradius, but their error of 45 % does not test it closely.
 
 ## Published threshold
 
@@ -274,7 +290,7 @@ surfaces, and \(|B|\) that depends on \(\xi\). Both need the action of every wel
 - Rotation of the island from the balance of forces.
 - Polarisation current outside of the separatrix layer alone, for the published limits of its size.
 - \(D\to0\) at low collisionality, where layers thinner than the grid form at the separatrix.
-- Markers at \(\nu_*=10^{-3}\) for widths of 0.57, 1 and 3 gyroradii.
+- Longer runs of the markers at \(\nu_*=10^{-3}\) for widths of 0.57 and 3 gyroradii.
 
 ## Sources
 

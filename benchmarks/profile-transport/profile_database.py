@@ -107,8 +107,11 @@ def compare(data, program, changes):
         } | changes
         (work / "input.nml").write_text("&profiles table = 'table.txt'" + "".join(
             f"\n  {k} = {v}" for k, v in settings.items()) + "\n/\n")
-        text = subprocess.run([program, "input.nml"], cwd=work, capture_output=True, text=True,
-                              check=True).stdout
+        run = subprocess.run([program, "input.nml"], cwd=work, capture_output=True, text=True)
+        if run.returncode != 0:
+            print(f"{label:22} ", *[v for v in run.stderr.splitlines() if v.startswith("profile_transport:")], flush=True)
+            continue
+        text = run.stdout
         ours = np.array([[float(v) for v in line.split()]
                          for line in text.split("\n\n")[0].splitlines()[1:]])
         power = float(next(v for v in text.splitlines() if v.startswith("heating power")).split()[2])
@@ -122,7 +125,9 @@ def compare(data, program, changes):
             print(f"{label:22} {name}   {'     '.join(f'{r:.2f}' for r in ratio)}   {error:.2f}"
                   f"   {power / 1e6:.1f}")
     for name, values in ratios.items():
-        values = np.array(values)
+        if not values:
+            continue
+        values = np.atleast_2d(np.array(values))
         middle = np.log(values[:, 2])
         print(f"{name} at rho = 0.4: median {np.median(values[:, 2]):.2f}, range "
               f"{values[:, 2].min():.2f} to {values[:, 2].max():.2f}, mean of the logarithm "

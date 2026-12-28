@@ -247,7 +247,8 @@ contains
         do while (k < size(x) - 1 .and. x(min(k + 1, size(x))) < at)
             k = k + 1
         end do
-        ! Constant outside of the knots
-        value = y(k) + (y(k + 1) - y(k))*min(1.0_dp, max(0.0_dp, (at - x(k))/(x(k + 1) - x(k))))
+        ! Constant outside of the knots, and with one of them
+        value = y(k)
+        if (size(x) > 1) value = value + (y(k + 1) - y(k))*min(1.0_dp, max(0.0_dp, (at - x(k))/(x(k + 1) - x(k))))
     end function interpolate
 end module milca_profile_geometry

@@ -354,6 +354,7 @@ contains
         call map_input(file, options, limit, message)
         call map%init(trim(root)//'/knowledge', case, options, limit)
         call profile_case_read(trim(options%profiles), profiles, message)
+        profiles%edge_te = 4500; profiles%edge_ti = 4500 !! where the shape (O3) fits the profile
         call profile_case_build(profiles, profiles%cells, g, data, message)
         base = map%base(0*map%middle)
         call profiles_state(map, base, profiles, g, data, 1.0e20_dp, 50.0_dp, &

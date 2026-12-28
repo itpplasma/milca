@@ -210,23 +210,25 @@ contains
         d_start = d_whole - d_finish
     end subroutine leg
 
-    subroutine orbit(t, s, k, e, ky, omega, h, dh, unit, dunit, gyro, phi)
-        !! H of (1) on cell k at energy e without collisions, and its derivative in omega. The
-        !! columns are the points of the cell where phi = 1, or the terms omega Z/T, f and t of the
-        !! source for a given phi. unit: response to a source 1 in the average of its last index.
+    subroutine orbit(t, s, k, e, ky, omega, h, unit, gyro, phi, along, dh, dunit)
+        !! H of (1) on cell k at energy e without collisions. The columns are the points of the cell
+        !! where phi = 1, or the terms omega Z/T, f and t of the source for a given phi. unit:
+        !! response to a source 1 in the average of its last index. dh: derivative in omega for the
+        !! field along, 0 without it. dunit: that of unit
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
         integer, intent(in) :: k, e
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: omega
-        complex(dp), intent(out) :: h(:, :, :), dh(:, :, :) !! (column, point, direction)
-        complex(dp), intent(out) :: unit(:, :, :), dunit(:, :, :) !! (point, direction, part)
+        complex(dp), intent(out) :: h(:, :, :) !! (column, point, direction)
+        complex(dp), intent(out) :: unit(:, :, :) !! (point, direction, part)
         real(dp), intent(out) :: gyro(:) !! J0
-        complex(dp), intent(in), optional :: phi(:)
+        complex(dp), intent(in), optional :: phi(:), along(:)
+        complex(dp), intent(out) :: dh(:, :), dunit(:, :, :)
         complex(dp), dimension(size(gyro) + 1) :: a, decay, start, finish, d_decay, d_start, d_finish
-        complex(dp) :: source(3), dsource(3), run(size(h, 1) + size(unit, 3)), &
-            drun(size(h, 1) + size(unit, 3))
-        complex(dp) :: total, dtotal, close
+        complex(dp) :: source(3), dsource, run(size(h, 1) + size(unit, 3)), &
+            drun(1 + size(unit, 3)) !! field along, parts
+        complex(dp) :: total, dtotal, close, sum_run !! sum_run: H of the field along
         real(dp) :: time(size(gyro) + 1), drift(size(gyro)), u
         integer :: n, m, i, from, to, z, side, lap, laps
         n = size(gyro)
@@ -253,10 +255,10 @@ contains
         call leg(a, decay, start, finish, d_decay, d_start, d_finish)
         source = -(0, 1)*[omega*s%charge/s%temperature, cmplx(-ky, 0, dp), &
             cmplx(-ky*(t%energy(e) - 1.5_dp), 0, dp)]
-        dsource = [-(0, 1)*cmplx(s%charge/s%temperature, 0, dp), (0.0_dp, 0.0_dp), (0.0_dp, 0.0_dp)]
+        dsource = -(0, 1)*s%charge/s%temperature
         if (.not. present(phi)) source(1) = source(1) + s%fprim*source(2) + s%tprim*source(3)
         ! Passing particles enter with H = 0. Trapped ones close after a first round
-        run = 0; drun = 0
+        run = 0; drun = 0; sum_run = 0
         total = 1; dtotal = 0
         laps = merge(2, 1, k <= t%trapped)
         do lap = 1, laps
@@ -267,10 +269,11 @@ contains
                     from = to
                     if (i > 1) from = merge(to - 1, to + 1, side == 1)
                     if (k > t%trapped .and. i == 1) then
-                        run = 0; drun = 0
+                        run = 0; drun = 0; sum_run = 0
                     else
-                        drun = decay(z)*drun - (0, 1)*time(z)*d_decay(z)*run
+                        drun = decay(z)*drun - (0, 1)*time(z)*d_decay(z)*[sum_run, run(m + 1:)]
                         run = decay(z)*run
+                        sum_run = decay(z)*sum_run
                         call add(from, time(z)*start(z), -(0, 1)*time(z)**2*d_start(z))
                         call add(to, time(z)*finish(z), -(0, 1)*time(z)**2*d_finish(z))
                         if (lap == 1) then
@@ -279,14 +282,15 @@ contains
                         end if
                     end if
                     if (lap < laps) cycle
-                    h(:, to, side) = run(:m); dh(:, to, side) = drun(:m)
-                    unit(to, side, :) = run(m + 1:); dunit(to, side, :) = drun(m + 1:)
+                    h(:, to, side) = run(:m); dh(to, side) = drun(1)
+                    unit(to, side, :) = run(m + 1:); dunit(to, side, :) = drun(2:)
                 end do
             end do
             if (lap == laps) exit
             close = 1/(1 - total)
-            drun = close*(drun + dtotal*close*run)
+            drun = close*(drun + dtotal*close*[sum_run, run(m + 1:)])
             run = close*run
+            sum_run = close*sum_run
         end do
     contains
         subroutine add(i, x, dx)
@@ -294,34 +298,37 @@ contains
             complex(dp), intent(in) :: x, dx
             complex(dp) :: field
             integer :: part
-            part = m + 1 + t%part(t%first(k) - 1 + i) - t%part(t%first(k))
-            run(part) = run(part) + x
-            drun(part) = drun(part) + dx
+            part = 1 + t%part(t%first(k) - 1 + i) - t%part(t%first(k))
+            run(m + part) = run(m + part) + x
+            drun(1 + part) = drun(1 + part) + dx
             field = gyro(i)
             if (present(phi)) then
                 field = field*phi(t%first(k) - 1 + i)
                 run(:3) = run(:3) + x*field*source
-                drun(:3) = drun(:3) + field*(dx*source + x*dsource)
             else
                 run(i) = run(i) + x*field*source(1)
-                drun(i) = drun(i) + field*(dx*source(1) + x*dsource(1))
+                if (.not. present(along)) return
+                field = field*along(t%first(k) - 1 + i)
+                sum_run = sum_run + x*field*source(1)
+                drun(1) = drun(1) + field*(dx*source(1) + x*dsource)
             end if
         end subroutine add
     end subroutine orbit
 
-    subroutine response(t, s, ky, omega, density, slope, heat, phi)
-        !! int J0 H F_M d^3v at every point (second index), its derivative in omega and
-        !! int E J0 H F_M d^3v if present, with the columns of orbit as first index
+    subroutine response(t, s, ky, omega, density, heat, phi, along, slope)
+        !! int J0 H F_M d^3v at every point (second index) and int E J0 H F_M d^3v if present, with
+        !! the columns of orbit as first index. slope: derivative of the first in omega for the
+        !! field along
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: omega
         complex(dp), intent(out) :: density(:, :)
-        complex(dp), intent(out), optional :: slope(:, :), heat(:, :)
-        complex(dp), intent(in), optional :: phi(:)
-        complex(dp), allocatable :: h(:, :, :), dh(:, :, :), closure(:, :), dclosure(:, :)
-        complex(dp), allocatable :: mean(:, :), dmean(:, :), back(:, :), dback(:, :)
-        complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :), x(:), dx(:), known(:, :)
+        complex(dp), intent(out), optional :: heat(:, :), slope(:)
+        complex(dp), intent(in), optional :: phi(:), along(:)
+        complex(dp), allocatable :: h(:, :, :), dh(:, :), closure(:, :), dclosure(:, :)
+        complex(dp), allocatable :: mean(:, :), dmean(:, :), carried(:, :), back(:, :), dback(:, :)
+        complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :), x(:), known(:, :)
         real(dp) :: gyro(t%nz), w, v, rate, per_orbit
         integer, allocatable :: pivot(:)
         integer :: e, k, i, j, n, m, nt, z, at, to, info, side, parts, own
@@ -330,7 +337,7 @@ contains
         if (present(heat)) heat = 0
         m = size(density, 1)
         nt = merge(size(t%mass), 0, s%nu > 0)
-        allocate (closure(nt, nt), dclosure(nt, nt), pivot(nt), mean(nt, m), dmean(nt, m), &
+        allocate (closure(nt, nt), dclosure(nt, nt), pivot(nt), mean(nt, m), dmean(nt, 1), &
             back(t%nz, nt), dback(t%nz, nt))
         do e = 1, size(t%energy)
             v = sqrt(t%energy(e))
@@ -341,15 +348,14 @@ contains
                 at = merge(1, t%first(k), present(phi)) - 1
                 to = merge(3, n, present(phi))
                 parts = t%part(t%last(k)) - t%part(t%first(k)) + 1
-                allocate (h(to, n, 2), dh(to, n, 2), unit(n, 2, parts), dunit(n, 2, parts))
-                call orbit(t, s, k, e, ky, omega, h, dh, unit, dunit, gyro(:n), phi)
+                allocate (h(to, n, 2), dh(n, 2), unit(n, 2, parts), dunit(n, 2, parts))
+                call orbit(t, s, k, e, ky, omega, h, unit, gyro(:n), phi, along, dh, dunit)
                 do i = 1, n
                     z = t%first(k) + i - 1
                     x = (h(:, i, 1) + h(:, i, 2))/2
-                    dx = (dh(:, i, 1) + dh(:, i, 2))/2
                     w = t%weight(e)*t%share(z, k)*gyro(i)
                     density(at + 1:at + to, z) = density(at + 1:at + to, z) + w*x
-                    if (present(slope)) slope(at + 1:at + to, z) = slope(at + 1:at + to, z) + w*dx
+                    if (present(slope)) slope(z) = slope(z) + w*(dh(i, 1) + dh(i, 2))/2
                     if (present(heat)) heat(at + 1:at + to, z) = heat(at + 1:at + to, z) &
                         + w*t%energy(e)*x
                     if (nt == 0) cycle
@@ -357,8 +363,7 @@ contains
                         own = average_index(t, k, side, z)
                         per_orbit = t%share(z, k)/t%bmag(z)/t%mass(own)/2
                         mean(own, at + 1:at + to) = mean(own, at + 1:at + to) + per_orbit*h(:, i, side)
-                        dmean(own, at + 1:at + to) = dmean(own, at + 1:at + to) &
-                            + per_orbit*dh(:, i, side)
+                        dmean(own, 1) = dmean(own, 1) + per_orbit*dh(i, side)
                         do j = 1, parts
                             ! The first average of this cell and direction, then along the line
                             associate (from => average_index(t, k, side, t%first(k)) + j - 1)
@@ -381,15 +386,16 @@ contains
             call fortnum_zgetrf(nt, nt, closure, nt, pivot, info)
             call fortnum_zgetrs('N', nt, m, closure, nt, pivot, mean, nt, info)
             if (present(slope)) then
-                dmean = dmean + rate*matmul(scattered(dclosure), mean)
-                call fortnum_zgetrs('N', nt, m, closure, nt, pivot, dmean, nt, info)
-                dmean = rate*scatter(dmean)
+                carried = reshape(matmul(mean, along), [nt, 1])
+                dmean = dmean + rate*matmul(dclosure, scatter(carried))
+                call fortnum_zgetrs('N', nt, 1, closure, nt, pivot, dmean, nt, info)
+                slope = slope + rate*matmul(dback, reshape(scatter(carried), [nt])) &
+                    + rate*matmul(back, reshape(scatter(dmean), [nt]))
             end if
             mean = rate*scatter(mean)
             known = transpose(matmul(back, mean))
             density = density + known
             if (present(heat)) heat = heat + t%energy(e)*known
-            if (present(slope)) slope = slope + transpose(matmul(dback, mean) + matmul(back, dmean))
         end do
     contains
         ! Products with t%pitch, which has few entries per row and column
@@ -418,19 +424,20 @@ contains
         end function scattered
     end subroutine response
 
-    subroutine gk_line_matrix(t, species, ky, omega, matrix, slope)
-        !! M(omega) of (2) and, if present, its derivative
+    subroutine gk_line_matrix(t, species, ky, omega, matrix, along, slope)
+        !! M(omega) of (2) and, if present, slope = dM/domega along
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: omega
         complex(dp), intent(out) :: matrix(:, :)
-        complex(dp), intent(out), optional :: slope(:, :)
-        complex(dp), allocatable :: density(:, :), change(:, :)
+        complex(dp), intent(in), optional :: along(:)
+        complex(dp), intent(out), optional :: slope(:)
+        complex(dp), allocatable :: density(:, :), change(:)
         integer :: j, z
         allocate (density(t%nz, t%nz))
         ! Unallocated, change is absent below
-        if (present(slope)) allocate (change(t%nz, t%nz))
+        if (present(slope)) allocate (change(t%nz))
         matrix = 0
         if (present(slope)) slope = 0
         do j = 1, size(species)
@@ -439,50 +446,56 @@ contains
                     matrix(z, z) = matrix(z, z) + s%charge**2*s%density/s%temperature
                 end do
                 if (s%boltzmann .or. s%density <= 0) cycle
-                call response(t, s, ky, omega, density, change)
+                call response(t, s, ky, omega, density, along=along, slope=change)
                 matrix = matrix - s%charge*s%density*transpose(density)
-                if (present(slope)) slope = slope - s%charge*s%density*transpose(change)
+                if (present(slope)) slope = slope - s%charge*s%density*change
             end associate
         end do
     end subroutine gk_line_matrix
 
-    subroutine gk_line_root(t, species, ky, tolerance, omega, phi, status, steps)
-        !! Root of M(omega) phi = 0 near omega by two-sided inverse iteration, third order at the
-        !! end, from phi (0: a smooth start). |phi| = 1 at its maximum, status 0 on success
+    subroutine gk_line_root(t, species, ky, tolerance, omega, phi, status, steps, floor, known)
+        !! Root of M(omega) phi = 0 near omega by Newton steps for omega and phi, from phi (0: a
+        !! smooth start). |phi| = 1 at its maximum, status 0 on success.
+        !! The search ends without a root once it settles to 1 % at a growth rate below floor or at
+        !! a known root. Damped modes would else take all steps, as M is not smooth there
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(in) :: ky, tolerance
         complex(dp), intent(inout) :: omega, phi(:)
         integer, intent(out) :: status
         integer, intent(out), optional :: steps
+        real(dp), intent(in), optional :: floor
+        complex(dp), intent(in), optional :: known(:)
         integer, parameter :: most = 25
-        complex(dp), allocatable :: m(:, :), dm(:, :)
-        complex(dp) :: left(t%nz), known(t%nz), top, change
+        real(dp), parameter :: settled = 0.01_dp
+        complex(dp), allocatable :: m(:, :)
+        complex(dp) :: next(t%nz), change
         integer :: pivot(t%nz), it, info
-        allocate (m(t%nz, t%nz), dm(t%nz, t%nz))
+        allocate (m(t%nz, t%nz))
         if (all(phi == 0)) phi = [(exp(-(2.0_dp*(2*it - t%nz)/t%nz)**2), it=1, t%nz)]
-        left = phi
         status = 1
         do it = 1, most
             if (present(steps)) steps = it
-            call gk_line_matrix(t, species, ky, omega, m, dm)
+            ! phi' = domega M^(-1) M' phi. Its size follows from phi as left vector, since M nearly
+            ! equals its transpose, with the weight 1/B of the volume
+            call gk_line_matrix(t, species, ky, omega, m, phi, next)
             call fortnum_zgetrf(t%nz, t%nz, m, t%nz, pivot, info)
             if (info /= 0) return
-            known = matmul(dm, phi)
-            phi = known
-            call fortnum_zgetrs('N', t%nz, 1, m, t%nz, pivot, phi, t%nz, info)
-            left = matmul(left, dm)
-            call fortnum_zgetrs('T', t%nz, 1, m, t%nz, pivot, left, t%nz, info)
-            left = left/maxval(abs(left))
-            top = phi(maxloc(abs(phi), 1))
-            phi = phi/top
-            ! left M phi/(left dM phi), M phi = known/top
-            change = sum(left*known)/top/sum(left*matmul(dm, phi))
+            call fortnum_zgetrs('N', t%nz, 1, m, t%nz, pivot, next, t%nz, info)
+            change = sum(phi**2/t%bmag)/sum(phi*next/t%bmag)
+            phi = next/next(maxloc(abs(next), 1))
             omega = omega - change
             if (.not. abs(omega) < 1e3_dp) return
             if (abs(change) < tolerance*abs(omega)) then
                 status = 0
                 return
+            end if
+            if (abs(change) > settled*abs(omega)) cycle
+            if (present(floor)) then
+                if (aimag(omega) < floor) return
+            end if
+            if (present(known)) then
+                if (any(abs(known - omega) < settled*abs(omega))) return
             end if
         end do
     end subroutine gk_line_root
@@ -545,7 +558,8 @@ contains
             w = alpha(j)/beta(j)
             if (outside(1.2_dp)) cycle
             try = matmul(zero, vr(:, j))
-            call gk_line_root(t, species, ky, tolerance, w, try, st)
+            call gk_line_root(t, species, ky, tolerance, w, try, st, &
+                floor=aimag(centre) - axes(2), known=omega(:count))
             if (st /= 0) cycle
             if (outside(1.0_dp)) cycle
             if (any(abs(omega(:count) - w) < 10*tolerance*abs(w))) cycle
