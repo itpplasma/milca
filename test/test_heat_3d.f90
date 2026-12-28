@@ -96,6 +96,8 @@ program test_heat_3d
         call drift()
     case ('charge_states')
         call charge_states()
+    case ('closure')
+        call closure()
     case ('coupled')
         call coupled()
     case ('loads')
@@ -894,6 +896,40 @@ contains
         ! factor of 2.2.
         call require(error(2) < 0.02_dp .and. error(1)/error(2) > 2, 'radiating line')
     end subroutine line
+
+    ! Ions on a circular surface: B_phi = F/R, B_theta = r F/(R0 R q), so that q rises by
+    ! 1/sqrt(1 - eps^2). Banana limit of the heat conduction, k and the trapped fraction.
+    subroutine closure()
+        use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions
+        type(circular_field_t) :: field
+        type(closed_surface_t) :: surface
+        real(dp), parameter :: mass = 3.3435837768e-27_dp, eps0 = 8.8541878128e-12_dp
+        real(dp), parameter :: eps = 0.01_dp, t = 1e4_dp, n = 1e16_dp
+        real(dp) :: q, chi, k, exact(5), found(5), rate, ft
+        logical :: ok
+        field%q0 = 2; field%q2 = 0
+        call surface_follow(field, [field%r0, 0.0_dp], [field%r0*(1 + eps), 0.0_dp], 0.01_dp, &
+            surface, ok)
+        call require(ok, 'closed surface')
+        call neoclassical_ions(surface, mass, n, t, t, chi, k)
+        q = field%q0/sqrt(1 - eps**2)
+        rate = n*(30 - log(sqrt(n)/t**1.5_dp))*qe**4/(12*pi**1.5_dp*eps0**2*sqrt(mass)* &
+            (qe*t)**1.5_dp)
+        ! B = F/R sqrt(1 + (eps/q0)^2), whose integral over the line gives G + iota I.
+        ft = 1.46_dp*sqrt(eps)
+        exact = [q, field%r0*eps, field%f*(1 + (eps/field%q0)**2), ft, &
+            q**2*2*mass*t/(qe*(field%f/field%r0)**2)*rate/eps**1.5_dp*(0.66_dp + 1.88_dp* &
+            sqrt(eps) - 1.54_dp*eps)]
+        found = [surface%q, surface%minor, surface%average%g, surface%average%trapped, chi]
+        print '(a, 5f9.5, f8.4)', 'q, r, G, trapped fraction, conduction over exact and k', &
+            found/exact, k
+        call require(all(abs(found(:3)/exact(:3) - 1) < 1e-5_dp), 'surface')
+        call require(abs(found(4)/exact(4) - 1) < 0.02_dp, 'trapped fraction')
+        call require(abs(found(5)/exact(5) - 1) < 0.02_dp, 'heat conduction in the banana regime')
+        ! 0.62/0.53 (1 - ft)/(1 - 0.31 ft - 0.25 ft^2) of Redl et al. without collisions
+        call require(abs(k/(0.62_dp/0.53_dp*(1 - ft)/(1 - 0.31_dp*ft - 0.25_dp*ft**2)) - 1) < &
+            0.02_dp, 'poloidal flow')
+    end subroutine closure
 
     subroutine mesh_add_plate(wall, r0, phi)
         use milca_edge_targets, only: mesh_add_triangles
