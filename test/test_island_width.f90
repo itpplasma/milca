@@ -49,6 +49,7 @@ program test_island_width
     call bootstrap_driven()
     call pressure_gradient()
     call interchange()
+    call shell_at_edge()
     call lost_share()
     print '(a)', 'PASS island width'
 contains
@@ -119,6 +120,20 @@ contains
         print '(a,2f9.5)', 'interchange, D_I ', all(1)%interchange, expected
         if (abs(all(1)%interchange/expected - 1) > 1e-8_dp) error stop 'interchange'
     end subroutine interchange
+
+    !> Shell wider than the distance to the edge: overlapping without a width, and no failure
+    subroutine shell_at_edge()
+        type(saturated_island_t), allocatable :: all(:)
+        integer :: status
+        status = -1
+        ! Resonance at 0.9
+        call saturated_islands(cylinder_t(a=1.0_dp, r0=2.76_dp, profile=7, slope=0.0_dp), 1, [2], &
+            [-1], [4, 1], 8, 1.0_dp, 0.4_dp, all, status)
+        print '(a,i3,2f8.4)', 'shell at the edge: status, rho, width ', status, all(1)%rho, &
+            all(1)%width
+        if (status /= ISLAND_OK) error stop 'status of overlapping islands'
+        if (.not. all(1)%overlapping .or. all(1)%width > 0) error stop 'shell at the edge'
+    end subroutine shell_at_edge
 
     !> A share of the lost bootstrap current acts like a smaller current, separately for the width
     !! and its range

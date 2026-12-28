@@ -220,6 +220,7 @@ contains
         real(dp) :: near, far, half(0:samples), outside(0:samples), step, scale, gradient, small
         real(dp) :: lost, share, flattened, width, value, last, seed, widest, crossing
         integer :: k, i, cell, bound(3)
+        status = ISLAND_OK
         ! The shell lies between edges(cell - 1) and edges(cell)
         cell = count(space%edges < island%rho)
         associate (edges => space%edges)
