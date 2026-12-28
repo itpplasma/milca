@@ -1,8 +1,8 @@
 !> Turbulent transport of impurities with milca_gk_turbulent_flux in measured plasmas (README.md).
-!! usage: measured_impurities peaking casson_2013.csv [NU]
+!! usage: measured_impurities peaking casson_2013.csv [NU [FLOW]]
 !!        measured_impurities confinement langenberg_2020.csv WOUT [POWER]
 !! peaking: gradient R/L_n of boron without flux at r/a = 0.5 of ASDEX Upgrade. NU: collision rate of
-!! the electrons in c_s/a. confinement: decay time of impurities in W7-X with the turbulent
+!! the electrons in c_s/a. FLOW: factor of the measured rotation gradient (1). confinement: decay time of impurities in W7-X with the turbulent
 !! coefficients alone. POWER: they are scaled to carry this heat [MW] through each surface
 program measured_impurities
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -38,9 +38,9 @@ contains
         !! Assumed: no shift, elongation 1.3, Z_eff 1.4, R/a = 3.3, boron as cold as the ions
         real(dp), parameter :: major = 3.3_dp
         character(400) :: row
-        real(dp) :: x(11), line(8, 75), dl, scale, flux(2, 3, 3), nu, heat(2)
+        real(dp) :: x(11), line(8, 75), dl, scale, flux(2, 3, 3), nu, heat(2), flow
         type(gk_species_t) :: s(3)
-        nu = optional_argument(3, 0.1_dp)
+        nu = optional_argument(3, 0.1_dp); flow = optional_argument(4, 1.0_dp)
         read (io, '(a)') row
         print '(a)', 'u,measured,gkw,milca,C_p,C_T,Q_i/Q_e'
         do
@@ -53,6 +53,8 @@ contains
                 tprim=x(3)/major, nu=nu, zeff=1.4_dp)
             s(3) = gk_species_t(charge=5.0_dp, density=1e-10_dp, temperature=1/x(4), &
                 mass=5.37_dp, tprim=x(2)/major)
+            ! u' = -R^2/(2 T_i/m_i)^(1/2) dOmega/dr
+            s%sheared = flow*x(9)/major*sqrt(2/x(4))
             call gk_turbulent_flux(line, dl, 3.0_dp, s, flux, status)
             if (status /= 0) error stop 'modes'
             heat = [sum(flux(2, :, 1)*[1.0_dp, s(1)%fprim, s(1)%tprim]), &

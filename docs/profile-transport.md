@@ -87,6 +87,18 @@ $$\mathbf y(\mathbf g_k)=\mathbf N_k(\mathbf g_1,\dots,\mathbf g_K),\qquad
 - A search for further modes checks the last state.
 - With given density the modes carry the total heat flux, $\mathbf y_k$ without $-\frac52T\Gamma$, because the particle flux that holds this density is unknown.
 - The same modes carry [tungsten](impurity-transport.md#density-and-radiation).
+- Magnetic fluctuations take part with $\beta$ of the state. The line of an ellipse has the pressure gradient of the state and the shift that it causes,
+
+$$\frac{dR_0}{dr}=-\frac rR\,\frac{4}{3+\kappa^{-2}}\Big(\beta_p+\frac{l_i}2\Big),\quad \beta_p=\frac{2\mu_0(\langle p\rangle-p)}{B_p^2},\quad
+l_i=\frac{\langle B_p^2\rangle}{B_p^2},\quad B_p=\frac{rB}{qR}, \tag{P15}$$
+
+  exact to first order in $r/R$ for uniform $dp/d\psi$ and $I\,dI/d\psi$, with $\langle\cdot\rangle$ the mean over the volume inside. The line of an equilibrium stays that of the file.
+- A measured toroidal rotation $\Omega$ (last column of the table) drives the modes through $dv_\parallel/dr$ and shears them. The fluxes at the ion scale are multiplied by [13]
+
+$$\max\Big(0,\,1-\alpha_E\frac{\gamma_E}{\gamma_{\max}}\Big),\quad \gamma_E=\frac rq\Big|\frac{d\Omega}{dr}\Big|,\quad
+\alpha_E=0.71\,\frac\kappa{1.5}\Big(\frac{R/a}3\Big)^{-0.6}, \tag{P16}$$
+
+  $\gamma_{\max}$ the largest growth rate at $k_y\rho_i<1$. The part of $E\times B$ from the pressure gradient, Coriolis and centrifugal force are left out.
 - $x=a\rho$ with $\pi a^2B_r$ the toroidal flux. The line starts on the outboard side at $\varphi=0$, three turns in a tokamak and two in a stellarator. Without an
   equilibrium it is that of an ellipse.
 - $Q_e$ contains the flux at the [electron scale](gyrokinetics.md#turbulent-fluxes).
@@ -286,3 +298,4 @@ $$\sigma^2=(1.7\ln1.4)^2+0.45^2=0.73^2,\qquad P(Q\ge10)=1-\Phi\Big(\frac{\ln(500
 10. González-Jerez et al., arXiv:2107.06060, test 5, converted to $v_{th}=\sqrt{T/m}$
 11. Mandell et al., arXiv:2209.06731, Table 1
 12. GENE-Tango with electromagnetic fluctuations, arXiv:2511.03336, Fig. 7, read by [script](../benchmarks/profile-transport/iter_gene.py)
+13. Kinsey et al., Transport Task Force meeting 2007, [poster](https://fusion.gat.com/conferences/ttf/files/poster/core/Kinsey-TTF07_pos.pdf), nonlinear GYRO runs with $1\le\kappa\le2$, $2\le R/a\le5$

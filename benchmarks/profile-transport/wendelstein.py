@@ -1,6 +1,6 @@
 """Temperatures of Wendelstein 7-X plasmas with electron heating.
 
-    uv run --no-project --with numpy python -I wendelstein.py WORK_DIR PROFILE_TRANSPORT [WOUT [MODEL [CASE]]]
+    uv run --no-project --with numpy,netCDF4 python wendelstein.py WORK_DIR PROFILE_TRANSPORT [WOUT [MODEL [CASE]]]
 
 Measured values from the text of Beurskens et al., Nucl. Fusion 61, 116072 (2021), CC BY 3.0: the
 power scan in helium (section 6, Fig. 7) and the hydrogen plasma of Fig. 3. The electron density and
@@ -11,10 +11,10 @@ those of the simulations there: T = 100 eV at the edge, half of the power radiat
 r/a = 0.8 and 1, effective ripple 0.8 %. The coefficients are the defaults of profile_transport,
 which come from tokamaks. The second set replaces its turbulence by the two diffusivities of the
 publication, chi_i = sqrt(m) T_i^1.5/(e a B^2) and chi_e = 0.7 m^2/s. The third set takes the ion
-law from the field lines of the VMEC file WOUT, in the table of docs/profile-transport.md
-tests/test_files/wout_W7-X_without_coil_ripple_beta0p05_d23p4_tm_reference.nc of
-github.com/hiddenSymmetries/simsopt (MIT licence). The fourth takes the
-fluxes of linear modes at 4 radii of that file. WORK_DIR keeps the profiles of each run.
+law from the field lines of the VMEC file WOUT, scaled to 2.5 T on the axis, in the table of
+docs/profile-transport.md equilibria/wout_w7x_standardConfig.nc of github.com/landreman/sfincs (BSD
+2-Clause), the standard configuration without pressure. The fourth takes the fluxes of linear modes
+at 4 radii of that file. WORK_DIR keeps the profiles of each run.
 """
 
 import pathlib
@@ -22,6 +22,9 @@ import subprocess
 import sys
 
 import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from scaled_wout import scaled_wout  # noqa: E402
 
 MAJOR, MINOR, FIELD = 5.5, 0.52, 2.5
 RADII = (0, 0.3, 0.6, 0.95)  # of the density
@@ -53,7 +56,8 @@ def main():
           "T_e, T_i at 0.6  measured   W [MJ]  measured")
     models = dict(MODELS)
     if len(sys.argv) > 3:
-        wout = pathlib.Path(sys.argv[3]).resolve()
+        wout = work.resolve() / "wout_scaled.nc"
+        scaled_wout(sys.argv[3], wout, FIELD)
         models["field lines"] = {"equilibrium": f"'{wout}'", "line_turbulence": "T"}
         models["modes"] = {"equilibrium": f"'{wout}'", "mode_radii": 4}
     if len(sys.argv) > 4:
