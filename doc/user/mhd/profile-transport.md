@@ -33,6 +33,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `tungsten` | density of tungsten over \(n_e\) at `edge`, which radiates in coronal equilibrium ([equations](https://github.com/itpplasma/milca/blob/main/docs/impurity-transport.md)). Its neoclassical flux counts in a tokamak, and in a stellarator with `kinetic_radii` | 0 |
 | `tungsten_diffusion`, `tungsten_speed` | its uniform turbulent diffusivity in m²/s, and its speed in m/s at `rho` = 1, positive outwards and proportional to `rho` | 0, 0 |
 | `kinetic_tolerance` | change of the logarithm of T at which the iteration ends | 0.01 |
+| `mode_radii`, `mode_tolerance` | number of radii at which linear modes with kinetic electrons give the turbulent fluxes of heat and particles, replaces all turbulent laws. 4 radii take minutes on 14 cores. Change of ln T and ln n at which the iteration ends | 0, 0.005 |
 | `spread_input` | relative errors of the 17 inputs | see the program |
 
 The turbulence coefficients come from tokamaks. In a stellarator with electron heating use the values of the stellarator example, which follow

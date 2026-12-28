@@ -15,6 +15,8 @@ module milca_profile_case
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart, &
         geometry_table, interpolate
     use milca_itg_lines, only: itg_faces
+    use milca_profile_turbulence, only: profile_solve_turbulent, turbulent_line_t, turbulent_lines, &
+        turbulent_ellipses
     use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
         KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
@@ -49,6 +51,9 @@ module milca_profile_case
         type(neoclassical_options_t) :: neoclassical
         !> Ion law from the field lines of the equilibrium (milca_itg_lines), for stellarators
         logical :: line_turbulence = .false.
+        !> Turbulence from linear modes with kinetic electrons at mode_radii radii instead
+        integer :: mode_radii = 0
+        real(dp) :: mode_tolerance = 5.0e-3_dp
         !> Tungsten in coronal equilibrium (docs/impurity-transport.md) if tungsten > 0: density
         !! over n_e at the edge, uniform turbulent diffusivity [m^2/s], speed ~ rho [m/s] at rho = 1
         real(dp) :: tungsten = 0, tungsten_diffusion = 0, tungsten_speed = 0
@@ -64,12 +69,13 @@ contains
         real(dp) :: major, minor, elongation, field, iota(10), edge, density(10), power_e, &
             power_i, width_e, width_i, particles, width_n, edge_te, edge_ti, centre, &
             spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti, tungsten, &
-            tungsten_diffusion, tungsten_speed
-        integer :: cells, kinetic_radii, boozer(2), io, st
+            tungsten_diffusion, tungsten_speed, mode_tolerance
+        integer :: cells, kinetic_radii, boozer(2), mode_radii, io, st
         logical :: solve_density, line_turbulence
         type(profile_model_t) :: model
         type(neoclassical_options_t) :: neoclassical
-        namelist /profiles/ line_turbulence, kinetic_radii, boozer, kinetic_tolerance, neoclassical, &
+        namelist /profiles/ mode_radii, mode_tolerance, line_turbulence, kinetic_radii, boozer, &
+            kinetic_tolerance, neoclassical, &
             equilibrium, table, major, minor, elongation, field, iota, edge, cells, &
             solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, &
             edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti, &
@@ -86,6 +92,7 @@ contains
         kinetic_tolerance = self%kinetic_tolerance; neoclassical = self%neoclassical
         line_turbulence = self%line_turbulence; tungsten = self%tungsten
         tungsten_diffusion = self%tungsten_diffusion; tungsten_speed = self%tungsten_speed
+        mode_radii = self%mode_radii; mode_tolerance = self%mode_tolerance
         message = ''
         open (newunit=io, file=path, status='old', action='read', iostat=st)
         if (st /= 0) then
@@ -102,7 +109,7 @@ contains
             cells, solve_density, density, power_e, power_i, width_e, width_i, particles, &
             width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, model, spread_input, &
             kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence, &
-            tungsten, tungsten_diffusion, tungsten_speed)
+            mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
         if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
         if (message == '' .and. table /= '') &
@@ -172,6 +179,10 @@ contains
         if (present(tungsten) .and. allocated(density)) tungsten = density
     contains
         subroutine solve_plasma()
+            if (self%mode_radii > 0) then
+                call solve_modes()
+                return
+            end if
             if (self%kinetic_radii == 0) then
                 call profile_solve(geometry, self%model, data, self%centre, state)
                 if (state%status /= 0) message = 'no steady state found'
@@ -191,6 +202,30 @@ contains
                 message = 'no steady state with drift kinetics'
             end select
         end subroutine solve_plasma
+
+        subroutine solve_modes()
+            type(turbulent_line_t) :: lines(self%mode_radii)
+            integer :: faces(self%mode_radii), steps, k
+            if (self%kinetic_radii > 0 .or. self%mode_radii < 2) then
+                message = 'mode_radii has to be 2 or more, without kinetic_radii'
+                return
+            end if
+            ! Centres of equal intervals of rho
+            faces = [(nint(0.5_dp + geometry%n*(k - 0.5_dp)/self%mode_radii), k=1, self%mode_radii)]
+            st = 0
+            if (present(eq)) then
+                call turbulent_lines(eq, nfp, unit, geometry, faces, lines, st)
+            else
+                call turbulent_ellipses(self%elongation, geometry, faces, lines)
+            end if
+            if (st /= 0) then
+                message = 'field line of the modes'
+                return
+            end if
+            call profile_solve_turbulent(lines, geometry, self%model, data, self%centre, faces, &
+                self%mode_tolerance, state, last, steps, st)
+            if (st /= 0) message = 'the turbulent fluxes did not settle'
+        end subroutine solve_modes
 
         subroutine prepare_tungsten()
             real(dp), parameter :: mass = 183.84_dp

@@ -6,7 +6,7 @@ program test_profile_transport
     use ideal_flux_charts, only: cylinder_t, rippled_t
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_adjoint, profile_observables, profile_fluxes, inputs, observables, &
-        terms
+        terms, profile_turbulence_t
     use milca_fusion_reactivity_leaves, only: bosch_hale_reactivity
     implicit none
     save
@@ -26,6 +26,7 @@ program test_profile_transport
     case ('order'); call order()
     case ('geometry'); call geometry()
     case ('kinetic'); call kinetic()
+    case ('local'); call local()
     case default; error stop 'unknown case'
     end select
 contains
@@ -132,6 +133,57 @@ contains
         if (error(2, 1) > 1.0e-4_dp .or. error(2, 2) > 1.0e-3_dp) error stop 'threshold'
         if (abs(error(1, 1)/error(2, 1) - 10) > 0.5_dp) error stop 'approach to the threshold'
     end subroutine threshold
+
+    subroutine local()
+        !! Turbulence linear in the gradients: every flux against its definition with the gradients of
+        !! the solution, and the profile at large stiffness, where the gradients are the given ones
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input
+        type(profile_state_t) :: state
+        type(profile_turbulence_t) :: law
+        real(dp), parameter :: slope(3, 3) = reshape([0.3_dp, 0.9_dp, 0.8_dp, 0.5_dp, 4.0_dp, &
+            0.2_dp, 2.0_dp, 0.7_dp, 0.1_dp], [3, 3]) !! by gradients of n, T_i, T_e
+        real(dp) :: flux(3, terms, 40), source(2, 0:40), radiated, x(3), y(3), t(3), expected(3), &
+            error(4), power
+        integer :: k
+        call geometry_ellipse(r0, a, kappa, b0, [0.5_dp], 40, 1.0_dp, g)
+        call uniform(g, 1.0e5_dp, 0.7e5_dp, 5.0e19_dp, 3.0e3_dp, input)
+        input%particles = 1.0e19_dp; input%solve_density = .true.
+        allocate (law%unit(40), law%at(3, 40), law%value(3, 40), law%slope(3, 3, 40))
+        do k = 1, 40
+            law%unit(k) = 4*pi**2*r0*kappa*(k - 0.5_dp)/40/(a*b0**2)
+            law%at(:, k) = [0.6_dp, 2.0_dp, 3.0_dp]*(k - 0.5_dp)/40
+            law%value(:, k) = [1.0_dp, 2.0_dp, 0.1_dp]*(k - 0.5_dp)/40
+            law%slope(:, :, k) = slope
+        end do
+        model = quiet()
+        input%turbulence = law
+        call solve(g, model, input, state, 6.0e3_dp)
+        call profile_fluxes(g, model, input, state, flux, source, radiated)
+        error = 0
+        do k = 1, 40
+            x = (state%u([3, 2, 1], k - 1) - state%u([3, 2, 1], k))*40
+            t = (exp(state%u(:, k - 1)) + exp(state%u(:, k)))/2
+            y = law%value(:, k) + matmul(slope, x - law%at(:, k))
+            ! n T_e c_s (rho_s/a)^2 V', in W and 1/s
+            power = law%unit(k)*t(3)*t(1)*sqrt(model%mass*amu/qe)*sqrt(t(1))
+            expected = [qe*t(1)*power*y(1), qe*t(1)*power*y(2), power*y(3)]
+            error(:3) = max(error(:3), abs(flux(:, 1, k)/expected - 1))
+        end do
+        do k = 1, 40
+            law%slope(:, :, k) = 1.0e7_dp*slope
+        end do
+        input%turbulence = law
+        input%solve_density = .false.
+        do k = 0, 40
+            input%density(k) = 5.0e19_dp*exp(0.3_dp*(1 - g%rho(k)**2))
+        end do
+        call solve(g, model, input, state, 6.0e3_dp)
+        error(4) = maxval(abs(state%u(:2, 0) - log(3.0e3_dp) - [1.5_dp, 1.0_dp]))
+        print '(a, 4es10.2)', 'fluxes of T_e, T_i, n and stiff profile: ', error
+        if (maxval(error(:3)) > 1.0e-8_dp .or. error(4) > 1.0e-4_dp) error stop 'local law'
+    end subroutine local
 
     subroutine neoclassical()
         !! No turbulence. Banana limit chi = 0.66 q^2 rho_i^2 nu_i/eps^1.5 (1 + 2.85 sqrt(eps) ...)

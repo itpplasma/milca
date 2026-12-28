@@ -71,6 +71,20 @@ $$\frac{\langle\mathbf Q_e\cdot\nabla x\rangle}{\langle|\nabla x|\rangle}=c_0\,g
 - $\chi_e=\chi_i/2$ from the ion scale stays as in (P5). It is a tokamak value.
 - (P10) does not hold in tokamaks: in the Cyclone case it gives 2.3 to 2.7 and nonlinear runs 7.2 [11]. They keep (P4).
 
+<a id="modes"></a>**Turbulence from linear modes** (`mode_radii = K`, `src/import/profile_turbulence.f90`). The modes of a field line with kinetic electrons, collisions and
+the impurity give the fluxes of all species ([rule and its errors](gyrokinetics.md#turbulent-fluxes)) and replace (P4), (P5), (P7), (P10) and (P12) in tokamaks and
+stellarators. No threshold is prescribed. With $g=-d\ln(n,T_i,T_e)/d\rho$ at $K$ faces $\rho_k=\rho_{\rm edge}(k-\frac12)/K$
+
+$$\frac{(Q_e-\frac52T_e\Gamma,\;Q_i-\frac52T_i\Gamma_i,\;\Gamma)}{V'}=\frac{n\sqrt{m_i}\,T_e^{3/2}}{e^2B_r^2a^3}\,(T_e,T_e,1)\cdot\big[\mathbf y_k+S_k(\mathbf g-\mathbf g_k)\big]. \tag{P13}$$
+
+- $\mathbf y_k$, $S_k$ and $\mathbf g_k$ are linear in $\rho$ between the faces. $S_k$ comes from finite steps of the gradients, afterwards from Broyden's update.
+- The profiles with (P13) are solved exactly, then the modes again. At the fixed point $\mathbf g=\mathbf g_k$ the fluxes of the modes balance the sources, whatever
+  $S_k$. A new search for modes checks the last state.
+- A step changes no gradient by more than 0.3. A term $\mu(\mathbf g-\mathbf g_{\rm old})$ enforces it and vanishes at the fixed point.
+- $x=a\rho$ with $\pi a^2B_r$ the toroidal flux. The line starts on the outboard side at $\varphi=0$, three turns in a tokamak and two in a stellarator. Without an
+  equilibrium it is that of an ellipse.
+- The derivatives of the results hold $\mathbf y_k$ and $S_k$ fixed.
+
 Collisional terms are the closed laws of the [tables](../doc/user/quantities/neoclassical.md): Chang and Hinton for the ions of an axisymmetric
 field, taken as published in secondary sources, and for a ripple $\epsilon_{\rm eff}$ the interpolation
 
@@ -110,6 +124,7 @@ of every node.
 | `parabola` (L1) | $T=T_a+Pa^2(1-\rho^2)/(4n\chi c)$, $c=(1+\kappa^{-2})/2$ | 2e-15 |
 | `threshold` (L2), $\chi_s=10^6$ | $T_e=T_a\,e^{\kappa_ea(1-\rho)/R}$ | 1e-6, falls as $1/\chi_s$ |
 | `threshold`, ions at uniform $T_e$ | $y/(1+y)\propto e^{-\kappa a\rho/R}$, $y=T_i/T_e$ | 2e-4 |
+| `local` (P13) | flux at the gradients of the solution, prescribed gradients at large $S$ | 3e-11, 8e-8 |
 | `neoclassical` | banana limit, collisional limit $1.6\,q^2\rho_i^2/\tau_i$ | 0.8 %, 1.5 % |
 | `exchange` | $\ln(T_e/T_i)\propto1/P_{ei}$, rate of the NRL formulary | 4e-7, 2e-4 |
 | `sources`, flat profiles | power balance in 0-D, ion share by quadrature | 1e-6 |
@@ -215,7 +230,7 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 
 - Heat pulses: no openly tabulated data were found, the electron stiffness is tested only through steady profiles.
 - Thresholds with density gradient and collisionality, rotation and electromagnetic effects.
-- Stellarators: kinetic electrons at the ion scale, $T_i\ne T_e$.
+- (P13): electron scale, sheared rotation, magnetic fluctuations, a second line in stellarators.
 - Pedestal, so that the edge value need not be given.
 - Particle flux of the drift-kinetic solver in the density equation, derivatives through its factors.
 

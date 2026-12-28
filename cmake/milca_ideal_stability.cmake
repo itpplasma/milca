@@ -716,7 +716,7 @@ target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
 add_executable(test_profile_transport test/test_profile_transport.f90)
 target_link_libraries(test_profile_transport PRIVATE milca_ideal_flux_charts milca_quantum)
 foreach(case parabola threshold neoclassical exchange sources balance derivatives order
-        geometry kinetic)
+        geometry kinetic local)
     add_test(NAME profile_transport_${case} COMMAND test_profile_transport ${case})
     set_tests_properties(profile_transport_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(profile_transport_${case} fast CLASSES mhd TARGETS test_profile_transport)
@@ -745,8 +745,9 @@ foreach(case formula conductivity average chart label extremum current)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(bootstrap_current_${case} fast CLASSES mhd TARGETS test_bootstrap_current)
 endforeach()
-target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90 src/import/profile_kinetic.f90
-    src/import/profile_case.f90 src/import/steady_plasma.f90)
+target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90
+    src/import/impurity_transport.f90 src/import/profile_kinetic.f90
+    src/import/profile_turbulence.f90 src/import/profile_case.f90 src/import/steady_plasma.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
 foreach(case symmetry ambipolar steady)

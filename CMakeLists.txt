@@ -369,6 +369,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_miller.f90
+    src/continuum/gk_turbulent_flux.f90
     src/continuum/gk_tube_nonlinear.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
@@ -759,7 +760,6 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
-    src/mhd/impurity_transport.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
     src/mhd/runaway_kinetics.f90
@@ -1646,7 +1646,7 @@ foreach(check friction symmetry onsager electric kinetic scaled)
     milca_test_labels(dk_moment_${check} fast CLASSES continuum TARGETS test_dk_moment)
 endforeach()
 add_executable(test_impurity_transport test/test_impurity_transport.f90)
-target_link_libraries(test_impurity_transport PRIVATE milca)
+target_link_libraries(test_impurity_transport PRIVATE milca_ideal_vmec)
 foreach(check zero_flux operators convection confinement)
     add_test(NAME impurity_transport_${check} COMMAND test_impurity_transport ${check})
     milca_test_labels(impurity_transport_${check} fast CLASSES mhd TARGETS test_impurity_transport)
@@ -1818,6 +1818,11 @@ target_link_libraries(test_gk_line PRIVATE milca)
 add_test(NAME gk_line COMMAND test_gk_line ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_line fast CLASSES continuum TARGETS test_gk_line)
 set_tests_properties(gk_line PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_executable(test_gk_turbulent_flux test/test_gk_turbulent_flux.f90)
+target_link_libraries(test_gk_turbulent_flux PRIVATE milca)
+add_test(NAME gk_turbulent_flux COMMAND test_gk_turbulent_flux)
+milca_test_labels(gk_turbulent_flux slow CLASSES continuum TARGETS test_gk_turbulent_flux)
+set_tests_properties(gk_turbulent_flux PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(test_gk_miller test/test_gk_miller.f90)
 target_link_libraries(test_gk_miller PRIVATE milca)
 add_test(NAME gk_miller COMMAND test_gk_miller ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
@@ -3912,6 +3917,9 @@ target_sources(milca_mhd PRIVATE src/mhd/jorek_vacuum_response.f90 src/mhd/thin_
 add_executable(test_thin_wall test/test_thin_wall.f90)
 target_link_libraries(test_thin_wall PRIVATE milca)
 add_test(NAME thin_wall COMMAND test_thin_wall)
+add_executable(benchmark_turbulent_flux EXCLUDE_FROM_ALL
+    benchmarks/turbulent-flux/turbulent_flux_runs.f90)
+target_link_libraries(benchmark_turbulent_flux PRIVATE milca_ideal_vmec)
 add_executable(benchmark_thin_wall EXCLUDE_FROM_ALL benchmarks/thin-wall/milca.f90)
 target_link_libraries(benchmark_thin_wall PRIVATE milca)
 set_tests_properties(thin_wall PROPERTIES TIMEOUT 120

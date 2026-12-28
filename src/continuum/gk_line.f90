@@ -40,6 +40,8 @@ module milca_gk_line
         real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :) !! (z, cell)
         !> d_xi (1 - xi^2) d_xi/2 between averages, in the order of average_index, and their weights
         real(dp), allocatable :: pitch(:, :), mass(:)
+        real(dp), allocatable :: coupling(:, :) !! entries of a row of pitch
+        integer, allocatable :: neighbour(:, :) !! and their columns
         real(dp), allocatable :: energy(:), weight(:)
     end type gk_line_t
 contains
@@ -142,6 +144,18 @@ contains
                         t%pitch(b, b) = t%pitch(b, b) - c/t%mass(b)
                     end associate
                 end do
+            end do
+        end do
+        k = maxval(count(abs(t%pitch) > 0, 2))
+        if (allocated(t%coupling)) deallocate (t%coupling, t%neighbour)
+        allocate (t%coupling(k, size(t%mass)), source=0.0_dp)
+        allocate (t%neighbour(k, size(t%mass)), source=1)
+        do j = 1, size(t%mass)
+            k = 0
+            do a = 1, size(t%mass)
+                if (.not. abs(t%pitch(j, a)) > 0) cycle
+                k = k + 1
+                t%coupling(k, j) = t%pitch(j, a); t%neighbour(k, j) = a
             end do
         end do
         allocate (t%energy(energies), t%weight(energies))
@@ -297,20 +311,23 @@ contains
 
     subroutine response(t, s, ky, omega, density, slope, heat, phi)
         !! int J0 H F_M d^3v at every point (second index), its derivative in omega and
-        !! int E J0 H F_M d^3v, with the columns of orbit as first index
+        !! int E J0 H F_M d^3v if present, with the columns of orbit as first index
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: omega
-        complex(dp), intent(out) :: density(:, :), slope(:, :), heat(:, :)
+        complex(dp), intent(out) :: density(:, :)
+        complex(dp), intent(out), optional :: slope(:, :), heat(:, :)
         complex(dp), intent(in), optional :: phi(:)
         complex(dp), allocatable :: h(:, :, :), dh(:, :, :), closure(:, :), dclosure(:, :)
         complex(dp), allocatable :: mean(:, :), dmean(:, :), back(:, :), dback(:, :)
-        complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :), x(:), dx(:)
+        complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :), x(:), dx(:), known(:, :)
         real(dp) :: gyro(t%nz), w, v, rate, per_orbit
         integer, allocatable :: pivot(:)
         integer :: e, k, i, j, n, m, nt, z, at, to, info, side, parts, own
-        density = 0; slope = 0; heat = 0
+        density = 0
+        if (present(slope)) slope = 0
+        if (present(heat)) heat = 0
         m = size(density, 1)
         nt = merge(size(t%mass), 0, s%nu > 0)
         allocate (closure(nt, nt), dclosure(nt, nt), pivot(nt), mean(nt, m), dmean(nt, m), &
@@ -332,8 +349,9 @@ contains
                     dx = (dh(:, i, 1) + dh(:, i, 2))/2
                     w = t%weight(e)*t%share(z, k)*gyro(i)
                     density(at + 1:at + to, z) = density(at + 1:at + to, z) + w*x
-                    slope(at + 1:at + to, z) = slope(at + 1:at + to, z) + w*dx
-                    heat(at + 1:at + to, z) = heat(at + 1:at + to, z) + w*t%energy(e)*x
+                    if (present(slope)) slope(at + 1:at + to, z) = slope(at + 1:at + to, z) + w*dx
+                    if (present(heat)) heat(at + 1:at + to, z) = heat(at + 1:at + to, z) &
+                        + w*t%energy(e)*x
                     if (nt == 0) cycle
                     do side = 1, 2
                         own = average_index(t, k, side, z)
@@ -356,43 +374,74 @@ contains
             end do
             if (nt == 0) cycle
             ! 1 - <unit> C and the derivative of <unit> C
-            closure = -rate*matmul(closure, t%pitch)
-            dclosure = rate*matmul(dclosure, t%pitch)
+            closure = -rate*scattered(closure)
             do k = 1, nt
                 closure(k, k) = closure(k, k) + 1
             end do
             call fortnum_zgetrf(nt, nt, closure, nt, pivot, info)
             call fortnum_zgetrs('N', nt, m, closure, nt, pivot, mean, nt, info)
-            dmean = dmean + matmul(dclosure, mean)
-            call fortnum_zgetrs('N', nt, m, closure, nt, pivot, dmean, nt, info)
-            mean = rate*matmul(t%pitch, mean)
-            dmean = rate*matmul(t%pitch, dmean)
-            density = density + transpose(matmul(back, mean))
-            slope = slope + transpose(matmul(dback, mean) + matmul(back, dmean))
-            heat = heat + t%energy(e)*transpose(matmul(back, mean))
+            if (present(slope)) then
+                dmean = dmean + rate*matmul(scattered(dclosure), mean)
+                call fortnum_zgetrs('N', nt, m, closure, nt, pivot, dmean, nt, info)
+                dmean = rate*scatter(dmean)
+            end if
+            mean = rate*scatter(mean)
+            known = transpose(matmul(back, mean))
+            density = density + known
+            if (present(heat)) heat = heat + t%energy(e)*known
+            if (present(slope)) slope = slope + transpose(matmul(dback, mean) + matmul(back, dmean))
         end do
+    contains
+        ! Products with t%pitch, which has few entries per row and column
+        function scatter(x) result(y)
+            complex(dp), intent(in) :: x(:, :)
+            complex(dp) :: y(size(x, 1), size(x, 2))
+            integer :: c, l
+            do c = 1, size(x, 2)
+                do l = 1, nt
+                    y(l, c) = sum(t%coupling(:, l)*x(t%neighbour(:, l), c))
+                end do
+            end do
+        end function scatter
+
+        function scattered(x) result(y)
+            complex(dp), intent(in) :: x(:, :)
+            complex(dp) :: y(size(x, 1), size(x, 2))
+            integer :: c, l
+            y = 0
+            do c = 1, nt
+                do l = 1, size(t%neighbour, 1)
+                    if (abs(t%coupling(l, c)) > 0) &
+                        y(:, t%neighbour(l, c)) = y(:, t%neighbour(l, c)) + t%coupling(l, c)*x(:, c)
+                end do
+            end do
+        end function scattered
     end subroutine response
 
     subroutine gk_line_matrix(t, species, ky, omega, matrix, slope)
-        !! M(omega) of (2) and its derivative
+        !! M(omega) of (2) and, if present, its derivative
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: omega
-        complex(dp), intent(out) :: matrix(:, :), slope(:, :)
-        complex(dp), allocatable :: density(:, :), change(:, :), heat(:, :)
+        complex(dp), intent(out) :: matrix(:, :)
+        complex(dp), intent(out), optional :: slope(:, :)
+        complex(dp), allocatable :: density(:, :), change(:, :)
         integer :: j, z
-        allocate (density(t%nz, t%nz), change(t%nz, t%nz), heat(t%nz, t%nz))
-        matrix = 0; slope = 0
+        allocate (density(t%nz, t%nz))
+        ! Unallocated, change is absent below
+        if (present(slope)) allocate (change(t%nz, t%nz))
+        matrix = 0
+        if (present(slope)) slope = 0
         do j = 1, size(species)
             associate (s => species(j))
                 do z = 1, t%nz
                     matrix(z, z) = matrix(z, z) + s%charge**2*s%density/s%temperature
                 end do
                 if (s%boltzmann .or. s%density <= 0) cycle
-                call response(t, s, ky, omega, density, change, heat)
+                call response(t, s, ky, omega, density, change)
                 matrix = matrix - s%charge*s%density*transpose(density)
-                slope = slope - s%charge*s%density*transpose(change)
+                if (present(slope)) slope = slope - s%charge*s%density*transpose(change)
             end associate
         end do
     end subroutine gk_line_matrix
@@ -451,7 +500,7 @@ contains
         complex(dp), intent(out) :: omega(:), phi(:, :)
         integer, intent(out) :: count, status
         real(dp), parameter :: pi = acos(-1.0_dp)
-        complex(dp), allocatable :: m(:, :), dm(:, :), x(:, :), v(:, :), zero(:, :), one(:, :), a(:, :)
+        complex(dp), allocatable :: m(:, :), x(:, :), v(:, :), zero(:, :), one(:, :), a(:, :)
         complex(dp), allocatable :: b(:, :), alpha(:), beta(:), vr(:, :), work(:), try(:)
         complex(dp) :: w, dw, none(1, 1)
         integer, allocatable :: pivot(:)
@@ -463,21 +512,21 @@ contains
         zero = 0; one = 0; failed = 0
         !$omp parallel do schedule(dynamic) default(none) reduction(+:zero, one, failed) &
         !$omp shared(t, species, ky, centre, axes, nodes, v, k) &
-        !$omp private(w, dw, m, dm, x, pivot, info)
+        !$omp private(w, dw, m, x, pivot, info)
         do j = 1, nodes
-            allocate (m(t%nz, t%nz), dm(t%nz, t%nz), pivot(t%nz))
+            allocate (m(t%nz, t%nz), pivot(t%nz))
             w = centre + cmplx(axes(1)*cos(2*pi*(j - 0.5_dp)/nodes), &
                 axes(2)*sin(2*pi*(j - 0.5_dp)/nodes), dp)
             dw = cmplx(-axes(1)*sin(2*pi*(j - 0.5_dp)/nodes), &
                 axes(2)*cos(2*pi*(j - 0.5_dp)/nodes), dp)/nodes/(0, 1)
-            call gk_line_matrix(t, species, ky, w, m, dm)
+            call gk_line_matrix(t, species, ky, w, m)
             x = v
             call fortnum_zgetrf(t%nz, t%nz, m, t%nz, pivot, info)
             if (info /= 0) failed = failed + 1
             call fortnum_zgetrs('N', t%nz, k, m, t%nz, pivot, x, t%nz, info)
             zero = zero + dw*x
             one = one + dw*w*x
-            deallocate (m, dm, x, pivot)
+            deallocate (m, x, pivot)
         end do
         !$omp end parallel do
         omega = 0; phi = 0; count = 0
@@ -524,9 +573,9 @@ contains
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: omega, phi(:)
         real(dp), intent(out) :: flux(2, 3)
-        complex(dp) :: density(3, t%nz), slope(3, t%nz), heat(3, t%nz)
+        complex(dp) :: density(3, t%nz), heat(3, t%nz)
         integer :: j
-        call response(t, s, ky, omega, density, slope, heat, phi)
+        call response(t, s, ky, omega, density, heat=heat, phi=phi)
         do j = 1, 3
             flux(1, j) = sum(aimag(conjg(phi)*density(j, :))/t%bmag)/sum(abs(phi)**2/t%bmag)
             flux(2, j) = sum(aimag(conjg(phi)*heat(j, :))/t%bmag)/sum(abs(phi)**2/t%bmag)

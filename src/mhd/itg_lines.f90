@@ -11,7 +11,7 @@ module milca_itg_lines
     use milca_profile_geometry, only: profile_geometry_t
     implicit none
     private
-    public :: field_line, itg_line, itg_faces
+    public :: field_line, turn_length, itg_line, itg_faces
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: strength = 0.857_dp, slope_q = 0.756_dp
     real(dp), parameter :: threshold = 0.277_dp, slope_s = 1.697_dp
@@ -86,6 +86,29 @@ contains
             radial_square = sum(normal**2)/dot_product(e%xu(:, 1), normal)**2
         end function radial_square
     end subroutine field_line
+
+    subroutine turn_length(eq, rho, theta0, zeta0, minor, length, status)
+        !! Length of the line [minor] over one poloidal turn around the angles theta0 and zeta0
+        class(flux_equilibrium_t), intent(in) :: eq
+        real(dp), intent(in) :: rho, theta0, zeta0, minor
+        real(dp), intent(out) :: length
+        integer, intent(out) :: status
+        integer, parameter :: points = 512
+        type(flux_point_t) :: e
+        real(dp) :: alpha, angle, bz, bb, wave2, geodesic(2), step
+        integer :: i
+        call eq%evaluate(rho, theta0, zeta0, e)
+        alpha = theta0 + e%lam0(1) - e%iota*zeta0
+        step = 2*pi/abs(e%iota)/points
+        length = 0
+        status = 0
+        do i = 1, points
+            call line_geometry(eq, rho, alpha, zeta0, (i - (points + 1)/2.0_dp)*step, 0.0_dp, e, &
+                angle, bz, bb, wave2, geodesic, status)
+            if (status /= 0) return
+            length = length + step*sqrt(bb)/abs(bz)/minor
+        end do
+    end subroutine turn_length
 
     subroutine itg_line(eq, rho, theta0, zeta0, minor, reference, length, n, fq, fs, gx, status)
         !! Averages over n points on a line of the given length in units of minor:
