@@ -166,7 +166,8 @@ about twice as wide as the exact boundary.
 
 The closure holds only without pressure and current. In `hsx-beta` MILCA
 evaluates the sources of the external field and VMEC++ reads their mgrid,
-which linear interpolation gives to 5e-5 on the boundary.
+which linear interpolation gives to 5e-5 on the boundary. MILCA on that mgrid,
+stopped after 40 minutes, gave no result (4 minutes from the sources, 8 modes).
 
 Largest distance from the exact boundary in mm. In parentheses the number of
 poloidal modes (`map_mpol` of MILCA, `MPOL` of VMEC++), with toroidal modes up to
@@ -180,11 +181,11 @@ surfaces, are in
 |---|---|---|---|---|---|
 | `qa` | 0.15 (8), 0.14 (10) | 0.56 (8), 0.61 (12), 0.51 (14) | failed (6 to 14) | 0.51 (8), 0.66 (12) | 1.70 (8) |
 | `hsx` | 0.35 to 0.41 (6 to 14) | 0.97 (8), 1.19 (10, 12), 1.31 (14) | 1.49 (8), 1.92 (10), failed (12) | 0.86 (8), 1.25 (12) | 7.28 (8) |
-| `hsx-beta` | - | 0.052 (8), 0.098 (10), 0.082 (12), 0.053 (14) | 0.37 (8), 0.56 (10) | 4.6 (8), 3.3 (12) | 6.88 (6), failed (8, 12) |
+| `hsx-beta` | - | 0.052 (8), 0.098 (10), 0.082 (12), 0.053 (14) | 0.37 (8), 0.56 (10), failed (12) | 4.6 (8), 3.3 (12), 3.1 (14) | 6.88 (6), failed (8, 12) |
 | `solovev` | - | 14.8 (8), 1.08 (10), 0.89 (12), 0.40 (14) | 13.0 (8), 2.6 (10), 3.0 (12), 0.91 (14) | 8.6 (8), 0.14 (12) | not rerun |
 | `cth` | 0.021 (8), 0.0048 (12) | 5.6 (8), 2.1 (10), failed (6, 12) | failed (6 to 12) | 0.026 (8), 0.0064 (12) | 0.039 (8), 0.018 (12) |
 | `qa-far` | 7.8 (8), 4.3 (12) | 3.9 (8), 1.9 (12) | not run | 5.1 (8) | failed (8) |
-| `hsx-far` | 0.38 (8), 0.36 (12) | 4.7 (8), 3.7 (12) | not run | 0.90 (8) | failed (8) |
+| `hsx-far` | 0.38 (8), 0.36 (12) | 4.7 (8), 3.7 (12), 2.8 (16) | not run | 0.90 (8) | failed (8) |
 | `hsx-beta-far` | - | 4.7 (8), 3.5 (12) | not run | not run | failed (6, 8) |
 
 - Every MILCA run with a distance in the table reports convergence, also those
