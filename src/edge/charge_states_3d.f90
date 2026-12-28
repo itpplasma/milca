@@ -70,8 +70,8 @@ contains
         ! With no conduction along the field only the part across it remains.
         call fa_diffusion(m, tiny(1.0_dp), imp%d, 1.0_dp, across)
         ! Every charge: transport in the nodes and to the neighbours, side and reactions.
-        top = z*(size(across%val) + 5*m%n + sum((m%first(2:m%nlegs + 1) - m%first(:m%nlegs) + 1)**2, &
-            mask=own))
+        top = z*(size(across%val) + 5*m%n + &
+            sum((m%first(2:m%nlegs + 1) - m%first(:m%nlegs) + 1)**2, mask=own))
         call csc_matmul(back, step, along, st)
         top = top + z*size(along%val)
         allocate (row(top), col(top), v(top), b(z*m%n), x(z*m%n), size1(m%n))

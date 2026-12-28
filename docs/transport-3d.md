@@ -185,6 +185,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 |---|---|
 | heat into the wall against heating, limiter in a torus | \(10^{-13}\) |
 | two-point model, one line between plates | \(5\cdot10^{-7}\) in \(T_u\) and \(T_t\) |
+| one line that radiates 30 % and loses 18 % to its sides against the integral of [detachment](divertor-detachment.md), 17 and 51 planes | 3.1 % and 1.3 % in \(T_u\), \(T_t\), order 5/7 from \(n\sim x^{-2/7}\) at a cold plate |
 | given \(T\) with gradients along and across the field | order 2.06 with grid and planes refined together |
 | boxes per plane and ripple of a coil outside, \(\rho\) | 0.008 |
 | circular surfaces, \(\rho\) and \(G\) of (11) | within 0.011 and 5 % with 12 nodes over the radius |

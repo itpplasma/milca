@@ -461,7 +461,8 @@ contains
         call row('impurity_share_side', lost/impurity_s, 0.0_dp)
         do j = 1, mesh%ntag
             call row('impurity_share_'//trim(tag_names(j)), sum(wall, mask=spread( &
-                m%tri > 0 .and. mesh%tag(max(m%tri, 1)) == j, 1, impurity_charge))/impurity_s, 0.0_dp)
+                m%tri > 0 .and. mesh%tag(max(m%tri, 1)) == j, 1, impurity_charge))/impurity_s, &
+                0.0_dp)
         end do
     end subroutine write_impurity
 
