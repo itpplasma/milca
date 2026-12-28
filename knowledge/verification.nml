@@ -321,6 +321,8 @@
     parameter = 'e/a', range_lo = 0, range_hi = 0.4, error = 0, 0.012, deviation = 0.0081, cause = 'the flat facets of the sphere lie 0.6 % of the radius inside', shared = 'no scattering', test = 'neutron_load_sphere', 'neutron_load_ring' /
 &pair name = 'wall_load_cylinder', first = 'neutron_exact', second = 'neutron_3d', kind = 'limit', configuration = 'both', quantity = 'neutron load of a torus against a cylinder',
     parameter = 'a/R_0', range_lo = 0.02, range_hi = 0.04, term = '\(a/R_0\)', neglected = 0.04, error = 0, 0.001, deviation = 0.0311, cause = 'proportional to the inverse aspect ratio', shared = 'no scattering', test = 'neutron_load_cylinder' /
+&pair name = 'orbits_x_point', first = 'orbit_monte_carlo', second = 'transport_3d', kind = 'limit', configuration = 'both', quantity = 'particles inside and outside of an X point',
+    parameter = '\lambda/L', range_lo = 0.02, range_hi = 0.02, term = '\((\lambda/L)\) beyond the jump of the density at the wall', neglected = 0.02, error = 0.009, 2e-3, deviation = 0.016, shared = 'field, diffusion along the field from drift kinetics', test = 'edge_orbit_diffusion_orbits' /
 &pair name = 'island_walk', first = 'orbit_monte_carlo', second = 'transport_3d', kind = 'equations', configuration = 'both', quantity = 'density between axis and wall in a field with a 2/1 island',
     parameter = 'D_\parallel/D_\perp', range_lo = 1e5, range_hi = 1e5, error = 0.003, 4e-4, deviation = 0.003, cause = 'statistical error of the particles', shared = 'field', test = 'heat_3d_walk' /
 &pair name = 'wall_load_flights', first = 'neutron_3d', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'neutron load of the cells of a concave helical wall',

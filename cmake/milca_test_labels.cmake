@@ -73,6 +73,10 @@ milca_test_labels(edge_impurity_rates_adf11 fast CLASSES apps TARGETS test_edge_
 milca_test_labels(edge_impurity_app_runaway fast CLASSES apps TARGETS edge_impurity)
 milca_test_labels(edge_wall_losses_app fast CLASSES apps TARGETS edge_wall_losses)
 milca_test_labels(edge_wall_losses fast CLASSES continuum TARGETS test_edge_wall_losses)
+foreach(check fluid orbits)
+    milca_test_labels(edge_orbit_diffusion_${check} fast CLASSES continuum
+        TARGETS test_edge_orbit_diffusion)
+endforeach()
 foreach(check conduction streaming mirror limit losses mesh)
     milca_test_labels(edge_line_kinetic_${check} fast CLASSES continuum
         TARGETS test_edge_line_kinetic)

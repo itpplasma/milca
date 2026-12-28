@@ -1593,6 +1593,14 @@ add_test(NAME edge_wall_losses COMMAND test_edge_wall_losses)
 set_tests_properties(edge_wall_losses PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 # Drift kinetics along a field line between walls (docs/edge-line-kinetics.md).
+# Orbits and fluid particles against the mesh around an X point (docs/wall-loads.md).
+add_executable(test_edge_orbit_diffusion test/test_edge_orbit_diffusion.f90)
+target_link_libraries(test_edge_orbit_diffusion PRIVATE milca_continuum)
+foreach(check fluid orbits)
+    add_test(NAME edge_orbit_diffusion_${check} COMMAND test_edge_orbit_diffusion ${check})
+    set_tests_properties(edge_orbit_diffusion_${check} PROPERTIES PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4")
+endforeach()
 add_executable(test_edge_line_kinetic test/test_edge_line_kinetic.f90)
 target_link_libraries(test_edge_line_kinetic PRIVATE milca_continuum)
 foreach(check conduction streaming mirror limit losses mesh)

@@ -200,6 +200,27 @@ Births \(e^{-r^2/(0.3\,\mathrm m)^2}\) in a torus of \(R=3\) m with an absorbing
 
 The error of the step is that of the wall, which steps of the width \(s\) see \(0.58\,s\) farther out. The step across the field in the first line is 9 mm.
 
+### Orbits as a fluid around an X point
+
+Two smoothed currents in a torus of \(R=3\) m, 0.76 m from the axis to the X point, walls 0.24 m below it and 1 m to the sides. The poloidal field is 7 % of the
+toroidal one. Births \(e^{-d^2/(0.1\,\mathrm m)^2}\) at the outer end of the closed surfaces, \(D_\perp=1\) m²/s. Fluid particles have the given \(D_\parallel\). Orbits are deuterons
+of 100 eV that collide by (1) with deuterons, mean free path \(\lambda=v_t/\hat\nu\), \(D_\parallel=1.119\,\lambda v_t\) from the
+[drift kinetics between walls](edge-wall-loads.md), in a field so strong that they do not drift. Reference is the mesh solver with density zero on the wall for the fluid. The density of
+orbits falls to zero only at \(3.06\,\lambda\) behind the wall along the field, as follows from the same drift kinetics, and the wall of the mesh lies there.
+
+| Number of particles over mesh | Share | Fluid, \(D_\parallel=1.1\times10^5\) m²/s | Orbits, \(\lambda=1\) m | Orbits, \(\lambda=0.5\) m |
+|---|---|---|---|---|
+| all | 1 | \(1.027\pm0.014\) | \(1.011\pm0.007\) | \(1.007\pm0.009\) |
+| on closed surfaces | 0.70 to 0.79 | \(1.033\pm0.017\) | \(1.022\pm0.009\) | \(1.006\pm0.012\) |
+| outside, above the X point | 0.19 to 0.27 | \(1.004\pm0.009\) | \(0.995\pm0.005\) | \(1.016\pm0.005\) |
+| below the X point, inner | 0.01 | \(1.027\pm0.023\) | \(0.84\pm0.01\) | \(0.94\pm0.01\) |
+| below the X point, outer | 0.01 to 0.02 | \(1.008\pm0.008\) | \(0.84\pm0.01\) | \(0.94\pm0.01\) |
+
+- With density zero on the wall the mesh has 10 % (\(\lambda=1\) m) and 6 % (0.5 m) too few particles, and a third too few in the legs at 1 m.
+- The error in the legs falls as \(\lambda^{1.4}\). There the density changes over the length of the jump.
+
+Tests with fewer particles are `edge_orbit_diffusion_fluid` and `_orbits`.
+
 ### Radial diffusion by collisions
 
 Deuterons of 100 eV on heavy ions, so that (1) scatters the pitch alone with the frequency \(\nu\), start on the surface at half of the flux of the same tokamak, \(q=2.9\). After the pitch
