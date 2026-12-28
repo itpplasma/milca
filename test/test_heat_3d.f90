@@ -58,6 +58,7 @@ end module heat_3d_case
 program test_heat_3d
     use heat_3d_case
     use milca_heat_3d
+    use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_species, only: qe => elementary_charge_si
     implicit none
@@ -76,6 +77,8 @@ program test_heat_3d
         call pollution()
     case ('island')
         call island()
+    case ('radius')
+        call radius()
     case default
         error stop 'unknown check'
     end select
@@ -102,12 +105,12 @@ contains
     end subroutine linear_model
 
     ! Limiter tokamak in keV and 1e19 m^-3 with all terms.
-    subroutine limiter(m, model, state)
+    subroutine limiter(m, model, state, field, wall)
         type(fa_mesh_t), intent(out) :: m
         type(heat_model_t), intent(out) :: model
         type(heat_state_t), intent(out) :: state
-        type(circular_field_t) :: field
-        type(edge_mesh_t) :: wall
+        type(circular_field_t), intent(out) :: field
+        type(edge_mesh_t), intent(out) :: wall
         type(fa_grid_t) :: grid
         integer :: i, st
         field%r0 = 1.65_dp; field%f = 4; field%q2 = 8; field%q0 = 1.2_dp
@@ -136,12 +139,14 @@ contains
     ! Every watt that enters leaves through the targets or the side wall. The
     ! volume and the cross sections are those of the torus.
     subroutine conservation()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
         type(fa_mesh_t) :: m
         type(heat_model_t) :: model
         type(heat_state_t) :: state
         real(dp) :: total
         integer :: st, l
-        call limiter(m, model, state)
+        call limiter(m, model, state, field, wall)
         call require(abs(sum(m%vol)/(2*pi*1.65_dp*0.9_dp) - 1) < 1e-12_dp, 'volume')
         do l = 1, m%nlegs
             if (m%tri(l) > 0) cycle
@@ -160,8 +165,66 @@ contains
             - state%side(1)) < 1e-9_dp*total, 'electron balance')
     end subroutine conservation
 
+    ! Circular surfaces that touch the wall at r = 0.45 m: rho = r/0.45, the conductance
+    ! between two radii is 2 pi^2 R0 (r2^2 - r1^2)/(rho2 - rho1)^2/0.45^2, and the full and
+    ! the reduced balance give the temperature of a cylinder.
+    subroutine radius()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m, r
+        type(heat_model_t) :: model, one
+        type(heat_state_t) :: state, line
+        type(fa_label_t) :: label
+        integer, parameter :: n = 16
+        real(dp) :: knots(n), f(n), exact(n - 1), minor, worst, drop(2)
+        integer :: i, st, s
+        logical :: ok
+        call limiter(m, model, state, field, wall)
+        model%ln_n = log(5e19_dp); model%chi = 1; model%decay = 0; model%heat = model%heat/10
+        call label_build(label, m, field, wall, 1.0_dp, 1e7_dp, 3e4_dp, 0.05_dp, 200.0_dp, ok)
+        call require(ok, 'radius')
+        worst = 0
+        do i = 1, m%n
+            minor = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            ! The node nearest to the axis has rho = 0 wherever it lies in its cell.
+            if (minor > 0.08_dp .and. minor < 0.4_dp) worst = max(worst, &
+                abs(label%rho(i) - minor/0.45_dp))
+        end do
+        print '(a, 2f8.4)', 'largest error of rho, V_a/exact', worst, &
+            label%volume/(2*pi**2*field%r0*0.45_dp**2)
+        call require(worst < 0.03_dp, 'rho')
+        knots = [(1.2_dp*(i - 1)/(n - 1), i=1, n)]
+        call radial_mesh(r, m, label, knots)
+        exact = 2*pi**2*field%r0*(knots(2:)**2 - knots(:n - 1)**2)/(knots(2) - knots(1))**2
+        print '(a, 15f7.3)', 'conductance/exact', 2*r%c(1, 1::2)/exact
+        call require(maxval(abs(2*r%c(1, 5:23:2)/exact(3:12) - 1)) < 0.05_dp, 'conductance')
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'solution')
+        one = model
+        deallocate (one%ln_n, one%chi, one%heat)
+        allocate (one%ln_n(n), source=log(5e19_dp))
+        allocate (one%chi(2, n), source=1.0_dp)
+        allocate (one%heat(2, n)); allocate (line%y(2, n), source=log(100.0_dp))
+        do s = 1, 2
+            call shell_mean(label%rho, m%vol, model%heat(s, :)/m%vol, knots, f)
+            one%heat(s, :) = f*r%vol
+        end do
+        call require(abs(sum(one%heat)/sum(model%heat) - 1) < 1e-12_dp, 'heat')
+        call heat_solve(r, one, line, st)
+        call require(st == HEAT_OK, 'reduced solution')
+        ! Te + Ti between the axis and r = 0.36 m: S/(n chi) sigma^2/4 Ein(r^2/sigma^2) for
+        ! the source S exp(-r^2/sigma^2) in a cylinder, Ein(3.24) = 1.7627.
+        call shell_mean(label%rho, m%vol, sum(exp(state%y), 1), knots, f)
+        drop = [f(1) - f(11), sum(exp(line%y(:, 1)) - exp(line%y(:, 11)))]/ &
+            (3e5_dp/(5e19_dp*qe)*0.01_dp*1.7627_dp)
+        print '(a, 2f8.4)', 'temperature drop/exact, full and reduced', drop
+        call require(maxval(abs(drop - 1)) < 0.05_dp, 'temperature drop')
+    end subroutine radius
+
     ! The Jacobian and the response in chi against differences.
     subroutine derivative()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
         type(fa_mesh_t) :: m
         type(heat_model_t) :: model, moved
         type(heat_state_t) :: state, up, down
@@ -169,7 +232,7 @@ contains
         real(dp), parameter :: h = 1e-4_dp, g = 1e-6_dp
         integer :: st, i, s
         logical :: ok
-        call limiter(m, model, state)
+        call limiter(m, model, state, field, wall)
         allocate (v(2, m%n), rp(2*m%n), rm(2*m%n), jv(2*m%n), dy(2, m%n, 2))
         do i = 1, m%n
             state%y(:, i) = log(200.0_dp) + [sin(7.0_dp*i), cos(5.0_dp*i)]*0.1_dp

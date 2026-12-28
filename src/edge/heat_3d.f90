@@ -6,15 +6,13 @@
 module milca_heat_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, csc_matvec, &
-        fortsparse_status_t
-    use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK
+    use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, fortsparse_status_t
     use milca_edge_background_leaves, only: spitzer_kappa0
     use milca_species, only: qe => elementary_charge_si, m_e => electron_mass_si, coulomb_si
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, sheath_heat, &
         ion_electron_exchange
     use milca_field_aligned_mesh, only: fa_mesh_t
-    use milca_field_aligned_solver, only: fa_factor_t, factor_build, factor_apply
+    use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     implicit none
     private
     public :: heat_model_t, heat_state_t, heat_coulomb, heat_solve, heat_residual, &
@@ -53,18 +51,6 @@ module milca_heat_3d
         real(dp) :: change = huge(1.0_dp), seconds = 0
     end type
 
-    type, extends(real_linear_operator_t) :: jacobian_t
-        type(csc_t) :: a
-    contains
-        procedure :: apply => jacobian_apply
-    end type
-
-    type, extends(real_linear_operator_t) :: inverse_t
-        type(fa_factor_t) :: factor
-        logical :: ready = .false.
-    contains
-        procedure :: apply => inverse_apply
-    end type
 contains
 
     !> Classical coefficients of a hydrogen plasma, Braginskii: 3.2 n T tau_e/m_e
@@ -189,9 +175,12 @@ contains
                     yf(l) = yf(l) + m%weight(k)*y(s, m%node(k))
                     lf(l) = lf(l) + m%weight(k)*model%ln_n(m%node(k))
                 end do
+                ! The hot side limits the flux. With a mean the flux would grow with the
+                ! temperature of the cold side.
                 call parallel_heat(model%ln_n(a), lf(l), y(s, a), yf(l), model%kap0(s), &
                     model%power(s), qe, model%mass(s), model%limit(s), model%length, &
-                    m%length(l), m%area(l), 0.5_dp, f(l), h(1), h(2), fa(l), fb(l))
+                    m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > yf(l)), f(l), &
+                    h(1), h(2), fa(l), fb(l))
             end do
             do l = 1, m%nlegs
                 if (m%tri(l) > 0) cycle
@@ -341,12 +330,12 @@ contains
         real(dp), intent(in), optional :: tolerance
         integer, intent(in), optional :: max_iterations
         logical, intent(in), optional :: verbose
-        type(jacobian_t) :: jac
-        type(inverse_t) :: inverse
-        real(dp), allocatable :: r(:), d(:)
-        real(dp) :: tol
+        type(csc_t) :: jac
+        type(fa_solver_t) :: solver
+        real(dp), allocatable :: r(:), d(:), store(:)
+        real(dp) :: tol, step
         integer(8) :: c0, c1, rate
-        integer :: it, limit
+        integer :: it, limit, s, j, k
         logical :: ok
         status = HEAT_BAD_INPUT
         tol = 1e-9_dp; limit = 60
@@ -356,25 +345,54 @@ contains
             allocated(model%heat) .and. allocated(state%y))) return
         if (any(model%chi < 0) .or. any(model%kap0 < 0) .or. model%length <= 0) return
         call system_clock(c0, rate)
-        allocate (r(2*m%n), d(2*m%n))
+        allocate (r(2*m%n), d(2*m%n), store(2*m%n))
+        step = 1e30_dp
+        solver%common = model%tau0 > 0
         if (allocated(state%wall)) deallocate (state%wall)
         allocate (state%wall(2, m%nlegs))
         state%factors = 0; state%krylov = 0
         do it = 1, limit
-            call heat_residual(m, model, state%y, r, ok, jac=jac%a)
+            call heat_residual(m, model, state%y, r, ok, jac=jac)
             if (.not. ok) exit
+            ! Heat capacity over a time step. Newton tries the steady state at once. If that
+            ! is far, the plasma evolves with a step that grows without bound.
+            do s = 1, 2
+                store((s - 1)*m%n + 1:s*m%n) = 1.5_dp*qe*m%vol*exp(model%ln_n + state%y(s, :))
+            end do
+            if (allocated(model%fixed)) then
+                where ([model%fixed, model%fixed]) store = 0
+            end if
+            do j = 1, jac%ncol
+                do k = jac%col_ptr(j), jac%col_ptr(j + 1) - 1
+                    if (jac%row_idx(k) == j) jac%val(k) = jac%val(k) + store(j)/step
+                end do
+            end do
             status = HEAT_FACTOR
-            call newton_step(m, jac, inverse, -r, d, state, ok)
+            call solver_solve(solver, m, jac, -r, d, ok)
             if (.not. ok) return
+            state%krylov = solver%steps; state%factors = solver%factors
             state%change = maxval(abs(d))
             state%iterations = it
             if (.not. ieee_is_finite(state%change)) exit
             if (present(verbose)) then
-                if (verbose) print '(a, i4, 2es12.3, 2i5)', ' newton', it, state%change, &
-                    norm2(r), state%krylov, state%factors
+                if (verbose) print '(a, i4, 3es12.3, 2i5)', ' newton', it, state%change, &
+                    norm2(r), step, state%krylov, state%factors
             end if
-            state%y = state%y + reshape(d, [2, m%n], order=[2, 1])*min(1.0_dp, 1/state%change)
-            if (state%change < tol) exit
+            if (it == 1 .and. state%change > 2) then
+                step = 1e-3_dp
+                cycle
+            end if
+            ! Conduction is linear in T^(7/2), its loss exponential in ln T. Heating follows
+            ! the first, cooling the second, and neither overshoots.
+            where (d > 0)
+                d = log(1 + 3.5_dp*d)/3.5_dp
+            elsewhere
+                d = max(d, -1.0_dp)
+            end where
+            state%y = state%y + reshape(d, [2, m%n], order=[2, 1])
+            if (state%change < tol .and. step > 1e3_dp) exit
+            if (state%change > 2) step = min(step, 1e-2_dp)
+            step = min(max(step*min(1/state%change, 30.0_dp), 1e-4_dp), 1e30_dp)
         end do
         status = HEAT_NO_CONVERGENCE
         call system_clock(c1)
@@ -388,88 +406,6 @@ contains
         status = HEAT_OK
     end subroutine heat_solve
 
-    !> Solve jac d = b. The factors of an earlier matrix serve as long as they converge
-    !> within a few iterations.
-    subroutine newton_step(m, jac, inverse, b, d, state, ok)
-        type(fa_mesh_t), intent(in) :: m
-        type(jacobian_t), intent(inout) :: jac
-        type(inverse_t), intent(inout) :: inverse
-        real(dp), intent(in) :: b(:)
-        real(dp), intent(out) :: d(:)
-        type(heat_state_t), intent(inout) :: state
-        logical, intent(out) :: ok
-        real(dp), parameter :: tolerance = 1e-7_dp
-        integer, parameter :: reuse = 15, most = 100
-        real(dp) :: residual, scale, c(size(b))
-        integer :: info, its, s, attempt
-        ok = .true.
-        d = 0
-        call eliminate(jac%a, b, c)
-        scale = norm2(c)
-        if (.not. scale > 0) return
-        do attempt = merge(1, 2, inverse%ready), 2
-            if (.not. inverse%ready) then
-                call factor_build(inverse%factor, m, jac%a, ok)
-                if (.not. ok) return
-                state%factors = state%factors + 1
-            end if
-            its = merge(reuse, most, inverse%ready)
-            inverse%ready = .true.
-            call real_fgmres(jac, inverse, c/scale, d, tolerance, its, min(its, 60), info, s, &
-                residual)
-            state%krylov = state%krylov + s
-            ! Rounding of the stiff parallel terms bounds the reduction of a residual that
-            ! is already small. Newton repeats an inexact step.
-            ok = info == KRYLOV_OK .or. (attempt == 2 .and. residual < 1e-2_dp)
-            if (ok) d = scale*d
-            if (ok) return
-            d = 0
-            inverse%ready = .false.
-        end do
-    end subroutine newton_step
-
-    !> An unknown whose row holds the diagonal only is known. Its column moves to the
-    !> right-hand side.
-    subroutine eliminate(a, b, c)
-        type(csc_t), intent(inout) :: a
-        real(dp), intent(in) :: b(:)
-        real(dp), intent(out) :: c(:)
-        real(dp) :: diagonal(size(b)), known(size(b))
-        logical :: alone(size(b))
-        integer :: j, k
-        alone = .true.
-        do j = 1, a%ncol
-            do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
-                if (a%row_idx(k) == j) diagonal(j) = a%val(k)
-                if (a%row_idx(k) /= j .and. abs(a%val(k)) > 0) alone(a%row_idx(k)) = .false.
-            end do
-        end do
-        known = 0
-        where (alone) known = b/diagonal
-        c = b - csc_matvec(a, known)
-        where (alone) c = b
-        do j = 1, a%ncol
-            if (.not. alone(j)) cycle
-            do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
-                if (a%row_idx(k) /= j) a%val(k) = 0
-            end do
-        end do
-    end subroutine eliminate
-
-    subroutine jacobian_apply(self, input, output)
-        class(jacobian_t), intent(inout) :: self
-        real(dp), intent(in) :: input(:)
-        real(dp), intent(out) :: output(:)
-        output = csc_matvec(self%a, input)
-    end subroutine jacobian_apply
-
-    subroutine inverse_apply(self, input, output)
-        class(inverse_t), intent(inout) :: self
-        real(dp), intent(in) :: input(:)
-        real(dp), intent(out) :: output(:)
-        call factor_apply(self%factor, input, output)
-    end subroutine inverse_apply
-
     !> Derivative of the solution in ln chi_e and ln chi_i, dy(species, node, 1:2).
     subroutine heat_response(m, model, state, dy, status)
         type(fa_mesh_t), intent(in) :: m
@@ -477,16 +413,17 @@ contains
         type(heat_state_t), intent(inout) :: state
         real(dp), intent(out) :: dy(:, :, :)
         integer, intent(out) :: status
-        type(jacobian_t) :: jac
-        type(inverse_t) :: inverse
+        type(csc_t) :: jac
+        type(fa_solver_t) :: solver
         real(dp) :: r(2*m%n), d(2*m%n, 2), x(2*m%n)
         integer :: s
         logical :: ok
         status = HEAT_FACTOR
-        call heat_residual(m, model, state%y, r, ok, jac=jac%a, d_chi=d)
+        solver%common = model%tau0 > 0
+        call heat_residual(m, model, state%y, r, ok, jac=jac, d_chi=d)
         if (.not. ok) return
         do s = 1, 2
-            call newton_step(m, jac, inverse, -d(:, s), x, state, ok)
+            call solver_solve(solver, m, jac, -d(:, s), x, ok)
             if (.not. ok) return
             dy(:, :, s) = reshape(x, [2, m%n], order=[2, 1])
         end do

@@ -8,12 +8,13 @@
 !> out are local, so the factors serve as the preconditioner of a few Krylov steps.
 module milca_field_aligned_solver
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortsparse, only: csc_t, sparse_solver_t, sparse_factor, sparse_solve, sparse_free, &
-        fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
+    use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK
+    use fortsparse, only: csc_t, csc_from_triplet, csc_matvec, sparse_solver_t, sparse_factor, &
+        sparse_solve, sparse_free, fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
     use milca_field_aligned_mesh, only: fa_mesh_t
     implicit none
     private
-    public :: fa_factor_t, factor_build, factor_apply, factor_free
+    public :: fa_solver_t, solver_solve
 
     interface
         subroutine dgetrf(m, n, a, lda, ipiv, info)
@@ -39,23 +40,132 @@ module milca_field_aligned_solver
         end subroutine dgemm
     end interface
 
-    !> Plane k of the ring: factors d of its reduced block, the solutions right and
+    !> Plane k of the ring: inverse d of its reduced block, the solutions right and
     !> last for the couplings to plane k + 1 and to the last plane, and the reduced
     !> coupling border of the last plane to k.
     type :: block_t
         real(dp), allocatable :: d(:, :), right(:, :), last(:, :), border(:, :)
-        integer, allocatable :: pivot(:)
     end type
 
     type :: fa_factor_t
         integer :: n = 0, fields = 0
         integer, allocatable :: before(:)
         type(sparse_solver_t) :: whole
+        real(dp), allocatable :: scale(:)
         type(block_t), allocatable :: ring(:, :)     !< (plane, field)
         !> Coupling of plane k to plane k - 1 inside the ring.
         type(csc_t), allocatable :: left(:, :)
+        !> The matrix, if the fields share a further ring for their common part.
+        type(csc_t) :: a
+        logical :: common = .false.
+    end type
+
+    type, extends(real_linear_operator_t) :: matrix_t
+        type(csc_t) :: a
+    contains
+        procedure :: apply => matrix_apply
+    end type
+
+    !> Krylov solver whose preconditioner is the factorisation of an earlier matrix.
+    type, extends(real_linear_operator_t) :: fa_solver_t
+        type(fa_factor_t) :: factor
+        logical :: ready = .false.
+        !> A strong local exchange drives the fields to a common value, which is then
+        !> corrected with the sum of their equations.
+        logical :: common = .false.
+        integer :: factors = 0, steps = 0
+    contains
+        procedure :: apply => solver_apply
     end type
 contains
+
+    !> Solve a x = b. The factors of an earlier matrix serve as long as they converge
+    !> within a few iterations.
+    subroutine solver_solve(s, m, a, b, x, ok)
+        type(fa_solver_t), intent(inout) :: s
+        type(fa_mesh_t), intent(in) :: m
+        type(csc_t), intent(in) :: a
+        real(dp), intent(in) :: b(:)
+        real(dp), intent(out) :: x(:)
+        logical, intent(out) :: ok
+        real(dp), parameter :: tolerance = 1e-7_dp
+        integer, parameter :: most = 200
+        type(matrix_t) :: op
+        real(dp) :: residual, scale, c(size(b))
+        integer :: info, its, steps, attempt, reuse
+        ok = .true.
+        x = 0
+        ! Dense factors cost as much as about a hundred solutions with them.
+        reuse = merge(15, 60, m%stored == 1)
+        op%a = a
+        call eliminate(op%a, b, c)
+        scale = norm2(c)
+        ok = scale <= huge(scale)
+        if (.not. scale > 0) return
+        do attempt = merge(1, 2, s%ready), 2
+            if (.not. s%ready) then
+                s%factor%common = s%common
+                call factor_build(s%factor, m, op%a, ok)
+                if (.not. ok) return
+                s%factors = s%factors + 1
+            end if
+            its = merge(reuse, most, s%ready)
+            s%ready = .true.
+            call real_fgmres(op, s, c/scale, x, tolerance, its, min(its, 60), info, steps, &
+                residual)
+            s%steps = s%steps + steps
+            ! Rounding of the stiff parallel terms bounds the reduction of a residual that
+            ! is already small. Newton repeats an inexact step.
+            ok = info == KRYLOV_OK .or. (attempt == 2 .and. residual < 1e-2_dp)
+            if (ok) x = scale*x
+            if (ok) return
+            x = 0
+            s%ready = .false.
+        end do
+    end subroutine solver_solve
+
+    !> An unknown whose row holds the diagonal only is known. Its column moves to the
+    !> right-hand side.
+    subroutine eliminate(a, b, c)
+        type(csc_t), intent(inout) :: a
+        real(dp), intent(in) :: b(:)
+        real(dp), intent(out) :: c(:)
+        real(dp) :: diagonal(size(b)), known(size(b))
+        logical :: alone(size(b))
+        integer :: j, k
+        alone = .true.
+        do j = 1, a%ncol
+            do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
+                if (a%row_idx(k) == j) diagonal(j) = a%val(k)
+                if (a%row_idx(k) /= j .and. abs(a%val(k)) > 0) alone(a%row_idx(k)) = .false.
+            end do
+        end do
+        known = 0
+        where (alone) known = b/diagonal
+        c = b - csc_matvec(a, known)
+        where (alone) c = b
+        do j = 1, a%ncol
+            if (.not. alone(j)) cycle
+            do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
+                if (a%row_idx(k) /= j) a%val(k) = 0
+            end do
+        end do
+    end subroutine eliminate
+
+    subroutine matrix_apply(self, input, output)
+        class(matrix_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        output = csc_matvec(self%a, input)
+    end subroutine matrix_apply
+
+    subroutine solver_apply(self, input, output)
+        class(fa_solver_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        call factor_apply(self%factor, input, output)
+    end subroutine solver_apply
+
     !> The unknowns of a are those of field 1 on all nodes, then of field 2 and so on.
     subroutine factor_build(c, m, a, ok)
         type(fa_factor_t), intent(inout) :: c
@@ -63,65 +173,112 @@ contains
         type(csc_t), intent(in) :: a
         logical, intent(out) :: ok
         type(fortsparse_status_t) :: st
-        integer :: f
+        type(csc_t) :: b
+        integer :: f, j, k, rings
         call factor_free(c)
         c%n = m%n; c%fields = a%nrow/m%n
         c%before = pack(m%before, [.true., m%before(2:) > m%before(:m%stored)])
         if (size(c%before) == 2) then
+            ! Density and temperature vary by decades. Without scaling the supernodal
+            ! elimination rejects its pivots and falls back to the serial one.
+            allocate (c%scale(a%nrow), source=0.0_dp)
+            do j = 1, a%ncol
+                do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
+                    if (a%row_idx(k) == j) c%scale(j) = abs(a%val(k))
+                end do
+            end do
+            ok = all(c%scale > 0)
+            if (.not. ok) return
+            c%scale = 1/sqrt(c%scale)
+            b = a
+            do j = 1, a%ncol
+                do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
+                    b%val(k) = a%val(k)*c%scale(j)*c%scale(a%row_idx(k))
+                end do
+            end do
             c%whole%options%lu_method = FORTSPARSE_LU_SUPERNODAL
-            call sparse_factor(c%whole, a, st)
+            call sparse_factor(c%whole, b, st)
             ok = status_ok(st)
             return
         end if
-        allocate (c%ring(size(c%before) - 1, c%fields), c%left(size(c%before) - 1, c%fields))
+        c%a = a
+        rings = c%fields + merge(1, 0, c%common)
+        allocate (c%ring(size(c%before) - 1, rings), c%left(size(c%before) - 1, rings))
         do f = 1, c%fields
-            call ring_build(c, a, f, ok)
+            call ring_build(c, a, f, (f - 1)*c%n, ok)
             if (.not. ok) return
         end do
+        if (.not. c%common) return
+        call csc_from_triplet(c%n, c%n, 1 + mod(a%row_idx - 1, c%n), [((1 + mod(j - 1, c%n), &
+            k=a%col_ptr(j), a%col_ptr(j + 1) - 1), j=1, a%ncol)], a%val, b, st)
+        call ring_build(c, b, rings, 0, ok)
     end subroutine factor_build
 
-    subroutine ring_build(c, a, f, ok)
+    subroutine ring_build(c, a, f, o, ok)
         type(fa_factor_t), intent(inout) :: c
         type(csc_t), intent(in) :: a
-        integer, intent(in) :: f
+        integer, intent(in) :: f, o
         logical, intent(out) :: ok
         real(dp), allocatable :: s(:, :), next(:, :)
         integer :: k, np, n, nl, info
         np = size(c%before) - 1
         nl = c%before(np + 1) - c%before(np)
         ok = .false.
-        call dense(c, a, f, np, np, s)
+        call dense(c, a, o, np, np, s)
         do k = 1, np - 1
             n = c%before(k + 1) - c%before(k)
             associate (r => c%ring(k, f))
-                call dense(c, a, f, k, k, r%d)
-                call dense(c, a, f, k, np, r%last)
+                call dense(c, a, o, k, k, r%d)
+                call dense(c, a, o, k, np, r%last)
                 if (k == 1) then
-                    call dense(c, a, f, np, 1, r%border)
+                    call dense(c, a, o, np, 1, r%border)
                 else
-                    call sparse(c, a, f, k, k - 1, c%left(k, f))
+                    call sparse(c, a, o, k, k - 1, c%left(k, f))
                     call subtract(c%left(k, f), c%ring(k - 1, f)%right, r%d)
                     call subtract(c%left(k, f), c%ring(k - 1, f)%last, r%last)
                 end if
-                allocate (r%pivot(n))
-                call dgetrf(n, n, r%d, n, r%pivot, info)
+                call invert(r%d, info)
                 if (info /= 0) return
-                call dgetrs('N', n, nl, r%d, n, r%pivot, r%last, n, info)
+                r%last = times_dense(r%d, r%last)
                 call dgemm('N', 'N', nl, nl, n, -1.0_dp, r%border, nl, r%last, n, 1.0_dp, s, nl)
                 if (k == np - 1) exit
-                call dense(c, a, f, k, k + 1, r%right)
-                call dgetrs('N', n, size(r%right, 2), r%d, n, r%pivot, r%right, n, info)
-                call dense(c, a, f, np, k + 1, next)
+                call dense(c, a, o, k, k + 1, r%right)
+                r%right = times_dense(r%d, r%right)
+                call dense(c, a, o, np, k + 1, next)
                 call dgemm('N', 'N', nl, size(next, 2), n, -1.0_dp, r%border, nl, r%right, n, &
                     1.0_dp, next, nl)
                 call move_alloc(next, c%ring(k + 1, f)%border)
             end associate
         end do
         call move_alloc(s, c%ring(np, f)%d)
-        allocate (c%ring(np, f)%pivot(nl))
-        call dgetrf(nl, nl, c%ring(np, f)%d, nl, c%ring(np, f)%pivot, info)
+        call invert(c%ring(np, f)%d, info)
         ok = info == 0
     end subroutine ring_build
+
+    !> The inverse serves many right-hand sides with one product each.
+    subroutine invert(a, info)
+        real(dp), allocatable, intent(inout) :: a(:, :)
+        integer, intent(out) :: info
+        real(dp), allocatable :: b(:, :)
+        integer :: pivot(size(a, 1)), n, i
+        n = size(a, 1)
+        call dgetrf(n, n, a, n, pivot, info)
+        if (info /= 0) return
+        allocate (b(n, n), source=0.0_dp)
+        do i = 1, n
+            b(i, i) = 1
+        end do
+        call dgetrs('N', n, n, a, n, pivot, b, n, info)
+        call move_alloc(b, a)
+    end subroutine invert
+
+    function times_dense(a, b) result(c)
+        real(dp), intent(in) :: a(:, :), b(:, :)
+        real(dp), allocatable :: c(:, :)
+        allocate (c(size(a, 1), size(b, 2)))
+        call dgemm('N', 'N', size(a, 1), size(b, 2), size(b, 1), 1.0_dp, a, size(a, 1), b, &
+            size(b, 1), 0.0_dp, c, size(a, 1))
+    end function times_dense
 
     !> x = approximate solution of a x = r, exact without coupling of the fields.
     subroutine factor_apply(c, r, x)
@@ -129,48 +286,82 @@ contains
         real(dp), intent(in) :: r(:)
         real(dp), intent(out) :: x(:)
         type(fortsparse_status_t) :: st
-        integer :: f, k, np, n, o, info, lo
+        real(dp) :: rest(size(r)), common(c%n)
+        integer :: f
         if (.not. allocated(c%ring)) then
-            call sparse_solve(c%whole, r, x, st)
+            call sparse_solve(c%whole, r*c%scale, x, st)
+            x = x*c%scale
             return
         end if
         x = r
-        np = size(c%before) - 1
-        !$omp parallel do private(o, k, n, lo, info)
+        call fields()
+        if (.not. c%common) return
+        rest = r - csc_matvec(c%a, x)
+        common = sum(reshape(rest, [c%n, c%fields]), 2)
+        call ring_apply(c, c%fields + 1, common)
         do f = 1, c%fields
-            o = (f - 1)*c%n
-            associate (b => c%before, y => x(o + 1:o + c%n))
-                do k = 1, np
-                    n = b(k + 1) - b(k); lo = b(k)
-                    if (k > 1 .and. k < np) call times(c%left(k, f), y(b(k - 1) + 1:b(k)), &
-                        y(lo + 1:lo + n))
-                    call dgetrs('N', n, 1, c%ring(k, f)%d, n, c%ring(k, f)%pivot, y(lo + 1), n, &
-                        info)
-                    if (k < np) y(b(np) + 1:) = y(b(np) + 1:) &
-                        - matmul(c%ring(k, f)%border, y(lo + 1:lo + n))
-                end do
-                do k = np - 1, 1, -1
-                    n = b(k + 1) - b(k); lo = b(k)
-                    y(lo + 1:lo + n) = y(lo + 1:lo + n) - matmul(c%ring(k, f)%last, y(b(np) + 1:))
-                    if (k < np - 1) y(lo + 1:lo + n) = y(lo + 1:lo + n) &
-                        - matmul(c%ring(k, f)%right, y(b(k + 1) + 1:b(k + 2)))
-                end do
-            end associate
+            x((f - 1)*c%n + 1:f*c%n) = x((f - 1)*c%n + 1:f*c%n) + common
         end do
+    contains
+        subroutine fields()
+            integer :: g
+            do g = 1, c%fields
+                call ring_apply(c, g, x((g - 1)*c%n + 1:g*c%n))
+            end do
+        end subroutine fields
     end subroutine factor_apply
 
-    !> Block of plane i to plane j of field f.
-    subroutine dense(c, a, f, i, j, b)
+    subroutine ring_apply(c, f, y)
+        type(fa_factor_t), intent(in) :: c
+        integer, intent(in) :: f
+        real(dp), intent(inout) :: y(c%n)
+        integer :: k, np, n, lo
+        np = size(c%before) - 1
+        associate (b => c%before)
+            do k = 1, np
+                n = b(k + 1) - b(k); lo = b(k)
+                if (k > 1 .and. k < np) call times(c%left(k, f), y(b(k - 1) + 1:b(k)), &
+                    y(lo + 1:lo + n))
+                y(lo + 1:lo + n) = product_of(c%ring(k, f)%d, y(lo + 1:lo + n))
+                if (k < np) y(b(np) + 1:) = y(b(np) + 1:) &
+                    - product_of(c%ring(k, f)%border, y(lo + 1:lo + n))
+            end do
+            do k = np - 1, 1, -1
+                n = b(k + 1) - b(k); lo = b(k)
+                y(lo + 1:lo + n) = y(lo + 1:lo + n) - product_of(c%ring(k, f)%last, y(b(np) + 1:))
+                if (k < np - 1) y(lo + 1:lo + n) = y(lo + 1:lo + n) &
+                    - product_of(c%ring(k, f)%right, y(b(k + 1) + 1:b(k + 2)))
+            end do
+        end associate
+    end subroutine ring_apply
+
+    function product_of(a, x) result(y)
+        real(dp), intent(in) :: a(:, :), x(:)
+        real(dp) :: y(size(a, 1))
+        integer, parameter :: rows = 256
+        integer :: i, i2, j
+        !$omp parallel do private(i2, j)
+        do i = 1, size(y), rows
+            i2 = min(i + rows - 1, size(y))
+            y(i:i2) = 0
+            do j = 1, size(x)
+                y(i:i2) = y(i:i2) + a(i:i2, j)*x(j)
+            end do
+        end do
+    end function product_of
+
+    !> Block of plane i to plane j of the field whose unknowns start after o.
+    subroutine dense(c, a, o, i, j, b)
         type(fa_factor_t), intent(in) :: c
         type(csc_t), intent(in) :: a
-        integer, intent(in) :: f, i, j
+        integer, intent(in) :: o, i, j
         real(dp), allocatable, intent(out) :: b(:, :)
         integer :: q, k, r, lo
-        lo = c%before(i) + (f - 1)*c%n
+        lo = c%before(i) + o
         allocate (b(c%before(i + 1) - c%before(i), c%before(j + 1) - c%before(j)))
         b = 0
         do q = 1, size(b, 2)
-            r = c%before(j) + (f - 1)*c%n + q
+            r = c%before(j) + o + q
             do k = a%col_ptr(r), a%col_ptr(r + 1) - 1
                 if (a%row_idx(k) <= lo .or. a%row_idx(k) > lo + size(b, 1)) cycle
                 b(a%row_idx(k) - lo, q) = a%val(k)
@@ -178,20 +369,20 @@ contains
         end do
     end subroutine dense
 
-    subroutine sparse(c, a, f, i, j, b)
+    subroutine sparse(c, a, o, i, j, b)
         type(fa_factor_t), intent(in) :: c
         type(csc_t), intent(in) :: a
-        integer, intent(in) :: f, i, j
+        integer, intent(in) :: o, i, j
         type(csc_t), intent(out) :: b
         integer :: q, k, r, lo, e, pass
-        lo = c%before(i) + (f - 1)*c%n
+        lo = c%before(i) + o
         b%nrow = c%before(i + 1) - c%before(i); b%ncol = c%before(j + 1) - c%before(j)
         allocate (b%col_ptr(b%ncol + 1))
         do pass = 1, 2
             e = 0
             do q = 1, b%ncol
                 b%col_ptr(q) = e + 1
-                r = c%before(j) + (f - 1)*c%n + q
+                r = c%before(j) + o + q
                 do k = a%col_ptr(r), a%col_ptr(r + 1) - 1
                     if (a%row_idx(k) <= lo .or. a%row_idx(k) > lo + b%nrow) cycle
                     e = e + 1
@@ -232,6 +423,7 @@ contains
     subroutine factor_free(c)
         type(fa_factor_t), intent(inout) :: c
         call sparse_free(c%whole)
+        if (allocated(c%scale)) deallocate (c%scale)
         if (allocated(c%ring)) deallocate (c%ring, c%left)
     end subroutine factor_free
 end module milca_field_aligned_solver
