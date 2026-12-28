@@ -12,7 +12,8 @@
 !!     n [m^-3]  T [J]  dn/ds  dT/ds  kappa [1/m] (NEO-2 collisionality)
 !!   optional: n_phi, then per harmonic: m  n  Phi_c  Phi_s [V], with
 !!     Phi_1 = sum Phi_c cos(m theta - n N_p phi_B) + Phi_s sin(...),
-!!     n without the field period N_p as in the .bc file.
+!!     n without the field period N_p as in the .bc file. For a file with the
+!!     phase m theta + n N_p phi_B the phase of Phi_1 is that one, too.
 !! n_theta and n_zeta are odd; zeta spans one field period. Omega_tE is
 !! dPhi_0/dpsi_pol (NEO-2), so dPhi_0/dpsi = iota Omega_tE with psi the
 !! toroidal flux over 2 pi. collisions: 1 pitch-angle scattering, 3 full
@@ -193,7 +194,10 @@ contains
         with_phi = size(inp%phi) > 0
         allocate (r%d(nsp, nsp, 3, 3), u(n, nsp, nsp, 3), r%flow(nsp), r%j_bs(n))
         if (with_phi) then
-            phi1 = potential(inp%phi, inp%n_theta, inp%n_zeta, surf%nper)
+            ! |B| is on the right-handed angles, where the reader turned the
+            ! file's n (chart) and its convention (switched).
+            phi1 = potential(inp%phi, inp%n_theta, inp%n_zeta, surf%nper, &
+                nint(eq%chart)*merge(-1, 1, eq%switched))
             allocate (r%d_phi(nsp, nsp, 3, 3), u_phi(n, nsp, nsp, 3), r%flow_phi(nsp), &
                 r%j_phi(n))
             call surface_transport(b, surf%nper, r%q, r%i_over_g, r%kappa, sp, lnl, grid, &
@@ -251,9 +255,9 @@ contains
         r%status = DKS_OK
     end subroutine one_surface
 
-    function potential(h, n_theta, n_zeta, nper) result(phi)
+    function potential(h, n_theta, n_zeta, nper, n_sign) result(phi)
         type(dk_surface_harmonic_t), intent(in) :: h(:)
-        integer, intent(in) :: n_theta, n_zeta, nper
+        integer, intent(in) :: n_theta, n_zeta, nper, n_sign
         real(dp) :: phi(n_theta, n_zeta), a, th, ph
         integer :: i, j, k
         phi = 0
@@ -262,7 +266,7 @@ contains
             do i = 1, n_theta
                 th = twopi*(i - 1)/n_theta
                 do k = 1, size(h)
-                    a = h(k)%m*th - h(k)%n*nper*ph
+                    a = h(k)%m*th - n_sign*h(k)%n*nper*ph
                     phi(i, j) = phi(i, j) + h(k)%c*cos(a) + h(k)%s*sin(a)
                 end do
             end do

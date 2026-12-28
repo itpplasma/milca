@@ -76,8 +76,8 @@ kinetic over fluid is taken outside of 5 m from the walls and 8 m from the middl
 | 0.46 | 166 eV | 0.57 to 0.63 | 0.86 to 1.25 | 4.6 |
 | 5.3 | 395 eV | 0.36 to 0.41 | 0.82 to 1.38 | 4.1 |
 
-- \(L_c=0.3\) of the length between the walls keeps the electron heat flux of the fluid within 40 %. With 12 m, near the default of 10 m,
-  the kinetic flux is 1.1 to 2.2 times that of the fluid at \(\lambda/L\ge0.06\).
+- \(L_c=0.3\) of the length between the walls keeps the electron heat flux of the fluid within 40 %. The [fluid transport](transport-3d.md)
+  uses it on every open line. With a fixed length of 12 m the kinetic flux is 1.1 to 2.2 times that of the fluid at \(\lambda/L\ge0.06\).
 - \(q/(nT\sqrt{T/m})\) reaches 0.1, so that these cases do not test the limit \(\alpha_e=0.2\).
 - The sheath takes 4.1 to 5.5 \(T_e\) per electron, against \(\gamma_e=4.5\) of the fluid.
 
