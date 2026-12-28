@@ -265,8 +265,8 @@ Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 | \(T_e\) on the axis | 5430 eV | 5443 eV | 5464 eV |
 | stored energy | 643 kJ | 649 kJ | |
 
-The table and the next one were computed with \(L_c=10\) m on every line. \(0.3L\) on the open ones raises the largest loads on 68 × 110 nodes by 2 % and lowers
-the energy by 0.3 %, because half of the lines next to the separatrix are 40 to 45 m long.
+The table and the next one were computed with \(L_c=10\) m on every line. \(0.3L\) on the open ones raises the largest loads by 1 to 3 % on all three grids and lowers
+the energy by up to 0.3 %, because half of the lines next to the separatrix are 40 to 45 m long.
 
 Target load of this case at the given density against the grid. The width is \(\int q\,ds/q_{max}\), on the target and mapped to the midplane:
 
@@ -308,20 +308,35 @@ Potential with \(D_\sigma=1\) m²/s and drifts outside \(\rho=0.9\) in the case 
 | mean density inside \(\rho=0.5\), 10¹⁹ m⁻³ | 1.3 | 1.3 | 0.86 |
 | power on the wall against input | \(1\cdot10^{-4}\) | \(1\cdot10^{-4}\) | \(2\cdot10^{-3}\) |
 
-\(\phi\) is 160 V on average for \(1.05<\rho<1.2\), 3 to 4 \(T_e/e\). The loss of density through the edge by drifts has not been compared between grids, and
-the case with the field reversed is open.
+\(\phi\) is 160 V on average for \(1.05<\rho<1.2\), 3 to 4 \(T_e/e\). On 136 × 220 nodes the potential alone gives 453 kJ, 5.5 and
+6.1 MW/m². The loss of density through the edge by drifts has not been compared between grids.
+
+Both signs of the field at 40 % of the drifts, 68 × 110 nodes, where the magnetic drift of the ions points up for \(B_\varphi>0\):
+
+| | \(B_\varphi>0\) | \(B_\varphi<0\) |
+|---|---|---|
+| density above over below the axis plane, \(0.9<\rho<1\) | 0.95 | 1.10 |
+| \(T_i\) above over below there | 1.10 | 0.88 |
+| Mach number at the outer, inner midplane, \(1<\rho<1.05\) | -0.15, 0.40 | -0.05, 0.29 |
+| power on the inner, outer target | 1.722, 2.213 MW | 1.724, 2.211 MW |
+| largest load inner, outer | 3.79, 5.15 MW/m² | 3.73, 5.12 MW/m² |
+| stored energy | 418 kJ | 404 kJ |
+
+The asymmetry between above and below changes sign with the field, that between the targets does not: it changes by 0.1 % of the power. The targets are
+hot, \(T_e\) 60 to 80 eV, and conduction along the lines sets their shares. Neutrals, radiation and the flow of E x B through the sheath are not in the model.
+At more than 55 % of the drifts and \(B_\varphi<0\) the iteration fails, \(T_i\) falls to a few eV in single cells above the midplane next to the separatrix.
 
 Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rates of 1996. The shares are ions into each surface:
 
-| | 44 × 72 nodes | 68 × 110 nodes | 96 × 156 nodes |
-|---|---|---|---|
-| content inside \(\rho=1\) over the source | 17.5 ms | 18.2 ms | 15.5 ms |
-| the same with \(d_k\) on \(2\times2\) nodes | 3.5 ms | 5.8 ms | |
-| inner target, outer target, vessel, side | 0.18, 0.26, 0.04, 0.52 | 0.19, 0.33, 0.03, 0.45 | 0.17, 0.38, 0.01, 0.45 |
-| radiation at \(10^{20}\) s⁻¹ | 17.2 kW | 16.7 kW | 16.5 kW |
+| | 44 × 72 nodes | 68 × 110 nodes | 96 × 156 nodes | 136 × 220 nodes |
+|---|---|---|---|---|
+| content inside \(\rho=1\) over the source | 17.5 ms | 18.2 ms | 15.5 ms | 15.1 ms |
+| the same with \(d_k\) on \(2\times2\) nodes | 3.5 ms | 5.8 ms | | 10.2 ms |
+| inner target, outer target, vessel, side | 0.18, 0.26, 0.04, 0.52 | 0.19, 0.33, 0.03, 0.45 | 0.17, 0.38, 0.01, 0.45 | 0.18, 0.40, 0.01, 0.41 |
+| radiation at \(10^{20}\) s⁻¹ | 17.2 kW | 16.7 kW | 16.5 kW | 16.3 kW |
 
-The content varies by 17 % between the grids. With \(d_k\) on the positive weights the numerical diffusivity \(d_kh^2/(8s^2)\) exceeded \(D\) and mixed the
-closed lines next to the separatrix with the open ones, which gave 10.2 ms still on 136 × 220 nodes.
+The content changes by 3 % between the last two grids. With \(d_k\) on the positive weights the numerical diffusivity \(d_kh^2/(8s^2)\) exceeded \(D\) and mixed the
+closed lines next to the separatrix with the open ones.
 
 With 12 steps instead of 8 the energy is 437 kJ, the targets take 4.7 and 6.1 MW/m² and the balance is off by 1 %, from flow energy
 changed by the interpolation. The axis is hotter than in 1D because the density is lower at the same edge source.
@@ -345,6 +360,22 @@ Load of the plates against the number of nodes in \(R\), largest mean over discs
 | area with half of the power | 0.67 m² | 1.02 m² | 1.18 m² | 1.24 m² | 1.34 m² |
 
 Single triangles, finer than a cell, reach 3.3 to 3.6 MW/m² from 80 nodes on.
+
+The same with flow and density from \(7\cdot10^{22}\) s⁻¹ particles at the edge, \(D=0.5\) and 1 m²/s, 48 × 72 nodes, 27 min on 24 cores, with a mesh that ends at 10 %
+instead of 3 % of \(u\) at \(\rho=1\):
+
+| | 3D | 1D |
+|---|---|---|
+| \(n\) on the axis, 10¹⁹ m⁻³ | 1.92 | 1.43 |
+| \(T_e\), \(T_i\) on the axis | 3.17, 2.41 keV | 4.43, 3.17 keV |
+| stored energy | 251 kJ | 258 kJ |
+| disc of 5 cm radius | 2.0 MW/m² | |
+| power on the wall against input | \(8\cdot10^{-3}\) | |
+
+The coldest cell of the solution has 7 eV. The cells near 1 eV at the outer end of the mesh, at which this case failed before, belong to the way there.
+
+`ripple` with \(\epsilon_{eff}^{3/2}=8\cdot10^{-4}\), \(b_{10}=0.7\) and \(\chi=1\) m²/s adds at most 0.05 m²/s to \(\chi_i\) at 1 keV and
+\(7\cdot10^{19}\) m⁻³ and lowers the energy of 401 kJ by 0.6 % on 64 × 96 nodes.
 
 Largest load over the heating power against EMC3-EIRENE (Sharma et al. 2006, Fig. 4 and text) for the standard configuration:
 
@@ -395,6 +426,24 @@ range of the load on the vessel in the first half period, here above 10 % of the
 The largest load of a vessel triangle is 1.6 MW/m², the colour scale of the figure ends at 1 MW/m². The lower legs differ. The outboard one takes
 almost no load between 46° and 57°, the inboard one covers a third of the range.
 
+## Measured target load of TCV
+
+Discharges TCV-X21 (Oliveira et al. 2021, open data), L-mode at 0.93 T, with the equilibrium of the data set. 120 kW, the value of the paper, cross the separatrix
+and enter through the electrons here, \(D=\chi=1\) m²/s is assumed and \(4.2\cdot10^{21}\) s⁻¹ particles are chosen to meet the density at the
+separatrix. No potential, drifts, neutrals and radiation, 60 × 170 nodes. The load along the field on the outer target is measured by infrared, its width is the integral
+over the largest value at the outer midplane:
+
+| | measured, \(\nabla B\) drift to the X-point | away from it | here | 100 × 284 nodes | \(D=\chi=0.5\) outside |
+|---|---|---|---|---|---|
+| largest load along the field | 3.5 MW/m² | 5.3 MW/m² | 4.5 MW/m² | 4.9 MW/m² | 5.7 MW/m² |
+| width | 8.4 mm | 7.3 mm | 13.7 mm | 13.1 mm | 12.0 mm |
+| \(n\), \(T_e\) at the separatrix, 10¹⁹ m⁻³ | 0.73, 40 eV | 0.51, 41 eV | 0.67, 62 eV | 0.67, 65 eV | 0.91, 51 eV |
+| largest \(T_e\) at the outer, inner target | 17, 14 eV | 17, 22 eV | 45, 46 eV | 46, 48 eV | 35, 36 eV |
+
+The largest load lies between the two directions of the field, the width is 1.6 to 1.9 times too large and the targets are 2 to 3 times too hot. Load times width, the
+power on the outer target, is 2.1 and 1.6 times the measured one.
+Drifts at full strength have not converged in this case, so the change of the measured load with the direction of the field is not reproduced.
+
 ## Limits of validity
 
 - The peak load of a tokamak target needs cells of 5 mm, that of the W7-X plates 80 nodes over the radius of a plane.
@@ -407,6 +456,7 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 ## Sources
 
+- D. S. Oliveira, T. Body et al. (2021), [arXiv:2109.01618](https://arxiv.org/abs/2109.01618), Secs. 3, 4.4 and 5, data [TCV-X21](https://github.com/SPCData/TCV-X21), CC-BY 4.0.
 - G. Harrer et al. (2026), STAR_Lite design A, Eqs. (4.2), (4.3), Sec. 4.3 and Fig. 7(b), see [divertor legs](edge-divertor.md#sources).
 - T. Eich et al., J. Nucl. Mater. 438, S72 (2013), abstract for the scaling of the power width.
 - D. Sharma, Y. Feng, F. Sardei, Nucl. Fusion 46, S127 (2006), [10.1088/0029-5515/46/4/S03](https://doi.org/10.1088/0029-5515/46/4/S03), Sec. 4 and Fig. 4.
