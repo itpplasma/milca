@@ -159,15 +159,24 @@ The profiles decide which motion damps. In the [tokamak](../examples/stability/i
 
 The island saturates at \(W=0.24\), 0.19 to 0.33 over the three motions and their errors, and grows from \(W=0.03\).
 
-**Quasi-axisymmetric stellarator.** The [configuration with bootstrap current](../examples/nested-equilibrium/precise-qa-bootstrap.nml) on a coarser mesh, \(n/m=4/9\) at \(\rho=0.64\), \(D=1\) m²/s,
-[\(a=0.013\)](#fields-without-symmetry), 2 to 8 s per value:
+**Quasi-axisymmetric stellarator.** The [configuration with bootstrap current](../examples/nested-equilibrium/precise-qa-bootstrap.nml), \(n=4\), \(D=1\) m²/s,
+[\(a=0.013\)](#fields-without-symmetry) at \(\rho=0.63\), 2 to 8 s per value. \(D_I\) is the index of interchange modes, unstable for \(D_I>0\):
 
-| full width over banana width | 1.6 | 2.8 | 4.8 | 8.7 | 16 |
-|---|---|---|---|---|---|
-| at rest | 0.35 | 0.39 | 0.61 | 0.66 | 0.74 |
-| with the electrons | -0.44 | -0.62 | -0.67 | 0.02 | 0.55 |
-| with the ions | 2.33 | 2.11 | 1.64 | 1.46 | 1.91 |
-| error | 0.00 | 0.03 | 0.02 | 0.13 | 0.05 |
+| \(n/m\), \(\rho\) | \(D_I\) | full width over banana width | at rest | with the electrons | with the ions | error |
+|---|---|---|---|---|---|---|
+| 4/12, 0.34 | 0.12 | 2.2 | 0.51 | -0.30 | 1.57 | 0.04 |
+| 4/11, 0.40 | 0.34 | 2.0 | 0.37 | -0.43 | 1.33 | 0.02 |
+| | | 3.5 | 0.57 | -0.15 | 1.79 | 0.05 |
+| 4/10, 0.49 | 0.62 | 1.8 | 0.22 | -0.50 | 1.51 | 0.03 |
+| | | 3.2 | 0.48 | -0.50 | 1.46 | 0.02 |
+| | | 5.5 | 0.63 | 0.02 | 1.75 | 0.07 |
+| 4/9, 0.63 | 1.13 | 1.6 | 0.35 | -0.44 | 2.34 | 0.00 |
+| | | 2.8 | 0.38 | -0.62 | 2.09 | 0.03 |
+| | | 4.8 | 0.61 | -0.67 | 1.63 | 0.02 |
+| | | 8.8 | 0.66 | 0.04 | 1.48 | 0.13 |
+| | | 16 | 0.74 | 0.54 | 1.91 | 0.06 |
+
+The islands of this equilibrium have no saturated width. It is ideally unstable even with all resonances shielded: 17 unstable directions, 14 on a coarser mesh, and \(D_I>0\) for \(0.32<\rho<0.95\).
 
 **Polarisation current.** Part of \(R\) that is not proportional to the gradients, \(\hat\rho=0.5\), \(\epsilon=0.1\), density gradient only, \(D\tau/w^2=3\cdot10^{-3}m|L|\), no magnetic drift, \(\omega=e\Phi'n/(T_en')\): 1 moves
 with the electrons, -1 with the ions.
@@ -200,7 +209,8 @@ with the electrons, -1 with the ions.
 
 [`orbits.f90`](../benchmarks/island-width/orbits.f90) follows markers of ions and electrons on resolved guiding-centre orbits around the same island in the potential of the solver. They scatter in pitch at a fixed place,
 and the flows that collisions restore come from the markers. Nothing is averaged over an orbit and there is no grid in \(p\), \(\xi\) or \(\lambda\). \(\epsilon=0.1\), \(\nu_*=0.05\), \(\hat\rho=1\),
-\(m|L|=0.04\), \(D\tau/w^2=0.03\,m|L|\), electrons 4 times as fast as ions in both codes, \(|x|<2.5\), three runs of 40000 markers, standard error of their mean:
+\(m|L|=0.04\), \(D\tau/w^2=0.03\,m|L|\), electrons 4 times as fast as ions in both codes, \(|x|<2.5\), three runs of 40000 markers, standard error of their mean
+([`orbits.py`](../benchmarks/island-width/orbits.py)):
 
 | | orbits | `island_response` |
 |---|---|---|

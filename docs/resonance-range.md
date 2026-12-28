@@ -188,6 +188,7 @@ current and anisotropic heat conduction. (8) over simulation, 90 % of the cases:
 
 **Limits of (8).** Constants from cylinders at low pressure, tori only with circular section and without bootstrap current. The rotation of the island is an input. The curvature term has no
 simulation behind it here. An island that reaches the next resonance, the axis or the edge is `overlapping`, one whose strip is narrower than the shell is `narrow`.
+A plasma that is ideally unstable with all resonances shielded has no response (9) and no widths. The status is then `ISLAND_IDEAL_UNSTABLE`, and every resonance carries \(D_I\), positive where interchange modes are unstable.
 
 ## Limits
 
