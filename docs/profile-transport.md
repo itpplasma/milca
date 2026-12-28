@@ -73,21 +73,23 @@ $$\frac{\langle\mathbf Q_e\cdot\nabla x\rangle}{\langle|\nabla x|\rangle}=c_0\,g
 
 <a id="modes"></a>**Turbulence from linear modes** (`mode_radii = K`, `src/import/profile_turbulence.f90`). The modes of a field line with kinetic electrons, collisions and
 the impurity give the fluxes of all species ([rule and its errors](gyrokinetics.md#turbulent-fluxes)) and replace (P4), (P5), (P7), (P10) and (P12) in tokamaks and
-stellarators. No threshold is prescribed. With $g=-d\ln(n,T_i,T_e)/d\rho$ at $K$ faces $\rho_k=\rho_{\rm edge}(k-\frac12)/K$
+stellarators. No threshold is prescribed. The unknowns are $\mathbf g=-d\ln(n,T_i,T_e)/d\rho$ at $K$ faces $\rho_k=\rho_{\rm edge}(k-\frac12)/K$, linear in $\rho$ between
+them and down to zero on the axis. They fix the profiles, and with these the flux that the sources leave to the turbulence:
 
-$$\frac{(Q_e-\frac52T_e\Gamma,\;Q_i-\frac52T_i\Gamma_i,\;\Gamma)}{V'}=\frac{n\sqrt{m_i}\,T_e^{3/2}}{e^2B_r^2a^3}\,(T_e,T_e,1)\cdot\big[\mathbf y_k+S_k(\mathbf g-\mathbf g_k)\big]. \tag{P13}$$
+$$\mathbf y(\mathbf g_k)=\mathbf N_k(\mathbf g_1,\dots,\mathbf g_K),\qquad
+\frac{(Q_e-\frac52T_e\Gamma,\;Q_i-\frac52T_i\Gamma_i,\;\Gamma)}{V'}=\frac{n\sqrt{m_i}\,T_e^{3/2}}{e^2B_r^2a^3}\,(T_e,T_e,1)\cdot\mathbf y. \tag{P13}$$
 
-- $\mathbf y_k$, $S_k$ and $\mathbf g_k$ are linear in $\rho$ between the faces.
-- At each $\rho_k$ Newton steps find the gradients $\mathbf g_k$ at which the modes carry the flux that the sources demand in the last state. $S_k$ comes from
-  finite steps along followed modes, and a step has to reduce the difference. A new search for modes takes 70 processor seconds and following them from the last
-  gradients 4, so stable surfaces are approached from above the threshold.
-- The profiles with (P13) are solved exactly and give the next demand. At the fixed point $\mathbf g=\mathbf g_k$, whatever $S_k$. A step changes $\ln T$ by at most 0.5.
-  A search for further modes checks the last state.
+- $\mathbf N$ is the integral of (P2) minus the collisional fluxes, from the profile solver with prescribed gradients in 3 ms.
+- Newton steps solve (P13) at all faces together. $\partial\mathbf N/\partial\mathbf g$ contains the exchange between electrons and ions and the $\alpha$ power, $\partial\mathbf y/\partial\mathbf g$
+  comes from finite steps along followed modes. A gradient changes by at most a quarter, or 0.25, per step. A step has to reduce the difference and is halved otherwise.
+- A new search for modes takes about 200 processor seconds and following them from the last gradients 4, so the gradient of a stable surface rises until modes appear.
+- Where a mode appears, $\mathbf y$ can jump across the demand. The state then stays at this gradient, enclosed by the last refused step.
+- A search for further modes checks the last state.
 - With given density the modes carry the total heat flux, $\mathbf y_k$ without $-\frac52T\Gamma$, because the particle flux that holds this density is unknown.
 - $x=a\rho$ with $\pi a^2B_r$ the toroidal flux. The line starts on the outboard side at $\varphi=0$, three turns in a tokamak and two in a stellarator. Without an
   equilibrium it is that of an ellipse.
 - $Q_e$ contains the flux at the [electron scale](gyrokinetics.md#turbulent-fluxes).
-- The derivatives of the results hold $\mathbf y_k$ and $S_k$ fixed.
+- The derivatives of the results use $\partial\mathbf y/\partial\mathbf g$ of the last step, linear in $\rho$ between the faces, at fixed $T_i/T_e$ and collisionality.
 
 Collisional terms are the closed laws of the [tables](../doc/user/quantities/neoclassical.md): Chang and Hinton for the ions of an axisymmetric
 field, taken as published in secondary sources, and for a ripple $\epsilon_{\rm eff}$ the interpolation

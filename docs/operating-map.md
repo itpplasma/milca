@@ -113,16 +113,16 @@ The report [3] states $\rho_*=5$ and 4.3 % helium. (O2) gives 3.3 % for 5 and ne
 
 | | ITER, law | ITER, profiles | Stellaris, law | Stellaris, profiles |
 |---|---|---|---|---|
-| confinement | IPB98(y,2) | critical gradients, 4.5 keV at $x=0.9$ assumed | ISS04, error 0.37 | electron-heated W7-X |
+| confinement | IPB98(y,2) | critical gradients, 3.6 keV at $x=0.9$ from the [edge barrier](edge-barrier.md), factor 1.4 | ISS04, error 0.37 | electron-heated W7-X |
 | density [$10^{20}$ m⁻³], heating [MW] of the design | 1.0, 50 | 1.0, 50 | 4.21, 14.8 | 4.21, 14.8 |
-| $P_{\rm fus}$, central [MW] | 540 | 414 | 8630, or 1250 with feedback | no burn |
-| $P_{\rm fus}$, median and 68 % [MW] | 516 (254 to 817) | 393 (239 to 640) | 7020 (0 to 11400) | 0 |
-| gain of the design (10, 183), design point | 53 % | 32 % | 63 % | 3 % |
+| $P_{\rm fus}$, central [MW] | 540 | 270 | 8630, or 1250 with feedback | no burn |
+| $P_{\rm fus}$, median and 68 % [MW] | 516 (254 to 817) | 279 (122 to 551) | 7020 (0 to 11400) | 0 |
+| gain of the design (10, 183), design point | 53 % | 20 % | 63 % | 3 % |
 | the same, best point | 64 % | | 41 % | |
 | least heating for the start [MW] | 26 | | 21 | |
 
 - An earlier estimate gave 31 and 69 % for ITER, 39 and 17 % for Stellaris, at the best heating.
-- ITER, law: the ranges above. ITER, profiles: a density higher by 8 % and an edge of 4.75 keV give 52 % at 50 MW.
+- ITER, profiles: with 4.5 keV and 20 % assumed at $x=0.9$ the median is 393 MW and the probability 32 %. The barrier height is the largest error.
 - Stellaris, profiles: the helium of its own burn leaves a fuel share of 0.83, where the earlier estimate assumed 0.92. The burn then needs 0.5 to 0.6 of the turbulent
   transport of W7-X instead of 0.81.
 - The best point of Stellaris has to keep the wall below 4 MW/m². At the design point the hot state has 8630 MW, which it cannot use.
@@ -132,7 +132,7 @@ The report [3] states $\rho_*=5$ and 4.3 % helium. (O2) gives 3.3 % for 5 and ne
 ## Open points
 
 - The two routes differ most in Stellaris. The turbulent transport of a stellarator reactor decides, not the balance.
-- The top of the edge barrier is assumed in the profile route ([F1](prediction-roadmap.md#fusion-power-of-tokamaks-and-stellarators)).
+- The error of the edge barrier comes from four discharges, and the barrier does not follow the density of the map.
 - Start and derivatives of the best point exist for confinement laws only.
 - The full text of the Stellaris paper was not accessible. Its operating map is not compared.
 

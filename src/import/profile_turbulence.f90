@@ -31,14 +31,6 @@ module milca_profile_turbulence
     end type turbulent_line_t
 
     interface
-        subroutine dgeev(jobvl, jobvr, n, a, lda, wr, wi, vl, ldvl, vr, ldvr, work, lwork, info)
-            import :: dp
-            character, intent(in) :: jobvl, jobvr
-            integer, intent(in) :: n, lda, ldvl, ldvr, lwork
-            real(dp), intent(inout) :: a(lda, *)
-            real(dp), intent(out) :: wr(*), wi(*), vl(ldvl, *), vr(ldvr, *), work(*)
-            integer, intent(out) :: info
-        end subroutine dgeev
         subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
             import :: dp
             integer, intent(in) :: n, nrhs, lda, ldb
@@ -118,15 +110,13 @@ contains
 
     subroutine profile_solve_turbulent(lines, g, model, input, centre, face, tolerance, state, &
             change, steps, status)
-        !! The modes are solved on lines of the given faces, where match() finds the gradients x_f
-        !! at which they carry the fluxes that the sources demand. The profiles then follow with
-        !!   y + S (x' - x_f) + mu (x' - x)                                                    (1)
-        !! linear in rho between the faces, x the gradients of the last state, and give the next
-        !! demand. S comes from finite steps along followed modes. mu makes the diffusion matrix
-        !! of S + mu positive, without which no steady state exists, and bounds the change of the
-        !! state. It has no effect on the fixed point x' = x. The last state is checked with a new
-        !! search for modes.
-        !! change: largest change of ln T and ln n in the last of the outer steps
+        !! The unknowns are the gradients x at the given faces, linear in rho between them and from
+        !! the axis. They fix the profiles, and with these the flux need(x) that the sources leave
+        !! to the turbulence. Newton steps solve
+        !!   y(x) = need(x),                                                                    (1)
+        !! y the flux of the modes on the lines, with dy/dx from finite steps along followed modes
+        !! and dneed/dx from the profiles. The last state is checked with a new search for modes.
+        !! change: largest change of ln T and ln n in the last of the steps
         type(turbulent_line_t), intent(inout) :: lines(:)
         integer, intent(in) :: face(:)
         real(dp), intent(in) :: centre, tolerance
@@ -136,23 +126,28 @@ contains
         type(profile_state_t), intent(out) :: state
         real(dp), intent(out) :: change
         integer, intent(out) :: steps, status
-        integer, parameter :: iterations = 40, trials = 20
-        real(dp), parameter :: probe = 0.02_dp, least = 0.01_dp, &
-            stiff = 1.0e3_dp, calm = 0.05_dp, &
-            small = 1.0e-3_dp, & !! share of the largest flux below which one does not matter
-            farthest = 0.5_dp !! change of ln T and ln n over which the match is still of use
+        integer, parameter :: iterations = 60, halvings = 5
+        real(dp), parameter :: probe = 0.02_dp, &
+            stiff = 1.0e5_dp, & !! diffusion that holds the gradients
+            calm = 0.05_dp, &
+            small = 0.02_dp, & !! share of the largest demand that scales the balance at least
+            faint = 0.05_dp, & !! share of the demand below which modes do not count
+            most = 0.25_dp !! change of a gradient in one step over the larger of itself and 1
         type(profile_state_t) :: next
-        real(dp), dimension(3, size(face)) :: value, at, need
-        real(dp) :: slope(3, 3, size(face)), damping(size(face)), rho(size(face)), h
-        logical :: searched, balanced
+        real(dp), dimension(3, size(face)) :: x, y, need, new, fresh, dx
+        real(dp) :: slope(3, 3, size(face)), rho(size(face)), was(size(face)), is(size(face)), h
+        logical :: silent(2, size(face)) !! heat of the electrons and the ions
+        logical :: searched, whole, lost(size(face)), balanced(size(face))
+        real(dp), dimension(3, size(face)) :: missed, beyond !! demand less flux, now and refused
+        type(turbulent_line_t) :: kept(size(face))
         integer :: k, j, trial, first
         h = g%edge/g%n
         rho = (face - 0.5_dp)*h
         change = huge(1.0_dp); steps = 0
         first = merge(1, 2, input%solve_density) !! a given density keeps its gradient
-        value = 0; slope = 0; searched = .true.
+        slope = 0; searched = .true.
         if (allocated(input%turbulence)) deallocate (input%turbulence)
-        ! The closed laws give the first state
+        ! The closed laws give the first gradients
         call profile_solve(g, model, input, centre, state)
         status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, state%status == 0)
         if (status /= 0) return
@@ -161,212 +156,263 @@ contains
             input%turbulence%at(3, g%n))
         input%turbulence%unit = [(g%radius(j)*interpolate(rho, lines%unit, (j - 0.5_dp)*h), &
             j=1, g%n)]
-        ! The fluxes that hold the gradients of this state
         do k = 1, size(face)
-            at(:, k) = gradients(state, face(k))
+            x(:, k) = gradients(state, face(k))
         end do
-        damping = stiff
-        call spread_law()
-        call profile_solve(g, model, input, centre, next, state%u)
-        status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, next%status == 0)
+        call hold(x, state, need, status)
         if (status /= 0) return
-        call demand()
-        damping = 0
+        call all_modes(state, x, y, status)
+        if (status /= 0) return
         do steps = 1, iterations
-            do k = 1, size(face)
-                ! From the last match, where its modes are known. Without demand any stable gradient
-                ! would match, and that of the state counts
-                if (steps == 1 .or. maxval(need(:2, k)) <= small*maxval(abs(need))) &
-                    at(:, k) = gradients(state, face(k))
-                call match(k, at(:, k), value(:, k), status)
+            call probe_modes(slope, status)
+            if (status /= 0) return
+            silent = needed(need) .and. y(:2, :) < faint*need(:2, :)
+            call newton_step(dx, whole, status)
+            if (status /= 0) return
+            was = defects(y, need)
+            kept = lines
+            beyond = 0
+            do trial = 0, halvings
+                new = x + dx
+                call hold(new, next, need, status)
                 if (status /= 0) return
+                call all_modes(next, new, fresh, status)
+                if (status /= 0) return
+                is = defects(fresh, need)
+                ! Modes that carried a needed flux and are gone leave no slope to follow
+                lost = any(needed(need) .and. fresh(:2, :) < faint*need(:2, :) .and. .not. silent, 1)
+                if (trial == halvings) exit
+                ! Modes appear at a threshold with more than the demand, from where steps return
+                if (.not. any(lost) .and. (norm2(is) <= norm2(was) .or. any(silent))) exit
+                whole = .false.
+                beyond = need - fresh
+                do k = 1, size(face)
+                    if (lost(k) .or. (is(k) > was(k) .and. .not. any(silent(:, k)))) &
+                        dx(:, k) = dx(:, k)/2
+                end do
+                lines = kept
             end do
-            ! Not much weaker than in the last step, which else may find another state. Where nothing
-            ! is unstable, the gradient changes by at most a quarter
-            do k = 1, size(face)
-                damping(k) = max(definite(k), damping(k)/16)
-                if (maxval(value(:2, k)) <= small*maxval(abs(need))) &
-                    damping(k) = max(damping(k), 4*maxval(abs(need(:, k))))
-            end do
-            do trial = 1, trials
-                call spread_law()
-                call profile_solve(g, model, input, centre, next, state%u)
-                if (next%status == 0) then
-                    if (maxval(abs(next%u - state%u)) <= farthest) exit
-                end if
-                damping = max(least, 4*damping)
-            end do
-            status = TURBULENCE_NO_STATE
-            if (trial > trials) return
-            call demand()
             change = maxval(abs(next%u - state%u))
-            balanced = all([(damping(k)*maxval(abs(gradients(next, face(k)) &
-                - gradients(state, face(k)))), k=1, size(face))] <= least*maxval(abs(need)))
-            state = next
-            status = TURBULENCE_OK
-            if (change <= tolerance .and. balanced .and. searched) return
-            searched = change <= tolerance .and. balanced
-            if (searched) then
+            x = new; y = fresh; state = next
+            ! Where a mode appears or goes, the flux jumps. If it jumps across the demand, the state
+            ! stays at that gradient
+            missed = need - fresh
+            do k = 1, size(face)
+                j = maxloc(abs(missed(:4 - first, k)), 1)
+                balanced(k) = is(k) <= faint .or. missed(j, k)*beyond(j, k) < 0
+            end do
+            if (change <= tolerance .and. (whole .or. trial >= halvings .and. all(balanced))) then
+                if (searched) exit
                 do k = 1, size(face)
                     lines(k)%tracks%search = .true.
                     lines(k)%electron_tracks%search = .true.
                     lines(k)%calm = huge(1.0_dp)
                 end do
+                call all_modes(state, x, y, status)
+                if (status /= 0) return
+                searched = .true.
+            else
+                searched = .false.
             end if
         end do
-        status = TURBULENCE_NOT_SETTLED
+        status = merge(TURBULENCE_OK, TURBULENCE_NOT_SETTLED, steps <= iterations)
+        ! The law of this state for its derivatives and for other grids
+        associate (t => input%turbulence)
+            do j = 1, g%n
+                t%value(:, j) = held(state, j)
+                t%at(:, j) = gradients(state, j)
+                do k = 1, 3
+                    t%slope(:, k, j) = [(interpolate(rho, slope(trial, k, :), (j - 0.5_dp)*h), &
+                        trial=1, 3)]
+                end do
+            end do
+        end associate
+        call profile_solve(g, model, input, centre, next, state%u)
+        if (next%status /= 0) status = TURBULENCE_NO_STATE
+        state = next
     contains
         pure function gradients(s, j) result(x)
             !! -d ln(n, T_i, T_e)/d rho
             type(profile_state_t), intent(in) :: s
             integer, intent(in) :: j
             real(dp) :: x(3)
-            x = (s%u([3, 2, 1], j - 1) - s%u([3, 2, 1], j))/h
+            x = (s%u([3, 2, 1], j - 1) - s%u([3, 2, 1], j))*g%n/g%edge
         end function gradients
 
-        subroutine demand()
-            !! (1) at the faces in the state next
-            real(dp) :: x(3)
-            integer :: k
-            do k = 1, size(face)
-                x = gradients(next, face(k))
-                need(:, k) = value(:, k) + matmul(slope(:, :, k), x - at(:, k)) &
-                    + damping(k)*reversed(x - gradients(state, face(k)))
-            end do
-        end subroutine demand
-
-        pure function reversed(x) result(y)
-            real(dp), intent(in) :: x(3)
-            real(dp) :: y(3)
-            y = x(3:1:-1)
-        end function reversed
-
-        subroutine match(k, x, y, status)
-            !! Gradients x at which the fluxes y of the modes meet the demand, by Newton steps that
-            !! reduce the difference, with the slopes at the last x. A heat flux with next to no
-            !! modes is reached from above: its gradient rises until they appear, since following
-            !! modes down costs a small part of a new search
-            integer, intent(in) :: k
-            real(dp), intent(inout) :: x(3)
-            real(dp), intent(out) :: y(3)
+        subroutine hold(x, s, need, status)
+            !! State s with the gradients x at the faces and the fluxes that it needs there
+            real(dp), intent(in) :: x(:, :)
+            type(profile_state_t), intent(inout) :: s
+            real(dp), intent(out) :: need(:, :)
             integer, intent(out) :: status
-            integer, parameter :: most = 16, halvings = 5
-            real(dp), parameter :: settled = 0.01_dp, faint = 0.05_dp
-            type(turbulent_line_t) :: kept
-            real(dp) :: r(3), dx(3), new(3), fresh(3), rise
-            logical :: silent(2)
-            integer :: it, i
-            rise = 0.25_dp
-            call modes(k, x, y, status)
-            do it = 1, most
-                if (status /= 0) return
-                r = remainder(k, y)
-                silent = need(:2, k) > small*maxval(abs(need(:, k))) .and. y(:2) < faint*need(:2, k)
-                if (any(silent) .and. it < most) then
-                    ! Row 1 belongs to T_e, the third gradient, and row 2 to T_i
-                    where (silent([2, 1])) x(2:) = x(2:) + rise*max(1.0_dp, abs(x(2:)))
-                    rise = min(1.0_dp, 2*rise)
-                    call modes(k, x, y, status)
-                    cycle
-                end if
-                slope(:, :, k) = 0
-                if (.not. any(abs(y) > 0)) return
-                kept = lines(k)
-                do i = first, 3
-                    new = x
-                    new(i) = x(i) + probe
-                    call modes(k, new, fresh, status)
-                    if (status /= 0) return
-                    slope(:, i, k) = (fresh - y)/probe
-                    lines(k) = kept
-                end do
-                dx = step(slope(:, :, k), r)
-                if (maxval(abs(dx)) <= settled .or. norm2(r) <= settled*norm2(need(:, k))) return
-                dx = dx*min(1.0_dp, 1/maxval(abs(dx)/(0.25_dp*max(1.0_dp, abs(x)))))
-                do i = 0, halvings
-                    if (i == halvings) then
-                        lines(k) = kept
-                        return
-                    end if
-                    new = x + dx
-                    call modes(k, new, fresh, status)
-                    if (status /= 0) return
-                    ! Not beyond the threshold of either heat flux
-                    if (all(abs(fresh(:2)) > 0 .or. .not. abs(y(:2)) > 0) .and. &
-                        norm2(remainder(k, fresh)) < norm2(r)) exit
-                    lines(k) = kept
-                    dx = dx/2
-                end do
-                x = new; y = fresh
-            end do
-        end subroutine match
-
-        pure function remainder(k, y) result(r)
-            !! Demand without y, of the heat alone where the density is given. Modes carry no heat
-            !! inwards, so a negative demand stands for none
-            integer, intent(in) :: k
-            real(dp), intent(in) :: y(3)
-            real(dp) :: r(3)
-            r = [max(0.0_dp, need(:2, k)), need(3, k)] - y
-            if (first > 1) r(3) = 0
-        end function remainder
-
-        function step(s, r) result(dx)
-            !! Least squares with a small penalty: a flux may not depend on some gradient
-            real(dp), intent(in) :: s(3, 3), r(3)
-            real(dp) :: dx(3), a(3, 3)
-            integer :: pivot(3), info, i, last
-            last = merge(3, 2, first == 1) !! rows
-            a = matmul(transpose(s(:last, :)), s(:last, :))
-            dx = matmul(transpose(s(:last, :)), r(:last))
-            do i = 1, 3
-                a(i, i) = a(i, i) + 1.0e-6_dp*(a(1, 1) + a(2, 2) + a(3, 3)) + tiny(1.0_dp)
-            end do
-            call dgesv(3, 1, a, 3, pivot, dx, 3, info)
-            if (info /= 0) dx = 0
-            dx(:first - 1) = 0
-        end function step
-
-        real(dp) function definite(k)
-            !! Smallest mu with which no eigenvalue of the diffusion matrix has a negative real part.
-            !! Rows: heat of the electrons and the ions, particles. Columns: T_e, T_i, n
-            integer, intent(in) :: k
-            real(dp) :: d(3, 3), re(3), im(3), work(24), none(1, 1)
-            integer :: m, info
-            m = merge(3, 2, input%solve_density)
-            d = slope(:, [3, 2, 1], k)
-            call dgeev('N', 'N', m, d, 3, re, im, none, 1, none, 1, work, size(work), info)
-            definite = max(0.0_dp, -minval(re(:m)))
-        end function definite
-
-        subroutine spread_law()
-            !! (1) at all faces of the grid
-            real(dp) :: here, mu, x(3)
-            integer :: i, j, l
+            real(dp), allocatable :: u(:, :)
+            real(dp) :: here
+            integer :: i, j
             associate (t => input%turbulence)
+                t%value = 0; t%slope = 0
+                do i = 1, 3
+                    t%slope(i, 4 - i, :) = stiff
+                end do
                 do j = 1, g%n
-                    here = (j - 0.5_dp)*h
-                    do i = 1, 3
-                        t%value(i, j) = interpolate(rho, value(i, :), here)
-                        t%at(i, j) = interpolate(rho, at(i, :), here)
-                        do l = 1, 3
-                            t%slope(l, i, j) = interpolate(rho, slope(l, i, :), here)
-                        end do
-                    end do
-                    ! Around the state itself. Fluxes of T_e, T_i, n by gradients of n, T_i, T_e
-                    mu = interpolate(rho, damping, here)
-                    x = gradients(state, j)
-                    do l = 1, 3
-                        t%slope(l, 4 - l, j) = t%slope(l, 4 - l, j) + mu
-                        t%value(l, j) = t%value(l, j) + mu*(t%at(4 - l, j) - x(4 - l))
-                    end do
+                    here = (j - 0.5_dp)*g%edge/g%n
+                    t%at(:, j) = min(1.0_dp, here/rho(1)) &
+                        *[(interpolate(rho, x(i, :), here), i=1, 3)]
                 end do
             end associate
-        end subroutine spread_law
+            allocate (u, source=state%u)
+            call profile_solve(g, model, input, centre, s, u)
+            status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, s%status == 0)
+            if (status /= 0) return
+            do i = 1, size(face)
+                need(:, i) = held(s, face(i))
+            end do
+        end subroutine hold
 
-        subroutine modes(k, x, y, status)
+        pure function held(s, j) result(y)
+            !! Fluxes of the law of hold()
+            type(profile_state_t), intent(in) :: s
+            integer, intent(in) :: j
+            real(dp) :: y(3)
+            y = gradients(s, j) - input%turbulence%at(:, j)
+            y = stiff*y(3:1:-1)
+        end function held
+
+        pure function defects(y, need) result(r)
+            !! Differences of (1) at the faces in units of the demand
+            real(dp), intent(in) :: y(:, :), need(:, :)
+            real(dp) :: r(size(y, 2))
+            integer :: k
+            do k = 1, size(r)
+                r(k) = norm2(y(:4 - first, k) - need(:4 - first, k))/scaling(need, k)
+            end do
+        end function defects
+
+        pure function needed(need) result(yes)
+            !! Heat fluxes of the electrons and the ions that count in their balance
+            real(dp), intent(in) :: need(:, :)
+            logical :: yes(2, size(need, 2))
+            integer :: k
+            do k = 1, size(need, 2)
+                yes(:, k) = need(:2, k) > faint*scaling(need, k)
+            end do
+        end function needed
+
+        pure real(dp) function scaling(need, k)
+            real(dp), intent(in) :: need(:, :)
+            integer, intent(in) :: k
+            scaling = max(maxval(abs(need(:, k))), small*maxval(abs(need)))
+        end function scaling
+
+        subroutine newton_step(dx, whole, status)
+            !! Step of (1) at all faces together. The gradient of a needed flux without modes rises
+            !! instead, since following modes down costs a small part of a new search. Where a
+            !! gradient would change too much, its change is fixed and replaces the balance of its
+            !! flux in the equations for the others
+            real(dp), intent(out) :: dx(:, :)
+            logical, intent(out) :: whole !! nothing fixed
+            integer, intent(out) :: status
+            real(dp), parameter :: penalty = 1.0e-8_dp !! where no flux depends on a gradient
+            type(profile_state_t) :: s
+            real(dp), dimension(3, size(face)) :: shifted, there
+            real(dp), allocatable :: jacobian(:, :), normal(:, :), r(:), d(:), limit(:)
+            logical, allocatable :: fixed(:), beyond(:)
+            integer, allocatable :: pivot(:)
+            real(dp) :: weight
+            integer :: m, i, k, l, column, info
+            m = 4 - first
+            allocate (jacobian(m*size(face), m*size(face)), r(m*size(face)), pivot(m*size(face)))
+            allocate (limit(m*size(face)))
+            allocate (fixed(m*size(face)), source=.false.)
+            ! Rows: heat of the electrons and the ions, particles. Columns: T_e, T_i, n
+            do k = 1, size(face)
+                do i = 1, m
+                    shifted = x
+                    shifted(4 - i, k) = x(4 - i, k) + probe/10
+                    call hold(shifted, s, there, status)
+                    if (status /= 0) return
+                    column = m*(k - 1) + i
+                    jacobian(:, column) = reshape((need(:m, :) - there(:m, :))*10/probe, &
+                        [m*size(face)])
+                    associate (own => jacobian(m*(k - 1) + 1:m*k, column))
+                        own = own + slope(:m, 4 - i, k)
+                    end associate
+                end do
+            end do
+            do k = 1, size(face)
+                weight = 1/scaling(need, k)
+                do i = 1, m
+                    l = m*(k - 1) + i
+                    jacobian(l, :) = weight*jacobian(l, :)
+                    r(l) = weight*(need(i, k) - y(i, k))
+                    limit(l) = most*max(1.0_dp, abs(x(4 - i, k)))
+                    if (i <= 2) fixed(l) = silent(i, k)
+                end do
+            end do
+            whole = .not. any(fixed)
+            do
+                do l = 1, size(r)
+                    if (.not. fixed(l)) cycle
+                    jacobian(l, :) = 0
+                    jacobian(l, l) = 1
+                    r(l) = limit(l)
+                end do
+                normal = matmul(transpose(jacobian), jacobian)
+                d = matmul(transpose(jacobian), r)
+                weight = penalty*sum([(normal(l, l), l=1, size(r))])
+                do l = 1, size(r)
+                    normal(l, l) = normal(l, l) + weight
+                end do
+                call dgesv(size(r), 1, normal, size(r), pivot, d, size(r), info)
+                status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, info == 0)
+                if (status /= 0) return
+                beyond = .not. fixed .and. abs(d) > limit
+                if (.not. any(beyond)) exit
+                whole = .false.
+                where (beyond) limit = sign(limit, d)
+                fixed = fixed .or. beyond
+            end do
+            dx = 0
+            dx(3:first:-1, :) = reshape(d, [m, size(face)])
+        end subroutine newton_step
+
+        subroutine probe_modes(slope, status)
+            !! dy/dx at the faces, along the modes of the last call
+            real(dp), intent(out) :: slope(:, :, :)
+            integer, intent(out) :: status
+            type(turbulent_line_t) :: kept
+            real(dp) :: shifted(3), there(3)
+            integer :: i, k
+            slope = 0; status = 0
+            do k = 1, size(face)
+                if (.not. any(abs(y(:, k)) > 0)) cycle
+                kept = lines(k)
+                do i = first, 3
+                    shifted = x(:, k)
+                    shifted(i) = shifted(i) + probe
+                    call modes(k, state, shifted, there, status)
+                    if (status /= 0) return
+                    slope(:, i, k) = (there - y(:, k))/probe
+                    lines(k) = kept
+                end do
+            end do
+        end subroutine probe_modes
+
+        subroutine all_modes(s, x, y, status)
+            type(profile_state_t), intent(in) :: s
+            real(dp), intent(in) :: x(:, :)
+            real(dp), intent(out) :: y(:, :)
+            integer, intent(out) :: status
+            integer :: k
+            do k = 1, size(face)
+                call modes(k, s, x(:, k), y(:, k), status)
+                if (status /= 0) return
+            end do
+        end subroutine all_modes
+
+        subroutine modes(k, state, x, y, status)
             !! Heat of electrons and ions and particle flux of the electrons at gradients x
             integer, intent(in) :: k
+            type(profile_state_t), intent(in) :: state
             real(dp), intent(in) :: x(3)
             real(dp), intent(out) :: y(3)
             integer, intent(out) :: status

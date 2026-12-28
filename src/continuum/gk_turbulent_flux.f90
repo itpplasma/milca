@@ -53,8 +53,14 @@ contains
         complex(dp) :: omega(radial, binormal), mode(size(line, 2), radial, binormal)
         type(gk_line_t) :: t
         complex(dp) :: near(radial, binormal), form(size(line, 2), radial, binormal)
+        complex(dp) :: before(radial, binormal), shape_before(size(line, 2), radial, binormal)
         integer :: job, i, j, a, b, s, st, count, failed, carrier(binormal), centre(binormal), pass
-        logical :: follow, known, fresh(radial, binormal)
+        logical :: follow, known, contour, fresh(radial, binormal)
+        !> A search starts at drives stronger by these factors, where the modes grow well above the
+        !! lower edge of the contour, and follows the modes down
+        real(dp), parameter :: stronger(4) = [1.5_dp, 1.25_dp, 1.1_dp, 1.0_dp]
+        type(gk_species_t) :: driven(size(species))
+        integer :: stage
         ion = sqrt(species(1)%temperature*species(1)%mass)/abs(species(1)%charge)
         amplitude = saturation
         if (present(constant)) amplitude = constant
@@ -77,61 +83,68 @@ contains
             near = tracks%omega; form = tracks%phi
             fresh = aimag(near) > 0
         end if
-        do pass = 1, passes
-            !$omp parallel do schedule(dynamic) default(none) reduction(+:failed) &
-            !$omp shared(line, dl, turns, species, ion, follow, omega, mode, centre, near, form, &
-            !$omp fresh, pass) private(ky, w, phi, t, i, j, a, b, s, st, count)
-            do job = 0, radial*binormal - 1
-                i = mod(job, radial) + 1
-                j = job/radial + 1
-                if (follow .and. abs(i - centre(j)) > 1) cycle
-                if (follow .and. aimag(omega(i, j)) > 0) cycle
-                ky = k_binormal(j)/ion
-                call setup(i, t)
-                if (follow .or. pass > 1) then
-                    ! From the mode itself, or from faster ones next to it
-                    do s = 0, 4
-                        a = i + merge(2*s - 3, 0, s == 1 .or. s == 2)
-                        b = j + merge(2*s - 7, 0, s > 2)
-                        if (a < 1 .or. a > radial .or. b < 1 .or. b > binormal) cycle
-                        if (.not. fresh(a, b)) cycle
-                        w(1) = near(a, b)*k_binormal(j)/k_binormal(b)
-                        if (aimag(w(1)) < faster*aimag(omega(i, j))) cycle
-                        phi(:, 1) = form(:, a, b)
-                        call gk_line_root(t, species, ky, tolerance, w(1), phi(:, 1), st, &
-                            floor=0.0_dp, known=omega(i:i, j))
-                        if (st /= 0 .or. aimag(w(1)) <= aimag(omega(i, j))) cycle
-                        omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
-                        if (follow) exit
-                    end do
-                else
-                    associate (rate => sqrt(species(1)%temperature/species(1)%mass), &
-                            frequency => 0.3_dp + 2*k_binormal(j)*species(1)%temperature)
-                        call gk_line_modes(t, species, ky, cmplx(0, 0.51_dp*rate, dp), &
-                            [frequency, 0.5_dp*rate], nodes, tolerance, w, phi, count, st)
-                    end associate
-                    if (st /= 0) failed = failed + 1
-                    if (count > 0) then
-                        omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
-                    end if
-                end if
-            end do
-            !$omp end parallel do
-            ! Modes that the contour misses, among them weakly growing ones at its lower edge, are
-            ! found from their neighbours
-            fresh = aimag(omega) > faster*aimag(near)
-            if (follow .and. pass == 1) fresh = aimag(omega) > 0
-            near = omega; form = mode
-            if (known .and. .not. follow .and. pass == 1) then
+        do stage = merge(size(stronger), 1, follow), size(stronger)
+            driven = species
+            driven%fprim = stronger(stage)*species%fprim
+            driven%tprim = stronger(stage)*species%tprim
+            contour = .not. follow .and. (stage == 1 .or. stage == size(stronger))
+            if (stage > 1 .and. .not. follow) then
+                near = omega; form = mode
+                fresh = aimag(near) > 0
+                before = omega; shape_before = mode
+                omega = 0; mode = 0
+            end if
+            do pass = 1, passes
+                !$omp parallel do schedule(dynamic) default(none) reduction(+:failed) &
+                !$omp shared(line, dl, turns, driven, ion, follow, contour, omega, mode, centre, &
+                !$omp near, form, fresh, pass) private(ky, w, phi, t, i, j, a, b, s, st, count)
                 do job = 0, radial*binormal - 1
                     i = mod(job, radial) + 1
                     j = job/radial + 1
-                    if (aimag(tracks%omega(i, j)) <= aimag(omega(i, j))) cycle
-                    near(i, j) = tracks%omega(i, j); form(:, i, j) = tracks%phi(:, i, j)
-                    fresh(i, j) = .true.
+                    if (follow .and. abs(i - centre(j)) > 1) cycle
+                    if (follow .and. aimag(omega(i, j)) > 0) cycle
+                    ky = k_binormal(j)/ion
+                    call setup(i, t)
+                    if (.not. contour .or. pass > 1) then
+                        ! From the mode itself, or from faster ones next to it
+                        do s = 0, 4
+                            a = i + merge(2*s - 3, 0, s == 1 .or. s == 2)
+                            b = j + merge(2*s - 7, 0, s > 2)
+                            if (a < 1 .or. a > radial .or. b < 1 .or. b > binormal) cycle
+                            if (.not. fresh(a, b)) cycle
+                            w(1) = near(a, b)*k_binormal(j)/k_binormal(b)
+                            if (aimag(w(1)) < faster*aimag(omega(i, j))) cycle
+                            phi(:, 1) = form(:, a, b)
+                            call gk_line_root(t, driven, ky, tolerance, w(1), phi(:, 1), st, &
+                                floor=0.0_dp, known=omega(i:i, j))
+                            if (st /= 0 .or. aimag(w(1)) <= aimag(omega(i, j))) cycle
+                            omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
+                            if (follow) exit
+                        end do
+                    else
+                        associate (rate => sqrt(driven(1)%temperature/driven(1)%mass), &
+                                frequency => 0.3_dp + 2*k_binormal(j)*driven(1)%temperature)
+                            call gk_line_modes(t, driven, ky, cmplx(0, 0.51_dp*rate, dp), &
+                                [frequency, 0.5_dp*rate], nodes, tolerance, w, phi, count, st)
+                        end associate
+                        if (st /= 0) failed = failed + 1
+                        if (count > 0) then
+                            omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
+                        end if
+                    end if
                 end do
-            end if
-            if (.not. any(fresh)) exit
+                !$omp end parallel do
+                ! Modes that the contour misses, among them weakly growing ones at its lower edge,
+                ! are found from their neighbours
+                fresh = aimag(omega) > faster*aimag(near)
+                if (.not. contour .and. pass == 1) fresh = aimag(omega) > 0
+                near = omega; form = mode
+                if (contour .and. pass == 1 .and. stage > 1) then
+                    call offer(before, shape_before)
+                    if (known) call offer(tracks%omega, tracks%phi)
+                end if
+                if (.not. any(fresh)) exit
+            end do
         end do
         !$omp parallel do schedule(dynamic) default(none) &
         !$omp shared(line, dl, turns, species, amplitude, ion, omega, mode, best, top, carrier) &
@@ -175,6 +188,19 @@ contains
             tracks%search = .false.
         end if
     contains
+        subroutine offer(others, shapes)
+            !! Modes of another state that grow faster than those found are followed as well
+            complex(dp), intent(in) :: others(:, :), shapes(:, :, :)
+            integer :: i, j
+            do j = 1, binormal
+                do i = 1, radial
+                    if (aimag(others(i, j)) <= aimag(near(i, j))) cycle
+                    near(i, j) = others(i, j); form(:, i, j) = shapes(:, i, j)
+                    fresh(i, j) = .true.
+                end do
+            end do
+        end subroutine offer
+
         subroutine setup(i, t)
             !! The line at the radial wave number i
             integer, intent(in) :: i
