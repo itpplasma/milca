@@ -174,7 +174,8 @@ program gen_edge_transport
     ! cell a to b. The mean turns to the upstream value where the
     ! cells differ by a large factor, so that no more leaves an empty cell than it holds.
     ya = sym('za'); yb = sym('zb'); ua = sym('ua'); ub = sym('ub')
-    up = sym('s')*((exp(yb) - exp(ya))/(exp(ya) + exp(yb)))**2
+    up = (exp(yb) - exp(ya))/(exp(ya) + exp(yb))
+    up = sym('s')*up**2/sqrt(up**2 + rat(1_8, 100_8))
     gas = (exp(ya) + exp(yb))/2 - up*(exp(yb) - exp(ya))/2
     call emit_all('carried_face', [character(3) :: 'za', 'zb', 'ua', 'ub'], &
         [character(3) :: 's'], [character(3) :: 'f', 'p'], &

@@ -28,6 +28,8 @@ module milca_heat_3d
         !> Largest share of n v T, v = sqrt(T/m), and the length over which a
         !> long mean free path conducts [m].
         real(dp) :: limit(2) = [0.2_dp, 1.0_dp], length = 10
+        !> The same length per node instead.
+        real(dp), allocatable :: free(:)
         real(dp) :: mass(2) = [m_e, 3.3435837768e-27_dp]
         !> Heat transmission of the sheath.
         real(dp) :: gamma(2) = [4.5_dp, 2.5_dp]
@@ -41,6 +43,8 @@ module milca_heat_3d
         !> Nodes with given temperature.
         logical, allocatable :: fixed(:)
         real(dp), allocatable :: value(:, :)   !< ln(T/eV) there
+    contains
+        procedure :: over => free_length
     end type
 
     type :: heat_state_t
@@ -52,6 +56,13 @@ module milca_heat_3d
     end type
 
 contains
+
+    pure real(dp) function free_length(self, a) result(length)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: a
+        length = self%length
+        if (allocated(self%free)) length = self%free(a)
+    end function free_length
 
     !> Classical coefficients of a hydrogen plasma, Braginskii: 3.2 n T tau_e/m_e
     !> and 3.9 n T tau_i/m_i.
@@ -90,8 +101,8 @@ contains
             ! ln h - ln g falls steadily with z and tends to -infinity at z = y.
             do s = 1, 2
                 call parallel_heat(ln, ln, y(s), z(s), model%kap0(s), model%power(s), qe, &
-                    model%mass(s), model%limit(s), model%length, m%length(l), m%area(l), 1.0_dp, &
-                    h, dh(1), dh(2), dh(3), dh(4))
+                    model%mass(s), model%limit(s), model%over(m%from(l)), m%length(l), m%area(l), &
+                    1.0_dp, h, dh(1), dh(2), dh(3), dh(4))
                 if (.not. h > 0) return
                 r(s) = log(h/g(s))
                 a(s, :) = -dg(s, 4:5)/g(s)
@@ -178,7 +189,7 @@ contains
                 ! The hot side limits the flux. With a mean the flux would grow with the
                 ! temperature of the cold side.
                 call parallel_heat(model%ln_n(a), lf(l), y(s, a), yf(l), model%kap0(s), &
-                    model%power(s), qe, model%mass(s), model%limit(s), model%length, &
+                    model%power(s), qe, model%mass(s), model%limit(s), model%over(a), &
                     m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > yf(l)), f(l), &
                     h(1), h(2), fa(l), fb(l))
             end do
@@ -344,6 +355,9 @@ contains
         if (.not. (allocated(model%ln_n) .and. allocated(model%chi) .and. &
             allocated(model%heat) .and. allocated(state%y))) return
         if (any(model%chi < 0) .or. any(model%kap0 < 0) .or. model%length <= 0) return
+        if (allocated(model%free)) then
+            if (size(model%free) /= m%n .or. any(model%free <= 0)) return
+        end if
         call system_clock(c0, rate)
         allocate (r(2*m%n), d(2*m%n), store(2*m%n))
         step = 1e30_dp

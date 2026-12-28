@@ -10,10 +10,10 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | mesh, heat balance of electrons and ions, sheath, wall loads | done, `milca_field_aligned_mesh`, `milca_field_aligned_solver`, `milca_heat_3d` |
 | radius, surface averages, reduction to one dimension, program for any field and wall | done, `milca_transport_profiles`, `edge_transport` |
 | density, parallel flow of one ion species | done, `milca_flow_3d`, run for a tokamak in 2D and a flux tube in 3D |
-| potential, E x B, magnetic drifts | done, `milca_flow_3d`, potential run for a tokamak in 2D, drifts tested without a full case |
+| potential, E x B, magnetic drifts | done, `milca_flow_3d`, both run for a tokamak in 2D |
 | charge states of a trace impurity | done, `milca_charge_states_3d` |
-| neoclassical ions inside \(\rho=1\) of an axisymmetric field | done, `milca_core_closure` |
-| impurity that changes the plasma, neoclassical fluxes of a stellarator | open |
+| neoclassical ions inside \(\rho=1\) of an axisymmetric field, heat conduction of a stellarator | done, `milca_core_closure` |
+| impurity that changes the plasma, neoclassical particle flux of a stellarator | open |
 
 ## Four approaches with one mesh
 
@@ -59,7 +59,9 @@ q_a^{SH}=-\kappa_{0a}T_a^{5/2}\nabla_\parallel T_a, \tag{5}$$
 
 with \(q\) the numerator over the first factor, \(\kappa^{fs}_a=n v_aL_c\) the conduction over the length \(L_c\) at long mean free path,
 \(v_a=\sqrt{T_a/m_a}\) and \(q^{lim}_a=\alpha_anv_aT_a\). \(\kappa_{0e}\) is that of the [edge background](edge-background.md), Eq. (3), and
-\(\kappa_{0i}/\kappa_{0e}=\frac{3.9}{3.2}\sqrt{2m_e/m_i}\). At the wall
+\(\kappa_{0i}/\kappa_{0e}=\frac{3.9}{3.2}\sqrt{2m_e/m_i}\). On a line of length \(L\) between two walls \(L_c=0.3L\), the result of
+[drift kinetics](edge-line-kinetics.md) for the electrons, taken over for the ions. On closed lines \(L_c\) is the input `free_length_m`, 10 m by default,
+where only \(\chi_\parallel\gg\chi_\perp\) matters. At the wall
 
 $$q_a=\gamma_an_tc_sT_{a,t},\qquad c_s=\sqrt{\frac{T_{e,t}+T_{i,t}}{m_i}},\qquad 2n_t(T_e+T_i)_t=n(T_e+T_i), \tag{6}$$
 
@@ -143,18 +145,23 @@ $$\mathbf v_E=\frac{\mathbf B\times\nabla\phi}{B^2},\qquad
 with the potentials at the two ends of a face, so that a constant \(R/B_\varphi\) makes the flow free of sources. (17) sets \(B=B_\varphi\), an error of
 \((B_p/B_\varphi)^2\), and drops the flow out of the plane. The magnetic drifts have the
 divergence of \(\mathbf b\times\nabla p/(eB)\) and are built as the adjoint of the work of E x B. The sum of all powers therefore stays that of
-the walls. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The drifts act
+the walls. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The magnetic drifts
+take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja},0)(p_a-p_j)\) is added in the same way. The drifts act
 outside \(\rho=0.9\). Further inside the mean free path is too long for their heat fluxes in a fluid, and the coefficients contain their transport.
 
 Newton starts with \(10^{-3}\) of \(\sigma_\parallel\) between the nodes, raises it once the plasma has settled and then raises the drifts. The full
 conductivity on a first guess drives currents between plates whose heat runs away.
 
-## Neoclassical ions
+## Neoclassical transport
 
 `neoclassical` adds the heat conduction of Chang and Hinton to \(\chi_i\) inside \(\rho=1\) and takes \(k\) of (16) from Redl et al. (2021), the formulas of the
 [profile solver](profile-transport.md) and of the [bootstrap current](bootstrap-current.md). \(q\), \(G+\iota I\), \(\langle B^2\rangle\) and the trapped fraction of a
 surface follow from one poloidal turn of its field line. \(n\), \(T_e\), \(T_i\) are those of the solution in one dimension, iterated with the coefficients.
 Inside \(\rho=0.1\) and outside 0.98 the values there continue.
+
+`ripple` \(=\epsilon_{eff}^{3/2}>0\) adds the heat conduction of trapped particles in a stellarator to \(\chi_e\) and \(\chi_i\) in the same way, with the closed
+laws (P6) of the [profile solver](profile-transport.md), the harmonic \(b_{10}\) of \(|B|\) over the inverse aspect ratio (`ripple_harmonic`) and
+\(E_r=c_ET_i/(ea)\) (`ripple_electric`). \(\epsilon_{eff}\), \(b_{10}\) and \(c_E\) are inputs, constant over the radius. The particle flux of the ripple is left out.
 
 ## Charge states of an impurity
 
@@ -164,7 +171,9 @@ $$\nabla\cdot(n_kw_k\mathbf b-d_k\nabla_\parallel n_k\mathbf b-D\nabla_\perp n_k
 $$w_k=u+\frac{\tau_k}{m_z}\big(keE_\parallel+0.71k^2\nabla_\parallel T_e+\beta_k\nabla_\parallel T_i\big),\qquad d_k=\frac{\tau_kT_i}{m_z}. \tag{19}$$
 
 \(\tau_k\), \(\beta_k\) are those of the [edge impurities](edge-impurities.md). The inertia of (2) is dropped, \(d_k\) is limited to the thermal speed times \(L_c\), and the
-ions reach the wall with the speed of sound of the plasma. The flux of a leg is that of the exact solution between its ends, which keeps \(n_k>0\). On closed
+ions reach the wall with the speed of sound of the plasma. The flux of a leg is that of the exact solution between its ends, split into a flow \(w_k\) from the
+upstream end with the positive weights and a conduction with the \(6\times6\) weights of the heat. The conduction can leave \(n_k<0\) where the density
+falls over a cell, down to \(-10^{-3}\) of the maximum in the test and not in the tokamak below on 44 × 72 nodes. On closed
 lines \(w_k=0\), because an error of the interpolated \(T_i\) enters with \(\beta_k\approx2.1k^2\) for carbon. All charges of a node are solved together. \(I\), \(\alpha\) and the
 radiation come from ADF11 files.
 
@@ -206,11 +215,13 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | Jacobian with potential and drifts | \(6\cdot10^{-9}\) |
 | potential between the middle of a tube and the plate, (14) | 66.136 V against 66.135 V |
 | current of the magnetic drifts in a circular tokamak, \(\phi=-2(qR_0)^2p'\sin\theta/(F\sigma_\parallel)\), both signs of the field | 1.034 of it |
-| given \(\phi\) and \(T\), E x B and magnetic drifts, 16 and 32 cells | \(5.2\cdot10^{-2}\), \(1.3\cdot10^{-2}\) |
+| given \(\phi\) and \(T\), E x B and magnetic drifts, 16 and 32 cells | \(5.6\cdot10^{-2}\), \(1.4\cdot10^{-2}\) |
 | the same, heat, kinetic energy and power of the current together | \(<10^{-11}\) |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
+| charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | neoclassical ions on a circular surface, \(r/R=0.01\) | \(q\), \(G+\iota I\) \(10^{-5}\), trapped fraction 0.03 % from \(1.46\sqrt\epsilon\), \(\chi_i\) 0.9 % below the banana limit |
+| ripple in a circular torus, 0.6 and 1.1 m²/s of ripple next to 1 m²/s, against the profile solver | mean \(T_e\) 0.5 %, \(T_i\) 0.3 % |
 | 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
 | the same field with a larger island and an absorbing wall | density of [particles](wall-loads.md#fluid-particles-through-an-island) with the same coefficients |
 
@@ -224,7 +235,7 @@ Numerical transport across the field, \(T=1.1-r^2\) on circular surfaces with 8 
 
 $$\frac{\chi_{num}}{\chi_\perp}\sim\frac{\chi_\parallel}{\chi_\perp}\Big(\frac{c\,h^6\,\partial^6\ln T}{s\,|\nabla\ln T|}\Big)^2, \tag{9}$$
 
-with grid spacing \(h\) and step \(s\) along the line. In a plasma \(\kappa^{fs}\) limits \(\chi_\parallel\) to \(v_eL_c\), \(10^8\) m²/s at 1 keV and 10 m.
+with grid spacing \(h\) and step \(s\) along the line. In a plasma \(\kappa^{fs}\) limits \(\chi_\parallel\) to \(v_eL_c\), \(10^8\) m²/s at 1 keV and 10 m, the default on closed lines.
 
 Island of width \(W=0.18\) in the same field against the critical width \(W_c=\sqrt8\,(\chi_\perp/\chi_\parallel)^{1/4}\sqrt{r_sR_0/(s_sn)}\) of
 Fitzpatrick (1995), \(r_s\) radius, \(s_s\) shear, \(n\) toroidal mode number. The gradient at the O point is relative to the one without flattening:
@@ -236,7 +247,7 @@ Fitzpatrick (1995), \(r_s\) radius, \(s_s\) shear, \(n\) toroidal mode number. T
 ## Program
 
 `edge_transport --config CASE` takes `&geometry` of [`edge_divertor`](edge-divertor.md), which covers single and double null, limiter,
-coils with island divertor and closed vessels. `saddle_*` adds rows of perturbation coils to a tokamak. `&plasma` holds density, heat and coefficients, `&numerics` the grid.
+G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds rows of perturbation coils to a tokamak. `&plasma` holds density, heat and coefficients, `&numerics` the grid.
 
 | File | Content |
 |---|---|
@@ -253,6 +264,9 @@ Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 |---|---|---|---|
 | \(T_e\) on the axis | 5430 eV | 5443 eV | 5464 eV |
 | stored energy | 643 kJ | 649 kJ | |
+
+The table and the next one were computed with \(L_c=10\) m on every line. \(0.3L\) on the open ones raises the largest loads by 1 to 3 % on all three grids and lowers
+the energy by up to 0.3 %, because half of the lines next to the separatrix are 40 to 45 m long.
 
 Target load of this case at the given density against the grid. The width is \(\int q\,ds/q_{max}\), on the target and mapped to the midplane:
 
@@ -276,17 +290,53 @@ The same with \(3\cdot10^{22}\) s⁻¹ particles entering at \(\rho=1\) and \(D=
 | inner, outer target | 5.1, 7.0 MW/m² | 5.9, 7.0 MW/m² | |
 | power on the wall against input | \(-1\cdot10^{-4}\) | \(1\cdot10^{-4}\) | |
 
-With the potential and \(D_\sigma=1\) m²/s the plates take 4.3 and 6.2 MW/m² instead of 5.1 and 7.0 on the coarse grid and the stored energy changes
-by 1 %. \(\phi\) is 160 V on average outside \(\rho=1\), 3 to 4 \(T_e/e\).
+The same plasma and heating with two nulls and with a limiter on the inner wall, 136 × 220 nodes:
+
+| | one null | two nulls | limiter |
+|---|---|---|---|
+| stored energy in 2D, 1D | 454, 462 kJ | 431, 426 kJ | 396, 393 kJ |
+| largest load | 5.9 inner, 7.0 outer MW/m² | 3.3 inner, 5.7 outer MW/m², upper and lower equal to \(10^{-14}\) | 10.1 MW/m² |
+| power on inner and outer targets | 44, 55 % | 32, 68 % | 93 % on the limiter |
+
+Potential with \(D_\sigma=1\) m²/s and drifts outside \(\rho=0.9\) in the case with one null, 68 × 110 nodes:
+
+| | without | potential | potential and drifts |
+|---|---|---|---|
+| largest load inner, outer, MW/m² | 5.1, 7.0 | 4.3, 6.2 | 3.4, 3.9 |
+| power on inner and outer targets | 45, 54 % | 45, 55 % | 42, 55 % |
+| stored energy | 441 kJ | 437 kJ | 399 kJ |
+| mean density inside \(\rho=0.5\), 10¹⁹ m⁻³ | 1.3 | 1.3 | 0.86 |
+| power on the wall against input | \(1\cdot10^{-4}\) | \(1\cdot10^{-4}\) | \(2\cdot10^{-3}\) |
+
+\(\phi\) is 160 V on average for \(1.05<\rho<1.2\), 3 to 4 \(T_e/e\). On 136 × 220 nodes the potential alone gives 453 kJ, 5.5 and
+6.1 MW/m². The loss of density through the edge by drifts has not been compared between grids.
+
+Both signs of the field at 40 % of the drifts, 68 × 110 nodes, where the magnetic drift of the ions points up for \(B_\varphi>0\):
+
+| | \(B_\varphi>0\) | \(B_\varphi<0\) |
+|---|---|---|
+| density above over below the axis plane, \(0.9<\rho<1\) | 0.95 | 1.10 |
+| \(T_i\) above over below there | 1.10 | 0.88 |
+| Mach number at the outer, inner midplane, \(1<\rho<1.05\) | -0.15, 0.40 | -0.05, 0.29 |
+| power on the inner, outer target | 1.722, 2.213 MW | 1.724, 2.211 MW |
+| largest load inner, outer | 3.79, 5.15 MW/m² | 3.73, 5.12 MW/m² |
+| stored energy | 418 kJ | 404 kJ |
+
+The asymmetry between above and below changes sign with the field, that between the targets does not: it changes by 0.1 % of the power. The targets are
+hot, \(T_e\) 60 to 80 eV, and conduction along the lines sets their shares. Neutrals, radiation and the flow of E x B through the sheath are not in the model.
+At more than 55 % of the drifts and \(B_\varphi<0\) the iteration fails, \(T_i\) falls to a few eV in single cells above the midplane next to the separatrix.
 
 Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rates of 1996. The shares are ions into each surface:
 
-| | 44 × 72 nodes | 68 × 110 nodes |
-|---|---|---|
-| content inside \(\rho=1\) over the source | 3.5 ms | 5.8 ms |
-| inner target, outer target, vessel, side | 0.19, 0.26, 0.12, 0.43 | 0.20, 0.28, 0.08, 0.45 |
+| | 44 × 72 nodes | 68 × 110 nodes | 96 × 156 nodes | 136 × 220 nodes |
+|---|---|---|---|---|
+| content inside \(\rho=1\) over the source | 17.5 ms | 18.2 ms | 15.5 ms | 15.1 ms |
+| the same with \(d_k\) on \(2\times2\) nodes | 3.5 ms | 5.8 ms | | 10.2 ms |
+| inner target, outer target, vessel, side | 0.18, 0.26, 0.04, 0.52 | 0.19, 0.33, 0.03, 0.45 | 0.17, 0.38, 0.01, 0.45 | 0.18, 0.40, 0.01, 0.41 |
+| radiation at \(10^{20}\) s⁻¹ | 17.2 kW | 16.7 kW | 16.5 kW | 16.3 kW |
 
-The content is not converged on these grids. The radiation is 13 kW at \(10^{20}\) s⁻¹.
+The content changes by 3 % between the last two grids. With \(d_k\) on the positive weights the numerical diffusivity \(d_kh^2/(8s^2)\) exceeded \(D\) and mixed the
+closed lines next to the separatrix with the open ones.
 
 With 12 steps instead of 8 the energy is 437 kJ, the targets take 4.7 and 6.1 MW/m² and the balance is off by 1 %, from flow energy
 changed by the interpolation. The axis is hotter than in 1D because the density is lower at the same edge source.
@@ -310,6 +360,32 @@ Load of the plates against the number of nodes in \(R\), largest mean over discs
 | area with half of the power | 0.67 m² | 1.02 m² | 1.18 m² | 1.24 m² | 1.34 m² |
 
 Single triangles, finer than a cell, reach 3.3 to 3.6 MW/m² from 80 nodes on.
+
+The same with flow and density from \(7\cdot10^{22}\) s⁻¹ particles at the edge, \(D=0.5\) and 1 m²/s, 48 × 72 nodes, 27 min on 24 cores, with a mesh that ends at 10 %
+instead of 3 % of \(u\) at \(\rho=1\):
+
+| | 3D | 1D |
+|---|---|---|
+| \(n\) on the axis, 10¹⁹ m⁻³ | 1.92 | 1.43 |
+| \(T_e\), \(T_i\) on the axis | 3.17, 2.41 keV | 4.43, 3.17 keV |
+| stored energy | 251 kJ | 258 kJ |
+| disc of 5 cm radius | 2.0 MW/m² | |
+| power on the wall against input | \(8\cdot10^{-3}\) | |
+
+The coldest cell of the solution has 7 eV. The cells near 1 eV at the outer end of the mesh, at which this case failed before, belong to the way there.
+
+`ripple` with \(\epsilon_{eff}^{3/2}=8\cdot10^{-4}\), \(b_{10}=0.7\) and \(\chi=1\) m²/s adds at most 0.05 m²/s to \(\chi_i\) at 1 keV and
+\(7\cdot10^{19}\) m⁻³ and lowers the energy of 401 kJ by 0.6 % on 64 × 96 nodes.
+
+Largest load over the heating power against EMC3-EIRENE (Sharma et al. 2006, Fig. 4 and text) for the standard configuration:
+
+| | here | EMC3-EIRENE |
+|---|---|---|
+| largest load per MW | 0.39 m⁻² (disc of 5 cm), 0.7 m⁻² (triangle) | 0.61 m⁻² (one element of the plate) |
+| power, \(D\), \(\chi_e\), \(\chi_i\) | 5 MW, given \(n\), 3, 1 m²/s | 10 MW, 1, 3, 3 m²/s |
+| field, plates | vacuum, model plates at the islands | \(\beta=4\) %, plates of W7-X |
+
+The published value lies between the two means. Field, plates and recycling differ, so that only the size is tested, not the pattern.
 
 The error of 30 % in \(\chi\) gives ± 236 eV and ± 15 ms. An error of 30 % in \(\chi\) moves \(T_e\) on the axis by 23 %.
 
@@ -350,11 +426,38 @@ range of the load on the vessel in the first half period, here above 10 % of the
 The largest load of a vessel triangle is 1.6 MW/m², the colour scale of the figure ends at 1 MW/m². The lower legs differ. The outboard one takes
 almost no load between 46° and 57°, the inboard one covers a third of the range.
 
+## Measured target load of TCV
+
+Discharges TCV-X21 (Oliveira et al. 2021, open data), L-mode at 0.93 T, with the equilibrium of the data set. 120 kW, the value of the paper, cross the separatrix
+and enter through the electrons here, \(D=\chi=1\) m²/s is assumed and \(4.2\cdot10^{21}\) s⁻¹ particles are chosen to meet the density at the
+separatrix. The table has no potential, drifts, neutrals and radiation, 60 × 170 nodes. The load along the field on the outer target is measured by infrared, its width is the integral
+over the largest value at the outer midplane:
+
+| | measured, \(\nabla B\) drift to the X-point | away from it | here | 100 × 284 nodes | \(D=\chi=0.5\) outside |
+|---|---|---|---|---|---|
+| largest load along the field | 3.5 MW/m² | 5.3 MW/m² | 4.5 MW/m² | 4.9 MW/m² | 5.7 MW/m² |
+| width | 8.4 mm | 7.3 mm | 13.7 mm | 13.1 mm | 12.0 mm |
+| \(n\), \(T_e\) at the separatrix, 10¹⁹ m⁻³ | 0.73, 40 eV | 0.51, 41 eV | 0.67, 62 eV | 0.67, 65 eV | 0.91, 51 eV |
+| largest \(T_e\) at the outer, inner target | 17, 14 eV | 17, 22 eV | 45, 46 eV | 46, 48 eV | 35, 36 eV |
+
+The largest load lies between the two directions of the field, the width is 1.6 to 1.9 times too large and the targets are 2 to 3 times too hot. Load times width, the
+power on the outer target, is 2.1 and 1.6 times the measured one.
+
+Potential and drifts lower the load and change its order. Measured, the load is larger with the drift away from the X-point, calculated it is smaller. The density of the
+inner target follows the measured order:
+
+| | drift to the X-point, half drifts | away from it, half drifts | away from it, full drifts |
+|---|---|---|---|
+| largest load along the field | 3.6 MW/m² | 3.2 MW/m² | 2.6 MW/m² |
+| width | 15.4 mm | 16.3 mm | 18 mm |
+| largest \(n\) at the inner target, 10¹⁹ m⁻³ | 0.40 (measured 0.50) | 0.25 (0.19) | 0.19 (0.19) |
+| largest \(T_e\) at the outer target | 32 eV | 34 eV | 34 eV |
+
 ## Limits of validity
 
 - The peak load of a tokamak target needs cells of 5 mm, that of the W7-X plates 80 nodes over the radius of a plane.
 - A stellarator needs 24 nodes across the narrow section of its surfaces.
-- Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer. [Drift kinetics](edge-line-kinetics.md) gives \(L_c\approx0.3\) of the length between the walls for electrons, within 40 % in the heat flux.
+- Classical parallel transport needs a mean free path shorter than the line. \(L_c\) reproduces the kinetic heat flux of the electrons within 40 %. For ions \(L_c\), and for both \(\alpha_a\), are not tested against kinetics.
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity is a trace. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
@@ -362,8 +465,10 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 ## Sources
 
+- D. S. Oliveira, T. Body et al. (2021), [arXiv:2109.01618](https://arxiv.org/abs/2109.01618), Secs. 3, 4.4 and 5, data [TCV-X21](https://github.com/SPCData/TCV-X21), CC-BY 4.0.
 - G. Harrer et al. (2026), STAR_Lite design A, Eqs. (4.2), (4.3), Sec. 4.3 and Fig. 7(b), see [divertor legs](edge-divertor.md#sources).
 - T. Eich et al., J. Nucl. Mater. 438, S72 (2013), abstract for the scaling of the power width.
+- D. Sharma, Y. Feng, F. Sardei, Nucl. Fusion 46, S127 (2006), [10.1088/0029-5515/46/4/S03](https://doi.org/10.1088/0029-5515/46/4/S03), Sec. 4 and Fig. 4.
 - R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
 - ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.

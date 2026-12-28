@@ -18,7 +18,7 @@ module milca_transport_profiles
     implicit none
     private
     public :: fa_label_t, fa_diffusion, label_build, shell_mean, radial_mesh, wall_load, &
-        plasma_nodes
+        free_path_length, plasma_nodes
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -98,6 +98,15 @@ contains
             call put(p(1), r(2), -value); call put(p(2), r(1), -value)
         end subroutine pair
     end subroutine fa_diffusion
+
+    !> Length over which a long mean free path conducts [m]: 0.3 of an open line between its
+    !> walls, for which the kinetic heat flux of docs/edge-line-kinetics.md lies within 40 % of
+    !> the fluid, and the given one on closed lines.
+    elemental real(dp) function free_path_length(minus, plus, open, closed) result(length)
+        real(dp), intent(in) :: minus, plus, closed
+        logical, intent(in) :: open
+        length = merge(0.3_dp*(minus + plus), closed, open)
+    end function free_path_length
 
     !> perp [m^2/s], par [m^2/s] and exit [m/s] set the decay sqrt(perp L/exit) of u over
     !> the open lines of length L. Lines longer than lmax [m] count as closed. flux is what of

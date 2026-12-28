@@ -4,20 +4,30 @@ module milca_core_closure
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_bootstrap_current, only: bootstrap_surface_t, bootstrap_average, &
         bootstrap_coefficients, bootstrap_collisionality
-    use milca_coulomb_logarithm, only: coulomb_ion
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
     use milca_edge_field, only: edge_field_t, FIELD_OK
-    use milca_profile_transport_leaves, only: flux_axisymmetric
+    use milca_profile_transport_leaves, only: flux_axisymmetric, flux_ripple
     implicit none
     private
     public :: closed_surface_t, surface_follow, neoclassical_ions
+    public :: ripple_t, ripple_conduction
 
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, &
-        eps0 = 8.8541878128e-12_dp
+        eps0 = 8.8541878128e-12_dp, me = 9.1093837e-31_dp
 
     type :: closed_surface_t
         type(bootstrap_surface_t) :: average
         real(dp) :: q = 0, major = 0, minor = 0
     end type closed_surface_t
+
+    !> Closed laws of the profile solver for trapped particles in a ripple
+    !> (docs/profile-transport.md, (P6)).
+    type :: ripple_t
+        !> Effective ripple to the power 3/2, toroidal harmonic of |B|/B over the inverse aspect
+        !> ratio, E_r in units of T_i/(e minor).
+        real(dp) :: ripple = 0, harmonic = 1, electric = 2
+        real(dp) :: major = 0, minor = 0, field = 0 !! [m], [T]
+    end type ripple_t
 contains
 
     !> Averages on the surface through (r, z) = start about the axis from one poloidal turn of
@@ -99,4 +109,22 @@ contains
         call flux_axisymmetric(ti + 0.5_dp, n, ti - 0.5_dp, n, 1/n, coll, star, step, eps, &
             1.0_dp, log_i, chi)
     end subroutine neoclassical_ions
+
+    !> Heat diffusivities [m^2/s] of electrons and ions of charge 1 on the surface of radius [m].
+    subroutine ripple_conduction(r, radius, mass, n, te, ti, chi)
+        type(ripple_t), intent(in) :: r
+        real(dp), intent(in) :: radius, mass, n, te, ti
+        real(dp), intent(out) :: chi(2)
+        real(dp) :: log_e, log_i, rate, square, root, gam
+        call coulomb_electron(n, te, log_e)
+        call coulomb_ion(n, ti, 1.0_dp, log_i)
+        rate = qe**2.5_dp/(12*pi**1.5_dp*eps0**2)
+        square = r%ripple/(r%field*r%major)**2
+        root = 1.22_dp*r%harmonic**2*(radius/r%major)**1.5_dp/sqrt(r%field*r%major) &
+            *(r%minor/r%electric)**1.5_dp
+        ! The fluxes through the area 1/n for a difference of 1 eV.
+        call flux_ripple(te + 0.5_dp, ti + 0.5_dp, n, te - 0.5_dp, ti - 0.5_dp, n, 1/n, &
+            21.45_dp*square, 36*square, root, rate*sqrt(2/me), rate/sqrt(mass), 1.0_dp, log_e, &
+            log_i, chi(1), chi(2), gam)
+    end subroutine ripple_conduction
 end module milca_core_closure

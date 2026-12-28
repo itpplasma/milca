@@ -5,7 +5,8 @@
 !> (Fourier coil file with field-period and stellarator symmetry),
 !> interpolated on a grid, with model plates that follow an island
 !> O-point line, or a closed OBJ vessel; kind 'gs_free': the free-boundary
-!> Grad-Shafranov flux of a gs_free mesh file, interpolated on a grid.
+!> Grad-Shafranov flux of a gs_free mesh file, interpolated on a grid; kind 'geqdsk':
+!> the flux of a G-EQDSK file.
 !> A program holds one device, so the module does.
 module milca_edge_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -19,7 +20,7 @@ module milca_edge_case
     use milca_edge_fieldline, only: fieldline_axis, LINE_HIT
     use milca_edge_grid_field, only: edge_grid_field_t, grid_field_build
     use milca_grad_shafranov, only: gs_state_t
-    use milca_edge_gs_field, only: gs_mesh_read, gs_mesh_grid_field
+    use milca_edge_gs_field, only: gs_mesh_read, gs_mesh_grid_field, geqdsk_grid_field
     use milca_edge_coil_field, only: edge_coil_field_t
     use milca_coils_3d, only: coil_set_from_polylines
     use milca_coil_fourier, only: coil_fourier_read, coil_fourier_expand
@@ -67,6 +68,10 @@ module milca_edge_case
     ! B_phi = r0_m b0_t/R, sampled on field_nodes(1) x field_nodes(3) nodes
     ! of field_box_m, which must lie inside the FEM-BEM interface
     character(len=256) :: gs_mesh = ''
+    ! geqdsk: G-EQDSK file, with B_phi = r0_m b0_t/R as outside of the plasma. The grid
+    ! of the file must contain the wall. geqdsk_per_turn: flux in Wb, not Wb/rad
+    character(len=256) :: geqdsk_file = ''
+    logical :: geqdsk_per_turn = .false.
     ! closed vessel from an OBJ file instead of the revolved polygon, tag
     ! wall_obj_tag, refined to triangles of edges below wall_obj_ds_m
     character(len=256) :: wall_obj = ''
@@ -90,6 +95,7 @@ module milca_edge_case
         x_lower, x_upper, psi_up, q95, wall_r, wall_z, wall_tag, tag_names, target_ds_m, &
         mesh_nphi, coil_file, coil_currents, coil_points, field_periods, stellsym, expand_coils, &
         b_axis_t, axis_guess_m, field_box_m, field_nodes, field_grid, gs_mesh, wall_obj, &
+        geqdsk_file, geqdsk_per_turn, &
         wall_obj_ds_m, saddle_rz_m, saddle_phase_deg, saddle_current_a, saddle_n, saddle_count, &
         saddle_fill, &
         wall_obj_tag, plate_guide_m, plate_offset_m, plate_half_width_m, &
@@ -138,8 +144,11 @@ contains
         case ('gs_free')
             call setup_gs_free()
             field => gf
+        case ('geqdsk')
+            call setup_geqdsk()
+            field => gf
         case default
-            error stop 'geometry: kind is solovev, coils or gs_free'
+            error stop 'geometry: kind is solovev, coils, gs_free or geqdsk'
         end select
         call setup_mesh()
     end subroutine geometry_setup
@@ -289,6 +298,15 @@ contains
         call fieldline_axis(gf, axis_guess_m, 0.0_dp, 72, axis, iota_axis, st)
         if (st /= LINE_HIT) error stop 'geometry: magnetic axis'
     end subroutine setup_gs_free
+
+    subroutine setup_geqdsk()
+        integer :: st
+        call geqdsk_grid_field(relative_to_case(geqdsk_file), geqdsk_per_turn, r0_m*b0_t, gf, &
+            axis_guess_m, st)
+        if (st /= 0) error stop 'geometry: geqdsk_file'
+        call fieldline_axis(gf, axis_guess_m, 0.0_dp, 72, axis, iota_axis, st)
+        if (st /= LINE_HIT) error stop 'geometry: magnetic axis'
+    end subroutine setup_geqdsk
 
     ! A relative path names a file next to the case file or, if there is
     ! none, in MILCA_COIL_DATA_DIR (default ~/.cache/milca/coil-data, filled

@@ -21,8 +21,8 @@ module milca_charge_states_3d
     type :: impurity_t
         !> Masses of the impurity and of the main ions [u], logarithm for their collisions.
         real(dp) :: mass = 12.011_dp, ion = 2.014_dp, coulomb_log = 15
-        !> Longest mean free path [m], beyond which the ions stream freely.
-        real(dp) :: length = 10
+        !> Longest mean free path [m] at the nodes, beyond which the ions stream freely.
+        real(dp), allocatable :: length(:)
         !> Decay length [m] of the density beside the plasma, 0 without loss to that side.
         real(dp) :: decay = 0
         !> Ionisation of k = 1..Z-1 to k + 1 and recombination back [m^3/s], charge and node.
@@ -48,30 +48,27 @@ contains
         type(fa_solver_t) :: solver
         type(csc_t) :: a, across, step, back, flux, along
         type(fortsparse_status_t) :: st
-        real(dp), allocatable :: v(:), x(:), b(:), give(:, :), take(:, :), ends(:), size1(:), &
-            mean(:)
-        logical, allocatable :: own(:)
+        real(dp), allocatable :: v(:), x(:), b(:), give(:, :), take(:, :), size1(:), &
+            conduct(:, :)
         integer, allocatable :: row(:), col(:), r2(:), c2(:)
         integer :: z, k, l, i, at, top
         z = size(imp%ionisation, 1) + 1
-        allocate (give(z, m%nlegs), take(z, m%nlegs))
-        call leg_fluxes(m, imp, y, give, take)
-        ! What leaves the node arrives at the nodes around the far end. In the closed region the
-        ! density there is their mean with the same weights, which is accurate but may take
-        ! ions from an empty node. Where all weights are positive every node gives its own.
-        own = [(minval(m%share(m%first(l):m%first(l + 1) - 1)) >= 0, l=1, m%nlegs)]
-        own = own .and. m%tri == 0
-        mean = merge(0.0_dp, 1.0_dp, own)
+        allocate (give(z, m%nlegs), take(z, m%nlegs), conduct(z, m%nlegs))
+        call leg_fluxes(m, imp, y, give, take, conduct)
+        ! What leaves the node arrives at the nodes around the far end. The conduction takes the
+        ! density there with the accurate weights: d_k exceeds D by five orders, and positive
+        ! weights would spread the ions across the field like a D of this size. The flow
+        ! takes the ions of every node with the positive weights.
         r2 = [(l, l=1, m%nlegs), ((l, i=m%first(l), m%first(l + 1) - 1), l=1, m%nlegs)]
         c2 = [m%from, m%node]
-        ends = [mean, -m%share*mean(r2(m%nlegs + 1:))]
-        call csc_from_triplet(m%nlegs, m%n, r2, c2, ends, step, st)
+        call csc_from_triplet(m%nlegs, m%n, r2, c2, [spread(1.0_dp, 1, m%nlegs), -m%weight], &
+            step, st)
         call csc_transpose(step, back, st)
         ! With no conduction along the field only the part across it remains.
         call fa_diffusion(m, tiny(1.0_dp), imp%d, 1.0_dp, across)
         ! Every charge: transport in the nodes and to the neighbours, side and reactions.
         top = z*(size(across%val) + 5*m%n + &
-            sum((m%first(2:m%nlegs + 1) - m%first(:m%nlegs) + 1)**2, mask=own))
+            m%nlegs + 3*size(m%node))
         call csc_matmul(back, step, along, st)
         top = top + z*size(along%val)
         allocate (row(top), col(top), v(top), b(z*m%n), x(z*m%n), size1(m%n))
@@ -81,12 +78,12 @@ contains
         b(:m%n) = imp%source
         do k = 1, z
             at = (k - 1)*m%n
-            call csc_from_triplet(m%nlegs, m%n, r2, c2, [give(k, :), &
-                -m%share*take(k, r2(m%nlegs + 1:))], flux, st)
+            call csc_from_triplet(m%nlegs, m%n, r2, c2, [conduct(k, :), &
+                -m%weight*conduct(k, r2(m%nlegs + 1:))], flux, st)
             call csc_matmul(back, flux, along, st)
             call add(across); call add(along)
             do l = 1, m%nlegs
-                if (.not. own(l)) cycle
+                if (give(k, l) + take(k, l) <= 0) cycle
                 call put(at + m%from(l), at + m%from(l), give(k, l))
                 do i = m%first(l), m%first(l + 1) - 1
                     call put(at + m%node(i), at + m%from(l), -m%share(i)*give(k, l))
@@ -132,21 +129,20 @@ contains
         end subroutine put
     end subroutine charge_states_solve
 
-    !> Ions per time out of the node, give n(node), and back from the far end, take n(far), of
-    !> a leg per charge. The flux with the drift w and the diffusivity d is that of the exact
-    !> solution between the ends,
-    !>   F = A d/s (B(-w s/d) n_node - B(w s/d) n_far), B(p) = p/(exp(p) - 1).
+    !> Ions per time from the node to the far end of a leg per charge,
+    !>   F = give n_node - take n_far + conduct (n_node - n_far).
+    !> The flux with the drift w and the diffusivity d is that of the exact solution between the
+    !> ends, A d/s (B(-p) n_node - B(p) n_far), p = w s/d, B(p) = p/(exp(p) - 1) = B(-p) - p.
     !> At the wall the ions arrive with the speed of sound.
-    subroutine leg_fluxes(m, imp, y, give, take)
+    subroutine leg_fluxes(m, imp, y, give, take, conduct)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: y(:, :)
-        real(dp), intent(out) :: give(:, :), take(:, :)
+        real(dp), intent(out) :: give(:, :), take(:, :), conduct(:, :)
         real(dp) :: here(4), far(4), te(2), ti(2), phi(2), u, field, mu, alpha, beta, tau, t2, t3, &
             other, w, d, s, sg, area, sound, free, p
         integer :: l, a, k, i
         logical :: rest
-        take = 0
         !$omp parallel do schedule(static) private(here, far, te, ti, phi, u, field, mu, alpha, &
         !$omp beta, tau, t2, t3, other, w, d, s, sg, area, sound, free, p, a, k, i, rest)
         do l = 1, m%nlegs
@@ -188,18 +184,20 @@ contains
                     (ti(2) - ti(1))/s, u, tau, imp%mass*amu, other, w)
                 d = tau*qe*sum(ti)/(2*imp%mass*amu)
                 ! Free ions carry no more than their thermal speed over the length allows.
-                free = 1/(1 + d/(sqrt(qe*sum(ti)/(2*imp%mass*amu))*imp%length))
+                free = 1/(1 + d/(sqrt(qe*sum(ti)/(2*imp%mass*amu))*imp%length(a)))
                 d = d*free
                 w = u + (w - u)*free
                 if (rest) w = 0
                 p = w*s/d
-                give(k, l) = area*d/s*bernoulli(-p)
-                take(k, l) = area*d/s*bernoulli(p)
+                conduct(k, l) = area*d/s*bernoulli(abs(p))
+                give(k, l) = area*max(w, 0.0_dp)
+                take(k, l) = area*max(-w, 0.0_dp)
                 if (m%tri(l) == 0) cycle
                 associate (out => area*m%bmean(l)/m%bend(l)*sound)
-                    give(k, l) = give(k, l)*out/(out + take(k, l))
+                    give(k, l) = (conduct(k, l) + give(k, l))*out/(out + conduct(k, l) + take(k, l))
                 end associate
                 take(k, l) = 0
+                conduct(k, l) = 0
             end do
         end do
     end subroutine leg_fluxes

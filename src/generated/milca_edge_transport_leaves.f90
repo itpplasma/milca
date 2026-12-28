@@ -858,9 +858,10 @@ pure elemental subroutine carried_face(za, zb, ua, ub, s, ff, ff_za, ff_zb, ff_u
         fp_zb, fp_ua, fp_ub)
     real(dp), intent(in) :: za, zb, ua, ub, s
     real(dp), intent(out) :: ff, ff_za, ff_zb, ff_ua, ff_ub, fp, fp_za, fp_zb, fp_ua, fp_ub
-    real(dp) :: exp_za, exp_zb, exp_za_p_exp_zb, exp_za_m_exp_zb, inv_exp_za_p_exp_zb, prod, prod_s, &
-        prod_prod_s, exp_za_p_exp_zb_p_prod, one_m_prod, prod_prod_s_p_one, total, prod_p_one, &
-        one_m_prod_prod_s, total_2, ua_m_ub, total_3, prod_2, prod_3
+    real(dp) :: exp_za, exp_zb, exp_za_p_exp_zb, exp_za_m_exp_zb, inv_exp_za_p_exp_zb, prod, prod_2, &
+        prod_2_s, prod_prod_2_s, exp_za_p_exp_zb_p_prod, one_m_prod, two_m_prod_2_sq, prod_3, &
+        prod_prod_2_s_p_one, total, prod_p_one, one_m_prod_prod_2_s, total_2, ua_m_ub, total_3, prod_4, &
+        prod_5
 
     exp_za = exp(za)
     exp_zb = exp(zb)
@@ -868,29 +869,32 @@ pure elemental subroutine carried_face(za, zb, ua, ub, s, ff, ff_za, ff_zb, ff_u
     exp_za_m_exp_zb = exp_za - exp_zb
     inv_exp_za_p_exp_zb = 1.0_dp/exp_za_p_exp_zb
     prod = exp_za_m_exp_zb*inv_exp_za_p_exp_zb
-    prod_s = prod*s
-    prod_prod_s = prod*prod_s
-    exp_za_p_exp_zb_p_prod = exp_za_p_exp_zb + exp_za_m_exp_zb*prod_prod_s
+    prod_2 = prod/sqrt(prod**2 + 0.01_dp)
+    prod_2_s = prod_2*s
+    prod_prod_2_s = prod*prod_2_s
+    exp_za_p_exp_zb_p_prod = exp_za_p_exp_zb + exp_za_m_exp_zb*prod_prod_2_s
     one_m_prod = 1 - prod
-    prod_prod_s_p_one = prod_prod_s + 1
-    total = one_m_prod*prod_prod_s + prod_prod_s_p_one*0.5_dp
+    two_m_prod_2_sq = 2 - prod_2**2
+    prod_3 = two_m_prod_2_sq*prod_prod_2_s
+    prod_prod_2_s_p_one = prod_prod_2_s + 1
+    total = prod_prod_2_s_p_one + one_m_prod*prod_3
     prod_p_one = prod + 1
-    one_m_prod_prod_s = 1 - prod_prod_s
-    total_2 = prod_p_one*prod_prod_s - one_m_prod_prod_s*0.5_dp
+    one_m_prod_prod_2_s = 1 - prod_prod_2_s
+    total_2 = prod_3*prod_p_one - one_m_prod_prod_2_s
     ua_m_ub = ua - ub
-    total_3 = ua + ub + ua_m_ub*prod_prod_s
-    prod_2 = exp_za_p_exp_zb_p_prod*0.25_dp
-    prod_3 = ua_m_ub*inv_exp_za_p_exp_zb*prod_s*exp_za_p_exp_zb_p_prod
+    total_3 = ua + ub + ua_m_ub*prod_prod_2_s
+    prod_4 = exp_za_p_exp_zb_p_prod*0.25_dp
+    prod_5 = exp_za_p_exp_zb_p_prod*two_m_prod_2_sq*ua_m_ub*inv_exp_za_p_exp_zb*prod_2_s
     ff = exp_za_p_exp_zb_p_prod*0.5_dp
-    ff_za = exp_za*total
-    ff_zb = -total_2*exp_zb
+    ff_za = exp_za*total*0.5_dp
+    ff_zb = -total_2*exp_zb*0.5_dp
     ff_ua = 0
     ff_ub = 0
-    fp = total_3*prod_2
-    fp_za = exp_za*(one_m_prod*prod_3 + total*total_3)*0.5_dp
-    fp_zb = -exp_zb*(prod_p_one*prod_3 + total_2*total_3)*0.5_dp
-    fp_ua = prod_prod_s_p_one*prod_2
-    fp_ub = one_m_prod_prod_s*prod_2
+    fp = total_3*prod_4
+    fp_za = exp_za*(one_m_prod*prod_5 + total*total_3)*0.25_dp
+    fp_zb = -exp_zb*(prod_p_one*prod_5 + total_2*total_3)*0.25_dp
+    fp_ua = prod_prod_2_s_p_one*prod_4
+    fp_ub = one_m_prod_prod_2_s*prod_4
 
 end subroutine carried_face
 

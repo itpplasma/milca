@@ -83,8 +83,8 @@ contains
             if (.not. ok) exit
             do s = 1, 2
                 call parallel_heat(y(3), y(3), y(s), z(s), model%kap0(s), model%power(s), qe, &
-                    model%mass(s), model%limit(s), model%length, m%length(l), m%area(l), 1.0_dp, &
-                    h, dh(1), dh(2), dh(3), dh(4))
+                    model%mass(s), model%limit(s), model%over(m%from(l)), m%length(l), m%area(l), &
+                    1.0_dp, h, dh(1), dh(2), dh(3), dh(4))
                 ! Conduction and convection from the node and work on the way feed the sheath.
                 flow = t(:8, 4 + s) + t(:8, 2 + s)
                 if (s == 1) flow = flow + t(:8, 10)
@@ -184,8 +184,9 @@ contains
         subroutine leaf()
             call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, end_area, &
                 model%gamma(1) - 2, model%gamma(2), model%mass(2), qe, model%kap0(1), &
-                model%mass(1), model%length, m%length(l), m%area(l), t(1, 1), t(2, 1), t(3, 1), &
-                t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), t(1, 2), t(2, 2), t(3, 2), &
+                model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), t(1, 1), t(2, 1), &
+                t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), &
+                t(1, 2), t(2, 2), t(3, 2), &
                 t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), &
                 t(4, 3), t(5, 3), t(6, 3), t(7, 3), t(8, 3), t(9, 3), t(1, 4), t(2, 4), t(3, 4), &
                 t(4, 4), t(5, 4), t(6, 4), t(7, 4), t(8, 4), t(9, 4), t(1, 5), t(2, 5), t(3, 5), &
@@ -293,7 +294,7 @@ contains
             g(to, 2, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 7)
             do s = 1, 2
                 call parallel_heat(y(3, a), warm(3), y(s, a), warm(s), model%kap0(s), &
-                    model%power(s), qe, model%mass(s), model%limit(s), model%length, &
+                    model%power(s), qe, model%mass(s), model%limit(s), model%over(a), &
                     m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > warm(s)), &
                     hot(1, s, l), hot(4, s, l), hot(4 + nf, s, l), hot(1 + s, s, l), &
                     hot(1 + nf + s, s, l))
@@ -301,8 +302,9 @@ contains
             if (nf < 5) cycle
             do s = 1, 0, -1
                 call leg_current(y(3, a), warm(3), y(1, a), warm(1), volt*y(5, a), volt*warm(5), &
-                    model%kap0(1), model%mass(1), model%length, m%length(l), model%link*m%area(l), &
-                    qe, real(s, dp), t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), &
+                    model%kap0(1), model%mass(1), model%over(a), m%length(l), &
+                    model%link*m%area(l), qe, real(s, dp), t(1, 1), t(2, 1), t(3, 1), &
+                    t(4, 1), t(5, 1), t(6, 1), &
                     t(7, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(1, 3), &
                     t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
                 ! Electrons bring the heat of the end they come from.
@@ -333,7 +335,7 @@ contains
         q = 0
         if (present(jac)) then
             allocate (row((432 + 60*(nf - 4))*m%nlinks + (nf**2 + nf)*(m%nlegs + nw) + 64*n + &
-                merge(560*size(m%face, 2), 0, nf > 4)))
+                merge(900*size(m%face, 2), 0, nf > 4)))
             allocate (col(size(row)), v(size(row)))
         end if
         call links()
@@ -655,6 +657,7 @@ contains
                     end do
                 end do
             end do
+            call upwind(out1)
             ! The drifts change the kinetic energy of the ions as well. What the flow gains or
             ! loses there is heat of the ions.
             do i1 = 1, n
@@ -666,6 +669,68 @@ contains
             end do
             r = r + out1
         end subroutine drifts
+
+        !> The magnetic drifts take from node a what the pressures around it say, C(a, j) p_j,
+        !> also when a is empty. Exchange with max(C(a, j), C(j, a), 0) (p_a - p_j) makes the
+        !> outflow scale with p_a. It fades out where neighbours differ little.
+        subroutine upwind(out1)
+            real(dp), intent(inout) :: out1(:, :)
+            type(csc_t) :: from, onto
+            type(fortsparse_status_t) :: st1
+            integer, allocatable :: row1(:), col1(:)
+            real(dp), allocatable :: v1(:)
+            real(dp) :: z2(2), up(5, 2), rest(5), size2, rate2, sign2
+            integer :: l2, k2, a2, b2, e2, s2, i2, top2
+            allocate (row1(24*size(m%face, 2)), col1(24*size(m%face, 2)))
+            allocate (v1(24*size(m%face, 2)), source=0.0_dp)
+            top2 = 0
+            do l2 = 1, size(m%face, 2)
+                do k2 = 1, 6
+                    if (.not. abs(m%turn(k2, l2)) > 0) cycle
+                    do i2 = 1, 2
+                        ! Both orders, so that the matrix and its transpose share the pattern.
+                        row1(top2 + 1:top2 + 2) = [m%face(k2, l2), m%face(i2, l2)]
+                        col1(top2 + 1:top2 + 2) = [m%face(i2, l2), m%face(k2, l2)]
+                        v1(top2 + 1) = (2*i2 - 3)*m%turn(k2, l2)
+                        top2 = top2 + 2
+                    end do
+                end do
+            end do
+            call csc_from_triplet(n, n, row1(:top2), col1(:top2), v1(:top2), from, st1)
+            call csc_transpose(from, onto, st1)
+            do b2 = 1, n
+                do l2 = from%col_ptr(b2), from%col_ptr(b2 + 1) - 1
+                    a2 = from%row_idx(l2)
+                    if (a2 >= b2) cycle
+                    size2 = model%drift
+                    if (allocated(model%drifting)) size2 = size2*(model%drifting(a2) + &
+                        model%drifting(b2))/2
+                    do e2 = 1, 3
+                        sign2 = merge(-1.0_dp, 1.0_dp, e2 == 1)
+                        rate2 = size2*max(sign2*from%val(l2), sign2*onto%val(l2), 0.0_dp)
+                        if (.not. rate2 > 0) cycle
+                        rate2 = rate2*merge(unit(3), 2.5_dp*qe, e2 == 3)
+                        z2 = y(3, [a2, b2]) + merge(1, 2, e2 == 3)*y(min(e2, 2), [a2, b2])
+                        do i2 = 1, 2
+                            call carried_face(z2(1), z2(2), 0.0_dp, 0.0_dp, 3.0_dp - 2*i2, &
+                                up(1, i2), up(2, i2), up(3, i2), up(4, i2), up(5, i2), rest(1), &
+                                rest(2), rest(3), rest(4), rest(5))
+                        end do
+                        up(:, 1) = rate2*(up(:, 1) - up(:, 2))
+                        out1(e2, a2) = out1(e2, a2) + up(1, 1)
+                        out1(e2, b2) = out1(e2, b2) - up(1, 1)
+                        do i2 = 1, 2
+                            s2 = merge(a2, b2, i2 == 1)
+                            call place(e2, a2, 3, s2, up(1 + i2, 1))
+                            call place(e2, b2, 3, s2, -up(1 + i2, 1))
+                            k2 = merge(1, 2, e2 == 3)
+                            call place(e2, a2, min(e2, 2), s2, k2*up(1 + i2, 1))
+                            call place(e2, b2, min(e2, 2), s2, -k2*up(1 + i2, 1))
+                        end do
+                    end do
+                end do
+            end do
+        end subroutine upwind
 
         !> Entry of an equation of the drifts and its part in the heat of the ions.
         subroutine place(e1, a1, e2, a2, value)
@@ -691,7 +756,7 @@ contains
         real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), x(size(state%y)), tol, step
         real(dp) :: largest, path, goal, rise, last
         real(dp), allocatable :: settled(:, :)
-        integer :: it, limit, halving
+        integer :: it, limit, halving, stuck
         logical :: ok
         status = HEAT_BAD_INPUT
         tol = 1e-8_dp; limit = 200
@@ -737,18 +802,23 @@ contains
                     state%change, norm2(r), step, path, state%krylov
             end if
             largest = maxval(abs(d(:4, :)))
-            if (largest > 1 .and. step > 1e-9_dp .and. step < 1e-2_dp) then
-                ! The linear equation holds for small changes only.
-                step = step*max(0.1_dp, 0.5_dp/largest)
+            if (largest > 1 .and. step > 1e-9_dp .and. (step < 1e-2_dp .or. path > 1)) then
+                ! The linear equation holds for small changes only. With drifts Newton may cycle
+                ! between states, which the time of the plasma, about 0.1 s, ends.
+                step = min(step, 1e-2_dp)*max(0.1_dp, 0.5_dp/largest)
                 d = 0
                 cycle
             end if
             d(:4, :) = d(:4, :)*min(1.0_dp, 1/largest)
+            ! The upstream end of a leg or face changes from step to step. The mean of two
+            ! states ends such a cycle.
+            if (stuck > 3) d = d/2
             state%y = state%y + d
             if (step > 1e-2_dp .and. path < goal .and. state%change < 0.1_dp) then
                 settled = state%y; last = path
                 rise = min(1.5_dp*rise, 0.2_dp)
                 call follow(min(goal, last + rise))
+                if (path > 1) step = min(step, 1e-3_dp)
                 cycle
             end if
             if (allocated(settled) .and. path > last .and. largest > 1) then
@@ -761,6 +831,14 @@ contains
             if (state%change < tol .and. step > 1e3_dp) exit
             ! The potential follows the plasma at once, so its change bounds the step less.
             if (size(d, 1) > 4) largest = max(largest, state%change/10)
+            stuck = merge(stuck + 1, 0, step > 1e-2_dp .and. largest > 0.1_dp)
+            if (stuck > 8) then
+                ! Newton without the time derivative cycles between states. The plasma takes
+                ! up its own time again.
+                step = 1e-4_dp
+                stuck = 0
+                cycle
+            end if
             step = min(max(step*min(max(0.5_dp/largest, 0.2_dp), 20.0_dp), 1e-14_dp), 1e30_dp)
         end do
         status = HEAT_NO_CONVERGENCE
@@ -774,6 +852,7 @@ contains
         subroutine follow(to)
             real(dp), intent(in) :: to
             path = to
+            stuck = 0
             now%link = 1e-3_dp**(1 - min(path, 1.0_dp))
             now%drift = model%drift*max(path - 1, 0.0_dp)
         end subroutine follow
