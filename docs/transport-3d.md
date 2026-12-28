@@ -430,7 +430,7 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 Discharges TCV-X21 (Oliveira et al. 2021, open data), L-mode at 0.93 T, with the equilibrium of the data set. 120 kW, the value of the paper, cross the separatrix
 and enter through the electrons here, \(D=\chi=1\) m²/s is assumed and \(4.2\cdot10^{21}\) s⁻¹ particles are chosen to meet the density at the
-separatrix. No potential, drifts, neutrals and radiation, 60 × 170 nodes. The load along the field on the outer target is measured by infrared, its width is the integral
+separatrix. The table has no potential, drifts, neutrals and radiation, 60 × 170 nodes. The load along the field on the outer target is measured by infrared, its width is the integral
 over the largest value at the outer midplane:
 
 | | measured, \(\nabla B\) drift to the X-point | away from it | here | 100 × 284 nodes | \(D=\chi=0.5\) outside |
@@ -442,7 +442,16 @@ over the largest value at the outer midplane:
 
 The largest load lies between the two directions of the field, the width is 1.6 to 1.9 times too large and the targets are 2 to 3 times too hot. Load times width, the
 power on the outer target, is 2.1 and 1.6 times the measured one.
-Drifts at full strength have not converged in this case, so the change of the measured load with the direction of the field is not reproduced.
+
+Potential and drifts lower the load and change its order. Measured, the load is larger with the drift away from the X-point, calculated it is smaller. The density of the
+inner target follows the measured order:
+
+| | drift to the X-point, half drifts | away from it, half drifts | away from it, full drifts |
+|---|---|---|---|
+| largest load along the field | 3.6 MW/m² | 3.2 MW/m² | 2.6 MW/m² |
+| width | 15.4 mm | 16.3 mm | 18 mm |
+| largest \(n\) at the inner target, 10¹⁹ m⁻³ | 0.40 (measured 0.50) | 0.25 (0.19) | 0.19 (0.19) |
+| largest \(T_e\) at the outer target | 32 eV | 34 eV | 34 eV |
 
 ## Limits of validity
 
