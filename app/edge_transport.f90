@@ -542,7 +542,7 @@ contains
         real(dp) :: inside, lost
         integer :: k, f, out
         imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
-        imp%coulomb_log = coulomb_log; imp%length = free_length_m
+        imp%coulomb_log = coulomb_log; imp%length = model%free
         imp%decay = decay_m
         imp%d = model%d; imp%closed = .not. label%open
         imp%source = m%vol*exp(-((label%rho - impurity_rho)/particle_width)**2)

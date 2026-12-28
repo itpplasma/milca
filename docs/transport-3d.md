@@ -171,7 +171,9 @@ $$\nabla\cdot(n_kw_k\mathbf b-d_k\nabla_\parallel n_k\mathbf b-D\nabla_\perp n_k
 $$w_k=u+\frac{\tau_k}{m_z}\big(keE_\parallel+0.71k^2\nabla_\parallel T_e+\beta_k\nabla_\parallel T_i\big),\qquad d_k=\frac{\tau_kT_i}{m_z}. \tag{19}$$
 
 \(\tau_k\), \(\beta_k\) are those of the [edge impurities](edge-impurities.md). The inertia of (2) is dropped, \(d_k\) is limited to the thermal speed times \(L_c\), and the
-ions reach the wall with the speed of sound of the plasma. The flux of a leg is that of the exact solution between its ends, which keeps \(n_k>0\). On closed
+ions reach the wall with the speed of sound of the plasma. The flux of a leg is that of the exact solution between its ends, split into a flow \(w_k\) from the
+upstream end with the positive weights and a conduction with the \(6\times6\) weights of the heat. The conduction can leave \(n_k<0\) where the density
+falls over a cell, down to \(-10^{-3}\) of the maximum in the test and not in the tokamak below on 44 × 72 nodes. On closed
 lines \(w_k=0\), because an error of the interpolated \(T_i\) enters with \(\beta_k\approx2.1k^2\) for carbon. All charges of a node are solved together. \(I\), \(\alpha\) and the
 radiation come from ADF11 files.
 
@@ -216,6 +218,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | given \(\phi\) and \(T\), E x B and magnetic drifts, 16 and 32 cells | \(5.6\cdot10^{-2}\), \(1.4\cdot10^{-2}\) |
 | the same, heat, kinetic energy and power of the current together | \(<10^{-11}\) |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
+| charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | neoclassical ions on a circular surface, \(r/R=0.01\) | \(q\), \(G+\iota I\) \(10^{-5}\), trapped fraction 0.03 % from \(1.46\sqrt\epsilon\), \(\chi_i\) 0.9 % below the banana limit |
 | ripple in a circular torus, 0.6 and 1.1 m²/s of ripple next to 1 m²/s, against the profile solver | mean \(T_e\) 0.5 %, \(T_i\) 0.3 % |
@@ -310,13 +313,15 @@ the case with the field reversed is open.
 
 Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rates of 1996. The shares are ions into each surface:
 
-| | 44 × 72 nodes | 68 × 110 nodes | 136 × 220 nodes |
+| | 44 × 72 nodes | 68 × 110 nodes | 96 × 156 nodes |
 |---|---|---|---|
-| content inside \(\rho=1\) over the source | 3.5 ms | 5.8 ms | 10.2 ms |
-| inner target, outer target, vessel, side | 0.19, 0.26, 0.12, 0.43 | 0.20, 0.28, 0.08, 0.45 | 0.19, 0.32, 0.03, 0.46 |
+| content inside \(\rho=1\) over the source | 17.5 ms | 18.2 ms | 15.5 ms |
+| the same with \(d_k\) on \(2\times2\) nodes | 3.5 ms | 5.8 ms | |
+| inner target, outer target, vessel, side | 0.18, 0.26, 0.04, 0.52 | 0.19, 0.33, 0.03, 0.45 | 0.17, 0.38, 0.01, 0.45 |
+| radiation at \(10^{20}\) s⁻¹ | 17.2 kW | 16.7 kW | 16.5 kW |
 
-The shares settle, the content inside does not: the source lies 1 cm outside the separatrix, one cell of the finest grid here. The radiation at \(10^{20}\) s⁻¹
-is 13 kW on 68 × 110 and 15 kW on 136 × 220 nodes.
+The content varies by 17 % between the grids. With \(d_k\) on the positive weights the numerical diffusivity \(d_kh^2/(8s^2)\) exceeded \(D\) and mixed the
+closed lines next to the separatrix with the open ones, which gave 10.2 ms still on 136 × 220 nodes.
 
 With 12 steps instead of 8 the energy is 437 kJ, the targets take 4.7 and 6.1 MW/m² and the balance is off by 1 %, from flow energy
 changed by the interpolation. The axis is hotter than in 1D because the density is lower at the same edge source.
