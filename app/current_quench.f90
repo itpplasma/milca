@@ -249,7 +249,7 @@ contains
         print '(3a, es11.3)', 'largest runaway current ', trim(merge('without', 'with   ', &
             dreicer)), ' the Dreicer mechanism [A]', other%output(OUT_RUNAWAY)
         print '(a, 2es10.2, a)', 'computed over measured quench time in four discharges of ASDEX &
-            &Upgrade: 0.6 to 1.4, so from', result%output(OUT_TIME)/[1.4_dp, 0.6_dp], ' s'
+            &Upgrade: 0.6 to 1.6, so from', result%output(OUT_TIME)/[1.6_dp, 0.6_dp], ' s'
         if (result%output(OUT_TIME) == 0) print '(a)', &
             'The ohmic current stays above 20 %: a channel reheats or the duration is too short.'
         u(AT_CURRENT) = par(PAR_CURRENT)*maxval(geometry%shape)
