@@ -270,8 +270,10 @@ contains
             cmplx(-ky*(t%energy(e) - 1.5_dp), 0, dp)]
         dsource = -(0, 1)*s%charge/s%temperature
         if (.not. present(phi)) source(1) = source(1) + s%fprim*source(2) + s%tprim*source(3)
+        ! v_par of the flow, so that a cell carries its exact share of the mean of v_par^2
         associate (z0 => t%first(k) - 1)
-            flow = (0, 1)*ky*s%sheared*s%mass/s%temperature/t%bmag(z0 + 1:z0 + n)
+            flow = (0, 1)*ky*s%sheared*s%mass/s%temperature/t%bmag(z0 + 1:z0 + n) &
+                *u*t%xi2(z0 + 1:z0 + n, k)/t%speed(z0 + 1:z0 + n, k)
         end associate
         ! Passing particles enter with H = 0. Trapped ones close after a first round
         run = 0; drun = 0; sum_run = 0
@@ -323,7 +325,7 @@ contains
             part = 1 + t%part(t%first(k) - 1 + i) - t%part(t%first(k))
             run(m + part) = run(m + part) + x
             drun(1 + part) = drun(1 + part) + dx
-            first = source(1) + flow(i)*v
+            first = source(1) + flow(i)*sign(1.0_dp, v)
             field = 0
             do f = 1, t%fields
                 drive = gyro(i, 1)*merge(1.0_dp, -v, f == 1)

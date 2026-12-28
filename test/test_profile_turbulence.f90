@@ -38,7 +38,7 @@ program test_profile_turbulence
     ! and alpha_E = 0.71/1.5, gamma_max = 0.5 c_s/a at 1 keV
     call turbulent_rotation(g, [(1.0e5_dp*(1 - g%rho(j)), j=0, n)], faces, lines)
     allocate (state%u(3, 0:n), source=log(1.0e3_dp))
-    allocate (lines(2)%tracks%omega(5, 11), source=(0.0_dp, 0.0_dp))
+    allocate (lines(2)%tracks%omega(9, 11), source=(0.0_dp, 0.0_dp))
     lines(2)%tracks%omega(1, 3) = (0.3_dp, 0.5_dp); lines(2)%tracks%carrier(3) = 1
     rho = (face - 0.5_dp)*edge/n
     error = turbulent_quench(lines(2), model, state, face) &

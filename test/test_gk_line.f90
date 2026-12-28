@@ -14,7 +14,8 @@
 !!     and equal particle fluxes of ions and electrons;
 !! (f) all roots in a region: the leading one and those that further columns and nodes give.
 !! (g) kinetic ballooning mode with magnetic fluctuations at beta = 0.015 against GX,
-!!     benchmarks/linear/KBM/kbm_miller_correct.out.nc, mean over the second half of the run.
+!!     benchmarks/linear/KBM/kbm_miller_correct.out.nc, mean over the second half of the run;
+!! (h) leading mode of a sheared flow with magnetic fluctuations on two pitch grids.
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -121,7 +122,8 @@ program test_gk_line
     t%beta = 0.015_dp
     call gk_line_setup(t, 16, 8, 12)
     deallocate (phi)
-    allocate (phi(2*n))
+    deallocate (psi)
+    allocate (phi(2*n), psi(2*n, 14))
     do k = 1, 3
         phi = 0
         w = ballooning(k)*1.1_dp
@@ -134,6 +136,18 @@ program test_gk_line
         call check('ambipolar', abs(sum((ions(1, :) - electrons(1, :))*drive)) &
             /sum(abs(ions(1, :)*drive)), 1e-7_dp)
     end do
+
+    ! (h)
+    t%beta = 0.002_dp
+    s%sheared = 1
+    do k = 1, 2
+        call gk_line_setup(t, 14*k, 6, 10)
+        call gk_line_modes(t, s, 0.1_dp, (0.0_dp, 0.51_dp), [0.5_dp, 0.5_dp], 24, 1e-6_dp, many, psi, count, st)
+        if (st /= 0 .or. count == 0) error stop 'modes with flow'
+        om(1) = merge(many(1), om(1), k == 1)
+    end do
+    print '(a, 4f9.5)', 'sheared flow, 14 and 28 pitch cells', om, many(1)
+    call check('pitch cells with sheared flow', abs(many(1) - om(1))/abs(many(1)), 0.05_dp)
     if (.not. ok) error stop 'FAIL'
 contains
     subroutine straight_orbits()

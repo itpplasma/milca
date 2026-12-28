@@ -355,6 +355,8 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
   `B`, with wells that merge as `lambda` falls.
 - A step along the orbit covers `dl` in the time of the step, so its source of `A` is `-v_par A` with `v_par = dl/time`. With the speed of the cell at the point
   instead, points near the ends of a well give entries of (I4) that are too large by up to 1e5.
+- The source of the flow contains the exact mean of `v_par^2` over the pitch cell, with the speed at a point as weight. With `v_par = dl/time` instead, the current
+  of the electrons left a remainder and modes grew at up to 60 times the sound rate.
 - A cell of `lambda` holds the exact share of the Maxwellian, the difference of `xi` between its edges, also at the turning points.
 - (I4) becomes `M(omega) phi = 0`, a matrix of the size of the line. Two-sided inverse iteration with the exact `M'` finds a root in 4 to 7 steps.
   A contour integral gives start values for all roots in a region.
@@ -371,6 +373,7 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | kinetic electrons, `k_y rho` = 0.3, 0.4, 0.5 | GX | 0.5, 1.4, 1.3 % (gamma) |
 | `M'` with sheared flow `g_p` | differences | as without |
 | straight field line, `g_p` alone | integral over the Maxwellian | 1.9e-3 |
+| `g_p` with `beta` = 0.002, `k_y rho` = 0.1 | 14 against 28 trapped pitch cells | 2.4 % |
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 0.5, 0.7, 1.0 % (complex `omega`) |
 
@@ -412,7 +415,7 @@ Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/ma
   `l` is the length of the mode in poloidal turns.
 - `C = 26.5` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
-- 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2. Zonal flows are left out.
+- 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore starts at gradients 1.5 times as large and follows the modes down in three steps, also between
   neighbouring wave numbers. In a weakly driven tokamak case the contour alone gives 0.18 instead of 0.30 of the ion heat flux in these units. Three other paths
   give 0.30 as well. It changes the runs of the table by at most 18 % and the medians by at most 6 %.

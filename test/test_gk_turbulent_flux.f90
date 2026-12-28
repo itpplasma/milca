@@ -8,7 +8,8 @@
 !! (e) electron scale: Cyclone case at magnetic shear 0.4 of Nevins et al., Phys. Plasmas 13,
 !!     122306 (2006), Table III, chi_e = 9.2 rho_e^2 v_te/L_T with kinetic ions, and the scaling
 !!     with the electron mass;
-!! (f) tungsten as a trace and at a density of 1e-6 n_e has the same flux per density.
+!! (f) tungsten as a trace and at a density of 1e-6 n_e has the same flux per density;
+!! (g) the heat fluxes do not depend on the direction of a sheared flow.
 
 program test_gk_turbulent_flux
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -33,6 +34,19 @@ program test_gk_turbulent_flux
     call check('against CGYRO', maxval(abs(log(q/[46.15_dp, 19.05_dp]))), log(2.0_dp))
     call check('ambipolar', abs(sum((first(1, :, 1) - first(1, :, 2))*[1, 1, 3])) &
         /sum(abs(first(1, :, 1))), 1e-6_dp)
+    s%sheared = 2
+    tracks = gk_tracks_t()
+    call run(s, near, tracks)
+    s%sheared = -2
+    tracks = gk_tracks_t()
+    call run(s, again, tracks)
+    print '(a, 4f8.2)', 'heat with flow', heat(s(1), near(:, :, 1)), heat(s(2), near(:, :, 2)), &
+        heat(s(1), again(:, :, 1)), heat(s(2), again(:, :, 2))
+    call check('direction of the flow', abs(heat(s(1), near(:, :, 1))/heat(s(1), again(:, :, 1)) - 1), &
+        1e-3_dp)
+    s%sheared = 0
+    tracks = gk_tracks_t()
+    call run(s, near, tracks)
     s%tprim = 3.05_dp
     call run(s, near, tracks)
     s%tprim = 3

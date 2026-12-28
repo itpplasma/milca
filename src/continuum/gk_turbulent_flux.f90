@@ -15,11 +15,12 @@ module milca_gk_turbulent_flux
     private
     public :: gk_tracks_t, gk_turbulent_flux, gk_electron_scale
 
-    integer, parameter, public :: binormal = 11, radial = 5
+    integer, parameter, public :: binormal = 11, radial = 9
     !> k_y rho_i of the first species and k_x/k_y
     real(dp), parameter, public :: k_binormal(binormal) = [0.05_dp, 0.1_dp, 0.15_dp, 0.2_dp, &
         0.27_dp, 0.35_dp, 0.47_dp, 0.62_dp, 0.8_dp, 1.05_dp, 1.4_dp]
-    real(dp), parameter, public :: k_radial(radial) = [0.0_dp, 0.25_dp, 0.5_dp, 1.0_dp, 2.0_dp]
+    real(dp), parameter, public :: k_radial(radial) = [-2.0_dp, -1.0_dp, -0.5_dp, -0.25_dp, 0.0_dp, &
+        0.25_dp, 0.5_dp, 1.0_dp, 2.0_dp]
     real(dp), parameter, public :: saturation = 26.5_dp
     real(dp), parameter, public :: saturation_electron = 135.0_dp !! C of gk_electron_scale
 
@@ -56,7 +57,8 @@ contains
         type(gk_line_t) :: t
         complex(dp) :: near(radial, binormal)
         complex(dp) :: before(radial, binormal)
-        integer :: job, i, j, a, b, s, st, count, failed, carrier(binormal), centre(binormal), pass
+        integer :: job, i, j, a, b, s, st, count, failed, carrier(binormal), centre(binormal), pass, &
+            first
         logical :: follow, known, contour, fresh(radial, binormal)
         !> A search starts at drives stronger by these factors, where the modes grow well above the
         !! lower edge of the contour, and follows the modes down
@@ -71,6 +73,8 @@ contains
         n = size(line, 2)*merge(2, 1, pressure > 0)
         allocate (phi(n, columns), mode(n, radial, binormal), form(n, radial, binormal), &
             shape_before(n, radial, binormal))
+        ! Modes of k_x and -k_x are alike on a symmetric line unless the plasma flows
+        first = merge(1, (radial + 1)/2, any(species%sheared /= 0))
         follow = .false.; known = .false.
         if (present(tracks)) then
             if (allocated(tracks%omega)) &
@@ -108,12 +112,12 @@ contains
             do pass = 1, passes
                 !$omp parallel do schedule(dynamic) default(none) reduction(+:failed) &
                 !$omp shared(line, dl, turns, driven, ion, follow, contour, omega, mode, centre, &
-                !$omp near, form, fresh, pass, pressure, reach) &
+                !$omp near, form, fresh, pass, pressure, reach, first) &
                 !$omp private(ky, w, phi, t, i, j, a, b, s, st, count)
                 do job = 0, radial*binormal - 1
                     i = mod(job, radial) + 1
                     j = job/radial + 1
-                    if (follow .and. abs(i - centre(j)) > 1) cycle
+                    if (i < first .or. (follow .and. abs(i - centre(j)) > 1)) cycle
                     if (follow .and. aimag(omega(i, j)) > 0) cycle
                     ky = k_binormal(j)/ion
                     call setup(i, t)
@@ -122,7 +126,7 @@ contains
                         do s = 0, 4
                             a = i + merge(2*s - 3, 0, s == 1 .or. s == 2)
                             b = j + merge(2*s - 7, 0, s > 2)
-                            if (a < 1 .or. a > radial .or. b < 1 .or. b > binormal) cycle
+                            if (a < first .or. a > radial .or. b < 1 .or. b > binormal) cycle
                             if (.not. fresh(a, b)) cycle
                             w(1) = near(a, b)*k_binormal(j)/k_binormal(b)
                             if (aimag(w(1)) < faster*aimag(omega(i, j))) cycle
