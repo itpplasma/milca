@@ -13,7 +13,7 @@ program edge_transport_main
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
-    use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed
+    use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed, volt
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
         wall_load, plasma_nodes
     use milca_species, only: qe => elementary_charge_si
@@ -34,13 +34,24 @@ program edge_transport_main
     ! profile exp(-((rho - particle_rho)/particle_width)^2) and diffuse with d_core_m2_s and
     ! d_edge_m2_s, parallel momentum with viscosity_ratio times that. The density above is
     ! then the first guess.
+    ! potential solves the electric potential with these from the balance of currents, with
+    ! the diffusivity d_current_m2_s across the field and, inside rho = 1, the field that
+    ! balances the ion pressure with the poloidal flow poloidal_flow dTi/dr/(e B). drifts
+    ! scales E x B and the magnetic drifts, which act outside rho = drift_rho.
+    ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
+    ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
+    ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
+    ! writes the loads of the wall.
+    logical :: potential = .false.
     real(dp) :: density_axis_m3 = 5e19_dp, density_edge_m3 = 2e19_dp, density_exponent = 1, &
         exit_m_s = 3e4_dp, power_w(2) = [1e6_dp, 1e6_dp], heat_width = 0.4_dp, &
         chi_core_m2_s(2) = 1, chi_edge_m2_s(2) = 1, chi_error = 0.3_dp, &
         mass_kg = 3.3435837768e-27_dp, coulomb_log = 15, free_length_m = 10, &
         flux_limit(2) = [0.2_dp, 1.0_dp], sheath(2) = [4.5_dp, 2.5_dp], vacuum = 0.01_dp, &
         decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
-        d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1
+        d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
+        conduction_ratio = 0, d_current_m2_s = 1, poloidal_flow = 1.17_dp, &
+        drifts = 0, drift_rho = 0.9_dp
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
     ! that measure the length to the wall and the length that counts as closed; nodes on
@@ -54,7 +65,8 @@ program edge_transport_main
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
-        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio
+        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, &
+        conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
     type(fa_mesh_t) :: m, radial
@@ -87,6 +99,19 @@ program edge_transport_main
     call geometry_setup(run%config_path)
     call clock(seconds(1))
     call setup_nodes()
+    if (conduction_ratio > 0) then
+        allocate (state%wall(2, m%nlegs), source=0.0_dp)
+        call label_build(label, m, field, mesh, 1.0_dp, conduction_ratio, exit_m_s, dphi, &
+            lmax_m, ok, flux=state%wall(1, :))
+        if (.not. ok) error stop 'edge_transport: linear heat equation'
+        print '(a, f8.4)', ' share of the source at the wall', sum(state%wall)/label%volume
+        state%wall = state%wall*sum(power_w)/sum(state%wall)
+        open (newunit=csv, file=path//'_summary.csv', status='replace', action='write')
+        call header()
+        write (csv, '(a)') 'quantity,value,error'
+        call write_loads()
+        stop
+    end if
     call clock(seconds(2))
     call reduce()
     allocate (state1%y(2, radial%n), source=log(500.0_dp))
@@ -138,10 +163,23 @@ contains
             [4, radial%n])
         call flow_solve(radial, model1, flow1, st, tolerance)
         if (st /= HEAT_OK) error stop 'edge_transport: flow in one dimension'
-        flow%y = reshape([(state%y(:, i), model%ln_n(i), 0.0_dp, i=1, m%n)], [4, m%n])
+        allocate (flow%y(merge(5, 4, potential), m%n), source=0.0_dp)
+        flow%y(:2, :) = state%y
+        flow%y(3, :) = model%ln_n
+        if (potential) then
+            model%drift = drifts
+            ! Inside, the mean free path is too long for the drift heat fluxes of a fluid. The
+            ! transport by drifts there belongs to the coefficients.
+            model%drifting = min(max((label%rho - drift_rho)/0.05_dp, 0.0_dp), 1.0_dp)
+            model%ds = 0*model%d + d_current_m2_s
+            model%ambipolar = merge(1.0_dp, 0.0_dp, label%rho < 1)
+            model%poloidal = 0*model%d + poloidal_flow
+            ! Below 1.7 Te the thermal force would call for huge currents of electrons.
+            flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
+        end if
         call flow_solve(m, model, flow, st, tolerance, verbose=.true.)
         if (st /= HEAT_OK) error stop 'edge_transport: flow'
-        allocate (all(4, m%n, 3))
+        allocate (all(size(flow%y, 1), m%n, 3))
         call flow_response(m, model, flow, all, st)
         dy = all(:2, :, :)
         state1%y = flow1%y(:2, :); model1%ln_n = flow1%y(3, :)
@@ -338,18 +376,19 @@ contains
     end subroutine row
 
     subroutine write_nodes()
-        real(dp) :: mach
+        real(dp) :: mach, phi
         integer :: a, out
         open (newunit=out, file=path//'_nodes.csv', status='replace', action='write')
         write (out, '(a)') 'r_m,phi_rad,z_m,volume_m3,rho,open,reach_minus_m,reach_plus_m,'// &
-            'n_m3,te_ev,ti_ev,mach'
+            'n_m3,te_ev,ti_ev,mach,potential_v'
         do a = 1, m%n
-            mach = 0
+            mach = 0; phi = 0
             if (allocated(flow%y)) mach = flow%y(4, a)*speed/sqrt(qe*sum(exp(state%y(:, a)))/ &
                 mass_kg)
-            write (out, '(5(es14.6,","),i0,6(",",es14.6))') m%x(:, a), m%vol(a), &
+            if (potential) phi = volt*flow%y(5, a)
+            write (out, '(5(es14.6,","),i0,7(",",es14.6))') m%x(:, a), m%vol(a), &
                 label%rho(a), merge(1, 0, label%open(a)), label%reach(:, a), &
-                exp(model%ln_n(a)), exp(state%y(:, a)), mach
+                exp(model%ln_n(a)), exp(state%y(:, a)), mach, phi
         end do
         close (out)
     end subroutine write_nodes
