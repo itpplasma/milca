@@ -87,14 +87,14 @@ contains
         call get_command_argument(3, wout)
         power = optional_argument(4, 0.0_dp)
         call vmec_flux_read(trim(wout), 1.0_dp, eq, status, reason)
-        if (status == 0) call geometry_chart(eq, eq%state%nfp, 2.5_dp, 5.5_dp, n, 1.0_dp, g, status)
+        if (status == 0) call geometry_chart(eq, eq%state%nfp, eq%b0, 5.5_dp, n, 1.0_dp, g, status)
         if (status /= 0) error stop 'equilibrium'
         allocate (state%u(3, 0:n))
         state%u(1, :) = log(1e3_dp*profile('electron_temperature_keV', g%rho))
         state%u(2, :) = log(1e3_dp*profile('ion_temperature_keV', g%rho))
         state%u(3, :) = log(1e19_dp*profile('density_1e19', g%rho))
         model%mass = 1.008_dp
-        call turbulent_lines(eq, eq%state%nfp, 2.5_dp, g, faces, line, status)
+        call turbulent_lines(eq, eq%state%nfp, eq%b0, g, faces, line, status)
         if (status /= 0) error stop 'lines'
         rho = (faces - 0.5_dp)/n
         print '(a)', 'rho, heat of the modes [MW], impurity, D [m^2/s], V [m/s]'
