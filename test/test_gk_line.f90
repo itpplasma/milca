@@ -25,7 +25,7 @@ program test_gk_line
     type(gk_species_t) :: s(2), one(1)
     character(512) :: path
     complex(dp) :: w, om(1), few(8), many(14)
-    complex(dp), allocatable :: phi(:), psi(:, :), m(:, :), dm(:, :), plus(:, :), minus(:, :), psi2(:, :)
+    complex(dp), allocatable :: phi(:), psi(:, :), m(:, :), plus(:, :), minus(:, :), along(:), slope(:)
     real(dp), allocatable :: scaled(:, :)
     real(dp) :: ions(2, 3), electrons(2, 3), drive(3)
     integer :: k, st, n, count, all
@@ -44,29 +44,32 @@ program test_gk_line
     ! (a), (b): trapped particles alone
     call gk_line_setup(t, 16, 0, 12)
     n = t%nz
-    allocate (psi2(n, n), m(n, n), dm(n, n), plus(n, n), minus(n, n), phi(n), psi(n, 14), scaled(t%trapped, t%trapped))
+    allocate (m(n, n), plus(n, n), minus(n, n), phi(n), slope(n), psi(n, 14), &
+        scaled(t%trapped, t%trapped))
     scaled = spread(t%mass, 2, t%trapped)*t%pitch
     call check('symmetric pitch operator', maxval(abs(scaled - transpose(scaled)))/maxval(abs(scaled)), 1e-14_dp)
     call check('conservation', maxval(abs(sum(scaled(:, 6:), 1)))/maxval(abs(scaled)), 1e-14_dp)
     one(1) = gk_species_t(charge=2.0_dp, temperature=0.7_dp, density=0.3_dp, mass=3.0_dp, &
         fprim=0.8_dp, tprim=2.5_dp)
     w = (0.2_dp, 0.1_dp)
-    call gk_line_matrix(t, one, 0.4_dp, w, m, dm)
+    call gk_line_matrix(t, one, 0.4_dp, w, m)
     ! 1 - share (1 + omega_T T/(omega Z)), <omega_T> = -k_y f
     call check('uniform phi', maxval(abs(sum(m, 2) - 0.3_dp*2*(2/0.7_dp - sum(t%share, 2) &
         *(2/0.7_dp - 0.4_dp*0.8_dp/w)))), 1e-12_dp)
     one%nu = 1e9_dp
-    call gk_line_matrix(t, one, 0.4_dp, w, m, dm)
+    call gk_line_matrix(t, one, 0.4_dp, w, m)
     call check('collisions without end', maxval(abs(sum(m, 2)/(0.3_dp*4/0.7_dp) - 1)), 1e-6_dp)
 
     ! (c)
     t%wave2 = e%gds2/e%bmag**2; t%curvature = e%cvdrift/2; t%gradb = e%gbdrift/2
     call gk_line_setup(t, 12, 6, 6)
     one%nu = 0.05_dp
-    call gk_line_matrix(t, one, 0.4_dp, w, m, dm)
-    call gk_line_matrix(t, one, 0.4_dp, w + 1e-4_dp, plus, psi2)
-    call gk_line_matrix(t, one, 0.4_dp, w - 1e-4_dp, minus, psi2)
-    call check('derivative in omega', maxval(abs((plus - minus)/2e-4_dp - dm))/maxval(abs(dm)), 1e-5_dp)
+    along = [(cmplx(cos(0.3_dp*k), sin(0.7_dp*k), dp), k=1, n)]
+    call gk_line_matrix(t, one, 0.4_dp, w, m, along, slope)
+    call gk_line_matrix(t, one, 0.4_dp, w + 1e-4_dp, plus)
+    call gk_line_matrix(t, one, 0.4_dp, w - 1e-4_dp, minus)
+    call check('derivative in omega', maxval(abs(matmul(plus - minus, along)/2e-4_dp - slope)) &
+        /maxval(abs(slope)), 1e-5_dp)
 
     ! (d)
     call gk_line_setup(t, 24, 12, 16)

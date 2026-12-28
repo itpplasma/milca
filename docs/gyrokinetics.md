@@ -403,8 +403,8 @@ Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/ma
 - `C = 26.5` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2. Zonal flows and magnetic fluctuations are left out.
-- A contour search finds the leading modes. Weakly growing ones that it misses are followed from neighbouring wave numbers. Following the modes of a near state
-  takes a third of the time of a new search.
+- A contour search finds the leading modes. Those that it misses, among them weakly growing ones, are followed from neighbouring wave numbers. With three kinetic
+  species a search takes 70 processor seconds and following the modes of a near state 4.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|

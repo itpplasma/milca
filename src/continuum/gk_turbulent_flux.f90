@@ -45,9 +45,9 @@ contains
         real(dp), intent(out), optional :: spectrum(binormal)
         real(dp), intent(in), optional :: constant
         integer, parameter :: columns = 14, nodes = 40, passes = radial + binormal
-        real(dp), parameter :: tolerance = 1e-6_dp
+        real(dp), parameter :: tolerance = 1e-6_dp, faster = 1.001_dp
         real(dp) :: part(2, 3, size(species)), best(2, 3, size(species), binormal), top(binormal)
-        real(dp) :: shifted(size(line, 1), size(line, 2)), ky, heat, factor, ion, step, amplitude
+        real(dp) :: ky, heat, factor, ion, step, amplitude
         complex(dp) :: w(columns), phi(size(line, 2), columns)
         complex(dp) :: omega(radial, binormal), mode(size(line, 2), radial, binormal)
         type(gk_line_t) :: t
@@ -77,35 +77,30 @@ contains
         end if
         do pass = 1, passes
             !$omp parallel do schedule(dynamic) default(none) reduction(+:failed) &
-            !$omp shared(line, dl, turns, species, amplitude, ion, follow, omega, mode, best, top, &
-            !$omp carrier, centre, near, form, fresh, pass) &
-            !$omp private(part, shifted, ky, heat, factor, w, phi, t, i, j, a, b, s, st, count)
+            !$omp shared(line, dl, turns, species, ion, follow, omega, mode, centre, near, form, &
+            !$omp fresh, pass) private(ky, w, phi, t, i, j, a, b, s, st, count)
             do job = 0, radial*binormal - 1
                 i = mod(job, radial) + 1
                 j = job/radial + 1
                 if (follow .and. abs(i - centre(j)) > 1) cycle
-                if (aimag(omega(i, j)) > 0) cycle
+                if (follow .and. aimag(omega(i, j)) > 0) cycle
                 ky = k_binormal(j)/ion
-                shifted = line
-                shifted(3, :) = line(3, :) + 2*k_radial(i)*line(4, :) + k_radial(i)**2*line(2, :)
-                shifted(5:6, :) = line(5:6, :) + k_radial(i)*line(7:8, :)
-                t%dl = dl; t%bmag = shifted(1, :); t%wave2 = shifted(3, :)/shifted(1, :)**2
-                t%curvature = shifted(5, :); t%gradb = shifted(6, :)
-                call gk_line_setup(t, 14, 6, 10, max(1, nint(turns)))
-                count = 0
+                call setup(i, t)
                 if (follow .or. pass > 1) then
-                    ! From the mode itself or, where none was unstable, from those next to it
-                    do s = 0, 4
+                    ! From the mode itself, or from faster ones next to it
+                    do s = merge(0, 1, follow .and. pass == 1), 4
                         a = i + merge(2*s - 3, 0, s == 1 .or. s == 2)
                         b = j + merge(2*s - 7, 0, s > 2)
                         if (a < 1 .or. a > radial .or. b < 1 .or. b > binormal) cycle
                         if (.not. fresh(a, b)) cycle
                         w(1) = near(a, b)*k_binormal(j)/k_binormal(b)
+                        if (aimag(w(1)) < faster*aimag(omega(i, j))) cycle
                         phi(:, 1) = form(:, a, b)
                         call gk_line_root(t, species, ky, tolerance, w(1), phi(:, 1), st, &
-                            floor=0.0_dp)
-                        if (st == 0 .and. aimag(w(1)) > 0) count = 1
-                        if (count == 1) exit
+                            floor=0.0_dp, known=omega(i:i, j))
+                        if (st /= 0 .or. aimag(w(1)) <= aimag(omega(i, j))) cycle
+                        omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
+                        if (follow) exit
                     end do
                 else
                     associate (rate => sqrt(species(1)%temperature/species(1)%mass), &
@@ -114,35 +109,47 @@ contains
                             [frequency, 0.5_dp*rate], nodes, tolerance, w, phi, count, st)
                     end associate
                     if (st /= 0) failed = failed + 1
+                    if (count > 0) then
+                        omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
+                    end if
                 end if
-                if (count == 0) cycle
-                omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
-                if (aimag(w(1)) <= 0) cycle
-                factor = amplitude*(aimag(w(1))/ky)**2*turns*sum(abs(phi(:, 1))**2/t%bmag) &
-                    /sum(1/t%bmag)/maxval(abs(phi(:, 1)))**2
-                heat = 0
-                do s = 1, size(species)
-                    part(:, :, s) = 0
-                    if (species(s)%boltzmann) cycle
-                    call gk_line_flux(t, species(s), ky, w(1), phi(:, 1), part(:, :, s))
-                    part(:, :, s) = factor*part(:, :, s)*species(s)%density
-                    part(2, :, s) = part(2, :, s)*species(s)%temperature
-                    heat = heat + sum(part(2, :, s)*[1.0_dp, species(s)%fprim, species(s)%tprim])
-                end do
-                !$omp critical (milca_gk_turbulent_flux_best)
-                if (heat > top(j)) then
-                    top(j) = heat; carrier(j) = i
-                    best(:, :, :, j) = part
-                end if
-                !$omp end critical (milca_gk_turbulent_flux_best)
             end do
             !$omp end parallel do
-            ! Weakly growing modes at the lower edge of the contour are found from their neighbours
-            fresh = aimag(omega) > 0 .and. .not. aimag(near) > 0
+            ! Modes that the contour misses, among them weakly growing ones at its lower edge, are
+            ! found from their neighbours
+            fresh = aimag(omega) > faster*aimag(near)
             if (follow .and. pass == 1) fresh = aimag(omega) > 0
             near = omega; form = mode
             if (.not. any(fresh)) exit
         end do
+        !$omp parallel do schedule(dynamic) default(none) &
+        !$omp shared(line, dl, turns, species, amplitude, ion, omega, mode, best, top, carrier) &
+        !$omp private(part, ky, heat, factor, t, i, j, s)
+        do job = 0, radial*binormal - 1
+            i = mod(job, radial) + 1
+            j = job/radial + 1
+            if (aimag(omega(i, j)) <= 0) cycle
+            ky = k_binormal(j)/ion
+            call setup(i, t)
+            factor = amplitude*(aimag(omega(i, j))/ky)**2*turns*sum(abs(mode(:, i, j))**2/t%bmag) &
+                /sum(1/t%bmag)/maxval(abs(mode(:, i, j)))**2
+            heat = 0
+            do s = 1, size(species)
+                part(:, :, s) = 0
+                if (species(s)%boltzmann) cycle
+                call gk_line_flux(t, species(s), ky, omega(i, j), mode(:, i, j), part(:, :, s))
+                part(:, :, s) = factor*part(:, :, s)*species(s)%density
+                part(2, :, s) = part(2, :, s)*species(s)%temperature
+                heat = heat + sum(part(2, :, s)*[1.0_dp, species(s)%fprim, species(s)%tprim])
+            end do
+            !$omp critical (milca_gk_turbulent_flux_best)
+            if (heat > top(j)) then
+                top(j) = heat; carrier(j) = i
+                best(:, :, :, j) = part
+            end if
+            !$omp end critical (milca_gk_turbulent_flux_best)
+        end do
+        !$omp end parallel do
         status = merge(0, 1, failed == 0)
         flux = 0
         do j = 2, binormal
@@ -155,6 +162,19 @@ contains
             tracks%phi = mode
             tracks%carrier = carrier
         end if
+    contains
+        subroutine setup(i, t)
+            !! The line at the radial wave number i
+            integer, intent(in) :: i
+            type(gk_line_t), intent(inout) :: t
+            real(dp) :: shifted(size(line, 1), size(line, 2))
+            shifted = line
+            shifted(3, :) = line(3, :) + 2*k_radial(i)*line(4, :) + k_radial(i)**2*line(2, :)
+            shifted(5:6, :) = line(5:6, :) + k_radial(i)*line(7:8, :)
+            t%dl = dl; t%bmag = shifted(1, :); t%wave2 = shifted(3, :)/shifted(1, :)**2
+            t%curvature = shifted(5, :); t%gradb = shifted(6, :)
+            call gk_line_setup(t, 14, 6, 10, max(1, nint(turns)))
+        end subroutine setup
     end subroutine gk_turbulent_flux
 
     subroutine gk_electron_scale(line, dl, turns, species, heat, status, tracks)
