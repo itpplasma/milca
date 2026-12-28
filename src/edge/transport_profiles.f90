@@ -262,7 +262,7 @@ contains
         r%nlegs = 2*count(drain > 0)
         allocate (r%from(r%nlegs), r%dir(r%nlegs), r%tri(r%nlegs), r%first(r%nlegs + 1), &
             r%length(r%nlegs), r%area(r%nlegs), r%bend(r%nlegs), r%bmean(r%nlegs), &
-            r%node(0), r%weight(0))
+            r%node(0), r%weight(0), r%share(0))
         l = 0
         do j = 1, n
             if (.not. drain(j) > 0) cycle

@@ -13,7 +13,9 @@ program gen_edge_transport
     !   electrons and ions, the latter with the heat of the friction between the ends.
     ! - cross_flow: the same across the field with a diffusing density.
     ! - target_flow: particles and kinetic energy into the wall, work of the pressure on
-    !   the way, heat that the flow carries at the node and through the sheath.
+    !   the way, heat that the flow carries at the node and through the sheath, current and
+    !   its power.
+    ! - leg_current, cross_current: current along and across the field and its power.
     use fortsym_expr, only: expr_t, sym, rat, exp, log, sqrt, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
@@ -23,7 +25,8 @@ program gen_edge_transport
     type(leaf_writer_t) :: w
     type(expr_t) :: la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
-        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta
+        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, &
+        pot, lam, ph, pa, pb, pi
 
 
     call w%open('gen_edge_transport', 'src/generated/milca_edge_transport_leaves.f90')
@@ -120,17 +123,51 @@ program gen_edge_transport
 
     ! The total pressure of the node is 2 n (Te + Ti) at the wall. The pressure of both
     ! species does work on the way.
+    ! The potential ph of the node [V] falls to that of the sheath, x Tt, with the density
+    ! and the temperature. Without a potential (pot = 0) the sheath floats at lam Tt.
     u = sym('v')
     c = qe*(exp(ze) + exp(zi))
     n = exp(li)*(qe*(exp(ye) + exp(yi)) + mi*u**2)/(2*c)
     gas = area*n*sqrt(c/mi)
     fa = gas*qe*exp(ze)*(log(n) + ze - li - ye)
     fb = gas*qe*exp(zi)*(log(n) + zi - li - yi)
-    call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'v', 'ze', 'zi'], &
-        [character(4) :: 'area', 'game', 'gami', 'mi', 'qe'], &
-        [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi'], [gas, &
-        gas*c/2, fa, fb, rat(5_8, 2_8)*gas*qe*exp(ye), rat(5_8, 2_8)*gas*qe*exp(yi), &
-        sym('game')*gas*qe*exp(ze), sym('gami')*gas*qe*exp(zi)])
+    pot = sym('pot'); lam = sym('lam'); ph = sym('ph')
+    te = pot*(ph + (exp(ye) + exp(ze))/2*(log(n) - li) + rat(171_8, 100_8)*(exp(ze) - &
+        exp(ye)))
+    v = (1 - pot)*lam + te*exp(-ze)
+    d = gas*exp(lam - v)
+    ti = pot*qe*(gas - d)
+    call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi'], &
+        [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'pot'], &
+        [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p'], [gas, &
+        gas*c/2, fa, fb, rat(5_8, 2_8)*gas*qe*exp(ye) - rat(321_8, 100_8)*exp(ye)*ti, &
+        rat(5_8, 2_8)*gas*qe*exp(yi), (2 + v)*d*qe*exp(ze), sym('gami')*gas*qe*exp(zi), ti, &
+        ti*(ph - te), ti*te])
+
+    ! Ohm's law along the field with the conductivity 1.96/3.2 kappa/T of electrons.
+    pa = sym('pa'); pb = sym('pb')
+    tm = (exp(ea) + exp(eb))/2
+    n = exp((la + lb)/2)
+    v = sqrt(qe*tm/m)
+    c = rat(1960_8, 3200_8)*kap0*exp(rat(3_8, 2_8)*log(tm))/(1 + kap0*exp(rat(5_8, 2_8)* &
+        log(tm))/(qe*n*v*lc))
+    ti = area/s*c*(pa - pb - tm*(la - lb) - rat(171_8, 100_8)*(exp(ea) - exp(eb)))
+    call emit_all('leg_current', [character(3) :: 'la', 'lb', 'ea', 'eb', 'pa', 'pb'], &
+        [character(4) :: 'kap0', 'm', 'lc', 's', 'area', 'qe', 'up'], &
+        [character(3) :: 'j', 'q', 'w'], [ti, &
+        -rat(321_8, 100_8)*(up*exp(ea) + (1 - up)*exp(eb))*ti, ti*(pa - pb)])
+
+    ! Current across the field with the conductivity e^2 n ds/Te. Inside the separatrix
+    ! (amb = 1) it drives the field to the balance of the ion pressure with the poloidal
+    ! flow kt of the neoclassical theory. The heat is that of the current in the field.
+    pi = sym('pi')
+    lam = sym('amb'); d = sym('ds'); gas = 1 - sym('kt')
+    fa = pi - pa + lam*(exp(ii)*(li - la) + gas*(exp(ii) - exp(ia)))
+    fb = pi - pb + lam*(exp(ii)*(li - lb) + gas*(exp(ii) - exp(ib)))
+    c = d*qe*exp(li - ei)*(caa*fa + cab*fb)
+    call emit_all('cross_current', [character(3) :: 'li', 'la', 'lb', 'ei', 'ii', 'ia', 'ib', &
+        'pi', 'pa', 'pb'], [character(3) :: 'ds', 'caa', 'cab', 'qe', 'amb', 'kt'], &
+        [character(3) :: 'j', 'h'], [c, c*(pi - pa)])
 
     call w%line('end module milca_edge_transport_leaves')
     call w%close()
