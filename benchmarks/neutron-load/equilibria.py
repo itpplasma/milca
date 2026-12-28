@@ -9,15 +9,8 @@ import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parents[2]
+ARIES = "test/data/spline-fourier-start/input.n3are_R7.75B5.7_lowres"
 SOLVER = {
-    "aries": ("test/data/spline-fourier-start/input.n3are_R7.75B5.7_lowres",
-              # Pressure of the input. Its net current is replaced by the rotational transform
-              # of the relative li383, benchmarks/flux-map-standard/li383/input.li383-iota
-              "nfp=3, mpol=6, ntor=6, phiedge=51.4468,\n"
-              " iota=0.39387, 0.54553, -1.09392, 1.83814, -0.99167, -0.10334, 0.06429,\n"
-              " pressure=9.44067e5, -7.05144e4, -4.97858e5, -6.53136e6, 2.46344e7, -4.42776e7,"
-              " 3.70513e7,\n pressure(7)=-1.12521e7,\n"
-              " raxis_cc=8.0318, 0.56148, 0.03846, zaxis_cs=0.0, -0.35685, -0.029603,\n"),
     "w7x": ("test/data/gvec-match/public/w7x/input.w7x",
             "nfp=5, mpol=6, ntor=6, phiedge=2.15, iota(0)=0.86, iota(1)=0.1,\n"
             " raxis_cc=5.56, 0.37, zaxis_cs=0.0, -0.3,\n"),
@@ -42,6 +35,24 @@ def solve(name, body, build):
     config.write_text(f"&nested_input\n {body} radial_elements=8, degree=3, map_mpol=8,"
                       f" map_ntor={modes}, tolerance=1e-8,\n max_iterations=400,"
                       f" wout_file='wout_{name}.nc'\n/\n")
+    run(name, config, build)
+
+
+def aries(build):
+    # pressure and net current of the input. Orbits need the radial force balance, for which
+    # the resolution of the other cases is too low
+    # MPOL = 6 of the input leaves out its boundary harmonics m = 6, 12 mm
+    deck, config = pathlib.Path("input.aries"), pathlib.Path("aries.nml")
+    deck.write_text((root / ARIES).read_text().replace("MPOL =    6", "MPOL =    7"))
+    subprocess.run([build / "milca_import", "--format", "vmec", deck, config], check=True,
+                   capture_output=True)
+    group, notes = config.read_text().split("\n/\n", 1)
+    config.write_text(group + "\n  radial_elements=24, degree=5, map_mpol=12, map_ntor=10, tolerance=1e-10,"
+                      " wout_file='wout_aries.nc'\n/\n" + notes)
+    run("aries", config, build)
+
+
+def run(name, config, build):
     out = subprocess.run([build / "nested_equilibrium", "--config", config],
                          capture_output=True, text=True)
     print(name, out.returncode, (out.stdout + out.stderr).strip().splitlines()[-1])
@@ -49,6 +60,7 @@ def solve(name, body, build):
 
 def main():
     build = pathlib.Path(sys.argv[1]).resolve()
+    aries(build)
     for name, (deck, head) in SOLVER.items():
         solve(name, head + boundary(root / deck, 6, 6), build)
     # HELIAS-5 with a/R = 1.8/22.2 has the shape of a surface inside of the W7-X edge

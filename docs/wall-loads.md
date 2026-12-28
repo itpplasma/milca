@@ -8,6 +8,7 @@ Monte Carlo of test particles from the magnetic axis to a triangulated wall, for
 |---|---|
 | `milca_edge_orbit` | motion of one particle over a step, shared with the [thermal ions](edge-divertor.md#monte-carlo) |
 | `milca_plasma_mc` | history of a particle: motion, collisions, charge, wall response, tallies |
+| `milca_boozer_mc`, program `alpha_orbits` | fast ions between the axis and the last closed surface in Boozer angles |
 | `milca_edge_cells` | cells for volume sources and for the exchange with the plasma |
 
 ## Motion
@@ -33,6 +34,24 @@ l=\frac{\sqrt{(T_e+T_i)/m_i}}{\omega_{ci}}, \tag{4} \]
 \(V=2.84\) for deuterium with \(T_i=T_e\). \(V_c\) accelerates the flow to the sound speed along the normal. Densities follow \(n\,e^{e\Phi/T_e}\).
 Steps are at most a tenth of the distance to the wall, plus a tenth of the decay length.
 
+## Confined region
+
+On closed surfaces a fast ion needs the field in Boozer angles only. With \(r=\sqrt s\), \(u=mv_\parallel/(ZeB)\), \(w=\mu/(Ze)\), \(\chi'=\iota\) and the covariant components
+\(\mathbf B=K\nabla\psi+I\nabla\theta+G\nabla\zeta\) the Lagrangian of the guiding centre over \(Ze\) is
+
+\[ L=uK\dot\psi+(\psi+uI)\dot\theta+(uG-\chi)\dot\zeta-\frac{Ze}{2m}u^2B^2-wB. \tag{11} \]
+
+\(K\) grows with the pressure. It leaves the radial drift unchanged and turns the poloidal one, by 5 % of the drift in an ellipse with 3 % beta on the axis.
+FortSym derives the drift and proves its Euler-Lagrange equations and the conservation of energy (`boozer_drift`).
+
+- \(B\) and \(K\) are one spline over \((r,\theta,\zeta)\). Below \(s=0.05\) each harmonic \(m\) in \(\theta\) is \(r^m\) times a cubic in \(s\) fitted outside, the axis treatment of libneo.
+- Steps of Dormand and Prince's 5(4) pair in \((r\cos\theta,r\sin\theta,\zeta,u)\) with a given error per step, for 32 particles at once.
+- Collisions by (1), at most every 32 steps and after 0.2 % of the collision time, without the shift (8) of the centre.
+- Births follow a rate over \(r\) and the volume \(\propto1/B^2\) on each surface. A particle at \(s=1\) is lost. One run gives the loss at every time.
+
+`alpha_orbits INPUT` takes a VMEC file, density, temperature and births ([input](../examples/alpha-orbits/aries-cs.nml)). A particle of ARIES-CS costs 0.5 s on one core until it is slowed down, 50 s with the
+orbits in space.
+
 ## Collisions
 
 On electrons and every ion species \(b\) with a Maxwellian of density \(n_b\), temperature \(T\) and flow \(u_\parallel\), per step \(h\) with \(\mathbf u=\mathbf v-u_\parallel\mathbf b\),
@@ -45,7 +64,14 @@ On electrons and every ion species \(b\) with a Maxwellian of density \(n_b\), t
 \[ \Gamma_b=\frac{Z^2Z_b^2e^4n_b\ln\Lambda}{4\pi\varepsilon_0^2m^2},\qquad a_b=-\Bigl(1+\frac m{m_b}\Bigr)2G(x),\qquad D_{\parallel b}=\frac{G(x)}x,\qquad
 D_{\perp b}=\frac{\operatorname{erf}x-G(x)}{2x}, \tag{2} \]
 
-with normal deviates \(n_i\) and the Chandrasekhar function \(G\). While the deflection in a step is below 0.3 rad, the last term turns \(\hat{\mathbf u}\) by the angle
+with normal deviates \(n_i\) and the Chandrasekhar function \(G\). The Coulomb logarithm follows from the local plasma, for each species and speed, with the reduced mass \(m_r\):
+
+\[ \ln\Lambda=\max\Bigl[1,\,\min\Bigl(\ln\frac{4\pi\varepsilon_0m_r(u^2+v_b^2)}{|ZZ_b|e^2k},\ \ln\frac{2m_r(u^2+v_b^2)^{1/2}}{\hbar k}\Bigr)\Bigr],\qquad
+k^2=\frac{e^2n_e}{\varepsilon_0T}\Bigl(1+\sum_i\frac{n_i}{n_e}Z_i^2\Bigr). \tag{10} \]
+
+Because it depends on \(u\), \(\tfrac{\Gamma_bD_{\parallel b}}{v_b}\,\partial_u\ln\ln\Lambda\) adds to the drift, so that a Maxwellian stays one.
+
+While the deflection in a step is below 0.3 rad, the last term turns \(\hat{\mathbf u}\) by the angle
 \((2h\sum_b\Gamma_bD_{\perp b}/v_b)^{1/2}|(n_2,n_3)|/u\) at a fixed speed. The straight step would add the square of this angle to the energy. The momentum \(-m\Delta\mathbf v\cdot\mathbf b\) and the energy that the plasma receives are summed per cell.
 Impurities add the [thermal forces](edge-impurities.md#parallel-forces).
 The module `milca_edge_test_collisions` with (1) and (2) is also the operator of the [slab, the torus](edge-wall-loads.md) and the [kinetic impurities along a line](edge-impurities.md).
@@ -169,13 +195,55 @@ The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time w
 
 Alpha particles followed with collisions, published against calculated share of their energy that reaches the wall:
 
-| Case | Followed for | MILCA | Published | Difference of the inputs |
-|---|---|---|---|---|
-| ITER, \(q_{95}=5.3\) | 20 ms | 0.66 % | 0.14 % [5] | analytic equilibrium and assumed profiles here, scenario at 9 MA with field ripple and a wall in 3D in [5] |
-| ITER, \(q_{95}=3\) | 20 ms | 0.19 % | | as above |
-| ARIES-CS, \(4\times10^{20}\) m⁻³ | until slowed down | \(20.1\pm0.4\) % | 5 % [6] | rotational transform of li383 instead of the net current of the design |
+| Case | Followed for | MILCA | SIMPLE | Published | Difference of the inputs |
+|---|---|---|---|---|---|
+| ITER, \(q_{95}=5.3\) | 20 ms | 0.66 % | | 0.14 % [5] | analytic equilibrium and assumed profiles here, scenario at 9 MA with field ripple and a wall in 3D in [5] |
+| ITER, \(q_{95}=3\) | 20 ms | 0.19 % | | | as above |
+| ARIES-CS, profiles and births of [6] | until slowed down | \(5.4\pm0.1\) % | \(4.9\pm0.2\) % | 5 % [6] | public boundary of ARIES-CS, not known to be that of [6] |
+| the same, \(\beta=6.4\) % | until slowed down | | \(5.5\pm0.2\) % | | |
 
-Neither case confirms the calculation. The equilibria and profiles of [5] and [6] are not published as files. In ARIES-CS 4 % of the energy leaves within 1 ms and 14 % within 10 ms.
+ITER confirms nothing, because the equilibrium and profiles of [5] are not published as files.
+
+**ARIES-CS.** The equilibrium has the boundary, pressure (\(\beta=4.06\) %) and net current (3.45 MA) of the public design input. [6] calls this \(\beta\) its reference case and gives 6.4 %
+for the design point, without saying to which of them the 5 % belong. The current direction follows from the rotational transform:
+
+| | Axis | Largest | Edge |
+|---|---|---|---|
+| design current | \(0.407\pm0.001\) | 0.678 | \(0.665\pm0.001\) |
+| no current | 0.47 | 0.50 | 0.50 |
+| current reversed | 0.50 | 0.50 | 0.29 |
+| Fig. 12 of [6] | 0.41 | 0.68 | 0.665 |
+
+The loss depends on the place of the births (SIMPLE without \(K\), 16000 particles, energy):
+
+| Density and temperature | Births by fusion rate | Births \((1-r/a)^8\) as in [6] |
+|---|---|---|
+| flat density, temperature from the pressure | \(17.3\pm0.3\) % | \(9.2\pm0.4\) % |
+| both \(\propto1-(r/a)^2\) as in [6] | \(8.7\pm0.2\) % | \(5.1\pm0.2\) % |
+
+[6] reports similar losses for a hollow density. The flat density does not confirm this.
+
+MILCA follows its particles in the confined region, SIMPLE here in canonical flux coordinates, which also keep \(K\), both with 16000 particles until they are slowed down:
+
+| Energy lost after | MILCA | SIMPLE |
+|---|---|---|
+| 1 ms | \(0.10\pm0.02\) % | \(0.10\pm0.02\) % |
+| 10 ms | \(3.24\pm0.12\) % | \(2.88\pm0.14\) % |
+| slowed down | \(5.44\pm0.14\) % | \(4.93\pm0.17\) % |
+
+- They differ by 2.3 standard errors, so that 10 % between the codes is not excluded.
+- Without \(K\), in Boozer angles, SIMPLE gives \(5.1\pm0.2\) % here, and in the same equilibrium without the \(m=6\) terms of the boundary 5.1 % without and 5.2 % with it.
+- Orbits in space give \(6.2\pm0.2\) % in the latter, also with half the spacing of the field grid or a quarter of the step up to 10 ms. The cause is open
+  ([X1](prediction-roadmap.md#next-steps-and-open-fixes)).
+
+`ctest -R boozer_mc`, alpha particles of 20 keV in the ellipse with 3 % beta on the axis:
+
+| Check | Reference | Result |
+|---|---|---|
+| drift in \(r\), \(\theta\), \(\zeta\) at 60 points | guiding centre in space, (8), (9) of [edge divertor](edge-divertor.md#monte-carlo) | within 0.3 %, 5 % without \(K\) |
+| energy without collisions | constant | \(2\times10^{-4}\), \(2\times10^{-6}\) at the errors per step \(10^{-5}\), \(10^{-7}\) |
+| births at a uniform rate within \(r=1/2\) | volume 0.260 | 0.261 |
+| energy after 1 ms in a uniform plasma | 0.242 from drag and diffusion | \(0.255\pm0.009\) |
 
 `ctest -R plasma_mc`, alpha particles of 3.52 MeV in a single-null tokamak of 2 m and 5 T:
 
@@ -186,6 +254,8 @@ Neither case confirms the calculation. The equilibria and profiles of [5] and [6
 | energy, \(P_\varphi\) as guiding centre | constant | \(1\times10^{-5}\), \(8\times10^{-5}\) |
 | energy, \(P_\varphi\) as particle | constant | \(1\times10^{-9}\), \(3\times10^{-4}\) |
 | \(P_\varphi\) of particle against guiding centre, field times 3 | falls by 9 | 8.96 |
+| Coulomb logarithm (10) for alpha particles and tungsten on D, T and electrons, four plasmas | SIMPLE 2.1.1 | \(5\times10^{-7}\) |
+| flux of a Maxwellian in \(u\) with (10) | zero | \(1.4\times10^{-6}\) of the added drift |
 | speed after \(0.4\,\tau_s\) | \(v^3=(v_0^3+v_c^3)e^{-3t/\tau_s}-v_c^3\) with finite \(v/v_e\) | 0.3 % |
 | energy of tungsten in deuterium | \(\tfrac32T\) | \(1.503\pm0.031\) |
 | share left after \(Dt=0.05,\,0.12,\,0.25\,a^2\) in a sphere of radius \(a\), diffusion (6) across a toroidal field, births at \(e=a/2\) | \(2\sum_k(-1)^{k+1}\frac{\sin(k\pi e/a)}{k\pi e/a}e^{-(k\pi/a)^2Dt}\) | 0.782, 0.411, 0.121 for 0.783, 0.408, 0.122, errors 0.002 |

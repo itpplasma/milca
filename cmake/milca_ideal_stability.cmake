@@ -124,7 +124,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
-    src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
+    src/mhd/boozer_mc.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
     src/import/assignments.f90 src/import/stability_driver.f90
@@ -764,6 +764,25 @@ foreach(case similarity fusion alpha radiation orbits current ripple avalanche r
     set_tests_properties(model_pairs_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(model_pairs_${case} fast CLASSES mhd TARGETS test_model_pairs)
+endforeach()
+# Fast ions in the confined plasma (docs/wall-loads.md).
+add_executable(alpha_orbits app/alpha_orbits.f90)
+target_link_libraries(alpha_orbits PRIVATE milca_ideal_vmec)
+add_executable(test_boozer_mc test/test_boozer_mc.f90)
+target_link_libraries(test_boozer_mc PRIVATE milca_ideal_vmec)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/boozer-mc)
+add_test(NAME boozer_mc_equilibrium COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_boozer_mc.sh
+    $<TARGET_FILE:nested_equilibrium> ${CMAKE_SOURCE_DIR}/test/data/rotating_ellipse.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/boozer-mc)
+set_tests_properties(boozer_mc_equilibrium PROPERTIES TIMEOUT 120 FIXTURES_SETUP boozer_mc
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(boozer_mc_equilibrium fast CLASSES mhd TARGETS nested_equilibrium)
+foreach(case drift energy births slowing)
+    add_test(NAME boozer_mc_${case} COMMAND test_boozer_mc ${case} wout_boozer_mc.nc
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/boozer-mc)
+    set_tests_properties(boozer_mc_${case} PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED boozer_mc
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(boozer_mc_${case} fast CLASSES mhd TARGETS test_boozer_mc nested_equilibrium)
 endforeach()
 add_executable(neoclassical_surfaces app/neoclassical_surfaces.f90)
 target_link_libraries(neoclassical_surfaces PRIVATE milca_ideal_vmec)

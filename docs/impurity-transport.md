@@ -105,6 +105,8 @@ the error of its amplitude.
 - Fusion power stays within 3 % between 2 and \(8\times10^{-5}\) (348 to 357 MW). \(T_e(0)\) falls from 30.9 to 27.4 keV, \(T_i(0)\) rises from 17.8 to 18.6 keV.
 - Stellaris, 268 MW after its own radiation, uniform \(D_t=0.7\) m²/s, \(V_t=0,-0.5,0.5\) m/s: tungsten radiates all of it at 3.3, 2.6 and
   \(4.2\times10^{-5}\), without dilution.
+- Stellaris with modes on the same terms: 198 MW cross the edge at \(n_W/n_e=10^{-5}\) and 110 MW at \(2\times10^{-5}\) there, none at 3.2\(\times10^{-5}\), extrapolated.
+  The turbulent flux times 0.29 and 3.5 changes the first value to 198 and 195 MW, because tungsten stays nearly as flat as the density.
 - Fajardo et al. (IAEA Fusion Energy Conference 2025, preprint IAEA-CN-316-2857) find Q > 10 in ITER up to
   \(5\times10^{-5}\) at the top of the pedestal with gyrofluid turbulence.
 - Without turbulence screening empties the core of ITER: (3) at a flat density gives \(n_z\propto T^{-Z/2}\).
@@ -237,7 +239,7 @@ The status is then `MOMENT_SINGULAR`.
 share in \(\sum n Z^2\), 40 % at an effective charge of 1.7, which raises \(D_{nc}\) and \(V_{nc}\) alike.
 
 **Coupling with modes.** The solver settles in 6 Newton steps up to the density where the radiation exceeds the heating. Beyond it there is no steady state and the
-program says that the fluxes did not settle. The range of the limits in stellarators, where the amplitude is known to a factor of 3 to 4, is open.
+program says that the fluxes did not settle.
 
 **Variation on the surface.** A toroidal rotation \(\Omega\) and a potential \(\Phi_1\) vary \(n_z\) poloidally. For a
 density \(\propto 1+\delta\cos\theta\) and \(B\propto 1-\epsilon\cos\theta\) the geometric factor

@@ -263,6 +263,7 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
   1.9 keV and the energy to 0.41 and 0.48 MJ, and heating within a Gaussian of width 0.15 raises $T_e(0)$ to 1.8 keV at 1.2 MW and 4.4 and 3.8 keV at 3.9 MW.
 - (P13) with the lines of the scaled standard configuration at 4 radii gives $T_e(0)=4.4\pm1.3$ keV, $T_i(0)=1.59\pm0.33$ keV and 0.69 ± 0.19 MJ in the
   hydrogen plasma, measured 3.3 keV, 1.6 keV and 0.52 ± 0.04 MJ. The electrons are too hot at both measured radii, 1.04 keV at $\rho=0.6$ against 0.8 keV.
+  In helium at 1.2 MW it gives 1.8 ± 0.4 and 1.3 ± 0.2 keV, measured 1.3 and 1.2 keV, and 0.71 keV at $\rho=0.6$ against 0.48 keV for the electrons.
 - (P10) with (P12) gives a $T_e(0)$ too high by 4 to 27 % and a $T_i(0)$ too low by 19 to 25 % in all three plasmas.
 
 **ITER from the edge barrier inwards.** (P13) with calculated density, 50 MW of external heating, the pressure of electrons and ions at $\rho=0.9$ from the

@@ -160,4 +160,34 @@ pure elemental subroutine orbit_energy_residual_vjp(dpsi_p, g, b, mass, charge, 
 
 end subroutine orbit_energy_residual_vjp
 
+
+pure elemental subroutine boozer_drift(r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, iota, g, i, g_s, &
+        i_s, psi_s, r_dot, r_theta_dot, zeta_dot, u_dot)
+    real(dp), intent(in) :: r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, iota, g, i, g_s, i_s, psi_s
+    real(dp), intent(out) :: r_dot, r_theta_dot, zeta_dot, u_dot
+    real(dp) :: inv_psi_s_r, b_t_r, b_u_inv_km, w_p_b_u_inv_km_u, inv_psi_s, inv_psi_s_u, &
+        prod_p_one, iota_m_prod, inv_total, prod, prod_2, total, inv_psi_s_q, prod_3, total_2
+
+    inv_psi_s_r = 1.0_dp/(psi_s*r)
+    b_t_r = b_t*r
+    b_u_inv_km = b*u/km
+    w_p_b_u_inv_km_u = w + b_u_inv_km*u
+    inv_psi_s = 1.0_dp/psi_s
+    inv_psi_s_u = inv_psi_s*u
+    prod_p_one = inv_psi_s_u*(i_s - q_t*0.5_dp) + 1
+    iota_m_prod = iota - inv_psi_s_u*(g_s - q_z*0.5_dp)
+    inv_total = 1.0_dp/(prod_p_one*g + iota_m_prod*i)
+    prod = w_p_b_u_inv_km_u*inv_total
+    prod_2 = prod*(b_t_r*g - b_z*i)*0.5_dp
+    total = b_t_r*iota_m_prod + prod_p_one*b_z
+    inv_psi_s_q = inv_psi_s*q
+    prod_3 = w_p_b_u_inv_km_u*(inv_psi_s_r*b_r - total*inv_psi_s_q*inv_total)*0.5_dp
+    total_2 = prod_2*inv_psi_s_q + b_u_inv_km*b
+    r_dot = -inv_psi_s_r*prod_2
+    r_theta_dot = inv_total*r*(prod_3*g + total_2*iota_m_prod)
+    zeta_dot = -inv_total*(prod_3*i - total_2*prod_p_one)
+    u_dot = -prod*total
+
+end subroutine boozer_drift
+
 end module milca_boozer_orbit_leaves

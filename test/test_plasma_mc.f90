@@ -17,6 +17,7 @@ program test_plasma_mc
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
         mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
         MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t
+    use milca_edge_test_collisions, only: coulomb_encounter, landau_rates
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
     use milca_impurity_transport, only: impurity_surface_t, impurity_surface, impurity_pair, &
         impurity_coefficients, IMPURITY_OK
@@ -34,6 +35,7 @@ program test_plasma_mc
     case ('invariants'); call invariants()
     case ('contours'); call contours()
     case ('slowing'); call slowing()
+    case ('logarithm'); call logarithm()
     case ('ledger'); call ledger()
     case ('rays'); call rays()
     case ('core'); call core()
@@ -275,6 +277,56 @@ contains
         d = [excess(o, c, z + [s, 0.0_dp]) - excess(o, c, z - [s, 0.0_dp]), &
             excess(o, c, z + [0.0_dp, s]) - excess(o, c, z - [0.0_dp, s])]/(2*s)
     end subroutine slope
+
+    !> Coulomb logarithms against compute_collision_coeffs of SIMPLE 2.1.1
+    !> (collis_alphas.f90) and zero flux of a Maxwellian, which needs the
+    !> derivative of the logarithm.
+    subroutine logarithm()
+        real(dp), parameter :: proton = 1.67262192369e-27_dp, &
+            n(4) = [1e20_dp, 1e20_dp, 4e20_dp, 2e19_dp], &
+            t(4) = [1e4_dp, 1e4_dp, 6.5e3_dp, 50.0_dp], &
+            energy(4) = [3.52e6_dp, 1e5_dp, 1e6_dp, 75.0_dp], ma(4) = proton*[4, 4, 4, 184], &
+            z(4) = qe*[2, 2, 2, 10], mb(3) = [2*proton, 3*proton, electron], &
+            simple(3, 4) = reshape([ &
+            24.088810_dp, 24.339182_dp, 17.825184_dp, 21.101839_dp, 21.295995_dp, 17.802457_dp, &
+            22.326480_dp, 22.573508_dp, 16.688212_dp, 10.968712_dp, 10.971339_dp, 10.963351_dp], &
+            [3, 4])
+        real(dp) :: v, vt, k, value, slope, drag, par, perp, up, down, flux, worst(2), ds, share
+        integer :: i, j, l
+        worst = 0
+        do i = 1, 4
+            k = sqrt(2*qe*n(i)/(8.8541878128e-12_dp*t(i)))
+            do j = 1, 3
+                vt = sqrt(2*t(i)*qe/mb(j))
+                call coulomb_encounter(z(i), qe, ma(i), mb(j), sqrt(2*energy(i)*qe/ma(i)), vt, k, &
+                    value, slope)
+                worst(1) = max(worst(1), abs(value - simple(j, i)))
+                do l = 1, 8
+                    v = l*0.5_dp*sqrt(2*t(i)*qe/ma(i))
+                    ds = 1e-4_dp*v
+                    call rates(z(i), ma(i), mb(j), v + ds, vt, k, up, perp, drag, share)
+                    call rates(z(i), ma(i), mb(j), v - ds, vt, k, down, perp, drag, share)
+                    call rates(z(i), ma(i), mb(j), v, vt, k, par, perp, drag, share)
+                    flux = drag - (up - down)/(4*ds) - (par - perp)/v + par*ma(i)*v/(2*t(i)*qe)
+                    worst(2) = max(worst(2), abs(flux)/share)
+                end do
+            end do
+        end do
+        print '(a,es9.2,a,es9.2)', 'logarithm, largest difference', worst(1), &
+            '  flux of a Maxwellian over the part of the derivative', worst(2)
+        call require(worst(1) < 1e-5_dp, 'logarithm of SIMPLE')
+        call require(worst(2) < 1e-2_dp, 'zero flux')
+    end subroutine logarithm
+
+    !> Rates of landau_rates with the logarithm of the speed.
+    subroutine rates(qa, ma, mb, speed, vt, k, par, perp, drag, share)
+        real(dp), intent(in) :: qa, ma, mb, speed, vt, k
+        real(dp), intent(out) :: par, perp, drag, share
+        real(dp) :: value, slope
+        call coulomb_encounter(qa, qe, ma, mb, speed, vt, k, value, slope)
+        call landau_rates(speed, vt, ma/mb, value, drag, par, perp, slope/value)
+        share = par*slope/value
+    end subroutine rates
 
     !> Mean speed of slowing down alpha particles against
     !> v^3 = (v_0^3 + v_c^3) exp(-3 t/tau) - v_c^3, and the energy 3/2 T of

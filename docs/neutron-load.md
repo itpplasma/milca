@@ -125,7 +125,7 @@ its cause. The inputs differ:
 
 - DEMO: wall and plasma edge read from the figure (0.01 m), own flux surfaces. The poloidal coordinate of the published load does not fit the published wall
   contour, so only the extrema compare. The panels of MCNP are wider than the cells here.
-- ARIES-CS: plasma edge and pressure of the N3ARE input of this repository, own rotational transform, emission read from a figure. The published largest value is a
+- ARIES-CS: plasma edge, pressure and net current of the N3ARE input of this repository, emission read from a figure. The published largest value is a
   maximum over noisy segments of 7.5° and 0.4 m. On such segments the model has 4.53 and 3.99. The smallest load disagrees by a factor 2.5 to 3, unexplained.
 - HELIAS-5: shape of W7-X surfaces scaled to the published radii, not the design itself. With the W7-X edge shape the largest load is 1.39 MW/m².
 

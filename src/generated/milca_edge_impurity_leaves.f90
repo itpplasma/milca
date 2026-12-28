@@ -671,6 +671,25 @@ pure elemental subroutine impurity_landau_variances(gam, a_n, d_par, d_perp, vtb
 end subroutine impurity_landau_variances
 
 
+pure elemental subroutine impurity_coulomb_logarithm(qa, qb, ma, mb, v, vtb, k, eps0, hbar, &
+        classical, d_class, quantum, d_quant)
+    real(dp), intent(in) :: qa, qb, ma, mb, v, vtb, k, eps0, hbar
+    real(dp), intent(out) :: classical, d_class, quantum, d_quant
+    real(dp) :: norm_sq_v_vtb, four_pi, k_ma_p_mb, ma_mb, v_inv_norm_v_vtb_sq
+
+    norm_sq_v_vtb = v**2 + vtb**2
+    four_pi = 12.566370614359172_dp
+    k_ma_p_mb = k*(ma + mb)
+    ma_mb = ma*mb
+    v_inv_norm_v_vtb_sq = v/norm_sq_v_vtb
+    classical = log(norm_sq_v_vtb*four_pi*ma_mb*eps0/(k_ma_p_mb*qa*qb))
+    d_class = v_inv_norm_v_vtb_sq*2
+    quantum = log(ma_mb*sqrt(norm_sq_v_vtb)*2/(k_ma_p_mb*hbar))
+    d_quant = v_inv_norm_v_vtb_sq
+
+end subroutine impurity_coulomb_logarithm
+
+
 pure elemental subroutine impurity_kinetic_temperature(mz, w, wv, wv2, qe, t, dt_dw, dt_dwv, &
         dt_dwv2)
     real(dp), intent(in) :: mz, w, wv, wv2, qe

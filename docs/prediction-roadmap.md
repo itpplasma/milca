@@ -76,11 +76,11 @@ quasi-symmetric and other stellarators, or states why not. Each names its eviden
 | F3 (done) | [operating map](operating-map.md): density and heating within the limits of density, pressure, H-mode and wall, size against gain | s | 0-D balance, operating points of the ITER design within 3 % | two JET discharges with tritium |
 | F4 (done) | [linear gyrokinetics on field lines](gyrokinetics.md) with kinetic electrons, collisions and trace impurities, quasilinear fluxes | 0.1 s per mode | GX, stella, GENE, analytic slab and trapped-electron limits | density peaking, W7-X profiles |
 | F5 (program done) | density profile from neoclassical and turbulent particle flux with sources. Open: comparison with measured peaking | s | drift kinetics, source-free limit | peaking against collisionality, W7-X with and without pellets |
-| F6 (done for tokamaks) | tungsten and other impurities in the core: [neoclassical flux, density and radiation of tungsten](impurity-transport.md) with the ambipolar electric field, turbulent flux from the modes of F4 and settled profiles of ITER with tungsten (done). Open: a rotating plasma, measured tungsten peaking, limits of stellarators with modes | s | analytic limits, SFINCS, NEO-2 | impurity confinement of W7-X and W7-AS, tungsten peaking of tokamaks |
+| F6 (done for tokamaks) | tungsten and other impurities in the core: [neoclassical flux, density and radiation of tungsten](impurity-transport.md) with the ambipolar electric field, turbulent flux from the modes of F4 and settled profiles of ITER and Stellaris with tungsten (done). Open: a rotating plasma, measured tungsten peaking | s | analytic limits, SFINCS, NEO-2 | impurity confinement of W7-X and W7-AS, tungsten peaking of tokamaks |
 | F7 (done) | [best next measurement](next-measurement.md): narrowing of any prediction by any measurement, cost | s | linear Gaussian case, events in closed form | choice of the next device on published discharges of 16 tokamaks |
 | F8 (done) | runaway electrons: [kinetic seed and avalanche](runaway-kinetics.md), [current quench](disruption-runaways.md) on any nested surface, losses in stochastic fields and by drift orbits, effect on the current quench | s | limits of Connor and Hastie, Rosenbluth and Putvinski, conductivity of Braams and Karney, conservation of particles, DREAM | onset fields of TEXTOR, FTU, DIII-D, runaway currents and quench times of ASDEX Upgrade and JET, runaway electrons in coil ramps of ATF, HSX, TJ-II |
 | F9 (heat, density, parallel flow, potential, drifts, charge states, atoms with radiation and program done, open: atoms with drifts and in stellarators, convergence with 4 % radiator) | [fluid transport in 3D](transport-3d.md) from the axis to the wall with islands, stochastic regions, open lines and all divertors, tokamak and stellarator | s in 2D, min in 3D | manufactured solution, two-point model, line model attached and detached, Monte Carlo atoms, finite elements, critical island width | published heat loads of an island divertor, measured targets of TCV: with 99 % recycling load, width and electron temperature within 27 %, density 7 to 8 times too high |
-| F10 (loads, tungsten, atoms done) | [loads of wall and divertor in 3D](wall-loads.md) by thermal ions and electrons, fast ions, neutrons and radiation on one mesh, tungsten released by them and its penetration to the plasma edge as source of F6 | min | free flight, closed walls, orbits from constants of motion, SIMPLE, radial diffusion against drift kinetics | tungsten erosion of tokamaks, heat loads of W7-X, published loads of ITER and ARIES-CS |
+| F10 (loads, tungsten, atoms done) | [loads of wall and divertor in 3D](wall-loads.md) by thermal ions and electrons, fast ions, neutrons and radiation on one mesh, tungsten released by them and its penetration to the plasma edge as source of F6 | min | free flight, closed walls, orbits from constants of motion, alpha loss of ARIES-CS within 10 % of SIMPLE, radial diffusion against drift kinetics | tungsten erosion of tokamaks, heat loads of W7-X, published loads of ITER and ARIES-CS |
 | F11 (electrons along open lines done) | [drift kinetics](edge-line-kinetics.md) on the mesh of F9 where the mean free path is long: heat flux along open lines, sheath | s per line | fluid limit of F9, collisionless limit, Monte Carlo | target profiles of hot scrape-off layers |
 
 Transport up to the wall uses four approaches on one mesh, with the same wall, rates, sources and coefficients:
@@ -100,6 +100,28 @@ there is none. F8 uses one kinetic equation for all of them, in which the field 
 
 F10 needs no symmetry and no nested surfaces outside the plasma: the wall is a set of triangles and the field is given in space, so that
 X-points, island divertors, divertors of quasi-axisymmetric stellarators without islands and limiters are inputs of the same model.
+
+## Next steps and open fixes
+
+In this order. A fix comes before a new model that uses it.
+
+| | Fix | Evidence | Done when |
+|---|---|---|---|
+| X1 | loss of alpha particles differs between orbits in space, Boozer angles and SIMPLE | [ARIES-CS](wall-loads.md#checks): 6.2 ± 0.2, 5.6 ± 0.3 and 5.2 ± 0.2 % in one equilibrium, 5.4 ± 0.1 against 4.9 ± 0.2 % in another, not due to steps, field grid or radial current | the same births give the same losses particle by particle. Suspects: births, wall and field at the last surface |
+| X2 | particles that leave the confined region go on in space to the wall with coils and divertor | the two programs of [F10](wall-loads.md) are separate | loads of a stellarator wall by alpha particles in minutes |
+| X3 | evaluation of splines point by point allocates memory and opens a parallel region in FortNum | an eighth of the time of `alpha_orbits`, more for orbits in space | none of both for a single point |
+| X4 | Coulomb logarithm fixed at 15 in the fluid background and in the impurities along a field line | [F9](transport-3d.md), [F10](wall-loads.md) | (10) of the wall loads everywhere |
+| X5 | density of the scrape-off layer of TCV 7 to 8 times too high, four of seven cases without a steady state | [F9](transport-3d.md) | within the measured band, or the missing process is named |
+| X6 | turbulent fluxes of stellarators 2 to 3 times too high | [F4](gyrokinetics.md) | within the band of nonlinear results |
+| X7 | bremsstrahlung 5 to 10 % low, heat of ions up to 14 % low, bootstrap current 9 % low, electron cyclotron absorption 10 % off at 20 keV | [verification chain](verification-chain.md) | each formula replaced by the better one of the chain |
+
+| | Next model | Step | Evidence |
+|---|---|---|---|
+| N1 | fast ions in the turbulence | F2 | JET stiffness |
+| N2 | equilibrium with the current and pressure of the transport | F1, F9 | stationary profiles of a stellarator |
+| N3 | atoms with drifts and in stellarators | F9 | target loads of W7-X |
+| N4 | rotating plasma, measured tungsten peaking | F6 | peaking in tokamaks |
+| N5 | losses of alpha particles with field ripple and Alfvén eigenmodes | F10 | published ITER cases |
 
 ## Repositories
 

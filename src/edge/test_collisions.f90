@@ -4,20 +4,43 @@ module milca_edge_test_collisions
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_rng, only: rng_t, rng_normal
     use milca_edge_impurity_leaves, only: impurity_landau_coefficients, &
-        impurity_landau_coefficients_series, impurity_landau_variances
+        impurity_landau_coefficients_series, impurity_landau_variances, &
+        impurity_coulomb_logarithm
     use milca_edge_orbit, only: orbit_frame
     implicit none
     private
-    public :: landau_rates, landau_kick, landau_step
+    public :: landau_rates, landau_kick, landau_step, coulomb_encounter
+    real(dp), parameter :: epsilon0 = 8.8541878128e-12_dp, hbar = 1.054571817e-34_dp
 contains
+
+    !> Coulomb logarithm of a particle of the charge qa [C], the mass ma [kg]
+    !> and the speed [m/s] in a Maxwellian species of the thermal speed vt, for
+    !> the inverse Debye length k [1/m], and its derivative in the speed: the
+    !> larger of the classical and the quantum distance of closest approach.
+    !> At least one.
+    pure subroutine coulomb_encounter(qa, qb, ma, mb, speed, vt, k, value, slope)
+        real(dp), intent(in) :: qa, qb, ma, mb, speed, vt, k
+        real(dp), intent(out) :: value, slope
+        real(dp) :: quantum, d_quantum
+        call impurity_coulomb_logarithm(qa, qb, ma, mb, speed, vt, k, epsilon0, hbar, value, &
+            slope, quantum, d_quantum)
+        if (quantum < value) then
+            value = quantum; slope = d_quantum
+        end if
+        if (value < 1) then
+            value = 1; slope = 0
+        end if
+    end subroutine coulomb_encounter
 
     !> Drag [m/s^2] along the velocity relative to the species, and variances
     !> per time [m^2/s^3] along it (par) and in each direction across it
     !> (perp), for the thermal speed vt = sqrt(2 T/m) of the species, the mass
     !> of the particle over its mass and
-    !> gam = Z^2 Z_b^2 e^4 n_b ln(Lambda)/(4 pi eps0^2 m^2).
-    pure subroutine landau_rates(speed, vt, mass_ratio, gam, drag, par, perp)
+    !> gam = Z^2 Z_b^2 e^4 n_b ln(Lambda)/(4 pi eps0^2 m^2). growth [s/m] is the
+    !> derivative of ln(gam) in the speed.
+    pure subroutine landau_rates(speed, vt, mass_ratio, gam, drag, par, perp, growth)
         real(dp), intent(in) :: speed, vt, mass_ratio, gam
+        real(dp), intent(in), optional :: growth
         real(dp), intent(out) :: drag, par, perp
         real(dp) :: x, a_n, d_par, d_perp
         x = max(speed/vt, 1e-8_dp)
@@ -27,6 +50,7 @@ contains
             call impurity_landau_coefficients(x, mass_ratio, a_n, d_par, d_perp)
         end if
         call impurity_landau_variances(gam, a_n, d_par, d_perp, vt, drag, par, perp)
+        if (present(growth)) drag = drag + par/2*growth
     end subroutine landau_rates
 
     !> Time in which the direction or the speed changes by order one.

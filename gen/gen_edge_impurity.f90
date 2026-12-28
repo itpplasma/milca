@@ -437,6 +437,17 @@ program gen_edge_impurity
     call w%emit('impurity_landau_variances', ['gam   ', 'a_n   ', 'd_par ', 'd_perp', 'vtb   '], &
         ['drag', 'par ', 'perp'], [sym('gam')*sym('a_n')/sym('vtb')**2, &
         2*sym('gam')*sym('d_par')/sym('vtb'), 2*sym('gam')*sym('d_perp')/sym('vtb')])
+    ! Coulomb logarithm ln(1/(k b)), k the inverse Debye length, for the classical
+    ! and the quantum distance b at the mean relative speed (v^2 + v_tb^2)^(1/2),
+    ! and its derivative in v. In the flux of a Maxwellian the derivative adds
+    ! d_par (ln L)' to the drift.
+    v1 = sym('v')**2 + sym('vtb')**2
+    mab = ma*mb/(ma + mb)
+    a1 = log(4*pi*eps0*mab*v1/(qa*qb*sym('k')))
+    a3 = log(2*mab*sqrt(v1)/(sym('hbar')*sym('k')))
+    call w%emit('impurity_coulomb_logarithm', ['qa  ', 'qb  ', 'ma  ', 'mb  ', 'v   ', 'vtb ', &
+        'k   ', 'eps0', 'hbar'], ['classical', 'd_class  ', 'quantum  ', 'd_quant  '], &
+        [a1, diff(a1, sym('v')), a3, diff(a3, sym('v'))])
 
     ! --- kinetic temperature of a tally ----------------------------------------
     ! From sums of w, w v, w v^2 of one velocity component: T = m (<v^2> -
