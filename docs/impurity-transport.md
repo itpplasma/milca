@@ -181,20 +181,19 @@ by the measurement.
 
 **Boron in ASDEX Upgrade.** Gradient \(R/L_{nB}\) without flux at half radius, 29 discharge phases of
 [Casson et al. (2013)](https://doi.org/10.1088/0029-5515/53/6/063026), means over groups of the gradient \(u'\) of the toroidal rotation.
-GKW: their quasilinear runs without the flux driven by \(u'\). (7) contains no rotation.
+GKW: their quasilinear runs without the flux driven by \(u'\). (7) contains the drive by \(u'\), no Coriolis force.
 
 | \(u'\) | Phases | Measured | (7) | GKW | rms, (7) to measured | rms, GKW to measured |
 |---|---|---|---|---|---|---|
-| below 1.2 | 9 | 1.91 | 1.96 | 0.97 | 0.71 | 0.95 |
-| 1.2 to 2 | 12 | 0.15 | 1.75 | 0.76 | 1.76 | 0.87 |
-| above 2 | 8 | -0.58 | 1.56 | 0.51 | 2.51 | 1.58 |
+| below 1.2 | 9 | 1.91 | 1.64 | 0.97 | 0.48 | 0.95 |
+| 1.2 to 2 | 12 | 0.15 | -0.17 | 0.76 | 0.44 | 0.87 |
+| above 2 | 8 | -0.58 | -1.11 | 0.51 | 0.82 | 1.58 |
+| all | 29 | 0.49 | 0.13 | 0.75 | 0.58 | 1.13 |
 
-- With weak rotation (7) gives the measured mean. It does not order the phases: its correlation with the measurement is 0.2 at the
-  10 smallest \(u'\).
-- (7) lies 1.0 above GKW on average. GKW has the Coriolis drift, the measured shape and \(k_\theta\rho_i\) = 0.2 to 0.6,
-  (7) concentric ellipses and its own spectrum. Which of them counts is open.
-- Rotation makes the measured profiles hollow. (7) misses this, by 2.1 in \(R/L_{nB}\) above \(u'=2\).
-- Collision rates from 0.05 to 0.4 \(c_s/a\) change the mean by less than 0.1.
+- Nothing was fitted. The correlation with the measurement is 0.93, that of GKW 0.63. Without the drive by \(u'\) (7) has an rms of 1.8 and a correlation of 0.2.
+- At \(u'<1.2\) (7) gives the mean but not the order of the phases, correlation 0.2.
+- (7) lies too low on average by 0.36 and most at strong rotation, by 0.5. GKW has the Coriolis drift and the measured shape, (7) concentric ellipses.
+- The result does not depend on the direction of the rotation (difference 0.002). The collision rate is \(0.1\,c_s/a\) for all phases.
 
 ## Errors
 

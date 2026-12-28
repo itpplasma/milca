@@ -15,7 +15,8 @@
 !! (f) all roots in a region: the leading one and those that further columns and nodes give.
 !! (g) kinetic ballooning mode with magnetic fluctuations at beta = 0.015 against GX,
 !!     benchmarks/linear/KBM/kbm_miller_correct.out.nc, mean over the second half of the run;
-!! (h) leading mode of a sheared flow with magnetic fluctuations on two pitch grids.
+!! (h) leading mode of a sheared flow with magnetic fluctuations on two pitch grids;
+!! (i) maxima of B on three turns that differ by rounding give the same matrix as equal ones.
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -77,6 +78,7 @@ program test_gk_line
         /maxval(abs(slope)), 1e-5_dp)
 
     call straight_orbits()
+    call rounded_maxima()
 
     ! (d)
     call gk_line_setup(t, 24, 12, 16)
@@ -186,6 +188,24 @@ contains
         worst = maxval(abs(with(:, 1) - without(:, 1)))/maxval(abs(without(:, 1)))
         call check('sheared flow on straight orbits', worst, 0.01_dp)
     end subroutine straight_orbits
+
+    subroutine rounded_maxima()
+        type(gk_line_t) :: line
+        integer, parameter :: points = 75
+        real(dp), parameter :: pi = acos(-1.0_dp)
+        complex(dp) :: equal(points, points), rounded(points, points)
+        integer :: i
+        line%dl = 6*pi/points
+        line%bmag = [(1 - 0.2_dp*cos(2*pi*(modulo(i - 1, 25) - 12)/25), i=1, points)]
+        line%wave2 = 0*line%bmag; line%curvature = line%wave2 - 0.3_dp; line%gradb = line%curvature
+        call gk_line_setup(line, 14, 6, 10, 3)
+        call gk_line_matrix(line, one, 0.4_dp, w, equal)
+        ! The maximum lies on both sides of the seam of two turns
+        line%bmag(51) = line%bmag(51)*(1 + 4*epsilon(1.0_dp))
+        call gk_line_setup(line, 14, 6, 10, 3)
+        call gk_line_matrix(line, one, 0.4_dp, w, rounded)
+        call check('maxima apart by rounding', maxval(abs(rounded - equal))/maxval(abs(equal)), 1e-7_dp)
+    end subroutine rounded_maxima
 
     function reference(k) result(om)
         !! Root of the flux tube on 32 points per turn, 32 v_par and 16 mu nodes

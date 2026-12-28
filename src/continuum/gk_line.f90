@@ -66,6 +66,9 @@ contains
         type(gk_line_t), intent(inout) :: t
         integer, intent(in) :: trapped, passing, energies
         integer, intent(in), optional :: parts
+        !> The maxima of B on several turns differ by rounding alone, and a cell must not run across
+        !! some of them
+        real(dp), parameter :: inside = 1 - 1e-10_dp
         real(dp) :: bmax, lo, hi, step, edge
         real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :), bound(:, :)
         integer, allocatable :: first(:), last(:), below(:, :)
@@ -87,7 +90,7 @@ contains
             hi = lo + step
             z = 1
             do while (z <= t%nz)
-                if (lo*t%bmag(z) < 1) then
+                if (lo*t%bmag(z) < inside) then
                     call add_cell(z)
                     below(:, cells) = before
                     z = last(cells)
@@ -180,9 +183,9 @@ contains
             first(cells) = start
             bound(:, cells) = [lo, hi]
             do i = start, t%nz
-                a = sqrt(max(0.0_dp, 1 - lo*t%bmag(i)))
+                if (lo*t%bmag(i) >= inside) exit
+                a = sqrt(1 - lo*t%bmag(i))
                 b = sqrt(max(0.0_dp, 1 - hi*t%bmag(i)))
-                if (a <= 0) exit
                 last(cells) = i
                 share(i, cells) = a - b
                 speed(i, cells) = (hi - lo)*t%bmag(i)/(2*(a - b))
