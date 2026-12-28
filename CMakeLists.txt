@@ -1655,6 +1655,10 @@ foreach(check zero_flux operators convection confinement)
     add_test(NAME impurity_transport_${check} COMMAND test_impurity_transport ${check})
     milca_test_labels(impurity_transport_${check} fast CLASSES mhd TARGETS test_impurity_transport)
 endforeach()
+add_test(NAME impurity_transport_turbulence COMMAND test_impurity_transport turbulence)
+milca_test_labels(impurity_transport_turbulence slow CLASSES mhd TARGETS test_impurity_transport)
+set_tests_properties(impurity_transport_turbulence PROPERTIES PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(test_dk_mono test/test_dk_mono.f90)
 target_link_libraries(test_dk_mono PRIVATE milca)
 add_executable(test_dk_ambipolar test/test_dk_ambipolar.f90)
@@ -3931,6 +3935,9 @@ add_test(NAME thin_wall COMMAND test_thin_wall)
 add_executable(benchmark_turbulent_flux EXCLUDE_FROM_ALL
     benchmarks/turbulent-flux/turbulent_flux_runs.f90)
 target_link_libraries(benchmark_turbulent_flux PRIVATE milca_ideal_vmec)
+add_executable(benchmark_measured_impurities EXCLUDE_FROM_ALL
+    benchmarks/impurity-transport/measured_impurities.f90)
+target_link_libraries(benchmark_measured_impurities PRIVATE milca_ideal_vmec)
 add_executable(benchmark_thin_wall EXCLUDE_FROM_ALL benchmarks/thin-wall/milca.f90)
 target_link_libraries(benchmark_thin_wall PRIVATE milca)
 set_tests_properties(thin_wall PROPERTIES TIMEOUT 120

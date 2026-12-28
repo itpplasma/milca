@@ -15,6 +15,7 @@ module milca_profile_turbulence
     implicit none
     private
     public :: profile_solve_turbulent, turbulent_line_t, turbulent_lines, turbulent_ellipses
+    public :: turbulent_species
     integer, parameter, public :: TURBULENCE_OK = 0, TURBULENCE_NO_STATE = 1, &
         TURBULENCE_FAILED = 2, TURBULENCE_NOT_SETTLED = 3
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp, &
@@ -128,11 +129,11 @@ contains
         rho = (face - 0.5_dp)*h
         change = huge(1.0_dp); steps = 0
         slope = 0; probed = .false.; searched = .true.
-        if (allocated(input%turbulence)) deallocate (input%turbulence)
-        ! The closed laws give the first state
+        ! The law of a former solution or, without one, the closed laws give the first state
         call profile_solve(g, model, input, centre, state)
         status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, state%status == 0)
         if (status /= 0) return
+        if (allocated(input%turbulence)) deallocate (input%turbulence)
         allocate (input%turbulence)
         allocate (input%turbulence%value(3, g%n), input%turbulence%slope(3, 3, g%n), &
             input%turbulence%at(3, g%n))
@@ -238,24 +239,9 @@ contains
             integer, intent(out) :: status
             type(gk_species_t) :: s(3)
             real(dp), allocatable :: flux(:, :, :)
-            real(dp) :: t(3), main, ions, pair, logarithm, unused, electrons, &
-                all(2, 3)
+            real(dp) :: electrons, all(2, 3)
             integer :: a, count
-            t = (exp(state%u(:, face(k) - 1)) + exp(state%u(:, face(k))))/2
-            call composition(model, main, ions, pair)
-            call coulomb_electron(t(3), t(1), logarithm, 0.0_dp, 0.0_dp, unused)
-            s(1) = gk_species_t(model%charge, main, t(2)/t(1), 1.0_dp, x(1), x(2))
-            s(2) = gk_species_t(-1.0_dp, 1.0_dp, 1.0_dp, electron/(model%mass*atomic), x(1), x(3))
-            ! 4 pi n e^4 lnL/((4 pi eps0)^2 (2 T_e)^1.5 m_e^0.5) a/c_s
-            s(2)%nu = t(3)*elementary**2.5_dp*logarithm/(4*pi*eps0**2*(2*t(1))**1.5_dp &
-                *sqrt(electron))*lines(k)%minor/sqrt(elementary*t(1)/(model%mass*atomic))
-            s(2)%zeff = max(model%zeff, model%charge)
-            count = 2
-            if (ions > main) then
-                count = 3
-                s(3) = gk_species_t(model%impurity_charge, ions - main, t(2)/t(1), &
-                    2*model%impurity_charge/model%mass, x(1), x(2))
-            end if
+            call turbulent_species(lines(k)%minor, model, input, state, face(k), x, s, count)
             allocate (flux(2, 3, count))
             call gk_turbulent_flux(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), flux, &
                 status, lines(k)%tracks)
@@ -274,4 +260,35 @@ contains
             y(1) = y(1) + electrons
         end subroutine modes
     end subroutine profile_solve_turbulent
+
+    pure subroutine turbulent_species(minor, model, input, state, face, x, s, count)
+        !! Main ions, electrons and the impurity of model, if present, at a face for the gradients
+        !! x = -d ln(n, T_i, T_e)/d rho. An impurity of input counts in dilution and collisions.
+        !! minor as in turbulent_line_t
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        type(profile_state_t), intent(in) :: state
+        integer, intent(in) :: face
+        real(dp), intent(in) :: minor, x(3)
+        type(gk_species_t), intent(out) :: s(3)
+        integer, intent(out) :: count
+        real(dp) :: t(3), main, ions, pair, zeff, light, logarithm, unused
+        t = (exp(state%u(:, face - 1)) + exp(state%u(:, face)))/2
+        call composition(model, main, ions, pair)
+        light = ions - main
+        call composition(model, main, ions, pair, zeff, input, [face - 1, face])
+        call coulomb_electron(t(3), t(1), logarithm, 0.0_dp, 0.0_dp, unused)
+        s(1) = gk_species_t(model%charge, main, t(2)/t(1), 1.0_dp, x(1), x(2))
+        s(2) = gk_species_t(-1.0_dp, 1.0_dp, 1.0_dp, electron/(model%mass*atomic), x(1), x(3))
+        ! 4 pi n e^4 lnL/((4 pi eps0)^2 (2 T_e)^1.5 m_e^0.5) a/c_s
+        s(2)%nu = t(3)*elementary**2.5_dp*logarithm/(4*pi*eps0**2*(2*t(1))**1.5_dp &
+            *sqrt(electron))*minor/sqrt(elementary*t(1)/(model%mass*atomic))
+        s(2)%zeff = zeff
+        count = 2
+        if (light > 0) then
+            count = 3
+            s(3) = gk_species_t(model%impurity_charge, light, t(2)/t(1), &
+                2*model%impurity_charge/model%mass, x(1), x(2))
+        end if
+    end subroutine turbulent_species
 end module milca_profile_turbulence

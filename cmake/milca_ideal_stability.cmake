@@ -716,7 +716,7 @@ target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
 add_executable(test_profile_transport test/test_profile_transport.f90)
 target_link_libraries(test_profile_transport PRIVATE milca_ideal_flux_charts milca_quantum)
 foreach(case parabola threshold neoclassical exchange sources balance derivatives order
-        geometry kinetic local)
+        geometry kinetic local impurity)
     add_test(NAME profile_transport_${case} COMMAND test_profile_transport ${case})
     set_tests_properties(profile_transport_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(profile_transport_${case} fast CLASSES mhd TARGETS test_profile_transport)
