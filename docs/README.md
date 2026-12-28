@@ -171,6 +171,7 @@ Overview with programs, comparisons and open problems:
   [neutron load of the first wall](neutron-load.md),
   [vertical instability with walls and coils](vertical-stability.md),
   [public equilibria and coil sets](public-configurations.md)
+- [Fluid transport in three dimensions](transport-3d.md) from the axis to the wall
 - [Edge physics](edge-physics.md),
   [divertor detachment](divertor-detachment.md),
   [loads of wall and divertor in 3D](wall-loads.md),

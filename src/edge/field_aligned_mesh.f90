@@ -1,0 +1,360 @@
+!> Spatial discretisation of the whole plasma from the axis to the wall
+!> (docs/transport-3d.md): nodes of a grid (R, Z) on poloidal planes, links
+!> between neighbours in a plane and field-line legs between planes.
+!>
+!> A leg starts at a node and follows the field line to the next plane in
+!> either direction, where interpolation gives the state, or to the wall.
+!> Magnetic coordinates, nested surfaces and a separatrix do not enter, so
+!> islands, stochastic regions and open lines need no treatment. Every link
+!> moves one conserved flux from one end to the other. The interpolation
+!> weights that read the state at the far end also distribute the flux
+!> there, so that the sum over all nodes is exact and conduction symmetric.
+!>
+!> Volumes and areas are those of the full torus. The mesh knows no
+!> equation: any fluid field or velocity-space node uses the same links.
+module milca_field_aligned_mesh
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_edge_field, only: edge_field_t, edge_field_cyl, FIELD_OK
+    use milca_edge_targets, only: edge_mesh_t, mesh_inside, mesh_segment_hit
+    use milca_edge_fieldline, only: fieldline_step, LINE_HIT
+    implicit none
+    private
+    public :: fa_mesh_t, fa_grid_t, fa_build, fa_foot
+
+    integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
+    real(dp), parameter :: pi = acos(-1.0_dp)
+
+    type :: fa_grid_t
+        real(dp), allocatable :: r(:), z(:)
+        !> Planes around the whole torus and field-line steps between them.
+        integer :: planes = 16, substeps = 8
+        !> Even number of interpolation nodes in each direction.
+        integer :: order = 6
+    end type
+
+    type :: fa_mesh_t
+        integer :: n = 0, nlegs = 0, nlinks = 0, stored = 0, reduced = 0
+        type(fa_grid_t) :: grid
+        integer, allocatable :: id(:, :, :)                !< node of (i, j, plane), 0 outside
+        integer, allocatable :: before(:)                  !< nodes before each plane
+        real(dp), allocatable :: x(:, :), b(:, :), vol(:)  !< (R, phi, Z), (B_R, B_phi, B_Z)
+        !> Links in the plane: node, neighbours in R and in Z (0 where one is
+        !> missing) and the conductances aa, ab, bb for unit diffusivity [m].
+        integer, allocatable :: link(:, :)
+        real(dp), allocatable :: c(:, :)
+        !> Legs: node, direction +-1, triangle of the wall or 0, length [m],
+        !> mean cross section [m^2], |B| at the end and in the mean, end position.
+        integer, allocatable :: from(:), dir(:), tri(:), first(:), node(:)
+        real(dp), allocatable :: weight(:), length(:), area(:), bend(:), bmean(:), &
+            xend(:, :)
+        !> Side faces of cells next to the wall [m^2], per node.
+        real(dp), allocatable :: side(:)
+    end type
+
+    type :: trace_t
+        real(dp) :: x(3) = 0, length = 0, bint = 0, bend = 0
+        integer :: tri = 0
+        logical :: ok = .false.
+    end type
+contains
+
+    subroutine fa_build(m, field, wall, grid, status)
+        type(fa_mesh_t), intent(out) :: m
+        class(edge_field_t), intent(in) :: field
+        type(edge_mesh_t), intent(in) :: wall
+        type(fa_grid_t), intent(in) :: grid
+        integer, intent(out) :: status
+        type(trace_t), allocatable :: t(:, :)
+        real(dp), allocatable :: w(:, :, :)
+        integer, allocatable :: ids(:, :, :), cnt(:, :)
+        real(dp) :: dphi, copies, flux
+        integer :: nr, nz, i, j, k, l, d, a, periods, bad, st, q, m2
+        status = FA_BAD_INPUT
+        nr = size(grid%r); nz = size(grid%z)
+        periods = max(field%periods, 1)
+        if (min(nr, nz) < grid%order .or. mod(grid%order, 2) /= 0) return
+        if (grid%order < 2 .or. grid%substeps < 1 .or. grid%planes < 1) return
+        if (mod(grid%planes, periods) /= 0) return
+        m%grid = grid
+        dphi = 2*pi/grid%planes
+        ! An axisymmetric field needs one plane, whatever the step along the line.
+        m%stored = grid%planes/periods
+        if (field%periods == 0) m%stored = 1
+        copies = real(grid%planes, dp)/m%stored
+
+        allocate (m%id(nr, nz, m%stored), source=0)
+        !$omp parallel do collapse(3) schedule(dynamic, 64)
+        do k = 1, m%stored
+            do j = 1, nz
+                do i = 1, nr
+                    if (mesh_inside(wall, cart([grid%r(i), (k - 1)*dphi, grid%z(j)]))) &
+                        m%id(i, j, k) = 1
+                end do
+            end do
+        end do
+        do k = 1, m%stored
+            do j = 1, nz
+                do i = 1, nr
+                    if (m%id(i, j, k) == 0) cycle
+                    m%n = m%n + 1
+                    m%id(i, j, k) = m%n
+                end do
+            end do
+        end do
+        if (m%n == 0) return
+        m%before = [(count(m%id(:, :, :k) > 0), k=0, m%stored)]
+        allocate (m%x(3, m%n), m%b(3, m%n), m%vol(m%n), m%side(m%n))
+        do k = 1, m%stored
+            do j = 1, nz
+                do i = 1, nr
+                    if (m%id(i, j, k) > 0) m%x(:, m%id(i, j, k)) = &
+                        [grid%r(i), (k - 1)*dphi, grid%z(j)]
+                end do
+            end do
+        end do
+        status = FA_FIELD
+        allocate (t(-1:1, m%n))
+        bad = 0
+        !$omp parallel do schedule(dynamic, 64) private(d, st) reduction(+:bad)
+        do a = 1, m%n
+            call edge_field_cyl(field, m%x(1, a), m%x(2, a), m%x(3, a), m%b(:, a), st)
+            if (st /= FIELD_OK) bad = bad + 1
+            do d = -1, 1, 2
+                call trace(field, wall, m%x(:, a), d*dphi, grid%substeps, t(d, a))
+                if (.not. t(d, a)%ok) bad = bad + 1
+            end do
+        end do
+        if (bad > 0) return
+        call plane_links(m, dphi*copies)
+
+        m2 = grid%order**2
+        allocate (w(m2, -1:1, m%n), ids(m2, -1:1, m%n), cnt(-1:1, m%n))
+        cnt = 0
+        !$omp parallel do schedule(dynamic, 64) private(d, k)
+        do a = 1, m%n
+            do d = -1, 1, 2
+                if (t(d, a)%tri > 0) cycle
+                k = modulo(nint(m%x(2, a)/dphi) + d, m%stored) + 1
+                call fa_foot(m, k, t(d, a)%x([1, 3]), ids(:, d, a), w(:, d, a), cnt(d, a))
+            end do
+        end do
+        m%nlegs = 2*m%n
+        allocate (m%from(m%nlegs), m%dir(m%nlegs), m%tri(m%nlegs), m%first(m%nlegs + 1), &
+            m%length(m%nlegs), m%area(m%nlegs), m%bend(m%nlegs), &
+            m%bmean(m%nlegs), m%xend(3, m%nlegs), m%node(sum(cnt)), m%weight(sum(cnt)))
+        l = 0; q = 1
+        do a = 1, m%n
+            do d = -1, 1, 2
+                l = l + 1
+                m%from(l) = a; m%dir(l) = d; m%tri(l) = t(d, a)%tri
+                m%length(l) = t(d, a)%length
+                m%bend(l) = t(d, a)%bend; m%xend(:, l) = t(d, a)%x
+                ! Both directions cover the volume between two planes, each with half of
+                ! the flux. The volume in front of a wall is reached from one side only.
+                flux = abs(m%b(2, a))*m%vol(a)/(dphi*m%x(1, a))
+                if (t(d, a)%tri == 0) flux = flux/2
+                m%bmean(l) = t(d, a)%bint/t(d, a)%length
+                m%area(l) = flux/m%bmean(l)
+                m%first(l) = q
+                m%node(q:q + cnt(d, a) - 1) = ids(:cnt(d, a), d, a)
+                m%weight(q:q + cnt(d, a) - 1) = w(:cnt(d, a), d, a)
+                q = q + cnt(d, a)
+                if (t(d, a)%tri == 0 .and. cnt(d, a) < m2) m%reduced = m%reduced + 1
+            end do
+        end do
+        m%first(m%nlegs + 1) = q
+        status = FA_OK
+    end subroutine fa_build
+
+    !> Field line from x = (R, phi, Z) over the angle h in n steps, or to the
+    !> wall. bint is the integral of |B| along it.
+    subroutine trace(field, wall, x, h, n, t)
+        class(edge_field_t), intent(in) :: field
+        type(edge_mesh_t), intent(in) :: wall
+        real(dp), intent(in) :: x(3), h
+        integer, intent(in) :: n
+        type(trace_t), intent(out) :: t
+        real(dp) :: y(3), y1(3), b0, b1, bm, f, phi, p0(3), p1(3), ym(3)
+        integer :: i, st
+        y = [x(1), x(3), 0.0_dp]
+        phi = x(2)
+        call modulus(y, phi, b0)
+        do i = 1, n
+            st = LINE_HIT
+            call fieldline_step(field, phi, y, h/n, y1, st)
+            if (st /= LINE_HIT) return
+            p0 = cart([y(1), phi, y(2)]); p1 = cart([y1(1), phi + h/n, y1(2)])
+            call mesh_segment_hit(wall, p0, p1, f, t%tri)
+            if (t%tri > 0) call fieldline_step(field, phi, y, f*h/n, y1, st)
+            if (t%tri == 0) f = 1
+            if (st /= LINE_HIT) return
+            call fieldline_step(field, phi, y, f*h/(2*n), ym, st)
+            if (st /= LINE_HIT) return
+            call modulus(ym, phi + f*h/(2*n), bm)
+            phi = phi + f*h/n
+            call modulus(y1, phi, b1)
+            t%bint = t%bint + (y1(3) - y(3))*(b0 + 4*bm + b1)/6
+            y = y1; b0 = b1
+            if (t%tri > 0) exit
+        end do
+        t%x = [y(1), phi, y(2)]
+        t%length = y(3); t%bend = b0
+        t%ok = t%length > 0
+    contains
+        subroutine modulus(u, angle, bmod)
+            real(dp), intent(in) :: u(3), angle
+            real(dp), intent(out) :: bmod
+            real(dp) :: bc(3)
+            integer :: s
+            call edge_field_cyl(field, u(1), angle, u(2), bc, s)
+            bmod = norm2(bc)
+            if (s /= FIELD_OK) st = LINE_HIT + 1
+        end subroutine modulus
+    end subroutine trace
+
+    !> Tensor Lagrange weights at p = (R, Z) in the stored plane k. Next to
+    !> the wall the stencil shifts to the plasma side, then its order drops.
+    !> The last resort is the nearest node of the cell.
+    subroutine fa_foot(m, k, p, node, w, count)
+        type(fa_mesh_t), intent(in) :: m
+        integer, intent(in) :: k
+        real(dp), intent(in) :: p(2)
+        integer, intent(out) :: node(:), count
+        real(dp), intent(out) :: w(:)
+        integer :: ic, jc, o, si, sj, i0, j0, a, b, shift, ib, jb
+        real(dp) :: wr(m%grid%order), wz(m%grid%order), best, d
+        associate (r => m%grid%r, z => m%grid%z)
+            ic = locate(r, p(1)); jc = locate(z, p(2))
+            do o = m%grid%order, 2, -2
+                do shift = 0, o - 2
+                    do si = -shift, shift
+                        do sj = -shift, shift
+                            if (max(abs(si), abs(sj)) /= shift) cycle
+                            i0 = ic - o/2 + si; j0 = jc - o/2 + sj
+                            if (min(i0, j0) < 0) cycle
+                            if (i0 + o > size(r) .or. j0 + o > size(z)) cycle
+                            if (i0 + 1 > ic .or. i0 + o < ic + 1) cycle
+                            if (j0 + 1 > jc .or. j0 + o < jc + 1) cycle
+                            if (any(m%id(i0 + 1:i0 + o, j0 + 1:j0 + o, k) == 0)) cycle
+                            call lagrange(r(i0 + 1:i0 + o), p(1), wr(:o))
+                            call lagrange(z(j0 + 1:j0 + o), p(2), wz(:o))
+                            count = o*o
+                            do b = 1, o
+                                do a = 1, o
+                                    node(a + o*(b - 1)) = m%id(i0 + a, j0 + b, k)
+                                    w(a + o*(b - 1)) = wr(a)*wz(b)
+                                end do
+                            end do
+                            return
+                        end do
+                    end do
+                end do
+            end do
+            best = huge(best); count = 0
+            do o = 1, max(size(r), size(z))
+                do jb = max(1, jc + 1 - o), min(size(z), jc + o)
+                    do ib = max(1, ic + 1 - o), min(size(r), ic + o)
+                        if (m%id(ib, jb, k) == 0) cycle
+                        d = hypot(r(ib) - p(1), z(jb) - p(2))
+                        if (d >= best) cycle
+                        best = d; count = 1; node(1) = m%id(ib, jb, k); w(1) = 1
+                    end do
+                end do
+                if (count > 0) return
+            end do
+        end associate
+    end subroutine fa_foot
+
+    pure integer function locate(x, p) result(i)
+        real(dp), intent(in) :: x(:), p
+        integer :: hi, mid
+        i = 1; hi = size(x)
+        do while (hi - i > 1)
+            mid = (i + hi)/2
+            if (x(mid) <= p) then
+                i = mid
+            else
+                hi = mid
+            end if
+        end do
+    end function locate
+
+    pure subroutine lagrange(x, p, w)
+        real(dp), intent(in) :: x(:), p
+        real(dp), intent(out) :: w(:)
+        integer :: i, j
+        w = 1
+        do i = 1, size(x)
+            do j = 1, size(x)
+                if (j /= i) w(i) = w(i)*(p - x(j))/(x(i) - x(j))
+            end do
+        end do
+    end subroutine lagrange
+
+    !> Volumes and links. With b.grad u = 0 the angle derivative of u is
+    !> -(b_R u_R + b_Z u_Z) R/b_phi, so that |grad u|^2 in the plane carries the
+    !> tensor I + b_p b_p/b_phi^2. Each quarter of a cell adds the energy of the
+    !> two differences that meet at its node.
+    subroutine plane_links(m, angle)
+        type(fa_mesh_t), intent(inout) :: m
+        real(dp), intent(in) :: angle
+        integer :: i, j, k, a, si, sj, na, nb, nr, nz, pass, l
+        real(dp) :: hr, hz, br, bz, q
+        nr = size(m%grid%r); nz = size(m%grid%z)
+        do pass = 1, 2
+            l = 0
+            m%vol = 0; m%side = 0
+            do k = 1, m%stored
+                do j = 1, nz
+                    do i = 1, nr
+                        a = m%id(i, j, k)
+                        if (a == 0) cycle
+                        br = m%b(1, a)/m%b(2, a); bz = m%b(3, a)/m%b(2, a)
+                        do sj = -1, 1, 2
+                            hz = m%grid%z(clip(j + sj, nz)) - m%grid%z(clip(j, nz))
+                            if (clip(j + sj, nz) == j) hz = m%grid%z(j) - m%grid%z(j - sj)
+                            nb = neighbour(i, j + sj, k)
+                            do si = -1, 1, 2
+                                hr = m%grid%r(clip(i + si, nr)) - m%grid%r(clip(i, nr))
+                                if (clip(i + si, nr) == i) hr = m%grid%r(i) - m%grid%r(i - si)
+                                na = neighbour(i + si, j, k)
+                                q = m%x(1, a)*angle*abs(hr*hz)/4
+                                m%vol(a) = m%vol(a) + q
+                                if (na == 0) m%side(a) = m%side(a) + 2*q/abs(hr)
+                                if (nb == 0) m%side(a) = m%side(a) + 2*q/abs(hz)
+                                if (na == 0 .and. nb == 0) cycle
+                                l = l + 1
+                                if (pass == 1) cycle
+                                m%link(:, l) = [a, na, nb]
+                                m%c(:, l) = q*[(1 + br**2)/hr**2, br*bz/(hr*hz), &
+                                    (1 + bz**2)/hz**2]
+                                if (na == 0) m%c(1:2, l) = 0
+                                if (nb == 0) m%c(2:3, l) = 0
+                            end do
+                        end do
+                    end do
+                end do
+            end do
+            if (pass == 1) then
+                m%nlinks = l
+                allocate (m%link(3, l), m%c(3, l))
+            end if
+        end do
+    contains
+        pure integer function clip(q1, n)
+            integer, intent(in) :: q1, n
+            clip = min(max(q1, 1), n)
+        end function clip
+        pure integer function neighbour(i1, j1, k1) result(id)
+            integer, intent(in) :: i1, j1, k1
+            id = 0
+            if (min(i1, j1) >= 1 .and. i1 <= nr .and. j1 <= nz) id = m%id(i1, j1, k1)
+        end function neighbour
+    end subroutine plane_links
+
+    pure function cart(x) result(p)
+        real(dp), intent(in) :: x(3)
+        real(dp) :: p(3)
+        p = [x(1)*cos(x(2)), x(1)*sin(x(2)), x(3)]
+    end function cart
+end module milca_field_aligned_mesh

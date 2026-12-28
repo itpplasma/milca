@@ -591,6 +591,18 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
     src/edge/divertor_coils.f90 src/edge/obj_mesh.f90 src/edge/orbit.f90
     src/edge/cells.f90 src/edge/plasma_mc.f90)
+# Transport in three dimensions from the axis to the wall (docs/transport-3d.md).
+target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
+    src/edge/field_aligned_mesh.f90)
+target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
+    src/edge/heat_3d.f90)
+add_executable(test_heat_3d test/test_heat_3d.f90)
+target_link_libraries(test_heat_3d PRIVATE milca_continuum)
+foreach(check conservation derivative two_point order pollution island)
+    add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
+    set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4")
+endforeach()
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_divertor_detachment_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
@@ -2730,6 +2742,14 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_background_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/edge-background-regeneration
         -DLEAF=milca_edge_background_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_transport gen/gen_edge_transport.f90)
+    target_link_libraries(gen_edge_transport PRIVATE milca_gen_support)
+    add_test(NAME edge_transport_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_transport>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_transport_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-transport-regeneration
+        -DLEAF=milca_edge_transport_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_divertor_detachment gen/gen_divertor_detachment.f90)
     target_link_libraries(gen_divertor_detachment PRIVATE milca_gen_support)
