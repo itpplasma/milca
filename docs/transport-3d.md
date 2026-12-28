@@ -127,7 +127,7 @@ One dimension is the same solver on the mesh reduced to nodes \(\rho_j\):
 $$G_{j+1/2}=\int_{\rho_j}^{\rho_{j+1}}\frac{|\nabla_\perp\rho|^2}{(\rho_{j+1}-\rho_j)^2}dV,\qquad
 \text{outside }\rho=1:\ A_j=\tfrac12V_j\langle1/L\rangle,\quad s_j=\tfrac12\langle1/L\rangle^{-1}, \tag{11}$$
 
-with \(A_j,s_j\) area and length of the two legs that drain shell \(j\) of volume \(V_j\). The heat of a uniform source flows over half of the line.
+with \(A_j,s_j\) area and length of the two legs that drain shell \(j\) of volume \(V_j\). The side of the wall in the shell drains it across the field. The heat of a uniform source flows over half of the line.
 
 Newton uses exact derivatives, also those in \(\chi\). Field lines couple a plane to its neighbours only. One plane is solved by sparse
 elimination, a ring of planes by dense blocks plane by plane. Old factors precondition the later steps.
@@ -191,16 +191,16 @@ Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 
 The same with \(3\cdot10^{22}\) s⁻¹ particles entering at \(\rho=1\) and \(D=1\) m²/s, 8 steps around the torus, 160 s. Errors from 30 % in \(D\) and \(\chi\):
 
-| | 2D | 1D |
-|---|---|---|
-| \(n\) on the axis | \(1.29\cdot10^{19}\) m⁻³ | \(1.56\cdot10^{19}\) m⁻³ |
-| \(T_e\), \(T_i\) on the axis | 15.1 ± 5.2, 15.1 ± 5.2 keV | 12.7, 12.7 keV |
-| \(T_e\), \(T_i\) at \(\rho=1\) | 198, 280 eV | 257, 253 eV |
-| stored energy | 441 ± 85 kJ | 458 kJ |
-| inner, outer target, mean | 5.1, 7.0 MW/m² | |
+| | 68 × 110 nodes | 136 × 220 nodes | 1D |
+|---|---|---|---|
+| \(n\) on the axis, 10¹⁹ m⁻³ | 1.29 | 1.25 | 1.56 to 1.69 |
+| \(T_e\), \(T_i\) on the axis | 15.1, 15.1 keV | 15.7, 15.8 keV | 11.7 to 12.7 keV |
+| stored energy | 441 ± 85 kJ | 454 ± 91 kJ | 458 to 462 kJ |
+| inner, outer target | 5.1, 7.0 MW/m² | 5.9, 7.0 MW/m² | |
+| power on the wall against input | \(-1\cdot10^{-4}\) | \(1\cdot10^{-4}\) | |
 
-The power on the wall misses 0.013 % of the input, from the flow energy lost in the interpolation. The axis is hotter than in 1D because
-the density is lower at the same edge source.
+With 12 steps instead of 8 the energy is 437 kJ, the targets take 4.7 and 6.1 MW/m² and the balance is off by 1 %, from flow energy
+changed by the interpolation. The axis is hotter than in 1D because the density is lower at the same edge source.
 
 W7-X standard configuration with model plates at the islands, 5 MW, density \(7\cdot10^{19}\) m⁻³, \(\chi_e=\chi_i=1\) m²/s inside and 3 and 1 m²/s
 outside, 8 planes per period with 64 × 96 nodes, 9 min on 8 cores:
@@ -213,13 +213,34 @@ outside, 8 planes per period with 64 × 96 nodes, 9 min on 8 cores:
 
 The error of 30 % in \(\chi\) gives ± 236 eV and ± 15 ms. An error of 30 % in \(\chi\) moves \(T_e\) on the axis by 23 %.
 
+STAR_Lite design A, a quasi-axisymmetric stellarator with X points, coils and vessel of [its public files](edge-divertor.md), 500 W, density
+\(4\cdot10^{17}\) m⁻³ on the axis, \(\chi=10\) m²/s, about \(T_e/16eB\) at 87 mT:
+
+| | 52 × 60 nodes | 72 × 84 | 96 × 112 |
+|---|---|---|---|
+| \(T_e\) on the axis | 40.6 eV | 41.0 eV | 43.5 ± 9.8 eV |
+| \(T_i\) on the axis | 22.3 eV | 18.9 eV | 18.8 ± 4.4 eV |
+| stored energy | 0.285 J | 0.262 J | 0.268 ± 0.042 J |
+| power along lines, across the field | 68, 32 % | 53, 47 % | 49, 51 % |
+
+A result of one toroidal angle stands for all of them only inside. The deviation of \(T_e\) and \(T_i\) from their mean over the toroidal angle
+at the same \(\rho\) and poloidal angle around the axis is
+
+| \(\rho\) | 0.5 | 0.95 | 1.05 | 1.35 |
+|---|---|---|---|---|
+| STAR_Lite | 0.4, 0.8 % | 1.0, 3.5 % | 3.0, 7.9 % | 8.8, 21 % |
+| W7-X | 0.4, 0.4 % | 1.3, 1.5 % | 4.7, 7.5 % | |
+| tokamak with \(n=3\) coils of 5 kA | 0.1, 0.1 % | 1.0, 0.6 % | 2.5, 1.7 % | |
+
+At \(\chi=3\) m²/s and below Newton does not converge in STAR_Lite.
+
 ## Limits of validity
 
 - The decay length of the heat outside the separatrix, 4 mm at \(\chi=1\) m²/s, is below the grid spacing of 2 cm. The peak load is that of a layer as wide as a cell and not converged.
 - A stellarator needs 24 nodes across the narrow section of its surfaces.
 - Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer (F11).
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
-- The flow is of first order along the field, and (13) adds to \(D\) on open lines. A 24-step grid around the torus did not converge.
+- The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - Recycling enters as the given particle source, not from the flux on the targets.
 
 ## Sources

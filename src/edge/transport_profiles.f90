@@ -232,6 +232,7 @@ contains
             call locate(knots, label%rho(i), j, t)
             if (j == 0) cycle
             r%vol(j:j + 1) = r%vol(j:j + 1) + m%vol(i)*[1 - t, t]
+            r%side(j:j + 1) = r%side(j:j + 1) + m%side(i)*[1 - t, t]
         end do
         g = 0
         do i = 1, m%nlinks
@@ -287,11 +288,13 @@ contains
         type(edge_mesh_t), intent(in) :: wall
         integer, intent(in) :: n
         real(dp), intent(out) :: load(:, :)
+        ! Threads keep the copy of an allocatable array off their stacks.
+        real(dp), allocatable :: total(:, :)
         real(dp) :: x(3), h(2), reach
         integer :: l, i, j, k, st, tri(n*n), copies, legs, a
         copies = max(field%periods, 1)
-        load = 0
-        !$omp parallel do schedule(dynamic, 16) reduction(+:load) &
+        allocate (total(2, wall%ntri), source=0.0_dp)
+        !$omp parallel do schedule(dynamic, 16) reduction(+:total) &
         !$omp private(x, h, reach, i, j, k, st, tri, legs, a)
         do l = 1, m%nlegs
             if (m%tri(l) == 0) cycle
@@ -318,9 +321,10 @@ contains
                 tri(1) = m%tri(l)
             end if
             do i = 1, legs
-                load(:, tri(i)) = load(:, tri(i)) + power(:, l)/(legs*copies)
+                total(:, tri(i)) = total(:, tri(i)) + power(:, l)/(legs*copies)
             end do
         end do
+        load = total
     contains
         ! Triangle in the first field period, which the line is turned to if necessary.
         subroutine strike(x0, along, longest, t)
