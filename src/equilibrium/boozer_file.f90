@@ -8,7 +8,9 @@
 !!   B = sum bmnc cos(a) + bmns sin(a),
 !!   phi = phi_B - (2 pi/N_p) sum (vmns sin(a) + vmnc cos(a)),
 !!   a = m theta - n N_p phi_B, in the file's chart;
-!! as in NEO-2 (`neo_sub.f90`). The radial factor s^p uses
+!! as in NEO-2 (`neo_sub.f90`) for files of J. Geiger. Files of E. Strumberger
+!! have a = m theta + n N_p phi_B and phi = phi_B + (2 pi/N_p) sum (...). Their
+!! geometry shows this (has_plus_phase), and n and vmn are negated. The radial factor s^p uses
 !! p = min(|m|, 12 + modulo(|m|, 2))/2, matching NEO-2's bounded regularity
 !! normalization, lowered in integer steps to the power the mode's data show
 !! near the axis (data_power). The cap and the lowering limit roundoff
@@ -65,6 +67,8 @@ module milca_boozer_file
         real(dp) :: chart = 1
         ! False for a file without geometry or currents, whose chart is unknown.
         logical :: oriented = .false.
+        ! True while n and vmn are negated against the file.
+        logical :: switched = .false.
         ! Columns: iota, then rmnc, zmns, vmns, bmnc, rmns, zmnc, vmnc, bmns
         ! divided by s^power(mode), then the poloidal and toroidal currents.
         type(cubic_spline_t) :: spline
@@ -174,10 +178,68 @@ contains
             status = BOOZER_OUTSIDE
             return
         end if
+        if (has_plus_phase(bf)) call switch_convention(bf)
         call orient_chart(bf, status)
         if (status /= BOOZER_OK) return
         call boozer_field(bf, 0, bf%axi)
     end subroutine load_boozer_file
+
+    !> Whether the geometry has the phase m theta + n N_p phi_B. In Boozer
+    !> coordinates B is parallel to t = X_phiB + iota X_theta and |B| |t| =
+    !> |G + iota I| is constant on a surface. Read with the wrong sign the file
+    !> is the mirror image, where this holds only for -iota. A file that does
+    !> not tell the two apart keeps the phase m theta - n N_p phi_B.
+    logical function has_plus_phase(bf) result(plus)
+        type(boozer_file_t), intent(in) :: bf
+        type(boozer_surface_t) :: surf
+        real(dp) :: minus_variation
+        integer :: status
+        plus = .false.
+        call boozer_surface(bf, bf%d%s((bf%d%nsurf + 1)/2), surf, status)
+        if (status /= BOOZER_OK) return
+        minus_variation = tangent_variation(surf)
+        surf%n = -surf%n
+        surf%vmn = -surf%vmn
+        surf%vma = -surf%vma
+        plus = tangent_variation(surf) < 0.5_dp*minus_variation
+    end function has_plus_phase
+
+    !> Relative standard deviation of |B| |X_phiB + iota X_theta| on a surface.
+    pure real(dp) function tangent_variation(surf) result(variation)
+        type(boozer_surface_t), intent(in) :: surf
+        integer, parameter :: n = 17
+        type(boozer_frame_t) :: f
+        real(dp) :: x(n, n), mean
+        integer :: i, j
+        do j = 1, n
+            do i = 1, n
+                f = boozer_frame(surf, twopi*(i - 1)/n, twopi*(j - 1)/(n*surf%nper))
+                x(i, j) = f%bmod*norm2([f%r_p + surf%iota*f%r_t, f%z_p + surf%iota*f%z_t, &
+                    f%r*(f%phi_p + surf%iota*f%phi_t)])
+            end do
+        end do
+        mean = sum(x)/n**2
+        variation = 0
+        if (mean > 0) variation = sqrt(sum((x - mean)**2)/n**2)/mean
+    end function tangent_variation
+
+    !> Between a = m theta - n N_p phi_B, phi = phi_B - v and
+    !> a = m theta + n N_p phi_B, phi = phi_B + v.
+    subroutine switch_convention(bf)
+        type(boozer_file_t), intent(inout) :: bf
+        integer :: nm, k
+        nm = bf%d%nmode
+        bf%d%n = -bf%d%n
+        bf%d%vmns = -bf%d%vmns
+        bf%d%vmnc = -bf%d%vmnc
+        do k = 1, nm
+            bf%spline%y(:, 1 + 2*nm + k) = -bf%spline%y(:, 1 + 2*nm + k)
+            bf%spline%slope(:, 1 + 2*nm + k) = -bf%spline%slope(:, 1 + 2*nm + k)
+            bf%spline%y(:, 1 + 6*nm + k) = -bf%spline%y(:, 1 + 6*nm + k)
+            bf%spline%slope(:, 1 + 6*nm + k) = -bf%spline%slope(:, 1 + 6*nm + k)
+        end do
+        bf%switched = .not. bf%switched
+    end subroutine switch_convention
 
     !> The file has no handedness flag, and producers differ in the sign of
     !> the flux. The currents, with Ampere's law in the orientation of the
@@ -228,12 +290,14 @@ contains
     !> A perturbation file without geometry, written in the chart of its
     !> equilibrium file ref, takes the chart ref was turned to: for chart -1,
     !> n, iota and I change sign as in orient_chart, the coefficients do not.
-    !> Files of different oriented charts are refused.
+    !> Files of different oriented charts are refused. The consumers count n as
+    !> the file does, so a converted n is taken back.
     subroutine boozer_adopt_chart(bf, ref, status)
         type(boozer_file_t), intent(inout) :: bf
         type(boozer_file_t), intent(in) :: ref
         integer, intent(out) :: status
         status = BOOZER_OK
+        if (bf%switched) call switch_convention(bf)
         if (bf%oriented) then
             if (bf%chart /= ref%chart) status = BOOZER_ORIENTATION
             return

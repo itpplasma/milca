@@ -229,6 +229,21 @@ with FortNum's not-a-knot cubic splines (as NEO-2) and returns R, Z, φ, |B|,
 the Jacobian and |∇s| at Boozer angles, plus Jacobian-weighted averages. A
 surface outside the tabulated range is refused.
 
+Producers use two toroidal conventions (NEO-2, `COMMON/neo_sub.f90`), with N
+field periods and v the file's angle shift:
+
+```
+J. Geiger:      a = m theta - n N phi_B,  phi = phi_B - (2 pi/N) sum v
+E. Strumberger: a = m theta + n N phi_B,  phi = phi_B + (2 pi/N) sum v
+```
+
+In Boozer coordinates |B| |e_φ + ι e_θ| = |G + ιI| is constant on a surface.
+Read in the wrong convention the file is the mirror image, where this holds
+only for −ι. The reader takes the second convention, n → −n and v → −v, if it
+at least halves the variation on the middle surface. A file without geometry
+is read as the first. The perturbation files of the NTV device and of
+`orbit_spectrum` keep the n of the file (`boozer_adopt_chart`).
+
 The file has no handedness flag and producers differ in the sign of the flux.
 With J the signed geometric Jacobian of (s, θ, φ_B), Ampère's law in the
 orientation of the chart gives

@@ -15,6 +15,7 @@ program test_boozer_file
     call synthetic_file()
     call asymmetric_file()
     call signed_poloidal_modes()
+    call phase_conventions()
     call high_mode_roundoff()
     call noise_floor_mode()
     call metric_pairing()
@@ -174,6 +175,91 @@ contains
             end do
         end do
     end subroutine signed_poloidal_modes
+
+    !> One 3D field in the phases m theta - n phi_B (J. Geiger) and m theta +
+    !> n phi_B (E. Strumberger) gives the same points and |B|. The toroidal
+    !> vacuum field B = b0 r0/rho about an axis at x = d has phi_B = angle
+    !> about that axis. With theta = (angle about rho = r0) + phi_B, iota = 1.
+    subroutine phase_conventions()
+        character(*), parameter :: name(2) = ['phase_minus.bc', 'phase_plus.bc ']
+        integer, parameter :: mm = 10, nn = 18, ng = 48
+        real(dp), parameter :: d = 0.1_dp, ar = 0.17_dp, twopi = 8*atan(1.0_dp)
+        type(boozer_file_t) :: bf, pert
+        type(boozer_surface_t) :: surf
+        type(boozer_point_t) :: p
+        real(dp) :: x(4), f(4, ng, ng), c(4), arg, ss, norm
+        integer :: unit(2), k, i, j, m, n, side, status
+
+        do side = 1, 2
+            open (newunit=unit(side), file=trim(name(side)), status='replace', action='write')
+            write (unit(side), '(a)') 'CC shifted toroidal vacuum field'
+            write (unit(side), '(a)') ' m0b n0b nsurf nper flux a R'
+            write (unit(side), '(4i5,3es24.16)') mm, nn, 5, 1, 1.0_dp, ar, r0
+        end do
+        do k = 1, 5
+            ss = 0.2_dp*k - 0.1_dp
+            do j = 1, ng
+                do i = 1, ng
+                    f(:, i, j) = shifted(ss, twopi*(i - 1)/ng, twopi*(j - 1)/ng)
+                end do
+            end do
+            do side = 1, 2
+                write (unit(side), '(a)') ' s iota curr_pol/nper curr_tor pprime sqrt g(0,0)'
+                write (unit(side), '(6es24.16)') ss, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp
+                write (unit(side), '(a)') ' m n r/[m] z/[m] (phib-phi)*nper/twopi bmn/[T]'
+            end do
+            do m = 0, mm
+                do n = merge(0, -nn, m == 0), nn
+                    c = 0
+                    do j = 1, ng
+                        do i = 1, ng
+                            arg = twopi*(m*(i - 1) - n*(j - 1))/ng
+                            c = c + f(:, i, j)*[cos(arg), sin(arg), sin(arg), cos(arg)]
+                        end do
+                    end do
+                    norm = merge(1.0_dp, 2.0_dp, m == 0 .and. n == 0)/ng**2
+                    c = c*norm
+                    write (unit(1), '(2i5,4es24.16)') m, n, c
+                    write (unit(2), '(2i5,4es24.16)') m, -n, c(1:2), -c(3), c(4)
+                end do
+            end do
+        end do
+        do side = 1, 2
+            close (unit(side))
+            call load_boozer_file(trim(name(side)), bf, status)
+            call check('phase load status', status == BOOZER_OK)
+            call boozer_surface(bf, 0.5_dp, surf, status)
+            call check('phase surface status', status == BOOZER_OK)
+            p = boozer_point(surf, 0.7_dp, 0.3_dp)
+            x = shifted(0.5_dp, 0.7_dp, 0.3_dp)
+            ! Truncation at m = 10: (ar/r0 sqrt(s))^11 < 1e-12 of |B|, and
+            ! (d/r0)^(nn - mm + 1) < 1e-10 of R and phi.
+            call close_to('phase R '//name(side), p%r, x(1), 1e-9_dp)
+            call close_to('phase Z '//name(side), p%z, x(2), 1e-9_dp)
+            call close_to('phase phi '//name(side), p%phi, 0.3_dp - twopi*x(3), 1e-8_dp)
+            call close_to('phase |B| '//name(side), p%bmod, x(4), 1e-9_dp)
+            ! A perturbation keeps the n of its file.
+            pert = bf
+            call boozer_adopt_chart(pert, bf, status)
+            call check('phase n of '//name(side), status == BOOZER_OK .and. &
+                pert%d%n(1 + nn + 1) == merge(-nn, nn, side == 1))
+            open (newunit=unit(side), file=trim(name(side)))
+            close (unit(side), status='delete')
+        end do
+    end subroutine phase_conventions
+
+    !> R, Z, (phi_B - phi)/(2 pi) and |B| of the field of phase_conventions.
+    pure function shifted(s, theta, phi_b) result(x)
+        real(dp), intent(in) :: s, theta, phi_b
+        real(dp), parameter :: d = 0.1_dp, ar = 0.17_dp, twopi = 8*atan(1.0_dp)
+        real(dp) :: x(4), rho
+        rho = r0 + ar*sqrt(s)*cos(theta - phi_b)
+        x(1) = hypot(d + rho*cos(phi_b), rho*sin(phi_b))
+        x(2) = ar*sqrt(s)*sin(theta - phi_b)
+        ! phi_B - phi, without the branch cut of the angles.
+        x(3) = atan2(d*sin(phi_b), rho + d*cos(phi_b))/twopi
+        x(4) = b0*r0/rho
+    end function shifted
 
     subroutine high_mode_roundoff()
         character(*), parameter :: name = 'synthetic_high_mode.bc'

@@ -15,7 +15,9 @@
 !!   sfincs_phi1  the part of <B u_par> and of the local u_par that is linear
 !!             in a prescribed Phi_1, for the inductive drive, relative to
 !!             <B u_par> of that drive, against SFINCS
-!!             (test/data/dk_surface_helical_ephi1_sfincs.md).
+!!             (test/data/dk_surface_helical_ephi1_sfincs.md), with Phi_1 on
+!!             the grid and, for the first case, as harmonics of the input
+!!             in the mode numbers of the file.
 program test_dk_surface_device
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
@@ -23,7 +25,8 @@ program test_dk_surface_device
     use milca_dk_surface_device, only: dk_surface_input_t, dk_surface_result_t, &
         dk_surface_harmonic_t, dk_surface_geometry, dk_surface_profile, DKS_OK
     use milca_dk_surface, only: surface_transport, surface_fluxes, SURFACE_OK
-    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, COLLOP_OK
+    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, &
+        collop_vth, collop_nuhat
     implicit none
     real(dp), parameter :: twopi = 8*atan(1.0_dp), mu0 = 2*twopi*1e-7_dp
     real(dp), parameter :: b0 = 2, r0 = 1.7_dp, a = 0.5_dp, eps = 0.15_dp, iota = 1.2_dp
@@ -225,9 +228,43 @@ contains
                 ': Phi_1 part of <B u_par> over <B u_par> ', ratio, ' (SFINCS ', &
                 expected_ratio, '), errors mean and local ', err_mean, err_local
             pass = pass .and. st == SURFACE_OK .and. max(err_mean, err_local) < 2e-3_dp
+            if (c > 1) cycle
+            ratio = profile_ratio(bf, sp(1), lnl(1, 1), model)
+            err_mean = abs(ratio - expected_ratio)/abs(expected_ratio)
+            print '(a,es12.4,a,es10.2)', 'with Phi_1 as harmonics ', ratio, ', error ', err_mean
+            pass = pass .and. err_mean < 2e-3_dp
         end do
         close (unit)
     end function sfincs_phi1
+
+    !> d_phi(3, 3)/d(3, 3) of dk_surface_profile for the Phi_1 of sfincs_phi1.
+    real(dp) function profile_ratio(bf, sp, lnl, model) result(ratio)
+        type(boozer_file_t), intent(in) :: bf
+        type(collop_species_t), intent(in) :: sp
+        real(dp), intent(in) :: lnl
+        integer, intent(in) :: model
+        type(dk_surface_input_t) :: inp
+        type(dk_surface_result_t), allocatable :: res(:)
+        real(dp), parameter :: c = 2000*1e-4_dp
+        integer :: st
+        inp%n_theta = 11; inp%n_zeta = 7; inp%n_leg = 24
+        inp%collisions = model
+        inp%x_max = 6; inp%nelem = 12; inp%order = 6
+        inp%z = [1.0_dp]; inp%mass = [3.3435837768e-27_dp]
+        inp%s = [s_eval]; inp%omega_te = [0.0_dp]
+        inp%density = reshape([3e19_dp], [1, 1])
+        inp%temperature = reshape([2000*elementary], [1, 1])
+        inp%density_s = reshape([0.0_dp], [1, 1])
+        inp%temperature_s = reshape([0.0_dp], [1, 1])
+        inp%kappa = reshape([lnl*collop_nuhat(sp, sp, 1.0_dp) &
+            /(3*sqrt(twopi/2)/8*collop_vth(sp))], [1, 1])
+        inp%phi = [dk_surface_harmonic_t(0, 0, 0.4_dp*c, 0.0_dp), &
+            dk_surface_harmonic_t(1, 0, c, 0.6_dp*c), &
+            dk_surface_harmonic_t(2, 1, 0.5_dp*c*cos(0.3_dp), -0.5_dp*c*sin(0.3_dp))]
+        call dk_surface_profile(bf, inp, res, st)
+        ratio = 0
+        if (st == DKS_OK) ratio = res(1)%d_phi(1, 1, 3, 3)/res(1)%d(1, 1, 3, 3)
+    end function profile_ratio
 
     subroutine solve(delta, r, pass)
         real(dp), intent(in) :: delta
