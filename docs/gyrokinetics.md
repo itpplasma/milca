@@ -423,9 +423,10 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 - `C = 24` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
-- A contour integral misses modes that grow slowly. A search therefore starts at gradients 1.5 times as large and follows the modes down in three steps, also between
-  neighbouring wave numbers. In a weakly driven tokamak case the contour alone gives 0.6 of the ion heat flux, and three other paths give the full one.
-- With two kinetic species and magnetic fluctuations a search takes about 400 processor seconds and following the modes of a near state 20.
+- A contour integral misses modes that grow slowly. A search therefore takes a second region of height `k_y`, starts at gradients 1.5 times as large and
+  follows the modes down in three steps, also between neighbouring wave numbers. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
+  gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
+- With two kinetic species and magnetic fluctuations a search takes about 700 processor seconds and following the modes of a near state 20.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|
