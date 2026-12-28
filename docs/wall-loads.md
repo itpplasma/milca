@@ -116,8 +116,8 @@ Share of the sputtered atoms that returns to the sample:
 | | 1 mm | 16 % | 19 % | |
 
 Without the field (4) the first sample gets back 50 %. The statistical error is below 0.4 %. The density of the first experiment is that of the sheath calculation in [3], and a
-density of \(2.5\times10^{19}\) m⁻³ gives 68 %. The returning ions of the second case have 50 eV and 46 degrees to the normal, against 97 eV and 17 degrees in [4], whose sheath
-keeps a Debye part at this angle. Self-sputtering is therefore less certain than the return.
+density of \(2.5\times10^{19}\) m⁻³ gives 68 %. The returning ions of the second case have 50 eV and 46 degrees to the normal, against 97 eV and 17 degrees in [4]. A Debye part of
+20 % of the drop makes it 35 eV and 63 degrees, so the Debye part that [4] keeps does not explain the difference. Self-sputtering is therefore less certain than the return.
 
 ## Hydrogen atoms
 

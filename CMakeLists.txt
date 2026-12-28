@@ -1627,6 +1627,8 @@ endforeach()
 # Alpha particles against SIMPLE, benchmarks/alpha-loss/README.md.
 add_executable(benchmark_alpha_loss EXCLUDE_FROM_ALL benchmarks/alpha-loss/alpha_loss.f90)
 target_link_libraries(benchmark_alpha_loss PRIVATE milca_core)
+add_executable(benchmark_alpha_slowing EXCLUDE_FROM_ALL benchmarks/alpha-loss/alpha_slowing.f90)
+target_link_libraries(benchmark_alpha_slowing PRIVATE milca_core)
 # Collisions and orbits against drift kinetics, benchmarks/radial-diffusion/README.md.
 add_executable(benchmark_radial_diffusion EXCLUDE_FROM_ALL
     benchmarks/radial-diffusion/radial_diffusion.f90)
