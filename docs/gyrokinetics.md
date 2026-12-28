@@ -402,7 +402,7 @@ Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/ma
   `l` is the length of the mode in poloidal turns.
 - `C = 26.5` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
-- 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2. The electron scale, zonal flows and magnetic fluctuations are left out.
+- 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2. Zonal flows and magnetic fluctuations are left out.
 - A contour search finds the leading modes. Weakly growing ones that it misses are followed from neighbouring wave numbers. Following the modes of a near state
   takes a third of the time of a new search.
 
@@ -421,6 +421,20 @@ Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/ma
 - The error in stellarators is a factor of 3 to 4, against 1.4 to 1.6 in tokamaks.
 - Growth rates in W7-X are near those of the stella runs: 0.19 and 0.19 at `a/L_n = 1`, 0.19 and 0.17 at 2, 0.16 and 0.12 at 3.
 - Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I6).
+
+**Electron scale.** At wave lengths of the electron gyroradius the ions do not respond. `gk_electron_scale` solves the same equations in the units of the
+electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 150`, the rounded median of 18 published results:
+
+| Nonlinear results | Number | Median ratio | rms factor |
+|---|---|---|---|
+| GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.94 | 1.32 |
+| GYRO, `m_i/m_e = 900`, standard case, `k_y rho_s > 1` | 1 | 2.8 | |
+| GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.23 | 1.51 |
+| all | 18 | 1.04 | 1.52 |
+
+- `C` is 5.7 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
+- The thermal speed of the Cyclone runs is taken as `(T/m)^(1/2)`. The source does not define it.
+- The two scales add. Interaction between them, found weak by GYRO at strong drive of both, is left out.
 
 Test `gk_turbulent_flux`: base case of CGYRO within a factor of 2, equal particle fluxes of ions and electrons to 1e-14, a followed mode equal to a searched one to
 1e-13, trace species additive to 1e-15.

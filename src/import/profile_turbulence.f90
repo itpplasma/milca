@@ -6,7 +6,7 @@ module milca_profile_turbulence
     use milca_coulomb_logarithm, only: coulomb_electron
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     use milca_gk_line, only: gk_species_t
-    use milca_gk_turbulent_flux, only: gk_tracks_t, gk_turbulent_flux
+    use milca_gk_turbulent_flux, only: gk_tracks_t, gk_turbulent_flux, gk_electron_scale
     use milca_gk_miller, only: gk_miller_t, gk_miller_line
     use milca_itg_lines, only: field_line, turn_length
     use milca_profile_geometry, only: profile_geometry_t, interpolate
@@ -23,8 +23,9 @@ module milca_profile_turbulence
     type :: turbulent_line_t
         real(dp), allocatable :: line(:, :) !! as field_line
         real(dp) :: dl = 0, turns = 0
+        real(dp) :: minor = 0 !! a [m]
         real(dp) :: unit = 0 !! V'/(r a^3 B_r^2) [T^-2 m^-1], r the local minor radius
-        type(gk_tracks_t) :: tracks
+        type(gk_tracks_t) :: tracks, electron_tracks
     end type turbulent_line_t
 contains
     subroutine turbulent_lines(eq, nfp, unit, g, face, self, status)
@@ -49,6 +50,7 @@ contains
             if (status /= 0) return
             call eq%evaluate(rho, 0.0_dp, 0.0_dp, e)
             self(k)%turns = merge(3, 2, nfp == 1)
+            self(k)%minor = minor
             per_turn = 25
             if (nfp > 1) per_turn = max(per_turn, ceiling(16*nfp/abs(e%iota)))
             allocate (self(k)%line(8, nint(self(k)%turns)*per_turn))
@@ -60,26 +62,32 @@ contains
         end do
     end subroutine turbulent_lines
 
-    subroutine turbulent_ellipses(elongation, g, face, self)
-        !! The same for geometry_ellipse. gk_miller_line has B_unit, whose flux radius is stretched
-        !! by (B_unit/B_0)^(1/2) against the half width
-        real(dp), intent(in) :: elongation
+    subroutine turbulent_ellipses(g, face, self)
+        !! The same for a tokamak of which g is all that is known: ellipses with the half width r of
+        !! g and the volume inside. Lengths are in units of a = dr/drho of the face, so that a over
+        !! a gradient length is d/drho. gk_miller_line has B_unit, whose flux radius is stretched by
+        !! (B_unit/B_0)^(1/2) against the half width
         type(profile_geometry_t), intent(in) :: g
         integer, intent(in) :: face(:)
         type(turbulent_line_t), intent(out) :: self(size(face))
         integer, parameter :: points = 75
-        real(dp) :: minor, stretch
-        integer :: k
-        minor = minor_radius(g)
+        real(dp) :: stretch, kappa(g%n), change
+        integer :: k, j
+        ! V = 2 pi^2 R kappa r^2
+        kappa = [(sum(g%volume(0:j - 1)), j=1, g%n)]/(2*pi**2*g%major*g%radius**2)
         do k = 1, size(face)
-            associate (j => face(k))
-                allocate (self(k)%line(8, points))
-                self(k)%turns = 3
-                call gk_miller_line(gk_miller_t(r=g%radius(j)/minor, major=g%major/minor, &
-                    q=g%q(j), shear=g%shear(j), kappa=elongation), self(k)%turns, points, &
-                    self(k)%dl, self(k)%line, stretch)
-                self(k)%unit = 4*pi**2*g%major*elongation*g%slope(j)/(minor**3*g%field**2*stretch)
-            end associate
+            j = min(max(face(k), 2), g%n - 1)
+            change = g%radius(j)/kappa(j)*(kappa(j + 1) - kappa(j - 1)) &
+                /(g%radius(j + 1) - g%radius(j - 1))
+            j = face(k)
+            allocate (self(k)%line(8, points))
+            self(k)%turns = 3
+            self(k)%minor = g%slope(j)
+            call gk_miller_line(gk_miller_t(r=g%radius(j)/g%slope(j), major=g%major/g%slope(j), &
+                q=g%q(j), shear=g%shear(j)*g%radius(j)/(g%slope(j)*(j - 0.5_dp)*g%edge/g%n), &
+                kappa=kappa(j), s_kappa=change), self(k)%turns, points, self(k)%dl, &
+                self(k)%line, stretch)
+            self(k)%unit = 4*pi**2*g%major*kappa(j)*(1 + change/2)/(g%slope(j)*g%field)**2/stretch
         end do
     end subroutine turbulent_ellipses
 
@@ -95,8 +103,9 @@ contains
         !! in rho between them. Every step solves the profiles with the fluxes
         !!   y + S (x' - x_f) + mu (x' - x)                                                    (1)
         !! with the gradients x of the last state and x_f of its given faces. S comes from three
-        !! probes and then from Broyden's update, and from new probes if the change does not halve. mu = 0 unless x' leaves the trust region
-        !! |x' - x| <= reach, and has no effect on the fixed point x' = x. The last state is checked with a new search for modes.
+        !! probes and then from Broyden's update, and from new probes if the change does not halve.
+        !! mu = 0 unless x' leaves the trust region |x' - x| <= reach, and has no effect on the
+        !! fixed point x' = x. The last state is checked with a new search for modes.
         !! change: largest change of ln T and ln n in the last of the outer steps
         type(turbulent_line_t), intent(inout) :: lines(:)
         integer, intent(in) :: face(:)
@@ -112,12 +121,11 @@ contains
         type(profile_state_t) :: next
         real(dp), dimension(3, size(face)) :: value, at
         real(dp) :: slope(3, 3, size(face)), damping(size(face)), rho(size(face)), x(3), y(3), &
-            shifted(3), minor, h, last
+            shifted(3), h, last
         logical :: probed(size(face)), searched
         integer :: k, i, j, trial
         h = g%edge/g%n
         rho = (face - 0.5_dp)*h
-        minor = minor_radius(g)
         change = huge(1.0_dp); steps = 0
         slope = 0; probed = .false.; searched = .true.
         if (allocated(input%turbulence)) deallocate (input%turbulence)
@@ -167,7 +175,8 @@ contains
                     if (maxval(abs(gradients(next, face(k)) - at(:, k))) > reach) &
                         damping(k) = max(least, 4*damping(k))
                 end do
-                if (all(abs([(gradients(next, face(k)) - at(:, k), k=1, size(face))]) <= reach)) exit
+                if (all(abs([(gradients(next, face(k)) - at(:, k), k=1, size(face))]) &
+                    <= reach)) exit
             end do
             status = TURBULENCE_NO_STATE
             if (next%status /= 0) return
@@ -181,7 +190,8 @@ contains
             searched = change <= tolerance
             if (searched) then
                 do k = 1, size(face)
-                    if (allocated(lines(k)%tracks%omega)) deallocate (lines(k)%tracks%omega)
+                    lines(k)%tracks = gk_tracks_t()
+                    lines(k)%electron_tracks = gk_tracks_t()
                 end do
             end if
         end do
@@ -209,7 +219,7 @@ contains
                             t%slope(l, i, j) = interpolate(rho, slope(l, i, :), here)
                         end do
                     end do
-                    ! Around the state itself. Fluxes of T_e, T_i, n against gradients of n, T_i, T_e
+                    ! Around the state itself. Fluxes of T_e, T_i, n by gradients of n, T_i, T_e
                     mu = interpolate(rho, damping, here)
                     x = gradients(state, j)
                     do l = 1, 3
@@ -228,7 +238,8 @@ contains
             integer, intent(out) :: status
             type(gk_species_t) :: s(3)
             real(dp), allocatable :: flux(:, :, :)
-            real(dp) :: t(3), main, ions, pair, logarithm, unused, all(2, 3)
+            real(dp) :: t(3), main, ions, pair, logarithm, unused, electrons, &
+                all(2, 3)
             integer :: a, count
             t = (exp(state%u(:, face(k) - 1)) + exp(state%u(:, face(k))))/2
             call composition(model, main, ions, pair)
@@ -237,7 +248,7 @@ contains
             s(2) = gk_species_t(-1.0_dp, 1.0_dp, 1.0_dp, electron/(model%mass*atomic), x(1), x(3))
             ! 4 pi n e^4 lnL/((4 pi eps0)^2 (2 T_e)^1.5 m_e^0.5) a/c_s
             s(2)%nu = t(3)*elementary**2.5_dp*logarithm/(4*pi*eps0**2*(2*t(1))**1.5_dp &
-                *sqrt(electron))*minor/sqrt(elementary*t(1)/(model%mass*atomic))
+                *sqrt(electron))*lines(k)%minor/sqrt(elementary*t(1)/(model%mass*atomic))
             s(2)%zeff = max(model%zeff, model%charge)
             count = 2
             if (ions > main) then
@@ -256,6 +267,11 @@ contains
             end do
             y = [all(2, 2), all(2, 1), all(1, 2)]
             if (count == 3) y(2) = y(2) + all(2, 3)
+            if (status /= 0) return
+            call gk_electron_scale(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), &
+                electrons, status, lines(k)%electron_tracks)
+            if (status /= 0) status = TURBULENCE_FAILED
+            y(1) = y(1) + electrons
         end subroutine modes
     end subroutine profile_solve_turbulent
 end module milca_profile_turbulence

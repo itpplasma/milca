@@ -83,6 +83,7 @@ $$\frac{(Q_e-\frac52T_e\Gamma,\;Q_i-\frac52T_i\Gamma_i,\;\Gamma)}{V'}=\frac{n\sq
 - A step changes no gradient by more than 0.3. A term $\mu(\mathbf g-\mathbf g_{\rm old})$ enforces it and vanishes at the fixed point.
 - $x=a\rho$ with $\pi a^2B_r$ the toroidal flux. The line starts on the outboard side at $\varphi=0$, three turns in a tokamak and two in a stellarator. Without an
   equilibrium it is that of an ellipse.
+- $Q_e$ contains the flux at the [electron scale](gyrokinetics.md#turbulent-fluxes).
 - The derivatives of the results hold $\mathbf y_k$ and $S_k$ fixed.
 
 Collisional terms are the closed laws of the [tables](../doc/user/quantities/neoclassical.md): Chang and Hinton for the ions of an axisymmetric
@@ -230,7 +231,7 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 
 - Heat pulses: no openly tabulated data were found, the electron stiffness is tested only through steady profiles.
 - Thresholds with density gradient and collisionality, rotation and electromagnetic effects.
-- (P13): electron scale, sheared rotation, magnetic fluctuations, a second line in stellarators.
+- (P13): sheared rotation, magnetic fluctuations, a second line in stellarators.
 - Pedestal, so that the edge value need not be given.
 - Particle flux of the drift-kinetic solver in the density equation, derivatives through its factors.
 

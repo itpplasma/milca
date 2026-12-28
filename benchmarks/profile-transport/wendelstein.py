@@ -1,6 +1,6 @@
 """Temperatures of Wendelstein 7-X plasmas with electron heating.
 
-    uv run --no-project --with numpy python -I wendelstein.py WORK_DIR PROFILE_TRANSPORT [WOUT]
+    uv run --no-project --with numpy python -I wendelstein.py WORK_DIR PROFILE_TRANSPORT [WOUT [MODEL [CASE]]]
 
 Measured values from the text of Beurskens et al., Nucl. Fusion 61, 116072 (2021), CC BY 3.0: the
 power scan in helium (section 6, Fig. 7) and the hydrogen plasma of Fig. 3. The electron density and
@@ -13,7 +13,8 @@ which come from tokamaks. The second set replaces its turbulence by the two diff
 publication, chi_i = sqrt(m) T_i^1.5/(e a B^2) and chi_e = 0.7 m^2/s. The third set takes the ion
 law from the field lines of the VMEC file WOUT, in the table of docs/profile-transport.md
 tests/test_files/wout_W7-X_without_coil_ripple_beta0p05_d23p4_tm_reference.nc of
-github.com/hiddenSymmetries/simsopt (MIT licence). WORK_DIR keeps the profiles of each run.
+github.com/hiddenSymmetries/simsopt (MIT licence). The fourth takes the
+fluxes of linear modes at 4 radii of that file. WORK_DIR keeps the profiles of each run.
 """
 
 import pathlib
@@ -49,8 +50,13 @@ def main():
     if len(sys.argv) > 3:
         wout = pathlib.Path(sys.argv[3]).resolve()
         models["field lines"] = {"equilibrium": f"'{wout}'", "line_turbulence": "T"}
+        models["modes"] = {"equilibrium": f"'{wout}'", "mode_radii": 4}
+    if len(sys.argv) > 4:
+        models = {sys.argv[4]: models[sys.argv[4]]}
     for model, changes in models.items():
         for case, (power, te, ti, middle, mass, zeff, energy, density) in CASES.items():
+            if len(sys.argv) > 5 and sys.argv[5] != case:
+                continue
             heating = np.exp(-((rho - 0.12) / 0.12)**2)
             heating *= power / np.trapezoid(heating * slope, rho)
             loss = np.where(rho >= 0.8, 1.0, 0.0)
@@ -63,10 +69,12 @@ def main():
                 "model%impurity_charge": 2, "model%ripple": 0.008**1.5, "model%harmonic": 0.5,
                 "model%bremsstrahlung": 0,
             } | changes
-            (work / "input.nml").write_text("&profiles table = 'table.txt'" + "".join(
-                f"\n  {k} = {v}" for k, v in settings.items()) + "\n/\n")
             # The volume of WOUT differs from that of the torus, so the second run rescales the power
-            for _ in range(2):
+            for last in (False, True):
+                # The modes take minutes and do not change the power
+                (work / "input.nml").write_text("&profiles table = 'table.txt'" + "".join(
+                    f"\n  {k} = {v}" for k, v in settings.items()
+                    if last or k != "mode_radii") + "\n/\n")
                 np.savetxt(work / "table.txt", np.column_stack([
                     rho, slope, ones / MINOR**2, MINOR * rho, 1 / (0.87 + 0.13 * rho**2),
                     1e19 * np.polyval(shape, rho**2), heating, 0 * rho, loss, 0 * rho]), fmt="%.8e")

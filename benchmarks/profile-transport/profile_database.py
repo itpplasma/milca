@@ -1,12 +1,13 @@
 """profile_transport against measured profiles of the public ITPA profile database.
 
     uv run --no-project --with numpy python profile_database.py download DATA_DIR
-    uv run --no-project --with numpy python profile_database.py compare DATA_DIR PROFILE_TRANSPORT
+    uv run --no-project --with numpy python profile_database.py compare DATA_DIR PROFILE_TRANSPORT [mode_radii=4 ...] [only=AUG]
 
 The releases of 1998 and 2008 may be used by anyone who cites Nucl. Fusion 40, 1955 (2000) and
 Nucl. Fusion 48, 125001 (2008). Their server is gone, download takes the copies of the Internet
 Archive. Geometry, density, sources, effective charge, q and the temperatures at rho = 0.8 come
-from the database, all coefficients are the defaults of the program.
+from the database, all coefficients are the defaults of the program. Further arguments change its
+input or select one discharge.
 """
 
 import pathlib
@@ -62,15 +63,18 @@ class Discharge:
         return np.interp(rho, x, values[chosen].mean(0))
 
 
-def compare(data, program):
+def compare(data, program, changes):
     program = str(pathlib.Path(program).resolve())
-    work = data / "runs"
+    only = changes.pop("only", "")
+    work = data / f"runs{only}"
     work.mkdir(exist_ok=True)
     points = [0.2, 0.3, 0.4, 0.5, 0.6]
     ratios = {"TE": [], "TI": []}
     print("Temperature of the model over the measured one, predicted relative error at rho = 0.2")
     print(f"{'discharge':22}      {'  '.join(f'rho {x:.1f}' for x in points)}  error  power [MW]")
     for label, path, at, field, charge in DISCHARGES:
+        if only not in label:
+            continue
         d = Discharge(data / path.rsplit("/", 1)[1], at)
         rho = np.linspace(0.02, 1, 50)
         # V/rho^2 is smooth, its derivative gives V'
@@ -100,7 +104,7 @@ def compare(data, program):
             "edge_te": edge["TE"], "edge_ti": edge["TI"], "centre": 3e3,
             "model%mass": 2, "model%zeff": charge or float(np.mean(d("ZEFFR", rho)[inside])),
             "model%bremsstrahlung": 0,
-        }
+        } | changes
         (work / "input.nml").write_text("&profiles table = 'table.txt'" + "".join(
             f"\n  {k} = {v}" for k, v in settings.items()) + "\n/\n")
         text = subprocess.run([program, "input.nml"], cwd=work, capture_output=True, text=True,
@@ -130,4 +134,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "download":
         download(pathlib.Path(sys.argv[2]))
     else:
-        compare(pathlib.Path(sys.argv[2]), sys.argv[3])
+        compare(pathlib.Path(sys.argv[2]), sys.argv[3], dict(a.split("=") for a in sys.argv[4:]))

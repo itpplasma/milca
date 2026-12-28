@@ -15,13 +15,13 @@ def show(name, logs):
 
 for path in sys.argv[1:]:
     rows = list(csv.DictReader(open(path)))
-    code = 'cgyro' if 'cgyro_heat_i' in rows[0] else 'stella'
-    name = rows[0].get('device', 'cgyro')
+    code = next(c for c in ('cgyro', 'stella', 'published') if f'{c}_heat_e' in rows[0])
+    name = rows[0].get('device', 'electron scale' if code == 'published' else code)
     groups = {'': lambda r: True}
     if code == 'stella':
         groups = {' a/Ln < 1': lambda r: float(r['fprim']) < 1, ' a/Ln >= 1': lambda r: float(r['fprim']) >= 1}
     for label, member in groups.items():
-        for flux in ('heat_i', 'heat_e'):
+        for flux in ('heat_i', 'heat_e') if code != 'published' else ('heat_e',):
             # Values below 0.3 are as small as the reading error
             show(name + label + ' ' + flux[-1],
                  [math.log(float(r[flux]) / float(r[f'{code}_{flux}'])) for r in rows
