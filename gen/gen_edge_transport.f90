@@ -13,7 +13,10 @@ program gen_edge_transport
     !   electrons and ions, the latter with the heat of the friction between the ends.
     ! - cross_flow: the same across the field with a diffusing density.
     ! - target_flow: particles and kinetic energy into the wall, work of the pressure on
-    !   the way, heat that the flow carries at the node and through the sheath.
+    !   the way, heat that the flow carries at the node and through the sheath, current and
+    !   its power.
+    ! - leg_current, cross_current: current along and across the field and its power.
+    ! - carried_face: what the drift carries between two cells.
     use fortsym_expr, only: expr_t, sym, rat, exp, log, sqrt, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
@@ -21,9 +24,10 @@ program gen_edge_transport
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: w
-    type(expr_t) :: la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, &
+    type(expr_t) :: la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
-        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta
+        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, &
+        x, lam, ph, pa, pb, pi
 
 
     call w%open('gen_edge_transport', 'src/generated/milca_edge_transport_leaves.f90')
@@ -120,21 +124,74 @@ program gen_edge_transport
 
     ! The total pressure of the node is 2 n (Te + Ti) at the wall. The pressure of both
     ! species does work on the way.
+    ! The sheath stands at x Tt. The current j through it is o, that of Ohm's law between the
+    ! potential ph of the node [V] and the sheath.
     u = sym('v')
     c = qe*(exp(ze) + exp(zi))
     n = exp(li)*(qe*(exp(ye) + exp(yi)) + mi*u**2)/(2*c)
     gas = area*n*sqrt(c/mi)
     fa = gas*qe*exp(ze)*(log(n) + ze - li - ye)
     fb = gas*qe*exp(zi)*(log(n) + zi - li - yi)
-    call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'v', 'ze', 'zi'], &
-        [character(4) :: 'area', 'game', 'gami', 'mi', 'qe'], &
-        [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi'], [gas, &
-        gas*c/2, fa, fb, rat(5_8, 2_8)*gas*qe*exp(ye), rat(5_8, 2_8)*gas*qe*exp(yi), &
-        sym('game')*gas*qe*exp(ze), sym('gami')*gas*qe*exp(zi)])
+    lam = sym('lam'); ph = sym('ph'); x = sym('x')
+    ! No more electrons than the random flux reach a sheath without a barrier, so the barrier
+    ! is the positive part of x, rounded over a tenth of the temperature.
+    bar = (x + sqrt(x**2 + rat(1_8, 100_8)))/2
+    d = gas*exp(lam - bar)
+    ti = qe*(gas - d)
+    tm = (exp(ye) + exp(ze))/2
+    te = ph + tm*(log(n) - li) + rat(171_8, 100_8)*(exp(ze) - exp(ye)) - x*exp(ze)
+    call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x'], &
+        [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube'], &
+        [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o'], &
+        [gas, gas*c/2, fa, fb, &
+        rat(5_8, 2_8)*gas*qe*exp(ye) - rat(321_8, 100_8)*exp(ye)*ti, &
+        rat(5_8, 2_8)*gas*qe*exp(yi), (2 + bar)*d*qe*exp(ze), sym('gami')*gas*qe*exp(zi), ti, &
+        ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(exp(li))*te])
+
+    ! Ohm's law along the field.
+    pa = sym('pa'); pb = sym('pb')
+    tm = (exp(ea) + exp(eb))/2
+    n = exp((la + lb)/2)
+    ti = area/s*conductivity(n)*(pa - pb - tm*(la - lb) - rat(171_8, 100_8)*(exp(ea) - exp(eb)))
+    call emit_all('leg_current', [character(3) :: 'la', 'lb', 'ea', 'eb', 'pa', 'pb'], &
+        [character(4) :: 'kap0', 'm', 'lc', 's', 'area', 'qe', 'up'], &
+        [character(3) :: 'j', 'q', 'w'], [ti, &
+        -rat(321_8, 100_8)*(up*exp(ea) + (1 - up)*exp(eb))*ti, ti*(pa - pb)])
+
+    ! Current across the field with the conductivity e^2 n ds/Te. Inside the separatrix
+    ! (amb = 1) it drives the field to the balance of the ion pressure with the poloidal
+    ! flow kt of the neoclassical theory. The heat is that of the current in the field.
+    pi = sym('pi')
+    lam = sym('amb'); d = sym('ds'); gas = 1 - sym('kt')
+    fa = pi - pa + lam*(exp(ii)*(li - la) + gas*(exp(ii) - exp(ia)))
+    fb = pi - pb + lam*(exp(ii)*(li - lb) + gas*(exp(ii) - exp(ib)))
+    c = d*qe*exp(li - ei)*(caa*fa + cab*fb)
+    call emit_all('cross_current', [character(3) :: 'li', 'la', 'lb', 'ei', 'ii', 'ia', 'ib', &
+        'pi', 'pa', 'pb'], [character(3) :: 'ds', 'caa', 'cab', 'qe', 'amb', 'kt'], &
+        [character(3) :: 'j', 'h'], [c, c*(pi - pa)])
+
+    ! Value f and momentum p of a quantity exp(z) that a flow of the sign s carries from the
+    ! cell a to b. The mean turns to the upstream value where the
+    ! cells differ by a large factor, so that no more leaves an empty cell than it holds.
+    ya = sym('za'); yb = sym('zb'); ua = sym('ua'); ub = sym('ub')
+    up = (exp(yb) - exp(ya))/(exp(ya) + exp(yb))
+    up = sym('s')*up**2/sqrt(up**2 + rat(1_8, 100_8))
+    gas = (exp(ya) + exp(yb))/2 - up*(exp(yb) - exp(ya))/2
+    call emit_all('carried_face', [character(3) :: 'za', 'zb', 'ua', 'ub'], &
+        [character(3) :: 's'], [character(3) :: 'f', 'p'], &
+        [gas, gas*(ua + ub - up*(ub - ua))/2])
 
     call w%line('end module milca_edge_transport_leaves')
     call w%close()
 contains
+    ! Conductivity of the density nn at the temperature tm, 1.96/3.2 kappa/T with the
+    ! conduction kappa of electrons and its reduction at long mean free path.
+    type(expr_t) function conductivity(nn)
+        type(expr_t), intent(in) :: nn
+        conductivity = rat(1960_8, 3200_8)*kap0*exp(rat(3_8, 2_8)*log(tm))/(1 + kap0* &
+            exp(rat(5_8, 2_8)*log(tm))/(qe*nn*sqrt(qe*tm/m)*lc))
+    end function conductivity
+
     ! Every quantity f with its derivatives in all unknowns, f_x for the unknown x.
     subroutine emit_all(name, unknown, given, quantity, f)
         character(*), intent(in) :: name, unknown(:), given(:), quantity(:)

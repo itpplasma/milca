@@ -23,7 +23,9 @@ contains
         real(dp), intent(out) :: b(3)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: jac(3, 3)
-        real(dp) :: r, phi, d, u, v, c(3)
+        real(dp), parameter :: h = 1e-4_dp
+        real(dp) :: r, phi, d, u, v, c(3), d3(3), y(3)
+        integer :: i
         r = hypot(x(1), x(2)); phi = atan2(x(2), x(1))
         d = r - self%r0
         u = self%f/(self%r0*(self%q0 + self%q2*(d*d + x(3)**2)))
@@ -38,7 +40,14 @@ contains
         c = [v, self%f, -u]/r
         b = [c(1)*cos(phi) - c(2)*sin(phi), c(1)*sin(phi) + c(2)*cos(phi), c(3)]
         status = FIELD_OK
-        if (present(jac)) jac = 0
+        if (.not. present(jac)) return
+        do i = 1, 3
+            y = x; y(i) = x(i) + h
+            call self%eval(y, c, status)
+            y(i) = x(i) - h
+            call self%eval(y, d3, status)
+            jac(:, i) = (c - d3)/(2*h)
+        end do
     end subroutine circular_eval
 
     subroutine circular_mesh(m, field, a, cells, planes, order)
@@ -66,6 +75,9 @@ program test_heat_3d
     use milca_flow_3d
     use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
         wall_load
+    use milca_charge_states_3d, only: impurity_t, charge_states_solve
+    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
+        impurity_fluid_force
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_species, only: qe => elementary_charge_si
     implicit none
@@ -76,6 +88,16 @@ program test_heat_3d
         call conservation()
     case ('sonic')
         call sonic()
+    case ('potential')
+        call potential()
+    case ('diamagnetic')
+        call diamagnetic()
+    case ('drift')
+        call drift()
+    case ('charge_states')
+        call charge_states()
+    case ('closure')
+        call closure()
     case ('coupled')
         call coupled()
     case ('loads')
@@ -86,12 +108,16 @@ program test_heat_3d
         call derivative()
     case ('two_point')
         call two_point()
+    case ('line')
+        call line()
     case ('order')
         call order()
     case ('pollution')
         call pollution()
     case ('island')
         call island()
+    case ('walk')
+        call walk()
     case ('radius')
         call radius()
     case default
@@ -429,6 +455,257 @@ contains
         call require(all(error(:, 1)/error(:, 2) > 2.2_dp), 'order of the sonic flow')
     end subroutine sonic
 
+    ! Without net current electrons are in balance along the line, so between a hot middle and
+    ! cold plates the potential is 5/2 Te of the sheath plus the integral of dpe/n + 0.71 dTe.
+    subroutine potential()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(flow_state_t) :: state
+        real(dp), parameter :: r0 = 100, half = 8.5_dp*2*pi/64
+        real(dp) :: phi(9), te(9), n(9), exact
+        integer :: i, k, st
+        call tube_mesh(m, r0, half, 64)
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        model%limit = 1e9_dp; model%length = 1e9_dp
+        model%d = spread(1.0_dp, 1, m%n); model%eta = model%d; model%ds = model%d
+        model%chi = spread(model%d, 1, 2); model%push = 0*model%d
+        model%source = 2e23_dp*m%vol
+        model%heat = spread(1e7_dp*m%vol, 1, 2)
+        state%y = spread([log(50.0_dp), log(50.0_dp), log(1e19_dp), 0.0_dp, 1.0_dp], 2, m%n)
+        call flow_solve(m, model, state, st, verbose=.false.)
+        call require(st == HEAT_OK, 'potential between plates')
+        phi = 0
+        do i = 1, m%n
+            ! The planes of the half from the plate to the middle.
+            k = nint((pi - m%x(2, i))*64/(2*pi)) + 1
+            if (k < 1 .or. k > 9) cycle
+            phi(k) = phi(k) + volt*state%y(5, i)/16
+            te(k) = exp(state%y(1, i)); n(k) = exp(state%y(3, i))
+        end do
+        exact = 0
+        do k = 8, 1, -1
+            exact = exact + 2*(n(k)*te(k) - n(k + 1)*te(k + 1))/(n(k) + n(k + 1)) + &
+                0.71_dp*(te(k) - te(k + 1))
+        end do
+        print '(a, 6f9.3)', 'Te, potential at the plate and in the middle, drop, exact', &
+            te(9), te(1), phi(9), phi(1), phi(1) - phi(9), exact
+        call require(te(1) > 1.3_dp*te(9) .and. abs(phi(1) - phi(9) - exact) < 0.02_dp*exact, &
+            'potential along the line')
+        call require(phi(9) > 2.5_dp*0.8_dp*te(9) .and. phi(9) < 4.5_dp*te(9), 'sheath')
+        call require(abs(state%defect(1)) < 1e-8_dp*sum(model%heat), 'power with a potential')
+    end subroutine potential
+
+    ! Current of the pressure gradient in a torus of circular surfaces, large aspect ratio:
+    ! div(b x grad(p)/B) = 2 p' sin(theta)/F closes along the field against the resistance, so
+    ! phi = -2 (q R0)^2 p' sin(theta)/(F sigma) with F = R B_phi. It reverses with the field.
+    subroutine diamagnetic()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: r0 = 10, a = 1, te = 100
+        real(dp) :: exact, slope, rho(2), sigma, sums(2)
+        real(dp), allocatable :: y(:, :), phi(:)
+        integer :: i, way
+        do way = 1, -1, -2
+            field%r0 = r0; field%f = 20*way; field%q0 = 1.3_dp; field%q2 = 0
+            call circular_mesh(m, field, a, 28, 8, 6)
+            call uniform_model(m, model)
+            model%kap0(1) = 0.05_dp; model%drift = 1; model%ds = 1e-3_dp + 0*model%d
+            allocate (y(5, m%n))
+            do i = 1, m%n
+                rho(1) = hypot(m%x(1, i) - r0, m%x(3, i))
+                y(:, i) = [log(te), log(te), log(1e19_dp*(1.2_dp - rho(1)**2)), 0.0_dp, &
+                    2.5_dp*te/volt]
+            end do
+            call current_balance(m, model, y, phi)
+            sigma = 1.96_dp/3.2_dp*model%kap0(1)*te**1.5_dp
+            sums = 0
+            do i = 1, m%n
+                rho = [m%x(1, i) - r0, m%x(3, i)]
+                if (norm2(rho) > 0.5_dp*a) cycle
+                slope = -2*norm2(rho)*1e19_dp*2*te*qe
+                exact = -2*(field%q0*r0)**2*slope*rho(2)/norm2(rho)/(field%f*sigma)
+                sums = sums + [phi(i)*rho(2), exact*rho(2)]
+            end do
+            print '(a, i3, f8.4)', 'potential of the diamagnetic current/exact', way, &
+                sums(1)/sums(2)
+            call require(abs(sums(1)/sums(2) - 1) < 0.05_dp, 'diamagnetic current')
+            deallocate (y, phi)
+        end do
+    end subroutine diamagnetic
+
+    ! Impurity between two plates in a plasma at rest in the middle: the density of charge 2,
+    ! made at a uniform rate, follows d n' = w n - S x. Then the ratios of the charges where
+    ! ionisation and recombination are fast.
+    subroutine charge_states()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e18_dp
+        integer, parameter :: steps = 20000
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :)
+        real(dp) :: ref(0:steps), h, x, sound, error(2), k(4), at
+        integer :: c, i, j
+        logical :: ok
+        h = r0*half/steps
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 60*3**c)
+            allocate (y(4, m%n), n(2, m%n), wall(2, m%nlegs))
+            do i = 1, m%n
+                y(:, i) = [(plasma((m%x(2, i) - pi)*r0, j), j=1, 4)]
+                y(4, i) = y(4, i)*sign(1.0_dp, m%b(2, i))
+            end do
+            imp%length = 1e9_dp; imp%d = spread(1.0_dp, 1, m%n); imp%source = rate*m%vol
+            ! Every ion loses its second electron at once.
+            imp%ionisation = spread([1e-8_dp], 2, m%n); imp%recombination = 0*imp%ionisation
+            call charge_states_solve(m, imp, y, n, wall, ok)
+            call require(ok, 'impurity between plates')
+            call require(abs(sum(wall)/sum(imp%source) - 1) < 1e-6_dp, 'balance of the impurity')
+            sound = sqrt(qe*sum(exp([(plasma(r0*half, i), i=1, 2)]))/3.3435837768e-27_dp)
+            ref(steps) = rate*r0*half/sound
+            do j = steps, 1, -1
+                x = j*h
+                k(1) = change(imp, rate, x, ref(j))
+                k(2) = change(imp, rate, x - h/2, ref(j) - h/2*k(1))
+                k(3) = change(imp, rate, x - h/2, ref(j) - h/2*k(2))
+                k(4) = change(imp, rate, x - h, ref(j) - h*k(3))
+                ref(j - 1) = ref(j) - h*(k(1) + 2*k(2) + 2*k(3) + k(4))/6
+            end do
+            error(c) = 0
+            do i = 1, m%n
+                at = abs(m%x(2, i) - pi)*r0
+                if (at > 0.8_dp*r0*half) cycle
+                error(c) = max(error(c), abs(n(2, i)/ref(nint(at/h)) - 1))
+            end do
+            print '(a, i5, 4es11.3)', 'planes, density in the middle, exact, error, charge 1', &
+                m%n/16, maxval(n(2, :)), ref(0), error(c), maxval(n(1, :))
+            if (c == 1) deallocate (y, n, wall)
+        end do
+        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 2.5_dp, 'density of the impurity')
+        imp%ionisation = spread([3e-12_dp], 2, m%n); imp%recombination = spread([1e-12_dp], 2, m%n)
+        call charge_states_solve(m, imp, y, n, wall, ok)
+        ! In front of the plates the ions leave before they reach the balance.
+        error(1) = maxval(abs(n(2, :)/n(1, :)/3 - 1), mask=abs(m%x(2, :) - pi) < 0.8_dp*half)
+        print '(a, es11.3)', 'coronal ratio of the charges, error', error(1)
+        call require(ok .and. error(1) < 1e-3_dp, 'coronal ratio')
+    end subroutine charge_states
+
+    ! Colder and thinner towards the plates, with a slow flow to them.
+    pure real(dp) function plasma(x1, field1)
+        real(dp), intent(in) :: x1
+        integer, intent(in) :: field1
+        real(dp) :: s1(4)
+        s1 = [log(40 - x1**2/10), log(50 - x1**2/8), log(2e19_dp*(1 - (x1/20)**2)), &
+            300*x1/speed]
+        plasma = s1(field1)
+    end function plasma
+
+    real(dp) function change(imp, rate, x1, n1)
+        type(impurity_t), intent(in) :: imp
+        real(dp), intent(in) :: rate, x1, n1
+        real(dp) :: te, ti, mu, alpha, beta, tau, t2, t3, other, field, w, d
+        te = exp(plasma(x1, 1)); ti = exp(plasma(x1, 2))
+        ! E = -(T_e n'/n + 1.71 T_e') of an electron fluid without current.
+        field = te*(x1/200)/(1 - (x1/20)**2) + 1.71_dp*x1/5
+        call impurity_force_coefficients(2.0_dp, imp%mass, imp%ion, mu, alpha, beta)
+        call impurity_collision_times(imp%mass, imp%ion, ti, ti, exp(plasma(x1, 3)), 2.0_dp, &
+            imp%coulomb_log, tau, t2, t3)
+        call impurity_fluid_force(2.0_dp, alpha, beta, qe, field, -x1/5, -x1/4, 300*x1, tau, &
+            imp%mass*1.66053906892e-27_dp, other, w)
+        d = tau*qe*ti/(imp%mass*1.66053906892e-27_dp)
+        change = (w*n1 - rate*x1)/d
+    end function change
+
+    ! Coefficients one, no sources, for tests of single terms.
+    subroutine uniform_model(m, model)
+        type(fa_mesh_t), intent(in) :: m
+        type(flow_model_t), intent(out) :: model
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        model%length = 1e9_dp
+        model%d = spread(1.0_dp, 1, m%n); model%eta = model%d; model%ds = model%d
+        model%chi = spread(model%d, 1, 2); model%push = 0*model%d
+        model%source = 0*model%d; model%heat = 0*model%chi
+    end subroutine uniform_model
+
+    ! Potential [V] without net current out of any node, for given plasma.
+    subroutine current_balance(m, model, y, phi)
+        use fortsparse, only: csc_t
+        type(fa_mesh_t), intent(in) :: m
+        type(flow_model_t), intent(in) :: model
+        real(dp), intent(in) :: y(:, :)
+        real(dp), allocatable, intent(out) :: phi(:)
+        type(csc_t) :: jac
+        real(dp), allocatable :: r(:, :), full(:, :)
+        integer :: j, k, info, pivot(m%n)
+        logical :: ok
+        allocate (r(5, m%n), full(m%n, m%n), source=0.0_dp)
+        call flow_residual(m, model, y, r, ok, jac=jac)
+        call require(ok, 'balance of the currents')
+        do j = 1, m%n
+            do k = jac%col_ptr(4*m%n + j), jac%col_ptr(4*m%n + j + 1) - 1
+                if (jac%row_idx(k) > 4*m%n) full(jac%row_idx(k) - 4*m%n, j) = jac%val(k)
+            end do
+            ! Without a wall the level of the potential is free.
+            full(j, j) = full(j, j)*(1 + 1e-9_dp)
+        end do
+        phi = -r(5, :)
+        call dgesv(m%n, 1, full, m%n, pivot, phi, m%n, info)
+        call require(info == 0, 'potential')
+        phi = volt*(phi + y(5, :))
+    end subroutine current_balance
+
+    ! Drifts of the ions in a given potential against div(n b x grad(phi)/B) with
+    ! b = F/(R B) e_phi, and
+    ! the work on the pressure against the power that the current of both species takes.
+    subroutine drift()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
+        real(dp) :: error(2), top, x, z, exact, n, nx, nz, px, pz, balance, limit
+        integer :: c, i
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 1.5_dp; field%q2 = 0
+        do c = 1, 2
+            call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
+            call uniform_model(m, model)
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
+            do i = 1, m%n
+                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
+                y(:, i) = [log(100.0_dp + 20*x), log(150.0_dp - 30*z), &
+                    log(1e19_dp*(2 + sin(x + 2*z))), 0.3_dp*cos(x - z), &
+                    sin(2*x - z)]
+            end do
+            call flow_residual(m, model, y, r0, ok)
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok)
+            r1 = r1 - r0
+            call require(ok, 'plasma with drifts')
+            ! Heat, kinetic energy and the power of the current.
+            balance = (sum(r1(1:2, :)) + sum(y(5, :)*r1(5, :)) + sum(y(4, :)*r1(4, :)) - &
+                model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*r1(3, :)))/ &
+                sum(abs(y(5, :)*r1(5, :)))
+            limit = 1e-13_dp*sum(abs(y(5, :)*r0(5, :)))/sum(abs(y(5, :)*r1(5, :)))
+            error(c) = 0; top = 0
+            do i = 1, m%n
+                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
+                if (hypot(x, z) > 1) cycle
+                n = 2 + sin(x + 2*z); nx = 3*cos(x + 2*z); nz = 2*nx
+                px = 6*volt*cos(2*x - z); pz = -px/2
+                ! The last term is the magnetic drift of the ions, 2 d(n Ti)/dZ/(e F).
+                exact = 1e19_dp*(m%x(1, i)*(nx*pz - nz*px) + 2*n*pz + 2*(nz*(150 - 30*z) &
+                    - 90*n))/field%f*m%vol(i)
+                error(c) = max(error(c), abs(r1(3, i)/(100*qe) - exact)/m%vol(i))
+                top = max(top, abs(exact)/m%vol(i))
+            end do
+            error(c) = error(c)/top
+            print '(a, i5, 2es11.2)', 'E x B, error and balance of its power', 16*c, error(c), &
+                balance
+            call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts')
+            deallocate (y, r1, r0)
+        end do
+        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 3, 'E x B')
+    end subroutine drift
+
     ! The Jacobian of the coupled equations against differences.
     subroutine coupled()
         use fortsparse, only: csc_t, csc_matvec
@@ -442,33 +719,45 @@ contains
         real(dp), allocatable :: y(:, :), v(:, :), rp(:, :), rm(:, :), jv(:, :), lost(:, :)
         real(dp), parameter :: g = 1e-6_dp
         real(dp) :: side(3), w
-        integer :: i, e
+        integer :: i, e, nf
         logical :: ok
         logical, allocatable :: inner(:)
         call limiter(m, heat, state, field, wall)
         model%heat_model_t = heat
         model%d = 0.5_dp + m%x(1, :); model%eta = 0.3_dp*model%d
         model%source = 1e20_dp*m%vol; model%push = 0.1_dp*m%vol
-        allocate (y(4, m%n), v(4, m%n), rp(4, m%n), rm(4, m%n), jv(4, m%n), lost(3, m%nlegs))
+        do nf = 4, 5
+        if (nf == 5) then
+            model%ds = 2*model%d; model%drift = 1
+            model%ambipolar = 0.5_dp + 0*model%d; model%poloidal = 1.17_dp + 0*model%d
+            deallocate (y, v, rp, rm, jv, lost)
+        end if
+        allocate (y(nf, m%n), v(nf, m%n), rp(nf, m%n), rm(nf, m%n), jv(nf, m%n), &
+            lost(3, m%nlegs))
         do i = 1, m%n
-            y(:, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp] + 0.1_dp* &
+            y(:4, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp] + 0.1_dp* &
                 [sin(7.0_dp*i), cos(5.0_dp*i), sin(3.0_dp*i), 5*cos(11.0_dp*i)]
-            v(:, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i)]
+            v(:4, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i)]
+            if (nf == 5) y(5, i) = 5 + 0.1_dp*sin(2.0_dp*i)
+            if (nf == 5) v(5, i) = cos(19.0_dp*i)
         end do
         call flow_residual(m, model, y, rp, ok, jac=jac, wall=lost, side=side)
         ! Particles that leave the nodes enter the wall.
         w = sum(rp(3, :)/(100*qe) + model%source)/(sum(lost(3, :)) + side(3))
         print '(a, es11.2)', 'balance of particles', w - 1
         call require(abs(w - 1) < 1e-10_dp, 'particles')
-        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [4*m%n])), [m%n, 4]))
+        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
         call flow_residual(m, model, y + g*v, rp, ok)
         call flow_residual(m, model, y - g*v, rm, ok)
-        do e = 1, 4
+        do e = 1, nf
             print '(a, i3, es11.2)', 'Jacobian of equation', e, &
                 norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :))/norm2(jv(e, :))
             call require(norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :)) < 1e-6_dp* &
                 norm2(jv(e, :)), 'Jacobian of the flow')
         end do
+        end do
+        deallocate (model%ds)
+        deallocate (rp); allocate (rp(4, m%n))
         ! A uniform plasma at rest stays at rest where the field varies along the lines.
         y = spread([log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp], 2, m%n)
         call flow_residual(m, model, y, rp, ok)
@@ -541,6 +830,106 @@ contains
         call require(error < 1e-5_dp, 'temperatures of the two-point model')
         call require(abs(share/sum(model%heat) - 1) < 1e-9_dp, 'power')
     end subroutine two_point
+
+    ! One line that radiates c L n^2 with L = l0 T and loses the power e s p per volume to its
+    ! neighbours, against the integral over the temperature at constant pressure p.
+    subroutine line()
+        use milca_divertor_detachment, only: detachment_t, detachment_result_t, &
+            detachment_target, DETACHMENT_OK, DETACHMENT_NO_LAYER
+        use milca_edge_cooling_rate, only: cooling_power_law
+        type(detachment_t) :: d
+        type(detachment_result_t) :: exact
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        real(dp), parameter :: r0 = 100, q = 5e7_dp, l0 = 1.2e-34_dp, c = 0.03_dp
+        real(dp) :: half, p, error(2), z(2), f(2), df(2, 3), arrived
+        integer :: i, k, l, it, st
+        logical :: ok
+        ! The cells end at the plates on both meshes.
+        half = 8.5_dp*2*pi/64
+        call heat_coulomb(model, 15.0_dp)
+        d%flux = q; d%density = 2e19_dp; d%length = r0*half; d%length_divertor = d%length/4
+        d%loss = 400; d%conductivity = model%kap0(1); d%sheath = 7; d%layer = DETACHMENT_NO_LAYER
+        d%mass = model%mass(2)
+        d%species = [cooling_power_law(l0, 1.0_dp)]; d%share = [1.0_dp]; d%fixed = [0.0_dp]
+        call detachment_target(d, c, exact, st, coldest=1.0_dp)
+        call require(st == DETACHMENT_OK, 'line with radiation')
+        p = d%density*exact%upstream_temperature
+        model%kap0 = model%kap0(1)/2; model%limit = big; model%length = big; model%tau0 = 0
+        model%gamma = d%sheath/2
+        do k = 1, 2
+            if (k == 2) deallocate (model%chi, model%heat, model%ln_n, state%y)
+            call tube_mesh(m, r0, half, 64*3**(k - 1))
+            allocate (model%chi(2, m%n), model%heat(2, m%n), source=0.0_dp)
+            allocate (state%y(2, m%n), source=log(exact%upstream_temperature))
+            model%ln_n = log(p) - state%y(1, :)
+            ! Half of the losses belongs to each species. Density and radiation follow
+            ! the temperature of the step before half way.
+            do it = 1, 100
+                model%ln_n = (model%ln_n + log(p) - state%y(1, :))/2
+                do i = 1, m%n
+                    model%heat(:, i) = -m%vol(i)*p/2*(c*l0*exp(model%ln_n(i)) + qe*d%loss)
+                    if (abs(m%x(2, i) - pi) < 1e-9_dp) model%heat(:, i) = model%heat(:, i) + &
+                        q*m%vol(i)/(m%x(1, i)*2*pi/(64*3**(k - 1)))
+                end do
+                call heat_solve(m, model, state, st)
+                call require(st == HEAT_OK, 'line on the mesh')
+                if (maxval(abs(log(p) - state%y(1, :) - model%ln_n)) < 1e-9_dp) exit
+            end do
+            error(k) = maxval(abs(exp(state%y(1, :))/exact%upstream_temperature - 1), &
+                mask=abs(m%x(2, :) - pi) < 1e-9_dp)
+            arrived = 0
+            do l = 1, m%nlegs
+                if (m%tri(l) == 0) cycle
+                call wall_state(model, m, l, model%ln_n(m%from(l)), state%y(:, m%from(l)), z, &
+                    f, df, ok)
+                arrived = arrived + sum(f)
+                error(k) = max(error(k), maxval(abs(exp(z)/exact%target_temperature - 1)))
+            end do
+            print '(a, 2i5, 5f8.3, es10.2)', 'steps, planes, Tu, Tt, shares, error', it, m%n/16, &
+                exact%upstream_temperature, exact%target_temperature, exact%radiated, exact%lost, &
+                exact%transmitted, error(k)
+        end do
+        call require(it < 100, 'density and radiation settled')
+        ! In front of a cold plate n ~ x^(-2/7), whose sum over cells converges as h^(5/7), a
+        ! factor of 2.2.
+        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 2, 'radiating line')
+    end subroutine line
+
+    ! Ions on a circular surface: B_phi = F/R, B_theta = r F/(R0 R q), so that q rises by
+    ! 1/sqrt(1 - eps^2). Banana limit of the heat conduction, k and the trapped fraction.
+    subroutine closure()
+        use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions
+        type(circular_field_t) :: field
+        type(closed_surface_t) :: surface
+        real(dp), parameter :: mass = 3.3435837768e-27_dp, eps0 = 8.8541878128e-12_dp
+        real(dp), parameter :: eps = 0.01_dp, t = 1e4_dp, n = 1e16_dp
+        real(dp) :: q, chi, k, exact(5), found(5), rate, ft
+        logical :: ok
+        field%q0 = 2; field%q2 = 0
+        call surface_follow(field, [field%r0, 0.0_dp], [field%r0*(1 + eps), 0.0_dp], 0.01_dp, &
+            surface, ok)
+        call require(ok, 'closed surface')
+        call neoclassical_ions(surface, mass, n, t, t, chi, k)
+        q = field%q0/sqrt(1 - eps**2)
+        rate = n*(30 - log(sqrt(n)/t**1.5_dp))*qe**4/(12*pi**1.5_dp*eps0**2*sqrt(mass)* &
+            (qe*t)**1.5_dp)
+        ! B = F/R sqrt(1 + (eps/q0)^2), whose integral over the line gives G + iota I.
+        ft = 1.46_dp*sqrt(eps)
+        exact = [q, field%r0*eps, field%f*(1 + (eps/field%q0)**2), ft, &
+            q**2*2*mass*t/(qe*(field%f/field%r0)**2)*rate/eps**1.5_dp*(0.66_dp + 1.88_dp* &
+            sqrt(eps) - 1.54_dp*eps)]
+        found = [surface%q, surface%minor, surface%average%g, surface%average%trapped, chi]
+        print '(a, 5f9.5, f8.4)', 'q, r, G, trapped fraction, conduction over exact and k', &
+            found/exact, k
+        call require(all(abs(found(:3)/exact(:3) - 1) < 1e-5_dp), 'surface')
+        call require(abs(found(4)/exact(4) - 1) < 0.02_dp, 'trapped fraction')
+        call require(abs(found(5)/exact(5) - 1) < 0.02_dp, 'heat conduction in the banana regime')
+        ! 0.62/0.53 (1 - ft)/(1 - 0.31 ft - 0.25 ft^2) of Redl et al. without collisions
+        call require(abs(k/(0.62_dp/0.53_dp*(1 - ft)/(1 - 0.31_dp*ft - 0.25_dp*ft**2)) - 1) < &
+            0.02_dp, 'poloidal flow')
+    end subroutine closure
 
     subroutine mesh_add_plate(wall, r0, phi)
         use milca_edge_targets, only: mesh_add_triangles
@@ -677,6 +1066,122 @@ contains
     ! Island 2/1 of benchmarks/island-heat-jorek: T = 0 at r = 1, source
     ! exp(-(r/0.3)^2). Prints T/T(axis) at phi = 0 through the O point and through
     ! the X point for the arguments ratio, cells, planes, order.
+    ! Particles that diffuse along and across the field with an island, from birth to a wall
+    ! that takes them all, against the mesh: number in cells of 0.19 m and 45 degrees. The
+    ! island changes it by I = N - N(no island), and the particles by a = (n - N(no island)).I/I.I.
+    subroutine walk()
+        use milca_edge_cells, only: edge_cells_t, cells_build
+        use milca_edge_orbit, only: orbit_space_t
+        use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, &
+            mc_point_source_t, mc_run, MC_OK, CELL_NUMBER
+        integer, parameter :: cells = 48, n = 12, planes = 8, batches = 10
+        real(dp), parameter :: ratio = 1e5_dp, half = 1 + 6.0_dp/cells
+        type(circular_field_t), target :: field
+        type(edge_mesh_t), target :: wall
+        type(edge_cells_t) :: box
+        type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_point_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp), dimension(0:n*n*planes - 1) :: number, none, counts
+        real(dp) :: step, life(batches), island(batches), deviation(4)
+        character(32) :: arg
+        integer :: i, k, c
+        step = 2; control%markers = 120
+        if (command_argument_count() > 1) then
+            call get_command_argument(2, arg); read (arg, *) control%markers
+            call get_command_argument(3, arg); read (arg, *) step
+        end if
+        call cells_build(box, field%r0 + half*[-1, 1], half*[-1, 1], n, n, 2*planes)
+        call mesh_numbers(field, ratio, half, cells, planes, box, none, source%x, source%cdf)
+        field%eps = 6e-3_dp
+        call mesh_numbers(field, ratio, half, cells, planes, box, number, source%x, source%cdf)
+        do i = 2, size(source%cdf)
+            source%cdf(i) = source%cdf(i) + source%cdf(i - 1)
+        end do
+        source%rate = source%cdf(size(source%cdf)); source%cdf = source%cdf/source%rate
+        ! The wall of the particles is the circle where the mesh has the density zero.
+        call mesh_add_revolution(wall, 1, reshape([(field%r0 + cos(2*pi*i/128), &
+            sin(2*pi*i/128), i=0, 128)], [2, 129]), 0.0_dp, 2*pi, 180)
+        call mesh_finalize(wall, 64)
+        space%field => field; space%mesh => wall
+        source%energy = 1e-6_dp*qe; source%charge = 1
+        particle%mass = 3.3435837768e-27_dp
+        particle%d_perp = 1; particle%d_parallel = ratio
+        control%dt_factor = 1; control%step_length = step; control%t_max = 10
+        do k = 1, batches
+            control%seed = k
+            call mc_run(space, plasma, particle, source, control, res, box)
+            call require(res%status == MC_OK, 'particles')
+            counts = 0
+            do i = 1, box%n
+                c = plane_cell(i, n, planes)
+                counts(c) = counts(c) + res%cell(CELL_NUMBER, i)
+            end do
+            life(k) = sum(counts)/sum(number)
+            island(k) = sum((counts - none)*(number - none))/sum((number - none)**2)
+        end do
+        deviation = [sum(life)/batches, 0.0_dp, sum(island)/batches, 0.0_dp]
+        deviation(2) = sqrt(sum((life - deviation(1))**2)/(batches*(batches - 1)))
+        deviation(4) = sqrt(sum((island - deviation(3))**2)/(batches*(batches - 1)))
+        print '(a, f8.4, a, f7.4)', 'number of the island over that without', &
+            sum(number)/sum(none), ', largest change', maxval(abs(number - none))/maxval(none)
+        print '(2(a, f8.4, a, f7.4))', 'particles over mesh, whole number', deviation(1), ' +-', &
+            deviation(2), ', change by the island', deviation(3), ' +-', deviation(4)
+        call require(abs(deviation(1) - 1) < 3*deviation(2), 'number of particles')
+        call require(abs(deviation(3) - 1) < 3*deviation(4), 'change by the island')
+        call require(deviation(3) > 5*deviation(4), 'island seen')
+    end subroutine walk
+
+    ! Particles per cell of the box from the mesh for births S = exp(-d^2/0.09 m^2) and unit
+    ! diffusivity across the field, and the births as points.
+    subroutine mesh_numbers(field, ratio, half, cells, planes, box, number, x, birth)
+        use milca_edge_cells, only: edge_cells_t, cell_of
+        type(circular_field_t), intent(in) :: field
+        real(dp), intent(in) :: ratio, half
+        integer, intent(in) :: cells, planes
+        type(edge_cells_t), intent(in) :: box
+        real(dp), intent(out) :: number(0:)
+        real(dp), allocatable, intent(out) :: x(:, :), birth(:)
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        real(dp) :: d, angle
+        integer :: i, c, st
+        call circular_mesh(m, field, half, cells, planes, 4)
+        call linear_model(model, m, ratio, 1.0_dp)
+        allocate (x(3, m%n), birth(m%n))
+        do i = 1, m%n
+            d = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            birth(i) = merge(m%vol(i)*exp(-(d/0.3_dp)**2), 0.0_dp, d < 0.99_dp)
+            model%heat(:, i) = qe*birth(i)
+            model%fixed(i) = d >= 1
+            model%value(:, i) = log(1 - 0.045_dp*(d - 1))
+            x(:, i) = [m%x(1, i)*cos(m%x(2, i)), m%x(1, i)*sin(m%x(2, i)), m%x(3, i)]
+        end do
+        allocate (state%y(2, m%n), source=0.0_dp)
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'solution')
+        number = 0
+        do i = 1, m%n
+            if (model%fixed(i)) cycle
+            ! into the half cell behind the plane
+            angle = m%x(2, i) + 0.1_dp
+            c = plane_cell(cell_of(box, [m%x(1, i)*[cos(angle), sin(angle)], m%x(3, i)]), &
+                box%nr, planes)
+            number(c) = number(c) + m%vol(i)*(exp(state%y(1, i)) - 1)
+        end do
+    end subroutine mesh_numbers
+
+    ! Cell of the mesh with planes at the angles 2 pi k/planes, from a cell of half the angle.
+    pure integer function plane_cell(cell, n, planes) result(c)
+        integer, intent(in) :: cell, n, planes
+        c = mod(cell - 1, n) + n*((cell - 1)/(2*n*planes) + &
+            n*mod((mod((cell - 1)/n, 2*planes) + 1)/2, planes))
+    end function plane_cell
+
     subroutine island()
         character(32) :: arg
         real(dp) :: ratio, axis

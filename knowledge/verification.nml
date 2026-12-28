@@ -40,7 +40,7 @@
 &rung name = 'drift_kinetics_hp', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics with adaptive elements', milca = 'dk_hp' /
 &rung name = 'drift_kinetics_moments', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics with moments of the collisions, impurities', milca = 'dk_moment, impurity_transport', gap = 'rotation, measured neoclassical flux' /
 &rung name = 'monoenergetic', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics at one energy', milca = 'dk_mono' /
-&rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'stellarators, thermal ions with a potential' /
+&rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'fluid transport at high collisionality with orbits' /
 &rung name = 'wells', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'trapped particles in the wells of a field line', confidence = 'neoclassical perpendicular transport', milca = 'wells_ripple, wells_kinetic' /
 &rung name = 'fitted_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'fitted bootstrap current and conductivity', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'bootstrap_current' /
 &rung name = 'closed_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'collisional laws of the profile solver', milca = 'profile_transport' /
@@ -75,6 +75,8 @@
 
 ! models: edge and wall
 &rung name = 'edge_line', field = 'edge', level = 'reduced', configuration = 'both', label = 'heat conduction along a field line with radiation', milca = 'divertor_detachment' /
+&rung name = 'line_kinetics', field = 'edge', level = 'principles', configuration = 'both', label = 'drift kinetics along an open field line', milca = 'line_heat' /
+&rung name = 'transport_3d', field = 'edge', level = 'reduced', configuration = 'both', label = 'fluid transport in 3D from the axis to the wall', milca = 'edge_transport' /
 &rung name = 'two_point', field = 'edge', level = 'empirical', configuration = 'both', label = 'two-point model of the scrape-off layer', milca = 'edge_background' /
 &rung name = 'wall_kinetics', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, continuum', milca = 'edge_wall_losses' /
 &rung name = 'wall_markers', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, Monte Carlo', milca = 'edge_wall_torus' /
@@ -177,7 +179,9 @@
     parameter = '\nu_*', range_lo = 1e-6, range_hi = 1e3, term = 'next order in the collision frequency', neglected = 1e-5, error = 0, 1e-6, deviation = 5.4e-6, shared = 'none',
     test = 'dk_mono_banana', 'dk_mono_plateau', 'dk_mono_pfirsch_schlueter', 'dk_mono_collisionless' /
 &pair name = 'mono_orbits', first = 'orbit_monte_carlo', second = 'monoenergetic', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion',
-    parameter = '\nu q R/v', range_lo = 0.02, range_hi = 2, error = 0.016, 1e-6, deviation = 0.003, shared = 'none', test = 'plasma_mc_banana', 'plasma_mc_plateau', 'plasma_mc_collisional' /
+    parameter = '\nu q R/v', range_lo = 0.02, range_hi = 2, error = 0.008, 1e-6, deviation = 0.006, cause = 'statistical error of the markers', shared = 'none', test = 'plasma_mc_banana', 'plasma_mc_plateau', 'plasma_mc_collisional' /
+&pair name = 'impurity_orbits', first = 'orbit_monte_carlo', second = 'drift_kinetics_moments', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion of a trace of carbon in deuterium',
+    parameter = '\nu q R/v', range_lo = 0.04, range_hi = 0.64, error = 0.012, 1e-3, deviation = 0.005, cause = 'statistical error of the markers', shared = 'Coulomb logarithm, friction on electrons added to the second', test = 'plasma_mc_carbon', 'plasma_mc_hot_carbon' /
 &pair name = 'mono_symmetry', first = 'monoenergetic', second = 'drift_kinetics_2d', kind = 'equations', configuration = 'symmetric', quantity = 'coefficients of a quasi-helical field',
     parameter = '\nu_*', range_lo = 0.01, range_hi = 1, error = 0, 1e-10, deviation = 1.5e-14, shared = 'Legendre polynomials', test = 'dk_mono_quasisymmetric_3d', 'ntv_surface_monoenergetic' /
 &pair name = 'hp_mono', first = 'monoenergetic', second = 'drift_kinetics_hp', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion, bootstrap, conductivity',
@@ -242,8 +246,16 @@
 ! pairs: edge and wall
 &pair name = 'conduction_limits', first = 'edge_line', second = 'two_point', kind = 'limit', configuration = 'both', quantity = 'temperature and density at the target',
     parameter = 'P_{rad}/P', range_lo = 0, range_hi = 0, term = 'radiation along the line', neglected = 0, error = 1e-3, 1e-3, deviation = 0.002, shared = 'Spitzer conductivity, sheath', test = 'divertor_detachment', 'edge_background' /
+&pair name = 'line_on_mesh', first = 'transport_3d', second = 'edge_line', kind = 'equations', configuration = 'both', quantity = 'temperature upstream and at the target of a line with radiation and loss to its sides',
+    parameter = 'P_{rad}/P', range_lo = 0.3, range_hi = 0.3, error = 0.020, 1e-9, deviation = 0.013, cause = 'cells in front of the cold plate, order 5/7', shared = 'Spitzer conductivity, sheath', test = 'heat_3d_line', 'divertor_detachment' /
+&pair name = 'conduction_on_mesh', first = 'transport_3d', second = 'two_point', kind = 'equations', configuration = 'both', quantity = 'temperature upstream and at the target',
+    parameter = 'P_{rad}/P', range_lo = 0, range_hi = 0, error = 1e-6, 1e-6, deviation = 5e-7, shared = 'Spitzer conductivity, sheath', test = 'heat_3d_two_point' /
 &pair name = 'wall_markers', first = 'wall_kinetics', second = 'wall_markers', kind = 'equations', configuration = 'both', quantity = 'confinement time and energy of ions lost to a limiter',
     parameter = '\nu\tau', range_lo = 1, range_hi = 1, error = 0.003, 0.024, deviation = 0.013, cause = 'statistical error of the markers, 1.2 % and 0.8 %', shared = 'source, no electric field', test = 'edge_wall_torus_slab_limit', 'edge_wall_losses' /
+&pair name = 'line_heat', first = 'line_kinetics', second = 'transport_3d', kind = 'limit', configuration = 'both', quantity = 'electron heat flux along a line between two plates',
+    parameter = '\lambda/L', range_lo = 0.006, range_hi = 0.006, term = '\((\lambda/L_T)^2\)', neglected = 0.01, error = 0.002, 1e-3, deviation = 0.0055, shared = 'density, sheath in front of the wall', test = 'edge_line_kinetic_mesh' /
+&pair name = 'line_markers', first = 'line_kinetics', second = 'wall_markers', kind = 'equations', configuration = 'both', quantity = 'time of ions between walls behind a sheath',
+    parameter = '\nu\tau', range_lo = 0.3, range_hi = 3, error = 0.01, 0.01, deviation = 0.033, cause = 'resolution of the loss cone and time step of the markers', shared = 'rates of the collisions', test = 'edge_line_kinetic_losses' /
 &pair name = 'charge_states', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'share of the charge states',
     parameter = 'z', range_lo = 0, range_hi = 4, error = 0, 0.004, deviation = 0.0013, cause = 'statistical error of the markers', shared = 'rate coefficients', test = 'plasma_mc_states' /
 &pair name = 'atoms_wall', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'density of atoms in front of a wall',
@@ -309,6 +321,12 @@
     parameter = 'e/a', range_lo = 0, range_hi = 0.4, error = 0, 0.012, deviation = 0.0081, cause = 'the flat facets of the sphere lie 0.6 % of the radius inside', shared = 'no scattering', test = 'neutron_load_sphere', 'neutron_load_ring' /
 &pair name = 'wall_load_cylinder', first = 'neutron_exact', second = 'neutron_3d', kind = 'limit', configuration = 'both', quantity = 'neutron load of a torus against a cylinder',
     parameter = 'a/R_0', range_lo = 0.02, range_hi = 0.04, term = '\(a/R_0\)', neglected = 0.04, error = 0, 0.001, deviation = 0.0311, cause = 'proportional to the inverse aspect ratio', shared = 'no scattering', test = 'neutron_load_cylinder' /
+&pair name = 'orbits_x_point', first = 'orbit_monte_carlo', second = 'transport_3d', kind = 'limit', configuration = 'both', quantity = 'particles inside and outside of an X point',
+    parameter = '\lambda/L', range_lo = 0.02, range_hi = 0.02, term = '\((\lambda/L)\) beyond the jump of the density at the wall', neglected = 0.02, error = 0.009, 2e-3, deviation = 0.016, shared = 'field, diffusion along the field from drift kinetics', test = 'edge_orbit_diffusion_orbits' /
+&pair name = 'island_walk', first = 'orbit_monte_carlo', second = 'transport_3d', kind = 'equations', configuration = 'both', quantity = 'density between axis and wall in a field with a 2/1 island',
+    parameter = 'D_\parallel/D_\perp', range_lo = 1e5, range_hi = 1e5, error = 0.003, 4e-4, deviation = 0.003, cause = 'statistical error of the particles', shared = 'field', test = 'heat_3d_walk' /
+&pair name = 'wall_load_flights', first = 'neutron_3d', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'neutron load of the cells of a concave helical wall',
+    parameter = 'E_n [MeV]', range_lo = 14.1, range_hi = 14.1, error = 3e-3, 0.029, deviation = 0.030, cause = 'statistical error of the neutrons per cell', shared = 'triangles of the wall, no scattering', test = 'neutron_load_flights' /
 &pair name = 'avalanche_strong', first = 'runaway_kinetics', second = 'runaway_diffusion', kind = 'fit', configuration = 'both', quantity = 'growth of runaway electrons with neon',
     parameter = 'E/E_{eff}', 'n_{Ne}/n_D', range_lo = 2, 1, range_hi = 20, 1, term = 'error of the law stated by its authors', neglected = 0.2, error = 0.01, 0, deviation = 0.118, cause = 'fit', shared = 'screening by bound electrons, source of the avalanche', test = 'model_pairs_avalanche', 'runaway_kinetics_threshold' /
 &pair name = 'avalanche_hydrogen', first = 'runaway_kinetics', second = 'runaway_diffusion', kind = 'fit', configuration = 'both', quantity = 'growth of runaway electrons in hydrogen',

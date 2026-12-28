@@ -64,7 +64,7 @@ With `diffusivity` the range contains islands that move with the electrons or th
 Each line has the width in rho, its range and the width `seed` from which the island grows if it does not start by itself.
 An ideally unstable plasma has no such widths. The program then lists the resonances with their \(D_I\), positive where interchange modes are unstable, prints the lost shares and ends with an error.
 The [rule](https://github.com/itpplasma/milca/blob/main/docs/resonance-range.md#saturated-island) agrees with simulations of cylinders, and of
-circular tori without bootstrap current, within its range. The bootstrap current is that of quasi-symmetry. Increase `margin`, `sidebands` and `boozer` until the widths settle.
+circular tori, within its range. The bootstrap current is that of quasi-symmetry. Increase `margin`, `sidebands` and `boozer` until the widths settle.
 
 ## Tearing mode up to saturation
 

@@ -17,8 +17,8 @@ module milca_edge_wall_3d
     use milca_edge_targets, only: edge_mesh_t, mesh_inside
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_PHI, BG_N, BG_T, BG_U, &
         BG_RHO, BG_NF
-    use milca_edge_wall_mc, only: wall_mc_marker_rng, wall_mc_rates
-    use milca_edge_wall_torus, only: wall_torus_collide
+    use milca_edge_wall_mc, only: wall_mc_marker_rng
+    use milca_edge_wall_torus, only: wall_torus_collide, wall_torus_collision_time
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move
     implicit none
     private
@@ -136,7 +136,7 @@ contains
         real(dp), intent(out) :: e, t, p
         integer(int64), intent(out) :: trials
         logical, intent(out) :: ok
-        real(dp) :: y(4), f(BG_NF), b(3), bmod, vt, nuhat, x, nud, k, a, dt, uu, &
+        real(dp) :: y(4), f(BG_NF), b(3), bmod, vt, nuhat, dt, uu, &
             u3(3), vperp2, mw, km, zq, used, r2lo, r2hi, v, rr, ph
         integer(int64) :: step
         integer :: j, tri, st
@@ -189,10 +189,9 @@ contains
         do step = 1, max_steps
             o%x = y(1:3); o%u = y(4); o%w = mw
             v = sqrt(y(4)**2 + vperp2)
-            x = sqrt((y(4) - f(BG_U))**2 + vperp2)/vt
-            call wall_mc_rates(x, 1.0_dp, nud, k, a)
             dt = c%step_length/v
-            if (c%collisions .and. nuhat > 0) dt = min(dt, min(1.0_dp, 1/nud, x**2/k)/nuhat)
+            if (c%collisions .and. nuhat > 0) dt = min(dt, &
+                wall_torus_collision_time(sqrt((y(4) - f(BG_U))**2 + vperp2), vt, nuhat))
             dt = min(dt_factor*dt, c%t_max - t)
             call orbit_move(space, o, dt, 0.0_dp, used, tri, st)
             if (st /= FIELD_OK) then

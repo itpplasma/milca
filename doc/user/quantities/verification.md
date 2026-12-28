@@ -270,6 +270,7 @@ flowchart TB
         drift_kinetics_moments["drift kinetics with moments of the collisions, impurities"]
         monoenergetic["drift kinetics at one energy"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        transport_3d["fluid transport in 3D from the axis to the wall"]
         profile_solver["steady profiles of temperature and density"]
     end
     subgraph empirical["empirical laws"]
@@ -282,40 +283,46 @@ flowchart TB
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
     neoclassical_limits ---|"5e-6"| monoenergetic
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
-    orbit_monte_carlo ---|"0.3 %"| monoenergetic
-    linkStyle 3 stroke:#888888,stroke-width:3px
+    orbit_monte_carlo ---|"0.6 %"| monoenergetic
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    orbit_monte_carlo ---|"0.5 %"| drift_kinetics_moments
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
     monoenergetic ---|"2e-14"| drift_kinetics_2d
-    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
-    monoenergetic ---|"3e-9"| drift_kinetics_hp
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    monoenergetic ---|"3e-9"| drift_kinetics_hp
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"1.0 %"| fitted_neoclassical
-    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
     drift_kinetics_2d ---|"8.9 %"| fitted_neoclassical
-    linkStyle 7 stroke:#b5452c,stroke-width:3px
-    drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
     linkStyle 8 stroke:#b5452c,stroke-width:3px
+    drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
+    linkStyle 9 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.1 %"| drift_kinetics_moments
-    linkStyle 9 stroke:#888888,stroke-width:3px
+    linkStyle 10 stroke:#888888,stroke-width:3px
     drift_kinetics_3d ---|"3.7 %"| drift_kinetics_moments
-    linkStyle 10 stroke:#b5452c,stroke-width:3px
+    linkStyle 11 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.5 %"| closed_neoclassical
-    linkStyle 11 stroke:#c99a00,stroke-width:3px
+    linkStyle 12 stroke:#c99a00,stroke-width:3px
     ntv_finite_orbits ---|"1e-7"| ntv_thin_orbits
-    linkStyle 12 stroke:#2e7d4f,stroke-width:3px
-    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 13 stroke:#2e7d4f,stroke-width:3px
-    collision_limits ---|"2e-4"| profile_solver
+    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 14 stroke:#2e7d4f,stroke-width:3px
-    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    collision_limits ---|"2e-4"| profile_solver
     linkStyle 15 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 16 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"14 %"| closed_neoclassical
-    linkStyle 16 stroke:#b5452c,stroke-width:3px
+    linkStyle 17 stroke:#b5452c,stroke-width:3px
+    orbit_monte_carlo ---|"1.6 %"| transport_3d
+    linkStyle 18 stroke:#888888,stroke-width:3px
+    orbit_monte_carlo ---|"0.3 %"| transport_3d
+    linkStyle 19 stroke:#2e7d4f,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 17 stroke:#c99a00,stroke-width:3px
+    linkStyle 20 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"1.0 %"| drift_kinetics_2d
-    linkStyle 18 stroke:#c99a00,stroke-width:3px
+    linkStyle 21 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 19 stroke:#b5452c,stroke-width:3px
+    linkStyle 22 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -331,6 +338,7 @@ flowchart TB
         collision_operator["Coulomb collision operator"]
         drift_kinetics_3d["drift kinetics in two angles"]
         drift_kinetics_2d["drift kinetics in one angle"]
+        orbit_monte_carlo["orbits with collisions from the axis to the wall"]
         runaway_kinetics["relativistic kinetic equation of electrons"]
     end
     subgraph reduced["reduced models"]
@@ -338,6 +346,7 @@ flowchart TB
         monoenergetic["drift kinetics at one energy"]
         wells["trapped particles in the wells of a field line"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        transport_3d["fluid transport in 3D from the axis to the wall"]
         profile_solver["steady profiles of temperature and density"]
     end
     subgraph empirical["empirical laws"]
@@ -366,10 +375,14 @@ flowchart TB
     linkStyle 9 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_3d ---|"22 %"| closed_neoclassical
     linkStyle 10 stroke:#888888,stroke-width:3px
+    orbit_monte_carlo ---|"1.6 %"| transport_3d
+    linkStyle 11 stroke:#888888,stroke-width:3px
+    orbit_monte_carlo ---|"0.3 %"| transport_3d
+    linkStyle 12 stroke:#2e7d4f,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 11 stroke:#c99a00,stroke-width:3px
+    linkStyle 13 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 12 stroke:#b5452c,stroke-width:3px
+    linkStyle 14 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -377,7 +390,8 @@ flowchart TB
 | drift kinetics at one energy and drift kinetics across an island | bootstrap coefficient without an island | \(\epsilon\) \(0.1\) | 3e-5, verified | 1e-4 | none, equal equations | pitch-angle scattering | `dk_island_frozen` |
 | collision integrals of Maxwellians, plasma dispersion and Coulomb collision operator | collision rates, friction, heat exchange | \(T_i/T_e\) \(0.7\) to \(1\) | 3e-11, verified | 1e-10 | none, equal equations | Coulomb logarithm | `dk_collop_rates` `dk_collop_exchange_pair` `dk_collop_fp_moments` |
 | banana, plateau and collisional limits and drift kinetics at one energy | radial diffusion and bootstrap coefficient | \(\nu_*\) \(1.00\cdot10^{-6}\) to \(1000\) | 5e-6, verified | 1e-5 | next order in the collision frequency | none | `dk_mono_banana` `dk_mono_plateau` `dk_mono_pfirsch_schlueter` `dk_mono_collisionless` |
-| orbits with collisions from the axis to the wall and drift kinetics at one energy | radial diffusion | \(\nu q R/v\) \(0.02\) to \(2\) | 0.3 %, undecided | 1.6 % | none, equal equations | none | `plasma_mc_banana` `plasma_mc_plateau` `plasma_mc_collisional` |
+| orbits with collisions from the axis to the wall and drift kinetics at one energy | radial diffusion | \(\nu q R/v\) \(0.02\) to \(2\) | 0.6 %, verified | 0.8 % | none, equal equations. Cause: statistical error of the markers | none | `plasma_mc_banana` `plasma_mc_plateau` `plasma_mc_collisional` |
+| orbits with collisions from the axis to the wall and drift kinetics with moments of the collisions, impurities | radial diffusion of a trace of carbon in deuterium | \(\nu q R/v\) \(0.04\) to \(0.64\) | 0.5 %, accepted | 1.3 % | none, equal equations. Cause: statistical error of the markers | Coulomb logarithm, friction on electrons added to the second | `plasma_mc_carbon` `plasma_mc_hot_carbon` |
 | drift kinetics at one energy and drift kinetics in one angle | coefficients of a quasi-helical field | \(\nu_*\) \(0.01\) to \(1\) | 2e-14, verified | 1e-10 | none, equal equations | Legendre polynomials | `dk_mono_quasisymmetric_3d` `ntv_surface_monoenergetic` |
 | drift kinetics at one energy and drift kinetics with adaptive elements | radial diffusion, bootstrap, conductivity | \(\nu_*\) \(1.00\cdot10^{-3}\) to \(1\) | 3e-9, verified | 6e-9 | none, equal equations | pitch-angle scattering | `dk_hp_reference` |
 | drift kinetics at one energy and trapped particles in the wells of a field line | diffusion of ripple-trapped particles, effective ripple | \(\nu R/v\) \(6.00\cdot10^{-5}\) to \(2.50\cdot10^{-4}\), \(\epsilon_h\) \(0.05\) to \(0.1\) | 7.0 %, accepted | 11 % | layer at the trapping boundary, \(\sqrt\nu\). Cause: the excess halves when the collision frequency falls by 4 | none | `model_pairs_ripple` |
@@ -393,6 +407,8 @@ flowchart TB
 | drift kinetics in two angles and drift kinetics in one angle | bootstrap current and radial fluxes | \(eaE_r/T\) \(0\) | 1e-13, verified | 2e-9 | none, equal equations | Legendre polynomials, collision operator | `neoclassical_chart_symmetry` |
 | drift kinetics in one angle and collisional laws of the profile solver | heat diffusivity of ions | \(n_e [m^{-3}]\) \(2.00\cdot10^{18}\) to \(2.00\cdot10^{21}\), \(\epsilon\) \(0.12\) | 14 %, open | 1.0 % | error of the fit, not given. Cause: fit of Chang and Hinton, low at high collision frequency | Coulomb logarithm | `profile_transport_kinetic_tokamak` |
 | drift kinetics in two angles and collisional laws of the profile solver | heat diffusivities of electrons and ions | \(\epsilon_{eff}\) \(0.084\) | 22 %, undecided | 34 % | error of the interpolation, not given | Coulomb logarithm | `profile_transport_kinetic_stellarator` |
+| orbits with collisions from the axis to the wall and fluid transport in 3D from the axis to the wall | particles inside and outside of an X point | \(\lambda/L\) \(0.02\) | 1.6 %, undecided | 3.1 % | \((\lambda/L)\) beyond the jump of the density at the wall | field, diffusion along the field from drift kinetics | `edge_orbit_diffusion_orbits` |
+| orbits with collisions from the axis to the wall and fluid transport in 3D from the axis to the wall | density between axis and wall in a field with a 2/1 island | \(D_\parallel/D_\perp\) \(1.00\cdot10^{5}\) | 0.3 %, verified | 0.3 % | none, equal equations. Cause: statistical error of the particles | field | `heat_3d_walk` |
 | Coulomb collision operator and relativistic kinetic equation of electrons | conductivity with trapped electrons, momentum returned in all degrees | \(f_t\) \(0.25\) to \(0.75\) | 2.8 %, accepted | 2.8 % | momentum returned in the degrees 3, 5, .... Cause: the first model keeps degree 1 | none | `model_pairs_resistance` |
 | Coulomb collision operator and drift kinetics in one angle | conductivity with trapped electrons | \(\nu_{*e}\) \(0\), \(\epsilon\) \(0.3\) | 1.0 %, accepted | 2.0 % | none, equal equations. Cause: extrapolation to vanishing collisions | collision operator | `model_pairs_resistance` |
 | Coulomb collision operator and fitted bootstrap current and conductivity | conductivity without collisions of trapped electrons | \(f_t\) \(0.25\) to \(0.75\) | 20 %, open | 1e-5 | error of the fit, not given | none | `model_pairs_resistance` |
@@ -599,12 +615,14 @@ flowchart TB
     end
     subgraph principles["first principles"]
         orbit_monte_carlo["orbits with collisions from the axis to the wall"]
+        line_kinetics["drift kinetics along an open field line"]
         wall_kinetics["ion orbits to the wall, continuum"]
         wall_markers["ion orbits to the wall, Monte Carlo"]
         neutron_3d["neutrons on a 3D wall"]
     end
     subgraph reduced["reduced models"]
         edge_line["heat conduction along a field line with radiation"]
+        transport_3d["fluid transport in 3D from the axis to the wall"]
         density_limit["radiative limit of the edge density"]:::lonely
     end
     subgraph empirical["empirical laws"]
@@ -612,29 +630,44 @@ flowchart TB
     end
     edge_line ---|"0.2 %"| two_point
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
-    wall_kinetics ---|"1.3 %"| wall_markers
+    transport_3d ---|"1.3 %"| edge_line
     linkStyle 1 stroke:#c99a00,stroke-width:3px
-    test_particles_exact ---|"0.1 %"| orbit_monte_carlo
+    transport_3d ---|"5e-7"| two_point
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    wall_kinetics ---|"1.3 %"| wall_markers
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    line_kinetics ---|"0.5 %"| transport_3d
+    linkStyle 4 stroke:#888888,stroke-width:3px
+    line_kinetics ---|"3.3 %"| wall_markers
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
+    test_particles_exact ---|"0.1 %"| orbit_monte_carlo
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     test_particles_exact ---|"0.6 %"| orbit_monte_carlo
-    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
     test_particles_exact ---|"0.8 %"| orbit_monte_carlo
-    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
     neutron_exact ---|"0.8 %"| neutron_3d
-    linkStyle 5 stroke:#c99a00,stroke-width:3px
+    linkStyle 9 stroke:#c99a00,stroke-width:3px
     neutron_exact ---|"3.1 %"| neutron_3d
-    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    linkStyle 10 stroke:#c99a00,stroke-width:3px
+    neutron_3d ---|"3.0 %"| orbit_monte_carlo
+    linkStyle 11 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
 | heat conduction along a field line with radiation and two-point model of the scrape-off layer | temperature and density at the target | \(P_{rad}/P\) \(0\) | 0.2 %, verified | 0.2 % | radiation along the line | Spitzer conductivity, sheath | `divertor_detachment` `edge_background` |
+| fluid transport in 3D from the axis to the wall and heat conduction along a field line with radiation | temperature upstream and at the target of a line with radiation and loss to its sides | \(P_{rad}/P\) \(0.3\) | 1.3 %, accepted | 2.0 % | none, equal equations. Cause: cells in front of the cold plate, order 5/7 | Spitzer conductivity, sheath | `heat_3d_line` `divertor_detachment` |
+| fluid transport in 3D from the axis to the wall and two-point model of the scrape-off layer | temperature upstream and at the target | \(P_{rad}/P\) \(0\) | 5e-7, verified | 2e-6 | none, equal equations | Spitzer conductivity, sheath | `heat_3d_two_point` |
 | ion orbits to the wall, continuum and ion orbits to the wall, Monte Carlo | confinement time and energy of ions lost to a limiter | \(\nu\tau\) \(1\) | 1.3 %, accepted | 2.7 % | none, equal equations. Cause: statistical error of the markers, 1.2 % and 0.8 % | source, no electric field | `edge_wall_torus_slab_limit` `edge_wall_losses` |
+| drift kinetics along an open field line and fluid transport in 3D from the axis to the wall | electron heat flux along a line between two plates | \(\lambda/L\) \(6.00\cdot10^{-3}\) | 0.5 %, undecided | 1.3 % | \((\lambda/L_T)^2\) | density, sheath in front of the wall | `edge_line_kinetic_mesh` |
+| drift kinetics along an open field line and ion orbits to the wall, Monte Carlo | time of ions between walls behind a sheath | \(\nu\tau\) \(0.3\) to \(3\) | 3.3 %, open | 2.0 % | none, equal equations. Cause: resolution of the loss cone and time step of the markers | rates of the collisions | `edge_line_kinetic_losses` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | share of the charge states | \(z\) \(0\) to \(4\) | 0.1 %, verified | 0.4 % | none, equal equations. Cause: statistical error of the markers | rate coefficients | `plasma_mc_states` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | density of atoms in front of a wall | \(x\nu/v\) \(0\) to \(2\) | 0.6 %, verified | 1.0 % | none, equal equations. Cause: curvature of the wall, 0.2 %, and statistics | rate coefficients | `plasma_mc_penetration` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | particles left in a sphere after diffusion across a toroidal field | \(Dt/a^2\) \(0.05\) to \(0.25\) | 0.8 %, accepted | 1.3 % | none, equal equations. Cause: statistical error of the markers | none | `plasma_mc_sphere` |
 | neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a sphere with a source at the distance e from the centre, and of a ring | \(e/a\) \(0\) to \(0.4\) | 0.8 %, accepted | 1.2 % | none, equal equations. Cause: the flat facets of the sphere lie 0.6 % of the radius inside | no scattering | `neutron_load_sphere` `neutron_load_ring` |
 | neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a torus against a cylinder | \(a/R_0\) \(0.02\) to \(0.04\) | 3.1 %, accepted | 4.1 % | \(a/R_0\). Cause: proportional to the inverse aspect ratio | no scattering | `neutron_load_cylinder` |
+| neutrons on a 3D wall and orbits with collisions from the axis to the wall | neutron load of the cells of a concave helical wall | \(E_n [MeV]\) \(14.1\) | 3.0 %, accepted | 3.2 % | none, equal equations. Cause: statistical error of the neutrons per cell | triangles of the wall, no scattering | `neutron_load_flights` |
 
 ## Burn and power balance
 
@@ -792,7 +825,7 @@ flowchart TB
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |
 | drift kinetics across an island | published threshold of small islands |
 | drift kinetics with moments of the collisions, impurities | rotation, measured neoclassical flux |
-| orbits with collisions from the axis to the wall | stellarators, thermal ions with a potential |
+| orbits with collisions from the axis to the wall | fluid transport at high collisionality with orbits |
 | gyrokinetics of a flux tube | nonlinear fluxes against the laws of the profile solver |
 | critical gradient from averages along field lines | stiffness is a fit to published runs, unchecked by an own nonlinear run |
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |

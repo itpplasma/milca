@@ -26,13 +26,14 @@ module milca_edge_wall_torus
     use milca_dk_collop, only: collop_species_t, collop_nuhat, collop_vth
     use milca_edge_background, only: b1_t, b1_state_t, b1_setup, b1_chart_point, B1_OK, &
         B1_TORUS
-    use milca_edge_wall_mc, only: wall_mc_marker_rng, wall_mc_rates, wall_mc_kick
+    use milca_edge_test_collisions, only: landau_rates, landau_kick, landau_step
+    use milca_edge_wall_mc, only: wall_mc_marker_rng
     use milca_edge_torus_orbit_leaves, only: torus_gc, torus_gc_e
     implicit none
     private
     public :: wall_torus_t, wall_torus_result_t, wall_torus_background_t, wall_torus_run, &
         wall_torus_flux, wall_torus_profile, wall_torus_b1_build, wall_torus_b1_eval, &
-        wall_torus_collide
+        wall_torus_collide, wall_torus_collision_time
 
     integer, parameter, public :: TORUS_OK = 0, TORUS_BAD_INPUT = 1
     !> Surfaces of a tally bin; confined and born bins are radial shells, the
@@ -309,22 +310,28 @@ contains
         real(dp), intent(in) :: flow, vt, nuhat, dt, dt_factor
         type(rng_t), intent(inout) :: g
         real(dp), intent(inout) :: u, vperp2
-        real(dp) :: v, x, xi, nud, k, a, rest, h
-        v = sqrt((u - flow)**2 + vperp2)
-        if (.not. (v > 0 .and. nuhat > 0)) return
-        x = v/vt
-        xi = (u - flow)/v
-        rest = nuhat*dt
+        real(dp) :: v(3), drag, par, perp, rest, h
+        v = [sqrt(vperp2), 0.0_dp, u - flow]
+        if (.not. (norm2(v) > 0 .and. nuhat > 0)) return
+        rest = dt
         do while (rest > 0)
-            call wall_mc_rates(x, 1.0_dp, nud, k, a)
-            h = min(rest, dt_factor*min(1.0_dp, 1/nud, x**2/k))
-            call wall_mc_kick(nud, k, a, h, g, x, xi)
+            call landau_rates(norm2(v), vt, 1.0_dp, nuhat*vt**3, drag, par, perp)
+            h = min(rest, dt_factor*min(1/nuhat, landau_step(norm2(v), par, perp)))
+            call landau_kick([0.0_dp, 0.0_dp, 0.0_dp], drag, par, perp, h, g, v)
             rest = rest - h
         end do
-        v = x*vt
-        u = v*xi + flow
-        vperp2 = v**2*(1 - xi**2)
+        u = v(3) + flow
+        vperp2 = v(1)**2 + v(2)**2
     end subroutine wall_torus_collide
+
+    !> Time in which collisions change the velocity, at the speed v relative to
+    !> the background.
+    pure real(dp) function wall_torus_collision_time(v, vt, nuhat) result(h)
+        real(dp), intent(in) :: v, vt, nuhat
+        real(dp) :: drag, par, perp
+        call landau_rates(v, vt, 1.0_dp, nuhat*vt**3, drag, par, perp)
+        h = min(1/nuhat, landau_step(v, par, perp))
+    end function wall_torus_collision_time
 
     !> One marker from birth to its end: surface kind, coordinate there
     !> (radius on the limiter and for confined markers, poloidal angle on
@@ -339,7 +346,7 @@ contains
         integer, intent(out) :: kind
         real(dp), intent(out) :: coord, e, t, rb, eb, rho
         logical, intent(out) :: ok
-        real(dp) :: y(4), y1(4), mw, km, bmod, v, vt, nuhat, flow, pot, x, nud, k, a, dt, &
+        real(dp) :: y(4), y1(4), mw, km, bmod, v, vt, nuhat, flow, pot, dt, &
             f, fk, u3(3), uu, vperp2, zq, rc
         integer(int64) :: step
         integer :: j
@@ -378,10 +385,9 @@ contains
         eb = c%mass*(y(4)**2 + vperp2)/2 + zq*pot
         do step = 1, max_steps
             v = sqrt(y(4)**2 + vperp2)
-            x = sqrt((y(4) - flow)**2 + vperp2)/vt
-            call wall_mc_rates(x, 1.0_dp, nud, k, a)
             dt = c%qs*c%r0/v
-            if (nuhat > 0) dt = min(dt, min(1.0_dp, 1/nud, x**2/k)/nuhat)
+            if (nuhat > 0) dt = min(dt, &
+                wall_torus_collision_time(sqrt((y(4) - flow)**2 + vperp2), vt, nuhat))
             dt = min(dt_factor*dt, c%t_max - t)
             call rk4(c, bg, mw, km, dt, y, y1)
             ! earliest crossing within the step; the limiter covers r >= r_lcfs

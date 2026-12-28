@@ -92,6 +92,10 @@ Without shadows the sum is 3 to 7 % too high for a tokamak and 5 to 6 % for the 
 
 ## Comparison with Monte Carlo
 
+The flights of the [particle Monte Carlo](wall-loads.md) start at random places of the source (1e6 neutrons) and end at the first triangle. On a concave helical
+wall of 384 cells they agree with (2) within the statistical error of 2.9 % per cell, $\chi^2 = 1.04$ per cell, and the sum of the wall within 3e-3
+(`neutron_load_flights`).
+
 OpenMC 0.16.0 [5] followed 1e7 neutrons in the same triangulated walls, with positions sampled from the Fourier coefficients of the equilibrium.
 
 | | DEMO-like tokamak, 2037 MW | ARIES-CS, 2355 MW, wall at 0.3 m |

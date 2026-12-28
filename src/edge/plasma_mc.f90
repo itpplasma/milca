@@ -21,20 +21,20 @@ module milca_plasma_mc
     use milca_edge_field, only: FIELD_OK
     use milca_edge_impurity_background, only: imp_state_t, amu_si, epsilon0_si
     use milca_edge_impurity_leaves, only: impurity_kinetic_force, impurity_kinetic_force_series, &
-        impurity_kinetic_force_vector, impurity_landau_coefficients, &
-        impurity_landau_coefficients_series, impurity_landau_rate, exponential_depth, &
+        impurity_kinetic_force_vector, impurity_landau_rate, exponential_depth, &
         impurity_force_coefficients, polar_direction
     use milca_edge_impurity_mc, only: imp_rates_t, imp_rate_eval, marker_rng, RATES_FROZEN
     use milca_edge_impurity_surface, only: imp_wall_t, wall_response, sample_thompson, &
         sample_cosine, emission_energy_max
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
         orbit_velocity, orbit_frame, orbit_sheath, MOVE_FREE, MOVE_CENTRE, MOVE_FULL
+    use milca_edge_test_collisions, only: landau_rates, landau_kick
     use milca_edge_targets, only: mesh_segment_hit, mesh_inside, edge_mesh_t
     implicit none
     private
     public :: mc_plasma_t, mc_particle_t, mc_control_t, mc_source_t, mc_volume_source_t, &
-        mc_wall_source_t, mc_recycling_source_t, mc_result_t, mc_run, mc_collide, &
-        mc_volume_source, mc_wall_source, mc_recycling_source
+        mc_point_source_t, mc_wall_source_t, mc_recycling_source_t, mc_result_t, mc_run, &
+        mc_collide, mc_volume_source, mc_wall_source, mc_recycling_source
 
     integer, parameter, public :: MC_OK = 0, MC_BAD_INPUT = 1
     !> Ends of a history besides a deposition on the wall.
@@ -138,6 +138,15 @@ module milca_plasma_mc
         real(dp) :: energy = 0, charge = 0
     contains
         procedure :: launch => volume_launch
+    end type
+
+    !> The same at the points x(:, k) with cumulative shares cdf, for ions the
+    !> places of the guiding centres.
+    type, extends(mc_source_t) :: mc_point_source_t
+        real(dp), allocatable :: x(:, :), cdf(:)
+        real(dp) :: energy = 0, charge = 0
+    contains
+        procedure :: launch => point_launch
     end type
 
     !> Atoms sputtered from the wall with cumulative shares cdf of the
@@ -295,7 +304,7 @@ contains
         real(dp) :: f(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
             speed, before(3), phi, e(3), step, exchange, slope(2), total
         integer :: tri, status, rate_status(2), cell
-        logical :: ended, ions
+        logical :: ended, ions, fluid
         type(imp_state_t) :: st
         ions = allocated(plasma%mass)
         f = 0; df = 0; step = huge(1.0_dp)
@@ -364,13 +373,14 @@ contains
                 if (nu > 0) dt = min(dt, 1/nu)
             end if
             dt = min(control%dt_factor*dt, control%t_max - p%t)
-            if (particle%d_parallel > 0 .and. p%o%charge > 0) dt = min(dt, &
+            fluid = particle%d_parallel > 0 .and. p%o%charge > 0
+            if (fluid) dt = min(dt, &
                 (control%dt_factor*control%step_length)**2/(2*particle%d_parallel))
             if (p%o%motion == MOVE_FREE) dt = min(dt, step/max(speed, tiny(1.0_dp)))
             if (total > 0) dt = min(dt, p%depth/total)
             before = p%o%x
             call rng_uniform(g, u)
-            if (particle%d_parallel > 0 .and. p%o%charge > 0) then
+            if (fluid) then
                 call fluid_step(space, particle%d_parallel*dt, f(BG_U)*dt, g, p%o, tri, status)
                 used = dt
             else
@@ -383,10 +393,12 @@ contains
             p%t = p%t + used
             p%depth = p%depth - total*used
             if (any(rate_status /= ATOMIC_OK)) res%outside = res%outside + p%w*used
-            ! the time belongs to the middle of the step, an event to its end
+            ! the time belongs to the middle of the step, an event to its end. The
+            ! middle of a long fluid step along a curved line lies off the line.
             cell = 0
             if (present(cells)) then
-                cell = cell_of(cells, (before + p%o%x)/2)
+                if (.not. fluid) before = (before + p%o%x)/2
+                cell = cell_of(cells, before)
                 if (cell > 0) then
                     res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
                     if (control%charge_states) res%state(nint(p%o%charge), cell) = &
@@ -401,6 +413,10 @@ contains
                     before = v
                     if (status == FIELD_OK) call mc_collide(plasma, particle, p%o%charge, f, df, &
                         b, used, g, v, nu)
+                    ! a collision turns the velocity, not the particle: the centre
+                    ! X = x + m v x B/(Z e B^2) moves, which is classical diffusion
+                    if (p%o%motion == MOVE_CENTRE) p%o%x = p%o%x + particle%mass/ &
+                        (p%o%charge*qe*dot_product(b, b))*cross(v - before, b)
                     call set_velocity(p%o, v, b)
                     call give(before, v)
                 end if
@@ -490,9 +506,8 @@ contains
         type(rng_t), intent(inout) :: g
         real(dp), intent(inout) :: v(3)
         real(dp), intent(out) :: nu
-        real(dp) :: u(3), speed, uh(3), e1(3), e2(3), dir(3), grad(3), force(3), push(3), &
-            mb, qb, nb, vtb, x, a_n, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, &
-            alpha, beta, n(3), drag, angle
+        real(dp) :: u(3), speed, uh(3), dir(3), grad(3), force(3), push(3), mb, qb, nb, vtb, x, &
+            d_drag, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, alpha, beta, drag
         integer :: k
         nu = 0
         dir = b/norm2(b)
@@ -510,22 +525,18 @@ contains
             end if
             vtb = sqrt(2*f(BG_T)/mb)
             x = max(speed/vtb, 1e-8_dp)
-            if (x < 0.5_dp) then
-                call impurity_landau_coefficients_series(x, particle%mass/mb, a_n, d_par, d_perp)
-            else
-                call impurity_landau_coefficients(x, particle%mass/mb, a_n, d_par, d_perp)
-            end if
             call impurity_landau_rate(charge*qe, qb, plasma%coulomb_log, nb, epsilon0_si, &
                 particle%mass, gam)
-            drag = drag + gam*a_n/vtb**2
-            spread_par = spread_par + 2*gam*d_par/vtb
-            spread_perp = spread_perp + 2*gam*d_perp/vtb
+            call landau_rates(speed, vtb, particle%mass/mb, gam, d_drag, d_par, d_perp)
+            drag = drag + d_drag
+            spread_par = spread_par + d_par
+            spread_perp = spread_perp + d_perp
             if (.not. particle%thermal_force) cycle
             if (k == 0) then
                 call impurity_force_coefficients(charge, 1.0_dp, 1.0_dp, mu, alpha, beta)
                 push = push + alpha*grad/particle%mass
             else
-                ! the friction is that of a_n above, only the thermal part is taken
+                ! the friction is the drag above, only the thermal part is taken
                 if (x < 0.5_dp) then
                     call impurity_kinetic_force_series(x, nb, f(BG_T), mb, particle%mass, &
                         charge*qe, qb, plasma%coulomb_log, epsilon0_si, f0c, ftc)
@@ -542,22 +553,16 @@ contains
         nu = norm2(push + drag*uh)/max(speed, sqrt(f(BG_T)/particle%mass)) + &
             (spread_par + 2*spread_perp)/max(speed**2, 3*f(BG_T)/particle%mass)
         if (.not. h > 0) return
-        call orbit_frame(uh, e1, e2)
-        do k = 1, 3
-            call rng_normal(g, n(k))
-        end do
-        ! Small deflections turn the velocity and keep the speed. The straight
-        ! step across it would add the square of the angle to the energy.
-        if (spread_perp*h < 0.1_dp*speed**2) then
-            e1 = sqrt(spread_perp*h)/speed*(n(2)*e1 + n(3)*e2)
-            angle = norm2(e1)
-            v = v - u + push*h + (speed + (drag + spread_perp/speed)*h + sqrt(spread_par*h)*n(1)) &
-                *(cos(angle)*uh + sin(angle)/max(angle, tiny(1.0_dp))*e1)
-        else
-            v = v + (push + drag*uh)*h + sqrt(spread_par*h)*n(1)*uh + &
-                sqrt(spread_perp*h)*(n(2)*e1 + n(3)*e2)
-        end if
+        v = v - u
+        call landau_kick(push, drag, spread_par, spread_perp, h, g, u)
+        v = v + u
     end subroutine mc_collide
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
 
     ! Velocity v at the field b, for a guiding centre as u and mu.
     pure subroutine set_velocity(o, v, b)
@@ -581,19 +586,29 @@ contains
         type(rng_t), intent(inout) :: g
         type(orbit_t), intent(inout) :: o
         integer, intent(out) :: tri, status
+        real(dp), parameter :: bend = 0.1_dp ! largest turn of a piece [rad]
         real(dp) :: k(3, 4), x(3), s, n, fr, a(3)
+        integer :: i, pieces
         call rng_normal(g, n)
         tri = 0
         call tensor_divergence(space, o%x, k(:, 1), a, status)
         if (status /= FIELD_OK) return
         s = way + dh*dot_product(a, k(:, 1)) + sqrt(2*dh)*n
-        call along(o%x + s/2*k(:, 1), k(:, 2))
-        call along(o%x + s/2*k(:, 2), k(:, 3))
-        call along(o%x + s*k(:, 3), k(:, 4))
-        x = o%x + s/6*(k(:, 1) + 2*k(:, 2) + 2*k(:, 3) + k(:, 4))
-        call mesh_segment_hit(space%mesh, o%x, x, fr, tri)
-        if (tri > 0) x = o%x + fr*(x - o%x)
-        o%x = x
+        ! a is the curvature of the line. The chord of a long piece would cut
+        ! through a wall that the line does not touch.
+        pieces = ceiling(max(abs(s)*norm2(a)/bend, 1.0_dp))
+        s = s/pieces
+        do i = 1, pieces
+            if (i > 1) call along(o%x, k(:, 1))
+            call along(o%x + s/2*k(:, 1), k(:, 2))
+            call along(o%x + s/2*k(:, 2), k(:, 3))
+            call along(o%x + s*k(:, 3), k(:, 4))
+            x = o%x + s/6*(k(:, 1) + 2*k(:, 2) + 2*k(:, 3) + k(:, 4))
+            call mesh_segment_hit(space%mesh, o%x, x, fr, tri)
+            if (tri > 0) x = o%x + fr*(x - o%x)
+            o%x = x
+            if (tri > 0) return
+        end do
     contains
         ! beyond the wall the field may end
         subroutine along(y, d)
@@ -795,7 +810,7 @@ contains
         type(orbit_space_t), intent(in) :: space
         type(orbit_t), intent(inout) :: o
         real(dp), intent(out) :: weight
-        real(dp) :: u, u2, d(3)
+        real(dp) :: u
         integer :: status, k
         weight = 1
         call rng_uniform(g, u)
@@ -804,15 +819,42 @@ contains
             call cells_draw(self%cells, pick(self%cdf, u), g, o%x)
             if (mesh_inside(space%mesh, o%x)) exit
         end do
+        call birth(space, g, self%energy, self%charge, o)
+        if (o%motion == MOVE_CENTRE) call orbit_centre(space, o, status)
+    end subroutine volume_launch
+
+    subroutine point_launch(self, g, space, o, weight)
+        class(mc_point_source_t), intent(in) :: self
+        type(rng_t), intent(inout) :: g
+        type(orbit_space_t), intent(in) :: space
+        type(orbit_t), intent(inout) :: o
+        real(dp), intent(out) :: weight
+        real(dp) :: u, b(3)
+        integer :: status
+        weight = 1
+        call rng_uniform(g, u)
+        o%x = self%x(:, pick(self%cdf, u))
+        call birth(space, g, self%energy, self%charge, o)
+        if (o%motion /= MOVE_CENTRE) return
+        call space%field%eval(o%x, b, status)
+        if (status == FIELD_OK) call set_velocity(o, o%v, b)
+    end subroutine point_launch
+
+    ! Isotropic velocity of a particle at o%x for the energy, 0: Maxwellian.
+    subroutine birth(space, g, energy, charge, o)
+        type(orbit_space_t), intent(in) :: space
+        type(rng_t), intent(inout) :: g
+        real(dp), intent(in) :: energy, charge
+        type(orbit_t), intent(inout) :: o
+        real(dp) :: u, u2, d(3)
         call rng_uniform(g, u)
         call rng_uniform(g, u2)
         call polar_direction(2*u - 1, u2, d(1), d(2), d(3))
-        o%v = sqrt(2*self%energy/o%mass)*d
-        o%charge = self%charge
-        if (.not. self%energy > 0 .and. associated(space%bg)) call maxwellian(space, g, o)
+        o%v = sqrt(2*energy/o%mass)*d
+        o%charge = charge
+        if (.not. energy > 0 .and. associated(space%bg)) call maxwellian(space, g, o)
         o%motion = merge(MOVE_CENTRE, MOVE_FREE, o%charge > 0)
-        if (o%motion == MOVE_CENTRE) call orbit_centre(space, o, status)
-    end subroutine volume_launch
+    end subroutine birth
 
     subroutine maxwellian(space, g, o)
         type(orbit_space_t), intent(in) :: space

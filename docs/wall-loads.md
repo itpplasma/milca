@@ -16,7 +16,7 @@ Monte Carlo of test particles from the magnetic axis to a triangulated wall, for
 |---|---|---|
 | atom | straight line | to the next event or triangle |
 | guiding centre | (8), (9) of [edge divertor](edge-divertor.md#monte-carlo) | RK4 at fixed \(\mu\) |
-| fluid particle, `d_parallel` \(=D_\parallel\) | \((u_\parallel+D_\parallel\nabla\cdot\mathbf b)h+(2D_\parallel h)^{1/2}n_0\) along the field line | RK4 on the line, no collisions |
+| fluid particle, `d_parallel` \(=D_\parallel\) | \((u_\parallel+D_\parallel\nabla\cdot\mathbf b)h+(2D_\parallel h)^{1/2}n_0\) along the field line | RK4 on the line in pieces that turn by at most 0.1, no collisions |
 | ion near a wall | \(m\dot{\mathbf v}=Ze(\mathbf E+\mathbf v\times\mathbf B)\) | exact in the field at the middle of 1/64 of a gyration |
 
 An alpha particle of 3.5 MeV gyrates with 5 cm at 5 T, more than the shadow of a tile. A guiding centre
@@ -48,6 +48,13 @@ D_{\perp b}=\frac{\operatorname{erf}x-G(x)}{2x}, \tag{2} \]
 with normal deviates \(n_i\) and the Chandrasekhar function \(G\). While the deflection in a step is below 0.3 rad, the last term turns \(\hat{\mathbf u}\) by the angle
 \((2h\sum_b\Gamma_bD_{\perp b}/v_b)^{1/2}|(n_2,n_3)|/u\) at a fixed speed. The straight step would add the square of this angle to the energy. The momentum \(-m\Delta\mathbf v\cdot\mathbf b\) and the energy that the plasma receives are summed per cell.
 Impurities add the [thermal forces](edge-impurities.md#parallel-forces).
+The module `milca_edge_test_collisions` with (1) and (2) is also the operator of the [slab, the torus](edge-wall-loads.md) and the [kinetic impurities along a line](edge-impurities.md).
+
+A collision leaves the particle at its place and turns its velocity, so the guiding centre moves by
+
+\[ \Delta\mathbf X=\frac m{ZeB}\,\Delta\mathbf v\times\mathbf b. \tag{8} \]
+
+These steps are the classical diffusion.
 
 A prescribed diffusion across the field, \(\partial_tn=\nabla\cdot(D(1-\mathbf b\mathbf b)\cdot\nabla n)\), is a random step in both directions \(\mathbf e_i\) perpendicular to \(\mathbf b\) and a drift,
 
@@ -180,17 +187,78 @@ The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time w
 | straight lines from a point off the centre of a sphere | solid angle of each strip | \(\chi^2\) per strip 0.77 |
 | label (3) on five surfaces of the flux function | one value on each | spread below 0.003 |
 
+### Fluid particles through an island
+
+Births \(e^{-r^2/(0.3\,\mathrm m)^2}\) in a torus of \(R=3\) m with an absorbing wall at \(r=1\) m, \(q=1.5+r^2\), a 2/1 island of 0.44 m width at \(r=0.7\) m, \(D_\perp=1\) m²/s,
+\(D_\parallel=10^5\) m²/s. Reference is the steady state of the [mesh solver](transport-3d.md), where the island lowers the number of particles by 14.5 % (`heat_3d_walk` with fewer particles):
+
+| \((2D_\parallel h)^{1/2}\) | Number in the torus, particles over mesh | Change of the density by the island, projected on that of the mesh |
+|---|---|---|
+| 3 m | \(1.013\pm0.003\) | \(0.95\pm0.02\) |
+| 2 m | \(1.006\pm0.002\) | \(0.99\pm0.01\) |
+| 1 m | \(1.003\pm0.003\) | \(1.00\pm0.02\) |
+
+The error of the step is that of the wall, which steps of the width \(s\) see \(0.58\,s\) farther out. The step across the field in the first line is 9 mm.
+
+### Orbits as a fluid around an X point
+
+Two smoothed currents in a torus of \(R=3\) m, 0.76 m from the axis to the X point, walls 0.24 m below it and 1 m to the sides. The poloidal field is 7 % of the
+toroidal one. Births \(e^{-d^2/(0.1\,\mathrm m)^2}\) at the outer end of the closed surfaces, \(D_\perp=1\) m²/s. Fluid particles have the given \(D_\parallel\). Orbits are deuterons
+of 100 eV that collide by (1) with deuterons, mean free path \(\lambda=v_t/\hat\nu\), \(D_\parallel=1.119\,\lambda v_t\) from the
+[drift kinetics between walls](edge-wall-loads.md), in a field so strong that they do not drift. Reference is the mesh solver with density zero on the wall for the fluid. The density of
+orbits falls to zero only at \(3.06\,\lambda\) behind the wall along the field, as follows from the same drift kinetics, and the wall of the mesh lies there.
+
+| Number of particles over mesh | Share | Fluid, \(D_\parallel=1.1\times10^5\) m²/s | Orbits, \(\lambda=1\) m | Orbits, \(\lambda=0.5\) m |
+|---|---|---|---|---|
+| all | 1 | \(1.027\pm0.014\) | \(1.011\pm0.007\) | \(1.007\pm0.009\) |
+| on closed surfaces | 0.70 to 0.79 | \(1.033\pm0.017\) | \(1.022\pm0.009\) | \(1.006\pm0.012\) |
+| outside, above the X point | 0.19 to 0.27 | \(1.004\pm0.009\) | \(0.995\pm0.005\) | \(1.016\pm0.005\) |
+| below the X point, inner | 0.01 | \(1.027\pm0.023\) | \(0.84\pm0.01\) | \(0.94\pm0.01\) |
+| below the X point, outer | 0.01 to 0.02 | \(1.008\pm0.008\) | \(0.84\pm0.01\) | \(0.94\pm0.01\) |
+
+- With density zero on the wall the mesh has 10 % (\(\lambda=1\) m) and 6 % (0.5 m) too few particles, and a third too few in the legs at 1 m.
+- The error in the legs falls as \(\lambda^{1.4}\). There the density changes over the length of the jump.
+
+Tests with fewer particles are `edge_orbit_diffusion_fluid` and `_orbits`.
+
 ### Radial diffusion by collisions
 
 Deuterons of 100 eV on heavy ions, so that (1) scatters the pitch alone with the frequency \(\nu\), start on the surface at half of the flux of the same tokamak, \(q=2.9\). After the pitch
 is forgotten the variance of the flux grows as \(2Dt\). Reference is the drift kinetic equation on this surface at one energy
 ([monoenergetic coefficients](drift-kinetics.md)), with no input in common but the field (`plasma_mc_banana`, `_plateau`, `_collisional` with fewer particles):
 
-| \(\nu qR/v\) | Range | \(D\) of the orbits over drift kinetics |
+| \(\nu qR/v\) | Range | Classical share, (8) | \(D\) of the orbits over drift kinetics |
+|---|---|---|---|
+| 0.02 | banana | 3 % | \(0.999\pm0.008\) |
+| 0.2 | plateau | 8 % | \(0.999\pm0.008\) |
+| 2 | collisional | 13 % | \(1.006\pm0.007\) |
+
+The same in the scaled NCSX field at \(s=0.35\) of the toroidal flux, \(\iota=0.418\), \(R=7.6\) m ([script](../benchmarks/radial-diffusion/README.md)):
+
+| \(\nu\) over the speed [1/m] | \(\nu qR/v\) | Classical share | \(D\) of the orbits over drift kinetics |
+|---|---|---|---|
+| 0.1 | 1.8 | 30 % | \(0.992\pm0.022\) |
+| 0.03 | 0.55 | 27 % | \(1.017\pm0.015\) |
+| 0.01 | 0.18 | 17 % | \(0.976\pm0.016\) |
+| 0.003 | 0.055 | 7 % | \(1.012\pm0.016\) |
+| 0.001 | 0.018 | 3 % | \(0.990\pm0.012\) |
+| 0.001, electric drift \(\omega_E/v=0.001\) 1/m | 0.018 | 3 % | \(1.022\pm0.014\) |
+| 0.0003 | 0.005 | 1 % | \(1.037\pm0.018\) |
+| 0.0003, electric drift \(\omega_E/v=0.001\) 1/m | 0.005 | 1 % | \(1.005\pm0.024\) |
+
+At \(s=0.5\), \(\iota=0.4285\) next to 3/7, the orbits give \(0.081\pm0.001\) of drift kinetics at \(\nu/v=0.01\) 1/m. The kinetic equation stays on one surface, where a harmonic
+of \(B\) is resonant. The orbits, which move by 0.03 in \(s\) (rms), leave the resonance. Coefficients of one surface do not hold there.
+
+Fully ionised carbon, a trace in deuterium of \(10^{20}\) m\(^{-3}\) at the same temperature \(T\), with all terms of (1) and (8), against the diffusion coefficient of
+[impurity transport](impurity-transport.md) with the full linearised operator (`plasma_mc_carbon`, `_hot_carbon` with fewer particles):
+
+| \(T\) | \(\nu qR/v\) | \(D\) of the orbits over drift kinetics |
 |---|---|---|
-| 0.02 | banana | \(0.998\pm0.011\) |
-| 0.2 | plateau | \(0.997\pm0.015\) |
-| 2 | collisional | \(0.999\pm0.016\) |
+| 1 keV | 0.64 | \(1.005\pm0.007\) |
+| 4 keV | 0.04 | \(1.004\pm0.012\) |
+
+The kinetic equation leaves out the friction on electrons, \((m_e/m_D)^{1/2}=1.6\) % of that on deuterium. It is added to the reference and makes 1.1 and 1.3 % there.
+With collision steps 2.5 times longer the ratios are \(1.015\pm0.009\) and \(1.019\pm0.010\).
 
 ## Limits of the model
 

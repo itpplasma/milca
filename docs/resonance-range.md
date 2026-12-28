@@ -186,8 +186,20 @@ current and anisotropic heat conduction. (8) over simulation, 90 % of the cases:
 | 10 | 0.273 | 0.286 | 0.265 to 0.341 |
 | 3 | 0.223 | 0.229 | 0.211 to 0.275 |
 
-**Limits of (8).** Constants from cylinders at low pressure, tori only with circular section and without bootstrap current. The rotation of the island is an input. The curvature term has no
-simulation behind it here. An island that reaches the next resonance, the axis or the edge is `overlapping`, one whose strip is narrower than the shell is `narrow`.
+The same mode at \(R_0/a=10\) with \(\iota=0.625-0.217\rho^2\) at the start, pressure \(p_0(1-\rho^2)\), \(\chi_\perp/\chi_\parallel=10^{-8}\) and
+\(W_c=0.11\), from `toroidal_evolution` after 0.2 s, 12 rings of elements. (8) takes the axisymmetric part of the simulated state, whose \(\iota\) is fitted by polynomials of degree 4 to 6:
+
+| \(p_0\), Pa | bootstrap current | simulation | (8) | range of (8) |
+|---|---|---|---|---|
+| 2.5 | no | 0.238 | 0.193 to 0.223 | 0.174 to 0.278 |
+| 250 | no | 0.215 | 0.148 to 0.172 | 0.131 to 0.224 |
+| 250 | yes | 0.288 | 0.263 to 0.296 | 0.238 to 0.363 |
+
+- The bootstrap current widens the island by 0.073 in the simulation and by 0.12 in (8). Without it the pressure narrows the island by 0.022 and 0.05, so (8) overstates the effect of the pressure.
+- With bootstrap current 10 rings give 0.273, and a start with half the island gives 0.286.
+
+**Limits of (8).** Constants from cylinders at low pressure, tori only with circular section. The rotation of the island is an input. The pressure acts too
+strongly in the torus above. An island that reaches the next resonance, the axis or the edge is `overlapping`, one whose strip is narrower than the shell is `narrow`.
 A plasma that is ideally unstable with all resonances shielded has no response (9) and no widths. The status is then `ISLAND_IDEAL_UNSTABLE`, and every resonance carries \(D_I\), positive where interchange modes are unstable.
 
 ## Limits

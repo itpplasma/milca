@@ -8,12 +8,16 @@ program edge_transport_main
     ! <case_id>_nodes.csv (the solution on the nodes of one field period) and
     ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_charge_states_3d, only: impurity_t, charge_states_solve
+    use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions
+    use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
+    use milca_edge_atomic_readers, only: atomic_read_adf11
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
         axis, tag_names
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
-    use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed
+    use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed, volt
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
         wall_load, plasma_nodes
     use milca_species, only: qe => elementary_charge_si
@@ -34,13 +38,34 @@ program edge_transport_main
     ! profile exp(-((rho - particle_rho)/particle_width)^2) and diffuse with d_core_m2_s and
     ! d_edge_m2_s, parallel momentum with viscosity_ratio times that. The density above is
     ! then the first guess.
+    ! potential solves the electric potential with these from the balance of currents, with
+    ! the diffusivity d_current_m2_s across the field and, inside rho = 1, the field that
+    ! balances the ion pressure with the poloidal flow poloidal_flow dTi/dr/(e B). drifts
+    ! scales E x B and the magnetic drifts, which act outside rho = drift_rho.
+    ! neoclassical adds the heat conduction of the ions in an axisymmetric field inside
+    ! rho = 1 and replaces poloidal_flow, both from the profiles in one dimension.
+    logical :: neoclassical = .false.
+    ! impurity_charge > 0 follows the charge states of a trace of this nuclear charge and
+    ! impurity_mass_u, impurity_s [1/s] of them ionised about rho = impurity_rho with the width
+    ! particle_width, with ADF11 files of ionisation, recombination, line and recombination
+    ! radiation.
+    integer :: impurity_charge = 0
+    real(dp) :: impurity_mass_u = 12.011_dp, impurity_s = 1e20_dp, impurity_rho = 1.02_dp
+    character(len=256) :: impurity_files(4) = ''
+    ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
+    ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
+    ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
+    ! writes the loads of the wall.
+    logical :: potential = .false.
     real(dp) :: density_axis_m3 = 5e19_dp, density_edge_m3 = 2e19_dp, density_exponent = 1, &
         exit_m_s = 3e4_dp, power_w(2) = [1e6_dp, 1e6_dp], heat_width = 0.4_dp, &
         chi_core_m2_s(2) = 1, chi_edge_m2_s(2) = 1, chi_error = 0.3_dp, &
         mass_kg = 3.3435837768e-27_dp, coulomb_log = 15, free_length_m = 10, &
         flux_limit(2) = [0.2_dp, 1.0_dp], sheath(2) = [4.5_dp, 2.5_dp], vacuum = 0.01_dp, &
         decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
-        d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1
+        d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
+        conduction_ratio = 0, d_current_m2_s = 1, poloidal_flow = 1.17_dp, &
+        drifts = 0, drift_rho = 0.9_dp
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
     ! that measure the length to the wall and the length that counts as closed; nodes on
@@ -54,7 +79,10 @@ program edge_transport_main
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
-        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio
+        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, &
+        conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
+        neoclassical, &
+        impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
     type(fa_mesh_t) :: m, radial
@@ -62,7 +90,7 @@ program edge_transport_main
     type(flow_model_t) :: model, model1
     type(heat_state_t) :: state, state1
     type(flow_state_t) :: flow, flow1
-    real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :)
+    real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :), ions(:, :)
     character(len=:), allocatable :: commit, tree, path
     integer :: unit, st, csv, i, j
     logical :: ok
@@ -87,11 +115,24 @@ program edge_transport_main
     call geometry_setup(run%config_path)
     call clock(seconds(1))
     call setup_nodes()
+    if (conduction_ratio > 0) then
+        allocate (state%wall(2, m%nlegs), source=0.0_dp)
+        call label_build(label, m, field, mesh, 1.0_dp, conduction_ratio, exit_m_s, dphi, &
+            lmax_m, ok, flux=state%wall(1, :))
+        if (.not. ok) error stop 'edge_transport: linear heat equation'
+        print '(a, f8.4)', ' share of the source at the wall', sum(state%wall)/label%volume
+        state%wall = state%wall*sum(power_w)/sum(state%wall)
+        open (newunit=csv, file=path//'_summary.csv', status='replace', action='write')
+        call header()
+        write (csv, '(a)') 'quantity,value,error'
+        call write_loads()
+        stop
+    end if
     call clock(seconds(2))
     call reduce()
     allocate (state1%y(2, radial%n), source=log(500.0_dp))
-    call heat_solve(radial, model1%heat_model_t, state1, st, tolerance)
-    if (st /= HEAT_OK) error stop 'edge_transport: heat balance in one dimension'
+    call one_dimension()
+    if (neoclassical) call add_neoclassical()
     ! A flat hot start: any variation along the field lines would drive heat that no wall
     ! can take, so the solution in one dimension does not serve.
     allocate (state%y(2, m%n), source=log(500.0_dp))
@@ -107,6 +148,7 @@ program edge_transport_main
     call clock(seconds(3))
     call write_profiles()
     call write_nodes()
+    if (impurity_charge > 0 .and. particles_s > 0) call write_impurity()
     call write_loads()
 contains
 
@@ -131,20 +173,117 @@ contains
         call run%close_config(unit, group, ios, msg)
     end subroutine read_group
 
-    ! Density, flow and temperatures together, from the temperatures at given density.
-    subroutine solve_flow()
-        real(dp), allocatable :: all(:, :, :)
+    ! Heat, with sources of particles also density and flow, on the mesh in rho.
+    subroutine one_dimension()
+        call heat_solve(radial, model1%heat_model_t, state1, st, tolerance)
+        if (st /= HEAT_OK) error stop 'edge_transport: heat balance in one dimension'
+        if (.not. particles_s > 0) return
         flow1%y = reshape([(state1%y(:, i), model1%ln_n(i), 0.0_dp, i=1, radial%n)], &
             [4, radial%n])
         call flow_solve(radial, model1, flow1, st, tolerance)
         if (st /= HEAT_OK) error stop 'edge_transport: flow in one dimension'
-        flow%y = reshape([(state%y(:, i), model%ln_n(i), 0.0_dp, i=1, m%n)], [4, m%n])
-        call flow_solve(m, model, flow, st, tolerance, verbose=.true.)
+        state1%y = flow1%y(:2, :); model1%ln_n = flow1%y(3, :)
+    end subroutine one_dimension
+
+    ! Coefficients and profiles in turn. Next to the axis the width of the orbits exceeds the
+    ! radius, and at the X-point q diverges, so the outermost surfaces followed count there.
+    subroutine add_neoclassical()
+        integer, parameter :: rounds = 20
+        type(closed_surface_t) :: surface(knots)
+        real(dp) :: r_of(knots), anomalous(knots), old(knots), b(3), c(3), jac(3, 3), centre(2)
+        integer :: inner, outer, s, round
+        centre = m%x([1, 3], minloc(label%rho, 1))
+        do i = 1, 10
+            call field%eval([centre(1), 0.0_dp, centre(2)], b, s, jac)
+            centre = centre - [jac(3, 3)*b(1) - jac(1, 3)*b(3), jac(1, 1)*b(3) - jac(3, 1)*b(1)]/ &
+                (jac(1, 1)*jac(3, 3) - jac(1, 3)*jac(3, 1))
+        end do
+        call field%eval([centre(1), 0.0_dp, centre(2)], b, s)
+        call field%eval([0.0_dp, centre(1), centre(2)], c, st)
+        if (norm2([b(2) + c(1), b(1) - c(2), b(3) - c(3)]) > 1e-9_dp*norm2(b)) &
+            error stop 'edge_transport: neoclassical needs an axisymmetric field'
+        inner = count(rho < 0.1_dp) + 1; outer = count(rho < 0.98_dp)
+        call midplane(centre, r_of)
+        do i = inner, outer
+            call surface_follow(field, centre, [r_of(i), centre(2)], 0.02_dp, surface(i), ok)
+            if (.not. ok) error stop 'edge_transport: open surface inside rho = 1'
+        end do
+        allocate (ions(2, knots), source=0.0_dp)
+        anomalous = model1%chi(2, :)
+        do round = 1, rounds
+            old = ions(1, :)
+            do i = inner, outer
+                call neoclassical_ions(surface(i), mass_kg, exp(model1%ln_n(i)), &
+                    exp(state1%y(1, i)), exp(state1%y(2, i)), ions(1, i), ions(2, i))
+            end do
+            ions(:, :inner - 1) = spread(ions(:, inner), 2, inner - 1)
+            ions(:, outer + 1:) = spread(ions(:, outer), 2, knots - outer)
+            model1%chi(2, :) = anomalous + merge(ions(1, :), 0.0_dp, rho < 1)
+            call one_dimension()
+            if (maxval(abs(ions(1, :) - old)) < 1e-6_dp*maxval(model1%chi(2, :))) exit
+        end do
+        if (round > rounds) error stop 'edge_transport: neoclassical coefficients'
+        do i = 1, m%n
+            if (label%rho(i) < 1) model%chi(2, i) = model%chi(2, i) + &
+                at_radius(ions(1, :), label%rho(i))
+        end do
+        print '(a, 3f9.4, a, 3f8.3)', ' ion conduction [m^2/s] at rho = 0.25, 0.5, 0.75', &
+            [(at_radius(ions(1, :), 0.25_dp*i), i=1, 3)], ', k', &
+            [(at_radius(ions(2, :), 0.25_dp*i), i=1, 3)]
+    end subroutine add_neoclassical
+
+    ! Major radius outside of the axis at the knots of rho, from the nodes next to its height.
+    subroutine midplane(centre, r_of)
+        real(dp), intent(in) :: centre(2)
+        real(dp), intent(out) :: r_of(:)
+        real(dp) :: height, below(2), above(2)
+        integer :: a
+        height = minval(abs(m%x(3, :) - centre(2)))*(1 + 1e-6_dp)
+        do i = 1, size(r_of)
+            below = [centre(1), 0.0_dp]; above = [huge(1.0_dp), huge(1.0_dp)]
+            do a = 1, m%n
+                if (m%x(1, a) < centre(1) .or. abs(m%x(3, a) - centre(2)) > height) cycle
+                if (label%rho(a) <= rho(i) .and. m%x(1, a) > below(1)) &
+                    below = [m%x(1, a), label%rho(a)]
+                if (label%rho(a) > rho(i) .and. m%x(1, a) < above(1)) &
+                    above = [m%x(1, a), label%rho(a)]
+            end do
+            r_of(i) = below(1) + (above(1) - below(1))*(rho(i) - below(2))/(above(2) - below(2))
+        end do
+    end subroutine midplane
+
+    pure real(dp) function at_radius(f, x)
+        real(dp), intent(in) :: f(:), x
+        real(dp) :: t
+        integer :: j0
+        t = min(x/rho(2), knots - 1.0_dp)
+        j0 = min(int(t), knots - 2)
+        at_radius = f(j0 + 1)*(1 - t + j0) + f(j0 + 2)*(t - j0)
+    end function at_radius
+
+    ! Density, flow and temperatures together, from the temperatures at given density.
+    subroutine solve_flow()
+        real(dp), allocatable :: all(:, :, :)
+        allocate (flow%y(merge(5, 4, potential), m%n), source=0.0_dp)
+        flow%y(:2, :) = state%y
+        flow%y(3, :) = model%ln_n
+        if (potential) then
+            model%drift = drifts
+            ! Inside, the mean free path is too long for the drift heat fluxes of a fluid. The
+            ! transport by drifts there belongs to the coefficients.
+            model%drifting = min(max((label%rho - drift_rho)/0.05_dp, 0.0_dp), 1.0_dp)
+            model%ds = 0*model%d + d_current_m2_s
+            model%ambipolar = merge(1.0_dp, 0.0_dp, label%rho < 1)
+            model%poloidal = 0*model%d + poloidal_flow
+            if (neoclassical) model%poloidal = [(at_radius(ions(2, :), label%rho(i)), i=1, m%n)]
+            ! Below 1.7 Te the thermal force would call for huge currents of electrons.
+            flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
+        end if
+        call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true.)
         if (st /= HEAT_OK) error stop 'edge_transport: flow'
-        allocate (all(4, m%n, 3))
+        allocate (all(size(flow%y, 1), m%n, 3))
         call flow_response(m, model, flow, all, st)
         dy = all(:2, :, :)
-        state1%y = flow1%y(:2, :); model1%ln_n = flow1%y(3, :)
         state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
         state%wall = flow%wall(:2, :); state%side = flow%side(:2)
         state%defect = flow%defect(1); state%iterations = flow%iterations
@@ -338,21 +477,103 @@ contains
     end subroutine row
 
     subroutine write_nodes()
-        real(dp) :: mach
+        real(dp) :: mach, phi
         integer :: a, out
         open (newunit=out, file=path//'_nodes.csv', status='replace', action='write')
         write (out, '(a)') 'r_m,phi_rad,z_m,volume_m3,rho,open,reach_minus_m,reach_plus_m,'// &
-            'n_m3,te_ev,ti_ev,mach'
+            'n_m3,te_ev,ti_ev,mach,potential_v'
         do a = 1, m%n
-            mach = 0
+            mach = 0; phi = 0
             if (allocated(flow%y)) mach = flow%y(4, a)*speed/sqrt(qe*sum(exp(state%y(:, a)))/ &
                 mass_kg)
-            write (out, '(5(es14.6,","),i0,6(",",es14.6))') m%x(:, a), m%vol(a), &
+            if (potential) phi = volt*flow%y(5, a)
+            write (out, '(5(es14.6,","),i0,7(",",es14.6))') m%x(:, a), m%vol(a), &
                 label%rho(a), merge(1, 0, label%open(a)), label%reach(:, a), &
-                exp(model%ln_n(a)), exp(state%y(:, a)), mach
+                exp(model%ln_n(a)), exp(state%y(:, a)), mach, phi
         end do
         close (out)
     end subroutine write_nodes
+
+    ! Density of every charge as mean on the surfaces, content, radiation and where the
+    ! impurity leaves.
+    subroutine write_impurity()
+        type(impurity_t) :: imp
+        real(dp), allocatable :: n(:, :), wall(:, :), power(:), mean(:, :), rate(:)
+        real(dp) :: inside, lost
+        integer :: k, f, out
+        imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
+        imp%coulomb_log = coulomb_log; imp%length = free_length_m
+        imp%decay = decay_m
+        imp%d = model%d; imp%closed = .not. label%open
+        imp%source = m%vol*exp(-((label%rho - impurity_rho)/particle_width)**2)
+        imp%source = imp%source*impurity_s/sum(imp%source)
+        allocate (imp%ionisation(impurity_charge - 1, m%n), source=0.0_dp)
+        allocate (imp%recombination(impurity_charge - 1, m%n), source=0.0_dp)
+        allocate (n(impurity_charge, m%n), wall(impurity_charge, m%nlegs), &
+            mean(knots, impurity_charge), rate(m%n))
+        allocate (power(m%n), source=0.0_dp)
+        do k = 1, impurity_charge - 1
+            ! Block k + 1 holds the ionisation of charge k and the recombination of k + 1.
+            call coefficient(impurity_files(1), k + 1, imp%ionisation(k, :))
+            call coefficient(impurity_files(2), k + 1, imp%recombination(k, :))
+        end do
+        call charge_states_solve(m, imp, flow%y, n, wall, ok)
+        if (.not. ok) error stop 'edge_transport: impurity'
+        do f = 3, 4
+            if (len_trim(impurity_files(f)) == 0) cycle
+            do k = 1, impurity_charge
+                ! Lines of charge k are in block k + 1, recombination of charge k in block k.
+                if (f == 3 .and. k == impurity_charge) cycle
+                call coefficient(impurity_files(f), k + 4 - f, rate)
+                power = power + rate*exp(model%ln_n)*n(k, :)*m%vol
+            end do
+        end do
+        do k = 1, impurity_charge
+            call shell_mean(label%rho, m%vol, n(k, :), rho, mean(:, k))
+        end do
+        open (newunit=out, file=path//'_impurity.csv', status='replace', action='write')
+        write (out, '(a,*(",n",i0,"_m3"))') 'rho', [(k, k=1, impurity_charge)]
+        do i = 1, knots
+            write (out, '(g0,*(",",g0))') rho(i), mean(i, :)
+        end do
+        close (out)
+        inside = sum(spread(m%vol, 1, impurity_charge)*n, mask=spread(label%rho < 1, 1, &
+            impurity_charge))
+        call row('impurity_content', sum(matmul(n, m%vol)), 0.0_dp)
+        call row('impurity_content_inside', inside, 0.0_dp)
+        call row('impurity_confinement_s', inside/impurity_s, 0.0_dp)
+        call row('impurity_radiation_W', sum(power), 0.0_dp)
+        call row('impurity_radiation_W_inside', sum(power, mask=label%rho < 1), 0.0_dp)
+        lost = 0
+        if (decay_m > 0) lost = sum(matmul(n, m%side*imp%d))/decay_m
+        call row('impurity_balance', (sum(wall) + lost)/impurity_s - 1, 0.0_dp)
+        call row('impurity_share_side', lost/impurity_s, 0.0_dp)
+        do j = 1, mesh%ntag
+            call row('impurity_share_'//trim(tag_names(j)), sum(wall, mask=spread( &
+                m%tri > 0 .and. mesh%tag(max(m%tri, 1)) == j, 1, impurity_charge))/impurity_s, &
+                0.0_dp)
+        end do
+    end subroutine write_impurity
+
+    ! The tables end at temperatures and densities where the values hardly matter.
+    subroutine coefficient(file, block, value)
+        character(*), intent(in) :: file
+        integer, intent(in) :: block
+        real(dp), intent(out) :: value(:)
+        type(atomic_data_t) :: data
+        real(dp) :: te, ne, unused(2)
+        integer :: a, status
+        call atomic_read_adf11(trim(file), block, data, status)
+        if (status /= ATOMIC_OK) error stop 'edge_transport: impurity_files'
+        do a = 1, m%n
+            associate (p => data%provenance)
+                te = min(max(exp(state%y(1, a)), p%x_range(1)), p%x_range(2))
+                ne = min(max(exp(model%ln_n(a)), p%second_range(1)), p%second_range(2))
+            end associate
+            call atomic_eval(data, te, ne, value(a), unused(1), unused(2), status)
+            if (status /= ATOMIC_OK) error stop 'edge_transport: atomic rate'
+        end do
+    end subroutine coefficient
 
     ! Loads of the targets over one field period: per triangle, and per strip with the mean
     ! and the largest value among bins of half a step between planes around the torus.

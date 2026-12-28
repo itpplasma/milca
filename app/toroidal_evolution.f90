@@ -4,6 +4,7 @@
 !! mu0 and mass density are 1, so times count in Alfven times.
 program toroidal_evolution
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char
     use milca_vrmhd_cylinder
     use milca_vrmhd_torus
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
@@ -23,6 +24,12 @@ program toroidal_evolution
     use milca_grad_shafranov, only: gs_state_t
     use fortfem_meridian_curved_mesh, only: meridian_mesh_t
     implicit none
+    interface
+        integer(c_int) function rename_file(from, to) bind(c, name='rename')
+            import :: c_char, c_int
+            character(kind=c_char), intent(in) :: from(*), to(*)
+        end function rename_file
+    end interface
     type(vrmhd_cylinder_case_t) :: c
     ! The first harmonic of the resonance m/n sets the clustering of the rings.
     integer :: m = 2, n = 1
@@ -281,7 +288,8 @@ contains
         real(dp), dimension(36, op%section%nlocal) :: basis, orbit
         real(dp) :: x(2), weight, values(36), b(3, 2, size(op%harmonic))
         integer :: triangle, q, k, c, io
-        open (newunit=io, file=trim(field_file), status='replace', action='write', iostat=st)
+        ! Renamed when complete, so that a reader never sees a part
+        open (newunit=io, file=trim(field_file)//'.part', status='replace', action='write', iostat=st)
         if (st /= 0) call fail('cannot write '//trim(field_file))
         write (io, '(a, es16.8, a, *(i4))') '# time', t, ', n =', op%harmonic
         write (io, '(a)') '# R, Z, weight of the point in a section, then for each n B_R, B_phi, B_Z of c_n and of s_n'
@@ -304,6 +312,8 @@ contains
             end do
         end do
         close (io)
+        if (rename_file(trim(field_file)//'.part'//c_null_char, trim(field_file)//c_null_char) /= 0) &
+            call fail('cannot write '//trim(field_file))
     end subroutine
 
     subroutine fail(text)

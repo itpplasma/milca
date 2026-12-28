@@ -432,12 +432,11 @@ program gen_edge_impurity
         ['dv', 'ds'], [c11*nn1, c21*nn1 + c22*nn2])
     call w%emit('impurity_ou_conditional', ['a'], ['cond'], [var_s - cov**2/var_v])
     call w%emit('impurity_ou_conditional_series', ['a'], ['cond'], [taylor(var_s - cov**2/var_v)])
-    ! Landau diffusion kicks over a step h: D = Gamma d/v_tb (d = d_par,
-    ! d_perp in units of v_tb, see above), standard deviation (2 D h)^(1/2).
-    hs = sym('h')
-    call w%emit('impurity_landau_kick', ['gam   ', 'd_par ', 'd_perp', 'vtb   ', 'h     '], &
-        ['s_par ', 's_perp'], [sqrt(2*sym('gam')*sym('d_par')*hs/sym('vtb')), &
-        sqrt(2*sym('gam')*sym('d_perp')*hs/sym('vtb'))])
+    ! Landau drag [m/s^2] and variances per time 2 Gamma d/v_tb [m^2/s^3] from the
+    ! coefficients in units of v_tb above.
+    call w%emit('impurity_landau_variances', ['gam   ', 'a_n   ', 'd_par ', 'd_perp', 'vtb   '], &
+        ['drag', 'par ', 'perp'], [sym('gam')*sym('a_n')/sym('vtb')**2, &
+        2*sym('gam')*sym('d_par')/sym('vtb'), 2*sym('gam')*sym('d_perp')/sym('vtb')])
 
     ! --- kinetic temperature of a tally ----------------------------------------
     ! From sums of w, w v, w v^2 of one velocity component: T = m (<v^2> -

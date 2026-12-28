@@ -22,7 +22,8 @@ module milca_bootstrap_current
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
     public :: bootstrap_surfaces, bootstrap_chart_surfaces, bootstrap_parallel, bootstrap_enclosed
     public :: bootstrap_ratio, bootstrap_vector, extremum, bootstrap_field_t, bootstrap_field_build
-    public :: power_series, bootstrap_collisionality, neoclassical_conductivity, banana_width
+    public :: power_series, bootstrap_average, bootstrap_collisionality, neoclassical_conductivity
+    public :: banana_width
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: elementary = 1.602176634e-19_dp, dalton = 1.66053906892e-27_dp
 
@@ -101,7 +102,7 @@ contains
                         b(i, j) = norm2(f)
                     end do
                 end do
-                call average(b, jac, o)
+                call bootstrap_average(b, jac, o)
             end associate
         end do
         !$omp end parallel do
@@ -136,14 +137,14 @@ contains
                     end do
                 end do
                 o%s = rho(r)**2; o%psi_s = unit*p%psi1/(2*rho(r)); o%iota = p%iota
-                call average(b, abs(jac), o)
+                call bootstrap_average(b, abs(jac), o)
             end associate
         end do
         !$omp end parallel do
         status = merge(0, 1, all(ieee_is_finite(surfaces%trapped)))
     end subroutine bootstrap_chart_surfaces
 
-    subroutine average(b, jac, o)
+    subroutine bootstrap_average(b, jac, o)
         !! <B^2>, <1/B>, modulation of |B| and trapped fraction (A12) from |B| and the Jacobian.
         real(dp), intent(in) :: b(:, :), jac(:, :)
         type(bootstrap_surface_t), intent(inout) :: o
@@ -166,7 +167,7 @@ contains
                 /sum(jac*sqrt(max(0.0_dp, 1 - lambda*b)))
         end do
         o%trapped = 1 - 0.75_dp*o%b2*total
-    end subroutine average
+    end subroutine bootstrap_average
 
     pure function cross(a, b) result(c)
         real(dp), intent(in) :: a(3), b(3)

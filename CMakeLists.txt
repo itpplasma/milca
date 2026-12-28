@@ -388,8 +388,8 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_dk_island_leaves.f90 src/continuum/dk_island.f90
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
-    src/continuum/edge_wall_slab.f90
-    src/generated/milca_edge_test_ion_leaves.f90 src/continuum/edge_wall_mc.f90
+    src/continuum/edge_wall_slab.f90 src/continuum/edge_line_kinetic.f90
+    src/continuum/edge_wall_mc.f90
     src/generated/milca_edge_torus_orbit_leaves.f90 src/continuum/edge_wall_torus.f90
     src/continuum/edge_wall_3d.f90
     src/generated/milca_thermal_screening_leaves.f90 src/continuum/screening_moments.f90
@@ -592,16 +592,17 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
     src/edge/divertor_coils.f90 src/edge/obj_mesh.f90 src/edge/orbit.f90
-    src/edge/cells.f90 src/edge/plasma_mc.f90)
+    src/edge/cells.f90 src/edge/test_collisions.f90 src/edge/plasma_mc.f90)
 # Transport in three dimensions from the axis to the wall (docs/transport-3d.md).
 target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
     src/edge/field_aligned_mesh.f90)
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
-    src/edge/heat_3d.f90 src/edge/flow_3d.f90 src/edge/transport_profiles.f90)
+    src/edge/heat_3d.f90 src/edge/flow_3d.f90 src/edge/transport_profiles.f90
+    src/edge/charge_states_3d.f90 src/edge/line_heat.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
-target_link_libraries(test_heat_3d PRIVATE milca_continuum)
-foreach(check conservation derivative two_point order pollution island radius boxes loads
-        coupled sonic)
+target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
+foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
+        coupled sonic potential diamagnetic drift charge_states closure)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
         ENVIRONMENT "OMP_NUM_THREADS=4")
@@ -757,7 +758,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/nested_operation.f90
     src/mhd/map_spectrum.f90
     src/generated/milca_bootstrap_leaves.f90
-    src/mhd/bootstrap_current.f90
+    src/mhd/bootstrap_current.f90 src/edge/core_closure.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
@@ -1591,6 +1592,22 @@ target_link_libraries(test_edge_wall_losses PRIVATE milca_continuum)
 add_test(NAME edge_wall_losses COMMAND test_edge_wall_losses)
 set_tests_properties(edge_wall_losses PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+# Drift kinetics along a field line between walls (docs/edge-line-kinetics.md).
+# Orbits and fluid particles against the mesh around an X point (docs/wall-loads.md).
+add_executable(test_edge_orbit_diffusion test/test_edge_orbit_diffusion.f90)
+target_link_libraries(test_edge_orbit_diffusion PRIVATE milca_continuum)
+foreach(check fluid orbits)
+    add_test(NAME edge_orbit_diffusion_${check} COMMAND test_edge_orbit_diffusion ${check})
+    set_tests_properties(edge_orbit_diffusion_${check} PROPERTIES PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4")
+endforeach()
+add_executable(test_edge_line_kinetic test/test_edge_line_kinetic.f90)
+target_link_libraries(test_edge_line_kinetic PRIVATE milca_continuum)
+foreach(check conduction streaming mirror limit losses mesh)
+    add_test(NAME edge_line_kinetic_${check} COMMAND test_edge_line_kinetic ${check})
+    set_tests_properties(edge_line_kinetic_${check} PROPERTIES PROCESSORS 2
+        ENVIRONMENT "OMP_NUM_THREADS=2")
+endforeach()
 add_executable(test_edge_divertor test/test_edge_divertor.f90)
 target_link_libraries(test_edge_divertor PRIVATE milca_continuum)
 foreach(check solovev q95 torus gc mesh obj balance)
@@ -1600,16 +1617,20 @@ foreach(check solovev q95 torus gc mesh obj balance)
 endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
-target_link_libraries(test_plasma_mc PRIVATE milca_continuum)
+target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
 foreach(check invariants contours slowing ledger rays core states penetration parallel sphere banana plateau
-        collisional)
+        collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
-    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
+    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 240 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
 endforeach()
 # Alpha particles against SIMPLE, benchmarks/alpha-loss/README.md.
 add_executable(benchmark_alpha_loss EXCLUDE_FROM_ALL benchmarks/alpha-loss/alpha_loss.f90)
 target_link_libraries(benchmark_alpha_loss PRIVATE milca_core)
+# Collisions and orbits against drift kinetics, benchmarks/radial-diffusion/README.md.
+add_executable(benchmark_radial_diffusion EXCLUDE_FROM_ALL
+    benchmarks/radial-diffusion/radial_diffusion.f90)
+target_link_libraries(benchmark_radial_diffusion PRIVATE milca_continuum)
 add_executable(test_wall_erosion test/test_wall_erosion.f90)
 target_link_libraries(test_wall_erosion PRIVATE milca_core)
 foreach(check prompt sheath samples exchange fluid)
@@ -2803,14 +2824,6 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/operating-map-regeneration
         -DLEAF=milca_operating_map_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    add_executable(gen_edge_test_ion gen/gen_edge_test_ion.f90)
-    target_link_libraries(gen_edge_test_ion PRIVATE milca_gen_support)
-    add_test(NAME edge_test_ion_leaf_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_edge_test_ion>
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_test_ion_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/edge-test-ion-regeneration
-        -DLEAF=milca_edge_test_ion_leaves.f90
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_torus_orbit gen/gen_edge_torus_orbit.f90)
     target_link_libraries(gen_edge_torus_orbit PRIVATE milca_gen_support)
     add_test(NAME edge_torus_orbit_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -3280,7 +3293,7 @@ set_tests_properties(edge_impurity_app_runaway PROPERTIES FIXTURES_REQUIRED edge
     PASS_REGULAR_EXPRESSION "edge_impurity: no steady state")
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
 add_executable(edge_transport app/edge_transport.f90)
-target_link_libraries(edge_transport PRIVATE milca_continuum milca_io)
+target_link_libraries(edge_transport PRIVATE milca_continuum milca_mhd milca_io)
 add_test(NAME edge_transport_sn_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_transport.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

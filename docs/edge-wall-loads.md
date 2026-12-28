@@ -68,15 +68,17 @@ The same discretization gives the diffusive coefficient
 ## Monte Carlo
 
 Per marker, in units \(v_t/\hat\nu\), \(1/\hat\nu\) and \(T\): exact streaming
-over a step, then the Itô kicks of (2),
+over a step, then the kick of the velocity by drag and random steps along and across it,
+[Eqs. (1) and (2) of the orbits in the whole device](wall-loads.md#collisions), the only
+collision operator of the test particles in MILCA. With \(\nu_D\) and \(K\) of (2) the step is
 
-$$\xi\leftarrow\xi-\nu_D\xi\Delta t+\sqrt{\nu_D(1-\xi^2)\Delta t}\,N_1,\qquad
-x\leftarrow x+a\Delta t+\sqrt{2k\Delta t}\,N_2,\quad k=\frac{G}{x},\ a=k'+k\Bigl(\frac2x-2x\Bigr), \tag{6}$$
+$$\Delta t=c\min\Bigl(\frac1{\hat\nu},\frac1{\nu_D},\frac{v^2}{K}\Bigr). \tag{6}$$
 
-with reflection at \(\xi=\pm1\) and \(x=0\) and
-\(\Delta t=c\min(1,1/\nu_D,x^2/k)\). The generator proves that
-\(x^2e^{-x^2}\) is stationary for the speed process. The scheme is first order
+The generator proves that \(e^{-x^2}\) is stationary. The scheme is first order
 in \(c\); runs at \(c\) and \(c/2\) are extrapolated linearly.
+
+A sheath with the drop \(\phi T/e\) (argument `phi`) reflects markers with \(x^2\xi^2<\phi\), as in the
+[drift kinetics along open lines](edge-line-kinetics.md).
 
 ## Limits
 
@@ -127,7 +129,7 @@ collisionality is \(\nu_*=2L\hat\nu/v_t\) at \(r_{\rm lcfs}\) with
 \(L=\pi R_0\sqrt{1+(r_{\rm lcfs}/qR_0)^2}\).
 
 Monte Carlo: one classical Runge–Kutta step of (8) at fixed \(\mu\), then the
-kicks (6) with the local \(\hat\nu\) and \(v_t\), and \(\mu\) from the new pitch.
+collisions with the local \(\hat\nu\) and \(v_t\), and \(\mu\) from the new pitch.
 The step is \(\Delta t=c\min(qR_0/v,\Delta t_c)\), with \(\Delta t_c\) the step of
 (6) in seconds, so the scheme is first order in \(c\). Crossings of the
 limiter faces, the wall and the core boundary are interpolated linearly
@@ -201,9 +203,8 @@ m\dot u=\frac{(Ze\mathbf E-\mu\nabla B)\cdot\mathbf B^*}{B^*_\parallel}, \tag{11
 which conserve \(H=mu^2/2+\mu B+Ze\Phi\) (ibid., p. 108). The source is
 \(S_0n_u(r)/n_{\rm sep}\), uniform along field lines as for a source in the
 confined plasma (Stangeby 2000, Sec. 1.7). Collisions act in the frame of
-the background flow: with \(u'=u-V\) the kicks (6) change
-\((|\mathbf v'|,u'/|\mathbf v'|)\) at the local \(n\), \(T\), in substeps of at
-most \(c\min(1,1/\nu_D,x^2/k)/\hat\nu\), and \(u=u'+V\). A shifted Maxwellian
+the background flow: the kick changes \(\mathbf v'=\mathbf v-V\mathbf b\) at the local
+\(n\), \(T\), in substeps of at most (6). A shifted Maxwellian
 is then stationary, because the test-particle operator on a Maxwellian
 background is Galilean invariant. An ion reaching a boundary carries
 \(H\), the kinetic energy it has at the wall after falling through the

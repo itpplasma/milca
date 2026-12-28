@@ -73,6 +73,14 @@ milca_test_labels(edge_impurity_rates_adf11 fast CLASSES apps TARGETS test_edge_
 milca_test_labels(edge_impurity_app_runaway fast CLASSES apps TARGETS edge_impurity)
 milca_test_labels(edge_wall_losses_app fast CLASSES apps TARGETS edge_wall_losses)
 milca_test_labels(edge_wall_losses fast CLASSES continuum TARGETS test_edge_wall_losses)
+foreach(check fluid orbits)
+    milca_test_labels(edge_orbit_diffusion_${check} fast CLASSES continuum
+        TARGETS test_edge_orbit_diffusion)
+endforeach()
+foreach(check conduction streaming mirror limit losses mesh)
+    milca_test_labels(edge_line_kinetic_${check} fast CLASSES continuum
+        TARGETS test_edge_line_kinetic)
+endforeach()
 foreach(case torus torus_prompt torus_b1)
     milca_test_labels(edge_wall_losses_${case}_app fast CLASSES apps TARGETS edge_wall_losses)
 endforeach()
@@ -84,7 +92,7 @@ foreach(check solovev q95 torus gc mesh obj balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
 foreach(check invariants contours slowing ledger rays core states penetration parallel sphere banana plateau
-        collisional)
+        collisional carbon hot_carbon)
     milca_test_labels(plasma_mc_${check} fast CLASSES core TARGETS test_plasma_mc)
 endforeach()
 foreach(check prompt sheath samples exchange fluid)
@@ -324,15 +332,14 @@ milca_test_labels(plummer_equilibrium fast CLASSES classical TARGETS test_plumme
 milca_test_labels(fuzzy_dark_matter_soliton fast CLASSES quantum TARGETS test_fuzzy_soliton)
 milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
-foreach(check conservation derivative two_point order pollution island radius boxes loads coupled sonic)
+foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
+        coupled sonic potential diamagnetic drift charge_states closure)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
 endforeach()
 if(MILCA_FORTSYM_BUILD)
     milca_test_labels(qed_leaf_regeneration fast CLASSES quantum TARGETS gen_qed)
     milca_test_labels(beliaev_budker_leaf_regeneration fast CLASSES continuum
         TARGETS gen_beliaev_budker)
-    milca_test_labels(edge_test_ion_leaf_regeneration fast CLASSES continuum
-        TARGETS gen_edge_test_ion)
     milca_test_labels(edge_background_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_background)
     milca_test_labels(edge_transport_leaf_regeneration fast CLASSES core
