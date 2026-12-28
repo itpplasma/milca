@@ -33,8 +33,8 @@ module milca_plasma_mc
     implicit none
     private
     public :: mc_plasma_t, mc_particle_t, mc_control_t, mc_source_t, mc_volume_source_t, &
-        mc_wall_source_t, mc_recycling_source_t, mc_result_t, mc_run, mc_collide, &
-        mc_volume_source, mc_wall_source, mc_recycling_source
+        mc_point_source_t, mc_wall_source_t, mc_recycling_source_t, mc_result_t, mc_run, &
+        mc_collide, mc_volume_source, mc_wall_source, mc_recycling_source
 
     integer, parameter, public :: MC_OK = 0, MC_BAD_INPUT = 1
     !> Ends of a history besides a deposition on the wall.
@@ -138,6 +138,15 @@ module milca_plasma_mc
         real(dp) :: energy = 0, charge = 0
     contains
         procedure :: launch => volume_launch
+    end type
+
+    !> The same at the points x(:, k) with cumulative shares cdf, for ions the
+    !> places of the guiding centres.
+    type, extends(mc_source_t) :: mc_point_source_t
+        real(dp), allocatable :: x(:, :), cdf(:)
+        real(dp) :: energy = 0, charge = 0
+    contains
+        procedure :: launch => point_launch
     end type
 
     !> Atoms sputtered from the wall with cumulative shares cdf of the
@@ -401,6 +410,10 @@ contains
                     before = v
                     if (status == FIELD_OK) call mc_collide(plasma, particle, p%o%charge, f, df, &
                         b, used, g, v, nu)
+                    ! a collision turns the velocity, not the particle: the centre
+                    ! X = x + m v x B/(Z e B^2) moves, which is classical diffusion
+                    if (p%o%motion == MOVE_CENTRE) p%o%x = p%o%x + particle%mass/ &
+                        (p%o%charge*qe*dot_product(b, b))*cross(v - before, b)
                     call set_velocity(p%o, v, b)
                     call give(before, v)
                 end if
@@ -558,6 +571,12 @@ contains
                 sqrt(spread_perp*h)*(n(2)*e1 + n(3)*e2)
         end if
     end subroutine mc_collide
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
 
     ! Velocity v at the field b, for a guiding centre as u and mu.
     pure subroutine set_velocity(o, v, b)
@@ -795,7 +814,7 @@ contains
         type(orbit_space_t), intent(in) :: space
         type(orbit_t), intent(inout) :: o
         real(dp), intent(out) :: weight
-        real(dp) :: u, u2, d(3)
+        real(dp) :: u
         integer :: status, k
         weight = 1
         call rng_uniform(g, u)
@@ -804,15 +823,42 @@ contains
             call cells_draw(self%cells, pick(self%cdf, u), g, o%x)
             if (mesh_inside(space%mesh, o%x)) exit
         end do
+        call birth(space, g, self%energy, self%charge, o)
+        if (o%motion == MOVE_CENTRE) call orbit_centre(space, o, status)
+    end subroutine volume_launch
+
+    subroutine point_launch(self, g, space, o, weight)
+        class(mc_point_source_t), intent(in) :: self
+        type(rng_t), intent(inout) :: g
+        type(orbit_space_t), intent(in) :: space
+        type(orbit_t), intent(inout) :: o
+        real(dp), intent(out) :: weight
+        real(dp) :: u, b(3)
+        integer :: status
+        weight = 1
+        call rng_uniform(g, u)
+        o%x = self%x(:, pick(self%cdf, u))
+        call birth(space, g, self%energy, self%charge, o)
+        if (o%motion /= MOVE_CENTRE) return
+        call space%field%eval(o%x, b, status)
+        if (status == FIELD_OK) call set_velocity(o, o%v, b)
+    end subroutine point_launch
+
+    ! Isotropic velocity of a particle at o%x for the energy, 0: Maxwellian.
+    subroutine birth(space, g, energy, charge, o)
+        type(orbit_space_t), intent(in) :: space
+        type(rng_t), intent(inout) :: g
+        real(dp), intent(in) :: energy, charge
+        type(orbit_t), intent(inout) :: o
+        real(dp) :: u, u2, d(3)
         call rng_uniform(g, u)
         call rng_uniform(g, u2)
         call polar_direction(2*u - 1, u2, d(1), d(2), d(3))
-        o%v = sqrt(2*self%energy/o%mass)*d
-        o%charge = self%charge
-        if (.not. self%energy > 0 .and. associated(space%bg)) call maxwellian(space, g, o)
+        o%v = sqrt(2*energy/o%mass)*d
+        o%charge = charge
+        if (.not. energy > 0 .and. associated(space%bg)) call maxwellian(space, g, o)
         o%motion = merge(MOVE_CENTRE, MOVE_FREE, o%charge > 0)
-        if (o%motion == MOVE_CENTRE) call orbit_centre(space, o, status)
-    end subroutine volume_launch
+    end subroutine birth
 
     subroutine maxwellian(space, g, o)
         type(orbit_space_t), intent(in) :: space

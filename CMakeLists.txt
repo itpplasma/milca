@@ -1600,16 +1600,20 @@ foreach(check solovev q95 torus gc mesh obj balance)
 endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
-target_link_libraries(test_plasma_mc PRIVATE milca_continuum)
+target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
 foreach(check invariants contours slowing ledger rays core states penetration parallel sphere banana plateau
-        collisional)
+        collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
-    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
+    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 240 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
 endforeach()
 # Alpha particles against SIMPLE, benchmarks/alpha-loss/README.md.
 add_executable(benchmark_alpha_loss EXCLUDE_FROM_ALL benchmarks/alpha-loss/alpha_loss.f90)
 target_link_libraries(benchmark_alpha_loss PRIVATE milca_core)
+# Collisions and orbits against drift kinetics, benchmarks/radial-diffusion/README.md.
+add_executable(benchmark_radial_diffusion EXCLUDE_FROM_ALL
+    benchmarks/radial-diffusion/radial_diffusion.f90)
+target_link_libraries(benchmark_radial_diffusion PRIVATE milca_continuum)
 add_executable(test_wall_erosion test/test_wall_erosion.f90)
 target_link_libraries(test_wall_erosion PRIVATE milca_core)
 foreach(check prompt sheath samples exchange fluid)

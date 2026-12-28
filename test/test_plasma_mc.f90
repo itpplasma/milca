@@ -1,49 +1,8 @@
 !> Checks of the particle orbits and collisions of docs/wall-loads.md.
-module surface_source
-    use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortnum_rng, only: rng_t, rng_uniform
-    use milca_edge_orbit, only: orbit_t, orbit_space_t, MOVE_CENTRE
-    use milca_plasma_mc, only: mc_source_t
-    use milca_species, only: qe => elementary_charge_si
-    implicit none
-    private
-    public :: surface_t
-
-    !> Ions of one energy [J], uniform in volume next to one flux surface,
-    !> from the points of a field line with cumulative weights dl/B.
-    type, extends(mc_source_t) :: surface_t
-        real(dp), allocatable :: x(:, :), cdf(:)
-        real(dp) :: energy = 0
-    contains
-        procedure :: launch => surface_launch
-    end type
-contains
-
-    subroutine surface_launch(self, g, space, o, weight)
-        class(surface_t), intent(in) :: self
-        type(rng_t), intent(inout) :: g
-        type(orbit_space_t), intent(in) :: space
-        type(orbit_t), intent(inout) :: o
-        real(dp), intent(out) :: weight
-        real(dp) :: u(3), b(3)
-        integer :: k, st
-        weight = 1
-        do k = 1, 3
-            call rng_uniform(g, u(k))
-        end do
-        k = min(count(self%cdf < u(1)) + 1, size(self%cdf))
-        o%x = self%x(:, k)
-        o%charge = 1
-        o%motion = MOVE_CENTRE
-        call space%field%eval(o%x, b, st)
-        o%u = sqrt(2*self%energy/o%mass)*(2*u(2) - 1)
-        o%w = (2*self%energy - o%mass*o%u**2)/(2*norm2(b)*qe)
-    end subroutine surface_launch
-end module surface_source
-
 program test_plasma_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_rng, only: rng_t, rng_uniform, rng_normal
+    use milca_dk_moment, only: moment_collisions_t
     use milca_edge_background, only: b1_t
     use milca_edge_background_3d, only: BG_NF, BG_N, BG_T, edge_bg3d_t, bg3d_build, bg3d_core, &
         bg3d_eval, bg3d_given
@@ -57,9 +16,10 @@ program test_plasma_mc
         mesh_segment_hit, mesh_inside
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
         mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
-        MC_TIME, CELL_NUMBER, mc_recycling_source_t
-    use surface_source, only: surface_t
+        MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
+    use milca_impurity_transport, only: impurity_surface_t, impurity_surface, impurity_pair, &
+        impurity_coefficients, IMPURITY_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, &
         alpha_mass = 6.6446573450e-27_dp, alpha_energy = 3.52e6_dp*qe, &
@@ -83,6 +43,8 @@ program test_plasma_mc
     case ('penetration'); call penetration()
     case ('banana'); call mono(0.02_dp, 5000)
     case ('plateau'); call mono(0.2_dp, 10000)
+    case ('carbon'); call impurity(1e3_dp, 5000)
+    case ('hot_carbon'); call impurity(4e3_dp, 5000)
     case ('collisional'); call mono(2.0_dp, 5000)
     case default; error stop 'unknown check'
     end select
@@ -530,7 +492,7 @@ contains
         type(edge_cells_t) :: cells
         type(mc_plasma_t) :: plasma
         type(mc_particle_t) :: particle
-        type(surface_t) :: source
+        type(mc_point_source_t) :: source
         type(mc_control_t) :: control
         type(mc_result_t) :: early, late
         real(dp) :: n(0:nz), k(0:nz, 4), time(0:nz, 2), mc(0:nz, 2), h, balance(0:nz), worst(2), &
@@ -547,7 +509,7 @@ contains
         allocate (particle%rates%recombination(0:nz), source=[0.0_dp, a])
         particle%capture = c
         source%x = reshape([2.0_dp, 0.0_dp, 0.0_dp], [3, 1]); source%cdf = [1.0_dp]
-        source%energy = qe; source%rate = 1
+        source%energy = qe; source%charge = 1; source%rate = 1
         control%markers = 4000; control%charge_states = .true.
         control%dt_factor = 0.5_dp
         control%t_max = life/2
@@ -707,7 +669,7 @@ contains
         real(dp), parameter :: a = 2, e = 1, time(3) = [0.05_dp, 0.12_dp, 0.25_dp]
         type(mc_plasma_t) :: plasma
         type(mc_particle_t) :: particle
-        type(surface_t) :: source
+        type(mc_point_source_t) :: source
         type(mc_control_t) :: control
         type(mc_result_t) :: res
         real(dp) :: arc(2, 0:n), left, exact, wide, c, h
@@ -721,7 +683,7 @@ contains
         space%field => field
         space%mesh => mesh
         source%x = reshape([e, 0.0_dp, 0.0_dp], [3, 1]); source%cdf = [1.0_dp]
-        source%energy = 1e-6_dp*qe; source%rate = 1
+        source%energy = 1e-6_dp*qe; source%charge = 1; source%rate = 1
         particle%mass = deuteron
         particle%d_perp = a**2; particle%d_parallel = 1e-12_dp
         control%markers = markers; control%dt_factor = 1
@@ -750,25 +712,28 @@ contains
     subroutine mono(collisionality, markers)
         real(dp), intent(in) :: collisionality
         integer, intent(in) :: markers
-        integer, parameter :: nt = 65, batches = 20
-        type(surface_t) :: source
+        integer, parameter :: nt = 65
+        type(mc_point_source_t) :: source
         type(mc_plasma_t) :: plasma
         type(mc_particle_t) :: particle
-        type(mc_control_t) :: control
-        type(mc_result_t) :: early, late
         type(edge_bg3d_t), target :: bg
         type(mono_coefficients_t) :: c
-        real(dp) :: b(nt), kappa, way, v, nu, d(batches), exact, mean, error, i_pol, q, time(2)
-        integer :: k, m, st
+        real(dp) :: b(nt), kappa, way, v, nu, exact, mean, error, i_pol, q, time(2), &
+            classical
+        integer :: st
         call tokamak()
         call flux_surface(0.5_dp, source, b, kappa, way, q)
-        source%energy = 100*qe; source%rate = 1
+        source%energy = 100*qe; source%charge = 1; source%rate = 1
         v = sqrt(2*source%energy/deuteron)
         i_pol = field%r0*field%b0
         nu = collisionality/(q*field%r0) ! [1/m]
         call mono_coefficients(b, kappa, nu, 120, c, st)
         call require(st == MONO_OK, 'drift kinetics')
         exact = (i_pol*deuteron*v/qe)**2*v*c%d11
+        ! classical diffusion of a centre when the pitch changes: the velocity in
+        ! one direction spreads as <dv^2> = 2/3 nu v^2 dt, the centre by dv/Omega
+        classical = nu*v/3*(deuteron*v/qe)**2*gradient_over_field(source)
+        exact = exact + classical
         ! deflection on heavy ions Z^2 n e^4 L/(4 pi eps0^2 m^2 v^3), Z = 100, so
         ! that the electrons do nothing
         plasma%mass = [1e6_dp*deuteron]; plasma%charge = [100.0_dp]; plasma%share = [1.0_dp]
@@ -777,15 +742,89 @@ contains
             (qe**4*plasma%coulomb_log), source%energy)
         plasma%bg => bg
         particle%mass = deuteron
-        control%markers = markers; control%places = .true.
-        control%step_length = 8; control%dt_factor = 0.05_dp
         ! until the pitch is forgotten and, with many collisions, the density has
         ! spread along the field line
-        time = [1, 3]*(4 + 6*collisionality**2)/(nu*v)
+        time = [1, 2]*(4 + 12*collisionality**2)/(nu*v)
+        call spread_of_flux(source, plasma, particle, time, markers, mean, error)
+        print '(a,f7.3,a,f6.2,4(a,f8.4))', 'nu q R/v', collisionality, '  q', q, &
+            '  classical', classical/exact, '  D over drift kinetics', mean/exact, ' +-', &
+            error/exact
+        call require(abs(mean/exact - 1) < 3*error/exact, 'radial diffusion')
+    end subroutine mono
+
+    !> Fully ionised carbon, a trace in thermal deuterium of the temperature t
+    !> [eV], with drag, diffusion in energy and pitch and classical diffusion:
+    !> its radial diffusion against the kinetic equation with the linearised
+    !> collision operator.
+    subroutine impurity(t, markers)
+        real(dp), intent(in) :: t
+        integer, intent(in) :: markers
+        integer, parameter :: nt = 33
+        real(dp), parameter :: z = 6, dalton = 1.66053906892e-27_dp, carbon = 12*dalton, &
+            density = 1e20_dp, logarithm = 15, eps0 = 8.8541878128e-12_dp
+        type(mc_point_source_t) :: source
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(edge_bg3d_t), target :: bg
+        type(impurity_surface_t) :: kinetic
+        type(moment_collisions_t) :: pair
+        real(dp) :: b(nt), kappa, way, q, nu, c, exact, speed, mean, error, classical
+        integer :: st
+        call tokamak()
+        call flux_surface(0.5_dp, source, b, kappa, way, q)
+        classical = gradient_over_field(source)/(field%r0*field%b0)**2
+        ! |B| in tesla and the toroidal flux as radius, the full operator needs a
+        ! surface with toroidal angles
+        call impurity_surface(spread(b, 2, 3), 1, 1/(kappa*field%r0*field%b0), 0.0_dp, kappa, &
+            1.0_dp, classical, 60, kinetic, st)
+        call require(st == IMPURITY_OK, 'surface')
+        call impurity_pair(deuteron/dalton, carbon/dalton, pair, st)
+        call require(st == IMPURITY_OK, 'collisions')
+        ! the electrons, which the kinetic equation leaves out, rub a slow ion as
+        ! much as sqrt(m_e/m_D) times the deuterium
+        call impurity_coefficients(kinetic, pair, 1.0_dp, density*(1 + sqrt(electron/deuteron)), &
+            t, 0.0_dp, 0.0_dp, 0.0_dp, z, 1e-8_dp*density, exact, speed, st, logarithm)
+        call require(st == IMPURITY_OK, 'drift kinetics')
+        exact = exact*(kappa*field%r0*field%b0)**2 ! of the poloidal flux
+        call uniform_plasma(bg, density, t*qe)
+        plasma%bg => bg
+        space%bg => bg
+        plasma%mass = [deuteron]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        plasma%coulomb_log = logarithm
+        source%energy = 0; source%charge = z; source%rate = 1
+        particle%mass = carbon
+        ! drag of a slow heavy ion
+        nu = 4*sqrt(2*pi*deuteron)*density*z**2*qe**4*logarithm/ &
+            (3*(4*pi*eps0)**2*carbon*(t*qe)**1.5_dp)
+        c = nu/(kappa*field%r0*field%b0/field%r0*sqrt(2*t*qe/carbon))
+        call spread_of_flux(source, plasma, particle, [1, 2]*(4 + 12*c**2)/nu, markers, mean, &
+            error)
+        print '(a,f7.3,3(a,f8.4))', 'nu q R/v', c, '  D of carbon over drift kinetics', &
+            mean/exact, ' +-', error/exact
+        call require(abs(mean/exact - 1) < 3*error/exact, 'radial diffusion')
+    end subroutine impurity
+
+    !> Diffusion coefficient of the flux and its error from the variance
+    !> between two times.
+    subroutine spread_of_flux(source, plasma, particle, time, markers, mean, error)
+        type(mc_point_source_t), intent(in) :: source
+        type(mc_plasma_t), intent(in) :: plasma
+        type(mc_particle_t), intent(in) :: particle
+        real(dp), intent(in) :: time(2)
+        integer, intent(in) :: markers
+        real(dp), intent(out) :: mean, error
+        integer, parameter :: batches = 20
+        type(mc_control_t) :: control
+        type(mc_result_t) :: early, late
+        real(dp) :: d(batches)
+        integer :: k, m
+        control%markers = markers; control%places = .true.
+        control%step_length = 8; control%dt_factor = 0.05_dp
         control%t_max = time(1)
         call mc_run(space, plasma, particle, source, control, early)
         control%t_max = time(2)
         call mc_run(space, plasma, particle, source, control, late)
+        call require(abs(late%ends(1, MC_TIME) - 1) < 1e-10_dp, 'no losses')
         d = 0
         do m = 1, markers
             k = mod(m, batches) + 1
@@ -795,10 +834,7 @@ contains
         d = d*batches/markers/(2*(time(2) - time(1)))
         mean = sum(d)/batches
         error = sqrt(sum((d - mean)**2)/(batches*(batches - 1)))
-        print '(a,f7.3,a,f6.2,3(a,f8.4))', 'nu q R/v', collisionality, '  q', q, &
-            '  D over drift kinetics', mean/exact, ' +-', error/exact
-        call require(abs(mean/exact - 1) < 3*error/exact, 'radial diffusion')
-    end subroutine mono
+    end subroutine spread_of_flux
 
     !> Plasma of one density and temperature at rest in the box of the wall.
     subroutine uniform_plasma(bg, n, t)
@@ -820,7 +856,7 @@ contains
     !> the length of a poloidal turn and the safety factor.
     subroutine flux_surface(p, source, b, kappa, way, q)
         real(dp), intent(in) :: p
-        type(surface_t), intent(inout) :: source
+        type(mc_point_source_t), intent(inout) :: source
         real(dp), intent(out) :: b(:), kappa, way, q
         real(dp), parameter :: h = 2e-3_dp
         real(dp), allocatable :: x(:, :), bl(:), bm(:)
@@ -860,6 +896,7 @@ contains
             b(k) = bm(i) + (f - bl(i))/(bl(i + 1) - bl(i))*(bm(i + 1) - bm(i))
         end do
         source%x = x(:, :n)
+        if (allocated(source%cdf)) deallocate (source%cdf)
         allocate (source%cdf(n))
         f = 0
         do k = 1, n
@@ -868,6 +905,19 @@ contains
         end do
         source%cdf = source%cdf/f
     end subroutine flux_surface
+
+    !> Mean of |grad psi|^2/B^2 on the surface. grad psi = R B_poloidal.
+    real(dp) function gradient_over_field(source) result(mean)
+        type(mc_point_source_t), intent(in) :: source
+        real(dp) :: d(3), bmod
+        integer :: k
+        mean = 0
+        do k = 1, size(source%cdf)
+            call direction(source%x(:, k), d, bmod)
+            mean = mean + (source%cdf(k) - merge(source%cdf(max(k - 1, 1)), 0.0_dp, k > 1))* &
+                source%x(1, k)**2*(d(1)**2 + d(3)**2)
+        end do
+    end function gradient_over_field
 
     subroutine direction(x, d, bmod)
         real(dp), intent(in) :: x(3)

@@ -40,7 +40,7 @@
 &rung name = 'drift_kinetics_hp', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics with adaptive elements', milca = 'dk_hp' /
 &rung name = 'drift_kinetics_moments', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics with moments of the collisions, impurities', milca = 'dk_moment, impurity_transport', gap = 'rotation, measured neoclassical flux' /
 &rung name = 'monoenergetic', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics at one energy', milca = 'dk_mono' /
-&rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'stellarators, thermal ions with a potential' /
+&rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'fluid transport at high collisionality, islands' /
 &rung name = 'wells', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'trapped particles in the wells of a field line', confidence = 'neoclassical perpendicular transport', milca = 'wells_ripple, wells_kinetic' /
 &rung name = 'fitted_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'fitted bootstrap current and conductivity', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'bootstrap_current' /
 &rung name = 'closed_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'collisional laws of the profile solver', milca = 'profile_transport' /
@@ -177,7 +177,9 @@
     parameter = '\nu_*', range_lo = 1e-6, range_hi = 1e3, term = 'next order in the collision frequency', neglected = 1e-5, error = 0, 1e-6, deviation = 5.4e-6, shared = 'none',
     test = 'dk_mono_banana', 'dk_mono_plateau', 'dk_mono_pfirsch_schlueter', 'dk_mono_collisionless' /
 &pair name = 'mono_orbits', first = 'orbit_monte_carlo', second = 'monoenergetic', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion',
-    parameter = '\nu q R/v', range_lo = 0.02, range_hi = 2, error = 0.016, 1e-6, deviation = 0.003, shared = 'none', test = 'plasma_mc_banana', 'plasma_mc_plateau', 'plasma_mc_collisional' /
+    parameter = '\nu q R/v', range_lo = 0.02, range_hi = 2, error = 0.008, 1e-6, deviation = 0.006, cause = 'statistical error of the markers', shared = 'none', test = 'plasma_mc_banana', 'plasma_mc_plateau', 'plasma_mc_collisional' /
+&pair name = 'impurity_orbits', first = 'orbit_monte_carlo', second = 'drift_kinetics_moments', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion of a trace of carbon in deuterium',
+    parameter = '\nu q R/v', range_lo = 0.04, range_hi = 0.64, error = 0.012, 1e-3, deviation = 0.005, cause = 'statistical error of the markers', shared = 'Coulomb logarithm, friction on electrons added to the second', test = 'plasma_mc_carbon', 'plasma_mc_hot_carbon' /
 &pair name = 'mono_symmetry', first = 'monoenergetic', second = 'drift_kinetics_2d', kind = 'equations', configuration = 'symmetric', quantity = 'coefficients of a quasi-helical field',
     parameter = '\nu_*', range_lo = 0.01, range_hi = 1, error = 0, 1e-10, deviation = 1.5e-14, shared = 'Legendre polynomials', test = 'dk_mono_quasisymmetric_3d', 'ntv_surface_monoenergetic' /
 &pair name = 'hp_mono', first = 'monoenergetic', second = 'drift_kinetics_hp', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion, bootstrap, conductivity',
