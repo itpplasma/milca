@@ -36,8 +36,11 @@ program edge_divertor_main
     use milca_edge_impurity_surface, only: imp_wall_t, WALL_DATA_SET
     use milca_edge_orbit, only: orbit_space_t
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
-        mc_result_t, mc_run, mc_volume_source, MC_OK, MC_TIME, TRI_COUNT, TRI_ENERGY, TRI_COS, &
-        TRI_YIELD, TRI_ELECTRON, TRI_ENERGY2, TRI_N
+        mc_result_t, mc_run, mc_volume_source, mc_wall_source_t, mc_wall_source, MC_OK, MC_CORE, &
+        MC_TIME, MC_LOST, TRI_COUNT, TRI_ENERGY, TRI_COS, TRI_YIELD, TRI_ELECTRON, TRI_DEPOSIT, TRI_ENERGY2
+    use milca_edge_atomic_data, only: ATOMIC_OK
+    use milca_edge_atomic_readers, only: atomic_read_adf11
+    use milca_edge_impurity_mc, only: RATES_DATA
     use milca_fusion_reactivity_leaves, only: dt_reactivity
     use milca_edge_wall_3d, only: wall3d_t, wall3d_result_t, wall3d_run, wall3d_flux, W3D_OK, &
         END_CORE, END_CONFINED, END_LOST
@@ -127,10 +130,22 @@ program edge_divertor_main
     logical :: gyration = .true.
     character(len=2) :: wall_element = 'W'
     real(dp) :: wall_mass_amu = 183.84_dp
+    ! A light impurity with impurity_share of the ions that reach the wall.
+    ! erosion_markers > 0: sputtered wall atoms are followed for
+    ! erosion_time_s with the rates of the ADF11 files (scd, acd)
+    character(len=2) :: impurity_element = ''
+    real(dp) :: impurity_mass_amu = 0, impurity_charge = 0, impurity_nuclear = 0, &
+        impurity_share = 0, wall_binding_ev = 8.68_dp, wall_density_m3 = 6.31e28_dp, &
+        d_perp_m2_s = 1, erosion_time_s = 1e-2_dp
+    integer :: erosion_markers = 0, wall_nuclear = 74
+    character(len=256) :: ionisation_file = '', recombination_file = ''
     namelist /loads/ core_x, core_density_m3, core_temperature_ev, tritium_fraction, &
         fusion_power_w, thermal_power_w, radiated_power_w, radiated_edge_share, edge_layer_m, &
         alpha_time_s, alpha_step_m, load_cells, load_markers, alpha_markers, core_turns, &
-        gyration, wall_element, wall_mass_amu
+        gyration, wall_element, wall_mass_amu, impurity_element, impurity_mass_amu, &
+        impurity_charge, impurity_nuclear, impurity_share, erosion_markers, wall_nuclear, &
+        wall_binding_ev, wall_density_m3, ionisation_file, recombination_file, d_perp_m2_s, &
+        erosion_time_s
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /background/ species, mass_kg, charge_number, density_m3, coulomb_log, &
         source_m3_s, q_sep_w_m2, lambda_n_m, lambda_q_m
@@ -588,23 +603,25 @@ contains
     ! Thermal particles, alpha particles, neutrons and radiation on the
     ! strips of the wall, all by milca_plasma_mc.
     subroutine loads_by_cause()
-        integer, parameter :: ncause = 5
+        integer, parameter :: ncause = 6
         character(len=9), parameter :: names(ncause) = [character(len=9) :: 'ion', 'electron', &
-            'alpha', 'neutron', 'radiation']
+            'alpha', 'neutron', 'radiation', 'impurity']
+        ! run and source of each cause
+        integer, parameter :: of(ncause) = [1, 1, 2, 3, 4, 5]
         real(dp), parameter :: mev = 1.602176634e-13_dp, alpha_energy = 3.52_dp*mev, &
             neutron_energy = 14.08_dp*mev, alpha_mass = 6.6446573450e-27_dp, &
             neutron_mass = 1.67492750056e-27_dp, amu = 1.66053906660e-27_dp
         type(edge_cells_t) :: cells
         type(orbit_space_t) :: space
         type(mc_plasma_t) :: plasma
-        type(mc_particle_t) :: ion, alpha, ray
+        type(mc_particle_t) :: ion, alpha, ray, light_ion
         type(mc_control_t) :: control
         type(mc_volume_source_t) :: births
-        type(mc_result_t) :: r(4)
+        type(mc_result_t) :: r(5)
         real(dp), allocatable :: fusion(:), light(:), thermal(:), tri(:, :, :), strip(:, :, :), &
             total(:, :)
-        real(dp) :: f(BG_NF), x(3), rate, slope, scale, layer(2), born(4)
-        integer :: nx, k, j, t, st, c
+        real(dp) :: f(BG_NF), x(3), rate, slope, scale, layer(2), born(5), share
+        integer :: nx, k, t, st, c
         nx = count(core_x >= 0)
         call bg3d_core(bg, field, core_x(:nx), core_density_m3(:nx), &
             core_temperature_ev(:nx)*collop_qe, core_turns, st)
@@ -680,35 +697,54 @@ contains
         space%bg => bg
         ion%mass = mass_kg
         ion%sheath_drop = b%phi_sheath
-        ion%wall = [(target_of(species(1:1), charge_number, mass_kg/amu), k=1, mesh%ntag)]
+        ! the yield knows the nucleus, here that of a hydrogen isotope
+        ion%wall = [(target_of(species(1:1), 1.0_dp, mass_kg/amu), k=1, mesh%ntag)]
         control%seed = seed + 3
         control%markers = markers; control%dt_factor = dt_factor
         control%step_length = step_length_m; control%t_max = t_max_s
         control%thermal_factor = 0; control%core_depth = delta_core_m
         call mc_volume_source(births, cells, thermal, 0.0_dp, charge_number)
         call mc_run(space, plasma, ion, births, control, r(1))
-        do k = 1, 4
+        r(5) = r(1)
+        r(5)%tri = 0
+        share = 0
+        if (impurity_share > 0) then
+            share = impurity_share
+            light_ion = ion
+            light_ion%mass = impurity_mass_amu*amu
+            light_ion%thermal_force = .true.
+            light_ion%wall = [(target_of(impurity_element, impurity_nuclear, impurity_mass_amu), &
+                k=1, mesh%ntag)]
+            births%charge = impurity_charge
+            control%seed = seed + 4
+            call mc_run(space, plasma, light_ion, births, control, r(5))
+        end if
+        do k = 1, size(r)
             if (r(k)%status /= MC_OK) error stop 'edge_divertor: loads'
         end do
+        call rescale(r(5), share)
         scale = 0
-        if (thermal_power_w > 0) scale = thermal_power_w/(sum(r(1)%tri(TRI_ENERGY, :)) + &
-            sum(r(1)%tri(TRI_ELECTRON, :)))
-        r(1)%tri(:TRI_ELECTRON, :) = r(1)%tri(:TRI_ELECTRON, :)*scale
-        r(1)%tri(TRI_ENERGY2, :) = r(1)%tri(TRI_ENERGY2, :)*scale**2
-        born(1) = thermal_power_w
+        do k = 1, 5, 4
+            scale = scale + sum(r(k)%tri(TRI_ENERGY, :)) + sum(r(k)%tri(TRI_ELECTRON, :))
+        end do
+        scale = thermal_power_w/max(scale, tiny(1.0_dp))
+        call rescale(r(1), scale)
+        call rescale(r(5), scale)
+        born([1, 5]) = thermal_power_w
 
         ! power, its square per marker, particles, cosine and sputtered atoms
         allocate (tri(5, ncause, mesh%ntri), strip(5, ncause, mesh%nstrip), &
             total(ncause, mesh%ntag))
         do c = 1, ncause
-            j = merge(c, c - 1, c == 1)
-            tri(1, c, :) = r(j)%tri(TRI_ENERGY, :)
-            tri(2, c, :) = r(j)%tri(TRI_ENERGY2, :)
-            tri(3, c, :) = r(j)%tri(TRI_COUNT, :)
-            tri(4, c, :) = abs(r(j)%tri(TRI_COS, :))
-            tri(5, c, :) = r(j)%tri(TRI_YIELD, :)
+            associate (q => r(of(c))%tri)
+                tri(1, c, :) = q(TRI_ENERGY, :)
+                tri(2, c, :) = q(TRI_ENERGY2, :)
+                tri(3, c, :) = q(TRI_COUNT, :)
+                tri(4, c, :) = abs(q(TRI_COS, :))
+                tri(5, c, :) = q(TRI_YIELD, :)
+            end associate
         end do
-        tri(1, 2, :) = r(1)%tri(TRI_ELECTRON, :)
+        tri(1, 2, :) = r(1)%tri(TRI_ELECTRON, :) + r(5)%tri(TRI_ELECTRON, :)
         tri(2:5, 2, :) = 0
         strip = 0
         total = 0
@@ -748,7 +784,7 @@ contains
                     k = maxloc(q, 1, mask=mesh%strip_tag == t)
                     if (k == 0) cycle
                     write (csv, '(a,",",a,5(",",g0))') trim(names(c)), trim(tag_names(t)), &
-                        total(c, t), total(c, t)/max(born(max(1, c - 1)), tiny(1.0_dp)), q(k), &
+                        total(c, t), total(c, t)/max(born(of(c)), tiny(1.0_dp)), q(k), &
                         sqrt(strip(2, c, k))/mesh%strip_area(k), &
                         sum(tri(5, c, :), mask=mesh%tag == t)
                 end associate
@@ -758,7 +794,101 @@ contains
         write (csv, '(a,5(",",g0))') 'alpha_confined,plasma', r(2)%ends(2, MC_TIME), &
             r(2)%ends(2, MC_TIME)/max(born(2), tiny(1.0_dp)), 0.0_dp, 0.0_dp, 0.0_dp
         close (csv)
+        if (erosion_markers > 0) call erosion(space, plasma, control, r([1, 2, 5]), &
+            [mass_kg/amu, 4.0026_dp, impurity_mass_amu])
     end subroutine loads_by_cause
+
+    subroutine rescale(r, factor)
+        type(mc_result_t), intent(inout) :: r
+        real(dp), intent(in) :: factor
+        r%tri(:TRI_DEPOSIT, :) = r%tri(:TRI_DEPOSIT, :)*factor
+        r%tri(TRI_DEPOSIT + 1:, :) = r%tri(TRI_DEPOSIT + 1:, :)*factor**2
+    end subroutine rescale
+
+    ! The atoms that the runs r sputtered, until they are back on the wall or
+    ! delta_core_m inside of the closed region.
+    subroutine erosion(space0, plasma, control0, r, m1)
+        type(orbit_space_t), intent(in) :: space0
+        type(mc_plasma_t), intent(in) :: plasma
+        type(mc_control_t), intent(in) :: control0
+        type(mc_result_t), intent(in) :: r(:)
+        real(dp), intent(in) :: m1(:)
+        real(dp), parameter :: amu = 1.66053906660e-27_dp, year = 3.15576e7_dp
+        type(orbit_space_t) :: space
+        type(mc_control_t) :: control
+        type(mc_particle_t) :: atom
+        type(mc_wall_source_t) :: source
+        type(mc_result_t) :: res
+        real(dp), allocatable :: strip(:, :)
+        real(dp) :: net
+        integer :: k, t, st(2)
+        space = space0
+        space%gyro = .true.
+        space%sheath_drop = b%phi_sheath
+        space%ion_mass = mass_kg
+        control = control0
+        control%markers = erosion_markers
+        control%seed = seed + 5
+        control%t_max = erosion_time_s
+        control%dt_factor = 0.05_dp
+        ! 1 cm per step at the thermal speed of the sputtered atoms
+        control%step_length = 0.2_dp
+        atom%mass = wall_mass_amu*amu
+        atom%nuclear = wall_nuclear
+        atom%thermal_force = .true.
+        atom%d_perp = d_perp_m2_s
+        atom%wall = [(target_of(wall_element, real(wall_nuclear, dp), wall_mass_amu), &
+            k=1, mesh%ntag)]
+        atom%wall%self = .true.
+        atom%rates%kind = RATES_DATA
+        allocate (atom%rates%ionisation_data(0:wall_nuclear - 1), &
+            atom%rates%recombination_data(1:wall_nuclear))
+        do k = 1, wall_nuclear
+            call atomic_read_adf11(ionisation_file, k, atom%rates%ionisation_data(k - 1), st(1))
+            call atomic_read_adf11(recombination_file, k, atom%rates%recombination_data(k), st(2))
+            if (any(st /= ATOMIC_OK)) error stop 'edge_divertor: ADF11 file'
+        end do
+        call mc_wall_source(source, r, m1, wall_mass_amu, wall_binding_ev)
+        call mc_run(space, plasma, atom, source, control, res)
+        if (res%status /= MC_OK) error stop 'edge_divertor: erosion'
+        allocate (strip(3, mesh%nstrip), source=0.0_dp)
+        do t = 1, mesh%ntri
+            if (mesh%strip(t) == 0) cycle
+            strip(:, mesh%strip(t)) = strip(:, mesh%strip(t)) + [sum([(r(k)%tri(TRI_YIELD, t), &
+                k=1, size(r))]), res%tri(TRI_YIELD, t), res%tri(TRI_DEPOSIT, t)]
+        end do
+        open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_erosion.csv', &
+            status='replace', action='write')
+        write (csv, '(a)') 'surface,s_lo_m,s_hi_m,r_m,z_m,phi_rad,area_m2,gross_m2_s,self_m2_s,'// &
+            'deposited_m2_s,net_m2_s,net_mm_per_year'
+        do k = 1, mesh%nstrip
+            associate (a => mesh%strip_area(k))
+                net = (strip(1, k) + strip(2, k) - strip(3, k))/a
+                write (csv, '(a,11(",",g0))') trim(tag_names(mesh%strip_tag(k))), mesh%s_lo(k), &
+                    mesh%s_hi(k), mesh%strip_rz(:, k), mesh%strip_phi(k), a, strip(:, k)/a, net, &
+                    net/wall_density_m3*1e3_dp*year
+            end associate
+        end do
+        close (csv)
+        open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_erosion_summary.csv', &
+            status='replace', action='write')
+        write (csv, '(a)') 'quantity,atoms_s,share_of_the_sputtered_atoms'
+        net = max(res%launched + res%sputtered, tiny(1.0_dp))
+        write (csv, '(a,2(",",g0))') 'sputtered_by_plasma', res%launched, res%launched/net
+        write (csv, '(a,2(",",g0))') 'sputtered_by_wall_ions', res%sputtered, res%sputtered/net
+        write (csv, '(a,2(",",g0))') 'roulette', res%roulette, res%roulette/net
+        write (csv, '(a,2(",",g0))') 'deposited', sum(res%tri(TRI_DEPOSIT, :)), &
+            sum(res%tri(TRI_DEPOSIT, :))/net
+        write (csv, '(a,2(",",g0))') 'returned_before_leaving_the_wall', res%prompt, res%prompt/net
+        write (csv, '(a,2(",",g0))') 'crossed_the_boundary', res%penetrated, res%penetrated/net
+        write (csv, '(a,2(",",g0))') 'reached_the_core', res%ends(1, MC_CORE), &
+            res%ends(1, MC_CORE)/net
+        write (csv, '(a,2(",",g0))') 'error_reached_the_core', sqrt(res%ends(3, MC_CORE)), &
+            sqrt(res%ends(3, MC_CORE))/net
+        write (csv, '(a,2(",",g0))') 'end_of_time', res%ends(1, MC_TIME), res%ends(1, MC_TIME)/net
+        write (csv, '(a,2(",",g0))') 'lost', res%ends(1, MC_LOST), res%ends(1, MC_LOST)/net
+        close (csv)
+    end subroutine erosion
 
     ! Physical sputtering of the wall by an ion, absorbed on impact.
     function target_of(symbol, z, m) result(w)

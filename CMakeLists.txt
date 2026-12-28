@@ -3252,6 +3252,7 @@ set_tests_properties(edge_divertor_sn_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
 add_test(NAME edge_divertor_loads_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_loads.sh
     $<TARGET_FILE:edge_divertor> ${CMAKE_SOURCE_DIR}/test/edge_divertor_loads.nml
+    ${CMAKE_SOURCE_DIR}/test/data/edge_impurity_rates
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_loads_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")

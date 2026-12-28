@@ -60,4 +60,18 @@
   load_markers = 40000
   alpha_markers = 100
   alpha_time_s = 2e-4
+  impurity_element = 'O'
+  impurity_mass_amu = 15.999
+  impurity_nuclear = 8
+  impurity_charge = 6
+  impurity_share = 0.02
+  wall_element = 'C'
+  wall_mass_amu = 12.011
+  wall_nuclear = 6
+  wall_binding_ev = 7.42
+  wall_density_m3 = 1.1e29
+  erosion_markers = 200
+  erosion_time_s = 1e-3
+  ionisation_file = 'DATA/scd96_c.dat'
+  recombination_file = 'DATA/acd96_c.dat'
 /
