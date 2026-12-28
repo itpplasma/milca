@@ -14,7 +14,8 @@ module milca_impurity_transport
     use milca_profile_geometry, only: profile_geometry_t, interpolate
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         composition
-    use milca_profile_turbulence, only: turbulent_line_t, turbulent_species
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_species, &
+        turbulent_quench, turbulent_surface
     use milca_gk_line, only: gk_species_t
     use milca_gk_turbulent_flux, only: gk_turbulent_flux
     implicit none
@@ -251,18 +252,21 @@ contains
         integer, intent(out) :: status
         real(dp), parameter :: trace = 1.0e-10_dp !! density over n_e
         type(gk_species_t) :: s(4)
-        real(dp) :: x(3), flux(2, 3, 4), scale
+        real(dp) :: x(3), flux(2, 3, 4), scale, beta
         integer :: count
         x = (state%u([3, 2, 1], face - 1) - state%u([3, 2, 1], face))*g%n/g%edge
-        call turbulent_species(line%minor, model, input, state, face, x, s(:3), count)
+        call turbulent_species(line, model, input, state, face, x, s(:3), count)
         count = count + 1
-        s(count) = gk_species_t(charge, trace, s(1)%temperature, mass/model%mass, 0.0_dp, x(2))
+        s(count) = gk_species_t(charge, trace, s(1)%temperature, mass/model%mass, 0.0_dp, x(2), &
+            sheared=s(1)%sheared)
+        call turbulent_surface(line, g, model, input, state, face, x, beta)
         call gk_turbulent_flux(line%line, line%dl, line%turns, s(:count), flux(:, :, :count), &
-            status, line%tracks)
+            status, line%tracks, beta=beta)
         status = merge(IMPURITY_OK, IMPURITY_SINGULAR, status == 0)
         ! V' c_s (rho_s/a)^2/a [m^3/s] as in milca_profile_transport
         scale = line%unit*g%radius(face)*sqrt(model%mass*dalton/elementary)*model%line_stiffness &
-            *((exp(state%u(1, face - 1)) + exp(state%u(1, face)))/2)**1.5_dp
+            *((exp(state%u(1, face - 1)) + exp(state%u(1, face)))/2)**1.5_dp &
+            *turbulent_quench(line, model, state, face)
         diffusion = scale*flux(1, 2, count)/trace/g%area(face)
         speed = scale*(flux(1, 1, count) + flux(1, 3, count)*x(2))/trace &
             /(g%area(face)*g%slope(face))

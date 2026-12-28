@@ -14,7 +14,8 @@ program measured_impurities
         impurity_confinement, impurity_density, IMPURITY_OK
     use milca_profile_geometry, only: profile_geometry_t, geometry_chart, interpolate
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t
-    use milca_profile_turbulence, only: turbulent_line_t, turbulent_lines, turbulent_species
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_lines, turbulent_species, &
+        turbulent_surface
     implicit none
     character(512) :: mode, path
     integer :: io, status
@@ -78,7 +79,7 @@ contains
         character(200) :: reason, wout
         real(dp), dimension(size(faces), 3) :: d, v
         real(dp) :: rho(size(faces)), none(n), dt(n), vt(n), time, power, heat, x(3), &
-            y(2, 3, 2), density(0:n)
+            y(2, 3, 2), density(0:n), beta
         type(gk_species_t) :: s(3)
         integer :: k, j, count
         call get_command_argument(3, wout)
@@ -97,9 +98,10 @@ contains
         print '(a)', 'rho, heat of the modes [MW], impurity, D [m^2/s], V [m/s]'
         do k = 1, size(faces)
             x = (state%u([3, 2, 1], faces(k) - 1) - state%u([3, 2, 1], faces(k)))*n
-            call turbulent_species(line(k)%minor, model, input, state, faces(k), x, s, count)
+            call turbulent_species(line(k), model, input, state, faces(k), x, s, count)
+            call turbulent_surface(line(k), g, model, input, state, faces(k), x, beta)
             call gk_turbulent_flux(line(k)%line, line(k)%dl, line(k)%turns, s(:2), y, status, &
-                line(k)%tracks)
+                line(k)%tracks, beta=beta)
             if (status /= 0) error stop 'modes'
             ! n T_e V' c_s (rho_s/a)^2/a as in milca_profile_transport
             heat = sum([(sum(y(2, :, j)*[1.0_dp, s(j)%fprim, s(j)%tprim]), j=1, 2)])

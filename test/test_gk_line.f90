@@ -4,7 +4,8 @@
 !!     pitch operator is symmetric and conserves particles;
 !! (b) trapped particles in uniform phi without drift follow H = (omega + omega_T) phi/omega, and
 !!     infinitely frequent collisions leave none of H;
-!! (c) M'(omega) against differences, with collisions;
+!! (c) M'(omega) against differences, with collisions and sheared flow. Response to sheared flow in a
+!!     uniform field against the integral over the straight orbits;
 !! (d) Cyclone case with Boltzmann electrons against gk_tube_eigen, another discretisation in
 !!     (v_par, mu) and z;
 !! (e) kinetic electrons against GX,
@@ -12,6 +13,8 @@
 !!     https://bitbucket.org/gyrokinetics/gx (MIT licence), growth of |phi|^2 from t = 34 to 40,
 !!     and equal particle fluxes of ions and electrons;
 !! (f) all roots in a region: the leading one and those that further columns and nodes give.
+!! (g) kinetic ballooning mode with magnetic fluctuations at beta = 0.015 against GX,
+!!     benchmarks/linear/KBM/kbm_miller_correct.out.nc, mean over the second half of the run.
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -20,6 +23,7 @@ program test_gk_line
     use milca_gk_line
     implicit none
     real(dp), parameter :: ky(3) = [0.3_dp, 0.4_dp, 0.5_dp], gamma(3) = [0.231_dp, 0.264_dp, 0.254_dp]
+    complex(dp), parameter :: ballooning(3) = [(1.0759_dp, 0.3137_dp), (1.3378_dp, 0.2433_dp), (1.5989_dp, 0.1693_dp)]
     type(gk_eik_t) :: e, x
     type(gk_line_t) :: t
     type(gk_species_t) :: s(2), one(1)
@@ -63,13 +67,15 @@ program test_gk_line
     ! (c)
     t%wave2 = e%gds2/e%bmag**2; t%curvature = e%cvdrift/2; t%gradb = e%gbdrift/2
     call gk_line_setup(t, 12, 6, 6)
-    one%nu = 0.05_dp
+    one%nu = 0.05_dp; one%sheared = 1.7_dp
     along = [(cmplx(cos(0.3_dp*k), sin(0.7_dp*k), dp), k=1, n)]
     call gk_line_matrix(t, one, 0.4_dp, w, m, along, slope)
     call gk_line_matrix(t, one, 0.4_dp, w + 1e-4_dp, plus)
     call gk_line_matrix(t, one, 0.4_dp, w - 1e-4_dp, minus)
     call check('derivative in omega', maxval(abs(matmul(plus - minus, along)/2e-4_dp - slope)) &
         /maxval(abs(slope)), 1e-5_dp)
+
+    call straight_orbits()
 
     ! (d)
     call gk_line_setup(t, 24, 12, 16)
@@ -110,8 +116,63 @@ program test_gk_line
     call check('leading root of the region', abs(few(1) - w)/abs(w), 1e-7_dp)
     call check('the same by more nodes', abs(many(1) - w)/abs(w), 1e-7_dp)
     if (count < 2) error stop 'only one root'
+
+    ! (g)
+    t%beta = 0.015_dp
+    call gk_line_setup(t, 16, 8, 12)
+    deallocate (phi)
+    allocate (phi(2*n))
+    do k = 1, 3
+        phi = 0
+        w = ballooning(k)*1.1_dp
+        call gk_line_root(t, s, ky(k), 1e-8_dp, w, phi, st)
+        if (st /= 0) error stop 'ballooning mode'
+        print '(f5.2, 2(a, 2f9.5))', ky(k), '  omega, gamma', w, '  GX', ballooning(k)
+        call check('ballooning mode of GX', abs(w - ballooning(k))/abs(ballooning(k)), 0.012_dp)
+        call gk_line_flux(t, s(1), ky(k), w, phi, ions)
+        call gk_line_flux(t, s(2), ky(k), w, phi, electrons)
+        call check('ambipolar', abs(sum((ions(1, :) - electrons(1, :))*drive)) &
+            /sum(abs(ions(1, :)*drive)), 1e-7_dp)
+    end do
     if (.not. ok) error stop 'FAIL'
 contains
+    subroutine straight_orbits()
+        !! H = i k_y m v g_p/T int phi(l') exp(i omega |l - l'|/|v|) dl'/v from the side the particle
+        !! comes from, over a Maxwellian of v by the midpoint rule
+        type(gk_line_t) :: line
+        type(gk_species_t) :: flow(1)
+        integer, parameter :: points = 121, speeds = 4000
+        real(dp), parameter :: thermal = sqrt(0.7_dp/3), dv = 6*thermal/speeds, step = 0.1_dp
+        complex(dp) :: with(points, points), without(points, points), field(points), exact, kernel
+        real(dp) :: v(speeds), maxwellian(speeds), worst
+        integer :: i, j
+        line%dl = step
+        allocate (line%bmag(points), source=1 + 1e-9_dp)
+        line%bmag(points/2 + 1) = 1
+        allocate (line%wave2(points), line%curvature(points), line%gradb(points), source=0.0_dp)
+        call gk_line_setup(line, 0, 24, 16)
+        flow(1) = gk_species_t(charge=2.0_dp, temperature=0.7_dp, density=0.3_dp, mass=3.0_dp)
+        call gk_line_matrix(line, flow, 0.4_dp, w, without)
+        flow%sheared = 1.7_dp
+        call gk_line_matrix(line, flow, 0.4_dp, w, with)
+        field = [(exp(-((i - 50)*step/1.2_dp)**2), i=1, points)]
+        v = [((j - 0.5_dp)*dv, j=1, speeds)]
+        maxwellian = exp(-v**2/(2*thermal**2))/(sqrt(2*acos(-1.0_dp))*thermal)*dv
+        with(:, 1) = matmul(with - without, field)
+        worst = 0
+        do i = 1, points
+            exact = 0
+            do j = 1, points
+                kernel = sum(maxwellian*exp((0, 1)*w*abs(i - j)*step/v))
+                exact = exact + sign(1.0_dp, real(i - j, dp))*merge(0, 1, i == j)*kernel*field(j)*step
+            end do
+            exact = -flow(1)%charge*flow(1)%density*(0, 1)*0.4_dp*3/0.7_dp*1.7_dp*exact
+            without(i, 1) = exact
+        end do
+        worst = maxval(abs(with(:, 1) - without(:, 1)))/maxval(abs(without(:, 1)))
+        call check('sheared flow on straight orbits', worst, 0.01_dp)
+    end subroutine straight_orbits
+
     function reference(k) result(om)
         !! Root of the flux tube on 32 points per turn, 32 v_par and 16 mu nodes
         real(dp), intent(in) :: k

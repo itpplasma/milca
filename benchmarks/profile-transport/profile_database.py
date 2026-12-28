@@ -92,9 +92,11 @@ def compare(data, program, changes):
         zero = np.zeros(len(rho))
         heat = {side: sum(d(name + side, rho, zero) for name in ("QNBI", "QICRH", "QFUS"))
                 - d(f"DW{side}R", rho, zero) for side in "EI"}
+        # Measured rotation, used by the linear modes only
+        rotation = next((d(name, rho) for name in ("VROT", "VROTM", "VROTXP") if name in d.signals), zero)
         np.savetxt(work / "table.txt", np.column_stack([
             rho, slope, d("GRHO2", rho), d("RMINOR", rho), q, d("NE", rho),
-            heat["E"] + d("QOHM", rho, zero), heat["I"], d("QRAD", rho, zero), zero]), fmt="%.8e")
+            heat["E"] + d("QOHM", rho, zero), heat["I"], d("QRAD", rho, zero), zero, rotation]), fmt="%.8e")
         measured = {name: lambda r, name=name: d(name if name in d.signals else "TE", r)
                     for name in ratios}
         edge = {name: float(measured[name](np.array([EDGE]))[0]) for name in ratios}

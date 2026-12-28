@@ -1,6 +1,8 @@
 !> Local tokamak equilibrium and collisions of kinetic electrons (docs/gyrokinetics.md).
 !! (a) circular Cyclone case against the geometry file of GX, whose reference field is I/R0 and
 !!     whose y is therefore B_unit R0/I larger;
+!!     A torus of large aspect ratio against grad x.grad y = -(s theta - alpha sin theta) with
+!!     alpha = -2 mu_0 q^2 R p'/B^2, and the drifts against the pressure gradient between them;
 !! (b) pitch operator between trapped and passing particles: symmetric, conserves particles;
 !! (c) leading modes against CGYRO at k_y rho = 0.3846, nu = 0.1, r = 0.5, R = 3, q = 2, s = 1, D,
 !!     kinetic electrons: base case, density gradient 3, shift -0.125 and elongation 1.5, cases
@@ -20,7 +22,7 @@ program test_gk_miller
     type(gk_miller_t) :: m(4)
     type(gk_line_t) :: t
     type(gk_species_t) :: s(2)
-    real(dp), allocatable :: line(:, :), scaled(:, :)
+    real(dp), allocatable :: line(:, :), scaled(:, :), twist(:)
     complex(dp) :: w(4), top(4)
     complex(dp), allocatable :: phi(:, :)
     character(512) :: path
@@ -43,6 +45,17 @@ program test_gk_miller
     call compare('grad x.grad y', -line(4, :)*unit**2, e%gds21/e%shat)
     call compare('curvature drift', line(5, :), e%cvdrift/2)
     call compare('radial drift', -line(7, :), e%cvdrift0/2/e%shat)
+    ! Aspect ratio 1000 and pressure of alpha = 0.6
+    call gk_miller_line(gk_miller_t(r=0.5_dp, major=500.0_dp, q=1.4_dp, shear=0.8_dp, &
+        pressure=0.6_dp/(2*1.4_dp**2*500)), 3.0_dp, n, dl, line, unit)
+    twist = [((k - (n + 1)/2.0_dp)*dl/(1.4_dp*500), k=1, n)]
+    twist = 0.8_dp*twist - 0.6_dp*sin(twist)
+    call check('shear and pressure', 1 + maxval(abs(abs(line(4, :)) - abs(twist)))/maxval(abs(twist)), &
+        1.0_dp, 5e-3_dp)
+    call check('|grad y|^2', 1 + maxval(abs(line(3, :) - 1 - twist**2))/maxval(twist**2), 1.0_dp, &
+        1e-2_dp)
+    call check('drifts', 1 + maxval(abs((line(5, :) - line(6, :))*line(1, :)**2 &
+        /(0.6_dp/(2*1.4_dp**2*500)) - 1)), 1.0_dp, 1e-2_dp)
     deallocate (line)
 
     n = 75

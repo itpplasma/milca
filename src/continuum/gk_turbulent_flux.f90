@@ -31,29 +31,31 @@ module milca_gk_turbulent_flux
     end type gk_tracks_t
 contains
     subroutine gk_turbulent_flux(line, dl, turns, species, flux, status, tracks, spectrum, &
-            constant)
+            constant, beta)
         !! line and dl of field_line or gk_miller_line over the given number of poloidal turns,
         !! with the same number of points on each. flux(:, i, s): particles and heat of species s
         !! by the drives omega Z/T, f and t of gk_line_flux, so that f and t act as they do on a
         !! trace species. tracks: modes of a near state, followed instead of a new search at the k_x
         !! that carried the heat and its neighbours, unless tracks%search asks for both.
-        !! spectrum: heat of all species at every k_y per unit ln k_y. constant: C of (1)
+        !! spectrum: heat of all species at every k_y per unit ln k_y. constant: C of (1).
+        !! beta of gk_line_t: magnetic fluctuations take part, and tracks hold both fields
         real(dp), intent(in) :: line(:, :), dl, turns
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(out) :: flux(:, :, :)
         integer, intent(out) :: status
         type(gk_tracks_t), intent(inout), optional :: tracks
         real(dp), intent(out), optional :: spectrum(binormal)
-        real(dp), intent(in), optional :: constant
+        real(dp), intent(in), optional :: constant, beta
         integer, parameter :: columns = 14, nodes = 40, passes = radial + binormal
         real(dp), parameter :: tolerance = 1e-6_dp, faster = 1.001_dp
         real(dp) :: part(2, 3, size(species)), best(2, 3, size(species), binormal), top(binormal)
-        real(dp) :: ky, heat, factor, ion, step, amplitude
-        complex(dp) :: w(columns), phi(size(line, 2), columns)
-        complex(dp) :: omega(radial, binormal), mode(size(line, 2), radial, binormal)
+        real(dp) :: ky, heat, factor, ion, step, amplitude, pressure, reach
+        integer :: n
+        complex(dp) :: w(columns), omega(radial, binormal)
+        complex(dp), allocatable :: phi(:, :), mode(:, :, :), form(:, :, :), shape_before(:, :, :)
         type(gk_line_t) :: t
-        complex(dp) :: near(radial, binormal), form(size(line, 2), radial, binormal)
-        complex(dp) :: before(radial, binormal), shape_before(size(line, 2), radial, binormal)
+        complex(dp) :: near(radial, binormal)
+        complex(dp) :: before(radial, binormal)
         integer :: job, i, j, a, b, s, st, count, failed, carrier(binormal), centre(binormal), pass
         logical :: follow, known, contour, fresh(radial, binormal)
         !> A search starts at drives stronger by these factors, where the modes grow well above the
@@ -64,9 +66,15 @@ contains
         ion = sqrt(species(1)%temperature*species(1)%mass)/abs(species(1)%charge)
         amplitude = saturation
         if (present(constant)) amplitude = constant
+        pressure = 0
+        if (present(beta)) pressure = beta
+        n = size(line, 2)*merge(2, 1, pressure > 0)
+        allocate (phi(n, columns), mode(n, radial, binormal), form(n, radial, binormal), &
+            shape_before(n, radial, binormal))
         follow = .false.; known = .false.
         if (present(tracks)) then
-            if (allocated(tracks%omega)) known = any(tracks%carrier > 0)
+            if (allocated(tracks%omega)) &
+                known = any(tracks%carrier > 0) .and. size(tracks%phi, 1) == n
             follow = known .and. .not. tracks%search
         end if
         omega = 0; mode = 0; carrier = 0; centre = 0
@@ -83,6 +91,9 @@ contains
             near = tracks%omega; form = tracks%phi
             fresh = aimag(near) > 0
         end if
+        ! Ballooning modes turn at the diamagnetic frequency of the ions
+        reach = 0
+        if (pressure > 0) reach = species(1)%fprim + species(1)%tprim
         do stage = merge(size(stronger), 1, follow), size(stronger)
             driven = species
             driven%fprim = stronger(stage)*species%fprim
@@ -97,7 +108,8 @@ contains
             do pass = 1, passes
                 !$omp parallel do schedule(dynamic) default(none) reduction(+:failed) &
                 !$omp shared(line, dl, turns, driven, ion, follow, contour, omega, mode, centre, &
-                !$omp near, form, fresh, pass) private(ky, w, phi, t, i, j, a, b, s, st, count)
+                !$omp near, form, fresh, pass, pressure, reach) &
+                !$omp private(ky, w, phi, t, i, j, a, b, s, st, count)
                 do job = 0, radial*binormal - 1
                     i = mod(job, radial) + 1
                     j = job/radial + 1
@@ -123,7 +135,8 @@ contains
                         end do
                     else
                         associate (rate => sqrt(driven(1)%temperature/driven(1)%mass), &
-                                frequency => 0.3_dp + 2*k_binormal(j)*driven(1)%temperature)
+                                frequency => 0.3_dp + max(2.0_dp, reach) &
+                                *k_binormal(j)*driven(1)%temperature)
                             call gk_line_modes(t, driven, ky, cmplx(0, 0.51_dp*rate, dp), &
                                 [frequency, 0.5_dp*rate], nodes, tolerance, w, phi, count, st)
                         end associate
@@ -148,6 +161,7 @@ contains
         end do
         !$omp parallel do schedule(dynamic) default(none) &
         !$omp shared(line, dl, turns, species, amplitude, ion, omega, mode, best, top, carrier) &
+        !$omp shared(pressure) &
         !$omp private(part, ky, heat, factor, t, i, j, s)
         do job = 0, radial*binormal - 1
             i = mod(job, radial) + 1
@@ -155,8 +169,8 @@ contains
             if (aimag(omega(i, j)) <= 0) cycle
             ky = k_binormal(j)/ion
             call setup(i, t)
-            factor = amplitude*(aimag(omega(i, j))/ky)**2*turns*sum(abs(mode(:, i, j))**2/t%bmag) &
-                /sum(1/t%bmag)/maxval(abs(mode(:, i, j)))**2
+            factor = amplitude*(aimag(omega(i, j))/ky)**2*turns &
+                *sum(abs(mode(:t%nz, i, j))**2/t%bmag)/sum(1/t%bmag)/maxval(abs(mode(:t%nz, i, j)))**2
             heat = 0
             do s = 1, size(species)
                 part(:, :, s) = 0
@@ -209,7 +223,8 @@ contains
             shifted = line
             shifted(3, :) = line(3, :) + 2*k_radial(i)*line(4, :) + k_radial(i)**2*line(2, :)
             shifted(5:6, :) = line(5:6, :) + k_radial(i)*line(7:8, :)
-            t%dl = dl; t%bmag = shifted(1, :); t%wave2 = shifted(3, :)/shifted(1, :)**2
+            t%dl = dl; t%beta = pressure; t%bmag = shifted(1, :)
+            t%wave2 = shifted(3, :)/shifted(1, :)**2
             t%curvature = shifted(5, :); t%gradb = shifted(6, :)
             call gk_line_setup(t, 14, 6, 10, max(1, nint(turns)))
         end subroutine setup

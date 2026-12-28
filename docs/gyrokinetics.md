@@ -320,8 +320,9 @@ eigenvalue is `0.216532 + 0.125235 i`, equal to the initial-value result in
 all six digits, in 3 min on 28 cores of an M3 Ultra.
 
 **Local tokamak equilibrium.** [gk_miller.f90](../src/continuum/gk_miller.f90) gives the field line of a flux surface with elongation, triangularity and
-shift, `R = R0(r) + r cos(theta + asin(delta) sin theta)`, `Z = kappa r sin theta`, without pressure gradient in the equilibrium. The shear of the field line
-follows from the Grad-Shafranov equation on the surface. Test `gk_miller`: all fields of the circular Cyclone case agree with GX to 5e-5.
+shift, `R = R0(r) + r cos(theta + asin(delta) sin theta)`, `Z = kappa r sin theta`, and a pressure gradient. The shear of the field line
+follows from the Grad-Shafranov equation on the surface. Test `gk_miller`: all fields of the circular Cyclone case agree with GX to 5e-5. At an aspect ratio of 1000
+`grad x.grad y` is `s theta - alpha sin theta`, `alpha = -2 mu_0 q^2 R p'/B^2`, to 4e-4.
 [itg_lines.f90](../src/mhd/itg_lines.f90) gives the same fields for any nested equilibrium.
 
 **Integral equation on the line.** [gk_line.f90](../src/continuum/gk_line.f90) gives growth rates, mode structures and quasilinear fluxes of any
@@ -329,15 +330,19 @@ number of kinetic species, electrons and trace impurities included. Species `s` 
 Its nonadiabatic response `H` at energy `E`, over `T_s`, and pitch `lambda = v_perp^2/(v^2 B)` obeys
 
 ```
-v_par dH/dl + i (omega_d - omega) H = -i (omega Z/T + omega_T) J0 phi + C <H>,        (I1)
+v_par dH/dl + i (omega_d - omega) H = -i (omega Z/T + omega_T) J0 (phi - v_par A) + C <H>,   (I1)
 omega_d = k_y (T/Z) E [2 c xi^2 + g (1 - xi^2)],   xi^2 = 1 - lambda B,               (I2)
-omega_T = -k_y [f + t (E - 3/2)],   f = -a dln n/dx,   t = -a dln T/dx,               (I3)
-sum_s Z n (Z/T phi - int J0 H F_M d^3v) = 0.                                          (I4)
+omega_T = -k_y [f + t (E - 3/2) + (m v_par/T) (B_ref/B) g_p],                          (I3)
+          f = -a dln n/dx,   t = -a dln T/dx,   g_p = -a R dOmega/dx,
+sum_s Z n (Z/T phi - int J0 H F_M d^3v) = 0,
+(2/beta) k_perp^2 A - sum_s Z n int v_par J0 H F_M d^3v = 0,   beta = 2 mu_0 n_e T_ref/B_ref^2.   (I4)
 ```
 
 `c` and `g` are the curvature and grad-B drifts per `k_y`, `C` scatters averages `<H>` in pitch. The line is cut into parts of about one turn. An average
-covers one pitch cell on one part, for trapped particles in both directions, for passing ones in one. Dropped: magnetic fluctuations (`beta -> 0`), energy
-scattering, momentum conservation of collisions.
+covers one pitch cell on one part, for trapped particles in both directions, for passing ones in one. `Omega` is the angular velocity of a toroidal rotation, and
+`v_par` and `g_p` are in units of the reference speed. `A = e v_ref A_par/T_ref` is the fluctuation of the field direction, without `beta` it is zero. Dropped: the
+fluctuation of `|B|`, energy scattering, momentum conservation of collisions, Coriolis and centrifugal force of the rotation. Without the fluctuation of `|B|` the
+grad-B drift is replaced by the curvature drift, which contains the pressure gradient that the fluctuation would cancel.
 
 - `E` and `lambda` are constant along an orbit, so (I1) has no mirror force and is solved by an integrating factor. With `u = |v_par|` and
   `a = i (omega_d - omega) dl/u` over a step, `J0 phi` linear in time,
@@ -348,6 +353,8 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 
 - A passing particle enters the line with `H = 0`. A trapped one returns after a round with `H = R + P H`, so `H = R/(1 - P)`. This holds in every well of
   `B`, with wells that merge as `lambda` falls.
+- A step along the orbit covers `dl` in the time of the step, so its source of `A` is `-v_par A` with `v_par = dl/time`. With the speed of the cell at the point
+  instead, points near the ends of a well give entries of (I4) that are too large by up to 1e5.
 - A cell of `lambda` holds the exact share of the Maxwellian, the difference of `xi` between its edges, also at the turning points.
 - (I4) becomes `M(omega) phi = 0`, a matrix of the size of the line. Two-sided inverse iteration with the exact `M'` finds a root in 4 to 7 steps.
   A contour integral gives start values for all roots in a region.
@@ -362,7 +369,10 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | `M'` with collisions | differences | 3e-7 |
 | Cyclone case, Boltzmann electrons, `k_y rho = 0.3` | `gk_tube_eigen` in (`v_par`, `mu`) | 0.3 % (gamma), 0.2 % (omega) |
 | kinetic electrons, `k_y rho` = 0.3, 0.4, 0.5 | GX | 0.5, 1.4, 1.3 % (gamma) |
-| particle flux of ions and electrons | equal by (I4) | 3e-16 |
+| `M'` with sheared flow `g_p` | differences | as without |
+| straight field line, `g_p` alone | integral over the Maxwellian | 1.9e-3 |
+| particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
+| kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 0.5, 0.7, 1.0 % (complex `omega`) |
 
 Cyclone case of GX with `m_i/m_e = 3704`, 3 turns, 16 + 8 pitch cells, 12 energies:
 
@@ -402,7 +412,7 @@ Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/ma
   `l` is the length of the mode in poloidal turns.
 - `C = 26.5` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
-- 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2. Zonal flows and magnetic fluctuations are left out.
+- 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore starts at gradients 1.5 times as large and follows the modes down in three steps, also between
   neighbouring wave numbers. In a weakly driven tokamak case the contour alone gives 0.18 instead of 0.30 of the ion heat flux in these units. Three other paths
   give 0.30 as well. It changes the runs of the table by at most 18 % and the medians by at most 6 %.
