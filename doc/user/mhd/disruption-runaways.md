@@ -40,7 +40,7 @@ relative change of each input.
 
 - The runaway current is an upper limit for a given start value and confinement time, because waves are missing.
 - `thermal_quench_time` decides the runaway current and is rarely measured. The kinetic equation takes about a minute.
-- In four discharges of ASDEX Upgrade the computed quench time is 0.6 to 1.4 of the measured one, for wall time constants of 10 to 3 ms. The program prints this range.
+- In four discharges of ASDEX Upgrade the computed quench time is 0.6 to 1.6 of the measured one, for wall time constants of 10 to 3 ms. The program prints this range.
 - Stellarators need a net plasma current, for example the bootstrap current of quasi-axisymmetric ones. Otherwise nothing quenches and the program
   stops. The [example](https://github.com/itpplasma/milca/blob/main/examples/disruption/stellarator.nml) reads the result of
   `nested_equilibrium --config examples/stability/precise_qa.nml`.

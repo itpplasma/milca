@@ -152,8 +152,8 @@ quench times differ by 2 % at fixed temperature and by up to 23 % with (4), wher
 
 | Quantity | Discharges | MILCA over measurement | Grade |
 |---|---|---|---|
-| quench time, argon, ASDEX Upgrade [11], wall time 3 to 10 ms | 4 | 0.62 to 1.39 | C |
-| quench time, argon, JET [12], from 100 eV | 2 | 0.5 to 1.5, 1.0 and 1.5 at 1 m^2/s | C |
+| quench time, argon, ASDEX Upgrade [11], wall time 3 to 10 ms | 4 | 0.61 to 1.55, median 0.81 at 5 ms | C |
+| quench time, argon, JET [12], from 100 eV | 2 | 1.0 and 1.5 at 1 m^2/s, 0.5 to 1.5 up to 100 m^2/s | C |
 | runaway current, JET, without losses | 2 | 1.1 and more than 6 | D |
 | runaway current, ASDEX Upgrade, hot tail | 4 | 0 to 2.7 for thermal quenches of 30 to 200 us | D |
 | onset field in the flat top over $E_c$, TEXTOR, FTU, DIII-D [13] | 7 | measured/MILCA median 11.1, 7.2 to 11.6 | contradicts (3) |
@@ -201,13 +201,14 @@ JET from 100 eV, the temperature to which stochastic field lines cool a plasma b
 
 | Time constant of the wall | 33108 | 34183 | 35649 | 35650 |
 |---|---|---|---|---|
-| ideal | 0.62 | 0.68 | 0.55 | 0.61 |
-| 10 ms | 0.74 | 0.71 | 0.62 | 0.67 |
-| 3 ms | 1.39 | 1.21 | 0.99 | 1.10 |
+| ideal | 0.61 | 0.68 | 0.55 | 0.61 |
+| 10 ms | 0.71 | 0.71 | 0.61 | 0.67 |
+| 5 ms | 0.91 | 0.86 | 0.68 | 0.75 |
+| 3 ms | 1.55 | 1.21 | 0.99 | 1.10 |
 
   The wall has a few milliseconds [22], as long as the quench, so that the poloidal flux outside of it takes part. An ideal wall was the main error of the model. The rule of the
   measurement gives 1.4 to 1.6 times the time from 80 to 20 % over 0.6. Half the argon raises the time by 1.2, twice the argon lowers it by 1.3, and 30 % in $L_Z$ change it by 10 %.
-- The ITER case below has 0.55 ms per m^2 of cross-section, the lower edge of the tokamak database [15] is 1.67 ms/m^2.
+- The ITER case below has 0.6 ms per m^2 of cross-section, the lower edge of the tokamak database [15] is 1.67 ms/m^2.
 - No published stellarator quench with runaway electrons was found.
 
 ## Results
@@ -221,7 +222,7 @@ ITER, 1e20 m^-3 each of hydrogen (half tritium) and neon, 5.3 T, Compton photons
 | runaway current [MA] | 8.8 | 0.004 | 0.3 | 0.8 |
 | loop voltage [kV] | 4.8 | 0.2 | 0.6 | 0.6 |
 
-The errors of the laws are 30 % in $L_Z$, 10 % in $\sigma$, 20 % in $\Gamma$, 10 % in $E_\mathrm{eff}$ and 40 % in the Dreicer rate. The computed quench times of ASDEX Upgrade are 0.6 to 1.4
+The errors of the laws are 30 % in $L_Z$, 10 % in $\sigma$, 20 % in $\Gamma$, 10 % in $E_\mathrm{eff}$ and 40 % in the Dreicer rate. The computed quench times of ASDEX Upgrade are 0.6 to 1.6
 of the measured ones, which the program prints with its result.
 
 Heat loss with $\chi_\perp$ up to 10 m^2/s or $\delta B/B$ up to 0.01 changes both by less than 0.1 %, since the radiation at 5 eV is far larger, and the Dreicer mechanism adds nothing.
