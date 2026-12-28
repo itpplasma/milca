@@ -517,6 +517,7 @@ inner target follows the measured order:
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity takes energy but no particles and momentum from the plasma. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
 - Atoms are a fluid. Behind a mean free path longer than the plasma is wide \(\ell\) sets their flux. At walls that keep every atom the fluid ionises 0.76 of the share of kinetic atoms. Molecules are missing.
+- In the plasma of TCV the mean free path of the atoms is up to 100 cells long. The iteration of plasma and atoms then settles by about 4 % per step, to changes of \(2\cdot10^{-4}\) after 106 steps at 50 % recycling. Load and temperature of the targets with atoms are not compared with the measurement yet.
 
 ## Sources
 

@@ -73,13 +73,16 @@ contains
     !> Derivatives for the next step after a change of ln n by change. Where the atoms fly over many
     !> cells the limit switches with the sign of the gradient, and Newton converges from nearby
     !> only. With a held limit the steps converge from any guess, but linearly. The derivative of
-    !> the limit comes in as far as the changes fall.
-    subroutine atoms_approach(self, change)
+    !> the limit comes in as far as the changes fall. In a fixed plasma half the missing part
+    !> doubles a step, so growth up to a larger factor is no divergence there.
+    subroutine atoms_approach(self, change, growth)
         class(atoms_t), intent(inout) :: self
-        real(dp), intent(in) :: change
+        real(dp), intent(in) :: change, growth
         real(dp) :: left
-        left = (1 - self%tangent)*merge(0.5_dp, 2.0_dp, change < self%change)
-        if (left < 1e-3_dp) left = merge(0.0_dp, 0.1_dp, change < self%change)
+        logical :: well
+        well = change < growth*self%change
+        left = (1 - self%tangent)*merge(0.5_dp, 4.0_dp, well)
+        if (left < 1e-3_dp) left = merge(0.0_dp, 0.1_dp, well)
         self%tangent = merge(0.0_dp, 1 - min(left, 1.0_dp), change > 0.1_dp)
         self%change = change
     end subroutine atoms_approach
@@ -377,7 +380,7 @@ contains
             call sparse_free(solver)
             y(na, :) = y(na, :) + log(max(1 + d, 0.1_dp))
             if (it > 2) now%limit = gas%limit
-            if (it > 3) call now%approach(maxval(abs(d)))
+            if (it > 3) call now%approach(maxval(abs(d)), 2.5_dp)
             ok = it > 4 .and. maxval(abs(d)) < 1e-9_dp
             if (ok) return
         end do
