@@ -98,6 +98,8 @@ program test_heat_3d
         call charge_states()
     case ('closure')
         call closure()
+    case ('impurity_radius')
+        call impurity_radius()
     case ('ripple')
         call ripple()
     case ('coupled')
@@ -148,8 +150,9 @@ contains
     end subroutine linear_model
 
     ! Limiter tokamak in keV and 1e19 m^-3 with all terms.
-    subroutine limiter(m, model, state, field, wall, finer)
+    subroutine limiter(m, model, state, field, wall, finer, open)
         integer, intent(in), optional :: finer
+        logical, intent(in), optional :: open
         type(fa_mesh_t), intent(out) :: m
         type(heat_model_t), intent(out) :: model
         type(heat_state_t), intent(out) :: state
@@ -167,6 +170,7 @@ contains
         grid%r = spread([(1.2_dp + 0.9_dp*(i - 0.5_dp)/(24*k), i=1, 24*k)], 2, 1)
         grid%z = spread([(-0.5_dp + (i - 0.5_dp)/(26*k), i=1, 26*k)], 2, 1)
         grid%planes = 12; grid%order = 2 + 2*k
+        if (present(open)) allocate (grid%open(24*k, 26*k, 1), source=open)
         call fa_build(m, field, wall, grid, st)
         call require(st == FA_OK, 'limiter mesh')
         call heat_coulomb(model, 15.0_dp)
@@ -559,7 +563,8 @@ contains
                 y(:, i) = [(plasma((m%x(2, i) - pi)*r0, j), j=1, 4)]
                 y(4, i) = y(4, i)*sign(1.0_dp, m%b(2, i))
             end do
-            imp%length = 1e9_dp; imp%d = spread(1.0_dp, 1, m%n); imp%source = rate*m%vol
+            imp%length = spread(1e9_dp, 1, m%n); imp%d = spread(1.0_dp, 1, m%n)
+            imp%source = rate*m%vol
             ! Every ion loses its second electron at once.
             imp%ionisation = spread([1e-8_dp], 2, m%n); imp%recombination = 0*imp%ionisation
             call charge_states_solve(m, imp, y, n, wall, ok)
@@ -938,6 +943,43 @@ contains
 
     ! Trapped particles of a stellarator with a given conduction on nested surfaces, the
     ! coefficients of the core in turn with T, against the solver of the profiles.
+    !> Impurity from a source at the axis of circular surfaces, which are treated as open lines:
+    !> the fall of its density over the radius, dn/d ln r = -S/(4 pi^2 R_0 D), shows what the
+    !> conduction along the field adds to D. Positive weights of 2 x 2 nodes added 290 D and 71 D.
+    subroutine impurity_radius()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        type(impurity_t) :: imp
+        real(dp), allocatable :: y(:, :), n(:, :), lost(:, :), r(:)
+        real(dp) :: slope(2), exact, x, z
+        logical, allocatable :: ring(:)
+        logical :: ok
+        integer :: c
+        do c = 1, 2
+            call limiter(m, model, state, field, wall, c, open=.true.)
+            r = hypot(m%x(1, :) - field%r0, m%x(3, :))
+            allocate (y(4, m%n), n(1, m%n), lost(1, m%nlegs))
+            y = spread([log(1000.0_dp), log(1000.0_dp), log(1e19_dp), 0.0_dp], 2, m%n)
+            imp%length = spread(10.0_dp, 1, m%n); imp%d = spread(1.0_dp, 1, m%n)
+            imp%source = m%vol*exp(-(r/0.05_dp)**2)
+            imp%source = imp%source/sum(imp%source)
+            allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
+            call charge_states_solve(m, imp, y, n, lost, ok)
+            call require(ok, 'impurity in a torus')
+            ring = r > 0.15_dp .and. r < 0.35_dp
+            x = sum(log(r), mask=ring)/count(ring); z = sum(n(1, :), mask=ring)/count(ring)
+            slope(c) = sum((log(r) - x)*(n(1, :) - z), mask=ring)/ &
+                sum((log(r) - x)**2, mask=ring)
+            deallocate (y, n, lost, imp%ionisation, imp%recombination)
+        end do
+        exact = -1/(4*pi**2*field%r0)
+        print '(a, 2f8.4)', 'diffusivity over the given one', exact/slope
+        call require(abs(exact/slope(2) - 1) < 0.02_dp, 'no diffusion across the field from d_k')
+    end subroutine impurity_radius
+
     subroutine ripple()
         use milca_core_closure, only: ripple_t, ripple_conduction
         use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
