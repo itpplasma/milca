@@ -7,7 +7,7 @@ program test_island_width
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, banana_width
     use milca_island_width, only: saturated_islands, saturated_island_t, island_drive_t, &
-        ISLAND_OK
+        ISLAND_OK, ISLAND_IDEAL_UNSTABLE
     use ideal_flux_charts, only: cylinder_t, twisted_t
     implicit none
     ! Internal procedures are passed as arguments and need no trampoline with static host variables
@@ -48,6 +48,8 @@ program test_island_width
     call published()
     call bootstrap_driven()
     call pressure_gradient()
+    call interchange()
+    call shell_at_edge()
     call lost_share()
     print '(a)', 'PASS island width'
 contains
@@ -85,20 +87,53 @@ contains
         if (island%width > 3e-3_dp) error stop 'island without drive'
     end subroutine bootstrap_driven
 
-    !> Suydam's drive of the pressure gradient, D = -2 p' q^2/(r Bz^2 q'^2)
+    !> Suydam's drive of the pressure gradient
     subroutine pressure_gradient()
         real(dp) :: drive
         island = single(cylinder_t(a=1.0_dp, r0=r0, profile=7, slope=0.05_dp), 0.02_dp, [2], [-1], &
             1, [4, 1])
-        associate (r => island%rho)
-            drive = 2*0.05_dp/(9 - 0.05_dp*(1 - r**2) + 1/(1 + r**2)**2) &
-                /(2*r/(1 + r**2) + (-2*r/(1 + r**2)**3 + 0.05_dp*r) &
-                /(9 - 0.05_dp*(1 - r**2) + 1/(1 + r**2)**2))**2
-        end associate
+        drive = suydam(island%rho, 0.05_dp)
         print '(a,2f9.5)', 'pressure gradient, D ', island%curvature, drive
         ! alpha_s - H = 1 - D + ...
         if (abs(island%curvature*(1 - drive)/drive - 1) > 1e-2_dp) error stop 'pressure gradient'
     end subroutine pressure_gradient
+
+    !> D = -2 p' q^2/(r Bz^2 q'^2) for p' = -slope r
+    pure real(dp) function suydam(r, slope)
+        real(dp), intent(in) :: r, slope
+        suydam = 2*slope/(9 - slope*(1 - r**2) + 1/(1 + r**2)**2) &
+            /(2*r/(1 + r**2) + (-2*r/(1 + r**2)**3 + slope*r) &
+            /(9 - slope*(1 - r**2) + 1/(1 + r**2)**2))**2
+    end function suydam
+
+    !> Suydam's limit D < 1/4 exceeded: no widths, but the resonance with D_I = D - 1/4
+    subroutine interchange()
+        real(dp), parameter :: slope = 2.0_dp
+        type(saturated_island_t), allocatable :: all(:)
+        real(dp) :: expected
+        integer :: status
+        call saturated_islands(cylinder_t(a=1.0_dp, r0=r0, profile=7, slope=slope), 1, [2], [-1], &
+            [4, 1], 8, 1.0_dp, 0.02_dp, all, status)
+        if (status /= ISLAND_IDEAL_UNSTABLE) error stop 'interchange modes not found'
+        if (size(all) /= 1) error stop 'unstable resonance not named'
+        expected = suydam(all(1)%rho, slope) - 0.25_dp
+        print '(a,2f9.5)', 'interchange, D_I ', all(1)%interchange, expected
+        if (abs(all(1)%interchange/expected - 1) > 1e-8_dp) error stop 'interchange'
+    end subroutine interchange
+
+    !> Shell wider than the distance to the edge: overlapping without a width, and no failure
+    subroutine shell_at_edge()
+        type(saturated_island_t), allocatable :: all(:)
+        integer :: status
+        status = -1
+        ! Resonance at 0.9
+        call saturated_islands(cylinder_t(a=1.0_dp, r0=2.76_dp, profile=7, slope=0.0_dp), 1, [2], &
+            [-1], [4, 1], 8, 1.0_dp, 0.4_dp, all, status)
+        print '(a,i3,2f8.4)', 'shell at the edge: status, rho, width ', status, all(1)%rho, &
+            all(1)%width
+        if (status /= ISLAND_OK) error stop 'status of overlapping islands'
+        if (.not. all(1)%overlapping .or. all(1)%width > 0) error stop 'shell at the edge'
+    end subroutine shell_at_edge
 
     !> A share of the lost bootstrap current acts like a smaller current, separately for the width
     !! and its range

@@ -597,10 +597,10 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
 target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
     src/edge/field_aligned_mesh.f90)
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
-    src/edge/heat_3d.f90)
+    src/edge/heat_3d.f90 src/edge/transport_profiles.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum)
-foreach(check conservation derivative two_point order pollution island)
+foreach(check conservation derivative two_point order pollution island radius boxes loads)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
         ENVIRONMENT "OMP_NUM_THREADS=4")
@@ -3273,6 +3273,13 @@ set_tests_properties(edge_impurity_app_runaway PROPERTIES FIXTURES_REQUIRED edge
     PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1"
     PASS_REGULAR_EXPRESSION "edge_impurity: no steady state")
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
+add_executable(edge_transport app/edge_transport.f90)
+target_link_libraries(edge_transport PRIVATE milca_continuum milca_io)
+add_test(NAME edge_transport_sn_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_transport.sh
+    $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_transport_sn_app PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(edge_divertor app/edge_divertor.f90)
 target_link_libraries(edge_divertor PRIVATE milca_continuum milca_quantum milca_io)
 add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
@@ -3769,7 +3776,7 @@ target_sources(milca_equilibrium PRIVATE src/equilibrium/coils_3d.f90
     src/equilibrium/coil_jet_field.f90)
 target_sources(milca_equilibrium PRIVATE src/equilibrium/makegrid_circuits.f90
     src/equilibrium/coil_fourier.f90 src/equilibrium/edge_coil_field.f90
-    src/equilibrium/edge_gs_field.f90)
+    src/equilibrium/edge_gs_field.f90 src/equilibrium/edge_case.f90)
 target_link_libraries(milca_equilibrium PUBLIC milca_libneo_coils)
 target_sources(milca_mhd PRIVATE src/mhd/vacuum_surfaces.f90)
 add_executable(test_coils_3d test/test_coils_3d.f90)

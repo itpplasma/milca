@@ -5,12 +5,14 @@ module heat_3d_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_field, only: edge_field_t, FIELD_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), big = 1e60_dp
     type, extends(edge_field_t) :: circular_field_t
         real(dp) :: r0 = 3, f = 3, q0 = 1.5_dp, q2 = 1, eps = 0
         logical :: straight = .false.
+        !> Ripple of short wavelength outside this minor radius, as next to a coil.
+        real(dp) :: coil = huge(1.0_dp)
     contains
         procedure :: eval => circular_eval
     end type
@@ -27,6 +29,9 @@ contains
         u = self%f/(self%r0*(self%q0 + self%q2*(d*d + x(3)**2)))
         v = u*x(3) - self%eps*2*(x(3)*cos(phi) + d*sin(phi))
         u = u*d + self%eps*2*(d*cos(phi) - x(3)*sin(phi))
+        if (hypot(d, x(3)) > self%coil) then
+            u = u + 40*sin(300*d); v = v + 40*cos(300*x(3))
+        end if
         if (self%straight) then
             u = 0; v = 0
         end if
@@ -47,7 +52,7 @@ contains
         call mesh_add_revolution(wall, 1, reshape([(field%r0 + a*cos(2*pi*i/128), &
             a*sin(2*pi*i/128), i=0, 128)], [2, 129]), 0.0_dp, 2*pi, 180)
         call mesh_finalize(wall, 64)
-        grid%r = [(field%r0 + a*(2*(i - 0.5_dp)/cells - 1), i=1, cells)]
+        grid%r = spread([(field%r0 + a*(2*(i - 0.5_dp)/cells - 1), i=1, cells)], 2, 1)
         grid%z = grid%r - field%r0
         grid%planes = planes; grid%order = order
         call fa_build(m, field, wall, grid, st)
@@ -58,6 +63,8 @@ end module heat_3d_case
 program test_heat_3d
     use heat_3d_case
     use milca_heat_3d
+    use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
+        wall_load
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_species, only: qe => elementary_charge_si
     implicit none
@@ -66,6 +73,10 @@ program test_heat_3d
     select case (check)
     case ('conservation')
         call conservation()
+    case ('loads')
+        call loads()
+    case ('boxes')
+        call boxes()
     case ('derivative')
         call derivative()
     case ('two_point')
@@ -76,6 +87,8 @@ program test_heat_3d
         call pollution()
     case ('island')
         call island()
+    case ('radius')
+        call radius()
     case default
         error stop 'unknown check'
     end select
@@ -102,12 +115,12 @@ contains
     end subroutine linear_model
 
     ! Limiter tokamak in keV and 1e19 m^-3 with all terms.
-    subroutine limiter(m, model, state)
+    subroutine limiter(m, model, state, field, wall)
         type(fa_mesh_t), intent(out) :: m
         type(heat_model_t), intent(out) :: model
         type(heat_state_t), intent(out) :: state
-        type(circular_field_t) :: field
-        type(edge_mesh_t) :: wall
+        type(circular_field_t), intent(out) :: field
+        type(edge_mesh_t), intent(out) :: wall
         type(fa_grid_t) :: grid
         integer :: i, st
         field%r0 = 1.65_dp; field%f = 4; field%q2 = 8; field%q0 = 1.2_dp
@@ -115,8 +128,8 @@ contains
         call mesh_add_revolution(wall, 1, reshape([1.2_dp, -0.5_dp, 2.1_dp, -0.5_dp, 2.1_dp, &
             0.5_dp, 1.2_dp, 0.5_dp, 1.2_dp, -0.5_dp], [2, 5]), 0.0_dp, 2*pi, 90)
         call mesh_finalize(wall, 32)
-        grid%r = [(1.2_dp + 0.9_dp*(i - 0.5_dp)/24, i=1, 24)]
-        grid%z = [(-0.5_dp + (i - 0.5_dp)/26, i=1, 26)]
+        grid%r = spread([(1.2_dp + 0.9_dp*(i - 0.5_dp)/24, i=1, 24)], 2, 1)
+        grid%z = spread([(-0.5_dp + (i - 0.5_dp)/26, i=1, 26)], 2, 1)
         grid%planes = 12; grid%order = 4
         call fa_build(m, field, wall, grid, st)
         call require(st == FA_OK, 'limiter mesh')
@@ -136,12 +149,14 @@ contains
     ! Every watt that enters leaves through the targets or the side wall. The
     ! volume and the cross sections are those of the torus.
     subroutine conservation()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
         type(fa_mesh_t) :: m
         type(heat_model_t) :: model
         type(heat_state_t) :: state
         real(dp) :: total
         integer :: st, l
-        call limiter(m, model, state)
+        call limiter(m, model, state, field, wall)
         call require(abs(sum(m%vol)/(2*pi*1.65_dp*0.9_dp) - 1) < 1e-12_dp, 'volume')
         do l = 1, m%nlegs
             if (m%tri(l) > 0) cycle
@@ -160,8 +175,137 @@ contains
             - state%side(1)) < 1e-9_dp*total, 'electron balance')
     end subroutine conservation
 
+    ! Circular surfaces that touch the wall at r = 0.45 m: rho = r/0.45, the conductance
+    ! between two radii is 2 pi^2 R0 (r2^2 - r1^2)/(rho2 - rho1)^2/0.45^2, and the full and
+    ! the reduced balance give the temperature of a cylinder.
+    subroutine radius()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m, r
+        type(heat_model_t) :: model, one
+        type(heat_state_t) :: state, line
+        type(fa_label_t) :: label
+        integer, parameter :: n = 16
+        real(dp) :: knots(n), f(n), exact(n - 1), minor, worst, drop(2)
+        integer :: i, st, s
+        logical :: ok
+        call limiter(m, model, state, field, wall)
+        model%ln_n = log(5e19_dp); model%chi = 1; model%decay = 0; model%heat = model%heat/10
+        call label_build(label, m, field, wall, 1.0_dp, 1e7_dp, 3e4_dp, 0.05_dp, 200.0_dp, ok)
+        call require(ok, 'radius')
+        worst = 0
+        do i = 1, m%n
+            minor = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            ! The node nearest to the axis has rho = 0 wherever it lies in its cell.
+            if (minor > 0.08_dp .and. minor < 0.4_dp) worst = max(worst, &
+                abs(label%rho(i) - minor/0.45_dp))
+        end do
+        print '(a, 2f8.4)', 'largest error of rho, V_a/exact', worst, &
+            label%volume/(2*pi**2*field%r0*0.45_dp**2)
+        call require(worst < 0.03_dp, 'rho')
+        knots = [(1.2_dp*(i - 1)/(n - 1), i=1, n)]
+        call radial_mesh(r, m, label, knots)
+        exact = 2*pi**2*field%r0*(knots(2:)**2 - knots(:n - 1)**2)/(knots(2) - knots(1))**2
+        print '(a, 15f7.3)', 'conductance/exact', 2*r%c(1, 1::2)/exact
+        call require(maxval(abs(2*r%c(1, 5:23:2)/exact(3:12) - 1)) < 0.05_dp, 'conductance')
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'solution')
+        one = model
+        deallocate (one%ln_n, one%chi, one%heat)
+        allocate (one%ln_n(n), source=log(5e19_dp))
+        allocate (one%chi(2, n), source=1.0_dp)
+        allocate (one%heat(2, n)); allocate (line%y(2, n), source=log(100.0_dp))
+        do s = 1, 2
+            call shell_mean(label%rho, m%vol, model%heat(s, :)/m%vol, knots, f)
+            one%heat(s, :) = f*r%vol
+        end do
+        call require(abs(sum(one%heat)/sum(model%heat) - 1) < 1e-12_dp, 'heat')
+        call heat_solve(r, one, line, st)
+        call require(st == HEAT_OK, 'reduced solution')
+        ! Te + Ti between the axis and r = 0.36 m: S/(n chi) sigma^2/4 Ein(r^2/sigma^2) for
+        ! the source S exp(-r^2/sigma^2) in a cylinder, Ein(3.24) = 1.7627.
+        call shell_mean(label%rho, m%vol, sum(exp(state%y), 1), knots, f)
+        drop = [f(1) - f(11), sum(exp(line%y(:, 1)) - exp(line%y(:, 11)))]/ &
+            (3e5_dp/(5e19_dp*qe)*0.01_dp*1.7627_dp)
+        print '(a, 2f8.4)', 'temperature drop/exact, full and reduced', drop
+        call require(maxval(abs(drop - 1)) < 0.05_dp, 'temperature drop')
+    end subroutine radius
+
+    ! The loads add up to the power of the legs and lie at the height where the legs end, up
+    ! to a fraction of a cell of 0.038 m.
+    subroutine loads()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        real(dp), allocatable :: load(:, :)
+        real(dp) :: ends(3), centre(3), total
+        integer :: l, t, st
+        call limiter(m, model, state, field, wall)
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'solution')
+        allocate (load(2, wall%ntri))
+        ! One direction only, because the ends of the two directions mirror each other.
+        do l = 1, m%nlegs
+            if (m%dir(l) < 0) state%wall(:, l) = 0
+        end do
+        call wall_load(m, state%wall, field, wall, 5, load)
+        total = sum(state%wall)
+        ends = 0; centre = 0
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            ends = ends + sum(state%wall(:, l))/total*[m%xend(1, l)*[cos(m%xend(2, l)), &
+                sin(m%xend(2, l))], m%xend(3, l)]
+        end do
+        do t = 1, wall%ntri
+            centre = centre + sum(load(:, t))/total*sum(wall%v(:, :, t), 2)/3
+        end do
+        print '(a, es10.2, 6f8.4)', 'load', sum(load)/total - 1, ends, centre
+        call require(abs(sum(load)/total - 1) < 1e-12_dp, 'power of the loads')
+        call require(abs(ends(3) - centre(3)) < 0.01_dp, 'place of the loads')
+    end subroutine loads
+
+    ! A box per plane around the closed lines, and lines that a coarse step throws from the
+    ! ripple of a coil into the plasma. Both leave the radius unchanged.
+    subroutine boxes()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(fa_grid_t) :: grid
+        type(fa_label_t) :: label
+        real(dp) :: worst, minor
+        integer :: i, st
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = 4; field%q2 = 8; field%q0 = 1.2_dp
+        field%periods = 3; field%coil = 0.6_dp
+        call mesh_add_revolution(wall, 1, reshape([1.2_dp, -0.7_dp, 2.4_dp, -0.7_dp, 2.4_dp, &
+            0.7_dp, 1.2_dp, 0.7_dp, 1.2_dp, -0.7_dp], [2, 5]), 0.0_dp, 2*pi, 90)
+        call mesh_finalize(wall, 32)
+        grid%planes = 9; grid%shortest = 3
+        call fa_boxes(grid, field, wall, [1.2_dp, -0.7_dp], [2.4_dp, 0.7_dp], [24, 24], &
+            [1.65_dp, 0.0_dp], 100.0_dp, 0.1_dp)
+        print '(a, 4f8.3)', 'box', minval(grid%r), maxval(grid%r), minval(grid%z), maxval(grid%z)
+        call require(size(grid%r, 2) == 3 .and. abs(maxval(grid%z) - 0.55_dp) < 0.06_dp &
+            .and. abs(maxval(grid%r) - 2.2_dp) < 0.06_dp, 'box')
+        call fa_build(m, field, wall, grid, st)
+        call require(st == FA_OK, 'mesh of boxes')
+        call label_build(label, m, field, wall, 1.0_dp, 1e7_dp, 3e4_dp, 0.05_dp, 100.0_dp, ok)
+        call require(ok, 'radius in boxes')
+        worst = 0
+        do i = 1, m%n
+            minor = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            if (minor > 0.08_dp .and. minor < 0.4_dp) worst = max(worst, &
+                abs(label%rho(i) - minor/0.45_dp))
+        end do
+        print '(a, f8.4)', 'largest error of rho', worst
+        call require(worst < 0.03_dp, 'rho in boxes')
+    end subroutine boxes
+
     ! The Jacobian and the response in chi against differences.
     subroutine derivative()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
         type(fa_mesh_t) :: m
         type(heat_model_t) :: model, moved
         type(heat_state_t) :: state, up, down
@@ -169,7 +313,7 @@ contains
         real(dp), parameter :: h = 1e-4_dp, g = 1e-6_dp
         integer :: st, i, s
         logical :: ok
-        call limiter(m, model, state)
+        call limiter(m, model, state, field, wall)
         allocate (v(2, m%n), rp(2*m%n), rm(2*m%n), jv(2*m%n), dy(2, m%n, 2))
         do i = 1, m%n
             state%y(:, i) = log(200.0_dp) + [sin(7.0_dp*i), cos(5.0_dp*i)]*0.1_dp
@@ -226,8 +370,8 @@ contains
         field%r0 = r0; field%straight = .true.; field%periods = 1
         grid%planes = 64; grid%order = 4; grid%substeps = 20
         half = 8.3_dp*2*pi/64
-        grid%r = [(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)]
-        grid%z = [(1e-4_dp*(i - 2.5_dp), i=1, 4)]
+        grid%r = spread([(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
+        grid%z = spread([(1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
         ! Box around phi = pi with the plates at pi -+ half.
         do k = 0, 1
             phi = pi + (2*k - 1)*half

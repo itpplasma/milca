@@ -1,0 +1,365 @@
+program edge_transport_main
+    ! Steady temperatures of electrons and ions from the axis to the wall and the heat load
+    ! of the targets (docs/transport-3d.md) for a tokamak, a perturbed tokamak or a
+    ! stellarator with any wall, next to the reduction of the same mesh to one dimension.
+    ! Reads a case file and writes into csv_dir: <case_id>_profiles.csv (averages over the
+    ! surfaces), <case_id>_loads.csv (one row per wall triangle of one field period),
+    ! <case_id>_strips.csv (mean and largest value around the torus),
+    ! <case_id>_nodes.csv (the solution on the nodes of one field period) and
+    ! <case_id>_summary.csv.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
+        axis, tag_names
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
+    use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
+        heat_response, HEAT_OK
+    use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
+        wall_load, plasma_nodes
+    use milca_species, only: qe => elementary_charge_si
+    use milca_result_io, only: run_t, runtime_git
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp)
+    type(run_t) :: run
+    ! &benchmark_case
+    character(len=16) :: case_id = ''
+    character(len=256) :: title = '', observables = '', reference = ''
+    ! &plasma: density (axis - edge)(1 - rho^2)^exponent + edge inside rho = 1, decaying
+    ! outside as particles that leave with the speed exit_m_s; heat of electrons and ions
+    ! with the profile exp(-(rho/heat_width)^2) inside rho = 1; chi of electrons and ions
+    ! inside and outside rho = 1, known to the relative error chi_error. The plasma ends
+    ! where the density falls below the share vacuum of that at the edge, with the decay
+    ! length decay_m beyond
+    real(dp) :: density_axis_m3 = 5e19_dp, density_edge_m3 = 2e19_dp, density_exponent = 1, &
+        exit_m_s = 3e4_dp, power_w(2) = [1e6_dp, 1e6_dp], heat_width = 0.4_dp, &
+        chi_core_m2_s(2) = 1, chi_edge_m2_s(2) = 1, chi_error = 0.3_dp, &
+        mass_kg = 3.3435837768e-27_dp, coulomb_log = 15, free_length_m = 10, &
+        flux_limit(2) = [0.2_dp, 1.0_dp], sheath(2) = [4.5_dp, 2.5_dp], vacuum = 0.01_dp, &
+        decay_m = 0.02_dp
+    ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
+    ! line between them, nodes of the interpolation in each direction; step of the lines
+    ! that measure the length to the wall and the length that counts as closed; nodes on
+    ! lines shorter than shortest_m are left out, which gives every plane its own box with
+    ! margin_m around the lines longer than lmax_m
+    integer :: grid_nodes(2) = [60, 100], planes = 16, substeps = 8, order = 6, knots = 31
+    real(dp) :: grid_r_m(2) = -1, grid_z_m(2) = 0, dphi = 2*pi/360, lmax_m = 300, &
+        shortest_m = 0, margin_m = 0.1_dp, tolerance = 1e-8_dp
+    character(len=256) :: csv_dir = 'output'
+    namelist /benchmark_case/ case_id, title, observables, reference
+    namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
+        heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
+        free_length_m, flux_limit, sheath, vacuum, decay_m
+    namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
+        lmax_m, shortest_m, margin_m, tolerance, csv_dir
+    type(fa_mesh_t) :: m, radial
+    type(fa_label_t) :: label
+    type(heat_model_t) :: model, model1
+    type(heat_state_t) :: state, state1
+    real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :)
+    character(len=:), allocatable :: commit, tree, path
+    integer :: unit, st, csv, i, j
+    logical :: ok
+    real(dp) :: seconds(3)
+
+    call run%start('edge_transport')
+    call read_group('benchmark_case')
+    call read_group('plasma')
+    call read_group('geometry')
+    call read_group('numerics')
+    if (run%argument_count() /= 0) error stop 'usage: edge_transport --config CASE'
+    call run%open_resolved(unit)
+    write (unit, nml=benchmark_case)
+    write (unit, nml=plasma)
+    call geometry_write(unit)
+    write (unit, nml=numerics)
+    call run%close_resolved(unit)
+    call execute_command_line('mkdir -p output '//trim(csv_dir))
+    call runtime_git(commit, tree, 'edge_transport')
+    path = trim(csv_dir)//'/'//trim(case_id)
+
+    call geometry_setup(run%config_path)
+    call clock(seconds(1))
+    call setup_nodes()
+    call clock(seconds(2))
+    call reduce()
+    allocate (state1%y(2, radial%n), source=log(500.0_dp))
+    call heat_solve(radial, model1, state1, st, tolerance)
+    if (st /= HEAT_OK) error stop 'edge_transport: heat balance in one dimension'
+    ! A flat hot start: any variation along the field lines would drive heat that no wall
+    ! can take, so the solution in one dimension does not serve.
+    allocate (state%y(2, m%n), source=log(500.0_dp))
+    call heat_solve(m, model, state, st, tolerance, verbose=.true.)
+    if (st /= HEAT_OK) error stop 'edge_transport: heat balance'
+    allocate (dy(2, m%n, 2))
+    call heat_response(m, model, state, dy, st)
+    if (st /= HEAT_OK) error stop 'edge_transport: response'
+    call clock(seconds(3))
+    call write_profiles()
+    call write_nodes()
+    call write_loads()
+contains
+
+    subroutine read_group(group)
+        character(*), intent(in) :: group
+        integer :: ios
+        character(len=256) :: msg
+        ios = 0; msg = ''
+        call run%open_config(unit)
+        if (run%has_config()) then
+            select case (group)
+            case ('benchmark_case')
+                read (unit, nml=benchmark_case, iostat=ios, iomsg=msg)
+            case ('plasma')
+                read (unit, nml=plasma, iostat=ios, iomsg=msg)
+            case ('geometry')
+                call geometry_read(unit, ios, msg)
+            case default
+                read (unit, nml=numerics, iostat=ios, iomsg=msg)
+            end select
+        end if
+        call run%close_config(unit, group, ios, msg)
+    end subroutine read_group
+
+    subroutine clock(t)
+        real(dp), intent(out) :: t
+        integer(8) :: c, rate
+        call system_clock(c, rate)
+        t = real(c, dp)/rate
+    end subroutine clock
+
+    ! Mesh, radius, density, coefficients and heat.
+    subroutine setup_nodes()
+        type(fa_grid_t) :: grid
+        real(dp) :: lo(2), hi(2)
+        logical, allocatable :: yes(:)
+        integer :: status, s
+        lo = [grid_r_m(1), grid_z_m(1)]; hi = [grid_r_m(2), grid_z_m(2)]
+        if (lo(1) < 0) then
+            lo = [minval(hypot(mesh%v(1, :, :), mesh%v(2, :, :))), minval(mesh%v(3, :, :))]
+            hi = [maxval(hypot(mesh%v(1, :, :), mesh%v(2, :, :))), maxval(mesh%v(3, :, :))]
+        end if
+        grid%planes = planes; grid%substeps = substeps; grid%order = order
+        grid%shortest = shortest_m
+        call fa_boxes(grid, field, mesh, lo, hi, grid_nodes, axis, lmax_m, margin_m)
+        call fa_build(m, field, mesh, grid, status)
+        if (status /= FA_OK) error stop 'edge_transport: mesh'
+        print '(a, 3i9)', ' nodes, planes, nodes with a stencil of lower order', m%n, &
+            m%stored, m%reduced
+        ! Across the field 1 m^2/s, along it fast enough for a constant value on a line.
+        call label_build(label, m, field, mesh, 1.0_dp, 1e7_dp, exit_m_s, dphi, lmax_m, ok)
+        if (.not. ok) error stop 'edge_transport: radius'
+        ! The far plasma is colder than the model allows and carries no heat.
+        allocate (grid%keep(grid_nodes(1), grid_nodes(2), m%stored), source=.false.)
+        yes = plasma_nodes(m, label, vacuum)
+        do s = 1, m%stored
+            do j = 1, grid_nodes(2)
+                do i = 1, grid_nodes(1)
+                    if (m%id(i, j, s) > 0) grid%keep(i, j, s) = yes(m%id(i, j, s))
+                end do
+            end do
+        end do
+        call fa_build(m, field, mesh, grid, status)
+        if (status /= FA_OK) error stop 'edge_transport: mesh'
+        call label_build(label, m, field, mesh, 1.0_dp, 1e7_dp, exit_m_s, dphi, lmax_m, ok)
+        if (.not. ok) error stop 'edge_transport: radius'
+        print '(a, i9)', ' nodes with plasma', m%n
+        model%mass(2) = mass_kg
+        model%limit = flux_limit; model%length = free_length_m; model%gamma = sheath
+        model%decay = decay_m
+        call heat_coulomb(model, coulomb_log)
+        allocate (model%ln_n(m%n), model%chi(2, m%n), model%heat(2, m%n))
+        do i = 1, m%n
+            associate (x => label%rho(i))
+                if (x < 1) then
+                    model%ln_n(i) = log(density_edge_m3 + (density_axis_m3 - &
+                        density_edge_m3)*(1 - x**2)**density_exponent)
+                    model%chi(:, i) = chi_core_m2_s
+                    model%heat(:, i) = m%vol(i)*exp(-(x/heat_width)**2)
+                else
+                    model%ln_n(i) = log(density_edge_m3*max(label%u(i)/label%edge, vacuum))
+                    model%chi(:, i) = chi_edge_m2_s
+                    model%heat(:, i) = 0
+                end if
+            end associate
+        end do
+        do s = 1, 2
+            model%heat(s, :) = model%heat(s, :)*power_w(s)/sum(model%heat(s, :))
+        end do
+    end subroutine setup_nodes
+
+    subroutine reduce()
+        real(dp) :: f(knots), hat(m%n)
+        integer :: s
+        real(dp) :: top
+        ! The outermost shells hold corners of the wall only.
+        top = 1 + min(maxval(label%rho, mask=label%u > 1e-2_dp*label%edge) - 1, 0.5_dp)
+        rho = [(top*(i - 1)/(knots - 1), i=1, knots)]
+        call radial_mesh(radial, m, label, rho)
+        model1 = model
+        deallocate (model1%ln_n, model1%chi, model1%heat)
+        allocate (model1%ln_n(knots), model1%chi(2, knots), model1%heat(2, knots))
+        call shell_mean(label%rho, m%vol, exp(model%ln_n), rho, f)
+        model1%ln_n = log(f)
+        do s = 1, 2
+            call shell_mean(label%rho, m%vol, model%chi(s, :), rho, model1%chi(s, :))
+            hat = model%heat(s, :)/m%vol
+            call shell_mean(label%rho, m%vol, hat, rho, f)
+            model1%heat(s, :) = f*radial%vol
+        end do
+    end subroutine reduce
+
+    subroutine header()
+        write (csv, '(a)') '# code: MILCA edge_transport', '# code_revision: '//commit// &
+            merge(' (dirty)', '        ', tree /= 'clean'), '# case_file: '//run%config_path, &
+            '# case_id: '//trim(case_id)
+    end subroutine header
+
+    subroutine write_profiles()
+        real(dp), allocatable :: w(:)
+        real(dp) :: energy, energy1, power, err, core(2), sigma(2)
+        integer :: s
+        allocate (table(knots, 10), w(m%n))
+        call shell_mean(label%rho, m%vol, exp(model%ln_n), rho, table(:, 1), table(:, 2))
+        w = m%vol*exp(model%ln_n)
+        do s = 1, 2
+            call shell_mean(label%rho, w, exp(state%y(s, :)), rho, table(:, 4*s - 1), &
+                table(:, 4*s))
+            call shell_mean(label%rho, w, chi_error*exp(state%y(s, :))* &
+                sqrt(sum(dy(s, :, :)**2, 2)), rho, table(:, 4*s + 1))
+            table(:, 4*s + 2) = exp(state1%y(s, :))
+        end do
+        open (newunit=csv, file=path//'_profiles.csv', status='replace', action='write')
+        call header()
+        write (csv, '(a)') '# mean on the surface, spread on it, error from chi, and the '// &
+            'result in one dimension'
+        write (csv, '(a)') 'rho,n_m3,spread_n_m3,te_ev,spread_te_ev,err_te_ev,te_1d_ev,'// &
+            'ti_ev,spread_ti_ev,err_ti_ev,ti_1d_ev'
+        do i = 1, knots
+            write (csv, '(g0,10(",",g0))') rho(i), table(i, 1:10)
+        end do
+        close (csv)
+
+        energy = 1.5_dp*qe*sum(w*sum(exp(state%y), 1), mask=label%rho < 1)
+        energy1 = 1.5_dp*qe*sum(radial%vol*exp(model1%ln_n)*sum(exp(state1%y), 1)* &
+            merge(1.0_dp, 0.0_dp, rho < 1))
+        err = 0
+        do s = 1, 2
+            err = err + (chi_error*1.5_dp*qe*sum(w*sum(exp(state%y)*dy(:, :, s), 1), &
+                mask=label%rho < 1))**2
+        end do
+        power = sum(power_w)
+        open (newunit=csv, file=path//'_summary.csv', status='replace', action='write')
+        call header()
+        write (csv, '(a)') 'quantity,value,error'
+        call row('nodes', real(m%n, dp), 0.0_dp)
+        call row('planes_stored', real(m%stored, dp), 0.0_dp)
+        call row('newton_steps', real(state%iterations, dp), 0.0_dp)
+        call row('seconds_mesh_and_radius', seconds(2) - seconds(1), 0.0_dp)
+        call row('seconds_solution_and_response', seconds(3) - seconds(2), 0.0_dp)
+        call row('power_balance', state%defect/power, 0.0_dp)
+        call row('volume_closed_m3', label%volume, 0.0_dp)
+        call row('stored_energy_J', energy, sqrt(err))
+        call row('stored_energy_1d_J', energy1, 0.0_dp)
+        call row('confinement_time_s', energy/power, sqrt(err)/power)
+        call row('confinement_time_1d_s', energy1/power, 0.0_dp)
+        i = maxloc(label%u, 1)
+        core = exp(state%y(:, i))
+        sigma = chi_error*core*sqrt(sum(dy(:, i, :)**2, 2))
+        call row('te_axis_ev', core(1), sigma(1))
+        call row('ti_axis_ev', core(2), sigma(2))
+        call row('te_axis_1d_ev', exp(state1%y(1, 1)), 0.0_dp)
+        call row('ti_axis_1d_ev', exp(state1%y(2, 1)), 0.0_dp)
+        call row('power_exchange_W', state%exchange, 0.0_dp)
+        call row('power_W_side', sum(state%side), 0.0_dp)
+        do j = 1, mesh%ntag
+            call row('power_W_'//trim(tag_names(j)), sum(state%wall, &
+                mask=spread(on_tag(j), 1, 2)), 0.0_dp)
+        end do
+    end subroutine write_profiles
+
+    function on_tag(k) result(yes)
+        integer, intent(in) :: k
+        logical :: yes(m%nlegs)
+        integer :: l
+        yes = .false.
+        do l = 1, m%nlegs
+            if (m%tri(l) > 0) yes(l) = mesh%tag(m%tri(l)) == k
+        end do
+    end function on_tag
+
+    subroutine row(name, value, error)
+        character(*), intent(in) :: name
+        real(dp), intent(in) :: value, error
+        write (csv, '(a,2(",",g0))') name, value, error
+    end subroutine row
+
+    subroutine write_nodes()
+        integer :: a, out
+        open (newunit=out, file=path//'_nodes.csv', status='replace', action='write')
+        write (out, '(a)') 'r_m,phi_rad,z_m,volume_m3,rho,open,reach_minus_m,reach_plus_m,'// &
+            'n_m3,te_ev,ti_ev'
+        do a = 1, m%n
+            write (out, '(5(es14.6,","),i0,5(",",es14.6))') m%x(:, a), m%vol(a), &
+                label%rho(a), merge(1, 0, label%open(a)), label%reach(:, a), &
+                exp(model%ln_n(a)), exp(state%y(:, a))
+        end do
+        close (out)
+    end subroutine write_nodes
+
+    ! Loads of the targets over one field period: per triangle, and per strip with the mean
+    ! and the largest value among bins of half a step between planes around the torus.
+    subroutine write_loads()
+        real(dp), allocatable :: load(:, :), angle(:), bin(:, :, :)
+        real(dp) :: period, top(2)
+        integer :: t, k, out, bins
+        integer, parameter :: lines = 5      ! through each cell, in R and Z
+        allocate (load(2, mesh%ntri))
+        call wall_load(m, state%wall, field, mesh, lines, load)
+        period = 2*pi/max(field%periods, 1)
+        ! An axisymmetric plasma is one plane, whose lines end somewhere around the torus.
+        bins = merge(1, 2*m%stored, m%stored == 1)
+        angle = modulo(atan2(sum(mesh%v(2, :, :), 1), sum(mesh%v(1, :, :), 1)), 2*pi)
+        allocate (bin(3, mesh%nstrip, bins), source=0.0_dp)
+        do t = 1, mesh%ntri
+            if (mesh%strip(t) == 0 .or. .not. angle(t) < period*(1 + 1e-9_dp)) cycle
+            k = min(int(angle(t)/period*bins) + 1, bins)
+            bin(:, mesh%strip(t), k) = bin(:, mesh%strip(t), k) + [mesh%area(t), load(:, t)]
+        end do
+        open (newunit=out, file=path//'_strips.csv', status='replace', action='write')
+        write (out, '(a)') 'surface,s_m,r_m,z_m,q_e_W_m2,q_i_W_m2,largest_q_W_m2'
+        do i = 1, mesh%nstrip
+            if (mesh%strip_tag(i) == 1 .or. .not. sum(bin(1, i, :)) > 0) cycle
+            top(1) = maxval(sum(bin(2:3, i, :), 1)/max(bin(1, i, :), tiny(1.0_dp)), &
+                mask=bin(1, i, :) > 0)
+            write (out, '(a,6(",",g0))') trim(tag_names(mesh%strip_tag(i))), &
+                (mesh%s_lo(i) + mesh%s_hi(i))/2, mesh%strip_rz(:, i), &
+                sum(bin(2:3, i, :), 2)/sum(bin(1, i, :)), top(1)
+        end do
+        close (out)
+        if (m%stored > 1) then
+            open (newunit=out, file=path//'_loads.csv', status='replace', action='write')
+            write (out, '(a)') 'surface,phi_rad,r_m,z_m,area_m2,q_e_W_m2,q_i_W_m2'
+            do t = 1, mesh%ntri
+                if (mesh%tag(t) == 1 .or. .not. sum(load(:, t)) > 0) cycle
+                write (out, '(a,6(",",g0))') trim(tag_names(mesh%tag(t))), angle(t), &
+                    hypot(sum(mesh%v(1, :, t)), sum(mesh%v(2, :, t)))/3, &
+                    sum(mesh%v(3, :, t))/3, mesh%area(t), load(:, t)/mesh%area(t)
+            end do
+            close (out)
+        end if
+        do j = 2, mesh%ntag
+            if (count(mesh%tag == j) == 0) cycle
+            top = 0
+            if (count(mesh%strip_tag == j) == 0) top = maxval(sum(load, 1)/mesh%area, &
+                mask=mesh%tag == j)
+            do i = 1, mesh%nstrip
+                if (mesh%strip_tag(i) /= j .or. .not. sum(bin(1, i, :)) > 0) cycle
+                top(1) = max(top(1), sum(bin(2:3, i, :))/sum(bin(1, i, :)))
+                top(2) = max(top(2), maxval(sum(bin(2:3, i, :), 1)/ &
+                    max(bin(1, i, :), tiny(1.0_dp)), mask=bin(1, i, :) > 0))
+            end do
+            call row('largest_mean_load_W_m2_'//trim(tag_names(j)), top(1), 0.0_dp)
+            call row('largest_load_W_m2_'//trim(tag_names(j)), top(2), 0.0_dp)
+        end do
+        close (csv)
+    end subroutine write_loads
+end program edge_transport_main

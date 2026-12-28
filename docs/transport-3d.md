@@ -8,6 +8,7 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | Part | State |
 |---|---|
 | mesh, heat balance of electrons and ions, sheath, wall loads | done, `milca_field_aligned_mesh`, `milca_field_aligned_solver`, `milca_heat_3d` |
+| radius, surface averages, reduction to one dimension, program for any field and wall | done, `milca_transport_profiles`, `edge_transport` |
 | density, parallel flow | next |
 | potential, drifts, several charge states | open |
 
@@ -63,7 +64,7 @@ where the right side is the last node before the wall. The side of the wall that
 ## Discretisation
 
 Nodes lie on a grid \((R,Z)\) in planes \(\varphi_k\) inside the wall. From each node the field line is followed to the next plane on
-either side or to the wall. Interpolation with \(4\times4\) nodes gives the state at the far end.
+either side or to the wall. Interpolation with \(6\times6\) nodes gives the state at the far end.
 
 $$P_l=A_l\,\frac{K(T_i)-K(\hat T_l)}{s_l},\qquad K=\kappa_0\frac{T^{7/2}}{7/2},\qquad \ln\hat T_l=\sum_jw_{lj}\ln T_j,\qquad
 A_l=\frac{d\Phi_i}{s_l^{-1}\int B\,ds}. \tag{7}$$
@@ -83,8 +84,30 @@ with \(\nabla_p\) in the plane. (8) drops \(\nabla_\parallel T\) in \(\nabla_\pe
 | \(\ln T\) | temperatures stay positive, exponential decay is a straight line |
 | conduction integrated in (7) | a step of 1 m to the target is exact |
 
-A field that is symmetric in \(\varphi\) needs one plane, whose lines return to it. This is the 2D case, without approximation. One
-dimension, \(T(\psi)\), is the same system restricted to functions of the surface.
+Next to the wall the state jumps between a line that ends there and its neighbour that passes. Interpolation there uses \(2\times2\)
+nodes. The hot side sets \(\kappa^{fs}\) and \(q^{lim}\) in (5), because with a mean temperature the flux would grow with that of the cold
+side.
+
+The surfaces of a stellarator turn, so every plane has its own box of nodes around them. A step close to a coil can throw a line into
+the plasma, and one such line ruins (10). Nodes whose line does not return within 0.1 mm are left out.
+
+A field that is symmetric in \(\varphi\) needs one plane, whose lines return to it. This is the 2D case, without approximation.
+
+## Radius and one dimension
+
+$$-\nabla\cdot(\mathbf bD_\parallel\nabla_\parallel u+D_\perp\nabla_\perp u)=\begin{cases}1&\text{closed lines}\\0&\text{open lines}\end{cases},\qquad
+-D_\parallel\nabla_\parallel u=v_wu\ \text{at the wall},\qquad \rho=\sqrt{V(u)/V_a}, \tag{10}$$
+
+with \(V(u)\) the volume where the solution is larger than \(u\) and \(V_a\) that of the closed lines. \(\rho\) follows surfaces, passes over islands and
+stochastic regions and continues outside, where \(u\) decays over \(\sqrt{D_\perp L/v_w}\) on lines of half length \(L\). Density is an input inside
+\(\rho=1\) and proportional to \(u\) outside. The mesh ends where \(u\) falls below 1 % of its value at \(\rho=1\).
+
+One dimension is the same solver on the mesh reduced to nodes \(\rho_j\):
+
+$$G_{j+1/2}=\int_{\rho_j}^{\rho_{j+1}}\frac{|\nabla_\perp\rho|^2}{(\rho_{j+1}-\rho_j)^2}dV,\qquad
+\text{outside }\rho=1:\ A_j=\tfrac12V_j\langle1/L\rangle,\quad s_j=\tfrac12\langle1/L\rangle^{-1}, \tag{11}$$
+
+with \(A_j,s_j\) area and length of the two legs that drain shell \(j\) of volume \(V_j\). The heat of a uniform source flows over half of the line.
 
 Newton uses exact derivatives, also those in \(\chi\). Field lines couple a plane to its neighbours only. One plane is solved by sparse
 elimination, a ring of planes by dense blocks plane by plane. Old factors precondition the later steps.
@@ -95,19 +118,22 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 |---|---|
 | heat into the wall against heating, limiter in a torus | \(10^{-13}\) |
 | two-point model, one line between plates | \(5\cdot10^{-7}\) in \(T_u\) and \(T_t\) |
-| given \(T\) with gradients along and across the field | order 2.05 with grid and planes refined together |
-| Jacobian, derivative in \(\chi\) | \(4\cdot10^{-8}\), \(7\cdot10^{-9}\) against differences |
+| given \(T\) with gradients along and across the field | order 2.06 with grid and planes refined together |
+| boxes per plane and ripple of a coil outside, \(\rho\) | 0.008 |
+| circular surfaces, \(\rho\) and \(G\) of (11) | within 0.011 and 5 % with 12 nodes over the radius |
+| \(T_e+T_i\) between axis and edge against a cylinder | 1.000 in 2D, 0.981 in 1D |
+| Jacobian, derivative in \(\chi\) | \(2\cdot10^{-9}\), \(4\cdot10^{-9}\) against differences |
 | 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
 
 Numerical transport across the field, \(T=1.1-r^2\) on circular surfaces with 8 steps around the torus, largest error of \(T\):
 
 | nodes over the minor radius | \(\chi_\parallel/\chi_\perp=10^6\) | \(10^8\) | \(10^{10}\) |
 |---|---|---|---|
-| 12 | 0.06 | 0.25 | 0.99 |
-| 24 | \(4\cdot10^{-4}\) | 0.011 | 0.28 |
+| 12 | 0.22 | 1.8 | 19 |
+| 24 | \(1.7\cdot10^{-4}\) | 0.0065 | 0.21 |
 | 36 | \(9\cdot10^{-6}\) | \(3\cdot10^{-4}\) | 0.012 |
 
-$$\frac{\chi_{num}}{\chi_\perp}\sim\frac{\chi_\parallel}{\chi_\perp}\Big(\frac{c\,h^4\,\partial^4\ln T}{s\,|\nabla\ln T|}\Big)^2, \tag{9}$$
+$$\frac{\chi_{num}}{\chi_\perp}\sim\frac{\chi_\parallel}{\chi_\perp}\Big(\frac{c\,h^6\,\partial^6\ln T}{s\,|\nabla\ln T|}\Big)^2, \tag{9}$$
 
 with grid spacing \(h\) and step \(s\) along the line. In a plasma \(\kappa^{fs}\) limits \(\chi_\parallel\) to \(v_eL_c\), \(10^8\) m²/s at 1 keV and 10 m.
 
@@ -118,8 +144,42 @@ Fitzpatrick (1995), \(r_s\) radius, \(s_s\) shear, \(n\) toroidal mode number. T
 |---|---|---|---|---|---|
 | gradient | 1.00 | 0.95 | 0.80 | 0.53 | 0.18 |
 
+## Program
+
+`edge_transport --config CASE` takes `&geometry` of [`edge_divertor`](edge-divertor.md), which covers single and double null, limiter,
+coils with island divertor and closed vessels. `saddle_*` adds rows of perturbation coils to a tokamak. `&plasma` holds density, heat and coefficients, `&numerics` the grid.
+
+| File | Content |
+|---|---|
+| `_profiles.csv` | mean on the surface, spread on it, error from \(\chi\), one-dimensional result |
+| `_strips.csv`, `_loads.csv` | heat load of the targets, mean and largest value around the torus, value per triangle |
+| `_nodes.csv` | solution on the nodes of one field period |
+| `_summary.csv` | stored energy, confinement time, axis, power per surface, balance |
+
+The power of a leg reaches the wall along \(5\times5\) lines through the cell of its node, so that the loads add up to the power that leaves the plasma. They resolve the size of a cell, not more.
+
+Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
+
+| | 68 × 110 nodes | 136 × 220 nodes | 1D |
+|---|---|---|---|
+| \(T_e\) on the axis | 5430 eV | 5443 eV | 5464 eV |
+| stored energy | 643 kJ | 649 kJ | |
+
+W7-X standard configuration with model plates at the islands, 5 MW, density \(7\cdot10^{19}\) m⁻³, \(\chi_e=\chi_i=1\) m²/s inside and 3 and 1 m²/s
+outside, 8 planes per period with 64 × 96 nodes, 9 min on 8 cores:
+
+| | 3D | 1D |
+|---|---|---|
+| \(T_e\), \(T_i\) on the axis | 1128, 1048 eV | 1127, 1046 eV |
+| \(T_e\) at \(\rho=1.03\), mean and spread on the surface | 59 ± 6 eV | 45 eV |
+| confinement time | 77 ms | 76 ms |
+
+The error of 30 % in \(\chi\) gives ± 236 eV and ± 15 ms. An error of 30 % in \(\chi\) moves \(T_e\) on the axis by 23 %.
+
 ## Limits of validity
 
+- The decay length of the heat outside the separatrix, 4 mm at \(\chi=1\) m²/s, is below the grid spacing of 2 cm. The peak load is that of a layer as wide as a cell and not converged.
+- A stellarator needs 24 nodes across the narrow section of its surfaces.
 - Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer (F11).
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The density is an input until (1) and (2) are solved.

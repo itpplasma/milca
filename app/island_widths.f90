@@ -12,7 +12,8 @@ program island_widths
         bootstrap_chart_surfaces, bootstrap_parallel
     use milca_island_drive, only: island_drive
     use milca_relaxed_layer, only: find_resonances, resonance_t
-    use milca_island_width, only: saturated_island_t, saturated_islands, island_drive_t
+    use milca_island_width, only: saturated_island_t, saturated_islands, island_drive_t, &
+        ISLAND_OK, ISLAND_IDEAL_UNSTABLE
     implicit none
     real(dp), parameter :: mu0 = 16.0e-7_dp*atan(1.0_dp)
     integer, parameter :: nodes = 40
@@ -98,23 +99,31 @@ program island_widths
         call saturated_islands(chart, nfp, m, k, angles, cells, 1.0_dp, shell, found, status, &
             aligned=.true., bootstrap=current, conduction=conduction)
     end if
-    if (status /= 0) call fail('islands')
-    print '(a)', '# widths in rho, the root of the normalised toroidal flux', &
-        '# bootstrap, curvature: relative change of the shear by the currents lost inside,', &
-        '# positive if they drive it. critical: width below which heat conduction across the', &
-        '# surfaces restores the pressure gradient'
-    print '(a)', &
-        '#  m   n     rho   width    from      to    seed  bootstrap  curvature critical'
-    do i = 1, size(found)
-        associate (o => found(i))
-            print '(2i4, 5f8.4, 2f11.4, f9.4, 2a)', abs(o%m), o%n*sign(1, o%m), o%rho, o%width, &
-                o%range, o%seed, o%bootstrap, o%curvature, o%critical, &
-                trim(merge(' narrow', '       ', o%narrow)), &
-                trim(merge(' overlapping', '            ', o%overlapping))
-        end associate
-    end do
-    if (.not. allocated(drives)) stop
-    print '(a)', &
+    if (all(status /= [ISLAND_OK, ISLAND_IDEAL_UNSTABLE])) call fail('islands')
+    if (status == ISLAND_IDEAL_UNSTABLE) then
+        print '(a)', '# no widths: the plasma is ideally unstable with its resonances shielded.', &
+            '# Interchange modes at a resonance are unstable for D_I > 0', &
+            '#  m   n     rho       D_I'
+        print '(2i4, f8.4, f10.3)', (abs(found(i)%m), found(i)%n*sign(1, found(i)%m), &
+            found(i)%rho, found(i)%interchange, i=1, size(found))
+    else
+        print '(a)', '# widths in rho, the root of the normalised toroidal flux', &
+            '# bootstrap, curvature: relative change of the shear by the currents lost inside,', &
+            '# positive if they drive it. critical: width below which heat conduction across the', &
+            '# surfaces restores the pressure gradient'
+        print '(a)', &
+            '#  m   n     rho   width    from      to    seed  bootstrap  curvature critical'
+        do i = 1, size(found)
+            associate (o => found(i))
+                print '(2i4, 5f8.4, 2f11.4, f9.4, 2a)', abs(o%m), o%n*sign(1, o%m), o%rho, &
+                    o%width, o%range, o%seed, o%bootstrap, o%curvature, o%critical, &
+                    trim(merge(' narrow', '       ', o%narrow)), &
+                    trim(merge(' overlapping', '            ', o%overlapping))
+            end associate
+        end do
+    end if
+    if (.not. allocated(drives)) allocate (drives(0))
+    if (size(drives) > 0) print '(a)', &
         '# share of the bootstrap current that an island of full width W loses, at rest', &
         '# where the electric drift vanishes, moving with the electrons and with the ions, and', &
         '# the largest error of the solution. orbit: banana width of thermal ions', &
@@ -132,6 +141,7 @@ program island_widths
                 //'the symmetry over its modulation ', o%asymmetry
         end associate
     end do
+    if (status /= ISLAND_OK) call fail('ideally unstable plasma, no widths')
 contains
     subroutine fail(message)
         character(*), intent(in) :: message
