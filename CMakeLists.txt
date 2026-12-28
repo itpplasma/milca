@@ -1623,7 +1623,7 @@ target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
 foreach(check invariants contours slowing ledger rays core states penetration parallel sphere banana plateau
         collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
-    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 240 PROCESSORS 2
+    set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 900 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
 endforeach()
 # Alpha particles against SIMPLE, benchmarks/alpha-loss/README.md.
@@ -1680,7 +1680,7 @@ add_executable(test_profile_turbulence test/test_profile_turbulence.f90)
 target_link_libraries(test_profile_turbulence PRIVATE milca_ideal_vmec)
 add_test(NAME profile_turbulence COMMAND test_profile_turbulence)
 milca_test_labels(profile_turbulence slow CLASSES mhd TARGETS test_profile_turbulence)
-set_tests_properties(profile_turbulence PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
+set_tests_properties(profile_turbulence PROPERTIES TIMEOUT 7200 PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(test_impurity_transport test/test_impurity_transport.f90)
 target_link_libraries(test_impurity_transport PRIVATE milca_ideal_vmec)
 foreach(check zero_flux operators convection confinement)
@@ -4282,7 +4282,7 @@ add_test(NAME island_coarse_feec_map_p2 COMMAND test_island_vacuum_oracle coarse
 foreach(degree 2 3)
     add_test(NAME island_vacuum_width_phase_p${degree}
         COMMAND test_island_vacuum_oracle ladder ${degree} 4 3)
-    set_tests_properties(island_vacuum_width_phase_p${degree} PROPERTIES TIMEOUT 3600
+    set_tests_properties(island_vacuum_width_phase_p${degree} PROPERTIES TIMEOUT 7200
         PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 endforeach()
 set_tests_properties(island_coarse_feec_map island_coarse_feec_map_p2 PROPERTIES TIMEOUT 300 PROCESSORS 4

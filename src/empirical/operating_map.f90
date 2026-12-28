@@ -629,7 +629,8 @@ contains
         integer :: k, at(2)
         logical :: heated
         call self%moments(base, op%temperature, m, .true.)
-        call self%evaluate(base, op%density, op%temperature, m, op, .true.)
+        ! op is overwritten, so its density and temperature enter as copies
+        call self%evaluate(base, (op%density), (op%temperature), m, op, .true.)
         at = self%at([S_DENSITY, S_TEMPERATURE])
         slope = (op%d_needed - op%needed/op%fusion*op%d_fusion)/op%fusion
         allocate (rows(size(base), 0))
