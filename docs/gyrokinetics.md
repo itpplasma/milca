@@ -408,11 +408,11 @@ Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/ma
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|
-| CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.04 / 0.85 | 1.41 / 1.56 |
+| CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.04 / 0.85 | 1.41 / 1.57 |
 | stella, Cyclone case, `a/L_n < 1` | not fitted | 4 | 0.64 / 0.37 | 1.6 / 2.6 |
 | stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.97 / 0.85 | 1.23 / 1.46 |
-| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.55 / 0.57 | 1.8 / 1.7 |
-| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 3.2 / 3.5 | 3.1 / 3.8 |
+| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.54 / 0.57 | 1.8 / 1.8 |
+| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 3.2 / 3.4 | 3.1 / 3.7 |
 | stella, NCSX, `a/L_n < 1` | not fitted | 4 | 0.29 / 0.25 | 3.4 / 4.7 |
 | stella, NCSX, `a/L_n >= 1` | not fitted | 17 | 1.4 / 1.8 | 3.2 / 3.2 |
 
@@ -423,16 +423,16 @@ Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/ma
 - Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I6).
 
 **Electron scale.** At wave lengths of the electron gyroradius the ions do not respond. `gk_electron_scale` solves the same equations in the units of the
-electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 150`, the rounded median of 18 published results:
+electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 135`, the median of 18 published results:
 
 | Nonlinear results | Number | Median ratio | rms factor |
 |---|---|---|---|
-| GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.94 | 1.32 |
-| GYRO, `m_i/m_e = 900`, standard case, `k_y rho_s > 1` | 1 | 2.8 | |
-| GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.23 | 1.51 |
-| all | 18 | 1.04 | 1.52 |
+| GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.84 | 1.37 |
+| GYRO, `m_i/m_e = 900`, standard case, `k_y rho_s > 1` | 1 | 2.5 | |
+| GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.23 | 1.55 |
+| all | 18 | 1.00 | 1.54 |
 
-- `C` is 5.7 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
+- `C` is 5.1 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
 - The thermal speed of the Cyclone runs is taken as `(T/m)^(1/2)`. The source does not define it.
 - The two scales add. Interaction between them, found weak by GYRO at strong drive of both, is left out.
 

@@ -21,12 +21,13 @@ module milca_gk_turbulent_flux
         0.27_dp, 0.35_dp, 0.47_dp, 0.62_dp, 0.8_dp, 1.05_dp, 1.4_dp]
     real(dp), parameter, public :: k_radial(radial) = [0.0_dp, 0.25_dp, 0.5_dp, 1.0_dp, 2.0_dp]
     real(dp), parameter, public :: saturation = 26.5_dp
-    real(dp), parameter, public :: saturation_electron = 150.0_dp !! C of gk_electron_scale
+    real(dp), parameter, public :: saturation_electron = 135.0_dp !! C of gk_electron_scale
 
     !> Leading mode at every wave number, start of the next call
     type :: gk_tracks_t
         complex(dp), allocatable :: omega(:, :), phi(:, :, :) !! (k_x, k_y), (z, k_x, k_y)
         integer :: carrier(binormal) = 0 !! k_x that carries the heat, 0 where all are stable
+        logical :: search = .false. !! the next call searches for further modes
     end type gk_tracks_t
 contains
     subroutine gk_turbulent_flux(line, dl, turns, species, flux, status, tracks, spectrum, &
@@ -35,7 +36,7 @@ contains
         !! with the same number of points on each. flux(:, i, s): particles and heat of species s
         !! by the drives omega Z/T, f and t of gk_line_flux, so that f and t act as they do on a
         !! trace species. tracks: modes of a near state, followed instead of a new search at the k_x
-        !! that carried the heat and its neighbours.
+        !! that carried the heat and its neighbours, unless tracks%search asks for both.
         !! spectrum: heat of all species at every k_y per unit ln k_y. constant: C of (1)
         real(dp), intent(in) :: line(:, :), dl, turns
         type(gk_species_t), intent(in) :: species(:)
@@ -53,13 +54,14 @@ contains
         type(gk_line_t) :: t
         complex(dp) :: near(radial, binormal), form(size(line, 2), radial, binormal)
         integer :: job, i, j, a, b, s, st, count, failed, carrier(binormal), centre(binormal), pass
-        logical :: follow, fresh(radial, binormal)
+        logical :: follow, known, fresh(radial, binormal)
         ion = sqrt(species(1)%temperature*species(1)%mass)/abs(species(1)%charge)
         amplitude = saturation
         if (present(constant)) amplitude = constant
-        follow = .false.
+        follow = .false.; known = .false.
         if (present(tracks)) then
-            if (allocated(tracks%omega)) follow = any(tracks%carrier > 0)
+            if (allocated(tracks%omega)) known = any(tracks%carrier > 0)
+            follow = known .and. .not. tracks%search
         end if
         omega = 0; mode = 0; carrier = 0; centre = 0
         if (follow) then
@@ -88,7 +90,7 @@ contains
                 call setup(i, t)
                 if (follow .or. pass > 1) then
                     ! From the mode itself, or from faster ones next to it
-                    do s = merge(0, 1, follow .and. pass == 1), 4
+                    do s = 0, 4
                         a = i + merge(2*s - 3, 0, s == 1 .or. s == 2)
                         b = j + merge(2*s - 7, 0, s > 2)
                         if (a < 1 .or. a > radial .or. b < 1 .or. b > binormal) cycle
@@ -120,6 +122,15 @@ contains
             fresh = aimag(omega) > faster*aimag(near)
             if (follow .and. pass == 1) fresh = aimag(omega) > 0
             near = omega; form = mode
+            if (known .and. .not. follow .and. pass == 1) then
+                do job = 0, radial*binormal - 1
+                    i = mod(job, radial) + 1
+                    j = job/radial + 1
+                    if (aimag(tracks%omega(i, j)) <= aimag(omega(i, j))) cycle
+                    near(i, j) = tracks%omega(i, j); form(:, i, j) = tracks%phi(:, i, j)
+                    fresh(i, j) = .true.
+                end do
+            end if
             if (.not. any(fresh)) exit
         end do
         !$omp parallel do schedule(dynamic) default(none) &
@@ -161,6 +172,7 @@ contains
             tracks%omega = omega
             tracks%phi = mode
             tracks%carrier = carrier
+            tracks%search = .false.
         end if
     contains
         subroutine setup(i, t)

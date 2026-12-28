@@ -60,6 +60,15 @@ program profile_transport
     if (allocated(factors%drift)) input%drift = (factors%drift(1::2) + factors%drift(2::2))/2
     if (allocated(factors%kinetic)) &
         input%kinetic = (factors%kinetic(:, 1::2) + factors%kinetic(:, 2::2))/2
+    if (allocated(factors%turbulence)) then
+        input%turbulence = factors%turbulence
+        associate (law => factors%turbulence)
+            input%turbulence%value = (law%value(:, 1::2) + law%value(:, 2::2))/2
+            input%turbulence%slope = (law%slope(:, :, 1::2) + law%slope(:, :, 2::2))/2
+            input%turbulence%at = (law%at(:, 1::2) + law%at(:, 2::2))/2
+            input%turbulence%unit = (law%unit(1::2) + law%unit(2::2))/2
+        end associate
+    end if
     if (allocated(tungsten)) input%loss = factors%loss(0::2)
     call profile_solve(half, case%model, input, case%centre, coarse)
     if (coarse%status /= 0) call fail('no steady state found on half of the cells')

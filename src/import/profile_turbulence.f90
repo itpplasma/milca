@@ -122,9 +122,10 @@ contains
         !! at which they carry the fluxes that the sources demand. The profiles then follow with
         !!   y + S (x' - x_f) + mu (x' - x)                                                    (1)
         !! linear in rho between the faces, x the gradients of the last state, and give the next
-        !! demand. S comes from probes and then from Broyden's update. mu makes the diffusion matrix
-        !! of S + mu positive, without which no steady state exists, and has no effect on the fixed
-        !! point x' = x. The last state is checked with a new search for modes.
+        !! demand. S comes from finite steps along followed modes. mu makes the diffusion matrix
+        !! of S + mu positive, without which no steady state exists, and bounds the change of the
+        !! state. It has no effect on the fixed point x' = x. The last state is checked with a new
+        !! search for modes.
         !! change: largest change of ln T and ln n in the last of the outer steps
         type(turbulent_line_t), intent(inout) :: lines(:)
         integer, intent(in) :: face(:)
@@ -136,18 +137,19 @@ contains
         real(dp), intent(out) :: change
         integer, intent(out) :: steps, status
         integer, parameter :: iterations = 25, trials = 20
-        real(dp), parameter :: probe = 0.1_dp, near = 1.0e-6_dp, least = 0.01_dp, &
-            stiff = 1.0e3_dp, calm = 0.05_dp
+        real(dp), parameter :: probe = 0.02_dp, least = 0.01_dp, &
+            stiff = 1.0e3_dp, calm = 0.05_dp, &
+            farthest = 0.5_dp !! change of ln T and ln n over which the match is still of use
         type(profile_state_t) :: next
         real(dp), dimension(3, size(face)) :: value, at, need
         real(dp) :: slope(3, 3, size(face)), damping(size(face)), rho(size(face)), h
-        logical :: probed(size(face)), searched
+        logical :: searched
         integer :: k, j, trial, first
         h = g%edge/g%n
         rho = (face - 0.5_dp)*h
         change = huge(1.0_dp); steps = 0
         first = merge(1, 2, input%solve_density) !! a given density keeps its gradient
-        value = 0; slope = 0; probed = .false.; searched = .true.
+        value = 0; slope = 0; searched = .true.
         if (allocated(input%turbulence)) deallocate (input%turbulence)
         ! The closed laws give the first state
         call profile_solve(g, model, input, centre, state)
@@ -179,11 +181,13 @@ contains
             do trial = 1, trials
                 call spread_law()
                 call profile_solve(g, model, input, centre, next, state%u)
-                if (next%status == 0) exit
+                if (next%status == 0) then
+                    if (maxval(abs(next%u - state%u)) <= farthest) exit
+                end if
                 damping = max(least, 4*damping)
             end do
             status = TURBULENCE_NO_STATE
-            if (next%status /= 0) return
+            if (trial > trials) return
             call demand()
             change = maxval(abs(next%u - state%u))
             state = next
@@ -192,8 +196,8 @@ contains
             searched = change <= tolerance
             if (searched) then
                 do k = 1, size(face)
-                    lines(k)%tracks = gk_tracks_t()
-                    lines(k)%electron_tracks = gk_tracks_t()
+                    lines(k)%tracks%search = .true.
+                    lines(k)%electron_tracks%search = .true.
                     lines(k)%calm = huge(1.0_dp)
                 end do
             end if
@@ -226,9 +230,9 @@ contains
         end function reversed
 
         subroutine match(k, x, y, status)
-            !! Gradients x at which the fluxes y of the modes meet the demand, by Newton steps of at
-            !! most a quarter until one is below settled, with the slopes there. A heat flux with
-            !! next to no modes is reached from above: its gradient rises until they appear, since following
+            !! Gradients x at which the fluxes y of the modes meet the demand, by Newton steps that
+            !! reduce the difference, with the slopes at the last x. A heat flux with next to no
+            !! modes is reached from above: its gradient rises until they appear, since following
             !! modes down costs a small part of a new search
             integer, intent(in) :: k
             real(dp), intent(inout) :: x(3)
@@ -237,61 +241,63 @@ contains
             integer, parameter :: most = 16, halvings = 5
             real(dp), parameter :: settled = 0.01_dp, small = 1.0e-3_dp, faint = 0.05_dp
             type(turbulent_line_t) :: kept
-            real(dp) :: r(3), dx(3), new(3), fresh(3), limit, rise
+            real(dp) :: r(3), dx(3), new(3), fresh(3), rise
             logical :: silent(2)
             integer :: it, i
             rise = 0.25_dp
             call modes(k, x, y, status)
             do it = 1, most
                 if (status /= 0) return
-                limit = maxval(abs(need(:, k)))
-                r = need(:, k) - y
-                if (first > 1) r(3) = 0
-                silent = need(:2, k) > small*limit &
-                    .and. y(:2) < faint*need(:2, k)
-                if (any(silent)) then
+                r = remainder(k, y)
+                silent = need(:2, k) > small*maxval(abs(need(:, k))) .and. y(:2) < faint*need(:2, k)
+                if (any(silent) .and. it < most) then
                     ! Row 1 belongs to T_e, the third gradient, and row 2 to T_i
                     where (silent([2, 1])) x(2:) = x(2:) + rise*max(1.0_dp, abs(x(2:)))
                     rise = min(1.0_dp, 2*rise)
                     call modes(k, x, y, status)
-                    probed(k) = .false.
                     cycle
                 end if
-                if (.not. any(abs(y) > 0)) exit
-                if (.not. probed(k)) then
-                    slope(:, :, k) = 0
-                    kept = lines(k)
-                    do i = first, 3
-                        new = x
-                        new(i) = x(i) + probe
-                        call modes(k, new, fresh, status)
-                        if (status /= 0) return
-                        slope(:, i, k) = (fresh - y)/probe
-                        lines(k) = kept
-                    end do
-                    probed(k) = .true.
-                end if
-                dx = step(slope(:, :, k), r)
-                if (maxval(abs(dx)) <= settled) return
-                dx = dx*min(1.0_dp, 1/maxval(abs(dx)/(0.25_dp*max(1.0_dp, abs(x)))))
+                slope(:, :, k) = 0
+                if (.not. any(abs(y) > 0)) return
                 kept = lines(k)
-                do i = 1, halvings
+                do i = first, 3
+                    new = x
+                    new(i) = x(i) + probe
+                    call modes(k, new, fresh, status)
+                    if (status /= 0) return
+                    slope(:, i, k) = (fresh - y)/probe
+                    lines(k) = kept
+                end do
+                dx = step(slope(:, :, k), r)
+                if (maxval(abs(dx)) <= settled .or. norm2(r) <= settled*norm2(need(:, k))) return
+                dx = dx*min(1.0_dp, 1/maxval(abs(dx)/(0.25_dp*max(1.0_dp, abs(x)))))
+                do i = 0, halvings
+                    if (i == halvings) then
+                        lines(k) = kept
+                        return
+                    end if
                     new = x + dx
                     call modes(k, new, fresh, status)
                     if (status /= 0) return
-                    if (all(abs(fresh(:2)) > 0 .or. .not. abs(y(:2)) > 0)) exit
-                    ! Beyond the threshold
+                    ! Not beyond the threshold of either heat flux
+                    if (all(abs(fresh(:2)) > 0 .or. .not. abs(y(:2)) > 0) .and. &
+                        norm2(remainder(k, fresh)) < norm2(r)) exit
                     lines(k) = kept
                     dx = dx/2
                 end do
-                if (norm2(dx) > near) slope(:, :, k) = slope(:, :, k) + matmul(reshape(fresh - y &
-                    - matmul(slope(:, :, k), dx), [3, 1]), reshape(dx, [1, 3]))/dot_product(dx, dx)
                 x = new; y = fresh
             end do
-            ! New slopes the next time where the updates did not lead there
-            probed(k) = .false.
-            if (.not. any(abs(y) > 0)) slope(:, :, k) = 0
         end subroutine match
+
+        pure function remainder(k, y) result(r)
+            !! Demand without y, of the heat alone where the density is given. Modes carry no heat
+            !! inwards, so a negative demand stands for none
+            integer, intent(in) :: k
+            real(dp), intent(in) :: y(3)
+            real(dp) :: r(3)
+            r = [max(0.0_dp, need(:2, k)), need(3, k)] - y
+            if (first > 1) r(3) = 0
+        end function remainder
 
         function step(s, r) result(dx)
             !! Least squares with a small penalty: a flux may not depend on some gradient

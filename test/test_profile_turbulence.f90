@@ -9,17 +9,18 @@ program test_profile_turbulence
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, terms, &
         profile_fluxes
-    use milca_profile_turbulence, only: profile_solve_turbulent, turbulent_line_t, turbulent_ellipses
+    use milca_profile_turbulence, only: profile_solve_turbulent, turbulent_line_t, &
+        turbulent_ellipses
     implicit none
     save
-    integer, parameter :: n = 20, face = 10, points = 75
+    integer, parameter :: n = 20, faces(2) = [6, 15], face = faces(2), points = 75
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, amu = 1.66053907e-27_dp, &
         me = 9.1093837e-31_dp, a = 1, major = 3, b0 = 2, edge = 0.9_dp, density = 4.0e19_dp
     type(profile_geometry_t) :: g
     type(profile_model_t) :: model
     type(profile_input_t) :: input
     type(profile_state_t) :: state
-    type(turbulent_line_t) :: lines(1)
+    type(turbulent_line_t) :: lines(2)
     type(gk_species_t) :: s(2)
     real(dp) :: line(8, points), dl, turns, stretch, x(3), t(2), flux(2, 3, 2), electrons, change, &
         carried(3, terms, n), source(2, 0:n), radiated, rho, area, unit, power(2), inside(2), error
@@ -27,15 +28,18 @@ program test_profile_turbulence
     call geometry_ellipse(major, a, 1.0_dp, b0, [0.6_dp, -0.3_dp], n, edge, g)
     model%axisymmetric = 0; model%exchange = 0
     model%bremsstrahlung = 0; model%mass = 2
-    allocate (input%heat_e(0:n), source=2.0e5_dp)
-    allocate (input%heat_i(0:n), source=3.0e5_dp)
+    allocate (input%heat_e(0:n), source=2.0e4_dp)
+    allocate (input%heat_i(0:n), source=3.0e4_dp)
     allocate (input%loss(0:n), input%particles(0:n), source=0.0_dp)
     allocate (input%density(0:n), source=density*(1 - 0.3_dp*g%rho**2))
     input%edge_te = 800; input%edge_ti = 800
-    call turbulent_ellipses(g, [face], lines)
-    call profile_solve_turbulent(lines, g, model, input, 3.0e3_dp, [face], 0.005_dp, state, change, &
+    call turbulent_ellipses(g, faces, lines)
+    call profile_solve_turbulent(lines, g, model, input, 3.0e3_dp, faces, 0.02_dp, state, change, &
         steps, status)
-    if (status /= 0) error stop 'no steady state with the fluxes of the modes'
+    if (status /= 0) then
+        print '(a, 2i4, es10.2)', 'status, steps, change', status, steps, change
+        error stop 'no steady state with the fluxes of the modes'
+    end if
     call profile_fluxes(g, model, input, state, carried, source, radiated)
     inside = sum(source(:, :face - 1), 2)
     ! Gradients over a and the parameters of the surface
@@ -66,6 +70,7 @@ program test_profile_turbulence
         ' MW, deposited ', inside/1e6_dp
     print '(a, 2es10.2)', 'flux of the solver against the sources ', &
         sum(carried(:2, :, face), 2)/inside - 1
-    ! A step of 0.01 in the gradients, where the iteration ends, changes stiff fluxes by a tenth
-    if (error > 0.15_dp) error stop 'the modes do not carry the power'
+    ! The iteration ends at steps of 0.01 in the gradients, which change stiff fluxes by a few
+    ! per cent
+    if (error > 0.1_dp) error stop 'the modes do not carry the power'
 end program test_profile_turbulence
