@@ -143,7 +143,8 @@ $$\mathbf v_E=\frac{\mathbf B\times\nabla\phi}{B^2},\qquad
 with the potentials at the two ends of a face, so that a constant \(R/B_\varphi\) makes the flow free of sources. (17) sets \(B=B_\varphi\), an error of
 \((B_p/B_\varphi)^2\), and drops the flow out of the plane. The magnetic drifts have the
 divergence of \(\mathbf b\times\nabla p/(eB)\) and are built as the adjoint of the work of E x B. The sum of all powers therefore stays that of
-the walls. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The drifts act
+the walls. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The magnetic drifts
+take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja},0)(p_a-p_j)\) is added in the same way. The drifts act
 outside \(\rho=0.9\). Further inside the mean free path is too long for their heat fluxes in a fluid, and the coefficients contain their transport.
 
 Newton starts with \(10^{-3}\) of \(\sigma_\parallel\) between the nodes, raises it once the plasma has settled and then raises the drifts. The full
@@ -206,7 +207,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | Jacobian with potential and drifts | \(6\cdot10^{-9}\) |
 | potential between the middle of a tube and the plate, (14) | 66.136 V against 66.135 V |
 | current of the magnetic drifts in a circular tokamak, \(\phi=-2(qR_0)^2p'\sin\theta/(F\sigma_\parallel)\), both signs of the field | 1.034 of it |
-| given \(\phi\) and \(T\), E x B and magnetic drifts, 16 and 32 cells | \(5.2\cdot10^{-2}\), \(1.3\cdot10^{-2}\) |
+| given \(\phi\) and \(T\), E x B and magnetic drifts, 16 and 32 cells | \(5.6\cdot10^{-2}\), \(1.4\cdot10^{-2}\) |
 | the same, heat, kinetic energy and power of the current together | \(<10^{-11}\) |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
@@ -276,17 +277,26 @@ The same with \(3\cdot10^{22}\) s⁻¹ particles entering at \(\rho=1\) and \(D=
 | inner, outer target | 5.1, 7.0 MW/m² | 5.9, 7.0 MW/m² | |
 | power on the wall against input | \(-1\cdot10^{-4}\) | \(1\cdot10^{-4}\) | |
 
+The same plasma and heating with two nulls and with a limiter on the inner wall, 136 × 220 nodes:
+
+| | one null | two nulls | limiter |
+|---|---|---|---|
+| stored energy in 2D, 1D | 454, 462 kJ | 431, 426 kJ | 396, 393 kJ |
+| largest load | 5.9 inner, 7.0 outer MW/m² | 3.3 inner, 5.7 outer MW/m², upper and lower equal to \(10^{-14}\) | 10.1 MW/m² |
+| power on inner and outer targets | 44, 55 % | 32, 68 % | 93 % on the limiter |
+
 With the potential and \(D_\sigma=1\) m²/s the plates take 4.3 and 6.2 MW/m² instead of 5.1 and 7.0 on the coarse grid and the stored energy changes
 by 1 %. \(\phi\) is 160 V on average outside \(\rho=1\), 3 to 4 \(T_e/e\).
 
 Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rates of 1996. The shares are ions into each surface:
 
-| | 44 × 72 nodes | 68 × 110 nodes |
-|---|---|---|
-| content inside \(\rho=1\) over the source | 3.5 ms | 5.8 ms |
-| inner target, outer target, vessel, side | 0.19, 0.26, 0.12, 0.43 | 0.20, 0.28, 0.08, 0.45 |
+| | 44 × 72 nodes | 68 × 110 nodes | 136 × 220 nodes |
+|---|---|---|---|
+| content inside \(\rho=1\) over the source | 3.5 ms | 5.8 ms | 10.2 ms |
+| inner target, outer target, vessel, side | 0.19, 0.26, 0.12, 0.43 | 0.20, 0.28, 0.08, 0.45 | 0.19, 0.32, 0.03, 0.46 |
 
-The content is not converged on these grids. The radiation is 13 kW at \(10^{20}\) s⁻¹.
+The shares settle, the content inside does not: the source lies 1 cm outside the separatrix, one cell of the finest grid here. The radiation at \(10^{20}\) s⁻¹
+is 13 kW on 68 × 110 and 15 kW on 136 × 220 nodes.
 
 With 12 steps instead of 8 the energy is 437 kJ, the targets take 4.7 and 6.1 MW/m² and the balance is off by 1 %, from flow energy
 changed by the interpolation. The axis is hotter than in 1D because the density is lower at the same edge source.
@@ -310,6 +320,16 @@ Load of the plates against the number of nodes in \(R\), largest mean over discs
 | area with half of the power | 0.67 m² | 1.02 m² | 1.18 m² | 1.24 m² | 1.34 m² |
 
 Single triangles, finer than a cell, reach 3.3 to 3.6 MW/m² from 80 nodes on.
+
+Largest load over the heating power against EMC3-EIRENE (Sharma et al. 2006, Fig. 4 and text) for the standard configuration:
+
+| | here | EMC3-EIRENE |
+|---|---|---|
+| largest load per MW | 0.39 m⁻² (disc of 5 cm), 0.7 m⁻² (triangle) | 0.61 m⁻² (one element of the plate) |
+| power, \(D\), \(\chi_e\), \(\chi_i\) | 5 MW, given \(n\), 3, 1 m²/s | 10 MW, 1, 3, 3 m²/s |
+| field, plates | vacuum, model plates at the islands | \(\beta=4\) %, plates of W7-X |
+
+The published value lies between the two means. Field, plates and recycling differ, so that only the size is tested, not the pattern.
 
 The error of 30 % in \(\chi\) gives ± 236 eV and ± 15 ms. An error of 30 % in \(\chi\) moves \(T_e\) on the axis by 23 %.
 
@@ -364,6 +384,7 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 - G. Harrer et al. (2026), STAR_Lite design A, Eqs. (4.2), (4.3), Sec. 4.3 and Fig. 7(b), see [divertor legs](edge-divertor.md#sources).
 - T. Eich et al., J. Nucl. Mater. 438, S72 (2013), abstract for the scaling of the power width.
+- D. Sharma, Y. Feng, F. Sardei, Nucl. Fusion 46, S127 (2006), [10.1088/0029-5515/46/4/S03](https://doi.org/10.1088/0029-5515/46/4/S03), Sec. 4 and Fig. 4.
 - R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
 - ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.
