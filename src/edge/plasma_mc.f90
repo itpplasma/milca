@@ -5,8 +5,8 @@
 !> One history repeats: motion over a step (milca_edge_orbit), collisions
 !> with electrons and every ion species (Landau operator on Maxwellians,
 !> with the thermal force of Homma and Hatayama 2012 for impurities), a
-!> random step across the field, change of the charge state, and the
-!> response of the wall. Sputtered and reflected atoms are followed in turn.
+!> random step across the field, change of the charge state, charge exchange
+!> of hydrogen atoms with the ions, and the response of the wall. Sputtered and reflected atoms are followed in turn.
 !>
 !> Weights are particles per second. The ledger launched + sputtered +
 !> roulette = ends closes to rounding.
@@ -14,7 +14,7 @@ module milca_plasma_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_rng, only: rng_t, rng_uniform, rng_normal
     use milca_species, only: qe => elementary_charge_si
-    use milca_edge_atomic_data, only: ATOMIC_OK
+    use milca_edge_atomic_data, only: ATOMIC_OK, atomic_data_t, atomic_eval
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_N, BG_T, BG_U, BG_RHO, BG_NF
     use milca_edge_cells, only: edge_cells_t, cell_of, cell_volume, cells_draw
     use milca_edge_field, only: FIELD_OK
@@ -28,16 +28,17 @@ module milca_plasma_mc
         sample_cosine, emission_energy_max
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
         orbit_velocity, orbit_frame, orbit_sheath, MOVE_FREE, MOVE_CENTRE, MOVE_FULL
-    use milca_edge_targets, only: mesh_segment_hit, mesh_inside
+    use milca_edge_targets, only: mesh_segment_hit, mesh_inside, edge_mesh_t
     implicit none
     private
     public :: mc_plasma_t, mc_particle_t, mc_control_t, mc_source_t, mc_volume_source_t, &
-        mc_wall_source_t, mc_result_t, mc_run, mc_collide, mc_volume_source, mc_wall_source
+        mc_wall_source_t, mc_recycling_source_t, mc_result_t, mc_run, mc_collide, &
+        mc_volume_source, mc_wall_source, mc_recycling_source
 
     integer, parameter, public :: MC_OK = 0, MC_BAD_INPUT = 1
     !> Ends of a history besides a deposition on the wall.
     integer, parameter, public :: MC_CORE = 1, MC_THERMAL = 2, MC_TIME = 3, MC_LOST = 4, &
-        MC_ENDS = 4
+        MC_IONISED = 5, MC_ENDS = 5
     !> Per triangle: impacts, their energy [W], sum of the cosine to the
     !> normal with the sign of the side, sputtered atoms, power of the
     !> electrons that neutralise the ions, 2 T each, deposited particles,
@@ -45,7 +46,8 @@ module milca_plasma_mc
     integer, parameter, public :: TRI_COUNT = 1, TRI_ENERGY = 2, TRI_COS = 3, TRI_YIELD = 4, &
         TRI_ELECTRON = 5, TRI_DEPOSIT = 6, TRI_COUNT2 = 7, TRI_ENERGY2 = 8, TRI_N = 8
     !> Per cell: number of particles, atoms ionised per second, momentum
-    !> along b [N] and energy [W] given to the plasma by collisions.
+    !> along b [N] and energy [W] given to the plasma by collisions, charge
+    !> exchange and, with until_ionised, by the new ions.
     integer, parameter, public :: CELL_NUMBER = 1, CELL_IONISED = 2, CELL_MOMENTUM = 3, &
         CELL_POWER = 4, CELL_N = 4
     real(dp), parameter :: pi = acos(-1.0_dp), electron_mass = 9.1093837015e-31_dp
@@ -68,7 +70,18 @@ module milca_plasma_mc
         type(imp_rates_t) :: rates
         type(imp_wall_t), allocatable :: wall(:)
         logical :: thermal_force = .false.
+        !> Charge exchange of hydrogen atoms: rate coefficient [m^3/s], from
+        !> the data (ADF11 ccd) if they are given.
+        real(dp) :: exchange = 0
+        type(atomic_data_t), allocatable :: exchange_data
+        !> Share of the hydrogen that comes back from the wall as an atom of
+        !> the energy release_energy [eV] if it is not reflected.
+        real(dp) :: recycling = 0, release_energy = 3
         real(dp) :: d_perp = 0, sheath_drop = 0
+        !> Fluid particle, if positive: ions diffuse with d_parallel [m^2/s]
+        !> along the field and move with the flow of the plasma, without
+        !> gyration, drifts and collisions.
+        real(dp) :: d_parallel = 0
     end type
 
     !> Steps are dt_factor times the shorter of the time over step_length [m]
@@ -80,6 +93,8 @@ module milca_plasma_mc
         real(dp) :: dt_factor = 0.05_dp, step_length = 1, t_max = 1, core_depth = huge(1.0_dp), &
             thermal_factor = 0, weight_floor = 1e-3_dp
         integer :: max_generation = 100
+        !> Atoms end when they are ionised.
+        logical :: until_ionised = .false.
     end type
 
     !> Particles per second and the launch of one of them. weight (mean one)
@@ -121,6 +136,16 @@ module milca_plasma_mc
         real(dp) :: e_bind = 8.68_dp
     contains
         procedure :: launch => wall_launch
+    end type
+
+    !> Atoms of hydrogen from the ions that reach the wall: a share fast of
+    !> them reflected with the energy e_fast [eV], the others released with
+    !> the energy e_slow.
+    type, extends(mc_source_t) :: mc_recycling_source_t
+        real(dp), allocatable :: cdf(:), side(:), fast(:), e_fast(:)
+        real(dp) :: e_slow = 3
+    contains
+        procedure :: launch => recycling_launch
     end type
 
     type :: mc_result_t
@@ -231,7 +256,7 @@ contains
         type(mc_result_t), intent(inout) :: res
         type(edge_cells_t), intent(in), optional :: cells
         real(dp) :: f(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
-            speed, before(3), given(2), phi, e(3), step
+            speed, before(3), phi, e(3), step, exchange, slope(2), total
         integer :: tri, status, rate_status(2), cell
         logical :: ended, ions
         type(imp_state_t) :: st
@@ -274,12 +299,22 @@ contains
                 return
             end if
             ! length of the step
-            ionise = 0; recombine = 0
+            ionise = 0; recombine = 0; exchange = 0
             if (particle%rates%kind /= RATES_FROZEN) then
                 st%n = f(BG_N); st%te = f(BG_T)/qe; st%ti = st%te
                 call imp_rate_eval(particle%rates, nint(p%o%charge), particle%nuclear, st, &
                     ionise, recombine, rate_status)
             end if
+            if (p%o%motion == MOVE_FREE .and. ions) then
+                exchange = particle%exchange
+                if (allocated(particle%exchange_data)) then
+                    call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
+                        slope(1), slope(2), rate_status(1))
+                    if (rate_status(1) /= ATOMIC_OK) exchange = 0
+                end if
+                exchange = exchange*f(BG_N)
+            end if
+            total = ionise + recombine + exchange
             dt = control%step_length/max(speed, tiny(1.0_dp))
             nu = 0
             if (ions .and. p%o%charge > 0) then
@@ -288,30 +323,37 @@ contains
             end if
             dt = min(control%dt_factor*dt, control%t_max - p%t)
             if (p%o%motion == MOVE_FREE) dt = min(dt, step/max(speed, tiny(1.0_dp)))
-            if (ionise + recombine > 0) dt = min(dt, p%depth/(ionise + recombine))
-            cell = 0
-            if (present(cells)) cell = cell_of(cells, p%o%x)
+            if (total > 0) dt = min(dt, p%depth/total)
+            before = p%o%x
             call rng_uniform(g, u)
-            call orbit_move(space, p%o, dt, u, used, tri, status)
+            if (particle%d_parallel > 0 .and. p%o%charge > 0) then
+                call fluid_step(space, particle%d_parallel*dt, f(BG_U)*dt, g, p%o, tri, status)
+                used = dt
+            else
+                call orbit_move(space, p%o, dt, u, used, tri, status)
+            end if
             if (status /= FIELD_OK) then
                 call finish(MC_LOST)
                 return
             end if
             p%t = p%t + used
-            p%depth = p%depth - (ionise + recombine)*used
-            if (cell > 0) res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
+            p%depth = p%depth - total*used
+            ! the time belongs to the middle of the step, an event to its end
+            cell = 0
+            if (present(cells)) then
+                cell = cell_of(cells, (before + p%o%x)/2)
+                if (cell > 0) res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
+                cell = cell_of(cells, p%o%x)
+            end if
             if (tri == 0 .and. p%o%charge > 0 .and. used > 0) then
-                if (ions) then
+                if (ions .and. .not. particle%d_parallel > 0) then
                     call rng_uniform(g, u)
                     call orbit_velocity(space, p%o, u, v, b, status)
                     before = v
                     if (status == FIELD_OK) call mc_collide(plasma, particle, p%o%charge, f, df, &
                         b, used, g, v, nu)
                     call set_velocity(p%o, v, b)
-                    given = particle%mass*[dot_product(before - v, b)/norm2(b), &
-                        (dot_product(before, before) - dot_product(v, v))/2]
-                    if (cell > 0) res%cell(CELL_MOMENTUM:CELL_POWER, cell) = &
-                        res%cell(CELL_MOMENTUM:CELL_POWER, cell) + p%w*given
+                    call give(before, v)
                 end if
                 if (particle%d_perp > 0) &
                     call random_walk(space, particle%d_perp*used, g, p%o, tri)
@@ -323,20 +365,42 @@ contains
                 cycle
             end if
             if (p%o%motion == MOVE_CENTRE) p%first_orbit = .false.
-            if (ionise + recombine > 0 .and. p%depth <= 1e-12_dp) then
+            if (total > 0 .and. p%depth <= 1e-12_dp) then
                 call rng_uniform(g, u)
-                call change_charge(space, g, p, merge(1, -1, u*(ionise + recombine) < ionise), &
-                    status)
+                call new_depth(g, p)
+                u = u*total
+                if (p%o%motion == MOVE_FREE .and. u >= ionise) then
+                    before = p%o%v
+                    call thermal_velocity(g, f, b, particle%mass, p%o%v)
+                    call give(before, p%o%v)
+                    cycle
+                end if
+                if (p%o%motion == MOVE_FREE) then
+                    if (cell > 0) res%cell(CELL_IONISED, cell) = res%cell(CELL_IONISED, cell) + p%w
+                    if (control%until_ionised) then
+                        call give(p%o%v, [0.0_dp, 0.0_dp, 0.0_dp])
+                        call finish(MC_IONISED)
+                        return
+                    end if
+                end if
+                call change_charge(space, g, p, merge(1, -1, u < ionise), status)
                 if (status /= FIELD_OK) then
                     call finish(MC_LOST)
                     return
                 end if
-                if (p%first_orbit .and. cell > 0) &
-                    res%cell(CELL_IONISED, cell) = res%cell(CELL_IONISED, cell) + p%w
-                call new_depth(g, p)
             end if
         end do
     contains
+        ! Momentum along b and energy that the plasma receives when the
+        ! velocity changes from v0 to v1.
+        subroutine give(v0, v1)
+            real(dp), intent(in) :: v0(3), v1(3)
+            if (cell == 0) return
+            res%cell(CELL_MOMENTUM:CELL_POWER, cell) = res%cell(CELL_MOMENTUM:CELL_POWER, cell) + &
+                p%w*particle%mass*[dot_product(v0 - v1, b)/norm2(b), &
+                (dot_product(v0, v0) - dot_product(v1, v1))/2]
+        end subroutine give
+
         subroutine finish(kind)
             integer, intent(in) :: kind
             real(dp) :: e
@@ -427,6 +491,31 @@ contains
         o%u = dot_product(v, b)/bmod
         o%w = o%mass*max(dot_product(v, v) - o%u**2, 0.0_dp)/(2*bmod*o%charge*qe)
     end subroutine set_velocity
+
+    ! Step along the field line of variance 2 D h about the mean way: Heun's
+    ! rule on b/|b|, exact on straight lines.
+    subroutine fluid_step(space, dh, way, g, o, tri, status)
+        type(orbit_space_t), intent(in) :: space
+        real(dp), intent(in) :: dh, way
+        type(rng_t), intent(inout) :: g
+        type(orbit_t), intent(inout) :: o
+        integer, intent(out) :: tri, status
+        real(dp) :: b0(3), b1(3), x(3), s, n, fr
+        call rng_normal(g, n)
+        s = way + sqrt(2*dh)*n
+        tri = 0
+        call space%field%eval(o%x, b0, status)
+        if (status /= FIELD_OK) return
+        b0 = b0/norm2(b0)
+        call space%field%eval(o%x + s*b0, b1, status)
+        ! beyond the wall the field may end
+        if (status /= FIELD_OK) b1 = b0
+        status = FIELD_OK
+        x = o%x + s*(b0 + b1/norm2(b1))/2
+        call mesh_segment_hit(space%mesh, o%x, x, fr, tri)
+        if (tri > 0) x = o%x + fr*(x - o%x)
+        o%x = x
+    end subroutine fluid_step
 
     ! Random step of variance 2 D h in each direction across the field.
     subroutine random_walk(space, dh, g, o, tri)
@@ -520,6 +609,14 @@ contains
             res%reflected = res%reflected + p%w
             call leave(p, e*r_e/r_n)
             ended = .false.
+            return
+        end if
+        if (particle%recycling > 0) then
+            call rng_uniform(g, u)
+            ended = u >= particle%recycling
+        end if
+        if (.not. ended) then
+            call leave(p, particle%release_energy)
         else
             res%tri(TRI_DEPOSIT, tri) = res%tri(TRI_DEPOSIT, tri) + p%w
         end if
@@ -616,16 +713,24 @@ contains
         type(orbit_space_t), intent(in) :: space
         type(rng_t), intent(inout) :: g
         type(orbit_t), intent(inout) :: o
-        real(dp) :: f(BG_NF), b(3), n(3)
-        integer :: k, status
+        real(dp) :: f(BG_NF), b(3)
+        integer :: status
         call bg3d_eval(space%bg, o%x, f)
         call space%field%eval(o%x, b, status)
-        do k = 1, 3
-            call rng_normal(g, n(k))
-        end do
-        o%v = sqrt(max(f(BG_T), 0.0_dp)/o%mass)*n
-        if (status == FIELD_OK) o%v = o%v + f(BG_U)*b/norm2(b)
+        if (status == FIELD_OK) call thermal_velocity(g, f, b, o%mass, o%v)
     end subroutine maxwellian
+
+    ! Velocity of an ion of the plasma.
+    subroutine thermal_velocity(g, f, b, mass, v)
+        type(rng_t), intent(inout) :: g
+        real(dp), intent(in) :: f(BG_NF), b(3), mass
+        real(dp), intent(out) :: v(3)
+        integer :: k
+        do k = 1, 3
+            call rng_normal(g, v(k))
+        end do
+        v = sqrt(max(f(BG_T), 0.0_dp)/mass)*v + f(BG_U)*b/norm2(b)
+    end subroutine thermal_velocity
 
     !> Source of the births per volume and time emission(:) [m^-3 s^-1] in
     !> the cells.
@@ -685,24 +790,77 @@ contains
         type(orbit_space_t), intent(in) :: space
         type(orbit_t), intent(inout) :: o
         real(dp), intent(out) :: weight
-        real(dp) :: u, a, e
-        integer :: t, k
+        real(dp) :: e
+        integer :: k
         weight = 1
+        call wall_point(self%cdf, space%mesh, g, k, o%x)
+        call sample_thompson(g, self%emax(k), self%e_bind, e)
+        call leave_wall(g, space%mesh%normal(:, mod(k - 1, space%mesh%ntri) + 1)*self%side(k), &
+            e, o)
+    end subroutine wall_launch
+
+    ! Entry k of the shares cdf and a point x on its triangle.
+    subroutine wall_point(cdf, mesh, g, k, x)
+        real(dp), intent(in) :: cdf(:)
+        type(edge_mesh_t), intent(in) :: mesh
+        type(rng_t), intent(inout) :: g
+        integer, intent(out) :: k
+        real(dp), intent(out) :: x(3)
+        real(dp) :: u, a
         call rng_uniform(g, u)
-        k = pick(self%cdf, u)
-        t = mod(k - 1, space%mesh%ntri) + 1
+        k = pick(cdf, u)
         call rng_uniform(g, u)
         call rng_uniform(g, a)
         ! uniform over the triangle
         if (u + a > 1) then
             u = 1 - u; a = 1 - a
         end if
-        associate (v => space%mesh%v(:, :, t))
-            o%x = v(:, 1) + u*(v(:, 2) - v(:, 1)) + a*(v(:, 3) - v(:, 1))
+        associate (v => mesh%v(:, :, mod(k - 1, mesh%ntri) + 1))
+            x = v(:, 1) + u*(v(:, 2) - v(:, 1)) + a*(v(:, 3) - v(:, 1))
         end associate
-        call sample_thompson(g, self%emax(k), self%e_bind, e)
-        call leave_wall(g, space%mesh%normal(:, t)*self%side(k), e, o)
-    end subroutine wall_launch
+    end subroutine wall_point
+
+    !> Source of hydrogen atoms from the ions of the run res on the walls
+    !> wall(tag), of which the share recycling comes back.
+    subroutine mc_recycling_source(source, mesh, res, wall, recycling, e_slow)
+        type(mc_recycling_source_t), intent(out) :: source
+        type(edge_mesh_t), intent(in) :: mesh
+        type(mc_result_t), intent(in) :: res
+        type(imp_wall_t), intent(in) :: wall(:)
+        real(dp), intent(in) :: recycling, e_slow
+        real(dp) :: e, r_n, r_e, y
+        integer :: t, status
+        allocate (source%cdf(mesh%ntri), source%side(mesh%ntri), source%fast(mesh%ntri), &
+            source%e_fast(mesh%ntri), source=0.0_dp)
+        source%e_slow = e_slow
+        do t = 1, mesh%ntri
+            source%rate = source%rate + res%tri(TRI_COUNT, t)
+            source%cdf(t) = source%rate
+            source%side(t) = sign(1.0_dp, res%tri(TRI_COS, t))
+            if (.not. res%tri(TRI_COUNT, t) > 0) cycle
+            e = res%tri(TRI_ENERGY, t)/(res%tri(TRI_COUNT, t)*qe)
+            call wall_response(wall(mesh%tag(t)), e, r_n, r_e, y, status)
+            source%fast(t) = min(r_n/recycling, 1.0_dp)
+            if (r_n > 0) source%e_fast(t) = e*r_e/r_n
+        end do
+        if (source%rate > 0) source%cdf = source%cdf/source%rate
+        source%rate = source%rate*recycling
+    end subroutine mc_recycling_source
+
+    subroutine recycling_launch(self, g, space, o, weight)
+        class(mc_recycling_source_t), intent(in) :: self
+        type(rng_t), intent(inout) :: g
+        type(orbit_space_t), intent(in) :: space
+        type(orbit_t), intent(inout) :: o
+        real(dp), intent(out) :: weight
+        real(dp) :: u
+        integer :: t
+        weight = 1
+        call wall_point(self%cdf, space%mesh, g, t, o%x)
+        call rng_uniform(g, u)
+        call leave_wall(g, space%mesh%normal(:, t)*self%side(t), &
+            merge(self%e_fast(t), self%e_slow, u < self%fast(t)), o)
+    end subroutine recycling_launch
 
     ! First entry of the cumulative distribution that is not below u.
     pure integer function pick(cdf, u) result(hi)

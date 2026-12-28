@@ -1605,9 +1605,12 @@ foreach(check invariants contours slowing ledger rays core)
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 120 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
 endforeach()
+# Alpha particles against SIMPLE, benchmarks/alpha-loss/README.md.
+add_executable(benchmark_alpha_loss EXCLUDE_FROM_ALL benchmarks/alpha-loss/alpha_loss.f90)
+target_link_libraries(benchmark_alpha_loss PRIVATE milca_core)
 add_executable(test_wall_erosion test/test_wall_erosion.f90)
 target_link_libraries(test_wall_erosion PRIVATE milca_core)
-foreach(check prompt sheath samples)
+foreach(check prompt sheath samples exchange fluid)
     add_test(NAME wall_erosion_${check} COMMAND test_wall_erosion ${check})
     set_tests_properties(wall_erosion_${check} PROPERTIES TIMEOUT 300 PROCESSORS 4
         SKIP_RETURN_CODE 77 ENVIRONMENT "OMP_NUM_THREADS=4")
