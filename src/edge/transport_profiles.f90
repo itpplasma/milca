@@ -10,12 +10,11 @@ module milca_transport_profiles
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, &
         fortsparse_status_t
-    use milca_edge_field, only: edge_field_t, edge_field_cyl, FIELD_OK
+    use milca_edge_field, only: edge_field_t
     use milca_edge_targets, only: edge_mesh_t, mesh_inside
-    use milca_edge_fieldline, only: fieldline_follow, LINE_OPEN_END
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_trace_t, fa_trace, fa_foot
+    use milca_edge_fieldline, only: fieldline_follow, LINE_OPEN_END, LINE_HIT
+    use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
-    use milca_heat_3d, only: heat_model_t, wall_state
     implicit none
     private
     public :: fa_label_t, fa_diffusion, label_build, shell_mean, radial_mesh, wall_load, &
@@ -276,58 +275,71 @@ contains
         r%tri = 1; r%first = 1; r%bend = 1; r%bmean = 1
     end subroutine radial_mesh
 
-    !> Heat flux density into the wall [W/m^2] of electrons and ions at the point p of the
-    !> wall with the given normal: the line is followed back to the next plane, where the
-    !> state is interpolated.
-    subroutine wall_load(m, model, y, field, wall, p, normal, q, incidence, ok)
+    !> Power on the triangles of the wall [W] over one field period from the power that the
+    !> legs carry into the wall over the full torus. Each leg stands for the tube of its
+    !> cell: n x n lines through the cell share its power, so nothing is lost.
+    subroutine wall_load(m, power, field, wall, n, load)
         type(fa_mesh_t), intent(in) :: m
-        type(heat_model_t), intent(in) :: model
-        real(dp), intent(in) :: y(:, :), p(3), normal(3)
+        real(dp), intent(in) :: power(:, :)
         class(edge_field_t), intent(in) :: field
         type(edge_mesh_t), intent(in) :: wall
-        real(dp), intent(out) :: q(2), incidence
-        logical, intent(out) :: ok
-        type(fa_mesh_t) :: one
-        type(fa_trace_t) :: t
-        real(dp) :: x(3), b(3), z(2), df(2, 3), yn(2), ln, dphi, h, w(m%grid%order**2)
-        integer :: node(m%grid%order**2), n, k, st, side, plane
-        q = 0; ok = .false.
-        dphi = 2*pi/m%grid%planes
-        do side = -1, 1, 2
-            ! Off the wall by a distance that is small against its structures.
-            x = p + side*1e-4_dp*normal
-            if (.not. mesh_inside(wall, x)) cycle
-            x = [hypot(x(1), x(2)), atan2(x(2), x(1)), x(3)]
-            call edge_field_cyl(field, x(1), x(2), x(3), b, st)
-            if (st /= FIELD_OK) return
-            incidence = dot_product(b, side*[normal(1)*cos(x(2)) + normal(2)*sin(x(2)), &
-                -normal(1)*sin(x(2)) + normal(2)*cos(x(2)), normal(3)])/norm2(b)
-            ! Follow the field line away from the wall, over half a step at least.
-            k = nint(sign(1.0_dp, incidence*b(2)))
-            incidence = abs(incidence)
-            if (m%stored == 1) then
-                h = k*dphi; plane = 1
-            else
-                plane = nint(x(2)/dphi)
-                if (k*(plane*dphi - x(2)) < dphi/2) plane = plane + k
-                h = plane*dphi - x(2)
-                plane = modulo(plane, m%stored) + 1
+        integer, intent(in) :: n
+        real(dp), intent(out) :: load(:, :)
+        real(dp) :: x(3), h(2), reach
+        integer :: l, i, j, k, st, tri(n*n), copies, legs, a
+        copies = max(field%periods, 1)
+        load = 0
+        !$omp parallel do schedule(dynamic, 16) reduction(+:load) &
+        !$omp private(x, h, reach, i, j, k, st, tri, legs, a)
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            a = m%from(l)
+            k = merge(1, modulo(nint(m%x(2, a)*m%grid%planes/(2*pi)), m%stored) + 1, &
+                m%stored == 1)
+            h = [m%grid%r(2, k) - m%grid%r(1, k), m%grid%z(2, k) - m%grid%z(1, k)]
+            ! Neighbours may pass the edge of a target and end later.
+            reach = 2*pi*m%x(1, a)/m%grid%planes*norm2(m%b(:, a))/abs(m%b(2, a))
+            legs = 0
+            do j = 1, n
+                do i = 1, n
+                    x = m%x(:, a)
+                    if (n > 1) x([1, 3]) = x([1, 3]) + h*(([i, j] - 0.5_dp)/n - 0.5_dp)
+                    if (.not. mesh_inside(wall, cartesian(x))) cycle
+                    call strike(x, m%dir(l)*nint(sign(1.0_dp, m%b(2, a))), 2*reach, st)
+                    if (st == 0) cycle
+                    legs = legs + 1
+                    tri(legs) = st
+                end do
+            end do
+            if (legs == 0) then
+                legs = 1
+                tri(1) = m%tri(l)
             end if
-            call fa_trace(field, wall, x, h, m%grid%substeps, t)
-            ok = t%ok
-            if (.not. ok .or. t%tri > 0) return
-            call fa_foot(m, plane, t%x([1, 3]), node, w, n)
-            yn = matmul(y(:, node(:n)), w(:n))
-            ln = dot_product(model%ln_n(node(:n)), w(:n))
-            one%length = [t%length]
-            one%bmean = [t%bint/t%length]
-            one%bend = [norm2(b)]
-            one%area = one%bend/one%bmean
-            call wall_state(model, one, 1, ln, yn, z, q, df, ok)
-            q = q*incidence
-            return
+            do i = 1, legs
+                load(:, tri(i)) = load(:, tri(i)) + power(:, l)/(legs*copies)
+            end do
         end do
-        ok = .true.
-        incidence = 0
+    contains
+        ! Triangle in the first field period, which the line is turned to if necessary.
+        subroutine strike(x0, along, longest, t)
+            real(dp), intent(in) :: x0(3), longest
+            integer, intent(in) :: along
+            integer, intent(out) :: t
+            real(dp) :: xe(3), length, angle, turn
+            integer :: status
+            call fieldline_follow(field, wall, cartesian(x0), along, &
+                2*pi/(m%grid%planes*m%grid%substeps), longest, length, xe, t, status)
+            if (status /= LINE_HIT .or. field%periods < 2) return
+            turn = 2*pi/field%periods
+            angle = turn*floor(modulo(atan2(xe(2), xe(1)), 2*pi)/turn)
+            if (.not. angle > 0) return
+            call fieldline_follow(field, wall, cartesian(x0 - [0.0_dp, angle, 0.0_dp]), along, &
+                2*pi/(m%grid%planes*m%grid%substeps), longest, length, xe, t, status)
+        end subroutine strike
+        pure function cartesian(y) result(z)
+            real(dp), intent(in) :: y(3)
+            real(dp) :: z(3)
+            z = [y(1)*cos(y(2)), y(1)*sin(y(2)), y(3)]
+        end function cartesian
     end subroutine wall_load
 end module milca_transport_profiles

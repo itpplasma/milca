@@ -63,7 +63,8 @@ end module heat_3d_case
 program test_heat_3d
     use heat_3d_case
     use milca_heat_3d
-    use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean
+    use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
+        wall_load
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_species, only: qe => elementary_charge_si
     implicit none
@@ -72,6 +73,8 @@ program test_heat_3d
     select case (check)
     case ('conservation')
         call conservation()
+    case ('loads')
+        call loads()
     case ('boxes')
         call boxes()
     case ('derivative')
@@ -227,6 +230,41 @@ contains
         print '(a, 2f8.4)', 'temperature drop/exact, full and reduced', drop
         call require(maxval(abs(drop - 1)) < 0.05_dp, 'temperature drop')
     end subroutine radius
+
+    ! The loads add up to the power of the legs and lie at the height where the legs end, up
+    ! to a fraction of a cell of 0.038 m.
+    subroutine loads()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        real(dp), allocatable :: load(:, :)
+        real(dp) :: ends(3), centre(3), total
+        integer :: l, t, st
+        call limiter(m, model, state, field, wall)
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'solution')
+        allocate (load(2, wall%ntri))
+        ! One direction only, because the ends of the two directions mirror each other.
+        do l = 1, m%nlegs
+            if (m%dir(l) < 0) state%wall(:, l) = 0
+        end do
+        call wall_load(m, state%wall, field, wall, 5, load)
+        total = sum(state%wall)
+        ends = 0; centre = 0
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            ends = ends + sum(state%wall(:, l))/total*[m%xend(1, l)*[cos(m%xend(2, l)), &
+                sin(m%xend(2, l))], m%xend(3, l)]
+        end do
+        do t = 1, wall%ntri
+            centre = centre + sum(load(:, t))/total*sum(wall%v(:, :, t), 2)/3
+        end do
+        print '(a, es10.2, 6f8.4)', 'load', sum(load)/total - 1, ends, centre
+        call require(abs(sum(load)/total - 1) < 1e-12_dp, 'power of the loads')
+        call require(abs(ends(3) - centre(3)) < 0.01_dp, 'place of the loads')
+    end subroutine loads
 
     ! A box per plane around the closed lines, and lines that a coarse step throws from the
     ! ripple of a coil into the plasma. Both leave the radius unchanged.

@@ -8,7 +8,7 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | Part | State |
 |---|---|
 | mesh, heat balance of electrons and ions, sheath, wall loads | done, `milca_field_aligned_mesh`, `milca_field_aligned_solver`, `milca_heat_3d` |
-| radius, surface averages, reduction to one dimension, program for any field and wall | done in 2D, `milca_transport_profiles`, `edge_transport`, 3D fields under test |
+| radius, surface averages, reduction to one dimension, program for any field and wall | done, `milca_transport_profiles`, `edge_transport` |
 | density, parallel flow | next |
 | potential, drifts, several charge states | open |
 
@@ -88,6 +88,9 @@ Next to the wall the state jumps between a line that ends there and its neighbou
 nodes. The hot side sets \(\kappa^{fs}\) and \(q^{lim}\) in (5), because with a mean temperature the flux would grow with that of the cold
 side.
 
+The surfaces of a stellarator turn, so every plane has its own box of nodes around them. A step close to a coil can throw a line into
+the plasma, and one such line ruins (10). Nodes whose line does not return within 0.1 mm are left out.
+
 A field that is symmetric in \(\varphi\) needs one plane, whose lines return to it. This is the 2D case, without approximation.
 
 ## Radius and one dimension
@@ -116,6 +119,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | heat into the wall against heating, limiter in a torus | \(10^{-13}\) |
 | two-point model, one line between plates | \(5\cdot10^{-7}\) in \(T_u\) and \(T_t\) |
 | given \(T\) with gradients along and across the field | order 2.06 with grid and planes refined together |
+| boxes per plane and ripple of a coil outside, \(\rho\) | 0.008 |
 | circular surfaces, \(\rho\) and \(G\) of (11) | within 0.011 and 5 % with 12 nodes over the radius |
 | \(T_e+T_i\) between axis and edge against a cylinder | 1.000 in 2D, 0.981 in 1D |
 | Jacobian, derivative in \(\chi\) | \(2\cdot10^{-9}\), \(4\cdot10^{-9}\) against differences |
@@ -152,7 +156,7 @@ coils with island divertor and closed vessels. `saddle_*` adds rows of perturbat
 | `_nodes.csv` | solution on the nodes of one field period |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance |
 
-The load at a point of the wall follows from the state at the next plane on its field line. Its integral against the power that the nodes deliver measures the error of the resolution.
+The power of a leg reaches the wall along \(5\times5\) lines through the cell of its node, so that the loads add up to the power that leaves the plasma. They resolve the size of a cell, not more.
 
 Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 
@@ -161,12 +165,21 @@ Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 | \(T_e\) on the axis | 5430 eV | 5443 eV | 5464 eV |
 | stored energy | 643 kJ | 649 kJ | |
 
-An error of 30 % in \(\chi\) moves \(T_e\) on the axis by 23 %.
+W7-X standard configuration with model plates at the islands, 5 MW, density \(7\cdot10^{19}\) m⁻³, \(\chi_e=\chi_i=1\) m²/s inside and 3 and 1 m²/s
+outside, 8 planes per period with 64 × 96 nodes, 9 min on 8 cores:
+
+| | 3D | 1D |
+|---|---|---|
+| \(T_e\), \(T_i\) on the axis | 1128, 1048 eV | 1127, 1046 eV |
+| \(T_e\) at \(\rho=1.03\), mean and spread on the surface | 59 ± 6 eV | 45 eV |
+| confinement time | 77 ms | 76 ms |
+
+The error of 30 % in \(\chi\) gives ± 236 eV and ± 15 ms. An error of 30 % in \(\chi\) moves \(T_e\) on the axis by 23 %.
 
 ## Limits of validity
 
-- The decay length of the heat outside the separatrix, 4 mm at \(\chi=1\) m²/s, is below the grid spacing of 2 cm. The peak load rises from 6 to 11 MW/m² with the finer grid and is not converged.
-- A stellarator needs more than 12 nodes across the narrow section of its surfaces.
+- The decay length of the heat outside the separatrix, 4 mm at \(\chi=1\) m²/s, is below the grid spacing of 2 cm. The peak load is that of a layer as wide as a cell and not converged.
+- A stellarator needs 24 nodes across the narrow section of its surfaces.
 - Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer (F11).
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The density is an input until (1) and (2) are solved.
