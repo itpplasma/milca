@@ -19,7 +19,7 @@ program edge_transport_main
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed, volt
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
-        wall_load, plasma_nodes
+        wall_load, free_path_length, plasma_nodes
     use milca_species, only: qe => elementary_charge_si
     use milca_result_io, only: run_t, runtime_git
     implicit none
@@ -33,7 +33,8 @@ program edge_transport_main
     ! with the profile exp(-(rho/heat_width)^2) inside rho = 1; chi of electrons and ions
     ! inside and outside rho = 1, known to the relative error chi_error. The plasma ends
     ! where the density falls below the share vacuum of that at the edge, with the decay
-    ! length decay_m beyond.
+    ! length decay_m beyond. A long mean free path conducts over 0.3 of an open line and over
+    ! free_length_m of a closed one.
     ! particles_s > 0 [1/s] solves density and flow as well: the particles enter with the
     ! profile exp(-((rho - particle_rho)/particle_width)^2) and diffuse with d_core_m2_s and
     ! d_edge_m2_s, parallel momentum with viscosity_ratio times that. The density above is
@@ -338,6 +339,9 @@ contains
         model%mass(2) = mass_kg
         model%limit = flux_limit; model%length = free_length_m; model%gamma = sheath
         model%decay = decay_m
+        ! Trace ends next to the wall may have no length.
+        model%free = max(free_path_length(label%reach(1, :), label%reach(2, :), label%open, &
+            free_length_m), 0.1_dp)
         call heat_coulomb(model%heat_model_t, coulomb_log)
         allocate (model%ln_n(m%n), model%chi(2, m%n), model%heat(2, m%n))
         do i = 1, m%n
@@ -373,8 +377,9 @@ contains
         rho = [(top*(i - 1)/(knots - 1), i=1, knots)]
         call radial_mesh(radial, m, label, rho)
         model1 = model
-        deallocate (model1%ln_n, model1%chi, model1%heat)
-        allocate (model1%ln_n(knots), model1%chi(2, knots), model1%heat(2, knots))
+        deallocate (model1%ln_n, model1%chi, model1%heat, model1%free)
+        allocate (model1%free(knots), model1%ln_n(knots), model1%chi(2, knots), &
+            model1%heat(2, knots))
         call shell_mean(label%rho, m%vol, exp(model%ln_n), rho, f)
         model1%ln_n = log(f)
         do s = 1, 2
@@ -387,6 +392,7 @@ contains
         call shell_mean(label%rho, m%vol, hat, rho, f)
         model1%source = f*radial%vol
         call shell_mean(label%rho, m%vol, model%d, rho, f)
+        call shell_mean(label%rho, m%vol, model%free, rho, model1%free)
         model1%d = f; model1%eta = viscosity_ratio*f; model1%push = 0*f
     end subroutine reduce
 

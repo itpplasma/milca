@@ -59,7 +59,9 @@ q_a^{SH}=-\kappa_{0a}T_a^{5/2}\nabla_\parallel T_a, \tag{5}$$
 
 with \(q\) the numerator over the first factor, \(\kappa^{fs}_a=n v_aL_c\) the conduction over the length \(L_c\) at long mean free path,
 \(v_a=\sqrt{T_a/m_a}\) and \(q^{lim}_a=\alpha_anv_aT_a\). \(\kappa_{0e}\) is that of the [edge background](edge-background.md), Eq. (3), and
-\(\kappa_{0i}/\kappa_{0e}=\frac{3.9}{3.2}\sqrt{2m_e/m_i}\). At the wall
+\(\kappa_{0i}/\kappa_{0e}=\frac{3.9}{3.2}\sqrt{2m_e/m_i}\). On a line of length \(L\) between two walls \(L_c=0.3L\), the result of
+[drift kinetics](edge-line-kinetics.md) for the electrons, taken over for the ions. On closed lines \(L_c\) is the input `free_length_m`, 10 m by default,
+where only \(\chi_\parallel\gg\chi_\perp\) matters. At the wall
 
 $$q_a=\gamma_an_tc_sT_{a,t},\qquad c_s=\sqrt{\frac{T_{e,t}+T_{i,t}}{m_i}},\qquad 2n_t(T_e+T_i)_t=n(T_e+T_i), \tag{6}$$
 
@@ -225,7 +227,7 @@ Numerical transport across the field, \(T=1.1-r^2\) on circular surfaces with 8 
 
 $$\frac{\chi_{num}}{\chi_\perp}\sim\frac{\chi_\parallel}{\chi_\perp}\Big(\frac{c\,h^6\,\partial^6\ln T}{s\,|\nabla\ln T|}\Big)^2, \tag{9}$$
 
-with grid spacing \(h\) and step \(s\) along the line. In a plasma \(\kappa^{fs}\) limits \(\chi_\parallel\) to \(v_eL_c\), \(10^8\) m²/s at 1 keV and 10 m.
+with grid spacing \(h\) and step \(s\) along the line. In a plasma \(\kappa^{fs}\) limits \(\chi_\parallel\) to \(v_eL_c\), \(10^8\) m²/s at 1 keV and 10 m, the default on closed lines.
 
 Island of width \(W=0.18\) in the same field against the critical width \(W_c=\sqrt8\,(\chi_\perp/\chi_\parallel)^{1/4}\sqrt{r_sR_0/(s_sn)}\) of
 Fitzpatrick (1995), \(r_s\) radius, \(s_s\) shear, \(n\) toroidal mode number. The gradient at the O point is relative to the one without flattening:
@@ -254,6 +256,9 @@ Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 |---|---|---|---|
 | \(T_e\) on the axis | 5430 eV | 5443 eV | 5464 eV |
 | stored energy | 643 kJ | 649 kJ | |
+
+The table and the next one were computed with \(L_c=10\) m on every line. \(0.3L\) on the open ones raises the largest loads on 68 × 110 nodes by 2 % and lowers
+the energy by 0.3 %, because lines of 30 m are typical there.
 
 Target load of this case at the given density against the grid. The width is \(\int q\,ds/q_{max}\), on the target and mapped to the midplane:
 
@@ -384,7 +389,7 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 - The peak load of a tokamak target needs cells of 5 mm, that of the W7-X plates 80 nodes over the radius of a plane.
 - A stellarator needs 24 nodes across the narrow section of its surfaces.
-- Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer. [Drift kinetics](edge-line-kinetics.md) gives \(L_c\approx0.3\) of the length between the walls for electrons, within 40 % in the heat flux.
+- Classical parallel transport needs a mean free path shorter than the line. \(L_c\) reproduces the kinetic heat flux of the electrons within 40 %. For ions \(L_c\), and for both \(\alpha_a\), are not tested against kinetics.
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity is a trace. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
