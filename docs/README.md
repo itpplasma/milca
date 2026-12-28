@@ -96,7 +96,8 @@ Overview with programs, comparisons and open problems:
   [unified response operator family](response-unified.md)
 - [Strip jets and preconditioning](response-strip-jets.md),
   [response calibration and qualification](response-qualification.md)
-- [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
+- [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md),
+  [magnetic islands](island-kinetics.md)
 - [Neoclassical transport of impurities](impurity-transport.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)

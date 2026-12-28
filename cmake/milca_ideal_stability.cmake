@@ -122,7 +122,7 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
-    src/import/nested_islands.f90
+    src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
     src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
@@ -208,6 +208,10 @@ add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
 add_executable(island_widths app/island_widths.f90)
 target_link_libraries(island_widths PRIVATE milca_ideal_vmec)
+add_executable(test_island_drive test/test_island_drive.f90)
+target_link_libraries(test_island_drive PRIVATE milca_ideal_vmec)
+add_test(NAME island_drive COMMAND test_island_drive)
+milca_test_labels(island_drive fast CLASSES mhd TARGETS test_island_drive)
 add_executable(pellet_fuelling app/pellet_fuelling.f90)
 target_link_libraries(pellet_fuelling PRIVATE milca_ideal_vmec)
 add_executable(test_pellet test/test_pellet.f90)
@@ -810,6 +814,8 @@ add_executable(test_island_width test/test_island_width.f90)
 target_link_libraries(test_island_width PRIVATE milca_ideal_flux_charts)
 add_test(NAME island_width COMMAND test_island_width)
 milca_test_labels(island_width fast CLASSES mhd TARGETS test_island_width)
+add_executable(benchmark_island_kinetics EXCLUDE_FROM_ALL benchmarks/island-width/kinetics.f90)
+target_link_libraries(benchmark_island_kinetics PRIVATE milca)
 
 # Relaxed regions for islands of given widths (docs/current-sheet-equilibrium.md#relaxed-region).
 add_executable(test_nested_islands test/test_nested_islands.f90)

@@ -28,6 +28,7 @@
 &rung name = 'reduced_mhd', field = 'islands', level = 'reduced', configuration = 'both', label = 'reduced MHD', confidence = 'tearing modes, island width', milca = 'reduced_mhd' /
 &rung name = 'island_width', field = 'islands', level = 'reduced', configuration = 'both', label = 'saturated island from the energy of the 3D equilibrium', confidence = 'tearing modes, island width', milca = 'island_width' /
 &rung name = 'kinetic_layer', field = 'islands', level = 'principles', configuration = 'both', label = 'kinetic resonant layer', confidence = 'penetration of error fields', milca = 'kinetic_layer' /
+&rung name = 'island_kinetics', field = 'islands', level = 'principles', configuration = 'both', label = 'drift kinetics across an island', confidence = 'tearing modes, island width', milca = 'dk_island, island_drive', gap = 'islands as wide as ion orbits against an independent code' /
 &rung name = 'reconnection_range', field = 'islands', level = 'reduced', configuration = 'both', label = 'range of reconnected fluxes', confidence = 'penetration of error fields', milca = 'resonance_range' /
 
 ! models: collisional transport and orbits
@@ -158,6 +159,11 @@
     parameter = 'w/a', range_lo = 0.04, range_hi = 0.1, term = 'pressure profile inside of the island', neglected = 0.15, error = 0, 0.01, deviation = 0.15, shared = 'fitted bootstrap current', test = 'island_width' /
 &pair name = 'layer_ideal', first = 'tearing_exact', second = 'kinetic_layer', kind = 'limit', configuration = 'both', quantity = 'shielded field of an ideal plasma',
     parameter = '\delta/r_s', range_lo = 1e-3, range_hi = 1e-2, term = 'width of the layer', neglected = 0.004, error = 0, 1e-4, deviation = 0.0034, shared = 'none', test = 'kinetic_layer_cylinder', 'kinetic_layer_match' /
+&pair name = 'island_wide', first = 'island_kinetics', second = 'island_width', kind = 'limit', configuration = 'both', quantity = 'bootstrap current lost in an island',
+    parameter = '\rho_\theta/w', range_lo = 0.02, range_hi = 0.02, term = 'layer at the separatrix as wide as the ion orbits', neglected = 0.045, error = 0.02, 0, deviation = 0.045,
+    cause = 'falls from 14 % to 3 % while the orbits narrow from 0.1 to 0.01 half-widths', shared = 'none', test = 'dk_island_wide' /
+&pair name = 'island_frozen', first = 'monoenergetic', second = 'island_kinetics', kind = 'equations', configuration = 'tokamak', quantity = 'bootstrap coefficient without an island',
+    parameter = '\epsilon', range_lo = 0.1, range_hi = 0.1, error = 1e-5, 1e-4, deviation = 3e-5, shared = 'pitch-angle scattering', test = 'dk_island_frozen' /
 
 ! pairs: collisional transport and orbits
 &pair name = 'collision_moments', first = 'collision_limits', second = 'collision_operator', kind = 'equations', configuration = 'both', quantity = 'collision rates, friction, heat exchange',

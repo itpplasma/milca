@@ -384,6 +384,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/dk_hp_energy.f90
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
     src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
+    src/generated/milca_dk_island_leaves.f90 src/continuum/dk_island.f90
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
     src/continuum/edge_wall_slab.f90
@@ -1677,6 +1678,13 @@ if(MILCA_DATA_DIR AND EXISTS "${MILCA_DATA_DIR}/test/data/sfincs_mono_exb.txt")
         ${MILCA_DATA_DIR}/test/data/sfincs_mono_exb.txt)
 endif()
 milca_test_labels(dk_mono_exb_sfincs fast CLASSES continuum TARGETS test_dk_mono_exb)
+add_executable(test_dk_island test/test_dk_island.f90)
+target_link_libraries(test_dk_island PRIVATE milca)
+foreach(check frozen wide narrow mirror rotation)
+    add_test(NAME dk_island_${check} COMMAND test_dk_island ${check})
+    set_tests_properties(dk_island_${check} PROPERTIES PROCESSORS 5 ENVIRONMENT "OMP_NUM_THREADS=5")
+    milca_test_labels(dk_island_${check} fast CLASSES continuum TARGETS test_dk_island)
+endforeach()
 foreach(check collisionless banana pfirsch_schlueter plateau onsager jvp estimate
         factor_api coupling quasisymmetric_3d monkes)
     add_test(NAME dk_mono_${check} COMMAND test_dk_mono ${check})
@@ -2373,7 +2381,7 @@ if(MILCA_FORTSYM_BUILD)
             sf_vacuum nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
-            alfven_continuum orbit_spectrum gs_coarea gs_free_figures gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
+            alfven_continuum orbit_spectrum gs_coarea gs_free_figures gs_inverse boozer_file boozer_orbit dk_pitch dk_island dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
             gs_reference_error laboratory poisson fp fp_relaxation transport toroidal_momentum
             streaming streaming_moments
             debye_sphere slab_oscillation shielding_dynamics interaction cloud homma
@@ -2465,6 +2473,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(dk_pitch_leaf_regeneration fast CLASSES continuum
         TARGETS gen_dk_pitch)
+    add_test(NAME dk_island_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_dk_island>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_dk_island_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/dk-island-regeneration
+        -DLEAF=milca_dk_island_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(dk_island_leaf_regeneration fast CLASSES continuum
+        TARGETS gen_dk_island)
     add_test(NAME dk_mono_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_dk_mono>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_dk_mono_leaves.f90

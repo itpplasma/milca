@@ -5,6 +5,6 @@
   n = 1
   density = 5e17                  ! m^-3
   electron_temperature = 2900, -2900, ion_temperature = 2900, -2900 ! eV
-  ion_mass = 0                    ! no finite orbits, as in reduced_tearing. 2 for deuterium
   conduction = 1e-8               ! heat diffusivity across over along the field
+  diffusivity = 0                 ! m^2/s, above 0 with the drift kinetics of the island
 /
