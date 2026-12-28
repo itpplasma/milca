@@ -426,7 +426,6 @@ contains
         space%field => field
         space%mesh => mesh
         plasma%bg => bg
-        plasma%coulomb_log = coulomb_log
         plasma%mass = [mass_kg]; plasma%charge = [charge_number]
         plasma%share = [1/charge_number]
         control%seed = seed
@@ -611,7 +610,7 @@ contains
         write (csv, '(a)') 'r_m,z_m,phi_rad,volume_m3,atoms_m3,ions_m3_s,parallel_force_N_m3,'// &
             'ion_heating_W_m3'
         do k = 1, cells%n
-            if (.not. res%cell(CELL_NUMBER, k) > 0) cycle
+            if (.not. any(abs(res%cell(:, k)) > 0)) cycle
             x = cell_centre(cells, k)
             call bg3d_eval(bg, x, f)
             if (f(BG_RHO) < 0) inner = inner + res%cell(CELL_IONISED, k)

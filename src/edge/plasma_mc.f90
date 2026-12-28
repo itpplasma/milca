@@ -28,7 +28,7 @@ module milca_plasma_mc
         sample_cosine, emission_energy_max
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
         orbit_velocity, orbit_frame, orbit_sheath, MOVE_FREE, MOVE_CENTRE, MOVE_FULL
-    use milca_edge_test_collisions, only: landau_rates, landau_kick
+    use milca_edge_test_collisions, only: landau_rates, landau_kick, coulomb_encounter
     use milca_edge_targets, only: mesh_segment_hit, mesh_inside, edge_mesh_t
     implicit none
     private
@@ -54,11 +54,13 @@ module milca_plasma_mc
     real(dp), parameter :: pi = acos(-1.0_dp), electron_mass = 9.1093837015e-31_dp
 
     !> Ions of the plasma: mass [kg], charge number, share of the electron
-    !> density. Without them there are no collisions.
+    !> density. Without them there are no collisions. The Coulomb logarithm
+    !> of each pair follows from the density, the temperature and the speed,
+    !> unless a positive one is prescribed.
     type :: mc_plasma_t
         type(edge_bg3d_t), pointer :: bg => null()
         real(dp), allocatable :: mass(:), charge(:), share(:)
-        real(dp) :: coulomb_log = 15
+        real(dp) :: coulomb_log = 0
         !> Hydrogen atoms [m^-3] in the cells of the run, of which ions of
         !> the traced element take electrons.
         real(dp), allocatable :: atoms(:)
@@ -507,7 +509,8 @@ contains
         real(dp), intent(inout) :: v(3)
         real(dp), intent(out) :: nu
         real(dp) :: u(3), speed, uh(3), dir(3), grad(3), force(3), push(3), mb, qb, nb, vtb, x, &
-            d_drag, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, alpha, beta, drag
+            d_drag, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, alpha, beta, drag, &
+            debye, logarithm, slope
         integer :: k
         nu = 0
         dir = b/norm2(b)
@@ -517,6 +520,8 @@ contains
         grad = dot_product(df(:, BG_T), dir)*dir
         push = 0; drag = 0; spread_par = 0; spread_perp = 0
         if (.not. f(BG_N) > 0) return
+        debye = sqrt(qe**2*f(BG_N)*(1 + sum(plasma%share*plasma%charge**2))/(epsilon0_si*f(BG_T)))
+        logarithm = plasma%coulomb_log; slope = 0
         do k = 0, size(plasma%mass)
             if (k == 0) then
                 mb = electron_mass; qb = qe; nb = f(BG_N)
@@ -525,9 +530,12 @@ contains
             end if
             vtb = sqrt(2*f(BG_T)/mb)
             x = max(speed/vtb, 1e-8_dp)
-            call impurity_landau_rate(charge*qe, qb, plasma%coulomb_log, nb, epsilon0_si, &
+            if (.not. plasma%coulomb_log > 0) call coulomb_encounter(charge*qe, qb, particle%mass, &
+                mb, speed, vtb, debye, logarithm, slope)
+            call impurity_landau_rate(charge*qe, qb, logarithm, nb, epsilon0_si, &
                 particle%mass, gam)
-            call landau_rates(speed, vtb, particle%mass/mb, gam, d_drag, d_par, d_perp)
+            call landau_rates(speed, vtb, particle%mass/mb, gam, d_drag, d_par, d_perp, &
+                slope/logarithm)
             drag = drag + d_drag
             spread_par = spread_par + d_par
             spread_perp = spread_perp + d_perp
@@ -539,10 +547,10 @@ contains
                 ! the friction is the drag above, only the thermal part is taken
                 if (x < 0.5_dp) then
                     call impurity_kinetic_force_series(x, nb, f(BG_T), mb, particle%mass, &
-                        charge*qe, qb, plasma%coulomb_log, epsilon0_si, f0c, ftc)
+                        charge*qe, qb, logarithm, epsilon0_si, f0c, ftc)
                 else
                     call impurity_kinetic_force(x, nb, f(BG_T), mb, particle%mass, &
-                        charge*qe, qb, plasma%coulomb_log, epsilon0_si, f0c, ftc)
+                        charge*qe, qb, logarithm, epsilon0_si, f0c, ftc)
                 end if
                 call impurity_kinetic_force_vector(u(1)/vtb, u(2)/vtb, u(3)/vtb, grad(1), grad(2), &
                     grad(3), 0.0_dp, ftc, force(1), force(2), force(3))
