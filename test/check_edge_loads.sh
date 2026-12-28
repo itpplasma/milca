@@ -31,3 +31,14 @@ awk -F, '
     if (!(q["deposited"] > 0.5*launched)) exit 1
   }' edge-divertor-loads/L01_loads_summary.csv edge-divertor-loads/L01_erosion_summary.csv \
     edge-divertor-loads/L01_erosion.csv
+# with recycling R in place of a lost atom at each return, all atoms are ionised or pumped
+awk -F, '
+  function off(a, b) {return a/b > 1.000001 || a/b < 0.999999}
+  FILENAME ~ /summary/ {q[$1] = $2}
+  FILENAME ~ /neutrals.csv/ && FNR > 1 {ions += $4*$6}
+  END {
+    print q["atoms_from_the_wall_s"], ions, q["pumped_s"], q["share_ionised_in_the_closed_region"]
+    if (off(q["atoms_from_the_wall_s"], 0.99*q["ions_to_the_wall_s"])) exit 1
+    if (off(ions + q["pumped_s"] + q["end_of_time_s"], q["atoms_from_the_wall_s"])) exit 1
+    if (!(q["pumped_s"] > 0) || q["pumped_s"] > 0.05*ions) exit 1
+  }' edge-divertor-loads/L01_neutrals_summary.csv edge-divertor-loads/L01_neutrals.csv

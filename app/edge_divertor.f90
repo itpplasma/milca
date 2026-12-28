@@ -31,14 +31,17 @@ program edge_divertor_main
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_build, bg3d_core, bg3d_eval, bg3d_label, &
         rho_cap, BG3D_OK, BG_N, BG_T, BG_RHO, BG_NF
-    use milca_edge_atomic_fits, only: yamamura_tawara
+    use milca_edge_atomic_fits, only: yamamura_tawara, reflection_kra20
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_centre, cell_volume
     use milca_edge_impurity_surface, only: imp_wall_t, WALL_DATA_SET
     use milca_edge_orbit, only: orbit_space_t
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
-        mc_result_t, mc_run, mc_volume_source, mc_wall_source_t, mc_wall_source, MC_OK, MC_CORE, &
-        MC_TIME, MC_LOST, TRI_COUNT, TRI_ENERGY, TRI_COS, TRI_YIELD, TRI_ELECTRON, TRI_DEPOSIT, TRI_ENERGY2
-    use milca_edge_atomic_data, only: ATOMIC_OK
+        mc_result_t, mc_run, mc_volume_source, mc_wall_source_t, mc_wall_source, &
+        mc_recycling_source_t, mc_recycling_source, CELL_NUMBER, CELL_IONISED, MC_IONISED, &
+        MC_OK, MC_CORE, &
+        MC_TIME, MC_LOST, TRI_COUNT, TRI_ENERGY, TRI_COS, TRI_YIELD, TRI_ELECTRON, &
+        TRI_DEPOSIT, TRI_ENERGY2
+    use milca_edge_atomic_data, only: ATOMIC_OK, ATOMIC_REFLECTION_N, ATOMIC_REFLECTION_E
     use milca_edge_atomic_readers, only: atomic_read_adf11
     use milca_edge_impurity_mc, only: RATES_DATA
     use milca_fusion_reactivity_leaves, only: dt_reactivity
@@ -138,6 +141,11 @@ program edge_divertor_main
         impurity_share = 0, wall_binding_ev = 8.68_dp, wall_density_m3 = 6.31e28_dp, &
         d_perp_m2_s = 1, erosion_time_s = 1e-2_dp
     integer :: erosion_markers = 0, wall_nuclear = 74
+    ! neutral_markers > 0: the share recycling of the ions leaves the wall
+    ! as atoms, followed until they are ionised, with ADF11 files (scd, ccd)
+    integer :: neutral_markers = 0
+    real(dp) :: recycling = 1
+    character(len=256) :: hydrogen_ionisation_file = '', hydrogen_exchange_file = ''
     character(len=256) :: ionisation_file = '', recombination_file = ''
     namelist /loads/ core_x, core_density_m3, core_temperature_ev, tritium_fraction, &
         fusion_power_w, thermal_power_w, radiated_power_w, radiated_edge_share, edge_layer_m, &
@@ -145,7 +153,8 @@ program edge_divertor_main
         gyration, wall_element, wall_mass_amu, impurity_element, impurity_mass_amu, &
         impurity_charge, impurity_nuclear, impurity_share, erosion_markers, wall_nuclear, &
         wall_binding_ev, wall_density_m3, ionisation_file, recombination_file, d_perp_m2_s, &
-        erosion_time_s
+        erosion_time_s, neutral_markers, hydrogen_ionisation_file, hydrogen_exchange_file, &
+        recycling
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /background/ species, mass_kg, charge_number, density_m3, coulomb_log, &
         source_m3_s, q_sep_w_m2, lambda_n_m, lambda_q_m
@@ -794,9 +803,81 @@ contains
         write (csv, '(a,5(",",g0))') 'alpha_confined,plasma', r(2)%ends(2, MC_TIME), &
             r(2)%ends(2, MC_TIME)/max(born(2), tiny(1.0_dp)), 0.0_dp, 0.0_dp, 0.0_dp
         close (csv)
+        if (neutral_markers > 0) call neutrals(space, plasma, control, cells, r(1))
         if (erosion_markers > 0) call erosion(space, plasma, control, r([1, 2, 5]), &
             [mass_kg/amu, 4.0026_dp, impurity_mass_amu])
     end subroutine loads_by_cause
+
+    ! Atoms from the ions of the run r on the wall until they are ionised:
+    ! density and what the plasma receives per volume, for a fluid model.
+    subroutine neutrals(space, plasma, control0, cells, r)
+        type(orbit_space_t), intent(in) :: space
+        type(mc_plasma_t), intent(in) :: plasma
+        type(mc_control_t), intent(in) :: control0
+        type(edge_cells_t), intent(in) :: cells
+        type(mc_result_t), intent(in) :: r
+        real(dp), parameter :: amu = 1.66053906660e-27_dp
+        type(mc_control_t) :: control
+        type(mc_particle_t) :: atom
+        type(mc_recycling_source_t) :: source
+        type(mc_result_t) :: res
+        type(imp_wall_t) :: wall
+        real(dp) :: x(3), f(BG_NF), inner
+        integer :: k, st(4)
+        control = control0
+        control%markers = neutral_markers
+        control%seed = seed + 6
+        control%t_max = 1
+        control%core_depth = huge(1.0_dp)
+        control%until_ionised = .true.
+        ! 5 mm per step
+        control%dt_factor = 1
+        control%step_length = 5e-3_dp
+        call reflection_kra20(wall%r_n_data, ATOMIC_REFLECTION_N, species(1:1), charge_number, &
+            mass_kg/amu, trim(wall_element), real(wall_nuclear, dp), wall_mass_amu, st(1))
+        call reflection_kra20(wall%r_e_data, ATOMIC_REFLECTION_E, species(1:1), charge_number, &
+            mass_kg/amu, trim(wall_element), real(wall_nuclear, dp), wall_mass_amu, st(2))
+        ! the fit covers heavy walls, on others every atom is released slow
+        if (all(st(:2) == ATOMIC_OK)) wall%reflection = WALL_DATA_SET
+        atom%mass = mass_kg
+        atom%nuclear = 1
+        atom%recycling = recycling
+        atom%wall = [(wall, k=1, mesh%ntag)]
+        atom%rates%kind = RATES_DATA
+        allocate (atom%rates%ionisation_data(0:0), atom%rates%recombination_data(1:1), &
+            atom%exchange_data)
+        call atomic_read_adf11(hydrogen_ionisation_file, 1, atom%rates%ionisation_data(0), st(3))
+        call atomic_read_adf11(hydrogen_exchange_file, 1, atom%exchange_data, st(4))
+        if (any(st(3:) /= ATOMIC_OK)) error stop 'edge_divertor: data of hydrogen'
+        call mc_recycling_source(source, mesh, r, atom%wall, recycling, atom%release_energy)
+        call mc_run(space, plasma, atom, source, control, res, cells)
+        if (res%status /= MC_OK) error stop 'edge_divertor: neutrals'
+        inner = 0
+        open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_neutrals.csv', &
+            status='replace', action='write')
+        write (csv, '(a)') 'r_m,z_m,phi_rad,volume_m3,atoms_m3,ions_m3_s,parallel_force_N_m3,'// &
+            'ion_heating_W_m3'
+        do k = 1, cells%n
+            if (.not. res%cell(CELL_NUMBER, k) > 0) cycle
+            x = cell_centre(cells, k)
+            call bg3d_eval(bg, x, f)
+            if (f(BG_RHO) < 0) inner = inner + res%cell(CELL_IONISED, k)
+            write (csv, '(g0,7(",",g0))') hypot(x(1), x(2)), x(3), atan2(x(2), x(1)), &
+                cell_volume(cells, k), res%cell(:, k)/cell_volume(cells, k)
+        end do
+        close (csv)
+        open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_neutrals_summary.csv', &
+            status='replace', action='write')
+        write (csv, '(a)') 'quantity,value'
+        write (csv, '(a,",",g0)') 'ions_to_the_wall_s', sum(r%tri(TRI_COUNT, :)), &
+            'atoms_from_the_wall_s', res%launched, 'ionised_s', res%ends(1, MC_IONISED), &
+            'pumped_s', sum(res%tri(TRI_DEPOSIT, :)), &
+            'end_of_time_s', res%ends(1, MC_TIME), &
+            'share_ionised_in_the_closed_region', inner/max(res%launched, tiny(1.0_dp)), &
+            'power_of_atoms_to_the_wall_W', sum(res%tri(TRI_ENERGY, :)), &
+            'atoms_in_the_vessel', sum(res%cell(CELL_NUMBER, :))
+        close (csv)
+    end subroutine neutrals
 
     subroutine rescale(r, factor)
         type(mc_result_t), intent(inout) :: r
