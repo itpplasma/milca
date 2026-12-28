@@ -106,6 +106,7 @@ contains
         reuse = merge(15, 60, m%stored == 1)
         op%a = a
         call eliminate(op%a, b, c)
+        call balance(op%a, c, m%n, s%common)
         scale = norm2(c)
         ok = scale <= huge(scale)
         if (.not. scale > 0) return
@@ -130,6 +131,28 @@ contains
             s%ready = .false.
         end do
     end subroutine solver_solve
+
+    !> Divides every equation by its diagonal, or all of a node by the largest one where the
+    !> sum of its fields counts. The core holds most of the power, and without the scaling the
+    !> thin plasma at the wall would vanish in the residual.
+    subroutine balance(a, b, n, common)
+        type(csc_t), intent(inout) :: a
+        real(dp), intent(inout) :: b(:)
+        integer, intent(in) :: n
+        logical, intent(in) :: common
+        real(dp) :: size1(n, size(b)/n), scale(size(b))
+        integer :: j, k
+        size1 = 0
+        do j = 1, a%ncol
+            do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
+                if (a%row_idx(k) == j) size1(1 + mod(j - 1, n), 1 + (j - 1)/n) = abs(a%val(k))
+            end do
+        end do
+        if (common) size1 = spread(maxval(size1, 2), 2, size(size1, 2))
+        scale = reshape(1/size1, [size(b)])
+        a%val = a%val*scale(a%row_idx)
+        b = b*scale
+    end subroutine balance
 
     !> An unknown whose row holds the diagonal only is known. Its column moves to the
     !> right-hand side.

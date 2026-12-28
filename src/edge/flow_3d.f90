@@ -444,8 +444,7 @@ contains
             call flow_residual(m, model, state%y, r, ok, jac=jac, rate=1/step)
             if (.not. ok) exit
             status = HEAT_FACTOR
-            x = reshape(-transpose(r), [4*m%n])
-            call balanced_solve(solver, m, jac, x, ok)
+            call solver_solve(solver, m, jac, reshape(-transpose(r), [4*m%n]), x, ok)
             if (.not. ok) return
             d = transpose(reshape(x, [m%n, 4]))
             state%krylov = solver%steps; state%factors = solver%factors
@@ -467,31 +466,6 @@ contains
             sum(model%source) - sum(state%wall(3, :)) - state%side(3)]
         status = HEAT_OK
     end subroutine flow_solve
-
-    !> x = a^-1 x with every row divided by its diagonal. The core holds most of the power,
-    !> and without the scaling the thin plasma at the wall would vanish in the residual.
-    subroutine balanced_solve(solver, m, a, x, ok)
-        type(fa_solver_t), intent(inout) :: solver
-        type(fa_mesh_t), intent(in) :: m
-        type(csc_t), intent(in) :: a
-        real(dp), intent(inout) :: x(:)
-        logical, intent(out) :: ok
-        type(csc_t) :: b
-        real(dp) :: scale(size(x)), rhs(size(x))
-        integer :: j, k
-        scale = 0
-        do j = 1, a%ncol
-            do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
-                if (a%row_idx(k) == j) scale(j) = 1/abs(a%val(k))
-            end do
-        end do
-        ok = all(scale > 0)
-        if (.not. ok) return
-        b = a
-        b%val = a%val*scale(a%row_idx)
-        rhs = x*scale
-        call solver_solve(solver, m, b, rhs, x, ok)
-    end subroutine balanced_solve
 
     !> Derivative of the solution in ln chi_e, ln chi_i and the logarithm of d and eta
     !> together, dy(unknown, node, 1:3).
@@ -518,8 +492,7 @@ contains
             if (s == 3) twice%eta = 2*model%eta
             call flow_residual(m, twice, state%y, r2, ok)
             if (.not. ok) return
-            x = reshape(transpose(r - r2), [4*m%n])
-            call balanced_solve(solver, m, jac, x, ok)
+            call solver_solve(solver, m, jac, reshape(transpose(r - r2), [4*m%n]), x, ok)
             if (.not. ok) return
             dy(:, :, s) = transpose(reshape(x, [m%n, 4]))
         end do
