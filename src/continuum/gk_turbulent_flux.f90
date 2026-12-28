@@ -23,7 +23,7 @@ module milca_gk_turbulent_flux
         0.27_dp, 0.35_dp, 0.47_dp, 0.62_dp, 0.8_dp, 1.05_dp, 1.4_dp]
     real(dp), parameter, public :: k_radial(radial) = [-2.0_dp, -1.0_dp, -0.5_dp, -0.25_dp, &
         0.0_dp, 0.25_dp, 0.5_dp, 1.0_dp, 2.0_dp]
-    real(dp), parameter, public :: saturation = 27.0_dp
+    real(dp), parameter, public :: saturation = 24.0_dp
     real(dp), parameter, public :: saturation_electron = 156.0_dp !! C of gk_electron_scale
 
     integer, parameter, public :: branches = 3 !! modes at a wave number

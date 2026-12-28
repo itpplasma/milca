@@ -370,35 +370,39 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | infinitely frequent collisions | `H = 0` | 1e-10 |
 | `M'` with collisions | differences | 3e-7 |
 | Cyclone case, Boltzmann electrons, `k_y rho = 0.3` | `gk_tube_eigen` in (`v_par`, `mu`) | 0.3 % (gamma), 0.2 % (omega) |
-| kinetic electrons, `k_y rho` = 0.3, 0.4, 0.5 | GX | 0.5, 1.4, 1.3 % (gamma) |
+| kinetic electrons, `k_y rho` = 0.3, 0.4, 0.5 | GX | 2.0, 0.7, 0.6 % (gamma) |
 | `M'` with sheared flow `g_p` | differences | as without |
 | straight field line, `g_p` alone | integral over the Maxwellian | 1.9e-3 |
-| `g_p` with `beta` = 0.002, `k_y rho` = 0.1 | 14 against 28 trapped pitch cells | 2.4 % |
+| `g_p` with `beta` = 0.002, `k_y rho` = 0.1 | 14 against 28 trapped pitch cells | 0.6 % |
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
-| kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 0.5, 0.7, 1.0 % (complex `omega`) |
+| kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
+| maxima of `B` apart by rounding | equal maxima | 2e-8 |
 
 Cyclone case of GX with `m_i/m_e = 3704`, 3 turns, 16 + 8 pitch cells, 12 energies:
 
 | `k_y rho` | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 |
 |---|---|---|---|---|---|
 | gamma GX | 0.151 | 0.231 | 0.264 | 0.254 | 0.214 |
-| gamma MILCA | 0.153 | 0.230 | 0.260 | 0.251 | 0.212 |
+| gamma MILCA | 0.158 | 0.236 | 0.266 | 0.256 | 0.216 |
 | omega GX | 0.135 | 0.236 | 0.352 | 0.468 | 0.574 |
-| omega MILCA | 0.118 | 0.222 | 0.341 | 0.459 | 0.567 |
+| omega MILCA | 0.118 | 0.223 | 0.343 | 0.461 | 0.569 |
 
 Against [CGYRO](https://zenodo.org/records/14505760) (43 cases, `k_y rho` = 0.03 to 1, growth rates above 0.05, Sugama collisions), with
 [gk_miller.f90](../src/continuum/gk_miller.f90), 3 turns, 14 + 6 pitch cells, 10 energies:
 
 | Cases | mean ratio of growth rates | `(omega - omega_CGYRO)/k_y` |
 |---|---|---|
-| 33 cases, `nu = 0.1`: gradients, shear, `T_i/T_e`, `q`, elongation, shift, radius, isotopes | 0.96 to 1.04 | -0.12 to 0.01 |
-| 8 cases, `nu = 0.01` and `0.05` | 1.01 to 1.06 | -0.08 to 0.01 |
-| `nu = 1`, `a/L_n = 1` | 0.98 | -0.02 |
-| `nu = 1`, `a/L_n = 3` | 1.24 | -0.09 |
+| 33 cases, `nu = 0.1`: gradients, shear, `T_i/T_e`, `q`, elongation, shift, radius, isotopes | 0.97 to 1.13 | 0.00 to 0.05 |
+| 8 cases, `nu = 0.01` and `0.05` | 1.06 to 1.11 | -0.01 to 0.04 |
+| `nu = 1`, `a/L_n = 1` | 1.05 | 0.07 |
+| `nu = 1`, `a/L_n = 3` | 1.22 | 0.01 |
 
 - The last case is trapped-electron driven and collisional. The dropped parts of the collision operator act there most.
-- The number of points should be the same on each turn. Otherwise the maxima of `B` are sampled unequally and wells merge.
-- The frequency differs from GX by 1 to 6 %, by 12 % at 0.2. The cause is open.
+- Twice the trapped or the passing cells change the ratios by less than 0.02 in 10 of 11 cases, by 0.04 in one.
+- Trapped orbits end at every maximum of `B` that equals the largest up to 1e-10. Without this margin rounding decides which wells of a tokamak merge. The growth
+  rates of one state then took two values, up to 15 % apart, and their fluxes 35 %.
+- The number of points should be the same on each turn. Otherwise the maxima are sampled unequally and wells merge.
+- The frequency differs from GX by 1 to 6 %, by 13 % at 0.2. The cause is open.
 - 7 turns, twice the points, twice the pitch cells or 20 energies change gamma by up to 1.5 % for `k_y rho` up to 0.6.
 - A root takes 0.04 s with Boltzmann and 0.1 s with kinetic electrons on one thread. An upwind grid along the line for the same orbits took 5 to 10 s,
   and its growth rate at 3 turns was 11 % too high.
@@ -415,8 +419,8 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 - `max |e phi/T| = gamma a/(c_s k_y rho_s) rho_s/a` up to a constant is the amplitude at which the E x B drift turns over an eddy in the time `1/gamma`.
   `l` is the length of the mode in poloidal turns.
 - The sum takes the three fastest modes `j` of a wave number, which share the intensity by `p_j`. An ion and an electron mode often grow alike and carry different
-  heat. With the fastest mode alone the flux jumps where they cross, by a third of the ion heat in a case near the threshold, and Newton steps for profiles do not settle.
-- `C = 27` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
+  heat. With the fastest mode alone the flux jumps where they cross.
+- `C = 24` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore starts at gradients 1.5 times as large and follows the modes down in three steps, also between
@@ -425,17 +429,17 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|
-| CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.05 / 0.86 | 1.41 / 1.56 |
-| stella, Cyclone case, `a/L_n < 1` | not fitted | 4 | 0.58 / 0.36 | 1.8 / 2.9 |
-| stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.91 / 0.85 | 1.25 / 1.46 |
-| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.45 / 0.44 | 2.1 / 2.1 |
-| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 2.5 / 2.8 | 2.6 / 3.1 |
-| stella, NCSX, `a/L_n < 1` | not fitted | 4 | 0.27 / 0.23 | 3.8 / 5.1 |
-| stella, NCSX, `a/L_n >= 1` | not fitted | 17 | 1.4 / 1.8 | 3.3 / 3.4 |
+| CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.06 / 0.87 | 1.40 / 1.51 |
+| stella, Cyclone case, `a/L_n < 1` | not fitted | 4 | 0.54 / 0.34 | 1.9 / 3.1 |
+| stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.89 / 0.83 | 1.26 / 1.45 |
+| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.40 / 0.39 | 2.4 / 2.4 |
+| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 2.2 / 2.5 | 2.3 / 2.8 |
+| stella, NCSX, `a/L_n < 1` | not fitted | 4 | 0.24 / 0.20 | 4.3 / 5.7 |
+| stella, NCSX, `a/L_n >= 1` | not fitted | 17 | 1.3 / 1.6 | 3.2 / 3.2 |
 
-- Close to the threshold (`a/L_T = 1.5` at `a/L_n = 1`) the flux is 2.1 to 4.1 times too low, at `a/L_T >= 3` within 1.6.
-- In W7-X with `a/L_n >= 1` it is about 2.6 times too high. The nonlinear stabilisation by the density gradient is stronger than the drop of `gamma^2`.
-- The error in stellarators is a factor of 3 to 4, against 1.4 to 1.6 in tokamaks.
+- Close to the threshold (`a/L_T = 1.5` at `a/L_n = 1`) the flux is 1.8 to 3.3 times too low, at `a/L_T >= 3` within 1.8.
+- In W7-X with `a/L_n >= 1` it is about 2.3 times too high. The nonlinear stabilisation by the density gradient is stronger than the drop of `gamma^2`.
+- The error in stellarators is a factor of 2.3 to 5.7, against 1.3 to 1.5 in tokamaks with a density gradient.
 - Growth rates in W7-X are near those of the stella runs: 0.19 and 0.19 at `a/L_n = 1`, 0.19 and 0.17 at 2, 0.16 and 0.12 at 3.
 - Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I6).
 
@@ -444,12 +448,12 @@ electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 156`, the me
 
 | Nonlinear results | Number | Median ratio | rms factor |
 |---|---|---|---|
-| GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.96 | 1.24 |
+| GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.92 | 1.25 |
 | GYRO, `m_i/m_e = 900`, standard case, `k_y rho_s > 1` | 1 | 2.8 | |
 | GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.01 | 1.32 |
-| all | 18 | 1.00 | 1.41 |
+| all | 18 | 0.99 | 1.42 |
 
-- `C` is 5.8 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
+- `C` is 6.5 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
 - The thermal speed of the Cyclone runs is taken as `(T/m)^(1/2)`. The source does not define it.
 - The two scales add. Interaction between them, found weak by GYRO at strong drive of both, is left out.
 
