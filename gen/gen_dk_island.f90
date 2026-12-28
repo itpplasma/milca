@@ -15,7 +15,8 @@ program gen_dk_island
     y = sqrt(1 - lambda*b)
     shift = rho*v*y/b
     time = 1/(b*v*y)
-    drift = v**2*lambda*slope*time
+    ! Gradient and curvature drift
+    drift = v**2*(2/b - lambda)*slope*time
     ! Weak pitch-angle scattering per orbit, d(lambda) at a fixed position is
     ! d(lambda) - shift' d(p) at a fixed canonical momentum
     pitch = 2*lambda*y/(b**2*v)

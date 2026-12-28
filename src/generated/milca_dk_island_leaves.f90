@@ -11,7 +11,7 @@ pure elemental subroutine dk_island_orbit(lambda, b, slope, rho, v, y, shift, ti
     real(dp), intent(in) :: lambda, b, slope, rho, v
     real(dp), intent(out) :: y, shift, time, drift, pitch, mixed, radial
     real(dp) :: sqrt_one_m_b_lambda, inv_b, inv_b_rho, inv_b_rho_v, inv_sqrt_one_m_b_lambda, &
-        inv_b_inv_v, inv_b_lambda, prod
+        inv_b_inv_v, inv_b_lambda
 
     sqrt_one_m_b_lambda = sqrt(1 - b*lambda)
     inv_b = 1.0_dp/b
@@ -20,14 +20,13 @@ pure elemental subroutine dk_island_orbit(lambda, b, slope, rho, v, y, shift, ti
     inv_sqrt_one_m_b_lambda = 1.0_dp/sqrt_one_m_b_lambda
     inv_b_inv_v = inv_b/v
     inv_b_lambda = inv_b*lambda
-    prod = inv_sqrt_one_m_b_lambda*inv_b_lambda
     y = sqrt_one_m_b_lambda
     shift = sqrt_one_m_b_lambda*inv_b_rho_v
     time = inv_sqrt_one_m_b_lambda*inv_b_inv_v
-    drift = prod*slope*v
+    drift = -inv_b*inv_sqrt_one_m_b_lambda*slope*v*(lambda - inv_b*2)
     pitch = sqrt_one_m_b_lambda*inv_b_inv_v*inv_b_lambda*2
     mixed = inv_b_rho*inv_b_lambda
-    radial = inv_b_rho_v*prod*rho*0.5_dp
+    radial = inv_b_rho*inv_b_rho_v*inv_sqrt_one_m_b_lambda*lambda*0.5_dp
 
 end subroutine dk_island_orbit
 
@@ -37,8 +36,8 @@ pure elemental subroutine dk_island_orbit_jvp(lambda, b, slope, rho, v, dlambda,
     real(dp), intent(in) :: lambda, b, slope, rho, v, dlambda, db, dslope, drho, dv
     real(dp), intent(out) :: dy, dshift, dtime, ddrift, dpitch, dmixed, dradial
     real(dp) :: one_m_b_lambda, sqrt_one_m_b_lambda, inv_sqrt_one_m_b_lambda, prod, inv_b, &
-        sqrt_one_m_b_lambda_v, inv_b_db, half_v, total, total_2, inv_v, inv_b_sq, inv_v_inv_b_sq, &
-        inv_b_lambda, prod_2, lambda_v, dlambda_v, dv_lambda
+        sqrt_one_m_b_lambda_v, inv_b_db, total, total_2, inv_v, inv_b_sq, inv_v_inv_b_sq, &
+        lambda_m_two_inv_b, inv_b_inv_one_m_b_lambda, two_db, dradial_prod
 
     one_m_b_lambda = 1 - b*lambda
     sqrt_one_m_b_lambda = sqrt(one_m_b_lambda)
@@ -47,27 +46,27 @@ pure elemental subroutine dk_island_orbit_jvp(lambda, b, slope, rho, v, dlambda,
     inv_b = 1.0_dp/b
     sqrt_one_m_b_lambda_v = sqrt_one_m_b_lambda*v
     inv_b_db = inv_b*db
-    half_v = v*0.5_dp
-    total = sqrt_one_m_b_lambda*dv - prod*half_v
+    total = sqrt_one_m_b_lambda*dv - prod*v*0.5_dp
     total_2 = sqrt_one_m_b_lambda_v*db + total*b
     inv_v = 1.0_dp/v
     inv_b_sq = inv_b**2
     inv_v_inv_b_sq = inv_v*inv_b_sq
-    inv_b_lambda = inv_b*lambda
-    prod_2 = inv_b_lambda/one_m_b_lambda
-    lambda_v = lambda*v
-    dlambda_v = dlambda*v
-    dv_lambda = dv*lambda
+    lambda_m_two_inv_b = lambda - inv_b*2
+    inv_b_inv_one_m_b_lambda = inv_b/one_m_b_lambda
+    two_db = db*2
+    dradial_prod = inv_sqrt_one_m_b_lambda*lambda
     dy = -prod*0.5_dp
     dshift = inv_b*(sqrt_one_m_b_lambda_v*drho - rho*(sqrt_one_m_b_lambda_v*inv_b_db - total))
-    dtime = -total_2*inv_v*inv_v_inv_b_sq*inv_sqrt_one_m_b_lambda**2
-    ddrift = -inv_b*(total_2*prod_2*slope - inv_sqrt_one_m_b_lambda*(lambda_v*dslope + slope* &
-        (dlambda_v + dv_lambda*2)))
-    dpitch = -inv_v_inv_b_sq*(prod*lambda - sqrt_one_m_b_lambda*(dlambda - inv_v*inv_b_lambda*(b* &
-        dv + db*v*2))*2)
+    dtime = -inv_v*inv_v_inv_b_sq*total_2*inv_sqrt_one_m_b_lambda**2
+    ddrift = inv_b*(lambda_m_two_inv_b*inv_b_inv_one_m_b_lambda*total_2*slope - &
+        inv_sqrt_one_m_b_lambda*(lambda_m_two_inv_b*(dslope*v + dv*slope*2) + slope*v*(dlambda + inv_b_sq* &
+        two_db)))
+    dpitch = -inv_v_inv_b_sq*(prod*lambda - sqrt_one_m_b_lambda*(dlambda - inv_v*inv_b*lambda* &
+        (two_db*v + b*dv))*2)
     dmixed = inv_b_sq*(dlambda*rho + lambda*(drho - inv_b_db*rho*2))
-    dradial = inv_b_sq*rho*(lambda_v*inv_sqrt_one_m_b_lambda*drho + rho*(prod_2*half_v*(prod*b - &
-        sqrt_one_m_b_lambda*db*4) + inv_sqrt_one_m_b_lambda*(dlambda_v + dv_lambda))*0.5_dp)
+    dradial = inv_b_sq*rho*(dradial_prod*drho*v + rho*(dradial_prod*dv + v* &
+        (inv_b_inv_one_m_b_lambda*lambda*(prod*b - sqrt_one_m_b_lambda*db*4)*0.5_dp + &
+        inv_sqrt_one_m_b_lambda*dlambda))*0.5_dp)
 
 end subroutine dk_island_orbit_jvp
 
@@ -77,41 +76,43 @@ pure elemental subroutine dk_island_orbit_vjp(lambda, b, slope, rho, v, by, bshi
     real(dp), intent(in) :: lambda, b, slope, rho, v, by, bshift, btime, bdrift, bpitch, bmixed, &
         bradial
     real(dp), intent(out) :: glambda, gb, gslope, grho, gv
-    real(dp) :: inv_b, one_m_b_lambda, sqrt_one_m_b_lambda, inv_sqrt_one_m_b_lambda, bdrift_slope, &
-        prod, inv_b_sq, prod_2, inv_b_sq_prod_2_rho_sq, inv_one_m_b_lambda, inv_v, inv_v_total, rho_v, &
-        inv_v_bpitch, inv_b_lambda, total, prod_3, prod_4, two_prod_4, rho_v_prod_2, prod_5, prod_6
+    real(dp) :: one_m_b_lambda, sqrt_one_m_b_lambda, inv_sqrt_one_m_b_lambda, inv_one_m_b_lambda, &
+        inv_v, bdrift_slope, inv_b, lambda_m_two_inv_b, lambda_m_two_inv_b_v, inv_v_btime_m_prod, rho_v, &
+        inv_v_bpitch, half_bradial_rho, inv_b_lambda, total, bdrift_slope_inv_b, prod, prod_2, inv_b_sq, &
+        inv_b_sq_total, prod_3, prod_3_rho
 
-    inv_b = 1.0_dp/b
     one_m_b_lambda = 1 - b*lambda
     sqrt_one_m_b_lambda = sqrt(one_m_b_lambda)
     inv_sqrt_one_m_b_lambda = 1.0_dp/sqrt_one_m_b_lambda
-    bdrift_slope = bdrift*slope
-    prod = inv_b*inv_sqrt_one_m_b_lambda*bdrift_slope
-    inv_b_sq = inv_b**2
-    prod_2 = inv_sqrt_one_m_b_lambda*bradial
-    inv_b_sq_prod_2_rho_sq = inv_b_sq*prod_2*rho**2
     inv_one_m_b_lambda = 1.0_dp/one_m_b_lambda
     inv_v = 1.0_dp/v
-    inv_v_total = inv_v*(btime + bdrift_slope*lambda*v**2)
+    bdrift_slope = bdrift*slope
+    inv_b = 1.0_dp/b
+    lambda_m_two_inv_b = lambda - inv_b*2
+    lambda_m_two_inv_b_v = lambda_m_two_inv_b*v
+    inv_v_btime_m_prod = inv_v*(btime - bdrift_slope*lambda_m_two_inv_b_v*v)
     rho_v = rho*v
     inv_v_bpitch = inv_v*bpitch
+    half_bradial_rho = bradial*rho*0.5_dp
     inv_b_lambda = inv_b*lambda
-    total = rho_v*bshift - inv_one_m_b_lambda*inv_v_total + inv_b_lambda*(inv_v_bpitch*2 - &
-        inv_one_m_b_lambda*rho_v*bradial*rho*0.5_dp)
-    prod_3 = inv_sqrt_one_m_b_lambda*0.5_dp
-    prod_4 = inv_v_bpitch*sqrt_one_m_b_lambda
-    two_prod_4 = prod_4*2
-    rho_v_prod_2 = rho_v*prod_2
-    prod_5 = sqrt_one_m_b_lambda*bshift
-    prod_6 = inv_v_total*inv_sqrt_one_m_b_lambda
-    glambda = inv_b_sq*(two_prod_4 + bmixed*rho) - prod_3*(total + b*by) + v*(prod + &
-        inv_b_sq_prod_2_rho_sq*0.5_dp)
-    gb = -inv_b_sq*(prod_6 + rho_v*prod_5) - lambda*(inv_b*inv_b_sq*(two_prod_4 + rho*(bmixed + &
-        rho_v_prod_2*0.5_dp))*2 + prod_3*(by + inv_b*total))
-    gslope = inv_b_lambda*inv_sqrt_one_m_b_lambda*bdrift*v
-    grho = inv_b*(inv_b_lambda*(rho_v_prod_2 + bmixed) + prod_5*v)
-    gv = inv_b*(prod_5*rho - inv_v*prod_6) + lambda*(prod - inv_v*prod_4*inv_b_sq + &
-        inv_b_sq_prod_2_rho_sq*0.25_dp)*2
+    total = rho_v*bshift - inv_v_btime_m_prod*inv_one_m_b_lambda + inv_b_lambda*(inv_v_bpitch*2 - &
+        rho_v*half_bradial_rho*inv_one_m_b_lambda)
+    bdrift_slope_inv_b = bdrift_slope*inv_b
+    prod = inv_v_bpitch*sqrt_one_m_b_lambda
+    prod_2 = rho_v*inv_sqrt_one_m_b_lambda*bradial
+    inv_b_sq = inv_b**2
+    inv_b_sq_total = inv_b_sq*(prod*2 + rho*(bmixed + prod_2*0.5_dp))
+    prod_3 = sqrt_one_m_b_lambda*bshift
+    prod_3_rho = prod_3*rho
+    glambda = inv_b_sq_total - inv_sqrt_one_m_b_lambda*(bdrift_slope_inv_b*v + (total + b*by)* &
+        0.5_dp)
+    gb = -inv_b_sq*(inv_v_btime_m_prod*inv_sqrt_one_m_b_lambda + v*(prod_3_rho + bdrift_slope_inv_b* &
+        inv_sqrt_one_m_b_lambda*2)) - lambda*(inv_b_sq_total*inv_b*2 + inv_sqrt_one_m_b_lambda*(by + total* &
+        inv_b)*0.5_dp)
+    gslope = -inv_sqrt_one_m_b_lambda*inv_b*lambda_m_two_inv_b_v*bdrift
+    grho = inv_b*(inv_b_lambda*(prod_2 + bmixed) + prod_3*v)
+    gv = -inv_b*(inv_b_lambda*(prod*inv_v*2 - half_bradial_rho*inv_sqrt_one_m_b_lambda*rho) - &
+        prod_3_rho + inv_sqrt_one_m_b_lambda*(inv_v_btime_m_prod*inv_v + bdrift_slope*lambda_m_two_inv_b*2))
 
 end subroutine dk_island_orbit_vjp
 

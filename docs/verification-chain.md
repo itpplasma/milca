@@ -93,7 +93,7 @@ Ranked by the weight of the missing check in the predictions.
 | nonlinear gyrokinetic fluxes against the critical-gradient laws of the profile solver | fusion power | nonlinear flux tube with electrons |
 | pedestal | fusion power | model of height and width |
 | confinement law of stellarators against the profile solver | fusion power | profiles of the devices in the database |
-| [drift kinetics of an island](island-kinetics.md) as narrow as ion orbits against an independent code | islands, disruption | the published threshold is not reproduced |
+| [drift kinetics of an island](island-kinetics.md#independent-calculation) at low collisionality | islands, disruption | agrees with markers on resolved orbits at \(\nu_*=0.05\), the published threshold is not reproduced |
 | fast ions with finite orbits against slowing down on surfaces | fusion power, wall load | orbit losses with collisions |
 | runaway electrons in stochastic fields against diffusion on surfaces | disruption | 3D fields of the quench |
 | heat flux on a 3D wall against a flux-tube model | wall load | common case for both |

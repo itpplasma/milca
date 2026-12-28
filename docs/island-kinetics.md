@@ -36,7 +36,7 @@ $$
 $$
 
 $$
-S=\sigma\Big\langle\tfrac{(p+s)^2}2-\tfrac{\cos\xi}4\Big\rangle+\frac{\hat\rho}{2L}\Big\langle\frac{\hat\Phi(p+s,\xi)+V^2\lambda\,\partial_xb\,(p+s)}{bVy}\Big\rangle,\qquad \hat\Phi=\frac{Ze\Phi}T. \tag{5}
+S=\sigma\Big\langle\tfrac{(p+s)^2}2-\tfrac{\cos\xi}4\Big\rangle+\frac{\hat\rho}{2L}\Big\langle\frac{\hat\Phi(p+s,\xi)+V^2(2/b-\lambda)\,\partial_xb\,(p+s)}{bVy}\Big\rangle,\qquad \hat\Phi=\frac{Ze\Phi}T. \tag{5}
 $$
 
 - First term: streaming along the perturbed field. Its surfaces are islands shifted by \(s\), the drift islands. For trapped particles the sum over \(\sigma\) removes \(\cos\xi\).
@@ -99,6 +99,7 @@ the part of \(I\) that is not proportional to the gradients.
 | collisions within one orbit | \(\nu_*\ll1\), banana regime |
 | variation of \(\Phi\) along \(\eta\) | order \(\epsilon\) of \(\Phi\) |
 | energy scattering, friction between speeds beyond momentum | changes the ion flow coefficient 1.17 by order \(\epsilon^{1/2}\) |
+| change of \(G\) across the island in the magnetic drift | order \(\beta\) |
 | gyroradius against \(w\) | \(\rho_i/w=\epsilon\hat\rho/q\) |
 | growth of the island, sound waves | the width changes on the resistive time |
 | force balance of the island around \(\varphi\) | it determines the rotation, which stays an input here |
@@ -109,6 +110,8 @@ the part of \(I\) that is not proportional to the gradients.
 - \(g(-p,-\sigma)=-g(p,\sigma)\) halves the grid. The integrals of (5) and (6) over \(p\) are exact, so momentum is conserved to rounding.
 - One block-tridiagonal matrix per speed. GMRES finds the flow \(u_s\), Anderson's iteration the potential.
 - 1 to 5 s for one island and rotation on 4 cores. `island_drive` takes one to a few minutes for 7 widths and 3 rotations.
+- The cells in \(p\) must shrink with the harmonics: at \(\nu_*=10^{-3}\) 15 cells per
+  harmonic on each side give \(R\) within 0.01 of 180 cells and 12 harmonics, 45 cells with 12 harmonics give half of it and the potential does not converge.
 - The kink at the separatrix makes the error of first order in 1/harmonics. `island_share` extrapolates from half as many and returns the difference.
 
 Reused: deflection rates of [`dk_collop`](../src/continuum/dk_collop.f90), Krylov solver, quadrature and roots of fortnum, `bootstrap_chart_surfaces`. No orbit is
@@ -126,6 +129,7 @@ loses accuracy there and returns no points at which \(g\) could be shifted.
 | no island, ion temperature gradient | flow coefficient 1.173 of the banana regime | 5e-5 |
 | \(\hat\rho=0.02\), weak diffusion | \(R=1\), deviation from -0.14 to -0.03 for \(\hat\rho=0.1\) to 0.01 | -0.045 |
 | \(\hat\rho=3\) and 5, light electrons | loss of the part of the current that electrons drive | -0.08 |
+| change of \(\xi\) per orbit in a field with shear and a changing \(\lvert B\rvert\) | exact guiding-centre orbits of `boozer_orbit` | 1e-7 |
 | \(x\to-x\) | same \(R\) | 1e-6 |
 | stellarator with \(\iota-N=\iota_\mathrm{tokamak}\) | same input | rounding |
 
@@ -138,9 +142,9 @@ loses accuracy there and returns no points at which \(g\) could be shifted.
 
 | full width over banana width | 16 | 9.7 | 6.9 | 5.4 | 4.0 | 3.0 | 2.2 | 1.6 | 1.1 |
 |---|---|---|---|---|---|---|---|---|---|
-| at rest | 0.50 | 0.52 | 0.51 | 0.48 | 0.44 | 0.41 | 0.37 | 0.33 | 0.23 |
-| with the ions | 0.73 | 0.91 | 0.98 | 1.01 | 1.03 | 1.04 | 0.97 | 0.83 | 0.46 |
-| with the electrons | 0.50 | 0.27 | -0.02 | -0.26 | -0.23 | -0.10 | 0.05 | 0.16 | 0.21 |
+| at rest | 0.51 | 0.54 | 0.52 | 0.49 | 0.44 | 0.40 | 0.36 | 0.32 | 0.22 |
+| with the ions | 0.79 | 0.91 | 0.95 | 0.98 | 1.00 | 0.99 | 0.93 | 0.78 | 0.42 |
+| with the electrons | 0.46 | 0.24 | -0.08 | -0.32 | -0.26 | -0.13 | 0.03 | 0.14 | 0.20 |
 
 A negative \(R\) damps the island. One that moves with the electrons does not grow below about 7 banana widths.
 
@@ -148,23 +152,24 @@ The profiles decide which motion damps. In the [tokamak](../examples/stability/i
 
 | full width over banana width | 1.4 | 2.4 | 4.1 |
 |---|---|---|---|
-| at rest | 0.27 | 0.40 | 0.54 |
-| with the electrons | 0.35 | 0.39 | -0.03 |
-| with the ions | -0.68 | 0.47 | 1.16 |
-| error | 0.09 | 0.13 | 0.04 |
+| at rest | 0.30 | 0.50 | 0.67 |
+| with the electrons | 0.43 | 0.50 | 0.13 |
+| with the ions | -0.60 | 0.61 | 1.36 |
+| error | 0.10 | 0.13 | 0.04 |
 
-The island saturates at \(W=0.22\), 0.18 to 0.33 over the three motions, and grows from \(W=0.03\). The value -0.68 moves from -0.76 to -0.73 between 4 and 8 harmonics.
+The island saturates at \(W=0.24\), 0.19 to 0.33 over the three motions and their errors, and grows from \(W=0.03\).
 
 **Quasi-axisymmetric stellarator.** The [configuration with bootstrap current](../examples/nested-equilibrium/precise-qa-bootstrap.nml) on a coarser mesh, \(n/m=4/9\) at \(\rho=0.64\), \(D=1\) m²/s,
 [\(a=0.013\)](#fields-without-symmetry), 2 to 8 s per value:
 
-| full width over poloidal gyroradius | 0.7 | 1.5 | 4.0 |
-|---|---|---|---|
-| at rest | 0.38 | 0.66 | 0.73 |
-| with the electrons | -0.62 | -0.56 | 0.54 |
-| with the ions | 2.10 | 1.48 | 1.90 |
+| full width over banana width | 1.6 | 2.8 | 4.8 | 8.7 | 16 |
+|---|---|---|---|---|---|
+| at rest | 0.35 | 0.39 | 0.61 | 0.66 | 0.74 |
+| with the electrons | -0.44 | -0.62 | -0.67 | 0.02 | 0.55 |
+| with the ions | 2.33 | 2.11 | 1.64 | 1.46 | 1.91 |
+| error | 0.00 | 0.03 | 0.02 | 0.13 | 0.05 |
 
-**Polarisation current.** Part of \(R\) that is not proportional to the gradients, \(\hat\rho=0.5\), \(\epsilon=0.1\), density gradient only, \(\omega=e\Phi'n/(T_en')\): 1 moves
+**Polarisation current.** Part of \(R\) that is not proportional to the gradients, \(\hat\rho=0.5\), \(\epsilon=0.1\), density gradient only, \(D\tau/w^2=3\cdot10^{-3}m|L|\), no magnetic drift, \(\omega=e\Phi'n/(T_en')\): 1 moves
 with the electrons, -1 with the ions.
 
 | \(\omega\) | -3 | -2 | -1 | -0.5 | 0 | 1 | 2 |
@@ -175,20 +180,6 @@ with the electrons, -1 with the ions.
 - It drives the island for \(-1.6<\omega<0\) and damps it outside. The form \(-\omega(\omega+1)\) of [Imada and Wilson 2012](https://arxiv.org/abs/1203.0966) has the same sign except for \(-1.6<\omega<-1\).
 - It grows towards low collisionality, theirs towards high. Their coefficient excludes the layer at the separatrix, which \(I\) contains.
 - The proportional part changes more: from 1.1 at \(\omega=-1\) to 0.8 at rest and 0.5 at \(\omega=1\).
-
-**Published drift kinetics.** Points above the threshold in Fig. 8 of [Dudkovskaia et al. 2021](https://doi.org/10.1088/1361-6587/abea2e), \(\epsilon=0.1\), \(\nu_*=10^{-3}\), at rest, no
-diffusion. Reading error 0.05. \(R\) here for \(D\tau/w^2=10^{-2}\) and \(3\cdot10^{-3}\) of \(m|L|\) ([`kinetics.py`](../benchmarks/island-width/kinetics.py)):
-
-| \(w\) over poloidal gyroradius | 0.80 | 0.75 | 0.70 | 0.68 | 0.66 | 0.57 |
-|---|---|---|---|---|---|---|
-| published | 0.74 | 0.69 | 0.63 | 0.61 | 0.55 | 0.37 |
-| \(10^{-2}\) | 0.53 | 0.49 | 0.48* | 0.46* | 0.39* | 0.48* |
-| \(3\cdot10^{-3}\) | 0.59 | 0.54* | 0.51* | 0.48* | 0.47* | 0.50* |
-
-- Not reproduced. The published drive falls to zero at 0.46 gyroradii, here it levels off at the part of the electrons.
-- Both solve the same equations. The paper expands in weak collisions and drops diffusion. The limit of light electrons above and the balance of a rigid rotation support the present result, an independent
-  calculation at the published threshold is missing.
-- \*: the potential oscillates by 1 % to 10 % at this low collisionality, which moves \(R\) by about 0.02.
 
 **Measured marginal widths.** The width at which \(R/W\) is largest is the last one of an island whose drive is slowly reduced. In banana widths, against DIII-D and NSTX
 ([La Haye et al. 2012](https://doi.org/10.1063/1.4729658), read from Fig. 11 of [Dudkovskaia et al. 2023](https://doi.org/10.1088/1741-4326/acfe8c)), with nominal machine parameters that the paper does not give:
@@ -205,6 +196,63 @@ diffusion. Reading error 0.05. \(R\) here for \(D\tau/w^2=10^{-2}\) and \(3\cdot
 - NSTX: too narrow by a factor of 3 or more. \(\nu_*\), profiles and shape of these plasmas are not contained.
 - The diffusivity of the narrow island is the largest unknown. A flux of the turbulence solver across an island would replace the input.
 
+## Independent calculation
+
+[`orbits.f90`](../benchmarks/island-width/orbits.f90) follows markers of ions and electrons on resolved guiding-centre orbits around the same island in the potential of the solver. They scatter in pitch at a fixed place,
+and the flows that collisions restore come from the markers. Nothing is averaged over an orbit and there is no grid in \(p\), \(\xi\) or \(\lambda\). \(\epsilon=0.1\), \(\nu_*=0.05\), \(\hat\rho=1\),
+\(m|L|=0.04\), \(D\tau/w^2=0.03\,m|L|\), electrons 4 times as fast as ions in both codes, \(|x|<2.5\), three runs of 40000 markers, standard error of their mean:
+
+| | orbits | `island_response` |
+|---|---|---|
+| \(R\) | 0.35 ± 0.04 | 0.33 |
+| part of the ions | 0.046 ± 0.006 | 0.044 |
+| part of the electrons | 0.30 ± 0.04 | 0.29 |
+
+| \(x\) | density of ions, orbits | solver | of electrons, orbits | solver | current of ions, orbits | solver | of electrons, orbits | solver |
+|---|---|---|---|---|---|---|---|---|
+| 0.1 | 0.053 ± 0.006 | 0.051 | 0.09 ± 0.01 | 0.07 | 0.668 ± 0.004 | 0.662 | -0.06 ± 0.03 | 0.02 |
+| 0.5 | 0.236 ± 0.009 | 0.235 | 0.37 ± 0.01 | 0.35 | 0.666 ± 0.002 | 0.658 | 0.01 ± 0.01 | 0.07 |
+| 0.9 | 0.334 ± 0.010 | 0.335 | 0.50 ± 0.01 | 0.49 | 0.669 ± 0.005 | 0.652 | 0.12 ± 0.01 | 0.17 |
+| 1.7 | 0.346 ± 0.016 | 0.365 | 0.49 ± 0.01 | 0.49 | 0.678 ± 0.012 | 0.670 | 0.16 ± 0.01 | 0.25 |
+
+Mean over \(\xi\): density above that of the unperturbed gradient over \(n'w\), current over that of both species far away.
+
+- \(R\) agrees within its statistical error, densities and ion current within 0.03 near the island.
+- The electrons of the orbits carry 0.08 less current at every \(x\). The solver drops the collisions within one orbit, which
+  lower the bootstrap current by a part of order \(\nu_*^{1/2}=0.2\). Markers at \(\nu_*=10^{-3}\) will show whether this is the reason.
+
+## Published threshold
+
+[Dudkovskaia et al. 2021](https://doi.org/10.1088/1361-6587/abea2e) find a drive that falls to zero at \(w=0.46\) poloidal gyroradii, at \(\epsilon=0.1\), \(\nu_*=10^{-3}\), at rest and without diffusion.
+\(R\) of their Fig. 8 (reading error 0.05) and here for two diffusivities, error 0.03 and 0.1 ([`kinetics.py`](../benchmarks/island-width/kinetics.py)):
+
+| \(w\) over poloidal gyroradius | 0.80 | 0.75 | 0.70 | 0.68 | 0.66 | 0.57 |
+|---|---|---|---|---|---|---|
+| published | 0.74 | 0.69 | 0.63 | 0.61 | 0.55 | 0.37 |
+| \(D\tau/w^2=10^{-2}\,m|L|\) | 0.53 | 0.49 | 0.48 | 0.47 | 0.39 | 0.48 |
+| \(3\cdot10^{-3}\,m|L|\) | 0.59 | 0.54 | 0.51 | 0.48 | 0.46 | 0.42 |
+
+Assumptions of the paper switched on one at a time, \(\rho_\theta=10^{-3}\) minor radii, \(D\tau/w^2=3\cdot10^{-3}\,m|L|\), 8 harmonics and 120 cells on each side:
+
+| \(w\) over poloidal gyroradius | 0.46 | 0.57 | 0.8 | 1 | 2.5 | 10 |
+|---|---|---|---|---|---|---|
+| this solver | 0.56 | 0.57 | 0.60 | 0.61 | 0.60 | 0.51 |
+| no potential | 0.57 | 0.59 | 0.62 | 0.63 | 0.62 | 0.54 |
+| electrons without electric drift | 0.56 | 0.57 | 0.60 | 0.62 | 0.63 | 0.56 |
+| \(\nu\propto V^{-3}\) | 0.57 | 0.57 | 0.61 | 0.63 | 0.63 | 0.53 |
+| drive from the current averaged on the surfaces (1) | 0.58 | 0.58 | 0.60 | 0.62 | 0.61 | 0.52 |
+| current only for \(\lvert x\rvert<3\) | 0.55 | 0.56 | 0.59 | 0.61 | 0.60 | 0.51 |
+| \(\partial\ln B/\partial\rho=1\) for the mean \(\lvert B\rvert\) | -0.48 | -0.51 | -0.61 | -0.72 | -1.40 | -1.82 |
+| the same, drive from the averaged current | 0.25 | 0.28 | 0.36 | 0.47 | 1.14 | 1.88 |
+| the same, \(D\tau/w^2=3\cdot10^{-4}\,m|L|\) | 0.09 | 0.07 | 0.09 | 0.14 | 0.59 | 1.22 |
+| part of the ions in the last row | -0.12 | -0.12 | -0.09 | -0.01 | 0.65 | 1.42 |
+
+- No single assumption produces the zero. Potential, electron model, collision law, definition of the drive and the place where the far gradient is matched change \(R\) by at most 0.05 each.
+- Three together come close: the mean \(|B|\) changes across the island, the drive uses the averaged current, and diffusion vanishes. The part of the ions is then zero at one gyroradius and \(R\) falls from
+  1.2 for wide islands to 0.1 for narrow ones. The electrons keep it positive.
+- The paper states \(\partial\ln B/\partial\rho=0\) for Fig. 8, while the shifts of the drift islands in its Figs. 1 and 2 correspond to about 1.
+- (11) contains the current that varies on a surface of the island, the averaged current does not. With a changing mean \(|B|\) the two have opposite signs.
+
 ## Fields without symmetry
 
 `island_surface` returns the part \(a\) of \(|B|\) without the symmetry over the modulation of the symmetric part. The solver ignores it, and results are unchecked for \(a>0.1\). Expected error of \(R\): the fraction of
@@ -215,7 +263,8 @@ surfaces, and \(|B|\) that depends on \(\xi\). Both need the action of every wel
 
 - Rotation of the island from the balance of forces.
 - Polarisation current outside of the separatrix layer alone, for the published limits of its size.
-- Low collisionality without diffusion, where the potential does not converge.
+- \(D\to0\) at low collisionality, where layers thinner than the grid form at the separatrix.
+- Markers at \(\nu_*=10^{-3}\) for widths of 0.57, 1 and 3 gyroradii.
 
 ## Sources
 

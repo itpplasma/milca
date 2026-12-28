@@ -139,17 +139,23 @@ contains
         end do
     end subroutine saturated_islands
 
-    pure real(dp) function island_drive_at(self, width, motion) result(share)
-        !! Share of an island of full width in rho, linear in its logarithm. Diffusion fills
-        !! narrower islands, where the share falls as width^2, and orbits and separatrix layer are
-        !! corrections of order 1/width in wider ones.
+    pure real(dp) function island_drive_at(self, width, bound) result(share)
+        !! Share of an island of full width in rho, linear in its logarithm: at rest for bound 0,
+        !! the lowest and the highest over its motions with their errors for -1 and 1. Diffusion
+        !! fills narrower islands, where the share falls as width^2, and orbits and separatrix
+        !! layer are corrections of order 1/width in wider ones.
         class(island_drive_t), intent(in) :: self
         real(dp), intent(in) :: width
-        integer, intent(in) :: motion
-        real(dp) :: place
+        integer, intent(in) :: bound
+        real(dp) :: place, s(size(self%width))
         integer :: k, n
         n = size(self%width)
-        associate (w => self%width, s => self%share(motion, :))
+        select case (bound)
+        case (0); s = self%share(1, :)
+        case (-1); s = minval(self%share - self%error, 1)
+        case default; s = maxval(self%share + self%error, 1)
+        end select
+        associate (w => self%width)
             if (width <= w(1)) then
                 share = s(1)*(width/w(1))**2
             else if (width >= w(n)) then
@@ -194,7 +200,7 @@ contains
         type(mercier_t) :: here, below, above
         real(dp) :: near, far, half(0:samples), outside(0:samples), step, scale, gradient, small
         real(dp) :: lost, share, flattened, width, value, last, seed, widest, crossing
-        integer :: k, i, cell
+        integer :: k, i, cell, bound(3)
         ! The shell lies between edges(cell - 1) and edges(cell)
         cell = count(space%edges < island%rho)
         associate (edges => space%edges)
@@ -227,15 +233,16 @@ contains
             outside(k) = scale*current(half(k), status)*(near/half(k))**small - 2*small/half(k)
             if (status /= 0) return
         end do
+        ! A larger share widens the island only where the bootstrap current drives it
+        bound = [0, -1, 1]*merge(1, -1, island%bootstrap >= 0)
         do i = 1, size(gradient_loss)
             widest = 0; seed = 0; last = 0; island%overlapping = .false.
             do k = 1, fine
                 width = 2*far*k/fine
                 flattened = 1/sqrt(1 + (filling*island%critical/width)**4)
                 share = flattened
-                ! At rest, with the electrons and with the ions
                 if (present(drive)) then
-                    if (size(drive%width) > 0) share = drive%at(width, i)
+                    if (size(drive%width) > 0) share = drive%at(width, bound(i))
                 end if
                 lost = lost_current*(island%curvature*flattened + island%bootstrap*share)
                 value = interpolated(strip_share*width/2) - gradient_loss(i)*gradient**2*width &
