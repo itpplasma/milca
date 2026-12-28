@@ -616,6 +616,7 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         edge_line["heat conduction along a field line with radiation"]
+        transport_3d["fluid transport in 3D from the axis to the wall"]
         density_limit["radiative limit of the edge density"]:::lonely
     end
     subgraph empirical["empirical laws"]
@@ -623,25 +624,31 @@ flowchart TB
     end
     edge_line ---|"0.2 %"| two_point
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
-    wall_kinetics ---|"1.3 %"| wall_markers
+    transport_3d ---|"1.3 %"| edge_line
     linkStyle 1 stroke:#c99a00,stroke-width:3px
-    test_particles_exact ---|"0.1 %"| orbit_monte_carlo
+    transport_3d ---|"5e-7"| two_point
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    wall_kinetics ---|"1.3 %"| wall_markers
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    test_particles_exact ---|"0.1 %"| orbit_monte_carlo
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
     test_particles_exact ---|"0.6 %"| orbit_monte_carlo
-    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     test_particles_exact ---|"0.8 %"| orbit_monte_carlo
-    linkStyle 4 stroke:#c99a00,stroke-width:3px
-    neutron_exact ---|"0.8 %"| neutron_3d
-    linkStyle 5 stroke:#c99a00,stroke-width:3px
-    neutron_exact ---|"3.1 %"| neutron_3d
     linkStyle 6 stroke:#c99a00,stroke-width:3px
-    neutron_3d ---|"3.0 %"| orbit_monte_carlo
+    neutron_exact ---|"0.8 %"| neutron_3d
     linkStyle 7 stroke:#c99a00,stroke-width:3px
+    neutron_exact ---|"3.1 %"| neutron_3d
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
+    neutron_3d ---|"3.0 %"| orbit_monte_carlo
+    linkStyle 9 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
 | heat conduction along a field line with radiation and two-point model of the scrape-off layer | temperature and density at the target | \(P_{rad}/P\) \(0\) | 0.2 %, verified | 0.2 % | radiation along the line | Spitzer conductivity, sheath | `divertor_detachment` `edge_background` |
+| fluid transport in 3D from the axis to the wall and heat conduction along a field line with radiation | temperature upstream and at the target of a line with radiation and loss to its sides | \(P_{rad}/P\) \(0.3\) | 1.3 %, accepted | 2.0 % | none, equal equations. Cause: cells in front of the cold plate, order 5/7 | Spitzer conductivity, sheath | `heat_3d_line` `divertor_detachment` |
+| fluid transport in 3D from the axis to the wall and two-point model of the scrape-off layer | temperature upstream and at the target | \(P_{rad}/P\) \(0\) | 5e-7, verified | 2e-6 | none, equal equations | Spitzer conductivity, sheath | `heat_3d_two_point` |
 | ion orbits to the wall, continuum and ion orbits to the wall, Monte Carlo | confinement time and energy of ions lost to a limiter | \(\nu\tau\) \(1\) | 1.3 %, accepted | 2.7 % | none, equal equations. Cause: statistical error of the markers, 1.2 % and 0.8 % | source, no electric field | `edge_wall_torus_slab_limit` `edge_wall_losses` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | share of the charge states | \(z\) \(0\) to \(4\) | 0.1 %, verified | 0.4 % | none, equal equations. Cause: statistical error of the markers | rate coefficients | `plasma_mc_states` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | density of atoms in front of a wall | \(x\nu/v\) \(0\) to \(2\) | 0.6 %, verified | 1.0 % | none, equal equations. Cause: curvature of the wall, 0.2 %, and statistics | rate coefficients | `plasma_mc_penetration` |

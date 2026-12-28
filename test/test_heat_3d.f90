@@ -106,6 +106,8 @@ program test_heat_3d
         call derivative()
     case ('two_point')
         call two_point()
+    case ('line')
+        call line()
     case ('order')
         call order()
     case ('pollution')
@@ -826,6 +828,72 @@ contains
         call require(error < 1e-5_dp, 'temperatures of the two-point model')
         call require(abs(share/sum(model%heat) - 1) < 1e-9_dp, 'power')
     end subroutine two_point
+
+    ! One line that radiates c L n^2 with L = l0 T and loses the power e s p per volume to its
+    ! neighbours, against the integral over the temperature at constant pressure p.
+    subroutine line()
+        use milca_divertor_detachment, only: detachment_t, detachment_result_t, &
+            detachment_target, DETACHMENT_OK, DETACHMENT_NO_LAYER
+        use milca_edge_cooling_rate, only: cooling_power_law
+        type(detachment_t) :: d
+        type(detachment_result_t) :: exact
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        real(dp), parameter :: r0 = 100, q = 5e7_dp, l0 = 1.2e-34_dp, c = 0.03_dp
+        real(dp) :: half, p, error(2), z(2), f(2), df(2, 3), arrived
+        integer :: i, k, l, it, st
+        logical :: ok
+        ! The cells end at the plates on both meshes.
+        half = 8.5_dp*2*pi/64
+        call heat_coulomb(model, 15.0_dp)
+        d%flux = q; d%density = 2e19_dp; d%length = r0*half; d%length_divertor = d%length/4
+        d%loss = 400; d%conductivity = model%kap0(1); d%sheath = 7; d%layer = DETACHMENT_NO_LAYER
+        d%mass = model%mass(2)
+        d%species = [cooling_power_law(l0, 1.0_dp)]; d%share = [1.0_dp]; d%fixed = [0.0_dp]
+        call detachment_target(d, c, exact, st, coldest=1.0_dp)
+        call require(st == DETACHMENT_OK, 'line with radiation')
+        p = d%density*exact%upstream_temperature
+        model%kap0 = model%kap0(1)/2; model%limit = big; model%length = big; model%tau0 = 0
+        model%gamma = d%sheath/2
+        do k = 1, 2
+            if (k == 2) deallocate (model%chi, model%heat, model%ln_n, state%y)
+            call tube_mesh(m, r0, half, 64*3**(k - 1))
+            allocate (model%chi(2, m%n), model%heat(2, m%n), source=0.0_dp)
+            allocate (state%y(2, m%n), source=log(exact%upstream_temperature))
+            model%ln_n = log(p) - state%y(1, :)
+            ! Half of the losses belongs to each species. Density and radiation follow
+            ! the temperature of the step before half way.
+            do it = 1, 100
+                model%ln_n = (model%ln_n + log(p) - state%y(1, :))/2
+                do i = 1, m%n
+                    model%heat(:, i) = -m%vol(i)*p/2*(c*l0*exp(model%ln_n(i)) + qe*d%loss)
+                    if (abs(m%x(2, i) - pi) < 1e-9_dp) model%heat(:, i) = model%heat(:, i) + &
+                        q*m%vol(i)/(m%x(1, i)*2*pi/(64*3**(k - 1)))
+                end do
+                call heat_solve(m, model, state, st)
+                call require(st == HEAT_OK, 'line on the mesh')
+                if (maxval(abs(log(p) - state%y(1, :) - model%ln_n)) < 1e-9_dp) exit
+            end do
+            error(k) = maxval(abs(exp(state%y(1, :))/exact%upstream_temperature - 1), &
+                mask=abs(m%x(2, :) - pi) < 1e-9_dp)
+            arrived = 0
+            do l = 1, m%nlegs
+                if (m%tri(l) == 0) cycle
+                call wall_state(model, m, l, model%ln_n(m%from(l)), state%y(:, m%from(l)), z, &
+                    f, df, ok)
+                arrived = arrived + sum(f)
+                error(k) = max(error(k), maxval(abs(exp(z)/exact%target_temperature - 1)))
+            end do
+            print '(a, 2i5, 5f8.3, es10.2)', 'steps, planes, Tu, Tt, shares, error', it, m%n/16, &
+                exact%upstream_temperature, exact%target_temperature, exact%radiated, exact%lost, &
+                exact%transmitted, error(k)
+        end do
+        call require(it < 100, 'density and radiation settled')
+        ! In front of a cold plate n ~ x^(-2/7), whose sum over cells converges as h^(5/7), a
+        ! factor of 2.2.
+        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 2, 'radiating line')
+    end subroutine line
 
     subroutine mesh_add_plate(wall, r0, phi)
         use milca_edge_targets, only: mesh_add_triangles

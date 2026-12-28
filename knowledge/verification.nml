@@ -245,6 +245,10 @@
 ! pairs: edge and wall
 &pair name = 'conduction_limits', first = 'edge_line', second = 'two_point', kind = 'limit', configuration = 'both', quantity = 'temperature and density at the target',
     parameter = 'P_{rad}/P', range_lo = 0, range_hi = 0, term = 'radiation along the line', neglected = 0, error = 1e-3, 1e-3, deviation = 0.002, shared = 'Spitzer conductivity, sheath', test = 'divertor_detachment', 'edge_background' /
+&pair name = 'line_on_mesh', first = 'transport_3d', second = 'edge_line', kind = 'equations', configuration = 'both', quantity = 'temperature upstream and at the target of a line with radiation and loss to its sides',
+    parameter = 'P_{rad}/P', range_lo = 0.3, range_hi = 0.3, error = 0.020, 1e-9, deviation = 0.013, cause = 'cells in front of the cold plate, order 5/7', shared = 'Spitzer conductivity, sheath', test = 'heat_3d_line', 'divertor_detachment' /
+&pair name = 'conduction_on_mesh', first = 'transport_3d', second = 'two_point', kind = 'equations', configuration = 'both', quantity = 'temperature upstream and at the target',
+    parameter = 'P_{rad}/P', range_lo = 0, range_hi = 0, error = 1e-6, 1e-6, deviation = 5e-7, shared = 'Spitzer conductivity, sheath', test = 'heat_3d_two_point' /
 &pair name = 'wall_markers', first = 'wall_kinetics', second = 'wall_markers', kind = 'equations', configuration = 'both', quantity = 'confinement time and energy of ions lost to a limiter',
     parameter = '\nu\tau', range_lo = 1, range_hi = 1, error = 0.003, 0.024, deviation = 0.013, cause = 'statistical error of the markers, 1.2 % and 0.8 %', shared = 'source, no electric field', test = 'edge_wall_torus_slab_limit', 'edge_wall_losses' /
 &pair name = 'charge_states', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'share of the charge states',
