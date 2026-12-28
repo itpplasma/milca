@@ -16,7 +16,7 @@ Monte Carlo of test particles from the magnetic axis to a triangulated wall, for
 |---|---|---|
 | atom | straight line | to the next event or triangle |
 | guiding centre | (8), (9) of [edge divertor](edge-divertor.md#monte-carlo) | RK4 at fixed \(\mu\) |
-| fluid particle, `d_parallel` \(=D_\parallel\) | \(u_\parallel h+(2D_\parallel h)^{1/2}n_0\) along the field line | Heun, no collisions |
+| fluid particle, `d_parallel` \(=D_\parallel\) | \((u_\parallel+D_\parallel\nabla\cdot\mathbf b)h+(2D_\parallel h)^{1/2}n_0\) along the field line | RK4 on the line, no collisions |
 | ion near a wall | \(m\dot{\mathbf v}=Ze(\mathbf E+\mathbf v\times\mathbf B)\) | exact in the field at the middle of 1/64 of a gyration |
 
 An alpha particle of 3.5 MeV gyrates with 5 cm at 5 T, more than the shadow of a tile. A guiding centre
@@ -45,10 +45,16 @@ On electrons and every ion species \(b\) with a Maxwellian of density \(n_b\), t
 \[ \Gamma_b=\frac{Z^2Z_b^2e^4n_b\ln\Lambda}{4\pi\varepsilon_0^2m^2},\qquad a_b=-\Bigl(1+\frac m{m_b}\Bigr)2G(x),\qquad D_{\parallel b}=\frac{G(x)}x,\qquad
 D_{\perp b}=\frac{\operatorname{erf}x-G(x)}{2x}, \tag{2} \]
 
-with normal deviates \(n_i\) and the Chandrasekhar function \(G\). The momentum \(-m\Delta\mathbf v\cdot\mathbf b\) and the energy that the plasma receives are summed per cell.
+with normal deviates \(n_i\) and the Chandrasekhar function \(G\). While the deflection in a step is below 0.3 rad, the last term turns \(\hat{\mathbf u}\) by the angle
+\((2h\sum_b\Gamma_bD_{\perp b}/v_b)^{1/2}|(n_2,n_3)|/u\) at a fixed speed. The straight step would add the square of this angle to the energy. The momentum \(-m\Delta\mathbf v\cdot\mathbf b\) and the energy that the plasma receives are summed per cell.
 Impurities add the [thermal forces](edge-impurities.md#parallel-forces).
 
-A prescribed diffusion across the field is a random step \((2Dh)^{1/2}\) in both directions perpendicular to \(\mathbf b\).
+A prescribed diffusion across the field, \(\partial_tn=\nabla\cdot(D(1-\mathbf b\mathbf b)\cdot\nabla n)\), is a random step in both directions \(\mathbf e_i\) perpendicular to \(\mathbf b\) and a drift,
+
+\[ \Delta\mathbf x=(2Dh)^{1/2}(n_1\mathbf e_1+n_2\mathbf e_2)-D\,\nabla\cdot(\mathbf b\mathbf b)\,h,\qquad
+\nabla\cdot(\mathbf b\mathbf b)=\mathbf b\cdot\nabla\mathbf b+\mathbf b\,\nabla\cdot\mathbf b. \tag{6} \]
+
+In a torus the drift is \(D/R\) outwards. Without it a uniform density would not stay uniform.
 
 ## Loads by cause
 
@@ -97,13 +103,13 @@ Share of the sputtered atoms that returns to the sample:
 
 | Density, temperature | Diameter | MILCA | Other code | Measured |
 |---|---|---|---|---|
-| \(1.5\times10^{19}\) m⁻³, 31 eV [3] | 1 cm | 59 % | 63 to 67 % | 63 %, corrected 67 % |
+| \(1.5\times10^{19}\) m⁻³, 31 eV [3] | 1 cm | 60 % | 63 to 67 % | 63 %, corrected 67 % |
 | | 1 mm | 8 % | 9 to 14 % | |
 | \(4.5\times10^{19}\) m⁻³, 20 eV [4] | 1 cm | 75 % | 74 % | 71 %, corrected |
 | | 1 mm | 16 % | 19 % | |
 
 Without the field (4) the first sample gets back 50 %. The statistical error is below 0.4 %. The density of the first experiment is that of the sheath calculation in [3], and a
-density of \(2.5\times10^{19}\) m⁻³ gives 68 %. The returning ions of the second case have 51 eV and 46 degrees to the normal, against 97 eV and 17 degrees in [4], whose sheath
+density of \(2.5\times10^{19}\) m⁻³ gives 68 %. The returning ions of the second case have 50 eV and 46 degrees to the normal, against 97 eV and 17 degrees in [4], whose sheath
 keeps a Debye part at this angle. Self-sputtering is therefore less certain than the return.
 
 ## Hydrogen atoms
@@ -124,7 +130,7 @@ probability \(R\) (`recycling`). The atom flies straight until
 `edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\). Every sputtered atom ends once, and the net loss of the wall equals the atoms that do not come back.
 
 `wall_erosion_fluid`: fluid particles from a uniform source between plates at the distance \(H\), inclined by \(\alpha\) to the field, live
-\(H^2/12(D_\parallel\sin^2\alpha+D_\perp\cos^2\alpha)\) within \(0.5\pm1\) %, extrapolated to steps of no length.
+\(H^2/12(D_\parallel\sin^2\alpha+D_\perp\cos^2\alpha)\) within \(1.1\pm1\) %, extrapolated to steps of no length.
 
 `wall_erosion_exchange`, hydrogen atoms in a uniform plasma:
 
@@ -154,10 +160,24 @@ The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time w
 | energy, \(P_\varphi\) as particle | constant | \(1\times10^{-9}\), \(3\times10^{-4}\) |
 | \(P_\varphi\) of particle against guiding centre, field times 3 | falls by 9 | 8.96 |
 | speed after \(0.4\,\tau_s\) | \(v^3=(v_0^3+v_c^3)e^{-3t/\tau_s}-v_c^3\) with finite \(v/v_e\) | 0.3 % |
-| energy of tungsten in deuterium | \(\tfrac32T\) | \(1.508\pm0.031\) |
+| energy of tungsten in deuterium | \(\tfrac32T\) | \(1.503\pm0.031\) |
+| share left after \(Dt=0.05,\,0.12,\,0.25\,a^2\) in a sphere of radius \(a\), diffusion (6) across a toroidal field, births at \(e=a/2\) | \(2\sum_k(-1)^{k+1}\frac{\sin(k\pi e/a)}{k\pi e/a}e^{-(k\pi/a)^2Dt}\) | 0.782, 0.411, 0.121 for 0.783, 0.408, 0.122, errors 0.002 |
+| uniform density of fluid particles along the field after 12 m | stays: outward shift 0 | \(0.7\pm0.7\) mm, 10 mm without \(D_\parallel\nabla\cdot\mathbf b\) |
 | sum of all ends | births | \(10^{-12}\) |
 | straight lines from a point off the centre of a sphere | solid angle of each strip | \(\chi^2\) per strip 0.77 |
 | label (3) on five surfaces of the flux function | one value on each | spread below 0.003 |
+
+### Radial diffusion by collisions
+
+Deuterons of 100 eV on heavy ions, so that (1) scatters the pitch alone with the frequency \(\nu\), start on the surface at half of the flux of the same tokamak, \(q=2.9\). After the pitch
+is forgotten the variance of the flux grows as \(2Dt\). Reference is the drift kinetic equation on this surface at one energy
+([monoenergetic coefficients](drift-kinetics.md)), with no input in common but the field (`plasma_mc_banana`, `_plateau`, `_collisional` with fewer particles):
+
+| \(\nu qR/v\) | Range | \(D\) of the orbits over drift kinetics |
+|---|---|---|
+| 0.02 | banana | \(0.998\pm0.011\) |
+| 0.2 | plateau | \(0.997\pm0.015\) |
+| 2 | collisional | \(0.999\pm0.016\) |
 
 ## Limits of the model
 

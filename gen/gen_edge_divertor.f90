@@ -4,6 +4,9 @@ program gen_edge_divertor
     !   static B with Jacobian jac(c, i) = dB_c/dx_i and static E, Helander and
     !   Sigmar (2002), Eq. (6.24) with its component along B*; w = mu/(Ze),
     !   km = m/(Ze). curl b = (curl B + b x grad|B|)/|B|, grad|B| = jac^T b.
+    ! - field_tensor_divergence: div(b b) = kappa + b div b of the unit vector b,
+    !   for diffusion along and across B, div(b b) = [(B.grad)B - 2 b
+    !   (B.grad)|B|]/B^2.
     ! - cyl_to_cart: Cartesian field and Jacobian at (x, y, z) from the
     !   cylindrical components (B_R, B_phi, B_Z) and their derivatives in
     !   (R, phi, Z).
@@ -21,7 +24,7 @@ program gen_edge_divertor
     implicit none
     type(leaf_writer_t) :: w
     type(expr_t) :: bv(3), jac(3, 3), ef(3), u, mw, km, bm, bh(3), gradb(3), curlb(3), &
-        curl(3), bstar(3), bpar, xdot(3), udot, bxg(3), exb(3)
+        curl(3), bstar(3), bpar, xdot(3), udot, bxg(3), exb(3), div_bb(3)
     type(expr_t) :: x, y, z, rr, c, s, comp(3), dcomp(3, 3), cart(3), jc(3, 3)
     type(expr_t) :: psi, pr, pz, prr, prz, pzz, f0, g, ff, fp, comps(3), dcs(3, 3), &
         cs(3), js(3, 3), div
@@ -64,6 +67,16 @@ program gen_edge_divertor
     call w%emit('gc_cart', [character(3) :: 'bx', 'by', 'bz', jn, 'ex', 'ey', 'ez', 'u', &
         'w', 'km'], [character(4) :: 'xd', 'yd', 'zd', 'ud', 'bmod'], &
         [xdot(1), xdot(2), xdot(3), udot, bm])
+    do i = 1, 3
+        div_bb(i) = (dot(bv, jac(i, :)) - 2*bh(i)*dot(bv, gradb))/bm**2
+    end do
+    ! div(b b) = kappa + b div b, kappa = curl b x b, div b = -b.grad ln|B| for div B = 0
+    xdot = cross(curlb, bh) - dot(bh, gradb)/bm*bh
+    do i = 1, 3
+        call require(div_bb(i) - xdot(i), 'curvature and divergence of b')
+    end do
+    call w%emit('field_tensor_divergence', [character(3) :: 'bx', 'by', 'bz', jn], &
+        [character(2) :: 'ax', 'ay', 'az'], div_bb)
 
     ! Cylindrical components and derivatives -> Cartesian field and Jacobian.
     x = sym('x'); y = sym('y'); z = sym('z')

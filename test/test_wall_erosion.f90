@@ -321,12 +321,12 @@ contains
         atom%d_parallel = along; atom%d_perp = across
         d_z = along*sin(alpha)**2 + across*cos(alpha)**2
         call mc_volume_source(births, point, [(merge(1.0_dp, 0.0_dp, k == 1), k=1, point%n)], &
-            10*qe, 1.0_dp)
+            1e-9_dp*qe, 1.0_dp)
         control%markers = 40000; control%t_max = 1e-5_dp; control%dt_factor = 1
         do k = 1, 2
             sigma = h/(20*k)
-            ! the time of a step follows from the speed of the launch
-            control%step_length = sigma**2/(2*d_z)*sqrt(2*10*qe/deuteron)
+            ! sigma between the plates in a step
+            control%step_length = sigma*sqrt(along/d_z)
             call mc_run(space, plasma, atom, births, control, res, cells)
             call require(res%status == MC_OK, 'run')
             life(k) = sum(res%cell(CELL_NUMBER, :))/births%rate*12*d_z/h**2
