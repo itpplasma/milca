@@ -81,7 +81,8 @@ contains
     end function
 
     pure function normalize_key(text) result(out)
-        ! lower case, no blanks or quotes, ';' as ','
+        ! lower case, no blanks or quotes, ';' as ',', the whole-array section
+        ! name(:) as name
         character(*), intent(in) :: text
         character(len=:), allocatable :: out
         integer :: i
@@ -95,6 +96,10 @@ contains
                 out = out//lower(text(i:i))
             end select
         end do
+        i = len(out) - 2
+        if (i > 1) then
+            if (out(i:) == '(:)') out = out(:i - 1)
+        end if
     end function
 
     pure function mode_key(name, i, j) result(out)

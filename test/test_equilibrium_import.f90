@@ -483,13 +483,14 @@ contains
         ! a namelist list fills consecutive elements, first index fastest
         call write_text('input.list', [character(80) :: '&INDATA', ' MPOL = 3, NTOR = 1', &
             ' RBC(0,0) = 5.0', ' RBC(-1,1) = 0.0, 1.0, 0.1', ' ZBS(0,1) = 1.0', &
-            ' RAXIS_CC(1) = 0.3', ' RAXIS = 5.5', '/'])
+            ' RAXIS_CC(1) = 0.3', ' RAXIS = 5.5', ' ZAXIS_CS(:) = 0.0, -0.2', '/'])
         call import_equilibrium(path('input.list'), 'vmec', eq)
         call check(eq%status == IMPORT_OK, 'VMEC namelist list: '//trim(eq%reason))
         if (eq%status == IMPORT_OK) then
             call check(near(eq%rbc(0, 1), 1.0_dp, 0.0_dp) .and. near(eq%rbc(1, 1), 0.1_dp, 0.0_dp), &
                 'VMEC RBC(-1,1) = a, b, c fills n = -1, 0, 1')
             call check(all(eq%raxis_cc == [5.5_dp, 0.3_dp]), 'VMEC indexed and obsolete axis')
+            call check(all(eq%zaxis_cs == [0.0_dp, -0.2_dp]), 'VMEC ZAXIS_CS(:) = a, b fills the whole array')
         end if
         call write_text('input.section', [character(80) :: '&INDATA', ' MPOL = 2, NTOR = 1', &
             ' RBC(0,0) = 5.0  ZBS(0,1) = 1.0', ' RBC(0:1,1) = 1.0, 0.1', '/'])
