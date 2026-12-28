@@ -75,9 +75,9 @@ module milca_profile_transport
         real(dp), allocatable :: unit(:) !! V'/(a^3 B_r^2) [T^-2]
     end type profile_turbulence_t
 
-    !> Trace impurity in coronal equilibrium at the nodes 0:n: density over n_e and mean charge, held
-    !! by the solver, which takes the radiation with its slope in T_e. pick: temperatures [eV] that
-    !! choose the range of the fitted cooling factor, which jumps between its ranges
+    !> Trace impurity in coronal equilibrium at the nodes 0:n: density over n_e and mean charge,
+    !! held by the solver, which takes the radiation with its slope in T_e. pick: temperatures
+    !! [eV] that choose the range of the fitted cooling factor, which jumps between its ranges
     type :: profile_impurity_t
         type(cooling_t) :: atom
         real(dp) :: mass = 0 !! atomic units
@@ -132,7 +132,7 @@ module milca_profile_transport
     integer, parameter :: band = 5, rows = 3*band + 1
 contains
     pure subroutine composition(model, main, ions, pair, zeff, input, nodes)
-        !! Densities over n_e of the main and of all ions, sum of n Z^2/(n_e mass), effective charge.
+        !! Densities over n_e of the main and of all ions, sum of n Z^2/(n_e mass), Z_eff.
         !! nodes: with the impurity of input, averaged over them
         type(profile_model_t), intent(in) :: model
         real(dp), intent(out) :: main, ions, pair

@@ -121,7 +121,7 @@ contains
             solved, change, tungsten)
         !! Steady state on geometry with the sources of profile_case_build. With kinetic_radii the
         !! drift-kinetic flux enters data, and solved are the solutions at the faces face.
-        !! tungsten: density [m^-3] at the nodes, data%impurity then holds what the state feels of it.
+        !! tungsten: density [m^-3] at the nodes, data%impurity then holds what the state feels.
         type(profile_case_t), intent(in) :: self
         type(profile_geometry_t), intent(in) :: geometry
         type(profile_input_t), intent(inout) :: data

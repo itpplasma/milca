@@ -135,7 +135,8 @@ contains
         input%solve_density = .true.
         call turbulent_ellipses(g, [face], line)
         call turbulent_species(line(1)%minor, model, input, state, face, x, s, count)
-        call gk_turbulent_flux(line(1)%line, line(1)%dl, line(1)%turns, s(:2), y, st, line(1)%tracks)
+        call gk_turbulent_flux(line(1)%line, line(1)%dl, line(1)%turns, s(:2), y, st, &
+            line(1)%tracks)
         if (st /= 0) error stop 'modes'
         allocate (input%turbulence)
         allocate (input%turbulence%value(3, 200), input%turbulence%slope(3, 3, 200), &

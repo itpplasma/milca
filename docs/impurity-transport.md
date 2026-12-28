@@ -166,6 +166,36 @@ The measured time of about 0.07 to 0.08 s needs an added uniform \(D_t\approx0.6
 3 % from silicon to tungsten. Turbulence sets the impurity transport of this plasma, and the neoclassical flux is not tested
 by the measurement.
 
+**Turbulent confinement time in W7-X.** (7) at the measured profiles of the same paper, turbulence alone:
+
+| | Heat of the modes | \(D_t\) at \(0.4<\rho<0.8\) [m²/s] | Si | Fe | W |
+|---|---|---|---|---|---|
+| amplitude of the rule | 93 to 210 MW | 56 to 87 | 1.2 ms | 1.1 ms | 1.0 ms |
+| amplitude for 5 MW through each surface | 5 MW | 1.4 to 4.7 | 18.5 ms | 16.6 ms | 16.0 ms |
+| measured | | | 70 to 80 ms | | |
+
+- The rule cannot be used at given gradients here: its heat is far above any heating of W7-X.
+- The time falls as 1/heat. The paper does not state the heating, 5 MW is assumed. The measured time would need 1.2 MW, so that the modes
+  carry about 4 times too much impurity per heat if 5 MW is right.
+- The small change from silicon to tungsten agrees with the measurement, which finds at most a weak dependence on the charge.
+
+**Boron in ASDEX Upgrade.** Gradient \(R/L_{nB}\) without flux at half radius, 29 discharge phases of
+[Casson et al. (2013)](https://doi.org/10.1088/0029-5515/53/6/063026), means over groups of the gradient \(u'\) of the toroidal rotation.
+GKW: their quasilinear runs without the flux driven by \(u'\). (7) contains no rotation.
+
+| \(u'\) | Phases | Measured | (7) | GKW | rms, (7) to measured | rms, GKW to measured |
+|---|---|---|---|---|---|---|
+| below 1.2 | 9 | 1.91 | 1.96 | 0.97 | 0.71 | 0.95 |
+| 1.2 to 2 | 12 | 0.15 | 1.75 | 0.76 | 1.76 | 0.87 |
+| above 2 | 8 | -0.58 | 1.56 | 0.51 | 2.51 | 1.58 |
+
+- With weak rotation (7) gives the measured mean. It does not order the phases: its correlation with the measurement is 0.2 at the
+  10 smallest \(u'\).
+- (7) lies 1.0 above GKW on average. GKW has the Coriolis drift, the measured shape and \(k_\theta\rho_i\) = 0.2 to 0.6,
+  (7) concentric ellipses and its own spectrum. Which of them counts is open.
+- Rotation makes the measured profiles hollow. (7) misses this, by 2.1 in \(R/L_{nB}\) above \(u'=2\).
+- Collision rates from 0.05 to 0.4 \(c_s/a\) change the mean by less than 0.1.
+
 ## Errors
 
 **Fast form without symmetry.** The impurity density on the surface relaxes to a Maxwellian by collisions, while (1)
@@ -197,6 +227,10 @@ The status is then `MOMENT_SINGULAR`.
 
 **Composition.** The impurity collides with the main ions and itself. Light impurities add drag in proportion to their
 share in \(\sum n Z^2\), 40 % at an effective charge of 1.7, which raises \(D_{nc}\) and \(V_{nc}\) alike.
+
+**Coupling with modes.** ITER with the plasma of the table above, `mode_radii = 4` and tungsten of 2 or \(4\times10^{-5}\) at the edge finds no
+settled state: ln T still changes by more than 0.005 after 40 steps of the turbulent fluxes, for `line_stiffness` 0.667, 1 and 1.5. The limits
+on tungsten with (7), and their range from the error of the amplitude, a factor of 1.4 to 1.6 in tokamaks and 3 to 4 in stellarators, are open.
 
 **Variation on the surface.** A toroidal rotation \(\Omega\) and a potential \(\Phi_1\) vary \(n_z\) poloidally. For a
 density \(\propto 1+\delta\cos\theta\) and \(B\propto 1-\epsilon\cos\theta\) the geometric factor

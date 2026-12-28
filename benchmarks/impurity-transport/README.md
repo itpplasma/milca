@@ -15,7 +15,7 @@ Results and their discussion: [docs/impurity-transport.md](../../docs/impurity-t
 ```sh
 python compare_langenberg.py wout_w7x_standardConfig.nc
 benchmark_measured_impurities peaking casson_2013.csv 0.14      # collision rate of the electrons in c_s/a
-benchmark_measured_impurities confinement langenberg_2020.csv wout_w7x_standardConfig.nc
+benchmark_measured_impurities confinement langenberg_2020.csv wout_w7x_standardConfig.nc 5   # heat through each surface in MW
 ```
 
 The equilibrium is part of [SFINCS](https://github.com/landreman/sfincs) (`equilibria/`, BSD 2-Clause). Live runs of SFINCS

@@ -239,7 +239,7 @@ contains
             speed, status)
         !! turbulent_diffusion [m^2/s] and turbulent_speed [m/s] of impurity_flow at a face for a
         !! trace of the given charge and mass [u] at the temperature of the ions. Modes that line
-        !! holds of a near state are followed. The speed holds the convection and the thermodiffusion
+        !! holds of a near state are followed. The speed holds convection and thermodiffusion
         type(turbulent_line_t), intent(inout) :: line
         type(profile_geometry_t), intent(in) :: g
         type(profile_model_t), intent(in) :: model

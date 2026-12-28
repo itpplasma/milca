@@ -1,9 +1,9 @@
 !> Turbulent transport of impurities with milca_gk_turbulent_flux in measured plasmas (README.md).
 !! usage: measured_impurities peaking casson_2013.csv [NU]
-!!        measured_impurities confinement langenberg_2020.csv WOUT [FACTOR]
+!!        measured_impurities confinement langenberg_2020.csv WOUT [POWER]
 !! peaking: gradient R/L_n of boron without flux at r/a = 0.5 of ASDEX Upgrade. NU: collision rate of
 !! the electrons in c_s/a. confinement: decay time of impurities in W7-X with the turbulent
-!! coefficients times FACTOR and without neoclassical transport
+!! coefficients alone. POWER: they are scaled to carry this heat [MW] through each surface
 program measured_impurities
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_line, only: gk_species_t
@@ -14,7 +14,7 @@ program measured_impurities
         impurity_confinement, impurity_density, IMPURITY_OK
     use milca_profile_geometry, only: profile_geometry_t, geometry_chart, interpolate
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t
-    use milca_profile_turbulence, only: turbulent_line_t, turbulent_lines
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_lines, turbulent_species
     implicit none
     character(512) :: mode, path
     integer :: io, status
@@ -34,7 +34,7 @@ contains
     end function optional_argument
 
     subroutine peaking()
-        !! Assumed: circular shift 0, elongation 1.3, Z_eff 1.4, R/a = 3.3, boron as cold as the ions
+        !! Assumed: no shift, elongation 1.3, Z_eff 1.4, R/a = 3.3, boron as cold as the ions
         real(dp), parameter :: major = 3.3_dp
         character(400) :: row
         real(dp) :: x(11), line(8, 75), dl, scale, flux(2, 3, 3), nu, heat(2)
@@ -77,10 +77,12 @@ contains
         type(impurity_flow_t) :: flow
         character(200) :: reason, wout
         real(dp), dimension(size(faces), 3) :: d, v
-        real(dp) :: rho(size(faces)), none(n), dt(n), vt(n), time, factor, density(0:n)
-        integer :: k, j
+        real(dp) :: rho(size(faces)), none(n), dt(n), vt(n), time, power, heat, x(3), &
+            y(2, 3, 2), density(0:n)
+        type(gk_species_t) :: s(3)
+        integer :: k, j, count
         call get_command_argument(3, wout)
-        factor = optional_argument(4, 1.0_dp)
+        power = optional_argument(4, 0.0_dp)
         call vmec_flux_read(trim(wout), 1.0_dp, eq, status, reason)
         if (status == 0) call geometry_chart(eq, eq%state%nfp, 2.5_dp, 5.5_dp, n, 1.0_dp, g, status)
         if (status /= 0) error stop 'equilibrium'
@@ -88,18 +90,31 @@ contains
         state%u(1, :) = log(1e3_dp*profile('electron_temperature_keV', g%rho))
         state%u(2, :) = log(1e3_dp*profile('ion_temperature_keV', g%rho))
         state%u(3, :) = log(1e19_dp*profile('density_1e19', g%rho))
-        model%mass = 1.008_dp; model%line_stiffness = factor
+        model%mass = 1.008_dp
         call turbulent_lines(eq, eq%state%nfp, 2.5_dp, g, faces, line, status)
         if (status /= 0) error stop 'lines'
         rho = (faces - 0.5_dp)/n
-        print '(a)', 'impurity, rho, D [m^2/s], V [m/s]'
+        print '(a)', 'rho, heat of the modes [MW], impurity, D [m^2/s], V [m/s]'
         do k = 1, size(faces)
+            x = (state%u([3, 2, 1], faces(k) - 1) - state%u([3, 2, 1], faces(k)))*n
+            call turbulent_species(line(k)%minor, model, input, state, faces(k), x, s, count)
+            call gk_turbulent_flux(line(k)%line, line(k)%dl, line(k)%turns, s(:2), y, status, &
+                line(k)%tracks)
+            if (status /= 0) error stop 'modes'
+            ! n T_e V' c_s (rho_s/a)^2/a as in milca_profile_transport
+            heat = sum([(sum(y(2, :, j)*[1.0_dp, s(j)%fprim, s(j)%tprim]), j=1, 2)])
+            heat = heat*line(k)%unit*g%radius(faces(k))*sqrt(model%mass*1.0364e-8_dp) &
+                *exp(sum(state%u(3, faces(k) - 1:faces(k)))/2)*1.602177e-19_dp &
+                *(sum(exp(state%u(1, faces(k) - 1:faces(k))))/2)**2.5_dp/1e6_dp
+            model%line_stiffness = 1
+            if (power > 0) model%line_stiffness = power/heat
             do j = 1, 3
                 ! The modes of the first impurity serve all
                 call impurity_turbulence(line(k), g, model, input, state, faces(k), charge(j), &
                     mass(j), d(k, j), v(k, j), status)
                 if (status /= IMPURITY_OK) error stop 'modes'
-                print '(a, f7.3, 2f10.4)', name(j), rho(k), d(k, j), v(k, j)
+                print '(f5.3, f9.3, 1x, a, 2f10.4)', rho(k), heat, name(j), d(k, j), &
+                    v(k, j)
             end do
         end do
         none = 0
