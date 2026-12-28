@@ -266,6 +266,7 @@ flowchart TB
         runaway_kinetics["relativistic kinetic equation of electrons"]
     end
     subgraph reduced["reduced models"]
+        drift_kinetics_moments["drift kinetics with moments of the collisions, impurities"]
         monoenergetic["drift kinetics at one energy"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
         profile_solver["steady profiles of temperature and density"]
@@ -290,24 +291,28 @@ flowchart TB
     linkStyle 6 stroke:#b5452c,stroke-width:3px
     drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
     linkStyle 7 stroke:#b5452c,stroke-width:3px
+    neoclassical_limits ---|"1.1 %"| drift_kinetics_moments
+    linkStyle 8 stroke:#888888,stroke-width:3px
+    drift_kinetics_3d ---|"3.7 %"| drift_kinetics_moments
+    linkStyle 9 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.5 %"| closed_neoclassical
-    linkStyle 8 stroke:#c99a00,stroke-width:3px
+    linkStyle 10 stroke:#c99a00,stroke-width:3px
     ntv_finite_orbits ---|"1e-7"| ntv_thin_orbits
-    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
-    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
-    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
-    collision_limits ---|"2e-4"| profile_solver
     linkStyle 11 stroke:#2e7d4f,stroke-width:3px
-    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 12 stroke:#2e7d4f,stroke-width:3px
+    collision_limits ---|"2e-4"| profile_solver
+    linkStyle 13 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 14 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"14 %"| closed_neoclassical
-    linkStyle 13 stroke:#b5452c,stroke-width:3px
+    linkStyle 15 stroke:#b5452c,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 14 stroke:#c99a00,stroke-width:3px
+    linkStyle 16 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"1.0 %"| drift_kinetics_2d
-    linkStyle 15 stroke:#c99a00,stroke-width:3px
+    linkStyle 17 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 16 stroke:#b5452c,stroke-width:3px
+    linkStyle 18 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -326,6 +331,7 @@ flowchart TB
         runaway_kinetics["relativistic kinetic equation of electrons"]
     end
     subgraph reduced["reduced models"]
+        drift_kinetics_moments["drift kinetics with moments of the collisions, impurities"]
         monoenergetic["drift kinetics at one energy"]
         wells["trapped particles in the wells of a field line"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
@@ -347,18 +353,20 @@ flowchart TB
     linkStyle 4 stroke:#b5452c,stroke-width:3px
     drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
     linkStyle 5 stroke:#b5452c,stroke-width:3px
+    drift_kinetics_3d ---|"3.7 %"| drift_kinetics_moments
+    linkStyle 6 stroke:#b5452c,stroke-width:3px
     ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
-    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
-    collision_limits ---|"2e-4"| profile_solver
     linkStyle 7 stroke:#2e7d4f,stroke-width:3px
-    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    collision_limits ---|"2e-4"| profile_solver
     linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_3d ---|"22 %"| closed_neoclassical
-    linkStyle 9 stroke:#888888,stroke-width:3px
+    linkStyle 10 stroke:#888888,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 10 stroke:#c99a00,stroke-width:3px
+    linkStyle 11 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 11 stroke:#b5452c,stroke-width:3px
+    linkStyle 12 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -372,6 +380,8 @@ flowchart TB
 | drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current | \(\nu_{*e}\) \(0.065\) to \(0.35\), \(\epsilon\) \(0.15\) | 1.0 %, accepted | 8.9 % | fit error against SFINCS. Cause: fit of one trapped fraction | Coulomb logarithm | `model_pairs_current` `neoclassical_chart_symmetry` `bootstrap_current_published` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current of a collisional plasma | \(\nu_{*e}\) \(1.85\), \(\epsilon\) \(0.15\) | 8.9 %, open | 8.4 % | fit error against SFINCS | Coulomb logarithm | `model_pairs_current` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | parallel conductivity | \(\nu_{*e}\) \(0.065\) to \(1.85\), \(\epsilon\) \(0.15\) | 2.7 %, open | 0.5 % | error of the fit, not given | Coulomb logarithm | `model_pairs_current` |
+| banana, plateau and collisional limits and drift kinetics with moments of the collisions, impurities | diffusivity and speed of collisional tungsten | \(m_i/m_z\) \(0.011\) | 1.1 %, undecided | 1.2 % | mass ratio \(m_i/m_z\) | Coulomb logarithm | `dk_moment_friction` |
+| drift kinetics in two angles and drift kinetics with moments of the collisions, impurities | flux of ions and tungsten by the gradients of the ions | \(\epsilon_h\) \(0\) to \(0.04\) | 3.7 %, open | 1.1 % | field particles in Legendre degrees above 1, size not estimated. Cause: pitch-angle scattering alone in Legendre degrees above 1 | collision operator | `dk_moment_kinetic` `impurity_transport_operators` |
 | banana, plateau and collisional limits and collisional laws of the profile solver | ion heat conductivity | \(\epsilon\) \(0.02\) | 1.5 %, accepted | 2.1 % | finite collisionality. Cause: interpolation between both limits | none | `profile_transport_neoclassical` |
 | torque of 3D fields with orbits of finite width and torque of 3D fields on thin orbits | torque of a non-axisymmetric field | \(\rho_\theta/a\) \(1.00\cdot10^{-4}\) to \(1.00\cdot10^{-3}\) | 1e-7, verified | 1e-6 | orbit width | plasma response as input | `ntv_orbit_geometry_thin` |
 | torque of 3D fields on thin orbits and drift kinetics in one angle | fluxes and torque | \(\nu_*\) \(0.01\) to \(1\) | 2e-11, verified | 2e-10 | none, equal equations | collision operator | `ntv_surface_quasisymmetric` `ntv_surface_axisymmetric` |
@@ -402,6 +412,7 @@ flowchart TB
         drift_fluid["drift waves in a fluid (Hasegawa-Wakatani)"]
         drift_alfven_fluid["electromagnetic drift waves in a fluid"]
         quasilinear["quasilinear and gyrofluid fluxes"]
+        profile_solver["steady profiles of temperature and density"]
     end
     subgraph empirical["empirical laws"]
         critical_gradient["critical gradient from averages along field lines"]
@@ -419,6 +430,8 @@ flowchart TB
     linkStyle 4 stroke:#2e7d4f,stroke-width:3px
     gyrokinetics ---|"0.3 %"| quasilinear
     linkStyle 5 stroke:#888888,stroke-width:3px
+    quasilinear ---|"1e-5"| profile_solver
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -438,6 +451,7 @@ flowchart TB
         drift_fluid["drift waves in a fluid (Hasegawa-Wakatani)"]
         drift_alfven_fluid["electromagnetic drift waves in a fluid"]
         quasilinear["quasilinear and gyrofluid fluxes"]
+        profile_solver["steady profiles of temperature and density"]
     end
     dispersion_relation ---|"0.2 %"| gyrokinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -449,6 +463,8 @@ flowchart TB
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     gyrokinetics ---|"0.3 %"| quasilinear
     linkStyle 4 stroke:#888888,stroke-width:3px
+    quasilinear ---|"1e-5"| profile_solver
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -459,6 +475,7 @@ flowchart TB
 | dispersion relation of the uniform slab and drift waves in a fluid (Hasegawa-Wakatani) | frequency and growth of drift waves | \(k_y\rho_s\) \(0.1\) to \(2\) | 3e-14, verified | 1e-13 | none, equal equations | fluid equations | `hasegawa_wakatani_oracles` `drift_dispersion_fluid_roots` |
 | drift waves in a fluid (Hasegawa-Wakatani) and electromagnetic drift waves in a fluid | growth of drift waves without induction | \(\beta m_i/m_e\) \(1.00\cdot10^{-9}\) to \(1.00\cdot10^{-8}\) | 8e-9, verified | 1e-8 | induction and inertia of electrons | cold ions | `drift_dispersion_fluid_roots` `drift_alfven_oracles` |
 | gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | linear growth rate and frequency of the Cyclone case | \(k_y\rho_i\) \(0.3\) | 0.3 %, undecided | 2.0 % | none, equal equations | geometry file, adiabatic electrons | `gk_line` |
+| quasilinear and gyrofluid fluxes and steady profiles of temperature and density | turbulent particle flux of a trace of the main ions and of the electrons | \(r/a\) \(0.5\) | 1e-5, verified | 1e-5 | none, equal equations | linear modes and their amplitude | `impurity_transport_turbulence` `gk_turbulent_flux` |
 
 ## Waves
 
@@ -759,6 +776,7 @@ flowchart TB
 | height and width of the pedestal | not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements |
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |
 | drift kinetics across an island | published threshold of small islands |
+| drift kinetics with moments of the collisions, impurities | rotation, measured neoclassical flux |
 | gyrokinetics of a flux tube | nonlinear fluxes against the laws of the profile solver |
 | critical gradient from averages along field lines | stiffness is a fit to published runs, unchecked by an own nonlinear run |
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |
