@@ -12,7 +12,8 @@ module milca_runaway_rates
     implicit none
     private
     public :: quench_plasma_t, quench_plasma_build, local_rates, runaway_threshold, &
-        critical_momentum, runaway_folds, quench_composition, thermal_conduction
+        critical_momentum, runaway_folds, quench_composition, thermal_conduction, &
+        dreicer_fraction
 
     !> Arguments of local_rates: current density and runaway current density [A/m^2], ln(T_e/eV),
     !> densities of hydrogen, impurity and tritium, photon flux [m^-2 s^-1], magnetic field [T],
@@ -398,6 +399,17 @@ contains
             /(u(AT_CONDUCTIVITY)*sigma*ec), p, lnn, slope)
         p = exp(p)
     end function critical_momentum
+
+    pure real(dp) function dreicer_fraction(plasma, u) result(fraction)
+        !! Electric field over that of Dreicer, E_c m c^2/T with the thermal Coulomb logarithm
+        type(quench_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: u(ARGUMENTS)
+        real(dp) :: z, slope, ne, zeff, lam0, lamc, unit, rate(RATES)
+        call quench_composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
+        call field_unit(ne, lam0, unit)
+        call local_rates(plasma, u, rate)
+        fraction = rate(RATE_FIELD)*exp(u(AT_TEMPERATURE))/(unit*rest)
+    end function dreicer_fraction
 
     pure real(dp) function runaway_folds(plasma, u, flux) result(folds)
         !! ln of the avalanche gain without bound electrons for a consumed flux over 2 pi R [V s/m],

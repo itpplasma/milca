@@ -57,20 +57,21 @@ for row in aug:
     hot = [f", core_temperature = {row['core_temperature_eV']}, thermal_quench_time = {t}e-6" for t in (30, 60, 100, 200)]
     print(row["discharge"], "".join(f"{run(row, ', wall_time = 5e-3' + more)[1]:8.1f}" for more in ["", *hot]),
           f"{float(row['runaway_A'])/1e3:8.0f}")
-print("JET: diffusivity [m^2/s] or delta B/B, quench time [ms], runaway current [kA] without and with their losses")
+# At 5 eV the field exceeds 0.05 of the Dreicer field. Field lines cool to about 100 eV, radiation takes over (aug source)
+print("JET from 100 eV: diffusivity [m^2/s] or delta B/B, quench time [ms], runaway current [kA] without and with their losses")
 for row in rows:
     if not row["discharge"].startswith("JET"):
         continue
     print(row["discharge"], f"measured {float(row['quench_time_s'])*1e3:.0f} ms, runaway current [A] {row['runaway_A']}")
     for heat in 1, 10, 100:
-        print(f"  {heat:4} m^2/s", "%8.1f %8.1f" % run(row, f", heat_diffusivity = {heat}"))
+        print(f"  {heat:4} m^2/s", "%8.1f %8.1f" % run(row, f", temperature = 100, heat_diffusivity = {heat}"))
     for wander in 3e-4, 1e-3, 3e-3, 1e-2:
         # (7a) with the length pi R of the field lines, as for the heat
         radius = float(row["minor_radius_m"]) * float(row["elongation"])**0.5
         loss = radius**2 / (2.405**2 * 3.1416 * 2.998e8 * float(row["major_radius_m"]) * wander**2)
-        time, kept = run(row, f", stochastic_field = {wander}")
+        time, kept = run(row, f", temperature = 100, stochastic_field = {wander}")
         print(f"  {wander:4.0e}      {time:8.1f} {kept:8.1f}",
-              f"{run(row, f', stochastic_field = {wander}, confinement_time = {loss}')[1]:8.1f}")
+              f"{run(row, f', temperature = 100, stochastic_field = {wander}, confinement_time = {loss}')[1]:8.1f}")
 
 onset = []
 for row in table("thresholds.csv"):

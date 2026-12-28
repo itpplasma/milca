@@ -217,7 +217,7 @@ contains
             'quench time, 80 to 20 % over 0.6 [s]', &
             'largest runaway current [A]', 'runaway current at the end [A]', &
             'loop voltage at 99 % ohmic current [V]']
-        real(dp) :: relative(PARAMETERS), ends
+        real(dp) :: relative(PARAMETERS), ends, fraction
         integer :: i
         u = 0
         u(AT_TEMPERATURE) = log(temperature); u(AT_HYDROGEN:) = par(PAR_HYDROGEN:PAR_LOSS)
@@ -252,6 +252,11 @@ contains
             &Upgrade: 0.6 to 1.4, so from', result%output(OUT_TIME)/[1.4_dp, 0.6_dp], ' s'
         if (result%output(OUT_TIME) == 0) print '(a)', &
             'The ohmic current stays above 20 %: a channel reheats or the duration is too short.'
+        u(AT_CURRENT) = par(PAR_CURRENT)*maxval(geometry%shape)
+        fraction = dreicer_fraction(plasma, u)
+        if (dreicer .and. fraction > 0.05_dp) print '(a, f6.3, a)', 'The field at the start is', &
+            fraction, ' of the Dreicer field. Above 0.05 the Dreicer rate is not steady: a higher &
+            &temperature at the start is needed.'
         if (minval(result%temperature) < 1) print '(a)', &
             'Below 1 eV on the axis: recombination of hydrogen is missing, outside the range &
             &of the model.'
