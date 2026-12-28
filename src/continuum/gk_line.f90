@@ -446,18 +446,23 @@ contains
         end do
     end subroutine gk_line_matrix
 
-    subroutine gk_line_root(t, species, ky, tolerance, omega, phi, status, steps)
+    subroutine gk_line_root(t, species, ky, tolerance, omega, phi, status, steps, floor, known)
         !! Root of M(omega) phi = 0 near omega by two-sided inverse iteration, third order at the
-        !! end, from phi (0: a smooth start). |phi| = 1 at its maximum, status 0 on success
+        !! end, from phi (0: a smooth start). |phi| = 1 at its maximum, status 0 on success.
+        !! The search ends without a root once it settles to 1 % at a growth rate below floor or at
+        !! a known root. Damped modes would else take all steps, as M is not smooth there
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(in) :: ky, tolerance
         complex(dp), intent(inout) :: omega, phi(:)
         integer, intent(out) :: status
         integer, intent(out), optional :: steps
+        real(dp), intent(in), optional :: floor
+        complex(dp), intent(in), optional :: known(:)
         integer, parameter :: most = 25
+        real(dp), parameter :: settled = 0.01_dp
         complex(dp), allocatable :: m(:, :), dm(:, :)
-        complex(dp) :: left(t%nz), known(t%nz), top, change
+        complex(dp) :: left(t%nz), image(t%nz), top, change
         integer :: pivot(t%nz), it, info
         allocate (m(t%nz, t%nz), dm(t%nz, t%nz))
         if (all(phi == 0)) phi = [(exp(-(2.0_dp*(2*it - t%nz)/t%nz)**2), it=1, t%nz)]
@@ -468,21 +473,28 @@ contains
             call gk_line_matrix(t, species, ky, omega, m, dm)
             call fortnum_zgetrf(t%nz, t%nz, m, t%nz, pivot, info)
             if (info /= 0) return
-            known = matmul(dm, phi)
-            phi = known
+            image = matmul(dm, phi)
+            phi = image
             call fortnum_zgetrs('N', t%nz, 1, m, t%nz, pivot, phi, t%nz, info)
             left = matmul(left, dm)
             call fortnum_zgetrs('T', t%nz, 1, m, t%nz, pivot, left, t%nz, info)
             left = left/maxval(abs(left))
             top = phi(maxloc(abs(phi), 1))
             phi = phi/top
-            ! left M phi/(left dM phi), M phi = known/top
-            change = sum(left*known)/top/sum(left*matmul(dm, phi))
+            ! left M phi/(left dM phi), M phi = image/top
+            change = sum(left*image)/top/sum(left*matmul(dm, phi))
             omega = omega - change
             if (.not. abs(omega) < 1e3_dp) return
             if (abs(change) < tolerance*abs(omega)) then
                 status = 0
                 return
+            end if
+            if (abs(change) > settled*abs(omega)) cycle
+            if (present(floor)) then
+                if (aimag(omega) < floor) return
+            end if
+            if (present(known)) then
+                if (any(abs(known - omega) < settled*abs(omega))) return
             end if
         end do
     end subroutine gk_line_root
@@ -545,7 +557,8 @@ contains
             w = alpha(j)/beta(j)
             if (outside(1.2_dp)) cycle
             try = matmul(zero, vr(:, j))
-            call gk_line_root(t, species, ky, tolerance, w, try, st)
+            call gk_line_root(t, species, ky, tolerance, w, try, st, &
+                floor=aimag(centre) - axes(2), known=omega(:count))
             if (st /= 0) cycle
             if (outside(1.0_dp)) cycle
             if (any(abs(omega(:count) - w) < 10*tolerance*abs(w))) cycle

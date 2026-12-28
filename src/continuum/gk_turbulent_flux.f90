@@ -102,7 +102,8 @@ contains
                         if (.not. fresh(a, b)) cycle
                         w(1) = near(a, b)*k_binormal(j)/k_binormal(b)
                         phi(:, 1) = form(:, a, b)
-                        call gk_line_root(t, species, ky, tolerance, w(1), phi(:, 1), st)
+                        call gk_line_root(t, species, ky, tolerance, w(1), phi(:, 1), st, &
+                            floor=0.0_dp)
                         if (st == 0 .and. aimag(w(1)) > 0) count = 1
                         if (count == 1) exit
                     end do
