@@ -68,6 +68,7 @@ reused elsewhere by hand. The first kernels live in `src/edge/`:
 | `milca_edge_background` | prescribed background B1: two-point model with floating sheath on slab, cylinder and torus field lines ([edge background](edge-background.md)) |
 | `milca_edge_background_wall` | triangulated B1 walls with sheath particle and energy flux densities |
 | `milca_edge_wall_slab`, `milca_edge_wall_mc` | thermal test ions between absorbing walls, continuum and Monte Carlo ([wall loads](edge-wall-loads.md)) |
+| `milca_edge_line_kinetic`, `milca_line_heat` | drift kinetics along open lines of the 3D mesh ([page](edge-line-kinetics.md)) |
 | `milca_edge_impurity_*` | trace impurities: sources, forces, charge states, cross-field transport, walls ([impurities](edge-impurities.md)) |
 
 A reaction r with reactant counts \(\mu_{ar}\) and product counts

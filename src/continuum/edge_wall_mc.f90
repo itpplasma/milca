@@ -34,12 +34,13 @@ module milca_edge_wall_mc
 contains
 
     !> Slab of half length l [v_t/nuhat]; rinv = v_ta/v_tb of the pair.
-    subroutine wall_mc_slab(l, rinv, markers, dt_factor, seed, res, status)
+    subroutine wall_mc_slab(l, rinv, markers, dt_factor, seed, res, status, phi)
         real(dp), intent(in) :: l, rinv, dt_factor
         integer, intent(in) :: markers
         integer(int64), intent(in) :: seed
         type(wall_mc_t), intent(out) :: res
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: phi !! drop of the sheath over T, see wall_mc_trace
         real(dp) :: t, e, s(4)
         type(rng_t) :: g
         logical :: ok
@@ -51,7 +52,7 @@ contains
         !$omp parallel do schedule(dynamic, 64) private(g, t, e, ok) reduction(+:s, stuck)
         do m = 1, markers
             call wall_mc_marker_rng(seed, m, g)
-            call wall_mc_trace(l, rinv, dt_factor, g, t, e, ok)
+            call wall_mc_trace(l, rinv, dt_factor, g, t, e, ok, phi)
             if (.not. ok) then
                 stuck = stuck + 1
                 cycle
@@ -66,13 +67,15 @@ contains
         status = WALL_MC_OK
     end subroutine wall_mc_slab
 
-    !> One marker from birth to the wall: exit time t and energy e.
-    subroutine wall_mc_trace(l, rinv, dt_factor, g, t, e, ok)
+    !> One marker from birth to the wall: exit time t and energy e. A sheath phi returns the
+    !> particles with less energy than phi T along the field.
+    subroutine wall_mc_trace(l, rinv, dt_factor, g, t, e, ok, phi)
         real(dp), intent(in) :: l, rinv, dt_factor
         type(rng_t), intent(inout) :: g
         real(dp), intent(out) :: t, e
         logical, intent(out) :: ok
-        real(dp) :: z, u(3), speed, drag, par, perp, dt
+        real(dp), intent(in), optional :: phi
+        real(dp) :: z, u(3), speed, drag, par, perp, dt, barrier
         integer(int64) :: step
         call rng_uniform(g, z)
         z = l*(2*z - 1)
@@ -82,19 +85,27 @@ contains
         u = u/sqrt(2.0_dp)
         t = 0
         ok = .false.
+        barrier = 0
+        if (present(phi)) barrier = phi
         do step = 1, max_steps
             speed = norm2(u)
             ! units v_t = nuhat = 1, so that gam = 1
             call landau_rates(speed, 1/rinv, 1/rinv**2, 1.0_dp, drag, par, perp)
             dt = dt_factor*min(1.0_dp, landau_step(speed, par, perp))
-            if (abs(z + u(3)*dt) >= l) then
+            z = z + u(3)*dt
+            t = t + dt
+            if (abs(z) >= l .and. u(3)**2 < barrier) then
+                ! The time step is shorter than a passage only with many collisions.
+                do while (abs(z) > l)
+                    z = sign(2*l, z) - z
+                    u(3) = -u(3)
+                end do
+            else if (abs(z) >= l) then
                 t = t + (sign(l, u(3)) - z)/u(3)
                 e = speed**2
                 ok = .true.
                 return
             end if
-            z = z + u(3)*dt
-            t = t + dt
             call landau_kick([0.0_dp, 0.0_dp, 0.0_dp], drag, par, perp, dt, g, u)
         end do
         e = 0
