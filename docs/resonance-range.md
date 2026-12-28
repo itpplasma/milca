@@ -138,8 +138,9 @@ $$
 $$
 
 - \(R\) contains the orbits, collisions, diffusion and the polarisation current, for tokamaks and quasi-symmetric stellarators.
-- The width holds for an island at rest where the electric drift vanishes. The range takes islands that move with the electrons and with the ions.
-- The [published threshold](https://doi.org/10.1088/1361-6587/abea2e) of 2.85 banana widths by orbits alone is not reproduced ([comparison](island-kinetics.md#results)).
+- The width holds for an island at rest where the electric drift vanishes. The range takes at each width the lowest and the highest \(R\) of islands at rest, moving with the electrons and with the ions, with the
+  numerical error of \(R\), which contains the residual of the potential.
+- The [published threshold](https://doi.org/10.1088/1361-6587/abea2e) of 2.85 banana widths by orbits alone is not reproduced ([comparison](island-kinetics.md#published-threshold)).
 
 **Constants.** 0.41 and 0.62 make (8) equal to the theory of small islands ([Arcis, Escande and Ottaviani 2006](https://arxiv.org/abs/physics/0603204)) to first order in \(W\).
 \(C\) is the [narrow-island coefficient](reduced-mhd-nn2.md#bootstrap-current). The 1/4 and 1.58 follow from stationary islands of the reduced equations in a cylinder. The range takes 0.78 and 0.30

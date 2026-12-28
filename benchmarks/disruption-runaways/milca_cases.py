@@ -22,7 +22,7 @@ with Path(__file__).with_name("dream.csv").open() as lines:
         deck.write_text(f"""&quench major_radius = 6.2, minor_radius = 2, wall_ratio = 1.075, field = 5.3,
   current = 15e6, profile = 0.41, 1, impurity = '{'Ar' if 'argon' in name else 'Ne'}', impurity_density = {neon},
   hydrogen_density = {hydrogen}, hold_temperature = {'T' if '5eV' in name else 'F'},
-  dreicer = {'T' if dreicer else 'F'}, seed_current_density = {0 if nuclear or dreicer else SEED},
+  dreicer = {'T' if dreicer else 'F'}, kinetic_dreicer = F, heat_diffusivity = 0, seed_current_density = {0 if nuclear or dreicer else SEED},
   tritium_fraction = {0.5 if nuclear else 0}, photon_flux = {1e18 if nuclear else 0},
   duration = {0.15 if 'deuterium' in name else 0.1} /
 """)

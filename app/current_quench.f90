@@ -9,7 +9,7 @@ program current_quench
     use milca_runaway_rates
     use milca_current_quench
     use milca_runaway_kinetics, only: runaway_surface_t, runaway_surface, runaway_kinetics_t, &
-        kinetics_build, kinetics_cooling
+        kinetics_build, kinetics_cooling, kinetics_dreicer
     implicit none
     character(1024) :: equilibrium = '', series_file = '', arg, reason
     real(dp) :: major_radius = 0, minor_radius = 0, elongation = 1, wall_ratio = 1.1_dp, field = 0
@@ -18,13 +18,17 @@ program current_quench
     real(dp) :: hydrogen_density = 0, tritium_fraction = 0, impurity_density = 0, &
         residence = 1.0e19_dp
     character(2) :: impurity = 'Ne'
-    logical :: partial_screening = .true., hold_temperature = .false., dreicer = .false.
+    logical :: partial_screening = .true., hold_temperature = .false.
+    ! Dreicer rate, of the kinetic equation or the formula of complete screening
+    logical :: dreicer = .true., kinetic_dreicer = .true.
     real(dp) :: temperature = 5, photon_flux = 0, seed_current_density = 0
     ! Thermal quench: exp(-t/thermal_quench_time) from core_temperature (1 - r^a)^b to temperature
     real(dp) :: core_temperature = 0, temperature_profile(2) = [2, 2], thermal_quench_time = 0
     ! Share of these electrons that the stochastic field leaves, then their confinement time [s],
     ! 0: no loss
     real(dp) :: seed_survival = 1, confinement_time = 0
+    ! delta B/B of a stochastic field and diffusivity across the field [m^2/s] for the heat
+    real(dp) :: stochastic_field = 0, heat_diffusivity = 1
     ! Zero wall time: ideal wall
     real(dp) :: wall_time = 0, duration = 0.15_dp, tolerance = 1.0e-3_dp
     ! Relative standard deviations of the input
@@ -33,22 +37,25 @@ program current_quench
     integer :: cells = 50
     namelist /quench/ equilibrium, major_radius, minor_radius, elongation, wall_ratio, field, &
         current, profile, hydrogen_density, tritium_fraction, impurity, impurity_density, &
-        residence, partial_screening, hold_temperature, dreicer, temperature, photon_flux, &
+        residence, partial_screening, hold_temperature, dreicer, kinetic_dreicer, temperature, &
+        photon_flux, &
         seed_current_density, wall_time, duration, tolerance, cells, current_error, &
         density_error, impurity_error, temperature_error, seed_error, core_temperature, &
         temperature_profile, thermal_quench_time, thermal_quench_error, seed_survival, &
-        confinement_time, series_file
+        confinement_time, stochastic_field, heat_diffusivity, series_file
 
     ! Relative errors of the laws, from the publications named in docs/disruption-runaways.md
     real(dp), parameter :: radiation_error = 0.3_dp, conductivity_error = 0.1_dp, &
-        avalanche_error = 0.2_dp, critical_error = 0.1_dp, compton_error = 0.5_dp
+        avalanche_error = 0.2_dp, critical_error = 0.1_dp, compton_error = 0.5_dp, &
+        dreicer_error = 0.4_dp
     real(dp), parameter :: density_unit = 1.0e20_dp
     character(*), parameter :: names(PARAMETERS) = [character(28) :: 'plasma current', &
         'hydrogen density', 'impurity density', 'tritium density', 'photon flux', &
         'magnetic field', 'radiated power, factor', 'conductivity, factor', 'avalanche, factor', &
         'Dreicer rate, factor', 'critical field, factor', 'loss of runaway electrons', &
         'cross-section', '1/wall time', &
-        'seed current density', 'temperature at the start']
+        'seed current density', 'temperature at the start', 'stochastic field', &
+        'heat diffusivity']
     type(quench_geometry_t) :: geometry
     type(quench_plasma_t) :: plasma
     type(quench_result_t) :: result, coarse, other, longer, shorter
@@ -79,11 +86,16 @@ program current_quench
     par(PAR_CURRENT) = merge(current, abs(geometry%current), current > 0)
     par(PAR_HYDROGEN:PAR_FIELD) = [hydrogen_density/density_unit, impurity_density/density_unit, &
         tritium_fraction*hydrogen_density/density_unit, photon_flux, field]
-    par(PAR_WALL:) = [0.0_dp, seed_current_density, temperature]
+    par(PAR_WALL:) = [0.0_dp, seed_current_density, temperature, stochastic_field, heat_diffusivity]
     par(PAR_LOSS) = 0
     if (wall_time > 0) par(PAR_WALL) = 1/wall_time
     if (confinement_time > 0) par(PAR_LOSS) = 1/confinement_time
     if (.not. dreicer) par(PAR_DREICER) = 0
+    if (kinetic_dreicer .and. partial_screening) then
+        u = 0; u(AT_HYDROGEN:) = par(PAR_HYDROGEN:PAR_LOSS)
+        call kinetics_dreicer(plasma, u, st)
+        if (st /= 0) call fail('kinetic Dreicer rate')
+    end if
     if (thermal_quench_time > 0) then
         call hot_tail()
         call build(cells, geometry)
@@ -224,6 +236,7 @@ contains
         input(PAR_SEED) = seed_error; input(PAR_PHOTONS) = compton_error
         law(PAR_RADIATION) = radiation_error; law(PAR_CONDUCTIVITY) = conductivity_error
         law(PAR_AVALANCHE) = avalanche_error; law(PAR_CRITICAL) = critical_error
+        law(PAR_DREICER) = dreicer_error
         print '(/, a38, 4a11)', '', 'value', 'numerical', 'input', 'laws'
         do i = 1, OUTPUTS
             relative = result%gradient(i, :)*par
@@ -234,13 +247,11 @@ contains
                 norm2(relative*law)
         end do
         print '(3a, es11.3)', 'largest runaway current ', trim(merge('without', 'with   ', &
-            dreicer)), ' the Dreicer rate of complete screening [A]', other%output(OUT_RUNAWAY)
-        print '(a, 2es10.2, a)', &
-            'measured over computed quench time in four discharges of ASDEX Upgrade: 1.6 &
-            &to 1.9, so from', result%output(OUT_TIME), 1.9_dp*result%output(OUT_TIME), ' s'
+            dreicer)), ' the Dreicer mechanism [A]', other%output(OUT_RUNAWAY)
+        print '(a, 2es10.2, a)', 'computed over measured quench time in four discharges of ASDEX &
+            &Upgrade: 0.6 to 1.4, so from', result%output(OUT_TIME)/[1.4_dp, 0.6_dp], ' s'
         if (result%output(OUT_TIME) == 0) print '(a)', &
-            'The ohmic current stays above 20 %: a channel &
-            &without heat conduction reheats, or the duration is too short.'
+            'The ohmic current stays above 20 %: a channel reheats or the duration is too short.'
         if (minval(result%temperature) < 1) print '(a)', &
             'Below 1 eV on the axis: recombination of hydrogen is missing, outside the range &
             &of the model.'

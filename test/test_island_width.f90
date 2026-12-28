@@ -117,7 +117,7 @@ contains
         if (abs(width/(2*3.656e-3_dp/sqrt(0.2_dp)) - 1) > 1e-3_dp) error stop 'banana width'
         ! Constant between 0.001 and 0.9
         table%width = [1e-3_dp, 0.9_dp]
-        table%share = reshape([share, share], [3, 2])
+        table%share = reshape([share, share], [3, 2]); table%error = 0*table%share
         island = driven(3, [2.05_dp, 0.9_dp], 0.6_dp, 0.0_dp, table)
         do k = 1, 3
             part = driven(3, [2.05_dp, 0.9_dp], 0.6_dp*share(k), 0.0_dp)
@@ -126,9 +126,18 @@ contains
             if (k == 1) cycle
             if (abs(island%range(k - 1)/part%range(k - 1) - 1) > 1e-10_dp) error stop 'range'
         end do
+        ! The motions in the other order, with an error
+        table%share = table%share([1, 3, 2], :); table%error = 0.05_dp + table%error
+        island = driven(3, [2.05_dp, 0.9_dp], 0.6_dp, 0.0_dp, table)
+        do k = 1, 2
+            part = driven(3, [2.05_dp, 0.9_dp], 0.6_dp*merge(0.2_dp, 0.8_dp, k == 1), 0.0_dp)
+            print '(a,2f9.5)', 'range with error ', island%range(k), part%range(k)
+            if (abs(island%range(k)/part%range(k) - 1) > 1e-10_dp) error stop 'error of the share'
+        end do
         ! No drive in narrow islands leaves a seed between them and the wide ones
         table%width = [0.02_dp, 0.03_dp, 0.9_dp]
         table%share = reshape([0.0_dp, 0.0_dp, 0.0_dp, share, share], [3, 3])
+        table%error = 0*table%share
         island = driven(3, [2.05_dp, 0.9_dp], 0.6_dp, 0.0_dp, table)
         print '(a,f9.5)', 'seed ', island%seed
         if (island%seed < 0.02_dp .or. island%seed > 0.03_dp) error stop 'seed'

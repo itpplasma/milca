@@ -662,7 +662,7 @@ add_executable(current_quench app/current_quench.f90)
 target_link_libraries(current_quench PRIVATE milca_ideal_vmec)
 add_executable(test_current_quench test/test_current_quench.f90)
 target_link_libraries(test_current_quench PRIVATE milca_ideal_flux_charts milca_continuum)
-foreach(case decay diffusion gain energy threshold friction conversion sources derivative surfaces)
+foreach(case decay diffusion gain energy threshold friction conversion sources conduction derivative surfaces)
     add_test(NAME current_quench_${case} COMMAND test_current_quench ${case})
     set_tests_properties(current_quench_${case} PROPERTIES TIMEOUT 60
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
@@ -671,7 +671,7 @@ endforeach()
 # Distribution of runaway electrons in momentum and pitch (docs/runaway-kinetics.md).
 add_executable(test_runaway_kinetics test/test_runaway_kinetics.f90)
 target_link_libraries(test_runaway_kinetics PRIVATE milca_mhd)
-foreach(case frequencies conductivity trapped dreicer avalanche threshold radiation steps cooling)
+foreach(case frequencies conductivity trapped dreicer avalanche threshold interpolation radiation steps cooling)
     add_test(NAME runaway_kinetics_${case} COMMAND test_runaway_kinetics ${case})
     set_tests_properties(runaway_kinetics_${case} PROPERTIES TIMEOUT 60 PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
@@ -817,6 +817,8 @@ add_test(NAME island_width COMMAND test_island_width)
 milca_test_labels(island_width fast CLASSES mhd TARGETS test_island_width)
 add_executable(benchmark_island_kinetics EXCLUDE_FROM_ALL benchmarks/island-width/kinetics.f90)
 target_link_libraries(benchmark_island_kinetics PRIVATE milca)
+add_executable(benchmark_island_orbits EXCLUDE_FROM_ALL benchmarks/island-width/orbits.f90)
+target_link_libraries(benchmark_island_orbits PRIVATE milca)
 
 # Relaxed regions for islands of given widths (docs/current-sheet-equilibrium.md#relaxed-region).
 add_executable(test_nested_islands test/test_nested_islands.f90)

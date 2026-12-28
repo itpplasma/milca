@@ -16,13 +16,15 @@ module milca_runaway_kinetics
     use milca_current_quench_leaves, only: kinetic_collisions, radiation_drag, compton_node_jvp, &
         tritium_share_jvp, field_unit
     use milca_runaway_rates, only: quench_plasma_t, quench_composition, ARGUMENTS, AT_TEMPERATURE, &
-        AT_CURRENT, AT_IMPURITY, AT_FIELD
+        AT_CURRENT, AT_IMPURITY, AT_FIELD, AT_HYDROGEN, AT_DREICER, AT_LOSS, &
+        AT_TRITIUM, AT_PHOTONS, RATES, RATE_FIELD, &
+        RATE_RUNAWAY, local_rates, runaway_threshold, current_unit
     implicit none
     private
     public :: runaway_surface_t, runaway_surface, kinetic_medium_t, runaway_kinetics_t, &
         runaway_rates_t
     public :: kinetics_build, kinetics_operator, kinetics_solve, kinetics_rates, kinetics_step, &
-        kinetics_cooling
+        kinetics_cooling, kinetics_dreicer
     public :: kinetics_maxwell, kinetics_density, kinetics_current, kinetics_mass, &
         kinetics_frequencies, kinetics_medium
 
@@ -832,6 +834,82 @@ contains
             status = 2
         end subroutine stage
     end subroutine kinetics_step
+
+    subroutine kinetics_dreicer(plasma, u, status)
+        !! Dreicer rate of the kinetic equation for local_rates: its ratio to the rate of complete
+        !! screening on nodes in field, temperature and mixture, at the densities and the magnetic
+        !! field of u. Without trapped electrons, which are collisional after a thermal quench
+        type(quench_plasma_t), intent(inout) :: plasma
+        real(dp), intent(in) :: u(ARGUMENTS)
+        integer, intent(out) :: status
+        integer, parameter :: fields = 7, temperatures = 30, ratios = 3
+        ! Above 0.05 of the Dreicer field the bulk accelerates in hydrogen. Below 0.012 the rate is
+        ! negligible, as below the least ratio, that of rounding errors. The mixture varies around
+        ! that of u only for its derivative
+        real(dp), parameter :: low(2) = [0.012_dp, 1.0_dp], high(2) = [0.05_dp, 300.0_dp], &
+            width = 0.3_dp, least = 1.0e-10_dp, acceleration = 586.6792_dp   ! e/(m c) [m/(V s)]
+        type(quench_plasma_t) :: complete
+        type(runaway_surface_t) :: surface
+        type(runaway_kinetics_t) :: grid
+        type(runaway_rates_t) :: steady
+        type(kinetic_medium_t) :: medium
+        real(dp) :: v(ARGUMENTS), law(RATES), formula(RATES), free, effective, dreicer, &
+            mix(ratios),             table(fields, temperatures, ratios)
+        integer :: i, j, k, n, failed
+        complete = plasma
+        if (allocated(complete%dreicer)) deallocate (complete%dreicer)
+        plasma%dreicer_field = chebyshev(log(low(1)), log(high(1)), fields)
+        plasma%dreicer_temperature = log(low(2)) + [(j, j=0, temperatures - 1)] &
+            *log(high(2)/low(2))/(temperatures - 1)
+        n = merge(ratios, 1, u(AT_IMPURITY) > 0)
+        mix = [0.0_dp, 0.0_dp, 0.0_dp]
+        if (n > 1) mix = chebyshev(-width, width, ratios)
+        plasma%dreicer_ratio = log(max(u(AT_IMPURITY), tiny(1.0_dp))/u(AT_HYDROGEN)) + mix(:n)
+        call runaway_surface([1.0_dp], [1.0_dp], 0.1_dp, 1, surface)
+        failed = 0; table = 0
+        !$omp parallel do private(i, k, v, law, formula, free, effective, dreicer, medium, grid) &
+        !$omp& private(steady) reduction(max: failed) schedule(dynamic)
+        do j = 1, temperatures
+            ! The largest momentum lies above the critical one of 0.012 Dreicer fields
+            call kinetics_build(surface, exp(plasma%dreicer_temperature(j)), &
+                exp(plasma%dreicer_temperature(j)), &
+                40*sqrt(exp(plasma%dreicer_temperature(j))/rest), 1, grid)
+            do k = 1, n
+                v = 0
+                v(AT_CURRENT) = 1; v(AT_TEMPERATURE) = plasma%dreicer_temperature(j)
+                v(AT_HYDROGEN:) = 1
+                v(AT_FIELD) = u(AT_FIELD)
+                v(AT_HYDROGEN) = u(AT_HYDROGEN)*exp(-mix(k)/2)
+                v(AT_IMPURITY) = u(AT_IMPURITY)*exp(mix(k)/2)
+                v(AT_TRITIUM) = 0; v(AT_PHOTONS) = 0; v(AT_LOSS) = 0; v(AT_DREICER) = 1
+                call runaway_threshold(complete, v, free, effective)
+                medium = kinetics_medium(plasma, v)
+                dreicer = free*medium%lam0/medium%lamc/medium%theta
+                call local_rates(complete, v, law)
+                do i = 1, fields
+                    effective = exp(plasma%dreicer_field(i))*dreicer
+                    call kinetics_rates(grid, medium, effective/free, steady)
+                    v(AT_CURRENT) = effective/law(RATE_FIELD)
+                    failed = max(failed, steady%status)
+                    call local_rates(complete, v, formula)
+                    ! 1/tau_c = e E_c/(m c)
+                    table(i, j, k) = log(max(steady%primary*medium%ne*current_unit*free &
+                        *acceleration/formula(RATE_RUNAWAY), least))
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        status = failed
+        plasma%dreicer = table(:, :, :n)
+    contains
+        pure function chebyshev(from, to, count) result(x)
+            real(dp), intent(in) :: from, to
+            integer, intent(in) :: count
+            real(dp) :: x(count)
+            integer :: m
+            x = [((from + to - (to - from)*cos(pi*(m - 1)/(count - 1)))/2, m=1, count)]
+        end function chebyshev
+    end subroutine kinetics_dreicer
 
     subroutine kinetics_cooling(self, plasma, u, hot, time, steps, runaway, status, field)
         !! Runaway electrons left by a thermal quench at constant current density. The temperature

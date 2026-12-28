@@ -59,7 +59,7 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/isla
 | `conduction` | heat diffusivity across over along the field | 0 |
 | `cells`, `shell` | radial cells, width of the relaxed shells in rho | 16, 0.01 |
 
-With `diffusivity` the range contains islands that move with the electrons or the ions instead of the electric drift, and a second table gives the lost share of the bootstrap current over the width.
+With `diffusivity` the range contains islands that move with the electrons or the ions instead of the electric drift and the numerical error of their kinetics, and a second table gives the lost share of the bootstrap current over the width.
 
 Each line has the width in rho, its range and the width `seed` from which the island grows if it does not start by itself.
 The [rule](https://github.com/itpplasma/milca/blob/main/docs/resonance-range.md#saturated-island) agrees with simulations of cylinders, and of

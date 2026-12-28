@@ -3,12 +3,13 @@
 #   Ratio of argon to deuterium with 20 % assimilation, quench time from the current spike to |dI/dt| < 25 kA/ms.
 # jet: Papp et al., Nucl. Fusion 53, 123017 (2013), arXiv:1308.2616, tables 1, 2. Argon injected up to the
 #   thermal quench over the volume, quench time from 80 to 20 % divided by 0.6 as in the program.
+# Wall of aug: 0.55 m with a few ms, Vallhagen et al., Plasma Phys. Control. Fusion (2025), arXiv:2506.12957, section 3.1.
 # Temperature on the axis before the injection: electron cyclotron emission, table 2 of the aug source.
 # Runaway current after the quench, -: upper limit 70 kA only. Printed values, no reading from figures.
 discharge,major_radius_m,minor_radius_m,elongation,wall_ratio,field_T,current_A,profile_exponent,deuterium_m3,argon_m3,quench_time_s,runaway_A,core_temperature_eV
-AUG 33108,1.65,0.5,1.1,1.3,2.5,0.76e6,0.37,3.1e19,4.34e19,3.8e-3,0.24e6,7.2e3
-AUG 34183,1.65,0.5,1.1,1.3,2.5,0.76e6,0.37,2.8e19,1.79e19,4.4e-3,0.24e6,5.5e3
-AUG 35649,1.65,0.5,1.1,1.3,2.5,0.76e6,0.37,2.6e19,2.34e19,4.7e-3,0.21e6,6.2e3
-AUG 35650,1.65,0.5,1.1,1.3,2.5,0.76e6,0.37,2.4e19,2.35e19,4.2e-3,0.22e6,5.3e3
+AUG 33108,1.65,0.5,1.1,1.1,2.5,0.76e6,0.37,3.1e19,4.34e19,3.8e-3,0.24e6,7.2e3
+AUG 34183,1.65,0.5,1.1,1.1,2.5,0.76e6,0.37,2.8e19,1.79e19,4.4e-3,0.24e6,5.5e3
+AUG 35649,1.65,0.5,1.1,1.1,2.5,0.76e6,0.37,2.6e19,2.34e19,4.7e-3,0.21e6,6.2e3
+AUG 35650,1.65,0.5,1.1,1.1,2.5,0.76e6,0.37,2.4e19,2.35e19,4.2e-3,0.22e6,5.3e3
 JET 79423,3.0,0.88,1.3,1.48,2.0,1.93e6,2.9,1.42e19,1.01e19,31.0e-3,0.6e6,-
 JET 81928,3.0,0.86,1.3,1.48,2.0,1.89e6,2.9,1.79e19,0.89e19,58.0e-3,-,-
