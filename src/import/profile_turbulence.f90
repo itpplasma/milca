@@ -116,7 +116,8 @@ contains
         !!   y(x) = need(x),                                                                    (1)
         !! y the flux of the modes on the lines, with dy/dx from finite steps along followed modes
         !! and dneed/dx from the profiles. The last state is checked with a new search for modes.
-        !! change: largest change of ln T and ln n in the last of the steps
+        !! Newly found modes can move it by more than the tolerance, which ends after some searches.
+        !! change: sum of the largest changes of ln T and ln n since the last search
         type(turbulent_line_t), intent(inout) :: lines(:)
         integer, intent(in) :: face(:)
         real(dp), intent(in) :: centre, tolerance
@@ -126,7 +127,7 @@ contains
         type(profile_state_t), intent(out) :: state
         real(dp), intent(out) :: change
         integer, intent(out) :: steps, status
-        integer, parameter :: iterations = 60, halvings = 5
+        integer, parameter :: iterations = 60, halvings = 7, searches = 3
         real(dp), parameter :: probe = 0.02_dp, &
             stiff = 1.0e5_dp, & !! diffusion that holds the gradients
             calm = 0.05_dp, &
@@ -140,10 +141,11 @@ contains
         logical :: searched, whole, lost(size(face)), balanced(size(face))
         real(dp), dimension(3, size(face)) :: missed, beyond !! demand less flux, now and refused
         type(turbulent_line_t) :: kept(size(face))
-        integer :: k, j, trial, first
+        real(dp) :: found
+        integer :: k, j, trial, first, count
         h = g%edge/g%n
         rho = (face - 0.5_dp)*h
-        change = huge(1.0_dp); steps = 0
+        change = huge(1.0_dp); steps = 0; count = 0; found = 0
         first = merge(1, 2, input%solve_density) !! a given density keeps its gradient
         slope = 0; searched = .true.
         if (allocated(input%turbulence)) deallocate (input%turbulence)
@@ -193,6 +195,7 @@ contains
                 lines = kept
             end do
             change = maxval(abs(next%u - state%u))
+            found = found + change
             x = new; y = fresh; state = next
             ! Where a mode appears or goes, the flux jumps. If it jumps across the demand, the state
             ! stays at that gradient
@@ -202,7 +205,8 @@ contains
                 balanced(k) = is(k) <= faint .or. missed(j, k)*beyond(j, k) < 0
             end do
             if (change <= tolerance .and. (whole .or. trial >= halvings .and. all(balanced))) then
-                if (searched) exit
+                if (searched .or. count == searches) exit
+                count = count + 1; found = 0
                 do k = 1, size(face)
                     lines(k)%tracks%search = .true.
                     lines(k)%electron_tracks%search = .true.
@@ -216,6 +220,7 @@ contains
             end if
         end do
         status = merge(TURBULENCE_OK, TURBULENCE_NOT_SETTLED, steps <= iterations)
+        change = found
         ! The law of this state for its derivatives and for other grids
         associate (t => input%turbulence)
             do j = 1, g%n
