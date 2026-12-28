@@ -18,6 +18,7 @@ program test_runaway_kinetics
     case ('threshold'); call threshold()
     case ('radiation'); call radiation()
     case ('steps'); call steps()
+    case ('cooling'); call cooling()
     case default; error stop 'unknown case'
     end select
     print '(a)', 'PASS '//trim(name)
@@ -272,4 +273,58 @@ contains
         ! 4e-4 on this grid, 8e-6 with elements of half the size
         call check(maxval(abs(f - maxwell)) < 1.0e-3_dp*maxval(maxwell), 'Maxwellian')
     end subroutine steps
+
+    subroutine cooling()
+        !! Hot tail of a thermal quench from 5 keV to 50 eV, exp(-t/1 ms), 3e19 m^-3, in the field
+        !! 1 MA/m^2 over the resistivity of Spitzer, against DREAM (MIT, commit 536ad443): 400
+        !! momenta and 30 pitches give 2.67e-5 with 200 and 1.83e-5 with 800 steps of first order,
+        !! 1.56e-5 in the limit, half the momenta change them by 6 %
+        real(dp), parameter :: charge = 1.602176634e-19_dp, mass = 9.1093837e-31_dp, &
+            light = 2.99792458e8_dp, eps0 = 8.8541878e-12_dp, density = 3.0e19_dp
+        integer, parameter :: n = 60
+        type(runaway_surface_t) :: surface
+        type(runaway_kinetics_t) :: grid
+        type(kinetic_medium_t) :: medium(2)
+        type(quench_plasma_t) :: plasma
+        real(dp), allocatable :: f(:)
+        real(dp) :: dt, t, temperature, field(2), step(2), log_, critical, lost, more, &
+            u(ARGUMENTS), runaway
+        integer :: i, k, status
+        call runaway_surface([1.0_dp], [1.0_dp], 0.1_dp, 1, surface)
+        call kinetics_build(surface, 50.0_dp, 5.0e3_dp, 2.0_dp, 1, grid)
+        f = kinetics_maxwell(grid, 5.0e3_dp/rest)
+        dt = 12.0e-3_dp/n; lost = 0
+        do i = 1, n
+            do k = 1, 2
+                t = (i - 1 + merge(1 - 1/sqrt(2.0_dp), 1.0_dp, k == 1))*dt
+                temperature = 50 + 4950*exp(-t/1.0e-3_dp)
+                log_ = 14.9_dp - log(density/1.0e20_dp)/2 + log(temperature/1000)
+                critical = density*charge**3*log_/(4*pi*eps0**2*mass*light**2)
+                medium(k) = hydrogen(temperature, 1.0_dp)
+                medium(k)%recoil = .false.
+                step(k) = dt*charge*critical/(mass*light)
+                field(k) = 1.0e6_dp/(19012*temperature**1.5_dp/(log_*(0.58_dp + 0.74_dp &
+                    /1.76_dp)))/critical
+            end do
+            call kinetics_step(grid, medium, step, field, f, status, lost=more)
+            lost = lost + more
+        end do
+        call close_to(lost, 1.56e-5_dp, 0.1_dp, 'DREAM')
+        ! The lost electrons are missing in the distribution
+        call check(abs(1 - kinetics_density(grid, f) - lost) < 0.01_dp*lost, 'balance')
+        ! Given current: all of it runs away in a fast thermal quench, nothing in a slow one with
+        ! a high density of argon
+        call quench_plasma_build('Ar', 1.0e19_dp, plasma, status)
+        u = 1
+        u(AT_CURRENT) = 1.0e6_dp; u(AT_TEMPERATURE) = log(5.0_dp); u(AT_HYDROGEN) = 0.3_dp
+        u(AT_IMPURITY) = 0
+        call kinetics_build(surface, 5.0_dp, 5.0e3_dp, 6.0_dp, 1, grid)
+        call kinetics_cooling(grid, plasma, u, 5.0e3_dp, 2.0e-5_dp, 20, runaway, status)
+        call check(status == 0, 'fast quench')
+        call close_to(runaway, u(AT_CURRENT), 1.0e-2_dp, 'fast quench')
+        u(AT_IMPURITY) = 0.5_dp
+        call kinetics_cooling(grid, plasma, u, 5.0e3_dp, 3.0e-4_dp, 20, runaway, status)
+        print '(a, es10.2)', 'slow quench', runaway
+        call check(status == 0 .and. runaway < 1.0e-4_dp*u(AT_CURRENT), 'slow quench')
+    end subroutine cooling
 end program test_runaway_kinetics

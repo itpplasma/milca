@@ -45,7 +45,7 @@ contains
         call quench_plasma_build('Ne', 1.0e19_dp, plasma, status)
         call check(status == 0, 'plasma')
         par = 1
-        par([PAR_TRITIUM, PAR_PHOTONS, PAR_DREICER, PAR_WALL, PAR_SEED]) = 0
+        par([PAR_TRITIUM, PAR_PHOTONS, PAR_DREICER, PAR_WALL, PAR_SEED, PAR_LOSS]) = 0
         par(PAR_CURRENT) = 15.0e6_dp; par(PAR_FIELD) = 5.3_dp; par(PAR_TEMPERATURE) = 5
     end subroutine setup
 
@@ -53,7 +53,7 @@ contains
         real(dp), intent(in) :: par(PARAMETERS), current, temperature
         real(dp), intent(out) :: u(ARGUMENTS)
         u(AT_CURRENT) = current; u(AT_RUNAWAY) = 0; u(AT_TEMPERATURE) = log(temperature)
-        u(AT_HYDROGEN:) = par(PAR_HYDROGEN:PAR_CRITICAL)
+        u(AT_HYDROGEN:) = par(PAR_HYDROGEN:PAR_LOSS)
     end subroutine local_state
 
     pure real(dp) function coulomb_log(ne, t)
@@ -153,9 +153,8 @@ contains
     end subroutine diffusion
 
     subroutine gain()
-        ! Complete screening: d ln j_r/dt = k (E - E_c), so that ln(j_r/seed) = k (A - E_c t) holds
-        ! in
-        ! every cell with k = e/(m c lnLambda_c sqrt(5 + Z)) of Rosenbluth and Putvinski. For a
+        ! Complete screening: d ln j_r/dt = k (E - E_c) - loss, so that ln(j_r/seed) =
+        ! k (A - E_c t) - loss t holds in every cell with k = e/(m c lnLambda_c sqrt(5 + Z)) of Rosenbluth and Putvinski. For a
         ! small
         ! seed the whole flux of the current is consumed. Uniform current, wall at b:
         ! A = mu0 I/(4 pi) (1 + 2 ln(b/a)) on the axis
@@ -164,7 +163,7 @@ contains
         type(quench_result_t) :: result
         real(dp) :: par(PARAMETERS), k, critical, log_c, u(ARGUMENTS), flux, error
         call pure_hydrogen(plasma, par, 5.0_dp)
-        par(PAR_SEED) = 1.0e-30_dp; par(PAR_CURRENT) = 5.0e6_dp
+        par(PAR_SEED) = 1.0e-30_dp; par(PAR_CURRENT) = 5.0e6_dp; par(PAR_LOSS) = 5
         call quench_cylinder(major, minor, 1.0_dp, 1.2_dp, 40, geometry)
         call quench_profile(geometry, 2.0_dp, 0.0_dp)
         call current_quench_run(geometry, plasma, par, 0.4_dp, 1.0e-6_dp, result)
@@ -172,8 +171,8 @@ contains
         log_c = coulomb_log(density, 5.0_dp) + log(mass*light**2/(charge*5))/2
         k = charge/(mass*light*log_c*sqrt(6.0_dp))
         critical = density*charge**3*log_c/(4*pi*eps0**2*mass*light**2)
-        error = maxval(abs(log(result%profile/par(PAR_SEED))/(k*(result%a(:40) - critical*0.4_dp)) &
-            - 1))
+        error = maxval(abs((log(result%profile/par(PAR_SEED)) + par(PAR_LOSS)*0.4_dp) &
+            /(k*(result%a(:40) - critical*0.4_dp)) - 1))
         flux = mu0*par(PAR_CURRENT)/(4*pi)*(1 + 2*log(1.2_dp))
         call local_state(par, 0.0_dp, 5.0_dp, u)
         print '(a, f8.3, a, es10.2, a, 2f8.4)', 'e-folds on the axis', &
@@ -422,7 +421,7 @@ contains
         integer :: k, i
         call setup(plasma, par)
         par(PAR_TRITIUM) = 0.5_dp; par(PAR_PHOTONS) = 1.0e18_dp; par(PAR_DREICER) = 1
-        par(PAR_SEED) = 1.0e-4_dp; par(PAR_WALL) = 20
+        par(PAR_SEED) = 1.0e-4_dp; par(PAR_WALL) = 20; par(PAR_LOSS) = 100
         call quench_cylinder(major, minor, 1.4_dp, 1.1_dp, 16, geometry)
         call quench_profile(geometry, 0.41_dp, 1.0_dp)
         call current_quench_run(geometry, plasma, par, 0.05_dp, 1.0e-3_dp, result)

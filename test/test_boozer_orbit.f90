@@ -24,7 +24,11 @@
 !!   pitch_map       the pitch map returns the magnetic moment of the orbit at
 !!                   every point of it (mu is the stream function of the
 !!                   orbits at fixed s* and H), and mu B(s*, theta)/E tends to
-!!                   1 - xi^2 for thin orbits.
+!!                   1 - xi^2 for thin orbits;
+!!   relativistic    without electric potential a relativistic particle has the
+!!                   orbit of a slow one of mass gamma m and equal momentum: its
+!!                   momentum rho Z e B stays constant for mu = 0, and the shift
+!!                   tends to (p/(Z e B)) (R/r) m b_mn/(m iota - n).
 program test_boozer_orbit
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, boozer_surface_t, &
@@ -55,6 +59,7 @@ program test_boozer_orbit
     case ('shear'); ok = shear()
     case ('potential'); ok = potential()
     case ('pitch_bracket'); ok = pitch_bracket()
+    case ('relativistic'); ok = relativistic()
     case default
         print '(a)', 'unknown check '//trim(check)
         ok = .false.
@@ -78,6 +83,33 @@ contains
         p%omega_e = omega_e
         p%s_ref = s_star
     end function particle
+
+    logical function relativistic() result(ok)
+        real(dp), parameter :: electron = 9.1093837e-31_dp, light = 2.99792458e8_dp
+        real(dp) :: b, b_s, g, i, g_s, i_s, iota, psi_prime, momentum, gamma, shift(2), want
+        type(orbit_particle_t) :: p
+        type(orbit_point_t) :: out, in
+        integer :: st, k
+        call orbit_state(bf, s_star, pi/2, b, b_s, g, i, g_s, i_s, iota, psi_prime, st)
+        ok = st == ORBIT_OK
+        do k = 1, 2
+            momentum = 2.0_dp/k*electron*light
+            gamma = sqrt(1 + (momentum/(electron*light))**2)
+            p%mass = gamma*electron; p%charge = -e; p%mu = 0; p%s_ref = s_star
+            p%energy = momentum**2/(2*p%mass)
+            call orbit_point(bf, p, s_star, 0.0_dp, 1.0_dp, out, st)
+            ok = ok .and. st == ORBIT_OK
+            call orbit_point(bf, p, s_star, pi, 1.0_dp, in, st)
+            ok = ok .and. st == ORBIT_OK .and. close('momentum', abs(out%rho)*e*out%b, momentum, &
+                1e-9_dp) .and. close('speed', abs(in%v_par), momentum/p%mass, 1e-9_dp)
+            ! b_10 = 0.1 sqrt(s), n = 0
+            shift(k) = abs(out%s - in%s)
+        end do
+        ! Shift to both sides at the larger of the two momenta
+        want = 2*2*momentum/(e*b)*g*0.1_dp*sqrt(s_star)/(iota*psi_prime)
+        ! The smaller momentum removes the next order in the width, (b_10)^2 = 0.45 % remains
+        ok = ok .and. close('shift', 4*shift(2) - shift(1), abs(want), 1.0e-2_dp)
+    end function relativistic
 
     logical function deeply_trapped() result(ok)
         real(dp), parameter :: factor = 1e-4_dp

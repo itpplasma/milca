@@ -24,6 +24,10 @@ the root of the normalized toroidal flux.
 | `temperature`, `hold_temperature` | at the start in eV, keep it instead of the balance of heating and radiation | 5, false |
 | `photon_flux` | gamma rays of the wall that scatter on electrons, m^-2 s^-1, about 1e18 in ITER | 0 |
 | `seed_current_density` | runaway electrons left by the thermal quench, A/m^2 | 0 |
+| `core_temperature`, `temperature_profile` | in eV and exponents a, b of (1 - r^a)^b before the thermal quench | 0, 2, 2 |
+| `thermal_quench_time` | the temperature falls as exp(-t/time) to `temperature`, in s. The kinetic equation then gives the runaway electrons at the start instead of `seed_current_density` | 0 |
+| `thermal_quench_error` | the time is divided and multiplied by 1 plus this for the error of the runaway current | 0.5 |
+| `seed_survival`, `confinement_time` | share of these electrons that stays in the stochastic field, then the confinement time in s, 0 without losses | 1, 0 |
 | `partial_screening` | bound electrons and nuclei act on runaway electrons | true |
 | `dreicer` | adds the Dreicer rate of a fully ionized plasma, an upper limit | false |
 | `duration`, `cells`, `tolerance` | time in s, radial cells, relative error of the time steps | 0.15, 50, 1e-3 |
@@ -33,7 +37,8 @@ the root of the normalized toroidal flux.
 Every result has three errors: numerical, from the input and from the physical laws. The last table gives the relative change of the results per
 relative change of each input.
 
-- The runaway current is an upper limit for a given `seed_current_density`, because losses and waves are missing.
+- The runaway current is an upper limit for a given start value and confinement time, because waves are missing.
+- `thermal_quench_time` decides the runaway current and is rarely measured. The kinetic equation takes about a minute.
 - In four discharges of ASDEX Upgrade the measured quench took 1.6 to 1.9 times longer. The program prints this range.
 - Stellarators need a net plasma current, for example the bootstrap current of quasi-axisymmetric ones. Otherwise nothing quenches and the program
   stops. The [example](https://github.com/itpplasma/milca/blob/main/examples/disruption/stellarator.nml) reads the result of
