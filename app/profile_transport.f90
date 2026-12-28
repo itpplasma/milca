@@ -4,6 +4,7 @@
 !! (doc/user/mhd/profile-transport.md, examples/profile-transport).
 program profile_transport
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use milca_edge_cooling_rate, only: cooling_rate, COOLING_CORONAL
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_profile_geometry, only: profile_geometry_t
     use milca_neoclassical_chart, only: neoclassical_surface_t
@@ -29,7 +30,7 @@ program profile_transport
     integer, allocatable :: face(:)
     real(dp), allocatable :: flux(:, :, :), source(:, :), error(:, :, :), tungsten(:)
     real(dp) :: value(observables), change(observables, inputs), rough(observables), &
-        unused(observables, inputs), radiated, last
+        unused(observables, inputs), radiated, last, loss, slope
     integer :: k, i, st
     integer(8) :: t0, t1, rate
     if (command_argument_count() /= 1) call fail('usage: profile_transport INPUT')
@@ -60,7 +61,23 @@ program profile_transport
     if (allocated(factors%drift)) input%drift = (factors%drift(1::2) + factors%drift(2::2))/2
     if (allocated(factors%kinetic)) &
         input%kinetic = (factors%kinetic(:, 1::2) + factors%kinetic(:, 2::2))/2
-    if (allocated(tungsten)) input%loss = factors%loss(0::2)
+    if (allocated(factors%turbulence)) then
+        input%turbulence = factors%turbulence
+        associate (law => factors%turbulence)
+            input%turbulence%value = (law%value(:, 1::2) + law%value(:, 2::2))/2
+            input%turbulence%slope = (law%slope(:, :, 1::2) + law%slope(:, :, 2::2))/2
+            input%turbulence%at = (law%at(:, 1::2) + law%at(:, 2::2))/2
+            input%turbulence%unit = (law%unit(1::2) + law%unit(2::2))/2
+        end associate
+    end if
+    if (allocated(factors%impurity)) then
+        input%impurity = factors%impurity
+        associate (heavy => factors%impurity)
+            input%impurity%fraction = heavy%fraction(::2)
+            input%impurity%charge = heavy%charge(::2)
+            input%impurity%pick = heavy%pick(::2)
+        end associate
+    end if
     call profile_solve(half, case%model, input, case%centre, coarse)
     if (coarse%status /= 0) call fail('no steady state found on half of the cells')
     call profile_observables(half, case%model, input, coarse, rough, unused)
@@ -86,7 +103,12 @@ program profile_transport
     if (allocated(tungsten)) then
         print '(/, a)', '# rho, density of tungsten over n_e, its radiation [W/m^3]'
         do k = 0, case%cells, max(1, case%cells/20)
-            print '(f7.4, 2es12.4)', g%rho(k), tungsten(k)/exp(state%u(3, k)), factors%loss(k)
+            associate (heavy => factors%impurity, u => state%u(:, k))
+                call cooling_rate(heavy%atom, exp(u(1)), heavy%pick(k), COOLING_CORONAL, loss, &
+                    slope, last)
+                print '(f7.4, 2es12.4)', g%rho(k), tungsten(k)/exp(u(3)), &
+                    heavy%fraction(k)*exp(2*u(3))*loss
+            end associate
         end do
     end if
     print '(/, a)', '# Power through the surface near rho = edge/2 and the outermost one [W]'

@@ -8,6 +8,7 @@ module milca_profile_transport
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_bootstrap_leaves, only: bootstrap_conductivity
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
+    use milca_edge_cooling_rate, only: cooling_t, cooling_rate, COOLING_CORONAL
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport_leaves, only: flux_ion_gradient_jvp, flux_electron_gradient_jvp, &
@@ -19,6 +20,7 @@ module milca_profile_transport
     private
     public :: profile_model_t, profile_input_t, profile_state_t, profile_solve, profile_adjoint
     public :: profile_observables, profile_fluxes, composition, profile_turbulence_t
+    public :: profile_impurity_t
 
     integer, parameter, public :: inputs = 17, observables = 7, terms = 6
     character(24), parameter, public :: input_name(inputs) = [character(24) :: &
@@ -73,6 +75,15 @@ module milca_profile_transport
         real(dp), allocatable :: unit(:) !! V'/(a^3 B_r^2) [T^-2]
     end type profile_turbulence_t
 
+    !> Trace impurity in coronal equilibrium at the nodes 0:n: density over n_e and mean charge, held
+    !! by the solver, which takes the radiation with its slope in T_e. pick: temperatures [eV] that
+    !! choose the range of the fitted cooling factor, which jumps between its ranges
+    type :: profile_impurity_t
+        type(cooling_t) :: atom
+        real(dp) :: mass = 0 !! atomic units
+        real(dp), allocatable :: fraction(:), charge(:), pick(:)
+    end type profile_impurity_t
+
     !> Allocated with the bounds 0:n. particles [m^-3 s^-1] counts if solve_density, otherwise
     !! density is held
     type :: profile_input_t
@@ -87,6 +98,8 @@ module milca_profile_transport
         real(dp), allocatable :: drift(:)
         !> Turbulence of milca_profile_turbulence in place of both gradient laws if allocated
         type(profile_turbulence_t), allocatable :: turbulence
+        !> Second impurity next to that of the model, not part of model%zeff
+        type(profile_impurity_t), allocatable :: impurity
     end type profile_input_t
 
     type :: profile_state_t
@@ -118,17 +131,32 @@ module milca_profile_transport
     real(dp), parameter :: slab_low = 0.1_dp, slab_width = 0.02_dp
     integer, parameter :: band = 5, rows = 3*band + 1
 contains
-    pure subroutine composition(model, main, ions, pair)
-        !! Densities over n_e of the main and of all ions, sum of n Z^2/(n_e mass)
+    pure subroutine composition(model, main, ions, pair, zeff, input, nodes)
+        !! Densities over n_e of the main and of all ions, sum of n Z^2/(n_e mass), effective charge.
+        !! nodes: with the impurity of input, averaged over them
         type(profile_model_t), intent(in) :: model
         real(dp), intent(out) :: main, ions, pair
-        real(dp) :: impurity
+        real(dp), intent(out), optional :: zeff
+        type(profile_input_t), intent(in), optional :: input
+        integer, intent(in), optional :: nodes(:)
+        real(dp) :: impurity, trace, charge
         associate (z => model%charge, zi => model%impurity_charge)
             impurity = 0
             if (model%zeff > z) impurity = (model%zeff - z)/(zi*(zi - z))
             main = (1 - zi*impurity)/z
             ions = main + impurity
             pair = main*z**2/model%mass + impurity*zi/2
+            if (present(zeff)) zeff = max(model%zeff, z)
+            if (.not. present(input)) return
+            if (.not. allocated(input%impurity)) return
+            associate (heavy => input%impurity)
+                trace = sum(heavy%fraction(nodes))/size(nodes)
+                charge = sum(heavy%charge(nodes))/size(nodes)
+                main = main - charge*trace/z
+                ions = ions + trace - charge*trace/z
+                pair = pair + trace*charge**2/heavy%mass - charge*trace*z/model%mass
+                if (present(zeff)) zeff = zeff + charge*trace*(charge - z)
+            end associate
         end associate
     end subroutine composition
 
@@ -153,10 +181,10 @@ contains
         integer :: i
         real(dp) :: h, area, scale, gyro, limit, dil, main, pair, eps, coll, colle, star, step
         real(dp) :: ripe, ripi, root, mass, lne, lni, dlne, dlni, enthalpy, denthalpy
-        real(dp) :: gyro_i, stiff, base, dense
+        real(dp) :: gyro_i, stiff, base, dense, zeff
         h = g%edge/g%n
         area = qe*g%area(j)/h; scale = g%major/(g%slope(j)*h); mass = model%mass*amu
-        call composition(model, main, dil, pair)
+        call composition(model, main, dil, pair, zeff, input, [j - 1, j])
         flux = 0; dflux = 0
         associate (te1 => s(1), ti1 => s(2), n1 => s(3), te2 => s(4), ti2 => s(5), n2 => s(6), &
                 a1 => ds(1), b1 => ds(2), c1 => ds(3), a2 => ds(4), b2 => ds(5), c2 => ds(6), &
@@ -186,7 +214,7 @@ contains
                 flux(:, 2) = 0
             else if (allocated(g%line_electron)) then
                 associate (gyro_e => sqrt(me/qe)*m%line_electron*g%line_electron(1, j), &
-                    p => g%line_electron(2:4, j), steep => 1/h, zeff => max(m%zeff, 1.0_dp))
+                    p => g%line_electron(2:4, j), steep => 1/h)
                     call flux_electron_slab(te1, ti1, n1, te2, ti2, n2, area, steep, gyro_e, &
                         slab_low, p(1), p(2), p(3), zeff, slab_width, flux(1, 2), flux(2, 2), &
                         flux(3, 2))
@@ -217,7 +245,7 @@ contains
             call coulomb_ion(main*(n1 + n2)/2, (ti1 + ti2)/2, m%charge, lni, main*(c1 + c2)/2, &
                 (b1 + b2)/2, dlni)
             eps = g%radius(j)/g%major
-            coll = collision_rate(mass, m%charge**2*max(m%zeff, m%charge))
+            coll = collision_rate(mass, m%charge**2*zeff)
             if (m%axisymmetric > 0) then
                 star = g%q(j)*g%major*sqrt(mass/qe)/eps**1.5_dp
                 step = m%axisymmetric*g%q(j)**2*2*mass/(m%charge**2*qe*g%field**2)/eps**1.5_dp
@@ -229,7 +257,7 @@ contains
             end if
             if (m%ripple > 0) then
                 ! Coefficients: nc_chi_e_1nu, nc_chi_i_1nu, nc_chi_i_sqrtnu of the tables
-                colle = sqrt(2.0_dp)*collision_rate(me, max(m%zeff, m%charge))
+                colle = sqrt(2.0_dp)*collision_rate(me, zeff)
                 ripe = 21.45_dp*m%ripple/(g%field*g%major)**2
                 ripi = 36*m%ripple/(m%charge*g%field*g%major)**2
                 root = 1.22_dp*m%harmonic**2*eps**1.5_dp/sqrt(g%field*g%major) &
@@ -287,33 +315,44 @@ contains
         end subroutine local_turbulence
     end subroutine face_terms
 
-    pure subroutine node_power(g, model, input, k, s, ds, dk, power, dpower, alpha, dalpha)
-        !! Power densities into (electrons, ions) at node k, alpha: from fusion alone
+    pure subroutine node_power(g, model, input, k, s, ds, dk, power, dpower, alpha, dalpha, dark, &
+            ddark)
+        !! Power densities into (electrons, ions) at node k, alpha: from fusion alone, dark: lost by
+        !! radiation
         type(profile_geometry_t), intent(in) :: g
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         integer, intent(in) :: k
         real(dp), intent(in) :: s(3), ds(3), dk(inputs)
-        real(dp), intent(out) :: power(2), dpower(2), alpha, dalpha
+        real(dp), intent(out) :: power(2), dpower(2), alpha, dalpha, dark, ddark
         real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, ratio, lne, dlne, brems, unused
-        call composition(model, main, ions, pair)
+        real(dp) :: zeff, rate, slope
+        call composition(model, main, ions, pair, zeff, input, [k])
         c = 0; dc = 0
         c(1) = model%exchange*3*me/amu*pair*qe*sqrt(2.0_dp)*collision_rate(me, 1.0_dp)
-        call bremsstrahlung(1.0_dp, max(model%zeff, model%charge), brems, unused)
+        call bremsstrahlung(1.0_dp, zeff, brems, unused)
         c(2) = model%bremsstrahlung*brems
         c(3) = model%cooling
         c(4) = 0.25_dp*(model%fuel*main)**2*3.52e6_dp*qe*model%alpha_confined
         c(5) = model%critical_energy
         if (model%ohmic) then
             ! Resistivity of Spitzer, with the trapped particles of Redl et al. without collisions
-            associate (z => max(model%zeff, 1.0_dp), x => g%trapped(k))
+            associate (z => zeff, x => g%trapped(k))
                 ! Powers of T and the Coulomb logarithm follow in power_densities
                 call bootstrap_conductivity(x, 0.0_dp, z, sqrt(z - 1), ratio)
                 c(6) = g%current(k)**2*spitzer_resistivity(1.0_dp, z, 1.0_dp)/ratio
             end associate
         end if
         dc(1) = c(1)*dk(EXCHANGE)
-        dc(2:3) = c(2:3)*dk(RADIATION)
+        if (allocated(input%impurity)) then
+            associate (heavy => input%impurity)
+                call cooling_rate(heavy%atom, s(1), heavy%pick(k), COOLING_CORONAL, rate, slope, &
+                    unused)
+                c(3) = c(3) + heavy%fraction(k)*rate
+                dc(3) = heavy%fraction(k)*slope*ds(1)
+            end associate
+        end if
+        dc(2:3) = dc(2:3) + c(2:3)*dk(RADIATION)
         dc(4) = c(4)*dk(FUSION)
         dc(6) = 2*c(6)*dk(FIELD)
         call coulomb_electron(s(3), s(1), lne, ds(3), ds(1), dlne)
@@ -322,10 +361,11 @@ contains
         call power_densities_jvp(s(1), s(2), s(3), c(1), c(2), c(3), c(4), c(5), c(6), lne, &
             ds(1), ds(2), ds(3), dc(1), dc(2), dc(3), dc(4), dc(5), dc(6), dlne, dp_(1), &
             dp_(2), dp_(3), dp_(4), dp_(5), dp_(6))
-        power = [input%heat_e(k) - input%loss(k) - p(1) - p(2) - p(3) + p(4) + p(6), &
-            input%heat_i(k) + p(1) + p(5)]
-        dpower = [input%heat_e(k)*dk(HEAT_E) - input%loss(k)*dk(RADIATION) - dp_(1) - dp_(2) &
-            - dp_(3) + dp_(4) + dp_(6), input%heat_i(k)*dk(HEAT_I) + dp_(1) + dp_(5)]
+        dark = input%loss(k) + p(2) + p(3)
+        ddark = input%loss(k)*dk(RADIATION) + dp_(2) + dp_(3)
+        power = [input%heat_e(k) - p(1) + p(4) + p(6) - dark, input%heat_i(k) + p(1) + p(5)]
+        dpower = [input%heat_e(k)*dk(HEAT_E) - dp_(1) + dp_(4) + dp_(6) - ddark, &
+            input%heat_i(k)*dk(HEAT_I) + dp_(1) + dp_(5)]
         alpha = p(4) + p(5); dalpha = dp_(4) + dp_(5)
     end subroutine node_power
 
@@ -339,7 +379,7 @@ contains
         real(dp), intent(out) :: r(3, 0:g%n - 1), jacobian(rows, 3*g%n)
         real(dp), intent(out), optional :: partial(3, 0:g%n - 1, inputs)
         real(dp) :: s(6), ds(6), dk(inputs), flux(3, terms), dflux(3, terms), f(3), power(2), &
-            dpower(2), alpha, dalpha
+            dpower(2), alpha, dalpha, dark, ddark
         integer :: j, k, i, p
         r = 0; jacobian = 0
         if (present(partial)) partial = 0
@@ -375,7 +415,8 @@ contains
             dk = 0
             do i = 1, 3
                 ds = 0; ds(i) = s(i)
-                call node_power(g, model, input, k, s(:3), ds(:3), dk, power, dpower, alpha, dalpha)
+                call node_power(g, model, input, k, s(:3), ds(:3), dk, power, dpower, alpha, &
+                    dalpha, dark, ddark)
                 call add(3*k, [-g%volume(k)*dpower, 0.0_dp], 3*k + i)
             end do
             r(1:2, k) = r(1:2, k) - g%volume(k)*power
@@ -391,7 +432,7 @@ contains
             do i = 1, inputs
                 dk = 0; dk(i) = 1
                 call node_power(g, model, input, k, s(:3), [0.0_dp, 0.0_dp, 0.0_dp], dk, power, &
-                    dpower, alpha, dalpha)
+                    dpower, alpha, dalpha, dark, ddark)
                 partial(1:2, k, i) = partial(1:2, k, i) - g%volume(k)*dpower
                 if (.not. input%solve_density) partial(3, k, i) = -merge(1, 0, i == DENSITY)
             end do
@@ -520,28 +561,24 @@ contains
         type(profile_state_t), intent(in) :: state
         real(dp), intent(out) :: value(observables), change(observables, inputs)
         real(dp) :: s(3), ds(3), dk(inputs), power(2), dpower(2), alpha, dalpha, main, ions, pair
-        real(dp) :: heat, dheat, dvalue(observables)
-        type(profile_model_t) :: hot
+        real(dp) :: dark, ddark, dvalue(observables)
         integer :: i, k
-        call composition(model, main, ions, pair)
-        ! The heating power counts no radiation
-        hot = model; hot%bremsstrahlung = 0; hot%cooling = 0
         do i = 1, inputs
             dk = 0; dk(i) = 1
             value = 0; dvalue = 0
             value(1:3) = exp(state%u(:, 0)); dvalue(1:3) = value(1:3)*state%change(:, 0, i)
             do k = 0, g%n
                 s = exp(state%u(:, k)); ds = s*state%change(:, k, i)
-                call node_power(g, hot, input, k, s, ds, dk, power, dpower, alpha, dalpha)
-                heat = sum(power) + input%loss(k)
-                dheat = sum(dpower) + input%loss(k)*dk(RADIATION)
+                call composition(model, main, ions, pair, input=input, nodes=[k])
+                call node_power(g, model, input, k, s, ds, dk, power, dpower, alpha, dalpha, dark, &
+                    ddark)
                 value(4) = value(4) + g%volume(k)*1.5_dp*qe*s(3)*(s(1) + ions*s(2))
                 dvalue(4) = dvalue(4) + g%volume(k)*1.5_dp*qe*(ds(3)*(s(1) + ions*s(2)) &
                     + s(3)*(ds(1) + ions*ds(2)))
                 value(5) = value(5) + g%volume(k)*alpha*5/model%alpha_confined
                 dvalue(5) = dvalue(5) + g%volume(k)*dalpha*5/model%alpha_confined
-                value(6) = value(6) + g%volume(k)*heat
-                dvalue(6) = dvalue(6) + g%volume(k)*dheat
+                value(6) = value(6) + g%volume(k)*(sum(power) + dark)
+                dvalue(6) = dvalue(6) + g%volume(k)*(sum(dpower) + ddark)
             end do
             value(7) = value(4)/value(6)
             dvalue(7) = value(7)*(dvalue(4)/value(4) - dvalue(6)/value(6))
@@ -561,10 +598,8 @@ contains
         type(profile_input_t), intent(in) :: input
         type(profile_state_t), intent(in) :: state
         real(dp), intent(out) :: flux(3, terms, g%n), source(2, 0:g%n), radiated
-        real(dp) :: unused(3, terms), power(2), dpower(2), alpha, dalpha, dark(2)
-        type(profile_model_t) :: hot
+        real(dp) :: unused(3, terms), power(2), dpower(2), alpha, dalpha, dark, ddark
         integer :: j
-        hot = model; hot%bremsstrahlung = 0; hot%cooling = 0
         do j = 1, g%n
             call face_terms(g, model, input, j, &
                 exp([state%u(:, j - 1), state%u(:, j)]), &
@@ -574,11 +609,9 @@ contains
         radiated = 0
         do j = 0, g%n
             call node_power(g, model, input, j, exp(state%u(:, j)), spread(0.0_dp, 1, 3), &
-                spread(0.0_dp, 1, inputs), power, dpower, alpha, dalpha)
+                spread(0.0_dp, 1, inputs), power, dpower, alpha, dalpha, dark, ddark)
             source(:, j) = g%volume(j)*power
-            call node_power(g, hot, input, j, exp(state%u(:, j)), spread(0.0_dp, 1, 3), &
-                spread(0.0_dp, 1, inputs), dark, dpower, alpha, dalpha)
-            radiated = radiated + g%volume(j)*(sum(dark - power) + input%loss(j))
+            radiated = radiated + g%volume(j)*dark
         end do
     end subroutine profile_fluxes
 end module milca_profile_transport
