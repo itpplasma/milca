@@ -9,7 +9,7 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 |---|---|
 | mesh, heat balance of electrons and ions, sheath, wall loads | done, `milca_field_aligned_mesh`, `milca_field_aligned_solver`, `milca_heat_3d` |
 | radius, surface averages, reduction to one dimension, program for any field and wall | done, `milca_transport_profiles`, `edge_transport` |
-| density, parallel flow | next |
+| density, parallel flow of one ion species | done, `milca_flow_3d`, run for a tokamak in 2D and a flux tube in 3D |
 | potential, drifts, several charge states | open |
 
 ## Four approaches with one mesh
@@ -48,9 +48,10 @@ j_\parallel=\sigma_\parallel\Big(\frac{\nabla_\parallel p_e}{en_e}+\frac{0.71}e\
 | \(\nabla\cdot(\mathbf v_E n)\) with \(\mathbf v_E\) from \(\phi\) | in and out asymmetry of the targets |
 | time derivative, gyroviscosity, fluctuations | dropped: steady state, \(\rho/L\), contained in \(D,\chi\) |
 
-The step solved now is (3) with \(u=0\), \(D=0\):
+Solved are (1) to (3) for one ion species without current, where \(-en\nabla_\parallel\phi=\nabla_\parallel p_e\) turns (2) into a force
+\(-\nabla_\parallel(p_e+p_i)\). With a given density, \(u=0\) and \(D=0\). The heat flux along the field is
 
-$$-\nabla\cdot(\mathbf b\,q_a)\;=\;\dots,\qquad q_a=\frac{q_a^{SH}}{(1+\kappa_a/\kappa_a^{fs})\sqrt{1+(q/q_a^{lim})^2}},\qquad
+$$q_a=\frac{q_a^{SH}}{(1+\kappa_a/\kappa_a^{fs})\sqrt{1+(q/q_a^{lim})^2}},\qquad
 q_a^{SH}=-\kappa_{0a}T_a^{5/2}\nabla_\parallel T_a, \tag{5}$$
 
 with \(q\) the numerator over the first factor, \(\kappa^{fs}_a=n v_aL_c\) the conduction over the length \(L_c\) at long mean free path,
@@ -59,7 +60,8 @@ with \(q\) the numerator over the first factor, \(\kappa^{fs}_a=n v_aL_c\) the c
 
 $$q_a=\gamma_an_tc_sT_{a,t},\qquad c_s=\sqrt{\frac{T_{e,t}+T_{i,t}}{m_i}},\qquad 2n_t(T_e+T_i)_t=n(T_e+T_i), \tag{6}$$
 
-where the right side is the last node before the wall. The side of the wall that no line reaches takes \(n\chi T/\lambda\) or nothing.
+where the right side is the last node before the wall. With a flow it is \(n(T_e+T_i)+m_inu^2\), \(n_tc_s\) is the particle flux and the
+energy flux \(m_ic_s^2/2\) per ion is added. The side of the wall that no line reaches takes \(n\chi T/\lambda\) or nothing.
 
 ## Discretisation
 
@@ -93,6 +95,24 @@ the plasma, and one such line ruins (10). Nodes whose line does not return withi
 
 A field that is symmetric in \(\varphi\) needs one plane, whose lines return to it. This is the 2D case, without approximation.
 
+## Flow
+
+Unknowns per node are \(\ln T_e,\ln T_i,\ln n,u\). Between the node \(a\) and the far end \(b\) of a leg with the areas \(A_a,A_b\)
+
+$$\Gamma=\tfrac12(A_an_au_a+A_bn_bu_b)+\tfrac{A_a+A_b}4\,\frac{\sqrt{c^2+u^2}}{m_ic^2}\,(p_a-p_b),\qquad c^2=\frac{T_e+T_i}{m_i}, \tag{12}$$
+
+carries \(m_iu\) and \(\frac52T\) of the upstream end. The second term couples neighbours, vanishes with the pressure gradient and is an error of
+first order in the step. The work \(u\nabla_\parallel p\) uses the force of (2). The kinetic energy that upstream values, viscosity and new ions
+at rest take out of the flow heats the ions, so that the wall receives the power given.
+
+Particles are deposited with the weights of the interpolation. Near open lines only the positive weights of \(2\times2\) nodes keep \(n>0\),
+at the price of a numerical diffusivity
+
+$$D_{num}\approx\frac{|u|h^2}{8s}, \tag{13}$$
+
+0.4 m²/s for \(u=10^4\) m/s, \(h=2\) cm and \(s=1.3\) m. Heat conduction keeps \(6\times6\) nodes. Newton starts with time steps of 10 µs that grow as the
+change falls.
+
 ## Radius and one dimension
 
 $$-\nabla\cdot(\mathbf bD_\parallel\nabla_\parallel u+D_\perp\nabla_\perp u)=\begin{cases}1&\text{closed lines}\\0&\text{open lines}\end{cases},\qquad
@@ -123,6 +143,10 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | circular surfaces, \(\rho\) and \(G\) of (11) | within 0.011 and 5 % with 12 nodes over the radius |
 | \(T_e+T_i\) between axis and edge against a cylinder | 1.000 in 2D, 0.981 in 1D |
 | Jacobian, derivative in \(\chi\) | \(2\cdot10^{-9}\), \(4\cdot10^{-9}\) against differences |
+| isothermal flow between two plates, exact solution, 45 planes | \(T\) 0.2 %, \(n\) 2.4 %, Mach number 0.029, orders 1.0, 0.8, 0.75 |
+| the same, power on the wall | \(<10^{-8}\) |
+| uniform plasma at rest in a varying field, change of \(n\) and \(u\) | \(2\cdot10^{-14}\) |
+| Jacobian with flow | \(6\cdot10^{-9}\) |
 | 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
 
 Numerical transport across the field, \(T=1.1-r^2\) on circular surfaces with 8 steps around the torus, largest error of \(T\):
@@ -165,6 +189,19 @@ Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 | \(T_e\) on the axis | 5430 eV | 5443 eV | 5464 eV |
 | stored energy | 643 kJ | 649 kJ | |
 
+The same with \(3\cdot10^{22}\) s⁻¹ particles entering at \(\rho=1\) and \(D=1\) m²/s, 8 steps around the torus, 160 s. Errors from 30 % in \(D\) and \(\chi\):
+
+| | 2D | 1D |
+|---|---|---|
+| \(n\) on the axis | \(1.29\cdot10^{19}\) m⁻³ | \(1.56\cdot10^{19}\) m⁻³ |
+| \(T_e\), \(T_i\) on the axis | 15.1 ± 5.2, 15.1 ± 5.2 keV | 12.7, 12.7 keV |
+| \(T_e\), \(T_i\) at \(\rho=1\) | 198, 280 eV | 257, 253 eV |
+| stored energy | 441 ± 85 kJ | 458 kJ |
+| inner, outer target, mean | 5.1, 7.0 MW/m² | |
+
+The power on the wall misses 0.013 % of the input, from the flow energy lost in the interpolation. The axis is hotter than in 1D because
+the density is lower at the same edge source.
+
 W7-X standard configuration with model plates at the islands, 5 MW, density \(7\cdot10^{19}\) m⁻³, \(\chi_e=\chi_i=1\) m²/s inside and 3 and 1 m²/s
 outside, 8 planes per period with 64 × 96 nodes, 9 min on 8 cores:
 
@@ -182,7 +219,8 @@ The error of 30 % in \(\chi\) gives ± 236 eV and ± 15 ms. An error of 30 % in 
 - A stellarator needs 24 nodes across the narrow section of its surfaces.
 - Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer (F11).
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
-- The density is an input until (1) and (2) are solved.
+- The flow is of first order along the field, and (13) adds to \(D\) on open lines. A 24-step grid around the torus did not converge.
+- Recycling enters as the given particle source, not from the flux on the targets.
 
 ## Sources
 

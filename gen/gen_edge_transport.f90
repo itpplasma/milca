@@ -8,6 +8,12 @@ program gen_edge_transport
     !   the plane, with the coefficient at i.
     ! - sheath_heat: power of a sonic flow into the wall.
     ! - ion_electron_exchange: collisional equipartition.
+    ! - leg_flow: particles, momentum and energy that a parallel flow carries through a flux
+    !   tube from the state a to b, pressure force on a and work of the pressure on its
+    !   electrons and ions, the latter with the heat of the friction between the ends.
+    ! - cross_flow: the same across the field with a diffusing density.
+    ! - target_flow: particles and kinetic energy into the wall, work of the pressure on
+    !   the way, heat that the flow carries at the node and through the sheath.
     use fortsym_expr, only: expr_t, sym, rat, exp, log, sqrt, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
@@ -16,7 +22,8 @@ program gen_edge_transport
     implicit none
     type(leaf_writer_t) :: w
     type(expr_t) :: la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, &
-        power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up
+        power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
+        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta
 
 
     call w%open('gen_edge_transport', 'src/generated/milca_edge_transport_leaves.f90')
@@ -78,9 +85,78 @@ program gen_edge_transport
         'tau0'], [character(4) :: 'f', 'f_li', 'f_ye', 'f_yi'], &
         [fa, diff(fa, li), diff(fa, ye), diff(fa, yi)])
 
+    ! Mean of the fluxes of both ends plus the pressure difference in units of m c^2 with
+    ! the sound speed c, times the fastest speed (c^2 + u^2)^(1/2) of a signal. It couples
+    ! neighbours and vanishes with the pressure gradient. Momentum and energy travel with
+    ! the state up a + (1 - up) b upstream.
+    ea = sym('ea'); eb = sym('eb'); ia = sym('ia'); ib = sym('ib')
+    ua = sym('ua'); ub = sym('ub'); aa = sym('aa'); ab = sym('ab')
+    gas = qe*((exp(ea) + exp(ia))*exp(la) - (exp(eb) + exp(ib))*exp(lb))*(aa + ab)/2
+    c = sqrt(qe*(exp(ea) + exp(ia) + exp(eb) + exp(ib))/(2*mi))
+    v = sqrt(c**2 + (ua + ub)**2/4)
+    n = (aa*exp(la)*ua + ab*exp(lb)*ub + gas*v/(mi*c**2))/2
+    u = up*ua + (1 - up)*ub
+    te = up*exp(ea) + (1 - up)*exp(eb)
+    ti = up*exp(ia) + (1 - up)*exp(ib)
+    fa = aa*qe*(exp(lb)*(exp(eb) + exp(ib)) - exp(la)*(exp(ea) + exp(ia)))
+    fb = aa*ua*qe*(exp(lb + eb) - exp(la + ea))
+    call emit_all('leg_flow', [character(3) :: 'la', 'lb', 'ea', 'eb', 'ia', 'ib', 'ua', 'ub'], &
+        [character(3) :: 'aa', 'ab', 'mi', 'qe', 'up'], &
+        [character(3) :: 'n', 'm', 'e', 'i', 'f', 'w', 'v'], [n, mi*n*u, &
+        rat(5_8, 2_8)*qe*te*n, rat(5_8, 2_8)*qe*ti*n, fa, fb, &
+        aa*ua*qe*(exp(lb + ib) - exp(la + ia)) + &
+        mi*n*(2*up - 1)*(ua - ub)**2/2])
+
+    ! Flux from the node i to its neighbour a, with the neighbour b in the other direction,
+    ! and the heat h of the viscosity.
+    ei = sym('ei'); ii = sym('ii'); ui = sym('ui'); d = sym('d'); eta = sym('eta')
+    n = d*(caa*(exp(li) - exp(la)) + cab*(exp(li) - exp(lb)))
+    call emit_all('cross_flow', [character(3) :: 'li', 'la', 'lb', 'ei', 'ea', 'ii', 'ia', &
+        'ui', 'ua', 'ub'], [character(3) :: 'd', 'eta', 'caa', 'cab', 'mi', 'qe'], &
+        [character(3) :: 'n', 'm', 'e', 'i', 'h'], &
+        [n, mi*(n*(ui + ua)/2 + eta*exp(li)*(caa*(ui - ua) + cab*(ui - ub))), &
+        rat(5_8, 4_8)*qe*(exp(ei) + exp(ea))*n, rat(5_8, 4_8)*qe*(exp(ii) + exp(ia))*n, &
+        mi*eta*exp(li)*(caa*(ui - ua) + cab*(ui - ub))*(ui - ua)])
+
+    ! The total pressure of the node is 2 n (Te + Ti) at the wall. The pressure of both
+    ! species does work on the way.
+    u = sym('v')
+    c = qe*(exp(ze) + exp(zi))
+    n = exp(li)*(qe*(exp(ye) + exp(yi)) + mi*u**2)/(2*c)
+    gas = area*n*sqrt(c/mi)
+    fa = gas*qe*exp(ze)*(log(n) + ze - li - ye)
+    fb = gas*qe*exp(zi)*(log(n) + zi - li - yi)
+    call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'v', 'ze', 'zi'], &
+        [character(4) :: 'area', 'game', 'gami', 'mi', 'qe'], &
+        [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi'], [gas, &
+        gas*c/2, fa, fb, rat(5_8, 2_8)*gas*qe*exp(ye), rat(5_8, 2_8)*gas*qe*exp(yi), &
+        sym('game')*gas*qe*exp(ze), sym('gami')*gas*qe*exp(zi)])
+
     call w%line('end module milca_edge_transport_leaves')
     call w%close()
 contains
+    ! Every quantity f with its derivatives in all unknowns, f_x for the unknown x.
+    subroutine emit_all(name, unknown, given, quantity, f)
+        character(*), intent(in) :: name, unknown(:), given(:), quantity(:)
+        type(expr_t), intent(in) :: f(:)
+        type(expr_t) :: g(size(f)*(1 + size(unknown)))
+        character(8) :: label(size(g)), arg(size(unknown) + size(given))
+        integer :: i, j, q
+        q = 0
+        do i = 1, size(f)
+            q = q + 1
+            g(q) = f(i); label(q) = 'f'//trim(quantity(i))
+            do j = 1, size(unknown)
+                q = q + 1
+                g(q) = diff(f(i), sym(trim(unknown(j))))
+                label(q) = 'f'//trim(quantity(i))//'_'//trim(unknown(j))
+            end do
+        end do
+        arg(:size(unknown)) = unknown
+        arg(size(unknown) + 1:) = given
+        call w%emit(name, arg, label, g)
+    end subroutine emit_all
+
     subroutine require(f, what)
         type(expr_t), intent(in) :: f
         character(*), intent(in) :: what

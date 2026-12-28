@@ -13,6 +13,7 @@ program edge_transport_main
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
+    use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
         wall_load, plasma_nodes
     use milca_species, only: qe => elementary_charge_si
@@ -28,13 +29,18 @@ program edge_transport_main
     ! with the profile exp(-(rho/heat_width)^2) inside rho = 1; chi of electrons and ions
     ! inside and outside rho = 1, known to the relative error chi_error. The plasma ends
     ! where the density falls below the share vacuum of that at the edge, with the decay
-    ! length decay_m beyond
+    ! length decay_m beyond.
+    ! particles_s > 0 [1/s] solves density and flow as well: the particles enter with the
+    ! profile exp(-((rho - particle_rho)/particle_width)^2) and diffuse with d_core_m2_s and
+    ! d_edge_m2_s, parallel momentum with viscosity_ratio times that. The density above is
+    ! then the first guess.
     real(dp) :: density_axis_m3 = 5e19_dp, density_edge_m3 = 2e19_dp, density_exponent = 1, &
         exit_m_s = 3e4_dp, power_w(2) = [1e6_dp, 1e6_dp], heat_width = 0.4_dp, &
         chi_core_m2_s(2) = 1, chi_edge_m2_s(2) = 1, chi_error = 0.3_dp, &
         mass_kg = 3.3435837768e-27_dp, coulomb_log = 15, free_length_m = 10, &
         flux_limit(2) = [0.2_dp, 1.0_dp], sheath(2) = [4.5_dp, 2.5_dp], vacuum = 0.01_dp, &
-        decay_m = 0.02_dp
+        decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
+        d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
     ! that measure the length to the wall and the length that counts as closed; nodes on
@@ -47,13 +53,15 @@ program edge_transport_main
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
-        free_length_m, flux_limit, sheath, vacuum, decay_m
+        free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
+        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
     type(fa_mesh_t) :: m, radial
     type(fa_label_t) :: label
-    type(heat_model_t) :: model, model1
+    type(flow_model_t) :: model, model1
     type(heat_state_t) :: state, state1
+    type(flow_state_t) :: flow, flow1
     real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :)
     character(len=:), allocatable :: commit, tree, path
     integer :: unit, st, csv, i, j
@@ -82,15 +90,19 @@ program edge_transport_main
     call clock(seconds(2))
     call reduce()
     allocate (state1%y(2, radial%n), source=log(500.0_dp))
-    call heat_solve(radial, model1, state1, st, tolerance)
+    call heat_solve(radial, model1%heat_model_t, state1, st, tolerance)
     if (st /= HEAT_OK) error stop 'edge_transport: heat balance in one dimension'
     ! A flat hot start: any variation along the field lines would drive heat that no wall
     ! can take, so the solution in one dimension does not serve.
     allocate (state%y(2, m%n), source=log(500.0_dp))
-    call heat_solve(m, model, state, st, tolerance, verbose=.true.)
+    call heat_solve(m, model%heat_model_t, state, st, tolerance, verbose=.true.)
     if (st /= HEAT_OK) error stop 'edge_transport: heat balance'
-    allocate (dy(2, m%n, 2))
-    call heat_response(m, model, state, dy, st)
+    if (particles_s > 0) then
+        call solve_flow()
+    else
+        allocate (dy(2, m%n, 2))
+        call heat_response(m, model%heat_model_t, state, dy, st)
+    end if
     if (st /= HEAT_OK) error stop 'edge_transport: response'
     call clock(seconds(3))
     call write_profiles()
@@ -118,6 +130,25 @@ contains
         end if
         call run%close_config(unit, group, ios, msg)
     end subroutine read_group
+
+    ! Density, flow and temperatures together, from the temperatures at given density.
+    subroutine solve_flow()
+        real(dp), allocatable :: all(:, :, :)
+        flow1%y = reshape([(state1%y(:, i), model1%ln_n(i), 0.0_dp, i=1, radial%n)], &
+            [4, radial%n])
+        call flow_solve(radial, model1, flow1, st, tolerance)
+        if (st /= HEAT_OK) error stop 'edge_transport: flow in one dimension'
+        flow%y = reshape([(state%y(:, i), model%ln_n(i), 0.0_dp, i=1, m%n)], [4, m%n])
+        call flow_solve(m, model, flow, st, tolerance, verbose=.true.)
+        if (st /= HEAT_OK) error stop 'edge_transport: flow'
+        allocate (all(4, m%n, 3))
+        call flow_response(m, model, flow, all, st)
+        dy = all(:2, :, :)
+        state1%y = flow1%y(:2, :); model1%ln_n = flow1%y(3, :)
+        state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
+        state%wall = flow%wall(:2, :); state%side = flow%side(:2)
+        state%defect = flow%defect(1); state%iterations = flow%iterations
+    end subroutine solve_flow
 
     subroutine clock(t)
         real(dp), intent(out) :: t
@@ -150,10 +181,13 @@ contains
         ! The far plasma is colder than the model allows and carries no heat.
         allocate (grid%keep(grid_nodes(1), grid_nodes(2), m%stored), source=.false.)
         yes = plasma_nodes(m, label, vacuum)
+        if (particles_s > 0) allocate (grid%open, source=grid%keep)
         do s = 1, m%stored
             do j = 1, grid_nodes(2)
                 do i = 1, grid_nodes(1)
-                    if (m%id(i, j, s) > 0) grid%keep(i, j, s) = yes(m%id(i, j, s))
+                    if (m%id(i, j, s) == 0) cycle
+                    grid%keep(i, j, s) = yes(m%id(i, j, s))
+                    if (allocated(grid%open)) grid%open(i, j, s) = label%open(m%id(i, j, s))
                 end do
             end do
         end do
@@ -165,7 +199,7 @@ contains
         model%mass(2) = mass_kg
         model%limit = flux_limit; model%length = free_length_m; model%gamma = sheath
         model%decay = decay_m
-        call heat_coulomb(model, coulomb_log)
+        call heat_coulomb(model%heat_model_t, coulomb_log)
         allocate (model%ln_n(m%n), model%chi(2, m%n), model%heat(2, m%n))
         do i = 1, m%n
             associate (x => label%rho(i))
@@ -181,6 +215,11 @@ contains
                 end if
             end associate
         end do
+        model%d = merge(d_core_m2_s, d_edge_m2_s, label%rho < 1)
+        model%eta = viscosity_ratio*model%d
+        model%push = 0*model%d
+        model%source = m%vol*exp(-((label%rho - particle_rho)/particle_width)**2)
+        model%source = model%source*particles_s/sum(model%source)
         do s = 1, 2
             model%heat(s, :) = model%heat(s, :)*power_w(s)/sum(model%heat(s, :))
         end do
@@ -205,6 +244,11 @@ contains
             call shell_mean(label%rho, m%vol, hat, rho, f)
             model1%heat(s, :) = f*radial%vol
         end do
+        hat = model%source/m%vol
+        call shell_mean(label%rho, m%vol, hat, rho, f)
+        model1%source = f*radial%vol
+        call shell_mean(label%rho, m%vol, model%d, rho, f)
+        model1%d = f; model1%eta = viscosity_ratio*f; model1%push = 0*f
     end subroutine reduce
 
     subroutine header()
@@ -231,10 +275,11 @@ contains
         call header()
         write (csv, '(a)') '# mean on the surface, spread on it, error from chi, and the '// &
             'result in one dimension'
-        write (csv, '(a)') 'rho,n_m3,spread_n_m3,te_ev,spread_te_ev,err_te_ev,te_1d_ev,'// &
+        write (csv, '(a)') 'rho,n_m3,spread_n_m3,n_1d_m3,te_ev,spread_te_ev,err_te_ev,te_1d_ev,'// &
             'ti_ev,spread_ti_ev,err_ti_ev,ti_1d_ev'
         do i = 1, knots
-            write (csv, '(g0,10(",",g0))') rho(i), table(i, 1:10)
+            write (csv, '(g0,11(",",g0))') rho(i), table(i, 1:2), exp(model1%ln_n(i)), &
+                table(i, 3:10)
         end do
         close (csv)
 
@@ -293,14 +338,18 @@ contains
     end subroutine row
 
     subroutine write_nodes()
+        real(dp) :: mach
         integer :: a, out
         open (newunit=out, file=path//'_nodes.csv', status='replace', action='write')
         write (out, '(a)') 'r_m,phi_rad,z_m,volume_m3,rho,open,reach_minus_m,reach_plus_m,'// &
-            'n_m3,te_ev,ti_ev'
+            'n_m3,te_ev,ti_ev,mach'
         do a = 1, m%n
-            write (out, '(5(es14.6,","),i0,5(",",es14.6))') m%x(:, a), m%vol(a), &
+            mach = 0
+            if (allocated(flow%y)) mach = flow%y(4, a)*speed/sqrt(qe*sum(exp(state%y(:, a)))/ &
+                mass_kg)
+            write (out, '(5(es14.6,","),i0,6(",",es14.6))') m%x(:, a), m%vol(a), &
                 label%rho(a), merge(1, 0, label%open(a)), label%reach(:, a), &
-                exp(model%ln_n(a)), exp(state%y(:, a))
+                exp(model%ln_n(a)), exp(state%y(:, a)), mach
         end do
         close (out)
     end subroutine write_nodes
