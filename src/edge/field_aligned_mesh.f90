@@ -16,10 +16,10 @@ module milca_field_aligned_mesh
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_field, only: edge_field_t, edge_field_cyl, FIELD_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_inside, mesh_segment_hit
-    use milca_edge_fieldline, only: fieldline_step, LINE_HIT
+    use milca_edge_fieldline, only: fieldline_step, fieldline_follow, LINE_HIT, LINE_FAILED
     implicit none
     private
-    public :: fa_mesh_t, fa_grid_t, fa_build, fa_foot
+    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_foot, fa_trace
 
     integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -30,6 +30,11 @@ module milca_field_aligned_mesh
         integer :: planes = 16, substeps = 8
         !> Even number of interpolation nodes in each direction.
         integer :: order = 6
+        !> Nodes on lines that are shorter than this between two walls [m] are left out.
+        !> The length is the same along a line, so the lines of other nodes miss the gap.
+        real(dp) :: shortest = 0
+        !> Nodes to keep, by (R, Z, plane), if allocated.
+        logical, allocatable :: keep(:, :, :)
     end type
 
     type :: fa_mesh_t
@@ -49,9 +54,11 @@ module milca_field_aligned_mesh
             xend(:, :)
         !> Side faces of cells next to the wall [m^2], per node.
         real(dp), allocatable :: side(:)
+        !> Nodes whose line meets the wall within one step.
+        logical, allocatable :: near(:)
     end type
 
-    type :: trace_t
+    type :: fa_trace_t
         real(dp) :: x(3) = 0, length = 0, bint = 0, bend = 0
         integer :: tri = 0
         logical :: ok = .false.
@@ -64,7 +71,7 @@ contains
         type(edge_mesh_t), intent(in) :: wall
         type(fa_grid_t), intent(in) :: grid
         integer, intent(out) :: status
-        type(trace_t), allocatable :: t(:, :)
+        type(fa_trace_t), allocatable :: t(:, :)
         real(dp), allocatable :: w(:, :, :)
         integer, allocatable :: ids(:, :, :), cnt(:, :)
         real(dp) :: dphi, copies, flux
@@ -87,7 +94,11 @@ contains
         do k = 1, m%stored
             do j = 1, nz
                 do i = 1, nr
-                    if (mesh_inside(wall, cart([grid%r(i), (k - 1)*dphi, grid%z(j)]))) &
+                    if (allocated(grid%keep)) then
+                        if (.not. grid%keep(i, j, k)) cycle
+                    end if
+                    if (.not. mesh_inside(wall, cart([grid%r(i), (k - 1)*dphi, grid%z(j)]))) cycle
+                    if (usable([grid%r(i), (k - 1)*dphi, grid%z(j)])) &
                         m%id(i, j, k) = 1
                 end do
             end do
@@ -120,12 +131,13 @@ contains
             call edge_field_cyl(field, m%x(1, a), m%x(2, a), m%x(3, a), m%b(:, a), st)
             if (st /= FIELD_OK) bad = bad + 1
             do d = -1, 1, 2
-                call trace(field, wall, m%x(:, a), d*dphi, grid%substeps, t(d, a))
+                call fa_trace(field, wall, m%x(:, a), d*dphi, grid%substeps, t(d, a))
                 if (.not. t(d, a)%ok) bad = bad + 1
             end do
         end do
         if (bad > 0) return
         call plane_links(m, dphi*copies)
+        m%near = [(max(t(-1, a)%tri, t(1, a)%tri) > 0, a=1, m%n)]
 
         m2 = grid%order**2
         allocate (w(m2, -1:1, m%n), ids(m2, -1:1, m%n), cnt(-1:1, m%n))
@@ -164,16 +176,36 @@ contains
         end do
         m%first(m%nlegs + 1) = q
         status = FA_OK
+    contains
+        logical function usable(x) result(yes)
+            real(dp), intent(in) :: x(3)
+            type(fa_trace_t) :: leg
+            real(dp) :: s, length, xe(3)
+            integer :: d1, tri, hit
+            yes = grid%shortest <= 0
+            if (yes) return
+            length = 0
+            do d1 = -1, 1, 2
+                call fieldline_follow(field, wall, cart(x), d1, dphi/grid%substeps, &
+                    grid%shortest, s, xe, tri, hit)
+                ! The field may end between the wall and the coils.
+                if (hit == LINE_FAILED) return
+                call fa_trace(field, wall, x, d1*dphi, grid%substeps, leg)
+                if (.not. leg%ok) return
+                length = length + s
+            end do
+            yes = length >= grid%shortest
+        end function usable
     end subroutine fa_build
 
     !> Field line from x = (R, phi, Z) over the angle h in n steps, or to the
     !> wall. bint is the integral of |B| along it.
-    subroutine trace(field, wall, x, h, n, t)
+    subroutine fa_trace(field, wall, x, h, n, t)
         class(edge_field_t), intent(in) :: field
         type(edge_mesh_t), intent(in) :: wall
         real(dp), intent(in) :: x(3), h
         integer, intent(in) :: n
-        type(trace_t), intent(out) :: t
+        type(fa_trace_t), intent(out) :: t
         real(dp) :: y(3), y1(3), b0, b1, bm, f, phi, p0(3), p1(3), ym(3)
         integer :: i, st
         y = [x(1), x(3), 0.0_dp]
@@ -193,6 +225,7 @@ contains
             call modulus(ym, phi + f*h/(2*n), bm)
             phi = phi + f*h/n
             call modulus(y1, phi, b1)
+            if (st /= LINE_HIT) return
             t%bint = t%bint + (y1(3) - y(3))*(b0 + 4*bm + b1)/6
             y = y1; b0 = b1
             if (t%tri > 0) exit
@@ -210,10 +243,12 @@ contains
             bmod = norm2(bc)
             if (s /= FIELD_OK) st = LINE_HIT + 1
         end subroutine modulus
-    end subroutine trace
+    end subroutine fa_trace
 
     !> Tensor Lagrange weights at p = (R, Z) in the stored plane k. Next to
-    !> the wall the stencil shifts to the plasma side, then its order drops.
+    !> the wall the order drops.
+    !> The state jumps between a line that meets the wall and its neighbour that
+    !> passes, so that only the positive weights of order 2 are allowed there.
     !> The last resort is the nearest node of the cell.
     subroutine fa_foot(m, k, p, node, w, count)
         type(fa_mesh_t), intent(in) :: m
@@ -221,34 +256,27 @@ contains
         real(dp), intent(in) :: p(2)
         integer, intent(out) :: node(:), count
         real(dp), intent(out) :: w(:)
-        integer :: ic, jc, o, si, sj, i0, j0, a, b, shift, ib, jb
+        integer :: ic, jc, o, i0, j0, a, b, ib, jb
         real(dp) :: wr(m%grid%order), wz(m%grid%order), best, d
         associate (r => m%grid%r, z => m%grid%z)
             ic = locate(r, p(1)); jc = locate(z, p(2))
             do o = m%grid%order, 2, -2
-                do shift = 0, o - 2
-                    do si = -shift, shift
-                        do sj = -shift, shift
-                            if (max(abs(si), abs(sj)) /= shift) cycle
-                            i0 = ic - o/2 + si; j0 = jc - o/2 + sj
-                            if (min(i0, j0) < 0) cycle
-                            if (i0 + o > size(r) .or. j0 + o > size(z)) cycle
-                            if (i0 + 1 > ic .or. i0 + o < ic + 1) cycle
-                            if (j0 + 1 > jc .or. j0 + o < jc + 1) cycle
-                            if (any(m%id(i0 + 1:i0 + o, j0 + 1:j0 + o, k) == 0)) cycle
-                            call lagrange(r(i0 + 1:i0 + o), p(1), wr(:o))
-                            call lagrange(z(j0 + 1:j0 + o), p(2), wz(:o))
-                            count = o*o
-                            do b = 1, o
-                                do a = 1, o
-                                    node(a + o*(b - 1)) = m%id(i0 + a, j0 + b, k)
-                                    w(a + o*(b - 1)) = wr(a)*wz(b)
-                                end do
-                            end do
-                            return
-                        end do
+                i0 = ic - o/2; j0 = jc - o/2
+                if (min(i0, j0) < 0 .or. i0 + o > size(r) .or. j0 + o > size(z)) cycle
+                if (any(m%id(i0 + 1:i0 + o, j0 + 1:j0 + o, k) == 0)) cycle
+                if (o > 2) then
+                    if (any(m%near([m%id(i0 + 1:i0 + o, j0 + 1:j0 + o, k)]))) cycle
+                end if
+                call lagrange(r(i0 + 1:i0 + o), p(1), wr(:o))
+                call lagrange(z(j0 + 1:j0 + o), p(2), wz(:o))
+                count = o*o
+                do b = 1, o
+                    do a = 1, o
+                        node(a + o*(b - 1)) = m%id(i0 + a, j0 + b, k)
+                        w(a + o*(b - 1)) = wr(a)*wz(b)
                     end do
                 end do
+                return
             end do
             best = huge(best); count = 0
             do o = 1, max(size(r), size(z))
