@@ -63,6 +63,7 @@ end module heat_3d_case
 program test_heat_3d
     use heat_3d_case
     use milca_heat_3d
+    use milca_flow_3d
     use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
         wall_load
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
@@ -73,6 +74,10 @@ program test_heat_3d
     select case (check)
     case ('conservation')
         call conservation()
+    case ('sonic')
+        call sonic()
+    case ('coupled')
+        call coupled()
     case ('loads')
         call loads()
     case ('boxes')
@@ -352,30 +357,21 @@ contains
         jv = csc_matvec(jac, [v(1, :), v(2, :)])
     end subroutine directional
 
-    ! Straight lines between two plates: the power enters half way, so the
-    ! two-point model of docs/edge-background.md is the exact answer.
-    subroutine two_point()
-        type(fa_mesh_t) :: m
-        type(heat_model_t) :: model
-        type(heat_state_t) :: state
+    ! Lines without shear along phi between plates at phi = pi -+ half.
+    subroutine tube_mesh(m, r0, half, planes)
+        type(fa_mesh_t), intent(out) :: m
+        real(dp), intent(in) :: r0, half
+        integer, intent(in) :: planes
         type(circular_field_t) :: field
         type(edge_mesh_t) :: wall
         type(fa_grid_t) :: grid
-        type(b1_t) :: b
-        type(b1_tube_t) :: tube
-        real(dp), parameter :: r0 = 100, q = 5e7_dp
-        real(dp) :: phi, half, tt, z(2), f(2), df(2, 3), error, share
-        integer :: i, k, st, l
-        logical :: ok
+        integer :: i, k, st
         field%r0 = r0; field%straight = .true.; field%periods = 1
-        grid%planes = 64; grid%order = 4; grid%substeps = 20
-        half = 8.3_dp*2*pi/64
+        grid%planes = planes; grid%order = 4; grid%substeps = 20
         grid%r = spread([(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
         grid%z = spread([(1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
-        ! Box around phi = pi with the plates at pi -+ half.
         do k = 0, 1
-            phi = pi + (2*k - 1)*half
-            call mesh_add_plate(wall, r0, phi)
+            call mesh_add_plate(wall, r0, pi + (2*k - 1)*half)
         end do
         call mesh_add_revolution(wall, 1, reshape([r0 - 0.05_dp, -0.05_dp, r0 + 0.05_dp, &
             -0.05_dp, r0 + 0.05_dp, 0.05_dp, r0 - 0.05_dp, 0.05_dp, r0 - 0.05_dp, -0.05_dp], &
@@ -383,6 +379,127 @@ contains
         call mesh_finalize(wall, 64)
         call fa_build(m, field, wall, grid, st)
         call require(st == FA_OK, 'tube mesh')
+    end subroutine tube_mesh
+
+    ! Isothermal flow with a uniform particle source between two plates: n (1 + M^2) = n0
+    ! and n M = n0/2 x/L with the distance x from the middle, sonic at the plate. Per particle
+    ! the pressure takes 2 (pi/4 - 1/2) T from each species, and the acceleration of new ions
+    ! returns the rest beyond the kinetic energy (Te + Ti)/2 at the plate as heat of the ions.
+    subroutine sonic()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(flow_state_t) :: state
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e23_dp
+        real(dp) :: error(3, 2), x, xi, mach, cs, te, ti, n0, work
+        integer :: c, i, st
+        ! Three times the planes leave the plates half way between two of them.
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 12*3**c)
+            model%kap0 = 1e11_dp; model%power = 0; model%limit = 1e9_dp; model%length = 1e9_dp
+            model%d = spread(1.0_dp, 1, m%n); model%eta = model%d
+            model%chi = spread(model%d, 1, 2); model%push = 0*model%d
+            model%source = rate*m%vol
+            model%heat = spread(100*qe*model%source, 1, 2)
+            state%y = spread([log(20.0_dp), log(20.0_dp), log(1e19_dp), 0.0_dp], 2, m%n)
+            call flow_solve(m, model, state, st, verbose=.false.)
+            call require(st == HEAT_OK, 'flow between plates')
+            work = 2*(pi/4 - 0.5_dp)
+            te = 100/(model%gamma(1) + work)
+            ti = (100 + (work - 0.5_dp)*te)/(model%gamma(2) + 0.5_dp)
+            call require(abs(state%defect(1))/(200*qe*rate*sum(m%vol)) < 1e-8_dp, 'energy')
+            cs = sqrt(qe*(te + ti)/model%mass(2))
+            n0 = 2*rate*r0*half/cs
+            error(:, c) = 0
+            do i = 1, m%n
+                x = m%x(2, i) - pi
+                xi = abs(x)/half
+                mach = xi/(1 + sqrt(1 - xi**2))
+                error(1, c) = max(error(1, c), abs(exp(state%y(1, i))/te - 1), &
+                    abs(exp(state%y(2, i))/ti - 1))
+                ! The slope of the profile is infinite at the plate.
+                if (xi > 0.8_dp) cycle
+                error(2, c) = max(error(2, c), abs(exp(state%y(3, i))*(1 + mach**2)/n0 - 1))
+                error(3, c) = max(error(3, c), abs(state%y(4, i)*speed/cs - sign(mach, x) &
+                    *sign(1.0_dp, m%b(2, i))))
+            end do
+            print '(a, i5, 3es11.3)', 'planes, error of T, n, M', m%n/16, error(:, c)
+        end do
+        print '(a, 3f6.2)', 'order', log(error(:, 1)/error(:, 2))/log(3.0_dp)
+        call require(all(error(:, 2) < 0.03_dp), 'sonic flow')
+        call require(all(error(:, 1)/error(:, 2) > 2.2_dp), 'order of the sonic flow')
+    end subroutine sonic
+
+    ! The Jacobian of the coupled equations against differences.
+    subroutine coupled()
+        use fortsparse, only: csc_t, csc_matvec
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: heat
+        type(heat_state_t) :: state
+        type(flow_model_t) :: model
+        type(csc_t) :: jac
+        real(dp), allocatable :: y(:, :), v(:, :), rp(:, :), rm(:, :), jv(:, :), lost(:, :)
+        real(dp), parameter :: g = 1e-6_dp
+        real(dp) :: side(3), w
+        integer :: i, e
+        logical :: ok
+        logical, allocatable :: inner(:)
+        call limiter(m, heat, state, field, wall)
+        model%heat_model_t = heat
+        model%d = 0.5_dp + m%x(1, :); model%eta = 0.3_dp*model%d
+        model%source = 1e20_dp*m%vol; model%push = 0.1_dp*m%vol
+        allocate (y(4, m%n), v(4, m%n), rp(4, m%n), rm(4, m%n), jv(4, m%n), lost(3, m%nlegs))
+        do i = 1, m%n
+            y(:, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp] + 0.1_dp* &
+                [sin(7.0_dp*i), cos(5.0_dp*i), sin(3.0_dp*i), 5*cos(11.0_dp*i)]
+            v(:, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i)]
+        end do
+        call flow_residual(m, model, y, rp, ok, jac=jac, wall=lost, side=side)
+        ! Particles that leave the nodes enter the wall.
+        w = sum(rp(3, :)/(100*qe) + model%source)/(sum(lost(3, :)) + side(3))
+        print '(a, es11.2)', 'balance of particles', w - 1
+        call require(abs(w - 1) < 1e-10_dp, 'particles')
+        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [4*m%n])), [m%n, 4]))
+        call flow_residual(m, model, y + g*v, rp, ok)
+        call flow_residual(m, model, y - g*v, rm, ok)
+        do e = 1, 4
+            print '(a, i3, es11.2)', 'Jacobian of equation', e, &
+                norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :))/norm2(jv(e, :))
+            call require(norm2((rp(e, :) - rm(e, :))/(2*g) - jv(e, :)) < 1e-6_dp* &
+                norm2(jv(e, :)), 'Jacobian of the flow')
+        end do
+        ! A uniform plasma at rest stays at rest where the field varies along the lines.
+        y = spread([log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp], 2, m%n)
+        call flow_residual(m, model, y, rp, ok)
+        rp(3, :) = rp(3, :)/(100*qe) + model%source
+        rp(4, :) = rp(4, :)/speed + model%push
+        inner = .not. m%side > 0
+        do i = 1, m%nlegs
+            if (m%tri(i) > 0) inner(m%from(i)) = .false.
+        end do
+        do e = 3, 4
+            w = maxval(abs(rp(e, :)), mask=inner)/(1e19_dp*maxval(m%area) &
+                *merge(speed, 350*qe, e == 3))
+            print '(a, es11.2)', 'uniform plasma at rest', w
+            call require(count(inner) > m%n/4 .and. w < 1e-10_dp, 'plasma at rest')
+        end do
+    end subroutine coupled
+
+    ! Straight lines between two plates: the power enters half way, so the
+    ! two-point model of docs/edge-background.md is the exact answer.
+    subroutine two_point()
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        type(b1_t) :: b
+        type(b1_tube_t) :: tube
+        real(dp), parameter :: r0 = 100, q = 5e7_dp
+        real(dp) :: half, tt, z(2), f(2), df(2, 3), error, share
+        integer :: i, st, l
+        logical :: ok
+        half = 8.3_dp*2*pi/64
+        call tube_mesh(m, r0, half, 64)
         call require(m%n == 17*16, 'planes between the plates')
         b = b1_t(n_sep=2e19_dp, q_sep=q, lambda_n=1.0_dp, lambda_q=1.0_dp, &
             m_i=3.3435837768e-27_dp, lnlambda=15.0_dp)
@@ -403,7 +520,7 @@ contains
         ! Two half tubes: q flows to either side from the middle plane.
         do i = 1, m%n
             if (abs(m%x(2, i) - pi) < 1e-9_dp) model%heat(:, i) = q*m%vol(i) &
-                /(m%x(1, i)*2*pi/grid%planes)
+                /(m%x(1, i)*2*pi/64)
         end do
         error = 0
         call heat_solve(m, model, state, st, verbose=.true.)

@@ -152,40 +152,63 @@ quench times differ by 2 % at fixed temperature and by up to 23 % with (4), wher
 
 | Quantity | Discharges | MILCA over measurement | Grade |
 |---|---|---|---|
-| quench time, argon, ASDEX Upgrade [11], wall time 3 to 10 ms | 4 | 0.62 to 1.39 | C |
-| quench time, argon, JET [12] | 2 | no quench in the model, 31 and 58 ms measured | E |
-| runaway current, Dreicer rate on | 5 | median 0.40, 0 to 2.7 | E |
-| runaway current, Dreicer rate off | 6 | 0 | E |
+| quench time, argon, ASDEX Upgrade [11], wall time 3 to 10 ms | 4 | 0.61 to 1.55, median 0.81 at 5 ms | C |
+| quench time, argon, JET [12], from 100 eV | 2 | 1.0 and 1.5 at 1 m^2/s, 0.5 to 1.5 up to 100 m^2/s | C |
+| runaway current, JET, without losses | 2 | 1.1 and more than 6 | D |
+| runaway current, ASDEX Upgrade, hot tail | 4 | 0 to 2.7 for thermal quenches of 30 to 200 us | D |
 | onset field in the flat top over $E_c$, TEXTOR, FTU, DIII-D [13] | 7 | measured/MILCA median 11.1, 7.2 to 11.6 | contradicts (3) |
 
-Runaway current of ASDEX Upgrade [kA] with the hot tail, for the time $\tau_{TQ}$ of the thermal quench, which is not measured, no losses:
+Runaway current of ASDEX Upgrade [kA], wall time 5 ms, for the time $\tau_{TQ}$ of the thermal quench, which is not measured, no losses:
 
-| Discharge | 30 us | 60 us | 100 us | 200 us | measured |
-|---|---|---|---|---|---|
-| 33108 | 327 | 91 | 2 | 0 | 240 |
-| 34183 | 462 | 296 | 189 | 246 | 240 |
-| 35649 | 443 | 253 | 96 | 127 | 210 |
-| 35650 | 412 | 182 | 100 | 169 | 220 |
+| Discharge | no hot tail | 30 us | 60 us | 100 us | 200 us | measured |
+|---|---|---|---|---|---|---|
+| 33108 | 0 | 464 | 256 | 71 | 1 | 240 |
+| 34183 | 11 | 577 | 449 | 392 | 442 | 240 |
+| 35649 | 1 | 560 | 413 | 289 | 337 | 210 |
+| 35650 | 1 | 537 | 352 | 309 | 374 | 220 |
 
-- One time of 60 us gives 0.4 to 1.2 of the measured currents. Without the hot tail and the Dreicer rate the model has none.
+- With the flux behind the wall the model gives 1.1 to 2 times the measured current at 60 us, 0.3 to 1.6 at 100 us. Losses of up to half of the runaway electrons would remove the excess.
+- The Dreicer mechanism with bound electrons gives at most 11 kA without a hot tail, where the rate of complete screening gave up to 118 kA.
 - The increase from 100 to 200 us is the Dreicer mechanism during the longer cooling at constant current.
 - Insulander Bjoerk et al. [11] need losses, since their thermal quenches convert more current. The quench time and the losses cannot be separated by the current alone.
 - Argon density of ASDEX Upgrade: 20 % of the injected atoms, the assumption of [11].
 - The avalanche has 1.8 e-folds in ASDEX Upgrade. The start value of $j_r$ decides these discharges, and it comes from the hot tail, and they do not test (7).
-- JET 81928 has below 70 kA of runaway electrons, the model with the Dreicer rate gives 1.6 MA.
+
+JET from 100 eV, the temperature to which stochastic field lines cool a plasma before radiation takes over [11]. Runaway current without losses and with (7a) of the same field:
+
+| Discharge | $\chi_\perp$ [m^2/s] | $\delta B/B$ | Quench time [ms] | Runaway current [kA], confined | with losses |
+|---|---|---|---|---|---|
+| 79423, measured | | | 31 | 600 | |
+| | 1 | 0 | 45 | 683 | |
+| | 10 | 0 | 44 | 630 | |
+| | 100 | 0 | 26 | 971 | |
+| | 1 | 3e-4 | 44 | 681 | 0.2 |
+| | 1 | 1e-3 | 44 | 733 | 0.1 |
+| | 1 | 3e-3 | 51 | 525 | 0.1 |
+| 81928, measured | | | 58 | below 70 | |
+| | 1 | 0 | 59 | 445 | |
+| | 100 | 0 | 29 | 893 | |
+
+- Radiation at 100 eV is below the ohmic heating, and heat conduction decides the quench. 79423 agrees within a factor of 1.5 in time and 1.6 in current for any $\chi_\perp$ from 1 to 100 m^2/s.
+- A stochastic field of 3e-4 during the whole quench removes all runaway electrons. The 0.6 MA of 79423 require that the surfaces heal, so that $\chi_{st}$ is limited to the thermal quench.
+- 81928 has the measured quench time at 1 m^2/s and 445 kA instead of less than 70 kA. Losses are missing, as in ASDEX Upgrade.
+- From 5 eV the field starts above 0.05 Dreicer fields, where the model does not hold. It then gives 2.8 ms and 1.5 MA. The program warns.
+- 1.5 times the argon quenches within 11 ms, below the balance the plasma reheats. The argon density is known to about this factor.
+
 - The Dreicer mechanism alone delays the visible [onset](runaway-kinetics.md#results) to 5 to 10 $E_c$ at 0.7 to 1.5 keV.
 - Whistler waves scatter runaway electrons and explain part of the onset field [14]. (3) without waves gives the upper limit of the runaway current.
 - **Quench time of ASDEX Upgrade.** Computed over measured time from the start to $|dI/dt| < 25$ kA/ms, the rule of [11], wall at 0.55 m [22]:
 
 | Time constant of the wall | 33108 | 34183 | 35649 | 35650 |
 |---|---|---|---|---|
-| ideal | 0.62 | 0.68 | 0.55 | 0.61 |
-| 10 ms | 0.74 | 0.71 | 0.62 | 0.67 |
-| 3 ms | 1.39 | 1.21 | 0.99 | 1.10 |
+| ideal | 0.61 | 0.68 | 0.55 | 0.61 |
+| 10 ms | 0.71 | 0.71 | 0.61 | 0.67 |
+| 5 ms | 0.91 | 0.86 | 0.68 | 0.75 |
+| 3 ms | 1.55 | 1.21 | 0.99 | 1.10 |
 
   The wall has a few milliseconds [22], as long as the quench, so that the poloidal flux outside of it takes part. An ideal wall was the main error of the model. The rule of the
   measurement gives 1.4 to 1.6 times the time from 80 to 20 % over 0.6. Half the argon raises the time by 1.2, twice the argon lowers it by 1.3, and 30 % in $L_Z$ change it by 10 %.
-- The ITER case below has 0.55 ms per m^2 of cross-section, the lower edge of the tokamak database [15] is 1.67 ms/m^2.
+- The ITER case below has 0.6 ms per m^2 of cross-section, the lower edge of the tokamak database [15] is 1.67 ms/m^2.
 - No published stellarator quench with runaway electrons was found.
 
 ## Results
@@ -199,10 +222,11 @@ ITER, 1e20 m^-3 each of hydrogen (half tritium) and neon, 5.3 T, Compton photons
 | runaway current [MA] | 8.8 | 0.004 | 0.3 | 0.8 |
 | loop voltage [kV] | 4.8 | 0.2 | 0.6 | 0.6 |
 
-The errors of the laws are 30 % in $L_Z$, 10 % in $\sigma$, 20 % in $\Gamma$, 10 % in $E_\mathrm{eff}$ and 40 % in the Dreicer rate. The computed quench times of ASDEX Upgrade are 0.6 to 1.4
+The errors of the laws are 30 % in $L_Z$, 10 % in $\sigma$, 20 % in $\Gamma$, 10 % in $E_\mathrm{eff}$ and 40 % in the Dreicer rate. The computed quench times of ASDEX Upgrade are 0.6 to 1.6
 of the measured ones, which the program prints with its result.
 
-With the hot tail of a thermal quench from 20 keV within 1 ms the runaway current is 9.4 MA, as tritium and Compton scattering already saturate the avalanche.
+Heat loss with $\chi_\perp$ up to 10 m^2/s or $\delta B/B$ up to 0.01 changes both by less than 0.1 %, since the radiation at 5 eV is far larger, and the Dreicer mechanism adds nothing.
+With the hot tail of a thermal quench from 20 keV within 1 ms the runaway current is 9.5 MA, as tritium and Compton scattering already saturate the avalanche.
 
 **Stellarators.** The gain follows from the poloidal flux of the net current, not from the external transform. In precise quasi-axisymmetry with $R = 10$ m and
 aspect ratio 6.5, complete screening gives 1.40 e-folds per MA, a circular tokamak of equal cross-section 2.54. The shaped cross-section raises $S_{11}$ and
@@ -212,7 +236,7 @@ lowers the flux per current, as $2/(\kappa + 1/\kappa)$ does in (10).
 |---|---|---|---|---|---|
 | e-folds, stellarator | 0.07 | 1.4 | 2.8 | 7.0 | 14 |
 
-- At 5 MA and 1e19 m^-3 of neon ([input](../examples/disruption/stellarator.nml)) 135 A of runaway electrons remain, 125 kA in the circular tokamak.
+- At 5 MA and 1e19 m^-3 of neon ([input](../examples/disruption/stellarator.nml)) 148 A of runaway electrons remain, 139 kA in the circular tokamak.
 - Ekmark et al. [16] obtain 140 A in a quasi-axisymmetric stellarator at 10 MA and 520 kA in a tokamak of equal volume with DREAM. MILCA at 10 MA and 1 eV:
   3.6 kA and 1.4 MA. The configurations are not the same. With a fast thermal quench they find conversion of most of the current above 1 MA by the hot tail.
 - The model holds for stellarators with net current and nested surfaces, such as quasi-axisymmetric ones with bootstrap current. Without net current, as in
@@ -222,9 +246,10 @@ lowers the flux per current, as $2/(\kappa + 1/\kappa)$ does in (10).
 
 | Net current [MA] | $\tau_{TQ}$ [ms] | Runaway current, tritium and Compton only | with hot tail |
 |---|---|---|---|
-| 2 | 1 | | 0.14 kA, 24 kA for 0.67 ms |
-| 5 | 1 | 0.14 kA | 270 kA |
+| 2 | 1 | | 0.15 kA, 27 kA for 0.67 ms |
+| 5 | 1 | 0.15 kA | 280 kA |
 
+Runaway current against quench time for ITER and this stellarator, with bands: [table](https://github.com/itpplasma/plasma-prediction/blob/main/results/runaways/quench.csv).
 Runaway electrons therefore matter in quasi-axisymmetric reactors with some MA of bootstrap current and thermal quenches of about 1 ms. Ekmark et al. [16] set the limits at 5 MA,
 20 eV after the quench and 2.8 ms, of which two are needed.
 

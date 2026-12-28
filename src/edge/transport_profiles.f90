@@ -273,6 +273,8 @@ contains
             end do
         end do
         r%tri = 1; r%first = 1; r%bend = 1; r%bmean = 1
+        allocate (r%b(3, n), source=0.0_dp)
+        r%b(2, :) = 1
     end subroutine radial_mesh
 
     !> Power on the triangles of the wall [W] over one field period from the power that the
