@@ -81,7 +81,7 @@ $$\mathbf y(\mathbf g_k)=\mathbf N_k(\mathbf g_1,\dots,\mathbf g_K),\qquad
 
 - $\mathbf N$ is the integral of (P2) minus the collisional fluxes, from the profile solver with prescribed gradients in 3 ms.
 - Newton steps solve (P13) at all faces together. $\partial\mathbf N/\partial\mathbf g$ contains the exchange between electrons and ions and the $\alpha$ power, $\partial\mathbf y/\partial\mathbf g$
-  comes from finite steps along followed modes. A gradient changes by at most a quarter, or 0.25, per step. A step has to reduce the difference and is halved otherwise.
+  and $\partial\mathbf y/\partial\ln(T_e,T_i,n)$ come from finite steps along followed modes. A gradient changes by at most a quarter, or 0.25, per step. A step has to reduce the difference and is halved otherwise.
 - A new search for modes takes about 200 processor seconds and following them from the last gradients 4, so the gradient of a stable surface rises until modes appear.
 - Where a mode appears, $\mathbf y$ can jump across the demand. The state then stays at this gradient, enclosed by the last refused step.
 - A search for further modes checks the last state.
@@ -216,8 +216,8 @@ No coefficient was fitted to the data below.
 | 19 points, $\rho=0.33$, low rotation | | 1.40 | 1.14 to 1.76 |
 | 11 points, $\rho=0.33$, high rotation | | 0.73 | 0.62 to 0.84 |
 | 3 plasmas of W7-X [7], (P4), (P5) | $T_e(0)$, $T_i(0)$ | 0.48, 0.56 | 0.45 to 0.62, 0.55 to 0.64 |
-| the same, (P10), (P12) | | 1.28, 0.84 | 1.09 to 1.39, 0.79 to 0.88 |
-| the same, (P10), (P12) | $T_e$, $T_i$ at $\rho=0.6$ | 0.95, 0.86 | 0.81 to 1.04, 0.76 to 1.06 |
+| the same, (P10), (P12) | | 1.14, 0.81 | 1.04 to 1.27, 0.75 to 0.81 |
+| the same, (P10), (P12) | $T_e$, $T_i$ at $\rho=0.6$ | 0.94, 0.86 | 0.80 to 1.02, 0.75 to 1.02 |
 
 - The edge value at $\rho=0.8$ ties the profile to the measurement, so the ratio of the temperatures understates the error of the gradient.
 - $T_i$ of the hot-ion plasma JET 40542 is a factor 3 too low. In the TFTR supershot it is a factor 2 too high, because $\kappa_i$ grows with $T_i/T_e$.
@@ -246,16 +246,17 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 
 | W7-X, keV | $T_e$: (P4) | (P7) | (P10) | measured [7] | $T_i$: (P4) | (P7) | (P10) | measured |
 |---|---|---|---|---|---|---|---|---|
-| helium, 1.2 MW | 0.80 | 1.03 | 1.7 ± 0.5 | 1.3 | 0.67 | 0.80 | 1.05 ± 0.19 | 1.2 |
-| helium, 3.9 MW | 1.34 | 3.23 | 4.2 ± 1.4 | 3.0 | 0.93 | 1.31 | 1.34 ± 0.24 | 1.7 |
-| hydrogen, 3.9 MW | 1.57 | 3.53 | 3.6 ± 1.0 | 3.3 | 1.02 | 1.37 | 1.34 ± 0.26 | 1.6 |
+| helium, 1.2 MW | 0.80 | 1.03 | 1.5 ± 0.4 | 1.3 | 0.67 | 0.80 | 0.97 ± 0.18 | 1.2 |
+| helium, 3.9 MW | 1.34 | 3.23 | 3.8 ± 1.3 | 3.0 | 0.93 | 1.31 | 1.27 ± 0.23 | 1.7 |
+| hydrogen, 3.9 MW | 1.57 | 3.53 | 3.4 ± 1.0 | 3.3 | 1.02 | 1.37 | 1.29 ± 0.25 | 1.6 |
 
 - (P7) was chosen in [7] to describe these plasmas, so its agreement is no independent test. (P10) and (P12) contain no measurement.
-- Without the electron-scale flux (P12) $T_e(0)$ rises to 5.3 and 5.8 keV at 3.9 MW.
-- Stored energy at 3.9 MW: 0.49 MJ in helium and 0.52 MJ in hydrogen with (P10), 0.52 ± 0.04 MJ measured.
-- Density and absorbed power are the profiles in Figs. 3 and 7 of [7]. They matter: a flat density of $7.5\cdot10^{19}$ m$^{-3}$ raises the energy to 0.74 and 0.85 MJ, and
-  heating within a Gaussian of width 0.15 raises $T_e(0)$ to 2.0 keV at 1.2 MW and 4.0 to 4.8 keV at 3.9 MW.
-- (P10) with (P12) gives a $T_e(0)$ too high by 9 to 39 % and a $T_i(0)$ too low by 12 to 21 % in all three plasmas.
+- (P10) and (P12) take the lines of the standard configuration without pressure. The equilibrium of another plasma with $\beta=4.5$ %, whose drift by the
+  gradient of $B$ almost vanishes, gives $T_e(0)$ higher by 0.2 to 0.4 keV.
+- Stored energy at 3.9 MW: 0.49 MJ in helium and 0.53 MJ in hydrogen with (P10), 0.52 ± 0.04 MJ measured.
+- Density and absorbed power are the profiles in Figs. 3 and 7 of [7]. They matter: a flat density of $7.5\cdot10^{19}$ m$^{-3}$ lowers $T_e(0)$ at 3.9 MW to 2.1 and
+  1.9 keV and the energy to 0.41 and 0.48 MJ, and heating within a Gaussian of width 0.15 raises $T_e(0)$ to 1.8 keV at 1.2 MW and 4.4 and 3.8 keV at 3.9 MW.
+- (P10) with (P12) gives a $T_e(0)$ too high by 4 to 27 % and a $T_i(0)$ too low by 19 to 25 % in all three plasmas.
 
 **ITER from the edge barrier inwards.** (P13) with calculated density, 50 MW of external heating, the pressure of electrons and ions at $\rho=0.9$ from the
 [edge barrier](edge-barrier.md):

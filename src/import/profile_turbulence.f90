@@ -183,7 +183,7 @@ contains
         factor = 0
         do j = 1, count(k_binormal < 1)
             if (line%tracks%carrier(j) > 0) &
-                factor = max(factor, aimag(line%tracks%omega(line%tracks%carrier(j), j)))
+                factor = max(factor, aimag(line%tracks%omega(1, line%tracks%carrier(j), j)))
         end do
         if (factor > 0) factor = max(0.0_dp, &
             1 - line%shearing/(sound_speed(model, state, face)*factor))
@@ -218,8 +218,9 @@ contains
         !! the axis. They fix the profiles, and with these the flux need(x) that the sources leave
         !! to the turbulence. Newton steps solve
         !!   y(x) = need(x),                                                                    (1)
-        !! y the flux of the modes on the lines, with dy/dx from finite steps along followed modes
-        !! and dneed/dx from the profiles. The last state is checked with a new search for modes.
+        !! y the flux of the modes on the lines, with dy/dx at given temperatures and densities and
+        !! dy/d ln(T_e, T_i, n) from finite steps along followed modes and dneed/dx from the
+        !! profiles. The last state is checked with a new search for modes.
         !! Newly found modes can move it by more than the tolerance, which ends after some searches.
         !! change: sum of the largest changes of ln T and ln n since the last search
         type(turbulent_line_t), intent(inout) :: lines(:)
@@ -240,7 +241,8 @@ contains
             most = 0.25_dp !! change of a gradient in one step over the larger of itself and 1
         type(profile_state_t) :: next
         real(dp), dimension(3, size(face)) :: x, y, need, new, fresh, dx
-        real(dp) :: slope(3, 3, size(face)), rho(size(face)), was(size(face)), is(size(face)), h
+        real(dp), dimension(3, 3, size(face)) :: slope, level !! dy/dx, dy/d ln(T_e, T_i, n)
+        real(dp) :: rho(size(face)), was(size(face)), is(size(face)), h
         logical :: silent(2, size(face)) !! heat of the electrons and the ions
         logical :: searched, whole, lost(size(face)), balanced(size(face))
         real(dp), dimension(3, size(face)) :: missed, beyond !! demand less flux, now and refused
@@ -251,7 +253,7 @@ contains
         rho = (face - 0.5_dp)*h
         change = huge(1.0_dp); steps = 0; count = 0; found = 0
         first = merge(1, 2, input%solve_density) !! a given density keeps its gradient
-        slope = 0; searched = .true.
+        slope = 0; level = 0; searched = .true.
         ! The law of a former solution or, without one, the closed laws give the first gradients
         call profile_solve(g, model, input, centre, state)
         status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, state%status == 0)
@@ -270,7 +272,7 @@ contains
         call all_modes(state, x, y, status)
         if (status /= 0) return
         do steps = 1, iterations
-            call probe_modes(slope, status)
+            call probe_modes(slope, level, status)
             if (status /= 0) return
             silent = needed(need) .and. y(:2, :) < faint*need(:2, :)
             call newton_step(dx, whole, status)
@@ -429,7 +431,7 @@ contains
             real(dp), allocatable :: jacobian(:, :), normal(:, :), r(:), d(:), limit(:)
             logical, allocatable :: fixed(:), beyond(:)
             integer, allocatable :: pivot(:)
-            real(dp) :: weight
+            real(dp) :: weight, change_u(3)
             integer :: m, i, k, l, column, info
             m = 4 - first
             allocate (jacobian(m*size(face), m*size(face)), r(m*size(face)), pivot(m*size(face)))
@@ -448,6 +450,12 @@ contains
                     associate (own => jacobian(m*(k - 1) + 1:m*k, column))
                         own = own + slope(:m, 4 - i, k)
                     end associate
+                    do l = 1, size(face)
+                        change_u = (s%u(:, face(l) - 1) + s%u(:, face(l)) &
+                            - state%u(:, face(l) - 1) - state%u(:, face(l)))/2*10/probe
+                        jacobian(m*(l - 1) + 1:m*l, column) = jacobian(m*(l - 1) + 1:m*l, column) &
+                            + matmul(level(:m, :, l), change_u)
+                    end do
                 end do
             end do
             do k = 1, size(face)
@@ -487,14 +495,16 @@ contains
             dx(3:first:-1, :) = reshape(d, [m, size(face)])
         end subroutine newton_step
 
-        subroutine probe_modes(slope, status)
-            !! dy/dx at the faces, along the modes of the last call
-            real(dp), intent(out) :: slope(:, :, :)
+        subroutine probe_modes(slope, level, status)
+            !! Derivatives of y at the faces along the modes of the last call. Those by a
+            !! temperature or density scale its whole profile
+            real(dp), intent(out), dimension(:, :, :) :: slope, level
             integer, intent(out) :: status
             type(turbulent_line_t) :: kept
+            type(profile_state_t) :: other
             real(dp) :: shifted(3), there(3)
             integer :: i, k
-            slope = 0; status = 0
+            slope = 0; level = 0; status = 0
             do k = 1, size(face)
                 if (.not. any(abs(y(:, k)) > 0)) cycle
                 kept = lines(k)
@@ -504,6 +514,14 @@ contains
                     call modes(k, state, shifted, there, status)
                     if (status /= 0) return
                     slope(:, i, k) = (there - y(:, k))/probe
+                    lines(k) = kept
+                end do
+                do i = 1, 4 - first
+                    other = state
+                    other%u(i, :) = other%u(i, :) + probe
+                    call modes(k, other, x(:, k), there, status)
+                    if (status /= 0) return
+                    level(:, i, k) = (there - y(:, k))/probe
                     lines(k) = kept
                 end do
             end do

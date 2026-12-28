@@ -408,11 +408,14 @@ Against [CGYRO](https://zenodo.org/records/14505760) (43 cases, `k_y rho` = 0.03
 the unstable modes of (I1) to (I4), over `n_e T c_s (rho_s/a)^2`. `W_s` is the quasilinear flux per `<|phi|^2>`:
 
 ```
-Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/max |phi|^2.                      (I6)
+Q_s = C int d ln k_y  max_(k_x) sum_j p_j W_sj (gamma_j/k_y)^2 l_j,
+l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.                                             (I6)
 ```
 
 - `max |e phi/T| = gamma a/(c_s k_y rho_s) rho_s/a` up to a constant is the amplitude at which the E x B drift turns over an eddy in the time `1/gamma`.
   `l` is the length of the mode in poloidal turns.
+- The sum takes the three fastest modes `j` of a wave number, which share the intensity by `p_j`. An ion and an electron mode often grow alike and carry different
+  heat. With the fastest mode alone the flux jumps where they cross, by a third of the ion heat in a case near the threshold, and Newton steps for profiles do not settle.
 - `C = 26.5` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
