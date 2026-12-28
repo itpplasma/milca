@@ -148,6 +148,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | uniform plasma at rest in a varying field, change of \(n\) and \(u\) | \(2\cdot10^{-14}\) |
 | Jacobian with flow | \(6\cdot10^{-9}\) |
 | 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
+| the same field with a larger island and an absorbing wall | density of [particles](wall-loads.md#fluid-particles-through-an-island) with the same coefficients |
 
 Numerical transport across the field, \(T=1.1-r^2\) on circular surfaces with 8 steps around the torus, largest error of \(T\):
 

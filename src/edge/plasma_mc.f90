@@ -304,7 +304,7 @@ contains
         real(dp) :: f(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
             speed, before(3), phi, e(3), step, exchange, slope(2), total
         integer :: tri, status, rate_status(2), cell
-        logical :: ended, ions
+        logical :: ended, ions, fluid
         type(imp_state_t) :: st
         ions = allocated(plasma%mass)
         f = 0; df = 0; step = huge(1.0_dp)
@@ -373,13 +373,14 @@ contains
                 if (nu > 0) dt = min(dt, 1/nu)
             end if
             dt = min(control%dt_factor*dt, control%t_max - p%t)
-            if (particle%d_parallel > 0 .and. p%o%charge > 0) dt = min(dt, &
+            fluid = particle%d_parallel > 0 .and. p%o%charge > 0
+            if (fluid) dt = min(dt, &
                 (control%dt_factor*control%step_length)**2/(2*particle%d_parallel))
             if (p%o%motion == MOVE_FREE) dt = min(dt, step/max(speed, tiny(1.0_dp)))
             if (total > 0) dt = min(dt, p%depth/total)
             before = p%o%x
             call rng_uniform(g, u)
-            if (particle%d_parallel > 0 .and. p%o%charge > 0) then
+            if (fluid) then
                 call fluid_step(space, particle%d_parallel*dt, f(BG_U)*dt, g, p%o, tri, status)
                 used = dt
             else
@@ -392,10 +393,12 @@ contains
             p%t = p%t + used
             p%depth = p%depth - total*used
             if (any(rate_status /= ATOMIC_OK)) res%outside = res%outside + p%w*used
-            ! the time belongs to the middle of the step, an event to its end
+            ! the time belongs to the middle of the step, an event to its end. The
+            ! middle of a long fluid step along a curved line lies off the line.
             cell = 0
             if (present(cells)) then
-                cell = cell_of(cells, (before + p%o%x)/2)
+                if (.not. fluid) before = (before + p%o%x)/2
+                cell = cell_of(cells, before)
                 if (cell > 0) then
                     res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
                     if (control%charge_states) res%state(nint(p%o%charge), cell) = &
@@ -600,19 +603,29 @@ contains
         type(rng_t), intent(inout) :: g
         type(orbit_t), intent(inout) :: o
         integer, intent(out) :: tri, status
+        real(dp), parameter :: bend = 0.1_dp ! largest turn of a piece [rad]
         real(dp) :: k(3, 4), x(3), s, n, fr, a(3)
+        integer :: i, pieces
         call rng_normal(g, n)
         tri = 0
         call tensor_divergence(space, o%x, k(:, 1), a, status)
         if (status /= FIELD_OK) return
         s = way + dh*dot_product(a, k(:, 1)) + sqrt(2*dh)*n
-        call along(o%x + s/2*k(:, 1), k(:, 2))
-        call along(o%x + s/2*k(:, 2), k(:, 3))
-        call along(o%x + s*k(:, 3), k(:, 4))
-        x = o%x + s/6*(k(:, 1) + 2*k(:, 2) + 2*k(:, 3) + k(:, 4))
-        call mesh_segment_hit(space%mesh, o%x, x, fr, tri)
-        if (tri > 0) x = o%x + fr*(x - o%x)
-        o%x = x
+        ! a is the curvature of the line. The chord of a long piece would cut
+        ! through a wall that the line does not touch.
+        pieces = ceiling(max(abs(s)*norm2(a)/bend, 1.0_dp))
+        s = s/pieces
+        do i = 1, pieces
+            if (i > 1) call along(o%x, k(:, 1))
+            call along(o%x + s/2*k(:, 1), k(:, 2))
+            call along(o%x + s/2*k(:, 2), k(:, 3))
+            call along(o%x + s*k(:, 3), k(:, 4))
+            x = o%x + s/6*(k(:, 1) + 2*k(:, 2) + 2*k(:, 3) + k(:, 4))
+            call mesh_segment_hit(space%mesh, o%x, x, fr, tri)
+            if (tri > 0) x = o%x + fr*(x - o%x)
+            o%x = x
+            if (tri > 0) return
+        end do
     contains
         ! beyond the wall the field may end
         subroutine along(y, d)

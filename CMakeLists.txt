@@ -600,7 +600,7 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/edge/heat_3d.f90 src/edge/flow_3d.f90 src/edge/transport_profiles.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum)
-foreach(check conservation derivative two_point order pollution island radius boxes loads
+foreach(check conservation derivative two_point order pollution island walk radius boxes loads
         coupled sonic)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
