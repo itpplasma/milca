@@ -199,9 +199,9 @@ $n(0)/n(0.9)=0.77$. The closed ripple law gives 0.82. $D$ is assumed, not measur
 | TORAX, burning, 192.1 MW | 192.4 MW | median 0.998, range 0.995 to 1.003 |
 | ITER, $T=4.5$ keV assumed at $\rho=0.9$ | 412 MW, factor 1.7 | 430 MW, 35 to 2123, [chain](../examples/plasma-chain/iter-burn.nml) with IPB98(y,2) |
 | (P10) in W7-X at $\rho=0.8$, $g_T=3$, $g_n=1$, bean and triangular line | 4.3, 4.3 | 6.6, 6.3 of the codes stella and GENE [10] |
-| ITER [12], $T_i$ at $\rho=0.2$, 0.3, 0.4, 0.5, (P13), given density | 16.9, 14.8, 12.8, 10.9 keV | 17.5, 15.0, 12.9, 10.8 of global nonlinear gyrokinetics |
-| the same, $T_e$ | 24.9, 20.6, 16.4, 12.9 keV | 24.0, 20.1, 16.4, 13.0 |
-| the same with calculated density | $n_e(0)=1.7\cdot10^{20}$ m$^{-3}$ | 1.3 to $1.4\cdot10^{20}$ |
+| ITER [12], $T_i$ at $\rho=0.2$, 0.3, 0.4, 0.5, (P13), given density | 17.5, 15.2, 12.9, 11.0 keV | 17.5, 15.0, 12.9, 10.8 of global nonlinear gyrokinetics |
+| the same, $T_e$ | 24.7, 20.4, 16.3, 12.8 keV | 24.0, 20.1, 16.4, 13.0 |
+| the same with calculated density | $n_e(0)=1.34\cdot10^{20}$ m$^{-3}$ | 1.3 to $1.4\cdot10^{20}$ |
 | Stellaris, 268 MW net, (P7), $T=1$ keV assumed at $\rho=0.95$ | 370 MJ | 533 MJ of the design, which assumes ISS04 |
 
 ## Measurements
@@ -224,21 +224,26 @@ No coefficient was fitted to the data below.
 - The root mean square of the logarithm is 0.25 for $T_e$ and 0.58 for $T_i$. The published ranges of the coefficients alone give 0.15 to 0.26,
   so the program states the measured scatter next to them.
 
-**Linear modes (P13)** in the same discharges, $K=4$, model over measurement at $\rho=0.2$, 0.4, 0.6:
+**Linear modes (P13)** in the same discharges, $K=4$, model over measurement at $\rho=0.2$, 0.4, 0.6. "Rotation" adds the shear of the electric drift and the parallel
+flow of the measured toroidal rotation.
 
-| Discharge | $T_e$, closed laws | $T_e$, modes | $T_i$, closed laws | $T_i$, modes |
-|---|---|---|---|---|
-| AUG 6136, H-mode | 0.76, 0.75, 0.86 | 1.05, 1.00, 1.01 | not measured | |
-| DIII-D 82188, H-mode | 1.03, 0.93, 0.90 | 1.17, 0.99, 1.03 | 1.07, 0.98, 0.95 | 1.05, 0.88, 0.89 |
-| JET 40542, hot ions | 0.71, 0.57, 0.56 | 0.68, 0.46, 0.36 | 0.37, 0.34, 0.60 | 0.41, 0.34, 0.52 |
-| JT-60U 21810, L-mode | 1.04, 1.05, 1.07 | 2.01, 1.60, 1.31 | 1.34, 1.22, 1.09 | 1.11, 1.12, 1.10 |
-| TFTR 74897, H-mode | 0.93, 0.97, 0.98 | 1.03, 1.32, 1.36 | 0.99, 1.71, 1.40 | 0.98, 1.44, 1.30 |
-| TFTR 102257, supershot | 1.05, 1.04, 1.07 | 1.38, 1.28, 1.22 | 1.54, 1.95, 1.42 | 1.42, 1.52, 1.34 |
-| rms of the logarithm at 0.4 | 0.26 | 0.40 | 0.62 | 0.52 |
+| Discharge | $T_e$, closed laws | $T_e$, modes | $T_e$, modes, rotation | $T_i$, closed laws | $T_i$, modes | $T_i$, modes, rotation |
+|---|---|---|---|---|---|---|
+| AUG 6136, H-mode | 0.76, 0.75, 0.86 | 1.12, 1.03, 1.04 | no data | not measured | not measured | no data |
+| DIII-D 82188, H-mode | 1.03, 0.93, 0.90 | 1.19, 0.96, 0.96 | 1.28, 1.02, 0.98 | 1.07, 0.98, 0.95 | 1.08, 0.86, 0.85 | 1.16, 0.91, 0.88 |
+| DIII-D 118446, hybrid | 1.10, 1.06, 1.00 | 1.37, 1.10, 0.96 | 1.28, 1.01, 0.88 | 0.69, 0.76, 0.89 | 0.84, 0.81, 0.91 | 0.86, 0.83, 0.89 |
+| JET 40542, hot ions | 0.71, 0.57, 0.56 | 0.70, 0.46, 0.35 | 0.62, 0.49, 0.40 | 0.37, 0.34, 0.60 | 0.43, 0.35, 0.52 | 0.40, 0.34, 0.57 |
+| JT-60U 21810, L-mode | 1.04, 1.05, 1.07 | 1.96, 1.56, 1.29 | no data | 1.34, 1.22, 1.09 | 1.12, 1.11, 1.09 | no data |
+| TFTR 74897, H-mode | 0.93, 0.97, 0.98 | 0.97, 1.04, 1.13 | 1.01, 1.05, 1.14 | 0.99, 1.71, 1.40 | 0.88, 1.20, 1.06 | 0.91, 1.22, 1.07 |
+| TFTR 102257, supershot | 1.05, 1.04, 1.07 | 1.28, 1.18, 1.15 | 1.29, 1.19, 1.16 | 1.54, 1.95, 1.42 | 1.24, 1.30, 1.18 | 1.28, 1.32, 1.19 |
+| rms of the logarithm at 0.4 | 0.24 | 0.35 | 0.33 | 0.58 | 0.46 | 0.47 |
+| without JET | 0.13 | 0.21 | 0.20 | 0.41 | 0.18 | 0.19 |
 
-- The modes are no better than the closed laws for the electrons and little better for the ions, although they have no prescribed threshold.
-- $K=8$ changes the fusion power of ITER from 326 to 333 MW.
-- DIII-D 118446 has no entry: its measured density peaks inside $\rho=0.15$, where the modes demand a temperature that rises outwards.
+The last two lines take the modes without rotation where the rotation was not measured.
+
+- The modes describe the ions better than the closed laws and the electrons worse. They have no prescribed threshold.
+- JET with hot ions stays a factor of 2 to 3 too cold in all models. Its shear of the electric drift changes the temperatures by less than 12 %. Fast ions are not contained.
+- JT-60U gets the ions right within 12 % and the electrons up to a factor of 2 too hot.
 
 **Stellarators.** Transport of electron-heated W7-X plasmas is described in [7] by
 
@@ -263,12 +268,12 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 
 | Pressure, kPa | 67 | 89 | 117 | 130 |
 |---|---|---|---|---|
-| Fusion power, MW | 211 | 350 | 521 | 658 |
+| Fusion power, MW | 160 | 253 | 402 | 491 |
 
-89 kPa is the calculated barrier, with an error of a factor 1.4 against measured ones. With $P\propto p^{1.7}$ from the table and the error 0.45 of the logarithm
+89 kPa is the calculated barrier, with an error of a factor 1.4 against measured ones. With $P\propto p^{1.7}$ from the table and the error 0.4 of the logarithm
 of the power from the modes, taken as large as that of the temperatures above,
 
-$$\sigma^2=(1.7\ln1.4)^2+0.45^2=0.73^2,\qquad P(Q\ge10)=1-\Phi\Big(\frac{\ln(500/350)}{0.73}\Big)=0.31. \tag{P14}$$
+$$\sigma^2=(1.7\ln1.4)^2+0.4^2=0.70^2,\qquad P(Q\ge10)=1-\Phi\Big(\frac{\ln(500/253)}{0.70}\Big)=0.16. \tag{P14}$$
 
 ## Contradicting evidence
 
@@ -280,8 +285,8 @@ $$\sigma^2=(1.7\ln1.4)^2+0.45^2=0.73^2,\qquad P(Q\ge10)=1-\Phi\Big(\frac{\ln(500
 ## Open points
 
 - Heat pulses: no openly tabulated data were found, the electron stiffness is tested only through steady profiles.
-- Thresholds with density gradient and collisionality, rotation and electromagnetic effects.
-- (P13): sheared rotation, magnetic fluctuations, a second line in stellarators.
+- (P4): thresholds with density gradient and collisionality, rotation and electromagnetic effects.
+- (P13): fast ions, a second line in stellarators.
 - Pedestal, so that the edge value need not be given.
 - Particle flux of the drift-kinetic solver in the density equation, derivatives through its factors.
 

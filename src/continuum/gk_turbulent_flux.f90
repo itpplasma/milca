@@ -208,22 +208,32 @@ contains
         end subroutine improve
 
         subroutine contour(i, j, failed)
-            !! Modes at a wave number from a contour integral
+            !! Modes at a wave number from contour integrals over an ellipse for strong growth and,
+            !! where this is lower, one of height k_y, since slow modes of small k_y lie below or
+            !! close to the edge of the first
             integer, intent(in) :: i, j
             integer, intent(inout) :: failed
             type(gk_line_t) :: t
             complex(dp) :: w(columns), phi(n, columns)
-            integer :: count, st, q
+            real(dp) :: high(2), wide(2)
+            integer :: count, st, q, region
             if (i < first) return
             call setup(i, t)
             associate (rate => sqrt(driven(1)%temperature/driven(1)%mass), &
-                    frequency => 0.3_dp + max(2.0_dp, reach)*k_binormal(j)*driven(1)%temperature)
-                call gk_line_modes(t, driven, k_binormal(j)/ion, cmplx(0, 0.51_dp*rate, dp), &
-                    [frequency, 0.5_dp*rate], nodes, tolerance, w, phi, count, st)
+                    frequency => max(2.0_dp, reach)*k_binormal(j)*driven(1)%temperature)
+                high = [0.5_dp, k_binormal(j)]*rate
+                wide = [0.3_dp + frequency, frequency]
             end associate
-            if (st /= 0) failed = failed + 1
-            do q = 1, min(count, branches)
-                omega(q, i, j) = w(q); mode(:, q, i, j) = phi(:, q)
+            do region = 1, merge(2, 1, high(2) < high(1))
+                call gk_line_modes(t, driven, k_binormal(j)/ion, &
+                    cmplx(0, 1.02_dp*high(region), dp), [wide(region), high(region)], nodes, &
+                    tolerance, w, phi, count, st)
+                if (st /= 0) failed = failed + 1
+                do q = 1, min(count, branches)
+                    if (aimag(w(q)) <= aimag(omega(branches, i, j))) exit
+                    if (any(abs(omega(:, i, j) - w(q)) < same*abs(w(q)))) cycle
+                    call insert(w(q), phi(:, q), omega(:, i, j), mode(:, :, i, j))
+                end do
             end do
         end subroutine contour
 

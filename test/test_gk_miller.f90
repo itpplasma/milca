@@ -58,16 +58,17 @@ program test_gk_miller
         /(0.6_dp/(2*1.4_dp**2*500)) - 1)), 1.0_dp, 1e-2_dp)
     deallocate (line)
 
-    n = 75
+    ! From 3 to 7 turns the growth rate of f_D falls by 3 %, from 7 to 9 by 0.2 %
+    n = 175
     allocate (line(8, n), phi(n, 4))
     m = gk_miller_t()
     m(3)%shift = -0.125_dp
     m(4)%kappa = 1.5_dp
     do k = 1, 4
-        call gk_miller_line(m(k), 3.0_dp, n, dl, line, unit)
+        call gk_miller_line(m(k), 7.0_dp, n, dl, line, unit)
         t%dl = dl; t%bmag = line(1, :); t%wave2 = line(3, :)/line(1, :)**2
         t%curvature = line(5, :); t%gradb = line(6, :)
-        call gk_line_setup(t, 14, 6, 10, 3)
+        call gk_line_setup(t, 14, 12, 10, 7)
         if (k == 1) then
             scaled = spread(t%mass, 2, size(t%mass))*t%pitch
             call check('symmetric', 1 + maxval(abs(scaled - transpose(scaled)))/maxval(abs(scaled)), &
