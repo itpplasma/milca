@@ -216,7 +216,7 @@ contains
             if (present(eq)) then
                 call turbulent_lines(eq, nfp, unit, geometry, faces, lines, st)
             else
-                call turbulent_ellipses(self%elongation, geometry, faces, lines)
+                call turbulent_ellipses(geometry, faces, lines)
             end if
             if (st /= 0) then
                 message = 'field line of the modes'

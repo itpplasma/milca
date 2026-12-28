@@ -13,7 +13,7 @@ module milca_gk_turbulent_flux
         gk_line_flux
     implicit none
     private
-    public :: gk_tracks_t, gk_turbulent_flux
+    public :: gk_tracks_t, gk_turbulent_flux, gk_electron_scale
 
     integer, parameter, public :: binormal = 11, radial = 5
     !> k_y rho_i of the first species and k_x/k_y
@@ -21,6 +21,7 @@ module milca_gk_turbulent_flux
         0.27_dp, 0.35_dp, 0.47_dp, 0.62_dp, 0.8_dp, 1.05_dp, 1.4_dp]
     real(dp), parameter, public :: k_radial(radial) = [0.0_dp, 0.25_dp, 0.5_dp, 1.0_dp, 2.0_dp]
     real(dp), parameter, public :: saturation = 26.5_dp
+    real(dp), parameter, public :: saturation_electron = 150.0_dp !! C of gk_electron_scale
 
     !> Leading mode at every wave number, start of the next call
     type :: gk_tracks_t
@@ -28,23 +29,25 @@ module milca_gk_turbulent_flux
         integer :: carrier(binormal) = 0 !! k_x that carries the heat, 0 where all are stable
     end type gk_tracks_t
 contains
-    subroutine gk_turbulent_flux(line, dl, turns, species, flux, status, tracks, spectrum)
+    subroutine gk_turbulent_flux(line, dl, turns, species, flux, status, tracks, spectrum, &
+            constant)
         !! line and dl of field_line or gk_miller_line over the given number of poloidal turns,
         !! with the same number of points on each. flux(:, i, s): particles and heat of species s
         !! by the drives omega Z/T, f and t of gk_line_flux, so that f and t act as they do on a
         !! trace species. tracks: modes of a near state, followed instead of a new search at the k_x
         !! that carried the heat and its neighbours.
-        !! spectrum: heat of all species at every k_y per unit ln k_y
+        !! spectrum: heat of all species at every k_y per unit ln k_y. constant: C of (1)
         real(dp), intent(in) :: line(:, :), dl, turns
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(out) :: flux(:, :, :)
         integer, intent(out) :: status
         type(gk_tracks_t), intent(inout), optional :: tracks
         real(dp), intent(out), optional :: spectrum(binormal)
+        real(dp), intent(in), optional :: constant
         integer, parameter :: columns = 14, nodes = 40, passes = radial + binormal
         real(dp), parameter :: tolerance = 1e-6_dp
         real(dp) :: part(2, 3, size(species)), best(2, 3, size(species), binormal), top(binormal)
-        real(dp) :: shifted(size(line, 1), size(line, 2)), ky, heat, factor, ion, step
+        real(dp) :: shifted(size(line, 1), size(line, 2)), ky, heat, factor, ion, step, amplitude
         complex(dp) :: w(columns), phi(size(line, 2), columns)
         complex(dp) :: omega(radial, binormal), mode(size(line, 2), radial, binormal)
         type(gk_line_t) :: t
@@ -52,6 +55,8 @@ contains
         integer :: job, i, j, a, b, s, st, count, failed, carrier(binormal), centre(binormal), pass
         logical :: follow, fresh(radial, binormal)
         ion = sqrt(species(1)%temperature*species(1)%mass)/abs(species(1)%charge)
+        amplitude = saturation
+        if (present(constant)) amplitude = constant
         follow = .false.
         if (present(tracks)) then
             if (allocated(tracks%omega)) follow = any(tracks%carrier > 0)
@@ -72,7 +77,7 @@ contains
         end if
         do pass = 1, passes
             !$omp parallel do schedule(dynamic) default(none) reduction(+:failed) &
-            !$omp shared(line, dl, turns, species, ion, follow, omega, mode, best, top, &
+            !$omp shared(line, dl, turns, species, amplitude, ion, follow, omega, mode, best, top, &
             !$omp carrier, centre, near, form, fresh, pass) &
             !$omp private(part, shifted, ky, heat, factor, w, phi, t, i, j, a, b, s, st, count)
             do job = 0, radial*binormal - 1
@@ -102,8 +107,7 @@ contains
                         if (count == 1) exit
                     end do
                 else
-                    associate (rate => maxval(sqrt(species%temperature/species%mass), &
-                            mask=species%charge > 0), &
+                    associate (rate => sqrt(species(1)%temperature/species(1)%mass), &
                             frequency => 0.3_dp + 2*k_binormal(j)*species(1)%temperature)
                         call gk_line_modes(t, species, ky, cmplx(0, 0.51_dp*rate, dp), &
                             [frequency, 0.5_dp*rate], nodes, tolerance, w, phi, count, st)
@@ -113,7 +117,7 @@ contains
                 if (count == 0) cycle
                 omega(i, j) = w(1); mode(:, i, j) = phi(:, 1)
                 if (aimag(w(1)) <= 0) cycle
-                factor = saturation*(aimag(w(1))/ky)**2*turns*sum(abs(phi(:, 1))**2/t%bmag) &
+                factor = amplitude*(aimag(w(1))/ky)**2*turns*sum(abs(phi(:, 1))**2/t%bmag) &
                     /sum(1/t%bmag)/maxval(abs(phi(:, 1)))**2
                 heat = 0
                 do s = 1, size(species)
@@ -151,4 +155,31 @@ contains
             tracks%carrier = carrier
         end if
     end subroutine gk_turbulent_flux
+
+    subroutine gk_electron_scale(line, dl, turns, species, heat, status, tracks)
+        !! Heat flux of the electrons, species(2), by (1) at wave lengths of their gyroradius, where
+        !! the ions do not respond. The same equation in the units of the electrons, with C of
+        !! nonlinear runs at this scale. heat over n_e T_ref v_ref (rho_ref/a)^2
+        real(dp), intent(in) :: line(:, :), dl, turns
+        type(gk_species_t), intent(in) :: species(:)
+        real(dp), intent(out) :: heat
+        integer, intent(out) :: status
+        type(gk_tracks_t), intent(inout), optional :: tracks
+        type(gk_species_t) :: s(size(species))
+        real(dp) :: flux(2, 3, size(species))
+        integer :: j
+        associate (e => species(2))
+            do j = 1, size(species)
+                associate (one => species(merge(3 - j, j, j < 3)))
+                    s(j) = gk_species_t(one%charge, one%density, one%temperature/e%temperature, &
+                        one%mass/e%mass, one%fprim, one%tprim, boltzmann=j > 1)
+                end associate
+            end do
+            s(1)%nu = e%nu*sqrt(e%mass/e%temperature); s(1)%zeff = e%zeff
+            call gk_turbulent_flux(line, dl, turns, s, flux, status, tracks, &
+                constant=saturation_electron)
+            heat = (flux(2, 1, 1) + flux(2, 2, 1)*e%fprim + flux(2, 3, 1)*e%tprim) &
+                *e%temperature**2.5_dp*sqrt(e%mass)
+        end associate
+    end subroutine gk_electron_scale
 end module milca_gk_turbulent_flux
