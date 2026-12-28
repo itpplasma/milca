@@ -114,7 +114,7 @@ program test_spline_fourier_free_boundary
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, sf_map_centroid_axis, sf_map_free_boundary, SF_OK, SF_R, SF_Z, sf_map_energy
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
-        sf_vacuum_field, sf_vacuum_energy, sf_mgrid_field_t, sf_mgrid_field_set_currents
+        sf_vacuum_field, sf_vacuum_energy, sf_vacuum_export, sf_mgrid_field_t, sf_mgrid_field_set_currents
     use milca_mgrid_basis, only: mgrid_basis_init
     use sf_fb_test_fields, only: dipoles_t, no_field_t
     implicit none
@@ -123,6 +123,7 @@ program test_spline_fourier_free_boundary
     type(sf_map_t) :: map
     type(dipoles_t) :: dip
     type(no_field_t) :: none
+    type(sf_vacuum_t) :: never_set
     real(dp) :: bnd(4, -1:1, 0:1), raxis(0:1), zaxis(0:1), worst, ref, circ(4)
     real(dp), allocatable :: axis(:, :), th(:), ph(:), bt(:, :), be(:, :), x(:, :)
     integer :: status, i, j, nt, level
@@ -133,6 +134,9 @@ program test_spline_fourier_free_boundary
     bnd(1, 1, 1) = 0.06_dp; bnd(4, 1, 1) = -0.06_dp
     call sf_map_init(map, nfp, 1, 1, 4, 3, 0, 0, 0, status)
     call check(status == SF_OK, 'map init')
+    ! what a failed coarse start leaves
+    call sf_vacuum_export(never_set, '.', status)
+    call check(status /= SF_OK, 'export of an exterior that was never set up is refused')
     call sf_map_set_boundary(map, bnd, 1, status)
     raxis = [1.0_dp, 0.0_dp]; zaxis = 0
     call sf_map_initial(map, raxis, zaxis, status)

@@ -714,7 +714,8 @@ contains
     subroutine sf_vacuum_export(vac, dir, status)
         ! dir/sources.txt: the point sources of one period (x, y, z in m,
         ! strength in T m^2) and dir/boundary.txt: |B_t| (T) of the exterior
-        ! field on a 64 x 32 grid of Gamma over one period.
+        ! field on a 64 x 32 grid of Gamma over one period. SF_BAD_INPUT for an
+        ! exterior that was never set up (a coarse start that failed).
         type(sf_vacuum_t), intent(inout) :: vac
         character(*), intent(in) :: dir
         integer, intent(out) :: status
@@ -722,6 +723,8 @@ contains
         real(dp) :: th(nt*np), ph(nt*np), bt(3, nt*np), x(3, nt*np)
         real(dp), allocatable :: strength(:)
         integer :: u, i, j, k
+        status = SF_BAD_INPUT
+        if (.not. allocated(vac%tc)) return
         do j = 1, np
             do i = 1, nt
                 th(i + (j - 1)*nt) = 2*pi*(i - 1)/nt

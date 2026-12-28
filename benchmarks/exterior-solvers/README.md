@@ -47,7 +47,7 @@ boundary needs.
 
 Not in test E:
 
-- Virtual casing (branch `bench/manufactured-free-boundary`) gives B_p
+- Virtual casing (`../free-boundary-exact/virtual_casing.py`) gives B_p
   outside V from the total field on S, which only an interior equilibrium
   provides, so it does not solve (1) to (4).
 - The flux-surface closure (MILCA, `free_closure = 'flux_surface'`) imposes
@@ -139,24 +139,70 @@ The default alpha 0.6 misses the field by a factor 0.5 to 5 on every case.
 ## Test F: full free boundary
 
 Every code solves the same case from the same VMEC input (start boundary,
-profiles, toroidal flux, coil field on the same mgrid), and the result is the
-largest and the rms in-plane distance of its boundary from the exact one on
-32 planes per period (`fb_distance.py`).
+profiles, toroidal flux, external field). `fb_distance.py` prints the largest and
+the rms in-plane distance of its boundary from the exact one on 32 planes per
+period.
 
 | case | exact boundary | beta | I |
 |---|---|---|---|
 | `qa` | flux surface of the precise-QA coils with toroidal flux 0.02508 Wb, traced (`free-boundary-reference`) | 0 | 0 |
 | `hsx` | flux surface of the HSX coils through R = 1.50 m on phi = 0, traced | 0 | 0 |
+| `cth` | flux surface of the public CTH-like coil grid, traced (`traced-vacuum-surface`) | 0 | 0 |
 | `solovev` | Solov'ev equilibrium held by the exact external field (`free-boundary-exact`) | 1.7 % | prescribed iota |
+| `hsx-beta` | fixed-boundary equilibrium held by its virtual-casing field (`free-boundary-exact`) | 1.0 % | 0 |
+
+The decks of `qa`, `hsx` and `hsx-beta` start on the exact boundary, so they
+test whether a code stays there and not whether it finds the boundary. The
+cases `qa-far`, `hsx-far` and `hsx-beta-far` start on its modes m <= 2,
+|n| <= 2, at most 20, 8 and 9 mm away, and `cth` starts from its public deck,
+about twice as wide as the exact boundary.
 
 | code | boundary condition | vacuum field | threads |
 |---|---|---|---|
 | VMEC2000 ([hiddenSymmetries/VMEC2000](https://github.com/hiddenSymmetries/VMEC2000) 728af8b, MIT) | pressure balance | NESTOR | 1 (no OpenMP) |
 | VMEC++ 0.9.3 (PyPI) | pressure balance | NESTOR | 8 |
 | MILCA, pressure balance | pressure balance | Nyström or point sources | 8 |
-| MILCA, closure | n . B_c = 0 on S (`qa`, `hsx` only) | none | 8 |
+| MILCA, closure | n . B_c = 0 on S (`qa`, `hsx`, `cth` only) | none | 8 |
 
-Rows with different boundary conditions are not compared with each other.
+The closure holds only without pressure and current. In `hsx-beta` MILCA
+evaluates the sources of the external field and VMEC++ reads their mgrid,
+which linear interpolation gives to 5e-5 on the boundary.
+
+Largest distance from the exact boundary in mm. In parentheses the number of
+poloidal modes (`map_mpol` of MILCA, `MPOL` of VMEC++), with toroidal modes up to
+6 (`qa`), 8 (`hsx`, `hsx-beta`) and 10 (`cth`) per period. MILCA has 8 radial
+elements of degree 5, VMEC++ 101 surfaces. "Failed" is a run that stopped without
+a boundary. VMEC2000 was not rerun, and its values, on HSX with up to 401
+surfaces, are in
+[free-boundary-reference](../free-boundary-reference/README.md).
+
+| case | closure | Newton, Nyström | Newton, point sources | trust region, Nyström | VMEC++ |
+|---|---|---|---|---|---|
+| `qa` | 0.15 (8), 0.14 (10) | 0.56 (8), 0.61 (12), 0.51 (14) | failed (6 to 14) | 0.51 (8), 0.66 (12) | 1.70 (8) |
+| `hsx` | 0.35 to 0.41 (6 to 14) | 0.97 (8), 1.19 (10, 12), 1.31 (14) | 1.49 (8), 1.92 (10), failed (12) | 0.86 (8), 1.25 (12) | 7.28 (8) |
+| `hsx-beta` | - | 0.052 (8), 0.098 (10), 0.082 (12), 0.053 (14) | 0.37 (8), 0.56 (10) | 4.6 (8), 3.3 (12) | 6.88 (6), failed (8, 12) |
+| `solovev` | - | 14.8 (8), 1.08 (10), 0.89 (12), 0.40 (14) | 13.0 (8), 2.6 (10), 3.0 (12), 0.91 (14) | 8.6 (8), 0.14 (12) | not rerun |
+| `cth` | 0.021 (8), 0.0048 (12) | 5.6 (8), 2.1 (10), failed (6, 12) | failed (6 to 12) | 0.026 (8), 0.0064 (12) | 0.039 (8), 0.018 (12) |
+| `qa-far` | 7.8 (8), 4.3 (12) | 3.9 (8), 1.9 (12) | not run | 5.1 (8) | failed (8) |
+| `hsx-far` | 0.38 (8), 0.36 (12) | 4.7 (8), 3.7 (12) | not run | 0.90 (8) | failed (8) |
+| `hsx-beta-far` | - | 4.7 (8), 3.5 (12) | not run | not run | failed (6, 8) |
+
+- Every MILCA run with a distance in the table reports convergence, also those
+  that end millimetres away.
+- The errors of Newton on all three stellarator cases, and those of the closure
+  and the trust region on `qa`, depend on the start. The values from the exact
+  boundary are therefore lower than a user gets. The distance from a far start falls with m,
+  as expected if the map modes truncate the boundary in the poloidal angle taken
+  from the start. This cause is not proven.
+- The trust region starts from the vacuum flux surface that the closure finds
+  from the deck, and on `solovev`, which has none, from the deck. On `hsx-beta`
+  that surface is 6.7 mm from the exact boundary.
+- With Newton and at least 10 modes Nyström is closer than the point sources
+  wherever both ran, or converges where they fail. On `cth` at 12 modes both fail.
+- VMEC++ fails with a negative Jacobian on `hsx-beta` at m = 8 and 12, also
+  with the time step 0.2 instead of 0.7.
+- Wall times are 12 to 160 s for the closure, 27 to 940 s for Newton with
+  Nyström on `qa`, `hsx` and `hsx-beta`, and 11 to 20 s for VMEC++.
 
 ## Files
 
@@ -182,6 +228,6 @@ sbatch --array=0-2 --dependency=afterok:$B ladder.sbatch
 python plot_exterior.py data/meta.json exterior ladders/*-*.txt
 
 P=$(sbatch --parsable --export=ALL,MILCA_SHA=<commit>,PY=<python> fb_prep.sbatch)
-sbatch --array=0-69%24 --dependency=afterok:$P --export=ALL,PY=<python>,XVMEC=<xvmec> fb_run.sbatch
+sbatch --array=0-129%24 --dependency=afterok:$P --export=ALL,PY=<python>,XVMEC=<xvmec> fb_run.sbatch
 cat runs/*/done.txt
 ```

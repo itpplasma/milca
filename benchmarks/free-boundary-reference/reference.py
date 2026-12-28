@@ -12,10 +12,11 @@ Subcommands (all write or read .npz/.nc files given on the command line):
   trace   COILS NFP R0 OUT [--transits 300]
   fit     LINE NFP OUT --iota guess [--mpol 28 --ntor 14]
   flux    COILS SURFACE AXIS_R
-  inputs  SURFACE NFP PHIEDGE MPOL NTOR DIR [--mgrid FILE]
+  inputs  SURFACE NFP PHIEDGE MPOL NTOR DIR [--mgrid FILE] [--pressure P0] [--start M]
   compare SURFACE WOUT [WOUT ...]
 
-COILS is a simsopt BiotSavart JSON or a MAKEGRID coils file, fitted by
+COILS is a simsopt BiotSavart JSON, the sources.txt of
+free-boundary-exact/virtual_casing.py or a MAKEGRID coils file, fitted by
 simsopt's load_coils_from_makegrid_file at Fourier order 40. Needs numpy,
 simsopt and netCDF4; h5py for VMEC++ output.
 """
@@ -26,7 +27,28 @@ import os
 import numpy as np
 
 
+class Sources:
+    """Point sources and z-axis wire of free-boundary-exact/virtual_casing.py."""
+
+    def __init__(self, path):
+        self.wire = float(open(path).readline().split()[1])
+        self.y = np.loadtxt(path, skiprows=1)
+
+    def set_points(self, x):
+        self.x = x
+
+    def B(self):
+        x = self.x
+        b = self.wire*np.c_[-x[:, 1], x[:, 0], 0*x[:, 0]]/(x[:, 0]**2 + x[:, 1]**2)[:, None]
+        for i in range(0, len(x), 256):
+            r = x[i:i + 256, None] - self.y[None, :, :3]
+            b[i:i + 256] += np.einsum('ijk,ij->ik', r, self.y[:, 3]*np.sum(r*r, 2)**-1.5)
+        return b
+
+
 def coils(path):
+    if path.endswith('sources.txt'):
+        return Sources(path)
     if path.endswith('.json'):
         from simsopt import load
         return load(path)
@@ -162,14 +184,16 @@ def cmd_inputs(a):
     z = np.load(a.surface)
     keep = [(int(m), int(n)//a.nfp, float(r), float(zz))
             for m, n, r, zz in zip(z['xm'], z['xn'], z['rc'], z['zs'])
-            if m < a.mpol and abs(n)//a.nfp <= a.ntor]
+            if m < a.mpol and abs(n)//a.nfp <= a.ntor
+            and (a.start is None or max(m, abs(n)//a.nfp) <= a.start)]
     os.makedirs(a.dir, exist_ok=True)
     mg = os.path.basename(a.mgrid)
     lines = ['&INDATA', ' LFREEB = T', f" MGRID_FILE = '{mg}'", ' EXTCUR(1) = 1.0',
              ' NVACSKIP = 6', f' NFP = {a.nfp}', f' MPOL = {a.mpol}', f' NTOR = {a.ntor}',
              f' NZETA = {a.nzeta}', ' NS_ARRAY = 16 51 101', ' FTOL_ARRAY = 1e-11 1e-11 1e-11',
              ' NITER_ARRAY = 100000 100000 100000', ' NSTEP = 200', ' DELT = 0.7', ' TCON0 = 1.0',
-             f' PHIEDGE = {a.phiedge!r}', ' GAMMA = 0.0', ' PRES_SCALE = 0.0', ' AM = 0.0',
+             f' PHIEDGE = {a.phiedge!r}', ' GAMMA = 0.0', ' PRES_SCALE = 1.0',
+             f' AM = {a.pressure!r} {-2*a.pressure!r} {a.pressure!r}',
              ' NCURR = 1', ' CURTOR = 0.0', ' AC = 0.0', ' LASYM = F']
     lines += [f' RBC({n},{m}) = {r!r}' for m, n, r, _ in keep]
     lines += [f' ZBS({n},{m}) = {zz!r}' for m, n, _, zz in keep if m > 0 or n > 0]
@@ -178,7 +202,7 @@ def cmd_inputs(a):
     j = dict(lasym=False, nfp=a.nfp, mpol=a.mpol, ntor=a.ntor, ntheta=0, nzeta=a.nzeta,
              ns_array=[16, 51, 101], ftol_array=[1e-11]*3, niter_array=[100000]*3,
              delt=0.7, tcon0=1.0, aphi=[1.0], phiedge=a.phiedge, nstep=200,
-             pmass_type='power_series', am=[0.0], pres_scale=0.0, adiabatic_index=0.0,
+             pmass_type='power_series', am=[a.pressure, -2*a.pressure, a.pressure], pres_scale=1.0, adiabatic_index=0.0,
              spres_ped=1.0, ncurr=1, pcurr_type='power_series', ac=[0.0], curtor=0.0,
              bloat=1.0, lfreeb=True, mgrid_file=mg, extcur=[1.0], nvacskip=6,
              lforbal=False, free_boundary_method='nestor',
@@ -275,6 +299,8 @@ def main():
     q.add_argument('phiedge', type=float); q.add_argument('mpol', type=int)
     q.add_argument('ntor', type=int); q.add_argument('dir')
     q.add_argument('--mgrid', default='mgrid.nc'); q.add_argument('--nzeta', type=int, default=36)
+    q.add_argument('--pressure', type=float, default=0.0, help='p0 of p = p0 (1 - s)^2 in Pa')
+    q.add_argument('--start', type=int, help='largest m and |n| of the start boundary (default: all of SURFACE)')
     q = sp.add_parser('compare'); q.add_argument('surface'); q.add_argument('wout', nargs='+')
     a = p.parse_args()
     globals()['cmd_' + a.cmd](a)

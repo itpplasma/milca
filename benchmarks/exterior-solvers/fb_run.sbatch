@@ -3,7 +3,8 @@
 # One line "case code variant mpol" of fb_runs.txt per array task:
 #   code vmec2000 | vmecpp: variant ns101 or ns201, mpol of the VMEC input
 #   code milca: variant flux-nystrom (B.n = 0 closure, vacuum cases only),
-#   pressure-nystrom, pressure-sources (pressure balance), mpol = map_mpol
+#   pressure-nystrom, pressure-sources (pressure balance by Newton),
+#   trust-nystrom (pressure balance by the energy trust region), mpol = map_mpol
 # VMEC2000 runs serial (its build has no OpenMP), the others on 8 threads.
 # Writes runs/<case>-<code>-<variant>-m<mpol>/done.txt. From the run root:
 #   sbatch --array=0-N%M --export=ALL,PY=<python>,XVMEC=<xvmec> fb_run.sbatch
@@ -19,6 +20,9 @@ D=$R/cases/$c
 if [ $c = solovev ]; then
     truth=$D/reference.json; ln -s "$D/mgrid_solovev_exact.nc" .
     sed -e "s/MPOL = [0-9]*/MPOL = $mp/" "$D/input.solovev_exact" > input.case
+elif [ $c = cth ]; then
+    truth=$D/base/surface_s1.00.txt; ln -s "$D/mgrid.nc" .
+    sed -e "s/^MPOL = [0-9]*/MPOL = $mp/" "$D/input.case" > input.case
 else
     truth=$D/surface.npz; ln -s "$D/mgrid.nc" .
     cp "$D/m$mp/input.case" input.case 2>/dev/null || cp "$D/m12/input.case" input.case
@@ -44,14 +48,19 @@ vmecpp)
 milca)
     "$R/build/milca_import" --format vmec input.case nested.nml > import.log 2>&1
     closure=pressure; [ ${variant%%-*} = flux ] && closure=flux_surface
+    solver=newton; [ ${variant%%-*} = trust ] && solver=trust
+    # the coil field of the Solov'ev case has no flux surface to start from
+    start=flux_surface; [ $c = solovev ] && start=deck
+    # MILCA evaluates the sources of the external field, VMEC reads their mgrid
+    sources=; [ -f "$D/sources.txt" ] && sources=" external_sources = '$D/sources.txt',"
     ntor=$(awk -F= '/^ *NTOR/ {print $2+0}' input.case)
-    sed -i "s|^&nested_input|\&nested_input\n  radial_elements = 8, degree = 3, map_mpol = $mp, map_ntor = $ntor, tolerance = 1e-10, max_iterations = 400, vacuum_method = '${variant#*-}', free_closure = '$closure',|" nested.nml
+    sed -i "s|^&nested_input|\&nested_input\n  radial_elements = 8, map_mpol = $mp, map_ntor = $ntor, tolerance = 1e-10, max_iterations = 400, error_band = F, vacuum_method = '${variant#*-}', free_closure = '$closure', free_solver = '$solver', free_start = '$start',$sources|" nested.nml
     MILCA_NESTED_EXPORT=$W/out $GUARD $TIME timeout 20000 "$R/build/nested_equilibrium" --config nested.nml > run.log 2>&1; rc=$?
     out=out/surface_s1.00.txt ;;
 esac
 d=$("$PY" "$R/fb_distance.py" "$truth" "$out" 2>&1 | tail -1)
 # the closure's own surface, before the map modes truncate it
-[ -f out/flux_surface.txt ] && d="$d, closure $("$PY" "$R/fb_distance.py" "$truth" out/flux_surface.txt 2>&1 | tail -1)"
+[ -f out/flux_surface.txt ] && [ $c != cth ] && d="$d, closure $("$PY" "$R/fb_distance.py" "$truth" out/flux_surface.txt 2>&1 | tail -1)"
 # the code's own error when it left no boundary (VMEC2000 exits 0 then)
 case $d in max*) ;; *) d="$d, $(grep -E -i 'error|wrong|equal zero|bad|abort|not converge|did not|nested_equilibrium:' run.log | tail -1 | cut -c1-200)" ;; esac
 echo "$c $code $variant m$mp exit $rc wall $(tail -1 time.txt 2>/dev/null) s node $(hostname -s) # $d" > done.txt
