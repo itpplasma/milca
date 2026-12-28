@@ -279,7 +279,7 @@ contains
             ! Below 1.7 Te the thermal force would call for huge currents of electrons.
             flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
         end if
-        call flow_solve(m, model, flow, st, tolerance, verbose=.true.)
+        call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true.)
         if (st /= HEAT_OK) error stop 'edge_transport: flow'
         allocate (all(size(flow%y, 1), m%n, 3))
         call flow_response(m, model, flow, all, st)
