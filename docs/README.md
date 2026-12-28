@@ -98,7 +98,7 @@ Overview with programs, comparisons and open problems:
   [response calibration and qualification](response-qualification.md)
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md),
   [magnetic islands](island-kinetics.md)
-- [Neoclassical transport of impurities](impurity-transport.md)
+- [Transport of impurities](impurity-transport.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 - [Steady profiles of temperature and density](profile-transport.md)

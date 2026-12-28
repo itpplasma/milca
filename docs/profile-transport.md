@@ -86,6 +86,7 @@ $$\mathbf y(\mathbf g_k)=\mathbf N_k(\mathbf g_1,\dots,\mathbf g_K),\qquad
 - Where a mode appears, $\mathbf y$ can jump across the demand. The state then stays at this gradient, enclosed by the last refused step.
 - A search for further modes checks the last state.
 - With given density the modes carry the total heat flux, $\mathbf y_k$ without $-\frac52T\Gamma$, because the particle flux that holds this density is unknown.
+- The same modes carry [tungsten](impurity-transport.md#density-and-radiation).
 - $x=a\rho$ with $\pi a^2B_r$ the toroidal flux. The line starts on the outboard side at $\varphi=0$, three turns in a tokamak and two in a stellarator. Without an
   equilibrium it is that of an ellipse.
 - $Q_e$ contains the flux at the [electron scale](gyrokinetics.md#turbulent-fluxes).
@@ -186,6 +187,9 @@ $n(0)/n(0.9)=0.77$. The closed ripple law gives 0.82. $D$ is assumed, not measur
 | TORAX, burning, 192.1 MW | 192.4 MW | median 0.998, range 0.995 to 1.003 |
 | ITER, $T=4.5$ keV assumed at $\rho=0.9$ | 412 MW, factor 1.7 | 430 MW, 35 to 2123, [chain](../examples/plasma-chain/iter-burn.nml) with IPB98(y,2) |
 | (P10) in W7-X at $\rho=0.8$, $g_T=3$, $g_n=1$, bean and triangular line | 4.3, 4.3 | 6.6, 6.3 of the codes stella and GENE [10] |
+| ITER [12], $T_i$ at $\rho=0.2$, 0.3, 0.4, 0.5, (P13), given density | 16.9, 14.8, 12.8, 10.9 keV | 17.5, 15.0, 12.9, 10.8 of global nonlinear gyrokinetics |
+| the same, $T_e$ | 24.9, 20.6, 16.4, 12.9 keV | 24.0, 20.1, 16.4, 13.0 |
+| the same with calculated density | $n_e(0)=1.7\cdot10^{20}$ m$^{-3}$ | 1.3 to $1.4\cdot10^{20}$ |
 | Stellaris, 268 MW net, (P7), $T=1$ keV assumed at $\rho=0.95$ | 370 MJ | 533 MJ of the design, which assumes ISS04 |
 
 ## Measurements
@@ -208,6 +212,22 @@ No coefficient was fitted to the data below.
 - The root mean square of the logarithm is 0.25 for $T_e$ and 0.58 for $T_i$. The published ranges of the coefficients alone give 0.15 to 0.26,
   so the program states the measured scatter next to them.
 
+**Linear modes (P13)** in the same discharges, $K=4$, model over measurement at $\rho=0.2$, 0.4, 0.6:
+
+| Discharge | $T_e$, closed laws | $T_e$, modes | $T_i$, closed laws | $T_i$, modes |
+|---|---|---|---|---|
+| AUG 6136, H-mode | 0.76, 0.75, 0.86 | 1.05, 1.00, 1.01 | not measured | |
+| DIII-D 82188, H-mode | 1.03, 0.93, 0.90 | 1.17, 0.99, 1.03 | 1.07, 0.98, 0.95 | 1.05, 0.88, 0.89 |
+| JET 40542, hot ions | 0.71, 0.57, 0.56 | 0.68, 0.46, 0.36 | 0.37, 0.34, 0.60 | 0.41, 0.34, 0.52 |
+| JT-60U 21810, L-mode | 1.04, 1.05, 1.07 | 2.01, 1.60, 1.31 | 1.34, 1.22, 1.09 | 1.11, 1.12, 1.10 |
+| TFTR 74897, H-mode | 0.93, 0.97, 0.98 | 1.03, 1.32, 1.36 | 0.99, 1.71, 1.40 | 0.98, 1.44, 1.30 |
+| TFTR 102257, supershot | 1.05, 1.04, 1.07 | 1.38, 1.28, 1.22 | 1.54, 1.95, 1.42 | 1.42, 1.52, 1.34 |
+| rms of the logarithm at 0.4 | 0.26 | 0.40 | 0.62 | 0.52 |
+
+- The modes are no better than the closed laws for the electrons and little better for the ions, although they have no prescribed threshold.
+- $K=8$ changes the fusion power of ITER from 326 to 333 MW.
+- DIII-D 118446 has no entry: its measured density peaks inside $\rho=0.15$, where the modes demand a temperature that rises outwards.
+
 **Stellarators.** Transport of electron-heated W7-X plasmas is described in [7] by
 
 $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \tag{P7}$$
@@ -224,6 +244,18 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 - Density and absorbed power are the profiles in Figs. 3 and 7 of [7]. They matter: a flat density of $7.5\cdot10^{19}$ m$^{-3}$ raises the energy to 0.74 and 0.85 MJ, and
   heating within a Gaussian of width 0.15 raises $T_e(0)$ to 2.0 keV at 1.2 MW and 4.0 to 4.8 keV at 3.9 MW.
 - (P10) with (P12) gives a $T_e(0)$ too high by 9 to 39 % and a $T_i(0)$ too low by 12 to 21 % in all three plasmas.
+
+**ITER from the edge barrier inwards.** (P13) with calculated density, 50 MW of external heating, the pressure of electrons and ions at $\rho=0.9$ from the
+[edge barrier](edge-barrier.md):
+
+| Pressure, kPa | 67 | 89 | 117 | 130 |
+|---|---|---|---|---|
+| Fusion power, MW | 211 | 350 | 521 | 658 |
+
+89 kPa is the calculated barrier, with an error of a factor 1.4 against measured ones. With $P\propto p^{1.7}$ from the table and the error 0.45 of the logarithm
+of the power from the modes, taken as large as that of the temperatures above,
+
+$$\sigma^2=(1.7\ln1.4)^2+0.45^2=0.73^2,\qquad P(Q\ge10)=1-\Phi\Big(\frac{\ln(500/350)}{0.73}\Big)=0.31. \tag{P14}$$
 
 ## Contradicting evidence
 
@@ -253,3 +285,4 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 9. Farcaş et al., arXiv:2511.04567, Eqs. (1) and (B1)
 10. González-Jerez et al., arXiv:2107.06060, test 5, converted to $v_{th}=\sqrt{T/m}$
 11. Mandell et al., arXiv:2209.06731, Table 1
+12. GENE-Tango with electromagnetic fluctuations, arXiv:2511.03336, Fig. 7, read by [script](../benchmarks/profile-transport/iter_gene.py)

@@ -15,6 +15,7 @@ module milca_profile_turbulence
     implicit none
     private
     public :: profile_solve_turbulent, turbulent_line_t, turbulent_lines, turbulent_ellipses
+    public :: turbulent_species
     integer, parameter, public :: TURBULENCE_OK = 0, TURBULENCE_NO_STATE = 1, &
         TURBULENCE_FAILED = 2, TURBULENCE_NOT_SETTLED = 3
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp, &
@@ -141,18 +142,18 @@ contains
         logical :: searched, whole, lost(size(face)), balanced(size(face))
         real(dp), dimension(3, size(face)) :: missed, beyond !! demand less flux, now and refused
         type(turbulent_line_t) :: kept(size(face))
-        real(dp) :: found
+        real(dp) :: found, full
         integer :: k, j, trial, first, count
         h = g%edge/g%n
         rho = (face - 0.5_dp)*h
         change = huge(1.0_dp); steps = 0; count = 0; found = 0
         first = merge(1, 2, input%solve_density) !! a given density keeps its gradient
         slope = 0; searched = .true.
-        if (allocated(input%turbulence)) deallocate (input%turbulence)
-        ! The closed laws give the first gradients
+        ! The law of a former solution or, without one, the closed laws give the first gradients
         call profile_solve(g, model, input, centre, state)
         status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, state%status == 0)
         if (status /= 0) return
+        if (allocated(input%turbulence)) deallocate (input%turbulence)
         allocate (input%turbulence)
         allocate (input%turbulence%value(3, g%n), input%turbulence%slope(3, 3, g%n), &
             input%turbulence%at(3, g%n))
@@ -182,11 +183,11 @@ contains
                 if (status /= 0) return
                 is = defects(fresh, need)
                 ! Modes that carried a needed flux and are gone leave no slope to follow
-                lost = any(needed(need) .and. fresh(:2, :) < faint*need(:2, :) .and. .not. silent, 1)
+                lost = any(needed(need) .and. fresh(:2, :) < faint*need(:2, :) &
+                    .and. .not. silent, 1)
                 if (trial == halvings) exit
                 ! Modes appear at a threshold with more than the demand, from where steps return
                 if (.not. any(lost) .and. (norm2(is) <= norm2(was) .or. any(silent))) exit
-                whole = .false.
                 beyond = need - fresh
                 do k = 1, size(face)
                     if (lost(k) .or. (is(k) > was(k) .and. .not. any(silent(:, k)))) &
@@ -195,7 +196,9 @@ contains
                 lines = kept
             end do
             change = maxval(abs(next%u - state%u))
-            found = found + change
+            ! A halved step understates the distance to the solution
+            full = change*2.0_dp**trial
+            found = found + merge(full, change, whole .and. full <= tolerance)
             x = new; y = fresh; state = next
             ! Where a mode appears or goes, the flux jumps. If it jumps across the demand, the state
             ! stays at that gradient
@@ -204,7 +207,8 @@ contains
                 j = maxloc(abs(missed(:4 - first, k)), 1)
                 balanced(k) = is(k) <= faint .or. missed(j, k)*beyond(j, k) < 0
             end do
-            if (change <= tolerance .and. (whole .or. trial >= halvings .and. all(balanced))) then
+            if (whole .and. full <= tolerance .or. &
+                change <= tolerance .and. trial >= halvings .and. all(balanced)) then
                 if (searched .or. count == searches) exit
                 count = count + 1; found = 0
                 do k = 1, size(face)
@@ -423,24 +427,9 @@ contains
             integer, intent(out) :: status
             type(gk_species_t) :: s(3)
             real(dp), allocatable :: flux(:, :, :)
-            real(dp) :: t(3), main, ions, pair, logarithm, unused, electrons, &
-                all(2, 3)
+            real(dp) :: electrons, all(2, 3)
             integer :: a, count
-            t = (exp(state%u(:, face(k) - 1)) + exp(state%u(:, face(k))))/2
-            call composition(model, main, ions, pair)
-            call coulomb_electron(t(3), t(1), logarithm, 0.0_dp, 0.0_dp, unused)
-            s(1) = gk_species_t(model%charge, main, t(2)/t(1), 1.0_dp, x(1), x(2))
-            s(2) = gk_species_t(-1.0_dp, 1.0_dp, 1.0_dp, electron/(model%mass*atomic), x(1), x(3))
-            ! 4 pi n e^4 lnL/((4 pi eps0)^2 (2 T_e)^1.5 m_e^0.5) a/c_s
-            s(2)%nu = t(3)*elementary**2.5_dp*logarithm/(4*pi*eps0**2*(2*t(1))**1.5_dp &
-                *sqrt(electron))*lines(k)%minor/sqrt(elementary*t(1)/(model%mass*atomic))
-            s(2)%zeff = max(model%zeff, model%charge)
-            count = 2
-            if (ions > main) then
-                count = 3
-                s(3) = gk_species_t(model%impurity_charge, ions - main, t(2)/t(1), &
-                    2*model%impurity_charge/model%mass, x(1), x(2))
-            end if
+            call turbulent_species(lines(k)%minor, model, input, state, face(k), x, s, count)
             allocate (flux(2, 3, count))
             y = 0; status = 0
             if (.not. is_calm(k, 1, x)) then
@@ -481,4 +470,35 @@ contains
             lines(k)%calm(:, scale) = merge(huge(1.0_dp), x, any(tracks%carrier > 0))
         end subroutine remember
     end subroutine profile_solve_turbulent
+
+    pure subroutine turbulent_species(minor, model, input, state, face, x, s, count)
+        !! Main ions, electrons and the impurity of model, if present, at a face for the gradients
+        !! x = -d ln(n, T_i, T_e)/d rho. An impurity of input counts in dilution and collisions.
+        !! minor as in turbulent_line_t
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        type(profile_state_t), intent(in) :: state
+        integer, intent(in) :: face
+        real(dp), intent(in) :: minor, x(3)
+        type(gk_species_t), intent(out) :: s(3)
+        integer, intent(out) :: count
+        real(dp) :: t(3), main, ions, pair, zeff, light, logarithm, unused
+        t = (exp(state%u(:, face - 1)) + exp(state%u(:, face)))/2
+        call composition(model, main, ions, pair)
+        light = ions - main
+        call composition(model, main, ions, pair, zeff, input, [face - 1, face])
+        call coulomb_electron(t(3), t(1), logarithm, 0.0_dp, 0.0_dp, unused)
+        s(1) = gk_species_t(model%charge, main, t(2)/t(1), 1.0_dp, x(1), x(2))
+        s(2) = gk_species_t(-1.0_dp, 1.0_dp, 1.0_dp, electron/(model%mass*atomic), x(1), x(3))
+        ! 4 pi n e^4 lnL/((4 pi eps0)^2 (2 T_e)^1.5 m_e^0.5) a/c_s
+        s(2)%nu = t(3)*elementary**2.5_dp*logarithm/(4*pi*eps0**2*(2*t(1))**1.5_dp &
+            *sqrt(electron))*minor/sqrt(elementary*t(1)/(model%mass*atomic))
+        s(2)%zeff = zeff
+        count = 2
+        if (light > 0) then
+            count = 3
+            s(3) = gk_species_t(model%impurity_charge, light, t(2)/t(1), &
+                2*model%impurity_charge/model%mass, x(1), x(2))
+        end if
+    end subroutine turbulent_species
 end module milca_profile_turbulence

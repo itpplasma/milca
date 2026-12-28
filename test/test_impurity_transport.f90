@@ -5,14 +5,20 @@
 !!                with the classical flux;
 !!   convection   given D and V against exp(integral of V/D) and signs of the flow;
 !!   confinement  cylinder: a^2/(j_01^2 D) without convection, a^2/(4 D) with V = -2 D r/a^2, where
-!!                the slowest decay is the Laguerre polynomial L_1.
+!!                the slowest decay is the Laguerre polynomial L_1;
+!!   turbulence   a trace of the main ions flows like the electrons in the profile solver.
 program test_impurity_transport
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_dk_moment, only: moment_collisions_t
     use milca_impurity_transport, only: impurity_surface_t, impurity_surface, impurity_circle, &
         impurity_pair, &
         impurity_coefficients, impurity_flow_t, impurity_flow, impurity_density, &
-        impurity_confinement, IMPURITY_OK
+        impurity_confinement, impurity_turbulence, IMPURITY_OK
+    use milca_gk_line, only: gk_species_t
+    use milca_gk_turbulent_flux, only: gk_turbulent_flux
+    use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
+        profile_fluxes, terms
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_ellipses, turbulent_species
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
     implicit none
     type(profile_geometry_t) :: g
@@ -25,6 +31,7 @@ program test_impurity_transport
     case ('operators'); call operators()
     case ('convection'); call convection()
     case ('confinement'); call confinement()
+    case ('turbulence'); call turbulence()
     case default; error stop 'unknown case'
     end select
 contains
@@ -104,4 +111,47 @@ contains
         print '(a, 2f10.5)', 'with inward speed ', time, a**2/(4*d)
         if (abs(time*4*d/a**2 - 1) > 1e-4_dp) error stop 'convection'
     end subroutine confinement
+
+    subroutine turbulence()
+        !! D and V of the trace with the density gradient of the plasma against the particle flux of
+        !! the electrons that the profile solver takes, which the modes make equal
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input
+        type(profile_state_t) :: state
+        type(turbulent_line_t) :: line(1)
+        type(gk_species_t) :: s(3)
+        type(impurity_flow_t) :: flow
+        real(dp), parameter :: x(3) = [0.5_dp, 2.5_dp, 2.5_dp]
+        real(dp) :: flux(3, terms, 200), source(2, 0:200), radiated, y(2, 3, 2), d, v, none(200), n
+        integer, parameter :: face = 100
+        integer :: k, count
+        model%axisymmetric = 0; model%line_stiffness = 1.3_dp
+        allocate (state%u(3, 0:200))
+        do k = 0, 200
+            state%u(:, k) = log([4e3_dp, 5e3_dp, 6e19_dp]) - x([3, 2, 1])*(g%rho(k) - 0.5_dp)
+        end do
+        allocate (input%heat_e(0:200), input%heat_i(0:200), input%loss(0:200), &
+            input%particles(0:200), source=0.0_dp)
+        input%solve_density = .true.
+        call turbulent_ellipses(g, [face], line)
+        call turbulent_species(line(1)%minor, model, input, state, face, x, s, count)
+        call gk_turbulent_flux(line(1)%line, line(1)%dl, line(1)%turns, s(:2), y, st, &
+            line(1)%tracks)
+        if (st /= 0) error stop 'modes'
+        allocate (input%turbulence)
+        allocate (input%turbulence%value(3, 200), input%turbulence%slope(3, 3, 200), &
+            input%turbulence%at(3, 200), source=0.0_dp)
+        input%turbulence%value(3, face) = sum(y(1, :, 2)*[1.0_dp, s(2)%fprim, s(2)%tprim])
+        input%turbulence%unit = line(1)%unit*g%radius
+        call profile_fluxes(g, model, input, state, flux, source, radiated)
+        call impurity_turbulence(line(1), g, model, input, state, face, 1.0_dp, model%mass, d, v, st)
+        if (st /= IMPURITY_OK) error stop 'trace'
+        none = 0
+        flow = impurity_flow(g, none, none, spread(d, 1, 200), spread(v, 1, 200))
+        n = exp((state%u(3, face - 1) + state%u(3, face))/2)
+        print '(a, 4es13.4)', 'D, V, flux of the trace and of the electrons ', d, v, &
+            n*(flow%conductance(face)*x(1) + flow%convection(face)), flux(3, 1, face)
+        if (abs(n*(flow%conductance(face)*x(1) + flow%convection(face))/flux(3, 1, face) - 1) &
+            > 1e-3_dp) error stop 'flux of the trace'
+    end subroutine turbulence
 end program test_impurity_transport

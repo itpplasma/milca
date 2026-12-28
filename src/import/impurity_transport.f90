@@ -12,12 +12,16 @@ module milca_impurity_transport
     use milca_dk_surface, only: surface_transport, surface_fluxes, SURFACE_OK
     use milca_edge_cooling_rate, only: cooling_t, cooling_charge, COOLING_CORONAL
     use milca_profile_geometry, only: profile_geometry_t, interpolate
-    use milca_profile_transport, only: profile_model_t, composition
+    use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
+        composition
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_species
+    use milca_gk_line, only: gk_species_t
+    use milca_gk_turbulent_flux, only: gk_turbulent_flux
     implicit none
     private
     public :: impurity_surface_t, impurity_surface, impurity_circle, impurity_pair
     public :: impurity_coefficients, impurity_flow_t, impurity_flow, impurity_density
-    public :: impurity_confinement, impurity_profile
+    public :: impurity_confinement, impurity_profile, impurity_turbulence
     integer, parameter, public :: IMPURITY_OK = 0, IMPURITY_BAD_INPUT = 1, &
         IMPURITY_SINGULAR = 2, IMPURITY_OUTSIDE = 3
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp, &
@@ -230,6 +234,39 @@ contains
         density = edge*impurity_density(g, impurity_flow(g, d, v, turbulent_diffusion, &
             turbulent_speed))
     end subroutine impurity_profile
+
+    subroutine impurity_turbulence(line, g, model, input, state, face, charge, mass, diffusion, &
+            speed, status)
+        !! turbulent_diffusion [m^2/s] and turbulent_speed [m/s] of impurity_flow at a face for a
+        !! trace of the given charge and mass [u] at the temperature of the ions. Modes that line
+        !! holds of a near state are followed. The speed holds convection and thermodiffusion
+        type(turbulent_line_t), intent(inout) :: line
+        type(profile_geometry_t), intent(in) :: g
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        type(profile_state_t), intent(in) :: state
+        integer, intent(in) :: face
+        real(dp), intent(in) :: charge, mass
+        real(dp), intent(out) :: diffusion, speed
+        integer, intent(out) :: status
+        real(dp), parameter :: trace = 1.0e-10_dp !! density over n_e
+        type(gk_species_t) :: s(4)
+        real(dp) :: x(3), flux(2, 3, 4), scale
+        integer :: count
+        x = (state%u([3, 2, 1], face - 1) - state%u([3, 2, 1], face))*g%n/g%edge
+        call turbulent_species(line%minor, model, input, state, face, x, s(:3), count)
+        count = count + 1
+        s(count) = gk_species_t(charge, trace, s(1)%temperature, mass/model%mass, 0.0_dp, x(2))
+        call gk_turbulent_flux(line%line, line%dl, line%turns, s(:count), flux(:, :, :count), &
+            status, line%tracks)
+        status = merge(IMPURITY_OK, IMPURITY_SINGULAR, status == 0)
+        ! V' c_s (rho_s/a)^2/a [m^3/s] as in milca_profile_transport
+        scale = line%unit*g%radius(face)*sqrt(model%mass*dalton/elementary)*model%line_stiffness &
+            *((exp(state%u(1, face - 1)) + exp(state%u(1, face)))/2)**1.5_dp
+        diffusion = scale*flux(1, 2, count)/trace/g%area(face)
+        speed = scale*(flux(1, 1, count) + flux(1, 3, count)*x(2))/trace &
+            /(g%area(face)*g%slope(face))
+    end subroutine impurity_turbulence
 
     subroutine impurity_confinement(g, flow, time, status)
         !! Time [s] of the slowest decay with zero density at the outermost node

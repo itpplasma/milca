@@ -6,7 +6,8 @@ program test_profile_transport
     use ideal_flux_charts, only: cylinder_t, rippled_t
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_adjoint, profile_observables, profile_fluxes, inputs, observables, &
-        terms, profile_turbulence_t
+        terms, profile_turbulence_t, profile_impurity_t
+    use milca_edge_cooling_rate, only: cooling_power_law
     use milca_fusion_reactivity_leaves, only: bosch_hale_reactivity
     implicit none
     save
@@ -27,6 +28,7 @@ program test_profile_transport
     case ('geometry'); call geometry()
     case ('kinetic'); call kinetic()
     case ('local'); call local()
+    case ('impurity'); call impurity()
     case default; error stop 'unknown case'
     end select
 contains
@@ -93,6 +95,46 @@ contains
         print '(a, es9.1, a, i0)', 'parabola: relative error ', error, ', steps ', state%steps
         if (error > 1.0e-10_dp) error stop 'parabola'
     end subroutine parabola
+
+    pure type(profile_impurity_t) function trace(n, fraction, charge, mass, l0, m) result(heavy)
+        !! Uniform density over n_e, cooling factor l0 (T_e/eV)^m
+        integer, intent(in) :: n
+        real(dp), intent(in) :: fraction, charge, mass, l0, m
+        heavy%atom = cooling_power_law(l0, m)
+        heavy%mass = mass
+        allocate (heavy%fraction(0:n), source=fraction)
+        allocate (heavy%charge(0:n), source=charge)
+        allocate (heavy%pick(0:n), source=1.0e4_dp)
+    end function trace
+
+    subroutine impurity()
+        !! Carbon once by model%zeff and model%cooling, once as impurity of the nodes, and the
+        !! radiated power of a cooling factor that depends on T_e
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input
+        type(profile_state_t) :: state, other
+        real(dp), parameter :: fraction = 0.02_dp, l0 = 3.0e-34_dp
+        real(dp) :: flux(3, terms, 20), source(2, 0:20), radiated, bare, error(3), want
+        integer :: k
+        call reference(20, g, model, input)
+        model%zeff = 1 + 30*fraction; model%cooling = fraction*l0
+        call solve(g, model, input, state, 1.5e4_dp)
+        model%zeff = 1; model%cooling = 0
+        input%impurity = trace(20, fraction, 6.0_dp, 12.0_dp, l0, 0.0_dp)
+        call solve(g, model, input, other, 1.5e4_dp)
+        error(1) = maxval(abs(other%u - state%u))
+        input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-29_dp, -0.7_dp)
+        call solve(g, model, input, state, 1.5e4_dp)
+        call profile_fluxes(g, model, input, state, flux, source, radiated)
+        want = sum([(g%volume(k)*1.0e-33_dp*exp(2*state%u(3, k) - 0.7_dp*state%u(1, k)), k=0, 20)])
+        input%impurity%atom = cooling_power_law(1.0e-60_dp, 0.0_dp)
+        call profile_fluxes(g, model, input, state, flux, source, bare)
+        error(2) = abs((radiated - bare)/want - 1)
+        error(3) = want/radiated
+        print '(a, 3es10.2)', 'equal impurities, radiated power, its share: ', error
+        if (error(1) > 1.0e-9_dp .or. error(2) > 1.0e-9_dp) error stop 'impurity'
+    end subroutine impurity
 
     subroutine threshold()
         !! Stiff limit: T_e = T_edge exp(limit a (1 - rho)/R) and T_i with (1 + T_i/T_e) in the
@@ -353,6 +395,7 @@ contains
         real(dp) :: before(3, 0:20)
         integer :: i, k
         call reference(20, g, model, input)
+        input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-32_dp, -0.7_dp)
         call solve(g, model, input, state, 1.5e4_dp)
         call profile_observables(g, model, input, state, value, change)
         before = state%u; worst = 0
@@ -378,6 +421,7 @@ contains
                     m%diffusivity = f*m%diffusivity
                 case (14); m%exchange = f*m%exchange
                 case (15); m%bremsstrahlung = f; m%cooling = f*m%cooling; d%loss = f*d%loss
+                    d%impurity%atom%fit(1, :) = d%impurity%atom%fit(1, :) + log10(f)
                 case (16); m%alpha_confined = f
                 case (17); call geometry_ellipse(r0, a, kappa, b0*f, [1.0_dp, -0.7_dp], 20, &
                     0.9_dp, g)
@@ -393,6 +437,7 @@ contains
         end do
         if (worst > 1.0e-5_dp) error stop 'tangent'
         call reference(20, g, model, input)
+        input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-32_dp, -0.7_dp)
         call solve(g, model, input, state, 1.5e4_dp)
         seed = 0; seed(1, 0) = 1; seed(2, 7) = -2; seed(3, 11) = 0.5_dp
         call profile_adjoint(g, model, input, state, seed, back, heat)

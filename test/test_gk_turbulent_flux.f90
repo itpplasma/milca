@@ -4,10 +4,11 @@
 !!     scatter of the rule over all runs, a factor of 2;
 !! (b) equal particle fluxes of ions and electrons;
 !! (c) following the modes of a near state gives the fluxes of a new search;
+!! (d) a deuterium trace takes the share of its density of the main-ion flux;
 !! (e) electron scale: Cyclone case at magnetic shear 0.4 of Nevins et al., Phys. Plasmas 13,
 !!     122306 (2006), Table III, chi_e = 9.2 rho_e^2 v_te/L_T with kinetic ions, and the scaling
-!!     with the electron mass.
-!! (d) a deuterium trace takes the share of its density of the main-ion flux.
+!!     with the electron mass;
+!! (f) tungsten as a trace and at a density of 1e-6 n_e has the same flux per density.
 
 program test_gk_turbulent_flux
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -17,7 +18,7 @@ program test_gk_turbulent_flux
     implicit none
     integer, parameter :: n = 75
     real(dp) :: line(8, n), dl, unit, first(2, 3, 2), near(2, 3, 2), again(2, 3, 2), trace(2, 3, 3), q(2), &
-        electron(2)
+        electron(2), heavy(2, 3, 3)
     real(dp), parameter :: r0 = 2.77778_dp
     type(gk_species_t) :: s(2), three(3)
     type(gk_tracks_t) :: tracks
@@ -45,6 +46,14 @@ program test_gk_turbulent_flux
     call run(three, trace, tracks)
     call check('trace of the same kind', maxval(abs(trace(:, :, 3)/0.001_dp - trace(:, :, 1)/0.999_dp)) &
         /maxval(abs(trace(:, :, 1))), 1e-10_dp)
+    ! Z^2 n/n_e = 0.002 changes the modes by a part of this order
+    three(3) = gk_species_t(45.0_dp, 1e-10_dp, 1.0_dp, 91.4_dp, 0.5_dp, 3.0_dp)
+    three(1)%density = 1 - 45e-10_dp
+    call run(three, trace, tracks)
+    three(3)%density = 1e-6_dp; three(1)%density = 1 - 45e-6_dp
+    call run(three, heavy, tracks)
+    call check('tungsten at finite density', maxval(abs(heavy(:, :, 3)/1e-6_dp &
+        - trace(:, :, 3)/1e-10_dp))/maxval(abs(trace(:, :, 3)/1e-10_dp)), 0.01_dp)
     call gk_miller_line(gk_miller_t(r=0.5_dp, major=r0, q=1.4_dp, shear=0.4_dp), 3.0_dp, n, dl, &
         line, unit)
     s%fprim = 2.22_dp/r0; s%tprim = 6.92_dp/r0; s%nu = 0

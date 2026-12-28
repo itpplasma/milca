@@ -56,6 +56,7 @@ contains
         pure_plasma = model; pure_plasma%zeff = model%charge
         laws = input
         if (allocated(laws%kinetic)) deallocate (laws%kinetic)
+        if (allocated(laws%impurity)) deallocate (laws%impurity)
         if (allocated(input%kinetic)) deallocate (input%kinetic)
         allocate (input%kinetic(2, g%n), source=1.0_dp)
         if (allocated(laws%drift)) deallocate (laws%drift)

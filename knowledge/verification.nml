@@ -38,6 +38,7 @@
 &rung name = 'drift_kinetics_3d', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'drift kinetics in two angles', confidence = 'neoclassical perpendicular transport', milca = 'dk_surface, neoclassical_chart' /
 &rung name = 'drift_kinetics_2d', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics in one angle', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'dk_surface, ntv_axisymmetric' /
 &rung name = 'drift_kinetics_hp', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics with adaptive elements', milca = 'dk_hp' /
+&rung name = 'drift_kinetics_moments', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics with moments of the collisions, impurities', milca = 'dk_moment, impurity_transport', gap = 'rotation, measured neoclassical flux' /
 &rung name = 'monoenergetic', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics at one energy', milca = 'dk_mono' /
 &rung name = 'wells', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'trapped particles in the wells of a field line', confidence = 'neoclassical perpendicular transport', milca = 'wells_ripple, wells_kinetic' /
 &rung name = 'fitted_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'fitted bootstrap current and conductivity', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'bootstrap_current' /
@@ -187,6 +188,10 @@
     parameter = '\nu_{*e}', '\epsilon', range_lo = 1.85, 0.15, range_hi = 1.85, 0.15, term = 'fit error against SFINCS', neglected = 0.079, error = 0.005, 0, deviation = 0.089, shared = 'Coulomb logarithm', test = 'model_pairs_current' /
 &pair name = 'conductivity_fit', first = 'drift_kinetics_2d', second = 'fitted_neoclassical', kind = 'fit', configuration = 'both', quantity = 'parallel conductivity',
     parameter = '\nu_{*e}', '\epsilon', range_lo = 0.065, 0.15, range_hi = 1.85, 0.15, term = 'error of the fit, not given', error = 0.005, 0, deviation = 0.027, shared = 'Coulomb logarithm', test = 'model_pairs_current' /
+&pair name = 'impurity_friction', first = 'neoclassical_limits', second = 'drift_kinetics_moments', kind = 'limit', configuration = 'tokamak', quantity = 'diffusivity and speed of collisional tungsten',
+    parameter = 'm_i/m_z', range_lo = 0.011, range_hi = 0.011, term = 'mass ratio \(m_i/m_z\)', neglected = 0.011, error = 0, 1e-3, deviation = 0.011, shared = 'Coulomb logarithm', test = 'dk_moment_friction' /
+&pair name = 'impurity_moments', first = 'drift_kinetics_3d', second = 'drift_kinetics_moments', kind = 'limit', configuration = 'both', quantity = 'flux of ions and tungsten by the gradients of the ions',
+    parameter = '\epsilon_h', range_lo = 0, range_hi = 0.04, term = 'field particles in Legendre degrees above 1, size not estimated', error = 0.01, 1e-3, deviation = 0.037, cause = 'pitch-angle scattering alone in Legendre degrees above 1', shared = 'collision operator', test = 'dk_moment_kinetic', 'impurity_transport_operators' /
 &pair name = 'closed_limits', first = 'neoclassical_limits', second = 'closed_neoclassical', kind = 'limit', configuration = 'tokamak', quantity = 'ion heat conductivity',
     parameter = '\epsilon', range_lo = 0.02, range_hi = 0.02, term = 'finite collisionality', neglected = 0.02, error = 0, 1e-3, deviation = 0.015, cause = 'interpolation between both limits', shared = 'none',
     test = 'profile_transport_neoclassical' /
@@ -284,6 +289,8 @@
     parameter = 'S_0', range_lo = 0.01, range_hi = 0.04, term = 'compression, order S_0', neglected = 1.2e-4, error = 1e-6, 1e-6, deviation = 1.2e-4, shared = 'none', test = 'reduced_mhd_low_beta_limit' /
 &pair name = 'field_line_integral', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'linear growth rate and frequency of the Cyclone case',
     parameter = 'k_y\rho_i', range_lo = 0.3, range_hi = 0.3, error = 0.005, 0.015, deviation = 0.003, shared = 'geometry file, adiabatic electrons', test = 'gk_line' /
+&pair name = 'impurity_trace', first = 'quasilinear', second = 'profile_solver', kind = 'equations', configuration = 'both', quantity = 'turbulent particle flux of a trace of the main ions and of the electrons',
+    parameter = 'r/a', range_lo = 0.5, range_hi = 0.5, error = 1e-5, 1e-10, deviation = 1e-5, shared = 'linear modes and their amplitude', test = 'impurity_transport_turbulence', 'gk_turbulent_flux' /
 &pair name = 'wave_absorption', first = 'hot_dielectric', second = 'cyclotron_rays', kind = 'limit', configuration = 'both', quantity = 'absorption of electron cyclotron waves',
     parameter = 'T_e [keV]', range_lo = 0.17, range_hi = 10, term = '\(T_e/m_ec^2\) in the Hermitian part of the tensor', neglected = 0.02, error = 1e-5, 1e-5, deviation = 0.01, cause = 'missing relativistic term', shared = 'uniform plasma', test = 'ec_waves_relativistic' /
 &pair name = 'wave_absorption_hot', first = 'hot_dielectric', second = 'cyclotron_rays', kind = 'limit', configuration = 'both', quantity = 'absorption of electron cyclotron waves in a hot plasma',

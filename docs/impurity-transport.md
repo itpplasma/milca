@@ -1,7 +1,7 @@
-# Neoclassical transport of impurities
+# Transport of impurities
 
 Radial flux of trace and other impurities in tokamaks, quasi-symmetric and other stellarators from one
-equation, density of tungsten in a steady plasma and its radiation.
+equation and turbulent flux from linear modes, density of tungsten in a steady plasma, its radiation and dilution.
 
 | Field | Solver of the local drift-kinetic equation | Time per surface and state |
 |---|---|---|
@@ -44,14 +44,27 @@ With the main ions of density \(n_i\), one temperature \(T_i\) and the electric 
 V_{nc} = V_n\frac{n_i'}{n_i} + V_T\frac{T_i'}{T_i} + V_E\frac{Z e\,\Phi'}{T_i}, \qquad ' = d/d\rho, \tag{5} \]
 
 for the mean charge \(Z(T_e)\) in coronal equilibrium. Turbulence enters as a diffusivity \(D_t\) [m²/s] and a speed
-\(V_t\) [m/s] given at the faces of the grid (`impurity_flow`). For one mode of `gk_line_flux` ([gyrokinetics.md](gyrokinetics.md)) with the amplitude
-\(C=k_y\langle|\phi|^2\rangle\), \(D_t=C\,a\,F_{12}\) and \(V_t=C\,(F_{11}-a\,\partial_x\ln T_z\,F_{13})\) with \(F\) = `flux`, times
-the reference velocity. This link is not built. Without a source the density of the impurity is
+\(V_t\) [m/s] at the faces of the grid (`impurity_flow`). Without a source the density of the impurity is
 
 \[ \frac{n_z'}{n_z} = \frac{V' V_{nc} + A\,r' V_t}{V' D_{nc} + A\,D_t}, \qquad A = V'\langle|\nabla\rho|^2\rangle, \tag{6} \]
 
-with the volume \(V(\rho)\) and the local minor radius \(r(\rho)\). It radiates \(n_e n_z L_W(T_e)\) out of the electrons in
-[`profile_transport`](profile-transport.md), which repeats both steps until the lost power settles. \(L_W\) and \(Z\) are
+with the volume \(V(\rho)\) and the local minor radius \(r(\rho)\).
+
+**Turbulent coefficients** (`impurity_turbulence`). The impurity is a trace of density \(10^{-10}n_e\) at the ion temperature in the
+[modes of a field line](gyrokinetics.md#turbulent-fluxes) that also carry the heat. With \(K\) the factor of (P13) in
+[profile-transport.md](profile-transport.md#modes) for the particle flux over \(n\), times `line_stiffness`, and the fluxes \(F\) per
+trace density by the drift of the ballooned field (convection), \(-n_z'/n_z\) (diffusion) and \(-T_i'/T_i\) (thermodiffusion),
+
+\[ A\,D_t = V'K\,F_n, \qquad A\,r'V_t = V'K\left(F_c - F_T\,\frac{T_i'}{T_i}\right). \tag{7} \]
+
+`mode_radii` gives (7) at its radii, linear in between, in tokamaks and stellarators. Otherwise \(D_t\) is uniform and \(V_t\propto\rho\).
+
+**Feedback on the plasma.** At each node [`profile_transport`](profile-transport.md) takes from \(c=n_z/n_e\)
+
+\[ p_{rad} = n_e^2\,c\,L_W(T_e), \qquad \frac{\delta n_i}{n_e} = -\frac{cZ}{Z_i}, \qquad \delta Z_{\rm eff} = cZ(Z-Z_i), \tag{8} \]
+
+with \(dL_W/dT_e\) in the Newton step, at fixed \(c\) and \(Z\). Density and profiles alternate until both settle. With modes the inner loop uses
+their linear law, and new modes follow only after it. \(L_W\) and \(Z\) are
 the fits of [Mavrin (2018)](https://doi.org/10.1080/10420150.2018.1462361). They lie within 4 % and 0.8 % of
 [Pütterich et al. (2010)](https://doi.org/10.1088/0029-5515/50/2/025012), Table 2.
 
@@ -82,10 +95,10 @@ classical flux. \(D\) does not depend on \(Z\), so the sum over the charge state
 
 | Plasma ([inputs](profile-transport.md)) | Criterion | \(V_t=0\) | \(V_t<0\) | \(V_t>0\) |
 |---|---|---|---|---|
-| ITER, 50 MW, \(D_t=1\) m²/s, \(V_t=\mp1\) m/s | two thirds of the power without tungsten cross the edge | \(4.1\times10^{-5}\) | \(2.8\times10^{-5}\) | \(5.6\times10^{-5}\) |
-| | one third | \(7.8\times10^{-5}\) | \(5.3\times10^{-5}\) | \(1.1\times10^{-4}\) |
-| | no steady state above | \(1.0\times10^{-4}\) | \(6.7\times10^{-5}\) | \(1.4\times10^{-4}\) |
-| Stellaris, 268 MW after its own radiation, \(D_t=0.7\) m²/s, \(V_t=\mp0.5\) m/s | tungsten radiates all of it | \(3.3\times10^{-5}\) | \(2.6\times10^{-5}\) | \(4.2\times10^{-5}\) |
+| ITER, 50 MW external and alpha heating, \(D_t=1\) m²/s, \(V_t=\mp1\) m/s | two thirds of the power without tungsten cross the edge | \(3.9\times10^{-5}\) | \(2.7\times10^{-5}\) | \(5.5\times10^{-5}\) |
+| | one third | \(7.5\times10^{-5}\) | \(5.0\times10^{-5}\) | \(1.1\times10^{-4}\) |
+| | no steady state above | \(9.7\times10^{-5}\) | \(6.3\times10^{-5}\) | \(1.4\times10^{-4}\) |
+| Stellaris, 268 MW after its own radiation, \(D_t=0.7\) m²/s, \(V_t=\mp0.5\) m/s | tungsten radiates all of it, without dilution | \(3.3\times10^{-5}\) | \(2.6\times10^{-5}\) | \(4.2\times10^{-5}\) |
 
 - Fajardo et al. (IAEA Fusion Energy Conference 2025, preprint IAEA-CN-316-2857) find Q > 10 in ITER up to
   \(5\times10^{-5}\) at the top of the pedestal with gyrofluid turbulence.
@@ -95,7 +108,7 @@ classical flux. \(D\) does not depend on \(Z\), so the sum over the charge state
 
 ## Checks
 
-`ctest -R 'dk_moment|impurity_transport'`, deuterium with a trace of tungsten:
+`ctest -R 'dk_moment|impurity_transport|gk_turbulent_flux|profile_transport_impurity'`, deuterium with a trace of tungsten:
 
 | Check | Reference | Result |
 |---|---|---|
@@ -105,6 +118,9 @@ classical flux. \(D\) does not depend on \(Z\), so the sum over the charge state
 | Onsager symmetry without field symmetry | 0 | \(3\times10^{-4}\) |
 | ion flux at 10 keV, \(10^{20}\) m⁻³, tokamak and rippled field | `surface_transport` | 0.96 to 1.00 |
 | tungsten flux by gradients of the ions, same cases | `surface_transport` | 0.97 to 1.02 |
+| turbulent flux (7) of a trace of the main ions | electron flux of the profile solver | equal to 5 digits |
+| turbulent flux per density of tungsten at \(10^{-6}n_e\) | the same at \(10^{-10}n_e\) | \(1\times10^{-4}\) |
+| profiles with carbon by (8) | carbon in `zeff` and `cooling` | \(6\times10^{-15}\) |
 
 **SFINCS.** Trace of W⁴⁰⁺ in W7-X at mid volume, 1.5 keV, \(5\times10^{19}\) m⁻³, potential \(\varphi s\),
 \(\langle\Gamma\cdot\nabla\rho\rangle/n\) with 15 x 21 angles and 32 Legendre degrees in both codes
@@ -150,12 +166,42 @@ The measured time of about 0.07 to 0.08 s needs an added uniform \(D_t\approx0.6
 3 % from silicon to tungsten. Turbulence sets the impurity transport of this plasma, and the neoclassical flux is not tested
 by the measurement.
 
+**Turbulent confinement time in W7-X.** (7) at the measured profiles of the same paper, turbulence alone:
+
+| | Heat of the modes | \(D_t\) at \(0.4<\rho<0.8\) [m²/s] | Si | Fe | W |
+|---|---|---|---|---|---|
+| amplitude of the rule | 93 to 210 MW | 56 to 87 | 1.2 ms | 1.1 ms | 1.0 ms |
+| amplitude for 5 MW through each surface | 5 MW | 1.4 to 4.7 | 18.5 ms | 16.6 ms | 16.0 ms |
+| measured | | | 70 to 80 ms | | |
+
+- The rule cannot be used at given gradients here: its heat is far above any heating of W7-X.
+- The time falls as 1/heat. The paper does not state the heating, 5 MW is assumed. The measured time would need 1.2 MW, so that the modes
+  carry about 4 times too much impurity per heat if 5 MW is right.
+- The small change from silicon to tungsten agrees with the measurement, which finds at most a weak dependence on the charge.
+
+**Boron in ASDEX Upgrade.** Gradient \(R/L_{nB}\) without flux at half radius, 29 discharge phases of
+[Casson et al. (2013)](https://doi.org/10.1088/0029-5515/53/6/063026), means over groups of the gradient \(u'\) of the toroidal rotation.
+GKW: their quasilinear runs without the flux driven by \(u'\). (7) contains no rotation.
+
+| \(u'\) | Phases | Measured | (7) | GKW | rms, (7) to measured | rms, GKW to measured |
+|---|---|---|---|---|---|---|
+| below 1.2 | 9 | 1.91 | 1.96 | 0.97 | 0.71 | 0.95 |
+| 1.2 to 2 | 12 | 0.15 | 1.75 | 0.76 | 1.76 | 0.87 |
+| above 2 | 8 | -0.58 | 1.56 | 0.51 | 2.51 | 1.58 |
+
+- With weak rotation (7) gives the measured mean. It does not order the phases: its correlation with the measurement is 0.2 at the
+  10 smallest \(u'\).
+- (7) lies 1.0 above GKW on average. GKW has the Coriolis drift, the measured shape and \(k_\theta\rho_i\) = 0.2 to 0.6,
+  (7) concentric ellipses and its own spectrum. Which of them counts is open.
+- Rotation makes the measured profiles hollow. (7) misses this, by 2.1 in \(R/L_{nB}\) above \(u'=2\).
+- Collision rates from 0.05 to 0.4 \(c_s/a\) change the mean by less than 0.1.
+
 ## Errors
 
 **Fast form without symmetry.** The impurity density on the surface relaxes to a Maxwellian by collisions, while (1)
 treats every speed alone. This matters once the electric drift outruns the parallel diffusion,
 
-\[ S = \frac{\omega\,\nu_s m_z}{\kappa^2 T} \gtrsim 0.3, \qquad \kappa = \iota B_0/(G+\iota I). \tag{7} \]
+\[ S = \frac{\omega\,\nu_s m_z}{\kappa^2 T} \gtrsim 0.3, \qquad \kappa = \iota B_0/(G+\iota I). \tag{9} \]
 
 Tungsten flux by the ion density gradient over `surface_transport`, ripple 4 %, eight \(\omega\) per decade:
 
@@ -182,13 +228,17 @@ The status is then `MOMENT_SINGULAR`.
 **Composition.** The impurity collides with the main ions and itself. Light impurities add drag in proportion to their
 share in \(\sum n Z^2\), 40 % at an effective charge of 1.7, which raises \(D_{nc}\) and \(V_{nc}\) alike.
 
+**Coupling with modes.** ITER with the plasma of the table above, `mode_radii = 4` and tungsten of 2 or \(4\times10^{-5}\) at the edge finds no
+settled state: ln T still changes by more than 0.005 after 40 steps of the turbulent fluxes, for `line_stiffness` 0.667, 1 and 1.5. The limits
+on tungsten with (7), and their range from the error of the amplitude, a factor of 1.4 to 1.6 in tokamaks and 3 to 4 in stellarators, are open.
+
 **Variation on the surface.** A toroidal rotation \(\Omega\) and a potential \(\Phi_1\) vary \(n_z\) poloidally. For a
 density \(\propto 1+\delta\cos\theta\) and \(B\propto 1-\epsilon\cos\theta\) the geometric factor
 \(\langle n_z/B^2\rangle-\langle B^2/n_z\rangle^{-1}\) of
 [Casson et al. (2015)](https://doi.org/10.1088/0741-3335/57/1/014031) rises by
 
 \[ \left(1+\frac{\delta}{2\epsilon}\right)^2, \qquad \frac{\delta}{2\epsilon}=\frac{m_z\Omega^2R^2}{2T}
-\quad\text{for rotation alone}, \tag{8} \]
+\quad\text{for rotation alone}, \tag{10} \]
 
 which multiplies \(D_{nc}\) and the part of \(V_{nc}\) by the density gradient. It is not contained. `surface_transport` takes
 a prescribed \(\Phi_1\).
