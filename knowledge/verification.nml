@@ -40,6 +40,7 @@
 &rung name = 'drift_kinetics_hp', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics with adaptive elements', milca = 'dk_hp' /
 &rung name = 'drift_kinetics_moments', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics with moments of the collisions, impurities', milca = 'dk_moment, impurity_transport', gap = 'rotation, measured neoclassical flux' /
 &rung name = 'monoenergetic', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics at one energy', milca = 'dk_mono' /
+&rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'stellarators, thermal ions with a potential' /
 &rung name = 'wells', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'trapped particles in the wells of a field line', confidence = 'neoclassical perpendicular transport', milca = 'wells_ripple, wells_kinetic' /
 &rung name = 'fitted_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'fitted bootstrap current and conductivity', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'bootstrap_current' /
 &rung name = 'closed_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'collisional laws of the profile solver', milca = 'profile_transport' /
@@ -79,6 +80,7 @@
 &rung name = 'wall_markers', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, Monte Carlo', milca = 'edge_wall_torus' /
 &rung name = 'density_limit', field = 'edge', level = 'reduced', configuration = 'both', label = 'radiative limit of the edge density', confidence = 'density limit', milca = 'edge_radiative_thermal_fold',
     gap = 'a local density at the edge. The measured law holds for the line average, so both have no common quantity' /
+&rung name = 'test_particles_exact', field = 'edge', level = 'exact', configuration = 'both', label = 'charge states, atoms in front of a wall, diffusion in a sphere' /
 &rung name = 'neutron_3d', field = 'edge', level = 'principles', configuration = 'both', label = 'neutrons on a 3D wall', milca = 'neutron_load' /
 &rung name = 'neutron_exact', field = 'edge', level = 'exact', configuration = 'both', label = 'neutrons in a sphere, cylinder and ring' /
 
@@ -174,6 +176,8 @@
 &pair name = 'mono_limits', first = 'neoclassical_limits', second = 'monoenergetic', kind = 'limit', configuration = 'tokamak', quantity = 'radial diffusion and bootstrap coefficient',
     parameter = '\nu_*', range_lo = 1e-6, range_hi = 1e3, term = 'next order in the collision frequency', neglected = 1e-5, error = 0, 1e-6, deviation = 5.4e-6, shared = 'none',
     test = 'dk_mono_banana', 'dk_mono_plateau', 'dk_mono_pfirsch_schlueter', 'dk_mono_collisionless' /
+&pair name = 'mono_orbits', first = 'orbit_monte_carlo', second = 'monoenergetic', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion',
+    parameter = '\nu q R/v', range_lo = 0.02, range_hi = 2, error = 0.016, 1e-6, deviation = 0.003, shared = 'none', test = 'plasma_mc_banana', 'plasma_mc_plateau', 'plasma_mc_collisional' /
 &pair name = 'mono_symmetry', first = 'monoenergetic', second = 'drift_kinetics_2d', kind = 'equations', configuration = 'symmetric', quantity = 'coefficients of a quasi-helical field',
     parameter = '\nu_*', range_lo = 0.01, range_hi = 1, error = 0, 1e-10, deviation = 1.5e-14, shared = 'Legendre polynomials', test = 'dk_mono_quasisymmetric_3d', 'ntv_surface_monoenergetic' /
 &pair name = 'hp_mono', first = 'monoenergetic', second = 'drift_kinetics_hp', kind = 'equations', configuration = 'tokamak', quantity = 'radial diffusion, bootstrap, conductivity',
@@ -240,6 +244,12 @@
     parameter = 'P_{rad}/P', range_lo = 0, range_hi = 0, term = 'radiation along the line', neglected = 0, error = 1e-3, 1e-3, deviation = 0.002, shared = 'Spitzer conductivity, sheath', test = 'divertor_detachment', 'edge_background' /
 &pair name = 'wall_markers', first = 'wall_kinetics', second = 'wall_markers', kind = 'equations', configuration = 'both', quantity = 'confinement time and energy of ions lost to a limiter',
     parameter = '\nu\tau', range_lo = 1, range_hi = 1, error = 0.003, 0.024, deviation = 0.013, cause = 'statistical error of the markers, 1.2 % and 0.8 %', shared = 'source, no electric field', test = 'edge_wall_torus_slab_limit', 'edge_wall_losses' /
+&pair name = 'charge_states', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'share of the charge states',
+    parameter = 'z', range_lo = 0, range_hi = 4, error = 0, 0.004, deviation = 0.0013, cause = 'statistical error of the markers', shared = 'rate coefficients', test = 'plasma_mc_states' /
+&pair name = 'atoms_wall', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'density of atoms in front of a wall',
+    parameter = 'x\nu/v', range_lo = 0, range_hi = 2, error = 0, 0.01, deviation = 0.006, cause = 'curvature of the wall, 0.2 %, and statistics', shared = 'rate coefficients', test = 'plasma_mc_penetration' /
+&pair name = 'random_walk', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'particles left in a sphere after diffusion across a toroidal field',
+    parameter = 'Dt/a^2', range_lo = 0.05, range_hi = 0.25, error = 0, 0.013, deviation = 0.008, cause = 'statistical error of the markers', shared = 'none', test = 'plasma_mc_sphere' /
 
 ! pairs: burn
 &pair name = 'parabola', first = 'profile_exact', second = 'profile_solver', kind = 'equations', configuration = 'both', quantity = 'temperatures at constant conductivity',

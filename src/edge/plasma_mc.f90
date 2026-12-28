@@ -17,6 +17,7 @@ module milca_plasma_mc
     use milca_edge_atomic_data, only: ATOMIC_OK, atomic_data_t, atomic_eval
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_N, BG_T, BG_U, BG_RHO, BG_NF
     use milca_edge_cells, only: edge_cells_t, cell_of, cell_volume, cells_draw
+    use milca_edge_divertor_leaves, only: field_tensor_divergence
     use milca_edge_field, only: FIELD_OK
     use milca_edge_impurity_background, only: imp_state_t, amu_si, epsilon0_si
     use milca_edge_impurity_leaves, only: impurity_kinetic_force, impurity_kinetic_force_series, &
@@ -58,6 +59,9 @@ module milca_plasma_mc
         type(edge_bg3d_t), pointer :: bg => null()
         real(dp), allocatable :: mass(:), charge(:), share(:)
         real(dp) :: coulomb_log = 15
+        !> Hydrogen atoms [m^-3] in the cells of the run, of which ions of
+        !> the traced element take electrons.
+        real(dp), allocatable :: atoms(:)
     end type
 
     !> The traced element: mass [kg], nuclear charge, effective rates, wall
@@ -74,6 +78,10 @@ module milca_plasma_mc
         !> the data (ADF11 ccd) if they are given.
         real(dp) :: exchange = 0
         type(atomic_data_t), allocatable :: exchange_data
+        !> The same for an ion of the charge number z on hydrogen atoms, z to
+        !> z - 1, z = 1 .. nuclear.
+        real(dp), allocatable :: capture(:)
+        type(atomic_data_t), allocatable :: capture_data(:)
         !> Share of the hydrogen that comes back from the wall as an atom of
         !> the energy release_energy [eV] if it is not reflected.
         real(dp) :: recycling = 0, release_energy = 3
@@ -85,7 +93,8 @@ module milca_plasma_mc
     end type
 
     !> Steps are dt_factor times the shorter of the time over step_length [m]
-    !> and the collision time. Histories end at the label -core_depth [m], at
+    !> and the collision time, and dt_factor step_length along the field for a
+    !> fluid particle. Histories end at the label -core_depth [m], at
     !> t_max [s] and below thermal_factor times the temperature.
     type :: mc_control_t
         integer :: markers = 1000
@@ -95,6 +104,10 @@ module milca_plasma_mc
         integer :: max_generation = 100
         !> Atoms end when they are ionised.
         logical :: until_ionised = .false.
+        !> Tally the number per charge state.
+        logical :: charge_states = .false.
+        !> Return the places of birth and end of every launched marker.
+        logical :: places = .false.
     end type
 
     !> Particles per second and the launch of one of them. weight (mean one)
@@ -156,7 +169,16 @@ module milca_plasma_mc
         !> Weight that crossed the label 0 inwards as ions at least once per
         !> launched or sputtered atom.
         real(dp) :: penetrated = 0
+        !> Number of particles in a plasma outside of the tables of the rates,
+        !> which count as zero there.
+        real(dp) :: outside = 0
         real(dp), allocatable :: tri(:, :), cell(:, :)
+        !> Number of particles of the charge number 0 .. nuclear per cell
+        !> (control%charge_states).
+        real(dp), allocatable :: state(:, :)
+        !> x at birth and at the end [m] per launched marker (control%places),
+        !> 0 at the end for one that did not live until t_max.
+        real(dp), allocatable :: place(:, :, :)
     end type
 
     type :: marker_t
@@ -177,21 +199,28 @@ contains
         type(edge_cells_t), intent(in), optional :: cells
         type(mc_result_t) :: part
         type(rng_t) :: g
+        real(dp) :: place(3, 2)
         integer :: m
         if (.not. (associated(space%field) .and. associated(space%mesh))) return
         if (.not. (particle%mass > 0 .and. source%rate >= 0 .and. control%markers > 1 .and. &
             control%dt_factor > 0 .and. control%step_length > 0 .and. control%t_max > 0)) return
+        if (allocated(plasma%atoms)) then
+            if (.not. present(cells)) return
+            if (size(plasma%atoms) /= cells%n) return
+        end if
         if (allocated(particle%wall)) then
             if (size(particle%wall) < space%mesh%ntag) return
         end if
         call empty(res)
-        !$omp parallel private(part, g)
+        allocate (res%place(3, 2, merge(control%markers, 0, control%places)), source=0.0_dp)
+        !$omp parallel private(part, g, place)
         part = mc_result_t()
         call empty(part)
         !$omp do schedule(dynamic, 4)
         do m = 1, control%markers
             call marker_rng(control%seed, m, g)
-            call history(space, plasma, particle, source, control, g, part, cells)
+            call history(space, plasma, particle, source, control, g, part, place, cells)
+            if (control%places) res%place(:, :, m) = place
         end do
         !$omp end do
         !$omp critical
@@ -201,9 +230,11 @@ contains
         res%reflected = res%reflected + part%reflected
         res%prompt = res%prompt + part%prompt
         res%penetrated = res%penetrated + part%penetrated
+        res%outside = res%outside + part%outside
         res%ends = res%ends + part%ends
         res%tri = res%tri + part%tri
         res%cell = res%cell + part%cell
+        res%state = res%state + part%state
         !$omp end critical
         !$omp end parallel
         res%status = MC_OK
@@ -214,10 +245,12 @@ contains
             n = 0
             if (present(cells)) n = cells%n
             allocate (r%tri(TRI_N, space%mesh%ntri), r%cell(CELL_N, n), source=0.0_dp)
+            allocate (r%state(0:particle%nuclear, merge(n, 0, control%charge_states)), &
+                source=0.0_dp)
         end subroutine empty
     end subroutine mc_run
 
-    subroutine history(space, plasma, particle, source, control, g, res, cells)
+    subroutine history(space, plasma, particle, source, control, g, res, place, cells)
         type(orbit_space_t), intent(in) :: space
         type(mc_plasma_t), intent(in) :: plasma
         type(mc_particle_t), intent(in) :: particle
@@ -225,6 +258,7 @@ contains
         type(mc_control_t), intent(in) :: control
         type(rng_t), intent(inout) :: g
         type(mc_result_t), intent(inout) :: res
+        real(dp), intent(out) :: place(3, 2)
         type(edge_cells_t), intent(in), optional :: cells
         type(marker_t), allocatable :: stack(:)
         type(marker_t) :: p
@@ -234,10 +268,13 @@ contains
         p%w = weight*source%rate/control%markers
         call new_depth(g, p)
         res%launched = res%launched + p%w
+        place(:, 1) = p%o%x
+        place(:, 2) = 0
         allocate (stack(0))
         do
             call follow(space, plasma, particle, control, source%rate/control%markers, g, p, &
                 stack, res, cells)
+            if (p%generation == 0 .and. p%t >= control%t_max) place(:, 2) = p%o%x
             if (size(stack) == 0) exit
             p = stack(size(stack))
             stack = stack(:size(stack) - 1)
@@ -299,18 +336,23 @@ contains
                 return
             end if
             ! length of the step
-            ionise = 0; recombine = 0; exchange = 0
+            ionise = 0; recombine = 0; exchange = 0; rate_status = 0
             if (particle%rates%kind /= RATES_FROZEN) then
                 st%n = f(BG_N); st%te = f(BG_T)/qe; st%ti = st%te
                 call imp_rate_eval(particle%rates, nint(p%o%charge), particle%nuclear, st, &
                     ionise, recombine, rate_status)
             end if
+            if (allocated(plasma%atoms) .and. present(cells) .and. p%o%charge > 0) &
+                recombine = recombine + captured(nint(p%o%charge), cell_of(cells, p%o%x))
             if (p%o%motion == MOVE_FREE .and. ions) then
                 exchange = particle%exchange
                 if (allocated(particle%exchange_data)) then
                     call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
-                        slope(1), slope(2), rate_status(1))
-                    if (rate_status(1) /= ATOMIC_OK) exchange = 0
+                        slope(1), slope(2), status)
+                    if (status /= ATOMIC_OK) then
+                        exchange = 0
+                        rate_status(1) = status
+                    end if
                 end if
                 exchange = exchange*f(BG_N)
             end if
@@ -322,6 +364,8 @@ contains
                 if (nu > 0) dt = min(dt, 1/nu)
             end if
             dt = min(control%dt_factor*dt, control%t_max - p%t)
+            if (particle%d_parallel > 0 .and. p%o%charge > 0) dt = min(dt, &
+                (control%dt_factor*control%step_length)**2/(2*particle%d_parallel))
             if (p%o%motion == MOVE_FREE) dt = min(dt, step/max(speed, tiny(1.0_dp)))
             if (total > 0) dt = min(dt, p%depth/total)
             before = p%o%x
@@ -338,11 +382,16 @@ contains
             end if
             p%t = p%t + used
             p%depth = p%depth - total*used
+            if (any(rate_status /= ATOMIC_OK)) res%outside = res%outside + p%w*used
             ! the time belongs to the middle of the step, an event to its end
             cell = 0
             if (present(cells)) then
                 cell = cell_of(cells, (before + p%o%x)/2)
-                if (cell > 0) res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
+                if (cell > 0) then
+                    res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
+                    if (control%charge_states) res%state(nint(p%o%charge), cell) = &
+                        res%state(nint(p%o%charge), cell) + p%w*used
+                end if
                 cell = cell_of(cells, p%o%x)
             end if
             if (tri == 0 .and. p%o%charge > 0 .and. used > 0) then
@@ -401,6 +450,26 @@ contains
                 (dot_product(v0, v0) - dot_product(v1, v1))/2]
         end subroutine give
 
+        ! Rate [1/s] at which an ion takes the electron of a hydrogen atom.
+        real(dp) function captured(z, k)
+            integer, intent(in) :: z, k
+            real(dp) :: rate, d(2)
+            integer :: outside
+            captured = 0
+            if (k == 0) return
+            rate = 0
+            if (allocated(particle%capture)) rate = particle%capture(z)
+            if (allocated(particle%capture_data)) then
+                call atomic_eval(particle%capture_data(z), f(BG_T)/qe, f(BG_N), rate, d(1), &
+                    d(2), outside)
+                if (outside /= ATOMIC_OK) then
+                    rate = 0
+                    rate_status(2) = outside
+                end if
+            end if
+            captured = rate*plasma%atoms(k)
+        end function captured
+
         subroutine finish(kind)
             integer, intent(in) :: kind
             real(dp) :: e
@@ -423,7 +492,7 @@ contains
         real(dp), intent(out) :: nu
         real(dp) :: u(3), speed, uh(3), e1(3), e2(3), dir(3), grad(3), force(3), push(3), &
             mb, qb, nb, vtb, x, a_n, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, &
-            alpha, beta, n(3)
+            alpha, beta, n(3), drag, angle
         integer :: k
         nu = 0
         dir = b/norm2(b)
@@ -431,7 +500,7 @@ contains
         speed = max(norm2(u), 1e-3_dp)
         uh = merge(u/speed, dir, norm2(u) >= 1e-3_dp)
         grad = dot_product(df(:, BG_T), dir)*dir
-        push = 0; spread_par = 0; spread_perp = 0
+        push = 0; drag = 0; spread_par = 0; spread_perp = 0
         if (.not. f(BG_N) > 0) return
         do k = 0, size(plasma%mass)
             if (k == 0) then
@@ -448,7 +517,7 @@ contains
             end if
             call impurity_landau_rate(charge*qe, qb, plasma%coulomb_log, nb, epsilon0_si, &
                 particle%mass, gam)
-            push = push + gam*a_n/vtb**2*uh
+            drag = drag + gam*a_n/vtb**2
             spread_par = spread_par + 2*gam*d_par/vtb
             spread_perp = spread_perp + 2*gam*d_perp/vtb
             if (.not. particle%thermal_force) cycle
@@ -470,14 +539,24 @@ contains
             end if
         end do
         ! a particle colder than the plasma is heated over the thermal speed
-        nu = norm2(push)/max(speed, sqrt(f(BG_T)/particle%mass)) + &
+        nu = norm2(push + drag*uh)/max(speed, sqrt(f(BG_T)/particle%mass)) + &
             (spread_par + 2*spread_perp)/max(speed**2, 3*f(BG_T)/particle%mass)
         if (.not. h > 0) return
         call orbit_frame(uh, e1, e2)
         do k = 1, 3
             call rng_normal(g, n(k))
         end do
-        v = v + push*h + sqrt(spread_par*h)*n(1)*uh + sqrt(spread_perp*h)*(n(2)*e1 + n(3)*e2)
+        ! Small deflections turn the velocity and keep the speed. The straight
+        ! step across it would add the square of the angle to the energy.
+        if (spread_perp*h < 0.1_dp*speed**2) then
+            e1 = sqrt(spread_perp*h)/speed*(n(2)*e1 + n(3)*e2)
+            angle = norm2(e1)
+            v = v - u + push*h + (speed + (drag + spread_perp/speed)*h + sqrt(spread_par*h)*n(1)) &
+                *(cos(angle)*uh + sin(angle)/max(angle, tiny(1.0_dp))*e1)
+        else
+            v = v + (push + drag*uh)*h + sqrt(spread_par*h)*n(1)*uh + &
+                sqrt(spread_perp*h)*(n(2)*e1 + n(3)*e2)
+        end if
     end subroutine mc_collide
 
     ! Velocity v at the field b, for a guiding centre as u and mu.
@@ -492,47 +571,73 @@ contains
         o%w = o%mass*max(dot_product(v, v) - o%u**2, 0.0_dp)/(2*bmod*o%charge*qe)
     end subroutine set_velocity
 
-    ! Step along the field line of variance 2 D h about the mean way: Heun's
-    ! rule on b/|b|, exact on straight lines.
+    ! Step along the field line of variance 2 D h about the mean way, by RK4
+    ! on b/|b|, so that a long step stays on its line. The drift D div b along
+    ! b makes it diffusion down the gradient of the density,
+    ! div(D b b.grad n), where the field changes its strength.
     subroutine fluid_step(space, dh, way, g, o, tri, status)
         type(orbit_space_t), intent(in) :: space
         real(dp), intent(in) :: dh, way
         type(rng_t), intent(inout) :: g
         type(orbit_t), intent(inout) :: o
         integer, intent(out) :: tri, status
-        real(dp) :: b0(3), b1(3), x(3), s, n, fr
+        real(dp) :: k(3, 4), x(3), s, n, fr, a(3)
         call rng_normal(g, n)
-        s = way + sqrt(2*dh)*n
         tri = 0
-        call space%field%eval(o%x, b0, status)
+        call tensor_divergence(space, o%x, k(:, 1), a, status)
         if (status /= FIELD_OK) return
-        b0 = b0/norm2(b0)
-        call space%field%eval(o%x + s*b0, b1, status)
-        ! beyond the wall the field may end
-        if (status /= FIELD_OK) b1 = b0
-        status = FIELD_OK
-        x = o%x + s*(b0 + b1/norm2(b1))/2
+        s = way + dh*dot_product(a, k(:, 1)) + sqrt(2*dh)*n
+        call along(o%x + s/2*k(:, 1), k(:, 2))
+        call along(o%x + s/2*k(:, 2), k(:, 3))
+        call along(o%x + s*k(:, 3), k(:, 4))
+        x = o%x + s/6*(k(:, 1) + 2*k(:, 2) + 2*k(:, 3) + k(:, 4))
         call mesh_segment_hit(space%mesh, o%x, x, fr, tri)
         if (tri > 0) x = o%x + fr*(x - o%x)
         o%x = x
+    contains
+        ! beyond the wall the field may end
+        subroutine along(y, d)
+            real(dp), intent(in) :: y(3)
+            real(dp), intent(out) :: d(3)
+            integer :: outside
+            call space%field%eval(y, d, outside)
+            if (outside /= FIELD_OK) d = k(:, 1)
+            d = d/norm2(d)
+        end subroutine along
     end subroutine fluid_step
 
-    ! Random step of variance 2 D h in each direction across the field.
+    ! Unit vector b along the field and a = div(b b).
+    subroutine tensor_divergence(space, x, b, a, status)
+        type(orbit_space_t), intent(in) :: space
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3), a(3)
+        integer, intent(out) :: status
+        real(dp) :: j(3, 3)
+        a = 0
+        call space%field%eval(x, b, status, j)
+        if (status /= FIELD_OK) return
+        call field_tensor_divergence(b(1), b(2), b(3), j(1, 1), j(1, 2), j(1, 3), j(2, 1), &
+            j(2, 2), j(2, 3), j(3, 1), j(3, 2), j(3, 3), a(1), a(2), a(3))
+        b = b/norm2(b)
+    end subroutine tensor_divergence
+
+    ! Random step of variance 2 D h in each direction across the field, with
+    ! the drift -D div(b b) that makes it div(D (1 - b b).grad n).
     subroutine random_walk(space, dh, g, o, tri)
         type(orbit_space_t), intent(in) :: space
         real(dp), intent(in) :: dh
         type(rng_t), intent(inout) :: g
         type(orbit_t), intent(inout) :: o
         integer, intent(out) :: tri
-        real(dp) :: b(3), e1(3), e2(3), n(2), x(3), fr
+        real(dp) :: b(3), e1(3), e2(3), n(2), x(3), fr, a(3)
         integer :: status
         tri = 0
-        call space%field%eval(o%x, b, status)
+        call tensor_divergence(space, o%x, b, a, status)
         if (status /= FIELD_OK) return
-        call orbit_frame(b/norm2(b), e1, e2)
+        call orbit_frame(b, e1, e2)
         call rng_normal(g, n(1))
         call rng_normal(g, n(2))
-        x = o%x + sqrt(2*dh)*(n(1)*e1 + n(2)*e2)
+        x = o%x + sqrt(2*dh)*(n(1)*e1 + n(2)*e2) - dh*a
         call mesh_segment_hit(space%mesh, o%x, x, fr, tri)
         if (tri > 0) x = o%x + fr*(x - o%x)
         o%x = x

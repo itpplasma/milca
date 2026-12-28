@@ -140,7 +140,7 @@ contains
         nw = size(m%node)
         q = 0
         if (present(jac)) then
-            allocate (row(2*(9*m%nlinks + 2*m%nlegs + 2*n)))
+            allocate (row(2*(9*m%nlinks + 2*m%nlegs + 3*n)))
             allocate (col(size(row)), v(size(row)))
         end if
         bad = 0

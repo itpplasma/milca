@@ -61,6 +61,22 @@ pure elemental subroutine gc_cart(bx, by, bz, j11, j12, j13, j21, j22, j23, j31,
 end subroutine gc_cart
 
 
+pure elemental subroutine field_tensor_divergence(bx, by, bz, j11, j12, j13, j21, j22, j23, j31, &
+        j32, j33, ax, ay, az)
+    real(dp), intent(in) :: bx, by, bz, j11, j12, j13, j21, j22, j23, j31, j32, j33
+    real(dp), intent(out) :: ax, ay, az
+    real(dp) :: inv_norm_bx_by_bz_sq, prod
+
+    inv_norm_bx_by_bz_sq = 1.0_dp/(bx**2 + by**2 + bz**2)
+    prod = inv_norm_bx_by_bz_sq*(bx*(bx*j11 + by*j21 + bz*j31) + by*(bx*j12 + by*j22 + bz*j32) + bz* &
+        (bx*j13 + by*j23 + bz*j33))*2
+    ax = inv_norm_bx_by_bz_sq*(bx*(j11 - prod) + by*j12 + bz*j13)
+    ay = inv_norm_bx_by_bz_sq*(bx*j21 + by*(j22 - prod) + bz*j23)
+    az = inv_norm_bx_by_bz_sq*(bx*j31 + by*j32 + bz*(j33 - prod))
+
+end subroutine field_tensor_divergence
+
+
 pure elemental subroutine cyl_to_cart(x, y, b_r, b_p, b_z, br_r, br_p, br_z, bp_r, bp_p, bp_z, bz_r, &
         bz_p, bz_z, bx, by, bz, j11, j12, j13, j21, j22, j23, j31, j32, j33)
     real(dp), intent(in) :: x, y, b_r, b_p, b_z, br_r, br_p, br_z, bp_r, bp_p, bp_z, bz_r, bz_p, &

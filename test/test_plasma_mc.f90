@@ -1,20 +1,65 @@
 !> Checks of the particle orbits and collisions of docs/wall-loads.md.
+module surface_source
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_rng, only: rng_t, rng_uniform
+    use milca_edge_orbit, only: orbit_t, orbit_space_t, MOVE_CENTRE
+    use milca_plasma_mc, only: mc_source_t
+    use milca_species, only: qe => elementary_charge_si
+    implicit none
+    private
+    public :: surface_t
+
+    !> Ions of one energy [J], uniform in volume next to one flux surface,
+    !> from the points of a field line with cumulative weights dl/B.
+    type, extends(mc_source_t) :: surface_t
+        real(dp), allocatable :: x(:, :), cdf(:)
+        real(dp) :: energy = 0
+    contains
+        procedure :: launch => surface_launch
+    end type
+contains
+
+    subroutine surface_launch(self, g, space, o, weight)
+        class(surface_t), intent(in) :: self
+        type(rng_t), intent(inout) :: g
+        type(orbit_space_t), intent(in) :: space
+        type(orbit_t), intent(inout) :: o
+        real(dp), intent(out) :: weight
+        real(dp) :: u(3), b(3)
+        integer :: k, st
+        weight = 1
+        do k = 1, 3
+            call rng_uniform(g, u(k))
+        end do
+        k = min(count(self%cdf < u(1)) + 1, size(self%cdf))
+        o%x = self%x(:, k)
+        o%charge = 1
+        o%motion = MOVE_CENTRE
+        call space%field%eval(o%x, b, st)
+        o%u = sqrt(2*self%energy/o%mass)*(2*u(2) - 1)
+        o%w = (2*self%energy - o%mass*o%u**2)/(2*norm2(b)*qe)
+    end subroutine surface_launch
+end module surface_source
+
 program test_plasma_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_rng, only: rng_t, rng_uniform, rng_normal
     use milca_edge_background, only: b1_t
     use milca_edge_background_3d, only: BG_NF, BG_N, BG_T, edge_bg3d_t, bg3d_build, bg3d_core, &
-        bg3d_eval
+        bg3d_eval, bg3d_given
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_volume, cell_centre, cell_of
     use milca_edge_field, only: FIELD_OK
-    use milca_edge_impurity_mc, only: marker_rng
+    use milca_edge_impurity_mc, only: marker_rng, RATES_CONSTANT
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
         orbit_particle, MOVE_CENTRE
     use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_jet, solovev_q, SOLOVEV_SN
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize, &
         mesh_segment_hit, mesh_inside
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
-        mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT
+        mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
+        MC_TIME, CELL_NUMBER, mc_recycling_source_t
+    use surface_source, only: surface_t
+    use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, &
         alpha_mass = 6.6446573450e-27_dp, alpha_energy = 3.52e6_dp*qe, &
@@ -32,6 +77,13 @@ program test_plasma_mc
     case ('ledger'); call ledger()
     case ('rays'); call rays()
     case ('core'); call core()
+    case ('parallel'); call parallel()
+    case ('sphere'); call sphere()
+    case ('states'); call states()
+    case ('penetration'); call penetration()
+    case ('banana'); call mono(0.02_dp, 5000)
+    case ('plateau'); call mono(0.2_dp, 10000)
+    case ('collisional'); call mono(2.0_dp, 5000)
     case default; error stop 'unknown check'
     end select
 contains
@@ -463,6 +515,368 @@ contains
             end if
         end do
     end function surface
+
+    !> Charge states of ions in a uniform plasma with hydrogen atoms: the time
+    !> in each state against the rate equations dN_z/dt = S N - R N, and its
+    !> late values against the balance N_z S_z = N_(z+1) R_(z+1).
+    subroutine states()
+        integer, parameter :: nz = 4, steps = 20000
+        real(dp), parameter :: ne = 1e20_dp, atoms = 2e18_dp, life = 2e-4_dp
+        ! the time constants are 1 to 50 us
+        real(dp), parameter :: s(0:nz) = [4e-14_dp, 1e-14_dp, 3e-15_dp, 5e-16_dp, 0.0_dp], &
+            a(nz) = [2e-16_dp, 4e-16_dp, 6e-16_dp, 8e-16_dp], &
+            c(nz) = [1e-14_dp, 2e-14_dp, 4e-14_dp, 6e-14_dp]
+        type(edge_bg3d_t), target :: bg
+        type(edge_cells_t) :: cells
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(surface_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: early, late
+        real(dp) :: n(0:nz), k(0:nz, 4), time(0:nz, 2), mc(0:nz, 2), h, balance(0:nz), worst(2), &
+            rate(0:nz, 0:nz)
+        integer :: i
+        call tokamak()
+        call cells_build(cells, [1.25_dp, 2.75_dp], [-1.45_dp, 1.45_dp], 4, 4, 1)
+        call uniform_plasma(bg, ne, 100*qe)
+        plasma%bg => bg
+        allocate (plasma%atoms(cells%n), source=atoms)
+        particle%mass = 12*deuteron/2; particle%nuclear = nz
+        particle%rates%kind = RATES_CONSTANT
+        allocate (particle%rates%ionisation(0:nz), source=s)
+        allocate (particle%rates%recombination(0:nz), source=[0.0_dp, a])
+        particle%capture = c
+        source%x = reshape([2.0_dp, 0.0_dp, 0.0_dp], [3, 1]); source%cdf = [1.0_dp]
+        source%energy = qe; source%rate = 1
+        control%markers = 4000; control%charge_states = .true.
+        control%dt_factor = 0.5_dp
+        control%t_max = life/2
+        call mc_run(space, plasma, particle, source, control, early, cells)
+        control%t_max = life
+        call mc_run(space, plasma, particle, source, control, late, cells)
+        call require(late%status == MC_OK .and. abs(late%ends(1, MC_TIME) - 1) < 1e-12_dp, 'run')
+        ! births of the source are singly charged
+        rate = 0
+        do i = 0, nz - 1
+            rate(i:i + 1, i) = rate(i:i + 1, i) + ne*s(i)*[-1, 1]
+            rate(i:i + 1, i + 1) = rate(i:i + 1, i + 1) + (ne*a(i + 1) + atoms*c(i + 1))*[1, -1]
+        end do
+        n = 0; n(1) = 1; time = 0; h = life/steps
+        do i = 1, steps
+            k(:, 1) = matmul(rate, n)
+            k(:, 2) = matmul(rate, n + h/2*k(:, 1))
+            k(:, 3) = matmul(rate, n + h/2*k(:, 2))
+            k(:, 4) = matmul(rate, n + h*k(:, 3))
+            if (i <= steps/2) time(:, 1) = time(:, 1) + h*(n + h/2*k(:, 1))
+            time(:, 2) = time(:, 2) + h*(n + h/2*k(:, 1))
+            n = n + h/6*(k(:, 1) + 2*k(:, 2) + 2*k(:, 3) + k(:, 4))
+        end do
+        mc(:, 1) = sum(early%state, 2); mc(:, 2) = sum(late%state, 2)
+        balance(0) = 1
+        do i = 1, nz
+            balance(i) = balance(i - 1)*ne*s(i - 1)/(ne*a(i) + atoms*c(i))
+        end do
+        balance = balance/sum(balance)
+        print '(a,5f9.5)', 'share of the time, orbits   ', mc(:, 2)/life
+        print '(a,5f9.5)', '               rate equation', time(:, 2)/life
+        print '(a,5f9.5)', 'later half, orbits          ', (mc(:, 2) - mc(:, 1))/(life/2)
+        print '(a,5f9.5)', '            balance         ', balance
+        worst = [maxval(abs(mc(:, 2) - time(:, 2)))/life, &
+            maxval(abs(mc(:, 2) - mc(:, 1) - balance*life/2))/(life/2)]
+        ! a state holds for up to 20 us, so 5 independent times in the half
+        call require(all(worst < 3.5_dp*0.5_dp/sqrt(5.0_dp*control%markers)), 'charge states')
+    end subroutine states
+
+    !> Atoms of one speed v from a flat wall with cosine directions that are
+    !> ionised at the rate nu have the density 2 Gamma/v E_2(x nu/v).
+    subroutine penetration()
+        integer, parameter :: strips = 2880, n = 10
+        real(dp), parameter :: r0 = 5, half = 0.4_dp, depth = 0.01_dp ! v/nu
+        type(edge_solovev_t), target :: unused
+        type(edge_bg3d_t), target :: bg
+        type(edge_cells_t) :: cells
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_recycling_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: v, flux, x, mu, exact, found, worst, first, wall(2, 5)
+        integer :: k, i, j
+        wall = reshape([r0 - 2*half, -half, r0, -half, r0, half, r0 - 2*half, half, &
+            r0 - 2*half, -half], [2, 5])
+        call mesh_add_revolution(mesh, 1, wall, 0.0_dp, 2*pi, strips)
+        call mesh_finalize(mesh, 48)
+        space%field => unused
+        space%mesh => mesh
+        call uniform_plasma(bg, 1e20_dp, 10*qe)
+        plasma%bg => bg
+        v = sqrt(2*3*qe/deuteron)
+        particle%mass = deuteron
+        particle%rates%kind = RATES_CONSTANT
+        allocate (particle%rates%ionisation(0:1), source=[v/depth/1e20_dp, 0.0_dp])
+        allocate (particle%rates%recombination(0:1), source=0.0_dp)
+        allocate (source%cdf(mesh%ntri), source%side(mesh%ntri), source%fast(mesh%ntri), &
+            source%e_fast(mesh%ntri), source=0.0_dp)
+        do k = 1, mesh%ntri
+            ! the middle of the outer wall
+            x = 0
+            if (all(abs(hypot(mesh%v(1, :, k), mesh%v(2, :, k)) - r0) < 1e-9_dp)) x = 1
+            source%cdf(k) = x
+            if (k > 1) source%cdf(k) = source%cdf(k - 1) + x
+            source%side(k) = -sign(1.0_dp, mesh%normal(1, k)*mesh%v(1, 1, k) + &
+                mesh%normal(2, k)*mesh%v(2, 1, k))
+        end do
+        source%cdf = source%cdf/source%cdf(mesh%ntri)
+        source%rate = 1; source%e_slow = 3
+        flux = source%rate/(2*pi*r0*2*half)
+        ! cells of a fifth of the depth in the middle of the height
+        call cells_build(cells, [r0 - n*depth/5, r0], [-half/2, half/2], n, 1, 1)
+        control%markers = 400000; control%until_ionised = .true.; control%dt_factor = 0.02_dp
+        control%step_length = depth
+        call mc_run(space, plasma, particle, source, control, res, cells)
+        call require(res%status == MC_OK .and. &
+            abs(sum(res%ends(1, :)) + sum(res%tri(TRI_DEPOSIT, :)) - 1) < 1e-10_dp, 'run')
+        worst = 0; first = 0
+        do k = 1, n
+            exact = 0
+            do i = 1, 40
+                x = (n - k + (i - 0.5_dp)/40)/5
+                do j = 1, 400
+                    mu = (j - 0.5_dp)/400
+                    exact = exact + 2*flux/v*exp(-x/mu)/400/40
+                end do
+            end do
+            found = res%cell(CELL_NUMBER, k)/cell_volume(cells, k)
+            if (k == n) first = found/exact
+            worst = max(worst, abs(found/exact - 1))
+        end do
+        print '(a,f7.4,a,f7.4)', 'density at the wall over 2 Gamma/v E_2', first, &
+            '  largest deviation within two depths', worst
+        call require(worst < 0.02_dp, 'density of the atoms')
+    end subroutine penetration
+
+    !> Fluid particles that diffuse along the field keep a uniform density
+    !> uniform, although the field is stronger on the inner side: the mean of a
+    !> function that vanishes at the boundary of the closed surfaces stays.
+    subroutine parallel()
+        integer, parameter :: n = 40000
+        real(dp), parameter :: width = 12 ! [m], poloidal turns are 20 to 50 m
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_volume_source_t) :: source
+        type(edge_cells_t) :: cells
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: mean, square, d
+        integer :: k, m
+        call tokamak()
+        call cells_build(cells, [1.3_dp, 2.7_dp], [-1.1_dp, 1.1_dp], 14, 22, 1)
+        call mc_volume_source(source, cells, [(1.0_dp, k=1, cells%n)], 1e-9_dp*qe, 1.0_dp)
+        particle%mass = deuteron
+        particle%d_parallel = width**2/2
+        control%markers = n; control%places = .true.; control%t_max = 1; control%dt_factor = 1
+        control%step_length = 0.35_dp
+        call mc_run(space, plasma, particle, source, control, res)
+        call require(res%status == MC_OK, 'run')
+        mean = 0; square = 0
+        do m = 1, n
+            if (norm2(res%place(:, 2, m)) < 1) cycle
+            d = side(res%place(:, 2, m)) - side(res%place(:, 1, m))
+            mean = mean + d/n
+            square = square + d**2/n
+        end do
+        print '(a,es10.2,a,es9.2)', 'outward shift of a uniform density [m]', mean, ' +-', &
+            sqrt(square/n)
+        call require(abs(mean) < 3.5_dp*sqrt(square/n), 'uniform density')
+        call require(square > 0.02_dp**2, 'motion')
+    end subroutine parallel
+
+    real(dp) function side(x)
+        real(dp), intent(in) :: x(3)
+        side = 0
+        if (mesh_inside(mesh, x) .and. x(3) > field%xpoint(2)) side = (hypot(x(1), x(2)) - 2)* &
+            max(1 - (psi(x)/field%psi0 - field%psi_axis)/(field%psi_x - field%psi_axis), 0.0_dp)
+    end function side
+
+    !> Particles born at the distance e from the centre of a sphere of radius
+    !> a in a purely toroidal field. Diffusion across this field acts on the
+    !> axisymmetric part of the density as diffusion in all directions, so
+    !> that sum 2 (-1)^(k+1) sinc(k pi e/a) exp(-(k pi/a)^2 D t) are left.
+    subroutine sphere()
+        integer, parameter :: n = 64, markers = 40000, steps = 400
+        real(dp), parameter :: a = 2, e = 1, time(3) = [0.05_dp, 0.12_dp, 0.25_dp]
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(surface_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: arc(2, 0:n), left, exact, wide, c, h
+        integer :: k, i
+        do k = 0, n
+            arc(:, k) = a*[sin(pi*k/n), -cos(pi*k/n)]
+        end do
+        call mesh_add_revolution(mesh, 1, arc, 0.0_dp, 2*pi, 180)
+        call mesh_finalize(mesh, 32)
+        field%psi0 = 1e-9_dp
+        space%field => field
+        space%mesh => mesh
+        source%x = reshape([e, 0.0_dp, 0.0_dp], [3, 1]); source%cdf = [1.0_dp]
+        source%energy = 1e-6_dp*qe; source%rate = 1
+        particle%mass = deuteron
+        particle%d_perp = a**2; particle%d_parallel = 1e-12_dp
+        control%markers = markers; control%dt_factor = 1
+        do i = 1, size(time)
+            control%t_max = time(i)
+            h = time(i)/steps
+            control%step_length = sqrt(2*source%energy/deuteron)*h
+            call mc_run(space, plasma, particle, source, control, res)
+            left = res%ends(1, MC_TIME)
+            ! steps of the width s see an absorbing wall 0.5826 s farther out
+            wide = a + 0.5826_dp*sqrt(2*particle%d_perp*h)
+            exact = 0
+            do k = 1, 40
+                c = k*pi*e/wide
+                exact = exact - 2*(-1)**k*sin(c)/c*exp(-(k*pi/wide)**2*particle%d_perp*time(i))
+            end do
+            print '(a,f6.3,a,2f9.5,a,f8.5)', 'D t/a^2', time(i), '  share left, exact', left, &
+                exact, ' +-', sqrt(exact*(1 - exact)/markers)
+            call require(abs(left - exact) < 3.5_dp*sqrt(exact*(1 - exact)/markers), 'sphere')
+        end do
+    end subroutine sphere
+
+    !> Radial diffusion of ions of one energy that scatter in pitch alone, on
+    !> infinitely heavy ions with nu_D q R/v = collisionality, against the
+    !> drift kinetic equation on the same surface.
+    subroutine mono(collisionality, markers)
+        real(dp), intent(in) :: collisionality
+        integer, intent(in) :: markers
+        integer, parameter :: nt = 65, batches = 20
+        type(surface_t) :: source
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_control_t) :: control
+        type(mc_result_t) :: early, late
+        type(edge_bg3d_t), target :: bg
+        type(mono_coefficients_t) :: c
+        real(dp) :: b(nt), kappa, way, v, nu, d(batches), exact, mean, error, i_pol, q, time(2)
+        integer :: k, m, st
+        call tokamak()
+        call flux_surface(0.5_dp, source, b, kappa, way, q)
+        source%energy = 100*qe; source%rate = 1
+        v = sqrt(2*source%energy/deuteron)
+        i_pol = field%r0*field%b0
+        nu = collisionality/(q*field%r0) ! [1/m]
+        call mono_coefficients(b, kappa, nu, 120, c, st)
+        call require(st == MONO_OK, 'drift kinetics')
+        exact = (i_pol*deuteron*v/qe)**2*v*c%d11
+        ! deflection on heavy ions Z^2 n e^4 L/(4 pi eps0^2 m^2 v^3), Z = 100, so
+        ! that the electrons do nothing
+        plasma%mass = [1e6_dp*deuteron]; plasma%charge = [100.0_dp]; plasma%share = [1.0_dp]
+        plasma%coulomb_log = 15
+        call uniform_plasma(bg, 1e-4_dp*nu*v*4*pi*(8.8541878128e-12_dp*deuteron)**2*v**3/ &
+            (qe**4*plasma%coulomb_log), source%energy)
+        plasma%bg => bg
+        particle%mass = deuteron
+        control%markers = markers; control%places = .true.
+        control%step_length = 8; control%dt_factor = 0.05_dp
+        ! until the pitch is forgotten and, with many collisions, the density has
+        ! spread along the field line
+        time = [1, 3]*(4 + 6*collisionality**2)/(nu*v)
+        control%t_max = time(1)
+        call mc_run(space, plasma, particle, source, control, early)
+        control%t_max = time(2)
+        call mc_run(space, plasma, particle, source, control, late)
+        d = 0
+        do m = 1, markers
+            k = mod(m, batches) + 1
+            d(k) = d(k) + (psi(late%place(:, 2, m)) - psi(late%place(:, 1, m)))**2 - &
+                (psi(early%place(:, 2, m)) - psi(early%place(:, 1, m)))**2
+        end do
+        d = d*batches/markers/(2*(time(2) - time(1)))
+        mean = sum(d)/batches
+        error = sqrt(sum((d - mean)**2)/(batches*(batches - 1)))
+        print '(a,f7.3,a,f6.2,3(a,f8.4))', 'nu q R/v', collisionality, '  q', q, &
+            '  D over drift kinetics', mean/exact, ' +-', error/exact
+        call require(abs(mean/exact - 1) < 3*error/exact, 'radial diffusion')
+    end subroutine mono
+
+    !> Plasma of one density and temperature at rest in the box of the wall.
+    subroutine uniform_plasma(bg, n, t)
+        type(edge_bg3d_t), intent(out) :: bg
+        real(dp), intent(in) :: n, t
+        real(dp) :: r(8), z(8), values(BG_NF, 8, 4, 8)
+        integer :: k, st
+        r = [(1.2_dp + 1.6_dp*(k - 1)/7, k=1, 8)]
+        z = [(-1.5_dp + 3.0_dp*(k - 1)/7, k=1, 8)]
+        values = 0
+        values(BG_N, :, :, :) = n
+        values(BG_T, :, :, :) = t
+        call bg3d_given(bg, 2*pi, r, z, values, st)
+        call require(st == 0, 'plasma')
+    end subroutine uniform_plasma
+
+    !> Points of the surface of the normalised flux p, |B| at the uniform
+    !> Boozer angles of the drift kinetic equation, kappa = b.grad theta/|B|,
+    !> the length of a poloidal turn and the safety factor.
+    subroutine flux_surface(p, source, b, kappa, way, q)
+        real(dp), intent(in) :: p
+        type(surface_t), intent(inout) :: source
+        real(dp), intent(out) :: b(:), kappa, way, q
+        real(dp), parameter :: h = 2e-3_dp
+        real(dp), allocatable :: x(:, :), bl(:), bm(:)
+        real(dp) :: y(3), k1(3), k2(3), k3(3), k4(3), f, s, old
+        integer :: k, n, i
+        allocate (x(3, 100000), bl(100000), bm(100000))
+        y = surface(p, 0.0_dp)
+        n = 0
+        q = 0; way = 0
+        do k = 1, 100000
+            call direction(y, k1, bm(k))
+            x(:, k) = [hypot(y(1), y(2)), 0.0_dp, y(3)]
+            bl(k) = 0
+            if (k > 1) bl(k) = bl(k - 1) + h*(bm(k) + bm(k - 1))/2
+            if (k > 100 .and. (x(3, k) - field%axis(2))*(x(3, max(k - 1, 1)) - field%axis(2)) &
+                <= 0 .and. x(1, k) > field%axis(1)) exit
+            old = atan2(y(2), y(1))
+            call direction(y + h/2*k1, k2, f)
+            call direction(y + h/2*k2, k3, f)
+            call direction(y + h*k3, k4, f)
+            y = y + h/6*(k1 + 2*k2 + 2*k3 + k4)
+            q = q + abs(modulo(atan2(y(2), y(1)) - old + pi, 2*pi) - pi)/(2*pi)
+            n = k
+        end do
+        call require(n < 99999, 'surface')
+        ! the last step ends on the surface at the start
+        f = (x(3, n) - field%axis(2))/(x(3, n) - x(3, n + 1))
+        way = (n - 1 + f)*h
+        s = bl(n) + f*(bl(n + 1) - bl(n))
+        kappa = 2*pi/s
+        i = 1
+        do k = 1, size(b)
+            f = s*(k - 1)/size(b)
+            do while (bl(i + 1) < f)
+                i = i + 1
+            end do
+            b(k) = bm(i) + (f - bl(i))/(bl(i + 1) - bl(i))*(bm(i + 1) - bm(i))
+        end do
+        source%x = x(:, :n)
+        allocate (source%cdf(n))
+        f = 0
+        do k = 1, n
+            f = f + 1/bm(k)
+            source%cdf(k) = f
+        end do
+        source%cdf = source%cdf/f
+    end subroutine flux_surface
+
+    subroutine direction(x, d, bmod)
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: d(3), bmod
+        integer :: status
+        call field%eval(x, d, status)
+        bmod = norm2(d)
+        d = d/bmod
+    end subroutine direction
 
     subroutine require(ok, what)
         logical, intent(in) :: ok
