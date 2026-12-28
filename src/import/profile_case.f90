@@ -15,8 +15,8 @@ module milca_profile_case
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart, &
         geometry_table, interpolate
     use milca_itg_lines, only: itg_faces
-    use milca_profile_turbulence, only: profile_solve_turbulent, turbulent_line_t, turbulent_lines, &
-        turbulent_ellipses
+    use milca_profile_turbulence, only: profile_solve_turbulent, turbulent_line_t, &
+        turbulent_lines, turbulent_ellipses
     use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
         KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &

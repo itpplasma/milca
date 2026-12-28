@@ -64,8 +64,8 @@ contains
 
     subroutine turbulent_ellipses(g, face, self)
         !! The same for a tokamak of which g is all that is known: ellipses with the half width r of
-        !! g and the volume inside. Lengths are in units of a = dr/drho of the face, so that a over a
-        !! gradient length is d/drho. gk_miller_line has B_unit, whose flux radius is stretched by
+        !! g and the volume inside. Lengths are in units of a = dr/drho of the face, so that a over
+        !! a gradient length is d/drho. gk_miller_line has B_unit, whose flux radius is stretched by
         !! (B_unit/B_0)^(1/2) against the half width
         type(profile_geometry_t), intent(in) :: g
         integer, intent(in) :: face(:)
@@ -175,7 +175,8 @@ contains
                     if (maxval(abs(gradients(next, face(k)) - at(:, k))) > reach) &
                         damping(k) = max(least, 4*damping(k))
                 end do
-                if (all(abs([(gradients(next, face(k)) - at(:, k), k=1, size(face))]) <= reach)) exit
+                if (all(abs([(gradients(next, face(k)) - at(:, k), k=1, size(face))]) &
+                    <= reach)) exit
             end do
             status = TURBULENCE_NO_STATE
             if (next%status /= 0) return
@@ -218,7 +219,7 @@ contains
                             t%slope(l, i, j) = interpolate(rho, slope(l, i, :), here)
                         end do
                     end do
-                    ! Around the state itself. Fluxes of T_e, T_i, n against gradients of n, T_i, T_e
+                    ! Around the state itself. Fluxes of T_e, T_i, n by gradients of n, T_i, T_e
                     mu = interpolate(rho, damping, here)
                     x = gradients(state, j)
                     do l = 1, 3
@@ -267,8 +268,8 @@ contains
             y = [all(2, 2), all(2, 1), all(1, 2)]
             if (count == 3) y(2) = y(2) + all(2, 3)
             if (status /= 0) return
-            call gk_electron_scale(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), electrons, &
-                status, lines(k)%electron_tracks)
+            call gk_electron_scale(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), &
+                electrons, status, lines(k)%electron_tracks)
             if (status /= 0) status = TURBULENCE_FAILED
             y(1) = y(1) + electrons
         end subroutine modes

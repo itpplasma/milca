@@ -4,16 +4,21 @@
 !!     scatter of the rule over all runs, a factor of 2;
 !! (b) equal particle fluxes of ions and electrons;
 !! (c) following the modes of a near state gives the fluxes of a new search;
+!! (e) electron scale: Cyclone case at magnetic shear 0.4 of Nevins et al., Phys. Plasmas 13,
+!!     122306 (2006), Table III, chi_e = 9.2 rho_e^2 v_te/L_T with kinetic ions, and the scaling
+!!     with the electron mass.
 !! (d) a deuterium trace takes the share of its density of the main-ion flux.
 
 program test_gk_turbulent_flux
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_line, only: gk_species_t
     use milca_gk_miller, only: gk_miller_t, gk_miller_line
-    use milca_gk_turbulent_flux, only: gk_tracks_t, gk_turbulent_flux
+    use milca_gk_turbulent_flux, only: gk_tracks_t, gk_turbulent_flux, gk_electron_scale
     implicit none
     integer, parameter :: n = 75
-    real(dp) :: line(8, n), dl, unit, first(2, 3, 2), near(2, 3, 2), again(2, 3, 2), trace(2, 3, 3), q(2)
+    real(dp) :: line(8, n), dl, unit, first(2, 3, 2), near(2, 3, 2), again(2, 3, 2), trace(2, 3, 3), q(2), &
+        electron(2)
+    real(dp), parameter :: r0 = 2.77778_dp
     type(gk_species_t) :: s(2), three(3)
     type(gk_tracks_t) :: tracks
     integer :: status
@@ -40,6 +45,16 @@ program test_gk_turbulent_flux
     call run(three, trace, tracks)
     call check('trace of the same kind', maxval(abs(trace(:, :, 3)/0.001_dp - trace(:, :, 1)/0.999_dp)) &
         /maxval(abs(trace(:, :, 1))), 1e-10_dp)
+    call gk_miller_line(gk_miller_t(r=0.5_dp, major=r0, q=1.4_dp, shear=0.4_dp), 3.0_dp, n, dl, &
+        line, unit)
+    s%fprim = 2.22_dp/r0; s%tprim = 6.92_dp/r0; s%nu = 0
+    s(2)%mass = 1
+    call gk_electron_scale(line, dl, 3.0_dp, s, electron(1), status)
+    s(2)%mass = 1.0e-4_dp
+    call gk_electron_scale(line, dl, 3.0_dp, s, electron(2), status)
+    print '(a, f8.2, a)', 'heat at the electron scale', electron(1), '  GYRO 57.1'
+    call check('electron scale', abs(log(electron(1)/(9.2_dp*(6.92_dp/r0)**2))), log(2.0_dp))
+    call check('electron mass', abs(100*electron(2)/electron(1) - 1), 1e-10_dp)
     if (.not. ok) error stop 'FAIL'
 contains
     subroutine run(species, flux, tracks)

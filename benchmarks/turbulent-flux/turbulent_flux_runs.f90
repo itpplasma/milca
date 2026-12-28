@@ -1,13 +1,14 @@
 !> Quasilinear fluxes of milca_gk_turbulent_flux for published nonlinear runs (README.md).
 !! usage: turbulent_flux_runs cgyro CGYRO_CSV
 !!        turbulent_flux_runs stella STELLA_CSV DEVICE [WOUT MINOR_RADIUS LENGTH]
+!!        turbulent_flux_runs electron ELECTRON_CSV WOUT MINOR_RADIUS LENGTH
 !! CBC needs no file. LENGTH: two poloidal turns of the line over the minor radius
 program turbulent_flux_runs
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_point_t
     use milca_gk_line, only: gk_species_t
     use milca_gk_miller, only: gk_miller_t, gk_miller_line
-    use milca_gk_turbulent_flux, only: gk_turbulent_flux
+    use milca_gk_turbulent_flux, only: gk_turbulent_flux, gk_electron_scale
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_itg_lines, only: field_line
     implicit none
@@ -22,7 +23,9 @@ program turbulent_flux_runs
 
     call get_command_argument(1, mode)
     call get_command_argument(2, path)
-    if (mode == 'cgyro') then
+    if (mode == 'electron') then
+        call electron()
+    else if (mode == 'cgyro') then
         open (newunit=io, file=trim(path), status='old')
         read (io, '(a)') row
         allocate (line(8, 75))
@@ -56,11 +59,57 @@ contains
         end do
     end subroutine fluxes
 
-    subroutine stella()
+    subroutine electron()
+        !! In units of the electrons, m_ref = m_e
+        real(dp) :: y(7), heat
+        open (newunit=io, file=trim(path), status='old')
+        read (io, '(a)') row
+        print '(a)', 'case,heat_e,published_heat_e'
+        do
+            read (io, '(a)', iostat=status) row
+            if (status /= 0) exit
+            name = row(:index(row, ',') - 1)
+            read (row(index(row, ',') + 1:), *) y
+            if (y(1) > 0) then
+                if (.not. allocated(line)) allocate (line(8, 75))
+                turns = 3
+                call gk_miller_line(gk_miller_t(r=y(1), major=y(2), q=y(3), shear=y(4)), turns, 75, &
+                    dl, line, scale)
+            else if (turns > 2) then
+                deallocate (line)
+                call stellarator_line(3)
+            end if
+            s(1) = gk_species_t(fprim=y(5), tprim=y(6))
+            s(2) = gk_species_t(charge=-1.0_dp, fprim=y(5), tprim=y(6))
+            call gk_electron_scale(line, dl, turns, s, heat, status)
+            if (status /= 0) error stop 'modes'
+            print '(a, 2(",", f0.3))', trim(name), heat, y(7)
+        end do
+    end subroutine electron
+
+    subroutine stellarator_line(first)
+        !! From the arguments WOUT MINOR LENGTH, which start at number first
+        integer, intent(in) :: first
         type(vmec_flux_t) :: eq
         type(flux_point_t) :: edge
-        character(200) :: reason, wout, word(2), device
+        character(200) :: reason, wout, word(2)
         real(dp) :: minor, length
+        call get_command_argument(first, wout)
+        call get_command_argument(first + 1, word(1)); read (word(1), *) minor
+        call get_command_argument(first + 2, word(2)); read (word(2), *) length
+        call vmec_flux_read(trim(wout), 1.0_dp, eq, status, reason)
+        if (status /= 0) error stop 'equilibrium'
+        turns = 2
+        allocate (line(8, 2*nint(0.65_dp*length)))
+        dl = length/size(line, 2)
+        call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, edge)
+        call field_line(eq, 0.7_dp, 0.0_dp, 0.0_dp, minor, abs(edge%psi1)/minor**2, dl, line, status)
+        if (status /= 0) error stop 'line'
+        line(6, :) = line(5, :) ! the runs have no pressure
+    end subroutine stellarator_line
+
+    subroutine stella()
+        character(200) :: device
         real(dp), parameter :: ti(3) = [3, 3, 0], te(3) = [0, 3, 0]
         integer :: d, k
         call get_command_argument(3, device)
@@ -70,18 +119,7 @@ contains
             call gk_miller_line(gk_miller_t(r=0.5_dp, major=2.77778_dp, q=1.4_dp, shear=0.8_dp), &
                 turns, 75, dl, line, scale)
         else
-            call get_command_argument(4, wout)
-            call get_command_argument(5, word(1)); read (word(1), *) minor
-            call get_command_argument(6, word(2)); read (word(2), *) length
-            call vmec_flux_read(trim(wout), 1.0_dp, eq, status, reason)
-            if (status /= 0) error stop 'equilibrium'
-            turns = 2
-            allocate (line(8, 2*nint(0.65_dp*length)))
-            dl = length/size(line, 2)
-            call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, edge)
-            call field_line(eq, 0.7_dp, 0.0_dp, 0.0_dp, minor, abs(edge%psi1)/minor**2, dl, line, status)
-            if (status /= 0) error stop 'line'
-            line(6, :) = line(5, :) ! the runs have no pressure
+            call stellarator_line(4)
         end if
         print '(a)', 'device,tprim_i,tprim_e,fprim,heat_i,heat_e,stella_heat_i,stella_heat_e'
         do d = 1, 3
