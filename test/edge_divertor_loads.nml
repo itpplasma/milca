@@ -74,6 +74,7 @@
   erosion_time_s = 1e-3
   ionisation_file = 'DATA/scd96_c.dat'
   recombination_file = 'DATA/acd96_c.dat'
+  exchange_file = 'DATA/acd96_c.dat'
   neutral_markers = 2000
   recycling = 0.99
   hydrogen_ionisation_file = 'DATA/scd96_c.dat'

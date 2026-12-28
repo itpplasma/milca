@@ -124,7 +124,17 @@ probability \(R\) (`recycling`). The atom flies straight until
 | wall | | reflected, released or pumped | |
 
 `CASE_neutrals.csv` holds density, ion source, parallel force and ion heating of each cell for a fluid model ([transport in 3D](transport-3d.md)). Rates are the user's ADF11 files
-(scd, ccd) of hydrogen. 
+(scd, ccd) of hydrogen.
+
+## Charge states
+
+An ion of charge \(z\) changes to \(z\pm1\) with
+
+\[ \nu_{z\to z+1}=n_eS_z(T_e,n_e),\qquad \nu_{z\to z-1}=n_e\alpha_z(T_e,n_e)+n_H\,k_z(T,n_e), \tag{7} \]
+
+ionisation, recombination and capture of the electron of a hydrogen atom. \(n_H\) is the density of atoms of the previous section, \(k_z\) the ADF11 file (ccd) `exchange_file`.
+The number in each charge state and cell is a tally. Outside of the tables the rates are zero, and the output gives the number of particles there.
+
 ## Checks
 
 `edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\). Every sputtered atom ends once, and the net loss of the wall equals the atoms that do not come back.
@@ -162,6 +172,9 @@ The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time w
 | speed after \(0.4\,\tau_s\) | \(v^3=(v_0^3+v_c^3)e^{-3t/\tau_s}-v_c^3\) with finite \(v/v_e\) | 0.3 % |
 | energy of tungsten in deuterium | \(\tfrac32T\) | \(1.503\pm0.031\) |
 | share left after \(Dt=0.05,\,0.12,\,0.25\,a^2\) in a sphere of radius \(a\), diffusion (6) across a toroidal field, births at \(e=a/2\) | \(2\sum_k(-1)^{k+1}\frac{\sin(k\pi e/a)}{k\pi e/a}e^{-(k\pi/a)^2Dt}\) | 0.782, 0.411, 0.121 for 0.783, 0.408, 0.122, errors 0.002 |
+| time in the charge states 0 to 4 in a uniform plasma with atoms, (7) | rate equations | within \(1.3\times10^{-3}\) of the whole |
+| the same, late | \(N_z\nu_{z\to z+1}=N_{z+1}\nu_{z+1\to z}\) | within \(6\times10^{-4}\) |
+| density of atoms of one speed \(v\) in front of a wall, ionisation at the rate \(\nu\), flux \(\Gamma\) | \(\frac{2\Gamma}vE_2(x\nu/v)\), \(x<2v/\nu\) | within 0.6 % |
 | uniform density of fluid particles along the field after 12 m | stays: outward shift 0 | \(0.7\pm0.7\) mm, 10 mm without \(D_\parallel\nabla\cdot\mathbf b\) |
 | sum of all ends | births | \(10^{-12}\) |
 | straight lines from a point off the centre of a sphere | solid angle of each strip | \(\chi^2\) per strip 0.77 |

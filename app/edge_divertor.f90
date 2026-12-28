@@ -92,14 +92,14 @@ program edge_divertor_main
     integer :: neutral_markers = 0
     real(dp) :: recycling = 1
     character(len=256) :: hydrogen_ionisation_file = '', hydrogen_exchange_file = ''
-    character(len=256) :: ionisation_file = '', recombination_file = ''
+    character(len=256) :: ionisation_file = '', recombination_file = '', exchange_file = ''
     namelist /loads/ core_x, core_density_m3, core_temperature_ev, tritium_fraction, &
         fusion_power_w, thermal_power_w, radiated_power_w, radiated_edge_share, edge_layer_m, &
         alpha_time_s, alpha_step_m, load_cells, load_markers, alpha_markers, core_turns, &
         gyration, wall_element, wall_mass_amu, impurity_element, impurity_mass_amu, &
         impurity_charge, impurity_nuclear, impurity_share, erosion_markers, wall_nuclear, &
-        wall_binding_ev, wall_density_m3, ionisation_file, recombination_file, d_perp_m2_s, &
-        erosion_time_s, neutral_markers, hydrogen_ionisation_file, hydrogen_exchange_file, &
+        wall_binding_ev, wall_density_m3, ionisation_file, recombination_file, exchange_file, &
+        d_perp_m2_s, erosion_time_s, neutral_markers, hydrogen_ionisation_file, hydrogen_exchange_file, &
         recycling
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /background/ species, mass_kg, charge_number, density_m3, coulomb_log, &
@@ -367,6 +367,7 @@ contains
             'alpha', 'neutron', 'radiation', 'impurity']
         ! run and source of each cause
         integer, parameter :: of(ncause) = [1, 1, 2, 3, 4, 5]
+        real(dp), allocatable :: atoms(:)
         real(dp), parameter :: mev = 1.602176634e-13_dp, alpha_energy = 3.52_dp*mev, &
             neutron_energy = 14.08_dp*mev, alpha_mass = 6.6446573450e-27_dp, &
             neutron_mass = 1.67492750056e-27_dp, amu = 1.66053906660e-27_dp
@@ -553,19 +554,20 @@ contains
         write (csv, '(a,5(",",g0))') 'alpha_confined,plasma', r(2)%ends(2, MC_TIME), &
             r(2)%ends(2, MC_TIME)/max(born(2), tiny(1.0_dp)), 0.0_dp, 0.0_dp, 0.0_dp
         close (csv)
-        if (neutral_markers > 0) call neutrals(space, plasma, control, cells, r(1))
-        if (erosion_markers > 0) call erosion(space, plasma, control, r([1, 2, 5]), &
+        if (neutral_markers > 0) call neutrals(space, plasma, control, cells, r(1), atoms)
+        if (erosion_markers > 0) call erosion(space, plasma, control, cells, atoms, r([1, 2, 5]), &
             [mass_kg/amu, 4.0026_dp, impurity_mass_amu])
     end subroutine loads_by_cause
 
     ! Atoms from the ions of the run r on the wall until they are ionised:
     ! density and what the plasma receives per volume, for a fluid model.
-    subroutine neutrals(space, plasma, control0, cells, r)
+    subroutine neutrals(space, plasma, control0, cells, r, atoms)
         type(orbit_space_t), intent(in) :: space
         type(mc_plasma_t), intent(in) :: plasma
         type(mc_control_t), intent(in) :: control0
         type(edge_cells_t), intent(in) :: cells
         type(mc_result_t), intent(in) :: r
+        real(dp), allocatable, intent(out) :: atoms(:)
         real(dp), parameter :: amu = 1.66053906660e-27_dp
         type(mc_control_t) :: control
         type(mc_particle_t) :: atom
@@ -602,6 +604,7 @@ contains
         call mc_recycling_source(source, mesh, r, atom%wall, recycling, atom%release_energy)
         call mc_run(space, plasma, atom, source, control, res, cells)
         if (res%status /= MC_OK) error stop 'edge_divertor: neutrals'
+        atoms = [(res%cell(CELL_NUMBER, k)/cell_volume(cells, k), k=1, cells%n)]
         inner = 0
         open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_neutrals.csv', &
             status='replace', action='write')
@@ -625,7 +628,8 @@ contains
             'end_of_time_s', res%ends(1, MC_TIME), &
             'share_ionised_in_the_closed_region', inner/max(res%launched, tiny(1.0_dp)), &
             'power_of_atoms_to_the_wall_W', sum(res%tri(TRI_ENERGY, :)), &
-            'atoms_in_the_vessel', sum(res%cell(CELL_NUMBER, :))
+            'atoms_in_the_vessel', sum(res%cell(CELL_NUMBER, :)), &
+            'atoms_outside_of_the_rate_tables', res%outside
         close (csv)
     end subroutine neutrals
 
@@ -638,14 +642,17 @@ contains
 
     ! The atoms that the runs r sputtered, until they are back on the wall or
     ! delta_core_m inside of the closed region.
-    subroutine erosion(space0, plasma, control0, r, m1)
+    subroutine erosion(space0, plasma0, control0, cells, atoms, r, m1)
         type(orbit_space_t), intent(in) :: space0
-        type(mc_plasma_t), intent(in) :: plasma
+        type(mc_plasma_t), intent(in) :: plasma0
         type(mc_control_t), intent(in) :: control0
+        type(edge_cells_t), intent(in) :: cells
+        real(dp), allocatable, intent(in) :: atoms(:)
         type(mc_result_t), intent(in) :: r(:)
         real(dp), intent(in) :: m1(:)
         real(dp), parameter :: amu = 1.66053906660e-27_dp, year = 3.15576e7_dp
         type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
         type(mc_control_t) :: control
         type(mc_particle_t) :: atom
         type(mc_wall_source_t) :: source
@@ -679,8 +686,19 @@ contains
             call atomic_read_adf11(recombination_file, k, atom%rates%recombination_data(k), st(2))
             if (any(st /= ATOMIC_OK)) error stop 'edge_divertor: ADF11 file'
         end do
+        plasma = plasma0
+        ! ions take electrons of the hydrogen that comes back from the wall
+        if (exchange_file /= '') then
+            if (.not. allocated(atoms)) error stop 'edge_divertor: exchange_file needs neutrals'
+            plasma%atoms = atoms
+            allocate (atom%capture_data(wall_nuclear))
+            do k = 1, wall_nuclear
+                call atomic_read_adf11(exchange_file, k, atom%capture_data(k), st(1))
+                if (st(1) /= ATOMIC_OK) error stop 'edge_divertor: exchange_file'
+            end do
+        end if
         call mc_wall_source(source, r, m1, wall_mass_amu, wall_binding_ev)
-        call mc_run(space, plasma, atom, source, control, res)
+        call mc_run(space, plasma, atom, source, control, res, cells)
         if (res%status /= MC_OK) error stop 'edge_divertor: erosion'
         allocate (strip(3, mesh%nstrip), source=0.0_dp)
         do t = 1, mesh%ntri
@@ -717,6 +735,7 @@ contains
         write (csv, '(a,2(",",g0))') 'error_reached_the_core', sqrt(res%ends(3, MC_CORE)), &
             sqrt(res%ends(3, MC_CORE))/net
         write (csv, '(a,2(",",g0))') 'end_of_time', res%ends(1, MC_TIME), res%ends(1, MC_TIME)/net
+        write (csv, '(a,",",g0,",")') 'number_outside_of_the_rate_tables', res%outside
         write (csv, '(a,2(",",g0))') 'lost', res%ends(1, MC_LOST), res%ends(1, MC_LOST)/net
         close (csv)
     end subroutine erosion

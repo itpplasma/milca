@@ -80,6 +80,7 @@
 &rung name = 'wall_markers', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, Monte Carlo', milca = 'edge_wall_torus' /
 &rung name = 'density_limit', field = 'edge', level = 'reduced', configuration = 'both', label = 'radiative limit of the edge density', confidence = 'density limit', milca = 'edge_radiative_thermal_fold',
     gap = 'a local density at the edge. The measured law holds for the line average, so both have no common quantity' /
+&rung name = 'test_particles_exact', field = 'edge', level = 'exact', configuration = 'both', label = 'charge states, atoms in front of a wall, diffusion in a sphere' /
 &rung name = 'neutron_3d', field = 'edge', level = 'principles', configuration = 'both', label = 'neutrons on a 3D wall', milca = 'neutron_load' /
 &rung name = 'neutron_exact', field = 'edge', level = 'exact', configuration = 'both', label = 'neutrons in a sphere, cylinder and ring' /
 
@@ -243,6 +244,12 @@
     parameter = 'P_{rad}/P', range_lo = 0, range_hi = 0, term = 'radiation along the line', neglected = 0, error = 1e-3, 1e-3, deviation = 0.002, shared = 'Spitzer conductivity, sheath', test = 'divertor_detachment', 'edge_background' /
 &pair name = 'wall_markers', first = 'wall_kinetics', second = 'wall_markers', kind = 'equations', configuration = 'both', quantity = 'confinement time and energy of ions lost to a limiter',
     parameter = '\nu\tau', range_lo = 1, range_hi = 1, error = 0.003, 0.024, deviation = 0.013, cause = 'statistical error of the markers, 1.2 % and 0.8 %', shared = 'source, no electric field', test = 'edge_wall_torus_slab_limit', 'edge_wall_losses' /
+&pair name = 'charge_states', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'share of the charge states',
+    parameter = 'z', range_lo = 0, range_hi = 4, error = 0, 0.004, deviation = 0.0013, cause = 'statistical error of the markers', shared = 'rate coefficients', test = 'plasma_mc_states' /
+&pair name = 'atoms_wall', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'density of atoms in front of a wall',
+    parameter = 'x\nu/v', range_lo = 0, range_hi = 2, error = 0, 0.01, deviation = 0.006, cause = 'curvature of the wall, 0.2 %, and statistics', shared = 'rate coefficients', test = 'plasma_mc_penetration' /
+&pair name = 'random_walk', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'particles left in a sphere after diffusion across a toroidal field',
+    parameter = 'Dt/a^2', range_lo = 0.05, range_hi = 0.25, error = 0, 0.013, deviation = 0.008, cause = 'statistical error of the markers', shared = 'none', test = 'plasma_mc_sphere' /
 
 ! pairs: burn
 &pair name = 'parabola', first = 'profile_exact', second = 'profile_solver', kind = 'equations', configuration = 'both', quantity = 'temperatures at constant conductivity',

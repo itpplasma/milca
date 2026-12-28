@@ -594,9 +594,11 @@ flowchart TB
     classDef default fill:#ffffff,stroke:#777777,color:#111111
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
     subgraph exact["exact solutions"]
+        test_particles_exact["charge states, atoms in front of a wall, diffusion in a sphere"]
         neutron_exact["neutrons in a sphere, cylinder and ring"]
     end
     subgraph principles["first principles"]
+        orbit_monte_carlo["orbits with collisions from the axis to the wall"]
         wall_kinetics["ion orbits to the wall, continuum"]
         wall_markers["ion orbits to the wall, Monte Carlo"]
         neutron_3d["neutrons on a 3D wall"]
@@ -612,16 +614,25 @@ flowchart TB
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     wall_kinetics ---|"1.3 %"| wall_markers
     linkStyle 1 stroke:#c99a00,stroke-width:3px
+    test_particles_exact ---|"0.1 %"| orbit_monte_carlo
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    test_particles_exact ---|"0.6 %"| orbit_monte_carlo
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    test_particles_exact ---|"0.8 %"| orbit_monte_carlo
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
     neutron_exact ---|"0.8 %"| neutron_3d
-    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
     neutron_exact ---|"3.1 %"| neutron_3d
-    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
 | heat conduction along a field line with radiation and two-point model of the scrape-off layer | temperature and density at the target | \(P_{rad}/P\) \(0\) | 0.2 %, verified | 0.2 % | radiation along the line | Spitzer conductivity, sheath | `divertor_detachment` `edge_background` |
 | ion orbits to the wall, continuum and ion orbits to the wall, Monte Carlo | confinement time and energy of ions lost to a limiter | \(\nu\tau\) \(1\) | 1.3 %, accepted | 2.7 % | none, equal equations. Cause: statistical error of the markers, 1.2 % and 0.8 % | source, no electric field | `edge_wall_torus_slab_limit` `edge_wall_losses` |
+| charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | share of the charge states | \(z\) \(0\) to \(4\) | 0.1 %, verified | 0.4 % | none, equal equations. Cause: statistical error of the markers | rate coefficients | `plasma_mc_states` |
+| charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | density of atoms in front of a wall | \(x\nu/v\) \(0\) to \(2\) | 0.6 %, verified | 1.0 % | none, equal equations. Cause: curvature of the wall, 0.2 %, and statistics | rate coefficients | `plasma_mc_penetration` |
+| charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | particles left in a sphere after diffusion across a toroidal field | \(Dt/a^2\) \(0.05\) to \(0.25\) | 0.8 %, accepted | 1.3 % | none, equal equations. Cause: statistical error of the markers | none | `plasma_mc_sphere` |
 | neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a sphere with a source at the distance e from the centre, and of a ring | \(e/a\) \(0\) to \(0.4\) | 0.8 %, accepted | 1.2 % | none, equal equations. Cause: the flat facets of the sphere lie 0.6 % of the radius inside | no scattering | `neutron_load_sphere` `neutron_load_ring` |
 | neutrons in a sphere, cylinder and ring and neutrons on a 3D wall | neutron load of a torus against a cylinder | \(a/R_0\) \(0.02\) to \(0.04\) | 3.1 %, accepted | 4.1 % | \(a/R_0\). Cause: proportional to the inverse aspect ratio | no scattering | `neutron_load_cylinder` |
 

@@ -49,7 +49,7 @@ program test_plasma_mc
         bg3d_eval, bg3d_given
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_volume, cell_centre, cell_of
     use milca_edge_field, only: FIELD_OK
-    use milca_edge_impurity_mc, only: marker_rng
+    use milca_edge_impurity_mc, only: marker_rng, RATES_CONSTANT
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
         orbit_particle, MOVE_CENTRE
     use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_jet, solovev_q, SOLOVEV_SN
@@ -57,7 +57,7 @@ program test_plasma_mc
         mesh_segment_hit, mesh_inside
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
         mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
-        MC_TIME
+        MC_TIME, CELL_NUMBER, mc_recycling_source_t
     use surface_source, only: surface_t
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
     implicit none
@@ -79,6 +79,8 @@ program test_plasma_mc
     case ('core'); call core()
     case ('parallel'); call parallel()
     case ('sphere'); call sphere()
+    case ('states'); call states()
+    case ('penetration'); call penetration()
     case ('banana'); call mono(0.02_dp, 5000)
     case ('plateau'); call mono(0.2_dp, 10000)
     case ('collisional'); call mono(2.0_dp, 5000)
@@ -513,6 +515,145 @@ contains
             end if
         end do
     end function surface
+
+    !> Charge states of ions in a uniform plasma with hydrogen atoms: the time
+    !> in each state against the rate equations dN_z/dt = S N - R N, and its
+    !> late values against the balance N_z S_z = N_(z+1) R_(z+1).
+    subroutine states()
+        integer, parameter :: nz = 4, steps = 20000
+        real(dp), parameter :: ne = 1e20_dp, atoms = 2e18_dp, life = 2e-4_dp
+        ! the time constants are 1 to 50 us
+        real(dp), parameter :: s(0:nz) = [4e-14_dp, 1e-14_dp, 3e-15_dp, 5e-16_dp, 0.0_dp], &
+            a(nz) = [2e-16_dp, 4e-16_dp, 6e-16_dp, 8e-16_dp], &
+            c(nz) = [1e-14_dp, 2e-14_dp, 4e-14_dp, 6e-14_dp]
+        type(edge_bg3d_t), target :: bg
+        type(edge_cells_t) :: cells
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(surface_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: early, late
+        real(dp) :: n(0:nz), k(0:nz, 4), time(0:nz, 2), mc(0:nz, 2), h, balance(0:nz), worst(2), &
+            rate(0:nz, 0:nz)
+        integer :: i
+        call tokamak()
+        call cells_build(cells, [1.25_dp, 2.75_dp], [-1.45_dp, 1.45_dp], 4, 4, 1)
+        call uniform_plasma(bg, ne, 100*qe)
+        plasma%bg => bg
+        allocate (plasma%atoms(cells%n), source=atoms)
+        particle%mass = 12*deuteron/2; particle%nuclear = nz
+        particle%rates%kind = RATES_CONSTANT
+        allocate (particle%rates%ionisation(0:nz), source=s)
+        allocate (particle%rates%recombination(0:nz), source=[0.0_dp, a])
+        particle%capture = c
+        source%x = reshape([2.0_dp, 0.0_dp, 0.0_dp], [3, 1]); source%cdf = [1.0_dp]
+        source%energy = qe; source%rate = 1
+        control%markers = 4000; control%charge_states = .true.
+        control%dt_factor = 0.5_dp
+        control%t_max = life/2
+        call mc_run(space, plasma, particle, source, control, early, cells)
+        control%t_max = life
+        call mc_run(space, plasma, particle, source, control, late, cells)
+        call require(late%status == MC_OK .and. abs(late%ends(1, MC_TIME) - 1) < 1e-12_dp, 'run')
+        ! births of the source are singly charged
+        rate = 0
+        do i = 0, nz - 1
+            rate(i:i + 1, i) = rate(i:i + 1, i) + ne*s(i)*[-1, 1]
+            rate(i:i + 1, i + 1) = rate(i:i + 1, i + 1) + (ne*a(i + 1) + atoms*c(i + 1))*[1, -1]
+        end do
+        n = 0; n(1) = 1; time = 0; h = life/steps
+        do i = 1, steps
+            k(:, 1) = matmul(rate, n)
+            k(:, 2) = matmul(rate, n + h/2*k(:, 1))
+            k(:, 3) = matmul(rate, n + h/2*k(:, 2))
+            k(:, 4) = matmul(rate, n + h*k(:, 3))
+            if (i <= steps/2) time(:, 1) = time(:, 1) + h*(n + h/2*k(:, 1))
+            time(:, 2) = time(:, 2) + h*(n + h/2*k(:, 1))
+            n = n + h/6*(k(:, 1) + 2*k(:, 2) + 2*k(:, 3) + k(:, 4))
+        end do
+        mc(:, 1) = sum(early%state, 2); mc(:, 2) = sum(late%state, 2)
+        balance(0) = 1
+        do i = 1, nz
+            balance(i) = balance(i - 1)*ne*s(i - 1)/(ne*a(i) + atoms*c(i))
+        end do
+        balance = balance/sum(balance)
+        print '(a,5f9.5)', 'share of the time, orbits   ', mc(:, 2)/life
+        print '(a,5f9.5)', '               rate equation', time(:, 2)/life
+        print '(a,5f9.5)', 'later half, orbits          ', (mc(:, 2) - mc(:, 1))/(life/2)
+        print '(a,5f9.5)', '            balance         ', balance
+        worst = [maxval(abs(mc(:, 2) - time(:, 2)))/life, &
+            maxval(abs(mc(:, 2) - mc(:, 1) - balance*life/2))/(life/2)]
+        ! a state holds for up to 20 us, so 5 independent times in the half
+        call require(all(worst < 3.5_dp*0.5_dp/sqrt(5.0_dp*control%markers)), 'charge states')
+    end subroutine states
+
+    !> Atoms of one speed v from a flat wall with cosine directions that are
+    !> ionised at the rate nu have the density 2 Gamma/v E_2(x nu/v).
+    subroutine penetration()
+        integer, parameter :: strips = 2880, n = 10
+        real(dp), parameter :: r0 = 5, half = 0.4_dp, depth = 0.01_dp ! v/nu
+        type(edge_solovev_t), target :: unused
+        type(edge_bg3d_t), target :: bg
+        type(edge_cells_t) :: cells
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_recycling_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: v, flux, x, mu, exact, found, worst, first, wall(2, 5)
+        integer :: k, i, j
+        wall = reshape([r0 - 2*half, -half, r0, -half, r0, half, r0 - 2*half, half, &
+            r0 - 2*half, -half], [2, 5])
+        call mesh_add_revolution(mesh, 1, wall, 0.0_dp, 2*pi, strips)
+        call mesh_finalize(mesh, 48)
+        space%field => unused
+        space%mesh => mesh
+        call uniform_plasma(bg, 1e20_dp, 10*qe)
+        plasma%bg => bg
+        v = sqrt(2*3*qe/deuteron)
+        particle%mass = deuteron
+        particle%rates%kind = RATES_CONSTANT
+        allocate (particle%rates%ionisation(0:1), source=[v/depth/1e20_dp, 0.0_dp])
+        allocate (particle%rates%recombination(0:1), source=0.0_dp)
+        allocate (source%cdf(mesh%ntri), source%side(mesh%ntri), source%fast(mesh%ntri), &
+            source%e_fast(mesh%ntri), source=0.0_dp)
+        do k = 1, mesh%ntri
+            ! the middle of the outer wall
+            x = 0
+            if (all(abs(hypot(mesh%v(1, :, k), mesh%v(2, :, k)) - r0) < 1e-9_dp)) x = 1
+            source%cdf(k) = x
+            if (k > 1) source%cdf(k) = source%cdf(k - 1) + x
+            source%side(k) = -sign(1.0_dp, mesh%normal(1, k)*mesh%v(1, 1, k) + &
+                mesh%normal(2, k)*mesh%v(2, 1, k))
+        end do
+        source%cdf = source%cdf/source%cdf(mesh%ntri)
+        source%rate = 1; source%e_slow = 3
+        flux = source%rate/(2*pi*r0*2*half)
+        ! cells of a fifth of the depth in the middle of the height
+        call cells_build(cells, [r0 - n*depth/5, r0], [-half/2, half/2], n, 1, 1)
+        control%markers = 400000; control%until_ionised = .true.; control%dt_factor = 0.02_dp
+        control%step_length = depth
+        call mc_run(space, plasma, particle, source, control, res, cells)
+        call require(res%status == MC_OK .and. &
+            abs(sum(res%ends(1, :)) + sum(res%tri(TRI_DEPOSIT, :)) - 1) < 1e-10_dp, 'run')
+        worst = 0; first = 0
+        do k = 1, n
+            exact = 0
+            do i = 1, 40
+                x = (n - k + (i - 0.5_dp)/40)/5
+                do j = 1, 400
+                    mu = (j - 0.5_dp)/400
+                    exact = exact + 2*flux/v*exp(-x/mu)/400/40
+                end do
+            end do
+            found = res%cell(CELL_NUMBER, k)/cell_volume(cells, k)
+            if (k == n) first = found/exact
+            worst = max(worst, abs(found/exact - 1))
+        end do
+        print '(a,f7.4,a,f7.4)', 'density at the wall over 2 Gamma/v E_2', first, &
+            '  largest deviation within two depths', worst
+        call require(worst < 0.02_dp, 'density of the atoms')
+    end subroutine penetration
 
     !> Fluid particles that diffuse along the field keep a uniform density
     !> uniform, although the field is stronger on the inner side: the mean of a

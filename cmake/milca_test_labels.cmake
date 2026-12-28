@@ -83,7 +83,7 @@ endforeach()
 foreach(check solovev q95 torus gc mesh obj balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
-foreach(check invariants contours slowing ledger rays core parallel sphere banana plateau
+foreach(check invariants contours slowing ledger rays core states penetration parallel sphere banana plateau
         collisional)
     milca_test_labels(plasma_mc_${check} fast CLASSES core TARGETS test_plasma_mc)
 endforeach()
