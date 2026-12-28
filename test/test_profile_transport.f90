@@ -102,7 +102,7 @@ contains
         type(profile_model_t) :: model
         type(profile_input_t) :: input
         type(profile_state_t) :: state
-        real(dp) :: distance(2), y(0:40), c
+        real(dp) :: distance(2), y(0:40), c, previous(3, 0:40)
         integer :: k, branch
         real(dp) :: error(2, 2)
         call geometry_ellipse(r0, a, kappa, b0, [0.5_dp], 40, 1.0_dp, g)
@@ -120,7 +120,18 @@ contains
                     input%heat_e = 0
                     model%stiffness_i = 1.0e4_dp*10**k; model%chi_e = 1.0e6_dp
                     model%electron_share = 0; model%limit_shear = 0
-                    call solve(g, model, input, state, 6.0e3_dp)
+                    ! From the edge temperature, then from the weaker stiffness
+                    if (k == 1) then
+                        ! A start above the edge temperature can run away along the rising threshold
+                        call profile_solve(g, model, input, 4.5e3_dp, state)
+                        if (state%status == 0 .and. maxval(state%u(2, :)) > log(1.0e5_dp)) &
+                            error stop 'ions run away and pass for a steady state'
+                        call solve(g, model, input, state, 3.0e3_dp)
+                    else
+                        call profile_solve(g, model, input, 0.0_dp, state, previous)
+                        if (state%status /= 0) error stop 'no steady state of the ions'
+                    end if
+                    previous = state%u
                     c = model%limit_i*a/r0
                     y = 0.5_dp*exp(c*(1 - g%rho)); y = y/(1 - y)
                     distance(k) = maxval(abs(exp(state%u(2, :) - state%u(1, :))/y - 1))
@@ -130,7 +141,7 @@ contains
         end do
         print '(a, 2es10.2)', 'electrons at the threshold, stiffness 1e5 and 1e6: ', error(:, 1)
         print '(a, 2es10.2)', 'ions at the threshold:                              ', error(:, 2)
-        if (error(2, 1) > 1.0e-4_dp .or. error(2, 2) > 1.0e-3_dp) error stop 'threshold'
+        if (error(2, 1) > 1.0e-4_dp .or. any(error(:, 2) > 1.0e-3_dp)) error stop 'threshold'
         if (abs(error(1, 1)/error(2, 1) - 10) > 0.5_dp) error stop 'approach to the threshold'
     end subroutine threshold
 

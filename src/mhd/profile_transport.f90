@@ -428,6 +428,7 @@ contains
         type(profile_state_t), intent(out) :: state
         real(dp), intent(in), optional :: start(3, 0:g%n)
         integer, parameter :: max_steps = 400
+        real(dp), parameter :: hottest = 5.0e5_dp !! [eV]
         real(dp) :: r(3, 0:g%n - 1), jacobian(rows, 3*g%n), partial(3, 0:g%n - 1, inputs)
         real(dp) :: du(3*g%n), inertia, scale, dt, largest, main, ions, pair, power
         integer :: k, i, info, m, step
@@ -470,6 +471,9 @@ contains
             if (largest > 1) dt = dt/4
         end do
         if (step > max_steps) return
+        ! The threshold of the ion modes rises with T_i/T_e without bound, so a second state exists
+        ! at any temperature. No term here holds for relativistic electrons or beyond.
+        if (maxval(state%u(:2, :)) > log(hottest)) return
         call balances(g, model, input, state%u, r, jacobian, partial)
         call dgbtrf(m, m, band, band, jacobian, rows, state%pivot, info)
         if (info /= 0) return
