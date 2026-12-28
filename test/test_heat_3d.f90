@@ -98,6 +98,8 @@ program test_heat_3d
         call charge_states()
     case ('closure')
         call closure()
+    case ('ripple')
+        call ripple()
     case ('coupled')
         call coupled()
     case ('loads')
@@ -146,22 +148,25 @@ contains
     end subroutine linear_model
 
     ! Limiter tokamak in keV and 1e19 m^-3 with all terms.
-    subroutine limiter(m, model, state, field, wall)
+    subroutine limiter(m, model, state, field, wall, finer)
+        integer, intent(in), optional :: finer
         type(fa_mesh_t), intent(out) :: m
         type(heat_model_t), intent(out) :: model
         type(heat_state_t), intent(out) :: state
         type(circular_field_t), intent(out) :: field
         type(edge_mesh_t), intent(out) :: wall
         type(fa_grid_t) :: grid
-        integer :: i, st
+        integer :: i, st, k
+        k = 1
+        if (present(finer)) k = finer
         field%r0 = 1.65_dp; field%f = 4; field%q2 = 8; field%q0 = 1.2_dp
         field%periods = 0
         call mesh_add_revolution(wall, 1, reshape([1.2_dp, -0.5_dp, 2.1_dp, -0.5_dp, 2.1_dp, &
             0.5_dp, 1.2_dp, 0.5_dp, 1.2_dp, -0.5_dp], [2, 5]), 0.0_dp, 2*pi, 90)
         call mesh_finalize(wall, 32)
-        grid%r = spread([(1.2_dp + 0.9_dp*(i - 0.5_dp)/24, i=1, 24)], 2, 1)
-        grid%z = spread([(-0.5_dp + (i - 0.5_dp)/26, i=1, 26)], 2, 1)
-        grid%planes = 12; grid%order = 4
+        grid%r = spread([(1.2_dp + 0.9_dp*(i - 0.5_dp)/(24*k), i=1, 24*k)], 2, 1)
+        grid%z = spread([(-0.5_dp + (i - 0.5_dp)/(26*k), i=1, 26*k)], 2, 1)
+        grid%planes = 12; grid%order = 2 + 2*k
         call fa_build(m, field, wall, grid, st)
         call require(st == FA_OK, 'limiter mesh')
         call heat_coulomb(model, 15.0_dp)
@@ -930,6 +935,93 @@ contains
         call require(abs(k/(0.62_dp/0.53_dp*(1 - ft)/(1 - 0.31_dp*ft - 0.25_dp*ft**2)) - 1) < &
             0.02_dp, 'poloidal flow')
     end subroutine closure
+
+    ! Trapped particles of a stellarator with a given conduction on nested surfaces, the
+    ! coefficients of the core in turn with T, against the solver of the profiles.
+    subroutine ripple()
+        use milca_core_closure, only: ripple_t, ripple_conduction
+        use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
+        use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
+            profile_solve
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(fa_label_t) :: label
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        type(ripple_t) :: r
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: closed
+        type(profile_input_t) :: input
+        type(profile_state_t) :: exact
+        integer, parameter :: n = 200
+        real(dp), parameter :: a = 0.36_dp, dens = 3e19_dp
+        real(dp) :: q(2), chi(2), old, change, d, t(2), drop(2)
+        integer :: i, j, it, st
+        logical :: ok
+        call limiter(m, model, state, field, wall, 2)
+        call label_build(label, m, field, wall, 1.0_dp, 1e7_dp, 3e4_dp, 0.05_dp, 200.0_dp, ok)
+        call require(ok, 'radius')
+        r = ripple_t(3e-2_dp, 0.7_dp, 2.0_dp, field%r0, a, field%f/field%r0)
+        q = [2e5_dp, 4e5_dp]
+        closed%stiffness_i = 0; closed%stiffness_e = 0; closed%residual_i = 0
+        closed%residual_e = 0; closed%axisymmetric = 0; closed%exchange = 0
+        closed%bremsstrahlung = 0; closed%ripple = r%ripple; closed%harmonic = r%harmonic
+        closed%electric = r%electric; closed%chi_e = 1; closed%chi_i = 1
+        closed%mass = model%mass(2)/1.66053907e-27_dp
+        call geometry_ellipse(field%r0, a, 1.0_dp, r%field, [0.5_dp], n, 1.0_dp, g)
+        allocate (input%heat_e(0:n), source=q(1)); allocate (input%heat_i(0:n), source=q(2))
+        allocate (input%loss(0:n), input%particles(0:n), source=0.0_dp)
+        allocate (input%density(0:n), source=dens)
+        input%edge_te = 500; input%edge_ti = 400
+        call profile_solve(g, closed, input, 3e3_dp, exact)
+        call require(exact%status == 0, 'profiles')
+        ! The same temperatures in a ring at the edge, which passes all heat to the wall, and a
+        ! smooth continuation outside, since the legs interpolate across several cells.
+        model%ln_n = log(dens); model%decay = 0; model%tau0 = 0
+        allocate (model%free(m%n), source=1.0_dp)
+        allocate (model%fixed(m%n), model%value(2, m%n))
+        do i = 1, m%n
+            d = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            model%fixed(i) = d > 0.32_dp
+            j = min(int(d/a*n), n - 1)
+            t = d/a*n - j
+            model%value(:, i) = (1 - t)*exact%u(:2, j) + t*exact%u(:2, j + 1)
+            model%heat(:, i) = q*m%vol(i)
+        end do
+        state%y = 0*model%value + log(1000.0_dp)
+        do it = 1, 80
+            change = 0
+            do i = 1, m%n
+                if (model%fixed(i)) cycle
+                d = max(hypot(m%x(1, i) - field%r0, m%x(3, i)), 1e-3_dp)
+                t = exp(state%y(:, i))
+                call ripple_conduction(r, d, model%mass(2), dens, t(1), t(2), chi)
+                do j = 1, 2
+                    old = model%chi(j, i)
+                    model%chi(j, i) = old + (1 + chi(j) - old)/4
+                    change = max(change, abs(model%chi(j, i)/old - 1))
+                end do
+            end do
+            call heat_solve(m, model, state, st)
+            call require(st == HEAT_OK, 'solution')
+            if (change < 1e-4_dp) exit
+        end do
+        call require(it < 80, 'coefficients settled')
+        drop = 0; t = 0
+        do i = 1, m%n
+            if (hypot(m%x(1, i) - field%r0, m%x(3, i)) > 0.3_dp) cycle
+            drop = drop + m%vol(i)*(exp(state%y(:, i) - model%value(:, i)) - 1)
+            t = t + m%vol(i)
+        end do
+        drop = drop/t
+        call ripple_conduction(r, a/2, model%mass(2), dens, exp(exact%u(1, n/2)), &
+            exp(exact%u(2, n/2)), chi)
+        print '(a, 2f8.1, 2f8.3, 2es11.3, i4)', 'Te, Ti on the axis, chi, mean deviation', &
+            exp(exact%u(:2, 0)), chi, drop, it
+        call require(minval(chi) > 0.5_dp, 'trapped particles matter')
+        call require(maxval(abs(drop)) < 0.01_dp, 'temperatures of the profile solver')
+    end subroutine ripple
 
     subroutine mesh_add_plate(wall, r0, phi)
         use milca_edge_targets, only: mesh_add_triangles
