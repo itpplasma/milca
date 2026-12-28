@@ -9,7 +9,8 @@ program edge_transport_main
     ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_charge_states_3d, only: impurity_t, charge_states_solve
-    use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions
+    use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions, &
+        ripple_t, ripple_conduction
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
     use milca_edge_atomic_readers, only: atomic_read_adf11
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
@@ -46,6 +47,10 @@ program edge_transport_main
     ! neoclassical adds the heat conduction of the ions in an axisymmetric field inside
     ! rho = 1 and replaces poloidal_flow, both from the profiles in one dimension.
     logical :: neoclassical = .false.
+    ! ripple > 0, the effective ripple to the power 3/2, adds the heat conduction of trapped
+    ! particles of a stellarator there, with the toroidal harmonic of |B|/B over the inverse
+    ! aspect ratio and E_r = ripple_electric T_i/(e a).
+    real(dp) :: ripple = 0, ripple_harmonic = 1, ripple_electric = 2
     ! impurity_charge > 0 follows the charge states of a trace of this nuclear charge and
     ! impurity_mass_u, impurity_s [1/s] of them ionised about rho = impurity_rho with the width
     ! particle_width, with ADF11 files of ionisation, recombination, line and recombination
@@ -82,7 +87,7 @@ program edge_transport_main
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, &
         conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
-        neoclassical, &
+        neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
@@ -133,7 +138,7 @@ program edge_transport_main
     call reduce()
     allocate (state1%y(2, radial%n), source=log(500.0_dp))
     call one_dimension()
-    if (neoclassical) call add_neoclassical()
+    if (neoclassical .or. ripple > 0) call add_neoclassical()
     ! A flat hot start: any variation along the field lines would drive heat that no wall
     ! can take, so the solution in one dimension does not serve.
     allocate (state%y(2, m%n), source=log(500.0_dp))
@@ -189,10 +194,62 @@ contains
     ! Coefficients and profiles in turn. Next to the axis the width of the orbits exceeds the
     ! radius, and at the X-point q diverges, so the outermost surfaces followed count there.
     subroutine add_neoclassical()
-        integer, parameter :: rounds = 20
+        integer, parameter :: rounds = 60
         type(closed_surface_t) :: surface(knots)
-        real(dp) :: r_of(knots), anomalous(knots), old(knots), b(3), c(3), jac(3, 3), centre(2)
-        integer :: inner, outer, s, round
+        type(ripple_t) :: trapped
+        real(dp) :: anomalous(2, knots), chi(2, knots), old(2, knots), ion
+        integer :: inner, outer, round
+        inner = count(rho < 0.1_dp) + 1; outer = count(rho < 0.98_dp)
+        allocate (ions(2, knots), source=0.0_dp)
+        if (neoclassical) call follow_surfaces(surface, inner, outer)
+        associate (core => label%rho < 0.1_dp)
+            trapped = ripple_t(ripple, ripple_harmonic, ripple_electric, &
+                sum(m%vol*m%x(1, :), mask=core)/sum(m%vol, mask=core), 0.0_dp, &
+                sqrt(sum(m%vol*sum(m%b**2, 1), mask=core)/sum(m%vol, mask=core)))
+        end associate
+        trapped%minor = sqrt(label%volume/(2*pi**2*trapped%major))
+        anomalous = model1%chi
+        do round = 1, rounds
+            old = chi
+            chi = 0
+            do i = inner, outer
+                associate (n => exp(model1%ln_n(i)), te => exp(state1%y(1, i)), &
+                        ti => exp(state1%y(2, i)))
+                    if (ripple > 0) call ripple_conduction(trapped, rho(i)*trapped%minor, &
+                        mass_kg, n, te, ti, chi(:, i))
+                    ion = 0
+                    if (neoclassical) call neoclassical_ions(surface(i), mass_kg, n, te, ti, &
+                        ion, ions(2, i))
+                    chi(2, i) = chi(2, i) + ion
+                end associate
+            end do
+            chi(:, :inner - 1) = spread(chi(:, inner), 2, inner - 1)
+            chi(:, outer + 1:) = spread(chi(:, outer), 2, knots - outer)
+            ! chi ~ T^(7/2) in a ripple: the full step would overshoot.
+            if (round > 1) chi = old + (chi - old)/merge(4, 1, ripple > 0)
+            model1%chi = anomalous + merge(chi, 0.0_dp, spread(rho < 1, 1, 2))
+            call one_dimension()
+            if (round == 1) cycle
+            if (maxval(abs(chi - old)) < 1e-6_dp*maxval(model1%chi)) exit
+        end do
+        if (round > rounds) error stop 'edge_transport: neoclassical coefficients'
+        ions(2, :inner - 1) = ions(2, inner); ions(2, outer + 1:) = ions(2, outer)
+        do i = 1, m%n
+            if (label%rho(i) < 1) model%chi(:, i) = model%chi(:, i) + &
+                [at_radius(chi(1, :), label%rho(i)), at_radius(chi(2, :), label%rho(i))]
+        end do
+        do i = 1, 3
+            print '(a, f5.2, a, 2f9.4, a, f8.3)', ' rho', 0.25_dp*i, &
+                ': collisional chi of electrons and ions [m^2/s]', at_radius(chi(1, :), &
+                0.25_dp*i), at_radius(chi(2, :), 0.25_dp*i), ', k', at_radius(ions(2, :), 0.25_dp*i)
+        end do
+    end subroutine add_neoclassical
+
+    subroutine follow_surfaces(surface, inner, outer)
+        type(closed_surface_t), intent(inout) :: surface(:)
+        integer, intent(in) :: inner, outer
+        real(dp) :: r_of(knots), b(3), c(3), jac(3, 3), centre(2)
+        integer :: s
         centre = m%x([1, 3], minloc(label%rho, 1))
         do i = 1, 10
             call field%eval([centre(1), 0.0_dp, centre(2)], b, s, jac)
@@ -203,35 +260,12 @@ contains
         call field%eval([0.0_dp, centre(1), centre(2)], c, st)
         if (norm2([b(2) + c(1), b(1) - c(2), b(3) - c(3)]) > 1e-9_dp*norm2(b)) &
             error stop 'edge_transport: neoclassical needs an axisymmetric field'
-        inner = count(rho < 0.1_dp) + 1; outer = count(rho < 0.98_dp)
         call midplane(centre, r_of)
         do i = inner, outer
             call surface_follow(field, centre, [r_of(i), centre(2)], 0.02_dp, surface(i), ok)
             if (.not. ok) error stop 'edge_transport: open surface inside rho = 1'
         end do
-        allocate (ions(2, knots), source=0.0_dp)
-        anomalous = model1%chi(2, :)
-        do round = 1, rounds
-            old = ions(1, :)
-            do i = inner, outer
-                call neoclassical_ions(surface(i), mass_kg, exp(model1%ln_n(i)), &
-                    exp(state1%y(1, i)), exp(state1%y(2, i)), ions(1, i), ions(2, i))
-            end do
-            ions(:, :inner - 1) = spread(ions(:, inner), 2, inner - 1)
-            ions(:, outer + 1:) = spread(ions(:, outer), 2, knots - outer)
-            model1%chi(2, :) = anomalous + merge(ions(1, :), 0.0_dp, rho < 1)
-            call one_dimension()
-            if (maxval(abs(ions(1, :) - old)) < 1e-6_dp*maxval(model1%chi(2, :))) exit
-        end do
-        if (round > rounds) error stop 'edge_transport: neoclassical coefficients'
-        do i = 1, m%n
-            if (label%rho(i) < 1) model%chi(2, i) = model%chi(2, i) + &
-                at_radius(ions(1, :), label%rho(i))
-        end do
-        print '(a, 3f9.4, a, 3f8.3)', ' ion conduction [m^2/s] at rho = 0.25, 0.5, 0.75', &
-            [(at_radius(ions(1, :), 0.25_dp*i), i=1, 3)], ', k', &
-            [(at_radius(ions(2, :), 0.25_dp*i), i=1, 3)]
-    end subroutine add_neoclassical
+    end subroutine follow_surfaces
 
     ! Major radius outside of the axis at the knots of rho, from the nodes next to its height.
     subroutine midplane(centre, r_of)

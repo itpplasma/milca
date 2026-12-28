@@ -12,8 +12,8 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | density, parallel flow of one ion species | done, `milca_flow_3d`, run for a tokamak in 2D and a flux tube in 3D |
 | potential, E x B, magnetic drifts | done, `milca_flow_3d`, both run for a tokamak in 2D |
 | charge states of a trace impurity | done, `milca_charge_states_3d` |
-| neoclassical ions inside \(\rho=1\) of an axisymmetric field | done, `milca_core_closure` |
-| impurity that changes the plasma, neoclassical fluxes of a stellarator | open |
+| neoclassical ions inside \(\rho=1\) of an axisymmetric field, heat conduction of a stellarator | done, `milca_core_closure` |
+| impurity that changes the plasma, neoclassical particle flux of a stellarator | open |
 
 ## Four approaches with one mesh
 
@@ -152,12 +152,16 @@ outside \(\rho=0.9\). Further inside the mean free path is too long for their he
 Newton starts with \(10^{-3}\) of \(\sigma_\parallel\) between the nodes, raises it once the plasma has settled and then raises the drifts. The full
 conductivity on a first guess drives currents between plates whose heat runs away.
 
-## Neoclassical ions
+## Neoclassical transport
 
 `neoclassical` adds the heat conduction of Chang and Hinton to \(\chi_i\) inside \(\rho=1\) and takes \(k\) of (16) from Redl et al. (2021), the formulas of the
 [profile solver](profile-transport.md) and of the [bootstrap current](bootstrap-current.md). \(q\), \(G+\iota I\), \(\langle B^2\rangle\) and the trapped fraction of a
 surface follow from one poloidal turn of its field line. \(n\), \(T_e\), \(T_i\) are those of the solution in one dimension, iterated with the coefficients.
 Inside \(\rho=0.1\) and outside 0.98 the values there continue.
+
+`ripple` \(=\epsilon_{eff}^{3/2}>0\) adds the heat conduction of trapped particles in a stellarator to \(\chi_e\) and \(\chi_i\) in the same way, with the closed
+laws (P6) of the [profile solver](profile-transport.md), the harmonic \(b_{10}\) of \(|B|\) over the inverse aspect ratio (`ripple_harmonic`) and
+\(E_r=c_ET_i/(ea)\) (`ripple_electric`). \(\epsilon_{eff}\), \(b_{10}\) and \(c_E\) are inputs, constant over the radius. The particle flux of the ripple is left out.
 
 ## Charge states of an impurity
 
@@ -214,6 +218,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | neoclassical ions on a circular surface, \(r/R=0.01\) | \(q\), \(G+\iota I\) \(10^{-5}\), trapped fraction 0.03 % from \(1.46\sqrt\epsilon\), \(\chi_i\) 0.9 % below the banana limit |
+| ripple in a circular torus, 0.6 and 1.1 m²/s of ripple next to 1 m²/s, against the profile solver | mean \(T_e\) 0.5 %, \(T_i\) 0.3 % |
 | 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
 | the same field with a larger island and an absorbing wall | density of [particles](wall-loads.md#fluid-particles-through-an-island) with the same coefficients |
 
@@ -258,7 +263,7 @@ Single-null tokamak with major radius 1.65 m, 4 MW and \(\chi=1\) m²/s, in 2D:
 | stored energy | 643 kJ | 649 kJ | |
 
 The table and the next one were computed with \(L_c=10\) m on every line. \(0.3L\) on the open ones raises the largest loads on 68 × 110 nodes by 2 % and lowers
-the energy by 0.3 %, because lines of 30 m are typical there.
+the energy by 0.3 %, because half of the lines next to the separatrix are 40 to 45 m long.
 
 Target load of this case at the given density against the grid. The width is \(\int q\,ds/q_{max}\), on the target and mapped to the midplane:
 
