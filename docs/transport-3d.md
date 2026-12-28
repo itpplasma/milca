@@ -485,7 +485,7 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 Discharges TCV-X21 (Oliveira et al. 2021, open data), L-mode at 0.93 T, with the equilibrium of the data set. 120 kW, the value of the paper, cross the separatrix
 and enter through the electrons here, \(D=\chi=1\) m²/s is assumed and \(4.2\cdot10^{21}\) s⁻¹ particles are chosen to meet the density at the
-separatrix. The table has no potential, drifts, neutrals and radiation, 60 × 170 nodes. The load along the field on the outer target is measured by infrared, its width is the integral
+separatrix. The table has no potential, drifts, atoms and radiation, 60 × 170 nodes. The load along the field on the outer target is measured by infrared, its width is the integral
 over the largest value at the outer midplane:
 
 | | measured, \(\nabla B\) drift to the X-point | away from it | here | 100 × 284 nodes | \(D=\chi=0.5\) outside |
@@ -498,7 +498,23 @@ over the largest value at the outer midplane:
 The largest load lies between the two directions of the field, the width is 1.6 to 1.9 times too large and the targets are 2 to 3 times too hot. Load times width, the
 power on the outer target, is 2.1 and 1.6 times the measured one.
 
-Potential and drifts lower the load and change its order. Measured, the load is larger with the drift away from the X-point, calculated it is smaller. The density of the
+Atoms from recycling make up most of the difference in width and temperature. The same case with (20), 60 × 170 nodes and steps below \(10^{-4}\):
+
+| Recycling | 0 | 0.9 | 0.99 | 0.99, 2 % carbon | measured, both directions |
+|---|---|---|---|---|---|
+| largest load along the field, MW/m² | 4.5 | 4.8 | 4.4 | 2.1 | 3.5, 5.3 |
+| width, mm | 13.7 | 9.3 | 8.8 | 9.3 | 8.4, 7.3 |
+| largest \(T_e\) at the outer target, eV | 45 | 24 | 17.5 | 8.6 | 17, 17 |
+| largest \(T_e\) at the inner target, eV | 46 | 30 | 27 | 25 | 14, 22 |
+| largest \(n\) at the outer target, 10¹⁹ m⁻³ | 0.41 | 1.4 | 1.8 | 2.0 | 0.24, 0.24 |
+| \(T_e\) at the separatrix, eV | 62 | 54 | 53 | 49 | 40, 41 |
+
+- With 0.99 the load, the width and \(T_e\) of the outer target fit within 27 %, 21 % and 5 %, but its density is 7 to 8 times too high. No recycling in the table fits all four, so the atoms of TCV are not reproduced.
+- Recycling and carbon are assumed. Neither is measured in the data set.
+- Particles in the same plasma are ionised inside the separatrix with a share of 0.17, the fluid with 0.07.
+- Four further cases, with 4 % carbon, with \(D=\chi=0.5\) and 2 m²/s and with the density of the other direction, did not converge. Their steps repeat at \(3\cdot10^{-4}\) to \(10^{-2}\).
+
+Without atoms, potential and drifts lower the load and change its order. Measured, the load is larger with the drift away from the X-point, calculated it is smaller. The density of the
 inner target follows the measured order:
 
 | | drift to the X-point, half drifts | away from it, half drifts | away from it, full drifts |
@@ -517,7 +533,7 @@ inner target follows the measured order:
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity takes energy but no particles and momentum from the plasma. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
 - Atoms are a fluid. Behind a mean free path longer than the plasma is wide \(\ell\) sets their flux. At walls that keep every atom the fluid ionises 0.76 of the share of kinetic atoms. Molecules are missing.
-- In the plasma of TCV the mean free path of the atoms is up to 100 cells long. The iteration of plasma and atoms then settles by about 4 % per step, to changes of \(2\cdot10^{-4}\) after 106 steps at 50 % recycling. Load and temperature of the targets with atoms are not compared with the measurement yet.
+- In the plasma of TCV the mean free path of the atoms is up to 100 cells long. The iteration of plasma and atoms then needs 50 to 80 steps, and four of seven cases do not converge. Atoms together with drifts did not converge in TCV.
 
 ## Sources
 
