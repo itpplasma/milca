@@ -11,14 +11,14 @@ module milca_profile_transport
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport_leaves, only: flux_ion_gradient_jvp, flux_electron_gradient_jvp, &
-        flux_electron_slab, flux_electron_slab_jvp, &
+        flux_electron_slab, flux_electron_slab_jvp, flux_local, flux_local_jvp, &
         flux_prescribed_jvp, flux_axisymmetric_jvp, flux_ripple_jvp, flux_convected_jvp, &
         flux_ion_gradient, flux_electron_gradient, flux_prescribed, flux_axisymmetric, &
         flux_ripple, flux_convected, power_densities, power_densities_jvp
     implicit none
     private
     public :: profile_model_t, profile_input_t, profile_state_t, profile_solve, profile_adjoint
-    public :: profile_observables, profile_fluxes, composition
+    public :: profile_observables, profile_fluxes, composition, profile_turbulence_t
 
     integer, parameter, public :: inputs = 17, observables = 7, terms = 6
     character(24), parameter, public :: input_name(inputs) = [character(24) :: &
@@ -65,6 +65,14 @@ module milca_profile_transport
         logical :: ohmic = .false.
     end type profile_model_t
 
+    !> Heat of the electrons, of the ions and particle flux through the faces 1:n over
+    !! n T_e c_s (rho_s/a)^2, without enthalpy, linear in the gradients -d ln(n, T_i, T_e)/drho
+    type :: profile_turbulence_t
+        real(dp), allocatable :: value(:, :), slope(:, :, :) !! (flux, face), (flux, gradient, face)
+        real(dp), allocatable :: at(:, :) !! gradients of value
+        real(dp), allocatable :: unit(:) !! V'/(a^3 B_r^2) [T^-2]
+    end type profile_turbulence_t
+
     !> Allocated with the bounds 0:n. particles [m^-3 s^-1] counts if solve_density, otherwise
     !! density is held
     type :: profile_input_t
@@ -77,6 +85,8 @@ module milca_profile_transport
         !> Particle flow of a drift-kinetic solver over the density at the faces 1:n [m^3/s] if
         !! allocated, instead of the closed laws. Counts if solve_density
         real(dp), allocatable :: drift(:)
+        !> Turbulence of milca_profile_turbulence in place of both gradient laws if allocated
+        type(profile_turbulence_t), allocatable :: turbulence
     end type profile_input_t
 
     type :: profile_state_t
@@ -160,7 +170,9 @@ contains
                 limit = m%line_limit*g%line_limit(j)/2
                 stiff = m%line_stiffness; base = 0; dense = m%line_density
             end if
-            if (stiff > 0 .or. base > 0) then
+            if (allocated(input%turbulence)) then
+                call local_turbulence(flux(:, 1), dflux(:, 1))
+            else if (stiff > 0 .or. base > 0) then
                 call flux_ion_gradient(te1, ti1, n1, te2, ti2, n2, area, scale, gyro_i, limit, &
                     stiff, base, m%width, m%electron_share, m%diffusion_ratio, &
                     m%pinch, dil, dense, flux(1, 1), flux(2, 1), flux(3, 1))
@@ -170,7 +182,9 @@ contains
                     limit*dk(LIMIT_I), stiff*dk(STIFF_I), base*dk(RESIDUAL), &
                     o, o, o, o, o, o, dflux(1, 1), dflux(2, 1), dflux(3, 1))
             end if
-            if (allocated(g%line_electron)) then
+            if (allocated(input%turbulence)) then
+                flux(:, 2) = 0
+            else if (allocated(g%line_electron)) then
                 associate (gyro_e => sqrt(me/qe)*m%line_electron*g%line_electron(1, j), &
                     p => g%line_electron(2:4, j), steep => 1/h, zeff => max(m%zeff, 1.0_dp))
                     call flux_electron_slab(te1, ti1, n1, te2, ti2, n2, area, steep, gyro_e, &
@@ -253,6 +267,24 @@ contains
                 flux(3, :) = 0; dflux(3, :) = 0
             end if
         end associate
+    contains
+        pure subroutine local_turbulence(f, df)
+            real(dp), intent(out) :: f(3), df(3)
+            real(dp) :: coef
+            associate (t => input%turbulence, a => ds)
+                coef = qe*t%unit(j)*sqrt(mass/qe)*model%line_stiffness
+                associate (b => t%value(:, j), c => t%slope(:, :, j), x => t%at(:, j))
+                    call flux_local(s(1), s(2), s(3), s(4), s(5), s(6), coef, 1/h, b(1), &
+                        b(2), b(3), c(1, 1), c(1, 2), c(1, 3), c(2, 1), c(2, 2), c(2, 3), c(3, 1), &
+                        c(3, 2), c(3, 3), x(1), x(2), x(3), f(1), f(2), f(3))
+                    call flux_local_jvp(s(1), s(2), s(3), s(4), s(5), s(6), coef, 1/h, &
+                        b(1), b(2), b(3), c(1, 1), c(1, 2), c(1, 3), c(2, 1), c(2, 2), c(2, 3), &
+                        c(3, 1), c(3, 2), c(3, 3), x(1), x(2), x(3), a(1), a(2), a(3), a(4), a(5), &
+                        a(6), coef*(dk(STIFF_I) - 2*dk(FIELD)), o, o, o, o, o, o, o, o, o, o, o, &
+                        o, o, o, o, o, df(1), df(2), df(3))
+                end associate
+            end associate
+        end subroutine local_turbulence
     end subroutine face_terms
 
     pure subroutine node_power(g, model, input, k, s, ds, dk, power, dpower, alpha, dalpha)

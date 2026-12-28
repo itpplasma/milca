@@ -514,6 +514,159 @@ pure elemental subroutine flux_electron_slab_vjp(te1, ti1, n1, te2, ti2, n2, are
 end subroutine flux_electron_slab_vjp
 
 
+pure elemental subroutine flux_local(te1, ti1, n1, te2, ti2, n2, coef, steep, b1, b2, b3, s11, s12, &
+        s13, s21, s22, s23, s31, s32, s33, g1, g2, g3, qe, qi, gam)
+    real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, coef, steep, b1, b2, b3, s11, s12, s13, s21, &
+        s22, s23, s31, s32, s33, g1, g2, g3
+    real(dp), intent(out) :: qe, qi, gam
+    real(dp) :: g1_m_steep_log_n1_inv_n2, g2_m_prod, g3_m_prod, te1_p_te2, prod, c1_8_te1_p_te2_prod
+
+    g1_m_steep_log_n1_inv_n2 = g1 - steep*log(n1/n2)
+    g2_m_prod = g2 - steep*log(ti1/ti2)
+    g3_m_prod = g3 - steep*log(te1/te2)
+    te1_p_te2 = te1 + te2
+    prod = te1_p_te2*coef*sqrt(te1_p_te2*0.5_dp)*(n1 + n2)
+    c1_8_te1_p_te2_prod = te1_p_te2*prod*0.125_dp
+    qe = -c1_8_te1_p_te2_prod*(g1_m_steep_log_n1_inv_n2*s11 + g2_m_prod*s12 + g3_m_prod*s13 - b1)
+    qi = -c1_8_te1_p_te2_prod*(g1_m_steep_log_n1_inv_n2*s21 + g2_m_prod*s22 + g3_m_prod*s23 - b2)
+    gam = -prod*(g1_m_steep_log_n1_inv_n2*s31 + g2_m_prod*s32 + g3_m_prod*s33 - b3)*0.25_dp
+
+end subroutine flux_local
+
+
+pure elemental subroutine flux_local_jvp(te1, ti1, n1, te2, ti2, n2, coef, steep, b1, b2, b3, s11, &
+        s12, s13, s21, s22, s23, s31, s32, s33, g1, g2, g3, dte1, dti1, dn1, dte2, dti2, dn2, dcoef, dsteep, &
+        db1, db2, db3, ds11, ds12, ds13, ds21, ds22, ds23, ds31, ds32, ds33, dg1, dg2, dg3, dqe, dqi, dgam)
+    real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, coef, steep, b1, b2, b3, s11, s12, s13, s21, &
+        s22, s23, s31, s32, s33, g1, g2, g3, dte1, dti1, dn1, dte2, dti2, dn2, dcoef, dsteep, db1, db2, db3, &
+        ds11, ds12, ds13, ds21, ds22, ds23, ds31, ds32, ds33, dg1, dg2, dg3
+    real(dp), intent(out) :: dqe, dqi, dgam
+    real(dp) :: n1_inv_n2, log_n1_inv_n2, g1_m_log_n1_inv_n2_steep, ti1_inv_ti2, log_ti1_inv_ti2, &
+        g2_m_prod, te1_inv_te2, log_te1_inv_te2, g3_m_prod, total, total_2, total_3, te1_p_te2, &
+        sqrt_half_te1_p_te2, prod, n1_p_n2, prod_n1_p_n2, prod_n1_p_n2_coef, prod_n1_p_n2_dcoef, &
+        prod_dn1_p_dn2, n1_p_n2_dte1_p_dte2, prod_2, total_4, c1_8_te1_p_te2, dgam_total
+
+    n1_inv_n2 = n1/n2
+    log_n1_inv_n2 = log(n1_inv_n2)
+    g1_m_log_n1_inv_n2_steep = g1 - log_n1_inv_n2*steep
+    ti1_inv_ti2 = ti1/ti2
+    log_ti1_inv_ti2 = log(ti1_inv_ti2)
+    g2_m_prod = g2 - log_ti1_inv_ti2*steep
+    te1_inv_te2 = te1/te2
+    log_te1_inv_te2 = log(te1_inv_te2)
+    g3_m_prod = g3 - log_te1_inv_te2*steep
+    total = log_n1_inv_n2*dsteep - dg1 + steep*(dn1 - n1_inv_n2*dn2)/n1
+    total_2 = log_ti1_inv_ti2*dsteep - dg2 + steep*(dti1 - ti1_inv_ti2*dti2)/ti1
+    total_3 = log_te1_inv_te2*dsteep - dg3 + steep*(dte1 - te1_inv_te2*dte2)/te1
+    te1_p_te2 = te1 + te2
+    sqrt_half_te1_p_te2 = sqrt(te1_p_te2*0.5_dp)
+    prod = te1_p_te2*sqrt_half_te1_p_te2
+    n1_p_n2 = n1 + n2
+    prod_n1_p_n2 = prod*n1_p_n2
+    prod_n1_p_n2_coef = prod_n1_p_n2*coef
+    prod_n1_p_n2_dcoef = prod_n1_p_n2*dcoef
+    prod_dn1_p_dn2 = prod*(dn1 + dn2)
+    n1_p_n2_dte1_p_dte2 = n1_p_n2*(dte1 + dte2)
+    prod_2 = te1_p_te2*0.25_dp/sqrt_half_te1_p_te2
+    total_4 = prod_n1_p_n2_dcoef + coef*(prod_dn1_p_dn2 + n1_p_n2_dte1_p_dte2*(prod_2 + &
+        sqrt_half_te1_p_te2*2))
+    c1_8_te1_p_te2 = te1_p_te2*0.125_dp
+    dgam_total = g1_m_log_n1_inv_n2_steep*s31 + g2_m_prod*s32 + g3_m_prod*s33 - b3
+    dqe = c1_8_te1_p_te2*(prod_n1_p_n2_coef*(db1 + total*s11 + total_2*s12 + total_3*s13 - &
+        g1_m_log_n1_inv_n2_steep*ds11 - g2_m_prod*ds12 - g3_m_prod*ds13) - total_4* &
+        (g1_m_log_n1_inv_n2_steep*s11 + g2_m_prod*s12 + g3_m_prod*s13 - b1))
+    dqi = c1_8_te1_p_te2*(prod_n1_p_n2_coef*(db2 + total*s21 + total_2*s22 + total_3*s23 - &
+        g1_m_log_n1_inv_n2_steep*ds21 - g2_m_prod*ds22 - g3_m_prod*ds23) - total_4* &
+        (g1_m_log_n1_inv_n2_steep*s21 + g2_m_prod*s22 + g3_m_prod*s23 - b2))
+    dgam = (coef*(prod_n1_p_n2*(db3 + total*s31 + total_2*s32 + total_3*s33 - &
+        g1_m_log_n1_inv_n2_steep*ds31 - g2_m_prod*ds32 - g3_m_prod*ds33) - dgam_total*(prod_dn1_p_dn2 + &
+        n1_p_n2_dte1_p_dte2*(sqrt_half_te1_p_te2 + prod_2))) - prod_n1_p_n2_dcoef*dgam_total)*0.25_dp
+
+end subroutine flux_local_jvp
+
+
+pure elemental subroutine flux_local_vjp(te1, ti1, n1, te2, ti2, n2, coef, steep, b1, b2, b3, s11, &
+        s12, s13, s21, s22, s23, s31, s32, s33, g1, g2, g3, bqe, bqi, bgam, gte1, gti1, gn1, gte2, gti2, &
+        gn2, gcoef, gsteep, gb1, gb2, gb3, gs11, gs12, gs13, gs21, gs22, gs23, gs31, gs32, gs33, gg1, gg2, &
+        gg3)
+    real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, coef, steep, b1, b2, b3, s11, s12, s13, s21, &
+        s22, s23, s31, s32, s33, g1, g2, g3, bqe, bqi, bgam
+    real(dp), intent(out) :: gte1, gti1, gn1, gte2, gti2, gn2, gcoef, gsteep, gb1, gb2, gb3, gs11, &
+        gs12, gs13, gs21, gs22, gs23, gs31, gs32, gs33, gg1, gg2, gg3
+    real(dp) :: te1_p_te2, sqrt_half_te1_p_te2, prod, two_bgam, te1_p_te2_bqe, te1_p_te2_bqi, total, &
+        half_prod_total_steep, inv_n2, log_inv_n2_n1, g1_m_log_inv_n2_n1_steep, inv_ti2, log_inv_ti2_ti1, &
+        g2_m_prod, inv_te2, log_inv_te2_te1, g3_m_prod, bgam_total, bqe_total_p_bqi_total, &
+        prod_p_two_bgam_total, prod_2, prod_p_prod_p_prod, n1_p_n2, n1_p_n2_coef, quarter_n1_p_n2_coef, &
+        total_2, n1_p_n2_coef_prod, prod_3, c1_8_prod_3_steep, total_3, n1_p_n2_total_3_steep, &
+        c1_8_prod_coef, c1_8_n1_p_n2_coef_prod, prod_4, c1_8_prod_4_bqe, c1_8_prod_4_bqi, prod_5
+
+    te1_p_te2 = te1 + te2
+    sqrt_half_te1_p_te2 = sqrt(te1_p_te2*0.5_dp)
+    prod = te1_p_te2*sqrt_half_te1_p_te2
+    two_bgam = bgam*2
+    te1_p_te2_bqe = te1_p_te2*bqe
+    te1_p_te2_bqi = te1_p_te2*bqi
+    total = two_bgam*s33 + te1_p_te2_bqe*s13 + te1_p_te2_bqi*s23
+    half_prod_total_steep = prod*total*steep*0.5_dp
+    inv_n2 = 1.0_dp/n2
+    log_inv_n2_n1 = log(inv_n2*n1)
+    g1_m_log_inv_n2_n1_steep = g1 - log_inv_n2_n1*steep
+    inv_ti2 = 1.0_dp/ti2
+    log_inv_ti2_ti1 = log(inv_ti2*ti1)
+    g2_m_prod = g2 - log_inv_ti2_ti1*steep
+    inv_te2 = 1.0_dp/te2
+    log_inv_te2_te1 = log(inv_te2*te1)
+    g3_m_prod = g3 - log_inv_te2_te1*steep
+    bgam_total = bgam*(g1_m_log_inv_n2_n1_steep*s31 + g2_m_prod*s32 + g3_m_prod*s33 - b3)
+    bqe_total_p_bqi_total = bqe*(g1_m_log_inv_n2_n1_steep*s11 + g2_m_prod*s12 + g3_m_prod*s13 - b1) &
+        + bqi*(g1_m_log_inv_n2_n1_steep*s21 + g2_m_prod*s22 + g3_m_prod*s23 - b2)
+    prod_p_two_bgam_total = te1_p_te2*bqe_total_p_bqi_total + bgam_total*2
+    prod_2 = prod_p_two_bgam_total*0.125_dp
+    prod_p_prod_p_prod = te1_p_te2*prod_2/sqrt_half_te1_p_te2 + bgam_total*sqrt_half_te1_p_te2 + &
+        bqe_total_p_bqi_total*prod
+    n1_p_n2 = n1 + n2
+    n1_p_n2_coef = n1_p_n2*coef
+    quarter_n1_p_n2_coef = n1_p_n2_coef*0.25_dp
+    total_2 = two_bgam*s32 + te1_p_te2_bqe*s12 + te1_p_te2_bqi*s22
+    n1_p_n2_coef_prod = n1_p_n2_coef*prod
+    prod_3 = total_2*n1_p_n2_coef_prod
+    c1_8_prod_3_steep = prod_3*steep*0.125_dp
+    total_3 = two_bgam*s31 + te1_p_te2_bqe*s11 + te1_p_te2_bqi*s21
+    n1_p_n2_total_3_steep = n1_p_n2*total_3*steep
+    c1_8_prod_coef = prod*coef*0.125_dp
+    c1_8_n1_p_n2_coef_prod = n1_p_n2_coef_prod*0.125_dp
+    prod_4 = te1_p_te2*n1_p_n2_coef_prod
+    c1_8_prod_4_bqe = prod_4*bqe*0.125_dp
+    c1_8_prod_4_bqi = prod_4*bqi*0.125_dp
+    prod_5 = n1_p_n2_coef_prod*bgam*0.25_dp
+    gte1 = quarter_n1_p_n2_coef*(half_prod_total_steep/te1 - prod_p_prod_p_prod)
+    gti1 = c1_8_prod_3_steep/ti1
+    gn1 = -c1_8_prod_coef*(prod_p_two_bgam_total - n1_p_n2_total_3_steep/n1)
+    gte2 = -quarter_n1_p_n2_coef*(prod_p_prod_p_prod + inv_te2*half_prod_total_steep)
+    gti2 = -inv_ti2*c1_8_prod_3_steep
+    gn2 = -c1_8_prod_coef*(prod_p_two_bgam_total + n1_p_n2_total_3_steep*inv_n2)
+    gcoef = -prod_2*n1_p_n2*prod
+    gsteep = c1_8_n1_p_n2_coef_prod*(log_inv_n2_n1*total_3 + log_inv_ti2_ti1*total_2 + &
+        log_inv_te2_te1*total)
+    gb1 = c1_8_prod_4_bqe
+    gb2 = c1_8_prod_4_bqi
+    gb3 = prod_5
+    gs11 = -g1_m_log_inv_n2_n1_steep*c1_8_prod_4_bqe
+    gs12 = -g2_m_prod*c1_8_prod_4_bqe
+    gs13 = -g3_m_prod*c1_8_prod_4_bqe
+    gs21 = -g1_m_log_inv_n2_n1_steep*c1_8_prod_4_bqi
+    gs22 = -g2_m_prod*c1_8_prod_4_bqi
+    gs23 = -g3_m_prod*c1_8_prod_4_bqi
+    gs31 = -g1_m_log_inv_n2_n1_steep*prod_5
+    gs32 = -g2_m_prod*prod_5
+    gs33 = -g3_m_prod*prod_5
+    gg1 = -total_3*c1_8_n1_p_n2_coef_prod
+    gg2 = -prod_3*0.125_dp
+    gg3 = -c1_8_n1_p_n2_coef_prod*total
+
+end subroutine flux_local_vjp
+
+
 pure elemental subroutine flux_prescribed(te1, ti1, n1, te2, ti2, n2, area, scale, chie, chii, &
         diffu, pinch, dil, qe, qi, gam)
     real(dp), intent(in) :: te1, ti1, n1, te2, ti2, n2, area, scale, chie, chii, diffu, pinch, dil

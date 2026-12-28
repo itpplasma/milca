@@ -31,6 +31,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `kinetic_radii` | with `equilibrium`: number of radii at which the drift-kinetic equation gives the collisional heat flux, and with `solve_density` the particle flux, 0 takes closed laws | 0 |
 | `neoclassical%...`, `boozer` | its settings as in [`nested_equilibrium`](../nested-equilibrium.html#bootstrap-current), harmonics of the Boozer angles | , 16, 12 |
 | `kinetic_tolerance` | change of the logarithm of T at which the iteration ends | 0.01 |
+| `mode_radii`, `mode_tolerance` | number of radii at which linear modes with kinetic electrons give the turbulent fluxes of heat and particles, replaces all turbulent laws. 4 radii take minutes on 14 cores. Change of ln T and ln n at which the iteration ends | 0, 0.005 |
 | `spread_input` | relative errors of the 17 inputs | see the program |
 
 The turbulence coefficients come from tokamaks. In a stellarator with electron heating use the values of the stellarator example, which follow

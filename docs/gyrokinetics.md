@@ -391,6 +391,40 @@ Against [CGYRO](https://zenodo.org/records/14505760) (43 cases, `k_y rho` = 0.03
   and its growth rate at 3 turns was 11 % too high.
 - Kinetic electrons raise gamma from 0.126 to 0.230 at `k_y rho = 0.3`.
 
+<a id="turbulent-fluxes"></a>**Turbulent fluxes.** [gk_turbulent_flux.f90](../src/continuum/gk_turbulent_flux.f90) gives the particle and heat flux of every species from
+the unstable modes of (I1) to (I4), over `n_e T c_s (rho_s/a)^2`. `W_s` is the quasilinear flux per `<|phi|^2>`:
+
+```
+Q_s = C int d ln k_y  max_(k_x) [W_s (gamma/k_y)^2 l],    l = turns <|phi|^2>/max |phi|^2.                      (I6)
+```
+
+- `max |e phi/T| = gamma a/(c_s k_y rho_s) rho_s/a` up to a constant is the amplitude at which the E x B drift turns over an eddy in the time `1/gamma`.
+  `l` is the length of the mode in poloidal turns.
+- `C = 26.5` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
+- `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
+- 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2. The electron scale, zonal flows and magnetic fluctuations are left out.
+- A contour search finds the leading modes. Weakly growing ones that it misses are followed from neighbouring wave numbers. Following the modes of a near state
+  takes a third of the time of a new search.
+
+| Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
+|---|---|---|---|---|
+| CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.04 / 0.85 | 1.41 / 1.56 |
+| stella, Cyclone case, `a/L_n < 1` | not fitted | 4 | 0.64 / 0.37 | 1.6 / 2.6 |
+| stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.97 / 0.85 | 1.23 / 1.46 |
+| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.55 / 0.57 | 1.8 / 1.7 |
+| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 3.2 / 3.5 | 3.1 / 3.8 |
+| stella, NCSX, `a/L_n < 1` | not fitted | 4 | 0.29 / 0.25 | 3.4 / 4.7 |
+| stella, NCSX, `a/L_n >= 1` | not fitted | 17 | 1.4 / 1.8 | 3.2 / 3.2 |
+
+- Close to the threshold (`a/L_T = 1.5` at `a/L_n = 1`) the flux is 2.8 to 4.2 times too low, at `a/L_T >= 3` within 1.5.
+- In W7-X with `a/L_n >= 1` it is about 3 times too high. The nonlinear stabilisation by the density gradient is stronger than the drop of `gamma^2`.
+- The error in stellarators is a factor of 3 to 4, against 1.4 to 1.6 in tokamaks.
+- Growth rates in W7-X are near those of the stella runs: 0.19 and 0.19 at `a/L_n = 1`, 0.19 and 0.17 at 2, 0.16 and 0.12 at 3.
+- Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I6).
+
+Test `gk_turbulent_flux`: base case of CGYRO within a factor of 2, equal particle fluxes of ions and electrons to 1e-14, a followed mode equal to a searched one to
+1e-13, trace species additive to 1e-15.
+
 **Laguerre moments with collisions.** `gk_tube_moment_eigen`
 ([gk_tube_moments.f90](../src/continuum/gk_tube_moments.f90); application
 mode `meig`) expands `mu` as GX does, in Laguerre functions

@@ -17,6 +17,9 @@ program gen_profile_transport
     type(expr_t) :: te1, ti1, n1, te2, ti2, n2, te, ti, n, area, scale, dil, half
     type(expr_t) :: gyro, limit, stiff, base, width, share, dratio, pinch, excess, rise, chi, d
     type(expr_t) :: coll, tau, star, step, eps, nustar, k, chie, chii, x1, x2, gam
+    type(expr_t) :: y(3)
+    integer :: i
+    character :: digit
     type(expr_t) :: steep, low, grad, ngrad, z, frac, sv, tk, energy, lne, pair
 
     half = r('0.5')
@@ -65,6 +68,19 @@ program gen_profile_transport
     call w%emit('flux_electron_slab', [character(5) :: state, 'area', 'steep', 'gyro', 'low', &
         'p1', 'p2', 'p3', 'zeff', 'width'], fluxes, &
         [area*n*chi*(te1 - te2), 0*te1, 0*te1], ad=.true.)
+
+    ! Turbulence linear in the logarithmic gradients around (g1, g2, g3) of n, T_i and T_e, with
+    ! the values b and slopes s of a turbulence model over n T_e c_s (rho_s/a)^2
+    do i = 1, 3
+        write (digit, '(i1)') i
+        y(i) = sym('b'//digit) + sym('s'//digit//'1')*(steep*log(n1/n2) - sym('g1')) &
+            + sym('s'//digit//'2')*(steep*log(ti1/ti2) - sym('g2')) &
+            + sym('s'//digit//'3')*(steep*log(te1/te2) - sym('g3'))
+    end do
+    chi = sym('coef')*n*te*sqrt(te)
+    call w%emit('flux_local', [character(5) :: state, 'coef', 'steep', 'b1', 'b2', 'b3', &
+        's11', 's12', 's13', 's21', 's22', 's23', 's31', 's32', 's33', 'g1', 'g2', 'g3'], fluxes, &
+        [chi*te*y(1), chi*te*y(2), chi*y(3)], ad=.true.)
 
     ! Prescribed diffusivities [m^2/s]
     call w%emit('flux_prescribed', [character(5) :: state, 'area', 'scale', 'chie', 'chii', &
