@@ -171,7 +171,7 @@ Alpha particles followed with collisions, published against calculated share of 
 
 | Case | Followed for | MILCA | Published | Difference of the inputs |
 |---|---|---|---|---|
-| ITER, 9 MA, \(q_{95}=5.3\) | 20 ms | 0.66 % | 0.14 % [5] | analytic equilibrium and assumed profiles here, field ripple and the wall in 3D in [5] |
+| ITER, \(q_{95}=5.3\) | 20 ms | 0.66 % | 0.14 % [5] | analytic equilibrium and assumed profiles here, scenario at 9 MA with field ripple and a wall in 3D in [5] |
 | ITER, \(q_{95}=3\) | 20 ms | 0.19 % | | as above |
 | ARIES-CS, \(4\times10^{20}\) m⁻³ | until slowed down | \(20.1\pm0.4\) % | 5 % [6] | rotational transform of li383 instead of the net current of the design |
 
