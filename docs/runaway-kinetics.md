@@ -70,6 +70,9 @@ One steady state takes 0.08 s, one time step 0.1 s, on 4 cores for 1e4 unknowns.
 | 3e19 m^-3 of neon | 0.36 | 0.61 | 0.71 | 0.93 | 1.03 | 1.00 |
 | 1e20 m^-3 of neon | 0.41 | 0.67 | 0.78 | 0.99 | 1.09 | 1.07 |
 
+- **Onset in the flat top.** A share of 1e-9 of the electrons runs away within 1 s at 10, 7.5 and 5.4 $E_c$ for 0.7, 1 and 1.5 keV ($Z$ = 2, 3e18 to 1e19 m^-3). A ten times
+  larger share needs 0.5 $E_c$ more. TEXTOR, FTU and DIII-D saw the onset at 7 to 12 $E_c$ ([data](../benchmarks/disruption-runaways/thresholds.csv)). The Dreicer mechanism explains
+  the distance to $E_c$ at temperatures near 1 keV without waves. The temperatures of these discharges are not in the source, which leaves the comparison open by a factor of 2.
 - **Trapped electrons.** At $B_\mathrm{max}/B_\mathrm{min} = 1.9$ they lower the avalanche at $E = 10$, $Z = 1$ by a factor of 2.4.
 - **Conductivity.** At $Z = 1$ and a trapped fraction of 0.25, 0.46, 0.75 it is 4, 10 and 19 % below the fit of Redl et al. used in MILCA for vanishing collisionality.
   The drift-kinetic solver with energies and ions gives the same value within 2 % at 0.75 (test `model_pairs_resistance`), so the fit is too high.

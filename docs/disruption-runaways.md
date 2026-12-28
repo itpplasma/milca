@@ -141,9 +141,22 @@ quench times differ by 2 % at fixed temperature and by up to 23 % with (4), wher
 | runaway current, Dreicer rate off | 6 | 0 | E |
 | onset field in the flat top over $E_c$, TEXTOR, FTU, DIII-D [13] | 7 | measured/MILCA median 11.1, 7.2 to 11.6 | contradicts (3) |
 
+Runaway current of ASDEX Upgrade [kA] with the hot tail, for the time $\tau_{TQ}$ of the thermal quench, which is not measured, no losses:
+
+| Discharge | 30 us | 60 us | 100 us | 200 us | measured |
+|---|---|---|---|---|---|
+| 33108 | 327 | 91 | 2 | 0 | 240 |
+| 34183 | 462 | 296 | 189 | 246 | 240 |
+| 35649 | 443 | 253 | 96 | 127 | 210 |
+| 35650 | 412 | 182 | 100 | 169 | 220 |
+
+- One time of 60 us gives 0.4 to 1.2 of the measured currents. Without the hot tail and the Dreicer rate the model has none.
+- The increase from 100 to 200 us is the Dreicer mechanism during the longer cooling at constant current.
+- Insulander Bjoerk et al. [11] need losses, since their thermal quenches convert more current. The quench time and the losses cannot be separated by the current alone.
 - Argon density of ASDEX Upgrade: 20 % of the injected atoms, the assumption of [11].
 - The avalanche has 1.8 e-folds in ASDEX Upgrade. The start value of $j_r$ decides these discharges, and it comes from the hot tail, and they do not test (7).
 - JET 81928 has below 70 kA of runaway electrons, the model with the Dreicer rate gives 1.6 MA.
+- The Dreicer mechanism alone delays the visible [onset](runaway-kinetics.md#results) to 5 to 10 $E_c$ at 0.7 to 1.5 keV.
 - Whistler waves scatter runaway electrons and explain part of the onset field [14]. (3) without waves gives the upper limit of the runaway current.
 - The ITER case below has 0.55 ms per m^2 of cross-section, the lower edge of the tokamak database [15] is 1.67 ms/m^2.
 - No published stellarator quench with runaway electrons was found.
