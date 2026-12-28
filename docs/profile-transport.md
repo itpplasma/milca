@@ -261,6 +261,8 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 - Stored energy at 3.9 MW: 0.49 MJ in helium and 0.53 MJ in hydrogen with (P10), 0.52 ± 0.04 MJ measured.
 - Density and absorbed power are the profiles in Figs. 3 and 7 of [7]. They matter: a flat density of $7.5\cdot10^{19}$ m$^{-3}$ lowers $T_e(0)$ at 3.9 MW to 2.1 and
   1.9 keV and the energy to 0.41 and 0.48 MJ, and heating within a Gaussian of width 0.15 raises $T_e(0)$ to 1.8 keV at 1.2 MW and 4.4 and 3.8 keV at 3.9 MW.
+- (P13) with the lines of the scaled standard configuration at 4 radii gives $T_e(0)=4.4\pm1.3$ keV, $T_i(0)=1.59\pm0.33$ keV and 0.69 ± 0.19 MJ in the
+  hydrogen plasma, measured 3.3 keV, 1.6 keV and 0.52 ± 0.04 MJ. The electrons are too hot at both measured radii, 1.04 keV at $\rho=0.6$ against 0.8 keV.
 - (P10) with (P12) gives a $T_e(0)$ too high by 4 to 27 % and a $T_i(0)$ too low by 19 to 25 % in all three plasmas.
 
 **ITER from the edge barrier inwards.** (P13) with calculated density, 50 MW of external heating, the pressure of electrons and ions at $\rho=0.9$ from the
@@ -268,7 +270,7 @@ $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \t
 
 | Pressure, kPa | 67 | 89 | 117 | 130 |
 |---|---|---|---|---|
-| Fusion power, MW | 160 | 253 | 402 | 491 |
+| Fusion power, MW | 159 | 253 | 413 | 495 |
 
 89 kPa is the calculated barrier, with an error of a factor 1.4 against measured ones. With $P\propto p^{1.7}$ from the table and the error 0.4 of the logarithm
 of the power from the modes, taken as large as that of the temperatures above,
