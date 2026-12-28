@@ -64,7 +64,7 @@ contains
                     end if
                     ! In front of the wall as on a leg of the mesh, for the area 1.
                     leg%area = [1.0_dp]; leg%length = [t%length]; leg%bend = [t%bend]
-                    leg%bmean = [t%bint/t%length]
+                    leg%bmean = [t%bint/t%length]; leg%from = [a]
                     call wall_state(model, leg, 1, here(3), here(4:5), z, f, df, ok)
                     if (.not. ok) return
                     next(3) = here(3) + log(sum(exp(here(4:5)))/(2*sum(exp(z))))
@@ -88,7 +88,7 @@ contains
             allocate (q(k - 1))
             do i = 1, k - 1
                 call parallel_heat(r(3, i), r(3, i + 1), r(4, i), r(4, i + 1), model%kap0(1), &
-                    model%power(1), qe, model%mass(1), model%limit(1), model%length, &
+                    model%power(1), qe, model%mass(1), model%limit(1), model%over(a), &
                     r(1, i + 1) - r(1, i), 1.0_dp, merge(1.0_dp, 0.0_dp, r(4, i) > r(4, i + 1)), &
                     q(i), d1, d2, d3, d4)
             end do

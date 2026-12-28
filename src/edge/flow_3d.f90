@@ -83,8 +83,8 @@ contains
             if (.not. ok) exit
             do s = 1, 2
                 call parallel_heat(y(3), y(3), y(s), z(s), model%kap0(s), model%power(s), qe, &
-                    model%mass(s), model%limit(s), model%length, m%length(l), m%area(l), 1.0_dp, &
-                    h, dh(1), dh(2), dh(3), dh(4))
+                    model%mass(s), model%limit(s), model%over(m%from(l)), m%length(l), m%area(l), &
+                    1.0_dp, h, dh(1), dh(2), dh(3), dh(4))
                 ! Conduction and convection from the node and work on the way feed the sheath.
                 flow = t(:8, 4 + s) + t(:8, 2 + s)
                 if (s == 1) flow = flow + t(:8, 10)
@@ -184,8 +184,9 @@ contains
         subroutine leaf()
             call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, end_area, &
                 model%gamma(1) - 2, model%gamma(2), model%mass(2), qe, model%kap0(1), &
-                model%mass(1), model%length, m%length(l), m%area(l), t(1, 1), t(2, 1), t(3, 1), &
-                t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), t(1, 2), t(2, 2), t(3, 2), &
+                model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), t(1, 1), t(2, 1), &
+                t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), &
+                t(1, 2), t(2, 2), t(3, 2), &
                 t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), &
                 t(4, 3), t(5, 3), t(6, 3), t(7, 3), t(8, 3), t(9, 3), t(1, 4), t(2, 4), t(3, 4), &
                 t(4, 4), t(5, 4), t(6, 4), t(7, 4), t(8, 4), t(9, 4), t(1, 5), t(2, 5), t(3, 5), &
@@ -293,7 +294,7 @@ contains
             g(to, 2, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 7)
             do s = 1, 2
                 call parallel_heat(y(3, a), warm(3), y(s, a), warm(s), model%kap0(s), &
-                    model%power(s), qe, model%mass(s), model%limit(s), model%length, &
+                    model%power(s), qe, model%mass(s), model%limit(s), model%over(a), &
                     m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > warm(s)), &
                     hot(1, s, l), hot(4, s, l), hot(4 + nf, s, l), hot(1 + s, s, l), &
                     hot(1 + nf + s, s, l))
@@ -301,8 +302,9 @@ contains
             if (nf < 5) cycle
             do s = 1, 0, -1
                 call leg_current(y(3, a), warm(3), y(1, a), warm(1), volt*y(5, a), volt*warm(5), &
-                    model%kap0(1), model%mass(1), model%length, m%length(l), model%link*m%area(l), &
-                    qe, real(s, dp), t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), &
+                    model%kap0(1), model%mass(1), model%over(a), m%length(l), &
+                    model%link*m%area(l), qe, real(s, dp), t(1, 1), t(2, 1), t(3, 1), &
+                    t(4, 1), t(5, 1), t(6, 1), &
                     t(7, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(1, 3), &
                     t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
                 ! Electrons bring the heat of the end they come from.

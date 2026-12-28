@@ -35,6 +35,8 @@ program test_edge_line_kinetic
         COLLOP_TEST_PARTICLE
     use milca_edge_line_kinetic
     use milca_line_heat, only: mesh_line, LINE_OK
+    use milca_edge_fieldline, only: fieldline_follow
+    use milca_transport_profiles, only: free_path_length
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, FA_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, HEAT_OK
@@ -234,10 +236,10 @@ contains
     end subroutine limit
 
     !> Fluid between two plates: its heat flux where the mean free path is short, and with
-    !> L_c = 0.3 of the line and no other limit where it is long.
+    !> the length that edge_transport takes for the line and no other limit where it is long.
     subroutine mesh()
         real(dp), parameter :: n0(4) = [5e19_dp, 2e19_dp, 1e19_dp, 5e18_dp], &
-            power(4) = [2e5_dp, 1e6_dp, 2e6_dp, 4e6_dp], share(2) = [1e6_dp, 0.3_dp]
+            power(4) = [2e5_dp, 1e6_dp, 2e6_dp, 4e6_dp]
         type(helical_field_t) :: field
         type(edge_mesh_t) :: wall
         type(fa_mesh_t) :: m
@@ -248,7 +250,8 @@ contains
         type(line_case_t) :: c
         type(line_result_t) :: r
         real(dp), allocatable :: q(:)
-        real(dp) :: ions(2), t_max
+        real(dp) :: ions(2), t_max, reach(2), x(3), x1(3)
+        integer :: side, tri
         real(dp), allocatable :: ratio(:)
         integer :: st, i, k
         call mesh_add_revolution(wall, 1, reshape([9.5_dp, -4.0_dp, 10.5_dp, -4.0_dp, 10.5_dp, &
@@ -265,7 +268,19 @@ contains
         call electrons(op, 7, COLLOP_FULL)
         model%limit = 1e6_dp
         do k = 1, 2
-            model%length = share(k)*80.6_dp
+            model%length = 1e8_dp
+            if (k == 2) then
+                allocate (model%free(m%n))
+                do i = 1, m%n
+                    x = [m%x(1, i)*cos(m%x(2, i)), m%x(1, i)*sin(m%x(2, i)), m%x(3, i)]
+                    do side = 1, 2
+                        call fieldline_follow(field, wall, x, 2*side - 3, 2*pi/360, 1e3_dp, &
+                            reach(side), x1, tri, st)
+                        call require(tri > 0, 'open line')
+                    end do
+                    model%free(i) = free_path_length(reach(1), reach(2), .true., model%length)
+                end do
+            end if
             do i = 1, size(n0)
                 model%ln_n = spread(log(n0(i)), 1, m%n)
                 model%heat = spread(power(i)*m%vol, 1, 2)
@@ -279,7 +294,7 @@ contains
                 t_max = maxval(c%t)
                 ratio = pack(r%q/q, abs(c%s(:size(q)) - c%s(size(c%s))/2) > 8 .and. &
                     c%s(:size(q)) > 5 .and. c%s(:size(q)) < 74)
-                print '(a, es9.1, f7.1, f8.3, 4f8.4)', 'mesh', share(k), t_max/qe, &
+                print '(a, es9.1, f7.1, f8.3, 4f8.4)', 'mesh', model%over(m%id(2, 40, 1)), t_max/qe, &
                     braginskii_time(n0(i), t_max)*sqrt(2*t_max/m_e)/80.6_dp, minval(ratio), &
                     maxval(ratio), r%gamma
                 if (k == 1 .and. i == 1) call require(all(abs(ratio - 1) < 0.01_dp), 'fluid limit')
