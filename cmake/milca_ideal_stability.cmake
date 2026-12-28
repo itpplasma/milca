@@ -817,6 +817,8 @@ add_test(NAME island_width COMMAND test_island_width)
 milca_test_labels(island_width fast CLASSES mhd TARGETS test_island_width)
 add_executable(benchmark_island_kinetics EXCLUDE_FROM_ALL benchmarks/island-width/kinetics.f90)
 target_link_libraries(benchmark_island_kinetics PRIVATE milca)
+add_executable(benchmark_island_orbits EXCLUDE_FROM_ALL benchmarks/island-width/orbits.f90)
+target_link_libraries(benchmark_island_orbits PRIVATE milca)
 
 # Relaxed regions for islands of given widths (docs/current-sheet-equilibrium.md#relaxed-region).
 add_executable(test_nested_islands test/test_nested_islands.f90)

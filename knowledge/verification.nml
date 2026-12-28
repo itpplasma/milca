@@ -28,7 +28,7 @@
 &rung name = 'reduced_mhd', field = 'islands', level = 'reduced', configuration = 'both', label = 'reduced MHD', confidence = 'tearing modes, island width', milca = 'reduced_mhd' /
 &rung name = 'island_width', field = 'islands', level = 'reduced', configuration = 'both', label = 'saturated island from the energy of the 3D equilibrium', confidence = 'tearing modes, island width', milca = 'island_width' /
 &rung name = 'kinetic_layer', field = 'islands', level = 'principles', configuration = 'both', label = 'kinetic resonant layer', confidence = 'penetration of error fields', milca = 'kinetic_layer' /
-&rung name = 'island_kinetics', field = 'islands', level = 'principles', configuration = 'both', label = 'drift kinetics across an island', confidence = 'tearing modes, island width', milca = 'dk_island, island_drive', gap = 'islands as wide as ion orbits against an independent code' /
+&rung name = 'island_kinetics', field = 'islands', level = 'principles', configuration = 'both', label = 'drift kinetics across an island', confidence = 'tearing modes, island width', milca = 'dk_island, island_drive', gap = 'published threshold of small islands' /
 &rung name = 'reconnection_range', field = 'islands', level = 'reduced', configuration = 'both', label = 'range of reconnected fluxes', confidence = 'penetration of error fields', milca = 'resonance_range' /
 
 ! models: collisional transport and orbits
@@ -164,6 +164,8 @@
     cause = 'falls from 14 % to 3 % while the orbits narrow from 0.1 to 0.01 half-widths', shared = 'none', test = 'dk_island_wide' /
 &pair name = 'island_frozen', first = 'monoenergetic', second = 'island_kinetics', kind = 'equations', configuration = 'tokamak', quantity = 'bootstrap coefficient without an island',
     parameter = '\epsilon', range_lo = 0.1, range_hi = 0.1, error = 1e-5, 1e-4, deviation = 3e-5, shared = 'pitch-angle scattering', test = 'dk_island_frozen' /
+&pair name = 'island_orbits', first = 'guiding_centre', second = 'island_kinetics', kind = 'equations', configuration = 'both', quantity = 'change of the helical angle per orbit from shear and drift',
+    parameter = '\lambda/\lambda_c', range_lo = 0.3, range_hi = 1.07, error = 1e-7, 1e-7, deviation = 1e-7, shared = 'none', test = 'dk_island_drift' /
 
 ! pairs: collisional transport and orbits
 &pair name = 'collision_moments', first = 'collision_limits', second = 'collision_operator', kind = 'equations', configuration = 'both', quantity = 'collision rates, friction, heat exchange',

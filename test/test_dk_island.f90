@@ -7,6 +7,9 @@ program test_dk_island
     use milca_dk_island, only: island_field_t, island_plasma_t, island_grid_t, island_response_t, &
         island_response, island_share, wide_island, DK_ISLAND_OK
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t
+    use milca_boozer_file, only: boozer_file_t, load_boozer_file
+    use milca_boozer_orbit, only: orbit_particle_t, orbit_state, orbit_frequencies
+    use milca_dk_island_leaves, only: dk_island_orbit
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Gradients per half-width, orbit drift included
@@ -19,6 +22,7 @@ program test_dk_island
     case ('narrow'); call narrow()
     case ('mirror'); call mirror()
     case ('rotation'); call rotation()
+    case ('drift'); call drift()
     case default; error stop 'unknown check'
     end select
     print '(2a)', 'PASS ', trim(check)
@@ -172,6 +176,76 @@ contains
         if (.not. (polarisation(1) < 0 .and. polarisation(2) > 0 .and. &
             polarisation(3) > 1.5_dp*polarisation(2))) error stop 'polarisation current'
     end subroutine rotation
+
+    !> Slow motion of thin orbits against their exact return: change of m theta - n phi per orbit
+    !! on the resonant surface, passing and trapped
+    subroutine drift()
+        integer, parameter :: points = 200, quadrature = 64
+        real(dp), parameter :: s = 0.3_dp, energy = 1e-19_dp, field0 = 2.3_dp
+        real(dp), parameter :: mirror(4) = [0.3_dp, 0.8_dp, 1.02_dp, 1.07_dp]
+        type(boozer_file_t) :: bf
+        type(orbit_particle_t) :: ion
+        real(dp) :: g, i, g_s, i_s, iota, psi_s, iota_s, step, radius, v, exact, mean
+        real(dp) :: b, b_s, theta, y, shift, time, change, pitch, scatter(3), omega(2), low, &
+            high, turn, angle, weight
+        integer :: k, j, side, status, unit
+        logical :: trapped
+        open (newunit=unit, file='dk_island_drift.bc', status='replace', action='write')
+        write (unit, '(a)') 'CC circular tokamak', ' m0b n0b nsurf nper flux a R', &
+            ' 1 0 19 1 -1.3 0.5 1.7'
+        do k = 1, 19
+            associate (s => k/20.0_dp)
+                write (unit, '(a)') ' s iota curr_pol/nper curr_tor pprime sqrt g(0,0)', ' [A]'
+                write (unit, '(6es24.16)') s, 0.9_dp - 0.3_dp*s, -1.2e7_dp, 0.0_dp, 0.0_dp, 0.0_dp
+                write (unit, '(a)') ' m n r z phib-phi bmn'
+                write (unit, '(2i5,4es24.16)') 0, 0, 1.7_dp, 0.0_dp, 0.0_dp, field0*(1 + 0.1_dp*s)
+                write (unit, '(2i5,4es24.16)') 1, 0, 0.5_dp*sqrt(s), 0.5_dp*sqrt(s), 0.0_dp, &
+                    -0.2_dp*sqrt(s)
+            end associate
+        end do
+        close (unit)
+        call load_boozer_file('dk_island_drift.bc', bf, status)
+        if (status /= 0) error stop 'drift: field'
+        ion%mass = 3.34e-27_dp; ion%charge = 1.602e-19_dp; ion%energy = energy; ion%s_ref = s
+        v = sqrt(2*energy/ion%mass)
+        call orbit_state(bf, s, 0.0_dp, low, b_s, g, i, g_s, i_s, iota, psi_s, status)
+        call orbit_state(bf, s, pi, high, b_s, g, i, g_s, i_s, iota, psi_s, status)
+        step = 1e-4_dp
+        call orbit_state(bf, s + step, 0.0_dp, b, b_s, g, i, g_s, i_s, iota_s, psi_s, status)
+        iota_s = (iota_s - iota)/step
+        ! Gyroradius in the field that closes the orbits per unit of s, |B| over field0
+        radius = ion%mass*v/(ion%charge*field0)*g/(iota*psi_s)
+        do k = 1, size(mirror)
+            pitch = mirror(k)*field0/max(low, high)
+            ion%mu = pitch*energy/field0
+            exact = 0
+            do side = 1, -1, -2
+                call orbit_frequencies(bf, ion, s, real(side, dp), quadrature, omega(1), omega(2), &
+                    trapped, status)
+                if (status /= 0) error stop 'drift: orbit'
+                if (trapped) exact = -iota*omega(2)/omega(1)
+                if (.not. trapped) exact = exact &
+                    + side*(1 - abs(iota*omega(2)/omega(1)))/2
+            end do
+            mean = 0
+            ! Without the singularity at the turning points, where |B| = field0/pitch
+            turn = acos(max((field0*(1 + 0.1_dp*s) - field0/pitch)/(0.2_dp*sqrt(s)), -1.0_dp))
+            do j = 1, points
+                angle = pi*((j - 0.5_dp)/points - 0.5_dp)
+                theta = 2*angle; weight = 1.0_dp/points
+                if (trapped) then
+                    theta = turn*sin(angle); weight = turn*cos(angle)/points
+                end if
+                call orbit_state(bf, s, theta, b, b_s, g, i, g_s, i_s, iota, psi_s, status)
+                b = b/field0; b_s = b_s/field0
+                call dk_island_orbit(pitch, b, b_s, radius, 1.0_dp, y, shift, time, change, &
+                    scatter(1), scatter(2), scatter(3))
+                mean = mean + (iota_s/iota*shift + radius/2*change)*weight
+            end do
+            print '(a,l2,3es13.4)', 'change of the angle ', trapped, mean, exact, mean/exact - 1
+            if (abs(mean/exact - 1) > 1e-5_dp) error stop 'drift of the orbits'
+        end do
+    end subroutine drift
 
     !> Circular tokamak, half-width of 0.02 radii at unit shear for a slope of 1
     type(island_field_t) function tokamak(slope) result(field)

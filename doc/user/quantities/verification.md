@@ -503,6 +503,7 @@ flowchart TB
     classDef default fill:#ffffff,stroke:#777777,color:#111111
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
     subgraph principles["first principles"]
+        island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
     end
@@ -514,14 +515,16 @@ flowchart TB
     subgraph empirical["empirical laws"]
         alpha_heating["alpha heating with a fixed critical energy"]
     end
-    guiding_centre ---|"1e-11"| thin_orbits
+    guiding_centre ---|"1e-7"| island_kinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
-    thin_orbits ---|"4e-11"| thin_orbits_tokamak
+    guiding_centre ---|"1e-11"| thin_orbits
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
-    beam_fokker_planck ---|"0.2 %"| slowing_down
+    thin_orbits ---|"4e-11"| thin_orbits_tokamak
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    beam_fokker_planck ---|"0.2 %"| slowing_down
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     slowing_down ---|"4.6 %"| alpha_heating
-    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -531,6 +534,7 @@ flowchart TB
     classDef default fill:#ffffff,stroke:#777777,color:#111111
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
     subgraph principles["first principles"]
+        island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
     end
@@ -542,18 +546,21 @@ flowchart TB
     subgraph empirical["empirical laws"]
         alpha_heating["alpha heating with a fixed critical energy"]
     end
-    guiding_centre ---|"1e-11"| thin_orbits
+    guiding_centre ---|"1e-7"| island_kinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
-    thin_orbits ---|"4e-11"| thin_orbits_tokamak
+    guiding_centre ---|"1e-11"| thin_orbits
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
-    beam_fokker_planck ---|"0.2 %"| slowing_down
+    thin_orbits ---|"4e-11"| thin_orbits_tokamak
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    beam_fokker_planck ---|"0.2 %"| slowing_down
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     slowing_down ---|"4.6 %"| alpha_heating
-    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
+| orbits of guiding centres and drift kinetics across an island | change of the helical angle per orbit from shear and drift | \(\lambda/\lambda_c\) \(0.3\) to \(1.07\) | 1e-7, verified | 2e-7 | none, equal equations | none | `dk_island_drift` |
 | orbits of guiding centres and trapped orbits of vanishing width | bounce frequency | \(\rho_\theta/a\) \(1.00\cdot10^{-6}\) | 1e-11, verified | 3e-10 | square of the orbit width | none | `boozer_orbit_thin_bounce` `fow_drive_thin_limit` |
 | trapped orbits of vanishing width and thin orbits of the equivalent tokamak | bounce time and action | \(\epsilon\) \(0.08\) | 4e-11, verified | 2e-9 | none, equal equations | same quadrature | `model_pairs_orbits` |
 | Fokker-Planck equation of fast ions and beam deposition and slowing down | current, pressure and heating of fast ions | \(v/v_c\) \(1\) to \(3\) | 0.2 %, verified | 0.2 % | none, equal equations | Coulomb logarithm, no finite orbits | `neutral_beam` |
@@ -751,7 +758,7 @@ flowchart TB
 | 3D equilibrium with islands | island with pressure gradient against an evolution |
 | height and width of the pedestal | not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements |
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |
-| drift kinetics across an island | islands as wide as ion orbits against an independent code |
+| drift kinetics across an island | published threshold of small islands |
 | gyrokinetics of a flux tube | nonlinear fluxes against the laws of the profile solver |
 | critical gradient from averages along field lines | stiffness is a fit to published runs, unchecked by an own nonlinear run |
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |
