@@ -37,6 +37,8 @@ module milca_field_aligned_mesh
         real(dp) :: shortest = 0
         !> Nodes to keep, by (R, Z, plane), if allocated.
         logical, allocatable :: keep(:, :, :)
+        !> Nodes on open lines, by (R, Z, plane), if allocated.
+        logical, allocatable :: open(:, :, :)
     end type
 
     type :: fa_mesh_t
@@ -54,6 +56,10 @@ module milca_field_aligned_mesh
         integer, allocatable :: from(:), dir(:), tri(:), first(:), node(:)
         real(dp), allocatable :: weight(:), length(:), area(:), bend(:), bmean(:), &
             xend(:, :)
+        !> Weights for a flow. It deposits particles with them, which would remove them where
+        !> a weight is negative and the density falls over a few cells. Next to open lines
+        !> they are the positive weights of order 2, else the same as weight.
+        real(dp), allocatable :: share(:)
         !> Side faces of cells next to the wall [m^2], per node.
         real(dp), allocatable :: side(:)
         !> Nodes whose line meets the wall within one step.
@@ -74,9 +80,11 @@ contains
         type(fa_grid_t), intent(in) :: grid
         integer, intent(out) :: status
         type(fa_trace_t), allocatable :: t(:, :)
-        real(dp), allocatable :: w(:, :, :)
+        real(dp), allocatable :: w(:, :, :), w2(:, :, :)
+        logical, allocatable :: open_line(:)
         integer, allocatable :: ids(:, :, :), cnt(:, :), kinds(:, :, :)
-        real(dp) :: dphi, copies, flux
+        real(dp) :: dphi, copies, flux, wp(4)
+        integer :: id2(4), c2
         integer :: nr, nz, i, j, k, l, d, a, periods, bad, st, q, m2
         status = FA_BAD_INPUT
         nr = size(grid%r, 1); nz = size(grid%z, 1)
@@ -153,22 +161,31 @@ contains
         if (bad > 0) return
         call plane_links(m, dphi*copies)
         m%near = [(max(t(-1, a)%tri, t(1, a)%tri) > 0, a=1, m%n)]
+        open_line = m%near
+        if (allocated(grid%open)) open_line = open_line .or. pack(grid%open, m%id > 0)
 
         m2 = grid%order**2
-        allocate (w(m2, -1:1, m%n), ids(m2, -1:1, m%n), cnt(-1:1, m%n))
+        allocate (w(m2, -1:1, m%n), w2(m2, -1:1, m%n), ids(m2, -1:1, m%n), cnt(-1:1, m%n))
         cnt = 0
-        !$omp parallel do schedule(dynamic, 64) private(d, k)
+        !$omp parallel do schedule(dynamic, 64) private(d, k, i, id2, wp, c2)
         do a = 1, m%n
             do d = -1, 1, 2
                 if (t(d, a)%tri > 0) cycle
                 k = modulo(nint(m%x(2, a)/dphi) + d, m%stored) + 1
                 call fa_foot(m, k, t(d, a)%x([1, 3]), ids(:, d, a), w(:, d, a), cnt(d, a))
+                w2(:, d, a) = w(:, d, a)
+                if (.not. any(open_line(ids(:cnt(d, a), d, a)))) cycle
+                call fa_foot(m, k, t(d, a)%x([1, 3]), id2, wp, c2, order=2)
+                do i = 1, cnt(d, a)
+                    w2(i, d, a) = sum(wp(:c2), mask=id2(:c2) == ids(i, d, a))
+                end do
             end do
         end do
         m%nlegs = 2*m%n
         allocate (m%from(m%nlegs), m%dir(m%nlegs), m%tri(m%nlegs), m%first(m%nlegs + 1), &
             m%length(m%nlegs), m%area(m%nlegs), m%bend(m%nlegs), &
-            m%bmean(m%nlegs), m%xend(3, m%nlegs), m%node(sum(cnt)), m%weight(sum(cnt)))
+            m%bmean(m%nlegs), m%xend(3, m%nlegs), m%node(sum(cnt)), m%weight(sum(cnt)), &
+            m%share(sum(cnt)))
         l = 0; q = 1
         do a = 1, m%n
             do d = -1, 1, 2
@@ -185,6 +202,7 @@ contains
                 m%first(l) = q
                 m%node(q:q + cnt(d, a) - 1) = ids(:cnt(d, a), d, a)
                 m%weight(q:q + cnt(d, a) - 1) = w(:cnt(d, a), d, a)
+                m%share(q:q + cnt(d, a) - 1) = w2(:cnt(d, a), d, a)
                 q = q + cnt(d, a)
                 if (t(d, a)%tri == 0 .and. cnt(d, a) < m2) m%reduced = m%reduced + 1
             end do
@@ -345,17 +363,20 @@ contains
     !> The state jumps between a line that meets the wall and its neighbour that
     !> passes, so that only the positive weights of order 2 are allowed there.
     !> The last resort is the nearest node of the cell.
-    subroutine fa_foot(m, k, p, node, w, count)
+    subroutine fa_foot(m, k, p, node, w, count, order)
         type(fa_mesh_t), intent(in) :: m
         integer, intent(in) :: k
         real(dp), intent(in) :: p(2)
+        integer, intent(in), optional :: order
         integer, intent(out) :: node(:), count
         real(dp), intent(out) :: w(:)
-        integer :: ic, jc, o, i0, j0, a, b, ib, jb
+        integer :: top, ic, jc, o, i0, j0, a, b, ib, jb
         real(dp) :: wr(m%grid%order), wz(m%grid%order), best, d
         associate (r => m%grid%r(:, k), z => m%grid%z(:, k))
             ic = locate(r, p(1)); jc = locate(z, p(2))
-            do o = m%grid%order, 2, -2
+            top = m%grid%order
+            if (present(order)) top = order
+            do o = top, 2, -2
                 i0 = ic - o/2; j0 = jc - o/2
                 if (min(i0, j0) < 0 .or. i0 + o > size(r) .or. j0 + o > size(z)) cycle
                 if (any(m%id(i0 + 1:i0 + o, j0 + 1:j0 + o, k) == 0)) cycle
