@@ -8,7 +8,7 @@ module milca_flow_3d
     use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, fortsparse_status_t
     use milca_species, only: qe => elementary_charge_si
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, ion_electron_exchange, &
-        leg_flow, cross_flow, target_flow
+        leg_flow, cross_flow, target_flow, carried_face, leg_current, cross_current
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     use milca_heat_3d, only: heat_model_t, HEAT_OK, HEAT_BAD_INPUT, HEAT_NO_CONVERGENCE, &
@@ -18,16 +18,32 @@ module milca_flow_3d
     public :: flow_model_t, flow_state_t, flow_solve, flow_residual, flow_response, target_state
 
     real(dp), parameter, public :: speed = 1e5_dp    !< unit of the flow [m/s]
+    real(dp), parameter, public :: volt = 100        !< unit of the potential [V]
+
+    !> Fields that the preconditioner of several planes solves together.
+    integer, parameter :: groups(5) = [2, 3, 1, 1, 4]
 
     type, extends(heat_model_t) :: flow_model_t
         !> Diffusivity of particles and of parallel momentum [m^2/s], per node.
         real(dp), allocatable :: d(:), eta(:)
         !> Particles [1/s] and momentum along the field [N] given to each node.
         real(dp), allocatable :: source(:), push(:)
+        !> Diffusivity of the current e^2 n/Te ds across the field [m^2/s], per node. With it
+        !> the potential follows from the balance of currents, without it no current flows.
+        real(dp), allocatable :: ds(:)
+        !> Nodes where the field balances the ion pressure (1) and the poloidal flow there in
+        !> units of dT/dr/(e B).
+        real(dp), allocatable :: ambipolar(:), poloidal(:)
+        !> Strength of the drifts, 0 without and 1 with them, and its factor per node.
+        real(dp) :: drift = 0
+        real(dp), allocatable :: drifting(:)
+        !> Share of the conductivity along the field, below 1 on the way to the solution only.
+        real(dp) :: link = 1
     end type
 
     type :: flow_state_t
-        real(dp), allocatable :: y(:, :)       !< (ln Te, ln Ti, ln n, u/speed; node)
+        !> (ln Te, ln Ti, ln n, u/speed, potential/volt; node)
+        real(dp), allocatable :: y(:, :)
         real(dp), allocatable :: wall(:, :)    !< power e, i [W] and particles [1/s] per leg
         real(dp) :: side(3) = 0                !< the same through the side of the wall
         !> Power [W] and particles [1/s] given but not found on the wall.
@@ -37,49 +53,49 @@ module milca_flow_3d
 
 contains
 
-    !> Plasma y = (ln Te, ln Ti, ln n, v towards the wall in m/s) of a node in front of the
-    !> wall: ln T at the wall, heat of electrons and ions, particles and kinetic energy f
-    !> through the sheath, work w of the pressures on the way, and their derivatives in y.
+    !> Plasma y = (ln Te, ln Ti, ln n, v towards the wall in m/s, potential in V) of a node in
+    !> front of the wall: ln T at the wall, heat of electrons and ions, particles, energy of
+    !> the ions from the flow and the current, and current f through the sheath, work w of the
+    !> pressures and the field on the way, and their derivatives in y.
     subroutine target_state(model, m, l, y, z, f, df, w, dw, ok)
         class(heat_model_t), intent(in) :: model
         type(fa_mesh_t), intent(in) :: m
         integer, intent(in) :: l
-        real(dp), intent(in) :: y(4)
-        real(dp), intent(out) :: z(2), f(4), df(4, 4), w(2), dw(2, 4)
+        real(dp), intent(in) :: y(5)
+        real(dp), intent(out) :: z(2), f(5), df(5, 5), w(2), dw(2, 5)
         logical, intent(out) :: ok
-        real(dp) :: t(7, 8), flow(7), h, dh(4), a(2, 2), b(2, 4), r(2), d(2), det, end_area, &
-            top, last, v
+        real(dp) :: t(9, 12), flow(8), h, dh(4), a(2, 2), b(2, 5), r(2), d(2), det, end_area, &
+            top, last, v, out, small(2)
         integer :: it, s, j
-        integer, parameter :: at(4) = [3, 4, 2, 5]    ! of (Te, Ti, n, v) in the leaf
+        integer, parameter :: at(5) = [3, 4, 2, 6, 5]    ! of (Te, Ti, n, v, potential)
         end_area = m%area(l)*m%bmean(l)/m%bend(l)
         ! A flow away from the wall adds no pressure there.
         v = max(y(4), 0.0_dp)
+        ! A sheath at the ion saturation current takes next to no heat of electrons. The same
+        ! small power on both sides keeps the logarithm of the balance finite.
+        small = 1e-3_dp*end_area*exp(y(3))*qe*exp(y(:2))*sqrt(qe*exp(y(:2))/model%mass(2))
         z = y(:2) - 1
         d = 1
         last = huge(last)
         ok = .false.
         do it = 1, 200
-            call target_flow(y(3), y(1), y(2), v, z(1), z(2), end_area, model%gamma(1), &
-                model%gamma(2), model%mass(2), qe, &
-                t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(1, 2), &
-                t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(1, 3), t(2, 3), &
-                t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3), t(1, 4), t(2, 4), t(3, 4), &
-                t(4, 4), t(5, 4), t(6, 4), t(7, 4), t(1, 5), t(2, 5), t(3, 5), t(4, 5), &
-                t(5, 5), t(6, 5), t(7, 5), t(1, 6), t(2, 6), t(3, 6), t(4, 6), t(5, 6), &
-                t(6, 6), t(7, 6), t(1, 7), t(2, 7), t(3, 7), t(4, 7), t(5, 7), t(6, 7), &
-                t(7, 7), t(1, 8), t(2, 8), t(3, 8), t(4, 8), t(5, 8), t(6, 8), t(7, 8))
+            call sheath(model, m, l, y, v, z, end_area, t, ok)
+            if (.not. ok) exit
             do s = 1, 2
                 call parallel_heat(y(3), y(3), y(s), z(s), model%kap0(s), model%power(s), qe, &
                     model%mass(s), model%limit(s), model%length, m%length(l), m%area(l), 1.0_dp, &
                     h, dh(1), dh(2), dh(3), dh(4))
                 ! Conduction and convection from the node and work on the way feed the sheath.
-                flow = t(:, 4 + s) + t(:, 2 + s)
+                flow = t(:8, 4 + s) + t(:8, 2 + s)
+                if (s == 1) flow = flow + t(:8, 10)
                 top = h + flow(1)
+                top = top + small(s)
                 if (.not. top > 0) exit
-                r(s) = log(top/t(1, 6 + s))
-                a(s, :) = flow(6:7)/top - t(6:7, 6 + s)/t(1, 6 + s)
+                out = t(1, 6 + s) + small(s)
+                r(s) = log(top/out)
+                a(s, :) = flow(7:8)/top - t(7:8, 6 + s)/out
                 a(s, s) = a(s, s) + dh(4)/top
-                b(s, :) = flow(at)/top - t(at, 6 + s)/t(1, 6 + s)
+                b(s, :) = flow(at)/top - t(at, 6 + s)/out
                 b(s, 3) = b(s, 3) + (dh(1) + dh(2))/top
                 b(s, s) = b(s, s) + dh(3)/top
             end do
@@ -99,20 +115,91 @@ contains
             if (maxval(abs(d)) < 1e-12_dp) exit
         end do
         ok = maxval(abs(d)) < 1e-9_dp
-        f = t(1, [7, 8, 1, 2])
-        w = t(1, 3:4)
-        do j = 1, 4
+        ! The ions gain the energy of the flow and that of the current in the sheath.
+        t(:, 2) = t(:, 2) + t(:, 11)
+        f = t(1, [7, 8, 1, 2, 9])
+        w = t(1, 3:4) + [t(1, 10), 0.0_dp]
+        do j = 1, 5
             d = -[a(2, 2)*b(1, j) - a(1, 2)*b(2, j), a(1, 1)*b(2, j) - a(2, 1)*b(1, j)]/det
-            df(:, j) = t(at(j), [7, 8, 1, 2]) + matmul(d, t(6:7, [7, 8, 1, 2]))
-            dw(:, j) = t(at(j), 3:4) + matmul(d, t(6:7, 3:4))
+            df(:, j) = t(at(j), [7, 8, 1, 2, 9]) + matmul(d, t(7:8, [7, 8, 1, 2, 9]))
+            dw(:, j) = t(at(j), 3:4) + matmul(d, t(7:8, 3:4))
+            dw(1, j) = dw(1, j) + t(at(j), 10) + dot_product(d, t(7:8, 10))
         end do
         ! What the work and the flow of the node exceed the kinetic energy at the wall heats
-        ! the ions.
+        ! the ions. The part of the current has gone to the electrons and the wall.
         h = end_area*model%mass(2)*exp(y(3))*v**2
-        w(2) = w(2) + h*v - model%mass(2)*y(4)**2/2*f(3) - sum(w) - f(4)
-        dw(2, :) = dw(2, :) - model%mass(2)*y(4)**2/2*df(3, :) - sum(dw, 1) - df(4, :)
+        associate (kin => t(:, 2) - t(:, 11) + t(:, 3) + t(:, 4))
+            w(2) = w(2) + h*v - model%mass(2)*y(4)**2/2*f(3) - kin(1)
+            do j = 1, 5
+                dw(2, j) = dw(2, j) - model%mass(2)*y(4)**2/2*df(3, j) - kin(at(j)) - &
+                    dot_product(kin(7:8), -[a(2, 2)*b(1, j) - a(1, 2)*b(2, j), &
+                    a(1, 1)*b(2, j) - a(2, 1)*b(1, j)]/det)
+            end do
+        end associate
         dw(2, 3:4) = dw(2, 3:4) + [h*v, 3*h - model%mass(2)*y(4)*f(3)]
     end subroutine target_state
+
+    !> Quantities t of the leaf target_flow with their derivatives in all but the potential x
+    !> of the sheath in units of its temperature. Without a potential in the model the sheath
+    !> floats. With it x carries the current of Ohm's law.
+    subroutine sheath(model, m, l, y, v, z, end_area, t, ok)
+        class(heat_model_t), intent(in) :: model
+        type(fa_mesh_t), intent(in) :: m
+        integer, intent(in) :: l
+        real(dp), intent(in) :: y(5), v, z(2), end_area
+        real(dp), intent(out) :: t(9, 12)
+        logical, intent(out) :: ok
+        real(dp) :: x, f(9), step, span(2)
+        logical :: current
+        integer :: it, k
+        current = .false.
+        select type (model)
+        class is (flow_model_t)
+            current = allocated(model%ds)
+        end select
+        x = model%gamma(1) - 2
+        ok = .true.
+        call leaf()
+        if (.not. current) return
+        ! The current of the sheath grows with x from that of the random flux of electrons to
+        ! that of the ions, between which the falling line of Ohm's law bounds the root.
+        span = t(1, 1)*qe*[1.0_dp, 1 - exp(model%gamma(1) - 2)]
+        span = x + (span - t(1, 12))/t(9, 12)
+        ok = .false.
+        do it = 1, 200
+            call leaf()
+            f = t(:, 12) - t(:, 9)
+            if (f(1) > 0) span(1) = x
+            if (.not. f(1) > 0) span(2) = x
+            step = -f(1)/f(9)
+            if (.not. (x + step >= span(1) .and. x + step <= span(2))) step = sum(span)/2 - x
+            x = x + step
+            if (abs(step) < 1e-13_dp*(1 + abs(x))) exit
+        end do
+        ok = abs(step) < 1e-9_dp*(1 + abs(x))
+        do k = 1, 12
+            t(2:8, k) = t(2:8, k) - t(9, k)*f(2:8)/f(9)
+        end do
+    contains
+        subroutine leaf()
+            call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, end_area, &
+                model%gamma(1) - 2, model%gamma(2), model%mass(2), qe, model%kap0(1), &
+                model%mass(1), model%length, m%length(l), m%area(l), t(1, 1), t(2, 1), t(3, 1), &
+                t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), t(1, 2), t(2, 2), t(3, 2), &
+                t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), &
+                t(4, 3), t(5, 3), t(6, 3), t(7, 3), t(8, 3), t(9, 3), t(1, 4), t(2, 4), t(3, 4), &
+                t(4, 4), t(5, 4), t(6, 4), t(7, 4), t(8, 4), t(9, 4), t(1, 5), t(2, 5), t(3, 5), &
+                t(4, 5), t(5, 5), t(6, 5), t(7, 5), t(8, 5), t(9, 5), t(1, 6), t(2, 6), t(3, 6), &
+                t(4, 6), t(5, 6), t(6, 6), t(7, 6), t(8, 6), t(9, 6), t(1, 7), t(2, 7), t(3, 7), &
+                t(4, 7), t(5, 7), t(6, 7), t(7, 7), t(8, 7), t(9, 7), t(1, 8), t(2, 8), t(3, 8), &
+                t(4, 8), t(5, 8), t(6, 8), t(7, 8), t(8, 8), t(9, 8), t(1, 9), t(2, 9), t(3, 9), &
+                t(4, 9), t(5, 9), t(6, 9), t(7, 9), t(8, 9), t(9, 9), t(1, 10), t(2, 10), &
+                t(3, 10), t(4, 10), t(5, 10), t(6, 10), t(7, 10), t(8, 10), t(9, 10), t(1, 11), &
+                t(2, 11), t(3, 11), t(4, 11), t(5, 11), t(6, 11), t(7, 11), t(8, 11), t(9, 11), &
+                t(1, 12), t(2, 12), t(3, 12), t(4, 12), t(5, 12), t(6, 12), t(7, 12), t(8, 12), &
+                t(9, 12))
+        end subroutine leaf
+    end subroutine sheath
 
     !> Net outflow of electron and ion energy [W], particles and momentum of each node, the
     !> last two in the units part and speed that turn them into powers. rate is the inverse of
@@ -127,36 +214,46 @@ contains
         real(dp), intent(in), optional :: rate
         real(dp), intent(out), optional :: wall(:, :), side(3)
         !> Units of the equations: particles count with 100 eV, momentum with the unit speed.
-        real(dp), parameter :: unit(4) = [1.0_dp, 1.0_dp, 100*qe, speed]
+        real(dp), parameter :: unit(5) = [1.0_dp, 1.0_dp, 100*qe, speed, volt]
         type(csc_t) :: part(2)
         type(fortsparse_status_t) :: st
         !> Flux of the flow and of conduction to the far end and terms of the own node, per
         !> equation: value, derivatives in the own and in the far state.
         real(dp), allocatable :: f(:, :, :), hot(:, :, :), g(:, :, :), v(:), vi(:)
+        !> Power of the current in the field of a leg, which heats the electrons of the node.
+        real(dp), allocatable :: joule(:, :)
         integer, allocatable :: row(:), col(:), ri(:), ci(:)
-        real(dp) :: far(4), warm(4), t(9, 7), h(5), z(2), w(2), dw(2, 4), df(4, 4), wl(4), &
-            sg, aa, ab, b0, kin
-        integer :: n, l, a, k, q, e, bad, j, s, nw
+        real(dp) :: far(size(y, 1)), warm(size(y, 1)), t(9, 7), h(5), z(2), w(2), dw(2, 5), &
+            df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5)
+        integer :: nf, to(9), n, l, a, k, q, e, bad, j, s, nw
         logical :: good
-        n = m%n; nw = size(m%node)
-        allocate (f(9, 4, m%nlegs), hot(9, 4, m%nlegs), g(9, 4, m%nlegs), source=0.0_dp)
+        n = m%n; nw = size(m%node); nf = size(y, 1)
+        allocate (f(1 + 2*nf, nf, m%nlegs), hot(1 + 2*nf, nf, m%nlegs), &
+            g(1 + 2*nf, nf, m%nlegs), joule(1 + 2*nf, m%nlegs), source=0.0_dp)
+        to = [1, 2, 3, 4, 5, 2 + nf, 3 + nf, 4 + nf, 5 + nf]
         r = 0; bad = 0
         if (present(wall)) wall = 0
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
-        !$omp private(a, k, far, warm, t, h, z, w, dw, df, wl, sg, aa, ab, b0, s, good)
+        !$omp private(a, k, far, warm, t, h, z, w, dw, df, wl, sg, aa, ab, b0, own, s, good)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
             b0 = norm2(m%b(:, a))
             if (m%tri(l) > 0) then
-                call target_state(model, m, l, [y(:3, a), sg*speed*y(4, a)], z, wl, df, w, dw, &
-                    good)
+                own = [y(:3, a), sg*speed*y(4, a), 0.0_dp]
+                if (nf > 4) own(5) = volt*y(5, a)
+                call target_state(model, m, l, own, z, wl, df, w, dw, good)
                 if (.not. good) bad = bad + 1
                 if (present(wall)) wall(:, l) = [wl(1), wl(2) + wl(4), wl(3)]
                 df(:, 4) = df(:, 4)*sg*speed; dw(:, 4) = dw(:, 4)*sg*speed
+                df(:, 5) = df(:, 5)*volt; dw(:, 5) = dw(:, 5)*volt
                 g(1, 1:3, l) = wl(:3) - [w, 0.0_dp]
-                g(2:5, 1:3, l) = transpose(df(:3, :))
-                g(2:5, 1:2, l) = g(2:5, 1:2, l) - transpose(dw)
+                g(2:1 + nf, 1:3, l) = transpose(df(:3, :nf))
+                g(2:1 + nf, 1:2, l) = g(2:1 + nf, 1:2, l) - transpose(dw(:, :nf))
+                if (nf > 4) then
+                    g(1, 5, l) = wl(5)
+                    g(2:6, 5, l) = df(5, :)
+                end if
                 ! Pressure drop and momentum into the wall add up to the momentum of the node.
                 ab = sg*m%area(l)*m%bmean(l)/m%bend(l)*model%mass(2)*exp(y(3, a))*speed**2
                 if (sg*y(4, a) < 0) ab = 0
@@ -187,28 +284,47 @@ contains
             end do
             ! Leaf order: n, momentum, energies, force, works; la, lb, ea, eb, ia, ib, ua, ub.
             t(8:9, :) = t(8:9, :)*sg*speed
-            f(:, 3, l) = t([1, 4, 6, 2, 8, 5, 7, 3, 9], 1)
-            f(:, 4, l) = sg*t([1, 4, 6, 2, 8, 5, 7, 3, 9], 2)
-            f(:, 1, l) = t([1, 4, 6, 2, 8, 5, 7, 3, 9], 3)
-            f(:, 2, l) = t([1, 4, 6, 2, 8, 5, 7, 3, 9], 4)
-            g(:, 4, l) = sg*t([1, 4, 6, 2, 8, 5, 7, 3, 9], 5)
-            g(:, 1, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 6)
-            g(:, 2, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 7)
+            f(to, 3, l) = t([1, 4, 6, 2, 8, 5, 7, 3, 9], 1)
+            f(to, 4, l) = sg*t([1, 4, 6, 2, 8, 5, 7, 3, 9], 2)
+            f(to, 1, l) = t([1, 4, 6, 2, 8, 5, 7, 3, 9], 3)
+            f(to, 2, l) = t([1, 4, 6, 2, 8, 5, 7, 3, 9], 4)
+            g(to, 4, l) = sg*t([1, 4, 6, 2, 8, 5, 7, 3, 9], 5)
+            g(to, 1, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 6)
+            g(to, 2, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 7)
             do s = 1, 2
                 call parallel_heat(y(3, a), warm(3), y(s, a), warm(s), model%kap0(s), &
                     model%power(s), qe, model%mass(s), model%limit(s), model%length, &
                     m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > warm(s)), &
-                    hot(1, s, l), hot(4, s, l), hot(8, s, l), hot(1 + s, s, l), hot(5 + s, s, l))
+                    hot(1, s, l), hot(4, s, l), hot(4 + nf, s, l), hot(1 + s, s, l), &
+                    hot(1 + nf + s, s, l))
             end do
+            if (nf < 5) cycle
+            do s = 1, 0, -1
+                call leg_current(y(3, a), warm(3), y(1, a), warm(1), volt*y(5, a), volt*warm(5), &
+                    model%kap0(1), model%mass(1), model%length, m%length(l), model%link*m%area(l), &
+                    qe, real(s, dp), t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), &
+                    t(7, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(1, 3), &
+                    t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
+                ! Electrons bring the heat of the end they come from.
+                if (t(1, 1) < 0) exit
+            end do
+            t(6:7, :) = t(6:7, :)*volt
+            associate (at => [1, 4, 4 + nf, 2, 2 + nf, 6, 6 + nf])
+                hot(at, 5, l) = t(:7, 1)
+                hot(at, 1, l) = hot(at, 1, l) + t(:7, 2)
+                joule(at, l) = -t(:7, 3)
+            end associate
         end do
         ok = bad == 0
         if (.not. ok) return
-        do e = 1, 4
+        do e = 3, nf
             f(:, e, :) = f(:, e, :)*unit(e); g(:, e, :) = g(:, e, :)*unit(e)
+            hot(:, e, :) = hot(:, e, :)*unit(e)
         end do
         do l = 1, m%nlegs
             a = m%from(l)
             r(:, a) = r(:, a) + f(1, :, l) + hot(1, :, l) + g(1, :, l)
+            r(1, a) = r(1, a) + joule(1, l)
             do k = m%first(l), m%first(l + 1) - 1
                 r(:, m%node(k)) = r(:, m%node(k)) - m%share(k)*f(1, :, l) &
                     - m%weight(k)*hot(1, :, l)
@@ -216,12 +332,14 @@ contains
         end do
         q = 0
         if (present(jac)) then
-            allocate (row(4*27*4*m%nlinks + 16*m%nlegs + 64*n + 16*nw))
+            allocate (row((432 + 60*(nf - 4))*m%nlinks + (nf**2 + nf)*(m%nlegs + nw) + 64*n + &
+                merge(560*size(m%face, 2), 0, nf > 4)))
             allocate (col(size(row)), v(size(row)))
         end if
         call links()
+        if (nf > 4) call drifts()
         do a = 1, n
-            r(:, a) = r(:, a) - unit*[model%heat(1, a), model%heat(2, a), model%source(a), &
+            r(:4, a) = r(:4, a) - unit(:4)*[model%heat(1, a), model%heat(2, a), model%source(a), &
                 model%push(a)]
             if (model%tau0 > 0) then
                 call ion_electron_exchange(y(3, a), y(1, a), y(2, a), qe, model%mass(1), &
@@ -250,12 +368,19 @@ contains
         if (.not. present(jac)) return
         do l = 1, m%nlegs
             a = m%from(l)
-            do e = 1, 4
-                do s = 1, 4
+            do s = 1, nf
+                call put(1, a, s, a, joule(1 + s, l))
+                if (.not. abs(joule(1 + nf + s, l)) > 0) cycle
+                do k = m%first(l), m%first(l + 1) - 1
+                    call put(1, a, s, m%node(k), m%weight(k)*joule(1 + nf + s, l))
+                end do
+            end do
+            do e = 1, nf
+                do s = 1, nf
                     call put(e, a, s, a, g(1 + s, e, l))
                     do k = m%first(l), m%first(l + 1) - 1
-                        if (abs(g(5 + s, e, l)) > 0) call put(e, a, s, m%node(k), &
-                            m%share(k)*g(5 + s, e, l))
+                        if (abs(g(1 + nf + s, e, l)) > 0) call put(e, a, s, m%node(k), &
+                            m%share(k)*g(1 + nf + s, e, l))
                     end do
                 end do
             end do
@@ -263,10 +388,10 @@ contains
         call exchange(m%share, f, part(1))
         call exchange(m%weight, hot, part(2))
         ri = [row(:q), part(1)%row_idx, part(2)%row_idx]
-        ci = [col(:q), (((j, k=part(s)%col_ptr(j), part(s)%col_ptr(j + 1) - 1), j=1, 4*n), &
+        ci = [col(:q), (((j, k=part(s)%col_ptr(j), part(s)%col_ptr(j + 1) - 1), j=1, nf*n), &
             s=1, 2)]
         vi = [v(:q), part(1)%val, part(2)%val]
-        call csc_from_triplet(4*n, 4*n, ri, ci, vi, jac, st)
+        call csc_from_triplet(nf*n, nf*n, ri, ci, vi, jac, st)
     contains
         subroutine put(e1, a1, e2, a2, value)
             integer, intent(in) :: e1, a1, e2, a2
@@ -285,43 +410,43 @@ contains
             integer, allocatable :: r1(:), c1(:)
             real(dp), allocatable :: v1(:)
             integer :: e1, s1, k1, l1, p
-            allocate (r1(16*(m%nlegs + nw)), c1(16*(m%nlegs + nw)), v1(16*(m%nlegs + nw)))
+            allocate (r1(nf**2*(m%nlegs + nw)), c1(nf**2*(m%nlegs + nw)), v1(nf**2*(m%nlegs + nw)))
             p = 0
             do l1 = 1, m%nlegs
                 if (m%tri(l1) > 0) cycle
-                do e1 = 1, 4
+                do e1 = 1, nf
                     p = p + 1
-                    r1(p) = 4*(l1 - 1) + e1; c1(p) = (e1 - 1)*n + m%from(l1); v1(p) = 1
+                    r1(p) = nf*(l1 - 1) + e1; c1(p) = (e1 - 1)*n + m%from(l1); v1(p) = 1
                     do k1 = m%first(l1), m%first(l1 + 1) - 1
                         if (.not. abs(weight(k1)) > 0) cycle
                         p = p + 1
-                        r1(p) = 4*(l1 - 1) + e1; c1(p) = (e1 - 1)*n + m%node(k1)
+                        r1(p) = nf*(l1 - 1) + e1; c1(p) = (e1 - 1)*n + m%node(k1)
                         v1(p) = -weight(k1)
                     end do
                 end do
             end do
-            call csc_from_triplet(4*m%nlegs, 4*n, r1(:p), c1(:p), v1(:p), step, st)
+            call csc_from_triplet(nf*m%nlegs, nf*n, r1(:p), c1(:p), v1(:p), step, st)
             p = 0
             do l1 = 1, m%nlegs
                 if (m%tri(l1) > 0) cycle
-                do e1 = 1, 4
-                    do s1 = 1, 4
+                do e1 = 1, nf
+                    do s1 = 1, nf
                         if (abs(df1(1 + s1, e1, l1)) > 0) then
                             p = p + 1
-                            r1(p) = 4*(l1 - 1) + e1; c1(p) = (s1 - 1)*n + m%from(l1)
+                            r1(p) = nf*(l1 - 1) + e1; c1(p) = (s1 - 1)*n + m%from(l1)
                             v1(p) = df1(1 + s1, e1, l1)
                         end if
-                        if (.not. abs(df1(5 + s1, e1, l1)) > 0) cycle
+                        if (.not. abs(df1(1 + nf + s1, e1, l1)) > 0) cycle
                         do k1 = m%first(l1), m%first(l1 + 1) - 1
                             if (.not. abs(weight(k1)) > 0) cycle
                             p = p + 1
-                            r1(p) = 4*(l1 - 1) + e1; c1(p) = (s1 - 1)*n + m%node(k1)
-                            v1(p) = weight(k1)*df1(5 + s1, e1, l1)
+                            r1(p) = nf*(l1 - 1) + e1; c1(p) = (s1 - 1)*n + m%node(k1)
+                            v1(p) = weight(k1)*df1(1 + nf + s1, e1, l1)
                         end do
                     end do
                 end do
             end do
-            call csc_from_triplet(4*m%nlegs, 4*n, r1(:p), c1(:p), v1(:p), flux, st)
+            call csc_from_triplet(nf*m%nlegs, nf*n, r1(:p), c1(:p), v1(:p), flux, st)
             call csc_transpose(step, back, st)
             call csc_matmul(back, flux, a1, st)
         end subroutine exchange
@@ -336,6 +461,9 @@ contains
                 c = m%c(:, i)
                 if (id(2) /= id(1)) call flow_to(id, c(1:2), .false., lost)
                 if (id(3) /= id(1)) call flow_to(id([1, 3, 2]), c([3, 2]), .false., lost)
+                if (nf < 5) cycle
+                if (id(2) /= id(1)) call current_to(id, c(1:2))
+                if (id(3) /= id(1)) call current_to(id([1, 3, 2]), c([3, 2]))
             end do
             if (model%decay > 0) then
                 do side1 = 1, n
@@ -354,7 +482,7 @@ contains
             real(dp), intent(inout) :: lost(3)
             real(dp) :: u(11, 5), yn(4, 3), x(5), e2(5)
             integer :: i1, j1, eq, who(10), what(10)
-            yn = y(:, id)
+            yn = y(:4, id)
             if (out) then
                 yn(:3, 2:3) = -700; yn(4, 2:3) = 0
             end if
@@ -414,6 +542,139 @@ contains
                 call put(i1, id(2), i1, id(2), -x(4)); call put(i1, id(2), i1, id(3), -x(5))
             end do
         end subroutine flow_to
+
+        !> Current from node id(1) to id(2) with the gradient towards id(3). None passes the
+        !> side of the wall.
+        subroutine current_to(id, c)
+            integer, intent(in) :: id(3)
+            real(dp), intent(in) :: c(2)
+            real(dp) :: u(11, 2), yn(5, 3), amb, flow
+            integer :: i1, j1
+            integer, parameter :: who(10) = [1, 2, 3, 1, 1, 2, 3, 1, 2, 3], &
+                what(10) = [3, 3, 3, 1, 2, 2, 2, 5, 5, 5]
+            yn = y(:, id)
+            amb = 0; flow = 0
+            if (allocated(model%ambipolar)) amb = model%ambipolar(id(1))
+            if (allocated(model%poloidal)) flow = model%poloidal(id(1))
+            call cross_current(yn(3, 1), yn(3, 2), yn(3, 3), yn(1, 1), yn(2, 1), yn(2, 2), &
+                yn(2, 3), volt*yn(5, 1), volt*yn(5, 2), volt*yn(5, 3), model%ds(id(1)), c(1), &
+                c(2), qe, amb, flow, u(1, 1), u(2, 1), u(3, 1), u(4, 1), u(5, 1), u(6, 1), &
+                u(7, 1), u(8, 1), u(9, 1), u(10, 1), u(11, 1), u(1, 2), u(2, 2), u(3, 2), &
+                u(4, 2), u(5, 2), u(6, 2), u(7, 2), u(8, 2), u(9, 2), u(10, 2), u(11, 2))
+            u(9:11, :) = u(9:11, :)*volt
+            r(5, id(1)) = r(5, id(1)) + u(1, 1)*unit(5)
+            r(5, id(2)) = r(5, id(2)) - u(1, 1)*unit(5)
+            do j1 = 1, 10
+                call put(5, id(1), what(j1), id(who(j1)), u(1 + j1, 1)*unit(5))
+                call put(5, id(2), what(j1), id(who(j1)), -u(1 + j1, 1)*unit(5))
+            end do
+            ! The ions of both nodes share the heat.
+            do i1 = 1, 2
+                r(2, id(i1)) = r(2, id(i1)) - u(1, 2)/2
+                do j1 = 1, 10
+                    call put(2, id(i1), what(j1), id(who(j1)), -u(1 + j1, 2)/2)
+                end do
+            end do
+        end subroutine current_to
+
+        !> E x B carries plasma through the faces and works against its pressure. The drifts of
+        !> the gradient and the curvature of the field have the divergence of the flux
+        !> b x grad(p)/(e B), which here is the adjoint of the work, so that the work of both
+        !> species is the power that their current takes from the field.
+        subroutine drifts()
+            real(dp) :: p(5, n), dp1(5, 3, n), t1(5, 2), f1(5), work(2), content(4), z1(2), &
+                flux, jump, weight, u1
+            real(dp) :: out1(nf, n)
+            integer :: l1, k1, e1, s1, i1, id(6), at(3)
+            if (.not. model%drift > 0) return
+            out1 = 0
+            !> E x B carries enthalpy, particles and momentum. p is what the magnetic drifts
+            !> exchange.
+            content = [2.5_dp*qe, 2.5_dp*qe, unit(3), model%mass(2)*speed*unit(4)]
+            at = [1, 2, 3]
+            dp1 = 0
+            do i1 = 1, n
+                associate (te => exp(y(1, i1)), ti => exp(y(2, i1)), ni => exp(y(3, i1)))
+                    p(:, i1) = [-2.5_dp*qe*ni*te**2, 2.5_dp*qe*ni*ti**2, ni*ti*unit(3), 0.0_dp, &
+                        qe*ni*(te + ti)*unit(5)]
+                    dp1(1, :, i1) = [2*p(1, i1), 0.0_dp, p(1, i1)]
+                    dp1(2, :, i1) = [0.0_dp, 2*p(2, i1), p(2, i1)]
+                    dp1(3, :, i1) = [0.0_dp, p(3, i1), p(3, i1)]
+                    dp1(5, :, i1) = [qe*ni*te*unit(5), qe*ni*ti*unit(5), p(5, i1)]
+                end associate
+            end do
+            do l1 = 1, size(m%face, 2)
+                id = m%face(:, l1)
+                weight = model%drift
+                if (allocated(model%drifting)) weight = weight*sum(model%drifting(id(:2)))/2
+                if (.not. weight > 0) cycle
+                flux = weight*volt*dot_product(m%turn(:, l1), y(5, id))
+                do e1 = 1, 4
+                    z1 = y(3, id(:2))
+                    if (e1 < 3) z1 = z1 + y(e1, id(:2))
+                    if (e1 < 4) call carried_face(z1(1), z1(2), y(4, id(1)), y(4, id(2)), &
+                        sign(1.0_dp, flux), t1(1, 1), t1(2, 1), t1(3, 1), t1(4, 1), t1(5, 1), &
+                        t1(1, 2), t1(2, 2), t1(3, 2), t1(4, 2), t1(5, 2))
+                    f1 = content(e1)*t1(:, merge(2, 1, e1 == 4))
+                    ! The mean pressure on the face against that of the node is the work.
+                    work = merge(qe/2*exp(z1), 0.0_dp, e1 < 3)
+                    jump = work(2) - work(1)
+                    out1(e1, id(1)) = out1(e1, id(1)) + flux*(f1(1) - jump)
+                    out1(e1, id(2)) = out1(e1, id(2)) - flux*(f1(1) + jump)
+                    do k1 = 1, 6
+                        if (.not. abs(m%turn(k1, l1)) > 0) cycle
+                        call place(e1, id(1), 5, id(k1), weight*volt*m%turn(k1, l1)* &
+                            (f1(1) - jump))
+                        call place(e1, id(2), 5, id(k1), -weight*volt*m%turn(k1, l1)* &
+                            (f1(1) + jump))
+                    end do
+                    do i1 = 1, 2
+                        jump = (2*i1 - 3)*work(i1)
+                        do s1 = 1, 3
+                            if (s1 < 3 .and. s1 /= e1) cycle
+                            call place(e1, id(1), s1, id(i1), flux*(f1(1 + i1) - jump))
+                            call place(e1, id(2), s1, id(i1), -flux*(f1(1 + i1) + jump))
+                        end do
+                        if (e1 < 4) cycle
+                        call place(4, id(1), 4, id(i1), flux*f1(3 + i1))
+                        call place(4, id(2), 4, id(i1), -flux*f1(3 + i1))
+                    end do
+                end do
+                do e1 = 1, 5
+                    if (e1 == 4) cycle
+                    jump = weight*(p(e1, id(2)) - p(e1, id(1)))
+                    do k1 = 1, 6
+                        if (.not. abs(m%turn(k1, l1)) > 0) cycle
+                        out1(e1, id(k1)) = out1(e1, id(k1)) + m%turn(k1, l1)*jump
+                        do s1 = 1, 3
+                            call place(e1, id(k1), at(s1), id(2), weight*m%turn(k1, l1)* &
+                                dp1(e1, s1, id(2)))
+                            call place(e1, id(k1), at(s1), id(1), -weight*m%turn(k1, l1)* &
+                                dp1(e1, s1, id(1)))
+                        end do
+                    end do
+                end do
+            end do
+            ! The drifts change the kinetic energy of the ions as well. What the flow gains or
+            ! loses there is heat of the ions.
+            do i1 = 1, n
+                u1 = speed*y(4, i1)
+                out1(2, i1) = out1(2, i1) - u1*out1(4, i1)/unit(4) + &
+                    model%mass(2)*u1**2/2*out1(3, i1)/unit(3)
+                call put(2, i1, 4, i1, speed*(model%mass(2)*u1*out1(3, i1)/unit(3) - &
+                    out1(4, i1)/unit(4)))
+            end do
+            r = r + out1
+        end subroutine drifts
+
+        !> Entry of an equation of the drifts and its part in the heat of the ions.
+        subroutine place(e1, a1, e2, a2, value)
+            integer, intent(in) :: e1, a1, e2, a2
+            real(dp), intent(in) :: value
+            call put(e1, a1, e2, a2, value)
+            if (e1 == 3) call put(2, a1, e2, a2, model%mass(2)*(speed*y(4, a1))**2/2*value/unit(3))
+            if (e1 == 4) call put(2, a1, e2, a2, -speed*y(4, a1)*value/unit(4))
+        end subroutine place
     end subroutine flow_residual
 
     subroutine flow_solve(m, model, state, status, tolerance, max_iterations, verbose)
@@ -424,10 +685,13 @@ contains
         real(dp), intent(in), optional :: tolerance
         integer, intent(in), optional :: max_iterations
         logical, intent(in), optional :: verbose
+        type(flow_model_t) :: now
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
-        real(dp) :: r(4, m%n), d(4, m%n), x(4*m%n), tol, step
-        integer :: it, limit
+        real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), x(size(state%y)), tol, step
+        real(dp) :: largest, path, goal, rise, last
+        real(dp), allocatable :: settled(:, :)
+        integer :: it, limit, halving
         logical :: ok
         status = HEAT_BAD_INPUT
         tol = 1e-8_dp; limit = 200
@@ -438,26 +702,66 @@ contains
         if (allocated(state%wall)) deallocate (state%wall)
         allocate (state%wall(3, m%nlegs))
         ! Sound couples density and flow along the lines.
-        solver%group = [2, 3, 1, 1]
-        step = 1e-5_dp
+        solver%group = groups(:size(state%y, 1))
+        ! The potential has no inertia and settles before the plasma moves.
+        step = merge(1e-14_dp, 1e-5_dp, size(state%y, 1) > 4)
+        ! The full conductivity drives large currents between plates of the first guess, whose
+        ! heat runs away. It is raised once the plasma has settled, and the drifts after it.
+        now = model
+        goal = 1; rise = 0.1_dp; last = 0
+        if (model%drift > 0) goal = 2
+        call follow(merge(0.0_dp, goal, size(state%y, 1) > 4))
         do it = 1, limit
-            call flow_residual(m, model, state%y, r, ok, jac=jac, rate=1/step)
+            call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
+            ! A potential below that of the sheath draws electrons without bound.
+            do halving = 1, 20
+                if (ok .or. it == 1) exit
+                d = d/2
+                state%y = state%y - d
+                call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
+            end do
             if (.not. ok) exit
             status = HEAT_FACTOR
-            call solver_solve(solver, m, jac, reshape(-transpose(r), [4*m%n]), x, ok)
+            call solver_solve(solver, m, jac, reshape(-transpose(r), [size(state%y)]), x, ok)
             if (.not. ok) return
-            d = transpose(reshape(x, [m%n, 4]))
+            d = transpose(reshape(x, [m%n, size(state%y, 1)]))
             state%krylov = solver%steps; state%factors = solver%factors
-            state%change = maxval(abs(d)); state%iterations = it
+            state%change = maxval(abs(d(:4, :)))
+            ! The potential changes against the temperature.
+            if (size(d, 1) > 4) state%change = max(state%change, volt*maxval(abs(d(5, :))* &
+                exp(-state%y(1, :))))
+            state%iterations = it
             if (.not. ieee_is_finite(state%change)) exit
             if (present(verbose)) then
-                if (verbose) print '(a, i4, 6es11.3, i5)', ' newton', it, maxval(abs(d), 2), &
-                    norm2(r), step, state%krylov
+                if (verbose) print '(a, i4, 8es11.3, i5)', ' newton', it, maxval(abs(d(:4, :)), 2), &
+                    state%change, norm2(r), step, path, state%krylov
             end if
-            d = d*min(1.0_dp, 1/state%change)
+            largest = maxval(abs(d(:4, :)))
+            if (largest > 1 .and. step > 1e-9_dp .and. step < 1e-2_dp) then
+                ! The linear equation holds for small changes only.
+                step = step*max(0.1_dp, 0.5_dp/largest)
+                d = 0
+                cycle
+            end if
+            d(:4, :) = d(:4, :)*min(1.0_dp, 1/largest)
             state%y = state%y + d
+            if (step > 1e-2_dp .and. path < goal .and. state%change < 0.1_dp) then
+                settled = state%y; last = path
+                rise = min(1.5_dp*rise, 0.2_dp)
+                call follow(min(goal, last + rise))
+                cycle
+            end if
+            if (allocated(settled) .and. path > last .and. largest > 1) then
+                ! Back to the last settled plasma and a smaller step from there.
+                rise = (path - last)/2
+                state%y = settled
+                call follow(last + rise)
+                cycle
+            end if
             if (state%change < tol .and. step > 1e3_dp) exit
-            step = min(step*min(max(0.5_dp/state%change, 0.2_dp), 20.0_dp), 1e30_dp)
+            ! The potential follows the plasma at once, so its change bounds the step less.
+            if (size(d, 1) > 4) largest = max(largest, state%change/10)
+            step = min(max(step*min(max(0.5_dp/largest, 0.2_dp), 20.0_dp), 1e-14_dp), 1e30_dp)
         end do
         status = HEAT_NO_CONVERGENCE
         call flow_residual(m, model, state%y, r, ok, wall=state%wall, side=state%side)
@@ -465,6 +769,14 @@ contains
         state%defect = [sum(model%heat) - sum(state%wall(:2, :)) - sum(state%side(:2)), &
             sum(model%source) - sum(state%wall(3, :)) - state%side(3)]
         status = HEAT_OK
+    contains
+        !> Conductivity up to its value on the first part of the path, drifts on the second.
+        subroutine follow(to)
+            real(dp), intent(in) :: to
+            path = to
+            now%link = 1e-3_dp**(1 - min(path, 1.0_dp))
+            now%drift = model%drift*max(path - 1, 0.0_dp)
+        end subroutine follow
     end subroutine flow_solve
 
     !> Derivative of the solution in ln chi_e, ln chi_i and the logarithm of d and eta
@@ -478,11 +790,11 @@ contains
         type(flow_model_t) :: twice
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
-        real(dp) :: r(4, m%n), r2(4, m%n), x(4*m%n)
+        real(dp) :: r(size(dy, 1), m%n), r2(size(dy, 1), m%n), x(size(state%y))
         integer :: s
         logical :: ok
         status = HEAT_FACTOR
-        solver%group = [2, 3, 1, 1]
+        solver%group = groups(:size(state%y, 1))
         call flow_residual(m, model, state%y, r, ok, jac=jac)
         do s = 1, 3
             ! The balance is linear in the coefficients, so their doubling is the derivative.
@@ -492,9 +804,9 @@ contains
             if (s == 3) twice%eta = 2*model%eta
             call flow_residual(m, twice, state%y, r2, ok)
             if (.not. ok) return
-            call solver_solve(solver, m, jac, reshape(transpose(r - r2), [4*m%n]), x, ok)
+            call solver_solve(solver, m, jac, reshape(transpose(r - r2), [size(state%y)]), x, ok)
             if (.not. ok) return
-            dy(:, :, s) = transpose(reshape(x, [m%n, 4]))
+            dy(:, :, s) = transpose(reshape(x, [m%n, size(state%y, 1)]))
         end do
         status = HEAT_OK
     end subroutine flow_response

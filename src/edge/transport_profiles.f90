@@ -100,14 +100,16 @@ contains
     end subroutine fa_diffusion
 
     !> perp [m^2/s], par [m^2/s] and exit [m/s] set the decay sqrt(perp L/exit) of u over
-    !> the open lines of length L. Lines longer than lmax [m] count as closed.
-    subroutine label_build(label, m, field, wall, perp, par, exit, dphi, lmax, ok)
+    !> the open lines of length L. Lines longer than lmax [m] count as closed. flux is what of
+    !> the source arrives at the wall along each leg [m^3/s].
+    subroutine label_build(label, m, field, wall, perp, par, exit, dphi, lmax, ok, flux)
         type(fa_label_t), intent(out) :: label
         type(fa_mesh_t), intent(in) :: m
         class(edge_field_t), intent(in) :: field
         type(edge_mesh_t), intent(in) :: wall
         real(dp), intent(in) :: perp, par, exit, dphi, lmax
         logical, intent(out) :: ok
+        real(dp), intent(out), optional :: flux(:)
         integer, parameter :: levels = 64
         type(fa_solver_t) :: solver
         type(csc_t) :: a
@@ -132,6 +134,13 @@ contains
         call solver_solve(solver, m, a, merge(0.0_dp, m%vol, label%open), label%u, ok)
         ok = ok .and. label%volume > 0 .and. all(label%u < huge(1.0_dp))
         if (.not. ok) return
+        if (present(flux)) then
+            flux = 0
+            do i = 1, m%nlegs
+                if (m%tri(i) > 0) flux(i) = label%u(m%from(i))/(m%length(i)/(par*m%area(i)) + &
+                    m%bend(i)/(exit*m%area(i)*m%bmean(i)))
+            end do
+        end if
         ! V falls with u. A node counts with the share of its cell above the level, which
         ! removes the noise of the count.
         associate (hi => maxval(label%u))

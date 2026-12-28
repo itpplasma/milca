@@ -324,7 +324,8 @@ milca_test_labels(plummer_equilibrium fast CLASSES classical TARGETS test_plumme
 milca_test_labels(fuzzy_dark_matter_soliton fast CLASSES quantum TARGETS test_fuzzy_soliton)
 milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
-foreach(check conservation derivative two_point order pollution island walk radius boxes loads coupled sonic)
+foreach(check conservation derivative two_point order pollution island walk radius boxes loads
+        coupled sonic potential diamagnetic drift)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
 endforeach()
 if(MILCA_FORTSYM_BUILD)
