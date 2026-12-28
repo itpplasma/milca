@@ -40,19 +40,19 @@ module milca_edge_impurity_mc
     use milca_species, only: elementary_charge_si
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
     use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
-        impurity_ou_step, impurity_ou_step_series, impurity_landau_coefficients, &
-        impurity_landau_coefficients_series, impurity_kinetic_force, &
+        impurity_ou_step, impurity_ou_step_series, impurity_kinetic_force, &
         impurity_kinetic_force_series, impact_energy, presheath_layer, impurity_fluid_force, &
         impurity_kinetic_force_vector, impurity_landau_rate, impurity_impact_energy, &
         impurity_power_rate, exponential_depth, polar_direction, impurity_speed, &
         impurity_thermal_speed, impurity_ou_noise, impurity_ou_conditional, &
-        impurity_ou_conditional_series, impurity_landau_kick, impurity_kinetic_temperature, &
+        impurity_ou_conditional_series, impurity_kinetic_temperature, &
         flux_parallel_speed
     use milca_edge_impurity_background, only: imp_background_t, imp_state_t, imp_background_eval, &
         amu_si, epsilon0_si
     use milca_edge_impurity_surface, only: imp_wall_t, wall_response, sample_thompson, &
         sample_cosine, emission_energy_max, prompt_return, prompt_orbit, flux_maxwell_yield, &
         sample_flux_maxwell_tail, WALL_DATA_SET
+    use milca_edge_test_collisions, only: landau_rates, landau_kick
     implicit none
     private
     public :: imp_rates_t, imp_source_t, imp_config_t, imp_result_t, imp_run, imp_rate_eval, &
@@ -939,9 +939,7 @@ contains
         real(dp) :: mz, zq, tau_s, tau_par, tau_t, mu, alpha_e, beta_i, f_other, veq, sigma
         real(dp) :: a, decay, disp, var_v, cov, var_s, cond, n1, n2, noise_v, noise_s, dzeta, dv, d, dd
         real(dp) :: s_par, s_perp
-        real(dp) :: u(3), umag, vtb, x, f0c, ftc, ut(3), grad(3), force(3), a_n, d_par, d_perp
-        real(dp) :: gam, e1(3), e2(3), uh(3), v3_old, nn(3)
-        integer :: k
+        real(dp) :: u(3), umag, vtb, x, f0c, ftc, ut(3), grad(3), force(3), drag, gam, v3_old
 
         mz = cfg%m_z*amu_si
         zq = real(p%z, dp)
@@ -988,43 +986,29 @@ contains
             if (x < 0.5_dp) then
                 call impurity_kinetic_force_series(x, st%n, qe*st%ti, cfg%m_i*amu_si, mz, zq*qe, &
                     qe, cfg%lnlambda, epsilon0_si, f0c, ftc)
-                call impurity_landau_coefficients_series(x, cfg%m_z/cfg%m_i, a_n, d_par, d_perp)
             else
                 call impurity_kinetic_force(x, st%n, qe*st%ti, cfg%m_i*amu_si, mz, zq*qe, &
                     qe, cfg%lnlambda, epsilon0_si, f0c, ftc)
-                call impurity_landau_coefficients(x, cfg%m_z/cfg%m_i, a_n, d_par, d_perp)
             end if
             ut = u/vtb
             grad = [0.0_dp, 0.0_dp, qe*st%dti]
+            ! the friction f0c is the drag of the collisions below
             call impurity_kinetic_force_vector(ut(1), ut(2), ut(3), grad(1), grad(2), grad(3), &
-                f0c, ftc, force(1), force(2), force(3))
+                0.0_dp, ftc, force(1), force(2), force(3))
             ! electron thermal force and E_par as in the fluid model (the ion
             ! thermal force is kinetic here: beta_i = 0; v_eq is not used)
             call impurity_fluid_force(zq, alpha_e, 0.0_dp, qe, st%e_b, st%dte, 0.0_dp, 0.0_dp, &
                 1.0_dp, mz, f_other, veq)
             force(3) = force(3) + f_other
+            call impurity_landau_rate(zq*qe, qe, cfg%lnlambda, st%n, epsilon0_si, mz, gam)
+            call landau_rates(umag, vtb, cfg%m_z/cfg%m_i, gam, drag, s_par, s_perp)
             v3_old = p%v(3)
-            p%v = p%v + force/mz*h
             if (cfg%diffusion) then
-                call impurity_landau_rate(zq*qe, qe, cfg%lnlambda, st%n, epsilon0_si, mz, gam)
-                if (umag > 0) then
-                    uh = u/umag
-                else
-                    uh = [0.0_dp, 0.0_dp, 1.0_dp]
-                end if
-                ! an orthonormal pair perpendicular to uh
-                if (abs(uh(3)) < 0.9_dp) then
-                    e1 = [uh(2), -uh(1), 0.0_dp]
-                else
-                    e1 = [0.0_dp, uh(3), -uh(2)]
-                end if
-                e1 = e1/norm2(e1)
-                e2 = [uh(2)*e1(3) - uh(3)*e1(2), uh(3)*e1(1) - uh(1)*e1(3), uh(1)*e1(2) - uh(2)*e1(1)]
-                do k = 1, 3
-                    call rng_normal(g, nn(k))
-                end do
-                call impurity_landau_kick(gam, d_par, d_perp, vtb, h, s_par, s_perp)
-                p%v = p%v + s_par*nn(1)*uh + s_perp*(nn(2)*e1 + nn(3)*e2)
+                p%v = p%v - u
+                call landau_kick(force/mz, drag, s_par, s_perp, h, g, u)
+                p%v = p%v + u
+            else
+                p%v = p%v + (force/mz + drag*u/max(umag, tiny(1.0_dp)))*h
             end if
             p%zeta = p%zeta + (v3_old + p%v(3))/2*h
         end if

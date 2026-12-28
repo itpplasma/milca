@@ -48,6 +48,7 @@ D_{\perp b}=\frac{\operatorname{erf}x-G(x)}{2x}, \tag{2} \]
 with normal deviates \(n_i\) and the Chandrasekhar function \(G\). While the deflection in a step is below 0.3 rad, the last term turns \(\hat{\mathbf u}\) by the angle
 \((2h\sum_b\Gamma_bD_{\perp b}/v_b)^{1/2}|(n_2,n_3)|/u\) at a fixed speed. The straight step would add the square of this angle to the energy. The momentum \(-m\Delta\mathbf v\cdot\mathbf b\) and the energy that the plasma receives are summed per cell.
 Impurities add the [thermal forces](edge-impurities.md#parallel-forces).
+The module `milca_edge_test_collisions` with (1) and (2) is also the operator of the [slab, the torus](edge-wall-loads.md) and the [kinetic impurities along a line](edge-impurities.md).
 
 A collision leaves the particle at its place and turns its velocity, so the guiding centre moves by
 

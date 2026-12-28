@@ -656,16 +656,19 @@ pure elemental subroutine impurity_ou_conditional_series(a, cond)
 end subroutine impurity_ou_conditional_series
 
 
-pure elemental subroutine impurity_landau_kick(gam, d_par, d_perp, vtb, h, s_par, s_perp)
-    real(dp), intent(in) :: gam, d_par, d_perp, vtb, h
-    real(dp), intent(out) :: s_par, s_perp
-    real(dp) :: two_gam_h_inv_vtb
+pure elemental subroutine impurity_landau_variances(gam, a_n, d_par, d_perp, vtb, drag, par, perp)
+    real(dp), intent(in) :: gam, a_n, d_par, d_perp, vtb
+    real(dp), intent(out) :: drag, par, perp
+    real(dp) :: inv_vtb, inv_vtb_gam, two_inv_vtb_gam
 
-    two_gam_h_inv_vtb = gam*h*2/vtb
-    s_par = sqrt(two_gam_h_inv_vtb*d_par)
-    s_perp = sqrt(two_gam_h_inv_vtb*d_perp)
+    inv_vtb = 1.0_dp/vtb
+    inv_vtb_gam = inv_vtb*gam
+    two_inv_vtb_gam = inv_vtb_gam*2
+    drag = inv_vtb*inv_vtb_gam*a_n
+    par = two_inv_vtb_gam*d_par
+    perp = two_inv_vtb_gam*d_perp
 
-end subroutine impurity_landau_kick
+end subroutine impurity_landau_variances
 
 
 pure elemental subroutine impurity_kinetic_temperature(mz, w, wv, wv2, qe, t, dt_dw, dt_dwv, &

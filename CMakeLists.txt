@@ -389,7 +389,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
     src/continuum/edge_wall_slab.f90
-    src/generated/milca_edge_test_ion_leaves.f90 src/continuum/edge_wall_mc.f90
+    src/continuum/edge_wall_mc.f90
     src/generated/milca_edge_torus_orbit_leaves.f90 src/continuum/edge_wall_torus.f90
     src/continuum/edge_wall_3d.f90
     src/generated/milca_thermal_screening_leaves.f90 src/continuum/screening_moments.f90
@@ -592,7 +592,7 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
     src/edge/divertor_coils.f90 src/edge/obj_mesh.f90 src/edge/orbit.f90
-    src/edge/cells.f90 src/edge/plasma_mc.f90)
+    src/edge/cells.f90 src/edge/test_collisions.f90 src/edge/plasma_mc.f90)
 # Transport in three dimensions from the axis to the wall (docs/transport-3d.md).
 target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
     src/edge/field_aligned_mesh.f90)
@@ -2806,14 +2806,6 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_operating_map_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/operating-map-regeneration
         -DLEAF=milca_operating_map_leaves.f90
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    add_executable(gen_edge_test_ion gen/gen_edge_test_ion.f90)
-    target_link_libraries(gen_edge_test_ion PRIVATE milca_gen_support)
-    add_test(NAME edge_test_ion_leaf_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_edge_test_ion>
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_test_ion_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/edge-test-ion-regeneration
-        -DLEAF=milca_edge_test_ion_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_torus_orbit gen/gen_edge_torus_orbit.f90)
     target_link_libraries(gen_edge_torus_orbit PRIVATE milca_gen_support)
