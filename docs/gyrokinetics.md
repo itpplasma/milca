@@ -429,8 +429,8 @@ electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 150`, the ro
 |---|---|---|---|
 | GYRO with kinetic ions, Cyclone case, magnetic shear 0.1 to 0.8 | 8 | 0.94 | 1.32 |
 | GYRO, `m_i/m_e = 900`, standard case, `k_y rho_s > 1` | 1 | 2.8 | |
-| GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.35 | 1.49 |
-| all | 18 | 1.03 | 1.51 |
+| GENE in W7-X, published fit, `a/L_Te` 2 to 5, `eta_e` 1.5 to 6 | 9 | 1.23 | 1.51 |
+| all | 18 | 1.04 | 1.52 |
 
 - `C` is 5.7 times that of the ion scale. [Dimits et al. 2007](https://www.osti.gov/servlets/purl/936987) trace the difference between the scales to zonal flows.
 - The thermal speed of the Cyclone runs is taken as `(T/m)^(1/2)`. The source does not define it.
