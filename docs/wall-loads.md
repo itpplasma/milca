@@ -49,6 +49,12 @@ with normal deviates \(n_i\) and the Chandrasekhar function \(G\). While the def
 \((2h\sum_b\Gamma_bD_{\perp b}/v_b)^{1/2}|(n_2,n_3)|/u\) at a fixed speed. The straight step would add the square of this angle to the energy. The momentum \(-m\Delta\mathbf v\cdot\mathbf b\) and the energy that the plasma receives are summed per cell.
 Impurities add the [thermal forces](edge-impurities.md#parallel-forces).
 
+A collision leaves the particle at its place and turns its velocity, so the guiding centre moves by
+
+\[ \Delta\mathbf X=\frac m{ZeB}\,\Delta\mathbf v\times\mathbf b. \tag{8} \]
+
+These steps are the classical diffusion.
+
 A prescribed diffusion across the field, \(\partial_tn=\nabla\cdot(D(1-\mathbf b\mathbf b)\cdot\nabla n)\), is a random step in both directions \(\mathbf e_i\) perpendicular to \(\mathbf b\) and a drift,
 
 \[ \Delta\mathbf x=(2Dh)^{1/2}(n_1\mathbf e_1+n_2\mathbf e_2)-D\,\nabla\cdot(\mathbf b\mathbf b)\,h,\qquad
@@ -186,11 +192,37 @@ Deuterons of 100 eV on heavy ions, so that (1) scatters the pitch alone with the
 is forgotten the variance of the flux grows as \(2Dt\). Reference is the drift kinetic equation on this surface at one energy
 ([monoenergetic coefficients](drift-kinetics.md)), with no input in common but the field (`plasma_mc_banana`, `_plateau`, `_collisional` with fewer particles):
 
-| \(\nu qR/v\) | Range | \(D\) of the orbits over drift kinetics |
+| \(\nu qR/v\) | Range | Classical share, (8) | \(D\) of the orbits over drift kinetics |
+|---|---|---|---|
+| 0.02 | banana | 3 % | \(0.999\pm0.008\) |
+| 0.2 | plateau | 8 % | \(0.999\pm0.008\) |
+| 2 | collisional | 13 % | \(1.006\pm0.007\) |
+
+The same in the scaled NCSX field at \(s=0.35\) of the toroidal flux, \(\iota=0.418\), \(R=7.6\) m ([script](../benchmarks/radial-diffusion/README.md)):
+
+| \(\nu\) over the speed [1/m] | \(\nu qR/v\) | Classical share | \(D\) of the orbits over drift kinetics |
+|---|---|---|---|
+| 0.1 | 1.8 | 30 % | \(0.992\pm0.022\) |
+| 0.03 | 0.55 | 27 % | \(1.017\pm0.015\) |
+| 0.01 | 0.18 | 17 % | \(0.976\pm0.016\) |
+| 0.003 | 0.055 | 7 % | \(1.012\pm0.016\) |
+| 0.001 | 0.018 | 3 % | \(0.990\pm0.012\) |
+| 0.001, electric drift \(\omega_E/v=0.001\) 1/m | 0.018 | 3 % | \(1.022\pm0.014\) |
+| 0.0003 | 0.005 | 1 % | \(1.037\pm0.018\) |
+
+At \(s=0.5\), \(\iota=0.4285\) next to 3/7, the orbits give \(0.081\pm0.001\) of drift kinetics at \(\nu/v=0.01\) 1/m. The kinetic equation stays on one surface, where a harmonic
+of \(B\) is resonant. The orbits, which move by 0.03 in \(s\) (rms), leave the resonance. Coefficients of one surface do not hold there.
+
+Fully ionised carbon, a trace in deuterium of \(10^{20}\) m\(^{-3}\) at the same temperature \(T\), with all terms of (1) and (8), against the diffusion coefficient of
+[impurity transport](impurity-transport.md) with the full linearised operator (`plasma_mc_carbon`, `_hot_carbon` with fewer particles):
+
+| \(T\) | \(\nu qR/v\) | \(D\) of the orbits over drift kinetics |
 |---|---|---|
-| 0.02 | banana | \(0.998\pm0.011\) |
-| 0.2 | plateau | \(0.997\pm0.015\) |
-| 2 | collisional | \(0.999\pm0.016\) |
+| 1 keV | 0.64 | \(1.005\pm0.007\) |
+| 4 keV | 0.04 | \(1.004\pm0.012\) |
+
+The kinetic equation leaves out the friction on electrons, \((m_e/m_D)^{1/2}=1.6\) % of that on deuterium. It is added to the reference and makes 1.1 and 1.3 % there.
+With collision steps 2.5 times longer the ratios are \(1.015\pm0.009\) and \(1.019\pm0.010\).
 
 ## Limits of the model
 
