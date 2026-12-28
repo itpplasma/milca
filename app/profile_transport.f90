@@ -72,10 +72,12 @@ program profile_transport
     end if
     if (allocated(factors%impurity)) then
         input%impurity = factors%impurity
-        associate (heavy => factors%impurity)
-            input%impurity%fraction = heavy%fraction(::2)
-            input%impurity%charge = heavy%charge(::2)
-            input%impurity%pick = heavy%pick(::2)
+        associate (heavy => factors%impurity, nodes => half%n)
+            ! Nodes are counted from zero
+            deallocate (input%impurity%fraction, input%impurity%charge, input%impurity%pick)
+            allocate (input%impurity%fraction(0:nodes), source=heavy%fraction(::2))
+            allocate (input%impurity%charge(0:nodes), source=heavy%charge(::2))
+            allocate (input%impurity%pick(0:nodes), source=heavy%pick(::2))
         end associate
     end if
     call profile_solve(half, case%model, input, case%centre, coarse)

@@ -6,7 +6,8 @@ module milca_profile_turbulence
     use milca_coulomb_logarithm, only: coulomb_electron
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     use milca_gk_line, only: gk_species_t
-    use milca_gk_turbulent_flux, only: gk_tracks_t, gk_turbulent_flux, gk_electron_scale
+    use milca_gk_turbulent_flux, only: gk_tracks_t, gk_turbulent_flux, gk_electron_scale, &
+        k_binormal
     use milca_gk_miller, only: gk_miller_t, gk_miller_line
     use milca_itg_lines, only: field_line, turn_length
     use milca_profile_geometry, only: profile_geometry_t, interpolate
@@ -15,17 +16,22 @@ module milca_profile_turbulence
     implicit none
     private
     public :: profile_solve_turbulent, turbulent_line_t, turbulent_lines, turbulent_ellipses
-    public :: turbulent_species
+    public :: turbulent_species, turbulent_rotation, turbulent_quench, turbulent_surface
     integer, parameter, public :: TURBULENCE_OK = 0, TURBULENCE_NO_STATE = 1, &
         TURBULENCE_FAILED = 2, TURBULENCE_NOT_SETTLED = 3
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp, &
-        electron = 9.1093837e-31_dp, atomic = 1.66053907e-27_dp, eps0 = 8.8541878e-12_dp
+        electron = 9.1093837e-31_dp, atomic = 1.66053907e-27_dp, eps0 = 8.8541878e-12_dp, &
+        mu0 = 4.0e-7_dp*pi
 
     type :: turbulent_line_t
         real(dp), allocatable :: line(:, :) !! as field_line
         real(dp) :: dl = 0, turns = 0
         real(dp) :: minor = 0 !! a [m]
+        real(dp) :: field = 0 !! reference field of line [T]
+        type(gk_miller_t), allocatable :: shape !! of an ellipse, whose line follows the pressure
         real(dp) :: unit = 0 !! V'/(r a^3 B_r^2) [T^-2 m^-1], r the local minor radius
+        real(dp) :: sheared = 0 !! -R dOmega/drho [m/s] of the toroidal rotation Omega
+        real(dp) :: shearing = 0 !! alpha_E gamma_E a [m/s] of turbulent_quench
         type(gk_tracks_t) :: tracks, electron_tracks
         !> Gradients at which the last search found no mode at the ion and at the electron scale
         real(dp) :: calm(3, 2) = huge(1.0_dp)
@@ -70,7 +76,8 @@ contains
             call field_line(eq, rho, 0.0_dp, 0.0_dp, minor, reference, self(k)%dl, self(k)%line, &
                 status)
             if (status /= 0) return
-            self(k)%unit = 4*pi**2*g%major*g%slope(face(k))/(minor**3*(reference*unit)**2)
+            self(k)%field = reference*unit
+            self(k)%unit = 4*pi**2*g%major*g%slope(face(k))/(minor**3*self(k)%field**2)
         end do
     end subroutine turbulent_lines
 
@@ -85,8 +92,7 @@ contains
         integer, parameter :: points = 75
         real(dp) :: stretch, kappa(g%n), change
         integer :: k, j
-        ! V = 2 pi^2 R kappa r^2
-        kappa = [(sum(g%volume(0:j - 1)), j=1, g%n)]/(2*pi**2*g%major*g%radius**2)
+        kappa = elongation(g)
         do k = 1, size(face)
             j = min(max(face(k), 2), g%n - 1)
             change = g%radius(j)/kappa(j)*(kappa(j + 1) - kappa(j - 1)) &
@@ -95,13 +101,110 @@ contains
             allocate (self(k)%line(8, points))
             self(k)%turns = 3
             self(k)%minor = g%slope(j)
-            call gk_miller_line(gk_miller_t(r=g%radius(j)/g%slope(j), major=g%major/g%slope(j), &
+            self(k)%shape = gk_miller_t(r=g%radius(j)/g%slope(j), major=g%major/g%slope(j), &
                 q=g%q(j), shear=g%shear(j)*g%radius(j)/(g%slope(j)*(j - 0.5_dp)*g%edge/g%n), &
-                kappa=kappa(j), s_kappa=change), self(k)%turns, points, self(k)%dl, &
-                self(k)%line, stretch)
+                kappa=kappa(j), s_kappa=change)
+            call gk_miller_line(self(k)%shape, self(k)%turns, points, self(k)%dl, self(k)%line, &
+                stretch)
+            self(k)%field = g%field*stretch
             self(k)%unit = 4*pi**2*g%major*kappa(j)*(1 + change/2)/(g%slope(j)*g%field)**2/stretch
         end do
     end subroutine turbulent_ellipses
+
+    subroutine turbulent_surface(self, g, model, input, state, face, x, beta)
+        !! beta of gk_line_t at a face with the gradients x of turbulent_species, and the line of an
+        !! ellipse with the gradient of this pressure and the shift that it causes. The equation of
+        !! Grad and Shafranov to first order in r/R has shifted ellipses as solution,
+        !!   dR_0/dr = -(r/R) 4 (beta_p + l_i/2)/(3 + kappa^(-2)),
+        !!   beta_p = 2 mu_0 (<p> - p)/B_p^2,  l_i = <B_p^2>/B_p^2,  B_p = B_unit r/(q R),
+        !! <> the mean over the volume inside, exact for uniform gradients of p and I^2 in psi
+        type(turbulent_line_t), intent(inout) :: self
+        type(profile_geometry_t), intent(in) :: g
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        type(profile_state_t), intent(in) :: state
+        integer, intent(in) :: face
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: beta
+        real(dp) :: t(3), main, ions, pair, pressure(0:face), slope, poloidal(face), inside, stretch
+        integer :: j
+        do j = 0, face
+            call composition(model, main, ions, pair, input=input, nodes=[j])
+            t = exp(state%u(:, j))
+            pressure(j) = 2*mu0*elementary*t(3)*(t(1) + ions*t(2))/self%field**2
+        end do
+        call composition(model, main, ions, pair, input=input, nodes=[face - 1, face])
+        t = (exp(state%u(:, face - 1)) + exp(state%u(:, face)))/2
+        beta = 2*mu0*elementary*t(3)*t(1)/self%field**2
+        if (.not. allocated(self%shape)) return
+        slope = beta/2*(x(1) + x(3) + ions*t(2)/t(1)*(x(1) + x(2)))
+        poloidal = (g%radius(:face)/(g%q(:face)*g%major))**2
+        inside = sum(g%volume(:face - 1))
+        associate (m => self%shape, own => poloidal(face), last => pressure(face - 1:face))
+            m%pressure = slope
+            m%shift = -g%radius(face)/g%major*4/(3 + 1/m%kappa**2)/own*( &
+                sum(g%volume(:face - 1)*pressure(:face - 1))/inside - sum(last)/2 &
+                + sum(g%volume(1:face - 1)*(poloidal(:face - 1) + poloidal(2:))/2)/inside/2)
+            call gk_miller_line(m, self%turns, size(self%line, 2), self%dl, self%line, stretch)
+        end associate
+    end subroutine turbulent_surface
+
+    pure subroutine turbulent_rotation(g, rotation, face, self)
+        !! Shear of the toroidal rotation [rad/s] at the nodes of g, which stands for that of the
+        !! E x B drift: gamma_E = (r/q) dOmega/dr. The part of the pressure gradient is left out
+        type(profile_geometry_t), intent(in) :: g
+        real(dp), intent(in) :: rotation(0:)
+        integer, intent(in) :: face(:)
+        type(turbulent_line_t), intent(inout) :: self(size(face))
+        real(dp) :: slope, alpha, kappa(g%n)
+        integer :: k
+        kappa = elongation(g)
+        do k = 1, size(face)
+            associate (j => face(k))
+                slope = (rotation(j) - rotation(j - 1))*g%n/g%edge
+                self(k)%sheared = -g%major*slope
+                ! Nonlinear GYRO runs, elongation 1 to 2, aspect ratio 2 to 5
+                alpha = 0.71_dp*kappa(j)/1.5_dp*(g%major/minor_radius(g)/3)**(-0.6_dp)
+                self(k)%shearing = alpha*abs(g%radius(j)/g%q(j)*slope/g%slope(j))*minor_radius(g)
+            end associate
+        end do
+    end subroutine turbulent_rotation
+
+    pure real(dp) function turbulent_quench(line, model, state, face) result(factor)
+        !! Share max(0, 1 - alpha_E gamma_E/gamma_max) of the fluxes at the ion scale that remains
+        !! with sheared rotation, gamma_max the largest growth rate of line%tracks at k rho_i < 1
+        type(turbulent_line_t), intent(in) :: line
+        type(profile_model_t), intent(in) :: model
+        type(profile_state_t), intent(in) :: state
+        integer, intent(in) :: face
+        integer :: j
+        factor = 1
+        if (.not. line%shearing > 0) return
+        factor = 0
+        do j = 1, count(k_binormal < 1)
+            if (line%tracks%carrier(j) > 0) &
+                factor = max(factor, aimag(line%tracks%omega(1, line%tracks%carrier(j), j)))
+        end do
+        if (factor > 0) factor = max(0.0_dp, &
+            1 - line%shearing/(sound_speed(model, state, face)*factor))
+    end function turbulent_quench
+
+    pure real(dp) function sound_speed(model, state, face)
+        !! (T_e/m_i)^(1/2) [m/s] at a face
+        type(profile_model_t), intent(in) :: model
+        type(profile_state_t), intent(in) :: state
+        integer, intent(in) :: face
+        sound_speed = sqrt(elementary*(exp(state%u(1, face - 1)) + exp(state%u(1, face)))/2 &
+            /(model%mass*atomic))
+    end function sound_speed
+
+    pure function elongation(g) result(kappa)
+        !! kappa of V = 2 pi^2 R kappa r^2 at the faces
+        type(profile_geometry_t), intent(in) :: g
+        real(dp) :: kappa(g%n)
+        integer :: j
+        kappa = [(sum(g%volume(0:j - 1)), j=1, g%n)]/(2*pi**2*g%major*g%radius**2)
+    end function elongation
 
     pure real(dp) function minor_radius(g)
         !! r extrapolated to rho = 1 from the outermost face
@@ -115,8 +218,9 @@ contains
         !! the axis. They fix the profiles, and with these the flux need(x) that the sources leave
         !! to the turbulence. Newton steps solve
         !!   y(x) = need(x),                                                                    (1)
-        !! y the flux of the modes on the lines, with dy/dx from finite steps along followed modes
-        !! and dneed/dx from the profiles. The last state is checked with a new search for modes.
+        !! y the flux of the modes on the lines, with dy/dx at given temperatures and densities and
+        !! dy/d ln(T_e, T_i, n) from finite steps along followed modes and dneed/dx from the
+        !! profiles. The last state is checked with a new search for modes.
         !! Newly found modes can move it by more than the tolerance, which ends after some searches.
         !! change: sum of the largest changes of ln T and ln n since the last search
         type(turbulent_line_t), intent(inout) :: lines(:)
@@ -137,7 +241,8 @@ contains
             most = 0.25_dp !! change of a gradient in one step over the larger of itself and 1
         type(profile_state_t) :: next
         real(dp), dimension(3, size(face)) :: x, y, need, new, fresh, dx
-        real(dp) :: slope(3, 3, size(face)), rho(size(face)), was(size(face)), is(size(face)), h
+        real(dp), dimension(3, 3, size(face)) :: slope, level !! dy/dx, dy/d ln(T_e, T_i, n)
+        real(dp) :: rho(size(face)), was(size(face)), is(size(face)), h
         logical :: silent(2, size(face)) !! heat of the electrons and the ions
         logical :: searched, whole, lost(size(face)), balanced(size(face))
         real(dp), dimension(3, size(face)) :: missed, beyond !! demand less flux, now and refused
@@ -148,7 +253,7 @@ contains
         rho = (face - 0.5_dp)*h
         change = huge(1.0_dp); steps = 0; count = 0; found = 0
         first = merge(1, 2, input%solve_density) !! a given density keeps its gradient
-        slope = 0; searched = .true.
+        slope = 0; level = 0; searched = .true.
         ! The law of a former solution or, without one, the closed laws give the first gradients
         call profile_solve(g, model, input, centre, state)
         status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, state%status == 0)
@@ -167,7 +272,7 @@ contains
         call all_modes(state, x, y, status)
         if (status /= 0) return
         do steps = 1, iterations
-            call probe_modes(slope, status)
+            call probe_modes(slope, level, status)
             if (status /= 0) return
             silent = needed(need) .and. y(:2, :) < faint*need(:2, :)
             call newton_step(dx, whole, status)
@@ -326,7 +431,7 @@ contains
             real(dp), allocatable :: jacobian(:, :), normal(:, :), r(:), d(:), limit(:)
             logical, allocatable :: fixed(:), beyond(:)
             integer, allocatable :: pivot(:)
-            real(dp) :: weight
+            real(dp) :: weight, change_u(3)
             integer :: m, i, k, l, column, info
             m = 4 - first
             allocate (jacobian(m*size(face), m*size(face)), r(m*size(face)), pivot(m*size(face)))
@@ -345,6 +450,12 @@ contains
                     associate (own => jacobian(m*(k - 1) + 1:m*k, column))
                         own = own + slope(:m, 4 - i, k)
                     end associate
+                    do l = 1, size(face)
+                        change_u = (s%u(:, face(l) - 1) + s%u(:, face(l)) &
+                            - state%u(:, face(l) - 1) - state%u(:, face(l)))/2*10/probe
+                        jacobian(m*(l - 1) + 1:m*l, column) = jacobian(m*(l - 1) + 1:m*l, column) &
+                            + matmul(level(:m, :, l), change_u)
+                    end do
                 end do
             end do
             do k = 1, size(face)
@@ -384,14 +495,16 @@ contains
             dx(3:first:-1, :) = reshape(d, [m, size(face)])
         end subroutine newton_step
 
-        subroutine probe_modes(slope, status)
-            !! dy/dx at the faces, along the modes of the last call
-            real(dp), intent(out) :: slope(:, :, :)
+        subroutine probe_modes(slope, level, status)
+            !! Derivatives of y at the faces along the modes of the last call. Those by a
+            !! temperature or density scale its whole profile
+            real(dp), intent(out), dimension(:, :, :) :: slope, level
             integer, intent(out) :: status
             type(turbulent_line_t) :: kept
+            type(profile_state_t) :: other
             real(dp) :: shifted(3), there(3)
             integer :: i, k
-            slope = 0; status = 0
+            slope = 0; level = 0; status = 0
             do k = 1, size(face)
                 if (.not. any(abs(y(:, k)) > 0)) cycle
                 kept = lines(k)
@@ -401,6 +514,14 @@ contains
                     call modes(k, state, shifted, there, status)
                     if (status /= 0) return
                     slope(:, i, k) = (there - y(:, k))/probe
+                    lines(k) = kept
+                end do
+                do i = 1, 4 - first
+                    other = state
+                    other%u(i, :) = other%u(i, :) + probe
+                    call modes(k, other, x(:, k), there, status)
+                    if (status /= 0) return
+                    level(:, i, k) = (there - y(:, k))/probe
                     lines(k) = kept
                 end do
             end do
@@ -427,14 +548,15 @@ contains
             integer, intent(out) :: status
             type(gk_species_t) :: s(3)
             real(dp), allocatable :: flux(:, :, :)
-            real(dp) :: electrons, all(2, 3)
+            real(dp) :: electrons, all(2, 3), beta
             integer :: a, count
-            call turbulent_species(lines(k)%minor, model, input, state, face(k), x, s, count)
+            call turbulent_species(lines(k), model, input, state, face(k), x, s, count)
+            call turbulent_surface(lines(k), g, model, input, state, face(k), x, beta)
             allocate (flux(2, 3, count))
             y = 0; status = 0
             if (.not. is_calm(k, 1, x)) then
                 call gk_turbulent_flux(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), &
-                    flux, status, lines(k)%tracks)
+                    flux, status, lines(k)%tracks, beta=beta)
                 if (status /= 0) then
                     status = TURBULENCE_FAILED
                     return
@@ -447,6 +569,7 @@ contains
                 end do
                 y = [all(2, 2), all(2, 1), all(1, 2)]
                 if (count == 3) y(2) = y(2) + all(2, 3)
+                y = y*turbulent_quench(lines(k), model, state, face(k))
                 call remember(k, 1, x, lines(k)%tracks)
             end if
             if (is_calm(k, 2, x)) return
@@ -471,15 +594,15 @@ contains
         end subroutine remember
     end subroutine profile_solve_turbulent
 
-    pure subroutine turbulent_species(minor, model, input, state, face, x, s, count)
+    pure subroutine turbulent_species(line, model, input, state, face, x, s, count)
         !! Main ions, electrons and the impurity of model, if present, at a face for the gradients
         !! x = -d ln(n, T_i, T_e)/d rho. An impurity of input counts in dilution and collisions.
-        !! minor as in turbulent_line_t
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         type(profile_state_t), intent(in) :: state
         integer, intent(in) :: face
-        real(dp), intent(in) :: minor, x(3)
+        type(turbulent_line_t), intent(in) :: line
+        real(dp), intent(in) :: x(3)
         type(gk_species_t), intent(out) :: s(3)
         integer, intent(out) :: count
         real(dp) :: t(3), main, ions, pair, zeff, light, logarithm, unused
@@ -492,7 +615,7 @@ contains
         s(2) = gk_species_t(-1.0_dp, 1.0_dp, 1.0_dp, electron/(model%mass*atomic), x(1), x(3))
         ! 4 pi n e^4 lnL/((4 pi eps0)^2 (2 T_e)^1.5 m_e^0.5) a/c_s
         s(2)%nu = t(3)*elementary**2.5_dp*logarithm/(4*pi*eps0**2*(2*t(1))**1.5_dp &
-            *sqrt(electron))*minor/sqrt(elementary*t(1)/(model%mass*atomic))
+            *sqrt(electron))*line%minor/sqrt(elementary*t(1)/(model%mass*atomic))
         s(2)%zeff = zeff
         count = 2
         if (light > 0) then
@@ -500,5 +623,6 @@ contains
             s(3) = gk_species_t(model%impurity_charge, light, t(2)/t(1), &
                 2*model%impurity_charge/model%mass, x(1), x(2))
         end if
+        s%sheared = line%sheared/sound_speed(model, state, face)
     end subroutine turbulent_species
 end module milca_profile_turbulence

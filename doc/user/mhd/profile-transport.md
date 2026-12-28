@@ -18,7 +18,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 |---|---|---|
 | `equilibrium` | VMEC file | |
 | `major`, `minor`, `elongation`, `field`, `iota` | similar ellipses instead, `iota` as coefficients of powers of `rho**2` | |
-| `table` | file with `rho`, dV/drho, the average of \(\lvert\nabla\rho\rvert^2\), minor radius, q, density, heating of electrons and ions, radiation, particle source, instead | |
+| `table` | file with `rho`, dV/drho, the average of \(\lvert\nabla\rho\rvert^2\), minor radius, q, density, heating of electrons and ions, radiation, particle source and, optional, the toroidal rotation in rad/s for the modes, instead | |
 | `edge`, `cells` | outermost `rho`, even number of cells | 1, 100 |
 | `density` | coefficients of powers of `rho**2` | |
 | `solve_density`, `particles`, `width_n` | solve for the density with a source in 1/s. `model%pinch` is \(-RV/D\) | false |

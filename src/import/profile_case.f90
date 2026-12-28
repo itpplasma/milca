@@ -16,8 +16,8 @@ module milca_profile_case
         geometry_table, interpolate
     use milca_itg_lines, only: itg_faces
     use milca_profile_turbulence, only: profile_solve_turbulent, turbulent_line_t, &
-        turbulent_lines, turbulent_ellipses, TURBULENCE_OK, TURBULENCE_NOT_SETTLED, &
-        TURBULENCE_FAILED
+        turbulent_lines, turbulent_ellipses, turbulent_rotation, TURBULENCE_OK, &
+        TURBULENCE_NOT_SETTLED, TURBULENCE_FAILED
     use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
         KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
@@ -25,7 +25,7 @@ module milca_profile_case
     implicit none
     private
     public :: profile_case_t, profile_case_read, profile_case_build, profile_case_solve
-    integer, parameter :: columns = 10
+    integer, parameter :: columns = 11 !! of a table, the last one may be missing
 
     type :: profile_case_t
         character(1024) :: equilibrium = '', table = ''
@@ -253,6 +253,11 @@ contains
                 message = 'field line of the modes'
                 return
             end if
+            if (.not. allocated(self%rows)) return
+            associate (rows => self%rows, rho => geometry%rho)
+                if (any(abs(rows(11, :)) > 0)) call turbulent_rotation(geometry, &
+                    [(interpolate(rows(1, :), rows(11, :), rho(k)), k=0, geometry%n)], faces, lines)
+            end associate
         end subroutine prepare_modes
 
         subroutine prepare_tungsten()
@@ -324,11 +329,15 @@ contains
             if (.not. allocated(data%impurity)) then
                 allocate (data%impurity)
                 data%impurity%atom = atom; data%impurity%mass = mass
+                associate (n => geometry%n)
+                    allocate (data%impurity%fraction(0:n), data%impurity%pick(0:n), &
+                        data%impurity%charge(0:n))
+                end associate
             end if
             associate (heavy => data%impurity)
-                heavy%fraction = density/exp(state%u(3, :))
-                heavy%pick = exp(state%u(1, :))
-                heavy%charge = density
+                heavy%fraction(:) = density/exp(state%u(3, :))
+                heavy%pick(:) = exp(state%u(1, :))
+                heavy%charge(:) = density
                 do k = 0, geometry%n
                     call cooling_charge(atom, heavy%pick(k), COOLING_CORONAL, heavy%charge(k), &
                         unused)
@@ -409,7 +418,8 @@ contains
 
     subroutine read_table(path, rows, message)
         !! Columns: rho, V' [m^3], <|grad rho|^2> [m^-2], r [m], q, n_e, power densities into
-        !! electrons, ions and out by radiation [W/m^3], particles [m^-3 s^-1]
+        !! electrons, ions and out by radiation [W/m^3], particles [m^-3 s^-1], toroidal rotation
+        !! [rad/s] (0 without this column)
         character(*), intent(in) :: path
         real(dp), allocatable, intent(out) :: rows(:, :)
         character(:), allocatable, intent(inout) :: message
@@ -427,7 +437,9 @@ contains
             read (io, '(a)', iostat=st) line
             if (st /= 0) exit
             if (line == '' .or. adjustl(line(1:1)) == '#') cycle
+            row = 0
             read (line, *, iostat=st) row
+            if (st /= 0) read (line, *, iostat=st) row(:columns - 1)
             if (st /= 0) then
                 message = path//': ten numbers per line'
                 exit

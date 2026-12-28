@@ -1,8 +1,8 @@
 !> Turbulent transport of impurities with milca_gk_turbulent_flux in measured plasmas (README.md).
-!! usage: measured_impurities peaking casson_2013.csv [NU]
+!! usage: measured_impurities peaking casson_2013.csv [NU [FLOW]]
 !!        measured_impurities confinement langenberg_2020.csv WOUT [POWER]
 !! peaking: gradient R/L_n of boron without flux at r/a = 0.5 of ASDEX Upgrade. NU: collision rate of
-!! the electrons in c_s/a. confinement: decay time of impurities in W7-X with the turbulent
+!! the electrons in c_s/a. FLOW: factor of the measured rotation gradient (1). confinement: decay time of impurities in W7-X with the turbulent
 !! coefficients alone. POWER: they are scaled to carry this heat [MW] through each surface
 program measured_impurities
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -14,7 +14,8 @@ program measured_impurities
         impurity_confinement, impurity_density, IMPURITY_OK
     use milca_profile_geometry, only: profile_geometry_t, geometry_chart, interpolate
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t
-    use milca_profile_turbulence, only: turbulent_line_t, turbulent_lines, turbulent_species
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_lines, turbulent_species, &
+        turbulent_surface
     implicit none
     character(512) :: mode, path
     integer :: io, status
@@ -37,9 +38,9 @@ contains
         !! Assumed: no shift, elongation 1.3, Z_eff 1.4, R/a = 3.3, boron as cold as the ions
         real(dp), parameter :: major = 3.3_dp
         character(400) :: row
-        real(dp) :: x(11), line(8, 75), dl, scale, flux(2, 3, 3), nu, heat(2)
+        real(dp) :: x(11), line(8, 75), dl, scale, flux(2, 3, 3), nu, heat(2), flow
         type(gk_species_t) :: s(3)
-        nu = optional_argument(3, 0.1_dp)
+        nu = optional_argument(3, 0.1_dp); flow = optional_argument(4, 1.0_dp)
         read (io, '(a)') row
         print '(a)', 'u,measured,gkw,milca,C_p,C_T,Q_i/Q_e'
         do
@@ -52,6 +53,8 @@ contains
                 tprim=x(3)/major, nu=nu, zeff=1.4_dp)
             s(3) = gk_species_t(charge=5.0_dp, density=1e-10_dp, temperature=1/x(4), &
                 mass=5.37_dp, tprim=x(2)/major)
+            ! u' = -R^2/(2 T_i/m_i)^(1/2) dOmega/dr
+            s%sheared = flow*x(9)/major*sqrt(2/x(4))
             call gk_turbulent_flux(line, dl, 3.0_dp, s, flux, status)
             if (status /= 0) error stop 'modes'
             heat = [sum(flux(2, :, 1)*[1.0_dp, s(1)%fprim, s(1)%tprim]), &
@@ -78,28 +81,29 @@ contains
         character(200) :: reason, wout
         real(dp), dimension(size(faces), 3) :: d, v
         real(dp) :: rho(size(faces)), none(n), dt(n), vt(n), time, power, heat, x(3), &
-            y(2, 3, 2), density(0:n)
+            y(2, 3, 2), density(0:n), beta
         type(gk_species_t) :: s(3)
         integer :: k, j, count
         call get_command_argument(3, wout)
         power = optional_argument(4, 0.0_dp)
         call vmec_flux_read(trim(wout), 1.0_dp, eq, status, reason)
-        if (status == 0) call geometry_chart(eq, eq%state%nfp, 2.5_dp, 5.5_dp, n, 1.0_dp, g, status)
+        if (status == 0) call geometry_chart(eq, eq%state%nfp, eq%b0, 5.5_dp, n, 1.0_dp, g, status)
         if (status /= 0) error stop 'equilibrium'
         allocate (state%u(3, 0:n))
         state%u(1, :) = log(1e3_dp*profile('electron_temperature_keV', g%rho))
         state%u(2, :) = log(1e3_dp*profile('ion_temperature_keV', g%rho))
         state%u(3, :) = log(1e19_dp*profile('density_1e19', g%rho))
         model%mass = 1.008_dp
-        call turbulent_lines(eq, eq%state%nfp, 2.5_dp, g, faces, line, status)
+        call turbulent_lines(eq, eq%state%nfp, eq%b0, g, faces, line, status)
         if (status /= 0) error stop 'lines'
         rho = (faces - 0.5_dp)/n
         print '(a)', 'rho, heat of the modes [MW], impurity, D [m^2/s], V [m/s]'
         do k = 1, size(faces)
             x = (state%u([3, 2, 1], faces(k) - 1) - state%u([3, 2, 1], faces(k)))*n
-            call turbulent_species(line(k)%minor, model, input, state, faces(k), x, s, count)
+            call turbulent_species(line(k), model, input, state, faces(k), x, s, count)
+            call turbulent_surface(line(k), g, model, input, state, faces(k), x, beta)
             call gk_turbulent_flux(line(k)%line, line(k)%dl, line(k)%turns, s(:2), y, status, &
-                line(k)%tracks)
+                line(k)%tracks, beta=beta)
             if (status /= 0) error stop 'modes'
             ! n T_e V' c_s (rho_s/a)^2/a as in milca_profile_transport
             heat = sum([(sum(y(2, :, j)*[1.0_dp, s(j)%fprim, s(j)%tprim]), j=1, 2)])

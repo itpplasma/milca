@@ -477,6 +477,14 @@ contains
         allocate (state%u(3, 0:g%n), state%pivot(m))
         call composition(model, main, ions, pair)
         state%u(3, :) = log(input%density)
+        if (allocated(input%impurity)) then
+            ! Arrays allocated by the assignment of an expression count from 1
+            associate (heavy => input%impurity)
+                if (any([lbound(heavy%fraction), lbound(heavy%charge), lbound(heavy%pick)] /= 0) &
+                    .or. any([ubound(heavy%fraction), ubound(heavy%charge), ubound(heavy%pick)] &
+                    /= g%n)) return
+            end associate
+        end if
         do k = 0, g%n
             associate (x => 1 - (g%rho(k)/g%edge)**2)
                 state%u(1, k) = log(input%edge_te + max(0.0_dp, centre - input%edge_te)*x)

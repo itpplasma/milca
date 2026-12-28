@@ -9,44 +9,23 @@ build/neoclassical_surfaces, or the program in NEOCLASSICAL_SURFACES, 3 min per 
 
 import csv
 import os
-import shutil
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-import netCDF4
 import numpy as np
 
 here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here.parent))
+from scaled_wout import scaled_wout  # noqa: E402
+
 program = os.environ.get(
     "NEOCLASSICAL_SURFACES", str(here.parents[1] / "build/neoclassical_surfaces")
 )
 work = Path(sys.argv[2] if len(sys.argv) > 2 else "langenberg")
 radii = [float(x) for x in sys.argv[3:]] or [0.2, 0.3, 0.4, 0.5, 0.7, 0.8, 0.9]
 FIELD = 2.5
-LINEAR = (
-    "bmnc",
-    "bsubumnc",
-    "bsubvmnc",
-    "bsubsmns",
-    "bsupumnc",
-    "bsupvmnc",
-    "phi",
-    "phipf",
-    "phips",
-    "chi",
-    "chipf",
-    "buco",
-    "bvco",
-    "b0",
-    "volavgB",
-    "rbtor",
-    "rbtor0",
-    "ctor",
-    "jcuru",
-    "jcurv",
-)
 
 curves = defaultdict(list)
 for row in csv.DictReader(open(here / "langenberg_2020.csv")):
@@ -63,12 +42,7 @@ def at(name, rho):
 
 
 work.mkdir(exist_ok=True)
-shutil.copy(sys.argv[1], work / "wout_scaled.nc")
-with netCDF4.Dataset(work / "wout_scaled.nc", "a") as f:
-    scale, minor = FIELD / abs(float(f["b0"][...])), float(f["Aminor_p"][...])
-    for name in LINEAR:
-        if name in f.variables:
-            f[name][...] = f[name][...] * scale
+minor = scaled_wout(sys.argv[1], work / "wout_scaled.nc", FIELD)
 
 print("rho  species  D [1e-3 m^2/s]: MILCA SFINCS DKES   v [m/s]: MILCA SFINCS DKES")
 for rho in radii:

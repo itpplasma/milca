@@ -18,7 +18,8 @@ program test_impurity_transport
     use milca_gk_turbulent_flux, only: gk_turbulent_flux
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_fluxes, terms
-    use milca_profile_turbulence, only: turbulent_line_t, turbulent_ellipses, turbulent_species
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_ellipses, turbulent_species, &
+        turbulent_surface
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
     implicit none
     type(profile_geometry_t) :: g
@@ -122,7 +123,7 @@ contains
         type(gk_species_t) :: s(3)
         type(impurity_flow_t) :: flow
         real(dp), parameter :: x(3) = [0.5_dp, 2.5_dp, 2.5_dp]
-        real(dp) :: flux(3, terms, 200), source(2, 0:200), radiated, y(2, 3, 2), d, v, none(200), n
+        real(dp) :: flux(3, terms, 200), source(2, 0:200), radiated, y(2, 3, 2), d, v, none(200), n, beta
         integer, parameter :: face = 100
         integer :: k, count
         model%axisymmetric = 0; model%line_stiffness = 1.3_dp
@@ -134,9 +135,10 @@ contains
             input%particles(0:200), source=0.0_dp)
         input%solve_density = .true.
         call turbulent_ellipses(g, [face], line)
-        call turbulent_species(line(1)%minor, model, input, state, face, x, s, count)
+        call turbulent_species(line(1), model, input, state, face, x, s, count)
+        call turbulent_surface(line(1), g, model, input, state, face, x, beta)
         call gk_turbulent_flux(line(1)%line, line(1)%dl, line(1)%turns, s(:2), y, st, &
-            line(1)%tracks)
+            line(1)%tracks, beta=beta)
         if (st /= 0) error stop 'modes'
         allocate (input%turbulence)
         allocate (input%turbulence%value(3, 200), input%turbulence%slope(3, 3, 200), &

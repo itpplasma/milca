@@ -91,15 +91,20 @@ classical flux. \(D\) does not depend on \(Z\), so the sum over the charge state
 
 ## Results
 
-**Largest tungsten density.** Tungsten without source, uniform turbulent diffusivity \(D_t\), speed \(V_t\,\rho\). Numbers: density over \(n_e\) at the edge of the model.
+**Largest tungsten density.** Tungsten without source. Numbers: density over \(n_e\) at the edge of the model. ITER with 50 MW of external heating and
+\(\rho=0.9\) as edge has the turbulent flux (7) of the modes at four radii (`mode_radii = 4`). The range is the flux divided and multiplied by 1.5 (`line_stiffness`),
+the error of its amplitude.
 
-| Plasma ([inputs](profile-transport.md)) | Criterion | \(V_t=0\) | \(V_t<0\) | \(V_t>0\) |
+| ITER ([inputs](profile-transport.md)) | (7), 4.5 keV at the edge | 0.67 to 1.5 times the flux | 3.6 keV at the edge | uniform \(D_t=1\) m²/s, \(V_t=0,-1,1\) m/s |
 |---|---|---|---|---|
-| ITER, 50 MW external and alpha heating, \(D_t=1\) m²/s, \(V_t=\mp1\) m/s | two thirds of the power without tungsten cross the edge | \(3.9\times10^{-5}\) | \(2.7\times10^{-5}\) | \(5.5\times10^{-5}\) |
-| | one third | \(7.5\times10^{-5}\) | \(5.0\times10^{-5}\) | \(1.1\times10^{-4}\) |
-| | no steady state above | \(9.7\times10^{-5}\) | \(6.3\times10^{-5}\) | \(1.4\times10^{-4}\) |
-| Stellaris, 268 MW after its own radiation, \(D_t=0.7\) m²/s, \(V_t=\mp0.5\) m/s | tungsten radiates all of it, without dilution | \(3.3\times10^{-5}\) | \(2.6\times10^{-5}\) | \(4.2\times10^{-5}\) |
+| two thirds of the power without tungsten cross the edge | \(3.2\times10^{-5}\) | 3.5 to \(2.7\times10^{-5}\) | \(2.4\times10^{-5}\) | 3.9, 2.7, \(5.5\times10^{-5}\) |
+| one third | \(6.2\times10^{-5}\) | 7.1 to \(5.3\times10^{-5}\) | \(4.8\times10^{-5}\) | 7.5, 5.0, \(11\times10^{-5}\) |
+| none, extrapolated | \(9.6\times10^{-5}\) | 11 to \(8.0\times10^{-5}\) | \(7.3\times10^{-5}\) | 9.7, 6.3, \(14\times10^{-5}\) |
 
+- \(n_W/n_e\) falls by 6 % inside of the edge and is 2.3 times the edge value on the axis.
+- Fusion power stays within 3 % between 2 and \(8\times10^{-5}\) (348 to 357 MW). \(T_e(0)\) falls from 30.9 to 27.4 keV, \(T_i(0)\) rises from 17.8 to 18.6 keV.
+- Stellaris, 268 MW after its own radiation, uniform \(D_t=0.7\) m²/s, \(V_t=0,-0.5,0.5\) m/s: tungsten radiates all of it at 3.3, 2.6 and
+  \(4.2\times10^{-5}\), without dilution.
 - Fajardo et al. (IAEA Fusion Energy Conference 2025, preprint IAEA-CN-316-2857) find Q > 10 in ITER up to
   \(5\times10^{-5}\) at the top of the pedestal with gyrofluid turbulence.
 - Without turbulence screening empties the core of ITER: (3) at a flat density gives \(n_z\propto T^{-Z/2}\).
@@ -166,35 +171,38 @@ The measured time of about 0.07 to 0.08 s needs an added uniform \(D_t\approx0.6
 3 % from silicon to tungsten. Turbulence sets the impurity transport of this plasma, and the neoclassical flux is not tested
 by the measurement.
 
-**Turbulent confinement time in W7-X.** (7) at the measured profiles of the same paper, turbulence alone:
+**Turbulent confinement time in W7-X.** (7) at the measured profiles of the same paper, turbulence alone, amplitude of the
+[rule](gyrokinetics.md#turbulent-fluxes) without adjustment:
 
-| | Heat of the modes | \(D_t\) at \(0.4<\rho<0.8\) [m²/s] | Si | Fe | W |
+| | Si | Fe | W |
+|---|---|---|---|
+| (7) | 73 ms | 65 ms | 63 ms |
+| measured | 70 to 80 ms | | |
+
+| \(\rho\) | 0.24 | 0.41 | 0.58 | 0.74 | 0.91 |
 |---|---|---|---|---|---|
-| amplitude of the rule | 93 to 210 MW | 56 to 87 | 1.2 ms | 1.1 ms | 1.0 ms |
-| amplitude for 5 MW through each surface | 5 MW | 1.4 to 4.7 | 18.5 ms | 16.6 ms | 16.0 ms |
-| measured | | | 70 to 80 ms | | |
+| Heat of the modes [MW] | 0.17 | 1.7 | 3.2 | 3.8 | 0.45 |
+| \(D_t\) of silicon [m²/s] | 0.28 | 1.4 | 1.5 | 1.1 | 0.21 |
 
-- The rule cannot be used at given gradients here: its heat is far above any heating of W7-X.
-- The time falls as 1/heat. The paper does not state the heating, 5 MW is assumed. The measured time would need 1.2 MW, so that the modes
-  carry about 4 times too much impurity per heat if 5 MW is right.
+- The paper does not state the heating. In a steady plasma without radiation the heat would not fall from 3.8 to 0.45 MW towards the edge, so the gradients or the modes are
+  off there.
 - The small change from silicon to tungsten agrees with the measurement, which finds at most a weak dependence on the charge.
 
 **Boron in ASDEX Upgrade.** Gradient \(R/L_{nB}\) without flux at half radius, 29 discharge phases of
 [Casson et al. (2013)](https://doi.org/10.1088/0029-5515/53/6/063026), means over groups of the gradient \(u'\) of the toroidal rotation.
-GKW: their quasilinear runs without the flux driven by \(u'\). (7) contains no rotation.
+GKW: their quasilinear runs without the flux driven by \(u'\). (7) contains the drive by \(u'\), no Coriolis force.
 
 | \(u'\) | Phases | Measured | (7) | GKW | rms, (7) to measured | rms, GKW to measured |
 |---|---|---|---|---|---|---|
-| below 1.2 | 9 | 1.91 | 1.96 | 0.97 | 0.71 | 0.95 |
-| 1.2 to 2 | 12 | 0.15 | 1.75 | 0.76 | 1.76 | 0.87 |
-| above 2 | 8 | -0.58 | 1.56 | 0.51 | 2.51 | 1.58 |
+| below 1.2 | 9 | 1.91 | 1.64 | 0.97 | 0.48 | 0.95 |
+| 1.2 to 2 | 12 | 0.15 | -0.11 | 0.76 | 0.41 | 0.87 |
+| above 2 | 8 | -0.58 | -1.06 | 0.51 | 0.75 | 1.58 |
+| all | 29 | 0.49 | 0.17 | 0.75 | 0.54 | 1.13 |
 
-- With weak rotation (7) gives the measured mean. It does not order the phases: its correlation with the measurement is 0.2 at the
-  10 smallest \(u'\).
-- (7) lies 1.0 above GKW on average. GKW has the Coriolis drift, the measured shape and \(k_\theta\rho_i\) = 0.2 to 0.6,
-  (7) concentric ellipses and its own spectrum. Which of them counts is open.
-- Rotation makes the measured profiles hollow. (7) misses this, by 2.1 in \(R/L_{nB}\) above \(u'=2\).
-- Collision rates from 0.05 to 0.4 \(c_s/a\) change the mean by less than 0.1.
+- Nothing was fitted. The correlation with the measurement is 0.94, that of GKW 0.63. Without the drive by \(u'\) (7) has an rms of 1.8 and a correlation of 0.2.
+- At \(u'<1.2\) (7) gives the mean but not the order of the phases, correlation 0.2.
+- (7) lies too low on average by 0.32 and most at strong rotation, by 0.5. GKW has the Coriolis drift and the measured shape, (7) concentric ellipses.
+- The result does not depend on the direction of the rotation (mean difference 0.004). The collision rate is \(0.1\,c_s/a\) for all phases.
 
 ## Errors
 
@@ -228,9 +236,8 @@ The status is then `MOMENT_SINGULAR`.
 **Composition.** The impurity collides with the main ions and itself. Light impurities add drag in proportion to their
 share in \(\sum n Z^2\), 40 % at an effective charge of 1.7, which raises \(D_{nc}\) and \(V_{nc}\) alike.
 
-**Coupling with modes.** ITER with the plasma of the table above, `mode_radii = 4` and tungsten of 2 or \(4\times10^{-5}\) at the edge finds no
-settled state: ln T still changes by more than 0.005 after 40 steps of the turbulent fluxes, for `line_stiffness` 0.667, 1 and 1.5. The limits
-on tungsten with (7), and their range from the error of the amplitude, a factor of 1.4 to 1.6 in tokamaks and 3 to 4 in stellarators, are open.
+**Coupling with modes.** The solver settles in 6 Newton steps up to the density where the radiation exceeds the heating. Beyond it there is no steady state and the
+program says that the fluxes did not settle. The range of the limits in stellarators, where the amplitude is known to a factor of 3 to 4, is open.
 
 **Variation on the surface.** A toroidal rotation \(\Omega\) and a potential \(\Phi_1\) vary \(n_z\) poloidally. For a
 density \(\propto 1+\delta\cos\theta\) and \(B\propto 1-\epsilon\cos\theta\) the geometric factor

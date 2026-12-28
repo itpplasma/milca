@@ -126,6 +126,12 @@ contains
         error(1) = maxval(abs(other%u - state%u))
         input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-29_dp, -0.7_dp)
         call solve(g, model, input, state, 1.5e4_dp)
+        ! Shifted by one node, the state is refused
+        deallocate (input%impurity%pick)
+        allocate (input%impurity%pick(21), source=1.0e4_dp)
+        call profile_solve(g, model, input, 1.5e4_dp, other)
+        if (other%status == 0) error stop 'impurity of shifted nodes'
+        input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-29_dp, -0.7_dp)
         call profile_fluxes(g, model, input, state, flux, source, radiated)
         want = sum([(g%volume(k)*1.0e-33_dp*exp(2*state%u(3, k) - 0.7_dp*state%u(1, k)), k=0, 20)])
         input%impurity%atom = cooling_power_law(1.0e-60_dp, 0.0_dp)
