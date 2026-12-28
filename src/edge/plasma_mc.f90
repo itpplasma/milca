@@ -59,6 +59,9 @@ module milca_plasma_mc
         type(edge_bg3d_t), pointer :: bg => null()
         real(dp), allocatable :: mass(:), charge(:), share(:)
         real(dp) :: coulomb_log = 15
+        !> Hydrogen atoms [m^-3] in the cells of the run, of which ions of
+        !> the traced element take electrons.
+        real(dp), allocatable :: atoms(:)
     end type
 
     !> The traced element: mass [kg], nuclear charge, effective rates, wall
@@ -75,6 +78,10 @@ module milca_plasma_mc
         !> the data (ADF11 ccd) if they are given.
         real(dp) :: exchange = 0
         type(atomic_data_t), allocatable :: exchange_data
+        !> The same for an ion of the charge number z on hydrogen atoms, z to
+        !> z - 1, z = 1 .. nuclear.
+        real(dp), allocatable :: capture(:)
+        type(atomic_data_t), allocatable :: capture_data(:)
         !> Share of the hydrogen that comes back from the wall as an atom of
         !> the energy release_energy [eV] if it is not reflected.
         real(dp) :: recycling = 0, release_energy = 3
@@ -97,6 +104,8 @@ module milca_plasma_mc
         integer :: max_generation = 100
         !> Atoms end when they are ionised.
         logical :: until_ionised = .false.
+        !> Tally the number per charge state.
+        logical :: charge_states = .false.
         !> Return the places of birth and end of every launched marker.
         logical :: places = .false.
     end type
@@ -160,7 +169,13 @@ module milca_plasma_mc
         !> Weight that crossed the label 0 inwards as ions at least once per
         !> launched or sputtered atom.
         real(dp) :: penetrated = 0
+        !> Number of particles in a plasma outside of the tables of the rates,
+        !> which count as zero there.
+        real(dp) :: outside = 0
         real(dp), allocatable :: tri(:, :), cell(:, :)
+        !> Number of particles of the charge number 0 .. nuclear per cell
+        !> (control%charge_states).
+        real(dp), allocatable :: state(:, :)
         !> x at birth and at the end [m] per launched marker (control%places),
         !> 0 at the end for one that did not live until t_max.
         real(dp), allocatable :: place(:, :, :)
@@ -189,6 +204,10 @@ contains
         if (.not. (associated(space%field) .and. associated(space%mesh))) return
         if (.not. (particle%mass > 0 .and. source%rate >= 0 .and. control%markers > 1 .and. &
             control%dt_factor > 0 .and. control%step_length > 0 .and. control%t_max > 0)) return
+        if (allocated(plasma%atoms)) then
+            if (.not. present(cells)) return
+            if (size(plasma%atoms) /= cells%n) return
+        end if
         if (allocated(particle%wall)) then
             if (size(particle%wall) < space%mesh%ntag) return
         end if
@@ -211,9 +230,11 @@ contains
         res%reflected = res%reflected + part%reflected
         res%prompt = res%prompt + part%prompt
         res%penetrated = res%penetrated + part%penetrated
+        res%outside = res%outside + part%outside
         res%ends = res%ends + part%ends
         res%tri = res%tri + part%tri
         res%cell = res%cell + part%cell
+        res%state = res%state + part%state
         !$omp end critical
         !$omp end parallel
         res%status = MC_OK
@@ -224,6 +245,8 @@ contains
             n = 0
             if (present(cells)) n = cells%n
             allocate (r%tri(TRI_N, space%mesh%ntri), r%cell(CELL_N, n), source=0.0_dp)
+            allocate (r%state(0:particle%nuclear, merge(n, 0, control%charge_states)), &
+                source=0.0_dp)
         end subroutine empty
     end subroutine mc_run
 
@@ -313,18 +336,23 @@ contains
                 return
             end if
             ! length of the step
-            ionise = 0; recombine = 0; exchange = 0
+            ionise = 0; recombine = 0; exchange = 0; rate_status = 0
             if (particle%rates%kind /= RATES_FROZEN) then
                 st%n = f(BG_N); st%te = f(BG_T)/qe; st%ti = st%te
                 call imp_rate_eval(particle%rates, nint(p%o%charge), particle%nuclear, st, &
                     ionise, recombine, rate_status)
             end if
+            if (allocated(plasma%atoms) .and. present(cells) .and. p%o%charge > 0) &
+                recombine = recombine + captured(nint(p%o%charge), cell_of(cells, p%o%x))
             if (p%o%motion == MOVE_FREE .and. ions) then
                 exchange = particle%exchange
                 if (allocated(particle%exchange_data)) then
                     call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
-                        slope(1), slope(2), rate_status(1))
-                    if (rate_status(1) /= ATOMIC_OK) exchange = 0
+                        slope(1), slope(2), status)
+                    if (status /= ATOMIC_OK) then
+                        exchange = 0
+                        rate_status(1) = status
+                    end if
                 end if
                 exchange = exchange*f(BG_N)
             end if
@@ -354,11 +382,16 @@ contains
             end if
             p%t = p%t + used
             p%depth = p%depth - total*used
+            if (any(rate_status /= ATOMIC_OK)) res%outside = res%outside + p%w*used
             ! the time belongs to the middle of the step, an event to its end
             cell = 0
             if (present(cells)) then
                 cell = cell_of(cells, (before + p%o%x)/2)
-                if (cell > 0) res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
+                if (cell > 0) then
+                    res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
+                    if (control%charge_states) res%state(nint(p%o%charge), cell) = &
+                        res%state(nint(p%o%charge), cell) + p%w*used
+                end if
                 cell = cell_of(cells, p%o%x)
             end if
             if (tri == 0 .and. p%o%charge > 0 .and. used > 0) then
@@ -416,6 +449,26 @@ contains
                 p%w*particle%mass*[dot_product(v0 - v1, b)/norm2(b), &
                 (dot_product(v0, v0) - dot_product(v1, v1))/2]
         end subroutine give
+
+        ! Rate [1/s] at which an ion takes the electron of a hydrogen atom.
+        real(dp) function captured(z, k)
+            integer, intent(in) :: z, k
+            real(dp) :: rate, d(2)
+            integer :: outside
+            captured = 0
+            if (k == 0) return
+            rate = 0
+            if (allocated(particle%capture)) rate = particle%capture(z)
+            if (allocated(particle%capture_data)) then
+                call atomic_eval(particle%capture_data(z), f(BG_T)/qe, f(BG_N), rate, d(1), &
+                    d(2), outside)
+                if (outside /= ATOMIC_OK) then
+                    rate = 0
+                    rate_status(2) = outside
+                end if
+            end if
+            captured = rate*plasma%atoms(k)
+        end function captured
 
         subroutine finish(kind)
             integer, intent(in) :: kind
