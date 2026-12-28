@@ -5,12 +5,14 @@ module heat_3d_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_field, only: edge_field_t, FIELD_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), big = 1e60_dp
     type, extends(edge_field_t) :: circular_field_t
         real(dp) :: r0 = 3, f = 3, q0 = 1.5_dp, q2 = 1, eps = 0
         logical :: straight = .false.
+        !> Ripple of short wavelength outside this minor radius, as next to a coil.
+        real(dp) :: coil = huge(1.0_dp)
     contains
         procedure :: eval => circular_eval
     end type
@@ -27,6 +29,9 @@ contains
         u = self%f/(self%r0*(self%q0 + self%q2*(d*d + x(3)**2)))
         v = u*x(3) - self%eps*2*(x(3)*cos(phi) + d*sin(phi))
         u = u*d + self%eps*2*(d*cos(phi) - x(3)*sin(phi))
+        if (hypot(d, x(3)) > self%coil) then
+            u = u + 40*sin(300*d); v = v + 40*cos(300*x(3))
+        end if
         if (self%straight) then
             u = 0; v = 0
         end if
@@ -47,7 +52,7 @@ contains
         call mesh_add_revolution(wall, 1, reshape([(field%r0 + a*cos(2*pi*i/128), &
             a*sin(2*pi*i/128), i=0, 128)], [2, 129]), 0.0_dp, 2*pi, 180)
         call mesh_finalize(wall, 64)
-        grid%r = [(field%r0 + a*(2*(i - 0.5_dp)/cells - 1), i=1, cells)]
+        grid%r = spread([(field%r0 + a*(2*(i - 0.5_dp)/cells - 1), i=1, cells)], 2, 1)
         grid%z = grid%r - field%r0
         grid%planes = planes; grid%order = order
         call fa_build(m, field, wall, grid, st)
@@ -67,6 +72,8 @@ program test_heat_3d
     select case (check)
     case ('conservation')
         call conservation()
+    case ('boxes')
+        call boxes()
     case ('derivative')
         call derivative()
     case ('two_point')
@@ -118,8 +125,8 @@ contains
         call mesh_add_revolution(wall, 1, reshape([1.2_dp, -0.5_dp, 2.1_dp, -0.5_dp, 2.1_dp, &
             0.5_dp, 1.2_dp, 0.5_dp, 1.2_dp, -0.5_dp], [2, 5]), 0.0_dp, 2*pi, 90)
         call mesh_finalize(wall, 32)
-        grid%r = [(1.2_dp + 0.9_dp*(i - 0.5_dp)/24, i=1, 24)]
-        grid%z = [(-0.5_dp + (i - 0.5_dp)/26, i=1, 26)]
+        grid%r = spread([(1.2_dp + 0.9_dp*(i - 0.5_dp)/24, i=1, 24)], 2, 1)
+        grid%z = spread([(-0.5_dp + (i - 0.5_dp)/26, i=1, 26)], 2, 1)
         grid%planes = 12; grid%order = 4
         call fa_build(m, field, wall, grid, st)
         call require(st == FA_OK, 'limiter mesh')
@@ -221,6 +228,42 @@ contains
         call require(maxval(abs(drop - 1)) < 0.05_dp, 'temperature drop')
     end subroutine radius
 
+    ! A box per plane around the closed lines, and lines that a coarse step throws from the
+    ! ripple of a coil into the plasma. Both leave the radius unchanged.
+    subroutine boxes()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(fa_grid_t) :: grid
+        type(fa_label_t) :: label
+        real(dp) :: worst, minor
+        integer :: i, st
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = 4; field%q2 = 8; field%q0 = 1.2_dp
+        field%periods = 3; field%coil = 0.6_dp
+        call mesh_add_revolution(wall, 1, reshape([1.2_dp, -0.7_dp, 2.4_dp, -0.7_dp, 2.4_dp, &
+            0.7_dp, 1.2_dp, 0.7_dp, 1.2_dp, -0.7_dp], [2, 5]), 0.0_dp, 2*pi, 90)
+        call mesh_finalize(wall, 32)
+        grid%planes = 9; grid%shortest = 3
+        call fa_boxes(grid, field, wall, [1.2_dp, -0.7_dp], [2.4_dp, 0.7_dp], [24, 24], &
+            [1.65_dp, 0.0_dp], 100.0_dp, 0.1_dp)
+        print '(a, 4f8.3)', 'box', minval(grid%r), maxval(grid%r), minval(grid%z), maxval(grid%z)
+        call require(size(grid%r, 2) == 3 .and. abs(maxval(grid%z) - 0.55_dp) < 0.06_dp &
+            .and. abs(maxval(grid%r) - 2.2_dp) < 0.06_dp, 'box')
+        call fa_build(m, field, wall, grid, st)
+        call require(st == FA_OK, 'mesh of boxes')
+        call label_build(label, m, field, wall, 1.0_dp, 1e7_dp, 3e4_dp, 0.05_dp, 100.0_dp, ok)
+        call require(ok, 'radius in boxes')
+        worst = 0
+        do i = 1, m%n
+            minor = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            if (minor > 0.08_dp .and. minor < 0.4_dp) worst = max(worst, &
+                abs(label%rho(i) - minor/0.45_dp))
+        end do
+        print '(a, f8.4)', 'largest error of rho', worst
+        call require(worst < 0.03_dp, 'rho in boxes')
+    end subroutine boxes
+
     ! The Jacobian and the response in chi against differences.
     subroutine derivative()
         type(circular_field_t) :: field
@@ -289,8 +332,8 @@ contains
         field%r0 = r0; field%straight = .true.; field%periods = 1
         grid%planes = 64; grid%order = 4; grid%substeps = 20
         half = 8.3_dp*2*pi/64
-        grid%r = [(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)]
-        grid%z = [(1e-4_dp*(i - 2.5_dp), i=1, 4)]
+        grid%r = spread([(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
+        grid%z = spread([(1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
         ! Box around phi = pi with the plates at pi -+ half.
         do k = 0, 1
             phi = pi + (2*k - 1)*half

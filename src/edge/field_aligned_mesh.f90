@@ -19,19 +19,21 @@ module milca_field_aligned_mesh
     use milca_edge_fieldline, only: fieldline_step, fieldline_follow, LINE_HIT, LINE_FAILED
     implicit none
     private
-    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_foot, fa_trace
+    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace
 
     integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
+    integer, parameter :: SHORT = 1, LONG = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
 
     type :: fa_grid_t
-        real(dp), allocatable :: r(:), z(:)
+        !> Nodes in every stored plane, by (node, plane). One plane serves for all.
+        real(dp), allocatable :: r(:, :), z(:, :)
         !> Planes around the whole torus and field-line steps between them.
         integer :: planes = 16, substeps = 8
         !> Even number of interpolation nodes in each direction.
         integer :: order = 6
         !> Nodes on lines that are shorter than this between two walls [m] are left out.
-        !> The length is the same along a line, so the lines of other nodes miss the gap.
+        !> Their neighbours next to a longer line stay for the interpolation.
         real(dp) :: shortest = 0
         !> Nodes to keep, by (R, Z, plane), if allocated.
         logical, allocatable :: keep(:, :, :)
@@ -73,11 +75,11 @@ contains
         integer, intent(out) :: status
         type(fa_trace_t), allocatable :: t(:, :)
         real(dp), allocatable :: w(:, :, :)
-        integer, allocatable :: ids(:, :, :), cnt(:, :)
+        integer, allocatable :: ids(:, :, :), cnt(:, :), kinds(:, :, :)
         real(dp) :: dphi, copies, flux
         integer :: nr, nz, i, j, k, l, d, a, periods, bad, st, q, m2
         status = FA_BAD_INPUT
-        nr = size(grid%r); nz = size(grid%z)
+        nr = size(grid%r, 1); nz = size(grid%z, 1)
         periods = max(field%periods, 1)
         if (min(nr, nz) < grid%order .or. mod(grid%order, 2) /= 0) return
         if (grid%order < 2 .or. grid%substeps < 1 .or. grid%planes < 1) return
@@ -88,6 +90,9 @@ contains
         m%stored = grid%planes/periods
         if (field%periods == 0) m%stored = 1
         copies = real(grid%planes, dp)/m%stored
+        if (size(grid%r, 2) == 1) m%grid%r = spread(grid%r(:, 1), 2, m%stored)
+        if (size(grid%z, 2) == 1) m%grid%z = spread(grid%z(:, 1), 2, m%stored)
+        if (any([size(m%grid%r, 2), size(m%grid%z, 2)] /= m%stored)) return
 
         allocate (m%id(nr, nz, m%stored), source=0)
         !$omp parallel do collapse(3) schedule(dynamic, 64)
@@ -97,9 +102,19 @@ contains
                     if (allocated(grid%keep)) then
                         if (.not. grid%keep(i, j, k)) cycle
                     end if
-                    if (.not. mesh_inside(wall, cart([grid%r(i), (k - 1)*dphi, grid%z(j)]))) cycle
-                    if (usable([grid%r(i), (k - 1)*dphi, grid%z(j)])) &
-                        m%id(i, j, k) = 1
+                    associate (x => [m%grid%r(i, k), (k - 1)*dphi, m%grid%z(j, k)])
+                        m%id(i, j, k) = node_kind(field, wall, m%grid, x)
+                    end associate
+                end do
+            end do
+        end do
+        ! Cells around long lines are complete, also where a short line passes a corner.
+        kinds = m%id
+        do k = 1, m%stored
+            do j = 1, nz
+                do i = 1, nr
+                    if (kinds(i, j, k) == SHORT) m%id(i, j, k) = maxval(kinds( &
+                        max(i - 1, 1):min(i + 1, nr), max(j - 1, 1):min(j + 1, nz), k)) - SHORT
                 end do
             end do
         end do
@@ -119,7 +134,7 @@ contains
             do j = 1, nz
                 do i = 1, nr
                     if (m%id(i, j, k) > 0) m%x(:, m%id(i, j, k)) = &
-                        [grid%r(i), (k - 1)*dphi, grid%z(j)]
+                        [m%grid%r(i, k), (k - 1)*dphi, m%grid%z(j, k)]
                 end do
             end do
         end do
@@ -176,27 +191,107 @@ contains
         end do
         m%first(m%nlegs + 1) = q
         status = FA_OK
-    contains
-        logical function usable(x) result(yes)
-            real(dp), intent(in) :: x(3)
-            type(fa_trace_t) :: leg
-            real(dp) :: s, length, xe(3)
-            integer :: d1, tri, hit
-            yes = grid%shortest <= 0
-            if (yes) return
-            length = 0
-            do d1 = -1, 1, 2
-                call fieldline_follow(field, wall, cart(x), d1, dphi/grid%substeps, &
-                    grid%shortest, s, xe, tri, hit)
-                ! The field may end between the wall and the coils.
-                if (hit == LINE_FAILED) return
-                call fa_trace(field, wall, x, d1*dphi, grid%substeps, leg)
-                if (.not. leg%ok) return
-                length = length + s
-            end do
-            yes = length >= grid%shortest
-        end function usable
     end subroutine fa_build
+
+    !> 0 where no node can be, SHORT on a line shorter than the grid allows, LONG else.
+    integer function node_kind(field, wall, grid, x) result(kind)
+        class(edge_field_t), intent(in) :: field
+        type(edge_mesh_t), intent(in) :: wall
+        type(fa_grid_t), intent(in) :: grid
+        real(dp), intent(in) :: x(3)
+        real(dp), parameter :: strayed = 1e-4_dp    ! [m]
+        type(fa_trace_t) :: leg, back
+        real(dp) :: s, length, xe(3), dphi
+        integer :: d, tri, hit
+        kind = 0
+        if (.not. mesh_inside(wall, cart(x))) return
+        dphi = 2*pi/grid%planes
+        length = 0
+        do d = -1, 1, 2
+            if (.not. grid%shortest > 0) exit
+            call fieldline_follow(field, wall, cart(x), d, dphi/grid%substeps, grid%shortest, &
+                s, xe, tri, hit)
+            ! The field may end between the wall and the coils.
+            if (hit == LINE_FAILED) return
+            call fa_trace(field, wall, x, d*dphi, grid%substeps, leg)
+            if (.not. leg%ok) return
+            ! Steps close to a coil may land anywhere. The way back reveals them.
+            if (leg%tri == 0) then
+                call fa_trace(field, wall, leg%x, -d*dphi, grid%substeps, back)
+                if (.not. back%ok .or. norm2(back%x([1, 3]) - x([1, 3])) > strayed) return
+            end if
+            length = length + s
+        end do
+        kind = merge(LONG, SHORT, length >= grid%shortest)
+    end function node_kind
+
+    !> Nodes (n(1), n(2)) in every stored plane over the box around the lines that surround
+    !> the axis, (R, Z) in the first plane, and are longer than closed [m], with a margin
+    !> [m]. The surfaces of a stellarator turn, so a common box would be mostly empty.
+    subroutine fa_boxes(grid, field, wall, lo, hi, n, axis, closed, margin)
+        type(fa_grid_t), intent(inout) :: grid
+        class(edge_field_t), intent(in) :: field
+        type(edge_mesh_t), intent(in) :: wall
+        real(dp), intent(in) :: lo(2), hi(2), axis(2), closed, margin
+        integer, intent(in) :: n(2)
+        integer, parameter :: probes = 40
+        type(fa_grid_t) :: probe
+        type(fa_trace_t) :: t
+        real(dp) :: step(2), box(2, 2), dphi, x(3)
+        logical :: hit(probes, probes)
+        integer :: i, j, k, planes
+        planes = 1
+        if (field%periods > 0 .and. grid%shortest > 0) planes = grid%planes/field%periods
+        if (allocated(grid%r)) deallocate (grid%r, grid%z)
+        allocate (grid%r(n(1), planes), grid%z(n(2), planes))
+        dphi = 2*pi/grid%planes
+        step = (hi - lo)/probes
+        probe = grid; probe%shortest = closed
+        t%x = [axis(1), 0.0_dp, axis(2)]
+        do k = 1, planes
+            hit = .true.
+            if (planes > 1) then
+                !$omp parallel do collapse(2) schedule(dynamic, 8) private(x)
+                do j = 1, probes
+                    do i = 1, probes
+                        x = [lo(1) + step(1)*(i - 0.5_dp), (k - 1)*dphi, &
+                            lo(2) + step(2)*(j - 0.5_dp)]
+                        hit(i, j) = node_kind(field, wall, probe, x) == LONG
+                    end do
+                end do
+                hit = connected(hit, 1 + int((t%x([1, 3]) - lo)/step))
+                x = t%x
+                call fa_trace(field, wall, x, dphi, grid%substeps, t)
+            end if
+            box(:, 1) = [findloc(any(hit, 2), .true., 1), findloc(any(hit, 1), .true., 1)] - 1
+            box(:, 2) = [findloc(any(hit, 2), .true., 1, back=.true.), &
+                findloc(any(hit, 1), .true., 1, back=.true.)]
+            box(:, 1) = max(lo + step*box(:, 1) - margin, lo)
+            box(:, 2) = min(lo + step*box(:, 2) + margin, hi)
+            grid%r(:, k) = [(box(1, 1) + (box(1, 2) - box(1, 1))*(i - 0.5_dp)/n(1), i=1, n(1))]
+            grid%z(:, k) = [(box(2, 1) + (box(2, 2) - box(2, 1))*(i - 0.5_dp)/n(2), i=1, n(2))]
+        end do
+    end subroutine fa_boxes
+
+    !> The part of yes that hangs together with the point p, which always belongs to it.
+    function connected(yes, p) result(part)
+        logical, intent(in) :: yes(:, :)
+        integer, intent(in) :: p(2)
+        logical :: part(size(yes, 1), size(yes, 2))
+        integer :: i, j, before
+        part = .false.
+        part(p(1), p(2)) = .true.
+        do
+            before = count(part)
+            do j = 1, size(yes, 2)
+                do i = 1, size(yes, 1)
+                    if (yes(i, j)) part(i, j) = any(part(max(i - 1, 1):min(i + 1, size(yes, 1)), &
+                        max(j - 1, 1):min(j + 1, size(yes, 2))))
+                end do
+            end do
+            if (count(part) == before) exit
+        end do
+    end function connected
 
     !> Field line from x = (R, phi, Z) over the angle h in n steps, or to the
     !> wall. bint is the integral of |B| along it.
@@ -258,7 +353,7 @@ contains
         real(dp), intent(out) :: w(:)
         integer :: ic, jc, o, i0, j0, a, b, ib, jb
         real(dp) :: wr(m%grid%order), wz(m%grid%order), best, d
-        associate (r => m%grid%r, z => m%grid%z)
+        associate (r => m%grid%r(:, k), z => m%grid%z(:, k))
             ic = locate(r, p(1)); jc = locate(z, p(2))
             do o = m%grid%order, 2, -2
                 i0 = ic - o/2; j0 = jc - o/2
@@ -328,7 +423,7 @@ contains
         real(dp), intent(in) :: angle
         integer :: i, j, k, a, si, sj, na, nb, nr, nz, pass, l
         real(dp) :: hr, hz, br, bz, q
-        nr = size(m%grid%r); nz = size(m%grid%z)
+        nr = size(m%grid%r, 1); nz = size(m%grid%z, 1)
         do pass = 1, 2
             l = 0
             m%vol = 0; m%side = 0
@@ -339,12 +434,12 @@ contains
                         if (a == 0) cycle
                         br = m%b(1, a)/m%b(2, a); bz = m%b(3, a)/m%b(2, a)
                         do sj = -1, 1, 2
-                            hz = m%grid%z(clip(j + sj, nz)) - m%grid%z(clip(j, nz))
-                            if (clip(j + sj, nz) == j) hz = m%grid%z(j) - m%grid%z(j - sj)
+                            hz = m%grid%z(clip(j + sj, nz), k) - m%grid%z(clip(j, nz), k)
+                            if (clip(j + sj, nz) == j) hz = m%grid%z(j, k) - m%grid%z(j - sj, k)
                             nb = neighbour(i, j + sj, k)
                             do si = -1, 1, 2
-                                hr = m%grid%r(clip(i + si, nr)) - m%grid%r(clip(i, nr))
-                                if (clip(i + si, nr) == i) hr = m%grid%r(i) - m%grid%r(i - si)
+                                hr = m%grid%r(clip(i + si, nr), k) - m%grid%r(clip(i, nr), k)
+                                if (clip(i + si, nr) == i) hr = m%grid%r(i, k) - m%grid%r(i - si, k)
                                 na = neighbour(i + si, j, k)
                                 q = m%x(1, a)*angle*abs(hr*hz)/4
                                 m%vol(a) = m%vol(a) + q

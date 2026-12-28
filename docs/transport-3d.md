@@ -149,7 +149,7 @@ coils with island divertor and closed vessels. `saddle_*` adds rows of perturbat
 |---|---|
 | `_profiles.csv` | mean on the surface, spread on it, error from \(\chi\), one-dimensional result |
 | `_strips.csv`, `_loads.csv` | heat load of the targets, mean and largest value around the torus, value per triangle |
-| `_plane.csv` | solution in the plane \(\varphi=0\) |
+| `_nodes.csv` | solution on the nodes of one field period |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance |
 
 The load at a point of the wall follows from the state at the next plane on its field line. Its integral against the power that the nodes deliver measures the error of the resolution.
