@@ -418,7 +418,7 @@ nested surfaces need a current sheet.
 | `coil_radius`, `coil_resistance` | 0, 0 | radius of the conductor in m, resistance per length in Ohm/m, 0 for an ideal conductor |
 | `sensor_file` | none | MAKEGRID file of the flux loops that drive the first coils of `coil_file` |
 | `feedback_gain`, `feedback_phase` | none, 0 | up to 40 gains, voltage over flux, in 1/s, and up to 36 phases in degrees |
-| `nvt`, `nvz` | 48, 24 | points on the free edge and cells of a wall with openings |
+| `nvt`, `nvz` | 48, 24 | points on the free edge and cells of a wall with openings, `nvz` per field period. `rows` with a single \(n\) of a tokamak without wall or coils takes a period of \(2\pi/3n\), so `nvz = 8` serves |
 | `delta` | 1e-4 | ideal: \((\gamma_g R_0/v_A)^2\) below which a mode counts as stable |
 | `target`, `nmodes` | 0, 1 | ideal: the `nmodes` modes with \(\Lambda\) nearest to `target` < 0 instead of the fastest |
 | `resistivity`, `viscosity`, `parallel_viscosity` | 0 | Ωm, m²/s, m²/s |

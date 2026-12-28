@@ -174,6 +174,7 @@ Overview with programs, comparisons and open problems:
 - [Fluid transport in three dimensions](transport-3d.md) from the axis to the wall
 - [Edge physics](edge-physics.md),
   [divertor detachment](divertor-detachment.md),
+  [height of the edge barrier](edge-barrier.md),
   [loads of wall and divertor in 3D](wall-loads.md),
   [trace impurities on a prescribed background](edge-impurities.md) and
   [their benchmarks](edge-impurity-benchmarks.md),

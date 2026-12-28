@@ -162,7 +162,7 @@ title: Codes and the quantities they deliver
 | largest density at the edge of the confined plasma | limit by resistive interchange turbulence (tokamak) | EDGE |  | GBS |
 | pedestal width in normalised poloidal flux | width at the kinetic ballooning limit (tokamak) | MHD |  | EPED |
 | pedestal pressure over poloidal magnetic pressure | peeling-ballooning limit at given width (tokamak) | MHD |  | ELITE, MISHKA, GATO |
-| total pressure at the top of the pedestal | both limits together (tokamak) | MHD |  | EPED |
+| total pressure at the top of the pedestal | both limits together (tokamak) | MHD | height.py | EPED |
 | length of the field line from the midplane to the target | half the way around the torus for q turns (tokamak) | EDGE |  | field line tracing |
 | length of the field line from the midplane to the target | island divertor (stellarator) | EDGE |  | EMC3 |
 | ion speed at the sheath entrance | Bohm speed | EDGE |  | PIC codes |

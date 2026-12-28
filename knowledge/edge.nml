@@ -420,6 +420,9 @@
 &claim supports = 'ed_ped_width_kbm', stance = 'supports', reference = '10.1063/1.3122146', read = 'F', kind = 'database',
     devices = 'DIII-D', points = 4122, design = 'observation', errors = 'statistical', test = 'none', independent = F,
     text = 'fit of the coefficient 0.076 to 4122 time slices of DIII-D with significant scatter' /
+&claim supports = 'ed_ped_width_kbm', stance = 'contradicts', reference = '10.1088/1741-4326/abe804', read = 'F', kind = 'experiment',
+    devices = 'MAST', points = 4, design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.45,
+    text = 'coefficient 0.11 in MAST' /
 &claim supports = 'ed_ped_width_kbm', stance = 'contradicts', reference = '10.1088/1741-4326/abb79e', read = 'F',
     kind = 'database', devices = 'AUG, C-Mod, JET, JT-60U, NSTX, TCV', design = 'observation', errors = 'none',
     test = 'comparison', independent = T, deviation = 1.7,
@@ -436,7 +439,7 @@
 &relation name = 'ed_ped_height', target = 'pedestal_pressure', label = 'both limits together', kind = 'power', source = 'poloidal_field', 'mu0',
     exponent = 2.0, -1.0, coefficient = 0.11121, dimensional = T, link = 'constraint', evidence = 'derived', accuracy = 'C',
     configuration = 'tokamak', valid = 'type I modes, coefficient for the ITER shape, poloidal field averaged over the surface', model = 'MHD',
-    codes = 'EPED', limit = 'inputs: density, shape and separatrix values', derivation = 'ed_ped_height',
+    milca = 'height.py', codes = 'EPED', limit = 'inputs: density, shape and separatrix values', derivation = 'ed_ped_height',
     contradiction = 'below by up to a factor 2 at high gas puff on JET with a metal wall', shared = 'pedestal', default = T /
 &claim supports = 'ed_ped_height', stance = 'supports', reference = '10.1088/0029-5515/51/10/103016', read = 'F', kind = 'experiment',
     devices = 'C-Mod, DIII-D, JET', points = 20, design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
@@ -1189,6 +1192,8 @@
     title = 'Divertor enrichment of recycling impurity species (He, N2, Ne, Ar, Kr) in ASDEX Upgrade H-modes' /
 &reference doi = '10.1063/1.3122146', short = 'Snyder 2009',
     title = 'Development and validation of a predictive model for the pedestal height' /
+&reference doi = '10.1088/1741-4326/abe804', short = 'Knolker 2021',
+    title = 'Pedestal stability analysis on MAST in preparation for MAST-U' /
 &reference doi = '10.1088/1741-4326/abb79e', short = 'Frassinetti 2021',
     title = 'Pedestal structure, stability and scalings in JET-ILW: the EUROfusion JET-ILW pedestal database' /
 &reference doi = '10.1088/1741-4326/aa7efb', short = 'Chang 2017',

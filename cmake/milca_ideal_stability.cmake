@@ -818,3 +818,24 @@ add_test(NAME nested_islands COMMAND test_nested_islands)
 set_tests_properties(nested_islands PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(nested_islands fast CLASSES mhd TARGETS test_nested_islands)
+# Height of the edge barrier (docs/edge-barrier.md).
+add_executable(barrier_current app/barrier_current.f90)
+target_link_libraries(barrier_current PRIVATE milca_ideal_vmec)
+add_test(NAME stability_period COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_stability_period.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:mhd_stability> ${CMAKE_SOURCE_DIR}
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/stability-period)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/stability-period)
+set_tests_properties(stability_period PROPERTIES TIMEOUT 120 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(stability_period slow CLASSES mhd apps TARGETS nested_equilibrium mhd_stability)
+if(Python3_FOUND)
+    # Exit code 77: NumPy is missing.
+    add_test(NAME edge_barrier_current COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/test/check_edge_barrier.py
+        $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:barrier_current> $<TARGET_FILE:neoclassical_surfaces>
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-barrier-current)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-barrier-current)
+    set_tests_properties(edge_barrier_current PROPERTIES TIMEOUT 120 PROCESSORS 4 SKIP_RETURN_CODE 77
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(edge_barrier_current fast CLASSES mhd apps
+        TARGETS nested_equilibrium barrier_current neoclassical_surfaces)
+endif()

@@ -302,6 +302,7 @@ contains
                 mpad, mabs, m, n, ok, mstep)
         end if
         if (ok /= 0) error stop 'harmonics'
+        call shorten_period(eq, n)
         if (conjugates .and. modulo(2*n(1), eq%state%nfp) == 0) call add_conjugates(m, n)
         ! Products of two harmonics must not alias on the angle grid.
         nt = max(ntheta, maxval(m) - minval(m) + bm/2)
@@ -601,6 +602,17 @@ contains
             end do
         end do
     end subroutine resistive_study
+
+    subroutine shorten_period(eq, n)
+        ! One toroidal number n of an axisymmetric plasma has the period 2 pi/n. With 3 n
+        ! periods it is not its own complex conjugate, which would double the unknowns.
+        type(vmec_flux_t), intent(inout) :: eq
+        integer, intent(in) :: n(:)
+        if (any(abs(eq%state%xn) > 0.5_dp) .or. n(1) == 0 .or. any(n /= n(1))) return
+        if (len_trim(wall_file) > 0 .or. len_trim(coil_file) > 0 .or. &
+            any(wall_openings(3:, :) > 0)) return
+        eq%state%nfp = 3*abs(n(1))
+    end subroutine shorten_period
 
     function packed_edges(eq) result(edges)
         ! Cell edges in rho: equal shares of int (1 + pack sum exp(-((s - s0)/
