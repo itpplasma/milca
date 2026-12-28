@@ -8,6 +8,9 @@ program edge_transport_main
     ! <case_id>_nodes.csv (the solution on the nodes of one field period) and
     ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_charge_states_3d, only: impurity_t, charge_states_solve
+    use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
+    use milca_edge_atomic_readers, only: atomic_read_adf11
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
         axis, tag_names
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
@@ -38,6 +41,13 @@ program edge_transport_main
     ! the diffusivity d_current_m2_s across the field and, inside rho = 1, the field that
     ! balances the ion pressure with the poloidal flow poloidal_flow dTi/dr/(e B). drifts
     ! scales E x B and the magnetic drifts, which act outside rho = drift_rho.
+    ! impurity_charge > 0 follows the charge states of a trace of this nuclear charge and
+    ! impurity_mass_u, impurity_s [1/s] of them ionised about rho = impurity_rho with the width
+    ! particle_width, with ADF11 files of ionisation, recombination, line and recombination
+    ! radiation.
+    integer :: impurity_charge = 0
+    real(dp) :: impurity_mass_u = 12.011_dp, impurity_s = 1e20_dp, impurity_rho = 1.02_dp
+    character(len=256) :: impurity_files(4) = ''
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -66,7 +76,8 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, &
-        conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho
+        conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
+        impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
     type(fa_mesh_t) :: m, radial
@@ -132,6 +143,7 @@ program edge_transport_main
     call clock(seconds(3))
     call write_profiles()
     call write_nodes()
+    if (impurity_charge > 0 .and. particles_s > 0) call write_impurity()
     call write_loads()
 contains
 
@@ -392,6 +404,86 @@ contains
         end do
         close (out)
     end subroutine write_nodes
+
+    ! Density of every charge as mean on the surfaces, content, radiation and where the
+    ! impurity leaves.
+    subroutine write_impurity()
+        type(impurity_t) :: imp
+        real(dp), allocatable :: n(:, :), wall(:, :), power(:), mean(:, :), rate(:)
+        real(dp) :: inside, lost
+        integer :: k, f, out
+        imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
+        imp%coulomb_log = coulomb_log; imp%length = free_length_m
+        imp%decay = decay_m
+        imp%d = model%d; imp%closed = .not. label%open
+        imp%source = m%vol*exp(-((label%rho - impurity_rho)/particle_width)**2)
+        imp%source = imp%source*impurity_s/sum(imp%source)
+        allocate (imp%ionisation(impurity_charge - 1, m%n), source=0.0_dp)
+        allocate (imp%recombination(impurity_charge - 1, m%n), source=0.0_dp)
+        allocate (n(impurity_charge, m%n), wall(impurity_charge, m%nlegs), &
+            mean(knots, impurity_charge), rate(m%n))
+        allocate (power(m%n), source=0.0_dp)
+        do k = 1, impurity_charge - 1
+            ! Block k + 1 holds the ionisation of charge k and the recombination of k + 1.
+            call coefficient(impurity_files(1), k + 1, imp%ionisation(k, :))
+            call coefficient(impurity_files(2), k + 1, imp%recombination(k, :))
+        end do
+        call charge_states_solve(m, imp, flow%y, n, wall, ok)
+        if (.not. ok) error stop 'edge_transport: impurity'
+        do f = 3, 4
+            if (len_trim(impurity_files(f)) == 0) cycle
+            do k = 1, impurity_charge
+                ! Lines of charge k are in block k + 1, recombination of charge k in block k.
+                if (f == 3 .and. k == impurity_charge) cycle
+                call coefficient(impurity_files(f), k + 4 - f, rate)
+                power = power + rate*exp(model%ln_n)*n(k, :)*m%vol
+            end do
+        end do
+        do k = 1, impurity_charge
+            call shell_mean(label%rho, m%vol, n(k, :), rho, mean(:, k))
+        end do
+        open (newunit=out, file=path//'_impurity.csv', status='replace', action='write')
+        write (out, '(a,*(",n",i0,"_m3"))') 'rho', [(k, k=1, impurity_charge)]
+        do i = 1, knots
+            write (out, '(g0,*(",",g0))') rho(i), mean(i, :)
+        end do
+        close (out)
+        inside = sum(spread(m%vol, 1, impurity_charge)*n, mask=spread(label%rho < 1, 1, &
+            impurity_charge))
+        call row('impurity_content', sum(matmul(n, m%vol)), 0.0_dp)
+        call row('impurity_content_inside', inside, 0.0_dp)
+        call row('impurity_confinement_s', inside/impurity_s, 0.0_dp)
+        call row('impurity_radiation_W', sum(power), 0.0_dp)
+        call row('impurity_radiation_W_inside', sum(power, mask=label%rho < 1), 0.0_dp)
+        lost = 0
+        if (decay_m > 0) lost = sum(matmul(n, m%side*imp%d))/decay_m
+        call row('impurity_balance', (sum(wall) + lost)/impurity_s - 1, 0.0_dp)
+        call row('impurity_share_side', lost/impurity_s, 0.0_dp)
+        do j = 1, mesh%ntag
+            call row('impurity_share_'//trim(tag_names(j)), sum(wall, mask=spread( &
+                m%tri > 0 .and. mesh%tag(max(m%tri, 1)) == j, 1, impurity_charge))/impurity_s, 0.0_dp)
+        end do
+    end subroutine write_impurity
+
+    ! The tables end at temperatures and densities where the values hardly matter.
+    subroutine coefficient(file, block, value)
+        character(*), intent(in) :: file
+        integer, intent(in) :: block
+        real(dp), intent(out) :: value(:)
+        type(atomic_data_t) :: data
+        real(dp) :: te, ne, unused(2)
+        integer :: a, status
+        call atomic_read_adf11(trim(file), block, data, status)
+        if (status /= ATOMIC_OK) error stop 'edge_transport: impurity_files'
+        do a = 1, m%n
+            associate (p => data%provenance)
+                te = min(max(exp(state%y(1, a)), p%x_range(1)), p%x_range(2))
+                ne = min(max(exp(model%ln_n(a)), p%second_range(1)), p%second_range(2))
+            end associate
+            call atomic_eval(data, te, ne, value(a), unused(1), unused(2), status)
+            if (status /= ATOMIC_OK) error stop 'edge_transport: atomic rate'
+        end do
+    end subroutine coefficient
 
     ! Loads of the targets over one field period: per triangle, and per strip with the mean
     ! and the largest value among bins of half a step between planes around the torus.

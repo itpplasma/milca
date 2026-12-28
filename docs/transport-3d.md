@@ -11,7 +11,8 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | radius, surface averages, reduction to one dimension, program for any field and wall | done, `milca_transport_profiles`, `edge_transport` |
 | density, parallel flow of one ion species | done, `milca_flow_3d`, run for a tokamak in 2D and a flux tube in 3D |
 | potential, E x B, magnetic drifts | done, `milca_flow_3d`, potential run for a tokamak in 2D, drifts tested without a full case |
-| several charge states | open |
+| charge states of a trace impurity | done, `milca_charge_states_3d` |
+| impurity that changes the plasma, neoclassical closure | open |
 
 ## Four approaches with one mesh
 
@@ -147,6 +148,18 @@ outside \(\rho=0.9\). Further inside the mean free path is too long for their he
 Newton starts with \(10^{-3}\) of \(\sigma_\parallel\) between the nodes, raises it once the plasma has settled and then raises the drifts. The full
 conductivity on a first guess drives currents between plates whose heat runs away.
 
+## Charge states of an impurity
+
+A trace of mass \(m_z\) with the charges \(k=1\dots Z\) in the plasma of (1) to (4), with ionisation \(I_k\) from \(k\) to \(k+1\) and recombination \(\alpha_{k+1}\) back:
+
+$$\nabla\cdot(n_kw_k\mathbf b-d_k\nabla_\parallel n_k\mathbf b-D\nabla_\perp n_k)=S_k+n_e\big(I_{k-1}n_{k-1}-(I_k+\alpha_k)n_k+\alpha_{k+1}n_{k+1}\big), \tag{18}$$
+$$w_k=u+\frac{\tau_k}{m_z}\big(keE_\parallel+0.71k^2\nabla_\parallel T_e+\beta_k\nabla_\parallel T_i\big),\qquad d_k=\frac{\tau_kT_i}{m_z}. \tag{19}$$
+
+\(\tau_k\), \(\beta_k\) are those of the [edge impurities](edge-impurities.md). The inertia of (2) is dropped, \(d_k\) is limited to the thermal speed times \(L_c\), and the
+ions reach the wall with the speed of sound of the plasma. The flux of a leg is that of the exact solution between its ends, which keeps \(n_k>0\). On closed
+lines \(w_k=0\), because an error of the interpolated \(T_i\) enters with \(\beta_k\approx2.1k^2\) for carbon. All charges of a node are solved together. \(I\), \(\alpha\) and the
+radiation come from ADF11 files.
+
 ## Radius and one dimension
 
 $$-\nabla\cdot(\mathbf bD_\parallel\nabla_\parallel u+D_\perp\nabla_\perp u)=\begin{cases}1&\text{closed lines}\\0&\text{open lines}\end{cases},\qquad
@@ -186,6 +199,8 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | current of the magnetic drifts in a circular tokamak, \(\phi=-2(qR_0)^2p'\sin\theta/(F\sigma_\parallel)\), both signs of the field | 1.034 of it |
 | given \(\phi\) and \(T\), E x B and magnetic drifts, 16 and 32 cells | \(5.2\cdot10^{-2}\), \(1.3\cdot10^{-2}\) |
 | the same, heat, kinetic energy and power of the current together | \(<10^{-11}\) |
+| charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
+| fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | 2/1 island, \(\chi_\parallel/\chi_\perp=10^5\) and \(10^7\) | \(4\cdot10^{-4}\) and \(4\cdot10^{-3}\) of the axis value from [cubic finite elements](../benchmarks/island-heat-jorek/README.md), which agree with JOREK, 32 480 nodes, 21 s |
 | the same field with a larger island and an absorbing wall | density of [particles](wall-loads.md#fluid-particles-through-an-island) with the same coefficients |
 
@@ -253,6 +268,15 @@ The same with \(3\cdot10^{22}\) s⁻¹ particles entering at \(\rho=1\) and \(D=
 
 With the potential and \(D_\sigma=1\) m²/s the plates take 4.3 and 6.2 MW/m² instead of 5.1 and 7.0 on the coarse grid and the stored energy changes
 by 1 %. \(\phi\) is 160 V on average outside \(\rho=1\), 3 to 4 \(T_e/e\).
+
+Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rates of 1996. The shares are ions into each surface:
+
+| | 44 × 72 nodes | 68 × 110 nodes |
+|---|---|---|
+| content inside \(\rho=1\) over the source | 3.5 ms | 5.8 ms |
+| inner target, outer target, vessel, side | 0.19, 0.26, 0.12, 0.43 | 0.20, 0.28, 0.08, 0.45 |
+
+The content is not converged on these grids. The radiation is 13 kW at \(10^{20}\) s⁻¹.
 
 With 12 steps instead of 8 the energy is 437 kJ, the targets take 4.7 and 6.1 MW/m² and the balance is off by 1 %, from flow energy
 changed by the interpolation. The axis is hotter than in 1D because the density is lower at the same edge source.
@@ -323,6 +347,7 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 - Classical parallel transport needs a mean free path shorter than the line. \(\alpha_a\) and \(L_c\) stand for the kinetic answer (F11).
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
+- An impurity is a trace. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
 - Recycling enters as the given particle source, not from the flux on the targets.
 
 ## Sources
@@ -330,4 +355,5 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 - G. Harrer et al. (2026), STAR_Lite design A, Eqs. (4.2), (4.3), Sec. 4.3 and Fig. 7(b), see [divertor legs](edge-divertor.md#sources).
 - T. Eich et al., J. Nucl. Mater. 438, S72 (2013), abstract for the scaling of the power width.
 - R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
+- ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.
