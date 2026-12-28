@@ -113,8 +113,9 @@ module milca_plasma_mc
     end type
 
     !> Atoms sputtered from the wall with cumulative shares cdf of the
-    !> triangles, on the side of the plasma (sign of the normal): Thompson
-    !> energies up to emax [eV] per triangle, cosine directions.
+    !> triangles, once or several times one after the other, on the side of
+    !> the plasma (sign of the normal): Thompson energies up to emax [eV] per
+    !> entry, cosine directions.
     type, extends(mc_source_t) :: mc_wall_source_t
         real(dp), allocatable :: cdf(:), side(:), emax(:)
         real(dp) :: e_bind = 8.68_dp
@@ -647,25 +648,32 @@ contains
         if (total > 0) source%cdf = source%cdf/total
     end subroutine mc_volume_source
 
-    !> Source of the wall atoms that the particles of the run res sputtered,
-    !> for the masses m1 of the particles and m2 of the wall [amu]. The
-    !> largest energy of an atom follows from the mean energy of the impacts.
+    !> Source of the wall atoms that the particles of the runs res sputtered,
+    !> for the masses m1 [amu] of the particles of each run and m2 of the
+    !> wall. The largest energy of an atom follows from the mean energy of
+    !> the impacts.
     subroutine mc_wall_source(source, res, m1, m2, e_bind)
         type(mc_wall_source_t), intent(out) :: source
-        type(mc_result_t), intent(in) :: res
-        real(dp), intent(in) :: m1, m2, e_bind
+        type(mc_result_t), intent(in) :: res(:)
+        real(dp), intent(in) :: m1(:), m2, e_bind
         real(dp) :: total
-        integer :: t, n
-        n = size(res%tri, 2)
-        allocate (source%cdf(n), source%side(n), source%emax(n))
+        integer :: t, k, n, c
+        n = size(res(1)%tri, 2)
+        allocate (source%cdf(n*size(res)), source%side(n*size(res)), source%emax(n*size(res)))
         source%e_bind = e_bind
         total = 0
-        do t = 1, n
-            total = total + res%tri(TRI_YIELD, t)
-            source%cdf(t) = total
-            source%side(t) = sign(1.0_dp, res%tri(TRI_COS, t))
-            source%emax(t) = max(emission_energy_max(m1, m2, e_bind, res%tri(TRI_ENERGY, t)/ &
-                max(qe*res%tri(TRI_COUNT, t), tiny(1.0_dp)), .false.), 0.0_dp)
+        do c = 1, size(res)
+            associate (tri => res(c)%tri)
+                do t = 1, n
+                    k = t + n*(c - 1)
+                    total = total + tri(TRI_YIELD, t)
+                    source%cdf(k) = total
+                    source%side(k) = sign(1.0_dp, tri(TRI_COS, t))
+                    source%emax(k) = max(emission_energy_max(m1(c), m2, e_bind, &
+                        tri(TRI_ENERGY, t)/max(qe*tri(TRI_COUNT, t), tiny(1.0_dp)), .false.), &
+                        0.0_dp)
+                end do
+            end associate
         end do
         source%rate = total
         if (total > 0) source%cdf = source%cdf/total
@@ -678,10 +686,11 @@ contains
         type(orbit_t), intent(inout) :: o
         real(dp), intent(out) :: weight
         real(dp) :: u, a, e
-        integer :: t
+        integer :: t, k
         weight = 1
         call rng_uniform(g, u)
-        t = pick(self%cdf, u)
+        k = pick(self%cdf, u)
+        t = mod(k - 1, space%mesh%ntri) + 1
         call rng_uniform(g, u)
         call rng_uniform(g, a)
         ! uniform over the triangle
@@ -691,8 +700,8 @@ contains
         associate (v => space%mesh%v(:, :, t))
             o%x = v(:, 1) + u*(v(:, 2) - v(:, 1)) + a*(v(:, 3) - v(:, 1))
         end associate
-        call sample_thompson(g, self%emax(t), self%e_bind, e)
-        call leave_wall(g, space%mesh%normal(:, t)*self%side(t), e, o)
+        call sample_thompson(g, self%emax(k), self%e_bind, e)
+        call leave_wall(g, space%mesh%normal(:, t)*self%side(k), e, o)
     end subroutine wall_launch
 
     ! First entry of the cumulative distribution that is not below u.

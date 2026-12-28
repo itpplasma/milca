@@ -60,9 +60,10 @@ cosine at impact and the sputtered atoms (`CASE_loads.csv`, sums in `CASE_loads_
 | radiation | \(n^2T^{1/2}\), and a given share uniform in a layer at the edge | given power | straight line |
 | alpha particles | D-T reactions | 3.52 MeV | (1), for the time `alpha_time_s` |
 | ions | layer outside of the boundary, \(e^{-d/\lambda_n}\) | Maxwellian | (1), sheath drop at the wall |
+| light impurity | with the ions, a given share of them | Maxwellian | (1) with thermal force, sheath drop |
 | electrons | with the ions | \(2T_e\) per charge | as the ions |
 
-Ions and electrons together are scaled to the given power. Density and temperature of the plasma follow from their profiles over the label
+Ions, impurity and electrons together are scaled to the given power. Density and temperature of the plasma follow from their profiles over the label
 
 \[ x=1-\frac{\langle d\rangle}{\max\langle d\rangle}, \tag{3} \]
 
@@ -73,6 +74,17 @@ surfaces nor a flux function. The background is a spline of \(\ln n\) and \(\ln 
 
 `mc_wall_source` launches the atoms that a run has sputtered, with Thompson energies and cosine directions. They are ionised, turn about the field, meet the plasma by (1),
 diffuse and return, sputter or pass the boundary of the closed region. The last share is the source of the [impurities in the plasma](impurity-transport.md).
+
+With `erosion_markers` in `&loads` and the ADF11 files of the wall material, `edge_divertor` follows the atoms that ions, alpha particles and the light impurity sputter and writes
+gross and net erosion and the loss in mm per year of plasma for each strip (`CASE_erosion.csv`), and the atoms per second that cross the boundary and reach `delta_core_m`
+behind it (`CASE_erosion_summary.csv`).
+
+**Neutrons.** A neutron of 14.08 MeV gives a tungsten atom at most \(\varepsilon=4A\,E_n/(A+1)^2=303\) keV. With at most 5 barn per atom, all energy left within
+\(\Delta=1\) nm of the surface and \(U_s=8.68\) eV per released atom,
+
+\[ Y_n<\frac{N\sigma\Delta\,\varepsilon}{U_s}=1.1\times10^{-3}. \tag{5} \]
+
+A load of 1 MW/m² removes less than \(5\times10^{14}\) atoms/(m² s) or 0.3 µm per year. Plasma ions at a target remove \(10^{20}\) to \(10^{22}\) atoms/(m² s).
 
 | Check | Reference | Result |
 |---|---|---|
@@ -95,7 +107,7 @@ keeps a Debye part at this angle. Self-sputtering is therefore less certain than
 
 ## Checks
 
-`edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\).
+`edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\). Every sputtered atom ends once, and the net loss of the wall equals the atoms that do not come back.
 
 `ctest -R plasma_mc`, alpha particles of 3.52 MeV in a single-null tokamak of 2 m and 5 T:
 
@@ -119,6 +131,8 @@ keeps a Debye part at this angle. Self-sputtering is therefore less certain than
 - Radiation and neutrons end at the first surface: no reflection, scattering or volume heating.
 - The share of the ions that crosses the boundary at each place is not calculated. It comes with the transport of the edge.
 - A jump of \(n\) or \(T\) between profile and edge spreads over one cell of the grid.
+- The plasma is given. Tungsten that radiates, dilutes or cools the edge does not act back on it.
+- One mean energy of the impacts per triangle sets the largest energy of the sputtered atoms.
 - Yields and reflection at normal incidence.
 - The sheath (4) changes at the edge between two triangles, where the energy of a particle jumps.
 - No finite Larmor radius in the drift between birth and wall.
