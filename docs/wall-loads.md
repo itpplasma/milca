@@ -16,6 +16,7 @@ Monte Carlo of test particles from the magnetic axis to a triangulated wall, for
 |---|---|---|
 | atom | straight line | to the next event or triangle |
 | guiding centre | (8), (9) of [edge divertor](edge-divertor.md#monte-carlo) | RK4 at fixed \(\mu\) |
+| fluid particle, `d_parallel` \(=D_\parallel\) | \(u_\parallel h+(2D_\parallel h)^{1/2}n_0\) along the field line | Heun, no collisions |
 | ion near a wall | \(m\dot{\mathbf v}=Ze(\mathbf E+\mathbf v\times\mathbf B)\) | exact in the field at the middle of 1/64 of a gyration |
 
 An alpha particle of 3.5 MeV gyrates with 5 cm at 5 T, more than the shadow of a tile. A guiding centre
@@ -105,9 +106,43 @@ Without the field (4) the first sample gets back 50 %. The statistical error is 
 density of \(2.5\times10^{19}\) m⁻³ gives 68 %. The returning ions of the second case have 51 eV and 46 degrees to the normal, against 97 eV and 17 degrees in [4], whose sheath
 keeps a Debye part at this angle. Self-sputtering is therefore less certain than the return.
 
+## Hydrogen atoms
+
+An ion on the wall comes back as an atom: reflected with probability and energy \(R_N\), \(E R_E/R_N\) ([reflection](edge-impurities.md#walls)), else with 3 eV, together with the
+probability \(R\) (`recycling`). The atom flies straight until
+
+| Event | Rate | Atom | Plasma receives |
+|---|---|---|---|
+| ionisation | \(n_e S(T_e,n_e)\) | ends | one ion, \(m\mathbf v\cdot\mathbf b\), \(\tfrac12mv^2\) |
+| charge exchange | \(n_i k_{cx}(T,n)\) | velocity \(\mathbf v'\) of an ion, Maxwellian with flow | \(m(\mathbf v-\mathbf v')\cdot\mathbf b\), \(\tfrac12m(v^2-v'^2)\) |
+| wall | | reflected, released or pumped | |
+
+`CASE_neutrals.csv` holds density, ion source, parallel force and ion heating of each cell for a fluid model ([transport in 3D](transport-3d.md)). Rates are the user's ADF11 files
+(scd, ccd) of hydrogen. 
 ## Checks
 
 `edge_divertor_loads_app`: neutrons bring 400 of 500 MW, radiation and thermal particles their given power to the closed wall, within \(10^{-4}\). Every sputtered atom ends once, and the net loss of the wall equals the atoms that do not come back.
+
+`wall_erosion_fluid`: fluid particles from a uniform source between plates at the distance \(H\), inclined by \(\alpha\) to the field, live
+\(H^2/12(D_\parallel\sin^2\alpha+D_\perp\cos^2\alpha)\) within \(0.5\pm1\) %, extrapolated to steps of no length.
+
+`wall_erosion_exchange`, hydrogen atoms in a uniform plasma:
+
+| Check | Reference | Result |
+|---|---|---|
+| mean square of the way with charge exchange alone at the rate \(\nu\) | \(2T/(m\nu^2)\,(\nu t-1+e^{-\nu t})\) | ratio 0.9995 |
+| mean life | \(1/(n_eS)\) | \(1.003\pm0.003\) |
+| momentum and energy received by the plasma after any number of exchanges | those of the launch | \(10^{-9}\) |
+
+Alpha particles without collisions in the NCSX vacuum field scaled to 1.7 m and 5.7 T, 1000 births at half of the flux, wall at the last closed surface, against the symplectic orbits
+of [SIMPLE](https://github.com/itpplasma/SIMPLE) in Boozer coordinates ([script](../benchmarks/alpha-loss/README.md)):
+
+| Time | Lost, SIMPLE | Lost, MILCA guiding centre | Lost in both | Lost, MILCA with gyration at the wall |
+|---|---|---|---|---|
+| 50 µs | 6.8 % | 6.7 % | 6.5 % | 8.3 % |
+| 1 ms | 22.5 % | 22.1 % | 19.7 % | 23.1 % |
+
+The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time within 0.2 µs (median) and at the same place within 0.2 m, less than 0.4 % of the length of their path.
 
 `ctest -R plasma_mc`, alpha particles of 3.52 MeV in a single-null tokamak of 2 m and 5 T:
 
@@ -131,6 +166,7 @@ keeps a Debye part at this angle. Self-sputtering is therefore less certain than
 - Radiation and neutrons end at the first surface: no reflection, scattering or volume heating.
 - The share of the ions that crosses the boundary at each place is not calculated. It comes with the transport of the edge.
 - A jump of \(n\) or \(T\) between profile and edge spreads over one cell of the grid.
+- Hydrogen leaves the wall as atoms, without molecules.
 - The plasma is given. Tungsten that radiates, dilutes or cools the edge does not act back on it.
 - One mean energy of the impacts per triangle sets the largest energy of the sputtered atoms.
 - Yields and reflection at normal incidence.

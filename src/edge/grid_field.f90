@@ -12,7 +12,7 @@ module milca_edge_grid_field
     use milca_edge_divertor_leaves, only: cyl_to_cart
     implicit none
     private
-    public :: edge_grid_field_t, grid_field_build, grid_field_from_rz
+    public :: edge_grid_field_t, grid_field_build, grid_field_from_rz, grid_field_from_values
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -32,35 +32,25 @@ contains
         real(dp), intent(in) :: r(2), z(2)
         integer, intent(in) :: nr, nphi, nz
         integer, intent(out) :: status
-        real(dp), allocatable :: xr(:), xp(:), xz(:), y(:, :, :, :)
+        real(dp), allocatable :: y(:, :, :, :)
         integer :: i, j, k, bad, st
-        type(fortnum_status_t) :: fs
         status = 1
         if (nr < 4 .or. nphi < 4 .or. nz < 4) return
-        g%periods = field%periods
-        g%period = 2*pi/max(field%periods, 1)
-        g%lo = [r(1), z(1)]
-        g%hi = [r(2), z(2)]
-        xr = [(r(1) + (r(2) - r(1))*i/real(nr - 1, dp), i=0, nr - 1)]
-        xp = [(g%period*j/real(nphi, dp), j=0, nphi - 1)]
-        xz = [(z(1) + (z(2) - z(1))*k/real(nz - 1, dp), k=0, nz - 1)]
         allocate (y(3, nr, nphi, nz))
         bad = 0
         !$omp parallel do collapse(2) private(i, st) reduction(+:bad)
         do k = 1, nz
             do j = 1, nphi
                 do i = 1, nr
-                    call edge_field_cyl(field, xr(i), xp(j), xz(k), y(:, i, j, k), st)
+                    call edge_field_cyl(field, r(1) + (r(2) - r(1))*(i - 1)/(nr - 1), &
+                        2*pi/max(field%periods, 1)*(j - 1)/nphi, &
+                        z(1) + (z(2) - z(1))*(k - 1)/(nz - 1), y(:, i, j, k), st)
                     if (st /= FIELD_OK) bad = bad + 1
                 end do
             end do
         end do
         !$omp end parallel do
-        if (bad > 0) return
-        call tensor_bspline_init(g%spline, xr, xp, xz, y, 3, [.false., .true., .false.], &
-            [0.0_dp, g%period, 0.0_dp], fs)
-        if (fs%code /= FORTNUM_OK) return
-        status = 0
+        if (bad == 0) call grid_field_from_values(g, field%periods, r, z, y, status)
     end subroutine grid_field_build
 
     !> Axisymmetric field from (B_R, B_phi, B_Z) = bc(:, i, k) on the nodes
@@ -69,29 +59,32 @@ contains
         type(edge_grid_field_t), intent(out) :: g
         real(dp), intent(in) :: r(2), z(2), bc(:, :, :)
         integer, intent(out) :: status
-        real(dp), allocatable :: xr(:), xp(:), xz(:), y(:, :, :, :)
-        integer :: i, j, k, nr, nz
+        call grid_field_from_values(g, 0, r, z, spread(bc, 3, 4), status)
+    end subroutine grid_field_from_rz
+
+    !> Field from (B_R, B_phi, B_Z) = bc(:, i, j, k) on the nodes of
+    !> [r1, r2] x [0, 2 pi/periods) x [z1, z2].
+    subroutine grid_field_from_values(g, periods, r, z, bc, status)
+        type(edge_grid_field_t), intent(out) :: g
+        integer, intent(in) :: periods
+        real(dp), intent(in) :: r(2), z(2), bc(:, :, :, :)
+        integer, intent(out) :: status
+        integer :: i, n(4)
         type(fortnum_status_t) :: fs
         status = 1
-        nr = size(bc, 2)
-        nz = size(bc, 3)
-        if (size(bc, 1) /= 3 .or. nr < 4 .or. nz < 4) return
-        g%periods = 0
-        g%period = 2*pi
+        n = shape(bc)
+        if (n(1) /= 3 .or. any(n(2:) < 4)) return
+        g%periods = periods
+        g%period = 2*pi/max(periods, 1)
         g%lo = [r(1), z(1)]
         g%hi = [r(2), z(2)]
-        xr = [(r(1) + (r(2) - r(1))*i/real(nr - 1, dp), i=0, nr - 1)]
-        xp = [(g%period*j/4.0_dp, j=0, 3)]
-        xz = [(z(1) + (z(2) - z(1))*k/real(nz - 1, dp), k=0, nz - 1)]
-        allocate (y(3, nr, 4, nz))
-        do j = 1, 4
-            y(:, :, j, :) = bc
-        end do
-        call tensor_bspline_init(g%spline, xr, xp, xz, y, 3, [.false., .true., .false.], &
-            [0.0_dp, g%period, 0.0_dp], fs)
-        if (fs%code /= FORTNUM_OK) return
-        status = 0
-    end subroutine grid_field_from_rz
+        call tensor_bspline_init(g%spline, &
+            [(r(1) + (r(2) - r(1))*i/real(n(2) - 1, dp), i=0, n(2) - 1)], &
+            [(g%period*i/real(n(3), dp), i=0, n(3) - 1)], &
+            [(z(1) + (z(2) - z(1))*i/real(n(4) - 1, dp), i=0, n(4) - 1)], bc, 3, &
+            [.false., .true., .false.], [0.0_dp, g%period, 0.0_dp], fs)
+        if (fs%code == FORTNUM_OK) status = 0
+    end subroutine grid_field_from_values
 
     subroutine grid_eval(self, x, b, status, jac)
         class(edge_grid_field_t), intent(in) :: self
