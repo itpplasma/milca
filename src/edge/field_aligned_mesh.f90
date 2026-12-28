@@ -226,11 +226,13 @@ contains
         dphi = 2*pi/grid%planes
         length = 0
         do d = -1, 1, 2
-            if (.not. grid%shortest > 0) exit
-            call fieldline_follow(field, wall, cart(x), d, dphi/grid%substeps, grid%shortest, &
-                s, xe, tri, hit)
-            ! The field may end between the wall and the coils.
-            if (hit == LINE_FAILED) return
+            s = 0
+            if (grid%shortest > 0) then
+                call fieldline_follow(field, wall, cart(x), d, dphi/grid%substeps, &
+                    grid%shortest, s, xe, tri, hit)
+                ! The field may end between the wall and the coils.
+                if (hit == LINE_FAILED) return
+            end if
             call fa_trace(field, wall, x, d*dphi, grid%substeps, leg)
             if (.not. leg%ok) return
             ! Steps close to a coil may land anywhere. The way back reveals them.
