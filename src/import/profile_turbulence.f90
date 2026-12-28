@@ -136,14 +136,15 @@ contains
         type(profile_state_t), intent(out) :: state
         real(dp), intent(out) :: change
         integer, intent(out) :: steps, status
-        integer, parameter :: iterations = 25, trials = 20
+        integer, parameter :: iterations = 40, trials = 20
         real(dp), parameter :: probe = 0.02_dp, least = 0.01_dp, &
             stiff = 1.0e3_dp, calm = 0.05_dp, &
+            small = 1.0e-3_dp, & !! share of the largest flux below which one does not matter
             farthest = 0.5_dp !! change of ln T and ln n over which the match is still of use
         type(profile_state_t) :: next
         real(dp), dimension(3, size(face)) :: value, at, need
         real(dp) :: slope(3, 3, size(face)), damping(size(face)), rho(size(face)), h
-        logical :: searched
+        logical :: searched, balanced
         integer :: k, j, trial, first
         h = g%edge/g%n
         rho = (face - 0.5_dp)*h
@@ -170,14 +171,23 @@ contains
         status = merge(TURBULENCE_OK, TURBULENCE_NO_STATE, next%status == 0)
         if (status /= 0) return
         call demand()
+        damping = 0
         do steps = 1, iterations
             do k = 1, size(face)
-                ! From the last match, where its modes are known
-                if (steps == 1) at(:, k) = gradients(state, face(k))
+                ! From the last match, where its modes are known. Without demand any stable gradient
+                ! would match, and that of the state counts
+                if (steps == 1 .or. maxval(need(:2, k)) <= small*maxval(abs(need))) &
+                    at(:, k) = gradients(state, face(k))
                 call match(k, at(:, k), value(:, k), status)
                 if (status /= 0) return
             end do
-            damping = [(definite(k), k=1, size(face))]
+            ! Not much weaker than in the last step, which else may find another state. Where nothing
+            ! is unstable, the gradient changes by at most a quarter
+            do k = 1, size(face)
+                damping(k) = max(definite(k), damping(k)/16)
+                if (maxval(value(:2, k)) <= small*maxval(abs(need))) &
+                    damping(k) = max(damping(k), 4*maxval(abs(need(:, k))))
+            end do
             do trial = 1, trials
                 call spread_law()
                 call profile_solve(g, model, input, centre, next, state%u)
@@ -190,10 +200,12 @@ contains
             if (trial > trials) return
             call demand()
             change = maxval(abs(next%u - state%u))
+            balanced = all([(damping(k)*maxval(abs(gradients(next, face(k)) &
+                - gradients(state, face(k)))), k=1, size(face))] <= least*maxval(abs(need)))
             state = next
             status = TURBULENCE_OK
-            if (change <= tolerance .and. searched) return
-            searched = change <= tolerance
+            if (change <= tolerance .and. balanced .and. searched) return
+            searched = change <= tolerance .and. balanced
             if (searched) then
                 do k = 1, size(face)
                     lines(k)%tracks%search = .true.
@@ -239,7 +251,7 @@ contains
             real(dp), intent(out) :: y(3)
             integer, intent(out) :: status
             integer, parameter :: most = 16, halvings = 5
-            real(dp), parameter :: settled = 0.01_dp, small = 1.0e-3_dp, faint = 0.05_dp
+            real(dp), parameter :: settled = 0.01_dp, faint = 0.05_dp
             type(turbulent_line_t) :: kept
             real(dp) :: r(3), dx(3), new(3), fresh(3), rise
             logical :: silent(2)

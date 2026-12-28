@@ -13,14 +13,14 @@ program test_profile_turbulence
         turbulent_ellipses
     implicit none
     save
-    integer, parameter :: n = 20, faces(2) = [6, 15], face = faces(2), points = 75
+    integer, parameter :: n = 20, faces(3) = [4, 10, 16], face = faces(2), points = 75
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, amu = 1.66053907e-27_dp, &
         me = 9.1093837e-31_dp, a = 1, major = 3, b0 = 2, edge = 0.9_dp, density = 4.0e19_dp
     type(profile_geometry_t) :: g
     type(profile_model_t) :: model
     type(profile_input_t) :: input
     type(profile_state_t) :: state
-    type(turbulent_line_t) :: lines(2)
+    type(turbulent_line_t) :: lines(3)
     type(gk_species_t) :: s(2)
     real(dp) :: line(8, points), dl, turns, stretch, x(3), t(2), flux(2, 3, 2), electrons, change, &
         carried(3, terms, n), source(2, 0:n), radiated, rho, area, unit, power(2), inside(2), error
@@ -34,7 +34,7 @@ program test_profile_turbulence
     allocate (input%density(0:n), source=density*(1 - 0.3_dp*g%rho**2))
     input%edge_te = 800; input%edge_ti = 800
     call turbulent_ellipses(g, faces, lines)
-    call profile_solve_turbulent(lines, g, model, input, 3.0e3_dp, faces, 0.02_dp, state, change, &
+    call profile_solve_turbulent(lines, g, model, input, 3.0e3_dp, faces, 0.005_dp, state, change, &
         steps, status)
     if (status /= 0) then
         print '(a, 2i4, es10.2)', 'status, steps, change', status, steps, change

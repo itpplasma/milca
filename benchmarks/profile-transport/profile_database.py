@@ -109,7 +109,7 @@ def compare(data, program, changes):
             f"\n  {k} = {v}" for k, v in settings.items()) + "\n/\n")
         run = subprocess.run([program, "input.nml"], cwd=work, capture_output=True, text=True)
         if run.returncode != 0:
-            print(f"{label:22} ", *[v for v in run.stderr.splitlines() if v.startswith("ERROR")][:1], flush=True)
+            print(f"{label:22} ", *[v for v in run.stderr.splitlines() if v.startswith("profile_transport:")], flush=True)
             continue
         text = run.stdout
         ours = np.array([[float(v) for v in line.split()]
