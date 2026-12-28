@@ -5,11 +5,12 @@ program edge_transport_main
     ! Reads a case file and writes into csv_dir: <case_id>_profiles.csv (averages over the
     ! surfaces), <case_id>_loads.csv (one row per wall triangle of one field period),
     ! <case_id>_strips.csv (mean and largest value around the torus),
-    ! <case_id>_plane.csv (the solution in the plane phi = 0) and <case_id>_summary.csv.
+    ! <case_id>_nodes.csv (the solution on the nodes of one field period) and
+    ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
-        tag_names
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, FA_OK
+        axis, tag_names
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
@@ -37,17 +38,18 @@ program edge_transport_main
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
     ! that measure the length to the wall and the length that counts as closed; nodes on
-    ! lines shorter than shortest_m are left out
+    ! lines shorter than shortest_m are left out, which gives every plane its own box with
+    ! margin_m around the lines longer than lmax_m
     integer :: grid_nodes(2) = [60, 100], planes = 16, substeps = 8, order = 6, knots = 31
     real(dp) :: grid_r_m(2) = -1, grid_z_m(2) = 0, dphi = 2*pi/360, lmax_m = 300, &
-        shortest_m = 0, tolerance = 1e-8_dp
+        shortest_m = 0, margin_m = 0.1_dp, tolerance = 1e-8_dp
     character(len=256) :: csv_dir = 'output'
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
-        lmax_m, shortest_m, tolerance, csv_dir
+        lmax_m, shortest_m, margin_m, tolerance, csv_dir
     type(fa_mesh_t) :: m, radial
     type(fa_label_t) :: label
     type(heat_model_t) :: model, model1
@@ -92,7 +94,7 @@ program edge_transport_main
     if (st /= HEAT_OK) error stop 'edge_transport: response'
     call clock(seconds(3))
     call write_profiles()
-    call write_plane()
+    call write_nodes()
     call write_loads()
 contains
 
@@ -135,10 +137,9 @@ contains
             lo = [minval(hypot(mesh%v(1, :, :), mesh%v(2, :, :))), minval(mesh%v(3, :, :))]
             hi = [maxval(hypot(mesh%v(1, :, :), mesh%v(2, :, :))), maxval(mesh%v(3, :, :))]
         end if
-        grid%r = [(lo(1) + (hi(1) - lo(1))*(i - 0.5_dp)/grid_nodes(1), i=1, grid_nodes(1))]
-        grid%z = [(lo(2) + (hi(2) - lo(2))*(i - 0.5_dp)/grid_nodes(2), i=1, grid_nodes(2))]
         grid%planes = planes; grid%substeps = substeps; grid%order = order
         grid%shortest = shortest_m
+        call fa_boxes(grid, field, mesh, lo, hi, grid_nodes, axis, lmax_m, margin_m)
         call fa_build(m, field, mesh, grid, status)
         if (status /= FA_OK) error stop 'edge_transport: mesh'
         print '(a, 3i9)', ' nodes, planes, nodes with a stencil of lower order', m%n, &
@@ -291,78 +292,74 @@ contains
         write (csv, '(a,2(",",g0))') name, value, error
     end subroutine row
 
-    subroutine write_plane()
+    subroutine write_nodes()
         integer :: a, out
-        open (newunit=out, file=path//'_plane.csv', status='replace', action='write')
-        write (out, '(a)') 'r_m,z_m,rho,open,reach_minus_m,reach_plus_m,n_m3,te_ev,ti_ev'
-        do a = 1, m%before(2)
-            write (out, '(g0,2(",",g0),",",i0,5(",",g0))') m%x([1, 3], a), label%rho(a), &
-                merge(1, 0, label%open(a)), label%reach(:, a), exp(model%ln_n(a)), &
-                exp(state%y(:, a))
+        open (newunit=out, file=path//'_nodes.csv', status='replace', action='write')
+        write (out, '(a)') 'r_m,phi_rad,z_m,volume_m3,rho,open,reach_minus_m,reach_plus_m,'// &
+            'n_m3,te_ev,ti_ev'
+        do a = 1, m%n
+            write (out, '(5(es14.6,","),i0,5(",",es14.6))') m%x(:, a), m%vol(a), &
+                label%rho(a), merge(1, 0, label%open(a)), label%reach(:, a), &
+                exp(model%ln_n(a)), exp(state%y(:, a))
         end do
         close (out)
-    end subroutine write_plane
+    end subroutine write_nodes
 
-    ! Loads at the centres of the target triangles of one field period. Their integral
-    ! against the power that arrives there tests the interpolation.
+    ! Loads of the targets over one field period: per triangle, and per strip with the mean
+    ! and the largest value among bins of half a step between planes around the torus.
     subroutine write_loads()
-        integer, allocatable :: list(:)
-        real(dp), allocatable :: q(:, :), inc(:), c(:, :), angle(:), strip(:, :)
-        logical, allocatable :: good(:)
-        real(dp) :: period, total, peak
-        integer :: t, k, out
-        allocate (c(3, mesh%ntri))
-        c = sum(mesh%v, 2)/3
-        angle = modulo(atan2(c(2, :), c(1, :)), 2*pi)
+        real(dp), allocatable :: load(:, :), angle(:), bin(:, :, :)
+        real(dp) :: period, top(2)
+        integer :: t, k, out, bins
+        integer, parameter :: lines = 5      ! through each cell, in R and Z
+        allocate (load(2, mesh%ntri))
+        call wall_load(m, state%wall, field, mesh, lines, load)
         period = 2*pi/max(field%periods, 1)
-        ! An axisymmetric wall and field repeat after one facet.
-        if (field%periods == 0) period = 2*minval(angle, mask=mesh%tag > 1)
-        list = pack([(t, t=1, mesh%ntri)], mesh%tag > 1 .and. angle < period*(1 + 1e-9_dp))
-        allocate (q(2, size(list)), inc(size(list)), good(size(list)))
-        !$omp parallel do schedule(dynamic, 16) private(t)
-        do k = 1, size(list)
-            t = list(k)
-            call wall_load(m, model, state%y, field, mesh, c(:, t), mesh%normal(:, t), q(:, k), &
-                inc(k), good(k))
+        ! An axisymmetric plasma is one plane, whose lines end somewhere around the torus.
+        bins = merge(1, 2*m%stored, m%stored == 1)
+        angle = modulo(atan2(sum(mesh%v(2, :, :), 1), sum(mesh%v(1, :, :), 1)), 2*pi)
+        allocate (bin(3, mesh%nstrip, bins), source=0.0_dp)
+        do t = 1, mesh%ntri
+            if (mesh%strip(t) == 0 .or. .not. angle(t) < period*(1 + 1e-9_dp)) cycle
+            k = min(int(angle(t)/period*bins) + 1, bins)
+            bin(:, mesh%strip(t), k) = bin(:, mesh%strip(t), k) + [mesh%area(t), load(:, t)]
         end do
-        open (newunit=out, file=path//'_loads.csv', status='replace', action='write')
-        write (out, '(a)') 'surface,s_m,phi_rad,r_m,z_m,area_m2,incidence,q_e_W_m2,q_i_W_m2,valid'
-        allocate (strip(4, mesh%nstrip), source=0.0_dp)
-        do k = 1, size(list)
-            t = list(k); i = mesh%strip(t)
-            total = 0
-            if (i > 0) total = (mesh%s_lo(i) + mesh%s_hi(i))/2
-            write (out, '(a,8(",",g0),",",i0)') trim(tag_names(mesh%tag(t))), total, angle(t), &
-                hypot(c(1, t), c(2, t)), c(3, t), mesh%area(t), inc(k), q(:, k), &
-                merge(1, 0, good(k))
-            if (i == 0) cycle
-            strip(:3, i) = strip(:3, i) + mesh%area(t)*[1.0_dp, q(:, k)]
-            strip(4, i) = max(strip(4, i), sum(q(:, k)))
-        end do
-        close (out)
         open (newunit=out, file=path//'_strips.csv', status='replace', action='write')
         write (out, '(a)') 'surface,s_m,r_m,z_m,q_e_W_m2,q_i_W_m2,largest_q_W_m2'
         do i = 1, mesh%nstrip
-            if (.not. strip(1, i) > 0) cycle
+            if (mesh%strip_tag(i) == 1 .or. .not. sum(bin(1, i, :)) > 0) cycle
+            top(1) = maxval(sum(bin(2:3, i, :), 1)/max(bin(1, i, :), tiny(1.0_dp)), &
+                mask=bin(1, i, :) > 0)
             write (out, '(a,6(",",g0))') trim(tag_names(mesh%strip_tag(i))), &
-                (mesh%s_lo(i) + mesh%s_hi(i))/2, mesh%strip_rz(:, i), strip(2:3, i)/strip(1, i), &
-                strip(4, i)
+                (mesh%s_lo(i) + mesh%s_hi(i))/2, mesh%strip_rz(:, i), &
+                sum(bin(2:3, i, :), 2)/sum(bin(1, i, :)), top(1)
         end do
         close (out)
+        if (m%stored > 1) then
+            open (newunit=out, file=path//'_loads.csv', status='replace', action='write')
+            write (out, '(a)') 'surface,phi_rad,r_m,z_m,area_m2,q_e_W_m2,q_i_W_m2'
+            do t = 1, mesh%ntri
+                if (mesh%tag(t) == 1 .or. .not. sum(load(:, t)) > 0) cycle
+                write (out, '(a,6(",",g0))') trim(tag_names(mesh%tag(t))), angle(t), &
+                    hypot(sum(mesh%v(1, :, t)), sum(mesh%v(2, :, t)))/3, &
+                    sum(mesh%v(3, :, t))/3, mesh%area(t), load(:, t)/mesh%area(t)
+            end do
+            close (out)
+        end if
         do j = 2, mesh%ntag
             if (count(mesh%tag == j) == 0) cycle
-            total = 0; peak = 0
-            do k = 1, size(list)
-                if (mesh%tag(list(k)) /= j) cycle
-                total = total + sum(q(:, k))*mesh%area(list(k))
-                peak = max(peak, sum(q(:, k)))
+            top = 0
+            if (count(mesh%strip_tag == j) == 0) top = maxval(sum(load, 1)/mesh%area, &
+                mask=mesh%tag == j)
+            do i = 1, mesh%nstrip
+                if (mesh%strip_tag(i) /= j .or. .not. sum(bin(1, i, :)) > 0) cycle
+                top(1) = max(top(1), sum(bin(2:3, i, :))/sum(bin(1, i, :)))
+                top(2) = max(top(2), maxval(sum(bin(2:3, i, :), 1)/ &
+                    max(bin(1, i, :), tiny(1.0_dp)), mask=bin(1, i, :) > 0))
             end do
-            total = total*sum(mesh%area, mask=mesh%tag == j)/ &
-                sum(mesh%area(list), mask=mesh%tag(list) == j)
-            call row('power_from_loads_W_'//trim(tag_names(j)), total, 0.0_dp)
-            call row('largest_load_W_m2_'//trim(tag_names(j)), peak, 0.0_dp)
+            call row('largest_mean_load_W_m2_'//trim(tag_names(j)), top(1), 0.0_dp)
+            call row('largest_load_W_m2_'//trim(tag_names(j)), top(2), 0.0_dp)
         end do
-        call row('invalid_loads', real(count(.not. good), dp), 0.0_dp)
         close (csv)
     end subroutine write_loads
 end program edge_transport_main
