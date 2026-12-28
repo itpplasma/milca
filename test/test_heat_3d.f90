@@ -23,7 +23,9 @@ contains
         real(dp), intent(out) :: b(3)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: jac(3, 3)
-        real(dp) :: r, phi, d, u, v, c(3)
+        real(dp), parameter :: h = 1e-4_dp
+        real(dp) :: r, phi, d, u, v, c(3), d3(3), y(3)
+        integer :: i
         r = hypot(x(1), x(2)); phi = atan2(x(2), x(1))
         d = r - self%r0
         u = self%f/(self%r0*(self%q0 + self%q2*(d*d + x(3)**2)))
@@ -38,7 +40,14 @@ contains
         c = [v, self%f, -u]/r
         b = [c(1)*cos(phi) - c(2)*sin(phi), c(1)*sin(phi) + c(2)*cos(phi), c(3)]
         status = FIELD_OK
-        if (present(jac)) jac = 0
+        if (.not. present(jac)) return
+        do i = 1, 3
+            y = x; y(i) = x(i) + h
+            call self%eval(y, c, status)
+            y(i) = x(i) - h
+            call self%eval(y, d3, status)
+            jac(:, i) = (c - d3)/(2*h)
+        end do
     end subroutine circular_eval
 
     subroutine circular_mesh(m, field, a, cells, planes, order)
@@ -92,6 +101,8 @@ program test_heat_3d
         call pollution()
     case ('island')
         call island()
+    case ('walk')
+        call walk()
     case ('radius')
         call radius()
     case default
@@ -677,6 +688,122 @@ contains
     ! Island 2/1 of benchmarks/island-heat-jorek: T = 0 at r = 1, source
     ! exp(-(r/0.3)^2). Prints T/T(axis) at phi = 0 through the O point and through
     ! the X point for the arguments ratio, cells, planes, order.
+    ! Particles that diffuse along and across the field with an island, from birth to a wall
+    ! that takes them all, against the mesh: number in cells of 0.19 m and 45 degrees. The
+    ! island changes it by I = N - N(no island), and the particles by a = (n - N(no island)).I/I.I.
+    subroutine walk()
+        use milca_edge_cells, only: edge_cells_t, cells_build
+        use milca_edge_orbit, only: orbit_space_t
+        use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, &
+            mc_point_source_t, mc_run, MC_OK, CELL_NUMBER
+        integer, parameter :: cells = 48, n = 12, planes = 8, batches = 10
+        real(dp), parameter :: ratio = 1e5_dp, half = 1 + 6.0_dp/cells
+        type(circular_field_t), target :: field
+        type(edge_mesh_t), target :: wall
+        type(edge_cells_t) :: box
+        type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_point_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp), dimension(0:n*n*planes - 1) :: number, none, counts
+        real(dp) :: step, life(batches), island(batches), deviation(4)
+        character(32) :: arg
+        integer :: i, k, c
+        step = 2; control%markers = 120
+        if (command_argument_count() > 1) then
+            call get_command_argument(2, arg); read (arg, *) control%markers
+            call get_command_argument(3, arg); read (arg, *) step
+        end if
+        call cells_build(box, field%r0 + half*[-1, 1], half*[-1, 1], n, n, 2*planes)
+        call mesh_numbers(field, ratio, half, cells, planes, box, none, source%x, source%cdf)
+        field%eps = 6e-3_dp
+        call mesh_numbers(field, ratio, half, cells, planes, box, number, source%x, source%cdf)
+        do i = 2, size(source%cdf)
+            source%cdf(i) = source%cdf(i) + source%cdf(i - 1)
+        end do
+        source%rate = source%cdf(size(source%cdf)); source%cdf = source%cdf/source%rate
+        ! The wall of the particles is the circle where the mesh has the density zero.
+        call mesh_add_revolution(wall, 1, reshape([(field%r0 + cos(2*pi*i/128), &
+            sin(2*pi*i/128), i=0, 128)], [2, 129]), 0.0_dp, 2*pi, 180)
+        call mesh_finalize(wall, 64)
+        space%field => field; space%mesh => wall
+        source%energy = 1e-6_dp*qe; source%charge = 1
+        particle%mass = 3.3435837768e-27_dp
+        particle%d_perp = 1; particle%d_parallel = ratio
+        control%dt_factor = 1; control%step_length = step; control%t_max = 10
+        do k = 1, batches
+            control%seed = k
+            call mc_run(space, plasma, particle, source, control, res, box)
+            call require(res%status == MC_OK, 'particles')
+            counts = 0
+            do i = 1, box%n
+                c = plane_cell(i, n, planes)
+                counts(c) = counts(c) + res%cell(CELL_NUMBER, i)
+            end do
+            life(k) = sum(counts)/sum(number)
+            island(k) = sum((counts - none)*(number - none))/sum((number - none)**2)
+        end do
+        deviation = [sum(life)/batches, 0.0_dp, sum(island)/batches, 0.0_dp]
+        deviation(2) = sqrt(sum((life - deviation(1))**2)/(batches*(batches - 1)))
+        deviation(4) = sqrt(sum((island - deviation(3))**2)/(batches*(batches - 1)))
+        print '(a, f8.4, a, f7.4)', 'number of the island over that without', &
+            sum(number)/sum(none), ', largest change', maxval(abs(number - none))/maxval(none)
+        print '(2(a, f8.4, a, f7.4))', 'particles over mesh, whole number', deviation(1), ' +-', &
+            deviation(2), ', change by the island', deviation(3), ' +-', deviation(4)
+        call require(abs(deviation(1) - 1) < 3*deviation(2), 'number of particles')
+        call require(abs(deviation(3) - 1) < 3*deviation(4), 'change by the island')
+        call require(deviation(3) > 5*deviation(4), 'island seen')
+    end subroutine walk
+
+    ! Particles per cell of the box from the mesh for births S = exp(-d^2/0.09 m^2) and unit
+    ! diffusivity across the field, and the births as points.
+    subroutine mesh_numbers(field, ratio, half, cells, planes, box, number, x, birth)
+        use milca_edge_cells, only: edge_cells_t, cell_of
+        type(circular_field_t), intent(in) :: field
+        real(dp), intent(in) :: ratio, half
+        integer, intent(in) :: cells, planes
+        type(edge_cells_t), intent(in) :: box
+        real(dp), intent(out) :: number(0:)
+        real(dp), allocatable, intent(out) :: x(:, :), birth(:)
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        real(dp) :: d, angle
+        integer :: i, c, st
+        call circular_mesh(m, field, half, cells, planes, 4)
+        call linear_model(model, m, ratio, 1.0_dp)
+        allocate (x(3, m%n), birth(m%n))
+        do i = 1, m%n
+            d = hypot(m%x(1, i) - field%r0, m%x(3, i))
+            birth(i) = merge(m%vol(i)*exp(-(d/0.3_dp)**2), 0.0_dp, d < 0.99_dp)
+            model%heat(:, i) = qe*birth(i)
+            model%fixed(i) = d >= 1
+            model%value(:, i) = log(1 - 0.045_dp*(d - 1))
+            x(:, i) = [m%x(1, i)*cos(m%x(2, i)), m%x(1, i)*sin(m%x(2, i)), m%x(3, i)]
+        end do
+        allocate (state%y(2, m%n), source=0.0_dp)
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'solution')
+        number = 0
+        do i = 1, m%n
+            if (model%fixed(i)) cycle
+            ! into the half cell behind the plane
+            angle = m%x(2, i) + 0.1_dp
+            c = plane_cell(cell_of(box, [m%x(1, i)*[cos(angle), sin(angle)], m%x(3, i)]), &
+                box%nr, planes)
+            number(c) = number(c) + m%vol(i)*(exp(state%y(1, i)) - 1)
+        end do
+    end subroutine mesh_numbers
+
+    ! Cell of the mesh with planes at the angles 2 pi k/planes, from a cell of half the angle.
+    pure integer function plane_cell(cell, n, planes) result(c)
+        integer, intent(in) :: cell, n, planes
+        c = mod(cell - 1, n) + n*((cell - 1)/(2*n*planes) + &
+            n*mod((mod((cell - 1)/n, 2*planes) + 1)/2, planes))
+    end function plane_cell
+
     subroutine island()
         character(32) :: arg
         real(dp) :: ratio, axis

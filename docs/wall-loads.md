@@ -16,7 +16,7 @@ Monte Carlo of test particles from the magnetic axis to a triangulated wall, for
 |---|---|---|
 | atom | straight line | to the next event or triangle |
 | guiding centre | (8), (9) of [edge divertor](edge-divertor.md#monte-carlo) | RK4 at fixed \(\mu\) |
-| fluid particle, `d_parallel` \(=D_\parallel\) | \((u_\parallel+D_\parallel\nabla\cdot\mathbf b)h+(2D_\parallel h)^{1/2}n_0\) along the field line | RK4 on the line, no collisions |
+| fluid particle, `d_parallel` \(=D_\parallel\) | \((u_\parallel+D_\parallel\nabla\cdot\mathbf b)h+(2D_\parallel h)^{1/2}n_0\) along the field line | RK4 on the line in pieces that turn by at most 0.1, no collisions |
 | ion near a wall | \(m\dot{\mathbf v}=Ze(\mathbf E+\mathbf v\times\mathbf B)\) | exact in the field at the middle of 1/64 of a gyration |
 
 An alpha particle of 3.5 MeV gyrates with 5 cm at 5 T, more than the shadow of a tile. A guiding centre
@@ -185,6 +185,19 @@ The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time w
 | sum of all ends | births | \(10^{-12}\) |
 | straight lines from a point off the centre of a sphere | solid angle of each strip | \(\chi^2\) per strip 0.77 |
 | label (3) on five surfaces of the flux function | one value on each | spread below 0.003 |
+
+### Fluid particles through an island
+
+Births \(e^{-r^2/(0.3\,\mathrm m)^2}\) in a torus of \(R=3\) m with an absorbing wall at \(r=1\) m, \(q=1.5+r^2\), a 2/1 island of 0.44 m width at \(r=0.7\) m, \(D_\perp=1\) m²/s,
+\(D_\parallel=10^5\) m²/s. Reference is the steady state of the [mesh solver](transport-3d.md), where the island lowers the number of particles by 14.5 % (`heat_3d_walk` with fewer particles):
+
+| \((2D_\parallel h)^{1/2}\) | Number in the torus, particles over mesh | Change of the density by the island, projected on that of the mesh |
+|---|---|---|
+| 3 m | \(1.013\pm0.003\) | \(0.95\pm0.02\) |
+| 2 m | \(1.006\pm0.002\) | \(0.99\pm0.01\) |
+| 1 m | \(1.003\pm0.003\) | \(1.00\pm0.02\) |
+
+The error of the step is that of the wall, which steps of the width \(s\) see \(0.58\,s\) farther out. The step across the field in the first line is 9 mm.
 
 ### Radial diffusion by collisions
 

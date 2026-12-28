@@ -270,6 +270,7 @@ flowchart TB
         drift_kinetics_moments["drift kinetics with moments of the collisions, impurities"]
         monoenergetic["drift kinetics at one energy"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        transport_3d["fluid transport in 3D from the axis to the wall"]
         profile_solver["steady profiles of temperature and density"]
     end
     subgraph empirical["empirical laws"]
@@ -312,12 +313,14 @@ flowchart TB
     linkStyle 16 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"14 %"| closed_neoclassical
     linkStyle 17 stroke:#b5452c,stroke-width:3px
+    orbit_monte_carlo ---|"0.3 %"| transport_3d
+    linkStyle 18 stroke:#2e7d4f,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 18 stroke:#c99a00,stroke-width:3px
-    collision_operator ---|"1.0 %"| drift_kinetics_2d
     linkStyle 19 stroke:#c99a00,stroke-width:3px
+    collision_operator ---|"1.0 %"| drift_kinetics_2d
+    linkStyle 20 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 20 stroke:#b5452c,stroke-width:3px
+    linkStyle 21 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -333,6 +336,7 @@ flowchart TB
         collision_operator["Coulomb collision operator"]
         drift_kinetics_3d["drift kinetics in two angles"]
         drift_kinetics_2d["drift kinetics in one angle"]
+        orbit_monte_carlo["orbits with collisions from the axis to the wall"]
         runaway_kinetics["relativistic kinetic equation of electrons"]
     end
     subgraph reduced["reduced models"]
@@ -340,6 +344,7 @@ flowchart TB
         monoenergetic["drift kinetics at one energy"]
         wells["trapped particles in the wells of a field line"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        transport_3d["fluid transport in 3D from the axis to the wall"]
         profile_solver["steady profiles of temperature and density"]
     end
     subgraph empirical["empirical laws"]
@@ -368,10 +373,12 @@ flowchart TB
     linkStyle 9 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_3d ---|"22 %"| closed_neoclassical
     linkStyle 10 stroke:#888888,stroke-width:3px
+    orbit_monte_carlo ---|"0.3 %"| transport_3d
+    linkStyle 11 stroke:#2e7d4f,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 11 stroke:#c99a00,stroke-width:3px
+    linkStyle 12 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 12 stroke:#b5452c,stroke-width:3px
+    linkStyle 13 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -396,6 +403,7 @@ flowchart TB
 | drift kinetics in two angles and drift kinetics in one angle | bootstrap current and radial fluxes | \(eaE_r/T\) \(0\) | 1e-13, verified | 2e-9 | none, equal equations | Legendre polynomials, collision operator | `neoclassical_chart_symmetry` |
 | drift kinetics in one angle and collisional laws of the profile solver | heat diffusivity of ions | \(n_e [m^{-3}]\) \(2.00\cdot10^{18}\) to \(2.00\cdot10^{21}\), \(\epsilon\) \(0.12\) | 14 %, open | 1.0 % | error of the fit, not given. Cause: fit of Chang and Hinton, low at high collision frequency | Coulomb logarithm | `profile_transport_kinetic_tokamak` |
 | drift kinetics in two angles and collisional laws of the profile solver | heat diffusivities of electrons and ions | \(\epsilon_{eff}\) \(0.084\) | 22 %, undecided | 34 % | error of the interpolation, not given | Coulomb logarithm | `profile_transport_kinetic_stellarator` |
+| orbits with collisions from the axis to the wall and fluid transport in 3D from the axis to the wall | density between axis and wall in a field with a 2/1 island | \(D_\parallel/D_\perp\) \(1.00\cdot10^{5}\) | 0.3 %, verified | 0.3 % | none, equal equations. Cause: statistical error of the particles | field | `heat_3d_walk` |
 | Coulomb collision operator and relativistic kinetic equation of electrons | conductivity with trapped electrons, momentum returned in all degrees | \(f_t\) \(0.25\) to \(0.75\) | 2.8 %, accepted | 2.8 % | momentum returned in the degrees 3, 5, .... Cause: the first model keeps degree 1 | none | `model_pairs_resistance` |
 | Coulomb collision operator and drift kinetics in one angle | conductivity with trapped electrons | \(\nu_{*e}\) \(0\), \(\epsilon\) \(0.3\) | 1.0 %, accepted | 2.0 % | none, equal equations. Cause: extrapolation to vanishing collisions | collision operator | `model_pairs_resistance` |
 | Coulomb collision operator and fitted bootstrap current and conductivity | conductivity without collisions of trapped electrons | \(f_t\) \(0.25\) to \(0.75\) | 20 %, open | 1e-5 | error of the fit, not given | none | `model_pairs_resistance` |
@@ -798,7 +806,7 @@ flowchart TB
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |
 | drift kinetics across an island | published threshold of small islands |
 | drift kinetics with moments of the collisions, impurities | rotation, measured neoclassical flux |
-| orbits with collisions from the axis to the wall | fluid transport at high collisionality, islands |
+| orbits with collisions from the axis to the wall | fluid transport at high collisionality with orbits |
 | gyrokinetics of a flux tube | nonlinear fluxes against the laws of the profile solver |
 | critical gradient from averages along field lines | stiffness is a fit to published runs, unchecked by an own nonlinear run |
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |

@@ -40,7 +40,7 @@
 &rung name = 'drift_kinetics_hp', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics with adaptive elements', milca = 'dk_hp' /
 &rung name = 'drift_kinetics_moments', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics with moments of the collisions, impurities', milca = 'dk_moment, impurity_transport', gap = 'rotation, measured neoclassical flux' /
 &rung name = 'monoenergetic', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics at one energy', milca = 'dk_mono' /
-&rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'fluid transport at high collisionality, islands' /
+&rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'fluid transport at high collisionality with orbits' /
 &rung name = 'wells', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'trapped particles in the wells of a field line', confidence = 'neoclassical perpendicular transport', milca = 'wells_ripple, wells_kinetic' /
 &rung name = 'fitted_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'fitted bootstrap current and conductivity', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'bootstrap_current' /
 &rung name = 'closed_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'collisional laws of the profile solver', milca = 'profile_transport' /
@@ -75,6 +75,7 @@
 
 ! models: edge and wall
 &rung name = 'edge_line', field = 'edge', level = 'reduced', configuration = 'both', label = 'heat conduction along a field line with radiation', milca = 'divertor_detachment' /
+&rung name = 'transport_3d', field = 'edge', level = 'reduced', configuration = 'both', label = 'fluid transport in 3D from the axis to the wall', milca = 'edge_transport' /
 &rung name = 'two_point', field = 'edge', level = 'empirical', configuration = 'both', label = 'two-point model of the scrape-off layer', milca = 'edge_background' /
 &rung name = 'wall_kinetics', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, continuum', milca = 'edge_wall_losses' /
 &rung name = 'wall_markers', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, Monte Carlo', milca = 'edge_wall_torus' /
@@ -311,6 +312,8 @@
     parameter = 'e/a', range_lo = 0, range_hi = 0.4, error = 0, 0.012, deviation = 0.0081, cause = 'the flat facets of the sphere lie 0.6 % of the radius inside', shared = 'no scattering', test = 'neutron_load_sphere', 'neutron_load_ring' /
 &pair name = 'wall_load_cylinder', first = 'neutron_exact', second = 'neutron_3d', kind = 'limit', configuration = 'both', quantity = 'neutron load of a torus against a cylinder',
     parameter = 'a/R_0', range_lo = 0.02, range_hi = 0.04, term = '\(a/R_0\)', neglected = 0.04, error = 0, 0.001, deviation = 0.0311, cause = 'proportional to the inverse aspect ratio', shared = 'no scattering', test = 'neutron_load_cylinder' /
+&pair name = 'island_walk', first = 'orbit_monte_carlo', second = 'transport_3d', kind = 'equations', configuration = 'both', quantity = 'density between axis and wall in a field with a 2/1 island',
+    parameter = 'D_\parallel/D_\perp', range_lo = 1e5, range_hi = 1e5, error = 0.003, 4e-4, deviation = 0.003, cause = 'statistical error of the particles', shared = 'field', test = 'heat_3d_walk' /
 &pair name = 'wall_load_flights', first = 'neutron_3d', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'neutron load of the cells of a concave helical wall',
     parameter = 'E_n [MeV]', range_lo = 14.1, range_hi = 14.1, error = 3e-3, 0.029, deviation = 0.030, cause = 'statistical error of the neutrons per cell', shared = 'triangles of the wall, no scattering', test = 'neutron_load_flights' /
 &pair name = 'avalanche_strong', first = 'runaway_kinetics', second = 'runaway_diffusion', kind = 'fit', configuration = 'both', quantity = 'growth of runaway electrons with neon',
