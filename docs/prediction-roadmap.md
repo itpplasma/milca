@@ -57,7 +57,7 @@ errors, one benchmark inside of MILCA and one outside.
 | R3 (done) | [pellet ablation and deposition](pellet-fuelling.md) | density in the core | ms |
 | R4 (done) | [electron cyclotron rays, absorption, current drive](electron-cyclotron-waves.md) | heating of stellarators, control of islands | s |
 | R5 (done) | [steady profiles with critical gradient and neoclassical flux](profile-transport.md) (I4, EP6) | fusion power | s |
-| R6 | pressure limit of the edge barrier from ballooning and peeling modes | fusion power of a tokamak | min |
+| R6 (done) | pressure limit of the edge barrier from ballooning and peeling modes | fusion power of a tokamak | min |
 | R7 (done) | [vertical instability with conducting walls](vertical-stability.md) | elongation, disruptions | s |
 | R8 (done) | [neutral beam deposition and slowing down](neutral-beams.md) | heating, current drive, fast-ion pressure | s |
 | R9 (done) | [neutron load of the wall in 3D](neutron-load.md) | lifetime of the blanket | s |

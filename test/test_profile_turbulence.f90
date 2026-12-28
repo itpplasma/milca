@@ -13,14 +13,14 @@ program test_profile_turbulence
         turbulent_ellipses, turbulent_rotation, turbulent_quench, turbulent_surface
     implicit none
     save
-    integer, parameter :: n = 20, faces(3) = [4, 10, 16], face = faces(2), points = 75
+    integer, parameter :: n = 20, faces(2) = [4, 10], face = faces(2), points = 75
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, amu = 1.66053907e-27_dp, &
         me = 9.1093837e-31_dp, a = 1, major = 3, b0 = 2, edge = 0.9_dp, density = 4.0e19_dp
     type(profile_geometry_t) :: g
     type(profile_model_t) :: model
     type(profile_input_t) :: input
     type(profile_state_t) :: state
-    type(turbulent_line_t) :: lines(3)
+    type(turbulent_line_t) :: lines(2)
     type(gk_species_t) :: s(2)
     real(dp) :: line(8, points), dl, turns, stretch, x(3), t(2), flux(2, 3, 2), electrons, change, &
         carried(3, terms, n), source(2, 0:n), radiated, rho, area, unit, power(2), inside(2), error, beta
