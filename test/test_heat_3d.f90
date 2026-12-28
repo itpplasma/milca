@@ -75,6 +75,9 @@ program test_heat_3d
     use milca_flow_3d
     use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
         wall_load
+    use milca_charge_states_3d, only: impurity_t, charge_states_solve
+    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
+        impurity_fluid_force
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_species, only: qe => elementary_charge_si
     implicit none
@@ -91,6 +94,8 @@ program test_heat_3d
         call diamagnetic()
     case ('drift')
         call drift()
+    case ('charge_states')
+        call charge_states()
     case ('coupled')
         call coupled()
     case ('loads')
@@ -524,6 +529,87 @@ contains
             deallocate (y, phi)
         end do
     end subroutine diamagnetic
+
+    ! Impurity between two plates in a plasma at rest in the middle: the density of charge 2,
+    ! made at a uniform rate, follows d n' = w n - S x. Then the ratios of the charges where
+    ! ionisation and recombination are fast.
+    subroutine charge_states()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e18_dp
+        integer, parameter :: steps = 20000
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :)
+        real(dp) :: ref(0:steps), h, x, sound, error(2), k(4), at
+        integer :: c, i, j
+        logical :: ok
+        h = r0*half/steps
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 60*3**c)
+            allocate (y(4, m%n), n(2, m%n), wall(2, m%nlegs))
+            do i = 1, m%n
+                y(:, i) = [(plasma((m%x(2, i) - pi)*r0, j), j=1, 4)]
+                y(4, i) = y(4, i)*sign(1.0_dp, m%b(2, i))
+            end do
+            imp%length = 1e9_dp; imp%d = spread(1.0_dp, 1, m%n); imp%source = rate*m%vol
+            ! Every ion loses its second electron at once.
+            imp%ionisation = spread([1e-8_dp], 2, m%n); imp%recombination = 0*imp%ionisation
+            call charge_states_solve(m, imp, y, n, wall, ok)
+            call require(ok, 'impurity between plates')
+            call require(abs(sum(wall)/sum(imp%source) - 1) < 1e-6_dp, 'balance of the impurity')
+            sound = sqrt(qe*sum(exp([(plasma(r0*half, i), i=1, 2)]))/3.3435837768e-27_dp)
+            ref(steps) = rate*r0*half/sound
+            do j = steps, 1, -1
+                x = j*h
+                k(1) = change(imp, rate, x, ref(j))
+                k(2) = change(imp, rate, x - h/2, ref(j) - h/2*k(1))
+                k(3) = change(imp, rate, x - h/2, ref(j) - h/2*k(2))
+                k(4) = change(imp, rate, x - h, ref(j) - h*k(3))
+                ref(j - 1) = ref(j) - h*(k(1) + 2*k(2) + 2*k(3) + k(4))/6
+            end do
+            error(c) = 0
+            do i = 1, m%n
+                at = abs(m%x(2, i) - pi)*r0
+                if (at > 0.8_dp*r0*half) cycle
+                error(c) = max(error(c), abs(n(2, i)/ref(nint(at/h)) - 1))
+            end do
+            print '(a, i5, 4es11.3)', 'planes, density in the middle, exact, error, charge 1', &
+                m%n/16, maxval(n(2, :)), ref(0), error(c), maxval(n(1, :))
+            if (c == 1) deallocate (y, n, wall)
+        end do
+        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 2.5_dp, 'density of the impurity')
+        imp%ionisation = spread([3e-12_dp], 2, m%n); imp%recombination = spread([1e-12_dp], 2, m%n)
+        call charge_states_solve(m, imp, y, n, wall, ok)
+        ! In front of the plates the ions leave before they reach the balance.
+        error(1) = maxval(abs(n(2, :)/n(1, :)/3 - 1), mask=abs(m%x(2, :) - pi) < 0.8_dp*half)
+        print '(a, es11.3)', 'coronal ratio of the charges, error', error(1)
+        call require(ok .and. error(1) < 1e-3_dp, 'coronal ratio')
+    end subroutine charge_states
+
+    ! Colder and thinner towards the plates, with a slow flow to them.
+    pure real(dp) function plasma(x1, field1)
+        real(dp), intent(in) :: x1
+        integer, intent(in) :: field1
+        real(dp) :: s1(4)
+        s1 = [log(40 - x1**2/10), log(50 - x1**2/8), log(2e19_dp*(1 - (x1/20)**2)), &
+            300*x1/speed]
+        plasma = s1(field1)
+    end function plasma
+
+    real(dp) function change(imp, rate, x1, n1)
+        type(impurity_t), intent(in) :: imp
+        real(dp), intent(in) :: rate, x1, n1
+        real(dp) :: te, ti, mu, alpha, beta, tau, t2, t3, other, field, w, d
+        te = exp(plasma(x1, 1)); ti = exp(plasma(x1, 2))
+        ! E = -(T_e n'/n + 1.71 T_e') of an electron fluid without current.
+        field = te*(x1/200)/(1 - (x1/20)**2) + 1.71_dp*x1/5
+        call impurity_force_coefficients(2.0_dp, imp%mass, imp%ion, mu, alpha, beta)
+        call impurity_collision_times(imp%mass, imp%ion, ti, ti, exp(plasma(x1, 3)), 2.0_dp, &
+            imp%coulomb_log, tau, t2, t3)
+        call impurity_fluid_force(2.0_dp, alpha, beta, qe, field, -x1/5, -x1/4, 300*x1, tau, &
+            imp%mass*1.66053906892e-27_dp, other, w)
+        d = tau*qe*ti/(imp%mass*1.66053906892e-27_dp)
+        change = (w*n1 - rate*x1)/d
+    end function change
 
     ! Coefficients one, no sources, for tests of single terms.
     subroutine uniform_model(m, model)
