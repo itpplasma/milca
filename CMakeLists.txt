@@ -600,9 +600,9 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/edge/heat_3d.f90 src/edge/flow_3d.f90 src/edge/transport_profiles.f90
     src/edge/charge_states_3d.f90 src/edge/line_heat.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
-target_link_libraries(test_heat_3d PRIVATE milca_continuum)
+target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
-        coupled sonic potential diamagnetic drift charge_states)
+        coupled sonic potential diamagnetic drift charge_states closure)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
         ENVIRONMENT "OMP_NUM_THREADS=4")
@@ -758,7 +758,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/nested_operation.f90
     src/mhd/map_spectrum.f90
     src/generated/milca_bootstrap_leaves.f90
-    src/mhd/bootstrap_current.f90
+    src/mhd/bootstrap_current.f90 src/edge/core_closure.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
@@ -3285,7 +3285,7 @@ set_tests_properties(edge_impurity_app_runaway PROPERTIES FIXTURES_REQUIRED edge
     PASS_REGULAR_EXPRESSION "edge_impurity: no steady state")
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
 add_executable(edge_transport app/edge_transport.f90)
-target_link_libraries(edge_transport PRIVATE milca_continuum milca_io)
+target_link_libraries(edge_transport PRIVATE milca_continuum milca_mhd milca_io)
 add_test(NAME edge_transport_sn_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_transport.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

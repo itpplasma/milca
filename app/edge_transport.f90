@@ -9,6 +9,7 @@ program edge_transport_main
     ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_charge_states_3d, only: impurity_t, charge_states_solve
+    use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
     use milca_edge_atomic_readers, only: atomic_read_adf11
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
@@ -41,6 +42,9 @@ program edge_transport_main
     ! the diffusivity d_current_m2_s across the field and, inside rho = 1, the field that
     ! balances the ion pressure with the poloidal flow poloidal_flow dTi/dr/(e B). drifts
     ! scales E x B and the magnetic drifts, which act outside rho = drift_rho.
+    ! neoclassical adds the heat conduction of the ions in an axisymmetric field inside
+    ! rho = 1 and replaces poloidal_flow, both from the profiles in one dimension.
+    logical :: neoclassical = .false.
     ! impurity_charge > 0 follows the charge states of a trace of this nuclear charge and
     ! impurity_mass_u, impurity_s [1/s] of them ionised about rho = impurity_rho with the width
     ! particle_width, with ADF11 files of ionisation, recombination, line and recombination
@@ -77,6 +81,7 @@ program edge_transport_main
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, &
         conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
+        neoclassical, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
@@ -85,7 +90,7 @@ program edge_transport_main
     type(flow_model_t) :: model, model1
     type(heat_state_t) :: state, state1
     type(flow_state_t) :: flow, flow1
-    real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :)
+    real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :), ions(:, :)
     character(len=:), allocatable :: commit, tree, path
     integer :: unit, st, csv, i, j
     logical :: ok
@@ -126,8 +131,8 @@ program edge_transport_main
     call clock(seconds(2))
     call reduce()
     allocate (state1%y(2, radial%n), source=log(500.0_dp))
-    call heat_solve(radial, model1%heat_model_t, state1, st, tolerance)
-    if (st /= HEAT_OK) error stop 'edge_transport: heat balance in one dimension'
+    call one_dimension()
+    if (neoclassical) call add_neoclassical()
     ! A flat hot start: any variation along the field lines would drive heat that no wall
     ! can take, so the solution in one dimension does not serve.
     allocate (state%y(2, m%n), source=log(500.0_dp))
@@ -168,13 +173,97 @@ contains
         call run%close_config(unit, group, ios, msg)
     end subroutine read_group
 
-    ! Density, flow and temperatures together, from the temperatures at given density.
-    subroutine solve_flow()
-        real(dp), allocatable :: all(:, :, :)
+    ! Heat, with sources of particles also density and flow, on the mesh in rho.
+    subroutine one_dimension()
+        call heat_solve(radial, model1%heat_model_t, state1, st, tolerance)
+        if (st /= HEAT_OK) error stop 'edge_transport: heat balance in one dimension'
+        if (.not. particles_s > 0) return
         flow1%y = reshape([(state1%y(:, i), model1%ln_n(i), 0.0_dp, i=1, radial%n)], &
             [4, radial%n])
         call flow_solve(radial, model1, flow1, st, tolerance)
         if (st /= HEAT_OK) error stop 'edge_transport: flow in one dimension'
+        state1%y = flow1%y(:2, :); model1%ln_n = flow1%y(3, :)
+    end subroutine one_dimension
+
+    ! Coefficients and profiles in turn. Next to the axis the width of the orbits exceeds the
+    ! radius, and at the X-point q diverges, so the outermost surfaces followed count there.
+    subroutine add_neoclassical()
+        integer, parameter :: rounds = 20
+        type(closed_surface_t) :: surface(knots)
+        real(dp) :: r_of(knots), anomalous(knots), old(knots), b(3), c(3), jac(3, 3), centre(2)
+        integer :: inner, outer, s, round
+        centre = m%x([1, 3], minloc(label%rho, 1))
+        do i = 1, 10
+            call field%eval([centre(1), 0.0_dp, centre(2)], b, s, jac)
+            centre = centre - [jac(3, 3)*b(1) - jac(1, 3)*b(3), jac(1, 1)*b(3) - jac(3, 1)*b(1)]/ &
+                (jac(1, 1)*jac(3, 3) - jac(1, 3)*jac(3, 1))
+        end do
+        call field%eval([centre(1), 0.0_dp, centre(2)], b, s)
+        call field%eval([0.0_dp, centre(1), centre(2)], c, st)
+        if (norm2([b(2) + c(1), b(1) - c(2), b(3) - c(3)]) > 1e-9_dp*norm2(b)) &
+            error stop 'edge_transport: neoclassical needs an axisymmetric field'
+        inner = count(rho < 0.1_dp) + 1; outer = count(rho < 0.98_dp)
+        call midplane(centre, r_of)
+        do i = inner, outer
+            call surface_follow(field, centre, [r_of(i), centre(2)], 0.02_dp, surface(i), ok)
+            if (.not. ok) error stop 'edge_transport: open surface inside rho = 1'
+        end do
+        allocate (ions(2, knots), source=0.0_dp)
+        anomalous = model1%chi(2, :)
+        do round = 1, rounds
+            old = ions(1, :)
+            do i = inner, outer
+                call neoclassical_ions(surface(i), mass_kg, exp(model1%ln_n(i)), &
+                    exp(state1%y(1, i)), exp(state1%y(2, i)), ions(1, i), ions(2, i))
+            end do
+            ions(:, :inner - 1) = spread(ions(:, inner), 2, inner - 1)
+            ions(:, outer + 1:) = spread(ions(:, outer), 2, knots - outer)
+            model1%chi(2, :) = anomalous + merge(ions(1, :), 0.0_dp, rho < 1)
+            call one_dimension()
+            if (maxval(abs(ions(1, :) - old)) < 1e-6_dp*maxval(model1%chi(2, :))) exit
+        end do
+        if (round > rounds) error stop 'edge_transport: neoclassical coefficients'
+        do i = 1, m%n
+            if (label%rho(i) < 1) model%chi(2, i) = model%chi(2, i) + &
+                at_radius(ions(1, :), label%rho(i))
+        end do
+        print '(a, 3f9.4, a, 3f8.3)', ' ion conduction [m^2/s] at rho = 0.25, 0.5, 0.75', &
+            [(at_radius(ions(1, :), 0.25_dp*i), i=1, 3)], ', k', &
+            [(at_radius(ions(2, :), 0.25_dp*i), i=1, 3)]
+    end subroutine add_neoclassical
+
+    ! Major radius outside of the axis at the knots of rho, from the nodes next to its height.
+    subroutine midplane(centre, r_of)
+        real(dp), intent(in) :: centre(2)
+        real(dp), intent(out) :: r_of(:)
+        real(dp) :: height, below(2), above(2)
+        integer :: a
+        height = minval(abs(m%x(3, :) - centre(2)))*(1 + 1e-6_dp)
+        do i = 1, size(r_of)
+            below = [centre(1), 0.0_dp]; above = [huge(1.0_dp), huge(1.0_dp)]
+            do a = 1, m%n
+                if (m%x(1, a) < centre(1) .or. abs(m%x(3, a) - centre(2)) > height) cycle
+                if (label%rho(a) <= rho(i) .and. m%x(1, a) > below(1)) &
+                    below = [m%x(1, a), label%rho(a)]
+                if (label%rho(a) > rho(i) .and. m%x(1, a) < above(1)) &
+                    above = [m%x(1, a), label%rho(a)]
+            end do
+            r_of(i) = below(1) + (above(1) - below(1))*(rho(i) - below(2))/(above(2) - below(2))
+        end do
+    end subroutine midplane
+
+    pure real(dp) function at_radius(f, x)
+        real(dp), intent(in) :: f(:), x
+        real(dp) :: t
+        integer :: j0
+        t = min(x/rho(2), knots - 1.0_dp)
+        j0 = min(int(t), knots - 2)
+        at_radius = f(j0 + 1)*(1 - t + j0) + f(j0 + 2)*(t - j0)
+    end function at_radius
+
+    ! Density, flow and temperatures together, from the temperatures at given density.
+    subroutine solve_flow()
+        real(dp), allocatable :: all(:, :, :)
         allocate (flow%y(merge(5, 4, potential), m%n), source=0.0_dp)
         flow%y(:2, :) = state%y
         flow%y(3, :) = model%ln_n
@@ -186,6 +275,7 @@ contains
             model%ds = 0*model%d + d_current_m2_s
             model%ambipolar = merge(1.0_dp, 0.0_dp, label%rho < 1)
             model%poloidal = 0*model%d + poloidal_flow
+            if (neoclassical) model%poloidal = [(at_radius(ions(2, :), label%rho(i)), i=1, m%n)]
             ! Below 1.7 Te the thermal force would call for huge currents of electrons.
             flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
         end if
@@ -194,7 +284,6 @@ contains
         allocate (all(size(flow%y, 1), m%n, 3))
         call flow_response(m, model, flow, all, st)
         dy = all(:2, :, :)
-        state1%y = flow1%y(:2, :); model1%ln_n = flow1%y(3, :)
         state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
         state%wall = flow%wall(:2, :); state%side = flow%side(:2)
         state%defect = flow%defect(1); state%iterations = flow%iterations
