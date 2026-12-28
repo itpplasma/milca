@@ -1,8 +1,14 @@
 # Neoclassical transport of impurities
 
 Radial flux of trace and other impurities in tokamaks, quasi-symmetric and other stellarators from one
-equation. `milca_dk_moment` is the fast form of `surface_transport` ([drift-kinetics.md](drift-kinetics.md))
-with the same drives, units and `surface_fluxes`.
+equation, density of tungsten in a steady plasma and its radiation.
+
+| Field | Solver of the local drift-kinetic equation | Time per surface and state |
+|---|---|---|
+| axisymmetric, quasi-symmetric (one angle) | `moment_transport_scaled`, the fast form below | 0.1 ms |
+| other (two angles) | `surface_transport` ([drift-kinetics.md](drift-kinetics.md)) | 0.5 min on 6 cores |
+
+Both have the same drives and units, so that `milca_impurity_transport` treats their matrices alike.
 
 ## Equation
 
@@ -30,6 +36,27 @@ The table holds the combinations that vanish or are constant in a symmetric fiel
 \(L''\) of the radial response that is left after the Pfirsch-Schlueter and the viscous flux are taken out is
 zero there. It is the only part through which \(E_r\) moves particles.
 
+## Density and radiation
+
+With the main ions of density \(n_i\), one temperature \(T_i\) and the electric field, (1) gives per surface
+
+\[ \langle\Gamma_z\cdot\nabla\rho\rangle = -D_{nc}\,n_z' + V_{nc}\,n_z, \qquad
+V_{nc} = V_n\frac{n_i'}{n_i} + V_T\frac{T_i'}{T_i} + V_E\frac{Z e\,\Phi'}{T_i}, \qquad ' = d/d\rho, \tag{5} \]
+
+for the mean charge \(Z(T_e)\) in coronal equilibrium. Turbulence enters as a diffusivity \(D_t\) [m²/s] and a speed
+\(V_t\) [m/s] given at the faces of the grid (`impurity_flow`). For one mode of `gk_line_flux` ([gyrokinetics.md](gyrokinetics.md)) with the amplitude
+\(C=k_y\langle|\phi|^2\rangle\), \(D_t=C\,a\,F_{12}\) and \(V_t=C\,(F_{11}-a\,\partial_x\ln T_z\,F_{13})\) with \(F\) = `flux`, times
+the reference velocity. This link is not built. Without a source the density of the impurity is
+
+\[ \frac{n_z'}{n_z} = \frac{V' V_{nc} + A\,r' V_t}{V' D_{nc} + A\,D_t}, \qquad A = V'\langle|\nabla\rho|^2\rangle, \tag{6} \]
+
+with the volume \(V(\rho)\) and the local minor radius \(r(\rho)\). It radiates \(n_e n_z L_W(T_e)\) out of the electrons in
+[`profile_transport`](profile-transport.md), which repeats both steps until the lost power settles. \(L_W\) and \(Z\) are
+the fits of [Mavrin (2018)](https://doi.org/10.1080/10420150.2018.1462361). They lie within 4 % and 0.8 % of
+[Pütterich et al. (2010)](https://doi.org/10.1088/0029-5515/50/2/025012), Table 2.
+
+`impurity_confinement` gives the slowest decay time of the same operator, the confinement time after laser blow-off.
+
 ## Limits
 
 A heavy collisional impurity of charge \(Z\) in ions of charge 1 has
@@ -49,9 +76,26 @@ classical flux. \(D\) does not depend on \(Z\), so the sum over the charge state
 | axisymmetric, quasi-symmetric | zero, because \(L''=0\) and collisions conserve momentum |
 | other | along \(Z e E_r\): inward for \(E_r<0\) (ion root), outward for \(E_r>0\) (electron root) |
 
+## Results
+
+**Largest tungsten density.** Tungsten without source, uniform turbulent diffusivity \(D_t\), speed \(V_t\,\rho\). Numbers: density over \(n_e\) at the edge of the model.
+
+| Plasma ([inputs](profile-transport.md)) | Criterion | \(V_t=0\) | \(V_t<0\) | \(V_t>0\) |
+|---|---|---|---|---|
+| ITER, 50 MW, \(D_t=1\) m²/s, \(V_t=\mp1\) m/s | two thirds of the power without tungsten cross the edge | \(4.1\times10^{-5}\) | \(2.8\times10^{-5}\) | \(5.6\times10^{-5}\) |
+| | one third | \(7.8\times10^{-5}\) | \(5.3\times10^{-5}\) | \(1.1\times10^{-4}\) |
+| | no steady state above | \(1.0\times10^{-4}\) | \(6.7\times10^{-5}\) | \(1.4\times10^{-4}\) |
+| Stellaris, 268 MW after its own radiation, \(D_t=0.7\) m²/s, \(V_t=\mp0.5\) m/s | tungsten radiates all of it | \(3.3\times10^{-5}\) | \(2.6\times10^{-5}\) | \(4.2\times10^{-5}\) |
+
+- Fajardo et al. (IAEA Fusion Energy Conference 2025, preprint IAEA-CN-316-2857) find Q > 10 in ITER up to
+  \(5\times10^{-5}\) at the top of the pedestal with gyrofluid turbulence.
+- Without turbulence screening empties the core of ITER: (3) at a flat density gives \(n_z\propto T^{-Z/2}\).
+- With fusion instead of fixed heating Stellaris has a second, thermally unstable burning state, in which radiation raises the
+  temperature. `centre` selects the state.
+
 ## Checks
 
-`ctest -R dk_moment`, deuterium with a trace of tungsten:
+`ctest -R 'dk_moment|impurity_transport'`, deuterium with a trace of tungsten:
 
 | Check | Reference | Result |
 |---|---|---|
@@ -62,12 +106,56 @@ classical flux. \(D\) does not depend on \(Z\), so the sum over the charge state
 | ion flux at 10 keV, \(10^{20}\) m⁻³, tokamak and rippled field | `surface_transport` | 0.96 to 1.00 |
 | tungsten flux by gradients of the ions, same cases | `surface_transport` | 0.97 to 1.02 |
 
+**SFINCS.** Trace of W⁴⁰⁺ in W7-X at mid volume, 1.5 keV, \(5\times10^{19}\) m⁻³, potential \(\varphi s\),
+\(\langle\Gamma\cdot\nabla\rho\rangle/n\) with 15 x 21 angles and 32 Legendre degrees in both codes
+([recipe](../benchmarks/neoclassical-surfaces/README.md)):
+
+| \(\varphi\) [kV] | \(D\) [10⁻³ s⁻¹] SFINCS | `surface_transport` | fast form | \(V\) [s⁻¹] SFINCS | `surface_transport` | fast form |
+|---|---|---|---|---|---|---|
+| 0 | 5.43 | 5.33 | 5.46 | -0.374 | -0.380 | -0.259 |
+| 1 | 2.744 | 2.737 | 4.26 | -0.1104 | -0.1111 | -0.1994 |
+| 3 | 2.133 | 2.129 | 2.84 | -0.1771 | -0.1780 | -0.2504 |
+| 6 | 1.970 | 1.970 | 2.00 | -0.4141 | -0.4189 | -0.3829 |
+| classical part | 20.45 | 20.12 | | -1.099 | -1.119 | |
+
+**Published W7-X case.** Coefficients of [Langenberg et al. (2020)](https://doi.org/10.1063/5.0004462), Fig. 4, with
+profiles and field read from their Fig. 1 ([script](../benchmarks/impurity-transport/README.md)), pure hydrogen,
+\(\Gamma=-D\,n_z'+v\,n_z\) in m²/s and m/s:
+
+| \(\rho\) | Impurity | \(D\) [10⁻³] MILCA | SFINCS | DKES | \(v\) MILCA | SFINCS | DKES |
+|---|---|---|---|---|---|---|---|
+| 0.2 | Si¹²⁺ | 4.57 | 6.24 | 5.56 | 0.20 | 0.24 | 0.21 |
+| 0.3 | Si¹²⁺ | 4.50 | 6.06 | 5.38 | 0.29 | 0.34 | 0.27 |
+| 0.4 | Si¹²⁺ | 4.41 | 5.83 | 5.24 | 0.34 | 0.41 | 0.33 |
+| 0.5 | Si¹²⁺ | 4.35 | 5.64 | 5.30 | 0.37 | 0.45 | 0.38 |
+| 0.7 | Si¹²⁺ | 3.64 | 4.59 | 3.92 | -0.010 | -0.006 | -0.029 |
+| 0.8 | Si¹²⁺ | 3.45 | 4.45 | 3.89 | -0.025 | -0.021 | -0.057 |
+| 0.9 | Si¹²⁺ | 3.18 | 4.18 | 3.86 | -0.013 | -0.005 | -0.047 |
+| 0.2 | W⁴⁴⁺ | 2.50 | 3.69 | 3.09 | 0.13 | 0.10 | 0.099 |
+| 0.3 | W⁴⁴⁺ | 2.49 | 3.69 | 3.12 | 0.18 | 0.16 | 0.17 |
+| 0.4 | W⁴⁴⁺ | 2.45 | 3.64 | 3.12 | 0.21 | 0.19 | 0.23 |
+| 0.5 | W⁴⁴⁺ | 2.40 | 3.58 | 3.08 | 0.20 | 0.21 | 0.24 |
+| 0.7 | W⁴⁴⁺ | 2.38 | 3.55 | 3.00 | 0.012 | 0.027 | -0.017 |
+| 0.8 | W⁴⁴⁺ | 2.29 | 3.47 | 2.98 | 0.029 | 0.054 | -0.005 |
+| 0.9 | W⁴⁴⁺ | 2.28 | 3.47 | 3.07 | 0.093 | 0.15 | 0.10 |
+
+- Where SFINCS gives \(|v|>0.1\) m/s, \(v\) has its sign and lies within 2 to 23 % of it, for tungsten at \(\rho=0.9\) 40 %.
+- \(D\) is 21 to 27 % below SFINCS for silicon and 32 to 34 % for tungsten. SFINCS uses one Coulomb logarithm for all pairs,
+  about 17.9 here against 15.7 (Si) and 14.4 (W), which gives 12 % and 20 %. The rest is open. The paper does not state the
+  effective charge. With equal inputs both codes agree within 2 % (table above).
+
+**Measured confinement time.** The published \(D\) and \(v\) of DKES alone give 9.6 s for silicon and 3.6 s for
+tungsten in `impurity_confinement`, 16.2 s and 3.0 s in the STRAHL runs of the paper, which treat the edge differently.
+The measured time of about 0.07 to 0.08 s needs an added uniform \(D_t\approx0.6\) m²/s. The time then changes by at most
+3 % from silicon to tungsten. Turbulence sets the impurity transport of this plasma, and the neoclassical flux is not tested
+by the measurement.
+
 ## Errors
 
-**Model.** The impurity density on the surface relaxes to a Maxwellian by collisions, while (1) treats every
-speed alone. This matters once the electric drift outruns the parallel diffusion,
+**Fast form without symmetry.** The impurity density on the surface relaxes to a Maxwellian by collisions, while (1)
+treats every speed alone. This matters once the electric drift outruns the parallel diffusion,
 
-\[ S = \frac{\omega\,\nu_s m_z}{\kappa^2 T} \gtrsim 0.3, \qquad \kappa = \iota B_0/(G+\iota I). \tag{5} \]
+\[ S = \frac{\omega\,\nu_s m_z}{\kappa^2 T} \gtrsim 0.3, \qquad \kappa = \iota B_0/(G+\iota I). \tag{7} \]
 
 Tungsten flux by the ion density gradient over `surface_transport`, ripple 4 %, eight \(\omega\) per decade:
 
@@ -80,8 +168,8 @@ Tungsten flux by the ion density gradient over `surface_transport`, ripple 4 %, 
 | 3 | 1.2 | 2.2 |
 | 3 | 2.3 | 4.9 |
 
-Main ions stay within 2 % throughout. Symmetric fields have no such limit. Beyond \(S\approx0.3\) use
-`surface_transport`.
+Main ions stay within 2 % throughout. In W7-X (SFINCS table above) the fast form is up to 1.8 times off, also without electric
+field, where it overestimates the ion fluxes by 17 to 27 %. A field with two angles therefore takes `surface_transport`.
 
 **Table.** Two \(\omega\) per decade cost 10 to 20 %, eight below 2 %.
 
@@ -91,8 +179,19 @@ Main ions stay within 2 % throughout. Symmetric fields have no such limit. Beyon
 **Rational surfaces.** (2) has no solution if the grid holds a harmonic that is constant along the field.
 The status is then `MOMENT_SINGULAR`.
 
-**Not contained.** Variation of the impurity density on the surface by rotation or by the potential
-\(\Phi_1\). `surface_transport` takes a prescribed \(\Phi_1\).
+**Composition.** The impurity collides with the main ions and itself. Light impurities add drag in proportion to their
+share in \(\sum n Z^2\), 40 % at an effective charge of 1.7, which raises \(D_{nc}\) and \(V_{nc}\) alike.
+
+**Variation on the surface.** A toroidal rotation \(\Omega\) and a potential \(\Phi_1\) vary \(n_z\) poloidally. For a
+density \(\propto 1+\delta\cos\theta\) and \(B\propto 1-\epsilon\cos\theta\) the geometric factor
+\(\langle n_z/B^2\rangle-\langle B^2/n_z\rangle^{-1}\) of
+[Casson et al. (2015)](https://doi.org/10.1088/0741-3335/57/1/014031) rises by
+
+\[ \left(1+\frac{\delta}{2\epsilon}\right)^2, \qquad \frac{\delta}{2\epsilon}=\frac{m_z\Omega^2R^2}{2T}
+\quad\text{for rotation alone}, \tag{8} \]
+
+which multiplies \(D_{nc}\) and the part of \(V_{nc}\) by the density gradient. It is not contained. `surface_transport` takes
+a prescribed \(\Phi_1\).
 
 ## Cost
 

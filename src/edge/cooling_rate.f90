@@ -6,7 +6,8 @@
 !> as listed in TORAX (Copyright DeepMind Technologies Limited, Apache-2.0,
 !> github.com/google-deepmind/torax, commit fcd40a62, noncoronal_cooling_rate.py and
 !> noncoronal_charge_states.py), compared with the list of radas (MIT) by
-!> benchmarks/divertor-detachment.
+!> benchmarks/divertor-detachment. Tungsten: coronal equilibrium only, Mavrin (2018),
+!> doi:10.1080/10420150.2018.1462361, converted by benchmarks/impurity-transport.
 module milca_edge_cooling_rate
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_divertor_detachment_leaves, only: cooling_fit
@@ -25,14 +26,15 @@ module milca_edge_cooling_rate
         real(dp) :: edge(7) = 0, fit(10, 6) = 0, charge_edge(7) = 0, charge_fit(10, 6) = 0
     end type cooling_t
 
-    character(2), parameter :: names(5) = [character(2) :: 'C', 'N', 'O', 'Ne', 'Ar']
-    real(dp), parameter :: rate_edges(7, 5) = reshape([ &
+    character(2), parameter :: names(6) = [character(2) :: 'C', 'N', 'O', 'Ne', 'Ar', 'W']
+    real(dp), parameter :: rate_edges(7, 6) = reshape([ &
         1.0_dp, 7.0_dp, 20.0_dp, 70.0_dp, 200.0_dp, 700.0_dp, 15000.0_dp, &
         1.0_dp, 10.0_dp, 30.0_dp, 100.0_dp, 300.0_dp, 1000.0_dp, 15000.0_dp, &
         1.0_dp, 10.0_dp, 30.0_dp, 100.0_dp, 300.0_dp, 1000.0_dp, 15000.0_dp, &
         1.0_dp, 10.0_dp, 70.0_dp, 300.0_dp, 1000.0_dp, 3000.0_dp, 15000.0_dp, &
-        1.0_dp, 10.0_dp, 50.0_dp, 150.0_dp, 500.0_dp, 1500.0_dp, 10000.0_dp], [7, 5])
-    real(dp), parameter :: rate_fit(10, 6, 5) = reshape([ &
+        1.0_dp, 10.0_dp, 50.0_dp, 150.0_dp, 500.0_dp, 1500.0_dp, 10000.0_dp, &
+        100.0_dp, 387.298_dp, 1500.0_dp, 2449.49_dp, 4000.0_dp, 20000.0_dp, 100000.0_dp], [7, 6])
+    real(dp), parameter :: rate_fit(10, 6, 6) = reshape([ &
         ! C
         -34.509_dp, 6.7599_dp, -0.01714_dp, -4.0337_dp, 0.15517_dp, &
         0.02111_dp, 0.65977_dp, -0.17392_dp, -0.02927_dp, 0.00176_dp, &
@@ -97,15 +99,29 @@ module milca_edge_cooling_rate
         55.851_dp, -78.618_dp, 10.52_dp, 22.871_dp, -7.7061_dp, &
         -0.1853_dp, -2.1616_dp, 1.4123_dp, 0.18409_dp, 0.06747_dp, &
         -62.758_dp, 25.163_dp, -0.74717_dp, -6.817_dp, 0.69486_dp, &
-        0.46946_dp, 0.59969_dp, -0.13487_dp, -0.08138_dp, 0.02584_dp], &
-        [10, 6, 5])
-    real(dp), parameter :: charge_edges(7, 5) = reshape([ &
+        0.46946_dp, 0.59969_dp, -0.13487_dp, -0.08138_dp, 0.02584_dp, &
+        ! W
+        -17.683729_dp, -15.66980302_dp, 0.0_dp, 6.052877258_dp, &
+        0.0_dp, 0.0_dp, -0.7458004999_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        -13.54214512_dp, -20.45350711_dp, 0.0_dp, 7.89795451_dp, &
+        0.0_dp, 0.0_dp, -0.9834414997_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        80.1842428_dp, -117.4378215_dp, 0.0_dp, 40.93500343_dp, &
+        0.0_dp, 0.0_dp, -4.696324437_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        -1639.982364_dp, 1404.831266_dp, 0.0_dp, -408.1728158_dp, &
+        0.0_dp, 0.0_dp, 39.47578116_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        -117.2279151_dp, 64.17600879_dp, 0.0_dp, -15.70167753_dp, &
+        0.0_dp, 0.0_dp, 1.263586303_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        -35.23189663_dp, 7.087790257_dp, 0.0_dp, -2.440687625_dp, &
+        0.0_dp, 0.0_dp, 0.2358487678_dp, 0.0_dp, 0.0_dp, 0.0_dp], &
+        [10, 6, 6])
+    real(dp), parameter :: charge_edges(7, 6) = reshape([ &
         1.0_dp, 3.0_dp, 10.0_dp, 30.0_dp, 100.0_dp, 300.0_dp, 15000.0_dp, &
         1.0_dp, 3.0_dp, 10.0_dp, 30.0_dp, 100.0_dp, 300.0_dp, 15000.0_dp, &
         1.0_dp, 3.0_dp, 10.0_dp, 30.0_dp, 100.0_dp, 1000.0_dp, 15000.0_dp, &
         1.0_dp, 3.0_dp, 30.0_dp, 150.0_dp, 700.0_dp, 3000.0_dp, 10000.0_dp, &
-        1.0_dp, 3.0_dp, 30.0_dp, 150.0_dp, 800.0_dp, 3000.0_dp, 15000.0_dp], [7, 5])
-    real(dp), parameter :: charge_fit(10, 6, 5) = reshape([ &
+        1.0_dp, 3.0_dp, 30.0_dp, 150.0_dp, 800.0_dp, 3000.0_dp, 15000.0_dp, &
+        100.0_dp, 272.367_dp, 1500.0_dp, 2597.97_dp, 4000.0_dp, 15459.5_dp, 100000.0_dp], [7, 6])
+    real(dp), parameter :: charge_fit(10, 6, 6) = reshape([ &
         ! C
         -0.17799_dp, 2.4465_dp, 0.01837_dp, -12.305_dp, -1.2788_dp, &
         -0.07443_dp, 19.589_dp, 3.3268_dp, 0.32173_dp, 0.01702_dp, &
@@ -170,8 +186,21 @@ module milca_edge_cooling_rate
         -0.62298_dp, 1.9143_dp, 0.60335_dp, -0.677_dp, -0.39229_dp, &
         -0.00555_dp, 0.08061_dp, 0.06478_dp, 0.0071_dp, 0.01042_dp, &
         -0.05598_dp, 0.84358_dp, 0.04921_dp, -0.17924_dp, -0.00885_dp, &
-        0.03924_dp, 0.01252_dp, -0.0003101_dp, -0.00808_dp, 0.0086_dp], &
-        [10, 6, 5])
+        0.03924_dp, 0.01252_dp, -0.0003101_dp, -0.00808_dp, 0.0086_dp, &
+        ! W
+        4.86437867_dp, -5.924635076_dp, 0.0_dp, 2.938419498_dp, &
+        0.0_dp, 0.0_dp, -0.454995921_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        -6.271346674_dp, 7.892392914_dp, 0.0_dp, -2.785783153_dp, &
+        0.0_dp, 0.0_dp, 0.3367765471_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        202.7543306_dp, -180.6219132_dp, 0.0_dp, 53.8660226_dp, &
+        0.0_dp, 0.0_dp, -5.336463663_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        156.7952366_dp, -139.6348897_dp, 0.0_dp, 41.68381536_dp, &
+        0.0_dp, 0.0_dp, -4.129728117_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        17.13962832_dp, -12.25892081_dp, 0.0_dp, 3.1854976_dp, &
+        0.0_dp, 0.0_dp, -0.2708747537_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+        -9.313329671_dp, 6.773070238_dp, 0.0_dp, -1.38306675_dp, &
+        0.0_dp, 0.0_dp, 0.09501813987_dp, 0.0_dp, 0.0_dp, 0.0_dp], &
+        [10, 6, 6])
 contains
     subroutine cooling_species(name, species, status)
         character(*), intent(in) :: name

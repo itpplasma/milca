@@ -746,6 +746,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
+    src/mhd/impurity_transport.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
     src/mhd/runaway_kinetics.f90
@@ -1629,6 +1630,12 @@ target_link_libraries(test_dk_moment PRIVATE milca)
 foreach(check friction symmetry onsager electric kinetic scaled)
     add_test(NAME dk_moment_${check} COMMAND test_dk_moment ${check})
     milca_test_labels(dk_moment_${check} fast CLASSES continuum TARGETS test_dk_moment)
+endforeach()
+add_executable(test_impurity_transport test/test_impurity_transport.f90)
+target_link_libraries(test_impurity_transport PRIVATE milca)
+foreach(check zero_flux operators convection confinement)
+    add_test(NAME impurity_transport_${check} COMMAND test_impurity_transport ${check})
+    milca_test_labels(impurity_transport_${check} fast CLASSES mhd TARGETS test_impurity_transport)
 endforeach()
 add_executable(test_dk_mono test/test_dk_mono.f90)
 target_link_libraries(test_dk_mono PRIVATE milca)
