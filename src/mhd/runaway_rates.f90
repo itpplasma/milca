@@ -4,6 +4,7 @@ module milca_runaway_rates
     !! Densities in 1e20 m^-3, SI otherwise.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
+    use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_coulomb_logarithm, only: coulomb_electron
     use milca_spitzer_leaves, only: spitzer_conductivity, spitzer_conductivity_jvp
     use milca_edge_cooling_rate, only: cooling_t, cooling_species, cooling_rate, cooling_charge
@@ -11,7 +12,7 @@ module milca_runaway_rates
     implicit none
     private
     public :: quench_plasma_t, quench_plasma_build, local_rates, runaway_threshold, &
-        critical_momentum, runaway_folds, quench_composition
+        critical_momentum, runaway_folds, quench_composition, thermal_conduction
 
     !> Arguments of local_rates: current density and runaway current density [A/m^2], ln(T_e/eV),
     !> densities of hydrogen, impurity and tritium, photon flux [m^-2 s^-1], magnetic field [T],
@@ -26,10 +27,12 @@ module milca_runaway_rates
         RATE_GROWTH = 4, RATES = 4
 
     integer, parameter :: nodes = 16
+    !> Excess of the avalanche near the critical field, fitted to the kinetic equation
+    real(dp), parameter :: threshold_excess = 0.42_dp
     !> Width in ln T of the blend of two ranges of a fit
     real(dp), parameter :: blend = 0.2_dp*log(10.0_dp)
     real(dp), parameter :: density_unit = 1.0e20_dp, rest = 510998.95_dp   ! m c^2 [eV]
-    real(dp), parameter :: current_unit = 4.80320471e9_dp   ! e c 1e20 [A m]
+    real(dp), parameter, public :: current_unit = 4.80320471e9_dp   ! e c 1e20 [A m]
     real(dp), parameter :: tritium_rate = log(2.0_dp)/3.888e8_dp
     real(dp), parameter :: compton_area = 2.4946e-29_dp     ! pi r_0^2 [m^2]
 
@@ -42,6 +45,11 @@ module milca_runaway_rates
         logical :: partial_screening = .true.   !! false: Rosenbluth and Putvinski 1997
         logical :: hold_temperature = .false.
         real(dp) :: node(nodes) = 0, weight(nodes) = 0
+        !> ln of the kinetic Dreicer rate over that of dreicer_rate at the nodes of ln(E/E_D), ln T
+        !> and ln(impurity/hydrogen), for the density of its construction. Without it the rate of
+        !> complete screening holds. E_D = E_c m c^2/T with the thermal Coulomb logarithm
+        real(dp), allocatable :: dreicer(:, :, :), dreicer_field(:), dreicer_temperature(:), &
+            dreicer_ratio(:)
     end type quench_plasma_t
 
 contains
@@ -140,7 +148,7 @@ contains
             part, one
         real(dp) :: dz, dne, dzeff, dlam0, dlamc, dsigma, defield, dec, dratio, dbound, dlnn, dq
         real(dp) :: dgrowth, ddreicer, dshare, dcompton, dheat, share_q, compton_q, eeff, deeff, &
-            held
+            held, near, factor, slope(3), dpart
         integer :: k
         associate (w => u(AT_TEMPERATURE), nd => u(AT_HYDROGEN), nz => u(AT_IMPURITY), &
                 zn => plasma%zn, a => plasma%screen, b => plasma%excite)
@@ -161,11 +169,20 @@ contains
             held = merge(0.0_dp, 1.0_dp, efield < eeff)
             x = merge(eeff, efield, efield < eeff)/ec
             call momentum(plasma, lamc, ne, zeff, nz, z, x, q, lnn, lnn_q)
-            call avalanche_rate(efield, eeff, lamc, ne, bound, lnn, growth)
+            near = 0
+            if (plasma%partial_screening .and. efield > eeff) near = threshold_excess
+            call avalanche_rate(efield, eeff, lamc, ne, bound, lnn, near, growth)
             call sources(plasma, q, share, share_q, compton, compton_q)
             dreicer = 0
             call field_unit(ne, lam0, part)
-            if (efield > 1.01_dp*part) call dreicer_rate(efield, ne, zeff, w, lam0, dreicer)
+            if (efield > 1.01_dp*part) then
+                call dreicer_rate(efield, ne, zeff, w, lam0, dreicer)
+                if (allocated(plasma%dreicer)) then
+                    call kinetic_factor(plasma, [log(efield/(part*rest)) + w, w, &
+                        log(max(nz, tiny(nz))/nd)], factor, slope)
+                    dreicer = dreicer*exp(factor)
+                end if
+            end if
             call temperature_rate(u(AT_CURRENT) - u(AT_RUNAWAY), efield, ne, nd, nz, w, cool, &
                 u(AT_RADIATION), heat)
             one = merge(0.0_dp, 1.0_dp, plasma%hold_temperature)
@@ -203,12 +220,20 @@ contains
                     ! Implicit derivative of 4 q + 2 ln x = lnn(q)
                     dq = (dlnn - 2*((held*defield + (1 - held)*deeff)/(x*ec) - dec/ec))/(4 - lnn_q)
                     dlnn = dlnn + lnn_q*dq
-                    call avalanche_rate_jvp(efield, eeff, lamc, ne, bound, lnn, defield, deeff, &
-                        dlamc, dne, dbound, dlnn, dgrowth)
+                    call avalanche_rate_jvp(efield, eeff, lamc, ne, bound, lnn, near, defield, &
+                        deeff, dlamc, dne, dbound, dlnn, 0.0_dp, dgrowth)
                     dshare = share_q*dq; dcompton = compton_q*dq
                     ddreicer = 0
-                    if (efield > 1.01_dp*part) call dreicer_rate_jvp(efield, ne, zeff, w, lam0, &
-                        defield, dne, dzeff, dw, dlam0, ddreicer)
+                    if (efield > 1.01_dp*part) then
+                        call dreicer_rate_jvp(efield, ne, zeff, w, lam0, defield, dne, dzeff, dw, &
+                            dlam0, ddreicer)
+                        if (allocated(plasma%dreicer)) then
+                            call field_unit_jvp(ne, lam0, dne, dlam0, dpart)
+                            ddreicer = exp(factor)*ddreicer + dreicer*dot_product(slope, &
+                                [defield/efield - dpart/part + dw, dw, dnz/max(nz, tiny(nz)) &
+                                - dnd/nd])
+                        end if
+                    end if
                     call temperature_rate_jvp(u(AT_CURRENT) - u(AT_RUNAWAY), efield, ne, nd, nz, &
                         w, cool, u(AT_RADIATION), du(AT_CURRENT) - du(AT_RUNAWAY), defield, dne, &
                         dnd, dnz, dw, cool_w*dw, du(AT_RADIATION), dheat)
@@ -226,6 +251,78 @@ contains
             end do
         end associate
     end subroutine local_rates
+
+    pure subroutine kinetic_factor(plasma, at, value, slope)
+        !! Polynomial in the three arguments, constant outside of its range
+        type(quench_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: at(3)
+        real(dp), intent(out) :: value, slope(3)
+        real(dp) :: a(size(plasma%dreicer_field), 2), b(size(plasma%dreicer_temperature), 2), &
+            c(size(plasma%dreicer_ratio), 2)
+        integer :: i, j
+        call basis(plasma%dreicer_field, at(1), a)
+        call basis(plasma%dreicer_temperature, at(2), b)
+        call basis(plasma%dreicer_ratio, at(3), c)
+        value = 0; slope = 0
+        do j = 1, size(c, 1)
+            do i = 1, size(b, 1)
+                associate (line => plasma%dreicer(:, i, j))
+                    value = value + dot_product(a(:, 1), line)*b(i, 1)*c(j, 1)
+                    slope = slope + [dot_product(a(:, 2), line)*b(i, 1)*c(j, 1), &
+                        dot_product(a(:, 1), line)*b(i, 2)*c(j, 1), &
+                        dot_product(a(:, 1), line)*b(i, 1)*c(j, 2)]
+                end associate
+            end do
+        end do
+    contains
+        pure subroutine basis(x, at, phi)
+            !! Lagrange polynomials and derivatives of the increasing nodes x, held at the ends,
+            !! of the four nearest of more than seven: the charge has kinks in the temperature
+            real(dp), intent(in) :: x(:), at
+            real(dp), intent(out) :: phi(:, :)
+            real(dp) :: t
+            integer :: n, m, a
+            n = size(x)
+            t = min(max(at, x(1)), x(n))
+            a = 1; m = n
+            if (n > 7) then
+                m = 4; a = min(max(count(x <= t) - 1, 1), n - 3)
+            end if
+            phi = 0
+            call lagrange_weights(m, t, x(a:a + m - 1), phi(a:a + m - 1, 1))
+            if (n > 1 .and. at > x(1) .and. at < x(n)) &
+                call lagrange_deriv_weights(m, t, x(a:a + m - 1), phi(a:a + m - 1, 2))
+        end subroutine basis
+    end subroutine kinetic_factor
+
+    pure subroutine thermal_conduction(plasma, u, length, stochastic, across, k, du_k, dpar_k)
+        !! k: heat conduction [W/(m eV)] of field lines that wander with stochastic = delta B/B over
+        !! the length [m] and of the diffusivity across [m^2/s], heat capacity per volume and ln T
+        !! [J/m^3], with derivatives in ln T, hydrogen, impurity and in stochastic, across
+        type(quench_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: u(ARGUMENTS), length, stochastic, across
+        real(dp), intent(out) :: k(2), du_k(2, 3), dpar_k(2, 2)
+        real(dp) :: z, z_w, ne, zeff, lam0, lamc, sigma, t, d(5), dz, dne, dzeff, dlam0, &
+            dsigma, dk(2)
+        integer :: i
+        call quench_composition(plasma, u, z, z_w, ne, zeff, lam0, lamc)
+        associate (w => u(AT_TEMPERATURE), nd => u(AT_HYDROGEN), nz => u(AT_IMPURITY))
+            t = exp(w)
+            call spitzer_conductivity(t, zeff, lam0, sigma)
+            call heat_conduction(w, sigma, ne, nd, nz, length, stochastic, across, k(1), k(2))
+            do i = 1, 5
+                d = 0; d(i) = 1
+                dz = z_w*d(1)
+                call plasma_charge_jvp(nd, nz, z, d(2), d(3), dz, dne, dzeff)
+                call coulomb_electron(ne*density_unit, t, lam0, dne*density_unit, t*d(1), dlam0)
+                call spitzer_conductivity_jvp(t, zeff, lam0, t*d(1), dzeff, dlam0, dsigma)
+                call heat_conduction_jvp(w, sigma, ne, nd, nz, length, stochastic, across, d(1), &
+                    dsigma, dne, d(2), d(3), 0.0_dp, d(4), d(5), dk(1), dk(2))
+                if (i <= 3) du_k(:, i) = dk
+                if (i > 3) dpar_k(:, i - 3) = dk
+            end do
+        end associate
+    end subroutine thermal_conduction
 
     pure subroutine momentum(plasma, lamc, ne, zeff, nz, z, x, q, lnn, lnn_q)
         !! q = ln p of the critical momentum p^4 = nu_s nu_D/x^2, x = E/E_c, lnn = ln(nu_s nu_D)
@@ -309,6 +406,7 @@ contains
         real(dp), intent(in) :: u(ARGUMENTS), flux
         real(dp) :: z, slope, ne, zeff, lam0, lamc
         call quench_composition(plasma, u, z, slope, ne, zeff, lam0, lamc)
-        call avalanche_rate(flux, 0.0_dp, lamc, ne, 0.0_dp, log(1 + zeff), folds)
+        call avalanche_rate(flux, 0.0_dp, lamc, ne, 0.0_dp, log(1 + zeff), 0.0_dp, &
+            folds)
     end function runaway_folds
 end module milca_runaway_rates

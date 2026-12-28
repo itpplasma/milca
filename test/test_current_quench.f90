@@ -27,6 +27,7 @@ program test_current_quench
     case ('derivative'); call derivative()
     case ('surfaces'); call surfaces()
     case ('sources'); call sources()
+    case ('conduction'); call conduction()
     case default; error stop 'unknown case'
     end select
     print '(a)', 'PASS '//trim(name)
@@ -45,7 +46,8 @@ contains
         call quench_plasma_build('Ne', 1.0e19_dp, plasma, status)
         call check(status == 0, 'plasma')
         par = 1
-        par([PAR_TRITIUM, PAR_PHOTONS, PAR_DREICER, PAR_WALL, PAR_SEED, PAR_LOSS]) = 0
+        par([PAR_TRITIUM, PAR_PHOTONS, PAR_DREICER, PAR_WALL, PAR_SEED, PAR_LOSS, PAR_STOCHASTIC, &
+            PAR_ACROSS]) = 0
         par(PAR_CURRENT) = 15.0e6_dp; par(PAR_FIELD) = 5.3_dp; par(PAR_TEMPERATURE) = 5
     end subroutine setup
 
@@ -412,6 +414,53 @@ contains
         call check(abs(z/cross - 1) < 5.0e-3_dp .and. cross > 1.0e-30_dp, 'Compton')
     end subroutine sources
 
+    subroutine conduction()
+        !! Without current and radiation T - 1 eV of hydrogen decays as
+        !! exp(-x1^2 g chi t/(3 a^2)), g = (1 + kappa^-2)/2. Along the field lines: flux of a
+        !! Maxwellian that streams freely, and Braginskii's 3.16 T tau/m
+        type(quench_plasma_t) :: plasma
+        type(quench_geometry_t) :: geometry
+        type(quench_result_t) :: result
+        real(dp) :: par(PARAMETERS), expected, rate, u(ARGUMENTS), k(2), du(2, 3), dpar(2, 2), &
+            chi, x, v, tau, error(2)
+        real(dp), parameter :: kappa = 1.8_dp, length = 20, wander = 1.0e-3_dp, &
+            temperature(2) = [3.0_dp, 3.0e3_dp]
+        integer :: i, j, late, last
+        call pure_hydrogen(plasma, par, 100.0_dp)
+        plasma%hold_temperature = .false.
+        par(PAR_CURRENT) = 1; par(PAR_RADIATION) = 0; par(PAR_ACROSS) = 7
+        call quench_cylinder(major, minor, kappa, 1.1_dp, 80, geometry)
+        call quench_profile(geometry, 2.0_dp, 1.0_dp)
+        expected = 2.404825557695773_dp**2*(1 + kappa**(-2))/2*par(PAR_ACROSS)/(3*minor**2)
+        call current_quench_run(geometry, plasma, par, 3/expected, 1.0e-5_dp, result)
+        call check(result%status == QUENCH_OK, 'run')
+        last = size(result%t); late = count(result%t < 2/expected)
+        rate = log((result%temperature(late) - 1)/(result%temperature(last) - 1)) &
+            /(result%t(last) - result%t(late))
+        do i = 1, 2
+            call local_state(par, 0.0_dp, temperature(i), u)
+            call thermal_conduction(plasma, u, length, wander, 0.0_dp, k, du, dpar)
+            if (i == 1) then
+                tau = 12*pi**1.5_dp*eps0**2*sqrt(mass)*(charge*temperature(i))**1.5_dp &
+                    /(sqrt(2.0_dp)*density*charge**4*coulomb_log(density, temperature(i)))
+                chi = 3.16_dp*charge*temperature(i)*tau/mass
+            else
+                ! Energy (E - 2 T)^2/T^2 of the flux v_par length f, with energy E = v^2 and v_par
+                ! from the angle, both in thermal units
+                v = sqrt(2*charge*temperature(i)/mass); chi = 0
+                do j = 1, 20000
+                    x = 6*(j - 0.5_dp)/20000
+                    chi = chi + 6.0_dp/20000*2/sqrt(pi)*x**3*exp(-x**2)*(x**2 - 2)**2*v*length
+                end do
+            end if
+            error(i) = k(1)/(density*charge*wander**2*chi) - 1
+        end do
+        print '(a, es11.3, a, 2es11.3)', 'relative error of the cooling', rate/expected - 1, &
+            ', of the collisional and free diffusivity', error
+        call check(abs(rate/expected - 1) < 0.01_dp, 'cooling')
+        call check(all(abs(error) < 0.05_dp), 'field lines')
+    end subroutine conduction
+
     subroutine derivative()
         ! Outputs of the discrete equations with the same time steps, central differences
         type(quench_plasma_t) :: plasma
@@ -422,6 +471,7 @@ contains
         call setup(plasma, par)
         par(PAR_TRITIUM) = 0.5_dp; par(PAR_PHOTONS) = 1.0e18_dp; par(PAR_DREICER) = 1
         par(PAR_SEED) = 1.0e-4_dp; par(PAR_WALL) = 20; par(PAR_LOSS) = 100
+        par(PAR_STOCHASTIC) = 3.0e-3_dp; par(PAR_ACROSS) = 10
         call quench_cylinder(major, minor, 1.4_dp, 1.1_dp, 16, geometry)
         call quench_profile(geometry, 0.41_dp, 1.0_dp)
         call current_quench_run(geometry, plasma, par, 0.05_dp, 1.0e-3_dp, result)

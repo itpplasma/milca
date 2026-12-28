@@ -62,7 +62,7 @@ One steady state takes 0.08 s, one time step 0.1 s, on 4 cores for 1e4 unknowns.
 
 - **Returned momentum.** CODE and DREAM let test particles collide with a Maxwellian at rest. With $C_1$ the Dreicer rate at $Z = 1$ is larger by 30 % at 0.015
   Dreicer fields and by 60 % at 0.04.
-- **Avalanche of the quench model.** Its growth rate [5] over the kinetic one, 5 eV, 1e20 m^-3 of hydrogen, 5.3 T:
+- **Avalanche of the quench model.** The law of [5] over the kinetic growth rate, 5 eV, 1e20 m^-3 of hydrogen, 5.3 T, largest momentum 20 $m_ec$:
 
 | $E/E_\mathrm{eff}$ | 1.2 | 1.6 | 2 | 5 | 20 | 100 |
 |---|---|---|---|---|---|---|
@@ -70,12 +70,33 @@ One steady state takes 0.08 s, one time step 0.1 s, on 4 cores for 1e4 unknowns.
 | 3e19 m^-3 of neon | 0.36 | 0.61 | 0.71 | 0.93 | 1.03 | 1.00 |
 | 1e20 m^-3 of neon | 0.41 | 0.67 | 0.78 | 0.99 | 1.09 | 1.07 |
 
+  The shape is the same in all mixtures. The [current quench](disruption-runaways.md) multiplies the law by
+  $1 + 0.42\,x/(x^2 + 0.07^2)$, $x = E/E_\mathrm{eff} - 1 > 0$, and is then within 0.79 to 1.38 of the kinetic rate above 1.2 $E_\mathrm{eff}$ for neon and argon
+  (argon was not used in the fit and gives the 1.38, at 3 argon ions per deuteron). Below 1.1 $E_\mathrm{eff}$ the kinetic rate depends on the largest momentum.
+- **Dreicer rate with bound electrons.** Kinetic rate over that of complete screening, 5 eV, 3e19 m^-3 of hydrogen, 2.5 T:
+
+| $E/E_D$ | 0.02 | 0.03 | 0.04 |
+|---|---|---|---|
+| 1e18 m^-3 of argon | 0.036 | 0.15 | 0.32 |
+| 1e19 m^-3 | 8e-4 | 0.015 | 0.059 |
+| 1e20 m^-3 | 3e-6 | 8e-4 | 0.0075 |
+
+  The current quench interpolates this ratio in field, temperature and mixture, within 4 % at 0.033 $E_D$ and a factor of 1.2 at 0.02 $E_D$ for neon, 1.4 for argon.
 - **Onset in the flat top.** A share of 1e-9 of the electrons runs away within 1 s at 10, 7.5 and 5.4 $E_c$ for 0.7, 1 and 1.5 keV ($Z$ = 2, 3e18 to 1e19 m^-3). A ten times
   larger share needs 0.5 $E_c$ more. TEXTOR, FTU and DIII-D saw the onset at 7 to 12 $E_c$ ([data](../benchmarks/disruption-runaways/thresholds.csv)). The Dreicer mechanism explains
   the distance to $E_c$ at temperatures near 1 keV without waves. The temperatures of these discharges are not in the source, which leaves the comparison open by a factor of 2.
 - **Trapped electrons.** At $B_\mathrm{max}/B_\mathrm{min} = 1.9$ they lower the avalanche at $E = 10$, $Z = 1$ by a factor of 2.4.
-- **Conductivity.** At $Z = 1$ and a trapped fraction of 0.25, 0.46, 0.75 it is 4, 10 and 19 % below the fit of Redl et al. used in MILCA for vanishing collisionality.
-  The drift-kinetic solver with energies and ions gives the same value within 2 % at 0.75 (test `model_pairs_resistance`), so the fit is too high.
+- **Conductivity.** At $Z = 1$, without collisions of trapped electrons, over the value without trapped electrons:
+
+| Trapped fraction | 0.25 | 0.46 | 0.75 |
+|---|---|---|---|
+| this equation | 0.6919 | 0.4748 | 0.2061 |
+| full operator of the drift kinetics (`dk_collop`), returned momentum of degree 1 | 0.6921 | 0.4750 | 0.2062 |
+| the same, all degrees | 0.6969 | 0.4832 | 0.2119 |
+| fit of Redl et al. used in MILCA | 0.7228 | 0.5265 | 0.2536 |
+
+  The two equations agree within 6e-4. The degrees 3, 5, ... of the returned momentum, which this model leaves out, add 0.7 to 2.8 %. The fit is 4, 9 and 20 % too high
+  in this limit (test `model_pairs_resistance`). At $\nu_{*e} \ge 0.07$ and $\epsilon = 0.15$ it is within 3 % of the drift kinetics.
 
 ## Range of validity
 

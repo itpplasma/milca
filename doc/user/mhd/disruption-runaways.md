@@ -29,7 +29,8 @@ the root of the normalized toroidal flux.
 | `thermal_quench_error` | the time is divided and multiplied by 1 plus this for the error of the runaway current | 0.5 |
 | `seed_survival`, `confinement_time` | share of these electrons that stays in the stochastic field, then the confinement time in s, 0 without losses | 1, 0 |
 | `partial_screening` | bound electrons and nuclei act on runaway electrons | true |
-| `dreicer` | adds the Dreicer rate of a fully ionized plasma, an upper limit | false |
+| `dreicer`, `kinetic_dreicer` | Dreicer mechanism, with the rate of the kinetic equation for this mixture or, if false, that of a fully ionized plasma, an upper limit | true, true |
+| `heat_diffusivity`, `stochastic_field` | heat loss: diffusivity across the field in m^2/s and $\delta B/B$ of a stochastic field, 1e-3 to 1e-2 in a thermal quench | 1, 0 |
 | `duration`, `cells`, `tolerance` | time in s, radial cells, relative error of the time steps | 0.15, 50, 1e-3 |
 | `*_error` | relative standard deviations of `current`, `density`, `impurity`, `temperature`, `seed` | 0.02, 0.2, 0.2, 0.3, 1 |
 | `series_file` | currents, voltages and temperature against time | |
@@ -39,7 +40,7 @@ relative change of each input.
 
 - The runaway current is an upper limit for a given start value and confinement time, because waves are missing.
 - `thermal_quench_time` decides the runaway current and is rarely measured. The kinetic equation takes about a minute.
-- In four discharges of ASDEX Upgrade the measured quench took 1.6 to 1.9 times longer. The program prints this range.
+- In four discharges of ASDEX Upgrade the computed quench time is 0.6 to 1.4 of the measured one, for wall time constants of 10 to 3 ms. The program prints this range.
 - Stellarators need a net plasma current, for example the bootstrap current of quasi-axisymmetric ones. Otherwise nothing quenches and the program
   stops. The [example](https://github.com/itpplasma/milca/blob/main/examples/disruption/stellarator.nml) reads the result of
   `nested_equilibrium --config examples/stability/precise_qa.nml`.

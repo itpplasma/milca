@@ -263,6 +263,7 @@ flowchart TB
         drift_kinetics_2d["drift kinetics in one angle"]
         drift_kinetics_hp["drift kinetics with adaptive elements"]
         ntv_finite_orbits["torque of 3D fields with orbits of finite width"]
+        runaway_kinetics["relativistic kinetic equation of electrons"]
     end
     subgraph reduced["reduced models"]
         monoenergetic["drift kinetics at one energy"]
@@ -301,6 +302,12 @@ flowchart TB
     linkStyle 12 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"14 %"| closed_neoclassical
     linkStyle 13 stroke:#b5452c,stroke-width:3px
+    collision_operator ---|"2.8 %"| runaway_kinetics
+    linkStyle 14 stroke:#c99a00,stroke-width:3px
+    collision_operator ---|"1.0 %"| drift_kinetics_2d
+    linkStyle 15 stroke:#c99a00,stroke-width:3px
+    collision_operator ---|"20 %"| fitted_neoclassical
+    linkStyle 16 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -316,6 +323,7 @@ flowchart TB
         collision_operator["Coulomb collision operator"]
         drift_kinetics_3d["drift kinetics in two angles"]
         drift_kinetics_2d["drift kinetics in one angle"]
+        runaway_kinetics["relativistic kinetic equation of electrons"]
     end
     subgraph reduced["reduced models"]
         monoenergetic["drift kinetics at one energy"]
@@ -347,6 +355,10 @@ flowchart TB
     linkStyle 8 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_3d ---|"22 %"| closed_neoclassical
     linkStyle 9 stroke:#888888,stroke-width:3px
+    collision_operator ---|"2.8 %"| runaway_kinetics
+    linkStyle 10 stroke:#c99a00,stroke-width:3px
+    collision_operator ---|"20 %"| fitted_neoclassical
+    linkStyle 11 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -367,6 +379,9 @@ flowchart TB
 | drift kinetics in two angles and drift kinetics in one angle | bootstrap current and radial fluxes | \(eaE_r/T\) \(0\) | 1e-13, verified | 2e-9 | none, equal equations | Legendre polynomials, collision operator | `neoclassical_chart_symmetry` |
 | drift kinetics in one angle and collisional laws of the profile solver | heat diffusivity of ions | \(n_e [m^{-3}]\) \(2.00\cdot10^{18}\) to \(2.00\cdot10^{21}\), \(\epsilon\) \(0.12\) | 14 %, open | 1.0 % | error of the fit, not given. Cause: fit of Chang and Hinton, low at high collision frequency | Coulomb logarithm | `profile_transport_kinetic_tokamak` |
 | drift kinetics in two angles and collisional laws of the profile solver | heat diffusivities of electrons and ions | \(\epsilon_{eff}\) \(0.084\) | 22 %, undecided | 34 % | error of the interpolation, not given | Coulomb logarithm | `profile_transport_kinetic_stellarator` |
+| Coulomb collision operator and relativistic kinetic equation of electrons | conductivity with trapped electrons, momentum returned in all degrees | \(f_t\) \(0.25\) to \(0.75\) | 2.8 %, accepted | 2.8 % | momentum returned in the degrees 3, 5, .... Cause: the first model keeps degree 1 | none | `model_pairs_resistance` |
+| Coulomb collision operator and drift kinetics in one angle | conductivity with trapped electrons | \(\nu_{*e}\) \(0\), \(\epsilon\) \(0.3\) | 1.0 %, accepted | 2.0 % | none, equal equations. Cause: extrapolation to vanishing collisions | collision operator | `model_pairs_resistance` |
+| Coulomb collision operator and fitted bootstrap current and conductivity | conductivity without collisions of trapped electrons | \(f_t\) \(0.25\) to \(0.75\) | 20 %, open | 1e-5 | error of the fit, not given | none | `model_pairs_resistance` |
 
 ## Turbulence and confinement
 
@@ -664,14 +679,12 @@ flowchart TB
 
 ## Disruptions
 
-### Tokamak
-
 ```mermaid
 flowchart TB
     classDef default fill:#ffffff,stroke:#777777,color:#111111
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
     subgraph principles["first principles"]
-        drift_kinetics_2d["drift kinetics in one angle"]
+        collision_operator["Coulomb collision operator"]
         runaway_kinetics["relativistic kinetic equation of electrons"]
         relativistic_friction["relativistic collisional friction"]
     end
@@ -679,65 +692,31 @@ flowchart TB
         runaway_diffusion["current quench with runaway electrons"]
         current_diffusion["diffusion of the current"]
     end
-    subgraph empirical["empirical laws"]
-        fitted_neoclassical["fitted bootstrap current and conductivity"]
-    end
     current_diffusion ---|"6e-5"| runaway_diffusion
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     relativistic_friction ---|"3e-4"| runaway_diffusion
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
-    runaway_kinetics ---|"9.4 %"| runaway_diffusion
+    runaway_kinetics ---|"12 %"| runaway_diffusion
     linkStyle 2 stroke:#c99a00,stroke-width:3px
-    runaway_kinetics ---|"27 %"| runaway_diffusion
-    linkStyle 3 stroke:#b5452c,stroke-width:3px
-    runaway_kinetics ---|"70 %"| runaway_diffusion
-    linkStyle 4 stroke:#b5452c,stroke-width:3px
-    runaway_kinetics ---|"1.8 %"| drift_kinetics_2d
+    runaway_kinetics ---|"21 %"| runaway_diffusion
+    linkStyle 3 stroke:#888888,stroke-width:3px
+    runaway_kinetics ---|"21 %"| runaway_diffusion
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    runaway_kinetics ---|"0.1 %"| runaway_diffusion
     linkStyle 5 stroke:#c99a00,stroke-width:3px
-    runaway_kinetics ---|"21 %"| fitted_neoclassical
+    runaway_kinetics ---|"6e-4"| collision_operator
     linkStyle 6 stroke:#b5452c,stroke-width:3px
-```
-
-### Stellarator
-
-```mermaid
-flowchart TB
-    classDef default fill:#ffffff,stroke:#777777,color:#111111
-    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
-    subgraph principles["first principles"]
-        runaway_kinetics["relativistic kinetic equation of electrons"]
-        relativistic_friction["relativistic collisional friction"]
-    end
-    subgraph reduced["reduced models"]
-        runaway_diffusion["current quench with runaway electrons"]
-        current_diffusion["diffusion of the current"]
-    end
-    subgraph empirical["empirical laws"]
-        fitted_neoclassical["fitted bootstrap current and conductivity"]
-    end
-    current_diffusion ---|"6e-5"| runaway_diffusion
-    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
-    relativistic_friction ---|"3e-4"| runaway_diffusion
-    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
-    runaway_kinetics ---|"9.4 %"| runaway_diffusion
-    linkStyle 2 stroke:#c99a00,stroke-width:3px
-    runaway_kinetics ---|"27 %"| runaway_diffusion
-    linkStyle 3 stroke:#b5452c,stroke-width:3px
-    runaway_kinetics ---|"70 %"| runaway_diffusion
-    linkStyle 4 stroke:#b5452c,stroke-width:3px
-    runaway_kinetics ---|"21 %"| fitted_neoclassical
-    linkStyle 5 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
 | diffusion of the current and current quench with runaway electrons | decay of the current without runaway electrons | \(I_{RE}/I_p\) \(0\) | 6e-5, verified | 2e-4 | none in this limit | Spitzer resistivity | `current_quench_diffusion` `current_diffusion_cylinder` `current_quench_surfaces` |
 | relativistic collisional friction and current quench with runaway electrons | smallest friction, critical field | \(T_e/m_ec^2\) \(1.00\cdot10^{-5}\) to \(1.00\cdot10^{-4}\) | 3e-4, verified | 4e-4 | temperature of the plasma | Coulomb logarithm | `current_quench_friction` |
-| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons with neon | \(E/E_{eff}\) \(5\) to \(20\), \(n_{Ne}/n_D\) \(1\) | 9.4 %, accepted | 21 % | error of the law stated by its authors. Cause: fit | screening by bound electrons, source of the avalanche | `model_pairs_avalanche` `runaway_kinetics_threshold` |
-| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons in hydrogen | \(E/E_{eff}\) \(5\) to \(20\) | 27 %, open | 21 % | error of the law stated by its authors | source of the avalanche | `model_pairs_avalanche` |
-| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons near the critical field | \(E/E_{eff}\) \(1.2\) to \(2\) | 70 %, open | 21 % | error of the law stated by its authors | source of the avalanche | `model_pairs_avalanche` |
-| relativistic kinetic equation of electrons and drift kinetics in one angle | conductivity with trapped electrons | \(\nu_{*e}\) \(0\), \(\epsilon\) \(0.3\) | 1.8 %, accepted | 2.5 % | none, equal equations. Cause: extrapolation to vanishing collisions | none | `model_pairs_resistance` |
-| relativistic kinetic equation of electrons and fitted bootstrap current and conductivity | conductivity without collisions of trapped electrons | \(f_t\) \(0.25\) to \(0.75\) | 21 %, open | 0.5 % | error of the fit, not given | none | `model_pairs_resistance` |
+| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons with neon | \(E/E_{eff}\) \(2\) to \(20\), \(n_{Ne}/n_D\) \(1\) | 12 %, accepted | 21 % | error of the law stated by its authors. Cause: fit | screening by bound electrons, source of the avalanche | `model_pairs_avalanche` `runaway_kinetics_threshold` |
+| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons in hydrogen | \(E/E_{eff}\) \(2\) to \(20\) | 21 %, undecided | 21 % | error of the law stated by its authors | source of the avalanche | `model_pairs_avalanche` |
+| relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons near the critical field | \(E/E_{eff}\) \(1.2\) to \(2\) | 21 %, accepted | 21 % | error of the law stated by its authors. Cause: fit | source of the avalanche, threshold term fitted to the first model | `model_pairs_avalanche` |
+| relativistic kinetic equation of electrons and current quench with runaway electrons | Dreicer rate with neon | \(E/E_D\) \(0.027\) to \(0.045\) | 0.1 %, accepted | 10 % | interpolation. Cause: interpolation | interpolated solutions of the first model | `runaway_kinetics_interpolation` |
+| relativistic kinetic equation of electrons and Coulomb collision operator | conductivity with trapped electrons, momentum returned in the first Legendre degree | \(f_t\) \(0.25\) to \(0.75\) | 6e-4, open | 1e-4 | none, equal equations. Cause: mesh of the first model | none | `model_pairs_resistance` |
 
 ## Foundations and other fields of physics
 

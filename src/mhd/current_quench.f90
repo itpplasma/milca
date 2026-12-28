@@ -7,8 +7,8 @@ module milca_current_quench
     !! L-stable TR-BDF2 method in time, derivatives of the discrete equations at their solution.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_current_diffusion, only: current_diffusion_t, current_diffusion_enclosed
-    use milca_runaway_rates, only: quench_plasma_t, local_rates, ARGUMENTS, RATES, AT_CURRENT, &
-        AT_RUNAWAY, AT_TEMPERATURE, AT_HYDROGEN, RATE_FIELD, RATE_RUNAWAY, RATE_TEMPERATURE
+    use milca_runaway_rates, only: quench_plasma_t, local_rates, thermal_conduction, &
+        ARGUMENTS, RATES, AT_CURRENT, AT_RUNAWAY, AT_TEMPERATURE, AT_HYDROGEN, RATE_FIELD, RATE_RUNAWAY, RATE_TEMPERATURE
     implicit none
     private
     public :: quench_geometry_t, quench_cylinder, quench_surfaces, quench_profile, quench_flux
@@ -19,11 +19,13 @@ module milca_current_quench
     integer, parameter, public :: QUENCH_OK = 0, QUENCH_INVALID = 1, QUENCH_STALLED = 2
     !> Parameters: current [A], then the arguments 4 to 14 of local_rates, factor on the
     !> cross-section at fixed shape, 1/wall time [1/s], start values of the runaway current density
-    !> [A/m^2] and of the temperature [eV]
+    !> [A/m^2] and of the temperature [eV], delta B/B of the stochastic field and diffusivity across
+    !> the field [m^2/s] for the heat
     integer, parameter, public :: PAR_CURRENT = 1, PAR_HYDROGEN = 2, PAR_IMPURITY = 3, &
         PAR_TRITIUM = 4, PAR_PHOTONS = 5, PAR_FIELD = 6, PAR_RADIATION = 7, PAR_CONDUCTIVITY = 8, &
         PAR_AVALANCHE = 9, PAR_DREICER = 10, PAR_CRITICAL = 11, PAR_LOSS = 12, PAR_AREA = 13, &
-        PAR_WALL = 14, PAR_SEED = 15, PAR_TEMPERATURE = 16, PARAMETERS = 16
+        PAR_WALL = 14, PAR_SEED = 15, PAR_TEMPERATURE = 16, PAR_STOCHASTIC = 17, &
+        PAR_ACROSS = 18, PARAMETERS = 18
     !> Outputs: time of the ohmic current from 80 to 20 % over 0.6 [s], largest and last runaway
     !> current [A], loop voltage on the axis when the ohmic current is at 99 % [V],
     !> after the temperature has found the balance of heating and radiation
@@ -37,6 +39,7 @@ module milca_current_quench
         !> cross-section of the cells [m^2], (dI across a face)/(difference of A) [A m/(V s)], the
         !! last one between the last cell and the wall
         real(dp), allocatable :: s(:), area(:), link(:)
+        real(dp) :: edge = 0                    !! link of the last half cell without the vacuum
         real(dp) :: outside = 0                 !! inductance of the wall per length [H/m]
         !> current density at the start over the current [1/m^2]
         real(dp), allocatable :: shape(:)
@@ -57,6 +60,8 @@ module milca_current_quench
             !! last runaway current density, time steps, last A in the cells and at the wall
     end type quench_result_t
 
+    !> Temperature at the edge for the heat conduction, the lowest of the model [eV]
+    real(dp), parameter :: cold = 1
     integer, parameter :: kl = 5, ku = 3, ldab = 2*kl + ku + 1
     real(dp), parameter :: gamma = 2 - sqrt(2.0_dp), diagonal = gamma/2, weight = sqrt(2.0_dp)/4
 
@@ -131,6 +136,7 @@ contains
         real(dp), intent(in) :: link, wall_ratio
         integer :: n
         n = size(self%area)
+        self%edge = 2*link
         self%link(n) = 1/(1/(2*link) + 2*log(wall_ratio)*n/link)
         self%outside = mu0/(2*pi)*max(log(8*self%major_radius/(self%minor_radius*wall_ratio)) - 2, &
             0.0_dp)
@@ -189,7 +195,7 @@ contains
         if (.not. allocated(geometry%shape)) return
         if (.not. (par(PAR_CURRENT) > 0 .and. par(PAR_HYDROGEN) > 0 .and. duration > 0)) return
         if (any(par([PAR_IMPURITY, PAR_TRITIUM, PAR_PHOTONS, PAR_WALL, PAR_SEED, &
-            PAR_LOSS]) < 0)) return
+            PAR_LOSS, PAR_STOCHASTIC, PAR_ACROSS]) < 0)) return
         if (.not. (par(PAR_TEMPERATURE) >= 1 .and. par(PAR_TEMPERATURE) <= 500)) return
         if (any(.not. par([PAR_CONDUCTIVITY, PAR_CRITICAL, PAR_AREA]) > 0)) return
         allocate (y(m), f(m), y1(m), f1(m), y2(m), f2(m), base(m), scale(m), err(m, 1), pivot(m))
@@ -328,6 +334,7 @@ contains
                     fp(at + r - 1, PAR_HYDROGEN:PAR_LOSS) = jac(pick(r), AT_HYDROGEN:)
                 end do
             end do
+            if (any(par([PAR_STOCHASTIC, PAR_ACROSS]) > 0)) call conduct(state, rate, band, fp)
             ! The wall carries I_w = (dA/dt)/R_w and the flux outside is that of I + I_w
             left = geometry%outside*geometry%link(n)*(state(m - 3) - state(m)) - state(m)
             rate(m) = par(PAR_WALL)*left
@@ -336,6 +343,58 @@ contains
             call put(m, m, -par(PAR_WALL)*(1 + geometry%outside*geometry%link(n)))
             fp(m, PAR_WALL) = left
         end subroutine rhs
+
+        subroutine conduct(state, rate, band, fp)
+            !! Heat conduction between the cells in d ln T/dt. |grad s|^2 averages to that of the
+            !! current diffusion, so that the area over the distance of a face is mu0 link
+            real(dp), intent(in) :: state(:)
+            real(dp), intent(inout) :: rate(:)
+            real(dp), intent(inout), optional :: band(:, :), fp(:, :)
+            real(dp) :: u(ARGUMENTS), k(2, n), dk(2, 3, n), dp_k(2, 2, n), t(0:n), g, flux, share, &
+                mean, slope
+            integer :: c, i, at, side, other
+            u = 0
+            u(AT_HYDROGEN:) = par(PAR_HYDROGEN:PAR_LOSS)
+            do c = 1, n
+                u(AT_TEMPERATURE) = state(3*c)
+                call thermal_conduction(plasma, u, pi*geometry%major_radius, par(PAR_STOCHASTIC), &
+                    par(PAR_ACROSS), k(:, c), dk(:, :, c), dp_k(:, :, c))
+            end do
+            t(1:) = exp(state(3:m - 1:3)); t(0) = cold
+            do c = 1, n
+                at = 3*c
+                do side = -1, 1, 2
+                    other = c + side
+                    if (other == 0) cycle
+                    g = mu0*geometry%link(min(c, other))
+                    if (other > n) then
+                        g = mu0*geometry%edge; other = 0
+                    end if
+                    share = g/(geometry%area(c)*par(PAR_AREA)*k(2, c))
+                    mean = k(1, c)
+                    if (other > 0) mean = (k(1, c) + k(1, other))/2
+                    flux = share*mean*(t(other) - t(c))
+                    rate(at) = rate(at) + flux
+                    if (.not. present(band)) cycle
+                    slope = merge(0.5_dp, 1.0_dp, other > 0)*share*(t(other) - t(c))
+                    call put(at, at, slope*dk(1, 1, c) - share*mean*t(c) - flux*dk(2, 1, c)/k(2, c))
+                    fp(at, PAR_AREA) = fp(at, PAR_AREA) - flux/par(PAR_AREA)
+                    do i = 1, 2
+                        fp(at, PAR_HYDROGEN + i - 1) = fp(at, PAR_HYDROGEN + i - 1) &
+                            + slope*dk(1, i + 1, c) - flux*dk(2, i + 1, c)/k(2, c)
+                        fp(at, PAR_STOCHASTIC + i - 1) = fp(at, PAR_STOCHASTIC + i - 1) &
+                            + slope*dp_k(1, i, c)
+                        if (other == 0) cycle
+                        fp(at, PAR_HYDROGEN + i - 1) = fp(at, PAR_HYDROGEN + i - 1) &
+                            + slope*dk(1, i + 1, other)
+                        fp(at, PAR_STOCHASTIC + i - 1) = fp(at, PAR_STOCHASTIC + i - 1) &
+                            + slope*dp_k(1, i, other)
+                    end do
+                    if (other > 0) call put(at, 3*other, slope*dk(1, 1, other) &
+                        + share*mean*t(other))
+                end do
+            end do
+        end subroutine conduct
 
         subroutine put(row, column, value)
             integer, intent(in) :: row, column

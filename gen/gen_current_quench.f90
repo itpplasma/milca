@@ -118,8 +118,12 @@ contains
         q = sym('q')
         ! Growth rate, Hesslow et al., Nucl. Fusion 59, 084004 (2019), (14)
         call w%emit('field_unit', ['ne  ', 'lamc'], ['ec'], [field_unit*ne*lamc], ad=.true.)
+        ! The kinetic rate lies above it near the critical field: growth (1 + near E_eff/(E - E_eff))
+        ! from 1.1 E_eff on (docs/runaway-kinetics.md). It vanishes with the slope of (14) at E_eff
+        x = efield - sym('eeff')
         call w%emit('avalanche_rate', ['efield', 'eeff  ', 'lamc  ', 'ne    ', 'nb    ', &
-            'lnn   '], ['growth'], [growth(ne + sym('nb'), sym('lnn'))], ad=.true.)
+            'lnn   ', 'near  '], ['growth'], [growth(ne + sym('nb'), sym('lnn')) &
+            *(1 + sym('near')*sym('eeff')*x/(x**2 + (rat(7, 100)*sym('eeff'))**2))], ad=.true.)
         ! Complete screening: Rosenbluth and Putvinski, Nucl. Fusion 37, 1355 (1997), as (15) of
         ! the same
         call same(growth(ne, log(1 + zeff)), &
@@ -173,7 +177,25 @@ contains
         call w%emit('temperature_rate', ['jo    ', 'efield', 'ne    ', 'nd    ', 'nz    ', &
             'w     ', 'cool  ', 'frad  '], ['rate'], &
             [power/(rat(3, 2)*energy_unit*exp(t)*(ne + nd + nz))], ad=.true.)
+        call conduction()
     end subroutine sources
+
+    ! Heat conduction n_e chi [W/(m eV)] and heat capacity per volume and ln T [J/m^3] for the
+    ! diffusivity chi across the field and field lines that wander with db = delta B/B.
+    subroutine conduction()
+        type(expr_t) :: free, collided, mean, along
+        ! Electrons that stream over the length: the flux without current, weighted by |v_par|, of
+        ! the Maxwellian with energy x T is n <|v_par|> length T' int (x - 2)^2 x exp(-x) dx, where
+        ! <|v_par|> = sqrt(2 T/(pi m)) and the integral is 2
+        free = 2*sqrt(2*exp(t)*dec(175882001_int64, -3)/dec(31415926536_int64, 10))*sym('length')
+        ! Braginskii, Z = 1: chi = 3.16 T tau/m, sigma = 1.96 n e^2 tau/m
+        collided = rat(316, 196)*exp(t)*sym('sigma')/(energy_unit*ne)
+        along = 1/(1/free + 1/collided)
+        mean = sym('chi') + sym('db')**2*along
+        call w%emit('heat_conduction', ['w     ', 'sigma ', 'ne    ', 'nd    ', 'nz    ', &
+            'length', 'db    ', 'chi   '], ['conduct ', 'capacity'], [energy_unit*ne*mean, &
+            rat(3, 2)*energy_unit*exp(t)*(ne + nd + nz)], ad=.true.)
+    end subroutine conduction
 
     ! Martin-Solis, Loarte and Lehnen, Nucl. Fusion 57, 066025 (2017), as (2.5) of Vallhagen et al.,
     ! J. Plasma Phys. 86, 475860401 (2020)
@@ -217,6 +239,8 @@ contains
         integer(int64), intent(in) :: digits
         integer, intent(in) :: places
         type(expr_t) :: value
-        value = rat(digits, 10_int64**places)
+        value = rat(digits, 1_int64)
+        if (places > 0) value = rat(digits, 10_int64**places)
+        if (places < 0) value = rat(digits*10_int64**(-places), 1_int64)
     end function dec
 end program gen_current_quench
