@@ -3193,7 +3193,6 @@ contains
         negative = -1; zero = -1; reliable = .false.
         status = SF_BAD_INPUT
         if (.not. map%harmonic) return
-        if (allocated(map%current_target)) return
         n = map%nbasis*map%nband*map%nmode; nl = sf_map_border_width(map)
         kd = (map%degree + 1)*map%nband*map%nmode - 1
         allocate (ab(kd + 1, n), border(n, nl), corner(nl, nl))

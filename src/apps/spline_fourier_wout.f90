@@ -15,7 +15,7 @@ module milca_spline_fourier_wout
     public :: sf_write_wout
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
 contains
-    subroutine sf_write_wout(map, path, ns, status, band_factor)
+    subroutine sf_write_wout(map, path, ns, status, band_factor, flux)
         type(sf_map_t), intent(in) :: map
         character(*), intent(in) :: path
         !> Surfaces, equidistant in the toroidal flux.
@@ -24,6 +24,8 @@ contains
         integer, intent(out) :: status
         !> For the equilibrium at another resolution: factor of nested_error_band.
         real(dp), intent(in), optional :: band_factor
+        !> The map as sf_flux on ns surfaces after vmec_flux_complete_lambda, computed if absent.
+        type(vmec_flux_t), intent(in), optional :: flux
         type(sf_surfaces_t) :: surfaces
         type(vmec_flux_t) :: eq
         real(dp), allocatable :: c(:, :, :)
@@ -35,8 +37,12 @@ contains
         iotas = 0; pres = 0; bvco = 0; buco = 0
         call sf_to_surfaces(map, ns, surfaces)
         ! lambda with more modes than R and Z, zero there, where J^s is not small
-        call sf_flux(map, ns, 1.0_dp, eq, anisotropic=.true.)
-        call vmec_flux_complete_lambda(eq, drift, force)
+        if (present(flux)) then
+            eq = flux
+        else
+            call sf_flux(map, ns, 1.0_dp, eq, anisotropic=.true.)
+            call vmec_flux_complete_lambda(eq, drift, force)
+        end if
         associate (st => eq%state)
             allocate (c(st%mnmax, ns, 3), source=0.0_dp)
             c(:map%nmode, :, :) = surfaces%c

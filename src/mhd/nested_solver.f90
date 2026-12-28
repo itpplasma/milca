@@ -20,9 +20,9 @@ module milca_nested_solver
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
     private
-    public :: nested_options_t, nested_fixed_boundary, nested_trust_solve, nested_smooth
+    public :: nested_options_t, nested_fixed_boundary, nested_smooth
     public :: nested_free_boundary, nested_flux_surface, nested_slice_start, nested_vacuum, nested_resized
-    public :: nested_newton_estimate, nested_unfold, nested_reference
+    public :: nested_newton_estimate, nested_unfold, nested_reference, nested_ladder
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -112,6 +112,8 @@ contains
             if (status /= SF_OK) return
             report%initial_gradient = norm2(g)
             opt%gradient_tolerance = tolerance*norm2(g)
+        else
+            report%initial_gradient = gradient_scale
         end if
         opt%relative_tolerance = 0
         ! m iota - n is small beside a sheet: a resonant harmonic is soft there, and its
@@ -122,7 +124,7 @@ contains
         if (present(vac)) then
             call sf_trust_solve(map, vac, opt, res, status, slice=options%slice)
         else
-            call sf_trust_solve(map, options=opt, result=res, status=status)
+            call sf_trust_solve(map, options=opt, result=res, status=status, near=gradient_scale > 0)
         end if
         if (status /= SF_OK) return
         status = merge(SF_OK, SF_NOT_CONVERGED, res%status == TR_CONVERGED)
@@ -132,6 +134,66 @@ contains
         if (options%verbose) print '(5(a,i0))', 'trust region: status ', res%status, &
             ', iterations ', res%iterations, ', evaluations ', res%evaluations, ', gradients ', &
             res%gradients, ', rejected ', res%rejected
+    end subroutine
+
+    subroutine nested_ladder(map, options, gradient_scale)
+        !! map, a cold start in fixed boundary, from the equilibria of poorer spaces, each
+        !! started from the one before: far from the solution a step is as good on few
+        !! elements and harmonics and far cheaper. gradient_scale: that of the cold start. If a
+        !! level fails, map is unchanged and gradient_scale negative.
+        type(sf_map_t), intent(inout) :: map
+        type(nested_options_t), intent(in) :: options
+        real(dp), intent(out) :: gradient_scale
+        integer, parameter :: levels = 6, fewest = 8
+        real(dp), parameter :: rough = 1e-4_dp
+        type(sf_map_t) :: level(0:levels), state
+        type(nested_options_t) :: local
+        type(sf_map_report_t) :: report
+        real(dp), allocatable :: g(:, :, :)
+        real(dp) :: energy, scale, bound
+        logical :: folded
+        integer :: k, last, status
+        gradient_scale = -1
+        last = 0
+        level(0) = map
+        do k = 1, levels
+            if (level(k - 1)%elements <= fewest) exit
+            call sf_map_resized(level(k - 1), .false., level(k), status)
+            if (status /= SF_OK) call sf_map_resized(level(k - 1), .false., level(k), status, &
+                harmonics=.false.)
+            if (status /= SF_OK) exit
+            call sf_map_fold_check(level(k), folded, bound)
+            if (folded) exit
+            last = k
+        end do
+        if (last == 0) return
+        state = map
+        call sf_map_eliminate_lambda(state, status)
+        if (status /= SF_OK) return
+        allocate (g(map%nbasis, map%nmode, 3))
+        call sf_map_energy(state, energy, status, gradient=g)
+        if (status /= SF_OK) return
+        local = options
+        local%tolerance = max(options%tolerance, rough)
+        scale = -1
+        do k = last, 1, -1
+            if (scale < 0) then
+                call nested_fixed_boundary(level(k), local, report, status)
+            else
+                call nested_fixed_boundary(level(k), local, report, status, scale)
+            end if
+            if (options%progress) print '(4(a,i0))', 'spline_fourier ladder: elements ', &
+                level(k)%elements, ', map_mpol ', level(k)%mpol, ', status ', status, &
+                ', iterations ', report%iterations
+            if (status /= SF_OK) return
+            if (scale < 0) scale = report%initial_gradient
+            call sf_map_prolong(level(k), level(k - 1), status)
+            if (status /= SF_OK) return
+            call sf_map_fold_check(level(k - 1), folded, bound)
+            if (folded) return
+        end do
+        map = level(0)
+        gradient_scale = norm2(g)
     end subroutine
 
     subroutine nested_reference(coarse, map, options, report, status)

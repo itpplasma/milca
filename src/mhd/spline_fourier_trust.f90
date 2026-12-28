@@ -475,7 +475,7 @@ contains
         end function
     end subroutine
 
-    subroutine sf_trust_solve(map, boundary, options, result, status, restarts, slice)
+    subroutine sf_trust_solve(map, boundary, options, result, status, restarts, slice, near)
         !! Trust-region Newton from map; map holds the solution on return. A
         !! run that ends unconverged after accepted steps is restarted with
         !! the gauge frozen anew and the boundary term rebased, after the
@@ -487,14 +487,15 @@ contains
         !! to |grad| <= t_k |grad F| (the step tolerance only at mu = 0), with t_1 = 1/10 and t_k+1 = min(t_k/10,
         !! t_k^(3/2)), a superlinear decrease of mu, and a last stage at mu = 0
         !! to the requested tolerance. An unconverged stage is restarted. Without
-        !! boundary: one run at the fixed boundary.
+        !! boundary: one run at the fixed boundary. near: from the last stage, for a map
+        !! so close to its solution that the barrier would push it away.
         type(sf_map_t), intent(inout) :: map
         class(sf_boundary_force_t), target, intent(inout), optional :: boundary
         type(trust_region_options_t), intent(in) :: options
         type(trust_region_result_t), intent(out) :: result
         integer, intent(out) :: status
         integer, intent(out), optional :: restarts
-        logical, intent(in), optional :: slice
+        logical, intent(in), optional :: slice, near
         type(sf_trust_problem_t) :: problem
         type(trust_region_options_t) :: sopt
         type(trust_region_result_t) :: part
@@ -509,6 +510,7 @@ contains
         rebases = 0
         if (present(restarts)) restarts = 0
         target = 0; gf = 0; gb = 1; t = 0.1_dp
+        if (present(near)) t = merge(0.0_dp, t, near)
         converged = .false.
         do run = 1, 40
             if (present(boundary)) call boundary%rebase(map)

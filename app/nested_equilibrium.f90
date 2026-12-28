@@ -35,9 +35,9 @@ program nested_equilibrium
     use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error, &
         vmec_flux_complete_lambda
     use milca_map_spectrum, only: map_lowest
-    use milca_nested_solver, only: nested_options_t, nested_reference, nested_fixed_boundary, nested_trust_solve, &
+    use milca_nested_solver, only: nested_options_t, nested_reference, nested_fixed_boundary, &
         nested_smooth, nested_free_boundary, nested_flux_surface, nested_slice_start, &
-        nested_vacuum, nested_newton_estimate, nested_unfold
+        nested_vacuum, nested_newton_estimate, nested_unfold, nested_ladder
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
@@ -179,7 +179,7 @@ program nested_equilibrium
     character(len=8) :: free_solver
     ! prescribe_current with free_solver = 'trust':
     ! 'legendre' eliminates iota with lambda (Legendre transform W_I), so the
-    ! fixed and the free boundary are each one trust-region solve, without the
+    ! fixed and the free boundary are each one solve, without the
     ! iota loop and the circulation passes; 'iota_loop' matches the current
     ! by the iota loop, which free_solver = 'newton' always runs
     character(len=16) :: current_method
@@ -566,12 +566,9 @@ contains
             end do
             bootstrap_iterations = 0
             if (bootstrap) call bootstrap_update(sf, surfaces)
-            if (smooth) then
-                call nested_smooth(sf, smooth_start, options, sf_report, solve_status)
-            else
-                call nested_trust_solve(sf, options, tolerance, gscale, sf_report, solve_status)
-            end if
-        else if (smooth) then
+        end if
+        if (gscale < 0 .and. .not. smooth) call nested_ladder(sf, options, gscale)
+        if (smooth) then
             call nested_smooth(sf, smooth_start, options, sf_report, solve_status)
         else if (gscale > 0) then
             call nested_fixed_boundary(sf, options, sf_report, solve_status, gscale)
@@ -783,7 +780,11 @@ contains
             neighbour, band_factor)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
-            call sf_write_wout(sf, trim(wout_file), sf_surface_count(sf), status)
+            if (along_curve) then
+                call sf_write_wout(sf, trim(wout_file), sf_surface_count(sf), status)
+            else
+                call sf_write_wout(sf, trim(wout_file), sf_surface_count(sf), status, flux=flux)
+            end if
             if (status /= 0) call fail('wout_file: cannot write '//trim(wout_file))
         end if
         call spline_fourier_export(sf, sf_report)
@@ -1056,8 +1057,8 @@ contains
             else if (smooth) then
                 call nested_smooth(sf, smooth_start, options, sf_report, solve_status)
             else
-                call nested_trust_solve(sf, options, tolerance, (sf_report%initial_gradient), &
-                    sf_report, solve_status)
+                call nested_fixed_boundary(sf, options, sf_report, solve_status, &
+                    (sf_report%initial_gradient))
             end if
             if (solve_status /= SF_OK) call fail('bootstrap: the equilibrium with the updated' &
                 //' current did not converge')
