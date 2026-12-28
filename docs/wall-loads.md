@@ -167,6 +167,16 @@ of [SIMPLE](https://github.com/itpplasma/SIMPLE) in Boozer coordinates ([script]
 
 The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time within 0.2 µs (median) and at the same place within 0.2 m, less than 0.4 % of the length of their path.
 
+Alpha particles followed with collisions, published against calculated share of their energy that reaches the wall:
+
+| Case | Followed for | MILCA | Published | Difference of the inputs |
+|---|---|---|---|---|
+| ITER, 9 MA, \(q_{95}=5.3\) | 20 ms | 0.66 % | 0.14 % [5] | analytic equilibrium and assumed profiles here, field ripple and the wall in 3D in [5] |
+| ITER, \(q_{95}=3\) | 20 ms | 0.19 % | | as above |
+| ARIES-CS, \(4\times10^{20}\) m⁻³ | until slowed down | \(20.1\pm0.4\) % | 5 % [6] | rotational transform of li383 instead of the net current of the design |
+
+Neither case confirms the calculation. The equilibria and profiles of [5] and [6] are not published as files. In ARIES-CS 4 % of the energy leaves within 1 ms and 14 % within 10 ms.
+
 `ctest -R plasma_mc`, alpha particles of 3.52 MeV in a single-null tokamak of 2 m and 5 T:
 
 | Check | Reference | Result |
@@ -208,16 +218,16 @@ of 100 eV that collide by (1) with deuterons, mean free path \(\lambda=v_t/\hat\
 [drift kinetics between walls](edge-wall-loads.md), in a field so strong that they do not drift. Reference is the mesh solver with density zero on the wall for the fluid. The density of
 orbits falls to zero only at \(3.06\,\lambda\) behind the wall along the field, as follows from the same drift kinetics, and the wall of the mesh lies there.
 
-| Number of particles over mesh | Share | Fluid, \(D_\parallel=1.1\times10^5\) m²/s | Orbits, \(\lambda=1\) m | Orbits, \(\lambda=0.5\) m |
-|---|---|---|---|---|
-| all | 1 | \(1.027\pm0.014\) | \(1.011\pm0.007\) | \(1.007\pm0.009\) |
-| on closed surfaces | 0.70 to 0.79 | \(1.033\pm0.017\) | \(1.022\pm0.009\) | \(1.006\pm0.012\) |
-| outside, above the X point | 0.19 to 0.27 | \(1.004\pm0.009\) | \(0.995\pm0.005\) | \(1.016\pm0.005\) |
-| below the X point, inner | 0.01 | \(1.027\pm0.023\) | \(0.84\pm0.01\) | \(0.94\pm0.01\) |
-| below the X point, outer | 0.01 to 0.02 | \(1.008\pm0.008\) | \(0.84\pm0.01\) | \(0.94\pm0.01\) |
+| Number of particles over mesh | Share | Fluid, \(D_\parallel=1.1\times10^5\) m²/s | Orbits, \(\lambda=1\) m | Orbits, 0.5 m | Orbits, 0.25 m |
+|---|---|---|---|---|---|
+| all | 1 | \(0.995\pm0.012\) | \(1.008\pm0.011\) | \(0.992\pm0.009\) | \(0.988\pm0.008\) |
+| on closed surfaces | 0.63 to 0.79 | \(0.993\pm0.014\) | \(1.020\pm0.014\) | \(0.989\pm0.011\) | \(0.978\pm0.013\) |
+| outside, above the X point | 0.19 to 0.34 | \(1.001\pm0.006\) | \(0.991\pm0.006\) | \(1.006\pm0.007\) | \(1.011\pm0.007\) |
+| below the X point, inner | 0.01 | \(1.039\pm0.014\) | \(0.83\pm0.01\) | \(0.96\pm0.02\) | \(0.97\pm0.02\) |
+| below the X point, outer | 0.01 to 0.02 | \(1.032\pm0.010\) | \(0.83\pm0.01\) | \(0.94\pm0.01\) | \(0.96\pm0.01\) |
 
-- With density zero on the wall the mesh has 10 % (\(\lambda=1\) m) and 6 % (0.5 m) too few particles, and a third too few in the legs at 1 m.
-- The error in the legs falls as \(\lambda^{1.4}\). There the density changes over the length of the jump.
+- With density zero on the wall the mesh has 10 % (\(\lambda=1\) m), 6 % (0.5 m) and 5 % (0.25 m) too few particles, and a third too few in the legs at 1 m.
+- In the legs, 1 % of the particles, orbits lack 17, 5 and 4 %, and the fluid has 3 to 4 % too many. There the density changes over the length of the jump.
 
 Tests with fewer particles are `edge_orbit_diffusion_fluid` and `_orbits`.
 
@@ -280,3 +290,5 @@ With collision steps 2.5 times longer the ratios are \(1.015\pm0.009\) and \(1.0
 2. Y. Homma and A. Hatayama, J. Comput. Phys. 231, 3211 (2012), [doi](https://doi.org/10.1016/j.jcp.2011.12.037).
 3. R. Ding et al., Simulation of gross and net erosion of high-Z materials in the DIII-D divertor, [OSTI 1238648](https://www.osti.gov/servlets/purl/1238648).
 4. J. N. Brooks et al., Analysis of a tungsten sputtering experiment in DIII-D, [OSTI 1184989](https://www.osti.gov/servlets/purl/1184989).
+5. T. Koskela et al., 36th EPS Conference on Plasma Physics, P-4.160 (2009), [PDF](https://pure.mpg.de/rest/items/item_2141772/component/file_3374599/content).
+6. L. P. Ku et al., Physics design for ARIES-CS, [PPPL-4265](https://bp-pub.pppl.gov/pub_report/2008/PPPL-4265.pdf) (2008).
