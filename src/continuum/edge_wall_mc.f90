@@ -1,13 +1,12 @@
 !> Monte Carlo test ions between absorbing walls (docs/edge-wall-loads.md).
 !>
-!> Guiding centres in a uniform field B e_z carry the speed x = v/v_t and the
-!> pitch xi; lengths are in v_t/nuhat, times in 1/nuhat, energies in T. A
-!> marker is born at a uniform z in (-l, l) with a Maxwellian velocity,
-!> streams exactly over a step and then receives the Ito collision kicks of
-!> the test-particle operator (milca_edge_test_ion_leaves, Euler-Maruyama,
-!> pitch reflected at -/+1, speed at 0), until it crosses z = -/+ l. The
-!> step is dt_factor times the shortest of 1, 1/nu_D and x^2/k, so the
-!> scheme is first order in dt_factor. Exit time and energy estimate the
+!> Guiding centres in a uniform field B e_z, lengths in v_t/nuhat, times in
+!> 1/nuhat, energies in T. A marker is born at a uniform z in (-l, l) with a
+!> Maxwellian velocity, streams exactly over a step and then receives the
+!> collision kicks of milca_edge_test_collisions, until it crosses z = -/+ l.
+!> The step is dt_factor times the shortest of 1 and the times in which the
+!> direction and the speed change, so the scheme is first order in
+!> dt_factor. Exit time and energy estimate the
 !> steady loss time N/(2 l S) and the energy per lost particle.
 !>
 !> The sheath sample draws the electrons that enter a floating sheath from a
@@ -15,13 +14,12 @@
 !> energy per transmitted electron.
 module milca_edge_wall_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
-    use fortnum_rng, only: rng_t, rng_seed, rng_split, rng_uniform, rng_normal
-    use fortnum_status, only: fortnum_status_t
-    use milca_edge_test_ion_leaves, only: test_ion_mc, test_ion_mc_series
+    use fortnum_rng, only: rng_t, rng_uniform, rng_normal
+    use milca_edge_impurity_mc, only: wall_mc_marker_rng => marker_rng
+    use milca_edge_test_collisions, only: landau_rates, landau_kick, landau_step
     implicit none
     private
-    public :: wall_mc_t, wall_mc_slab, wall_mc_trace, wall_mc_marker_rng, wall_mc_sheath, &
-        wall_mc_rates, wall_mc_kick
+    public :: wall_mc_t, wall_mc_slab, wall_mc_trace, wall_mc_marker_rng, wall_mc_sheath
 
     integer, parameter, public :: WALL_MC_OK = 0, WALL_MC_BAD_INPUT = 1
     ! Markers abandoned after this many steps count as a failure.
@@ -34,17 +32,6 @@ module milca_edge_wall_mc
         integer :: markers = 0, stuck = 0
     end type
 contains
-
-    !> Generator of marker m of the run with the given seed.
-    subroutine wall_mc_marker_rng(seed, m, g)
-        integer(int64), intent(in) :: seed
-        integer, intent(in) :: m
-        type(rng_t), intent(out) :: g
-        type(rng_t) :: root
-        type(fortnum_status_t) :: st
-        call rng_seed(root, seed, st)
-        call rng_split(root, int(m, int64), g, st)
-    end subroutine wall_mc_marker_rng
 
     !> Slab of half length l [v_t/nuhat]; rinv = v_ta/v_tb of the pair.
     subroutine wall_mc_slab(l, rinv, markers, dt_factor, seed, res, status)
@@ -85,7 +72,7 @@ contains
         type(rng_t), intent(inout) :: g
         real(dp), intent(out) :: t, e
         logical, intent(out) :: ok
-        real(dp) :: z, x, xi, u(3), nud, k, a, dt, vz
+        real(dp) :: z, u(3), speed, drag, par, perp, dt
         integer(int64) :: step
         call rng_uniform(g, z)
         z = l*(2*z - 1)
@@ -93,23 +80,22 @@ contains
             call rng_normal(g, u(step))
         end do
         u = u/sqrt(2.0_dp)
-        x = norm2(u)
-        xi = u(3)/x
         t = 0
         ok = .false.
         do step = 1, max_steps
-            call wall_mc_rates(x, rinv, nud, k, a)
-            dt = dt_factor*min(1.0_dp, 1/nud, x**2/k)
-            vz = x*xi
-            if (abs(z + vz*dt) >= l) then
-                t = t + (sign(l, vz) - z)/vz
-                e = x**2
+            speed = norm2(u)
+            ! units v_t = nuhat = 1, so that gam = 1
+            call landau_rates(speed, 1/rinv, 1/rinv**2, 1.0_dp, drag, par, perp)
+            dt = dt_factor*min(1.0_dp, landau_step(speed, par, perp))
+            if (abs(z + u(3)*dt) >= l) then
+                t = t + (sign(l, u(3)) - z)/u(3)
+                e = speed**2
                 ok = .true.
                 return
             end if
-            z = z + vz*dt
+            z = z + u(3)*dt
             t = t + dt
-            call wall_mc_kick(nud, k, a, dt, g, x, xi)
+            call landau_kick([0.0_dp, 0.0_dp, 0.0_dp], drag, par, perp, dt, g, u)
         end do
         e = 0
     end subroutine wall_mc_trace
@@ -144,33 +130,6 @@ contains
         fraction_se = sqrt(fraction*(1 - fraction)/markers)
         call mean_se(s(2:3), nint(s(1)), energy, energy_se)
     end subroutine wall_mc_sheath
-
-    !> Ito coefficients at speed x: pitch rate nud, speed diffusion k and
-    !> drift a, per nuhat.
-    pure subroutine wall_mc_rates(x, rinv, nud, k, a)
-        real(dp), intent(in) :: x, rinv
-        real(dp), intent(out) :: nud, k, a
-        if (rinv*x < 1) then
-            call test_ion_mc_series(x, rinv, nud, k, a)
-        else
-            call test_ion_mc(x, rinv, nud, k, a)
-        end if
-    end subroutine wall_mc_rates
-
-    !> One Euler-Maruyama collision kick of speed x and pitch xi over dt
-    !> [1/nuhat], pitch reflected at -/+1 and speed at 0.
-    subroutine wall_mc_kick(nud, k, a, dt, g, x, xi)
-        real(dp), intent(in) :: nud, k, a, dt
-        type(rng_t), intent(inout) :: g
-        real(dp), intent(inout) :: x, xi
-        real(dp) :: r1, r2
-        call rng_normal(g, r1)
-        call rng_normal(g, r2)
-        xi = xi - nud*xi*dt + sqrt(max(nud*(1 - xi**2)*dt, 0.0_dp))*r1
-        if (xi > 1) xi = 2 - xi
-        if (xi < -1) xi = -2 - xi
-        x = abs(x + a*dt + sqrt(2*k*dt)*r2)
-    end subroutine wall_mc_kick
 
     subroutine mean_se(s, n, mean, se)
         real(dp), intent(in) :: s(2)

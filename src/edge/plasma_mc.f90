@@ -21,14 +21,14 @@ module milca_plasma_mc
     use milca_edge_field, only: FIELD_OK
     use milca_edge_impurity_background, only: imp_state_t, amu_si, epsilon0_si
     use milca_edge_impurity_leaves, only: impurity_kinetic_force, impurity_kinetic_force_series, &
-        impurity_kinetic_force_vector, impurity_landau_coefficients, &
-        impurity_landau_coefficients_series, impurity_landau_rate, exponential_depth, &
+        impurity_kinetic_force_vector, impurity_landau_rate, exponential_depth, &
         impurity_force_coefficients, polar_direction
     use milca_edge_impurity_mc, only: imp_rates_t, imp_rate_eval, marker_rng, RATES_FROZEN
     use milca_edge_impurity_surface, only: imp_wall_t, wall_response, sample_thompson, &
         sample_cosine, emission_energy_max
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_centre, &
         orbit_velocity, orbit_frame, orbit_sheath, MOVE_FREE, MOVE_CENTRE, MOVE_FULL
+    use milca_edge_test_collisions, only: landau_rates, landau_kick
     use milca_edge_targets, only: mesh_segment_hit, mesh_inside, edge_mesh_t
     implicit none
     private
@@ -506,9 +506,8 @@ contains
         type(rng_t), intent(inout) :: g
         real(dp), intent(inout) :: v(3)
         real(dp), intent(out) :: nu
-        real(dp) :: u(3), speed, uh(3), e1(3), e2(3), dir(3), grad(3), force(3), push(3), &
-            mb, qb, nb, vtb, x, a_n, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, &
-            alpha, beta, n(3), drag, angle
+        real(dp) :: u(3), speed, uh(3), dir(3), grad(3), force(3), push(3), mb, qb, nb, vtb, x, &
+            d_drag, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, alpha, beta, drag
         integer :: k
         nu = 0
         dir = b/norm2(b)
@@ -526,22 +525,18 @@ contains
             end if
             vtb = sqrt(2*f(BG_T)/mb)
             x = max(speed/vtb, 1e-8_dp)
-            if (x < 0.5_dp) then
-                call impurity_landau_coefficients_series(x, particle%mass/mb, a_n, d_par, d_perp)
-            else
-                call impurity_landau_coefficients(x, particle%mass/mb, a_n, d_par, d_perp)
-            end if
             call impurity_landau_rate(charge*qe, qb, plasma%coulomb_log, nb, epsilon0_si, &
                 particle%mass, gam)
-            drag = drag + gam*a_n/vtb**2
-            spread_par = spread_par + 2*gam*d_par/vtb
-            spread_perp = spread_perp + 2*gam*d_perp/vtb
+            call landau_rates(speed, vtb, particle%mass/mb, gam, d_drag, d_par, d_perp)
+            drag = drag + d_drag
+            spread_par = spread_par + d_par
+            spread_perp = spread_perp + d_perp
             if (.not. particle%thermal_force) cycle
             if (k == 0) then
                 call impurity_force_coefficients(charge, 1.0_dp, 1.0_dp, mu, alpha, beta)
                 push = push + alpha*grad/particle%mass
             else
-                ! the friction is that of a_n above, only the thermal part is taken
+                ! the friction is the drag above, only the thermal part is taken
                 if (x < 0.5_dp) then
                     call impurity_kinetic_force_series(x, nb, f(BG_T), mb, particle%mass, &
                         charge*qe, qb, plasma%coulomb_log, epsilon0_si, f0c, ftc)
@@ -558,21 +553,9 @@ contains
         nu = norm2(push + drag*uh)/max(speed, sqrt(f(BG_T)/particle%mass)) + &
             (spread_par + 2*spread_perp)/max(speed**2, 3*f(BG_T)/particle%mass)
         if (.not. h > 0) return
-        call orbit_frame(uh, e1, e2)
-        do k = 1, 3
-            call rng_normal(g, n(k))
-        end do
-        ! Small deflections turn the velocity and keep the speed. The straight
-        ! step across it would add the square of the angle to the energy.
-        if (spread_perp*h < 0.1_dp*speed**2) then
-            e1 = sqrt(spread_perp*h)/speed*(n(2)*e1 + n(3)*e2)
-            angle = norm2(e1)
-            v = v - u + push*h + (speed + (drag + spread_perp/speed)*h + sqrt(spread_par*h)*n(1)) &
-                *(cos(angle)*uh + sin(angle)/max(angle, tiny(1.0_dp))*e1)
-        else
-            v = v + (push + drag*uh)*h + sqrt(spread_par*h)*n(1)*uh + &
-                sqrt(spread_perp*h)*(n(2)*e1 + n(3)*e2)
-        end if
+        v = v - u
+        call landau_kick(push, drag, spread_par, spread_perp, h, g, u)
+        v = v + u
     end subroutine mc_collide
 
     pure function cross(a, b) result(c)

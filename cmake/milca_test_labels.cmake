@@ -331,8 +331,6 @@ if(MILCA_FORTSYM_BUILD)
     milca_test_labels(qed_leaf_regeneration fast CLASSES quantum TARGETS gen_qed)
     milca_test_labels(beliaev_budker_leaf_regeneration fast CLASSES continuum
         TARGETS gen_beliaev_budker)
-    milca_test_labels(edge_test_ion_leaf_regeneration fast CLASSES continuum
-        TARGETS gen_edge_test_ion)
     milca_test_labels(edge_background_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_background)
     milca_test_labels(edge_transport_leaf_regeneration fast CLASSES core
