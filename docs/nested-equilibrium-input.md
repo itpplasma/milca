@@ -17,6 +17,13 @@ from the axis is exact on it. Any other profile form (VMEC's splines, sums of
 arctangents, pedestals) is passed as values and slopes at enough knots, and the
 interpolation error of that representation belongs to the converter.
 
+With `gamma > 0` the pressure follows the volume of each flux surface,
+$p(s) = K(s)/V'(s)^\gamma$ with $V' = dV/ds$ over the full torus and VMEC's mass
+normalisation $K(s) = \mu_0 P(s)\,(2\pi\,|\Phi_\mathrm{edge}|\,R_{00})^\gamma$,
+where $P$ is the `pressure` profile and $R_{00} = \text{rbc}(0, 0)$
+([spline-fourier-map](spline-fourier-map.md#adiabatic-pressure)). `pressure_axis`,
+`betatotal` and `wout_file` then carry the pressure of the solved state.
+
 With a prescribed current, `iota` is the starting profile. By default the current
 holds at every radial quadrature point by the Legendre transform in iota
 ([spline-fourier-map](spline-fourier-map.md#prescribed-current)). On the QI input this

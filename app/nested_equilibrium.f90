@@ -21,8 +21,9 @@ program nested_equilibrium
     use milca_equilibrium_chart, only: curve_chart_t
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, &
-        sf_map_set_pressure, sf_map_set_boundary, sf_map_report_t, sf_map_point, sf_map_eliminate_lambda, &
-        sf_map_integrals, sf_map_fold_check, sf_map_sheet, SF_OK, SF_FOLDED, SF_NOT_CONVERGED, SF_NO_MINIMUM
+        sf_map_set_pressure, sf_map_set_adiabatic, sf_map_set_boundary, sf_map_report_t, sf_map_point, &
+        sf_map_eliminate_lambda, sf_map_integrals, sf_map_fold_check, sf_map_sheet, SF_OK, SF_FOLDED, &
+        SF_NOT_CONVERGED, SF_NO_MINIMUM
     use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
         sf_direct_field_flip, sf_vacuum_t, sf_mgrid_field_t, sf_vacuum_export, &
         sf_external_field_t, sf_mgrid_field_set_currents
@@ -74,6 +75,9 @@ program nested_equilibrium
     real(dp) :: rbc(-nmax:nmax, 0:mmax), rbs(-nmax:nmax, 0:mmax)
     real(dp) :: zbc(-nmax:nmax, 0:mmax), zbs(-nmax:nmax, 0:mmax)
     real(dp) :: iota(0:kmax), pressure(0:kmax), current(0:kmax)
+    ! adiabatic index (0: fixed pressure; > 0: p = K/V'^gamma with VMEC's mass normalisation)
+    real(dp) :: gamma, mass_scale
+    type(toroidal_profile_t) :: mass_profile
     ! bi-Maxwellian species: parallel pressure (Pa) where B = hot_critical_field (T), and
     ! T_perp/T_par
     real(dp) :: hot_pressure(0:kmax), hot_anisotropy, hot_critical_field
@@ -250,10 +254,10 @@ program nested_equilibrium
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
         mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements, &
-        radial_breaks
+        radial_breaks, gamma
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
-    rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
+    rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0; gamma = 0
     hot_pressure = 0; hot_anisotropy = 1; hot_critical_field = 0; mass_density = 0
     sheet_s = -1; sheet_iota = 0; sheet_pressure = 0; sheet_halvings = 0; radial_breaks = 0
     ! near a resonance the free boundary amplifies the radial error of the
@@ -295,6 +299,8 @@ program nested_equilibrium
         error stop 'nested_equilibrium: mpol, ntor or nfp out of range'
     if (.not. phiedge > 0 .or. .not. ieee_is_finite(phiedge)) &
         error stop 'nested_equilibrium: phiedge must be positive'
+    if (.not. ieee_is_finite(gamma) .or. gamma < 0) &
+        error stop 'nested_equilibrium: gamma must be finite and non-negative'
     if (.not. all([kind_ok(iota_type), kind_ok(pressure_type), kind_ok(current_type)])) &
         error stop 'nested_equilibrium: profile types are power_series or hermite'
     if (any([iota_type, pressure_type, current_type] == 'hermite') .and. &
@@ -374,6 +380,23 @@ program nested_equilibrium
     end if
     if (mass_density > 0 .and. (direction /= 'inverse' .or. free_boundary .or. along_curve)) &
         error stop "nested_equilibrium: mass_density needs a fixed boundary and direction = 'inverse'"
+    if (gamma > 0) then
+        if (direction /= 'inverse' .or. bootstrap .or. len_trim(coil_growth_file) > 0 .or. &
+            any(symmetry_surfaces >= 0)) error stop "nested_equilibrium: gamma > 0 needs direction = 'inverse'" &
+            //' and no bootstrap, coil_growth_file or symmetry_surfaces'
+        if (.not. rbc(0, 0) > 0) &
+            error stop 'nested_equilibrium: gamma > 0 needs positive rbc(0, 0)'
+        ! VMEC's mass normalisation: K(s) = mu0 P(s) (2 pi |phiedge| R00)^gamma
+        mass_profile = profile
+        mass_scale = (2*pi*abs(phiedge)*rbc(0, 0))**gamma
+        if (allocated(mass_profile%pressure)) mass_profile%pressure = mass_scale*mass_profile%pressure
+        if (allocated(mass_profile%pressure_values)) then
+            mass_profile%pressure_values = mass_scale*mass_profile%pressure_values
+            mass_profile%pressure_slopes = mass_scale*mass_profile%pressure_slopes
+        end if
+        if (allocated(mass_profile%pressure_step)) &
+            mass_profile%pressure_step = mass_scale*mass_profile%pressure_step
+    end if
     call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
     call profile%evaluate(1.0_dp, iota_edge, unused, unused)
     if (len_trim(wout_file) > 0 .and. direction /= 'inverse') &
@@ -508,6 +531,10 @@ contains
             if (status /= SF_OK) call fail('spline_fourier: curve')
         end if
         call sf_map_set_profiles(sf, profile, phiedge, hot)
+        if (gamma > 0) then
+            call sf_map_set_adiabatic(sf, gamma, mass_profile, status)
+            if (status /= SF_OK) call fail('spline_fourier: adiabatic pressure')
+        end if
         call sf_map_set_boundary(sf, boundary_input, ntor, status)
         if (status /= SF_OK) call fail('spline_fourier: boundary')
         call sf_map_start(sf, status, message, axis_r=raxis_cc, axis_z=zaxis_cs, &
@@ -626,8 +653,8 @@ contains
             call fail('free_closure must be pressure or flux_surface')
         end select
         if (bootstrap) call bootstrap_loop(sf, sf_report, surfaces)
-        ! the solved iota, interpolated between the radial points (current_iota)
-        if (legendre) profile = sf%profile
+        ! the solved iota (current_iota) and adiabatic pressure (sf_map_adiabatic_pressure)
+        if (legendre .or. gamma > 0) profile = sf%profile
         call sf_map_fold_check(sf, folded_map, fold_bound)
         if (folded_map) call fail('spline_fourier: the solved map folds between the quadrature' &
             //' points; raise radial_elements, map_mpol or map_ntor')

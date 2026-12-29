@@ -13,7 +13,8 @@ module milca_spline_fourier_start
     !! decided by sf_map_fold_check.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, SF_OK, SF_BAD_INPUT, SF_FOLDED, &
-        SF_R, SF_Z, SF_LAMBDA, sf_map_init, sf_map_set_curve, sf_map_set_profiles, sf_map_free_boundary, &
+        SF_R, SF_Z, SF_LAMBDA, sf_map_init, sf_map_set_curve, sf_map_set_profiles, &
+        sf_map_set_adiabatic, sf_map_free_boundary, &
         sf_map_radial_basis, sf_map_wave, sf_map_initial, &
         sf_map_centroid_axis, sf_map_fold_check, sf_map_point
     use fortnum_polynomial, only: lagrange_weights
@@ -474,6 +475,18 @@ contains
         if (allocated(from%curve)) call sf_map_set_curve(map, from%curve, status)
         if (status /= SF_OK) return
         call sf_map_set_profiles(map, from%profile, from%phiedge, from%hot)
+        if (from%gamma > 0) then
+            if (allocated(from%mass_profile)) then
+                call sf_map_set_adiabatic(map, from%gamma, from%mass_profile, status)
+                if (status /= SF_OK) return
+            else
+                map%gamma = from%gamma
+                allocate (map%mass(map%nrad))
+                do k = 1, map%nrad
+                    map%mass(k) = radial_value(from, from%mass, map%rho(k))
+                end do
+            end if
+        end if
         map%y = 0
         do k = 1, map%nmode
             l = findloc(from%m == map%m(k) .and. from%n == map%n(k) .and. from%odd == map%odd(k), .true., 1)

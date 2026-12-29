@@ -73,7 +73,7 @@ contains
         end interface
         self%free = present(boundary)
         status = SF_BAD_INPUT
-        if (.not. map%harmonic .or. map%annulus) return
+        if (.not. map%harmonic .or. map%annulus .or. map%gamma > 0) return
         if (self%free .and. .not. allocated(map%current_target)) return
         call sf_trust_init(p, map, boundary, x, status, slice=self%free)
         if (status /= SF_OK) return

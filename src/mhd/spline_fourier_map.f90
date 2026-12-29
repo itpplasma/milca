@@ -35,7 +35,7 @@ module milca_spline_fourier_map
     implicit none
     private
     public :: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, sf_map_set_boundary
-    public :: sf_map_set_pressure
+    public :: sf_map_set_pressure, sf_map_set_adiabatic, sf_map_adiabatic_pressure
     public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
     public :: sf_map_enclosed_current, sf_map_border_width, sf_map_sheet
@@ -179,6 +179,13 @@ module milca_spline_fourier_map
         complex(dp), allocatable :: eth(:, :), eph(:, :)
         ! profiles at the radial points: Phi'/(2 pi), iota Phi'/(2 pi), mu0 p
         real(dp), allocatable :: phip(:), chip(:), pres(:)
+        ! Adiabatic pressure (gamma > 0): p(s) = K(s)/V'(s)^gamma, with V' = dV/ds
+        ! over the full torus and K(s) = mass(r) at rho(r) (mu0 = 1 units).
+        ! mass_profile holds K(s) as its pressure profile so refinements evaluate K
+        ! at their own radial points; map%profile and map%pres hold the solved p(s).
+        real(dp) :: gamma = 0
+        real(dp), allocatable :: mass(:)
+        type(toroidal_profile_t), allocatable :: mass_profile
         ! Anisotropic pressure of a further species, hot_pres its profile at the radial points
         type(hot_pressure_t), allocatable :: hot
         real(dp), allocatable :: hot_pres(:)
@@ -928,6 +935,9 @@ contains
         integer :: e, k, r, nb, mm, nn
         status = SF_BAD_INPUT
         bmap = map
+        bmap%gamma = 0
+        if (allocated(bmap%mass)) deallocate (bmap%mass)
+        if (allocated(bmap%mass_profile)) deallocate (bmap%mass_profile)
         bmap%barrier = .true.
         ! B is geometric: the current term of W_I is not part of it
         if (allocated(bmap%current_target)) deallocate (bmap%current_target)
@@ -1093,6 +1103,121 @@ contains
         do r = 1, map%nrad
             call map%profile%evaluate(map%rho(r)**2, unused(1), map%pres(r), unused(2))
         end do
+    end subroutine
+
+    subroutine sf_map_set_adiabatic(map, gamma, mass_profile, status)
+        !! Adiabatic pressure p(s) = K(s)/V'(s)^gamma with V' = dV/ds over the full
+        !! torus. mass_profile carries K(s) in its pressure channel (mu0 = 1 units).
+        !! gamma = 0 restores frozen pressure.
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: gamma
+        type(toroidal_profile_t), intent(in) :: mass_profile
+        integer, intent(out) :: status
+        real(dp) :: unused(2)
+        integer :: r
+        status = SF_BAD_INPUT
+        if (.not. ieee_is_finite(gamma) .or. gamma < 0) return
+        if (gamma == 0) then
+            map%gamma = 0
+            if (allocated(map%mass)) deallocate (map%mass)
+            if (allocated(map%mass_profile)) deallocate (map%mass_profile)
+            status = SF_OK
+            return
+        end if
+        map%gamma = gamma
+        map%mass_profile = mass_profile
+        if (allocated(map%mass)) deallocate (map%mass)
+        allocate (map%mass(map%nrad))
+        do r = 1, map%nrad
+            call mass_profile%evaluate(map%rho(r)**2, unused(1), map%mass(r), unused(2))
+        end do
+        status = SF_OK
+    end subroutine
+
+    pure real(dp) function adiabatic_f(v, gamma) result(f)
+        !! Thermal energy kernel f(v) = (v^(1 - gamma) - 1)/(gamma - 1),
+        !! continuous at gamma = 1 where f(v) = -log(v), with f'(v) = -v^(-gamma).
+        real(dp), intent(in) :: v, gamma
+        real(dp) :: lnv, x
+        lnv = log(v)
+        x = (gamma - 1)*lnv
+        if (abs(x) <= 1.0e-4_dp) then
+            f = -lnv*(1 - x*(0.5_dp - x*(1.0_dp/6 - x*(1.0_dp/24 - x/120))))
+        else
+            f = (v**(1 - gamma) - 1)/(gamma - 1)
+        end if
+    end function
+
+    subroutine sf_map_adiabatic_pressure(map, status, vp)
+        !! Evaluate V'(s_r) = dV/ds at the radial quadrature points and, when
+        !! gamma > 0, update map%pres and map%profile to the adiabatic pressure
+        !! p(s) = K(s)/V'(s)^gamma by the same piecewise cubic Hermite fit as
+        !! current_iota.
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: vp(:)
+        real(dp), parameter :: gap = 1e-12_dp
+        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), jac(map%ntheta, map%nphi)
+        real(dp) :: darea, vpr(map%nrad)
+        real(dp), dimension(map%nrad + 2*map%nregion) :: knots, values, slopes
+        real(dp) :: ends(0:map%nregion), s(map%ngauss), pr(map%ngauss), wv(map%ngauss), &
+            wd(map%ngauss)
+        integer :: r, e, g, r0, ng, region, at
+        darea = 4*pi**2/(map%ntheta*map%nphi)
+        status = SF_OK
+        do r = 1, map%nrad
+            call radial_state(map, r, a)
+            call point_fields(map, a, v)
+            jac = v(:, :, 1)*(v(:, :, 2)*v(:, :, 7) - v(:, :, 3)*v(:, :, 6))
+            if (.not. (minval(jac) > 0)) then
+                status = SF_FOLDED
+                return
+            end if
+            vpr(r) = darea*sum(jac)/(2*map%rho(r))
+            if (.not. (vpr(r) > 0)) then
+                status = SF_FOLDED
+                return
+            end if
+            if (map%gamma > 0) map%pres(r) = map%mass(r)/vpr(r)**map%gamma
+        end do
+        if (present(vp)) vp = vpr
+        if (.not. (map%gamma > 0)) return
+        ng = map%ngauss
+        ends(0) = 0; ends(map%nregion) = 1; ends(1:map%nregion - 1) = map%interfaces**2
+        do e = 1, map%nelem
+            r0 = map%first(e) - 1
+            if (map%first(e + 1) - 1 == r0) cycle
+            region = map%region(r0 + 1)
+            at = r0 + 2*region - 1
+            s = map%rho(r0 + 1:r0 + ng)**2
+            pr = map%pres(r0 + 1:r0 + ng)
+            do g = 1, ng
+                call lagrange_deriv_weights(ng, s(g), s, wd)
+                knots(at + g) = s(g); values(at + g) = pr(g)
+                slopes(at + g) = dot_product(wd, pr)
+            end do
+            if (r0 == 0) then
+                call continue_to(at, ends(0))
+            else if (map%region(r0) < region) then
+                call continue_to(at, ends(region - 1))
+            end if
+            if (r0 + ng == map%nrad) then
+                call continue_to(at + ng + 1, ends(region))
+            else if (map%region(r0 + ng + 1) > region) then
+                call continue_to(at + ng + 1, ends(region)*(1 - gap))
+            end if
+        end do
+        if (allocated(map%profile%pressure_step)) map%profile%pressure_step = 0
+        call map%profile%set_hermite_pressure(knots, values, slopes)
+    contains
+        subroutine continue_to(k, x)
+            integer, intent(in) :: k
+            real(dp), intent(in) :: x
+            knots(k) = x
+            call lagrange_weights(ng, x, s, wv)
+            call lagrange_deriv_weights(ng, x, s, wd)
+            values(k) = dot_product(wv, pr); slopes(k) = dot_product(wd, pr)
+        end subroutine
     end subroutine
 
     subroutine sf_map_set_boundary(map, boundary, nb, status, inner)
@@ -1547,24 +1672,38 @@ contains
         ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
         real(dp), allocatable :: a(:, :, :), v(:, :, :), gp(:, :, :), w(:, :), jac(:, :), gc(:, :)
         type(hot_point_t) :: at
-        real(dp) :: weight, wsum, psum, hsum, jmin
+        real(dp) :: darea, weight, wsum, psum, hsum, jmin, pr, vp, th
         integer :: r, i, j, color, ee
-        logical :: want
+        logical :: want, adiabatic
         want = present(gradient)
+        adiabatic = map%gamma > 0 .and. .not. map%barrier .and. .not. allocated(map%given)
+        darea = 4*pi**2/(map%ntheta*map%nphi)
         if (want) gradient = 0
         wsum = 0; psum = 0; hsum = 0; jmin = huge(1.0_dp)
         allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), gp(map%ntheta, map%nphi, 10), &
             w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), gc(map%ntheta, map%nphi))
         do color = 0, map%degree
             !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(ee, r, a, v, w, jac, gp, gc, weight, i, j, at) &
+            !$omp private(ee, r, a, v, w, jac, gp, gc, weight, i, j, at, pr, vp, th) &
             !$omp reduction(+:wsum, psum, hsum) reduction(min:jmin)
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
                 do r = map%first(ee), map%first(ee + 1) - 1
                     call radial_state(map, r, a)
                     call point_fields(map, a, v)
-                    weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
+                    weight = map%wrad(r)*darea
+                    pr = map%pres(r)
+                    if (adiabatic) then
+                        jac = v(:, :, 1)*(v(:, :, 2)*v(:, :, 7) - v(:, :, 3)*v(:, :, 6))
+                        jmin = min(jmin, minval(jac))
+                        if (.not. (minval(jac) > 0)) cycle
+                        vp = darea*sum(jac)/(2*map%rho(r))
+                        if (.not. (vp > 0)) then
+                            jmin = min(jmin, -1.0_dp)
+                            cycle
+                        end if
+                        pr = map%mass(r)/vp**map%gamma
+                    end if
                     if (map%barrier .and. want) then
                         gp = 0
                         call sf_point_barrier_gradient(v(:, :, 1), v(:, :, 2), v(:, :, 3), &
@@ -1577,19 +1716,19 @@ contains
                         gp = 0
                         call sf_given_gradient(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
                             v(:, :, 6), v(:, :, 7), v(:, :, 8), map%given(:, :, 1, r), &
-                            map%given(:, :, 2, r), map%given(:, :, 3, r), map%pres(r), map%mu0, &
+                            map%given(:, :, 2, r), map%given(:, :, 3, r), pr, map%mu0, &
                             w, jac, gp(:, :, 1), gp(:, :, 2), gp(:, :, 3), gp(:, :, 4), &
                             gp(:, :, 6), gp(:, :, 7), gp(:, :, 8))
                     else if (allocated(map%given)) then
                         call sf_given_energy(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
                             v(:, :, 6), v(:, :, 7), v(:, :, 8), map%given(:, :, 1, r), &
-                            map%given(:, :, 2, r), map%given(:, :, 3, r), map%pres(r), &
+                            map%given(:, :, 2, r), map%given(:, :, 3, r), pr, &
                             map%mu0, w, jac)
                     else if (allocated(map%hot)) then
                         do j = 1, map%nphi
                             do i = 1, map%ntheta
                                 at = hot_point(map%hot, map%hot_pres(r), v(i, j, :), map%phip(r), &
-                                    map%chip(r), map%pres(r), map%mu0)
+                                    map%chip(r), pr, map%mu0)
                                 w(i, j) = at%w; jac(i, j) = at%jac
                                 hsum = hsum - weight*at%parallel*at%jac
                                 if (want .or. present(gchip)) call hot_gradient(at, v(i, j, :), &
@@ -1602,7 +1741,7 @@ contains
                                 call sf_point_gradient(v(i, j, 1), v(i, j, 2), v(i, j, 3), &
                                     v(i, j, 4), v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), &
                                     v(i, j, 9), v(i, j, 10), map%phip(r), map%chip(r), &
-                                    map%pres(r), map%mu0, w(i, j), jac(i, j), gp(i, j, 1), &
+                                    pr, map%mu0, w(i, j), jac(i, j), gp(i, j, 1), &
                                     gp(i, j, 2), gp(i, j, 3), gp(i, j, 4), gp(i, j, 5), &
                                     gp(i, j, 6), gp(i, j, 7), gp(i, j, 8), gp(i, j, 9), &
                                     gp(i, j, 10))
@@ -1611,16 +1750,22 @@ contains
                     else
                         call sf_point_energy(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
                             v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), &
-                            v(:, :, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, w, jac)
+                            v(:, :, 10), map%phip(r), map%chip(r), pr, map%mu0, w, jac)
                     end if
                     if (present(gchip) .and. .not. allocated(map%hot)) &
                         call sf_point_chip_gradient(v(:, :, 1), v(:, :, 2), v(:, :, 3), &
                             v(:, :, 4), v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), &
-                            v(:, :, 9), v(:, :, 10), map%phip(r), map%chip(r), map%pres(r), &
+                            v(:, :, 9), v(:, :, 10), map%phip(r), map%chip(r), pr, &
                             map%mu0, gc)
                     if (present(gchip)) gchip(r) = weight*sum(gc)
-                    wsum = wsum + weight*sum(w)
-                    psum = psum - weight*map%pres(r)*sum(jac)
+                    if (adiabatic) then
+                        th = map%wrad(r)*2*map%rho(r)*map%mass(r)*adiabatic_f(vp, map%gamma)
+                        wsum = wsum + weight*sum(w) + weight*pr*sum(jac) + th
+                        psum = psum + th
+                    else
+                        wsum = wsum + weight*sum(w)
+                        psum = psum - weight*pr*sum(jac)
+                    end if
                     jmin = min(jmin, minval(jac))
                     if (want) call add_point_gradient(map, r, weight, gp, gradient)
                 end do
@@ -1953,8 +2098,12 @@ contains
         real(dp), intent(out) :: gc(:, :, :, :)
         real(dp), intent(inout), target :: work(:)
         real(dp), pointer :: v(:, :, :), hp(:, :, :), u1(:, :, :), x(:, :, :), y(:, :)
-        real(dp) :: a(map%nmode, 0:1, 3), h(55), w, jac, g(10), weight, ar(map%nmode, 10)
-        real(dp) :: gb(5), hb(15), hg(28)
+        real(dp) :: a(map%nmode, 0:1, 3), h(55), w, jac, g(10), darea, weight, ar(map%nmode, 10)
+        real(dp) :: gb(5), hb(15), hg(28), pr, v_rho, coeff, sv
+        real(dp), allocatable :: dj(:, :, :), dc(:, :)
+        complex(dp), allocatable :: full(:, :)
+        integer, allocatable :: jvar(:)
+        logical :: adiabatic
         real(dp) :: re, im
         real(dp) :: pa(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol, 0:1, 0:1)
         real(dp) :: pb(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol, 0:1, 0:1)
@@ -1967,11 +2116,18 @@ contains
         v(1:map%ntheta, 1:map%nphi, 1:10) => work(o + 1:); o = o + map%ntheta*map%nphi*10
         hp(1:map%ntheta, 1:map%nphi, 1:np) => work(o + 1:); o = o + map%ntheta*map%nphi*np
         u1(1:2*mt, 1:map%nphi, 1:np) => work(o + 1:); o = o + 2*mt*map%nphi*np
-        x(1:map%nphi, 1:2*mt, 1:np) => work(o + 1:); o = o + 2*mt*map%nphi*np
+        x(1:map%nphi, 1:2*mt, 1:np) => work(o + 1:); o = o + 2*map%nphi*mt*np
         y(1:2*ntt, 1:2*mt*np) => work(o + 1:)
         call radial_state(map, r, a)
         call point_fields(map, a, v)
-        weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
+        darea = 4*pi**2/(map%ntheta*map%nphi)
+        weight = map%wrad(r)*darea
+        adiabatic = map%gamma > 0 .and. .not. map%barrier .and. .not. allocated(map%given)
+        pr = map%pres(r); v_rho = 0
+        if (adiabatic) then
+            v_rho = darea*sum(v(:, :, 1)*(v(:, :, 2)*v(:, :, 7) - v(:, :, 3)*v(:, :, 6)))
+            pr = map%mass(r)/(v_rho/(2*map%rho(r)))**map%gamma
+        end if
         do j = 1, map%nphi
             do i = 1, map%ntheta
                 if (map%barrier) then
@@ -1989,7 +2145,7 @@ contains
                 else if (allocated(map%given)) then
                     call sf_given_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
                         v(i, j, 6), v(i, j, 7), v(i, j, 8), map%given(i, j, 1, r), &
-                        map%given(i, j, 2, r), map%given(i, j, 3, r), map%pres(r), map%mu0, w, &
+                        map%given(i, j, 2, r), map%given(i, j, 3, r), pr, map%mu0, w, &
                         jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), hg(1), hg(2), hg(3), &
                         hg(4), hg(5), hg(6), hg(7), hg(8), hg(9), hg(10), hg(11), hg(12), &
                         hg(13), hg(14), hg(15), hg(16), hg(17), hg(18), hg(19), hg(20), &
@@ -2003,12 +2159,12 @@ contains
                     end do
                 else if (allocated(map%hot)) then
                     call hot_hessian(hot_point(map%hot, map%hot_pres(r), v(i, j, :), map%phip(r), &
-                        map%chip(r), map%pres(r), map%mu0), v(i, j, :), map%phip(r), map%chip(r), &
+                        map%chip(r), pr, map%mu0), v(i, j, :), map%phip(r), map%chip(r), &
                         map%mu0, h)
                 else
                     call sf_point_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
                         v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), v(i, j, 9), &
-                        v(i, j, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, &
+                        v(i, j, 10), map%phip(r), map%chip(r), pr, map%mu0, &
                         w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), &
                         g(10), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8), h(9), h(10), &
                         h(11), h(12), h(13), h(14), h(15), h(16), h(17), h(18), h(19), h(20), &
@@ -2083,6 +2239,45 @@ contains
                 end do
             end do
         end do
+        if (adiabatic .and. sel(1) < 9 .and. pr /= 0) then
+            ! Rank-1 adiabatic stiffening at radial point r:
+            ! (wrad gamma p_r / v_rho) (dv_rho/dx)(dv_rho/dx)^T inside the band block.
+            allocate (dj(map%ntheta, map%nphi, 10), dc(map%nmode, 4), &
+                full(-map%mpol:map%mpol, -map%ntor:map%ntor))
+            do j = 1, map%nphi
+                do i = 1, map%ntheta
+                    call sf_point_gradient(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
+                        v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), v(i, j, 9), v(i, j, 10), &
+                        0.0_dp, 0.0_dp, -1.0_dp, 1.0_dp, w, jac, dj(i, j, 1), dj(i, j, 2), &
+                        dj(i, j, 3), dj(i, j, 4), dj(i, j, 5), dj(i, j, 6), dj(i, j, 7), &
+                        dj(i, j, 8), dj(i, j, 9), dj(i, j, 10))
+                end do
+                if (allocated(map%frame)) call from_frame(map%frame(:, j), dj(:, j, :))
+            end do
+            dc = 0
+            jvar = barrier_variables(map)
+            do pu = 1, size(jvar)
+                u = jvar(pu)
+                call analyse(map, dj(:, :, u), map%mpol, map%ntor, full)
+                c = uclass(u)
+                do k = 1, map%nmode
+                    if (ufield(u) == SF_R) then
+                        sv = real(factor(map, u, k)*full(map%m(k), map%n(k)))
+                    else
+                        sv = aimag(factor(map, u, k)*full(map%m(k), map%n(k)))
+                    end if
+                    dc(k, c) = dc(k, c) + darea*sv
+                end do
+            end do
+            coeff = map%wrad(r)*map%gamma*pr/v_rho
+            do cc = 1, 4
+                do c = 1, 4
+                    do kk = 1, map%nmode
+                        gc(:, kk, c, cc) = gc(:, kk, c, cc) + coeff*dc(:, c)*dc(kk, cc)
+                    end do
+                end do
+            end do
+        end if
     contains
         pure subroutine lookup(m0, n0, re, im)
             !! H(M, N') of pair p; H(-K) = conj(H(K)).
@@ -2539,6 +2734,7 @@ contains
                 ! free boundary at the roundoff floor of its gradient
                 if (present(boundary) .and. report%at_floor .and. &
                     gnorm <= sqrt(tolerance)*report%initial_gradient) status = SF_OK
+                if (status == SF_OK .and. map%gamma > 0) call sf_map_adiabatic_pressure(map, local)
                 report%fold_limited = newton_folded
                 if (.not. present(boundary)) call no_minimum()
                 return
@@ -2622,6 +2818,7 @@ contains
             ! fixed boundary: the last step's delta = 0 Cholesky factor, else
             ! the inertia at the returned state
             integer :: zero, local_
+            if (map%gamma > 0) call sf_map_adiabatic_pressure(map, local_)
             if (present(boundary)) return
             if (it > 1 .and. .not. last_indefinite) then
                 report%negative = 0; report%inertia_reliable = .true.
@@ -3344,7 +3541,7 @@ contains
         real(dp), intent(out) :: volume, area, magnetic, kinetic, current
         integer, intent(out) :: status
         real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
-        real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), weight
+        real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), weight, darea, pr, vp
         real(dp) :: x(3), b(3), j1, u(10)
         type(hot_point_t) :: at
         integer :: r, i, j, local
@@ -3352,6 +3549,7 @@ contains
         status = SF_BAD_INPUT
         if (any(map%relaxed)) return ! no points there
         status = SF_OK
+        darea = 4*pi**2/(map%ntheta*map%nphi)
         do r = 1, map%nrad
             call radial_state(map, r, a)
             call point_fields(map, a, v)
@@ -3359,15 +3557,20 @@ contains
                 v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), &
                 v(:, :, 10), map%phip(r), map%chip(r), 0.0_dp, map%mu0, w, jac)
             if (.not. minval(jac) > 0) status = SF_FOLDED
-            weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
+            weight = map%wrad(r)*darea
+            pr = map%pres(r)
+            if (map%gamma > 0 .and. minval(jac) > 0) then
+                vp = darea*sum(jac)/(2*map%rho(r))
+                pr = map%mass(r)/vp**map%gamma
+            end if
             volume = volume + weight*sum(jac)
-            kinetic = kinetic + weight*map%pres(r)*sum(jac)
+            kinetic = kinetic + weight*pr*sum(jac)
             magnetic = magnetic + weight*sum(w)
             if (allocated(map%hot)) then
                 do j = 1, map%nphi
                     do i = 1, map%ntheta
                         at = hot_point(map%hot, map%hot_pres(r), v(i, j, :), map%phip(r), &
-                            map%chip(r), map%pres(r), map%mu0)
+                            map%chip(r), pr, map%mu0)
                         kinetic = kinetic + weight*at%jac*(at%parallel + 2*at%perpendicular)/3
                     end do
                 end do

@@ -6,6 +6,7 @@ module milca_import_vmec
     ! and pressure on the uniform s grid are held by the not-a-knot cubic
     ! spline that GVEC builds from them (src/vmec/vmec.F90).
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_import_text, only: kv_store_t, read_namelist_group, namelist_groups, lower
     use milca_equilibrium_import, only: imported_equilibrium_t, import_note, import_refuse, &
         import_fail, IMPORT_OK, power_series_profile, spline_profile, boundary_reserve, &
@@ -129,9 +130,9 @@ contains
             call import_refuse(eq, 'BLOAT or SPRES_PED (power_series without them only)')
             return
         end if
-        if (p%real('gamma', 0.0_dp) /= 0) then
-            ! AM is then the mass profile, p = AM/V'^GAMMA
-            call import_refuse(eq, 'GAMMA /= 0 (adiabatic pressure; AM must be the pressure)')
+        eq%gamma = p%real('gamma', 0.0_dp)
+        if (.not. ieee_is_finite(eq%gamma) .or. eq%gamma < 0) then
+            call import_refuse(eq, 'GAMMA must be finite and non-negative')
             return
         end if
         eq%nfp = p%int('nfp', 1)

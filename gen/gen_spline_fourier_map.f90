@@ -80,6 +80,10 @@ program gen_spline_fourier_map
     b2 = field(1)**2 + field(2)**2 + field(3)**2
     proof = engine%zero_test(density - (b2/(2*mu0*jac) - p*jac))
     if (proof%verdict /= VERDICT_TRUE) error stop 'spline-Fourier energy unproved'
+    ! Affine in p with slope -J: the volume leaf of adiabatic pressure is
+    ! sf_point_gradient at phip = 0, chip = 0, p = -1.
+    proof = engine%zero_test(diff(density, p) + jac)
+    if (proof%verdict /= VERDICT_TRUE) error stop 'spline-Fourier pressure slope unproved'
     proof = engine%zero_test(((chip - phip*u(10))*(1 + u(9)) + phip*(1 + u(9))*u(10)) &
         - chip*(1 + u(9)))
     if (proof%verdict /= VERDICT_TRUE) error stop 'spline-Fourier field-line angle unproved'
