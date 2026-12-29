@@ -993,6 +993,12 @@ foreach(case landreman sheared issan)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
     milca_test_labels(spline_fourier_exact_${case} fast CLASSES mhd TARGETS test_spline_fourier_exact)
 endforeach()
+add_executable(test_spline_fourier_adiabatic test/test_spline_fourier_adiabatic.f90)
+target_link_libraries(test_spline_fourier_adiabatic PRIVATE milca)
+add_test(NAME spline_fourier_adiabatic COMMAND test_spline_fourier_adiabatic)
+set_tests_properties(spline_fourier_adiabatic PROPERTIES PROCESSORS 4 TIMEOUT 120
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(spline_fourier_adiabatic fast CLASSES mhd TARGETS test_spline_fourier_adiabatic)
 add_test(NAME toroidal_profile_hermite COMMAND test_toroidal_profile_hermite)
 add_test(NAME nested_seed_input COMMAND test_nested_seed_input)
 set_tests_properties(nested_seed_input PROPERTIES PROCESSORS 4 TIMEOUT 120

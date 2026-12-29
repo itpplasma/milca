@@ -47,6 +47,7 @@ module milca_equilibrium_import
         ! (-n_max:n_max, 0:m_max), sized by boundary_reserve to the modes held
         real(dp), allocatable :: rbc(:, :), rbs(:, :), zbc(:, :), zbs(:, :)
         type(import_profile_t) :: iota, pressure, current
+        real(dp) :: gamma = 0
         logical :: prescribe_current = .false.
         ! free boundary: the coil groups of an mgrid file scaled by extcur
         logical :: free_boundary = .false.
@@ -509,6 +510,7 @@ contains
                 call list('deck_zaxis_cs', eq%zaxis_cs)
             end if
         end if
+        if (eq%gamma > 0) write (unit, '(a,es24.16e3,a)') '  gamma = ', eq%gamma, ','
         if (eq%prescribe_current) then
             write (unit, '(a)') '  prescribe_current = .true.,'
             if (eq%iota%kind == 'none') then

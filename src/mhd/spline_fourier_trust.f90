@@ -43,7 +43,7 @@ module milca_spline_fourier_trust
         trust_region_result_t, TR_CONVERGED, TR_STALLED
     use fortopt_dense_problem, only: dense_problem_t
     use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, sf_map_angle, sf_map_fix_origin, &
-        sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
+        sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_adiabatic_pressure, sf_map_fold_check, &
         sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, SF_NOT_CONVERGED, sf_map_set_gauge, &
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_border_width
     use milca_spline_fourier_relaxed, only: sf_relaxed_t, sf_relaxed_init, sf_relaxed_energy, &
@@ -559,6 +559,7 @@ contains
         result%iterations = iterations; result%evaluations = evaluations
         result%gradients = gradients; result%rejected = rejected
         result%factorizations = factorizations; result%rebases = rebases
+        if (status == SF_OK .and. map%gamma > 0) call sf_map_adiabatic_pressure(map, status)
         if (options%verbose) then
             call sf_map_fold_check(map, folded, bound)
             print '(a,es10.3)', 'trust region: fold check bound (min J over max |J|) at the end ', bound
@@ -625,9 +626,15 @@ contains
         allocate (g0(p%n), g1(p%n))
         call p%evaluate(x, f, st, g0)
         if (st /= OPT_OK) return
-        p%map%pres = map%pres + dpres
-        call p%evaluate(x, f, st, g1)
-        p%map%pres = map%pres
+        if (map%gamma > 0) then
+            p%map%mass = map%mass + dpres
+            call p%evaluate(x, f, st, g1)
+            p%map%mass = map%mass
+        else
+            p%map%pres = map%pres + dpres
+            call p%evaluate(x, f, st, g1)
+            p%map%pres = map%pres
+        end if
         if (st /= OPT_OK) return
         call p%hessian(x, st)
         if (st /= OPT_OK) return

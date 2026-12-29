@@ -271,7 +271,8 @@ in the nested modes, in priority order:
   mode and the spline-Fourier inverse map have `prescribe_current`;
 - U2, boundaries without stellarator symmetry (error fields, tilted coils,
   RMP) in the spline-Fourier inverse and direct map and in the exteriors;
-- U3, adiabatic pressure (`GAMMA` ≠ 0) in the spline-Fourier mode;
+- U3, adiabatic pressure (`GAMMA` ≠ 0) in the spline-Fourier mode (done,
+  [spline-fourier-map.md](spline-fourier-map.md#adiabatic-pressure));
 - U4, anisotropic pressure, $\nabla\cdot\mathsf P = J\times B$ with
   $\mathsf P = p_\perp\mathsf I + (p_\parallel - p_\perp)bb$, for fast ions
   and ICRH. Parallel balance holds for $p_\parallel = F(\text{label}, B)$,

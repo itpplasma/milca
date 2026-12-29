@@ -5,7 +5,8 @@ module milca_nested_solver
     !! status /= SF_OK and, if no state is worth keeping, a message.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_smooth, only: sf_smooth_solve
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_inertia, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
+        sf_map_set_adiabatic, sf_map_inertia, &
         sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_energy, sf_map_eliminate_lambda, sf_map_centroid_axis, sf_map_fold_check, &
         sf_map_free_boundary, sf_map_wave, sf_relaxed_status, SF_OK, SF_FOLDED, SF_R, SF_Z, &
@@ -271,6 +272,14 @@ contains
             halvings=map%halvings, relaxed=map%relaxed, packing=map%packing)
         if (status /= SF_OK) return
         call sf_map_set_profiles(part, map%profile, map%phiedge, map%hot)
+        if (map%gamma > 0) then
+            if (allocated(map%mass_profile)) then
+                call sf_map_set_adiabatic(part, map%gamma, map%mass_profile, status)
+                if (status /= SF_OK) return
+            else
+                part%gamma = map%gamma; part%mass = map%mass
+            end if
+        end if
         if (allocated(map%current_target)) part%current_target = map%current_target
         mode = [(findloc(map%m == part%m(k) .and. map%n == part%n(k) .and. &
             map%odd == part%odd(k), .true., 1), k=1, part%nmode)]
@@ -296,6 +305,14 @@ contains
                 halvings=map%halvings, relaxed=map%relaxed, packing=map%packing)
         if (status /= SF_OK) return
         call sf_map_set_profiles(whole, map%profile, map%phiedge, map%hot)
+        if (map%gamma > 0) then
+            if (allocated(map%mass_profile)) then
+                call sf_map_set_adiabatic(whole, map%gamma, map%mass_profile, status)
+                if (status /= SF_OK) return
+            else
+                whole%gamma = map%gamma; whole%mass = map%mass
+            end if
+        end if
         whole%chip = map%chip
         if (allocated(map%current_target)) whole%current_target = map%current_target
         if (allocated(map%reference)) allocate (whole%reference(whole%nbasis, whole%nmode), source=0.0_dp)
@@ -384,7 +401,8 @@ contains
             ! so a tighter gradient is wasted
             if (k > 1) tol = max(options%tolerance, 1e-2_dp*abs(misfit/scale))
             if (options%trust) then
-                if (k == 1 .and. options%continuation .and. any(abs(map%pres) > 0)) then
+                if (k == 1 .and. options%continuation .and. &
+                    (any(abs(map%pres) > 0) .or. (map%gamma > 0 .and. any(abs(map%mass) > 0)))) then
                     call follow_pressure(map, options, gscale, report, status, message, vac)
                     if (len_trim(message) > 0) return
                 else
@@ -488,8 +506,13 @@ contains
         integer :: local, steps
         logical :: positive, folded
         message = ''
-        p1 = map%pres
-        map%pres = 0
+        if (map%gamma > 0) then
+            p1 = map%mass
+            map%mass = 0
+        else
+            p1 = map%pres
+            map%pres = 0
+        end if
         call nested_trust_solve(map, options, options%tolerance, gradient_scale, report, status, vac)
         steps = report%iterations
         if (options%progress) print '(a,i0,a,i0)', 'pressure continuation: lambda 0 status ', &
@@ -513,7 +536,11 @@ contains
             map%y(:, :, SF_R:SF_Z) = y0(:, :, SF_R:SF_Z) + (next - lam)*dy(:, :, SF_R:SF_Z)
             call sf_map_fold_check(map, folded, bound)
             if (folded) map%y = y0
-            map%pres = next*p1
+            if (map%gamma > 0) then
+                map%mass = next*p1
+            else
+                map%pres = next*p1
+            end if
             call nested_trust_solve(map, options, merge(options%tolerance, &
                 max(options%tolerance, 1e-6_dp), next >= 1), gradient_scale, stage, local, vac)
             steps = steps + stage%iterations
@@ -525,7 +552,12 @@ contains
                 report%gradient = stage%gradient
                 if (stage%iterations <= 8) dlam = min(0.5_dp, 2*dlam)
             else
-                map%y = y0; map%pres = lam*p1
+                map%y = y0
+                if (map%gamma > 0) then
+                    map%mass = lam*p1
+                else
+                    map%pres = lam*p1
+                end if
                 dlam = dlam/2
                 if (dlam < 1.0_dp/64) status = SF_NOT_CONVERGED
             end if

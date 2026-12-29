@@ -305,6 +305,37 @@ pressure of 40 kPa $(1-s)$ at $\varphi=0$:
 
 The derivatives (25) and (26) in the edge, $\iota$, $p$, $p_h$ and the edge flux agree with differences of solved equilibria to $2\cdot10^{-8}$.
 
+## Adiabatic pressure
+
+With an adiabatic index $\gamma > 0$ the mass function $K(s)$ per flux surface is fixed instead of the pressure. The equilibrium minimises the Kruskal--Kulsrud energy
+
+$$W[R,Z,\lambda] = \int\frac{|B|^2}{2\mu_0}\,dV + \int_0^1 K(s)\,f(V'(s))\,ds,\qquad p(s)=\frac{K(s)}{V'(s)^\gamma}, \tag{24e}$$
+
+$$f(v)=\frac{v^{1-\gamma}-1}{\gamma-1},\qquad f'(v)=-v^{-\gamma},\qquad \lim_{\gamma\to1}f(v)=-\ln v, \tag{24f}$$
+
+with $V'(s)=dV/ds$ over the full torus and $K$ carrying $\mu_0$.
+
+At every radial quadrature point $\rho_r$ ($s_r=\rho_r^2$, $ds=2\rho\,d\rho$) the discrete differential volume is
+
+$$v_r = \frac{4\pi^2}{n_\theta n_\varphi}\sum_{i,j}J_{rij},\qquad V'_r = \frac{v_r}{2\rho_r},\qquad p_r = \frac{K(s_r)}{(V'_r)^\gamma}. \tag{24g}$$
+
+Because $V'_r$ depends only on the map coefficients active on the element of $\rho_r$, the thermal energy $W_{\mathrm{th},r}=w_r\,2\rho_r\,K(s_r)\,f(V'_r)$ has gradient and Hessian
+
+$$\frac{\partial W_{\mathrm{th},r}}{\partial x} = -w_r\frac{4\pi^2}{n_\theta n_\varphi}p_r\sum_{i,j}\frac{\partial J_{rij}}{\partial x}, \tag{24h}$$
+
+$$\frac{\partial^2 W_{\mathrm{th},r}}{\partial x^2} = -w_r\frac{4\pi^2}{n_\theta n_\varphi}p_r\sum_{i,j}\frac{\partial^2 J_{rij}}{\partial x^2} + w_r\frac{\gamma\,p_r}{v_r}\left(\frac{\partial v_r}{\partial x}\right)\!\left(\frac{\partial v_r}{\partial x}\right)^T. \tag{24i}$$
+
+The first term of (24i) and all of (24h) are the frozen-pressure derivatives at $p=p_r$; the volume gradient $\partial J/\partial u$ is `sf_point_gradient` at $\Phi'=\chi'=0$, $p=-1$ (proved in `gen/gen_spline_fourier_map.f90`). The rank-1 stiffening term in (24i) couples only the $p+1$ active spline slots of $\rho_r$, so it enters `point_classes` directly and preserves the band structure of the Hessian. Since $V'_r$ is independent of $\lambda$ and $\chi$, $\lambda$ and prescribed-current elimination remain exact quadratic minimisations, and `sf_map_adiabatic_pressure` stores the solved $p(s)$ as a cubic Hermite profile in `map%profile` after the solve.
+
+In `nested_equilibrium` (`gamma > 0`), $K(s)$ follows VMEC's normalisation $K(s)=\mu_0 P(s)\,(2\pi|\Phi_\mathrm{edge}|R_{00})^\gamma$, where $P$ is the `pressure` profile and $R_{00}=\mathrm{rbc}(0,0)$, and `milca_import` imports `GAMMA` from VMEC `INDATA` files.
+
+Checks (`spline_fourier_adiabatic`) on a two-period rotating ellipse ($\gamma = 5/3$, $\gamma = 1$, $\gamma = 1 + 10^{-7}$) and an axisymmetric tokamak with prescribed current:
+
+- directional gradient against energy finite differences: $\le 5.6\cdot 10^{-10}$ ($2.8\cdot 10^{-11}$ at $\gamma = 5/3$);
+- band Hessian action against gradient finite differences: $\le 4.2\cdot 10^{-10}$, with positive stiffening over the frozen-pressure Hessian;
+- at a solved fixed-pressure state with $K = p^* (V'^*)^\gamma$, the adiabatic gradient and kinetic integral match and Newton from the cold start recovers the state and $p(s)$ in 9--10 iterations to $< 10^{-8}$;
+- trust-region solve (`sf_trust_solve`) with prescribed current and mass-continuation tangent (`sf_trust_tangent`) agree with finite differences to $1.5\cdot 10^{-9}$.
+
 ## Error bands
 
 Let \(u_0,u_1,u_2\) be equilibria in three successively richer spaces. A step has 3/2 the elements, two more poloidal and one

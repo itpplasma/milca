@@ -460,7 +460,12 @@ contains
         call write_text('input.adiabatic', [character(80) :: '&INDATA', ' GAMMA = 2.0', &
             ' AM = 5.0e4', ' RBC(0,0) = 5.0', ' RBC(0,1) = 0.5', ' ZBS(0,1) = 0.5', '/'])
         call import_equilibrium(path('input.adiabatic'), 'vmec', eq)
-        call check(eq%status == IMPORT_UNSUPPORTED, 'VMEC GAMMA /= 0 refused')
+        call check(eq%status == IMPORT_OK .and. near(eq%gamma, 2.0_dp, 1e-15_dp), &
+            'VMEC GAMMA > 0 imported')
+        call write_text('input.neg_gamma', [character(80) :: '&INDATA', ' GAMMA = -1.0', &
+            ' AM = 5.0e4', ' RBC(0,0) = 5.0', ' RBC(0,1) = 0.5', ' ZBS(0,1) = 0.5', '/'])
+        call import_equilibrium(path('input.neg_gamma'), 'vmec', eq)
+        call check(eq%status == IMPORT_UNSUPPORTED, 'VMEC GAMMA < 0 refused')
         call write_text('input.axis', [character(80) :: '&INDATA', ' NFP = 5, NTOR = 1', &
             ' RAXIS_CC = 5.5 0.3', ' ZAXIS_CS = 0.0 -0.2', ' RBC(0,0) = 5.5', ' RBC(0,1) = 0.5', &
             ' ZBS(0,1) = 0.5', '/'])
