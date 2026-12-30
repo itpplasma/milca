@@ -7,7 +7,7 @@ module milca_edge_field
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     private
-    public :: edge_field_t, edge_sum_field_t, edge_field_cyl
+    public :: edge_field_t, edge_sum_field_t, edge_scaled_field_t, edge_field_cyl
 
     integer, parameter, public :: FIELD_OK = 0, FIELD_OUTSIDE = 1
 
@@ -34,6 +34,14 @@ module milca_edge_field
     contains
         procedure :: eval => sum_eval
     end type
+
+    !> A field times a factor. The same lines at a large factor have no drifts.
+    type, extends(edge_field_t) :: edge_scaled_field_t
+        class(edge_field_t), pointer :: a => null()
+        real(dp) :: factor = 1
+    contains
+        procedure :: eval => scaled_eval
+    end type
 contains
 
     subroutine sum_eval(self, x, b, status, jac)
@@ -55,6 +63,17 @@ contains
         b = b + c
         if (st /= FIELD_OK) status = st
     end subroutine sum_eval
+
+    subroutine scaled_eval(self, x, b, status, jac)
+        class(edge_scaled_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: jac(3, 3)
+        call self%a%eval(x, b, status, jac)
+        b = self%factor*b
+        if (present(jac)) jac = self%factor*jac
+    end subroutine scaled_eval
 
     !> Cylindrical components (B_R, B_phi, B_Z) at (R, phi, Z).
     subroutine edge_field_cyl(field, r, phi, z, bc, status)

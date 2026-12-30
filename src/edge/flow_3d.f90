@@ -789,7 +789,16 @@ contains
                 state%y = state%y - d
                 call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
             end do
-            if (.not. ok) exit
+            if (.not. ok) then
+                ! No valid plasma near this one. A smaller part of the path from the last
+                ! settled one may avoid it.
+                if (.not. allocated(settled) .or. path - last < 1e-3_dp) exit
+                rise = (path - last)/2
+                state%y = settled; d = 0
+                step = 1e-4_dp
+                call follow(last + rise)
+                cycle
+            end if
             status = HEAT_FACTOR
             ! On the way the density approaches its aim within the time of the particles.
             call solve_linear(m, now, model%source, solver, jac, state%y, -r, &

@@ -14,12 +14,14 @@ program edge_transport_main
         ripple_t, ripple_conduction
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
     use milca_edge_atomic_readers, only: atomic_read_adf11
-    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, BG_NF, BG_N, BG_T, BG_U, BG_RHO
+    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, BG_NF, BG_PHI, BG_N, BG_T, &
+        BG_U, BG_RHO
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
         axis, tag_names
     use milca_edge_cooling_rate, only: cooling_species, cooling_rate, COOLING_OK
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_of, cell_volume
     use milca_edge_impurity_mc, only: RATES_DATA
+    use milca_edge_field, only: edge_scaled_field_t
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
@@ -27,7 +29,8 @@ program edge_transport_main
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
-        mc_recycling_source_t, MC_OK, MC_IONISED, MC_TIME, MC_LOST, CELL_NUMBER
+        mc_recycling_source_t, mc_point_source_t, MC_OK, MC_IONISED, MC_TIME, MC_LOST, &
+        CELL_NUMBER, TRI_COUNT, TRI_ENERGY
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
         wall_load, free_path_length, plasma_nodes
     use milca_species, only: qe => elementary_charge_si
@@ -83,7 +86,10 @@ program edge_transport_main
     character(len=256) :: atom_files(5) = ''
     real(dp) :: recycling = 1, pump = 0, release_ev = 3, atom_limit = 0.7_dp, &
         density_separatrix_m3 = 0
-    integer :: atom_markers = 0
+    ! ion_markers > 0 follows as many ions from the sources of the plasma to the wall through
+    ! its density, temperature, flow and potential, with drifts and without, and writes
+    ! <case_id>_ions.csv and _ion_strips.csv.
+    integer :: atom_markers = 0, ion_markers = 0
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -116,7 +122,7 @@ program edge_transport_main
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
         impurity_radiates, radiator, radiator_share, atom_files, recycling, pump, release_ev, &
-        atom_limit, atom_markers, density_separatrix_m3
+        atom_limit, atom_markers, ion_markers, density_separatrix_m3
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir
     type(fa_mesh_t) :: m, radial
@@ -184,6 +190,7 @@ program edge_transport_main
     call write_nodes()
     if (impurity_charge > 0 .and. particles_s > 0) call write_impurity()
     if (atom_markers > 0 .and. allocated(model%atoms)) call atoms_as_particles()
+    if (ion_markers > 0 .and. potential) call ions_as_particles()
     call write_loads()
 contains
 
@@ -759,66 +766,15 @@ contains
         type(mc_control_t) :: control
         type(mc_result_t) :: res
         type(edge_cells_t) :: cells
-        real(dp), allocatable :: y(:, :), values(:, :, :, :), arrive(:, :), sum1(:, :)
-        logical, allocatable :: known(:, :, :), before(:, :, :)
+        real(dp), allocatable :: y(:, :), arrive(:, :)
         real(dp) :: r(grid_nodes(1)), z(grid_nodes(2)), found(2), inside(2), x(3), dr, dz
-        integer :: a, k, l, nk, top, out
+        integer :: a, l, nk, top, out
         top = size(flow%y, 1)
         y = flow%y
         y(2, :) = y(1, :)
         call atoms_solve(m, model%atoms, mass_kg, speed, y, flow%wall(3, :), ok)
         if (.not. ok) error stop 'edge_transport: atoms of the comparison'
-        associate (r2 => m%grid%r, z2 => m%grid%z)
-            dr = r2(2, 1) - r2(1, 1); dz = z2(2, 1) - z2(1, 1)
-            r = [(minval(r2) + (maxval(r2) - minval(r2))*(i - 1)/(size(r) - 1), i=1, size(r))]
-            z = [(minval(z2) + (maxval(z2) - minval(z2))*(i - 1)/(size(z) - 1), i=1, size(z))]
-            nk = max(m%stored, 4)
-            allocate (values(BG_NF, size(r), nk, size(z)), source=0.0_dp)
-            allocate (known(size(r), nk, size(z)), source=.false.)
-            values(BG_T, :, :, :) = qe
-            do k = 1, nk
-                l = min(k, m%stored)
-                do j = 1, size(z)
-                    do i = 1, size(r)
-                        a = 0
-                        if (abs(r(i) - r2(near(r2(:, l), r(i)), l)) < dr .and. &
-                            abs(z(j) - z2(near(z2(:, l), z(j)), l)) < dz) &
-                            a = m%id(near(r2(:, l), r(i)), near(z2(:, l), z(j)), l)
-                        if (a == 0) cycle
-                        known(i, k, j) = .true.
-                        values([BG_N, BG_T, BG_U, BG_RHO], i, k, j) = [exp(y(3, a)), &
-                            qe*exp(y(1, a)), speed*y(4, a), label%rho(a) - 1]
-                    end do
-                end do
-            end do
-        end associate
-        ! The plasma fades beside the mesh.
-        do l = 1, size(r) + size(z)
-            if (all(known)) exit
-            before = known
-            do j = 1, size(z)
-                do i = 1, size(r)
-                    do k = 1, nk
-                        if (before(i, k, j)) cycle
-                        sum1 = reshape([real(dp) :: ], [BG_NF, 0])
-                        do a = max(i - 1, 1), min(i + 1, size(r))
-                            if (before(a, k, j)) sum1 = reshape([sum1, values(:, a, k, j)], &
-                                [BG_NF, size(sum1, 2) + 1])
-                        end do
-                        do a = max(j - 1, 1), min(j + 1, size(z))
-                            if (before(i, k, a)) sum1 = reshape([sum1, values(:, i, k, a)], &
-                                [BG_NF, size(sum1, 2) + 1])
-                        end do
-                        if (size(sum1, 2) == 0) cycle
-                        values(:, i, k, j) = sum(sum1, 2)/size(sum1, 2)
-                        values(BG_N, i, k, j) = max(values(BG_N, i, k, j)/3, 1e14_dp)
-                        known(i, k, j) = .true.
-                    end do
-                end do
-            end do
-        end do
-        call bg3d_given(bg, 2*pi/max(field%periods, 1), r, z, values, st)
-        if (st /= 0) error stop 'edge_transport: plasma of the atoms'
+        call plasma_on_grid(bg, 1, r, z, dr, dz, nk)
         space%field => field; space%mesh => mesh; plasma%bg => bg
         plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
         atom%mass = mass_kg; atom%recycling = 1 - pump; atom%release_energy = release_ev
@@ -869,6 +825,146 @@ contains
         call row('share_ionised_particles', res%ends(1, MC_IONISED)/res%launched, 0.0_dp)
         call row('share_lost_particles', sum(res%ends(1, [MC_TIME, MC_LOST]))/res%launched, 0.0_dp)
     end subroutine atoms_as_particles
+
+    ! The plasma between the walls with the temperature of the electrons, 1, or of the ions, 2.
+    subroutine plasma_on_grid(bg, species, r, z, dr, dz, nk)
+        type(edge_bg3d_t), intent(out) :: bg
+        integer, intent(in) :: species
+        real(dp), intent(out) :: r(:), z(:), dr, dz
+        integer, intent(out) :: nk
+        real(dp), allocatable :: values(:, :, :, :), sum1(:, :)
+        logical, allocatable :: known(:, :, :), before(:, :, :)
+        integer :: a, k, l
+        associate (r2 => m%grid%r, z2 => m%grid%z)
+            dr = r2(2, 1) - r2(1, 1); dz = z2(2, 1) - z2(1, 1)
+            r = [(minval(r2) + (maxval(r2) - minval(r2))*(i - 1)/(size(r) - 1), i=1, size(r))]
+            z = [(minval(z2) + (maxval(z2) - minval(z2))*(i - 1)/(size(z) - 1), i=1, size(z))]
+            nk = max(m%stored, 4)
+            allocate (values(BG_NF, size(r), nk, size(z)), source=0.0_dp)
+            allocate (known(size(r), nk, size(z)), source=.false.)
+            values(BG_T, :, :, :) = qe
+            do k = 1, nk
+                l = min(k, m%stored)
+                do j = 1, size(z)
+                    do i = 1, size(r)
+                        a = 0
+                        if (abs(r(i) - r2(near(r2(:, l), r(i)), l)) < dr .and. &
+                            abs(z(j) - z2(near(z2(:, l), z(j)), l)) < dz) &
+                            a = m%id(near(r2(:, l), r(i)), near(z2(:, l), z(j)), l)
+                        if (a == 0) cycle
+                        known(i, k, j) = .true.
+                        values([BG_N, BG_T, BG_U, BG_RHO], i, k, j) = [exp(flow%y(3, a)), &
+                            qe*exp(flow%y(species, a)), speed*flow%y(4, a), label%rho(a) - 1]
+                        if (potential) values(BG_PHI, i, k, j) = volt*flow%y(5, a)
+                    end do
+                end do
+            end do
+        end associate
+        ! The plasma fades beside the mesh.
+        do l = 1, size(r) + size(z)
+            if (all(known)) exit
+            before = known
+            do j = 1, size(z)
+                do i = 1, size(r)
+                    do k = 1, nk
+                        if (before(i, k, j)) cycle
+                        sum1 = reshape([real(dp) :: ], [BG_NF, 0])
+                        do a = max(i - 1, 1), min(i + 1, size(r))
+                            if (before(a, k, j)) sum1 = reshape([sum1, values(:, a, k, j)], &
+                                [BG_NF, size(sum1, 2) + 1])
+                        end do
+                        do a = max(j - 1, 1), min(j + 1, size(z))
+                            if (before(i, k, a)) sum1 = reshape([sum1, values(:, i, k, a)], &
+                                [BG_NF, size(sum1, 2) + 1])
+                        end do
+                        if (size(sum1, 2) == 0) cycle
+                        values(:, i, k, j) = sum(sum1, 2)/size(sum1, 2)
+                        values(BG_N, i, k, j) = max(values(BG_N, i, k, j)/3, 1e14_dp)
+                        known(i, k, j) = .true.
+                    end do
+                end do
+            end do
+        end do
+        call bg3d_given(bg, 2*pi/max(field%periods, 1), r, z, values, st)
+        if (st /= 0) error stop 'edge_transport: plasma of the particles'
+    end subroutine plasma_on_grid
+
+    ! Ions of the sources of the fluid as guiding centres through its plasma, with the
+    ! collisions, the diffusion across the field and the potential of the fluid, once with
+    ! drifts and once in the same field times 1000, which has none.
+    subroutine ions_as_particles()
+        type(edge_bg3d_t), target :: bg
+        type(edge_scaled_field_t), target :: strong
+        type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: ion
+        type(mc_point_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res(2)
+        type(edge_cells_t) :: cells
+        real(dp), allocatable :: born(:), arrive(:, :), strip(:, :)
+        real(dp) :: r(grid_nodes(1)), z(grid_nodes(2)), dr, dz, x(3), rate, slope(2)
+        integer :: a, k, l, nk, out
+        call plasma_on_grid(bg, 2, r, z, dr, dz, nk)
+        strong%a => field; strong%factor = 1000; strong%periods = field%periods
+        space%field => field; space%mesh => mesh; space%bg => bg; plasma%bg => bg
+        plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        ion%mass = mass_kg; ion%d_perp = d_edge_m2_s
+        born = flow%fuel*model%source
+        if (allocated(model%atoms)) then
+            do a = 1, m%n
+                call ln_rate(model%atoms%ionisation, flow%y(1, a), flow%y(3, a), rate, slope)
+                born(a) = born(a) + exp(flow%y(size(flow%y, 1), a) + flow%y(3, a) + rate)*m%vol(a)
+            end do
+        end if
+        allocate (source%x(3, m%n), source%cdf(m%n))
+        do a = 1, m%n
+            source%x(:, a) = [m%x(1, a)*cos(m%x(2, a)), m%x(1, a)*sin(m%x(2, a)), m%x(3, a)]
+            source%cdf(a) = sum(born(:a))
+        end do
+        source%rate = sum(born); source%cdf = source%cdf/source%rate
+        source%energy = 0; source%charge = 1
+        control%markers = ion_markers; control%t_max = 1; control%step_length = 1
+        call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
+            z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
+        do k = 1, 2
+            if (k == 2) space%field => strong
+            call mc_run(space, plasma, ion, source, control, res(k), cells)
+            if (res(k)%status /= MC_OK) error stop 'edge_transport: ions as particles'
+        end do
+        open (newunit=out, file=path//'_ions.csv', status='replace', action='write')
+        write (out, '(a)') 'r_m,z_m,volume_m3,rho,n_fluid_m3,n_drifts_m3,n_no_drifts_m3'
+        do a = 1, m%n
+            l = cell_of(cells, source%x(:, a))
+            if (l == 0) cycle
+            write (out, '(6(es14.6,","),es14.6)') m%x([1, 3], a), m%vol(a), label%rho(a), &
+                exp(flow%y(3, a)), [(res(k)%cell(CELL_NUMBER, l), k=1, 2)]/cell_volume(cells, l)
+        end do
+        close (out)
+        ! Fluid and particles at every angle, on the area of one field period.
+        allocate (arrive(1, mesh%ntri), strip(6, mesh%nstrip), source=0.0_dp)
+        call wall_load(m, flow%wall(3:3, :), field, mesh, 5, arrive)
+        do l = 1, mesh%ntri
+            if (mesh%strip(l) == 0) cycle
+            strip(:, mesh%strip(l)) = strip(:, mesh%strip(l)) + [mesh%area(l)/ &
+                max(field%periods, 1), arrive(1, l), (res(k)%tri([TRI_COUNT, TRI_ENERGY], l), &
+                k=1, 2)]
+        end do
+        open (newunit=out, file=path//'_ion_strips.csv', status='replace', action='write')
+        write (out, '(a)') 'surface,s_m,r_m,z_m,ions_fluid_m2_s,ions_drifts_m2_s,'// &
+            'q_drifts_W_m2,ions_no_drifts_m2_s,q_no_drifts_W_m2'
+        do l = 1, mesh%nstrip
+            if (.not. strip(1, l) > 0) cycle
+            write (out, '(a,8(",",g0))') trim(tag_names(mesh%strip_tag(l))), &
+                (mesh%s_lo(l) + mesh%s_hi(l))/2, mesh%strip_rz(:, l), strip(2:, l)/strip(1, l)
+        end do
+        close (out)
+        do k = 1, 2
+            x(1) = sum(res(k)%tri(TRI_COUNT, :))/source%rate
+            call row('share_ions_at_wall_'//trim(merge('drifts   ', 'no_drifts', k == 1)), x(1), &
+                0.0_dp)
+        end do
+    end subroutine ions_as_particles
 
     pure integer function near(grid, x)
         real(dp), intent(in) :: grid(:), x

@@ -308,6 +308,7 @@ G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds ro
 | `_nodes.csv` | solution on the nodes of one field period |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance, radiation, ionisation |
 | `_atoms.csv` | density of the atoms against `atom_markers` particles in the same plasma |
+| `_ions.csv`, `_ion_strips.csv` | density of the ions and their flux on the targets against `ion_markers` guiding centres, with and without drifts. They start where the fluid has its sources, with its temperature, and feel its potential and collisions |
 
 The power of a leg reaches the wall along \(5\times5\) lines through the cell of its node, so that the loads add up to the power that leaves the plasma. They resolve the size of a cell, not more.
 
@@ -524,6 +525,20 @@ inner target follows the measured order:
 | largest \(n\) at the inner target, 10¹⁹ m⁻³ | 0.40 (measured 0.50) | 0.25 (0.19) | 0.19 (0.19) |
 | largest \(T_e\) at the outer target | 32 eV | 34 eV | 34 eV |
 
+Ions as guiding centres (`ion_markers` = 20000) in the plasma with the coefficients of SOLPS-ITER [arXiv:2609.27435](https://arxiv.org/abs/2609.27435)
+(\(D=0.39\), \(\chi_e=2.14\), \(\chi_i=0.99\) m²/s, recycling 0.99) and its potential without drifts. Peak ion flux along the field in 10²² m⁻²s⁻¹:
+
+| | inner target, drift to the X-point | away from it | outer target, to the X-point | away from it |
+|---|---|---|---|---|
+| measured | 33 ± 6 | 12 ± 3 | 19 ± 4 | 18 ± 1 |
+| fluid without drifts | 20 | 20 | 24 | 24 |
+| fluid with half of the drifts | 26 | 15 | 25 | 22 |
+| ions without drifts | 22 | 22 | 24 | 24 |
+| ions with drifts | 36 | 21 | 26 | 19 |
+
+The ions without drifts check the method. With drifts the maxima lie up to 6 mm at the midplane too far from the measured ones, and 24 to 47 % of the
+ions inside of the separatrix are missing against the fluid. The potential does not respond to them.
+
 ## Limits of validity
 
 - The peak load of a tokamak target needs cells of 5 mm, that of the W7-X plates 80 nodes over the radius of a plane.
@@ -533,7 +548,8 @@ inner target follows the measured order:
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity takes energy but no particles and momentum from the plasma. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
 - Atoms are a fluid. Behind a mean free path longer than the plasma is wide \(\ell\) sets their flux. At walls that keep every atom the fluid ionises 0.76 of the share of kinetic atoms. Molecules are missing.
-- In the plasma of TCV the mean free path of the atoms is up to 100 cells long. The iteration of plasma and atoms then needs 50 to 80 steps, and four of seven cases do not converge. Atoms together with drifts did not converge in TCV.
+- In the plasma of TCV the mean free path of the atoms is up to 100 cells long. The iteration of plasma and atoms then needs 50 to 80 steps, and four of seven cases do not converge. Atoms with half of the drifts converge
+  in TCV for both signs of the field, full drifts do not.
 
 ## Sources
 
