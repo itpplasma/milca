@@ -204,3 +204,5 @@ sampling uncertainty.
 [GENE-X](https://genex.ipp.mpg.de/about) and
 [XGC](https://xgc.pppl.gov/html/general_info.html) are kinetic edge precedents,
 not certificates for unrestricted FK plasma–neutral–wall equations.
+The licences of edge codes and data are in the
+[code directory](model-confidence.md#codes).

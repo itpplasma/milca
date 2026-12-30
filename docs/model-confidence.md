@@ -165,12 +165,28 @@ publications are used.
 | neoclassical | [SFINCS](https://github.com/landreman/sfincs) BSD-2, [NEO-2](https://github.com/itpplasma/NEO-2) MIT, [NEO-RT](https://github.com/itpplasma/NEO-RT) MIT |
 | resonant layer | [KAMEL](https://github.com/itpplasma/KAMEL) MIT, [MEPHIT](https://github.com/itpplasma/MEPHIT) MIT |
 | turbulence | [GACODE](https://github.com/gafusion/gacode) GPL-3, [QuaLiKiz](https://github.com/QuaLiKiz-group/QuaLiKiz) CeCILL 2.1, [BOUT++](https://github.com/boutproject/BOUT-dev) LGPL-3 |
-| transport, edge | [TORAX](https://github.com/google-deepmind/torax) Apache-2, [FUSE](https://github.com/ProjectTorreyPines/FUSE.jl) Apache-2, [SOLPS-ITER](https://github.com/iterorganization/SOLPS-ITER) EUPL-1.1 |
+| transport | [TORAX](https://github.com/google-deepmind/torax) Apache-2, [FUSE](https://github.com/ProjectTorreyPines/FUSE.jl) Apache-2, [Aurora](https://github.com/fsciortino/Aurora) MIT |
+| edge, fluid plasma | [B2.5](https://github.com/iterorganization/B2.5) EUPL-1.2, [SOLPS-ITER](https://github.com/iterorganization/SOLPS-ITER) EUPL-1.1 without EIRENE, [UEDGE](https://github.com/LLNL/UEDGE) LGPL-2.1, [Hermes-3](https://github.com/boutproject/hermes-3) GPL-3, [SD1D](https://github.com/boutproject/SD1D) GPL-3, [extended-lengyel](https://github.com/cfs-energy/extended-lengyel) MIT |
+| edge, turbulence | [GRILLIX](https://gitlab.mpcdf.mpg.de/phoenix-public/grillix) GPL-3 or later, [FELTOR](https://github.com/feltor-dev/feltor) MIT, [DRBX](https://github.com/uwplasma/DRBX) MIT |
+| edge, kinetic plasma | [GENE-X](https://gitlab.mpcdf.mpg.de/phoenix-public/genex) MPL-2, [Gkeyll](https://github.com/gkeyllorg/gkeyll) MIT, [ReMKiT1D](https://github.com/ukaea/ReMKiT1D) GPL-3 |
+| edge, neutral atoms | [DEGAS2](https://github.com/gjwilkie/degas2) BSD-3 type, [KN1DPy](https://github.com/PlasmaFAIR/KN1DPy) LGPL-3, [VANTAGE-Reactions](https://github.com/UKAEA-Edge-Code/VANTAGE-Reactions) MIT |
+| orbits | [GORILLA](https://github.com/itpplasma/GORILLA) MIT, [GORILLA_APPLETS](https://github.com/itpplasma/GORILLA_APPLETS) MIT, [SIMPLE](https://github.com/itpplasma/SIMPLE) MIT |
 | coils, reconstruction | [SIMSOPT](https://github.com/hiddenSymmetries/simsopt) MIT, [V3FIT](https://github.com/cianciosa/V3FIT) MIT, [TIAGO](https://github.com/itpplasma/tiago) MIT |
 
 Publications only: CAS3D, CASTOR3D, GENE, HINT, PIES and MARS-F/K/Q, and
 [MONKES](https://github.com/f0uriest/monkes), whose repository has no licence file.
 [GPEC](https://github.com/PrincetonUniversity/GPEC) has none either (27 December 2026).
+
+Of the edge codes, EMC3, GBS, SOLEDGE3X and XGC enter through publications only (30 December 2026). So do
+[EIRENE](https://github.com/iterorganization/EIRENE), whose source is public under CC BY-NC-ND 4.0 or a non-commercial
+licence of Forschungszentrum Jülich, and [GEMX](https://github.com/UCBoulder/GEMX), which has no licence file.
+
+| Data | Terms |
+|---|---|
+| [TCV-X21](https://github.com/SPCData/TCV-X21) | measurements and simulations CC BY 4.0, with citation |
+| [FAIR-MAST](https://github.com/ukaea/fair-mast) | CC BY-SA 4.0 |
+| [CollisionDB](https://db-amdis.org/collisiondb), [pwiDB](https://db-amdis.org/pwidb) | CC BY 4.0 |
+| [OPEN-ADAS](https://open.adas.ac.uk) | own use, no redistribution, so files are never committed |
 
 ## Sources
 

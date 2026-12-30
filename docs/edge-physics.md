@@ -471,7 +471,9 @@ fidelity in [radiation.md](radiation.md).
 SOLPS-ITER, EMC3-EIRENE, SOLEDGE3X-EIRENE, GBS, GRILLIX and BOUT++/Hermes
 are planned references for their overlapping fluid/exhaust models. XGC,
 GENE-X, Gkeyll, PICLS and COGENT are planned kinetic/GK comparisons. This list
-does not assert identical equations or existing certified solutions.
+does not assert identical equations or existing certified solutions. The
+[code directory](model-confidence.md#codes) states which of them are open
+source and may be run, the others enter through publications.
 [GENE-X](https://genex.ipp.mpg.de/about) and
 [XGC](https://xgc.pppl.gov/html/general_info.html) already provide important
 kinetic edge precedents. TCV-X21 is a planned experimental comparison whose
