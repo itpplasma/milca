@@ -1,16 +1,21 @@
 !> Kinetic ions along a field line between two absorbing walls (docs/edge-ion-kinetics.md).
 !>
-!> f(s, v, mu), v the velocity along the field, obeys without collisions
-!>   d_s(v f) + d_v(a f) = S,   a = -mu dB/ds - dphi/ds,
+!> f(s, v, mu), v the velocity along the field, obeys
+!>   d_s(v f) + d_v(a f) = S + C,   a = -mu dB/ds - dphi/ds,
 !> with velocities in c = sqrt(T_e/m), phi in T_e/e, mu B in T_e and S over c. Electrons
 !> in a Boltzmann distribution give phi = ln n + const, so that the density closes the
 !> system. Finite volumes, second order upwind in s and v. The tube has the area 1/B, which
 !> cancels the B of the velocity space, and the ions on the walls equal the source.
+!> C is the Landau operator for ions of the same mass in a given Maxwellian,
+!>   C = div(F D grad(f/F)),
+!> as symmetric form on bilinear elements between the centres in v and mu, which conserves
+!> the ions and leaves the Maxwellian F alone.
 module milca_ion_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_t, csc_from_triplet, sparse_solver_t, sparse_factor, sparse_solve, &
         sparse_free, fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
     use milca_atoms_3d, only: triplets_t
+    use milca_edge_test_collisions, only: landau_rates
     implicit none
     private
     public :: ion_line_t, ion_line_solve
@@ -29,6 +34,9 @@ module milca_ion_line
         real(dp), allocatable :: source(:, :, :)
         !> Given force -dphi/ds per cell instead of that of the density.
         real(dp), allocatable :: force(:)
+        !> Collisions, if allocated, with a Maxwellian per cell of s: gam of landau_rates [c^4
+        !> over the unit of s], temperature [T_e] and flow [c]. mu then needs a node at 0.
+        real(dp), allocatable :: rate(:), t(:), u(:)
         !> Results: f(v, mu, s), density per cell, ions and their energy
         !> (v^2/2 + mu B) on the walls at both ends.
         real(dp), allocatable :: f(:, :, :), n(:)
@@ -60,6 +68,10 @@ contains
         ns = size(line%s) - 1; nv = size(line%v) - 1; nm = size(line%mu)
         if (size(line%b) /= ns .or. size(line%slope) /= ns .or. size(line%weight) /= nm) return
         if (any(shape(line%source) /= [nv, nm, ns])) return
+        if (allocated(line%rate)) then
+            if (.not. (allocated(line%t) .and. allocated(line%u))) return
+            if (any([size(line%rate), size(line%t), size(line%u)] /= ns)) return
+        end if
         if (.not. any(abs(line%v) < 1e-12_dp*maxval(abs(line%v)))) return
         nf = nv*nm*ns; n = nf + ns
         if (.not. (allocated(line%f) .or. allocated(line%force))) then
@@ -159,6 +171,7 @@ contains
                     end do
                 end do
             end do
+            if (allocated(line%rate)) call collide(i)
             r(nf + i) = r(nf + i) - exp(y(nf + i))
             call jac%add(nf + i, nf + i, -exp(y(nf + i)))
         end do
@@ -167,6 +180,55 @@ contains
             integer, intent(in) :: jv, mm, is
             at = jv + nv*(mm - 1 + nm*(is - 1))
         end function at
+
+        !> int F grad(psi_b) D grad(f/F) over the elements of the cell i in s, with the gradient
+        !> d/dv and sqrt(2 mu/B) d/dmu.
+        subroutine collide(is)
+            integer, intent(in) :: is
+            real(dp), parameter :: point(2) = 0.5_dp + [-0.5_dp, 0.5_dp]/sqrt(3.0_dp)
+            real(dp) :: hv, hm, w, across, speed2, drag, par, perp, mix, d(3), g(2, 4), e(4), &
+                part, value
+            integer :: node(4), row, col, jv, mm, qv, qm
+            do mm = 1, nm - 1
+                hm = line%mu(mm + 1) - line%mu(mm)
+                do jv = 1, nv - 1
+                    hv = u(jv + 1) - u(jv)
+                    node = [at(jv, mm, is), at(jv + 1, mm, is), at(jv, mm + 1, is), &
+                        at(jv + 1, mm + 1, is)]
+                    e = (u([jv, jv + 1, jv, jv + 1]) - line%u(is))**2/2 + &
+                        line%mu([mm, mm, mm + 1, mm + 1])*line%b(is)
+                    do qm = 1, 2
+                        do qv = 1, 2
+                            w = u(jv) + point(qv)*hv - line%u(is)
+                            across = sqrt(2*(line%mu(mm) + point(qm)*hm)*line%b(is))
+                            speed2 = w**2 + across**2
+                            call landau_rates(sqrt(speed2), sqrt(2*line%t(is)), 1.0_dp, &
+                                line%rate(is), drag, par, perp)
+                            ! D along the velocity is half the variance per time
+                            mix = (par - perp)/2/speed2
+                            across = across/line%b(is)
+                            d = [perp/2 + mix*w**2, mix*w*across**2*line%b(is), &
+                                (perp/2 + mix*(across*line%b(is))**2)*across**2]
+                            g(1, :) = [-1, 1, -1, 1]*[1 - point(qm), 1 - point(qm), point(qm), &
+                                point(qm)]/hv
+                            g(2, :) = [-1, -1, 1, 1]*[1 - point(qv), point(qv), 1 - point(qv), &
+                                point(qv)]/hm
+                            part = hv*hm/4*(line%s(is + 1) - line%s(is))
+                            do col = 1, 4
+                                do row = 1, 4
+                                    value = part*exp((e(col) - speed2/2)/line%t(is))* &
+                                        (d(1)*g(1, row)*g(1, col) + d(2)*(g(1, row)*g(2, col) + &
+                                        g(2, row)*g(1, col)) + d(3)*g(2, row)*g(2, col))/ &
+                                        line%weight(merge(mm, mm + 1, row < 3))
+                                    r(node(row)) = r(node(row)) + value*y(node(col))
+                                    call jac%add(node(row), node(col), value)
+                                end do
+                            end do
+                        end do
+                    end do
+                end do
+            end do
+        end subroutine collide
 
         !> Flux through a face in s from one row to the other, 0 for a wall.
         subroutine stream(from, to, sign)

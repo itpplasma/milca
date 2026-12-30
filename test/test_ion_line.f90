@@ -2,9 +2,11 @@ module ion_line_bottle
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_field, only: edge_field_t, FIELD_OK
     implicit none
-    real(dp), parameter :: tesla = 5, growth = -0.4_dp
-    !> Field along z at R = 1 m that falls by 0.4 to the plates at z = -1 and 1 m, so that no ion is trapped.
+    real(dp), parameter :: tesla = 5
+    !> Field along z at R = 1 m that changes by the share growth to the plates at z = -1
+    !> and 1 m.
     type, extends(edge_field_t) :: bottle_t
+        real(dp) :: growth = 0
     contains
         procedure :: eval => bottle
     end type
@@ -15,21 +17,20 @@ contains
         real(dp), intent(out) :: b(3)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: jac(3, 3)
-        associate (unused => self%periods); end associate
         status = FIELD_OK
-        b = tesla*[-(x(1) - 1)*2*growth*x(3), 0.0_dp, 1 + growth*x(3)**2]
+        b = tesla*[-(x(1) - 1)*2*self%growth*x(3), 0.0_dp, 1 + self%growth*x(3)**2]
         if (.not. present(jac)) return
         jac = 0
-        jac(1, 1) = -tesla*2*growth*x(3)
-        jac(1, 3) = -tesla*(x(1) - 1)*2*growth
-        jac(3, 3) = tesla*2*growth*x(3)
+        jac(1, 1) = -tesla*2*self%growth*x(3)
+        jac(1, 3) = -tesla*(x(1) - 1)*2*self%growth
+        jac(3, 3) = tesla*2*self%growth*x(3)
     end subroutine bottle
 end module ion_line_bottle
 
 !> Kinetic ions on a field line against exact solutions (docs/edge-ion-kinetics.md).
 program test_ion_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use ion_line_bottle, only: bottle_t, growth
+    use ion_line_bottle, only: bottle_t
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, BG_NF, BG_PHI, BG_N, BG_T
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_of
     use milca_edge_orbit, only: orbit_space_t
@@ -43,8 +44,9 @@ program test_ion_line
     select case (check)
     case ('cold_source'); call cold_source()
     case ('mirror'); call mirror()
-    case ('particles'); call particles()
-    case default; error stop 'usage: test_ion_line cold_source|mirror|particles'
+    case ('particles'); call particles(-0.4_dp, 0.0_dp)
+    case ('trapped'); call particles(0.5_dp, 4.0_dp)
+    case default; error stop 'usage: test_ion_line cold_source|mirror|particles|trapped'
     end select
 contains
 
@@ -131,11 +133,14 @@ contains
         if (abs(error(2)/error(3)) < 2.5_dp) error stop 'mirror: order'
     end subroutine mirror
 
-    !> Ions born with the temperature of the electrons in a field that falls by 0.4 to both
-    !> walls. Particles in the potential of the finite volumes have to return its density.
-    subroutine particles()
+    !> Ions born with the temperature of the electrons in a field that changes by the share
+    !> growth to both walls, with collisions of the strength rate. Those that a rising field
+    !> traps leave by collisions alone. Particles in the potential of the finite volumes have to return its density.
+    subroutine particles(growth, rate)
+        real(dp), intent(in) :: growth, rate
         integer, parameter :: batches = 8, nz = 401, bins = 10
-        real(dp), parameter :: mass = 3.3435837768e-27_dp, qe = 1.602176634e-19_dp, te = 100*qe
+        real(dp), parameter :: mass = 3.3435837768e-27_dp, qe = 1.602176634e-19_dp, te = 100*qe, &
+            coulomb = 15, permittivity = 8.8541878128e-12_dp
         type(ion_line_t) :: line
         type(bottle_t), target :: field
         type(edge_mesh_t), target :: mesh
@@ -154,7 +159,7 @@ contains
         do k = 1, 2
             before = n
             e0 = exact
-            call bottle_line(line, 10*2**k, 20*2**k)
+            call bottle_line(line, 10*2**k, 20*2**k, 6*2**(k - 1), growth, rate)
             call ion_line_solve(line, status)
             if (status /= ION_LINE_OK) error stop 'particles: no solution'
             exact = sum(line%energy)/sum(line%ions)
@@ -170,7 +175,9 @@ contains
         z = [(2.0_dp*(i - 1)/(nz - 1) - 1, i=1, nz)]
         r = [0.8_dp, 0.95_dp, 1.05_dp, 1.2_dp]
         values = 0
-        values(BG_N, :, :, :) = 1e19_dp
+        ! rate = n ln(Lambda) e^4/(4 pi eps0^2 m^2) L/c^4 with L = 1 m
+        values(BG_N, :, :, :) = max(rate*c**4*4*acos(-1.0_dp)*(permittivity*mass/qe**2)**2/ &
+            coulomb, 1e10_dp)
         values(BG_T, :, :, :) = te
         associate (x => (line%s(2:) + line%s(:size(line%n)))/2)
             do i = 1, nz
@@ -182,7 +189,12 @@ contains
         call bg3d_given(bg, 2*acos(-1.0_dp), r, z, values, status)
         if (status /= 0) error stop 'particles: plasma'
         space%field => field; space%mesh => mesh; space%bg => bg
+        field%growth = growth
         plasma%bg => bg
+        if (rate > 0) then
+            plasma%mass = [mass]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+            plasma%coulomb_log = coulomb
+        end if
         ion%mass = mass
         allocate (source%x(3, nz - 1), source%cdf(nz - 1))
         do i = 1, nz - 1
@@ -221,6 +233,16 @@ contains
         if (abs(energy - exact) > 4*energy2 + abs(e0 - exact)) error stop 'particles: energy'
     end subroutine particles
 
+    !> Nodes from mu = 0 to 12, equal steps in the velocity across the field, with the
+    !> integrals of the linear elements between them.
+    subroutine moments(line, nm)
+        type(ion_line_t), intent(inout) :: line
+        integer, intent(in) :: nm
+        integer :: m
+        line%mu = [(12*((m - 1.0_dp)/(nm - 1))**2, m=1, nm)]
+        line%weight = [(line%mu(min(m + 1, nm)) - line%mu(max(m - 1, 1)), m=1, nm)]/2
+    end subroutine moments
+
     !> Ions per length of the tube, n/B, as mean of equal bins from the middle to a wall.
     subroutine rebin(line, n)
         type(ion_line_t), intent(in) :: line
@@ -238,9 +260,10 @@ contains
     end subroutine rebin
 
     !> Source of one ion with the Maxwellian of the electrons, uniform in space.
-    subroutine bottle_line(line, ns, nv)
+    subroutine bottle_line(line, ns, nv, nm, growth, rate)
         type(ion_line_t), intent(out) :: line
-        integer, intent(in) :: ns, nv
+        integer, intent(in) :: ns, nv, nm
+        real(dp), intent(in) :: growth, rate
         ! Gauss-Laguerre, zeros of L_6
         real(dp), parameter :: node(6) = [0.222846604179260689464_dp, 1.18893210167262303074_dp, &
             2.99273632605931407769_dp, 5.77514356910451050184_dp, 9.83746741838258991772_dp, &
@@ -249,22 +272,26 @@ contains
         integer :: i, m
         call grid(line, ns, nv, -5.0_dp, 5.0_dp)
         deallocate (line%source)
-        allocate (line%source(nv, 6, ns))
+        allocate (line%source(nv, merge(nm, 6, rate > 0), ns))
         line%mu = node
         ! x exp(x)/(7 L_7(x))^2, without the exp(-mu B) of B = 1
         line%weight = node*exp(node)/(7*laguerre(7, node))**2
+        if (rate > 0) then
+            call moments(line, nm)
+            line%rate = spread(rate, 1, ns); line%t = 0*line%rate + 1; line%u = 0*line%rate
+        end if
         do i = 1, ns
             x = (line%s(i) + line%s(i + 1))/2
             line%b(i) = 1 + growth*x**2
             line%slope(i) = 2*growth*x
-            do m = 1, 6
-                line%source(:, m, i) = exp(-node(m)*line%b(i))*(erf(line%v(2:)/sqrt(2.0_dp)) - &
+            do m = 1, size(line%mu)
+                line%source(:, m, i) = exp(-line%mu(m)*line%b(i))*(erf(line%v(2:)/sqrt(2.0_dp)) - &
                     erf(line%v(:nv)/sqrt(2.0_dp)))/(line%v(2:) - line%v(:nv))
             end do
         end do
         x = 0
         do i = 1, ns
-            do m = 1, 6
+            do m = 1, size(line%mu)
                 x = x + line%weight(m)*(line%s(i + 1) - line%s(i))* &
                     sum(line%source(:, m, i)*(line%v(2:) - line%v(:nv)))
             end do
