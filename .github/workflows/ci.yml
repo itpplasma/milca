@@ -1,14 +1,10 @@
 # Merges land at once, without a required check. After each merge to main the
-# check job builds and runs the tests the merge affects,
-# `fo test --since HEAD^` (a squash merge is one commit). The nightly run tests,
-# slow cases included, the cases affected since the commit of the last green
-# nightly run. On Sundays, on manual runs, without a green run to start from,
-# and after a change of the CI setup it tests everything, because a new image
-# or package set changes every case without touching a source. A weekday run
-# of an unchanged main is skipped. Only the fo program is cached: moving
-# gigabytes of build products took longer than it saved. Everything runs in the gcc:16 image
-# (GNU Fortran 16 on Debian), with the Debian packages that
-# .github/ci/apt-packages lists, one per line.
+# check job builds and runs the tests that have not passed with the same
+# program and data before. The nightly run does the same with the slow tests.
+# A nightly run of an unchanged main is skipped, except on Sundays. Kept
+# between runs are fo and its list of passed tests, not the build. Everything
+# runs in the gcc:16 image (GNU Fortran 16 on Debian), with the Debian packages
+# that .github/ci/apt-packages lists, one per line.
 name: ci
 on:
   push:
@@ -87,6 +83,12 @@ jobs:
             (cd "$RUNNER_TEMP/fo-src" && "$FO_TOOLS/bin/fpm" install --profile release --prefix "$FO_TOOLS")
           fi
           echo "$FO_TOOLS/bin" >> "$GITHUB_PATH"
+      - name: Passed tests
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.FO_CACHE_DIR }}
+          key: passed-fast-${{ github.run_id }}
+          restore-keys: passed-fast-
       - name: Check
         run: |
           # Tests of permission errors need a user that file modes bind, so
@@ -96,6 +98,12 @@ jobs:
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
           exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
             ./.github/ci/check
+      - name: Keep the passed tests
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.FO_CACHE_DIR }}
+          key: passed-fast-${{ github.run_id }}
   nightly-checked:
     # Fast tests built with -fcheck=all and signalling-NaN initialisation
     # (debug preset): unallocated arrays, out-of-bounds indices and
@@ -187,8 +195,6 @@ jobs:
           if [ "$sha" = "$GITHUB_SHA" ] && [ "$(date -u +%u)" != 7 ]; then
             echo "main at $GITHUB_SHA passed the nightly run of ${last#* }; nothing to do."
             echo "skip=1" >> "$GITHUB_OUTPUT"
-          elif [ -n "$sha" ] && [ "$sha" != null ] && [ "$(date -u +%u)" != 7 ]; then
-            echo "base=$sha" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.stale.outputs.skip != '1'
@@ -230,6 +236,13 @@ jobs:
             (cd "$RUNNER_TEMP/fo-src" && "$FO_TOOLS/bin/fpm" install --profile release --prefix "$FO_TOOLS")
           fi
           echo "$FO_TOOLS/bin" >> "$GITHUB_PATH"
+      - name: Passed tests
+        if: steps.stale.outputs.skip != '1'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.FO_CACHE_DIR }}
+          key: passed-nightly-${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: passed-nightly-${{ matrix.shard }}-
       - name: Check
         if: steps.stale.outputs.skip != '1'
         run: |
@@ -239,5 +252,11 @@ jobs:
           chown -R ci "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
           exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
-            CI_SHARD=${{ matrix.shard }}/8 NIGHTLY_BASE=${{ steps.stale.outputs.base }} \
+            CI_SHARD=${{ matrix.shard }}/8 \
             ./.github/ci/nightly
+      - name: Keep the passed tests
+        if: ${{ !cancelled() && steps.stale.outputs.skip != '1' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.FO_CACHE_DIR }}
+          key: passed-nightly-${{ matrix.shard }}-${{ github.run_id }}

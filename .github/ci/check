@@ -1,18 +1,6 @@
 #!/bin/sh
-# Check after a merge: build and run the tests the landed
-# change affects, fo test --since its base. A changed source selects its
-# users; a moved dependency pin selects the users of what the dependency
-# changed between the pins; an edit that only registers tests selects those;
-# any other change of the build description runs the whole fast suite. Tests
-# labelled slow run at night.
+# Check after a merge: build, and run the tests that have not passed with the
+# same program and data before. Tests labelled slow run at night.
 set -eu
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" MPLBACKEND=Agg
-export FO_CMAKE_CONFIG=Release
-candidate=$(git rev-parse HEAD)
-base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD~1)
-if [ "$base" = "$candidate" ]; then
-    base=$(git rev-parse HEAD~1)
-fi
-# fo test builds only what the selected tests need; a merge that affects no
-# test builds nothing.
-fo test --since "$base" -LE slow
+fo test --release
