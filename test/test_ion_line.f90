@@ -3,6 +3,7 @@ module ion_line_bottle
     use milca_edge_field, only: edge_field_t, FIELD_OK
     implicit none
     real(dp), parameter :: tesla = 5
+    real(dp), parameter, private :: r_axis = 0.4_dp, r0 = 0.2198_dp, kappa = 1.57_dp, delta = 0.6_dp
     !> Field along z at R = 1 m that changes by the share growth to the plates at z = -1
     !> and 1 m.
     type, extends(edge_field_t) :: bottle_t
@@ -25,12 +26,53 @@ contains
         jac(1, 3) = -tesla*(x(1) - 1)*2*self%growth
         jac(3, 3) = tesla*2*self%growth*x(3)
     end subroutine bottle
+    !> Length from the end of the line [m] and field [T] at 2001 poloidal angles from -end to
+    !> end, 2.5 cm outside of the last closed surface of LTX-beta in the model of Miller.
+    subroutine ltx_line(end, theta, length, field)
+        real(dp), intent(in) :: end
+        real(dp), intent(out) :: theta(0:2000), length(0:2000), field(0:2000)
+        real(dp), parameter :: b_axis = 0.224374548_dp, minor = 0.1948_dp, &
+            q_edge = 3.69546081_dp, shear = 2.27976219_dp
+        real(dp) :: slope
+        integer :: i
+        ! Poloidal flux per radius from the safety factor.
+        slope = 0
+        do i = 0, 1999
+            slope = slope + jacobian(2*acos(-1.0_dp)*i/2000)/major(2*acos(-1.0_dp)*i/2000)**2/2000
+        end do
+        slope = slope*b_axis*r_axis/(q_edge/(1 - shear*(r0 - minor)/minor))
+        do i = 0, 2000
+            theta(i) = end*(real(i, dp)/1000 - 1)
+            field(i) = hypot(b_axis*r_axis/major(theta(i)), slope/jacobian(theta(i))*arc(theta(i)))
+            length(i) = field(i)*jacobian(theta(i))/slope
+        end do
+        ! Length along the line from the middle [m].
+        length = [0.0_dp, (length(i - 1)/2 + length(i)/2, i=1, 2000)]*(theta(1) - theta(0))
+        do i = 1, 2000
+            length(i) = length(i) + length(i - 1)
+        end do
+    end subroutine ltx_line
+
+    pure real(dp) function major(t)
+        real(dp), intent(in) :: t
+        major = r_axis + r0*cos(t + asin(delta)*sin(t))
+    end function major
+    !> Length of the surface per poloidal angle.
+    pure real(dp) function arc(t)
+        real(dp), intent(in) :: t
+        arc = hypot(r0*sin(t + asin(delta)*sin(t))*(1 + asin(delta)*cos(t)), kappa*r0*cos(t))
+    end function arc
+    pure real(dp) function jacobian(t)
+        real(dp), intent(in) :: t
+        jacobian = major(t)*(cos(t + asin(delta)*sin(t))*kappa*r0*cos(t) + r0*sin(t + &
+            asin(delta)*sin(t))*(1 + asin(delta)*cos(t))*kappa*sin(t))
+    end function jacobian
 end module ion_line_bottle
 
 !> Kinetic ions on a field line against exact solutions (docs/edge-ion-kinetics.md).
 program test_ion_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use ion_line_bottle, only: bottle_t
+    use ion_line_bottle, only: bottle_t, ltx_line
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, BG_NF, BG_PHI, BG_N, BG_T
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_of
     use milca_edge_orbit, only: orbit_space_t
@@ -45,8 +87,17 @@ program test_ion_line
     case ('cold_source'); call cold_source()
     case ('mirror'); call mirror()
     case ('particles'); call particles(-0.4_dp, 0.0_dp)
+    case ('ltx_low'); call ltx(178.0_dp, 70.0_dp, 1.95e22_dp, 40.0_dp, 'dougherty', &
+        [1.51_dp, 0.86_dp, 71.0_dp])
+    case ('ltx_low_landau'); call ltx(178.0_dp, 70.0_dp, 1.95e22_dp, 40.0_dp, 'landau', &
+        [0.0_dp, 0.0_dp, 0.0_dp])
+    case ('ltx_high'); call ltx(30.0_dp, 10.0_dp, 1.65e22_dp, 12.0_dp, 'dougherty', &
+        [2.18_dp, 1.45_dp, 8.04_dp])
+    case ('ltx_high_landau'); call ltx(30.0_dp, 10.0_dp, 1.65e22_dp, 12.0_dp, 'landau', &
+        [0.0_dp, 0.0_dp, 0.0_dp])
     case ('trapped'); call particles(0.5_dp, 4.0_dp)
-    case default; error stop 'usage: test_ion_line cold_source|mirror|particles|trapped'
+    case default; error stop 'usage: test_ion_line cold_source|mirror|particles|trapped|'// &
+        'ltx_low|ltx_high|ltx_low_landau|ltx_high_landau'
     end select
 contains
 
@@ -232,6 +283,119 @@ contains
         if (any(abs(mean - n) > 4*square + abs(before - n))) error stop 'particles: density'
         if (abs(energy - exact) > 4*energy2 + abs(e0 - exact)) error stop 'particles: energy'
     end subroutine particles
+
+    !> Scrape-off layer of LTX-beta between two limiters, hydrogen that collides with itself
+    !> after Dougherty, electrons of the temperature te [eV]: input gr30 and gt30 of Maan et al.
+    !> (arXiv:2610.35455), whose collision frequency belongs to ti. The source [1/(m^3 s)] with
+    !> the temperature t_source fills the inner half of the poloidal angle.
+    subroutine ltx(te, ti, source, t_source, kind, published)
+        character(*), intent(in) :: kind
+        real(dp), intent(in) :: published(3)
+        real(dp), intent(in) :: te, ti, source, t_source
+        real(dp), parameter :: end = 0.62_dp*acos(-1.0_dp), density = 1.78e18_dp, &
+            proton = 1.67262192e-27_dp, qe = 1.602176634e-19_dp, eps0 = 8.8541878128e-12_dp
+        type(ion_line_t) :: line
+        real(dp), allocatable :: angle(:)
+        character(len=8) :: text
+        real(dp) :: got(3), particles, energy, c, nu, unit, a, b, v0
+        real(dp), dimension(0:2000) :: length, theta, field
+        integer :: i, j, m, ns, nv, nm, status
+        c = sqrt(te*qe/proton)
+        nu = (6.6_dp - 0.5_dp*log(density/1e20_dp) + 1.5_dp*log(ti))*qe**4*density/(12* &
+            acos(-1.0_dp)**1.5_dp*eps0**2*sqrt(proton)*(ti*qe)**1.5_dp)
+        call ltx_line(end, theta, length, field)
+        length = length - length(1000)
+        unit = length(2000)
+        ns = 20; nv = 20; nm = 24
+        if (command_argument_count() == 4) then
+            call get_command_argument(2, text); read (text, *) ns
+            call get_command_argument(3, text); read (text, *) nv
+            call get_command_argument(4, text); read (text, *) nm
+        end if
+        v0 = sqrt(ti/te)
+        call grid(line, ns, nv, -4.5_dp*v0, 4.5_dp*v0)
+        line%s = line%s*unit
+        deallocate (line%source)
+        allocate (line%source(nv, nm, ns), angle(ns), source=0.0_dp)
+        call moments(line, nm)
+        line%mu = line%mu*1.5_dp*ti/te/field(1000); line%weight = line%weight*1.5_dp*ti/te/ &
+            field(1000)
+        do i = 1, ns
+            a = centre(line, i)
+            j = min(count(length <= a) - 1, 1999)
+            b = (a - length(j))/(length(j + 1) - length(j))
+            angle(i) = (1 - b)*theta(j) + b*theta(j + 1)
+            line%b(i) = (1 - b)*field(j) + b*field(j + 1)
+            line%slope(i) = (field(j + 1) - field(j))/(length(j + 1) - length(j))
+            if (abs(angle(i)) > end/2) cycle
+            do m = 1, nm
+                line%source(:, m, i) = exp(-line%mu(m)*line%b(i)*te/t_source)*(erf(line%v(2:)* &
+                    sqrt(te/t_source/2)) - erf(line%v(:nv)*sqrt(te/t_source/2)))/2/ &
+                    (line%v(2:) - line%v(:nv))*te/t_source*source/c/1e18_dp
+            end do
+        end do
+        line%rate = spread(nu/c, 1, ns); line%t = 0*line%rate + ti/te; line%u = 0*line%rate
+        line%dougherty = kind == 'dougherty'; line%own = .true.
+        ! Landau with the frequency nu of the friction at the density and temperature of nu
+        if (.not. line%dougherty) line%rate = nu/c*3*sqrt(acos(-1.0_dp))/8*(4*ti/te)**1.5_dp/ &
+            (density/1e18_dp)
+        call ion_line_solve(line, status, tolerance=1e-6_dp)
+        if (status /= ION_LINE_OK) error stop 'ltx: no solution'
+        print '(a, 2i5, 2f9.3, es10.2)', '# cells, steps, length [m], mirror ratio, nu [1/s]', &
+            ns, line%iterations, 2*unit, field(2000)/field(1000), nu
+        print '(a)', '# angle, density [1e18 m^-3], flow [km/s], ion temperature [eV]'
+        do i = ns/2 + 1, ns
+            print '(4f10.4)', angle(i), line%n(i), line%u(i)*c/1e3_dp, line%t(i)*te
+        end do
+        call balance(line, particles, energy)
+        print '(a, 2f9.4)', '# ions and energy on the walls over supply', particles, energy
+        if (abs(particles - 1) > 1e-6_dp) error stop 'ltx: ions'
+        if (abs(energy - 1) > 0.02_dp) error stop 'ltx: energy'
+        ! Read from figure 6 of the paper to 2 %. 40 cells along the line change n by up to 7 %.
+        if (kind /= 'dougherty') return
+        got = [line%n(ns/2 + 1), line%n(ns), line%t(ns/2 + 1)*te]
+        print '(a, 3f8.4)', '# over Gkeyll: density middle, end, temperature middle', got/published
+        if (any(abs(got/published - 1) > 0.07_dp)) error stop 'ltx: Gkeyll'
+    end subroutine ltx
+
+    !> Ions on the walls over the source, and their energy over the energy of the source and
+    !> the work of the electric field. Collisions of the ions with each other change neither.
+    subroutine balance(line, particles, energy)
+        type(ion_line_t), intent(in) :: line
+        real(dp), intent(out) :: particles, energy
+        real(dp) :: born, heat, work, flux(size(line%b)), v(size(line%v) - 1), ds
+        integer :: i, m, ns
+        ns = size(line%b); v = (line%v(2:) + line%v(:size(v)))/2
+        born = 0; heat = 0; flux = 0
+        do i = 1, ns
+            ds = line%s(i + 1) - line%s(i)
+            do m = 1, size(line%mu)
+                associate (w => line%weight(m)*(line%v(2:) - line%v(:size(v))))
+                    born = born + ds*sum(w*line%source(:, m, i))
+                    heat = heat + ds*sum(w*line%source(:, m, i)*(v**2/2 + line%mu(m)*line%b(i)))
+                    flux(i) = flux(i) + sum(w*line%f(:, m, i)*v)
+                end associate
+            end do
+        end do
+        ! Potential ln n, continued to the walls by half a cell with the last slope.
+        work = 0
+        do i = 1, ns - 1
+            work = work - (flux(i) + flux(i + 1))/2*log(line%n(i + 1)/line%n(i))
+        end do
+        work = work + flux(1)*log(line%n(2)/line%n(1))/2*(line%s(2) - line%s(1))/ &
+            (centre(line, 2) - centre(line, 1))*2 - flux(ns)*log(line%n(ns)/line%n(ns - 1))/2* &
+            (line%s(ns + 1) - line%s(ns))/(centre(line, ns) - centre(line, ns - 1))*2
+        particles = sum(line%ions)/born
+        energy = sum(line%energy)/(heat + work)
+        print '(a, 3f9.4)', '# source temperature, work, wall energy per ion', heat/born/1.5_dp, &
+            work/born, sum(line%energy)/born
+    end subroutine balance
+
+    pure real(dp) function centre(line, i)
+        type(ion_line_t), intent(in) :: line
+        integer, intent(in) :: i
+        centre = (line%s(i) + line%s(i + 1))/2
+    end function centre
 
     !> Nodes from mu = 0 to 12, equal steps in the velocity across the field, with the
     !> integrals of the linear elements between them.
