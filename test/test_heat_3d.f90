@@ -287,18 +287,21 @@ contains
         type(fa_mesh_t) :: m
         type(heat_model_t) :: model
         type(heat_state_t) :: state
-        real(dp), allocatable :: load(:, :)
-        real(dp) :: ends(3), centre(3), total
+        real(dp), allocatable :: load(:, :), power(:, :)
+        real(dp) :: ends(3), centre(3), total, third(2)
         integer :: l, t, st
         call limiter(m, model, state, field, wall)
         call heat_solve(m, model, state, st)
         call require(st == HEAT_OK, 'solution')
-        allocate (load(2, wall%ntri))
+        allocate (load(3, wall%ntri))
         ! One direction only, because the ends of the two directions mirror each other.
         do l = 1, m%nlegs
             if (m%dir(l) < 0) state%wall(:, l) = 0
         end do
-        call wall_load(m, state%wall, field, wall, 5, load)
+        ! The third row, in the program the ions, lies elsewhere: it grows with the height.
+        power = reshape([(state%wall(:, l), sum(state%wall(:, l))*(m%xend(3, l) + 1), &
+            l=1, m%nlegs)], [3, m%nlegs])
+        call wall_load(m, power, field, wall, 5, load)
         total = sum(state%wall)
         ends = 0; centre = 0
         do l = 1, m%nlegs
@@ -307,10 +310,14 @@ contains
                 sin(m%xend(2, l))], m%xend(3, l)]
         end do
         do t = 1, wall%ntri
-            centre = centre + sum(load(:, t))/total*sum(wall%v(:, :, t), 2)/3
+            centre = centre + sum(load(:2, t))/total*sum(wall%v(:, :, t), 2)/3
         end do
-        print '(a, es10.2, 6f8.4)', 'load', sum(load)/total - 1, ends, centre
-        call require(abs(sum(load)/total - 1) < 1e-12_dp, 'power of the loads')
+        third = [sum(load(3, :)*sum(wall%v(3, :, :), 1)/3)/sum(load(3, :)), &
+            sum(power(3, :)*m%xend(3, :))/sum(power(3, :))]
+        print '(a, es10.2, 8f8.4)', 'load', sum(load(:2, :))/total - 1, ends, centre, third
+        call require(abs(sum(load(:2, :))/total - 1) < 1e-12_dp, 'power of the loads')
+        call require(abs(sum(load(3, :))/sum(power(3, :)) - 1) < 1e-12_dp, 'third row')
+        call require(abs(third(1) - third(2)) < 0.01_dp, 'place of the third row')
         call require(abs(ends(3) - centre(3)) < 0.01_dp, 'place of the loads')
     end subroutine loads
 
