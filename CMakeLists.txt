@@ -599,7 +599,7 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/edge/heat_3d.f90 src/edge/atoms_3d.f90 src/edge/flow_3d.f90
     src/edge/transport_profiles.f90
-    src/edge/charge_states_3d.f90 src/edge/line_heat.f90)
+    src/edge/charge_states_3d.f90 src/edge/line_heat.f90 src/edge/ion_line.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
@@ -1615,6 +1615,11 @@ foreach(check conduction streaming mirror limit losses mesh)
     add_test(NAME edge_line_kinetic_${check} COMMAND test_edge_line_kinetic ${check})
     set_tests_properties(edge_line_kinetic_${check} PROPERTIES PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
+endforeach()
+add_executable(test_ion_line test/test_ion_line.f90)
+target_link_libraries(test_ion_line PRIVATE milca_continuum)
+foreach(check cold_source mirror)
+    add_test(NAME ion_line_${check} COMMAND test_ion_line ${check})
 endforeach()
 add_executable(test_edge_divertor test/test_edge_divertor.f90)
 target_link_libraries(test_edge_divertor PRIVATE milca_continuum)

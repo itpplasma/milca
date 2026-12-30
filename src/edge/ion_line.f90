@@ -1,0 +1,239 @@
+!> Kinetic ions along a field line between two absorbing walls (docs/edge-ion-kinetics.md).
+!>
+!> f(s, v, mu), v the velocity along the field, obeys without collisions
+!>   d_s(v f) + d_v(a f) = S,   a = -mu dB/ds - dphi/ds,
+!> with velocities in c = sqrt(T_e/m), phi in T_e/e, mu B in T_e and S over c. Electrons
+!> in a Boltzmann distribution give phi = ln n + const, so that the density closes the
+!> system. Finite volumes, second order upwind in s and v. The tube has the area 1/B, which
+!> cancels the B of the velocity space, and the ions on the walls equal the source.
+module milca_ion_line
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortsparse, only: csc_t, csc_from_triplet, sparse_solver_t, sparse_factor, sparse_solve, &
+        sparse_free, fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
+    use milca_atoms_3d, only: triplets_t
+    implicit none
+    private
+    public :: ion_line_t, ion_line_solve
+
+    integer, parameter, public :: ION_LINE_OK = 0, ION_LINE_BAD_INPUT = 1, &
+        ION_LINE_NO_CONVERGENCE = 2
+
+    type :: ion_line_t
+        !> Faces of the cells in s and v. v has a face at 0.
+        real(dp), allocatable :: s(:), v(:)
+        !> Magnetic moments and their weights, sum_m weight int f dv B = n.
+        real(dp), allocatable :: mu(:), weight(:)
+        !> |B| and dB/ds per cell of s.
+        real(dp), allocatable :: b(:), slope(:)
+        !> Source S(v, mu, s) as mean of the cell.
+        real(dp), allocatable :: source(:, :, :)
+        !> Given force -dphi/ds per cell instead of that of the density.
+        real(dp), allocatable :: force(:)
+        !> Results: f(v, mu, s), density per cell, ions and their energy
+        !> (v^2/2 + mu B) on the walls at both ends.
+        real(dp), allocatable :: f(:, :, :), n(:)
+        real(dp) :: ions(2) = 0, energy(2) = 0
+        integer :: iterations = 0
+    end type
+
+contains
+
+    !> Newton from f and n if they are allocated, else from the ions in a potential that falls
+    !> by 0.85 T_e/e to both walls.
+    recursive subroutine ion_line_solve(line, status, tolerance, max_iterations)
+        type(ion_line_t), intent(inout) :: line
+        integer, intent(out) :: status
+        real(dp), intent(in), optional :: tolerance
+        integer, intent(in), optional :: max_iterations
+        type(ion_line_t) :: first
+        type(sparse_solver_t) :: solver
+        type(fortsparse_status_t) :: st
+        type(triplets_t) :: jac
+        type(csc_t) :: a
+        real(dp), allocatable :: z(:), y(:), r(:), d(:)
+        real(dp) :: tol, largest
+        integer :: nv, nm, ns, nf, n, limit, it
+        status = ION_LINE_BAD_INPUT
+        tol = 1e-10_dp; limit = 100
+        if (present(tolerance)) tol = tolerance
+        if (present(max_iterations)) limit = max_iterations
+        ns = size(line%s) - 1; nv = size(line%v) - 1; nm = size(line%mu)
+        if (size(line%b) /= ns .or. size(line%slope) /= ns .or. size(line%weight) /= nm) return
+        if (any(shape(line%source) /= [nv, nm, ns])) return
+        if (.not. any(abs(line%v) < 1e-12_dp*maxval(abs(line%v)))) return
+        nf = nv*nm*ns; n = nf + ns
+        if (.not. (allocated(line%f) .or. allocated(line%force))) then
+            first = line
+            associate (x => (line%s(2:) + line%s(:ns))/2, ends => line%s([1, ns + 1]))
+                ! phi = 0.85 (sqrt(1 - z^2) - 1), close to the drop of ions born at rest
+                z = (2*x - sum(ends))/(ends(2) - ends(1))
+                first%force = 2*0.85_dp*z/sqrt(1 - z**2)/(ends(2) - ends(1))
+            end associate
+            call ion_line_solve(first, status)
+            if (status /= ION_LINE_OK .or. .not. all(first%n > 0)) return
+            line%f = first%f; line%n = first%n
+            status = ION_LINE_BAD_INPUT
+        end if
+        allocate (y(n), source=0.0_dp)
+        if (allocated(line%n)) y(nf + 1:) = log(line%n)
+        if (allocated(line%f)) y(:nf) = reshape(line%f, [nf])
+        do it = 1, limit
+            call ion_line_residual(line, y, r, jac)
+            call csc_from_triplet(n, n, jac%row(:jac%top), jac%col(:jac%top), &
+                jac%value(:jac%top), a, st)
+            if (.not. status_ok(st)) return
+            solver%options%lu_method = FORTSPARSE_LU_SUPERNODAL
+            call sparse_factor(solver, a, st)
+            if (.not. status_ok(st)) return
+            allocate (d(n))
+            call sparse_solve(solver, -r, d, st)
+            call sparse_free(solver)
+            if (.not. status_ok(st)) return
+            largest = maxval(abs(d(nf + 1:)))
+            y = y + min(1.0_dp, 0.5_dp/max(largest, tiny(1.0_dp)))*d
+            deallocate (d)
+            line%iterations = it
+            if (largest < tol) exit
+        end do
+        line%f = reshape(y(:nf), [nv, nm, ns])
+        line%n = exp(y(nf + 1:))
+        call walls(line)
+        status = merge(ION_LINE_OK, ION_LINE_NO_CONVERGENCE, largest < tol)
+    end subroutine ion_line_solve
+
+    !> y holds f(v, mu, s) and then ln n(s).
+    subroutine ion_line_residual(line, y, r, jac)
+        type(ion_line_t), intent(in) :: line
+        real(dp), intent(in) :: y(:)
+        real(dp), allocatable, intent(out) :: r(:)
+        type(triplets_t), intent(inout) :: jac
+        real(dp) :: x(size(line%b)), u(size(line%v) - 1), dv(size(line%v) - 1), coef(2), a, da(2), &
+            flux
+        integer :: cell(2), side(2), nv, nm, ns, nf, i, j, m, k, up
+        ns = size(line%b); nv = size(u); nm = size(line%mu); nf = nv*nm*ns
+        x = (line%s(2:) + line%s(:ns))/2; u = (line%v(2:) + line%v(:nv))/2
+        dv = line%v(2:) - line%v(:nv)
+        allocate (r(nf + ns), source=0.0_dp)
+        jac%top = 0
+        do i = 1, ns
+            side = [max(i - 1, 1), min(i + 1, ns)]
+            do m = 1, nm
+                a = -line%mu(m)*line%slope(i); da = 0
+                if (allocated(line%force)) then
+                    a = a + line%force(i)
+                else
+                    da = [1, -1]/(x(side(2)) - x(side(1)))
+                    a = a + sum(da*y(nf + side))
+                end if
+                do j = 1, nv
+                    k = at(j, m, i)
+                    r(k) = r(k) - line%source(j, m, i)*dv(j)*(line%s(i + 1) - line%s(i))
+                    r(nf + i) = r(nf + i) + line%b(i)*line%weight(m)*dv(j)*y(k)
+                    call jac%add(nf + i, k, line%b(i)*line%weight(m)*dv(j))
+                    ! Upper face of the cell in s, and the wall below the first cell.
+                    call upwind(x, line%s(i + 1), i, u(j), cell, coef)
+                    call stream(k, merge(at(j, m, i + 1), 0, i < ns), 1)
+                    if (i == 1 .and. u(j) < 0) then
+                        call upwind(x, line%s(1), 0, u(j), cell, coef)
+                        call stream(0, k, 1)
+                    end if
+                    ! Upper face in v. Nothing leaves at the ends of the grid.
+                    if (j == nv) cycle
+                    call upwind(u, line%v(j + 1), j, a, cell, coef)
+                    up = at(j + 1, m, i)
+                    flux = 0
+                    associate (width => line%s(i + 1) - line%s(i))
+                        do k = 1, 2
+                            if (cell(k) == 0) cycle
+                            flux = flux + width*coef(k)*y(at(cell(k), m, i))
+                            call jac%add(at(j, m, i), at(cell(k), m, i), a*width*coef(k))
+                            call jac%add(up, at(cell(k), m, i), -a*width*coef(k))
+                        end do
+                    end associate
+                    r(at(j, m, i)) = r(at(j, m, i)) + a*flux
+                    r(up) = r(up) - a*flux
+                    if (allocated(line%force)) cycle
+                    do k = 1, 2
+                        call jac%add(at(j, m, i), nf + side(k), da(k)*flux)
+                        call jac%add(up, nf + side(k), -da(k)*flux)
+                    end do
+                end do
+            end do
+            r(nf + i) = r(nf + i) - exp(y(nf + i))
+            call jac%add(nf + i, nf + i, -exp(y(nf + i)))
+        end do
+    contains
+        pure integer function at(jv, mm, is)
+            integer, intent(in) :: jv, mm, is
+            at = jv + nv*(mm - 1 + nm*(is - 1))
+        end function at
+
+        !> Flux through a face in s from one row to the other, 0 for a wall.
+        subroutine stream(from, to, sign)
+            integer, intent(in) :: from, to, sign
+            integer :: l, c
+            do l = 1, 2
+                if (cell(l) == 0) cycle
+                c = at(j, m, cell(l))
+                if (from > 0) then
+                    r(from) = r(from) + sign*u(j)*dv(j)*coef(l)*y(c)
+                    call jac%add(from, c, sign*u(j)*dv(j)*coef(l))
+                end if
+                if (to > 0) then
+                    r(to) = r(to) - sign*u(j)*dv(j)*coef(l)*y(c)
+                    call jac%add(to, c, -sign*u(j)*dv(j)*coef(l))
+                end if
+            end do
+        end subroutine stream
+    end subroutine ion_line_residual
+
+    !> Value at the face between the cells below and below + 1 from the two cells upstream.
+    !> A cell 0 means none, so nothing comes in at an end.
+    pure subroutine upwind(centre, face, below, speed, cell, coef)
+        real(dp), intent(in) :: centre(:), face, speed
+        integer, intent(in) :: below
+        integer, intent(out) :: cell(2)
+        real(dp), intent(out) :: coef(2)
+        integer :: n
+        n = size(centre)
+        cell = merge([below, below - 1], [below + 1, below + 2], speed > 0)
+        coef = [1, 0]
+        if (cell(1) < 1 .or. cell(1) > n) then
+            cell = 0; coef = 0
+        else if (cell(2) < 1 .or. cell(2) > n) then
+            cell(2) = 0
+        else
+            coef(2) = -(face - centre(cell(1)))/(centre(cell(1)) - centre(cell(2)))
+            coef(1) = 1 - coef(2)
+        end if
+    end subroutine upwind
+
+    subroutine walls(line)
+        type(ion_line_t), intent(inout) :: line
+        real(dp) :: x(size(line%b)), u, f, b, part
+        real(dp) :: coef(2)
+        integer :: cell(2), ns, i, j, m, k
+        ns = size(line%b)
+        x = (line%s(2:) + line%s(:ns))/2
+        line%ions = 0; line%energy = 0
+        do i = 1, 2
+            b = merge(line%b(1) + line%slope(1)*(line%s(1) - x(1)), &
+                line%b(ns) + line%slope(ns)*(line%s(ns + 1) - x(ns)), i == 1)
+            do m = 1, size(line%mu)
+                do j = 1, size(line%v) - 1
+                    u = (line%v(j + 1) + line%v(j))/2
+                    if ((i == 1) .eqv. (u > 0)) cycle
+                    call upwind(x, merge(line%s(1), line%s(ns + 1), i == 1), merge(0, ns, i == 1), &
+                        u, cell, coef)
+                    f = 0
+                    do k = 1, 2
+                        if (cell(k) > 0) f = f + coef(k)*line%f(j, m, cell(k))
+                    end do
+                    part = line%weight(m)*abs(u)*f*(line%v(j + 1) - line%v(j))
+                    line%ions(i) = line%ions(i) + part
+                    line%energy(i) = line%energy(i) + part*(u**2/2 + line%mu(m)*b)
+                end do
+            end do
+        end do
+    end subroutine walls
+end module milca_ion_line
