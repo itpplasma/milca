@@ -297,8 +297,9 @@ contains
     end subroutine radial_mesh
 
     !> Power on the triangles of the wall [W] over one field period from the power that the
-    !> legs carry into the wall over the full torus. Each leg stands for the tube of its
-    !> cell: n x n lines through the cell share its power, so nothing is lost.
+    !> legs carry into the wall over the full torus, or any other quantity per row. Each leg
+    !> stands for the tube of its cell: n x n lines through the cell share its power, so
+    !> nothing is lost.
     subroutine wall_load(m, power, field, wall, n, load)
         type(fa_mesh_t), intent(in) :: m
         real(dp), intent(in) :: power(:, :)
@@ -311,7 +312,7 @@ contains
         real(dp) :: x(3), h(2), reach
         integer :: l, i, j, k, st, tri(n*n), copies, legs, a
         copies = max(field%periods, 1)
-        allocate (total(2, wall%ntri), source=0.0_dp)
+        allocate (total(size(power, 1), wall%ntri), source=0.0_dp)
         !$omp parallel do schedule(dynamic, 16) reduction(+:total) &
         !$omp private(x, h, reach, i, j, k, st, tri, legs, a)
         do l = 1, m%nlegs

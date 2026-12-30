@@ -304,7 +304,7 @@ G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds ro
 | File | Content |
 |---|---|
 | `_profiles.csv` | mean on the surface, spread on it, error from \(\chi\), one-dimensional result |
-| `_strips.csv`, `_loads.csv` | heat load of the targets, mean and largest value around the torus, value per triangle |
+| `_strips.csv`, `_loads.csv` | heat load of the targets and ions that arrive there, mean and largest value around the torus, value per triangle |
 | `_nodes.csv` | solution on the nodes of one field period |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance, radiation, ionisation |
 | `_atoms.csv` | density of the atoms against `atom_markers` particles in the same plasma |
