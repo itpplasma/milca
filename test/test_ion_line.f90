@@ -77,7 +77,7 @@ program test_ion_line
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_of
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
-    use milca_ion_line, only: ion_line_t, ion_line_solve, ION_LINE_OK
+    use milca_ion_line, only: ion_line_t, ion_line_solve, ion_line_collisions, ion_line_collisions, ION_LINE_OK
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_point_source_t, mc_control_t, &
         mc_result_t, mc_run, MC_OK, CELL_NUMBER, TRI_COUNT, TRI_ENERGY
     implicit none
@@ -87,9 +87,14 @@ program test_ion_line
     case ('cold_source'); call cold_source()
     case ('mirror'); call mirror()
     case ('particles'); call particles(-0.4_dp, 0.0_dp)
+    case ('relaxation'); call relaxation()
     case ('ltx_low'); call ltx(178.0_dp, 70.0_dp, 1.95e22_dp, 40.0_dp, 'dougherty', &
         [1.51_dp, 0.86_dp, 71.0_dp])
     case ('ltx_low_landau'); call ltx(178.0_dp, 70.0_dp, 1.95e22_dp, 40.0_dp, 'landau', &
+        [0.0_dp, 0.0_dp, 0.0_dp])
+    case ('ltx_low_nonlinear'); call ltx(178.0_dp, 70.0_dp, 1.95e22_dp, 40.0_dp, 'nonlinear', &
+        [0.0_dp, 0.0_dp, 0.0_dp])
+    case ('ltx_high_nonlinear'); call ltx(30.0_dp, 10.0_dp, 1.65e22_dp, 12.0_dp, 'nonlinear', &
         [0.0_dp, 0.0_dp, 0.0_dp])
     case ('ltx_high'); call ltx(30.0_dp, 10.0_dp, 1.65e22_dp, 12.0_dp, 'dougherty', &
         [2.18_dp, 1.45_dp, 8.04_dp])
@@ -97,7 +102,8 @@ program test_ion_line
         [0.0_dp, 0.0_dp, 0.0_dp])
     case ('trapped'); call particles(0.5_dp, 4.0_dp)
     case default; error stop 'usage: test_ion_line cold_source|mirror|particles|trapped|'// &
-        'ltx_low|ltx_high|ltx_low_landau|ltx_high_landau'
+        'relaxation|ltx_low|ltx_high|ltx_low_landau|ltx_high_landau|ltx_low_nonlinear|'// &
+        'ltx_high_nonlinear'
     end select
 contains
 
@@ -284,6 +290,55 @@ contains
         if (abs(energy - exact) > 4*energy2 + abs(e0 - exact)) error stop 'particles: energy'
     end subroutine particles
 
+    !> Landau collisions of a Maxwellian with the temperatures 1 along and 1 + a across the
+    !> field: d t_perp/dt = -nu (t_perp - t_par), t_par + 2 t_perp and the momentum stay,
+    !>   nu = gam/(2 sqrt(pi)) t_par^(-3/2) (-3 + (a + 3) atan(sqrt(a))/sqrt(a))/a^2
+    !> with gam for the density 1 (NRL Plasma Formulary, thermal equilibration, atanh for a < 0).
+    subroutine relaxation()
+        type(ion_line_t) :: line
+        real(dp), allocatable :: f(:, :, :), rate(:, :, :), v(:)
+        real(dp) :: a, exact, found(4), error, before, x
+        integer :: i, j, k, m, nv, nm
+        before = 0
+        do k = 1, 2
+            a = merge(1.0_dp, -0.5_dp, k == 1)
+            x = sqrt(abs(a))
+            exact = 1/(2*sqrt(acos(-1.0_dp)))*(-3 + (a + 3)*merge(atan(x), atanh(x), a > 0)/x)/a**2
+            do i = 1, 3
+                nv = 10*2**i; nm = 6*2**i
+                call grid(line, 2, nv, -5.0_dp, 5.0_dp)
+                deallocate (line%source)
+                call moments(line, nm)
+                line%mu = line%mu*2; line%weight = line%weight*2
+                line%rate = [1.0_dp, 1.0_dp]; line%t = [1.0_dp, 1.0_dp]; line%u = [0.0_dp, 0.0_dp]
+                line%own = .true.; line%nonlinear = .true.
+                v = (line%v(2:) + line%v(:nv))/2
+                allocate (f(nv, nm, 2))
+                do m = 1, nm
+                    do j = 1, nv
+                        f(j, m, :) = exp(-(v(j) - 0.3_dp)**2/2 - line%mu(m)/(1 + a))/(1 + a)/ &
+                            sqrt(2*acos(-1.0_dp))
+                    end do
+                end do
+                rate = ion_line_collisions(line, f)
+                found = 0
+                do m = 1, nm
+                    found = found + line%weight(m)*(line%v(2) - line%v(1))*[sum(rate(:, m, 1)), &
+                        sum(rate(:, m, 1)*v), sum(rate(:, m, 1)*(v**2/2 + line%mu(m))), &
+                        sum(rate(:, m, 1))*line%mu(m)]
+                end do
+                deallocate (f)
+                print '(a, f6.2, 2i4, 3es10.2, 2f10.5)', 'anisotropy, cells, change of '// &
+                    'number, momentum, energy, rate, exact', a, nv, nm, found(:3), -found(4)/a, exact
+                if (any(abs(found(:3)) > 1e-12_dp)) error stop 'relaxation: conservation'
+                error = abs(-found(4)/a/exact - 1)
+                if (i > 1 .and. error > before/3) error stop 'relaxation: order'
+                before = error
+            end do
+            if (error > 5e-3_dp) error stop 'relaxation: rate'
+        end do
+    end subroutine relaxation
+
     !> Scrape-off layer of LTX-beta between two limiters, hydrogen that collides with itself
     !> after Dougherty, electrons of the temperature te [eV]: input gr30 and gt30 of Maan et al.
     !> (arXiv:2610.35455), whose collision frequency belongs to ti. The source [1/(m^3 s)] with
@@ -336,6 +391,7 @@ contains
         end do
         line%rate = spread(nu/c, 1, ns); line%t = 0*line%rate + ti/te; line%u = 0*line%rate
         line%dougherty = kind == 'dougherty'; line%own = .true.
+        line%nonlinear = kind == 'nonlinear'
         ! Landau with the frequency nu of the friction at the density and temperature of nu
         if (.not. line%dougherty) line%rate = nu/c*3*sqrt(acos(-1.0_dp))/8*(4*ti/te)**1.5_dp/ &
             (density/1e18_dp)
