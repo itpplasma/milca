@@ -20,15 +20,15 @@ Options: `MILCA_ENABLE_OPENMP` (on), `MILCA_ENABLE_CUDA_GS_SOLVE`,
 ```sh
 ctest --test-dir build -R '^spline_fourier_map_derivatives$'
 ctest --test-dir build -j 32 -L equilibrium -LE slow
-fo test --since origin/main -LE slow
+fo test --release
 ```
 
 Tests carry a tier label (`fast` or `slow`) and model-class labels (`core`,
 `fem2d`, `pairs`, `equilibrium`, `mhd`, `classical`, `quantum`, `continuum`,
 `apps`). Tests declare the processors they use, and `-j N` runs as many as fit
-in N processors. Run only the tests a change affects. The merge queue runs
-[fo](https://github.com/lazy-fortran/fo) `test --since` the base of each pull
-request, and a nightly run tests the whole suite.
+in N processors. [fo](https://github.com/lazy-fortran/fo) `test`
+runs the tests that have not passed with the same program and data before. It
+runs after each merge, and at night with the slow tests.
 
 ## Code layout
 
