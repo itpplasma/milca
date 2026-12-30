@@ -25,7 +25,8 @@ $$\phi=\ln n+\mathrm{const}. \tag{2}$$
 
 ## Discretisation
 
-Finite volumes in \(s\) and \(v\) with the value at a face from the two cells upstream, second order. Nothing leaves at the ends of the grid in \(v\).
+Finite volumes in \(s\) and \(v\) with the value at a face from the two cells upstream, second order. Where \(a\) is small both sides are
+weighted with a smooth function of \(a\), because a jump makes Newton switch sides in every step. Nothing leaves at the ends of the grid in \(v\).
 The unknowns are \(f\) and \(\ln n\), so that the matrix stays sparse, and Newton uses its exact derivatives. \(f\) can become negative
 beside a beam. The potential has a slope without bound at the wall, \(\phi-\phi_w\sim\sqrt{x}\), which lowers the order there.
 
@@ -73,7 +74,35 @@ energy to the background.
 
 With `own` the ions collide with each other. \(u_b\) and \(T_b\) are iterated until (6) with \(\psi=v\) and \(\psi=v^2/2+\mu B\) vanishes in every
 cell, so that the discrete collisions keep momentum and energy. \(u_b\) and \(T_b\) from the moments of \(f\) lost 28 % of the energy in the case of
-high recycling below on 12 nodes in \(\mu\). \(F\) stays a Maxwellian: (5) with the potentials of \(f\) itself is not included.
+high recycling below on 12 nodes in \(\mu\). \(F\) stays a Maxwellian.
+
+### Nonlinear collisions
+
+With `nonlinear` the ions collide with their own distribution. With \(\mathbf g=\mathbf v-\mathbf v'\) and \(\gamma_1=\gamma/n_b\)
+
+$$C=\frac{\gamma_1}2\nabla\cdot\int\mathsf U\cdot(f'\nabla f-f\nabla'f')\,d^3v',\qquad\mathsf U=\frac{\mathsf I-\hat g\hat g}{g}. \tag{7}$$
+
+\(M=e^{-w^2/2T}\) with flow and temperature of \(f\), \(f=Mh\) and \(\mathsf U\cdot\mathbf g=0\) give
+
+$$f'\nabla f-f\nabla'f'\;\to\;MM'\,(h'\nabla h-h\nabla'h'), \tag{8}$$
+
+which vanishes for a Maxwellian on any grid. The weak form of (7) takes one point in \(v\) and two in \(\mu\) per element. There the gradients of
+\(v\) and \(v^2/2+\mu B\) are exact, so that momentum and energy of each pair cancel. The integral of \(\mathsf U\) over the angle of \(\mathbf v'\)
+around the field consists of complete elliptic integrals (`gen_landau_ring`). A point does not act on itself, where (8) is 0. The integrals
+over \(f'\) are iterated with Newton's step for \(f\).
+
+Relaxation of a Maxwellian with \(T_\parallel=1\) and \(T_\perp=1+A\) against the exact rate [2]
+
+$$\frac{dT_\perp}{dt}=-\nu_A(T_\perp-T_\parallel),\qquad
+\nu_A=\frac{\gamma}{2\sqrt\pi\,T_\parallel^{3/2}A^2}\Bigl[-3+(A+3)\frac{\arctan\sqrt A}{\sqrt A}\Bigr]: \tag{9}$$
+
+| cells in \(v\), nodes in \(\mu\) | \(A=1\) | \(A=-0.5\) |
+|---|---|---|
+| 20, 12 | \(-1.1\) % | 5.4 % |
+| 40, 24 | \(-0.33\) % | 1.2 % |
+| 80, 48 | \(-0.08\) % | 0.30 % |
+
+Number, momentum and energy change by less than \(10^{-15}\).
 
 ## Particles
 
@@ -112,23 +141,36 @@ frequency are those of the [input files](https://github.com/ammarhakim/gkyl-pape
 | | low recycling, here | Gkeyll | high recycling, here | Gkeyll |
 |---|---|---|---|---|
 | \(T_e\) in eV, \(\nu\) in 1/s | 178, \(2.2\cdot10^3\) | the same | 30, \(3.3\cdot10^4\) | the same |
-| density in the middle, \(10^{18}\) m⁻³ | 1.52 | 1.51 | 2.22 | 2.18 |
-| density at the limiter | 0.84 | 0.86 | 1.43 | 1.45 |
-| \(T_i\) in the middle, eV | 67.9 | 71 | 8.03 | 8.04 |
-| \(T_i\) at the limiter, eV | 72.8 | 72 | 8.74 | 8.65 |
+| density in the middle, \(10^{18}\) m⁻³ | 1.57 | 1.51 | 2.23 | 2.18 |
+| density at the limiter | 0.89 | 0.86 | 1.45 | 1.45 |
+| \(T_i\) in the middle, eV | 69.7 | 71 | 8.03 | 8.04 |
+| \(T_i\) at the limiter, eV | 71.2 | 72 | 8.70 | 8.65 |
 | energy on the limiters over that of source and electric field | 1.002 | | 1.002 | |
 
-40 cells along the line, 20 in \(v\), 24 nodes in \(\mu\). Gkeyll is read from figure 6 of [1] to 2 %. 40 cells in \(v\) give 1.57, 0.89, 69.7 and
-71.2 for low recycling.
+40 cells along the line, 40 in \(v\), 24 nodes in \(\mu\). Gkeyll is read from figure 6 of [1] to 2 %. Gkeyll at commit b57c81630 with these input
+files, run here and averaged from 0.8 to 1 ms, returns the published values. Largest difference along the line over the largest value:
 
-Landau collisions with the same friction frequency at \(1.78\cdot10^{18}\) m⁻³ change \(T_i\) at the limiter to 79.1 eV for low and 8.09 eV for high
-recycling, and the flow there from 103 to 119 km/s and by less than 1 %. Fast ions collide less than with Dougherty.
+| | density | flow | \(T_i\) |
+|---|---|---|---|
+| low recycling | 4.2 % | 1.3 % | 1.8 % |
+| high recycling | 2.8 % | 1.6 % | 1.6 % |
+
+The operator matters where collisions are rare. 40 × 30 cells, Landau with the friction frequency \(\nu\) at \(1.78\cdot10^{18}\) m⁻³:
+
+| \(T_i\) in the middle, at the limiter | low recycling | high recycling |
+|---|---|---|
+| Dougherty | 69.2, 71.4 eV | 8.03, 8.71 eV |
+| Landau, Maxwellian background | 71.3, 79.8 eV | 7.97, 8.02 eV |
+| Landau, nonlinear | 85.7, 81.0 eV | 8.47, 8.93 eV |
+
+20 instead of 40 cells along the line change the 85.7 eV to 81.8 eV.
 
 ## Open
 
-Collisions with the potentials of \(f\) itself, electrons with their own distribution.
+Electrons with their own distribution, collisions between ions and electrons in the finite volumes.
 
 ## Sources
 
 1. A. Maan et al. (2026), [arXiv:2610.35455](https://arxiv.org/abs/2610.35455), Sec. 4.1, figure 6, CC BY 4.0.
    Input files: ammarhakim/gkyl-paper-inp, commit ae40ef7, `2026_NF_LTX_1x2v`.
+2. A. Beresnyak, [NRL Plasma Formulary 2023](https://www.nrl.navy.mil/Portals/38/PDF%20Files/NRL_Plasma_Formulary_2023.pdf), temperature isotropization.

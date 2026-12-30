@@ -385,7 +385,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/dk_hp_energy.f90
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
     src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
-    src/generated/milca_dk_island_leaves.f90 src/continuum/dk_island.f90
+    src/generated/milca_dk_island_leaves.f90 src/continuum/anderson.f90 src/continuum/dk_island.f90
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
     src/continuum/edge_wall_slab.f90 src/continuum/edge_line_kinetic.f90
@@ -599,7 +599,8 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/edge/heat_3d.f90 src/edge/atoms_3d.f90 src/edge/flow_3d.f90
     src/edge/transport_profiles.f90
-    src/edge/charge_states_3d.f90 src/edge/line_heat.f90 src/edge/ion_line.f90)
+    src/edge/charge_states_3d.f90 src/edge/line_heat.f90
+    src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
@@ -1618,7 +1619,8 @@ foreach(check conduction streaming mirror limit losses mesh)
 endforeach()
 add_executable(test_ion_line test/test_ion_line.f90)
 target_link_libraries(test_ion_line PRIVATE milca_continuum)
-foreach(check cold_source mirror particles trapped ltx_low ltx_high ltx_low_landau)
+foreach(check cold_source mirror particles trapped relaxation ltx_low ltx_high ltx_low_landau
+        ltx_low_nonlinear)
     add_test(NAME ion_line_${check} COMMAND test_ion_line ${check})
 endforeach()
 add_executable(test_edge_divertor test/test_edge_divertor.f90)
@@ -2861,6 +2863,14 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_loop_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/edge-loop-regeneration
         -DLEAF=milca_edge_loop_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_landau_ring gen/gen_landau_ring.f90)
+    target_link_libraries(gen_landau_ring PRIVATE milca_gen_support)
+    add_test(NAME landau_ring_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_landau_ring>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_landau_ring_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/landau-ring-regeneration
+        -DLEAF=milca_landau_ring_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_pellet gen/gen_pellet.f90)
     target_link_libraries(gen_pellet PRIVATE milca_gen_support)
