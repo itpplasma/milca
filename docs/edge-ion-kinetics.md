@@ -1,0 +1,58 @@
+# Kinetic ions along open field lines
+
+Ions between two walls for any mean free path: density, potential, flux and energy at the plates. The
+[fluid](transport-3d.md) drops \(p_\parallel-p_\perp\) and assumes a Maxwellian, which fails where ions reach the wall
+without a collision. Roadmap item [F11](prediction-roadmap.md).
+
+## Model
+
+\(s\) is the length along the line, \(v\) the velocity along the field in \(c=\sqrt{T_e/m_i}\), \(\mu B\) and \(\phi\) in units of \(T_e\) and
+\(T_e/e\):
+
+$$\partial_s(vf)+\partial_v(af)=S,\qquad a=-\mu\,\frac{dB}{ds}-\frac{d\phi}{ds},\qquad n=B\int f\,dv\,d\mu, \tag{1}$$
+
+with \(f=0\) for ions that enter from a wall. The tube of the line has the area \(1/B\), which cancels the \(B\) of the velocity space, so that (1)
+conserves ions exactly. Electrons with one temperature in a Boltzmann distribution give
+
+$$\phi=\ln n+\mathrm{const}. \tag{2}$$
+
+| Dropped | Size |
+|---|---|
+| collisions | length of the line over the mean free path |
+| gradient of \(T_e\) along the line, tail of electrons that the wall absorbs | \(\Delta T_e/T_e\), \(\sqrt{m_e/m_i}\) |
+| drifts | width of the orbit over the width of the layer |
+
+`force` replaces (2) by a given \(-d\phi/ds\).
+
+## Discretisation
+
+Finite volumes in \(s\) and \(v\) with the value at a face from the two cells upstream, second order. Nothing leaves at the ends of the grid in \(v\).
+The unknowns are \(f\) and \(\ln n\), so that the matrix stays sparse, and Newton uses its exact derivatives. \(f\) can become negative
+beside a beam. The potential has a slope without bound at the wall, \(\phi-\phi_w\sim\sqrt{x}\), which lowers the order there.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| ions born at rest at a uniform rate, exact solution (4), 40, 80, 160 cells: flux at the wall over \(n_0c\), 0.4871 | \(-2.4\), \(-1.0\), \(-0.4\) % |
+| the same, potential up to 0.9 of the way to the wall, in \(T_e/e\) | 0.034, 0.014, 0.006 |
+| ions on both walls against the source | \(<10^{-9}\) |
+| beam over a hill of \(\mu B+\phi\), energy at the wall, 20, 40, 80 cells | \(-3.4\), \(-0.26\), 0.03 % |
+| beam below the top of the hill | returns to its side |
+
+Ions born at rest where the potential has dropped by \(\eta'\) from the middle have \(v=\sqrt{2(\eta-\eta')}\) at the drop \(\eta\). With the flux
+\(\Gamma(\eta)=Ss\) at the distance \(s\) from the middle, whatever \(S\) depends on, (2) is an Abel equation,
+
+$$\int_0^\eta\frac{\Gamma'(\eta')\,d\eta'}{\sqrt{2(\eta-\eta')}}=n_0ce^{-\eta}\quad\Longrightarrow\quad
+\Gamma(\eta)=\frac{\sqrt2\,n_0c}\pi\int_0^\eta\frac{e^{-t}\,dt}{\sqrt{\eta-t}}=\sqrt2\,\frac2\pi\,n_0c\,D(\sqrt\eta),\qquad
+D(y)=e^{-y^2}\int_0^ye^{t^2}dt. \tag{3}$$
+
+The flux grows to the wall, which therefore lies at the maximum of \(D\):
+
+$$\eta_w=0.8540,\qquad\Gamma_w=0.4871\,n_0c,\qquad\frac s{s_w}=\frac{D(\sqrt\eta)}{D(\sqrt{\eta_w})}. \tag{4}$$
+
+A fluid of cold ions gives \(\Gamma_w=n_0c/2\) with \(\eta_w=\ln2\).
+
+## Open
+
+Collisions, electrons with their own distribution, particles in the same line, the scrape-off layer of LTX-β against Gkeyll.
