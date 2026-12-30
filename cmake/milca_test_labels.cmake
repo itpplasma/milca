@@ -81,7 +81,7 @@ foreach(check conduction streaming mirror limit losses mesh)
     milca_test_labels(edge_line_kinetic_${check} fast CLASSES continuum
         TARGETS test_edge_line_kinetic)
 endforeach()
-foreach(check cold_source mirror)
+foreach(check cold_source mirror particles)
     milca_test_labels(ion_line_${check} fast CLASSES continuum TARGETS test_ion_line)
 endforeach()
 foreach(case torus torus_prompt torus_b1)

@@ -53,6 +53,24 @@ $$\eta_w=0.8540,\qquad\Gamma_w=0.4871\,n_0c,\qquad\frac s{s_w}=\frac{D(\sqrt\eta
 
 A fluid of cold ions gives \(\Gamma_w=n_0c/2\) with \(\eta_w=\ln2\).
 
+## Particles
+
+The [Monte Carlo of the device](wall-loads.md) follows guiding centres through the potential of the finite volumes. With (2) both agree only if
+the particles return the density that made the potential. Ions are born with a Maxwellian of \(T_i=T_e\), uniformly in a field that falls by 40 %
+to both plates, 40 cells, 320000 particles:
+
+| | Finite volumes | Particles |
+|---|---|---|
+| \(n/B\) in the middle, 0 to 0.1 of the way to the plate, over that of one ion per \(1\,\mathrm m/c\) | 0.4970 | \(0.5011\pm0.0018\) |
+| the same, 0.4 to 0.5 | 0.4899 | \(0.4892\pm0.0016\) |
+| the same, 0.9 to 1 | 0.3971 | \(0.3958\pm0.0004\) |
+| energy per ion at the plate over \(T_e\) | 2.118 | \(2.127\pm0.002\) |
+
+Half the cells change the finite volumes by at most 1.4 % in the density and 2.4 % in the energy, twice as many by 0.3 % and 1.1 %.
+
+Ions with \(\mu\,\Delta B>v^2/2+e\,\Delta\phi/m_i\) stay in a field that rises to the walls. Without collisions their number grows without
+limit, and (1) has no steady state.
+
 ## Open
 
-Collisions, electrons with their own distribution, particles in the same line, the scrape-off layer of LTX-β against Gkeyll.
+Collisions, electrons with their own distribution, the scrape-off layer of LTX-β against Gkeyll.
