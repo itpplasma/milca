@@ -69,6 +69,12 @@ $$-\int\psi\,C\,d^3w=\int F\,\nabla_w\psi\cdot\mathsf D\cdot\nabla_w\frac fF\,d^
 on bilinear elements between the centres in \(v\) and \(\mu\) conserves the ions and leaves \(F\) alone, both to rounding. It gives momentum and
 energy to the background.
 
+`dougherty` replaces both coefficients by \(\nu T_b/m\) with one frequency \(\nu\) for all velocities.
+
+With `own` the ions collide with each other. \(u_b\) and \(T_b\) are iterated until (6) with \(\psi=v\) and \(\psi=v^2/2+\mu B\) vanishes in every
+cell, so that the discrete collisions keep momentum and energy. \(u_b\) and \(T_b\) from the moments of \(f\) lost 28 % of the energy in the case of
+high recycling below on 12 nodes in \(\mu\). \(F\) stays a Maxwellian: (5) with the potentials of \(f\) itself is not included.
+
 ## Particles
 
 The [Monte Carlo of the device](wall-loads.md) follows guiding centres through the potential of the finite volumes. With (2) both agree only if
@@ -97,6 +103,32 @@ plate, and a field that rises by 50 %, 80000 particles:
 
 The particles move in the potential of 40 and 60 cells. They also collide with electrons, which (5) leaves out.
 
+## LTX-β against Gkeyll
+
+Maan et al. [1] calculate the scrape-off layer of LTX-β between two limiters with Gkeyll, here their case with Boltzmann electrons: hydrogen,
+length 6.28 m, \(B\) at the limiter 2.8 times that at the outer midplane, Dougherty collisions of the ions with each other. Source and collision
+frequency are those of the [input files](https://github.com/ammarhakim/gkyl-paper-inp) `gr30` and `gt30`.
+
+| | low recycling, here | Gkeyll | high recycling, here | Gkeyll |
+|---|---|---|---|---|
+| \(T_e\) in eV, \(\nu\) in 1/s | 178, \(2.2\cdot10^3\) | the same | 30, \(3.3\cdot10^4\) | the same |
+| density in the middle, \(10^{18}\) m⁻³ | 1.52 | 1.51 | 2.22 | 2.18 |
+| density at the limiter | 0.84 | 0.86 | 1.43 | 1.45 |
+| \(T_i\) in the middle, eV | 67.9 | 71 | 8.03 | 8.04 |
+| \(T_i\) at the limiter, eV | 72.8 | 72 | 8.74 | 8.65 |
+| energy on the limiters over that of source and electric field | 1.002 | | 1.002 | |
+
+40 cells along the line, 20 in \(v\), 24 nodes in \(\mu\). Gkeyll is read from figure 6 of [1] to 2 %. 40 cells in \(v\) give 1.57, 0.89, 69.7 and
+71.2 for low recycling.
+
+Landau collisions with the same friction frequency at \(1.78\cdot10^{18}\) m⁻³ change \(T_i\) at the limiter to 79.1 eV for low and 8.09 eV for high
+recycling, and the flow there from 103 to 119 km/s and by less than 1 %. Fast ions collide less than with Dougherty.
+
 ## Open
 
-Background from the moments of \(f\), electrons with their own distribution, the scrape-off layer of LTX-β against Gkeyll.
+Collisions with the potentials of \(f\) itself, electrons with their own distribution.
+
+## Sources
+
+1. A. Maan et al. (2026), [arXiv:2610.35455](https://arxiv.org/abs/2610.35455), Sec. 4.1, figure 6, CC BY 4.0.
+   Input files: ammarhakim/gkyl-paper-inp, commit ae40ef7, `2026_NF_LTX_1x2v`.

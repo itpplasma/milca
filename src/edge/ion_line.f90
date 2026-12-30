@@ -37,6 +37,12 @@ module milca_ion_line
         !> Collisions, if allocated, with a Maxwellian per cell of s: gam of landau_rates [c^4
         !> over the unit of s], temperature [T_e] and flow [c]. mu then needs a node at 0.
         real(dp), allocatable :: rate(:), t(:), u(:)
+        !> D = rate t in all directions, with rate a collision frequency [c over the unit of
+        !> s]: the operator of Dougherty (1964).
+        logical :: dougherty = .false.
+        !> The ions collide with each other: t and u follow from f, and rate of the Landau
+        !> collisions is multiplied by the density.
+        logical :: own = .false.
         !> Results: f(v, mu, s), density per cell, ions and their energy
         !> (v^2/2 + mu B) on the walls at both ends.
         real(dp), allocatable :: f(:, :, :), n(:)
@@ -58,8 +64,8 @@ contains
         type(fortsparse_status_t) :: st
         type(triplets_t) :: jac
         type(csc_t) :: a
-        real(dp), allocatable :: z(:), y(:), r(:), d(:)
-        real(dp) :: tol, largest
+        real(dp), allocatable :: z(:), y(:), r(:), d(:), last(:)
+        real(dp) :: tol, largest, change, given(2, size(line%b))
         integer :: nv, nm, ns, nf, n, limit, it
         status = ION_LINE_BAD_INPUT
         tol = 1e-10_dp; limit = 100
@@ -72,6 +78,7 @@ contains
             if (.not. (allocated(line%t) .and. allocated(line%u))) return
             if (any([size(line%rate), size(line%t), size(line%u)] /= ns)) return
         end if
+        if (line%own .and. .not. allocated(line%rate)) return
         if (.not. any(abs(line%v) < 1e-12_dp*maxval(abs(line%v)))) return
         nf = nv*nm*ns; n = nf + ns
         if (.not. (allocated(line%f) .or. allocated(line%force))) then
@@ -81,16 +88,24 @@ contains
                 z = (2*x - sum(ends))/(ends(2) - ends(1))
                 first%force = 2*0.85_dp*z/sqrt(1 - z**2)/(ends(2) - ends(1))
             end associate
-            call ion_line_solve(first, status)
+            call ion_line_solve(first, status, tolerance=1e-2_dp)
             if (status /= ION_LINE_OK .or. .not. all(first%n > 0)) return
             line%f = first%f; line%n = first%n
+            if (line%own) then
+                line%t = first%t; line%u = first%u
+            end if
             status = ION_LINE_BAD_INPUT
         end if
         allocate (y(n), source=0.0_dp)
         if (allocated(line%n)) y(nf + 1:) = log(line%n)
         if (allocated(line%f)) y(:nf) = reshape(line%f, [nf])
         do it = 1, limit
-            call ion_line_residual(line, y, r, jac)
+            call ion_line_residual(line, y, r, jac, given)
+            change = 0
+            if (line%own .and. it > 1) then
+                call own_background(line, y(nf + 1:), given, last, change)
+                call ion_line_residual(line, y, r, jac, given)
+            end if
             call csc_from_triplet(n, n, jac%row(:jac%top), jac%col(:jac%top), &
                 jac%value(:jac%top), a, st)
             if (.not. status_ok(st)) return
@@ -105,20 +120,22 @@ contains
             y = y + min(1.0_dp, 0.5_dp/max(largest, tiny(1.0_dp)))*d
             deallocate (d)
             line%iterations = it
-            if (largest < tol) exit
+            if (max(largest, change) < tol .and. (it > 1 .or. .not. line%own)) exit
         end do
         line%f = reshape(y(:nf), [nv, nm, ns])
         line%n = exp(y(nf + 1:))
         call walls(line)
-        status = merge(ION_LINE_OK, ION_LINE_NO_CONVERGENCE, largest < tol)
+        status = merge(ION_LINE_OK, ION_LINE_NO_CONVERGENCE, max(largest, change) < tol)
     end subroutine ion_line_solve
 
-    !> y holds f(v, mu, s) and then ln n(s).
-    subroutine ion_line_residual(line, y, r, jac)
+    !> y holds f(v, mu, s) and then ln n(s). given is the momentum and the energy that the
+    !> collisions give to the ions of each cell.
+    subroutine ion_line_residual(line, y, r, jac, given)
         type(ion_line_t), intent(in) :: line
         real(dp), intent(in) :: y(:)
         real(dp), allocatable, intent(out) :: r(:)
         type(triplets_t), intent(inout) :: jac
+        real(dp), intent(out) :: given(:, :)
         real(dp) :: x(size(line%b)), u(size(line%v) - 1), dv(size(line%v) - 1), coef(2), a, da(2), &
             flux
         integer :: cell(2), side(2), nv, nm, ns, nf, i, j, m, k, up
@@ -126,7 +143,7 @@ contains
         x = (line%s(2:) + line%s(:ns))/2; u = (line%v(2:) + line%v(:nv))/2
         dv = line%v(2:) - line%v(:nv)
         allocate (r(nf + ns), source=0.0_dp)
-        jac%top = 0
+        jac%top = 0; given = 0
         do i = 1, ns
             side = [max(i - 1, 1), min(i + 1, ns)]
             do m = 1, nm
@@ -187,23 +204,27 @@ contains
             integer, intent(in) :: is
             real(dp), parameter :: point(2) = 0.5_dp + [-0.5_dp, 0.5_dp]/sqrt(3.0_dp)
             real(dp) :: hv, hm, w, across, speed2, drag, par, perp, mix, d(3), g(2, 4), e(4), &
-                part, value
+                part, value, v(4), rate
             integer :: node(4), row, col, jv, mm, qv, qm
+            rate = line%rate(is)
+            if (line%own .and. .not. line%dougherty) rate = rate*exp(y(nf + is))
             do mm = 1, nm - 1
                 hm = line%mu(mm + 1) - line%mu(mm)
                 do jv = 1, nv - 1
                     hv = u(jv + 1) - u(jv)
                     node = [at(jv, mm, is), at(jv + 1, mm, is), at(jv, mm + 1, is), &
                         at(jv + 1, mm + 1, is)]
-                    e = (u([jv, jv + 1, jv, jv + 1]) - line%u(is))**2/2 + &
+                    v = u([jv, jv + 1, jv, jv + 1])
+                    e = (v - line%u(is))**2/2 + &
                         line%mu([mm, mm, mm + 1, mm + 1])*line%b(is)
                     do qm = 1, 2
                         do qv = 1, 2
                             w = u(jv) + point(qv)*hv - line%u(is)
                             across = sqrt(2*(line%mu(mm) + point(qm)*hm)*line%b(is))
                             speed2 = w**2 + across**2
-                            call landau_rates(sqrt(speed2), sqrt(2*line%t(is)), 1.0_dp, &
-                                line%rate(is), drag, par, perp)
+                            par = 2*rate*line%t(is); perp = par
+                            if (.not. line%dougherty) call landau_rates(sqrt(speed2), &
+                                sqrt(2*line%t(is)), 1.0_dp, rate, drag, par, perp)
                             ! D along the velocity is half the variance per time
                             mix = (par - perp)/2/speed2
                             across = across/line%b(is)
@@ -221,6 +242,10 @@ contains
                                         g(2, row)*g(1, col)) + d(3)*g(2, row)*g(2, col))/ &
                                         line%weight(merge(mm, mm + 1, row < 3))
                                     r(node(row)) = r(node(row)) + value*y(node(col))
+                                    given(:, is) = given(:, is) - line%b(is)*value*y(node(col))* &
+                                        line%weight(merge(mm, mm + 1, row < 3))*[v(row), &
+                                        v(row)**2/2 + line%mu(merge(mm, mm + 1, row < 3))* &
+                                        line%b(is)]
                                     call jac%add(node(row), node(col), value)
                                 end do
                             end do
@@ -248,6 +273,35 @@ contains
             end do
         end subroutine stream
     end subroutine ion_line_residual
+
+    !> Flow and temperature of the background with which the discrete collisions give neither
+    !> momentum nor energy to the ions, and the largest change of both. The changes shrink by
+    !> the same factor from step to step, whose sum is taken at once after every second step.
+    subroutine own_background(line, ln_n, given, last, change)
+        type(ion_line_t), intent(inout) :: line
+        real(dp), intent(in) :: ln_n(:), given(:, :)
+        real(dp), allocatable, intent(inout) :: last(:)
+        real(dp), intent(out) :: change
+        real(dp) :: collisions(size(ln_n)), d(2*size(ln_n)), factor, heat
+        collisions = exp(ln_n)*line%rate*(line%s(2:) - line%s(:size(ln_n)))
+        heat = 3
+        if (.not. line%dougherty) then
+            ! Friction of two Maxwellians of the same temperature, exchange of heat at half of it
+            collisions = collisions*exp(ln_n)*8/(3*sqrt(acos(-1.0_dp)))/(4*line%t)**1.5_dp
+            heat = 1.5_dp
+        end if
+        d(1::2) = -given(1, :)/collisions
+        d(2::2) = -(given(2, :) - line%u*given(1, :))/collisions/heat
+        change = maxval(abs(d))
+        if (.not. allocated(last)) then
+            last = d
+        else
+            factor = min(max(dot_product(d, last)/dot_product(last, last), 0.0_dp), 0.9_dp)
+            deallocate (last)
+            if (change < 0.1_dp) d = d/(1 - factor)
+        end if
+        line%u = line%u + d(1::2); line%t = max(line%t + d(2::2), line%t/2)
+    end subroutine own_background
 
     !> Value at the face between the cells below and below + 1 from the two cells upstream.
     !> A cell 0 means none, so nothing comes in at an end.
