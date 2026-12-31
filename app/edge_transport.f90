@@ -47,7 +47,7 @@ program edge_transport_main
     ! inside and outside rho = 1, known to the relative error chi_error. The plasma ends
     ! where the density falls below the share vacuum of that at the edge, with the decay
     ! length decay_m beyond. A long mean free path conducts over 0.3 of an open line and over
-    ! free_length_m of a closed one.
+    ! free_length_m of a closed one, or by the collisional law if that is negative.
     ! particles_s > 0 [1/s] solves density and flow as well: the particles enter with the
     ! profile exp(-((rho - particle_rho)/particle_width)^2) and diffuse with d_core_m2_s and
     ! d_edge_m2_s, parallel momentum with viscosity_ratio times that. The density above is
@@ -91,7 +91,8 @@ program edge_transport_main
         density_separatrix_m3 = 0
     ! ion_markers > 0 follows as many ions from the sources of the plasma to the wall through
     ! its density, temperature, flow and potential, with drifts and without, and writes
-    ! <case_id>_ions.csv and _ion_strips.csv.
+    ! <case_id>_ions.csv and _ion_strips.csv. They diffuse with the uniform d_edge_m2_s, so
+    ! not together with flute_limit.
     integer :: atom_markers = 0, ion_markers = 0
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
@@ -115,7 +116,9 @@ program edge_transport_main
     integer :: grid_nodes(2) = [60, 100], planes = 16, substeps = 8, order = 6, knots = 31
     real(dp) :: grid_r_m(2) = -1, grid_z_m(2) = 0, dphi = 2*pi/360, lmax_m = 300, &
         shortest_m = 0, margin_m = 0.1_dp, tolerance = 1e-8_dp
-    character(len=256) :: csv_dir = 'output'
+    ! start_csv, the <case_id>_nodes.csv of a run with the same fields, possibly on a coarser
+    ! grid, replaces the path from a plasma at rest.
+    character(len=256) :: csv_dir = 'output', start_csv = ''
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
@@ -127,7 +130,8 @@ program edge_transport_main
         impurity_radiates, radiator, radiator_share, atom_files, recycling, pump, release_ev, &
         atom_limit, atom_markers, ion_markers, density_separatrix_m3
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
-        lmax_m, shortest_m, margin_m, tolerance, csv_dir
+        lmax_m, shortest_m, margin_m, tolerance, csv_dir, &
+        start_csv
     type(fa_mesh_t) :: m, radial
     type(fa_label_t) :: label
     type(flow_model_t) :: model, model1
@@ -355,9 +359,13 @@ contains
             ! Below 1.7 Te the thermal force would call for huge currents of electrons.
             flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
         end if
-        if (allocated(model%atoms)) call first_atoms()
+        if (start_csv /= '') then
+            call plasma_from(start_csv)
+        else if (allocated(model%atoms)) then
+            call first_atoms()
+        end if
         call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true., &
-            begun=allocated(model%atoms))
+            begun=start_csv /= '' .or. allocated(model%atoms))
         if (st /= HEAT_OK) error stop 'edge_transport: flow'
         if (impurity_charge > 0 .and. impurity_radiates) call radiating_impurity()
         allocate (all(size(flow%y, 1), m%n, 3))
@@ -371,6 +379,40 @@ contains
         if (allocated(model%atoms)) state%wall(2, :) = state%wall(2, :) + qe*flow%wall(3, :)* &
             (ionisation_ev - recycling*release_ev)
     end subroutine solve_flow
+
+    ! First guess from the nodes of an earlier run with the same fields, on any grid: means over
+    ! its nodes nearby with a width of half their spacing.
+    subroutine plasma_from(file)
+        character(len=*), intent(in) :: file
+        character(len=512) :: line
+        real(dp), allocatable :: old(:, :), d2(:), w(:)
+        real(dp) :: v(14)
+        integer :: in, io, a
+        allocate (old(14, 0))
+        open (newunit=in, file=file, status='old', action='read', iostat=io)
+        if (io /= 0) error stop 'edge_transport: start_csv'
+        read (in, '(a)', iostat=io) line
+        do
+            read (in, *, iostat=io) v
+            if (io /= 0) exit
+            old = reshape([old, v], [14, size(old, 2) + 1])
+        end do
+        close (in)
+        if (size(old, 2) == 0 .or. any(old(9:11, :) <= 0) .or. (allocated(model%atoms) .and. &
+            any(old(14, :) <= 0)) .or. (potential .and. all(abs(old(13, :)) <= 0))) &
+            error stop 'edge_transport: start_csv lacks a field of this case'
+        old(9:11, :) = log(old(9:11, :)); old(14, :) = log(max(old(14, :), tiny(1.0_dp)))
+        do a = 1, m%n
+            d2 = (old(1, :) - m%x(1, a))**2 + (old(3, :) - m%x(3, a))**2 + &
+                (m%x(1, a)*(old(2, :) - m%x(2, a)))**2
+            w = exp(-8*pi*(d2 - minval(d2))*old(1, :)/old(4, :))
+            v = matmul(old, w)/sum(w)
+            flow%y(:4, a) = [v(10), v(11), v(9), v(12)*sqrt(qe*(exp(v(10)) + exp(v(11)))/ &
+                mass_kg)/speed]
+            if (potential) flow%y(5, a) = v(13)/volt
+            if (allocated(model%atoms)) flow%y(size(flow%y, 1), a) = v(14)
+        end do
+    end subroutine plasma_from
 
     ! Plasma without atoms and the atoms in it as first guess.
     subroutine first_atoms()
@@ -490,11 +532,12 @@ contains
         if (.not. ok) error stop 'edge_transport: radius'
         print '(a, i9)', ' nodes with plasma', m%n
         model%mass(2) = mass_kg
-        model%limit = flux_limit; model%length = free_length_m; model%gamma = sheath
+        model%limit = flux_limit; model%length = abs(free_length_m); model%gamma = sheath
         model%decay = decay_m
         ! Trace ends next to the wall may have no length.
         model%free = max(free_path_length(label%reach(1, :), label%reach(2, :), label%open, &
             free_length_m), 0.1_dp)
+        if (free_length_m < 0) model%free = 1e9_dp
         call heat_coulomb(model%heat_model_t, coulomb_log)
         allocate (model%ln_n(m%n), model%chi(2, m%n), model%heat(2, m%n))
         do i = 1, m%n
@@ -514,6 +557,7 @@ contains
         model%d = merge(d_core_m2_s, d_edge_m2_s, label%rho < 1)
         if (flute_limit > 1) then
             if (m%stored /= 1) error stop 'edge_transport: flute_limit needs an axisymmetric field'
+            if (ion_markers > 0) error stop 'edge_transport: ion_markers need a uniform diffusivity'
             wider = flute_factor(m, label%rho < 1, flute_limit)
             model%d = wider*model%d
             model%chi = spread(wider, 1, 2)*model%chi
@@ -831,6 +875,9 @@ contains
         close (out)
         call row('atoms_fluid', found(1), 0.0_dp)
         call row('atoms_particles', found(2), 0.0_dp)
+        ! Energy at the wall less that of the atoms released there, as power_W_atoms_to_wall.
+        call row('power_W_atoms_to_wall_particles', sum(res%tri(TRI_ENERGY, :)) - &
+            qe*release_ev*(source%rate + atom%recycling*sum(res%tri(TRI_COUNT, :))), 0.0_dp)
         call row('share_ionised_inside_fluid', inside(1)/source%rate, 0.0_dp)
         call row('share_ionised_inside_particles', inside(2)/source%rate, 0.0_dp)
         call row('share_ionised_particles', res%ends(1, MC_IONISED)/res%launched, 0.0_dp)

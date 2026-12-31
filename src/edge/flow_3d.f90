@@ -785,10 +785,7 @@ contains
         if (model%drift > 0) goal = 2
         path = merge(0.0_dp, goal, electric)
         if (present(begun)) then
-            if (begun) then
-                path = goal
-                step = 1e-6_dp
-            end if
+            if (begun) path = goal
         end if
         call follow(path)
         do it = 1, limit

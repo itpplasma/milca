@@ -3323,6 +3323,11 @@ add_test(NAME edge_transport_sn_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_ed
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_transport_sn_app PROPERTIES PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4")
+add_test(NAME edge_transport_restart_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_restart.sh
+    $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_transport_restart_app PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(edge_divertor app/edge_divertor.f90)
 target_link_libraries(edge_divertor PRIVATE milca_continuum milca_quantum milca_io)
 add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
