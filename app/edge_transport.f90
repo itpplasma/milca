@@ -392,14 +392,13 @@ contains
             flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
         end if
         if (start_csv /= '') then
-            first = flow%y
-            call plasma_from(start_csv, begun)
-            same = begun .or. .not. potential
-            if (potential .and. .not. begun) flow%y(:5, :) = first(:5, :)
+            call plasma_from(start_csv, same)
+            same = same .or. .not. potential
+            begun = .true.
         else if (allocated(model%atoms)) then
             flow%y(size(flow%y, 1), :) = flow%y(3, :) - 5
         end if
-        if (allocated(model%atoms) .and. (start_csv == '' .or. (potential .and. .not. begun))) then
+        if (allocated(model%atoms) .and. start_csv == '') then
             call first_atoms()
             begun = .true.
         end if
@@ -515,11 +514,11 @@ contains
 
     ! First guess from the nodes of an earlier run with the same fields, on any grid: means over
     ! its nodes nearby with a width of half their spacing. Between two grids the fields get
-    ! errors that drive large currents, so a run with a potential begins with them only on the
-    ! same nodes and else takes no more than the atoms.
-    subroutine plasma_from(file, begun)
+    ! errors that drive large currents. The potential takes them up in the first steps, which
+    ! are too short for the plasma to move.
+    subroutine plasma_from(file, same)
         character(len=*), intent(in) :: file
-        logical, intent(out) :: begun
+        logical, intent(out) :: same
         character(len=512) :: line
         real(dp), allocatable :: old(:, :), d2(:), w(:)
         real(dp) :: v(14)
@@ -538,11 +537,11 @@ contains
             any(old(14, :) <= 0)) .or. (potential .and. all(abs(old(13, :)) <= 0))) &
             error stop 'edge_transport: start_csv lacks a field of this case'
         old(9:11, :) = log(old(9:11, :)); old(14, :) = log(max(old(14, :), tiny(1.0_dp)))
-        begun = .true.
+        same = .true.
         do a = 1, m%n
             d2 = (old(1, :) - m%x(1, a))**2 + (old(3, :) - m%x(3, a))**2 + &
                 (m%x(1, a)*(old(2, :) - m%x(2, a)))**2
-            begun = begun .and. minval(d2) < 1e-12_dp
+            same = same .and. minval(d2) < 1e-12_dp
             w = exp(-8*pi*(d2 - minval(d2))*old(1, :)/old(4, :))
             v = matmul(old, w)/sum(w)
             flow%y(:4, a) = [v(10), v(11), v(9), v(12)*sqrt(qe*(exp(v(10)) + exp(v(11)))/ &
