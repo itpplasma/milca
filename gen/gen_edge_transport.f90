@@ -17,6 +17,8 @@ program gen_edge_transport
     !   its power.
     ! - leg_current, cross_current: current along and across the field and its power.
     ! - carried_face: what the drift carries between two cells.
+    ! - drift_moments, drift_fade, ion_drift_fade: what the magnetic drifts of moving ions
+    !   carry and the share of the upstream value in it, for electrons and ions.
     ! - atom_node: diffusivity of atoms, their ionisation and radiation.
     ! - atom_cross, atom_leg, atom_side: what atoms carry in the plane, along the field and
     !   to the wall.
@@ -184,6 +186,17 @@ program gen_edge_transport
         [character(3) :: 's'], [character(3) :: 'f', 'p'], &
         [gas, gas*(ua + ub - up*(ub - ua))/2])
 
+    ! Means of (v_perp^2/2 + v^2) m/2 times 1, v and the energy over a Maxwellian moving along
+    ! the field with u. The factor k0 u^2 is the energy of the flow in eV.
+    te = exp(ii); x = sym('k0')*sym('u')**2; n = exp(li)
+    call emit_all('drift_moments', [character(3) :: 'li', 'ii', 'u'], [character(3) :: 'k0'], &
+        [character(3) :: 'n', 'p', 'e'], [n*(te + x), n*sym('u')*(2*te + x), &
+        n*(rat(5_8, 2_8)*te**2 + rat(9_8, 2_8)*te*x + x**2)])
+    ya = sym('ga'); yb = sym('gb')
+    up = (yb - ya)/(ya + yb)
+    call emit_all('drift_fade', [character(3) :: 'ga', 'gb'], [character(3) ::], &
+        [character(3) :: 's'], [up**2/sqrt(up**2 + rat(1_8, 100_8))])
+
     ! Atoms of the density exp(ln) in a plasma of the density exp(li), with the logarithms of
     ! the rate coefficients of charge exchange kc, ionisation ki and recombination kr and of
     ! the powers of lines pl and recombination pr: logarithm of the diffusivity T/(m nu),
@@ -256,6 +269,20 @@ program gen_edge_transport
         'pump', 'rel', 'lim', 'm', 'qe'], [character(3) :: 'n', 'm', 'i'], &
         [sym('pump')*n, m*n*ui, 2*qe*exp(ii)*n - (1 - sym('pump'))*n*(qe*sym('rel') + &
         m*ui**2/2)])
+
+    ! drift_fade for the ions, whose cells also differ by energy and flow. All means of the ions
+    ! turn to the upstream value together, so that what arrives is hot by its relative motion.
+    ua = sym('ua'); ub = sym('ub')
+    te = exp(sym('ia')); ti = exp(sym('ib')); na = exp(sym('la')); nb = exp(sym('lb'))
+    ya = sym('k0')*ua**2; yb = sym('k0')*ub**2
+    aa = na*(te + ya); ab = nb*(ti + yb)
+    fa = na*(rat(5_8, 2_8)*te**2 + rat(9_8, 2_8)*te*ya + ya**2)
+    fb = nb*(rat(5_8, 2_8)*ti**2 + rat(9_8, 2_8)*ti*yb + yb**2)
+    x = sym('k0')*(ua - ub)**2
+    up = 1 - (1 - ((aa - ab)/(aa + ab))**2)*(1 - ((fa - fb)/(fa + fb))**2)*(te + ti)/ &
+        (te + ti + x)
+    call emit_all('ion_drift_fade', [character(3) :: 'la', 'ia', 'ua', 'lb', 'ib', 'ub'], &
+        [character(3) :: 'k0'], [character(3) :: 's'], [up/sqrt(up + rat(1_8, 100_8))])
 
     call w%line('end module milca_edge_transport_leaves')
     call w%close()

@@ -9,16 +9,18 @@ module milca_flow_3d
     use fortsparse, only: csc_t, csc_from_triplet, csc_transpose, fortsparse_status_t
     use milca_species, only: qe => elementary_charge_si
     use milca_atoms_3d, only: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, &
-        exchange_matrix, radiation_terms, ionisation_ev
+        exchange_matrix, radiation_terms, ionisation_ev, ln_rate
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, ion_electron_exchange, &
-        leg_flow, cross_flow, target_flow, carried_face, leg_current, cross_current
+        leg_flow, cross_flow, target_flow, carried_face, leg_current, cross_current, &
+        drift_moments, drift_fade, ion_drift_fade
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     use milca_heat_3d, only: heat_model_t, HEAT_OK, HEAT_BAD_INPUT, HEAT_NO_CONVERGENCE, &
         HEAT_FACTOR
     implicit none
     private
-    public :: flow_model_t, flow_state_t, flow_solve, flow_residual, flow_response, target_state
+    public :: flow_model_t, flow_state_t, flow_solve, flow_residual, flow_response, target_state, &
+        density_gauge
 
     real(dp), parameter, public :: speed = 1e5_dp    !< unit of the flow [m/s]
     real(dp), parameter, public :: volt = 100        !< unit of the potential [V]
@@ -31,6 +33,15 @@ module milca_flow_3d
         real(dp), allocatable :: d(:), eta(:)
         !> Particles [1/s] and momentum along the field [N] given to each node.
         real(dp), allocatable :: source(:), push(:)
+        !> Atoms at each node besides those of the last unknown, a negative number if there are
+        !> less. The electrons ionise them and make them shine. extra(1:2) is the heat of the
+        !> ions [W], with the energy that new ions gain from the flow, and the momentum along the
+        !> field [N] that come with them. They were found in the plasma held: ln n, ln Ti, the last
+        !> unknown and the flow. More atoms are ionised with this n, since atoms that do not
+        !> deplete would let n grow without bound. Less atoms are a share of those of the last
+        !> unknown. extra(3:4) is the heat [W] that the ions lose in proportion to Ti, not less
+        !> than -extra(1), so that no node gives more than it has, and their friction [kg/s].
+        real(dp), allocatable :: more_atoms(:), extra(:, :), held(:, :)
         !> Diffusivity of the current e^2 n/Te ds across the field [m^2/s], per node. With it
         !> the potential follows from the balance of currents, without it no current flows.
         real(dp), allocatable :: ds(:)
@@ -64,6 +75,26 @@ module milca_flow_3d
     end type
 
 contains
+
+    !> Weights of the nodes for flow_model_t%gauge, whose sum over ln n is ln n at the radius
+    !> rho = 1: on all of the surface, or next to place = [R, Z] in every plane if R > 0.
+    function density_gauge(m, rho, place) result(w)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp), intent(in) :: rho(:), place(2)
+        real(dp) :: w(m%n), first, second
+        real(dp), parameter :: around = 0.03_dp, along = 0.05_dp    ! radius and metres
+        if (.not. place(1) > 0) then
+            w = m%vol*exp(-((rho - 1)/0.02_dp)**2)
+            w = w/sum(w)
+            return
+        end if
+        w = m%vol*exp(-((rho - 1)/around)**2 - ((m%x(1, :) - place(1))**2 + &
+            (m%x(3, :) - place(2))**2)/along**2)
+        w = w/sum(w)
+        ! Exact for ln n linear in rho.
+        first = sum(w*(rho - 1)); second = sum(w*(rho - 1)**2)
+        w = w*(second - first*(rho - 1))/(second - first**2)
+    end function density_gauge
 
     !> Plasma y = (ln Te, ln Ti, ln n, v towards the wall in m/s, potential in V) of a node in
     !> front of the wall: ln T at the wall, heat of electrons and ions, particles, energy of
@@ -362,8 +393,8 @@ contains
         end do
         q = 0
         if (present(jac)) then
-            allocate (row((432 + 60*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 68*n + &
-                merge(900*size(m%face, 2), 0, nf > 4)))
+            allocate (row((432 + 60*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 76*n + &
+                merge(1300*size(m%face, 2), 0, nf > 4)))
             allocate (col(size(row)), v(size(row)))
         end if
         call links()
@@ -377,10 +408,12 @@ contains
             end if
             lost_atoms(5) = sum(power)
         end if
-        if (present(losses)) losses = lost_atoms
         do a = 1, n
             r(:4, a) = r(:4, a) - unit(:4)*[model%heat(1, a), model%heat(2, a), model%source(a), &
                 model%push(a)]
+            if (allocated(model%extra)) then
+                call more(a)
+            end if
             if (model%tau0 > 0) then
                 call ion_electron_exchange(y(3, a), y(1, a), y(2, a), qe, model%mass(1), &
                     model%mass(2), model%tau0, h(1), h(2), h(3), h(4))
@@ -411,6 +444,7 @@ contains
             call put(2, a, s, a, 1.5_dp*qe*kin*exp(y(2, a)))
             call put(4, a, 4, a, kin*model%mass(2)*speed*unit(4))
         end do
+        if (present(losses)) losses = lost_atoms
         ok = all(ieee_is_finite(r))
         if (.not. present(jac)) return
         do l = 1, m%nlegs
@@ -451,6 +485,42 @@ contains
             q = q + 1
             row(q) = (e1 - 1)*n + a1; col(q) = (e2 - 1)*n + a2; v(q) = value
         end subroutine put
+
+        !> Ions made of more_atoms, what the electrons spend on them, and extra.
+        subroutine more(a)
+            integer, intent(in) :: a
+            real(dp) :: f(2), df(2, 2), made, light, heat, density, u, &
+                hot, force
+            logical :: less
+            call ln_rate(model%atoms%ionisation, y(1, a), y(3, a), f(1), df(:, 1))
+            call ln_rate(model%atoms%line, y(1, a), y(3, a), f(2), df(:, 2))
+            density = model%held(1, a)
+            less = model%more_atoms(a) < 0
+            if (less) then
+                density = y(3, a) + y(nf + 1, a) - model%held(3, a); df(2, :) = df(2, :) + 1
+            end if
+            made = model%more_atoms(a)*exp(f(1) + density)
+            light = model%more_atoms(a)*exp(f(2) + density)
+            hot = model%extra(3, a)*exp(y(2, a) - model%held(2, a))
+            heat = model%extra(1, a) + model%extra(3, a) - hot
+            ! The energy given to the plasma is its heat and that of its flow.
+            u = speed*y(4, a)
+            force = model%extra(2, a) - model%extra(4, a)*(u - speed*model%held(4, a))
+            lost_atoms([1, 2, 4]) = lost_atoms([1, 2, 4]) + [light, made, &
+                model%mass(2)*u**2/2*made - u*force - heat]
+            r(3, a) = r(3, a) - unit(3)*made
+            r(4, a) = r(4, a) - unit(4)*force
+            r(1, a) = r(1, a) + qe*ionisation_ev*made + light
+            r(2, a) = r(2, a) - heat
+            call put(3, a, 1, a, -unit(3)*made*df(1, 1))
+            call put(3, a, 3, a, -unit(3)*made*df(2, 1))
+            call put(1, a, 1, a, qe*ionisation_ev*made*df(1, 1) + light*df(1, 2))
+            call put(1, a, 3, a, qe*ionisation_ev*made*df(2, 1) + light*df(2, 2))
+            call put(2, a, 2, a, hot)
+            call put(4, a, 4, a, unit(4)*model%extra(4, a)*speed)
+            if (less) call put(3, a, nf + 1, a, -unit(3)*made)
+            if (less) call put(1, a, nf + 1, a, qe*ionisation_ev*made + light)
+        end subroutine more
 
         !> Diffusion across the field with the density gradient, viscosity and conduction.
         subroutine links()
@@ -583,27 +653,31 @@ contains
         !> b x grad(p)/(e B), which here is the adjoint of the work, so that the work of both
         !> species is the power that their current takes from the field.
         subroutine drifts()
-            real(dp) :: p(5, n), dp1(5, 3, n), t1(5, 2), f1(5), work(2), content(4), z1(2), &
-                flux, jump, weight, u1
+            real(dp) :: p(5, n), dp1(5, 4, n), t1(5, 2), f1(5), work(2), content(4), z1(2), &
+                flux, jump, weight, u1, bend, still(3), two(2)
             real(dp) :: out1(nf, n)
-            integer :: l1, k1, e1, s1, i1, id(6), at(3)
+            integer :: l1, k1, e1, s1, i1, id(6), from
             if (.not. model%drift > 0) return
             out1 = 0
             !> E x B carries enthalpy, particles and momentum. p is what the magnetic drifts
-            !> exchange.
+            !> exchange, for the ions the means of a moving Maxwellian: fast ions drift more, so
+            !> that a slow flow takes twice the mean momentum with it.
             content = [2.5_dp*qe, 2.5_dp*qe, unit(3), model%mass(2)*speed*unit(4)]
-            at = [1, 2, 3]
             dp1 = 0
             do i1 = 1, n
                 associate (te => exp(y(1, i1)), ti => exp(y(2, i1)), ni => exp(y(3, i1)))
-                    p(:, i1) = [-2.5_dp*qe*ni*te**2, 2.5_dp*qe*ni*ti**2, ni*ti*unit(3), 0.0_dp, &
-                        qe*ni*(te + ti)*unit(5)]
-                    dp1(1, :, i1) = [2*p(1, i1), 0.0_dp, p(1, i1)]
-                    dp1(2, :, i1) = [0.0_dp, 2*p(2, i1), p(2, i1)]
-                    dp1(3, :, i1) = [0.0_dp, p(3, i1), p(3, i1)]
-                    dp1(5, :, i1) = [qe*ni*te*unit(5), qe*ni*ti*unit(5), p(5, i1)]
+                    p([1, 5], i1) = [-2.5_dp*qe*ni*te**2, qe*ni*(te + ti)*unit(5)]
+                    dp1(1, :3, i1) = [2*p(1, i1), 0.0_dp, p(1, i1)]
+                    dp1(5, :3, i1) = [qe*ni*te*unit(5), qe*ni*ti*unit(5), p(5, i1)]
                 end associate
+                call drift_moments(y(3, i1), y(2, i1), y(4, i1), model%mass(2)*speed**2/(2*qe), &
+                    p(3, i1), dp1(3, 3, i1), dp1(3, 2, i1), dp1(3, 4, i1), &
+                    p(4, i1), dp1(4, 3, i1), dp1(4, 2, i1), dp1(4, 4, i1), &
+                    p(2, i1), dp1(2, 3, i1), dp1(2, 2, i1), dp1(2, 4, i1))
             end do
+            still = [qe, unit(3), content(4)]
+            p(2:4, :) = p(2:4, :)*spread(still, 2, n)
+            dp1(2:4, :, :) = dp1(2:4, :, :)*spread(spread(still, 2, 4), 3, n)
             do l1 = 1, size(m%face, 2)
                 id = m%face(:, l1)
                 weight = model%drift
@@ -641,22 +715,62 @@ contains
                         call place(4, id(2), 4, id(i1), -flux*f1(3 + i1))
                     end do
                 end do
+                ! Energy of the flow through the face. The upstream cell gets no heat, the other
+                ! one that of the difference of the velocities, never a loss.
+                two = y(4, id(:2))
+                u1 = model%mass(2)*speed**2
+                from = merge(1, 2, flux > 0)
+                f1 = u1*two(from)*(t1(:, 2) - two(from)/2*t1(:, 1))
+                f1(3 + from) = f1(3 + from) + u1*(t1(1, 2) - two(from)*t1(1, 1))
+                do i1 = 1, 2
+                    jump = 3 - 2*i1
+                    out1(2, id(i1)) = out1(2, id(i1)) + jump*flux*f1(1)
+                    do k1 = 1, 6
+                        if (.not. abs(m%turn(k1, l1)) > 0) cycle
+                        call put(2, id(i1), 5, id(k1), jump*weight*volt*m%turn(k1, l1)*f1(1))
+                    end do
+                    do s1 = 1, 2
+                        call put(2, id(i1), 3, id(s1), jump*flux*f1(1 + s1))
+                        call put(2, id(i1), 4, id(s1), jump*flux*f1(3 + s1))
+                    end do
+                end do
+                ! v_E moves the ions along the curvature k = grad(ln B) of the field, which changes
+                ! the velocity by u v_E.k and keeps the angular momentum about the axis. The current
+                ! m n u^2 k x b/B takes the energy from the field.
+                bend = content(4)*log(norm2(m%b(:, id(2)))/norm2(m%b(:, id(1))))/2
+                do i1 = 1, 2
+                    u1 = bend*exp(y(3, id(i1)))
+                    out1(4, id(i1)) = out1(4, id(i1)) - flux*u1*two(i1)
+                    out1(2, id(i1)) = out1(2, id(i1)) - flux*u1*two(i1)**2
+                    call place(4, id(i1), 3, id(i1), -flux*u1*two(i1))
+                    call place(4, id(i1), 4, id(i1), -flux*u1)
+                    call put(2, id(i1), 3, id(i1), -flux*u1*two(i1)**2)
+                    call put(2, id(i1), 4, id(i1), -2*flux*u1*two(i1))
+                    do k1 = 1, 6
+                        if (.not. abs(m%turn(k1, l1)) > 0) cycle
+                        jump = weight*volt*m%turn(k1, l1)*u1*two(i1)
+                        call place(4, id(i1), 5, id(k1), -jump)
+                        call put(2, id(i1), 5, id(k1), -jump*two(i1))
+                        out1(5, id(k1)) = out1(5, id(k1)) + jump*two(i1)
+                        call put(5, id(k1), 3, id(i1), jump*two(i1))
+                        call put(5, id(k1), 4, id(i1), 2*jump)
+                    end do
+                end do
                 do e1 = 1, 5
-                    if (e1 == 4) cycle
                     jump = weight*(p(e1, id(2)) - p(e1, id(1)))
                     do k1 = 1, 6
                         if (.not. abs(m%turn(k1, l1)) > 0) cycle
                         out1(e1, id(k1)) = out1(e1, id(k1)) + m%turn(k1, l1)*jump
-                        do s1 = 1, 3
-                            call place(e1, id(k1), at(s1), id(2), weight*m%turn(k1, l1)* &
+                        do s1 = 1, 4
+                            call place(e1, id(k1), s1, id(2), weight*m%turn(k1, l1)* &
                                 dp1(e1, s1, id(2)))
-                            call place(e1, id(k1), at(s1), id(1), -weight*m%turn(k1, l1)* &
+                            call place(e1, id(k1), s1, id(1), -weight*m%turn(k1, l1)* &
                                 dp1(e1, s1, id(1)))
                         end do
                     end do
                 end do
             end do
-            call upwind(out1)
+            call upwind(p, dp1, out1)
             ! The drifts change the kinetic energy of the ions as well. What the flow gains or
             ! loses there is heat of the ions.
             do i1 = 1, n
@@ -671,15 +785,17 @@ contains
 
         !> The magnetic drifts take from node a what the pressures around it say, C(a, j) p_j,
         !> also when a is empty. Exchange with max(C(a, j), C(j, a), 0) (p_a - p_j) makes the
-        !> outflow scale with p_a. It fades out where neighbours differ little.
-        subroutine upwind(out1)
+        !> outflow scale with p_a. It fades out where neighbours differ little, for all means of
+        !> the ions together.
+        subroutine upwind(p, dp1, out1)
+            real(dp), intent(in) :: p(:, :), dp1(:, :, :)
             real(dp), intent(inout) :: out1(:, :)
             type(csc_t) :: from, onto
             type(fortsparse_status_t) :: st1
             integer, allocatable :: row1(:), col1(:)
             real(dp), allocatable :: v1(:)
-            real(dp) :: z2(2), up(5, 2), rest(5), size2, rate2, sign2
-            integer :: l2, k2, a2, b2, e2, s2, i2, top2
+            real(dp) :: fade, dfade(4, 2), size2, rate2, sign2, gap, change
+            integer :: l2, k2, a2, b2, e2, s2, i2, top2, ends(2)
             allocate (row1(24*size(m%face, 2)), col1(24*size(m%face, 2)))
             allocate (v1(24*size(m%face, 2)), source=0.0_dp)
             top2 = 0
@@ -704,27 +820,32 @@ contains
                     size2 = model%drift
                     if (allocated(model%drifting)) size2 = size2*(model%drifting(a2) + &
                         model%drifting(b2))/2
-                    do e2 = 1, 3
+                    ends = [a2, b2]
+                    do e2 = 1, 4
                         sign2 = merge(-1.0_dp, 1.0_dp, e2 == 1)
-                        rate2 = size2*max(sign2*from%val(l2), sign2*onto%val(l2), 0.0_dp)
-                        if (.not. rate2 > 0) cycle
-                        rate2 = rate2*merge(unit(3), 2.5_dp*qe, e2 == 3)
-                        z2 = y(3, [a2, b2]) + merge(1, 2, e2 == 3)*y(min(e2, 2), [a2, b2])
+                        rate2 = sign2*size2*max(sign2*from%val(l2), sign2*onto%val(l2), 0.0_dp)
+                        if (.not. abs(rate2) > 0) cycle
+                        if (e2 == 1) then
+                            call drift_fade(p(1, a2), p(1, b2), fade, change, gap)
+                            dfade(:, 1) = change*dp1(1, :, a2)
+                            dfade(:, 2) = gap*dp1(1, :, b2)
+                        else if (e2 == 2) then
+                            dfade = 0
+                            call ion_drift_fade(y(3, a2), y(2, a2), y(4, a2), y(3, b2), y(2, b2), &
+                                y(4, b2), model%mass(2)*speed**2/(2*qe), fade, dfade(3, 1), &
+                                dfade(2, 1), dfade(4, 1), dfade(3, 2), dfade(2, 2), dfade(4, 2))
+                        end if
+                        gap = p(e2, a2) - p(e2, b2)
+                        out1(e2, a2) = out1(e2, a2) + rate2*fade*gap
+                        out1(e2, b2) = out1(e2, b2) - rate2*fade*gap
                         do i2 = 1, 2
-                            call carried_face(z2(1), z2(2), 0.0_dp, 0.0_dp, 3.0_dp - 2*i2, &
-                                up(1, i2), up(2, i2), up(3, i2), up(4, i2), up(5, i2), rest(1), &
-                                rest(2), rest(3), rest(4), rest(5))
-                        end do
-                        up(:, 1) = rate2*(up(:, 1) - up(:, 2))
-                        out1(e2, a2) = out1(e2, a2) + up(1, 1)
-                        out1(e2, b2) = out1(e2, b2) - up(1, 1)
-                        do i2 = 1, 2
-                            s2 = merge(a2, b2, i2 == 1)
-                            call place(e2, a2, 3, s2, up(1 + i2, 1))
-                            call place(e2, b2, 3, s2, -up(1 + i2, 1))
-                            k2 = merge(1, 2, e2 == 3)
-                            call place(e2, a2, min(e2, 2), s2, k2*up(1 + i2, 1))
-                            call place(e2, b2, min(e2, 2), s2, -k2*up(1 + i2, 1))
+                            do s2 = 1, 4
+                                change = rate2*(gap*dfade(s2, i2) + &
+                                    (3 - 2*i2)*fade*dp1(e2, s2, ends(i2)))
+                                if (.not. abs(change) > 0) cycle
+                                call place(e2, a2, s2, ends(i2), change)
+                                call place(e2, b2, s2, ends(i2), -change)
+                            end do
                         end do
                     end do
                 end do
@@ -745,7 +866,8 @@ contains
     !> and drifts, such as the one before the atoms were added, is given with begun = .true. The
     !> path then starts at its goal with a short step instead of without conductivity and drifts,
     !> which such a plasma leaves far behind.
-    subroutine flow_solve(m, model, state, status, tolerance, max_iterations, verbose, begun)
+    subroutine flow_solve(m, model, state, status, tolerance, max_iterations, verbose, begun, &
+            first_step)
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         type(flow_state_t), intent(inout) :: state
@@ -753,11 +875,13 @@ contains
         real(dp), intent(in), optional :: tolerance
         integer, intent(in), optional :: max_iterations
         logical, intent(in), optional :: verbose, begun
+        !> Time [s] of the first step, longer for a guess close to the solution.
+        real(dp), intent(in), optional :: first_step
         type(flow_model_t) :: now
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
         real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), tol, step
-        real(dp) :: largest, path, goal, rise, last, losses(5), more
+        real(dp) :: largest, path, goal, rise, last, losses(5), more, least
         real(dp), allocatable :: settled(:, :)
         integer :: it, limit, halving, stuck, na
         logical :: ok, electric
@@ -776,6 +900,7 @@ contains
         solver%group = fields_together(m, model)
         ! The potential has no inertia and settles before the plasma moves.
         step = merge(1e-14_dp, 1e-5_dp, electric)
+        if (present(first_step)) step = first_step
         ! The full conductivity drives large currents between plates of the first guess, whose
         ! heat runs away. It is raised once the plasma has settled, and the drifts after it.
         now = model
@@ -865,7 +990,12 @@ contains
             if (state%change < tol .and. step > 1e3_dp) exit
             ! The potential follows the plasma at once, so its change bounds the step less.
             if (electric) largest = max(largest, state%change/10)
-            stuck = merge(stuck + 1, 0, step > 1e-2_dp .and. largest > 0.1_dp)
+            if (step <= 1e-2_dp .or. largest < 0.8_dp*least) then
+                stuck = 0
+                least = merge(huge(1.0_dp), largest, step <= 1e-2_dp)
+            else
+                stuck = stuck + 1
+            end if
             if (stuck > 8) then
                 ! Newton without the time derivative cycles between states. The plasma takes
                 ! up its own time again.
@@ -891,7 +1021,7 @@ contains
         subroutine follow(to)
             real(dp), intent(in) :: to
             path = to
-            stuck = 0
+            stuck = 0; least = huge(1.0_dp)
             now%link = 1e-3_dp**(1 - min(path, 1.0_dp))
             now%drift = model%drift*max(path - 1, 0.0_dp)
         end subroutine follow

@@ -16,7 +16,7 @@ program test_plasma_mc
         mesh_segment_hit, mesh_inside
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
         mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
-        MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t
+        TRI_ENERGY, MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t
     use milca_edge_test_collisions, only: coulomb_encounter, landau_rates
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
     use milca_impurity_transport, only: impurity_surface_t, impurity_surface, impurity_pair, &
@@ -41,6 +41,7 @@ program test_plasma_mc
     case ('core'); call core()
     case ('parallel'); call parallel()
     case ('sphere'); call sphere()
+    case ('bounce'); call bounce()
     case ('states'); call states()
     case ('penetration'); call penetration()
     case ('banana'); call mono(0.02_dp, 5000)
@@ -757,6 +758,58 @@ contains
             call require(abs(left - exact) < 3.5_dp*sqrt(exact*(1 - exact)/markers), 'sphere')
         end do
     end subroutine sphere
+
+    !> Atoms from the centre of a sphere that reflects the share 0.2 + 0.6 cos^2
+    !> of them with half of their energy. The first impact is normal, 0.8.
+    !> Atoms that leave a sphere with a cosine distribution meet it again with
+    !> one, 0.2 + 0.6/2, so 1 + 0.8/(1 - 0.5) impacts bring the energy
+    !> 1 + 0.4/(1 - 0.25) of the first one.
+    subroutine bounce()
+        use milca_edge_atomic_data, only: atomic_table, atomic_provenance_t, &
+            ATOMIC_REFLECTION_N, ATOMIC_REFLECTION_E, ATOMIC_OK
+        use milca_edge_impurity_surface, only: WALL_DATA_SET
+        integer, parameter :: n = 64, markers = 40000
+        real(dp), parameter :: exact(2) = [2.6_dp, 1 + 0.4_dp/0.75_dp]
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_point_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        type(atomic_provenance_t) :: p
+        real(dp) :: arc(2, 0:n), angle(31), share(4, 31), found(2)
+        integer :: k, st(2)
+        do k = 0, n
+            arc(:, k) = 2*[sin(pi*k/n), -cos(pi*k/n)]
+        end do
+        call mesh_add_revolution(mesh, 1, arc, 0.0_dp, 2*pi, 180)
+        call mesh_finalize(mesh, 32)
+        field%psi0 = 1e-9_dp
+        space%field => field
+        space%mesh => mesh
+        ! the field ends on the axis
+        source%x = reshape([1e-3_dp, 0.0_dp, 0.0_dp], [3, 1]); source%cdf = [1.0_dp]
+        source%energy = 100*qe; source%rate = 1
+        angle = [(min(3.0_dp*k, 89.5_dp), k=0, 30)]
+        share = spread(0.2_dp + 0.6_dp*cos(angle*pi/180)**2, 1, 4)
+        allocate (particle%wall(1))
+        p%second_unit = 'deg'
+        associate (wall => particle%wall(1))
+            wall%reflection = WALL_DATA_SET
+            call atomic_table(wall%r_n_data, ATOMIC_REFLECTION_N, [1.0_dp, 1e1_dp, 1e2_dp, 1e3_dp], angle, &
+                share, p, st(1))
+            call atomic_table(wall%r_e_data, ATOMIC_REFLECTION_E, [1.0_dp, 1e1_dp, 1e2_dp, 1e3_dp], angle, &
+                share/2, p, st(2))
+        end associate
+        call require(all(st == ATOMIC_OK), 'tables')
+        particle%mass = deuteron
+        control%markers = markers; control%dt_factor = 1; control%step_length = 5
+        call mc_run(space, plasma, particle, source, control, res)
+        found = [sum(res%tri(TRI_COUNT, :)), sum(res%tri(TRI_ENERGY, :))/source%energy]
+        print '(a,4f8.4)', 'impacts and energy, exact', found, exact
+        ! the numbers spread by 1.5 and 0.4 per atom
+        call require(all(abs(found - exact) < 4*[1.5_dp, 0.4_dp]/sqrt(real(markers, dp))), &
+            'reflection')
+    end subroutine bounce
 
     !> Radial diffusion of ions of one energy that scatter in pitch alone, on
     !> infinitely heavy ions with nu_D q R/v = collisionality, against the

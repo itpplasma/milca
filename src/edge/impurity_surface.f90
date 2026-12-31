@@ -50,12 +50,15 @@ module milca_edge_impurity_surface
 contains
 
     !> R_N, R_E and Y at impact energy e (eV); status /= 0 when a dataset
-    !> rejects the query.
-    subroutine wall_response(w, e, r_n, r_e, y, status)
+    !> rejects the query. angle [deg] to the normal is for tables of the
+    !> reflection over energy and angle, which hold their values at their
+    !> ends.
+    subroutine wall_response(w, e, r_n, r_e, y, status, angle)
         type(imp_wall_t), intent(in) :: w
         real(dp), intent(in) :: e
         real(dp), intent(out) :: r_n, r_e, y
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: angle
         real(dp) :: d1, d2
         integer :: st
         status = 0
@@ -64,10 +67,8 @@ contains
         case (WALL_DATA_CONSTANT)
             r_n = w%r_n; r_e = w%r_e
         case (WALL_DATA_SET)
-            call atomic_eval(w%r_n_data, e, 0.0_dp, r_n, d1, d2, st)
-            if (st /= ATOMIC_OK) status = st
-            call atomic_eval(w%r_e_data, e, 0.0_dp, r_e, d1, d2, st)
-            if (st /= ATOMIC_OK) status = st
+            call table(w%r_n_data, r_n)
+            call table(w%r_e_data, r_e)
         end select
         select case (w%yield)
         case (WALL_DATA_CONSTANT)
@@ -76,6 +77,21 @@ contains
             call atomic_eval(w%y_data, e, 0.0_dp, y, d1, d2, st)
             if (st /= ATOMIC_OK) status = st
         end select
+    contains
+        subroutine table(data, r)
+            type(atomic_data_t), intent(in) :: data
+            real(dp), intent(out) :: r
+            real(dp) :: x(2)
+            x = [e, 0.0_dp]
+            if (data%second_dependent .and. present(angle)) then
+                associate (p => data%provenance)
+                    x = [min(max(e, p%x_range(1)), p%x_range(2)), &
+                        min(max(angle, p%second_range(1)), p%second_range(2))]
+                end associate
+            end if
+            call atomic_eval(data, x(1), x(2), r, d1, d2, st)
+            if (st /= ATOMIC_OK) status = st
+        end subroutine table
     end subroutine
 
     !> E_max of atoms sputtered by a projectile of mass m1 (amu) and energy

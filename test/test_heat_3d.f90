@@ -758,27 +758,25 @@ contains
         phi = volt*(phi + y(5, :))
     end subroutine current_balance
 
-    ! Drifts of the ions in a given potential against div(n b x grad(phi)/B) with
-    ! b = F/(R B) e_phi, and
-    ! the work on the pressure against the power that the current of both species takes.
+    ! Drifts of the ions in a given plasma that moves near the speed of sound against the
+    ! divergences of E x B, v = b x grad(phi)/B, and of the magnetic drifts, 2 dG/dZ/(e F) with
+    ! the means G of a Maxwellian, for b = F/(R B) e_phi. The work on the pressure against the
+    ! power that the current of both species takes.
     subroutine drift()
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(2), top, x, z, exact, n, nx, nz, px, pz, balance, limit
+        real(dp) :: error(3, 2), top(3), exact(3), balance, limit, unit(3)
         integer :: c, i
         logical :: ok
-        field%r0 = 1.65_dp; field%f = -4; field%q0 = 1.5_dp; field%q2 = 0
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
         do c = 1, 2
             call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
             call uniform_model(m, model)
             allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
             do i = 1, m%n
-                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
-                y(:, i) = [log(100.0_dp + 20*x), log(150.0_dp - 30*z), &
-                    log(1e19_dp*(2 + sin(x + 2*z))), 0.3_dp*cos(x - z), &
-                    sin(2*x - z)]
+                y(:, i) = moving(m%x(1, i), m%x(3, i))
             end do
             call flow_residual(m, model, y, r0, ok)
             model%drift = 1
@@ -790,26 +788,68 @@ contains
                 model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*r1(3, :)))/ &
                 sum(abs(y(5, :)*r1(5, :)))
             limit = 1e-13_dp*sum(abs(y(5, :)*r0(5, :)))/sum(abs(y(5, :)*r1(5, :)))
-            error(c) = 0; top = 0
+            error(:, c) = 0; top = 0; unit = [100*qe, model%mass(2)*speed**2, qe]
             do i = 1, m%n
-                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
-                if (hypot(x, z) > 1) cycle
-                n = 2 + sin(x + 2*z); nx = 3*cos(x + 2*z); nz = 2*nx
-                px = 6*volt*cos(2*x - z); pz = -px/2
-                ! The last term is the magnetic drift of the ions, 2 d(n Ti)/dZ/(e F).
-                exact = 1e19_dp*(m%x(1, i)*(nx*pz - nz*px) + 2*n*pz + 2*(nz*(150 - 30*z) &
-                    - 90*n))/field%f*m%vol(i)
-                error(c) = max(error(c), abs(r1(3, i)/(100*qe) - exact)/m%vol(i))
-                top = max(top, abs(exact)/m%vol(i))
+                if (hypot(m%x(1, i) - 1.65_dp, m%x(3, i)) > 1.0_dp/3) cycle
+                exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe))/field%f
+                error(:, c) = max(error(:, c), abs(r1([3, 4, 2], i)/unit/m%vol(i) - exact))
+                top = max(top, abs(exact))
             end do
-            error(c) = error(c)/top
-            print '(a, i5, 2es11.2)', 'E x B, error and balance of its power', 16*c, error(c), &
-                balance
+            error(:, c) = error(:, c)/top
+            print '(a, i5, 4es11.2)', 'drifts, error of particles, momentum, heat, balance', &
+                16*c, error(:, c), balance
             call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts')
+            ! Cold ions have no heat to lose. Between cells of different density and flow the
+            ! drifts bring them that of the relative motion.
+            do i = 1, m%n
+                y(2:4, i) = [log(1e-2_dp), log(1e19_dp) - 9*mod(i, 2), 0.5_dp*(-1)**i*mod(i, 3)]
+            end do
+            call flow_residual(m, model, y, r1, ok)
+            model%drift = 0
+            call flow_residual(m, model, y, r0, ok)
+            r1 = r1 - r0
+            print '(a, 2es11.2)', 'heat that cold ions lose and gain', maxval(r1(2, :)), &
+                maxval(-r1(2, :))
+            call require(maxval(r1(2, :)) < 3e-3_dp*maxval(-r1(2, :)), 'heat of cold ions')
             deallocate (y, r1, r0)
         end do
-        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 3, 'E x B')
+        call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
     end subroutine drift
+
+    pure function moving(r, z) result(y)
+        real(dp), intent(in) :: r, z
+        real(dp) :: y(5), a, b
+        a = 3*(r - 1.65_dp); b = 3*z
+        y = [log(100.0_dp + 20*a), log(150.0_dp - 30*b), log(1e19_dp*(2 + sin(a + 2*b))), &
+            0.9_dp*cos(a - b), sin(2*a - b)]
+    end function moving
+
+    ! What leaves a volume, times F: particles, momentum in units of m speed and heat in eV,
+    ! which is the energy without that of the flow.
+    function divergences(r, z, k0) result(e)
+        real(dp), intent(in) :: r, z, k0
+        real(dp), parameter :: h = 1e-4_dp
+        real(dp) :: e(3), y(5), n, u, carried(3), field(2), dr(7), dz(7)
+        y = moving(r, z); n = exp(y(3)); u = y(4)
+        dr = (contents(r + h, z, k0) - contents(r - h, z, k0))/(2*h)
+        dz = (contents(r, z + h, k0) - contents(r, z - h, k0))/(2*h)
+        field = [dr(7), dz(7)]    ! of the potential
+        ! n, n u and p with E x B. It keeps R u and works against the pressure.
+        carried = r*(dr(1:3)*field(2) - dz(1:3)*field(1)) + 2*[n, n*u, n*exp(y(2))]*field(2)
+        e(1) = carried(1) + 2*dz(4)
+        e(2) = carried(2) + n*u*field(2) + 2*dz(5)
+        e(3) = 2.5_dp*carried(3) - r*(dr(3)*field(2) - dz(3)*field(1)) + 2*dz(6) - &
+            2*k0*u*2*dz(5) + k0*u**2*2*dz(4)
+    end function divergences
+
+    function contents(rr, zz, k0) result(g)
+        real(dp), intent(in) :: rr, zz, k0
+        real(dp) :: g(7), v(5), t, k
+        v = moving(rr, zz); t = exp(v(2)); k = k0*v(4)**2
+        g = exp(v(3))*[1.0_dp, v(4), t, t + k, v(4)*(2*t + k), &
+            2.5_dp*t**2 + 4.5_dp*t*k + k**2, 0.0_dp]
+        g(7) = volt*v(5)
+    end function contents
 
     ! The Jacobian of the coupled equations against differences.
     subroutine coupled()
@@ -977,7 +1017,100 @@ contains
                 qe*ionisation_ev*losses(2)/u
             call require(abs(w/u - 1) < 1e-10_dp, 'energy')
         end do
+        call particles_for_fluid(m, model)
+        model%atoms%carries = .false.
+        call particles_for_fluid(m, model)
+        call measured_density(m)
     end subroutine atoms
+
+    ! With the sources of particles in place of those of the fluid each node gets what the
+    ! particles give, less what recombination takes: ions, momentum and energy of the ions,
+    ! and from the electrons 13.6 eV per ion and the light.
+    subroutine particles_for_fluid(m, model)
+        use fortsparse, only: csc_t, csc_matvec
+        use milca_atoms_kinetic_3d, only: atoms_correction
+        use milca_atoms_3d, only: ionisation_ev
+        type(fa_mesh_t), intent(in) :: m
+        type(flow_model_t), intent(inout) :: model
+        type(flow_model_t) :: bare
+        type(csc_t) :: jac
+        real(dp) :: y(6, m%n), r(6, m%n), v(6, m%n), rp(6, m%n), rm(6, m%n), jv(6, m%n), &
+            r0(5, m%n), given(4, m%n), lost(3, m%nlegs), found(4), want(4), u, n, &
+            te, ti, born, off(4), scale(4), match, ionised, spent, losses(5)
+        integer :: i
+        logical :: ok(2)
+        do i = 1, m%n
+            y(:, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.7_dp, 5.0_dp, log(1e17_dp)] &
+                + 0.1_dp*[sin(7.0_dp*i), cos(5.0_dp*i), sin(3.0_dp*i), 5*cos(11.0_dp*i), &
+                sin(2.0_dp*i), sin(23.0_dp*i)]
+            given(:, i) = m%vol(i)*[1e17_dp*(2 + sin(4.0_dp*i)), 1e22_dp*(2 + cos(9.0_dp*i)), &
+                3*sin(6.0_dp*i), 1e5_dp*cos(8.0_dp*i)]
+        end do
+        ionised = sum(given(2, :))
+        bare = model
+        deallocate (bare%atoms)
+        allocate (model%extra(4, m%n), model%more_atoms(m%n))
+        call flow_residual(m, bare, y(:5, :), r0, ok(1), wall=lost)
+        call atoms_correction(m, model%atoms, model%mass(2), speed, y, lost(3, :), given, &
+            model%more_atoms, model%extra, match)
+        model%held = y([3, 2, 6, 4], :)
+        do i = 1, m%n
+            n = exp(y(3, i)); te = exp(y(1, i))
+            given(2, i) = match*given(1, i)*n*1e-15_dp*te**0.6_dp*(n/1e19_dp)**0.1_dp
+        end do
+        call require(abs(sum(given(2, :))/ionised - 1) < 1e-12_dp, 'number of new ions')
+        call flow_residual(m, model, y, r, ok(2), losses=losses)
+        call require(all(ok), 'residual with particles')
+        off = 0; scale = 0; spent = -sum(given(4, :))
+        do i = 1, m%n
+            u = speed*y(4, i); n = exp(y(3, i)); te = exp(y(1, i)); ti = exp(y(2, i))
+            born = m%vol(i)*n**2*1e-16_dp*te**(-0.7_dp)*(n/1e19_dp)**0.2_dp
+            found = [(r(3, i) - r0(3, i))/(100*qe), (r(4, i) - r0(4, i))/speed, &
+                r(2, i) - r0(2, i), r(1, i) - r0(1, i)]
+            found(3) = found(3) + u*found(2) - model%mass(2)*u**2/2*found(1)
+            want(:2) = [born - given(2, i), born*model%mass(2)*u - given(3, i)]
+            want(3) = born*(1.5_dp*qe*ti + model%mass(2)*u**2/2) - given(4, i)
+            want(4) = -qe*ionisation_ev*want(1) + n*(match*given(1, i)*1e-32_dp*te**0.3_dp* &
+                (n/1e19_dp)**(-0.2_dp) + m%vol(i)*n*1e-34_dp*sqrt(te)*(n/1e19_dp)**0.1_dp)
+            off = max(off, abs(found - want)); scale = max(scale, abs(want))
+            ! The balance of the fluid atoms, zero in a solution, carries their flow.
+            spent = spent + born*(1.5_dp*qe*ti + model%mass(2)*u**2/2)
+            if (model%atoms%carries) spent = spent - model%mass(2)*u**2/2*r(6, i)/(100*qe)
+        end do
+        print '(a, 5es10.2)', 'sources of particles', off/scale, losses(4)/spent - 1
+        call require(abs(losses(4)/spent - 1) < 1e-8_dp, 'energy left to the atoms')
+        call require(all(off < 1e-8_dp*scale), 'sources of particles')
+        do i = 1, m%n
+            v(:, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i), &
+                cos(19.0_dp*i), cos(29.0_dp*i)]
+        end do
+        y = y + 0.1_dp*cshift(v, 1, 2)
+        call flow_residual(m, model, y, r, ok(1), jac=jac)
+        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [6*m%n])), [m%n, 6]))
+        call flow_residual(m, model, y + 1e-6_dp*v, rp, ok(1))
+        call flow_residual(m, model, y - 1e-6_dp*v, rm, ok(2))
+        off = [(norm2((rp(i, :) - rm(i, :))/2e-6_dp - jv(i, :))/norm2(jv(i, :)), i=1, 4)]
+        print '(a, 4es10.2)', 'Jacobian with particles', off
+        call require(all(ok) .and. all(off < 1e-6_dp), 'Jacobian with particles')
+        deallocate (model%extra, model%more_atoms, model%held)
+    end subroutine particles_for_fluid
+
+    ! The density at a place of the surface rho = 1, here a circle around the axis of the nodes,
+    ! follows from nodes beside it: exactly if ln n is linear in rho, and near the place only.
+    subroutine measured_density(m)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp) :: rho(m%n), w(m%n), centre(2), radius, place(2), far(2)
+        integer :: i
+        centre = [sum(m%vol*m%x(1, :)), sum(m%vol*m%x(3, :))]/sum(m%vol)
+        rho = [(norm2(m%x([1, 3], i) - centre), i=1, m%n)]
+        radius = 0.7_dp*maxval(rho); rho = rho/radius
+        place = centre + [0.0_dp, radius]
+        w = density_gauge(m, rho, place)
+        far = [sum(w*(m%x(1, :) - place(1))), sum(w*(m%x(3, :) - place(2)))]
+        print '(a, 4es10.2)', 'place of the density', sum(w*(43 - 5*(rho - 1))) - 43, far, radius
+        call require(abs(sum(w*(43 - 5*(rho - 1))) - 43) < 1e-12_dp, 'density at rho = 1')
+        call require(all(abs(far) < 0.05_dp*radius), 'place of the density')
+    end subroutine measured_density
 
     ! Atoms between two plates of a uniform plasma at rest against the balance of diffusion
     ! and ionisation, N = F l/D cosh(x/l)/sinh(h/l) at the distance x from the middle.
