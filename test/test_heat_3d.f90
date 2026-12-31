@@ -92,6 +92,8 @@ program test_heat_3d
         call potential()
     case ('diamagnetic')
         call diamagnetic()
+    case ('closed_surface')
+        call closed_surface()
     case ('viscosity')
         call viscosity()
     case ('drift')
@@ -639,6 +641,50 @@ contains
             deallocate (y, phi)
         end do
     end subroutine diamagnetic
+
+    ! The resistance along the field lets a plasma through closed surfaces at the rate of
+    ! Pfirsch and Schlueter, n V = 2 q^2 p'/(sigma B^2) for all of the pressure, electrons and
+    ! ions alike. A density that is uneven on the surface adds nothing: what E x B brings in,
+    ! the magnetic drift of the electrons carries out. That of the ions has the other sign, so
+    ! that they stay only since the current across the field is made of ions.
+    subroutine closed_surface()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: r0 = 10, a = 1, te = 100, uneven = 0.1_dp, &
+            edge = 0.6_dp
+        real(dp), allocatable :: y(:, :), phi(:), r(:, :)
+        real(dp) :: x, z, out, exact, heat, sigma
+        integer :: i, ti
+        logical :: ok
+        field%r0 = r0; field%f = 20; field%q0 = 1.3_dp; field%q2 = 0
+        call circular_mesh(m, field, a, 28, 8, 6)
+        do ti = 1, 2
+            call uniform_model(m, model)
+            model%kap0(1) = 1; model%drift = 1; model%d = 0; model%eta = 0; model%chi = 0
+            model%tau0 = 0; model%ambipolar = 1 + 0*model%d; model%poloidal = 0*model%d
+            allocate (y(5, m%n), r(5, m%n))
+            do i = 1, m%n
+                x = m%x(1, i) - r0; z = m%x(3, i)
+                y(:, i) = [log(te), log(ti*te), log(1e19_dp*(1.2_dp - x**2 - z**2)) + uneven*z, &
+                    0.0_dp, 2.5_dp*te/volt]
+            end do
+            call current_balance(m, model, y, phi)
+            y(5, :) = phi/volt
+            call flow_residual(m, model, y, r, ok)
+            associate (inside => hypot(m%x(1, :) - r0, m%x(3, :)) < edge)
+                out = sum(r(3, :), mask=inside)/(100*qe)
+                heat = sum(r(2, :), mask=inside)/(2.5_dp*qe*ti*te)
+            end associate
+            sigma = 1.96_dp/3.2_dp*model%kap0(1)*te**1.5_dp
+            exact = 2*field%q0**2*(2*edge*1e19_dp*(1 + ti)*te*qe)/(sigma*(field%f/r0)**2)* &
+                1e19_dp*(1.2_dp - edge**2)*4*pi**2*r0*edge
+            print '(a, i3, 2f9.4)', 'Ti/Te, ions and their heat through a surface/exact', ti, &
+                out/exact, heat/exact
+            call require(ok .and. abs(out/exact - 1) < 0.05_dp, 'ions through a closed surface')
+            deallocate (y, r, phi)
+        end do
+    end subroutine closed_surface
 
     ! Impurity between two plates in a plasma at rest in the middle: the density of charge 2,
     ! made at a uniform rate, follows d n' = w n - S x. Then the ratios of the charges where

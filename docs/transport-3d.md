@@ -148,8 +148,10 @@ random flux of electrons arrives. Across the field
 
 $$j_\perp=-\frac{e^2nD_\sigma}{T_e}\Big(\nabla_\perp\phi+a\Big[\frac{T_i}e\nabla_\perp\ln n+\frac{1-k}e\nabla_\perp T_i\Big]\Big), \tag{16}$$
 
-with \(a=1\) inside \(\rho=1\), where the field balances the ion pressure and the poloidal flow \(k\) of neoclassical theory, and \(a=0\) outside. The
-current brings \(-3.21\,T_ej\) of heat and its power \(-\mathbf j\cdot\nabla\phi\) goes to the electrons along and to the ions across the field.
+with \(a=1\) inside \(\rho=1\), where the field balances the ion pressure and the poloidal flow \(k\) of neoclassical theory, and \(a=0\) outside. Ions carry
+\(j_\perp\): the flux \(j_\perp/e\) with their momentum \(m_iu\) and enthalpy \(\frac52T_i\) is part of (1) to (3). Inside the separatrix it closes the current of the magnetic
+drifts, so that electrons and ions leave a closed surface at the same rate. That rate is the diffusion of Pfirsch and Schlüter, \(\Gamma=-2q^2\nabla p/(\sigma_\parallel B^2)\),
+within 0.2 % (`closed_surface` of `test_heat_3d`). The current along the field brings \(-3.21\,T_ej\) of heat and its power \(-\mathbf j\cdot\nabla\phi\) goes to the electrons along and to the ions across the field.
 
 E x B carries \(n\), \(m_inu\) and \(\frac52nT\) through the faces of the cells in the plane,
 
@@ -188,7 +190,7 @@ With `atom_rounds` the particles start in this plasma. Between two grids the int
 kinetic reduction (`free_length_m` below zero) converges from there in 21 steps, from the start at rest it stalls.
 
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
-([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV. The default of 1 m²/s flattens the potential of the scrape-off layer.
+([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV. The default is 0.01 m²/s. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
 
 ## Transport by fluctuations along the whole line
 

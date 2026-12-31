@@ -297,6 +297,9 @@ contains
             df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5), lost_atoms(5)
         integer :: nf, nt, to(9), n, l, a, k, q, e, bad, j, s, nw
         logical :: good
+        !> Nodes and unknowns of the derivatives of the current across the field.
+        integer, parameter :: who(12) = [1, 2, 3, 1, 1, 2, 3, 1, 2, 3, 1, 2], &
+            what(12) = [3, 3, 3, 1, 2, 2, 2, 5, 5, 5, 4, 4]
         real(dp) :: unit_all(size(y, 1))
         n = m%n; nw = size(m%node); nf = merge(5, 4, allocated(model%ds))
         nt = size(y, 1)
@@ -451,7 +454,7 @@ contains
         end do
         q = 0
         if (present(jac)) then
-            allocate (row((432 + 60*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 76*n + &
+            allocate (row((432 + 260*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 76*n + &
                 merge(1900*size(m%face, 2), 0, nf > 4)))
             allocate (col(size(row)), v(size(row)))
         end if
@@ -673,38 +676,55 @@ contains
         end subroutine flow_to
 
         !> Current from node id(1) to id(2) with the gradient towards id(3). None passes the
-        !> side of the wall.
+        !> side of the wall. Ions carry it: inside the separatrix it balances their magnetic
+        !> drift, and without it the two would not leave a closed surface at the same rate.
         subroutine current_to(id, c)
             integer, intent(in) :: id(3)
             real(dp), intent(in) :: c(2)
-            real(dp) :: u(11, 2), yn(5, 3), amb, flow
+            real(dp) :: u(13, 4), yn(5, 3), amb, flow
             integer :: i1, j1
-            integer, parameter :: who(10) = [1, 2, 3, 1, 1, 2, 3, 1, 2, 3], &
-                what(10) = [3, 3, 3, 1, 2, 2, 2, 5, 5, 5]
             yn = y(:5, id)
             amb = 0; flow = 0
             if (allocated(model%ambipolar)) amb = model%ambipolar(id(1))
             if (allocated(model%poloidal)) flow = model%poloidal(id(1))
             call cross_current(yn(3, 1), yn(3, 2), yn(3, 3), yn(1, 1), yn(2, 1), yn(2, 2), &
-                yn(2, 3), volt*yn(5, 1), volt*yn(5, 2), volt*yn(5, 3), model%ds(id(1)), c(1), &
-                c(2), qe, amb, flow, u(1, 1), u(2, 1), u(3, 1), u(4, 1), u(5, 1), u(6, 1), &
-                u(7, 1), u(8, 1), u(9, 1), u(10, 1), u(11, 1), u(1, 2), u(2, 2), u(3, 2), &
-                u(4, 2), u(5, 2), u(6, 2), u(7, 2), u(8, 2), u(9, 2), u(10, 2), u(11, 2))
+                yn(2, 3), volt*yn(5, 1), volt*yn(5, 2), volt*yn(5, 3), speed*yn(4, 1), &
+                speed*yn(4, 2), model%ds(id(1)), c(1), c(2), qe, amb, flow, model%mass(2), &
+                u(1, 1), u(2, 1), u(3, 1), u(4, 1), u(5, 1), u(6, 1), u(7, 1), u(8, 1), &
+                u(9, 1), u(10, 1), u(11, 1), u(12, 1), u(13, 1), u(1, 2), u(2, 2), u(3, 2), &
+                u(4, 2), u(5, 2), u(6, 2), u(7, 2), u(8, 2), u(9, 2), u(10, 2), u(11, 2), &
+                u(12, 2), u(13, 2), u(1, 3), u(2, 3), u(3, 3), u(4, 3), u(5, 3), u(6, 3), &
+                u(7, 3), u(8, 3), u(9, 3), u(10, 3), u(11, 3), u(12, 3), u(13, 3), u(1, 4), &
+                u(2, 4), u(3, 4), u(4, 4), u(5, 4), u(6, 4), u(7, 4), u(8, 4), u(9, 4), &
+                u(10, 4), u(11, 4), u(12, 4), u(13, 4))
             u(9:11, :) = u(9:11, :)*volt
-            r(5, id(1)) = r(5, id(1)) + u(1, 1)*unit(5)
-            r(5, id(2)) = r(5, id(2)) - u(1, 1)*unit(5)
-            do j1 = 1, 10
-                call put(5, id(1), what(j1), id(who(j1)), u(1 + j1, 1)*unit(5))
-                call put(5, id(2), what(j1), id(who(j1)), -u(1 + j1, 1)*unit(5))
-            end do
+            u(12:13, :) = u(12:13, :)*speed
+            call between(id, 5, u(:, 1)*unit(5))
+            call between(id, 3, u(:, 1)*unit(3)/qe)
+            call between(id, 4, u(:, 2)*unit(4))
+            call between(id, 2, u(:, 3))
             ! The ions of both nodes share the heat.
             do i1 = 1, 2
-                r(2, id(i1)) = r(2, id(i1)) - u(1, 2)/2
-                do j1 = 1, 10
-                    call put(2, id(i1), what(j1), id(who(j1)), -u(1 + j1, 2)/2)
+                r(2, id(i1)) = r(2, id(i1)) - u(1, 4)/2
+                do j1 = 1, 12
+                    call put(2, id(i1), what(j1), id(who(j1)), -u(1 + j1, 4)/2)
                 end do
             end do
         end subroutine current_to
+
+        !> Flux f from node id(1) to id(2) in the balance eq, with the derivatives of current_to.
+        subroutine between(id, eq, f)
+            integer, intent(in) :: id(3), eq
+            real(dp), intent(in) :: f(13)
+            integer :: j1
+            r(eq, id(1)) = r(eq, id(1)) + f(1)
+            r(eq, id(2)) = r(eq, id(2)) - f(1)
+            do j1 = 1, 12
+                if (.not. abs(f(1 + j1)) > 0) cycle
+                call put(eq, id(1), what(j1), id(who(j1)), f(1 + j1))
+                call put(eq, id(2), what(j1), id(who(j1)), -f(1 + j1))
+            end do
+        end subroutine between
 
         !> E x B carries plasma through the faces and works against its pressure. The drifts of
         !> the gradient and the curvature of the field have the divergence of the flux

@@ -181,15 +181,17 @@ program gen_edge_transport
 
     ! Current across the field with the conductivity e^2 n ds/Te. Inside the separatrix
     ! (amb = 1) it drives the field to the balance of the ion pressure with the poloidal
-    ! flow kt of the neoclassical theory. The heat is that of the current in the field.
+    ! flow kt of the neoclassical theory. Ions carry it, with their momentum m and enthalpy i.
+    ! The heat is that of the current in the field.
     pi = sym('pi')
     lam = sym('amb'); d = sym('ds'); gas = 1 - sym('kt')
     fa = pi - pa + lam*(exp(ii)*(li - la) + gas*(exp(ii) - exp(ia)))
     fb = pi - pb + lam*(exp(ii)*(li - lb) + gas*(exp(ii) - exp(ib)))
     c = d*qe*exp(li - ei)*(caa*fa + cab*fb)
     call emit_all('cross_current', [character(3) :: 'li', 'la', 'lb', 'ei', 'ii', 'ia', 'ib', &
-        'pi', 'pa', 'pb'], [character(3) :: 'ds', 'caa', 'cab', 'qe', 'amb', 'kt'], &
-        [character(3) :: 'j', 'h'], [c, c*(pi - pa)])
+        'pi', 'pa', 'pb', 'ui', 'ua'], [character(3) :: 'ds', 'caa', 'cab', 'qe', 'amb', 'kt', &
+        'mi'], [character(3) :: 'j', 'm', 'i', 'h'], &
+        [c, mi*c*(ui + ua)/(2*qe), rat(5_8, 4_8)*(exp(ii) + exp(ia))*c, c*(pi - pa)])
 
     ! Value f and momentum p of a quantity exp(z) that a flow of the sign s carries from the
     ! cell a to b. The mean turns to the upstream value where the

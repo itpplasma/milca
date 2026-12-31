@@ -604,7 +604,7 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
-        coupled refactor flute sonic potential diamagnetic drift viscosity charge_states impurity_radius closure
+        coupled refactor flute sonic potential diamagnetic closed_surface drift viscosity charge_states impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
