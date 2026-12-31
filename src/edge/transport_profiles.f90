@@ -18,7 +18,7 @@ module milca_transport_profiles
     implicit none
     private
     public :: fa_label_t, fa_diffusion, label_build, shell_mean, radial_mesh, wall_load, &
-        free_path_length, plasma_nodes
+        free_path_length, plasma_nodes, flute_factor
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -367,4 +367,18 @@ contains
             z = [y(1)*cos(y(2)), y(1)*sin(y(2)), y(3)]
         end function cartesian
     end subroutine wall_load
+
+    !> A potential that is constant along the field line moves a tube by the same step in psi
+    !> everywhere on it, so in an axisymmetric field the diffusivity in psi is constant and
+    !> that in space goes with 1/|grad psi|^2, |grad psi| = R B_pol. The factor is one at the
+    !> outermost closed node and at most limit.
+    pure function flute_factor(m, closed, limit) result(factor)
+        type(fa_mesh_t), intent(in) :: m
+        logical, intent(in) :: closed(:)
+        real(dp), intent(in) :: limit
+        real(dp) :: factor(m%n), slope(m%n)
+        slope = m%x(1, :)*norm2(m%b([1, 3], :), 1)
+        factor = min((slope(maxloc(m%x(1, :), 1, mask=closed))/ &
+            max(slope, tiny(1.0_dp)**0.25_dp))**2, limit)
+    end function flute_factor
 end module milca_transport_profiles

@@ -73,8 +73,8 @@ contains
     !> Derivatives for the next step after a change of ln n by change. Where the atoms fly over many
     !> cells the limit switches with the sign of the gradient, and Newton converges from nearby
     !> only. With a held limit the steps converge from any guess, but linearly. The derivative of
-    !> the limit comes in as far as the changes fall. In a fixed plasma half the missing part
-    !> doubles a step, so growth up to a larger factor is no divergence there.
+    !> the limit comes in as far as the changes fall. Half the missing part doubles a step, so
+    !> growth up to a larger factor is no divergence.
     subroutine atoms_approach(self, change, growth)
         class(atoms_t), intent(inout) :: self
         real(dp), intent(in) :: change, growth

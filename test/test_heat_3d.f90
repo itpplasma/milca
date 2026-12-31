@@ -74,7 +74,7 @@ program test_heat_3d
     use milca_heat_3d
     use milca_flow_3d
     use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
-        wall_load
+        wall_load, flute_factor
     use milca_charge_states_3d, only: impurity_t, charge_states_solve
     use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
         impurity_fluid_force
@@ -102,6 +102,10 @@ program test_heat_3d
         call impurity_radius()
     case ('ripple')
         call ripple()
+    case ('refactor')
+        call refactor()
+    case ('flute')
+        call flute()
     case ('coupled')
         call coupled()
     case ('atoms')
@@ -484,7 +488,7 @@ contains
     subroutine potential()
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
-        type(flow_state_t) :: state
+        type(flow_state_t) :: state, fresh
         real(dp), parameter :: r0 = 100, half = 8.5_dp*2*pi/64
         real(dp) :: phi(9), te(9), n(9), exact
         integer :: i, k, st
@@ -517,7 +521,83 @@ contains
             'potential along the line')
         call require(phi(9) > 2.5_dp*0.8_dp*te(9) .and. phi(9) < 4.5_dp*te(9), 'sheath')
         call require(abs(state%defect(1)) < 1e-8_dp*sum(model%heat), 'power with a potential')
+        ! The plasma with half the source again, from the solution instead of from the start.
+        model%source = 0.5_dp*model%source
+        fresh = state
+        call flow_solve(m, model, fresh, st, verbose=.false.)
+        call require(st == HEAT_OK, 'second plasma')
+        call flow_solve(m, model, state, st, verbose=.false., begun=.true.)
+        print '(a, 2i5, es10.2)', 'steps from the start, from the plasma, difference', &
+            fresh%iterations, state%iterations, maxval(abs(state%y - fresh%y))
+        call require(st == HEAT_OK .and. maxval(abs(state%y - fresh%y)) < 1e-6_dp, &
+            'same plasma from another start')
+        call require(state%iterations < fresh%iterations, 'shorter path')
     end subroutine potential
+
+    ! A second matrix with entries that the first one lacks, then the first one again. A new
+    ! factorisation solves each within the few iterations that rounding needs.
+    subroutine refactor()
+        use fortsparse, only: csc_t, csc_matvec
+        use milca_field_aligned_solver, only: fa_solver_t, solver_solve
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: heat
+        type(heat_state_t) :: state
+        type(flow_model_t) :: model
+        type(csc_t) :: jac(2)
+        type(fa_solver_t) :: solver
+        real(dp), allocatable :: y(:, :), r(:, :), x(:), found(:)
+        integer :: i, k, before
+        logical :: ok
+        call limiter(m, heat, state, field, wall)
+        call require(m%stored == 1, 'one plane')
+        model%heat_model_t = heat
+        model%d = 0.5_dp + m%x(1, :); model%eta = 0.3_dp*model%d; model%ds = 2*model%d
+        model%source = 1e20_dp*m%vol; model%push = 0*m%vol
+        model%ambipolar = 0.5_dp + 0*model%d; model%poloidal = 1.17_dp + 0*model%d
+        allocate (y(5, m%n), r(5, m%n), x(5*m%n), found(5*m%n))
+        do i = 1, m%n
+            y(:, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.0_dp, 5.0_dp] + 0.1_dp* &
+                [sin(7.0_dp*i), cos(5.0_dp*i), sin(3.0_dp*i), 5*cos(11.0_dp*i), sin(2.0_dp*i)]
+        end do
+        x = [(sin(13.0_dp*i), i=1, size(x))]
+        do k = 1, 2
+            model%drift = k - 1
+            call flow_residual(m, model, y, r, ok, jac=jac(k), rate=1e5_dp)
+        end do
+        call require(size(jac(2)%val) > size(jac(1)%val), 'further entries')
+        do i = 1, 3
+            k = 1 + mod(i - 1, 2)
+            solver%ready = .false.
+            before = solver%steps
+            call solver_solve(solver, m, jac(k), csc_matvec(jac(k), x), found, ok)
+            print '(a, i3, es10.2)', 'iterations, error', solver%steps - before, &
+                maxval(abs(found - x))
+            call require(ok .and. solver%steps - before <= 3, 'factors of the matrix')
+            call require(maxval(abs(found - x)) < 1e-4_dp, 'solution')
+        end do
+        call require(solver%factors == 3, 'three factorisations')
+    end subroutine refactor
+
+    ! Circular surfaces with |grad psi| = R B_pol = F s/(R0 q(s)) at the minor radius s.
+    subroutine flute()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: heat
+        type(heat_state_t) :: state
+        real(dp), allocatable :: s(:), slope(:), exact(:), factor(:)
+        call limiter(m, heat, state, field, wall)
+        s = hypot(m%x(1, :) - field%r0, m%x(3, :))
+        slope = s/(field%q0 + field%q2*s**2)
+        exact = (slope(maxloc(m%x(1, :), 1, mask=s < 0.3_dp))/slope)**2
+        factor = flute_factor(m, s < 0.3_dp, 5.0_dp)
+        print '(a, 3es11.2)', 'smallest, largest factor, error', minval(factor), &
+            maxval(factor), maxval(abs(factor/min(exact, 5.0_dp) - 1))
+        call require(maxval(abs(factor/min(exact, 5.0_dp) - 1)) < 1e-10_dp, 'flute factor')
+        call require(count(exact > 5) > 0 .and. count(exact < 0.95_dp) > 0, 'range')
+    end subroutine flute
 
     ! Current of the pressure gradient in a torus of circular surfaces, large aspect ratio:
     ! div(b x grad(p)/B) = 2 p' sin(theta)/F closes along the field against the resistance, so

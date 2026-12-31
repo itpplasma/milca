@@ -741,14 +741,18 @@ contains
         end subroutine place
     end subroutine flow_residual
 
-    subroutine flow_solve(m, model, state, status, tolerance, max_iterations, verbose)
+    !> Steady state from the first guess state. A guess that is already a plasma with currents
+    !> and drifts, such as the one before the atoms were added, is given with begun = .true. The
+    !> path then starts at its goal with a short step instead of without conductivity and drifts,
+    !> which such a plasma leaves far behind.
+    subroutine flow_solve(m, model, state, status, tolerance, max_iterations, verbose, begun)
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         type(flow_state_t), intent(inout) :: state
         integer, intent(out) :: status
         real(dp), intent(in), optional :: tolerance
         integer, intent(in), optional :: max_iterations
-        logical, intent(in), optional :: verbose
+        logical, intent(in), optional :: verbose, begun
         type(flow_model_t) :: now
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
@@ -779,7 +783,14 @@ contains
         if (allocated(now%atoms)) now%atoms%tangent = 0
         goal = 1; rise = 0.1_dp; last = 0
         if (model%drift > 0) goal = 2
-        call follow(merge(0.0_dp, goal, electric))
+        path = merge(0.0_dp, goal, electric)
+        if (present(begun)) then
+            if (begun) then
+                path = goal
+                step = 1e-6_dp
+            end if
+        end if
+        call follow(path)
         do it = 1, limit
             call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
             ! A potential below that of the sheath draws electrons without bound.
@@ -811,7 +822,7 @@ contains
                 exp(-state%y(1, :))))
             if (allocated(model%atoms)) then
                 state%change = max(state%change, maxval(abs(d(na, :))))
-                call now%atoms%approach(maxval(abs(d(na, :))), 1.0_dp)
+                call now%atoms%approach(maxval(abs(d(na, :))), 2.5_dp)
             end if
             if (allocated(model%gauge)) state%change = max(state%change, abs(more))
             state%iterations = it

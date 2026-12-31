@@ -10,7 +10,7 @@ module milca_field_aligned_solver
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK
     use fortsparse, only: csc_t, csc_from_triplet, csc_matvec, sparse_solver_t, sparse_factor, &
-        sparse_solve, sparse_free, fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
+        sparse_refactor, sparse_solve, sparse_free, fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
     use milca_field_aligned_mesh, only: fa_mesh_t
     implicit none
     private
@@ -58,6 +58,8 @@ module milca_field_aligned_solver
     type :: fa_factor_t
         integer :: n = 0, fields = 0
         type(sparse_solver_t) :: whole
+        !> Union of the patterns so far, for which whole holds the elimination order.
+        type(csc_t) :: held
         real(dp), allocatable :: scale(:)
         type(ring_t), allocatable :: ring(:)
         !> The matrix, if the fields share a further ring for their common part.
@@ -207,12 +209,14 @@ contains
         type(csc_t) :: b
         integer, allocatable :: before(:), group(:)
         integer :: f, g, i, j, k, rings
-        call factor_free(c)
-        c%n = m%n; c%fields = a%nrow/m%n
+        logical :: fits
         before = pack(m%before, [.true., m%before(2:) > m%before(:m%stored)])
+        if (size(before) > 2 .or. a%nrow /= c%n*c%fields) call factor_free(c)
+        c%n = m%n; c%fields = a%nrow/m%n
         if (size(before) == 2) then
             ! Density and temperature vary by decades. Without scaling the supernodal
             ! elimination rejects its pivots and falls back to the serial one.
+            if (allocated(c%scale)) deallocate (c%scale)
             allocate (c%scale(a%nrow), source=0.0_dp)
             do j = 1, a%ncol
                 do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
@@ -228,8 +232,17 @@ contains
                     b%val(k) = a%val(k)*c%scale(j)*c%scale(a%row_idx(k))
                 end do
             end do
+            ! Upwinding moves single entries from step to step. The search for the elimination
+            ! order, a third of the cost, is repeated only when an entry is new.
+            call hold(c%held, b, fits)
+            if (fits) then
+                call sparse_refactor(c%whole, c%held, st)
+                ok = status_ok(st)
+                if (ok) return
+            end if
+            call sparse_free(c%whole)
             c%whole%options%lu_method = FORTSPARSE_LU_SUPERNODAL
-            call sparse_factor(c%whole, b, st)
+            call sparse_factor(c%whole, c%held, st)
             ok = status_ok(st)
             return
         end if
@@ -253,6 +266,76 @@ contains
         c%ring(rings + 1)%before = before
         call ring_build(c%ring(rings + 1), b, ok)
     end subroutine factor_build
+
+    !> The values of b in the pattern of held, which grows by the entries of b it lacks.
+    subroutine hold(held, b, fits)
+        type(csc_t), intent(inout) :: held
+        type(csc_t), intent(in) :: b
+        logical, intent(out) :: fits
+        type(csc_t) :: both
+        integer :: place(b%nrow), j, k, e
+        if (.not. allocated(held%val)) then
+            held = b
+            fits = .false.
+            return
+        end if
+        place = 0
+        held%val = 0
+        fits = .true.
+        do j = 1, b%ncol
+            do k = held%col_ptr(j), held%col_ptr(j + 1) - 1
+                place(held%row_idx(k)) = k
+            end do
+            do k = b%col_ptr(j), b%col_ptr(j + 1) - 1
+                e = place(b%row_idx(k))
+                if (e < held%col_ptr(j)) then
+                    fits = .false.
+                    exit
+                end if
+                held%val(e) = b%val(k)
+            end do
+            if (.not. fits) exit
+        end do
+        if (fits) return
+        both%nrow = b%nrow; both%ncol = b%ncol
+        allocate (both%col_ptr(b%ncol + 1), both%row_idx(size(held%val) + size(b%val)), &
+            both%val(size(held%val) + size(b%val)))
+        e = 0
+        do j = 1, b%ncol
+            both%col_ptr(j) = e + 1
+            call merge_rows(held%row_idx(held%col_ptr(j):held%col_ptr(j + 1) - 1), &
+                b%row_idx(b%col_ptr(j):b%col_ptr(j + 1) - 1), &
+                b%val(b%col_ptr(j):b%col_ptr(j + 1) - 1))
+        end do
+        both%col_ptr(b%ncol + 1) = e + 1
+        both%nnz = e
+        both%row_idx = both%row_idx(:e); both%val = both%val(:e)
+        held = both
+    contains
+        !> Rows are in ascending order.
+        subroutine merge_rows(old, new, value)
+            integer, intent(in) :: old(:), new(:)
+            real(dp), intent(in) :: value(:)
+            integer :: p, q, row
+            p = 1; q = 1
+            do while (p <= size(old) .or. q <= size(new))
+                row = huge(row)
+                if (p <= size(old)) row = old(p)
+                if (q <= size(new)) row = min(row, new(q))
+                e = e + 1
+                both%row_idx(e) = row; both%val(e) = 0
+                if (q <= size(new)) then
+                    if (new(q) == row) then
+                        both%val(e) = value(q)
+                        q = q + 1
+                    end if
+                end if
+                if (p <= size(old)) then
+                    if (old(p) == row) p = p + 1
+                end if
+            end do
+        end subroutine merge_rows
+    end subroutine hold
 
     !> Rows and columns at(:) of a, in this order.
     function submatrix(a, at) result(b)
@@ -489,6 +572,7 @@ contains
     subroutine factor_free(c)
         type(fa_factor_t), intent(inout) :: c
         call sparse_free(c%whole)
+        if (allocated(c%held%val)) deallocate (c%held%val)
         if (allocated(c%scale)) deallocate (c%scale)
         if (allocated(c%ring)) deallocate (c%ring)
     end subroutine factor_free
