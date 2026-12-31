@@ -165,8 +165,10 @@ the walls. The mean of two cells is replaced by the upstream value as they diffe
 take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja},0)(p_a-p_j)\) is added in the same way. The exchange carries the weight \(s=\delta^4\) with \(\delta=(p_a-p_j)/(p_a+p_j)\), so that it acts between cells that differ by a large factor and leaves smooth profiles alone. The ions have one weight for
 \(n\), \(u\) and energy, which compares density, heat and the energy of the relative motion \(\frac12m_i(u_a-u_j)^2\) with \(T_a+T_j\). No cell then gives more heat than it has.
 
-E x B carries up to 60 times more than diffusion from cell to cell, and values could alternate between neighbours. A flux \(\frac14|\Phi|(-\frac12q_{-1}+\frac32q_0-\frac32q_1+\frac12q_2)\) between the nodes 0 and 1 of a face
-with the E x B flow \(\Phi\) damps this for particles, momentum and energy \(q\). It falls as \(h^3\) in a smooth plasma and fades out between cells that differ by a large factor. The drifts act
+E x B carries up to 60 times more than diffusion from cell to cell, and values could alternate between neighbours. A flux \(\frac1{128}|\Phi|(-\frac12q_{-1}+\frac32q_0-\frac32q_1+\frac12q_2)\) between the nodes 0 and 1 of a face
+with the E x B flow \(\Phi\) damps this for particles, momentum and energy \(q\). It falls as \(h^3\) in a smooth plasma and fades out between cells that differ by a large factor. With the factor \(\frac14\), the full speed of an
+upstream scheme, a plasma that turns at 10 km/s on closed surfaces with a density step of 0.1 m leaves them with a diffusivity of 2.7 m²/s at \(h=3.6\) cm. With \(\frac1{128}\) it is 0.11 m²/s
+and falls tenfold from \(h=7.1\) to 3.6 cm (`heat_3d_rotation`). The drifts act
 outside \(\rho=0.9\). Further inside the mean free path is too long for their heat fluxes in a fluid, and the coefficients contain their transport. Their
 strength \(w\) rises from 0 to 1 between \(\rho=0.9\) and 0.95. It stands under the gradient, \(\nabla\cdot(\mathbf b\times\nabla(wG)/(eB))\), because in front of it
 \(\nabla w\cdot(\mathbf b\times\nabla G)\) would exceed the divergence itself, and the exchange with it would carry density out of the plasma.

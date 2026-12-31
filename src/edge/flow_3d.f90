@@ -989,9 +989,10 @@ contains
         end subroutine upwind
 
         !> E x B carries far more than diffusion from cell to cell, and the mean of two cells lets
-        !> values alternate between neighbours. The third difference of what it carries flows down
-        !> these jumps, as fast as in an upstream scheme, and vanishes as h^3 in a smooth plasma. It
-        !> fades out where cells differ by a large factor, so that none gives more than it holds.
+        !> values alternate between neighbours. A small part of the third difference of what it
+        !> carries flows down these jumps. More of it lets a turning plasma out of closed surfaces,
+        !> at the full speed of an upstream scheme faster than turbulence does. It fades out where
+        !> cells differ by a large factor, so that none gives more than it holds.
         subroutine damp(p, dp1, content, out1)
             real(dp), intent(in) :: p(:, :), dp1(:, :, :), content(4)
             real(dp), intent(inout) :: out1(:, :)
@@ -1020,7 +1021,7 @@ contains
             do l1 = 1, size(m%face, 2)
                 weight = (drift_share(m%face(1, l1)) + drift_share(m%face(2, l1)))/2
                 if (.not. weight > 0) cycle
-                weight = weight*volt/4
+                weight = weight*volt/128
                 flux = dot_product(m%turn(:, l1), y(5, m%face(:, l1)))
                 who(2:3) = m%face(:2, l1)
                 step1 = at(:, who(3)) - at(:, who(2))

@@ -94,6 +94,8 @@ program test_heat_3d
         call diamagnetic()
     case ('closed_surface')
         call closed_surface()
+    case ('rotation')
+        call rotation()
     case ('viscosity')
         call viscosity()
     case ('drift')
@@ -768,6 +770,45 @@ contains
             deallocate (y, r, phi)
         end do
     end subroutine closed_surface
+
+    ! E x B turns a plasma on closed surfaces and lets none of it out. What leaves on the grid
+    ! is written as a diffusivity.
+    subroutine rotation()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: r0 = 10, a = 1, edge = 0.62_dp, width = 0.1_dp, speed1 = 1e4_dp
+        real(dp), allocatable :: y(:, :), r(:, :)
+        real(dp) :: out(0:1), leak(2), rad
+        integer :: i, k, c
+        logical :: ok
+        field%r0 = r0; field%f = 20; field%q0 = 1.3_dp; field%q2 = 0
+        do c = 1, 2
+            call circular_mesh(m, field, a, 28*c, 4, 4)
+            call uniform_model(m, model)
+            model%kap0 = 0; model%drift = 1; model%d = 0; model%eta = 0; model%chi = 0
+            model%tau0 = 0; model%ds = 0; model%ambipolar = 0*model%d; model%poloidal = 0*model%d
+            allocate (y(5, m%n), r(5, m%n))
+            do k = 0, 1
+                do i = 1, m%n
+                    rad = hypot(m%x(1, i) - r0, m%x(3, i))
+                    y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp*(1.1_dp - &
+                        tanh((rad - edge)/width))), 0.0_dp, k*speed1*(field%f/r0)*rad**2/(2*edge*volt)]
+                end do
+                call flow_residual(m, model, y, r, ok)
+                call require(ok, 'turning plasma')
+                out(k) = sum(r(3, :), mask=hypot(m%x(1, :) - r0, m%x(3, :)) < edge)/(100*qe)
+            end do
+            leak(c) = (out(1) - out(0))/(4*pi**2*r0*edge*1e19_dp/width)
+            print '(a, i4, 2es12.3)', 'cells, diffusivity [m2/s] and its part of v h', 28*c, &
+                leak(c), leak(c)/(speed1*2*a/(28*c))
+            deallocate (y, r)
+        end do
+        ! A thousandth of an upstream scheme, v h/2, and less than half of the 0.3 m2/s taken for
+        ! turbulence in a reactor. The scheme is of second order at least.
+        call require(abs(leak(2)) < 5e-4_dp*speed1*2*a/56 .and. abs(leak(2)) < abs(leak(1))/4, &
+            'turning plasma on closed surfaces')
+    end subroutine rotation
 
     ! Impurity between two plates in a plasma at rest in the middle: the density of charge 2,
     ! made at a uniform rate, follows d n' = w n - S x. Then the ratios of the charges where
