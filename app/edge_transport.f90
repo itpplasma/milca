@@ -25,6 +25,8 @@ program edge_transport_main
     use milca_edge_impurity_mc, only: RATES_DATA
     use milca_edge_impurity_surface, only: imp_wall_t, wall_response, WALL_DATA_SET
     use milca_edge_field, only: edge_scaled_field_t
+    use milca_edge_probes, only: probe_table_t, probe_read, probe_weights, probe_write, &
+        sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
@@ -134,7 +136,11 @@ program edge_transport_main
         shortest_m = 0, margin_m = 0.1_dp, tolerance = 1e-8_dp
     ! start_csv, the <case_id>_nodes.csv of a run with the same fields, possibly on a coarser
     ! grid, replaces the path from a plasma at rest.
-    character(len=256) :: csv_dir = 'output', start_csv = ''
+    ! probe_csv, rows of r_m,phi_rad,z_m,surface, asks for <case_id>_probes.csv: the plasma
+    ! there with its slopes and its derivatives in the logarithm of chi_e, chi_i, d,
+    ! viscosity (viscosity_ratio), power, density at the separatrix,
+    ! loss = 1 - recycling and radiator. surface is a name of the wall, or empty.
+    character(len=256) :: csv_dir = 'output', start_csv = '', probe_csv = ''
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
@@ -150,7 +156,7 @@ program edge_transport_main
         density_place_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir, &
-        start_csv
+        start_csv, probe_csv
     type(fa_mesh_t) :: m, radial
     type(fa_label_t) :: label
     type(flow_model_t) :: model, model1
@@ -362,7 +368,8 @@ contains
 
     ! Density, flow and temperatures together, from the temperatures at given density.
     subroutine solve_flow()
-        real(dp), allocatable :: all(:, :, :), bounce(:, :), first(:, :), launch(:)
+        real(dp), allocatable :: all(:, :, :), bounce(:, :), first(:, :), launch(:), leaves(:, :)
+        character(9), allocatable :: responses(:)
         logical :: begun, same
         begun = .false.; same = .false.
         if (atom_rounds > 0 .and. (atom_files(1) == '' .or. atom_markers < 1)) error stop &
@@ -408,9 +415,18 @@ contains
         end if
         if (impurity_charge > 0 .and. impurity_radiates) call radiating_impurity()
         if (atom_rounds > 0) call kinetic_atoms()
-        allocate (all(size(flow%y, 1), m%n, 3))
-        call flow_response(m, model, flow, all, st)
-        dy = all(:2, :, :)
+        responses = [character(9) :: 'chi_e', 'chi_i', 'd']
+        if (probe_csv /= '') then
+            responses = [responses, 'viscosity', 'power    ']
+            if (allocated(model%gauge)) responses = [responses, 'density  ']
+            if (allocated(model%atoms)) responses = [responses, 'loss     ']
+            if (radiator_share > 0) responses = [responses, 'radiator ']
+        end if
+        allocate (all(size(flow%y, 1), m%n, size(responses)), leaves(m%nlegs, size(responses)))
+        call flow_response(m, model, flow, responses, all, st, wall=leaves)
+        if (st /= HEAT_OK) error stop 'edge_transport: response'
+        dy = all(:2, :, :3)
+        if (probe_csv /= '') call write_probes(responses, all, leaves)
         state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
         state%wall = flow%wall(:2, :); state%side = flow%side(:2)
         state%defect = flow%defect(1); state%iterations = flow%iterations
@@ -427,6 +443,75 @@ contains
             launched_w = sum(launch)
         end if
     end subroutine solve_flow
+
+    ! The plasma at the places in probe_csv with the derivatives in the coefficients. At a wall
+    ! the density is that at the sheath, from the ions that arrive along the field.
+    subroutine write_probes(names, all, leaves)
+        character(*), intent(in) :: names(:)
+        real(dp), intent(in) :: all(:, :, :), leaves(:, :)
+        type(probe_table_t) :: t
+        integer, allocatable :: near(:), strip(:)
+        real(dp), allocatable :: w(:, :), load(:, :), flux(:, :), s(:), f(:)
+        real(dp) :: b(3), along(2), slope, at, far, d, sine
+        integer :: p, k, e, nk, tri, status, row_of(5)
+        logical :: known
+        call probe_read(trim(probe_csv), t, known)
+        if (.not. known) error stop 'edge_transport: probe_csv'
+        nk = size(names)
+        allocate (t%v(3 + nk, 5, size(t%x, 2)), source=0.0_dp)
+        allocate (flux(1 + nk, mesh%nstrip), load(1 + nk, mesh%ntri), f(1 + nk))
+        call wall_load(m, transpose(reshape([flow%wall(3, :), leaves], [m%nlegs, 1 + nk])), field, &
+            mesh, 5, load)
+        flux = 0
+        do tri = 1, mesh%ntri
+            if (mesh%strip(tri) > 0) flux(:, mesh%strip(tri)) = flux(:, mesh%strip(tri)) + load(:, tri)
+        end do
+        row_of = 0
+        row_of([P_TE, P_TI, P_NE, P_FLOW]) = [1, 2, 3, 4]
+        if (potential) row_of(P_PHI) = 5
+        do p = 1, size(t%x, 2)
+            call probe_weights(m, t%x(1, p), t%x(3, p), near, w, known)
+            if (.not. known) error stop 'edge_transport: probe outside of the plasma'
+            do e = 1, 5
+                if (row_of(e) == 0) cycle
+                t%v(:3, e, p) = matmul(flow%y(row_of(e), near), w)
+                do k = 1, nk
+                    t%v(3 + k, e, p) = dot_product(all(row_of(e), near, k), w(:, 1))
+                end do
+                if (e <= P_TI) then
+                    t%v(1, e, p) = exp(t%v(1, e, p))
+                    t%v(2:, e, p) = t%v(1, e, p)*t%v(2:, e, p)
+                else
+                    t%v(:, e, p) = t%v(:, e, p)*merge(speed, volt, e == P_FLOW)
+                end if
+            end do
+            if (t%surface(p) == '') cycle
+            strip = pack([(k, k=1, mesh%nstrip)], [(tag_names(mesh%strip_tag(k)) == &
+                t%surface(p) .and. flux(1, k) > 0, k=1, mesh%nstrip)])
+            if (size(strip) < 2) error stop 'edge_transport: surface of a probe'
+            ! Foot of the probe on the line through the middles of the strips.
+            s = (mesh%s_lo(strip) + mesh%s_hi(strip))/2
+            far = huge(1.0_dp); at = s(1); along = 0
+            do k = 1, size(strip) - 1
+                associate (a => mesh%strip_rz(:, strip(k)), z => mesh%strip_rz(:, strip(k + 1)))
+                    d = dot_product(t%x([1, 3], p) - a, z - a)/sum((z - a)**2)
+                    d = min(max(d, 0.0_dp), 1.0_dp)
+                    slope = norm2(t%x([1, 3], p) - a - d*(z - a))
+                    if (slope > far) cycle
+                    far = slope; at = s(k) + d*(s(k + 1) - s(k)); along = (z - a)/norm2(z - a)
+                end associate
+            end do
+            if (far > 0.02_dp) error stop 'edge_transport: probe not on its surface'
+            call field%eval(t%x(:, p)*[1, 0, 1], b, status)
+            sine = abs(b(1)*along(2) - b(3)*along(1))/norm2(b)
+            call along_strip(s, flux(:, strip)/spread([(sum(mesh%area, mask=mesh%strip == &
+                strip(k)), k=1, size(strip))], 1, 1 + nk), at, f, slope)
+            associate (te => t%v(:, P_TE, p), ti => t%v(:, P_TI, p))
+                t%v(:, P_NE, p) = sheath_density([f(1), slope*along, f(2:)]/sine, te, ti, qe, mass_kg)
+            end associate
+        end do
+        call probe_write(path//'_probes.csv', names, t)
+    end subroutine write_probes
 
     ! First guess from the nodes of an earlier run with the same fields, on any grid: means over
     ! its nodes nearby with a width of half their spacing. Between two grids the fields get

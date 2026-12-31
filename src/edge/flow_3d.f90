@@ -1315,41 +1315,97 @@ contains
         d = d + more*gain
     end subroutine solve_linear
 
-    !> Derivative of the solution in ln chi_e, ln chi_i and the logarithm of d and eta
-    !> together, dy(unknown, node, 1:3), at the given density where the model has a gauge.
-    subroutine flow_response(m, model, state, dy, status)
+    !> Derivatives dy(unknown, node, k) of the solution in the logarithm of the coefficient
+    !> names(k): d with the viscosity across the field, viscosity alone,
+    !> chi_e, chi_i, power of the heating, density where the model has a gauge, loss = 1 - recycling and
+    !> radiator, the share of the impurity. All but density are at the given density. wall is
+    !> that of the ions into the wall per leg [1/s].
+    !>
+    !> The matrix lacks how ln n and T change the Coulomb logarithm and how the drifts change
+    !> the stress. Differences of the whole balance along dy supply both, until it is met.
+    subroutine flow_response(m, model, state, names, dy, status, wall)
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         type(flow_state_t), intent(in) :: state
+        character(len=*), intent(in) :: names(:)
         real(dp), intent(out) :: dy(:, :, :)
         integer, intent(out) :: status
-        type(flow_model_t) :: now, twice
+        real(dp), intent(out), optional :: wall(:, :)
+        type(flow_model_t) :: now
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
-        real(dp) :: r(size(dy, 1), m%n), r2(size(dy, 1), m%n), more
-        integer :: s
-        logical :: ok
-        status = HEAT_FACTOR
+        real(dp), parameter :: largest = 1e-4_dp    ! change of y in a difference
+        real(dp) :: r(size(dy, 1), m%n), up(size(dy, 1), m%n), down(size(dy, 1), m%n), &
+            d(size(dy, 1), m%n), high(3, m%nlegs), low(3, m%nlegs), h, more, fuel, level, &
+            before, aim
+        integer :: k, it
+        logical :: ok, good
+        status = HEAT_BAD_INPUT
+        if (size(dy, 3) /= size(names)) return
         solver%group = fields_together(m, model)
-        now = model
-        if (allocated(now%log_ratio)) now%log_ratio = coulomb_ratio(model%tau0, state%y(1, :), &
-            state%y(3, :))
-        now%source = state%fuel*model%source
-        now%aim = 0
-        if (allocated(model%gauge)) now%aim = sum(model%gauge*state%y(3, :))
+        now = with(0.0_dp, '', 0.0_dp, state%y)
+        status = HEAT_FACTOR
         call flow_residual(m, now, state%y, r, ok, jac=jac)
-        do s = 1, 3
-            ! The balance is linear in the coefficients, so their doubling is the derivative.
-            twice = now
-            if (s < 3) twice%chi(s, :) = 2*model%chi(s, :)
-            if (s == 3) twice%d = 2*model%d
-            if (s == 3) twice%eta = 2*model%eta
-            call flow_residual(m, twice, state%y, r2, ok)
-            if (.not. ok) return
-            call solve_linear(m, now, model%source, solver, jac, state%y, r - r2, 1.0_dp, &
-                dy(:, :, s), more, ok)
-            if (.not. ok) return
+        if (.not. ok) return
+        level = 0
+        if (allocated(model%gauge)) level = sum(model%gauge*state%y(3, :))
+        do k = 1, size(names)
+            if (.not. known(names(k))) then
+                status = HEAT_BAD_INPUT
+                return
+            end if
+            dy(:, :, k) = 0; fuel = 0; before = huge(1.0_dp)
+            do it = 1, 60
+                h = largest/max(1.0_dp, maxval(abs(dy(:, :, k))))
+                call flow_residual(m, with(h, names(k), fuel, state%y + h*dy(:, :, k)), &
+                    state%y + h*dy(:, :, k), up, ok, wall=high)
+                call flow_residual(m, with(-h, names(k), fuel, state%y - h*dy(:, :, k)), &
+                    state%y - h*dy(:, :, k), down, good, wall=low)
+                if (.not. (ok .and. good)) return
+                aim = merge(1.0_dp, 0.0_dp, names(k) == 'density')
+                if (allocated(model%gauge)) now%aim = level + aim - sum(model%gauge*dy(3, :, k))
+                call solve_linear(m, now, model%source, solver, jac, state%y, (down - up)/(2*h), &
+                    1.0_dp, d, more, ok)
+                if (.not. ok) return
+                dy(:, :, k) = dy(:, :, k) + d; fuel = fuel + more
+                if (maxval(abs(d)) < 1e-5_dp*max(maxval(abs(dy(:, :, k))), 1e-2_dp)) exit
+                if (it > 10 .and. maxval(abs(d)) > 2*before) exit
+                before = maxval(abs(d))
+            end do
+            if (maxval(abs(d)) > 1e-3_dp*max(maxval(abs(dy(:, :, k))), 1e-2_dp)) then
+                status = HEAT_NO_CONVERGENCE
+                return
+            end if
+            if (present(wall)) wall(:, k) = (high(3, :) - low(3, :))/(2*h)
         end do
         status = HEAT_OK
+    contains
+        pure logical function known(name)
+            character(len=*), intent(in) :: name
+            known = any(name == [character(9) :: 'd', 'viscosity', 'chi_e', 'chi_i', 'power'])
+            if (name == 'density') known = allocated(model%gauge)
+            if (name == 'loss') known = allocated(model%atoms)
+            if (name == 'radiator') known = allocated(model%dirt)
+        end function known
+
+        !> The model with the coefficient times 1 + g, that of the source changed by g rate and
+        !> the Coulomb logarithm of the plasma at.
+        function with(g, name, rate, at) result(w)
+            real(dp), intent(in) :: g, rate, at(:, :)
+            character(len=*), intent(in) :: name
+            type(flow_model_t) :: w
+            w = model
+            if (allocated(w%log_ratio)) w%log_ratio = coulomb_ratio(model%tau0, at(1, :), at(3, :))
+            w%source = (state%fuel + g*rate)*model%source
+            select case (name)
+            case ('d'); w%d = (1 + g)*model%d; w%eta = (1 + g)*model%eta
+            case ('viscosity'); w%eta = (1 + g)*model%eta
+            case ('chi_e'); w%chi(1, :) = (1 + g)*model%chi(1, :)
+            case ('chi_i'); w%chi(2, :) = (1 + g)*model%chi(2, :)
+            case ('power'); w%heat = (1 + g)*model%heat
+            case ('loss'); w%atoms%recycling = 1 - (1 + g)*(1 - model%atoms%recycling)
+            case ('radiator'); w%dirt%share = (1 + g)*model%dirt%share
+            end select
+        end function with
     end subroutine flow_response
 end module milca_flow_3d
