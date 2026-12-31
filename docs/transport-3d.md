@@ -13,7 +13,8 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | potential, E x B, magnetic drifts | done, `milca_flow_3d`, both run for a tokamak in 2D |
 | charge states of a trace impurity | done, `milca_charge_states_3d` |
 | atoms from recycling, hydrogen and impurity radiation in the same matrix | done, `milca_atoms_3d`, checked in a slab and on a line |
-| atoms together with drifts, in a stellarator, against the measurement of TCV | open |
+| atoms together with drifts | done, TCV in both signs of the field |
+| atoms in a stellarator | open |
 | neoclassical ions inside \(\rho=1\) of an axisymmetric field, heat conduction of a stellarator | done, `milca_core_closure` |
 | friction of an impurity on the plasma, neoclassical particle flux of a stellarator | open |
 
@@ -154,6 +155,22 @@ outside \(\rho=0.9\). Further inside the mean free path is too long for their he
 Newton starts with \(10^{-3}\) of \(\sigma_\parallel\) between the nodes, raises it once the plasma has settled and then raises the drifts. The full
 conductivity on a first guess drives currents between plates whose heat runs away.
 
+A plasma that already carries currents, such as the one to which the atoms are added, starts at the end of this path (`begun` of `flow_solve`). Without its conductivity
+and drifts it would leave its state first.
+
+\(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
+([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV. The default of 1 m²/s flattens the potential of the scrape-off layer.
+
+## Transport by fluctuations along the whole line
+
+A fluctuating potential that is constant along the field line moves a flux tube by the same step in the flux \(\psi\) everywhere on it. The diffusivity in \(\psi\) is then constant
+and in an axisymmetric field
+
+$$D(\mathbf x)=D_0\min\Big(\frac{|\nabla\psi|_0^2}{|\nabla\psi|^2},\,f\Big),\qquad|\nabla\psi|=RB_p, \tag{21}$$
+
+with \(|\nabla\psi|_0\) at the outer midplane inside of the separatrix, \(f\) = `flute_limit` and the same factor on \(\chi_a\). Next to the X-point, where \(|\nabla\psi|\) vanishes, the fluctuations
+are sheared and lose their connection, so \(f\) is an assumption. TCV-X21 gives nearly the same result for \(f=10\) and 30.
+
 ## Neoclassical transport
 
 `neoclassical` adds the heat conduction of Chang and Hinton to \(\chi_i\) inside \(\rho=1\) and takes \(k\) of (16) from Redl et al. (2021), the formulas of the
@@ -229,7 +246,7 @@ $$G_{j+1/2}=\int_{\rho_j}^{\rho_{j+1}}\frac{|\nabla_\perp\rho|^2}{(\rho_{j+1}-\r
 
 with \(A_j,s_j\) area and length of the two legs that drain shell \(j\) of volume \(V_j\). The side of the wall in the shell drains it across the field. The heat of a uniform source flows over half of the line.
 
-Newton uses exact derivatives, also those in \(\chi\). Field lines couple a plane to its neighbours only. One plane is solved by sparse
+Newton uses exact derivatives, also those in \(\chi\). The elimination order is searched again only when an entry is new. Field lines couple a plane to its neighbours only. One plane is solved by sparse
 elimination, a ring of planes by dense blocks plane by plane. Old factors precondition the later steps.
 
 ## Checks
@@ -539,6 +556,21 @@ Ions as guiding centres (`ion_markers` = 20000) in the plasma with the coefficie
 The ions without drifts check the method. With drifts the maxima lie up to 6 mm at the midplane too far from the measured ones, and 24 to 47 % of the
 ions inside of the separatrix are missing against the fluid. The potential does not respond to them.
 
+With the coefficients of SOLPS-ITER, the density measured at the separatrix (7.3 and 5.9 in 10¹⁸ m⁻³) and \(D_\sigma=0.01\) m²/s the deviation from all probes and Thomson
+scattering, \(d=\langle(\text{calculated}-\text{measured})^2/\text{error}^2\rangle^{1/2}\), is:
+
+| | drift to the X-point | away from it |
+|---|---|---|
+| constant coefficients, no drifts | 3.07 | |
+| (21) with \(f=10\), no drifts | 2.05 | |
+| (21) with \(f=30\), no drifts | 2.02 | |
+| (21) with \(f=10\), half of the drifts | 1.99 | 2.23 |
+| SOLPS-ITER, coefficients fitted to these measurements | 1.70 | 1.89 |
+
+- (21) lowers the deviation of the density in the outer divertor leg from 8.8 to 3.2 errors. Nothing is fitted.
+- The flow in this leg deviates by 3 to 5 errors, in SOLPS-ITER by 4 to 6.
+- The score, its cases and other codes are in [plasma-edge](https://github.com/itpplasma/plasma-edge).
+
 ## Limits of validity
 
 - The peak load of a tokamak target needs cells of 5 mm, that of the W7-X plates 80 nodes over the radius of a plane.
@@ -548,8 +580,7 @@ ions inside of the separatrix are missing against the fluid. The potential does 
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity takes energy but no particles and momentum from the plasma. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
 - Atoms are a fluid. Behind a mean free path longer than the plasma is wide \(\ell\) sets their flux. At walls that keep every atom the fluid ionises 0.76 of the share of kinetic atoms. Molecules are missing.
-- In the plasma of TCV the mean free path of the atoms is up to 100 cells long. The iteration of plasma and atoms then needs 50 to 80 steps, and four of seven cases do not converge. Atoms with half of the drifts converge
-  in TCV for both signs of the field, full drifts do not.
+- In the plasma of TCV the mean free path of the atoms is up to 100 cells long. Constant coefficients with full drifts, and (21) with a viscosity of 0.05 \(D\), do not converge there.
 
 ## Sources
 

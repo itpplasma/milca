@@ -32,7 +32,7 @@ program edge_transport_main
         mc_recycling_source_t, mc_point_source_t, MC_OK, MC_IONISED, MC_TIME, MC_LOST, &
         CELL_NUMBER, TRI_COUNT, TRI_ENERGY
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
-        wall_load, free_path_length, plasma_nodes
+        wall_load, free_path_length, plasma_nodes, flute_factor
     use milca_species, only: qe => elementary_charge_si
     use milca_result_io, only: run_t, runtime_git
     implicit none
@@ -52,6 +52,9 @@ program edge_transport_main
     ! profile exp(-((rho - particle_rho)/particle_width)^2) and diffuse with d_core_m2_s and
     ! d_edge_m2_s, parallel momentum with viscosity_ratio times that. The density above is
     ! then the first guess.
+    ! flute_limit > 1 lets these coefficients and chi grow away from the outboard midplane as
+    ! 1/|grad psi|^2, up to this factor, as fluctuations constant along the field line do in
+    ! an axisymmetric field. The values given then hold at the outboard midplane.
     ! potential solves the electric potential with these from the balance of currents, with
     ! the diffusivity d_current_m2_s across the field and, inside rho = 1, the field that
     ! balances the ion pressure with the poloidal flow poloidal_flow dTi/dr/(e B). drifts
@@ -103,7 +106,7 @@ program edge_transport_main
         decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
         d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
         conduction_ratio = 0, d_current_m2_s = 1, poloidal_flow = 1.17_dp, &
-        drifts = 0, drift_rho = 0.9_dp
+        drifts = 0, drift_rho = 0.9_dp, flute_limit = 0
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
     ! that measure the length to the wall and the length that counts as closed; nodes on
@@ -117,7 +120,7 @@ program edge_transport_main
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
-        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, &
+        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, flute_limit, &
         conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
@@ -353,7 +356,8 @@ contains
             flow%y(5, :) = 2.5_dp*exp(state%y(1, :))/volt
         end if
         if (allocated(model%atoms)) call first_atoms()
-        call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true.)
+        call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true., &
+            begun=allocated(model%atoms))
         if (st /= HEAT_OK) error stop 'edge_transport: flow'
         if (impurity_charge > 0 .and. impurity_radiates) call radiating_impurity()
         allocate (all(size(flow%y, 1), m%n, 3))
@@ -450,6 +454,7 @@ contains
         type(fa_grid_t) :: grid
         real(dp) :: lo(2), hi(2)
         logical, allocatable :: yes(:)
+        real(dp), allocatable :: wider(:)
         integer :: status, s
         lo = [grid_r_m(1), grid_z_m(1)]; hi = [grid_r_m(2), grid_z_m(2)]
         if (lo(1) < 0) then
@@ -507,6 +512,12 @@ contains
             end associate
         end do
         model%d = merge(d_core_m2_s, d_edge_m2_s, label%rho < 1)
+        if (flute_limit > 1) then
+            if (m%stored /= 1) error stop 'edge_transport: flute_limit needs an axisymmetric field'
+            wider = flute_factor(m, label%rho < 1, flute_limit)
+            model%d = wider*model%d
+            model%chi = spread(wider, 1, 2)*model%chi
+        end if
         model%eta = viscosity_ratio*model%d
         model%push = 0*model%d
         model%source = m%vol*exp(-((label%rho - particle_rho)/particle_width)**2)
