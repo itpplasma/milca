@@ -287,6 +287,22 @@ and ionisation, recombination takes \(\alpha n^2\) with \(m_iu\) and \(\frac32T_
 \(E\) then leaves the wall with \(ER_E/R_N\) in \(R_N\) of all cases and else with `release_ev`. An ion arrives at `ion_angle_deg` with its heat and
 \(\frac{T_e}2\ln\frac{m_i}{2\pi m_e(1+T_i/T_e)}\) of the sheath. Below and above the table its last values hold.
 
+## Derivatives and probes
+
+The steady plasma \(U\) of the balance \(F(U,c)=0\) with coefficients \(c_j\) has the derivatives
+
+$$\frac{\partial F}{\partial U}\,\frac{\partial U}{\partial\ln c_j}=-\frac{\partial F}{\partial\ln c_j}, \tag{23}$$
+
+at given density with the source as further unknown. The matrix of Newton leaves out how \(n\) and \(T_e\) change the Coulomb logarithm and how the drifts change the stress.
+(23) is therefore iterated: differences of all of \(F\) along the last \(\partial U\) give the defect, and the matrix gives its correction, until it is below \(10^{-5}\). `flow_response` does this for
+\(\chi_e\), \(\chi_i\), \(D\) with the viscosity across the field, the viscosity alone, the heating, the density at the separatrix, \(1-\) recycling and the share of the
+radiating impurity. What the particles add to the fluid of the atoms is held.
+
+`probe_csv` with the columns `r_m,phi_rad,z_m,surface` asks for the plasma at these places. `<case_id>_probes.csv` then holds \(n\), \(T_e\), \(T_i\), \(u\), \(\phi\), their slopes in \(R\) and \(Z\)
+and their derivatives (23). Between the nodes they follow from a plane through \(\ln n\), \(\ln T\), \(u\) and \(\phi\) of the nodes within 1.5 cells, by least squares. With the name of a wall in `surface` the density is that at the sheath,
+\(n=\Gamma_\parallel/c_s\) with the ions \(\Gamma_\parallel\) that arrive along the field. The field has to be axisymmetric.
+[TIAGO](https://github.com/itpplasma/tiago/blob/main/docs/edge-probes.md) fits the coefficients to probes with this file.
+
 ## Radius and one dimension
 
 $$-\nabla\cdot(\mathbf bD_\parallel\nabla_\parallel u+D_\perp\nabla_\perp u)=\begin{cases}1&\text{closed lines}\\0&\text{open lines}\end{cases},\qquad
@@ -317,6 +333,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | boxes per plane and ripple of a coil outside, \(\rho\) | 0.008 |
 | circular surfaces, \(\rho\) and \(G\) of (11) | within 0.011 and 5 % with 12 nodes over the radius |
 | \(T_e+T_i\) between axis and edge against a cylinder | 1.000 in 2D, 0.981 in 1D |
+| derivatives (23) in six coefficients against plasmas solved with others, plasma and ions on the wall | \(10^{-4}\) |
 | Jacobian, derivative in \(\chi\) | \(2\cdot10^{-9}\), \(4\cdot10^{-9}\) against differences |
 | isothermal flow between two plates, exact solution, 45 planes | \(T\) 0.2 %, \(n\) 2.4 %, Mach number 0.029, orders 1.0, 0.8, 0.75 |
 | the same, power on the wall | \(<10^{-8}\) |

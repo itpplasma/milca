@@ -106,6 +106,8 @@ program test_heat_3d
         call impurity_radius()
     case ('ripple')
         call ripple()
+    case ('response')
+        call response()
     case ('refactor')
         call refactor()
     case ('flute')
@@ -416,18 +418,22 @@ contains
     end subroutine directional
 
     ! Lines without shear along phi between plates at phi = pi -+ half.
-    subroutine tube_mesh(m, r0, half, planes)
+    subroutine tube_mesh(m, r0, half, planes, step)
         type(fa_mesh_t), intent(out) :: m
         real(dp), intent(in) :: r0, half
+        real(dp), intent(in), optional :: step    ! between the nodes across, else 0.1 mm
         integer, intent(in) :: planes
         type(circular_field_t) :: field
         type(edge_mesh_t) :: wall
         type(fa_grid_t) :: grid
+        real(dp) :: h
         integer :: i, k, st
+        h = 1e-4_dp
+        if (present(step)) h = step
         field%r0 = r0; field%straight = .true.; field%periods = 1
         grid%planes = planes; grid%order = 4; grid%substeps = 20
-        grid%r = spread([(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
-        grid%z = spread([(1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
+        grid%r = spread([(r0 + h*(i - 2.5_dp), i=1, 4)], 2, 1)
+        grid%z = spread([(h*(i - 2.5_dp), i=1, 4)], 2, 1)
         do k = 0, 1
             call mesh_add_plate(wall, r0, pi + (2*k - 1)*half)
         end do
@@ -583,6 +589,83 @@ contains
         end do
         call require(solver%factors == 3, 'three factorisations')
     end subroutine refactor
+
+    ! Derivatives of a plasma with parallel stress and a Coulomb logarithm of its own in its
+    ! coefficients, against plasmas solved with other coefficients. Of them, what probes in
+    ! the plasma see. The error of the differences is step^2/6 of a third derivative of
+    ! order one.
+    subroutine response()
+        use milca_edge_probes, only: probe_weights
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: heat
+        type(heat_state_t) :: start
+        type(flow_model_t) :: model, other
+        type(flow_state_t) :: state, near(2)
+        real(dp), parameter :: step = 0.03_dp
+        character(9), parameter :: names(6) = [character(9) :: 'chi_e', 'chi_i', 'd', &
+            'viscosity', 'power', 'density']
+        real(dp), allocatable :: dy(:, :, :), leaves(:, :), exact(:, :), w(:, :)
+        real(dp) :: g, worst(2), at(2), value(3)
+        real(dp), allocatable :: uneven(:)
+        integer, allocatable :: nodes(:)
+        integer :: k, i, st
+        logical :: ok
+        call tube_mesh(m, 100.0_dp, 4.5_dp*2*pi/32, 32, step=0.02_dp)
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        model%d = spread(1.0_dp, 1, m%n); model%eta = 0.3_dp*model%d; model%ds = 0.1_dp*model%d
+        model%chi = spread(model%d, 1, 2); model%push = 0*model%d
+        model%viscosity = 1.28_dp; model%length = 100
+        allocate (model%log_ratio(m%n), source=1.0_dp)
+        ! Heat and particles on one side of the tube only.
+        uneven = 1 + (m%x(1, :) - 100)/maxval(abs(m%x(1, :) - 100))
+        model%source = 2e23_dp*m%vol*uneven
+        model%heat = spread(1e7_dp*m%vol*uneven, 1, 2)
+        model%gauge = m%vol/sum(m%vol); model%aim = log(1.5e19_dp)
+        state%y = spread([log(50.0_dp), log(50.0_dp), log(1e19_dp), 0.0_dp, 1.0_dp], 2, m%n)
+        call flow_solve(m, model, state, st, tolerance=1e-9_dp, max_iterations=500)
+        call require(st == HEAT_OK, 'plasma')
+        allocate (dy(5, m%n, size(names)), leaves(m%nlegs, size(names)))
+        call flow_response(m, model, state, names, dy, st, wall=leaves)
+        call require(st == HEAT_OK, 'derivatives')
+        do k = 1, size(names)
+            do i = 1, 2
+                g = exp((2*i - 3)*step)
+                other = model
+                select case (k)
+                case (1); other%chi(1, :) = g*model%chi(1, :)
+                case (2); other%chi(2, :) = g*model%chi(2, :)
+                case (3); other%d = g*model%d; other%eta = g*model%eta
+                case (4); other%eta = g*model%eta
+                case (5); other%heat = g*model%heat
+                case (6); other%aim = model%aim + log(g)
+                end select
+                near(i) = state
+                call flow_solve(m, other, near(i), st, tolerance=1e-9_dp, max_iterations=500, &
+                    begun=.true.)
+                call require(st == HEAT_OK, 'plasma beside')
+            end do
+            exact = (near(2)%y - near(1)%y)/(2*step)
+            worst(1) = maxval(abs(exact - dy(:, :, k)))/maxval(abs(exact))
+            associate (ions => (near(2)%wall(3, :) - near(1)%wall(3, :))/(2*step))
+                worst(2) = maxval(abs(ions - leaves(:, k)))/maxval(abs(ions))
+            end associate
+            print '(2a, 3es10.2)', 'largest derivative, its error, that of the wall: ', names(k), &
+                maxval(abs(exact)), worst
+            call require(all(worst < 3e-3_dp), 'derivative in '//names(k))
+        end do
+        call limiter(m, heat, start, field, wall)
+        ! Between the nodes and next to the wall a linear function is met with its slopes.
+        do i = 1, 40
+            at = [1.21_dp + 0.021_dp*i, -0.49_dp + 0.98_dp*modulo(0.618_dp*i, 1.0_dp)]
+            call probe_weights(m, at(1), at(2), nodes, w, ok)
+            call require(ok, 'nodes around a probe')
+            value = matmul(2 + 3*m%x(1, nodes) - 5*m%x(3, nodes), w)
+            call require(all(abs(value - [2 + 3*at(1) - 5*at(2), 3.0_dp, -5.0_dp]) < 1e-9_dp), &
+                'plane through the nodes')
+        end do
+    end subroutine response
 
     ! Circular surfaces with |grad psi| = R B_pol = F s/(R0 q(s)) at the minor radius s.
     subroutine flute()
