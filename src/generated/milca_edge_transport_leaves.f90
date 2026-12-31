@@ -342,62 +342,84 @@ pure elemental subroutine leg_flow(la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, q
 end subroutine leg_flow
 
 
-pure elemental subroutine leg_viscosity(la, lb, ia, ib, ua, ub, area, s, ga, gb, eta0, alf, qe, wp, &
-        fa, fa_la, fa_lb, fa_ia, fa_ib, fa_ua, fa_ub, fb, fb_la, fb_lb, fb_ia, fb_ib, fb_ua, fb_ub, fh, &
-        fh_la, fh_lb, fh_ia, fh_ib, fh_ua, fh_ub)
-    real(dp), intent(in) :: la, lb, ia, ib, ua, ub, area, s, ga, gb, eta0, alf, qe, wp
+pure elemental subroutine leg_viscosity(la, lb, ia, ib, ua, ub, area, s, ga, gb, eta0, alf, lc, mi, &
+        qe, wp, fa, fa_la, fa_lb, fa_ia, fa_ib, fa_ua, fa_ub, fb, fb_la, fb_lb, fb_ia, fb_ib, fb_ua, fb_ub, &
+        fh, fh_la, fh_lb, fh_ia, fh_ib, fh_ua, fh_ub)
+    real(dp), intent(in) :: la, lb, ia, ib, ua, ub, area, s, ga, gb, eta0, alf, lc, mi, qe, wp
     real(dp), intent(out) :: fa, fa_la, fa_lb, fa_ia, fa_ib, fa_ua, fa_ub, fb, fb_la, fb_lb, fb_ia, &
         fb_ib, fb_ua, fb_ub, fh, fh_la, fh_lb, fh_ia, fh_ib, fh_ua, fh_ub
-    real(dp) :: ga_ua_m_gb_ub, inv_s, ga_ua_m_gb_ub_inv_s, wp_m_ga_ua_m_gb_ub_inv_s, exp_ia, exp_ib, &
-        exp_ia_p_exp_ib, eta0_exp_prod, sq_inv_prod_sq, prod, prod_area, prod_2, sq_inv_prod_sq_prod_sq, &
-        prod_3, prod_3_ga, prod_4, prod_4_exp_ia, prod_4_exp_ib, prod_5, prod_5_ga, prod_5_ga_gb, prod_3_gb, &
-        ga_ua_m_gb_ub_prod_3, prod_6
+    real(dp) :: exp_ia, exp_ib, exp_ia_p_exp_ib, inv_lc_sqrt_prod, eta0_exp_prod, &
+        inv_exp_half_la_p_lb, prod, inv_lc_sqrt_prod_prod, total, inv_total, inv_total_sq, ga_ua_m_gb_ub, &
+        inv_s, ga_ua_m_gb_ub_inv_s, wp_m_ga_ua_m_gb_ub_inv_s, prod_2, inv_exp_ia_p_exp_ib, prod_3, &
+        prod_3_inv_alf_qe_sq, prod_4, sqrt_total, inv_sqrt_total_total, prod_2_area, prod_5, inv_sqrt_total, &
+        prod_6, prod_7, prod_8, prod_8_ga, prod_9, prod_10, two_exp_ia_prod_10, two_exp_ib_prod_10, prod_11, &
+        prod_11_ga, prod_12, prod_11_ga_prod_12, prod_11_ga_prod_12_gb, prod_8_gb, prod_11_gb, &
+        ga_ua_m_gb_ub_prod_8, prod_13
 
+    exp_ia = exp(ia)
+    exp_ib = exp(ib)
+    exp_ia_p_exp_ib = exp_ia + exp_ib
+    inv_lc_sqrt_prod = 1.0_dp/(lc*sqrt(exp_ia_p_exp_ib*mi*qe*0.5_dp))
+    eta0_exp_prod = eta0*exp(log(exp_ia_p_exp_ib*0.5_dp)*2.5_dp)
+    inv_exp_half_la_p_lb = 1.0_dp/exp((la + lb)*0.5_dp)
+    prod = eta0_exp_prod*inv_exp_half_la_p_lb
+    inv_lc_sqrt_prod_prod = inv_lc_sqrt_prod*prod
+    total = inv_lc_sqrt_prod_prod + 1
+    inv_total = 1.0_dp/total
+    inv_total_sq = inv_total**2
     ga_ua_m_gb_ub = ga*ua - gb*ub
     inv_s = 1.0_dp/s
     ga_ua_m_gb_ub_inv_s = ga_ua_m_gb_ub*inv_s
     wp_m_ga_ua_m_gb_ub_inv_s = wp - ga_ua_m_gb_ub_inv_s
-    exp_ia = exp(ia)
-    exp_ib = exp(ib)
-    exp_ia_p_exp_ib = exp_ia + exp_ib
-    eta0_exp_prod = eta0*exp(log(exp_ia_p_exp_ib*0.5_dp)*2.5_dp)
-    sq_inv_prod_sq = wp_m_ga_ua_m_gb_ub_inv_s**2/(exp_ia_p_exp_ib*alf*qe*exp((la + lb)*0.5_dp))**2
-    prod = eta0_exp_prod/sqrt(sq_inv_prod_sq*eta0_exp_prod**2*4 + 1)
-    prod_area = prod*area
-    prod_2 = prod_area*wp_m_ga_ua_m_gb_ub_inv_s
-    sq_inv_prod_sq_prod_sq = sq_inv_prod_sq*prod**2
-    prod_3 = prod_2*sq_inv_prod_sq_prod_sq*2
-    prod_3_ga = prod_3*ga
-    prod_4 = prod_2*(2.5_dp - sq_inv_prod_sq_prod_sq*6)/exp_ia_p_exp_ib
-    prod_4_exp_ia = prod_4*exp_ia
-    prod_4_exp_ib = prod_4*exp_ib
-    prod_5 = prod_area*inv_s*(1 - sq_inv_prod_sq_prod_sq*4)
-    prod_5_ga = prod_5*ga
-    prod_5_ga_gb = prod_5_ga*gb
-    prod_3_gb = prod_3*gb
-    ga_ua_m_gb_ub_prod_3 = ga_ua_m_gb_ub*prod_3
-    prod_6 = sq_inv_prod_sq_prod_sq*ga_ua_m_gb_ub_inv_s*4
-    fa = prod_2*ga
-    fa_la = prod_3_ga
-    fa_lb = prod_3_ga
-    fa_ia = prod_4_exp_ia*ga
-    fa_ib = prod_4_exp_ib*ga
-    fa_ua = -prod_5_ga*ga
-    fa_ub = prod_5_ga_gb
-    fb = prod_2*gb
-    fb_la = prod_3_gb
-    fb_lb = prod_3_gb
-    fb_ia = prod_4_exp_ia*gb
-    fb_ib = prod_4_exp_ib*gb
-    fb_ua = -prod_5_ga_gb
-    fb_ub = prod_5*gb**2
-    fh = -ga_ua_m_gb_ub*prod_2
-    fh_la = -ga_ua_m_gb_ub_prod_3
-    fh_lb = -ga_ua_m_gb_ub_prod_3
-    fh_ia = -ga_ua_m_gb_ub*prod_4_exp_ia
-    fh_ib = -ga_ua_m_gb_ub*prod_4_exp_ib
-    fh_ua = -prod_area*ga*(prod_6 + wp_m_ga_ua_m_gb_ub_inv_s - ga_ua_m_gb_ub_inv_s)
-    fh_ub = prod_area*gb*(prod_6 + wp - ga_ua_m_gb_ub_inv_s*2)
+    prod_2 = wp_m_ga_ua_m_gb_ub_inv_s*eta0_exp_prod
+    inv_exp_ia_p_exp_ib = 1.0_dp/exp_ia_p_exp_ib
+    prod_3 = prod_2*inv_exp_ia_p_exp_ib*inv_exp_half_la_p_lb
+    prod_3_inv_alf_qe_sq = prod_3/(alf*qe)**2
+    prod_4 = prod_3*prod_3_inv_alf_qe_sq
+    sqrt_total = sqrt(inv_total_sq*prod_4*4 + 1)
+    inv_sqrt_total_total = 1.0_dp/(sqrt_total*total)
+    prod_2_area = prod_2*area
+    prod_5 = inv_sqrt_total_total*prod_2_area
+    inv_sqrt_total = 1.0_dp/sqrt_total
+    prod_6 = inv_total*inv_lc_sqrt_prod_prod
+    prod_7 = inv_total_sq*inv_sqrt_total
+    prod_8 = prod_2_area*prod_7*prod*(inv_total*wp_m_ga_ua_m_gb_ub_inv_s*inv_exp_ia_p_exp_ib* &
+        prod_3_inv_alf_qe_sq*inv_sqrt_total**2*(1 - prod_6)*2 + inv_lc_sqrt_prod*0.5_dp)
+    prod_8_ga = prod_8*ga
+    prod_9 = prod_4*inv_sqrt_total*prod_7
+    prod_10 = inv_exp_ia_p_exp_ib*prod_5*(prod_6 + prod_9*(3 - prod_6*4) - 1.25_dp)
+    two_exp_ia_prod_10 = exp_ia*prod_10*2
+    two_exp_ib_prod_10 = exp_ib*prod_10*2
+    prod_11 = inv_sqrt_total_total*eta0_exp_prod
+    prod_11_ga = prod_11*ga
+    prod_12 = inv_s*area*(1 - prod_9*4)
+    prod_11_ga_prod_12 = prod_11_ga*prod_12
+    prod_11_ga_prod_12_gb = prod_11_ga_prod_12*gb
+    prod_8_gb = prod_8*gb
+    prod_11_gb = prod_11*gb
+    ga_ua_m_gb_ub_prod_8 = ga_ua_m_gb_ub*prod_8
+    prod_13 = ga_ua_m_gb_ub_inv_s*prod_9*4
+    fa = prod_5*ga
+    fa_la = prod_8_ga
+    fa_lb = prod_8_ga
+    fa_ia = -two_exp_ia_prod_10*ga
+    fa_ib = -two_exp_ib_prod_10*ga
+    fa_ua = -prod_11_ga_prod_12*ga
+    fa_ub = prod_11_ga_prod_12_gb
+    fb = prod_5*gb
+    fb_la = prod_8_gb
+    fb_lb = prod_8_gb
+    fb_ia = -two_exp_ia_prod_10*gb
+    fb_ib = -two_exp_ib_prod_10*gb
+    fb_ua = -prod_11_ga_prod_12_gb
+    fb_ub = prod_12*prod_11_gb*gb
+    fh = -ga_ua_m_gb_ub*prod_5
+    fh_la = -ga_ua_m_gb_ub_prod_8
+    fh_lb = -ga_ua_m_gb_ub_prod_8
+    fh_ia = ga_ua_m_gb_ub*two_exp_ia_prod_10
+    fh_ib = ga_ua_m_gb_ub*two_exp_ib_prod_10
+    fh_ua = -prod_11_ga*area*(wp_m_ga_ua_m_gb_ub_inv_s + prod_13 - ga_ua_m_gb_ub_inv_s)
+    fh_ub = prod_11_gb*area*(prod_13 + wp - ga_ua_m_gb_ub_inv_s*2)
 
 end subroutine leg_viscosity
 
