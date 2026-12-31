@@ -11,6 +11,7 @@ program gen_edge_transport
     ! - leg_flow: particles, momentum and energy that a parallel flow carries through a flux
     !   tube from the state a to b, pressure force on a and work of the pressure on its
     !   electrons and ions, the latter with the heat of the friction between the ends.
+    ! - leg_viscosity: stress of the ions along the field and its heat.
     ! - cross_flow: the same across the field with a diffusing density.
     ! - target_flow: particles and kinetic energy into the wall, work of the pressure on
     !   the way, heat that the flow carries at the node and through the sheath, current and
@@ -32,7 +33,7 @@ program gen_edge_transport
     type(expr_t) :: la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
         ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, &
-        x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh
+        x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh, ga, gb, eta0
 
 
     call w%open('gen_edge_transport', 'src/generated/milca_edge_transport_leaves.f90')
@@ -99,6 +100,7 @@ program gen_edge_transport
     ! neighbours and vanishes with the pressure gradient. Momentum and energy travel with
     ! the state up a + (1 - up) b upstream.
     ea = sym('ea'); eb = sym('eb'); ia = sym('ia'); ib = sym('ib')
+    ga = sym('ga'); gb = sym('gb'); eta0 = sym('eta0')
     ua = sym('ua'); ub = sym('ub'); aa = sym('aa'); ab = sym('ab')
     gas = qe*((exp(ea) + exp(ia))*exp(la) - (exp(eb) + exp(ib))*exp(lb))*(aa + ab)/2
     c = sqrt(qe*(exp(ea) + exp(ia) + exp(eb) + exp(ib))/(2*mi))
@@ -115,6 +117,18 @@ program gen_edge_transport
         rat(5_8, 2_8)*qe*te*n, rat(5_8, 2_8)*qe*ti*n, fa, fb, &
         aa*ua*qe*(exp(lb + ib) - exp(la + ia)) + &
         mi*n*(2*up - 1)*(ua - ub)**2/2])
+
+    ! Stress of the ions between the ends of a flux tube from the slope of B^(1/2) u, which a
+    ! field of varying strength leaves unstretched, with ga and gb the root of B at the ends
+    ! over that of the tube. The flow across the field adds the slope wp. eta0 Ti^(5/2) is the
+    ! viscosity, limited to the pressure alf n Ti.
+    tm = (exp(ia) + exp(ib))/2
+    n = exp((la + lb)/2)
+    q = eta0*exp(rat(5_8, 2_8)*log(tm))*((gb*ub - ga*ua)/s + sym('wp'))
+    q = area*q/sqrt(1 + (q/(alf*qe*n*tm))**2)
+    call emit_all('leg_viscosity', [character(3) :: 'la', 'lb', 'ia', 'ib', 'ua', 'ub'], &
+        [character(4) :: 'area', 's', 'ga', 'gb', 'eta0', 'alf', 'qe', 'wp'], &
+        [character(3) :: 'a', 'b', 'h'], [ga*q, gb*q, q*(gb*ub - ga*ua)])
 
     ! Flux from the node i to its neighbour a, with the neighbour b in the other direction,
     ! and the heat h of the viscosity.

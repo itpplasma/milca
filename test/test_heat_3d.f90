@@ -92,6 +92,8 @@ program test_heat_3d
         call potential()
     case ('diamagnetic')
         call diamagnetic()
+    case ('viscosity')
+        call viscosity()
     case ('drift')
         call drift()
     case ('charge_states')
@@ -767,7 +769,8 @@ contains
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(3, 2), top(3), exact(3), balance, limit, unit(3)
+        real(dp) :: error(3, 2), top(3), exact(3), balance, limit, unit(3), a, &
+            leak(2)
         integer :: c, i
         logical :: ok
         field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
@@ -813,10 +816,153 @@ contains
             print '(a, 2es11.2)', 'heat that cold ions lose and gain', maxval(r1(2, :)), &
                 maxval(-r1(2, :))
             call require(maxval(r1(2, :)) < 3e-3_dp*maxval(-r1(2, :)), 'heat of cold ions')
+            ! The power balances also where the drifts set in.
+            do i = 1, m%n
+                y(:, i) = moving(m%x(1, i), m%x(3, i))
+            end do
+            call flow_residual(m, model, y, r0, ok)
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok)
+            r1 = r1 - r0
+            balance = (sum(r1(1:2, :)) + sum(y(5, :)*r1(5, :)) + sum(y(4, :)*r1(4, :)) - &
+                model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*r1(3, :)))/ &
+                sum(abs(y(5, :)*r1(5, :)))
+            print '(a, es11.2)', 'the same balance where the drifts set in', balance
+            call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts that set in')
+            model%drift = 0
+            ! Pressures that are constant on circles drive no net flow through them.
+            do i = 1, m%n
+                a = hypot(m%x(1, i) - 1.65_dp, m%x(3, i))
+                y(:, i) = [log(1500 - 2500*a), log(1500 - 2500*a), log(3e19_dp - 3e19_dp*a), &
+                    0.0_dp, 0.0_dp]
+            end do
+            call flow_residual(m, model, y, r0, ok)
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok)
+            r1 = r1 - r0
+            leak = [sum(r1(3, :), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.225_dp), &
+                sum(abs(r1(3, :)), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.225_dp)]
+            print '(a, 2es11.2)', 'net and total drift of particles inside a circle', leak
+            call require(abs(leak(1)) < 3e-3_dp*leak(2), 'net drift through a circle')
             deallocate (y, r1, r0, model%drifting)
         end do
         call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
     end subroutine drift
+
+    ! Force of the viscosity on a flow that varies along the field against
+    ! B^(3/2) grad_par(eta/B^2 grad_par(B^(1/2) u)), from the stress p_par - p_perp of
+    ! Braginskii, no force on u = B^(-1/2) and the energy of the flow as heat of the ions.
+    subroutine viscosity()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
+        real(dp) :: error(2), top, exact, heat, still, spin(2)
+        integer :: c, i, kind
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 2; field%q2 = 0
+        do c = 1, 2
+            call circular_mesh(m, field, 0.5_dp, 24*c, 12*c, 6)
+            call uniform_model(m, model)
+            model%tau0 = 4e10_dp; model%stress_limit = 1e9_dp
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
+            do kind = 1, 2
+                do i = 1, m%n
+                    y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp), &
+                        merge(0.1_dp*wave(m%x(1, i), m%x(3, i)), &
+                        0.1_dp/sqrt(norm2(m%b(:, i))), kind == 1), 0.0_dp]
+                end do
+                model%viscosity = 0
+                call flow_residual(m, model, y, r0, ok)
+                model%viscosity = 1.28_dp
+                call flow_residual(m, model, y, r1, ok)
+                call require(ok, 'plasma with viscosity')
+                r1 = r1 - r0
+                if (kind == 2) then
+                    still = maxval(abs(r1(4, :)/m%vol), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.3_dp)/top
+                    exit
+                end if
+                ! Residuals of the momentum count with the unit speed.
+                heat = sum(r1(2, :)) + sum(y(4, :)*r1(4, :))
+                error(c) = 0; top = 0
+                do i = 1, m%n
+                    if (hypot(m%x(1, i) - 1.65_dp, m%x(3, i)) > 0.3_dp) cycle
+                    exact = -speed**2*stretch(field, 3, m%x(1, i), m%x(3, i))*1.28_dp* &
+                        qe*4e10_dp*sqrt(2*model%mass(2)/model%mass(1))*1e5_dp
+                    error(c) = max(error(c), abs(r1(4, i)/m%vol(i) - exact))
+                    top = max(top, abs(exact))
+                end do
+                error(c) = error(c)/top
+                heat = heat/sum(abs(r1(2, :)))
+            end do
+            print '(a, i5, 3es11.2)', 'viscosity, error of force, of B^(-1/2), of energy', &
+                24*c, error(c), still, heat
+            call require(abs(heat) < 1e-11_dp, 'heat of the viscosity')
+            deallocate (y, r1, r0)
+        end do
+        call require(error(2) < 0.05_dp .and. error(1)/error(2) > 3, 'force of the viscosity')
+        call require(still < 1e-6_dp, 'viscosity of a flow without stretching')
+        ! A plasma that rotates about the axis with V = om R e_phi, u = V . b and the potential
+        ! of E = -V x B, B_R = Z F/(q0 R0 R), B_Z = -(R - R0) F/(q0 R0 R), has no stress. Without the flow across the field
+        ! the first part alone remains.
+        do c = 1, 2
+            call circular_mesh(m, field, 0.5_dp, 24*c, 12*c, 6)
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
+            do i = 1, m%n
+                y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp), 1e4_dp*m%x(1, i)* &
+                    m%b(2, i)/norm2(m%b(:, i))/speed, -1e4_dp*field%f/(field%r0*field%q0)* &
+                    ((m%x(1, i) - field%r0)**2 + m%x(3, i)**2)/2/volt]
+            end do
+            call uniform_model(m, model)
+            model%tau0 = 4e10_dp
+            do kind = 1, 2
+                model%drift = kind - 1
+                model%viscosity = 0
+                call flow_residual(m, model, y, r0, ok)
+                model%viscosity = 1.28_dp
+                call flow_residual(m, model, y, r1, ok)
+                call require(ok, 'plasma that rotates')
+                spin(kind) = maxval(abs((r1(4, :) - r0(4, :))/m%vol), &
+                    hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.3_dp)
+            end do
+            print '(a, i5, es11.2)', 'stress of a rotation with over without the flow across', &
+                24*c, spin(2)/spin(1)
+            deallocate (y, r1, r0)
+        end do
+        call require(spin(2) < 0.02_dp*spin(1), 'viscosity of a rotation')
+        ! 24 - ln(n^(1/2)/T) = 12.0 at 20 eV and 1e13 cm^-3, 23 - ln(n^(1/2)/T^(3/2)) = 9.1 at 3 eV,
+        ! where n in cm^-3 [NRL Plasma Formulary].
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        call require(abs(15/coulomb_ratio(model%tau0, log(20.0_dp), log(1e19_dp)) - 12.03_dp) < &
+            0.01_dp .and. abs(15/coulomb_ratio(model%tau0, log(3.0_dp), log(1e19_dp)) - 9.68_dp) &
+            < 0.01_dp, 'Coulomb logarithm')
+    end subroutine viscosity
+
+    ! Flow (1) times B^(1/2), its slope along the field over B^2 (2) and the slope of that
+    ! times B^(3/2) (3) at a point.
+    recursive real(dp) function stretch(field, level, r, z) result(g)
+        type(circular_field_t), intent(in) :: field
+        integer, intent(in) :: level
+        real(dp), intent(in) :: r, z
+        real(dp), parameter :: h = 1e-3_dp
+        real(dp) :: b(3), size_b
+        integer :: st
+        call field%eval([r, 0.0_dp, z], b, st)
+        size_b = norm2(b)
+        if (level == 1) then
+            g = sqrt(size_b)*0.1_dp*wave(r, z)
+            return
+        end if
+        b = b/size_b/(2*h)
+        g = b(1)*(stretch(field, level - 1, r + h, z) - stretch(field, level - 1, r - h, z)) + &
+            b(3)*(stretch(field, level - 1, r, z + h) - stretch(field, level - 1, r, z - h))
+        g = merge(g/size_b**2, g*size_b**1.5_dp, level == 2)
+    end function stretch
+
+    pure real(dp) function wave(r, z)
+        real(dp), intent(in) :: r, z
+        wave = sin(3*(r - 1.65_dp))*cos(2*z) + z
+    end function wave
 
     pure function moving(r, z) result(y)
         real(dp), intent(in) :: r, z
@@ -872,10 +1018,13 @@ contains
         call limiter(m, heat, state, field, wall)
         model%heat_model_t = heat
         model%d = 0.5_dp + m%x(1, :); model%eta = 0.3_dp*model%d
+        model%viscosity = 1.28_dp
         model%source = 1e20_dp*m%vol; model%push = 0.1_dp*m%vol
         do nf = 4, 5
         if (nf == 5) then
             model%ds = 2*model%d; model%drift = 1
+            ! The Jacobian leaves out how the flow across the field changes the stress.
+            model%viscosity = 0
             model%ambipolar = 0.5_dp + 0*model%d; model%poloidal = 1.17_dp + 0*model%d
             deallocate (y, v, rp, rm, jv, lost)
         end if

@@ -54,6 +54,17 @@ j_\parallel=\sigma_\parallel\Big(\frac{\nabla_\parallel p_e}{en_e}+\frac{0.71}e\
 | \(\nabla\cdot(\mathbf v_E n)\) with \(\mathbf v_E\) from \(\phi\) | in and out asymmetry of the targets |
 | time derivative, gyroviscosity, fluctuations | dropped: steady state, \(\rho/L\), contained in \(D,\chi\) |
 
+The stress of the ions along the field adds to the left side of (2) and heats the ions,
+
+$$B^{3/2}\nabla_\parallel\frac{\pi}{B^{3/2}},\qquad \pi=\frac{\pi_0}{\sqrt{1+(\pi_0/\alpha_\pi p_i)^2}},\qquad
+\pi_0=-1.28\,p_i\tau_i\Big(\frac{\nabla_\parallel(\sqrt Bu)}{\sqrt B}+W\Big),\qquad P_i=-\pi\Big(\frac{\nabla_\parallel(\sqrt Bu)}{\sqrt B}+W\Big), \tag{2a}$$
+
+with the collision time \(\tau_i\) of the ions and \(\alpha_\pi=0.5\) (`stress_limit`, 0 leaves the stress out). With drifts the flow across the field stretches the ions as well,
+\(W=\frac14\nabla\times\frac{\mathbf b}B\cdot(\nabla\phi+\nabla p_i/(en)+c\nabla T_i/e)\) with \(c=1.61\), and \(c=-k\) where \(k\) is the poloidal flow of (16). \(W\) vanishes with \(u\) in a rigid rotation. The
+stress is half of \(p_i\) in front of the X-point of TCV and 0.01 of it in the cold leg.
+
+The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
+
 Solved are (1) to (3) for one ion species without current, where \(-en\nabla_\parallel\phi=\nabla_\parallel p_e\) turns (2) into a force
 \(-\nabla_\parallel(p_e+p_i)\). With a given density, \(u=0\) and \(D=0\). The heat flux along the field is
 
@@ -154,7 +165,9 @@ take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja
 
 E x B carries up to 60 times more than diffusion from cell to cell, and values could alternate between neighbours. A flux \(\frac14|\Phi|(-\frac12q_{-1}+\frac32q_0-\frac32q_1+\frac12q_2)\) between the nodes 0 and 1 of a face
 with the E x B flow \(\Phi\) damps this for particles, momentum and energy \(q\). It falls as \(h^3\) in a smooth plasma and fades out between cells that differ by a large factor. The drifts act
-outside \(\rho=0.9\). Further inside the mean free path is too long for their heat fluxes in a fluid, and the coefficients contain their transport.
+outside \(\rho=0.9\). Further inside the mean free path is too long for their heat fluxes in a fluid, and the coefficients contain their transport. Their
+strength \(w\) rises from 0 to 1 between \(\rho=0.9\) and 0.95. It stands under the gradient, \(\nabla\cdot(\mathbf b\times\nabla(wG)/(eB))\), because in front of it
+\(\nabla w\cdot(\mathbf b\times\nabla G)\) would exceed the divergence itself, and the exchange with it would carry density out of the plasma.
 
 The drift grows with the energy of an ion, so the magnetic drifts carry the means of a moving Maxwellian, with \(k=m_iu^2/2\)
 
@@ -312,7 +325,12 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | current of the magnetic drifts in a circular tokamak, \(\phi=-2(qR_0)^2p'\sin\theta/(F\sigma_\parallel)\), both signs of the field | 1.034 of it |
 | given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.1 %, 4.4 and 1.0 %, 4.8 and 1.2 % |
 | largest cooling over largest heating of ions of 0.01 eV by drifts between cells of different \(n\) and \(u\), also where the drifts set in | \(5\cdot10^{-5}\) |
-| the same, heat, kinetic energy and power of the current together | \(<10^{-11}\) |
+| net over total flow of particles by magnetic drifts through a circle where they set in, pressures constant on circles, 16 and 32 cells, exact 0 | \(1.3\cdot10^{-3}\), \(3\cdot10^{-5}\) |
+| given \(\phi\), \(T\), \(n\) and \(u\): heat, kinetic energy and power of the current together | \(<10^{-11}\) |
+| force of the stress (2a) of a given \(u\) and \(T_i\) in a torus, two meshes | 6.6 and 1.4 % |
+| stress of \(u\propto B^{-1/2}\), power of the stress and of its heat together | \(3\cdot10^{-12}\), \(10^{-14}\) |
+| stress of a rigid rotation \(\phi=-\omega\psi\) over that without \(W\), two meshes | 0.4 and 0.7 % |
+| Coulomb logarithm of the NRL formulary at two states, by hand | 12.03 and 9.68 |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
@@ -586,15 +604,15 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 | measured, peak | 33 ± 6 / 12 ± 3 | 19 ± 4 / 18 ± 1 | |
 | measured, integral | 32 / 16 | 21 / 17 | |
 | no drifts, fluid atoms | 26, 32 | 26, 43 | 3.64 |
-| drifts, fluid atoms, peak | 32 / 8 | 22 / 11 | 3.55 / 2.34 |
-| integral | 51 / 18 | 44 / 27 | |
-| drifts, kinetic atoms, 2.1 % carbon, peak | 13 / 7 | 11 / 10 | 1.48 / 1.53 |
-| integral | 21 / 15 | 21 / 18 | |
+| drifts, fluid atoms, peak | 34 / 11 | 22 / 14 | 3.35 / 2.90 |
+| integral | 50 / 22 | 42 / 28 | |
+| drifts, kinetic atoms, 2.1 % carbon, peak | 15 / 8 | 12 / 10 | 1.41 / 2.00 |
+| integral | 22 / 16 | 24 / 17 | |
 | SOLPS-ITER, which fitted the coefficients to these data | | | 1.34 to 1.39 |
 
-- Drifts bring the asymmetry of the targets, kinetic atoms the integral at the outer one. The profiles there are too wide.
+- Drifts bring the asymmetry of the targets, kinetic atoms the integral at the outer one. The profiles there are too wide. With the \(\nabla B\) drift away from the X-point the targets are too hot.
 - The rounds of the particles start in the plasma of the fluid atoms or in that of another case. Both end in the same state within \(5\cdot10^{-4}\) in \(\ln n\) (root mean square, the largest difference is \(5\cdot10^{-3}\)).
-- `ion_markers` = 20000 guiding centres in the plasma without drifts return the peaks of the fluid within 10 % and the integrals within 7 %. With drifts and kinetic atoms they bring 1.3 and 1.4 times the ions of the fluid to the inner target. The potential does not respond to them.
+- `ion_markers` = 20000 guiding centres in the plasma without drifts return the peaks of the fluid within 10 % and the integrals within 7 %. With drifts and kinetic atoms they bring 1.3 times the ions of the fluid to the inner target. The potential does not respond to them.
 - The score, its cases and other codes are in [plasma-edge](https://github.com/itpplasma/plasma-edge).
 
 ## Limits of validity
@@ -604,7 +622,8 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - Classical parallel transport needs a mean free path shorter than the line. \(L_c\) reproduces the kinetic heat flux of the electrons within 40 %. For ions \(L_c\), and for both \(\alpha_a\), are not tested against kinetics.
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
-- An impurity takes energy but no particles and momentum from the plasma. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
+- An impurity takes energy but no particles and momentum from the plasma. It leaves \(\kappa_0\) and \(\eta\) those of a pure plasma, 8 % too high for \(Z_{eff}=1.25\) in the electrons. The charge states of (18) do not drift across the field. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
+- The stress (2a) leaves out the heat flux along the field and its own part in the current.
 - The atoms of (20) are a fluid. In TCV, where their mean free path is wider than a divertor leg, they raise the density in the leg by 1.5 against particles (`atom_rounds`). At walls that keep every atom the
   fluid ionises 0.76 of the share of kinetic atoms. Molecules and collisions between atoms are missing in both.
 
@@ -618,3 +637,4 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
 - ADAS, hydrogen `scd12_h`, `acd12_h`, `plt12_h`, `prb12_h`, `ccd96_h`, from the same source.
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.
+- V. Rozhansky et al., Nucl. Fusion 49, 025007 (2009), [10.1088/0029-5515/49/2/025007](https://doi.org/10.1088/0029-5515/49/2/025007), Eqs. (9), (11), (12) for the stress and the exchange by magnetic drifts.

@@ -15,7 +15,7 @@ module milca_heat_3d
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     implicit none
     private
-    public :: heat_model_t, heat_state_t, heat_coulomb, heat_solve, heat_residual, &
+    public :: heat_model_t, heat_state_t, heat_coulomb, coulomb_ratio, heat_solve, heat_residual, &
         heat_response, wall_state
 
     integer, parameter, public :: HEAT_OK = 0, HEAT_BAD_INPUT = 1, HEAT_NO_CONVERGENCE = 2, &
@@ -35,6 +35,9 @@ module milca_heat_3d
         real(dp) :: gamma(2) = [4.5_dp, 2.5_dp]
         !> Collision time of electrons tau0 T^(3/2)/n, 0 without exchange.
         real(dp) :: tau0 = 0
+        !> Coulomb logarithm of kap0 and tau0 over that at each node. If allocated, the solver
+        !> renews it before each step and holds it within.
+        real(dp), allocatable :: log_ratio(:)
         !> Decay length of the temperature at the side of the wall [m], 0: no loss.
         real(dp) :: decay = 0
         real(dp), allocatable :: ln_n(:)
@@ -45,6 +48,7 @@ module milca_heat_3d
         real(dp), allocatable :: value(:, :)   !< ln(T/eV) there
     contains
         procedure :: over => free_length
+        procedure :: clog => log_ratio_at
     end type
 
     type :: heat_state_t
@@ -77,6 +81,26 @@ contains
         model%tau0 = k*m_e/3.2_dp*qe**1.5_dp
     end subroutine heat_coulomb
 
+    !> Logarithm that belongs to tau0 over that of electrons with ions of charge 1 at ln Te
+    !> and ln n [NRL Plasma Formulary]. Below e^2 eV the classical distance of closest
+    !> approach replaces the wavelength of the electron.
+    elemental real(dp) function coulomb_ratio(tau0, lt, ln) result(ratio)
+        real(dp), intent(in) :: tau0, lt, ln
+        real(dp), parameter :: per_cm3 = 1e-6_dp
+        real(dp) :: held, k
+        call spitzer_kappa0(1.0_dp, qe, coulomb_si, m_e, k)
+        held = k*m_e/3.2_dp*qe**1.5_dp/tau0
+        ratio = held/max(24 - (ln + log(per_cm3))/2 + lt + min(0.0_dp, lt/2 - 1), 2.0_dp)
+    end function coulomb_ratio
+
+    !> The ratio at the node a, 1 with the same logarithm everywhere.
+    pure real(dp) function log_ratio_at(self, a) result(ratio)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: a
+        ratio = 1
+        if (allocated(self%log_ratio)) ratio = self%log_ratio(a)
+    end function log_ratio_at
+
     !> Temperatures z in front of the wall and powers f into it for a leg that
     !> ends there, with derivatives in (ln n, ln Te, ln Ti) of the node. The
     !> conduction to the wall equals the flux through the sheath.
@@ -100,7 +124,8 @@ contains
                 g(2), dg(2, 1), dg(2, 2), dg(2, 3), dg(2, 4), dg(2, 5))
             ! ln h - ln g falls steadily with z and tends to -infinity at z = y.
             do s = 1, 2
-                call parallel_heat(ln, ln, y(s), z(s), model%kap0(s), model%power(s), qe, &
+                call parallel_heat(ln, ln, y(s), z(s), model%kap0(s)*model%clog(m%from(l)), &
+                    model%power(s), qe, &
                     model%mass(s), model%limit(s), model%over(m%from(l)), m%length(l), m%area(l), &
                     1.0_dp, h, dh(1), dh(2), dh(3), dh(4))
                 if (.not. h > 0) return
@@ -188,9 +213,9 @@ contains
                 end do
                 ! The hot side limits the flux. With a mean the flux would grow with the
                 ! temperature of the cold side.
-                call parallel_heat(model%ln_n(a), lf(l), y(s, a), yf(l), model%kap0(s), &
-                    model%power(s), qe, model%mass(s), model%limit(s), model%over(a), &
-                    m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > yf(l)), f(l), &
+                call parallel_heat(model%ln_n(a), lf(l), y(s, a), yf(l), &
+                    model%kap0(s)*model%clog(a), model%power(s), qe, model%mass(s), &
+                    model%limit(s), model%over(a), m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > yf(l)), f(l), &
                     h(1), h(2), fa(l), fb(l))
             end do
             do l = 1, m%nlegs
@@ -263,7 +288,7 @@ contains
         if (model%tau0 > 0) then
             do a = 1, n
                 call ion_electron_exchange(model%ln_n(a), y(1, a), y(2, a), qe, model%mass(1), &
-                    model%mass(2), model%tau0, h(1), h(2), h(3), h(4))
+                    model%mass(2), model%tau0*model%clog(a), h(1), h(2), h(3), h(4))
                 h = h*m%vol(a)
                 r(a) = r(a) + h(1)
                 r(n + a) = r(n + a) - h(1)
@@ -343,6 +368,7 @@ contains
         logical, intent(in), optional :: verbose
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
+        type(heat_model_t) :: now
         real(dp), allocatable :: r(:), d(:), store(:)
         real(dp) :: tol, step
         integer(8) :: c0, c1, rate
@@ -365,8 +391,11 @@ contains
         if (allocated(state%wall)) deallocate (state%wall)
         allocate (state%wall(2, m%nlegs))
         state%factors = 0; state%krylov = 0
+        now = model
         do it = 1, limit
-            call heat_residual(m, model, state%y, r, ok, jac=jac)
+            if (allocated(now%log_ratio)) now%log_ratio = coulomb_ratio(model%tau0, &
+                state%y(1, :), model%ln_n)
+            call heat_residual(m, now, state%y, r, ok, jac=jac)
             if (.not. ok) exit
             ! Heat capacity over a time step. Newton tries the steady state at once. If that
             ! is far, the plasma evolves with a step that grows without bound.
@@ -411,7 +440,7 @@ contains
         status = HEAT_NO_CONVERGENCE
         call system_clock(c1)
         state%seconds = real(c1 - c0, dp)/rate
-        call heat_residual(m, model, state%y, r, ok, wall=state%wall, side=state%side, &
+        call heat_residual(m, now, state%y, r, ok, wall=state%wall, side=state%side, &
             exchange=state%exchange)
         if (.not. ok .or. state%change >= tol) return
         state%defect = sum(r)
@@ -429,12 +458,16 @@ contains
         integer, intent(out) :: status
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
+        type(heat_model_t) :: now
         real(dp) :: r(2*m%n), d(2*m%n, 2), x(2*m%n)
         integer :: s
         logical :: ok
         status = HEAT_FACTOR
         solver%common = model%tau0 > 0
-        call heat_residual(m, model, state%y, r, ok, jac=jac, d_chi=d)
+        now = model
+        if (allocated(now%log_ratio)) now%log_ratio = coulomb_ratio(model%tau0, state%y(1, :), &
+            model%ln_n)
+        call heat_residual(m, now, state%y, r, ok, jac=jac, d_chi=d)
         if (.not. ok) return
         do s = 1, 2
             call solver_solve(solver, m, jac, -d(:, s), x, ok)
