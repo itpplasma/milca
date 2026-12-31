@@ -597,7 +597,7 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
 target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
     src/edge/field_aligned_mesh.f90)
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
-    src/edge/heat_3d.f90 src/edge/atoms_3d.f90 src/edge/flow_3d.f90
+    src/edge/heat_3d.f90 src/edge/atoms_3d.f90 src/edge/atoms_kinetic_3d.f90 src/edge/flow_3d.f90
     src/edge/transport_profiles.f90
     src/edge/charge_states_3d.f90 src/edge/line_heat.f90
     src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
@@ -1633,7 +1633,7 @@ endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
 target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
-foreach(check invariants contours logarithm slowing ledger rays core states penetration parallel sphere banana plateau
+foreach(check invariants contours logarithm slowing ledger rays core states penetration parallel sphere bounce banana plateau
         collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 900 PROCESSORS 2
