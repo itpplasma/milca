@@ -122,7 +122,7 @@ program edge_transport_main
         flux_limit(2) = [0.2_dp, 1.0_dp], sheath(2) = [4.5_dp, 2.5_dp], vacuum = 0.01_dp, &
         decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
         d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
-        stress_limit = 0.5_dp, conduction_ratio = 0, d_current_m2_s = 1, poloidal_flow = 1.17_dp, &
+        stress_limit = 0.5_dp, conduction_ratio = 0, d_current_m2_s = 0.01_dp, poloidal_flow = 1.17_dp, &
         drifts = 0, drift_rho = 0.9_dp, flute_limit = 0
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
