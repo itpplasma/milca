@@ -158,6 +158,9 @@ conductivity on a first guess drives currents between plates whose heat runs awa
 A plasma that already carries currents, such as the one to which the atoms are added, starts at the end of this path (`begun` of `flow_solve`). Without its conductivity
 and drifts it would leave its state first.
 
+`start_csv` takes the `_nodes.csv` of an earlier run with the same fields as first guess, on the same or another grid. TCV-X21 with atoms and conduction without the
+kinetic reduction (`free_length_m` below zero) converges from there in 21 steps, from the start at rest it stalls.
+
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
 ([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV. The default of 1 m²/s flattens the potential of the scrape-off layer.
 
@@ -579,7 +582,8 @@ scattering, \(d=\langle(\text{calculated}-\text{measured})^2/\text{error}^2\rang
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
 - An impurity takes energy but no particles and momentum from the plasma. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
-- Atoms are a fluid. Behind a mean free path longer than the plasma is wide \(\ell\) sets their flux. At walls that keep every atom the fluid ionises 0.76 of the share of kinetic atoms. Molecules are missing.
+- Atoms are a fluid. In the plasma of TCV-X21 without drifts they carry 39 kW to the wall, `atom_markers` particles in the same plasma 23 kW. The vessel holds 3.9 instead of
+  1.8·10¹⁷ of them and 12 instead of 26 % are ionised inside the separatrix. Behind a mean free path longer than the plasma is wide \(\ell\) sets their flux. At walls that keep every atom the fluid ionises 0.76 of the share of kinetic atoms. Molecules are missing.
 - In the plasma of TCV the mean free path of the atoms is up to 100 cells long. Constant coefficients with full drifts, and (21) with a viscosity of 0.05 \(D\), do not converge there.
 
 ## Sources
