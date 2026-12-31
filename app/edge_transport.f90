@@ -395,8 +395,9 @@ contains
         end if
         if (start_csv /= '') then
             call plasma_from(start_csv, same)
-            ! On the same nodes the potential has settled already.
-            if (same .and. potential) first_step = 1e-7_dp
+            ! On the same nodes the potential has settled already. Between two grids it settles
+            ! while the plasma hardly moves.
+            if (potential) first_step = merge(1e-7_dp, 1e-10_dp, same)
             same = same .or. .not. potential
             begun = .true.
         else if (allocated(model%atoms)) then
@@ -408,7 +409,7 @@ contains
         end if
         if (atom_rounds > 0 .and. same) then
             ! The particles start in this plasma, which may be one with particles already.
-            allocate (flow%wall(3, m%nlegs))
+            allocate (flow%wall(3, m%nlegs), first(size(flow%y, 1), m%n))
             call flow_residual(m, model, flow%y, first, ok, wall=flow%wall)
             if (.not. ok) error stop 'edge_transport: start_csv is no plasma of this case'
         else

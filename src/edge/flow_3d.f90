@@ -1240,8 +1240,9 @@ contains
                 cycle
             end if
             if (state%change < tol .and. step > 1e3_dp) exit
-            ! The potential follows the plasma at once, so its change bounds the step less.
-            if (electric) largest = max(largest, state%change/10)
+            ! The potential follows the plasma at once, so its change bounds the step less and
+            ! lets it double at least.
+            if (electric) largest = max(largest, min(state%change/10, 0.25_dp))
             if (step <= 1e-2_dp .or. largest < 0.8_dp*least) then
                 stuck = 0
                 least = merge(huge(1.0_dp), largest, step <= 1e-2_dp)
