@@ -82,6 +82,9 @@ program edge_transport_main
     logical :: impurity_radiates = .false.
     character(len=2) :: radiator = 'C'
     real(dp) :: radiator_share = 0
+    ! It radiates outside of the radius radiator_rho and has been in the plasma for
+    ! radiator_ne_tau [s/m^3], which is short in front of a wall.
+    real(dp) :: radiator_rho = 0, radiator_ne_tau = 5e16_dp
     ! atom_files, ADF11 files of ionisation, recombination, lines, recombination radiation and
     ! charge exchange of hydrogen, add atoms of the fuel: recycling is the share of the ions
     ! that returns from the wall, pump the share of the atoms meeting the wall that stays,
@@ -137,7 +140,8 @@ program edge_transport_main
         conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
-        impurity_radiates, radiator, radiator_share, atom_files, recycling, pump, release_ev, &
+        impurity_radiates, radiator, radiator_share, radiator_rho, radiator_ne_tau, &
+        atom_files, recycling, pump, release_ev, &
         atom_limit, atom_markers, atom_rounds, reflection_files, &
         ion_angle_deg, ion_markers, density_separatrix_m3, &
         density_place_m
@@ -499,6 +503,8 @@ contains
             if (st /= COOLING_OK) error stop 'edge_transport: radiator'
             allocate (model%dirt%share(m%n), source=merge(0.0_dp, radiator_share, &
                 impurity_radiates))
+            where (label%rho < radiator_rho) model%dirt%share = 0
+            model%dirt%ne_tau = radiator_ne_tau
         end if
         if (density_separatrix_m3 > 0) then
             model%gauge = density_gauge(m, label%rho, density_place_m)
