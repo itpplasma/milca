@@ -17,7 +17,7 @@ module milca_atoms_3d
     implicit none
     private
     public :: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, atoms_solve, &
-        radiation_terms, exchange_matrix, ln_rate
+        radiation_terms, exchange_matrix, ln_rate, approach
 
     real(dp), parameter, public :: ionisation_ev = 13.598_dp
 
@@ -38,8 +38,6 @@ module milca_atoms_3d
         !> powers [W m^3] of lines and of recombination with bremsstrahlung, by temperature and
         !> density. A process without data is absent.
         type(atomic_data_t) :: ionisation, recombination, exchange, line, continuum
-    contains
-        procedure :: approach => atoms_approach
     end type
 
     !> Impurity of the density share(a) n at node a with the cooling rate of species.
@@ -73,22 +71,23 @@ contains
         self%row(self%top) = row; self%col(self%top) = col; self%value(self%top) = value
     end subroutine triplets_add
 
-    !> Derivatives for the next step after a change of ln n by change. Where the atoms fly over many
-    !> cells the limit switches with the sign of the gradient, and Newton converges from nearby
-    !> only. With a held limit the steps converge from any guess, but linearly. The derivative of
-    !> the limit comes in as far as the changes fall. Half the missing part doubles a step, so
-    !> growth up to a larger factor is no divergence.
-    subroutine atoms_approach(self, change, growth)
-        class(atoms_t), intent(inout) :: self
+    !> Share tangent of the derivative of a flux limit for the next step after a change of the
+    !> unknowns by change, last the one before. Where the flux is close to its limit, Newton
+    !> converges from nearby only: atoms fly over many cells and the limit switches with the sign
+    !> of the gradient. With a held limit the steps converge from any guess, but linearly. The
+    !> derivative of the limit comes in as far as the changes fall. Half the missing part doubles
+    !> a step, so growth up to a larger factor is no divergence.
+    subroutine approach(tangent, last, change, growth)
+        real(dp), intent(inout) :: tangent, last
         real(dp), intent(in) :: change, growth
         real(dp) :: left
         logical :: well
-        well = change < growth*self%change
-        left = (1 - self%tangent)*merge(0.5_dp, 4.0_dp, well)
+        well = change < growth*last
+        left = (1 - tangent)*merge(0.5_dp, 4.0_dp, well)
         if (left < 1e-3_dp) left = merge(0.0_dp, 0.1_dp, well)
-        self%tangent = merge(0.0_dp, 1 - min(left, 1.0_dp), change > 0.1_dp)
-        self%change = change
-    end subroutine atoms_approach
+        tangent = merge(0.0_dp, 1 - min(left, 1.0_dp), change > 0.1_dp)
+        last = change
+    end subroutine approach
 
     !> Logarithm of a rate at ln T and ln n and its derivatives. The tables end where the
     !> values hardly matter.
@@ -397,7 +396,7 @@ contains
             call sparse_free(solver)
             y(na, :) = y(na, :) + log(max(1 + d, 0.1_dp))
             if (it > 2) now%limit = gas%limit
-            if (it > 3) call now%approach(maxval(abs(d)), 2.5_dp)
+            if (it > 3) call approach(now%tangent, now%change, maxval(abs(d)), 2.5_dp)
             ok = it > 4 .and. maxval(abs(d)) < enough
             if (ok) return
         end do

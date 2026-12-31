@@ -55,7 +55,9 @@ program edge_transport_main
     ! particles_s > 0 [1/s] solves density and flow as well: the particles enter with the
     ! profile exp(-((rho - particle_rho)/particle_width)^2) and diffuse with d_core_m2_s and
     ! d_edge_m2_s, parallel momentum with viscosity_ratio times that. The density above is
-    ! then the first guess.
+    ! then the first guess. The classical viscosity along the field is limited to the share
+    ! stress_limit of the ion pressure, 0 leaves it out. coulomb_log > 0 replaces the
+    ! logarithm calculated at every node.
     ! flute_limit > 1 lets these coefficients and chi grow away from the outboard midplane as
     ! 1/|grad psi|^2, up to this factor, as fluctuations constant along the field line do in
     ! an axisymmetric field. The values given then hold at the outboard midplane.
@@ -111,15 +113,16 @@ program edge_transport_main
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
     ! writes the loads of the wall.
+    real(dp), parameter :: usual_log = 15
     logical :: potential = .false.
     real(dp) :: density_axis_m3 = 5e19_dp, density_edge_m3 = 2e19_dp, density_exponent = 1, &
         exit_m_s = 3e4_dp, power_w(2) = [1e6_dp, 1e6_dp], heat_width = 0.4_dp, &
         chi_core_m2_s(2) = 1, chi_edge_m2_s(2) = 1, chi_error = 0.3_dp, &
-        mass_kg = 3.3435837768e-27_dp, coulomb_log = 15, free_length_m = 10, &
+        mass_kg = 3.3435837768e-27_dp, coulomb_log = 0, free_length_m = 10, &
         flux_limit(2) = [0.2_dp, 1.0_dp], sheath(2) = [4.5_dp, 2.5_dp], vacuum = 0.01_dp, &
         decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
         d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
-        conduction_ratio = 0, d_current_m2_s = 1, poloidal_flow = 1.17_dp, &
+        stress_limit = 0.5_dp, conduction_ratio = 0, d_current_m2_s = 1, poloidal_flow = 1.17_dp, &
         drifts = 0, drift_rho = 0.9_dp, flute_limit = 0
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
@@ -136,7 +139,7 @@ program edge_transport_main
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
-        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, flute_limit, &
+        particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
         conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
@@ -588,7 +591,10 @@ contains
         model%free = max(free_path_length(label%reach(1, :), label%reach(2, :), label%open, &
             free_length_m), 0.1_dp)
         if (free_length_m < 0) model%free = 1e9_dp
-        call heat_coulomb(model%heat_model_t, coulomb_log)
+        call heat_coulomb(model%heat_model_t, merge(coulomb_log, usual_log, coulomb_log > 0))
+        if (.not. coulomb_log > 0) allocate (model%log_ratio(m%n), source=1.0_dp)
+        if (stress_limit > 0) model%viscosity = 1.28_dp
+        model%stress_limit = stress_limit
         allocate (model%ln_n(m%n), model%chi(2, m%n), model%heat(2, m%n))
         do i = 1, m%n
             associate (x => label%rho(i))
@@ -778,7 +784,7 @@ contains
         real(dp), allocatable :: n1(:, :), wall1(:, :), rate(:)
         integer :: k, f
         imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
-        imp%coulomb_log = coulomb_log; imp%length = model%free
+        imp%coulomb_log = merge(coulomb_log, usual_log, coulomb_log > 0); imp%length = model%free
         imp%decay = decay_m
         imp%d = model%d; imp%closed = .not. label%open
         imp%source = m%vol*exp(-((label%rho - impurity_rho)/particle_width)**2)

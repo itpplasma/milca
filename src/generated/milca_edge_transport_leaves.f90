@@ -342,6 +342,66 @@ pure elemental subroutine leg_flow(la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, q
 end subroutine leg_flow
 
 
+pure elemental subroutine leg_viscosity(la, lb, ia, ib, ua, ub, area, s, ga, gb, eta0, alf, qe, wp, &
+        fa, fa_la, fa_lb, fa_ia, fa_ib, fa_ua, fa_ub, fb, fb_la, fb_lb, fb_ia, fb_ib, fb_ua, fb_ub, fh, &
+        fh_la, fh_lb, fh_ia, fh_ib, fh_ua, fh_ub)
+    real(dp), intent(in) :: la, lb, ia, ib, ua, ub, area, s, ga, gb, eta0, alf, qe, wp
+    real(dp), intent(out) :: fa, fa_la, fa_lb, fa_ia, fa_ib, fa_ua, fa_ub, fb, fb_la, fb_lb, fb_ia, &
+        fb_ib, fb_ua, fb_ub, fh, fh_la, fh_lb, fh_ia, fh_ib, fh_ua, fh_ub
+    real(dp) :: ga_ua_m_gb_ub, inv_s, ga_ua_m_gb_ub_inv_s, wp_m_ga_ua_m_gb_ub_inv_s, exp_ia, exp_ib, &
+        exp_ia_p_exp_ib, eta0_exp_prod, sq_inv_prod_sq, prod, prod_area, prod_2, sq_inv_prod_sq_prod_sq, &
+        prod_3, prod_3_ga, prod_4, prod_4_exp_ia, prod_4_exp_ib, prod_5, prod_5_ga, prod_5_ga_gb, prod_3_gb, &
+        ga_ua_m_gb_ub_prod_3, prod_6
+
+    ga_ua_m_gb_ub = ga*ua - gb*ub
+    inv_s = 1.0_dp/s
+    ga_ua_m_gb_ub_inv_s = ga_ua_m_gb_ub*inv_s
+    wp_m_ga_ua_m_gb_ub_inv_s = wp - ga_ua_m_gb_ub_inv_s
+    exp_ia = exp(ia)
+    exp_ib = exp(ib)
+    exp_ia_p_exp_ib = exp_ia + exp_ib
+    eta0_exp_prod = eta0*exp(log(exp_ia_p_exp_ib*0.5_dp)*2.5_dp)
+    sq_inv_prod_sq = wp_m_ga_ua_m_gb_ub_inv_s**2/(exp_ia_p_exp_ib*alf*qe*exp((la + lb)*0.5_dp))**2
+    prod = eta0_exp_prod/sqrt(sq_inv_prod_sq*eta0_exp_prod**2*4 + 1)
+    prod_area = prod*area
+    prod_2 = prod_area*wp_m_ga_ua_m_gb_ub_inv_s
+    sq_inv_prod_sq_prod_sq = sq_inv_prod_sq*prod**2
+    prod_3 = prod_2*sq_inv_prod_sq_prod_sq*2
+    prod_3_ga = prod_3*ga
+    prod_4 = prod_2*(2.5_dp - sq_inv_prod_sq_prod_sq*6)/exp_ia_p_exp_ib
+    prod_4_exp_ia = prod_4*exp_ia
+    prod_4_exp_ib = prod_4*exp_ib
+    prod_5 = prod_area*inv_s*(1 - sq_inv_prod_sq_prod_sq*4)
+    prod_5_ga = prod_5*ga
+    prod_5_ga_gb = prod_5_ga*gb
+    prod_3_gb = prod_3*gb
+    ga_ua_m_gb_ub_prod_3 = ga_ua_m_gb_ub*prod_3
+    prod_6 = sq_inv_prod_sq_prod_sq*ga_ua_m_gb_ub_inv_s*4
+    fa = prod_2*ga
+    fa_la = prod_3_ga
+    fa_lb = prod_3_ga
+    fa_ia = prod_4_exp_ia*ga
+    fa_ib = prod_4_exp_ib*ga
+    fa_ua = -prod_5_ga*ga
+    fa_ub = prod_5_ga_gb
+    fb = prod_2*gb
+    fb_la = prod_3_gb
+    fb_lb = prod_3_gb
+    fb_ia = prod_4_exp_ia*gb
+    fb_ib = prod_4_exp_ib*gb
+    fb_ua = -prod_5_ga_gb
+    fb_ub = prod_5*gb**2
+    fh = -ga_ua_m_gb_ub*prod_2
+    fh_la = -ga_ua_m_gb_ub_prod_3
+    fh_lb = -ga_ua_m_gb_ub_prod_3
+    fh_ia = -ga_ua_m_gb_ub*prod_4_exp_ia
+    fh_ib = -ga_ua_m_gb_ub*prod_4_exp_ib
+    fh_ua = -prod_area*ga*(prod_6 + wp_m_ga_ua_m_gb_ub_inv_s - ga_ua_m_gb_ub_inv_s)
+    fh_ub = prod_area*gb*(prod_6 + wp - ga_ua_m_gb_ub_inv_s*2)
+
+end subroutine leg_viscosity
+
+
 pure elemental subroutine cross_flow(li, la, lb, ei, ea, ii, ia, ui, ua, ub, d, eta, caa, cab, mi, &
         qe, fn, fn_li, fn_la, fn_lb, fn_ei, fn_ea, fn_ii, fn_ia, fn_ui, fn_ua, fn_ub, fm, fm_li, fm_la, &
         fm_lb, fm_ei, fm_ea, fm_ii, fm_ia, fm_ui, fm_ua, fm_ub, fe, fe_li, fe_la, fe_lb, fe_ei, fe_ea, &

@@ -9,14 +9,15 @@ module milca_flow_3d
     use fortsparse, only: csc_t, csc_from_triplet, csc_transpose, fortsparse_status_t
     use milca_species, only: qe => elementary_charge_si
     use milca_atoms_3d, only: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, &
-        exchange_matrix, radiation_terms, ionisation_ev, ln_rate
+        exchange_matrix, radiation_terms, ionisation_ev, ln_rate, approach
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, ion_electron_exchange, &
-        leg_flow, cross_flow, target_flow, carried_face, leg_current, cross_current, &
+        leg_flow, leg_viscosity, cross_flow, target_flow, carried_face, leg_current, &
+        cross_current, &
         drift_moments, drift_fade, ion_drift_fade
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     use milca_heat_3d, only: heat_model_t, HEAT_OK, HEAT_BAD_INPUT, HEAT_NO_CONVERGENCE, &
-        HEAT_FACTOR
+        HEAT_FACTOR, coulomb_ratio
     implicit none
     private
     public :: flow_model_t, flow_state_t, flow_solve, flow_residual, flow_response, target_state, &
@@ -31,6 +32,13 @@ module milca_flow_3d
     type, extends(heat_model_t) :: flow_model_t
         !> Diffusivity of particles and of parallel momentum [m^2/s], per node.
         real(dp), allocatable :: d(:), eta(:)
+        !> Viscosity of the ions along the field over n Ti tau_i, 4/3 0.96 for Braginskii and 0
+        !> without, and the share of the pressure that the stress does not exceed.
+        real(dp) :: viscosity = 0, stress_limit = 0.5_dp
+        !> Share of the limits of the stress and of the heat fluxes in the derivatives (see
+        !> approach) and the last change of the plasma. At a limit the flux hardly changes with
+        !> the plasma, and Newton far from the solution would overshoot.
+        real(dp) :: tangent = 1, change = 0
         !> Particles [1/s] and momentum along the field [N] given to each node.
         real(dp), allocatable :: source(:), push(:)
         !> Atoms at each node besides those of the last unknown, a negative number if there are
@@ -96,6 +104,20 @@ contains
         w = w*(second - first*(rho - 1))/(second - first**2)
     end function density_gauge
 
+    !> Derivatives of the heat flux q(1) from ya to yb, both ln T, with those in ya and yb at the
+    !> places at: the share tangent of the full ones, the rest with the ratio of q(1) to the
+    !> difference of T^p held.
+    pure subroutine hold_heat(tangent, p, ya, yb, at, q)
+        real(dp), intent(in) :: tangent, p, ya, yb
+        integer, intent(in) :: at(2)
+        real(dp), intent(inout) :: q(:)
+        real(dp) :: gap
+        gap = 1 - exp(p*(yb - ya))
+        if (.not. abs(gap) > 1e-9_dp) return
+        q(2:) = tangent*q(2:)
+        q(at) = q(at) + (1 - tangent)*q(1)*p/gap*[1.0_dp, gap - 1]
+    end subroutine hold_heat
+
     !> Plasma y = (ln Te, ln Ti, ln n, v towards the wall in m/s, potential in V) of a node in
     !> front of the wall: ln T at the wall, heat of electrons and ions, particles, energy of
     !> the ions from the flow and the current, and current f through the sheath, work w of the
@@ -125,7 +147,8 @@ contains
             call sheath(model, m, l, y, v, z, end_area, t, ok)
             if (.not. ok) exit
             do s = 1, 2
-                call parallel_heat(y(3), y(3), y(s), z(s), model%kap0(s), model%power(s), qe, &
+                call parallel_heat(y(3), y(3), y(s), z(s), &
+                    model%kap0(s)*model%clog(m%from(l)), model%power(s), qe, &
                     model%mass(s), model%limit(s), model%over(m%from(l)), m%length(l), m%area(l), &
                     1.0_dp, h, dh(1), dh(2), dh(3), dh(4))
                 ! Conduction and convection from the node and work on the way feed the sheath.
@@ -226,7 +249,8 @@ contains
     contains
         subroutine leaf()
             call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, end_area, &
-                model%gamma(1) - 2, model%gamma(2), model%mass(2), qe, model%kap0(1), &
+                model%gamma(1) - 2, model%gamma(2), model%mass(2), qe, &
+                model%kap0(1)*model%clog(m%from(l)), &
                 model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), t(1, 1), t(2, 1), &
                 t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), &
                 t(1, 2), t(2, 2), t(3, 2), &
@@ -267,7 +291,7 @@ contains
         !> equation: value, derivatives in the own and in the far state.
         real(dp), allocatable :: f(:, :, :), hot(:, :, :), g(:, :, :), v(:), vi(:)
         !> Power of the current in the field of a leg, which heats the electrons of the node.
-        real(dp), allocatable :: joule(:, :), power(:)
+        real(dp), allocatable :: joule(:, :), power(:), turning(:)
         integer, allocatable :: row(:), col(:), ri(:), ci(:)
         real(dp) :: far(5), warm(5), t(9, 7), h(5), z(2), w(2), dw(2, 5), &
             df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5), lost_atoms(5)
@@ -283,8 +307,9 @@ contains
         ! Atoms count in the unit of the ions.
         unit_all = unit(3); unit_all(:nf) = unit(:nf)
         if (present(wall)) wall = 0
+        if (model%viscosity > 0 .and. model%drift > 0) turning = across()
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
-        !$omp private(a, k, far, warm, t, h, z, w, dw, df, wl, sg, aa, ab, b0, own, s, good)
+        !$omp private(a, k, far, warm, t, kin, h, z, w, dw, df, wl, sg, aa, ab, b0, own, s, good)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -341,17 +366,50 @@ contains
             g(to, 4, l) = sg*t([1, 4, 6, 2, 8, 5, 7, 3, 9], 5)
             g(to, 1, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 6)
             g(to, 2, l) = -t([1, 4, 6, 2, 8, 5, 7, 3, 9], 7)
+            if (model%viscosity > 0) then
+                kin = 0
+                if (allocated(turning)) kin = (turning(a) + sum(m%weight(m%first(l): &
+                    m%first(l + 1) - 1)*turning(m%node(m%first(l):m%first(l + 1) - 1))))/2
+                call leg_viscosity(y(3, a), warm(3), y(2, a), warm(2), sg*speed*y(4, a), &
+                    sg*speed*warm(4), m%area(l), m%length(l), sqrt(b0/m%bmean(l)), &
+                    sqrt(m%bend(l)/m%bmean(l)), model%viscosity*qe*model%tau0* &
+                    sqrt(2*model%mass(2)/model%mass(1))*model%clog(a), model%stress_limit, qe, &
+                    kin, &
+                    t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
+                    t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
+                    t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
+                if (model%tangent < 1) then
+                    kin = kin*m%length(l) + sg*speed*(sqrt(m%bend(l)/m%bmean(l))*warm(4) - &
+                        sqrt(b0/m%bmean(l))*y(4, a))
+                    if (abs(kin) > 0) then
+                        t(2:7, :3) = model%tangent*t(2:7, :3)
+                        t(6, :2) = t(6, :2) - (1 - model%tangent)*sqrt(b0/m%bmean(l))* &
+                            t(1, :2)/kin
+                        t(7, :2) = t(7, :2) + (1 - model%tangent)*sqrt(m%bend(l)/m%bmean(l))* &
+                            t(1, :2)/kin
+                    end if
+                end if
+                t(6:7, :3) = t(6:7, :3)*sg*speed
+                associate (at => [1, 4, 4 + nt, 3, 3 + nt, 5, 5 + nt])
+                    hot(at, 4, l) = -sg*t(:7, 2)
+                    g(at, 4, l) = g(at, 4, l) + sg*(t(:7, 2) - t(:7, 1))
+                    g(at, 2, l) = g(at, 2, l) - t(:7, 3)
+                end associate
+            end if
             do s = 1, 2
-                call parallel_heat(y(3, a), warm(3), y(s, a), warm(s), model%kap0(s), &
-                    model%power(s), qe, model%mass(s), model%limit(s), model%over(a), &
-                    m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > warm(s)), &
+                call parallel_heat(y(3, a), warm(3), y(s, a), warm(s), &
+                    model%kap0(s)*model%clog(a), model%power(s), qe, model%mass(s), &
+                    model%limit(s), model%over(a), m%length(l), m%area(l), &
+                    merge(1.0_dp, 0.0_dp, y(s, a) > warm(s)), &
                     hot(1, s, l), hot(4, s, l), hot(4 + nt, s, l), hot(1 + s, s, l), &
                     hot(1 + nt + s, s, l))
+                if (model%tangent < 1) call hold_heat(model%tangent, model%power(s) + 1, &
+                    y(s, a), warm(s), [1 + s, 1 + nt + s], hot(:, s, l))
             end do
             if (nf < 5) cycle
             do s = 1, 0, -1
                 call leg_current(y(3, a), warm(3), y(1, a), warm(1), volt*y(5, a), volt*warm(5), &
-                    model%kap0(1), model%mass(1), model%over(a), m%length(l), &
+                    model%kap0(1)*model%clog(a), model%mass(1), model%over(a), m%length(l), &
                     model%link*m%area(l), qe, real(s, dp), t(1, 1), t(2, 1), t(3, 1), &
                     t(4, 1), t(5, 1), t(6, 1), &
                     t(7, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(1, 3), &
@@ -416,7 +474,7 @@ contains
             end if
             if (model%tau0 > 0) then
                 call ion_electron_exchange(y(3, a), y(1, a), y(2, a), qe, model%mass(1), &
-                    model%mass(2), model%tau0, h(1), h(2), h(3), h(4))
+                    model%mass(2), model%tau0*model%clog(a), h(1), h(2), h(3), h(4))
                 h = h*m%vol(a)
                 r(1:2, a) = r(1:2, a) + [h(1), -h(1)]
                 call put(1, a, 3, a, h(2)); call put(1, a, 1, a, h(3)); call put(1, a, 2, a, h(4))
@@ -654,7 +712,7 @@ contains
         !> species is the power that their current takes from the field.
         subroutine drifts()
             real(dp) :: p(5, n), dp1(5, 4, n), t1(5, 2), f1(5), work(2), content(4), z1(2), &
-                flux, jump, weight, u1, bend, still(3), two(2)
+                flux, jump, weight, u1, bend, still(3), two(2), share1(2)
             real(dp) :: out1(nf, n)
             integer :: l1, k1, e1, s1, i1, id(6), from
             if (.not. model%drift > 0) return
@@ -680,8 +738,8 @@ contains
             dp1(2:4, :, :) = dp1(2:4, :, :)*spread(spread(still, 2, 4), 3, n)
             do l1 = 1, size(m%face, 2)
                 id = m%face(:, l1)
-                weight = model%drift
-                if (allocated(model%drifting)) weight = weight*sum(model%drifting(id(:2)))/2
+                share1 = [drift_share(id(1)), drift_share(id(2))]
+                weight = sum(share1)/2
                 if (.not. weight > 0) cycle
                 flux = weight*volt*dot_product(m%turn(:, l1), y(5, id))
                 do e1 = 1, 4
@@ -692,7 +750,7 @@ contains
                         t1(1, 2), t1(2, 2), t1(3, 2), t1(4, 2), t1(5, 2))
                     f1 = content(e1)*t1(:, merge(2, 1, e1 == 4))
                     ! The mean pressure on the face against that of the node is the work.
-                    work = merge(qe/2*exp(z1), 0.0_dp, e1 < 3)
+                    work = merge(qe/2*exp(z1)*share1/weight, 0.0_dp, e1 < 3)
                     jump = work(2) - work(1)
                     out1(e1, id(1)) = out1(e1, id(1)) + flux*(f1(1) - jump)
                     out1(e1, id(2)) = out1(e1, id(2)) - flux*(f1(1) + jump)
@@ -757,14 +815,14 @@ contains
                     end do
                 end do
                 do e1 = 1, 5
-                    jump = weight*(p(e1, id(2)) - p(e1, id(1)))
+                    jump = share1(2)*p(e1, id(2)) - share1(1)*p(e1, id(1))
                     do k1 = 1, 6
                         if (.not. abs(m%turn(k1, l1)) > 0) cycle
                         out1(e1, id(k1)) = out1(e1, id(k1)) + m%turn(k1, l1)*jump
                         do s1 = 1, 4
-                            call place(e1, id(k1), s1, id(2), weight*m%turn(k1, l1)* &
+                            call place(e1, id(k1), s1, id(2), share1(2)*m%turn(k1, l1)* &
                                 dp1(e1, s1, id(2)))
-                            call place(e1, id(k1), s1, id(1), -weight*m%turn(k1, l1)* &
+                            call place(e1, id(k1), s1, id(1), -share1(1)*m%turn(k1, l1)* &
                                 dp1(e1, s1, id(1)))
                         end do
                     end do
@@ -784,35 +842,90 @@ contains
             r(:nf, :) = r(:nf, :) + out1
         end subroutine drifts
 
+        !> Strength of the drifts at a node. Where they set in, it belongs under the gradient,
+        !> b x grad(share p)/(e B), whose divergence is that of the drifts in the field and stays
+        !> small. A factor in front of the gradient would add a large one with the slope of share.
+        real(dp) function drift_share(node)
+            integer, intent(in) :: node
+            drift_share = model%drift
+            if (allocated(model%drifting)) drift_share = drift_share*model%drifting(node)
+        end function drift_share
+
+        !> Slope that the flow across the field adds to that of B^(1/2) u in the stress of the
+        !> ions, curl(b/B) . (grad phi + grad p/(e n) + c grad T/e)/4 [Braginskii; Rozhansky 2009,
+        !> Eq. (11)]. A plasma that rotates as a rigid body has no stress. The heat flux adds
+        !> c = 1.61, and -k where the poloidal flow is k dT/dr/(e B). The Jacobian leaves it out.
+        function across() result(slope)
+            real(dp) :: slope(n), sums(3, n), rest(n), all1(n), part1(3), k1
+            integer :: l1, i1, id(6)
+            sums = 0; rest = 0; all1 = 0
+            do l1 = 1, size(m%face, 2)
+                id = m%face(:, l1)
+                part1 = [volt*dot_product(m%turn(:, l1), y(5, id)), &
+                    dot_product(m%turn(:, l1), exp(y(2, id) + y(3, id))), &
+                    dot_product(m%turn(:, l1), exp(y(2, id)))]
+                sums(:, id(1)) = sums(:, id(1)) + part1
+                sums(:, id(2)) = sums(:, id(2)) - part1
+                ! A cell at the wall misses faces, and a flow without divergence leaves it.
+                k1 = dot_product(m%turn(:, l1), sin(real(id, dp)))/ &
+                    sum(m%x(1, id(:2))/m%b(2, id(:2)))
+                rest(id(1)) = rest(id(1)) + k1; rest(id(2)) = rest(id(2)) - k1
+                all1(id(:2)) = all1(id(:2)) + abs(k1)
+            end do
+            do i1 = 1, n
+                k1 = 1.61_dp
+                if (allocated(model%ambipolar) .and. allocated(model%poloidal)) then
+                    if (model%ambipolar(i1) > 0) k1 = -model%poloidal(i1)
+                end if
+                slope(i1) = 0
+                if (abs(rest(i1)) < 1e-9_dp*all1(i1)) slope(i1) = drift_share(i1)/(4*m%vol(i1))* &
+                    (sums(1, i1) + sums(2, i1)*exp(-y(3, i1)) + k1*sums(3, i1))
+            end do
+        end function across
+
         !> The magnetic drifts take from node a what the pressures around it say, C(a, j) p_j,
         !> also when a is empty. Exchange with max(C(a, j), C(j, a), 0) (p_a - p_j) makes the
         !> outflow scale with p_a. It fades out where neighbours differ little, for all means of
         !> the ions together.
+        !> With R/B_phi the same on all faces around a node the sum is zero for any p. What the
+        !> value at a contributes is therefore left out of C(a, j), or its large terms, which
+        !> cancel, would set the exchange [Rozhansky 2009, Eq. (9)].
         subroutine upwind(p, dp1, out1)
             real(dp), intent(in) :: p(:, :), dp1(:, :, :)
             real(dp), intent(inout) :: out1(:, :)
             type(csc_t) :: from, onto
             type(fortsparse_status_t) :: st1
             integer, allocatable :: row1(:), col1(:)
-            real(dp), allocatable :: v1(:)
-            real(dp) :: fade, dfade(4, 2), share, rate2, sign2, gap, change
+            real(dp), allocatable :: v1(:), rest(:), all1(:)
+            real(dp) :: span, own1, fade, dfade(4, 2), rate2, sign2, gap, change
             integer :: l2, k2, a2, b2, e2, s2, i2, top2, ends(2)
             allocate (row1(24*size(m%face, 2)), col1(24*size(m%face, 2)))
             allocate (v1(24*size(m%face, 2)), source=0.0_dp)
+            ! Next to the wall faces are missing and the sum does not vanish.
+            allocate (rest(n), all1(n), source=0.0_dp)
+            do l2 = 1, size(m%face, 2)
+                span = sum(m%x(1, m%face(:2, l2))/m%b(2, m%face(:2, l2)))/2
+                gap = sin(real(m%face(2, l2), dp)) - sin(real(m%face(1, l2), dp))
+                do k2 = 1, 6
+                    a2 = m%face(k2, l2)
+                    rest(a2) = rest(a2) + m%turn(k2, l2)/span*gap
+                    all1(a2) = all1(a2) + abs(m%turn(k2, l2)/span*gap)
+                end do
+            end do
             top2 = 0
             do l2 = 1, size(m%face, 2)
-                ! Where the drifts set in, their share changes from face to face and is a part of
-                ! the divergence.
-                share = model%drift
-                if (allocated(model%drifting)) share = share* &
-                    sum(model%drifting(m%face(:2, l2)))/2
+                span = sum(m%x(1, m%face(:2, l2))/m%b(2, m%face(:2, l2)))/2
                 do k2 = 1, 6
                     if (.not. abs(m%turn(k2, l2)) > 0) cycle
+                    a2 = m%face(k2, l2)
+                    own1 = 1
+                    if (abs(rest(a2)) < 1e-9_dp*all1(a2)) own1 = 1 - m%x(1, a2)/m%b(2, a2)/span
                     do i2 = 1, 2
                         ! Both orders, so that the matrix and its transpose share the pattern.
                         row1(top2 + 1:top2 + 2) = [m%face(k2, l2), m%face(i2, l2)]
                         col1(top2 + 1:top2 + 2) = [m%face(i2, l2), m%face(k2, l2)]
-                        v1(top2 + 1) = (2*i2 - 3)*share*m%turn(k2, l2)
+                        v1(top2 + 1) = (2*i2 - 3)*drift_share(m%face(i2, l2))* &
+                            own1*m%turn(k2, l2)
                         top2 = top2 + 2
                     end do
                 end do
@@ -885,9 +998,7 @@ contains
                 dq(2, 4, i1) = kin1; dq(4, 4, i1) = content(4)*exp(y(3, i1))
             end do
             do l1 = 1, size(m%face, 2)
-                weight = model%drift
-                if (allocated(model%drifting)) weight = weight* &
-                    sum(model%drifting(m%face(:2, l1)))/2
+                weight = (drift_share(m%face(1, l1)) + drift_share(m%face(2, l1)))/2
                 if (.not. weight > 0) cycle
                 weight = weight*volt/4
                 flux = dot_product(m%turn(:, l1), y(5, m%face(:, l1)))
@@ -985,9 +1096,9 @@ contains
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
         real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), tol, step
-        real(dp) :: largest, path, goal, rise, last, losses(5), more, least
+        real(dp) :: largest, path, goal, rise, last, losses(5), more, least, top
         real(dp), allocatable :: settled(:, :)
-        integer :: it, limit, halving, stuck, na
+        integer :: it, limit, halving, stuck, na, cycling, i
         logical :: ok, electric
         status = HEAT_BAD_INPUT
         tol = 1e-8_dp; limit = 200
@@ -1004,10 +1115,12 @@ contains
         solver%group = fields_together(m, model)
         ! The potential has no inertia and settles before the plasma moves.
         step = merge(1e-14_dp, 1e-5_dp, electric)
+        cycling = 0
         if (present(first_step)) step = first_step
         ! The full conductivity drives large currents between plates of the first guess, whose
         ! heat runs away. It is raised once the plasma has settled, and the drifts after it.
         now = model
+        now%tangent = 0
         now%source = state%fuel*model%source
         if (allocated(now%atoms)) now%atoms%tangent = 0
         goal = 1; rise = 0.1_dp; last = 0
@@ -1018,6 +1131,8 @@ contains
         end if
         call follow(path)
         do it = 1, limit
+            if (allocated(now%log_ratio)) now%log_ratio = coulomb_ratio(model%tau0, &
+                state%y(1, :), state%y(3, :))
             call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
             ! A potential below that of the sheath draws electrons without bound.
             do halving = 1, 20
@@ -1048,10 +1163,11 @@ contains
                 exp(-state%y(1, :))))
             if (allocated(model%atoms)) then
                 state%change = max(state%change, maxval(abs(d(na, :))))
-                call now%atoms%approach(maxval(abs(d(na, :))), 2.5_dp)
+                call approach(now%atoms%tangent, now%atoms%change, maxval(abs(d(na, :))), 2.5_dp)
             end if
             if (allocated(model%gauge)) state%change = max(state%change, abs(more))
             state%iterations = it
+            call approach(now%tangent, now%change, maxval(abs(d(:4, :))), 2.5_dp)
             if (.not. ieee_is_finite(state%change)) exit
             if (present(verbose)) then
                 if (verbose) print '(a, i4, 8es11.3, i5)', ' newton', it, &
@@ -1066,6 +1182,17 @@ contains
                 cycle
             end if
             d(:4, :) = d(:4, :)*min(1.0_dp, 1/largest)
+            if (electric) then
+                ! The current through a sheath saturates on both sides of its potential. Newton may
+                ! jump from one to the other while the plasma stands still.
+                cycling = merge(cycling + 1, 0, largest < 1e-3_dp .and. state%change > 1)
+                if (cycling > 5) then
+                    do i = 1, m%n
+                        top = 2*exp(state%y(1, i))/volt
+                        d(5, i) = max(-top, min(top, d(5, i)))
+                    end do
+                end if
+            end if
             if (allocated(model%atoms)) d(na, :) = d(na, :)*min(1.0_dp, 1/largest)
             more = more*min(1.0_dp, 1/largest)
             ! The upstream end of a leg or face changes from step to step. The mean of two
@@ -1185,6 +1312,8 @@ contains
         status = HEAT_FACTOR
         solver%group = fields_together(m, model)
         now = model
+        if (allocated(now%log_ratio)) now%log_ratio = coulomb_ratio(model%tau0, state%y(1, :), &
+            state%y(3, :))
         now%source = state%fuel*model%source
         now%aim = 0
         if (allocated(model%gauge)) now%aim = sum(model%gauge*state%y(3, :))
