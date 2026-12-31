@@ -149,8 +149,11 @@ with the potentials at the two ends of a face, so that a constant \(R/B_\varphi\
 \((B_p/B_\varphi)^2\), and drops the flow out of the plane. The magnetic drifts have the
 divergence of \(\mathbf b\times\nabla p/(eB)\) and are built as the adjoint of the work of E x B. The sum of all powers therefore stays that of
 the walls. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The magnetic drifts
-take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja},0)(p_a-p_j)\) is added in the same way. The ions take one share of the upstream value for
-\(n\), \(u\) and energy, from the differences of all three. Mixing \(u_1\) and \(u_2\) then heats the receiving cell by \(\frac12m_i(u_1-u_2)^2\) per ion and never cools it. The drifts act
+take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja},0)(p_a-p_j)\) is added in the same way. The exchange carries the weight \(s=\delta^4\) with \(\delta=(p_a-p_j)/(p_a+p_j)\), so that it acts between cells that differ by a large factor and leaves smooth profiles alone. The ions have one weight for
+\(n\), \(u\) and energy, which compares density, heat and the energy of the relative motion \(\frac12m_i(u_a-u_j)^2\) with \(T_a+T_j\). No cell then gives more heat than it has.
+
+E x B carries up to 60 times more than diffusion from cell to cell, and values could alternate between neighbours. A flux \(\frac14|\Phi|(-\frac12q_{-1}+\frac32q_0-\frac32q_1+\frac12q_2)\) between the nodes 0 and 1 of a face
+with the E x B flow \(\Phi\) damps this for particles, momentum and energy \(q\). It falls as \(h^3\) in a smooth plasma and fades out between cells that differ by a large factor. The drifts act
 outside \(\rho=0.9\). Further inside the mean free path is too long for their heat fluxes in a fluid, and the coefficients contain their transport.
 
 The drift grows with the energy of an ion, so the magnetic drifts carry the means of a moving Maxwellian, with \(k=m_iu^2/2\)
@@ -226,7 +229,7 @@ hold for ions and atoms together, so that no exchange between them appears. \(p_
 | \(13.6\,\mathrm{eV}\,(InN-\alpha n^2)\) | ADF11 `scd`, `acd` |
 | light of the atoms \(P_{LT}nN\) | `plt` |
 | recombination light and bremsstrahlung \(P_{RB}n^2\) | `prb` |
-| impurity \(c\,n^2L(T_e)\) with a given share \(c\) (`radiator`, `radiator_share`) or that of the charge states (18) (`impurity_radiates`) | [cooling rates](edge-impurities.md), the jumps of the fit at the ends of its ranges are blended over \(\pm5\) % in \(T_e\) |
+| impurity \(c\,n^2L(T_e)\) with a given share \(c\) (`radiator`, `radiator_share`, outside of `radiator_rho`, after the time `radiator_ne_tau`) or that of the charge states (18) (`impurity_radiates`) | [cooling rates](edge-impurities.md), the jumps of the fit at the ends of its ranges are blended over \(\pm5\) % in \(T_e\) |
 
 The wall returns the share `recycling` of the ions as atoms at rest with `release_ev`. Atoms that meet the wall beside a cell leave momentum and energy there, the share
 `pump` stays. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value, as the mean of \(\ln n\) over the surface or, with `density_place_m` \(=R,Z\), next to that place. A density measured at the midplane needs the place, since drifts and the divertor raise the mean over the surface.
@@ -307,8 +310,8 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | Jacobian with potential and drifts | \(6\cdot10^{-9}\) |
 | potential between the middle of a tube and the plate, (14) | 66.136 V against 66.135 V |
 | current of the magnetic drifts in a circular tokamak, \(\phi=-2(qR_0)^2p'\sin\theta/(F\sigma_\parallel)\), both signs of the field | 1.034 of it |
-| given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.2 %, 5.8 and 1.2 %, 4.3 and 1.0 % |
-| largest cooling over largest heating of ions of 0.01 eV by drifts between cells of different \(n\) and \(u\) | 0.2 % |
+| given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.1 %, 4.4 and 1.0 %, 4.8 and 1.2 % |
+| largest cooling over largest heating of ions of 0.01 eV by drifts between cells of different \(n\) and \(u\), also where the drifts set in | \(5\cdot10^{-5}\) |
 | the same, heat, kinetic energy and power of the current together | \(<10^{-11}\) |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |

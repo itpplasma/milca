@@ -394,7 +394,7 @@ contains
         q = 0
         if (present(jac)) then
             allocate (row((432 + 60*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 76*n + &
-                merge(1300*size(m%face, 2), 0, nf > 4)))
+                merge(1900*size(m%face, 2), 0, nf > 4)))
             allocate (col(size(row)), v(size(row)))
         end if
         call links()
@@ -771,6 +771,7 @@ contains
                 end do
             end do
             call upwind(p, dp1, out1)
+            call damp(p, dp1, content, out1)
             ! The drifts change the kinetic energy of the ions as well. What the flow gains or
             ! loses there is heat of the ions.
             do i1 = 1, n
@@ -794,19 +795,24 @@ contains
             type(fortsparse_status_t) :: st1
             integer, allocatable :: row1(:), col1(:)
             real(dp), allocatable :: v1(:)
-            real(dp) :: fade, dfade(4, 2), size2, rate2, sign2, gap, change
+            real(dp) :: fade, dfade(4, 2), share, rate2, sign2, gap, change
             integer :: l2, k2, a2, b2, e2, s2, i2, top2, ends(2)
             allocate (row1(24*size(m%face, 2)), col1(24*size(m%face, 2)))
             allocate (v1(24*size(m%face, 2)), source=0.0_dp)
             top2 = 0
             do l2 = 1, size(m%face, 2)
+                ! Where the drifts set in, their share changes from face to face and is a part of
+                ! the divergence.
+                share = model%drift
+                if (allocated(model%drifting)) share = share* &
+                    sum(model%drifting(m%face(:2, l2)))/2
                 do k2 = 1, 6
                     if (.not. abs(m%turn(k2, l2)) > 0) cycle
                     do i2 = 1, 2
                         ! Both orders, so that the matrix and its transpose share the pattern.
                         row1(top2 + 1:top2 + 2) = [m%face(k2, l2), m%face(i2, l2)]
                         col1(top2 + 1:top2 + 2) = [m%face(i2, l2), m%face(k2, l2)]
-                        v1(top2 + 1) = (2*i2 - 3)*m%turn(k2, l2)
+                        v1(top2 + 1) = (2*i2 - 3)*share*m%turn(k2, l2)
                         top2 = top2 + 2
                     end do
                 end do
@@ -817,13 +823,10 @@ contains
                 do l2 = from%col_ptr(b2), from%col_ptr(b2 + 1) - 1
                     a2 = from%row_idx(l2)
                     if (a2 >= b2) cycle
-                    size2 = model%drift
-                    if (allocated(model%drifting)) size2 = size2*(model%drifting(a2) + &
-                        model%drifting(b2))/2
                     ends = [a2, b2]
                     do e2 = 1, 4
                         sign2 = merge(-1.0_dp, 1.0_dp, e2 == 1)
-                        rate2 = sign2*size2*max(sign2*from%val(l2), sign2*onto%val(l2), 0.0_dp)
+                        rate2 = sign2*max(sign2*from%val(l2), sign2*onto%val(l2), 0.0_dp)
                         if (.not. abs(rate2) > 0) cycle
                         if (e2 == 1) then
                             call drift_fade(p(1, a2), p(1, b2), fade, change, gap)
@@ -851,6 +854,107 @@ contains
                 end do
             end do
         end subroutine upwind
+
+        !> E x B carries far more than diffusion from cell to cell, and the mean of two cells lets
+        !> values alternate between neighbours. The third difference of what it carries flows down
+        !> these jumps, as fast as in an upstream scheme, and vanishes as h^3 in a smooth plasma. It
+        !> fades out where cells differ by a large factor, so that none gives more than it holds.
+        subroutine damp(p, dp1, content, out1)
+            real(dp), intent(in) :: p(:, :), dp1(:, :, :), content(4)
+            real(dp), intent(inout) :: out1(:, :)
+            real(dp) :: q1(4, n), dq(4, 4, n), c1(4), left(3, 2), dleft(4, 2, 0:4, 2), rate1, &
+                weight, flux, gap, all_left, kin1, &
+                others(0:4), change
+            integer :: at(3, n), who(4), step1(3), l1, i1, k1, s1, e1, sp, i2, j2, k2
+            do k2 = 1, size(m%id, 3)
+                do j2 = 1, size(m%id, 2)
+                    do i2 = 1, size(m%id, 1)
+                        if (m%id(i2, j2, k2) > 0) at(:, m%id(i2, j2, k2)) = [i2, j2, k2]
+                    end do
+                end do
+            end do
+            dq = 0
+            do i1 = 1, n
+                kin1 = model%mass(2)*speed**2*y(4, i1)*exp(y(3, i1))
+                q1(1:2, i1) = content(1:2)*exp(y(3, i1) + y(1:2, i1))
+                q1(3, i1) = content(3)*exp(y(3, i1))
+                q1(4, i1) = content(4)*exp(y(3, i1))*y(4, i1)
+                dq(1, 1, i1) = q1(1, i1); dq(2, 2, i1) = q1(2, i1)
+                q1(2, i1) = q1(2, i1) + kin1*y(4, i1)/2
+                dq(:, 3, i1) = q1(:, i1)
+                dq(2, 4, i1) = kin1; dq(4, 4, i1) = content(4)*exp(y(3, i1))
+            end do
+            do l1 = 1, size(m%face, 2)
+                weight = model%drift
+                if (allocated(model%drifting)) weight = weight* &
+                    sum(model%drifting(m%face(:2, l1)))/2
+                if (.not. weight > 0) cycle
+                weight = weight*volt/4
+                flux = dot_product(m%turn(:, l1), y(5, m%face(:, l1)))
+                who(2:3) = m%face(:2, l1)
+                step1 = at(:, who(3)) - at(:, who(2))
+                who(1) = beyond(at(:, who(2)) - step1)
+                who(4) = beyond(at(:, who(3)) + step1)
+                ! Where the next node is missing the values go on in a straight line.
+                c1 = [-0.5_dp, 1.5_dp, -1.5_dp, 0.5_dp]
+                if (who(1) == 0) c1(1:3) = c1(1:3) - 0.5_dp*[-1, 2, -1]
+                if (who(4) == 0) c1(2:4) = c1(2:4) + 0.5_dp*[-1, 2, -1]
+                left = 1; dleft = 0
+                do k1 = 1, 3
+                    if (any(who(k1:k1 + 1) == 0)) cycle
+                    associate (a2 => who(k1), b2 => who(k1 + 1))
+                        call drift_fade(p(1, a2), p(1, b2), left(k1, 1), rate1, gap)
+                        dleft(:, 1, k1, 1) = -rate1*dp1(1, :, a2)
+                        dleft(:, 2, k1, 1) = -gap*dp1(1, :, b2)
+                        call ion_drift_fade(y(3, a2), y(2, a2), y(4, a2), y(3, b2), y(2, b2), &
+                            y(4, b2), model%mass(2)*speed**2/(2*qe), left(k1, 2), &
+                            dleft(3, 1, k1, 2), dleft(2, 1, k1, 2), dleft(4, 1, k1, 2), &
+                            dleft(3, 2, k1, 2), dleft(2, 2, k1, 2), dleft(4, 2, k1, 2))
+                        dleft(:, :, k1, 2) = -dleft(:, :, k1, 2)
+                        left(k1, :) = 1 - left(k1, :)
+                    end associate
+                end do
+                do e1 = 1, 4
+                    sp = merge(1, 2, e1 == 1)
+                    all_left = product(left(:, sp))
+                    others = 0
+                    others(1:3) = [left(2, sp)*left(3, sp), left(1, sp)*left(3, sp), &
+                        left(1, sp)*left(2, sp)]
+                    gap = 0
+                    do k1 = 1, 4
+                        if (who(k1) > 0) gap = gap + c1(k1)*q1(e1, who(k1))
+                    end do
+                    change = weight*abs(flux)*all_left*gap
+                    out1(e1, who(2)) = out1(e1, who(2)) + change
+                    out1(e1, who(3)) = out1(e1, who(3)) - change
+                    do k1 = 1, 6
+                        if (.not. abs(m%turn(k1, l1)) > 0) cycle
+                        change = weight*sign(1.0_dp, flux)*m%turn(k1, l1)*all_left*gap
+                        call place(e1, who(2), 5, m%face(k1, l1), change)
+                        call place(e1, who(3), 5, m%face(k1, l1), -change)
+                    end do
+                    do s1 = 1, 4
+                        do k1 = 1, 4
+                            if (who(k1) == 0) cycle
+                            change = all_left*c1(k1)*dq(e1, s1, who(k1)) + gap*( &
+                                dleft(s1, 1, k1, sp)*others(k1) + &
+                                dleft(s1, 2, k1 - 1, sp)*others(k1 - 1))
+                            if (.not. abs(change) > 0) cycle
+                            change = weight*abs(flux)*change
+                            call place(e1, who(2), s1, who(k1), change)
+                            call place(e1, who(3), s1, who(k1), -change)
+                        end do
+                    end do
+                end do
+            end do
+        end subroutine damp
+
+        !> Node at (i, j, plane) of the grid, 0 outside of it and of the plasma.
+        integer function beyond(at1)
+            integer, intent(in) :: at1(3)
+            beyond = 0
+            if (all(at1 > 0) .and. all(at1 <= shape(m%id))) beyond = m%id(at1(1), at1(2), at1(3))
+        end function beyond
 
         !> Entry of an equation of the drifts and its part in the heat of the ions.
         subroutine place(e1, a1, e2, a2, value)

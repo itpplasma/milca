@@ -800,7 +800,9 @@ contains
                 16*c, error(:, c), balance
             call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts')
             ! Cold ions have no heat to lose. Between cells of different density and flow the
-            ! drifts bring them that of the relative motion.
+            ! drifts bring them that of the relative motion, also where the drifts set in.
+            model%drifting = min(max((hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) - 0.2_dp)/0.05_dp, &
+                0.0_dp), 1.0_dp)
             do i = 1, m%n
                 y(2:4, i) = [log(1e-2_dp), log(1e19_dp) - 9*mod(i, 2), 0.5_dp*(-1)**i*mod(i, 3)]
             end do
@@ -811,7 +813,7 @@ contains
             print '(a, 2es11.2)', 'heat that cold ions lose and gain', maxval(r1(2, :)), &
                 maxval(-r1(2, :))
             call require(maxval(r1(2, :)) < 3e-3_dp*maxval(-r1(2, :)), 'heat of cold ions')
-            deallocate (y, r1, r0)
+            deallocate (y, r1, r0, model%drifting)
         end do
         call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
     end subroutine drift

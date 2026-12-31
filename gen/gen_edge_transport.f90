@@ -180,7 +180,7 @@ program gen_edge_transport
     ! cells differ by a large factor, so that no more leaves an empty cell than it holds.
     ya = sym('za'); yb = sym('zb'); ua = sym('ua'); ub = sym('ub')
     up = (exp(yb) - exp(ya))/(exp(ya) + exp(yb))
-    up = sym('s')*up**2/sqrt(up**2 + rat(1_8, 100_8))
+    up = sym('s')*up**4
     gas = (exp(ya) + exp(yb))/2 - up*(exp(yb) - exp(ya))/2
     call emit_all('carried_face', [character(3) :: 'za', 'zb', 'ua', 'ub'], &
         [character(3) :: 's'], [character(3) :: 'f', 'p'], &
@@ -195,7 +195,7 @@ program gen_edge_transport
     ya = sym('ga'); yb = sym('gb')
     up = (yb - ya)/(ya + yb)
     call emit_all('drift_fade', [character(3) :: 'ga', 'gb'], [character(3) ::], &
-        [character(3) :: 's'], [up**2/sqrt(up**2 + rat(1_8, 100_8))])
+        [character(3) :: 's'], [up**4])
 
     ! Atoms of the density exp(ln) in a plasma of the density exp(li), with the logarithms of
     ! the rate coefficients of charge exchange kc, ionisation ki and recombination kr and of
@@ -270,19 +270,18 @@ program gen_edge_transport
         [sym('pump')*n, m*n*ui, 2*qe*exp(ii)*n - (1 - sym('pump'))*n*(qe*sym('rel') + &
         m*ui**2/2)])
 
-    ! drift_fade for the ions, whose cells also differ by energy and flow. All means of the ions
+    ! drift_fade for the ions, whose cells also differ by heat and flow. All means of the ions
     ! turn to the upstream value together, so that what arrives is hot by its relative motion.
-    ua = sym('ua'); ub = sym('ub')
+    ! What drifts out is seen from the moving cell, which has only its heat to give: a cold cell
+    ! next to a hot one of the same fast flow differs from it as much as at rest.
     te = exp(sym('ia')); ti = exp(sym('ib')); na = exp(sym('la')); nb = exp(sym('lb'))
-    ya = sym('k0')*ua**2; yb = sym('k0')*ub**2
-    aa = na*(te + ya); ab = nb*(ti + yb)
-    fa = na*(rat(5_8, 2_8)*te**2 + rat(9_8, 2_8)*te*ya + ya**2)
-    fb = nb*(rat(5_8, 2_8)*ti**2 + rat(9_8, 2_8)*ti*yb + yb**2)
-    x = sym('k0')*(ua - ub)**2
-    up = 1 - (1 - ((aa - ab)/(aa + ab))**2)*(1 - ((fa - fb)/(fa + fb))**2)*(te + ti)/ &
-        (te + ti + x)
+    aa = na*te; ab = nb*ti
+    fa = na*te**2; fb = nb*ti**2
+    x = sym('k0')*(sym('ua') - sym('ub'))**2
+    up = 1 - (1 - ((aa - ab)/(aa + ab))**2)*(1 - ((fa - fb)/(fa + fb))**2)*((te + ti)/ &
+        (te + ti + x))**2
     call emit_all('ion_drift_fade', [character(3) :: 'la', 'ia', 'ua', 'lb', 'ib', 'ub'], &
-        [character(3) :: 'k0'], [character(3) :: 's'], [up/sqrt(up + rat(1_8, 100_8))])
+        [character(3) :: 'k0'], [character(3) :: 's'], [up**2])
 
     call w%line('end module milca_edge_transport_leaves')
     call w%close()
