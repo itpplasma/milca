@@ -3345,6 +3345,11 @@ set_tests_properties(edge_transport_sn_app PROPERTIES PROCESSORS 4
 add_test(NAME edge_transport_restart_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_restart.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_test(NAME edge_transport_atoms_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_atoms.sh
+    $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_transport_atoms_app PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4")
 set_tests_properties(edge_transport_restart_app PROPERTIES PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(edge_divertor app/edge_divertor.f90)
