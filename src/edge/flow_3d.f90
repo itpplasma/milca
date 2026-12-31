@@ -373,8 +373,8 @@ contains
                 call leg_viscosity(y(3, a), warm(3), y(2, a), warm(2), sg*speed*y(4, a), &
                     sg*speed*warm(4), m%area(l), m%length(l), sqrt(b0/m%bmean(l)), &
                     sqrt(m%bend(l)/m%bmean(l)), model%viscosity*qe*model%tau0* &
-                    sqrt(2*model%mass(2)/model%mass(1))*model%clog(a), model%stress_limit, qe, &
-                    kin, &
+                    sqrt(2*model%mass(2)/model%mass(1))*model%clog(a), model%stress_limit, &
+                    model%over(a), model%mass(2), qe, kin, &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
                     t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
                     t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))

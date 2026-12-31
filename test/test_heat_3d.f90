@@ -856,8 +856,8 @@ contains
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
-        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(2), top, exact, heat, still, spin(2)
+        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :), r2(:, :)
+        real(dp) :: error(2), top, exact, heat, still, spin(2), tau
         integer :: c, i, kind
         logical :: ok
         field%r0 = 1.65_dp; field%f = -4; field%q0 = 2; field%q2 = 0
@@ -865,7 +865,7 @@ contains
             call circular_mesh(m, field, 0.5_dp, 24*c, 12*c, 6)
             call uniform_model(m, model)
             model%tau0 = 4e10_dp; model%stress_limit = 1e9_dp
-            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n), r2(5, m%n))
             do kind = 1, 2
                 do i = 1, m%n
                     y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp), &
@@ -878,6 +878,17 @@ contains
                 call flow_residual(m, model, y, r1, ok)
                 call require(ok, 'plasma with viscosity')
                 r1 = r1 - r0
+                if (kind == 1) then
+                    ! Ions that stream freely over 10 m. n, Ti and with them the share are uniform.
+                    model%length = 10
+                    call flow_residual(m, model, y, r2, ok)
+                    model%length = 1e9_dp
+                    tau = 4e10_dp*sqrt(2*model%mass(2)/model%mass(1))*1e3_dp/1e19_dp
+                    r2(4, :) = r2(4, :) - r0(4, :) - r1(4, :)/ &
+                        (1 + 1.28_dp*tau*sqrt(100*qe/model%mass(2))/10)
+                    call require(ok .and. maxval(abs(r2(4, :))) < 1e-6_dp*maxval(abs(r1(4, :))), &
+                        'viscosity of streaming ions')
+                end if
                 if (kind == 2) then
                     still = maxval(abs(r1(4, :)/m%vol), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.3_dp)/top
                     exit
@@ -898,7 +909,7 @@ contains
             print '(a, i5, 3es11.2)', 'viscosity, error of force, of B^(-1/2), of energy', &
                 24*c, error(c), still, heat
             call require(abs(heat) < 1e-11_dp, 'heat of the viscosity')
-            deallocate (y, r1, r0)
+            deallocate (y, r1, r0, r2)
         end do
         call require(error(2) < 0.05_dp .and. error(1)/error(2) > 3, 'force of the viscosity')
         call require(still < 1e-6_dp, 'viscosity of a flow without stretching')

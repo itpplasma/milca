@@ -121,13 +121,15 @@ program gen_edge_transport
     ! Stress of the ions between the ends of a flux tube from the slope of B^(1/2) u, which a
     ! field of varying strength leaves unstretched, with ga and gb the root of B at the ends
     ! over that of the tube. The flow across the field adds the slope wp. eta0 Ti^(5/2) is the
-    ! viscosity, limited to the pressure alf n Ti.
+    ! viscosity, that of free streaming over the length lc at long mean free path, and the
+    ! stress is limited to alf n Ti.
     tm = (exp(ia) + exp(ib))/2
     n = exp((la + lb)/2)
-    q = eta0*exp(rat(5_8, 2_8)*log(tm))*((gb*ub - ga*ua)/s + sym('wp'))
+    q = eta0*exp(rat(5_8, 2_8)*log(tm))
+    q = q/(1 + q/(lc*sqrt(qe*tm*mi)*n))*((gb*ub - ga*ua)/s + sym('wp'))
     q = area*q/sqrt(1 + (q/(alf*qe*n*tm))**2)
     call emit_all('leg_viscosity', [character(3) :: 'la', 'lb', 'ia', 'ib', 'ua', 'ub'], &
-        [character(4) :: 'area', 's', 'ga', 'gb', 'eta0', 'alf', 'qe', 'wp'], &
+        [character(4) :: 'area', 's', 'ga', 'gb', 'eta0', 'alf', 'lc', 'mi', 'qe', 'wp'], &
         [character(3) :: 'a', 'b', 'h'], [ga*q, gb*q, q*(gb*ub - ga*ua)])
 
     ! Flux from the node i to its neighbour a, with the neighbour b in the other direction,

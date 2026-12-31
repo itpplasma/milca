@@ -57,9 +57,9 @@ j_\parallel=\sigma_\parallel\Big(\frac{\nabla_\parallel p_e}{en_e}+\frac{0.71}e\
 The stress of the ions along the field adds to the left side of (2) and heats the ions,
 
 $$B^{3/2}\nabla_\parallel\frac{\pi}{B^{3/2}},\qquad \pi=\frac{\pi_0}{\sqrt{1+(\pi_0/\alpha_\pi p_i)^2}},\qquad
-\pi_0=-1.28\,p_i\tau_i\Big(\frac{\nabla_\parallel(\sqrt Bu)}{\sqrt B}+W\Big),\qquad P_i=-\pi\Big(\frac{\nabla_\parallel(\sqrt Bu)}{\sqrt B}+W\Big), \tag{2a}$$
+\pi_0=-\frac{1.28\,p_i\tau_i}{1+1.28\,\tau_iv_i/L_c}\Big(\frac{\nabla_\parallel(\sqrt Bu)}{\sqrt B}+W\Big),\qquad P_i=-\pi\frac{\nabla_\parallel(\sqrt Bu)}{\sqrt B}, \tag{2a}$$
 
-with the collision time \(\tau_i\) of the ions and \(\alpha_\pi=0.5\) (`stress_limit`, 0 leaves the stress out). With drifts the flow across the field stretches the ions as well,
+with the collision time \(\tau_i\) of the ions, \(v_i\) and \(L_c\) as in (5) for ions that stream freely, and \(\alpha_\pi=0.5\) (`stress_limit`, 0 leaves the stress out). Without \(L_c\) the stress of the thin outermost plasma stands at its limit with the sign of any small slope. With drifts the flow across the field stretches the ions as well,
 \(W=\frac14\nabla\times\frac{\mathbf b}B\cdot(\nabla\phi+\nabla p_i/(en)+c\nabla T_i/e)\) with \(c=1.61\), and \(c=-k\) where \(k\) is the poloidal flow of (16). \(W\) vanishes with \(u\) in a rigid rotation. The
 stress is half of \(p_i\) in front of the X-point of TCV and 0.01 of it in the cold leg.
 
