@@ -502,7 +502,8 @@ contains
                 if (changed > 0) tree = 'dirty'
             end if
         end if
-        close (unit, status='delete')
+        ! A network file system may refuse to delete a file that was just written.
+        close (unit, status='delete', iostat=ios)
     end subroutine
 
     !> ISO 8601 UTC time from the local clock and its zone offset.

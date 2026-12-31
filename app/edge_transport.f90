@@ -370,8 +370,10 @@ contains
     subroutine solve_flow()
         real(dp), allocatable :: all(:, :, :), bounce(:, :), first(:, :), launch(:), leaves(:, :)
         character(9), allocatable :: responses(:)
+        real(dp) :: first_step
         logical :: begun, same
         begun = .false.; same = .false.
+        first_step = 1e-14_dp
         if (atom_rounds > 0 .and. (atom_files(1) == '' .or. atom_markers < 1)) error stop &
             'edge_transport: atom_rounds need atom_files and atom_markers'
         call setup_losses()
@@ -393,6 +395,8 @@ contains
         end if
         if (start_csv /= '') then
             call plasma_from(start_csv, same)
+            ! On the same nodes the potential has settled already.
+            if (same .and. potential) first_step = 1e-7_dp
             same = same .or. .not. potential
             begun = .true.
         else if (allocated(model%atoms)) then
@@ -409,7 +413,7 @@ contains
             if (.not. ok) error stop 'edge_transport: start_csv is no plasma of this case'
         else
             call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true., &
-                begun=begun)
+                begun=begun, first_step=merge(first_step, 1e-5_dp, potential))
             if (st /= HEAT_OK) error stop 'edge_transport: flow'
         end if
         if (impurity_charge > 0 .and. impurity_radiates) call radiating_impurity()
