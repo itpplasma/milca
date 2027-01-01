@@ -258,13 +258,13 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
 | | D-T power [MW] | 790.08 | 790.26 | 0.02 | 0.54 | agree |
 | | bremsstrahlung [MW] | 12.732 | 13.247 | 3.9 | not known | undecided |
 | | \(\langle j\cdot B\rangle\) at 0.3, 0.5, 0.7 [10⁶ T A/m²] | 1.301, 1.637, 1.841 | 1.204, 1.518, 1.719 | 7.4, 7.3, 6.6 | not known | undecided |
-| STEP flat top, TORAX | volume | 710.54 | 703.71 | 0.96 | 0.39 | DIFFER |
-| | thermal energy | 611.37 | 608.88 | 0.41 | 0.37 | DIFFER |
-| | mean density | 15.241 | 15.277 | 0.24 | 0.74 | agree |
-| | D-T power | 1687.0 | 1703.3 | 0.96 | 0.94 | DIFFER |
+| STEP flat top, TORAX | volume | 708.08 | 703.71 | 0.62 | 0.04 | DIFFER |
+| | thermal energy | 611.30 | 608.88 | 0.40 | 0.03 | DIFFER |
+| | mean density | 15.277 | 15.277 | 0.0003 | 0.05 | agree |
+| | D-T power | 1687.0 | 1703.3 | 0.96 | 0.60 | DIFFER |
 | | bremsstrahlung | 109.12 | 112.49 | 3.0 | not known | undecided |
 | | \(\langle j\cdot B\rangle\) | 1.209, 1.262, 1.474 | 1.342, 1.393, 1.541 | 9.9, 9.4, 4.4 | not known | undecided |
-| STEP flat top, file of JETTO | volume | 710.54 | 704.60 | 0.84 | not known | undecided |
+| STEP flat top, file of JETTO | volume | 708.08 | 704.60 | 0.49 | not known | undecided |
 | | \(\langle j\cdot B\rangle\) | 1.209, 1.262, 1.474 | 1.644, 1.716, 1.925 | 26, 26, 23 | not known | undecided |
 
 - Integrals of the exact equilibrium agree with TORAX [10] within the errors of both. Shared are the input and, for the D-T power, the fit of Bosch and Hale.
@@ -272,7 +272,7 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
   on the profiles of TORAX have the ratio 1.0403, which is the ratio of both results (1.0405). Which of them is closer to the exact radiation is not decided here.
 - Bootstrap current: TORAX evaluates the formula of Redl. The same formula in MILCA gives 1.209 at \(\rho=0.3\) on the exact equilibrium, 1.204 comes from TORAX. The rest is the
   difference between the formula and the drift-kinetic equation, which agrees with NEO-2 and SFINCS to [1 %](bootstrap-current.md#comparison-with-sfincs-and-neo-2) for one kind of ions.
-- STEP: independent contours of \(\psi\) enclose 708.1 m³. MILCA is 0.34 % above, within the 0.35 % it states, TORAX 0.6 % and the file of JETTO 0.5 % below. TORAX also takes its own
+- STEP: independent contours of \(\psi\) enclose 708.09 m³. MILCA lies 0.002 %, TORAX 0.6 % and the file of JETTO 0.5 % below. TORAX also takes its own
   charges of the impurities and one ratio of D to T for all radii, so that its energy and power do not belong to quite the same plasma.
 - STEP: **the bootstrap current is open**. The drift-kinetic value of MILCA lies 23 to 26 % below that of JETTO, the formula of Redl in MILCA (1.490, 1.538, 1.638 at the three
   radii) 9 to 15 %, both relative to JETTO. Which model JETTO used is not in the file. The next section explains why the two values of MILCA differ. A drift-kinetic
