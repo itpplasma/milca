@@ -35,6 +35,8 @@ module milca_heat_3d
         real(dp) :: gamma(2) = [4.5_dp, 2.5_dp]
         !> Collision time of electrons tau0 T^(3/2)/n, 0 without exchange.
         real(dp) :: tau0 = 0
+        !> Share of that exchange per node, 1 if not allocated.
+        real(dp), allocatable :: coupled(:)
         !> Coulomb logarithm of kap0 and tau0 over that at each node. If allocated, the solver
         !> renews it before each step and holds it within.
         real(dp), allocatable :: log_ratio(:)
@@ -49,6 +51,7 @@ module milca_heat_3d
     contains
         procedure :: over => free_length
         procedure :: clog => log_ratio_at
+        procedure :: to_ions => exchange_at
     end type
 
     type :: heat_state_t
@@ -67,6 +70,19 @@ contains
         length = self%length
         if (allocated(self%free)) length = self%free(a)
     end function free_length
+
+    !> Heat from electrons to ions at node a [W/m^3] and its derivatives in ln n, ln Te, ln Ti.
+    pure function exchange_at(self, a, ln, ye, yi) result(h)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: a
+        real(dp), intent(in) :: ln, ye, yi
+        real(dp) :: h(4)
+        h = 0
+        if (.not. self%tau0 > 0) return
+        call ion_electron_exchange(ln, ye, yi, qe, self%mass(1), self%mass(2), &
+            self%tau0*self%clog(a), h(1), h(2), h(3), h(4))
+        if (allocated(self%coupled)) h = self%coupled(a)*h
+    end function exchange_at
 
     !> Classical coefficients of a hydrogen plasma, Braginskii: 3.2 n T tau_e/m_e
     !> and 3.9 n T tau_i/m_i.
@@ -287,9 +303,7 @@ contains
         if (present(exchange)) exchange = 0
         if (model%tau0 > 0) then
             do a = 1, n
-                call ion_electron_exchange(model%ln_n(a), y(1, a), y(2, a), qe, model%mass(1), &
-                    model%mass(2), model%tau0*model%clog(a), h(1), h(2), h(3), h(4))
-                h = h*m%vol(a)
+                h = m%vol(a)*model%to_ions(a, model%ln_n(a), y(1, a), y(2, a))
                 r(a) = r(a) + h(1)
                 r(n + a) = r(n + a) - h(1)
                 if (present(exchange)) exchange = exchange + h(1)
