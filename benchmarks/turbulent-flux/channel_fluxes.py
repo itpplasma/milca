@@ -100,7 +100,8 @@ class Discharge:
 class Archived(Discharge):
     """A discharge of the ITPA profile database in the same form."""
 
-    def __init__(self, folder, label):
+    def __init__(self, folder, label, fast=False):
+        """fast: with the fast deuterium of the beams, where the database has its pressure"""
         _, path, at, self.b0, charge = next(x for x in profile_database.DISCHARGES if x[0] == label)
         d = profile_database.Discharge(pathlib.Path(folder) / path.rsplit("/", 1)[1], at)
         rho = np.linspace(0, 1, 51)
@@ -114,6 +115,15 @@ class Archived(Discharge):
                      "te": te[:, None] / 1e3, "ne": ne[:, None] / 1e19, "w0": rotation, "z_eff": zeff[:, None],
                      "ni": np.column_stack([ne - 6 * carbon, carbon]) / 1e19, "ti": np.column_stack([ti, ti]) / 1e3}
         self.charge, self.mass, self.fast = [1.0, 6.0], [2.0, 12.0], [False, False]
+        rows = profile_database.fast_ions(d, zeff[0], rho) if fast else None
+        if fast and rows is None:
+            raise KeyError("pressure of the fast ions")
+        if fast:
+            n, parallel, perpendicular = rows
+            n = np.maximum(n, 1e-6 * ne)
+            self.data["ni"] = np.column_stack([ne - 6 * carbon - n, carbon, n]) / 1e19
+            self.data["ti"] = np.column_stack([ti, ti, (parallel + 2 * perpendicular) / (3 * n * E)]) / 1e3
+            self.charge, self.mass, self.fast = [1.0, 6.0, 1.0], [2.0, 12.0, 2.0], [False, False, True]
         self.r = self("rmin")
         self.a = self.r[-1]
         x, _, _ = d.signals["VOLUME"]
@@ -148,7 +158,7 @@ class Archived(Discharge):
         te, ti, ne = self("te") * 1e3, self("ti") * 1e3, self("ne") * 1e19
         log = 24 - np.log(np.sqrt(ne * 1e-6) / te)
         tau = 3 * np.sqrt(ME) * (te * E) ** 1.5 * (4 * np.pi * EPS0) ** 2 / (4 * math.sqrt(2 * np.pi) * ne * log * E**4)
-        ions = (self.data["ni"] * [1, 36 / 6]).sum(1) * 1e19
+        ions = (self.data["ni"][:, :2] * [1, 36 / 6]).sum(1) * 1e19
         return 3 * ME / MD * ions / tau * (te - ti) * E
 
     def power(self):

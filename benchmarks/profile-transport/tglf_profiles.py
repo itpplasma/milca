@@ -1,11 +1,12 @@
 """Temperatures of the discharges of profile_database.py with the fluxes of TGLF in place of (P13).
 
-    uv run --no-project --with numpy python tglf_profiles.py DATA_DIR SAT_RULE [only=AUG] [rotation=0]
+    uv run --no-project --with numpy python tglf_profiles.py DATA_DIR SAT_RULE [only=AUG] [rotation=0] [fast=1] [beta=0]
 
 Density, heating, geometry and the temperatures at rho = 0.8 are measured, as for profile_transport with
 mode_radii = 4: the unknowns are -dln(T_e, T_i)/drho at four radii, linear between them and down to zero on the axis,
 at which the heat flux of TGLF equals the heat deposited inside. Differences to (P13): TGLF has the measured
-elongation, triangularity and shift of the surfaces. Collisional fluxes are left out. The command tglf of GACODE has
+elongation, triangularity and shift of the surfaces. fast=1: with the fast deuterium as a species, in the discharges
+with its pressure in the database. beta=0: without magnetic fluctuations and pressure gradient of the line. Collisional fluxes are left out. The command tglf of GACODE has
 to be in the path.
 """
 import json
@@ -37,12 +38,13 @@ def fluxes(plasma, rule):
         path = pathlib.Path(folder) / "one"
         order, n = json.loads((path / "case.json").read_text())["order"], len(species)
         heat = [float(x) for x in (path / "out.tglf.gbflux").read_text().split()][n : 2 * n]
-    return np.array([heat[order.index(1)], sum(heat[i] for i, k in enumerate(order) if k != 1)])
+    return np.array([heat[order.index(1)], sum(heat[i] for i, k in enumerate(order) if k != 1 and species[k]["fast"] == "F")])
 
 
 class Model:
-    def __init__(self, folder, label, rotation):
-        self.d = channel_fluxes.Archived(folder, label)
+    def __init__(self, folder, label, rotation, fast, beta):
+        self.d = channel_fluxes.Archived(folder, label, fast)
+        self.beta = beta
         self.rho = np.linspace(0, 1, 51)
         self.edge = [np.interp(EDGE, self.rho, self.d(name)) for name in ("te", "ti")]
         self.measured = [self.d(name).copy() for name in ("te", "ti")]
@@ -59,10 +61,10 @@ class Model:
             slope = np.interp(self.rho, [0, *RHO], [0, *one])
             total = np.concatenate([[0], np.cumsum((slope[1:] + slope[:-1]) / 2 * np.diff(self.rho))])
             t = edge * np.exp(np.interp(EDGE, self.rho, total) - total)
-            self.d.data[name] = np.column_stack([t] * self.d.data[name].shape[1])
+            self.d.data[name][:, :2] = t[:, None]
 
     def plasma(self, k, up=(1, 1)):
-        return channel_fluxes.local_plasma(self.d, self.r[k], 1, self.rotation, *up)
+        return channel_fluxes.local_plasma(self.d, self.r[k], self.beta, self.rotation, *up)
 
     def balance(self):
         return np.array([self.d.balance(r) for r in self.r]).T
@@ -108,17 +110,20 @@ def solve(model, rule, pool, steps=50, tolerance=0.03, width=0.005):
     return error
 
 
-def main(folder, rule, only="", rotation="1"):
-    print("discharge,rule,rotation,quantity,model over measurement at rho 0.2, 0.4, 0.6,error of the gradients")
+def main(folder, rule, only="", rotation="1", fast="0", beta="1"):
+    print("discharge,rule,rotation,fast ions,beta,quantity,model over measurement at rho 0.2, 0.4, 0.6,error of the gradients")
     with ThreadPoolExecutor(12) as pool:
         for label, *_ in profile_database.DISCHARGES:
             if only not in label:
                 continue
-            model = Model(folder, label, int(rotation))
+            try:
+                model = Model(folder, label, int(rotation), int(fast), float(beta))
+            except KeyError:
+                continue
             error = solve(model, int(rule), pool)
             for name, t in zip(("te", "ti"), model.measured):
                 ratio = np.interp(POINTS, model.rho, model.d(name)) / np.interp(POINTS, model.rho, t)
-                print(label, f"SAT{rule}", rotation, name, *(f"{x:.3f}" for x in ratio), f"{error:.3f}", sep=",", flush=True)
+                print(label, f"SAT{rule}", rotation, fast, beta, name, *(f"{x:.3f}" for x in ratio), f"{error:.3f}", sep=",", flush=True)
 
 
 if __name__ == "__main__":
