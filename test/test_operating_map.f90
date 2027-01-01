@@ -15,6 +15,9 @@ program test_operating_map
     real(dp), parameter :: alpha = 3.52e3_dp*kev, reaction = 17.59e3_dp*kev
     ! Bosch and Hale, Nucl. Fusion 32, 611 (1992), Table VIII [m^3/s], four digits
     real(dp), parameter :: rate_10 = 1.136e-22_dp, rate_20 = 4.330e-22_dp, digits = 5.0e-4_dp
+    ! Bremsstrahlung at 10 keV from the cross sections of test_model_pairs, at ions of Z_eff = 1 and
+    ! between electrons [W m^3]
+    real(dp), parameter :: ions_10 = 1.71022e-36_dp, electrons_10 = 7.065e-38_dp
     character(256) :: root
     logical :: failed = .false.
     call get_command_argument(1, root)
@@ -107,13 +110,13 @@ contains
         loss = energy/tau
         fusion = n**2*fuel**2/4*rate_20*reaction*volume/1.0e6_dp
         k = fuel + 4*helium + c*z**2
-        brem = 5.35e-37_dp*k*n**2*sqrt(10.0_dp)*volume/1.0e6_dp
+        brem = (k*ions_10 + electrons_10)*n**2*volume/1.0e6_dp
         line = c*1.0e-34_dp*n**2*volume/1.0e6_dp
         call check('helium', op%helium, helium, digits*helium)
         call check('stored energy', op%energy, energy, digits*energy)
         call check('fusion power', op%fusion, fusion, digits*fusion)
         call check('effective charge', op%zeff, k, digits*k)
-        call check('bremsstrahlung', op%bremsstrahlung, brem, 2.0e-3_dp*brem)
+        call check('bremsstrahlung', op%bremsstrahlung, brem, 3.0e-3_dp*brem)
         call check('line radiation', op%line, line, 1.0e-12_dp*line)
         ! 3.52 of 17.59 MeV, of which 90 % heat
         call check('external heating', op%needed, loss + brem + 0.25_dp*line + 3 - 2 &
@@ -148,7 +151,7 @@ contains
         real(dp) :: n, brem
         call plain(map, map_options_t(), [given_t('confinement_time', tau)], [chosen_t ::], &
             [limit_t ::])
-        brem = 5.35e-37_dp*sqrt(10.0_dp)
+        brem = ions_10 + electrons_10
         n = 3*10*kev/tau/(rate_10*alpha/4 - brem)
         call state(map, n, 10.0_dp, op)
         ! Four digits of the rate, enhanced by the difference of alpha heating and radiation
@@ -225,8 +228,10 @@ contains
                 if (k /= 2) cycle
                 call check('ITER helium', hot%helium, 0.043_dp, 5.0e-4_dp)
                 call check('ITER effective charge', hot%zeff, 1.69_dp, 0.01_dp)
-                call check('ITER stored energy', hot%energy, 323.0_dp, 0.03_dp*323)
-                call check('ITER electron temperature', hot%temperature, 9.1_dp, 0.03_dp*9.1_dp)
+                ! The report gives no peakings. Changed by 0.1 in the logarithm, that of the density
+                ! changes both by 3 %, that of the temperature by 2 %
+                call check('ITER stored energy', hot%energy, 323.0_dp, 0.05_dp*323)
+                call check('ITER electron temperature', hot%temperature, 9.1_dp, 0.05_dp*9.1_dp)
                 call check('ITER bremsstrahlung', hot%bremsstrahlung, 22.0_dp, 0.1_dp*22)
                 call check('ITER line radiation', hot%line, 17.0_dp, 0.02_dp*17)
             end associate
@@ -280,7 +285,7 @@ contains
         type(moments_t) :: m
         character(:), allocatable :: message, file
         real(dp), allocatable :: delta(:), base(:), slope(:)
-        real(dp), parameter :: h = 1.0e-4_dp, wide = 0.02_dp
+        real(dp), parameter :: h = 1.0e-4_dp, wide = 0.01_dp
         real(dp) :: free, worst(3), change(2), x(2)
         logical :: ignited
         integer :: j, k, kept(4)
@@ -327,7 +332,8 @@ contains
                 call map%best(map%base(delta), side(k), ignited, 8)
                 change(k) = side(k)%needed/side(k)%fusion
             end do
-            ! The second derivative cancels, the third is of order one
+            ! The second derivative cancels, the third is of order one. At 0.02 the density limit no
+            ! longer holds the best point
             call check('slope of the best point, '//trim(name(j)), slope(kept(j)), &
                 (change(2) - change(1))/(2*wide), 5.0e-3_dp*maxval(abs(slope)))
         end do

@@ -113,7 +113,7 @@ In this order. A fix comes before a new model that uses it.
 | X4 | Coulomb logarithm fixed at 15 in the fluid background and in the impurities along a field line | [F9](transport-3d.md), [F10](wall-loads.md) | (10) of the wall loads everywhere |
 | X5 | density of the scrape-off layer of TCV 7 to 8 times too high, four of seven cases without a steady state | [F9](transport-3d.md) | within the measured band, or the missing process is named |
 | X6 | turbulent fluxes of stellarators 2 to 3 times too high | [F4](gyrokinetics.md) | within the band of nonlinear results |
-| X7 | bremsstrahlung 5 to 10 % low, heat of ions up to 14 % low, bootstrap current 9 % low, electron cyclotron absorption 10 % off at 20 keV | [verification chain](verification-chain.md) | each formula replaced by the better one of the chain |
+| X7 | heat of ions up to 14 % low, bootstrap current 9 % low, electron cyclotron absorption 10 % off at 20 keV | [verification chain](verification-chain.md) | each formula replaced by the better one of the chain |
 
 | | Next model | Step | Evidence |
 |---|---|---|---|

@@ -139,7 +139,7 @@ program gen_profile_transport
     frac = (primitive(z) - primitive(0*z))/energy
     call w%emit('power_densities', [character(6) :: 'te', 'ti', 'n', 'exch', 'brems', 'cool', &
         'fusion', 'crit', 'ohm', 'lne'], [character(6) :: 'pei', 'pbrems', 'pline', 'palpe', &
-        'palpi', 'pohm'], [sym('exch')*n*pair*(te - ti), sym('brems')*n**2*sqrt(te), &
+        'palpi', 'pohm'], [sym('exch')*n*pair*(te - ti), sym('brems')*n**2, &
         sym('cool')*n**2, &
         sym('fusion')*n**2*sv*(1 - frac), sym('fusion')*n**2*sv*frac, &
         sym('ohm')*lne/(te*sqrt(te))], ad=.true.)

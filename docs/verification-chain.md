@@ -66,7 +66,7 @@ Tests `model_pairs_*`, in the order of the weight in the predictions.
 | fusion power | profiles, 0-D balance | \(T_b=5\) to 15.5 keV | 0-D 2 to 10 % above | curvature of \(\langle\sigma v\rangle/T^2\) over the profile |
 | \(B\tau_E\) of similar plasmas | profiles at sizes 1 and 2 with equal \(\rho_*,\beta,\nu_*\) | gyro-Bohm and collisions | 1e-4, 1e-15 without collisions | Coulomb logarithms |
 | exponent of \(\rho_*\) in \(B\tau_E\) | profiles, IPB98(y,2) | constant \(\beta,\nu_*\) | -3.00 and -2.69 | the law is not gyro-Bohm |
-| bremsstrahlung | law of the profile solver, cross sections | 1.25 to 20 keV | law 0.7 to 10 % below | collisions of electrons with electrons (7.5 %) and the relativistic term of the ions (2.3 %) are missing |
+| bremsstrahlung | law of the profile solver, cross sections | 1.25 to 20 keV | 0.1 to 0.2 % | fit |
 | alpha power to the ions | profile solver, slowing down | 5 to 20 keV | 1.3 to 4.6 % below | critical energy 40 \(T_e\) instead of 40.7 to 42.2 \(T_e\) |
 | bootstrap current | fitted formula, drift kinetics | \(\nu_{*e}=0.07\) to 0.35 | 1 % | |
 | | | \(\nu_{*e}=1.9\) | formula 9 % below | range of the fit |

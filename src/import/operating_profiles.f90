@@ -7,6 +7,7 @@ module milca_operating_profiles
         I_VOLUME, I_CONTENT, I_CHARGE, I_COOLING, I_CONFINED, I_SYNCHROTRON, I_OHMIC, &
         I_PEAK_N
     use milca_operating_map_leaves, only: profile_moments
+    use milca_plasma_closures, only: bremsstrahlung_parts
     use milca_profile_case, only: profile_case_t
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport, only: inputs, profile_input_t, profile_state_t, profile_solve, &
@@ -90,8 +91,9 @@ contains
 
         subroutine add(n, te, ti, w)
             real(dp), intent(in) :: n, te, ti, w
-            real(dp) :: v(5)
-            call profile_moments(n, te, ti, v(1), v(2), v(3), v(4), v(5))
+            real(dp) :: v(6), rate(2), slope(2)
+            call bremsstrahlung_parts(1000*te, rate, slope)
+            call profile_moments(n, te, ti, rate(1), rate(2), v(1), v(2), v(3), v(4), v(5), v(6))
             m%value = m%value + w*[n, v]; temperature = temperature + w*te; weight = weight + w
         end subroutine add
 

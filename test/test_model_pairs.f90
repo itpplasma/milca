@@ -189,28 +189,32 @@ contains
     end subroutine alpha
 
     subroutine radiation()
-        !! 5.35e-37 Z_eff n_e^2 sqrt(T) of the profile solver against Bethe-Heitler cross sections
-        !! and electron-electron collisions, both averaged over relativistic Maxwellians
+        !! Bremsstrahlung law of the profile solver against Bethe-Heitler cross sections and
+        !! electron-electron collisions, both averaged over relativistic Maxwellians
         real(dp), parameter :: unit = 7.2973525693e-3_dp*2.8179403262e-15_dp**2*me*light**3, &
-            rest = me*light**2/(1.0e3_dp*qe)
-        real(dp), parameter :: t(3) = [1.25_dp, 5.0_dp, 20.0_dp]
-        real(dp) :: fit, slope, nuclei, pairs, ratio(3)
+            rest = me*light**2/(1.0e3_dp*qe), step = 1.0e-4_dp
+        real(dp), parameter :: t(4) = [1.25_dp, 10.0_dp, 12.0_dp, 20.0_dp]
+        real(dp) :: all, slope, between, at_ions(size(t)), pairs(size(t)), unused, up, down
         integer :: i
-        do i = 1, 3
-            call bremsstrahlung(1.0_dp, 1.0_dp, fit, slope)
-            fit = fit*sqrt(t(i)*1.0e3_dp)
-            nuclei = nucleus_thermal_power(t(i)/rest, 16, 10, 10, 40.0_dp)*unit
-            ratio(i) = fit/nuclei
-            print '(a, f6.2, a, es11.4, a, f8.4)', 'T_e [keV] ', t(i), ', at ions [W m^3] ', &
-                nuclei, ', fit over it ', ratio(i)
+        !$omp parallel do schedule(dynamic)
+        do i = 1, size(t)
+            at_ions(i) = nucleus_thermal_power(t(i)/rest, 16, 10, 10, 40.0_dp)*unit
+            pairs(i) = 0.5_dp*pair_energy_rate(t(i)/rest, 12, radiated)*unit
         end do
-        pairs = 0.5_dp*pair_energy_rate(t(3)/rest, 8, radiated)*unit
-        print '(a, f8.4)', 'fit over all collisions at the highest temperature ', &
-            fit/(nuclei + pairs)
-        ! The correction at the ions grows as T/(m c^2)
-        if (abs(ratio(1) - 1) > 0.005_dp) error stop 'nonrelativistic limit'
-        if (abs((1 - ratio(3))/(1 - ratio(2)) - 4) > 0.5_dp) error stop 'relativistic correction'
-        if (abs(fit/(nuclei + pairs) - 0.902_dp) > 0.01_dp) error stop 'electron collisions'
+        do i = 1, size(t)
+            call bremsstrahlung(1.0e3_dp*t(i), 1.0_dp, all, slope)
+            call bremsstrahlung(1.0e3_dp*t(i), 0.0_dp, between, unused)
+            call bremsstrahlung(1.0e3_dp*t(i)*(1 + step), 1.0_dp, up, unused)
+            call bremsstrahlung(1.0e3_dp*t(i)*(1 - step), 1.0_dp, down, unused)
+            print '(a, f6.2, a, 2es13.5, a, 2f9.5)', 'T_e [keV] ', t(i), &
+                ', at ions and between electrons [W m^3] ', at_ions(i), pairs(i), ', law over them ', &
+                (all - between)/at_ions(i), between/pairs(i)
+            if (abs((all - between)/at_ions(i) - 1) > 0.003_dp) error stop 'at ions'
+            ! The fit deviates by 2.5 % at 20 keV, the quadrature by 0.3 %. Of the total: 0.2 %
+            if (abs(between/pairs(i) - 1) > 0.03_dp) error stop 'between electrons'
+            ! Error step^2/6 of the third derivative
+            if (abs((up - down)/(2.0e3_dp*t(i)*step)/slope - 1) > 1.0e-7_dp) error stop 'slope'
+        end do
     end subroutine radiation
 
     real(dp) function radiated(s)

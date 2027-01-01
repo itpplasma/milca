@@ -78,7 +78,7 @@ gains, and the shift grows as the square of the errors. Changing one input at a 
 | line radiation | 10 to 40 MW, all subtracted | $\lambda P_{\rm line}$, $\lambda=1/3$, proportional to the impurity content | the design subtracts $121-22-7-86=6$ of 17 MW [3]. The laws were fitted without subtracting radiation inside of the separatrix [1] |
 | impurity content | 20 %, independent of radiation | 20 %, enters dilution and radiation | $Z_{\rm eff}$ 1.4 to 1.8 in the design studies [3] |
 
-With these ranges the middle is 540 MW and the median 516 MW.
+With these ranges the middle is 536 MW and the median 511 MW.
 
 ## Verification
 
@@ -89,8 +89,8 @@ With these ranges the middle is 540 MW and the median 516 MW.
 | (O1), (O2) and four limits at 10 and 20 keV | hand calculation, reactivity of Bosch and Hale | 5e-4 |
 | ignition | $n\tau=12T/(\langle\sigma v\rangle E_\alpha)$ with bremsstrahlung | 2e-4 |
 | start, $\tau=1$ s, no radiation | 333 kW/m³ [4], $d\ln\langle\sigma v\rangle/d\ln T=2$ | 0.1 % |
-| ITER design at 0.70, 0.85, 1.00 of the Greenwald density with its helium content | 260, 400, 580 MW [3] | 267, 402, 576 MW |
-| the same, 0.85 | $W$ 323 MJ, $T_e$ 9.1 keV, $P_{\rm br}$ 22 MW [3] | 315 MJ, 8.9 keV, 21 MW |
+| ITER design at 0.70, 0.85, 1.00 of the Greenwald density with its helium content | 260, 400, 580 MW [3] | 264, 396, 569 MW |
+| the same, 0.85 | $W$ 323 MJ, $T_e$ 9.1 keV, $P_{\rm br}$ 22 MW [3] | 313 MJ, 8.8 keV, 21.9 MW |
 | derivatives of a state and (O5) | central differences | 4e-7, 6e-4 |
 | calculated profiles of ITER against (O3) through their axis, mean and edge barrier, same $\tau$ | $W$, $P_{\rm fus}$, $h$, $P_{\rm ext}$ | 1.3, 1.9, 2.4, 0.05 % |
 
@@ -115,9 +115,9 @@ The report [3] states $\rho_*=5$ and 4.3 % helium. (O2) gives 3.3 % for 5 and ne
 |---|---|---|---|---|
 | confinement | IPB98(y,2) | critical gradients, 3.6 keV at $x=0.9$ from the [edge barrier](edge-barrier.md), factor 1.4 | ISS04, error 0.37 | electron-heated W7-X |
 | density [$10^{20}$ m⁻³], heating [MW] of the design | 1.0, 50 | 1.0, 50 | 4.21, 14.8 | 4.21, 14.8 |
-| $P_{\rm fus}$, central [MW] | 540 | 270 | 8630, or 1250 with feedback | no burn |
-| $P_{\rm fus}$, median and 68 % [MW] | 516 (254 to 817) | 279 (122 to 551) | 7020 (0 to 11400) | 0 |
-| gain of the design (10, 183), design point | 53 % | 20 % | 63 % | 3 % |
+| $P_{\rm fus}$, central [MW] | 536 | 270 | 8530, or 1280 with feedback | no burn |
+| $P_{\rm fus}$, median and 68 % [MW] | 511 (251 to 810) | 279 (122 to 549) | 6880 (0 to 11300) | 0 |
+| gain of the design (10, 183), design point | 52 % | 20 % | 63 % | 3 % |
 | the same, best point | 64 % | | 41 % | |
 | least heating for the start [MW] | 26 | | 21 | |
 
@@ -125,7 +125,7 @@ The report [3] states $\rho_*=5$ and 4.3 % helium. (O2) gives 3.3 % for 5 and ne
 - ITER, profiles: with 4.5 keV and 20 % assumed at $x=0.9$ the median is 393 MW and the probability 32 %. The barrier height is the largest error.
 - Stellaris, profiles: the helium of its own burn leaves a fuel share of 0.83, where the earlier estimate assumed 0.92. The burn then needs 0.5 to 0.6 of the turbulent
   transport of W7-X instead of 0.81.
-- The best point of Stellaris has to keep the wall below 4 MW/m². At the design point the hot state has 8630 MW, which it cannot use.
+- The best point of Stellaris has to keep the wall below 4 MW/m². At the design point the hot state has 8530 MW, which it cannot use.
 - ITER, best point: Greenwald density and H-mode threshold hold it. An error of the confinement of 22 % changes $1/Q$ by 0.08, every other input by less than 0.015.
 - A stellarator with half the radius of Stellaris (6.4 m) at 9 T and 50 MW has a gain of 1.6 with ISS04, and reaches 1.1 in the median (0.2 to 13).
 

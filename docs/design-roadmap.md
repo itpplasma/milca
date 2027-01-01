@@ -53,7 +53,7 @@ probability that every limit holds.
 
 | | Work | Reason | Done when |
 |---|---|---|---|
-| A1 | formulas that are 5 to 14 % off: bremsstrahlung, ion heat, bootstrap current, electron cyclotron absorption (X7) | enters every \(Q\) | each within its stated error |
+| A1 | formulas that are 9 to 14 % off: ion heat, bootstrap current, electron cyclotron absorption (X7) | enters every \(Q\) | each within its stated error |
 | A2 | heat flux of the nonlinear Cyclone case on the CPU | program exists, never compared | \(7.2\pm0.8\) of GX within the statistical error |
 | A3 | fit of the edge coefficients to TCV-X21 in one field direction | inputs are prepared | the other direction is predicted with an error bar |
 | A4 | derivatives of growth rates and quasilinear fluxes, equation (2) | left and right vectors exist | differences within 1e-6 |
