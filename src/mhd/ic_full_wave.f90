@@ -24,6 +24,8 @@ module milca_ic_full_wave
         integer :: modes(2) = [32, 1]
         real(dp) :: omega = 0, toroidal = 0, vertical = 0 !! toroidal: mode number
         real(dp) :: width = 0 !! of ic_susceptibility
+        !> (7). False: the tensor at the wave number of the field alone, as other codes have it
+        logical :: centred = .true.
         type(ic_species_t), allocatable :: species(:)
         integer, allocatable :: region(:, :)
         real(dp), allocatable :: b(:, :, :) !! [T], along R, phi, Z
@@ -218,7 +220,7 @@ contains
             complex(dp) :: chi(3, 3)
             if (state%speed > 0) then
                 chi = ic_susceptibility(state, p%species(s)%harmonics, dot_product(n, q(:, 3)), &
-                    dot_product(n, q(:, 1)), p%width)
+                    dot_product(n, q(:, 1)), p%width, p%species(s)%collisions)
             else
                 chi = ic_cold(state, p%species(s)%collisions)
             end if
@@ -232,10 +234,11 @@ contains
         real(dp), intent(in) :: major(:), axes(:, :, :, :), k0
         complex(dp), intent(out) :: a(:, :)
         complex(dp), allocatable :: eps(:, :, :), curl(:, :, :, :, :)
-        real(dp) :: unit(2), n1(0:2), n2(0:2)
+        real(dp) :: unit(2), n1(0:2), n2(0:2), half
         type(fortnum_fft_plan_t) :: plan(2)
         type(fortnum_fft_workspace_t) :: work(2)
-        integer :: m(2), s1, s2, i1, i2, j1, j2, k, kk, row, col, low(2), d1, d2
+        integer :: m(2), s1, s2, i1, i2, j1, j2, k, kk, row, col, low(2), d1, d2, last(2), &
+            more(2)
         complex(dp) :: block(9)
         m = points(p%modes)
         unit = 2*acos(-1.0_dp)/(p%size*k0)
@@ -243,23 +246,24 @@ contains
             call fft_c2c_plan_init(plan(k), m(k))
         end do
         call curls(p, major, axes, k0, plan, curl)
-        low = -p%modes/2
+        low = -p%modes/2; last = merge(2*p%modes - 2, p%modes - 1, p%centred)
+        half = merge(0.5_dp, 1.0_dp, p%centred); more = merge(0, p%modes, p%centred)
         !$omp parallel do collapse(2) schedule(dynamic) default(none) &
-        !$omp shared(p, major, axes, a, curl, unit, plan, m, low) &
+        !$omp shared(p, major, axes, a, curl, unit, plan, m, low, last, half, more) &
         !$omp private(eps, work, s1, s2, i1, i2, j1, j2, k, kk, row, col, block, n1, n2, d1, d2)
-        do s2 = 0, 2*p%modes(2) - 2
-            do s1 = 0, 2*p%modes(1) - 2
+        do s2 = 0, last(2)
+            do s1 = 0, last(1)
                 if (.not. allocated(eps)) then
                     allocate (eps(m(1), m(2), 9))
                     call fft_workspace_init(work(1), plan(1)); call fft_workspace_init(work(2), plan(2))
                 end if
-                call permittivity(p, major, axes, unit*(low + [s1, s2]/2.0_dp) + [0.0_dp, &
+                call permittivity(p, major, axes, unit*(low + [s1, s2]*half) + [0.0_dp, &
                     p%vertical], 0, eps)
                 call transform(eps, plan, work)
-                do j1 = max(0, s2 - p%modes(2) + 1), min(s2, p%modes(2) - 1)
-                    j2 = s2 - j1
-                    do i1 = max(0, s1 - p%modes(1) + 1), min(s1, p%modes(1) - 1)
-                        i2 = s1 - i1
+                do j1 = max(0, s2 - p%modes(2) + 1), min(s2 + more(2), p%modes(2) - 1)
+                    j2 = s2 - merge(j1, 0, p%centred)
+                    do i1 = max(0, s1 - p%modes(1) + 1), min(s1 + more(1), p%modes(1) - 1)
+                        i2 = s1 - merge(i1, 0, p%centred)
                         row = 3*(i1 + p%modes(1)*j1); col = 3*(i2 + p%modes(1)*j2)
                         d1 = 1 + modulo(i1 - i2, m(1)); d2 = 1 + modulo(j1 - j2, m(2))
                         n1 = [1.0_dp, unit*(low + [i1, j1]) + [0.0_dp, p%vertical]]
@@ -376,31 +380,34 @@ contains
         complex(dp), allocatable :: eps(:, :, :)
         type(fortnum_fft_plan_t) :: plan(2)
         type(fortnum_fft_workspace_t) :: work(2)
-        real(dp) :: unit(2)
-        integer :: m(2), s, s1, s2, i1, i2, j1, j2, k, low(2), to, from
+        real(dp) :: unit(2), half
+        integer :: m(2), s, s1, s2, i1, i2, j1, j2, k, low(2), to, from, last(2), &
+            more(2)
         m = points(p%modes); low = -p%modes/2
+        last = merge(2*p%modes - 2, p%modes - 1, p%centred)
+        half = merge(0.5_dp, 1.0_dp, p%centred); more = merge(0, p%modes, p%centred)
         unit = 2*acos(-1.0_dp)/(p%size*k0)
         allocate (density(3, size(amplitude, 2), size(p%species)), source=(0.0_dp, 0.0_dp))
         do k = 1, 2
             call fft_c2c_plan_init(plan(k), m(k))
         end do
         !$omp parallel do collapse(3) schedule(dynamic) default(none) reduction(+:density) &
-        !$omp shared(p, major, axes, amplitude, unit, plan, m, low) &
+        !$omp shared(p, major, axes, amplitude, unit, plan, m, low, last, half, more) &
         !$omp private(eps, work, s, s1, s2, i1, i2, j1, j2, to, from)
         do s = 1, size(p%species)
-            do s2 = 0, 2*p%modes(2) - 2
-                do s1 = 0, 2*p%modes(1) - 2
+            do s2 = 0, last(2)
+                do s1 = 0, last(1)
                     if (.not. allocated(eps)) then
                         allocate (eps(m(1), m(2), 9))
                         call fft_workspace_init(work(1), plan(1)); call fft_workspace_init(work(2), plan(2))
                     end if
-                    call permittivity(p, major, axes, unit*(low + [s1, s2]/2.0_dp) + [0.0_dp, &
+                    call permittivity(p, major, axes, unit*(low + [s1, s2]*half) + [0.0_dp, &
                         p%vertical], s, eps)
                     call transform(eps, plan, work)
-                    do j1 = max(0, s2 - p%modes(2) + 1), min(s2, p%modes(2) - 1)
-                        j2 = s2 - j1
-                        do i1 = max(0, s1 - p%modes(1) + 1), min(s1, p%modes(1) - 1)
-                            i2 = s1 - i1
+                    do j1 = max(0, s2 - p%modes(2) + 1), min(s2 + more(2), p%modes(2) - 1)
+                        j2 = s2 - merge(j1, 0, p%centred)
+                        do i1 = max(0, s1 - p%modes(1) + 1), min(s1 + more(1), p%modes(1) - 1)
+                            i2 = s1 - merge(i1, 0, p%centred)
                             to = 1 + i1 + p%modes(1)*j1; from = 1 + i2 + p%modes(1)*j2
                             density(:, to, s) = density(:, to, s) &
                                 + matmul(reshape(eps(1 + modulo(i1 - i2, m(1)), &

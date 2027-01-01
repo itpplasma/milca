@@ -17,7 +17,7 @@ module milca_ic_dielectric
     type :: ic_species_t
         real(dp) :: charge = 1, mass = 1.007276_dp*IC_U
         integer :: harmonics = 3 !! -harmonics to harmonics
-        real(dp) :: collisions = 0 !! Rate over omega, for a species without temperature
+        real(dp) :: collisions = 0 !! Rate over omega
     end type ic_species_t
 
     !> One species at one place, seen by a wave of one frequency: omega_p^2/omega^2, gyrofrequency
@@ -37,21 +37,24 @@ contains
         o%ratio = t_perp/t_par
     end function ic_state
 
-    pure function ic_susceptibility(s, harmonics, npar, nperp, width) result(chi)
+    pure function ic_susceptibility(s, harmonics, npar, nperp, width, nu) result(chi)
         !! In the frame (x, y, z) with the index (nperp, 0, npar) and the field along z. The
         !! resonance of a wave across the field gets the width `width` of the frequency over omega,
-        !! at least 1e-3 of the speed, so that a mesh can resolve it
+        !! at least 1e-3 of the speed, so that a mesh can resolve it. Collisions of the rate nu omega
+        !! widen the resonances
         type(ic_state_t), intent(in) :: s
         integer, intent(in) :: harmonics
         real(dp), intent(in) :: npar, nperp
-        real(dp), intent(in), optional :: width
+        real(dp), intent(in), optional :: width, nu
         complex(dp) :: chi(3, 3)
         real(dp), parameter :: least = 1.0e-3_dp
-        real(dp) :: np, ap, ns, lam, r(12), o(12), bessel(0:harmonics + 1), slope
+        real(dp) :: np, ap, ns, lam, r(12), o(12), bessel(0:harmonics + 1), slope, rate
         complex(dp) :: z
         integer :: n
         chi = 0
         if (.not. s%x > 0) return
+        rate = 0
+        if (present(nu)) rate = nu
         ap = max(abs(npar), least)
         if (present(width)) ap = max(ap, width/s%speed)
         np = sign(ap, npar)
@@ -68,9 +71,9 @@ contains
             else
                 slope = (bessel(abs(n) - 1) + bessel(abs(n) + 1))/2
             end if
-            z = plasma_dispersion_z(cmplx((1 - n*s%y)/(ap*s%speed), 0.0_dp, dp))
+            z = plasma_dispersion_z(cmplx(1 - n*s%y, rate, dp)/(ap*s%speed))
             call ic_harmonic(real(n, dp), s%y, np, ap, ns, s%speed, s%ratio, bessel(abs(n)), slope, &
-                real(z), aimag(z), o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), o(10), &
+                real(z), aimag(z), rate, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), o(10), &
                 o(11), o(12))
             r = r + o
         end do

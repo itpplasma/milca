@@ -22,38 +22,38 @@ contains
         ! (1) to (4): harmonic n of the susceptibility over X = omega_p^2/omega^2. y: gyrofrequency
         ! over omega with the sign of the charge, np, ns: components of the index along and across
         ! the field, g: thermal speed sqrt(2 T_par/m)/c, t: T_perp/T_par, bi, bd: exp(-lam) I_n and
-        ! exp(-lam) I_n'(lam), zr, zi: plasma dispersion function at (1 - n y)/(|np| g)
+        ! exp(-lam) I_n'(lam), zr, zi: plasma dispersion function at (1 + i nu - n y)/(|np| g)
         character(3), parameter :: names(12) = [character(3) :: 'xxr', 'xxi', 'xyr', 'xyi', 'xzr', &
             'xzi', 'yyr', 'yyi', 'yzr', 'yzi', 'zzr', 'zzi']
         type(expr_t) :: n, y, np, ns, g, t, bi, bd, z(2), a(2), b(2), lam, q, s, del, c(6), out(12)
-        type(expr_t) :: zeta, one(2), ap
+        type(expr_t) :: zeta(2), one(2), ap
         integer :: k
         n = sym('n'); y = sym('y'); np = sym('np'); ns = sym('ns'); g = sym('g'); t = sym('t')
         bi = sym('bi'); bd = sym('bd'); z = [sym('zr'), sym('zi')]; ap = sym('ap')
         lam = ns**2*t*g**2/(2*y**2)
         q = (1 - n*y)*t + n*y
         ! ap = |np|, so that the function of a positive argument width serves both directions
-        zeta = (1 - n*y)/(ap*g)
+        zeta = [(1 - n*y)/(ap*g), sym('nu')/(ap*g)]
         one = [num(1), num(0)]
         do k = 1, 2
             a(k) = (t - 1)*one(k) + q/(ap*g)*z(k)
-            b(k) = q/np*(one(k) + zeta*z(k))
         end do
+        b = [q/np*(1 + zeta(1)*z(1) - zeta(2)*z(2)), q/np*(zeta(1)*z(2) + zeta(2)*z(1))]
         del = bi - bd
         s = ns/y
         ! T_perp = T_par: the anisotropic part vanishes
         call prove((1 - n*y)*1 + n*y - 1, 'isotropic temperature')
         c = [n**2*bi/lam, n*del, s*n*bi/lam, n**2*bi/lam + 2*lam*del, s*del, &
-            2*(1 - n*y)/(np*t*g**2)*bi]
+            2*ap/(np*t*g)*bi]
         ! xy = -i n del A, yz = i s del B, the others real times A or B
         out(1:2) = [c(1)*a(1), c(1)*a(2)]
         out(3:4) = [c(2)*a(2), 0 - c(2)*a(1)]
         out(5:6) = [c(3)*b(1), c(3)*b(2)]
         out(7:8) = [c(4)*a(1), c(4)*a(2)]
         out(9:10) = [0 - c(5)*b(2), c(5)*b(1)]
-        out(11:12) = [c(6)*b(1), c(6)*b(2)]
+        out(11:12) = [c(6)*(zeta(1)*b(1) - zeta(2)*b(2)), c(6)*(zeta(1)*b(2) + zeta(2)*b(1))]
         call w%emit('ic_harmonic', [character(2) :: 'n', 'y', 'np', 'ap', 'ns', 'g', 't', 'bi', &
-            'bd', 'zr', 'zi'], names, out)
+            'bd', 'zr', 'zi', 'nu'], names, out)
     end subroutine emit_harmonic
 
     subroutine prove(e, text)
