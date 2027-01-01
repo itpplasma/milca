@@ -1,0 +1,10 @@
+case,end,mean of each species,error of each species,drift of the ions
+electrostatic_T12,300,16.07,2.754,-3.151,0.72,0.088,0.17,0.17
+electrostatic_T18,274,14.68,2.621,-3.041,1.7,0.28,0.33,-0.09
+electrostatic_T24,242,16.22,2.597,-4.973,0.8,0.11,0.26,-0.10
+electrostatic_T6.9,300,19.9,3.898,2.418,1,0.2,0.2,0.06
+electrostatic_none,300,28.85,5.947,1.4,0.25,-0.05
+fine_electrostatic_T12,184,14.18,2.373,-2.724,1.6,0.24,0.34,0.45
+magnetic_T6.9,300,0.7847,3.481,9.77,0.029,0.41,1.2,0.13
+magnetic_T9,127,8.913,49.12,164.5,0.46,1.7,5,-0.19
+magnetic_none,300,12.11,4.009,0.88,0.3,-0.29
