@@ -148,7 +148,7 @@ $$
 
 The posterior takes \(S\) per device, with \(S_{PP}=\sigma_P^2\), \(S_{P\tau}=-\sigma_P^2\), \(S_{\tau\tau}=\sigma_W^2+\sigma_P^2\), and integrates over the true inputs with \(T=\mathrm{cov}(x)-S\), cut at zero.
 Equation (5) turns a true -0.60 into -0.68 in the test, and the posterior returns -0.60 within 0.006. \(T\) is estimated from the rows of each group and has no
-error of its own: with 8 rows per group the scatter of the rows comes out with too narrow an interval (58 % instead of 68 %), with 128 rows all intervals are right within 2 %.
+error of its own: with 8 rows per group the scatter of the rows comes out with too narrow an interval (58 % instead of 68 %), with 128 rows all intervals are right within 3 %.
 
 Published errors are averages over the database (loss power 12 %, energy 14.7 %, density 5 %) and do not tell which part changes from row to row. The share of
 these variances that does is scanned:
@@ -186,7 +186,8 @@ Laws are compared by ln of the density they give to the mean \(\ln\tau\) of a le
 | stacked, weights without the device | 0.30 | 0.27 ± 0.09 | | | |
 
 - No fitted law gains two standard errors over `free = 0`, which stays the default.
-- The two published laws were fitted to nearly all of these devices. Their scores are no prediction, and they do not become the default.
+- IPB98(y,2) was fitted to nine of these devices ([table 1](https://doi.org/10.1088/1741-4326/abdb91), DB2.8). Its gain comes from them: 0.49 ± 0.12 there,
+  0.04 ± 0.10 on the seven it had not seen (COMPASS, MAST, NSTX, START, TCV, TdeV, TFTR). ITPA20 was fitted to all 16. Neither becomes the default.
 - The marginal likelihood and the score order the laws differently. With half or twice the prior scales the order by score stays. The marginal likelihoods move by up to 5.
 - Averaging gives nothing beyond the best single law here.
 
@@ -218,7 +219,8 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | density of all parameters = marginal times conditional density | 7e-13 |
 | limit of wide priors against the restricted likelihood (2), exponents | 2e-9 |
 | marginal likelihood against quadrature in two dimensions | 0.004, 1.2 of its error |
-| new device by update, against a fit of all data | within the error of the draws |
+| new device by update: weights against the full covariance matrix of its rows | 2e-12 |
+| the same, exponents against a fit of all data | within the error of the draws |
 | both routes against each other | within the error of the draws |
 | [lme4](https://doi.org/10.18637/jss.v067.i01) on STD5, restricted likelihood without constraint | all printed digits |
 | [NumPyro](https://num.pyro.ai), synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
@@ -237,7 +239,6 @@ Twelve synthetic devices in three classes:
 | in the inputs | 128 | 4000 | 0.681 ± 0.007 | 0.954 ± 0.003 | 0.659 to 0.696 | 0.941 to 0.955 | 34, scatter of rows |
 
 Cases missing in the third column failed the diagnosis and are not counted.
-
 
 Methods: half-t priors [Gelman 2006](https://doi.org/10.1214/06-BA117A), No-U-Turn sampler [Hoffman and Gelman 2014](https://jmlr.org/papers/v15/hoffman14a.html) from
 [fortinfer](https://github.com/lazy-fortran/fortinfer) (MIT), \(\hat R\) and effective size [Vehtari et al. 2021](https://doi.org/10.1214/20-BA1221), \(\hat k\) [Vehtari et al. 2024](https://jmlr.org/papers/v25/19-556.html),

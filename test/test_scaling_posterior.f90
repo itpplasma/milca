@@ -306,6 +306,8 @@ contains
         call old%update(new, weight, khat, good)
         call check('new device: weights found', merge(0.0_dp, 1.0_dp, good), 0.5_dp)
         call check('new device: tail of the weights', khat, 0.7_dp)
+        call check('new device: density of its rows', weights_error(old, weight, x(first + 1:, :), y(first + 1:), &
+            device(first + 1:)), 1e-9_dp)
         b = old%coefficients(); c = all%coefficients(); size_of = 1/sum(weight**2)
         do i = 1, 3
             call spread_of(c(i, :), value, deviation)
@@ -325,6 +327,30 @@ contains
         call check('new device: 90 % quantile', abs(k/real(size(mean), dp) - 0.9_dp), &
             4*sqrt(0.09_dp/size(mean)))
     end subroutine new_device
+
+    real(dp) function weights_error(old, weight, x_new, y_new, group) result(error)
+        ! Ratios of the weights of the first draws against the normal density of the new rows with the
+        ! covariance written out. Weights above the median can be smoothed and are not compared.
+        type(scaling_posterior_t), intent(in) :: old
+        real(dp), intent(in) :: weight(:), x_new(:, :), y_new(:)
+        integer, intent(in) :: group(:)
+        real(dp) :: v(size(y_new), size(y_new)), r(size(y_new)), b(3, size(weight)), difference, low, high
+        integer :: k, i, j
+        b = old%coefficients(); low = huge(low); high = -huge(high)
+        do k = 1, 400
+            if (count(weight < weight(k)) > size(weight)/2 .or. weight(k) < 1e-200_dp) cycle
+            do j = 1, size(r)
+                do i = 1, size(r)
+                    v(i, j) = merge(exp(2*old%theta(1, k)), 0.0_dp, group(i) == group(j)) &
+                        + merge(exp(2*old%theta(2, k)), 0.0_dp, i == j)
+                end do
+                r(j) = y_new(j) - b(1, k) - dot_product(x_new(j, :) - old%mean, b(2:, k))
+            end do
+            difference = log(weight(k)) - density_of(v, r)
+            low = min(low, difference); high = max(high, difference)
+        end do
+        error = high - low
+    end function weights_error
 
     subroutine two_samplers()
         ! Normal errors: all parameters sampled, or only the standard deviations and the others drawn

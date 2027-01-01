@@ -66,5 +66,7 @@ that changes between rows of one device acts as noise here, so its variance is s
 | the sampler for Student errors scales each deviation with the information of the data | 566 divergent steps without, same posterior |
 | "plain hierarchical law" of criterion 3: `cases/plain.nml`, devices as the only level | was not defined |
 | ten stellarators against ISS95 added, with the priors above | second set of published measurements |
+| IPB98(y,2) has seen nine of the 16 devices, not nearly all. Its score is also given on the other seven | found by the check of the result |
+| NumPyro with the deviations integrated out (`numpyro_marginal.py`) added | the version with all deviations diverges |
 
 No prior, split or criterion was changed.
