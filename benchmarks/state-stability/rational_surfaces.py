@@ -2,7 +2,7 @@
 and its derivatives against VMEC++ states with changed current and pressure
 (docs/steady-plasma.md, "Rational surfaces and islands"). Equilibria already in WORK are used again.
 
-usage: rational_surfaces.py NESTED_EQUILIBRIUM WORK [THREADS [CASE]]
+usage: rational_surfaces.py NESTED_EQUILIBRIUM WORK [THREADS [CASE [ELEMENTS MODES]]]
 
 tokamak: circle R_0 = 3 m, a = 1 m, 1 T, I = 1 MA (2s - s^2), p = 8 kPa (1 - s)^2.
 qa: edge of precise-qa-bootstrap.nml, Landreman, Buller and Drevlak 2022, CC BY 4.0, 52 T m^2, with
@@ -37,6 +37,9 @@ cases = {
                 axis=re.search(r'deck_raxis_cc.*?(?=\n *max_iterations)', (decks/'w7x-current.nml').read_text(), re.S)[0])}
 if len(sys.argv) > 4:
     cases = {sys.argv[4]: cases[sys.argv[4]]}
+if len(sys.argv) > 6:  # radial elements of the map and harmonics of both codes
+    for c in cases.values():
+        c['elements'], c['modes'] = int(sys.argv[5]), (int(sys.argv[6]), min(int(sys.argv[6]), 99*c['ntor']))
 
 
 def nested(name, c):
@@ -55,7 +58,9 @@ def nested(name, c):
                        env=os.environ | {'OMP_NUM_THREADS': threads, 'OMP_WAIT_POLICY': 'passive'})
     with Dataset(path/'output/nested_equilibrium.nc') as f:
         get = lambda key: np.atleast_1d(np.asarray(f[key][:]))
-        return get('rational_mode').reshape(-1, 2), get('rational_s'), get('rational_s_band'), \
+        s = get('rational_s')  # no band where the coarser equilibria do not approach the finest
+        band = get('rational_s_band') if 'rational_s_band' in f.variables else np.full(len(s), np.nan)
+        return get('rational_mode').reshape(-1, 2), s, band, \
             get('rational_ln_current'), get('rational_ln_pressure')
 
 
@@ -69,7 +74,8 @@ def vmec(c, current=1.0, pressure=1.0, surfaces=(51, 101, 201)):
     for ns in surfaces:
         steps = [n for n in (13, 25, 51, 101, 201, 401) if n <= ns]
         one = vmecpp.VmecInput(
-            nfp=c['nfp'], mpol=mpol, ntor=ntor, phiedge=c['flux'], lasym=False, lfreeb=False, ncurr=1, curtor=current*c['current'],
+            nfp=c['nfp'], mpol=mpol, ntor=ntor, phiedge=c['flux'], lasym=False, lfreeb=False, ncurr=1,
+            curtor=-current*c['current'],  # its poloidal angle runs the other way, a negative current gives iota > 0 here
             pcurr_type='power_series', ac=np.array([2.0, -2.0]), pmass_type='power_series', gamma=0.0,
             am=pressure*c['pressure']*np.array([1.0, -2.0, 1.0]), pres_scale=1.0, rbc=rbc, zbs=zbs,
             raxis_c=rbc[0, ntor:].copy(), zaxis_s=-zbs[0, ntor:], ns_array=np.array(steps),
