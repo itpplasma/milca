@@ -64,6 +64,8 @@
 &rung name = 'alfven_cylinder', field = 'waves', level = 'exact', configuration = 'both', label = 'Alfven continuum of the cylinder' /
 &rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves near cutoffs and in small beams' /
 &rung name = 'cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'rays in a slab, absorption of a cold plasma' /
+&rung name = 'cyclotron_passes', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays over several passes with reflection at the wall', milca = 'ec_passes', gap = 'measured profiles and tiles of a multi-pass discharge' /
+&rung name = 'cyclotron_background', field = 'waves', level = 'reduced', configuration = 'both', label = 'isotropic background of cyclotron waves', milca = 'ec_passes' /
 &rung name = 'hot_dielectric', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'dielectric tensor from the distribution function' /
 
 ! models: fast particles
@@ -332,6 +334,10 @@
     parameter = 'T_e [keV]', range_lo = 0.17, range_hi = 10, term = '\(T_e/m_ec^2\) in the Hermitian part of the tensor', neglected = 0.02, error = 1e-5, 1e-5, deviation = 0.01, cause = 'missing relativistic term', shared = 'uniform plasma', test = 'ec_waves_relativistic' /
 &pair name = 'wave_absorption_hot', first = 'hot_dielectric', second = 'cyclotron_rays', kind = 'limit', configuration = 'both', quantity = 'absorption of electron cyclotron waves in a hot plasma',
     parameter = 'T_e [keV]', range_lo = 20, range_hi = 20, term = '\(T_e/m_ec^2\) in the Hermitian part of the tensor', neglected = 0.04, error = 1e-5, 1e-5, deviation = 0.0962, cause = 'missing relativistic term', shared = 'uniform plasma', test = 'ec_waves_relativistic' /
+&pair name = 'cyclotron_mirror', first = 'cyclotron_exact', second = 'cyclotron_passes', kind = 'equations', configuration = 'both', quantity = 'absorption in every pass and at the wall, field of both modes, reflection at a metal',
+    parameter = 'pass', range_lo = 1, range_hi = 6, error = 0, 1e-6, deviation = 2.5e-7, shared = 'geometrical optics', test = 'ec_passes_bounces', 'ec_passes_polarisation' /
+&pair name = 'cyclotron_random_wall', first = 'cyclotron_passes', second = 'cyclotron_background', kind = 'equations', configuration = 'both', quantity = 'share of the plasma in the power after the third pass, rough wall',
+    parameter = 'loss at the wall', range_lo = 0.05, range_hi = 0.05, error = 0.009, 0.009, deviation = 0.008, cause = 'statistical error of the rays', shared = 'absorption along a ray, torus', test = 'ec_passes_diffuse' /
 &pair name = 'wall_load', first = 'neutron_exact', second = 'neutron_3d', kind = 'equations', configuration = 'both', quantity = 'neutron load of a sphere with a source at the distance e from the centre, and of a ring',
     parameter = 'e/a', range_lo = 0, range_hi = 0.4, error = 0, 0.012, deviation = 0.0081, cause = 'the flat facets of the sphere lie 0.6 % of the radius inside', shared = 'no scattering', test = 'neutron_load_sphere', 'neutron_load_ring' /
 &pair name = 'wall_load_cylinder', first = 'neutron_exact', second = 'neutron_3d', kind = 'limit', configuration = 'both', quantity = 'neutron load of a torus against a cylinder',

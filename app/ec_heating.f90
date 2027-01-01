@@ -3,7 +3,7 @@
 !! Usage: ec_heating INPUT, with INPUT a namelist &heating
 !! (doc/user/mhd/electron-cyclotron-heating.md, examples/heating/ec_heating.nml).
 program ec_heating
-    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     use milca_chart_file, only: chart_file_read
     use milca_flux_line, only: line_direction
@@ -12,6 +12,13 @@ program ec_heating
         EC_REFLECTED, EC_RESONANCE
     use milca_ec_deposition, only: ec_flux_medium_t, ec_flux_medium, ec_beam_t, ec_result_t, &
         ec_heat, ec_axis_field, EC_OUTPUTS
+    use milca_ec_passes, only: ec_wall_t, ec_passes_t, ec_background_t, ec_multipass, ec_background
+    use milca_neutron_load, only: neutron_wall_t, neutron_wall_offset, neutron_wall_grid, &
+        neutron_wall_obj
+    use milca_wall_surface, only: wall_surface_read
+    use milca_power_ledger, only: power_ledger_t, P_BEAM, P_ELECTRON_CYCLOTRON, P_ION_CYCLOTRON, &
+        P_OTHER, P_SHINE, P_MISSED, P_UNABSORBED, P_FAST_BORN, P_DIRECT, ORIGIN_GIVEN, &
+        ORIGIN_NEGLECTED
     implicit none
     real(dp), parameter :: degree = acos(-1.0_dp)/180
     !> Width measured in five DIII-D plasmas over the width from ray tracing: smallest, median and
@@ -34,16 +41,29 @@ program ec_heating
     real(dp) :: density_error = 0, temperature_error = 0, field_error = 0, angle_error = 0
     integer :: shells = 50
     real(dp) :: tolerance = 1.0e-7_dp
+    ! Passes with a wall: an OBJ file or one of harmonics, or the distance [m] of the wall from the
+    ! plasma with its points in both angles. Resistivity [ohm m], further loss per reflection,
+    ! mirrors that keep the mode, launched fraction in `mode` and smallest fraction followed
+    integer :: passes = 1, wall_points(2) = [96, 64], background_rays = 1000
+    character(1024) :: wall_file = '', branches = ''
+    real(dp) :: wall_distance = 0, wall_resistivity = 0, wall_loss = 0, purity = 1
+    real(dp) :: smallest = 1.0e-3_dp
+    logical :: keep_mode = .false.
     namelist /heating/ equilibrium, ray, mode, launcher, toroidal_angle, poloidal_angle, &
         frequency, power, axis_field, radius, focus, rings, spokes, density, temperature, &
-        density_error, temperature_error, field_error, angle_error, shells, tolerance
+        density_error, temperature_error, field_error, angle_error, shells, tolerance, &
+        passes, wall_file, wall_distance, wall_points, wall_resistivity, wall_loss, keep_mode, &
+        purity, smallest, background_rays, branches
     class(flux_equilibrium_t), allocatable, target :: source
-    type(ec_flux_medium_t) :: medium
+    type(ec_flux_medium_t), target :: medium
     type(ec_beam_t) :: beam
     type(ec_result_t) :: result, coarse
     type(ec_point_t) :: point
-    real(dp), allocatable :: edges(:), volume(:), rho(:)
-    real(dp) :: values(4), numerical(4), input(4), field, model
+    type(ec_wall_t), target :: wall
+    type(ec_passes_t) :: many, fewer
+    type(ec_background_t) :: rest
+    real(dp), allocatable :: edges(:), volume(:), rho(:), shared(:)
+    real(dp) :: values(4), numerical(4), input(4), field, model, unabsorbed
     character(1024) :: arg, reason
     logical :: axisymmetric
     integer :: io, status, i, n, nfp
@@ -85,8 +105,18 @@ program ec_heating
     case (EC_RESONANCE); print '(a)', '# a ray ends at the upper hybrid resonance'
     case default; print '(a)', '# a ray is trapped in the plasma'
     end select
+    if (passes > 1) then
+        call make_wall(1)
+        call ec_multipass(medium, beam, wall, edges, passes, smallest, many, purity, &
+            gradient=.true.)
+        call ec_background(medium, beam%wave, wall, edges, background_rays, rest)
+    end if
     beam%wave%tolerance = 30*tolerance; beam%rings = max(rings - 1, 1)
     call ec_heat(medium, beam, edges, coarse)
+    if (passes > 1) then
+        call make_wall(2)
+        call ec_multipass(medium, beam, wall, edges, passes, 3*smallest, fewer, purity)
+    end if
     values = outputs(result)
     numerical = abs(values - outputs(coarse))
     call input_error(input)
@@ -105,11 +135,20 @@ program ec_heating
         values(4)*broadening
     print '(a, es9.2)', '# error of the dispersion relation along the rays', result%hamiltonian
     volume = shell_volumes(source, nfp, edges)
+    shared = result%power
+    unabsorbed = 1 - result%absorbed
+    if (passes > 1) then
+        call report_passes()
+        shared = many%power + many%left*rest%power
+        unabsorbed = sum(many%wall) + many%left*(1 - rest%plasma) + many%hybrid
+        if (len_trim(branches) > 0) call write_branches()
+    end if
     print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
     do i = 1, shells
-        print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*result%power(i), &
-            power*result%power(i)/volume(i)
+        print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*shared(i), &
+            power*shared(i)/volume(i)
     end do
+    call print_ledger(unabsorbed, shared)
     if (len_trim(ray) > 0) call write_ray()
 contains
     function outputs(r) result(v)
@@ -151,6 +190,86 @@ contains
                 + (m**2 - w**2)*change(1, :))/(2*w*a)
         end associate
     end subroutine input_error
+
+    subroutine make_wall(coarser)
+        integer, intent(in) :: coarser
+        type(neutron_wall_t) :: around
+        real(dp), allocatable :: points(:, :, :), shift(:, :, :), flat(:, :)
+        character(:), allocatable :: message
+        integer :: nt, nz
+        nt = wall_points(1)/coarser; nz = wall_points(2)/coarser
+        if (index(wall_file, '.obj') > 0) then
+            call neutron_wall_obj(trim(wall_file), huge(1.0_dp), around, status)
+            if (status /= 0) call fail('cannot read '//trim(wall_file))
+        else if (len_trim(wall_file) > 0) then
+            call wall_surface_read(trim(wall_file), nfp, nt, nz, flat, message)
+            if (message /= '') call fail(message)
+            points = reshape(flat, [3, nt, nz])
+            call neutron_wall_grid(points, nfp, around, reduce=.false.)
+        else
+            if (.not. wall_distance > 0) call fail('passes > 1 need wall_file or wall_distance')
+            call neutron_wall_offset(source, nfp, wall_distance, nt, nz, points, shift)
+            call neutron_wall_grid(points, nfp, around, reduce=.false.)
+        end if
+        wall%mesh = around%mesh
+        wall%resistivity = wall_resistivity; wall%loss = wall_loss; wall%keep_mode = keep_mode
+    end subroutine make_wall
+
+    subroutine report_passes()
+        ! Fractions of the launched power with the numerical error from half the points of the wall,
+        ! one ring of rays less and three times the smallest power
+        real(dp) :: total, error, change(5)
+        integer :: k
+        print '(a)', '# pass   absorbed    wall after it   (fractions of the launched power)'
+        do k = 1, passes
+            print '(i6, f12.5, f12.5)', k, many%absorbed(k), many%wall(k)
+        end do
+        print '(a, f12.5)', 'left after the passes          ', many%left
+        if (many%hybrid > 0) print '(a, 2f12.5)', 'upper hybrid layer, at rho     ', many%hybrid, &
+            many%hybrid_rho
+        print '(a, 3f12.5)', 'background: absorbed per crossing, error, per wall hit', &
+            rest%crossing, rest%crossing_error, rest%wall
+        total = sum(many%absorbed) + many%left*rest%plasma
+        error = abs(sum(many%absorbed) - sum(fewer%absorbed) &
+            + (many%left - fewer%left)*rest%plasma)
+        change = [many%derivative(1, 8)*density_error, many%derivative(1, 9)*temperature_error, &
+            many%derivative(1, 10)*field_error, 0.0_dp, 0.0_dp]
+        print '(a, f12.5, 2es12.2)', 'absorbed in all                ', total, error, norm2(change)
+        print '(a, f12.5)', 'wall in all                    ', sum(many%wall) &
+            + many%left*(1 - rest%plasma)
+        print '(a, es12.2)', 'absorbed + wall + hybrid - 1   ', total + sum(many%wall) &
+            + many%left*(1 - rest%plasma) + many%hybrid - 1
+    end subroutine report_passes
+
+    subroutine print_ledger(unabsorbed, shells)
+        !! Fractions of the launched power. What the plasma takes is the sum over the shells, and the
+        !! rest comes from the rays and the wall, so that the external balance tests the deposition
+        real(dp), intent(in) :: unabsorbed, shells(:)
+        integer, parameter :: absent(*) = [P_BEAM, P_ION_CYCLOTRON, P_OTHER, P_SHINE, P_MISSED, &
+            P_FAST_BORN]
+        type(power_ledger_t) :: ledger
+        integer :: k
+        ledger%title = trim(arg)
+        do k = 1, size(absent)
+            call ledger%set(absent(k), 0.0_dp, ORIGIN_NEGLECTED)
+        end do
+        call ledger%set(P_ELECTRON_CYCLOTRON, power, ORIGIN_GIVEN)
+        call ledger%set(P_UNABSORBED, power*unabsorbed)
+        call ledger%set(P_DIRECT, power*sum(shells))
+        call ledger%write(output_unit)
+    end subroutine print_ledger
+
+    subroutine write_branches()
+        integer :: j
+        open (newunit=io, file=trim(branches), status='replace', action='write', iostat=status)
+        if (status /= 0) call fail('cannot write '//trim(branches))
+        write (io, '(a)') '# pass, mode (1 O, 2 X), fraction of the launched power, optical depth, &
+            &start x y z [m] and direction of the line to the plasma'
+        do j = 1, size(many%branch, 2)
+            write (io, '(2i4, 8es17.9)') nint(many%branch(:2, j)), many%branch(3:, j)
+        end do
+        close (io)
+    end subroutine write_branches
 
     subroutine write_ray()
         integer :: j

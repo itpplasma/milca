@@ -7,6 +7,7 @@ git clone https://github.com/proximafusion/raytrax && git -C raytrax checkout 35
 uv run --no-project --with ./raytrax python -I compare.py ./raytrax ec_heating work
 uv run --no-project --with ./raytrax python -I validate.py ec_heating work/wout_w7x.nc work
 uv run --no-project --with ./raytrax python -I trubnikov.py raytrax
+uv run --no-project --with ./raytrax python -I passes.py ec_heating work --codes
 ```
 
 | Code | Source | Licence |
@@ -22,16 +23,16 @@ $a = 2$ m, elongation 1.7, 5.3 T for O1 and 2.65 T for X2, 170 GHz from above.
 
 | Case | Code | $\tau$ | Absorbed | Mean $\rho$ | Width (rms) |
 |---|---|---|---|---|---|
-| W7-X O2, 5 keV | MILCA | 1.971 | 0.861 | 0.198 | 0.095 |
+| W7-X O2, 5 keV | MILCA | 1.962 | 0.859 | 0.198 | 0.095 |
 | | raytrax | 2.096 | 0.877 | 0.200 | 0.097 |
 | | TRAVIS | 2.048 | 0.871 | 0.202 | 0.096 |
-| W7-X O2, 2 keV | MILCA | 0.920 | 0.602 | 0.167 | 0.064 |
+| W7-X O2, 2 keV | MILCA | 0.914 | 0.599 | 0.167 | 0.064 |
 | | raytrax | 0.948 | 0.613 | 0.169 | 0.066 |
-| W7-X X2, 0.5 keV | MILCA | 1.310 | 0.730 | 0.119 | 0.026 |
+| W7-X X2, 0.5 keV | MILCA | 1.335 | 0.737 | 0.118 | 0.025 |
 | | raytrax | 1.308 | 0.730 | 0.118 | 0.026 |
-| W7-X O1, 0.5 keV | MILCA | 0.590 | 0.446 | 0.136 | 0.040 |
+| W7-X O1, 0.5 keV | MILCA | 0.593 | 0.447 | 0.136 | 0.039 |
 | | raytrax | 0.594 | 0.448 | 0.136 | 0.040 |
-| W7-X X2, 5 keV | MILCA | 51.7 | 1.000 | 0.261 | 0.054 |
+| W7-X X2, 5 keV | MILCA | 51.4 | 1.000 | 0.260 | 0.054 |
 | | raytrax | stops at 6.9 | 0.999 | 0.252 | 0.057 |
 | tokamak O1, 25 keV | MILCA | 130 | 1.000 | 0.778 | 0.004 |
 | | raytrax | stops at 6.9 | 0.999 | 0.777 | 0.005 |
@@ -41,6 +42,35 @@ $a = 2$ m, elongation 1.7, 5.3 T for O1 and 2.65 T for X2, 170 GHz from above.
 | | raytrax | 0.872 | 0.582 | 0.741 | 0.004 |
 
 Temperatures are central values. The TRAVIS reference was made with another equilibrium: $\rho$ differs by up to 0.01 and $B$ by up to 0.4 % along the ray.
+
+MILCA completes the truncated $\lambda$ of the W7-X file, raytrax takes it from the file. With $\lambda$ of the file MILCA gives $\tau$ = 1.971, 0.920, 1.310, 0.590 and 51.7.
+
+## Several passes
+
+`passes.py`. O2 on W7-X, 140 GHz, wall at 0.15 m with 2 % loss per reflection, beam of 30 mm. The measurement is Wolf et al. 2019, section 4, discharge 20171115.039,
+with three probes of the stray radiation. Profile shapes are assumed.
+
+| State | Profiles | $\tau$ of the central ray | Passes 1, 2, 3, mode kept | Sum, mode kept | Sum, smooth wall | Measured |
+|---|---|---|---|---|---|---|
+| $1.5\times10^{20}$ m⁻³, 2.2 keV | flat density | 0.980 | 0.624, 0.245, 0.079 | 0.948 | 0.813 | 0.70 to 0.80 |
+| | peaked density | 1.015 | 0.636, 0.229, 0.079 | 0.944 | 0.821 | |
+| | peaked density, broad temperature | 1.043 | 0.646, 0.226, 0.076 | 0.948 | 0.826 | |
+| $1.2\times10^{20}$ m⁻³, 2.9 keV | flat density | 1.383 | 0.748, 0.193, 0.041 | 0.982 | 0.897 | 0.90 |
+| | peaked density | 1.399 | 0.752, 0.185, 0.043 | 0.979 | 0.965 | |
+| | peaked density, broad temperature | 1.447 | 0.764, 0.178, 0.040 | 0.982 | 0.969 | |
+| $1.5\times10^{20}$ m⁻³, 2.9 keV | flat density | 1.256 | 0.714, 0.211, 0.050 | 0.975 | 0.874 | 0.90 |
+| | peaked density | 1.309 | 0.729, 0.195, 0.050 | 0.974 | 0.869 | |
+| | peaked density, broad temperature | 1.353 | 0.740, 0.189, 0.047 | 0.976 | 0.878 | |
+
+Every branch at $0.5\times10^{20}$ m⁻³ and 1.5 keV, smooth wall, started in raytrax from the same point and direction:
+
+| Pass | Mode | Power before | $\tau$ MILCA | $\tau$ raytrax |
+|---|---|---|---|---|
+| 1 | O | 1.0000 | 0.5275 | 0.5400 |
+| 2 | O | 0.2740 | 0.5662 | 0.5799 |
+| 3 | O | 0.0661 | 0.5720 | 0.5850 |
+| 2 | X | 0.3146 | 29.8 | stops at 6.9 |
+| 3 | X | 0.0890 | 28.7 | stops at 6.9 |
 
 ## Exact dispersion relation
 

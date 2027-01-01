@@ -1,6 +1,6 @@
 # Electron cyclotron waves
 
-Where does a beam of electron cyclotron waves deposit its power in a tokamak or stellarator, and how much of it is absorbed in one pass?
+Where does a beam of electron cyclotron waves deposit its power in a tokamak or stellarator, and how much of it is absorbed in one pass and in all passes?
 
 ## Equations
 
@@ -84,6 +84,52 @@ $$\tau_{X2} = 3.71\,\frac{n_e[10^{19}\,\mathrm{m^{-3}}]\,T_e[\mathrm{keV}]\,R[\m
 
 the coefficients of the [knowledge table](../doc/user/quantities/sources.md). The first one is equation (5) of [1].
 
+## Several passes
+
+What one pass leaves crosses the vacuum, hits the wall and returns. `passes` above 1 follows it with a wall from a file or at a distance from the
+plasma.
+
+**Polarisation.** In the limit of low density the fields of both modes are orthogonal. With $d$ the direction of the wave, $b$ that of the field,
+$\vartheta$ the angle between them, $e_2\parallel b\times d$ and $e_1 = e_2\times d$
+
+$$E_O\propto e_1 - i\kappa e_2,\qquad E_X\propto e_2 - i\kappa e_1,\qquad
+\kappa = \frac{\cos\vartheta}{\tfrac12Y\sin^2\vartheta + \sqrt{\tfrac14Y^2\sin^4\vartheta + \cos^2\vartheta}}. \tag{W9}$$
+
+A wave of the field $E$ that enters the plasma splits into both modes with the shares $|E_O^*\cdot E|^2$ and $|E_X^*\cdot E|^2$, whose sum is 1. Each
+share runs as a ray of its own.
+
+**Wall.** With the normal $n$, the cosine $c$ of incidence, the resistivity $\eta$, $s\perp d, n$ and $p = s\times d$ the reflected field is
+
+$$E' = r_sE_s\,s + r_pE_p\,(p - 2(p\cdot n)n),\quad r_s = \frac{\zeta c - 1}{\zeta c + 1},\quad r_p = \frac{\zeta - c}{\zeta + c},\quad
+\zeta = (1-i)\sqrt{\frac{\pi f\eta}{\mu_0c_0^2}}, \tag{W10}$$
+
+and $1 - |E'|^2$ heats the wall. `wall_loss` takes a further fraction at each reflection, for ports and absorbers. Mirrors with a polarising
+grating (`keep_mode`) return the mode that hit them.
+
+**Background.** After the last pass and below the smallest power a branch ends. Its power joins waves that are isotropic and without polarisation. They share
+between plasma and wall in the ratio of area times absorbed fraction,
+
+$$\frac{P_{plasma}}{P_{wall}} = \frac{A_pa_p}{A_wa_w},\qquad a_w\approx\tfrac{16}{3}\,\mathrm{Re}\,\zeta\ \text{for a metal}. \tag{W11}$$
+
+$a_p$ and its profile come from rays that start on the plasma by the cosine law. The sum of absorption, wall and background is the launched power to
+rounding.
+
+| Check (`ec_passes_*`) | Result | Deviation |
+|---|---|---|
+| field of a mode | solves the wave equation with the electrons driven by $E$ | 1e-15 |
+| mirror, normal incidence or $B$ along $n$ | keeps the mode | 1e-15 |
+| mirror, $B$ in the mirror and in the plane of incidence | keeps the share $(1-\kappa^2)^2/(1+\kappa^2)^2$ | 1e-15 |
+| metal | Fresnel's formulas with $n^2 = i/(\omega\varepsilon_0\eta)$ | $1/\lvert n\rvert^2$ |
+| ray along the major radius | geometric series $a[(1-a)(1-w)]^{k-1}$ over six passes | 1e-8 |
+| helical tube, two modes, metal and ports | sum of all powers 1 | below 1e-12 |
+| background without refraction | mean length of a ray $4V/A$ | 0.1 % |
+| background against a wall with random reflection, torus | share of the plasma 0.759 against 0.765 | 0.006, statistical error 0.007 each |
+| derivatives through three passes | differences of whole runs | 4e-6 |
+
+(W11) needs waves that spread over the torus before they are absorbed. Where a few reflections take most of the power and the plasma near the launcher
+absorbs more or less than the average, more passes are needed instead of (W11). The phase between both modes is dropped, which is right where they leave the plasma
+at different places. Scattering at rough surfaces is not in (W10).
+
 ## Reduced system of a tokamak
 
 The conserved $RN_\varphi$ removes one of nine equations. The rate (W5) takes nearly all of the time and stays the same, so
@@ -109,17 +155,21 @@ density, temperature and field follow from the tangent of (W3) at fixed steps. T
 
 | Case | $\tau$ MILCA | $\tau$ raytrax | Mean $\rho$ MILCA | Mean $\rho$ raytrax | Distance of the rays |
 |---|---|---|---|---|---|
-| W7-X X2, 0.5 keV | 1.310 | 1.308 | 0.119 | 0.118 | 0.01 mm |
-| W7-X O1 (70 GHz), 0.5 keV | 0.590 | 0.594 | 0.136 | 0.136 | 0.02 mm |
-| W7-X O2, 2 keV | 0.920 | 0.948 | 0.167 | 0.169 | 0.06 mm |
-| W7-X O2, 5 keV | 1.971 | 2.096 | 0.198 | 0.200 | 0.06 mm |
+| W7-X X2, 0.5 keV | 1.335 | 1.308 | 0.118 | 0.118 | 0.01 mm |
+| W7-X O1 (70 GHz), 0.5 keV | 0.593 | 0.594 | 0.136 | 0.136 | 0.02 mm |
+| W7-X O2, 2 keV | 0.914 | 0.948 | 0.167 | 0.169 | 0.06 mm |
+| W7-X O2, 5 keV | 1.962 | 2.096 | 0.198 | 0.200 | 0.06 mm |
 | tokamak O1, 1 keV | 3.786 | 3.799 | 0.752 | 0.751 | 3.0 mm |
 | tokamak X2, 0.5 keV | 0.880 | 0.872 | 0.741 | 0.741 | 0.4 mm |
 
-- O2: raytrax lies 6 % above MILCA. At the conditions of the W7-X case the exact dispersion relation gives rates 0.2 to 1 % above MILCA and 2 to 5 % below
+- The W7-X file has too few modes of $\lambda$. MILCA completes them from $J^s=0$ ([radial current](stability-flux-coordinates.md)), raytrax
+  takes them as they are. With $\lambda$ of the file MILCA gives 1.310, 0.590, 0.920 and 1.971 in the order of the table, so the field explains the 2 % at X2.
+- O2: raytrax lies 7 % above MILCA at 5 keV. At the conditions of the W7-X case the exact dispersion relation gives rates 0.2 to 1 % above MILCA and 2 to 5 % below
   raytrax. raytrax combines the hot polarisation with the energy flux of the cold wave.
-- TRAVIS [3] on W7-X O2, 5 keV: $\tau = 2.048$, 3.9 % above MILCA, absorbed 0.871 against 0.861. The rays agree within 0.5 mm. The equilibrium behind
+- TRAVIS [3] on W7-X O2, 5 keV: $\tau = 2.048$, 4.4 % above MILCA, absorbed 0.871 against 0.859. The rays agree within 0.5 mm. The equilibrium behind
   the reference differs by up to 0.01 in $\rho$ and 0.4 % in $B$, so this difference is not resolved into its causes.
+- Three passes in W7-X, every branch of `ec_heating` started again in raytrax from its entry into the plasma: O2 2.3 to 2.4 % above MILCA in all
+  three passes, X2 opaque in both. raytrax has neither a wall nor a split into modes, so these parts are checked only by the tests above.
 - The codes of the ITER comparison [4] differ by 0.015 in $\rho$ between weakly and fully relativistic resonances. Its equilibrium is not public and the case was not run.
 
 ## Comparison with experiments
@@ -130,6 +180,8 @@ density, temperature and field follow from the tangent of (W3) at fixed steps. T
 | T-10 tokamak [1] | absorbed fraction X2, $n_e = 1.1$ to $2.3\times10^{19}$ m⁻³, 2.4 T | 5 | median 0.72, 0.34 to 0.75 | contradicts |
 | TJ-II stellarator [1] | absorbed fraction X2, $n_e = 0.3$ to $0.9\times10^{19}$ m⁻³, 1 T | 6 | median 0.50, 0.25 to 0.83 | contradicts |
 | W7-AS stellarator [6] | absorbed fraction O2 at $1.8\times10^{20}$ m⁻³, 0.4 keV: 0.16 in all passes | 1 | 1.6 against the first pass, 0.10 | weak |
+| W7-X stellarator [9] | O2 absorbed in three passes, $1.5\times10^{20}$ m⁻³, 2.2 keV: 0.70 to 0.80 | 1 | 0.85 to 0.98 with a smooth wall, 0.74 to 0.85 with the mode kept | undecided, calculation above |
+| | the same after pellets, above $1.2\times10^{20}$ m⁻³, 2.9 keV: 0.90 | 1 | 0.93 to 1.04 with a smooth wall, 0.92 with the mode kept | undecided |
 | W7-X stellarator [7] | O2 transmission 0.34 at 1.5 keV | 1 | transmission 0.5 | contradicts |
 | TCV tokamak [8] | absorbed X3 power 1.0, linear ray tracing by the authors 0.5 | 1 | 2 | contradicts |
 
@@ -138,6 +190,10 @@ density, temperature and field follow from the tangent of (W3) at fixed steps. T
   a temperature, which the paper gives as 1 and 2 keV (T-10) and 1 keV (TJ-II). It gives 0.93 to 1. The program prints this contradiction in the range of density concerned.
 - W7-X: the same beam transmits 0.37 at 0.35 keV, where the calculated absorption is 0.09. Refraction and the coupling to the horn are part of the signal, so it is no test of
   the absorption alone. For 7 keV and $4\times10^{19}$ m⁻³ the authors calculate at least 0.70, MILCA 0.75.
+- W7-X in three passes: the measured values come from three probes of the stray radiation and have no stated error. Shapes of the profiles and the density after the pellets
+  are not given. Over three shapes the calculation gives 0.81 to 0.83 with a smooth wall and 0.94 to 0.95 with the mode kept at 2.2 keV, and 0.87 to 0.97 and 0.97 to 0.98 at
+  2.9 keV. One beam of 30 mm and a wall at 0.15 m with 2 % loss stand for the ten beams and the real tiles. A decision needs the measured profiles and the
+  shape of the tiles.
 - TCV: the authors explain the excess by suprathermal electrons. X3 is in the rate (W5), but was not compared here.
 - One value from one discharge is weak evidence. T-10, TJ-II and W7-AS were calculated in circular tori of their major radius and field.
 
@@ -156,7 +212,7 @@ No parameter was adjusted to these data.
 ## Open points
 
 - Driven current. It needs the adjoint solution of the collision operator with trapped particles in the same field and is not calculated.
-- Second pass after reflection at the wall, coupling of O and X mode at the cut-off, diffraction.
+- Coupling of O and X mode at the cut-off, diffraction.
 - Broadening by edge turbulence from measured fluctuations instead of the DIII-D range.
 
 ## References
@@ -171,3 +227,4 @@ Read in full or in the parts cited.
 6. Stellarator News 38 (1995), [arXiv:plasm-ph/9503001](https://arxiv.org/abs/plasm-ph/9503001)
 7. S. Marsen et al., 43rd EPS Conference on Plasma Physics (2016) P4.002
 8. G. Arnoux et al., Plasma Physics and Controlled Fusion 47 (2005) 295, [doi](https://doi.org/10.1088/0741-3335/47/2/007)
+9. R. C. Wolf et al., Plasma Physics and Controlled Fusion 61 (2019) 014037, [doi](https://doi.org/10.1088/1361-6587/aaeab2)

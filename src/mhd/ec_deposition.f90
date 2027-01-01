@@ -13,7 +13,7 @@ module milca_ec_deposition
     implicit none
     private
     public :: ec_flux_medium_t, ec_flux_medium, ec_enter, ec_beam_t, ec_result_t, ec_heat
-    public :: ec_deposit, ec_axis_field
+    public :: ec_deposit, ec_axis_field, ec_directions
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
     !> Parameters of the derivatives: translation of the launcher [m], rotation of the beam about
@@ -217,6 +217,7 @@ contains
         real(dp) function crossing(a, b, c)
             ! Distance along the line to the triangle, huge without a crossing
             real(dp), intent(in) :: a(3), b(3), c(3)
+            real(dp), parameter :: rim = 1.0e-9_dp
             real(dp) :: q(3), e1(3), e2(3), pv(3), det, s, t
             crossing = huge(1.0_dp)
             e1 = b - a; e2 = c - a
@@ -226,7 +227,8 @@ contains
             s = dot_product(q, pv)/det
             q = cross(q, e1)
             t = dot_product(d0, q)/det
-            if (s < 0 .or. t < 0 .or. s + t > 1) return
+            ! A line through a common edge must not slip between two triangles by rounding
+            if (s < -rim .or. t < -rim .or. s + t > 1 + rim) return
             s = dot_product(e2, q)/det
             if (s > 0) crossing = s
         end function crossing
@@ -285,21 +287,11 @@ contains
         type(ec_ray_t), intent(out) :: ray
         real(dp), intent(out) :: share(:), sums(EC_OUTPUTS), dsums(EC_OUTPUTS, EC_PARAMETERS)
         integer, intent(out) :: status
-        real(dp) :: z0(EC_STATE), dx0(3, EC_PARAMETERS), dd0(3, EC_PARAMETERS), unit(3)
-        real(dp) :: dscale(EC_SCALES, EC_PARAMETERS), dz0(EC_STATE, EC_PARAMETERS)
-        real(dp), allocatable :: dz(:, :)
-        integer :: k, last
+        real(dp) :: z0(EC_STATE), dz0(EC_STATE, EC_PARAMETERS)
+        real(dp), allocatable :: dz(:, :), dx0(:, :), dd0(:, :), dscale(:, :)
+        integer :: last
         share = 0; sums = 0; dsums = 0
-        dx0 = 0; dd0 = 0; dscale = 0
-        do k = 1, 3
-            unit = 0; unit(k) = 1
-            dx0(:, k) = unit
-            dx0(:, 3 + k) = cross(unit, x0 - beam%position)
-            dd0(:, 3 + k) = cross(unit, d0)
-        end do
-        do k = 1, EC_SCALES
-            dscale(k, 6 + k) = 1
-        end do
+        call ec_directions(beam%position, x0, d0, dx0, dd0, dscale)
         call ec_enter(medium, beam%wave, x0, d0, z0, status, dx0, dd0, dscale, dz0)
         if (status /= EC_OK) return
         call ec_trace(medium, beam%wave, z0(1:3), z0(4:6), ray)
@@ -312,6 +304,26 @@ contains
         dsums(1, :) = exp(-ray%z(7, last))*dz(7, :)
         dsums(2, :) = dz(8, :); dsums(3, :) = dz(9, :); dsums(4, :) = dz(7, :)
     end subroutine one_ray
+
+    subroutine ec_directions(position, x0, d0, dx0, dd0, dscale)
+        !! Tangents of the start x0 and the direction d0 of a ray in the parameters of the launcher
+        !! at `position` and in the scales
+        real(dp), intent(in) :: position(3), x0(3), d0(3)
+        real(dp), allocatable, intent(out) :: dx0(:, :), dd0(:, :), dscale(:, :)
+        real(dp) :: unit(3)
+        integer :: k
+        allocate (dx0(3, EC_PARAMETERS), dd0(3, EC_PARAMETERS), &
+            dscale(EC_SCALES, EC_PARAMETERS), source=0.0_dp)
+        do k = 1, 3
+            unit = 0; unit(k) = 1
+            dx0(:, k) = unit
+            dx0(:, 3 + k) = cross(unit, x0 - position)
+            dd0(:, 3 + k) = cross(unit, d0)
+        end do
+        do k = 1, EC_SCALES
+            dscale(k, 6 + k) = 1
+        end do
+    end subroutine ec_directions
 
     subroutine ec_deposit(ray, edges, share)
         !! The decrease of the power along the ray, sorted into the shells. The sum over the shells
