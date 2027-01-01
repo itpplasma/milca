@@ -25,12 +25,14 @@ module milca_superconductor
     end type superconductor_t
 contains
     subroutine superconductor(name, s, status, density, exponent, slope)
-        !! Tapes: density [A/m^2] at 4.2 K and 19 T across the tape, exponent of the field, slope
-        !! of the exponential in temperature [K]
+        !! density [A/m^2]: measured on the own strand or tape at 4.2 K and 5 T (NbTi), 12 T at the
+        !! strain -0.25 % (Nb3Sn), 19 T across the tape (REBCO). Tapes: exponent of the field and
+        !! slope of the exponential in temperature [K]
         character(*), intent(in) :: name
         type(superconductor_t), intent(out) :: s
         integer, intent(out) :: status
         real(dp), intent(in), optional :: density, exponent, slope
+        real(dp) :: j
         status = 0
         s%name = name
         select case (name)
@@ -46,7 +48,9 @@ contains
             s%scale = 21851/(pi/8*0.83e-3_dp**2)
             s%offset = 0.00061_dp
             s%field = [5.0_dp, 15.0_dp]; s%temperature = [4.2_dp, 12.0_dp]
-            s%strain = [-0.009_dp, 0.003_dp]; s%error = 0.1_dp
+            s%strain = [-0.009_dp, 0.003_dp]
+            ! Strands of other makers carry up to 30 % less or more
+            s%error = merge(0.1_dp, 0.3_dp, present(density))
         case ('REBCO')
             s%kind = TAPE
             s%scale = 1.0e9_dp; s%c(1) = 0.65_dp; s%c(2) = 25
@@ -58,6 +62,10 @@ contains
         case default
             status = 1
         end select
+        if (.not. present(density) .or. s%kind == TAPE) return
+        call critical_current(s, merge(5.0_dp, 12.0_dp, s%kind == NBTI), 4.2_dp, &
+            merge(0.0_dp, -0.0025_dp, s%kind == NBTI), j)
+        s%scale = s%scale*density/j
     end subroutine superconductor
 
     !> Current density [A/m^2] and its derivatives in the field, the temperature and the strain.

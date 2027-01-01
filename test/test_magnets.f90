@@ -16,17 +16,25 @@ contains
         error stop 1
     end subroutine check
 
-    !> LHC strands at 1.9 K, between copper: specified are at least 1530 A/mm^2 at 10 T and 2100 at
-    !! 9 T, the best strand of the development had 1620 at 10 T, one produced strand 2354 at 9 T.
+    !> LHC strands at 1.9 K: at least 515 A at 10 T and 380 A at 9 T, in wires of 1.065 and 0.825 mm
+    !! with 1.65 and 1.95 parts of copper (Evans and Bryant 2008, table 3.1). NbTi of ITER: 2900
+    !! A/mm^2 at 5 T and 4.2 K, critical temperature 7.17 K at 5 T (Plant Description Document 2.1).
     subroutine strands
         type(superconductor_t) :: s
-        real(dp) :: j(2)
+        real(dp) :: j(3), least(2), t, dt(3)
         integer :: status
+        least = [515/(1.065e-3_dp**2/2.65_dp), 380/(0.825e-3_dp**2/2.95_dp)]*4/pi
         call superconductor('NbTi', s, status)
         call critical_current(s, 10.0_dp, 1.9_dp, 0.0_dp, j(1))
         call critical_current(s, 9.0_dp, 1.9_dp, 0.0_dp, j(2))
-        print '(a, 2f9.1, a)', 'NbTi at 1.9 K, 10 and 9 T: ', j/1e6_dp, ' A/mm^2, measured 1620 and 2354'
-        call check(all(abs(j/(1e6_dp*[1620, 2354]) - 1) < s%error), 'NbTi')
+        call critical_current(s, 5.0_dp, 4.2_dp, 0.0_dp, j(3))
+        call sharing_temperature(s, 5.0_dp, 0.0_dp, 1.0_dp, t, dt)
+        print '(a, 2f9.1, a, 2f9.1)', 'NbTi at 1.9 K, 10 and 9 T: ', j(1:2)/1e6_dp, ' A/mm^2, at least', least/1e6_dp
+        print '(a, f9.1, a, f7.3, a)', '4.2 K, 5 T: ', j(3)/1e6_dp, ' A/mm^2, critical temperature', t, ' K'
+        ! Produced strands lie above the guaranteed value, here by less than twice the error
+        call check(all(j(1:2) > least) .and. all(j(1:2) < (1 + 2*s%error)*least), 'NbTi at 1.9 K')
+        call check(abs(j(3)/2.9e9_dp - 1) < s%error, 'NbTi at 4.2 K')
+        call check(abs(t - 7.17_dp) < 0.03_dp, 'critical temperature of NbTi')
     end subroutine strands
 
     !> Temperatures at which the cable of the ITER central solenoid shares current, measured in
@@ -64,7 +72,12 @@ contains
             call superconductor(trim(names(k)), s, status)
             call check(status == 0, 'name')
             call critical_current(s, at(1, k), at(2, k), at(3, k), j, dj, error, inside)
-            call check(inside .and. abs(error - 0.1_dp) < 1e-12_dp, 'range')
+            call check(inside .and. abs(error - merge(0.3_dp, 0.1_dp, k == 2)) < 1e-12_dp, 'range')
+            call superconductor(trim(names(k)), s, status, density=2.0e9_dp)
+            call critical_current(s, merge(19.0_dp, 5 + 7.0_dp*(k - 1), k == 3), 4.2_dp, &
+                merge(-0.0025_dp, 0.0_dp, k == 2), up)
+            call check(abs(up/2.0e9_dp - 1) < 1e-12_dp, 'density of the own strand')
+            call superconductor(trim(names(k)), s, status)
             do i = 1, 3
                 x = at(:, k); x(i) = x(i) + h(i)
                 call critical_current(s, x(1), x(2), x(3), up)

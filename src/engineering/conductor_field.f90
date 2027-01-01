@@ -108,7 +108,7 @@ contains
         real(dp), allocatable, intent(out), optional :: profile(:)
         integer, parameter :: points = 8 !! on each of the four sides
         real(dp) :: others(size(current)), largest, b(3), slopes(3, 2), x(2), frame(3, 3), &
-            centre(3), regular(3), dregular(3, 2), k1, k2, force
+            centre(3), regular(3), dregular(3, 2), k1, k2, force, corner(3, 4), highest, place(2)
         integer :: i, j, first, n
         others = current
         others(coil) = 0
@@ -124,18 +124,39 @@ contains
             if (force > peak%force) then
                 peak%force = force; peak%force_node = i
             end if
+            ! The field of the other lines, costly and smooth, is interpolated between the corners to
+            ! find the place on the surface
+            do j = 1, 4
+                x = around(real(j - 1, dp))
+                call coil_set_b_cart(set, others, set%a(:, first + i - 1) &
+                    + matmul(frame(:, 1:2), x*[depth, width]/2), corner(:, j))
+            end do
+            highest = -1
             do j = 0, 4*points - 1
                 x = around(real(j, dp)/points)
-                call total(x, b)
-                if (present(profile)) profile(i) = max(profile(i), norm2(b))
-                if (norm2(b) > largest) then
-                    largest = norm2(b); peak%node = i; peak%u = x(1); peak%v = x(2)
+                call own(x, b)
+                b = b + matmul(corner, [(1 - x(1))*(1 - x(2)), (1 - x(1))*(1 + x(2)), &
+                    (1 + x(1))*(1 + x(2)), (1 + x(1))*(1 - x(2))]/4)
+                if (norm2(b) > highest) then
+                    highest = norm2(b); place = x
                 end if
             end do
+            call total(place, b)
+            if (present(profile)) profile(i) = norm2(b)
+            if (norm2(b) > largest) then
+                largest = norm2(b); peak%node = i; peak%u = place(1); peak%v = place(2)
+            end if
         end do
         call coil_self_field(set%a(:, first:first + n - 1), peak%node, centre, depth, width, frame, &
             k1, k2, regular, dregular)
         i = peak%node
+        do j = 0, 4*points - 1
+            x = around(real(j, dp)/points)
+            call total(x, b)
+            if (norm2(b) > largest) then
+                largest = norm2(b); peak%u = x(1); peak%v = x(2)
+            end if
+        end do
         call total([peak%u, peak%v], b, slopes)
         peak%field = norm2(b)
         peak%slope(1:2) = matmul(b, slopes)/peak%field
@@ -155,19 +176,30 @@ contains
             end select
         end function around
 
-        subroutine total(at, bb, dbb)
+        !> Field of the coil itself
+        subroutine own(at, bb)
             real(dp), intent(in) :: at(2)
             real(dp), intent(out) :: bb(3)
-            real(dp), intent(out), optional :: dbb(3, 2)
-            real(dp) :: p(2), half(2), f(2), g(2), reg, far(3), place(3), jac(3, 3), df(2), dg(2), dreg, d(4)
-            integer :: m
+            real(dp) :: p(2), half(2), f(2), g(2), reg
             half = [depth, width]/2
             p = inside*at*half
             call bar_field(p(1), p(2), half(1), half(2), f(1), f(2))
             call bar_curvature(p(1), p(2), half(1), half(2), k1, k2, g(1), g(2), reg)
+            bb = unit_field*current(coil)*(regular + matmul(frame(:, 1:2), f + g))
+        end subroutine own
+
+        subroutine total(at, bb, dbb)
+            real(dp), intent(in) :: at(2)
+            real(dp), intent(out) :: bb(3)
+            real(dp), intent(out), optional :: dbb(3, 2)
+            real(dp) :: p(2), half(2), reg, far(3), place(3), jac(3, 3), df(2), dg(2), dreg, d(4)
+            integer :: m
+            half = [depth, width]/2
+            p = inside*at*half
+            call own(at, bb)
             place = set%a(:, first + i - 1) + matmul(frame(:, 1:2), p)
             call coil_set_b_cart(set, others, place, far)
-            bb = far + unit_field*current(coil)*(regular + matmul(frame(:, 1:2), f + g))
+            bb = bb + far
             if (.not. present(dbb)) return
             call coil_set_b_jacobian(set, others, place, far, jac)
             do m = 1, 2

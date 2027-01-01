@@ -831,6 +831,51 @@ flowchart TB
 | relativistic kinetic equation of electrons and current quench with runaway electrons | Dreicer rate with neon | \(E/E_D\) \(0.027\) to \(0.045\) | 0.1 %, accepted | 10 % | interpolation. Cause: interpolation | interpolated solutions of the first model | `runaway_kinetics_interpolation` |
 | relativistic kinetic equation of electrons and Coulomb collision operator | conductivity with trapped electrons, momentum returned in the first Legendre degree | \(f_t\) \(0.25\) to \(0.75\) | 6e-4, open | 1e-4 | none, equal equations. Cause: mesh of the first model | none | `model_pairs_resistance` |
 
+## Coils, blanket and power plant
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        coil_lines["field of lines of current by the law of Biot and Savart"]
+    end
+    subgraph reduced["reduced models"]
+        coil_section["curved conductor of rectangular section"]
+        coil_legs["straight legs of rectangular section"]
+    end
+    coil_lines ---|"2e-5"| coil_legs
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    coil_lines ---|"0.4 %"| coil_section
+    linkStyle 1 stroke:#c99a00,stroke-width:3px
+    coil_legs ---|"6e-4"| coil_section
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        coil_lines["field of lines of current by the law of Biot and Savart"]
+    end
+    subgraph reduced["reduced models"]
+        coil_section["curved conductor of rectangular section"]
+    end
+    coil_lines ---|"0.4 %"| coil_section
+    linkStyle 0 stroke:#c99a00,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| field of lines of current by the law of Biot and Savart and straight legs of rectangular section | largest field at 16 straight legs | \(n\) \(16\) | 2e-5, verified | 0.2 % | none, equal equations. Cause: extrapolation of the sum over lines | infinite length | `magnets_legs` |
+| field of lines of current by the law of Biot and Savart and curved conductor of rectangular section | largest field at a circular coil | \(d/R\) \(0.15\) | 0.4 %, accepted | 2.5 % | \((d/R)^2\). Cause: curvature beyond first order | uniform current density | `magnets_circle` |
+| straight legs of rectangular section and curved conductor of rectangular section | largest field half way up the straight legs | \(d/D\) \(0.32\) | 6e-4, verified | 0.4 % | neighbours at the distance \(D\) as lines, \((w^2-d^2)/12D^2\). Cause: neighbours as lines, length of the legs | field of a bar | `magnets_racetrack` |
+
 ## Foundations and other fields of physics
 
 ```mermaid

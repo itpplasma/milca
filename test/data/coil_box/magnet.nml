@@ -1,0 +1,1 @@
+&magnet title='file', field=2, major_radius=3, coils_file='test/data/coil_box/coils.box', depth=0.1, width=0.1 /
