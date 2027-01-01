@@ -133,6 +133,29 @@ contains
         if (st /= SOLOVEV_OK) error stop 'Solovev fit'
     end subroutine fit
 
+    !> Rounding of the jet entries k at p: the solve for the 12 coefficients and
+    !> the sum over the 12 solutions each lose at most 12 epsilon of the sum of
+    !> the magnitudes of the terms.
+    function roundoff(sv, p, k) result(bound)
+        type(edge_solovev_t), intent(in) :: sv
+        real(dp), intent(in) :: p(2)
+        integer, intent(in) :: k(:)
+        real(dp) :: bound(size(k)), part(6), jet(6)
+        type(edge_solovev_t) :: one
+        integer :: j
+        one = sv
+        one%c = 0
+        call solovev_jet(one, p, part)
+        bound = abs(part(k))
+        do j = 1, 12
+            one%c = 0
+            one%c(j) = 1
+            call solovev_jet(one, p, jet)
+            bound = bound + abs(sv%c(j)*(jet(k) - part(k)))
+        end do
+        bound = 24*epsilon(1.0_dp)*bound
+    end function roundoff
+
     subroutine solovev_checks()
         type(edge_solovev_t) :: sv
         real(dp) :: jet(6), xl(2), p(2), x(3), b(3), jac(3, 3), bp(3), bm(3), r, src, &
@@ -143,19 +166,21 @@ contains
             kind = merge(SOLOVEV_SN, SOLOVEV_DN, k == 1)
             call fit(sv, kind, merge(0.0_dp, 4e-4_dp, k < 3))
             call solovev_jet(sv, [1 + eps, 0.0_dp], jet)
-            call require(abs(jet(1)) < 1e-14_dp .and. abs(jet(3)) < 1e-14_dp, 'outer point')
+            call require(all(abs(jet([1, 3])) <= &
+                roundoff(sv, [1 + eps, 0.0_dp], [1, 3])), 'outer point')
             call solovev_jet(sv, [1 - eps, 0.0_dp], jet)
-            call require(abs(jet(1)) < 1e-14_dp .and. abs(jet(3)) < 1e-14_dp, 'inner point')
+            call require(all(abs(jet([1, 3])) <= &
+                roundoff(sv, [1 - eps, 0.0_dp], [1, 3])), 'inner point')
             call solovev_jet(sv, xl, jet)
-            call require(maxval(abs(jet(1:3))) < 1e-14_dp, 'lower X-point')
+            call require(all(abs(jet(1:3)) <= roundoff(sv, xl, [1, 2, 3])), 'lower X-point')
             call solovev_null(sv, xl + [0.02_dp, -0.03_dp], p, st)
             call require(st == SOLOVEV_OK .and. norm2(p - xl) < 1e-12_dp, 'Newton X-point')
             if (k == 2) call require(maxval(abs(sv%c(8:12))) < 1e-13_dp, &
                 'connected double null is up-down symmetric')
             if (k == 3) then
                 call solovev_jet(sv, [xl(1), -xl(2)], jet)
-                call require(abs(jet(1) - 4e-4_dp) < 1e-14_dp .and. &
-                    maxval(abs(jet(2:3))) < 1e-14_dp, 'upper X-point on psi_up')
+                call require(all(abs(jet(1:3) - [4e-4_dp, 0.0_dp, 0.0_dp]) <= &
+                    roundoff(sv, [xl(1), -xl(2)], [1, 2, 3])), 'upper X-point on psi_up')
             end if
             ! div B, toroidal current and the Jacobian at points around the plasma
             do i = 1, 40
