@@ -16,3 +16,25 @@ steps,twice the pitch angles,0.3,0.13296,0.15024
 steps,nperiod 5,0.3,0.13356,0.14975
 steps,64 points per turn,0.3,0.13524,0.15050
 steps,128 points per turn,0.3,0.13590,0.15049
+fields,T11.5-magnetic,0.5,0.56584,0.08348
+fields,T11.5,0.5,0.62199,0.16517
+fields,T39-magnetic,0.5,0.51679,0.14523
+fields,T39,0.5,0.52794,0.22204
+fields,T4-magnetic,0.5,0.67480,0.15002
+fields,T4,0.5,0.69932,0.30998
+fields,T9-magnetic,0.5,0.59172,0.07630
+fields,T9,0.5,0.66028,0.17236
+fields,none-magnetic,0.5,0.55152,0.20161
+fields,none,0.5,0.53855,0.29456
+steps,T11.5-magnetic half the time step with 24 energies,0.5,0.56299,0.08558
+steps,T11.5-magnetic nperiod 3 with 32 energies,0.5,0.56582,0.08355
+steps,T11.5-magnetic nperiod 3 with 48 energies,0.5,0.56469,0.08324
+steps,T11.5-magnetic twice the pitch angles with 24 energies,0.5,0.56315,0.08539
+steps,T11.5-magnetic nperiod 5 with 24 energies,0.5,0.56124,0.07944
+steps,T11.5-magnetic nperiod 5 with 32 energies,0.5,0.56433,0.07715
+steps,T11.5-magnetic nperiod 7 with 24 energies,0.5,0.56212,0.07708
+steps,T11.5-magnetic 128 points per turn with 24 energies,0.5,0.56339,0.08500
+steps,T39-magnetic nperiod 5 with 24 energies,0.5,0.51779,0.13983
+steps,T4-magnetic nperiod 5 with 24 energies,0.5,0.67697,0.14041
+steps,T9-magnetic nperiod 5 with 24 energies,0.5,0.59107,0.07017
+steps,none-magnetic nperiod 5 with 24 energies,0.5,0.55366,0.19629

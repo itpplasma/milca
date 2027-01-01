@@ -447,14 +447,14 @@ f + t (E - 3/2)        ->  f + t/2 [3/((1 + y) ln(1 + 1/y)) - 3 y/(x^3 + y)],   
 with `t = -a dln E_c/dx` at fixed `E_b`. The shell is the jump of `F` at birth.
 
 Ions with `T_f >> T_e` meet the frequency of the mode at energies `E T_s = omega Z/k_y/(drift) << T_s`. Gauss points of the Maxwellian are too far apart there: with 12 and 24
-of them the growth rate below is off by up to 16 and 6 %. With `fast` in `gk_species_t`, and for (I10), the nodes have equal steps `h` in `ln E`. The pole lies at the
-distance `arg E_res` from the real axis whatever `T_f`, so that the error falls as
+of them the growth rate below is off by up to 16 and 5 %. With `fast` in `gk_species_t` the nodes have equal steps `h` in `ln E`, for (I10) they are Gauss points of
+`ln E` between 1e-4 `E_b` and `E_b`. The pole lies at the distance `arg E_res` from the real axis of `ln E` whatever `T_f`, so that the error of equal steps falls as
 
 ```
 exp(-2 pi arg(E_res)/h),   h = 8.9/(nodes - 1).                                                          (I13)
 ```
 
-24 nodes agree with 48 within 0.3 % at all `T_f` from 5 to 35 `T_e`. The time of a root grows with the number of nodes and of species. The
+Without magnetic fluctuations 24 nodes agree with 48 within 0.3 % at `T_f` = 5, 12, 20 and 35 `T_e` (set `nodes` of the [cases](../benchmarks/fast-ions/README.md)). The time of a root grows with the number of nodes and of species. The
 [derivatives on the line](#derivatives-on-the-line) hold for all inputs of (I10), `E_b` and `E_c` included.
 
 | Test `gk_line`, `gk_line_gradient` | Reference | Deviation |
@@ -473,14 +473,16 @@ exp(-2 pi arg(E_res)/h),   h = 8.9/(nodes - 1).                                 
 | gamma GS2, Maxwellian of the same pressure | 0.1880 | 0.1712 | 0.1524 | 0.1315 |
 | gamma MILCA, same | 0.1882 | 0.1712 | 0.1523 | 0.1313 |
 
-- Growth rates agree within 0.3 %, in the median 0.1 %, frequencies within 0.3 %. GS2 changes by 0.3 % with step, energies, pitch angles, length and points of the line, MILCA in the JET cases below by 0.6 to 3 %
-  with the length of the line and by less than 0.5 % otherwise. Both share the surface, the electrostatic limit and the absence of collisions.
+- Growth rates agree within 0.3 %, in the median 0.1 %, frequencies within 0.3 %. The growth rate of GS2 changes by up to 0.3 % with step, energies, pitch angles, length and points of the line, its
+  frequency by 0.5 % from 64 to 128 points per turn. Both codes share the surface, its length of 5 turns, the electrostatic limit and the absence of collisions.
+- In the JET cases below the growth rate of MILCA falls by 0.6 to 3 % from 5 to 9 turns of the line, with magnetic fluctuations by up to 6 %. It changes by at most 0.5 % with the other steps, with
+  magnetic fluctuations by 1.5 % (`results/steps.csv`).
 - GS2 leaves out the shell of (I11). Without it MILCA gives 0.1505 and 0.1287 in place of 0.1503 and 0.1284, closer to GS2. The difference is within the error of both.
 - Published growth rates of GS2 with alpha particles ([Wilkie et al. 2015](https://arxiv.org/abs/1408.4967), figure 1), divided by those with the ions they leave alone, are 0.998, 0.975 and 0.938 at 5, 10 and 15 %.
   MILCA gives 0.987, 0.967 and 0.924 on the line of that paper and 0.990, 0.976 and 0.954 on a circle. Alpha particles at reactor densities of 1 % change an ion mode through dilution alone.
 
 **GENE in JET 73224** ([Di Siena et al. 2018](https://doi.org/10.1088/1741-4326/aaaf26), figure 1, `rho = 0.33`, `k_y rho_s = 0.5`, electrostatic). The paper does not give the shape of the
-surface nor the length `a` of its unit, so that only the ratio to the growth rate without fast ions is compared. MILCA takes a circle with `R/a = 3.1`.
+surface nor the length `a` of its unit, so that only the ratio to the growth rate without fast ions is compared. MILCA takes a circle with `R/a = 3.1`: the paper gives `R` = 3.1 m, and `a` = 1 m is assumed.
 
 | `T_f/T_e` | 4 | 6.5 | 9 | 11.5 | 14 | 19 | 24 | 29 | 39 | dilution alone |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -495,7 +497,24 @@ surface nor the length `a` of its unit, so that only the ratio to the growth rat
 - The dependence on the gradient of the helium temperature (figure 4a) has the same signs: destabilising at 5.5 `T_e`, stabilising at 12 and 26 `T_e`, with a minimum at 6 `T_e`.
 - At `beta = 0.33 %` (figure 4b) both fall with `T_f` to a minimum near 9 to 11.5 `T_e` and rise again. MILCA stabilises more: at 4, 9, 11.5 and 39 `T_e` the ratio is
   0.56, 0.29, 0.31 and 0.44 on the circle and 0.68, 0.33, 0.35 and 0.46 with elongation 1.3, GENE gives 0.78, 0.48, 0.46 and 0.64. **Undecided**: shape and unit of length
-  of the paper are unknown, and runs of CGYRO with the input of MILCA have to show which part is an error of MILCA.
+  of the paper are unknown. An error of the equations is unlikely, because GS2 confirms them for the same input (next table).
+
+**GS2 with magnetic fluctuations**, same input: circle and ions of JET 73224, helium 3, `k_y rho_s = 0.5`, `beta = 0.33 %`, 5 turns of the line (sets `fields`, `fields-long`, `fields-steps`). The line has no pressure
+here, because curvature and grad-B drift are then equal and both codes solve the same equations without the fluctuation of `|B|`.
+
+| `T_f/T_e` | no fast ions | 4 | 9 | 11.5 | 39 |
+|---|---|---|---|---|---|
+| gamma GS2, electrostatic | 0.2946 | 0.3100 | 0.1724 | 0.1652 | 0.2220 |
+| gamma MILCA, electrostatic | 0.2952 | 0.3111 | 0.1736 | 0.1662 | 0.2227 |
+| gamma GS2, magnetic fluctuations | 0.2016 | 0.1500 | 0.0763 | 0.0835 | 0.1452 |
+| gamma MILCA, magnetic fluctuations | 0.2029 | 0.1522 | 0.0781 | 0.0837 | 0.1467 |
+
+- Growth rates agree within 0.7 % without and 2.4 % with magnetic fluctuations, frequencies within 0.2 %. At 11.5 `T_e` GS2 changes by 0.5 % with points per turn and 0.4 % from 32 to 48 energies, MILCA
+  by 1.8 % with points per turn.
+- Growth rates fall by 3 to 9 % from 5 to 9 turns of the line, by the same amount in both codes: 0.0769 to 0.0697 in MILCA and 0.0774 to 0.0702 in GS2 at 9 `T_e` and 24 energies.
+- A mode that grows slowly needs more energies by (I13), because `arg E_res` is then close to `gamma/omega`. At 11.5 `T_e` with magnetic fluctuations 24 energies give 0.0893 in place of 0.0837, 7 % too much,
+  which (I13) estimates as 9 %. Numbers with magnetic fluctuations outside this table use 24 energies and 5 turns. They carry errors of this size, less than the difference to GENE on either surface.
+- With 13 turns the search at 11.5 `T_e` found only an electron mode of growth rate 0.038 and missed the ion mode. Lines longer than 9 turns are therefore not used.
 
 **Parts of the stabilisation** in JET 73224 with both fast species (fast deuterium and helium 3), `k_y rho_s = 0.4`, each row one change on top of the row before:
 
@@ -518,8 +537,11 @@ effect on the line is small and of opposite sign.
 | GENE, nonlinear | 0.73 | 0.67 | 0.61 |
 | MILCA, (I8) | 0.59 | 0.54 | 0.56 |
 
-- Dilution and electrostatic resonance are in the linear modes, and the rule gives their effect on the flux within 20 %.
-- With magnetic fluctuations the rule fails. The flux falls from 27.9 to 3.3 at 6.9 `T_e` on the circle and rises to 43 at 24 `T_e`, where the fast ions drive a mode of their own.
+- Without magnetic fluctuations the flux of the rule lies 8 to 19 % below that of GENE. Measured by the reduction itself this is more: 41 % against 27 % at 12 `T_e`, 44 % against 39 % at 24 `T_e`.
+  The nonlinear values carry error bars of 0.04.
+- With magnetic fluctuations the rule fails. GENE falls to about 0.73 from 6.9 to 12 `T_e`, as without them, and to about 0.52 with `q` = 1 and `R/L_Tf` = 33
+  (read from figure 5 by eye). The rule rises by a factor of 12 on the circle, falls to 0.43 with elongation 1.3 and to 0.23 in the case of `q` = 1.
+  Over `n_e T_e c_s (rho_s/a)^2` the flux of the rule on the circle is 27.9 without fast ions, 3.3 at 6.9 `T_e` and 143 at 24 `T_e`, where the fast ions drive a mode of their own.
   With elongation the minimum lies at 9 `T_e`. Nonlinear runs of JET discharges find that magnetic fluctuations reduce the flux by significantly more than the growth rate, and
   that fast ions add to it ([Citrin et al.](https://arxiv.org/abs/1303.2217), section 3.6.1). The rule has no mechanism for this part. Fluxes at finite `beta` with fast ions need nonlinear runs.
 
@@ -1012,4 +1034,4 @@ finite volumes of `src/operators/collisions/op_coll_lbd_cpu_s.f90` behind
 `dougherty_fv_apply`, and the Strang splitting with RKC collision steps of
 `src/timestep/strang_splitting_s.f90` behind `rkc_stages`), Gkeyll (MIT),
 gyselalibxx (MIT), PSYDAC (MIT). Run only, for the fast ions: GS2 (MIT,
-commit 4d8c94b), CGYRO (GPL-3.0, GACODE commit 3d6931b).
+commit 4d8c94b).

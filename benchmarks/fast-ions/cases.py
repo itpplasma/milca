@@ -27,7 +27,8 @@ def neutral(fast, r_lti, r_lte, r_lne, major, ti=1.0):
             species(-1, 1, 1, ELECTRON, r_lne / major, r_lte / major)] + fast
 
 
-# JET 73224 at rho = 0.33, table 1 of doi:10.1088/1741-4326/aaaf26. The table gives R/a as 3.1 and no shape of the surface
+# JET 73224 at rho = 0.33, table 1 of doi:10.1088/1741-4326/aaaf26. The table gives R = 3.1 m, neither a nor the shape
+# of the surface. major = 3.1 takes a = 1 m
 JET = dict(r=0.33, major=3.1, q=1.7, shear=0.5)
 DEUTERIUM = species(1, 0.06, 9.8, 1, 14.8, 3.2)
 HELIUM = species(2, 0.07, 6.9, 1.5, 1.6, 23.1)
@@ -52,7 +53,7 @@ def jet(name, fast, ky, nu=0.0, **surface):
 
 def sets():
     """Name of a set and its cases."""
-    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "parts", "born", "boltzmann")}
+    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "parts", "born", "boltzmann", "fields", "fields-long", "fields-steps", "nodes")}
     for key, fast in (("helium", HELIUM), ("deuterium", DEUTERIUM)):
         for variant, change in VARIANTS.items():
             def add(name, ions, **more):
@@ -93,6 +94,22 @@ def sets():
     for step, change in {"base": {}, "energies": dict(energies=48), "pitch": dict(trapped=32, passing=16),
                          "points": dict(points=320), "turns": dict(turns=9, points=288)}.items():
         out["steps"] += [dict(c, name=f"{c['name']} {step}", **change) for c in chosen]
+    # Energies of the fast ions in equal steps of ln E or as Gauss points
+    for t in (5, 12, 20, 35):
+        for rule in ("T", "F"):
+            for n in (12, 24, 48):
+                out["nodes"].append(jet(f"T{t} {'ln E' if rule == 'T' else 'Gauss'} {n}",
+                                        [dict(HELIUM, temperature=t, fast=rule)], [0.5], energies=n))
+    # With and without magnetic fluctuations on a line without pressure, where curvature and grad-B drift are equal and
+    # codes without the fluctuation of |B| solve the same equations
+    for name, fast in (("none", []), *((f"T{t}", [dict(HELIUM, temperature=t)]) for t in (4, 9, 11.5, 39))):
+        out["fields"].append(jet(name, fast, [0.5], energies=48))
+        out["fields"].append(jet(f"{name}-magnetic", fast, [0.5], beta=BETA, pressure=0, energies=48))
+        out["fields-long"].append(jet(f"{name}-magnetic long", fast, [0.5], beta=BETA, pressure=0, turns=9, points=288))
+    for step, change in {"base": {}, "energies": dict(energies=48), "points": dict(points=320),
+                         "pitch": dict(trapped=32, passing=16), "turns13": dict(turns=13, points=416)}.items():
+        out["fields-steps"].append(jet(f"T11.5-magnetic {step}", [dict(HELIUM, temperature=11.5)], [0.5], beta=BETA,
+                                       pressure=0, **change))
     # Alpha particles in the Cyclone case, slowing down: table and figure 1 of doi:10.1088/1742-6596/775/1/012003
     for n in (0.0, 0.05, 0.1, 0.15, 0.2):
         for kind in ("slowing", "maxwellian"):
@@ -161,7 +178,8 @@ def milca(cases, path):
             f.write(f"&surface name='{name}' ky={ky} species={len(ions)} "
                     + " ".join(f"{k}={v}" for k, v in c.items()) + " /\n")
             for i, s in enumerate(ions):
-                f.write(f"&ion fast={'T' if i > 1 else 'F'} " + " ".join(f"{k}={v}" for k, v in s.items()) + " /\n")
+                s.setdefault("fast", "T" if i > 1 else "F")
+                f.write("&ion " + " ".join(f"{k}={v}" for k, v in s.items()) + " /\n")
 
 
 def cgyro(cases, root, **change):
@@ -183,11 +201,15 @@ def cgyro(cases, root, **change):
 
 
 def gs2(cases, root, **change):
-    """k_y, frequencies and v_A in units of (2 T_e/m_D)^(1/2), k_y independent of the reference field."""
+    """k_y, frequencies and v_A in units of (2 T_e/m_D)^(1/2), k_y independent of the reference field. beta is that of
+    the vacuum field at the centre, which is B_unit (1 - r^2/R^2)^(1/2) on a circle. The line has no pressure."""
     for c in cases:
         for ky in c["ky"]:
             if c.get("jump", 1) == 0:
                 continue
+            beta = c.get("beta", 0) / (1 - (c["r"] / c["major"]) ** 2)
+            if beta > 0 and (c.get("pressure", 1) != 0 or c.get("kappa", 1) != 1):
+                raise ValueError("magnetic fluctuations in GS2 only on a circle without pressure")
             d = pathlib.Path(root) / f"{c['name']}_{ky}"
             d.mkdir(parents=True, exist_ok=True)
             n = dict(ntheta=32, nperiod=3, negrid=16, ngauss=8, delt=0.05, nstep=4000)
@@ -207,7 +229,7 @@ def gs2(cases, root, **change):
 &kt_grids_single_parameters
  aky={ky * math.sqrt(2)} theta0=0 /
 &knobs
- beta=0 fphi=1 fapar=0 fbpar=0 delt={n['delt']} nstep={n['nstep']} /
+ beta={beta} fphi=1 fapar={1 if beta > 0 else 0} fbpar=0 delt={n['delt']} nstep={n['nstep']} /
 &init_g_knobs
  ginit_option="noise" phiinit=1.e-3 chop_side=.false. /
 &collisions_knobs
