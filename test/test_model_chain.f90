@@ -2,7 +2,7 @@ program test_model_chain
     ! Chains of relations against closed solutions: units, propagation of errors, loops,
     ! measurements, common causes and the tested range
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
-    use milca_knowledge, only: knowledge_t, quantity_t, relation_t, claim_t, unit_of, topics
+    use milca_knowledge, only: knowledge_t, plasma_t, quantity_t, relation_t, claim_t, unit_of, topics
     use milca_model_chain, only: model_chain_t, given_t, chosen_t, correlated_t
     use milca_model_budget, only: model_budget_t
     implicit none
@@ -24,6 +24,7 @@ program test_model_chain
     call two_states()
     call bent_law()
     call refusals()
+    call plasmas()
     call shipped()
     if (failed) error stop 1
 contains
@@ -69,7 +70,8 @@ contains
         tables%relation([2, 8])%kind = 'sum'
         tables%relation(5:6)%accuracy = 'C'; tables%relation(5:6)%shared = 'cause'
         allocate (tables%claim(0), tables%reference(0), tables%model(0), tables%adjustment(0), &
-            tables%rung(0), tables%pair(0))
+            tables%rung(0), tables%pair(0), tables%evidence(0), tables%plasma(0), tables%law(0), &
+            tables%printed(0), tables%factors(0))
         tables%message = ''
         call tables%check()
         if (tables%message /= '') print '(a)', tables%message
@@ -230,6 +232,7 @@ contains
         type(model_chain_t) :: chain
         character(256) :: directory
         type(chosen_t) :: none(0)
+        integer :: k
         call get_command_argument(1, directory)
         call known%read(trim(directory), topics)
         if (known%message /= '') print '(a)', known%message
@@ -244,7 +247,46 @@ contains
         if (chain%message == '') call chain%sample(samples, 7_int64)
         if (chain%message /= '') print '(a)', chain%message
         call check('ITER confinement time', chain%node(1)%middle, 3.7_dp, 0.1_dp)
+        ! HELIAS 5-B has a major radius of 22 m
+        k = known%find('major_radius')
+        known%quantity(k)%stellarator(2) = 21.9_dp
+        call known%check()
+        call check('device outside of the usual range', merge(0.0_dp, 1.0_dp, &
+            index(known%message, 'HELIAS 5-B: major_radius outside') > 0), 0.0_dp, 0.0_dp)
     end subroutine shipped
+
+    subroutine plasmas()
+        ! The range of another kind of plasma is the span of at least two devices. It is the value
+        ! of a quantity without input: 1, 2 and 8 keV give the median 2 sqrt(2) and ln(8)/sqrt(12)
+        type(knowledge_t) :: known
+        type(model_chain_t) :: chain
+        type(chosen_t) :: none(0)
+        type(given_t) :: given(1)
+        given = [given_t('density', 1.0_dp, 0.0_dp)]
+        known = tables
+        known%quantity(2)%tokamak = [10.0_dp, 20.0_dp]
+        known%plasma = [plasma('A', 'temperature', 1.0_dp, 2.0_dp), plasma('B', 'temperature', 4.0_dp, 8.0_dp), &
+            plasma('A', 'heating', 1.0_dp, 9.0_dp)]
+        call known%use_plasma('large', 'tokamak')
+        call chain%init(known, 'tokamak', ['temperature'], given, none)
+        call check('range of large plasmas', exp(chain%node(1)%constant), sqrt(200.0_dp), 1e-12_dp)
+        call known%use_plasma('small', 'tokamak')
+        call chain%init(known, 'tokamak', ['temperature'], given, none)
+        call check('range of small plasmas', exp(chain%node(1)%constant), sqrt(8.0_dp), 1e-12_dp)
+        call check('its width', chain%node(1)%sigma, log(8.0_dp)/sqrt(12.0_dp), 1e-12_dp)
+        call chain%init(known, 'tokamak', ['heating'], given, none)
+        call check('one device gives no range', merge(1.0_dp, 0.0_dp, chain%message == ''), 0.0_dp, 0.0_dp)
+        call known%use_plasma('small', 'stellarator')
+        call check('no device of this kind', merge(1.0_dp, 0.0_dp, known%message == ''), 0.0_dp, 0.0_dp)
+    end subroutine plasmas
+
+    type(plasma_t) function plasma(device, quantity, low, high)
+        character(*), intent(in) :: device, quantity
+        real(dp), intent(in) :: low, high
+        plasma%device = device; plasma%kind = 'small'; plasma%configuration = 'tokamak'
+        plasma%reference = 'x'; plasma%read = 'F'
+        plasma%quantity(1) = quantity; plasma%low(1) = low; plasma%high(1) = high
+    end function plasma
 
     subroutine refusals()
         type(model_chain_t) :: chain

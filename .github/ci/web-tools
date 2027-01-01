@@ -1,0 +1,23 @@
+#!/bin/sh
+# LFortran and emscripten for the browser builds under web/:
+#   web-tools DIRECTORY
+# Afterwards DIRECTORY/bin holds lfortran, emcc and node. LFortran is the conda-forge
+# package, and 0.71.0 cannot build web/tokamak-limits (see its build.sh). emscripten comes
+# from its SDK, because the conda-forge package holds a binaryen that refuses the objects
+# of this LFortran.
+set -eu
+emsdk=7.0.5
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL -o "$tmp/micromamba" \
+    https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-linux-64
+echo "73ffc9f5294c552c6abf3c647a014e3076a19e6dccd01286302e923a1cba9d1d  $tmp/micromamba" | sha256sum -c - > /dev/null
+chmod +x "$tmp/micromamba"
+"$tmp/micromamba" create -y -q -r "$tmp/root" -p "$1" -c conda-forge lfortran=0.70.1 python=3.13 nodejs=24
+top=$(cd "$1" && pwd)
+PATH=$top/bin:$PATH
+git clone -q --depth 1 --branch "$emsdk" https://github.com/emscripten-core/emsdk.git "$top/emsdk"
+"$top/emsdk/emsdk" install "$emsdk" > /dev/null
+"$top/emsdk/emsdk" activate "$emsdk" > /dev/null
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$top/emsdk/upstream/emscripten/emcc" > "$top/bin/emcc"
+chmod +x "$top/bin/emcc"

@@ -9,7 +9,6 @@ program gen_profile_transport
     use fortsym_diff, only: diff
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
-    use milca_gen_reactions, only: dt_reactivity_law
     implicit none
     type(leaf_writer_t) :: w
     character(5), parameter :: state(6) = [character(5) :: 'te1', 'ti1', 'n1', 'te2', 'ti2', 'n2']
@@ -20,7 +19,7 @@ program gen_profile_transport
     type(expr_t) :: y(3)
     integer :: i
     character :: digit
-    type(expr_t) :: steep, low, grad, ngrad, z, frac, sv, tk, energy, lne, pair
+    type(expr_t) :: steep, low, grad, ngrad, z, frac, energy, lne, pair
 
     half = r('0.5')
     te1 = sym('te1'); ti1 = sym('ti1'); n1 = sym('n1')
@@ -128,21 +127,21 @@ program gen_profile_transport
     te = sym('te'); ti = sym('ti'); n = sym('n')
     lne = sym('lne')
     pair = n*lne/(te*sqrt(te))
-    tk = ti/1000
-    sv = dt_reactivity_law(tk, 15)
     ! Share of the ions in the heating by particles that slow down from the energy z^2 times the
     ! critical one: z^2 share = int_0^(z^2) dy/(1 + y^(3/2)) = int_0^z 2 t dt/(1 + t^3)
     z = sym('z')
     call require(diff(primitive(z), z) - 2*z/(1 + z**3), 'heating of the ions')
-    energy = 3520000/(sym('stop')*(sym('lni')/lne)**rat(2_int64, 3_int64)*te)
+    energy = sym('birth')/(sym('stop')*(sym('lni')/lne)**rat(2_int64, 3_int64)*te)
     z = sqrt(energy)
     frac = (primitive(z) - primitive(0*z))/energy
-    call w%emit('power_densities', [character(6) :: 'te', 'ti', 'n', 'exch', 'brems', 'cool', &
-        'fusion', 'stop', 'ohm', 'lne', 'lni'], [character(6) :: 'pei', 'pbrems', 'pline', 'palpe', &
-        'palpi', 'pohm'], [sym('exch')*n*pair*(te - ti), sym('brems')*n**2, &
-        sym('cool')*n**2, &
-        sym('fusion')*n**2*sv*(1 - frac), sym('fusion')*n**2*sv*frac, &
+    call w%emit('power_densities', [character(5) :: 'te', 'ti', 'n', 'exch', 'brems', 'cool', &
+        'ohm', 'lne'], [character(6) :: 'pei', 'pbrems', 'pline', 'pohm'], &
+        [sym('exch')*n*pair*(te - ti), sym('brems')*n**2, sym('cool')*n**2, &
         sym('ohm')*lne/(te*sqrt(te))], ad=.true.)
+    ! Fast ions born with the energy birth [eV] and the power heat, stop T_e: critical energy with
+    ! equal Coulomb logarithms of electrons and ions
+    call w%emit('charged_power', [character(5) :: 'te', 'heat', 'birth', 'stop', 'lne', 'lni'], &
+        [character(2) :: 'pe', 'pi'], [sym('heat')*(1 - frac), sym('heat')*frac], ad=.true.)
     call w%line('end module milca_profile_transport_leaves')
     call w%close()
 contains

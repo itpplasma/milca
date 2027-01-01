@@ -52,6 +52,13 @@
     stellarator = 0.3, 1.5, measured = 'C', how = 'stored energy over power' /
 &quantity name = 'triangularity_factor', label = 'one plus triangularity', symbol = '1+\delta', unit = '1', tokamak = 0.4, 1.6,
     measured = 'C', how = 'equilibrium reconstruction' /
+&quantity name = 'confinement_time_core', label = 'thermal energy above the pedestal over the loss power', symbol = '\tau_{core}', unit = 's', tokamak = 0.005, 4, measured = 'C', how = 'profiles inside the pedestal' /
+&quantity name = 'confinement_time_pedestal', label = 'pedestal energy over the loss power', symbol = '\tau_{ped}', unit = 's', tokamak = 0.002, 2, measured = 'C', how = 'pedestal pressure times volume' /
+&quantity name = 'shaping_factor', label = 'safety factor at 95 % of the flux over the cylindrical one', symbol = 'F_q', unit = '1', tokamak = 1, 2.5, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'shear_geometry_factor', label = 'factor of the inverse aspect ratio with shear', symbol = 'g_s', unit = '1', stellarator = 1, 2 /
+&quantity name = 'shearless_geometry_factor', label = 'factor of the major radius without shear', symbol = 'g_0', unit = '1', stellarator = 1, 4.8 /
+&quantity name = 'confinement_time_shear', label = 'confinement time of the law for devices with shear', symbol = '\tau_s', unit = 's', stellarator = 0.001, 4 /
+&quantity name = 'confinement_time_shearless', label = 'confinement time of the law for shearless devices', symbol = '\tau_0', unit = 's', stellarator = 0.001, 4 /
 &quantity name = 'triple_product', label = 'density times temperature times confinement time', symbol = 'nT\tau_E',
     unit = 'm^-3 keV s', tokamak = 1e+17, 5e+21, stellarator = 1e+17, 5e+21, measured = 'C', how = 'profiles and stored energy' /
 &quantity name = 'barrier_parameter', label = 'gyroradius rho_s over temperature gradient length', symbol = '\rho_T^*', unit = '1',
@@ -605,7 +612,7 @@
     exponent = 0.93, 0.15, 0.41, -0.69, 1.97, 0.78, -0.58, 0.19, coefficient = 9.11457e-10, link = 'correlation',
     evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
     range_of = 'major_radius', 'plasma_current', 'heating_power', 'density', range_lo = 0.28, 0.16, 0.15, 1.2e+19,
-    range_hi = 3.4, 5.1, 24.7, 4.3e+20, valid = 'thermal energy, loss power through the separatrix, elongation V/(2 pi^2 a^2 R)',
+    range_hi = 3.4, 5.1, 24.7, 4.3e+20, valid = 'thermal energy, absorbed power less lost fast ions and dW/dt with radiation not subtracted, elongation V/(2 pi^2 a^2 R)',
     model = 'EMP', milca = 'scaling_law', limit = 'experiment: hidden variables, collinear inputs',
     contradiction = 'overpredicts near the density limit in metallic devices, beta -0.9 against none in JET and DIII-D scans',
     shared = 'confinement_database', default = T /
@@ -639,7 +646,8 @@
     source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'triangularity_factor', 'elongation', 'ion_mass',
     exponent = 1.29, -0.13, 0.147, -0.644, 1.19, 0.56, 0.67, 0.3, coefficient = 0.000107913, link = 'correlation',
     evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
-    valid = 'ITER-like shape, q and aspect ratio. Prefactor 0.035 to 0.126 within one standard deviation', model = 'EMP',
+    range_of = 'elongation', 'aspect_ratio', range_lo = 1.3, 2, range_hi = 2.2, 6.5,
+    valid = 'q95 above 2.8, effective charge below 5. Prefactor 0.035 to 0.126 within one standard deviation', model = 'EMP',
     milca = 'scaling_law', limit = 'experiment: few devices of similar shape',
     contradiction = 'metal and carbon walls differ, size exponent 0.67 against 1.40', shared = 'confinement_database' /
 &claim supports = 'tau_itpa20_il', stance = 'supports', reference = '10.1088/1741-4326/abdb91', read = 'F', kind = 'database',
@@ -719,15 +727,6 @@
 &claim supports = 'tau_goldston', stance = 'supports', reference = '10.1088/0741-3335/26/1A/308', read = 'A', kind = 'review',
     design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
     text = 'first law with power degradation for strong auxiliary heating' /
-&relation name = 'tau_spherical', target = 'confinement_time', label = 'H-mode of a spherical tokamak', kind = 'power',
-    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', exponent = 0.57, 1.08, 0.44, -0.73, coefficient = 0,
-    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'aspect_ratio',
-    range_lo = 1.25, range_hi = 1.5, valid = 'NSTX, aspect ratio 1.3', model = 'EMP',
-    limit = 'experiment: one device, small ranges', contradiction = 'current dominates over the field at usual aspect ratio',
-    shared = 'spherical_tokamak' /
-&claim supports = 'tau_spherical', stance = 'supports', reference = '10.1088/0029-5515/47/7/001', read = 'A', kind = 'experiment',
-    devices = 'NSTX', design = 'intervention', errors = 'none', test = 'none', independent = F, deviation = 0,
-    text = 'strong field and weaker current dependence, electron transport falls with field and ion transport with current. Exponents from memory' /
 &relation name = 'tau_mass_jet', target = 'confinement_time', label = 'isotope experiments in JET H-mode', kind = 'power',
     source = 'ion_mass', exponent = 0.5, coefficient = 0, link = 'causal', evidence = 'empirical', accuracy = 'C',
     configuration = 'tokamak', valid = 'ELMy H-mode in hydrogen and deuterium', model = 'EMP',
@@ -743,6 +742,468 @@
 &claim supports = 'tau_mass_jet', stance = 'limits', reference = '10.1088/1741-4326/ad8804', read = 'F', kind = 'benchmark',
     design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'core turbulence of ITER shows weak or no isotope effect, so the gain rests on the pedestal' /
+&relation name = 'tau_petty08', target = 'confinement_time', label = 'H-mode from similarity experiments', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio',
+    exponent = 0.75, 0.3, 0.32, -0.47, 2.09, 0.88, -0.84, coefficient = 4.3251716e-8, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'aspect_ratio', range_lo = 1.3, range_hi = 6.3, valid = 'ELMy H-mode',
+    model = 'EMP', limit = 'theory: no beta dependence is imposed',
+    contradiction = 'ASDEX Upgrade and JT-60U lose confinement with beta', shared = 'confinement_database' /
+&claim supports = 'tau_petty08', stance = 'supports', reference = '10.1098/rsta.2017.0440', read = 'F', kind = 'review',
+    design = 'intervention', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'formula as quoted there and in Buxton 2019, the original paper is not read. Exponents from scans of one dimensionless number each' /
+&law relation = 'tau_petty08', regime = 'H-mode', year = 2008,
+    data = 'similarity scans in DIII-D and JET, level from the ITPA database',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'database of IPB98(y,2) for the level', published = 0.052, last_digit = 0.001 /
+&relation name = 'tau_two_term', target = 'confinement_time', label = 'H-mode, core and pedestal', kind = 'sum',
+    source = 'confinement_time_core', 'confinement_time_pedestal', exponent = 1, 1, link = 'correlation', evidence = 'empirical',
+    accuracy = '0', configuration = 'tokamak',
+    valid = 'exact sum, the errors are those of its terms. Use core and pedestal laws fitted together', model = 'EMP',
+    limit = 'experiment: 7 devices with measured pedestals',
+    contradiction = 'one power law fits the sum as well, 15.8 against 15.2 %', shared = 'confinement_database' /
+&claim supports = 'tau_two_term', stance = 'supports', reference = '10.1088/0029-5515/43/8/305', read = 'F', kind = 'database',
+    devices = '11 tokamaks', points = 2783, design = 'observation', errors = 'statistical', test = 'chi2', independent = F,
+    deviation = 1.152,
+    text = 'table I: 15.2 % with the pedestal of eq. 2 and the core of eq. 6, 18.3 % for a pedestal limited by stability and a core without feedback on it. Read in the conference version IAEA-CN-94/CT/P-02' /
+&law relation = 'tau_two_term', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11, 2783 points of 11 tokamaks, pedestals of 7',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'data of IPB98(y,2) and more', published = 0.0, last_digit = 0.0 /
+&relation name = 'tau_pedestal', target = 'confinement_time_pedestal',
+    label = 'pedestal energy over power, heat conduction in the barrier', kind = 'power', source = 'plasma_current', 'magnetic_field',
+    'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', exponent = 1.57, 0.24,
+    0.05, -0.84, 1.41, 1.74, 2.13, 0.2, 2.46, coefficient = 5.9466978e-5, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', sigma = 0.23, configuration = 'tokamak', range_of = 'major_radius', 'plasma_current', 'heating_power',
+    'aspect_ratio', range_lo = 0.56, 0.16, 0.15, 2.4, range_hi = 3.4, 5.1, 24.7, 6.3,
+    valid = 'ELMy H-mode. The exponent 2.13 of the aspect ratio rests on few devices', model = 'EMP',
+    limit = 'experiment: pedestal profiles of few devices', shared = 'confinement_database', default = T /
+&claim supports = 'tau_pedestal', stance = 'supports', reference = '10.1088/0029-5515/43/8/305', read = 'F', kind = 'database',
+    points = 443, design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 1.254,
+    text = 'eq. 2, 25.4 percent, exponents +- 0.03 for the density to 0.28 for the aspect ratio' /
+&law relation = 'tau_pedestal', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11 with measured pedestals',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.00053, last_digit = 1e-5 /
+&relation name = 'tau_pedestal_type1', target = 'confinement_time_pedestal',
+    label = 'pedestal energy over power without type III modes', kind = 'power', source = 'plasma_current', 'magnetic_field',
+    'density', 'heating_power', 'major_radius', 'elongation', 'ion_mass', 'shaping_factor', exponent = 1.4, 0.56, -0.02, -0.77, 1.69,
+    0.88, 0.2, 2.09, coefficient = 0.01679183, link = 'correlation', evidence = 'empirical', accuracy = 'C', sigma = 0.19,
+    configuration = 'tokamak', range_of = 'major_radius', 'plasma_current', 'heating_power', 'aspect_ratio', range_lo = 0.56, 0.16,
+    0.15, 2.4, range_hi = 3.4, 5.1, 24.7, 6.3, valid = 'H-mode without type III edge localised modes', model = 'EMP',
+    limit = 'experiment: pedestal profiles of few devices', shared = 'confinement_database' /
+&claim supports = 'tau_pedestal_type1', stance = 'supports', reference = '10.1088/0029-5515/43/8/305', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 1.213, text = 'eq. 3, 21.3 percent' /
+&law relation = 'tau_pedestal_type1', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11 with measured pedestals',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.007, last_digit = 0.001 /
+&relation name = 'tau_pedestal_mhd', target = 'confinement_time_pedestal',
+    label = 'pedestal energy over power at the stability limit', kind = 'power', source = 'plasma_current', 'density',
+    'heating_power', 'major_radius', 'aspect_ratio', 'elongation', 'ion_mass', 'shaping_factor', exponent = 2, -0.23457, -1, 0.53086,
+    0.46914, -0.23457, 0.48148, 1.51852, coefficient = 1501.8909, link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    sigma = 0.29, configuration = 'tokamak', range_of = 'major_radius', 'plasma_current', 'heating_power', 'aspect_ratio',
+    range_lo = 0.56, 0.16, 0.15, 2.4, range_hi = 3.4, 5.1, 24.7, 6.3,
+    valid = 'pedestal at the ballooning limit. The mass stands in the gyroradius, as the printed energies of ITER and FIRE require',
+    model = 'EMP', limit = 'experiment: pedestal profiles of few devices', shared = 'confinement_database' /
+&claim supports = 'tau_pedestal_mhd', stance = 'supports', reference = '10.1088/0029-5515/43/8/305', read = 'F', kind = 'database',
+    points = 443, design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 1.34,
+    text = 'eq. 4, 34 percent. Solved here for the energy, with the temperature in the gyroradius from W = 3 n T 0.92 V and n = 0.7 of the line average' /
+&law relation = 'tau_pedestal_mhd', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11 with measured pedestals',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.0, last_digit = 0.0 /
+&relation name = 'tau_core_type1', target = 'confinement_time_core',
+    label = 'core energy over power, pedestal without type III modes', kind = 'power', source = 'plasma_current', 'magnetic_field',
+    'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', exponent = 0.88, 0.16, 0.41, -0.74, 1.92,
+    0.49, -1.36, 0.2, coefficient = 1.9461721e-9, link = 'correlation', evidence = 'empirical', accuracy = 'C', sigma = 0.17,
+    configuration = 'tokamak', range_of = 'major_radius', 'plasma_current', 'heating_power', 'aspect_ratio', range_lo = 0.56, 0.16,
+    0.15, 2.4, range_hi = 3.4, 5.1, 24.7, 6.3, valid = 'ELMy H-mode', model = 'EMP',
+    limit = 'experiment: pedestal profiles of few devices', shared = 'confinement_database' /
+&claim supports = 'tau_core_type1', stance = 'supports', reference = '10.1088/0029-5515/43/8/305', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 1.18,
+    text = 'eq. 5, 18.0 percent, fitted for eq. 3 of the pedestal' /
+&law relation = 'tau_core_type1', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11 with measured pedestals',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.12, last_digit = 0.01 /
+&relation name = 'tau_core', target = 'confinement_time_core', label = 'core energy over power, heat conduction in the barrier',
+    kind = 'power', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation',
+    'aspect_ratio', 'ion_mass', exponent = 0.87, 0.04, 0.46, -0.67, 1.94, 0.13, -1.24, 0.25, coefficient = 2.0016709e-10,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'major_radius',
+    'plasma_current', 'heating_power', 'aspect_ratio', range_lo = 0.56, 0.16, 0.15, 2.4, range_hi = 3.4, 5.1, 24.7, 6.3,
+    valid = 'ELMy H-mode', model = 'EMP', limit = 'experiment: pedestal profiles of few devices', shared = 'confinement_database', default = T /
+&claim supports = 'tau_core', stance = 'supports', reference = '10.1088/0029-5515/43/8/305', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 0,
+    text = 'eq. 6, fitted for eq. 2 of the pedestal. The prefactor 0.11 reproduces table I, the text layer of the file shows .011' /
+&law relation = 'tau_core', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11 with measured pedestals',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.11, last_digit = 0.01 /
+&relation name = 'tau_core_mhd', target = 'confinement_time_core', label = 'core energy over power, pedestal at the stability limit',
+    kind = 'power', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation',
+    'aspect_ratio', 'ion_mass', exponent = 0.53, 0.13, 0.69, -0.55, 2.51, 0.86, -0.9, 0.18, coefficient = 1.5524942e-15,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'major_radius',
+    'plasma_current', 'heating_power', 'aspect_ratio', range_lo = 0.56, 0.16, 0.15, 2.4, range_hi = 3.4, 5.1, 24.7, 6.3,
+    valid = 'ELMy H-mode', model = 'EMP', limit = 'experiment: pedestal profiles of few devices', shared = 'confinement_database' /
+&claim supports = 'tau_core_mhd', stance = 'supports', reference = '10.1088/0029-5515/43/8/305', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'chi2', independent = F, deviation = 0,
+    text = 'eq. 7, fitted for eq. 4 of the pedestal' /
+&law relation = 'tau_core_mhd', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11 with measured pedestals',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.02, last_digit = 0.001 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal', 'tau_core', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, conduction, b, ITER', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 15, 5.3, 1e+20, 87, 6.2, 1.75, 3.125, 2.5, 1.5, result = 3.93,
+    last_digit = 0.01 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal', 'tau_core', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, conduction, b, FIRE', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 7.7, 10, 4.85e+20, 34, 2.14, 1.85, 3.5714286, 2.5, 1.58,
+    result = 1.17, last_digit = 0.01 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal', 'tau_core_type1', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, conduction, c, ITER', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 15, 5.3, 1e+20, 87, 6.2, 1.75, 3.125, 2.5, 1.5, result = 3.7,
+    last_digit = 0.01 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal', 'tau_core_type1', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, conduction, c, FIRE', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 7.7, 10, 4.85e+20, 34, 2.14, 1.85, 3.5714286, 2.5, 1.58,
+    result = 1.16, last_digit = 0.01 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal_mhd', 'tau_core_mhd', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, stability, d, ITER', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 15, 5.3, 1e+20, 87, 6.2, 1.75, 3.125, 2.5, 1.5, result = 3.86,
+    last_digit = 0.01 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal_mhd', 'tau_core_mhd', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, stability, d, FIRE', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 7.7, 10, 4.85e+20, 34, 2.14, 1.85, 3.5714286, 2.5, 1.58,
+    result = 1, last_digit = 0.01 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal_mhd', 'tau_core_type1', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, stability, e, ITER', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 15, 5.3, 1e+20, 87, 6.2, 1.75, 3.125, 2.5, 1.5, result = 2.74,
+    last_digit = 0.01 /
+&printed relation = 'tau_two_term', part = 'tau_pedestal_mhd', 'tau_core_type1', reference = '10.1088/0029-5515/43/8/305',
+    place = 'table I, stability, e, FIRE', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius',
+    'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 7.7, 10, 4.85e+20, 34, 2.14, 1.85, 3.5714286, 2.5, 1.58,
+    result = 0.75, last_digit = 0.01 /
+&printed relation = 'tau_pedestal', reference = '10.1088/0029-5515/43/8/305', place = 'pedestal energy of ITER over the loss power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    'shaping_factor', value = 15, 5.3, 1e+20, 87, 6.2, 1.75, 3.125, 2.5, 1.5, result = 1.8390805, last_digit = 0.11494253 /
+&printed relation = 'tau_pedestal', reference = '10.1088/0029-5515/43/8/305', place = 'pedestal energy of FIRE over the loss power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    'shaping_factor', value = 7.7, 10, 4.85e+20, 34, 2.14, 1.85, 3.5714286, 2.5, 1.58, result = 0.67647059, last_digit = 0.029411765 /
+&printed relation = 'tau_pedestal_mhd', reference = '10.1088/0029-5515/43/8/305',
+    place = 'pedestal energy of ITER over the loss power, stability limit', source = 'plasma_current', 'magnetic_field', 'density',
+    'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 15, 5.3, 1e+20, 87, 6.2,
+    1.75, 3.125, 2.5, 1.5, result = 0.91954023, last_digit = 0.11494253 /
+&printed relation = 'tau_pedestal_mhd', reference = '10.1088/0029-5515/43/8/305',
+    place = 'pedestal energy of FIRE over the loss power, stability limit', source = 'plasma_current', 'magnetic_field', 'density',
+    'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', 'shaping_factor', value = 7.7, 10, 4.85e+20, 34, 2.14,
+    1.85, 3.5714286, 2.5, 1.58, result = 0.26470588, last_digit = 0.029411765 /
+&relation name = 'shaping_factor', target = 'shaping_factor', label = 'edge safety factor over the cylindrical one', kind = 'power',
+    source = 'safety_factor', 'major_radius', 'plasma_current', 'elongation', 'minor_radius', 'magnetic_field', exponent = 1, 1, 1,
+    -1, -2, -1, coefficient = 0.2, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak',
+    valid = 'safety factor at 95 % of the flux, elongation from the area', model = 'EMP', limit = 'nothing: definition' /
+
+! Spherical tokamaks
+&relation name = 'tau_nstx', target = 'confinement_time', label = 'H-mode of NSTX, least squares', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', exponent = 0.57, 1.08, 0.44, -0.73,
+    coefficient = 5.1424827e-10, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'aspect_ratio', 'major_radius', range_lo = 0.6, 0.3,
+    1.5e+19, 1.5, 1.25, 0.82, range_hi = 1.2, 0.45, 7e+19, 7, 1.5, 0.93, valid = 'size and shape of NSTX', model = 'EMP',
+    limit = 'experiment: one size, power and density collinear',
+    contradiction = 'current dominates over the field at usual aspect ratio', shared = 'spherical_tokamak' /
+&claim supports = 'tau_nstx', stance = 'supports', reference = '10.1088/0029-5515/46/10/002', read = 'F', kind = 'experiment',
+    devices = 'NSTX', points = 85, design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.145,
+    text = 'table 1, case 1, error 14.5 percent' /
+&law relation = 'tau_nstx', regime = 'H-mode', year = 2006, data = 'NSTX campaign of 2004, 85 H-modes',
+    power = 'beam power absorbed plus ohmic minus dW/dt, radiation not subtracted', density = 'line average', energy = 'thermal',
+    overlap = 'other NSTX laws', published = 0.11780747, last_digit = 0.00025118864 /
+&relation name = 'tau_nstx_elmy', target = 'confinement_time', label = 'ELMy H-mode of NSTX, least squares', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', exponent = 0.58, 1.01, 0.43, -0.7,
+    coefficient = 7.1835869e-10, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'aspect_ratio', 'major_radius', range_lo = 0.6, 0.3,
+    1.5e+19, 1.5, 1.25, 0.82, range_hi = 1.2, 0.45, 7e+19, 7, 1.5, 0.93, valid = 'size and shape of NSTX', model = 'EMP',
+    limit = 'experiment: one size, power and density collinear',
+    contradiction = 'current dominates over the field at usual aspect ratio', shared = 'spherical_tokamak' /
+&claim supports = 'tau_nstx_elmy', stance = 'supports', reference = '10.1088/0029-5515/46/10/002', read = 'F', kind = 'experiment',
+    devices = 'NSTX', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.133,
+    text = 'table 1, ELMy discharges, error 13.3 percent' /
+&law relation = 'tau_nstx_elmy', regime = 'H-mode', year = 2006, data = 'NSTX campaign of 2004, ELMy part of 85 H-modes',
+    power = 'beam power absorbed plus ohmic minus dW/dt, radiation not subtracted', density = 'line average', energy = 'thermal',
+    overlap = 'other NSTX laws', published = 0.10625304, last_digit = 0.00028183829 /
+&relation name = 'tau_nstx_components', target = 'confinement_time', label = 'H-mode of NSTX with errors in the variables',
+    kind = 'power', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', exponent = 0.52, 0.87, 0.27, -0.5,
+    coefficient = 6.7362919e-7, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'aspect_ratio', 'major_radius', range_lo = 0.6, 0.3,
+    1.5e+19, 1.5, 1.25, 0.82, range_hi = 1.2, 0.45, 7e+19, 7, 1.5, 0.93, valid = 'size and shape of NSTX', model = 'EMP',
+    limit = 'experiment: one size, power and density collinear',
+    contradiction = 'current dominates over the field at usual aspect ratio', shared = 'spherical_tokamak' /
+&claim supports = 'tau_nstx_components', stance = 'supports', reference = '10.1088/0029-5515/46/10/002', read = 'F',
+    kind = 'experiment', devices = 'NSTX', points = 85, design = 'observation', errors = 'statistical', test = 'none',
+    independent = F, deviation = 1.158, text = 'table 1, principal components, error 15.8 percent' /
+&law relation = 'tau_nstx_components', regime = 'H-mode', year = 2006, data = 'NSTX campaign of 2004, 85 H-modes',
+    power = 'beam power absorbed plus ohmic minus dW/dt, radiation not subtracted', density = 'line average', energy = 'thermal',
+    overlap = 'other NSTX laws', published = 0.090870078, last_digit = 0.00017782794 /
+&printed relation = 'tau_nstx_components', reference = '10.1088/1361-6587/aaf7e5', place = 'eq. 1, prefactor in MA, 1e19 m^-3 and MW',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', value = 1, 1, 1e+19, 1, result = 0.091,
+    last_digit = 0.001 /
+&relation name = 'tau_nstx_no_density', target = 'confinement_time',
+    label = 'H-mode of NSTX with errors in the variables, no density', kind = 'power', source = 'plasma_current', 'magnetic_field',
+    'heating_power', exponent = 0.56, 0.94, -0.4, coefficient = 0.13132956, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'plasma_current', 'magnetic_field', 'density', 'heating_power',
+    'aspect_ratio', 'major_radius', range_lo = 0.6, 0.3, 1.5e+19, 1.5, 1.25, 0.82, range_hi = 1.2, 0.45, 7e+19, 7, 1.5, 0.93,
+    valid = 'size and shape of NSTX', model = 'EMP', limit = 'experiment: one size, power and density collinear',
+    contradiction = 'current dominates over the field at usual aspect ratio', shared = 'spherical_tokamak' /
+&claim supports = 'tau_nstx_no_density', stance = 'supports', reference = '10.1088/0029-5515/46/10/002', read = 'F',
+    kind = 'experiment', devices = 'NSTX', points = 85, design = 'observation', errors = 'statistical', test = 'none',
+    independent = F, deviation = 1.163, text = 'table 1, principal components without the density, error 16.3 percent' /
+&law relation = 'tau_nstx_no_density', regime = 'H-mode', year = 2006, data = 'NSTX campaign of 2004, 85 H-modes',
+    power = 'beam power absorbed plus ohmic minus dW/dt, radiation not subtracted', density = 'line average', energy = 'thermal',
+    overlap = 'other NSTX laws', published = 0.13132956, last_digit = 0.00091201084 /
+&printed relation = 'tau_nstx_no_density', reference = '10.1088/1361-6587/aaf7e5', place = 'eq. 2, prefactor in MA and MW',
+    source = 'plasma_current', 'magnetic_field', 'heating_power', value = 1, 1, 1, result = 0.131, last_digit = 0.001 /
+&relation name = 'tau_spherical_gyrobohm', target = 'confinement_time',
+    label = 'H-mode of spherical tokamaks, gyro-Bohm size scaling', kind = 'power', source = 'plasma_current', 'magnetic_field',
+    'density', 'heating_power', 'major_radius', exponent = 0.54, 0.91, -0.05, -0.38, 2.14, coefficient = 1.871627,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'plasma_current',
+    'magnetic_field', 'density', 'heating_power', 'aspect_ratio', 'major_radius', range_lo = 0.6, 0.3, 1.5e+19, 1.5, 1.25, 0.3,
+    range_hi = 1.2, 0.45, 7e+19, 7, 1.5, 0.93, valid = 'shape of NSTX, size exponent from similarity with gyro-Bohm transport',
+    model = 'EMP', limit = 'theory: size exponent is assumed, not measured', shared = 'spherical_tokamak' /
+&claim supports = 'tau_spherical_gyrobohm', stance = 'supports', reference = '10.1088/1361-6587/aaf7e5', read = 'F',
+    kind = 'database', devices = 'START, MAST, NSTX', design = 'observation', errors = 'statistical', test = 'comparison',
+    independent = F, deviation = 1.2,
+    text = 'eq. 13. On database rows of START, MAST and NSTX the error is 0.20 against 0.27 of IPB98(y,2)' /
+&law relation = 'tau_spherical_gyrobohm', regime = 'H-mode', year = 2019,
+    data = 'NSTX fit of 2006, power and density decorrelated with the ITPA database',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', overlap = 'NSTX laws', published = 0.21, last_digit = 0.01 /
+&relation name = 'tau_nstx_geometry', target = 'confinement_time', label = 'NSTX law with the geometry of IPB98(y,2)', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.57, 1.08, 0.44, -0.73, 1.97, 0.78, -0.58, 0.19, coefficient = 4.1469004e-10, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'plasma_current', 'magnetic_field', 'density',
+    'heating_power', 'aspect_ratio', range_lo = 0.6, 0.3, 1.5e+19, 1.5, 1.25, range_hi = 1.2, 0.45, 7e+19, 7, 1.7,
+    valid = 'aspect ratio below 1.7. Size, shape and mass not fitted', model = 'EMP', limit = 'experiment: one size',
+    shared = 'spherical_tokamak' /
+&claim supports = 'tau_nstx_geometry', stance = 'supports', reference = '10.1098/rsta.2017.0440', read = 'F', kind = 'review',
+    design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
+    text = 'used for pilot plants below an inverse aspect ratio of 0.6, blended linearly into the law of Petty 2008 down to 0.4' /
+&law relation = 'tau_nstx_geometry', regime = 'H-mode', year = 2019, data = 'NSTX campaign of 2004',
+    power = 'beam power absorbed plus ohmic minus dW/dt, radiation not subtracted', density = 'line average', energy = 'thermal',
+    elongation = 'volume', overlap = 'exponents of the NSTX law, geometry of IPB98(y,2)', published = 0.095, last_digit = 0.001 /
+&relation name = 'tau_mast', target = 'confinement_time', label = 'H-mode of MAST', kind = 'power', source = 'plasma_current',
+    'magnetic_field', 'heating_power', exponent = 0.59, 1.4, -0.73, coefficient = 0.186, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'plasma_current', 'magnetic_field', 'heating_power', 'aspect_ratio',
+    'major_radius', range_lo = 0.6, 0.34, 1, 1.3, 0.77, range_hi = 1.17, 0.5, 4, 1.6, 0.9, valid = 'size and shape of MAST',
+    model = 'EMP', limit = 'experiment: one size, energy and field collinear',
+    contradiction = 'field exponent 1.4 against 0.15 at usual aspect ratio', shared = 'spherical_tokamak' /
+&claim supports = 'tau_mast', stance = 'supports', reference = '10.1088/0029-5515/49/7/075016', read = 'F', kind = 'experiment',
+    devices = 'MAST', points = 97, design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.121,
+    text = 'eqs. 1 and 6: no dependence on the density, error 12.1 percent, thermal energy 0.74 of the magnetic one' /
+&law relation = 'tau_mast', regime = 'H-mode', year = 2009, data = '97 H-modes of MAST',
+    power = 'beam absorbed plus ohmic minus dW/dt, radiation not subtracted', density = 'none', energy = 'thermal', overlap = 'none',
+    published = 0.186, last_digit = 0.001 /
+&claim supports = 'tau_nstx_no_density', stance = 'limits', reference = '10.1088/1361-6587/aaf7e5', read = 'F', kind = 'review',
+    design = 'none', errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'table 1 prints the exponents of size 2.81, gyroradius -4.15 and beta 0.33. They contain a density exponent of 0.27, without it 2.27, -3.25 and -0.13 follow' /
+&claim supports = 'tau_mast', stance = 'limits', reference = '10.1088/1361-6587/aaf7e5', read = 'F', kind = 'review', design = 'none',
+    errors = 'none', test = 'comparison', independent = F, deviation = 0,
+    text = 'table 1 prints the size exponent 3.70 and the beta exponent 1.11. Both follow with the wrong sign of the power exponent, the right ones are 2.80 and -0.90' /
+&relation name = 'tau_globus', target = 'confinement_time', label = 'H-mode of Globus-M2', kind = 'power', source = 'plasma_current',
+    'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', exponent = 0.53, 1.05, 0.65, -0.58, 2.66, 0.78,
+    coefficient = 2.9481117e-14, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'plasma_current', 'magnetic_field', 'aspect_ratio', range_lo = 0.2, 0.4, 1.4, range_hi = 0.4, 0.8, 1.7,
+    valid = 'size exponent from similarity', model = 'EMP', limit = 'experiment: one size',
+    contradiction = '9 to 10 times the confinement time assumed for STEP', shared = 'spherical_tokamak' /
+&claim supports = 'tau_globus', stance = 'supports', reference = '10.1088/1741-4326/ac38c9', read = 'A', kind = 'experiment',
+    devices = 'Globus-M, Globus-M2', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'formula from a citing paper. It reproduces the factors of four operating points printed by another group within 1 % (printed values of this law)' /
+&law relation = 'tau_globus', regime = 'H-mode', year = 2022, data = 'Globus-M and Globus-M2', power = 'absorbed minus dW/dt',
+    density = 'line average', energy = 'thermal', overlap = 'none', published = 0.066, last_digit = 0.001 /
+
+! Other regimes of tokamaks
+&relation name = 'tau_imode_cmod', target = 'confinement_time', label = 'I-mode of Alcator C-Mod', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', exponent = 0.68, 0.77, 0.02, -0.29,
+    coefficient = 0.0055735004, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'plasma_current', 'magnetic_field', 'heating_power', 'major_radius', range_lo = 0.55, 2.8, 1, 0.66, range_hi = 1.7, 8,
+    6, 0.7, valid = 'size and shape of Alcator C-Mod', model = 'EMP', limit = 'experiment: one size',
+    contradiction = 'scans of the same device give density^0.41 at fixed current and current^0.37 at fixed density',
+    shared = 'i_mode' /
+&claim supports = 'tau_imode_cmod', stance = 'supports', reference = '10.1088/1741-4326/aa8570', read = 'F', kind = 'experiment',
+    devices = 'Alcator C-Mod', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'exponents +- 0.08, 0.07, 0.05 and 0.04 for current, field, density and power. Most fields 4 to 6 T' /
+&law relation = 'tau_imode_cmod', regime = 'I-mode', year = 2017, data = 'I-modes of Alcator C-Mod up to 2016',
+    power = 'loss power, radiation not subtracted', density = 'line average', energy = 'thermal', overlap = 'none', published = 0.014,
+    last_digit = 0.001, density_unit = 1e+20 /
+&printed relation = 'tau_imode_cmod', reference = '10.1088/1741-4326/aa8570',
+    place = 'density scan, measured 0.047 s at 1.41e20 m^-3, 5.8 T, 1.1 MA', source = 'plasma_current', 'magnetic_field', 'density',
+    'heating_power', value = 1.1, 5.8, 1.41e+20, 2.95, result = 0.047, last_digit = 0.001, reading = 0.1 /
+&relation name = 'tau_imode_east', target = 'confinement_time', label = 'I-mode of EAST', kind = 'power', source = 'plasma_current',
+    'density', 'heating_power', exponent = 0.51, 0.08, -0.53, coefficient = 0.0033666339, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'plasma_current', 'density', 'heating_power',
+    'magnetic_field', 'major_radius', range_lo = 0.4, 1.8e+19, 1, 2.4, 1.8, range_hi = 0.6, 6e+19, 3, 2.55, 1.95,
+    valid = 'field 2.47 T, size and shape of EAST', model = 'EMP', limit = 'experiment: one size and field',
+    contradiction = 'power degradation -0.53 against -0.29 in Alcator C-Mod', shared = 'i_mode' /
+&claim supports = 'tau_imode_east', stance = 'supports', reference = 'https://arxiv.org/abs/2607.13390', read = 'F',
+    kind = 'experiment', devices = 'EAST', points = 85, design = 'observation', errors = 'statistical', test = 'none',
+    independent = F, deviation = 1.11, text = 'eq. 1, error 7 ms at a mean of 65 ms, exponents +- 0.10, 0.07 and 0.05' /
+&law relation = 'tau_imode_east', regime = 'I-mode', year = 2026, data = '85 time windows of EAST',
+    power = 'absorbed power, radiation not subtracted', density = 'line average', energy = 'total', overlap = 'none',
+    published = 0.11147973, last_digit = 0.00033884416 /
+&relation name = 'tau_negative_triangularity', target = 'confinement_time', label = 'negative triangularity of DIII-D',
+    kind = 'power', source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation',
+    'aspect_ratio', 'ion_mass', exponent = 1.02, 0.11, 0.51, -0.91, 1.97, 0.78, -0.58, 0.19, coefficient = 1.6762669e-11,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'plasma_current',
+    'magnetic_field', 'density', 'heating_power', 'major_radius', range_lo = 0.5, 1, 1.5e+19, 1, 1.6, range_hi = 1.2, 2.2, 1e+20, 15,
+    1.8,
+    valid = 'triangularity about -0.5, size and shape of DIII-D. Exponents of size, shape and mass are those of IPB98(y,2), not fitted',
+    model = 'EMP', limit = 'experiment: one size', contradiction = 'power degradation -0.91 against -0.69 in H-mode',
+    shared = 'negative_triangularity' /
+&claim supports = 'tau_negative_triangularity', stance = 'supports', reference = 'https://arxiv.org/abs/2509.04279', read = 'F',
+    kind = 'experiment', devices = 'DIII-D', points = 260, design = 'observation', errors = 'statistical', test = 'none',
+    independent = F, deviation = 0,
+    text = 'table 1, two standard deviations 0.12, 0.16, 0.14 and 0.05 for current, field, density and power' /
+&law relation = 'tau_negative_triangularity', regime = 'negative triangularity', year = 2025,
+    data = '260 phases of 132 discharges of DIII-D',
+    power = 'injected and ohmic power, no loss subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'area', overlap = 'geometry of IPB98(y,2)', published = 0.0821, last_digit = 0.0001 /
+&relation name = 'tau_ohmic_linear', target = 'confinement_time', label = 'linear ohmic confinement', kind = 'power',
+    source = 'density', 'safety_factor', 'major_radius', 'minor_radius', 'elongation', exponent = 1, 1, 2, 1, 0.5,
+    coefficient = 7e-22, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'major_radius', 'magnetic_field', 'density', range_lo = 0.5, 0.8, 1e+18, range_hi = 3, 8, 2e+20,
+    valid = 'ohmic heating below the density of saturation. Cylindrical safety factor in limited, q95 in diverted plasmas',
+    model = 'EMP', limit = 'experiment: small and medium devices',
+    contradiction = 'Alcator C-Mod rises slightly faster with the density', shared = 'ohmic' /
+&claim supports = 'tau_ohmic_linear', stance = 'supports', reference = '10.1088/1741-4326/abac4b', read = 'F', kind = 'review',
+    devices = 'tokamaks', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'quoted as 70 ms n_20 q kappa^1/2 a R^2. PROCESS leaves out the elongation' /
+&law relation = 'tau_ohmic_linear', regime = 'ohmic', year = 1985, data = 'ohmic discharges before 1985',
+    power = 'ohmic, radiation not subtracted', density = 'line average', energy = 'total', elongation = 'axes', overlap = 'none',
+    published = 0.007, last_digit = 0.0001, step = 0.1 /
+&relation name = 'tau_ohmic_saturated', target = 'confinement_time', label = 'saturated ohmic confinement', kind = 'power',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    exponent = 0.85, 0.2, 0.1, -0.5, 1.5, 0.5, -0.3, 0.5, coefficient = 0.00048, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'major_radius', 'magnetic_field', range_lo = 0.5, 0.8, range_hi = 3, 8,
+    valid = 'ohmic heating above the density of saturation, the L-mode law ITER89-P at the ohmic power', model = 'EMP',
+    limit = 'experiment: no separate regression', shared = 'l_mode_database' /
+&claim supports = 'tau_ohmic_saturated', stance = 'supports', reference = '10.1088/1741-4326/abac4b', read = 'F', kind = 'review',
+    devices = 'tokamaks', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'the saturated branch of many devices follows ITER89-P. The density of saturation times q R rises with the field' /
+&law relation = 'tau_ohmic_saturated', regime = 'saturated ohmic', year = 2020, data = 'that of ITER89-P, no ohmic plasmas',
+    power = 'ohmic, radiation not subtracted', density = 'line average', energy = 'total', elongation = 'axes',
+    overlap = 'same as ITER89-P', published = 0.048, last_digit = 0.001, density_unit = 1e+20 /
+
+! Definitions and printed values of the laws above
+&law relation = 'tau_ipb98y2', regime = 'H-mode', year = 1999, data = 'ELMy H-modes of ITERH.DB2.8, 1310 points of 9 tokamaks',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'all H-mode laws of the ITPA database', published = 0.0562,
+    last_digit = 0.0001 /
+&printed relation = 'tau_ipb98y2', reference = '10.1088/0029-5515/43/8/305', place = 'table I, ITER', source = 'plasma_current',
+    'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', value = 15, 5.3, 1e+20,
+    87, 6.2, 1.75, 3.125, 2.5, result = 3.66, last_digit = 0.01 /
+&printed relation = 'tau_ipb98y2', reference = '10.1088/0029-5515/43/8/305', place = 'table I, FIRE', source = 'plasma_current',
+    'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', value = 7.7, 10, 4.85e+20,
+    34, 2.14, 1.85, 3.5714286, 2.5, result = 0.94, last_digit = 0.01 /
+&law relation = 'tau_itpa20', regime = 'H-mode', year = 2021, data = 'STD5 of DB5.2.3, 6228 points',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'contains most data of IPB98(y,2)', published = 0.053, last_digit = 0.001,
+    step = 0.001 /
+&law relation = 'tau_itpa20_il', regime = 'H-mode', year = 2021, data = 'ITER-like part of STD5, 8 tokamaks',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'part of the data of ITPA20', published = 0.067, last_digit = 0.001,
+    step = 0.001 /
+&law relation = 'tau_own_fit', regime = 'H-mode', year = 2026, data = 'STD5 of DB5.2.3, 6228 points',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'same data as ITPA20', published = 0.0, last_digit = 0.0 /
+&law relation = 'tau_errors_in_variables', regime = 'H-mode', year = 2007, data = 'standard set of ITERH.DB3',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'data of IPB98(y,2) and more', published = 0.0555, last_digit = 0.0001 /
+&law relation = 'tau_electrostatic_gyrobohm', regime = 'H-mode', year = 2007,
+    data = 'ITERH.DB3 with the exponents of beta 0 and of the gyroradius -3 imposed',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'data of IPB98(y,2)', published = 0.028, last_digit = 0.001 /
+&printed relation = 'tau_electrostatic_gyrobohm', reference = '10.1088/0029-5515/47/6/S02', place = 'section 5.3, ITER',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'minor_radius', 'elongation', 'ion_mass',
+    value = 15, 5.3, 1e+20, 87, 6.2, 1.984, 1.75, 2.5, result = 4.57, last_digit = 0.01 /
+&law relation = 'tau_electrostatic', regime = 'H-mode', year = 2007, data = 'ITERH.DB3 with the exponent of beta 0 imposed',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'volume', overlap = 'data of IPB98(y,2)', published = 0.0487, last_digit = 0.0001 /
+&printed relation = 'tau_electrostatic', reference = '10.1088/0029-5515/47/6/S02', place = 'section 5.3, ITER',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 15, 5.3, 1e+20, 87, 6.2, 1.75, 3.125, 2.5, result = 3.75, last_digit = 0.01 /
+&law relation = 'tau_iter89p', regime = 'L-mode', year = 1990, data = 'L-modes with auxiliary heating of the first ITER database',
+    power = 'absorbed minus dW/dt, no orbit losses, radiation not subtracted', density = 'line average', energy = 'total',
+    elongation = 'axes', overlap = 'L-mode thermal law of 1997', published = 0.048, last_digit = 0.001, density_unit = 1e+20 /
+&law relation = 'tau_l_thermal', regime = 'L-mode', year = 1997, data = 'ITERL.DB, 1312 points of 13 devices',
+    power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
+    energy = 'thermal', elongation = 'axes', overlap = 'ITER89-P', published = 0.023, last_digit = 0.001 /
+&law relation = 'tau_goldston', regime = 'L-mode', year = 1984, data = 'L-modes with auxiliary heating before 1984',
+    power = 'total, radiation not subtracted', density = 'none', energy = 'total', elongation = 'axes', overlap = 'ITER89-P',
+    published = 0.037, last_digit = 0.001 /
+&printed relation = 'tau_ipb98y2', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-HD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 21.2, 3.2, 1.599e+20, 486.2, 3.6, 2.5, 1.8, 2.5, result = 1.0783, last_digit = 0.013, reading = 0.01 /
+&printed relation = 'tau_itpa20', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-HD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2), triangularity 0.5 assumed',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    'triangularity_factor', value = 21.2, 3.2, 1.599e+20, 486.2, 3.6, 2.5, 1.8, 2.5, 1.5, result = 0.89855, last_digit = 0.0097,
+    reading = 0.05 /
+&printed relation = 'tau_itpa20_il', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-HD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2), triangularity 0.5 assumed',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'ion_mass',
+    'triangularity_factor', value = 21.2, 3.2, 1.599e+20, 486.2, 3.6, 2.5, 2.5, 1.5, result = 1.1923, last_digit = 0.015,
+    reading = 0.05 /
+&printed relation = 'tau_petty08', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-HD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio',
+    value = 21.2, 3.2, 1.599e+20, 486.2, 3.6, 2.5, 1.8, result = 1.9195, last_digit = 0.016, reading = 0.01 /
+&printed relation = 'tau_spherical_gyrobohm', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-HD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', value = 21.2, 3.2, 1.599e+20, 486.2, 3.6,
+    result = 4.0523, last_digit = 0.035, reading = 0.005 /
+&printed relation = 'tau_globus', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-HD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', value = 21.2, 3.2,
+    1.599e+20, 486.2, 3.6, 2.5, result = 11.698, last_digit = 0.15, reading = 0.01 /
+&printed relation = 'tau_ipb98y2', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-LD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 25.1, 3.2, 1.222e+20, 462.2, 3.6, 2.5, 1.8, 2.5, result = 1.1678, last_digit = 0.011, reading = 0.01 /
+&printed relation = 'tau_globus', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EC-LD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', value = 25.1, 3.2,
+    1.222e+20, 462.2, 3.6, 2.5, result = 10.987, last_digit = 0.098, reading = 0.01 /
+&printed relation = 'tau_ipb98y2', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-CC, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 22.7, 3.2, 1.741e+20, 441.2, 3.6, 2.5, 1.8, 2.5, result = 1.2621, last_digit = 0.016, reading = 0.01 /
+&printed relation = 'tau_itpa20', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-CC, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2), triangularity 0.5 assumed',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    'triangularity_factor', value = 22.7, 3.2, 1.741e+20, 441.2, 3.6, 2.5, 1.8, 2.5, 1.5, result = 1.0569, last_digit = 0.012,
+    reading = 0.05 /
+&printed relation = 'tau_itpa20_il', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-CC, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2), triangularity 0.5 assumed',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'ion_mass',
+    'triangularity_factor', value = 22.7, 3.2, 1.741e+20, 441.2, 3.6, 2.5, 2.5, 1.5, result = 1.4223, last_digit = 0.019,
+    reading = 0.05 /
+&printed relation = 'tau_petty08', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-CC, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio',
+    value = 22.7, 3.2, 1.741e+20, 441.2, 3.6, 2.5, 1.8, result = 2.1703, last_digit = 0.017, reading = 0.01 /
+&printed relation = 'tau_spherical_gyrobohm', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-CC, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', value = 22.7, 3.2, 1.741e+20, 441.2, 3.6,
+    result = 4.3478, last_digit = 0.036, reading = 0.005 /
+&printed relation = 'tau_globus', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-CC, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', value = 22.7, 3.2,
+    1.741e+20, 441.2, 3.6, 2.5, result = 13.472, last_digit = 0.1, reading = 0.01 /
+&printed relation = 'tau_ipb98y2', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-HQ, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 21.3, 3.2, 1.658e+20, 378.7, 3.6, 2.5, 1.8, 2.5, result = 1.2966, last_digit = 0.014, reading = 0.01 /
+&printed relation = 'tau_globus', reference = 'https://arxiv.org/abs/2403.09460',
+    place = 'tables 4 and 5, STEP point EB-HQ, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', value = 21.3, 3.2,
+    1.658e+20, 378.7, 3.6, 2.5, result = 13.784, last_digit = 0.15, reading = 0.01 /
+&printed relation = 'tau_mast', reference = '10.1088/0029-5515/49/7/075016',
+    place = 'section 7, 1.6 of IPB98(y,2) for ST-CTF. Its size is printed only as that of MAST: R = 0.84 m and a = 0.58 m assumed, 0.77 to 0.90 m change the value by 12 %. Elongation 2.4 and mass 2.5 taken back to 1.85 and 2 with the exponents 0.78 and 0.19 used there. Power 44 MW and the alpha power of 35 MW of fusion',
+    source = 'plasma_current', 'magnetic_field', 'heating_power', value = 6.5, 2.47, 51, result = 0.11, last_digit = 0.0069,
+    reading = 0.12 /
+
 &relation name = 'h98_definition', target = 'h98', label = 'confinement relative to IPB98(y,2)', kind = 'power',
     source = 'confinement_time', 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
     exponent = 1, -0.93, -0.15, -0.41, 0.69, -1.97, -0.78, 0.58, -0.19, coefficient = 1.09714e+09, link = 'definition',
@@ -815,11 +1276,265 @@
 &claim supports = 'tau_lhd_isotope', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
     kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'chi2', independent = F,
     deviation = 1.03, text = 'no dependence on ion mass 0.00 +- 0.02, scatter 3 %' /
+&law relation = 'tau_iss95', regime = 'stellarator L-mode', year = 1996, data = '812 points of ATF, CHS, Heliotron E, W7-A and W7-AS',
+    power = 'absorbed minus dW/dt, radiation not subtracted', density = 'line average', energy = 'total',
+    overlap = 'data of all later stellarator laws', published = 0.079, last_digit = 0.001 /
+&law relation = 'tau_iss04', regime = 'stellarator L-mode', year = 2005,
+    data = 'ISCDB version 2, about 1700 points of 8 devices, each group divided by its configuration factor',
+    power = 'absorbed minus dW/dt, radiation not subtracted', density = 'line average', energy = 'total', overlap = 'contains ISS95',
+    published = 0.134, last_digit = 0.001 /
+&printed relation = 'tau_iss04', reference = '10.1088/1741-4326/ac0cbb', place = 'table 4, W7-X case A, factor 1',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', value = 0.49, 5.5,
+    0.5, 6e+18, 2.5, 0.8, result = 0.179, last_digit = 0.001 /
+&printed relation = 'tau_iss04', reference = '10.1088/1741-4326/ac0cbb', place = 'table 4, W7-X case B, factor 1',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', value = 0.49, 5.5,
+    1.5, 1.25e+19, 2.5, 0.8, result = 0.136, last_digit = 0.001 /
+&printed relation = 'tau_iss04', reference = '10.1088/1741-4326/ac0cbb', place = 'table 4, W7-X case D, factor 1',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', value = 0.49, 5.5,
+    2, 2.25e+19, 2.5, 0.8, result = 0.157, last_digit = 0.001 /
+&printed relation = 'tau_iss04', reference = '10.3390/app12062862', place = 'table 7, ARIES-CS, factor 1', source = 'minor_radius',
+    'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', value = 1.7, 7.75, 462, 4e+20, 5.7, 0.7,
+    result = 1.08, last_digit = 0.01 /
+&printed relation = 'tau_iss04', reference = '10.3390/app12062862', place = 'table 7, HSR4/18, factor 1', source = 'minor_radius',
+    'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', value = 2, 18, 486, 2.6e+20, 5, 0.917,
+    result = 2.06, last_digit = 0.01 /
+&printed relation = 'tau_iss04', reference = '10.3390/app12062862', place = 'table 7, HSR5/22, factor 1', source = 'minor_radius',
+    'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', value = 1.8, 22, 594, 2.1e+20, 4.75, 0.947,
+    result = 1.41, last_digit = 0.01 /
+&law relation = 'tau_iss04_weighted', regime = 'stellarator L-mode', year = 2007, data = 'data of ISS04 with another weighting',
+    power = 'absorbed minus dW/dt, radiation not subtracted', density = 'line average', energy = 'total',
+    overlap = 'same data as ISS04', published = 0.137, last_digit = 0.001 /
+&law relation = 'tau_lhd_law', regime = 'stellarator L-mode', year = 1990, data = 'early heliotrons and torsatrons',
+    power = 'absorbed, radiation not subtracted', density = 'line average', energy = 'total', overlap = 'part of the data of ISS95',
+    published = 0.034, last_digit = 0.001 /
+&law relation = 'tau_lhd_isotope', regime = 'stellarator L-mode', year = 2019, data = 'LHD in hydrogen and deuterium, beams',
+    power = 'absorbed', density = 'line average', energy = 'thermal', overlap = 'none', published = 0.072, last_digit = 0.001 /
+&relation name = 'tau_iss04_v3', target = 'confinement_time', label = 'ISS04, earlier version 3', kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', exponent = 2.33,
+    0.64, -0.61, 0.55, 0.85, 0.41, coefficient = 5.2512382e-12, link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.1, 0.6, range_hi = 0.6, 3.9,
+    valid = 'configuration factor 1 for W7-AS at low transform', model = 'EMP',
+    limit = 'inputs: factor per configuration is fitted to the same data', shared = 'stellarator_database' /
+&claim supports = 'tau_iss04_v3', stance = 'supports', reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F',
+    kind = 'database', devices = 'LHD, W7-AS, CHS, Heliotron E, Heliotron J, TJ-II, ATF', points = 1700, design = 'observation',
+    errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'the configuration factors of this paper refer to this version' /
+&law relation = 'tau_iss04_v3', regime = 'stellarator L-mode', year = 2004,
+    data = 'ISCDB version 2, each group divided by its configuration factor',
+    power = 'absorbed minus dW/dt, radiation not subtracted', density = 'line average', energy = 'total',
+    overlap = 'same data as ISS04', published = 0.148, last_digit = 0.001 /
+&relation name = 'tau_iss95_w7as', target = 'confinement_time', label = 'ISS95 with the level of W7-AS', kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', exponent = 2.21,
+    0.65, -0.59, 0.51, 0.83, 0.4, coefficient = 2.1438248e-11, link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', 'rotational_transform', range_lo = 0.11, 1.9, 0.33,
+    range_hi = 0.55, 5.6, 0.9, valid = 'W7-AS and W7-X', model = 'EMP', limit = 'experiment: two devices',
+    shared = 'stellarator_database' /
+&claim supports = 'tau_iss95_w7as', stance = 'supports', reference = '10.1088/1741-4326/abbc4a', read = 'F', kind = 'database',
+    devices = 'W7-AS, W7-X', points = 250, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    deviation = 0.87, text = 'eq. 9: describes W7-AS, and W7-X within 13 %' /
+&law relation = 'tau_iss95_w7as', regime = 'stellarator L-mode', year = 1996, data = 'W7-AS data of ISS95', power = 'absorbed',
+    density = 'line average', energy = 'total', overlap = 'part of ISS95', published = 0.105, last_digit = 0.001 /
+&relation name = 'tau_heliotrons', target = 'confinement_time', label = 'heliotron and torsatron data of ISS95', kind = 'power',
+    source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', exponent = 2.06,
+    0.74, -0.63, 0.53, 0.8, 0.39, coefficient = 3.3875294e-12, link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.15, 0.9, range_hi = 0.27, 2.2,
+    valid = 'heliotrons and torsatrons', model = 'EMP', limit = 'experiment: three devices', shared = 'stellarator_database' /
+&claim supports = 'tau_heliotrons', stance = 'supports', reference = '10.1088/0029-5515/36/8/I11', read = 'F', kind = 'database',
+    devices = 'ATF, CHS, Heliotron E', design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    deviation = 1.23, text = 'eq. 4, error 0.0902 in log10' /
+&law relation = 'tau_heliotrons', regime = 'stellarator L-mode', year = 1996, data = 'ATF, CHS and Heliotron E in ISS95',
+    power = 'absorbed', density = 'line average', energy = 'total', overlap = 'part of ISS95', published = 0.0398,
+    last_digit = 0.0001 /
+&relation name = 'tau_w7as', target = 'confinement_time', label = 'W7-AS alone', kind = 'power', source = 'minor_radius',
+    'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', exponent = 2.21, 0.74, -0.54, 0.5, 0.73,
+    0.43, coefficient = 3.6307805e-11, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'stellarator',
+    range_of = 'minor_radius', 'major_radius', 'density', 'magnetic_field', 'rotational_transform', range_lo = 0.12, 1.95, 1e+19,
+    1.25, 0.33, range_hi = 0.17, 2.05, 1e+20, 2.5, 0.5, valid = 'W7-AS. Exponents of the radii taken from the common fit',
+    model = 'EMP', limit = 'experiment: one device', shared = 'stellarator_database' /
+&claim supports = 'tau_w7as', stance = 'supports', reference = '10.1088/0029-5515/36/8/I11', read = 'F', kind = 'database',
+    devices = 'W7-AS', points = 250, design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'table V' /
+&law relation = 'tau_w7as', regime = 'stellarator L-mode', year = 1996, data = 'W7-AS data of ISS95', power = 'absorbed',
+    density = 'line average', energy = 'total', overlap = 'part of ISS95', published = 0.11481536, last_digit = 0.0026407533 /
+&relation name = 'tau_lackner_gottardi', target = 'confinement_time', label = 'Lackner-Gottardi law in stellarator form',
+    kind = 'power', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    exponent = 2, 1, -0.6, 0.6, 0.8, 0.4, coefficient = 1.6973697e-13, link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', range_lo = 0.1, 0.6, range_hi = 0.6, 5.5,
+    valid = 'plateau transport, transform at 2/3 of the radius', model = 'EMP',
+    limit = 'theory: plateau diffusivity with one fitted level', shared = 'plateau_transport' /
+&claim supports = 'tau_lackner_gottardi', stance = 'supports', reference = '10.1088/0029-5515/36/8/I11', read = 'F',
+    kind = 'database', devices = 'ATF, CHS, Heliotron E, W7-A, W7-AS', points = 812, design = 'observation', errors = 'statistical',
+    test = 'comparison', independent = F, deviation = 0,
+    text = 'eq. 12, level 0.68 from the stellarator data. Describes stellarators and L-mode tokamaks alike. The paper of 1990 is not read' /
+&law relation = 'tau_lackner_gottardi', regime = 'stellarator L-mode', year = 1996,
+    data = 'level fitted to ISS95, exponents from plateau transport', power = 'absorbed', density = 'line average', energy = 'total',
+    overlap = 'ISS95 for the level', published = 0.042636, last_digit = 0.000627, step = 0.1 /
+&relation name = 'tau_w7x_common_fit', target = 'confinement_time', label = 'common fit to ASDEX Upgrade L-mode, W7-AS and W7-X',
+    kind = 'power', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    exponent = 2.12, 0.72, -0.6, 0.5, 0.8, 0.33, coefficient = 2.5298221e-11, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', 'density', 'magnetic_field',
+    'rotational_transform', 'heating_power', range_lo = 0.12, 1.6, 2e+19, 1.3, 0.33, 0.3, range_hi = 0.63, 5.5, 7.5e+19, 2.6, 0.9, 5,
+    valid = 'wave-heated L-mode', model = 'EMP', limit = 'experiment: three devices, size follows the device', shared = 'w7x' /
+&claim supports = 'tau_w7x_common_fit', stance = 'supports', reference = '10.1088/1741-4326/abbc4a', read = 'F', kind = 'database',
+    devices = 'ASDEX Upgrade, W7-AS, W7-X', points = 473, design = 'observation', errors = 'statistical', test = 'none',
+    independent = F, deviation = 0, text = 'eq. 11, exponents to 5 %, transform to 15 %. Not meant for extrapolation' /
+&law relation = 'tau_w7x_common_fit', regime = 'stellarator L-mode', year = 2021,
+    data = '109 points of ASDEX Upgrade, 250 of W7-AS, 114 of W7-X',
+    power = 'absorbed, without losses of beams and in the scrape-off layer', density = 'line average', energy = 'total',
+    overlap = 'W7-AS data of ISS95', published = 0.08, last_digit = 0.01 /
+&relation name = 'tau_w7x_gyrobohm', target = 'confinement_time', label = 'gyro-Bohm law through ASDEX Upgrade, W7-AS and W7-X',
+    kind = 'power', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    exponent = 2.2, 0.8, -0.6, 0.6, 0.8, 0.6, coefficient = 3.5431538e-13, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', 'density', 'magnetic_field',
+    'rotational_transform', 'heating_power', range_lo = 0.12, 1.6, 2e+19, 1.3, 0.33, 0.3, range_hi = 0.63, 5.5, 7.5e+19, 2.6, 0.9, 5,
+    valid = 'wave-heated L-mode', model = 'EMP', limit = 'theory: gyro-Bohm exponents are assumed', shared = 'w7x' /
+&claim supports = 'tau_w7x_gyrobohm', stance = 'supports', reference = '10.1088/1741-4326/abbc4a', read = 'F', kind = 'database',
+    devices = 'ASDEX Upgrade, W7-AS, W7-X', points = 473, design = 'observation', errors = 'statistical', test = 'comparison',
+    independent = F, deviation = 0, text = 'eq. 14, one fitted number' /
+&law relation = 'tau_w7x_gyrobohm', regime = 'stellarator L-mode', year = 2021,
+    data = '109 points of ASDEX Upgrade, 250 of W7-AS, 114 of W7-X',
+    power = 'absorbed, without losses of beams and in the scrape-off layer', density = 'line average', energy = 'total',
+    overlap = 'same data as the common fit', published = 0.089, last_digit = 0.001, step = 0.1 /
+&relation name = 'tau_lhd_dense', target = 'confinement_time', label = 'LHD at high density', kind = 'power', source = 'minor_radius',
+    'major_radius', 'heating_power', 'density', 'magnetic_field', exponent = 2.3333333, 0.33333333, -0.33333333, 0.33333333, 0.8,
+    coefficient = 6.2661449e-8, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'stellarator',
+    range_of = 'minor_radius', 'major_radius', 'magnetic_field', 'heating_power', 'density', range_lo = 0.55, 3.55, 1, 3, 2e+19,
+    range_hi = 0.65, 3.75, 2, 12, 1.2e+20, valid = 'temperature below about 0.9 keV, major radius 3.6 m', model = 'EMP',
+    limit = 'experiment: one device, size from similarity', contradiction = 'weaker density dependence than ISS95 and ISS04',
+    shared = 'lhd_dense' /
+&claim supports = 'tau_lhd_dense', stance = 'supports', reference = '10.1088/0741-3335/48/2/010', read = 'F', kind = 'experiment',
+    devices = 'LHD', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.03,
+    text = 'eq. 11 for the energy, divided here by the deposited power. Level 135 +- 3, scatter 2.9 percent' /
+&law relation = 'tau_lhd_dense', regime = 'stellarator high density', year = 2006, data = 'gas-fuelled LHD discharges with beams',
+    power = 'deposited, corrected for shine-through, radiation not subtracted', density = 'line average', energy = 'total',
+    overlap = 'none', published = 0.135, last_digit = 0.001, step = 1e-07 /
+&relation name = 'shear_bump', target = 'shear_geometry_factor', label = 'factor of the geometry for stellarators with shear',
+    kind = 'bump', source = 'aspect_ratio', exponent = -1, coefficient = 1, height = 1, centre = 0.19, width = 0.017, order = 2,
+    link = 'correlation', evidence = 'empirical', accuracy = '0', configuration = 'stellarator',
+    valid = 'inverse aspect ratio of devices with shear', model = 'EMP', limit = 'experiment: fitted to the sizes of few devices',
+    shared = 'stellarator_database' /
+&claim supports = 'shear_bump', stance = 'supports', reference = '10.1088/1741-4326/ac0cbb', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'eq. 4, centre 0.18 to 0.20, width 0.015 to 0.022' /
+&relation name = 'shearless_bump', target = 'shearless_geometry_factor', label = 'factor of the geometry for shearless stellarators',
+    kind = 'bump', source = 'major_radius', exponent = 1, coefficient = 1, height = 3.78, centre = 0, width = 1.22, order = 1,
+    link = 'correlation', evidence = 'empirical', accuracy = '0', configuration = 'stellarator',
+    valid = 'width is half of the mean major radius 2.44 m of the database', model = 'EMP',
+    limit = 'experiment: fitted to the sizes of few devices', shared = 'stellarator_database' /
+&claim supports = 'shearless_bump', stance = 'supports', reference = '10.1088/1741-4326/ac0cbb', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 0,
+    text = 'eq. 5, height 3.43 to 4.14' /
+&relation name = 'tau_symbolic_shear_part', target = 'confinement_time_shear', label = 'symbolic regression, devices with shear',
+    kind = 'power', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
+    'shear_geometry_factor', exponent = 2.53, 0.97, -0.6, 0.45, 0.67, 0.5, 1, coefficient = 2.2321593e-10, link = 'correlation',
+    evidence = 'empirical', accuracy = 'D', configuration = 'stellarator', range_of = 'minor_radius', 'major_radius', 'heating_power',
+    'density', 'magnetic_field', 'rotational_transform', range_lo = 0.088, 0.938, 0.04, 2.2e+18, 0.44, 0.092, range_hi = 0.634, 3.821,
+    6.52, 3.431e+20, 2.56, 1.607, valid = 'power of ISS04 type times a factor of the geometry', model = 'EMP',
+    limit = 'experiment: differences between devices enter through their size alone', shared = 'stellarator_database' /
+&claim supports = 'tau_symbolic_shear_part', stance = 'supports', reference = '10.1088/1741-4326/ac0cbb', read = 'F',
+    kind = 'database', devices = 'ATF, CHS, Heliotron E, Heliotron J, LHD', design = 'observation', errors = 'statistical',
+    test = 'bayes', independent = F, deviation = 0, text = 'eq. 4, error 4.70 ms against 5.14 ms of ISS04 on the same devices' /
+&law relation = 'tau_symbolic_shear_part', regime = 'stellarator with shear', year = 2021,
+    data = 'ISCDB, devices with shear, no configuration factor', power = 'absorbed minus dW/dt, radiation not subtracted',
+    density = 'line average', energy = 'total', overlap = 'data of ISS04', published = 0.0792, last_digit = 0.0001 /
+&relation name = 'tau_symbolic_shearless_part', target = 'confinement_time_shearless',
+    label = 'symbolic regression, shearless devices', kind = 'power', source = 'minor_radius', 'major_radius', 'heating_power',
+    'density', 'magnetic_field', 'rotational_transform', 'shearless_geometry_factor', exponent = 2.24, 0.64, -0.66, 0.57, 1.03, 0.37,
+    -1, coefficient = 1.6610387e-12, link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'stellarator',
+    range_of = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform', range_lo = 0.088,
+    0.938, 0.04, 2.2e+18, 0.44, 0.092, range_hi = 0.634, 3.821, 6.52, 3.431e+20, 2.56, 1.607,
+    valid = 'power of ISS04 type times a factor of the geometry', model = 'EMP',
+    limit = 'experiment: differences between devices enter through their size alone', shared = 'stellarator_database' /
+&claim supports = 'tau_symbolic_shearless_part', stance = 'supports', reference = '10.1088/1741-4326/ac0cbb', read = 'F',
+    kind = 'database', devices = 'W7-A, W7-AS, TJ-II', design = 'observation', errors = 'statistical', test = 'bayes',
+    independent = F, deviation = 0, text = 'eq. 5, error 4.32 ms against 2.50 ms of ISS04 on the same devices' /
+&law relation = 'tau_symbolic_shearless_part', regime = 'shearless stellarator', year = 2021,
+    data = 'ISCDB, shearless devices, no configuration factor', power = 'absorbed minus dW/dt, radiation not subtracted',
+    density = 'line average', energy = 'total', overlap = 'data of ISS04', published = 0.1123, last_digit = 0.0001 /
+&relation name = 'tau_symbolic_shear', target = 'confinement_time', label = 'symbolic regression with shear', kind = 'sum',
+    source = 'confinement_time_shear', exponent = 1, link = 'correlation', evidence = 'empirical', accuracy = '0',
+    configuration = 'stellarator', valid = 'ATF, CHS, Heliotron E, Heliotron J and LHD', model = 'EMP',
+    limit = 'experiment: few sizes', shared = 'stellarator_database' /
+&claim supports = 'tau_symbolic_shear', stance = 'supports', reference = '10.1088/1741-4326/ac0cbb', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'bayes', independent = F, deviation = 0, text = 'error 4.70 ms' /
+&law relation = 'tau_symbolic_shear', regime = 'stellarator with shear', year = 2021, data = 'ISCDB, no configuration factor',
+    power = 'absorbed minus dW/dt, radiation not subtracted', density = 'line average', energy = 'total', overlap = 'data of ISS04',
+    published = 0.0, last_digit = 0.0 /
+&relation name = 'tau_symbolic_shearless', target = 'confinement_time', label = 'symbolic regression without shear', kind = 'sum',
+    source = 'confinement_time_shearless', exponent = 1, link = 'correlation', evidence = 'empirical', accuracy = '0',
+    configuration = 'stellarator', valid = 'W7-A, W7-AS and TJ-II', model = 'EMP', limit = 'experiment: few sizes',
+    contradiction = 'ISS04 with factors fits these devices better, 2.50 against 4.32 ms', shared = 'stellarator_database' /
+&claim supports = 'tau_symbolic_shearless', stance = 'supports', reference = '10.1088/1741-4326/ac0cbb', read = 'F',
+    kind = 'database', design = 'observation', errors = 'statistical', test = 'bayes', independent = F, deviation = 0,
+    text = 'error 4.32 ms' /
+&law relation = 'tau_symbolic_shearless', regime = 'shearless stellarator', year = 2021, data = 'ISCDB, no configuration factor',
+    power = 'absorbed minus dW/dt, radiation not subtracted', density = 'line average', energy = 'total', overlap = 'data of ISS04',
+    published = 0.0, last_digit = 0.0 /
+&relation name = 'tau_symbolic_all', target = 'confinement_time', label = 'symbolic regression, whole database', kind = 'sum',
+    source = 'confinement_time_shear', 'confinement_time_shearless', exponent = 0.47979798, 0.52894034, link = 'correlation',
+    evidence = 'empirical', accuracy = '0', configuration = 'stellarator',
+    valid = 'both classes, each with about half the level of its own law', model = 'EMP', limit = 'experiment: few sizes',
+    contradiction = 'ISS04 with factors fits better, 3.9 against 6.0 ms', shared = 'stellarator_database' /
+&claim supports = 'tau_symbolic_all', stance = 'supports', reference = '10.1088/1741-4326/ac0cbb', read = 'F', kind = 'database',
+    design = 'observation', errors = 'statistical', test = 'bayes', independent = F, deviation = 0, text = 'eq. 3, error 6.0 ms' /
+&law relation = 'tau_symbolic_all', regime = 'stellarator L-mode', year = 2021, data = 'ISCDB, no configuration factor',
+    power = 'absorbed minus dW/dt, radiation not subtracted', density = 'line average', energy = 'total', overlap = 'data of ISS04',
+    published = 0.0, last_digit = 0.0 /
+&printed relation = 'tau_symbolic_shearless', part = 'tau_symbolic_shearless_part', reference = '10.1088/1741-4326/ac0cbb',
+    place = 'table 4, W7-X case A', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field',
+    'rotational_transform', value = 0.49, 5.5, 0.5, 6e+18, 2.5, 0.8, result = 0.18, last_digit = 0.001 /
+&printed relation = 'tau_symbolic_shearless', part = 'tau_symbolic_shearless_part', reference = '10.1088/1741-4326/ac0cbb',
+    place = 'table 4, W7-X case B', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field',
+    'rotational_transform', value = 0.49, 5.5, 1.5, 1.25e+19, 2.5, 0.8, result = 0.133, last_digit = 0.001 /
+&printed relation = 'tau_symbolic_shearless', part = 'tau_symbolic_shearless_part', reference = '10.1088/1741-4326/ac0cbb',
+    place = 'table 4, W7-X case D', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field',
+    'rotational_transform', value = 0.49, 5.5, 2, 2.25e+19, 2.5, 0.8, result = 0.155, last_digit = 0.001 /
+&printed relation = 'tau_symbolic_shear', part = 'tau_symbolic_shear_part', reference = '10.3390/app12062862',
+    place = 'table 7, ARIES-CS', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field',
+    'rotational_transform', value = 1.7, 7.75, 462, 4e+20, 5.7, 0.7, result = 0.83, last_digit = 0.01 /
+&printed relation = 'tau_symbolic_shear', part = 'tau_symbolic_shear_part', reference = '10.3390/app12062862',
+    place = 'table 7, HSR4/18', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field',
+    'rotational_transform', value = 2, 18, 486, 2.6e+20, 5, 0.917, result = 2.28, last_digit = 0.01 /
+&printed relation = 'tau_symbolic_shear', part = 'tau_symbolic_shear_part', reference = '10.3390/app12062862',
+    place = 'table 7, HSR5/22', source = 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field',
+    'rotational_transform', value = 1.8, 22, 594, 2.1e+20, 4.75, 0.947, result = 1.67, last_digit = 0.01 /
 &relation name = 'configuration_factor_def', target = 'configuration_factor', label = 'confinement relative to ISS04',
     kind = 'power',
     source = 'confinement_time', 'minor_radius', 'major_radius', 'heating_power', 'density', 'magnetic_field', 'rotational_transform',
     exponent = 1, -2.28, -0.64, 0.61, -0.54, -0.84, -0.41, coefficient = 1.35799e+11, link = 'definition', evidence = 'definition',
     accuracy = '0', configuration = 'stellarator', valid = '0.5 to 1 in the database', model = 'EMP', limit = 'nothing: definition', default = T /
+
+! Measured configuration factors. No law above contains them: a law with its factor is fitted, one without is not
+&factor configuration = 'W7-AS, transform below 0.48', law = 'tau_iss04', value = 1, error = 0.27,
+    reference = '10.1088/1741-4326/aad611', read = 'A', place = 'table 1, seen in a search excerpt only' /
+&factor configuration = 'W7-AS, transform above 0.48', law = 'tau_iss04', value = 0.79, error = 0.18,
+    reference = '10.1088/1741-4326/aad611', read = 'A', place = 'table 1, seen in a search excerpt only' /
+&factor configuration = 'LHD, 3.60 m', law = 'tau_iss04', value = 0.93, error = 0.15, reference = '10.1088/1741-4326/aad611',
+    read = 'A', place = 'table 1, seen in a search excerpt only, LHD value confirmed in figure 3 of Murari 2021' /
+&factor configuration = 'LHD, 3.75 m', law = 'tau_iss04', value = 0.67, error = 0.06, reference = '10.1088/1741-4326/aad611',
+    read = 'A', place = 'table 1, seen in a search excerpt only, LHD value confirmed in figure 3 of Murari 2021' /
+&factor configuration = 'LHD, 3.90 m', law = 'tau_iss04', value = 0.48, error = 0.05, reference = '10.1088/1741-4326/aad611',
+    read = 'A', place = 'table 1, seen in a search excerpt only, LHD value confirmed in figure 3 of Murari 2021' /
+&factor configuration = 'Heliotron J', law = 'tau_iss04', value = 0.58, error = 0.23, reference = '10.1088/1741-4326/aad611',
+    read = 'A', place = 'table 1, seen in a search excerpt only' /
+&factor configuration = 'TJ-II', law = 'tau_iss04', value = 0.25, error = 0.04, reference = '10.1088/1741-4326/aad611', read = 'A',
+    place = 'table 1, seen in a search excerpt only' /
+&factor configuration = 'W7-AS, transform above 0.48', law = 'tau_iss04_v3', value = 0.8, error = 0.165,
+    reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F', place = 'figure 3, read from the plot' /
+&factor configuration = 'LHD, 3.60 m', law = 'tau_iss04_v3', value = 0.88, error = 0.15,
+    reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F', place = 'figure 3, read from the plot' /
+&factor configuration = 'LHD, 3.90 m', law = 'tau_iss04_v3', value = 0.46, error = 0.06,
+    reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F', place = 'figure 3, read from the plot' /
+&factor configuration = 'ATF, CHS, Heliotron E', law = 'tau_iss04_v3', value = 0.43, error = 0.09,
+    reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F', place = 'figure 3, read from the plot' /
+&factor configuration = 'Heliotron J', law = 'tau_iss04_v3', value = 0.58, error = 0.23,
+    reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F', place = 'figure 3, read from the plot' /
+&factor configuration = 'TJ-II', law = 'tau_iss04_v3', value = 0.26, error = 0.06,
+    reference = 'https://www.osti.gov/etdeweb/servlets/purl/20633172', read = 'F', place = 'figure 3, read from the plot' /
+&factor configuration = 'W7-X, gas fuelled', law = 'tau_iss04', value = 0.72, error = 0.05, reference = '10.1103/q59k-8m26',
+    read = 'F', place = 'discharges of 2024 and 2025' /
+&factor configuration = 'W7-X, peaked density', law = 'tau_iss04', value = 0.99, error = 0.17, reference = '10.1103/q59k-8m26',
+    read = 'F', place = 'range 0.82 to 1.16 of the discharges of 2024 and 2025' /
 
 ! Fast ions and turbulence
 &quantity name = 'fast_ion_threshold_gain', label = 'rise of the critical ion temperature gradient by fast ions', symbol = 'G_f', unit = '1', tokamak = 1, 1.5, stellarator = 1, 1.3 /
@@ -1177,6 +1892,33 @@
 &reference doi = '10.1088/0029-5515/47/3/001', short = 'McDonald 2007',
     title = 'Recent progress on the development and analysis of the ITPA global H-mode confinement database' /
 &reference doi = '10.1088/0029-5515/47/6/S02', short = 'Doyle 2007', title = 'Chapter 2: Plasma confinement and transport' /
+&reference doi = '10.1088/0029-5515/43/8/305', short = 'Cordey 2003',
+    title = 'A two-term model of the confinement in ELMy H-modes using the global confinement and pedestal databases' /
+&reference doi = '10.1088/0029-5515/46/10/002', short = 'Kaye 2006',
+    title = 'Energy confinement scaling in the low aspect ratio National Spherical Torus Experiment (NSTX)' /
+&reference doi = '10.1088/1361-6587/aaf7e5', short = 'Buxton 2019',
+    title = 'On the energy confinement time in spherical tokamaks: implications for the design of pilot plants and fusion reactors' /
+&reference doi = '10.1098/rsta.2017.0440', short = 'Menard 2019',
+    title = 'Compact steady-state tokamak performance dependence on magnet and core physics limits' /
+&reference doi = '10.1088/0029-5515/49/7/075016', short = 'Valovic 2009',
+    title = 'Scaling of H-mode energy confinement with Ip and BT in the MAST spherical tokamak' /
+&reference doi = '10.1088/1741-4326/ac38c9', short = 'Kurskiev 2021',
+    title = 'Energy confinement in the spherical tokamak Globus-M2 with a toroidal magnetic field reaching 0.8 T' /
+&reference doi = '10.1088/1741-4326/aa8570', short = 'Hubbard 2017',
+    title = 'Physics and performance of the I-mode regime over an expanded operating space on Alcator C-Mod' /
+&reference doi = 'https://arxiv.org/abs/2607.13390', short = 'Zhong 2026',
+    title = 'Boronization-enabled I-mode on EAST tokamak with an expanded density window and favorable-configuration access' /
+&reference doi = 'https://arxiv.org/abs/2509.04279', short = 'Lunia 2025',
+    title = 'Energy confinement time scaling law derived from Paz-Soldan NF 2024' /
+&reference doi = '10.1088/1741-4326/abac4b', short = 'Rice 2020', title = 'Understanding LOC/SOC phenomenology in tokamaks' /
+&reference doi = '10.1088/0741-3335/48/2/010', short = 'Miyazawa 2006',
+    title = 'Global confinement scaling for high-density plasmas in the Large Helical Device' /
+&reference doi = 'https://arxiv.org/abs/2403.09460', short = 'Tholerus 2024',
+    title = 'Flat-top plasma operational space of the STEP power plant' /
+&reference doi = '10.3390/app12062862', short = 'Murari 2022',
+    title = 'Considerations on stellarator optimization from the perspective of the energy confinement time scaling laws' /
+&reference doi = '10.1088/1741-4326/aad611', short = 'Warmer 2018',
+    title = 'Energy confinement of hydrogen and deuterium electron-root plasmas in the Large Helical Device' /
 &reference doi = '10.1088/0029-5515/36/8/I11', short = 'Stroth 1996',
     title = 'Energy confinement scaling from the international stellarator database' /
 &reference doi = '10.1088/1741-4326/abbc4a', short = 'Stroth 2021',

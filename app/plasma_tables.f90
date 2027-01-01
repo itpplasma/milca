@@ -1,10 +1,10 @@
 program plasma_tables
     !! Pages of the documentation from the tables in knowledge/ (doc/user/quantities/index.md):
     !!   plasma_tables PAGE [KNOWLEDGE_DIRECTORY]
-    !! PAGE: a topic, `codes`, `models` or `literature`
+    !! PAGE: a topic, `codes`, `models`, `literature`, `verification` or `confinement`
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
-    use milca_knowledge, only: knowledge_t, relation_t, pair_t, topics, fields, levels, &
-        max_sources, max_ranges
+    use milca_knowledge, only: knowledge_t, name_length, relation_t, pair_t, evidence_t, topics, fields, &
+        levels, chain_links, steps, plasma_kinds, max_sources, max_ranges
     implicit none
     type(knowledge_t) :: tables
     character(256) :: page, directory
@@ -20,6 +20,9 @@ program plasma_tables
     case ('models'); call print_models()
     case ('literature'); call print_literature()
     case ('verification'); call print_verification()
+    case ('confidence'); call print_confidence()
+    case ('plasmas'); call print_plasmas()
+    case ('confinement'); call print_confinement()
     case default
         if (.not. any(topics == page)) call fail('no page '//trim(page))
         call print_topic()
@@ -183,6 +186,10 @@ contains
             return
         end if
         text = symbol_of(r%target); above = ''; below = ''
+        if (r%kind == 'bump') then
+            text = math(text//' = 1+'//bump_text(r))
+            return
+        end if
         do k = 1, max_sources
             if (r%source(k) == '') cycle
             factor = symbol_of(r%source(k))
@@ -205,6 +212,22 @@ contains
         text = math(text//trim(merge('\propto', '=      ', &
             r%kind /= 'sum' .and. .not. r%coefficient > 0))//' '//above)
     end function formula
+
+    function bump_text(r) result(text)
+        type(relation_t), intent(in) :: r
+        character(:), allocatable :: text
+        character(4) :: order
+        integer :: k
+        text = ''
+        do k = 1, max_sources
+            if (r%source(k) /= '') text = text//'{'//symbol_of(r%source(k))//'}^{' &
+                //number(r%exponent(k))//'}'
+        end do
+        if (abs(r%centre) > 0) text = text//'-'//number(r%centre)
+        write (order, '(i0)') r%order
+        text = '\exp\left[-\left(\frac{'//text//'}{'//number(r%width)//'}\right)^'//trim(order)//'\right]'
+        if (abs(r%height - 1) > 1e-9_dp) text = number(r%height)//text
+    end function bump_text
 
     function tested(r) result(text)
         type(relation_t), intent(in) :: r
@@ -344,6 +367,67 @@ contains
         end do
     end subroutine print_models
 
+    subroutine print_plasmas()
+        !! Usual ranges of each kind of plasma and the published values behind them
+        character(name_length), parameter :: devices(2) = [character(name_length) :: 'tokamak', 'stellarator']
+        character(:), allocatable :: row, line
+        integer :: i, k, m, n
+        call head('Usual ranges of small, starting and large plasmas')
+        print '(a)', 'A chain takes the range of its kind of plasma for a quantity without input and warns outside ' &
+            //'of it, `plasma = ''small''` in the group `case`. The default is `large`.', '', &
+            '| Kind | Plasmas |', '|---|---|', &
+            '| small | density below about \(10^{19}\) m\(^{-3}\) or heating below 0.5 MW |', &
+            '| startup | from breakdown to the first closed flux surfaces |', &
+            '| large | present large devices and planned reactors |', '', '## Ranges', '', &
+            'Outer limits of the values below, for the large plasmas [the usual ranges](core.md). No entry: ' &
+            //'fewer than two devices, a chain needs an input.', ''
+        row = '| Quantity | Unit |'; line = '|---|---|'
+        do k = 2, size(plasma_kinds)
+            do m = 1, 2
+                if (.not. published(plasma_kinds(k), devices(m))) cycle
+                row = row//' '//trim(plasma_kinds(k))//' '//trim(devices(m))//' |'
+                line = line//'---|'
+            end do
+        end do
+        print '(a)', row//' large tokamak | large stellarator |', line//'---|---|'
+        do i = 1, size(tables%quantity)
+            associate (q => tables%quantity(i))
+                if (.not. any([(any(tables%plasma(n)%quantity == q%name), n=1, size(tables%plasma))])) cycle
+                row = '| '//trim(q%label)//' | '//trim(q%unit)//' |'
+                do k = 2, size(plasma_kinds)
+                    do m = 1, 2
+                        if (published(plasma_kinds(k), devices(m))) row = row//' '//range_text(tables%plasma_range( &
+                            trim(plasma_kinds(k)), trim(devices(m)), trim(q%name)), 0.0_dp)//' |'
+                    end do
+                end do
+                print '(a)', row//' '//range_text(q%tokamak, 0.0_dp)//' | '//range_text(q%stellarator, 0.0_dp)//' |'
+            end associate
+        end do
+        print '(a)', '', '## Published values', '', &
+            '| Kind | Device | Values | Source | Read | Remark |', '|---|---|---|---|---|---|'
+        do n = 1, size(tables%plasma)
+            associate (p => tables%plasma(n))
+                row = ''
+                do i = 1, max_sources
+                    if (p%quantity(i) == '') cycle
+                    associate (q => tables%quantity(tables%find(trim(p%quantity(i)))))
+                        if (row /= '') row = row//', '
+                        row = row//math(trim(q%symbol)//' = '//number(p%low(i)))
+                        if (p%high(i) > p%low(i)) row = row//' to '//math(number(p%high(i)))
+                        if (q%unit /= '1') row = row//' '//trim(q%unit)
+                    end associate
+                end do
+                print '(a)', '| '//trim(p%kind)//' | '//trim(p%device)//' | '//row//' | ' &
+                    //source_of(p%reference)//' | '//p%read//' | '//trim(p%text)//' |'
+            end associate
+        end do
+    end subroutine print_plasmas
+
+    logical function published(kind, configuration)
+        character(*), intent(in) :: kind, configuration
+        published = any(tables%plasma%kind == kind .and. tables%plasma%configuration == configuration)
+    end function published
+
     subroutine print_literature()
         integer :: i
         call head('Published results and their quality')
@@ -361,6 +445,91 @@ contains
             end associate
         end do
     end subroutine print_literature
+
+    subroutine print_confinement()
+        integer :: i, k
+        call head('Published laws of energy confinement')
+        print '(a)', 'Every law is used only inside its regime and range. `plasma_chain` warns outside. ' &
+            //'The definitions of power, density and energy belong to the law: a value with another ' &
+            //'definition is another quantity. Formulas and evidence are on the page of ' &
+            //'[turbulence and confinement](transport.html), density in m\(^{-3}\).', '', &
+            '## Laws', '', '| Law | Relation | Regime | Year | Printed prefactor in MA, T, MW, m, s | Data | Scatter | ' &
+            //'Tested for | Power | Density | Energy | Elongation | Overlap with | Compared with |', &
+            '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'
+        do i = 1, size(tables%law)
+            associate (l => tables%law(i))
+                k = findloc(tables%relation%name, l%relation, 1)
+                print '(a, i0, a)', '| '//trim(tables%relation(k)%label)//claims(l%relation)//' | `' &
+                    //trim(l%relation)//'` | '//trim(l%regime)//' | ', l%year, ' | ' &
+                    //prefactor(i)//' | '//trim(l%data)//' | '//scatter(l%relation)//' | ' &
+                    //tested(tables%relation(k))//trim(tables%relation(k)%valid)//' | ' &
+                    //trim(l%power)//' | '//trim(l%density)//' | '//trim(l%energy)//' | ' &
+                    //trim(l%elongation)//' | '//trim(l%overlap)//' | '//compared(l%relation)//' |'
+            end associate
+        end do
+        print '(a)', '', '## Printed values', '', 'The test `confinement_laws` calculates each of them from ' &
+            //'the law, within the rounding of the printed numbers and the error of reading.', '', &
+            '| Law | Source | Place | Printed value in s |', '|---|---|---|---|'
+        do i = 1, size(tables%printed)
+            associate (p => tables%printed(i))
+                print '(a)', '| `'//trim(p%relation)//'` | '//source_of(p%reference)//' | ' &
+                    //trim(p%place)//' | '//math(number(p%result))//' |'
+            end associate
+        end do
+        print '(a)', '', '## Configuration factors of stellarators', '', 'Measured confinement time over the ' &
+            //'law named in the row. No law contains them. A prediction with a factor is fitted to the ' &
+            //'configuration, one without is not, and the two are never mixed. Every version of ISS04 has ' &
+            //'its own factors.', '', '| Configuration | Over the law | Factor | Source | Read | Place |', &
+            '|---|---|---|---|---|---|'
+        do i = 1, size(tables%factors)
+            associate (f => tables%factors(i))
+                print '(a)', '| '//trim(f%configuration)//' | `'//trim(f%law)//'` | ' &
+                    //math(number(f%value)//' \pm '//number(f%error))//' | '//source_of(f%reference) &
+                    //' | '//f%read//' | '//trim(f%place)//' |'
+            end associate
+        end do
+    end subroutine print_confinement
+
+    function compared(name) result(text)
+        !! Kind of the numerical check of a law in the test confinement_laws
+        character(*), intent(in) :: name
+        character(:), allocatable :: text
+        integer :: k
+        text = 'its prefactor only'
+        do k = 1, size(tables%printed)
+            if (tables%printed(k)%relation == name .or. any(tables%printed(k)%part == name)) &
+                text = 'printed values'
+        end do
+    end function compared
+
+    function prefactor(i) result(text)
+        !! Printed coefficient and its unit of the density
+        integer, intent(in) :: i
+        character(:), allocatable :: text
+        text = '-'
+        if (.not. tables%law(i)%published > 0) return
+        text = math(number(tables%law(i)%published))
+        if (.not. any(tables%relation(findloc(tables%relation%name, tables%law(i)%relation, 1))%source &
+            == 'density')) return
+        text = text//' with '//math(number(tables%law(i)%density_unit))//' m\(^{-3}\)'
+    end function prefactor
+
+    function scatter(name) result(text)
+        !! Scatter of the data of the fit around the law, from the first claim that states it
+        character(*), intent(in) :: name
+        character(:), allocatable :: text
+        character(8) :: buffer
+        integer :: k
+        text = 'not stated'
+        do k = 1, size(tables%claim)
+            associate (c => tables%claim(k))
+                if (c%supports /= name .or. c%independent .or. .not. c%deviation > 1) cycle
+                write (buffer, '(i0)') nint(100*(c%deviation - 1))
+                text = trim(buffer)//' %'
+                return
+            end associate
+        end do
+    end function scatter
 
     subroutine print_verification()
         integer :: i, k
@@ -404,6 +573,224 @@ contains
                 //trim(tables%rung(i)%gap)//' |'
         end do
     end subroutine print_verification
+
+    subroutine print_confidence()
+        !! State of every model of the chain at the four kinds of evidence, gaps first
+        character(*), parameter :: states(*) = [character(9) :: 'missing', 'open', 'undecided', &
+            'blocked', 'accepted', 'verified']
+        character(24) :: counted
+        character(9) :: state
+        logical :: used(size(tables%rung))
+        integer :: i, k, n
+        used = tables%rung%chain /= ''
+        call head('Evidence for the models of a predicted discharge')
+        print '(a)', 'Every model on the way from launched power and fuel to fusion power and loads has ' &
+            //'to pass four rungs. [Rules](https://github.com/itpplasma/milca/blob/main/docs/' &
+            //'verification-chain.md#evidence-of-a-predicted-discharge).', '', &
+            '| Rung | Evidence |', '|---|---|', &
+            '| a | exact limits, conservation |', '| b | a second model of MILCA |', &
+            '| c | other codes, run by us or published |', '| d | measurements |', '', &
+            '| State | Meaning |', '|---|---|', &
+            '| verified | difference found and explained at most 1 % |', &
+            '| accepted | difference inside the stated errors, with known cause |', &
+            '| undecided | errors of one side not stated, or above 1 % without cause. No agreement |', &
+            '| open | difference larger than the stated errors |', &
+            '| blocked | cannot be done, reason given |', '| missing | no comparison, what it needs is given |', '', &
+            'The worst comparison decides a rung. Passed are verified and accepted. All differences are relative.'
+        print '(a)', '', '## Gaps', '', '| Link | Model | Rung | State | Found or needed |', '|---|---|---|---|---|'
+        do n = 1, 4
+            do i = 1, size(chain_links)
+                do k = 1, size(tables%rung)
+                    if (tables%rung(k)%chain /= chain_links(i)) cycle
+                    call print_gaps(k, trim(states(n)))
+                end do
+            end do
+        end do
+        print '(a)', '', '## State', '', 'Number: largest difference among the comparisons that decide the state, with a link to ' &
+            //'them.', '', '| Link | Model | a | b | c | d | passed |', &
+            '|---|---|---|---|---|---|---|'
+        do i = 1, size(chain_links)
+            do k = 1, size(tables%rung)
+                if (tables%rung(k)%chain /= chain_links(i)) cycle
+                print '(a)', '| '//trim(chain_links(i))//' | '//trim(tables%rung(k)%label) &
+                    //row_of(k)
+            end do
+        end do
+        n = 0
+        do k = 1, size(used)
+            if (.not. used(k)) cycle
+            do i = 1, size(steps)
+                state = tables%step_status(tables%rung(k)%name, steps(i))
+                if (passed(state)) n = n + 1
+            end do
+        end do
+        write (counted, '(i0, a, i0)') n, ' of ', count(used)*size(steps)
+        print '(a)', '', trim(counted)//' rungs are passed.'
+        print '(a)', '', '## Comparisons', '', 'Comparisons of two models are on the page [models ' &
+            //'that check each other](verification.md).', '', &
+            '| Model | Against | Quantity | Found | Stated errors, model and reference | State | ' &
+            //'Cause or reason | Shared, not checked | Source |', '|---|---|---|---|---|---|---|---|---|'
+        do i = 1, size(chain_links)
+            do k = 1, size(tables%evidence)
+                associate (e => tables%evidence(k))
+                    if (tables%rung(findloc(tables%rung%name == e%rung, .true., 1))%chain &
+                        /= chain_links(i) .or. e%needed /= '') cycle
+                    print '(a)', '| '//rung_label(e%rung)//' | '//trim(e%against)//' | ' &
+                        //trim(e%quantity)//' | '//found(e)//' | '//stated(e)//' | '//e%status() &
+                        //' | '//trim(e%cause)//trim(e%blocked)//' | '//trim(e%shared)//' | ' &
+                        //source(e)//' |'
+                end associate
+            end do
+        end do
+    end subroutine print_confidence
+
+    subroutine print_gaps(k, state)
+        !! Lines of model k for the rungs in this state
+        integer, intent(in) :: k
+        character(*), intent(in) :: state
+        character(:), allocatable :: text
+        integer :: i, j
+        do i = 1, size(steps)
+            if (tables%step_status(tables%rung(k)%name, steps(i)) /= state) cycle
+            text = ''
+            do j = 1, size(tables%evidence)
+                associate (e => tables%evidence(j))
+                    if (e%rung /= tables%rung(k)%name .or. e%step /= steps(i)) cycle
+                    if (e%status() /= state) cycle
+                    if (text /= '') text = text//'. '
+                    text = text//trim(e%against)//': '
+                    if (e%blocked//e%needed /= '') then
+                        text = text//trim(e%blocked)//trim(e%needed)
+                    else
+                        text = text//found(e)//' in '//trim(e%quantity)
+                    end if
+                end associate
+            end do
+            do j = 1, size(tables%pair)
+                associate (p => tables%pair(j))
+                    if (p%first /= tables%rung(k)%name .and. p%second /= tables%rung(k)%name) cycle
+                    if (p%status() /= state .or. step_of(p) /= i) cycle
+                    if (text /= '') text = text//'. '
+                    text = text//rung_label(merge(p%second, p%first, &
+                        p%first == tables%rung(k)%name))//': '//share(p%deviation)//' in ' &
+                        //trim(p%quantity)
+                end associate
+            end do
+            if (state == 'missing' .and. i == 2) text = trim(tables%rung(k)%gap)
+            print '(a)', '| '//trim(tables%rung(k)%chain)//' | '//trim(tables%rung(k)%label) &
+                //' | '//letter(i)//' | '//state//' | '//text//' |'
+        end do
+    end subroutine print_gaps
+
+    integer function step_of(p) result(step)
+        type(pair_t), intent(in) :: p
+        step = 2
+        if (any((tables%rung%name == p%first .or. tables%rung%name == p%second) &
+            .and. tables%rung%level == 'exact')) step = 1
+    end function step_of
+
+    pure character function letter(i)
+        integer, intent(in) :: i
+        letter = 'abcd'(i:i)
+    end function letter
+
+    pure logical function passed(state)
+        character(*), intent(in) :: state
+        passed = state == 'verified' .or. state == 'accepted'
+    end function passed
+
+    function row_of(k) result(text)
+        integer, intent(in) :: k
+        character(:), allocatable :: text
+        character(9) :: state
+        character(8) :: counted
+        integer :: i, n
+        text = ''; n = 0
+        do i = 1, size(steps)
+            state = tables%step_status(tables%rung(k)%name, steps(i))
+            text = text//' | '//cell(k, i, trim(state))
+            if (passed(state)) n = n + 1
+        end do
+        write (counted, '(i0, a, i0)') n, '/', size(steps)
+        text = text//' | '//trim(counted)//' |'
+    end function row_of
+
+    function cell(k, i, state) result(text)
+        !! State of model k at rung i with the largest difference of the comparisons in this state
+        integer, intent(in) :: k, i
+        character(*), intent(in) :: state
+        character(:), allocatable :: text
+        real(dp) :: largest
+        integer :: j
+        text = state; largest = -1
+        do j = 1, size(tables%pair)
+            associate (p => tables%pair(j))
+                if (p%first /= tables%rung(k)%name .and. p%second /= tables%rung(k)%name) cycle
+                if (p%status() /= state .or. step_of(p) /= i .or. p%deviation <= largest) cycle
+                largest = p%deviation
+                text = '['//state//' '//share(largest)//'](verification.md#' &
+                    //anchor(field_title(field_of(p)))//')'
+            end associate
+        end do
+        do j = 1, size(tables%evidence)
+            associate (e => tables%evidence(j))
+                if (e%rung /= tables%rung(k)%name .or. e%step /= steps(i)) cycle
+                if (e%status() /= state .or. e%deviation <= largest) cycle
+                largest = e%deviation
+                text = state//' '//share(largest)
+                if (e%link /= '') text = '['//text//'](https://github.com/itpplasma/milca/blob/main/' &
+                    //trim(e%link)//')'
+            end associate
+        end do
+    end function cell
+
+    pure function anchor(title) result(text)
+        !! Name of a heading in a link: lower case, hyphens for blanks, no punctuation
+        character(*), intent(in) :: title
+        character(:), allocatable :: text
+        integer :: i
+        text = ''
+        do i = 1, len_trim(title)
+            select case (title(i:i))
+            case ('A':'Z'); text = text//achar(iachar(title(i:i)) + 32)
+            case (' '); text = text//'-'
+            case ('a':'z', '0':'9', '-'); text = text//title(i:i)
+            end select
+        end do
+    end function anchor
+
+    function found(e) result(text)
+        type(evidence_t), intent(in) :: e
+        character(:), allocatable :: text
+        text = '-'
+        if (e%deviation >= 0) text = share(e%deviation)
+    end function found
+
+    function stated(e) result(text)
+        type(evidence_t), intent(in) :: e
+        character(:), allocatable :: text
+        text = part(e%error(1))//', '//part(e%error(2))
+        if (e%blocked /= '') text = '-'
+    end function stated
+
+    function part(x) result(text)
+        real(dp), intent(in) :: x
+        character(:), allocatable :: text
+        text = 'not stated'
+        if (x >= 0) text = share(x)
+    end function part
+
+    function source(e) result(text)
+        type(evidence_t), intent(in) :: e
+        character(:), allocatable :: text
+        integer :: k
+        text = ''
+        if (e%link /= '') text = '[page](https://github.com/itpplasma/milca/blob/main/'//trim(e%link)//')'
+        do k = 1, max_ranges
+            if (e%test(k) /= '') text = text//' `'//trim(e%test(k))//'`'
+        end do
+        text = trim(adjustl(text))
+    end function source
 
     subroutine print_chain(field, device)
         !! Models of the field and the lines between them. device: blank for both
@@ -493,6 +880,7 @@ contains
         case ('edge'); text = 'Edge and wall'
         case ('burn'); text = 'Burn and power balance'
         case ('disruption'); text = 'Disruptions'
+        case ('engineering'); text = 'Coils, blanket and power plant'
         case default; text = 'Foundations and other fields of physics'
         end select
     end function field_title

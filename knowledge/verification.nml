@@ -4,27 +4,28 @@
 ! models: equilibrium
 &rung name = 'exact_equilibrium', field = 'equilibrium', level = 'exact', configuration = 'both', label = 'exact equilibria: Solov''ev, screw pinch, sheared toroidal states' /
 &rung name = 'coil_field', field = 'equilibrium', level = 'principles', configuration = 'both', label = 'vacuum field of coils', confidence = 'vacuum field of coils', milca = 'mrx_beltrami, edge_coils' /
-&rung name = 'grad_shafranov', field = 'equilibrium', level = 'principles', configuration = 'tokamak', label = 'Grad-Shafranov equation', confidence = 'axisymmetric equilibrium', milca = 'gs_spline, gs_free_boundary' /
-&rung name = 'nested_map', field = 'equilibrium', level = 'principles', configuration = 'both', label = 'nested 3D equilibrium', confidence = 'nested 3D equilibrium', milca = 'nested_equilibrium' /
+&rung name = 'grad_shafranov', field = 'equilibrium', level = 'principles', chain = 'equilibrium', configuration = 'tokamak', label = 'Grad-Shafranov equation', confidence = 'axisymmetric equilibrium', milca = 'gs_spline, gs_free_boundary' /
+&rung name = 'nested_map', field = 'equilibrium', level = 'principles', chain = 'equilibrium', configuration = 'both', label = 'nested 3D equilibrium', confidence = 'nested 3D equilibrium', milca = 'nested_equilibrium' /
 &rung name = 'gvec', field = 'equilibrium', level = 'principles', configuration = 'both', label = 'nested 3D equilibrium of GVEC', milca = 'published states of another code' /
 &rung name = 'relaxed_regions', field = 'equilibrium', level = 'principles', configuration = 'both', label = 'relaxed regions between ideal interfaces', confidence = 'equilibria with islands', milca = 'mrx_equilibrium' /
-&rung name = 'nonnested', field = 'equilibrium', level = 'principles', configuration = 'both', label = '3D equilibrium with islands', confidence = 'equilibria with islands', milca = 'nonnested equilibrium', gap = 'island with pressure gradient against an evolution' /
+&rung name = 'nonnested', field = 'equilibrium', level = 'principles', chain = 'equilibrium', configuration = 'both', label = '3D equilibrium with islands', confidence = 'equilibria with islands', milca = 'nonnested equilibrium', gap = 'island with pressure gradient against an evolution' /
 &rung name = 'shafranov', field = 'equilibrium', level = 'reduced', configuration = 'tokamak', label = 'expansion in the inverse aspect ratio (Shafranov)' /
+&rung name = 'fast_isotropic', field = 'equilibrium', level = 'reduced', configuration = 'both', label = 'isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions', milca = 'nested_equilibrium', gap = 'stellarators only in a benchmark script' /
 
 ! models: stability
 &rung name = 'ideal_exact', field = 'stability', level = 'exact', configuration = 'both', label = 'ideal modes of the cylinder: Newcomb, Bessel, Suydam' /
-&rung name = 'ideal_modes', field = 'stability', level = 'principles', configuration = 'both', label = 'linear ideal MHD in flux coordinates', confidence = 'ideal pressure limit of stellarators', milca = 'ideal_flux' /
+&rung name = 'ideal_modes', field = 'stability', level = 'principles', chain = 'stability', configuration = 'both', label = 'linear ideal MHD in flux coordinates', confidence = 'ideal pressure limit of stellarators', milca = 'ideal_flux' /
 &rung name = 'ideal_tokamak', field = 'stability', level = 'principles', configuration = 'tokamak', label = 'linear ideal MHD, single toroidal mode', milca = 'toroidal ideal spectrum' /
 &rung name = 'energy_hessian', field = 'stability', level = 'principles', configuration = 'both', label = 'second variation of the energy of the 3D equilibrium', milca = 'map_spectrum' /
 &rung name = 'ideal_response', field = 'stability', level = 'principles', configuration = 'both', label = 'ideal response to external 3D fields', confidence = 'ideal response to external 3D fields', milca = 'mhd_response' /
-&rung name = 'thin_wall', field = 'stability', level = 'reduced', configuration = 'both', label = 'thin resistive wall around a plasma', milca = 'resistive_wall' /
-&rung name = 'filament_circuits', field = 'stability', level = 'reduced', configuration = 'tokamak', label = 'plasma as rigid filaments with circuits', milca = 'vertical_stability' /
-&rung name = 'pedestal_limit', field = 'stability', level = 'empirical', configuration = 'tokamak', label = 'height and width of the pedestal', confidence = 'edge stability limits',
+&rung name = 'thin_wall', field = 'stability', level = 'reduced', chain = 'stability', configuration = 'both', label = 'thin resistive wall around a plasma', milca = 'resistive_wall', gap = 'the circuits of the vertical instability with the same wall' /
+&rung name = 'filament_circuits', field = 'stability', level = 'reduced', chain = 'stability', configuration = 'tokamak', label = 'plasma as rigid filaments with circuits', milca = 'vertical_stability' /
+&rung name = 'pedestal_limit', field = 'stability', level = 'empirical', chain = 'stability', configuration = 'tokamak', label = 'height and width of the pedestal', confidence = 'edge stability limits',
     gap = 'not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements' /
 
 ! models: islands
 &rung name = 'tearing_exact', field = 'islands', level = 'exact', configuration = 'both', label = 'tearing index of the cylinder' /
-&rung name = 'resistive_mhd', field = 'islands', level = 'principles', configuration = 'both', label = 'nonlinear visco-resistive MHD', confidence = 'extended MHD, reconnection', milca = 'helical_evolution, toroidal_evolution, vrmhd_torus', gap = 'Hall and two-fluid terms' /
+&rung name = 'resistive_mhd', field = 'islands', level = 'principles', chain = 'stability', configuration = 'both', label = 'nonlinear visco-resistive MHD', confidence = 'extended MHD, reconnection', milca = 'helical_evolution, toroidal_evolution, vrmhd_torus', gap = 'Hall and two-fluid terms' /
 &rung name = 'reduced_mhd', field = 'islands', level = 'reduced', configuration = 'both', label = 'reduced MHD', confidence = 'tearing modes, island width', milca = 'reduced_mhd' /
 &rung name = 'island_width', field = 'islands', level = 'reduced', configuration = 'both', label = 'saturated island from the energy of the 3D equilibrium', confidence = 'tearing modes, island width', milca = 'island_width' /
 &rung name = 'kinetic_layer', field = 'islands', level = 'principles', configuration = 'both', label = 'kinetic resonant layer', confidence = 'penetration of error fields', milca = 'kinetic_layer' /
@@ -35,72 +36,90 @@
 &rung name = 'collision_limits', field = 'neoclassical', level = 'exact', configuration = 'both', label = 'collision integrals of Maxwellians, plasma dispersion' /
 &rung name = 'collision_operator', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'Coulomb collision operator', confidence = 'Coulomb collisions, resistivity', milca = 'dk_collop' /
 &rung name = 'neoclassical_limits', field = 'neoclassical', level = 'exact', configuration = 'tokamak', label = 'banana, plateau and collisional limits' /
-&rung name = 'drift_kinetics_3d', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'drift kinetics in two angles', confidence = 'neoclassical perpendicular transport', milca = 'dk_surface, neoclassical_chart' /
-&rung name = 'drift_kinetics_2d', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics in one angle', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'dk_surface, ntv_axisymmetric' /
+&rung name = 'drift_kinetics_3d', field = 'neoclassical', level = 'principles', chain = 'transport', configuration = 'both', label = 'drift kinetics in two angles', confidence = 'neoclassical perpendicular transport', milca = 'dk_surface, neoclassical_chart' /
+&rung name = 'drift_kinetics_2d', field = 'neoclassical', level = 'principles', chain = 'current', configuration = 'tokamak', label = 'drift kinetics in one angle', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'dk_surface, ntv_axisymmetric' /
 &rung name = 'drift_kinetics_hp', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'drift kinetics with adaptive elements', milca = 'dk_hp' /
-&rung name = 'drift_kinetics_moments', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics with moments of the collisions, impurities', milca = 'dk_moment, impurity_transport', gap = 'rotation, measured neoclassical flux' /
+&rung name = 'drift_kinetics_moments', field = 'neoclassical', level = 'reduced', chain = 'transport', configuration = 'both', label = 'drift kinetics with moments of the collisions, impurities', milca = 'dk_moment, impurity_transport', gap = 'rotation, measured neoclassical flux' /
 &rung name = 'monoenergetic', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'drift kinetics at one energy', milca = 'dk_mono' /
 &rung name = 'orbit_monte_carlo', field = 'neoclassical', level = 'principles', configuration = 'both', label = 'orbits with collisions from the axis to the wall', milca = 'plasma_mc', gap = 'fluid transport at high collisionality with orbits' /
 &rung name = 'wells', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'trapped particles in the wells of a field line', confidence = 'neoclassical perpendicular transport', milca = 'wells_ripple, wells_kinetic' /
-&rung name = 'fitted_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'fitted bootstrap current and conductivity', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'bootstrap_current' /
-&rung name = 'closed_neoclassical', field = 'neoclassical', level = 'empirical', configuration = 'both', label = 'collisional laws of the profile solver', milca = 'profile_transport' /
+&rung name = 'fitted_neoclassical', field = 'neoclassical', level = 'empirical', chain = 'current', configuration = 'both', label = 'fitted bootstrap current and conductivity', confidence = 'neoclassical parallel transport, bootstrap current', milca = 'bootstrap_current' /
+&rung name = 'closed_neoclassical', field = 'neoclassical', level = 'empirical', chain = 'transport', configuration = 'both', label = 'collisional laws of the profile solver', milca = 'profile_transport' /
 &rung name = 'ntv_finite_orbits', field = 'neoclassical', level = 'principles', configuration = 'tokamak', label = 'torque of 3D fields with orbits of finite width', confidence = 'torque of non-axisymmetric fields', milca = 'ntv_orbit_geometry' /
 &rung name = 'ntv_thin_orbits', field = 'neoclassical', level = 'reduced', configuration = 'both', label = 'torque of 3D fields on thin orbits', confidence = 'torque of non-axisymmetric fields', milca = 'ntv_surface, ntv_axisymmetric' /
 
 ! models: turbulence and confinement
 &rung name = 'dispersion_relation', field = 'turbulence', level = 'exact', configuration = 'both', label = 'dispersion relation of the uniform slab' /
-&rung name = 'gyrokinetics', field = 'turbulence', level = 'principles', configuration = 'both', label = 'gyrokinetics of a flux tube', confidence = 'gyrokinetics, tokamak core', 'gyrokinetics, stellarators', milca = 'gk_flux_tube', gap = 'nonlinear fluxes against the laws of the profile solver' /
+&rung name = 'gyrokinetics', field = 'turbulence', level = 'principles', chain = 'turbulence', configuration = 'both', label = 'gyrokinetics of a flux tube', confidence = 'gyrokinetics, tokamak core', 'gyrokinetics, stellarators', milca = 'gk_flux_tube', gap = 'nonlinear fluxes against the laws of the profile solver' /
 &rung name = 'gyrokinetic_markers', field = 'turbulence', level = 'principles', configuration = 'both', label = 'gyrokinetics with markers', milca = 'gk_slab_pic' /
-&rung name = 'critical_gradient', field = 'turbulence', level = 'empirical', configuration = 'both', label = 'critical gradient from averages along field lines', confidence = 'surrogates of turbulent fluxes', milca = 'itg_lines', gap = 'stiffness is a fit to published runs, unchecked by an own nonlinear run' /
+&rung name = 'critical_gradient', field = 'turbulence', level = 'empirical', chain = 'turbulence', configuration = 'both', label = 'critical gradient from averages along field lines', confidence = 'surrogates of turbulent fluxes', milca = 'itg_lines', gap = 'stiffness is a fit to published runs, unchecked by an own nonlinear run' /
 &rung name = 'critical_gradient_tokamak', field = 'turbulence', level = 'empirical', configuration = 'tokamak', label = 'critical gradient of circular tokamaks', milca = 'itg_lines' /
 &rung name = 'drift_fluid', field = 'turbulence', level = 'reduced', configuration = 'both', label = 'drift waves in a fluid (Hasegawa-Wakatani)', confidence = 'turbulence at the edge', milca = 'hasegawa_wakatani', gap = 'nonlinear state against gyrokinetics' /
 &rung name = 'drift_alfven_fluid', field = 'turbulence', level = 'reduced', configuration = 'both', label = 'electromagnetic drift waves in a fluid', milca = 'drift_alfven' /
-&rung name = 'quasilinear', field = 'turbulence', level = 'reduced', configuration = 'both', label = 'quasilinear and gyrofluid fluxes', confidence = 'quasilinear and gyrofluid fluxes', milca = 'gk_line', gap = 'saturation rule against nonlinear fluxes' /
-&rung name = 'confinement_law', field = 'turbulence', level = 'empirical', configuration = 'both', label = 'scaling laws of the energy confinement', confidence = 'confinement scaling of tokamaks', 'confinement scaling of stellarators', milca = 'scaling_law', gap = 'the law of stellarators against the profile solver' /
+&rung name = 'quasilinear', field = 'turbulence', level = 'reduced', chain = 'turbulence', configuration = 'both', label = 'quasilinear and gyrofluid fluxes', confidence = 'quasilinear and gyrofluid fluxes', milca = 'gk_line', gap = 'saturation rule against nonlinear fluxes' /
+&rung name = 'confinement_law', field = 'turbulence', level = 'empirical', chain = 'scaling', configuration = 'both', label = 'scaling laws of the energy confinement', confidence = 'confinement scaling of tokamaks', 'confinement scaling of stellarators', milca = 'scaling_law', gap = 'the law of stellarators against the profile solver' /
+&rung name = 'confinement_posterior', field = 'turbulence', level = 'empirical', chain = 'scaling', configuration = 'both', label = 'posterior of scaling laws over classes and devices', confidence = 'confinement scaling of tokamaks', 'confinement scaling of stellarators', milca = 'scaling_law' /
 
 ! models: waves
 &rung name = 'alfven_modes', field = 'waves', level = 'principles', configuration = 'both', label = 'Alfven modes of the 3D equilibrium', confidence = 'Alfvén eigenmodes', milca = 'alfven_global, alfven_continuum' /
 &rung name = 'alfven_cylinder', field = 'waves', level = 'exact', configuration = 'both', label = 'Alfven continuum of the cylinder' /
-&rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves near cutoffs and in small beams' /
+&rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves in small beams, driven current' /
 &rung name = 'cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'rays in a slab, absorption of a cold plasma' /
-&rung name = 'hot_dielectric', field = 'waves', level = 'principles', configuration = 'both', label = 'dielectric tensor from the distribution function' /
+&rung name = 'cyclotron_passes', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays over several passes with reflection at the wall', milca = 'ec_passes', gap = 'measured profiles and tiles of a multi-pass discharge' /
+&rung name = 'cyclotron_background', field = 'waves', level = 'reduced', configuration = 'both', label = 'isotropic background of cyclotron waves', milca = 'ec_passes' /
+&rung name = 'cyclotron_layer', field = 'waves', level = 'principles', configuration = 'both', label = 'full waves in a layered cold plasma', milca = 'ec_conversion', gap = 'curved layers' /
+&rung name = 'cyclotron_layer_warm', field = 'waves', level = 'principles', configuration = 'both', label = 'full waves in a layered warm plasma with the Bernstein wave', milca = 'ec_conversion', gap = 'all orders in the Larmor radius' /
+&rung name = 'bernstein_rays', field = 'waves', level = 'reduced', configuration = 'both', label = 'rays and absorption of the electron Bernstein wave', milca = 'ec_heating', gap = 'relativistic resonance, collisions, current, rays of another code' /
+&rung name = 'conversion_formula', field = 'waves', level = 'reduced', configuration = 'both', label = 'conversion at the cut-off for a long gradient', milca = 'ec_conversion' /
+&rung name = 'hot_dielectric', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'dielectric tensor from the distribution function' /
 
 ! models: fast particles
-&rung name = 'guiding_centre', field = 'fast', level = 'principles', configuration = 'both', label = 'orbits of guiding centres', milca = 'boozer_orbit' /
+&rung name = 'guiding_centre', field = 'fast', level = 'principles', chain = 'beam', configuration = 'both', label = 'orbits of guiding centres', milca = 'boozer_orbit' /
 &rung name = 'thin_orbits', field = 'fast', level = 'reduced', configuration = 'both', label = 'trapped orbits of vanishing width', milca = 'orbit_wells' /
 &rung name = 'thin_orbits_tokamak', field = 'fast', level = 'reduced', configuration = 'tokamak', label = 'thin orbits of the equivalent tokamak', milca = 'orbit_wells' /
-&rung name = 'beam_fokker_planck', field = 'fast', level = 'principles', configuration = 'both', label = 'Fokker-Planck equation of fast ions', milca = 'test of neutral_beam' /
-&rung name = 'slowing_down', field = 'fast', level = 'reduced', configuration = 'both', label = 'beam deposition and slowing down', milca = 'neutral_beam', gap = 'finite orbits and losses' /
+&rung name = 'beam_fokker_planck', field = 'fast', level = 'principles', chain = 'beam', configuration = 'both', label = 'Fokker-Planck equation of fast ions', milca = 'test of neutral_beam' /
+&rung name = 'slowing_down', field = 'fast', level = 'reduced', chain = 'beam', configuration = 'both', label = 'beam deposition and slowing down', milca = 'neutral_beam', gap = 'finite orbits and losses' /
 &rung name = 'alpha_friction', field = 'fast', level = 'principles', configuration = 'both', label = 'friction of a fast ion on Maxwellian electrons' /
-&rung name = 'alpha_heating', field = 'fast', level = 'empirical', configuration = 'both', label = 'alpha heating with a critical energy', milca = 'profile_transport' /
+&rung name = 'alpha_heating', field = 'fast', level = 'empirical', chain = 'fusion', configuration = 'both', label = 'alpha heating with a critical energy', milca = 'profile_transport' /
 
 ! models: edge and wall
-&rung name = 'edge_line', field = 'edge', level = 'reduced', configuration = 'both', label = 'heat conduction along a field line with radiation', milca = 'divertor_detachment' /
+&rung name = 'edge_line', field = 'edge', level = 'reduced', chain = 'edge', configuration = 'both', label = 'heat conduction along a field line with radiation', milca = 'divertor_detachment' /
 &rung name = 'line_kinetics', field = 'edge', level = 'principles', configuration = 'both', label = 'drift kinetics along an open field line', milca = 'line_heat' /
-&rung name = 'transport_3d', field = 'edge', level = 'reduced', configuration = 'both', label = 'fluid transport in 3D from the axis to the wall', milca = 'edge_transport' /
+&rung name = 'transport_3d', field = 'edge', level = 'reduced', chain = 'edge', configuration = 'both', label = 'fluid transport in 3D from the axis to the wall', milca = 'edge_transport' /
 &rung name = 'two_point', field = 'edge', level = 'empirical', configuration = 'both', label = 'two-point model of the scrape-off layer', milca = 'edge_background' /
 &rung name = 'wall_kinetics', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, continuum', milca = 'edge_wall_losses' /
 &rung name = 'wall_markers', field = 'edge', level = 'principles', configuration = 'both', label = 'ion orbits to the wall, Monte Carlo', milca = 'edge_wall_torus' /
-&rung name = 'density_limit', field = 'edge', level = 'reduced', configuration = 'both', label = 'radiative limit of the edge density', confidence = 'density limit', milca = 'edge_radiative_thermal_fold',
+&rung name = 'density_limit', field = 'edge', level = 'reduced', chain = 'edge', configuration = 'both', label = 'radiative limit of the edge density', confidence = 'density limit', milca = 'edge_radiative_thermal_fold',
     gap = 'a local density at the edge. The measured law holds for the line average, so both have no common quantity' /
 &rung name = 'test_particles_exact', field = 'edge', level = 'exact', configuration = 'both', label = 'charge states, atoms in front of a wall, diffusion in a sphere' /
-&rung name = 'neutron_3d', field = 'edge', level = 'principles', configuration = 'both', label = 'neutrons on a 3D wall', milca = 'neutron_load' /
+&rung name = 'neutron_3d', field = 'edge', level = 'principles', chain = 'edge', configuration = 'both', label = 'neutrons on a 3D wall', milca = 'neutron_load' /
 &rung name = 'neutron_exact', field = 'edge', level = 'exact', configuration = 'both', label = 'neutrons in a sphere, cylinder and ring' /
 
 ! models: burn
 &rung name = 'profile_exact', field = 'burn', level = 'exact', configuration = 'both', label = 'profiles of constant conductivity' /
-&rung name = 'profile_solver', field = 'burn', level = 'reduced', configuration = 'both', label = 'steady profiles of temperature and density', milca = 'profile_transport', gap = 'time dependence against the steady state' /
-&rung name = 'zero_d', field = 'burn', level = 'empirical', configuration = 'both', label = '0-D power balance', milca = 'plasma_chain' /
-&rung name = 'reaction_rates', field = 'burn', level = 'principles', configuration = 'both', label = 'fusion cross sections averaged over energies', confidence = 'nuclear reaction rates', milca = 'fusion_reactivity' /
-&rung name = 'reactivity_fit', field = 'burn', level = 'empirical', configuration = 'both', label = 'fitted reactivity of D-T (Bosch and Hale)', milca = 'profile_transport' /
+&rung name = 'profile_solver', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'steady profiles of temperature and density', milca = 'profile_transport', gap = 'time dependence against the steady state' /
+&rung name = 'zero_d', field = 'burn', level = 'empirical', chain = 'fusion', configuration = 'both', label = '0-D power balance', milca = 'operating_map, plasma_chain' /
+&rung name = 'reaction_rates', field = 'burn', level = 'principles', chain = 'fusion', configuration = 'both', label = 'fusion cross sections averaged over energies', confidence = 'nuclear reaction rates', milca = 'fusion_reactivity' /
+&rung name = 'beam_reactions', field = 'burn', level = 'reduced', chain = 'fusion', configuration = 'both', label = 'beam-target reactions over the slowing down', milca = 'profile_transport' /
+&rung name = 'reactivity_fit', field = 'burn', level = 'empirical', chain = 'fusion', configuration = 'both', label = 'fitted reactivity of D-T (Bosch and Hale)', milca = 'profile_transport' /
+&rung name = 'pellet_ablation', field = 'burn', level = 'reduced', chain = 'fuelling', configuration = 'both', label = 'pellet ablation, deposition and drift', milca = 'pellet_fuelling', gap = 'no second model of ablation or drift' /
 &rung name = 'bremsstrahlung_qed', field = 'burn', level = 'principles', configuration = 'both', label = 'bremsstrahlung from cross sections', milca = 'qed_bremsstrahlung', confidence = 'QED' /
-&rung name = 'bremsstrahlung_fit', field = 'burn', level = 'empirical', configuration = 'both', label = 'bremsstrahlung law of the profile solver', milca = 'plasma_closures' /
+&rung name = 'bremsstrahlung_fit', field = 'burn', level = 'empirical', chain = 'fusion', configuration = 'both', label = 'bremsstrahlung law of the profile solver', milca = 'plasma_closures' /
 
 ! models: disruptions
 &rung name = 'runaway_diffusion', field = 'disruption', level = 'reduced', configuration = 'both', label = 'current quench with runaway electrons', milca = 'current_quench', gap = 'losses in stochastic fields, 3D wall' /
-&rung name = 'current_diffusion', field = 'disruption', level = 'reduced', configuration = 'both', label = 'diffusion of the current', milca = 'current_diffusion' /
+&rung name = 'current_diffusion', field = 'disruption', level = 'reduced', chain = 'current', configuration = 'both', label = 'diffusion of the current', milca = 'current_diffusion' /
 &rung name = 'runaway_kinetics', field = 'disruption', level = 'principles', configuration = 'both', label = 'relativistic kinetic equation of electrons', milca = 'runaway_kinetics', gap = 'finite orbits, losses' /
 &rung name = 'relativistic_friction', field = 'disruption', level = 'principles', configuration = 'both', label = 'relativistic collisional friction', milca = 'pair plasma collision operator' /
+
+! models: engineering
+&rung name = 'coil_lines', field = 'engineering', level = 'exact', configuration = 'both', label = 'field of lines of current by the law of Biot and Savart' /
+&rung name = 'coil_section', field = 'engineering', level = 'reduced', configuration = 'both', label = 'curved conductor of rectangular section', milca = 'device_engineering' /
+&rung name = 'coil_legs', field = 'engineering', level = 'reduced', configuration = 'tokamak', label = 'straight legs of rectangular section', milca = 'device_engineering' /
+&rung name = 'elastic_exact', field = 'engineering', level = 'exact', configuration = 'both', label = 'rotating elastic tube, inductance of a ring' /
+&rung name = 'coil_vault', field = 'engineering', level = 'reduced', configuration = 'tokamak', label = 'inner legs as a cylinder of elastic layers', milca = 'device_engineering' /
+&rung name = 'plasma_ring', field = 'engineering', level = 'exact', configuration = 'tokamak', label = 'perfectly conducting elliptic ring' /
+&rung name = 'plasma_inductance', field = 'engineering', level = 'reduced', configuration = 'tokamak', label = 'fit of the external inductance', milca = 'device_engineering' /
 
 ! models: foundations and other fields
 &rung name = 'nbody_gravity', field = 'foundation', level = 'principles', configuration = 'both', label = 'self-gravitating particles', confidence = 'general relativity, post-Newtonian', milca = 'plummer', gap = 'post-Newtonian terms are not implemented' /
@@ -115,6 +134,9 @@
 &pair name = 'shafranov_field', first = 'grad_shafranov', second = 'shafranov', kind = 'limit', configuration = 'tokamak', quantity = 'vertical field of a free plasma',
     parameter = 'a/R_0', range_lo = 0.0625, range_hi = 0.25, term = '\((a/R_0)^2\)', neglected = 0.03, error = 0.001, 0, deviation = 0.028,
     cause = 'falls as the square of the inverse aspect ratio in three steps', shared = 'current profile', test = 'gs_free_boundary_t5_large_aspect_shafranov' /
+&pair name = 'fast_isotropic', first = 'nested_map', second = 'fast_isotropic', kind = 'limit', configuration = 'tokamak', quantity = 'displacement of the magnetic axis by fast ions',
+    parameter = 'T_\perp/T_\parallel', 'a/R_0', range_lo = 0.5, 0.05, range_hi = 2, 0.2, term = '\(a/R_0\)', neglected = 0.035, error = 1e-4, 1e-4, deviation = 0.0327,
+    cause = 'falls with the inverse aspect ratio, 0.6 % at 0.05', shared = 'boundary, rotational transform', test = 'fast_pressure_shift' /
 &pair name = 'vacuum_coils', first = 'coil_field', second = 'relaxed_regions', kind = 'equations', configuration = 'stellarator', quantity = 'field of the coils inside a surface',
     parameter = '\beta', range_lo = 0, range_hi = 0, error = 0, 2e-4, deviation = 1.4e-4, shared = 'none', test = 'mrx_beltrami_qa_biot_savart' /
 &pair name = 'exact_nested', first = 'exact_equilibrium', second = 'nested_map', kind = 'equations', configuration = 'both', quantity = 'magnetic field with shear and pressure',
@@ -225,6 +247,10 @@
 &pair name = 'gyro_bohm_law', first = 'profile_solver', second = 'confinement_law', kind = 'fit', configuration = 'tokamak', quantity = 'exponent of the gyroradius in \(B\tau_E\) at constant \(\beta\), \(\nu_*\)',
     parameter = '\rho_*/\rho_{*0}', range_lo = 0.94, range_hi = 1, term = 'transport with other scaling than gyro-Bohm', neglected = 0.11, error = 1e-3, 0.03, deviation = 0.114,
     cause = 'the law gives -2.69, gyro-Bohm transport -3', shared = 'none', test = 'model_pairs_similarity', 'scaling_law' /
+&pair name = 'posterior_wide_priors', first = 'confinement_posterior', second = 'confinement_law', kind = 'limit', configuration = 'both', quantity = 'exponents at the maximum of the restricted likelihood',
+    parameter = '1/\text{width of the priors}', range_lo = 1e-6, range_hi = 1e-4, term = 'priors', neglected = 1e-8, error = 1e-9, 1e-9, deviation = 2.1e-9, shared = 'mean of the inputs of a device', test = 'scaling_posterior' /
+&pair name = 'trend_difference', first = 'confinement_posterior', second = 'confinement_law', kind = 'equations', configuration = 'both', quantity = 'exponent between devices minus that inside them',
+    parameter = '\text{devices}', range_lo = 12, range_hi = 12, error = 6e-3, 1e-9, deviation = 1.2e-3, shared = 'equal rows per device', test = 'scaling_diagnosis' /
 
 ! pairs: waves
 &pair name = 'continuum_cylinder', first = 'alfven_cylinder', second = 'alfven_modes', kind = 'equations', configuration = 'both', quantity = 'frequencies of the continuum',
@@ -274,8 +300,16 @@
 &pair name = 'fusion_power', first = 'profile_solver', second = 'zero_d', kind = 'limit', configuration = 'both', quantity = 'fusion power',
     parameter = 'T_b [keV]', range_lo = 5, range_hi = 15.5, term = 'curvature of \(\langle\sigma v\rangle/T^2\) over the profile', neglected = 0.10, error = 1e-3, 0, deviation = 0.098,
     cause = 'the maximum near 14 keV lies above its average over the profile', shared = 'reactivity, equal temperatures, pure fuel', test = 'model_pairs_fusion' /
+&pair name = 'power_balance', first = 'profile_solver', second = 'zero_d', kind = 'fit', configuration = 'tokamak', quantity = 'powers, energy and helium of a steady burning plasma at the same confinement time',
+    parameter = 'n [m^{-3}]', 'P_{aux} [MW]', range_lo = 1e20, 50, range_hi = 1e20, 50, term = 'shape of the temperature beyond peaking and edge value, not given', error = 1e-7, 1e-12, deviation = 0.025, cause = 'shape of the temperature', shared = 'confinement time, ratio of the temperatures, composition, reactivity, radiation', test = 'operating_map' /
 &pair name = 'reactivity', first = 'reaction_rates', second = 'reactivity_fit', kind = 'fit', configuration = 'both', quantity = 'reactivity of D-T',
     parameter = 'T_i [keV]', range_lo = 2, range_hi = 50, term = 'difference of two fits of the cross sections', neglected = 0.01, error = 1e-4, 0, deviation = 0.0075, cause = 'cross section and reactivity are fitted separately', shared = 'measured cross sections', test = 'fusion_reactivity' /
+&pair name = 'beam_target', first = 'reaction_rates', second = 'beam_reactions', kind = 'equations', configuration = 'both', quantity = 'reactions of one beam ion while it slows down, all four reactions',
+    parameter = 'E_0 [keV]', range_lo = 120, range_hi = 120, error = 1e-3, 1e-4, deviation = 4.9e-4, cause = 'time step of the path', shared = 'cross sections, law of slowing down', test = 'beam_fusion' /
+&pair name = 'reactivity_side', first = 'reaction_rates', second = 'reactivity_fit', kind = 'fit', configuration = 'both', quantity = 'reactivities of D-D and D-He3',
+    parameter = 'T_i [keV]', range_lo = 5, range_hi = 50, term = 'published errors of the two fits for D-He3, 2.0 and 2.5 percent', neglected = 0.045, error = 1e-6, 0, deviation = 0.033, cause = 'cross section and reactivity are fitted separately', shared = 'measured cross sections', test = 'fuel_mixture' /
+&pair name = 'fuel_mixture', first = 'profile_solver', second = 'zero_d', kind = 'limit', configuration = 'both', quantity = 'reactions of each channel in a mixture of H, D, T and He-3 with helium and an impurity',
+    parameter = 'T_i [keV]', range_lo = 50, range_hi = 50, term = 'none for flat profiles', neglected = 0, error = 1e-12, 3e-7, deviation = 1.5e-7, shared = 'reactivity, charge balance written twice', test = 'fuel_mixture' /
 &pair name = 'radiation_ions', first = 'bremsstrahlung_qed', second = 'bremsstrahlung_fit', kind = 'fit', configuration = 'both', quantity = 'bremsstrahlung of electrons at ions',
     parameter = 'T_e [keV]', range_lo = 1.25, range_hi = 20, term = 'error of the fit', error = 1e-3, 0, deviation = 0.0018, cause = 'fit', shared = 'Born approximation', test = 'model_pairs_radiation' /
 &pair name = 'radiation_all', first = 'bremsstrahlung_qed', second = 'bremsstrahlung_fit', kind = 'fit', configuration = 'both', quantity = 'bremsstrahlung with collisions of electrons',
@@ -314,12 +348,32 @@
     parameter = 'S_0', range_lo = 0.01, range_hi = 0.04, term = 'compression, order S_0', neglected = 1.2e-4, error = 1e-6, 1e-6, deviation = 1.2e-4, shared = 'none', test = 'reduced_mhd_low_beta_limit' /
 &pair name = 'field_line_integral', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'linear growth rate and frequency of the Cyclone case',
     parameter = 'k_y\rho_i', range_lo = 0.3, range_hi = 0.3, error = 0.005, 0.015, deviation = 0.003, shared = 'geometry file, adiabatic electrons', test = 'gk_line' /
+&pair name = 'hot_ions_drift', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of fast Maxwellian ions in resonance with their drift',
+    parameter = 'T_f/T_e', range_lo = 20, range_hi = 20, error = 0, 0.001, deviation = 0.00075, shared = 'uniform field and potential', test = 'gk_line' /
+&pair name = 'slowing_down_response', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of slowing-down ions on straight orbits',
+    parameter = 'E_b/T_e', range_lo = 30, range_hi = 30, error = 0, 0.001, deviation = 0.00023, shared = 'uniform field without drift', test = 'gk_line' /
 &pair name = 'impurity_trace', first = 'quasilinear', second = 'profile_solver', kind = 'equations', configuration = 'both', quantity = 'turbulent particle flux of a trace of the main ions and of the electrons',
     parameter = 'r/a', range_lo = 0.5, range_hi = 0.5, error = 1e-5, 1e-10, deviation = 1e-5, shared = 'linear modes and their amplitude', test = 'impurity_transport_turbulence', 'gk_turbulent_flux' /
 &pair name = 'wave_absorption', first = 'hot_dielectric', second = 'cyclotron_rays', kind = 'limit', configuration = 'both', quantity = 'absorption of electron cyclotron waves',
     parameter = 'T_e [keV]', range_lo = 0.17, range_hi = 10, term = '\(T_e/m_ec^2\) in the Hermitian part of the tensor', neglected = 0.02, error = 1e-5, 1e-5, deviation = 0.01, cause = 'missing relativistic term', shared = 'uniform plasma', test = 'ec_waves_relativistic' /
 &pair name = 'wave_absorption_hot', first = 'hot_dielectric', second = 'cyclotron_rays', kind = 'limit', configuration = 'both', quantity = 'absorption of electron cyclotron waves in a hot plasma',
     parameter = 'T_e [keV]', range_lo = 20, range_hi = 20, term = '\(T_e/m_ec^2\) in the Hermitian part of the tensor', neglected = 0.04, error = 1e-5, 1e-5, deviation = 0.0962, cause = 'missing relativistic term', shared = 'uniform plasma', test = 'ec_waves_relativistic' /
+&pair name = 'cyclotron_mirror', first = 'cyclotron_exact', second = 'cyclotron_passes', kind = 'equations', configuration = 'both', quantity = 'absorption in every pass and at the wall, field of both modes, reflection at a metal',
+    parameter = 'pass', range_lo = 1, range_hi = 6, error = 0, 1e-6, deviation = 2.5e-7, shared = 'geometrical optics', test = 'ec_passes_bounces', 'ec_passes_polarisation' /
+&pair name = 'cyclotron_random_wall', first = 'cyclotron_passes', second = 'cyclotron_background', kind = 'equations', configuration = 'both', quantity = 'share of the plasma in the power after the third pass, rough wall',
+    parameter = 'loss at the wall', range_lo = 0.05, range_hi = 0.05, error = 0.009, 0.009, deviation = 0.008, cause = 'statistical error of the rays', shared = 'absorption along a ray, torus', test = 'ec_passes_diffuse' /
+&pair name = 'layer_exact', first = 'cyclotron_exact', second = 'cyclotron_layer', kind = 'equations', configuration = 'both', quantity = 'reflection by a jump and by a linear density, collisional loss',
+    parameter = 'k_0L', range_lo = 0, range_hi = 50, error = 0.01, 1e-7, deviation = 0.0058, cause = 'next order of geometrical optics in the loss, 6e-8 without it', shared = 'none', test = 'ec_slab_fresnel', 'ec_slab_airy', 'ec_slab_wkb' /
+&pair name = 'layer_budden', first = 'cyclotron_exact', second = 'cyclotron_layer', kind = 'limit', configuration = 'both', quantity = 'reflection at the upper hybrid resonance',
+    parameter = '\beta', range_lo = 0.2, range_hi = 0.5, term = 'finite distance of the resonance from both ends', neglected = 0.008, error = 0, 1e-7, deviation = 0.0015, shared = 'none', test = 'ec_slab_budden' /
+&pair name = 'layer_gradient', first = 'cyclotron_layer', second = 'conversion_formula', kind = 'limit', configuration = 'both', quantity = 'conversion at the optimal angle and beside it, plane wave, beam, rough layer',
+    parameter = 'k_0L', range_lo = 180, range_hi = 180, term = '\((k_0L)^{-1/2}\)', neglected = 0.02, error = 1e-7, 0, deviation = 0.0093, cause = 'falls by 0.55 for a gradient three times as long', shared = 'flat layer', test = 'ec_slab_mjolhus', 'ec_slab_beam', 'ec_slab_rough' /
+&pair name = 'layer_warm', first = 'cyclotron_layer', second = 'cyclotron_layer_warm', kind = 'limit', configuration = 'both', quantity = 'conversion and power of the Bernstein wave',
+    parameter = 'T_e [keV]', range_lo = 0.064, range_hi = 1.02, term = '\(T_e/m_ec^2\)', neglected = 0.004, error = 1e-7, 1e-4, deviation = 0.0027, cause = 'vanishes in proportion to the temperature', shared = 'flat layer', test = 'ec_slab_warm' /
+&pair name = 'bernstein_dispersion', first = 'hot_dielectric', second = 'bernstein_rays', kind = 'equations', configuration = 'both', quantity = 'electrostatic response of a magnetised Maxwellian',
+    parameter = 'b', range_lo = 0.01, range_hi = 5.6, error = 1e-8, 1e-10, deviation = 7e-13, shared = 'not relativistic', test = 'ec_bernstein_dispersion' /
+&pair name = 'bernstein_layer', first = 'cyclotron_layer_warm', second = 'bernstein_rays', kind = 'limit', configuration = 'both', quantity = 'wave number behind the upper hybrid layer',
+    parameter = 'T_e [keV]', range_lo = 0.0064, range_hi = 0.0256, term = '\(b\) and \(\varepsilon_{xy}^2/(\varepsilon_{xx}N^2)\)', neglected = 0.085, error = 0.007, 1e-6, deviation = 0.044, cause = 'electromagnetic part, falls with the temperature', shared = 'flat layer', test = 'ec_bernstein_full' /
 &pair name = 'wall_load', first = 'neutron_exact', second = 'neutron_3d', kind = 'equations', configuration = 'both', quantity = 'neutron load of a sphere with a source at the distance e from the centre, and of a ring',
     parameter = 'e/a', range_lo = 0, range_hi = 0.4, error = 0, 0.012, deviation = 0.0081, cause = 'the flat facets of the sphere lie 0.6 % of the radius inside', shared = 'no scattering', test = 'neutron_load_sphere', 'neutron_load_ring' /
 &pair name = 'wall_load_cylinder', first = 'neutron_exact', second = 'neutron_3d', kind = 'limit', configuration = 'both', quantity = 'neutron load of a torus against a cylinder',
@@ -348,3 +402,15 @@
     parameter = '\nu_{*e}', '\epsilon', range_lo = 0, 0.3, range_hi = 0, 0.3, error = 1e-5, 0.02, deviation = 0.01, cause = 'extrapolation to vanishing collisions', shared = 'collision operator', test = 'model_pairs_resistance' /
 &pair name = 'conductivity_fit_limit', first = 'collision_operator', second = 'fitted_neoclassical', kind = 'fit', configuration = 'both', quantity = 'conductivity without collisions of trapped electrons',
     parameter = 'f_t', range_lo = 0.25, range_hi = 0.75, term = 'error of the fit, not given', error = 1e-5, 0, deviation = 0.197, shared = 'none', test = 'model_pairs_resistance' /
+&pair name = 'coil_legs_lines', first = 'coil_lines', second = 'coil_legs', kind = 'equations', configuration = 'tokamak', quantity = 'largest field at 16 straight legs',
+    parameter = 'n', range_lo = 16, range_hi = 16, error = 0.002, 1e-9, deviation = 2e-5, cause = 'extrapolation of the sum over lines', shared = 'infinite length', test = 'magnets_legs' /
+&pair name = 'coil_section_lines', first = 'coil_lines', second = 'coil_section', kind = 'limit', configuration = 'both', quantity = 'largest field at a circular coil',
+    parameter = 'd/R', range_lo = 0.15, range_hi = 0.15, term = '\((d/R)^2\)', neglected = 0.0225, error = 1e-3, 1e-3, deviation = 0.0042, cause = 'curvature beyond first order', shared = 'uniform current density', test = 'magnets_circle' /
+&pair name = 'coil_section_legs', first = 'coil_legs', second = 'coil_section', kind = 'limit', configuration = 'tokamak', quantity = 'largest field half way up the straight legs',
+    parameter = 'd/D', range_lo = 0.32, range_hi = 0.32, term = 'neighbours at the distance \(D\) as lines, \((w^2-d^2)/12D^2\)', neglected = 0.003, error = 1e-9, 1e-3, deviation = 6e-4, cause = 'neighbours as lines, length of the legs', shared = 'field of a bar', test = 'magnets_racetrack' /
+&pair name = 'coil_vault_tube', first = 'elastic_exact', second = 'coil_vault', kind = 'equations', configuration = 'tokamak', quantity = 'stresses of a tube under a body force',
+    parameter = 'r_2/r_1', range_lo = 2.5, range_hi = 2.5, error = 1e-12, 1e-9, deviation = 1e-9, cause = 'bound of the test', shared = 'linear elasticity', test = 'coil_stress_tube' /
+&pair name = 'coil_section_inductance', first = 'elastic_exact', second = 'coil_section', kind = 'fit', configuration = 'both', quantity = 'inductance of a ring with rectangular section',
+    parameter = 'd/R', range_lo = 0.06, range_hi = 0.06, term = 'geometric mean distance of a rectangle', neglected = 0.002, error = 1e-9, 1e-6, deviation = 1.8e-4, cause = 'fit', shared = 'uniform current density', test = 'coil_stress_ring' /
+&pair name = 'plasma_inductance_ring', first = 'plasma_ring', second = 'plasma_inductance', kind = 'fit', configuration = 'tokamak', quantity = 'inductance, flux of a vertical field',
+    parameter = 'a/R', range_lo = 0.1, range_hi = 0.5, term = 'fit for elongations 1 to 2.2', neglected = 0.015, error = 1e-4, 1e-9, deviation = 0.0126, cause = 'fit', shared = 'surface current', test = 'plant_ring' /

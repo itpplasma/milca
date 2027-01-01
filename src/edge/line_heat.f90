@@ -90,7 +90,7 @@ contains
                 call parallel_heat(r(3, i), r(3, i + 1), r(4, i), r(4, i + 1), model%kap0(1), &
                     model%power(1), qe, model%mass(1), model%limit(1), model%over(a), &
                     r(1, i + 1) - r(1, i), 1.0_dp, merge(1.0_dp, 0.0_dp, r(4, i) > r(4, i + 1)), &
-                    q(i), d1, d2, d3, d4)
+                    0.0_dp, q(i), d1, d2, d3, d4)
             end do
             ! The wall floats, and electrons enter the plasma next to it at the rate of the ions.
             do side = 1, 2

@@ -7,6 +7,7 @@ git clone https://github.com/proximafusion/raytrax && git -C raytrax checkout 35
 uv run --no-project --with ./raytrax python -I compare.py ./raytrax ec_heating work
 uv run --no-project --with ./raytrax python -I validate.py ec_heating work/wout_w7x.nc work
 uv run --no-project --with ./raytrax python -I trubnikov.py raytrax
+uv run --no-project --with ./raytrax python -I passes.py ec_heating work --codes
 ```
 
 | Code | Source | Licence |
@@ -22,16 +23,16 @@ $a = 2$ m, elongation 1.7, 5.3 T for O1 and 2.65 T for X2, 170 GHz from above.
 
 | Case | Code | $\tau$ | Absorbed | Mean $\rho$ | Width (rms) |
 |---|---|---|---|---|---|
-| W7-X O2, 5 keV | MILCA | 1.971 | 0.861 | 0.198 | 0.095 |
+| W7-X O2, 5 keV | MILCA | 1.962 | 0.859 | 0.198 | 0.095 |
 | | raytrax | 2.096 | 0.877 | 0.200 | 0.097 |
 | | TRAVIS | 2.048 | 0.871 | 0.202 | 0.096 |
-| W7-X O2, 2 keV | MILCA | 0.920 | 0.602 | 0.167 | 0.064 |
+| W7-X O2, 2 keV | MILCA | 0.914 | 0.599 | 0.167 | 0.064 |
 | | raytrax | 0.948 | 0.613 | 0.169 | 0.066 |
-| W7-X X2, 0.5 keV | MILCA | 1.310 | 0.730 | 0.119 | 0.026 |
+| W7-X X2, 0.5 keV | MILCA | 1.335 | 0.737 | 0.118 | 0.025 |
 | | raytrax | 1.308 | 0.730 | 0.118 | 0.026 |
-| W7-X O1, 0.5 keV | MILCA | 0.590 | 0.446 | 0.136 | 0.040 |
+| W7-X O1, 0.5 keV | MILCA | 0.593 | 0.447 | 0.136 | 0.039 |
 | | raytrax | 0.594 | 0.448 | 0.136 | 0.040 |
-| W7-X X2, 5 keV | MILCA | 51.7 | 1.000 | 0.261 | 0.054 |
+| W7-X X2, 5 keV | MILCA | 51.4 | 1.000 | 0.260 | 0.054 |
 | | raytrax | stops at 6.9 | 0.999 | 0.252 | 0.057 |
 | tokamak O1, 25 keV | MILCA | 130 | 1.000 | 0.778 | 0.004 |
 | | raytrax | stops at 6.9 | 0.999 | 0.777 | 0.005 |
@@ -41,6 +42,84 @@ $a = 2$ m, elongation 1.7, 5.3 T for O1 and 2.65 T for X2, 170 GHz from above.
 | | raytrax | 0.872 | 0.582 | 0.741 | 0.004 |
 
 Temperatures are central values. The TRAVIS reference was made with another equilibrium: $\rho$ differs by up to 0.01 and $B$ by up to 0.4 % along the ray.
+
+MILCA completes the truncated $\lambda$ of the W7-X file, raytrax takes it from the file. With $\lambda$ of the file MILCA gives $\tau$ = 1.971, 0.920, 1.310, 0.590 and 51.7.
+
+## Several passes
+
+`passes.py`. O2 on W7-X, 140 GHz, wall at 0.15 m with 2 % loss per reflection, beam of 30 mm. The measurement is Wolf et al. 2019, section 4, discharge 20171115.039,
+with three probes of the stray radiation. Profile shapes are assumed.
+
+| State | Profiles | $\tau$ of the central ray | Passes 1, 2, 3, mode kept | Sum, mode kept | Sum, smooth wall | Measured |
+|---|---|---|---|---|---|---|
+| $1.5\times10^{20}$ m⁻³, 2.2 keV | flat density | 0.980 | 0.624, 0.245, 0.079 | 0.948 | 0.813 | 0.70 to 0.80 |
+| | peaked density | 1.015 | 0.636, 0.229, 0.079 | 0.944 | 0.821 | |
+| | peaked density, broad temperature | 1.043 | 0.646, 0.226, 0.076 | 0.948 | 0.826 | |
+| $1.2\times10^{20}$ m⁻³, 2.9 keV | flat density | 1.383 | 0.748, 0.193, 0.041 | 0.982 | 0.897 | 0.90 |
+| | peaked density | 1.399 | 0.752, 0.185, 0.043 | 0.979 | 0.965 | |
+| | peaked density, broad temperature | 1.447 | 0.764, 0.178, 0.040 | 0.982 | 0.969 | |
+| $1.5\times10^{20}$ m⁻³, 2.9 keV | flat density | 1.256 | 0.714, 0.211, 0.050 | 0.975 | 0.874 | 0.90 |
+| | peaked density | 1.309 | 0.729, 0.195, 0.050 | 0.974 | 0.869 | |
+| | peaked density, broad temperature | 1.353 | 0.740, 0.189, 0.047 | 0.976 | 0.878 | |
+
+Every branch at $0.5\times10^{20}$ m⁻³ and 1.5 keV, smooth wall, started in raytrax from the same point and direction:
+
+| Pass | Mode | Power before | $\tau$ MILCA | $\tau$ raytrax |
+|---|---|---|---|---|
+| 1 | O | 1.0000 | 0.5275 | 0.5400 |
+| 2 | O | 0.2740 | 0.5662 | 0.5799 |
+| 3 | O | 0.0661 | 0.5720 | 0.5850 |
+| 2 | X | 0.3146 | 29.8 | stops at 6.9 |
+| 3 | X | 0.0890 | 28.7 | stops at 6.9 |
+
+## Conversion at the cut-off
+
+```sh
+micromamba create -n meep -c conda-forge pymeep
+micromamba run -n meep python -I meep_slab.py 0.02 100 200 400 > meep.csv
+python -I conversion.py ec_conversion meep.csv
+```
+
+Meep 1.37.0 (GPL-2.0 or later, run only): plane O mode on a linear density, field 0.85 of the resonance, collisions $0.02\,\omega$. The staircase of the
+medium gives first order in the cell size. The runs take half an hour.
+
+| k0 L | N_y | N_z | Meep, cells per wave length 100, 200, 400 | extrapolated | its change from the coarser pair | ec_conversion | difference |
+|---|---|---|---|---|---|---|---|
+| 5 | 0 | 0.677834 | 0.9792, 0.9739, 0.9706 | 0.9673 | 0.0014 | 0.9669 | -0.0003 |
+| 5 | 0.1 | 0.677834 | 0.8970, 0.8876, 0.8822 | 0.8769 | 0.0014 | 0.8763 | -0.0005 |
+| 5 | -0.1 | 0.677834 | 0.8905, 0.8887, 0.8873 | 0.8860 | 0.0008 | 0.8857 | -0.0002 |
+| 5 | 0 | 0.727834 | 0.8988, 0.8952, 0.8934 | 0.8915 | 0.0002 | 0.8915 | -0.0000 |
+| 10 | 0 | 0.627834 | 0.8566, 0.8663, 0.8707 | 0.8750 | 0.0011 | 0.8748 | -0.0002 |
+| 10 | 0.1 | 0.677834 | 0.8306, 0.8369, 0.8396 | 0.8423 | 0.0010 | 0.8420 | -0.0002 |
+
+Reflected fraction of a beam of 28 GHz with a waist of 4 wave lengths in the plane of incidence, 0.85 T, linear density (benchmark of
+[arXiv:2509.26357](https://arxiv.org/abs/2509.26357), figure 9). `ox_slab_points.py` reads the points from the figure, one pixel is 0.0015.
+
+| k0 L | ec_conversion, no collisions | with 1e9 /s | IPF-FDMC | EMIT-2D | FFW | ERMES | CUWA-2D | CUWA-3D |
+|---|---|---|---|---|---|---|---|---|
+| 2 | 0.219 | 0.219 | 0.198 | 0.152 |  | 0.210 | 0.345 | 0.356 |
+| 2.5 | 0.146 | 0.145 |  |  | 0.151 |  |  |  |
+| 3 | 0.101 | 0.100 | 0.078 | 0.106 |  | 0.128 | 0.212 | 0.171 |
+| 4 | 0.078 | 0.074 |  |  |  | 0.106 | 0.123 | 0.087 |
+| 5 | 0.070 | 0.067 |  | 0.066 |  | 0.092 | 0.118 |  |
+| 6 | 0.051 | 0.050 |  | 0.040 |  | 0.059 | 0.135 |  |
+| 7 | 0.045 | 0.043 | 0.042 |  |  | 0.048 | 0.151 | 0.127 |
+| 8 | 0.052 | 0.048 | 0.059 |  |  | 0.049 | 0.158 |  |
+| 9 | 0.057 | 0.053 | 0.067 |  |  | 0.055 | 0.164 |  |
+| 10 | 0.061 | 0.056 | 0.070 | 0.063 |  | 0.055 | 0.174 | 0.160 |
+| 15 | 0.086 | 0.076 |  | 0.088 |  | 0.076 | 0.185 |  |
+| 20 | 0.110 | 0.094 | 0.118 | 0.110 |  | 0.094 | 0.252 |  |
+| 25 | 0.132 | 0.109 | 0.140 | 0.134 | 0.119 | 0.108 | 0.286 |  |
+| rms difference | | | 0.013 | 0.024 | 0.009 | 0.015 | 0.108 | 0.090 |
+
+W7-AS at 70 GHz, from the text of the review of H. P. Laqua ([MPG.PuRe 2142830](https://pure.mpg.de/pubman/item/item_2142830)), plane wave:
+
+| k0 L | Fluctuation | converted, smooth | rough | measured |
+|---|---|---|---|---|
+| 10 | 0.25 | 0.998 | 0.928 | above 0.7 |
+| 60 | 0.02 | 1.000 | 0.905 | above 0.7 |
+| 30 | 0.2 | 1.000 | 0.521 | low or none |
+| 60 | 0.2 | 1.000 | 0.210 | low or none |
 
 ## Exact dispersion relation
 

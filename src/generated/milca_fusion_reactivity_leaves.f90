@@ -16,6 +16,29 @@ pure elemental subroutine bosch_hale_s(e, a1, a2, a3, a4, a5, b1, b2, b3, b4, s)
 end subroutine bosch_hale_s
 
 
+pure elemental subroutine bosch_hale_product(e, bg, a1, a2, a3, a4, a5, b1, b2, b3, b4, value, &
+        slope)
+    real(dp), intent(in) :: e, bg, a1, a2, a3, a4, a5, b1, b2, b3, b4
+    real(dp), intent(out) :: value, slope
+    real(dp) :: a5_e, e_a5_e_p_a4, a1_p_prod, inv_sqrt_e, inv_sqrt_e_bg, b4_e, e_b4_e_p_b3, &
+        inv_prod_p_one, prod
+
+    a5_e = a5*e
+    e_a5_e_p_a4 = e*(a5_e + a4)
+    a1_p_prod = a1 + e*(a2 + e*(e_a5_e_p_a4 + a3))
+    inv_sqrt_e = 1.0_dp/sqrt(e)
+    inv_sqrt_e_bg = inv_sqrt_e*bg
+    b4_e = b4*e
+    e_b4_e_p_b3 = e*(b4_e + b3)
+    inv_prod_p_one = 1.0_dp/(e*(b1 + e*(e_b4_e_p_b3 + b2)) + 1)
+    prod = inv_prod_p_one*exp(-inv_sqrt_e_bg)
+    value = a1_p_prod*prod
+    slope = prod*(a2 + a1_p_prod*(inv_sqrt_e_bg*inv_sqrt_e**2*0.5_dp - inv_prod_p_one*(b1 + e* &
+        (e_b4_e_p_b3 + b2*2 + e*(b4_e*3 + b3*2)))) + e*(e_a5_e_p_a4 + a3*2 + e*(a5_e*3 + a4*2)))
+
+end subroutine bosch_hale_product
+
+
 pure elemental subroutine bosch_hale_reactivity(t, c1, c2, c3, c4, c5, c6, c7, bg, mrc2, sigv)
     real(dp), intent(in) :: t, c1, c2, c3, c4, c5, c6, c7, bg, mrc2
     real(dp), intent(out) :: sigv
@@ -61,6 +84,271 @@ pure elemental subroutine dt_reactivity(t, sigv, slope)
         2.667482323483803e-6_dp)*0.5_dp/sqrt_c_prod_inv_t))
 
 end subroutine dt_reactivity
+
+
+pure elemental subroutine channel_rates(t, dt, ddn, ddp, dhe)
+    real(dp), intent(in) :: t
+    real(dp), intent(out) :: dt, ddn, ddp, dhe
+    real(dp) :: one_m_prod, inv_t, cbrt_c_one_m_prod_inv_t, inv_t_cube, c, one_m_prod_2, c_inv_t, &
+        ddn_power, c_inv_t_cube, c_2, one_m_prod_3, ddp_power, c_3, one_m_prod_4, dhe_power, c_4
+
+    one_m_prod = 1 - t*(t*(0.00460643_dp - t*0.00010675_dp) + 0.0151361_dp)/(t*(t*(t*1.366e-5_dp + &
+        0.0135_dp) + 0.0751886_dp) + 1)
+    inv_t = 1.0_dp/t
+    cbrt_c_one_m_prod_inv_t = (one_m_prod*inv_t*295.5425148225_dp)**0.3333333333333333_dp
+    inv_t_cube = inv_t**3
+    c = 1.17302e-15_dp
+    one_m_prod_2 = 1 - t*0.00585778_dp/(t*(0.00768222_dp - t*2.964e-6_dp) + 1)
+    c_inv_t = inv_t*246.44290225_dp
+    ddn_power = (one_m_prod_2*c_inv_t)**0.3333333333333333_dp
+    c_inv_t_cube = inv_t_cube*1.066309524063407e-6_dp
+    c_2 = 5.4336e-18_dp
+    one_m_prod_3 = 1 - t*0.00341267_dp/(t*(t*1.0506e-5_dp + 0.00199167_dp) + 1)
+    ddp_power = (one_m_prod_3*c_inv_t)**0.3333333333333333_dp
+    c_3 = 5.65718e-18_dp
+    one_m_prod_4 = 1 - t*(0.00641918_dp - t*1.9108e-5_dp)/(1 - t*(0.00202896_dp - t*0.000135776_dp))
+    dhe_power = (one_m_prod_4*inv_t*1181.66812516_dp)**0.3333333333333333_dp
+    c_4 = 5.51036e-16_dp
+    dt = c*t*exp(-cbrt_c_one_m_prod_inv_t*3)*sqrt(cbrt_c_one_m_prod_inv_t*inv_t_cube* &
+        8.89160774494601e-7_dp)/one_m_prod
+    ddn = c_2*t*exp(-ddn_power*3)*sqrt(ddn_power*c_inv_t_cube)/one_m_prod_2
+    ddp = c_3*t*exp(-ddp_power*3)*sqrt(ddp_power*c_inv_t_cube)/one_m_prod_3
+    dhe = c_4*t*exp(-dhe_power*3)*sqrt(dhe_power*inv_t_cube*8.892271904333382e-7_dp)/one_m_prod_4
+
+end subroutine channel_rates
+
+
+pure elemental subroutine channel_rates_jvp(t, dt, ddt, dddn, dddp, ddhe)
+    real(dp), intent(in) :: t, dt
+    real(dp), intent(out) :: ddt, dddn, dddp, ddhe
+    real(dp) :: t_c_m_c_t_p_c, t_c_t_p_c_p_c, t_recip, t_c_m_c_t_p_c_t_recip, one_m_prod, inv_t, &
+        one_m_prod_inv_t, c_one_m_prod_inv_t, cbrt_c_one_m_prod_inv_t, inv_t_cube, inv_one_m_prod, &
+        prod_p_one, four_prod_p_one_power, c, sqrt_prod, c_2, neg_c, t_inv_t_c_m_c_t_p_one, c_m_prod, &
+        c_m_prod_inv_t, c_c_m_prod_inv_t, cbrt_c_c_m_prod_inv_t, inv_c_m_prod, dddn_prod, &
+        power_c_c_dddn_prod_p_c, neg_c_2, c_inv_t_cube, sqrt_prod_2, c_3, t_inv_t_c_t_p_c_p_one, c_m_prod_2, &
+        c_m_prod_2_inv_t, c_c_m_prod_2_inv_t, cbrt_c_c_m_prod_2_inv_t, inv_c_m_prod_2, dddp_prod, &
+        power_c_c_dddp_prod_p_c, neg_c_3, sqrt_prod_3, c_4, c_t, c_m_c_t, c_t_2, c_m_c_t_2, &
+        t_inv_one_m_c_m_c_t_2_t, ddhe_prod, one_m_ddhe_prod, one_m_ddhe_prod_inv_t, c_one_m_ddhe_prod_inv_t, &
+        ddhe_power, inv_one_m_ddhe_prod, one_m_prod_2, four_one_m_prod_2_power, c_5, ddhe_sqrt_val, c_6, &
+        neg_c_4
+
+    t_c_m_c_t_p_c = t*(0.00460643_dp - t*0.00010675_dp) + 0.0151361_dp
+    t_c_t_p_c_p_c = t*(t*1.366e-5_dp + 0.0135_dp) + 0.0751886_dp
+    t_recip = t/(t_c_t_p_c_p_c*t + 1)
+    t_c_m_c_t_p_c_t_recip = t_c_m_c_t_p_c*t_recip
+    one_m_prod = 1 - t_c_m_c_t_p_c_t_recip
+    inv_t = 1.0_dp/t
+    one_m_prod_inv_t = one_m_prod*inv_t
+    c_one_m_prod_inv_t = one_m_prod_inv_t*295.5425148225_dp
+    cbrt_c_one_m_prod_inv_t = c_one_m_prod_inv_t**0.3333333333333333_dp
+    inv_t_cube = inv_t**3
+    inv_one_m_prod = 1.0_dp/one_m_prod
+    prod_p_one = inv_one_m_prod*t_recip*(t_c_m_c_t_p_c - t_c_m_c_t_p_c_t_recip*(t_c_t_p_c_p_c + t* &
+        (t*2.732e-5_dp + 0.0135_dp)) + t*(0.00460643_dp - t*0.0002135_dp)) + 1
+    four_prod_p_one_power = prod_p_one*c_one_m_prod_inv_t**(-0.6666666666666666_dp)*4
+    c = 5.8651e-16_dp
+    sqrt_prod = sqrt(inv_t_cube*cbrt_c_one_m_prod_inv_t*8.89160774494601e-7_dp)
+    c_2 = 8.666932018427223e-14_dp
+    neg_c = 1.17302e-15_dp
+    t_inv_t_c_m_c_t_p_one = t/(t*(0.00768222_dp - t*2.964e-6_dp) + 1)
+    c_m_prod = 50000000 - t_inv_t_c_m_c_t_p_one*292889
+    c_m_prod_inv_t = c_m_prod*inv_t
+    c_c_m_prod_inv_t = c_m_prod_inv_t*4.928858045e-6_dp
+    cbrt_c_c_m_prod_inv_t = c_c_m_prod_inv_t**0.3333333333333333_dp
+    inv_c_m_prod = 1.0_dp/c_m_prod
+    dddn_prod = t_inv_t_c_m_c_t_p_one*inv_c_m_prod*(1 - t_inv_t_c_m_c_t_p_one*(0.00768222_dp - t* &
+        5.928e-6_dp))
+    power_c_c_dddn_prod_p_c = c_c_m_prod_inv_t**(-0.6666666666666666_dp)*(dddn_prod* &
+        int(z'002386F26FC10000',kind=selected_int_kind(18))*0.00585778_dp + 200000000)
+    neg_c_2 = 8.759480460233408e-21_dp
+    c_inv_t_cube = inv_t_cube*1.066309524063407e-6_dp
+    sqrt_prod_2 = sqrt(cbrt_c_c_m_prod_inv_t*c_inv_t_cube)
+    c_3 = 6.695360768328e-24_dp
+    t_inv_t_c_t_p_c_p_one = t/(t*(t*1.0506e-5_dp + 0.00199167_dp) + 1)
+    c_m_prod_2 = 100000000 - t_inv_t_c_t_p_c_p_one*341267
+    c_m_prod_2_inv_t = c_m_prod_2*inv_t
+    c_c_m_prod_2_inv_t = c_m_prod_2_inv_t*2.4644290225e-6_dp
+    cbrt_c_c_m_prod_2_inv_t = c_c_m_prod_2_inv_t**0.3333333333333333_dp
+    inv_c_m_prod_2 = 1.0_dp/c_m_prod_2
+    dddp_prod = t_inv_t_c_t_p_c_p_one*inv_c_m_prod_2*(1 - t_inv_t_c_t_p_c_p_one*(t*2.1012e-5_dp + &
+        0.00199167_dp))
+    power_c_c_dddp_prod_p_c = c_c_m_prod_2_inv_t**(-0.6666666666666666_dp)*(dddp_prod* &
+        int(z'008E1BC9BF040000',kind=selected_int_kind(18))*0.00341267_dp + 400000000)
+    neg_c_3 = 2.189870115058352e-21_dp
+    sqrt_prod_3 = sqrt(c_inv_t_cube*cbrt_c_c_m_prod_2_inv_t)
+    c_4 = 3.4854296443766374e-24_dp
+    c_t = t*1.9108e-5_dp
+    c_m_c_t = 0.00641918_dp - c_t
+    c_t_2 = t*0.000135776_dp
+    c_m_c_t_2 = 0.00202896_dp - c_t_2
+    t_inv_one_m_c_m_c_t_2_t = t/(1 - c_m_c_t_2*t)
+    ddhe_prod = c_m_c_t*t_inv_one_m_c_m_c_t_2_t
+    one_m_ddhe_prod = 1 - ddhe_prod
+    one_m_ddhe_prod_inv_t = one_m_ddhe_prod*inv_t
+    c_one_m_ddhe_prod_inv_t = one_m_ddhe_prod_inv_t*1181.66812516_dp
+    ddhe_power = c_one_m_ddhe_prod_inv_t**0.3333333333333333_dp
+    inv_one_m_ddhe_prod = 1.0_dp/one_m_ddhe_prod
+    one_m_prod_2 = 1 - t_inv_one_m_c_m_c_t_2_t*inv_one_m_ddhe_prod*(c_t - c_m_c_t + ddhe_prod* &
+        (c_t_2 - c_m_c_t_2))
+    four_one_m_prod_2_power = one_m_prod_2*c_one_m_ddhe_prod_inv_t**(-0.6666666666666666_dp)*4
+    c_5 = 2.75518e-16_dp
+    ddhe_sqrt_val = sqrt(inv_t_cube*ddhe_power*8.892271904333382e-7_dp)
+    c_6 = 1.6278541925391643e-13_dp
+    neg_c_4 = 5.51036e-16_dp
+    ddt = -dt*exp(-cbrt_c_one_m_prod_inv_t*3)*(inv_t_cube*inv_one_m_prod*c*(four_prod_p_one_power* &
+        one_m_prod_inv_t*2.1898734281304684e-5_dp + cbrt_c_one_m_prod_inv_t*2.667482323483803e-6_dp)/ &
+        sqrt_prod - sqrt_prod*(inv_one_m_prod*prod_p_one*neg_c + four_prod_p_one_power*c_2*inv_t))
+    dddn = -dt*exp(-cbrt_c_c_m_prod_inv_t*3)*(inv_t_cube*inv_c_m_prod*(c_m_prod_inv_t* &
+        power_c_c_dddn_prod_p_c*neg_c_2 + cbrt_c_c_m_prod_inv_t*3.198928572190221e-6_dp)*1.3584e-10_dp/ &
+        sqrt_prod_2 - sqrt_prod_2*(inv_c_m_prod*(dddn_prod*7.957208352e-5_dp + 2.7168e-10_dp) + &
+        power_c_c_dddn_prod_p_c*c_3*inv_t))
+    dddp = -dt*exp(-cbrt_c_c_m_prod_2_inv_t*3)*(inv_t_cube*inv_c_m_prod_2*(c_m_prod_2_inv_t* &
+        power_c_c_dddp_prod_p_c*neg_c_3 + cbrt_c_c_m_prod_2_inv_t*3.198928572190221e-6_dp)*2.82859e-10_dp/ &
+        sqrt_prod_3 - sqrt_prod_3*(inv_c_m_prod_2*(dddp_prod*0.000193060884706_dp + 5.65718e-10_dp) + &
+        power_c_c_dddp_prod_p_c*c_4*inv_t))
+    ddhe = -dt*exp(-ddhe_power*3)*(inv_t_cube*inv_one_m_ddhe_prod*c_5*(one_m_ddhe_prod_inv_t* &
+        four_one_m_prod_2_power*8.756428558005475e-5_dp + ddhe_power*2.6676815713000145e-6_dp)/ &
+        ddhe_sqrt_val - ddhe_sqrt_val*(inv_one_m_ddhe_prod*one_m_prod_2*neg_c_4 + four_one_m_prod_2_power* &
+        c_6*inv_t))
+
+end subroutine channel_rates_jvp
+
+
+pure elemental subroutine channel_rates_vjp(t, bdt, bddn, bddp, bdhe, gt)
+    real(dp), intent(in) :: t, bdt, bddn, bddp, bdhe
+    real(dp), intent(out) :: gt
+    real(dp) :: inv_t, inv_t_sq, c_m_c_t, c_m_c_t_t_p_c, c_t_p_c, c_t_p_c_t_p_c, gt_recip, &
+        one_m_prod, c_inv_t_one_m_prod, cbrt_c_inv_t_one_m_prod, inv_t_cube, sqrt_prod, neg_c, &
+        neg_c_sqrt_prod, c, c_inv_sqrt_prod, neg_c_sqrt_prod_t_m_prod, neg_c_power, inv_one_m_prod, c_2, &
+        c_2_sqrt_prod, t_sq, t_cube, neg_c_power_one_m_prod, gt_total, c_2_sqrt_prod_t_sq, gt_prod, &
+        gt_total_2, bdt_exp_neg_prod, c_m_c_t_2, c_m_c_t_3, inv_one_m_c_m_c_t_3_t, one_m_prod_2, &
+        c_inv_t_one_m_prod_2, gt_power, inv_one_m_prod_2, gt_prod_2, c_3, gt_sqrt_val, &
+        gt_c_3_inv_gt_sqrt_val, c_m_c_t_4, inv_c_m_c_t_4_t_p_one, c_m_prod, c_inv_t_c_m_prod, &
+        cbrt_c_inv_t_c_m_prod, inv_c_m_prod, c_inv_t_cube, sqrt_prod_2, inv_sqrt_prod_2, bddn_exp_neg_prod, &
+        c_t_p_c_2, inv_c_t_p_c_2_t_p_one, c_m_prod_2, c_inv_t_c_m_prod_2, cbrt_c_inv_t_c_m_prod_2, &
+        inv_c_m_prod_2, sqrt_prod_3, inv_sqrt_prod_3, bddp_exp_neg_prod, gt_power_2, neg_c_2, &
+        gt_neg_c_2_gt_sqrt_val, neg_c_total, c_4, gt_c_4_gt_sqrt_val, one_m_prod_2_gt_power_2, gt_neg_prod, &
+        gt_total_3, gt_power_3, sqrt_prod_2_t, c_inv_sqrt_prod_2, prod_m_c_sqrt_prod_2_t, c_5, &
+        c_5_sqrt_prod_2_t, neg_c_3, gt_neg_prod_2, gt_prod_3, t_sq_sqrt_prod_2, gt_power_4, sqrt_prod_3_t, &
+        c_6, c_6_inv_sqrt_prod_3, prod_m_c_sqrt_prod_3_t, c_7, c_7_sqrt_prod_3_t, neg_c_4, gt_neg_prod_3, &
+        gt_prod_4, t_sq_sqrt_prod_3
+
+    inv_t = 1.0_dp/t
+    inv_t_sq = inv_t**2
+    c_m_c_t = 0.00460643_dp - t*0.00010675_dp
+    c_m_c_t_t_p_c = c_m_c_t*t + 0.0151361_dp
+    c_t_p_c = t*1.366e-5_dp + 0.0135_dp
+    c_t_p_c_t_p_c = c_t_p_c*t + 0.0751886_dp
+    gt_recip = 1.0_dp/(c_t_p_c_t_p_c*t + 1)
+    one_m_prod = 1 - c_m_c_t_t_p_c*gt_recip*t
+    c_inv_t_one_m_prod = inv_t*one_m_prod*295.5425148225_dp
+    cbrt_c_inv_t_one_m_prod = c_inv_t_one_m_prod**0.3333333333333333_dp
+    inv_t_cube = inv_t*inv_t_sq
+    sqrt_prod = sqrt(cbrt_c_inv_t_one_m_prod*inv_t_cube*8.89160774494601e-7_dp)
+    neg_c = 3.51906e-15_dp
+    neg_c_sqrt_prod = sqrt_prod*neg_c
+    c = 5.215016858488284e-22_dp
+    c_inv_sqrt_prod = c/sqrt_prod
+    neg_c_sqrt_prod_t_m_prod = neg_c_sqrt_prod*t - c_inv_sqrt_prod*inv_t_sq
+    neg_c_power = -c_inv_t_one_m_prod**(-0.6666666666666666_dp)*98.5141716075_dp
+    inv_one_m_prod = 1.0_dp/one_m_prod
+    c_2 = 1.17302e-15_dp
+    c_2_sqrt_prod = sqrt_prod*c_2
+    t_sq = t**2
+    t_cube = t_sq*t
+    neg_c_power_one_m_prod = neg_c_power*one_m_prod
+    gt_total = c_2_sqrt_prod*t_cube - neg_c_power_one_m_prod*(neg_c_sqrt_prod*t_sq - inv_t* &
+        c_inv_sqrt_prod)
+    c_2_sqrt_prod_t_sq = c_2_sqrt_prod*t_sq
+    gt_prod = neg_c_sqrt_prod_t_m_prod*neg_c_power_one_m_prod
+    gt_total_2 = c_2_sqrt_prod_t_sq - gt_prod
+    bdt_exp_neg_prod = bdt*exp(-cbrt_c_inv_t_one_m_prod*3)
+    c_m_c_t_2 = 0.00641918_dp - t*1.9108e-5_dp
+    c_m_c_t_3 = 0.00202896_dp - t*0.000135776_dp
+    inv_one_m_c_m_c_t_3_t = 1.0_dp/(1 - c_m_c_t_3*t)
+    one_m_prod_2 = 1 - c_m_c_t_2*inv_one_m_c_m_c_t_3_t*t
+    c_inv_t_one_m_prod_2 = inv_t*one_m_prod_2*1181.66812516_dp
+    gt_power = c_inv_t_one_m_prod_2**0.3333333333333333_dp
+    inv_one_m_prod_2 = 1.0_dp/one_m_prod_2
+    gt_prod_2 = bdhe*exp(-gt_power*3)
+    c_3 = 2.4499809705381246e-22_dp
+    gt_sqrt_val = sqrt(inv_t_cube*gt_power*8.892271904333382e-7_dp)
+    gt_c_3_inv_gt_sqrt_val = c_3/gt_sqrt_val
+    c_m_c_t_4 = 0.00768222_dp - t*2.964e-6_dp
+    inv_c_m_c_t_4_t_p_one = 1.0_dp/(c_m_c_t_4*t + 1)
+    c_m_prod = 50000000 - inv_c_m_c_t_4_t_p_one*t*292889
+    c_inv_t_c_m_prod = inv_t*c_m_prod*4.928858045e-6_dp
+    cbrt_c_inv_t_c_m_prod = c_inv_t_c_m_prod**0.3333333333333333_dp
+    inv_c_m_prod = 1.0_dp/c_m_prod
+    c_inv_t_cube = inv_t_cube*1.066309524063407e-6_dp
+    sqrt_prod_2 = sqrt(cbrt_c_inv_t_c_m_prod*c_inv_t_cube)
+    inv_sqrt_prod_2 = 1.0_dp/sqrt_prod_2
+    bddn_exp_neg_prod = bddn*exp(-cbrt_c_inv_t_c_m_prod*3)
+    c_t_p_c_2 = t*1.0506e-5_dp + 0.00199167_dp
+    inv_c_t_p_c_2_t_p_one = 1.0_dp/(c_t_p_c_2*t + 1)
+    c_m_prod_2 = 100000000 - inv_c_t_p_c_2_t_p_one*t*341267
+    c_inv_t_c_m_prod_2 = inv_t*c_m_prod_2*2.4644290225e-6_dp
+    cbrt_c_inv_t_c_m_prod_2 = c_inv_t_c_m_prod_2**0.3333333333333333_dp
+    inv_c_m_prod_2 = 1.0_dp/c_m_prod_2
+    sqrt_prod_3 = sqrt(c_inv_t_cube*cbrt_c_inv_t_c_m_prod_2)
+    inv_sqrt_prod_3 = 1.0_dp/sqrt_prod_3
+    bddp_exp_neg_prod = bddp*exp(-cbrt_c_inv_t_c_m_prod_2*3)
+    gt_power_2 = c_inv_t_one_m_prod_2**(-0.6666666666666666_dp)
+    neg_c_2 = 1.653108e-15_dp
+    gt_neg_c_2_gt_sqrt_val = gt_sqrt_val*neg_c_2
+    neg_c_total = -(gt_neg_c_2_gt_sqrt_val*t - inv_t_sq*gt_c_3_inv_gt_sqrt_val)*393.8893750533333_dp
+    c_4 = 5.51036e-16_dp
+    gt_c_4_gt_sqrt_val = gt_sqrt_val*c_4
+    one_m_prod_2_gt_power_2 = one_m_prod_2*gt_power_2
+    gt_neg_prod = neg_c_total*one_m_prod_2_gt_power_2
+    gt_total_3 = t_sq*gt_c_4_gt_sqrt_val - gt_neg_prod
+    gt_power_3 = c_inv_t_c_m_prod**(-0.6666666666666666_dp)
+    sqrt_prod_2_t = sqrt_prod_2*t
+    c_inv_sqrt_prod_2 = inv_sqrt_prod_2*1.448474857487732e-16_dp
+    prod_m_c_sqrt_prod_2_t = inv_t_sq*c_inv_sqrt_prod_2 - sqrt_prod_2_t*8.1504e-10_dp
+    c_5 = 5.4336e-18_dp
+    c_5_sqrt_prod_2_t = sqrt_prod_2_t*c_5
+    neg_c_3 = 3.2859053633333335e-14_dp
+    gt_neg_prod_2 = c_m_prod*gt_power_3*neg_c_3
+    gt_prod_3 = prod_m_c_sqrt_prod_2_t*gt_neg_prod_2
+    t_sq_sqrt_prod_2 = t_sq*sqrt_prod_2
+    gt_power_4 = c_inv_t_c_m_prod_2**(-0.6666666666666666_dp)
+    sqrt_prod_3_t = sqrt_prod_3*t
+    c_6 = 3.0161524566705124e-16_dp
+    c_6_inv_sqrt_prod_3 = inv_sqrt_prod_3*c_6
+    prod_m_c_sqrt_prod_3_t = inv_t_sq*c_6_inv_sqrt_prod_3 - sqrt_prod_3_t*1.697154e-9_dp
+    c_7 = 5.65718e-18_dp
+    c_7_sqrt_prod_3_t = sqrt_prod_3_t*c_7
+    neg_c_4 = 8.214763408333334e-15_dp
+    gt_neg_prod_3 = c_m_prod_2*gt_power_4*neg_c_4
+    gt_prod_4 = prod_m_c_sqrt_prod_3_t*gt_neg_prod_3
+    t_sq_sqrt_prod_3 = t_sq*sqrt_prod_3
+    gt = bddn_exp_neg_prod*(inv_c_m_prod*(inv_c_m_c_t_4_t_p_one*inv_c_m_prod*(inv_c_m_c_t_4_t_p_one* &
+        (c_m_c_t_4*(gt_prod_3 - c_5*t_sq_sqrt_prod_2)*int(z'00000D51AD3D7C80',kind=selected_int_kind(18)) + &
+        (t_sq*c_5_sqrt_prod_2_t - gt_neg_prod_2*(inv_t*c_inv_sqrt_prod_2 - t_sq_sqrt_prod_2*8.1504e-10_dp))* &
+        43406149.8_dp) + (c_5_sqrt_prod_2_t - inv_t*gt_prod_3)*int(z'00000D51AD3D7C80', &
+        kind=selected_int_kind(18))) + sqrt_prod_2*2.7168e-10_dp) - inv_t_sq*gt_power_3* &
+        prod_m_c_sqrt_prod_2_t*1.6429526816666666e-6_dp) - inv_t_cube*(cbrt_c_inv_t_one_m_prod* &
+        c_inv_sqrt_prod*inv_one_m_prod*bdt_exp_neg_prod + gt_power*inv_one_m_prod_2*gt_prod_2* &
+        gt_c_3_inv_gt_sqrt_val + (cbrt_c_inv_t_c_m_prod*inv_c_m_prod*inv_sqrt_prod_2*bddn_exp_neg_prod* &
+        1.3584e-10_dp + cbrt_c_inv_t_c_m_prod_2*inv_c_m_prod_2*inv_sqrt_prod_3*bddp_exp_neg_prod* &
+        2.82859e-10_dp)*1.066309524063407e-6_dp)*3 - bdt_exp_neg_prod*(neg_c_sqrt_prod_t_m_prod*neg_c_power* &
+        inv_t_sq - inv_one_m_prod*(c_2_sqrt_prod - inv_one_m_prod*gt_recip*(gt_total*0.00010675_dp - &
+        gt_total_2*c_m_c_t + c_m_c_t_t_p_c*(inv_t*gt_prod - c_2_sqrt_prod*t + gt_recip*(gt_total*c_t_p_c + &
+        gt_total_2*c_t_p_c_t_p_c + (t_sq*c_2_sqrt_prod_t_sq + neg_c_power_one_m_prod*(c_inv_sqrt_prod - &
+        neg_c_sqrt_prod*t_cube))*1.366e-5_dp))))) - gt_prod_2*(inv_t_sq*gt_power_2*neg_c_total - &
+        inv_one_m_prod_2*(gt_c_4_gt_sqrt_val - inv_one_m_c_m_c_t_3_t*inv_one_m_prod_2*(c_m_c_t_2*(inv_t* &
+        gt_neg_prod + inv_one_m_c_m_c_t_3_t*((t_cube*gt_c_4_gt_sqrt_val + one_m_prod_2_gt_power_2*(t_sq* &
+        gt_neg_c_2_gt_sqrt_val - inv_t*gt_c_3_inv_gt_sqrt_val)*393.8893750533333_dp)*0.000135776_dp - &
+        c_m_c_t_3*gt_total_3) - gt_c_4_gt_sqrt_val*t) + gt_total_3*1.9108e-5_dp))) + bddp_exp_neg_prod* &
+        (inv_c_m_prod_2*(inv_c_t_p_c_2_t_p_one*inv_c_m_prod_2*((c_7_sqrt_prod_3_t - inv_t*gt_prod_4)* &
+        int(z'00001F09BDD4B300',kind=selected_int_kind(18)) - inv_c_t_p_c_2_t_p_one*((t_sq* &
+        c_7_sqrt_prod_3_t - gt_neg_prod_3*(inv_t*c_6_inv_sqrt_prod_3 - t_sq_sqrt_prod_3*1.697154e-9_dp))* &
+        358535110.2_dp - c_t_p_c_2*(gt_prod_4 - c_7*t_sq_sqrt_prod_3)*int(z'00001F09BDD4B300', &
+        kind=selected_int_kind(18)))) + sqrt_prod_3*5.65718e-10_dp) - inv_t_sq*gt_power_4* &
+        prod_m_c_sqrt_prod_3_t*8.214763408333333e-7_dp)
+
+end subroutine channel_rates_vjp
 
 
 pure elemental subroutine pb11_s_low(e, s)

@@ -30,22 +30,22 @@ module milca_power_ledger
         LOSS_INPUT = 37, LOSS_ABSORBED = 38, LOSS_DIAMAGNETIC = 39
     ! Energy confinement time in its conventions [s], calculated
     integer, parameter, public :: TAU_THERMAL = 40, TAU_REDUCED = 41, TAU_INPUT = 42, &
-        TAU_ABSORBED = 43, TAU_DIAMAGNETIC = 44
+        TAU_ABSORBED = 43, TAU_DIAMAGNETIC = 44, TAU_CONFINED = 45
     ! Gain with each denominator, calculated
-    integer, parameter, public :: GAIN_AUXILIARY = 45, GAIN_INPUT = 46, GAIN_ABSORBED = 47, &
-        GAIN_STEADY = 48, GAIN_THERMAL = 49
-    integer, parameter, public :: NEUTRON_RATE = 50
+    integer, parameter, public :: GAIN_AUXILIARY = 46, GAIN_INPUT = 47, GAIN_ABSORBED = 48, &
+        GAIN_STEADY = 49, GAIN_THERMAL = 50
+    integer, parameter, public :: NEUTRON_RATE = 51
     ! Electron density [m^-3]
-    integer, parameter, public :: DENSITY_LINE = 51, DENSITY_CHORD = 52, DENSITY_VOLUME = 53, &
-        DENSITY_CENTRE = 54
+    integer, parameter, public :: DENSITY_LINE = 52, DENSITY_CHORD = 53, DENSITY_VOLUME = 54, &
+        DENSITY_CENTRE = 55
     ! Shape of the plasma
-    integer, parameter, public :: MINOR_VOLUME = 55, MINOR_FLUX = 56, MINOR_WIDTH = 57, &
-        ELONGATION_VOLUME = 58, ELONGATION_HEIGHT = 59, IOTA_VACUUM = 60, IOTA_PLASMA = 61
+    integer, parameter, public :: MINOR_VOLUME = 56, MINOR_FLUX = 57, MINOR_WIDTH = 58, &
+        ELONGATION_VOLUME = 59, ELONGATION_HEIGHT = 60, IOTA_VACUUM = 61, IOTA_PLASMA = 62
     ! Measured or calculated confinement time over that of a law
-    integer, parameter, public :: FACTOR_IPB98 = 62, FACTOR_ISS95 = 63, FACTOR_ISS04 = 64, &
-        FACTOR_CONFIGURATION = 65
+    integer, parameter, public :: FACTOR_IPB98 = 63, FACTOR_IPB98_REDUCED = 64, &
+        FACTOR_ISS95 = 65, FACTOR_ISS04 = 66, FACTOR_CONFIGURATION = 67
     ! Sums whose parts are not known, see ORIGIN_CONTAINED
-    integer, parameter, public :: W_TOTAL = 66, DW_TOTAL = 67, P_FAST_HEAT = 68
+    integer, parameter, public :: W_TOTAL = 68, DW_TOTAL = 69, P_FAST_HEAT = 70
 
     !> Reactions D(t,n)4He, D(d,n)3He, D(d,p)T, 3He(d,p)4He and the origin of the reacting pair
     integer, parameter, public :: CHANNEL_DT = 1, CHANNEL_DDN = 2, CHANNEL_DDP = 3, &
@@ -58,7 +58,7 @@ module milca_power_ledger
     integer, parameter, public :: FLOW_FUELLED = 1, FLOW_INJECTED = 2, FLOW_BORN = 3, &
         FLOW_BURNT = 4, FLOW_LOST = 5, &
         FLOW_RATE = 6, flows = 6
-    integer, parameter :: single = 68, first_particle = single + channels*pairs
+    integer, parameter :: single = 70, first_particle = single + channels*pairs
     integer, parameter, public :: entries = first_particle + ions*flows
 
     !> Where a value comes from. A remainder closes a balance by construction, so that this
@@ -72,7 +72,8 @@ module milca_power_ledger
 
     integer, parameter, public :: BALANCE_EXTERNAL = 1, BALANCE_FAST = 2, BALANCE_THERMAL = 3, &
         BALANCE_FUSION = 4, BALANCE_CHARGED = 5, BALANCE_NEUTRON = 6, balances = 6 + 3*ions
-    !> Open: a value is missing. Trivial: one of the values is the remainder of this balance
+    !> Open: a value is missing. Trivial: one of the values is the remainder of this balance, the
+    !> first complete one that holds it
     integer, parameter, public :: VERDICT_CLOSED = 0, VERDICT_VIOLATED = 1, VERDICT_OPEN = 2, &
         VERDICT_TRIVIAL = 3
 
@@ -81,9 +82,9 @@ module milca_power_ledger
     !! the masses give 14.03, so that alpha particles get 3.52 instead of 3.56 MeV
     real(dp), parameter, public :: reaction_energy(channels) = [17.59_dp, 3.269_dp, 4.033_dp, &
         18.353_dp]
-    real(dp), parameter, public :: neutron_energy(channels) = [14.07_dp, 2.450_dp, 0.0_dp, 0.0_dp]
+    real(dp), parameter, public :: neutron_energy(channels) = [14.07_dp, 2.449_dp, 0.0_dp, 0.0_dp]
     !> Entries that LOSS_REDUCED defines, and with it the share of the line radiation
-    integer, parameter :: shared(*) = [LOSS_REDUCED, TAU_REDUCED]
+    integer, parameter :: shared(*) = [LOSS_REDUCED, TAU_REDUCED, FACTOR_IPB98_REDUCED]
     !> Nuclei per reaction used up and made, (ion, reaction)
     integer, parameter :: used(ions, channels) = reshape([0, 1, 1, 0, 0, 0, 2, 0, 0, 0, &
         0, 2, 0, 0, 0, 0, 1, 0, 1, 0], [ions, channels])
@@ -103,6 +104,7 @@ module milca_power_ledger
         !! Value that keeps its definition. Quotient and difference of unlike ones stop.
         real(dp) :: value = 0
         integer :: entry = 0
+        real(dp) :: boundary = 1
         real(dp) :: line_share = 0 !! Of the ledger if the definition of the entry holds it
     end type quantity_t
 
@@ -112,8 +114,13 @@ module milca_power_ledger
         integer :: origin(entries) = ORIGIN_UNKNOWN
         real(dp) :: line_share = 1.0_dp/3
             !! Share of the line radiation that LOSS_REDUCED leaves out
+        real(dp) :: boundary = 1
+            !! Root of the normalised toroidal flux of the surface around the account. Below 1 the
+            !! energies and powers are those inside of it
     contains
         procedure :: set => ledger_set
+        procedure :: no_beam => ledger_no_beam
+        procedure :: set_thermal => ledger_set_thermal
         procedure :: get => ledger_get
         procedure :: derive => ledger_derive
         procedure :: change => ledger_change
@@ -222,7 +229,7 @@ contains
             e = entry_t('p_atoms', 'MW', '', 'thermal plasma to atoms, ionisation included')
         case (P_TRANSPORT)
             e = entry_t('p_transport', 'MW', 'loss power', &
-                'conducted and convected through the separatrix')
+                'conducted and convected through the boundary')
         case (DW_THERMAL)
             e = entry_t('dw_thermal', 'MW', '', 'd(w_thermal)/dt')
         case (DW_DIAMAGNETIC)
@@ -266,6 +273,8 @@ contains
         case (TAU_DIAMAGNETIC)
             e = entry_t('tau_diamagnetic', 's', 'confinement', &
                 'w_diamagnetic/loss_diamagnetic. JET')
+        case (TAU_CONFINED)
+            e = entry_t('tau_confined', 's', 'confinement', 'w_diamagnetic/loss_confined. W7-X')
         case (GAIN_AUXILIARY)
             e = entry_t('gain_auxiliary', '1', 'gain', &
                 'p_fusion over launched power without ohmic. ITER, Q_sci')
@@ -313,11 +322,15 @@ contains
         case (FACTOR_IPB98)
             e = entry_t('factor_ipb98', '1', 'factor', 'tau_thermal over IPB98(y,2) at ' &
                 //'loss_thermal, density_chord, elongation_volume')
+        case (FACTOR_IPB98_REDUCED)
+            e = entry_t('factor_ipb98_reduced', '1', 'factor', 'tau_reduced over IPB98(y,2) ' &
+                //'at loss_reduced. ITER design')
         case (FACTOR_ISS95)
-            e = entry_t('factor_iss95', '1', 'factor', 'tau_absorbed of a discharge over ISS95')
+            e = entry_t('factor_iss95', '1', 'factor', 'tau_confined of a state over ISS95 at ' &
+                //'loss_confined')
         case (FACTOR_ISS04)
-            e = entry_t('factor_iss04', '1', 'factor', &
-                'tau_absorbed of a discharge over ISS04 without a configuration factor')
+            e = entry_t('factor_iss04', '1', 'factor', 'tau_confined of a state over ISS04 at ' &
+                //'loss_confined. f_ren of W7-X')
         case (FACTOR_CONFIGURATION)
             e = entry_t('factor_configuration', '1', 'factor', &
                 'f_ren: mean of a configuration over ISS95, 1 for W7-AS with limiter')
@@ -341,6 +354,37 @@ contains
         end do
         at = 0
     end function entry_find
+
+    pure subroutine ledger_no_beam(self)
+        !! Steady plasma with heat to the thermal electrons and ions only, in which D and T react
+        class(power_ledger_t), intent(inout) :: self
+        integer :: at(21), channel, k
+        at(:11) = [P_BEAM, P_ELECTRON_CYCLOTRON, P_ION_CYCLOTRON, P_SHINE, P_MISSED, P_UNABSORBED, &
+            P_FAST_BORN, P_ATOMS, W_FAST, reaction(CHANNEL_DT, PAIR_BEAM_TARGET), &
+            reaction(CHANNEL_DT, PAIR_BEAM_BEAM)]
+        at(12:20) = [((reaction(channel, k), k=1, pairs), channel=CHANNEL_DDN, CHANNEL_DHE3)]
+        at(21) = particle(ION_HE4, FLOW_INJECTED)
+        self%value(at) = 0; self%origin(at) = ORIGIN_NEGLECTED
+        at(:3) = [DW_THERMAL, DW_FAST, DW_DIAMAGNETIC]
+        self%value(at(:3)) = 0; self%origin(at(:3)) = ORIGIN_GIVEN
+    end subroutine ledger_no_beam
+
+    pure subroutine ledger_set_thermal(self, rate, all_channels)
+        !! Thermal reactions [1/s] with the nuclei that they use and make. Without all_channels only
+        !! D and T are known to react and the other channels keep their origin
+        class(power_ledger_t), intent(inout) :: self
+        real(dp), intent(in) :: rate(channels)
+        logical, intent(in) :: all_channels
+        integer :: k, ion
+        do k = 1, merge(channels, 1, all_channels)
+            call self%set(reaction(k, PAIR_THERMAL), rate(k))
+        end do
+        do ion = 1, ions
+            if (.not. all_channels .and. all(used(ion, :1) + made(ion, :1) == 0)) cycle
+            call self%set(particle(ion, FLOW_BURNT), dot_product(rate, real(used(ion, :), dp)))
+            call self%set(particle(ion, FLOW_BORN), dot_product(rate, real(made(ion, :), dp)))
+        end do
+    end subroutine ledger_set_thermal
 
     pure integer function container_of(at) result(sum_)
         !! Entry that holds the sum if this part of it is not known, 0 if there is none
@@ -479,6 +523,8 @@ contains
             above(W_DIAMAGNETIC) = 1; below = loss(LOSS_ABSORBED)
         case (TAU_DIAMAGNETIC)
             above(W_DIAMAGNETIC) = 1; below = loss(LOSS_DIAMAGNETIC)
+        case (TAU_CONFINED)
+            above(W_DIAMAGNETIC) = 1; below = loss(LOSS_CONFINED)
         case (GAIN_AUXILIARY)
             above(P_FUSION) = 1; below = launched
         case (GAIN_INPUT)
@@ -535,7 +581,7 @@ contains
             write (error_unit, '(a)') 'power ledger: '//trim(e%name)//' is unknown'
             error stop 1
         end if
-        q = quantity_t(self%value(at), at)
+        q = quantity_t(self%value(at), at, self%boundary)
         if (any(at == shared)) q%line_share = self%line_share
     end function ledger_get
 
@@ -594,6 +640,8 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: tolerance !! 1e-12 if absent
         real(dp) :: term(entries), row(entries), limit
+        logical :: free(entries)
+        integer :: earlier
         limit = 1.0e-12_dp
         if (present(tolerance)) limit = tolerance
         row = balance_row(k); term = row*self%value
@@ -601,8 +649,17 @@ contains
         if (any(abs(term) > 0)) relative = defect/(sum(abs(term))/2)
         status = VERDICT_CLOSED
         if (.not. abs(relative) <= limit) status = VERDICT_VIOLATED
-        if (status == VERDICT_CLOSED .and. any(abs(row) > 0 .and. &
-            self%origin == ORIGIN_REMAINDER)) status = VERDICT_TRIVIAL
+        if (status == VERDICT_CLOSED) then
+            ! A remainder takes the freedom of one balance, so the next ones with it are tests
+            free = abs(row) > 0 .and. self%origin == ORIGIN_REMAINDER
+            do earlier = 1, k - 1
+                if (.not. any(free)) exit
+                row = balance_row(earlier)
+                if (.not. any(lacking(self, row))) free = free .and. .not. abs(row) > 0
+            end do
+            if (any(free)) status = VERDICT_TRIVIAL
+            row = balance_row(k)
+        end if
         if (any(lacking(self, row))) status = VERDICT_OPEN
     end subroutine ledger_balance
 
@@ -631,7 +688,8 @@ contains
         logical :: lacks(entries)
         integer :: at, k, status
         write (unit, '(a)') '# ledger '//trim(self%title)
-        write (unit, '(a, es24.16e3)') 'line_share              ', self%line_share
+        write (unit, '(a, es24.16e3)') 'line_share              ', self%line_share, &
+            'boundary                ', self%boundary
         do at = 1, entries
             if (self%origin(at) == ORIGIN_UNKNOWN) cycle
             e = entry_of(at)
@@ -682,6 +740,9 @@ contains
             if (index(line, 'line_share ') == 1) then
                 read (line(11:), *, iostat=io) self%line_share
                 if (io /= 0) message = trim(line)
+            else if (index(line, 'boundary ') == 1) then
+                read (line(9:), *, iostat=io) self%boundary
+                if (io /= 0) message = trim(line)
             else
                 unit_name = ''; origin = ''
                 read (line, *, iostat=io) name, value, unit_name, origin
@@ -722,6 +783,11 @@ contains
     subroutine require_same(a, b)
         type(quantity_t), intent(in) :: a, b
         type(entry_t) :: e, f
+        if (abs(a%boundary - b%boundary) > 1.0e-6_dp) then
+            write (error_unit, '(a, 2f8.4)') 'power ledger: unlike boundaries', a%boundary, &
+                b%boundary
+            error stop 1
+        end if
         if (abs(a%line_share - b%line_share) > 1.0e-3_dp .and. a%entry == b%entry) then
             write (error_unit, '(a, 2f8.4)') 'power ledger: unlike shares of the line radiation', &
                 a%line_share, b%line_share

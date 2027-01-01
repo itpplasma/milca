@@ -75,18 +75,262 @@ devices, where JET and ASDEX Upgrade each appear once per wall material. `free =
 - The deviation of a device from its prediction is 1.10 of the predicted error in the rms. 14 of 18 lie within one
   standard deviation, 17 within two. TCV with 11 rows lies 3.2 below.
 - The published laws give 0.199 (IPB98(y,2)) and 0.181 (ITPA20) on the same rows. Their fits contain most of these devices.
+- Each published law against each device: [confinement laws](confinement-laws.md).
 - ITER at 15 MA and 87 MW: 4.1 s, one standard deviation from 3.2 to 5.3 s. ITPA20 gives 3.07 ± 0.46 s.
 - `free = 1` gives the same error on left-out devices (0.213), `free = 2` a larger one (0.252).
 
-Rows of one discharge count as independent, which makes the error of the trends inside a device too small. The inputs carry no
-measurement error.
+Rows of one discharge count as independent here, which makes the error of the trends inside a device too small, and the inputs carry
+no measurement error. The [posterior distribution](#posterior-distribution) removes both limits.
+
+## Posterior distribution
+
+For ITER at 15 MA the hierarchical law gives 4.1 s, with 68 % between 3.1 and 5.5 s. Its intervals hold 13 of 16 left-out devices at 68 % and
+15 of 16 at 95 %. Errors in the inputs do not improve the prediction and stay off by default. Student errors have no reliable result on this set yet.
+
+The namelist `&hierarchy` of `scaling_law` adds levels above and below the device, priors, and the full distribution of all parameters.
+Row \(k\) of discharge \(d\) has with the groups \(g_l\) of the levels \(l\) = class, device, configuration
+
+$$
+y_k=z_k\cdot b+\sum_l r_{lk}\cdot(s_l\circ\eta_{lg_l})+t\,\zeta_d+e_k,\qquad r_{lk}=(1,\,x_k-\bar x_{lg_l}),\quad z_k=(1,\,x_k-\bar x). \tag{4}
+$$
+
+| Symbol | Meaning | Prior, natural logarithms |
+|---|---|---|
+| \(b=c+Mw\) | level and exponents, \(Cb=d\) holds exactly for every \(w\) | normal: level 0 ± 5, exponents 0 ± 1.5 before the constraint |
+| \(s_l\) | standard deviations between the groups of a level, of the level and, if asked, of each exponent | half-t, 3 degrees of freedom, scale 0.5 |
+| \(t,\ \sigma\) | scatter of discharges and rows | the same |
+| \(\eta,\ \zeta\) | deviations in units of \(s_l,\ t\) | normal, 0 ± 1 |
+| \(\nu\) | degrees of freedom of Student errors | \(1+e^u\), \(u\) = 2 ± 1 |
+
+Groups with few rows are drawn towards the mean of their level, those with many follow their own data.
+
+| Route | What it does | Cost for 6228 rows, 16 devices, 13 standard deviations |
+|---|---|---|
+| fast (default) | \(w,\eta,\zeta\) integrated exactly, maximum over \(\ln(s,t,\sigma)\), importance sampling from a Student distribution about it | 1.5 s on 24 threads, 16 s with all devices left out |
+| sample | No-U-Turn sampler on the same density, \(w\) and \(\eta\) drawn afterwards. Student errors: all parameters sampled | 9 min with all devices left out |
+
+Both give ln of the marginal likelihood with its error. The fast route stops with an error if the importance weights are too uneven (\(\hat k\ge0.7\)), the sampler if
+a step diverges, split \(\hat R\ge1.01\), or fewer than 400 draws are effective. In the sampler each \(\eta\) is replaced by \(\eta\sqrt{1+is^2}\) with the information \(i\) of the data on
+\(s\eta\). It then has about the same width at every \(s\), which removes the divergent steps of \(\eta\) itself.
+
+The [protocol](../benchmarks/scaling-engine/protocol.md) with data, priors, split and criteria was fixed before the first result. All results, other programs and
+inputs are in the [benchmark](../benchmarks/scaling-engine/README.md).
+
+### Tokamaks in H-mode with all levels
+
+JET and ASDEX Upgrade are one device each with two walls as configurations. Conventional and spherical tokamaks are two classes.
+
+| Quantity | median | 95 % interval |
+|---|---|---|
+| exponent of the current | 0.96 | 0.70 to 1.20 |
+| power | -0.68 | -0.78 to -0.59 |
+| major radius | 1.96 | 1.67 to 2.27 |
+| scatter between classes | 0.32 | 0.02 to 1.4, 0.71 of the width of the prior: two classes hardly determine it |
+| devices | 0.10 | 0.01 to 0.26 |
+| configurations | 0.15 | 0.07 to 0.27 |
+| discharges, rows | 0.105, 0.078 | 0.101 to 0.109, 0.075 to 0.081 |
+
+| ITER, 15 MA, 87 MW | median | 68 % | 95 % |
+|---|---|---|---|
+| new device of the conventional class | 4.1 s | 3.1 to 5.5 | 2.3 to 7.5 |
+| new device of an unknown class | 4.6 s | 2.7 to 8.5 | 1.2 to 24 |
+
+The second row depends on the prior of the scatter between classes: with half its scale the 95 % interval is 1.8 to 14 s, with twice the scale 0.6 to 57 s.
+The first row changes by less than 3 %.
+
+### Errors in the inputs
+
+With \(\tau=W/P\) a too large \(P\) makes \(\tau\) too small, and the fitted exponent of \(P\) tends to -1. For true inputs with the covariance \(T\) inside a group and
+errors with the covariance \(S\), the plain fit gives
+
+$$
+b_\text{fit}=(T+S_{xx})^{-1}(T\,b+S_{xy}). \tag{5}
+$$
+
+The posterior takes \(S\) per device, with \(S_{PP}=\sigma_P^2\), \(S_{P\tau}=-\sigma_P^2\), \(S_{\tau\tau}=\sigma_W^2+\sigma_P^2\), and integrates over the true inputs with \(T=\mathrm{cov}(x)-S\), cut at zero.
+Equation (5) turns a true -0.60 into -0.68 in the test, and the posterior returns -0.60 within 0.006. \(T\) is estimated from the rows of each group and has no
+error of its own: with 8 rows per group the scatter of the rows comes out with too narrow an interval (58 % instead of 68 %), with 128 rows all intervals are right within 3 %.
+
+Published errors are averages over the database (loss power 12 %, energy 14.7 %, density 5 %) and do not tell which part changes from row to row. The share of
+these variances that does is scanned:
+
+| Share | exponent of \(P\) | ln marginal likelihood | score of left-out devices |
+|---|---|---|---|
+| 0 | -0.68 | 4129.6 | 0.03 ± 0.20 |
+| 0.1 | -0.67 | 4128.3 | 0.05 ± 0.19 |
+| 0.25 | -0.64 | 4119.2 | -0.02 |
+| 0.5 | -0.60 | 3936.8 | -0.02 |
+| 1 | -0.59 | 3374.8 | -0.07 |
+
+The rows of one discharge scatter by only 8 % in \(\tau\). The data therefore exclude that most of the published error is noise from row to row. The rest is common to a discharge or a
+device and sits in \(\zeta\) and \(\eta\), where it cannot be told from true differences. If all of it were noise, the power exponent would be weaker by 0.09.
+
+### Student errors
+
+All rows of a discharge share one weight, so that a whole discharge can be an outlier. The intervals of all tested parameters are right on synthetic data (table in [Checks](#checks)). On
+the tokamak set 35 of 16000 steps of the sampler diverge, so no result is given.
+
+### Averages over laws
+
+Laws are compared by ln of the density they give to the mean \(\ln\tau\) of a left-out device (score). Stacking maximises the score of the mixture. Pseudo-weights are the mean of
+\(\exp(\sum_g\)score) over reweighted devices.
+
+| Law | score | minus the first | stacking | pseudo | ln marginal likelihood |
+|---|---|---|---|---|---|
+| `free = 0` | 0.03 | | 0 | 0.02 | 4129.6 |
+| no constraint | 0.00 | -0.03 ± 0.04 | 0 | 0.01 | 4127.1 |
+| `free = 1` | -0.01 | -0.04 ± 0.06 | 0 | 0.01 | 4132.7 |
+| `free = 2` | 0.11 | 0.08 ± 0.05 | 0 | 0.04 | 4129.2 |
+| `free = 0` without shape and ion mass | -0.10 | -0.14 ± 0.18 | 0.04 | 0.04 | 4127.2 |
+| exponents of IPB98(y,2) | 0.32 | 0.29 ± 0.10 | 0.96 | 0.84 | 4146.7 |
+| exponents of ITPA20 | 0.12 | 0.09 ± 0.13 | 0 | 0.04 | 4145.7 |
+| stacked, weights without the device | 0.30 | 0.27 ± 0.09 | | | |
+
+- No fitted law gains two standard errors over `free = 0`, which stays the default.
+- IPB98(y,2) was fitted to nine of these devices ([table 1](https://doi.org/10.1088/1741-4326/abdb91), DB2.8). Its gain comes from them: 0.49 ± 0.12 there,
+  0.04 ± 0.10 on the seven it had not seen (COMPASS, MAST, NSTX, START, TCV, TdeV, TFTR). ITPA20 was fitted to all 16. Neither becomes the default.
+- The marginal likelihood and the score order the laws differently. With half or twice the prior scales the order by score stays. The marginal likelihoods move by up to 5.
+- Averaging gives nothing beyond the best single law here.
+
+### Outside of the set
+
+T-10, TEXTOR and TUMAN-3M are in no fit. They are small, and most of their plasmas are no ELMy H-modes, so the law is used outside of its range.
+
+| Plasma | measured, ms | predicted, 95 % | inside |
+|---|---|---|---|
+| T-10, H-mode | 20.6 | 28.3 (17.5 to 47.6) | yes |
+| T-10, L-mode | 16.3 | 25.9 (15.8 to 44.2) | yes |
+| T-10, Ohmic | 20.8 | 47.2 (28.9 to 81.5) | no |
+| TEXTOR, Ohmic | 46.2 | 91.1 (57.4 to 149) | no |
+| TEXTOR, improved L-mode with radiating edge | 48.4 | 41.8 (26.1 to 67.1) | yes |
+| TUMAN-3M, H-mode | 13.0 | 9.6 (5.5 to 17.1) | yes |
+
+Both H-modes are inside. Ohmic plasmas have half the predicted time: the law does not hold for them.
+
+For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (0.89 to 1.18). Of the left-out devices 8 of 10 lie inside 68 % and 9 of 10 inside 95 %. TJ-II is the one outside.
+
+### Checks
+
+`test/test_scaling_posterior.f90` and `test/test_law_average.f90`.
+
+| Check | Agreement |
+|---|---|
+| density against the full covariance matrix of all rows | 1e-13 |
+| gradients against differences | 1e-9 |
+| density of all parameters = marginal times conditional density | 7e-13 |
+| limit of wide priors against the restricted likelihood (2), exponents | 2e-9 |
+| marginal likelihood against quadrature in two dimensions | 0.004, 1.2 of its error |
+| new device by update: weights against the full covariance matrix of its rows | 2e-12 |
+| the same, exponents against a fit of all data | within the error of the draws |
+| both routes against each other | within the error of the draws |
+| [lme4](https://doi.org/10.18637/jss.v067.i01) on STD5, restricted likelihood without constraint | all printed digits |
+| [NumPyro](https://num.pyro.ai) on the tokamak set ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | exponents within 0.016, 0.05 of their standard deviation, ITER 4.08 s against 4.09 |
+| NumPyro, synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
+| [loo](https://mc-stan.org/loo), weights of seven laws | stacking equal in three digits, pseudo-weights within 0.002 |
+| least squares with the published weights on STD5 against the print of [ITPA20](https://doi.org/10.1088/1741-4326/abdb91) | all nine exponents and the factor as printed |
+
+Parameters drawn from the prior and data drawn from the model give ranks of the true values that must be uniform ([Talts et al. 2018](https://arxiv.org/abs/1804.06788)).
+Twelve synthetic devices in three classes:
+
+| Errors | rows per device | cases | new device inside 68 % | 95 % | all parameters inside 68 % | 95 % | largest \(\chi^2\) of 20 bins (19 ± 6) |
+|---|---|---|---|---|---|---|---|
+| normal | 8 | 10000 | 0.686 ± 0.005 | 0.952 ± 0.002 | 0.675 to 0.690 | 0.943 to 0.952 | 32 |
+| Student | 8 | 970 of 1000 | 0.679 ± 0.015 | 0.935 ± 0.007 | 0.651 to 0.698 | 0.942 to 0.957 | 27 |
+| in the inputs | 8 | 4000 | 0.679 ± 0.007 | 0.941 ± 0.003 | scatter of rows 0.58 | 0.85 | 1668, scatter of rows |
+| in the inputs | 32 | 3998 of 4000 | 0.683 ± 0.007 | 0.952 ± 0.003 | 0.664 to 0.690 | 0.935 to 0.953 | 95, scatter of rows |
+| in the inputs | 128 | 4000 | 0.681 ± 0.007 | 0.954 ± 0.003 | 0.659 to 0.696 | 0.941 to 0.955 | 34, scatter of rows |
+
+Cases missing in the third column failed the diagnosis and are not counted.
+
+Methods: half-t priors [Gelman 2006](https://doi.org/10.1214/06-BA117A), No-U-Turn sampler [Hoffman and Gelman 2014](https://jmlr.org/papers/v15/hoffman14a.html) from
+[fortinfer](https://github.com/lazy-fortran/fortinfer) (MIT), \(\hat R\) and effective size [Vehtari et al. 2021](https://doi.org/10.1214/20-BA1221), \(\hat k\) [Vehtari et al. 2024](https://jmlr.org/papers/v25/19-556.html),
+bridge sampling [Meng and Wong 1996](https://www3.stat.sinica.edu.tw/statistica/j6n4/j6n43/j6n43.htm), stacking [Yao et al. 2018](https://doi.org/10.1214/17-BA1091).
+
+### Limits
+
+- Two classes do not determine the scatter between classes. A statement for a new kind of device rests on the prior.
+- All 16 devices were used to develop the method, so leaving them out tests the method and not an untouched set.
+- Scatter and errors of the inputs are equal for all discharges of a device. Errors of one device that are common to all its rows are part of \(\eta\).
+- The weights of the stacked law for a left-out device use scores of the others whose fits had seen that device.
 
 ## Trends inside and between devices
 
-A trend over all devices can differ from the trend inside each of them (Simpson's paradox). The confinement time rises as
-\(P^{0.67}\) over all rows of the tokamak set, but falls as \(P^{-0.65\pm0.03}\) inside the devices with the other inputs held fixed.
-The law has -0.68 ± 0.04. All other exponents agree within one standard deviation too, except the size, which hardly varies inside a
-device and rests on the comparison of devices alone. A law whose exponents fail this test is not used for a new device.
+A trend over all devices can differ from the trend inside each of them (Simpson's paradox). In the tokamak set the confinement time rises as
+\(P^{0.67\pm0.26}\) over all rows and falls as \(P^{-0.42\pm0.06}\) inside the devices. Larger devices have both more power and a longer confinement time.
+With all other inputs held the trends agree: \(P^{-0.52\pm0.13}\) between and \(P^{-0.73\pm0.05}\) inside. A law whose exponents fail this test is not used for a new device.
+
+`scaling_law` prints the slope over all rows, between the means of the devices and inside them, for each input alone and with all others held:
+
+| Slope | Estimate | Error |
+|---|---|---|
+| all rows | least squares | each device left out once |
+| between | least squares on the means of the devices | their scatter, devices - inputs - 1 degrees of freedom |
+| inside | changes about the mean of each device, each with its own slope (restricted likelihood) | degrees of freedom from the share \(s_g\) of each device in the variance, \(1/\sum_gs_g^2-1\) |
+
+| Verdict | Rule |
+|---|---|
+| conflict in size, in sign | between minus inside is unlike 0 at 5 % for all inputs together. Student's distribution with the smaller number of degrees of freedom |
+| devices disagree | one input alone: two devices have slopes of opposite sign, each beyond its error at 5 %/devices |
+| open | no conflict, but a difference as large as the larger of the two slopes would give no warning |
+| agree | the rest |
+
+| Case | between | inside | verdict |
+|---|---|---|---|
+| power alone, 16 tokamaks | 0.81 ± 0.14 | -0.42 ± 0.06 | conflict in sign |
+| inverse aspect ratio alone | -0.76 ± 0.65 | 1.42 ± 0.70 | conflict in sign, devices disagree |
+| power, all inputs held | -0.52 ± 0.13 | -0.73 ± 0.05 | agree |
+| current, all inputs held | 0.29 ± 0.36 | 0.99 ± 0.16 | open, a difference below 1.7 would not be seen |
+| field, density, size, shape, ion mass, all inputs held | | | open |
+| ISS95, ten stellarators | 1.11 ± 0.09 | 0.99 ± 0.11 | agree |
+| effective ripple, six stellarators | -0.48 ± 0.15 | -0.04 ± 0.22 | open, devices disagree: LHD -0.29 ± 0.02, Heliotron E 0.41 ± 0.10 |
+
+16 devices hardly test nine exponents. With the inputs of this set a true difference of 1.2 in the exponent of the current is found in one case of ten.
+Agreement and "open" are therefore no proof of equal exponents.
+
+## Distance from the data
+
+Each `&point` is compared with the means of the devices, so that a device with many rows counts once. In the nine inputs, and in \(\rho_*,\beta,\nu_*,q\) with shape and ion mass
+at the predicted confinement time (the columns need the roles `aspect`, `elongation` and `mass`). The second set has one variable less: the absolute size, on which the plasma equations do not depend.
+
+| Warning | Rule | False alarms |
+|---|---|---|
+| far | Hotelling's \(T^2=\frac{G}{G+1}(x-\bar x)^TS^{-1}(x-\bar x)\) with mean \(\bar x\) and covariance \(S\) of the \(G\) devices | 5 % |
+| one input far | its own distance, and the distance from the value expected at the other inputs | 5 % each, shared by the inputs |
+| no device near | distance to the nearest row larger than that of every device to the others. Finds a hole inside of the data and names the input | \(1/(G+1)\) |
+
+The warning changes no number. The interval widens by the posterior alone, through the error of the exponents:
+
+| Point | 68 % half width of \(\ln\tau\) | in the middle of the data | Warnings in the inputs | in dimensionless numbers |
+|---|---|---|---|---|
+| ITER, 15 MA | 0.29 | 0.21 | current 4.2 standard deviations, 2.9 times the largest | \(\nu_*\) -3.2 |
+| [SPARC](https://doi.org/10.1017/S0022377820001257), 12.2 T | 0.26 | 0.21 | current 3.5, no device near | none |
+| start of [EXL-50](https://doi.org/10.1088/1741-4326/ac71b6), mean of three discharges driven by waves, 0.08 MA, 4.5·10¹⁷ m⁻³, hydrogen assumed | 0.45 | 0.32 | far, density -8.4, 26 times below the smallest, ion mass -3.5 | far, \(\nu_*\) -4.3, \(q\) 3.9, \(\beta\) |
+| [Stellaris](https://doi.org/10.1016/j.fusengdes.2025.114868) with ISS95 | 0.49 | 0.40 | far, ISS95 3.4, 4.5 times the largest | inputs not public |
+
+SPARC lies outside of the data in its inputs and inside in its dimensionless numbers, as its [designers state](https://doi.org/10.1017/S0022377820001257).
+Its predicted time is 0.87 s (0.67 to 1.13), printed with IPB98(y,2) is 0.77 s.
+
+**The interval does not hold the error of the power law itself.** With the square of \(\ln I\) as one more input ITER has 0.80 s (0.38 to 1.63) instead of 4.1 s (3.1 to 5.5).
+The marginal likelihood prefers the square by 42 in its logarithm, since the slopes inside the devices bend. On devices left out it is worse: score lower by 0.13 ± 0.10, and JET, the largest device,
+lies 0.33 above the prediction instead of 0.05 below. The pure power law therefore stays the default. Its answer for ITER rests on the assumption that the law stays straight for another factor of three in the current.
+
+A hole is also bridged without a wider interval. Without the five devices between 1.5 and 2.9 m the law gives ASDEX Upgrade 80 ms (63 to 101), measured are 85 ms.
+
+## Coverage on left-out devices
+
+| Stated | tokamaks inside | 95 % interval of the share | stellarators inside | 95 % interval of the share |
+|---|---|---|---|---|
+| 50 % | 10 of 16 | 0.35 to 0.85 | 6 of 10 | 0.26 to 0.88 |
+| 68 % | 13 | 0.54 to 0.96 | 8 | 0.44 to 0.98 |
+| 95 % | 15 | 0.70 to 0.998 | 9 | 0.55 to 0.997 |
+| mean half width of 68 % | 0.25, a factor of 1.28 | | 0.41, a factor of 1.51 | |
+| largest distance of the calibration curve, limit at 95 % | 0.17, 0.33 | | 0.19, 0.41 | |
+| outside of 95 % | TCV, below | | TJ-II, below | |
+
+- No stated probability is refuted. With so few devices a true coverage of 55 % would not be told from 68 %.
+- TCV and TJ-II get no warning from their inputs. What makes them differ is not in the table of inputs.
+
+Rates on synthetic data, all cases and other programs: [benchmark](../benchmarks/scaling-diagnosis/README.md).
 
 ## Stellarators
 
@@ -125,10 +369,20 @@ project](prediction-roadmap.md#repositories).
 ```fortran
 &data file = 'STD5.csv', device = 'TOK', output = 'TAUTH', free = 0,
       inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
-      roles = 'current', 'field', 'density', 'power', 'size' /
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
 &published name = 'IPB98(y,2)', factor = 0.0562, exponents = 0.93, 0.15, 0.41, -0.69, 1.97, 0, 0.78, 0.58, 0.19 /
 &point label = 'ITER, 15 MA', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5 /
 ```
 
+`test/test_scaling_diagnosis.f90` checks the warnings on cases built for each, on good cases and by their rate on synthetic devices, the distances against ratios of
+determinants, and the difference between the trends against the posterior.
 `test/test_scaling_law.f90` checks the variances against the closed estimate of a balanced design, the fit against a solve
 with the full covariance matrix of all rows, and the constraint against confinement times built from dimensionless numbers.
+
+The [posterior distribution](#posterior-distribution) needs one more namelist. Several `&law` are compared and averaged.
+
+```fortran
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', slopes = F, T, F, method = 'fast' /
+&law name = 'free = 0', free = 0 /
+&law name = 'IPB98(y,2)', exponents = 0.93, 0.15, 0.41, -0.69, 1.97, 0, 0.78, 0.58, 0.19 /
+```

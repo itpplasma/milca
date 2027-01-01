@@ -5,25 +5,30 @@ ordered_subpage: core.md
                  mhd.md
                  neoclassical.md
                  transport.md
+                 confinement.md
                  edge.md
                  codes.md
                  models.md
                  verification.md
+                 confidence.md
+                 plasmas.md
                  literature.md
 ---
 
 Which quantity depends on which, with what exponent, from which model and code, with what evidence and error. The program
 `plasma_chain` turns any selection of these relations, measurements and assumptions into expected values with error bands.
 
-## Six views of the same tables
+## Seven views of the same tables
 
 | View | Arrow or row | Page |
 |---|---|---|
 | model hierarchy | a model derived from another under an assumption | [graph of plasma models](../model-graph.html) |
-| quantities | a quantity that depends on another with an exponent | [shared](core.html), [plant](sources.html), [equilibrium and stability](mhd.html), [collisional transport](neoclassical.html), [turbulence and confinement](transport.html), [edge and limits](edge.html) |
+| quantities | a quantity that depends on another with an exponent | [shared](core.html), [small and starting plasmas](plasmas.html), [plant](sources.html), [equilibrium and stability](mhd.html), [collisional transport](neoclassical.html), [turbulence and confinement](transport.html), [edge and limits](edge.html) |
+| confinement laws | a published law with its data, regime and definitions | [laws](confinement.html) |
 | codes | a code that solves a model and delivers a quantity | [codes](codes.html) |
 | confidence | why a model is used, what limits it, which inputs are adjusted | [models](models.html), [grades and sources](https://github.com/itpplasma/milca/blob/main/docs/model-confidence.md) |
 | checks | two models that agree in their common range, with the difference found | [models that check each other](verification.html) |
+| discharge | the state of limits, models, codes and measurements for each model on the way from launched power to loads, gaps first | [evidence](confidence.html) |
 | literature | a published result for or against a relation, and its quality | [results](literature.html) |
 
 The pages are written by `plasma_tables` from the tables in [`knowledge/`](https://github.com/itpplasma/milca/blob/main/knowledge/FORMAT.md).
@@ -55,6 +60,8 @@ For a device that does not exist it refuses measurements and names the test on e
 
 **Extrapolation.** Relations carry the range in which they were tested. At a distance of \(d\) half widths outside of this range,
 in logarithms, the error grows to \((1+d)\) times its value inside. This rule is an assumption.
+
+A law of confinement also names its regime, such as H-mode. The program warns if `regime` in the group `case` differs or is missing.
 
 **Common causes.** Errors of relations with the same cause, such as two torques from one uncertain field, share half of their
 variance. This share is an assumption too.
@@ -98,7 +105,7 @@ plasma_chain examples/plasma-chain/CASE.nml
 
 | Group in the input | Content |
 |---|---|
-| `case` | title, `configuration` (tokamak or stellarator), `exists`, `targets` |
+| `case` | title, `configuration` (tokamak or stellarator), `plasma` (`large`, `small` or `startup`, [usual ranges](plasmas.html)), `exists`, `targets` |
 | `given_value` | name, `value` with relative `error`, or `lower` and `upper` for four standard deviations, `basis` = design, measured or assumed |
 | `choose` | a relation instead of the default one, with `error` if the error for this device is known |
 | `correlated` | `names` of two given values and the correlation `value` of their errors |

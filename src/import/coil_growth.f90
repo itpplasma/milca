@@ -3,7 +3,7 @@ module milca_coil_growth
     ! and points of the coils that hold a free-boundary equilibrium at prescribed plasma current
     ! (docs/spline-fourier-map.md, "Derivatives in the data"). One adjoint solve serves all coils.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_point
+    use milca_spline_fourier_map, only: sf_map_t
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_direct_field_t, &
         sf_external_pullback
     use milca_spline_fourier_sensitivity, only: sf_linear_t, sf_data_t
@@ -15,6 +15,7 @@ module milca_coil_growth
     use milca_flux_symmetry, only: flux_symmetry_error
     use milca_wall_surface, only: wall_surface_read
     use milca_coils_3d, only: coil_set_b_pullback
+    use milca_state_stability, only: axis_means
     use milca_stability_driver
     implicit none
     private
@@ -118,20 +119,6 @@ contains
             [8*maxval(map%m) + 8, 8*maxval(map%n) + 8], error, points)
         call coil_pullback(linear, map, vac, field, b0, points, 1.0_dp, slope, status)
     end subroutine coil_symmetry
-
-    subroutine axis_means(map, major, b0)
-        ! Major radius [m] and field [T], means along the axis
-        type(sf_map_t), intent(in) :: map
-        real(dp), intent(out) :: major, b0
-        integer, parameter :: planes = 64
-        real(dp) :: b(3), at(3), jac
-        integer :: k, ok
-        major = 0; b0 = 0
-        do k = 0, planes - 1
-            call sf_map_point(map, 1e-3_dp, 0.0_dp, 2*pi*k/(planes*map%nfp), at, b, jac, ok)
-            major = major + at(1)/planes; b0 = b0 + norm2(b)/planes
-        end do
-    end subroutine axis_means
 
     subroutine coil_pullback(linear, map, vac, field, b0, points, factor, slope, status)
         ! factor times the derivatives at the points of sf_flux, taken to the coils

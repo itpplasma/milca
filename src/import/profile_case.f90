@@ -14,6 +14,7 @@ module milca_profile_case
         impurity_pair, impurity_profile, impurity_turbulence, IMPURITY_OK
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart, &
         geometry_table, interpolate
+    use milca_fusion_channels, only: isotope_name, TRITIUM
     use milca_itg_lines, only: itg_faces
     use milca_profile_turbulence, only: profile_solve_turbulent, turbulent_line_t, &
         turbulent_lines, turbulent_ellipses, turbulent_rotation, TURBULENCE_OK, &
@@ -21,7 +22,7 @@ module milca_profile_case
     use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
         KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
-        profile_solve, inputs
+        profile_solve, inputs, profile_mixture, profile_beam_t, profile_beams
     implicit none
     private
     public :: profile_case_t, profile_case_read, profile_case_build, profile_case_solve
@@ -40,12 +41,17 @@ module milca_profile_case
         real(dp) :: centre = 5.0e3_dp
         !> Temperatures at rho = 1 if the plasma goes on beyond edge < 1 (milca_steady_plasma)
         real(dp) :: boundary_te = 100, boundary_ti = 100
+        !> Two beams: power [W] that ions receive in the plasma, full energy [keV], isotope, shares
+        !! of the power at the full energy, its half and its third, width of the births in rho
+        real(dp) :: beam_power(2) = 0, beam_energy(2) = 0, beam_width(2) = 0.4_dp
+        real(dp) :: beam_shares(3, 2) = reshape([1, 0, 0, 1, 0, 0]*1.0_dp, [3, 2])
+        character(4) :: beam_isotope(2) = 'D'
         type(profile_model_t) :: model
         !> Standard deviations of the logarithms: heating (2), density, edge temperatures (2),
         !! then the published range of thresholds, stiffness and collisional laws
         real(dp) :: spread_input(inputs) = [0.1_dp, 0.1_dp, 0.05_dp, 0.1_dp, 0.1_dp, 0.3_dp, &
             0.68_dp, 0.25_dp, 0.92_dp, 0.69_dp, 0.2_dp, 0.69_dp, 0.0_dp, 0.1_dp, 0.1_dp, &
-            0.05_dp, 0.0_dp]
+            0.05_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
         !> Drift kinetics at kinetic_radii radii in place of the closed collisional laws
         integer :: kinetic_radii = 0, boozer(2) = [16, 12]
         real(dp) :: kinetic_tolerance = 1.0e-2_dp
@@ -70,7 +76,9 @@ contains
         real(dp) :: major, minor, elongation, field, iota(10), edge, density(10), power_e, &
             power_i, width_e, width_i, particles, width_n, edge_te, edge_ti, centre, &
             spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti, tungsten, &
-            tungsten_diffusion, tungsten_speed, mode_tolerance
+            tungsten_diffusion, tungsten_speed, mode_tolerance, beam_power(2), beam_energy(2), &
+            beam_width(2), beam_shares(3, 2)
+        character(4) :: beam_isotope(2)
         integer :: cells, kinetic_radii, boozer(2), mode_radii, io, st
         logical :: solve_density, line_turbulence
         type(profile_model_t) :: model
@@ -80,7 +88,10 @@ contains
             equilibrium, table, major, minor, elongation, field, iota, edge, cells, &
             solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, &
             edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti, &
-            tungsten, tungsten_diffusion, tungsten_speed
+            tungsten, tungsten_diffusion, tungsten_speed, beam_power, beam_energy, beam_width, &
+            beam_shares, beam_isotope
+        beam_power = self%beam_power; beam_energy = self%beam_energy; beam_width = self%beam_width
+        beam_shares = self%beam_shares; beam_isotope = self%beam_isotope
         equilibrium = self%equilibrium; table = self%table; major = self%major
         minor = self%minor; elongation = self%elongation; field = self%field; iota = self%iota
         edge = self%edge; cells = self%cells; solve_density = self%solve_density
@@ -108,10 +119,23 @@ contains
         end if
         self = profile_case_t(equilibrium, table, major, minor, elongation, field, iota, edge, &
             cells, solve_density, density, power_e, power_i, width_e, width_i, particles, &
-            width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, model, spread_input, &
+            width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, beam_power, beam_energy, beam_width, &
+            beam_shares, beam_isotope, model, spread_input, &
             kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence, &
             mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
+        if (any(self%model%amount < 0)) message = 'amounts of the fuel cannot be negative'
+        call profile_mixture(self%model)
+        if (any(beam_power > 0)) then
+            if (any(beam_power > 0 .and. beam_energy <= 0)) message = 'beam_energy is missing'
+            if (.not. sum(self%model%amount) > 0) message = 'beams need model%amount'
+            do io = 1, size(beam_power)
+                if (findloc(isotope_name(:TRITIUM), beam_isotope(io), 1) == 0) &
+                    message = 'beam_isotope is H, D or T'
+                if (beam_power(io) > 0 .and. abs(sum(beam_shares(:, io)) - 1) > 1.0e-6_dp) &
+                    message = 'beam_shares have to add up to 1'
+            end do
+        end if
         if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
         if (message == '' .and. table /= '') &
             call read_table(trim(table), self%rows, message)
@@ -402,6 +426,28 @@ contains
         end associate
         data%edge_te = self%edge_te; data%edge_ti = self%edge_ti
         data%solve_density = self%solve_density
+        if (any(self%beam_power > 0)) call add_beams()
+    contains
+        subroutine add_beams()
+            type(profile_beam_t), allocatable :: beam(:)
+            type(profile_beam_t) :: one
+            integer :: m
+            allocate (beam(0))
+            do m = 1, size(self%beam_power)
+                do i = 1, 3
+                    if (.not. self%beam_power(m)*self%beam_shares(i, m) > 0) cycle
+                    one%isotope = findloc(isotope_name, self%beam_isotope(m), 1)
+                    one%energy = self%beam_energy(m)/i
+                    if (allocated(one%births)) deallocate (one%births)
+                    allocate (one%births(0:n))
+                    one%births(:) = self%beam_power(m)*self%beam_shares(i, m) &
+                        /(one%energy*1.602176634e-16_dp) &
+                        *shape_of(geometry%rho, geometry%volume, self%beam_width(m))
+                    beam = [beam, one]
+                end do
+            end do
+            call profile_beams(data, beam)
+        end subroutine add_beams
     end subroutine profile_case_build
 
     real(dp) function axis_radius(eq, nfp) result(major)

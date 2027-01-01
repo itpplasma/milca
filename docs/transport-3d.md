@@ -11,12 +11,12 @@ tokamak with and without perturbation, the stellarator, limiters and all diverto
 | radius, surface averages, reduction to one dimension, program for any field and wall | done, `milca_transport_profiles`, `edge_transport` |
 | density, parallel flow of one ion species | done, `milca_flow_3d`, run for a tokamak in 2D and a flux tube in 3D |
 | potential, E x B, magnetic drifts | done, `milca_flow_3d`, both run for a tokamak in 2D |
-| charge states of a trace impurity | done, `milca_charge_states_3d` |
+| charge states of an impurity, as a trace or as the carbon of the wall with its action on the plasma | done, `milca_charge_states_3d` |
 | atoms from recycling, hydrogen and impurity radiation in the same matrix | done, `milca_atoms_3d`, checked in a slab and on a line |
 | atoms together with drifts | done, TCV in both signs of the field |
 | atoms in a stellarator | open |
 | neoclassical ions inside \(\rho=1\) of an axisymmetric field, heat conduction of a stellarator | done, `milca_core_closure` |
-| friction of an impurity on the plasma, neoclassical particle flux of a stellarator | open |
+| neoclassical particle flux of a stellarator | open |
 
 ## Four approaches with one mesh
 
@@ -63,7 +63,18 @@ with the collision time \(\tau_i\) of the ions, \(v_i\) and \(L_c\) as in (5) fo
 \(W=\frac14\nabla\times\frac{\mathbf b}B\cdot(\nabla\phi+\nabla p_i/(en)+c\nabla T_i/e)\) with \(c=1.61\), and \(c=-k\) where \(k\) is the poloidal flow of (16). \(W\) vanishes with \(u\) in a rigid rotation. The
 stress is half of \(p_i\) in front of the X-point of TCV and 0.01 of it in the cold leg.
 
-The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
+The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n_e\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
+
+Three options bring these closures to the form of published runs of edge codes. Each is off by default.
+
+| Option | Instead | Form | Use |
+|---|---|---|---|
+| `limit_form = 'harmonic'` | `'smooth'`, \(1/\sqrt{1+x^2}\) | \(1/(1+\lvert x\rvert)\) for both heat fluxes and the stress at \(x\) times the limit | [Schneider et al. 2006](https://doi.org/10.1002/ctpp.200610001), Sec. 2.1.4, and [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eq. (43). Near the limit it lets 30 % less heat pass. Both forms join the collisional and the free flux by hand and neither is derived, so the choice is a convention and a comparison takes that of the reference |
+| `thermal_force_limited` | 0.71 | 0.71 falls as the conduction of the electrons does, with the same \(x\) | SOLPS-ITER |
+| `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
+
+Missing inside the separatrix are the factors of Rozhansky et al. 2009, Eqs. (36) and (39), that reduce the parallel heat conduction and stress of the ions at low collisionality. In the published state of
+TCV-X21 they are 0.58 to 0.73 and 0.11 to 0.19, at \(T_i\) within 1.5 to 3 % of its mean on each surface.
 
 `exchange_rho` > 0 leaves \(P_{ei}\) out inside this radius. Each species then carries its `power_w` across it, as across the inner boundary of an edge code, which makes the powers
 comparable. In TCV-X21 with 62.5 kW to each species, \(P_{ei}\) takes 27 kW from the ions inside \(\rho=0.9\), where the grid of SOLPS-ITER begins with 62.5 kW in the ions.
@@ -201,6 +212,41 @@ kinetic reduction (`free_length_m` below zero) converges from there in 21 steps,
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
 ([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV but 0.002 m²/s at 8 eV. `d_current_per_ev` adds such a part \(\propto T_e\), with which the conductivity \(\propto n\). The default is 0.01 m²/s everywhere. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
 
+## Plasma between magnetic surfaces
+
+Edge codes solve the plasma between a surface inside the separatrix and one in the vacuum. `inner_at_m`, `outer_at_m` and `private_at_m` \(=R,Z\) cut an axisymmetric
+plasma at the surfaces through these places inside the separatrix, outside of it and in the private region. Each is off by default and works without the others. The flux that
+selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) stays that of the whole plasma. Atoms cross all three surfaces and fly on to the wall without plasma.
+
+| Surface | Conditions |
+|---|---|
+| inner | \(n\) = `inner_density_m3`, \(u=0\), no net current, one \(T_e\) and one \(T_i\), whose values follow from the power `power_w` that each species brings in. Atoms that arrive do not return |
+| outer, area \(S\) | ions \(\alpha\,nc_sS\) with the momentum \(m_iu\) each, heat \(\beta\,nc_sT_\sigma S\) of each species, \(c_s^2=(T_e+T_i)/m_i\), (\(\alpha,\beta\)) = `side_leak`. The share `recycling` of the ions returns as atoms of \(T_i\) or, with `side_release = 'reflected'`, as from a wall. Carbon leaves with \(\alpha n_kc_sS\) and stays away |
+| private | no flux |
+
+The power through the inner surface counts conduction, \(\frac52T\) per particle that diffuses and \(\frac32T\) per particle that E x B carries. The published fluxes of SOLPS-ITER add up
+this way. The energy that enters the plasma (`power_W_electrons_inner`, `power_W_ions_inner`) is larger by \(T\) per particle of E x B.
+
+Nodes up to `order/2+1` cells beyond the inner surface take its values, so that the interpolation along the field keeps its order. Their energy balances add up to one equation per
+species. The boundary lies between two nodes of the grid, an error of first order. The faces towards the vacuum form stairs, of which only the projection on the surface counts.
+Between inner surface and separatrix \(a=0\) in (16), as in the scrape-off layer. `drift_rho = 0` keeps the drifts at full strength up to the inner surface.
+
+With `inner_at_m` the one-dimensional result is missing (NaN), and `neoclassical`, `ripple`, `density_separatrix_m3`, the trace of an impurity, `ion_markers` and `probe_csv` are refused. `carbon_wall` works.
+
+To repeat a case of SOLPS-ITER:
+
+| Quantity there | Here |
+|---|---|
+| `BCENE`, `BCENI` 16 with the power | `power_w` |
+| `BCCON` 1 with the density, `BCMOM` 1 with 0 at the core | `inner_density_m3`, \(u=0\) |
+| `BCCON` 10 and `BCENE`, `BCENI` 14 with negative numbers | `side_leak` = their magnitudes. These are shares of the flux at the speed of sound, not lengths |
+| value 2 with 0 in the private region | `private_at_m` |
+| `GAMMAE` | `secondary_electrons`. \(q_e=\big(\frac2{1-\delta}-1+x\big)T_e\Gamma_e\) there equals (15), because the work of the pressure stands in the volume |
+| `BCENI` 15 with 1.5 at a target | `sheath(2)` = 2.5 for the same reason |
+| `RECYCT` of EIRENE, the share of all atoms and ions that returns | `recycling` for the ions, `pump` = 1 - `RECYCT` with `pump_of_all` for the atoms |
+| `EWALL` \(=-T_w\) in eV | `wall_k` \(=T_w\) in K |
+| `PARM_SIG` | `d_current_per_ev` |
+
 ## Transport by fluctuations along the whole line
 
 A fluctuating potential that is constant along the field line moves a flux tube by the same step in the flux \(\psi\) everywhere on it. The diffusivity in \(\psi\) is then constant
@@ -236,6 +282,40 @@ falls over a cell, down to \(-10^{-3}\) of the maximum in the test and not in th
 lines \(w_k=0\), because an error of the interpolated \(T_i\) enters with \(\beta_k\approx2.1k^2\) for carbon. All charges of a node are solved together. \(I\), \(\alpha\) and the
 radiation come from ADF11 files.
 
+### Carbon of the wall
+
+`carbon_wall` takes the source of (18) from a wall of carbon and lets all charges act on the plasma. It needs `impurity_charge = 6` and `atom_rounds`, in whose rounds it is solved. Without it
+nothing changes. Released atoms per second:
+
+| By | Atoms per particle | Energy of the atom |
+|---|---|---|
+| ions of the fuel, chemically | `chemical_yield` (0.035) | flux of a gas of the temperature `wall_k`, mean \(2T_w\) |
+| ions of the fuel | [Bohdansky](edge-impurities.md) yield \(Y\) over a Maxwellian that fell through the sheath | Thompson with \(E_B=7.37\) eV up to the largest energy of a collision |
+| atoms of the fuel that are followed | \(Y\) at the energy of each | the same |
+| carbon ions of the charge \(k\), which fall through \(k\) times the sheath with the flow of the fuel, and carbon atoms | \(Y\) of carbon on carbon | Thompson up to the energy of the impact |
+
+All leave with a cosine distribution and fly until they are ionised. Carbon that meets the wall stays there. (18) then has the drifts of the charges: E x B of (17) and
+\(\nabla\cdot(\mathbf b\times\nabla G_k/(keB))\) with \(G_k=n_k(T_i+m_zu^2/2)\). Exchange as for the fuel keeps \(n_k>0\), here with the weight \(\delta^2\) and iterated until \(n_k\) changes by less than \(10^{-3}\).
+
+With \(n\) the density of the fuel, \(r_e=1+\sum kn_k/n\) electrons and \(r_i=1+\sum n_k/n\) ions per ion of the fuel, held within a round:
+
+| Term | With carbon |
+|---|---|
+| pressure of (2), sound speed, convected heat | \(n(r_eT_e+r_iT_i)\), \(r_e\) and \(r_i\) times that of the fuel |
+| heat across the field | \(r_en\chi_e\nabla T_e\), \(r_in\chi_i\nabla T_i\) |
+| sheath | \(r_e\) electrons per ion of the fuel |
+| inertia, sound speed | \(\rho=n(m_i+m_z\sum n_k/n)\), \(c_s=\sqrt{p/\rho}\), not in the drifts |
+| thermal force | 0.71 times \(\frac{3.176}{1.485}\frac{Z+0.485}{Z+2.176}\), within 1.3 % of Braginskii |
+| rates of atoms and molecules | \(n_e=r_en\) |
+| \(\kappa_e\), \(\sigma_\parallel\) | times \(\frac{5.2}{1.24}\frac{Z+0.24}{Z(Z+4.2)}\), \(\frac{1}{Z(0.58+0.74/(0.76+Z))}\), \(Z=Z_{eff}\) |
+| \(\kappa_i\), \(\eta\) | relaxation of every kind of ions by collisions with all |
+| \(P_{ei}\) | \(n_e\sum_sn_sZ_s^2/m_s\) |
+| power of the electrons | \(n_e\sum_k\big[n_k(L_k+P_k)+E_k(I_kn_k-\alpha_{k+1}n_{k+1})\big]\), lines \(L\), continuum \(P\), energy of ionisation \(E_k\) |
+| atoms of carbon | their momentum and energy |
+
+The friction on the fuel needs no term of its own. Without inertia the forces on the impurity add up to zero, and the sum of the balances of all species leaves the gradient of the whole pressure in (2).
+The heat of all ions has one \(T_i\). A fifth file in `impurity_files`, ADF11 `ccd`, lets the charges take electrons of the atoms of the fuel.
+
 ## Atoms and radiation
 
 Charge exchange gives the atoms the temperature \(T_i\) and the flow of the ions. Their density \(N\) is one more unknown per node, \(\ln N\). With the rate
@@ -256,7 +336,7 @@ hold for ions and atoms together, so that no exchange between them appears. \(p_
 | impurity \(c\,n^2L(T_e)\) with a given share \(c\) (`radiator`, `radiator_share`, outside of `radiator_rho`, after the time `radiator_ne_tau`) or that of the charge states (18) (`impurity_radiates`) | [cooling rates](edge-impurities.md), the jumps of the fit at the ends of its ranges are blended over \(\pm5\) % in \(T_e\) |
 
 The wall returns the share `recycling` of the ions as atoms at rest with `release_ev`. Atoms that meet the wall beside a cell leave momentum and energy there, the share
-`pump` stays. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value, as the mean of \(\ln n\) over the surface or, with `density_place_m` \(=R,Z\), next to that place. A density measured at the midplane needs the place, since drifts and the divertor raise the mean over the surface.
+`pump` stays, as particles that of the atoms not reflected or, with `pump_of_all`, of all. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value, as the mean of \(\ln n\) over the surface or, with `density_place_m` \(=R,Z\), next to that place. A density measured at the midplane needs the place, since drifts and the divertor raise the mean over the surface.
 
 A held \(\ell\) gives steps that converge from any guess, its derivative the last digits. The density at the far end of a leg is taken node by node with positive
 weights. With the mean of the logarithms an empty node loses the atoms of its neighbours and the iteration diverges.
@@ -296,6 +376,14 @@ and ionisation, recombination takes \(\alpha n^2\) with \(m_iu\) and \(\frac32T_
 \(E\) then leaves the wall with \(ER_E/R_N\) in \(R_N\) of all cases and else with `release_ev`. An ion arrives at `ion_angle_deg` with its heat and
 \(\frac{T_e}2\ln\frac{m_i}{2\pi m_e(1+T_i/T_e)}\) of the sheath. Below and above the table its last values hold.
 
+With `ion_impact = 'maxwellian'` every ion is drawn from the flux
+
+$$f(\mathbf v)\propto v_n\exp\Big(-\frac{m_i(\mathbf v-c_s\mathbf b)^2}{2T_i}\Big),\qquad v_n>0,$$
+
+at the plate, gains the energy of the calculated sheath in the normal direction and is reflected at its own energy and angle [EIRENE manual, Secs. 1.5.1 and 2.7]. In the published
+state of TCV-X21 this reflects 0.345 and 0.361 of the ions at the two targets with 41.8 and 38.0 eV per atom, where EIRENE has 0.341 and 0.359 with 42.6 and 38.7 eV.
+`side_release = 'reflected'` treats the ions through the outer boundary like this without drift and sheath, mean energy \(2T_i\).
+
 `molecule_file = 'amjuel.tex'` lets the ions and atoms that are not reflected leave the wall as [molecules](wall-loads.md#molecules) of the temperature `wall_k` (1160 K) instead of
 atoms with `release_ev`. It needs `atom_rounds` and the file of AMJUEL from [eirene.de](https://www.eirene.de), which MILCA does not contain. With the ions \(A_M\) made of molecules less those
 used per node and the power \(P_M\) the electrons pay, both of the particles in \(\bar U\),
@@ -307,7 +395,20 @@ used per node and the power \(P_M\) the electrons pay, both of the particles in 
 | heat of the electrons | \(-P_M\,K/\bar K\) |
 
 with \(K(T_e,n)\) the sum of the rate coefficients at which molecules break. \(P_M\) beyond 13.6 eV per ion leaves the plasma with the atoms and the light and counts as their
-power to the wall. Carbon and the fluid (20) do not see molecules.
+power to the wall. Molecules do not sputter, and the fluid (20) does not see them.
+
+`hydrogen_file`, a file in the same layout that MILCA does not contain either, replaces the first four `atom_files`:
+
+| Process | Blocks |
+|---|---|
+| ions made, recombination | H.4 2.1.5 and 2.1.8 of AMJUEL |
+| lines | H.10 2.1.5, all that the electrons pay, less 13.6 eV for each ion made |
+| radiation of recombination | H.10 2.1.8, without bremsstrahlung |
+| charge exchange of the particles | H.3 3.1.8 of HYDHEL at \(T_im_H/m_i\) and \(\frac{m_H}2\lvert\mathbf v-u\mathbf b\rvert^2\) |
+
+The fluid (20) keeps the fifth of `atom_files`, which only shapes the steps of the rounds. Against ADAS, AMJUEL ionises 1.01 to 1.18 times as fast and radiates 0.99 to 1.27 times as
+much in lines at 5 to 60 eV and \(10^{18}\) to \(10^{19}\) m⁻³. Deuterium atoms of the mean energy \(\frac32T_i\) exchange their charge 1.13 to 1.26 times as often at 2 to 60 eV as `ccd96` says at \(T_i\), slow ones 0.90 to 0.98 times.
+The ion is drawn from the Maxwellian without the weight of its relative velocity.
 
 ## Derivatives and probes
 
@@ -378,9 +479,24 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
+| drifts of charge 1 with the mass of the fuel against those of the fuel, 16 and 32 cells (`charge_drifts`) | 0.033 and 0.002 % |
+| \(\kappa_e\) and \(\sigma_\parallel\) for \(Z=2\dots4\) against the coefficients of Braginskii (`mixture`) | 2.0 and 1.4 % |
+| a fifth of the fuel named impurity of its own mass and charge, all balances without drifts, electrons and current with drifts | \(10^{-13}\) |
+| flow and force in a plasma at rest with uneven shares of an impurity and constant pressure | \(2\cdot10^{-13}\) |
+| power that given charges take against the formula, Jacobian with an impurity | \(2\cdot10^{-11}\), \(5\cdot10^{-9}\) |
+| current and heat of a sheath with 1.3 electrons and 1.1 ions per ion of the fuel against the integral over a Maxwellian | 0.3, 0.2 % |
+| mean energy of atoms released and sputtered by a wall, largest energy of what those sputter (`release`) | 0.4, 0.6 %, statistical error 0.7, 1.2 % |
 | particles and energy of ions, electrons and atoms, uniform flow | \(10^{-15}\), \(10^{-14}\) |
 | sources of particles (22) at every node and the power they take, given numbers | \(2\cdot10^{-11}\) |
 | atoms in a sphere that reflects \(0.2+0.6\cos^2\) of them, impacts and energy, exact | 0.2 %, 0.05 %, statistical error 0.3 % |
+| power through a ring of 0.2 m between two surfaces out of \(\beta nc_sTS\), temperature at the inner one, closed form, cells of 48 and 24 mm | 16 % and 3.1 % |
+| ions through the same ring out of \(\alpha nc_sS\), closed form | 0.4 % and 0.1 % |
+| E x B through the inner surface for \(\phi\propto\sin\theta\), energy per particle in units of \(T\) | 0.6 %, 1.5 exactly |
+| Jacobian with the conditions at both surfaces and drifts | \(2\cdot10^{-8}\) |
+| area of the outer surface of TCV-X21, cells of 4 mm, integral along the contour of the flux | 12.09 and 12.06 m² |
+| ions that enter a single-null plasma at the inner surface less the atoms kept there and by the wall, fluid atoms | \(10^{-10}\) |
+| impacts on a wall that keeps a tenth of all atoms and reflects \(0.2+0.6\cos^2\) of them, exactly 10 | 10.01 |
+| atoms that exchange their charge at a rate by energy and temperature in a flow, energy times life, closed form | ratio 1.0003 |
 | Jacobian with atoms | \(5\cdot10^{-9}\) |
 | atoms between plates, exact solution, 15 and 45 planes | 10.3 % and 1.1 % |
 | line of 10 m with recycling and 2 % impurity against the [line model](divertor-detachment.md) | table below |
@@ -432,6 +548,7 @@ G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds ro
 | `_nodes.csv` | solution on the nodes of one field period |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance, radiation, ionisation |
 | `_atoms.csv` | density of the atoms of (20) against `atom_markers` particles in the same plasma. With `atom_rounds` the particles are the atoms of the solution, and (20), also in `_nodes.csv`, has no limit of its flux. Mean energies, molecules and the ions made of them |
+| `_carbon.csv` | with `carbon_wall` the electrons, every charge of carbon, its light and the power it takes, per node |
 | `_ions.csv`, `_ion_strips.csv` | density of the ions and their flux on the targets against `ion_markers` guiding centres, with and without drifts. They start where the fluid has its sources, with its temperature, and feel its potential and collisions |
 
 The power of a leg reaches the wall along \(5\times5\) lines through the cell of its node, so that the loads add up to the power that leaves the plasma. They resolve the size of a cell, not more.
@@ -666,7 +783,7 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - Classical parallel transport needs a mean free path shorter than the line. \(L_c\) reproduces the kinetic heat flux of the electrons within 40 %. For ions \(L_c\), and for both \(\alpha_a\), are not tested against kinetics.
 - The cross-field coefficients are inputs. Their error dominates the width of the heat flux.
 - The flow is of first order along the field, and (13) adds to \(D\) on open lines. A tokamak with 24 steps around the torus was not converged with weights of \(6\times6\) nodes.
-- An impurity takes energy but no particles and momentum from the plasma. It leaves \(\kappa_0\) and \(\eta\) those of a pure plasma, 8 % too high for \(Z_{eff}=1.25\) in the electrons. The charge states of (18) do not drift across the field. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
+- A trace or a radiator takes energy but no particles and momentum from the plasma. It leaves \(\kappa_0\) and \(\eta\) those of a pure plasma, 8 % too high for \(Z_{eff}=1.25\) in the electrons, and the charge states of (18) do not drift across the field. `carbon_wall` has all of this, with the heat that carbon convects at the flow of the fuel and its magnetic heat flux left out. The fuel carries the whole current across the field. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
 - The stress (2a) leaves out the heat flux along the field and its own part in the current.
 - The atoms of (20) are a fluid. In TCV, where their mean free path is wider than a divertor leg, they raise the density in the leg by 1.5 against particles (`atom_rounds`). At walls that keep every atom the
   fluid ionises 0.76 of the share of kinetic atoms. Collisions between atoms are missing in both, and molecules unless `molecule_file` is given.
@@ -679,6 +796,8 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - D. Sharma, Y. Feng, F. Sardei, Nucl. Fusion 46, S127 (2006), [10.1088/0029-5515/46/4/S03](https://doi.org/10.1088/0029-5515/46/4/S03), Sec. 4 and Fig. 4.
 - R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
 - ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
+- AMJUEL and HYDHEL, data files of EIRENE, [PDF](https://www.eirene.de/Documentation/amjuel.pdf) and [PDF](https://www.eirene.de/Documentation/hydhel.pdf).
 - ADAS, hydrogen `scd12_h`, `acd12_h`, `plt12_h`, `prb12_h`, `ccd96_h`, from the same source.
+- O. Sauter, C. Angioni, Y. R. Lin-Liu, Phys. Plasmas 6, 2834 (1999), [10.1063/1.873240](https://doi.org/10.1063/1.873240), Eq. (18a).
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.
 - V. Rozhansky et al., Nucl. Fusion 49, 025007 (2009), [10.1088/0029-5515/49/2/025007](https://doi.org/10.1088/0029-5515/49/2/025007), Eqs. (9), (11), (12) for the stress and the exchange by magnetic drifts.

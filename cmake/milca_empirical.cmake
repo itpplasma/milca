@@ -1,8 +1,17 @@
 # Models with coefficients from measurements on many devices, and the error budget of model chains.
+# FortInfer samples the posterior of scaling laws. It reuses the fortnum target.
+set(MILCA_FORTINFER_REVISION "c957ff6e114157f1ddce862dc632d40507d59716")
+FetchContent_Declare(fortinfer
+    GIT_REPOSITORY https://github.com/lazy-fortran/fortinfer.git
+    GIT_TAG ${MILCA_FORTINFER_REVISION})
+FetchContent_MakeAvailable(fortinfer)
+target_link_libraries(milca_empirical PUBLIC fortinfer)
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
+    src/empirical/posterior_checks.f90 src/empirical/scaling_posterior.f90
+    src/empirical/law_average.f90 src/empirical/scaling_diagnosis.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
-    src/empirical/next_measurement.f90)
+    src/empirical/next_measurement.f90 src/empirical/confinement_factor.f90 src/empirical/operating_ledger.f90)
 # One account of energy, power, particles and reactions (docs/power-ledger.md)
 add_executable(test_power_ledger test/test_power_ledger.f90)
 target_link_libraries(test_power_ledger PRIVATE milca_core)
@@ -13,11 +22,16 @@ set_tests_properties(power_ledger_unlike PROPERTIES
 add_test(NAME power_ledger_share COMMAND test_power_ledger share)
 set_tests_properties(power_ledger_share PROPERTIES
     PASS_REGULAR_EXPRESSION "power ledger: unlike shares of the line radiation")
+add_test(NAME power_ledger_boundary COMMAND test_power_ledger boundary)
+set_tests_properties(power_ledger_boundary PROPERTIES
+    PASS_REGULAR_EXPRESSION "power ledger: unlike boundaries")
+set_tests_properties(power_ledger power_ledger_unlike power_ledger_share power_ledger_boundary
+    PROPERTIES TIMEOUT 30)
 milca_test_labels(power_ledger_share fast CLASSES core TARGETS test_power_ledger)
-set_tests_properties(power_ledger power_ledger_unlike power_ledger_share PROPERTIES TIMEOUT 30)
+milca_test_labels(power_ledger_boundary fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
-foreach(name model_budget scaling_law model_chain)
+foreach(name model_budget scaling_law scaling_diagnosis scaling_posterior law_average model_chain confinement_laws)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
     add_test(NAME ${name} COMMAND test_${name} ${CMAKE_SOURCE_DIR}/knowledge)
@@ -36,22 +50,57 @@ target_link_libraries(test_operating_map PRIVATE milca_operating_profiles)
 add_test(NAME operating_map COMMAND test_operating_map ${CMAKE_SOURCE_DIR})
 set_tests_properties(operating_map PROPERTIES TIMEOUT 60)
 milca_test_labels(operating_map fast CLASSES empirical TARGETS test_operating_map)
+add_executable(test_confinement_factor test/test_confinement_factor.f90)
+target_link_libraries(test_confinement_factor PRIVATE milca_empirical)
+add_test(NAME confinement_factor COMMAND test_confinement_factor ${CMAKE_SOURCE_DIR})
+set_tests_properties(confinement_factor PROPERTIES TIMEOUT 30)
+milca_test_labels(confinement_factor fast CLASSES empirical TARGETS test_confinement_factor)
+add_executable(test_fuel_mixture test/test_fuel_mixture.f90)
+target_link_libraries(test_fuel_mixture PRIVATE milca_operating_profiles)
+add_test(NAME fuel_mixture COMMAND test_fuel_mixture ${CMAKE_SOURCE_DIR})
+set_tests_properties(fuel_mixture PROPERTIES TIMEOUT 30)
+milca_test_labels(fuel_mixture fast CLASSES empirical TARGETS test_fuel_mixture)
+add_executable(test_beam_fusion test/test_beam_fusion.f90)
+target_link_libraries(test_beam_fusion PRIVATE milca_core)
+add_test(NAME beam_fusion COMMAND test_beam_fusion)
+set_tests_properties(beam_fusion PROPERTIES TIMEOUT 60)
+milca_test_labels(beam_fusion fast CLASSES empirical TARGETS test_beam_fusion)
 add_executable(test_next_measurement test/test_next_measurement.f90)
 target_link_libraries(test_next_measurement PRIVATE milca_empirical)
 add_test(NAME next_measurement COMMAND test_next_measurement ${CMAKE_SOURCE_DIR})
 set_tests_properties(next_measurement PROPERTIES TIMEOUT 30)
 milca_test_labels(next_measurement fast CLASSES empirical TARGETS test_next_measurement)
+add_executable(benchmark_beam_fusion EXCLUDE_FROM_ALL benchmarks/beam-fusion/yields.f90)
+target_link_libraries(benchmark_beam_fusion PRIVATE milca_mhd)
+add_executable(benchmark_fuel_mixture EXCLUDE_FROM_ALL benchmarks/fuel-mixture/thermal.f90)
+target_link_libraries(benchmark_fuel_mixture PRIVATE milca_empirical)
 # Needs the ITPA confinement database, which is not part of this repository
 add_executable(benchmark_next_device EXCLUDE_FROM_ALL benchmarks/next-measurement/next_device.f90)
 target_link_libraries(benchmark_next_device PRIVATE milca_empirical)
 if(MILCA_BUILD_EXTRAS)
     add_executable(operating_map app/operating_map.f90)
     target_link_libraries(operating_map PRIVATE milca_operating_profiles)
-    foreach(name plasma_chain plasma_tables)
+    foreach(name plasma_chain plasma_tables ledger_compare)
         add_executable(${name} app/${name}.f90)
         target_link_libraries(${name} PRIVATE milca_empirical)
     endforeach()
-    foreach(page core sources mhd neoclassical transport edge codes models literature verification)
+    # The account that operating_map prints closes, equals itself, and is told from one with 0.1 %
+    # more fusion power, whose balances are then violated, and from one of a smaller volume
+    add_test(NAME ledger_programs COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR} sh -c
+        "$<TARGET_FILE:operating_map> ${CMAKE_SOURCE_DIR}/examples/operating-map/iter-published.nml \
+            ${CMAKE_SOURCE_DIR}/knowledge > ledger_a.txt \
+        && test $(grep -c '^# thermal .* closed' ledger_a.txt) = 2 && ! grep VIOLATED ledger_a.txt \
+        && awk '/^factor_ipb98_reduced/ {n += ($2 - 1)^2 < 1e-20} END {exit n != 2}' ledger_a.txt \
+        && awk '/^p_fusion /{$2 *= 1.001} {print}' OFMT=%.17g ledger_a.txt > ledger_b.txt \
+        && sed 's/^boundary .*/boundary 0.9/' ledger_a.txt > ledger_c.txt \
+        && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_a.txt 0 \
+        && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_b.txt 2e-3 2>&1 | grep 'balance violated by' \
+        && ! $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_b.txt 5e-4 \
+        && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_c.txt 2>&1 | grep 'unlike boundaries'")
+    set_tests_properties(ledger_programs PROPERTIES TIMEOUT 60)
+    milca_test_labels(ledger_programs fast CLASSES empirical apps TARGETS operating_map ledger_compare)
+    foreach(page core sources mhd neoclassical transport edge codes models literature verification confidence plasmas
+            confinement)
         add_test(NAME quantity_page_${page} COMMAND ${CMAKE_COMMAND}
             -DPROGRAM=$<TARGET_FILE:plasma_tables> -DPAGE=${page} -DSOURCE=${CMAKE_SOURCE_DIR}
             -DWORK=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_quantity_page.cmake)
@@ -76,6 +125,18 @@ if(MILCA_BUILD_EXTRAS)
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         milca_test_labels(plasma_chain_${name} fast CLASSES empirical TARGETS plasma_chain)
     endforeach()
+    # A given error of the law must not silence the warnings
+    add_test(NAME plasma_chain_outside COMMAND plasma_chain
+        ${CMAKE_SOURCE_DIR}/test/data/confinement_outside.nml WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    set_tests_properties(plasma_chain_outside PROPERTIES PASS_REGULAR_EXPRESSION
+        "outside of its tested range, error as stated.*fitted in the regime H-mode and used in L-mode")
+    milca_test_labels(plasma_chain_outside fast CLASSES empirical TARGETS plasma_chain)
+    # ISS04 at three cases of W7-X, printed as 179, 136 and 157 ms (Murari 2021, table 4)
+    add_test(NAME confinement_laws_table COMMAND confinement_laws
+        ${CMAKE_SOURCE_DIR}/benchmarks/confinement-laws/stellarator.csv ${CMAKE_SOURCE_DIR}/knowledge tau_iss04)
+    set_tests_properties(confinement_laws_table PROPERTIES PASS_REGULAR_EXPRESSION
+        "1,tau_iss04, +1\\.79[0-9]*E-01.*2,tau_iss04, +1\\.36[0-9]*E-01.*3,tau_iss04, +1\\.569[0-9]*E-01")
+    milca_test_labels(confinement_laws_table fast CLASSES empirical TARGETS confinement_laws)
 endif()
 if(MILCA_FORTSYM_BUILD)
     # Exponents and coefficients of the tables, proved with FortSym

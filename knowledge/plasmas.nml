@@ -1,0 +1,86 @@
+! Published values of plasmas of one kind (FORMAT.md, plasma). Their outer limits are the usual range of the kind.
+! Values that a source gives only as a limit on one side stand with the value of a discharge in the same source.
+
+! small: density below about 1e19 m^-3 or heating below 0.5 MW
+&plasma device = 'HSX', kind = 'small', configuration = 'stellarator', reference = '10.1088/1361-6587/aec325', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'volume', 'magnetic_field', 'density', 'electron_temperature', 'ion_temperature', 'heating_power', 'stored_energy', 'confinement_time', 'plasma_current',
+    low = 1.2, 0.126, 0.381, 0.5, 4e18, 1, 0.05, 0.018, 1.1e-5, 0.002, 4.5e-4,
+    high = 1.2, 0.126, 0.381, 1, 4e18, 1.5, 0.05, 0.018, 6e-5, 0.006, 5e-4,
+    text = 'absorbed power, line average of the density, temperatures on the axis, current without drive' /
+&plasma device = 'WEGA', kind = 'small', configuration = 'stellarator', reference = '10.1063/1.2909160', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'density', 'electron_temperature', 'heating_power',
+    low = 0.72, 0.11, 1e17, 0.005, 0.006, high = 0.72, 0.11, 1e18, 0.015, 0.026, text = '2.45 GHz, launched power' /
+&plasma device = 'WEGA', kind = 'small', configuration = 'stellarator', reference = '10.1063/1.3273787', read = 'F',
+    quantity = 'magnetic_field', 'density', 'heating_power', low = 0.055, 1e18, 0.01, high = 0.5, 1.4e19, 0.026,
+    text = 'Bernstein waves at 2.45 and 28 GHz, launched power' /
+&plasma device = 'CNT', kind = 'small', configuration = 'stellarator', reference = '10.1088/1361-6587/aa9a7c', read = 'F',
+    quantity = 'minor_radius', 'magnetic_field', 'electron_temperature', 'heating_power',
+    low = 0.13, 0.0438, 0.002, 5e-4, high = 0.13, 0.0875, 0.007, 0.008, text = 'launched power, argon' /
+&plasma device = 'TJ-II', kind = 'small', configuration = 'stellarator', reference = '10.1088/1741-4326/ac2ca1', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'density', 'heating_power',
+    low = 1.5, 0.22, 0.95, 5e18, 0.4, high = 1.5, 0.22, 0.95, 8e18, 0.6, text = 'installed power of the electron cyclotron waves, at the highest density with beams in addition' /
+&plasma device = 'Heliotron J', kind = 'small', configuration = 'stellarator', reference = '10.1038/s41598-022-18239-z', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'density', 'heating_power',
+    low = 1.2, 0.15, 1.2, 1e18, 0.15, high = 1.2, 0.15, 1.2, 1e20, 0.4, text = 'waves 250 kW and beams 150 kW' /
+&plasma device = 'Heliotron J', kind = 'small', configuration = 'stellarator', reference = '10.48550/arXiv.2304.08773', read = 'F',
+    quantity = 'electron_temperature', 'heating_power', low = 0.5, 0.1, high = 1, 0.3, text = 'rise of the temperature with the power of the waves' /
+&plasma device = 'GOLEM', kind = 'small', configuration = 'tokamak', reference = '10.15407/ujpe66.3.231', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'plasma_current', 'density', 'electron_temperature',
+    low = 0.4, 0.06, 0.5, 0.006, 2e18, 0.08, high = 0.4, 0.06, 0.5, 0.008, 3e19, 0.1, text = 'upper limits of field, current and temperature, one discharge' /
+&plasma device = 'ISTTOK', kind = 'small', configuration = 'tokamak', reference = '10.48550/arXiv.1804.07123', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'plasma_current', 'density', 'electron_temperature',
+    low = 0.46, 0.085, 0.5, 0.004, 6.5e18, 0.1, high = 0.46, 0.085, 0.5, 0.006, 6.5e18, 0.15 /
+&plasma device = 'ISTTOK', kind = 'small', configuration = 'tokamak', reference = '10.48550/arXiv.2403.00901', read = 'F',
+    quantity = 'plasma_current', 'density', 'electron_temperature', low = 0.007, 5e18, 0.12, high = 0.007, 5e18, 0.12 /
+&plasma device = 'HBT-EP', kind = 'small', configuration = 'tokamak', reference = '10.1063/1.871988', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'plasma_current', 'density', 'electron_temperature',
+    low = 0.92, 0.15, 0.35, 0.025, 1e19, 0.1, high = 0.92, 0.15, 0.35, 0.025, 1e19, 0.1, text = 'upper limit of the current' /
+
+! startup: from breakdown to the first closed surfaces
+&plasma device = 'MAST', kind = 'startup', configuration = 'tokamak', reference = '10.1051/epjconf/20158702007', read = 'F',
+    quantity = 'density', 'electron_temperature', 'heating_power', 'plasma_current', low = 3e17, 0.06, 0.04, 0.054, high = 1.2e18, 0.42, 0.1, 0.073,
+    text = 'Bernstein waves without transformer, launched power' /
+&plasma device = 'EXL-50', kind = 'startup', configuration = 'tokamak', reference = '10.1088/1741-4326/ac71b6', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'density', 'heating_power', 'plasma_current',
+    low = 0.44, 0.26, 2.6e17, 0.02, 0.04, high = 0.59, 0.41, 8e17, 0.115, 0.14, text = 'three discharges, power of the source, line average of the density' /
+&plasma device = 'CDX-U, LATE and QUEST', kind = 'startup', configuration = 'tokamak', reference = '10.1088/1741-4326/ac71b6', read = 'F',
+    quantity = 'heating_power', 'plasma_current', low = 0.008, 0.00105, high = 0.2, 0.09, text = 'quoted there from other publications' /
+&plasma device = 'JET', kind = 'startup', configuration = 'tokamak', reference = '10.1088/0029-5515/53/8/083024', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'electron_temperature', low = 3, 0.5, 2.3, 0.001, high = 3, 0.9, 2.7, 0.005,
+    text = 'input of a calculation, temperature before burn-through' /
+&plasma device = 'GOLEM', kind = 'startup', configuration = 'tokamak', reference = '10.15407/ujpe66.3.231', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'density', low = 0.4, 0.06, 0.5, 1e17, high = 0.4, 0.06, 0.5, 1e18, text = 'breakdown, upper limit of the field' /
+
+! large: present large devices and planned reactors. The ranges in core.nml have to contain them
+&plasma device = 'W7-X', kind = 'large', configuration = 'stellarator', reference = '10.1088/0741-3335/59/1/014018', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'volume', 'magnetic_field', 'heating_power', 'electron_temperature', 'ion_temperature', 'stored_energy', 'confinement_time',
+    low = 5.5, 0.5, 30, 2.5, 0.6, 1, 1, 0.06, 0.1, high = 5.5, 0.5, 30, 2.5, 4.3, 10, 2, 0.4, 0.15, text = 'first campaign' /
+&plasma device = 'LHD', kind = 'large', configuration = 'stellarator', reference = 'https://www.jspf.or.jp/JPFRS/PDF/Vol9/jpfrs2010_09-001.pdf', read = 'F',
+    quantity = 'density', 'ion_temperature', 'beta', low = 1.6e19, 5.6, 0.05, high = 1.2e21, 5.6, 0.051, text = 'records of different discharges, central density' /
+&plasma device = 'LHD', kind = 'large', configuration = 'stellarator', reference = '10.48550/arXiv.2506.21141', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'volume', 'heating_power', 'electron_temperature', 'stored_energy', low = 3.9, 0.6, 30, 7, 2.2, 0.88, high = 3.9, 0.6, 30, 7, 2.2, 0.88 /
+&plasma device = 'HELIAS 5-B', kind = 'large', configuration = 'stellarator', reference = '10.1016/j.fusengdes.2021.112708', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'volume', 'magnetic_field', 'rotational_transform', 'density', 'electron_temperature', 'beta', 'fusion_power',
+    low = 22, 1.8, 1410, 5.5, 0.9, 1.91e20, 7.45, 0.0436, 2850, high = 22, 1.8, 1410, 5.5, 0.9, 1.91e20, 7.45, 0.0436, 2850, text = 'design, volume averages' /
+&plasma device = 'HSR4/18 and HSR5/22', kind = 'large', configuration = 'stellarator', reference = '10.1088/0029-5515/41/12/303', read = 'F',
+    quantity = 'major_radius', 'minor_radius', 'volume', 'magnetic_field', 'rotational_transform', 'fusion_power',
+    low = 18, 1.8, 1407, 5, 0.83, 3000, high = 22, 2.1, 1421, 5, 1, 3000, text = 'design, read in the paper of the same name of the IAEA conference' /
+
+&reference doi = '10.1063/1.2909160', short = 'Otte 2008', title = 'The WEGA Stellarator: Results and Prospects' /
+&reference doi = '10.1063/1.3273787', short = 'Laqua 2009', title = 'Electron Bernstein Wave Experiments at the WEGA Stellarator' /
+&reference doi = '10.1088/1361-6587/aa9a7c', short = 'Hammond 2018', title = 'Overdense microwave plasma heating in the CNT stellarator' /
+&reference doi = '10.1088/1741-4326/ac2ca1', short = 'Hidalgo 2022', title = 'Overview of the TJ-II stellarator research programme towards model validation in fusion plasmas' /
+&reference doi = '10.1038/s41598-022-18239-z', short = 'Ohshima 2022', title = 'Three-dimensional dynamics of fluctuations appearing during pellet ablation process around a pellet in a fusion plasma experiment' /
+&reference doi = '10.48550/arXiv.2304.08773', short = 'Varela 2023', title = 'Analysis of the ECH effect on the EPM/AEs stability in Heliotron J plasma using a Landau closure model' /
+&reference doi = '10.15407/ujpe66.3.231', short = 'Siusko 2021', title = 'Breakdown Phase in the GOLEM Tokamak and Its Impact on Plasma Performance' /
+&reference doi = '10.48550/arXiv.1804.07123', short = 'Gonçalves 2018', title = 'Radial structure of vorticity in the plasma boundary of ISTTOK tokamak' /
+&reference doi = '10.48550/arXiv.2403.00901', short = 'Madeira 2024', title = 'Tokamak to Stellarator Conversion using Permanent Magnets' /
+&reference doi = '10.1063/1.871988', short = 'Ivers 1996', title = 'Observation of wall stabilization and active control of low-n magnetohydrodynamic instabilities in a tokamak' /
+&reference doi = '10.1051/epjconf/20158702007', short = 'Shevchenko 2015', title = 'Long Pulse EBW Start-up Experiments in MAST' /
+&reference doi = '10.1088/1741-4326/ac71b6', short = 'Shi 2022', title = 'Solenoid-free current drive via ECRH in EXL-50 spherical torus plasmas' /
+&reference doi = '10.1088/0029-5515/53/8/083024', short = 'Kim 2013', title = 'Physics of plasma burn-through and DYON simulations for the JET ITER-like wall' /
+&reference doi = '10.1088/0741-3335/59/1/014018', short = 'Klinger 2016', title = 'Performance and properties of the first plasmas of Wendelstein 7-X' /
+&reference doi = 'https://www.jspf.or.jp/JPFRS/PDF/Vol9/jpfrs2010_09-001.pdf', short = 'Yamada 2010', title = 'Achievements and Continued New Phase of the Large Helical Device' /
+&reference doi = '10.48550/arXiv.2506.21141', short = 'Medina-Roque 2025', title = 'Enhancement of Mid-/High-Z Impurity Transport by Continuous Li-granule Dropping in a Stellarator Plasma' /
+&reference doi = '10.1016/j.fusengdes.2021.112708', short = 'Muldrew 2021', title = 'Design uncertainty for a HELIAS 5-B stellarator fusion power plant' /
+&reference doi = '10.1088/0029-5515/41/12/303', short = 'Beidler 2001', title = 'The Helias reactor HSR4/18' /

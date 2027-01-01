@@ -347,6 +347,23 @@ Ordered after P1e S1/S3 and P1a orbit-mesh gates ([specification](docs/stability
 8. **Small first.** A rung moves to a larger case only when every gate of the
    smaller case has passed.
 
+### GPU order
+
+The requirements above hold for every code in this table. Value, forward and
+reverse derivative of a code are built in the same step, never afterwards.
+
+| Order | Code | Has to reproduce | Derivatives | Time to beat |
+|---|---|---|---|---|
+| 1 | Nonlinear flux tube (P1j), electrostatic with one kinetic species first, then kinetic electrons and magnetic fluctuations | linear modes of `milca_gk_line`, zonal-flow residual, free-energy balance, heat flux of the cyclone base case and of published stellarator cases | of linear modes and quasilinear fluxes by the adjoint equation. Of time averages by a method with a stated error: that of a single long run grows without bound | GX on the same card at the same error of the heat flux |
+| 2 | Guiding-centre markers, one pusher for alpha particles, beams and neutral-plasma tallies | the CPU pusher orbit by orbit before chaos sets in, loss fractions within their standard errors | of single orbits by the variational equation. Of loss fractions and tallies by a method for averages with its standard error | SIMPLE, FIRM3D and ASCOT5 per marker and lost time at the same energy error |
+| 3 | Drift-kinetic solver of a surface with the full collision operator (P1d) | fluxes and bootstrap current of the CPU solver to its solver tolerance | the transposed solve reuses the factors of the primal one | SFINCS and MONKES at the same discretisation error |
+
+Each row starts with the measured share of its hot kernels in a full run. A
+kernel without a gain on the GPU stays on the CPU, and the row records it.
+The gate of a row is a full run at matched accuracy, transfers, setup and all
+reported errors included, on the GPU, on one CPU node and with the codes of
+the last column.
+
 ### P1f open work
 
 - RM-B11 on the circular torus: loop voltage 2π eta ⟨J·B⟩/(F⟨R⁻²⟩) equal to the applied voltage on every surface within 1e-3, agreement with L0 and with the large-aspect-ratio flow at R0/a = 10, drift below 1e-3 over 1e4 tau_A from the GS state, agreement within 1 % with Bates-Montgomery (1998) at low Hartmann number by independent test-side code. Shafranov, lift, Bussac internal-kink, Winsor GAM and Suydam checks as specified. Whether the loop-voltage source switch stays after RM-B11 is open ([torus](docs/vrmhd-torus.md)).

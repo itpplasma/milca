@@ -12,12 +12,15 @@ transport, with generated derivatives and error bounds.
 
 ## Install
 
-GNU Fortran 13 or newer, CMake 3.22 or newer and Ninja:
+[ffc](https://github.com/lazy-fortran/ffc) in `~/.local/lib/ffc`, CMake 3.22 or newer and Ninja:
 
 ```sh
 cmake --preset cpu
 cmake --build --preset cpu
 ```
+
+With GNU Fortran 13 or newer instead of ffc, the first line is
+`cmake --preset cpu -DCMAKE_Fortran_COMPILER=gfortran`.
 
 Requirements and options:
 [getting started](https://itpplasma.github.io/milca/page/user/getting-started.html).

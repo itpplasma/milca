@@ -35,7 +35,8 @@ module milca_plasma_mc
     private
     public :: mc_plasma_t, mc_particle_t, mc_control_t, mc_source_t, mc_volume_source_t, &
         mc_point_source_t, mc_wall_source_t, mc_recycling_source_t, mc_result_t, mc_run, &
-        mc_collide, mc_molecules_t, mc_volume_source, mc_wall_source, mc_recycling_source
+        mc_collide, mc_molecules_t, mc_volume_source, mc_wall_source, mc_recycling_source, &
+        mc_impact_t, ion_impact
 
     integer, parameter, public :: MC_OK = 0, MC_BAD_INPUT = 1
     !> Ends of a history besides a deposition on the wall.
@@ -44,9 +45,10 @@ module milca_plasma_mc
     !> Per triangle: impacts, their energy [W], sum of the cosine to the
     !> normal with the sign of the side, sputtered atoms, power of the
     !> electrons that neutralise the ions, 2 T each, deposited particles,
-    !> squares of impacts and energy per marker.
+    !> squares of impacts and energy per marker, sputtered atoms times the
+    !> largest energy [eV] with which one leaves.
     integer, parameter, public :: TRI_COUNT = 1, TRI_ENERGY = 2, TRI_COS = 3, TRI_YIELD = 4, &
-        TRI_ELECTRON = 5, TRI_DEPOSIT = 6, TRI_COUNT2 = 7, TRI_ENERGY2 = 8, TRI_N = 8
+        TRI_ELECTRON = 5, TRI_DEPOSIT = 6, TRI_COUNT2 = 7, TRI_ENERGY2 = 8, TRI_BOUND = 9, TRI_N = 9
     !> Per cell: number of particles, atoms ionised per second, momentum
     !> along b [N] and energy [W] given to the plasma by collisions, charge
     !> exchange and, with until_ionised, by the new ions. Of molecules the
@@ -62,8 +64,8 @@ module milca_plasma_mc
     !> Ions of the plasma: mass [kg], charge number, share of the electron
     !> density. Without them there are no collisions. The Coulomb logarithm
     !> of each pair follows from the density, the temperature and the speed,
-    !> unless a positive one is prescribed. The temperature of electrons, if
-    !> given, is that of the rates of ionisation and recombination.
+    !> unless a positive one is prescribed. The temperature and density of
+    !> electrons, if given, are those of the rates of ionisation and recombination.
     type :: mc_plasma_t
         type(edge_bg3d_t), pointer :: bg => null(), electrons => null()
         real(dp), allocatable :: mass(:), charge(:), share(:)
@@ -101,7 +103,9 @@ module milca_plasma_mc
         type(imp_wall_t), allocatable :: wall(:)
         logical :: thermal_force = .false.
         !> Charge exchange of hydrogen atoms: rate coefficient [m^3/s], from
-        !> the data (ADF11 ccd) if they are given.
+        !> the data if they are given: at Ti and n as in ADF11 ccd or, if their
+        !> second argument is an energy, at those of hydrogen with the same
+        !> velocities, Ti m_H/m and the energy in the frame of the ions.
         real(dp) :: exchange = 0
         type(atomic_data_t), allocatable :: exchange_data
         !> The same for an ion of the charge number z on hydrogen atoms, z to
@@ -111,6 +115,8 @@ module milca_plasma_mc
         !> Share of the hydrogen that comes back from the wall as an atom of
         !> the energy release_energy [eV] if it is not reflected.
         real(dp) :: recycling = 0, release_energy = 3
+        !> Then recycling is the share of all hydrogen that comes back, reflected or not.
+        logical :: recycling_of_all = .false.
         !> If given, hydrogen that is not reflected leaves the wall as molecules.
         !> Needs until_ionised.
         type(mc_molecules_t), allocatable :: molecules
@@ -181,19 +187,33 @@ module milca_plasma_mc
     !> Atoms sputtered from the wall with cumulative shares cdf of the
     !> triangles, once or several times one after the other, on the side of
     !> the plasma (sign of the normal): Thompson energies up to emax [eV] per
-    !> entry, cosine directions.
+    !> entry, or where that is 0 those of the flux of a gas of the temperature
+    !> wall_ev [eV], as after a chemical reaction. Cosine directions.
     type, extends(mc_source_t) :: mc_wall_source_t
         real(dp), allocatable :: cdf(:), side(:), emax(:)
-        real(dp) :: e_bind = 8.68_dp
+        real(dp) :: e_bind = 8.68_dp, wall_ev = 0.1_dp
     contains
         procedure :: launch => wall_launch
+    end type
+
+    !> Ions that meet the wall at each place: temperature [eV], drift into the
+    !> wall and along it [m/s], energy from the sheath [eV], response of the
+    !> wall and the share of the ions that returns from it.
+    type :: mc_impact_t
+        real(dp), allocatable :: t(:), drift(:, :), sheath(:)
+        type(imp_wall_t) :: wall
+        real(dp) :: recycling = 1
     end type
 
     !> Atoms of hydrogen from the ions that reach the wall: a share fast of
     !> them reflected with the energy e_fast [eV], the others released with
     !> the energy e_slow or, with a temperature wall_ev > 0 [eV], as molecules.
+    !> With impact each ion is drawn and reflected on its own instead. The places
+    !> are the triangles of the wall or, if allocated, the points x with the
+    !> directions inward.
     type, extends(mc_source_t) :: mc_recycling_source_t
-        real(dp), allocatable :: cdf(:), side(:), fast(:), e_fast(:)
+        real(dp), allocatable :: cdf(:), side(:), fast(:), e_fast(:), x(:, :), inward(:, :)
+        type(mc_impact_t), allocatable :: impact
         real(dp) :: e_slow = 3, wall_ev = 0
     contains
         procedure :: launch => recycling_launch
@@ -355,13 +375,14 @@ contains
         type(mc_result_t), intent(inout) :: res
         type(edge_cells_t), intent(in), optional :: cells
         real(dp) :: f(BG_NF), hot(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
-            speed, before(3), phi, e(3), step, exchange, slope(2), total
+            speed, before(3), phi, fade, e(3), step, exchange, slope(2), total
         integer :: tri, status, rate_status(2), cell
         logical :: ended, ions, fluid
         type(imp_state_t) :: st
         ions = allocated(plasma%mass)
         f = 0; df = 0; step = huge(1.0_dp)
         do
+            fade = 1
             if (associated(plasma%bg)) then
                 call bg3d_eval(plasma%bg, p%o%x, f, df)
                 f(BG_N) = max(f(BG_N), 0.0_dp)
@@ -373,7 +394,8 @@ contains
                 ! electrons and ions follow the potential of the sheath
                 if (p%o%motion /= MOVE_CENTRE) then
                     call orbit_sheath(space, p%o%x, phi, e, step)
-                    f(BG_N) = f(BG_N)*exp(phi)
+                    fade = exp(phi)
+                    f(BG_N) = f(BG_N)*fade
                 end if
             end if
             call rng_uniform(g, u)
@@ -404,6 +426,7 @@ contains
                 if (associated(plasma%electrons)) then
                     call bg3d_eval(plasma%electrons, p%o%x, hot)
                     st%te = max(hot(BG_T)/qe, 1e-3_dp)
+                    st%n = max(hot(BG_N), 0.0_dp)*fade
                 end if
                 call imp_rate_eval(particle%rates, nint(p%o%charge), particle%nuclear, st, &
                     ionise, recombine, rate_status)
@@ -413,8 +436,15 @@ contains
             if (p%o%motion == MOVE_FREE .and. ions) then
                 exchange = particle%exchange
                 if (allocated(particle%exchange_data)) then
-                    call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
-                        slope(1), slope(2), status)
+                    if (particle%exchange_data%provenance%second_unit == 'eV') then
+                        exchange = rate_at(particle%exchange_data, &
+                            proton_mass/particle%mass*f(BG_T)/qe, &
+                            proton_mass*sum((v - f(BG_U)*b/norm2(b))**2)/(2*qe))
+                        status = ATOMIC_OK
+                    else
+                        call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
+                            slope(1), slope(2), status)
+                    end if
                     if (status /= ATOMIC_OK) then
                         exchange = 0
                         rate_status(1) = status
@@ -568,7 +598,7 @@ contains
         type(mc_result_t), intent(inout) :: res
         type(edge_cells_t), intent(in), optional :: cells
         real(dp) :: f(BG_NF), hot(BG_NF), b(3), e(3), v(3), ion(3), before(3), d(3), rate(5), te, &
-            ti, phi, step, speed, dt, used, u, energy, own, total, side
+            ti, phi, step, speed, dt, used, u, energy, own, total, side, dense
         integer :: tri, status, cell, k
         associate (mol => particle%molecules, m => particle%mass, w => p%w)
         do
@@ -576,10 +606,10 @@ contains
             call orbit_sheath(space, p%o%x, phi, e, step)
             f(BG_N) = max(f(BG_N), 0.0_dp)*exp(phi)
             f(BG_T) = max(f(BG_T), 1e-3_dp*qe)
-            ti = f(BG_T)/qe; te = ti
+            ti = f(BG_T)/qe; te = ti; dense = f(BG_N)
             if (associated(plasma%electrons)) then
                 call bg3d_eval(plasma%electrons, p%o%x, hot)
-                te = max(hot(BG_T)/qe, 1e-3_dp)
+                te = max(hot(BG_T)/qe, 1e-3_dp); dense = max(hot(BG_N), 0.0_dp)*exp(phi)
             end if
             v = p%o%v; speed = norm2(v)
             call space%field%eval(p%o%x, b, status)
@@ -592,9 +622,9 @@ contains
                 return
             end if
             own = proton_mass*speed**2/qe
-            rate = [(rate_at(mol%electron(k), te, f(BG_N)), k=1, 3), &
-                rate_at(mol%exchange, proton_mass/m*ti, own), &
-                rate_at(mol%elastic, proton_mass/m*ti, own)]*f(BG_N)
+            rate = [(rate_at(mol%electron(k), te, dense)*dense, k=1, 3), &
+                rate_at(mol%exchange, proton_mass/m*ti, own)*f(BG_N), &
+                rate_at(mol%elastic, proton_mass/m*ti, own)*f(BG_N)]
             total = sum(rate)
             dt = min(control%dt_factor*control%step_length/max(speed, tiny(1.0_dp)), &
                 control%t_max - p%t, step/max(speed, tiny(1.0_dp)))
@@ -666,7 +696,7 @@ contains
         subroutine break_ion()
             real(dp) :: way(3)
             associate (mol => particle%molecules)
-                way = [(rate_at(mol%broken(k), te, f(BG_N)), k=1, 3)]
+                way = [(rate_at(mol%broken(k), te, dense), k=1, 3)]
                 ! Far below the tables the electrons are caught.
                 if (.not. sum(way) > 0) way = [0.0_dp, 0.0_dp, 1.0_dp]
                 call rng_uniform(g, u)
@@ -1005,11 +1035,17 @@ contains
             r_n, r_e, y, status, acos(min(abs(cosine), 1.0_dp))*180/pi)
         res%tri(:TRI_ELECTRON, tri) = res%tri(:TRI_ELECTRON, tri) + &
             p%w*[1.0_dp, e*qe, side*abs(cosine), y, 2*te*qe*p%o%charge]
-        res%tri(TRI_COUNT2:, tri) = res%tri(TRI_COUNT2:, tri) + [p%w, p%w*e*qe]**2
+        res%tri(TRI_COUNT2:TRI_ENERGY2, tri) = res%tri(TRI_COUNT2:TRI_ENERGY2, tri) + &
+            [p%w, p%w*e*qe]**2
         if (p%first_orbit) res%prompt = res%prompt + p%w
         if (y > 0) then
+            associate (wall => particle%wall(tag))
+                res%tri(TRI_BOUND, tri) = res%tri(TRI_BOUND, tri) + p%w*y*max(0.0_dp, &
+                    emission_energy_max(particle%mass/amu_si, wall%m_wall, wall%e_bind, e, wall%self))
+            end associate
             if (particle%wall(tag)%self) call sputter()
         end if
+        if (particle%recycling_of_all) r_n = min(r_n, particle%recycling)
         call rng_uniform(g, u)
         if (u < r_n) then
             res%reflected = res%reflected + p%w
@@ -1018,7 +1054,8 @@ contains
             return
         end if
         if (particle%recycling > 0) then
-            call rng_uniform(g, u)
+            ! The u above is uniform between r_n and 1.
+            if (.not. particle%recycling_of_all) call rng_uniform(g, u)
             ended = u >= particle%recycling
         end if
         if (.not. ended .and. allocated(particle%molecules)) then
@@ -1251,7 +1288,11 @@ contains
         integer :: k
         weight = 1
         call wall_point(self%cdf, space%mesh, g, k, o%x)
-        call sample_thompson(g, self%emax(k), self%e_bind, e)
+        if (self%emax(k) > 0) then
+            call sample_thompson(g, self%emax(k), self%e_bind, e)
+        else
+            e = thermal_energy(g, self%wall_ev)
+        end if
         call leave_wall(g, space%mesh%normal(:, mod(k - 1, space%mesh%ntri) + 1)*self%side(k), &
             e, o)
     end subroutine wall_launch
@@ -1310,20 +1351,67 @@ contains
         type(orbit_space_t), intent(in) :: space
         type(orbit_t), intent(inout) :: o
         real(dp), intent(out) :: weight
-        real(dp) :: u
-        integer :: t
+        real(dp) :: u, normal(3), fast, energy, angle, r_n, r_e, y
+        integer :: t, status
         weight = 1
-        call wall_point(self%cdf, space%mesh, g, t, o%x)
+        if (allocated(self%x)) then
+            call rng_uniform(g, u)
+            t = pick(self%cdf, u)
+            o%x = self%x(:, t); normal = self%inward(:, t)
+        else
+            call wall_point(self%cdf, space%mesh, g, t, o%x)
+            normal = space%mesh%normal(:, t)*self%side(t)
+        end if
+        if (allocated(self%impact)) then
+            associate (ion => self%impact)
+                call ion_impact(g, o%mass, ion%t(t), ion%drift(:, t), ion%sheath(t), energy, angle)
+                call wall_response(ion%wall, energy, r_n, r_e, y, status, angle)
+                fast = r_n/ion%recycling
+                energy = energy*r_e/max(r_n, tiny(1.0_dp))
+            end associate
+        else
+            fast = self%fast(t); energy = self%e_fast(t)
+        end if
         call rng_uniform(g, u)
-        if (self%wall_ev > 0 .and. u >= self%fast(t)) then
+        if (self%wall_ev > 0 .and. u >= fast) then
             o%mass = 2*o%mass
-            call leave_wall(g, space%mesh%normal(:, t)*self%side(t), &
-                thermal_energy(g, self%wall_ev), o)
+            call leave_wall(g, normal, thermal_energy(g, self%wall_ev), o)
             return
         end if
-        call leave_wall(g, space%mesh%normal(:, t)*self%side(t), &
-            merge(self%e_fast(t), self%e_slow, u < self%fast(t)), o)
+        call leave_wall(g, normal, merge(energy, self%e_slow, u < fast), o)
     end subroutine recycling_launch
+
+    !> Energy [eV] and angle to the normal [deg] of an ion of the temperature t [eV] that drifts
+    !> with drift(1) into the wall and drift(2) along it and gains the energy sheath [eV] on the
+    !> normal: one of the flux of the drifting Maxwellian into the wall.
+    subroutine ion_impact(g, mass, t, drift, sheath, energy, angle)
+        type(rng_t), intent(inout) :: g
+        real(dp), intent(in) :: mass, t, drift(2), sheath
+        real(dp), intent(out) :: energy, angle
+        real(dp) :: s, into, v(3), u, d
+        s = sqrt(t*qe/mass); into = max(drift(1), 0.0_dp)
+        ! v exp(-(v - V)^2/(2 s^2)) lies below (V + |v - V|) exp(...), a normal distribution
+        ! and a flux to both sides about V.
+        do
+            call rng_uniform(g, u)
+            if (u*(into*sqrt(2*pi) + 2*s) < into*sqrt(2*pi)) then
+                call rng_normal(g, d)
+            else
+                call rng_uniform(g, u)
+                d = sqrt(-2*log(max(u, tiny(1.0_dp))))
+                call rng_uniform(g, u)
+                if (u < 0.5_dp) d = -d
+            end if
+            v(1) = into + s*d
+            call rng_uniform(g, u)
+            if (u*(into + s*abs(d)) < v(1)) exit
+        end do
+        call rng_normal(g, v(2)); call rng_normal(g, v(3))
+        v(2:3) = s*v(2:3) + [drift(2), 0.0_dp]
+        v(1) = sqrt(v(1)**2 + 2*qe*sheath/mass)
+        energy = mass*sum(v**2)/(2*qe)
+        angle = atan2(norm2(v(2:3)), v(1))*180/pi
+    end subroutine ion_impact
 
     ! First entry of the cumulative distribution that is not below u.
     pure integer function pick(cdf, u) result(hi)

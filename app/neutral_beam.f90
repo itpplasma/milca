@@ -3,12 +3,14 @@
 !! Usage: neutral_beam INPUT, with INPUT a namelist &injection (doc/user/mhd/neutral-beams.md,
 !! examples/neutral-beams).
 program neutral_beam
-    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_beam_stopping, only: beam_stopping_build
+    use milca_fast_ions, only: fast_ion_write
     use milca_flux_line, only: line_direction
     use milca_chart_file, only: chart_file_read
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
+    use milca_power_ledger
     implicit none
     real(dp), parameter :: degree = acos(-1.0_dp)/180
     !> Accuracy of the stopping cross section, 10 to 15 % (Janev et al., Nucl. Fusion 29, 2125
@@ -20,6 +22,8 @@ program neutral_beam
     character(8), parameter :: unit(listed) = [character(8) :: 'of 1', 'MW', 'MW', '1e20', 'MJ', &
         'kA', 'kA', 'N m']
     character(1024) :: equilibrium = ''
+    ! Table of the fast ions for the transport (docs/fast-ions.md), none if empty
+    character(1024) :: profiles_file = ''
     ! Energy [keV], mass number, power [MW] and its shares at E, E/2 and E/3
     real(dp) :: energy = 0, mass = 2, power = 1, shares(3) = [1.0_dp, 0.0_dp, 0.0_dp]
     ! Launcher R [m], phi [deg], Z [m], angles [deg] and shape [m] of the beam as in ec_heating
@@ -34,7 +38,8 @@ program neutral_beam
     integer :: shells = 20, points = 100
     namelist /injection/ equilibrium, energy, mass, power, shares, launcher, toroidal_angle, &
         poloidal_angle, radius, focus, rings, spokes, density, temperature, zeff, ion_mass, &
-        impurity, density_error, temperature_error, energy_error, zeff_error, shells, points
+        impurity, density_error, temperature_error, energy_error, zeff_error, shells, points, &
+        profiles_file
     class(flux_equilibrium_t), allocatable, target :: source
     type(beam_space_t) :: space
     type(beam_t) :: beam
@@ -82,6 +87,10 @@ program neutral_beam
     if (status /= 0) call fail('surface averages')
     call beam_lines(space, beam, points/2, lines)
     call beam_heat(space, lines, beam, plasma, result)
+    if (profiles_file /= '') then
+        call fast_ion_write(beam_profiles(space, beam, plasma, result), trim(profiles_file), status)
+        if (status /= 0) call fail('cannot write '//trim(profiles_file))
+    end if
     beam%rings = max(rings - 1, 1)
     call beam_lines(space, beam, max(points/4, 2), lines)
     call beam_heat(space, lines, beam, plasma, coarse)
@@ -94,7 +103,7 @@ program neutral_beam
     errors = [density_error, temperature_error, zeff_error, energy_error, 0.0_dp]
     input = norm2(slopes*spread(errors, 1, listed), 2)
     ! Stopping, energy that the ions keep, ions born on trapped orbits
-    lower = 0; lower(2) = result%thermal; lower(5) = values(5)*result%thermal &
+    lower = 0; lower(3) = result%thermal; lower(5) = values(5)*result%thermal &
         /max(values(2) + values(3), tiny(1.0_dp))
     lower(6) = (1 - result%passing/sign(max(abs(sum(result%shell(BEAM_CURRENT, :))), &
         tiny(1.0_dp)), sum(result%shell(BEAM_CURRENT, :))))*values(6)
@@ -119,6 +128,7 @@ program neutral_beam
                 merge(o(BEAM_TORQUE)/v, 0.0_dp, axisymmetric)
         end associate
     end do
+    call print_ledger()
 contains
     subroutine summary(r, v, d)
         type(beam_result_t), intent(in) :: r
@@ -131,6 +141,29 @@ contains
             d(:, k) = totals(r%derivative(:, :, k)); d(1, k) = r%dshine(k)
         end do
     end subroutine summary
+
+    subroutine print_ledger()
+        !! Steady beam. Power to fast ions: what neither crosses nor misses the plasma. The power
+        !! to electrons and ions comes from the births in the shells, so the fast balance tests
+        !! the deposition. It contains the 3 T/2 that an ion keeps when it is thermal.
+        integer, parameter :: absent(*) = [P_ELECTRON_CYCLOTRON, P_ION_CYCLOTRON, P_OTHER, &
+            P_UNABSORBED, P_DIRECT, P_CHARGED, P_PROMPT, P_COLLISIONAL, P_EXCHANGE, P_THERMALISED]
+        type(power_ledger_t) :: ledger
+        integer :: k
+        ledger%title = trim(arg)
+        do k = 1, size(absent)
+            call ledger%set(absent(k), 0.0_dp, ORIGIN_NEGLECTED)
+        end do
+        call ledger%set(DW_FAST, 0.0_dp, ORIGIN_GIVEN)
+        call ledger%set(P_BEAM, power, ORIGIN_GIVEN)
+        call ledger%set(P_SHINE, power*result%shine); call ledger%set(P_MISSED, power*result%missed)
+        call ledger%set(P_FAST_BORN, power*(1 - result%shine - result%missed), ORIGIN_REMAINDER)
+        call ledger%set(P_TO_ELECTRONS, values(2)); call ledger%set(P_TO_IONS, values(3))
+        call ledger%set(W_FAST, values(5))
+        if (any(nint(mass) == [1, 2, 3])) call ledger%set(particle(nint(mass), FLOW_INJECTED), &
+            1.0e20_dp*sum(result%shell(BEAM_BIRTH, :)))
+        call ledger%write(output_unit)
+    end subroutine print_ledger
 
     pure function totals(s) result(v)
         real(dp), intent(in) :: s(:, :)

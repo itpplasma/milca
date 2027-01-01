@@ -129,7 +129,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/import/chart_file.f90
     src/import/assignments.f90 src/import/stability_driver.f90
     src/import/stability_convergence.f90
-    src/import/coil_growth.f90)
+    src/import/state_stability.f90 src/import/coil_growth.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca milca_mhd milca_importers)
 add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
@@ -195,6 +195,16 @@ foreach(kind fixed free kink)
         COMMAND test_spline_fourier_coil_sensitivity ${kind})
     set_tests_properties(spline_fourier_current_sensitivity_${kind} PROPERTIES TIMEOUT 600
         PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+endforeach()
+add_executable(test_state_stability test/test_state_stability.f90)
+target_link_libraries(test_state_stability PRIVATE milca_ideal_vmec)
+foreach(case kink hot wall tearing ballooning margin)
+    add_test(NAME state_stability_${case} COMMAND test_state_stability ${case}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
+    set_tests_properties(state_stability_${case} PROPERTIES TIMEOUT 300 PROCESSORS 4
+        LABELS "mhd;stability;fast"
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1;OMP_WAIT_POLICY=passive")
 endforeach()
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 # Elements packed at a steep edge against a fine uniform mesh (docs/spline-fourier-map.md#packed-elements)
@@ -747,7 +757,8 @@ foreach(case formula conductivity average chart label extremum current)
 endforeach()
 target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90
     src/import/impurity_transport.f90 src/import/profile_kinetic.f90
-    src/import/profile_turbulence.f90 src/import/profile_case.f90 src/import/steady_plasma.f90)
+    src/import/profile_turbulence.f90 src/import/profile_case.f90 src/import/profile_ledger.f90
+    src/import/steady_plasma.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
 foreach(case symmetry ambipolar steady)
@@ -825,6 +836,14 @@ foreach(case voltage balance)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(steady_plasma_${case} fast CLASSES mhd apps
         TARGETS test_steady_plasma nested_equilibrium)
+endforeach()
+add_executable(test_fast_pressure test/test_fast_pressure.f90)
+target_link_libraries(test_fast_pressure PRIVATE milca_ideal_vmec)
+foreach(case alphas split current shift)
+    add_test(NAME fast_pressure_${case} COMMAND test_fast_pressure ${case})
+    set_tests_properties(fast_pressure_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(fast_pressure_${case} fast CLASSES mhd TARGETS test_fast_pressure)
 endforeach()
 target_sources(milca_mhd PRIVATE src/mhd/resonance_range.f90)
 add_executable(test_resonance_range test/test_resonance_range.f90)

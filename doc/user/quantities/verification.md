@@ -36,24 +36,27 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         shafranov["expansion in the inverse aspect ratio (Shafranov)"]
+        fast_isotropic["isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions"]
         island_width["saturated island from the energy of the 3D equilibrium"]
     end
     exact_equilibrium ---|"5e-6"| grad_shafranov
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     grad_shafranov ---|"2.8 %"| shafranov
     linkStyle 1 stroke:#c99a00,stroke-width:3px
+    nested_map ---|"3.3 %"| fast_isotropic
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
     exact_equilibrium ---|"2e-5"| nested_map
-    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
-    gvec ---|"3e-5"| nested_map
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
-    grad_shafranov ---|"1.0 %"| resistive_mhd
+    gvec ---|"3e-5"| nested_map
     linkStyle 4 stroke:#2e7d4f,stroke-width:3px
-    exact_equilibrium ---|"1e-4"| nonnested
+    grad_shafranov ---|"1.0 %"| resistive_mhd
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    exact_equilibrium ---|"1e-4"| nonnested
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     relaxed_regions ---|"3.0 %"| island_width
-    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
     nested_map ---|"0.1 %"| resistive_mhd
-    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -93,6 +96,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|
 | exact equilibria: Solov'ev, screw pinch, sheared toroidal states and Grad-Shafranov equation | poloidal flux | \(a/R_0\) \(0.3\) | 5e-6, verified | 8e-6 | none, equal equations | none | `gs_spline_solovev_rate` |
 | Grad-Shafranov equation and expansion in the inverse aspect ratio (Shafranov) | vertical field of a free plasma | \(a/R_0\) \(0.0625\) to \(0.25\) | 2.8 %, accepted | 3.1 % | \((a/R_0)^2\). Cause: falls as the square of the inverse aspect ratio in three steps | current profile | `gs_free_boundary_t5_large_aspect_shafranov` |
+| nested 3D equilibrium and isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions | displacement of the magnetic axis by fast ions | \(T_\perp/T_\parallel\) \(0.5\) to \(2\), \(a/R_0\) \(0.05\) to \(0.2\) | 3.3 %, accepted | 3.5 % | \(a/R_0\). Cause: falls with the inverse aspect ratio, 0.6 % at 0.05 | boundary, rotational transform | `fast_pressure_shift` |
 | vacuum field of coils and relaxed regions between ideal interfaces | field of the coils inside a surface | \(\beta\) \(0\) | 1e-4, verified | 2e-4 | none, equal equations | none | `mrx_beltrami_qa_biot_savart` |
 | exact equilibria: Solov'ev, screw pinch, sheared toroidal states and nested 3D equilibrium | magnetic field with shear and pressure | \(modes\) \(8\) | 2e-5, verified | 2e-5 | none, equal equations | none | `spline_fourier_exact_landreman` `spline_fourier_exact_sheared` `spline_fourier_exact_issan` |
 | nested 3D equilibrium of GVEC and nested 3D equilibrium | energy and axis of the equilibrium | \(periods\) \(1\) to \(5\) | 3e-5, verified | 2e-4 | none, equal equations | boundary, profiles, spline space | `spline_fourier_gvec_tokamak` `spline_fourier_gvec_qa` `equilibrium_nested_sf-inverse-vs-gvec-w7x` |
@@ -442,6 +446,8 @@ flowchart TB
     subgraph empirical["empirical laws"]
         critical_gradient["critical gradient from averages along field lines"]
         critical_gradient_tokamak["critical gradient of circular tokamaks"]
+        confinement_law["scaling laws of the energy confinement"]
+        confinement_posterior["posterior of scaling laws over classes and devices"]
     end
     dispersion_relation ---|"0.2 %"| gyrokinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -453,10 +459,18 @@ flowchart TB
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     drift_fluid ---|"8e-9"| drift_alfven_fluid
     linkStyle 4 stroke:#2e7d4f,stroke-width:3px
-    gyrokinetics ---|"0.3 %"| quasilinear
-    linkStyle 5 stroke:#888888,stroke-width:3px
-    quasilinear ---|"1e-5"| profile_solver
+    confinement_posterior ---|"2e-9"| confinement_law
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    confinement_posterior ---|"0.1 %"| confinement_law
     linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    gyrokinetics ---|"0.3 %"| quasilinear
+    linkStyle 7 stroke:#888888,stroke-width:3px
+    dispersion_relation ---|"8e-4"| quasilinear
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"2e-4"| quasilinear
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
+    quasilinear ---|"1e-5"| profile_solver
+    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -478,6 +492,10 @@ flowchart TB
         quasilinear["quasilinear and gyrofluid fluxes"]
         profile_solver["steady profiles of temperature and density"]
     end
+    subgraph empirical["empirical laws"]
+        confinement_law["scaling laws of the energy confinement"]
+        confinement_posterior["posterior of scaling laws over classes and devices"]
+    end
     dispersion_relation ---|"0.2 %"| gyrokinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     dispersion_relation ---|"0.5 %"| gyrokinetic_markers
@@ -486,10 +504,18 @@ flowchart TB
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
     drift_fluid ---|"8e-9"| drift_alfven_fluid
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
-    gyrokinetics ---|"0.3 %"| quasilinear
-    linkStyle 4 stroke:#888888,stroke-width:3px
-    quasilinear ---|"1e-5"| profile_solver
+    confinement_posterior ---|"2e-9"| confinement_law
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    confinement_posterior ---|"0.1 %"| confinement_law
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    gyrokinetics ---|"0.3 %"| quasilinear
+    linkStyle 6 stroke:#888888,stroke-width:3px
+    dispersion_relation ---|"8e-4"| quasilinear
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"2e-4"| quasilinear
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    quasilinear ---|"1e-5"| profile_solver
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -499,7 +525,11 @@ flowchart TB
 | critical gradient from averages along field lines and critical gradient of circular tokamaks | threshold and stiffness of ion and electron modes | \(a/R_0\) \(0.01\) to \(0.03\) | 0.2 %, verified | 0.3 % | shape of the surfaces, \(a/R_0\) | fit to published gyrokinetic runs | `itg_lines_circular` `itg_lines_faces` `itg_lines_fluxes` |
 | dispersion relation of the uniform slab and drift waves in a fluid (Hasegawa-Wakatani) | frequency and growth of drift waves | \(k_y\rho_s\) \(0.1\) to \(2\) | 3e-14, verified | 1e-13 | none, equal equations | fluid equations | `hasegawa_wakatani_oracles` `drift_dispersion_fluid_roots` |
 | drift waves in a fluid (Hasegawa-Wakatani) and electromagnetic drift waves in a fluid | growth of drift waves without induction | \(\beta m_i/m_e\) \(1.00\cdot10^{-9}\) to \(1.00\cdot10^{-8}\) | 8e-9, verified | 1e-8 | induction and inertia of electrons | cold ions | `drift_dispersion_fluid_roots` `drift_alfven_oracles` |
+| posterior of scaling laws over classes and devices and scaling laws of the energy confinement | exponents at the maximum of the restricted likelihood | \(1/\text{width of the priors}\) \(1.00\cdot10^{-6}\) to \(1.00\cdot10^{-4}\) | 2e-9, verified | 1e-8 | priors | mean of the inputs of a device | `scaling_posterior` |
+| posterior of scaling laws over classes and devices and scaling laws of the energy confinement | exponent between devices minus that inside them | \(\text{devices}\) \(12\) | 0.1 %, verified | 0.6 % | none, equal equations | equal rows per device | `scaling_diagnosis` |
 | gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | linear growth rate and frequency of the Cyclone case | \(k_y\rho_i\) \(0.3\) | 0.3 %, undecided | 2.0 % | none, equal equations | geometry file, adiabatic electrons | `gk_line` |
+| dispersion relation of the uniform slab and quasilinear and gyrofluid fluxes | density response of fast Maxwellian ions in resonance with their drift | \(T_f/T_e\) \(20\) | 8e-4, verified | 0.1 % | none, equal equations | uniform field and potential | `gk_line` |
+| dispersion relation of the uniform slab and quasilinear and gyrofluid fluxes | density response of slowing-down ions on straight orbits | \(E_b/T_e\) \(30\) | 2e-4, verified | 0.1 % | none, equal equations | uniform field without drift | `gk_line` |
 | quasilinear and gyrofluid fluxes and steady profiles of temperature and density | turbulent particle flux of a trace of the main ions and of the electrons | \(r/a\) \(0.5\) | 1e-5, verified | 1e-5 | none, equal equations | linear modes and their amplitude | `impurity_transport_turbulence` `gk_turbulent_flux` |
 
 ## Waves
@@ -514,10 +544,16 @@ flowchart TB
     end
     subgraph principles["first principles"]
         alfven_modes["Alfven modes of the 3D equilibrium"]
+        cyclotron_layer["full waves in a layered cold plasma"]
+        cyclotron_layer_warm["full waves in a layered warm plasma with the Bernstein wave"]
         hot_dielectric["dielectric tensor from the distribution function"]
     end
     subgraph reduced["reduced models"]
         cyclotron_rays["rays of electron cyclotron waves"]
+        cyclotron_passes["rays over several passes with reflection at the wall"]
+        cyclotron_background["isotropic background of cyclotron waves"]
+        bernstein_rays["rays and absorption of the electron Bernstein wave"]
+        conversion_formula["conversion at the cut-off for a long gradient"]
     end
     alfven_cylinder ---|"0.1 %"| alfven_modes
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -527,6 +563,22 @@ flowchart TB
     linkStyle 2 stroke:#c99a00,stroke-width:3px
     hot_dielectric ---|"9.6 %"| cyclotron_rays
     linkStyle 3 stroke:#b5452c,stroke-width:3px
+    cyclotron_exact ---|"3e-7"| cyclotron_passes
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_passes ---|"0.8 %"| cyclotron_background
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
+    cyclotron_exact ---|"0.6 %"| cyclotron_layer
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    cyclotron_exact ---|"0.1 %"| cyclotron_layer
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_layer ---|"0.9 %"| conversion_formula
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
+    cyclotron_layer ---|"0.3 %"| cyclotron_layer_warm
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
+    hot_dielectric ---|"7e-13"| bernstein_rays
+    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_layer_warm ---|"4.4 %"| bernstein_rays
+    linkStyle 11 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -535,6 +587,14 @@ flowchart TB
 | rays in a slab, absorption of a cold plasma and rays of electron cyclotron waves | path, refraction, optical depth | \(T_e [keV]\) \(0.2\) | 1.0 %, accepted | 1.1 % | temperature in the optical depth. Cause: vanishes in proportion to the temperature | geometrical optics | `ec_waves_slab` `ec_waves_snell` `ec_waves_depth` `ec_waves_absorption` |
 | dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves | \(T_e [keV]\) \(0.17\) to \(10\) | 1.0 %, accepted | 2.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
 | dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves in a hot plasma | \(T_e [keV]\) \(20\) | 9.6 %, open | 4.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
+| rays in a slab, absorption of a cold plasma and rays over several passes with reflection at the wall | absorption in every pass and at the wall, field of both modes, reflection at a metal | \(pass\) \(1\) to \(6\) | 3e-7, verified | 1e-6 | none, equal equations | geometrical optics | `ec_passes_bounces` `ec_passes_polarisation` |
+| rays over several passes with reflection at the wall and isotropic background of cyclotron waves | share of the plasma in the power after the third pass, rough wall | \(loss at the wall\) \(0.05\) | 0.8 %, accepted | 1.8 % | none, equal equations. Cause: statistical error of the rays | absorption along a ray, torus | `ec_passes_diffuse` |
+| rays in a slab, absorption of a cold plasma and full waves in a layered cold plasma | reflection by a jump and by a linear density, collisional loss | \(k_0L\) \(0\) to \(50\) | 0.6 %, accepted | 1.0 % | none, equal equations. Cause: next order of geometrical optics in the loss, 6e-8 without it | none | `ec_slab_fresnel` `ec_slab_airy` `ec_slab_wkb` |
+| rays in a slab, absorption of a cold plasma and full waves in a layered cold plasma | reflection at the upper hybrid resonance | \(\beta\) \(0.2\) to \(0.5\) | 0.1 %, verified | 0.8 % | finite distance of the resonance from both ends | none | `ec_slab_budden` |
+| full waves in a layered cold plasma and conversion at the cut-off for a long gradient | conversion at the optimal angle and beside it, plane wave, beam, rough layer | \(k_0L\) \(180\) | 0.9 %, accepted | 2.0 % | \((k_0L)^{-1/2}\). Cause: falls by 0.55 for a gradient three times as long | flat layer | `ec_slab_mjolhus` `ec_slab_beam` `ec_slab_rough` |
+| full waves in a layered cold plasma and full waves in a layered warm plasma with the Bernstein wave | conversion and power of the Bernstein wave | \(T_e [keV]\) \(0.064\) to \(1.02\) | 0.3 %, verified | 0.4 % | \(T_e/m_ec^2\). Cause: vanishes in proportion to the temperature | flat layer | `ec_slab_warm` |
+| dielectric tensor from the distribution function and rays and absorption of the electron Bernstein wave | electrostatic response of a magnetised Maxwellian | \(b\) \(0.01\) to \(5.6\) | 7e-13, verified | 1e-8 | none, equal equations | not relativistic | `ec_bernstein_dispersion` |
+| full waves in a layered warm plasma with the Bernstein wave and rays and absorption of the electron Bernstein wave | wave number behind the upper hybrid layer | \(T_e [keV]\) \(6.40\cdot10^{-3}\) to \(0.0256\) | 4.4 %, accepted | 9.2 % | \(b\) and \(\varepsilon_{xy}^2/(\varepsilon_{xx}N^2)\). Cause: electromagnetic part, falls with the temperature | flat layer | `ec_bernstein_full` |
 
 ## Fast particles
 
@@ -696,6 +756,8 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         profile_solver["steady profiles of temperature and density"]
+        beam_reactions["beam-target reactions over the slowing down"]
+        pellet_ablation["pellet ablation, deposition and drift"]:::lonely
     end
     subgraph empirical["empirical laws"]
         confinement_law["scaling laws of the energy confinement"]
@@ -709,12 +771,20 @@ flowchart TB
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
     profile_solver ---|"9.8 %"| zero_d
     linkStyle 2 stroke:#c99a00,stroke-width:3px
+    profile_solver ---|"2.5 %"| zero_d
+    linkStyle 3 stroke:#b5452c,stroke-width:3px
     reaction_rates ---|"0.8 %"| reactivity_fit
-    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    reaction_rates ---|"5e-4"| beam_reactions
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    reaction_rates ---|"3.3 %"| reactivity_fit
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    profile_solver ---|"2e-7"| zero_d
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    linkStyle 8 stroke:#b5452c,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 5 stroke:#b5452c,stroke-width:3px
+    linkStyle 9 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -732,6 +802,8 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         profile_solver["steady profiles of temperature and density"]
+        beam_reactions["beam-target reactions over the slowing down"]
+        pellet_ablation["pellet ablation, deposition and drift"]:::lonely
     end
     subgraph empirical["empirical laws"]
         zero_d["0-D power balance"]
@@ -744,10 +816,16 @@ flowchart TB
     linkStyle 1 stroke:#c99a00,stroke-width:3px
     reaction_rates ---|"0.8 %"| reactivity_fit
     linkStyle 2 stroke:#c99a00,stroke-width:3px
+    reaction_rates ---|"5e-4"| beam_reactions
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    reaction_rates ---|"3.3 %"| reactivity_fit
+    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    profile_solver ---|"2e-7"| zero_d
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 3 stroke:#b5452c,stroke-width:3px
+    linkStyle 6 stroke:#b5452c,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    linkStyle 7 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -755,7 +833,11 @@ flowchart TB
 | steady profiles of temperature and density and scaling laws of the energy confinement | exponent of the gyroradius in \(B\tau_E\) at constant \(\beta\), \(\nu_*\) | \(\rho_*/\rho_{*0}\) \(0.94\) to \(1\) | 11 %, accepted | 14 % | transport with other scaling than gyro-Bohm. Cause: the law gives -2.69, gyro-Bohm transport -3 | none | `model_pairs_similarity` `scaling_law` |
 | profiles of constant conductivity and steady profiles of temperature and density | temperatures at constant conductivity | \(T_{edge}/T_0\) \(0.01\) to \(0.1\) | 2e-15, verified | 1e-10 | none, equal equations | none | `profile_transport_parabola` `profile_transport_sources` |
 | steady profiles of temperature and density and 0-D power balance | fusion power | \(T_b [keV]\) \(5\) to \(15.5\) | 9.8 %, accepted | 10 % | curvature of \(\langle\sigma v\rangle/T^2\) over the profile. Cause: the maximum near 14 keV lies above its average over the profile | reactivity, equal temperatures, pure fuel | `model_pairs_fusion` |
+| steady profiles of temperature and density and 0-D power balance | powers, energy and helium of a steady burning plasma at the same confinement time | \(n [m^{-3}]\) \(1.00\cdot10^{20}\), \(P_{aux} [MW]\) \(50\) | 2.5 %, open | 1e-7 | shape of the temperature beyond peaking and edge value, not given. Cause: shape of the temperature | confinement time, ratio of the temperatures, composition, reactivity, radiation | `operating_map` |
 | fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivity of D-T | \(T_i [keV]\) \(2\) to \(50\) | 0.8 %, accepted | 1.0 % | difference of two fits of the cross sections. Cause: cross section and reactivity are fitted separately | measured cross sections | `fusion_reactivity` |
+| fusion cross sections averaged over energies and beam-target reactions over the slowing down | reactions of one beam ion while it slows down, all four reactions | \(E_0 [keV]\) \(120\) | 5e-4, verified | 0.1 % | none, equal equations. Cause: time step of the path | cross sections, law of slowing down | `beam_fusion` |
+| fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivities of D-D and D-He3 | \(T_i [keV]\) \(5\) to \(50\) | 3.3 %, accepted | 4.5 % | published errors of the two fits for D-He3, 2.0 and 2.5 percent. Cause: cross section and reactivity are fitted separately | measured cross sections | `fuel_mixture` |
+| steady profiles of temperature and density and 0-D power balance | reactions of each channel in a mixture of H, D, T and He-3 with helium and an impurity | \(T_i [keV]\) \(50\) | 2e-7, verified | 3e-7 | none for flat profiles | reactivity, charge balance written twice | `fuel_mixture` |
 | bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung of electrons at ions | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit. Cause: fit | Born approximation | `model_pairs_radiation` |
 | bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung with collisions of electrons | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit, 2.5 percent of the part between electrons at 20 keV. Cause: fit | Born approximation | `model_pairs_radiation` |
 
@@ -800,6 +882,67 @@ flowchart TB
 | relativistic kinetic equation of electrons and current quench with runaway electrons | Dreicer rate with neon | \(E/E_D\) \(0.027\) to \(0.045\) | 0.1 %, accepted | 10 % | interpolation. Cause: interpolation | interpolated solutions of the first model | `runaway_kinetics_interpolation` |
 | relativistic kinetic equation of electrons and Coulomb collision operator | conductivity with trapped electrons, momentum returned in the first Legendre degree | \(f_t\) \(0.25\) to \(0.75\) | 6e-4, open | 1e-4 | none, equal equations. Cause: mesh of the first model | none | `model_pairs_resistance` |
 
+## Coils, blanket and power plant
+
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        coil_lines["field of lines of current by the law of Biot and Savart"]
+        elastic_exact["rotating elastic tube, inductance of a ring"]
+        plasma_ring["perfectly conducting elliptic ring"]
+    end
+    subgraph reduced["reduced models"]
+        coil_section["curved conductor of rectangular section"]
+        coil_legs["straight legs of rectangular section"]
+        coil_vault["inner legs as a cylinder of elastic layers"]
+        plasma_inductance["fit of the external inductance"]
+    end
+    coil_lines ---|"2e-5"| coil_legs
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    coil_lines ---|"0.4 %"| coil_section
+    linkStyle 1 stroke:#c99a00,stroke-width:3px
+    coil_legs ---|"6e-4"| coil_section
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    elastic_exact ---|"1e-9"| coil_vault
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    elastic_exact ---|"2e-4"| coil_section
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    plasma_ring ---|"1.3 %"| plasma_inductance
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
+```
+
+### Stellarator
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        coil_lines["field of lines of current by the law of Biot and Savart"]
+        elastic_exact["rotating elastic tube, inductance of a ring"]
+    end
+    subgraph reduced["reduced models"]
+        coil_section["curved conductor of rectangular section"]
+    end
+    coil_lines ---|"0.4 %"| coil_section
+    linkStyle 0 stroke:#c99a00,stroke-width:3px
+    elastic_exact ---|"2e-4"| coil_section
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+```
+
+| Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
+|---|---|---|---|---|---|---|---|
+| field of lines of current by the law of Biot and Savart and straight legs of rectangular section | largest field at 16 straight legs | \(n\) \(16\) | 2e-5, verified | 0.2 % | none, equal equations. Cause: extrapolation of the sum over lines | infinite length | `magnets_legs` |
+| field of lines of current by the law of Biot and Savart and curved conductor of rectangular section | largest field at a circular coil | \(d/R\) \(0.15\) | 0.4 %, accepted | 2.5 % | \((d/R)^2\). Cause: curvature beyond first order | uniform current density | `magnets_circle` |
+| straight legs of rectangular section and curved conductor of rectangular section | largest field half way up the straight legs | \(d/D\) \(0.32\) | 6e-4, verified | 0.4 % | neighbours at the distance \(D\) as lines, \((w^2-d^2)/12D^2\). Cause: neighbours as lines, length of the legs | field of a bar | `magnets_racetrack` |
+| rotating elastic tube, inductance of a ring and inner legs as a cylinder of elastic layers | stresses of a tube under a body force | \(r_2/r_1\) \(2.5\) | 1e-9, verified | 1e-9 | none, equal equations. Cause: bound of the test | linear elasticity | `coil_stress_tube` |
+| rotating elastic tube, inductance of a ring and curved conductor of rectangular section | inductance of a ring with rectangular section | \(d/R\) \(0.06\) | 2e-4, verified | 0.2 % | geometric mean distance of a rectangle. Cause: fit | uniform current density | `coil_stress_ring` |
+| perfectly conducting elliptic ring and fit of the external inductance | inductance, flux of a vertical field | \(a/R\) \(0.1\) to \(0.5\) | 1.3 %, accepted | 1.5 % | fit for elongations 1 to 2.2. Cause: fit | surface current | `plant_ring` |
+
 ## Foundations and other fields of physics
 
 ```mermaid
@@ -831,6 +974,8 @@ flowchart TB
 | Model | Missing |
 |---|---|
 | 3D equilibrium with islands | island with pressure gradient against an evolution |
+| isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions | stellarators only in a benchmark script |
+| thin resistive wall around a plasma | the circuits of the vertical instability with the same wall |
 | height and width of the pedestal | not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements |
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |
 | drift kinetics across an island | published threshold of small islands |
@@ -841,10 +986,15 @@ flowchart TB
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |
 | quasilinear and gyrofluid fluxes | saturation rule against nonlinear fluxes |
 | scaling laws of the energy confinement | the law of stellarators against the profile solver |
-| rays of electron cyclotron waves | full waves near cutoffs and in small beams |
+| rays of electron cyclotron waves | full waves in small beams, driven current |
+| rays over several passes with reflection at the wall | measured profiles and tiles of a multi-pass discharge |
+| full waves in a layered cold plasma | curved layers |
+| full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |
+| rays and absorption of the electron Bernstein wave | relativistic resonance, collisions, current, rays of another code |
 | beam deposition and slowing down | finite orbits and losses |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |
+| pellet ablation, deposition and drift | no second model of ablation or drift |
 | current quench with runaway electrons | losses in stochastic fields, 3D wall |
 | relativistic kinetic equation of electrons | finite orbits, losses |
 | self-gravitating particles | post-Newtonian terms are not implemented |

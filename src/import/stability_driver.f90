@@ -11,13 +11,16 @@ module milca_stability_driver
     use milca_family_bounds, only: family_lower_bound
     use milca_resistive_families, only: resistive_modes
     use milca_resistive_wall, only: wall_growth, feedback_growth
+    use milca_resistive_gradient, only: resistive_growth_gradient
+    use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
+        flux_point_scaled
     use milca_ideal_flux_vmec, only: vmec_force_error, vmec_flux_t, vmec_flux_read
     use milca_terpsichore_files, only: terpsichore_equilibrium_read
     use milca_gvec_state, only: gvec_equilibrium_read, is_gvec_state
     use milca_local_ballooning, only: ballooning_t, surface_ballooning, &
         resistive_ballooning
     use milca_flux_chart, only: flux_equilibrium_t
-    use milca_vacuum_family, only: vacuum_matrix
+    use milca_vacuum_family, only: vacuum_matrix, wall_points
     use milca_wall_surface, only: wall_surface_read
     use milca_coil_circuits, only: coil_circuits_t, feedback_loop_t
     use milca_makegrid_circuits, only: makegrid_circuits_read
@@ -127,13 +130,24 @@ module milca_stability_driver
     real(dp) :: bound = 0
     ! Growth rate over v_A/r0 of the last search, the fastest of its modes, 0 if stable.
     real(dp) :: found_growth = 0
-    ! Eigenvalue of the last ideal search and number of eigenvalues below the threshold.
+    ! Eigenvalue of the last ideal search and number of eigenvalues below the threshold. Of a
+    ! resistive search 1: found, 0: no growing mode up to twice the setting growth, -1: not converged.
     real(dp) :: found_lambda = 0
     integer :: found_below = 0
     ! Equilibrium in place of the file, and the mode of the last ideal search with its space.
     type(vmec_flux_t), allocatable :: given
     type(flux_space_t) :: found_space
     type(family_mode_t) :: found_mode
+    ! Complex growth rate over v_A/r0 of the mode in found_mode%x if it is resistive, and what
+    ! the last search took from its settings.
+    complex(dp) :: found_rate = 0
+    class(flux_equilibrium_t), allocatable :: found_chart
+    real(dp), allocatable :: found_surface(:, :), found_conductance
+    logical, allocatable :: found_kept(:, :)
+    type(coil_circuits_t), allocatable :: found_circuits
+    ! Most unstable field line of the last ballooning search, its s and half length
+    type(ballooning_t) :: found_line
+    real(dp) :: found_s = 0, found_half = 0
     ! A search near target that does not converge returns found_below = 1 instead of stopping.
     logical :: near_may_fail = .false.
     ! family_study needed a larger matrix than the solver can index. It then stops, or
@@ -214,6 +228,7 @@ contains
         integer :: k, i, j, ok
         call load(path, eq)
         call select_chart(eq, ch)
+        found_line = ballooning_t()
         print '(a,2es16.8)', 'ballooning: B0, r0', eq%b0, r0
         do k = 1, size(surfaces)
             if (surfaces(k) <= 0) exit
@@ -223,6 +238,9 @@ contains
             call surface_ballooning(ch, sqrt(surfaces(k)), eq%state%nfp, nalpha, nzeta0, &
                 half, points, 1.0_dp, r, ok)
             if (ok /= 0) error stop 'surface_ballooning'
+            if (r%gamma2 > found_line%gamma2) then
+                found_line = r; found_s = surfaces(k); found_half = half
+            end if
             print '(a,f7.4,2es16.8,es10.2,2f9.4)', 'ballooning: s, gamma^2, balance, '// &
                 'error, alpha, zeta0', surfaces(k), r%gamma2*r0**2, r%balance*r0**2, &
                 r%error*r0**2, r%alpha, r%zeta0
@@ -256,6 +274,7 @@ contains
                     ntor(i), best(1:2), nint(best(3))
             end do
         end do
+        call move_alloc(ch, found_chart)
     end subroutine ballooning
 
     subroutine family_study(path)
@@ -265,7 +284,7 @@ contains
         type(vmec_flux_t) :: eq
         type(flux_point_t) :: pt
         type(flux_space_t) :: space
-        type(family_mode_t) :: fam
+        type(family_mode_t) :: fam, near(1)
         class(flux_equilibrium_t), allocatable :: ch
         integer, allocatable :: m(:), n(:)
         real(dp), allocatable :: edges(:), share(:)
@@ -277,7 +296,7 @@ contains
         character(:), allocatable :: reason
         real(dp) :: ia, ib, skew, lower
         integer :: ok, j, h, nt, nz
-        found_growth = 0; too_large = .false.; found_mode = family_mode_t()
+        found_growth = 0; too_large = .false.; found_mode = family_mode_t(); found_rate = 0
         call load(path, eq)
         call select_chart(eq, ch)
         print '(a)', 'family: chart '//trim(chart)
@@ -363,6 +382,18 @@ contains
                 'fewer harmonics or cells')
             return
         end if
+        if (allocated(found_chart)) deallocate (found_chart)
+        allocate (found_chart, source=ch)
+        ! assignment from an unallocated array is not defined
+        if (allocated(found_surface)) deallocate (found_surface)
+        if (allocated(found_conductance)) deallocate (found_conductance)
+        if (allocated(found_kept)) deallocate (found_kept)
+        if (allocated(found_circuits)) deallocate (found_circuits)
+        if (allocated(surface)) found_surface = surface
+        if (allocated(factor)) found_surface = scaled_edge(ch, eq%state%nfp, factor)
+        if (allocated(conductance)) found_conductance = conductance
+        if (allocated(kept)) found_kept = kept
+        if (allocated(circuits)) found_circuits = circuits
         if (eta > 0) then
             call resistive_study(space, ch)
             return
@@ -380,6 +411,15 @@ contains
             return
         end if
         call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam, unit_rate > 0)
+        if (fam%status == 2) then
+            ! Lanczos without a shift fails next to the cluster at zero. Below the eigenvalue that
+            ! bisection has found, the search converges to its mode.
+            call family_near(space, ch, gam, 1.0_dp, 1.05_dp*fam%lambda, near)
+            if (near(1)%status == 0 .and. abs(near(1)%lambda/fam%lambda - 1) < 0.05_dp) then
+                near(1)%below = fam%below
+                fam = near(1)
+            end if
+        end if
         found_space = space; found_mode = fam
         if (unit_rate > 0 .and. fam%below == 0) then
             print '(a)', 'stable: no eigenvalue below -delta'
@@ -496,6 +536,7 @@ contains
         found_below = 1
         print '(a,i5)', 'family: eigenvalues below -delta with the wall made ideal', fam%below
         call family_identify(space, ch, fam, share)
+        found_space = space; found_mode = fam
         call print_rate(found_growth, fam%m_dom, fam%n_dom)
         do h = 1, space%nh
             if (share(h) > 0.05_dp) print '(a,2i4,f8.4)', '  (m, n), share', space%m(h), &
@@ -578,6 +619,7 @@ contains
         call resistive_modes(space, ch, gam, 1.0_dp, eta*r0, cmplx(growth/r0, frequency/r0, dp), &
             rates, x, residual, ok, viscosity*r0, ion_drift, parallel_viscosity*r0)
         if (ok /= 0) error stop 'resistive growth rate not found'
+        found_below = -1
         do k = 1, nmodes
             fam%x = x(:, k)
             call family_identify(space, ch, fam, share)
@@ -588,11 +630,16 @@ contains
                 call print_rate(real(rates(k))*r0, fam%m_dom, fam%n_dom)
                 if (unit_rate > 0 .and. abs(aimag(rates(k))) > 1e-3_dp*abs(rates(k))) &
                     print '(a,es11.4,a)', 'frequency  ', aimag(rates(k))*r0*unit_rate, ' 1/s'
+                if (real(rates(k))*r0 > found_growth) then
+                    found_space = space; found_mode = fam; found_rate = rates(k)*r0
+                end if
                 found_growth = max(found_growth, real(rates(k))*r0)
+                found_below = merge(1, max(found_below, 0), real(rates(k)) > 0)
             else if (abs(rates(k)) < 1e-2_dp*growth/r0) then
                 ! Gradients a = grad chi do not change the field. They are modes with
                 ! gamma = 0, at the distance growth from the start value.
                 print '(a)', 'no mode between 0 and twice growth: lower growth'
+                found_below = max(found_below, 0)
             else
                 print '(a)', 'not converged: this pair is no mode, change growth'
             end if
@@ -602,6 +649,62 @@ contains
             end do
         end do
     end subroutine resistive_study
+
+    function scaled_edge(ch, nfp, factor) result(points)
+        ! Points of the wall that vacuum_matrix makes of the edge
+        class(flux_equilibrium_t), intent(in) :: ch
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: factor
+        real(dp) :: points(3, nvt*nvz), edge(3, nvt*nvz)
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        type(flux_point_t) :: at
+        integer :: i, j
+        do j = 1, nvz
+            do i = 1, nvt
+                call ch%evaluate(1.0_dp, twopi*(i - 1)/nvt, twopi*(j - 1)/(nfp*nvz), at)
+                edge(:, i + (j - 1)*nvt) = at%x
+            end do
+        end do
+        points = wall_points(edge, nvt, nvz, factor)
+    end function scaled_edge
+
+    subroutine found_gradient(gradient, status)
+        ! Derivatives of found_growth of the last ideal, wall or resistive search in the data of its
+        ! equilibrium, and in the logarithms of resistivity and conductance, for walls and coils at rest.
+        type(flux_gradient_t), intent(out) :: gradient
+        integer, intent(out) :: status
+        integer, allocatable :: grid(:)
+        status = 1
+        if (aligned .or. .not. found_growth > 0 .or. .not. allocated(found_mode%x)) return
+        if (free) grid = [nvt, nvz]
+        if (eta > 0) then
+            call resistive_growth_gradient(found_space, found_chart, gam, 1.0_dp, eta*r0, &
+                found_rate/r0, found_mode%x, gradient, status, viscosity*r0, vacuum_grid=grid, &
+                surface=found_surface, conductance=found_conductance, kept=found_kept, &
+                circuits=found_circuits, drift=ion_drift, parallel_viscosity=parallel_viscosity*r0)
+            if (status == 0) call scale_gradient(gradient, r0)
+        else
+            call flux_eigenvalue_gradient(found_space, found_chart, gam, 1.0_dp, &
+                found_mode%lambda, found_mode%x, gradient, status, vacuum_grid=grid, &
+                surface=found_surface, conductance=found_conductance, kept=found_kept, &
+                circuits=found_circuits)
+            ! growth = sqrt(-lambda) r0
+            if (status == 0) call scale_gradient(gradient, -r0**2/(2*found_growth))
+        end if
+    end subroutine found_gradient
+
+    subroutine scale_gradient(gradient, factor)
+        type(flux_gradient_t), intent(inout) :: gradient
+        real(dp), intent(in) :: factor
+        integer :: k
+        do k = 1, size(gradient%point)
+            gradient%point(k) = flux_point_scaled(gradient%point(k), factor)
+        end do
+        gradient%conductance = factor*gradient%conductance
+        gradient%resistivity = factor*gradient%resistivity
+        if (allocated(gradient%wall)) gradient%wall = factor*gradient%wall
+        if (allocated(gradient%coils)) gradient%coils = factor*gradient%coils
+    end subroutine scale_gradient
 
     subroutine shorten_period(eq, n)
         ! One toroidal number n of an axisymmetric plasma has the period 2 pi/n. With 3 n
@@ -660,11 +763,44 @@ contains
     end function packed_edges
 
     subroutine program_defaults()
+        ! Every entry of the namelist, since one run can read several inputs.
         ! A larger core holds a mode that shifts the axis: s = 1e-3 lowers its growth rate by 1 %.
         chart = 'boozer'; aligned = .true.; conjugates = .true.; r0 = 0; core = 1e-6_dp
-        bm = 24; bk = 8; bnt = 96; bnz = 64; ntheta = 64; nzeta = 24; growth = 0
-        ksides = 2; search = .true.
+        bns = 101; bm = 24; bk = 8; bnt = 96; bnz = 64; ntheta = 64; nzeta = 24; growth = 0
+        n0 = 2; rows = 0; ksides = 2; mstep = 2; mpad = 3; mabs = 60; cells = 48; search = .true.
+        pack = 0; pack_iota = [2.0_dp/3, 0.0_dp, 0.0_dp, 0.0_dp]; pack_w = 0.04_dp; axis = 0
+        gam = 5.0_dp/3; delta = 1e-4_dp; target = 0; nmodes = 1
+        density = 0; density(0) = 1; conductivity = 0; conductivity(0) = 1
+        eta = 0; viscosity = 0; parallel_viscosity = 0; rotation = 0; frequency = 0
+        ion_drift = 0; ion_pressure = 0; ion_mass = 2.0141_dp
+        free = .false.; nvt = 48; nvz = 24; wall = 0; wall_file = ''; wall_conductance = 0
+        wall_openings = 0; coil_file = ''; coil_radius = 0; coil_resistance = 0
+        sensor_file = ''; feedback_gain = 0; feedback_phase = 0
+        surfaces = 0; nalpha = 16; nzeta0 = 8; points = 1000; turns = 10; wells = 0; ntor = 0
+        problem = 'ideal'; mass_density = 0; resistivity = 0; accuracy = 0; bound = 0
+        equilibrium_fine = ''
     end subroutine program_defaults
+
+    subroutine device_units(b0)
+        ! Settings of the namelist in units of mu0 v_A r0, v_A r0 and v_A/r0
+        real(dp), intent(in) :: b0
+        real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp), atomic_mass = 1.66053906892e-27_dp, &
+            charge = 1.602176634e-19_dp
+        unit_rate = b0/sqrt(mu0*mass_density)/r0
+        eta = resistivity/(mu0*unit_rate*r0**2)
+        viscosity = viscosity/(unit_rate*r0**2)
+        parallel_viscosity = parallel_viscosity/(unit_rate*r0**2)
+        rotation = rotation/unit_rate; frequency = frequency/unit_rate
+        ! Ion inertial length v_A/Omega_i
+        ion_drift = ion_pressure*ion_mass*atomic_mass*unit_rate*r0/(charge*b0)
+        growth = growth/unit_rate
+        wall_conductance = wall_conductance*mu0*unit_rate*r0
+        coil_resistance = coil_resistance/(mu0*unit_rate*r0)
+        feedback_gain = feedback_gain/unit_rate
+        if (problem == 'ideal') then
+            eta = 0; viscosity = 0
+        end if
+    end subroutine device_units
 
     subroutine read_program_input(path)
         ! Namelist &stability of mhd_stability, in SI units.

@@ -4,7 +4,7 @@ Which temperatures, density, current and nested equilibrium belong together in a
 heating?
 
 Use: [nested equilibrium](../doc/user/nested-equilibrium.md#steady-plasma). Code: `src/import/steady_plasma.f90`,
-`app/nested_equilibrium.f90`.
+`src/import/state_stability.f90`, `app/nested_equilibrium.f90`.
 
 ## Model
 
@@ -15,8 +15,8 @@ flux-surface average, $2\pi\psi$: toroidal flux, $2\pi I_\theta/\mu_0=I$, $G$: a
 |---|---|
 | surfaces, $\iota$ | $J\times B=\nabla p$ with $p$ and $I$ given ([map](spline-fourier-map.md)) |
 | $T_e,T_i,n_e$ | [steady transport](profile-transport.md) (P1) on these surfaces |
-| $p$ | $n_eT_e+\sum_jn_jT_i$ |
-| $I$ | $dI/ds+\mu_0p'I/\langle B^2\rangle=2\pi\psi'\langle j\cdot B\rangle/\langle B^2\rangle$ |
+| $p$ | $n_eT_e+\sum_jn_jT_i$ and the [fast ions](#fast-ions) |
+| $I$ | $dI/ds+\mu_0p'I/\langle B^2\rangle=2\pi\psi'\langle j\cdot B\rangle/\langle B^2\rangle$, (4) with $p_\parallel\ne p_\perp$ |
 
 The parallel current is the sum of the [bootstrap current](bootstrap-current.md), a prescribed driven current and the ohmic one,
 
@@ -39,8 +39,155 @@ The bootstrap and driven currents dissipate nothing, so $\eta j^2$ with the tota
 $I\le I(\iota=\iota_{\max})$ with $\iota_{\max}=$ `sawtooth_iota`. Outside this region $I$ is unchanged, because reconnection conserves
 the current within the surface where $q=1$. The limit leaves out the mixing of heat and the region beyond that surface.
 
-Dropped: fast-ion pressure, rotation, current driven by $\nabla\psi$ in islands, diffusion of the current in time
+Dropped: rotation, current driven by $\nabla\psi$ in islands, diffusion of the current in time
 ([current diffusion](current-diffusion.md)).
+
+## Fast ions
+
+**Alpha particles** join with `fast_alphas` (default). They slow down on the surface of their birth, $P_e$ their power into the
+electrons and $\tau_s$ their [slowing-down time](neutral-beams.md#slowing-down):
+
+$$
+p_\alpha=\tfrac13P_e\tau_s . \tag{3}
+$$
+
+The other charged products of a [fuel mixture](fuel-mixture.md) add their pressures with their own $P_e$ and $\tau_s$.
+
+**Other fast ions** enter with the surface averages $p_\parallel(\rho)$, $p_\perp(\rho)$ in `fast_rho`, `fast_parallel`,
+`fast_perpendicular`, for example from [`neutral_beam`](neutral-beams.md). Their $p_\perp-p_\parallel$ is carried by the species $h(s,B)$ of the
+[anisotropic equilibrium](spline-fourier-map.md#anisotropic-pressure) with the given $T_\perp/T_\parallel$ (`hot_anisotropy`) and $B_c$
+(`hot_critical_field`), and the rest is isotropic. Both averages are met on every surface, to `fast_missed` for the fit of
+$p_\perp-p_\parallel$ in $s$. $T_\perp/T_\parallel$ and $B_c$ only set how the pressure varies along a surface.
+
+With $\tau=1-\mu_0(p_\parallel-p_\perp)/B^2$, the current $I$ and $G$ of $\tau B$, $h_s=\partial h/\partial s$ at fixed $B$ and the helicity $N$ of $|B|$,
+
+$$
+\frac{dI}{ds}+\frac{\mu_0\langle p'+h_s\rangle}{\langle\tau B^2\rangle}I
+=\frac{2\pi\psi'\langle\tau^2j\cdot B\rangle}{\langle\tau B^2\rangle}, \tag{4}
+$$
+
+$$
+\langle\tau^2j\cdot B\rangle=\langle j\cdot B\rangle r
+-\frac{G+NI}{(\iota-N)\psi'}\Big[\langle p'+h_s\rangle-r\Big\langle\frac{p'+h_s}{\tau^2}\Big\rangle\Big],\qquad
+r=\frac{\langle\tau B^2\rangle}{\langle B^2/\tau\rangle}. \tag{5}
+$$
+
+(4) follows from $(\nabla\times\tau B)\times B=\mu_0(p'+h_s)\nabla s$ averaged over a surface, (5) from
+$\nabla\cdot\nabla\times\tau B=0$. (5) is exact in a tokamak and with quasi-symmetry. Bootstrap coefficients, ohmic heating $V_L\,\delta I$ and
+transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margin`) and $1+\mu_0(\partial p_\perp/\partial B)/B$
+(`mirror_margin`). Below zero the species has no equilibrium of this kind.
+
+### When an isotropic pressure is enough
+
+The force balance along a surface contains $h_s$ and $1/B^2$. To first order in the variation of $B$,
+
+$$
+\delta\,\frac{p'+h_s}{B^2}=-\frac{2\,\delta B}{B^3}\Big(p'+\frac{p_\parallel'+p_\perp'}2\Big), \tag{6}
+$$
+
+so the isotropic pressure $(p_\parallel+p_\perp)/2$ drives the same currents, not the mean $(p_\parallel+2p_\perp)/3$. It acts for
+`hot_anisotropy = 1`.
+
+Displacement of the magnetic axis by beam ions with $p_\parallel+p_\perp=200$ kPa $(1-\rho^2)^2$ in the ITER example and 100 kPa in the quasi-axisymmetric stellarator
+of [`precise-qa-bootstrap.nml`](../examples/nested-equilibrium/precise-qa-bootstrap.nml) at 5.9 T with 50 MW
+([script](../benchmarks/steady-plasma/fast_ions.py)). $B_c$ over the root mean square field is 0.7 and 1:
+
+| $T_\perp/T_\parallel$ | ITER, $p_\parallel\ne p_\perp$ [mm] | $(p_\parallel+p_\perp)/2$ | $(p_\parallel+2p_\perp)/3$ | stellarator [mm] | $(p_\parallel+p_\perp)/2$ | $(p_\parallel+2p_\perp)/3$ |
+|---|---|---|---|---|---|---|
+| 0.25 | 14.6, 14.6 | 13.4 | 10.8 | 55.7, 55.7 | 55.1 | 43.9 |
+| 0.5 | 14.3, 14.3 | 13.4 | 11.9 | 55.5, 55.4 | 55.1 | 48.8 |
+| 2 | 12.1, 12.6 | 13.4 | 14.9 | 54.5, 53.1 | 55.1 | 61.4 |
+| 4 | 10.7, 10.9 | 13.4 | 16.1 | 54.1, 49.6 | 55.1 | 66.4 |
+| 8 | 9.7, 8.9 | 13.4 | 16.9 | 53.5, 42.6 | 55.1 | 69.8 |
+
+- $(p_\parallel+p_\perp)/2$ is enough for the equilibrium to 11 % of what the fast ions do for $T_\perp/T_\parallel$ between 0.25 and 2. Alpha
+  particles lie there, beams where $p_\perp/p_\parallel$ of their slowed-down ions does. In ITER the remaining error of $\iota$ at the edge is below 4e-4.
+- Beams across the field and ions heated at a resonance, $T_\perp/T_\parallel\ge4$, need the anisotropic equilibrium. The error is 23 to 51 % in the tokamak. In the
+  stellarator it depends on $B_c$, 2 to 30 %.
+- The mean pressure is wrong by 12 to 90 %.
+
+## Stability of the state
+
+Each file of `stability_files` is an input of [`mhd_stability`](../doc/user/mhd/stability.md) for one family of modes: ideal with a
+fixed or free edge, with an ideal or resistive wall, resistive, vertical ($n=0$) or ballooning. `state_stability` runs it on the solved map and returns
+its largest growth rate $\gamma$ and $\partial\gamma$ in $p(s)$, $I(s)$ or $\iota(s)$, the edge, the toroidal flux, the density,
+the resistivity and the conductance of the wall. One eigenvector, the [gradient in the flux coordinates](stability-flux-coordinates.md#derivatives-of-the-growth-rate) and one
+[adjoint solve of the equilibrium](spline-fourier-map.md#derivatives-in-the-data) give all of them.
+
+**Marginal point.** `stability_margin` multiplies the pressure, both species together, or $I$ with a factor $f$ until
+
+$$
+\gamma^2(f)=\delta\,(v_A/R_0)^2\ \text{(ideal modes)},\qquad \gamma^2(f)=0\ \text{(ballooning modes)} \tag{7}
+$$
+
+by Newton steps with $\partial\gamma^2/\partial\ln f$, and by bisection where the mode is stable and has no eigenvalue. $\delta$ is the input `delta`.
+For a quantity $x$
+
+$$
+\frac{\partial\ln f}{\partial x}=-\frac{\partial G/\partial x}{\partial G/\partial\ln f},\qquad G=\gamma^2-\delta\frac{v_A^2}{R_0^2}
+\ \text{or}\ \gamma^2. \tag{8}
+$$
+
+$v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R_0$ at the axis with pressure and current.
+
+- The derivatives hold profiles and current as given. The answer of transport and bootstrap current to them is left out.
+- Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
+  test case.
+- The pressure at a free edge counts as zero. In the ITER example it is 0.2 % of that on the axis.
+- A resistive search converges next to a mode only. Without convergence it is repeated from 0.03 to 30 times `growth` and then stops. No growing
+  mode is reported only where the range up to twice `growth` is free of them.
+- Ballooning modes, and the charts `boozer` and `hamada`, need an isotropic pressure.
+
+| Test, circular tokamak with $R_0/a=3$ | Reference | Deviation |
+|---|---|---|
+| `state_stability_kink`, external (2,1) mode, derivatives in $p$, $I$, flux, density | differences of fourth order between solved states | below 2e-5, the error of the vacuum on 48 x 12 points |
+| `state_stability_hot`, the same with half of the pressure at $T_\perp=2T_\parallel$ | the same | below 2e-5 |
+| `state_stability_wall`, the same inside a resistive wall | the same | below 6e-5 |
+| `state_stability_tearing`, (2,1) mode, also in the resistivity | the same | below 3e-5, for the small ones in $p$ and the density 3e-4, the rounding of the search |
+| `state_stability_ballooning` | the same | below 3e-6 |
+| `spline_fourier_current_sensitivity_kink`, free boundary with coils, all data at once | the same | 4e-5 |
+| `state_stability_margin`, ballooning limit in $p$ and $I$, kink limit in $p$ | states at $f\pm1$ %, (8) against the factors of other states | stable on one side, unstable on the other, 1e-4, 2e-4 and 4e-3 |
+| the same | scaling of ideal MHD, $\partial\ln p_c/\partial\ln I+\partial\ln p_c/\partial\ln\psi=2$ | below 1e-3 |
+
+**Pressure limit.** Tokamak with $R_0=1$ m, $a=0.33$ m, elongation 1.6, 360 kA and $p=p_0(1-s)^2$, $n=1$, no wall. DCON, whose solution is
+[independent](stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl), finds the limit at $p_0=30.02$ kPa
+([script](../benchmarks/state-stability/pressure_limit.py)):
+
+| $\sqrt\delta$ | $p_0$ [kPa] | difference to DCON |
+|---|---|---|
+| 3.2e-3 | 30.25 | 0.77 % |
+| 1e-3 | 30.15 | 0.44 % |
+| 0, linear in $\gamma$ | 30.11 | 0.29 % |
+
+The last step of the search changes $p_0$ by 2e-4, 96 instead of 144 cells by 4e-4. $\partial\ln p_0/\partial\ln I=3.36$ at the limit.
+
+**The limit with fast ions.** 40 % of the pressure belong to fast ions with $T_\perp/T_\parallel$ at $B_c=1$ T, the field on the axis. $P$ is the volume average of
+$(p_\parallel+p_\perp)/2$ at the limit, 10.84 kPa with the thermal plasma alone. Columns 3 and 4: change of $P$ if the surface averages
+of the isotropic pressure replace the fast ions:
+
+| $T_\perp/T_\parallel$ | $P$ [kPa] | $(p_\parallel+p_\perp)/2$ | $(p_\parallel+2p_\perp)/3$ |
+|---|---|---|---|
+| 0.25 | 11.86 | -8.8 % | -0.9 % |
+| 0.5 | 11.66 | -7.1 % | -2.6 % |
+| 2 | 10.98 | -1.5 % | -4.5 % |
+| 4 | 10.67 | +1.0 % | -4.5 % |
+
+- Fast ions along the field raise the limit by up to 9 %, those across it lower it by 2 %. The isotropic pressure that gives the right
+  equilibrium misses the first part and errs to the safe side there.
+- An isotropic pressure is thus enough for the limit to 9 %. The next digit needs $p_\parallel\ne p_\perp$ in the modes as well.
+- The fast ions follow the field here. Their kinetic response is left out.
+
+**ITER example.** Growth rates of [the state below](#example), $n=1$, with 10, 20 and 40 radial elements of the equilibrium:
+
+| Input | Mode | 10 | 20 | 40 |
+|---|---|---|---|---|
+| [`iter-kink`](../examples/steady-plasma/iter-kink.nml), ideal, no wall | $(1,-1)$ on the plateau of $q=1$ | 7.30e4 1/s | 6.77e4 1/s | 6.51e4 1/s |
+| the same with a resistive wall at 1.3 $a$, 7e7 S | $(1,-1)$ | 6.17e4 1/s | 5.94e4 1/s | 5.80e4 1/s |
+| [`iter-tearing`](../examples/steady-plasma/iter-tearing.nml), $\eta=10^{-7}$ | | 44.3 1/s | 30.3 1/s | 30.3 1/s |
+| [`iter-ballooning`](../examples/steady-plasma/iter-ballooning.nml) | | 1.89e5 1/s | 1.50e5 1/s | 1.40e5 1/s |
+
+The mixing of sawteeth leaves $q\approx1$ inside and a step of the gradients at its edge, which the equilibrium resolves slowly. These
+rates are no result for ITER: the internal kink grows on the time of the sawtooth and the model of sawteeth already accounts for it.
 
 ## Iteration
 
@@ -60,20 +207,27 @@ $I$ and $p$ change by less than `current_tolerance` of their maxima.
 | `bootstrap_current_conductivity` | independent implementation in TORAX | below 1e-13 |
 | `steady_plasma_voltage`, uniform $T$ | [conductivity on concentric circles](../benchmarks/steady-plasma/ohmic.py), $R/a=10$, 20, 40 | 1.07 %, 0.33 %, 0.08 %, falls as $(a/R)^2$ |
 | the same at high collisionality, $R/a=100$ | voltage of Spitzer in a cylinder with (18) | 3e-6 |
-| `steady_plasma_balance` | heating $=P_{\rm ext}+P_{\rm fus}/5+V_LI$ | below 2 % of $V_LI$ |
+| `fast_pressure_alphas`, 5 to 30 keV | integral of the slowing-down distribution with the time and critical speed of the formulary | 3e-4, the rounding of its constant |
+| the same, D and He-3 at 60 keV | sum of these integrals over the charged products | below 1e-3 |
+| `fast_pressure_split` | averages of both pressures on surfaces of a solved stellarator | 1e-4 |
+| `fast_pressure_current`, $\tau-1$ up to 4 % | (4) against $\nabla\times B$ of solved equilibria, terms in $\tau$ change $\langle j\cdot B\rangle$ by 8 % | tokamak 1e-3 with 10 and 4e-4 with 20 elements, stellarator without quasi-symmetry 3e-3 with 10 |
+| `fast_pressure_shift`, $T_\perp/T_\parallel=0.5$, 2, $R_0/a=5$, 10, 20 | axis with the pressure $(p_\parallel+p_\perp)/2$ | 0.6, 0.2, 0.07 % and 3.3, 1.4, 0.6 %. With $(p_\parallel+2p_\perp)/3$ 10 to 14 % |
+| `steady_plasma_balance` | heating $=P_{\rm ext}+\tfrac{3.52}{17.59}P_{\rm fus}+V_LI$ | below 2 % of $V_LI$ |
 
 ## Example
 
 [ITER](../examples/steady-plasma/iter.nml) at 15 MA and 50 MW without X-point, with assumed 4.5 keV at $\rho=0.94$ and without helium ash and
 line radiation:
 
-| Quantity | Value |
-|---|---|
-| bootstrap current | 4.15 MA |
-| loop voltage | 42.6 mV |
-| $T_e(0)$, $T_i(0)$ | 31.7, 30.7 keV |
-| fusion power | 1.02 GW |
-| energy confinement time | 1.79 s |
+| Quantity | Value | without the pressure of the alpha particles |
+|---|---|---|
+| bootstrap current | 4.08 MA | 4.15 MA |
+| loop voltage | 43.1 mV | 42.7 mV |
+| $T_e(0)$, $T_i(0)$ | 31.3, 30.2 keV | 31.6, 30.7 keV |
+| fusion power | 1.00 GW | 1.02 GW |
+| energy confinement time | 1.79 s | 1.79 s |
+| energy of thermal plasma, alpha particles | 451, 56 MJ | 455 MJ |
+| displacement of the magnetic axis | 0.456 m | 0.418 m |
 
 The numerical error is below 1e-3. The errors of the transport coefficients and of the assumed edge temperature dominate and are those of
 [`profile_transport`](profile-transport.md) on the same equilibrium.

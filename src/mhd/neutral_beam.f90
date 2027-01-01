@@ -10,6 +10,7 @@ module milca_neutral_beam
     use milca_bootstrap_current, only: bootstrap_surface_t, bootstrap_chart_surfaces, &
         bootstrap_collisionality
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_profiles, LOSS_SHINE, LOSS_BESIDE
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field
     use milca_flux_label, only: flux_label_build
     use milca_flux_line, only: flux_space_t, line_plasma_t, line_integral, line_spread, &
@@ -22,7 +23,7 @@ module milca_neutral_beam
     implicit none
     private
     public :: beam_t, beam_plasma_t, beam_space_t, beam_line_t, beam_result_t, beam_slowing_t
-    public :: beam_space_build, beam_lines, beam_heat, beam_slow, beam_speed
+    public :: beam_space_build, beam_lines, beam_heat, beam_slow, beam_speed, beam_profiles
 
     real(dp), parameter :: dalton = 1.66053906660e-27_dp, elementary = 1.602176634e-19_dp
     real(dp), parameter :: electron = 9.1093837015e-31_dp, eps0 = 8.8541878128e-12_dp
@@ -84,6 +85,8 @@ module milca_neutral_beam
     type :: beam_result_t
         !> Shares of the power that cross the plasma and that miss it
         real(dp) :: shine = 0, missed = 0
+        !> Atoms that cross the plasma [10^20/s]
+        real(dp) :: crossed = 0
         real(dp) :: dshine(beam_inputs) = 0
         !> Share of the ions born on trapped orbits, current [A] without them, mean of v . B/(v B)
         real(dp) :: trapped = 0, passing = 0, pitch = 0
@@ -225,6 +228,7 @@ contains
             result%shine = result%shine + share*left(0)
             result%dshine = result%dshine + share*left(1:)
             rate = beam%power*share/(energy*unit_energy)
+            result%crossed = result%crossed + rate*left(0)
             born = rate*born
             atoms = atoms + sum(born([1, 2, 6], :, 0), 2)
             ! The power is given and the rate falls with the energy
@@ -238,6 +242,38 @@ contains
         if (.not. atoms(1) > 0) return
         result%pitch = atoms(2)/atoms(1); result%trapped = atoms(3)/atoms(1)
     end subroutine beam_heat
+
+    type(fast_ion_profiles_t) function beam_profiles(space, beam, plasma, result) result(o)
+        !! The steady slowing down without orbits as profiles for the transport. The ions of (13)
+        !! receive the energy 3 T/2 with which an ion joins the plasma, here it is separate.
+        type(beam_space_t), intent(in) :: space
+        type(beam_t), intent(in) :: beam
+        type(beam_plasma_t), intent(in) :: plasma
+        type(beam_result_t), intent(in) :: result
+        real(dp) :: n, t
+        integer :: k, shells
+        shells = size(space%volume)
+        o = fast_ion_profiles([(k/real(shells, dp), k=0, shells)], space%volume)
+        o%power = beam%power*1.0e6_dp
+        o%source = beam%power*sum(beam%share*[1, 2, 3])/(beam%energy*unit_energy)*1.0e20_dp
+        o%lost([LOSS_SHINE, LOSS_BESIDE]) = o%power*[result%shine, result%missed]
+        o%escaped(LOSS_SHINE) = result%crossed*1.0e20_dp
+        o%escaped(LOSS_BESIDE) = o%source*result%missed
+        do k = 1, shells
+            call plasma%at((k - 0.5_dp)/shells, n, t)
+            associate (s => result%shell(:, k), v => space%volume(k))
+                o%particles(k) = s(BEAM_BIRTH)*1.0e20_dp/v
+                o%thermal(k) = 1.5_dp*t*unit_energy*s(BEAM_BIRTH)*1.0e6_dp/v
+                o%electrons(k) = s(BEAM_ELECTRONS)*1.0e6_dp/v
+                o%ions(k) = s(BEAM_IONS)*1.0e6_dp/v - o%thermal(k)
+                o%parallel(k) = s(BEAM_PARALLEL)*1.0e6_dp/v
+                o%perpendicular(k) = s(BEAM_PERPENDICULAR)*1.0e6_dp/v
+                o%density(k) = s(BEAM_FAST)*1.0e20_dp/v
+                o%unshielded(k) = s(BEAM_UNSHIELDED)*sqrt(space%surface(k)%b2)/space%flux(k)
+                o%current(k) = s(BEAM_CURRENT)*sqrt(space%surface(k)%b2)/space%flux(k)
+            end associate
+        end do
+    end function beam_profiles
 
     pure subroutine attenuate(space, line, plasma, energy, mass, born, through)
         !! (1), (4), (5): adds the births of a beam of one atom, and what crosses the plasma, with

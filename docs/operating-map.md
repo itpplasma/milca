@@ -18,6 +18,8 @@ $$\frac{T}{\langle T\rangle}=b+(p-b)(1-x^2)^{\alpha},\qquad \alpha+1=\frac{p-b}{
 $f_\alpha$ is the share of the alpha power that stays, $\lambda$ the share of the line radiation subtracted before the heat counts in the confinement law. The
 density has the form (O3) too. $P_{\rm ext}<0$ means more alpha heating than losses.
 
+(O1) and (O2) hold for equal parts of D and T. With given amounts of H, D, T and He-3 the four reactions, the charge balance and the ash follow [(F1) and (F2)](fuel-mixture.md).
+
 | Route | $\tau$ | Shapes |
 |---|---|---|
 | confinement law | $\tau_1P^{-a}$ of the [tables](../doc/user/quantities/transport.md) | (O3) with given $p$ |
@@ -50,6 +52,9 @@ operating_map CASE.nml [KNOWLEDGE_DIRECTORY [MAP.csv]]
 [Examples](../examples/operating-map). `case`, `given_value`, `choose`, `correlated` are those of [`plasma_chain`](../doc/user/quantities/index.md#use).
 `limit_of` names a quantity and its bound. `candidate_measurement` lists measurements to [rank](next-measurement.md). `map` holds ranges, $\lambda$, $b$, the factors on size and field at fixed shape and safety factor, and the
 input of the transport solver. A state takes 2 µs, 2000 best points 0.3 s, 2000 calculated profiles 2 s on 16 cores.
+
+The route with a confinement law also runs [in the browser](../doc/apps/index.md) from the same source. Its numbers are compared with the
+native program within the rounding of both ([check](../web/operating-map/check.mjs)).
 
 | Limit | Tokamak | Stellarator |
 |---|---|---|

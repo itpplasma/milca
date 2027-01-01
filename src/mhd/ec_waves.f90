@@ -14,7 +14,8 @@ module milca_ec_waves
     implicit none
     private
     public :: ec_point_t, ec_medium_t, ec_ray_t, ec_wave_t
-    public :: ec_dispersion, ec_absorption, ec_trace, ec_trace_tangent, ec_refract, ec_solve
+    public :: ec_dispersion, ec_absorption, ec_trace, ec_trace_tangent, ec_refract, ec_solve, &
+        ec_solve_transposed, ec_rate, ec_vector_y, ec_polarisation, ec_across
 
     integer, parameter, public :: EC_O_MODE = 1, EC_X_MODE = 2
     integer, parameter, public :: EC_OK = 0, EC_MISSED = 1, EC_REFLECTED = 2, EC_RESONANCE = 3, &
@@ -30,9 +31,10 @@ module milca_ec_waves
     integer, parameter :: nodes = 24
 
     !> The plasma at one position: dx/dy, B [T] and dB_i/dy_j, n_e [m^-3] and its gradient in y,
-    !> T_e [eV], the flux label and the Cartesian position x [m].
+    !> T_e [eV] and its gradient, the flux label and the Cartesian position x [m].
     type :: ec_point_t
         real(dp) :: xy(3, 3) = 0, b(3) = 0, by(3, 3) = 0, density = 0, ny(3) = 0, temperature = 0
+        real(dp) :: ty(3) = 0
         real(dp) :: rho = 0, x(3) = 0
         logical :: inside = .true.
     end type ec_point_t
@@ -362,12 +364,17 @@ contains
                 z = part(k)%y(:, i)
                 call medium%evaluate(z(1:3), point)
                 left = .not. point%inside
-                call ec_dispersion(wave%mode, z(4:6), normalised_field(point, wave), &
+                call ec_dispersion(wave%mode, z(4:6), ec_vector_y(point, wave), &
                     normalised_density(point, wave), d, g, h, hx)
                 if (left) exit
                 ray%hamiltonian = max(ray%hamiltonian, abs(d))
             end do
-            if (left) last = i
+            if (left) then
+                problem%t1 = crossing(i)
+                call ode_integrate(problem, work, part(k), status, context)
+                last = part(k)%nsteps + 1
+                z = part(k)%y(:, last)
+            end if
             ray%t = [ray%t, part(k)%t(2:last)]
             ray%z = reshape([ray%z, part(k)%y(:, 2:last)], [EC_STATE, size(ray%t)])
             if (left) then
@@ -378,7 +385,44 @@ contains
             if (ray%status /= EC_UNFINISHED) exit
         end do
         ray%part = part(:min(k, parts))
+    contains
+        real(dp) function crossing(i) result(t)
+            ! Last time inside between the steps i - 1 and i, from the cubic through both ends
+            integer, intent(in) :: i
+            type(ec_point_t) :: q
+            real(dp) :: f0(EC_STATE), f1(EC_STATE), low, high, s, h
+            integer :: it
+            call ec_rate(medium, wave, part(k)%y(:, i - 1), f0)
+            call ec_rate(medium, wave, part(k)%y(:, i), f1)
+            h = part(k)%t(i) - part(k)%t(i - 1)
+            low = 0; high = 1
+            do it = 1, 50
+                s = (low + high)/2
+                associate (a => part(k)%y(1:3, i - 1), b => part(k)%y(1:3, i))
+                    call medium%evaluate(a + s**2*(3 - 2*s)*(b - a) + h*s*(1 - s)*((1 - s)*f0(1:3) &
+                        - s*f1(1:3)), q)
+                end associate
+                if (q%inside) then
+                    low = s
+                else
+                    high = s
+                end if
+            end do
+            t = part(k)%t(i - 1) + low*h
+        end function crossing
     end subroutine ec_trace
+
+    subroutine ec_rate(medium, wave, z, dz)
+        !! Derivative of the state in the ray parameter
+        class(ec_medium_t), intent(in), target :: medium
+        type(ec_wave_t), intent(in) :: wave
+        real(dp), intent(in) :: z(:)
+        real(dp), intent(out) :: dz(:)
+        type(context_t) :: context
+        real(dp) :: none(EC_STATE, 0), nothing(EC_STATE, 0)
+        context%medium => medium; context%wave = wave
+        call ray_rate(context, z, none, dz, nothing)
+    end subroutine ec_rate
 
     subroutine ec_trace_tangent(medium, wave, ray, dz0, dscale, dz)
         !! Derivative dz(:, k) of the final state of a traced ray in the directions dz0(:, k) of its
@@ -419,7 +463,7 @@ contains
         real(dp), intent(out), optional :: dn_in(:, :)
         real(dp) :: y(3), x, d, g(3), h(3), hx, kappa, c, dy(3), dx, dk
         integer :: it, k
-        y = normalised_field(point, wave); x = normalised_density(point, wave)
+        y = ec_vector_y(point, wave); x = normalised_density(point, wave)
         c = dot_product(n_out, normal)
         n_in = n_out
         status = EC_REFLECTED
@@ -485,7 +529,7 @@ contains
         real(dp) :: ddens, dpar, factor, drho
         integer :: i
         call self%medium%evaluate(z(1:3), p)
-        y = normalised_field(p, self%wave); x = normalised_density(p, self%wave)
+        y = ec_vector_y(p, self%wave); x = normalised_density(p, self%wave)
         call ec_dispersion(self%wave%mode, z(4:6), y, x, d, g, h, hx)
         factor = field_factor(self%wave)
         dy_y = factor*p%by
@@ -493,7 +537,7 @@ contains
         force = matmul(h, dy_y) + hx*dx_y
         dz = 0
         dz(1:3) = ec_solve(p%xy, g)
-        dz(4:6) = -solve_transposed(p%xy, force)
+        dz(4:6) = -ec_solve_transposed(p%xy, force)
         k0 = 2*pi*self%wave%frequency/light
         yy = norm2(y); par = 0; perp = 0; rate = 0; mu = 0; decay = exp(-z(7))
         if (self%wave%absorption .and. x > 0 .and. yy > 0) then
@@ -543,7 +587,7 @@ contains
                 dforce = matmul(dh, dy_y) + matmul(h, dby) + dhx*dx_y + hx*dny
                 ds(:, i) = 0
                 ds(1:3, i) = ec_solve(p%xy, dg - matmul(dpoint, dz(1:3)))
-                ds(4:6, i) = -solve_transposed(p%xy, dforce + matmul(dz(4:6), dpoint))
+                ds(4:6, i) = -ec_solve_transposed(p%xy, dforce + matmul(dz(4:6), dpoint))
                 if (mu > 0) then
                     dyy = dot_product(y, dyv)/yy
                     dpar = (dot_product(dn, y) + dot_product(z(4:6), dyv))/yy - par*dyy/yy
@@ -567,6 +611,43 @@ contains
         end do
     end subroutine ray_rate
 
+    function ec_polarisation(mode, d, y) result(e)
+        !! Unit field of a mode in the limit of low density for the unit direction d of the wave and
+        !! the vector y = e B/(m omega). With e1 in the plane of d and B across d and e2 = b x d,
+        !! theta the angle to B and k = cos theta/(Y sin^2 theta/2 + sqrt(Y^2 sin^4 theta/4 +
+        !! cos^2 theta)) the O mode is (1, -i k) and the X mode (-i k, 1) before normalisation.
+        integer, intent(in) :: mode
+        real(dp), intent(in) :: d(3), y(3)
+        complex(dp) :: e(3)
+        real(dp) :: b(3), c, s, k, e1(3), e2(3), size_y
+        size_y = norm2(y)
+        b = y/size_y
+        c = dot_product(b, d)
+        e2 = cross(b, d); s = norm2(e2)
+        if (s > 1.0e-12_dp) then
+            e2 = e2/s
+        else
+            e2 = ec_across(d)
+        end if
+        e1 = cross(e2, d)
+        k = c/(size_y*s**2/2 + sqrt((size_y*s**2/2)**2 + c**2))
+        if (mode == EC_O_MODE) then
+            e = e1 - (0, 1)*k*e2
+        else
+            e = e2 - (0, 1)*k*e1
+        end if
+        e = e/sqrt(1 + k**2)
+    end function ec_polarisation
+
+    pure function ec_across(d) result(e)
+        !! Any unit vector across d
+        real(dp), intent(in) :: d(3)
+        real(dp) :: e(3)
+        e = 0; e(minloc(abs(d), 1)) = 1
+        e = cross(d, e)
+        e = e/norm2(e)
+    end function ec_across
+
     pure real(dp) function field_factor(wave)
         type(ec_wave_t), intent(in) :: wave
         field_factor = charge/(2*pi*mass*wave%frequency)
@@ -577,12 +658,13 @@ contains
         density_factor = charge**2/(epsilon0*mass*(2*pi*wave%frequency)**2)
     end function density_factor
 
-    pure function normalised_field(point, wave) result(y)
+    pure function ec_vector_y(point, wave) result(y)
         type(ec_point_t), intent(in) :: point
         type(ec_wave_t), intent(in) :: wave
         real(dp) :: y(3)
+        !! e B/(m omega)
         y = field_factor(wave)*point%b
-    end function normalised_field
+    end function ec_vector_y
 
     pure real(dp) function normalised_density(point, wave) result(x)
         type(ec_point_t), intent(in) :: point
@@ -599,13 +681,13 @@ contains
             dot_product(b, cross(a(:, 1), a(:, 2)))]/dot_product(a(:, 1), c)
     end function ec_solve
 
-    pure function solve_transposed(a, b) result(x)
+    pure function ec_solve_transposed(a, b) result(x)
         real(dp), intent(in) :: a(3, 3), b(3)
         real(dp) :: x(3), c(3)
         c = cross(a(:, 2), a(:, 3))
         x = (b(1)*c + b(2)*cross(a(:, 3), a(:, 1)) + b(3)*cross(a(:, 1), a(:, 2))) &
             /dot_product(a(:, 1), c)
-    end function solve_transposed
+    end function ec_solve_transposed
 
     pure function cross(a, b) result(c)
         real(dp), intent(in) :: a(3), b(3)

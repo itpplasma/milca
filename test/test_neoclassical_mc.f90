@@ -129,7 +129,7 @@ contains
         real(dp) :: x, te, ti
         integer :: k
         call plasma(2, er)
-        control = nmc_control_t(markers=24000, global=.true., width=0.001_dp, longest=200.0_dp, &
+        control = nmc_control_t(markers=96000, global=.true., width=0.001_dp, longest=200.0_dp, &
             start=[place - 0.01_dp, place + 0.01_dp])
         call nmc_run(f, p, control, [place - 0.01_dp, place + 0.01_dp], flux, status)
         if (status /= NMC_OK) error stop 'run'

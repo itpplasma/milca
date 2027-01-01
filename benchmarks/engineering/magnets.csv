@@ -1,0 +1,123 @@
+check,case,milca,reference,deviation_percent,source
+ripple,n=16 t=0.4 z=0.26,1.3527,1.3882,-2.55,PROCESS
+ripple,n=16 t=0.4 z=0.4,1.256,1.3173,-4.65,PROCESS
+ripple,n=16 t=0.4 z=0.55,1.1927,1.2414,-3.92,PROCESS
+ripple,n=16 t=0.4 z=0.7,1.1528,1.1655,-1.08,PROCESS
+ripple,n=16 t=0.5 z=0.26,1.2417,1.2947,-4.09,PROCESS
+ripple,n=16 t=0.5 z=0.4,1.177,1.237,-4.85,PROCESS
+ripple,n=16 t=0.5 z=0.55,1.1334,1.1751,-3.55,PROCESS
+ripple,n=16 t=0.5 z=0.7,1.1058,1.1132,-0.67,PROCESS
+ripple,n=16 t=0.6 z=0.26,1.1572,1.2124,-4.55,PROCESS
+ripple,n=16 t=0.6 z=0.4,1.1153,1.1678,-4.50,PROCESS
+ripple,n=16 t=0.6 z=0.55,1.0867,1.12,-2.98,PROCESS
+ripple,n=16 t=0.6 z=0.7,1.0686,1.0723,-0.34,PROCESS
+ripple,n=16 t=0.7 z=0.26,1.0909,1.1403,-4.34,PROCESS
+ripple,n=16 t=0.7 z=0.4,1.0658,1.1088,-3.89,PROCESS
+ripple,n=16 t=0.7 z=0.55,1.0488,1.0751,-2.45,PROCESS
+ripple,n=16 t=0.7 z=0.7,1.0384,1.0414,-0.29,PROCESS
+ripple,n=16 t=0.8 z=0.26,1.0375,1.0774,-3.70,PROCESS
+ripple,n=16 t=0.8 z=0.4,1.0252,1.059,-3.20,PROCESS
+ripple,n=18 t=0.4 z=0.26,1.3582,1.384,-1.87,PROCESS
+ripple,n=18 t=0.4 z=0.4,1.2606,1.3168,-4.27,PROCESS
+ripple,n=18 t=0.4 z=0.55,1.1966,1.2448,-3.87,PROCESS
+ripple,n=18 t=0.4 z=0.7,1.1561,1.1728,-1.43,PROCESS
+ripple,n=18 t=0.5 z=0.26,1.247,1.2917,-3.46,PROCESS
+ripple,n=18 t=0.5 z=0.4,1.1814,1.2371,-4.51,PROCESS
+ripple,n=18 t=0.5 z=0.55,1.1372,1.1787,-3.52,PROCESS
+ripple,n=18 t=0.5 z=0.7,1.1089,1.1202,-1.01,PROCESS
+ripple,n=18 t=0.6 z=0.26,1.1624,1.2104,-3.96,PROCESS
+ripple,n=18 t=0.6 z=0.4,1.1197,1.1685,-4.18,PROCESS
+ripple,n=18 t=0.6 z=0.55,1.0904,1.1236,-2.95,PROCESS
+ripple,n=18 t=0.6 z=0.7,1.0716,1.0787,-0.66,PROCESS
+ripple,n=18 t=0.7 z=0.26,1.0959,1.139,-3.79,PROCESS
+ripple,n=18 t=0.7 z=0.4,1.07,1.1098,-3.58,PROCESS
+ripple,n=18 t=0.7 z=0.55,1.0525,1.0785,-2.41,PROCESS
+ripple,n=18 t=0.7 z=0.7,1.0414,1.0472,-0.55,PROCESS
+ripple,n=18 t=0.8 z=0.26,1.0424,1.0767,-3.18,PROCESS
+ripple,n=18 t=0.8 z=0.4,1.0295,1.0602,-2.89,PROCESS
+ripple,n=18 t=0.8 z=0.55,1.0213,1.0424,-2.02,PROCESS
+ripple,n=20 t=0.4 z=0.26,1.3624,1.3917,-2.11,PROCESS
+ripple,n=20 t=0.4 z=0.4,1.2642,1.323,-4.44,PROCESS
+ripple,n=20 t=0.4 z=0.55,1.1996,1.2493,-3.97,PROCESS
+ripple,n=20 t=0.4 z=0.7,1.1587,1.1756,-1.44,PROCESS
+ripple,n=20 t=0.5 z=0.26,1.251,1.2989,-3.68,PROCESS
+ripple,n=20 t=0.5 z=0.4,1.1849,1.2427,-4.65,PROCESS
+ripple,n=20 t=0.5 z=0.55,1.1401,1.1825,-3.59,PROCESS
+ripple,n=20 t=0.5 z=0.7,1.1114,1.1223,-0.97,PROCESS
+ripple,n=20 t=0.6 z=0.26,1.1664,1.2171,-4.17,PROCESS
+ripple,n=20 t=0.6 z=0.4,1.123,1.1735,-4.30,PROCESS
+ripple,n=20 t=0.6 z=0.55,1.0932,1.1268,-2.98,PROCESS
+ripple,n=20 t=0.6 z=0.7,1.0741,1.0801,-0.56,PROCESS
+ripple,n=20 t=0.7 z=0.26,1.0999,1.1453,-3.97,PROCESS
+ripple,n=20 t=0.7 z=0.4,1.0734,1.1143,-3.67,PROCESS
+ripple,n=20 t=0.7 z=0.55,1.0553,1.0811,-2.38,PROCESS
+ripple,n=20 t=0.7 z=0.7,1.0438,1.0478,-0.38,PROCESS
+ripple,n=20 t=0.8 z=0.26,1.0465,1.0826,-3.34,PROCESS
+ripple,n=20 t=0.8 z=0.4,1.0328,1.0642,-2.94,PROCESS
+ripple,n=20 t=0.8 z=0.55,1.0241,1.0444,-1.94,PROCESS
+surface,Nb3Sn B=8.0 T=4.5 strain=-0.0025,1993.5,1549.9,28.62,PROCESS ITER strand
+surface,Nb3Sn B=8.0 T=4.5 strain=-0.0025,1993.5,1746.2,14.16,PROCESS WST strand
+surface,Nb3Sn B=8.0 T=4.5 strain=-0.005,1655.4,1299.5,27.39,PROCESS ITER strand
+surface,Nb3Sn B=8.0 T=4.5 strain=-0.005,1655.4,1421.8,16.43,PROCESS WST strand
+surface,Nb3Sn B=8.0 T=4.5 strain=-0.007,1345.2,1057.6,27.19,PROCESS ITER strand
+surface,Nb3Sn B=8.0 T=4.5 strain=-0.007,1345.2,1098.4,22.47,PROCESS WST strand
+surface,Nb3Sn B=8.0 T=6.0 strain=-0.0025,1624.3,1261.3,28.78,PROCESS ITER strand
+surface,Nb3Sn B=8.0 T=6.0 strain=-0.0025,1624.3,1411.6,15.07,PROCESS WST strand
+surface,Nb3Sn B=8.0 T=6.0 strain=-0.005,1296,1017.1,27.42,PROCESS ITER strand
+surface,Nb3Sn B=8.0 T=6.0 strain=-0.005,1296,1098.8,17.95,PROCESS WST strand
+surface,Nb3Sn B=8.0 T=6.0 strain=-0.007,999.5,785.52,27.24,PROCESS ITER strand
+surface,Nb3Sn B=8.0 T=6.0 strain=-0.007,999.5,793.89,25.90,PROCESS WST strand
+surface,Nb3Sn B=11.0 T=4.5 strain=-0.0025,1194.8,952.99,25.37,PROCESS ITER strand
+surface,Nb3Sn B=11.0 T=4.5 strain=-0.0025,1194.8,1050,13.79,PROCESS WST strand
+surface,Nb3Sn B=11.0 T=4.5 strain=-0.005,903.74,735.67,22.85,PROCESS ITER strand
+surface,Nb3Sn B=11.0 T=4.5 strain=-0.005,903.74,777.02,16.31,PROCESS WST strand
+surface,Nb3Sn B=11.0 T=4.5 strain=-0.007,646.24,534.46,20.91,PROCESS ITER strand
+surface,Nb3Sn B=11.0 T=4.5 strain=-0.007,646.24,518.92,24.54,PROCESS WST strand
+surface,Nb3Sn B=11.0 T=6.0 strain=-0.0025,908.23,726.88,24.95,PROCESS ITER strand
+surface,Nb3Sn B=11.0 T=6.0 strain=-0.0025,908.23,794.06,14.38,PROCESS WST strand
+surface,Nb3Sn B=11.0 T=6.0 strain=-0.005,635.91,523.87,21.39,PROCESS ITER strand
+surface,Nb3Sn B=11.0 T=6.0 strain=-0.005,635.91,542.4,17.24,PROCESS WST strand
+surface,Nb3Sn B=11.0 T=6.0 strain=-0.007,403.48,343,17.63,PROCESS ITER strand
+surface,Nb3Sn B=11.0 T=6.0 strain=-0.007,403.48,315.92,27.71,PROCESS WST strand
+surface,Nb3Sn B=13.0 T=4.5 strain=-0.0025,820.79,672.13,22.12,PROCESS ITER strand
+surface,Nb3Sn B=13.0 T=4.5 strain=-0.0025,820.79,729.95,12.44,PROCESS WST strand
+surface,Nb3Sn B=13.0 T=4.5 strain=-0.005,563.05,479.84,17.34,PROCESS ITER strand
+surface,Nb3Sn B=13.0 T=4.5 strain=-0.005,563.05,493.16,14.17,PROCESS WST strand
+surface,Nb3Sn B=13.0 T=4.5 strain=-0.007,345.15,309.78,11.42,PROCESS ITER strand
+surface,Nb3Sn B=13.0 T=4.5 strain=-0.007,345.15,281.99,22.40,PROCESS WST strand
+surface,Nb3Sn B=13.0 T=6.0 strain=-0.0025,580.82,482.41,20.40,PROCESS ITER strand
+surface,Nb3Sn B=13.0 T=6.0 strain=-0.0025,580.82,518.47,12.03,PROCESS WST strand
+surface,Nb3Sn B=13.0 T=6.0 strain=-0.005,349.04,310,12.59,PROCESS ITER strand
+surface,Nb3Sn B=13.0 T=6.0 strain=-0.005,349.04,309.6,12.74,PROCESS WST strand
+surface,Nb3Sn B=13.0 T=6.0 strain=-0.007,166.43,167.21,-0.47,PROCESS ITER strand
+surface,Nb3Sn B=13.0 T=6.0 strain=-0.007,166.43,138.55,20.12,PROCESS WST strand
+surface,NbTi B=3.0 T=1.9 strain=0.0,7761,6135.6,26.49,PROCESS Lubell
+surface,NbTi B=3.0 T=4.2 strain=0.0,4790.8,3878.7,23.52,PROCESS Lubell
+surface,NbTi B=3.0 T=5.0 strain=0.0,3614.4,3093.7,16.83,PROCESS Lubell
+surface,NbTi B=5.0 T=1.9 strain=0.0,5152.2,4936.6,4.37,PROCESS Lubell
+surface,NbTi B=5.0 T=4.2 strain=0.0,2931.2,2842.2,3.13,PROCESS Lubell
+surface,NbTi B=5.0 T=5.0 strain=0.0,2065.3,2113.8,-2.29,PROCESS Lubell
+surface,NbTi B=7.0 T=1.9 strain=0.0,3502.7,3754.5,-6.71,PROCESS Lubell
+surface,NbTi B=7.0 T=4.2 strain=0.0,1715.6,1843.2,-6.93,PROCESS Lubell
+surface,NbTi B=7.0 T=5.0 strain=0.0,1028.1,1178.5,-12.76,PROCESS Lubell
+surface,REBCO B=8.0 T=4.2 strain=0.0 over 19 T and 4.2 K,1.7546,1.8464,-4.97,PROCESS Hazelton-Zhai
+surface,REBCO B=8.0 T=20.0 strain=0.0 over 19 T and 4.2 K,0.93263,1.2092,-22.87,PROCESS Hazelton-Zhai
+surface,REBCO B=8.0 T=30.0 strain=0.0 over 19 T and 4.2 K,0.62516,0.90127,-30.64,PROCESS Hazelton-Zhai
+surface,REBCO B=12.0 T=4.2 strain=0.0 over 19 T and 4.2 K,1.3481,1.3989,-3.63,PROCESS Hazelton-Zhai
+surface,REBCO B=12.0 T=20.0 strain=0.0 over 19 T and 4.2 K,0.71655,0.90632,-20.94,PROCESS Hazelton-Zhai
+surface,REBCO B=12.0 T=30.0 strain=0.0 over 19 T and 4.2 K,0.48032,0.66821,-28.12,PROCESS Hazelton-Zhai
+surface,REBCO B=19.0 T=4.2 strain=0.0 over 19 T and 4.2 K,1,1,0.00,PROCESS Hazelton-Zhai
+surface,REBCO B=19.0 T=20.0 strain=0.0 over 19 T and 4.2 K,0.53153,0.63434,-16.21,PROCESS Hazelton-Zhai
+surface,REBCO B=19.0 T=30.0 strain=0.0 over 19 T and 4.2 K,0.35629,0.45743,-22.11,PROCESS Hazelton-Zhai
+published,Nb3Sn strand 12 T 4.2 K strain -0.0025,1044.2,650,60.65,ITER PDD 2.1 (2001)
+published,NbTi strand 5 T 4.2 K,2931.2,2900,1.08,ITER PDD 2.1 (2001)
+specified minimum,NbTi LHC inner 10.0 T 1.9 K,1722.7,1532,12.45,LHC Machine (2008)
+specified minimum,NbTi LHC outer 9.0 T 1.9 K,2259.1,2097,7.73,LHC Machine (2008)
+specified minimum,NbTi W7-X 6.0 T 4.0 K,2467.6,2032,21.44,Rummel et al. (2012)
+published,W7-X temperature margin [K],0.91584,1,-8.42,Rummel et al. (2012)
+published,TF operating over critical current from its sharing temperature,0.74676,0.765,-2.38,ITER PDD 2.1 (2001)
+published,CS Incoloy operating over critical current from its sharing temperature,0.78235,0.774,1.08,ITER PDD 2.1 (2001)
+published,CS steel operating over critical current from its sharing temperature,0.6833,0.735,-7.03,ITER PDD 2.1 (2001)
+published,W7-X 17.6 kA per turn,6.7476,6.7,0.71,Wanner (1999)
+lines,W7-X 17.6 kA per turn,6.7476,6.8,-0.77,Biot-Savart sum over 96 lines in each section
+published,W7-X 3 T on the axis,5.8573,6.7,-12.58,Wanner (1999)

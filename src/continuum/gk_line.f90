@@ -19,14 +19,18 @@ module milca_gk_line
     !! at xi = (lambda_+ - lambda_-) B/(2 share), which conserves particles. Collisions scatter
     !! averages <H> in lambda over one part of the line, for passing particles over one direction and
     !! for trapped ones over both. Without passing cells H = 0 at the trapping boundary.
+    !! F_M may be replaced by the slowing-down distribution of fast ions born at E_b,
+    !!   F ~ 1/(v^3 + v_c^3) below E_b,  c_s = 3/ln(1 + v_b^3/v_c^3),                            (3)
+    !! with -d ln F/dE in place of 1 at omega Z/T, and at E_b the jump of F as a shell of its own.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_lapack_lu, only: fortnum_zgetrf, fortnum_zgetrs
     use fortnum_lapack_ggev, only: fortnum_zggev
-    use fortnum_quadrature, only: gauss_gen_laguerre
+    use fortnum_quadrature, only: gauss_gen_laguerre, gauss_legendre_ab
     implicit none
     private
     public :: gk_line_t, gk_species_t, gk_line_setup, gk_line_matrix, gk_line_root, gk_line_modes, &
-        gk_line_flux, average_index, leg, response
+        gk_line_flux, average_index, leg, response, gk_energy_t, gk_energy, gk_slowing_down, &
+        gk_pressure
 
     type :: gk_species_t
         real(dp) :: charge = 1, density = 1, temperature = 1, mass = 1
@@ -34,7 +38,21 @@ module milca_gk_line
         real(dp) :: nu = 0, zeff = 1 !! collisions at thermal speed, charge of the scattering ions
         logical :: boltzmann = .false. !! H = 0
         real(dp) :: sheared = 0 !! g_p of omega_T, B over the reference
+        !> E_b and E_c = m v_c^2/2 over the temperature for (3), which takes no collisions. t is then
+        !! -a d ln E_c/dx. birth = 0: Maxwellian
+        real(dp) :: birth = 0, critical = 0
+        !> Energies of a Maxwellian in equal steps of ln E. A drift resonance at E << T then needs as
+        !! many as one at T, and the error falls as exp(-2 pi arg(E_res)/step)
+        logical :: fast = .false.
     end type gk_species_t
+
+    !> Node of the energy of a species: E over T_s, its weight, and the terms of the source, of
+    !! omega Z/T, k_y f and k_y t, over the weight, with the derivatives of all five in birth and
+    !! critical (GK_ENERGY order: E, weight, source)
+    type :: gk_energy_t
+        real(dp) :: e = 0, weight = 0, source(3) = 0
+        real(dp) :: change(5, 2) = 0
+    end type gk_energy_t
 
     type :: gk_line_t
         real(dp) :: dl = 0 !! uniform step along the line
@@ -51,6 +69,8 @@ module milca_gk_line
         real(dp), allocatable :: coupling(:, :) !! entries of a row of pitch
         integer, allocatable :: neighbour(:, :) !! and their columns
         real(dp), allocatable :: energy(:), weight(:)
+        real(dp), allocatable :: hot(:), hot_weight(:) !! for species with fast
+        real(dp), allocatable :: fast(:), fast_weight(:) !! v over that of birth
         !> Edges lambda_-, lambda_+ of a cell, its step from the trapping boundary or, for passing
         !! ones, from xi = 0 at the largest field, and the cell behind its lower edge (z, cell)
         real(dp), allocatable :: bound(:, :)
@@ -64,6 +84,41 @@ contains
         integer, intent(in) :: cell, side, z
         i = t%offset(side, cell) + t%part(z)
     end function average_index
+
+    type(gk_species_t) function gk_slowing_down(charge, mass, density, birth, critical, &
+            fprim, tprim) result(s)
+        !! Fast ions with (3). birth and critical are E_b and E_c over T_ref, temperature becomes
+        !! two thirds of the mean energy
+        real(dp), intent(in) :: charge, mass, density, birth, critical, fprim, tprim
+        real(dp) :: pressure, slope
+        s = gk_species_t(charge=charge, mass=mass, density=density, fprim=fprim, tprim=tprim, &
+            birth=birth, critical=critical)
+        call gk_pressure(s, pressure, slope)
+        s%temperature = pressure/density
+        s%birth = birth/s%temperature; s%critical = critical/s%temperature
+    end function gk_slowing_down
+
+    subroutine gk_pressure(s, pressure, slope)
+        !! Pressure of a species over n_e T_ref and its -a d/dx at fixed E_b
+        type(gk_species_t), intent(in) :: s
+        real(dp), intent(out) :: pressure, slope
+        integer, parameter :: nodes = 40
+        type(gk_line_t) :: t
+        type(gk_energy_t) :: p
+        integer :: i
+        pressure = s%density*s%temperature; slope = pressure*(s%fprim + s%tprim)
+        if (s%birth <= 0) return
+        call set_energies(t, nodes)
+        pressure = 0; slope = 0
+        do i = 1, nodes
+            p = gk_energy(t, s, i)
+            ! source(2) leaves out the shell
+            pressure = pressure + p%weight*p%e*p%source(2)
+            slope = slope + p%weight*p%e*(s%fprim*p%source(2) + s%tprim*p%source(3))
+        end do
+        pressure = s%density*s%temperature*pressure/1.5_dp
+        slope = s%density*s%temperature*slope/1.5_dp
+    end subroutine gk_pressure
 
     subroutine gk_line_setup(t, trapped, passing, energies, parts)
         !! Orbits for the fields of t: numbers of trapped and passing pitch cells, of energies and
@@ -178,9 +233,7 @@ contains
                 t%coupling(k, j) = t%pitch(j, a); t%neighbour(k, j) = a
             end do
         end do
-        allocate (t%energy(energies), t%weight(energies))
-        call gauss_gen_laguerre(energies, 0.5_dp, t%energy, t%weight)
-        t%weight = t%weight/sum(t%weight)
+        call set_energies(t, energies)
     contains
         subroutine add_cell(start)
             integer, intent(in) :: start
@@ -200,6 +253,77 @@ contains
             end do
         end subroutine add_cell
     end subroutine gk_line_setup
+
+    subroutine set_energies(t, energies)
+        !! Nodes of a Maxwellian, those in equal steps of ln E, and those of (3) in v/v_b, Gauss points
+        !! of its logarithm with the shell at 1 as the last one. Below the lowest nodes lie 1e-4 and,
+        !! for E_c > E_b/10, 1e-5 of the density
+        type(gk_line_t), intent(inout) :: t
+        integer, intent(in) :: energies
+        real(dp), parameter :: range(2) = [-6.0_dp, 2.9_dp], depth = -9
+        integer :: i
+        allocate (t%energy(energies), t%weight(energies))
+        call gauss_gen_laguerre(energies, 0.5_dp, t%energy, t%weight)
+        t%weight = t%weight/sum(t%weight)
+        t%hot = exp([(range(1) + (i - 1)*(range(2) - range(1))/(energies - 1), i=1, energies)])
+        t%hot_weight = t%hot**1.5_dp*exp(-t%hot)
+        t%hot_weight = t%hot_weight/sum(t%hot_weight)
+        if (allocated(t%fast)) deallocate (t%fast, t%fast_weight)
+        allocate (t%fast(energies), t%fast_weight(energies))
+        call gauss_legendre_ab(energies - 1, depth, 0.0_dp, t%fast, t%fast_weight)
+        t%fast = exp(t%fast/2)
+        t%fast_weight = t%fast_weight*t%fast/2
+        t%fast(energies) = 1; t%fast_weight(energies) = 1
+    end subroutine set_energies
+
+    pure type(gk_energy_t) function gk_energy(t, s, i) result(p)
+        !! Node i of the energy of a species
+        type(gk_line_t), intent(in) :: t
+        type(gk_species_t), intent(in) :: s
+        integer, intent(in) :: i
+        real(dp) :: x, y, ratio, scale, part, d_scale, d_part(2), total, d_total
+        if (s%birth <= 0) then
+            if (s%fast) then
+                p%e = t%hot(i); p%weight = t%hot_weight(i)
+            else
+                p%e = t%energy(i); p%weight = t%weight(i)
+            end if
+            p%source = [1.0_dp, 1.0_dp, p%e - 1.5_dp]
+            return
+        end if
+        ! With x = v/v_b and y = (v_c/v_b)^3 the density of (3) is scale x^2 dx/(x^3 + y)
+        x = t%fast(i)
+        y = (s%critical/s%birth)**1.5_dp
+        ratio = log(1 + 1/y)
+        scale = 3/ratio
+        d_scale = 3/(ratio**2*y*(1 + y))
+        p%e = s%birth*x**2
+        p%change(1, 1) = x**2
+        if (i == size(t%fast)) then
+            ! int -dF/dE over the jump
+            p%weight = t%fast_weight(i)*scale/(2*s%birth*(1 + y))
+            p%source = [1.0_dp, 0.0_dp, 0.0_dp]
+            p%change(2, 1) = -p%weight/s%birth
+            d_total = p%weight*(d_scale/scale - 1/(1 + y))
+        else
+            part = 1/(x**3 + y)
+            p%weight = t%fast_weight(i)*scale*x**2*part
+            d_total = p%weight*(d_scale/scale - part)
+            total = scale/(1 + y)
+            p%source = [1.5_dp*x/s%birth*part, 1.0_dp, (total - 3*y*part)/2]
+            d_part(1) = -1.5_dp*x/s%birth*part**2
+            d_part(2) = ((d_scale - total)/(1 + y) - 3*part + 3*y*part**2)/2
+            p%change(3, :) = d_part(1)*slopes_of_y()
+            p%change(3, 1) = p%change(3, 1) - p%source(1)/s%birth
+            p%change(5, :) = d_part(2)*slopes_of_y()
+        end if
+        p%change(2, :) = p%change(2, :) + d_total*slopes_of_y()
+    contains
+        pure function slopes_of_y() result(d)
+            real(dp) :: d(2)
+            d = 1.5_dp*y*[-1/s%birth, 1/s%critical]
+        end function slopes_of_y
+    end function gk_energy
 
     elemental subroutine leg(a, decay, start, finish, d_decay, d_start, d_finish)
         !! exp(-a) and int_0^1 exp(-a (1 - s)) {1 - s, s} ds with their derivatives in a
@@ -252,16 +376,18 @@ contains
             drun(1 + size(unit, 3)) !! field along, parts
         complex(dp) :: total, dtotal, close, sum_run !! sum_run: H of the field along
         real(dp) :: time(size(gyro, 1) + 1), drift(size(gyro, 1)), u
+        type(gk_energy_t) :: p
         integer :: n, m, i, from, to, z, side, way, lap, laps
         n = size(gyro, 1)
         m = size(h, 1)
-        u = sqrt(2*t%energy(e)*s%temperature/s%mass)
+        p = gk_energy(t, s, e)
+        u = sqrt(2*p%e*s%temperature/s%mass)
         associate (z0 => t%first(k) - 1, v => t%speed(:, k))
             do i = 1, n
                 z = z0 + i
-                drift(i) = ky*s%temperature/s%charge*t%energy(e) &
+                drift(i) = ky*s%temperature/s%charge*p%e &
                     *((2*t%curvature(z) - t%gradb(z))*t%xi2(z, k) + t%gradb(z))
-                gyro(i, 1) = bessel_j0(ky/abs(s%charge)*sqrt(2*t%energy(e)*(1 - t%xi2(z, k)) &
+                gyro(i, 1) = bessel_j0(ky/abs(s%charge)*sqrt(2*p%e*(1 - t%xi2(z, k)) &
                     *t%wave2(z)*s%temperature*s%mass))
                 if (t%fields == 2) gyro(i, 2) = -u*v(z)*gyro(i, 1)
             end do
@@ -276,14 +402,13 @@ contains
             end do
         end associate
         call leg(a, decay, start, finish, d_decay, d_start, d_finish)
-        source = -(0, 1)*[omega*s%charge/s%temperature, cmplx(-ky, 0, dp), &
-            cmplx(-ky*(t%energy(e) - 1.5_dp), 0, dp)]
-        dsource = -(0, 1)*s%charge/s%temperature
+        source = -(0, 1)*[omega*s%charge/s%temperature, cmplx(-ky, 0, dp), cmplx(-ky, 0, dp)]*p%source
+        dsource = -(0, 1)*s%charge/s%temperature*p%source(1)
         if (.not. present(phi)) source(1) = source(1) + s%fprim*source(2) + s%tprim*source(3)
         ! v_par of the flow, so that a cell carries its exact share of the mean of v_par^2
         associate (z0 => t%first(k) - 1)
             flow = (0, 1)*ky*s%sheared*s%mass/s%temperature/t%bmag(z0 + 1:z0 + n) &
-                *u*t%xi2(z0 + 1:z0 + n, k)/t%speed(z0 + 1:z0 + n, k)
+                *u*t%xi2(z0 + 1:z0 + n, k)/t%speed(z0 + 1:z0 + n, k)*p%source(1)
         end associate
         ! Passing particles enter with H = 0. Trapped ones close after a first round
         run = 0; drun = 0; sum_run = 0
@@ -369,6 +494,7 @@ contains
         complex(dp), allocatable :: mean(:, :), dmean(:, :), carried(:, :), back(:, :), dback(:, :)
         complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :), x(:), known(:, :)
         real(dp) :: gyro(t%nz, t%fields), w, v, rate, per_orbit
+        type(gk_energy_t) :: p
         integer, allocatable :: pivot(:)
         integer :: e, k, i, j, n, m, nt, z, info, side, parts, own, f, row
         integer, allocatable :: column(:)
@@ -376,11 +502,12 @@ contains
         if (present(slope)) slope = 0
         if (present(heat)) heat = 0
         m = size(density, 1)
-        nt = merge(size(t%mass), 0, s%nu > 0)
+        nt = merge(size(t%mass), 0, s%nu > 0 .and. s%birth <= 0)
         allocate (closure(nt, nt), dclosure(nt, nt), pivot(nt), mean(nt, m), dmean(nt, 1), &
             back(size(density, 2), nt), dback(size(density, 2), nt))
         do e = 1, size(t%energy)
-            v = sqrt(t%energy(e))
+            p = gk_energy(t, s, e)
+            v = sqrt(p%e)
             rate = s%nu/v**3*(s%zeff + (1 - 1/(2*v**2))*erf(v) + exp(-v**2)/(v*sqrt(acos(-1.0_dp))))
             mean = 0; dmean = 0; back = 0; dback = 0; closure = 0; dclosure = 0
             do k = 1, t%cells
@@ -394,12 +521,12 @@ contains
                     z = t%first(k) + i - 1
                     do f = 1, t%fields
                         row = z + (f - 1)*t%nz
-                        w = t%weight(e)*t%share(z, k)*gyro(i, f)
+                        w = p%weight*t%share(z, k)*gyro(i, f)
                         x = (h(:, i, 1) + (-1)**(f - 1)*h(:, i, 2))/2
                         density(column, row) = density(column, row) + w*x
                         if (present(slope)) &
                             slope(row) = slope(row) + w*(dh(i, 1) + (-1)**(f - 1)*dh(i, 2))/2
-                        if (present(heat)) heat(column, row) = heat(column, row) + w*t%energy(e)*x
+                        if (present(heat)) heat(column, row) = heat(column, row) + w*p%e*x
                     end do
                     if (nt == 0) cycle
                     do side = 1, 2
@@ -412,7 +539,7 @@ contains
                             associate (from => average_index(t, k, side, t%first(k)) + j - 1)
                                 do f = 1, t%fields
                                     row = z + (f - 1)*t%nz
-                                    w = t%weight(e)*t%share(z, k)*gyro(i, f) &
+                                    w = p%weight*t%share(z, k)*gyro(i, f) &
                                         *merge(-1, 1, f == 2 .and. side == 2)
                                     back(row, from) = back(row, from) + w*unit(i, side, j)/2
                                     dback(row, from) = dback(row, from) + w*dunit(i, side, j)/2
@@ -444,7 +571,7 @@ contains
             mean = rate*scatter(mean)
             known = transpose(matmul(back, mean))
             density = density + known
-            if (present(heat)) heat = heat + t%energy(e)*known
+            if (present(heat)) heat = heat + p%e*known
         end do
     contains
         ! Products with t%pitch, which has few entries per row and column
@@ -501,7 +628,7 @@ contains
         do j = 1, size(species)
             associate (s => species(j))
                 do z = 1, t%nz
-                    matrix(z, z) = matrix(z, z) + s%charge**2*s%density/s%temperature
+                    matrix(z, z) = matrix(z, z) + s%charge**2*s%density/s%temperature*still(t, s)
                 end do
                 if (s%boltzmann .or. s%density <= 0) cycle
                 call response(t, s, ky, omega, density, along=field, slope=change)
@@ -517,6 +644,21 @@ contains
             end associate
         end do
     end subroutine gk_line_matrix
+
+    pure real(dp) function still(t, s)
+        !! int -T dF/dE d^3v over the density: response to phi of a species at rest, 1 for a Maxwellian
+        type(gk_line_t), intent(in) :: t
+        type(gk_species_t), intent(in) :: s
+        type(gk_energy_t) :: p
+        integer :: i
+        still = 1
+        if (s%birth <= 0) return
+        still = 0
+        do i = 1, size(t%energy)
+            p = gk_energy(t, s, i)
+            still = still + p%weight*p%source(1)
+        end do
+    end function still
 
     subroutine gk_line_root(t, species, ky, tolerance, omega, phi, status, steps, floor, known)
         !! Root of M(omega) phi = 0 near omega by Newton steps for omega and phi, from phi (0: a

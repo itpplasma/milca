@@ -2,7 +2,7 @@ program plasma_chain
     !! Expected values and errors of a chain of models for one device (doc/user/quantities/index.md):
     !!   plasma_chain CASE.nml [KNOWLEDGE_DIRECTORY]
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
-    use milca_knowledge, only: knowledge_t, topics
+    use milca_knowledge, only: knowledge_t, topics, plasma_kinds
     use milca_model_budget, only: accuracy_sigma, model_budget_t
     use milca_chain_case, only: chain_case_t
     use milca_model_chain, only: model_chain_t, NODE_GIVEN, NODE_RELATION, NODE_USUAL
@@ -22,6 +22,8 @@ program plasma_chain
     call input%read(trim(file))
     if (input%message /= '') call fail(input%message)
     call tables%read(trim(directory), topics)
+    if (tables%message /= '') call fail(tables%message)
+    call tables%use_plasma(trim(input%plasma), trim(input%configuration))
     if (tables%message /= '') call fail(tables%message)
     call chain%init(tables, input%configuration, input%target, input%given, input%chosen)
     if (chain%message == '') call chain%correlate(tables, input%correlated)
@@ -53,6 +55,12 @@ contains
             start(at) = input%state(i)%value
         end do
     end function start_values
+
+    function plasma_name() result(text)
+        character(:), allocatable :: text
+        text = ' of present and planned devices.'
+        if (input%plasma /= plasma_kinds(1)) text = ' of published '//trim(input%plasma)//' plasmas.'
+    end function plasma_name
 
     function number(x) result(text)
         real(dp), intent(in) :: x
@@ -134,7 +142,7 @@ contains
     end subroutine print_values
 
     subroutine print_warnings()
-        integer :: i, k
+        integer :: i, k, l
         real(dp) :: range(2)
         print '(a)', '', '## Weak points', ''
         do i = 1, size(chain%node)
@@ -147,11 +155,20 @@ contains
                     if (input%configuration == 'stellarator') range = q%stellarator
                     if (range(2) > range(1) .and. (n%middle < range(1) .or. n%middle > range(2))) &
                         print '(a)', '- '//label(i)//': outside of the range '//number(range(1)) &
-                            //' to '//number(range(2))//' of present and planned devices.'
+                            //' to '//number(range(2))//plasma_name()
                 end associate
                 associate (r => tables%relation(n%relation))
-                    if (n%excess > 0) print '(a)', '- '//trim(r%label) &
-                        //': used '//number(n%excess)//' half widths outside of its tested range, error enlarged.'
+                    if (n%outside > 0) print '(a)', '- '//trim(r%label) &
+                        //': used '//number(n%outside)//' half widths outside of its tested range, ' &
+                        //trim(merge('error enlarged.  ', 'error as stated. ', n%excess > 0))
+                    l = tables%law_of(r%name)
+                    if (l > 0) then
+                        if (input%regime == '') print '(a)', '- '//trim(r%label)//': holds in the regime ' &
+                            //trim(tables%law(l)%regime)//', the case states none.'
+                        if (input%regime /= '' .and. input%regime /= tables%law(l)%regime) print '(a)', &
+                            '- '//trim(r%label)//': fitted in the regime '//trim(tables%law(l)%regime) &
+                            //' and used in '//trim(input%regime)//'.'
+                    end if
                     if (n%unknown) print '(a)', '- '//trim(r%label) &
                         //': error unknown, a factor of 10 assumed.'
                     if (r%link == 'correlation') print '(a)', '- '//trim(r%label) &

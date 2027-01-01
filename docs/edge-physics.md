@@ -224,7 +224,7 @@ and convert to the units above.
 | `atomic_read_collisiondb` | one IAEA CollisionDB record: JSON header line, dashed line, rows $E\ y$ |
 | `atomic_read_pwidb` | one yield series of an IAEA pwiDB psi JSON export, selected by process, surface, projectile, angle and an optional DOI |
 | `atomic_read_adf11` | one charge block $Z_1$ of an unresolved ADAS ADF11 file, $\log_{10}$ values on $\log_{10}n_e$ (cm$^{-3}$) and $\log_{10}T_e$ (eV) |
-| `atomic_read_amjuel` | one single or double polynomial block, sections H.1 to H.4, of the AMJUEL and HYDHEL data files, with $s_0=10^{14}$ m$^{-3}$ for H.4 |
+| `atomic_read_amjuel` | one single or double polynomial block, sections H.1 to H.4 and H.10, of the AMJUEL and HYDHEL data files, with $s_0=10^{14}$ m$^{-3}$ for H.4 and H.10 |
 
 The MILCA table is plain text with `# key: value` header lines and one row
 per $x$:

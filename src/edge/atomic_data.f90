@@ -32,7 +32,7 @@ module milca_edge_atomic_data
     private
     public :: atomic_provenance_t, atomic_data_t, yamamura_tawara_t, bohdansky_t, &
         reflection_fit_t
-    public :: atomic_table, atomic_log_poly, atomic_eval, atomic_provenance_text
+    public :: atomic_table, atomic_log_poly, atomic_remainder, atomic_eval, atomic_provenance_text
 
     integer, parameter, public :: ATOMIC_RATE = 1, ATOMIC_CROSS_SECTION = 2, &
         ATOMIC_YIELD = 3, ATOMIC_POWER = 4, ATOMIC_REFLECTION_N = 5, ATOMIC_REFLECTION_E = 6
@@ -144,6 +144,41 @@ contains
         data%provenance = provenance
         status = ATOMIC_OK
     end subroutine
+
+    !> The power paid [W m^3] less energy [J] per event of rate [m^3/s], both over temperature and
+    !> density, as a table of their common range. Fits that leave less than a thousandth of the
+    !> energy are held there.
+    subroutine atomic_remainder(data, paid, rate, energy, status)
+        type(atomic_data_t), intent(out) :: data
+        type(atomic_data_t), intent(in) :: paid, rate
+        real(dp), intent(in) :: energy
+        integer, intent(out) :: status
+        integer, parameter :: nt = 81, ns = 41
+        type(atomic_provenance_t) :: p
+        real(dp) :: t(nt), s(ns), y(nt, ns), one, other, slope(2), lo(2), hi(2)
+        integer :: i, j
+        lo = max([paid%provenance%x_range(1), paid%provenance%second_range(1)], &
+            [rate%provenance%x_range(1), rate%provenance%second_range(1)])
+        hi = min([paid%provenance%x_range(2), paid%provenance%second_range(2)], &
+            [rate%provenance%x_range(2), rate%provenance%second_range(2)])
+        status = ATOMIC_INVALID
+        if (.not. (all(lo > 0) .and. all(hi > lo))) return
+        t = [(lo(1)*(hi(1)/lo(1))**(real(i - 1, dp)/(nt - 1)), i=1, nt)]
+        s = [(lo(2)*(hi(2)/lo(2))**(real(j - 1, dp)/(ns - 1)), j=1, ns)]
+        t([1, nt]) = [lo(1), hi(1)]; s([1, ns]) = [lo(2), hi(2)]
+        do j = 1, ns
+            do i = 1, nt
+                call atomic_eval(paid, t(i), s(j), one, slope(1), slope(2), status)
+                if (status /= ATOMIC_OK) return
+                call atomic_eval(rate, t(i), s(j), other, slope(1), slope(2), status)
+                if (status /= ATOMIC_OK) return
+                y(i, j) = max(one - energy*other, 1e-3_dp*energy*other)
+            end do
+        end do
+        p = paid%provenance
+        p%process = trim(p%process)//' less the energy of '//trim(rate%provenance%process)
+        call atomic_table(data, ATOMIC_POWER, t, s, y, p, status)
+    end subroutine atomic_remainder
 
     !> y and its partial derivatives at (x, second); second is ignored by
     !> second-independent data, whose dy_dsecond is zero.

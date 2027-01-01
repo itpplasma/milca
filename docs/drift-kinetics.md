@@ -378,8 +378,8 @@ values in W7-X agree within 1.2 %. `surface_gradients` is therefore the one to u
 - The ion particle flux of the quasi-axisymmetric case is 1.8 % above SFINCS, 1.3 % of it without a known cause. The other values
   agree within 1 % ([table](../benchmarks/neoclassical-surfaces/README.md#derivatives)).
 - The derivatives belong to the discrete equations. A surface whose fluxes are not resolved has derivatives that are not resolved.
-  In W7-X at the ambipolar field those of \(E_r\) and \(Q_i\) still change by 18 % from 25 × 25 to
-  29 × 29 points, those of the other outputs by 1 % (root mean square over the harmonics).
+  In W7-X at the ambipolar field those of \(E_r\) and \(Q_i\) still change by 4.5 % from 35 × 35 to
+  43 × 43 points, those of the other outputs by 0.3 % (root mean square over the harmonics).
 - At \(E_r=0\) exactly the derivative in \(E_r\) can be singular next to a rational surface
   ([ambipolar field](ambipolar-electric-field.md)).
 - \(\iota\) is independent here. In an equilibrium it also moves the Boozer angles, which the map to \(b(\theta,\zeta)\) contains.

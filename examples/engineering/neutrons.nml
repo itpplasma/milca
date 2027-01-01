@@ -1,0 +1,5 @@
+! Inner side of a tokamak of 2000 MW with a ceramic blanket, and the narrowest place of a stellarator with lead-lithium
+&neutrons title='tokamak, inner side', blanket_name='ceramic', shield_name='steel_water', blanket_thickness=0.6, shield_thickness=0.55,
+  coverage=0.85, wall_load=1.0e6, wall_area=450.0, full_power_years=30.0, p_fusion=2000.0 /
+&neutrons title='stellarator, narrowest place', blanket_name='lead_lithium', shield_name='carbide_water', blanket_thickness=0.35,
+  shield_thickness=0.55, coverage=0.9, wall_load=2.0e6, full_power_years=30.0, p_fusion=3000.0 /

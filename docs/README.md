@@ -10,6 +10,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Verification chain](verification-chain.md): models that check each other where their ranges overlap
 - [Confidence in the physics models](model-confidence.md): evidence, accuracy, freedom to tune, sensitivity and cost of every model, codes with licences
 - [Models that check each other](verification-chain.md): pairs of models with a common range, limits of a chain of checks, gaps, recipe for a new pair
+- [Evidence for the models of a predicted discharge](../doc/user/quantities/confidence.md): limits, models, codes and measurements for each model from launched power to loads, gaps first
 - [Design roadmap](design-roadmap.md): criteria for stellarators and tokamaks, fast and reference models, order of work
 - [Prediction roadmap](prediction-roadmap.md): empirical models, combination with simulation, repositories
 - [Quantities, models, codes and evidence](../doc/user/quantities/index.md): what depends on what, with errors, sources and chains
@@ -17,6 +18,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Cost of models, codes and evidence](cost-model.md): price of a better model or of a test, speedup of 67 codes
 - [Account of power, particles and reactions](power-ledger.md): balances, loss powers, confinement times, gains and densities with their definitions
 - [Operating map](operating-map.md): fusion power and gain within all limits, start, probability of a gain
+- [Fuel mixtures](fuel-mixture.md): D-T, D-D and D-He3 power, neutrons and ash of any mixture of H, D, T and He-3
+- [Fusion of beam ions](beam-fusion.md): beam-target reactions along the slowing down, fed back into the profiles
 - [Best next measurement](next-measurement.md): narrowing of a prediction by a measurement, cost, test on 16 tokamaks
 - [Scaling laws over many devices](scaling-laws.md): exponents, similarity constraint, error for a new device
 - [Model ladder plan](model-ladder-plan.md): implementation and checks of every rung, from speculative unified theories to trivial models
@@ -105,7 +108,9 @@ Overview with programs, comparisons and open problems:
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 - [Steady profiles of temperature and density](profile-transport.md)
 - [Electron cyclotron waves: rays, absorption and power deposition](electron-cyclotron-waves.md)
+- [Conversion of cyclotron waves above the cut-off density](cyclotron-wave-conversion.md)
 - [Neutral beams: births, heating, current and torque](neutral-beams.md)
+- [Fast ions: deposition, pressure, current and losses for the transport](fast-ions.md)
 
 ## Nonlinear MHD, walls and vacuum response
 
@@ -173,6 +178,10 @@ Overview with programs, comparisons and open problems:
   [kinetic equation of runaway electrons](runaway-kinetics.md),
   [neutron load of the first wall](neutron-load.md),
   [vertical instability with walls and coils](vertical-stability.md),
+  [field and superconductor of the coils](magnets.md),
+  [forces and stresses of the coils](coil-stress.md),
+  [power, pulse, mass and cost of a plant](power-plant.md),
+  [tritium breeding and neutrons at the coils](shield.md),
   [public equilibria and coil sets](public-configurations.md)
 - [Fluid transport in three dimensions](transport-3d.md) from the axis to the wall,
   [drift kinetics along open field lines](edge-line-kinetics.md)

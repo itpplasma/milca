@@ -6,9 +6,13 @@ program test_operating_map
     use milca_model_chain, only: given_t, chosen_t, correlated_t
     use milca_operating_map, only: limit_t, map_input, map_options_t, moments_t, operating_t, &
         operating_map_t
+    use milca_operating_ledger, only: operating_ledger
     use milca_operating_profiles, only: profiles_state
-    use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build
+    use milca_power_ledger, per_reaction => reaction
+    use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build, &
+        profile_case_solve
     use milca_profile_geometry, only: profile_geometry_t
+    use milca_profile_ledger, only: profile_ledger
     use milca_profile_transport, only: inputs, profile_input_t, profile_state_t
     implicit none
     real(dp), parameter :: kev = 1.602176634e-16_dp, pi = acos(-1.0_dp)
@@ -19,6 +23,8 @@ program test_operating_map
     ! between electrons [W m^3]
     real(dp), parameter :: ions_10 = 1.71022e-36_dp, electrons_10 = 7.065e-38_dp
     character(256) :: root
+    integer, parameter :: everywhere(*) = [BALANCE_EXTERNAL, BALANCE_FAST, BALANCE_THERMAL, &
+        BALANCE_FUSION, BALANCE_CHARGED, BALANCE_NEUTRON, balances - 2, balances - 1]
     logical :: failed = .false.
     call get_command_argument(1, root)
     call hand()
@@ -38,6 +44,25 @@ contains
         print '(a, 2es22.14, l2)', name, value, expected, ok
         failed = failed .or. .not. ok
     end subroutine check
+
+    subroutine check_closed(name, l, part, tolerance)
+        ! The balances are known and close, and one without part of its terms would not
+        character(*), intent(in) :: name
+        type(power_ledger_t), intent(in) :: l
+        integer, intent(in) :: part(:)
+        real(dp), intent(in) :: tolerance
+        real(dp) :: defect, relative
+        integer :: i, status
+        do i = 1, size(part)
+            call l%balance(part(i), defect, relative, status, tolerance)
+            call check('ledger of '//name//', '//trim(balance_name(part(i))), relative, 0.0_dp, &
+                tolerance)
+            if (status /= VERDICT_CLOSED) then
+                print *, 'not closed: ', status
+                failed = .true.
+            end if
+        end do
+    end subroutine check_closed
 
     subroutine plain(map, options, given, chosen, limit)
         ! A plasma of 100 m^3 at 5 T with flat profiles, where the extra values say nothing else
@@ -122,6 +147,7 @@ contains
         call check('external heating', op%needed, loss + brem + 0.25_dp*line + 3 - 2 &
             - 0.9_dp*fusion*alpha/reaction, digits*(loss + fusion))
         call check('separatrix power', op%crossing, loss - 0.75_dp*line, digits*loss)
+        call hand_ledger(operating_ledger(map, op, 'hand'))
         beta = 2*4.0e-7_dp*pi*(2.0_dp/3)*energy*1.0e6_dp/volume/25
         call check('beta', op%beta, beta, digits*beta)
         ! 10 MA and 1 m: 3.183e20 m^-3, half of it allowed. Troyon 0.028 I/(a B)
@@ -142,6 +168,22 @@ contains
         call check('IPB98(y,2)', op%confinement, tau1*op%loss**(-0.69_dp), 1.0e-3_dp*op%confinement)
         call check('energy over loss', op%energy, op%loss*op%confinement, 1.0e-9_dp*op%energy)
     end subroutine hand
+
+    subroutine hand_ledger(l)
+        ! The same plasma as an account. The reduced loss power is W/3 s, the one without radiation
+        ! subtracted has bremsstrahlung, a quarter of the lines and 3 MW of synchrotron on top
+        type(power_ledger_t), intent(in) :: l
+        call check_closed('the hand case', l, everywhere, 1.0e-12_dp)
+        call check('tau, radiation subtracted', l%value(TAU_REDUCED), 3.0_dp, 1.0e-12_dp)
+        call check('tau, radiation not subtracted', l%value(TAU_THERMAL), 3/(1 + 3/l%value( &
+            W_THERMAL)*(l%value(P_BREMSSTRAHLUNG) + l%value(P_LINE)/4 + 3)), 1.0e-12_dp)
+        call check('10 % of the alpha power is lost', l%value(P_FAST_LOST)/l%value(P_FUSION), &
+            0.1_dp*alpha/reaction, digits)
+        ! The plasma heats itself by more than it loses, so a steady state needs cooling. A gain
+        ! over that has no meaning
+        call check('heating and gain of a plasma beyond ignition', merge(1.0_dp, 0.0_dp, &
+            l%value(P_OTHER) < 0 .and. l%origin(GAIN_INPUT) == ORIGIN_UNKNOWN), 1.0_dp, 0.0_dp)
+    end subroutine hand_ledger
 
     subroutine ignition()
         ! Without radiation n tau = 12 T/(<sigma v> E_alpha) ignites. Bremsstrahlung raises it.
@@ -339,6 +381,20 @@ contains
         end do
     end subroutine derivatives
 
+    subroutine compare(name, a, b, at, tolerance)
+        ! Quotients of entries, which stop if the two are not defined alike
+        character(*), intent(in) :: name
+        type(power_ledger_t), intent(in) :: a, b
+        integer, intent(in) :: at(:)
+        real(dp), intent(in) :: tolerance
+        type(entry_t) :: e
+        integer :: k
+        do k = 1, size(at)
+            e = entry_of(at(k))
+            call check(name//', '//trim(e%name), a%get(at(k))/b%get(at(k)), 1.0_dp, tolerance)
+        end do
+    end subroutine compare
+
     subroutine both_routes()
         ! ITER with calculated profiles. The confinement time, peaking and ratio of the
         ! temperatures found there, given to the 0-D route, have to give the same plasma.
@@ -347,6 +403,7 @@ contains
         type(limit_t), allocatable :: limit(:)
         type(operating_map_t) :: map
         type(operating_t) :: op, flat
+        type(power_ledger_t) :: found, given
         type(profile_case_t) :: profiles
         type(profile_geometry_t) :: g
         type(profile_input_t) :: data
@@ -369,6 +426,8 @@ contains
         ! The heat through the edge closes the balance there. Outside of it the plasma of line
         ! average density radiates, 19 % of the volume: bremsstrahlung and a third of the lines
         ! less the alpha power, all below the averages of the whole plasma
+        found = operating_ledger(map, op, 'profiles')
+        call check_closed('the profiles', found, everywhere, 1.0e-12_dp)
         shell = 0.19_dp*(op%bremsstrahlung + op%line/3)
         call check('heat outside of the profile', op%needed - 50, shell/2, shell/2)
 
@@ -400,5 +459,27 @@ contains
         call check('0-D from profiles, fusion', flat%fusion, op%fusion, 0.05_dp*op%fusion)
         call check('0-D from profiles, helium', flat%helium, op%helium, 0.05_dp*op%helium)
         call check('0-D from profiles, heating', flat%needed, op%needed, 0.03_dp*op%loss)
+        given = operating_ledger(map, flat, '0-D')
+        call check_closed('0-D', given, everywhere, 1.0e-12_dp)
+        call compare('0-D from profiles', given, found, [LOSS_THERMAL, LOSS_REDUCED, TAU_THERMAL, &
+            P_TRANSPORT, DENSITY_VOLUME], 0.03_dp)
+        call solver_ledger()
     end subroutine both_routes
+
+    subroutine solver_ledger()
+        ! The heat that the gradients of the solved profiles carry through the boundary against the
+        ! sources inside. The Newton iteration of the solver stops at 1e-9 of them.
+        type(profile_case_t) :: profiles
+        type(profile_geometry_t) :: g
+        type(profile_input_t) :: data
+        type(profile_state_t) :: solved
+        type(power_ledger_t) :: l
+        character(:), allocatable :: message
+        call profile_case_read(trim(root)//'/examples/profile-transport/iter.nml', profiles, message)
+        call profile_case_build(profiles, profiles%cells, g, data, message)
+        call profile_case_solve(profiles, g, data, solved, message)
+        l = profile_ledger(g, profiles%model, data, solved, 'ITER inside of 0.9')
+        call check_closed('the solver', l, [BALANCE_FAST, BALANCE_THERMAL], 1.0e-7_dp)
+        call check('launched power', l%value(P_OTHER), 50.0_dp, 1.0e-9_dp)
+    end subroutine solver_ledger
 end program test_operating_map

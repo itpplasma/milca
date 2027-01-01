@@ -191,7 +191,8 @@ contains
         do k = 2, surfaces
             flux(k) = flux(k - 1) + (levels(k) - levels(k - 1))*(q(k) + q(k - 1))/2
         end do
-        print '(a, f10.7, a)', '# fluxes/2 pi from the axis in units of ', abs(axis%flux), ': poloidal, toroidal, q, mean radius, pressure'
+        print '(a, f10.7, a)', '# fluxes/2 pi from the axis in units of ', abs(axis%flux), &
+            ': poloidal, toroidal, q, mean radius, pressure'
         print '(4f12.8, es14.6)', (levels(k), flux(k), q(k), radius(k), pressure(k), k=1, surfaces)
         k = minloc(abs(q - real(m, dp)/n), 1)
         r = radius(k)

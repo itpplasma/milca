@@ -606,8 +606,8 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
-        coupled refactor flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift viscosity charge_states impurity_radius closure
-        ripple atoms atom_line atoms_kinetic detachment)
+        coupled refactor flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift viscosity charge_states charge_drifts limits mixture impurity_radius closure
+        ripple atoms atom_line atoms_kinetic detachment inner_surface inner_drift)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
         ENVIRONMENT "OMP_NUM_THREADS=4")
@@ -778,7 +778,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_bootstrap_leaves.f90
     src/mhd/bootstrap_current.f90 src/edge/core_closure.f90
     src/mhd/current_diffusion.f90
-    src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
+    src/generated/milca_profile_transport_leaves.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
@@ -1654,7 +1654,7 @@ endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
 target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
-foreach(check invariants contours logarithm slowing ledger rays core states penetration molecules parallel sphere bounce banana plateau
+foreach(check invariants contours logarithm slowing ledger rays core states penetration molecules beam release impact parallel sphere bounce banana plateau
         collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 900 PROCESSORS 2
@@ -2927,6 +2927,22 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/neutron-load-regeneration
         -DLEAF=milca_neutron_load_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_magnets gen/gen_magnets.f90)
+    target_link_libraries(gen_magnets PRIVATE milca_gen_support)
+    add_test(NAME magnet_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_magnets>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_magnet_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/magnets-regeneration
+        -DLEAF=milca_magnet_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_plant gen/gen_plant.f90)
+    target_link_libraries(gen_plant PRIVATE milca_gen_support)
+    add_test(NAME plant_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_plant>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_plant_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/plant-regeneration
+        -DLEAF=milca_plant_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
     target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
     add_test(NAME edge_atomic_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -2963,7 +2979,9 @@ endif()
 target_sources(milca_quantum PRIVATE src/generated/milca_radiation_reaction_leaves.f90)
 set_source_files_properties(src/generated/milca_radiation_reaction_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
-target_sources(milca_quantum PRIVATE src/generated/milca_fusion_reactivity_leaves.f90
+# Reactions of the fuel (docs/fuel-mixture.md), below the 0-D and the profile balance that use them
+target_sources(milca_core PRIVATE src/generated/milca_fusion_reactivity_leaves.f90
+    src/core/fusion_channels.f90 src/core/coulomb_logarithm.f90 src/core/beam_fusion.f90
     src/quantum/fusion_reactivity.f90)
 set_source_files_properties(src/generated/milca_fusion_reactivity_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
@@ -3382,6 +3400,11 @@ add_test(NAME edge_transport_restart_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/che
 add_test(NAME edge_transport_atoms_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_atoms.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_test(NAME edge_transport_domain_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_domain.sh
+    $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_transport_domain_app PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4")
 set_tests_properties(edge_transport_atoms_app PROPERTIES PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4")
 set_tests_properties(edge_transport_restart_app PROPERTIES PROCESSORS 4
@@ -4043,6 +4066,8 @@ add_executable(benchmark_turbulent_flux EXCLUDE_FROM_ALL
 target_link_libraries(benchmark_turbulent_flux PRIVATE milca_ideal_vmec)
 add_executable(benchmark_line_modes EXCLUDE_FROM_ALL benchmarks/turbulent-flux/line_modes.f90)
 target_link_libraries(benchmark_line_modes PRIVATE milca)
+add_executable(benchmark_fast_ions EXCLUDE_FROM_ALL benchmarks/fast-ions/fast_ion_cases.f90)
+target_link_libraries(benchmark_fast_ions PRIVATE milca)
 add_executable(benchmark_measured_impurities EXCLUDE_FROM_ALL
     benchmarks/impurity-transport/measured_impurities.f90)
 target_link_libraries(benchmark_measured_impurities PRIVATE milca_ideal_vmec)
@@ -4927,6 +4952,7 @@ include(cmake/milca_separatrix.cmake)
 include(cmake/milca_current_sheet.cmake)
 include(cmake/milca_drift_turbulence.cmake)
 include(cmake/milca_empirical.cmake)
+include(cmake/milca_engineering.cmake)
 target_sources(milca_feec_n PRIVATE
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_parametric_bem_products.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_bem_high_order_products.f90

@@ -1,0 +1,8 @@
+! Ideal modes n = 1 of iter.nml with a free edge and no wall: stability_files = 'iter-kink.nml'
+&stability
+  mass_density = 4e-7
+  rows = -1,-2,12
+  cells = 40
+  chart = 'vmec', conjugates = F
+  free = T, nvt = 96, nvz = 12
+/

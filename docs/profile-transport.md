@@ -28,7 +28,9 @@ f=\frac1x\int_0^x\frac{dy}{1+y^{3/2}},\ x=\frac{E_\alpha}{E_c},\quad
 
 $E_c$ is the energy at which electrons and ions slow an alpha particle equally, 40 to 44 $T_e$ for deuterium and tritium up to $Z_{\rm eff}=2$. $\ln\Lambda_e$ and $\ln\Lambda_i$ are the
 Coulomb logarithms of the alpha particle with electrons and with the main ions, the second of [(8)](neutral-beams.md#slowing-down). Against the friction on Maxwellian electrons the share $f$ is up to 2 % high,
-because $v_\alpha$ reaches 0.3 thermal speeds of the electrons at 5 keV (`model_pairs_alpha`). The fuel counts as deuterium and tritium in equal parts in the sum over $j$.
+because $v_\alpha$ reaches 0.3 thermal speeds of the electrons at 5 keV (`model_pairs_alpha`). The fuel counts as deuterium and tritium in equal parts in the sum over $j$, or as the
+[mixture](fuel-mixture.md) of `model%amount` with all four reactions, whose charged products slow down with their own $E_c$.
+Ions of neutral beams add their energy, their number with a calculated density and their [reactions with the plasma](beam-fusion.md).
 
 $\langle\sigma v\rangle$ is the fit of Bosch and Hale. The bremsstrahlung at ions and between electrons, with $\theta=T_e/(m_ec^2)$, is the fit of Svensson (1982) as (2) of [arXiv:2304.01476](https://arxiv.org/abs/2304.01476):
 
@@ -205,7 +207,7 @@ $n(0)/n(0.9)=0.77$. The closed ripple law gives 0.82. $D$ is assumed, not measur
 |---|---|---|
 | TORAX [3], same law, 30 MW | $T_e,T_i$ over TORAX | median 1.000, range 0.998 to 1.005 |
 | TORAX, burning, 192.1 MW, bremsstrahlung in both $\propto Z_{\rm eff}\sqrt{T_e}$ | 192.4 MW | median 0.998, range 0.995 to 1.003 |
-| ITER, $T=4.5$ keV assumed at $\rho=0.9$ | 412 MW, factor 1.7 | 430 MW, 35 to 2123, [chain](../examples/plasma-chain/iter-burn.nml) with IPB98(y,2) |
+| ITER, $T=4.5$ keV assumed at $\rho=0.9$ | 412 MW, factor 1.7 | 358 MW, 52 to 1460, [chain](../examples/plasma-chain/iter-burn.nml) with IPB98(y,2) |
 | (P10) in W7-X at $\rho=0.8$, $g_T=3$, $g_n=1$, bean and triangular line | 4.3, 4.3 | 6.6, 6.3 of the codes stella and GENE [10] |
 | ITER [12], $T_i$ at $\rho=0.2$, 0.3, 0.4, 0.5, (P13), given density | 17.5, 15.2, 12.9, 11.0 keV | 17.5, 15.0, 12.9, 10.8 of global nonlinear gyrokinetics |
 | the same, $T_e$ | 24.7, 20.4, 16.3, 12.8 keV | 24.0, 20.1, 16.4, 13.0 |

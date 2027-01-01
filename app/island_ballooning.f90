@@ -121,7 +121,8 @@ program island_ballooning
     call system_clock(c0, rate)
     call nc_continue(field, problem, x, report, st, decades=decades, max_steps=ms)
     call system_clock(c1)
-    print '(a,f8.1,i4,40es9.1)', 'seconds, stages, last history ', real(c1 - c0, dp)/rate, report%stages, report%history(:report%newton_steps)
+    print '(a,f8.1,i4,40es9.1)', 'seconds, stages, last history ', real(c1 - c0, dp)/rate, report%stages, &
+        report%history(:report%newton_steps)
     print '(a,i0,a,i0,a,i0,a,es9.2)', 'unknowns ', lay%n, ' status ', st, ' steps ', report%total_steps, &
         ' residual ', maxval(report%residual)
     if (st /= 0) then
@@ -153,11 +154,13 @@ program island_ballooning
     end if
     rs = sqrt((2 - q0)/qc)
     do j = 0, 5
-        call periodic_point(equilibrium_lines(field), [r0 + rs + 0.02_dp*j - 0.05_dp, 0.0_dp], 0.0_dp, 2, [r0, 0.0_dp], 2, 1, opt, op)
+        call periodic_point(equilibrium_lines(field), [r0 + rs + 0.02_dp*j - 0.05_dp, 0.0_dp], 0.0_dp, &
+                            2, [r0, 0.0_dp], 2, 1, opt, op)
         if (op%status == 0) exit
     end do
     do j = 0, 5
-        call periodic_point(equilibrium_lines(field), [r0 - 0.04_dp + 0.02_dp*j, rs - 0.02_dp], 0.0_dp, 2, [r0, 0.0_dp], 2, 1, opt, xp)
+        call periodic_point(equilibrium_lines(field), [r0 - 0.04_dp + 0.02_dp*j, rs - 0.02_dp], 0.0_dp, &
+                            2, [r0, 0.0_dp], 2, 1, opt, xp)
         if (xp%status == 0) exit
     end do
     if (op%residue < 0) print '(a)', 'phases exchanged: phi = 0 is the X phase'

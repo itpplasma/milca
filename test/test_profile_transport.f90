@@ -6,7 +6,8 @@ program test_profile_transport
     use ideal_flux_charts, only: cylinder_t, rippled_t
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_adjoint, profile_observables, profile_fluxes, inputs, observables, &
-        terms, profile_turbulence_t, profile_impurity_t
+        terms, profile_turbulence_t, profile_impurity_t, profile_mixture, &
+        profile_beam_t, profile_beams
     use milca_edge_cooling_rate, only: cooling_power_law
     use milca_fusion_reactivity_leaves, only: bosch_hale_reactivity
     implicit none
@@ -23,7 +24,7 @@ program test_profile_transport
     case ('exchange'); call exchange()
     case ('sources'); call sources()
     case ('balance'); call balance()
-    case ('derivatives'); call derivatives()
+    case ('derivatives'); call derivatives(.false.); call derivatives(.true.)
     case ('order'); call order()
     case ('geometry'); call geometry()
     case ('kinetic'); call kinetic()
@@ -357,7 +358,8 @@ contains
             sum(source(2, :))/value(6)/share
         if (abs(sum(g%volume)/volume - 1) > 1.0e-12_dp) error stop 'volume'
         if (abs(value(6)/alpha - 1) > 1.0e-5_dp) error stop 'alpha power'
-        if (abs(value(5)/value(6)/5 - 1) > 1.0e-12_dp) error stop 'fusion power'
+        ! 17.59 MeV per reaction, 3.52 of them in the alpha particle
+        if (abs(value(5)/value(6)*3.52_dp/17.59_dp - 1) > 1.0e-12_dp) error stop 'fusion power'
         if (abs(value(4)/(3*n*t*qe*volume) - 1) > 1.0e-5_dp) error stop 'stored energy'
         ! The law is 0.2 % off, and a sixth of the power here
         if (abs(radiated/(volume*n**2*(bremsstrahlung_12 + 1.0e-35_dp)) - 1) > 4.0e-4_dp) &
@@ -399,8 +401,10 @@ contains
             error stop 'a term is missing'
     end subroutine balance
 
-    subroutine derivatives()
-        !! Tangent of all observables against central differences, adjoint against tangent
+    subroutine derivatives(mixed)
+        !! Tangent of all observables against central differences, adjoint against tangent. mixed:
+        !! with all isotopes of the fuel, helium ash, every reaction and beams of D and T
+        logical, intent(in) :: mixed
         type(profile_geometry_t) :: g
         type(profile_model_t) :: model, m
         type(profile_input_t) :: input, d
@@ -409,8 +413,9 @@ contains
         real(dp) :: value(observables), change(observables, inputs), v(observables, 2), error, &
             other(observables, inputs), seed(3, 0:19), back(inputs), heat(2, 0:19), worst, forth, f
         real(dp) :: before(3, 0:20)
-        integer :: i, k
+        integer :: i, k, j
         call reference(20, g, model, input)
+        if (mixed) call mix(g, model, input)
         input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-32_dp, -0.7_dp)
         call solve(g, model, input, state, 1.5e4_dp)
         call profile_observables(g, model, input, state, value, change)
@@ -441,18 +446,31 @@ contains
                 case (16); m%alpha_confined = f
                 case (17); call geometry_ellipse(r0, a, kappa, b0*f, [1.0_dp, -0.7_dp], 20, &
                     0.9_dp, g)
+                case (18:21); m%amount(i - 17) = f*m%amount(i - 17); call profile_mixture(m)
+                case (22); m%helium = f*m%helium
+                case (23, 24)
+                    if (.not. mixed) cycle
+                    ! The births of a given power fall with the energy
+                    do j = 1, size(d%beam)
+                        if (i == 23) d%beam(j)%births = f*d%beam(j)%births
+                        if (i == 24) d%beam(j)%births = d%beam(j)%births/f
+                        if (i == 24) d%beam(j)%energy = f*d%beam(j)%energy
+                    end do
                 end select
                 call profile_solve(g, m, d, 0.0_dp, state, start=before)
                 if (state%status /= 0) error stop 'no steady state'
                 call profile_observables(g, m, d, state, v(:, k), other)
                 v(5, k) = v(5, k)*m%alpha_confined
             end do
+            if (i > 22 .and. .not. mixed) cycle
+            if (i == 17) call geometry_ellipse(r0, a, kappa, b0, [1.0_dp, -0.7_dp], 20, 0.9_dp, g)
             error = maxval(abs(log(v(:, 2)/v(:, 1))/log((1 + h)/(1 - h)) - change(:, i)))
             worst = max(worst, error)
             print '(i3, 7f9.4, es10.1)', i, change(:, i), error
         end do
         if (worst > 1.0e-5_dp) error stop 'tangent'
         call reference(20, g, model, input)
+        if (mixed) call mix(g, model, input)
         input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-32_dp, -0.7_dp)
         call solve(g, model, input, state, 1.5e4_dp)
         seed = 0; seed(1, 0) = 1; seed(2, 7) = -2; seed(3, 11) = 0.5_dp
@@ -467,7 +485,28 @@ contains
         print '(a, 2es10.1)', 'adjoint against tangent, inputs and heating of the nodes: ', error, &
             forth
         if (max(error, forth) > 1.0e-9_dp) error stop 'adjoint'
+        ! Only the ratios of the amounts count
+        error = maxval(abs(sum(change(:, 18:21), 2)))
+        print '(a, es10.1)', 'all amounts of the fuel together: ', error
+        if (error > 1.0e-12_dp) error stop 'scale of the amounts'
     end subroutine derivatives
+
+    subroutine mix(g, model, input)
+        !! Two beams of 15 and 5 MW, whose ions are up to a fifth of their isotope
+        type(profile_geometry_t), intent(in) :: g
+        type(profile_model_t), intent(inout) :: model
+        type(profile_input_t), intent(inout) :: input
+        type(profile_beam_t) :: beam(2)
+        real(dp) :: shape(0:20)
+        shape = exp(-(g%rho/0.4_dp)**2); shape = shape/sum(shape*g%volume)
+        beam(1)%isotope = 2; beam(1)%energy = 300
+        beam(2)%isotope = 3; beam(2)%energy = 120
+        allocate (beam(1)%births(0:20), source=15.0e6_dp*shape/(300*1.0e3_dp*qe))
+        allocate (beam(2)%births(0:20), source=5.0e6_dp*shape/(120*1.0e3_dp*qe))
+        call profile_beams(input, beam)
+        model%amount = [0.1_dp, 0.4_dp, 0.35_dp, 0.15_dp]; model%helium = 0.03_dp; model%zeff = 2
+        call profile_mixture(model)
+    end subroutine mix
 
     subroutine order()
         !! Second order in the distance of the nodes

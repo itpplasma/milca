@@ -8,8 +8,8 @@ program test_power_ledger
     character(16) :: argument
 
     call get_command_argument(1, argument)
-    if (argument == 'unlike' .or. argument == 'share') then
-        call unlike(argument == 'share')
+    if (any(argument == [character(16) :: 'unlike', 'share', 'boundary'])) then
+        call unlike(argument)
         stop
     end if
     call names()
@@ -47,15 +47,17 @@ contains
         failed = failed .or. .not. holds
     end subroutine require
 
-    subroutine unlike(share)
-        logical, intent(in) :: share
+    subroutine unlike(what)
+        !! What does not hold the unlike share compares. The last quotient has to stop.
+        character(*), intent(in) :: what
         type(power_ledger_t) :: a, b
         real(dp) :: ratio
         a = example(); b = a; b%line_share = 1
-        ! What does not hold the share compares
         ratio = a%get(LOSS_THERMAL)/b%get(LOSS_THERMAL)
-        if (share) ratio = a%get(LOSS_REDUCED)/b%get(LOSS_REDUCED)
-        if (.not. share) ratio = a%get(GAIN_INPUT)/a%get(GAIN_AUXILIARY)
+        if (what == 'share') ratio = a%get(LOSS_REDUCED)/b%get(LOSS_REDUCED)
+        b%boundary = 0.9_dp
+        if (what == 'boundary') ratio = a%get(W_THERMAL)/b%get(W_THERMAL)
+        if (what == 'unlike') ratio = a%get(GAIN_INPUT)/a%get(GAIN_AUXILIARY)
         print *, 'no stop', ratio
     end subroutine unlike
 
@@ -120,7 +122,7 @@ contains
         real(dp) :: charged
         integer :: ion, flow
         l%title = 'example'
-        charged = (2*3.52_dp + 0.5_dp*(3.269_dp - 2.45_dp) + 0.5_dp*4.033_dp)*rate*joule
+        charged = (2*3.52_dp + 0.5_dp*(3.269_dp - 2.449_dp) + 0.5_dp*4.033_dp)*rate*joule
         call l%set(W_THERMAL, 30.0_dp); call l%set(W_FAST, 6.0_dp)
         call l%set(W_DIAMAGNETIC, 37.0_dp); call l%set(DW_DIAMAGNETIC, 3.5_dp)
         call l%set(P_BEAM, 40.0_dp, ORIGIN_GIVEN)
@@ -151,7 +153,7 @@ contains
             call l%set(reaction(CHANNEL_DHE3, flow), 0.0_dp, ORIGIN_NEGLECTED)
         end do
         call l%set(P_CHARGED, charged)
-        call l%set(P_NEUTRON, (2*14.07_dp + 0.5_dp*2.45_dp)*rate*joule)
+        call l%set(P_NEUTRON, (2*14.07_dp + 0.5_dp*2.449_dp)*rate*joule)
         call l%set(P_FUSION, (2*17.59_dp + 0.5_dp*3.269_dp + 0.5_dp*4.033_dp)*rate*joule)
         call l%set(P_CHARGED_THERMAL, 2.0_dp)
         do ion = 1, ions
@@ -211,6 +213,7 @@ contains
             call check('confinement, reduced', v(TAU_REDUCED), 30/37.1_dp, tight)
             call check('confinement, input', v(TAU_INPUT), 36/(47.5_dp - v(P_CHARGED)), tight)
             call check('confinement, absorbed', v(TAU_ABSORBED), 37/(46.8_dp + v(P_CHARGED)), tight)
+            call check('confinement, all losses', v(TAU_CONFINED), 37/43.8_dp, tight)
             call check('confinement, diamagnetic', v(TAU_DIAMAGNETIC), &
                 37/(42.7_dp + v(P_CHARGED)), &
                 tight)
@@ -247,6 +250,16 @@ contains
         call l%set(P_SHINE, 3.0_dp, ORIGIN_REMAINDER)
         call l%balance(BALANCE_EXTERNAL, defect, relative, status)
         call require('wrong remainder', status == VERDICT_VIOLATED)
+        ! What the fast ions get, taken as the remainder of the launched power, leaves the fast
+        ! balance a test
+        l = example(); l%origin(P_FAST_BORN) = ORIGIN_REMAINDER
+        call l%balance(BALANCE_EXTERNAL, defect, relative, status)
+        call require('balance of the remainder', status == VERDICT_TRIVIAL)
+        call l%balance(BALANCE_FAST, defect, relative, status)
+        call require('next balance with it', status == VERDICT_CLOSED)
+        l%origin(P_SHINE) = ORIGIN_UNKNOWN
+        call l%balance(BALANCE_FAST, defect, relative, status)
+        call require('next balance if the first is open', status == VERDICT_TRIVIAL)
         ! Radiation and dW/dt that are not split close what treats the parts alike and leave the
         ! rest unknown
         l = example(); l%origin(LOSS_THERMAL:NEUTRON_RATE) = ORIGIN_UNKNOWN
@@ -303,7 +316,7 @@ contains
         character(:), allocatable :: message
         character(80) :: line(4)
         integer :: io, k
-        l = example()
+        l = example(); l%boundary = 0.9_dp
         open (newunit=io, status='scratch')
         write (io, '(a)') 'a line of the program'
         call l%write(io)
@@ -311,7 +324,7 @@ contains
         call require('read: '//message, message == '')
         call require('same values', all(abs(copy%value - l%value) <= 0) .and. &
             all(copy%origin == l%origin) .and. copy%title == l%title .and. &
-            abs(copy%line_share - l%line_share) <= 0)
+            abs(copy%line_share - l%line_share) <= 0 .and. abs(copy%boundary - l%boundary) <= 0)
         line = [character(80) :: 'p_heat 1 MW given', 'p_beam 1 W given', 'p_beam 1 MW guessed', &
             'p_beam one MW given']
         do k = 1, size(line)

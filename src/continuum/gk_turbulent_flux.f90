@@ -336,7 +336,9 @@ contains
             t%dl = dl; t%beta = pressure; t%bmag = shifted(1, :)
             t%wave2 = shifted(3, :)/shifted(1, :)**2
             t%curvature = shifted(5, :); t%gradb = shifted(6, :)
-            call gk_line_setup(t, 14, 6, 10, max(1, nint(turns)))
+            ! The drift resonance of fast ions takes more energies, those of gk_species_t fast
+            call gk_line_setup(t, 14, 6, merge(20, 10, any(species%fast .or. species%birth > 0)), &
+                max(1, nint(turns)))
         end subroutine setup
     end subroutine gk_turbulent_flux
 
