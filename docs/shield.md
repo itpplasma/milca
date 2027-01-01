@@ -57,8 +57,8 @@ raise the values at the coil by orders of magnitude.
 | all derivatives against differences | 1e-6 |
 | burned tritium by Avogadro's number | 1e-5 |
 
-No coefficient of the breeding is fitted to the torus. Breeding in proportion to the coverage would be 21 % too high for `lead_lithium`, 9 % for `ceramic` and 3 % for `flibe`. In `flibe` neutrons that the water of the divertor slowed down still breed,
-which (1) leaves out.
+No coefficient of the breeding is fitted to the torus. Breeding in proportion to the coverage would be 21 % too high for `lead_lithium`, 9 % for `ceramic` and 3 % for `flibe`. In `flibe` neutrons that the water of the divertor slowed down
+probably still breed, which (1) leaves out. This was not tested by a run of its own.
 
 ## Comparison with PROCESS and published designs
 
