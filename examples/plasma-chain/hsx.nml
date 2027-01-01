@@ -1,5 +1,6 @@
-! HSX at 1 T with electron cyclotron waves, Geiger 2026 (10.1088/1361-6587/aec325). Measured there: confinement time 2 to 6 ms,
-! stored energy 60 J. The rotational transform is close to one, its value is read as 1.05 from 'close to unity' with 5 %
+! HSX at 1 T with electron cyclotron waves, Geiger 2026 (10.1088/1361-6587/aec325). Measured there for this discharge: confinement time
+! 4.7 ms (2 to 6 ms over all at 1 T), stored energy 60 J. Power times confinement time of the source is 85 J, so that its own values
+! differ by a factor of 1.4. The rotational transform is close to one, its value is read as 1.05 from 'close to unity' with 5 %
 &case title = 'Confinement of HSX', configuration = 'stellarator', plasma = 'small', exists = T,
     targets = 'confinement_time', 'stored_energy' /
 &given_value name = 'magnetic_field', value = 1, error = 0.01 /

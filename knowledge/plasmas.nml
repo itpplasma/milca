@@ -18,7 +18,7 @@
     low = 0.13, 0.0438, 0.002, 5e-4, high = 0.13, 0.0875, 0.007, 0.008, text = 'launched power, argon' /
 &plasma device = 'TJ-II', kind = 'small', configuration = 'stellarator', reference = '10.1088/1741-4326/ac2ca1', read = 'F',
     quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'density', 'heating_power',
-    low = 1.5, 0.22, 0.95, 5e18, 0.4, high = 1.5, 0.22, 0.95, 8e18, 0.6, text = 'heating by electron cyclotron waves alone, installed power' /
+    low = 1.5, 0.22, 0.95, 5e18, 0.4, high = 1.5, 0.22, 0.95, 8e18, 0.6, text = 'installed power of the electron cyclotron waves, at the highest density with beams in addition' /
 &plasma device = 'Heliotron J', kind = 'small', configuration = 'stellarator', reference = '10.1038/s41598-022-18239-z', read = 'F',
     quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'density', 'heating_power',
     low = 1.2, 0.15, 1.2, 1e18, 0.15, high = 1.2, 0.15, 1.2, 1e20, 0.4, text = 'waves 250 kW and beams 150 kW' /
