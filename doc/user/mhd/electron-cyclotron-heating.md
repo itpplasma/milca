@@ -51,12 +51,13 @@ The [example](https://github.com/itpplasma/milca/blob/main/examples/heating/stel
      3     0.08683     0.00038
 left after the passes               0.04935
 background: absorbed per crossing, error, per wall hit     0.22024     0.00947     0.02324
-absorbed in all                     0.98680    3.71E-03    1.33E-02
+absorbed in all                     0.98680    3.71E-03    2.74E-03
 wall in all                         0.01320
-absorbed + wall + hybrid - 1       3.33E-16
+absorbed + wall + hybrid - 1      -2.22E-16
 ```
 
-The profile then contains all passes and the background.
+`absorbed in all` is followed by its numerical error and by the error from the relative errors of the input, at a fixed share of the plasma in the background.
+The profile then contains all passes and the background. Power that reaches the upper hybrid resonance is printed in a line of its own and is not absorbed.
 
 Output of one pass for the stellarator:
 

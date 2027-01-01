@@ -111,7 +111,8 @@ between plasma and wall in the ratio of area times absorbed fraction,
 
 $$\frac{P_{plasma}}{P_{wall}} = \frac{A_pa_p}{A_wa_w},\qquad a_w\approx\tfrac{16}{3}\,\mathrm{Re}\,\zeta\ \text{for a metal}. \tag{W11}$$
 
-$a_p$ and its profile come from rays that start on the plasma by the cosine law. The sum of absorption, wall and background is the launched power to
+$a_p$ and its profile come from rays that start on the plasma by the cosine law. What reaches the upper hybrid layer has a share of its own and counts as
+not absorbed, in the passes as in the background. The sum of absorption, wall and background is the launched power to
 rounding.
 
 | Check (`ec_passes_*`) | Result | Deviation |
@@ -123,6 +124,7 @@ rounding.
 | ray along the major radius | geometric series $a[(1-a)(1-w)]^{k-1}$ over six passes | 1e-8 |
 | helical tube, two modes, metal and ports | sum of all powers 1 | below 1e-12 |
 | background without refraction | mean length of a ray $4V/A$ | 0.1 % |
+| background in an ideal wall, X mode from the side of the high field | plasma 0.909 and upper hybrid layer 0.091 take all | 1e-12, shells 4e-11 |
 | background against a wall with random reflection, torus | share of the plasma 0.759 against 0.765 | 0.006, statistical error 0.007 each |
 | derivatives through three passes | differences of whole runs | 4e-6 |
 
@@ -192,7 +194,7 @@ density, temperature and field follow from the tangent of (W3) at fixed steps. T
   the absorption alone. For 7 keV and $4\times10^{19}$ m⁻³ the authors calculate at least 0.70, MILCA 0.75.
 - W7-X in three passes: the measured values come from three probes of the stray radiation and have no stated error. Shapes of the profiles and the density after the pellets
   are not given. Over three shapes the calculation gives 0.81 to 0.83 with a smooth wall and 0.94 to 0.95 with the mode kept at 2.2 keV, and 0.87 to 0.97 and 0.97 to 0.98 at
-  2.9 keV. One beam of 30 mm and a wall at 0.15 m with 2 % loss stand for the ten beams and the real tiles. A decision needs the measured profiles and the
+  2.9 keV. One beam of 30 mm and a wall at 0.15 m with 2 % loss stand for the beams of nine gyrotrons and the real tiles. A decision needs the measured profiles and the
   shape of the tiles.
 - TCV: the authors explain the excess by suprathermal electrons. X3 is in the rate (W5), but was not compared here.
 - One value from one discharge is weak evidence. T-10, TJ-II and W7-AS were calculated in circular tori of their major radius and field.

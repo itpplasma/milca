@@ -160,26 +160,14 @@ contains
     subroutine input_error(e)
         ! Independent relative errors of density, temperature and field and of the two angles
         real(dp), intent(out) :: e(4)
-        real(dp) :: change(EC_OUTPUTS, 5), turn(3), step, angles(2), shift(2)
+        real(dp) :: change(EC_OUTPUTS, 5)
         integer :: k
         do k = 1, 3
             change(:, k) = result%derivative(:, 7 + k)
         end do
         change(:, 1) = change(:, 1)*density_error; change(:, 2) = change(:, 2)*temperature_error
         change(:, 3) = change(:, 3)*field_error
-        step = 1.0e-4_dp
-        do k = 1, 2
-            angles = [toroidal_angle, poloidal_angle]*degree
-            shift = step*[merge(1, 0, k == 1), merge(1, 0, k == 2)]
-            turn = line_direction(launcher(2)*degree, angles(1) + shift(1), angles(2) + shift(2)) &
-                - line_direction(launcher(2)*degree, angles(1) - shift(1), angles(2) - shift(2))
-            turn = turn/(2*step)
-            ! The rotation vector d x delta d turns d by delta d
-            turn = [beam%direction(2)*turn(3) - beam%direction(3)*turn(2), &
-                beam%direction(3)*turn(1) - beam%direction(1)*turn(3), &
-                beam%direction(1)*turn(2) - beam%direction(2)*turn(1)]
-            change(:, 3 + k) = matmul(result%derivative(:, 4:6), turn)*angle_error*degree
-        end do
+        change(:, 4:5) = matmul(result%derivative(:, 4:6), angle_turns())
         e = 0
         if (.not. result%absorbed > 0) return
         associate (a => result%absorbed, m => result%mean, w => result%width)
@@ -190,6 +178,25 @@ contains
                 + (m**2 - w**2)*change(1, :))/(2*w*a)
         end associate
     end subroutine input_error
+
+    function angle_turns() result(turns)
+        ! Rotation of the beam by the error of its toroidal and of its poloidal angle
+        real(dp), parameter :: step = 1.0e-4_dp
+        real(dp) :: turns(3, 2), turn(3), angles(2), shift(2)
+        integer :: k
+        angles = [toroidal_angle, poloidal_angle]*degree
+        do k = 1, 2
+            shift = step*[merge(1, 0, k == 1), merge(1, 0, k == 2)]
+            turn = line_direction(launcher(2)*degree, angles(1) + shift(1), angles(2) + shift(2)) &
+                - line_direction(launcher(2)*degree, angles(1) - shift(1), angles(2) - shift(2))
+            turn = turn/(2*step)
+            ! The rotation vector d x delta d turns d by delta d
+            turns(:, k) = angle_error*degree*[ &
+                beam%direction(2)*turn(3) - beam%direction(3)*turn(2), &
+                beam%direction(3)*turn(1) - beam%direction(1)*turn(3), &
+                beam%direction(1)*turn(2) - beam%direction(2)*turn(1)]
+        end do
+    end function angle_turns
 
     subroutine make_wall(coarser)
         integer, intent(in) :: coarser
@@ -218,27 +225,30 @@ contains
     subroutine report_passes()
         ! Fractions of the launched power with the numerical error from half the points of the wall,
         ! one ring of rays less and three times the smallest power
-        real(dp) :: total, error, change(5)
+        real(dp) :: total, error, change(5), slope(10), hybrid, in_wall
         integer :: k
         print '(a)', '# pass   absorbed    wall after it   (fractions of the launched power)'
         do k = 1, passes
             print '(i6, f12.5, f12.5)', k, many%absorbed(k), many%wall(k)
         end do
         print '(a, f12.5)', 'left after the passes          ', many%left
-        if (many%hybrid > 0) print '(a, 2f12.5)', 'upper hybrid layer, at rho     ', many%hybrid, &
+        if (many%hybrid > 0) print '(a, 2f12.5)', 'upper hybrid in passes, at rho ', many%hybrid, &
             many%hybrid_rho
         print '(a, 3f12.5)', 'background: absorbed per crossing, error, per wall hit', &
             rest%crossing, rest%crossing_error, rest%wall
         total = sum(many%absorbed) + many%left*rest%plasma
         error = abs(sum(many%absorbed) - sum(fewer%absorbed) &
             + (many%left - fewer%left)*rest%plasma)
-        change = [many%derivative(1, 8)*density_error, many%derivative(1, 9)*temperature_error, &
-            many%derivative(1, 10)*field_error, 0.0_dp, 0.0_dp]
+        ! At a fixed share of the plasma in the background
+        slope = many%derivative(1, :) + rest%plasma*many%derivative(4, :)
+        change(:3) = slope(8:10)*[density_error, temperature_error, field_error]
+        change(4:5) = matmul(slope(4:6), angle_turns())
+        hybrid = many%hybrid + many%left*rest%hybrid
+        in_wall = sum(many%wall) + many%left*(1 - rest%plasma - rest%hybrid)
         print '(a, f12.5, 2es12.2)', 'absorbed in all                ', total, error, norm2(change)
-        print '(a, f12.5)', 'wall in all                    ', sum(many%wall) &
-            + many%left*(1 - rest%plasma)
-        print '(a, es12.2)', 'absorbed + wall + hybrid - 1   ', total + sum(many%wall) &
-            + many%left*(1 - rest%plasma) + many%hybrid - 1
+        print '(a, f12.5)', 'wall in all                    ', in_wall
+        if (hybrid > 0) print '(a, f12.5)', 'upper hybrid layer in all      ', hybrid
+        print '(a, es12.2)', 'absorbed + wall + hybrid - 1   ', total + in_wall + hybrid - 1
     end subroutine report_passes
 
     subroutine print_ledger(unabsorbed, shells)
