@@ -1,6 +1,6 @@
 ! Quantities that several topics share
-&quantity name = 'major_radius', label = 'major radius', symbol = 'R', unit = 'm', tokamak = 0.7, 9, stellarator = 1.2, 14, measured = 'A', how = 'geometry' /
-&quantity name = 'minor_radius', label = 'minor radius', symbol = 'a', unit = 'm', tokamak = 0.2, 3, stellarator = 0.1, 1.8, measured = 'B', how = 'equilibrium reconstruction' /
+&quantity name = 'major_radius', label = 'major radius', symbol = 'R', unit = 'm', tokamak = 0.7, 9, stellarator = 1.2, 22, measured = 'A', how = 'geometry' /
+&quantity name = 'minor_radius', label = 'minor radius', symbol = 'a', unit = 'm', tokamak = 0.2, 3, stellarator = 0.1, 2.1, measured = 'B', how = 'equilibrium reconstruction' /
 &quantity name = 'aspect_ratio', label = 'aspect ratio', symbol = 'A', unit = '1', tokamak = 1.3, 4, stellarator = 5, 12, measured = 'B', how = 'equilibrium reconstruction' /
 &quantity name = 'elongation', label = 'elongation', symbol = '\kappa', unit = '1', tokamak = 1, 2.5, measured = 'B', how = 'equilibrium reconstruction' /
 &quantity name = 'triangularity', label = 'triangularity', symbol = '\delta', unit = '1', tokamak = -0.6, 0.6, measured = 'C', how = 'equilibrium reconstruction' /
@@ -14,12 +14,12 @@
 &quantity name = 'core_safety_factor', label = 'safety factor in the inner half of the plasma', symbol = 'q_c', unit = '1', tokamak = 1, 2.5, stellarator = 0.6, 3, measured = 'B', how = 'reconstruction with motional Stark effect' /
 &quantity name = 'rotational_transform', label = 'rotational transform over 2 pi', symbol = '\iota', unit = '1', tokamak = 0.1, 1, stellarator = 0.3, 1.6, measured = 'B', how = 'electron beam in vacuum, reconstruction' /
 &quantity name = 'magnetic_shear', label = 'magnetic shear', symbol = 's', unit = '1', tokamak = -1, 5, stellarator = -1, 0.5, measured = 'C', how = 'reconstruction' /
-&quantity name = 'density', label = 'electron density', symbol = 'n', unit = 'm^-3', tokamak = 1e19, 5e20, stellarator = 1e19, 1e21, measured = 'B', how = 'interferometry, Thomson scattering' /
+&quantity name = 'density', label = 'electron density', symbol = 'n', unit = 'm^-3', tokamak = 1e19, 5e20, stellarator = 1e19, 1.2e21, measured = 'B', how = 'interferometry, Thomson scattering' /
 &quantity name = 'electron_temperature', label = 'electron temperature', symbol = 'T_e', unit = 'keV', tokamak = 0.5, 30, stellarator = 0.5, 20, measured = 'B', how = 'Thomson scattering, cyclotron emission' /
 &quantity name = 'ion_temperature', label = 'ion temperature', symbol = 'T_i', unit = 'keV', tokamak = 0.5, 40, stellarator = 0.5, 20, measured = 'B', how = 'charge exchange spectroscopy' /
 &quantity name = 'pressure', label = 'plasma pressure', symbol = 'p', unit = 'Pa', tokamak = 1e3, 1e6, stellarator = 1e3, 1e6, measured = 'C', how = 'profiles, diamagnetic loop' /
 &quantity name = 'stored_energy', label = 'stored energy', symbol = 'W', unit = 'MJ', tokamak = 0.01, 1500, stellarator = 0.01, 1000, measured = 'B', how = 'diamagnetic loop, reconstruction' /
-&quantity name = 'beta', label = 'volume average of the plasma beta', symbol = '\beta', unit = '1', tokamak = 0.005, 0.4, stellarator = 0.005, 0.05, measured = 'C', how = 'diamagnetic loop' /
+&quantity name = 'beta', label = 'volume average of the plasma beta', symbol = '\beta', unit = '1', tokamak = 0.005, 0.4, stellarator = 0.005, 0.051, measured = 'C', how = 'diamagnetic loop' /
 &quantity name = 'effective_charge', label = 'effective ion charge', symbol = 'Z_{eff}', unit = '1', tokamak = 1, 4, stellarator = 1, 4, measured = 'C', how = 'bremsstrahlung' /
 &quantity name = 'ion_mass', label = 'mean ion mass', symbol = 'M', unit = '1', tokamak = 1, 3, stellarator = 1, 3, measured = 'B', how = 'spectroscopy' /
 &quantity name = 'heating_power', label = 'power that heats the plasma', symbol = 'P', unit = 'MW', tokamak = 0.5, 500, stellarator = 0.5, 600, measured = 'C', how = 'absorbed power, calculated' /

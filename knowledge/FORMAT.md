@@ -12,7 +12,7 @@ underscores, at most 32 characters and unique over all files. Texts are short, p
 
 `unit`: product of units with integer or decimal powers, `kg m^2 s^-2`, `1` for a number. Known: m s kg A K mol rad 1, N J W Pa V T
 Wb C F H ohm Hz eV keV MeV MA MW MJ kA kV cm mm GW ms e19 (10^19) e20. `tokamak`, `stellarator`: usual lower and
-upper value in present large devices and planned reactors, omitted where unknown or without meaning. `measured`: accuracy class
+upper value in present large devices and planned reactors, for other plasmas see [plasma](#plasma), omitted where unknown or without meaning. `measured`: accuracy class
 of the best usual measurement, blank if it is not measured. `how`: the measurement. `constant`: value of a constant of nature.
 
 ## relation
@@ -169,3 +169,23 @@ Two models of MILCA are a `pair` instead.
 | link, test | section of a page with inputs, script and result, or registered tests. One of them is required |
 | blocked | reason why the comparison cannot be made and what it would need, in place of a deviation |
 | needed | comparison that can be made and has not been, in place of a deviation. The rung is `missing` |
+
+## plasma
+
+Published values of one device in one kind of plasma. Only in `plasmas.nml`.
+
+```fortran
+&plasma device = 'WEGA', kind = 'small', configuration = 'stellarator', reference = '10.1063/1.2909160', read = 'F',
+    quantity = 'density', 'heating_power', low = 1e17, 0.006, high = 1e18, 0.026, text = 'launched power' /
+```
+
+| Field | Values |
+|---|---|
+| kind | `small` (density below about 1e19 m^-3 or heating below 0.5 MW), `startup` (breakdown to the first closed flux surfaces), `large` |
+| configuration | `tokamak`, `stellarator` |
+| reference, read | DOI or address, `F` read in part or full, `A` abstract only |
+| quantity, low, high | up to 16 quantities with their lowest and highest value in the units of `core.nml` |
+| text | which power, density or temperature it is, limits given on one side only |
+
+- `small`, `startup`: the usual range is the span of the values of at least two devices. Without it a chain refuses the quantity.
+- `large`: the ranges of `quantity` hold. They have to contain every published value.

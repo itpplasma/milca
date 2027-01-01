@@ -4,13 +4,16 @@ module milca_knowledge
     implicit none
     private
     public :: quantity_t, relation_t, claim_t, model_t, adjustment_t, knowledge_t, reference_t, &
-        rung_t, pair_t, evidence_t, unit_of
+        rung_t, pair_t, evidence_t, plasma_t, unit_of
 
     integer, parameter, public :: name_length = 32, max_sources = 16, max_ranges = 4
     integer, parameter :: text_length = 1024
     !> Files of the tables in knowledge/
     character(name_length), parameter, public :: topics(*) = [character(name_length) :: 'core', &
-        'mhd', 'neoclassical', 'transport', 'edge', 'sources', 'verification', 'evidence']
+        'mhd', 'neoclassical', 'transport', 'edge', 'sources', 'verification', 'evidence', 'plasmas']
+    !> Kinds of plasma with usual ranges of their own. The first one is that of the quantities
+    character(name_length), parameter, public :: plasma_kinds(*) = [character(name_length) :: &
+        'large', 'small', 'startup']
     !> Fields of physics of the implemented models and their rungs from first principles down
     character(name_length), parameter, public :: fields(*) = [character(name_length) :: &
         'equilibrium', 'stability', 'islands', 'neoclassical', 'turbulence', 'waves', 'fast', &
@@ -107,6 +110,14 @@ module milca_knowledge
         procedure :: status => evidence_status
     end type evidence_t
 
+    !> Published values of one device in one kind of plasma
+    type :: plasma_t
+        character(name_length) :: kind = '', configuration = '', quantity(max_sources) = ''
+        character(text_length) :: device = '', reference = '', text = ''
+        character :: read = ' '
+        real(dp) :: low(max_sources) = 0, high(max_sources) = 0
+    end type plasma_t
+
     type :: knowledge_t
         type(quantity_t), allocatable :: quantity(:)
         type(relation_t), allocatable :: relation(:)
@@ -117,12 +128,15 @@ module milca_knowledge
         type(rung_t), allocatable :: rung(:)
         type(pair_t), allocatable :: pair(:)
         type(evidence_t), allocatable :: evidence(:)
+        type(plasma_t), allocatable :: plasma(:)
         character(:), allocatable :: message !! first defect found, empty if there is none
     contains
         procedure :: read => knowledge_read
         procedure :: check => knowledge_check
         procedure :: check_pairs => knowledge_check_pairs
         procedure :: step_status => knowledge_step_status
+        procedure :: plasma_range => knowledge_plasma_range
+        procedure :: use_plasma => knowledge_use_plasma
         procedure :: find => find_quantity
         procedure :: factor => si_factor
     end type knowledge_t
@@ -135,7 +149,8 @@ contains
         character(*), intent(in) :: directory, topics(:)
         integer :: k
         allocate (self%quantity(0), self%relation(0), self%claim(0), self%model(0), &
-            self%adjustment(0), self%reference(0), self%rung(0), self%pair(0), self%evidence(0))
+            self%adjustment(0), self%reference(0), self%rung(0), self%pair(0), self%evidence(0), &
+            self%plasma(0))
         self%message = ''
         do k = 1, size(topics)
             call read_topic(self, directory//'/'//trim(topics(k))//'.nml', topics(k))
@@ -163,6 +178,7 @@ contains
         if (is_iostat_end(status)) call read_rungs(self%rung, io, status, note)
         if (is_iostat_end(status)) call read_pairs(self%pair, io, status, note)
         if (is_iostat_end(status)) call read_evidence(self%evidence, io, status, note)
+        if (is_iostat_end(status)) call read_plasmas(self%plasma, io, status, note)
         if (.not. is_iostat_end(status)) self%message = file//': '//trim(note)
         close (io)
     end subroutine read_topic
@@ -381,6 +397,78 @@ contains
         end do
     end subroutine read_evidence
 
+    subroutine read_plasmas(table, io, status, note)
+        type(plasma_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: kind, configuration, quantity(max_sources)
+        character(text_length) :: device, reference, text
+        character :: read
+        real(dp) :: low(max_sources), high(max_sources)
+        namelist /plasma/ device, kind, configuration, reference, read, quantity, low, high, text
+        rewind (io)
+        do
+            kind = ''; configuration = ''; quantity = ''; device = ''; reference = ''; text = ''
+            read = ' '; low = 0; high = 0
+            read (io, nml=plasma, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, plasma_t(kind=kind, configuration=configuration, quantity=quantity, &
+                device=device, reference=reference, text=text, read=read, low=low, high=high)]
+        end do
+    end subroutine read_plasmas
+
+    pure function knowledge_plasma_range(self, kind, configuration, quantity) result(range)
+        !! Outer limits of the published values of one kind of plasma. Zero unless two devices differ,
+        !! because one device does not show how far others lie apart
+        class(knowledge_t), intent(in) :: self
+        character(*), intent(in) :: kind, configuration, quantity
+        real(dp) :: range(2)
+        character(text_length) :: first
+        logical :: two
+        integer :: i, k
+        range = 0; first = ''; two = .false.
+        do i = 1, size(self%plasma)
+            associate (p => self%plasma(i))
+                if (p%kind /= kind .or. p%configuration /= configuration) cycle
+                k = findloc(p%quantity == quantity, .true., 1)
+                if (k == 0) cycle
+                if (first == '') then
+                    first = p%device; range = [p%low(k), p%high(k)]
+                else
+                    two = two .or. p%device /= first
+                    range = [min(range(1), p%low(k)), max(range(2), p%high(k))]
+                end if
+            end associate
+        end do
+        if (.not. two .or. .not. range(2) > range(1)) range = 0
+    end function knowledge_plasma_range
+
+    subroutine knowledge_use_plasma(self, kind, configuration)
+        !! Replaces the usual ranges by those of another kind of plasma. A quantity that depends on the
+        !! kind, which is one with published values of any plasma, loses its range if this kind has none
+        class(knowledge_t), intent(inout) :: self
+        character(*), intent(in) :: kind, configuration
+        real(dp) :: range(2)
+        integer :: i, k
+        if (kind == plasma_kinds(1)) return
+        if (.not. any(self%plasma%kind == kind .and. self%plasma%configuration == configuration)) then
+            self%message = 'no published '//trim(kind)//' plasmas of a '//trim(configuration)
+            return
+        end if
+        do i = 1, size(self%quantity)
+            associate (q => self%quantity(i))
+                if (.not. any([(any(self%plasma(k)%quantity == q%name), k=1, size(self%plasma))])) cycle
+                range = self%plasma_range(kind, configuration, trim(q%name))
+                if (configuration == 'stellarator') then
+                    q%stellarator = range
+                else
+                    q%tokamak = range
+                end if
+            end associate
+        end do
+    end subroutine knowledge_use_plasma
+
     pure function evidence_status(self) result(status)
         !! Verdict of docs/error-control-strategy.md#comparison-of-two-results. Without the errors of
         !! both sides a comparison decides nothing
@@ -503,7 +591,7 @@ contains
         !! Names, units, dimensions and evidence. The first defect goes into message.
         class(knowledge_t), intent(inout) :: self
         integer :: i, k, target, source
-        real(dp) :: dimension(4)
+        real(dp) :: dimension(4), usual(2)
         logical :: valid
         character(name_length), parameter :: kinds(*) = [character(name_length) :: 'equations', &
             'limit', 'fit'], configurations(*) = [character(name_length) :: 'both', 'tokamak', &
@@ -586,6 +674,31 @@ contains
                     call defect('evidence of '//trim(e%rung)//': against or quantity missing')
                 if (e%blocked//e%needed == '' .and. (e%deviation < 0 .or. e%link == '' .and. e%test(1) == '')) &
                     call defect('evidence of '//trim(e%rung)//': deviation, link or test missing')
+            end associate
+        end do
+        do i = 1, size(self%plasma)
+            associate (p => self%plasma(i))
+                if (.not. any(plasma_kinds == p%kind) .or. .not. any(p%configuration &
+                    == [character(name_length) :: 'tokamak', 'stellarator'])) &
+                    call defect('plasma of '//trim(p%device)//': kind or configuration')
+                if (p%device == '' .or. p%reference == '' .or. index('FA', p%read) == 0) &
+                    call defect('plasma of '//trim(p%device)//': device or source missing')
+                do k = 1, max_sources
+                    if (p%quantity(k) == '') cycle
+                    target = find_quantity(self, p%quantity(k))
+                    if (target == 0) then
+                        call defect('plasma of '//trim(p%device)//': quantity '//trim(p%quantity(k)))
+                        cycle
+                    end if
+                    if (.not. (p%low(k) > 0 .and. p%high(k) >= p%low(k))) &
+                        call defect('plasma of '//trim(p%device)//': values of '//trim(p%quantity(k)))
+                    if (p%kind /= plasma_kinds(1)) cycle
+                    usual = self%quantity(target)%tokamak
+                    if (p%configuration == 'stellarator') usual = self%quantity(target)%stellarator
+                    if (p%low(k) < usual(1) .or. p%high(k) > usual(2)) &
+                        call defect('plasma of '//trim(p%device)//': '//trim(p%quantity(k)) &
+                            //' outside of its usual range')
+                end do
             end associate
         end do
         do i = 1, size(self%pair)

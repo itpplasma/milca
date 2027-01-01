@@ -10,6 +10,7 @@ ordered_subpage: core.md
                  models.md
                  verification.md
                  confidence.md
+                 plasmas.md
                  literature.md
 ---
 
@@ -21,7 +22,7 @@ Which quantity depends on which, with what exponent, from which model and code, 
 | View | Arrow or row | Page |
 |---|---|---|
 | model hierarchy | a model derived from another under an assumption | [graph of plasma models](../model-graph.html) |
-| quantities | a quantity that depends on another with an exponent | [shared](core.html), [plant](sources.html), [equilibrium and stability](mhd.html), [collisional transport](neoclassical.html), [turbulence and confinement](transport.html), [edge and limits](edge.html) |
+| quantities | a quantity that depends on another with an exponent | [shared](core.html), [small and starting plasmas](plasmas.html), [plant](sources.html), [equilibrium and stability](mhd.html), [collisional transport](neoclassical.html), [turbulence and confinement](transport.html), [edge and limits](edge.html) |
 | codes | a code that solves a model and delivers a quantity | [codes](codes.html) |
 | confidence | why a model is used, what limits it, which inputs are adjusted | [models](models.html), [grades and sources](https://github.com/itpplasma/milca/blob/main/docs/model-confidence.md) |
 | checks | two models that agree in their common range, with the difference found | [models that check each other](verification.html) |
@@ -100,7 +101,7 @@ plasma_chain examples/plasma-chain/CASE.nml
 
 | Group in the input | Content |
 |---|---|
-| `case` | title, `configuration` (tokamak or stellarator), `exists`, `targets` |
+| `case` | title, `configuration` (tokamak or stellarator), `plasma` (`large`, `small` or `startup`, [usual ranges](plasmas.html)), `exists`, `targets` |
 | `given_value` | name, `value` with relative `error`, or `lower` and `upper` for four standard deviations, `basis` = design, measured or assumed |
 | `choose` | a relation instead of the default one, with `error` if the error for this device is known |
 | `correlated` | `names` of two given values and the correlation `value` of their errors |
