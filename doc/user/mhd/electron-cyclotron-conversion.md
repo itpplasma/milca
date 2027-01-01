@@ -19,7 +19,7 @@ The input is a namelist `&conversion` ([example](https://github.com/itpplasma/mi
 | `position`, `density` | nodes in m from the edge inwards, density in m⁻³ | |
 | `temperature` | electron temperature in eV, adds the warm plasma | 0 |
 | `collisions` | collision frequency in s⁻¹ | 0 |
-| `mode`, `ny`, `nz` | O or X, refractive index across and along the field. `nz` above 1: optimum | O, 0, 2 |
+| `mode`, `ny`, `nz` | O or X, refractive index along \(y\) and \(z\), which are across and along the field at pitch 0. `nz` above 1: optimum for the field at the cut-off, with `ny` across this field | O, 0, 2 |
 | `waist` | radii of the beam in m, along the layer and in the plane of incidence, 0 for a plane wave | 0, 0 |
 | `fluctuation`, `correlation` | relative density fluctuation at the cut-off, its correlation length in m | 0, 0.02 |
 | `points`, `span` | map over the index with this many points and half width | 0, 0.2 |

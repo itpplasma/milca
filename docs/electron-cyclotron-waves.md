@@ -37,7 +37,7 @@ $$\det\,(NN - N^2 + \varepsilon) = 0 \tag{W4}$$
 
 at given $N_\parallel$ with the electric field closest to that of the cold wave. The dielectric tensor of a Maxwellian is
 
-$$\varepsilon = 1 - \mu X\sum_n\Big\langle\frac{\Pi^*\Pi}{\gamma - nY - N_\parallel u_\parallel + i0}\Big\rangle,\qquad
+$$\varepsilon = 1 - \mu X\sum_n\Big\langle\frac{\Pi^*\Pi}{\gamma\,(\gamma - nY - N_\parallel u_\parallel + i0)}\Big\rangle,\qquad
 \Pi = \Big(\frac{nY}{N_\perp}J_n,\ -iu_\perp J_n',\ u_\parallel J_n\Big),\qquad J_n = J_n\Big(\frac{N_\perp u_\perp}{Y}\Big), \tag{W5}$$
 
 with the momentum $u$ over $mc$, $\gamma^2 = 1 + u^2$ and the Bessel functions $J_n$.

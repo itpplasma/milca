@@ -35,6 +35,7 @@ $$A = \frac{a}{a+(1-a)w}. \tag{S3}$$
 | `published` | orbits of [2], 170 GHz, 1 MW, 0.1 m: 52, 78, 103 eV | 51, 77, 102 eV, reading error 4 eV |
 | `published` | end of the window, $1.20\times10^{-4}$ | $1.203\times10^{-4}$ |
 | `depth` | limits of low temperature, O1, X2, O2 | 4e-7, 3e-4 (density), 2e-5 |
+| `depth` | X2 behind its cut-off $X=1-Y$, also above the upper hybrid density | 0 |
 
 Between 8 and 12 of the 12 electrons are caught, depending on $\delta$ and $n$. The probability of one half that [2] uses is no general value.
 

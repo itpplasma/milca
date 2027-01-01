@@ -120,6 +120,11 @@ contains
         ! X3 falls with the square of the temperature
         tau(1, :) = [(startup_depth(EC_X_MODE, 3, f, 200*density, 4*i*temperature, major)/i**2, i=1, 2)]
         call require(tau(1, 2)/tau(1, 1), 1.0_dp, 0.01_dp, 'X3')
+        ! X2 is cut off from X = 1/2 on, also above the upper hybrid density X = 3/4
+        do i = 1, 2
+            tau(2, i) = startup_depth(EC_X_MODE, 2, f, density/x*(0.35_dp + 0.25_dp*i), 500.0_dp, major)
+        end do
+        call require(maxval(tau(2, :)), 0.0_dp, 0.0_dp, 'X2 behind its cut-off')
     end subroutine check_depth
 end module ec_startup_cases
 
