@@ -113,7 +113,7 @@ The exact Fokker-Planck coefficients of a Maxwellian (`milca_rosenbluth_referenc
 | 200 | 0.989 | 0.967 | 1.000 |
 
 The net loss to electrons is lower by the returned $3T_e/2E$, and the ion lives longer. Over its whole life until it has $\tfrac32T$, from the backward equation of the energy with
-diffusion (`over_life` in `test/fast_ion_life.f90`), electrons receive $P_e$ of (13) and ions $P_i$ less $\tfrac32T$ per ion:
+diffusion (`over_life` in `test/support/fast_ion_life.f90`), electrons receive $P_e$ of (13) and ions $P_i$ less $\tfrac32T$ per ion:
 
 | $E$, $T$ in keV | Heat of electrons, ions over $E$ | (13) less $\tfrac32T$ from the ions, over that |
 |---|---|---|

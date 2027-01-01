@@ -2,8 +2,10 @@
 target_sources(milca_mhd PRIVATE src/generated/milca_neutral_beam_leaves.f90
     src/mhd/flux_line.f90 src/mhd/beam_stopping.f90 src/mhd/fast_ions.f90
     src/mhd/neutral_beam.f90)
-add_executable(test_neutral_beam test/fast_ion_life.f90 test/test_neutral_beam.f90)
-target_link_libraries(test_neutral_beam PRIVATE milca_ideal_flux_charts milca_continuum)
+# One fast ion in a uniform plasma, reference of the tests of beams and orbits
+add_library(milca_fast_ion_life STATIC test/support/fast_ion_life.f90)
+add_executable(test_neutral_beam test/test_neutral_beam.f90)
+target_link_libraries(test_neutral_beam PRIVATE milca_fast_ion_life milca_ideal_flux_charts milca_continuum)
 add_test(NAME neutral_beam COMMAND test_neutral_beam)
 set_tests_properties(neutral_beam PROPERTIES TIMEOUT 60 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
