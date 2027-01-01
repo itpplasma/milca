@@ -31,7 +31,7 @@ program edge_transport_main
     use milca_edge_targets, only: mesh_inside
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
-        heat_response, HEAT_OK
+        heat_response, coulomb_ratio, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, flow_residual, &
         density_gauge, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
@@ -67,6 +67,8 @@ program edge_transport_main
     ! the diffusivity d_current_m2_s across the field and, inside rho = 1, the field that
     ! balances the ion pressure with the poloidal flow poloidal_flow dTi/dr/(e B). drifts
     ! scales E x B and the magnetic drifts, which act outside rho = drift_rho.
+    ! exchange_rho > 0 lets electrons and ions exchange heat outside this radius only. Then each
+    ! species carries its power_w across it, as across the inner boundary of an edge code.
     ! neoclassical adds the heat conduction of the ions in an axisymmetric field inside
     ! rho = 1 and replaces poloidal_flow, both from the profiles in one dimension.
     logical :: neoclassical = .false.
@@ -126,7 +128,7 @@ program edge_transport_main
         d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
         stress_limit = 0.5_dp, conduction_ratio = 0, d_current_m2_s = 0.01_dp, poloidal_flow = 1.17_dp, &
         d_current_per_ev = 0, secondary_electrons = 0, &
-        drifts = 0, drift_rho = 0.9_dp, flute_limit = 0
+        exchange_rho = 0, drifts = 0, drift_rho = 0.9_dp, flute_limit = 0
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
     ! that measure the length to the wall and the length that counts as closed; nodes on
@@ -148,7 +150,7 @@ program edge_transport_main
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
         conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
-        poloidal_flow, drifts, drift_rho, &
+        poloidal_flow, exchange_rho, drifts, drift_rho, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
         impurity_radiates, radiator, radiator_share, radiator_rho, radiator_ne_tau, &
@@ -703,6 +705,7 @@ contains
                 end if
             end associate
         end do
+        if (exchange_rho > 0) model%coupled = merge(1.0_dp, 0.0_dp, label%rho > exchange_rho)
         model%d = merge(d_core_m2_s, d_edge_m2_s, label%rho < 1)
         if (flute_limit > 1) then
             if (m%stored /= 1) error stop 'edge_transport: flute_limit needs an axisymmetric field'
@@ -730,6 +733,7 @@ contains
         call radial_mesh(radial, m, label, rho)
         model1 = model
         deallocate (model1%ln_n, model1%chi, model1%heat, model1%free)
+        if (allocated(model1%coupled)) model1%coupled = merge(1.0_dp, 0.0_dp, rho > exchange_rho)
         allocate (model1%free(knots), model1%ln_n(knots), model1%chi(2, knots), &
             model1%heat(2, knots))
         call shell_mean(label%rho, m%vol, exp(model%ln_n), rho, f)
@@ -756,7 +760,7 @@ contains
 
     subroutine write_profiles()
         real(dp), allocatable :: w(:)
-        real(dp) :: energy, energy1, power, err, core(2), sigma(2)
+        real(dp) :: energy, energy1, power, err, core(2), sigma(2), between(4)
         integer :: s
         allocate (table(knots, 10), w(m%n))
         call shell_mean(label%rho, m%vol, exp(model%ln_n), rho, table(:, 1), table(:, 2))
@@ -810,6 +814,13 @@ contains
         call row('ti_axis_ev', core(2), sigma(2))
         call row('te_axis_1d_ev', exp(state1%y(1, 1)), 0.0_dp)
         call row('ti_axis_1d_ev', exp(state1%y(2, 1)), 0.0_dp)
+        if (allocated(model%log_ratio)) model%log_ratio = coulomb_ratio(model%tau0, &
+            state%y(1, :), model%ln_n)
+        state%exchange = 0
+        do i = 1, m%n
+            between = m%vol(i)*model%to_ions(i, model%ln_n(i), state%y(1, i), state%y(2, i))
+            state%exchange = state%exchange + between(1)
+        end do
         call row('power_exchange_W', state%exchange, 0.0_dp)
         call row('power_W_side', sum(state%side), 0.0_dp)
         if (allocated(model%atoms)) then

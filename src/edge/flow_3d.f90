@@ -11,7 +11,7 @@ module milca_flow_3d
     use milca_atoms_3d, only: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, &
         exchange_matrix, radiation_terms, ionisation_ev, ln_rate, approach
     use milca_edge_background_leaves, only: sheath_floating
-    use milca_edge_transport_leaves, only: parallel_heat, cross_heat, ion_electron_exchange, &
+    use milca_edge_transport_leaves, only: parallel_heat, cross_heat, &
         leg_flow, leg_viscosity, cross_flow, target_flow, carried_face, leg_current, &
         cross_current, &
         drift_moments, drift_fade, ion_drift_fade
@@ -505,9 +505,7 @@ contains
                 call more(a)
             end if
             if (model%tau0 > 0) then
-                call ion_electron_exchange(y(3, a), y(1, a), y(2, a), qe, model%mass(1), &
-                    model%mass(2), model%tau0*model%clog(a), h(1), h(2), h(3), h(4))
-                h = h*m%vol(a)
+                h = m%vol(a)*model%to_ions(a, y(3, a), y(1, a), y(2, a))
                 r(1:2, a) = r(1:2, a) + [h(1), -h(1)]
                 call put(1, a, 3, a, h(2)); call put(1, a, 1, a, h(3)); call put(1, a, 2, a, h(4))
                 call put(2, a, 3, a, -h(2)); call put(2, a, 1, a, -h(3))

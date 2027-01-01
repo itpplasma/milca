@@ -86,6 +86,8 @@ program test_heat_3d
     select case (check)
     case ('conservation')
         call conservation()
+    case ('exchange_place')
+        call exchange_place()
     case ('sonic')
         call sonic()
     case ('potential')
@@ -240,6 +242,35 @@ contains
         call require(abs(sum(model%heat(1, :)) - state%exchange - sum(state%wall(1, :)) &
             - state%side(1)) < 1e-9_dp*total, 'electron balance')
     end subroutine conservation
+
+    ! Electrons and ions exchange heat outside r = 0.35 m only. What the electrons lose is the sum
+    ! of 3 m_e n (Te - Ti)/(M tau_e) there, tau_e = 3.44e11 Te^(3/2)/(n ln Lambda) s, NRL Formulary.
+    subroutine exchange_place()
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: model
+        type(heat_state_t) :: state
+        logical, allocatable :: outside(:)
+        real(dp), allocatable :: given(:)
+        real(dp) :: lost
+        integer :: st
+        call limiter(m, model, state, field, wall)
+        outside = hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) > 0.35_dp
+        model%coupled = merge(1.0_dp, 0.0_dp, outside)
+        call heat_solve(m, model, state, st)
+        call require(st == HEAT_OK, 'solution')
+        associate (te => exp(state%y(1, :)), ti => exp(state%y(2, :)), n => exp(model%ln_n))
+            given = m%vol*3*model%mass(1)/model%mass(2)*n**2*qe*(te - ti)*15/ &
+                (3.44e11_dp*te**1.5_dp)
+        end associate
+        lost = sum(model%heat(1, :)) - sum(state%wall(1, :)) - state%side(1)
+        print '(a, 3es12.4)', 'lost by electrons, outside, everywhere', lost, &
+            sum(given, mask=outside), sum(given)
+        call require(abs(lost/sum(given, mask=outside) - 1) < 5e-3_dp, 'exchange outside')
+        ! The case tells the two apart by ten times this tolerance.
+        call require(abs(sum(given)/sum(given, mask=outside) - 1) > 5e-2_dp, 'exchange inside')
+    end subroutine exchange_place
 
     ! Circular surfaces that touch the wall at r = 0.45 m: rho = r/0.45, the conductance
     ! between two radii is 2 pi^2 R0 (r2^2 - r1^2)/(rho2 - rho1)^2/0.45^2, and the full and
