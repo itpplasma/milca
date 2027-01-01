@@ -11,7 +11,8 @@ program nested_equilibrium
     use milca_toroidal_profile, only: toroidal_profile_t, hermite_profile_evaluate
     use milca_result_io, only: run_t, result_file_t
     use milca_spline_fourier_wout, only: sf_write_wout
-    use milca_steady_plasma, only: steady_profiles, ohmic_parallel
+    use milca_steady_plasma, only: steady_profiles, ohmic_parallel, monotone_slopes, steady_fast_t, &
+        steady_pressure_t
     use milca_profile_case, only: profile_case_t, profile_case_read
     use milca_profile_transport, only: observables, observable_name
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
@@ -128,6 +129,14 @@ program nested_equilibrium
     real(dp) :: sawtooth_iota
     type(profile_case_t) :: steady
     logical :: transport
+    ! fast ions in the steady plasma: alpha particles of its fusion power, and the pressure (Pa)
+    ! along and across the field of others at fast_rho = sqrt(s), 0 at the end of the list.
+    ! hot_anisotropy and hot_critical_field shape their distribution along the surface. With
+    ! hot_anisotropy = 1 the isotropic pressure (fast_parallel + fast_perpendicular)/2 acts.
+    logical :: fast_alphas
+    real(dp) :: fast_rho(knot_max), fast_parallel(knot_max), fast_perpendicular(knot_max)
+    type(steady_fast_t) :: fast
+    type(steady_pressure_t) :: steady_pressure
     real(dp) :: volume, area, magnetic, kinetic, raxis
     real(dp) :: iota_axis, iota_edge, p_axis, unused
     type(run_t) :: run
@@ -251,6 +260,7 @@ program nested_equilibrium
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         neoclassical_radii, neoclassical, transport_file, total_current, sawtooth_iota, &
+        fast_alphas, fast_rho, fast_parallel, fast_perpendicular, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
         mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements, &
@@ -287,6 +297,7 @@ program nested_equilibrium
     bootstrap = .false.; density = 0; electron_temperature = 0; ion_temperature = 0
     effective_charge = 1; helicity = 0; neoclassical_radii = 0
     transport_file = ''; total_current = 0; loop_voltage = 0; sawtooth_iota = 0
+    fast_alphas = .true.; fast_rho = 0; fast_parallel = 0; fast_perpendicular = 0
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -316,6 +327,7 @@ program nested_equilibrium
     if (bootstrap) call admit_bootstrap()
     if (transport .and. .not. bootstrap) &
         error stop 'nested_equilibrium: transport_file needs bootstrap'
+    call admit_fast()
     if (sawtooth_iota > 0 .and. (ntor > 0 .or. .not. bootstrap)) &
         error stop 'nested_equilibrium: sawtooth_iota needs bootstrap and an axisymmetric boundary'
     if (abs(total_current) > 0 .and. .not. bootstrap) &
@@ -374,9 +386,9 @@ program nested_equilibrium
         hot%anisotropy = hot_anisotropy; hot%critical_field = hot_critical_field
         if (.not. hot%valid()) error stop 'nested_equilibrium: hot_pressure needs' &
             //' hot_critical_field > 0 and hot_anisotropy > 0'
-        if (direction /= 'inverse' .or. bootstrap .or. len_trim(coil_growth_file) > 0) &
-            error stop 'nested_equilibrium: hot_pressure excludes' &
-            //" direction = 'direct', bootstrap and coil_growth_file, which need p = p(s)"
+        if (direction /= 'inverse' .or. transport .or. neoclassical_radii > 0 .or. &
+            len_trim(coil_growth_file) > 0) error stop 'nested_equilibrium: hot_pressure excludes' &
+            //" direction = 'direct', transport_file, neoclassical_radii and coil_growth_file"
     end if
     if (mass_density > 0 .and. (direction /= 'inverse' .or. free_boundary .or. along_curve)) &
         error stop "nested_equilibrium: mass_density needs a fixed boundary and direction = 'inverse'"
@@ -744,7 +756,7 @@ contains
                 'largest change of the bootstrap current in the last update / its maximum')
             if (abs(total_current) > 0) call result%write('loop_voltage', loop_voltage, 'V', &
                 'voltage along the torus that completes total_current')
-            if (transport) call write_steady()
+            if (transport) call write_steady(surfaces)
             if (neoclassical_radii > 0) call result%write('neoclassical_change', &
                 neoclassical_change, '1', 'largest change of bootstrap_parallel / its maximum if' &
                 //' one drift-kinetic radius is left out')
@@ -984,6 +996,28 @@ contains
         value = 2*pi*surface%i/mu0
     end function
 
+    subroutine admit_fast()
+        integer :: n
+        n = count(fast_rho > 0)
+        if (n == 0) then
+            if (any(abs(fast_parallel) > 0) .or. any(abs(fast_perpendicular) > 0)) &
+                error stop 'nested_equilibrium: fast_parallel and fast_perpendicular need fast_rho'
+            fast%alphas = fast_alphas
+            return
+        end if
+        if (.not. transport) error stop 'nested_equilibrium: fast_rho needs transport_file'
+        if (n < 2 .or. any(fast_rho(2:n) <= fast_rho(:n - 1)) .or. any(fast_rho(n + 1:) > 0) .or. &
+            any(fast_parallel < 0) .or. any(fast_perpendicular < 0)) error stop &
+            'nested_equilibrium: fast_rho has to rise from above 0, with pressures of 0 or more'
+        if (abs(hot_anisotropy - 1) > 0 .and. .not. (hot_critical_field > 0 .and. &
+            hot_anisotropy > 0)) error stop 'nested_equilibrium: hot_anisotropy needs hot_critical_field'
+        if (abs(hot_anisotropy - 1) > 0 .and. (neoclassical_radii > 0 .or. &
+            len_trim(coil_growth_file) > 0)) error stop 'nested_equilibrium: hot_anisotropy excludes' &
+            //' neoclassical_radii and coil_growth_file'
+        fast = steady_fast_t(fast_alphas, hot_anisotropy, hot_critical_field, fast_rho(:n), &
+            fast_parallel(:n), fast_perpendicular(:n))
+    end subroutine
+
     subroutine bootstrap_update(sf, surfaces)
         ! the bootstrap current of the field of sf joins the prescribed current
         type(sf_map_t), intent(inout) :: sf
@@ -1003,11 +1037,11 @@ contains
         else
             parallel_current = bootstrap_parallel(surfaces, plasma, nfp)
         end if
-        call bootstrap_enclosed(sf, surfaces, parallel_current, knots, values, slopes)
+        call bootstrap_enclosed(sf, surfaces, parallel_current, knots, values, slopes, helicity)
         bootstrap_share = values(size(values))
         if (abs(total_current) > 0) then
             call bootstrap_enclosed(sf, surfaces, ohmic_parallel(surfaces, plasma, nfp), knots, &
-                ohmic, ohmic_slopes)
+                ohmic, ohmic_slopes, helicity)
             loop_voltage = (total_current - prescribed_current(1.0_dp) - bootstrap_share) &
                 /ohmic(size(ohmic))
             values = values + loop_voltage*ohmic; slopes = slopes + loop_voltage*ohmic_slopes
@@ -1017,8 +1051,12 @@ contains
             do k = 1, size(surfaces)
                 limit = surface_current(surfaces(k))*sawtooth_iota/abs(surfaces(k)%iota)
                 other = prescribed_current(surfaces(k)%s)
-                if (abs(values(k + 1) + other) > abs(limit)) values(k + 1) = limit - other
+                if (abs(values(k + 1) + other) > abs(limit)) then
+                    values(k + 1) = limit - other; slopes(k + 1) = huge(1.0_dp)
+                end if
             end do
+            ! Other meshes, as those of the error band, read the limited current between the knots
+            where (slopes > 0.1_dp*huge(1.0_dp)) slopes = monotone_slopes(knots, values)
         end if
         if (.not. all(ieee_is_finite(values))) call fail('bootstrap: the current is not finite')
         bootstrap_change = 1
@@ -1033,7 +1071,8 @@ contains
         end do
     end subroutine
 
-    subroutine write_steady()
+    subroutine write_steady(surfaces)
+        type(bootstrap_surface_t), intent(in) :: surfaces(:)
         character(12), parameter :: name(observables) = [character(12) :: 'te_axis', 'ti_axis', &
             'ne_axis', 'stored', 'fusion', 'heating', 'confinement'], unit(observables) = &
             [character(12) :: 'eV', 'eV', 'm^-3', 'J', 'W', 'W', 's']
@@ -1042,6 +1081,22 @@ contains
             call result%write('transport_'//trim(name(k)), transport_values(k), trim(unit(k)), &
                 trim(observable_name(k)(:index(observable_name(k), '[') - 1)))
         end do
+        call result%write('fast_energy', steady_pressure%fast_energy, 'J', &
+            'energy of the fast ions, 3/2 of their mean pressure, not part of transport_stored')
+        call result%write('alpha_energy', steady_pressure%alpha_energy, 'J', &
+            'share of the alpha particles in it')
+        call result%write('fast_parallel', steady_pressure%parallel, 'Pa', &
+            'surface average of the pressure of the fast ions along the field', dims='profile')
+        call result%write('fast_perpendicular', steady_pressure%perpendicular, 'Pa', &
+            'the same across the field', dims='profile')
+        if (allocated(steady_pressure%hot)) then
+            call result%write('fast_missed', steady_pressure%missed, '1', 'largest error of' &
+                //' fast_perpendicular - fast_parallel in the equilibrium over its maximum')
+            call result%write('firehose_margin', minval(surfaces%firehose), '1', &
+                'smallest 1 - mu0 (p_par - p_perp)/B^2, negative where firehose modes grow')
+            call result%write('mirror_margin', minval(surfaces%mirror), '1', &
+                'smallest 1 + mu0 (dp_perp/dB)/B, negative where mirror modes grow')
+        end if
         call result%write('profile_s', plasma%knots, '1', 'normalised toroidal flux', &
             dims='profile')
         call result%write('electron_density', plasma%values(:, 1), 'm^-3', 'electron density', &
@@ -1057,16 +1112,30 @@ contains
         ! pressure over its maximum
         type(sf_map_t), intent(inout) :: sf
         real(dp), intent(out) :: change
-        real(dp), allocatable :: value(:), slope(:)
         real(dp) :: before(sf%nrad)
         character(:), allocatable :: reason
-        call steady_profiles(steady, sf, helicity, loop_voltage, plasma, value, slope, &
+        integer :: k
+        call steady_profiles(steady, sf, helicity, loop_voltage, fast, plasma, steady_pressure, &
             transport_values, reason)
         if (reason /= '') call fail(trim(transport_file)//': '//reason)
         before = sf%pres
-        call profile%set_hermite_pressure(plasma%knots, mu0*value, mu0*slope)
-        call sf_map_set_pressure(sf, plasma%knots, mu0*value, mu0*slope)
-        change = maxval(abs(sf%pres - before))/maxval(abs(sf%pres))
+        associate (p => steady_pressure)
+            call profile%set_hermite_pressure(plasma%knots, mu0*p%values, mu0*p%slopes)
+            call sf_map_set_pressure(sf, plasma%knots, mu0*p%values, mu0*p%slopes)
+            change = maxval(abs(sf%pres - before))/maxval(abs(sf%pres))
+            if (.not. allocated(p%hot)) return
+            ! Every later map, like those of the error band, starts with the last species
+            hot = p%hot
+            hot%profile = mu0*hot%profile
+            if (allocated(sf%hot_pres)) then
+                before = sf%hot_pres
+            else
+                before = 0
+            end if
+            sf%hot = hot
+            sf%hot_pres = [(hot%at(sf%rho(k)**2), k=1, sf%nrad)]
+            change = max(change, maxval(abs(sf%hot_pres - before))/maxval(abs(sf%pres)))
+        end associate
     end subroutine
 
     subroutine bootstrap_loop(sf, sf_report, surfaces)

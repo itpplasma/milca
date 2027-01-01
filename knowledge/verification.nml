@@ -10,6 +10,7 @@
 &rung name = 'relaxed_regions', field = 'equilibrium', level = 'principles', configuration = 'both', label = 'relaxed regions between ideal interfaces', confidence = 'equilibria with islands', milca = 'mrx_equilibrium' /
 &rung name = 'nonnested', field = 'equilibrium', level = 'principles', chain = 'equilibrium', configuration = 'both', label = '3D equilibrium with islands', confidence = 'equilibria with islands', milca = 'nonnested equilibrium', gap = 'island with pressure gradient against an evolution' /
 &rung name = 'shafranov', field = 'equilibrium', level = 'reduced', configuration = 'tokamak', label = 'expansion in the inverse aspect ratio (Shafranov)' /
+&rung name = 'fast_isotropic', field = 'equilibrium', level = 'reduced', configuration = 'both', label = 'isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions', milca = 'nested_equilibrium', gap = 'stellarators only in a benchmark script' /
 
 ! models: stability
 &rung name = 'ideal_exact', field = 'stability', level = 'exact', configuration = 'both', label = 'ideal modes of the cylinder: Newcomb, Bessel, Suydam' /
@@ -126,6 +127,9 @@
 &pair name = 'shafranov_field', first = 'grad_shafranov', second = 'shafranov', kind = 'limit', configuration = 'tokamak', quantity = 'vertical field of a free plasma',
     parameter = 'a/R_0', range_lo = 0.0625, range_hi = 0.25, term = '\((a/R_0)^2\)', neglected = 0.03, error = 0.001, 0, deviation = 0.028,
     cause = 'falls as the square of the inverse aspect ratio in three steps', shared = 'current profile', test = 'gs_free_boundary_t5_large_aspect_shafranov' /
+&pair name = 'fast_isotropic', first = 'nested_map', second = 'fast_isotropic', kind = 'limit', configuration = 'tokamak', quantity = 'displacement of the magnetic axis by fast ions',
+    parameter = 'T_\perp/T_\parallel', 'a/R_0', range_lo = 0.5, 0.05, range_hi = 2, 0.2, term = '\(a/R_0\)', neglected = 0.035, error = 1e-4, 1e-4, deviation = 0.0327,
+    cause = 'falls with the inverse aspect ratio, 0.6 % at 0.05', shared = 'boundary, rotational transform', test = 'fast_pressure_shift' /
 &pair name = 'vacuum_coils', first = 'coil_field', second = 'relaxed_regions', kind = 'equations', configuration = 'stellarator', quantity = 'field of the coils inside a surface',
     parameter = '\beta', range_lo = 0, range_hi = 0, error = 0, 2e-4, deviation = 1.4e-4, shared = 'none', test = 'mrx_beltrami_qa_biot_savart' /
 &pair name = 'exact_nested', first = 'exact_equilibrium', second = 'nested_map', kind = 'equations', configuration = 'both', quantity = 'magnetic field with shear and pressure',
