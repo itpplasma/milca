@@ -72,7 +72,8 @@ module milca_power_ledger
 
     integer, parameter, public :: BALANCE_EXTERNAL = 1, BALANCE_FAST = 2, BALANCE_THERMAL = 3, &
         BALANCE_FUSION = 4, BALANCE_CHARGED = 5, BALANCE_NEUTRON = 6, balances = 6 + 3*ions
-    !> Open: a value is missing. Trivial: one of the values is the remainder of this balance
+    !> Open: a value is missing. Trivial: one of the values is the remainder of this balance, the
+    !> first complete one that holds it
     integer, parameter, public :: VERDICT_CLOSED = 0, VERDICT_VIOLATED = 1, VERDICT_OPEN = 2, &
         VERDICT_TRIVIAL = 3
 
@@ -103,6 +104,7 @@ module milca_power_ledger
         !! Value that keeps its definition. Quotient and difference of unlike ones stop.
         real(dp) :: value = 0
         integer :: entry = 0
+        real(dp) :: boundary = 1
         real(dp) :: line_share = 0 !! Of the ledger if the definition of the entry holds it
     end type quantity_t
 
@@ -112,8 +114,12 @@ module milca_power_ledger
         integer :: origin(entries) = ORIGIN_UNKNOWN
         real(dp) :: line_share = 1.0_dp/3
             !! Share of the line radiation that LOSS_REDUCED leaves out
+        real(dp) :: boundary = 1
+            !! Root of the normalised toroidal flux of the surface around the account. Below 1 the
+            !! energies and powers are those inside of it
     contains
         procedure :: set => ledger_set
+        procedure :: no_beam => ledger_no_beam
         procedure :: get => ledger_get
         procedure :: derive => ledger_derive
         procedure :: change => ledger_change
@@ -222,7 +228,7 @@ contains
             e = entry_t('p_atoms', 'MW', '', 'thermal plasma to atoms, ionisation included')
         case (P_TRANSPORT)
             e = entry_t('p_transport', 'MW', 'loss power', &
-                'conducted and convected through the separatrix')
+                'conducted and convected through the boundary')
         case (DW_THERMAL)
             e = entry_t('dw_thermal', 'MW', '', 'd(w_thermal)/dt')
         case (DW_DIAMAGNETIC)
@@ -341,6 +347,20 @@ contains
         end do
         at = 0
     end function entry_find
+
+    pure subroutine ledger_no_beam(self)
+        !! Steady plasma with heat to the thermal electrons and ions only, in which D and T react
+        class(power_ledger_t), intent(inout) :: self
+        integer :: at(21), channel, k
+        at(:11) = [P_BEAM, P_ELECTRON_CYCLOTRON, P_ION_CYCLOTRON, P_SHINE, P_MISSED, P_UNABSORBED, &
+            P_FAST_BORN, P_ATOMS, W_FAST, reaction(CHANNEL_DT, PAIR_BEAM_TARGET), &
+            reaction(CHANNEL_DT, PAIR_BEAM_BEAM)]
+        at(12:20) = [((reaction(channel, k), k=1, pairs), channel=CHANNEL_DDN, CHANNEL_DHE3)]
+        at(21) = particle(ION_HE4, FLOW_INJECTED)
+        self%value(at) = 0; self%origin(at) = ORIGIN_NEGLECTED
+        at(:3) = [DW_THERMAL, DW_FAST, DW_DIAMAGNETIC]
+        self%value(at(:3)) = 0; self%origin(at(:3)) = ORIGIN_GIVEN
+    end subroutine ledger_no_beam
 
     pure integer function container_of(at) result(sum_)
         !! Entry that holds the sum if this part of it is not known, 0 if there is none
@@ -535,7 +555,7 @@ contains
             write (error_unit, '(a)') 'power ledger: '//trim(e%name)//' is unknown'
             error stop 1
         end if
-        q = quantity_t(self%value(at), at)
+        q = quantity_t(self%value(at), at, self%boundary)
         if (any(at == shared)) q%line_share = self%line_share
     end function ledger_get
 
@@ -594,6 +614,8 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: tolerance !! 1e-12 if absent
         real(dp) :: term(entries), row(entries), limit
+        logical :: free(entries)
+        integer :: earlier
         limit = 1.0e-12_dp
         if (present(tolerance)) limit = tolerance
         row = balance_row(k); term = row*self%value
@@ -601,8 +623,17 @@ contains
         if (any(abs(term) > 0)) relative = defect/(sum(abs(term))/2)
         status = VERDICT_CLOSED
         if (.not. abs(relative) <= limit) status = VERDICT_VIOLATED
-        if (status == VERDICT_CLOSED .and. any(abs(row) > 0 .and. &
-            self%origin == ORIGIN_REMAINDER)) status = VERDICT_TRIVIAL
+        if (status == VERDICT_CLOSED) then
+            ! A remainder takes the freedom of one balance, so the next ones with it are tests
+            free = abs(row) > 0 .and. self%origin == ORIGIN_REMAINDER
+            do earlier = 1, k - 1
+                if (.not. any(free)) exit
+                row = balance_row(earlier)
+                if (.not. any(lacking(self, row))) free = free .and. .not. abs(row) > 0
+            end do
+            if (any(free)) status = VERDICT_TRIVIAL
+            row = balance_row(k)
+        end if
         if (any(lacking(self, row))) status = VERDICT_OPEN
     end subroutine ledger_balance
 
@@ -631,7 +662,8 @@ contains
         logical :: lacks(entries)
         integer :: at, k, status
         write (unit, '(a)') '# ledger '//trim(self%title)
-        write (unit, '(a, es24.16e3)') 'line_share              ', self%line_share
+        write (unit, '(a, es24.16e3)') 'line_share              ', self%line_share, &
+            'boundary                ', self%boundary
         do at = 1, entries
             if (self%origin(at) == ORIGIN_UNKNOWN) cycle
             e = entry_of(at)
@@ -682,6 +714,9 @@ contains
             if (index(line, 'line_share ') == 1) then
                 read (line(11:), *, iostat=io) self%line_share
                 if (io /= 0) message = trim(line)
+            else if (index(line, 'boundary ') == 1) then
+                read (line(9:), *, iostat=io) self%boundary
+                if (io /= 0) message = trim(line)
             else
                 unit_name = ''; origin = ''
                 read (line, *, iostat=io) name, value, unit_name, origin
@@ -722,6 +757,11 @@ contains
     subroutine require_same(a, b)
         type(quantity_t), intent(in) :: a, b
         type(entry_t) :: e, f
+        if (abs(a%boundary - b%boundary) > 1.0e-6_dp) then
+            write (error_unit, '(a, 2f8.4)') 'power ledger: unlike boundaries', a%boundary, &
+                b%boundary
+            error stop 1
+        end if
         if (abs(a%line_share - b%line_share) > 1.0e-3_dp .and. a%entry == b%entry) then
             write (error_unit, '(a, 2f8.4)') 'power ledger: unlike shares of the line radiation', &
                 a%line_share, b%line_share

@@ -3,12 +3,13 @@
 !! Usage: neutral_beam INPUT, with INPUT a namelist &injection (doc/user/mhd/neutral-beams.md,
 !! examples/neutral-beams).
 program neutral_beam
-    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_beam_stopping, only: beam_stopping_build
     use milca_flux_line, only: line_direction
     use milca_chart_file, only: chart_file_read
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
+    use milca_power_ledger
     implicit none
     real(dp), parameter :: degree = acos(-1.0_dp)/180
     !> Accuracy of the stopping cross section, 10 to 15 % (Janev et al., Nucl. Fusion 29, 2125
@@ -119,6 +120,7 @@ program neutral_beam
                 merge(o(BEAM_TORQUE)/v, 0.0_dp, axisymmetric)
         end associate
     end do
+    call print_ledger()
 contains
     subroutine summary(r, v, d)
         type(beam_result_t), intent(in) :: r
@@ -131,6 +133,29 @@ contains
             d(:, k) = totals(r%derivative(:, :, k)); d(1, k) = r%dshine(k)
         end do
     end subroutine summary
+
+    subroutine print_ledger()
+        !! Steady beam. Power to fast ions: what neither crosses nor misses the plasma. The power
+        !! to electrons and ions comes from the births in the shells, so the fast balance tests
+        !! the deposition. It contains the 3 T/2 that an ion keeps when it is thermal.
+        integer, parameter :: absent(*) = [P_ELECTRON_CYCLOTRON, P_ION_CYCLOTRON, P_OTHER, &
+            P_UNABSORBED, P_DIRECT, P_CHARGED, P_PROMPT, P_COLLISIONAL, P_EXCHANGE, P_THERMALISED]
+        type(power_ledger_t) :: ledger
+        integer :: k
+        ledger%title = trim(arg)
+        do k = 1, size(absent)
+            call ledger%set(absent(k), 0.0_dp, ORIGIN_NEGLECTED)
+        end do
+        call ledger%set(DW_FAST, 0.0_dp, ORIGIN_GIVEN)
+        call ledger%set(P_BEAM, power, ORIGIN_GIVEN)
+        call ledger%set(P_SHINE, power*result%shine); call ledger%set(P_MISSED, power*result%missed)
+        call ledger%set(P_FAST_BORN, power*(1 - result%shine - result%missed), ORIGIN_REMAINDER)
+        call ledger%set(P_TO_ELECTRONS, values(2)); call ledger%set(P_TO_IONS, values(3))
+        call ledger%set(W_FAST, values(5))
+        if (any(nint(mass) == [1, 2, 3])) call ledger%set(particle(nint(mass), FLOW_INJECTED), &
+            1.0e20_dp*sum(result%shell(BEAM_BIRTH, :)))
+        call ledger%write(output_unit)
+    end subroutine print_ledger
 
     pure function totals(s) result(v)
         real(dp), intent(in) :: s(:, :)

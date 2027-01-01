@@ -747,7 +747,8 @@ foreach(case formula conductivity average chart label extremum current)
 endforeach()
 target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90
     src/import/impurity_transport.f90 src/import/profile_kinetic.f90
-    src/import/profile_turbulence.f90 src/import/profile_case.f90 src/import/steady_plasma.f90)
+    src/import/profile_turbulence.f90 src/import/profile_case.f90 src/import/profile_ledger.f90
+    src/import/steady_plasma.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
 foreach(case symmetry ambipolar steady)

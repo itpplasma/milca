@@ -2,7 +2,7 @@
 
 Where does the launched power go, and which loss power, confinement time, gain or mean density does a number refer to?
 
-Every program writes its results as one ledger (`src/core/power_ledger.f90`). A quantity that exists in several conventions has one entry per convention.
+The programs of [the table below](#programs) write their results as one ledger (`src/core/power_ledger.f90`). A quantity that exists in several conventions has one entry per convention.
 The quotient or difference of two unlike entries stops with both definitions, and so does `loss_reduced` with another share \(\lambda\) of the line radiation.
 
 ## Balances
@@ -27,7 +27,7 @@ $$
 |---|---|
 | closed, violated | all terms known |
 | open | a term is unknown, its name is printed |
-| trivial | a term was calculated as the remainder of this balance, so that it tests nothing |
+| trivial | a term was calculated as the remainder of this balance, so that it tests nothing. The next balance with that term is a test again |
 
 A value is given, calculated, a remainder, neglected (zero, because the model lacks it), contained or unknown.
 Contained: only the sum is known, which `p_radiated`, `p_fast_lost`, `p_fast_heat`, `w_total` and `dw_total` hold. What treats a part unlike its sum is then
@@ -44,6 +44,21 @@ The energies follow from the atomic masses. Only the D-T neutron has the customa
 give 14.03 MeV, hence 3.56 and not 3.52 MeV for the alpha particle. Every alpha power with this value is 1.2 % low.
 
 The rates are kept apart for thermal, beam-target and beam-beam pairs.
+
+## Programs
+
+| Program | Balances that test it | Left to the remainder or not known |
+|---|---|---|
+| `operating_map`: design with the highest heating, best point, calculated profiles | thermal; ⁴He lost from content and residence time against its reactions | D and T fuelled and lost |
+| `profile_transport` | thermal: heat carried by the gradients at the boundary against all sources inside | split of radiation and alpha heat, particles |
+| `neutral_beam` | fast: heat to electrons and ions summed over the shells against launched power less shine-through | orbit and charge exchange losses are neglected, thermal balance |
+
+The boundary \(\rho\) of the account is part of it. `profile_transport` solves inside of a boundary condition, mostly \(\rho=0.9\), and its \(W\) and \(P\) are those inside. They do
+not compare with values of the whole plasma, and such a quotient stops.
+
+`ledger_compare FILE [OTHER [TOLERANCE]]` reads the ledgers out of the output of any two programs and prints the common entries side by side. It stops
+if the boundaries differ or both state, for example, a confinement time but none of the same definition. A violated balance is
+reported and does not stop it.
 
 ## Conventions
 
@@ -107,6 +122,22 @@ the last digit of the result.
 | ITER, 400 MW [3] | `loss_thermal`, `loss_reduced` [MW] | 121, 86.3 | 121, 86 | 0, 0.5 |
 | | `tau_reduced` [s] | 3.74 | 3.7 | 0.15 |
 
+`test_operating_map`, balances of the programs as \(|\epsilon_k|\) of (1):
+
+| Case | Thermal | ⁴He | Bound |
+|---|---|---|---|
+| hand-calculated plasma, 0-D | 1·10⁻¹⁶ | 3·10⁻¹⁶ | 10⁻¹² |
+| ITER, 0-D | 5·10⁻¹⁷ | 3·10⁻¹⁶ | 10⁻¹² |
+| ITER, calculated profiles | 2·10⁻¹⁶ | 2·10⁻¹⁶ | 10⁻¹² |
+| ITER inside of \(\rho=0.9\), transport solver | 1·10⁻¹³ | | 10⁻⁷ |
+
+ITER at 10²⁰ m⁻³ and 50 MW, once 0-D and once with calculated profiles, which share the confinement time `tau_reduced`, the ratio of the temperatures and the fitted shape:
+
+| 0-D over 1-D | `loss_thermal` | `loss_reduced` | `tau_thermal` | `p_transport` | `density_volume` |
+|---|---|---|---|---|---|
+| | 0.988 | 0.987 | 0.999 | 0.985 | 1.005 |
+
+- The density differs by 0.5 % because the 1-D route takes a straight line between \(\rho=0.9\) and the separatrix.
 - The definition changes a number more than its error. JET 42976 has a gain of 0.55 over the input and 0.95 ± 0.17 over the losses. ITER has 3.7 s with and 2.7 s without radiation subtracted.
 - Table II of [5] prints \(P_{DT}/P_{abs}=0.60\) next to \(P_{DT}=14.2\) and \(P_{abs}=21.9\) MW, whose quotient is 0.65. The printed value follows with the whole heat to the thermal plasma, 23.5 MW with the alpha particles.
 - The table of TFTR does not print the ohmic power. 0 to 1 MW is assumed and enters the tolerance. At 80539 the deviation uses 90 % of it.

@@ -2,7 +2,7 @@
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
-    src/empirical/next_measurement.f90)
+    src/empirical/next_measurement.f90 src/empirical/operating_ledger.f90)
 # One account of energy, power, particles and reactions (docs/power-ledger.md)
 add_executable(test_power_ledger test/test_power_ledger.f90)
 target_link_libraries(test_power_ledger PRIVATE milca_core)
@@ -13,8 +13,13 @@ set_tests_properties(power_ledger_unlike PROPERTIES
 add_test(NAME power_ledger_share COMMAND test_power_ledger share)
 set_tests_properties(power_ledger_share PROPERTIES
     PASS_REGULAR_EXPRESSION "power ledger: unlike shares of the line radiation")
+add_test(NAME power_ledger_boundary COMMAND test_power_ledger boundary)
+set_tests_properties(power_ledger_boundary PROPERTIES
+    PASS_REGULAR_EXPRESSION "power ledger: unlike boundaries")
+set_tests_properties(power_ledger power_ledger_unlike power_ledger_share power_ledger_boundary
+    PROPERTIES TIMEOUT 30)
 milca_test_labels(power_ledger_share fast CLASSES core TARGETS test_power_ledger)
-set_tests_properties(power_ledger power_ledger_unlike power_ledger_share PROPERTIES TIMEOUT 30)
+milca_test_labels(power_ledger_boundary fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
 foreach(name model_budget scaling_law model_chain)
@@ -47,10 +52,24 @@ target_link_libraries(benchmark_next_device PRIVATE milca_empirical)
 if(MILCA_BUILD_EXTRAS)
     add_executable(operating_map app/operating_map.f90)
     target_link_libraries(operating_map PRIVATE milca_operating_profiles)
-    foreach(name plasma_chain plasma_tables)
+    foreach(name plasma_chain plasma_tables ledger_compare)
         add_executable(${name} app/${name}.f90)
         target_link_libraries(${name} PRIVATE milca_empirical)
     endforeach()
+    # The account that operating_map prints closes, equals itself, and is told from one with 0.1 %
+    # more fusion power, whose balances are then violated, and from one of a smaller volume
+    add_test(NAME ledger_programs COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR} sh -c
+        "$<TARGET_FILE:operating_map> ${CMAKE_SOURCE_DIR}/examples/operating-map/iter-published.nml \
+            ${CMAKE_SOURCE_DIR}/knowledge > ledger_a.txt \
+        && test $(grep -c '^# thermal .* closed' ledger_a.txt) = 2 && ! grep VIOLATED ledger_a.txt \
+        && awk '/^p_fusion /{$2 *= 1.001} {print}' OFMT=%.17g ledger_a.txt > ledger_b.txt \
+        && sed 's/^boundary .*/boundary 0.9/' ledger_a.txt > ledger_c.txt \
+        && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_a.txt 0 \
+        && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_b.txt 2e-3 2>&1 | grep 'balance violated by' \
+        && ! $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_b.txt 5e-4 \
+        && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_c.txt 2>&1 | grep 'unlike boundaries'")
+    set_tests_properties(ledger_programs PROPERTIES TIMEOUT 60)
+    milca_test_labels(ledger_programs fast CLASSES empirical apps TARGETS operating_map ledger_compare)
     foreach(page core sources mhd neoclassical transport edge codes models literature verification)
         add_test(NAME quantity_page_${page} COMMAND ${CMAKE_COMMAND}
             -DPROGRAM=$<TARGET_FILE:plasma_tables> -DPAGE=${page} -DSOURCE=${CMAKE_SOURCE_DIR}

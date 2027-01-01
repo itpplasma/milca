@@ -3,8 +3,10 @@
 !! Usage: profile_transport INPUT, with INPUT a namelist &profiles in SI units and eV
 !! (doc/user/mhd/profile-transport.md, examples/profile-transport).
 program profile_transport
-    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_edge_cooling_rate, only: cooling_rate, COOLING_CORONAL
+    use milca_power_ledger, only: power_ledger_t
+    use milca_profile_ledger, only: profile_ledger
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_profile_geometry, only: profile_geometry_t
     use milca_neoclassical_chart, only: neoclassical_surface_t
@@ -22,6 +24,7 @@ program profile_transport
     logical, parameter :: from_input(inputs) = [.true., .true., .true., .true., .true., &
         .false., .false., .false., .false., .false., .false., .false., .true., .false., &
         .false., .false., .true.]
+    type(power_ledger_t) :: ledger
     type(vmec_flux_t) :: eq
     type(profile_geometry_t) :: g, half
     type(profile_input_t) :: input, factors
@@ -55,6 +58,7 @@ program profile_transport
     call profile_observables(g, case%model, input, state, value, change)
     allocate (flux(3, terms, case%cells), source(2, 0:case%cells))
     call profile_fluxes(g, case%model, input, state, flux, source, radiated)
+    ledger = profile_ledger(g, case%model, input, state, trim(arg))
     factors = input
     call build(case%cells/2, half, input)
     ! A face of the half grid lies in the middle between two faces 2 j - 1 and 2 j
@@ -142,6 +146,8 @@ program profile_transport
     end if
     print '(a, i0, a, es9.2, a)', 'Newton steps ', state%steps, ', time ', &
         (t1 - t0)/real(rate, dp), ' s'
+    ! Newton steps end at a defect of each cell of about 1e-9 of the heating
+    call ledger%write(output_unit, 1.0e-7_dp)
 contains
     subroutine fail(message)
         character(*), intent(in) :: message

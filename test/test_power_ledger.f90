@@ -8,8 +8,8 @@ program test_power_ledger
     character(16) :: argument
 
     call get_command_argument(1, argument)
-    if (argument == 'unlike' .or. argument == 'share') then
-        call unlike(argument == 'share')
+    if (any(argument == [character(16) :: 'unlike', 'share', 'boundary'])) then
+        call unlike(argument)
         stop
     end if
     call names()
@@ -47,15 +47,17 @@ contains
         failed = failed .or. .not. holds
     end subroutine require
 
-    subroutine unlike(share)
-        logical, intent(in) :: share
+    subroutine unlike(what)
+        !! What does not hold the unlike share compares. The last quotient has to stop.
+        character(*), intent(in) :: what
         type(power_ledger_t) :: a, b
         real(dp) :: ratio
         a = example(); b = a; b%line_share = 1
-        ! What does not hold the share compares
         ratio = a%get(LOSS_THERMAL)/b%get(LOSS_THERMAL)
-        if (share) ratio = a%get(LOSS_REDUCED)/b%get(LOSS_REDUCED)
-        if (.not. share) ratio = a%get(GAIN_INPUT)/a%get(GAIN_AUXILIARY)
+        if (what == 'share') ratio = a%get(LOSS_REDUCED)/b%get(LOSS_REDUCED)
+        b%boundary = 0.9_dp
+        if (what == 'boundary') ratio = a%get(W_THERMAL)/b%get(W_THERMAL)
+        if (what == 'unlike') ratio = a%get(GAIN_INPUT)/a%get(GAIN_AUXILIARY)
         print *, 'no stop', ratio
     end subroutine unlike
 
@@ -247,6 +249,16 @@ contains
         call l%set(P_SHINE, 3.0_dp, ORIGIN_REMAINDER)
         call l%balance(BALANCE_EXTERNAL, defect, relative, status)
         call require('wrong remainder', status == VERDICT_VIOLATED)
+        ! What the fast ions get, taken as the remainder of the launched power, leaves the fast
+        ! balance a test
+        l = example(); l%origin(P_FAST_BORN) = ORIGIN_REMAINDER
+        call l%balance(BALANCE_EXTERNAL, defect, relative, status)
+        call require('balance of the remainder', status == VERDICT_TRIVIAL)
+        call l%balance(BALANCE_FAST, defect, relative, status)
+        call require('next balance with it', status == VERDICT_CLOSED)
+        l%origin(P_SHINE) = ORIGIN_UNKNOWN
+        call l%balance(BALANCE_FAST, defect, relative, status)
+        call require('next balance if the first is open', status == VERDICT_TRIVIAL)
         ! Radiation and dW/dt that are not split close what treats the parts alike and leave the
         ! rest unknown
         l = example(); l%origin(LOSS_THERMAL:NEUTRON_RATE) = ORIGIN_UNKNOWN
@@ -303,7 +315,7 @@ contains
         character(:), allocatable :: message
         character(80) :: line(4)
         integer :: io, k
-        l = example()
+        l = example(); l%boundary = 0.9_dp
         open (newunit=io, status='scratch')
         write (io, '(a)') 'a line of the program'
         call l%write(io)
@@ -311,7 +323,7 @@ contains
         call require('read: '//message, message == '')
         call require('same values', all(abs(copy%value - l%value) <= 0) .and. &
             all(copy%origin == l%origin) .and. copy%title == l%title .and. &
-            abs(copy%line_share - l%line_share) <= 0)
+            abs(copy%line_share - l%line_share) <= 0 .and. abs(copy%boundary - l%boundary) <= 0)
         line = [character(80) :: 'p_heat 1 MW given', 'p_beam 1 W given', 'p_beam 1 MW guessed', &
             'p_beam one MW given']
         do k = 1, size(line)

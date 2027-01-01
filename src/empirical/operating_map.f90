@@ -68,6 +68,7 @@ module milca_operating_map
 
     type :: operating_t
         real(dp) :: density = 0, temperature = 0 !! line average, volume average of T_e
+        real(dp) :: mean_density = 0 !! volume average
         real(dp) :: energy = 0, loss = 0, confinement = 0, fusion = 0, needed = 0, crossing = 0, &
             helium = 0, zeff = 0, bremsstrahlung = 0, line = 0, synchrotron = 0, beta = 0
             !! needed: external heating of the steady state [MW]
@@ -341,7 +342,7 @@ contains
             dp_(19), one(19), jacobian(2, 2), content(2, 2), trace, determinant, &
             change(size(base)), state_change(size(state)), y(size(base))
         integer :: i, j
-        op%density = density; op%temperature = temperature
+        op%density = density; op%temperature = temperature; op%mean_density = m%value(1)*density
         y = base + self%gain(:, self%at(S_DENSITY))*log(density) &
             + self%gain(:, self%at(S_TEMPERATURE))*log(temperature)
         associate (node => self%node, law => self%gain(self%node(I_CONFINEMENT), :))

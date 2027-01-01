@@ -2,13 +2,15 @@ program operating_map
     !! Fusion power and gain of a device over density and heating with all limits, the best
     !! operating point, its derivatives and the probability of a gain (docs/operating-map.md):
     !!   operating_map CASE.nml [KNOWLEDGE_DIRECTORY [MAP.csv]]
-    use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit, output_unit
     use fortnum_rng, only: rng_t, rng_seed, rng_normal
     use fortnum_status, only: fortnum_status_t
     use milca_chain_case, only: chain_case_t
     use milca_model_chain, only: NODE_GIVEN, NODE_RELATION
     use milca_operating_map, only: limit_t, map_input, map_options_t, moments_t, operating_t, &
         operating_map_t
+    use milca_operating_ledger, only: operating_ledger
+    use milca_power_ledger, only: power_ledger_t
     use milca_next_measurement, only: candidate_t, candidates_read, expected_after, learned
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_operating_profiles, only: profiles_state
@@ -53,10 +55,12 @@ program operating_map
     if (size(design) > 0) call map%chain%widen(design(size(design))%y)
     print '(a)', '# '//trim(input%title), '', '## Steady states with the heating of the design', ''
     call print_states(design)
+    if (size(design) > 0) call print_ledger(design(size(design)), 'heating of the design')
     call map%best(base, best, ignited, 6)
     print '(a)', '', '## Best operating point', ''
     if (best%allowed) then
         call print_best()
+        call print_ledger(best, 'best point')
     else
         print '(a)', 'No steady state keeps all limits.'
     end if
@@ -96,6 +100,16 @@ contains
             end associate
         end do
     end subroutine print_states
+
+    subroutine print_ledger(o, state)
+        type(operating_t), intent(in) :: o
+        character(*), intent(in) :: state
+        type(power_ledger_t) :: ledger
+        ledger = operating_ledger(map, o, trim(input%title)//', '//state)
+        print '(a)', '', '```'
+        call ledger%write(output_unit)
+        print '(a)', '```'
+    end subroutine print_ledger
 
     function gain(o) result(text)
         type(operating_t), intent(in) :: o
@@ -323,6 +337,7 @@ contains
         call profiles_state(map, base, case, g, data, density, heating, &
             spread(1.0_dp, 1, inputs), op, state)
         call print_states(pack([op], [op%exists]))
+        if (op%exists) call print_ledger(op, 'calculated profiles')
         if (op%exists) print '(/, a, f0.1, a)', 'Released outside of the calculated profile: ', &
             heating - op%needed, ' MW'
 
