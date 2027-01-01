@@ -1038,6 +1038,12 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 
 Inputs, job and the script of the heat fluxes: [benchmarks/gk2-cbc-gx](../benchmarks/gk2-cbc-gx/README.md).
 
+<a id="flux-tube-stellarators"></a>**Stellarator tubes.** `line = 'FILE'` in `&gk2` reads the fields of a tube in place of an eik file. Every mode is then periodic along the
+tube and `k_x = i/x0`, as in the runs of GX for [random and optimised stellarators](https://arxiv.org/abs/2502.11657). The card takes the
+Dougherty operator of GK1. It acts on `h` and is symmetric in (T1), so that (T2) gains the term `(h, C h) <= 0` and the adjoint uses the same operator.
+Card and CPU agree with collisions and periodic modes to 6e-15 in double and 5e-7 in single precision (CTest `gk_tube_gpu`).
+The comparison with the published heat fluxes is open. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
+
 <a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, design.** Two kernels are
 [timed](../benchmarks/gk-gpu/README.md), the code for it does not exist. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
 Boltzmann electrons in the Cyclone case (192 x 64 x 24 points) and needs 159 min on four A100 cards against 5.5 min on one
