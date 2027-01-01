@@ -3088,7 +3088,7 @@ add_dependencies(milca_io milca_build_info)
 add_library(milca_ntv_geometry src/apps/ntv_boozer_line.f90 src/apps/ntv_orbit_geometry.f90
     src/apps/ntv_hp_line.f90
     src/generated/milca_ntv_boozer_leaves.f90 src/apps/ntv_device.f90
-    src/apps/dk_surface_device.f90)
+    src/apps/dk_surface_device.f90 src/continuum/neoclassical_mc.f90)
 target_link_libraries(milca_ntv_geometry PUBLIC milca)
 if(MILCA_ENABLE_OPENMP)
     target_link_libraries(milca_ntv_geometry PUBLIC OpenMP::OpenMP_Fortran)
@@ -3099,6 +3099,19 @@ add_executable(dk_surface_impurity app/dk_surface_impurity.f90)
 target_link_libraries(dk_surface_impurity PRIVATE milca_ntv_geometry)
 add_executable(dk_ambipolar_profile app/dk_ambipolar_profile.f90)
 target_link_libraries(dk_ambipolar_profile PRIVATE milca_ntv_geometry)
+add_executable(dk_energy_table app/dk_energy_table.f90)
+target_link_libraries(dk_energy_table PRIVATE milca_ntv_geometry)
+add_executable(neoclassical_mc app/neoclassical_mc.f90)
+target_link_libraries(neoclassical_mc PRIVATE milca_ntv_geometry)
+add_executable(test_neoclassical_mc test/test_neoclassical_mc.f90)
+target_link_libraries(test_neoclassical_mc PRIVATE milca_ntv_geometry)
+foreach(check local global energy)
+    add_test(NAME neoclassical_mc_${check} COMMAND test_neoclassical_mc ${check})
+    set_tests_properties(neoclassical_mc_${check} PROPERTIES PROCESSORS 4
+        ENVIRONMENT OMP_NUM_THREADS=4)
+    milca_test_labels(neoclassical_mc_${check} fast CLASSES continuum
+        TARGETS test_neoclassical_mc)
+endforeach()
 add_executable(test_dk_surface_device test/test_dk_surface_device.f90)
 target_link_libraries(test_dk_surface_device PRIVATE milca_ntv_geometry)
 if(MILCA_DATA_DIR AND EXISTS "${MILCA_DATA_DIR}/test/data/dk_surface_helical_sfincs.txt")
