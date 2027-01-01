@@ -79,6 +79,8 @@ tokamak and a prescribed current, are in
 | `mass_density` | mass density (kg/m^3) of the [lowest ideal mode](#lowest-ideal-mode), fixed boundary only; 0 leaves it out | 0 |
 | `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, more with short [`radial_breaks`](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md#packed-elements), for example for [`mhd_stability`](mhd/stability.html). Where the [radial current](https://github.com/itpplasma/milca/blob/main/docs/stability-flux-coordinates.md#radial-current) is not small, \(\lambda\) gets twice the modes of R and Z | none |
 | `coils_file` | free boundary: MAKEGRID file of coil polylines instead of `mgrid_file` | none |
+| `stability_files(k)` | up to 16 inputs of [`mhd_stability`](mhd/stability.html), each for one family of modes of the solved state; writes the growth rates and [their derivatives](#stability-of-the-state) | none |
+| `stability_margin(k)` | `'pressure'` or `'current'`: for file k also the factor at which the mode is marginal, fixed boundary only | none |
 | `coil_growth_file` | free boundary with `coils_file` and `prescribe_current`: input of [`mhd_stability`](mhd/stability.html) for an ideal mode with `free = T`; writes its growth rate and the [derivatives in every coil](#growth-rate-and-coils) | none |
 | `displaced_coils(k)` | with `coil_growth_file`: up to 64 MAKEGRID files with the same coils at other places; the equilibrium follows each of them and gives its [growth rate and derivatives](#growth-rate-and-coils) | none |
 | `displaced_nfp`, `displaced_lasym` | field periods of these equilibria, a divisor of `nfp` (0: `nfp`), and whether they lose stellarator symmetry. Errors of single coils need 1 and `.true.` | 0, .false. |
@@ -212,6 +214,32 @@ isotropic `presf`.
 
 `examples/nested-equilibrium/hot_pinch.nml` has T_perp = 3 T_par and the unstable mode m = 1, n = 12. Its growth
 rate is 4.46e6 1/s, that of the straight pinch 4.39e6 1/s, and 3.54e6 1/s with T_perp = T_par at the same parallel pressure.
+
+## Stability of the state
+
+```fortran
+  stability_files = 'kink.nml', 'tearing.nml', 'ballooning.nml', stability_margin = 'pressure'
+```
+
+Each file holds the namelist `&stability` of [`mhd_stability`](mhd/stability.html) without `equilibrium`. `target`, `accuracy` and `sensor_file` are
+rejected, and `aligned` is off. The equilibrium has a fixed boundary, or a free one with `free_closure = 'pressure'` and `prescribe_current`. Examples: `iter-kink.nml`,
+`iter-tearing.nml` and `iter-ballooning.nml` in
+[`examples/steady-plasma`](https://github.com/itpplasma/milca/tree/main/examples/steady-plasma). The result file adds, one value per file:
+
+| Name | Content |
+|---|---|
+| `stability_rate`, `stability_frequency` | largest growth rate (1/s), 0 if stable, and its frequency. Ballooning: sign(gamma^2) sqrt(\|gamma^2\|) of the most unstable surface, negative if stable |
+| `stability_mode`, `stability_surface` | largest harmonic (m, n) and s of its resonance |
+| `stability_ln_pressure`, `_hot_pressure`, `_current`, `_flux`, `_density`, `_resistivity`, `_conductance` | derivatives of the rate in the logarithms (1/s), the others held |
+| `stability_pressure_profile`, `stability_current_profile`, `stability_edge` | derivatives in the coefficients of the pressure, in the enclosed current at `stability_current_s` or the coefficients of iota, and in R and Z of each harmonic of a fixed edge |
+| `stability_edge_current` | free boundary: derivative in the current of the whole plasma in the vacuum field, added to `stability_current_profile` |
+| `stability_margin_factor`, `stability_margin_change` | factor of the pressure or current at the marginal point and its change in the last step |
+| `stability_margin_open` | 1 where none was met up to this factor |
+| `stability_margin_ln_pressure`, `_current`, `_flux` | derivatives of ln(factor) |
+| `stability_rate_band` | with `error_band`: estimated error by the resolution of the equilibrium |
+| `stability_force_error` | force error. Above 0.05 raise `radial_elements` and watch the rates |
+
+[Model and tests](https://github.com/itpplasma/milca/blob/main/docs/steady-plasma.md#stability-of-the-state).
 
 ## Growth rate and coils
 

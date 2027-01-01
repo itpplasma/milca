@@ -1,0 +1,7 @@
+! Ballooning modes of iter.nml
+&stability
+  mass_density = 4e-7
+  problem = 'ballooning', chart = 'vmec'
+  surfaces = 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9
+  nalpha = 1, nzeta0 = 1, turns = 20, points = 2000
+/

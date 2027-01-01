@@ -1,0 +1,8 @@
+! Resistive modes n = 1 of iter.nml inside an ideal wall at the edge
+&stability
+  mass_density = 4e-7
+  problem = 'resistive', resistivity = 1e-7, growth = 100
+  rows = -1,-2,12
+  cells = 48, pack = 40, pack_w = 0.02, pack_iota = 0.5
+  chart = 'vmec', conjugates = F
+/
