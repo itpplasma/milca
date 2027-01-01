@@ -4037,6 +4037,8 @@ add_executable(benchmark_turbulent_flux EXCLUDE_FROM_ALL
 target_link_libraries(benchmark_turbulent_flux PRIVATE milca_ideal_vmec)
 add_executable(benchmark_line_modes EXCLUDE_FROM_ALL benchmarks/turbulent-flux/line_modes.f90)
 target_link_libraries(benchmark_line_modes PRIVATE milca)
+add_executable(benchmark_fast_ions EXCLUDE_FROM_ALL benchmarks/fast-ions/fast_ion_cases.f90)
+target_link_libraries(benchmark_fast_ions PRIVATE milca)
 add_executable(benchmark_measured_impurities EXCLUDE_FROM_ALL
     benchmarks/impurity-transport/measured_impurities.f90)
 target_link_libraries(benchmark_measured_impurities PRIVATE milca_ideal_vmec)
