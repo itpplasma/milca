@@ -43,6 +43,8 @@ program nested_equilibrium
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
+    use milca_state_stability, only: state_mode_t, state_margin_t, state_stability, state_margin, &
+        MARGIN_PRESSURE, MARGIN_CURRENT
     use milca_spline_fourier_sensitivity, only: sf_linear_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
@@ -159,6 +161,13 @@ program nested_equilibrium
     ! coil_growth_file: input of mhd_stability for an ideal mode, whose growth rate and its
     ! derivatives in the coils of coils_file are written with the equilibrium
     character(512) :: coil_growth_file
+    ! stability_files: inputs of mhd_stability, each for one family of modes of the solved state,
+    ! whose growth rates and their derivatives in profiles, flux and edge are written with it.
+    ! stability_margin: for each of them also the factor of the pressure or the current at the
+    ! marginal point of a fixed boundary
+    character(512) :: stability_files(16)
+    character(8) :: stability_margin(16)
+    type(sf_map_report_t) :: margin_report
     ! displaced_coils: MAKEGRID files with the coils of coils_file at other places. The equilibrium follows
     ! each of them from the solution, with growth rate and derivatives as for coil_growth_file
     character(512) :: displaced_coils(64)
@@ -261,7 +270,7 @@ program nested_equilibrium
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         neoclassical_radii, neoclassical, transport_file, total_current, sawtooth_iota, &
         fast_alphas, fast_rho, fast_parallel, fast_perpendicular, &
-        coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
+        stability_files, stability_margin, coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
         mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements, &
         radial_breaks, gamma
@@ -280,6 +289,7 @@ program nested_equilibrium
     map_ntor = -1; fourier_tolerance = 1e-4_dp
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1
+    stability_files = ''; stability_margin = ''
     wout_file = ''; coil_growth_file = ''; displaced_coils = ''; displaced_nfp = 0
     displaced_lasym = .false.; symmetry_surfaces = -1
     free_boundary = .false.; mgrid_file = ''; external_sources = ''; coils_file = ''; extcur = 0; mgrid_degree = 5
@@ -817,6 +827,7 @@ contains
         if (sheets > 0) call sheet_currents(sf)
         if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf, sf_report, &
             neighbour, band_factor)
+        if (any(stability_files /= '')) call study_stability(sf, sf_report, neighbour, band_factor)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
             if (along_curve) then
@@ -1161,6 +1172,139 @@ contains
         end do
         call fail('bootstrap: the current did not settle within max_current_iterations')
     end subroutine
+
+    subroutine study_stability(sf, sf_report, neighbour, factor)
+        ! Modes of stability_files. factor > 0: band of a rate over its change with neighbour
+        type(sf_map_t), intent(in) :: sf, neighbour
+        type(sf_map_report_t), intent(in) :: sf_report
+        real(dp), intent(in) :: factor
+        type(state_mode_t) :: modes(size(stability_files)), other
+        type(state_margin_t) :: margins(size(stability_files))
+        character(:), allocatable :: reason
+        real(dp) :: band(size(stability_files))
+        integer :: k, n
+        logical :: pressure_balance
+        if (solve_status /= SF_OK .or. along_curve) &
+            call fail('stability_files needs a converged state and no curve_c')
+        pressure_balance = free_boundary .and. free_closure == 'pressure'
+        if (free_boundary .and. .not. (pressure_balance .and. allocated(sf%current_target))) &
+            call fail('stability_files with a free boundary needs free_closure = pressure and' &
+                //' prescribe_current')
+        n = findloc(stability_files /= '', .true., 1, back=.true.)
+        band = -1
+        do k = 1, n
+            if (pressure_balance) then
+                call state_stability(sf, trim(stability_files(k)), modes(k), reason, exterior)
+            else
+                call state_stability(sf, trim(stability_files(k)), modes(k), reason)
+            end if
+            if (len(reason) > 0) call fail(trim(stability_files(k))//': '//reason)
+            print '(3a,es12.4,a,2i4)', 'stability of the state, ', trim(stability_files(k)), &
+                ': growth rate', modes(k)%rate, ' 1/s, largest harmonic', modes(k)%m, modes(k)%n
+            if (factor > 0) then
+                call state_stability(neighbour, trim(stability_files(k)), other, reason, &
+                    slopes=.false.)
+                if (len(reason) == 0) band(k) = factor*abs(other%rate - modes(k)%rate)
+            end if
+            if (stability_margin(k) == '') cycle
+            if (free_boundary .or. smooth .or. all(stability_margin(k) /= [character(8) :: &
+                'pressure', 'current'])) call fail('stability_margin is pressure or current and' &
+                //' needs a fixed boundary without smooth_start')
+            margin_report = sf_report
+            call state_margin(sf, trim(stability_files(k)), merge(MARGIN_PRESSURE, &
+                MARGIN_CURRENT, stability_margin(k) == 'pressure'), solve_again, margins(k), reason)
+            if (len(reason) > 0) call fail(trim(stability_files(k))//': '//reason)
+            print '(5a,f9.5)', '  marginal at ', trim(merge('least ', '      ', margins(k)%open)), &
+                ' the ', trim(stability_margin(k)), ' times', margins(k)%factor
+        end do
+        call write_stability(sf, modes(:n), margins(:n), band(:n), n)
+    end subroutine study_stability
+
+    subroutine solve_again(map, status)
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(out) :: status
+        call nested_fixed_boundary(map, options, margin_report, status, &
+            (margin_report%initial_gradient))
+    end subroutine solve_again
+
+    subroutine write_stability(sf, modes, margins, band, n)
+        type(sf_map_t), intent(in) :: sf
+        integer, intent(in) :: n
+        type(state_mode_t), intent(in) :: modes(n)
+        type(state_margin_t), intent(in) :: margins(n)
+        real(dp), intent(in) :: band(n)
+        character(*), parameter :: rate = 'stability_rate', by = 'd stability_rate / d ln of '
+        real(dp), allocatable :: p(:, :), c(:, :), edge(:, :, :)
+        integer :: k, np, nc
+        do k = 1, n
+            call result%attribute(rate//'_input_'//achar(iachar('0') + k/10)//achar(iachar('0') &
+                + mod(k, 10)), trim(modes(k)%problem)//' '//trim(stability_files(k)))
+        end do
+        call result%write(rate, modes%rate, '1/s', 'largest growth rate of each of' &
+            //' stability_files, 0 if stable. Ballooning: sign(gamma^2) sqrt(|gamma^2|) of' &
+            //' the most unstable surface', dims='stability')
+        if (all(band >= 0)) call result%write(rate//'_band', band, '1/s', &
+            'estimated error band of stability_rate by the resolution of the equilibrium', dims='stability')
+        call result%write('stability_frequency', modes%frequency, '1/s', &
+            'angular frequency of the mode', dims='stability')
+        call result%write('stability_mode', reshape([(real(modes(k)%m, dp), real(modes(k)%n, dp), &
+            k=1, n)], [2, n]), '1', 'largest harmonic exp(i(m theta + n phi))', dims='m_n,stability')
+        call result%write('stability_surface', modes%surface, '1', 's of its resonance or of the' &
+            //' ballooning mode, -1 without a resonance', dims='stability')
+        call result%write('stability_force_error', modes%force_error, '1', &
+            'force_error of the state in the flux coordinates of the modes', dims='stability')
+        call result%write('stability_ln_pressure', modes%slope%pressure, '1/s', &
+            by//'the pressure, current, flux and edge held', dims='stability')
+        call result%write('stability_ln_hot_pressure', modes%slope%hot, '1/s', &
+            by//'the anisotropic pressure alone', dims='stability')
+        call result%write('stability_ln_current', modes%slope%current, '1/s', &
+            by//trim(merge('the enclosed current', 'iota                ', prescribe_current)), &
+            dims='stability')
+        call result%write('stability_ln_flux', modes%slope%flux, '1/s', by//'phiedge', dims='stability')
+        call result%write('stability_ln_density', modes%slope%density, '1/s', &
+            by//'mass_density, resistivity held', dims='stability')
+        call result%write('stability_ln_resistivity', modes%slope%resistivity, '1/s', &
+            by//'resistivity', dims='stability')
+        call result%write('stability_ln_conductance', modes%slope%conductance, '1/s', &
+            by//'the conductance of wall and coils', dims='stability')
+        np = 0; nc = 0
+        do k = 1, n
+            if (.not. allocated(modes(k)%slope%pressure_profile)) cycle
+            np = size(modes(k)%slope%pressure_profile); nc = size(modes(k)%slope%current_profile)
+        end do
+        if (np > 0) then
+            allocate (p(np, n), c(nc, n), edge(sf%nmode, 2, n), source=0.0_dp)
+            do k = 1, n
+                if (.not. allocated(modes(k)%slope%pressure_profile)) cycle
+                p(:, k) = mu0*modes(k)%slope%pressure_profile; c(:, k) = modes(k)%slope%current_profile
+                if (allocated(modes(k)%slope%edge)) edge(:, :, k) = modes(k)%slope%edge
+            end do
+            call result%write('stability_pressure_profile', p, '1/s/Pa', 'd stability_rate / d pressure: in' &
+                //' its coefficients, or its values and then its slopes in s at the knots', &
+                dims='pressure_coefficient,stability')
+            call result%write('stability_current_profile', c, trim(merge('1/s/A', '1/s  ', prescribe_current)), &
+                'd stability_rate / d enclosed current at stability_current_s, or / d iota as for the pressure', &
+                dims='current_coefficient,stability')
+            if (prescribe_current) call result%write('stability_current_s', sf%rho**2, '1', &
+                'normalised flux of stability_current_profile', dims='current_coefficient')
+            if (.not. free_boundary) call result%write('stability_edge', edge, '1/s/m', &
+                'd stability_rate / d R and Z coefficient of each harmonic of the edge', &
+                dims='map_harmonic,r_z,stability')
+        end if
+        if (all(stability_margin(:n) == '')) return
+        call result%write('stability_margin_factor', margins%factor, '1', 'factor of the pressure or' &
+            //' current at the marginal point, 1 where stability_margin is not set', dims='stability')
+        call result%write('stability_margin_open', merge(1.0_dp, 0.0_dp, margins%open), '1', &
+            '1 where no marginal point was met up to stability_margin_factor', dims='stability')
+        call result%write('stability_margin_change', merge(0.0_dp, margins%change, margins%open .or. &
+            stability_margin(:n) == ''), '1', 'its change in the last step of the search', dims='stability')
+        call result%write('stability_margin_ln_pressure', margins%slope%pressure, '1', &
+            'd ln(stability_margin_factor) / d ln pressure', dims='stability')
+        call result%write('stability_margin_ln_current', margins%slope%current, '1', &
+            'd ln(stability_margin_factor) / d ln current', dims='stability')
+        call result%write('stability_margin_ln_flux', margins%slope%flux, '1', &
+            'd ln(stability_margin_factor) / d ln phiedge', dims='stability')
+    end subroutine write_stability
 
     subroutine coil_derivatives(sf, sf_report, neighbour, factor)
         ! Growth rate, deviation from quasi-symmetry and their derivatives. With factor > 0 each result f has the band

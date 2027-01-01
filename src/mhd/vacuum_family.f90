@@ -18,7 +18,7 @@ module milca_vacuum_family
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
     private
-    public :: vacuum_matrix
+    public :: vacuum_matrix, wall_points
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
             asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits, &

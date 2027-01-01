@@ -129,7 +129,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/import/chart_file.f90
     src/import/assignments.f90 src/import/stability_driver.f90
     src/import/stability_convergence.f90
-    src/import/coil_growth.f90)
+    src/import/state_stability.f90 src/import/coil_growth.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca milca_mhd milca_importers)
 add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
@@ -195,6 +195,16 @@ foreach(kind fixed free kink)
         COMMAND test_spline_fourier_coil_sensitivity ${kind})
     set_tests_properties(spline_fourier_current_sensitivity_${kind} PROPERTIES TIMEOUT 600
         PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+endforeach()
+add_executable(test_state_stability test/test_state_stability.f90)
+target_link_libraries(test_state_stability PRIVATE milca_ideal_vmec)
+foreach(case kink hot wall tearing ballooning margin)
+    add_test(NAME state_stability_${case} COMMAND test_state_stability ${case}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
+    set_tests_properties(state_stability_${case} PROPERTIES TIMEOUT 300 PROCESSORS 4
+        LABELS "mhd;stability;fast"
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1;OMP_WAIT_POLICY=passive")
 endforeach()
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 # Elements packed at a steep edge against a fine uniform mesh (docs/spline-fourier-map.md#packed-elements)
