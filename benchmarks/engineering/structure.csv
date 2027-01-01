@@ -16,10 +16,10 @@ layers,thick nose fron radial stress [MPa],5.8,5.8194,-0.33,PROCESS
 layers,thick nose fron toroidal stress [MPa],-148.5,-148.45,0.03,PROCESS
 layers,thick nose fron vertical stress [MPa],175.9,175.86,0.02,PROCESS
 published,ITER vertical force on half a coil [MN],205.88,205,0.43,ITER PDD 2.1 (2001)
-published,ITER centring force of a coil [MN],419.51,403,4.10,ITER PDD 2.1 (2001)
-published,ITER toroidal force in the vault [MN/m],-143.55,-142,1.09,ITER PDD 2.1 (2001)
+published,ITER centring force of a coil [MN],449.64,403,11.57,ITER PDD 2.1 (2001)
+published,ITER toroidal force in the vault [MN/m],-153.86,-142,8.35,ITER PDD 2.1 (2001)
 published,ITER stored energy of all coils [GJ],40.725,41,-0.67,ITER PDD 2.1 (2001)
-published,ITER largest Tresca stress of the case [MPa],472.42,520,-9.15,ITER PDD 2.1 (2001)
+published,ITER largest Tresca stress of the case [MPa],488.12,520,-6.13,ITER PDD 2.1 (2001)
 published,ITER largest field [T] pack 0.801 m wide,11.338,11.8,-3.92,ITER PDD 2.1 (2001)
 published,ITER largest field [T] pack 0.7 m wide,11.684,11.8,-0.98,ITER PDD 2.1 (2001)
 published,W7-X stored energy at 3 T [GJ],0.56729,0.6,-5.45,Wanner (1999)

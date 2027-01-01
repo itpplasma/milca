@@ -164,7 +164,45 @@ contains
         print '(a, 2es14.6)', 'legs', sum_(1), pressure
         call check(abs(sum_(1)/pressure - 1) < 1e-7_dp, 'load of the legs')
         call check(abs(sum_(2)*2*coil_mu0/13.0_dp**2 - 1) < 1e-7_dp, 'load of a solenoid')
+        ! Hoop force of the vault from the forces between separate legs, whose difference from the
+        ! smeared field falls as 1/n^2
+        do i = 1, 2
+            total = -wedges(18*4**(i - 1), r1, r2, 1.6e8_dp)
+            pressure = hoop_force(toroidal_load(1.6e8_dp/(pi*(r2**2 - r1**2)), r1, 0.0_dp), r1, r2)
+            print '(a, i3, 2es14.6)', 'hoop force, legs', 18*4**(i - 1), total, pressure
+            call check(abs(total/pressure - 1) < 0.02_dp/16**(i - 1), 'hoop force of the vault')
+        end do
     end subroutine loads
+
+    !> Hoop force per length of n wedged legs between r1 and r2 with the whole current, from the
+    !! attraction of their lines of current. Packs fill 85 % of the circumference
+    real(dp) function wedges(n, r1, r2, current) result(force)
+        integer, intent(in) :: n
+        real(dp), intent(in) :: r1, r2, current
+        integer, parameter :: m = 24
+        real(dp) :: x(2, m*m), y(2), part(m*m), d(2), r, a
+        integer :: i, k, c
+        do i = 1, m
+            do k = 1, m
+                r = r1 + (r2 - r1)*(i - 0.5_dp)/m; a = 0.85_dp*2*pi/n*((k - 0.5_dp)/m - 0.5_dp)
+                x(:, (i - 1)*m + k) = r*[cos(a), sin(a)]; part((i - 1)*m + k) = r
+            end do
+        end do
+        part = part/sum(part)*current/n
+        force = 0
+        do c = 1, n - 1
+            a = 2*pi*c/n
+            do i = 1, m*m
+                y = [cos(a)*x(1, i) - sin(a)*x(2, i), sin(a)*x(1, i) + cos(a)*x(2, i)]
+                do k = 1, m*m
+                    d = y - x(:, k)
+                    force = force - coil_mu0/(2*pi)*part(i)*part(k)*d(1)/dot_product(d, d)
+                end do
+            end do
+        end do
+        ! n radial forces F on a ring hold the hoop force n F/2 pi
+        force = force*n/(2*pi)
+    end function wedges
 
     !> Shape without bending: height and area by integration of the curve, tension of both legs
     !! equal to the force that opens the torus

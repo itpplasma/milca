@@ -645,8 +645,10 @@ contains
             call balance_change(p, dp_, dout)
             if (j == self%at(S_TEMPERATURE)) then
                 ! Energy and helium at fixed density: content(state) follows from
-                ! [heating - needed, births - losses]
-                jacobian = reshape([-dout(5), dout(7), -helium_slope(5), helium_slope(7)], [2, 2])
+                ! [heating - needed, births - losses]. The excess is per line average of the density, the
+                ! content per volume average
+                jacobian = reshape([-dout(5), dout(7)/m%value(1), -helium_slope(5), &
+                    helium_slope(7)/m%value(1)], [2, 2])
                 content = reshape([dout(1), 0.0_dp, helium_slope(1), 1.0_dp], [2, 2])
                 jacobian = matmul(jacobian, inverse(content))
                 trace = jacobian(1, 1) + jacobian(2, 2)

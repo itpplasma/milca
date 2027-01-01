@@ -23,6 +23,13 @@ add_test(NAME magnets_program COMMAND device_engineering test/data/coil_box/magn
 set_tests_properties(magnets_program PROPERTIES TIMEOUT 60 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4" PASS_REGULAR_EXPRESSION "current of one coil .MA. +1[.]8750E[+]00")
 milca_test_labels(magnets_program fast CLASSES equilibrium apps TARGETS device_engineering)
+# 164 MA between 2.38 and 2.99 m: 53.7 MN/m on each of the 18 legs by the integral of j B r, 53.0 MN/m
+# from the forces between separate legs
+add_test(NAME structure_program COMMAND device_engineering examples/engineering/structure.nml
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(structure_program PROPERTIES TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "centring force per length of a leg .MN/m. +5[.]37")
+milca_test_labels(structure_program fast CLASSES equilibrium apps TARGETS device_engineering)
 add_executable(test_coil_stress test/test_coil_stress.f90)
 target_link_libraries(test_coil_stress PRIVATE milca_equilibrium)
 foreach(check tube layers loads shape ring)

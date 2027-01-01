@@ -17,7 +17,8 @@ $r_0 = \sqrt{r_ir_o}$, the modified Bessel functions $I_0(k)$, $I_1(k)$ and $X =
 | length of a coil | $2\pi r_0k(I_0 + I_1)$ |
 | vertical force on the upper half of all coils | $X\ln(r_o/r_i)$ |
 | stored energy | $2\pi r_0k\,[k(I_0 + I_1) - I_1]\,X$ |
-| centring force per length of a leg | $\mu_0(NI)^2/4\pi r_pn$, $r_p$ outer face of the winding pack |
+| hoop force of the vault per length, integral of the hoop stress over all layers | $F_h=\int f\,r\,dr$ with the force density $f$ of the winding pack, next section |
+| centring force per length of a leg | $2\pi F_h/n$ |
 
 ## Inner legs as a cylinder of layers
 
@@ -59,6 +60,7 @@ are 12 and 50 times heavier (below). A stress of a stellarator coil needs finite
 | rotating tube with free ends, two layers, against the textbook [3] | 1e-9 |
 | three unlike layers against the integration of the two equations from the inner face | 1e-6, error of the integration |
 | loads against $B^2/2\mu_0$ | 1e-7, midpoint rule |
+| hoop force of the vault against the forces between 18 and 72 separate legs | 1.4 %, 0.1 %, smearing of the coils |
 | D shape: height, length, energy against the integrated curve, force against the tension | 1e-8 |
 | inductance of a ring with sides 0.04 and 0.06 m and the radius 1 m against Grover [4] | 1.8e-4, his constant holds within 0.2 % |
 | all derivatives against differences | 1e-6 |
@@ -71,17 +73,19 @@ Table [`structure.csv`](../benchmarks/engineering/structure.csv), script `struct
 | Quantity | MILCA | Published | Deviation | Cause |
 |---|---|---|---|---|
 | ITER, vertical force on half a coil | 205.9 MN | 205 MN [5] | 0.4 % | |
-| ITER, centring force of a coil | 420 MN | 403 MN [5] | 4.1 % | shape of the coil |
-| ITER, toroidal force in the vault | 143.6 MN/m | 142 MN/m [5] | 1.1 % | |
+| ITER, centring force of a coil | 450 MN | 403 MN [5] | 12 % | **open**, see below, and shape of the coil |
+| ITER, toroidal force in the vault | 153.9 MN/m | 142 MN/m [5] | 8.4 % | **open**, see below |
 | ITER, stored energy | 40.7 GJ | 41 GJ [5] | -0.7 % | |
-| ITER, Tresca stress of the nose without bending | 472 MPa | 520 MPa [5] | -9 % | edges of the nose, stiffness of the pack |
+| ITER, Tresca stress of the nose without bending | 488 MPa | 520 MPa [5] | -6 % | edges of the nose, stiffness of the pack |
 | W7-X at 3 T on the axis, stored energy | 0.567 GJ | 0.6 GJ [6] | -5 % | published value has one digit |
 | ITER, mass in pure tension at 667 MPa | 482 t | 5616 t [5] | factor 12 | bending, compression, winding pack |
 | W7-X at 3 T, the same | 6.7 t | 335 t [7] | factor 50 | the same, and a structure built for stiffness. Coils without their support |
 
 - ITER's sizes come from the drawings of [5]: the section of the inner leg is to scale, with conductors of 43.4 mm and wedge faces at 20 degrees. This gives 2.17, 2.38, 2.99 and 3.09 m within 0.5 %.
   The outer leg at 10.6 m is read from the elevation within 0.1 m, which changes the vertical force by 0.7 %.
-- The stiffness of its winding pack is not published. 83 GPa across the conductor makes the pack take the published 60 of 142 MN/m, and the stress follows. With 60 to 100 GPa it is 504 to 455 MPa.
+- The published toroidal force is that of a current sheet at the outer face of the winding pack, $\mu_0(NI)^2/8\pi^2r_p=143.6$ MN/m. A uniform current between 2.38 and 2.99 m gives 153.9 MN/m, and the forces between 18 separate legs
+  151.8 MN/m. [5] does not say how its value was calculated, and its pack is narrower at the inner face, which moves the current outward.
+- The stiffness of its winding pack is not published. 71 GPa across the conductor makes the pack take the published share of 60/142, and the stress follows. With 60 to 100 GPa it is 503 to 455 MPa.
 - [5] gives 665 MPa for the largest local stress of the nose, 1.3 times its membrane stress.
 
 ## Sources
