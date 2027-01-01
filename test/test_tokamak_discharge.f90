@@ -37,12 +37,14 @@ program test_tokamak_discharge
     ramp(1:6) = [4.0_dp, 2.4_dp, -1.0_dp, 15.0_dp, 8.0_dp, 1.0_dp]
     call run('density ramp', [3, 4], 'n', 0.9_dp)
     call check_rounding()
+    call check_steps(0.15_dp)
     ! heating ramp: beta limit
     ramp(1:6) = [3.0_dp, 1.0_dp, 400.0_dp, 15.0_dp, 6.0_dp, 1.0_dp]
     call run('power ramp', [-1, -1], ' ', 0.0_dp)
     ! current ramp: q95 -> below 2
     ramp(1:6) = [3.0_dp, 1.0_dp, -1.0_dp, 24.0_dp, 6.0_dp, 1.0_dp]
     call run('current ramp', [1, 2], 'q', 2.4_dp)
+    call check_steps(0.04_dp)
     ! small density step inside the limits
     ramp(1:6) = [2.0_dp, 1.05_dp, -1.0_dp, 15.0_dp, 4.0_dp, 0.5_dp]
     call run('safe ramp', [-1, -1], ' ', 0.0_dp)
@@ -60,6 +62,27 @@ contains
         if (rc /= 0 .or. nrec /= n) error stop 'rounding changes the number of steps'
         if (abs(ser(1, nrec) - t_end) > 1e-9_dp*t_end) error stop 'rounding changes the quench'
     end subroutine
+
+    !> Error of the length of the current quench from the time steps, against steps 50 times
+    !> smaller. Steps 200 times smaller change the reference by less than 1 %.
+    subroutine check_steps(error)
+        real(dp), intent(in) :: error
+        real(dp), allocatable :: fine(:,:), shape(:,:,:)
+        real(dp) :: length(2)
+        integer :: n
+        allocate (fine(TD_NSER, 50*maxrec/6), shape(TD_NX, TD_NPROF, 50*maxrec/6))
+        length(1) = quench(ser(:, :nrec))
+        call td_run(par, [ramp(1:6), 50.0_dp, 0.0_dp], size(fine, 2), n, fine, shape, rc)
+        if (rc /= 0) error stop 'run status'
+        length(2) = quench(fine(:, :n))
+        print '(a,2f8.2)', '  quench [ms], steps as used and 50 times smaller', 1e3_dp*length
+        if (abs(length(1)/length(2) - 1) > error) error stop 'time steps change the quench'
+    end subroutine
+
+    pure real(dp) function quench(s)
+        real(dp), intent(in) :: s(:,:)
+        quench = s(1, size(s, 2)) - s(1, findloc(s(21, :) >= TD_THERMAL_QUENCH, .true., 1))
+    end function
 
     !> causes: allowed quench causes, [-1,-1] when the discharge must survive;
     !> which = 'n': n/n_G before the quench above bound, 'q': q95 below bound.
