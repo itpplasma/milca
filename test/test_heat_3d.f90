@@ -1004,7 +1004,10 @@ contains
                 surface%major)**2)*n/(t0*t**1.5_dp))
         end do
         print '(a, 4f9.5)', 'heat flux across the field over Pfirsch-Schlueter', flux
-        call require(all(abs(flux - 1) < 1e-3_dp), 'heat flux at every collisionality')
+        ! Rozhansky rounds the coefficient 0.66 0.74^2/0.31 of Chang and Hinton at high
+        ! collisionality to 1.17. The flux can only be lower, by no more than this share.
+        call require(all(flux < 1 + 1e-5_dp .and. flux > 0.66_dp*0.74_dp**2/0.31_dp/1.17_dp - &
+            1e-5_dp), 'heat flux at every collisionality')
         ! Collisionality 1 and far above and below it: t0 = len n/(T^(3/2) eps^(3/2) v nu).
         error = 0
         do i = 1, 3
