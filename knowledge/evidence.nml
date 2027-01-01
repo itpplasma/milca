@@ -207,6 +207,8 @@
     link = 'docs/stability-benchmarks.md' /
 &evidence rung = 'ideal_modes', step = 'codes', against = 'DCON, GPEC.jl', quantity = 'pressure limit of a tokamak', deviation = 0.003,
     link = 'docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl' /
+&evidence rung = 'ideal_modes', step = 'limits', against = 'energy of Fu, 2000', quantity = 'external transform that stabilises the vertical mode of an elongated stellarator', deviation = 7e-4,
+    error = 8e-4, 0.0, cause = 'extrapolated in deformation, pitch and inverse aspect ratio', link = 'docs/stability-benchmarks.md#vertical-mode-of-a-stellarator' /
 &evidence rung = 'resistive_mhd', step = 'codes', against = 'M3D-C1 or NIMROD', needed = 'energy of a saturating tearing mode in full MHD. The comparison with JOREK uses the reduced equations, that with M3D-C1 the linear solver' /
 &evidence rung = 'thin_wall', step = 'codes', against = 'ThinCurr', quantity = 'slowest decay time of five thin conductors', deviation = 6e-5,
     error = 0.003, 0.003, shared = 'triangulated surface', link = 'docs/stability-benchmarks.md#thin-conductors-against-thincurr' /
