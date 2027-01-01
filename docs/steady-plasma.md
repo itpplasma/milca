@@ -142,6 +142,7 @@ $$
 | `state_stability_wall`, the same inside a resistive wall | the same | below 6e-5 |
 | `state_stability_tearing`, (2,1) mode, also in the resistivity | the same | below 3e-5, for the small ones in $p$ and the density 2e-4, the rounding of the search |
 | `state_stability_ballooning` | the same | below 3e-6 |
+| `spline_fourier_current_sensitivity_kink`, free boundary with coils, all data at once | the same | 4e-5 |
 | `state_stability_margin`, ballooning limit in $p$ and $I$, kink limit in $p$ | states at $f\pm1$ %, (8) against the factors of other states | stable on one side, unstable on the other, 1e-4, 2e-4 and 4e-3 |
 
 **Pressure limit.** Tokamak with $R_0=1$ m, $a=0.33$ m, elongation 1.6, 360 kA and $p=p_0(1-s)^2$, $n=1$, no wall. DCON, whose solution is
@@ -156,7 +157,21 @@ $$
 
 The last step of the search changes $p_0$ by 2e-4, 96 instead of 144 cells by 4e-4. $\partial\ln p_0/\partial\ln I=3.36$ at the limit.
 
-HOTTABLE
+**The limit with fast ions.** 40 % of the pressure belong to fast ions with $T_\perp/T_\parallel$ at $B_c=1$ T, the field on the axis. $P$ is the volume average of
+$(p_\parallel+p_\perp)/2$ at the limit, 10.84 kPa with the thermal plasma alone. Columns 3 and 4: change of $P$ if the surface averages
+of the isotropic pressure replace the fast ions:
+
+| $T_\perp/T_\parallel$ | $P$ [kPa] | $(p_\parallel+p_\perp)/2$ | $(p_\parallel+2p_\perp)/3$ |
+|---|---|---|---|
+| 0.25 | 11.86 | -8.8 % | -0.9 % |
+| 0.5 | 11.66 | -7.1 % | -2.6 % |
+| 2 | 10.98 | -1.5 % | -4.5 % |
+| 4 | 10.67 | +1.0 % | -4.5 % |
+
+- Fast ions along the field raise the limit by up to 9 %, those across it lower it by 2 %. The isotropic pressure that gives the right
+  equilibrium misses the first part and errs to the safe side there.
+- An isotropic pressure is thus enough for the limit to 9 %. The next digit needs $p_\parallel\ne p_\perp$ in the modes as well.
+- The fast ions follow the field here. Their kinetic response is left out.
 
 **ITER example.** Growth rates of [the state below](#example), $n=1$, with 10, 20 and 40 radial elements of the equilibrium:
 

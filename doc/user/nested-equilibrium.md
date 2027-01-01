@@ -232,6 +232,7 @@ rejected, and `aligned` is off. The equilibrium has a fixed boundary, or a free 
 | `stability_mode`, `stability_surface` | largest harmonic (m, n) and s of its resonance |
 | `stability_ln_pressure`, `_hot_pressure`, `_current`, `_flux`, `_density`, `_resistivity`, `_conductance` | derivatives of the rate in the logarithms (1/s), the others held |
 | `stability_pressure_profile`, `stability_current_profile`, `stability_edge` | derivatives in the coefficients of the pressure, in the enclosed current at `stability_current_s` or the coefficients of iota, and in R and Z of each harmonic of a fixed edge |
+| `stability_edge_current` | free boundary: derivative in the current of the whole plasma in the vacuum field, added to `stability_current_profile` |
 | `stability_margin_factor`, `stability_margin_change` | factor of the pressure or current at the marginal point and its change in the last step |
 | `stability_margin_open` | 1 where none was met up to this factor |
 | `stability_margin_ln_pressure`, `_current`, `_flux` | derivatives of ln(factor) |
