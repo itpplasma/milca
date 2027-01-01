@@ -87,6 +87,8 @@
 &rung name = 'beam_fokker_planck', field = 'fast', level = 'principles', chain = 'beam', configuration = 'both', label = 'Fokker-Planck equation of fast ions', milca = 'test of neutral_beam' /
 &rung name = 'slowing_down', field = 'fast', level = 'reduced', chain = 'beam', configuration = 'both', label = 'beam deposition and slowing down', milca = 'neutral_beam' /
 &rung name = 'fast_orbits', field = 'fast', level = 'principles', configuration = 'both', label = 'orbits of fast ions with collisions, losses and charge exchange', milca = 'alpha_orbits', gap = 'wall of a stellarator, rotation' /
+&rung name = 'ion_cyclotron_tail_exact', field = 'fast', level = 'exact', configuration = 'both', label = 'energy, pressures and isotropic limit of heated ions' /
+&rung name = 'ion_cyclotron_tail', field = 'fast', level = 'principles', configuration = 'both', label = 'Fokker-Planck equation of ions heated by ion cyclotron waves', milca = 'tail_solve', gap = 'orbits of finite width, collisions of the heated ions with each other' /
 &rung name = 'alpha_friction', field = 'fast', level = 'principles', configuration = 'both', label = 'friction of a fast ion on Maxwellian electrons' /
 &rung name = 'alpha_heating', field = 'fast', level = 'empirical', chain = 'fusion', configuration = 'both', label = 'alpha heating with a critical energy', milca = 'profile_transport' /
 
@@ -400,6 +402,12 @@
     parameter = 'n_H/n_e', range_lo = 0.01, range_hi = 0.04, term = 'collisions of the minority, rate 1e-3 of the frequency', neglected = 0.036, error = 0, 0.007, deviation = 0.029, cause = 'collisions, 0.7 % with the same collisions in both', shared = 'flat layer, cold ions', test = 'ic_waves_budden' /
 &pair name = 'ion_cyclotron_response', first = 'ion_cyclotron_exact', second = 'ion_cyclotron_waves', kind = 'equations', configuration = 'both', quantity = 'field of a current in a uniform hot plasma with an oblique field',
     parameter = '\lambda', range_lo = 0.008, range_hi = 3.4, error = 1e-7, 1e-6, deviation = 7.5e-7, shared = 'Maxwellians with two temperatures', test = 'ic_waves_tensor', 'ic_waves_oblique' /
+&pair name = 'ion_cyclotron_tail_absorption', first = 'ion_cyclotron_exact', second = 'ion_cyclotron_tail', kind = 'equations', configuration = 'both', quantity = 'power absorbed by a Maxwellian at the first three harmonics, averaged over a surface',
+    parameter = 'n', range_lo = 1, range_hi = 3, error = 1e-4, 5e-4, deviation = 5.4e-4, shared = 'linear theory, Maxwellian', test = 'ic_tail_absorption' /
+&pair name = 'ion_cyclotron_tail_isotropic', first = 'ion_cyclotron_tail_exact', second = 'ion_cyclotron_tail', kind = 'limit', configuration = 'both', quantity = 'slope of the isotropic distribution of heated hydrogen',
+    parameter = 'E [keV]', range_lo = 5, range_hi = 400, term = 'time of scattering over that of slowing down', neglected = 3e-5, error = 1e-6, 1e-4, deviation = 5.3e-5, shared = 'Coulomb logarithm', test = 'ic_tail_isotropic' /
+&pair name = 'ion_cyclotron_tail_energy', first = 'ion_cyclotron_tail_exact', second = 'ion_cyclotron_tail', kind = 'limit', configuration = 'both', quantity = 'energy and pressures of ions that slow down on electrons',
+    parameter = 'W/W_{th}', range_lo = 2.5, range_hi = 25, term = '\(v^2/v_e^2\)', neglected = 0.0254, error = 0, 1e-3, deviation = 0.0255, cause = 'finite speed over that of the electrons, 6e-4 left with the terms of second order', shared = 'Coulomb logarithm', test = 'ic_tail_steady', 'ic_tail_anisotropic' /
 &pair name = 'breakdown_energy', first = 'electron_orbit', second = 'electron_capture', kind = 'limit', configuration = 'both', quantity = 'energy of captured electrons at the first and second harmonic',
     parameter = '\delta/\delta_n', range_lo = 0.6, range_hi = 0.9, term = 'period of the motion in the wave over the time in the beam', neglected = 0.04, error = 0.002, 0, deviation = 0.027, cause = 'finite time in the beam', shared = 'X mode across the field, no collisions', test = 'ec_startup_orbit', 'ec_startup_window' /
 &pair name = 'wall_load', first = 'neutron_exact', second = 'neutron_3d', kind = 'equations', configuration = 'both', quantity = 'neutron load of a sphere with a source at the distance e from the centre, and of a ring',

@@ -569,6 +569,7 @@ flowchart TB
         electron_orbit["relativistic orbit of an electron in a beam of waves"]
         ion_cyclotron_waves["full waves near the gyrofrequencies of the ions"]
         hot_dielectric["dielectric tensor from the distribution function"]
+        ion_cyclotron_tail["Fokker-Planck equation of ions heated by ion cyclotron waves"]
     end
     subgraph reduced["reduced models"]
         cyclotron_rays["rays of electron cyclotron waves"]
@@ -608,8 +609,10 @@ flowchart TB
     linkStyle 13 stroke:#c99a00,stroke-width:3px
     ion_cyclotron_exact ---|"8e-7"| ion_cyclotron_waves
     linkStyle 14 stroke:#2e7d4f,stroke-width:3px
+    ion_cyclotron_exact ---|"5e-4"| ion_cyclotron_tail
+    linkStyle 15 stroke:#2e7d4f,stroke-width:3px
     electron_orbit ---|"2.7 %"| electron_capture
-    linkStyle 15 stroke:#c99a00,stroke-width:3px
+    linkStyle 16 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -630,6 +633,7 @@ flowchart TB
         electron_orbit["relativistic orbit of an electron in a beam of waves"]
         ion_cyclotron_waves["full waves near the gyrofrequencies of the ions"]
         hot_dielectric["dielectric tensor from the distribution function"]
+        ion_cyclotron_tail["Fokker-Planck equation of ions heated by ion cyclotron waves"]
     end
     subgraph reduced["reduced models"]
         cyclotron_rays["rays of electron cyclotron waves"]
@@ -667,8 +671,10 @@ flowchart TB
     linkStyle 12 stroke:#c99a00,stroke-width:3px
     ion_cyclotron_exact ---|"8e-7"| ion_cyclotron_waves
     linkStyle 13 stroke:#2e7d4f,stroke-width:3px
+    ion_cyclotron_exact ---|"5e-4"| ion_cyclotron_tail
+    linkStyle 14 stroke:#2e7d4f,stroke-width:3px
     electron_orbit ---|"2.7 %"| electron_capture
-    linkStyle 14 stroke:#c99a00,stroke-width:3px
+    linkStyle 15 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -688,6 +694,7 @@ flowchart TB
 | full waves in a layered warm plasma with the Bernstein wave and rays and absorption of the electron Bernstein wave | wave number behind the upper hybrid layer | \(T_e [keV]\) \(6.40\cdot10^{-3}\) to \(0.0256\) | 4.4 %, accepted | 9.2 % | \(b\) and \(\varepsilon_{xy}^2/(\varepsilon_{xx}N^2)\). Cause: electromagnetic part, falls with the temperature | flat layer | `ec_bernstein_full` |
 | tunnelling of the fast wave, response of a hot plasma from the orbits and full waves near the gyrofrequencies of the ions | fast wave transmitted through the hybrid resonance of a minority | \(n_H/n_e\) \(0.01\) to \(0.04\) | 2.9 %, accepted | 4.3 % | collisions of the minority, rate 1e-3 of the frequency. Cause: collisions, 0.7 % with the same collisions in both | flat layer, cold ions | `ic_waves_budden` |
 | tunnelling of the fast wave, response of a hot plasma from the orbits and full waves near the gyrofrequencies of the ions | field of a current in a uniform hot plasma with an oblique field | \(\lambda\) \(8.00\cdot10^{-3}\) to \(3.4\) | 8e-7, verified | 1e-6 | none, equal equations | Maxwellians with two temperatures | `ic_waves_tensor` `ic_waves_oblique` |
+| tunnelling of the fast wave, response of a hot plasma from the orbits and Fokker-Planck equation of ions heated by ion cyclotron waves | power absorbed by a Maxwellian at the first three harmonics, averaged over a surface | \(n\) \(1\) to \(3\) | 5e-4, verified | 6e-4 | none, equal equations | linear theory, Maxwellian | `ic_tail_absorption` |
 | relativistic orbit of an electron in a beam of waves and energy of captured electrons at the breakdown | energy of captured electrons at the first and second harmonic | \(\delta/\delta_n\) \(0.6\) to \(0.9\) | 2.7 %, accepted | 4.2 % | period of the motion in the wave over the time in the beam. Cause: finite time in the beam | X mode across the field, no collisions | `ec_startup_orbit` `ec_startup_window` |
 
 ## Fast particles
@@ -698,11 +705,15 @@ flowchart TB
 flowchart TB
     classDef default fill:#ffffff,stroke:#777777,color:#111111
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        ion_cyclotron_tail_exact["energy, pressures and isotropic limit of heated ions"]
+    end
     subgraph principles["first principles"]
         island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
         fast_orbits["orbits of fast ions with collisions, losses and charge exchange"]
+        ion_cyclotron_tail["Fokker-Planck equation of ions heated by ion cyclotron waves"]
         alpha_friction["friction of a fast ion on Maxwellian electrons"]
     end
     subgraph reduced["reduced models"]
@@ -729,6 +740,10 @@ flowchart TB
     linkStyle 6 stroke:#c99a00,stroke-width:3px
     alpha_friction ---|"1.9 %"| alpha_heating
     linkStyle 7 stroke:#c99a00,stroke-width:3px
+    ion_cyclotron_tail_exact ---|"5e-5"| ion_cyclotron_tail
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    ion_cyclotron_tail_exact ---|"2.5 %"| ion_cyclotron_tail
+    linkStyle 9 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -737,11 +752,15 @@ flowchart TB
 flowchart TB
     classDef default fill:#ffffff,stroke:#777777,color:#111111
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        ion_cyclotron_tail_exact["energy, pressures and isotropic limit of heated ions"]
+    end
     subgraph principles["first principles"]
         island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
         fast_orbits["orbits of fast ions with collisions, losses and charge exchange"]
+        ion_cyclotron_tail["Fokker-Planck equation of ions heated by ion cyclotron waves"]
         alpha_friction["friction of a fast ion on Maxwellian electrons"]
     end
     subgraph reduced["reduced models"]
@@ -766,6 +785,10 @@ flowchart TB
     linkStyle 5 stroke:#c99a00,stroke-width:3px
     alpha_friction ---|"1.9 %"| alpha_heating
     linkStyle 6 stroke:#c99a00,stroke-width:3px
+    ion_cyclotron_tail_exact ---|"5e-5"| ion_cyclotron_tail
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    ion_cyclotron_tail_exact ---|"2.5 %"| ion_cyclotron_tail
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -778,6 +801,8 @@ flowchart TB
 | orbits of guiding centres and orbits of fast ions with collisions, losses and charge exchange | canonical momentum on the wall of ions that leave the plasma | \(\rho_\theta/a\) \(0.05\) | 9e-6, verified | 2e-5 | none, equal equations. Cause: field of the chart | motion outside of the plasma | `fast_orbits_outside` |
 | orbits of fast ions with collisions, losses and charge exchange and beam deposition and slowing down | heating and density of beam ions on thin orbits | \(E/T\) \(120\) | 5.5 %, accepted | 6.5 % | diffusion in energy, Coulomb logarithm at the energy of birth. Cause: Coulomb logarithm of slower ions and their longer life by diffusion | deposition of the beam | `fast_orbits_surface` |
 | friction of a fast ion on Maxwellian electrons and alpha heating with a critical energy | share of the alpha power to the ions | \(T_e [keV]\) \(5\) to \(20\) | 1.9 %, accepted | 3.2 % | speed of the alpha particle over that of the electrons. Cause: friction on electrons up to 6 % below its limit for slow ions | no losses | `model_pairs_alpha` |
+| energy, pressures and isotropic limit of heated ions and Fokker-Planck equation of ions heated by ion cyclotron waves | slope of the isotropic distribution of heated hydrogen | \(E [keV]\) \(5\) to \(400\) | 5e-5, verified | 1e-4 | time of scattering over that of slowing down | Coulomb logarithm | `ic_tail_isotropic` |
+| energy, pressures and isotropic limit of heated ions and Fokker-Planck equation of ions heated by ion cyclotron waves | energy and pressures of ions that slow down on electrons | \(W/W_{th}\) \(2.5\) to \(25\) | 2.5 %, accepted | 2.6 % | \(v^2/v_e^2\). Cause: finite speed over that of the electrons, 6e-4 left with the terms of second order | Coulomb logarithm | `ic_tail_steady` `ic_tail_anisotropic` |
 
 ## Edge and wall
 
@@ -1113,6 +1138,7 @@ flowchart TB
 | energy of captured electrons at the breakdown | avalanche, time of the breakdown, warm electrons |
 | full waves near the gyrofrequencies of the ions | other distributions than Maxwellians, several toroidal modes in a stellarator |
 | orbits of fast ions with collisions, losses and charge exchange | wall of a stellarator, rotation |
+| Fokker-Planck equation of ions heated by ion cyclotron waves | orbits of finite width, collisions of the heated ions with each other |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |
 | pellet ablation, deposition and drift | no second model of ablation or drift |
