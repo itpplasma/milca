@@ -141,9 +141,11 @@ $$j_\parallel=\sigma_\parallel\frac{\phi_a-\phi_b-T_e\ln(n_a/n_b)-1.71\,(T_{e,a}
 
 with \(T\) in V and \(\kappa_e\) reduced at long mean free path as in (5). At the wall Ohm's law carries the current of the sheath,
 
-$$j=en_tc_s\big(1-e^{\Lambda-x}\big),\qquad q_e=(2+x)\,T_en_tc_se^{\Lambda-x},\qquad \Lambda=\gamma_e-2, \tag{15}$$
+$$j=en_tc_s\big(1-e^{\Lambda-x}\big),\qquad q_e=\Big(\frac2{1-\delta}+x\Big)T_en_tc_se^{\Lambda-x},\qquad
+\Lambda=\frac12\ln\frac{m_i}{2\pi m_e(1+T_i/T_e)}+\ln(1-\delta), \tag{15}$$
 
-where \(xT_e\) is the potential in front of the wall. \(x\) in the exponent and in \(q_e\) is replaced by its positive part, because no more than the
+where \(xT_e\) is the potential in front of the wall and \(\delta\) (`secondary_electrons`, 0 by default) the electrons that leave the wall per arriving one. \(\Lambda=2.84\) for deuterium
+with \(T_i=T_e\) and 2.38 with \(T_i=4T_e\). `sheath(1)` holds without a potential only. \(x\) in the exponent and in \(q_e\) is replaced by its positive part, because no more than the
 random flux of electrons arrives. Across the field
 
 $$j_\perp=-\frac{e^2nD_\sigma}{T_e}\Big(\nabla_\perp\phi+a\Big[\frac{T_i}e\nabla_\perp\ln n+\frac{1-k}e\nabla_\perp T_i\Big]\Big), \tag{16}$$
@@ -192,7 +194,7 @@ With `atom_rounds` the particles start in this plasma. Between two grids the int
 kinetic reduction (`free_length_m` below zero) converges from there in 21 steps, from the start at rest it stalls.
 
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
-([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV. The default is 0.01 m²/s. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
+([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV but 0.002 m²/s at 8 eV. `d_current_per_ev` adds such a part \(\propto T_e\), with which the conductivity \(\propto n\). The default is 0.01 m²/s everywhere. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
 
 ## Transport by fluctuations along the whole line
 
@@ -344,6 +346,8 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | Jacobian with potential and drifts | \(6\cdot10^{-9}\) |
 | potential between the middle of a tube and the plate, (14) | 66.136 V against 66.135 V |
 | current of the magnetic drifts in a circular tokamak, \(\phi=-2(qR_0)^2p'\sin\theta/(F\sigma_\parallel)\), both signs of the field | 1.034 of it |
+| current and heat of the electrons at the plate against integrals over a cut Maxwellian, \(T_i/T_e\) 0.25 to 4, \(\delta\) 0 and 0.3, current \(-5.5\) to 0.9 of that of the ions | 0.3 %, 0.2 % |
+| current across a toroidal field at uniform \(n\) and \(T_e\) from 8 to 115 eV, \(D_\sigma\propto T_e\), two meshes | \(6\cdot10^{-5}\), \(1.5\cdot10^{-5}\) |
 | given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.1 %, 4.4 and 1.0 %, 4.8 and 1.2 % |
 | largest cooling over largest heating of ions of 0.01 eV by drifts between cells of different \(n\) and \(u\), also where the drifts set in | \(5\cdot10^{-5}\) |
 | net over total flow of particles by magnetic drifts through a circle where they set in, pressures constant on circles, 16 and 32 cells, exact 0 | \(1.3\cdot10^{-3}\), \(3\cdot10^{-5}\) |
@@ -405,7 +409,7 @@ G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds ro
 | File | Content |
 |---|---|
 | `_profiles.csv` | mean on the surface, spread on it, error from \(\chi\), one-dimensional result |
-| `_strips.csv`, `_loads.csv` | heat load of the targets and ions that arrive there, mean and largest value around the torus, value per triangle |
+| `_strips.csv`, `_loads.csv` | heat load of the targets and ions that arrive there, mean and largest value around the torus, value per triangle. `_strips.csv` also \(T_e\), \(T_i\) and \(\phi\) at the entrance of the sheath and the current into the plate |
 | `_nodes.csv` | solution on the nodes of one field period |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance, radiation, ionisation |
 | `_atoms.csv` | density of the atoms of (20) against `atom_markers` particles in the same plasma. With `atom_rounds` the particles are the atoms of the solution, and (20), also in `_nodes.csv`, has no limit of its flux |

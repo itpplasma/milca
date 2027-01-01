@@ -153,7 +153,10 @@ program gen_edge_transport
     gas = area*n*sqrt(c/mi)
     fa = gas*qe*exp(ze)*(log(n) + ze - li - ye)
     fb = gas*qe*exp(zi)*(log(n) + zi - li - yi)
-    lam = sym('lam'); ph = sym('ph'); x = sym('x')
+    ! Random electrons balance sonic ions at a barrier lam that falls with the speed of the
+    ! ions, ev = 1, or is given, ev = 0. Each brings two = 2 Te and the barrier to the wall,
+    ! with secondary electrons more per electron that stays there.
+    lam = sym('lam') - sym('ev')/2*log(1 + exp(zi - ze)); ph = sym('ph'); x = sym('x')
     ! No more electrons than the random flux reach a sheath without a barrier, so the barrier
     ! is the positive part of x, rounded over a tenth of the temperature.
     bar = (x + sqrt(x**2 + rat(1_8, 100_8)))/2
@@ -162,11 +165,12 @@ program gen_edge_transport
     tm = (exp(ye) + exp(ze))/2
     te = ph + tm*(log(n) - li) + rat(171_8, 100_8)*(exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x'], &
-        [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube'], &
+        [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
+        'ev', 'two'], &
         [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o'], &
         [gas, gas*c/2, fa, fb, &
         rat(5_8, 2_8)*gas*qe*exp(ye) - rat(321_8, 100_8)*exp(ye)*ti, &
-        rat(5_8, 2_8)*gas*qe*exp(yi), (2 + bar)*d*qe*exp(ze), sym('gami')*gas*qe*exp(zi), ti, &
+        rat(5_8, 2_8)*gas*qe*exp(yi), (sym('two') + bar)*d*qe*exp(ze), sym('gami')*gas*qe*exp(zi), ti, &
         ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(exp(li))*te])
 
     ! Ohm's law along the field.
@@ -179,18 +183,18 @@ program gen_edge_transport
         [character(3) :: 'j', 'q', 'w'], [ti, &
         -rat(321_8, 100_8)*(up*exp(ea) + (1 - up)*exp(eb))*ti, ti*(pa - pb)])
 
-    ! Current across the field with the conductivity e^2 n ds/Te. Inside the separatrix
-    ! (amb = 1) it drives the field to the balance of the ion pressure with the poloidal
+    ! Current across the field with the conductivity e^2 n (ds/Te + dt), dt per eV. Inside the
+    ! separatrix (amb = 1) it drives the field to the balance of the ion pressure with the poloidal
     ! flow kt of the neoclassical theory. Ions carry it, with their momentum m and enthalpy i.
     ! The heat is that of the current in the field.
     pi = sym('pi')
     lam = sym('amb'); d = sym('ds'); gas = 1 - sym('kt')
     fa = pi - pa + lam*(exp(ii)*(li - la) + gas*(exp(ii) - exp(ia)))
     fb = pi - pb + lam*(exp(ii)*(li - lb) + gas*(exp(ii) - exp(ib)))
-    c = d*qe*exp(li - ei)*(caa*fa + cab*fb)
+    c = (d*exp(-ei) + sym('dt'))*qe*exp(li)*(caa*fa + cab*fb)
     call emit_all('cross_current', [character(3) :: 'li', 'la', 'lb', 'ei', 'ii', 'ia', 'ib', &
         'pi', 'pa', 'pb', 'ui', 'ua'], [character(3) :: 'ds', 'caa', 'cab', 'qe', 'amb', 'kt', &
-        'mi'], [character(3) :: 'j', 'm', 'i', 'h'], &
+        'mi', 'dt'], [character(3) :: 'j', 'm', 'i', 'h'], &
         [c, mi*c*(ui + ua)/(2*qe), rat(5_8, 4_8)*(exp(ii) + exp(ia))*c, c*(pi - pa)])
 
     ! Value f and momentum p of a quantity exp(z) that a flow of the sign s carries from the
