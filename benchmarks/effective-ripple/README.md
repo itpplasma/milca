@@ -12,6 +12,7 @@ and the same file of harmonics in Boozer angles, with no code in common. NEO fol
 |---|---|
 | `neo`, `neo_coarse` | 300 angles, 400 levels of \(B\), 300 steps per field period, and 200, 200, 200 |
 | `milca` | `wells_eps_eff NAME.bc 1 1 60 S`, 16 levels in each of 12 panels |
+| `milca_error` | the error that it prints |
 | `milca_64_levels` | the same with 64 levels |
 
 With 64 levels `wells_eps_eff` is within 0.4 % of NEO on five surfaces. Two differ by more, and the cause is resolution on both sides:
@@ -19,7 +20,7 @@ With 64 levels `wells_eps_eff` is within 0.4 % of NEO on five surfaces. Two diff
 - **074 (CSX), 1.5 %:** the value falls from 6.22e-6 over 6.15e-6 to 6.04e-6 with 16, 32 and 64 levels, 6.03e-6 with 240 turns. NEO rises to 5.97e-6 with 20000 field periods, which leaves 1.0 %.
 - **010 (NCSX), 13 %:** the rotational transform 0.42866 is within 1e-4 of 3/7, so that 60 turns do not cover the surface. 240 turns with 64 levels give 1.183e-7, 2 % from NEO.
 
-With the 16 levels of the program the difference reaches 4.6 % in CSX and 3.0 % in ARIES-CS, and 18 % in NCSX.
+With the 16 levels of the program the difference reaches 4.6 % in CSX and 3.0 % in ARIES-CS, and 18 % in NCSX. The printed error covers the difference on six surfaces and is half of it in CSX.
 
 The files are VMEC equilibria, scaled to the size of a reactor and transformed with booz_xform and 32 harmonics in both angles:
 

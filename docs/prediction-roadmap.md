@@ -120,6 +120,10 @@ In this order. A fix comes before a new model that uses it.
 | X5 | density in front of the outer plate of TCV 7 to 8 times too high with fluid atoms and 1 % loss of ions | [F9](transport-3d.md#measured-target-load-of-tcv). Kinetic atoms with drifts give the density of the leg within 1.7 and of the midplane within 1.4 measurement errors | molecules in front of the plates, then the density at the plate within its error |
 | X6 | turbulent fluxes of stellarators off by a factor of 1.9 on configurations left out of the fit, before 3.0 | [flux rule](gyrokinetics.md#stellarator-flux-rule) | within the band of nonlinear results, also with kinetic electrons |
 | X7 | bootstrap current 9 % low at \(\nu_{*e}=2\), 1 % in the core of a reactor, electron cyclotron absorption 10 % off at 20 keV, where the plasma absorbs the whole wave | [verification chain](verification-chain.md) | needed only for a collisional edge or a thin hot plasma, then from drift kinetics and the hot tensor |
+| X8 | neoclassical fluxes of a 3D surface, their 1/ν limit from the kinetic solver and the turbulent fluxes come without the error of their grids, `neoclassical_mc` without that of its step | only the effective ripple, \(\Gamma_c\) and the sampling noise have one, and that of the effective ripple is [half the distance to NEO in CSX](../benchmarks/effective-ripple) | each program prints a numerical error that covers the distance to a finer calculation |
+| X9 | orbits and weights of `neoclassical_mc`, orbits and source of fast ions in the local gyrokinetic solver written by hand, their derivatives too | [drift kinetics](drift-kinetics.md), [gyrokinetics](gyrokinetics.md) | generated with FortSym, same results |
+| X10 | slopes of the turbulent fluxes in the profile solver from finite steps | the linear modes have exact derivatives | flux rule with derivatives, same profiles |
+| X11 | line radiation from fits to the temperature, where MILCA has rates of the charge states | [F6](impurity-transport.md) | one source of the rates in 0-D, in the profiles and in the edge |
 
 | | Next model | Step | Evidence |
 |---|---|---|---|

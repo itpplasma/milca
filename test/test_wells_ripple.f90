@@ -35,6 +35,7 @@ program test_wells_ripple
     if (.not. abs(e2/e1 - 4) < 2e-2_dp) failures = failures + 1
     call short_wells()
     call fast_particles()
+    call errors()
     if (failures > 0) error stop 'FAIL'
     print '(a)', 'All tests passed!'
 contains
@@ -105,6 +106,31 @@ contains
             if (st /= 0 .or. abs(found/expected - 1) > 4e-3_dp) failures = failures + 1
         end do
     end subroutine fast_particles
+
+    subroutine errors()
+        !! The error covers the distance from a much finer calculation, for a short line with few
+        !! levels and for twice the line and the levels, where it is at least halved
+        real(dp) :: fine(2), value(2), error(2), distance(2), before(2)
+        integer :: k
+        call surface(surf, 0.03_dp)
+        surf%bmn_s(1) = 0.3_dp
+        call wells_eps_eff(surf, r0, b0, 0.3_dp, 200, 8, 32, 32, fine(1), st)
+        call wells_gamma_c(surf, 0.3_dp, 200, 8, 32, 32, fine(2), st)
+        do k = 1, 2
+            call wells_eps_eff(surf, r0, b0, 0.3_dp, 5*k, 8, 2*k, 8*k, value(1), st, error(1))
+            if (st /= 0) failures = failures + 1
+            call wells_gamma_c(surf, 0.3_dp, 5*k, 8, 2*k, 8*k, value(2), st, error(2))
+            if (st /= 0) failures = failures + 1
+            distance = abs(value - fine)
+            print '(a, 2(2es10.2, 2x))', 'relative distance and error, eps_eff^(3/2) and Gamma_c', &
+                distance(1)/fine(1), error(1)/fine(1), distance(2)/fine(2), error(2)/fine(2)
+            if (any(distance > error)) failures = failures + 1
+            if (k == 2) then
+                if (any(error > before/2)) failures = failures + 1
+            end if
+            before = error
+        end do
+    end subroutine errors
 
     subroutine surface(surf, delta)
         type(boozer_surface_t), intent(out) :: surf
