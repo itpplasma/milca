@@ -95,7 +95,8 @@ module milca_scaling_posterior
         type(cell_t), allocatable, private :: cell(:)
         real(dp), allocatable, private :: information(:)
         integer, private :: most = 1
-        logical, private :: held = .false.
+        logical, private :: held = .false., diagonal = .false.
+            !! diagonal: map has one element per column, b_i = center_i + map(i, i) w_i
     contains
         procedure :: setup, marginal, joint, approximate, sample, predict, update, coefficients
         procedure :: scale_index
@@ -227,6 +228,7 @@ contains
         self%free = m - size(value); good = found == m
         self%center = s*matmul(q(:, :size(value)), rhs)
         self%map = spread(s, 2, self%free)*q(:, size(value) + 1:)
+        self%diagonal = size(value) == 0 .and. .not. allocated(self%prior%known)
         if (allocated(self%prior%known) .and. good) call add_knowledge(self, good)
     end subroutine free_coefficients
 
@@ -495,6 +497,32 @@ contains
         end do
     end subroutine local_columns
 
+    pure function times_columns(self, a, matrix) result(product)
+        ! a times matrix of local_columns. Without constraint its first columns hold one element each
+        class(scaling_posterior_t), intent(in) :: self
+        real(dp), intent(in) :: a(:, :), matrix(:, :)
+        real(dp) :: product(size(a, 1), size(matrix, 2))
+        integer :: i, m
+        m = merge(self%free, 0, self%diagonal .and. .not. self%held)
+        do i = 1, m
+            product(:, i) = a(:, i)*matrix(i, i)
+        end do
+        product(:, m + 1:) = matmul(a, matrix(:, m + 1:))
+    end function times_columns
+
+    pure function columns_times(self, matrix, a) result(product)
+        ! matrix of local_columns times a
+        class(scaling_posterior_t), intent(in) :: self
+        real(dp), intent(in) :: a(:, :), matrix(:, :)
+        real(dp) :: product(size(matrix, 1), size(a, 2))
+        integer :: i, m
+        m = merge(self%free, 0, self%diagonal .and. .not. self%held)
+        product = matmul(matrix(:, m + 1:), a(m + 1:, :))
+        do i = 1, m
+            product(i, :) = product(i, :) + matrix(i, i)*a(i, :)
+        end do
+    end function columns_times
+
     subroutine marginal(self, t, f, gradient, good, mean, factor)
         !! ln of the density of t and the data for normal errors, all other parameters integrated out,
         !! with every constant. Given t the others are normal with `mean` and the precision `factor`.
@@ -538,7 +566,7 @@ contains
                         end do
                     end if
                     b = b/h; db = db/h**2; dt = dt/h**2
-                    part(:, :used) = matmul(b(:q, :q), matrix(:, :used))
+                    part(:, :used) = times_columns(self, b(:q, :q), matrix(:, :used))
                     if (pass == 1) then
                         constant = constant + cell%rows*log(h)
                         if (self%discharges) constant = constant &
@@ -549,12 +577,12 @@ contains
                         rhs(index(:used)) = rhs(index(:used)) &
                             + matmul(second(:q, 2), matrix(:, :used))
                         a(index(:used), index(:used)) = a(index(:used), index(:used)) &
-                            + matmul(transpose(matrix(:, :used)), part(:, :used))
+                            + times_columns(self, transpose(part(:, :used)), matrix(:, :used))
                     else
                         ! Mean of (coefficients, -1)(coefficients, -1)'
                         second = 0
-                        second(:q, :q) = matmul(matmul(matrix(:, :used), &
-                            inverse(index(:used), index(:used))), transpose(matrix(:, :used)))
+                        second(:q, :q) = columns_times(self, matrix(:, :used), transpose(columns_times(self, &
+                            matrix(:, :used), inverse(index(:used), index(:used)))))
                         b(:, 1) = [self%center + matmul(matrix(:, :used), m(index(:used))), -1.0_dp]
                         second = second + spread(b(:, 1), 2, q + 1)*spread(b(:, 1), 1, q + 1)
                         dh = dh - 0.5_dp*(cell%rows/h + sum(db*second))

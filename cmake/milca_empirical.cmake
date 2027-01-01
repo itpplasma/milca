@@ -9,6 +9,7 @@ target_link_libraries(milca_empirical PUBLIC fortinfer)
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
     src/empirical/posterior_checks.f90 src/empirical/scaling_posterior.f90
     src/empirical/law_average.f90 src/empirical/scaling_diagnosis.f90 src/empirical/scaling_variables.f90
+    src/empirical/smooth_discrepancy.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_beams.f90
     src/empirical/operating_map.f90
@@ -33,7 +34,7 @@ milca_test_labels(power_ledger_boundary fast CLASSES core TARGETS test_power_led
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
 foreach(name model_budget scaling_law scaling_diagnosis scaling_posterior scaling_variables law_average model_chain
-        confinement_laws)
+        smooth_discrepancy confinement_laws)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
     add_test(NAME ${name} COMMAND test_${name} ${CMAKE_SOURCE_DIR}/knowledge)

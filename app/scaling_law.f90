@@ -33,6 +33,13 @@
 !! `error` from experiments in the device `device`. The mean over the scans is a belief, and the scans of a
 !! device are dropped when this device is predicted. `laws` of both: names of &law to which it applies, blank for
 !! all. `scan_wide` in hierarchy: the scatter between the scans adds to the error of their mean.
+!!
+!! calculation (optional): `column` holds a calculated output, `changes` the changes of its ln by one
+!! standard deviation of each uncertain input of the calculation. A law with `calculated` = T starts from it instead of a
+!! power law: ln output = ln column + level + (sum of changes times normal numbers, if `uncertain`) + `discrepancy`:
+!! none, linear (normal exponents of rho, beta, nu, q, elongation and inverse aspect ratio, 0 +- 0.3, with the calculated temperature) or
+!! process (Gaussian process in them, averaged over `amplitudes` and `lengths`). point then needs `calculated`:
+!! column and changes.
 program scaling_law
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
     use milca_law_average, only: stacking_weights, pseudo_weights, bridge_evidence
@@ -43,6 +50,7 @@ program scaling_law
     use milca_scaling_law, only: scaling_law_t, similarity_constraint, LAW_OK
     use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t, &
         sampling_t, POSTERIOR_OK
+    use milca_smooth_discrepancy, only: smooth_discrepancy_t
     use milca_scaling_variables, only: scaling_variables_t, scan_mean, variable_name
     implicit none
     integer, parameter :: most = 16
@@ -64,6 +72,27 @@ program scaling_law
     type(statement_t), allocatable :: statements(:)
     type(scaling_variables_t) :: variables
     character(32) :: current = ''
+    type :: design_t
+        !! The law as ln output = offset + design b with the priors b_i = 0 +- width_i. amplitude^2 rest is the
+        !! variance of a row that the features of the Gaussian process leave
+        real(dp), allocatable :: design(:, :), offset(:), width(:), rest(:)
+        real(dp) :: amplitude = 0
+        logical :: power = .true.
+        type(smooth_discrepancy_t) :: process
+    end type design_t
+    type :: fit_t
+        type(scaling_posterior_t) :: fit
+    end type fit_t
+    type :: draws_t
+        real(dp), allocatable :: mean(:), variance(:)
+        real(dp) :: log_evidence = 0
+    end type draws_t
+    type(design_t), allocatable :: designs(:)
+    character(32) :: column_of_mean = '', changes(20) = '', discrepancy
+    real(dp) :: amplitudes(8) = 0, lengths(8) = 0, calculated_point(21)
+    real(dp), allocatable :: extra(:, :), middle(:), spread_of(:)
+    integer :: extras = 0
+    logical :: calculated, uncertain
     real(dp) :: errors(most), error_output, share, prior_scale, prior_degrees, prior_exponent
     integer :: draws, chains, seed
     real(dp) :: factor, exponents(most), values(most), ln_tau, sigma
@@ -71,8 +100,7 @@ program scaling_law
     logical :: valid
     namelist /data/ file, device, output, inputs, roles, free
     namelist /published/ name, factor, exponents
-    namelist /point/ label, values
-    namelist /law/ name, free, exponents
+    namelist /law/ name, free, exponents, calculated, uncertain, discrepancy
     namelist /hierarchy/ class, configuration, discharge, slopes, student, method, errors, error_output, &
         shared, share, prior_scale, prior_degrees, prior_exponent, leave_out, draws, chains, seed, scan_wide
 
@@ -92,8 +120,10 @@ program scaling_law
     read (io, nml=hierarchy, iostat=st, iomsg=reason); bayes = st == 0
     if (st /= 0 .and. .not. is_iostat_end(st)) call fail('namelist hierarchy: '//trim(reason))
     if (student .and. method /= 'sample') call fail("student needs method = 'sample'")
+    call read_calculation()
     call read_table()
     call variables%setup(roles(:p))
+    call power_law()
     call read_statements()
     call set_constraint()
     call fitted%fit(x, y, at, constraint, value)
@@ -141,6 +171,123 @@ contains
             call fail('belief needs the roles current, field, density, power and size')
     end subroutine read_statements
 
+    subroutine read_calculation()
+        character(32) :: column
+        namelist /calculation/ column, changes, amplitudes, lengths
+        column = ''
+        rewind (io)
+        read (io, nml=calculation, iostat=st, iomsg=reason)
+        if (is_iostat_end(st)) return
+        if (st /= 0) call fail('namelist calculation: '//trim(reason))
+        column_of_mean = column; extras = 1 + count(changes /= '')
+    end subroutine read_calculation
+
+    logical function read_point()
+        ! The next point of the file, with its calculated values if there are any
+        real(dp) :: calculated(size(calculated_point))
+        namelist /point/ label, values, calculated
+        label = ''; values = 0; calculated = 0
+        read (io, nml=point, iostat=st, iomsg=reason)
+        read_point = .not. is_iostat_end(st)
+        if (.not. read_point) return
+        if (st /= 0 .or. .not. all(values(:p) > 0)) call fail('namelist point: '//trim(reason))
+        calculated_point = calculated
+    end function read_point
+
+    subroutine power_law()
+        if (allocated(designs)) deallocate (designs)
+        allocate (designs(1))
+        designs(1)%design = x; designs(1)%offset = 0*y; designs(1)%rest = 0*y
+        designs(1)%width = spread(prior_exponent, 1, p)
+    end subroutine power_law
+
+    subroutine calculated_law()
+        ! One design for each amplitude and length of the Gaussian process, otherwise one
+        real(dp), allocatable :: d(:, :), phi(:)
+        integer :: i, k, c, lengths_used, shape(2)
+        if (extras == 0) call fail('calculated needs the namelist calculation')
+        shape = [findloc(roles, 'elongation', 1), findloc(roles, 'aspect', 1)]
+        if (.not. variables%valid .or. any(shape == 0)) call fail('calculated needs all roles')
+        d = reshape([variables%values(x, extra(:, 1)), x(:, shape)], [size(y), 6])
+        middle = sum(d, 1)/size(y)
+        d = d - spread(middle, 1, size(y)); spread_of = sqrt(sum(d**2, 1)/size(y))
+        d = d/spread(spread_of, 1, size(y))
+        deallocate (designs); lengths_used = count(lengths > 0)
+        allocate (designs(merge(max(1, lengths_used*count(amplitudes > 0)), 1, discrepancy == 'process')))
+        do c = 1, size(designs)
+            associate (now => designs(c))
+                now%power = .false.; now%offset = extra(:, 1); now%rest = 0*y
+                ! The devices differ in their own trends with the inputs, which have no common exponent
+                now%width = [spread(0.0_dp, 1, p), spread(merge(1.0_dp, 0.0_dp, uncertain), 1, extras - 1)]
+                select case (discrepancy)
+                case ('linear')
+                    now%design = reshape([x, extra(:, 2:), d*spread(spread_of, 1, size(y))], [size(y), p + extras + 5])
+                    now%width = [now%width, spread(0.3_dp, 1, 6)]
+                case ('process')
+                    if (lengths_used == 0 .or. .not. any(amplitudes > 0)) call fail('amplitudes and lengths are missing')
+                    i = 1 + mod(c - 1, lengths_used); now%amplitude = amplitudes(1 + (c - 1)/lengths_used)
+                    if (c <= lengths_used) then
+                        call now%process%setup(d, spread(lengths(i), 1, 6), 0.05_dp, 500)
+                        print '(a, f4.1, a, i0, a, f6.4)', 'length ', lengths(i), ': ', &
+                            size(now%process%points, 2), ' features, variance left over that of the process ', now%process%left
+                    else
+                        now%process = designs(i)%process
+                    end if
+                    allocate (phi(size(now%process%points, 2)), now%design(size(y), p + extras - 1 + size(now%process%points, 2)))
+                    do k = 1, size(y)
+                        call now%process%features(d(k, :), phi, now%rest(k))
+                        now%design(k, :) = [x(k, :), extra(k, 2:), phi]
+                    end do
+                    now%width = [now%width, spread(now%amplitude, 1, size(phi))]
+                    deallocate (phi)
+                case ('none', '')
+                    now%design = reshape([x, extra(:, 2:)], [size(y), p + extras - 1])
+                case default
+                    call fail('unknown discrepancy '//trim(discrepancy))
+                end select
+            end associate
+        end do
+    end subroutine calculated_law
+
+    subroutine point_design(c, row, offset, rest)
+        ! The plasma of the last namelist point as a row of design c
+        integer, intent(in) :: c
+        real(dp), intent(out), allocatable :: row(:)
+        real(dp), intent(out) :: offset, rest
+        real(dp) :: d(6), v(1, 4)
+        row = log(values(:p)); offset = 0; rest = 0
+        if (designs(c)%power) return
+        if (.not. calculated_point(1) > 0) call fail('point needs calculated')
+        offset = log(calculated_point(1))
+        v = variables%values(reshape(row, [1, p]), [offset])
+        d = [v(1, :), row(findloc(roles, 'elongation', 1)), row(findloc(roles, 'aspect', 1))] - middle
+        row = [row, calculated_point(2:extras)]
+        if (size(designs(c)%width) == size(row)) return
+        if (designs(c)%amplitude > 0) then
+            block
+                real(dp) :: phi(size(designs(c)%process%points, 2))
+                call designs(c)%process%features(d/spread_of, phi, rest)
+                row = [row, phi]
+            end block
+        else
+            row = [row, d]
+        end if
+    end subroutine point_design
+
+    subroutine join(parts, mean, variance)
+        ! Draws of the average over the designs, with equal prior weights
+        type(draws_t), intent(in) :: parts(:)
+        real(dp), intent(out), allocatable :: mean(:), variance(:)
+        real(dp) :: w(size(parts))
+        integer :: c, n
+        w = exp(parts%log_evidence - maxval(parts%log_evidence)); w = w/sum(w)
+        mean = [real(dp) ::]; variance = [real(dp) ::]
+        do c = 1, size(parts)
+            n = nint(w(c)*size(parts(c)%mean))
+            mean = [mean, parts(c)%mean(:n)]; variance = [variance, parts(c)%variance(:n)]
+        end do
+    end subroutine join
+
     subroutine set_constraint()
         character(32) :: part(p)
         if (free < 0) then
@@ -175,6 +322,11 @@ contains
             column = [column, findloc(cell, wanted(k), 1)]
             if (column(size(column)) == 0) call fail('no column '//trim(wanted(k)))
         end do
+        do k = 1, extras
+            if (k == 1) column = [column, findloc(cell, column_of_mean, 1)]
+            if (k > 1) column = [column, findloc(cell, changes(k - 1), 1)]
+            if (column(size(column)) == 0) call fail('a column of calculation is missing')
+        end do
         do pass = 1, 2
             rewind (table); read (table, '(a)') line
             n = 0; skipped = 0
@@ -203,9 +355,13 @@ contains
                     i = i + 1; names(n, k) = cell(column(i))
                     groups(n, k) = findloc(names(:n, k), names(n, k), 1)
                 end do
+                if (extras == 0) cycle
+                part = cell(column(i + 1:)); read (part, *, iostat=st) extra(n, :)
+                if (st /= 0 .or. .not. extra(n, 1) > 0) call fail('a calculated value is missing')
+                extra(n, 1) = log(extra(n, 1))
             end do
             if (pass == 2) exit
-            allocate (x(n, p), y(n), at(n), names(n, 3), groups(n, 3))
+            allocate (x(n, p), y(n), at(n), names(n, 3), groups(n, 3), extra(n, extras))
             deallocate (devices)
         end do
         close (table)
@@ -282,11 +438,7 @@ contains
     subroutine print_points()
         print '(a)', ''
         rewind (io)
-        do
-            label = ''; values = 0
-            read (io, nml=point, iostat=st, iomsg=reason)
-            if (is_iostat_end(st)) exit
-            if (st /= 0 .or. .not. all(values(:p) > 0)) call fail('namelist point: '//trim(reason))
+        do while (read_point())
             call fitted%predict(log(values(:p)), ln_tau, sigma)
             print '(a, es10.3, 2(a, es9.2))', trim(label)//': ', exp(ln_tau), ', one sigma from ', &
                 exp(ln_tau - sigma), ' to ', exp(ln_tau + sigma)
@@ -491,13 +643,16 @@ contains
         end do
     end subroutine believed
 
-    subroutine set_up(fit, rows, levels, without)
+    subroutine set_up(fit, rows, levels, without, which)
         ! levels: the rows of the levels class, device, configuration that are in use
         type(scaling_posterior_t), intent(out) :: fit
         integer, intent(in) :: rows(:)
         integer, intent(out), allocatable :: levels(:)
         character(*), intent(in), optional :: without
+        integer, intent(in), optional :: which
+            !! One of designs, default 1
         type(hierarchy_level_t), allocatable :: level(:)
+        real(dp), allocatable :: design(:, :), ln_y(:), bound(:, :)
         integer, allocatable :: exponent(:)
         real(dp), allocatable :: mean(:), width(:), b(:, :), at_b(:)
         integer :: pass, passes
@@ -505,7 +660,13 @@ contains
         type(scaling_prior_t) :: prior
         real(dp) :: covariance(p + 1, p + 1, 1)
         integer, allocatable :: number(:)
-        integer :: k, i, part
+        integer :: k, i, part, c
+        c = 1
+        if (present(which)) c = which
+        design = designs(c)%design(rows, :); ln_y = y(rows) - designs(c)%offset(rows)
+        prior%widths = designs(c)%width
+        allocate (bound(size(value), size(design, 2))); bound = 0
+        if (designs(c)%power) bound = constraint
         levels = pack([1, 2, 3], [class /= '', .true., configuration /= ''])
         allocate (level(size(levels)))
         do k = 1, size(levels)
@@ -515,7 +676,7 @@ contains
             case (3); number = groups(rows, 2)
             end select
             call renumber(number)
-            level(k)%at = number; level(k)%slopes = slopes(levels(k))
+            level(k)%at = number; level(k)%slopes = slopes(levels(k)); level(k)%only = [(i, i=1, p)]
         end do
         prior%group = 0.5_dp*prior_scale; prior%slope = 0.5_dp*prior_scale; prior%row = 0.5_dp*prior_scale
         prior%degrees = prior_degrees; prior%exponent = prior_exponent
@@ -534,7 +695,7 @@ contains
             covariance(part, p + 1, 1) = covariance(p + 1, part, 1)
         end if
         exponent = [integer ::]
-        if (size(statements) > 0) then
+        if (size(statements) > 0 .and. designs(c)%power) then
             if (present(without)) then
                 call believed(without, exponent, mean, width)
             else
@@ -556,9 +717,12 @@ contains
                 end do
             end if
             if (any(covariance /= 0)) then
-                call fit%setup(x(rows, :), y(rows), level, number, constraint, value, prior, student, covariance)
+                if (.not. designs(c)%power) call fail('a calculated mean with errors of the inputs is not available')
+                call fit%setup(design, ln_y, level, number, bound, value, prior, student, covariance)
+            else if (designs(c)%power) then
+                call fit%setup(design, ln_y, level, number, bound, value, prior, student)
             else
-                call fit%setup(x(rows, :), y(rows), level, number, constraint, value, prior, student)
+                call fit%setup(design, ln_y, level, number, bound(:0, :), value(:0), prior, student)
             end if
             if (fit%status /= POSTERIOR_OK) call fail('the hierarchy does not fit the table')
             if (pass < passes) call fit%approximate(1000, int(seed, int64))
@@ -584,10 +748,11 @@ contains
 
     subroutine print_posterior()
         character(13), parameter :: names(3) = [character(13) :: 'class', 'device', 'configuration']
-        type(scaling_posterior_t) :: fit
+        type(fit_t) :: fits(1)
         integer, allocatable :: levels(:)
         real(dp), allocatable :: b(:, :), score(:)
         integer :: k, l
+        associate (fit => fits(1)%fit)
         call set_up(fit, [(k, k=1, size(y))], levels)
         print '(/, a)', 'Posterior, method '//trim(method)
         call print_diagnosis(fit)
@@ -612,41 +777,62 @@ contains
             exp(fit%theta(fit%scale_index(0, 2), :)), 0.5_dp*prior_scale)
         call print_row('scatter of rows', exp(fit%theta(fit%scale_index(0, 1), :)), 0.5_dp*prior_scale)
         if (student) call print_row('degrees of freedom', 1 + exp(fit%theta(fit%scale_index(0, 3), :)), -1.0_dp)
-        call print_predictions(fit, levels)
+        end associate
+        call print_predictions(fits, levels)
         allocate (score(size(devices)))
         if (leave_out) call print_devices(score, .true.)
         call print_laws()
     end subroutine print_posterior
 
-    subroutine print_predictions(fit, levels)
-        type(scaling_posterior_t), intent(in) :: fit
+    subroutine print_predictions(fits, levels)
+        type(fit_t), intent(in) :: fits(:)
+            !! One for each design
         integer, intent(in) :: levels(:)
         real(dp), allocatable :: mean(:), variance(:), middle(:, :)
         integer :: k, i
+        logical :: plain
+        ! A calculated mean has no value in the middle of the data
+        plain = designs(1)%power
         rewind (io)
-        do
-            label = ''; values = 0
-            read (io, nml=point, iostat=st, iomsg=reason)
-            if (st /= 0) exit
+        do while (read_point())
             do i = 1, 2
-                call fit%predict(log(values(:p)), [(0, k=1, size(levels))], i - 1, int(seed, int64), mean, variance)
+                call at_point(fits, [(0, k=1, size(levels))], i - 1, mean, variance)
                 call print_interval(trim(label)//trim(merge(', new device   ', ', one discharge', i == 1))//': ', mean, variance)
             end do
             call device_means(x, at, middle)
             if (class == '') then
-                call fit%predict(log(values(:p)), [(0, k=1, size(levels))], 0, int(seed, int64), mean, variance)
-                call print_widening(fit, [(0, k=1, size(levels))], middle, mean, variance)
+                call at_point(fits, [(0, k=1, size(levels))], 0, mean, variance)
+                if (plain) call print_widening(fits(1)%fit, [(0, k=1, size(levels))], middle, mean, variance)
                 cycle
             end if
             ! A new device of a class in the fit
-            do i = 1, maxval(fit%level(1)%at)
-                call fit%predict(log(values(:p)), [i, (0, k=2, size(levels))], 0, int(seed, int64), mean, variance)
-                call print_interval(trim(label)//', class of '//trim(devices(at(findloc(fit%level(1)%at, i, 1)))) &
-                    //': ', mean, variance)
-                call print_widening(fit, [i, (0, k=2, size(levels))], middle, mean, variance)
+            do i = 1, maxval(fits(1)%fit%level(1)%at)
+                call at_point(fits, [i, (0, k=2, size(levels))], 0, mean, variance)
+                call print_interval(trim(label)//', class of ' &
+                    //trim(devices(at(findloc(fits(1)%fit%level(1)%at, i, 1))))//': ', mean, variance)
+                if (plain) call print_widening(fits(1)%fit, [i, (0, k=2, size(levels))], middle, mean, variance)
             end do
         end do
     end subroutine print_predictions
+
+    subroutine at_point(fits, group, rows, mean, variance)
+        ! Draws for the plasma of the last namelist point
+        type(fit_t), intent(in) :: fits(:)
+        integer, intent(in) :: group(:), rows
+        real(dp), intent(out), allocatable :: mean(:), variance(:)
+        type(draws_t) :: parts(size(fits))
+        real(dp), allocatable :: row(:)
+        real(dp) :: offset, rest
+        integer :: c
+        do c = 1, size(fits)
+            call point_design(c, row, offset, rest)
+            call fits(c)%fit%predict(row, group, rows, int(seed, int64), parts(c)%mean, parts(c)%variance)
+            parts(c)%mean = parts(c)%mean + offset
+            parts(c)%variance = parts(c)%variance + designs(c)%amplitude**2*rest
+            parts(c)%log_evidence = fits(c)%fit%log_evidence
+        end do
+        call join(parts, mean, variance)
+    end subroutine at_point
 
     subroutine print_dimensionless(b)
         !! Draws of the exponents, turned into those of the dimensionless variables one by one, and the
@@ -767,29 +953,39 @@ contains
         integer, allocatable :: inside(:), outside(:), levels(:), group(:)
         real(dp), allocatable :: mean(:), variance(:)
         real(dp) :: measured, position, extra, place(size(devices)), width(size(devices))
-        integer :: k, j, discharges
+        type(draws_t) :: parts(size(designs))
+        integer :: k, j, c, discharges
         if (show) print '(/, a, /, a)', '| Device | rows | ln measured/median | ' &
             //'68 % half width | 95 % half width | quantile | ln density |', '|---|---|---|---|---|---|---|'
         do k = 1, size(devices)
             inside = pack([(j, j=1, size(y))], at /= k); outside = pack([(j, j=1, size(y))], at == k)
-            call set_up(fit, inside, levels, trim(devices(k)))
-            if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior without '//trim(devices(k)))
-            group = 0*levels
-            if (class /= '') then
-                j = findloc(groups(inside, 1), groups(outside(1), 1), 1)
-                if (j > 0) group(1) = fit%level(1)%at(j)
-            end if
             measured = sum(y(outside))/size(outside)
-            call fit%predict(sum(x(outside, :), 1)/size(outside), group, 0, int(seed, int64), mean, variance)
-            ! Scatter of the mean of these rows
             discharges = size(outside)
             if (discharge /= '') discharges = count([(all(groups(outside(:j - 1), 3) /= groups(outside(j), 3)), &
                 j=1, size(outside))])
-            do j = 1, size(mean)
-                extra = exp(2*fit%theta(fit%scale_index(0, 1), j))/size(outside)
-                if (discharge /= '') extra = extra + exp(2*fit%theta(fit%scale_index(0, 2), j))/discharges
-                variance(j) = variance(j) + extra
+            do c = 1, size(designs)
+                call set_up(fit, inside, levels, trim(devices(k)), c)
+                if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior without '//trim(devices(k)))
+                group = 0*levels
+                if (class /= '') then
+                    j = findloc(groups(inside, 1), groups(outside(1), 1), 1)
+                    if (j > 0) group(1) = fit%level(1)%at(j)
+                end if
+                associate (now => designs(c))
+                    call fit%predict(sum(now%design(outside, :), 1)/size(outside), group, 0, int(seed, int64), &
+                        parts(c)%mean, parts(c)%variance)
+                    parts(c)%mean = parts(c)%mean + sum(now%offset(outside))/size(outside)
+                    ! Scatter of the mean of these rows
+                    do j = 1, size(parts(c)%mean)
+                        extra = exp(2*fit%theta(fit%scale_index(0, 1), j))/size(outside)
+                        if (discharge /= '') extra = extra + exp(2*fit%theta(fit%scale_index(0, 2), j))/discharges
+                        parts(c)%variance(j) = parts(c)%variance(j) + extra
+                    end do
+                    parts(c)%variance = parts(c)%variance + now%amplitude**2*sum(now%rest(outside))/size(outside)
+                    parts(c)%log_evidence = fit%log_evidence
+                end associate
             end do
+            call join(parts, mean, variance)
             position = mixture_cdf(mean, variance, measured); place(k) = position
             width(k) = half(mean, variance)
             score(k) = mixture_log_density(mean, variance, measured)
@@ -806,7 +1002,7 @@ contains
     end subroutine print_devices
 
     subroutine print_laws()
-        type(scaling_posterior_t) :: fit
+        type(fit_t), allocatable :: fits(:)
         real(dp), allocatable :: score(:, :), gain(:), weight(:, :), other(:, :), average(:), best(:), b(:, :)
         real(dp) :: evidence(64), error(64)
         character(32) :: names(64)
@@ -819,6 +1015,7 @@ contains
             rewind (io)
             do k = 0, laws
                 name = ''; free = -1; exponents = huge(exponents)
+                calculated = .false.; uncertain = .false.; discrepancy = 'none'
                 read (io, nml=law, iostat=st, iomsg=reason)
                 if (st /= 0) exit
             end do
@@ -832,21 +1029,49 @@ contains
                     [size(value) + 1, p], order=[2, 1])
                 value = [value, exponents(k)]
             end do
-            call set_up(fit, [(k, k=1, size(y))], levels)
-            if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior of the law '//trim(name))
-            evidence(laws) = fit%log_evidence; error(laws) = fit%log_evidence_error
-            if (method == 'sample') then
-                call bridge_evidence(fit, chains, int(seed, int64), evidence(laws), error(laws), good)
-                if (.not. good) call fail('no marginal likelihood of '//trim(name))
-            end if
             print '(/, a)', 'Law '//trim(name)
-            if (variables%valid) then
-                b = fit%coefficients(); call print_dimensionless(b(2:, :))
+            call power_law()
+            if (calculated) call calculated_law()
+            if (allocated(fits)) deallocate (fits)
+            allocate (fits(size(designs)))
+            do k = 1, size(designs)
+                associate (fit => fits(k)%fit)
+                    call set_up(fit, [(i, i=1, size(y))], levels, which=k)
+                    if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior of the law '//trim(name))
+                    if (method == 'sample') then
+                        call bridge_evidence(fit, chains, int(seed, int64), fit%log_evidence, fit%log_evidence_error, good)
+                        if (.not. good) call fail('no marginal likelihood of '//trim(name))
+                    end if
+                    if (size(designs) > 1) print '(a, 2f6.2, a, f10.3)', 'amplitude, length ', designs(k)%amplitude, &
+                        designs(k)%process%length(1), ', ln marginal likelihood ', fit%log_evidence
+                end associate
+            end do
+            evidence(laws) = maxval([(fits(k)%fit%log_evidence, k=1, size(fits))])
+            evidence(laws) = evidence(laws) + log(sum([(exp(fits(k)%fit%log_evidence - evidence(laws)), &
+                k=1, size(fits))])/size(fits))
+            error(laws) = maxval([(fits(k)%fit%log_evidence_error, k=1, size(fits))])
+            b = fits(1)%fit%coefficients()
+            if (variables%valid .and. designs(1)%power) call print_dimensionless(b(2:, :))
+            if (.not. designs(1)%power) then
+                do k = 1, extras - 1
+                    if (uncertain) call print_row('change '//changes(k), b(p + 1 + k, :), -1.0_dp)
+                end do
+                if (discrepancy == 'linear') then
+                    do k = 1, 6
+                        associate (names => [character(10) :: variable_name(:4), 'elongation', 'aspect'])
+                            call print_row('discrepancy, exponent of '//names(k), b(p + extras + k, :), -1.0_dp)
+                        end associate
+                    end do
+                end if
             end if
-            call print_predictions(fit, levels)
+            call print_row('ln of the level at the mean', b(1, :), -1.0_dp)
+            call print_row('scatter between, device', exp(fits(1)%fit%theta(fits(1)%fit%scale_index( &
+                merge(2, 1, class /= ''), 1), :)), 0.5_dp*prior_scale)
+            call print_predictions(fits, levels)
             call print_devices(score(:, laws), .true.)
         end do
         current = ''
+        call power_law()
         if (laws == 0) return
         allocate (weight(laws, 2), other(n - 1, laws))
         print '(/, a)', 'ln density of each device left out'

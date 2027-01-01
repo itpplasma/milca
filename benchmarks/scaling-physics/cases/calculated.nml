@@ -1,0 +1,14 @@
+! Calculated mean with a discrepancy, protocol.md, section 3. calculated.csv: transport_mean groups.csv calculated.csv
+&data file = 'calculated.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
+      inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
+&calculation column = 'TAUSIM', changes = 'S_LIMIT_I', 'S_STIFF_I', 'S_LIMIT_E', 'S_STIFF_E', 'S_RESIDUAL', 'S_COLLISION',
+      'S_EDGE', 'S_SHARE', 'S_ZEFF', 'S_WIDTH', 'S_PEAK', amplitudes = 0.1, 0.3, lengths = 1, 2, 4 /
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', leave_out = F /
+&point label = 'ITER, 15 MA', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5,
+      calculated =  2.95935E+00,  1.00768E-01, -2.80009E-02,  3.41875E-02, -2.00847E-02, -8.20018E-03, -3.15295E-04,  4.01170E-01,  4.94650E-03, -2.52624E-02, -9.59786E-03,  1.31954E-01 /
+&law name = 'free = 0', free = 0 /
+&law name = 'calculated', calculated = T /
+&law name = 'with its inputs', calculated = T, uncertain = T /
+&law name = 'linear discrepancy', calculated = T, uncertain = T, discrepancy = 'linear' /
+&law name = 'Gaussian process', calculated = T, uncertain = T, discrepancy = 'process' /
