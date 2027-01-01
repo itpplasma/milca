@@ -11,7 +11,7 @@ export const INPUTS = [
   {id: "mass", symbol: "M", name: "Ion mass", unit: "u", trend: "ion mass"},
 ];
 // Sources: ITER as in docs/scaling-laws.md. SPARC: 10.1017/S0022377820001257, tables 1 and 2. EXL-50:
-// 10.1088/1741-4326/ac71b6, elongation and hydrogen assumed. ASDEX Upgrade: mean of its rows
+// 10.1088/1741-4326/ac71b6, geometric mean of the ranges of three discharges, elongation and hydrogen assumed. ASDEX Upgrade: mean of its rows
 export const PRESETS = [
   {name: "ITER", values: [15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5]},
   {name: "SPARC", values: [8.7, 12.2, 31, 29, 1.85, 1.54, 1.75, 0.308, 2.5]},

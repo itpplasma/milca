@@ -83,7 +83,7 @@ and inside in these dimensionless numbers. ITER has fewer collisions than any of
 
 **Design one.** Start from ASDEX Upgrade in the browser.
 
-1. Raise only the current. At which value does the first warning come? *About 2 MA. The current is then higher than tokamaks with the same size and field have it, long before it is large by itself.*
+1. Raise only the current. At which value does the first warning come? *About 1.8 MA. The current is then higher than tokamaks with the same size and field have it, long before it is large by itself.*
 2. Is the plasma with this current possible? *Half the edge safety factor is left. Use the [limits of a discharge](https://itpplasma.github.io/milca/page/apps/tokamak-limits/index.html) for the answer. The law knows nothing of limits.*
 3. Find a plasma with \(\tau>1\) s and as few warnings as possible. What did you have to enlarge, and which warning is left?
 
