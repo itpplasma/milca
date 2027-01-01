@@ -68,28 +68,36 @@ module milca_boozer_mc
         !> thermal particle over T
         real(dp) :: tolerance = 1e-6_dp, t_max = 1, thermal_factor = 1.5_dp
         logical :: collisions = .true.
+        !> s at which a marker is lost
+        real(dp) :: edge = 1
     end type
 
     type :: boozer_mc_end_t
         integer :: kind = 0
         !> time [s], energy at the end and at birth [J], s, pitch and |B| at birth
         real(dp) :: t = 0, energy = 0, born = 0, s = 0, pitch = 0, b = 0
-        !> Boozer angles at the end
-        real(dp) :: theta = 0, zeta = 0
+        !> s and Boozer angles at the end
+        real(dp) :: s_end = 0, theta = 0, zeta = 0
     end type
 contains
 
     !> Table of a chart in Boozer angles, the field in units of unit [T], on
-    !> n(1) radii, n(2) and n(3) angles in one field period.
-    subroutine boozer_mc_field(f, chart, nfp, unit, n, status)
+    !> n(1) radii, n(2) and n(3) angles in one field period. Without radial the
+    !> component B_r is left out, as in codes with B = I grad theta + G grad zeta.
+    !> strength, |B| [T] at the same places, replaces that of the chart. A field whose
+    !> deviation is above limit has no Boozer angles and is refused.
+    subroutine boozer_mc_field(f, chart, nfp, unit, n, status, radial, strength, &
+            limit)
         type(boozer_mc_field_t), intent(out) :: f
         class(flux_equilibrium_t), intent(in) :: chart
         integer, intent(in) :: nfp, n(3)
         real(dp), intent(in) :: unit
         integer, intent(out) :: status
+        logical, intent(in), optional :: radial
+        real(dp), intent(in), optional :: strength(:, :, :), limit
         real(dp), allocatable :: b(:, :, :, :), y(:, :, :, :), g(:, :), i(:, :), profile(:, :), &
             r(:), psi(:), theta(:), zeta(:), df(:, :, :), value(:, :), x(:, :)
-        real(dp) :: field(3), change, deviation
+        real(dp) :: field(3), change, deviation, most
         type(flux_point_t) :: e
         type(fortnum_status_t) :: fs
         integer :: j, k, l, m
@@ -124,8 +132,17 @@ contains
         end do
         !$omp end parallel do
         f%deviation = deviation
+        if (present(radial)) then
+            if (.not. radial) b(2, :, :, :) = 0
+        end if
+        if (present(strength)) then
+            if (any(shape(strength) /= n)) return
+            b(1, :, :, :) = strength
+        end if
+        most = 0.02_dp
+        if (present(limit)) most = limit
         status = BOOZER_MC_CHART
-        if (.not. all(b(1, :, :, :) > 0) .or. f%deviation > 0.02_dp) return
+        if (.not. all(b(1, :, :, :) > 0) .or. f%deviation > most) return
         f%psi_s = psi(n(1))
         if (maxval(abs(psi - f%psi_s)) > 1e-6_dp*abs(f%psi_s)) return
         call regular_core(f%r, b(1, :, :, :))
@@ -232,7 +249,9 @@ contains
 
     !> Follow the markers until they are lost, slowed down or t_max is over.
     !> The plasma holds the ions, the density and the temperature belong to f.
-    subroutine boozer_mc_run(f, ions, particle, charge, energy, control, ends, status)
+    !> given holds s, theta, zeta and v_par/v of each birth, instead of births from
+    !> the rate of f. Without collisions it needs no plasma.
+    subroutine boozer_mc_run(f, ions, particle, charge, energy, control, ends, status, given)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -240,21 +259,31 @@ contains
         type(boozer_mc_control_t), intent(in) :: control
         type(boozer_mc_end_t), allocatable, intent(out) :: ends(:)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: given(:, :)
         integer :: next
         status = BOOZER_MC_BAD_INPUT
-        if (.not. f%plasma .or. .not. allocated(ions%mass)) return
+        if (control%collisions .or. .not. present(given)) then
+            if (.not. f%plasma .or. .not. allocated(ions%mass)) return
+        end if
         if (.not. (particle%mass > 0 .and. charge > 0 .and. energy > 0 .and. control%markers > 0 &
-            .and. control%tolerance > 0 .and. control%t_max > 0)) return
-        allocate (ends(control%markers))
+            .and. control%tolerance > 0 .and. control%t_max > 0 .and. control%edge > 0)) return
+        if (present(given)) then
+            if (size(given, 1) /= 4 .or. size(given, 2) < 1) return
+            if (.not. (all(given(1, :) >= 0 .and. given(1, :) < control%edge) .and. &
+                all(abs(given(4, :)) <= 1))) return
+            allocate (ends(size(given, 2)))
+        else
+            allocate (ends(control%markers))
+        end if
         next = 0
         !$omp parallel
-        call follow(f, ions, particle, charge, energy, control, next, ends)
+        call follow(f, ions, particle, charge, energy, control, next, ends, given)
         !$omp end parallel
         status = BOOZER_MC_OK
     end subroutine boozer_mc_run
 
     !> The markers of one thread. next is the last marker taken by any thread.
-    subroutine follow(f, ions, particle, charge, energy, control, next, ends)
+    subroutine follow(f, ions, particle, charge, energy, control, next, ends, given)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -262,16 +291,21 @@ contains
         type(boozer_mc_control_t), intent(in) :: control
         integer, intent(inout) :: next
         type(boozer_mc_end_t), intent(inout) :: ends(:)
+        real(dp), intent(in), optional :: given(:, :)
         type(rk54_state4_t) :: s(lanes)
         type(rk54_controls4_t) :: step(lanes)
         type(rng_t) :: g(lanes)
         ! at the last collision: time, speed; mu/(Z e); time between collisions
-        real(dp), dimension(lanes) :: since, last, w, pause
+        real(dp), dimension(lanes) :: since, last, w, pause, before
+        ! time and place at the start of the step
+        real(dp) :: from(4, lanes)
         real(dp) :: y(4, lanes), d(4, lanes), b(lanes), km, nu, background(BG_NF), &
             slope(3, BG_NF), v(3), speed, p(2), p_r(2), t
         integer, dimension(lanes) :: marker, wait
         integer :: active, k, request
+        real(dp) :: edge
         logical :: fresh
+        edge = sqrt(control%edge)
         km = particle%mass/(charge*qe)
         background = 0; slope = 0
         active = 0
@@ -294,7 +328,8 @@ contains
     contains
         ! End, collision or next step of lane k after a step.
         subroutine accepted()
-            if (hypot(y(1, k), y(2, k)) >= 1) then
+            if (hypot(y(1, k), y(2, k)) >= edge) then
+                call cross_edge()
                 ! collisionless since the last collision, so at its speed
                 call finish(END_LOST)
                 return
@@ -333,9 +368,22 @@ contains
                     return
                 end if
             end if
+            before(k) = t
+            from(:, k) = s(k)%y
             call rk54_request4(s(k), step(k), t, y(:, k), request)
             k = k + 1
         end subroutine accepted
+
+        ! Time and place where the step crosses the edge, on its chord.
+        subroutine cross_edge()
+            real(dp) :: d(2), a, half, c, share
+            d = y(:2, k) - from(:2, k)
+            a = dot_product(d, d); half = dot_product(d, from(:2, k))
+            c = edge**2 - dot_product(from(:2, k), from(:2, k))
+            share = c/(half + sqrt(half**2 + a*c))
+            t = before(k) + share*(t - before(k))
+            y(:, k) = from(:, k) + share*(y(:, k) - from(:, k))
+        end subroutine cross_edge
 
         ! Error and longest step of a lane at its speed.
         subroutine scales(lane)
@@ -351,6 +399,7 @@ contains
             integer, intent(in) :: kind
             associate (e => ends(marker(k)))
                 e%kind = kind; e%t = t; e%energy = particle%mass*last(k)**2/2
+                e%s_end = y(1, k)**2 + y(2, k)**2
                 e%theta = atan2(y(2, k), y(1, k)); e%zeta = y(3, k)
             end associate
             call fill(k, fresh)
@@ -368,28 +417,36 @@ contains
             next = next + 1
             m = next
             !$omp end atomic
-            fresh = m <= control%markers
+            fresh = m <= size(ends)
             if (.not. fresh) then
                 if (lane > active) return
                 s(lane) = s(active); step(lane) = step(active); g(lane) = g(active)
                 y(:, lane) = y(:, active); d(:, lane) = d(:, active); w(lane) = w(active)
                 marker(lane) = marker(active); since(lane) = since(active)
                 last(lane) = last(active); pause(lane) = pause(active); wait(lane) = wait(active)
+                before(lane) = before(active); from(:, lane) = from(:, active)
                 active = active - 1
                 return
             end if
             active = max(active, lane)
             marker(lane) = m
             call marker_rng(control%seed, m, g(lane))
-            call birth(f, g(lane), start(1), start(2), start(3), b(lane))
-            call rng_uniform(g(lane), pitch)
-            pitch = 2*pitch - 1
+            if (present(given)) then
+                start(:3) = [sqrt(given(1, m))*cos(given(2, m)), sqrt(given(1, m))*sin(given(2, m)), &
+                    given(3, m)]
+                b(lane) = strength(f, sqrt(given(1, m)), given(2, m), given(3, m))
+                pitch = given(4, m)
+            else
+                call birth(f, g(lane), start(1), start(2), start(3), b(lane))
+                call rng_uniform(g(lane), pitch)
+                pitch = 2*pitch - 1
+            end if
             last(lane) = sqrt(2*energy/particle%mass)
             start(4) = km*last(lane)*pitch/b(lane)
             w(lane) = km*last(lane)**2*(1 - pitch**2)/(2*b(lane))
             call scales(lane)
             call rk54_initialize4(s(lane), 0.0_dp, start, step(lane)%hmax/4)
-            y(:, lane) = start
+            y(:, lane) = start; before(lane) = 0; from(:, lane) = start
             since(lane) = 0; wait(lane) = 1; pause(lane) = 0
             ends(m) = boozer_mc_end_t(born=energy, s=start(1)**2 + start(2)**2, pitch=pitch, &
                 b=b(lane))
