@@ -32,18 +32,24 @@ contains
     elemental subroutine coulomb_fast(n, t, energy, mass, charge, target, value, dn, dt, de, &
             change)
         !! An ion of the mass [u], charge and energy [eV] faster than the ions of mass target and
-        !! slower than the electrons of density n and temperature t: ln(4 pi eps0 m v^2 l/(Z Z' e^2))
-        !! with the reduced mass m and the Debye length l of the electrons. charge = Z Z'.
+        !! slower than the electrons of density n and temperature t: ln(l/b) with the Debye length l
+        !! of the electrons and the larger b of Z Z' e^2/(4 pi eps0 m v^2) and hbar/(2 m v), m the
+        !! reduced mass. charge = Z Z'.
         real(dp), intent(in) :: n, t, energy, mass, charge, target
         real(dp), intent(out) :: value
         real(dp), intent(in), optional :: dn, dt, de
         real(dp), intent(out), optional :: change
         real(dp), parameter :: eps0 = 8.8541878128e-12_dp, elementary = 1.602176634e-19_dp
-        real(dp), parameter :: pi = acos(-1.0_dp)
-        value = log(8*pi*(eps0/elementary)**1.5_dp*energy/charge*target/(mass + target) &
-            *sqrt(t/n))
-        if (present(change)) &
-            change = merge(de/energy + dt/(2*t) - dn/(2*n), 0.0_dp, value > 1)
+        real(dp), parameter :: pi = acos(-1.0_dp), hbar = 1.054571817e-34_dp, &
+            dalton = 1.66053906660e-27_dp
+        real(dp) :: speed, reduced, classical, wave
+        speed = sqrt(2*energy*elementary/(mass*dalton))
+        reduced = mass*target/(mass + target)*dalton
+        classical = charge*elementary**2/(4*pi*eps0*reduced*speed**2)
+        wave = hbar/(2*reduced*speed)
+        value = log(sqrt(eps0*t/(n*elementary))/max(classical, wave))
+        if (present(change)) change = merge(de/energy*merge(1.0_dp, 0.5_dp, classical > wave) &
+            + dt/(2*t) - dn/(2*n), 0.0_dp, value > 1)
         value = max(1.0_dp, value)
     end subroutine coulomb_fast
 end module milca_coulomb_logarithm

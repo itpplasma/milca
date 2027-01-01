@@ -134,11 +134,11 @@ program gen_profile_transport
     ! critical one: z^2 share = int_0^(z^2) dy/(1 + y^(3/2)) = int_0^z 2 t dt/(1 + t^3)
     z = sym('z')
     call require(diff(primitive(z), z) - 2*z/(1 + z**3), 'heating of the ions')
-    energy = 3520000/(sym('crit')*te)
+    energy = 3520000/(sym('stop')*(sym('lni')/lne)**rat(2_int64, 3_int64)*te)
     z = sqrt(energy)
     frac = (primitive(z) - primitive(0*z))/energy
     call w%emit('power_densities', [character(6) :: 'te', 'ti', 'n', 'exch', 'brems', 'cool', &
-        'fusion', 'crit', 'ohm', 'lne'], [character(6) :: 'pei', 'pbrems', 'pline', 'palpe', &
+        'fusion', 'stop', 'ohm', 'lne', 'lni'], [character(6) :: 'pei', 'pbrems', 'pline', 'palpe', &
         'palpi', 'pohm'], [sym('exch')*n*pair*(te - ti), sym('brems')*n**2, &
         sym('cool')*n**2, &
         sym('fusion')*n**2*sv*(1 - frac), sym('fusion')*n**2*sv*frac, &

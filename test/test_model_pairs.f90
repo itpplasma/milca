@@ -13,7 +13,6 @@ program test_model_pairs
     use milca_dk_surface, only: surface_coefficients, surface_transport, surface_fluxes, SURFACE_OK
     use fortnum_quadrature, only: gauss_legendre
     use milca_fusion_reactivity_leaves, only: bosch_hale_reactivity
-    use milca_neutral_beam, only: beam_plasma_t, beam_slowing_t, beam_slow
     use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals
     use milca_plasma_closures, only: bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
@@ -159,33 +158,64 @@ contains
     end subroutine fusion
 
     subroutine alpha()
-        !! Share of the alpha power to the ions: the profile solver takes the critical energy
-        !! 40 T_e, the slowing-down model finds it from the Coulomb logarithms.
+        !! Share of the alpha power to the ions in the profile solver against the friction on
+        !! Maxwellian electrons and on ions at rest, int F_i/(F_i + F_e) dE from 0 to the birth energy
+        use milca_profile_transport, only: node_power
+        type(profile_geometry_t) :: g
         type(profile_model_t) :: model
-        type(beam_plasma_t) :: plasma
-        type(beam_slowing_t) :: slow
-        real(dp), parameter :: energy = 3520
-        real(dp) :: t, critical, share, y, dy, error
-        integer :: i, k
+        type(profile_input_t) :: input
+        real(dp), parameter :: birth = 3.52e6_dp, helium = 4.0015_dp, eps0 = 8.8541878128e-12_dp, &
+            hbar = 1.054571817e-34_dp, n = 1.0e20_dp, zero(inputs) = 0
+        real(dp), parameter :: charges(3) = [1, 1, 6], masses(3) = [2.0141_dp, 3.0160_dp, 12.0_dp]
         integer, parameter :: m = 4000
-        plasma%ion = 2.5_dp; plasma%zeff = 1
+        real(dp) :: t, zeff, density(3), power(2), up(2), down(2), dpower(2), unused(2), all, other, &
+            dark, ddark, share, speed, y, lne, lni, friction(3), electrons, error, slope, step
+        integer :: i, j, k, l
+        allocate (input%heat_e(0:0), input%heat_i(0:0), input%loss(0:0), source=0.0_dp)
+        model%fuel = 1; model%exchange = 0; model%bremsstrahlung = 0
         error = 0
-        do i = 1, 3
-            t = 5*2**(i - 1)
-            call beam_slow(plasma, energy, 4.0015_dp, 1.0_dp, t, slow)
-            critical = energy/slow%x**2/t
-            ! Integral of dE/(1 + (E/E_c)^1.5) from 0 to E, over E
-            share = 0; dy = 1.0_dp/m
-            do k = 1, m
-                y = (k - 0.5_dp)*dy
-                share = share + dy/(1 + (y*energy/(model%critical_energy*t))**1.5_dp)
+        do l = 1, 2
+            zeff = l
+            model%zeff = zeff
+            density(3) = (zeff - 1)/30
+            density(:2) = (1 - 6*density(3))/2
+            do i = 1, 3
+                t = 5.0e3_dp*2**(i - 1)
+                call node_power(g, model, input, 0, [t, t, n], [0.0_dp, 0.0_dp, 0.0_dp], zero, power, &
+                    dpower, all, other, dark, ddark)
+                share = 0
+                do k = 1, m
+                    speed = sqrt(2*(k - 0.5_dp)/m*birth*qe/(helium*amu))
+                    y = speed/sqrt(2*t*qe/me)
+                    ! Coulomb logarithms of the NRL formulary
+                    lne = 24 - log(sqrt(n*1.0e-6_dp)/t)
+                    do j = 1, 3
+                        associate (mu => helium*masses(j)/(helium + masses(j))*amu)
+                            lni = log(sqrt(eps0*t/(n*qe))/max(2*charges(j)*qe**2/(4*pi*eps0*mu &
+                                *speed**2), hbar/(2*mu*speed)))
+                        end associate
+                        friction(j) = density(j)*charges(j)**2*lni/(masses(j)*amu)
+                    end do
+                    electrons = lne/me*(erf(y) - 2*y/sqrt(pi)*exp(-y**2))
+                    share = share + sum(friction)/(sum(friction) + electrons)/m
+                end do
+                print '(a, f4.1, a, f6.1, a, 2f8.4)', 'Z_eff ', zeff, ', T_e [keV] ', t/1000, &
+                    ', share to the ions ', power(2)/all, share
+                error = max(error, abs(power(2)/all/share - 1))
+                ! Derivative in T_e
+                step = 1.0e-4_dp*t
+                call node_power(g, model, input, 0, [t + step, t, n], [0.0_dp, 0.0_dp, 0.0_dp], zero, &
+                    up, unused, all, other, dark, ddark)
+                call node_power(g, model, input, 0, [t - step, t, n], [0.0_dp, 0.0_dp, 0.0_dp], zero, &
+                    down, unused, all, other, dark, ddark)
+                call node_power(g, model, input, 0, [t, t, n], [1.0_dp, 0.0_dp, 0.0_dp], zero, power, &
+                    dpower, all, other, dark, ddark)
+                slope = (up(2) - down(2))/(2*step)
+                if (abs(dpower(2)/slope - 1) > 1.0e-6_dp) error stop 'derivative of the ion heating'
             end do
-            print '(a, f6.1, a, f7.2, a, 2f8.4)', 'T_e [keV] ', t, ', E_c/T_e ', critical, &
-                ', share to the ions ', share, slow%share
-            error = max(error, abs(share/slow%share - 1))
         end do
         print '(a, es10.2)', 'largest deviation of the share ', error
-        if (error > 0.10_dp) error stop 'alpha heating of ions'
+        if (error > 0.03_dp) error stop 'alpha heating of ions'
     end subroutine alpha
 
     subroutine radiation()

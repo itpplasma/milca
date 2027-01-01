@@ -7,7 +7,7 @@ module milca_profile_transport
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_bootstrap_leaves, only: bootstrap_conductivity
-    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast, coulomb_ion
     use milca_edge_cooling_rate, only: cooling_t, cooling_rate, COOLING_CORONAL
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
@@ -20,7 +20,7 @@ module milca_profile_transport
     private
     public :: profile_model_t, profile_input_t, profile_state_t, profile_solve, profile_adjoint
     public :: profile_observables, profile_fluxes, composition, profile_turbulence_t
-    public :: profile_impurity_t
+    public :: profile_impurity_t, node_power
 
     integer, parameter, public :: inputs = 17, observables = 7, terms = 6
     character(24), parameter, public :: input_name(inputs) = [character(24) :: &
@@ -45,7 +45,7 @@ module milca_profile_transport
         real(dp) :: mass = 2.5_dp, charge = 1 !! main ion, mass in atomic units
         real(dp) :: zeff = 1, impurity_charge = 6 !! one impurity with mass number 2 Z
         real(dp) :: fuel = 0 !! deuterium and tritium in equal parts over the main ions
-        real(dp) :: alpha_confined = 1, critical_energy = 40 !! over T_e
+        real(dp) :: alpha_confined = 1
         real(dp) :: cooling = 0 !! impurity fraction times cooling factor [W m^3]
         ! Turbulence, chi = q^nu T^(3/2) sqrt(m)/(e B)^2/R [stiffness (R/L_T - limit)_+ + residual]
         real(dp) :: q_exponent = 1.5_dp
@@ -139,13 +139,15 @@ contains
         real(dp), intent(out), optional :: zeff
         type(profile_input_t), intent(in), optional :: input
         integer, intent(in), optional :: nodes(:)
-        real(dp) :: impurity, trace, charge
+        real(dp) :: impurity, trace, charge, light
+        ! Mean of 1/mass over the main ions, deuterium and tritium of 2.0141 and 3.0160 u in the fuel
+        light = (1 - model%fuel)/model%mass + model%fuel*(1/2.0141_dp + 1/3.0160_dp)/2
         associate (z => model%charge, zi => model%impurity_charge)
             impurity = 0
             if (model%zeff > z) impurity = (model%zeff - z)/(zi*(zi - z))
             main = (1 - zi*impurity)/z
             ions = main + impurity
-            pair = main*z**2/model%mass + impurity*zi/2
+            pair = main*z**2*light + impurity*zi/2
             if (present(zeff)) zeff = max(model%zeff, z)
             if (.not. present(input)) return
             if (.not. allocated(input%impurity)) return
@@ -154,7 +156,7 @@ contains
                 charge = sum(heavy%charge(nodes))/size(nodes)
                 main = main - charge*trace/z
                 ions = ions + trace - charge*trace/z
-                pair = pair + trace*charge**2/heavy%mass - charge*trace*z/model%mass
+                pair = pair + trace*charge**2/heavy%mass - charge*trace*z*light
                 if (present(zeff)) zeff = zeff + charge*trace*(charge - z)
             end associate
         end associate
@@ -325,7 +327,8 @@ contains
         integer, intent(in) :: k
         real(dp), intent(in) :: s(3), ds(3), dk(inputs)
         real(dp), intent(out) :: power(2), dpower(2), alpha, dalpha, dark, ddark
-        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, ratio, lne, dlne, unused
+        real(dp), parameter :: helium = 4.0015_dp, birth = 3.52e6_dp !! [u], [eV]
+        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, ratio, lne, lni, dlne, dlni, unused
         real(dp) :: zeff, rate, slope
         call composition(model, main, ions, pair, zeff, input, [k])
         c = 0; dc = 0
@@ -334,7 +337,8 @@ contains
         c(2) = model%bremsstrahlung*c(2); dc(2) = model%bremsstrahlung*dc(2)*ds(1)
         c(3) = model%cooling
         c(4) = 0.25_dp*(model%fuel*main)**2*3.52e6_dp*qe*model%alpha_confined
-        c(5) = model%critical_energy
+        ! Critical energy over T_e with equal Coulomb logarithms of electrons and ions
+        c(5) = helium*amu/me*(0.75_dp*sqrt(pi)*me/amu*pair)**(2.0_dp/3)
         if (model%ohmic) then
             ! Resistivity of Spitzer, with the trapped particles of Redl et al. without collisions
             associate (z => zeff, x => g%trapped(k))
@@ -356,11 +360,13 @@ contains
         dc(4) = c(4)*dk(FUSION)
         dc(6) = 2*c(6)*dk(FIELD)
         call coulomb_electron(s(3), s(1), lne, ds(3), ds(1), dlne)
-        call power_densities(s(1), s(2), s(3), c(1), c(2), c(3), c(4), c(5), c(6), lne, p(1), &
-            p(2), p(3), p(4), p(5), p(6))
-        call power_densities_jvp(s(1), s(2), s(3), c(1), c(2), c(3), c(4), c(5), c(6), lne, &
-            ds(1), ds(2), ds(3), dc(1), dc(2), dc(3), dc(4), dc(5), dc(6), dlne, dp_(1), &
-            dp_(2), dp_(3), dp_(4), dp_(5), dp_(6))
+        call coulomb_fast(s(3), s(1), birth, helium, 2*model%charge, model%mass, lni, ds(3), &
+            ds(1), 0.0_dp, dlni)
+        call power_densities(s(1), s(2), s(3), c(1), c(2), c(3), c(4), c(5), c(6), lne, lni, &
+            p(1), p(2), p(3), p(4), p(5), p(6))
+        call power_densities_jvp(s(1), s(2), s(3), c(1), c(2), c(3), c(4), c(5), c(6), lne, lni, &
+            ds(1), ds(2), ds(3), dc(1), dc(2), dc(3), dc(4), dc(5), dc(6), dlne, dlni, &
+            dp_(1), dp_(2), dp_(3), dp_(4), dp_(5), dp_(6))
         dark = input%loss(k) + p(2) + p(3)
         ddark = input%loss(k)*dk(RADIATION) + dp_(2) + dp_(3)
         power = [input%heat_e(k) - p(1) + p(4) + p(6) - dark, input%heat_i(k) + p(1) + p(5)]
