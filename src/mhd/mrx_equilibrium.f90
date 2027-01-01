@@ -18,7 +18,8 @@ module milca_mrx_equilibrium
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, sf_map_fold_check, SF_OK, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
-        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, mrx_point_b_jacobian, mrx_helicity_curvature, &
+        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, mrx_point_b_jacobian, &
+        mrx_helicity_curvature, &
         mrx_set_normal, mrx_asym_map, MRX_OK
     implicit none
     private

@@ -6,14 +6,15 @@ title: Developer guide
 
 | Preset | Directory | Purpose |
 |---|---|---|
-| `cpu` | `build/` | release build with tests |
-| `debug` | `build-debug/` | run-time checks |
-| `dev-fast` | `build-dev-fast/` | fast development build with [ffc](https://github.com/lazy-fortran/ffc), without applications and plotting, per-class test presets |
+| `cpu` | `build/` | release build with tests, compiled by [ffc](https://github.com/lazy-fortran/ffc) |
+| `gfortran` | `build-gfortran/` | the same with gfortran, which checks the results of ffc |
+| `debug` | `build-debug/` | run-time checks of gfortran |
+| `dev-fast` | `build-dev-fast/` | fast development build without applications and plotting, per-class test presets |
 | `formal` | `build-formal/` | also checks the Lean proofs in `proof/` |
 
 `~/.local/lib/ffc` is a link to `build/ffc/bin` of a checkout of ffc, built with
-`fo build --release && fo run --release make_command`. The other presets use
-gfortran, which checks the results of ffc.
+`fo build --release && fo run --release make_command`. `fo build --compiler gfortran`
+takes another compiler for `build/`.
 
 Options: `MILCA_ENABLE_OPENMP` (on), `MILCA_ENABLE_CUDA_GS_SOLVE`,
 `MILCA_CHECK_LEAN`, `MILCA_FORTSYM_BUILD` (regenerate kernels), see
