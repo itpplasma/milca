@@ -10,7 +10,7 @@ module milca_heat_3d
     use milca_edge_background_leaves, only: spitzer_kappa0
     use milca_species, only: qe => elementary_charge_si, m_e => electron_mass_si, coulomb_si
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, sheath_heat, &
-        ion_electron_exchange
+        ion_electron_exchange, slow_collisions
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     implicit none
@@ -52,6 +52,14 @@ module milca_heat_3d
         !> the conductivity, of the exchange of heat and of the thermal force, each per node. heavy is
         !> the mass of all ions per ion of the fuel over that of this ion.
         real(dp), allocatable :: rich(:, :), mixed(:, :), heavy(:)
+        !> Few collisions of the ions on closed surfaces weaken their conduction along the field
+        !> (1) and their stress (2). surface has the inverse aspect ratio and the length of the
+        !> field line per poloidal turn over 2 pi [m] per node, 0 on open lines.
+        logical :: slow(2) = .false.
+        real(dp), allocatable :: surface(:, :)
+        !> Their factors per node, renewed as log_ratio is: conduction, stress and its part that
+        !> the heat flux drives.
+        real(dp), allocatable :: weak(:, :)
         !> Decay length of the temperature at the side of the wall [m], 0: no loss.
         real(dp) :: decay = 0
         real(dp), allocatable :: ln_n(:)
@@ -64,6 +72,8 @@ module milca_heat_3d
         procedure :: over => free_length
         procedure :: clog => log_ratio_at
         procedure :: renew_log
+        procedure :: renew_weak
+        procedure :: weaker => weak_at
         procedure :: richer => rich_at
         procedure :: mixing => mixed_at
         procedure :: ion_mass => mass_at
@@ -141,6 +151,32 @@ contains
                 self%cold_log)
         end do
     end subroutine renew_log
+
+    !> weak, where surfaces are given, for the plasma ln Ti and ln n of the fuel with the
+    !> logarithm of log_ratio.
+    pure subroutine renew_weak(self, li, ln)
+        class(heat_model_t), intent(inout) :: self
+        real(dp), intent(in) :: li(:), ln(:)
+        real(dp) :: f(3), dn(3), dt(3)
+        integer :: a
+        if (.not. allocated(self%surface)) return
+        if (.not. allocated(self%weak)) allocate (self%weak(3, size(li)))
+        do a = 1, size(li)
+            f = 1
+            if (self%surface(1, a) > 0) call slow_collisions(ln(a), li(a), self%surface(1, a), &
+                self%surface(2, a), self%tau0*sqrt(2*self%mass(2)/self%mass(1))*self%clog(a)* &
+                self%mixing(2, a), self%mass(2), qe, f(1), dn(1), dt(1), &
+                f(2), dn(2), dt(2), f(3), dn(3), dt(3))
+            self%weak(:, a) = merge(f, 1.0_dp, [self%slow(1), self%slow(2), self%slow(2)])
+        end do
+    end subroutine renew_weak
+
+    pure real(dp) function weak_at(self, k, a)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: k, a
+        weak_at = 1
+        if (allocated(self%weak)) weak_at = self%weak(k, a)
+    end function weak_at
 
     !> The ratio at the node a, 1 with the same logarithm everywhere.
     pure real(dp) function log_ratio_at(self, a) result(ratio)

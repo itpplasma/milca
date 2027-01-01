@@ -65,16 +65,35 @@ stress is half of \(p_i\) in front of the X-point of TCV and 0.01 of it in the c
 
 The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n_e\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
 
-Three options bring these closures to the form of published runs of edge codes. Each is off by default.
+Four options bring these closures to the form of published runs of edge codes. Each is off by default.
 
 | Option | Instead | Form | Use |
 |---|---|---|---|
 | `limit_form = 'harmonic'` | `'smooth'`, \(1/\sqrt{1+x^2}\) | \(1/(1+\lvert x\rvert)\) for both heat fluxes and the stress at \(x\) times the limit | [Schneider et al. 2006](https://doi.org/10.1002/ctpp.200610001), Sec. 2.1.4, and [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eq. (43). Near the limit it lets 30 % less heat pass. Both forms join the collisional and the free flux by hand and neither is derived, so the choice is a convention and a comparison takes that of the reference |
 | `thermal_force_limited` | 0.71 | 0.71 falls as the conduction of the electrons does, with the same \(x\) | SOLPS-ITER |
+| `low_collisionality` | factor 1 | (5a) | SOLPS-ITER on closed surfaces, see below |
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
 
-Missing inside the separatrix are the factors of Rozhansky et al. 2009, Eqs. (36) and (39), that reduce the parallel heat conduction and stress of the ions at low collisionality. In the published state of
-TCV-X21 they are 0.58 to 0.73 and 0.11 to 0.19, at \(T_i\) within 1.5 to 3 % of its mean on each surface.
+`low_collisionality = T, T` weakens the conduction (first) and the stress (second) of the ions along the field on the closed surfaces of an axisymmetric field, by
+[Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eqs. (36) to (41). Both are off by default. With the collisionality
+\(\nu_*=L/(\epsilon^{3/2}v_i\tau_i)\), \(v_i=\sqrt{2T_i/m_i}\), the length \(2\pi L\) of the field line per poloidal turn, \(\epsilon\) from the poloidal length of the surface over that around the torus and \(x=\sqrt2\,\nu_*\),
+
+$$\frac{\tilde\kappa_i}{\kappa_i}=\frac{1.6\,\epsilon^{3/2}}{K_2},\qquad
+K_2=\frac{0.66+1.88\sqrt\epsilon-1.54\,\epsilon}{1+1.03\sqrt x+0.31\,x}+\frac{1.17\,\epsilon^3x}{1+0.74\,\epsilon^{3/2}x},\qquad
+\frac{\tilde\eta_0}{\eta_0}=\frac1{(1+\epsilon^{-3/2}/\nu_*)(1+1/\nu_*)}, \tag{5a}$$
+
+and the heat flux drives the stress with \(c=1.61\cdot\frac8{15}(k^T-1)\), where \(k^T=(-0.17+1.05\sqrt x+2.7x^2\epsilon^3)/(1+0.7\sqrt x+x^2\epsilon^3)\).
+
+- **Origin.** The drift of the ions across a surface is balanced by conduction along it, so that the heat they carry outwards goes as \(1/\kappa_i\). \(\tilde\kappa_i\) is the conduction with which this flux is that of Chang and Hinton at
+  every collisionality. It therefore acts on the radial transport of \(T_i\), not only on its variation on the surface. \(\tilde\eta_0\) and \(k^T\) put the poloidal flow at its neoclassical value, at which the stress averaged over the surface vanishes, and with it \(E_r\).
+- **Validity.** Closed surfaces, circular and of small \(\epsilon\), one ion species, \(T_i\) nearly constant on the surface. At high \(\nu_*\) the factors are 1.01, 1 and \(\frac8{15}1.7=0.907\). The first and the last are not exactly 1 because Chang and Hinton and \(k^T\) fit
+  other coefficients than those of Braginskii. Open lines keep factor 1.
+- **Which is better.** With rare collisions, \(\nu_*\lesssim10\), the form with the factors: without them \(\tau_i\) in \(\kappa_i\) and \(\eta_0\) grows without bound, the radial heat of the ions falls below the neoclassical one and the stress is up to ten times too large. Better than both is `neoclassical`, which takes flow and heat
+  from the drift-kinetic equation on the real surface and needs neither small \(\epsilon\) nor fits. The two options are the same transport and exclude each other.
+- **Derivatives.** Newton takes the factors of its last step, as with the Coulomb logarithm, and the sensitivities include their change with \(n\) and \(T_i\).
+
+In the published state of TCV-X21, \(\nu_*\) is 1.4 to 2.3 inside the separatrix. The factor on \(\kappa_i\) there is that of (5a) within 1 %. That on the stress is 0.77 to 0.81 of (5a), which (5a) gives with a \(\nu_*\) smaller by 0.82, the same on all surfaces. The cause is open.
+The published state also weakens \(\kappa_e\), its thermal force and the conductivity there, by 0.85 to 0.98. \(1-\exp(-2L/\lambda_e)\) with \(\lambda_e=\tau_e\sqrt{T_e/m_e}\) repeats this within 1 %, but no publication of the formula was found, and MILCA has no such option.
 
 `exchange_rho` > 0 leaves \(P_{ei}\) out inside this radius. Each species then carries its `power_w` across it, as across the inner boundary of an edge code, which makes the powers
 comparable. In TCV-X21 with 62.5 kW to each species, \(P_{ei}\) takes 27 kW from the ions inside \(\rho=0.9\), where the grid of SOLPS-ITER begins with 62.5 kW in the ions.
@@ -800,4 +819,4 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - ADAS, hydrogen `scd12_h`, `acd12_h`, `plt12_h`, `prb12_h`, `ccd96_h`, from the same source.
 - O. Sauter, C. Angioni, Y. R. Lin-Liu, Phys. Plasmas 6, 2834 (1999), [10.1063/1.873240](https://doi.org/10.1063/1.873240), Eq. (18a).
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.
-- V. Rozhansky et al., Nucl. Fusion 49, 025007 (2009), [10.1088/0029-5515/49/2/025007](https://doi.org/10.1088/0029-5515/49/2/025007), Eqs. (9), (11), (12) for the stress and the exchange by magnetic drifts.
+- V. Rozhansky et al., Nucl. Fusion 49, 025007 (2009), [10.1088/0029-5515/49/2/025007](https://doi.org/10.1088/0029-5515/49/2/025007), Eqs. (9), (11), (12) for the stress and the exchange by magnetic drifts, (36) to (41) for few collisions.

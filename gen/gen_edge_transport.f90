@@ -13,6 +13,7 @@ program gen_edge_transport
     !   tube from the state a to b, pressure force on a and work of the pressure on its
     !   electrons and ions, the latter with the heat of the friction between the ends.
     ! - leg_viscosity: stress of the ions along the field and its heat.
+    ! - slow_collisions: factors of ions with few collisions on a closed surface.
     ! - cross_flow: the same across the field with a diffusing density.
     ! - target_flow: particles and kinetic energy into the wall, work of the pressure on
     !   the way, heat that the flow carries at the node and through the sheath, current and
@@ -132,6 +133,22 @@ program gen_edge_transport
     call emit_all('leg_viscosity', [character(3) :: 'la', 'lb', 'ia', 'ib', 'ua', 'ub'], &
         [character(4) :: 'area', 's', 'ga', 'gb', 'eta0', 'alf', 'lc', 'mi', 'qe', 'wp', 'hs'], &
         [character(3) :: 'a', 'b', 'h'], [ga*q, gb*q, q*(gb*ub - ga*ua)])
+
+    ! Ions on a closed surface of the inverse aspect ratio eps whose field line has the length
+    ! 2 pi len per poloidal turn [Rozhansky et al. 2009, Eqs. (36) to (41)]. nu is the
+    ! collisionality with the collision time t0 Ti^(3/2)/n. k multiplies the conduction along the
+    ! field, v the stress and h the part of the stress that the heat flux drives.
+    n = exp(sym('li')); ti = exp(sym('ii')); d = sym('eps')
+    u = sym('len')*n/(sym('t0')*ti*sqrt(ti)*d*sqrt(d)*sqrt(2*qe*ti/mi))
+    x = u*sqrt(rat(2_8, 1_8))
+    c = (rat(66_8, 100_8) + rat(188_8, 100_8)*sqrt(d) - rat(154_8, 100_8)*d)/ &
+        (1 + rat(103_8, 100_8)*sqrt(x) + rat(31_8, 100_8)*x) + &
+        rat(117_8, 100_8)*d**3*x/(1 + rat(74_8, 100_8)*d*sqrt(d)*x)
+    lam = (rat(-17_8, 100_8) + rat(105_8, 100_8)*sqrt(x) + rat(27_8, 10_8)*x**2*d**3)/ &
+        (1 + rat(7_8, 10_8)*sqrt(x) + x**2*d**3)
+    call emit_all('slow_collisions', [character(3) :: 'li', 'ii'], [character(3) :: 'eps', 'len', &
+        't0', 'mi', 'qe'], [character(3) :: 'k', 'v', 'h'], &
+        [rat(8_8, 5_8)*d*sqrt(d)/c, 1/((1 + 1/(d*sqrt(d)*u))*(1 + 1/u)), rat(8_8, 15_8)*(lam - 1)])
 
     ! Flux from the node i to its neighbour a, with the neighbour b in the other direction,
     ! and the heat h of the viscosity.

@@ -33,7 +33,7 @@ reflect() {
 }
 reflect particle 0.5 > $dir/share.dat; reflect energy 0.3 > $dir/energy.dat
 options="limit_form = 'harmonic', thermal_force_limited = T, coulomb_log_cold = T"
-options="$options, ion_impact = 'maxwellian', side_release = 'reflected'"
+options="$options, low_collisionality = T, T, ion_impact = 'maxwellian', side_release = 'reflected'"
 options="$options, reflection_files = '$dir/share.dat', '$dir/energy.dat'"
 sed -i "s#atom_rounds#$options, atom_rounds#" $dir/particles.nml
 for name in fluid particles; do "$1" --config $dir/$name.nml > $dir/$name.log; done
