@@ -210,6 +210,8 @@
 ! scaling
 &evidence rung = 'confinement_law', step = 'codes', against = 'public least-squares fit with the same constraint', quantity = 'error on tokamaks left out', deviation = 0.01,
     link = 'docs/scaling-laws.md#tokamaks-in-h-mode', shared = 'database' /
+&evidence rung = 'confinement_law', step = 'codes', against = 'SciPy 1.18 and statsmodels 0.15', quantity = 'distance of ITER from 16 tokamaks in nine inputs', deviation = 1e-3, error = 1e-3, 1e-3,
+    cause = 'printed digits', link = 'benchmarks/scaling-diagnosis/README.md#other-programs' /
 &evidence rung = 'confinement_law', step = 'measurements', against = '16 tokamaks, two of them with both walls, each left out', quantity = 'rms error of the confinement time over the predicted error',
     deviation = 0.10, error = 0.17, 0.0, cause = 'sampling error of an rms over 18 sets. One of them, TCV with 11 rows, lies 3.2 predicted errors below', link = 'docs/scaling-laws.md#tokamaks-in-h-mode' /
 &evidence rung = 'confinement_law', step = 'measurements', against = '5 stellarators outside of the fit of ISS95', quantity = 'confinement time, rms', deviation = 0.57,

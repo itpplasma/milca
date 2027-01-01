@@ -39,3 +39,6 @@ __pycache__/
 figure_data_out/
 /tools/figure_data/build/
 *.egg-info/
+
+# Browser apps that the documentation build places next to their page
+/doc/apps/*/

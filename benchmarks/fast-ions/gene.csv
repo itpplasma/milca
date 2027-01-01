@@ -1,0 +1,130 @@
+figure,curve,x,y
+1a,helium,3.96,0.3586
+1a,helium,6.51,0.2800
+1a,helium,9.00,0.2351
+1a,helium,11.48,0.2202
+1a,helium,13.97,0.2202
+1a,helium,16.52,0.2240
+1a,helium,19.01,0.2298
+1a,helium,21.49,0.2361
+1a,helium,23.97,0.2419
+1a,helium,26.46,0.2481
+1a,helium,29.01,0.2520
+1a,helium,31.50,0.2568
+1a,helium,33.98,0.2612
+1a,helium,36.47,0.2640
+1a,helium,39.02,0.2669
+1a,dilution,,0.3166
+1a,reference,,0.3465
+1b,deuterium,3.98,0.3361
+1b,deuterium,6.52,0.3280
+1b,deuterium,9.00,0.3230
+1b,deuterium,11.54,0.3189
+1b,deuterium,14.01,0.3171
+1b,deuterium,16.49,0.3150
+1b,deuterium,19.03,0.3130
+1b,deuterium,21.51,0.3121
+1b,deuterium,23.98,0.3121
+1b,deuterium,26.52,0.3110
+1b,deuterium,29.00,0.3100
+1b,deuterium,34.02,0.3100
+1b,deuterium,36.49,0.3089
+1b,deuterium,39.03,0.3089
+1b,dilution,,0.3089
+1b,reference,,0.3470
+4a,T5.5,13.03,0.3084
+4a,T5.5,21.15,0.3084
+4a,T5.5,29.28,0.3126
+4a,T5.5,37.41,0.3153
+4a,T5.5,45.76,0.3235
+4a,T5.5,53.89,0.3331
+4a,T5.5,62.01,0.3441
+4a,T5.5,70.14,0.3565
+4a,T5.5,78.27,0.3688
+4a,T5.5,86.39,0.3825
+4a,T5.5,94.52,0.3963
+4a,T5.5,102.87,0.4100
+4a,T5.5,111.00,0.4237
+4a,T5.5,119.13,0.4388
+4a,T5.5,127.26,0.4512
+4a,T6,13.03,0.3016
+4a,T6,21.15,0.2975
+4a,T6,29.28,0.2933
+4a,T6,37.41,0.2906
+4a,T6,45.76,0.2920
+4a,T6,53.89,0.2961
+4a,T6,62.01,0.3016
+4a,T6,70.14,0.3098
+4a,T6,78.27,0.3194
+4a,T6,86.39,0.3304
+4a,T6,94.52,0.3414
+4a,T6,102.87,0.3524
+4a,T6,111.00,0.3647
+4a,T6,119.13,0.3757
+4a,T6,127.26,0.3880
+4a,T12,13.03,0.2686
+4a,T12,21.15,0.2330
+4a,T12,29.28,0.1904
+4a,T12,37.41,0.1424
+4a,T12,45.76,0.0847
+4a,T12,53.89,0.0189
+4a,T26,13.03,0.2810
+4a,T26,21.15,0.2563
+4a,T26,29.28,0.2302
+4a,T26,37.41,0.2041
+4a,T26,45.76,0.1767
+4a,T26,53.89,0.1492
+4a,T26,62.01,0.1191
+4a,T26,70.14,0.0916
+4a,T26,78.27,0.0642
+4a,T26,86.39,0.0422
+4a,T26,94.52,0.0244
+4a,dilution,,0.3180
+4b,electrostatic,3.98,0.3587
+4b,electrostatic,6.48,0.2799
+4b,electrostatic,8.99,0.2345
+4b,electrostatic,11.49,0.2201
+4b,electrostatic,13.99,0.2201
+4b,electrostatic,16.49,0.2238
+4b,electrostatic,18.99,0.2295
+4b,electrostatic,21.50,0.2358
+4b,electrostatic,24.00,0.2415
+4b,electrostatic,26.50,0.2478
+4b,electrostatic,29.00,0.2516
+4b,electrostatic,31.51,0.2566
+4b,electrostatic,34.01,0.2610
+4b,electrostatic,36.51,0.2635
+4b,electrostatic,39.01,0.2667
+4b,magnetic,3.98,0.2686
+4b,magnetic,6.48,0.1936
+4b,magnetic,8.99,0.1646
+4b,magnetic,11.49,0.1596
+4b,magnetic,13.99,0.1646
+4b,magnetic,16.49,0.1728
+4b,magnetic,18.99,0.1797
+4b,magnetic,21.50,0.1879
+4b,magnetic,24.00,0.1936
+4b,magnetic,26.50,0.1999
+4b,magnetic,29.00,0.2049
+4b,magnetic,31.51,0.2087
+4b,magnetic,34.01,0.2125
+4b,magnetic,36.51,0.2156
+4b,magnetic,39.01,0.2201
+5,growth rate electrostatic ky=0.2,6.90,0.9999
+5,growth rate electrostatic ky=0.2,9.00,0.8283
+5,growth rate electrostatic ky=0.2,11.50,0.7056
+5,growth rate electrostatic ky=0.2,14.00,0.6442
+5,growth rate electrostatic ky=0.2,16.50,0.6196
+5,growth rate electrostatic ky=0.2,18.99,0.6136
+5,growth rate electrostatic ky=0.2,21.49,0.6136
+5,growth rate electrostatic ky=0.2,23.99,0.6196
+5,growth rate electrostatic ky=0.2,26.49,0.6258
+5,growth rate electrostatic ky=0.2,28.99,0.6380
+5,growth rate electrostatic ky=0.2,31.49,0.6442
+5,growth rate electrostatic ky=0.2,36.49,0.6626
+5,growth rate electrostatic ky=0.2,38.99,0.6687
+5,nonlinear electrostatic,12.00,0.7289
+5,nonlinear electrostatic,18.00,0.6673
+5,nonlinear electrostatic,23.99,0.6053
+5,nonlinear electrostatic,25.99,0.6162
+5,nonlinear electrostatic,38.99,0.6767

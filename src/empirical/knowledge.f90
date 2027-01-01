@@ -973,7 +973,7 @@ contains
         scale = 1; dimension = 0
         do k = 1, size(known)
             if (known(k)%name /= name) cycle
-            scale = known(k)%scale; dimension = known(k)%power
+            scale = known(k)%scale; dimension = known(k)%power(:)
             return
         end do
         valid = .false.
