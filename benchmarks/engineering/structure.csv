@@ -1,0 +1,27 @@
+check,case,milca,reference,deviation_percent,source
+layers,ITER nose toroidal stress [MPa],-365.4,-365.44,-0.01,PROCESS
+layers,ITER nose vertical stress [MPa],137.6,137.62,-0.01,PROCESS
+layers,ITER pack radial stress [MPa],-30.4,-30.414,-0.05,PROCESS
+layers,ITER pack toroidal stress [MPa],-112.5,-112.52,-0.02,PROCESS
+layers,ITER pack vertical stress [MPa],96.7,96.726,-0.03,PROCESS
+layers,ITER fron radial stress [MPa],7.4,7.4291,-0.39,PROCESS
+layers,ITER fron toroidal stress [MPa],-242.9,-242.86,0.02,PROCESS
+layers,ITER fron vertical stress [MPa],176.6,176.62,-0.01,PROCESS
+layers,thick nose nose toroidal stress [MPa],-253.6,-253.63,-0.01,PROCESS
+layers,thick nose nose vertical stress [MPa],142.6,142.56,0.02,PROCESS
+layers,thick nose pack radial stress [MPa],-76.2,-76.229,-0.04,PROCESS
+layers,thick nose pack toroidal stress [MPa],-52.8,-52.762,0.07,PROCESS
+layers,thick nose pack vertical stress [MPa],86.6,86.628,-0.03,PROCESS
+layers,thick nose fron radial stress [MPa],5.8,5.8194,-0.33,PROCESS
+layers,thick nose fron toroidal stress [MPa],-148.5,-148.45,0.03,PROCESS
+layers,thick nose fron vertical stress [MPa],175.9,175.86,0.02,PROCESS
+published,ITER vertical force on half a coil [MN],205.88,205,0.43,ITER PDD 2.1 (2001)
+published,ITER centring force of a coil [MN],419.51,403,4.10,ITER PDD 2.1 (2001)
+published,ITER toroidal force in the vault [MN/m],-143.55,-142,1.09,ITER PDD 2.1 (2001)
+published,ITER stored energy of all coils [GJ],40.725,41,-0.67,ITER PDD 2.1 (2001)
+published,ITER largest Tresca stress of the case [MPa],472.42,520,-9.15,ITER PDD 2.1 (2001)
+published,ITER largest field [T] pack 0.801 m wide,11.338,11.8,-3.92,ITER PDD 2.1 (2001)
+published,ITER largest field [T] pack 0.7 m wide,11.684,11.8,-0.98,ITER PDD 2.1 (2001)
+published,W7-X stored energy at 3 T [GJ],0.56729,0.6,-5.45,Wanner (1999)
+published,"ITER mass in pure tension [t], reference the mass of the coils",482.35,5616,-91.41,ITER PDD 2.1 (2001)
+published,"W7-X mass in pure tension [t], reference the mass of the coils",6.719,335,-97.99,Rummel et al. (2012)

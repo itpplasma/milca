@@ -1,11 +1,13 @@
 # Engineering of the device
 
-Results and their discussion: [docs/magnets.md](../../docs/magnets.md).
+Results and their discussion: [docs/magnets.md](../../docs/magnets.md), [docs/coil-stress.md](../../docs/coil-stress.md).
 
 | File | Content |
 |---|---|
 | `magnets.py` | `device_engineering` against the functions of [PROCESS](https://github.com/ukaea/PROCESS) and against published values, 6 min |
 | `magnets.csv` | its result |
+| `structure.py` | forces, energies and stresses against the stress solver of PROCESS and published values, 10 s |
+| `structure.csv` | its result |
 
 PROCESS (MIT) is version 3.4.3 and later, commit 9536f7ae69312a578a9f348b19c0ac8d0b276a21. The coils of W7-X are
 `src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/coils.w7x` of [VMEC++](https://github.com/proximafusion/vmecpp) (MIT), commit 8ae32bc4387a9af5cfac22de05d5ca175847b127.
@@ -23,4 +25,5 @@ PROCESS (MIT) is version 3.4.3 and later, commit 9536f7ae69312a578a9f348b19c0ac8
 ```sh
 git clone https://github.com/ukaea/PROCESS && python3 -m venv venv && venv/bin/pip install ./PROCESS
 venv/bin/python magnets.py ../../build/device_engineering coils.w7x > magnets.csv
+venv/bin/python structure.py ../../build/device_engineering coils.w7x > structure.csv
 ```

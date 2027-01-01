@@ -78,6 +78,7 @@ Table [`magnets.csv`](../benchmarks/engineering/magnets.csv), script `magnets.py
 | W7-X at the nominal 17.6 kA per turn [9], pack of 12 times 9 conductors of 16 mm | 6.75 T | 6.7 T [6] | 0.7 % | [6] does not say at which current |
 | the same at 3 T on the axis, 15.3 kA | 5.86 T | 6.7 T [6] | -13 % | **undecided**: [6] lists 3 T and 6.7 T without the currents |
 | W7-X, temperature margin with its specified critical current | 0.92 K | about 1 K [9] | -8 % | rounding of the published value |
+| ITER TF, pack 0.80 and 0.70 m wide | 11.3, 11.7 T | 11.8 T [7] | -4, -1 % | pack is no rectangle, field of the other coils is not included |
 | ITER TF, $I/I_c$ at 5.0 K from $T_{cs}$ = 6.03 K, 11.8 T, -0.5 % | 0.747 | 0.765 [7] | -2.4 % | within the error |
 | ITER CS Incoloy, 4.7 K, 5.8 K, 13.5 T, -0.15 % | 0.782 | 0.774 [7] | 1.1 % | within the error |
 | ITER CS steel, the same at -0.5 % | 0.683 | 0.735 [7] | -7.0 % | within the error |
@@ -85,7 +86,8 @@ Table [`magnets.csv`](../benchmarks/engineering/magnets.csv), script `magnets.py
 | Nb₃Sn strand of ITER in 2001, 12 T, 4.2 K, -0.25 % | 1044 A/mm² | 650 A/mm² [7] | 61 % | required value for a strand of 2001 against a measured later one. Use `measured_density` |
 
 The size of the W7-X pack is inferred from its conductor and the number of turns, and the planar coils carry no current. By Ampère's law the nominal current gives a mean of 3.46 T at
-5.5 m, more than the 3 T of the table. The largest field holds for the nominal current or for a case with planar coils, which the source does not say. The winding packs of the ITER TF coils were not found in public documents, which leaves their 11.8 T unchecked.
+5.5 m, more than the 3 T of the table. The largest field holds for the nominal current or for a case with planar coils, which the source does not say. The ITER pack is read from the
+drawing of [7] (see [coil stress](coil-stress.md)). It is narrower at its inner face than the 0.80 m in front, so 0.70 m, the mean width that holds its 134 turns, is given too.
 
 ## Comparison with PROCESS
 

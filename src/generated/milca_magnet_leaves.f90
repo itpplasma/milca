@@ -1177,4 +1177,256 @@ pure elemental subroutine filament_self_vjp(c1, c2, c3, l2, reg, bf1, bf2, bf3, 
 
 end subroutine filament_self_vjp
 
+
+pure elemental subroutine layer_stiffness(et, ez, nut, nuz, k, po)
+    real(dp), intent(in) :: et, ez, nut, nuz
+    real(dp), intent(out) :: k, po
+    real(dp) :: et_inv_ez_nuz_sq, one_m_et_inv_ez_nuz_sq, prod
+
+    et_inv_ez_nuz_sq = et*nuz**2/ez
+    one_m_et_inv_ez_nuz_sq = 1 - et_inv_ez_nuz_sq
+    prod = (et_inv_ez_nuz_sq + nut)/one_m_et_inv_ez_nuz_sq
+    k = et/(one_m_et_inv_ez_nuz_sq*(1 - prod**2))
+    po = prod
+
+end subroutine layer_stiffness
+
+
+pure elemental subroutine layer_stiffness_jvp(et, ez, nut, nuz, det, dez, dnut, dnuz, dk, dpo)
+    real(dp), intent(in) :: et, ez, nut, nuz, det, dez, dnut, dnuz
+    real(dp), intent(out) :: dk, dpo
+    real(dp) :: nuz_inv_ez, nuz_inv_ez_et, nuz_inv_ez_et_nuz, one_m_nuz_inv_ez_et_nuz, recip, &
+        nuz_inv_ez_et_nuz_p_nut, prod, inv_prod, det_nuz, two_et, total, prod_2
+
+    nuz_inv_ez = nuz/ez
+    nuz_inv_ez_et = nuz_inv_ez*et
+    nuz_inv_ez_et_nuz = nuz_inv_ez_et*nuz
+    one_m_nuz_inv_ez_et_nuz = 1 - nuz_inv_ez_et_nuz
+    recip = 1.0_dp/one_m_nuz_inv_ez_et_nuz
+    nuz_inv_ez_et_nuz_p_nut = nuz_inv_ez_et_nuz + nut
+    prod = recip*nuz_inv_ez_et_nuz_p_nut
+    inv_prod = 1.0_dp/(one_m_nuz_inv_ez_et_nuz*(1 - prod**2))
+    det_nuz = det*nuz
+    two_et = et*2
+    total = det_nuz + two_et*dnuz - nuz_inv_ez_et*dez
+    prod_2 = recip*(dnut + nuz_inv_ez*(det_nuz + total*prod + et*(dnuz*2 - nuz_inv_ez*dez)))
+    dk = inv_prod*(det + two_et*prod_2*nuz_inv_ez_et_nuz_p_nut*inv_prod + total*nuz_inv_ez_et*recip)
+    dpo = prod_2
+
+end subroutine layer_stiffness_jvp
+
+
+pure elemental subroutine layer_stiffness_vjp(et, ez, nut, nuz, bk, bpo, get, gez, gnut, gnuz)
+    real(dp), intent(in) :: et, ez, nut, nuz, bk, bpo
+    real(dp), intent(out) :: get, gez, gnut, gnuz
+    real(dp) :: nuz_inv_ez, nuz_inv_ez_et, nuz_inv_ez_et_nuz, recip, nuz_inv_ez_et_nuz_p_nut, prod, &
+        inv_one_m_prod, inv_one_m_prod_bk, inv_one_m_prod_bk_et, bpo_p_prod, bpo_p_prod_p_recip_total, &
+        prod_2
+
+    nuz_inv_ez = nuz/ez
+    nuz_inv_ez_et = nuz_inv_ez*et
+    nuz_inv_ez_et_nuz = nuz_inv_ez_et*nuz
+    recip = 1.0_dp/(1 - nuz_inv_ez_et_nuz)
+    nuz_inv_ez_et_nuz_p_nut = nuz_inv_ez_et_nuz + nut
+    prod = nuz_inv_ez_et_nuz_p_nut*recip**2
+    inv_one_m_prod = 1.0_dp/(1 - nuz_inv_ez_et_nuz_p_nut*prod)
+    inv_one_m_prod_bk = inv_one_m_prod*bk
+    inv_one_m_prod_bk_et = inv_one_m_prod_bk*et
+    bpo_p_prod = bpo + prod*inv_one_m_prod*inv_one_m_prod_bk_et*2
+    bpo_p_prod_p_recip_total = bpo_p_prod + recip*(inv_one_m_prod_bk_et + bpo_p_prod* &
+        nuz_inv_ez_et_nuz_p_nut)
+    prod_2 = bpo_p_prod_p_recip_total*nuz_inv_ez_et*recip
+    get = recip*(inv_one_m_prod_bk + nuz_inv_ez*bpo_p_prod_p_recip_total*nuz)
+    gez = -nuz_inv_ez*prod_2
+    gnut = bpo_p_prod*recip
+    gnuz = prod_2*2
+
+end subroutine layer_stiffness_vjp
+
+
+pure elemental subroutine layer_stress(r, a, b, e0, k, po, nuz, c0, c1, cm, u, sr, st)
+    real(dp), intent(in) :: r, a, b, e0, k, po, nuz, c0, c1, cm
+    real(dp), intent(out) :: u, sr, st
+    real(dp) :: inv_r, inv_r_b, c0_r, c1_r_sq, log_r, half_cm, inv_k, total, e0_nuz, &
+        e0_nuz_p_inv_r_total, e0_nuz_p_a_m_prod
+
+    inv_r = 1.0_dp/r
+    inv_r_b = inv_r*b
+    c0_r = c0*r
+    c1_r_sq = c1*r**2
+    log_r = log(r)
+    half_cm = cm*0.5_dp
+    inv_k = 1.0_dp/k
+    total = inv_r_b + r*(a - inv_k*(c0_r*0.3333333333333333_dp + c1_r_sq*0.125_dp + log_r*half_cm))
+    e0_nuz = e0*nuz
+    e0_nuz_p_inv_r_total = e0_nuz + inv_r*total
+    e0_nuz_p_a_m_prod = e0_nuz + a - (inv_r*inv_r_b + inv_k*(c0_r*0.6666666666666666_dp + c1_r_sq* &
+        0.375_dp + half_cm*(log_r + 1)))
+    u = total
+    sr = k*(e0_nuz_p_a_m_prod + e0_nuz_p_inv_r_total*po)
+    st = k*(e0_nuz_p_inv_r_total + e0_nuz_p_a_m_prod*po)
+
+end subroutine layer_stress
+
+
+pure elemental subroutine layer_stress_jvp(r, a, b, e0, k, po, nuz, c0, c1, cm, dr, da, db, de0, dk, &
+        dpo, dnuz, dc0, dc1, dcm, du, dsr, dst)
+    real(dp), intent(in) :: r, a, b, e0, k, po, nuz, c0, c1, cm, dr, da, db, de0, dk, dpo, dnuz, &
+        dc0, dc1, dcm
+    real(dp), intent(out) :: du, dsr, dst
+    real(dp) :: log_r, log_r_cm, c0_r, c1_r, c1_r_r, c4_3_c0_r_p_c3_4_c1_r_r, c2_3_dc0, dc1_r, &
+        r_log_r_dcm_p_prod, inv_k, half_inv_k, inv_r, inv_r_sq, inv_r_sq_b, total, dk_inv_k_sq, total_2, &
+        total_3, e0_nuz, total_4, e0_nuz_p_inv_r_total_4, log_r_p_one, total_5, half_inv_k_total_5, &
+        e0_nuz_p_a_m_total, de0_nuz_p_dnuz_e0, total_6, total_7, inv_r_sq_db, total_8
+
+    log_r = log(r)
+    log_r_cm = log_r*cm
+    c0_r = c0*r
+    c1_r = c1*r
+    c1_r_r = c1_r*r
+    c4_3_c0_r_p_c3_4_c1_r_r = c0_r*1.3333333333333333_dp + c1_r_r*0.75_dp
+    c2_3_dc0 = dc0*0.6666666666666666_dp
+    dc1_r = dc1*r
+    r_log_r_dcm_p_prod = r*(log_r*dcm + r*(c2_3_dc0 + dc1_r*0.25_dp))
+    inv_k = 1.0_dp/k
+    half_inv_k = inv_k*0.5_dp
+    inv_r = 1.0_dp/r
+    inv_r_sq = inv_r**2
+    inv_r_sq_b = inv_r_sq*b
+    total = log_r_cm*0.5_dp + c0_r*0.3333333333333333_dp + c1_r_r*0.125_dp
+    dk_inv_k_sq = dk*inv_k**2
+    total_2 = inv_r*db + dr*(a - inv_r_sq_b) + r*(da + total*dk_inv_k_sq)
+    total_3 = half_inv_k*(r_log_r_dcm_p_prod + dr*(log_r_cm + c4_3_c0_r_p_c3_4_c1_r_r + cm)) - &
+        total_2
+    e0_nuz = e0*nuz
+    total_4 = inv_r*b + r*(a - inv_k*total)
+    e0_nuz_p_inv_r_total_4 = e0_nuz + inv_r*total_4
+    log_r_p_one = log_r + 1
+    total_5 = c4_3_c0_r_p_c3_4_c1_r_r + log_r_p_one*cm
+    half_inv_k_total_5 = half_inv_k*total_5
+    e0_nuz_p_a_m_total = e0_nuz + a - (inv_r_sq_b + half_inv_k_total_5)
+    de0_nuz_p_dnuz_e0 = de0*nuz + dnuz*e0
+    total_6 = de0_nuz_p_dnuz_e0 - inv_r_sq*total_4*dr
+    total_7 = de0_nuz_p_dnuz_e0 + da + inv_r*inv_r_sq_b*dr*2
+    inv_r_sq_db = inv_r_sq*db
+    total_8 = log_r_p_one*dcm*0.5_dp + dr*(inv_r*cm*0.5_dp + c1_r*0.75_dp + c0* &
+        0.6666666666666666_dp) + r*(c2_3_dc0 + dc1_r*0.375_dp)
+    du = -total_3
+    dsr = dk*(half_inv_k_total_5 + e0_nuz_p_a_m_total + e0_nuz_p_inv_r_total_4*po) + k*(total_7 + &
+        e0_nuz_p_inv_r_total_4*dpo + po*(total_6 + inv_r*(total_2 - half_inv_k*(r_log_r_dcm_p_prod + &
+        total_5*dr)))) - (total_8 + inv_r_sq_db*k)
+    dst = dk*(e0_nuz_p_inv_r_total_4 + e0_nuz_p_a_m_total*po) + k*(total_6 - inv_r*total_3 + &
+        e0_nuz_p_a_m_total*dpo + po*(total_7 + dk_inv_k_sq*total_5*0.5_dp - (inv_r_sq_db + inv_k*total_8)))
+
+end subroutine layer_stress_jvp
+
+
+pure elemental subroutine layer_stress_vjp(r, a, b, e0, k, po, nuz, c0, c1, cm, bu, bsr, bst, gr, &
+        ga, gb, ge0, gk, gpo, gnuz, gc0, gc1, gcm)
+    real(dp), intent(in) :: r, a, b, e0, k, po, nuz, c0, c1, cm, bu, bsr, bst
+    real(dp), intent(out) :: gr, ga, gb, ge0, gk, gpo, gnuz, gc0, gc1, gcm
+    real(dp) :: inv_r, bst_p_bsr_po, bst_p_bsr_po_k, total, inv_k, bsr_p_bst_po, half_cm, inv_r_b, &
+        inv_r_inv_r_b, bu_r, bu_r_p_bst_p_bsr_po_k, c1_r, log_r, log_r_cm, prod, prod_p_bsr_p_bst_po, c0_r, &
+        c1_r_r, total_2, total_3, k_total, bsr_p_bst_po_k, e0_nuz, e0_nuz_p_inv_r_total_3, total_4, &
+        e0_nuz_p_a_m_total
+
+    inv_r = 1.0_dp/r
+    bst_p_bsr_po = bst + bsr*po
+    bst_p_bsr_po_k = bst_p_bsr_po*k
+    total = bu + inv_r*bst_p_bsr_po_k
+    inv_k = 1.0_dp/k
+    bsr_p_bst_po = bsr + bst*po
+    half_cm = cm*0.5_dp
+    inv_r_b = inv_r*b
+    inv_r_inv_r_b = inv_r*inv_r_b
+    bu_r = bu*r
+    bu_r_p_bst_p_bsr_po_k = bu_r + bst_p_bsr_po_k
+    c1_r = c1*r
+    log_r = log(r)
+    log_r_cm = log_r*cm
+    prod = bu_r_p_bst_p_bsr_po_k*inv_k
+    prod_p_bsr_p_bst_po = prod + bsr_p_bst_po
+    c0_r = c0*r
+    c1_r_r = c1_r*r
+    total_2 = log_r_cm*0.5_dp + c0_r*0.3333333333333333_dp + c1_r_r*0.125_dp
+    total_3 = inv_r_b + r*(a - total_2*inv_k)
+    k_total = k*(bst_p_bsr_po + bsr_p_bst_po)
+    bsr_p_bst_po_k = bsr_p_bst_po*k
+    e0_nuz = e0*nuz
+    e0_nuz_p_inv_r_total_3 = e0_nuz + inv_r*total_3
+    total_4 = c0_r*0.6666666666666666_dp + c1_r_r*0.375_dp + half_cm*(log_r + 1)
+    e0_nuz_p_a_m_total = e0_nuz + a - (inv_r_inv_r_b + total_4*inv_k)
+    gr = total*a - inv_r*(inv_r*(total_3*bst_p_bsr_po_k + total*b - bsr_p_bst_po*half_cm*r) + &
+        prod_p_bsr_p_bst_po*half_cm) - inv_k*(bu_r_p_bst_p_bsr_po_k*c1_r*0.375_dp + log_r_cm*total*0.5_dp) - &
+        bsr_p_bst_po*(inv_r*(half_cm - inv_r_inv_r_b*k*2) + c0*0.6666666666666666_dp) - r*(total*inv_k*c0* &
+        0.3333333333333333_dp + bsr_p_bst_po*c1*0.375_dp)*2
+    ga = bu_r + k_total
+    gb = inv_r*(total - inv_r*bsr_p_bst_po_k)
+    ge0 = k_total*nuz
+    gk = bsr*(e0_nuz_p_a_m_total + e0_nuz_p_inv_r_total_3*po) + bst*(e0_nuz_p_inv_r_total_3 + &
+        e0_nuz_p_a_m_total*po) + inv_k**2*(bu_r_p_bst_p_bsr_po_k*total_2 + bsr_p_bst_po_k*total_4)
+    gpo = k*(e0_nuz_p_inv_r_total_3*bsr + e0_nuz_p_a_m_total*bst)
+    gnuz = k_total*e0
+    gc0 = -r*(prod*0.3333333333333333_dp + bsr_p_bst_po*0.6666666666666666_dp)
+    gc1 = -r**2*(prod*0.125_dp + bsr_p_bst_po*0.375_dp)
+    gcm = -(bsr_p_bst_po + log_r*prod_p_bsr_p_bst_po)*0.5_dp
+
+end subroutine layer_stress_vjp
+
+
+pure elemental subroutine layer_axial(r, e0, ez, nuz, sr, st, c0, c1, cm, sz, f)
+    real(dp), intent(in) :: r, e0, ez, nuz, sr, st, c0, c1, cm
+    real(dp), intent(out) :: sz, f
+    real(dp) :: e0_ez
+
+    e0_ez = e0*ez
+    sz = e0_ez + nuz*(sr + st)
+    f = r**2*(e0_ez*0.5_dp + nuz*(sr + cm*0.5_dp + r*(c0*0.3333333333333333_dp + c1*r*0.25_dp)))
+
+end subroutine layer_axial
+
+
+pure elemental subroutine layer_axial_jvp(r, e0, ez, nuz, sr, st, c0, c1, cm, dr, de0, dez, dnuz, &
+        dsr, dst, dc0, dc1, dcm, dsz, df)
+    real(dp), intent(in) :: r, e0, ez, nuz, sr, st, c0, c1, cm, dr, de0, dez, dnuz, dsr, dst, dc0, &
+        dc1, dcm
+    real(dp), intent(out) :: dsz, df
+    real(dp) :: de0_ez_p_dez_e0, c1_r, cm_p_two_sr
+
+    de0_ez_p_dez_e0 = de0*ez + dez*e0
+    c1_r = c1*r
+    cm_p_two_sr = cm + sr*2
+    dsz = de0_ez_p_dez_e0 + dnuz*(sr + st) + nuz*(dsr + dst)
+    df = r*(dr*e0*ez + nuz*(dr*(cm_p_two_sr + r*(c1_r + c0)) + r*(dsr + dcm*0.5_dp + r*(dc0* &
+        0.3333333333333333_dp + dc1*r*0.25_dp))) + r*(de0_ez_p_dez_e0*0.5_dp + dnuz*(cm_p_two_sr*0.5_dp + r* &
+        (c1_r*0.25_dp + c0*0.3333333333333333_dp))))
+
+end subroutine layer_axial_jvp
+
+
+pure elemental subroutine layer_axial_vjp(r, e0, ez, nuz, sr, st, c0, c1, cm, bsz, bf, gr, ge0, gez, &
+        gnuz, gsr, gst, gc0, gc1, gcm)
+    real(dp), intent(in) :: r, e0, ez, nuz, sr, st, c0, c1, cm, bsz, bf
+    real(dp), intent(out) :: gr, ge0, gez, gnuz, gsr, gst, gc0, gc1, gcm
+    real(dp) :: sr_p_half_cm, c1_r, nuz_r, bf_r, bf_r_r, bsz_p_half_bf_r_r, nuz_r_bf_r_r
+
+    sr_p_half_cm = sr + cm*0.5_dp
+    c1_r = c1*r
+    nuz_r = nuz*r
+    bf_r = bf*r
+    bf_r_r = bf_r*r
+    bsz_p_half_bf_r_r = bsz + bf_r_r*0.5_dp
+    nuz_r_bf_r_r = nuz_r*bf_r_r
+    gr = bf_r*(nuz_r*(c1_r + c0) + (sr_p_half_cm*nuz + e0*ez*0.5_dp)*2)
+    ge0 = bsz_p_half_bf_r_r*ez
+    gez = bsz_p_half_bf_r_r*e0
+    gnuz = bf_r_r*(sr_p_half_cm + r*(c1_r*0.25_dp + c0*0.3333333333333333_dp)) + bsz*(sr + st)
+    gsr = nuz*(bf_r_r + bsz)
+    gst = bsz*nuz
+    gc0 = nuz_r_bf_r_r*0.3333333333333333_dp
+    gc1 = nuz_r_bf_r_r*r*0.25_dp
+    gcm = bf_r_r*nuz*0.5_dp
+
+end subroutine layer_axial_vjp
+
 end module milca_magnet_leaves

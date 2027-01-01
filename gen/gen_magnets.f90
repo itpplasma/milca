@@ -109,6 +109,31 @@ program gen_magnets
     g = (log(64*l2/rg) - 2)/(2*l2**rat(3_8, 2_8))
     call w%emit('filament_self', [character(3) :: 'c1', 'c2', 'c3', 'l2', 'reg'], &
         ['f1', 'f2', 'f3'], [cr(1)*g, cr(2)*g, cr(3)*g], ad=.true.)
+
+    ! Layer of a long cylinder, transversely isotropic with the stiffness et in the plane and ez
+    ! along the axis, force density c0 + c1 r + cm/r along the radius, axial strain e0. a, b: parts
+    ! a r and b/r of the displacement. First the stiffness at given axial strain (pl), its Poisson
+    ! ratio (po) and the modulus of the layer (k), then displacement, stresses, and the axial force
+    ! within r over 2 pi less a constant.
+    x = sym('r'); ca = sym('a'); cb = sym('b'); e = sym('e0')
+    t = sym('et'); j = sym('ez'); n = sym('nut'); be = sym('nuz')
+    p = be**2*t/j
+    q = (n + p)/(1 - p)
+    call w%emit('layer_stiffness', [character(3) :: 'et', 'ez', 'nut', 'nuz'], ['k ', 'po'], &
+        [t/(1 - p)/(1 - q**2), q], ad=.true.)
+    al = sym('c0'); ga = sym('c1'); c = sym('cm'); k = sym('k'); q = sym('po')
+    u = ca*x + cb/x - (al*x**2/3 + ga*x**3/8 + c*x*log(x)/2)/k
+    v = k*(diff(u, x) + be*e + q*(u/x + be*e))
+    g = k*(u/x + be*e + q*(diff(u, x) + be*e))
+    call require(diff(v, x) + (v - g)/x + al + ga*x + c/x, 'balance of forces in a layer')
+    bu = j*e + be*(v + g)
+    bv = j*e*x**2/2 + be*(x**2*v + al*x**3/3 + ga*x**4/4 + c*x**2/2)
+    call require(diff(bv, x) - x*bu, 'axial force of a layer')
+    call w%emit('layer_stress', [character(3) :: 'r', 'a', 'b', 'e0', 'k', 'po', 'nuz', 'c0', 'c1', &
+        'cm'], ['u ', 'sr', 'st'], [u, v, g], ad=.true.)
+    call w%emit('layer_axial', [character(3) :: 'r', 'e0', 'ez', 'nuz', 'sr', 'st', 'c0', 'c1', 'cm'], &
+        ['sz', 'f '], [j*e + be*(sym('sr') + sym('st')), &
+        j*e*x**2/2 + be*(x**2*sym('sr') + al*x**3/3 + ga*x**4/4 + c*x**2/2)], ad=.true.)
     call w%line('end module milca_magnet_leaves')
     call w%close()
 contains
