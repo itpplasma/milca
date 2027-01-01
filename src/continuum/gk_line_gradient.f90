@@ -10,13 +10,14 @@ module milca_gk_line_gradient
     !! discretisation are differentiated, the pitch grid included.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_lapack_lu, only: fortnum_zgetrf, fortnum_zgetrs
-    use milca_gk_line, only: gk_line_t, gk_species_t, gk_line_matrix, average_index, leg, response
+    use milca_gk_line, only: gk_line_t, gk_species_t, gk_line_matrix, average_index, leg, response, &
+        gk_energy_t, gk_energy
     implicit none
     private
     public :: gk_gradient_t, gk_line_root_gradient, gk_line_flux_gradient
 
     integer, parameter, public :: GK_DENSITY = 1, GK_TEMPERATURE = 2, GK_FPRIM = 3, GK_TPRIM = 4, &
-        GK_NU = 5, GK_ZEFF = 6, GK_SHEARED = 7, gk_species_inputs = 7
+        GK_NU = 5, GK_ZEFF = 6, GK_SHEARED = 7, GK_BIRTH = 8, GK_CRITICAL = 9, gk_species_inputs = 9
     complex(dp), parameter :: im = (0, 1)
 
     !> Derivatives of a complex number in the real inputs: fields of the line at every point, its step
@@ -139,7 +140,9 @@ contains
         complex(dp), intent(in) :: omega, phi(:), left(:)
         type(gk_gradient_t), intent(inout) :: g
         complex(dp) :: factor(size(phi)), field, magnetic(t%nz)
-        integer :: s, z, f
+        real(dp) :: still, d_still(2)
+        type(gk_energy_t) :: node
+        integer :: s, z, f, e
         field = sum(left(:t%nz)*phi(:t%nz))
         if (t%fields == 2) then
             magnetic = 2/t%beta*ky**2*left(t%nz + 1:)*phi(t%nz + 1:)
@@ -149,9 +152,20 @@ contains
         end if
         do s = 1, size(species)
             associate (p => species(s), gs => g%species(:, s))
-                gs(GK_DENSITY) = gs(GK_DENSITY) + p%charge**2/p%temperature*field
+                still = 1; d_still = 0
+                if (p%birth > 0) then
+                    still = 0
+                    do e = 1, size(t%energy)
+                        node = gk_energy(t, p, e)
+                        still = still + node%weight*node%source(1)
+                        d_still = d_still + node%change(2, :)*node%source(1) + node%weight*node%change(3, :)
+                    end do
+                end if
+                gs(GK_DENSITY) = gs(GK_DENSITY) + p%charge**2/p%temperature*still*field
                 gs(GK_TEMPERATURE) = gs(GK_TEMPERATURE) &
-                    - p%charge**2*p%density/p%temperature**2*field
+                    - p%charge**2*p%density/p%temperature**2*still*field
+                gs(GK_BIRTH:GK_CRITICAL) = gs(GK_BIRTH:GK_CRITICAL) &
+                    + p%charge**2*p%density/p%temperature*d_still*field
                 if (p%boltzmann) cycle
                 factor = [((cmplx((-1)**f*p%charge, 0, dp), z=1, t%nz), f=1, t%fields)]*left
                 gs(GK_DENSITY) = gs(GK_DENSITY) + response_sum(factor)
@@ -183,12 +197,14 @@ contains
         complex(dp), allocatable :: closure(:, :), h(:, :), l(:, :)
         complex(dp) :: change
         real(dp) :: v, rate, per_nu
+        type(gk_energy_t) :: p
         integer, allocatable :: pivot(:)
         integer :: e, k, nt, info, a, b, z, side, j
-        nt = merge(size(t%mass), 0, s%nu > 0)
+        nt = merge(size(t%mass), 0, s%nu > 0 .and. s%birth <= 0)
         allocate (closure(nt, nt), pivot(nt))
         do e = 1, size(t%energy)
-            v = sqrt(t%energy(e))
+            p = gk_energy(t, s, e)
+            v = sqrt(p%e)
             per_nu = (s%zeff + (1 - 1/(2*v**2))*erf(v) + exp(-v**2)/(v*sqrt(acos(-1.0_dp))))/v**3
             rate = s%nu*per_nu
             push = 0; kick = 0
@@ -209,7 +225,7 @@ contains
                 ! sink, the derivative in <H>, from kick with sink = 0
                 sink = 0
                 do k = 1, t%cells
-                    call cell_orbit(t, s, k, e, ky, omega, phi, left + t%energy(e)*hot, push, sink, &
+                    call cell_orbit(t, s, k, e, ky, omega, phi, left + p%e*hot, push, sink, &
                         h, l, kick)
                 end do
                 sink = rate*matmul(kick, t%pitch)
@@ -219,8 +235,8 @@ contains
                 sink = 0
             end if
             do k = 1, t%cells
-                call cell_orbit(t, s, k, e, ky, omega, phi, left + t%energy(e)*hot, push, sink, h, l, &
-                    kick, g, gs)
+                call cell_orbit(t, s, k, e, ky, omega, phi, left + p%e*hot, push, sink, h, l, &
+                    kick, g, gs, hot)
             end do
             if (nt == 0) cycle
             ! kick^T rate C <H>, with C = (exchange between cells)/mass
@@ -294,10 +310,10 @@ contains
         end if
     end function partner
 
-    subroutine cell_orbit(t, s, k, e, ky, omega, phi, left, push, sink, h, l, kick, g, gs)
+    subroutine cell_orbit(t, s, k, e, ky, omega, phi, left, push, sink, h, l, kick, g, gs, hot)
         !! Orbit of cell k at energy e in the fields phi with the source push of its averages.
         !! h: H at (point, direction). l: adjoint of h in the sum of left^T R phi and of sink on
-        !! the averages. kick: adjoint of push, added up. g, gs: derivatives, added up
+        !! the averages. kick: adjoint of push, added up. g, gs: derivatives, added up. hot: d left/dE
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
         integer, intent(in) :: k, e
@@ -307,6 +323,7 @@ contains
         complex(dp), intent(inout) :: kick(:)
         type(gk_gradient_t), intent(inout), optional :: g
         complex(dp), intent(inout), optional :: gs(:)
+        complex(dp), intent(in), optional :: hot(:)
         integer, parameter :: ends(2) = [1, 2]
         complex(dp), dimension(t%last(k) - t%first(k) + 2) :: a, decay, start, finish, d_decay, &
             d_start, d_finish, decay_b, start_b, finish_b, a_b, time_b
@@ -317,22 +334,26 @@ contains
         real(dp), dimension(t%last(k) - t%first(k) + 2) :: time
         real(dp), dimension(t%last(k) - t%first(k) + 1) :: drift, gyro, ratio, square
         real(dp) :: u, w, velocity, scale
+        type(gk_energy_t) :: p
+        complex(dp) :: nodes_b(5), kinetic !! adjoints of gk_energy and of T E
         integer :: n, i, j, z, zz, side, from, to, step, own, most
         logical :: trapped
         n = t%last(k) - t%first(k) + 1
         trapped = k <= t%trapped
-        u = sqrt(2*t%energy(e)*s%temperature/s%mass)
-        w = t%weight(e)
-        scale = 2*t%energy(e)*(ky/s%charge)**2*s%temperature*s%mass
+        p = gk_energy(t, s, e)
+        u = sqrt(2*p%e*s%temperature/s%mass)
+        w = p%weight
+        scale = 2*p%e*(ky/s%charge)**2*s%temperature*s%mass
         allocate (h(n, 2), l(n, 2))
         associate (z0 => t%first(k) - 1, v => t%speed(:, k))
             do i = 1, n
                 z = z0 + i
-                drift(i) = ky*s%temperature/s%charge*t%energy(e) &
+                drift(i) = ky*s%temperature/s%charge*p%e &
                     *((2*t%curvature(z) - t%gradb(z))*t%xi2(z, k) + t%gradb(z))
                 square(i) = scale*(1 - t%xi2(z, k))*t%wave2(z)
                 gyro(i) = bessel_j0(sqrt(square(i)))
-                flow(i) = im*ky*s%sheared*s%mass/s%temperature/t%bmag(z)*u*t%xi2(z, k)/v(z)
+                flow(i) = im*ky*s%sheared*s%mass/s%temperature/t%bmag(z)*u*t%xi2(z, k)/v(z) &
+                    *p%source(1)
             end do
             time(1) = t%dl/(u*v(z0 + 1)); time(n + 1) = t%dl/(u*v(z0 + n))
             a(1) = im*(drift(1) - omega)*time(1); a(n + 1) = im*(drift(n) - omega)*time(n + 1)
@@ -342,7 +363,8 @@ contains
             end do
         end associate
         call leg(a, decay, start, finish, d_decay, d_start, d_finish)
-        source = -im*(omega*s%charge/s%temperature - ky*(s%fprim + s%tprim*(t%energy(e) - 1.5_dp)))
+        source = -im*(omega*s%charge/s%temperature*p%source(1) &
+            - ky*(s%fprim*p%source(2) + s%tprim*p%source(3)))
         most = 2*n
         ! Forwards. Trapped particles return, passing ones enter with H = 0
         value = 0; total = 1; before = 0
@@ -370,7 +392,7 @@ contains
             call find_step(j)
             z = t%first(k) - 1 + to
             own = average_index(t, k, side, z)
-            weight(j) = w*t%share(z, k)*gyro(to)*moment(to, side)/2 &
+            weight(j) = w*t%share(z, k)*gyro(to)*moment(left, to, side)/2 &
                 + sink(own)*t%share(z, k)/t%bmag(z)/t%mass(own)/2
         end do
         ! Backwards
@@ -420,11 +442,14 @@ contains
             call drive_adjoint(to, side, adjoint(j)*time(step)*finish(step))
         end do
         ! Moments and averages of H
+        nodes_b = 0
         do i = 1, n
             z = t%first(k) - 1 + i
             x = 0; per_speed = 0
             do side = 1, 2
-                x = x + moment(i, side)*h(i, side)/2
+                x = x + moment(left, i, side)*h(i, side)/2
+                if (present(hot)) nodes_b(1) = nodes_b(1) &
+                    + w*t%share(z, k)*gyro(i)*moment(hot, i, side)*h(i, side)/2
                 if (t%fields == 2) per_speed = per_speed &
                     - merge(1, -1, side == 1)*left(t%nz + z)*h(i, side)/2
                 own = average_index(t, k, side, z)
@@ -434,6 +459,7 @@ contains
                 g%mass(own) = g%mass(own) - c*t%share(z, k)/t%mass(own)
             end do
             g%share(z, k) = g%share(z, k) + w*gyro(i)*x
+            nodes_b(2) = nodes_b(2) + t%share(z, k)*gyro(i)*x
             gyro_b(i) = gyro_b(i) + w*t%share(z, k)*x
             speed_b(i) = speed_b(i) + w*t%share(z, k)*gyro(i)*u*per_speed
             u_b = u_b + w*t%share(z, k)*gyro(i)*t%speed(z, k)*per_speed
@@ -459,13 +485,12 @@ contains
             associate (xi2 => t%xi2(at:last, k), v => t%speed(at:last, k), b => t%bmag(at:last))
                 g%wave2(at:last) = g%wave2(at:last) + gyro_b*scale*(1 - xi2)
                 xi2_b = xi2_b - gyro_b*scale*t%wave2(at:last)
-                gs(GK_TEMPERATURE) = gs(GK_TEMPERATURE) + sum(gyro_b*square)/s%temperature
-                c = ky*s%temperature/s%charge*t%energy(e)
+                kinetic = sum(gyro_b*square) + sum(drift_b*drift)
+                c = ky*s%temperature/s%charge*p%e
                 g%curvature(at:last) = g%curvature(at:last) + 2*c*drift_b*xi2
                 g%gradb(at:last) = g%gradb(at:last) + c*drift_b*(1 - xi2)
                 xi2_b = xi2_b + c*drift_b*(2*t%curvature(at:last) - t%gradb(at:last))
-                gs(GK_TEMPERATURE) = gs(GK_TEMPERATURE) + sum(drift_b*drift)/s%temperature
-                x = im*ky*s%mass/s%temperature*u
+                x = im*ky*s%mass/s%temperature*u*p%source(1)
                 gs(GK_SHEARED) = gs(GK_SHEARED) + x*sum(flow_b*xi2/v/b)
                 xi2_b = xi2_b + x*s%sheared*flow_b/v/b
                 speed_b = speed_b - flow_b*flow/v
@@ -476,11 +501,16 @@ contains
             g%speed(at:last, k) = g%speed(at:last, k) + speed_b
             g%xi2(at:last, k) = g%xi2(at:last, k) + xi2_b
         end associate
-        gs(GK_TEMPERATURE) = gs(GK_TEMPERATURE) + u_b*u/(2*s%temperature) &
-            + im*omega*s%charge/s%temperature**2*source_b
-        gs(GK_FPRIM) = gs(GK_FPRIM) + im*ky*source_b
-        gs(GK_TPRIM) = gs(GK_TPRIM) + im*ky*(t%energy(e) - 1.5_dp)*source_b
-        g%omega = g%omega - im*s%charge/s%temperature*source_b
+        kinetic = kinetic + u_b*u/2
+        gs(GK_TEMPERATURE) = gs(GK_TEMPERATURE) + kinetic/s%temperature &
+            + im*omega*s%charge/s%temperature**2*p%source(1)*source_b
+        gs(GK_FPRIM) = gs(GK_FPRIM) + im*ky*p%source(2)*source_b
+        gs(GK_TPRIM) = gs(GK_TPRIM) + im*ky*p%source(3)*source_b
+        g%omega = g%omega - im*s%charge/s%temperature*p%source(1)*source_b
+        nodes_b(1) = nodes_b(1) + kinetic/p%e
+        nodes_b(3) = sum(flow_b*flow)/p%source(1) - im*omega*s%charge/s%temperature*source_b
+        nodes_b(4:) = im*ky*[s%fprim, s%tprim]*source_b
+        gs(GK_BIRTH:GK_CRITICAL) = gs(GK_BIRTH:GK_CRITICAL) + matmul(nodes_b, p%change)
     contains
         subroutine find_step(j)
             !! Step j of the orbit, up the line and back: its number, 0 where a passing particle
@@ -533,8 +563,9 @@ contains
             end associate
         end subroutine drive_adjoint
 
-        complex(dp) function moment(i, direction)
+        complex(dp) function moment(left, i, direction)
             !! Fields of left at a point with 1 and -v_par
+            complex(dp), intent(in) :: left(:)
             integer, intent(in) :: i, direction
             associate (z => t%first(k) - 1 + i)
                 moment = left(z)

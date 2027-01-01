@@ -1,6 +1,6 @@
 !> Derivatives of roots and quasilinear fluxes of the line solver against central differences of
 !! solved roots, which converge with the square of the step: two and three species, trapped and
-!! passing particles, collisions, sheared flow, magnetic fluctuations. Every kind of input is
+!! passing particles, collisions, sheared flow, magnetic fluctuations, slowing-down distribution. Every kind of input is
 !! varied alone, the fields of the line along a pattern without symmetry. Also of the flux times the
 !! intensity I = r^2 gamma/(gamma + c r)/k_y of a stellarator, with r dr = gamma d gamma + max(omega, 0) d omega
 !! and dI/I = 2 dr/r + d gamma/gamma - (d gamma + c dr)/(gamma + c r).
@@ -12,11 +12,11 @@ program test_gk_line_gradient
     use milca_gk_line_gradient
     use milca_gk_turbulent_flux, only: gk_stellarator_intensity
     implicit none
-    character(12), parameter :: inputs(13) = [character(12) :: 'B', 'grad y', 'curvature', 'grad B', &
-        'step', 'beta', 'density', 'temperature', 'a/L_n', 'a/L_T', 'nu', 'Z_eff', 'flow']
+    character(12), parameter :: inputs(15) = [character(12) :: 'B', 'grad y', 'curvature', 'grad B', &
+        'step', 'beta', 'density', 'temperature', 'a/L_n', 'a/L_T', 'nu', 'Z_eff', 'flow', 'birth', 'critical']
     type(gk_eik_t) :: e
     type(gk_line_t) :: line
-    type(gk_species_t) :: pair(2), one(1)
+    type(gk_species_t) :: pair(2), one(1), beam(3)
     character(512) :: path
     integer :: st
     logical :: ok = .true.
@@ -41,6 +41,12 @@ program test_gk_line_gradient
     line%beta = 0.015_dp
     pair%nu = [0.0_dp, 0.1_dp]; pair%temperature = [1.0_dp, 1.1_dp]
     call compare('magnetic', line, pair, 0.3_dp, (1.07_dp, 0.31_dp), 6, 4)
+    beam(1:2) = pair
+    beam(1)%density = 0.9_dp; beam(2)%sheared = 0
+    beam(3) = gk_slowing_down(1.0_dp, 1.0_dp, 0.1_dp, 40.0_dp, 18.0_dp, 3.0_dp, 2.0_dp)
+    beam(3)%sheared = 0.3_dp
+    line%beta = 0.004_dp
+    call compare('slowing-down ions', line, beam, 0.3_dp, (0.24_dp, 0.15_dp), 8, 4)
     if (.not. ok) error stop 'derivatives of the line solver'
     print '(a)', 'gk_line_gradient: PASS'
 contains
@@ -51,17 +57,18 @@ contains
         real(dp), intent(in) :: ky
         complex(dp), intent(in) :: guess
         integer, intent(in) :: trapped, passing
-        real(dp), parameter :: weight(2, 2) = reshape([0.3_dp, 1.0_dp, -0.7_dp, 0.8_dp], [2, 2]), &
+        real(dp), parameter :: plan(2, 3) = reshape([0.3_dp, 1.0_dp, -0.7_dp, 0.8_dp, 0.5_dp, 1.2_dp], [2, 3]), &
             far = 2e-5_dp, near = 2e-6_dp
         integer, parameter :: steps(4) = [1, -1, 2, -2]
         type(gk_line_t) :: t
         type(gk_gradient_t) :: g, q
         complex(dp), allocatable :: phi(:)
         complex(dp) :: omega, d_omega, root(4), exact
-        real(dp) :: flux, fluxes(4), values(2, 2), pattern(size(line%bmag)), d_flux, exact_flux, &
-            errors(3), h, limit, level, d_level, d_heat, exact_heat, rate, d_rate, &
+        real(dp) :: flux, fluxes(4), values(2, size(species)), pattern(size(line%bmag)), d_flux, exact_flux, &
+            errors(3), weight(2, size(species)), h, limit, level, d_level, d_heat, exact_heat, rate, d_rate, &
             unity(8, size(line%bmag))
         integer :: n, k, i, status
+        weight = plan(:, :size(species))
         t = line
         call gk_line_setup(t, trapped, passing, 6)
         n = t%nz*t%fields
@@ -80,6 +87,7 @@ contains
         do k = 1, size(inputs)
             if (inputs(k) == 'beta' .and. t%fields == 1) cycle
             if (any(inputs(k) == ['nu   ', 'Z_eff']) .and. all(species%nu <= 0)) cycle
+            if (any(inputs(k) == ['birth   ', 'critical']) .and. all(species%birth <= 0)) cycle
             if (inputs(k) == 'grad B' .and. t%fields == 2) cycle
             ! Points of the line near a turning point change as the root of their distance from it.
             ! The difference in B deviates by 1e-3 at the far step, 1.5e-5 at the near one and, from
@@ -133,6 +141,8 @@ contains
         case ('nu'); species%nu = species%nu*(1 + part)
         case ('Z_eff'); species%zeff = species%zeff + part
         case ('flow'); species%sheared = species%sheared + part
+        case ('birth'); species%birth = species%birth*(1 + part)
+        case ('critical'); species%critical = species%critical*(1 + part)
         end select
     end subroutine change
 
@@ -160,6 +170,8 @@ contains
         case ('nu'); d = sum(g%species(GK_NU, :)*species%nu*part)
         case ('Z_eff'); d = sum(g%species(GK_ZEFF, :)*part)
         case ('flow'); d = sum(g%species(GK_SHEARED, :)*part)
+        case ('birth'); d = sum(g%species(GK_BIRTH, :)*species%birth*part)
+        case ('critical'); d = sum(g%species(GK_CRITICAL, :)*species%critical*part)
         case default; error stop 'input'
         end select
     end function along

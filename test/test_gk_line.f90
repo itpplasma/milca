@@ -17,6 +17,11 @@
 !!     benchmarks/linear/KBM/kbm_miller_correct.out.nc, mean over the second half of the run;
 !! (h) leading mode of a sheared flow with magnetic fluctuations on two pitch grids;
 !! (i) maxima of B on three turns that differ by rounding give the same matrix as equal ones.
+!! (j) slowing-down ions: response on straight orbits against the integral over the velocity along
+!!     the field, for which int -(dF/dv) dv over the speeds above |v_par| is F(|v_par|), the jump of
+!!     F at birth included. Slope of their pressure against differences;
+!! (k) ions of ever higher energy only dilute the others: the growth rate without them within their
+!!     density over their temperature, for both distributions.
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -78,6 +83,7 @@ program test_gk_line
         /maxval(abs(slope)), 1e-5_dp)
 
     call straight_orbits()
+    call born_on_straight_orbits()
     call rounded_maxima()
 
     ! (d)
@@ -150,8 +156,88 @@ program test_gk_line
     end do
     print '(a, 4f9.5)', 'sheared flow, 14 and 28 pitch cells', om, many(1)
     call check('pitch cells with sheared flow', abs(many(1) - om(1))/abs(many(1)), 0.05_dp)
+    t%beta = 0
+    call gk_line_setup(t, 12, 6, 12)
+    call dilution()
     if (.not. ok) error stop 'FAIL'
 contains
+    subroutine born_on_straight_orbits()
+        type(gk_line_t) :: line
+        type(gk_species_t) :: fast(1)
+        integer, parameter :: points = 121, speeds = 4000
+        real(dp), parameter :: step = 0.1_dp, birth = 30, critical = 9, mass = 4, charge = 2, &
+            slope = 1.3_dp, ky = 0.4_dp, h = 1e-4_dp
+        complex(dp) :: m(points, points), field(points), exact(points), kernel(speeds), near(speeds)
+        real(dp) :: v(speeds), f(speeds), above(speeds), dv, born, slow, p(3), change
+        integer :: i, j
+        line%dl = step
+        allocate (line%bmag(points), source=1 + 1e-9_dp)
+        line%bmag(points/2 + 1) = 1
+        allocate (line%wave2(points), line%curvature(points), line%gradb(points), source=0.0_dp)
+        call gk_line_setup(line, 0, 48, 24)
+        fast(1) = gk_slowing_down(charge, mass, 0.1_dp, birth, critical, slope, 2.0_dp)
+        call gk_pressure(fast(1), p(1), change)
+        fast(1)%tprim = 0
+        call gk_line_matrix(line, fast, ky, w, m)
+        field = [(exp(-((i - 50)*step/1.2_dp)**2), i=1, points)]
+        ! Density of v_par per direction: 2 pi int F v dv
+        born = sqrt(2*birth/mass); slow = sqrt(2*critical/mass)
+        dv = born/speeds
+        v = [((j - 0.5_dp)*dv, j=1, speeds)]
+        f = 1/(v**3 + slow**3)
+        f = f/(2*sum(v**2*f)*dv)
+        above(speeds) = f(speeds)*v(speeds)*dv/2
+        do j = speeds - 1, 1, -1
+            above(j) = above(j + 1) + (f(j)*v(j) + f(j + 1)*v(j + 1))*dv/2
+        end do
+        do i = 1, points
+            exact(i) = charge*field(i)*2*sum(f)*dv/mass
+            do j = 1, points
+                kernel = exp((0, 1)*w*(abs(i - j) + 0.5_dp)*step/v)
+                near = 1
+                if (i /= j) near = exp((0, 1)*w*(abs(i - j) - 0.5_dp)*step/v)
+                kernel = (kernel - near)/((0, 1)*w)*merge(2, 1, i == j)
+                exact(i) = exact(i) + field(j)*(0, 1)*sum((w*charge/mass*f - ky*slope*above)*kernel)*dv
+            end do
+        end do
+        exact = 0.1_dp*charge*exact
+        call check('slowing-down ions on straight orbits', &
+            maxval(abs(matmul(m, field) - exact))/maxval(abs(exact)), 1e-3_dp)
+        do i = -1, 1, 2
+            fast(1) = gk_slowing_down(charge, mass, 0.1_dp*(1 - i*h*slope), birth, &
+                critical*(1 - i*h*2), 0.0_dp, 0.0_dp)
+            call gk_pressure(fast(1), p(2 + i), p(2))
+        end do
+        call check('slope of their pressure', abs((p(1) - p(3))/(2*h)/change - 1), 1e-6_dp)
+    end subroutine born_on_straight_orbits
+
+    subroutine dilution()
+        type(gk_species_t) :: three(3)
+        complex(dp) :: none, with(2), shape(n)
+        integer :: i, kind
+        three(1:2) = s
+        three%sheared = 0
+        three(1)%density = 0.9_dp; three(1)%fprim = (0.8_dp - 0.1_dp*3)/0.9_dp
+        none = (0.2_dp, 0.2_dp); shape = 0
+        call gk_line_root(t, three(:2), 0.3_dp, 1e-10_dp, none, shape, st)
+        if (st /= 0) error stop 'diluted root'
+        do kind = 1, 2
+            do i = 1, 2
+                associate (energy => 1e3_dp*10**(i - 1))
+                    three(3) = gk_species_t(density=0.1_dp, temperature=energy, fprim=3.0_dp, tprim=2.0_dp)
+                    if (kind == 2) three(3) = gk_slowing_down(1.0_dp, 1.0_dp, 0.1_dp, 3*energy, &
+                        energy, 3.0_dp, 2.0_dp)
+                end associate
+                with(i) = none
+                call gk_line_root(t, three, 0.3_dp, 1e-10_dp, with(i), shape, st)
+                if (st /= 0) error stop 'root with fast ions'
+            end do
+            print '(a, 6f10.6)', 'dilution, omega without and with fast ions', none, with
+            ! Density over temperature is the size of the response that remains
+            call check('dilution', maxval(abs(with - none)*[1e3_dp, 1e4_dp])/abs(none), 0.3_dp)
+        end do
+    end subroutine dilution
+
     subroutine straight_orbits()
         !! H = i k_y m v g_p/T int phi(l') exp(i omega |l - l'|/|v|) dl'/v from the side the particle
         !! comes from, over a Maxwellian of v by the midpoint rule
