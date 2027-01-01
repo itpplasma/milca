@@ -1,0 +1,430 @@
+module milca_ec_bernstein
+    ! Electron Bernstein waves behind the conversion at the cut-off (docs/cyclotron-wave-conversion.md):
+    ! electrostatic dispersion relation of a Maxwellian in all orders of the Larmor radius, its rays
+    ! and absorption, and the start of a ray from an O mode ray that reaches the cut-off. A ray has
+    ! the type and the state of milca_ec_waves, so that the deposition is the same.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_ode, only: ode_problem_t, ode_workspace_t, ode_solution_t, ode_integrate
+    use fortnum_special_faddeeva, only: faddeeva_w
+    use fortnum_status, only: fortnum_status_t, FORTNUM_OK
+    use milca_species, only: electron_mass_si, elementary_charge_si
+    use milca_ec_waves, only: ec_trace, ec_medium_t, ec_point_t, ec_wave_t, ec_ray_t, ec_solve, &
+        ec_solve_transposed, ec_vector_y, EC_REST_ENERGY, EC_STATE, EC_OK, EC_UNFINISHED, &
+        EC_RESONANCE, EC_O_MODE
+    use milca_ec_slab, only: ec_slab_t, ec_slab, ec_slab_beam, ec_mjolhus, EC_SLAB_OK
+    use milca_flux_line, only: line_bundle
+    use milca_ec_deposition, only: ec_flux_medium_t, ec_beam_t, ec_enter, ec_deposit
+    implicit none
+    private
+    public :: bernstein_dispersion, bernstein_index, bernstein_trace, bernstein_launch
+    public :: bernstein_heat, bernstein_t
+
+    !> Fractions of the launched power of an O mode beam on an overdense plasma:
+    !> ordinary + absorbed + left = 1
+    type :: bernstein_t
+        real(dp), allocatable :: power(:) !! in every shell, of both waves
+        real(dp) :: ordinary = 0 !! absorbed from the O mode in front of the cut-off
+        real(dp) :: converted = 0, absorbed = 0 !! Bernstein wave
+        real(dp) :: left = 0 !! reflected at the cut-off or not absorbed
+        real(dp) :: mean = 0, width = 0 !! of rho over the power of the Bernstein wave
+        real(dp) :: parallel = 0 !! N along B over that power, for the direction of a current
+        real(dp) :: length = 0, rho = 0 !! k_0 L and the start at the upper hybrid layer, central ray
+        real(dp) :: hamiltonian = 0
+        integer :: failed = 0 !! rays without a start behind the cut-off although they convert
+        type(ec_ray_t) :: axis
+    end type bernstein_t
+
+    real(dp), parameter :: pi = acos(-1.0_dp), light = 299792458.0_dp
+    !> Below this k_0 times the scale length the full wave replaces the formula of a long gradient
+    real(dp), parameter, public :: BERNSTEIN_SHORT = 20
+    !> The electrostatic ray starts where X exceeds the upper hybrid value by this fraction
+    real(dp), parameter :: start = 0.05_dp
+
+    type :: context_t
+        class(ec_medium_t), pointer :: medium => null()
+        type(ec_wave_t) :: wave
+    end type context_t
+contains
+    subroutine bernstein_dispersion(perp2, par, x, y, u, d, g)
+        !! D = N^2 + (2X/u) (1 + zeta_0 sum_n Gamma_n(b) Z(zeta_n)) with u = 2 T_e/(m c^2),
+        !! b = N_perp^2 u/(2 Y^2), zeta_n = (1 - n Y)/(|N_par| sqrt(u)) and Gamma_n = exp(-b) I_n(b).
+        !! g: derivatives in N_perp^2, N_par, X, Y and u.
+        real(dp), intent(in) :: perp2, par, x, y, u
+        complex(dp), intent(out) :: d, g(5)
+        integer, parameter :: most = 120
+        real(dp) :: gam(0:most + 1), b, width, slope, z0, zn
+        complex(dp) :: z, dz, s, sb, sz, sy
+        integer :: n, top
+        b = max(perp2*u/(2*y**2), 1.0e-14_dp)
+        top = min(most, 6 + int(6*sqrt(b) + 0.2_dp*b))
+        call scaled_bessel(b, top + 1, gam)
+        ! The limit N_par = 0 is regular but for the resonances
+        width = max(abs(par), 1.0e-5_dp)*sqrt(u); z0 = 1/width
+        s = 0; sb = 0; sz = 0; sy = 0
+        do n = -top, top
+            associate (k => abs(n))
+                zn = (1 - n*y)/width
+                z = (0, 1)*sqrt(pi)*faddeeva_w(cmplx(zn, 0, dp))
+                dz = -2*(1 + zn*z)
+                slope = (gam(abs(k - 1)) + gam(k + 1))/2 - gam(k)
+                s = s + gam(k)*z; sb = sb + slope*z
+                sz = sz + gam(k)*dz*zn; sy = sy - gam(k)*dz*n/width
+            end associate
+        end do
+        ! d/d ln(width) of zeta_0 sum Gamma Z is -zeta_0 (sum Gamma Z + sum Gamma Z' zeta_n)
+        d = perp2 + par**2 + 2*x/u*(1 + z0*s)
+        g(1) = 1 + 2*x/u*z0*sb*u/(2*y**2)
+        g(2) = 2*par
+        if (abs(par) > 1.0e-5_dp) g(2) = g(2) - 2*x/u*z0*(s + sz)/par
+        g(3) = 2/u*(1 + z0*s)
+        g(4) = 2*x/u*z0*(sy - 2*b/y*sb)
+        g(5) = -2*x/u**2*(1 + z0*s) + 2*x/u*z0*(sb*b/u - (s + sz)/(2*u))
+    end subroutine bernstein_dispersion
+
+    pure subroutine scaled_bessel(b, last, gam)
+        ! exp(-b) I_n(b), n = 0 to last, by the recurrence downwards with sum Gamma_n = 1
+        real(dp), intent(in) :: b
+        integer, intent(in) :: last
+        real(dp), intent(out) :: gam(0:)
+        real(dp) :: above, here, below, total
+        integer :: n
+        gam = 0; above = 0; here = 1.0e-280_dp; total = 0
+        do n = last + 20 + int(2*sqrt(b)), 0, -1
+            if (n <= last) gam(n) = here
+            total = total + merge(1, 2, n == 0)*here
+            if (n == 0) exit
+            below = above + 2*n/b*here
+            above = here; here = below
+            if (here > 1.0e200_dp) then
+                above = above*1.0e-200_dp; here = here*1.0e-200_dp
+                total = total*1.0e-200_dp; gam = gam*1.0e-200_dp
+            end if
+        end do
+        gam = gam/total
+    end subroutine scaled_bessel
+
+    real(dp) function bernstein_index(par, x, y, u) result(perp)
+        !! N_perp of the Bernstein wave, the largest root of Re D for 1/2 < Y < 1. 0 without one.
+        real(dp), intent(in) :: par, x, y, u
+        integer, parameter :: steps = 400
+        real(dp) :: low, high, middle
+        complex(dp) :: d, g(5)
+        integer :: i
+        perp = 0
+        ! b from 50 downwards. D > 0 for short waves
+        high = sqrt(100*y**2/u)
+        do i = 1, steps
+            low = high*0.98_dp
+            call bernstein_dispersion(low**2, par, x, y, u, d, g)
+            if (real(d) < 0) exit
+            high = low
+        end do
+        if (i > steps) return
+        do i = 1, 60
+            middle = (low + high)/2
+            call bernstein_dispersion(middle**2, par, x, y, u, d, g)
+            if (real(d) < 0) then
+                low = middle
+            else
+                high = middle
+            end if
+        end do
+        perp = (low + high)/2
+    end function bernstein_index
+
+    subroutine bernstein_trace(medium, wave, y0, n0, ray)
+        !! The ray from y0 with the index n0 until its power is absorbed or it leaves the plasma. The
+        !! parameter t is the length in m.
+        class(ec_medium_t), intent(in), target :: medium
+        type(ec_wave_t), intent(in) :: wave
+        real(dp), intent(in) :: y0(3), n0(3)
+        type(ec_ray_t), intent(out) :: ray
+        integer, parameter :: parts = 1000
+        real(dp), parameter :: absorbed = 25
+        type(ode_problem_t) :: problem
+        type(ode_workspace_t) :: work
+        type(ode_solution_t) :: part
+        type(ec_point_t) :: point
+        type(context_t) :: context
+        type(fortnum_status_t) :: status
+        real(dp) :: z(EC_STATE), step, d
+        integer :: k, i, last
+        context%medium => medium; context%wave = wave
+        step = medium%length/50
+        z = 0; z(1:3) = y0; z(4:6) = n0
+        problem%rhs => ray_rhs
+        problem%rtol = wave%tolerance; problem%atol = wave%tolerance/10; problem%hmax = step
+        allocate (ray%t(1), ray%z(EC_STATE, 1))
+        ray%t = 0; ray%z(:, 1) = z
+        do k = 1, parts
+            problem%t0 = (k - 1)*step; problem%t1 = k*step; problem%y0 = z
+            call ode_integrate(problem, work, part, status, context)
+            last = part%nsteps + 1
+            do i = 2, last
+                z = part%y(:, i)
+                call medium%evaluate(z(1:3), point)
+                if (.not. point%inside) then
+                    last = i - 1; ray%status = EC_OK; exit
+                end if
+                call hamiltonian(wave, point, z(4:6), d)
+                ray%hamiltonian = max(ray%hamiltonian, abs(d))
+                if (z(7) > absorbed) then
+                    last = i; ray%status = EC_OK; exit
+                end if
+            end do
+            ray%t = [ray%t, part%t(2:last)]
+            ray%z = reshape([ray%z, part%y(:, 2:last)], [EC_STATE, size(ray%t)])
+            if (ray%status == EC_UNFINISHED .and. status%code /= FORTNUM_OK) ray%status = EC_RESONANCE
+            if (ray%status /= EC_UNFINISHED) exit
+        end do
+    end subroutine bernstein_trace
+
+    subroutine ray_rhs(t, y, dydt, ctx)
+        ! Group velocity along -dD/dN, because D grows with the frequency:
+        ! dx/dt = -dD/dN, dN/dt = dD/dx, d tau/dt = 2 k Im D, over |dx/dt|
+        real(dp), intent(in) :: t, y(:)
+        real(dp), intent(out) :: dydt(:)
+        class(*), intent(in), optional :: ctx
+        type(ec_point_t) :: p
+        complex(dp) :: d, g(5)
+        real(dp) :: yv(3), yy, b(3), across(3), par, x, u, dn(3), dyv(3), force(3), speed
+        associate (unused => t); end associate
+        select type (ctx)
+        type is (context_t)
+            call ctx%medium%evaluate(y(1:3), p)
+            yv = ec_vector_y(p, ctx%wave); yy = norm2(yv); b = yv/yy
+            x = density_ratio(p, ctx%wave); u = 2*p%temperature/EC_REST_ENERGY
+            par = dot_product(y(4:6), b); across = y(4:6) - par*b
+            call bernstein_dispersion(sum(across**2), par, x, yy, u, d, g)
+            dn = real(g(2))*b + 2*real(g(1))*across
+            dyv = real(g(4))*b + (real(g(2)) - 2*par*real(g(1)))*across/yy
+            force = matmul(dyv, p%by)*yy/norm2(p%b)
+            if (p%density > 0) force = force + real(g(3))*x/p%density*p%ny
+            force = force + real(g(5))*2/EC_REST_ENERGY*p%ty
+            speed = norm2(dn)
+            dydt(1:3) = -ec_solve(p%xy, dn)/speed
+            dydt(4:6) = ec_solve_transposed(p%xy, force)/speed
+            dydt(7) = 2*(2*pi*ctx%wave%frequency/light)*aimag(d)/speed
+            dydt(8:9) = [p%rho, p%rho**2]*exp(-y(7))*dydt(7)
+        end select
+    end subroutine ray_rhs
+
+    subroutine hamiltonian(wave, p, n, error)
+        ! Re D over the size of its terms
+        type(ec_wave_t), intent(in) :: wave
+        type(ec_point_t), intent(in) :: p
+        real(dp), intent(in) :: n(3)
+        real(dp), intent(out) :: error
+        complex(dp) :: d, g(5)
+        real(dp) :: yv(3), par, perp2
+        yv = ec_vector_y(p, wave)
+        par = dot_product(n, yv)/norm2(yv); perp2 = sum(n**2) - par**2
+        call bernstein_dispersion(perp2, par, density_ratio(p, wave), norm2(yv), &
+            2*p%temperature/EC_REST_ENERGY, d, g)
+        error = real(d)/(perp2*abs(g(1)))
+    end subroutine hamiltonian
+
+    real(dp) function density_ratio(p, wave) result(x)
+        type(ec_point_t), intent(in) :: p
+        type(ec_wave_t), intent(in) :: wave
+        x = p%density*elementary_charge_si**2/(8.8541878188e-12_dp*electron_mass_si &
+            *(2*pi*wave%frequency)**2)
+    end function density_ratio
+
+    subroutine bernstein_launch(medium, wave, ray, converted, depth, length, y0, n0, status, &
+            waist, reached, margin)
+        !! Conversion of an O mode ray at the cut-off. converted is the fraction of the power there,
+        !! depth the optical depth of the O mode up to it, length k_0 times the scale length of the
+        !! density. The layer between the cut-off and the upper hybrid resonance counts as flat: the
+        !! index along it stays. The Bernstein ray starts at y0 with n0. status 0, or 1 if the ray does
+        !! not come near a cut-off, 2 for Y outside of 1/2 to 1 or no wave at the resonance. reached is
+        !! the step of the ray at the cut-off. waist is k_0 times the radius of the beam, whose plane
+        !! waves spread around each ray, or 0. margin replaces `start`.
+        class(ec_medium_t), intent(in) :: medium
+        type(ec_wave_t), intent(in) :: wave
+        type(ec_ray_t), intent(in) :: ray !! O mode
+        real(dp), intent(out) :: converted, depth, length, y0(3), n0(3)
+        integer, intent(out) :: status
+        real(dp), intent(in), optional :: waist, margin
+        integer, intent(out), optional :: reached
+        type(ec_point_t) :: p
+        type(ec_slab_t) :: slab
+        real(dp) :: up(3), yv(3), yy, b(3), k0, x, last, nz, ny, tangential(3), par, perp, r(2)
+        real(dp) :: radius, first, normal, side(3), u, yc(3)
+        integer :: i, k
+        converted = 0; depth = 0; length = 0; y0 = 0; n0 = 0; status = 1
+        if (wave%mode /= EC_O_MODE) return
+        k0 = 2*pi*wave%frequency/light; radius = 0; first = start
+        if (present(waist)) radius = waist
+        if (present(margin)) first = margin
+        last = -1; k = 0
+        do i = 1, size(ray%t)
+            call medium%evaluate(ray%z(1:3, i), p)
+            x = density_ratio(p, wave)
+            if (x < last) exit
+            k = i; last = x
+            if (x > 1) exit
+        end do
+        if (present(reached)) reached = k
+        if (last < 0.3_dp) return
+        depth = ray%z(7, k)
+        yc = ray%z(1:3, k)
+        call medium%evaluate(yc, p)
+        up = ec_solve_transposed(p%xy, p%ny)
+        if (.not. norm2(up) > 0) return
+        up = up/norm2(up)
+        ! On to the cut-off itself, where the gradient counts
+        call along(1.0_dp, 0.0_dp, yc, up, p, i)
+        if (i /= 0) return
+        length = k0*p%density/norm2(ec_solve_transposed(p%xy, p%ny))
+        yv = ec_vector_y(p, wave); yy = norm2(yv); b = yv/yy
+        status = 2
+        if (yy >= 1 .or. yy <= 0.5_dp) return
+        tangential = ray%z(4:6, k) - dot_product(ray%z(4:6, k), up)*up
+        nz = dot_product(tangential, b)
+        side = [b(2)*up(3) - b(3)*up(2), b(3)*up(1) - b(1)*up(3), b(1)*up(2) - b(2)*up(1)]
+        ny = dot_product(tangential, side/norm2(side))
+        if (length >= BERNSTEIN_SHORT) then
+            converted = ec_mjolhus(length, yy, ny, nz, radius)
+        else
+            ! x along the gradient, z along B: y = z x x
+            x = (1 + yy)*length + 15
+            call ec_slab([(x*i/3, i=0, 3)], [(x*i/(3*length), i=0, 3)], &
+                spread([0.0_dp, 0.0_dp, yy], 2, 4), slab, i)
+            if (i == EC_SLAB_OK) call ec_slab_beam(slab, ny, nz, [radius, radius], EC_O_MODE, converted, &
+                r, i)
+            if (i /= EC_SLAB_OK) return
+        end if
+        ! The hotter the plasma, the further inside the electrostatic wave begins
+        do k = 0, 3
+            y0 = yc
+            call along(0.0_dp, 1 + first*2**k, y0, up, p, i)
+            if (i /= 0) return
+            yv = ec_vector_y(p, wave); b = yv/norm2(yv); u = 2*p%temperature/EC_REST_ENERGY
+            par = dot_product(tangential, b)
+            perp = bernstein_index(par, density_ratio(p, wave), norm2(yv), u)
+            if (perp > 0) exit
+        end do
+        ! The index along the layer, in the plane normal to the gradient at the start
+        up = ec_solve_transposed(p%xy, p%ny); up = up/norm2(up)
+        tangential = tangential - dot_product(tangential, up)*up
+        par = dot_product(tangential, b)
+        perp = bernstein_index(par, density_ratio(p, wave), norm2(yv), u)
+        tangential = tangential - par*b
+        normal = perp**2 - sum(tangential**2)
+        if (.not. perp > 0 .or. .not. normal > 0) return
+        ! The group velocity points to the dense side, against N across the field
+        n0 = par*b + tangential - sqrt(normal)*up
+        status = 0
+    contains
+        subroutine along(aim, hybrid, y, up, p, status)
+            ! y moves on the straight line through it along up to where X = aim + hybrid (1 - Y^2)
+            real(dp), intent(in) :: aim, hybrid, up(3)
+            real(dp), intent(inout) :: y(3)
+            type(ec_point_t), intent(out) :: p
+            integer, intent(out) :: status
+            real(dp) :: value, slope, step
+            integer :: it
+            status = 1
+            do it = 1, 60
+                call medium%evaluate(y, p)
+                value = density_ratio(p, wave) - aim - hybrid*(1 - sum(ec_vector_y(p, wave)**2))
+                if (abs(value) < 1.0e-11_dp) then
+                    status = 0; return
+                end if
+                slope = dot_product(ec_solve_transposed(p%xy, p%ny), up)*density_ratio(p, wave) &
+                    /max(p%density, 1.0_dp)
+                if (.not. p%inside .or. .not. slope > 0) return
+                ! One step is at most a fifth of the scale length of the density
+                step = -value/slope
+                step = sign(min(abs(step), 0.2_dp*medium%length), step)
+                y = y + ec_solve(p%xy, step*up)
+            end do
+        end subroutine along
+    end subroutine bernstein_launch
+
+    subroutine bernstein_heat(medium, beam, edges, result)
+        !! Power of an O mode beam between the labels edges(k) and edges(k+1) through the conversion at
+        !! the cut-off. What is reflected there leaves without further absorption.
+        type(ec_flux_medium_t), intent(in) :: medium
+        type(ec_beam_t), intent(in) :: beam
+        real(dp), intent(in) :: edges(:)
+        type(bernstein_t), intent(out) :: result
+        type(ec_ray_t), allocatable :: rays(:)
+        real(dp), allocatable :: weight(:), x0(:, :), d0(:, :), share(:, :), sums(:, :)
+        integer, allocatable :: failed(:)
+        integer :: k, n
+        call line_bundle(beam%position, beam%direction, beam%radius, beam%focus, beam%rings, &
+            beam%spokes, weight, x0, d0)
+        n = size(weight)
+        allocate (rays(n), share(size(edges) - 1, n), sums(8, n), failed(n))
+        !$omp parallel do default(none) schedule(dynamic) private(k) &
+        !$omp shared(n, medium, beam, edges, x0, d0, rays, share, sums, failed)
+        do k = 1, n
+            call one_ray(medium, beam, x0(:, k), d0(:, k), edges, rays(k), share(:, k), sums(:, k), &
+                failed(k))
+        end do
+        !$omp end parallel do
+        result%power = matmul(share, weight)
+        sums(:6, :) = sums(:6, :)*spread(weight, 1, 6)
+        result%ordinary = sum(sums(1, :)); result%converted = sum(sums(2, :))
+        result%absorbed = sum(sums(3, :)); result%failed = sum(failed)
+        result%left = sum(weight) - result%ordinary - result%absorbed
+        if (result%absorbed > 0) then
+            result%mean = sum(sums(4, :))/result%absorbed
+            result%width = sqrt(max(sum(sums(5, :))/result%absorbed - result%mean**2, 0.0_dp))
+            result%parallel = sum(sums(6, :))/result%absorbed
+        end if
+        result%length = sums(7, n); result%rho = sums(8, n); result%axis = rays(n)
+        do k = 1, n
+            result%hamiltonian = max(result%hamiltonian, rays(k)%hamiltonian)
+        end do
+    end subroutine bernstein_heat
+
+    subroutine one_ray(medium, beam, x0, d0, edges, ray, share, sums, failed)
+        ! sums: absorbed O mode, converted, absorbed Bernstein wave, its integrals of rho, rho^2 and
+        ! N_par, k_0 L, rho of the start
+        type(ec_flux_medium_t), intent(in) :: medium
+        type(ec_beam_t), intent(in) :: beam
+        real(dp), intent(in) :: x0(3), d0(3), edges(:)
+        type(ec_ray_t), intent(out) :: ray
+        real(dp), intent(out) :: share(:), sums(8)
+        integer, intent(out) :: failed
+        type(ec_ray_t) :: cold
+        type(ec_point_t) :: p
+        real(dp) :: z0(EC_STATE), converted, depth, length, y0(3), n0(3), before, step
+        real(dp) :: part(size(share))
+        integer :: status, reached, i, last
+        share = 0; sums = 0; failed = 0
+        call ec_enter(medium, beam%wave, x0, d0, z0, status)
+        if (status /= EC_OK) return
+        call ec_trace(medium, beam%wave, z0(1:3), z0(4:6), cold)
+        call bernstein_launch(medium, beam%wave, cold, converted, depth, length, y0, n0, status, &
+            2*pi*beam%wave%frequency/light*beam%radius, reached)
+        cold%t = cold%t(:reached); cold%z = cold%z(:, :reached)
+        call ec_deposit(cold, edges, share)
+        before = exp(-cold%z(7, reached))
+        sums(1) = 1 - before
+        if (status == 1) return
+        converted = converted*before
+        sums(2) = converted; sums(7) = length
+        if (status /= 0) then
+            failed = merge(1, 0, converted > 0)
+            return
+        end if
+        sums(8) = norm2(y0(1:2))
+        call bernstein_trace(medium, beam%wave, y0, n0, ray)
+        call ec_deposit(ray, edges, part)
+        share = share + converted*part
+        last = size(ray%t)
+        sums(3) = converted*(1 - exp(-ray%z(7, last)))
+        sums(4:5) = converted*ray%z(8:9, last)
+        do i = 1, last
+            call medium%evaluate(ray%z(1:3, i), p)
+            step = dot_product(ray%z(4:6, i), p%b)/norm2(p%b)
+            if (i > 1) sums(6) = sums(6) + converted*(step + length)/2 &
+                *(exp(-ray%z(7, i - 1)) - exp(-ray%z(7, i)))
+            length = step
+        end do
+    end subroutine one_ray
+end module milca_ec_bernstein

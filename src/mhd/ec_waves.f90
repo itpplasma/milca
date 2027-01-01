@@ -31,9 +31,10 @@ module milca_ec_waves
     integer, parameter :: nodes = 24
 
     !> The plasma at one position: dx/dy, B [T] and dB_i/dy_j, n_e [m^-3] and its gradient in y,
-    !> T_e [eV], the flux label and the Cartesian position x [m].
+    !> T_e [eV] and its gradient, the flux label and the Cartesian position x [m].
     type :: ec_point_t
         real(dp) :: xy(3, 3) = 0, b(3) = 0, by(3, 3) = 0, density = 0, ny(3) = 0, temperature = 0
+        real(dp) :: ty(3) = 0
         real(dp) :: rho = 0, x(3) = 0
         logical :: inside = .true.
     end type ec_point_t

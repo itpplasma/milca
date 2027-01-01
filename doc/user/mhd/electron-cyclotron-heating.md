@@ -59,6 +59,24 @@ absorbed + wall + hybrid - 1      -2.22E-16
 `absorbed in all` is followed by its numerical error and by the error from the relative errors of the input, at a fixed share of the plasma in the background.
 The profile then contains all passes and the background. Power that reaches the upper hybrid resonance is printed in a line of its own and is not absorbed.
 
+With `bernstein = .true.` an O mode beam on a plasma above the cut-off density converts into the electron Bernstein wave
+([method](https://github.com/itpplasma/milca/blob/main/docs/cyclotron-wave-conversion.md)). The
+[example](https://github.com/itpplasma/milca/blob/main/examples/heating/bernstein_heating.nml) prints
+
+```text
+#                              value   numerical
+O mode absorbed            0.00000    0.00E+00
+converted                  0.80024    6.59E-04
+Bernstein absorbed         0.80024    6.59E-04
+mean rho                   0.23594    8.31E-05
+width in rho (rms)         0.02337    4.97E-04
+N along B, absorbed       -0.34009    1.28E-04
+left                       0.19976
+```
+
+and the same profile as below. The window of the angles is a few degrees wide, so scan both angles first. Rays need a field between 0.5 and 1 of the
+resonance at the cut-off. Others are counted as without a Bernstein wave.
+
 Output of one pass for the stellarator:
 
 ```text

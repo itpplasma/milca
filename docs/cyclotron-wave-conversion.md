@@ -30,6 +30,18 @@ $$T = \exp\Big\{-\pi k_0L\sqrt{Y/2}\,\big[2(1+Y)(N_{opt}-N_z)^2+N_y^2\big]\Big\}
 **Rough cut-off** [2]. Density fluctuations $\tilde n/n$ with the correlation length $\lambda_y$ tilt the layer. The tangent of the tilt is normal with the
 deviation $s = L\,(\tilde n/n)/\lambda_y$, and the conversion is the mean over the tilts.
 
+**Bernstein wave** behind the upper hybrid layer, `bernstein = .true.` in [`ec_heating`](../doc/user/mhd/electron-cyclotron-heating.md). It is nearly electrostatic. With
+$u=2T_e/(mc^2)$, $b=N_\perp^2u/(2Y^2)$, $\zeta_n=(1-nY)/(|N_\parallel|\sqrt u)$, $\Gamma_n=e^{-b}I_n(b)$ and the dispersion function $Z$,
+
+$$D = N^2+\frac{2X}{u}\Big[1+\zeta_0\sum_n\Gamma_n(b)Z(\zeta_n)\Big] = 0. \tag{C4}$$
+
+The rays follow $\dot x=-\partial_N\mathrm{Re}D$, $\dot N=\partial_x\mathrm{Re}D$, and the optical depth grows with $2k_0\,\mathrm{Im}D$. Steps of `ec_heating` for each ray:
+
+1. The O mode ray ends at its largest density. From there the program goes along the gradient to $X=1$ and takes $L$, $Y$, $N_y$ and $N_z$.
+2. The conversion is (C3) for $k_0L\ge20$ and the full wave below, in both cases the mean over the plane waves of the beam around the ray.
+3. The Bernstein ray starts at $X=1.05\,(1-Y^2)$ with the same index along the layer and the group velocity inwards.
+4. Its power enters the same shells as that of the O mode. What is reflected at the cut-off leaves.
+
 ## Checks
 
 | Test `ec_slab_*` | Independent solution | Difference |
@@ -45,6 +57,19 @@ deviation $s = L\,(\tilde n/n)/\lambda_y$, and the conversion is the mean over t
 | `collisions` | limit of weak collisions against the complex path | 3e-7 |
 | `warm` | (C2) against (C1), $\mu=500$, 2000, 8000 | 1e-3, 2.4e-4, 7e-5, falls as $1/\mu$ |
 | `warm` | power of the Bernstein wave against the missing reflection | 1e-12 |
+
+| Test `ec_bernstein_*` | Independent solution | Difference |
+|---|---|---|
+| `dispersion` | (C4) as the integral over the past time of the orbits, $Y=0.52$ to 0.97, $b$ up to 5.6 | 7e-13 |
+| `dispersion` | first order in $b$, the term (C2) | falls as $b^2$ |
+| `derivative` | differences of (C4) | 4e-8 |
+| `slab` | quadrature of the local root across a slab with gradients of density, field and temperature, $\tau=4.6$ | 1e-6 |
+| `torus` | $RN_\varphi$ constant | 8e-10 |
+| `torus` | $D=0$ along the ray | 4e-9 |
+| `torus` | start twice as far behind the resonance, mean $\rho$ | 7e-6 |
+| `launch` | conversion of a ray against the full wave of its slab, jump at $k_0L=20$ | 1e-8, 0.004 |
+| `full` | phase of the full wave behind the resonance against the root of its own medium, $\mu=2\times10^4$, $8\times10^4$ | 0.7 % |
+| `full` | the same root against (C4) | 4.4 %, 2.2 %, falls with $T_e$ |
 
 ## Other codes
 
@@ -94,12 +119,17 @@ layer, and MAST (60.5 GHz, window of 2°), for which the review states no gradie
 | $\lvert N_x\rvert k_0L\gg1$ | rays. Their loss up to the cut-off and back agrees within 5e-4 at $k_0L=50$ (`wkb`) |
 | cut-off, $k_0L\ge20$ | (C3), error below 0.015 |
 | cut-off, $k_0L<20$ | `ec_conversion` |
-| upper hybrid layer | (C2), a ray stops there |
+| upper hybrid layer | flat layer, (C2) as a check |
+| behind it | rays of (C4) |
 
 ## Open points
 
 - Curvature of the layer. TJ-II shows that it sets the poloidal window.
-- The Bernstein wave after the conversion: its rays, absorption and current.
+- Current of the Bernstein wave. The program prints the mean $N_\parallel$ of the absorbed power, which gives its direction only.
+- $Y<1/2$ at the cut-off, such as 140 GHz at 2.5 T in W7-X: the wave starts on the other side of the resonance. The program counts these rays and does not follow them.
+- (C4) is not relativistic and has no collisions. Collisions damp the wave at the upper hybrid layer of a cold edge.
+- Published rays of the Bernstein wave. The equilibria of TJ-II and W7-AS behind them are not public.
+- Derivatives of the profile in the input. They exist for the O and X mode only.
 - (C2) is the first order in the Larmor radius. It fails where $N_x^2\gtrsim\mu Y^2$ and at $Y=1/2$.
 - Decay into other waves at high power.
 

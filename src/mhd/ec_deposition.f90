@@ -124,7 +124,7 @@ contains
         point%by = self%field*regular(bu, c, s, min(rho, 1.0_dp))
         call cubic_spline_eval(self%profiles, min(rho, 1.0_dp)**2, values, slopes)
         point%density = max(values(1), 0.0_dp); point%temperature = max(values(2), 1.0_dp)
-        point%ny = [2*y(1), 2*y(2), 0.0_dp]*slopes(1)
+        point%ny = [2*y(1), 2*y(2), 0.0_dp]*slopes(1); point%ty = [2*y(1), 2*y(2), 0.0_dp]*slopes(2)
     end subroutine flux_evaluate
 
     pure function regular(d, c, s, rho) result(r)

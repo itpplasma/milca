@@ -157,6 +157,9 @@ contains
         ! The plane waves differ by 0.005 from the formula, and the polarisation is that of the
         ! centre
         call require(t, expected, 0.005_dp, 'beam')
+        call require(ec_mjolhus(length, y, 0.0_dp, best, waist), expected, 1.0e-14_dp, 'closed mean')
+        call ec_slab_beam(slab, 0.04_dp, best + 0.02_dp, [waist, waist], EC_O_MODE, t, r, status)
+        call require(t, ec_mjolhus(length, y, 0.04_dp, best + 0.02_dp, waist), 0.01_dp, 'beside it')
         call ec_slab_beam(slab, 0.05_dp, best, [0.0_dp, 0.0_dp], EC_O_MODE, t, r, status)
         call ec_slab_conversion(slab, 0.05_dp, best, EC_O_MODE, expected, r, status)
         call require(t, expected, 1.0e-12_dp, 'plane wave')

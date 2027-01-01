@@ -8,7 +8,7 @@ module ec_test_media
     !> n = rise x/length, B = b0 (sin(tilt) y + cos(tilt) z)(1 + slope x) between left and right
     type, extends(ec_medium_t) :: slab_t
         real(dp) :: base = 0, rise = 0, b0 = 1, slope = 0, tilt = 0, warm = 1.0e3_dp
-        real(dp) :: left = 0, right = 1
+        real(dp) :: left = 0, right = 1, warmer = 0 !! T_e = warm + warmer x
     contains
         procedure :: evaluate => slab_evaluate
     end type slab_t
@@ -38,7 +38,7 @@ contains
         point%b = self%b0*(1 + self%slope*y(1))*direction
         point%by(:, 1) = self%b0*self%slope*direction
         point%density = self%base + self%rise*y(1); point%ny(1) = self%rise
-        point%temperature = self%warm
+        point%temperature = self%warm + self%warmer*y(1); point%ty(1) = self%warmer
         point%inside = y(1) >= self%left .and. y(1) <= self%right
     end subroutine slab_evaluate
 
@@ -124,6 +124,7 @@ contains
             point%by(:, i) = self%field*(tube_field(self%tube, y + e, up) &
                 - tube_field(self%tube, y - e, down))/(2*h)
             point%ny(i) = -0.6_dp*self%n0*(up**2 - down**2)/(2*h)
+            point%ty(i) = -self%t0*(up**2 - down**2)/(2*h)
         end do
         point%density = self%n0*(1 - 0.6_dp*point%rho**2)
         point%temperature = max(self%t0*(1 - point%rho**2), 1.0_dp)
