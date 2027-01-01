@@ -4,7 +4,7 @@ module milca_pulse_length
     use milca_coils_3d, only: coil_mu0
     use milca_plant_leaves, only: pulse_flux, pulse_flux_vjp
     use milca_bootstrap_leaves, only: bootstrap_conductivity
-    use milca_spitzer_leaves, only: spitzer_conductivity
+    use milca_plasma_closure_leaves, only: spitzer_conductivity
     use milca_profile_geometry, only: geometry_ellipse, profile_geometry_t
     use milca_coulomb_logarithm, only: coulomb_electron
     implicit none
