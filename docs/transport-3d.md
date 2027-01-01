@@ -401,7 +401,7 @@ $$f(\mathbf v)\propto v_n\exp\Big(-\frac{m_i(\mathbf v-c_s\mathbf b)^2}{2T_i}\Bi
 
 at the plate, gains the energy of the calculated sheath in the normal direction and is reflected at its own energy and angle [EIRENE manual, Secs. 1.5.1 and 2.7]. In the published
 state of TCV-X21 this reflects 0.345 and 0.361 of the ions at the two targets with 41.8 and 38.0 eV per atom, where EIRENE has 0.341 and 0.359 with 42.6 and 38.7 eV.
-`side_release = 'reflected'` treats the ions through the outer boundary like this without drift and sheath, mean energy \(2T_i\).
+`side_release = 'reflected'` treats the ions through the outer boundary like this without drift and sheath, mean energy \(2T_i\). `side_files` gives this boundary the reflection of another material, by default that of `reflection_files`.
 
 `molecule_file = 'amjuel.tex'` lets the ions and atoms that are not reflected leave the wall as [molecules](wall-loads.md#molecules) of the temperature `wall_k` (1160 K) instead of
 atoms with `release_ev`. It needs `atom_rounds` and the file of AMJUEL from [eirene.de](https://www.eirene.de), which MILCA does not contain. With the ions \(A_M\) made of molecules less those

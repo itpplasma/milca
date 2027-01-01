@@ -4,7 +4,9 @@
 # with fluid atoms, then with atoms as particles, with synthetic rates. Density and temperatures
 # are those asked for, the area of the outer boundary is that of its surface, and the ions that
 # enter are the atoms that the inner boundary and the wall keep. The particles have the limits, the
-# thermal force and the impact of the ions of an edge code, and its atoms from the outer boundary.
+# thermal force and the impact of the ions of an edge code, and its atoms from the outer boundary,
+# which reflects every ion with its energy, 2 T_i on average where the heat leaves as
+# side_leak(2)/side_leak(1) T_i per ion. 5000 particles carry it with a scatter of 1 %.
 # Usage: check_edge_domain.sh EDGE_TRANSPORT CASE   CASE of edge_transport without flow
 set -e
 dir=edge-domain
@@ -29,12 +31,15 @@ reflect() {
   printf '# second: deg\n# second_values: 0 30 60 85\n'
   awk -v r="$2" 'BEGIN {c[1] = 1; c[2] = 0.866; c[3] = 0.5; c[4] = 0.087
     for (e = 1; e <= 10000; e *= 10) {
-      printf "%g", e; for (k = 1; k <= 4; k++) printf " %.5f", 1 - (1 - r/e^0.1)*c[k]; print ""}}'
+      printf "%g", e; for (k = 1; k <= 4; k++) printf " %.5f", r < 1 ? 1 - (1 - r/e^0.1)*c[k] : 1
+      print ""}}'
 }
+reflect particle 1 > $dir/all.dat; reflect energy 1 > $dir/all-energy.dat
 reflect particle 0.5 > $dir/share.dat; reflect energy 0.3 > $dir/energy.dat
 options="limit_form = 'harmonic', thermal_force_limited = T, coulomb_log_cold = T"
 options="$options, low_collisionality = T, T, ion_impact = 'maxwellian', side_release = 'reflected'"
 options="$options, reflection_files = '$dir/share.dat', '$dir/energy.dat'"
+options="$options, side_files = '$dir/all.dat', '$dir/all-energy.dat'"
 sed -i "s#atom_rounds#$options, atom_rounds#" $dir/particles.nml
 for name in fluid particles; do "$1" --config $dir/$name.nml > $dir/$name.log; done
 # Plasma and particles approach each other slowly: with 800000 particles the ions that enter still
@@ -58,6 +63,7 @@ awk -F, '
     b = v[2, "ions_inner_s"]/((1 - v[2, "share_ionised_particles"])* \
       (v[2, "ions_to_wall_s"] + v[2, "ions_side_s"])) - 1
     c = v[2, "atoms_from_side_s"]/v[2, "ions_side_s"] - 1
-    print n, bad + 0, te, ti, a, b, v[2, "atoms_absorbed_inner_s"]/v[2, "ions_inner_s"], c
-    exit !(n > 20 && !bad && a*a < 1e-10 && b*b < 0.1^2 && c*c < 1e-10)
+    d = v[2, "power_W_atoms_from_side"]/(2*v[2, "power_W_ions_side"]/10) - 1
+    print n, bad + 0, te, ti, a, b, v[2, "atoms_absorbed_inner_s"]/v[2, "ions_inner_s"], c, d
+    exit !(n > 20 && !bad && a*a < 1e-10 && b*b < 0.1^2 && c*c < 1e-10 && d*d < 0.04^2)
   }' $dir/fluid_summary.csv $dir/particles_summary.csv $dir/particles_nodes.csv
