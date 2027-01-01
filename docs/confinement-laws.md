@@ -60,7 +60,7 @@ Level: root mean square over the devices of the mean \(\ln(\tau_{\text{measured}
 | ohmic, smaller of both | | | 3 of 5 | 0.34 | ASDEX 1.50, JFT-2M 1.67 |
 | negative triangularity | DIII-D | 0.01 | none | | |
 
-- The shape factor \(q_{95}/q_{\text{cyl}}\) enters the conductive pedestal with the power 2.1 and has the median 2.4 in the indented
+- The shape factor \(q_{95}/q_{\text{cyl}}\) enters the conductive pedestal with the power 2.46 and has the median 2.4 in the indented
   plasmas of PBX-M, 1.2 to 1.7 in the others. The law is not valid there.
 - ITPA20-IL states conditions on the safety factor and the effective charge besides its range. The spherical tokamaks
   were not in its data. TCV has 6 discharges.
