@@ -26,6 +26,9 @@ module milca_charge_states_3d
         real(dp), allocatable :: length(:)
         !> Decay length [m] of the density beside the plasma, 0 without loss to that side.
         real(dp) :: decay = 0
+        !> Area [m^2] per node through which the ions leave with the speed of sound, none if
+        !> absent, and that speed [m/s], without the impurity if absent.
+        real(dp), allocatable :: leak(:), sound(:)
         !> Ionisation of k = 1..Z-1 to k + 1 and recombination back [m^3/s], charge and node.
         real(dp), allocatable :: ionisation(:, :), recombination(:, :)
         !> Diffusivity across the field [m^2/s] and ions of charge 1 made per time [1/s].
@@ -41,7 +44,6 @@ contains
 
     !> Density n(charge, node) [m^-3] in the plasma y = (ln Te, ln Ti, ln n, u/speed and, if
     !> present, potential/volt) and ions per time [1/s] into the wall per leg and charge.
-    !> ion_mass [kg] sets the speed of sound.
     subroutine charge_states_solve(m, imp, y, n, wall, ok)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
@@ -75,7 +77,7 @@ contains
         ! With no conduction along the field only the part across it remains.
         call fa_diffusion(m, tiny(1.0_dp), imp%d, 1.0_dp, across)
         ! Every charge: transport in the nodes and to the neighbours, side and reactions.
-        top = z*(size(across%val) + 5*m%n + &
+        top = z*(size(across%val) + 6*m%n + &
             m%nlegs + 3*size(m%node))
         call csc_matmul(back, step, along, st)
         top = top + z*size(along%val)
@@ -109,6 +111,7 @@ contains
             end do
             do i = 1, m%n
                 if (imp%decay > 0) call put(at + i, at + i, m%side(i)*imp%d(i)/imp%decay)
+                if (allocated(imp%leak)) call put(at + i, at + i, imp%leak(i)*sound_at(imp, y, i))
                 if (k == z) cycle
                 call put(at + i, at + i, size1(i)*imp%ionisation(k, i))
                 call put(at + m%n + i, at + i, -size1(i)*imp%ionisation(k, i))
@@ -237,7 +240,7 @@ contains
     !> rates are as the squares of the charges and the root of the reduced mass.
     pure subroutine mixture(fuel, n, mass, ion, rich, mixed)
         real(dp), intent(in) :: fuel, n(:), mass, ion
-        real(dp), intent(out) :: rich(2), mixed(4)
+        real(dp), intent(out) :: rich(2), mixed(5)
         real(dp) :: electrons, square, z, own, other, both
         integer :: k
         electrons = fuel; square = 0
@@ -249,6 +252,8 @@ contains
         z = (fuel + square)/electrons
         mixed(1) = (z + 0.24_dp)/(z*(z + 4.2_dp))*5.2_dp/1.24_dp
         mixed(3) = (0.58_dp + 0.74_dp/1.76_dp)/(z*(0.58_dp + 0.74_dp/(0.76_dp + z)))
+        ! Within 1.3 % of the coefficients of Braginskii for z = 1, 2, 3, 4 and infinity.
+        mixed(5) = (z + 0.485_dp)/(z + 2.176_dp)*3.176_dp/1.485_dp
         both = sqrt(2*mass/(mass + ion))
         own = fuel/(fuel + both*square)
         other = 0
@@ -284,7 +289,7 @@ contains
             s = m%length(l)
             here = y(:4, a)
             te = exp(here(1)); ti = exp(here(2))
-            sound = sqrt(qe*(te(1) + ti(1))/(imp%ion*amu))
+            sound = sound_at(imp, y, a)
             area = m%area(l)
             phi = 0
             if (m%tri(l) > 0) then
@@ -332,6 +337,17 @@ contains
             end do
         end do
     end subroutine leg_fluxes
+
+    pure real(dp) function sound_at(imp, y, a)
+        type(impurity_t), intent(in) :: imp
+        real(dp), intent(in) :: y(:, :)
+        integer, intent(in) :: a
+        if (allocated(imp%sound)) then
+            sound_at = imp%sound(a)
+        else
+            sound_at = sqrt(qe*sum(exp(y(:2, a)))/(imp%ion*amu))
+        end if
+    end function sound_at
 
     pure real(dp) function bernoulli(p)
         real(dp), intent(in) :: p

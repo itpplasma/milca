@@ -35,7 +35,7 @@ program edge_transport_main
     use milca_edge_targets, only: mesh_inside
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
-        heat_response, coulomb_ratio, HEAT_OK
+        heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, flow_residual, &
         density_gauge, flow_leak, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
@@ -67,6 +67,11 @@ program edge_transport_main
     ! then the first guess. The classical viscosity along the field is limited to the share
     ! stress_limit of the ion pressure, 0 leaves it out. coulomb_log > 0 replaces the
     ! logarithm calculated at every node.
+    ! limit_form, 'smooth' 1/(1 + x^2)^(1/2) or 'harmonic' 1/(1 + x), is what remains of heat and
+    ! stress at x times their limits. thermal_force_limited lets the thermal force of the electrons
+    ! fall with their heat. coulomb_log_cold takes the logarithm of cold electrons everywhere.
+    character(len=8) :: limit_form = 'smooth'
+    logical :: thermal_force_limited = .false., coulomb_log_cold = .false.
     ! flute_limit > 1 lets these coefficients and chi grow away from the outboard midplane as
     ! 1/|grad psi|^2, up to this factor, as fluctuations constant along the field line do in
     ! an axisymmetric field. The values given then hold at the outboard midplane.
@@ -124,7 +129,13 @@ program edge_transport_main
     ! mean over the surface or, with density_place_m = R, Z, next to the place of a measurement.
     ! reflection_files, tables of the shares of particles and of energy that the wall reflects
     ! over energy and angle to the normal, let these particles bounce, and also the ions, which
-    ! have fallen through the sheath and arrive at the angle ion_angle_deg.
+    ! have fallen through the sheath and arrive at the angle ion_angle_deg. ion_impact =
+    ! 'maxwellian' instead draws every ion from the flux of a Maxwellian that drifts along the
+    ! field with the speed of sound, and then lets it fall through the sheath. side_release =
+    ! 'reflected' treats the ions through the outer boundary in the same way, without drift and
+    ! sheath, so that the ions not reflected return as those at the wall do, and not as atoms of
+    ! the temperature of the plasma.
+    character(len=10) :: ion_impact = 'angle', side_release = 'atoms'
     ! molecule_file, a data file with the reactions of AMJUEL named in setup_molecules, lets the
     ! atoms that are not reflected leave the wall as molecules of its temperature wall_k.
     character(len=256) :: reflection_files(2) = '', molecule_file = ''
@@ -181,6 +192,7 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
+        limit_form, thermal_force_limited, coulomb_log_cold, &
         conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
         poloidal_flow, exchange_rho, drifts, drift_rho, &
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
@@ -191,7 +203,7 @@ program edge_transport_main
         atom_files, recycling, pump, pump_of_all, release_ev, &
         atom_limit, atom_markers, atom_rounds, reflection_files, &
         molecule_file, hydrogen_file, wall_k, &
-        ion_angle_deg, ion_markers, density_separatrix_m3, &
+        ion_angle_deg, ion_impact, side_release, ion_markers, density_separatrix_m3, &
         density_place_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir, &
@@ -214,6 +226,8 @@ program edge_transport_main
     !> of the inner one.
     integer, parameter :: BEYOND_OUTER = 1, BEYOND_PRIVATE = 2, BEYOND_INNER = 3
     integer, allocatable :: beyond(:, :)
+    !> Direction in (R, Z) across the surfaces, away from the middle of the plasma.
+    real(dp), allocatable :: outward(:, :)
     real(dp) :: inner_rho = 0
     logical :: cut, hollow
     !> Carbon of the wall: atoms and ions of every charge [m^-3] per node, ions into the wall [1/s]
@@ -793,7 +807,8 @@ contains
         if (hollow .and. .not. (inner_density_m3 > 0 .and. potential)) error stop &
             'edge_transport: inner_at_m needs inner_density_m3 and potential'
         if (hollow .and. (neoclassical .or. ripple > 0 .or. density_separatrix_m3 > 0 .or. &
-            impurity_charge > 0 .or. ion_markers > 0 .or. probe_csv /= '')) &
+            (impurity_charge > 0 .and. .not. carbon_wall) .or. ion_markers > 0 .or. &
+            probe_csv /= '')) &
             error stop 'edge_transport: an option does not go with inner_at_m'
         lo = [grid_r_m(1), grid_z_m(1)]; hi = [grid_r_m(2), grid_z_m(2)]
         if (lo(1) < 0) then
@@ -846,6 +861,18 @@ contains
         if (.not. coulomb_log > 0) allocate (model%log_ratio(m%n), source=1.0_dp)
         if (stress_limit > 0) model%viscosity = 1.28_dp
         model%stress_limit = stress_limit
+        select case (limit_form)
+        case ('smooth'); model%limit_form = 0
+        case ('harmonic'); model%limit_form = 1
+        case default; error stop 'edge_transport: limit_form'
+        end select
+        model%limit_force = thermal_force_limited; model%cold_log = coulomb_log_cold
+        if (.not. any(ion_impact == [character(10) :: 'angle', 'maxwellian']) .or. &
+            .not. any(side_release == [character(10) :: 'atoms', 'reflected'])) &
+            error stop 'edge_transport: ion_impact or side_release'
+        if ((ion_impact == 'maxwellian' .or. side_release == 'reflected') .and. &
+            reflection_files(1) == '') error stop &
+            'edge_transport: ion_impact and side_release need reflection_files'
         allocate (model%ln_n(m%n), model%chi(2, m%n), model%heat(2, m%n))
         do i = 1, m%n
             associate (x => label%rho(i))
@@ -987,6 +1014,12 @@ contains
             end do
         end do
         normal = sign(1.0_dp, sign1)*normal
+        allocate (outward(2, m%n), source=0.0_dp)
+        do j = 1, size(m%id, 2)
+            do i = 1, size(m%id, 1)
+                if (m%id(i, j, 1) > 0) outward(:, m%id(i, j, 1)) = normal(:, i, j, 1)
+            end do
+        end do
         model%leak = max(fa_cut(m, reshape(beyond == BEYOND_OUTER, [shape(beyond), 1]), normal), &
             0.0_dp)
         model%leaks = side_leak
@@ -1089,8 +1122,7 @@ contains
         call row('ti_axis_ev', core(2), sigma(2))
         call row('te_axis_1d_ev', exp(state1%y(1, 1)), 0.0_dp)
         call row('ti_axis_1d_ev', exp(state1%y(2, 1)), 0.0_dp)
-        if (allocated(model%log_ratio)) model%log_ratio = coulomb_ratio(model%tau0, &
-            state%y(1, :), model%ln_n)
+        call model%renew_log(state%y(1, :), model%ln_n)
         state%exchange = 0
         do i = 1, m%n
             between = m%vol(i)*model%to_ions(i, model%ln_n(i), state%y(1, i), state%y(2, i))
@@ -1179,6 +1211,11 @@ contains
         imp%source = m%vol*exp(-((label%rho - impurity_rho)/particle_width)**2)
         imp%source = imp%source*impurity_s/sum(imp%source)
         if (present(source)) imp%source = source
+        if (present(source)) then
+            imp%sound = [(sqrt(qe*sum(exp(flow%y(:2, k) + model%rich(:, k)))/ &
+                model%ion_mass(k)), k=1, m%n)]
+            if (allocated(model%leak)) imp%leak = model%leaks(1)*model%leak
+        end if
         if (present(source) .and. potential .and. drifts > 0) then
             imp%drift = spread(drifts, 1, m%n)
             if (allocated(model%drifting)) imp%drift = drifts*model%drifting
@@ -1212,6 +1249,8 @@ contains
         end do
         if (present(lost)) lost = 0
         if (present(lost) .and. decay_m > 0) lost = sum(matmul(n1, m%side*imp%d))/decay_m
+        if (present(lost) .and. allocated(imp%leak)) lost = lost + &
+            sum(matmul(n1, imp%leak*imp%sound))
         if (present(n)) call move_alloc(n1, n)
         if (present(wall)) call move_alloc(wall1, wall)
     end subroutine trace_of_impurity
@@ -1273,10 +1312,10 @@ contains
     ! Plasma with the sources of the particles, in rounds of both. The mean with the rounds
     ! before halves their noise and ends a cycle of the two.
     subroutine kinetic_atoms()
-        type(mc_result_t) :: res(2)
+        type(mc_result_t) :: res(3)
         real(dp), allocatable :: tally(:, :), mean(:, :), old(:, :)
         real(dp) :: match, made
-        integer :: round
+        integer :: round, k
         allocate (model%extra(4, m%n), model%more_atoms(m%n), source=0.0_dp)
         if (allocated(mol)) allocate (model%broken(4, m%n), source=0.0_dp)
         ! The fluid drops out of the result. Without the limit of its flux it is linear, while
@@ -1298,7 +1337,7 @@ contains
             tally = tally/made
             if (round == 1) mean = tally
             mean = (mean + tally)/2
-            if (carbon_wall) call carbon_of_wall(round, res(1)%tri + res(2)%tri, &
+            if (carbon_wall) call carbon_of_wall(round, res(1)%tri + res(2)%tri + res(3)%tri, &
                 made*mean(CELL_NUMBER, :)/m%vol)
             if (allocated(mol)) then
                 call atoms_correction(m, model%atoms, mass_kg, speed, flow%y, flow%wall(3, :), &
@@ -1313,25 +1352,26 @@ contains
                 begun=.true., first_step=1e-7_dp)
             if (st /= HEAT_OK) error stop 'edge_transport: flow with particles'
             if (hollow) print '(a, 2es11.3)', ' ions in and atoms absorbed at the inner boundary', &
-                flow%inner(3), res(1)%ends(1, MC_CORE) + res(2)%ends(1, MC_CORE)
+                flow%inner(3), sum([(res(k)%ends(1, MC_CORE), k=1, 3)])
             print '(a, i3, 2es10.2)', ' atoms as particles, change', round, &
                 maxval(abs(flow%y(:4, :) - old(:4, :))), &
                 sqrt(sum(m%vol*(flow%y(3, :) - old(3, :))**2)/sum(m%vol))
         end do
     end subroutine kinetic_atoms
 
-    ! Atoms from the ions that reach the wall, res(1), and that recombine, res(2), on their way
+    ! Atoms from the ions that reach the wall, res(1), that recombine, res(2), and that leave
+    ! through the outer boundary, res(3), on their way
     ! until they are ionised, and per node their number, ions made, momentum and energy given to
     ! the plasma. A cell without a node counts for the nearest one.
     subroutine atoms_follow(seed, tally, res)
         integer, intent(in) :: seed
         real(dp), allocatable, intent(out) :: tally(:, :)
-        type(mc_result_t), intent(out) :: res(2)
+        type(mc_result_t), intent(out) :: res(3)
         type(edge_bg3d_t), target :: bg, electrons
         type(orbit_space_t) :: space
         type(mc_plasma_t) :: plasma
         type(mc_particle_t) :: atom
-        type(mc_recycling_source_t) :: source
+        type(mc_recycling_source_t) :: source, beside
         type(mc_point_source_t) :: born
         type(mc_control_t) :: control
         type(edge_cells_t) :: cells
@@ -1371,10 +1411,12 @@ contains
         end do
         source%cdf = source%cdf/source%cdf(mesh%ntri)
         source%rate = recycling*sum(flow%wall(3, :)); source%e_slow = release_ev
+        if (ion_impact == 'maxwellian') call ions_at_wall(source, atom%wall(1))
         allocate (born%x(3, m%n), born%cdf(m%n))
         call atoms_recombined(m, model%atoms, flow%y, born%cdf)
         if (hollow) where (model%core) born%cdf = 0
-        if (allocated(model%leak)) born%cdf = born%cdf + recycling*leaked()
+        if (allocated(model%leak) .and. side_release == 'atoms') born%cdf = born%cdf + &
+            recycling*leaked()
         do a = 1, m%n
             born%x(:, a) = [m%x(1, a)*cos(m%x(2, a)), m%x(1, a)*sin(m%x(2, a)), m%x(3, a)]
         end do
@@ -1383,9 +1425,57 @@ contains
         call mc_run(space, plasma, atom, source, control, res(1), cells)
         control%markers = max(atom_markers/10, 2)
         call mc_run(space, plasma, atom, born, control, res(2), cells)
-        if (any(res%status /= MC_OK)) error stop 'edge_transport: particles of the atoms'
+        if (any(res(:2)%status /= MC_OK)) error stop &
+            'edge_transport: particles of the atoms'
         tally = at_nodes(cells, res(1)%cell) + at_nodes(cells, res(2)%cell)
+        allocate (res(3)%tri, source=0*res(1)%tri)
+        if (.not. allocated(model%leak) .or. side_release == 'atoms') return
+        beside%cdf = recycling*leaked()
+        beside%rate = sum(beside%cdf)
+        beside%cdf = [(sum(beside%cdf(:a)), a=1, m%n)]/beside%rate
+        beside%x = born%x; beside%e_slow = release_ev; beside%wall_ev = source%wall_ev
+        allocate (beside%inward(3, m%n), beside%impact)
+        do a = 1, m%n
+            beside%inward(:, a) = -[outward(1, a)*cos(m%x(2, a)), outward(1, a)*sin(m%x(2, a)), &
+                outward(2, a)]
+        end do
+        beside%impact%wall = atom%wall(1); beside%impact%recycling = recycling
+        beside%impact%t = exp(flow%y(2, :))
+        allocate (beside%impact%drift(2, m%n), beside%impact%sheath(m%n), source=0.0_dp)
+        deallocate (res(3)%tri)
+        call mc_run(space, plasma, atom, beside, control, res(3), cells)
+        if (res(3)%status /= MC_OK) error stop 'edge_transport: particles from the side'
+        tally = tally + at_nodes(cells, res(3)%cell)
     end subroutine atoms_follow
+
+    ! The ions of the fuel that the source of atoms at the wall reflects.
+    subroutine ions_at_wall(source, wall)
+        type(mc_recycling_source_t), intent(inout) :: source
+        type(imp_wall_t), intent(in) :: wall
+        real(dp) :: ions(5, m%nlegs), arrive(5, mesh%ntri), t(2), c, turn, normal(3), slope
+        integer :: l, a
+        ions = 0
+        do l = 1, m%nlegs
+            if (.not. flow%wall(3, l) > 0) cycle
+            a = m%from(l)
+            t = flow%plate(:2, l)
+            c = sqrt(qe*sum(t*[exp(model%richer(1, a)), exp(model%richer(2, a))])/ &
+                model%ion_mass(a))
+            normal = sum(mesh%v(:, :, m%tri(l)), 2)
+            turn = atan2(normal(2), normal(1))
+            normal = mesh%normal(:, m%tri(l))
+            slope = abs(dot_product(m%b(:, a), [normal(1)*cos(turn) + normal(2)*sin(turn), &
+                normal(2)*cos(turn) - normal(1)*sin(turn), normal(3)]))/norm2(m%b(:, a))
+            ions(:, l) = flow%wall(3, l)*[1.0_dp, t(2), c*slope, &
+                c*sqrt(max(1 - slope**2, 0.0_dp)), flow%plate(3, l)]
+        end do
+        call wall_load(m, ions, field, mesh, 5, arrive)
+        arrive(2:, :) = arrive(2:, :)/spread(max(arrive(1, :), tiny(1.0_dp)), 1, 4)
+        allocate (source%impact)
+        source%impact%wall = wall; source%impact%recycling = recycling
+        source%impact%t = arrive(2, :); source%impact%drift = arrive(3:4, :)
+        source%impact%sheath = max(arrive(5, :), 0.0_dp)
+    end subroutine ions_at_wall
 
     ! What atoms that are followed until they are ionised need of this plasma.
     subroutine atoms_in_plasma(bg, electrons, space, plasma, control, cells, seed)
@@ -1491,7 +1581,7 @@ contains
         tally = at_nodes(cells, res%cell)
         if (.not. allocated(model%rich)) then
             allocate (model%rich(2, m%n), source=0.0_dp)
-            allocate (model%mixed(4, m%n), source=1.0_dp)
+            allocate (model%mixed(5, m%n), model%heavy(m%n), source=1.0_dp)
             heat = model%heat(2, :); push = model%push
         end if
         state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
@@ -1506,6 +1596,7 @@ contains
         do a = 1, m%n
             call mixture(exp(flow%y(3, a)), carbon(1:, a), carbon_u, mass_kg/amu, &
                 model%rich(:, a), model%mixed(:, a))
+            model%heavy(a) = 1 + sum(carbon(1:, a))*carbon_u*amu/(exp(flow%y(3, a))*mass_kg)
         end do
         model%atoms%electrons = model%rich(1, :)
         model%dirt%n = carbon
@@ -1634,10 +1725,10 @@ contains
 
     ! Atoms of the ions into the wall as particles and as fluid in the same plasma.
     subroutine atoms_as_particles()
-        type(mc_result_t) :: res(2)
+        type(mc_result_t) :: res(3)
         real(dp), allocatable :: tally(:, :)
         real(dp) :: found(2), inside(2), rate, slope(2), launched
-        integer :: a, top, out
+        integer :: a, k, top, out
         top = size(flow%y, 1)
         call atoms_follow(atom_rounds + 1, tally, res)
         open (newunit=out, file=path//'_atoms.csv', status='replace', action='write')
@@ -1665,23 +1756,25 @@ contains
             call row('power_W_electrons_to_molecules', sum(tally(CELL_ELECTRON, :)), 0.0_dp)
         end if
         launched = sum(res%launched)
+        if (side_release == 'reflected') call row('atoms_from_side_s', res(3)%launched, 0.0_dp)
         call row('atoms_fluid', found(1), 0.0_dp)
         call row('atoms_particles', found(2), 0.0_dp)
         ! What the plasma does not get back it gave to the wall.
         call atoms_recombined(m, model%atoms, flow%y, tally(1, :))
         if (hollow) where (model%core) tally(1, :) = 0
-        if (hollow) call row('atoms_absorbed_inner_s', res(1)%ends(1, MC_CORE) + &
-            res(2)%ends(1, MC_CORE), 0.0_dp)
-        if (allocated(model%leak)) tally(1, :) = tally(1, :) + recycling*leaked()
-        call row('power_W_atoms_to_wall_particles', launched_w + sum(tally(1, :)*(1.5_dp*qe* &
-            exp(flow%y(2, :)) + mass_kg*(speed*flow%y(4, :))**2/2)) - sum(tally(CELL_POWER, :)) + &
+        if (hollow) call row('atoms_absorbed_inner_s', &
+            sum([(res(k)%ends(1, MC_CORE), k=1, 3)]), 0.0_dp)
+        if (allocated(model%leak) .and. side_release == 'atoms') tally(1, :) = tally(1, :) + &
+            recycling*leaked()
+        call row('power_W_atoms_to_wall_particles', launched_w + res(3)%supplied + &
+            sum(tally(1, :)*(1.5_dp*qe*exp(flow%y(2, :)) + mass_kg*(speed*flow%y(4, :))**2/2)) - sum(tally(CELL_POWER, :)) + &
             sum(tally(CELL_ELECTRON, :)) - qe*ionisation_ev*sum(tally(CELL_BORN, :)), 0.0_dp)
         call row('share_ionised_inside_fluid', inside(1)/launched, 0.0_dp)
         call row('share_ionised_inside_particles', inside(2)/launched, 0.0_dp)
-        call row('share_ionised_particles', (res(1)%ends(1, MC_IONISED) + &
-            res(2)%ends(1, MC_IONISED))/launched, 0.0_dp)
-        call row('share_lost_particles', (sum(res(1)%ends(1, [MC_TIME, MC_LOST])) + &
-            sum(res(2)%ends(1, [MC_TIME, MC_LOST])))/launched, 0.0_dp)
+        call row('share_ionised_particles', &
+            sum([(res(k)%ends(1, MC_IONISED), k=1, 3)])/launched, 0.0_dp)
+        call row('share_lost_particles', sum([(sum(res(k)%ends(1, [MC_TIME, MC_LOST])), &
+            k=1, 3)])/launched, 0.0_dp)
     end subroutine atoms_as_particles
 
     ! The plasma between the walls with the temperature of the electrons, 1, or of the ions, 2.

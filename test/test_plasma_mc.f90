@@ -50,6 +50,7 @@ program test_plasma_mc
     case ('molecules'); call molecules()
     case ('beam'); call beam()
     case ('release'); call release()
+    case ('impact'); call impact()
     case ('banana'); call mono(0.02_dp, 5000)
     case ('plateau'); call mono(0.2_dp, 10000)
     case ('carbon'); call impurity(1e3_dp, 5000)
@@ -686,7 +687,7 @@ contains
             t0 = 10, hot = 0.1_dp, k0 = 1e-15_dp
         integer, parameter :: n = 10
         type(edge_solovev_t), target :: unused
-        type(edge_bg3d_t), target :: bg
+        type(edge_bg3d_t), target :: bg, electrons
         type(edge_cells_t) :: cells
         type(mc_plasma_t) :: plasma
         type(mc_particle_t) :: particle
@@ -725,7 +726,10 @@ contains
         ! Molecules that only break into atoms, which are ionised within a mm.
         particle%rates%ionisation(0) = 2e-13_dp
         v = sqrt(hot*qe/deuteron)
-        call constant_rate(mol%electron(2), v/depth/n0)
+        ! With an impurity there are more electrons than ions of the fuel.
+        call uniform_plasma(electrons, 2*n0, t0*qe)
+        plasma%electrons => electrons
+        call constant_rate(mol%electron(2), v/depth/(2*n0))
         call constant_rate(mol%broken(3), k0)
         call cells_build(cells, [r0 - n*depth/5, r0], [-half/2, half/2], n, 1, 1)
         control%markers = 200000; control%until_ionised = .true.; control%dt_factor = 0.05_dp
@@ -748,6 +752,7 @@ contains
         end do
         print '(a,f7.4)', 'decay of the molecules, largest deviation', worst
         call require(worst < 0.02_dp, 'decay of the molecules')
+        nullify (plasma%electrons)
         ! Everything at once in a closed box.
         call constant_rate(mol%electron(1), 2*k0); call constant_rate(mol%electron(2), 3*k0)
         call constant_rate(mol%electron(3), k0); call constant_rate(mol%exchange, 4*k0)
@@ -920,6 +925,69 @@ contains
         call require(abs(found(2) - bound) < 4*1.5_dp/sqrt(real(n, dp)), 'largest energies')
         call require(abs(sum(res%tri(TRI_YIELD, :)) - 0.1_dp) < 1e-9_dp, 'yield')
     end subroutine release
+
+    !> Ions of a Maxwellian that drifts into the wall and along it. Their mean energy is T times
+    !> 2 + V_s^2 + V_n^2 + (1 - 1/g)/2, g = 1 + pi^(1/2) V_n (1 + erf(V_n)) exp(V_n^2), with the
+    !> speeds over (2 T/m)^(1/2) [EIRENE manual, Eq. (1.78)], and the part of the motion along the
+    !> wall is T (1 + V_s^2). Then the source: a wall that reflects all ions with a third of their
+    !> energy where the returning share is 0.8, all others as molecules, off points into the
+    !> direction given.
+    subroutine impact()
+        use milca_plasma_mc, only: ion_impact
+        integer, parameter :: n = 200000
+        real(dp), parameter :: t = 7, drop = 20, speeds(2, 4) = reshape([0.0_dp, 0.0_dp, 0.0_dp, &
+            1.0_dp, 1.1_dp, 0.0_dp, 0.4_dp, 0.9_dp], [2, 4])
+        type(mc_recycling_source_t) :: source
+        type(rng_t) :: g
+        type(orbit_t) :: o
+        real(dp) :: v, e, angle, mean(2), want(2), part, found(3), weight, square(2)
+        integer :: i, k
+        call marker_rng(3_int64, 1, g)
+        v = sqrt(2*t*qe/deuteron)
+        do k = 1, size(speeds, 2)
+            mean = 0; square = 0
+            do i = 1, n
+                call ion_impact(g, deuteron, t, v*speeds(:, k), merge(drop, 0.0_dp, k == 4), e, angle)
+                want = [e, e*sin(angle*pi/180)**2]
+                mean = mean + want/n; square = square + want**2/n
+            end do
+            associate (a => speeds(1, k), b => speeds(2, k))
+                part = 1 + sqrt(pi)*a*(1 + erf(a))*exp(a**2)
+                want = t*[2 + b**2 + a**2 + (1 - 1/part)/2, 1 + b**2]
+                if (k == 4) want(1) = want(1) + drop
+            end associate
+            square = sqrt((square - mean**2)/n)
+            print '(a, 2f6.2, 4f9.4)', 'drift, energy and that along the wall, exact', speeds(:, k), &
+                mean, want
+            call require(all(abs(mean - want) < 4*square), 'impact of the ions')
+        end do
+        source%x = reshape([1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp, 6.0_dp], [3, 2])
+        source%inward = reshape([1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, -1.0_dp], [3, 2])
+        source%cdf = [0.3_dp, 1.0_dp]; source%wall_ev = 0.1_dp
+        allocate (source%impact)
+        source%impact%t = [5.0_dp, 10.0_dp]; source%impact%sheath = [0.0_dp, 0.0_dp]
+        source%impact%drift = reshape(0*[1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp], [2, 2])
+        source%impact%recycling = 0.8_dp
+        source%impact%wall%reflection = WALL_DATA_CONSTANT
+        source%impact%wall%r_n = 0.4_dp; source%impact%wall%r_e = 0.4_dp/3
+        found = 0
+        do i = 1, n
+            o%mass = deuteron
+            call source%launch(g, space, o, weight)
+            k = merge(1, 2, o%x(1) < 2)
+            call require(dot_product(o%v, source%inward(:, k)) > 0, 'direction of the atom')
+            if (o%mass > 1.5_dp*deuteron) cycle
+            found = found + [1.0_dp, merge(1.0_dp, 0.0_dp, k == 1), &
+                deuteron*sum(o%v**2)/(2*qe)]/n
+        end do
+        print '(a, 3f9.4)', 'atoms, part of the first place, mean energy', found(1), &
+            found(2)/found(1), found(3)/found(1)
+        ! Mean of 2 T/3, with a spread of the energy of 2^(1/2) T/3 below 6 eV.
+        call require(abs(found(1) - 0.5_dp) < 4*0.5_dp/sqrt(real(n, dp)), 'share of the atoms')
+        call require(abs(found(2)/found(1) - 0.3_dp) < 4*0.5_dp/sqrt(n/2.0_dp), 'places')
+        call require(abs(found(3)/found(1) - 2*(0.3_dp*5 + 0.7_dp*10)/3) < 4*6/sqrt(n/2.0_dp), &
+            'energy of the atoms')
+    end subroutine impact
 
     subroutine constant_rate(data, value)
         use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, atomic_log_poly, &
