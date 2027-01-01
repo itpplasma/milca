@@ -124,12 +124,14 @@ carries \(m_iu\) and \(\frac52T\) of the upstream end. The second term couples n
 first order in the step. The work \(u\nabla_\parallel p\) uses the force of (2). The kinetic energy that upstream values, viscosity and new ions
 at rest take out of the flow heats the ions, so that the wall receives the power given.
 
-Particles are deposited with the weights of the interpolation. Near open lines only the positive weights of \(2\times2\) nodes keep \(n>0\),
-at the price of a numerical diffusivity
+Particles are deposited with the weights of the interpolation. Near open lines only the positive weights of \(2\times2\) nodes keep \(n>0\). A leg
+alone would diffuse what it carries across the field with up to
 
-$$D_{num}\approx\frac{|u|h^2}{8s}, \tag{13}$$
+$$D_{leg}=\frac{|u|h^2}{8s}, \tag{13}$$
 
-0.4 m²/s for \(u=10^4\) m/s, \(h=2\) cm and \(s=1.3\) m. Heat conduction keeps \(6\times6\) nodes. Newton starts with time steps of 10 µs that grow as the
+0.4 m²/s for \(u=10^4\) m/s, \(h=2\) cm and \(s=1.3\) m. The two legs of a node do so with opposite signs. What remains for a Gaussian profile of the width \(w\) is
+at most \(0.096\,D_{leg}h^2/w^2\), from the second power of what the weights take from a wave. With \(D_{leg}=1.8\) m²/s density and heat spread with 0.0015 and 0.0024 m²/s at \(w=7h\) and
+with 0.07 and 0.10 m²/s at \(w=h\). On the grid of TCV-X21 (\(h=9\) mm, \(s=0.65\) m, \(u=3\cdot10^4\) m/s) it is at most 0.05 m²/s. Only nodes one step in front of a wall have a single leg. Heat conduction keeps \(6\times6\) nodes. Newton starts with time steps of 10 µs that grow as the
 change falls.
 
 ## Potential and drifts
@@ -347,6 +349,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | potential between the middle of a tube and the plate, (14) | 66.136 V against 66.135 V |
 | current of the magnetic drifts in a circular tokamak, \(\phi=-2(qR_0)^2p'\sin\theta/(F\sigma_\parallel)\), both signs of the field | 1.034 of it |
 | current and heat of the electrons at the plate against integrals over a cut Maxwellian, \(T_i/T_e\) 0.25 to 4, \(\delta\) 0 and 0.3, current \(-5.5\) to 0.9 of that of the ions | 0.3 %, 0.2 % |
+| flow along closed surfaces with \(n\) or \(T_e\) constant on them, weights of open lines, diffusivity of the interpolation at \(h=2.1\) cm, \(u=3\cdot10^4\) m/s, profile of the width \(7h\) and \(h\) | 0.0015, 0.0024 m²/s and 0.07, 0.10 m²/s |
 | current across a toroidal field at uniform \(n\) and \(T_e\) from 8 to 115 eV, \(D_\sigma\propto T_e\), two meshes | \(6\cdot10^{-5}\), \(1.5\cdot10^{-5}\) |
 | given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.1 %, 4.4 and 1.0 %, 4.8 and 1.2 % |
 | largest cooling over largest heating of ions of 0.01 eV by drifts between cells of different \(n\) and \(u\), also where the drifts set in | \(5\cdot10^{-5}\) |

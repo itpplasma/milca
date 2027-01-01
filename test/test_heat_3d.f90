@@ -92,6 +92,8 @@ program test_heat_3d
         call potential()
     case ('sheath')
         call plate_sheath()
+    case ('spreading')
+        call spreading()
     case ('conductivity')
         call conductivity()
     case ('diamagnetic')
@@ -947,6 +949,73 @@ contains
         ! The rounding of the barrier, 0.0025/x, is the largest error.
         call require(all(error < 0.01_dp), 'electrons at the plate')
     end subroutine plate_sheath
+
+    ! A flow u ~ B with a density or temperature constant on surfaces needs no sources. What the
+    ! balance of the nodes shows instead is diffusion of the interpolation across the field. The
+    ! positive weights of open lines smear what a leg takes by |u| h^2/(8 s), up to 1.8 m^2/s here.
+    ! Both legs of a node do so with opposite signs, which leaves a part (h/width)^2/10 of it at most.
+    subroutine spreading()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        real(dp), allocatable :: y(:, :), r(:, :)
+        integer, parameter :: cells = 48
+        real(dp), parameter :: u0 = 3e4_dp, minor = 0.5_dp, h = 2*minor/cells
+        real(dp) :: added(5), top, below, d, curved, width, leg
+        integer :: k, i, st
+        logical :: ok, heated
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 1.5_dp; field%q2 = 0
+        call mesh_add_revolution(wall, 1, reshape([(field%r0 + minor*cos(2*pi*i/128), &
+            minor*sin(2*pi*i/128), i=0, 128)], [2, 129]), 0.0_dp, 2*pi, 180)
+        call mesh_finalize(wall, 64)
+        grid%r = spread([(field%r0 + h*(i - 0.5_dp) - minor, i=1, cells)], 2, 1)
+        grid%z = grid%r - field%r0
+        grid%planes = 8
+        allocate (grid%open(cells, cells, grid%planes), source=.true.)
+        call fa_build(m, field, wall, grid, st)
+        call require(st == FA_OK, 'mesh')
+        call uniform_model(m, model)
+        deallocate (model%ds)
+        model%d = 0; model%eta = 0; model%chi = 0; model%kap0 = tiny(1.0_dp); model%tau0 = 0
+        allocate (y(4, m%n), r(4, m%n))
+        do k = 1, 5
+            ! Density, heat, density with a given diffusivity to show that the sum finds it, and
+            ! density and heat in a profile of the width of a cell.
+            model%d = merge(0.01_dp, 0.0_dp, k == 3)
+            width = merge(h, 0.15_dp, k > 3)
+            heated = k == 2 .or. k == 5
+            y(:2, :) = log(1e-3_dp); y(3, :) = log(1e19_dp)
+            y(4, :) = u0/speed*norm2(m%b, 1)*1.65_dp/4
+            do i = 1, m%n
+                d = hypot(m%x(1, i) - 1.65_dp, m%x(3, i))/width
+                y(merge(1, 3, heated), i) = y(merge(1, 3, heated), i) - d**2/2
+            end do
+            call flow_residual(m, model, y, r, ok)
+            call require(ok, 'flow on surfaces')
+            ! Least squares against the second derivatives across the field.
+            top = 0; below = 0
+            do i = 1, m%n
+                d = hypot(m%x(1, i) - 1.65_dp, m%x(3, i))/width
+                if (d*width > 0.35_dp) cycle
+                curved = exp(-d**2/2)*(d**2 - 2)/width**2*m%vol(i)*1e19_dp
+                top = top - merge(r(1, i)/(2.5_dp*qe*1e-3_dp), r(3, i)/(100*qe), heated)*curved
+                below = below + curved**2
+            end do
+            added(k) = top/below
+        end do
+        leg = u0*h**2/(8*minval(m%length, mask=m%tri == 0))
+        print '(a, 6es10.2)', 'diffusivity added to density and heat, with 0.01 given, '// &
+            'width of a cell, |u| h^2/(8 s) [m^2/s]', added, leg
+        ! At the share a, b of the way between two nodes the weights take 1 - W = (a (1 - a) kx^2 +
+        ! b (1 - b) ky^2) h^2/2 from a wave k. Both legs together take <(1 - W)^2>/2 = 0.032 (k h)^4/8
+        ! of its flow u/s. The fit weighs k^2 of the Gaussian as 3/width^2. The shortest leg makes this
+        ! a bound. The interpolation of ln n changes the factor, not the order.
+        call require(all(abs(added(:2)) < 0.096_dp*leg*(h/0.15_dp)**2) .and. &
+            all(abs(added(4:)) < 0.096_dp*leg), 'diffusion of the interpolation')
+        call require(abs((added(3) - added(1))/0.01_dp - 1) < 0.02_dp, 'diffusion given')
+    end subroutine spreading
 
     ! Current across a toroidal field with a conductivity proportional to n, whatever the
     ! temperature does: div(e n dt grad(phi)) = 2 b e n dt for phi = a ln R + b Z^2.

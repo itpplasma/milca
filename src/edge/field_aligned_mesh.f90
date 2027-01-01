@@ -106,6 +106,12 @@ contains
         if (size(grid%r, 2) == 1) m%grid%r = spread(grid%r(:, 1), 2, m%stored)
         if (size(grid%z, 2) == 1) m%grid%z = spread(grid%z(:, 1), 2, m%stored)
         if (any([size(m%grid%r, 2), size(m%grid%z, 2)] /= m%stored)) return
+        if (allocated(grid%keep)) then
+            if (any(shape(grid%keep) /= [nr, nz, m%stored])) return
+        end if
+        if (allocated(grid%open)) then
+            if (any(shape(grid%open) /= [nr, nz, m%stored])) return
+        end if
 
         allocate (m%id(nr, nz, m%stored), source=0)
         !$omp parallel do collapse(3) schedule(dynamic, 64)
