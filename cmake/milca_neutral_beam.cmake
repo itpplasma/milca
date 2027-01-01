@@ -10,7 +10,7 @@ milca_test_labels(neutral_beam fast CLASSES mhd TARGETS test_neutral_beam)
 add_executable(neutral_beam app/neutral_beam.f90)
 target_link_libraries(neutral_beam PRIVATE milca_ideal_vmec)
 # The powers to electrons and ions and the shine-through are the 2 MW of the beam, for the tokamak
-# and the stellarator of the examples of ec_heating
+# and the stellarator of the examples of ec_heating. The account repeats that to rounding
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/neutral-beam)
 foreach(device tokamak stellarator)
     add_test(NAME neutral_beam_program_${device}
@@ -18,7 +18,8 @@ foreach(device tokamak stellarator)
         sh -c "$<TARGET_FILE:nested_equilibrium> --config ${CMAKE_SOURCE_DIR}/examples/heating/${device}.nml \
             && $<TARGET_FILE:neutral_beam> ${CMAKE_SOURCE_DIR}/examples/neutral-beams/${device}.nml \
             | awk '{print} /^shine/ {s = $4} /^to (electrons|ions)/ {p += $4} \
-                END {exit !(s > 0.001 && s < 0.5 && (p - 2*(1 - s))^2 < 1e-6)}'")
+                /^# fast .* closed/ {c = 1} \
+                END {exit !(c && s > 0.001 && s < 0.5 && (p - 2*(1 - s))^2 < 1e-6)}'")
     set_tests_properties(neutral_beam_program_${device} PROPERTIES TIMEOUT 120 PROCESSORS 4
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
     milca_test_labels(neutral_beam_program_${device} fast CLASSES mhd apps
