@@ -88,7 +88,7 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: d(:, :, :, :), d_rate(:, :, :, :), particle(:), energy(:), &
             flow(:), particle_rate(:), particle_phi(:), energy_phi(:), unused(:), zero(:), &
-            part(:, :), part_q(:, :)
+            part(:, :), part_q(:, :), part_j(:, :)
         real(dp) :: phi_prime, rate, dphi, drate, dgamma, dq, dcurrent, current
         integer :: ns, a, st
 
@@ -102,7 +102,7 @@ contains
             0.0_dp, 0.0_dp, dphi, drate)
         allocate (d(ns, ns, 3, 3), d_rate(ns, ns, 3, 3), particle(ns), energy(ns), flow(ns), &
             particle_rate(ns), particle_phi(ns), energy_phi(ns), unused(ns), zero(ns), &
-            part(ns, 3), part_q(ns, 3))
+            part(ns, 3), part_q(ns, 3), part_j(ns, 3))
         zero = 0
         status = AMBIPOLAR_SOLVE
         if (er == 0) then
@@ -142,7 +142,7 @@ contains
         allocate (p%gamma_r(ns), p%q_r(ns), p%gamma_part(ns, 3), p%q_part(ns, 3))
         p%er = er
         call dk_ambipolar_radial(part, part_q, s%psi_r, 0.0_dp, elementary, p%gamma_part, &
-            p%q_part, part)
+            p%q_part, part_j)
         do a = 1, ns
             call dk_ambipolar_radial(particle(a), energy(a), s%psi_r, s%species(a)%z, &
                 elementary, p%gamma_r(a), p%q_r(a), current)
