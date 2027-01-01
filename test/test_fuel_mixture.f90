@@ -10,11 +10,11 @@ program test_fuel_mixture
     use milca_operating_ledger, only: operating_ledger
     use milca_operating_map, only: limit_t, map_options_t, moments_t, operating_t, operating_map_t
     use milca_power_ledger, only: power_ledger_t, balances, balance_name, particle, ION_HE3, &
-        FLOW_BORN, VERDICT_CLOSED, BALANCE_FAST, BALANCE_EXTERNAL
+        FLOW_BORN, P_BEAM, VERDICT_CLOSED, BALANCE_FAST, BALANCE_EXTERNAL
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
     use milca_profile_ledger, only: profile_ledger
     use milca_profile_transport, only: composition, inputs, node_power, profile_input_t, &
-        profile_mixture, profile_model_t, profile_reactions, profile_state_t
+        profile_beam_t, profile_beams, profile_mixture, profile_model_t, profile_reactions, profile_state_t
     implicit none
     real(dp), parameter :: kev = 1.602176634e-16_dp, pi = acos(-1.0_dp)
     ! Bosch and Hale, Nucl. Fusion 32, 611 (1992), Table VIII [cm^3/s]: D-T, D-D to n, D-D to p,
@@ -274,8 +274,41 @@ contains
             account = profile_ledger(g, model, input, profile, 'hand')
             ! The heat is a sum over the charged products, their energy at birth one over the channels
             call closes('profiles', account, [BALANCE_FAST, 4, 5, 6])
+            call beams(g, model, input, profile)
         end associate
     end subroutine hand
+
+    subroutine beams(g, model, input, profile)
+        ! Deuterons of 100 keV into the same plasma, where they stay. The profile solver adds the
+        ! reactions per ion of one yield and gives all their energy to the plasma
+        type(profile_geometry_t), intent(in) :: g
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(inout) :: input
+        type(profile_state_t), intent(in) :: profile
+        type(profile_beam_t) :: beam
+        type(power_ledger_t) :: account
+        real(dp) :: thermal(channels), total(channels), fast(channels), s(3), no(3), plain(2), &
+            into(2), unused(6)
+        integer, parameter :: k = 7
+        beam%isotope = DEUTERIUM; beam%energy = 100
+        allocate (beam%births(0:g%n), source=5.0e18_dp)
+        s = exp(profile%u(:, k)); s(2) = 1.0e4_dp; no = 0
+        call node_power(g, model, input, k, s, no, spread(0.0_dp, 1, inputs), plain, unused(:2), &
+            unused(3), unused(4), unused(5), unused(6), thermal)
+        call profile_beams(input, [beam])
+        call node_power(g, model, input, k, s, no, spread(0.0_dp, 1, inputs), into, unused(:2), &
+            unused(3), unused(4), unused(5), unused(6), total, beamed=fast)
+        call check('heat of a beam', sum(into - plain), kev*(beam%births(k)*beam%energy &
+            + 0.9_dp*dot_product(total - thermal, channel_charged)), 1.0e-9_dp*sum(into - plain))
+        call check('beams raise D-T', merge(1.0_dp, 0.0_dp, total(1) > thermal(1) &
+            .and. fast(1) > total(1) - thermal(1)), 1.0_dp, 0.0_dp)
+        ! Ions of 50 keV need faster beams, otherwise they are thermal at birth
+        input%beam(1)%energy = 300
+        account = profile_ledger(g, model, input, profile, 'beams')
+        call closes('profiles with a beam', account, [1, BALANCE_FAST, 4, 5, 6])
+        call check('beam power', account%value(P_BEAM), volume*5.0e18_dp*300*kev/1.0e6_dp, &
+            1.0e-9_dp*account%value(P_BEAM))
+    end subroutine beams
 
     subroutine closes(name, account, part)
         character(*), intent(in) :: name

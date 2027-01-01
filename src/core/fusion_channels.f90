@@ -2,12 +2,12 @@ module milca_fusion_channels
     !! The four fusion reactions of hydrogen isotopes and helium-3 with their energies, and plasmas
     !! with any mixture of this fuel (docs/fuel-mixture.md). Energies in keV.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_fusion_reactivity_leaves, only: bosch_hale_s
+    use milca_fusion_reactivity_leaves, only: bosch_hale_product
     use milca_power_ledger, only: channels, CHANNEL_DT, CHANNEL_DDN, CHANNEL_DDP, CHANNEL_DHE3, &
         reaction_energy, neutron_energy
     implicit none
     private
-    public :: fuel_mixture_t, charged_product_t, fuel_mixture, channel_cross_section
+    public :: fuel_mixture_t, charged_product_t, fuel_mixture, channel_cross_section, channel_product
 
     public :: channels, CHANNEL_DT, CHANNEL_DDN, CHANNEL_DDP, CHANNEL_DHE3
 
@@ -27,10 +27,11 @@ module milca_fusion_channels
     real(dp), parameter, public :: channel_charged(channels) = channel_energy - channel_neutron
     !> Helium-4 nuclei born per reaction
     real(dp), parameter, public :: channel_helium(channels) = [1, 0, 0, 1]
-    integer, parameter :: first(channels) = DEUTERIUM
-    integer, parameter :: second(channels) = [TRITIUM, DEUTERIUM, DEUTERIUM, HELIUM3]
+    integer, parameter, public :: channel_first(channels) = DEUTERIUM
+    integer, parameter, public :: channel_second(channels) = [TRITIUM, DEUTERIUM, DEUTERIUM, &
+        HELIUM3]
     !> Pairs of equal nuclei count once
-    real(dp), parameter :: once(channels) = [1.0_dp, 0.5_dp, 0.5_dp, 1.0_dp]
+    real(dp), parameter, public :: channel_once(channels) = [1.0_dp, 0.5_dp, 0.5_dp, 1.0_dp]
 
     type :: charged_product_t
         integer :: channel = 0
@@ -75,7 +76,7 @@ contains
         mix%slowing = sum(mix%share*z**2/isotope_mass)
         mix%dslowing = matmul(z**2/isotope_mass, mix%dshare)
         do k = 1, channels
-            associate (a => first(k), b => second(k))
+            associate (a => channel_first(k), b => channel_second(k), once => channel_once)
                 mix%pairs(k) = once(k)*mix%share(a)*mix%share(b)
                 mix%dpairs(k, :) = once(k)*(mix%dshare(a, :)*mix%share(b) &
                     + mix%share(a)*mix%dshare(b, :))
@@ -84,11 +85,24 @@ contains
     end function fuel_mixture
 
     elemental real(dp) function channel_cross_section(channel, energy) result(sigma)
-        !! [m^2] at the energy [keV] in the centre of mass: Bosch and Hale, Nucl. Fusion 32, 611
+        !! [m^2] at the energy [keV] in the centre of mass
+        integer, intent(in) :: channel
+        real(dp), intent(in) :: energy
+        real(dp), parameter :: millibarn = 1.0e-31_dp
+        real(dp) :: product, slope
+        sigma = 0
+        if (.not. energy > 0) return
+        call channel_product(channel, energy, product, slope)
+        sigma = product/energy*millibarn
+    end function channel_cross_section
+
+    elemental subroutine channel_product(channel, energy, product, slope)
+        !! Energy [keV] times cross section [mb] and its slope: Bosch and Hale, Nucl. Fusion 32, 611
         !! (1992), Tables IV and VI, within 2.5 % of their data from 0.5 keV to 4.7 MeV. The two
         !! fits of a resonant reaction meet at 530 and 900 keV as the paper advises.
         integer, intent(in) :: channel
         real(dp), intent(in) :: energy
+        real(dp), intent(out) :: product, slope
         real(dp), parameter :: gamow(channels) = [34.3827_dp, 31.3970_dp, 31.3970_dp, 68.7508_dp]
         real(dp), parameter :: join(channels) = [530.0_dp, huge(1.0_dp), huge(1.0_dp), 900.0_dp]
         real(dp), parameter :: low(9, channels) = reshape([ &
@@ -106,20 +120,16 @@ contains
             0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
             -8.3993e5_dp, -2.6830e-3_dp, 1.1633e-6_dp, -2.1332e-10_dp, 1.4250e-14_dp], &
             [5, channels])
-        real(dp), parameter :: millibarn = 1.0e-31_dp
-        real(dp) :: s
-        sigma = 0
-        if (.not. energy > 0) return
         if (energy <= join(channel)) then
             associate (c => low(:, channel))
-                call bosch_hale_s(energy, c(1), c(2), c(3), c(4), c(5), c(6), c(7), c(8), c(9), s)
+                call bosch_hale_product(energy, gamow(channel), c(1), c(2), c(3), c(4), c(5), c(6), &
+                    c(7), c(8), c(9), product, slope)
             end associate
         else
             associate (c => high(:, channel))
-                call bosch_hale_s(energy, c(1), 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, c(2), c(3), c(4), &
-                    c(5), s)
+                call bosch_hale_product(energy, gamow(channel), c(1), 0.0_dp, 0.0_dp, 0.0_dp, &
+                    0.0_dp, c(2), c(3), c(4), c(5), product, slope)
             end associate
         end if
-        sigma = s/energy*exp(-gamow(channel)/sqrt(energy))*millibarn
-    end function channel_cross_section
+    end subroutine channel_product
 end module milca_fusion_channels

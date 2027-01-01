@@ -778,7 +778,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_bootstrap_leaves.f90
     src/mhd/bootstrap_current.f90 src/edge/core_closure.f90
     src/mhd/current_diffusion.f90
-    src/generated/milca_profile_transport_leaves.f90 src/mhd/coulomb_logarithm.f90
+    src/generated/milca_profile_transport_leaves.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
@@ -2975,7 +2975,8 @@ set_source_files_properties(src/generated/milca_radiation_reaction_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 # Reactions of the fuel (docs/fuel-mixture.md), below the 0-D and the profile balance that use them
 target_sources(milca_core PRIVATE src/generated/milca_fusion_reactivity_leaves.f90
-    src/core/fusion_channels.f90 src/quantum/fusion_reactivity.f90)
+    src/core/fusion_channels.f90 src/core/coulomb_logarithm.f90 src/core/beam_fusion.f90
+    src/quantum/fusion_reactivity.f90)
 set_source_files_properties(src/generated/milca_fusion_reactivity_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_fusion_reactivity test/test_fusion_reactivity.f90)

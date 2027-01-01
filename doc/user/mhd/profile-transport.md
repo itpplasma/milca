@@ -11,7 +11,8 @@ profile_transport iter.nml
 ```
 
 The input ([tokamak](https://github.com/itpplasma/milca/blob/main/examples/profile-transport/iter.nml),
-[stellarator](https://github.com/itpplasma/milca/blob/main/examples/profile-transport/stellaris.nml)) is a namelist `&profiles` in SI units, temperatures
+[stellarator](https://github.com/itpplasma/milca/blob/main/examples/profile-transport/stellaris.nml),
+[beams](https://github.com/itpplasma/milca/blob/main/examples/profile-transport/tftr-beams.nml)) is a namelist `&profiles` in SI units, temperatures
 in eV. `rho` is the square root of the normalized toroidal flux.
 
 | Entry | Meaning | Default |
@@ -28,6 +29,8 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `centre` | central temperature at the start, selects the burning or the cold state | 5000 |
 | `model%zeff`, `model%fuel` | effective charge, 1 for deuterium and tritium | 1, 0 |
 | `model%amount`, `model%helium` | amounts of H, D, T and He-3 instead of `model%fuel`, with the D-T, D-D and D-He3 reactions, and helium-4 over \(n_e\) ([equations](https://github.com/itpplasma/milca/blob/main/docs/fuel-mixture.md)) | , 0 |
+| `beam_power(1:2)`, `beam_energy`, `beam_isotope`, `beam_width` | neutral beams: power in W that the plasma absorbs, full energy in keV, 'H', 'D' or 'T', Gaussian width in `rho`. Their ions heat the plasma, react with it while they slow down ([equations](https://github.com/itpplasma/milca/blob/main/docs/beam-fusion.md)) and count as particle source with `solve_density`. Need `model%amount` | 0, 0, 'D', 0.4 |
+| `beam_shares(1:3, 1:2)` | parts of the power of each beam at the full energy, a half and a third of it | 1, 0, 0 |
 | `model%ripple` | effective ripple to the power 3/2, from `wells_eps_eff` | 0 |
 | `kinetic_radii` | with `equilibrium`: number of radii at which the drift-kinetic equation gives the collisional heat flux, and with `solve_density` the particle flux, 0 takes closed laws | 0 |
 | `neoclassical%...`, `boozer` | its settings as in [`nested_equilibrium`](../nested-equilibrium.html#bootstrap-current), harmonics of the Boozer angles | , 16, 12 |
@@ -35,7 +38,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `tungsten_diffusion`, `tungsten_speed` | its uniform turbulent diffusivity in m²/s, and its speed in m/s at `rho` = 1, positive outwards and proportional to `rho`. With `mode_radii` the modes give both and these two are ignored | 0, 0 |
 | `kinetic_tolerance` | change of the logarithm of T at which the iteration ends | 0.01 |
 | `mode_radii`, `mode_tolerance` | number of radii at which linear modes with kinetic electrons give the turbulent fluxes of heat and particles, replaces all turbulent laws. 4 radii take minutes on 14 cores. Change of ln T and ln n at which the iteration ends | 0, 0.005 |
-| `spread_input` | relative errors of the 22 inputs | see the program |
+| `spread_input` | relative errors of the 24 inputs | see the program |
 
 The turbulence coefficients come from tokamaks. In a stellarator with electron heating use the values of the stellarator example, which follow
 measurements in Wendelstein 7-X.

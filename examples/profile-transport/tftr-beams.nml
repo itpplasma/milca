@@ -1,0 +1,13 @@
+! profile_transport tftr-beams.nml: a plasma of the size of TFTR with 13 MW of deuterium and 11.4 MW of tritium beams of
+! 105 keV, the powers of R. V. Budny, Nucl. Fusion 34, 1247 (1994). Density, edge, mixture, shares of the three energies
+! and width of the births are assumed, so it shows sizes and is no comparison with a discharge.
+&profiles
+  major = 2.52, minor = 0.87, elongation = 1.0, field = 5.1
+  iota = 1, -0.7
+  edge = 1
+  density = 7e19, -6e19
+  edge_te = 500, edge_ti = 700, centre = 15000
+  beam_power = 13e6, 11.4e6, beam_energy = 105, 105, beam_isotope = 'D', 'T', beam_width = 0.35, 0.35
+  beam_shares = 0.48, 0.26, 0.26, 0.48, 0.26, 0.26
+  model%zeff = 2.2, model%impurity_charge = 6, model%amount = 0.05, 0.5, 0.45, 0
+/

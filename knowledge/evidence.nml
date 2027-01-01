@@ -63,6 +63,13 @@
     cause = 'error of the given central temperature', link = 'docs/operating-map.md#validation' /
 &evidence rung = 'zero_d', step = 'measurements', against = 'JET 42982', quantity = 'stored energy', deviation = 0.095,
     cause = 'law of confinement', link = 'docs/operating-map.md#validation' /
+&evidence rung = 'beam_reactions', step = 'limits', against = 'Maxwellian beam', quantity = 'reactivity of beam ions with the temperature of the plasma against the thermal one',
+    deviation = 1e-12, error = 1e-8, 0.0, shared = 'cross sections', test = 'beam_fusion', link = 'docs/beam-fusion.md#verification' /
+&evidence rung = 'beam_reactions', step = 'codes', against = 'PROCESS', quantity = 'mean reactivity of slowing D and T in cold D-T for equal critical energy and cross section', deviation = 8e-4, error = 1e-3, 1e-5,
+    cause = 'atomic instead of nuclear masses', shared = 'law of slowing down, cross section', link = 'docs/beam-fusion.md#comparison-with-open-codes-and-a-published-calculation' /
+&evidence rung = 'beam_reactions', step = 'codes', against = 'Jassby 1975, published', quantity = 'D-T energy over the beam energy of deuterons in cold tritium, 100 to 500 keV', deviation = 0.073,
+    cause = 'cross section and Coulomb logarithms of the source not stated', shared = 'law of slowing down', link = 'docs/beam-fusion.md#comparison-with-open-codes-and-a-published-calculation' /
+&evidence rung = 'beam_reactions', step = 'measurements', against = 'TFTR and JET', needed = 'published neutron rate with profiles and beam deposition' /
 &evidence rung = 'alpha_heating', step = 'measurements', against = 'plasma heated by its own alpha particles', blocked = 'no discharge in which they dominate' /
 &evidence rung = 'zero_d', step = 'limits', against = 'ignition without profiles', quantity = 'product of density and confinement time', deviation = 2e-4, error = 1e-3, 0.0,
     test = 'operating_map', link = 'docs/operating-map.md#verification' /

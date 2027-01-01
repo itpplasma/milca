@@ -45,6 +45,11 @@ program gen_fusion_reactivity
     call w%emit('bosch_hale_s', ['e ', 'a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', 'b3', 'b4'], &
         ['s'], [(a(1) + e*(a(2) + e*(a(3) + e*(a(4) + e*a(5)))))/ &
         (1 + e*(b(1) + e*(b(2) + e*(b(3) + e*b(4)))))])
+    ! Energy times cross section, S exp(-bg/sqrt(E)) [keV mb], and its slope
+    s3 = (a(1) + e*(a(2) + e*(a(3) + e*(a(4) + e*a(5))))) &
+        /(1 + e*(b(1) + e*(b(2) + e*(b(3) + e*b(4)))))*exp(-bg/sqrt(e))
+    call w%emit('bosch_hale_product', ['e ', 'bg', 'a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', &
+        'b3', 'b4'], [character(5) :: 'value', 'slope'], [s3, diff(s3, e)])
     ! Bosch-Hale reactivity in cm^3/s (Table VII, Eqs. (12)-(14))
     theta = t/(1 - t*(c(2) + t*(c(4) + t*c(6)))/(1 + t*(c(3) + t*(c(5) + t*c(7)))))
     xi = (bg**2/(4*theta))**rat(1_int64, 3_int64)

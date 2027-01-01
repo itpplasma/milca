@@ -30,6 +30,7 @@ $E_c$ is the energy at which electrons and ions slow an alpha particle equally, 
 Coulomb logarithms of the alpha particle with electrons and with the main ions, the second of [(8)](neutral-beams.md#slowing-down). Against the friction on Maxwellian electrons the share $f$ is up to 2 % high,
 because $v_\alpha$ reaches 0.3 thermal speeds of the electrons at 5 keV (`model_pairs_alpha`). The fuel counts as deuterium and tritium in equal parts in the sum over $j$, or as the
 [mixture](fuel-mixture.md) of `model%amount` with all four reactions, whose charged products slow down with their own $E_c$.
+Ions of neutral beams add their energy, their number with a calculated density and their [reactions with the plasma](beam-fusion.md).
 
 $\langle\sigma v\rangle$ is the fit of Bosch and Hale. The bremsstrahlung at ions and between electrons, with $\theta=T_e/(m_ec^2)$, is the fit of Svensson (1982) as (2) of [arXiv:2304.01476](https://arxiv.org/abs/2304.01476):
 
