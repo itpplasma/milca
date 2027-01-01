@@ -599,7 +599,7 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/edge/heat_3d.f90 src/edge/atoms_3d.f90 src/edge/atoms_kinetic_3d.f90 src/edge/flow_3d.f90
     src/edge/transport_profiles.f90 src/edge/edge_probes.f90
-    src/edge/charge_states_3d.f90 src/edge/line_heat.f90
+    src/edge/charge_states_3d.f90 src/edge/impurity_line.f90 src/edge/line_heat.f90
     src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
@@ -631,6 +631,19 @@ foreach(check coefficients sputtering parallel kinetic retention leakage perp re
     set_tests_properties(edge_impurity_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 endforeach()
+# Continuum solution of the charge states on a field line (docs/edge-impurities.md).
+add_executable(test_edge_impurity_line test/test_edge_impurity_line.f90)
+target_link_libraries(test_edge_impurity_line PRIVATE milca_continuum)
+foreach(check balance chain mirror)
+    add_test(NAME edge_impurity_line_${check} COMMAND test_edge_impurity_line ${check})
+    set_tests_properties(edge_impurity_line_${check} PROPERTIES PROCESSORS 8
+        ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+endforeach()
+# Particle cases of plasma-edge, cases/particles.
+add_executable(benchmark_line_cases EXCLUDE_FROM_ALL benchmarks/edge-particles/line_cases.f90)
+target_link_libraries(benchmark_line_cases PRIVATE milca_continuum)
+add_executable(benchmark_orbit_cases EXCLUDE_FROM_ALL benchmarks/edge-particles/orbit_cases.f90)
+target_link_libraries(benchmark_orbit_cases PRIVATE milca_mhd)
 # Atomic-data tiers (docs/edge-physics.md): the fetched default data
 # (tools/fetch_atomic_data.sh, MILCA_ATOMIC_DATA_DIR) and a user-supplied
 # directory (MILCA_ATOMIC_DATA_USER); each test skips when its data is absent.
