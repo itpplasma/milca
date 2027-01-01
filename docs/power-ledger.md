@@ -70,7 +70,7 @@ reported and does not stop it.
 | `loss_thermal` | \(P_h-\dot W_{th}\), radiation not subtracted | ITPA database, IPB98(y,2), ITPA20 [1, 2] |
 | `loss_reduced` | the same \(-P_{br}-P_{syn}-\lambda P_{line}\), \(\lambda=1/3\) | ITER design [3], \(\lambda\) from its 86 MW |
 | `p_transport` | through the separatrix, all radiation of the core subtracted | loads of the divertor |
-| `loss_confined` | \(P_A+P_\Omega+P_c-\dot W\) | all losses of a plasma, lost fast ions too |
+| `loss_confined` | \(P_A+P_\Omega+P_c-\dot W\) | all losses of a plasma, lost fast ions too, W7-X [8] |
 | `loss_input` | \(P_L+P_\Omega-\dot W\) | TFTR [4] |
 | `loss_diamagnetic` | \(P_A+P_\Omega+P_c-P_{cx}-\dot W_{dia}\) | JET [5] |
 | `loss_absorbed` | \(P_A+P_\Omega+P_c\) | ISS95, ISS04 [6] |
@@ -85,6 +85,7 @@ The sources of ISS04 read here say "absorbed power" and do not mention \(\dot W\
 | `tau_input` | \(W_{th}+W_f\) | `loss_input` |
 | `tau_absorbed` | \(W_{dia}\) | `loss_absorbed` |
 | `tau_diamagnetic` | \(W_{dia}\) | `loss_diamagnetic` |
+| `tau_confined` | \(W_{dia}\) | `loss_confined` |
 
 | Gain | \(P_{fus}\) over | Name in the source |
 |---|---|---|
@@ -100,7 +101,25 @@ The sources of ISS04 read here say "absorbed power" and do not mention \(\dot W\
 | minor radius | from the volume, from the toroidal flux, half of the width |
 | elongation | \(V/(2\pi^2Ra^2)\) of IPB98 and ITPA20, height over width |
 | \(\iota\) at 2/3 of the minor radius | field of the coils, equilibrium with pressure and current |
-| confinement factor | over IPB98(y,2), over ISS95, over ISS04, and the mean \(f_{ren}\) of a configuration over ISS95, normalised to W7-AS with limiter [6] |
+| confinement factor | over IPB98(y,2) with `tau_thermal`, over the same law with `tau_reduced`, over ISS95, over ISS04, and the mean \(f_{ren}\) of a configuration over ISS95, normalised to W7-AS with limiter [6] |
+
+**From one convention to another.** With a law \(\tau\propto P^{-\alpha}\) the factor \(H=\tau/\tau_{law}\) of the same plasma changes by (`factor_ratio`)
+
+$$
+\frac{H_2}{H_1}=\frac{\tau_2}{\tau_1}\left(\frac{P_2}{P_1}\right)^{\alpha},\qquad \text{same energy:}\quad \frac{H_2}{H_1}=\left(\frac{P_1}{P_2}\right)^{1-\alpha}. \tag{2}
+$$
+
+| Plasma | Convention 1 | \(H_1\) | Convention 2 | \(H_2\) |
+|---|---|---|---|---|
+| ITER, 400 MW [3], \(\alpha=0.69\) | radiation subtracted, 86 MW | 1.04, printed 1.0 | as in the database behind the law, 121 MW | 0.94 |
+| ITER, `iter-published.nml` | radiation subtracted | 1, assumed | as in the database | 0.91 |
+| W7-X 20241204.072 [8] | over ISS04 | 1.04, printed 1.04 | over ISS95 | 1.73 |
+
+- The unit factor of the ITER design means 10 % less confinement than the mean of the database, whose loss power keeps the radiation. `operating_map` follows the design.
+- The factor of ISS04 has two meanings. In its derivation \(f\) is the mean of a group over ISS95, divided by that of W7-AS with limiter, and the law then describes \(\tau=f\,\tau_{ISS04}\) [6].
+  W7-X papers print \(\tau/\tau_{ISS04}\) of a single state under the same name [8].
+- W7-X subtracts \(\dot W\) in the loss power [8]. Whether its ISS04 reference takes the same power is not stated. In a steady state it does not matter.
+- There is no conversion without the plasma: between laws with other inputs the ratio depends on density, field and size.
 
 A derived entry \(q=(a\cdot x)/(b\cdot x)\) has the derivative \(dq=(a-q\,b)\cdot dx/(b\cdot x)\) (`change`). A given value of such an entry, for example a published gain, is not overwritten. Derived entries and their changes take 20 µs together.
 
@@ -138,6 +157,17 @@ ITER at 10²⁰ m⁻³ and 50 MW, once 0-D and once with calculated profiles, wh
 | | 0.988 | 0.987 | 0.999 | 0.985 | 1.005 |
 
 - The density differs by 0.5 % because the 1-D route takes a straight line between \(\rho=0.9\) and the separatrix.
+`test_confinement_factor`:
+
+| Quantity | Calculated | Printed | Tolerance |
+|---|---|---|---|
+| ITER: factor over IPB98(y,2), radiation subtracted | 1.045 | 1.0 [3] | 0.05 |
+| W7-X 20241204.072: 1.8 MJ over 7.0 MW [ms] | 257 | 260 ± 15 [8] | 26 |
+| W7-X: factor over ISS04 from 260 and 251 ms | 1.036 | 1.04 [8] | 0.005 |
+
+- The density of the W7-X plasma is not printed. The 251 ms of ISS04 need 1.23·10²⁰ m⁻³ with 2.5 T assumed.
+- Table II of [8] gives 1.2 MJ and 180 ms next to 5.5 MW for the standard configuration. Their quotient is 218 ms. The power in this table is the one that holds the density
+  steady, which need not be that of the discharge, so these rows are no test.
 - The definition changes a number more than its error. JET 42976 has a gain of 0.55 over the input and 0.95 ± 0.17 over the losses. ITER has 3.7 s with and 2.7 s without radiation subtracted.
 - Table II of [5] prints \(P_{DT}/P_{abs}=0.60\) next to \(P_{DT}=14.2\) and \(P_{abs}=21.9\) MW, whose quotient is 0.65. The printed value follows with the whole heat to the thermal plasma, 23.5 MW with the alpha particles.
 - The table of TFTR does not print the ohmic power. 0 to 1 MW is assumed and enters the tolerance. At 80539 the deviation uses 90 % of it.
@@ -153,5 +183,6 @@ ITER at 10²⁰ m⁻³ and 50 MW, once 0-D and once with calculated profiles, wh
 5. Keilhacker et al., JET-P(98)36, Tables II and III, [archived copy](https://web.archive.org/web/2020/http://www.euro-fusionscipub.org/wp-content/uploads/2014/11/JETP98036.pdf)
 6. Dinklage et al., Fusion Sci. Technol. 51, 1 (2007), [preprint](https://pure.mpg.de/rest/items/item_2142852_1/component/file_2142851/content)
 7. Wurzel and Hsu, Phys. Plasmas 29, 062103 (2022), [arXiv:2105.10954](https://arxiv.org/abs/2105.10954), (14) and (15)
+8. Bannmann et al., Phys. Rev. E 114, 015201 (2026), Tables I and II, [text](https://www.osti.gov/servlets/purl/3388789)
 
 No code was read for the module.
