@@ -151,7 +151,10 @@ contains
             dr = -(pzz*pr - prz*pz)/det
             dz = -(-prz*pr + prr*pz)/det
             r = r + dr; z = z + dz
-            if (abs(dr) + abs(dz) < 1.0e-14_dp) exit
+            ! Rounding of psi moves the zero by about epsilon |psi|/(dR^2 psi_RR) cells, 1e-12 for
+            ! 150 points and a flux that does not vanish at the axis. The step after this one is
+            ! the square of it
+            if (abs(dr)/g%dr + abs(dz)/g%dz < 1.0e-9_dp) exit
         end do
         if (it > 50) return
         call psi_eval(g, r, z, psi, pr, pz)

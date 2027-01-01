@@ -16,6 +16,7 @@ program test_vacuum_surfaces
 
     call make_grid(g)
     call test_geometry()
+    call test_flux_at_axis()
     call test_single_harmonic()
     call test_eqdsk_round_trip()
     call test_eqdsk_bad_record()
@@ -61,6 +62,24 @@ contains
         call psi_grid_init(gg, psirz, 4.5_dp, 4.0_dp, 0.0_dp, 4.0_dp, 6.45_dp, 0.05_dp, &
                             c*amax**2, ip, f, st)
         if (st /= 0) error stop 'grid'
+    end subroutine
+
+    subroutine test_flux_at_axis()
+        !! A constant in psi moves nothing. Codes that set psi = 0 at the boundary or at infinity
+        !! have a flux at the axis, whose rounding then limits the position of the axis:
+        !! 8 epsilon |psi|/(dR psi_RR), with psi_RR = 2 c and the spacing dR = 0.02
+        real(dp), allocatable :: psirz(:, :), f(:)
+        real(dp), parameter :: constant(3) = [-c*amax**2, 30.0_dp, -1.0e3_dp]
+        type(psi_grid_t) :: gt
+        integer :: k, st
+        call grid_arrays(psirz, f)
+        do k = 1, size(constant)
+            call psi_grid_init(gt, psirz + constant(k), 4.5_dp, 4.0_dp, 0.0_dp, 4.0_dp, 6.45_dp, &
+                0.05_dp, c*amax**2 + constant(k), ip, f, st)
+            call check('axis found with a flux there (status)', real(st, dp), 0.0_dp)
+            call check('its position', abs(gt%r_axis - r0) + abs(gt%z_axis), &
+                1.0e-14_dp + 8*epsilon(1.0_dp)*abs(constant(k))/(0.02_dp*2*c))
+        end do
     end subroutine
 
     subroutine test_boundary_in_last_cell()
