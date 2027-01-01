@@ -177,7 +177,7 @@ probability \(R\) (`recycling`). The atom flies straight until
 | Event | Rate | Atom | Plasma receives |
 |---|---|---|---|
 | ionisation | \(n_e S(T_e,n_e)\) | ends | one ion, \(m\mathbf v\cdot\mathbf b\), \(\tfrac12mv^2\) |
-| charge exchange | \(n_i k_{cx}(T,n)\) | velocity \(\mathbf v'\) of an ion, Maxwellian with flow | \(m(\mathbf v-\mathbf v')\cdot\mathbf b\), \(\tfrac12m(v^2-v'^2)\) |
+| charge exchange | \(n_i k_{cx}(T,n)\) | velocity \(\mathbf v'\) of an ion, Maxwellian with flow. \(k_{cx}(T,E)\) with \(E\) in the frame of the ions if the data have an energy | \(m(\mathbf v-\mathbf v')\cdot\mathbf b\), \(\tfrac12m(v^2-v'^2)\) |
 | wall | | reflected, released or pumped | |
 
 `CASE_neutrals.csv` holds density, ion source, parallel force and ion heating of each cell for a fluid model ([transport in 3D](transport-3d.md)). Rates are the user's ADF11 files

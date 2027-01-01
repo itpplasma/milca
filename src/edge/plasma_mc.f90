@@ -101,7 +101,9 @@ module milca_plasma_mc
         type(imp_wall_t), allocatable :: wall(:)
         logical :: thermal_force = .false.
         !> Charge exchange of hydrogen atoms: rate coefficient [m^3/s], from
-        !> the data (ADF11 ccd) if they are given.
+        !> the data if they are given: at Ti and n as in ADF11 ccd or, if their
+        !> second argument is an energy, at those of hydrogen with the same
+        !> velocities, Ti m_H/m and the energy in the frame of the ions.
         real(dp) :: exchange = 0
         type(atomic_data_t), allocatable :: exchange_data
         !> The same for an ion of the charge number z on hydrogen atoms, z to
@@ -415,8 +417,15 @@ contains
             if (p%o%motion == MOVE_FREE .and. ions) then
                 exchange = particle%exchange
                 if (allocated(particle%exchange_data)) then
-                    call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
-                        slope(1), slope(2), status)
+                    if (particle%exchange_data%provenance%second_unit == 'eV') then
+                        exchange = rate_at(particle%exchange_data, &
+                            proton_mass/particle%mass*f(BG_T)/qe, &
+                            proton_mass*sum((v - f(BG_U)*b/norm2(b))**2)/(2*qe))
+                        status = ATOMIC_OK
+                    else
+                        call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
+                            slope(1), slope(2), status)
+                    end if
                     if (status /= ATOMIC_OK) then
                         exchange = 0
                         rate_status(1) = status

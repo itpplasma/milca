@@ -175,9 +175,9 @@ contains
     end function
 
     subroutine amjuel_blocks()
-        type(atomic_data_t) :: single, double
-        real(dp) :: b(0:8), a(0:8, 0:8), t, n, y, dy, ds, expected, lt, ln
-        integer :: u, i, j, k, status
+        type(atomic_data_t) :: single, double, paid, rest
+        real(dp) :: b(0:8), a(0:8, 0:8), t, n, y, dy, ds, expected, lt, ln, loss
+        integer :: power, u, i, j, k, status
         do i = 0, 8
             b(i) = -30.0_dp/(i + 1)**3*(-1)**i
             do j = 0, 8
@@ -200,7 +200,10 @@ contains
         write (u, '(3(a,i0,es21.12))') ('   b', k, b(k), k = 3, 5)
         write (u, '(3(a,i0,es21.12))') ('   b', k, b(k), k = 6, 8)
         write (u, '(a)') '\end{verbatim}\end{small}'
-        write (u, '(a)') '\section{H.4 :  Fits for $\langle\sigma v \rangle (n_e,T)$}'
+        do power = 0, 1
+        ! H.10 has exp(3) times the values of H.4.
+        write (u, '(a)') merge('\section{H.10 : Fits}', '\section{H.4 :  Fits}', power == 1)
+        if (power == 1) a(0, 0) = a(0, 0) + 3
         write (u, '(a)') '\subsection{'
         write (u, '(a)') 'Reaction 9.9.9 $X + e$ }'
         write (u, '(a)') '\begin{small}\begin{verbatim}'
@@ -218,6 +221,8 @@ contains
         write (u, '(a)') 'N2MAX =   1.00000D 15 1/CM3'
         write (u, '(a)') '  Max. rel. Error:   1.50 %'
         write (u, '(a)') '\end{verbatim}\end{small}'
+        end do
+        a(0, 0) = a(0, 0) - 3
         close (u)
 
         call atomic_read_amjuel(dir//'amjuel.tex', 'H.2', '9.9.9', single, status)
@@ -251,6 +256,18 @@ contains
         end do
         call require(abs(ds/(y*expected/n) - 1) < 1e-10_dp, 'AMJUEL dK/dn')
         call require(index(double%provenance%uncertainty, '1.50') > 0, 'AMJUEL fit error recorded')
+        ! The same coefficients as a power, less 2 eV for each event of another rate.
+        call atomic_read_amjuel(dir//'amjuel.tex', 'H.10', '9.9.9', paid, status)
+        call require(status == ATOMIC_OK, 'AMJUEL power read')
+        call atomic_eval(paid, t, n, loss, dy, ds, status)
+        call require(abs(loss/(y*1.602176634e-19_dp*exp(3.0_dp)) - 1) < 1e-11_dp, 'AMJUEL power')
+        call require(paid%provenance%y_unit == 'W m3', 'unit of the power')
+        call atomic_remainder(rest, paid, double, 2*1.602176634e-19_dp, status)
+        call require(status == ATOMIC_OK, 'remainder')
+        call atomic_eval(rest, t, n, expected, dy, ds, status)
+        ! The spline errs by less than the fourth power of its spacing, 0.095 in ln T.
+        call require(abs(expected/(1.602176634e-19_dp*y*(exp(3.0_dp) - 2)) - 1) < 1e-4_dp, &
+            'power without that of the events')
         call atomic_read_amjuel(dir//'amjuel.tex', 'H.4', '9.9', double, status)
         call require(status == ATOMIC_NOT_FOUND, 'absent AMJUEL reaction reported')
     end subroutine

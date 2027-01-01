@@ -17,7 +17,7 @@ program test_plasma_mc
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
         mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
         TRI_ENERGY, MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t, &
-        MC_IONISED, CELL_IONISED, CELL_MOMENTUM, CELL_POWER, CELL_BORN, CELL_ELECTRON, &
+        MC_IONISED, CELL_IONISED, CELL_MOMENTUM, CELL_POWER, CELL_ENERGY, CELL_BORN, CELL_ELECTRON, &
         CELL_MOLECULES, CELL_ENERGY_MOLECULES
     use milca_edge_test_collisions, only: coulomb_encounter, landau_rates
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
@@ -47,6 +47,7 @@ program test_plasma_mc
     case ('states'); call states()
     case ('penetration'); call penetration()
     case ('molecules'); call molecules()
+    case ('beam'); call beam()
     case ('banana'); call mono(0.02_dp, 5000)
     case ('plateau'); call mono(0.2_dp, 10000)
     case ('carbon'); call impurity(1e3_dp, 5000)
@@ -802,6 +803,66 @@ contains
         call require(abs(res%cell(CELL_MOMENTUM, 1)/want(1) - 1) < 0.02_dp, 'momentum')
         end associate
     end subroutine molecules
+
+    !> Atoms of one energy and all directions in a cold plasma that flows along the field. They
+    !> exchange their charge at a rate that grows with the energy in the frame of the plasma and
+    !> with its temperature, and then move with it until they are ionised.
+    subroutine beam()
+        use milca_edge_atomic_data, only: atomic_provenance_t, atomic_log_poly, ATOMIC_RATE, &
+            ATOMIC_OK
+        real(dp), parameter :: n0 = 1e20_dp, s = 1e-12_dp, t0 = 0.02_dp, e0 = 30, proton = &
+            1.67262192369e-27_dp
+        type(edge_solovev_t), target :: unused
+        type(edge_bg3d_t), target :: bg
+        type(edge_cells_t) :: cells
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_point_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        type(atomic_provenance_t) :: p
+        real(dp) :: wall(2, 5), values(BG_NF, 6, 4, 6), flow, v, c, k, want
+        integer :: i
+        wall = reshape([1.5_dp, -0.5_dp, 2.5_dp, -0.5_dp, 2.5_dp, 0.5_dp, 1.5_dp, 0.5_dp, 1.5_dp, &
+            -0.5_dp], [2, 5])
+        call mesh_add_revolution(mesh, 1, wall, 0.0_dp, 2*pi, 90)
+        call mesh_finalize(mesh, 24)
+        space%field => unused; space%mesh => mesh
+        v = sqrt(2*e0*qe/deuteron); flow = 0.8_dp*v
+        values = 0; values(BG_N, :, :, :) = n0; values(BG_T, :, :, :) = t0*qe
+        values(BG_U, :, :, :) = flow
+        call bg3d_given(bg, 2*pi, [(1.2_dp + 0.3_dp*i, i=0, 5)], [(-0.75_dp + 0.3_dp*i, i=0, 5)], &
+            values, i)
+        call require(i == 0, 'plasma with a flow')
+        plasma%bg => bg
+        plasma%mass = [deuteron]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        particle%mass = deuteron; particle%rates%kind = RATES_CONSTANT
+        allocate (particle%rates%ionisation(0:1), source=[s, 0.0_dp])
+        allocate (particle%rates%recombination(0:1), source=0.0_dp)
+        ! s (T m_H/m)/t0 (E/e0) with E that of hydrogen of this velocity.
+        p%x_range = [1e-3_dp, 1e3_dp]; p%second_range = [1e-4_dp, 1e4_dp]; p%second_unit = 'eV'
+        allocate (particle%exchange_data)
+        call atomic_log_poly(particle%exchange_data, ATOMIC_RATE, reshape([0.0_dp, 1.0_dp, &
+            1.0_dp, 0.0_dp], [2, 2]), s/t0, 1/e0, p, i)
+        call require(i == ATOMIC_OK, 'rate of a beam')
+        source%x = reshape([2.0_dp, 0.0_dp, 0.0_dp], [3, 1]); source%cdf = [1.0_dp]
+        source%energy = e0*qe; source%rate = 1
+        call cells_build(cells, [1.5_dp, 2.5_dp], [-0.5_dp, 0.5_dp], 1, 1, 1)
+        control%markers = 400000; control%until_ionised = .true.; control%t_max = 1
+        control%dt_factor = 1; control%step_length = 1
+        call mc_run(space, plasma, particle, source, control, res, cells)
+        call require(res%status == MC_OK .and. abs(res%ends(1, MC_IONISED) - 1) < 1e-10_dp, 'run')
+        ! Energy times life: e0/(s + k) and then that of the flow over s for the share k/(s + k).
+        want = 0
+        do i = 1, 2000
+            c = (i - 0.5_dp)/1000 - 1
+            k = s*(proton/deuteron)**2*(1 + 0.64_dp - 1.6_dp*c)
+            want = want + (e0 + 0.64_dp*e0*k/s)/(s + k)*qe/n0/2000
+        end do
+        print '(a,f9.5)', 'energy of atoms with a rate by energy', res%cell(CELL_ENERGY, 1)/want
+        ! 400000 exponential lives scatter by 0.2 %. Thermal motion at 0.02 eV adds less than 0.1 %.
+        call require(abs(res%cell(CELL_ENERGY, 1)/want - 1) < 0.01_dp, 'rate by energy')
+    end subroutine beam
 
     subroutine constant_rate(data, value)
         use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, atomic_log_poly, &

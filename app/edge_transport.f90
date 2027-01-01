@@ -14,7 +14,7 @@ program edge_transport_main
     use milca_charge_states_3d, only: impurity_t, charge_states_solve
     use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions, &
         ripple_t, ripple_conduction
-    use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK, &
+    use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, atomic_remainder, ATOMIC_OK, &
         ATOMIC_REFLECTION_N, ATOMIC_REFLECTION_E
     use milca_edge_atomic_readers, only: atomic_read_adf11, atomic_read_amjuel, &
         atomic_read_milca
@@ -117,6 +117,10 @@ program edge_transport_main
     ! molecule_file, a data file with the reactions of AMJUEL named in setup_molecules, lets the
     ! atoms that are not reflected leave the wall as molecules of its temperature wall_k.
     character(len=256) :: reflection_files(2) = '', molecule_file = ''
+    ! hydrogen_file, of the same kind, replaces the first four atom_files by the reactions 2.1.5 and
+    ! 2.1.8 of AMJUEL, and for the particles the exchange of charge by 3.1.8 of HYDHEL, which
+    ! depends on the energy of the atom.
+    character(len=256) :: hydrogen_file = ''
     ! pump_of_all lets the wall keep the share pump of all atoms and not only of those that it does
     ! not reflect.
     logical :: pump_of_all = .false.
@@ -174,7 +178,7 @@ program edge_transport_main
         impurity_radiates, radiator, radiator_share, radiator_rho, radiator_ne_tau, &
         atom_files, recycling, pump, pump_of_all, release_ev, &
         atom_limit, atom_markers, atom_rounds, reflection_files, &
-        molecule_file, wall_k, &
+        molecule_file, hydrogen_file, wall_k, &
         ion_angle_deg, ion_markers, density_separatrix_m3, &
         density_place_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
@@ -192,6 +196,8 @@ program edge_transport_main
     !> Power that the atoms carry away from the wall.
     real(dp) :: launched_w = 0
     type(mc_molecules_t), allocatable :: mol
+    !> Charge exchange of atoms by Ti and their energy, with hydrogen_file.
+    type(atomic_data_t) :: beam
     !> Places of the grid beyond the surfaces that cut the plasma, by (R, Z), and the radius rho
     !> of the inner one.
     integer, parameter :: BEYOND_OUTER = 1, BEYOND_PRIVATE = 2, BEYOND_INNER = 3
@@ -627,6 +633,7 @@ contains
                 call atomic_read_adf11(trim(atom_files(5)), 1, a%exchange, status(5))
             end associate
             if (any(status /= ATOMIC_OK)) error stop 'edge_transport: atom_files'
+            if (hydrogen_file /= '') call setup_hydrogen()
             if (molecule_file /= '') call setup_molecules()
         end if
         if (radiator_share > 0 .or. impurity_radiates) then
@@ -643,6 +650,22 @@ contains
             model%aim = log(density_separatrix_m3)
         end if
     end subroutine setup_losses
+
+    subroutine setup_hydrogen()
+        type(atomic_data_t) :: paid
+        integer :: status(5)
+        associate (a => model%atoms)
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.4', '2.1.5', a%ionisation, status(1))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.4', '2.1.8', a%recombination, status(2))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.10', '2.1.5', paid, status(3))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.10', '2.1.8', a%continuum, status(4))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.3', '3.1.8', beam, status(5))
+            if (any(status /= ATOMIC_OK)) error stop 'edge_transport: hydrogen_file'
+            ! 2.1.5 of H.10 is all that the electrons pay, the ionisation energy included.
+            call atomic_remainder(a%line, paid, a%ionisation, qe*ionisation_ev, st)
+            if (st /= ATOMIC_OK) error stop 'edge_transport: radiation of hydrogen_file'
+        end associate
+    end subroutine setup_hydrogen
 
     ! Names and the two energies of the fragments as in the published case of SOLPS-ITER
     ! [Carli 2026]. The rate of momentum loss stands for elastic collisions, isotropic here.
@@ -1256,6 +1279,7 @@ contains
         allocate (atom%rates%ionisation_data(0:0), atom%rates%recombination_data(1:1))
         atom%rates%ionisation_data(0) = model%atoms%ionisation
         atom%exchange_data = model%atoms%exchange
+        if (hydrogen_file /= '') atom%exchange_data = beam
         allocate (arrive(3, mesh%ntri), source%side(mesh%ntri), source%cdf(mesh%ntri), &
             source%fast(mesh%ntri), source%e_fast(mesh%ntri), source=0.0_dp)
         atom%wall = [(wall_of_atoms(), l=1, mesh%ntag)]

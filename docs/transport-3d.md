@@ -344,6 +344,19 @@ used per node and the power \(P_M\) the electrons pay, both of the particles in 
 with \(K(T_e,n)\) the sum of the rate coefficients at which molecules break. \(P_M\) beyond 13.6 eV per ion leaves the plasma with the atoms and the light and counts as their
 power to the wall. Carbon and the fluid (20) do not see molecules.
 
+`hydrogen_file`, a file in the same layout that MILCA does not contain either, replaces the first four `atom_files`:
+
+| Process | Blocks |
+|---|---|
+| ions made, recombination | H.4 2.1.5 and 2.1.8 of AMJUEL |
+| lines | H.10 2.1.5, all that the electrons pay, less 13.6 eV for each ion made |
+| radiation of recombination | H.10 2.1.8, without bremsstrahlung |
+| charge exchange of the particles | H.3 3.1.8 of HYDHEL at \(T_im_H/m_i\) and \(\frac{m_H}2\lvert\mathbf v-u\mathbf b\rvert^2\) |
+
+The fluid (20) keeps the fifth of `atom_files`, which only shapes the steps of the rounds. Against ADAS, AMJUEL ionises 1.01 to 1.18 times as fast and radiates 0.99 to 1.27 times as
+much in lines at 5 to 60 eV and \(10^{18}\) to \(10^{19}\) m⁻³. Deuterium atoms of the mean energy \(\frac32T_i\) exchange their charge 1.13 to 1.26 times as often at 2 to 60 eV as `ccd96` says at \(T_i\), slow ones 0.90 to 0.98 times.
+The ion is drawn from the Maxwellian without the weight of its relative velocity.
+
 ## Derivatives and probes
 
 The steady plasma \(U\) of the balance \(F(U,c)=0\) with coefficients \(c_j\) has the derivatives
@@ -423,6 +436,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | area of the outer surface of TCV-X21, cells of 4 mm, integral along the contour of the flux | 12.09 and 12.06 m² |
 | ions that enter a single-null plasma at the inner surface less the atoms kept there and by the wall, fluid atoms | \(10^{-10}\) |
 | impacts on a wall that keeps a tenth of all atoms and reflects \(0.2+0.6\cos^2\) of them, exactly 10 | 10.01 |
+| atoms that exchange their charge at a rate by energy and temperature in a flow, energy times life, closed form | ratio 1.0003 |
 | Jacobian with atoms | \(5\cdot10^{-9}\) |
 | atoms between plates, exact solution, 15 and 45 planes | 10.3 % and 1.1 % |
 | line of 10 m with recycling and 2 % impurity against the [line model](divertor-detachment.md) | table below |
@@ -721,6 +735,7 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - D. Sharma, Y. Feng, F. Sardei, Nucl. Fusion 46, S127 (2006), [10.1088/0029-5515/46/4/S03](https://doi.org/10.1088/0029-5515/46/4/S03), Sec. 4 and Fig. 4.
 - R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
 - ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
+- AMJUEL and HYDHEL, data files of EIRENE, [PDF](https://www.eirene.de/Documentation/amjuel.pdf) and [PDF](https://www.eirene.de/Documentation/hydhel.pdf).
 - ADAS, hydrogen `scd12_h`, `acd12_h`, `plt12_h`, `prb12_h`, `ccd96_h`, from the same source.
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.
 - V. Rozhansky et al., Nucl. Fusion 49, 025007 (2009), [10.1088/0029-5515/49/2/025007](https://doi.org/10.1088/0029-5515/49/2/025007), Eqs. (9), (11), (12) for the stress and the exchange by magnetic drifts.
