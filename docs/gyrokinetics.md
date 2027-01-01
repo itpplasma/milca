@@ -512,7 +512,7 @@ constant of the sets of all other devices and classes, which is refitted without
   ([Landreman et al. 2025](https://arxiv.org/abs/2502.11657)).
 - In W7-X (I9) misses the trend with the density gradient. At `a/L_Ti = 3`, `a/L_Te = 0` the ion heat is 0.56, 1.4 and 3.4 times that of stella at `a/L_n` = 0, 1.5 and 2.5. Nonlinear
   runs fall by a factor of 9 there, (I9) by 1.5. Gains in confinement by peaked density are therefore underestimated.
-- (I9) does not hold in tokamaks. The flux is too low by a factor of 3 or more with kinetic electrons.
+- (I9) does not hold in tokamaks. In the Cyclone case with kinetic electrons the flux is too low by a factor of 2 to 9, in the median 4.6.
 - Kinetic electrons raise the published ion heat at `a/L_Ti = 3`, `a/L_Te = 0` and `a/L_n` up to 1.5 by a factor of 5 to 10 in the Cyclone case, 8 to 10 in TJ-II, 1.6 to 3.2 in NCSX and 2.5 to 2.6
   in W7-X, where they change nothing at `a/L_n = 0`. (I9) does not reproduce the difference between the devices. Zonal flows and passing electrons at rational surfaces are candidates, and nonlinear runs that separate them are missing.
 - The stella runs state no definition of their flux. If it is over `<|grad x|>`, `C` is 15.3 and the mean error 1.8.
