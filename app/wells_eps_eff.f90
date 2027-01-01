@@ -1,16 +1,17 @@
-!> Effective ripple eps_eff^(3/2) of the wells on surfaces of a Boozer file
-!! (milca_wells_ripple). Usage: wells_eps_eff BC R0 B0 N_TURNS S...
-!! with R0 [m] and B0 [T] the references; prints s and eps_eff^(3/2).
+!> Effective ripple eps_eff^(3/2) (milca_wells_ripple) and Gamma_c (milca_wells_gamma_c) of
+!! the wells on surfaces of a Boozer file. Usage: wells_eps_eff BC R0 B0 N_TURNS S...
+!! with R0 [m] and B0 [T] the references; prints s, eps_eff^(3/2) and Gamma_c.
 program wells_eps_eff_app
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, boozer_surface_t, &
         boozer_surface, BOOZER_OK
+    use milca_wells_gamma_c, only: wells_gamma_c
     use milca_wells_ripple, only: wells_eps_eff
     implicit none
     type(boozer_file_t) :: bf
     type(boozer_surface_t) :: surf
     character(1024) :: arg
-    real(dp) :: r0, b0, s, eps32
+    real(dp) :: r0, b0, s, eps32, gamma_c
     integer :: st, turns, k
     if (command_argument_count() < 5) error stop 'usage: wells_eps_eff BC R0 B0 N_TURNS S...'
     call get_command_argument(1, arg)
@@ -25,6 +26,8 @@ program wells_eps_eff_app
         if (st /= BOOZER_OK) error stop 'surface'
         call wells_eps_eff(surf, r0, b0, 0.0_dp, turns, 12, 16, 24, eps32, st)
         if (st /= 0) error stop 'eps_eff'
-        print '(f10.6, es16.8)', s, eps32
+        call wells_gamma_c(surf, 0.0_dp, turns, 12, 16, 24, gamma_c, st)
+        if (st /= 0) error stop 'Gamma_c'
+        print '(f10.6, 2es16.8)', s, eps32, gamma_c
     end do
 end program wells_eps_eff_app
