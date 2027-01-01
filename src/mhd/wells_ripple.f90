@@ -45,9 +45,11 @@ contains
         samples = orbit_wells_samples(surf)
         n = samples*n_turns
         y2 = 0; y3 = 0; bmin = huge(1.0_dp); bmax = 0
+        !$omp parallel do reduction(+:y2, y3) reduction(min:bmin) reduction(max:bmax)
         do j = 1, n
-            call line_sample(theta_hi*(j - 0.5_dp)/n, theta_hi/n)
+            call line_sample(theta_hi*(j - 0.5_dp)/n, theta_hi/n, y2, y3, bmin, bmax)
         end do
+        !$omp end parallel do
         allocate (xe(n_eta), we(n_eta))
         call gauss_legendre(n_eta, xe, we)
         total = 0
@@ -72,8 +74,9 @@ contains
         eps32 = pi*r0**2/(8*sqrt(2.0_dp))*y2/y3**2*total
         status = 0
     contains
-        subroutine line_sample(theta, w)
+        subroutine line_sample(theta, w, y2, y3, bmin, bmax)
             real(dp), intent(in) :: theta, w
+            real(dp), intent(inout) :: y2, y3, bmin, bmax
             type(boozer_point_t) :: pt
             pt = boozer_point(surf, theta, phi0 + q*theta)
             ! |dphi| = |q| dtheta: iota is negative in a left-handed chart.
