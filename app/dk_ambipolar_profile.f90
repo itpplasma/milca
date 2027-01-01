@@ -24,18 +24,48 @@
 !! in SI units (E_r in V/m, J in A/m^2, fluxes per m^2 s and W/m^2); kind 1
 !! ion, 2 unstable, 3 electron root; potential int J dE_r from the first root.
 !! The scan and drive lines with the E_r of a root hold its fluxes.
+module dk_ambipolar_profile_scan
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_current, &
+        radial_current_t, AMBIPOLAR_OK
+    implicit none
+    private
+
+    !> Radial current of the surface s at the label, prints every point of the scan
+    type, extends(radial_current_t), public :: printed_current_t
+        type(ambipolar_surface_t) :: s
+        real(dp) :: label = 0
+        integer :: iterations = 0
+    contains
+        procedure :: at => current_at
+    end type printed_current_t
+contains
+    subroutine current_at(self, er, current, slope, status)
+        class(printed_current_t), intent(inout) :: self
+        real(dp), intent(in) :: er
+        real(dp), intent(out) :: current, slope
+        integer, intent(out) :: status
+        type(ambipolar_point_t) :: p
+        call ambipolar_current(self%s, er, p, status)
+        current = p%current
+        slope = p%slope
+        if (status /= AMBIPOLAR_OK) return
+        self%iterations = self%iterations + p%iterations
+        print '(a,f9.5,7es15.6)', 'scan ', self%label, er, current, slope, p%gamma_r, p%q_r
+        print '(a,f9.5,13es15.6)', 'drive ', self%label, er, p%gamma_part(1, :), &
+            p%q_part(1, :), p%gamma_part(2, :), p%q_part(2, :)
+    end subroutine current_at
+end module dk_ambipolar_profile_scan
+
 program dk_ambipolar_profile
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
         boozer_surface, BOOZER_OK
     use milca_dk_surface_device, only: dk_surface_geometry, DKS_OK
     use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK
-    use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
-        ambipolar_current, ambipolar_roots, ambipolar_select, AMBIPOLAR_OK
+    use milca_dk_ambipolar, only: ambipolar_root_t, ambipolar_roots, ambipolar_select
+    use dk_ambipolar_profile_scan, only: printed_current_t
     implicit none
-    ! Static program variables: the internal procedures passed as arguments
-    ! then need no trampoline to reach them.
-    save
     real(dp), parameter :: qe = 1.602176634e-19_dp, me = 9.1093837015e-31_dp
     character(1024) :: boozer_file = '', profile_file = '', path
     real(dp) :: minor_radius = 0, x_max = 5, ion_mass = 1.67262192369e-27_dp, ion_z = 1, &
@@ -48,11 +78,11 @@ program dk_ambipolar_profile
         n_scan, tolerance, er_list
     type(boozer_file_t) :: eq
     type(boozer_surface_t) :: surf
-    type(ambipolar_surface_t) :: s
+    type(printed_current_t), target :: scan
     type(ambipolar_root_t), allocatable :: roots(:)
     real(dp), allocatable :: er(:), points(:), current(:), slope(:), potential(:)
     real(dp) :: row(7), b0, a, sflux
-    integer :: u, io, status, i, k, selected, iterations
+    integer :: u, io, status, i, k, selected
 
     if (command_argument_count() < 1) error stop 'usage: dk_ambipolar_profile NAMELIST'
     call get_command_argument(1, path)
@@ -68,11 +98,11 @@ program dk_ambipolar_profile
     else
         er = [(er_min + (er_max - er_min)*(i - 1)/(n_scan - 1), i=1, n_scan)]
     end if
-    s%n_leg = n_leg
-    s%model = collisions
-    s%nper = eq%d%nper
-    s%lnlambda = reshape([lnlambda, lnlambda, lnlambda, lnlambda], [2, 2])
-    call collop_make_grid(x_max, nelem, order, s%grid, status)
+    scan%s%n_leg = n_leg
+    scan%s%model = collisions
+    scan%s%nper = eq%d%nper
+    scan%s%lnlambda = reshape([lnlambda, lnlambda, lnlambda, lnlambda], [2, 2])
+    call collop_make_grid(x_max, nelem, order, scan%s%grid, status)
     if (status /= COLLOP_OK) error stop 'bad speed grid'
     open (newunit=u, file=trim(profile_file), status='old', action='read')
     do
@@ -84,18 +114,18 @@ program dk_ambipolar_profile
             write (error_unit, '(a,f8.4)') 'surface outside the file: rho = ', row(1)
             cycle
         end if
-        call dk_surface_geometry(surf, n_theta, n_zeta, s%b, b0, s%q, s%i_over_g, s%kappa, &
-            status)
+        call dk_surface_geometry(surf, n_theta, n_zeta, scan%s%b, b0, scan%s%q, scan%s%i_over_g, &
+            scan%s%kappa, status)
         if (status /= DKS_OK) error stop 'bad surface grid'
         ! dpsi/dr = dpsi/ds ds/dr with r = a sqrt(s).
-        s%psi_r = surf%psi_prime*2*row(1)/a
-        s%species = [collop_species_t(me, -1.0_dp, row(2), row(6)*qe), &
+        scan%s%psi_r = surf%psi_prime*2*row(1)/a
+        scan%s%species = [collop_species_t(me, -1.0_dp, row(2), row(6)*qe), &
             collop_species_t(ion_mass, ion_z, row(2)/ion_z, row(4)*qe)]
-        s%dln_n = [row(3)/row(2), row(3)/row(2)]
-        s%dln_t = [row(7)/row(6), row(5)/row(4)]
-        iterations = 0
-        call ambipolar_roots(current_at, er, tolerance, roots, points, current, slope, status)
-        print '(a,3f10.5,2i8)', 'surface ', row(1), a*row(1), sflux, status, iterations
+        scan%s%dln_n = [row(3)/row(2), row(3)/row(2)]
+        scan%s%dln_t = [row(7)/row(6), row(5)/row(4)]
+        scan%iterations = 0; scan%label = row(1)
+        call ambipolar_roots(scan, er, tolerance, roots, points, current, slope, status)
+        print '(a,3f10.5,2i8)', 'surface ', row(1), a*row(1), sflux, status, scan%iterations
         if (size(roots) == 0) cycle
         allocate (potential(size(roots)))
         call ambipolar_select(roots, points, current, slope, selected, potential, status)
@@ -106,19 +136,4 @@ program dk_ambipolar_profile
         deallocate (potential)
     end do
     close (u)
-contains
-    subroutine current_at(e, j, dj, st)
-        real(dp), intent(in) :: e
-        real(dp), intent(out) :: j, dj
-        integer, intent(out) :: st
-        type(ambipolar_point_t) :: p
-        call ambipolar_current(s, e, p, st)
-        j = p%current
-        dj = p%slope
-        if (st /= AMBIPOLAR_OK) return
-        iterations = iterations + p%iterations
-        print '(a,f9.5,7es15.6)', 'scan ', row(1), e, j, dj, p%gamma_r, p%q_r
-        print '(a,f9.5,13es15.6)', 'drive ', row(1), e, p%gamma_part(1, :), p%q_part(1, :), &
-            p%gamma_part(2, :), p%q_part(2, :)
-    end subroutine current_at
 end program dk_ambipolar_profile

@@ -16,7 +16,7 @@ module milca_neoclassical_chart
         COLLOP_FULL
     use milca_dk_surface, only: surface_transport, surface_fluxes, surface_coefficients, SURFACE_OK
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
-        ambipolar_current, ambipolar_roots, ambipolar_select, AMBIPOLAR_OK
+        ambipolar_current, ambipolar_roots, ambipolar_select, radial_current_t, AMBIPOLAR_OK
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_electric
     implicit none
     private
@@ -27,6 +27,12 @@ module milca_neoclassical_chart
         NEOCLASSICAL_NO_ROOT = 2, NEOCLASSICAL_FAILED = 3
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp
     real(dp), parameter :: electron_mass = 9.1093837015e-31_dp, dalton = 1.66053906892e-27_dp
+
+    type, extends(radial_current_t) :: surface_current_t
+        type(ambipolar_surface_t) :: s
+    contains
+        procedure :: at => surface_current_at
+    end type surface_current_t
 
     type, public :: neoclassical_options_t
         !> Points on one field period (odd), Legendre polynomials (even), elements and order in speed
@@ -272,17 +278,16 @@ contains
         integer, intent(out) :: status
         integer, parameter :: points = 9, max_steps = 12
         real(dp), parameter :: tolerance = 1.0e-3_dp
-        ! Static, because flux would otherwise need an executable stack.
-        type(ambipolar_surface_t), save :: s
+        type(surface_current_t) :: lorentz
         type(ambipolar_root_t), allocatable :: roots(:)
         real(dp), allocatable :: er(:), j(:), slope(:), area(:)
         real(dp) :: scale, rate, excess, last, step
         integer :: k, selected
-        s = given
-        s%model = COLLOP_LORENTZ
+        lorentz%s = given
+        lorentz%s%model = COLLOP_LORENTZ
         ! The ion root balances the ion gradients, the electron root the electron gradients.
-        scale = 2*maxval(s%species%t*(abs(s%dln_n) + 2*abs(s%dln_t)))/elementary
-        call ambipolar_roots(flux, [(scale*(2*k - points - 1)/(points - 1), k=1, points)], &
+        scale = 2*maxval(given%species%t*(abs(given%dln_n) + 2*abs(given%dln_t)))/elementary
+        call ambipolar_roots(lorentz, [(scale*(2*k - points - 1)/(points - 1), k=1, points)], &
             1.0e-3_dp*scale, roots, er, j, slope, status)
         if (status == AMBIPOLAR_OK) then
             allocate (area(size(roots)))
@@ -307,16 +312,17 @@ contains
             o%potential = o%potential + step
         end do
         status = NEOCLASSICAL_NO_ROOT
-    contains
-        subroutine flux(er, current, slope, status)
-            real(dp), intent(in) :: er
-            real(dp), intent(out) :: current, slope
-            integer, intent(out) :: status
-            type(ambipolar_point_t) :: p
-            call ambipolar_current(s, er, p, status)
-            current = p%current; slope = p%slope
-        end subroutine flux
     end subroutine electric_field
+
+    subroutine surface_current_at(self, er, current, slope, status)
+        class(surface_current_t), intent(inout) :: self
+        real(dp), intent(in) :: er
+        real(dp), intent(out) :: current, slope
+        integer, intent(out) :: status
+        type(ambipolar_point_t) :: p
+        call ambipolar_current(self%s, er, p, status)
+        current = p%current; slope = p%slope
+    end subroutine surface_current_at
 
     subroutine fluxes(s, b0, o, status)
         type(ambipolar_surface_t), intent(in) :: s

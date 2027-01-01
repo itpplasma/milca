@@ -12,7 +12,7 @@
 module milca_dk_moment_gradient
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_root_t, ambipolar_roots, &
-        ambipolar_select, AMBIPOLAR_OK, AMBIPOLAR_SOLVE
+        ambipolar_select, radial_current_t, AMBIPOLAR_OK, AMBIPOLAR_SOLVE
     use milca_dk_collop, only: collop_vth, collop_qe
     use milca_dk_moment, only: moment_table_t, interpolation_t, interpolation, interpolate, &
         moment_rows_t, full_collisions, drift_force, moment_system, fluxes, raw_responses, &
@@ -35,6 +35,14 @@ module milca_dk_moment_gradient
         real(dp) :: b2 = 0, g2 = 0
         real(dp), allocatable :: response(:, :, :, :)
     end type moment_gradient_t
+
+    type, extends(radial_current_t) :: moment_current_t
+        type(ambipolar_surface_t), pointer :: s => null()
+        type(moment_table_t), pointer :: table => null()
+        type(moment_rows_t) :: rows
+    contains
+        procedure :: at => moment_current_at
+    end type moment_current_t
 
     interface
         subroutine dgetrf(m, n, a, lda, ipiv, info)
@@ -369,16 +377,17 @@ contains
     subroutine moment_ambipolar(s, table, scan, tolerance, root, status)
         !! Stable root of the radial current with the smallest potential (docs/ambipolar-electric-field.md)
         !! on the increasing scan points [V/m]
-        type(ambipolar_surface_t), intent(in) :: s
-        type(moment_table_t), intent(in) :: table
+        type(ambipolar_surface_t), intent(in), target :: s
+        type(moment_table_t), intent(in), target :: table
         real(dp), intent(in) :: scan(:), tolerance
         type(ambipolar_root_t), intent(out) :: root
         integer, intent(out) :: status
         type(ambipolar_root_t), allocatable :: roots(:)
         real(dp), allocatable :: er(:), current(:), slope(:), potential(:)
-        type(moment_rows_t) :: rows
+        type(moment_current_t) :: radial
         integer :: selected
-        call full_collisions(s%species, s%lnlambda, s%grid, rows, status)
+        radial%s => s; radial%table => table
+        call full_collisions(s%species, s%lnlambda, s%grid, radial%rows, status)
         if (status /= MOMENT_OK) then
             status = AMBIPOLAR_SOLVE
             return
@@ -388,17 +397,19 @@ contains
         allocate (potential(size(roots)))
         call ambipolar_select(roots, er, current, slope, selected, potential, status)
         if (status == AMBIPOLAR_OK) root = roots(selected)
-    contains
-        subroutine radial(at, j, dj, st)
-            real(dp), intent(in) :: at
-            real(dp), intent(out) :: j, dj
-            integer, intent(out) :: st
-            type(moment_gradient_t) :: g
-            call moment_flux_gradient(s, table, at, radial_current(s), j, g, st, rows)
-            dj = g%er
-            st = merge(AMBIPOLAR_OK, AMBIPOLAR_SOLVE, st == MOMENT_OK)
-        end subroutine radial
     end subroutine moment_ambipolar
+
+    subroutine moment_current_at(self, er, current, slope, status)
+        class(moment_current_t), intent(inout) :: self
+        real(dp), intent(in) :: er
+        real(dp), intent(out) :: current, slope
+        integer, intent(out) :: status
+        type(moment_gradient_t) :: g
+        call moment_flux_gradient(self%s, self%table, er, radial_current(self%s), current, g, &
+            status, self%rows)
+        slope = g%er
+        status = merge(AMBIPOLAR_OK, AMBIPOLAR_SOLVE, status == MOMENT_OK)
+    end subroutine moment_current_at
 
     subroutine moment_ambipolar_gradient(s, table, er, target, value, gradient, status)
         !! W + field E_r at the root er of the radial current and its derivatives in all inputs,
