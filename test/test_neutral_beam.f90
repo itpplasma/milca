@@ -2,8 +2,10 @@ program test_neutral_beam
     ! Limits, conservation laws, derivatives and internal benchmark of the neutral beam
     ! (docs/neutral-beams.md, equation numbers from there).
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fast_ion_life, only: over_life
     use ideal_flux_charts, only: circle_t, torus_t
     use milca_beam_stopping, only: beam_stopping_t, beam_stopping_build, beam_cross_section
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, fast_ion_write, LOSS_SHINE
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
     use milca_neutral_beam_leaves, only: beam_shield
@@ -20,6 +22,8 @@ program test_neutral_beam
     call test_slab
     call test_shielding
     call test_conservation
+    call test_profiles
+    call test_thermal
     call test_symmetry
     call test_stellarator
     call test_derivatives
@@ -271,6 +275,108 @@ contains
         call inject(torus, 1, narrow, p, 40, o, space, .true.)
         call close(o%missed, 1.0_dp, 1.0e-14_dp, 'a line above the plasma')
     end subroutine test_conservation
+
+    subroutine test_profiles
+        ! The profiles for the transport: balances, and in the thin torus the current through the
+        ! plane, int j . dA, and the energy of the distribution S tau/(4 pi (v^3 + vc^3))
+        type(beam_t) :: beam
+        type(beam_plasma_t) :: p
+        type(beam_result_t) :: o
+        type(beam_space_t) :: space
+        type(fast_ion_profiles_t) :: f, double
+        real(dp) :: area, rate(3), source
+        integer :: k, status
+        p = peaked(1.8_dp); beam = tangential()
+        call inject(torus, 1, beam, p, 40, o, space, .true.)
+        f = beam_profiles(space, beam, p, o)
+        call check(abs(f%energy_defect()) < 1.0e-12_dp*f%power, 'balance of energy')
+        call check(abs(f%particle_defect()) < 1.0e-12_dp*f%source, 'balance of particles')
+        rate = beam%share*[1, 2, 3]
+        source = 3.0e6_dp/(90.0e3_dp*1.602176634e-19_dp)*sum(rate)
+        call close(f%source, source, 1.0e-9_dp, 'atoms of three energies')
+        call check(f%escaped(LOSS_SHINE)/f%source > f%lost(LOSS_SHINE)/f%power*0.5_dp .and. &
+            f%lost(LOSS_SHINE) > 0, 'shine-through')
+        ! dV/drho at the edge of a torus with circles, 4 pi^2 R a^2 rho, by the shells inside
+        call close(sum(f%slope()*(f%rho(1:) - f%rho(:shells - 1))), sum(f%volume), 1.0e-12_dp, &
+            'volume')
+        double = f
+        call fast_ion_add(double, f, status)
+        call close(sum(double%electrons), 2*sum(f%electrons), 1.0e-12_dp, 'sum of two beams')
+        call check(abs(double%energy_defect()) < 1.0e-12_dp*double%power, 'balance of two beams')
+        call columns(f)
+        ! Births at the axis of the thin torus with B along phi
+        p = plasma_of([0.04_dp, 0.04_dp], [2.0_dp, 2.0_dp], 2.0_dp, 6)
+        beam = radial_beam(80.0_dp, 2.014_dp, 100.0_dp); beam%direction = [-0.8_dp, 0.6_dp, 0.0_dp]
+        call inject(slab, 1, beam, p, 60, o, space, .true.)
+        f = beam_profiles(space, beam, p, o)
+        area = 0
+        do k = 1, shells
+            area = area + f%current(k)*f%volume(k)/(2*pi*100)
+        end do
+        call close(area, sum(o%shell(BEAM_CURRENT, :)), 2.0e-3_dp, 'current through the plane')
+        call close(sum((f%parallel/2 + f%perpendicular)*f%volume), &
+            1.0e6_dp*sum(o%shell(BEAM_PARALLEL, :)/2 + o%shell(BEAM_PERPENDICULAR, :)), &
+            1.0e-12_dp, 'energy of the fast ions')
+    end subroutine test_profiles
+
+    subroutine test_thermal
+        ! Heat of electrons and ions in a uniform plasma at an energy of 12 to 150 T, against one ion
+        ! with the diffusion of its energy until it has 3 T/2
+        use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+        type(beam_t) :: beam
+        type(beam_plasma_t) :: p
+        type(beam_result_t) :: o
+        type(beam_space_t) :: space
+        type(fast_ion_profiles_t) :: f
+        real(dp), parameter :: energy(3) = [36.0_dp, 75.0_dp, 75.0_dp], t(3) = [3.0_dp, 3.0_dp, &
+            0.5_dp], elementary = 1.602176634e-19_dp
+        real(dp) :: mean(5), l(2)
+        integer :: k
+        do k = 1, 3
+            p = plasma_of([0.5_dp, 0.5_dp], [t(k), t(k)], 1.0_dp, 6)
+            beam = radial_beam(energy(k), 2.014_dp, 3.0_dp)
+            call inject(torus, 1, beam, p, 40, o, space, .true.)
+            f = beam_profiles(space, beam, p, o)
+            call coulomb_electron(0.5e20_dp, t(k)*1.0e3_dp, l(1))
+            call coulomb_fast(0.5e20_dp, t(k)*1.0e3_dp, energy(k)*1.0e3_dp, 2.014_dp, 1.0_dp, &
+                2.0_dp, l(2))
+            mean = over_life(energy(k)*1.0e3_dp*elementary, 2.014_dp, 0.5e20_dp, t(k)*1.0e3_dp, &
+                2.0_dp, l)
+            mean(3:4) = mean(3:4)*sum(f%particles*f%volume)
+            print '(a, 2f6.1, 4f9.4)', 'E, T [keV], heat of electrons and ions, model over exact', &
+                energy(k), t(k), mean(3:4)/(f%power - f%lost(LOSS_SHINE)), &
+                sum(f%electrons*f%volume)/mean(3), sum(f%ions*f%volume)/mean(4)
+            call check(all(abs([sum(f%electrons*f%volume), sum(f%ions*f%volume)] - mean(3:4)) &
+                < 3.0e-3_dp*f%power), 'heat of electrons and ions')
+        end do
+    end subroutine test_thermal
+
+    subroutine columns(f)
+        ! The table has as many names as numbers in a line, and keeps the last one
+        type(fast_ion_profiles_t), intent(in) :: f
+        type(fast_ion_profiles_t) :: g
+        character(1000) :: line(2)
+        character(20) :: name(16)
+        real(dp) :: number(16)
+        integer :: io, k, m, status, commas(2)
+        g = f; g%reactions(size(g%reactions, 1), :) = 7
+        call fast_ion_write(g, 'fast_ion_columns.csv', status)
+        call check(status == 0, 'table written')
+        open (newunit=io, file='fast_ion_columns.csv', status='old', action='read')
+        do
+            read (io, '(a)') line(1)
+            if (line(1)(1:1) /= '#') exit
+        end do
+        read (io, '(a)') line(2)
+        close (io, status='delete')
+        do m = 1, 2
+            commas(m) = count([(line(m)(k:k) == ',', k=1, len_trim(line(m)))])
+        end do
+        call check(commas(1) == commas(2), 'names and numbers of the table')
+        read (line(1), *) name
+        read (line(2), *) number
+        call check(name(16) == 'He3_D_p_m3_s' .and. nint(number(16)) == 7, 'last column')
+    end subroutine columns
 
     subroutine test_symmetry
         ! One plane of the tokamak against three dimensions, and a right-handed against a

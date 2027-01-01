@@ -5,6 +5,7 @@
 program neutral_beam
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_beam_stopping, only: beam_stopping_build
+    use milca_fast_ions, only: fast_ion_write
     use milca_flux_line, only: line_direction
     use milca_chart_file, only: chart_file_read
     use milca_flux_chart, only: flux_equilibrium_t
@@ -21,6 +22,8 @@ program neutral_beam
     character(8), parameter :: unit(listed) = [character(8) :: 'of 1', 'MW', 'MW', '1e20', 'MJ', &
         'kA', 'kA', 'N m']
     character(1024) :: equilibrium = ''
+    ! Table of the fast ions for the transport (docs/fast-ions.md), none if empty
+    character(1024) :: profiles_file = ''
     ! Energy [keV], mass number, power [MW] and its shares at E, E/2 and E/3
     real(dp) :: energy = 0, mass = 2, power = 1, shares(3) = [1.0_dp, 0.0_dp, 0.0_dp]
     ! Launcher R [m], phi [deg], Z [m], angles [deg] and shape [m] of the beam as in ec_heating
@@ -35,7 +38,8 @@ program neutral_beam
     integer :: shells = 20, points = 100
     namelist /injection/ equilibrium, energy, mass, power, shares, launcher, toroidal_angle, &
         poloidal_angle, radius, focus, rings, spokes, density, temperature, zeff, ion_mass, &
-        impurity, density_error, temperature_error, energy_error, zeff_error, shells, points
+        impurity, density_error, temperature_error, energy_error, zeff_error, shells, points, &
+        profiles_file
     class(flux_equilibrium_t), allocatable, target :: source
     type(beam_space_t) :: space
     type(beam_t) :: beam
@@ -83,6 +87,10 @@ program neutral_beam
     if (status /= 0) call fail('surface averages')
     call beam_lines(space, beam, points/2, lines)
     call beam_heat(space, lines, beam, plasma, result)
+    if (profiles_file /= '') then
+        call fast_ion_write(beam_profiles(space, beam, plasma, result), trim(profiles_file), status)
+        if (status /= 0) call fail('cannot write '//trim(profiles_file))
+    end if
     beam%rings = max(rings - 1, 1)
     call beam_lines(space, beam, max(points/4, 2), lines)
     call beam_heat(space, lines, beam, plasma, coarse)
@@ -95,7 +103,7 @@ program neutral_beam
     errors = [density_error, temperature_error, zeff_error, energy_error, 0.0_dp]
     input = norm2(slopes*spread(errors, 1, listed), 2)
     ! Stopping, energy that the ions keep, ions born on trapped orbits
-    lower = 0; lower(2) = result%thermal; lower(5) = values(5)*result%thermal &
+    lower = 0; lower(3) = result%thermal; lower(5) = values(5)*result%thermal &
         /max(values(2) + values(3), tiny(1.0_dp))
     lower(6) = (1 - result%passing/sign(max(abs(sum(result%shell(BEAM_CURRENT, :))), &
         tiny(1.0_dp)), sum(result%shell(BEAM_CURRENT, :))))*values(6)
