@@ -544,12 +544,15 @@ flowchart TB
     end
     subgraph principles["first principles"]
         alfven_modes["Alfven modes of the 3D equilibrium"]
+        cyclotron_layer["full waves in a layered cold plasma"]
+        cyclotron_layer_warm["full waves in a layered warm plasma with the Bernstein wave"]
         hot_dielectric["dielectric tensor from the distribution function"]
     end
     subgraph reduced["reduced models"]
         cyclotron_rays["rays of electron cyclotron waves"]
         cyclotron_passes["rays over several passes with reflection at the wall"]
         cyclotron_background["isotropic background of cyclotron waves"]
+        conversion_formula["conversion at the cut-off for a long gradient"]
     end
     alfven_cylinder ---|"0.1 %"| alfven_modes
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -563,6 +566,14 @@ flowchart TB
     linkStyle 4 stroke:#2e7d4f,stroke-width:3px
     cyclotron_passes ---|"0.8 %"| cyclotron_background
     linkStyle 5 stroke:#c99a00,stroke-width:3px
+    cyclotron_exact ---|"0.6 %"| cyclotron_layer
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    cyclotron_exact ---|"0.1 %"| cyclotron_layer
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_layer ---|"0.9 %"| conversion_formula
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
+    cyclotron_layer ---|"0.3 %"| cyclotron_layer_warm
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -573,6 +584,10 @@ flowchart TB
 | dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves in a hot plasma | \(T_e [keV]\) \(20\) | 9.6 %, open | 4.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
 | rays in a slab, absorption of a cold plasma and rays over several passes with reflection at the wall | absorption in every pass and at the wall, field of both modes, reflection at a metal | \(pass\) \(1\) to \(6\) | 3e-7, verified | 1e-6 | none, equal equations | geometrical optics | `ec_passes_bounces` `ec_passes_polarisation` |
 | rays over several passes with reflection at the wall and isotropic background of cyclotron waves | share of the plasma in the power after the third pass, rough wall | \(loss at the wall\) \(0.05\) | 0.8 %, accepted | 1.8 % | none, equal equations. Cause: statistical error of the rays | absorption along a ray, torus | `ec_passes_diffuse` |
+| rays in a slab, absorption of a cold plasma and full waves in a layered cold plasma | reflection by a jump and by a linear density, collisional loss | \(k_0L\) \(0\) to \(50\) | 0.6 %, accepted | 1.0 % | none, equal equations. Cause: next order of geometrical optics in the loss, 6e-8 without it | none | `ec_slab_fresnel` `ec_slab_airy` `ec_slab_wkb` |
+| rays in a slab, absorption of a cold plasma and full waves in a layered cold plasma | reflection at the upper hybrid resonance | \(\beta\) \(0.2\) to \(0.5\) | 0.1 %, verified | 0.8 % | finite distance of the resonance from both ends | none | `ec_slab_budden` |
+| full waves in a layered cold plasma and conversion at the cut-off for a long gradient | conversion at the optimal angle and beside it, plane wave, beam, rough layer | \(k_0L\) \(180\) | 0.9 %, accepted | 2.0 % | \((k_0L)^{-1/2}\). Cause: falls by 0.55 for a gradient three times as long | flat layer | `ec_slab_mjolhus` `ec_slab_beam` `ec_slab_rough` |
+| full waves in a layered cold plasma and full waves in a layered warm plasma with the Bernstein wave | conversion and power of the Bernstein wave | \(T_e [keV]\) \(0.064\) to \(1.02\) | 0.3 %, verified | 0.4 % | \(T_e/m_ec^2\). Cause: vanishes in proportion to the temperature | flat layer | `ec_slab_warm` |
 
 ## Fast particles
 
@@ -957,8 +972,10 @@ flowchart TB
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |
 | quasilinear and gyrofluid fluxes | saturation rule against nonlinear fluxes |
 | scaling laws of the energy confinement | the law of stellarators against the profile solver |
-| rays of electron cyclotron waves | full waves near cutoffs and in small beams |
+| rays of electron cyclotron waves | full waves in small beams, conversion at the cut-off not coupled to the rays |
 | rays over several passes with reflection at the wall | measured profiles and tiles of a multi-pass discharge |
+| full waves in a layered cold plasma | curved layers, absorption of the Bernstein wave |
+| full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |
 | beam deposition and slowing down | finite orbits and losses |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |

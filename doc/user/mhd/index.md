@@ -12,6 +12,7 @@ ordered_subpage: equilibrium.md
                  pellet.md
                  profile-transport.md
                  electron-cyclotron-heating.md
+                 electron-cyclotron-conversion.md
                  neutral-beams.md
                  neutron-load.md
                  benchmarks.md
@@ -67,6 +68,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | height of the edge barrier of a tokamak | `examples/edge-barrier/height.py` | arguments | [edge barrier](edge-barrier.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | heating by electron cyclotron waves | `ec_heating` | namelist, VMEC `wout` | [electron cyclotron heating](electron-cyclotron-heating.html) |
+| conversion into Bernstein waves above the cut-off density | `ec_conversion` | namelist | [conversion at the cut-off](electron-cyclotron-conversion.html) |
 | heating, current and torque by neutral beams | `neutral_beam` | namelist, VMEC `wout` | [neutral beams](neutral-beams.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 

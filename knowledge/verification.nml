@@ -63,10 +63,13 @@
 ! models: waves
 &rung name = 'alfven_modes', field = 'waves', level = 'principles', configuration = 'both', label = 'Alfven modes of the 3D equilibrium', confidence = 'Alfvén eigenmodes', milca = 'alfven_global, alfven_continuum' /
 &rung name = 'alfven_cylinder', field = 'waves', level = 'exact', configuration = 'both', label = 'Alfven continuum of the cylinder' /
-&rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves near cutoffs and in small beams' /
+&rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves in small beams, conversion at the cut-off not coupled to the rays' /
 &rung name = 'cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'rays in a slab, absorption of a cold plasma' /
 &rung name = 'cyclotron_passes', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays over several passes with reflection at the wall', milca = 'ec_passes', gap = 'measured profiles and tiles of a multi-pass discharge' /
 &rung name = 'cyclotron_background', field = 'waves', level = 'reduced', configuration = 'both', label = 'isotropic background of cyclotron waves', milca = 'ec_passes' /
+&rung name = 'cyclotron_layer', field = 'waves', level = 'principles', configuration = 'both', label = 'full waves in a layered cold plasma', milca = 'ec_conversion', gap = 'curved layers, absorption of the Bernstein wave' /
+&rung name = 'cyclotron_layer_warm', field = 'waves', level = 'principles', configuration = 'both', label = 'full waves in a layered warm plasma with the Bernstein wave', milca = 'ec_conversion', gap = 'all orders in the Larmor radius' /
+&rung name = 'conversion_formula', field = 'waves', level = 'reduced', configuration = 'both', label = 'conversion at the cut-off for a long gradient', milca = 'ec_conversion' /
 &rung name = 'hot_dielectric', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'dielectric tensor from the distribution function' /
 
 ! models: fast particles
@@ -355,6 +358,14 @@
     parameter = 'pass', range_lo = 1, range_hi = 6, error = 0, 1e-6, deviation = 2.5e-7, shared = 'geometrical optics', test = 'ec_passes_bounces', 'ec_passes_polarisation' /
 &pair name = 'cyclotron_random_wall', first = 'cyclotron_passes', second = 'cyclotron_background', kind = 'equations', configuration = 'both', quantity = 'share of the plasma in the power after the third pass, rough wall',
     parameter = 'loss at the wall', range_lo = 0.05, range_hi = 0.05, error = 0.009, 0.009, deviation = 0.008, cause = 'statistical error of the rays', shared = 'absorption along a ray, torus', test = 'ec_passes_diffuse' /
+&pair name = 'layer_exact', first = 'cyclotron_exact', second = 'cyclotron_layer', kind = 'equations', configuration = 'both', quantity = 'reflection by a jump and by a linear density, collisional loss',
+    parameter = 'k_0L', range_lo = 0, range_hi = 50, error = 0.01, 1e-7, deviation = 0.0058, cause = 'next order of geometrical optics in the loss, 6e-8 without it', shared = 'none', test = 'ec_slab_fresnel', 'ec_slab_airy', 'ec_slab_wkb' /
+&pair name = 'layer_budden', first = 'cyclotron_exact', second = 'cyclotron_layer', kind = 'limit', configuration = 'both', quantity = 'reflection at the upper hybrid resonance',
+    parameter = '\beta', range_lo = 0.2, range_hi = 0.5, term = 'finite distance of the resonance from both ends', neglected = 0.008, error = 0, 1e-7, deviation = 0.0015, shared = 'none', test = 'ec_slab_budden' /
+&pair name = 'layer_gradient', first = 'cyclotron_layer', second = 'conversion_formula', kind = 'limit', configuration = 'both', quantity = 'conversion at the optimal angle and beside it, plane wave, beam, rough layer',
+    parameter = 'k_0L', range_lo = 180, range_hi = 180, term = '\((k_0L)^{-1/2}\)', neglected = 0.02, error = 1e-7, 0, deviation = 0.0093, cause = 'falls by 0.55 for a gradient three times as long', shared = 'flat layer', test = 'ec_slab_mjolhus', 'ec_slab_beam', 'ec_slab_rough' /
+&pair name = 'layer_warm', first = 'cyclotron_layer', second = 'cyclotron_layer_warm', kind = 'limit', configuration = 'both', quantity = 'conversion and power of the Bernstein wave',
+    parameter = 'T_e [keV]', range_lo = 0.064, range_hi = 1.02, term = '\(T_e/m_ec^2\)', neglected = 0.004, error = 1e-7, 1e-4, deviation = 0.0027, cause = 'vanishes in proportion to the temperature', shared = 'flat layer', test = 'ec_slab_warm' /
 &pair name = 'wall_load', first = 'neutron_exact', second = 'neutron_3d', kind = 'equations', configuration = 'both', quantity = 'neutron load of a sphere with a source at the distance e from the centre, and of a ring',
     parameter = 'e/a', range_lo = 0, range_hi = 0.4, error = 0, 0.012, deviation = 0.0081, cause = 'the flat facets of the sphere lie 0.6 % of the radius inside', shared = 'no scattering', test = 'neutron_load_sphere', 'neutron_load_ring' /
 &pair name = 'wall_load_cylinder', first = 'neutron_exact', second = 'neutron_3d', kind = 'limit', configuration = 'both', quantity = 'neutron load of a torus against a cylinder',

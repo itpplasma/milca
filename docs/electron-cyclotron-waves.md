@@ -214,7 +214,7 @@ No parameter was adjusted to these data.
 ## Open points
 
 - Driven current. It needs the adjoint solution of the collision operator with trapped particles in the same field and is not calculated.
-- Coupling of O and X mode at the cut-off, diffraction.
+- Diffraction. The [conversion at the cut-off](cyclotron-wave-conversion.md) is a program of its own and not yet coupled to the rays.
 - Broadening by edge turbulence from measured fluctuations instead of the DIII-D range.
 
 ## References
