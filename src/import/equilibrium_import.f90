@@ -394,7 +394,7 @@ contains
         type(import_profile_t), intent(inout) :: p
         character(*), intent(in) :: name
         real(dp), allocatable :: knots(:), values(:), slopes(:)
-        real(dp) :: error, scale, h, x
+        real(dp) :: error, scale, h, x, fitted
         integer :: k, j
         if (p%kind == 'power_series') then
             k = size(p%coefficients)
@@ -418,7 +418,8 @@ contains
                 h = knots(j + 1) - knots(j)
                 do k = 1, 3
                     x = knots(j) + k*h/4
-                    error = max(error, abs(profile_value(p, x) - hermite_eval(x)))
+                    call hermite_value(knots, values, slopes, x, fitted)
+                    error = max(error, abs(profile_value(p, x) - fitted))
                 end do
             end do
             p = hermite_profile(knots, values, slopes)
@@ -428,11 +429,6 @@ contains
         if (p%kind == 'hermite') then
             if (size(p%knots) > KNOT_MAX) call import_refuse(eq, trim(name)//' needs more than 1024 Hermite knots')
         end if
-    contains
-        real(dp) function hermite_eval(s)
-            real(dp), intent(in) :: s
-            call hermite_value(knots, values, slopes, s, hermite_eval)
-        end function
     end subroutine
 
     function real_text(x) result(text)

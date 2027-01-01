@@ -740,7 +740,7 @@ contains
         type(imported_equilibrium_t), intent(inout) :: eq
         character(*), intent(in) :: name
         real(dp), allocatable :: knots(:), values(:), slopes(:)
-        real(dp) :: error, scale, x, h, v
+        real(dp) :: error, scale, x, h, v, exact_value, slope
         integer :: degree, j, k, multiplicity
         logical :: exact
         degree = size(t) - size(c) - 1
@@ -771,18 +771,13 @@ contains
                 do k = 1, 3
                     x = knots(j) + k*h/4
                     call hermite_value(knots, values, slopes, x, v)
-                    error = max(error, abs(v - bspline_at(x)))
+                    call bspline_eval(t, c, degree, x, exact_value, slope)
+                    error = max(error, abs(v - exact_value))
                 end do
             end do
             call import_note(eq, name//': B-spline of degree above 3 as Hermite, relative error '// &
                 text(error/max(scale, tiny(1.0_dp))))
         end if
-    contains
-        real(dp) function bspline_at(x)
-            real(dp), intent(in) :: x
-            real(dp) :: d
-            call bspline_eval(t, c, degree, x, bspline_at, d)
-        end function
     end subroutine
 
     pure function merged(a, b) result(out)

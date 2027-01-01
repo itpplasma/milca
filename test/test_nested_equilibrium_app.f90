@@ -119,10 +119,10 @@ contains
         edge = (a(3) + b(3))*(a(3)*b(4) - b(3)*a(4))/6
     end function
 
-    real(dp) function scalar(name)
+    real(dp) function scalar(name) result(x)
         character(*), intent(in) :: name
         integer :: varid
         if (nf90_inq_varid(ncid, name, varid) /= NF90_NOERR) error stop name
-        if (nf90_get_var(ncid, varid, scalar) /= NF90_NOERR) error stop name
+        if (nf90_get_var(ncid, varid, x) /= NF90_NOERR) error stop name
     end function
 end program

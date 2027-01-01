@@ -155,7 +155,7 @@ contains
         call sf_flux(map, 65, 1.0_dp, eq)
     end subroutine equilibrium
 
-    real(dp) function growth(major, eq, wall, conductance, eta)
+    real(dp) function growth(major, eq, wall, conductance, eta) result(rate)
         integer, intent(in) :: major
         type(vmec_flux_t), intent(in) :: eq
         real(dp), intent(in) :: wall, conductance
@@ -192,20 +192,20 @@ contains
             call resistive_modes(space, eq, 5.0_dp/3, 1.0_dp, eta, cmplx(1.1_dp*got/major, 0, dp), &
                 rates, x, residual, ok)
             if (ok /= 0) error stop 'resistive plasma'
-            growth = real(rates(1))*major
+            rate = real(rates(1))*major
             return
         end if
         if (allocated(decay)) then
-            call wall_growth(space, eq, 5.0_dp/3, 1.0_dp, 1e-8_dp, mode, growth, change)
-            if (mode%status /= 0) error stop 'growth'
+            call wall_growth(space, eq, 5.0_dp/3, 1.0_dp, 1e-8_dp, mode, rate, change)
+            if (mode%status /= 0) error stop 'rate'
         else
             call family_lowest(space, eq, 5.0_dp/3, 1.0_dp, 1e-6_dp, mode)
-            growth = 0
+            rate = 0
             if (mode%below == 0) return
             if (mode%below /= 1 .or. mode%status /= 0) error stop 'mode'
-            growth = sqrt(-mode%lambda)
+            rate = sqrt(-mode%lambda)
         end if
-        growth = growth*major
+        rate = rate*major
     end function growth
 
     real(dp) function straight(wall, conductance) result(middle)
