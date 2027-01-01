@@ -122,7 +122,8 @@ A bundle is read completely or not at all. Each message names the group and says
 Notes instead of errors: charge 0.5 to 5 %, `zeff` more than 5 % from the ions, pressure of the profiles more than 10 % from that of the equilibrium at \(\rho=0.5\),
 current at the boundary more than 2 % and field of the coils more than 1 % from the stated value.
 
-A mesh that is not closed gives a note with the part of all directions from the magnetic axis that end on it, because a single tile or a wall with ports is no error.
+A test of a million triangles takes 0.6 s. A mesh that is not closed gives a note with the part of all directions from the magnetic axis that end on it, because a single tile or a wall with ports is no error.
+A solid wall with an inner and an outer surface counts as 0 %, because the two surfaces cancel. It is then not tested against the plasma. Its inner surface alone is.
 
 Not tested: whether poloidal field coils hold the equilibrium.
 
@@ -248,7 +249,8 @@ A comparison with measurements does not apply: this is an exchange format, no mo
 
 `compare` names each of nine parts of the input, changed by 1 % in one of two bundles, and nothing else.
 
-Not covered by a test: the temperature of the ions when the effective charge depends on the radius. It is constant in the example.
+`plasma_bundle` checks the input of the drift-kinetic equation for an effective charge that rises with the radius: pressure of the ions and its gradient are those of deuterium and carbon
+together, within 1e-3 and 5e-3 (differences over two of 40 steps).
 
 `bundle_routes` ([test](../test/test_bundle_routes.f90)) runs the example from its G-EQDSK file and from the `wout` file that `nested_equilibrium` makes of it, so that the
 models read another file through another chart: 22 numbers differ by at most 4.1e-6, within the numerical errors that the runs state, and 12 profiles by at most

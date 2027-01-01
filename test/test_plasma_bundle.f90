@@ -5,6 +5,8 @@ program test_plasma_bundle
     !! test_plasma_bundle example DIRECTORY writes the tokamak of examples/bundle.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gfile
+    use milca_bundle_run, only: bundle_run_all
+    use milca_bundle_results, only: results_t
     use milca_bundle
     use milca_bundle_imas
     implicit none
@@ -634,6 +636,7 @@ contains
         if (message == '') call check('boundary of the wout file [m]', sum(b%wout%gr(:, size(b%wout%sf))), &
             r0 + 1.8_dp, 1.0e-14_dp*r0)
         call require('format found', b%format == 'wout')
+        if (message == '') call one_kind_of_ions(b)
         call write_wout('wout_circle.nc', -b0*r0, 0.0_dp)
         call read_text(text, b, message)
         call require('field against the coils: '//message, index(message, 'Check currents, their signs') > 0)
@@ -642,6 +645,61 @@ contains
         call require('no tokamak: '//message, index(message, 'depends on the toroidal angle') > 0)
     end subroutine vmec_files
 
+    subroutine one_kind_of_ions(given)
+        !! The drift-kinetic equation has one kind of ions. In a plasma of deuterium and carbon, whose
+        !! share rises outwards, they need the pressure of both and its gradient. s = rho^2
+        type(bundle_t), intent(in) :: given
+        type(bundle_t) :: b
+        type(results_t) :: unused
+        character(:), allocatable :: message
+        real(dp), parameter :: s = 0.25_dp
+        real(dp) :: density(2), ion_temperature(2), effective_charge, n, c, t, &
+            pressure, slope
+        character(256) :: line
+        integer :: io, k, status
+        call execute_command_line('mkdir -p input && cp wout_circle.nc input', exitstat=status)
+        b = given
+        b%rho = [(k/400.0_dp, k=0, 400)]
+        deallocate (b%ions, b%beams, b%launchers, b%antennas, b%walls, b%sources)
+        allocate (b%ions(2), b%beams(0), b%launchers(0), b%antennas(0), b%walls(0), b%sources(0))
+        if (allocated(b%density_error)) deallocate (b%density_error)
+        b%ions%z = [1, 6]; b%ions%a = [2, 12]
+        b%temperature = 1.0e4_dp*(1 - 0.8_dp*b%rho**2)
+        b%ions(1)%density = 1.0e20_dp*(1 - 0.5_dp*b%rho**2)
+        b%ions(2)%density = 2.0e18_dp*(1 + b%rho**2)
+        b%density = b%ions(1)%density + 6*b%ions(2)%density
+        do k = 1, 2
+            b%ions(k)%temperature = b%temperature
+        end do
+        call bundle_run_all(b, '.', '/nowhere', unused, message)
+        call require('input of the drift kinetics: '//message, message == '')
+        open (newunit=io, file='neoclassical_2_80.nml', status='old', action='read', iostat=status)
+        call require('input of the drift kinetics written', status == 0)
+        if (status /= 0) return
+        ! The namelist of the program has more variables, so that the values are found by name
+        do
+            read (io, '(a)', iostat=status) line
+            if (status /= 0) exit
+            select case (adjustl(line))
+            case ('density ='); read (io, *) density
+            case ('ion_temperature ='); read (io, *) ion_temperature
+            case ('effective_charge ='); read (io, *) effective_charge
+            end select
+        end do
+        close (io)
+        n = (density(1) + s*density(2))/effective_charge
+        t = ion_temperature(1) + s*ion_temperature(2)
+        pressure = 1.0e24_dp*(1 - 0.8_dp*s)*(1.02_dp - 0.48_dp*s)
+        slope = 1.0e24_dp*(-0.8_dp*(1.02_dp - 0.48_dp*s) - 0.48_dp*(1 - 0.8_dp*s))
+        c = 1.0e20_dp*(1 - 0.5_dp*s) + 7.2e19_dp*(1 + s)
+        call check('effective charge', effective_charge, c/(1.0e20_dp*(1 - 0.5_dp*s) + 1.2e19_dp*(1 + s)), &
+            1.0e-3_dp)
+        call check('pressure of one kind of ions [eV/m^3]', n*t, pressure, 1.0e-3_dp*pressure)
+        ! Differences over two steps of 1/40 in rho: 2 h^2 times the ratio of the terms in s^2 and s
+        call check('its gradient', density(2)/effective_charge*t + n*ion_temperature(2), slope, &
+            -5.0e-3_dp*slope)
+    end subroutine one_kind_of_ions
+
     subroutine write_wout(path, field, toroidal)
         !! R = r0 + 1.8 rho cos(theta - toroidal phi), Z = 1.8 rho sin
         use netcdf
@@ -649,7 +707,7 @@ contains
         real(dp), intent(in) :: field, toroidal
         integer, parameter :: ns = 11
         real(dp) :: s(ns), r(2, ns), z(2, ns)
-        integer :: file, modes, radii, id(12), k
+        integer :: file, modes, radii, id(12), k, sign_id, bvco_id
         s = [((k - 1)/(ns - 1.0_dp), k=1, ns)]
         r(1, :) = r0; r(2, :) = 1.8_dp*sqrt(s); z(1, :) = 0; z(2, :) = r(2, :)
         call done(nf90_create(path, nf90_clobber, file))
@@ -666,7 +724,10 @@ contains
         call done(nf90_def_var(file, 'zmns', nf90_double, [modes, radii], id(11)))
         call done(nf90_def_var(file, 'rbtor', nf90_double, id(12)))
         call done(nf90_def_var(file, 'lmns', nf90_double, [modes, radii], k))
+        call done(nf90_def_var(file, 'signgs', nf90_int, sign_id))
+        call done(nf90_def_var(file, 'bvco', nf90_double, [radii], bvco_id))
         call done(nf90_enddef(file))
+        call done(nf90_put_var(file, sign_id, -1)); call done(nf90_put_var(file, bvco_id, field + 0*s))
         call done(nf90_put_var(file, id(1), ns)); call done(nf90_put_var(file, id(2), merge(5, 1, toroidal > 0)))
         call done(nf90_put_var(file, id(3), 2)); call done(nf90_put_var(file, id(4), 0))
         call done(nf90_put_var(file, id(5), [0.0_dp, 1.0_dp]))

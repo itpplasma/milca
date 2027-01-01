@@ -1135,7 +1135,8 @@ contains
         if (any(part < 1 - 1.0e-6_dp)) then
             call bundle_note(self, name//': the mesh stops '//real_text(100*minval(part))//' to '// &
                 real_text(100*maxval(part))//' % of the directions from four points of the axis. '// &
-                'It has gaps, is a part of the wall or its triangles do not all turn the same way')
+                'It has gaps, is a part of the wall, has an inner and an outer surface, or its triangles do '// &
+                'not all turn the same way')
             return
         end if
         do k = 1, turns
