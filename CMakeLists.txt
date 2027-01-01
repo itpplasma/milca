@@ -386,7 +386,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
     src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
     src/continuum/dk_surface_adjoint.f90 src/continuum/dk_moment_gradient.f90
-    src/continuum/dk_surface_gradient.f90
+    src/continuum/dk_surface_gradient.f90 src/continuum/dk_ripple.f90
     src/generated/milca_dk_island_leaves.f90 src/continuum/anderson.f90 src/continuum/dk_island.f90
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
@@ -1723,6 +1723,12 @@ add_test(NAME impurity_transport_turbulence COMMAND test_impurity_transport turb
 milca_test_labels(impurity_transport_turbulence slow CLASSES mhd TARGETS test_impurity_transport)
 set_tests_properties(impurity_transport_turbulence PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
+add_executable(test_dk_ripple test/test_dk_ripple.f90)
+target_link_libraries(test_dk_ripple PRIVATE milca)
+foreach(check differences field_line)
+    add_test(NAME dk_ripple_${check} COMMAND test_dk_ripple ${check})
+    milca_test_labels(dk_ripple_${check} fast CLASSES continuum TARGETS test_dk_ripple)
+endforeach()
 add_executable(test_dk_mono test/test_dk_mono.f90)
 target_link_libraries(test_dk_mono PRIVATE milca)
 add_executable(test_dk_ambipolar test/test_dk_ambipolar.f90)
