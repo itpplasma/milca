@@ -65,7 +65,8 @@
 &rung name = 'alfven_cylinder', field = 'waves', level = 'exact', configuration = 'both', label = 'Alfven continuum of the cylinder' /
 &rung name = 'alfven_drive', field = 'waves', level = 'principles', configuration = 'tokamak', label = 'power of fast ions in an Alfven mode from orbit harmonics', milca = 'tae_drive' /
 &rung name = 'alfven_markers', field = 'waves', level = 'principles', configuration = 'tokamak', label = 'power of fast ions in an Alfven mode from markers', milca = 'tae_drive' /
-&rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves in small beams, driven current' /
+&rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves in small beams' /
+&rung name = 'cyclotron_current', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'current driven by electron cyclotron waves', milca = 'ec_heating', gap = 'finite collision frequency, several passes, measured current' /
 &rung name = 'cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'rays in a slab, absorption of a cold plasma' /
 &rung name = 'cyclotron_passes', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays over several passes with reflection at the wall', milca = 'ec_passes', gap = 'measured profiles and tiles of a multi-pass discharge' /
 &rung name = 'cyclotron_background', field = 'waves', level = 'reduced', configuration = 'both', label = 'isotropic background of cyclotron waves', milca = 'ec_passes' /
@@ -429,6 +430,10 @@
     parameter = '\nu_{*e}', '\epsilon', range_lo = 0, 0.3, range_hi = 0, 0.3, error = 1e-5, 0.02, deviation = 0.01, cause = 'extrapolation to vanishing collisions', shared = 'collision operator', test = 'model_pairs_resistance' /
 &pair name = 'conductivity_fit_limit', first = 'collision_operator', second = 'fitted_neoclassical', kind = 'fit', configuration = 'both', quantity = 'conductivity without collisions of trapped electrons',
     parameter = 'f_t', range_lo = 0.25, range_hi = 0.75, term = 'error of the fit, not given', error = 1e-5, 0, deviation = 0.197, shared = 'none', test = 'model_pairs_resistance' /
+&pair name = 'current_operator', first = 'collision_operator', second = 'cyclotron_current', kind = 'equations', configuration = 'both', quantity = 'conductivity with trapped electrons',
+    parameter = 'f_t', range_lo = 0.25, range_hi = 0.75, term = 'momentum returned in the degrees 7, 9, 11', neglected = 1e-3, error = 1e-5, 3.3e-4, deviation = 1.2e-3, cause = 'Legendre degrees above 5', shared = 'no collisions during a bounce', test = 'model_pairs_resistance' /
+&pair name = 'current_electrons', first = 'runaway_kinetics', second = 'cyclotron_current', kind = 'equations', configuration = 'both', quantity = 'conductivity at 5 and 25 keV, momentum returned in the first Legendre degree',
+    parameter = 'f_t', range_lo = 0, range_hi = 0.65, error = 4e-4, 1e-5, deviation = 2.8e-4, cause = 'mesh of the first model', shared = 'kernel of the collisions between electrons', test = 'current_drive_trapped' /
 &pair name = 'coil_legs_lines', first = 'coil_lines', second = 'coil_legs', kind = 'equations', configuration = 'tokamak', quantity = 'largest field at 16 straight legs',
     parameter = 'n', range_lo = 16, range_hi = 16, error = 0.002, 1e-9, deviation = 2e-5, cause = 'extrapolation of the sum over lines', shared = 'infinite length', test = 'magnets_legs' /
 &pair name = 'coil_section_lines', first = 'coil_lines', second = 'coil_section', kind = 'limit', configuration = 'both', quantity = 'largest field at a circular coil',

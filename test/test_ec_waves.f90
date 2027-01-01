@@ -4,6 +4,7 @@ program test_ec_waves
     use fortnum_special_dnestrovskii, only: dnestrovskii
     use milca_flux_chart, only: flux_point_t
     use milca_shkarofsky, only: shkarofsky, SHKAROFSKY_TOP
+    use milca_current_drive, only: drive_response_t, drive_response
     use milca_ec_waves
     use milca_ec_deposition
     use milca_profile_geometry, only: shell_volumes
@@ -29,6 +30,7 @@ program test_ec_waves
     case ('relativistic'); call check_relativistic()
     case ('derivative'); call check_derivative()
     case ('torus'); call check_torus()
+    case ('kick'); call check_kick()
     case default; error stop 'unknown case'
     end select
     print '(3a)', 'ec_waves ', trim(name), ': PASS'
@@ -484,6 +486,70 @@ contains
             end associate
         end do
     end subroutine check_relativistic
+
+    subroutine check_kick()
+        ! Mean kick of the resonant electrons of a thin plasma with the exact Bessel functions, the
+        ! polarisation of the vacuum and g on both sides of each kick, against ec_absorption. Without
+        ! trapped electrons and for g = p xi it is N_par
+        real(dp), parameter :: theta = 0.001_dp, x = 1.0e-4_dp, field = 0.9_dp, h = 1.0e-5_dp
+        integer, parameter :: many = 40000
+        type(drive_response_t) :: response
+        real(dp) :: b(64), angle, y, par, perp, rate, index, kick, total, gain, u, up, g, w, dir(3), &
+            z, weight, limit, index_(3), d, grad(3), slope_(3)
+        complex(dp) :: e(3)
+        integer :: i, mode, n, k, sign_
+        b = [(1/(1 + 0.2_dp*cos(2*pi*i/64)), i=1, 64)]
+        call drive_response(b, 1/b**2, theta, 1.5_dp, 24, 5, 1, response)
+        do k = 1, 4
+            mode = merge(EC_X_MODE, EC_O_MODE, k /= 2); n = merge(1, 2, k == 2)
+            sign_ = merge(-1, 1, k == 3)
+            ! Fast electrons, so few that they do not change the polarisation. Its thermal part leaves
+            ! 1e-3 in the O mode, which grows to 7e-3 at twice the temperature
+            angle = merge(0.35_dp, 0.25_dp, k == 1)
+            y = merge(1.04_dp, sqrt(1 - angle**2) + 0.01_dp, k == 4)/n
+            par = sign_*angle; perp = sqrt(1 - par**2)
+            dir = [perp, 0.0_dp, par]
+            e = ec_polarisation(mode, dir, [0.0_dp, 0.0_dp, y])
+            index_ = [perp, 0.0_dp, par]
+            do i = 1, 40
+                call ec_dispersion(mode, index_, [0.0_dp, 0.0_dp, y], x, d, grad, slope_, rate)
+                index_(1) = index_(1) - d/grad(1)
+            end do
+            call ec_absorption(x, y, par, index_(1), 1/theta, rate, index, response=response, &
+                b=field, kick=kick)
+            total = 0; gain = 0
+            limit = sqrt((n*y)**2 + par**2 - 1)/(1 - par**2)
+            do i = 1, many
+                u = n*y*par/(1 - par**2) + limit*(2*(i - 0.5_dp)/many - 1)
+                g = n*y + par*u
+                up = sqrt(g**2 - 1 - u**2); z = perp*up/y
+                w = exp(-(g - 1)/theta)*abs(e(1)*n*y/perp*bessel_jn(n, z) - e(2)*(0, 1)*up &
+                    *(bessel_jn(n - 1, z) - bessel_jn(n + 1, z))/2 + e(3)*u*bessel_jn(n, z))**2
+                weight = (electron_response(response, field, u + par*h, up**2 + 2*n*y*h) &
+                    - electron_response(response, field, u - par*h, up**2 - 2*n*y*h))/(2*h)
+                total = total + w; gain = gain + w*weight
+            end do
+            call require(kick/(gain/total), 1.0_dp, 2.0e-3_dp, 'mean kick')
+        end do
+        call drive_response([1.0_dp], [1.0_dp], theta, 1.5_dp, 24, 1, 1, response)
+        ! K = p: the coefficients are the means of the knots
+        do i = 1, size(response%k, 1)
+            response%k(i, 1) = response%top*sum(response%basis%knots(i + 1:i + 4))/4
+        end do
+        call ec_absorption(0.1_dp, 0.51_dp, 0.3_dp, 0.8_dp, 1/theta, rate, index, &
+            response=response, b=1.0_dp, kick=kick)
+        call require(kick, 0.3_dp, 1.0e-9_dp, 'parallel momentum of the wave')
+    end subroutine check_kick
+
+    real(dp) function electron_response(response, field, u, up2) result(g)
+        ! g of an electron with the momenta u along B and up2 = u_perp^2 at B/Bmax = field
+        type(drive_response_t), intent(in) :: response
+        real(dp), intent(in) :: field, u, up2
+        real(dp) :: p, slope(2)
+        p = sqrt(u**2 + up2)
+        call response%value(p, up2/(p**2*field), g, slope(1), slope(2))
+        g = sign(g, u)
+    end function electron_response
 
     subroutine check_derivative()
         ! Absorption and ray derivatives against central differences

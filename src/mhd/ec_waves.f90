@@ -9,13 +9,14 @@ module milca_ec_waves
     use fortnum_quadrature, only: gauss_legendre
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_species, only: electron_mass_si, elementary_charge_si
+    use milca_current_drive, only: drive_response_t
     use milca_shkarofsky, only: shkarofsky, SHKAROFSKY_TOP
     use milca_ec_wave_leaves
     implicit none
     private
     public :: ec_point_t, ec_medium_t, ec_ray_t, ec_wave_t
     public :: ec_dispersion, ec_absorption, ec_trace, ec_trace_tangent, ec_refract, ec_solve, &
-        ec_solve_transposed, ec_rate, ec_vector_y, ec_polarisation, ec_across
+        ec_solve_transposed, ec_rate, ec_kick, ec_vector_y, ec_polarisation, ec_across
 
     integer, parameter, public :: EC_O_MODE = 1, EC_X_MODE = 2
     integer, parameter, public :: EC_OK = 0, EC_MISSED = 1, EC_REFLECTED = 2, EC_RESONANCE = 3, &
@@ -91,15 +92,20 @@ contains
         end if
     end subroutine ec_dispersion
 
-    subroutine ec_absorption(x, y, npar, nperp, mu, rate, index, tangent, drate)
+    subroutine ec_absorption(x, y, npar, nperp, mu, rate, index, tangent, drate, &
+            response, b, kick)
         !! Imaginary part rate and real part index of N_perp^2 in the hot plasma at fixed N_par, for
         !! the mode with the polarisation of the cold wave of index nperp. The power of a ray decays
         !! with d ln P/dt = -2 k rate, k the vacuum wave number. mu = m c^2/T_e. tangent(:, k) of
-        !! (x, y, npar, nperp, mu) gives drate(k).
+        !! (x, y, npar, nperp, mu) gives drate(k). kick: mean change of the response of the current
+        !! per absorbed energy m c^2 at b = B/Bmax.
         real(dp), intent(in) :: x, y, npar, nperp, mu
         real(dp), intent(out) :: rate, index
         real(dp), intent(in), optional :: tangent(:, :)
         real(dp), intent(out), optional :: drate(:)
+        type(drive_response_t), intent(in), optional :: response
+        real(dp), intent(in), optional :: b
+        real(dp), intent(out), optional :: kick
         integer, parameter :: harmonics = 3
         real(dp), parameter :: weakest = 60 ! exponent below which resonant electrons are ignored
         complex(dp) :: f(0:SHKAROFSKY_TOP)
@@ -116,6 +122,7 @@ contains
         if (present(tangent)) count = size(tangent, 2)
         rate = 0; index = nperp**2
         if (count > 0) drate = 0
+        if (present(kick)) kick = 0
         if (x < 1.0e-9_dp .or. nperp < 1.0e-6_dp .or. abs(npar) > 0.999_dp) return
         resonant = .false.
         do n = 1, harmonics
@@ -182,6 +189,8 @@ contains
         end do
         k = maxloc(match, 1)
         rate = aimag(q(k)); index = real(q(k))
+        if (present(kick)) kick = mean_kick(polarisation(q(k), cmplx(h, a, dp)), &
+            sqrt(abs(q(k)))/nperp)
         if (count == 0) return
         allocate (dc(count, 2, 0:2))
         call ec_quadratic_jvp(npar, nperp, h(1), h(2), h(3), h(4), h(5), h(6), a(1), a(2), a(3), &
@@ -211,6 +220,52 @@ contains
             i = maxloc(length, 1)
             v = p(:, i)/length(i)
         end function polarisation
+
+        real(dp) function mean_kick(v, stretch) result(mean)
+            ! Average over the resonant electrons, weighted by the power that each takes from the
+            ! field v. The response has a kink where electrons become trapped, xi = cut
+            complex(dp), intent(in) :: v(3)
+            real(dp), intent(in) :: stretch
+            real(dp) :: cut(4), power, total, gain, e(6), s, ny, r, qa, qb, qc, disc, p, lam, u, &
+                dp_, dlam, side
+            integer :: n, i, j
+            total = 0; gain = 0
+            do n = 1, harmonics
+                if (.not. window(n)) cycle
+                ny = n*y; r = sqrt(r2)
+                part = min(1.0_dp, 20*(1 - npar**2)/(mu*max(abs(npar), 1.0e-6_dp)*r))
+                cut = [0.0_dp, 0.0_dp, 0.0_dp, part]
+                ! u^2 = (1 - b) (gamma^2 - 1) with gamma = ny + npar u
+                qa = (1 - b)*npar**2 - 1; qb = (1 - b)*ny*npar; qc = (1 - b)*(ny**2 - 1)
+                disc = qb**2 - qa*qc
+                if (disc > 0) then
+                    do i = 1, 2
+                        side = merge(1, -1, (i == 1) .eqv. (npar >= 0))
+                        u = (-qb + side*sqrt(disc))/qa
+                        s = (u*(1 - npar**2) - ny*npar + r)/(2*r)
+                        if (npar < 0) s = 1 - s
+                        cut(1 + i) = min(max(s, 0.0_dp), part)
+                    end do
+                end if
+                do j = 1, 3
+                    if (cut(j + 1) <= cut(j)) cycle
+                    do i = 1, nodes
+                        s = cut(j) + (cut(j + 1) - cut(j))*xi(i)
+                        if (npar < 0) s = 1 - s
+                        call resonance(n, s, e)
+                        e(5:6) = e(5:6)*stretch
+                        power = (cut(j + 1) - cut(j))*weight(i)*(e(1)*abs(v(1))**2 &
+                            + e(2)*abs(v(2))**2 + e(3)*abs(v(3))**2 &
+                            + 2*real(conjg(v(1))*((0, 1)*e(4)*v(2) + e(5)*v(3)) &
+                            + conjg(v(2))*(0, 1)*e(6)*v(3)))
+                        call ec_path(s, ny, npar, b, p, lam, u, dp_, dlam)
+                        total = total + power
+                        gain = gain + power*response%kick(p, lam, u, dp_, dlam)
+                    end do
+                end do
+            end do
+            mean = merge(gain/total, 0.0_dp, total > 0)
+        end function mean_kick
 
         logical function window(n)
             ! Resonant electrons exist and the slowest of them is populated
@@ -423,6 +478,20 @@ contains
         context%medium => medium; context%wave = wave
         call ray_rate(context, z, none, dz, nothing)
     end subroutine ec_rate
+
+    real(dp) function ec_kick(wave, point, n, response) result(kick)
+        !! Mean change of the response of the current per absorbed energy m c^2
+        type(ec_wave_t), intent(in) :: wave
+        type(ec_point_t), intent(in) :: point
+        real(dp), intent(in) :: n(3)
+        type(drive_response_t), intent(in) :: response
+        real(dp) :: y(3), par, rate, index
+        y = ec_vector_y(point, wave)
+        par = dot_product(n, y)/norm2(y)
+        call ec_absorption(normalised_density(point, wave), norm2(y), par, &
+            sqrt(max(sum(n**2) - par**2, 0.0_dp)), EC_REST_ENERGY/point%temperature, rate, index, &
+            response=response, b=min(norm2(point%b)/response%bmax, 1.0_dp), kick=kick)
+    end function ec_kick
 
     subroutine ec_trace_tangent(medium, wave, ray, dz0, dscale, dz)
         !! Derivative dz(:, k) of the final state of a traced ray in the directions dz0(:, k) of its

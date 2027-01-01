@@ -157,6 +157,51 @@ Two findings about GENRAY in this case, both left out of the comparison of the p
 - `iabsorp = 4` damps 16 to 27 times as fast as the root of both dispersion relations at the same points.
 - At three of four angles the power after the conversion is the square of the conversion it reports, 0.593 for 0.770 at -35°, 5°.
 
+## Driven current
+
+```sh
+cmake --build build --target ec_heating benchmark_drive_response
+python -I current_iter.py build/ec_heating build/benchmark_drive_response genray genray/xgenray work
+```
+
+Two ITER cases of Prater et al. ([doi](https://doi.org/10.1088/0029-5515/48/3/035006)). Their input is part of the GENRAY repository (above) and is read from there. One ray in both codes. 3 minutes,
+nearly all for GENRAY's adjoint solver.
+
+| Setting | MILCA | GENRAY | |
+|---|---|---|---|
+| equilibrium | `equilib.dat_EC_ITER_Central_CD` (5.6 T), `g521022.01000` (5.3 T), 65 x 65, up to 0.99 of the poloidal flux | the same files | same |
+| density, temperature, $Z_{eff}$ | 21 values of the GENRAY namelist over the root of the toroidal flux | the same, `indexrho = 2` | same |
+| label next to the axis | root of the toroidal flux from the chart, 0.093 where the integral of $q$ over the flux gives 0.094 | 0.084 at the same place | differs, 1 % in the temperature |
+| frequency, mode | 170 GHz, O | same | same |
+| launcher, central case | R = 9.628 m, Z = 0.611 m, toroidal angle -12.3°, poloidal 0° | `betast = 90`, `alfast` | same |
+| launcher, q = 3/2 | R = 6.485 m, Z = 4.110 m, direction of `betast = 146.075`, `alfast` | same | same |
+| absorption | fully relativistic resonance, harmonics 1 to 3, hot polarisation | `iabsorp = 1` | differs, up to 12 % in the rate |
+| harmonics that drive current | 1 to 3 | 1 | differs, 1 % in the centre |
+| Coulomb logarithm | $31.3 - \ln(\sqrt{n_e}/T_e)$, SI and eV | $24 - \ln(\sqrt{n_e}/T_e)$, cm⁻³ and eV | differs, removed in the second column |
+| response | Legendre degrees 1, 3, 5 | `lmax_chi = 21`, 400 x 400 points, 52 surfaces | same equation |
+
+| Case | Code | I [kA/MW] | with the logarithm of MILCA | $\rho$ | R [m] | Z [m] | B [T] |
+|---|---|---|---|---|---|---|---|
+| centre | MILCA | 24.07 | | 0.096 | 6.212 | 0.601 | 5.806 |
+| | GENRAY, Lin-Liu | 12.98 | 12.70 | 0.091 | 6.208 | 0.601 | 5.810 |
+| | Lin-Liu, momentum conserved | 25.49 | 24.95 | | | | |
+| | adjoint | 25.81 | 25.26 | | | | |
+| | CQL3D, published | 24.0 | | | | | |
+| q = 3/2 | MILCA | -8.86 | | 0.648 | 5.816 | 2.713 | 5.733 |
+| | GENRAY, Lin-Liu | -8.98 | -8.78 | 0.652 | 5.815 | 2.714 | 5.733 |
+| | Lin-Liu, momentum conserved | -9.25 | -9.03 | | | | |
+| | adjoint | -8.69 | -8.49 | | | | |
+| | CQL3D, published | 8.82, from the profile 8.92 | | 0.646 | | | |
+
+Places are means over the absorbed power. The published values have no sign.
+
+| Function $g$ of GENRAY's adjoint solver over that of MILCA, 36 electrons | Bmax/Bmin | smallest | largest |
+|---|---|---|---|
+| centre | 1.028 | 0.9963 | 0.9989 |
+| q = 3/2 | 1.375 | 1.0000 | 1.0027 |
+
+With `nmax_chi = 800` GENRAY returns NaN for the second case.
+
 ## Exact dispersion relation
 
 $\mathrm{Im}\,N_\perp^2$ over the exact value from `trubnikov.py`, which needs neither the expansion in the Larmor radius nor low temperature. The MILCA column is the

@@ -10,8 +10,8 @@
 ! the background, which is then smooth and far from the singular point.
 !
 ! juttner_frequencies gives the same coefficients on many momenta from two
-! integrals along p, juttner_exchange the momentum that a perturbation of the
-! first Legendre degree exchanges with the background.
+! integrals along p, juttner_exchange what a perturbation of an odd
+! Legendre degree exchanges with the background, for the first one momentum.
 module milca_beliaev_budker
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_beliaev_budker_leaves, only: bb_kernel, juttner_leaf, &
@@ -76,24 +76,36 @@ contains
         end do
     end subroutine juttner_frequencies
 
-    !> Integral over the angle between u and u' of grad(xi a(|u|)) . U . grad'(xi' c(|u'|)),
+    !> Integral over the angle between u and u' of grad(P_l(xi) a(|u|)) . U . grad'(P_l(xi') c(|u'|)),
     !> averaged over the common rotation of both: coefficients of a' c', a' c/p', a/p c' and
-    !> a c/(p p'), for the momenta p and q
+    !> a c/(p p'), for the momenta p and q and the Legendre degrees l = 1, 3, ...
     pure subroutine juttner_exchange(p, q, part)
         real(dp), intent(in) :: p, q
-        real(dp), intent(out) :: part(4)
+        real(dp), intent(out) :: part(:, :)
         integer, parameter :: n = 24
-        real(dp) :: x(n), w(n), delta, span, r, e(4)
-        integer :: m
+        real(dp) :: x(n), w(n), delta, span, r, k(5), c, v(-1:2*size(part, 2) - 1), d1(-1:2*size(part, &
+            2) - 1), d2(-1:2*size(part, 2) - 1)
+        integer :: m, l, i
         call gauss_legendre(n, x, w)
         part = 0
+        v(-1) = 0; d1(-1:0) = 0; d2(-1:0) = 0; v(0) = 1
         ! |u - u'|^2 = (p - q)^2 + p q r^2 with r^2 = 2 (1 - c): r = delta sinh removes the peak
         delta = max(abs(p - q)/sqrt(p*q), 1.0e-3_dp)
         span = asinh(2/delta)
         do m = 1, n
             r = delta*sinh(span*(1 + x(m))/2)
-            call juttner_exchange_leaf(p, q, r**2, e(1), e(2), e(3), e(4))
-            part = part + w(m)*span*sqrt(delta**2 + r**2)*r*e
+            call juttner_exchange_leaf(p, q, r**2, k(1), k(2), k(3), k(4), k(5))
+            c = 1 - r**2/2
+            do l = 1, ubound(v, 1)
+                v(l) = ((2*l - 1)*c*v(l - 1) - (l - 1)*v(l - 2))/l
+                d1(l) = d1(l - 2) + (2*l - 1)*v(l - 1)
+                d2(l) = d2(l - 2) + (2*l - 1)*d1(l - 1)
+            end do
+            do i = 1, size(part, 2)
+                l = 2*i - 1
+                part(:, i) = part(:, i) + w(m)*span*sqrt(delta**2 + r**2)*r/(2*l + 1) &
+                    *[v(l)*k(1), d1(l)*k(2), d1(l)*k(3), d1(l)*k(4) + d2(l)*k(5)]
+            end do
         end do
     end subroutine juttner_exchange
 

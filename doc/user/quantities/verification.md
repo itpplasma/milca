@@ -282,6 +282,7 @@ flowchart TB
         drift_kinetics_moments["drift kinetics with moments of the collisions, impurities"]
         monoenergetic["drift kinetics at one energy"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        cyclotron_current["current driven by electron cyclotron waves"]
         transport_3d["fluid transport in 3D from the axis to the wall"]
         profile_solver["steady profiles of temperature and density"]
     end
@@ -337,6 +338,8 @@ flowchart TB
     linkStyle 22 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
     linkStyle 23 stroke:#b5452c,stroke-width:3px
+    collision_operator ---|"0.1 %"| cyclotron_current
+    linkStyle 24 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -360,6 +363,7 @@ flowchart TB
         monoenergetic["drift kinetics at one energy"]
         wells["trapped particles in the wells of a field line"]
         ntv_thin_orbits["torque of 3D fields on thin orbits"]
+        cyclotron_current["current driven by electron cyclotron waves"]
         transport_3d["fluid transport in 3D from the axis to the wall"]
         profile_solver["steady profiles of temperature and density"]
     end
@@ -399,6 +403,8 @@ flowchart TB
     linkStyle 14 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
     linkStyle 15 stroke:#b5452c,stroke-width:3px
+    collision_operator ---|"0.1 %"| cyclotron_current
+    linkStyle 16 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -429,6 +435,7 @@ flowchart TB
 | Coulomb collision operator and relativistic kinetic equation of electrons | conductivity with trapped electrons, momentum returned in all degrees | \(f_t\) \(0.25\) to \(0.75\) | 2.8 %, accepted | 2.8 % | momentum returned in the degrees 3, 5, .... Cause: the first model keeps degree 1 | none | `model_pairs_resistance` |
 | Coulomb collision operator and drift kinetics in one angle | conductivity with trapped electrons | \(\nu_{*e}\) \(0\), \(\epsilon\) \(0.3\) | 1.0 %, accepted | 2.0 % | none, equal equations. Cause: extrapolation to vanishing collisions | collision operator | `model_pairs_resistance` |
 | Coulomb collision operator and fitted bootstrap current and conductivity | conductivity without collisions of trapped electrons | \(f_t\) \(0.25\) to \(0.75\) | 20 %, open | 1e-5 | error of the fit, not given | none | `model_pairs_resistance` |
+| Coulomb collision operator and current driven by electron cyclotron waves | conductivity with trapped electrons | \(f_t\) \(0.25\) to \(0.75\) | 0.1 %, verified | 0.1 % | none, equal equations. Cause: Legendre degrees above 5 | no collisions during a bounce | `model_pairs_resistance` |
 
 ## Turbulence and confinement
 
@@ -960,6 +967,7 @@ flowchart TB
         relativistic_friction["relativistic collisional friction"]
     end
     subgraph reduced["reduced models"]
+        cyclotron_current["current driven by electron cyclotron waves"]
         runaway_diffusion["current quench with runaway electrons"]
         current_diffusion["diffusion of the current"]
     end
@@ -977,6 +985,8 @@ flowchart TB
     linkStyle 5 stroke:#c99a00,stroke-width:3px
     runaway_kinetics ---|"6e-4"| collision_operator
     linkStyle 6 stroke:#b5452c,stroke-width:3px
+    runaway_kinetics ---|"3e-4"| cyclotron_current
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -988,6 +998,7 @@ flowchart TB
 | relativistic kinetic equation of electrons and current quench with runaway electrons | growth of runaway electrons near the critical field | \(E/E_{eff}\) \(1.2\) to \(2\) | 21 %, accepted | 21 % | error of the law stated by its authors. Cause: fit | source of the avalanche, threshold term fitted to the first model | `model_pairs_avalanche` |
 | relativistic kinetic equation of electrons and current quench with runaway electrons | Dreicer rate with neon | \(E/E_D\) \(0.027\) to \(0.045\) | 0.1 %, accepted | 10 % | interpolation. Cause: interpolation | interpolated solutions of the first model | `runaway_kinetics_interpolation` |
 | relativistic kinetic equation of electrons and Coulomb collision operator | conductivity with trapped electrons, momentum returned in the first Legendre degree | \(f_t\) \(0.25\) to \(0.75\) | 6e-4, open | 1e-4 | none, equal equations. Cause: mesh of the first model | none | `model_pairs_resistance` |
+| relativistic kinetic equation of electrons and current driven by electron cyclotron waves | conductivity at 5 and 25 keV, momentum returned in the first Legendre degree | \(f_t\) \(0\) to \(0.65\) | 3e-4, verified | 4e-4 | none, equal equations. Cause: mesh of the first model | kernel of the collisions between electrons | `current_drive_trapped` |
 
 ## Coils, blanket and power plant
 
@@ -1093,7 +1104,8 @@ flowchart TB
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |
 | quasilinear and gyrofluid fluxes | saturation rule against nonlinear fluxes |
 | scaling laws of the energy confinement | the law of stellarators against the profile solver |
-| rays of electron cyclotron waves | full waves in small beams, driven current |
+| rays of electron cyclotron waves | full waves in small beams |
+| current driven by electron cyclotron waves | finite collision frequency, several passes, measured current |
 | rays over several passes with reflection at the wall | measured profiles and tiles of a multi-pass discharge |
 | full waves in a layered cold plasma | curved layers |
 | full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |

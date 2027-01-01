@@ -280,7 +280,7 @@ contains
         do j = 1, nq*self%rows
             do i = 1, nq*self%elements
                 call juttner_exchange(self%pq(1 + modulo(j - 1, nq), 1 + (j - 1)/nq), &
-                    self%pq(1 + modulo(i - 1, nq), 1 + (i - 1)/nq), self%exchange(:, i, j))
+                    self%pq(1 + modulo(i - 1, nq), 1 + (i - 1)/nq), self%exchange(:, i:i, j))
             end do
         end do
     end subroutine kinetics_build

@@ -3109,4 +3109,32 @@ pure elemental subroutine ec_resonance_3_vjp(xi, x, y, np, ns, mu, pi, bxx, byy,
 
 end subroutine ec_resonance_3_vjp
 
+
+pure elemental subroutine ec_path(xi, y, np, b, p, lam, u, dp, dlam)
+    use, intrinsic :: iso_fortran_env, only: fortsym_real64 => real64
+    real(fortsym_real64), intent(in) :: xi, y, np, b
+    real(fortsym_real64), intent(out) :: p, lam, u, dp, dlam
+    real(fortsym_real64) :: one_m_np_sq, inv_one_m_np_sq, one_m_np_sq_m_y_sq, np_y_m_prod, prod, &
+        prod_2, inv_one_m_np_sq_total, sqrt_val, recip, recip_inv_b, prod_3, y_p_prod_np
+
+    one_m_np_sq = 1 - np**2
+    inv_one_m_np_sq = 1.0_fortsym_real64/one_m_np_sq
+    one_m_np_sq_m_y_sq = one_m_np_sq - y**2
+    np_y_m_prod = np*y - sqrt(-one_m_np_sq_m_y_sq)*(1 - xi*2)
+    prod = inv_one_m_np_sq*np_y_m_prod
+    prod_2 = one_m_np_sq_m_y_sq*xi*(1 - xi)
+    inv_one_m_np_sq_total = inv_one_m_np_sq*(np_y_m_prod*prod - prod_2*4)
+    sqrt_val = sqrt(inv_one_m_np_sq_total)
+    recip = 1.0_fortsym_real64/inv_one_m_np_sq_total
+    recip_inv_b = recip/b
+    prod_3 = inv_one_m_np_sq*prod_2*4
+    y_p_prod_np = y + prod*np
+    p = sqrt_val
+    lam = -recip_inv_b*prod_3
+    u = prod
+    dp = y_p_prod_np/sqrt_val
+    dlam = recip_inv_b*(y + prod_3*y_p_prod_np*recip)*2
+
+end subroutine ec_path
+
 end module milca_ec_wave_leaves

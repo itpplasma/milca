@@ -172,7 +172,7 @@ density, temperature and field follow from the tangent of (W3) at fixed steps. T
   the reference differs by up to 0.01 in $\rho$ and 0.4 % in $B$, so this difference is not resolved into its causes.
 - Three passes in W7-X, every branch of `ec_heating` started again in raytrax from its entry into the plasma: O2 2.3 to 2.4 % above MILCA in all
   three passes, X2 opaque in both. raytrax has neither a wall nor a split into modes, so these parts are checked only by the tests above.
-- The codes of the ITER comparison [4] differ by 0.015 in $\rho$ between weakly and fully relativistic resonances. Its equilibrium is not public and the case was not run.
+- The codes of the ITER comparison [4] differ by 0.015 in $\rho$ between weakly and fully relativistic resonances. Their driven currents are compared in [driven current](electron-cyclotron-current.md#comparison-with-other-codes).
 
 ## Comparison with experiments
 
@@ -213,7 +213,7 @@ No parameter was adjusted to these data.
 
 ## Open points
 
-- Driven current. It needs the adjoint solution of the collision operator with trapped particles in the same field and is not calculated.
+- [Driven current](electron-cyclotron-current.md) after several passes and of the Bernstein wave.
 - Diffraction. The [conversion at the cut-off](cyclotron-wave-conversion.md) averages over the plane waves of the beam, the absorption does not. It is not combined with several passes.
 - Broadening by edge turbulence from measured fluctuations instead of the DIII-D range.
 
