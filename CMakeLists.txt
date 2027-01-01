@@ -639,9 +639,11 @@ foreach(check balance chain)
     set_tests_properties(edge_impurity_line_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 endforeach()
-# Cases on a line of plasma-edge, cases/particles.
+# Particle cases of plasma-edge, cases/particles.
 add_executable(benchmark_line_cases EXCLUDE_FROM_ALL benchmarks/edge-particles/line_cases.f90)
 target_link_libraries(benchmark_line_cases PRIVATE milca_continuum)
+add_executable(benchmark_orbit_cases EXCLUDE_FROM_ALL benchmarks/edge-particles/orbit_cases.f90)
+target_link_libraries(benchmark_orbit_cases PRIVATE milca_mhd)
 # Atomic-data tiers (docs/edge-physics.md): the fetched default data
 # (tools/fetch_atomic_data.sh, MILCA_ATOMIC_DATA_DIR) and a user-supplied
 # directory (MILCA_ATOMIC_DATA_USER); each test skips when its data is absent.
