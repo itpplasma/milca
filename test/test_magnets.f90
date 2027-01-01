@@ -198,6 +198,7 @@ contains
         ! Terms of second order in section over radius are neglected: (0.15)^2 = 2 % and (0.075)^2
         call check(abs(deviation(1)) < 0.02_dp .and. abs(deviation(2)) < 0.006_dp, 'circular coil')
         call check(p%u < 0, 'largest field inside of the circle')
+        call check(abs(p%curvature - 1) < 1e-6_dp, 'curvature')
     contains
         subroutine one(size_, n, peak)
             real(dp), intent(in) :: size_(2)

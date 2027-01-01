@@ -66,7 +66,7 @@ contains
 
     subroutine coil_limits
         type(peak_field_t) :: peak
-        real(dp) :: current, slope(2), density, error
+        real(dp) :: current, slope(2), density, error, bend
         print '(a)', '# '//trim(title)
         if (given_field > 0) then
             call superconductor_limits(given_field, field_error*given_field, given_density)
@@ -87,9 +87,12 @@ contains
             slope = peak%slope(3:4)
         end if
         if (coils_file /= '') slope = peak%slope(1:2)
-        ! Legs: bends at their ends add up to 1.5 %. Coils of any shape: section small against the
-        ! radius of curvature
-        error = norm2([1.5e-2_dp, field_error, size_error*(slope(1)*depth + slope(2)*width)/peak%field])
+        ! Legs: bends at their ends add up to 1.5 %. Coils of any shape: second order in the section over the radius
+        ! of curvature, 0.4 % at 0.15 and 1.3 % at 0.3 against the integral over the volume
+        bend = max(depth, width)*peak%curvature
+        if (bend > 0.3_dp) print '(a, f5.2, a)', 'OUTSIDE OF THE CHECKED RANGE: section over radius of curvature', bend, &
+            ', checked up to 0.3, wider error'
+        error = norm2([1.5e-2_dp, 0.19_dp*bend**2, field_error, size_error*(slope(1)*depth + slope(2)*width)/peak%field])
         call row('largest field at the conductor [T]', peak%field, error)
         call row('over the field on the axis', peak%field/field, error)
         call row('current of one coil [MA]', current/1e6_dp, field_error)

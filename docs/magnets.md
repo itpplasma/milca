@@ -32,7 +32,8 @@ away from the centre of the coil. Force per length: $I\,\mathbf t\times(\mathbf 
 | turns, insulation and grading inside of the pack | not estimated |
 | plasma, central solenoid and poloidal field coils | not included. Give their field as part of the own geometry |
 
-The program states 1.5 % and adds the errors of the input.
+The program states 1.5 %, for coils of any shape together with $0.19\,(d/R_\kappa)^2$ where the field is largest, and adds the errors of the input. $d$ is the larger side.
+It warns if $d/R_\kappa$ exceeds 0.3.
 
 ## Critical surfaces
 
@@ -60,6 +61,7 @@ strain around the operating point in which $j_c > I/A$.
 | 16 thick legs against up to 1600 lines per leg, extrapolated | 9.28747 and 9.28728 T | first order of the sum |
 | circle of 1 m with sides 0.1 and 0.15 m against the integral over its volume | -0.42 %, twice the section -1.31 % | second order in $d/R$ |
 | two bent coils against lines over the section | -0.6 % | the same |
+| five non-planar coils of W7-X, 96 lines in each section, extrapolated | 6.75 and 6.80 T, -0.8 % | second order at $d/R_\kappa = 0.37$, 2.6 % |
 | racetrack coils: (2) half way up the leg against (1) | 0.06 % | 0.3 % |
 | cable of the ITER solenoid insert, six current-sharing temperatures of 7.2 to 8.3 K [4] | up to 0.13 K | 0.2 K. The strain law was fitted to this cable |
 | NbTi at 1.9 K, 10 and 9 T against the specified minimum of LHC strands [8] | +12 and +8 % | above it, by less than twice the error |
@@ -73,7 +75,7 @@ Table [`magnets.csv`](../benchmarks/engineering/magnets.csv), script `magnets.py
 
 | Quantity | MILCA | Published | Deviation | Cause |
 |---|---|---|---|---|
-| W7-X at the nominal 17.6 kA per turn [9], pack of 12 times 9 conductors of 16 mm | 6.75 T | 6.7 T [6] | 0.7 % | within the error |
+| W7-X at the nominal 17.6 kA per turn [9], pack of 12 times 9 conductors of 16 mm | 6.75 T | 6.7 T [6] | 0.7 % | [6] does not say at which current |
 | the same at 3 T on the axis, 15.3 kA | 5.86 T | 6.7 T [6] | -13 % | **undecided**: [6] lists 3 T and 6.7 T without the currents |
 | W7-X, temperature margin with its specified critical current | 0.92 K | about 1 K [9] | -8 % | rounding of the published value |
 | ITER TF, $I/I_c$ at 5.0 K from $T_{cs}$ = 6.03 K, 11.8 T, -0.5 % | 0.747 | 0.765 [7] | -2.4 % | within the error |

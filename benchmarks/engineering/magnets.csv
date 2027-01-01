@@ -119,4 +119,5 @@ published,TF operating over critical current from its sharing temperature,0.7467
 published,CS Incoloy operating over critical current from its sharing temperature,0.78235,0.774,1.08,ITER PDD 2.1 (2001)
 published,CS steel operating over critical current from its sharing temperature,0.6833,0.735,-7.03,ITER PDD 2.1 (2001)
 published,W7-X 17.6 kA per turn,6.7476,6.7,0.71,Wanner (1999)
+lines,W7-X 17.6 kA per turn,6.7476,6.8,-0.77,Biot-Savart sum over 96 lines in each section
 published,W7-X 3 T on the axis,5.8573,6.7,-12.58,Wanner (1999)

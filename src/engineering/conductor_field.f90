@@ -21,6 +21,7 @@ module milca_conductor_field
         real(dp) :: slope(5) = 0
         real(dp) :: u = 0, v = 0 !! place in the section: share of the half depth and half width
         integer :: node = 0 !! point of the line
+        real(dp) :: curvature = 0 !! of the line at that point [1/m], 0 for straight legs
         !> Largest force per length [N/m] and the point of the line where it acts
         real(dp) :: force = 0
         integer :: force_node = 0
@@ -150,6 +151,7 @@ contains
         call coil_self_field(set%a(:, first:first + n - 1), peak%node, centre, depth, width, frame, &
             k1, k2, regular, dregular)
         i = peak%node
+        peak%curvature = hypot(k1, k2)
         do j = 0, 4*points - 1
             x = around(real(j, dp)/points)
             call total(x, b)

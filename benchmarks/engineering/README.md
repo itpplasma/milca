@@ -4,7 +4,7 @@ Results and their discussion: [docs/magnets.md](../../docs/magnets.md).
 
 | File | Content |
 |---|---|
-| `magnets.py` | `device_engineering` against the functions of [PROCESS](https://github.com/ukaea/PROCESS) and against published values, 10 s |
+| `magnets.py` | `device_engineering` against the functions of [PROCESS](https://github.com/ukaea/PROCESS) and against published values, 6 min |
 | `magnets.csv` | its result |
 
 PROCESS (MIT) is version 3.4.3 and later, commit 9536f7ae69312a578a9f348b19c0ac8d0b276a21. The coils of W7-X are

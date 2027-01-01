@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 
+import numpy as np
 from process.models import superconductors as sc
 from process.models.tfcoil import superconducting as tf
 
@@ -122,6 +123,46 @@ def wendelstein(path):
     label = "largest field at the conductor [T]"
     for name, got in zip(("17.6 kA per turn", "3 T on the axis"), run([pack, pack | {"field": 3.0}])):
         row("published", "W7-X " + name, got[label], 6.7, "Wanner (1999)")
+        if "kA" in name:
+            row("lines", "W7-X " + name, got[label], filaments(path), "Biot-Savart sum over 96 lines in each section")
+
+
+def filaments(path, current=17600.0, depth=0.192, width=0.144, points=960, places=60):
+    """Largest field at the five shapes of non-planar coils from lines of current that fill the section, each coil between smooth
+    points of its own line: no expansion in the curvature. Two numbers of lines, extrapolated in first order."""
+    coils, line = [], []
+    for words in map(str.split, open(path)):
+        if len(words) in (4, 6) and words[0][0] in "-.0123456789":
+            line.append([float(x) for x in words[:4]])
+            if len(words) == 6:
+                coils.append((int(words[4]), line[0][3] * current, np.array(line)[:-1, :3]))
+                line = []
+    coils = [c for c in coils if c[0] <= 5]
+
+    def field(x, loop, amperes):
+        a, b = loop - x[:, None], np.roll(loop, -1, 0) - x[:, None]
+        la, lb = np.linalg.norm(a, axis=-1), np.linalg.norm(b, axis=-1)
+        return 1e-7 * amperes * (np.cross(a, b) * ((la + lb) / (la * lb * (la * lb + (a * b).sum(-1))))[..., None]).sum(1)
+
+    largest = 0
+    for shape in range(1, 6):
+        own = next(c for c in coils if c[0] == shape)
+        modes = np.fft.rfft(own[2], axis=0) * points / len(own[2])
+        smooth = np.fft.irfft(modes, points, axis=0)
+        t = np.fft.irfft(1j * np.arange(len(modes))[:, None] * modes, points, axis=0)
+        t /= np.linalg.norm(t, axis=1)[:, None]
+        u = smooth - smooth.mean(0)
+        u -= (u * t).sum(1)[:, None] * t
+        u /= np.linalg.norm(u, axis=1)[:, None]
+        v, at = np.cross(t, u), slice(None, None, points // places)
+        for p, q in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, 0.5), (-1, -0.5), (1, 0.5), (1, -0.5)):
+            x = smooth[at] + p * depth / 2 * u[at] + q * width / 2 * v[at]
+            far = sum(field(x, c[2], c[1]) for c in coils if c is not own)
+            sums = [np.linalg.norm(far + sum(field(x, smooth + depth * ((i + 0.5) / m - 0.5) * u + width * ((j + 0.5) / n - 0.5) * v,
+                                                   own[1] / (m * n)) for i in range(m) for j in range(n)), axis=1)
+                    for m, n in ((6, 4), (12, 8))]
+            largest = max(largest, (2 * sums[1] - sums[0]).max())
+    return largest
 
 
 ROWS.writerow(["check", "case", "milca", "reference", "deviation_percent", "source"])
