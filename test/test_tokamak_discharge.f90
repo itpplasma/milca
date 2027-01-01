@@ -31,6 +31,7 @@ program test_tokamak_discharge
     ramp = 0
     ramp(1:6) = [4.0_dp, 2.4_dp, -1.0_dp, 15.0_dp, 8.0_dp, 1.0_dp]
     call run('density ramp', [3, 4], 'n', 0.9_dp)
+    call check_rounding()
     ! heating ramp: beta limit
     ramp(1:6) = [3.0_dp, 1.0_dp, 400.0_dp, 15.0_dp, 6.0_dp, 1.0_dp]
     call run('power ramp', [-1, -1], ' ', 0.0_dp)
@@ -42,6 +43,19 @@ program test_tokamak_discharge
     call run('safe ramp', [-1, -1], ' ', 0.0_dp)
     print '(a)', 'PASS tokamak discharge'
 contains
+    !> A change of the inputs by a few units in the last place must not change the quench,
+    !> where heating and radiation balance in the cold plasma. 1e-9 is far above the growth
+    !> of rounding along the run and far below a step, 1e-6 to 1e-3 of the time.
+    subroutine check_rounding()
+        real(dp) :: t_end
+        integer :: n
+        t_end = ser(1, nrec)
+        n = nrec
+        call td_run(par*(1 + 4*epsilon(1.0_dp)), ramp, maxrec, nrec, ser, pro, rc)
+        if (rc /= 0 .or. nrec /= n) error stop 'rounding changes the number of steps'
+        if (abs(ser(1, nrec) - t_end) > 1e-9_dp*t_end) error stop 'rounding changes the quench'
+    end subroutine
+
     !> causes: allowed quench causes, [-1,-1] when the discharge must survive;
     !> which = 'n': n/n_G before the quench above bound, 'q': q95 below bound.
     subroutine run(name, causes, which, bound)

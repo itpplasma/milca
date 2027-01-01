@@ -23,7 +23,8 @@ watch which limit the plasma reaches first and how it disrupts in time.
   Euler. `chi = chi0 (1 + 3x^2)` with `chi0` calibrated at the start and then
   scaled with the IPB98(y,2) confinement time, so confinement degrades with
   power as in the scaling. Radiation: bremsstrahlung and a carbon-like cooling
-  curve (surrogate, peak 1.5e-31 W m^3 at 10 eV).
+  curve (surrogate, peak 1.5e-31 W m^3 at 10 eV). Both and the Ohmic heating are linearised in the new
+  temperature. Explicit terms limit the step in the cold plasma, and the quench then followed the rounding.
 - Current: resistive diffusion with Spitzer resistivity. The edge holds `I_p`
   (feedback) until the thermal quench and then obeys
   `L_ext dI_p/dt = -2 pi R0 eta j`.
@@ -52,7 +53,8 @@ watch which limit the plasma reaches first and how it disrupts in time.
   the way to uniform with poloidal-flux conservation (current spike), current
   quench, and a rigid vertical displacement once position control is lost,
   `gamma_v = (kappa - 1)/((2.3 - kappa) tau_w)`. Contact with the wall scrapes
-  the plasma, and the current outside the remaining radius is lost.
+  the plasma, and the current outside the remaining radius is lost. Time steps up to 30 times smaller
+  change the length of the current quench by up to 5 %, that is its numerical error.
 - Sawteeth: q0 < 0.97 flattens T and q inside 1.4 x(q=1) (surrogate).
 
 Greenwald density and the Troyon beta_N = 2.8 appear only as empirical
@@ -66,8 +68,10 @@ reference lines and never trigger a disruption.
   closed form, and convergence in eps and in the grid.
 - `test/test_tokamak_discharge.f90`: ITER-like operating point (q95 = 3.13
   from the shaping formula, Greenwald density 1.19e20 m^-3), density, power and
-  current ramps and a safe ramp. `web/tokamak-limits/check.mjs` requires the
-  WebAssembly build to give the native quench times and causes.
+  current ramps and a safe ramp. A change of the inputs in the last place may not change a quench.
+- `web/tokamak-limits/check.sh`: 176000 numbers of the WebAssembly build against the native program in
+  these four ramps, with limits from the rounding of both (`check.mjs`). Largest relative difference 2e-14
+  in the limits and 3e-9 in the history. A constant in single precision gives 5e-7 and fails.
 
 ## Browser interface
 

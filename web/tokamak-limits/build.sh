@@ -5,22 +5,25 @@
 # Writes OUTDIR/milca_tokamak.mjs, an ES module with the WebAssembly embedded
 # (emscripten SINGLE_FILE), exporting the factory of the emscripten module with
 # _milca_td_sizes, _milca_td_limits and _milca_td_run.
-# Needs LFortran built with WITH_TARGET_WASM (LFORTRAN, default lfortran) and an
-# emscripten SDK in EMSDK_PATH.
+# Needs LFortran built with WITH_TARGET_WASM (LFORTRAN, default lfortran) and emscripten
+# (EMCC, or an SDK in EMSDK_PATH, default emcc). .github/ci/web-tools installs tested versions.
+# With LFortran 0.71.0 the last source stops with "unsupported library call operation".
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
 out=$(mkdir -p "${1:-$top/build/web-tokamak}" && cd "${1:-$top/build/web-tokamak}" && pwd)
-emcc=${EMCC:-${EMSDK_PATH:?set EMSDK_PATH to the emscripten SDK}/upstream/emscripten/emcc}
+emcc=${EMCC:-${EMSDK_PATH:+$EMSDK_PATH/upstream/emscripten/}emcc}
 lf=${LFORTRAN:-lfortran}
-runtime=$(dirname "$(command -v "$lf")")/../lib/lfortran_runtime_wasm_emcc.o
+prefix=$(dirname "$(command -v "$lf")")/..
+runtime=$prefix/lib/lfortran_runtime_wasm_emcc.o
+[ -f "$runtime" ] || runtime=$prefix/share/lfortran/lib/lfortran_runtime_wasm_emcc.o
 flags="--target=wasm32-unknown-emscripten --separate-compilation --realloc-lhs-arrays -O3"
 rm -rf "$out/obj"
 mkdir -p "$out/obj"
 cd "$out/obj"
-for f in generated/milca_spitzer_leaves core/plasma_closures mhd/ballooning_s_alpha mhd/cylinder_stability continuum/tokamak_discharge; do
-    "$lf" -c $flags "$top/src/$f.f90" -o "$(basename "$f").o"
-done
+while read -r f; do
+    "$lf" -c $flags --no-style-suggestions "$top/src/$f.f90" -o "$(basename "$f").o" < /dev/null
+done < "$here/sources"
 "$emcc" --target=wasm32-unknown-emscripten -O2 -sALLOW_MEMORY_GROWTH \
     -sSTACK_SIZE=8mb -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sENVIRONMENT=web,node \
     -sEXPORT_NAME=createMilcaTokamak \
