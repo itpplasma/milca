@@ -430,7 +430,8 @@ contains
         type(plasma_t), intent(inout) :: p
         real(dp), intent(in) :: chi(TD_NX), dt
         real(dp) :: l(TD_NX), d(TD_NX), u(TD_NX), r(TD_NX), j(TD_NX), sol(TD_NX)
-        real(dp) :: h, v, cr, cl, xf, kf, src, dsrc, rl, drl, eta, norm, tmin
+        real(dp) :: h, v, cr, cl, xf, kf, src, dsrc, rl, drl, eta, norm, tmin, &
+            ohm, sink, m
         integer :: i
         h = 1.0_dp/real(TD_NX-1, dp)
         call current_density(p, j)
@@ -453,10 +454,14 @@ contains
             end if
             eta = spitzer(p, p%t(i))
             call radiation(p, p%t(i), rl, drl)
-            ! Heating explicit; radiation as the Picard sink -(n^2 L/T) T_new,
-            ! which keeps T positive through the radiative collapse.
-            src = (eta*j(i)**2 + p%paux*p%heat(i)/norm)/kev
-            dsrc = p%n(i)**2*rl/(p%t(i)*kev)
+            ! Radiation and Ohmic heating implicit: R (T_new/T)^m and eta j^2 (T_new/T)^(-3/2),
+            ! linearised at T. With m >= 1 both keep T positive through the radiative collapse.
+            ! Explicit terms limit dt in the cold plasma, where the two balance.
+            ohm = eta*j(i)**2/kev
+            sink = p%n(i)**2*rl/kev
+            m = max(1.0_dp, p%t(i)*drl/rl)
+            src = 2.5_dp*ohm + p%paux*p%heat(i)/norm/kev + (m - 1)*sink
+            dsrc = (1.5_dp*ohm + m*sink)/p%t(i)
             d(i) = 3*p%n(i)*v/dt + cr + cl + v*dsrc
             u(i) = -cr
             l(i) = -cl

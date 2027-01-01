@@ -1,35 +1,94 @@
-// Runs the WebAssembly build on the ITER-like case of test_tokamak_discharge
-// and prints the same quantities, so the LFortran/emscripten build can be
-// compared with the native gfortran build: node check.mjs OUTDIR/milca_tokamak.mjs
+// Compares the WebAssembly build with the native program number by number:
+//   node check.mjs OUTDIR/milca_tokamak.mjs NATIVE_PROGRAM
+// The limit of every number comes from the rounding of both programs. Each runs the same
+// discharge again with all inputs changed by up to 8 units in the last place. Its rounding
+// error is the largest change that this causes, in the history within 10 records, because one
+// record is a single sample of it. The two results may differ by the sum of both errors.
+import {spawnSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
+import {loadModel} from "./model.mjs";
 
-const mod = await (await import(pathToFileURL(process.argv[2]).href)).default();
-const ints = mod._malloc(6 * 4);
-mod._milca_td_sizes(ints, ints + 4, ints + 8, ints + 12, ints + 16, ints + 20);
-const [nx, npar, nout, nser, nprof, nramp] = Array.from(mod.HEAP32.subarray(ints / 4, ints / 4 + 6));
-const f64 = (n) => mod._malloc(8 * n);
-const par = f64(npar), out = f64(nout), prof = f64(nx * nprof), st = mod._malloc(4);
-const P = [6.2, 2.0, 1.75, 0.33, 5.3, 15.0, 1.0, 1.0, 0.3, 20.0, 1.0, 1.7, 0.005, 1.3, 0.3, 1.0, 2.5, 0.1];
-mod.HEAPF64.fill(0, par / 8, par / 8 + npar);
-mod.HEAPF64.set(P, par / 8);
-let t = performance.now();
-mod._milca_td_limits(par, out, prof, st);
-const o = mod.HEAPF64.subarray(out / 8, out / 8 + nout);
-console.log(`limits ${(performance.now() - t).toFixed(0)} ms status ${mod.HEAP32[st / 4]}`);
-console.log(`q0 q95 ${o[0].toFixed(3)} ${o[1].toFixed(3)} li ${o[2].toFixed(3)} betaN ${o[4].toFixed(3)} fGW ${o[7].toFixed(3)}`);
-console.log(`2/1 r_s Delta' ${o[29].toFixed(4)} 3/2 ${o[31].toFixed(4)} ballooning ratio ${o[32].toFixed(3)} kink dW m=4 ${o[19].toExponential(3)}`);
-const maxrec = 6000, ramp = f64(nramp), nrec = mod._malloc(4);
-const ser = f64(nser * maxrec), pro = f64(nx * nprof * maxrec);
-const scenarios = {"density ramp": [4, 2.4, -1, 15, 8, 1], "power ramp": [3, 1, 400, 15, 6, 1],
-  "current ramp": [3, 1, -1, 24, 6, 1], "safe ramp": [2, 1.05, -1, 15, 4, 0.5]};
-for (const [name, r] of Object.entries(scenarios)) {
-  mod.HEAPF64.fill(0, ramp / 8, ramp / 8 + nramp);
-  mod.HEAPF64.set(r, ramp / 8);
-  t = performance.now();
-  mod._milca_td_run(par, ramp, maxrec, nrec, ser, pro, st);
-  const n = mod.HEAP32[nrec / 4], s = (k, i) => mod.HEAPF64[ser / 8 + i * nser + k - 1];
-  let kq = -1;
-  for (let i = 0; i < n; i++) if (s(21, i) >= 3 && s(21, i) <= 5) { kq = i; break; }
-  console.log(`${name}: records ${n} t_end ${s(1, n - 1).toFixed(5)} phase ${s(21, n - 1)} cause ${s(22, n - 1)} (${(performance.now() - t).toFixed(0)} ms)`);
-  if (kq >= 0) console.log(`  TQ at t= ${s(1, kq).toFixed(5)} fGW ${s(6, kq).toFixed(3)} betaN ${s(7, kq).toFixed(3)} q95 ${s(9, kq).toFixed(2)}`);
+const REPEATS = 8, WINDOW = 10, ULP = 2 ** -52;
+// The ITER-like case of test_tokamak_discharge with its four ramps.
+const PAR = [6.2, 2.0, 1.75, 0.33, 5.3, 15.0, 1.0, 1.0, 0.3, 20.0, 1.0, 1.7, 0.005, 1.3, 0.3, 1.0, 2.5, 0.1, 0, 0];
+const RAMPS = {
+  "density ramp": [4, 2.4, -1, 15, 8, 1, 0, 0],
+  "power ramp": [3, 1, 400, 15, 6, 1, 0, 0],
+  "current ramp": [3, 1, -1, 24, 6, 1, 0, 0],
+  "safe ramp": [2, 1.05, -1, 15, 4, 0.5, 0, 0],
+};
+const INTEGERS = {phase: 20, cause: 21, mode: 24};
+
+const model = await loadModel((await import(pathToFileURL(process.argv[2]).href)).default);
+let seed = 1;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const cases = Object.values(RAMPS).flatMap((ramp) => Array.from({length: REPEATS + 1}, (_, k) =>
+  [PAR.map((v) => v * (1 + (k && Math.round(16 * random() - 8)) * ULP)), ramp]));
+
+const browser = cases.map(([par, ramp]) => {
+  const limits = model.limits(par), run = model.run(par, ramp);
+  return [[limits.status, run.status, run.nrec], [...limits.out, ...limits.prof], run.series,
+    run.profiles.slice(-model.nx * model.nprof)];
+});
+const child = spawnSync(process.argv[3], {input: cases.map((c) => c.flat().join(" ") + "\n").join(""), maxBuffer: 2 ** 30});
+if (child.status !== 0) throw new Error(`native program: ${child.error ?? child.stderr}`);
+const lines = child.stdout.toString().trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+if (lines.length !== 4 * cases.length) throw new Error(`native program: ${lines.length} lines`);
+const native = cases.map((_, k) => lines.slice(4 * k, 4 * k + 4));
+
+const PARTS = ["limits", "history", "final profiles"];
+
+let failed = 0;
+console.log("| discharge | part | numbers | largest relative difference | largest difference / limit |\n|---|---|---|---|---|");
+Object.keys(RAMPS).forEach((name, c) => {
+  const [a, b] = [native, browser].map((runs) => runs.slice(c * (REPEATS + 1), (c + 1) * (REPEATS + 1)));
+  const exact = new Set([...a, ...b].map(discrete));
+  if (exact.size > 1) {
+    failed++;
+    console.log(`${name}: native ${discrete(a[0])}, browser ${discrete(b[0])}, ${exact.size} versions in all runs`);
+    return;
+  }
+  PARTS.forEach((part, p) => {
+    let difference = 0, ratio = 0;
+    const [ea, eb] = [a, b].map((runs) => rounding(runs.map((r) => r[p + 1]), part === "history"));
+    a[0][p + 1].forEach((v, i) => {
+      const w = b[0][p + 1][i], d = Math.abs(v - w), limit = ea[i] + eb[i] + 8 * ULP * Math.abs(v);
+      if (!(d <= limit)) failed++;
+      if (d > 0) {
+        difference = Math.max(difference, d / Math.max(Math.abs(v), Math.abs(w)));
+        ratio = Math.max(ratio, d / limit);
+      }
+    });
+    console.log(`| ${name} | ${part} | ${a[0][p + 1].length} | ${difference.toExponential(1)} | ${ratio.toFixed(2)} |`);
+  });
+});
+if (failed) {
+  console.log(`FAIL: ${failed} numbers outside of their limits`);
+  process.exit(1);
+}
+console.log("PASS");
+
+function rounding(runs, history) {
+  const error = Array.from(runs[0], (v, i) => Math.max(...runs.map((r) => Math.abs(r[i] - v))));
+  if (!history) return error;
+  return error.map((_, i) => {
+    let e = 0;
+    for (let k = i - WINDOW * model.nser; k <= i + WINDOW * model.nser; k += model.nser) e = Math.max(e, error[k] ?? 0);
+    return e;
+  });
+}
+
+// What rounding may not change: status, number of records, and the records at which the
+// phase, the cause and the growing mode change.
+function discrete([counts, , series]) {
+  const changes = Object.entries(INTEGERS).map(([name, k]) => {
+    const list = [];
+    for (let i = 0, old; i < counts[2]; i++) {
+      const v = series[i * model.nser + k];
+      if (v !== old) list.push(`${v} from ${i}`);
+      old = v;
+    }
+    return `${name} ${list.join(", ")}`;
+  });
+  return `status ${counts[0]} ${counts[1]}, ${counts[2]} records, ${changes.join("; ")}`;
 }

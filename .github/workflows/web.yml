@@ -1,0 +1,35 @@
+# The browser builds under web/ against the native programs, number by number, when
+# their sources change. No merge waits for it.
+name: web
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/ci/web-tools
+      - .github/workflows/web.yml
+      - web/**
+      - src/generated/milca_spitzer_leaves.f90
+      - src/core/plasma_closures.f90
+      - src/mhd/ballooning_s_alpha.f90
+      - src/mhd/cylinder_stability.f90
+      - src/continuum/tokamak_discharge.f90
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: web-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  tokamak-limits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: LFortran and emscripten
+        run: ./.github/ci/web-tools "$RUNNER_TEMP/web-tools"
+      - name: Build and compare
+        run: PATH="$RUNNER_TEMP/web-tools/bin:$PATH" FC=/usr/bin/gfortran-14 ./web/tokamak-limits/check.sh build/web-tokamak
