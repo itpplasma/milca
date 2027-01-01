@@ -69,9 +69,12 @@ Three options bring these closures to the form of published runs of edge codes. 
 
 | Option | Instead | Form | Use |
 |---|---|---|---|
-| `limit_form = 'harmonic'` | `'smooth'`, \(1/\sqrt{1+x^2}\) | \(1/(1+\lvert x\rvert)\) for both heat fluxes and the stress at \(x\) times the limit | [Schneider et al. 2006](https://doi.org/10.1002/ctpp.200610001), Sec. 2.1.4, and [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eq. (43). Near the limit it lets 30 % less heat pass |
+| `limit_form = 'harmonic'` | `'smooth'`, \(1/\sqrt{1+x^2}\) | \(1/(1+\lvert x\rvert)\) for both heat fluxes and the stress at \(x\) times the limit | [Schneider et al. 2006](https://doi.org/10.1002/ctpp.200610001), Sec. 2.1.4, and [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eq. (43). Near the limit it lets 30 % less heat pass. Both forms join the collisional and the free flux by hand and neither is derived, so the choice is a convention and a comparison takes that of the reference |
 | `thermal_force_limited` | 0.71 | 0.71 falls as the conduction of the electrons does, with the same \(x\) | SOLPS-ITER |
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
+
+Missing inside the separatrix are the factors of Rozhansky et al. 2009, Eqs. (36) and (39), that reduce the parallel heat conduction and stress of the ions at low collisionality. In the published state of
+TCV-X21 they are 0.58 to 0.73 and 0.11 to 0.19, at \(T_i\) within 1.5 to 3 % of its mean on each surface.
 
 `exchange_rho` > 0 leaves \(P_{ei}\) out inside this radius. Each species then carries its `power_w` across it, as across the inner boundary of an edge code, which makes the powers
 comparable. In TCV-X21 with 62.5 kW to each species, \(P_{ei}\) takes 27 kW from the ions inside \(\rho=0.9\), where the grid of SOLPS-ITER begins with 62.5 kW in the ions.
