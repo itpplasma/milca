@@ -1,7 +1,7 @@
 // The nonlinear flux tube of gk_tube_nonlinear.f90 on one GPU, with its tangent and adjoint
 // (gk_tube_gradient.f90): the same equations, tables and generated pointwise formulas
 // (milca_gk_tube_leaves.cuh). This file holds loops, transforms and sums alone. It is compiled
-// once per precision, GK_DOUBLE selects double. Sums of the field equation are always double.
+// once per precision, GK_DOUBLE selects double. Sums along the line and over modes are always double.
 // State: q[z][mu][v][k_y][k_x], k_x in the order of the transform. A slab is one (v, mu, z), a field one (mu, z).
 #include <cufft.h>
 #include <cmath>
@@ -48,28 +48,28 @@ int blocks(size_t n, int b) { return (int)((n + b - 1)/b); }
 #define EACH(n) size_t i = (size_t)blockIdx.x*blockDim.x + threadIdx.x; if (i >= (size_t)(n)) return
 
 // ---- field equation ----
-GPU density(tables t, const cplx* q, double2* n)
+GPU density(tables t, const cplx* q, cplx* n)
 {
     const dims& d = t.d; EACH(d.nz*d.modes);
-    int m = i%d.modes, z = i/d.modes; double2 sum = {0, 0};
+    int m = i%d.modes, z = i/d.modes; cplx sum = {0, 0};
     for (int b = 0; b < d.nmu; b++) { real j0 = t.j0[(size_t)(z*d.nmu + b)*d.modes + m];
         for (int a = 0; a < d.nv; a++) { int s = (z*d.nmu + b)*d.nv + a; cplx c = q[(size_t)s*d.modes + m], r;
             NAME(gk_tube_density)(c.x, c.y, j0, t.w[s], &r.x, &r.y); sum.x += r.x; sum.y += r.y; } }
     n[i] = sum;
 }
-GPU zonal_mean(tables t, const double2* n, double2* mean)
+GPU zonal_mean(tables t, const cplx* n, double2* mean)
 {
     EACH(t.d.nkx); double2 sum = {0, 0};
-    for (int z = 0; z < t.d.nz; z++) { double w = t.zonal[z*t.d.nkx + i]; double2 c = n[(size_t)z*t.d.modes + i];
+    for (int z = 0; z < t.d.nz; z++) { double w = t.zonal[z*t.d.nkx + i]; cplx c = n[(size_t)z*t.d.modes + i];
         sum.x += w*c.x; sum.y += w*c.y; }
     mean[i] = sum;
 }
-GPU potential(tables t, const double2* n, const double2* mean, cplx* phi)
+GPU potential(tables t, const cplx* n, const double2* mean, cplx* phi)
 {
     const dims& d = t.d; EACH(d.nz*d.modes);
     int m = i%d.modes; cplx r = {0, 0};
     if (m > 0) { double2 a = {0, 0}; if (m < d.nkx) a = mean[m];
-        NAME(gk_tube_potential)((real)n[i].x, (real)n[i].y, (real)a.x, (real)a.y, t.tau, t.den[i], &r.x, &r.y); }
+        NAME(gk_tube_potential)(n[i].x, n[i].y, (real)a.x, (real)a.y, t.tau, t.den[i], &r.x, &r.y); }
     phi[i] = r;
 }
 // ---- linear terms ----
@@ -178,6 +178,12 @@ GPU largest(int n, const real* a, real* block)
 // ---- time step and sums ----
 GPU combine(size_t n, real c, const cplx* a, const cplx* b, cplx* out)
 { EACH(n); cplx x = a[i], y = b[i]; out[i].x = x.x + c*y.x; out[i].y = x.y + c*y.y; }
+// A stage of RK4: sum += b r (from the old state at the first), next stage = old + a r
+GPU stage(size_t n, int first, int last, real a, real b, const cplx* old, const cplx* r, cplx* sum, cplx* next)
+{
+    EACH(n); cplx o = old[i], k = r[i], c = first ? o : sum[i]; sum[i].x = c.x + b*k.x; sum[i].y = c.y + b*k.y;
+    if (!last) { next[i].x = o.x + a*k.x; next[i].y = o.y + a*k.y; }
+}
 GPU real_lines(tables t, cplx* q)
 {
     const dims& d = t.d; EACH((size_t)d.slabs*((d.nkx + 1)/2)); int half = (d.nkx + 1)/2, k = i%half, o = (d.nkx - k)%d.nkx;
@@ -215,7 +221,7 @@ struct lines { // transforms of n slabs
 enum { STATES = 9 };
 struct solver {
     tables t; double *wz = 0, *work = 0, *mode_sums = 0; real *peaks = 0; real rate_lin, cfl, dt_max, damp_ends, kxmax, kymax; bool nonlinear, filter;
-    double2 *n = 0, *mean = 0; cplx *phi = 0, *dphi = 0, *chi = 0, *h = 0, *str = 0, *u = 0, *r = 0; cplx *x[STATES] = {0};
+    double2 *mean = 0; cplx *n = 0, *phi = 0, *dphi = 0, *chi = 0, *h = 0, *str = 0, *u = 0, *r = 0; cplx *x[STATES] = {0};
     lines tile, fields, points; std::vector<std::pair<cufftHandle, size_t>> chains; std::vector<void*> owned; size_t size;
     double dt = 1; long bytes = 0;
 
@@ -317,7 +323,7 @@ struct solver {
     int step() // x[0] to the new state, x[1] stage, x[2] rate, x[3] sum
     {
         const real a[3] = {(real)(dt/2), (real)(dt/2), (real)dt}, b[4] = {(real)(dt/6), (real)(dt/3), (real)(dt/3), (real)(dt/6)};
-        for (int e = 0; e < 4; e++) { TRY(rhs(e ? x[1] : x[0], x[2])); TRY(add(x[3], b[e], e ? x[3] : x[0], x[2])); if (e < 3) TRY(add(x[1], a[e], x[0], x[2])); }
+        for (int e = 0; e < 4; e++) { TRY(rhs(e ? x[1] : x[0], x[2])); stage<<<blocks(size, 256), 256>>>(size, e == 0, e == 3, e < 3 ? a[e] : 0, b[e], x[0], x[2], x[3], x[1]); }
         std::swap(x[0], x[3]); real_lines<<<blocks((size_t)t.d.slabs*((t.d.nkx + 1)/2), 256), 256>>>(t, x[0]); return 0;
     }
 };
