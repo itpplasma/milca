@@ -1,10 +1,11 @@
-"""Heat fluxes of (I8) at the measured gradients of DIII-D discharges against the power balance.
+"""Heat fluxes of (I8) and of TGLF at the measured gradients of discharges against the power balance.
 
-usage: channel_fluxes.py decks GACODE > FILE.nml                 input of benchmark_fast_ions
-       channel_fluxes.py compare GACODE channel_fluxes.csv        needs numpy, like decks
+usage: channel_fluxes.py decks GACODE DATABASE > FILE.nml        input of benchmark_fast_ions and tglf.py
+       channel_fluxes.py compare GACODE DATABASE MILCA.csv [TGLF.csv ...]        needs numpy, like decks
 
 GACODE: checkout of https://github.com/gafusion/gacode, whose profiles_gen/sample_data holds the profiles and
-the power densities. No coefficient was fitted to these discharges. Units: fluxes over
+the power densities of two DIII-D discharges. DATABASE: directory of ../profile-transport/profile_database.py with
+those of the ITPA profile database, whose ions are deuterium and the carbon of the effective charge, as in profile_transport. No coefficient was fitted to these discharges. Units: fluxes over
 n_e T_e c_s (rho_s/a)^2, c_s = (T_e/m_D)^(1/2), rho_s in B_unit = q/r dpsi/dr, a the half width of the last surface.
 """
 import math
@@ -12,6 +13,9 @@ import pathlib
 import sys
 
 import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "profile-transport"))
+import profile_database  # noqa: E402
 
 DISCHARGES = {"128913": "1_iterdb", "141397": "2_iterdbnc"}
 RADII = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
@@ -93,76 +97,154 @@ class Discharge:
 
 
 
-def deck(root):
+class Archived(Discharge):
+    """A discharge of the ITPA profile database in the same form."""
+
+    def __init__(self, folder, label):
+        _, path, at, self.b0, charge = next(x for x in profile_database.DISCHARGES if x[0] == label)
+        d = profile_database.Discharge(pathlib.Path(folder) / path.rsplit("/", 1)[1], at)
+        rho = np.linspace(0, 1, 51)
+        zero = np.zeros(51)
+        get = lambda name, factor=1.0: d(name, rho, zero)[:, None] * factor
+        te, ti, ne = (d(x if x in d.signals else "TE", rho) for x in ("TE", "TI", "NE"))
+        zeff = d("ZEFFR", rho, np.full(51, charge)) if charge is None else np.full(51, charge)
+        carbon = ne * (zeff - 1) / 30
+        rotation = next((get(x) for x in ("VROT", "VROTM", "VROTXP") if x in d.signals), get("none"))
+        self.data = {"rmin": get("RMINOR"), "rmaj": get("RMAJOR"), "kappa": get("KAPPAR"), "delta": get("DELTAR"),
+                     "te": te[:, None] / 1e3, "ne": ne[:, None] / 1e19, "w0": rotation, "z_eff": zeff[:, None],
+                     "ni": np.column_stack([ne - 6 * carbon, carbon]) / 1e19, "ti": np.column_stack([ti, ti]) / 1e3}
+        self.charge, self.mass, self.fast = [1.0, 6.0], [2.0, 12.0], [False, False]
+        self.r = self("rmin")
+        self.a = self.r[-1]
+        x, _, _ = d.signals["VOLUME"]
+        x = x[x > 0.1]
+        self.fit = np.polynomial.Polynomial.fit(x, d("VOLUME", x) / x**2, 4)
+        self.v = rho**2 * self.fit(rho)
+        slope = 2 * rho * self.fit(rho) + rho**2 * self.fit.deriv()(rho)
+        if "Q" in d.signals:
+            q = d("Q", rho)
+        else:
+            current = np.cumsum(d("CURTOT", rho) * slope) * rho[1] / (2 * np.pi * self("rmaj")[-1])
+            q = self.b0 * slope**2 * d("GRHO2", rho) / np.maximum(
+                8 * np.pi**3 * self("rmaj")[-1] ** 3 * MU0 * current, 1e-30)
+            q[0] = q[1]
+        self.data["q"] = q[:, None]
+        heat = {side: sum(d(name + side, rho, zero) for name in ("QNBI", "QICRH", "QFUS")) - d(f"DW{side}R", rho, zero)
+                for side in "EI"}
+        self.density = [heat["E"] + d("QOHM", rho, zero) - d("QRAD", rho, zero), heat["I"]]
+
+    def surface(self, r):
+        # B_unit = dPhi/dr/(2 pi r), with the toroidal flux Phi of a field like 1/R
+        self.data["polflux"] = self("rmin")[:, None]
+        shape, _ = super().surface(r)
+        _, slope = self.local(self.v / (2 * np.pi * self("rmaj")), r)
+        return shape, self.b0 * slope / self.a / (2 * np.pi * r * self.a)
+
+    def volume(self):
+        return self.v
+
+    def exchange(self):
+        """Heat from the electrons to all ions at the temperatures of the object [W/m^3]."""
+        te, ti, ne = self("te") * 1e3, self("ti") * 1e3, self("ne") * 1e19
+        log = 24 - np.log(np.sqrt(ne * 1e-6) / te)
+        tau = 3 * np.sqrt(ME) * (te * E) ** 1.5 * (4 * np.pi * EPS0) ** 2 / (4 * math.sqrt(2 * np.pi) * ne * log * E**4)
+        ions = (self.data["ni"] * [1, 36 / 6]).sum(1) * 1e19
+        return 3 * ME / MD * ions / tau * (te - ti) * E
+
+    def power(self):
+        q = self.exchange()
+        return [np.concatenate([[0], np.cumsum((p[1:] + p[:-1]) / 2 * np.diff(self.v))])
+                for p in (self.density[0] - q, self.density[1] + q)]
+
+
+def discharges(gacode, database):
     for name in DISCHARGES:
-        d = Discharge(root, name)
+        yield name, Discharge(gacode, name)
+    for label, *_ in profile_database.DISCHARGES:
+        yield "-".join(label.replace("-", "").split()[:2]), Archived(database, label)
+
+
+def local_plasma(d, r, magnetic, flow, up_e=1, up_i=1):
+    """Surface and species of fast_ion_cases.f90 at r/a."""
+    shape, _ = d.surface(r)
+    te, ne, cs, _, field = d.units(r)
+    turn = d.local(d("w0"), r)[1]  # a domega/dr
+    log = 23.5 - math.log(math.sqrt(ne * 1e-6) * (te / E) ** -1.25) - math.sqrt(1e-5 + (math.log(te / E) - 2) ** 2 / 16)
+    nu = 4 * math.pi * ne * E**4 * log / ((4 * math.pi * EPS0) ** 2 * (2 * te) ** 1.5 * math.sqrt(ME)) * d.a / cs
+    ions = []
+    for i, (z, m, fast) in enumerate(zip(d.charge, d.mass, d.fast)):
+        n, dn = d.local(d("ni", i), r)
+        t, dt = d.local(d("ti", i), r)
+        if n * 1e19 * z / ne < 0.005:
+            continue
+        ions.append(dict(charge=z, density=n * 1e19 / ne, temperature=t * 1e3 * E / te, mass=m / 2, fprim=-dn / n,
+                         tprim=-dt / t * (1 if fast else up_i), fast="T" if fast else "F",
+                         sheared=0 if fast else -flow * shape["major"] * d.a * turn / cs))
+    # Quasineutrality of value and gradient through the main ions
+    main, others = ions[0], ions[1:]
+    n, dn = d.local(d("ne"), r)
+    main["density"] = (1 - sum(s["charge"] * s["density"] for s in others)) / main["charge"]
+    main["fprim"] = (-dn / n - sum(s["charge"] * s["density"] * s["fprim"] for s in others)) \
+        / (main["charge"] * main["density"])
+    t, dt = d.local(d("te"), r)
+    electrons = dict(charge=-1, density=1, temperature=1, mass=ME / MD, fprim=-dn / n, tprim=-dt / t * up_e, fast="F",
+                     nu=nu, zeff=d.local(d("z_eff"), r)[0], sheared=main["sheared"])
+    return dict(beta=magnetic * 2 * MU0 * ne * te / field**2, **shape), [main, electrons, *others]
+
+
+def deck(gacode, database):
+    for name, d in discharges(gacode, database):
         for r in RADII:
-            shape, _ = d.surface(r)
-            te, ne, cs, _, field = d.units(r)
-            turn = d.local(d("w0"), r)[1]  # a domega/dr
-            log = 23.5 - math.log(math.sqrt(ne * 1e-6) * (te / E) ** -1.25) - math.sqrt(1e-5 + (math.log(te / E) - 2) ** 2 / 16)
-            nu = 4 * math.pi * ne * E**4 * log / ((4 * math.pi * EPS0) ** 2 * (2 * te) ** 1.5 * math.sqrt(ME)) * d.a / cs
-            for variant, (magnetic, flow, up_e, up_i) in VARIANTS.items():
-                ions = []
-                for i, (z, m, fast) in enumerate(zip(d.charge, d.mass, d.fast)):
-                    n, dn = d.local(d("ni", i), r)
-                    t, dt = d.local(d("ti", i), r)
-                    if n * 1e19 * z / ne < 0.005:
-                        continue
-                    ions.append(dict(charge=z, density=n * 1e19 / ne, temperature=t * 1e3 * E / te, mass=m / 2, fprim=-dn / n,
-                                     tprim=-dt / t * (1 if fast else up_i), fast="T" if fast else "F",
-                                     sheared=0 if fast else -flow * shape["major"] * d.a * turn / cs))
-                # Quasineutrality of value and gradient through the main ions
-                main, others = ions[0], ions[1:]
-                n, dn = d.local(d("ne"), r)
-                main["density"] = (1 - sum(s["charge"] * s["density"] for s in others)) / main["charge"]
-                main["fprim"] = (-dn / n - sum(s["charge"] * s["density"] * s["fprim"] for s in others)) \
-                    / (main["charge"] * main["density"])
-                t, dt = d.local(d("te"), r)
-                electrons = dict(charge=-1, density=1, temperature=1, mass=ME / MD, fprim=-dn / n, tprim=-dt / t * up_e, fast="F",
-                                 nu=nu, zeff=d.local(d("z_eff"), r)[0], sheared=main["sheared"])
-                beta = magnetic * 2 * MU0 * ne * te / field**2
-                species = [main, electrons, *others]
+            for variant, change in VARIANTS.items():
+                surface, species = local_plasma(d, r, *change)
                 print(f"&surface name='{name} {r} {variant}' species={len(species)} transport=T scales=T turns=3 points=75 "
-                      f"beta={beta} " + " ".join(f"{k}={v}" for k, v in shape.items()) + " /")
+                      + " ".join(f"{k}={v}" for k, v in surface.items()) + " /")
                 for s in species:
                     print("&ion " + " ".join(f"{k}={v}" for k, v in s.items()) + " /")
 
 
-def compare(root, path):
-    found = {}
-    for row in open(path):
-        x = row.strip().split(",")
-        if x[0].split()[0] in DISCHARGES:
-            found[x[0]] = [float(y) for y in x[1:] if y]
-    for name in DISCHARGES:
-        d = Discharge(root, name)
-        print(f"\n{name}: r/a, electrons: balance, ion scale, electron scale; ions: balance, rule; share left by gamma_E")
-        for variant in VARIANTS:
-            logs = []
+def compare(gacode, database, milca, *others):
+    """Ratio of the fluxes of every model to the power balance."""
+    models = {}
+    for path in (milca, *others):
+        rows = [row.strip().split(",") for row in open(path) if not row.startswith("case")]
+        models[pathlib.Path(path).stem] = {x[0]: [float(y) for y in x[1:] if y] for x in rows}
+    for variant in VARIANTS:
+        pooled = {m: [] for m in models}
+        for name, d in discharges(gacode, database):
             for r in RADII:
-                row = found.get(f"{name} {r} {variant}")
-                if row is None:
+                key = f"{name} {r} {variant}"
+                if not any(key in found for found in models.values()):
                     continue
-                *fluxes, small, gamma = row
-                heat = fluxes[1::2]
+                balance = d.balance(r)
+                text = f"{key:36} balance {balance[0]:8.3f} {balance[1]:8.3f}"
                 shape, _ = d.surface(r)
-                turn, cs = d.local(d("w0"), r)[1], d.units(r)[2]
-                shearing = abs(r / shape["q"] * turn) * d.a / cs
-                left = max(0.0, 1 - shearing / gamma) if VARIANTS[variant][1] and gamma > 0 else 1.0
-                thermal = [h for h, f in zip([heat[0], *heat[2:]], [False] * (len(heat) - 1 - any(d.fast)) + [True] * any(d.fast))
-                           if not f]
-                qe, qi = d.balance(r)
-                print(f"{variant:14} {r} {qe:8.2f} {left * heat[1]:8.2f} {small:8.2f}   {qi:8.2f} {left * sum(thermal):8.2f}   {left:.2f}")
-                if left * heat[1] + small > 0 and left * sum(thermal) > 0 and qe > 0 and qi > 0:
-                    logs.append((math.log((left * heat[1] + small) / qe), math.log(left * sum(thermal) / qi)))
-            if logs:
-                print(f"{variant:14} median ratio", *(f"{math.exp(np.median([x[i] for x in logs])):.2f}" for i in (0, 1)),
-                      "rms factor", *(f"{math.exp(math.sqrt(np.mean([x[i]**2 for x in logs]))):.2f}" for i in (0, 1)))
+                for model, found in models.items():
+                    if key not in found:
+                        continue
+                    row, n = found[key], sum(not f for f in d.fast)
+                    if model == pathlib.Path(milca).stem:
+                        # (P16), electrons with their scale behind the ions of the same count in the row
+                        *fluxes, small, gamma = row
+                        shearing = abs(r / shape["q"] * d.local(d("w0"), r)[1]) * d.a / d.units(r)[2]
+                        reduction = 0.71 * shape["kappa"] / 1.5 * (shape["major"] / 3) ** -0.6
+                        left = max(0.0, 1 - reduction * shearing / gamma) if VARIANTS[variant][1] and gamma > 0 else 1.0
+                        heat = [left * x for x in fluxes[1::2]]
+                        electrons = heat[1] + small
+                    else:
+                        heat = row[1 : 2 * (len(row) // 3) : 2]
+                        electrons = heat[1]
+                    ions = heat[0] + sum(heat[2 : 2 + n - 1])
+                    text += f" | {electrons:8.3f} {ions:8.3f}"
+                    if min(*balance, electrons, ions) > 0:
+                        pooled[model].append((name, math.log(electrons / balance[0]), math.log(ions / balance[1])))
+                print(text)
+        for model, rows in pooled.items():
+            for name in dict.fromkeys(x[0] for x in rows):
+                one = [x[1:] for x in rows if x[0] == name]
+                print(f"{variant:14} {model:14} {name:14} over balance, electrons and ions: "
+                      + " ".join(f"{math.exp(np.median([x[i] for x in one])):.2f}" for i in (0, 1)))
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "decks":
-        deck(sys.argv[2])
-    else:
-        compare(sys.argv[2], sys.argv[3])
+    {"decks": deck, "compare": compare}[sys.argv[1]](*sys.argv[2:])
