@@ -34,6 +34,7 @@ replaced, or its range enters instead of its value.
 | edge turbulence, width of the heat flux | diffusivities with a fitted law | done in the coefficients | open fluid turbulence codes, later global gyrokinetics | TCV-X21 poor at the divertor |
 | \(Q\), operating point | [operating map](operating-map.md), 2 µs per state | done in its inputs | profiles with all fluxes above | JET fusion power, confinement of stellarators outside of the fit within a factor of 1.6 |
 | engineering | coil distance and curvature, neutron load | in part | wall loads in 3D | |
+| heating: beams, waves, fast ions | rays of one pass, slowing down on a surface (D3, D5, D6) | done in the inputs of beams and rays | orbits to the wall, full waves | beams and rays against published cases, fast-ion losses open |
 | tokamak only: edge barrier, vertical stability, disruption, runaway electrons, 3D torque | done | in part | nonlinear MHD, kinetics | edge barrier within a factor of 1.4 |
 
 ## Robust design
@@ -88,7 +89,40 @@ $$\frac{d\omega}{dp}=-\frac{\psi^\dagger(\partial M/\partial p)\phi}{\psi^\dagge
 | C5 | nonlinear MHD above the linear limit | cost of a growth rate |
 | C6 | edge turbulence on TCV-X21 with open GPU codes, FELTOR and DRBX first | law for the width of the heat flux |
 
-A, B4 and B6 can run side by side. C starts where a level 2 result decides between candidates.
+### D. Complete discharges
+
+From launched power and fuel to fusion power, losses and loads, for thin startup plasmas, beam-heated and burning plasmas of any tokamak or stellarator.
+
+| | Work | Missing today | Done when |
+|---|---|---|---|
+| D1 | one ledger of energy, power, particles and reactions | every program has its own definitions of absorbed and lost power, gain, mean density, \(\iota\) and configuration factor | each program writes the same ledger, it closes to rounding, and a comparison of unlike definitions stops with an error |
+| D2 | any mixture of H, D, T, He-3 and helium ash, all D-T, D-D and D-He3 channels, beam-target fusion | operating map and profiles hold equal D and T, the beam-target rate has no caller | thermal and beam-target neutrons of published JET and TFTR discharges within their errors |
+| D3 | fast ions as orbits from their birth in the beam to the wall (X1, X2), with charge exchange and pulses | slowing down on the surface of birth | deposition, current, pressure and every loss agree with open orbit codes for the same births |
+| D4 | shine-through and lost fast ions on wall and ports in 3D, also without plasma | two programs without a common wall | peak load converged in triangles and markers, published shine-through reproduced |
+| D5 | electron cyclotron waves over several passes, full waves for low field and O-X-B conversion | one pass of geometric optics | power conserved over all passes, conversion agrees with the analytic efficiency and a published experiment |
+| D6 | ion cyclotron heating: minority, second harmonic and three-ion schemes with the tail of fast ions | no model | power split and tail against an open full-wave and Fokker-Planck code and a published discharge |
+| D7 | fast ions in the turbulence (N1), electron heat flux (F2), flux rule of stellarators (X6) | fast ions absent, electrons worse than closed laws, stellarators 1.9 | JET discharges with fast-ion stabilisation, profiles of discharges left out |
+| D8 | pressure of fast ions, \(p_\parallel\ne p_\perp\), in the equilibrium of the transport, then ideal, resistive and wall modes and islands at its rational surfaces | isotropic thermal pressure, stability run by hand | growth rates with derivatives follow from every state of B1 |
+| D9 | profiles of each species, current and equilibrium in time from startup to flattop | steady state with one ion density | order in time and space measured, each species conserved, published ramp-up and current relaxation |
+| D10 | density limits from the evolving profiles with radiation of edge and impurities | algebraic bounds in the operating map | radiative collapse appears as loss of the steady state, compared with measured limits of tokamaks and stellarators |
+| D11 | scaling laws and typical ranges below \(10^{19}\) m\(^{-3}\) and 0.5 MW and for larger stellarators, configuration factor from computed measures | no data there, factor unknown for devices not built | error on devices left out equals the predicted one, every use outside of the data warns and widens its error |
+| D12 | one documented bundle of equilibrium, coils, wall, profiles, launchers and beams for import and export | separate readers | a bundle written by others runs without code, and its round trip changes nothing |
+| D13 | complete discharges without a fitted coefficient | components validated one by one | beam-heated tokamak, D-T discharge, W7-X with waves and with beams, startup of a stellarator, ITER and a stellarator reactor, each with its error budget |
+
+D1 comes first. D2, D3, D5 to D8 and D11 run side by side. D4 follows D3, D9 follows D2 and D8, D10 follows D9, D12 follows D1, D13 is last.
+
+An item is done when it passes all four rungs. An undecided comparison is no agreement, and a rung that cannot be climbed is named with its reason.
+
+| Rung | Evidence | Recorded in |
+|---|---|---|
+| 1 | analytic limits, conservation, measured order of convergence | tests |
+| 2 | a second MILCA model with other equations or another discretisation in the common range | [models that check each other](verification-chain.md) |
+| 3 | every open-source code that computes the quantity and can be run, same input and definitions | `benchmarks/` with input, version and result |
+| 4 | published calculations and measurements that chose no coefficient | [benchmarks](benchmarks.md), [model confidence](model-confidence.md) |
+
+### Sequence
+
+A, B4, B6 and D can run side by side. C starts where a level 2 result decides between candidates.
 
 ## Reconstruction
 

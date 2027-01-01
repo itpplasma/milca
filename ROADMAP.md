@@ -27,7 +27,7 @@ The order of all magnetohydrodynamic work, with islands and transport, is in the
 order of empirical models and of predictions with their error is in the [prediction roadmap](docs/prediction-roadmap.md),
 which also divides the work between MILCA, TIAGO and the project repositories.
 The [design roadmap](docs/design-roadmap.md) orders both by their use for rating and optimising stellarators and tokamaks.
-Its list A comes first after the P0 gates.
+Its list A comes first after the P0 gates, and its list D, complete discharges, runs beside it.
 
 The order follows what open-source codes already provide, after the P0 gates:
 
