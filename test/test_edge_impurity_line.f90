@@ -13,7 +13,8 @@ program test_edge_impurity_line
     select case (name)
     case ('balance'); call balance()
     case ('chain'); call chain()
-    case default; error stop 'usage: test_edge_impurity_line balance|chain'
+    case ('mirror'); call mirror()
+    case default; error stop 'usage: test_edge_impurity_line balance|chain|mirror'
     end select
 contains
 
@@ -52,6 +53,43 @@ contains
             call require(maxval(abs(r%density(:, k))) < 1e-9_dp*maxval(r%density), 'no other charge')
         end do
     end subroutine balance
+
+    !> Uniform plasma at rest with the source around the middle of a line between two absorbing ends.
+    !> By symmetry each half equals the solution with a reflecting end in the middle. The elements are
+    !> the same, so only rounding is left.
+    subroutine mirror()
+        integer, parameter :: ne = 12, half = 3*ne
+        type(imp_background_t) :: bg
+        type(impurity_line_t) :: full, low, high
+        real(dp), parameter :: l = 0.06_dp, v_edges(0:5) = [0.0_dp, 0.3_dp, 0.8_dp, 1.5_dp, 2.6_dp, 4.5_dp]
+        real(dp) :: z(0:2*ne)
+        integer :: e
+        bg%two_targets = .false.; bg%density = 1e20_dp; bg%ti%value = 20
+        z = [(2*l*e/(2*ne), e=0, 2*ne)]
+        bg%length = 2*l
+        call half_line(bg, [l/2, 3*l/2], 2e20_dp, [END_OPEN, END_OPEN], z, v_edges, full)
+        bg%length = l
+        call half_line(bg, [l/2, l], 1e20_dp, [END_OPEN, END_REFLECT], z(:ne), v_edges, low)
+        call half_line(bg, [0.0_dp, l/2], 1e20_dp, [END_REFLECT, END_OPEN], z(:ne), v_edges, high)
+        print '(a, 2es10.2)', 'largest deviation of the halves', &
+            maxval(abs(low%density(:, 1)/full%density(:half, 1) - 1)), &
+            maxval(abs(high%density(:, 1)/full%density(half + 1:, 1) - 1))
+        call require(all(abs(low%density(:, 1)/full%density(:half, 1) - 1) < 1e-8_dp), 'reflection at the high end')
+        call require(all(abs(high%density(:, 1)/full%density(half + 1:, 1) - 1) < 1e-8_dp), 'reflection at the low end')
+        call require(abs(low%wall(1, 1)/full%wall(1, 1) - 1) < 1e-8_dp, 'outflow of the half')
+    end subroutine mirror
+
+    subroutine half_line(bg, source, rate, ends, edges, v_edges, x)
+        type(imp_background_t), intent(in) :: bg
+        real(dp), intent(in) :: source(2), rate, edges(0:), v_edges(0:)
+        integer, intent(in) :: ends(2)
+        type(impurity_line_t), intent(out) :: x
+        type(imp_rates_t) :: rates
+        integer :: st
+        call impurity_line_solve(bg, 1, 1, 12.011_dp, 2.014_dp, 15.0_dp, rates, rate, source, 20.0_dp, &
+            ends, edges, 3, v_edges, 4, x, st)
+        call require(st == IMP_LINE_OK, 'solution')
+    end subroutine half_line
 
     !> Carbon 1+ to 3+ with ionisation and recombination, flow, field and both thermal forces,
     !> mean free path comparable with the gradient lengths.

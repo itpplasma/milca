@@ -371,6 +371,7 @@ along **b**, particles and energy into both ends per charge.
 |---|---|---|
 | `balance`, C³⁺ with flow and field, no flux | \(\partial_\zeta\ln n=m_zv_{eq}/(kT_i\tau_s)\), Maxwellian at \(T_i\) | slope within \(10^{-5}\), \(T\) within \(1.1\times10^{-5}\) |
 | `chain`, C¹⁺ to C³⁺ with all forces, 20 bins | Monte Carlo, 50000 ions | \(\chi^2\) per bin 1.0, 1.4, 2.0, share at the target 0.6239 and 0.6219 ± 0.0023 |
+| `mirror`, symmetric line at rest | halves of a line with two absorbing ends against a line with one reflecting end | rounding |
 
 Both solutions share the formulas of the forces and differ in everything else, so that they check the transport and not the forces.
 The formulas are checked against the sources below. Programs for the cases of

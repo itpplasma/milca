@@ -634,7 +634,7 @@ endforeach()
 # Continuum solution of the charge states on a field line (docs/edge-impurities.md).
 add_executable(test_edge_impurity_line test/test_edge_impurity_line.f90)
 target_link_libraries(test_edge_impurity_line PRIVATE milca_continuum)
-foreach(check balance chain)
+foreach(check balance chain mirror)
     add_test(NAME edge_impurity_line_${check} COMMAND test_edge_impurity_line ${check})
     set_tests_properties(edge_impurity_line_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
