@@ -187,9 +187,10 @@ contains
         integer, parameter :: nr = 32, nt = 40, nz = 32, births = 400, fine = 4000
         real(dp), parameter :: a = 2, e = 0.3_dp, edge = 0.9_dp, strong = 2e5_dp*qe
         real(dp) :: strength(nr, nt, nz), given(4, births), chi(0:fine), flux(2), flux_s(2), km, v, &
-            u, w, b, h, momentum, cosine, r, largest, error
+            u, w, b, h, momentum, cosine, r, largest, error, &
+            widest
         integer :: i, j, k, first, wrong, lost, close_calls
-        logical :: reached, close_call
+        logical :: reached
         do j = 1, nt
             do i = 1, nr
                 strength(i, j, :) = a*(1 - e*(2*i - 1)/(2*nr - 1)*cos(2*pi*(j - 1)/nt))
@@ -223,7 +224,7 @@ contains
             first = ceiling(given(1, k)*fine)
             call cubic_spline_eval(f%flux, given(1, k), flux, flux_s)
             momentum = u*flux(2) - (chi(first) - flux(1)*f%psi_s*(first - given(1, k)*fine)/fine)
-            reached = .true.; close_call = .false.
+            widest = 0
             do i = first, nint(edge*fine)
                 r = sqrt(real(i, dp)/fine)
                 call cubic_spline_eval(f%flux, r**2, flux, flux_s)
@@ -231,12 +232,11 @@ contains
                 ! u^2 B^2/(2 km) + w B = h
                 b = 2*h/(w + sqrt(w**2 + 2*h*u**2/km))
                 cosine = (1 - b/a)/(e*r)
-                ! turning points that the error of the field can move across the edge
-                close_call = close_call .or. (reached .and. abs(abs(cosine) - 1) < 1e-3_dp .and. &
-                    i > first + fine/100)
-                reached = reached .and. abs(cosine) <= 1 + 1e-9_dp
+                widest = max(widest, abs(cosine))
             end do
-            if (close_call) then
+            reached = widest <= 1
+            ! the error of the field decides
+            if (abs(widest - 1) < 1e-4_dp) then
                 close_calls = close_calls + 1
                 cycle
             end if
