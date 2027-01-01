@@ -117,10 +117,11 @@ The report [3] states $\rho_*=5$ and 4.3 % helium. (O2) gives 3.3 % for 5 and ne
 | JET 42982, H-mode, 24 MW [5] | $W$ | 11.5 MJ | 10.5 MJ, diamagnetic |
 | | $T(0)$ | 9.1 keV | 8.5 keV |
 | | $P_{\rm fus}$ | 4.2 MW (2 to 7) | 4.1 MW with beam-plasma reactions |
-| JET 42976, hot ions, $W$ and $T(0)$ given [6] | thermal $P_{\rm fus}$ | 11.9 MW, error 26 % | 8.7 ± 0.7 MW |
+| JET 42976, hot ions with [beams](beam-fusion.md#comparison-with-discharges), $W$ and $T(0)$ given [6] | $P_{\rm fus}$ | 14.1 ± 2.1 MW | 14.2 ± 1.1 MW |
+| | thermal share | 0.59 ± 0.08 | 0.61 ± 0.05 |
 
 - Stored energies of present devices test the confinement laws alone. Tokamaks left out of the fit deviate by [0.21 in the logarithm](scaling-laws.md), stellarators by 0.45.
-- TFTR reached 9.3 and 10.7 MW, but the sources read here do not give the thermal share, so (O1) is not tested there.
+- TFTR reached 9.3 and 10.7 MW, but the sources read here do not give the profiles and the thermal share together.
 - No discharge tests a plasma heated by its own alpha particles.
 
 ## Results

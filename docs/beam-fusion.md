@@ -68,7 +68,7 @@ Test `beam_fusion`, all four reactions and every choice of the fast isotope. $\s
 | $\tau_s$ | $m_b/m_e$ times the electron collision time of the NRL formulary [4], three digits | 2e-4 |
 | derivatives of (3) | central differences | 1e-8 |
 
-`profile_transport_derivatives` compares all 24 inputs with differences (6e-8) and `fuel_mixture` the heat and the ledger of a beam and
+`profile_transport_derivatives` compares all 24 inputs with differences (6e-8), and `fuel_mixture` the heat and the ledger of a beam. `fuel_mixture` also compares both programs:
 
 | `operating_map` with D and T beams at full and half energy, peaked profiles | Reference | Deviation |
 |---|---|---|
@@ -97,9 +97,48 @@ Test `beam_fusion`, all four reactions and every choice of the fast isotope. $\s
 - The warm rows differ from PROCESS by the cross section too. The thermal motion of the target alone, as the ratio of the warm and cold rows of MILCA at 5 to 20 keV, raises the reactions of ions of 100 keV by 12 to 18 %
   for deuterons and by a factor of 1.8 to 2.7 for tritons. At 200 keV it changes them by +2 to -9 %.
 
+## Comparison with discharges
+
+**JET 42976**, hot ions with 22.3 MW of tritium beams of 155 keV and deuterium beams of 78 keV, `operating_map` with the central temperatures and the thermal energy of [6] given (test `operating_map`).
+
+| Quantity | Calculated | Published |
+|---|---|---|
+| D-T fusion power | 14.1 ± 2.1 MW | 14.2 ± 1.1 MW, measured |
+| thermal share | 0.59 ± 0.08 | 0.61 ± 0.05, TRANSP with the measured neutrons |
+
+The errors come from ten inputs changed one at a time, each printed by the test. The thermal energy and the mixture of D and T are results of the same TRANSP run, so the two sides are not independent there.
+A particle analyser gave 0.59 for the share of tritium where TRANSP has 0.49. The test takes 0.50 and changes it to 0.57, which lowers the power by 2 % and keeps the thermal share within 0.01.
+Both are states at one time: the plasma still gains 10.3 MW [6], while (4) takes the beam ions as steady.
+The source gives no shares of the half and third beam energy, so they are left out. 30 % of the power in them lowers the fusion power by 3 % and raises the thermal share to 0.64. Without beams the same plasma has
+11.9 MW of thermal reactions, because the fast ions are then counted as thermal. This explains the earlier deviation of 37 % from the thermal power.
+
+**TFTR 66887**, deuterium in deuterium, and the D-T discharge that TRANSP predicted from it, both with 24.4 MW of 105 keV [2]. Densities of thermal and fast ions and temperatures are read from the figures
+([table and program](../benchmarks/beam-fusion/README.md)), so this tests the distribution of the fast ions in energy and the reactivities, not where they are born. The shares of the
+three energies are not published. They are chosen so that the fast ions have the energy of Table I.
+
+| Neutrons [10¹⁶ s⁻¹] | thermal | beam-target | beam-beam | total | measured |
+|---|---|---|---|---|---|
+| D-D, MILCA | 0.256 | 1.33 | 0.73 | 2.31 | 2.77 ± 0.42 |
+| TRANSP | 0.28 | 1.41 | 0.77 | 2.42 | |
+| all power at the full energy, then 50:30:20 at the full, half and third energy [7] | 0.256 | 1.46, 1.08 | 0.81, 0.57 | 2.53, 1.91 | |
+| D-T, MILCA | 21.6 | 122 | 45 | 189 | not performed |
+| TRANSP | 22 | 122 | 46 | 192 | |
+
+- Each part agrees with TRANSP within 9 % in D-D and 2 % in D-T. The sum lies 1.1 standard errors below the measurement, as that of TRANSP lies 0.8 below.
+- The shares 50:30:20, the only ones in the sources read, give 1.91, two standard errors below the measurement. The result depends on the energy of the fast ions of TRANSP more than on anything in (1) to (6).
+- **Open:** the fast ions of TRANSP need 26 to 28 MW of births here, more than was injected, because Figure 7 of [2] has longer times to slow down:
+
+| Time until $\frac32T_i$ [s], D-T | D, $x=0$ | T, $x=0$ | D, $x=0.5$ | T, $x=0.5$ |
+|---|---|---|---|---|
+| here, $\ln\Lambda_i=22.7$, $\ln\Lambda_e=17.3$ in the centre | 0.098 | 0.087 | 0.146 | 0.143 |
+| here with $\ln\Lambda_i=\ln\Lambda_e$ | 0.120 | 0.107 | 0.173 | 0.174 |
+| TRANSP, read to 0.005 | 0.14 | 0.10 | 0.19 | 0.18 |
+
+The Coulomb logarithm of the ions can therefore explain most of it, and would lower the births below the injected power. TRANSP does not state its own. It cannot explain the ratio of 1.4 ± 0.1 between D and T in the centre:
+for equal energies (1) gives at most $\sqrt{m_T/m_D}=1.22$. TRANSP also includes orbits and ions that are caught again after charge exchange.
+
 ## Limits
 
-- No measured discharge is compared here.
 - Ions stay on their surface and are not lost. Orbits and charge exchange lower the rate.
 - No diffusion in energy: no ion gets faster than at birth, and it joins the plasma at $\frac32T_i$ at once. TRANSP uses the same rule in its Monte Carlo option. For TFTR 66887 a more careful treatment did not change the neutrons much [2].
 - The same source finds 35 % more neutrons when ions neutralised by charge exchange are not caught again, which shows how much the position of the fast ions matters.
@@ -113,3 +152,5 @@ Test `beam_fusion`, all four reactions and every choice of the fast isotope. $\s
 3. H.-S. Bosch and G. M. Hale, Nucl. Fusion 32, 611 (1992)
 4. NRL Plasma Formulary (2018), pages 37 and 45
 5. T. H. Stix, Plasma Phys. 14, 367 (1972)
+6. M. Keilhacker et al., JET-P(98)36, Table II
+7. PPPL-2318 (1986), deuterium beams of 70 to 80 kV of TFTR

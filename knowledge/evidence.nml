@@ -59,8 +59,8 @@
     deviation = 0.55, cause = 'fast ions above 5 % of the energy', link = 'docs/pellet-fuelling.md#measurements' /
 
 ! fusion
-&evidence rung = 'zero_d', step = 'measurements', against = 'JET 42976', quantity = 'thermal fusion power', deviation = 0.37, error = 0.26, 0.08,
-    cause = 'error of the given central temperature', link = 'docs/operating-map.md#validation' /
+&evidence rung = 'zero_d', step = 'measurements', against = 'JET 42976', quantity = 'fusion power with beams', deviation = 0.01, error = 0.15, 0.08,
+    test = 'operating_map', link = 'docs/operating-map.md#validation' /
 &evidence rung = 'zero_d', step = 'measurements', against = 'JET 42982', quantity = 'stored energy', deviation = 0.095,
     cause = 'law of confinement', link = 'docs/operating-map.md#validation' /
 &evidence rung = 'beam_reactions', step = 'limits', against = 'Maxwellian beam', quantity = 'reactivity of beam ions with the temperature of the plasma against the thermal one',
@@ -69,7 +69,13 @@
     cause = 'atomic instead of nuclear masses', shared = 'law of slowing down, cross section', link = 'docs/beam-fusion.md#comparison-with-open-codes-and-a-published-calculation' /
 &evidence rung = 'beam_reactions', step = 'codes', against = 'Jassby 1975, published', quantity = 'D-T energy over the beam energy of deuterons in cold tritium, 100 to 500 keV', deviation = 0.073,
     cause = 'cross section and Coulomb logarithms of the source not stated', shared = 'law of slowing down', link = 'docs/beam-fusion.md#comparison-with-open-codes-and-a-published-calculation' /
-&evidence rung = 'beam_reactions', step = 'measurements', against = 'TFTR and JET', needed = 'published neutron rate with profiles and beam deposition' /
+&evidence rung = 'beam_reactions', step = 'measurements', against = 'JET 42976', quantity = 'thermal share of the D-T reactions', deviation = 0.035, error = 0.14, 0.08,
+    test = 'operating_map', link = 'docs/beam-fusion.md#comparison-with-discharges' /
+&evidence rung = 'beam_reactions', step = 'measurements', against = 'TFTR 66887', quantity = 'D-D neutrons from the densities of thermal and fast ions', deviation = 0.17,
+    cause = '1.1 standard errors of the measurement, the error of the densities of fast ions is not stated',
+    link = 'docs/beam-fusion.md#comparison-with-discharges' /
+&evidence rung = 'beam_reactions', step = 'codes', against = 'TRANSP, published', quantity = 'thermal, beam-target and beam-beam neutrons of TFTR 66887', deviation = 0.085,
+    cause = 'shares of the three energies of the beams', shared = 'densities and temperatures', link = 'docs/beam-fusion.md#comparison-with-discharges' /
 &evidence rung = 'alpha_heating', step = 'measurements', against = 'plasma heated by its own alpha particles', blocked = 'no discharge in which they dominate' /
 &evidence rung = 'zero_d', step = 'limits', against = 'ignition without profiles', quantity = 'product of density and confinement time', deviation = 2e-4, error = 1e-3, 0.0,
     test = 'operating_map', link = 'docs/operating-map.md#verification' /
