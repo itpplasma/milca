@@ -78,6 +78,8 @@ def stella(device, count, scale):
     """Heat of ions and electrons in the order of turbulent_flux_runs.f90"""
     found = {}
     for r in csv.DictReader(open(pathlib.Path(__file__).with_name("stella.csv"))):
+        if abs(2 * float(r["fprim"]) - round(2 * float(r["fprim"]))) > .1:
+            continue  # a/L_n = 0.25 and 0.75 of W7-X lie between the cases
         found[r["device"], r["electrons"], r["flux"], round(float(r["tprim_i"])), round(float(r["tprim_e"])),
               round(2 * float(r["fprim"]))] = float(r["value"]) * UNIT * scale
     heat = np.full((2, count), np.nan)

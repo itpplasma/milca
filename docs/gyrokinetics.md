@@ -434,7 +434,7 @@ the unstable modes of (I1) to (I4), over `n_e T c_s (rho_s/a)^2`. `W_s` is the q
 
 ```
 Q_s = C int d ln k_y  max_(k_x) sum_j p_j W_sj (gamma_j/k_y)^2 l_j,
-l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.                                             (I6)
+l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.                                             (I8)
 ```
 
 - `max |e phi/T| = gamma a/(c_s k_y rho_s) rho_s/a` up to a constant is the amplitude at which the E x B drift turns over an eddy in the time `1/gamma`.
@@ -456,69 +456,72 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 | stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.89 / 0.83 | 1.26 / 1.45 |
 
 - Close to the threshold (`a/L_T = 1.5` at `a/L_n = 1`) the flux is 1.8 to 3.3 times too low, at `a/L_T >= 3` within 1.8.
-- Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I6).
+- Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I8).
 
-<a id="stellarator-flux-rule"></a>**Stellarators.** (I6) misses nonlinear runs by a factor of 3.0 there, also with its own constant. With `omega > 0` in the direction of the
+<a id="stellarator-flux-rule"></a>**Stellarators.** (I8) misses nonlinear runs by a factor of 2.95 there, also with its own constant. With `omega > 0` in the direction of the
 ion drifts the mean intensity is instead
 
 ```
-<|phi|^2> = C r^2 gamma/(gamma + c r) <|grad x|>/k_y,    r^2 = gamma^2 + max(omega, 0)^2,    C = 13.6,    c = 0.3,           (I7)
+<|phi|^2> = C r^2 gamma/(gamma + c r) <|grad x|>/k_y,    r^2 = gamma^2 + max(omega, 0)^2,    C = 13.6,    c = 0.3,           (I9)
 ```
 
 in place of `C (gamma/k_y)^2 l`, `<>` the average over the line with weight `1/B`.
 
-- An eddy decorrelates by growth or by drifting out of its drive, at the rate `gamma` or `omega`. Ion modes of stellarators often have `omega > gamma`, and `gamma` alone
+- Picture behind the form: an eddy decorrelates by growth or by drifting out of its drive, at the rate `gamma` or `omega`. Ion modes of stellarators often have `omega > gamma`, and `gamma` alone
   gives too little flux. The form is chosen from the runs, not derived.
 - `gamma/(gamma + c r)` lets the flux start from zero where a mode appears. Without it the error on large fluxes is the same, but the flux jumps at the threshold, and at GX fluxes of 0.1 to
   0.5 it is 1.6 times too high.
 - The length of the mode drops out: with free exponents the fit gives 0.2 for `l`, 2.0 for `gamma` and 1.8 for `1 + max(omega, 0)/gamma`.
-- (I7) has a continuous derivative in `gamma > 0` and `omega`. With those of [the line](#derivatives-on-the-line) it gives that of the flux. Test `gk_line_gradient`: within 1e-5 of differences
+- (I9) has a continuous derivative in `gamma > 0` and `omega`. With those of [the line](#derivatives-on-the-line) it gives that of the flux. Test `gk_line_gradient`: within 1e-5 of differences
   for 13 inputs.
 
 Root mean square factor between rule and nonlinear runs at heat fluxes above 0.3 `n T (2T/m)^(1/2) (rho/a)^2`, or 0.5 with `(T/m)^(1/2)` for GX. Every set is compared with the
 constant of the sets of all other devices and classes, which is refitted without it
 ([script and data](../benchmarks/turbulent-flux/README.md)):
 
-| Nonlinear runs | Runs | (I6), ions / electrons | (I7), ions / electrons | Median ratio of (I7) |
+| Nonlinear runs | Runs | (I8), ions / electrons | (I9), ions / electrons | Median ratio of (I9) |
 |---|---|---|---|---|
 | GX, random plasma shapes | 624 | 3.75 | 1.75 | 0.99 |
 | GX, heliotrons with planar axis | 632 | 3.27 | 1.91 | 0.61 |
 | GX, heliotrons with torsion | 628 | 2.52 | 1.62 | 0.92 |
 | GX, quasisymmetric, vacuum | 661 | 2.79 | 1.69 | 1.28 |
 | GX, quasisymmetric, with pressure | 629 | 3.70 | 1.79 | 1.01 |
-| stella, NCSX, Boltzmann electrons | 6 | 2.74 | 1.41 | 1.00 |
-| stella, NCSX, kinetic electrons | 21 | 3.50 / 3.92 | 2.16 / 2.27 | 0.93 / 1.16 |
+| stella, NCSX, Boltzmann electrons | 6 | 2.74 | 1.41 | 0.99 |
+| stella, NCSX, kinetic electrons | 21 | 3.49 / 3.92 | 2.16 / 2.27 | 0.93 / 1.16 |
 | stella, TJ-II, Boltzmann electrons | 5 | 3.21 | 2.66 | 2.58 |
-| stella, TJ-II, kinetic electrons | 23 | 3.37 / 3.65 | 1.61 / 1.83 | 1.31 / 1.21 |
-| stella, LHD, Boltzmann electrons | 5 | 1.64 | 1.61 | 0.64 |
-| stella, LHD, kinetic electrons | 24 | 1.65 / 2.16 | 1.75 / 1.75 | 0.61 / 0.61 |
+| stella, TJ-II, kinetic electrons | 23 | 3.37 / 3.65 | 1.60 / 1.83 | 1.31 / 1.21 |
+| stella, LHD, Boltzmann electrons | 5 | 1.65 | 1.61 | 0.64 |
+| stella, LHD, kinetic electrons | 24 | 1.64 / 2.16 | 1.76 / 1.76 | 0.61 / 0.61 |
 | stella, W7-X, Boltzmann electrons | 5 | 2.17 | 1.47 | 0.84 |
-| stella, W7-X, kinetic electrons | 22 | 2.81 / 4.16 | 2.06 / 2.09 | 1.10 / 1.46 |
-| mean over the sets | | 3.00 | 1.86 | |
+| stella, W7-X, kinetic electrons | 22 | 2.76 / 3.25 | 2.02 / 1.97 | 1.10 / 1.50 |
+| mean over the sets | | 2.95 | 1.85 | |
 
 | Heat flux of GX | below 0.01 | 0.01 to 0.1 | 0.1 to 0.5 | 0.5 to 2 | 2 to 10 | above 10 |
 |---|---|---|---|---|---|---|
 | runs | 611 | 44 | 170 | 362 | 1505 | 1308 |
 | median, GX | 0 | 0.051 | 0.28 | 1.1 | 6.2 | 17 |
-| median, (I7) | 0 | 0.092 | 0.29 | 1.2 | 6.1 | 14 |
-| median, (I6) with its constant refitted | 0 | 0.023 | 0.082 | 0.53 | 5 | 11 |
+| median, (I9) | 0 | 0.092 | 0.29 | 1.2 | 6.1 | 14 |
+| median, (I8) with its constant refitted | 0 | 0.023 | 0.082 | 0.53 | 5 | 11 |
 
 - The goal of a factor of 1.5 is not reached. TJ-II with Boltzmann electrons deviates most.
-- Exponents of `gamma`, `omega`, `k_y`, `<|grad x|^2>` and `l` fitted to the other sets give an error of 1.8, no better than (I7).
-- Three quarters of the GX runs and those of LHD with kinetic electrons came after the choice of (I7) and left `C` unchanged.
+- Exponents of `gamma`, `omega`, `k_y`, `<|grad x|^2>` and `l` fitted to the other sets give an error of 1.8, no better than (I9).
+- Three quarters of the GX runs and those of LHD with kinetic electrons came after the choice of (I9) and left `C` unchanged.
 - A regression with growth rate, frequency, flux, length and wave numbers of the fastest mode at every `k_y` as input reaches 1.41 on equilibria and 1.50 on classes
-  left out of the GX runs, where (I7) has 1.6 to 1.9. Linear modes on the line hence determine the flux to about 1.5 and hardly better. Adding the zonal amplitude of GX or rotational
-  transform, shear, aspect ratio and field periods changed this by 0.01.
-- (I7) does not hold in tokamaks. The flux is too low by a factor of 3 or more with kinetic electrons.
-- Kinetic electrons raise the published ion heat at `a/L_Ti = 3`, `a/L_Te = 0` and `a/L_n` up to 1.5 by a factor of 5 to 10 in the Cyclone case, 8 to 10 in TJ-II and 1.4 to 3.2 in NCSX and W7-X.
-  Linear modes do not explain the difference. Zonal flows and passing electrons at rational surfaces are candidates, and nonlinear runs that separate them are missing.
+  left out of the GX runs, where (I9) has 1.6 to 1.9. This is no lower bound: with a tenth, a quarter and half of the runs for the fit the first number is 1.53, 1.47 and 1.44, so it
+  still falls. Averages of the line as further input reduce it to 1.36. Networks trained on the geometry of all runs explain 98.9 % of the variance of `ln Q`
+  ([Landreman et al. 2025](https://arxiv.org/abs/2502.11657)).
+- In W7-X (I9) misses the trend with the density gradient. At `a/L_Ti = 3`, `a/L_Te = 0` the ion heat is 0.56, 1.4 and 3.4 times that of stella at `a/L_n` = 0, 1.5 and 2.5. Nonlinear
+  runs fall by a factor of 9 there, (I9) by 1.5. Gains in confinement by peaked density are therefore underestimated.
+- (I9) does not hold in tokamaks. The flux is too low by a factor of 3 or more with kinetic electrons.
+- Kinetic electrons raise the published ion heat at `a/L_Ti = 3`, `a/L_Te = 0` and `a/L_n` up to 1.5 by a factor of 5 to 10 in the Cyclone case, 8 to 10 in TJ-II, 1.6 to 3.2 in NCSX and 2.5 to 2.6
+  in W7-X, where they change nothing at `a/L_n = 0`. (I9) does not reproduce the difference between the devices. Zonal flows and passing electrons at rational surfaces are candidates, and nonlinear runs that separate them are missing.
 - The stella runs state no definition of their flux. If it is over `<|grad x|>`, `C` is 15.3 and the mean error 1.8.
 - In the earlier comparison NCSX and W7-X had other equilibria than the runs: shear -0.54 in place of -0.70 in NCSX, -0.149 in place of -0.127 in W7-X. The right ones change the error of
-  (I6) little.
+  (I8) little.
 - The [confinement time of silicon in W7-X](impurity-transport.md), not part of the fit, is 65 ms against 70 to 80 ms measured.
 
 **Electron scale.** At wave lengths of the electron gyroradius the ions do not respond. `gk_electron_scale` solves the same equations in the units of the
-electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 156`, the median of 18 published results:
+electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I8) and `C = 156`, the median of 18 published results:
 
 | Nonlinear results | Number | Median ratio | rms factor |
 |---|---|---|---|

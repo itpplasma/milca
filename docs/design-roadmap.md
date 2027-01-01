@@ -58,7 +58,7 @@ probability that every limit holds.
 | A3 | fit of the edge coefficients to TCV-X21 in one field direction | separates coefficients from missing processes | done: the other direction is predicted to 1.9 measurement errors, next are the potential and \(T_e\) at the plates ([plasma-edge](https://github.com/itpplasma/plasma-edge/blob/main/PLAN.md)) |
 | A4 | derivatives of growth rates and quasilinear fluxes, equation (2) | turbulence enters the objective | done: differences within 2e-6, at half the cost of a mode. Open: turning points between grid points |
 | A5 | derivatives of 3D neoclassical coefficients, \(E_r\) and bootstrap current, then effective ripple | adjoint of an existing linear solve | differences within 1e-6, MONKES and SFINCS cases |
-| A6 | flux rule for stellarators (X6) | largest error in \(Q\) of a stellarator | [factor of 1.9](gyrokinetics.md#stellarator-flux-rule) on configurations left out, before 3.0. The goal of 1.5 is at the limit of what linear modes determine |
+| A6 | flux rule for stellarators (X6) | largest error in \(Q\) of a stellarator | [factor of 1.9](gyrokinetics.md#stellarator-flux-rule) on configurations left out, before 3.0. Not reached: 1.5, which a regression on the linear modes of the same runs gives |
 | A7 | alpha losses, particle by particle (X1) | decides between proxies | the same births give the same losses |
 
 With the field equation \(M(\omega,p)\phi=0\) and the left vector \(\psi^\dagger M=0\)
