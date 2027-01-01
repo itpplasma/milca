@@ -16,6 +16,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Quantities, models, codes and evidence](../doc/user/quantities/index.md): what depends on what, with errors, sources and chains
 - [Error budget of model chains](model-budget.md): weakest links, choice of models by cost
 - [Cost of models, codes and evidence](cost-model.md): price of a better model or of a test, speedup of 67 codes
+- [Plasma bundle: one plasma in one directory](plasma-bundle.md): schema, units, sign conventions, exchange with IMAS
 - [Account of power, particles and reactions](power-ledger.md): balances, loss powers, confinement times, gains and densities with their definitions
 - [Operating map](operating-map.md): fusion power and gain within all limits, start, probability of a gain
 - [Fuel mixtures](fuel-mixture.md): D-T, D-D and D-He3 power, neutrons and ash of any mixture of H, D, T and He-3

@@ -1,6 +1,7 @@
 ---
 title: Magnetohydrodynamics
-ordered_subpage: equilibrium.md
+ordered_subpage: plasma-bundle.md
+                 equilibrium.md
                  stability.md
                  alfven.md
                  response.md
@@ -53,6 +54,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 
 | Task | Program | Reads | Page |
 |---|---|---|---|
+| one plasma in one directory: check, import from and export to IMAS | `milca_bundle` | `bundle.nml`, IMAS, G-EQDSK, VMEC `wout` | [plasma bundle](plasma-bundle.html) |
 | tokamak equilibrium, fixed or free boundary | `grad_shafranov_demo`, `gs_spline_fixed`, `gs_free`, `gs_spline_free` | namelist, boundary, coils, profiles | [equilibrium](equilibrium.html) |
 | stellarator equilibrium with nested surfaces | `nested_equilibrium` | namelist, or VMEC, GVEC, DESC and SPECTRE input through `milca_import` | [nested equilibrium](../nested-equilibrium.html) |
 | equilibrium with islands | `coil_box_vacuum`, `coil_box_equilibrium`, `milca_mrxmhd` | coils, SPECTRE input | [equilibrium](equilibrium.html) |

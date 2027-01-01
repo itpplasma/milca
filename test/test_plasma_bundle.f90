@@ -1,0 +1,574 @@
+program test_plasma_bundle
+    !! Plasma bundles against an exact solution of the Grad-Shafranov equation (L. S. Solov'ev,
+    !! Sov. Phys. JETP 26, 400 (1968)), whose current, safety factor and signs are known, and
+    !! damaged bundles, each of which has to be refused with a message that names the error.
+    !! test_plasma_bundle example DIRECTORY writes the tokamak of examples/bundle.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_gfile
+    use milca_bundle
+    use milca_bundle_imas
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi, charge = 1.602176634e-19_dp
+    !> psi = slope*((R^2 - R0^2)^2/4 + shape^2 R^2 Z^2) per radian, boundary at width
+    real(dp), parameter :: r0 = 6.2_dp, shape2 = 0.346_dp, width = 11.0_dp, b0 = 5.3_dp
+    real(dp), parameter :: slope = b0/(2*r0**2*sqrt(shape2)*2.2_dp), p_edge = 1.0e4_dp
+    !> Table I of Sauter and Medvedev typed from the paper: sigma_Bp, sigma_RphiZ,
+    !! sigma_rhothetaphi of COCOS 1 to 8
+    integer, parameter :: table(3, 8) = reshape([1, 1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, &
+        1, 1, -1, 1, -1, -1, -1, 1, 1, -1, -1, 1], [3, 8])
+    logical :: failed = .false.
+    character(256) :: argument
+    real(dp) :: worst
+    character(:), allocatable :: good, file !! the text of a bundle and a damaged one
+    call get_command_argument(1, argument)
+    if (argument == 'example') then
+        call get_command_argument(2, argument)
+        call write_example(trim(argument))
+        stop
+    end if
+    call conventions()
+    call wrong_conventions()
+    call ampere()
+    call radius()
+    call text_round_trip()
+    call file_round_trip()
+    call imas_round_trip()
+    call damaged()
+    if (failed) error stop 1
+contains
+    subroutine check(name, value, reference, limit)
+        character(*), intent(in) :: name
+        real(dp), intent(in) :: value, reference, limit
+        print '(a44, 2es15.7, 2es10.2)', name, value, reference, value - reference, limit
+        failed = failed .or. .not. abs(value - reference) <= limit
+    end subroutine check
+
+    subroutine require(name, condition)
+        character(*), intent(in) :: name
+        logical, intent(in) :: condition
+        if (.not. condition) print '(a)', 'FAILED '//name
+        failed = failed .or. .not. condition
+    end subroutine require
+
+    real(dp) function current_exact() result(total)
+        !! Integral of Delta* psi/(mu0 R) over the cross section, whose area element is
+        !! s/(shape R^2) ds dtheta with R^2 = R0^2 + 2 s cos(theta). Gauss in s, equal steps in theta
+        real(dp), parameter :: node(3) = [-sqrt(0.6_dp), 0.0_dp, sqrt(0.6_dp)], &
+            weight(3) = [5, 8, 5]/18.0_dp
+        integer, parameter :: m = 40, n = 128
+        real(dp) :: s
+        integer :: i, j, k
+        total = 0
+        do i = 1, m
+            do k = 1, 3
+                s = width*(i - 0.5_dp + node(k)/2)/m
+                do j = 1, n
+                    total = total + weight(k)*s/sqrt(r0**2 + 2*s*cos(2*pi*j/n))*width/m*2*pi/n
+                end do
+            end do
+        end do
+        total = total*2*slope*(1 + shape2)/(sqrt(shape2)*mu0)
+    end function current_exact
+
+    real(dp) function q_exact(s) result(q)
+        real(dp), intent(in) :: s
+        integer :: j
+        q = 0
+        do j = 1, 128
+            q = q + (r0**2 + 2*s*cos(2*pi*j/128))**(-1.5_dp)/128
+        end do
+        q = q*b0*r0/(2*slope*sqrt(shape2))
+    end function q_exact
+
+    function plasma(cocos, current, field, n) result(g)
+        !! The exact solution with the signs of current and field seen from above (+1
+        !! counter-clockwise) in the convention cocos by Eqs. (14), (16), (20), (22), (23) of the paper
+        integer, intent(in) :: cocos, current, field, n
+        type(gfile_t) :: g
+        integer :: signs(3), ip, bt, i, j
+        real(dp) :: r, z, unit, s
+        signs = table(:, mod(cocos, 10))
+        ip = signs(2)*current; bt = signs(2)*field
+        unit = ip*signs(1)*merge(2*pi, 1.0_dp, cocos > 10)
+        g%header = 'exact'; g%cocos = cocos
+        g%r_min = 3.6_dp; g%r_max = 8.2_dp; g%z_min = -3.8_dp; g%z_max = 3.8_dp
+        g%r_centre = r0; g%axis = [r0, 0.0_dp]; g%b_centre = bt*b0; g%current = ip*current_exact()
+        g%psi_axis = 0; g%psi_edge = unit*slope*width**2
+        allocate (g%f(n), g%p(n), g%ff(n), g%pp(n), g%q(n), g%psi(n, n), g%boundary(2, 3*n), &
+            g%limiter(2, 0))
+        g%f = bt*b0*r0; g%ff = 0
+        g%pp = -2*slope*(1 + shape2)/mu0/unit
+        do i = 1, n
+            s = width*sqrt((i - 1.0_dp)/(n - 1))
+            g%q(i) = signs(3)*ip*bt*q_exact(s)
+            g%p(i) = p_edge + 2*slope*(1 + shape2)/mu0*slope*(width**2 - s**2)
+            r = g%r_min + (g%r_max - g%r_min)*(i - 1)/(n - 1)
+            do j = 1, n
+                z = g%z_min + (g%z_max - g%z_min)*(j - 1)/(n - 1)
+                g%psi(i, j) = unit*slope*((r**2 - r0**2)**2/4 + shape2*r**2*z**2)
+            end do
+        end do
+        do i = 1, 3*n
+            r = sqrt(r0**2 + 2*width*cos(2*pi*i/(3*n)))
+            g%boundary(:, i) = [r, width*sin(2*pi*i/(3*n))/(r*sqrt(shape2))]
+        end do
+    end function plasma
+
+    real(dp) function distance(a, b)
+        !! Largest relative difference of two files
+        type(gfile_t), intent(in) :: a, b
+        distance = max(maxval(abs(a%psi - b%psi))/maxval(abs(b%psi)), maxval(abs(a%f - b%f))/b0/r0, &
+            maxval(abs(a%q - b%q))/maxval(abs(b%q)), maxval(abs(a%pp - b%pp))/maxval(abs(b%pp)), &
+            maxval(abs(a%p - b%p))/maxval(b%p), abs(a%current/b%current - 1), &
+            abs(a%b_centre/b%b_centre - 1), abs(a%psi_edge - b%psi_edge)/abs(b%psi_edge), &
+            maxval(abs(a%boundary - b%boundary)), abs(a%r_centre/b%r_centre - 1), &
+            maxval(abs(a%axis - b%axis))/b%r_centre, maxval(abs([a%r_min - b%r_min, &
+            a%r_max - b%r_max, a%z_min - b%z_min, a%z_max - b%z_max]))/b%r_max)
+    end function distance
+
+    subroutine conventions()
+        !! Every convention with both signs of current and field, converted into every other one
+        type(gfile_t) :: g, h
+        character(:), allocatable :: message, note
+        real(dp) :: ratio
+        integer :: from, to, current, field, cases
+        worst = 0; cases = 0
+        do from = 1, 8
+            call cocos_signs(from, to, current, field, cases)
+            call require('signs of cocos '//integer_text(from), all([to, current, field] == &
+                table(:, from)) .and. cases == 0)
+        end do
+        cases = 0
+        do from = 1, 18
+            if (.not. cocos_known(from)) cycle
+            do current = -1, 1, 2
+                do field = -1, 1, 2
+                    g = plasma(from, current, field, 33)
+                    call gfile_check(g, message, note, ratio)
+                    call require('accept cocos '//integer_text(from)//': '//message//note, &
+                        message == '' .and. note == '')
+                    do to = 1, 18
+                        if (.not. cocos_known(to)) cycle
+                        h = g
+                        call gfile_convert(h, to)
+                        worst = max(worst, distance(h, plasma(to, current, field, 33)))
+                        cases = cases + 1
+                    end do
+                end do
+            end do
+        end do
+        call require('1024 conversions', cases == 1024)
+        ! A few roundings of each number
+        call check('conversion of conventions', worst, 0.0_dp, 20*epsilon(1.0_dp))
+    end subroutine conventions
+
+    subroutine wrong_conventions()
+        !! A stated convention with the other direction of the flux or the other unit is refused.
+        !! A wrong direction of theta only shows in the sign of q and a wrong direction of phi not
+        !! at all, because the file turns with it
+        type(gfile_t) :: g
+        character(:), allocatable :: message, note
+        real(dp) :: ratio
+        integer :: from, stated
+        logical :: flux, turn, theta
+        do from = 1, 18
+            if (.not. cocos_known(from)) cycle
+            g = plasma(from, 1, -1, 33)
+            do stated = 1, 18
+                if (.not. cocos_known(stated)) cycle
+                g%cocos = stated
+                flux = table(1, mod(stated, 10)) /= table(1, mod(from, 10))
+                theta = table(3, mod(stated, 10)) /= table(3, mod(from, 10))
+                turn = (stated > 10) .neqv. (from > 10)
+                call gfile_check(g, message, note, ratio)
+                call require(integer_text(from)//' stated as '//integer_text(stated)//': '//message// &
+                    note, (message /= '') .eqv. (flux .or. turn))
+                if (.not. (flux .or. turn)) call require('theta of '//integer_text(from)// &
+                    ' stated as '//integer_text(stated), (note /= '') .eqv. theta)
+                if (turn .and. .not. flux) call require('advice for '//integer_text(from), &
+                    index(message, 'Use cocos = '//integer_text(stated + merge(-10, 10, stated > 10))) > 0)
+            end do
+        end do
+    end subroutine wrong_conventions
+
+    subroutine ampere()
+        !! The current from the field at the boundary converges with the square of the grid
+        type(gfile_t) :: g
+        character(:), allocatable :: message, note
+        real(dp) :: ratio(3)
+        integer :: k
+        do k = 1, 3
+            g = plasma(17, 1, 1, 2**(k + 5) + 1)
+            call gfile_check(g, message, note, ratio(k))
+        end do
+        print '(a, 3f12.8)', 'current at the boundary over the exact one', ratio
+        ! The difference of the two finer grids is three times the error of the finest one
+        call check('current from the boundary', ratio(3), 1.0_dp, abs(ratio(2) - ratio(3)))
+        call require('second order', abs(ratio(2) - ratio(3)) < 0.4_dp*abs(ratio(1) - ratio(2)))
+        ! A flux that is constant outside of the boundary, as codes with a fixed boundary write it
+        where (abs(g%psi) > abs(g%psi_edge)) g%psi = g%psi_edge
+        call gfile_check(g, message, note, ratio(1))
+        call check('flux constant outside', ratio(1), ratio(3), 1.0e-3_dp)
+    end subroutine ampere
+
+    subroutine radius()
+        !! Toroidal flux: integral of q with respect to the poloidal flux
+        type(gfile_t) :: g
+        real(dp), allocatable :: rho(:)
+        real(dp) :: flux(2), s, step
+        integer :: i, k
+        g = plasma(5, -1, 1, 65)
+        rho = gfile_radius(g)
+        flux = 0
+        do k = 1, 2
+            step = width/k**0.5_dp/400
+            do i = 1, 400
+                s = (i - 0.5_dp)*step
+                flux(k) = flux(k) + q_exact(s)*2*s*step
+            end do
+        end do
+        ! Midpoint rule with 400 steps
+        call check('toroidal flux at half of the poloidal', rho(33), sqrt(flux(2)/flux(1)), 1.0e-6_dp)
+    end subroutine radius
+
+    subroutine example(b, g)
+        !! A plasma with everything a bundle holds. Its temperature follows from the pressure
+        type(bundle_t), intent(out) :: b
+        type(gfile_t), intent(in) :: g
+        real(dp), parameter :: share(4) = [0.44_dp, 0.44_dp, 0.04_dp, 0.01_dp]
+        real(dp), allocatable :: rho(:), particles(:)
+        integer :: k, j, n
+        n = 21
+        call bundle_start(b)
+        b%device = 'tokamak'; b%title = 'Exact equilibrium with everything a bundle holds, no real machine'
+        b%licence = 'MIT'; b%source = "Solov'ev solution, written by test/test_plasma_bundle.f90"
+        b%time = 1.5_dp
+        b%equilibrium = 'equilibrium.eqdsk'; b%format = 'eqdsk'; b%cocos = g%cocos
+        allocate (b%gfile, source=g)
+        b%rho = [((k - 1.0_dp)/(n - 1), k=1, n)]
+        b%density = 1.0e20_dp*(0.5_dp + 0.6_dp*(1 - b%rho**2))
+        b%density_error = 0.03_dp*b%density
+        b%zeff = 0*b%rho + (share(1) + share(2) + 4*share(3) + 16*share(4))
+        rho = gfile_radius(g)
+        particles = b%density*(1 + sum(share))
+        b%temperature = b%rho
+        do k = 1, n
+            j = min(max(count(rho <= b%rho(k)), 1), size(rho) - 1)
+            b%temperature(k) = (g%p(j) + (b%rho(k) - rho(j))/(rho(j + 1) - rho(j))* &
+                (g%p(j + 1) - g%p(j)))/(particles(k)*charge)
+        end do
+        b%temperature_error = 0.05_dp*b%temperature
+        b%potential = -2.0e4_dp*(1 - b%rho**2)
+        deallocate (b%ions, b%sources, b%beams, b%launchers, b%antennas, b%walls)
+        allocate (b%ions(4), b%sources(1), b%beams(1), b%launchers(1), b%antennas(1), b%walls(1))
+        b%ions%name = [character(16) :: 'D', 'T', 'He', 'Be']
+        b%ions%a = [2.014_dp, 3.016_dp, 4.0026_dp, 9.0122_dp]; b%ions%z = [1, 1, 2, 4]
+        do k = 1, 4
+            b%ions(k)%density = share(k)*b%density; b%ions(k)%temperature = b%temperature
+            b%ions(k)%rotation = 1.0e4_dp*(1 - b%rho**2)
+        end do
+        b%sources(1)%name = 'ohmic'
+        b%sources(1)%electrons = 1.0e3_dp*(1 - b%rho**2)
+        b%beams(1) = beam_t('tangential', a=2.0_dp, energy=5.0e5_dp, power=2.0e7_dp, &
+            position=[9.5_dp, 0.3_dp, 0.2_dp], toroidal_angle=0.55_dp, poloidal_angle=-0.02_dp, &
+            radius=0.2_dp, power_error=0.02_dp)
+        b%launchers(1) = launcher_t('equatorial', 'O', 1.7e11_dp, 1.0e7_dp, [9.2_dp, 0.1_dp, 0.6_dp], &
+            0.35_dp, -0.05_dp, 0.05_dp, 4.0_dp, 0.02_dp, 0.003_dp)
+        b%antennas(1) = antenna_t('port', 5.3e7_dp, 5.0e6_dp, 0.05_dp)
+        b%walls(1)%name = 'first wall'; b%walls(1)%format = 'polygon'
+        ! Ampere's law for 18 coils around the plasma
+        b%coils = 'coils.tokamak'; b%coil_currents = [2*pi*b0*r0/(mu0*18)]
+        b%walls(1)%outline = reshape([3.9_dp, -3.6_dp, 3.9_dp, 3.6_dp, 6.0_dp, 4.2_dp, 8.1_dp, &
+            1.5_dp, 8.1_dp, -1.5_dp, 6.0_dp, -4.2_dp], [2, 6])
+    end subroutine example
+
+    subroutine write_coils(path, size)
+        !! Eighteen rectangles in the format of MAKEGRID, current 1, counter-clockwise field
+        character(*), intent(in) :: path
+        real(dp), intent(in) :: size
+        real(dp), parameter :: r(5) = [2.5_dp, 2.5_dp, 11.0_dp, 11.0_dp, 2.5_dp], &
+            z(5) = [-6.0_dp, 6.0_dp, 6.0_dp, -6.0_dp, -6.0_dp]
+        integer :: io, k, j
+        open (newunit=io, file=path, status='replace', action='write')
+        write (io, '(a)') 'periods 1', 'begin filament', 'mirror NUL'
+        do k = 1, 18
+            do j = 1, 4
+                write (io, '(4es19.10)') size*r(j)*[cos(2*pi*k/18), sin(2*pi*k/18)], size*z(j), 1.0_dp
+            end do
+            write (io, '(4es19.10, a)') size*r(5)*[cos(2*pi*k/18), sin(2*pi*k/18)], size*z(5), 0.0_dp, &
+                ' 1 TF'
+        end do
+        write (io, '(a)') 'end'
+        close (io)
+    end subroutine write_coils
+
+    subroutine write_example(directory)
+        character(*), intent(in) :: directory
+        type(bundle_t) :: b
+        character(:), allocatable :: message
+        call example(b, plasma(1, 1, 1, 65))
+        call write_coils(directory//'/coils.tokamak', 1.0_dp)
+        call gfile_write(directory//'/equilibrium.eqdsk', b%gfile, message)
+        if (message == '') call bundle_write(directory//'/bundle.nml', b, message)
+        if (message /= '') then
+            print '(a)', message
+            error stop 1
+        end if
+    end subroutine write_example
+
+    subroutine compare(name, a, b, limit)
+        !! Every number of two bundles, relative to the largest of its list
+        character(*), intent(in) :: name
+        type(bundle_t), intent(in) :: a, b
+        real(dp), intent(in) :: limit
+        integer :: k
+        worst = 0
+        call require(name//': numbers of parts', size(a%ions) == size(b%ions) .and. size(a%sources) == &
+            size(b%sources) .and. size(a%beams) == size(b%beams) .and. size(a%launchers) == &
+            size(b%launchers) .and. size(a%antennas) == size(b%antennas) .and. size(a%walls) == &
+            size(b%walls))
+        if (failed) return
+        call part('rho', a%rho, b%rho); call part('density', a%density, b%density)
+        call part('temperature', a%temperature, b%temperature)
+        call part('density error', a%density_error, b%density_error)
+        call part('temperature error', a%temperature_error, b%temperature_error)
+        call part('zeff', a%zeff, b%zeff); call part('potential', a%potential, b%potential)
+        call part('time', [a%time], [b%time])
+        do k = 1, size(a%ions)
+            call require(name//': name of ion', a%ions(k)%name == b%ions(k)%name)
+            call part('ion', [a%ions(k)%a, a%ions(k)%z], [b%ions(k)%a, b%ions(k)%z])
+            call part('ion density', a%ions(k)%density, b%ions(k)%density)
+            call part('ion temperature', a%ions(k)%temperature, b%ions(k)%temperature)
+            call part('ion rotation', a%ions(k)%rotation, b%ions(k)%rotation)
+        end do
+        call part('source', a%sources(1)%electrons, b%sources(1)%electrons)
+        associate (u => a%beams(1), v => b%beams(1))
+            call part('beam', [u%a, u%z], [v%a, v%z]); call part('beam energy', [u%energy], [v%energy])
+            call part('beam power', [u%power], [v%power]); call part('shares', u%shares, v%shares)
+            call part('beam position', u%position, v%position)
+            call part('beam angles', [u%toroidal_angle, u%poloidal_angle], &
+                [v%toroidal_angle, v%poloidal_angle])
+            call part('beam size', [u%radius, u%focus], [v%radius, v%focus])
+            call part('beam error', [u%power_error], [v%power_error])
+        end associate
+        associate (u => a%launchers(1), v => b%launchers(1))
+            call require(name//': mode', u%mode == v%mode)
+            call part('launcher', [u%frequency], [v%frequency]); call part('power', [u%power], [v%power])
+            call part('launcher position', u%position, v%position)
+            call part('launcher angles', [u%toroidal_angle, u%poloidal_angle], &
+                [v%toroidal_angle, v%poloidal_angle])
+            call part('launcher size', [u%radius, u%focus], [v%radius, v%focus])
+            call part('launcher errors', [u%power_error, u%angle_error], [v%power_error, v%angle_error])
+        end associate
+        associate (u => a%antennas(1), v => b%antennas(1))
+            call part('antenna', [u%frequency, u%power], [v%frequency, v%power])
+            call part('antenna error', [u%power_error], [v%power_error])
+        end associate
+        call part('wall', reshape(a%walls(1)%outline, [size(a%walls(1)%outline)]), &
+            reshape(b%walls(1)%outline, [size(b%walls(1)%outline)]))
+        call check(name, worst, 0.0_dp, limit)
+    end subroutine compare
+
+    subroutine part(what, x, y)
+        !! An array that is not allocated is not present
+        character(*), intent(in) :: what
+        real(dp), intent(in), optional :: x(:), y(:)
+        real(dp) :: error
+        call require(what//' is there', present(x) .eqv. present(y))
+        if (.not. (present(x) .and. present(y))) return
+        call require('length of '//what, size(x) == size(y))
+        if (size(x) /= size(y)) return
+        error = maxval(abs(x - y))/max(maxval(abs(y)), tiny(1.0_dp))
+        if (error > 1.0e-14_dp) print '(2a, es10.2)', what, ' differs by', error
+        worst = max(worst, error)
+    end subroutine part
+
+    subroutine text_round_trip()
+        !! Seventeen digits keep every bit
+        type(bundle_t) :: a, b
+        character(:), allocatable :: message
+        call write_example('.')
+        call bundle_read('bundle.nml', b, message)
+        call require('read the example: '//message, message == '')
+        call require('no note on the example', size(b%notes) == 0)
+        call example(a, plasma(1, 1, 1, 65))
+        call compare('text', b, a, 0.0_dp)
+        call require('title', b%title == a%title .and. b%source == a%source)
+        ! The ending of a directory
+        call bundle_read('.', b, message)
+        call require('read the directory: '//message, message == '')
+    end subroutine text_round_trip
+
+    subroutine file_round_trip()
+        !! A file holds ten digits, so that each number is right to 5e-10 of itself
+        type(gfile_t) :: a, b
+        character(:), allocatable :: message
+        a = plasma(14, -1, 1, 65)
+        call gfile_write('round.eqdsk', a, message)
+        call gfile_read('round.eqdsk', 14, b, message)
+        call require('read the file: '//message, message == '')
+        call check('G-EQDSK', distance(b, a), 0.0_dp, 5.0e-10_dp*8)
+        call gfile_write('again.eqdsk', b, message)
+        call gfile_read('again.eqdsk', 14, a, message)
+        call check('G-EQDSK once more', distance(b, a), 0.0_dp, 10*epsilon(1.0_dp))
+    end subroutine file_round_trip
+
+    subroutine imas_round_trip()
+        !! The angles pass through sines and their inverse, everything else is copied or multiplied
+        !! by 2 pi
+        type(bundle_t) :: a, b
+        type(gfile_t) :: g
+        character(:), allocatable :: message
+        integer :: current, field
+        do current = -1, 1, 2
+            do field = -1, 1, 2
+                g = plasma(7, current, field, 65)
+                call example(a, g)
+                a%density_error = 0.02_dp*a%density
+                a%ions(1)%fast = 0.02_dp*a%ions(1)%density
+                a%ions(1)%density = 0.98_dp*a%ions(1)%density
+                call bundle_check(a, message)
+                call require('check before the export: '//message, message == '')
+                call imas_write('round.nc', a, message)
+                call require('write IMAS: '//message, message == '')
+                call bundle_start(b)
+                call imas_read('round.nc', time=a%time, given=0, self=b, message=message)
+                call require('read IMAS: '//message, message == '')
+                if (message /= '') return
+                b%device = 'tokamak'
+                call bundle_check(b, message)
+                call require('check IMAS: '//message, message == '')
+                call compare('IMAS', b, a, 1.0e-14_dp)
+                call require('fast ions', maxval(abs(b%ions(1)%fast/a%ions(1)%fast - 1)) < 1.0e-15_dp)
+                call gfile_convert(b%gfile, 7)
+                ! IMAS has no grid of the flux of its own for psi_edge - psi_axis
+                call check('equilibrium of IMAS', distance(b%gfile, g), 0.0_dp, 1.0e-13_dp)
+            end do
+        end do
+    end subroutine imas_round_trip
+
+    subroutine damaged()
+        !! One change each of the good example. The message has to name the place
+        integer :: io, bytes
+        call write_example('.')
+        open (newunit=io, file='bundle.nml', access='stream', form='unformatted', status='old')
+        inquire (unit=io, size=bytes)
+        allocate (character(bytes) :: good)
+        read (io) good
+        close (io)
+        call refuse('version = 1', 'version = 2', 'reads version 1')
+        call refuse('version = 1', '', 'version is missing')
+        call refuse("device = 'tokamak'", "device = 'stellarator'", 'axisymmetric')
+        call refuse("device = 'tokamak'", '', 'device must be')
+        call refuse('&launcher', '&launchers', 'unknown group &launchers')
+        call refuse('&antenna', '&profiles'//new_line('a')//'/'//new_line('a')//'&antenna', &
+            'a second group &profiles')
+        call refuse('cocos = 1', '', 'cocos is missing')
+        call refuse('cocos = 1', 'cocos = 3', 'rises outwards')
+        call refuse('cocos = 1', 'cocos = 11', 'Use cocos = 1')
+        ! The wrong direction of phi, which only the coils show
+        call refuse('cocos = 1', 'cocos = 2', 'Check currents, their signs')
+        call refuse("file = 'equilibrium.eqdsk'", "file = 'absent.eqdsk'", 'cannot open')
+        call refuse("format = 'eqdsk'", "format = 'wout'", 'no NetCDF')
+        call refuse("format = 'eqdsk'", "format = 'chease'", 'known are')
+        call refuse('  density_error =', '  density_eror =', "no variable 'density_eror'")
+        call refuse('  temperature =', '  temperature = 3*1.0, ', 'values, rho has 21')
+        call refuse('  frequency =  1.7', '  frequency =   1.7E-9 !', 'Frequencies are in Hz')
+        call refuse('  energy =  5.0', '  energy =   500.0 !', 'Energies are in eV')
+        call refuse('  power =  2.0', '  power =   20.0 !', 'Powers are in W')
+        call refuse("mode = 'O'", "mode = 'P'", 'mode must be')
+        call refuse("name = 'Be'", "name = 'W'"//new_line('a')//'  charge = 21*80', 'charge')
+        call refuse('  shares =', '  shares = 0.5 0.1 0.1 !', 'must add up to 1')
+        call refuse('  toroidal_angle =  5.5', '  toroidal_angle =  31.5 !', 'in rad')
+        call refuse('  r =', '  r = 4 4 6 7 7 6 !', 'the plasma boundary lies outside')
+        call refuse('  r =', '  r = 4 4 6 !', 'unlike numbers')
+        call refuse('  a =  4.0026', '  a = 1 !', 'Are they exchanged')
+        call refuse('  rotation =', '  rotation = 21*nan !', 'not finite')
+        call refuse('  energy =  5.0', '  energy = nan !', '&beam 1: a value is not finite')
+        call refuse('  frequency =  1.7', '  frequency = nan !', '&launcher 1: a value is not finite')
+        call refuse('  frequency =  5.3', '  frequency = nan !', '&antenna 1: a value is not finite')
+        call refuse('  power_error =', '  power_error = -0.02 !', 'must not be negative')
+        call refuse('  z =', '  z = -4 4 5 , , -5 -4 !', 'r or z has a gap')
+        call refuse("name = 'Be'", "nme = 'Be'", "no variable 'nme'")
+        call refuse("&ion"//new_line('a')//"  name = 'Be'", "&ion nme = 'Be'", "no variable 'nme'")
+        call refuse('  currents =', '  currents = -8.9e6 !', 'Check currents, their signs')
+        call refuse('  currents =', '  currents = 1.0 1.0 !', '2 currents for 1 groups')
+        call refuse("'coils.tokamak'", "'equilibrium.eqdsk'", 'has no coil')
+        call write_coils('coils.tokamak', 1000.0_dp)
+        call refuse('version = 1', 'version = 1', 'Lengths are in m')
+        call write_coils('coils.tokamak', 1.0_dp)
+        call cut_ion()
+        call broken_file()
+    end subroutine damaged
+
+    subroutine refuse(from, to, expected)
+        character(*), intent(in) :: from, to, expected
+        integer :: at, line
+        at = index(good, from)
+        call require('text to change: '//from, at > 0)
+        if (at == 0) return
+        ! An exclamation mark drops the rest of the line, and of a list the lines below it
+        file = good(:at - 1)//to
+        line = at + len(from)
+        if (index(to, '!') > 0 .and. good(line:line) == new_line('a')) then
+            do
+                line = line + index(good(line:), new_line('a'))
+                if (good(line:line + 3) /= '    ') exit
+            end do
+            line = line - 1
+        end if
+        file = file//good(line:)
+        call expect(from//' -> '//to, expected)
+    end subroutine refuse
+
+    subroutine expect(what, expected)
+        character(*), intent(in) :: what, expected
+        type(bundle_t) :: b
+        character(:), allocatable :: message
+        integer :: io
+        open (newunit=io, file='damaged.nml', access='stream', form='unformatted', &
+            status='replace')
+        write (io) file
+        close (io)
+        call bundle_read('damaged.nml', b, message)
+        print '(a)', message
+        call require('refuse '//what//', got: '//message, index(message, expected) > 0)
+    end subroutine expect
+
+    subroutine cut_ion()
+        !! Without helium the charges do not add up
+        integer :: from, to
+        from = index(good, "&ion"//new_line('a')//"  name = 'He'")
+        to = from + index(good(from:), new_line('a')//'/')
+        file = good(:from - 1)//good(to + 1:)
+        call expect('a missing species', 'A species is missing')
+    end subroutine cut_ion
+
+    subroutine broken_file()
+        !! Every cut of the equilibrium is found
+        character(:), allocatable :: whole, message
+        type(bundle_t) :: b
+        integer :: io, bytes, k
+        open (newunit=io, file='equilibrium.eqdsk', access='stream', form='unformatted', &
+            status='old')
+        inquire (unit=io, size=bytes)
+        allocate (character(bytes) :: whole)
+        read (io) whole
+        close (io)
+        do k = 0, 19
+            open (newunit=io, file='equilibrium.eqdsk', access='stream', form='unformatted', &
+                status='replace')
+            write (io) whole(:bytes*k/20)
+            close (io)
+            call bundle_read('bundle.nml', b, message)
+            call require('cut file '//integer_text(k), message /= '')
+        end do
+        open (newunit=io, file='equilibrium.eqdsk', access='stream', form='unformatted', &
+            status='replace')
+        k = index(whole, '5.300000000E+00')
+        write (io) whole(:k - 1)//'*'//whole(k + 1:)
+        close (io)
+        call bundle_read('bundle.nml', b, message)
+        call require('damaged number: '//message, index(message, 'lines 2 to 5') > 0)
+    end subroutine broken_file
+end program test_plasma_bundle
