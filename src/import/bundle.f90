@@ -75,6 +75,7 @@ module milca_bundle
         character(1024) :: equilibrium = '', coils = ''
         character(16) :: format = '' !! of the equilibrium: wout or eqdsk
         integer :: cocos = 0
+        real(dp) :: rho_boundary = 1 !! radius of the profiles at the boundary of a wout file
         type(gfile_t), allocatable :: gfile
         type(vmec_state_t), allocatable :: wout
         real(dp) :: wout_f = 0 !! R B_phi at the boundary [T m]
@@ -152,7 +153,7 @@ contains
         logical, parameter :: single(10) = [.true., .true., .true., .false., .true., .false., &
             .false., .false., .false., .false.]
         character(160), parameter :: variables(10) = [character(160) :: &
-            'version title source licence device time', 'file format cocos', 'file currents', &
+            'version title source licence device time', 'file format cocos rho_boundary', 'file currents', &
             'name file format r z', &
             'rho density temperature density_error temperature_error zeff potential', &
             'name a z charge density fast_density temperature rotation density_error '// &
@@ -231,9 +232,9 @@ contains
         character(256) :: title, source, licence
         character(1024) :: file, reason
         character(16) :: device, format
-        real(dp) :: time, currents(most)
+        real(dp) :: time, rho_boundary, currents(most)
         namelist /bundle/ version, title, source, licence, device, time
-        namelist /equilibrium/ file, format, cocos
+        namelist /equilibrium/ file, format, cocos, rho_boundary
         namelist /coils/ file, currents
         message = ''
         version = 0; title = ''; source = ''; licence = ''; device = ''; time = 0
@@ -249,7 +250,7 @@ contains
         end if
         self%title = title; self%source = source; self%licence = licence
         self%device = lower(trim(device)); self%time = time
-        file = ''; format = ''; cocos = 0
+        file = ''; format = ''; cocos = 0; rho_boundary = 1
         rewind (io)
         read (io, nml=equilibrium, iostat=status, iomsg=reason)
         if (failed('equilibrium')) return
@@ -258,6 +259,7 @@ contains
             return
         end if
         self%equilibrium = file; self%format = lower(trim(format)); self%cocos = cocos
+        self%rho_boundary = rho_boundary
         file = ''; currents = unset
         rewind (io)
         read (io, nml=coils, iostat=status, iomsg=reason)
@@ -717,6 +719,15 @@ contains
             if (abs(ratio - 1) > 0.02_dp) call bundle_note(self, '&equilibrium: the field at the '// &
                 'boundary gives '//real_text(100*ratio)//' % of the stated plasma current')
         end if
+        if (.not. (self%rho_boundary > 0.5_dp .and. self%rho_boundary <= 1)) then
+            message = '&equilibrium: rho_boundary is the square root of the part of the toroidal '// &
+                'flux inside of the boundary of the wout file, between 0.5 and 1'
+            return
+        else if (self%rho_boundary < 1 .and. .not. allocated(self%wout)) then
+            message = '&equilibrium: rho_boundary belongs to a wout file, a G-EQDSK file has the '// &
+                'whole plasma'
+            return
+        end if
         if (allocated(self%wout)) then
             if (self%device == 'tokamak' .and. any(abs(self%wout%xn) > 0.5_dp .and. &
                 maxval(abs(self%wout%gr), 2) > 0)) then
@@ -935,20 +946,26 @@ contains
         !! pressure of the equilibrium alone, so that a difference is a note
         type(bundle_t), intent(inout) :: self
         real(dp), parameter :: charge = 1.602176634e-19_dp
-        real(dp), allocatable :: thermal(:), radius(:)
+        real(dp), allocatable :: thermal(:), radius(:), pressure(:)
         real(dp) :: ratio, at
         integer :: k, n
-        if (.not. allocated(self%gfile) .or. .not. allocated(self%rho) .or. size(self%ions) == 0) return
-        if (any(self%gfile%q*self%gfile%q(1) <= 0)) return
+        if (.not. allocated(self%rho) .or. size(self%ions) == 0) return
+        if (allocated(self%gfile)) then
+            if (any(self%gfile%q*self%gfile%q(1) <= 0)) return
+            radius = gfile_radius(self%gfile); pressure = self%gfile%p
+        else if (allocated(self%wout)) then
+            radius = self%rho_boundary*sqrt(self%wout%sf); pressure = self%wout%presf
+        else
+            return
+        end if
         thermal = charge*self%density*self%temperature
         do k = 1, size(self%ions)
             thermal = thermal + charge*self%ions(k)%density*self%ions(k)%temperature
         end do
-        radius = gfile_radius(self%gfile)
         n = minloc(abs(self%rho - 0.5_dp), 1)
         k = min(max(count(radius <= self%rho(n)), 1), size(radius) - 1)
         at = (self%rho(n) - radius(k))/(radius(k + 1) - radius(k))
-        ratio = thermal(n)/max((1 - at)*self%gfile%p(k) + at*self%gfile%p(k + 1), tiny(1.0_dp))
+        ratio = thermal(n)/max((1 - at)*pressure(k) + at*pressure(k + 1), tiny(1.0_dp))
         if (abs(ratio - 1) > 0.1_dp) call bundle_note(self, 'the profiles have '// &
             real_text(ratio)//' times the pressure of the equilibrium at rho = '// &
             real_text(self%rho(n)))
@@ -1121,6 +1138,7 @@ contains
             write (io, '(a)') '&equilibrium'
             call text('file', self%equilibrium); call text('format', self%format)
             if (self%cocos /= 0) write (io, '(a)') '  cocos = '//integer_text(self%cocos)
+            if (self%rho_boundary < 1) write (io, '(a, es23.16e3)') '  rho_boundary = ', self%rho_boundary
             write (io, '(a)') '/'
         end if
         if (self%coils /= '') then

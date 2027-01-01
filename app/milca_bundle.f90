@@ -1,12 +1,18 @@
-!> Plasma bundles: check, import from and export to IMAS (docs/plasma-bundle.md).
+!> Plasma bundles: check, import from and export to IMAS, run all models, compare two runs (docs/plasma-bundle.md).
 !!
 !! Usage: milca_bundle check BUNDLE
 !!        milca_bundle import FILE... DIRECTORY [--time S] [--cocos N]
 !!        milca_bundle export BUNDLE FILE.nc
+!!        milca_bundle run BUNDLE DIRECTORY
+!!        milca_bundle compare DIRECTORY DIRECTORY
 !! BUNDLE is a directory with bundle.nml, such a file, or an IMAS file.
 program milca_bundle_program
-    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_bundle
+    use milca_bundle_difference, only: bundle_difference
+    use milca_bundle_results, only: results_t, results_write, results_read, results_report, &
+        results_compare
+    use milca_bundle_run, only: bundle_run_all
     use milca_bundle_imas, only: imas_read, imas_write
     use milca_gfile, only: gfile_read, gfile_write, cocos_known
     use milca_vmec_state, only: vmec_state_t, vmec_state_read
@@ -34,10 +40,101 @@ program milca_bundle_program
         call imas_write(trim(words(3)), bundle, message)
         call stop_on(message)
         call print_notes()
+    case ('run')
+        if (size(words) /= 3) call usage()
+        call load(trim(words(2)))
+        call run(trim(words(3)))
+    case ('compare')
+        if (size(words) /= 3) call usage()
+        call compare(trim(words(2)), trim(words(3)))
     case default
         call usage()
     end select
 contains
+    subroutine run(directory)
+        !! The bundle is copied first, so that the results stay with their input
+        character(*), intent(in) :: directory
+        type(results_t) :: results
+        character(:), allocatable :: programs
+        integer :: io
+        call freeze_input(directory//'/input')
+        programs = own_directory(directory)
+        call bundle_run_all(bundle, directory, programs, results, message)
+        call stop_on(message)
+        results%code = 'MILCA'
+        call results_write(directory, results, message)
+        call stop_on(message)
+        open (newunit=io, file=directory//'/report.md', status='replace', action='write')
+        call results_report(io, results, bundle%notes)
+        close (io)
+        call results_report(output_unit, results, bundle%notes)
+        if (any(results%models%state == 'failed')) call fail('a model failed, see the table of models')
+    end subroutine run
+
+    subroutine compare(first, second)
+        character(*), intent(in) :: first, second
+        type(results_t) :: a, b
+        type(bundle_t) :: other
+        logical :: same
+        call results_read(first, a, message)
+        call stop_on(message)
+        call results_read(second, b, message)
+        call stop_on(message)
+        call bundle_read(first//'/input', bundle, message)
+        call stop_on(message)
+        call bundle_read(second//'/input', other, message)
+        call stop_on(message)
+        print '(a)', '# '//first//' ('//trim(a%code)//') and '//second//' ('//trim(b%code)//')', ''
+        call bundle_difference(output_unit, bundle, other, same)
+        call results_compare(output_unit, a, b, same)
+    end subroutine compare
+
+    subroutine freeze_input(directory)
+        character(*), intent(in) :: directory
+        integer :: k
+        call make_directory(directory)
+        if (bundle%equilibrium == '' .and. allocated(bundle%gfile)) then
+            bundle%equilibrium = 'equilibrium.eqdsk'
+            call gfile_write(directory//'/equilibrium.eqdsk', bundle%gfile, message)
+            call stop_on(message)
+        else if (bundle%equilibrium /= '') then
+            call keep(bundle%equilibrium, directory)
+        end if
+        if (bundle%coils /= '') call keep(bundle%coils, directory)
+        do k = 1, size(bundle%walls)
+            if (bundle%walls(k)%file /= '') call keep(bundle%walls(k)%file, directory)
+        end do
+        call bundle_write(directory//'/bundle.nml', bundle, message)
+        call stop_on(message)
+    end subroutine freeze_input
+
+    subroutine keep(file, directory)
+        !! Copies and leaves the name without its path
+        character(*), intent(inout) :: file
+        character(*), intent(in) :: directory
+        character(:), allocatable :: path
+        path = trim(file)
+        if (path(1:1) /= '/') path = trim(bundle%path)//path
+        call copy(path, directory)
+        file = base_name(path)
+    end subroutine keep
+
+    function own_directory(scratch) result(path)
+        !! The other programs of MILCA stand next to this one
+        character(*), intent(in) :: scratch
+        character(:), allocatable :: path
+        character(1024) :: line
+        integer :: io, status
+        call get_command_argument(0, line)
+        call execute_command_line('(cd "$(dirname "$(command -v '//quoted(trim(line))// &
+            ')")" && pwd) > '//quoted(scratch//'/programs.txt'), exitstat=status)
+        open (newunit=io, file=scratch//'/programs.txt', status='old', action='read')
+        read (io, '(a)', iostat=status) line
+        close (io, status='delete')
+        if (status /= 0) call fail('cannot find the directory of the programs')
+        path = trim(line)
+    end function own_directory
+
     subroutine arguments()
         character(1024) :: word, value
         integer :: k, status
@@ -67,7 +164,9 @@ contains
     subroutine usage()
         write (error_unit, '(a)') 'usage: milca_bundle check BUNDLE', &
             '       milca_bundle import FILE... DIRECTORY [--time S] [--cocos N]', &
-            '       milca_bundle export BUNDLE FILE.nc'
+            '       milca_bundle export BUNDLE FILE.nc', &
+            '       milca_bundle run BUNDLE DIRECTORY', &
+            '       milca_bundle compare DIRECTORY DIRECTORY'
         stop 2, quiet=.true.
     end subroutine usage
 

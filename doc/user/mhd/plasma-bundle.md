@@ -10,7 +10,19 @@ and exchanges it with IMAS.
 milca_bundle check examples/bundle/tokamak
 milca_bundle import g123456.01000 mine --cocos 1
 milca_bundle export mine mine.nc
+milca_bundle run mine results
+milca_bundle compare results other-results
 ```
+
+## All models on one plasma
+
+`milca_bundle run mine results` runs every model that the bundle has the input for and writes `results/report.md`: volume, energy, fusion power, heating and current of beams
+and waves, ballooning stability, bootstrap current and neutron load, each with its errors. Models that do not apply are listed with what is missing.
+The example takes less than a minute on 16 cores.
+
+`milca_bundle compare results other-results` sets two such runs side by side, or a run and the results of
+[another code](https://github.com/itpplasma/milca/blob/main/docs/plasma-bundle.md#results). `agree` needs a difference within the errors and errors of at most 1 %. A question mark is an error that nobody
+has estimated, not zero.
 
 ## From a G-EQDSK file to a bundle
 
