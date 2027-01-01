@@ -339,7 +339,12 @@ result.
 
 ## Compiler portability
 
-Supported production compilers are GNU gfortran, Intel LLVM ifx, NVIDIA
+[ffc](https://github.com/lazy-fortran/ffc) is the default for development. Results and tests are checked
+with gfortran as the independent compiler. Production runs take the faster of the two for the program in
+question. A wrong result or a slow loop of ffc is reported and repaired in ffc, fortback, fortfront or
+fortrt, not worked around here.
+
+Supported production compilers are ffc, GNU gfortran, Intel LLVM ifx, NVIDIA
 nvfortran and LLVM Flang. CMake selects or probes family-specific
 warning/optimization/strict-FP flags. GNU-only flags are never global project
 policy. Fast candidate and strict/reference/certifier targets may use

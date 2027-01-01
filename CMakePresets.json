@@ -12,6 +12,7 @@
      "cacheVariables":{"MILCA_CHECK_LEAN":"ON"}},
     {"name":"dev-fast","inherits":"cpu","binaryDir":"${sourceDir}/build-dev-fast",
      "cacheVariables":{"MILCA_BUILD_EXTRAS":"OFF",
+      "CMAKE_Fortran_COMPILER":"$env{HOME}/.local/lib/ffc/gfortran",
       "CMAKE_PROJECT_TOP_LEVEL_INCLUDES":"${sourceDir}/cmake/milca_shared_deps.cmake"}}
   ],
   "buildPresets": [{"name":"cpu","configurePreset":"cpu"},
