@@ -54,7 +54,7 @@ probability that every limit holds.
 
 | | Work | Reason | Done when |
 |---|---|---|---|
-| A1 | bremsstrahlung and heat of the ions from alpha particles (X7) | enters every \(Q\) | done: within 0.2 % and 2 % of integrals over cross sections and friction |
+| A1 | bremsstrahlung and heat of the ions from alpha particles | enters every \(Q\) | done: within 0.2 % and 2 % of integrals over cross sections and friction |
 | A2 | heat flux of the nonlinear Cyclone case on the CPU | basis of every nonlinear run | done: \(7.6\pm0.2\) against \(7.2\pm0.8\) of GX |
 | A3 | fit of the edge coefficients to TCV-X21 in one field direction | separates coefficients from missing processes | done: the other direction is predicted to 1.9 measurement errors, next are the potential and \(T_e\) at the plates ([plasma-edge](https://github.com/itpplasma/plasma-edge/blob/main/PLAN.md)) |
 | A4 | derivatives of growth rates and quasilinear fluxes, equation (2) | turbulence enters the objective | done: differences within 2e-6, at half the cost of a mode. Open: turning points between grid points |
@@ -105,11 +105,13 @@ From launched power and fuel to fusion power, losses and loads, for thin startup
 | D8 | pressure of fast ions, \(p_\parallel\ne p_\perp\), in the equilibrium of the transport, then ideal, resistive and wall modes and islands at its rational surfaces | isotropic thermal pressure, stability run by hand | growth rates with derivatives follow from every state of B1 |
 | D9 | profiles of each species, current and equilibrium in time from startup to flattop | steady state with one ion density | order in time and space measured, each species conserved, published ramp-up and current relaxation |
 | D10 | density limits from the evolving profiles with radiation of edge and impurities | algebraic bounds in the operating map | radiative collapse appears as loss of the steady state, compared with measured limits of tokamaks and stellarators |
-| D11 ([EP11 to EP14](prediction-roadmap.md#steps)) | scaling laws and typical ranges below \(10^{19}\) m\(^{-3}\) and 0.5 MW and for larger stellarators, configuration factor only from measures whose trend inside the devices agrees with that [between them](scaling-laws.md#trends-inside-and-between-devices), which the effective ripple fails | no data there, factor unknown for devices not built | the interval for a new device holds the scatter between and inside devices and covers devices left out as often as it states, every use outside of the data warns and widens its error |
+| D11 ([EP11 to EP14](prediction-roadmap.md#steps)) | scaling laws and typical ranges below \(10^{19}\) m\(^{-3}\) and 0.5 MW and for larger stellarators, configuration factor only from measures whose trend inside the devices agrees with that [between them](scaling-laws.md#trends-inside-and-between-devices), which the effective ripple fails | laws without data there, factor unknown for devices not built. [Typical ranges](../doc/user/quantities/plasmas.md) done | the interval for a new device holds the scatter between and inside devices and covers devices left out as often as it states, every use outside of the data warns and widens its error |
 | D12 | one documented bundle of equilibrium, coils, wall, profiles, launchers and beams for import and export | separate readers | a bundle written by others runs without code, and its round trip changes nothing |
 | D13 | complete discharges without a fitted coefficient | components validated one by one | beam-heated tokamak, D-T discharge, W7-X with waves and with beams, startup of a stellarator, ITER and a stellarator reactor, each with its error budget |
 
 D1 comes first. D2, D3, D5 to D8 and D11 run side by side. D4 follows D3, D9 follows D2 and D8, D10 follows D9, D12 follows D1, D13 is last.
+
+The state of each model of a discharge at these rungs is on [one page](../doc/user/quantities/confidence.md), gaps first.
 
 An item is done when it passes all four rungs. An undecided comparison is no agreement, and a rung that cannot be climbed is named with its reason.
 
@@ -134,7 +136,7 @@ A student, or anyone else, designs a tokamak or stellarator from a few numbers a
 | E6 | difference between models as an error of its own, with its cause (EP7, EP12) | ITER has 511 MW by the confinement law and 279 MW by calculated profiles, Stellaris 6880 MW and no burn | every such pair is explained by a named input or process, or called unknown. Calculated profiles narrow the band of a law only where their own error, turbulence included, is smaller on devices left out |
 | E7 | course: rebuild ITER and W7-X, change one number, design a device, each step with a calculation by hand. One lesson on Simpson's paradox: the confinement time rises with power over all tokamaks and falls inside each, a fit in ripple over six stellarators gives W7-X 1.5 to 2.7 times its confinement, hence the wide band of a law for a new device | one [teaching discharge](tokamak-limits-course.md) | a student without our help finishes each step with the documentation alone |
 | E8 | operation and diagnosis: a virtual discharge with actuators, limits and synthetic measurements, which [TIAGO](https://github.com/itpplasma/tiago) reconstructs with its error | equilibrium reconstruction only | the plasma of the virtual discharge lies in the band of the reconstruction, then the same for an open discharge |
-| E9 | documentation in one path from question to answer: one entry per question, each topic in one place, superseded pages deleted | 175 specifications beside the user guide | every page is reached from a question, every example of the guide runs in a test |
+| E9 | documentation in one path from question to answer: one entry per question, each topic in one place, superseded pages deleted | specifications of single models beside the user guide, without a path through them | every page is reached from a question, every example of the guide runs in a test |
 | E10 | one command and browser apps of the fast models, same Fortran source as the programs, no installation. One shows the fit over all devices, inside each and the interval for a device left out (EP14), with the distance of an own design from the data | one WebAssembly model, not published | apps on the documentation site give the native numbers in a test on every change |
 | E11 | WebAssembly from [ffc](https://github.com/lazy-fortran/ffc) through [fortback](https://github.com/lazy-fortran/fortback), until then LFortran with emscripten | no such back end | the apps of E10 built by ffc give the same numbers |
 
