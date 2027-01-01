@@ -7,6 +7,7 @@ program alpha_orbits
         boozer_mc_control_t, boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, BOOZER_MC_OK, &
         END_THERMAL, END_LOST
     use milca_booz_xform_file, only: booz_xform_strength
+    use milca_flux_chart, only: flux_point_t
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t
@@ -39,6 +40,7 @@ program alpha_orbits
         births_file, mass, strength_file, own_lambda, radial, most_deviation
     type(vmec_flux_t) :: source
     type(sfl_flux_t) :: chart
+    type(flux_point_t) :: place
     type(boozer_mc_field_t) :: f
     type(mc_plasma_t) :: ions
     type(mc_particle_t) :: particle
@@ -116,10 +118,11 @@ program alpha_orbits
         real(clock(2) - clock(1), dp)/rate, ' s, orbits ', real(clock(3) - clock(2), dp)/rate, ' s'
     if (markers_file /= '') then
         open (newunit=io, file=trim(markers_file), status='replace')
-        write (io, '(a)') 'kind,time_s,energy_J,s,pitch,field_T,theta,zeta,s_end'
+        write (io, '(a)') 'kind,time_s,energy_J,s,pitch,field_T,theta,zeta,s_end,x_m,y_m,z_m'
         do k = 1, size(ends)
-            write (io, '(i0,8(",",es15.7))') ends(k)%kind, ends(k)%t, ends(k)%energy, ends(k)%s, &
-                ends(k)%pitch, ends(k)%b, ends(k)%theta, ends(k)%zeta, ends(k)%s_end
+            call chart%evaluate(sqrt(ends(k)%s_end), ends(k)%theta, ends(k)%zeta, place)
+            write (io, '(i0,11(",",es15.7))') ends(k)%kind, ends(k)%t, ends(k)%energy, ends(k)%s, &
+                ends(k)%pitch, ends(k)%b, ends(k)%theta, ends(k)%zeta, ends(k)%s_end, place%x
         end do
         close (io)
     end if
