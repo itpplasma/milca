@@ -162,7 +162,7 @@ contains
             'poloidal_angle radius focus power_error angle_error', 'name frequency power power_error']
         character(4096) :: line
         character(:), allocatable :: name
-        integer :: status, k, number, seen(10), group
+        integer :: status, number, seen(10), group, start
         message = ''; number = 0; seen = 0; group = 0
         rewind (io)
         do
@@ -170,29 +170,28 @@ contains
             if (status /= 0) exit
             number = number + 1
             line = adjustl(line)
-            if (line(1:1) /= '&') then
-                if (group > 0) name = unknown(line, variables(group))
-                if (group > 0) then
-                    if (name /= '') then
-                        message = 'line '//integer_text(number)//': &'//trim(known(group))// &
-                            " has no variable '"//name//"'. Known are "//trim(variables(group))
-                        return
-                    end if
+            start = 1
+            if (line(1:1) == '&') then
+                start = scan(line(2:), ' /'//achar(9)//'!') + 1
+                name = lower(line(2:start - 1))
+                group = findloc(known == name, .true., 1)
+                if (group == 0) then
+                    message = 'line '//integer_text(number)//': unknown group &'//name// &
+                        '. Known are &bundle, &equilibrium, &coils, &wall, &profiles, &ion, &source, '// &
+                        '&beam, &launcher and &antenna'
+                    return
                 end if
-                cycle
+                seen(group) = seen(group) + 1
+                if (single(group) .and. seen(group) > 1) then
+                    message = 'line '//integer_text(number)//': a second group &'//name
+                    return
+                end if
             end if
-            k = scan(line(2:), ' /'//achar(9)//'!')
-            name = lower(line(2:k))
-            k = findloc(known == name, .true., 1)
-            if (k == 0) then
-                message = 'line '//integer_text(number)//': unknown group &'//name// &
-                    '. Known are &bundle, &equilibrium, &coils, &wall, &profiles, &ion, &source, '// &
-                    '&beam, &launcher and &antenna'
-                return
-            end if
-            seen(k) = seen(k) + 1; group = k
-            if (single(k) .and. seen(k) > 1) then
-                message = 'line '//integer_text(number)//': a second group &'//name
+            if (group == 0) cycle
+            name = unknown(line(start:), variables(group))
+            if (name /= '') then
+                message = 'line '//integer_text(number)//': &'//trim(known(group))// &
+                    " has no variable '"//name//"'. Known are "//trim(variables(group))
                 return
             end if
         end do
@@ -599,6 +598,10 @@ contains
                 integer_text(groups)//' groups of coils'
             return
         end if
+        if (any(self%coil_currents <= unset) .or. .not. all(ieee_is_finite(self%coil_currents))) then
+            message = '&coils: currents have a gap or a value that is not finite'
+            return
+        end if
         do k = 1, size(circuit)
             if (circuit(k) > 0) self%ampere_turns(k) = self%ampere_turns(k)*self%coil_currents(circuit(k))
         end do
@@ -737,6 +740,9 @@ contains
         end do
         do k = 1, size(self%antennas)
             associate (o => self%antennas(k))
+                call check_finite('&antenna '//integer_text(k), [o%frequency, o%power], &
+                    [o%power_error], message)
+                if (message /= '') return
                 call check_power('&antenna '//integer_text(k), o%power, message)
                 if (o%frequency < 1.0e6_dp .or. o%frequency > 1.0e9_dp) message = '&antenna '// &
                     integer_text(k)//': frequency in Hz, between 1e6 and 1e9'
@@ -948,6 +954,18 @@ contains
             real_text(self%rho(n)))
     end subroutine compare_pressure
 
+    subroutine check_finite(name, values, positive, message)
+        !! Comparisons with a value that is not a number are false, so the other tests miss it
+        character(*), intent(in) :: name
+        real(dp), intent(in) :: values(:), positive(:)
+        character(:), allocatable, intent(inout) :: message
+        if (.not. (all(ieee_is_finite(values)) .and. all(ieee_is_finite(positive)))) then
+            message = name//': a value is not finite'
+        else if (any(positive < 0)) then
+            message = name//': radius and errors must not be negative'
+        end if
+    end subroutine check_finite
+
     subroutine check_power(name, power, message)
         character(*), intent(in) :: name
         real(dp), intent(in) :: power
@@ -983,6 +1001,10 @@ contains
         message = ''
         name = '&beam '//integer_text(k)
         associate (o => self%beams(k))
+            call check_finite(name, [o%a, o%z, o%energy, o%power, o%shares, o%position, &
+                o%toroidal_angle, o%poloidal_angle, o%focus], [o%radius, o%energy_error, &
+                o%power_error], message)
+            if (message /= '') return
             call check_power(name, o%power, message)
             if (o%energy < 1000) then
                 message = name//': energy = '//real_text(o%energy)//' eV. Energies are in eV, not in keV'
@@ -1005,6 +1027,9 @@ contains
         message = ''
         name = '&launcher '//integer_text(k)
         associate (o => self%launchers(k))
+            call check_finite(name, [o%frequency, o%power, o%position, o%toroidal_angle, &
+                o%poloidal_angle, o%focus], [o%radius, o%power_error, o%angle_error], message)
+            if (message /= '') return
             call check_power(name, o%power, message)
             if (o%frequency < 1.0e9_dp .or. o%frequency > 1.0e12_dp) then
                 message = name//': frequency = '//real_text(o%frequency)//' Hz. Frequencies are in Hz'
@@ -1028,8 +1053,10 @@ contains
                         message = name//': a polygon has at least three corners'
                     else if (.not. all(ieee_is_finite(w%outline)) .or. any(w%outline(1, :) <= 0)) then
                         message = name//': R must be finite and positive'
-                    else if (maxval(w%outline) > 100) then
-                        message = name//' reaches '//real_text(maxval(w%outline))// &
+                    else if (any(w%outline <= unset)) then
+                        message = name//': r or z has a gap'
+                    else if (maxval(abs(w%outline)) > 100) then
+                        message = name//' reaches '//real_text(maxval(abs(w%outline)))// &
                             ' m. Lengths are in m, not in mm or cm'
                     else if (allocated(self%gfile)) then
                         do j = 1, size(self%gfile%boundary, 2)

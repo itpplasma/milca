@@ -743,9 +743,10 @@ contains
     subroutine scales(out, name, dims)
         type(output_t), intent(inout) :: out
         character(*), intent(in) :: name, dims(:)
-        type(string_t) :: list(size(dims))
+        type(string_t), allocatable :: list(:)
         integer :: k
         if (size(dims) == 0) return
+        allocate (list(size(dims)))
         do k = 1, size(dims)
             list(k) = string(out%group//trim(dims(k)))
         end do
@@ -784,11 +785,8 @@ contains
                 if (.not. there(k)) filled((k - 1)*n + 1:k*n) = fill
             end do
         end if
-        if (size(dims) == 0) then
-            call out%file%write(out%group//name, filled, out%status, dims=[integer(int64) ::])
-        else
-            call out%file%write(out%group//name, filled, out%status, dims=shape_of(size(values)))
-        end if
+        ! gfortran 12 takes the constant [integer(int64) ::] of a scalar for an absent argument
+        call out%file%write(out%group//name, filled, out%status, dims=shape_of(size(values)))
         call out%file%attribute(out%group//name, '_FillValue', [fill], out%status)
         if (unit /= '') call out%file%attribute(out%group//name, 'units', unit, out%status)
         call scales(out, name, dims)
@@ -833,8 +831,9 @@ contains
     subroutine texts(out, name, values, dims)
         type(output_t), intent(inout) :: out
         character(*), intent(in) :: name, values(:), dims(:)
-        type(string_t) :: list(size(values))
+        type(string_t), allocatable :: list(:) ! gfortran 12 fails on an automatic array
         integer :: k
+        allocate (list(size(values)))
         do k = 1, size(values)
             list(k) = string(trim(values(k)))
         end do

@@ -197,8 +197,10 @@ contains
             return
         end if
         if (.not. (all(ieee_is_finite(g%psi)) .and. all(ieee_is_finite(g%f)) &
-                .and. all(ieee_is_finite(g%p)) .and. all(ieee_is_finite(g%q)))) then
-            message = 'the flux or a profile is not finite'
+                .and. all(ieee_is_finite(g%p)) .and. all(ieee_is_finite(g%q)) &
+                .and. all(ieee_is_finite(g%ff)) .and. all(ieee_is_finite(g%pp)) &
+                .and. all(ieee_is_finite(g%boundary)) .and. all(ieee_is_finite(g%limiter)))) then
+            message = 'the flux, a profile or the boundary is not finite'
             return
         end if
         if (.not. (g%r_min >= 0 .and. g%r_max > g%r_min .and. g%z_max > g%z_min)) then
@@ -217,6 +219,10 @@ contains
         end if
         if (.not. (abs(g%current) > 0 .and. abs(g%b_centre) > 0)) then
             message = 'the plasma current or the vacuum field is zero, so that no sign can be checked'
+            return
+        end if
+        if (.not. g%r_centre > 0) then
+            message = 'the radius that belongs to the vacuum field is missing'
             return
         end if
         if (.not. abs(g%psi_edge - g%psi_axis) > 0) then

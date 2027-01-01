@@ -121,7 +121,9 @@ contains
             maxval(abs(a%q - b%q))/maxval(abs(b%q)), maxval(abs(a%pp - b%pp))/maxval(abs(b%pp)), &
             maxval(abs(a%p - b%p))/maxval(b%p), abs(a%current/b%current - 1), &
             abs(a%b_centre/b%b_centre - 1), abs(a%psi_edge - b%psi_edge)/abs(b%psi_edge), &
-            maxval(abs(a%boundary - b%boundary)))
+            maxval(abs(a%boundary - b%boundary)), abs(a%r_centre/b%r_centre - 1), &
+            maxval(abs(a%axis - b%axis))/b%r_centre, maxval(abs([a%r_min - b%r_min, &
+            a%r_max - b%r_max, a%z_min - b%z_min, a%z_max - b%z_max]))/b%r_max)
     end function distance
 
     subroutine conventions()
@@ -464,6 +466,8 @@ contains
         call refuse('cocos = 1', '', 'cocos is missing')
         call refuse('cocos = 1', 'cocos = 3', 'rises outwards')
         call refuse('cocos = 1', 'cocos = 11', 'Use cocos = 1')
+        ! The wrong direction of phi, which only the coils show
+        call refuse('cocos = 1', 'cocos = 2', 'Check currents, their signs')
         call refuse("file = 'equilibrium.eqdsk'", "file = 'absent.eqdsk'", 'cannot open')
         call refuse("format = 'eqdsk'", "format = 'wout'", 'no NetCDF')
         call refuse("format = 'eqdsk'", "format = 'chease'", 'known are')
@@ -480,6 +484,13 @@ contains
         call refuse('  r =', '  r = 4 4 6 !', 'unlike numbers')
         call refuse('  a =  4.0026', '  a = 1 !', 'Are they exchanged')
         call refuse('  rotation =', '  rotation = 21*nan !', 'not finite')
+        call refuse('  energy =  5.0', '  energy = nan !', '&beam 1: a value is not finite')
+        call refuse('  frequency =  1.7', '  frequency = nan !', '&launcher 1: a value is not finite')
+        call refuse('  frequency =  5.3', '  frequency = nan !', '&antenna 1: a value is not finite')
+        call refuse('  power_error =', '  power_error = -0.02 !', 'must not be negative')
+        call refuse('  z =', '  z = -4 4 5 , , -5 -4 !', 'r or z has a gap')
+        call refuse("name = 'Be'", "nme = 'Be'", "no variable 'nme'")
+        call refuse("&ion"//new_line('a')//"  name = 'Be'", "&ion nme = 'Be'", "no variable 'nme'")
         call refuse('  currents =', '  currents = -8.9e6 !', 'Check currents, their signs')
         call refuse('  currents =', '  currents = 1.0 1.0 !', '2 currents for 1 groups')
         call refuse("'coils.tokamak'", "'equilibrium.eqdsk'", 'has no coil')

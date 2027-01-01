@@ -108,7 +108,7 @@ A bundle is read completely or not at all. Each message names the group and says
 
 | Test | Refused |
 |---|---|
-| form | another version, unknown or repeated groups and variables, lists of unlike lengths, gaps, infinite numbers, missing files |
+| form | another version, unknown or repeated groups, unknown variables, lists of unlike lengths, gaps, numbers that are not finite, negative radii or errors of beams and launchers, missing files |
 | units | temperature below 50 eV everywhere (keV), power below 1 kW (MW), energy below 1 keV, frequency outside of 1e9 to 1e12 Hz (1e6 to 1e9 Hz for antennas), angles above \(\pi\) (degrees), lengths above 100 m (mm) |
 | G-EQDSK | cut or damaged file, axis or boundary outside of the grid, \(RB_\phi\) against the vacuum field, the table above |
 | charge | ions and electrons differ by more than 5 % at any node |
@@ -129,8 +129,8 @@ Written is version 4.1.1 of the dictionary, read are versions 3 and 4.
 |---|---|
 | `&equilibrium` | `equilibrium`: `profiles_2d.psi` (R, Z), `profiles_1d`, `global_quantities`, `boundary.outline`, `vacuum_toroidal_field`, in COCOS 17 |
 | `&profiles`, `&ion` | `core_profiles.profiles_1d`: `grid.rho_tor_norm`, `electrons`, `ion.element`, `density_thermal`, `density_fast`, `z_ion_1d`, `rotation_frequency_tor`, `phi_potential`, `*_error_upper` |
-| `&source` | `core_sources.source` with the index of its identifier |
-| `&beam` | `nbi.unit`: `energy`, `power_launched`, `beam_power_fraction`, `beamlets_group.position`, `tangency_radius`, `direction`, `angle` |
+| `&source` | `core_sources.source` with the index of its identifier, `j_parallel` with \(B_0\) of the equilibrium |
+| `&beam` | `nbi.unit`: `energy`, `power_launched`, `beam_power_fraction`, `beamlets_group.position`, `tangency_radius`, `direction`, `angle` (positive upwards), `width_horizontal` \(=2\,\)`radius` |
 | `&launcher` | `ec_launchers.beam`: `launching_position`, `steering_angle_pol` \(=\operatorname{atan2}(-e_Z,-e_R)\), `steering_angle_tor` \(=\arcsin e_\phi\), `spot.size`, `phase.curvature` |
 | `&antenna` | `ic_antennas.antenna`: `frequency`, `power_launched` |
 | `&wall` with a polygon | `wall.description_2d.limiter.unit.outline` |
@@ -151,7 +151,7 @@ An IMAS file whose content has another convention than its version demands is re
 | text written and read | 0 | 0 | 17 digits |
 | G-EQDSK written and read | 5e-10 | 4e-9 | ten digits of the format, boundary in m |
 | IMAS written and read, both signs of current and field | 1.4e-16 | 1e-13 | roundings |
-| 30 damaged bundles and 21 damaged G-EQDSK files | all refused, each message names the cause | | |
+| 38 damaged bundles and 21 damaged G-EQDSK files | all refused, each message on a bundle names the cause | | |
 
 [Independent readers](../benchmarks/bundle/README.md) share no code with the reader and writer here:
 
@@ -163,6 +163,8 @@ An IMAS file whose content has another convention than its version demands is re
 | ITER hybrid scenario of CHEASE [6, 7] in COCOS 2, 11 (current and field turned) and 17 | 3.1e-10 | 1e-8 |
 | the same as IMAS file of CHEASE | 3.6e-10 | 1e-8 |
 | STEP flat top of JETTO [8] as IMAS file | 1.7e-10 | 1e-8 |
+
+A VMEC `wout` file has no test in the repository. Checked once by hand with HSX and 18 rectangular coils of the current \(2\pi RB_\phi/(18\mu_0)\): accepted, with opposite current refused.
 
 Shared by all of these are the definitions of the dictionary and of COCOS. The IMAS file of STEP states version 4 of the dictionary (\(\psi\) falls for positive current), its
 \(\psi\) rises from -28.7 to 0 Wb at +21.2 MA, which is the convention of version 3. The reader refuses it until `--cocos 11` is given.
