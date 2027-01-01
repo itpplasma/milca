@@ -20,10 +20,12 @@ def collect(code, root):
     for d in sorted(pathlib.Path(root).glob("*/*/")):
         case, ky = d.name.rsplit("_", 1) if "_" in d.name else (d.name, "")
         if code == "cgyro":
-            if not (d / "out.cgyro.freq").exists():
+            # Rows of frequency and growth rate. A mode counts if the last ten agree within 0.2 % of the growth rate
+            path = d / "out.cgyro.freq"
+            rows = [[float(x) for x in line.split()[-2:]] for line in path.open()][-10:] if path.exists() else []
+            if len(rows) < 10 or any(max(c) - min(c) > 2e-3 * abs(rows[-1][1]) for c in zip(*rows)) or rows[-1][1] <= 0:
                 continue
-            omega, gamma = (float(x) for x in (d / "out.cgyro.freq").read_text().split()[-2:])
-            omega = -omega
+            omega, gamma = -rows[-1][0], rows[-1][1]
         else:
             # Speeds over (2 T_e/m_D)^(1/2)
             text = subprocess.run(["ncdump", "-v", "omega_average", d / "gs2.out.nc"], capture_output=True, text=True).stdout
