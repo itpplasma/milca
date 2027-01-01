@@ -83,6 +83,7 @@ The worst comparison decides a rung. Passed are verified and accepted. All diffe
 | transport | steady profiles of temperature and density | b | open | 0-D power balance: 2.5 % in powers, energy and helium of a steady burning plasma at the same confinement time |
 | current | drift kinetics in one angle | b | open | fitted bootstrap current and conductivity: 8.9 % in bootstrap current of a collisional plasma. fitted bootstrap current and conductivity: 2.7 % in parallel conductivity. collisional laws of the profile solver: 14 % in heat diffusivity of ions |
 | current | fitted bootstrap current and conductivity | b | open | drift kinetics in one angle: 8.9 % in bootstrap current of a collisional plasma. drift kinetics in one angle: 2.7 % in parallel conductivity. Coulomb collision operator: 20 % in conductivity without collisions of trapped electrons |
+| scaling | posterior of scaling laws over classes and devices | d | open | 16 tokamaks, each left out: 19 % in share inside the 68 % interval |
 | beam | orbits of guiding centres | c | undecided | SIMPLE, FIRM3D, ESSOS, ASCOT5: 9.6 % in alpha particles lost from the same births within 10 ms. SIMPLE, ARIES-CS: 10 % in energy lost by alpha particles until they are slowed down |
 | beam | beam deposition and slowing down | c | undecided | BEAMS3D: 67 % in shine-through of five beams in a circular tokamak |
 | beam | beam deposition and slowing down | d | undecided | JT-60U, 8 points: 55 % in shine-through at 350 keV. JT-60U, 330 keV, 4.5 keV: 35 % in driven current. W7-X, 2 discharges: 50 % in shine-through by calorimetry at 47 and 54 keV |
@@ -162,8 +163,9 @@ Number: largest difference among the comparisons that decide the state, with a l
 | edge | radiative limit of the edge density | missing | missing | missing | missing | 0/4 |
 | edge | neutrons on a 3D wall | [accepted 3.1 %](verification.md#edge-and-wall) | [accepted 3.0 %](verification.md#edge-and-wall) | [undecided 16 %](https://github.com/itpplasma/milca/blob/main/docs/neutron-load.md#published-reactor-designs) | blocked | 2/4 |
 | scaling | scaling laws of the energy confinement | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#program) | [accepted 11 %](verification.md#burn-and-power-balance) | [undecided 1.0 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#tokamaks-in-h-mode) | [undecided 57 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#stellarators) | 2/4 |
+| scaling | posterior of scaling laws over classes and devices | [verified 1e-13](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) | [verified 2e-9](verification.md#turbulence-and-confinement) | [accepted 1.0 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) | [open 19 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels) | 3/4 |
 
-43 of 136 rungs are passed.
+46 of 140 rungs are passed.
 
 ## Comparisons
 
@@ -248,3 +250,8 @@ Comparisons of two models are on the page [models that check each other](verific
 | scaling laws of the energy confinement | 16 tokamaks, two of them with both walls, each left out | rms error of the confinement time over the predicted error | 10 % | 17 %, 0 | accepted | sampling error of an rms over 18 sets. One of them, TCV with 11 rows, lies 3.2 predicted errors below |  | [page](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#tokamaks-in-h-mode) |
 | scaling laws of the energy confinement | 5 stellarators outside of the fit of ISS95 | confinement time, rms | 57 % | not stated, not stated | undecided | differences between configurations, which no published factor predicts |  | [page](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#stellarators) |
 | scaling laws of the energy confinement | balanced design | variances inside and between devices | 1e-6 | 1e-6, 0 | verified |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#program) `scaling_law` |
+| posterior of scaling laws over classes and devices | full covariance matrix of all rows | ln of the density, absolute | 1e-13 | 1e-13, 1e-13 | verified |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) `scaling_posterior` |
+| posterior of scaling laws over classes and devices | NumPyro 0.23 | confinement time of ITER from 16 tokamaks | 0.3 % | 0.5 %, 0.5 % | verified |  | data and priors | [page](https://github.com/itpplasma/milca/blob/main/benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro) |
+| posterior of scaling laws over classes and devices | NumPyro 0.23 | power exponent, synthetic law with errors in an input | 1.0 % | 1.0 %, 1.0 % | accepted | error of the draws | priors | [page](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) |
+| posterior of scaling laws over classes and devices | 16 tokamaks, each left out | share inside the 68 % interval | 19 % | 17 %, 0 | open | sampling error of 13 of 16 | devices used to develop the method | [page](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels) |
+| posterior of scaling laws over classes and devices | 10 stellarators, each left out | share inside the 68 % interval | 17 % | 22 %, 0 | accepted | sampling error of 8 of 10 |  | [page](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#outside-of-the-set) |

@@ -223,7 +223,8 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | the same, exponents against a fit of all data | within the error of the draws |
 | both routes against each other | within the error of the draws |
 | [lme4](https://doi.org/10.18637/jss.v067.i01) on STD5, restricted likelihood without constraint | all printed digits |
-| [NumPyro](https://num.pyro.ai), synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
+| [NumPyro](https://num.pyro.ai) on the tokamak set ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | exponents within 0.016, 0.05 of their standard deviation, ITER 4.08 s against 4.09 |
+| NumPyro, synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
 | [loo](https://mc-stan.org/loo), weights of seven laws | stacking equal in three digits, pseudo-weights within 0.002 |
 | least squares with the published weights on STD5 against the print of [ITPA20](https://doi.org/10.1088/1741-4326/abdb91) | all nine exponents and the factor as printed |
 

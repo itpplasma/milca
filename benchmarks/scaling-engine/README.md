@@ -13,7 +13,8 @@ Rscript reml.R STD5.csv                  # restricted likelihood by lme4
 python -I itpa20.py STD5.csv             # printed least squares of ITPA20
 python -I errors_in_inputs.py data errors.csv; BUILD/scaling_law errors-synthetic.nml
 python -I errors_in_inputs.py fit errors.csv
-python -I numpyro_posterior.py groups.csv normal numpyro.csv   # more than 20 min
+python -I numpyro_marginal.py groups.csv numpyro.csv            # 4 min on 24 threads
+python -I numpyro_posterior.py groups.csv student student.csv   # every deviation sampled, more than 20 min, no accepted result yet
 python -I outside.py DB5.2.3.csv STD5.csv       # points for devices outside of the set
 python -I stellarators.py points.csv stellarators.csv; BUILD/scaling_law stellarators.nml
 ```
@@ -28,7 +29,7 @@ a few minutes on 24 threads.
 
 | Other program | Version | Licence | Compared |
 |---|---|---|---|
-| NumPyro, JAX | 0.23.0, 0.12.2 | Apache 2.0 | posterior with every true input or every discharge as a parameter |
+| NumPyro, JAX | 0.23.0, 0.12.2 | Apache 2.0 | posterior of the tokamak set, and of a known law with every true input as a parameter |
 | lme4 | 2.1.0 | GPL, run only | restricted likelihood |
 | loo | 2.10.1 | GPL, run only | weights of laws |
 
@@ -60,8 +61,27 @@ power exponent -0.683 (-0.773 to -0.585) against -0.684, no divergent step, \(\h
 
 `student-fit` is not reported: 35 of 16000 steps diverge, which the protocol does not accept.
 
-NumPyro with all deviations in units of their standard deviation gives the exponents of `sampled` within 0.03, but with 273 divergent steps of
-6000 and \(\hat R\) up to 1.03. It does not count as a check by the protocol either. The script now samples the exponents of the devices directly.
+## Tokamak set with NumPyro
+
+`numpyro_marginal.py` integrates level, exponents and deviations out, as MILCA does, and lets NumPyro sample the 14 standard deviations: 6000 draws, none divergent,
+\(\hat R\le1.002\), at least 4900 effective draws. Its density equals that of the written-out covariance matrix of all 6228 rows in all 13 digits compared.
+
+| Median (95 %) | NumPyro | `sampled` | `hierarchy` |
+|---|---|---|---|
+| exponent of the current | 0.963 (0.720 to 1.204) | 0.960 (0.708 to 1.204) | 0.959 (0.714 to 1.202) |
+| power | -0.684 (-0.774 to -0.588) | -0.685 (-0.778 to -0.584) | -0.684 (-0.779 to -0.586) |
+| major radius | 1.960 (1.653 to 2.261) | 1.964 (1.662 to 2.276) | 1.960 (1.664 to 2.269) |
+| scatter between classes | 0.303 | 0.311 | 0.319 |
+| devices | 0.102 | 0.101 | 0.104 |
+| configurations | 0.149 | 0.152 | 0.151 |
+| ITER, conventional class | 4.08 s (2.26 to 7.49) | 4.08 (2.24 to 7.49) | 4.09 (2.26 to 7.46) |
+
+The medians of all nine exponents agree within 0.016, which is 0.05 of their standard deviation. The two programs share data, priors and equation, no code.
+
+`numpyro_posterior.py` samples every deviation instead. Its first version, with all of them in units of their standard deviation, had 273 divergent steps of 6000 and
+\(\hat R\) up to 1.03 and does not count by the protocol. The script now samples the exponents of the devices directly. That version has no result yet.
+
+## Coverage
 
 With 16 devices the exact 95 % interval of a coverage of 13 of 16 is 0.54 to 0.96, of 15 of 16 0.70 to 0.998. All cases agree with the stated probabilities, and none
 improves the score by more than its error. The levels of configurations and discharges raise the marginal likelihood by 880 but not the
