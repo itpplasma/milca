@@ -45,7 +45,7 @@ def jet(name, fast, ky, nu=0.0, **surface):
 
 def sets():
     """Name of a set and its cases."""
-    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "born")}
+    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "born")}
     for key, fast in (("helium", HELIUM), ("deuterium", DEUTERIUM)):
         for variant, change in VARIANTS.items():
             def add(name, ions, **more):
@@ -59,7 +59,8 @@ def sets():
                     add(f"T{t} magnetic", [dict(fast, temperature=t)], beta=0.0033)
     for t in (5.5, 6, 12, 26):
         for slope in (13.03, 29.28, 53.89, 78.27, 127.26):
-            out["gradient"].append(jet(f"T{t} {slope}", [dict(HELIUM, temperature=t, tprim=slope)], [0.5]))
+            out["gradient"].append(jet(f"T{t} {slope}", [dict(HELIUM, temperature=t, tprim=slope)], [0.5],
+                                       centre="0.9,0.41", axes="1.5,0.4"))
     spectrum = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
     for name, fast in (("none", []), ("helium", [HELIUM]), ("deuterium", [DEUTERIUM]), ("both", [DEUTERIUM, HELIUM])):
         out["spectrum"].append(jet(name, fast, spectrum))
@@ -72,6 +73,11 @@ def sets():
             out["transport"].append(jet(f"{name} T{t}", [dict(hot if "q=1" in name else HELIUM, temperature=t)], [0.2],
                                         transport="T", turns=3, points=75, **change))
         out["transport"].append(jet(f"{name} none", [], [0.2], transport="T", turns=3, points=75, **change))
+    # Steps of the line solver, each refined alone
+    chosen = [c for c in out["helium"] if c["name"] in ("none", "T9", "T24", "T9 magnetic")]
+    for step, change in {"base": {}, "energies": dict(energies=48), "pitch": dict(trapped=32, passing=16),
+                         "points": dict(points=320), "turns": dict(turns=9, points=288)}.items():
+        out["steps"] += [dict(c, name=f"{c['name']} {step}", **change) for c in chosen]
     # Alpha particles in the Cyclone case, slowing down: table and figure 1 of doi:10.1088/1742-6596/775/1/012003
     for n in (0.0, 0.05, 0.1, 0.15, 0.2):
         for kind in ("slowing", "maxwellian"):
