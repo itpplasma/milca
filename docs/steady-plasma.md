@@ -90,6 +90,8 @@ transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margi
 
 - A table of alpha particles needs `fast_alphas = F` and `model%alpha_confined = 0`, or they count twice.
 - Reactions of the beam with the plasma do not enter the fusion power. [`profile_transport`](profile-transport.md) has them, without orbits and without a beam line.
+- The ions of the table do not displace thermal ones, which stay at the density that $n_e$ and $Z_{\rm eff}$ give. In the tokamak below they are 2.4 % of the
+  electrons, 15 % at $\rho=0.07$ and up to 2/3 next to the axis. The thermal energy is too high by up to 3 %, and the central pressure by more.
 - The table belongs to the equilibrium and profiles that made it. Both programs in turn
   ([script](../benchmarks/steady-plasma/beam_loop.py)) settle in four passes to 1e-4, each ten times closer than the one before.
 
