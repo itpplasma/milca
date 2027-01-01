@@ -26,6 +26,7 @@ module milca_profile_turbulence
     type :: turbulent_line_t
         real(dp), allocatable :: line(:, :) !! as field_line
         real(dp) :: dl = 0, turns = 0
+        logical :: stellarator = .false. !! rule of gk_turbulent_flux
         real(dp) :: minor = 0 !! a [m]
         real(dp) :: field = 0 !! reference field of line [T]
         type(gk_miller_t), allocatable :: shape !! of an ellipse, whose line follows the pressure
@@ -68,6 +69,7 @@ contains
             if (status /= 0) return
             call eq%evaluate(rho, 0.0_dp, 0.0_dp, e)
             self(k)%turns = merge(3, 2, nfp == 1)
+            self(k)%stellarator = nfp > 1
             self(k)%minor = minor
             per_turn = 25
             if (nfp > 1) per_turn = max(per_turn, ceiling(16*nfp/abs(e%iota)))
@@ -556,7 +558,8 @@ contains
             y = 0; status = 0
             if (.not. is_calm(k, 1, x)) then
                 call gk_turbulent_flux(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), &
-                    flux, status, lines(k)%tracks, beta=beta)
+                    flux, status, lines(k)%tracks, beta=beta, &
+                    stellarator=lines(k)%stellarator)
                 if (status /= 0) then
                     status = TURBULENCE_FAILED
                     return

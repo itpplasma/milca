@@ -2,9 +2,12 @@
 !! usage: turbulent_flux_runs cgyro CGYRO_CSV
 !!        turbulent_flux_runs stella STELLA_CSV DEVICE [WOUT MINOR_RADIUS LENGTH]
 !!        turbulent_flux_runs electron ELECTRON_CSV WOUT MINOR_RADIUS LENGTH
-!! CBC needs no file. LENGTH: two poloidal turns of the line over the minor radius
+!!        turbulent_flux_runs cases FILE (cgyro | stella) ...
+!! CBC needs no file. LENGTH: two poloidal turns of the line over the minor radius. The third form
+!! writes the cases for line_modes.f90 instead of solving them, those of stella with a further
+!! number POINTS behind LENGTH and with the runs with Boltzmann electrons
 program turbulent_flux_runs
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int32
     use milca_flux_chart, only: flux_point_t
     use milca_gk_line, only: gk_species_t
     use milca_gk_miller, only: gk_miller_t, gk_miller_line
@@ -19,10 +22,18 @@ program turbulent_flux_runs
     real(dp), allocatable :: line(:, :)
     real(dp) :: x(16), f(3), dl, scale, flux(2, 3, 2), turns
     type(gk_species_t) :: s(2)
-    integer :: io, status
+    integer :: io, status, shift = 0, out, written = 0
+    logical :: stellarator = .false.
 
     call get_command_argument(1, mode)
-    call get_command_argument(2, path)
+    if (mode == 'cases') then
+        shift = 2
+        call get_command_argument(2, path)
+        open (newunit=out, file=trim(path), access='stream', form='unformatted', status='replace')
+        write (out) [0_int32, 0_int32, 2_int32]
+    end if
+    call get_command_argument(1 + shift, mode)
+    call get_command_argument(2 + shift, path)
     if (mode == 'electron') then
         call electron()
     else if (mode == 'cgyro') then
@@ -47,11 +58,19 @@ program turbulent_flux_runs
     else
         call stella()
     end if
+    if (shift > 0) write (out, pos=1) int([written, size(line, 2)], int32)
 contains
     subroutine fluxes(length)
         real(dp), intent(in) :: length
         integer :: j
-        call gk_turbulent_flux(line, dl, length, s, flux, status)
+        if (shift > 0) then
+            write (out) length, dl, line, (s(j)%charge, s(j)%density, s(j)%temperature, s(j)%mass, &
+                s(j)%fprim, s(j)%tprim, s(j)%nu, merge(1.0_dp, 0.0_dp, s(j)%boltzmann), j=1, 2)
+            written = written + 1
+            flux = 0
+            return
+        end if
+        call gk_turbulent_flux(line, dl, length, s, flux, status, stellarator=stellarator)
         if (status /= 0) error stop 'modes'
         do j = 1, 2
             flux(:, 2, j) = flux(:, 2, j)*s(j)%fprim
@@ -94,13 +113,18 @@ contains
         type(flux_point_t) :: edge
         character(200) :: reason, wout, word(2)
         real(dp) :: minor, length
+        integer :: points
         call get_command_argument(first, wout)
         call get_command_argument(first + 1, word(1)); read (word(1), *) minor
         call get_command_argument(first + 2, word(2)); read (word(2), *) length
         call vmec_flux_read(trim(wout), 1.0_dp, eq, status, reason)
         if (status /= 0) error stop 'equilibrium'
         turns = 2
-        allocate (line(8, 2*nint(0.65_dp*length)))
+        points = 2*nint(0.65_dp*length)
+        if (shift > 0) then
+            call get_command_argument(first + 3, word(1)); read (word(1), *) points
+        end if
+        allocate (line(8, points))
         dl = length/size(line, 2)
         call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, edge)
         call field_line(eq, 0.7_dp, 0.0_dp, 0.0_dp, minor, abs(edge%psi1)/minor**2, dl, line, status)
@@ -110,22 +134,24 @@ contains
 
     subroutine stella()
         character(200) :: device
-        real(dp), parameter :: ti(3) = [3, 3, 0], te(3) = [0, 3, 0]
+        real(dp), parameter :: ti(4) = [3, 3, 0, 3], te(4) = [0, 3, 0, 0]
         integer :: d, k
-        call get_command_argument(3, device)
+        call get_command_argument(3 + shift, device)
         if (device == 'CBC') then
             allocate (line(8, 75))
             turns = 3
             call gk_miller_line(gk_miller_t(r=0.5_dp, major=2.77778_dp, q=1.4_dp, shear=0.8_dp), &
                 turns, 75, dl, line, scale)
         else
-            call stellarator_line(4)
+            call stellarator_line(4 + shift)
+            stellarator = .true.
         end if
         print '(a)', 'device,tprim_i,tprim_e,fprim,heat_i,heat_e,stella_heat_i,stella_heat_e'
-        do d = 1, 3
+        do d = 1, merge(4, 3, shift > 0)
             do k = 0, 8
                 s(1) = gk_species_t(fprim=k/2.0_dp, tprim=ti(d))
-                s(2) = gk_species_t(charge=-1.0_dp, mass=1/1836.0_dp, fprim=k/2.0_dp, tprim=te(d))
+                s(2) = gk_species_t(charge=-1.0_dp, mass=1/1836.0_dp, fprim=k/2.0_dp, tprim=te(d), &
+                    boltzmann=d == 4)
                 call fluxes(turns)
                 print '(a, 7(",", f0.3))', trim(device), ti(d), te(d), k/2.0_dp, &
                     sum(flux(2, :, 1))/unit, sum(flux(2, :, 2))/unit, &

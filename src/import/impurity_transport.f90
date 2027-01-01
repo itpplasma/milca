@@ -261,7 +261,7 @@ contains
             sheared=s(1)%sheared)
         call turbulent_surface(line, g, model, input, state, face, x, beta)
         call gk_turbulent_flux(line%line, line%dl, line%turns, s(:count), flux(:, :, :count), &
-            status, line%tracks, beta=beta)
+            status, line%tracks, beta=beta, stellarator=line%stellarator)
         status = merge(IMPURITY_OK, IMPURITY_SINGULAR, status == 0)
         ! V' c_s (rho_s/a)^2/a [m^3/s] as in milca_profile_transport
         scale = line%unit*g%radius(face)*sqrt(model%mass*dalton/elementary)*model%line_stiffness &

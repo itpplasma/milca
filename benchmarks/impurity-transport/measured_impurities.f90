@@ -103,7 +103,7 @@ contains
             call turbulent_species(line(k), model, input, state, faces(k), x, s, count)
             call turbulent_surface(line(k), g, model, input, state, faces(k), x, beta)
             call gk_turbulent_flux(line(k)%line, line(k)%dl, line(k)%turns, s(:2), y, status, &
-                line(k)%tracks, beta=beta)
+                line(k)%tracks, beta=beta, stellarator=line(k)%stellarator)
             if (status /= 0) error stop 'modes'
             ! n T_e V' c_s (rho_s/a)^2/a as in milca_profile_transport
             heat = sum([(sum(y(2, :, j)*[1.0_dp, s(j)%fprim, s(j)%tprim]), j=1, 2)])
