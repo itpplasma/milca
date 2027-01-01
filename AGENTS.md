@@ -484,7 +484,7 @@ optimization. Planned scope is not implemented functionality.
   `dev-fast` preset and run `ctest --preset <class>`). Run only the tests
   affected by a change; never the full suite.
 - When several agents work at once, builds and tests run on the cluster with
-  `scripts/remote_check.sh TARGET... -- CTEST_ARGUMENTS`, called in the working
+  `scripts/remote_check.sh [-f] TARGET... -- CTEST_ARGUMENTS` (`-f`: ffc), called in the working
   copy. It takes the changed files, compiles only what they affect and returns
   the output and exit status of ctest. Here only single files are compiled and
   tests of a few seconds run. Runs of other codes and every case over a minute
