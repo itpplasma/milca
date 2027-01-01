@@ -141,7 +141,7 @@ got = run("pulse", major_radius=6.2, minor_radius=2.0, elongation=1.85, current=
           ejima=0.45, beta_poloidal=0.7, flux_swing=283.0, lost_flux=0.0, loop_volts=0.075)
 row("pulse", "ITER 17 MA, swing of all coils [Wb]", got["flux of the ramp [Wb]"] + 10 + 10 + 20, 283, "IAEA-CSP-8 ITERP/02")
 
-# ARC: multiplication from its total heat, plug efficiency of the heating 0.43 from its gain Q_e
+# ARC: multiplication from its total heat. The plug efficiency of its heating is not published, 0.4 is assumed
 heat = 708 - 105 - 38.6
 got = run("plant", p_neutron=420.0, p_charged=105.0, p_lower_hybrid=25.0, p_ion_cyclotron=13.6, multiplication=heat / 420,
           efficiency=0.4, plug_efficiency=(0.4,) * 5)
