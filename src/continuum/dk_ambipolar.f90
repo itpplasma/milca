@@ -30,7 +30,7 @@ module milca_dk_ambipolar
     implicit none
     private
     public :: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t
-    public :: ambipolar_current, ambipolar_roots, ambipolar_select, ambipolar_current_fn
+    public :: ambipolar_current, ambipolar_roots, ambipolar_select, radial_current_t
     integer, parameter, public :: AMBIPOLAR_OK = 0, AMBIPOLAR_BAD_INPUT = 1, &
         AMBIPOLAR_SOLVE = 2, AMBIPOLAR_NO_ROOT = 3
     integer, parameter, public :: ROOT_ION = 1, ROOT_UNSTABLE = 2, ROOT_ELECTRON = 3
@@ -69,14 +69,22 @@ module milca_dk_ambipolar
         integer :: kind = ROOT_UNSTABLE, steps = 0
     end type
 
+    !> Radial current as a function of E_r. An object, because an internal procedure as argument
+    !> needs a trampoline.
+    type, abstract :: radial_current_t
+    contains
+        procedure(radial_current_at), deferred :: at
+    end type radial_current_t
+
     abstract interface
         !> J and dJ/dE_r at er; status AMBIPOLAR_OK on success.
-        subroutine ambipolar_current_fn(er, current, slope, status)
-            import :: dp
+        subroutine radial_current_at(self, er, current, slope, status)
+            import :: dp, radial_current_t
+            class(radial_current_t), intent(inout) :: self
             real(dp), intent(in) :: er
             real(dp), intent(out) :: current, slope
             integer, intent(out) :: status
-        end subroutine ambipolar_current_fn
+        end subroutine radial_current_at
     end interface
 
 contains
@@ -167,7 +175,7 @@ contains
     !> falls back to bisection, and the dip test uses the difference quotient
     !> with the neighbouring scan point.
     subroutine ambipolar_roots(fn, scan, tolerance, roots, er, current, slope, status)
-        procedure(ambipolar_current_fn) :: fn
+        class(radial_current_t), intent(inout) :: fn
         real(dp), intent(in) :: scan(:), tolerance
         type(ambipolar_root_t), allocatable, intent(out) :: roots(:)
         real(dp), allocatable, intent(out) :: er(:), current(:), slope(:)
@@ -181,7 +189,7 @@ contains
         if (size(scan) < 2) return
         if (any(scan(2:) <= scan(:size(scan) - 1)) .or. .not. (tolerance > 0)) return
         do i = 1, size(scan)
-            call fn(scan(i), j, sj, st)
+            call fn%at(scan(i), j, sj, st)
             if (st /= AMBIPOLAR_OK) then
                 status = st
                 return
@@ -192,7 +200,7 @@ contains
         do while (i < size(er))
             if (hides_pair(i)) then
                 x = (er(i) + er(i + 1))/2
-                call fn(x, j, sj, st)
+                call fn%at(x, j, sj, st)
                 if (st /= AMBIPOLAR_OK) then
                     status = st
                     return
@@ -270,7 +278,7 @@ contains
     end subroutine ambipolar_roots
 
     subroutine refine(fn, a0, b0, ja, jb, sa, sb, tolerance, root, status)
-        procedure(ambipolar_current_fn) :: fn
+        class(radial_current_t), intent(inout) :: fn
         real(dp), intent(in) :: a0, b0, ja, jb, sa, sb, tolerance
         type(ambipolar_root_t), intent(out) :: root
         integer, intent(out) :: status
@@ -289,7 +297,7 @@ contains
                 trial = (a + b)/2
             step = trial - x
             x = trial
-            call fn(x, fx, sx, status)
+            call fn%at(x, fx, sx, status)
             if (status /= AMBIPOLAR_OK) return
             if (fx == 0 .or. abs(step) <= tolerance) exit
             if (fa*fx < 0) then

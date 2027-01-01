@@ -1,13 +1,42 @@
 ! Ambipolar radial electric field: root finding, stability, selection and
 ! the radial current against an independent energy convolution of
 ! monoenergetic coefficients (docs/ambipolar-electric-field.md).
-program test_dk_ambipolar
+module test_dk_ambipolar_cubic
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+    use milca_dk_ambipolar, only: radial_current_t, AMBIPOLAR_OK
+    implicit none
+    ! Cubic current c (E - e1)(E - e2)(E - e3).
+    real(dp), parameter :: c3 = 2e-12_dp, e1 = -5e3_dp
+
+    type, extends(radial_current_t) :: cubic_current_t
+        real(dp) :: e2 = 1e3_dp, e3 = 8e3_dp
+        logical :: without_slope = .false.
+    contains
+        procedure :: at => cubic_at
+    end type cubic_current_t
+contains
+    subroutine cubic_at(self, er, current, slope, status)
+        class(cubic_current_t), intent(inout) :: self
+        real(dp), intent(in) :: er
+        real(dp), intent(out) :: current, slope
+        integer, intent(out) :: status
+        associate (e2 => self%e2, e3 => self%e3)
+            current = c3*(er - e1)*(er - e2)*(er - e3)
+            slope = c3*((er - e2)*(er - e3) + (er - e1)*(er - e3) + (er - e1)*(er - e2))
+        end associate
+        if (self%without_slope) slope = ieee_value(1.0_dp, ieee_quiet_nan)
+        status = AMBIPOLAR_OK
+    end subroutine cubic_at
+end module test_dk_ambipolar_cubic
+
+program test_dk_ambipolar
+    use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
         ambipolar_current, ambipolar_roots, ambipolar_select, AMBIPOLAR_OK, ROOT_ION, &
         ROOT_UNSTABLE, ROOT_ELECTRON
+    use test_dk_ambipolar_cubic, only: cubic_current_t, c3, e1
     use milca_dk_mono, only: mono_coefficients_t, mono_coefficients_3d, MONO_OK
     use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK, COLLOP_LORENTZ
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_icnts
@@ -22,10 +51,7 @@ program test_dk_ambipolar
     real(dp), parameter :: b0 = 1, g_cov = 6, i_cov = 0.3_dp, iota = 1.25_dp, &
         psi_r = 0.25_dp
     integer, parameter :: nt = 15, nz = 11, nper = 3, n_leg = 24
-    ! Cubic current c (E - e1)(E - e2)(E - e3).
-    real(dp), parameter :: c3 = 2e-12_dp, e1 = -5e3_dp
-    real(dp) :: e2 = 1e3_dp, e3 = 8e3_dp
-    logical :: without_slope = .false.
+    real(dp) :: e2, e3
     character(32) :: check
     logical :: ok
     call get_command_argument(1, check)
@@ -48,9 +74,11 @@ contains
         type(ambipolar_root_t), allocatable :: roots(:)
         real(dp), allocatable :: er(:), current(:), slope(:)
         real(dp) :: potential(3), exact
+        type(cubic_current_t) :: cubic_field
         integer :: i, status, selected
         e2 = 1e3_dp; e3 = 8e3_dp
-        call ambipolar_roots(cubic_current, [(-15e3_dp + 2.5e3_dp*i, i=0, 12)], 1e-6_dp, &
+        cubic_field = cubic_current_t(e2, e3)
+        call ambipolar_roots(cubic_field, [(-15e3_dp + 2.5e3_dp*i, i=0, 12)], 1e-6_dp, &
             roots, er, current, slope, status)
         ok = status == AMBIPOLAR_OK .and. size(roots) == 3
         if (.not. ok) then
@@ -79,11 +107,12 @@ contains
         type(ambipolar_root_t), allocatable :: roots(:)
         real(dp), allocatable :: er(:), current(:), slope(:)
         integer :: i, status, pass
+        type(cubic_current_t) :: pair_field
         e2 = 1e3_dp; e3 = 1.6e3_dp
         ok = .true.
         do pass = 1, 2
-            without_slope = pass == 2
-            call ambipolar_roots(cubic_current, [(-15e3_dp + 2.5e3_dp*i, i=0, 12)], 1e-6_dp, &
+            pair_field = cubic_current_t(e2, e3, pass == 2)
+            call ambipolar_roots(pair_field, [(-15e3_dp + 2.5e3_dp*i, i=0, 12)], 1e-6_dp, &
                 roots, er, current, slope, status)
             ok = ok .and. status == AMBIPOLAR_OK .and. size(roots) == 3
             if (.not. ok) then
@@ -95,18 +124,7 @@ contains
                 1e-5_dp)
             print '(a,i2,a,3es14.6,a,i4)', 'pass', pass, ' roots', roots%er, ' points', size(er)
         end do
-        without_slope = .false.
     end function pair
-
-    subroutine cubic_current(er, current, slope, status)
-        real(dp), intent(in) :: er
-        real(dp), intent(out) :: current, slope
-        integer, intent(out) :: status
-        current = c3*(er - e1)*(er - e2)*(er - e3)
-        slope = c3*((er - e2)*(er - e3) + (er - e1)*(er - e3) + (er - e1)*(er - e2))
-        if (without_slope) slope = ieee_value(1.0_dp, ieee_quiet_nan)
-        status = AMBIPOLAR_OK
-    end subroutine cubic_current
 
     real(dp) function antiderivative(x)
         real(dp), intent(in) :: x
