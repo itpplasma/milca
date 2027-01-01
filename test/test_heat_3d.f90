@@ -1111,7 +1111,7 @@ contains
             deallocate (y, r1, r0)
         end do
         call require(spin(2) < 0.02_dp*spin(1), 'viscosity of a rotation')
-        ! 24 - ln(n^(1/2)/T) = 12.0 at 20 eV and 1e13 cm^-3, 23 - ln(n^(1/2)/T^(3/2)) = 9.1 at 3 eV,
+        ! 24 - ln(n^(1/2)/T) = 12.03 at 20 eV and 1e13 cm^-3, 23 - ln(n^(1/2)/T^(3/2)) = 9.68 at 3 eV,
         ! where n in cm^-3 [NRL Plasma Formulary].
         call heat_coulomb(model%heat_model_t, 15.0_dp)
         call require(abs(15/coulomb_ratio(model%tau0, log(20.0_dp), log(1e19_dp)) - 12.03_dp) < &
