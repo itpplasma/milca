@@ -767,6 +767,49 @@ pure elemental subroutine gk_tube_drive_vjp(pr, pi, ar, ai, v, vt, mu, bm, ky, f
 end subroutine gk_tube_drive_vjp
 
 
+pure elemental subroutine gk_tube_frame(px, py, gx, gy, v, vt, dx, dy)
+    real(dp), intent(in) :: px, py, gx, gy, v, vt
+    real(dp), intent(out) :: dx, dy
+    real(dp) :: v_vt
+
+    v_vt = v*vt
+    dx = px - v_vt*gx
+    dy = py - v_vt*gy
+
+end subroutine gk_tube_frame
+
+
+pure elemental subroutine gk_tube_frame_jvp(px, py, gx, gy, v, vt, dpx, dpy, dgx, dgy, dv, dvt, ddx, &
+        ddy)
+    real(dp), intent(in) :: px, py, gx, gy, v, vt, dpx, dpy, dgx, dgy, dv, dvt
+    real(dp), intent(out) :: ddx, ddy
+    real(dp) :: dvt_v
+
+    dvt_v = dvt*v
+    ddx = dpx - dvt_v*gx - vt*(dgx*v + dv*gx)
+    ddy = dpy - dgy*v*vt - gy*(dvt_v + dv*vt)
+
+end subroutine gk_tube_frame_jvp
+
+
+pure elemental subroutine gk_tube_frame_vjp(px, py, gx, gy, v, vt, bdx, bdy, gpx, gpy, ggx, ggy, gv, &
+        gvt)
+    real(dp), intent(in) :: px, py, gx, gy, v, vt, bdx, bdy
+    real(dp), intent(out) :: gpx, gpy, ggx, ggy, gv, gvt
+    real(dp) :: v_vt, bdx_gx_p_bdy_gy
+
+    v_vt = v*vt
+    bdx_gx_p_bdy_gy = bdx*gx + bdy*gy
+    gpx = bdx
+    gpy = bdy
+    ggx = -v_vt*bdx
+    ggy = -v_vt*bdy
+    gv = -bdx_gx_p_bdy_gy*vt
+    gvt = -bdx_gx_p_bdy_gy*v
+
+end subroutine gk_tube_frame_vjp
+
+
 pure elemental subroutine gk_tube_bracket(gx, gy, px, py, scale, d)
     real(dp), intent(in) :: gx, gy, px, py, scale
     real(dp), intent(out) :: d

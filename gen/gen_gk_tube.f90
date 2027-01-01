@@ -81,6 +81,8 @@ program gen_gk_tube
     call both('gk_tube_drive', names('pr pi ar ai v vt mu bm ky fn tn j0 sf'), names('dr di'), wt*r)
 
     gx = sym('gx'); gy = sym('gy'); px = sym('px'); py = sym('py'); scale = sym('scale')
+    ! Gradients of the potential in the moving frame from those of phi and A
+    call both('gk_tube_frame', names('px py gx gy v vt'), names('dx dy'), [px - vt*v*gx, py - vt*v*gy])
     call both('gk_tube_bracket', names('gx gy px py scale'), names('d'), [scale*(gx*py - gy*px)])
     ! Heat flux Im(conj(x) J0 en q) and particle flux, its energy left out, with the Hermitian weight 2, and free energy |q|^2/2
     call both('gk_tube_flux', names('qr qi pr pi ar ai v vt mu bm ky j0 wq ff'), names('d g'), &

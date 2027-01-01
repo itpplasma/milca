@@ -199,7 +199,7 @@ GPU product(tables t, int n, int nb, int first, int shared, real scale, const re
 {
     const dims& d = t.d; EACH((size_t)d.ny*n*d.nx);
     int x = i%d.nx, e = (i/d.nx)%n; size_t y = i/d.nx/n, at = (y*nb + (e + first)/shared)*d.nx + x;
-    real u = px[at], w = py[at]; if (ax) { real c = t.vt*t.v[(e + first)%d.nv]; u -= c*ax[at]; w -= c*ay[at]; }
+    real u = px[at], w = py[at]; if (ax) NAME(gk_tube_frame)(px[at], py[at], ax[at], ay[at], t.v[(e + first)%d.nv], t.vt, &u, &w);
     NAME(gk_tube_bracket)(gx[i], gy[i], u, w, scale, &out[i]);
 }
 GPU collect(tables t, int n, int first, int by_sf, const cplx* u, cplx* out)

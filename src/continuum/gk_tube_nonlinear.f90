@@ -42,7 +42,7 @@ module milca_gk_tube_nonlinear
     use milca_gk_eik, only: gk_eik_t
     use fortnum_ode_rkc, only: rkc_scheme_t, rkc_scheme, rkc_complex_rhs_t, rkc_step
     use milca_gk_tube_leaves, only: gk_tube_mode, gk_tube_velocity, gk_tube_total, gk_tube_density, gk_tube_current, gk_tube_potential, &
-        gk_tube_advect, gk_tube_stream, gk_tube_rate, gk_tube_bracket, gk_tube_flux, gk_tube_energy
+        gk_tube_advect, gk_tube_stream, gk_tube_rate, gk_tube_bracket, gk_tube_frame, gk_tube_flux, gk_tube_energy
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
     implicit none
     private
@@ -669,9 +669,10 @@ contains
         real(dp), intent(in) :: scale
         logical, intent(in) :: imaginary
         real(dp) :: u(s%nx, s%ny), w(s%nx, s%ny)
-        u = s%cx(:, :, t); w = s%cy(:, :, t)
         if (s%coupled) then
-            u = u - s%vt*s%v(a)*s%ax(:, :, t); w = w - s%vt*s%v(a)*s%ay(:, :, t)
+            call gk_tube_frame(s%cx(:, :, t), s%cy(:, :, t), s%ax(:, :, t), s%ay(:, :, t), s%v(a), s%vt, u, w)
+        else
+            u = s%cx(:, :, t); w = s%cy(:, :, t)
         end if
         if (imaginary) then
             call gk_tube_bracket(s%fa(:, :, t)%re, s%fa(:, :, t)%im, u, w, scale, s%fb(:, :, t)%im)
