@@ -51,7 +51,8 @@ contains
         type(fortnum_status_t) :: fs
         type(flux_point_t) :: pt
         real(dp), allocatable :: a(:, :), y(:, :), basis(:, :), work(:)
-        real(dp) :: s(nsample), rho, ts, w, scale, dual(3, 3), jac, bvec(3), lam, shift
+        real(dp) :: s(nsample), breaks(nbreak), rho, ts, w, scale, dual(3, 3), jac
+        real(dp) :: bvec(3), lam, shift
         integer :: i, j, m, ncol, info, ok
         status = 1
         if (psin_max <= 0 .or. psin_max >= 1 .or. mmax < 0) return
@@ -59,9 +60,6 @@ contains
         chart%grid = grid; chart%mmax = mmax; chart%psin_max = psin_max
         chart%dpsi = abs(grid%psi_edge - grid%psi_axis); chart%density = density
         call bspline_init(chart%ws, 6, nbreak, fs)
-        if (fs%code /= FORTNUM_OK) return
-        call bspline_set_knots(chart%ws, [(real(i, dp)/(nbreak - 1), i = 0, &
-            nbreak - 1)], fs)
         if (fs%code /= FORTNUM_OK) return
         if (nsample < chart%ws%ncoef) return
         ncol = 8*(mmax + 1) + 2
@@ -75,6 +73,15 @@ contains
         if (present(toroidal)) then
             if (toroidal) s = toroidal_flux(abs(surfaces%q))
         end if
+        ! Equal numbers of surfaces between the breaks. q grows without bound towards a separatrix,
+        ! so that equal steps of the toroidal flux would leave the last interval without any
+        breaks(1) = 0; breaks(nbreak) = 1
+        do i = 2, nbreak - 1
+            w = 0.5_dp + nsample*(i - 1.0_dp)/(nbreak - 1); j = int(w)
+            breaks(i) = s(j) + (w - j)*(s(j + 1) - s(j))
+        end do
+        call bspline_set_knots(chart%ws, breaks, fs)
+        if (fs%code /= FORTNUM_OK) return
         do i = 1, nsample
             associate (surf => surfaces(i))
             rho = sqrt(s(i))

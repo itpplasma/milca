@@ -52,6 +52,7 @@ program test_ideal_flux_tokamak
         call field_and_balance(geometric, 'geom. ')
         call field_and_balance(toroidal, 'tor.  ')
     end if
+    if (mode == 'all' .or. mode == 'separatrix') call separatrix()
     if (mode == 'all' .or. mode == 'invariance') call invariance()
     if (mode == 'all' .or. mode == 'mercier') call mercier_large_aspect()
     if (mode == 'all' .or. mode == 'aligned') call aligned_boozer()
@@ -69,6 +70,48 @@ contains
         print '(a,es10.2)', 'spread of the flux per rho**2', maxval(slope)/minval(slope) - 1
         if (maxval(slope)/minval(slope) > 1.001_dp) error stop 'label is not the toroidal flux'
     end subroutine toroidal_label
+
+    subroutine separatrix()
+        ! psi = (R^2 - 1)^2/4 + (R^2 - c) Z^2/2 is a Solov'ev equilibrium with two X-points at
+        ! R^2 = c, Z^2 = 1 - c and psi_x = (1 - c)^2/4, F F' = c. The chart of a G-EQDSK file ends
+        ! at 0.99 psi_x. On the outboard midplane R^2 = 1 + (1 - c) sqrt(psi/psi_x)
+        integer, parameter :: n = 513, nt = 720
+        real(dp), parameter :: c = 0.25_dp, edge = (1 - c)**2/4, last = 0.99_dp
+        real(dp), allocatable :: psi(:, :)
+        type(psi_grid_t) :: g
+        type(tokamak_chart_t) :: chart
+        type(flux_point_t) :: pt
+        real(dp) :: r, z, label(0:nt - 1), worst(2)
+        integer :: i, j, status, nbreak
+        allocate (psi(n, n))
+        do j = 1, n
+            do i = 1, n
+                r = 0.1_dp + 1.5_dp*(i - 1)/(n - 1); z = -1.2_dp + 2.4_dp*(j - 1)/(n - 1)
+                psi(i, j) = (r**2 - 1)**2/4 + (r**2 - c)*z**2/2
+            end do
+        end do
+        call psi_grid_init(g, psi, 0.1_dp, 1.5_dp, 0.0_dp, 2.4_dp, 1.0_dp, 0.0_dp, edge, &
+            1.0_dp, [(sqrt(1 + 2*c*edge*(i/100.0_dp - 1)), i = 0, 100)], status)
+        if (status /= 0) error stop 'grid with a separatrix'
+        do nbreak = 24, 36, 12
+            call tokamak_chart_init(chart, g, last, 0, 40, nbreak, 96, 512, 1.0_dp, status, &
+                toroidal=.true.)
+            if (status /= 0) error stop 'chart next to a separatrix'
+            worst = 0
+            do i = 1, 20
+                do j = 0, nt - 1
+                    call chart%evaluate(i/20.0_dp, j*2*acos(-1.0_dp)/nt, 0.0_dp, pt)
+                    r = hypot(pt%x(1), pt%x(2)); z = pt%x(3)
+                    label(j) = ((r**2 - 1)**2/4 + (r**2 - c)*z**2/2)/edge
+                end do
+                worst(1) = max(worst(1), maxval(label) - minval(label))
+            end do
+            worst(2) = maxval(abs(label - last))
+            print '(a, i4, 2es10.2)', 'separatrix: flux on a surface, at the last one', nbreak, worst
+            ! 40 harmonics leave 1.7e-3, 80 leave 1.5e-4
+            if (any(worst > 3.0e-3_dp)) error stop 'chart next to a separatrix'
+        end do
+    end subroutine separatrix
 
     subroutine solovev_grid(g)
         type(psi_grid_t), intent(out) :: g
