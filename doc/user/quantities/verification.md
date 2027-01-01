@@ -36,24 +36,27 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         shafranov["expansion in the inverse aspect ratio (Shafranov)"]
+        fast_isotropic["isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions"]
         island_width["saturated island from the energy of the 3D equilibrium"]
     end
     exact_equilibrium ---|"5e-6"| grad_shafranov
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     grad_shafranov ---|"2.8 %"| shafranov
     linkStyle 1 stroke:#c99a00,stroke-width:3px
+    nested_map ---|"3.3 %"| fast_isotropic
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
     exact_equilibrium ---|"2e-5"| nested_map
-    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
-    gvec ---|"3e-5"| nested_map
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
-    grad_shafranov ---|"1.0 %"| resistive_mhd
+    gvec ---|"3e-5"| nested_map
     linkStyle 4 stroke:#2e7d4f,stroke-width:3px
-    exact_equilibrium ---|"1e-4"| nonnested
+    grad_shafranov ---|"1.0 %"| resistive_mhd
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    exact_equilibrium ---|"1e-4"| nonnested
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     relaxed_regions ---|"3.0 %"| island_width
-    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
     nested_map ---|"0.1 %"| resistive_mhd
-    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -93,6 +96,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|
 | exact equilibria: Solov'ev, screw pinch, sheared toroidal states and Grad-Shafranov equation | poloidal flux | \(a/R_0\) \(0.3\) | 5e-6, verified | 8e-6 | none, equal equations | none | `gs_spline_solovev_rate` |
 | Grad-Shafranov equation and expansion in the inverse aspect ratio (Shafranov) | vertical field of a free plasma | \(a/R_0\) \(0.0625\) to \(0.25\) | 2.8 %, accepted | 3.1 % | \((a/R_0)^2\). Cause: falls as the square of the inverse aspect ratio in three steps | current profile | `gs_free_boundary_t5_large_aspect_shafranov` |
+| nested 3D equilibrium and isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions | displacement of the magnetic axis by fast ions | \(T_\perp/T_\parallel\) \(0.5\) to \(2\), \(a/R_0\) \(0.05\) to \(0.2\) | 3.3 %, accepted | 3.5 % | \(a/R_0\). Cause: falls with the inverse aspect ratio, 0.6 % at 0.05 | boundary, rotational transform | `fast_pressure_shift` |
 | vacuum field of coils and relaxed regions between ideal interfaces | field of the coils inside a surface | \(\beta\) \(0\) | 1e-4, verified | 2e-4 | none, equal equations | none | `mrx_beltrami_qa_biot_savart` |
 | exact equilibria: Solov'ev, screw pinch, sheared toroidal states and nested 3D equilibrium | magnetic field with shear and pressure | \(modes\) \(8\) | 2e-5, verified | 2e-5 | none, equal equations | none | `spline_fourier_exact_landreman` `spline_fourier_exact_sheared` `spline_fourier_exact_issan` |
 | nested 3D equilibrium of GVEC and nested 3D equilibrium | energy and axis of the equilibrium | \(periods\) \(1\) to \(5\) | 3e-5, verified | 2e-4 | none, equal equations | boundary, profiles, spline space | `spline_fourier_gvec_tokamak` `spline_fourier_gvec_qa` `equilibrium_nested_sf-inverse-vs-gvec-w7x` |
@@ -923,6 +927,7 @@ flowchart TB
 | Model | Missing |
 |---|---|
 | 3D equilibrium with islands | island with pressure gradient against an evolution |
+| isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions | stellarators only in a benchmark script |
 | thin resistive wall around a plasma | the circuits of the vertical instability with the same wall |
 | height and width of the pedestal | not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements |
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |

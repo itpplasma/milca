@@ -86,7 +86,23 @@ $$
 so the isotropic pressure $(p_\parallel+p_\perp)/2$ drives the same currents, not the mean $(p_\parallel+2p_\perp)/3$. It acts for
 `hot_anisotropy = 1`.
 
-FASTTABLE
+Displacement of the magnetic axis by beam ions with $p_\parallel+p_\perp=200$ kPa $(1-\rho^2)^2$ in the ITER example and 100 kPa in the quasi-axisymmetric stellarator
+of [`precise-qa-bootstrap.nml`](../examples/nested-equilibrium/precise-qa-bootstrap.nml) at 5.9 T with 50 MW
+([script](../benchmarks/steady-plasma/fast_ions.py)). $B_c$ over the root mean square field is 0.7 and 1:
+
+| $T_\perp/T_\parallel$ | ITER, $p_\parallel\ne p_\perp$ [mm] | $(p_\parallel+p_\perp)/2$ | $(p_\parallel+2p_\perp)/3$ | stellarator [mm] | $(p_\parallel+p_\perp)/2$ | $(p_\parallel+2p_\perp)/3$ |
+|---|---|---|---|---|---|---|
+| 0.25 | 14.6, 14.6 | 13.4 | 10.8 | 55.7, 55.7 | 55.1 | 43.9 |
+| 0.5 | 14.3, 14.3 | 13.4 | 11.9 | 55.5, 55.4 | 55.1 | 48.8 |
+| 2 | 12.1, 12.6 | 13.4 | 14.9 | 54.5, 53.1 | 55.1 | 61.4 |
+| 4 | 10.7, 10.9 | 13.4 | 16.1 | 54.1, 49.6 | 55.1 | 66.4 |
+| 8 | 9.7, 8.9 | 13.4 | 16.9 | 53.5, 42.6 | 55.1 | 69.8 |
+
+- $(p_\parallel+p_\perp)/2$ is enough for the equilibrium to 11 % of what the fast ions do for $T_\perp/T_\parallel$ between 0.25 and 2. This covers alpha
+  particles, ion beams along the field and most oblique beams. In ITER the remaining error of $\iota$ at the edge is below 4e-4.
+- Beams across the field and ions heated at a resonance, $T_\perp/T_\parallel\ge4$, need the anisotropic equilibrium. The error is 23 to 51 % in the tokamak. In the
+  stellarator it depends on $B_c$, 2 to 30 %.
+- The mean pressure is wrong by 12 to 90 %.
 
 ## Iteration
 
