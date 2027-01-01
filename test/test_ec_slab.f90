@@ -267,6 +267,8 @@ contains
             print '(a, f8.1, i7, 6f12.8)', 'mu, nodes, converted, Bernstein', mu(k), w%nodes, &
                 warm(:, k), w%bernstein, cold
             call require(maxval(abs(warm(:, k) - w%bernstein)), 0.0_dp, 1.0e-6_dp, 'power')
+            ! The thermal term is of the order 1/mu, and so is its effect
+            call require(maxval(abs(warm(:, k) - cold)), 0.0_dp, 1/mu(k), 'cold limit')
             if (k > 1) cycle
             call ec_warm_scatter(slab, 0.1_dp, best + 0.05_dp, mu(k), 6.0_dp, 0.05_dp, fine, status)
             call require(maxval(abs(fine%s - w%s)), 0.0_dp, 1.0e-5_dp, 'mesh')
