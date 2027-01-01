@@ -68,7 +68,7 @@ the class (b) "J = curl B in an interface-aware sense".
 Ideal MHD conserves ι on every surface, so the state that a perturbation makes from nested surfaces with a smooth ι has a smooth ι.
 At finite amplitude it is a C⁰ map: the surfaces bunch at the rational such that the resonant field jumps from one sign to the
 other, over a layer whose half width is half the jump of the linear displacement
-([Zhou et al. 2019](https://doi.org/)). The [spline-Fourier map](spline-fourier-map.md) solves this case, with cells smaller than that layer.
+([Zhou et al. 2019](https://doi.org/10.1063/1.5068778)). The [spline-Fourier map](spline-fourier-map.md) solves this case, with cells smaller than that layer.
 
 In the linear limit the layer has no width. The idea "interface at the rational label, C⁰ map, smooth elsewhere" then
 fails. The linear ideal
