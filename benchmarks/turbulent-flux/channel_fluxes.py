@@ -5,7 +5,7 @@ usage: channel_fluxes.py decks GACODE DATABASE > FILE.nml        input of benchm
 
 GACODE: checkout of https://github.com/gafusion/gacode, whose profiles_gen/sample_data holds the profiles and
 the power densities of two DIII-D discharges. DATABASE: directory of ../profile-transport/profile_database.py with
-those of the ITPA profile database, whose ions are deuterium and the carbon of the effective charge, as in profile_transport. No coefficient was fitted to these discharges. Units: fluxes over
+those of the ITPA profile database, whose ions are deuterium and the carbon of the mean effective charge, as in profile_transport. No coefficient was fitted to these discharges. Units: fluxes over
 n_e T_e c_s (rho_s/a)^2, c_s = (T_e/m_D)^(1/2), rho_s in B_unit = q/r dpsi/dr, a the half width of the last surface.
 """
 import math
@@ -107,7 +107,7 @@ class Archived(Discharge):
         zero = np.zeros(51)
         get = lambda name, factor=1.0: d(name, rho, zero)[:, None] * factor
         te, ti, ne = (d(x if x in d.signals else "TE", rho) for x in ("TE", "TI", "NE"))
-        zeff = d("ZEFFR", rho, np.full(51, charge)) if charge is None else np.full(51, charge)
+        zeff = np.full(51, charge or np.mean(d("ZEFFR", rho)[rho < profile_database.EDGE]))
         carbon = ne * (zeff - 1) / 30
         rotation = next((get(x) for x in ("VROT", "VROTM", "VROTXP") if x in d.signals), get("none"))
         self.data = {"rmin": get("RMINOR"), "rmaj": get("RMAJOR"), "kappa": get("KAPPAR"), "delta": get("DELTAR"),
