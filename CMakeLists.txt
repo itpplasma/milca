@@ -597,14 +597,14 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
 target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
     src/edge/field_aligned_mesh.f90)
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
-    src/edge/heat_3d.f90 src/edge/atoms_3d.f90 src/edge/flow_3d.f90
-    src/edge/transport_profiles.f90
+    src/edge/heat_3d.f90 src/edge/atoms_3d.f90 src/edge/atoms_kinetic_3d.f90 src/edge/flow_3d.f90
+    src/edge/transport_profiles.f90 src/edge/edge_probes.f90
     src/edge/charge_states_3d.f90 src/edge/line_heat.f90
     src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
-        coupled refactor flute sonic potential diamagnetic drift charge_states impurity_radius closure
+        coupled refactor flute sonic potential diamagnetic closed_surface rotation response drift viscosity charge_states impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
@@ -1633,7 +1633,7 @@ endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
 target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
-foreach(check invariants contours logarithm slowing ledger rays core states penetration parallel sphere banana plateau
+foreach(check invariants contours logarithm slowing ledger rays core states penetration parallel sphere bounce banana plateau
         collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 900 PROCESSORS 2
@@ -3345,6 +3345,11 @@ set_tests_properties(edge_transport_sn_app PROPERTIES PROCESSORS 4
 add_test(NAME edge_transport_restart_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_restart.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_test(NAME edge_transport_atoms_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_atoms.sh
+    $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_transport_atoms_app PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4")
 set_tests_properties(edge_transport_restart_app PROPERTIES PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(edge_divertor app/edge_divertor.f90)

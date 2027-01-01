@@ -92,6 +92,12 @@ program test_heat_3d
         call potential()
     case ('diamagnetic')
         call diamagnetic()
+    case ('closed_surface')
+        call closed_surface()
+    case ('rotation')
+        call rotation()
+    case ('viscosity')
+        call viscosity()
     case ('drift')
         call drift()
     case ('charge_states')
@@ -102,6 +108,8 @@ program test_heat_3d
         call impurity_radius()
     case ('ripple')
         call ripple()
+    case ('response')
+        call response()
     case ('refactor')
         call refactor()
     case ('flute')
@@ -412,18 +420,22 @@ contains
     end subroutine directional
 
     ! Lines without shear along phi between plates at phi = pi -+ half.
-    subroutine tube_mesh(m, r0, half, planes)
+    subroutine tube_mesh(m, r0, half, planes, step)
         type(fa_mesh_t), intent(out) :: m
         real(dp), intent(in) :: r0, half
+        real(dp), intent(in), optional :: step    ! between the nodes across, else 0.1 mm
         integer, intent(in) :: planes
         type(circular_field_t) :: field
         type(edge_mesh_t) :: wall
         type(fa_grid_t) :: grid
+        real(dp) :: h
         integer :: i, k, st
+        h = 1e-4_dp
+        if (present(step)) h = step
         field%r0 = r0; field%straight = .true.; field%periods = 1
         grid%planes = planes; grid%order = 4; grid%substeps = 20
-        grid%r = spread([(r0 + 1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
-        grid%z = spread([(1e-4_dp*(i - 2.5_dp), i=1, 4)], 2, 1)
+        grid%r = spread([(r0 + h*(i - 2.5_dp), i=1, 4)], 2, 1)
+        grid%z = spread([(h*(i - 2.5_dp), i=1, 4)], 2, 1)
         do k = 0, 1
             call mesh_add_plate(wall, r0, pi + (2*k - 1)*half)
         end do
@@ -580,6 +592,83 @@ contains
         call require(solver%factors == 3, 'three factorisations')
     end subroutine refactor
 
+    ! Derivatives of a plasma with parallel stress and a Coulomb logarithm of its own in its
+    ! coefficients, against plasmas solved with other coefficients. Of them, what probes in
+    ! the plasma see. The error of the differences is step^2/6 of a third derivative of
+    ! order one.
+    subroutine response()
+        use milca_edge_probes, only: probe_weights
+        type(circular_field_t) :: field
+        type(edge_mesh_t) :: wall
+        type(fa_mesh_t) :: m
+        type(heat_model_t) :: heat
+        type(heat_state_t) :: start
+        type(flow_model_t) :: model, other
+        type(flow_state_t) :: state, near(2)
+        real(dp), parameter :: step = 0.03_dp
+        character(9), parameter :: names(6) = [character(9) :: 'chi_e', 'chi_i', 'd', &
+            'viscosity', 'power', 'density']
+        real(dp), allocatable :: dy(:, :, :), leaves(:, :), exact(:, :), w(:, :)
+        real(dp) :: g, worst(2), at(2), value(3)
+        real(dp), allocatable :: uneven(:)
+        integer, allocatable :: nodes(:)
+        integer :: k, i, st
+        logical :: ok
+        call tube_mesh(m, 100.0_dp, 4.5_dp*2*pi/32, 32, step=0.02_dp)
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        model%d = spread(1.0_dp, 1, m%n); model%eta = 0.3_dp*model%d; model%ds = 0.1_dp*model%d
+        model%chi = spread(model%d, 1, 2); model%push = 0*model%d
+        model%viscosity = 1.28_dp; model%length = 100
+        allocate (model%log_ratio(m%n), source=1.0_dp)
+        ! Heat and particles on one side of the tube only.
+        uneven = 1 + (m%x(1, :) - 100)/maxval(abs(m%x(1, :) - 100))
+        model%source = 2e23_dp*m%vol*uneven
+        model%heat = spread(1e7_dp*m%vol*uneven, 1, 2)
+        model%gauge = m%vol/sum(m%vol); model%aim = log(1.5e19_dp)
+        state%y = spread([log(50.0_dp), log(50.0_dp), log(1e19_dp), 0.0_dp, 1.0_dp], 2, m%n)
+        call flow_solve(m, model, state, st, tolerance=1e-9_dp, max_iterations=500)
+        call require(st == HEAT_OK, 'plasma')
+        allocate (dy(5, m%n, size(names)), leaves(m%nlegs, size(names)))
+        call flow_response(m, model, state, names, dy, st, wall=leaves)
+        call require(st == HEAT_OK, 'derivatives')
+        do k = 1, size(names)
+            do i = 1, 2
+                g = exp((2*i - 3)*step)
+                other = model
+                select case (k)
+                case (1); other%chi(1, :) = g*model%chi(1, :)
+                case (2); other%chi(2, :) = g*model%chi(2, :)
+                case (3); other%d = g*model%d; other%eta = g*model%eta
+                case (4); other%eta = g*model%eta
+                case (5); other%heat = g*model%heat
+                case (6); other%aim = model%aim + log(g)
+                end select
+                near(i) = state
+                call flow_solve(m, other, near(i), st, tolerance=1e-9_dp, max_iterations=500, &
+                    begun=.true.)
+                call require(st == HEAT_OK, 'plasma beside')
+            end do
+            exact = (near(2)%y - near(1)%y)/(2*step)
+            worst(1) = maxval(abs(exact - dy(:, :, k)))/maxval(abs(exact))
+            associate (ions => (near(2)%wall(3, :) - near(1)%wall(3, :))/(2*step))
+                worst(2) = maxval(abs(ions - leaves(:, k)))/maxval(abs(ions))
+            end associate
+            print '(2a, 3es10.2)', 'largest derivative, its error, that of the wall: ', names(k), &
+                maxval(abs(exact)), worst
+            call require(all(worst < 3e-3_dp), 'derivative in '//names(k))
+        end do
+        call limiter(m, heat, start, field, wall)
+        ! Between the nodes and next to the wall a linear function is met with its slopes.
+        do i = 1, 40
+            at = [1.21_dp + 0.021_dp*i, -0.49_dp + 0.98_dp*modulo(0.618_dp*i, 1.0_dp)]
+            call probe_weights(m, at(1), at(2), nodes, w, ok)
+            call require(ok, 'nodes around a probe')
+            value = matmul(2 + 3*m%x(1, nodes) - 5*m%x(3, nodes), w)
+            call require(all(abs(value - [2 + 3*at(1) - 5*at(2), 3.0_dp, -5.0_dp]) < 1e-9_dp), &
+                'plane through the nodes')
+        end do
+    end subroutine response
+
     ! Circular surfaces with |grad psi| = R B_pol = F s/(R0 q(s)) at the minor radius s.
     subroutine flute()
         type(circular_field_t) :: field
@@ -637,6 +726,89 @@ contains
             deallocate (y, phi)
         end do
     end subroutine diamagnetic
+
+    ! The resistance along the field lets a plasma through closed surfaces at the rate of
+    ! Pfirsch and Schlueter, n V = 2 q^2 p'/(sigma B^2) for all of the pressure, electrons and
+    ! ions alike. A density that is uneven on the surface adds nothing: what E x B brings in,
+    ! the magnetic drift of the electrons carries out. That of the ions has the other sign, so
+    ! that they stay only since the current across the field is made of ions.
+    subroutine closed_surface()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: r0 = 10, a = 1, te = 100, uneven = 0.1_dp, &
+            edge = 0.6_dp
+        real(dp), allocatable :: y(:, :), phi(:), r(:, :)
+        real(dp) :: x, z, out, exact, heat, sigma
+        integer :: i, ti
+        logical :: ok
+        field%r0 = r0; field%f = 20; field%q0 = 1.3_dp; field%q2 = 0
+        call circular_mesh(m, field, a, 28, 8, 6)
+        do ti = 1, 2
+            call uniform_model(m, model)
+            model%kap0(1) = 1; model%drift = 1; model%d = 0; model%eta = 0; model%chi = 0
+            model%tau0 = 0; model%ambipolar = 1 + 0*model%d; model%poloidal = 0*model%d
+            allocate (y(5, m%n), r(5, m%n))
+            do i = 1, m%n
+                x = m%x(1, i) - r0; z = m%x(3, i)
+                y(:, i) = [log(te), log(ti*te), log(1e19_dp*(1.2_dp - x**2 - z**2)) + uneven*z, &
+                    0.0_dp, 2.5_dp*te/volt]
+            end do
+            call current_balance(m, model, y, phi)
+            y(5, :) = phi/volt
+            call flow_residual(m, model, y, r, ok)
+            associate (inside => hypot(m%x(1, :) - r0, m%x(3, :)) < edge)
+                out = sum(r(3, :), mask=inside)/(100*qe)
+                heat = sum(r(2, :), mask=inside)/(2.5_dp*qe*ti*te)
+            end associate
+            sigma = 1.96_dp/3.2_dp*model%kap0(1)*te**1.5_dp
+            exact = 2*field%q0**2*(2*edge*1e19_dp*(1 + ti)*te*qe)/(sigma*(field%f/r0)**2)* &
+                1e19_dp*(1.2_dp - edge**2)*4*pi**2*r0*edge
+            print '(a, i3, 2f9.4)', 'Ti/Te, ions and their heat through a surface/exact', ti, &
+                out/exact, heat/exact
+            call require(ok .and. abs(out/exact - 1) < 0.05_dp, 'ions through a closed surface')
+            deallocate (y, r, phi)
+        end do
+    end subroutine closed_surface
+
+    ! E x B turns a plasma on closed surfaces and lets none of it out. What leaves on the grid
+    ! is written as a diffusivity.
+    subroutine rotation()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: r0 = 10, a = 1, edge = 0.62_dp, width = 0.1_dp, speed1 = 1e4_dp
+        real(dp), allocatable :: y(:, :), r(:, :)
+        real(dp) :: out(0:1), leak(2), rad
+        integer :: i, k, c
+        logical :: ok
+        field%r0 = r0; field%f = 20; field%q0 = 1.3_dp; field%q2 = 0
+        do c = 1, 2
+            call circular_mesh(m, field, a, 28*c, 4, 4)
+            call uniform_model(m, model)
+            model%kap0 = 0; model%drift = 1; model%d = 0; model%eta = 0; model%chi = 0
+            model%tau0 = 0; model%ds = 0; model%ambipolar = 0*model%d; model%poloidal = 0*model%d
+            allocate (y(5, m%n), r(5, m%n))
+            do k = 0, 1
+                do i = 1, m%n
+                    rad = hypot(m%x(1, i) - r0, m%x(3, i))
+                    y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp*(1.1_dp - &
+                        tanh((rad - edge)/width))), 0.0_dp, k*speed1*(field%f/r0)*rad**2/(2*edge*volt)]
+                end do
+                call flow_residual(m, model, y, r, ok)
+                call require(ok, 'turning plasma')
+                out(k) = sum(r(3, :), mask=hypot(m%x(1, :) - r0, m%x(3, :)) < edge)/(100*qe)
+            end do
+            leak(c) = (out(1) - out(0))/(4*pi**2*r0*edge*1e19_dp/width)
+            print '(a, i4, 2es12.3)', 'cells, diffusivity [m2/s] and its part of v h', 28*c, &
+                leak(c), leak(c)/(speed1*2*a/(28*c))
+            deallocate (y, r)
+        end do
+        ! A thousandth of an upstream scheme, v h/2, and less than half of the 0.3 m2/s taken for
+        ! turbulence in a reactor. The scheme is of second order at least.
+        call require(abs(leak(2)) < 5e-4_dp*speed1*2*a/56 .and. abs(leak(2)) < abs(leak(1))/4, &
+            'turning plasma on closed surfaces')
+    end subroutine rotation
 
     ! Impurity between two plates in a plasma at rest in the middle: the density of charge 2,
     ! made at a uniform rate, follows d n' = w n - S x. Then the ratios of the charges where
@@ -758,27 +930,26 @@ contains
         phi = volt*(phi + y(5, :))
     end subroutine current_balance
 
-    ! Drifts of the ions in a given potential against div(n b x grad(phi)/B) with
-    ! b = F/(R B) e_phi, and
-    ! the work on the pressure against the power that the current of both species takes.
+    ! Drifts of the ions in a given plasma that moves near the speed of sound against the
+    ! divergences of E x B, v = b x grad(phi)/B, and of the magnetic drifts, 2 dG/dZ/(e F) with
+    ! the means G of a Maxwellian, for b = F/(R B) e_phi. The work on the pressure against the
+    ! power that the current of both species takes.
     subroutine drift()
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(2), top, x, z, exact, n, nx, nz, px, pz, balance, limit
+        real(dp) :: error(3, 2), top(3), exact(3), balance, limit, unit(3), a, &
+            leak(2)
         integer :: c, i
         logical :: ok
-        field%r0 = 1.65_dp; field%f = -4; field%q0 = 1.5_dp; field%q2 = 0
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
         do c = 1, 2
             call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
             call uniform_model(m, model)
             allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
             do i = 1, m%n
-                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
-                y(:, i) = [log(100.0_dp + 20*x), log(150.0_dp - 30*z), &
-                    log(1e19_dp*(2 + sin(x + 2*z))), 0.3_dp*cos(x - z), &
-                    sin(2*x - z)]
+                y(:, i) = moving(m%x(1, i), m%x(3, i))
             end do
             call flow_residual(m, model, y, r0, ok)
             model%drift = 1
@@ -790,26 +961,224 @@ contains
                 model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*r1(3, :)))/ &
                 sum(abs(y(5, :)*r1(5, :)))
             limit = 1e-13_dp*sum(abs(y(5, :)*r0(5, :)))/sum(abs(y(5, :)*r1(5, :)))
-            error(c) = 0; top = 0
+            error(:, c) = 0; top = 0; unit = [100*qe, model%mass(2)*speed**2, qe]
             do i = 1, m%n
-                x = 3*(m%x(1, i) - 1.65_dp); z = 3*m%x(3, i)
-                if (hypot(x, z) > 1) cycle
-                n = 2 + sin(x + 2*z); nx = 3*cos(x + 2*z); nz = 2*nx
-                px = 6*volt*cos(2*x - z); pz = -px/2
-                ! The last term is the magnetic drift of the ions, 2 d(n Ti)/dZ/(e F).
-                exact = 1e19_dp*(m%x(1, i)*(nx*pz - nz*px) + 2*n*pz + 2*(nz*(150 - 30*z) &
-                    - 90*n))/field%f*m%vol(i)
-                error(c) = max(error(c), abs(r1(3, i)/(100*qe) - exact)/m%vol(i))
-                top = max(top, abs(exact)/m%vol(i))
+                if (hypot(m%x(1, i) - 1.65_dp, m%x(3, i)) > 1.0_dp/3) cycle
+                exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe))/field%f
+                error(:, c) = max(error(:, c), abs(r1([3, 4, 2], i)/unit/m%vol(i) - exact))
+                top = max(top, abs(exact))
             end do
-            error(c) = error(c)/top
-            print '(a, i5, 2es11.2)', 'E x B, error and balance of its power', 16*c, error(c), &
-                balance
+            error(:, c) = error(:, c)/top
+            print '(a, i5, 4es11.2)', 'drifts, error of particles, momentum, heat, balance', &
+                16*c, error(:, c), balance
             call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts')
+            ! Cold ions have no heat to lose. Between cells of different density and flow the
+            ! drifts bring them that of the relative motion, also where the drifts set in.
+            model%drifting = min(max((hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) - 0.2_dp)/0.05_dp, &
+                0.0_dp), 1.0_dp)
+            do i = 1, m%n
+                y(2:4, i) = [log(1e-2_dp), log(1e19_dp) - 9*mod(i, 2), 0.5_dp*(-1)**i*mod(i, 3)]
+            end do
+            call flow_residual(m, model, y, r1, ok)
+            model%drift = 0
+            call flow_residual(m, model, y, r0, ok)
+            r1 = r1 - r0
+            print '(a, 2es11.2)', 'heat that cold ions lose and gain', maxval(r1(2, :)), &
+                maxval(-r1(2, :))
+            call require(maxval(r1(2, :)) < 3e-3_dp*maxval(-r1(2, :)), 'heat of cold ions')
+            ! The power balances also where the drifts set in.
+            do i = 1, m%n
+                y(:, i) = moving(m%x(1, i), m%x(3, i))
+            end do
+            call flow_residual(m, model, y, r0, ok)
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok)
+            r1 = r1 - r0
+            balance = (sum(r1(1:2, :)) + sum(y(5, :)*r1(5, :)) + sum(y(4, :)*r1(4, :)) - &
+                model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*r1(3, :)))/ &
+                sum(abs(y(5, :)*r1(5, :)))
+            print '(a, es11.2)', 'the same balance where the drifts set in', balance
+            call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts that set in')
+            model%drift = 0
+            ! Pressures that are constant on circles drive no net flow through them.
+            do i = 1, m%n
+                a = hypot(m%x(1, i) - 1.65_dp, m%x(3, i))
+                y(:, i) = [log(1500 - 2500*a), log(1500 - 2500*a), log(3e19_dp - 3e19_dp*a), &
+                    0.0_dp, 0.0_dp]
+            end do
+            call flow_residual(m, model, y, r0, ok)
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok)
+            r1 = r1 - r0
+            leak = [sum(r1(3, :), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.225_dp), &
+                sum(abs(r1(3, :)), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.225_dp)]
+            print '(a, 2es11.2)', 'net and total drift of particles inside a circle', leak
+            call require(abs(leak(1)) < 3e-3_dp*leak(2), 'net drift through a circle')
+            deallocate (y, r1, r0, model%drifting)
+        end do
+        call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
+    end subroutine drift
+
+    ! Force of the viscosity on a flow that varies along the field against
+    ! B^(3/2) grad_par(eta/B^2 grad_par(B^(1/2) u)), from the stress p_par - p_perp of
+    ! Braginskii, no force on u = B^(-1/2) and the energy of the flow as heat of the ions.
+    subroutine viscosity()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :), r2(:, :)
+        real(dp) :: error(2), top, exact, heat, still, spin(2), tau
+        integer :: c, i, kind
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 2; field%q2 = 0
+        do c = 1, 2
+            call circular_mesh(m, field, 0.5_dp, 24*c, 12*c, 6)
+            call uniform_model(m, model)
+            model%tau0 = 4e10_dp; model%stress_limit = 1e9_dp
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n), r2(5, m%n))
+            do kind = 1, 2
+                do i = 1, m%n
+                    y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp), &
+                        merge(0.1_dp*wave(m%x(1, i), m%x(3, i)), &
+                        0.1_dp/sqrt(norm2(m%b(:, i))), kind == 1), 0.0_dp]
+                end do
+                model%viscosity = 0
+                call flow_residual(m, model, y, r0, ok)
+                model%viscosity = 1.28_dp
+                call flow_residual(m, model, y, r1, ok)
+                call require(ok, 'plasma with viscosity')
+                r1 = r1 - r0
+                if (kind == 1) then
+                    ! Ions that stream freely over 10 m. n, Ti and with them the share are uniform.
+                    model%length = 10
+                    call flow_residual(m, model, y, r2, ok)
+                    model%length = 1e9_dp
+                    tau = 4e10_dp*sqrt(2*model%mass(2)/model%mass(1))*1e3_dp/1e19_dp
+                    r2(4, :) = r2(4, :) - r0(4, :) - r1(4, :)/ &
+                        (1 + 1.28_dp*tau*sqrt(100*qe/model%mass(2))/10)
+                    call require(ok .and. maxval(abs(r2(4, :))) < 1e-6_dp*maxval(abs(r1(4, :))), &
+                        'viscosity of streaming ions')
+                end if
+                if (kind == 2) then
+                    still = maxval(abs(r1(4, :)/m%vol), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.3_dp)/top
+                    exit
+                end if
+                ! Residuals of the momentum count with the unit speed.
+                heat = sum(r1(2, :)) + sum(y(4, :)*r1(4, :))
+                error(c) = 0; top = 0
+                do i = 1, m%n
+                    if (hypot(m%x(1, i) - 1.65_dp, m%x(3, i)) > 0.3_dp) cycle
+                    exact = -speed**2*stretch(field, 3, m%x(1, i), m%x(3, i))*1.28_dp* &
+                        qe*4e10_dp*sqrt(2*model%mass(2)/model%mass(1))*1e5_dp
+                    error(c) = max(error(c), abs(r1(4, i)/m%vol(i) - exact))
+                    top = max(top, abs(exact))
+                end do
+                error(c) = error(c)/top
+                heat = heat/sum(abs(r1(2, :)))
+            end do
+            print '(a, i5, 3es11.2)', 'viscosity, error of force, of B^(-1/2), of energy', &
+                24*c, error(c), still, heat
+            call require(abs(heat) < 1e-11_dp, 'heat of the viscosity')
+            deallocate (y, r1, r0, r2)
+        end do
+        call require(error(2) < 0.05_dp .and. error(1)/error(2) > 3, 'force of the viscosity')
+        call require(still < 1e-6_dp, 'viscosity of a flow without stretching')
+        ! A plasma that rotates about the axis with V = om R e_phi, u = V . b and the potential
+        ! of E = -V x B, B_R = Z F/(q0 R0 R), B_Z = -(R - R0) F/(q0 R0 R), has no stress. Without the flow across the field
+        ! the first part alone remains.
+        do c = 1, 2
+            call circular_mesh(m, field, 0.5_dp, 24*c, 12*c, 6)
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
+            do i = 1, m%n
+                y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp), 1e4_dp*m%x(1, i)* &
+                    m%b(2, i)/norm2(m%b(:, i))/speed, -1e4_dp*field%f/(field%r0*field%q0)* &
+                    ((m%x(1, i) - field%r0)**2 + m%x(3, i)**2)/2/volt]
+            end do
+            call uniform_model(m, model)
+            model%tau0 = 4e10_dp
+            do kind = 1, 2
+                model%drift = kind - 1
+                model%viscosity = 0
+                call flow_residual(m, model, y, r0, ok)
+                model%viscosity = 1.28_dp
+                call flow_residual(m, model, y, r1, ok)
+                call require(ok, 'plasma that rotates')
+                spin(kind) = maxval(abs((r1(4, :) - r0(4, :))/m%vol), &
+                    hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.3_dp)
+            end do
+            print '(a, i5, es11.2)', 'stress of a rotation with over without the flow across', &
+                24*c, spin(2)/spin(1)
             deallocate (y, r1, r0)
         end do
-        call require(error(2) < 0.02_dp .and. error(1)/error(2) > 3, 'E x B')
-    end subroutine drift
+        call require(spin(2) < 0.02_dp*spin(1), 'viscosity of a rotation')
+        ! 24 - ln(n^(1/2)/T) = 12.03 at 20 eV and 1e13 cm^-3, 23 - ln(n^(1/2)/T^(3/2)) = 9.68 at 3 eV,
+        ! where n in cm^-3 [NRL Plasma Formulary].
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        call require(abs(15/coulomb_ratio(model%tau0, log(20.0_dp), log(1e19_dp)) - 12.03_dp) < &
+            0.01_dp .and. abs(15/coulomb_ratio(model%tau0, log(3.0_dp), log(1e19_dp)) - 9.68_dp) &
+            < 0.01_dp, 'Coulomb logarithm')
+    end subroutine viscosity
+
+    ! Flow (1) times B^(1/2), its slope along the field over B^2 (2) and the slope of that
+    ! times B^(3/2) (3) at a point.
+    recursive real(dp) function stretch(field, level, r, z) result(g)
+        type(circular_field_t), intent(in) :: field
+        integer, intent(in) :: level
+        real(dp), intent(in) :: r, z
+        real(dp), parameter :: h = 1e-3_dp
+        real(dp) :: b(3), size_b
+        integer :: st
+        call field%eval([r, 0.0_dp, z], b, st)
+        size_b = norm2(b)
+        if (level == 1) then
+            g = sqrt(size_b)*0.1_dp*wave(r, z)
+            return
+        end if
+        b = b/size_b/(2*h)
+        g = b(1)*(stretch(field, level - 1, r + h, z) - stretch(field, level - 1, r - h, z)) + &
+            b(3)*(stretch(field, level - 1, r, z + h) - stretch(field, level - 1, r, z - h))
+        g = merge(g/size_b**2, g*size_b**1.5_dp, level == 2)
+    end function stretch
+
+    pure real(dp) function wave(r, z)
+        real(dp), intent(in) :: r, z
+        wave = sin(3*(r - 1.65_dp))*cos(2*z) + z
+    end function wave
+
+    pure function moving(r, z) result(y)
+        real(dp), intent(in) :: r, z
+        real(dp) :: y(5), a, b
+        a = 3*(r - 1.65_dp); b = 3*z
+        y = [log(100.0_dp + 20*a), log(150.0_dp - 30*b), log(1e19_dp*(2 + sin(a + 2*b))), &
+            0.9_dp*cos(a - b), sin(2*a - b)]
+    end function moving
+
+    ! What leaves a volume, times F: particles, momentum in units of m speed and heat in eV,
+    ! which is the energy without that of the flow.
+    function divergences(r, z, k0) result(e)
+        real(dp), intent(in) :: r, z, k0
+        real(dp), parameter :: h = 1e-4_dp
+        real(dp) :: e(3), y(5), n, u, carried(3), field(2), dr(7), dz(7)
+        y = moving(r, z); n = exp(y(3)); u = y(4)
+        dr = (contents(r + h, z, k0) - contents(r - h, z, k0))/(2*h)
+        dz = (contents(r, z + h, k0) - contents(r, z - h, k0))/(2*h)
+        field = [dr(7), dz(7)]    ! of the potential
+        ! n, n u and p with E x B. It keeps R u and works against the pressure.
+        carried = r*(dr(1:3)*field(2) - dz(1:3)*field(1)) + 2*[n, n*u, n*exp(y(2))]*field(2)
+        e(1) = carried(1) + 2*dz(4)
+        e(2) = carried(2) + n*u*field(2) + 2*dz(5)
+        e(3) = 2.5_dp*carried(3) - r*(dr(3)*field(2) - dz(3)*field(1)) + 2*dz(6) - &
+            2*k0*u*2*dz(5) + k0*u**2*2*dz(4)
+    end function divergences
+
+    function contents(rr, zz, k0) result(g)
+        real(dp), intent(in) :: rr, zz, k0
+        real(dp) :: g(7), v(5), t, k
+        v = moving(rr, zz); t = exp(v(2)); k = k0*v(4)**2
+        g = exp(v(3))*[1.0_dp, v(4), t, t + k, v(4)*(2*t + k), &
+            2.5_dp*t**2 + 4.5_dp*t*k + k**2, 0.0_dp]
+        g(7) = volt*v(5)
+    end function contents
 
     ! The Jacobian of the coupled equations against differences.
     subroutine coupled()
@@ -830,10 +1199,13 @@ contains
         call limiter(m, heat, state, field, wall)
         model%heat_model_t = heat
         model%d = 0.5_dp + m%x(1, :); model%eta = 0.3_dp*model%d
+        model%viscosity = 1.28_dp
         model%source = 1e20_dp*m%vol; model%push = 0.1_dp*m%vol
         do nf = 4, 5
         if (nf == 5) then
             model%ds = 2*model%d; model%drift = 1
+            ! The Jacobian leaves out how the flow across the field changes the stress.
+            model%viscosity = 0
             model%ambipolar = 0.5_dp + 0*model%d; model%poloidal = 1.17_dp + 0*model%d
             deallocate (y, v, rp, rm, jv, lost)
         end if
@@ -977,7 +1349,100 @@ contains
                 qe*ionisation_ev*losses(2)/u
             call require(abs(w/u - 1) < 1e-10_dp, 'energy')
         end do
+        call particles_for_fluid(m, model)
+        model%atoms%carries = .false.
+        call particles_for_fluid(m, model)
+        call measured_density(m)
     end subroutine atoms
+
+    ! With the sources of particles in place of those of the fluid each node gets what the
+    ! particles give, less what recombination takes: ions, momentum and energy of the ions,
+    ! and from the electrons 13.6 eV per ion and the light.
+    subroutine particles_for_fluid(m, model)
+        use fortsparse, only: csc_t, csc_matvec
+        use milca_atoms_kinetic_3d, only: atoms_correction
+        use milca_atoms_3d, only: ionisation_ev
+        type(fa_mesh_t), intent(in) :: m
+        type(flow_model_t), intent(inout) :: model
+        type(flow_model_t) :: bare
+        type(csc_t) :: jac
+        real(dp) :: y(6, m%n), r(6, m%n), v(6, m%n), rp(6, m%n), rm(6, m%n), jv(6, m%n), &
+            r0(5, m%n), given(4, m%n), lost(3, m%nlegs), found(4), want(4), u, n, &
+            te, ti, born, off(4), scale(4), match, ionised, spent, losses(5)
+        integer :: i
+        logical :: ok(2)
+        do i = 1, m%n
+            y(:, i) = [log(200.0_dp), log(150.0_dp), log(1e19_dp), 0.7_dp, 5.0_dp, log(1e17_dp)] &
+                + 0.1_dp*[sin(7.0_dp*i), cos(5.0_dp*i), sin(3.0_dp*i), 5*cos(11.0_dp*i), &
+                sin(2.0_dp*i), sin(23.0_dp*i)]
+            given(:, i) = m%vol(i)*[1e17_dp*(2 + sin(4.0_dp*i)), 1e22_dp*(2 + cos(9.0_dp*i)), &
+                3*sin(6.0_dp*i), 1e5_dp*cos(8.0_dp*i)]
+        end do
+        ionised = sum(given(2, :))
+        bare = model
+        deallocate (bare%atoms)
+        allocate (model%extra(4, m%n), model%more_atoms(m%n))
+        call flow_residual(m, bare, y(:5, :), r0, ok(1), wall=lost)
+        call atoms_correction(m, model%atoms, model%mass(2), speed, y, lost(3, :), given, &
+            model%more_atoms, model%extra, match)
+        model%held = y([3, 2, 6, 4], :)
+        do i = 1, m%n
+            n = exp(y(3, i)); te = exp(y(1, i))
+            given(2, i) = match*given(1, i)*n*1e-15_dp*te**0.6_dp*(n/1e19_dp)**0.1_dp
+        end do
+        call require(abs(sum(given(2, :))/ionised - 1) < 1e-12_dp, 'number of new ions')
+        call flow_residual(m, model, y, r, ok(2), losses=losses)
+        call require(all(ok), 'residual with particles')
+        off = 0; scale = 0; spent = -sum(given(4, :))
+        do i = 1, m%n
+            u = speed*y(4, i); n = exp(y(3, i)); te = exp(y(1, i)); ti = exp(y(2, i))
+            born = m%vol(i)*n**2*1e-16_dp*te**(-0.7_dp)*(n/1e19_dp)**0.2_dp
+            found = [(r(3, i) - r0(3, i))/(100*qe), (r(4, i) - r0(4, i))/speed, &
+                r(2, i) - r0(2, i), r(1, i) - r0(1, i)]
+            found(3) = found(3) + u*found(2) - model%mass(2)*u**2/2*found(1)
+            want(:2) = [born - given(2, i), born*model%mass(2)*u - given(3, i)]
+            want(3) = born*(1.5_dp*qe*ti + model%mass(2)*u**2/2) - given(4, i)
+            want(4) = -qe*ionisation_ev*want(1) + n*(match*given(1, i)*1e-32_dp*te**0.3_dp* &
+                (n/1e19_dp)**(-0.2_dp) + m%vol(i)*n*1e-34_dp*sqrt(te)*(n/1e19_dp)**0.1_dp)
+            off = max(off, abs(found - want)); scale = max(scale, abs(want))
+            ! The balance of the fluid atoms, zero in a solution, carries their flow.
+            spent = spent + born*(1.5_dp*qe*ti + model%mass(2)*u**2/2)
+            if (model%atoms%carries) spent = spent - model%mass(2)*u**2/2*r(6, i)/(100*qe)
+        end do
+        print '(a, 5es10.2)', 'sources of particles', off/scale, losses(4)/spent - 1
+        call require(abs(losses(4)/spent - 1) < 1e-8_dp, 'energy left to the atoms')
+        call require(all(off < 1e-8_dp*scale), 'sources of particles')
+        do i = 1, m%n
+            v(:, i) = [cos(3.0_dp*i), sin(11.0_dp*i), cos(13.0_dp*i), sin(17.0_dp*i), &
+                cos(19.0_dp*i), cos(29.0_dp*i)]
+        end do
+        y = y + 0.1_dp*cshift(v, 1, 2)
+        call flow_residual(m, model, y, r, ok(1), jac=jac)
+        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [6*m%n])), [m%n, 6]))
+        call flow_residual(m, model, y + 1e-6_dp*v, rp, ok(1))
+        call flow_residual(m, model, y - 1e-6_dp*v, rm, ok(2))
+        off = [(norm2((rp(i, :) - rm(i, :))/2e-6_dp - jv(i, :))/norm2(jv(i, :)), i=1, 4)]
+        print '(a, 4es10.2)', 'Jacobian with particles', off
+        call require(all(ok) .and. all(off < 1e-6_dp), 'Jacobian with particles')
+        deallocate (model%extra, model%more_atoms, model%held)
+    end subroutine particles_for_fluid
+
+    ! The density at a place of the surface rho = 1, here a circle around the axis of the nodes,
+    ! follows from nodes beside it: exactly if ln n is linear in rho, and near the place only.
+    subroutine measured_density(m)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp) :: rho(m%n), w(m%n), centre(2), radius, place(2), far(2)
+        integer :: i
+        centre = [sum(m%vol*m%x(1, :)), sum(m%vol*m%x(3, :))]/sum(m%vol)
+        rho = [(norm2(m%x([1, 3], i) - centre), i=1, m%n)]
+        radius = 0.7_dp*maxval(rho); rho = rho/radius
+        place = centre + [0.0_dp, radius]
+        w = density_gauge(m, rho, place)
+        far = [sum(w*(m%x(1, :) - place(1))), sum(w*(m%x(3, :) - place(2)))]
+        print '(a, 4es10.2)', 'place of the density', sum(w*(43 - 5*(rho - 1))) - 43, far, radius
+        call require(abs(sum(w*(43 - 5*(rho - 1))) - 43) < 1e-12_dp, 'density at rho = 1')
+        call require(all(abs(far) < 0.05_dp*radius), 'place of the density')
+    end subroutine measured_density
 
     ! Atoms between two plates of a uniform plasma at rest against the balance of diffusion
     ! and ionisation, N = F l/D cosh(x/l)/sinh(h/l) at the distance x from the middle.

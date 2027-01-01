@@ -9,7 +9,7 @@ module milca_atoms_3d
         sparse_solver_t, sparse_factor, sparse_solve, sparse_free, &
         fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
-    use milca_edge_cooling_rate, only: cooling_t, cooling_rate
+    use milca_edge_cooling_rate, only: cooling_t, cooling_rate_smooth
     use milca_edge_transport_leaves, only: atom_node, atom_cross, atom_leg, &
         atom_side, atom_cross_limit, atom_leg_limit
     use milca_field_aligned_mesh, only: fa_mesh_t
@@ -17,11 +17,14 @@ module milca_atoms_3d
     implicit none
     private
     public :: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, atoms_solve, &
-        radiation_terms, exchange_matrix, ln_rate
+        radiation_terms, exchange_matrix, ln_rate, approach
 
     real(dp), parameter, public :: ionisation_ev = 13.598_dp
 
     type :: atoms_t
+        !> The atoms have the temperature of the ions and give them momentum and energy. Without
+        !> this only their number counts, at 10 eV, and total(4) is what new ions cost the flow.
+        logical :: carries = .true.
         !> Share of the ions into the wall that returns as atoms, share of the atoms that the
         !> wall keeps when they meet it, and the energy of those that it releases [eV].
         real(dp) :: recycling = 1, pump = 0, release = 3
@@ -35,8 +38,6 @@ module milca_atoms_3d
         !> powers [W m^3] of lines and of recombination with bremsstrahlung, by temperature and
         !> density. A process without data is absent.
         type(atomic_data_t) :: ionisation, recombination, exchange, line, continuum
-    contains
-        procedure :: approach => atoms_approach
     end type
 
     !> Impurity of the density share(a) n at node a with the cooling rate of species.
@@ -70,22 +71,23 @@ contains
         self%row(self%top) = row; self%col(self%top) = col; self%value(self%top) = value
     end subroutine triplets_add
 
-    !> Derivatives for the next step after a change of ln n by change. Where the atoms fly over many
-    !> cells the limit switches with the sign of the gradient, and Newton converges from nearby
-    !> only. With a held limit the steps converge from any guess, but linearly. The derivative of
-    !> the limit comes in as far as the changes fall. Half the missing part doubles a step, so
-    !> growth up to a larger factor is no divergence.
-    subroutine atoms_approach(self, change, growth)
-        class(atoms_t), intent(inout) :: self
+    !> Share tangent of the derivative of a flux limit for the next step after a change of the
+    !> unknowns by change, last the one before. Where the flux is close to its limit, Newton
+    !> converges from nearby only: atoms fly over many cells and the limit switches with the sign
+    !> of the gradient. With a held limit the steps converge from any guess, but linearly. The
+    !> derivative of the limit comes in as far as the changes fall. Half the missing part doubles
+    !> a step, so growth up to a larger factor is no divergence.
+    subroutine approach(tangent, last, change, growth)
+        real(dp), intent(inout) :: tangent, last
         real(dp), intent(in) :: change, growth
         real(dp) :: left
         logical :: well
-        well = change < growth*self%change
-        left = (1 - self%tangent)*merge(0.5_dp, 4.0_dp, well)
+        well = change < growth*last
+        left = (1 - tangent)*merge(0.5_dp, 4.0_dp, well)
         if (left < 1e-3_dp) left = merge(0.0_dp, 0.1_dp, well)
-        self%tangent = merge(0.0_dp, 1 - min(left, 1.0_dp), change > 0.1_dp)
-        self%change = change
-    end subroutine atoms_approach
+        tangent = merge(0.0_dp, 1 - min(left, 1.0_dp), change > 0.1_dp)
+        last = change
+    end subroutine approach
 
     !> Logarithm of a rate at ln T and ln n and its derivatives. The tables end where the
     !> values hardly matter.
@@ -110,15 +112,15 @@ contains
     end subroutine ln_rate
 
     !> Adds to the outflow r(equation, node) of milca_flow_3d what atoms carry, gain and lose.
-    !> y holds ln Te, ln Ti, ln n, u in units of speed and in its last row the logarithm of
+    !> plasma holds ln Te, ln Ti, ln n, u in units of speed and in its last row the logarithm of
     !> the density of the atoms. ions(1, l) is the flux [1/s] into the wall along leg l, the
     !> rest its derivatives in the plasma of its node. unit are the units of the equations.
     !> total: radiated power, ions made [1/s], atoms kept by the wall [1/s] and the power that
     !> atoms bring to the wall less that of those released.
-    subroutine atoms_terms(m, gas, mass, speed, y, ions, unit, r, total, jac)
+    subroutine atoms_terms(m, gas, mass, speed, plasma, ions, unit, r, total, jac)
         type(fa_mesh_t), intent(in) :: m
         type(atoms_t), intent(in) :: gas
-        real(dp), intent(in) :: mass, speed, y(:, :), ions(:, :), unit(:)
+        real(dp), intent(in) :: mass, speed, plasma(:, :), ions(:, :), unit(:)
         real(dp), intent(inout) :: r(:, :)
         type(triplets_t), intent(inout), optional :: jac
         real(dp), intent(out) :: total(4)
@@ -126,9 +128,15 @@ contains
         !> Logarithm of the diffusivity and share of the flow with derivatives in the unknowns
         !> of the node.
         real(dp) :: path(5, m%n), follow(5, m%n)
-        real(dp) :: lim, flux, u, heat
+        real(dp) :: y(size(plasma, 1), m%n), lim, flux, u, heat, slowed
+        real(dp), allocatable :: kept(:, :)
         integer :: n, na, a, l, i
-        n = m%n; na = size(y, 1); total = 0
+        n = m%n; na = size(y, 1); total = 0; slowed = 0
+        y = plasma
+        if (.not. gas%carries) then
+            kept = r([2, 4], :)
+            y(2, :) = log(10.0_dp)
+        end if
         lim = gas%limit*one_way
         call nodes()
         do i = 1, m%nlinks
@@ -155,11 +163,16 @@ contains
             end do
             call put(2, a, 4, a, -flux*mass*u*speed)
         end do
+        if (gas%carries) return
+        r([2, 4], :) = kept
+        total(4) = slowed
     contains
         subroutine put(e1, a1, e2, a2, value)
             integer, intent(in) :: e1, a1, e2, a2
             real(dp), intent(in) :: value
-            if (present(jac)) call jac%add((e1 - 1)*n + a1, (e2 - 1)*n + a2, value)
+            if (.not. present(jac)) return
+            if (.not. gas%carries .and. (e1 == 2 .or. e1 == 4 .or. e2 == 2)) return
+            call jac%add((e1 - 1)*n + a1, (e2 - 1)*n + a2, value)
         end subroutine put
 
         ! Ionisation, recombination, radiation and the wall beside the node.
@@ -194,6 +207,7 @@ contains
                 r(3, b) = r(3, b) - d(1, 3)*unit(3)
                 r(na, b) = r(na, b) + d(1, 3)*unit(na)
                 total(1:2) = total(1:2) + d(1, [4, 3])
+                slowed = slowed + mass*(speed*y(4, b))**2/2*d(1, 3)
                 do j = 1, 4
                     e = merge(na, j, j == 4)
                     call put(1, b, e, b, cost*d(1 + j, 3) + d(1 + j, 4))
@@ -335,13 +349,13 @@ contains
 
     !> Logarithm of the density of atoms in the last row of y for a plasma in the other rows,
     !> which gives the atoms source [1/s] at each node and ions [1/s] along each leg.
-    subroutine atoms_solve(m, gas, mass, speed, y, ions, ok, source)
+    subroutine atoms_solve(m, gas, mass, speed, y, ions, ok, source, tol)
         type(fa_mesh_t), intent(in) :: m
         type(atoms_t), intent(in) :: gas
         real(dp), intent(in) :: mass, speed, ions(:)
         real(dp), intent(inout) :: y(:, :)
         logical, intent(out) :: ok
-        real(dp), intent(in), optional :: source(:)
+        real(dp), intent(in), optional :: source(:), tol
         type(triplets_t) :: jac
         type(csc_t) :: a
         type(sparse_solver_t) :: solver
@@ -349,12 +363,14 @@ contains
         integer, allocatable :: mine(:), row(:), col(:)
         real(dp), allocatable :: value(:)
         real(dp) :: r(size(y, 1), m%n), arrive(size(y, 1), m%nlegs), unit(size(y, 1)), d(m%n), &
-            total(4)
+            total(4), enough
         type(atoms_t) :: now
         integer :: it, na, k, top
         na = size(y, 1)
         arrive = 0; arrive(1, :) = ions
         ok = .false.
+        enough = 1e-9_dp
+        if (present(tol)) enough = tol
         ! Without the limit of the flux the equation is linear.
         now = gas
         now%limit = 1e9_dp; now%tangent = 0
@@ -380,8 +396,8 @@ contains
             call sparse_free(solver)
             y(na, :) = y(na, :) + log(max(1 + d, 0.1_dp))
             if (it > 2) now%limit = gas%limit
-            if (it > 3) call now%approach(maxval(abs(d)), 2.5_dp)
-            ok = it > 4 .and. maxval(abs(d)) < 1e-9_dp
+            if (it > 3) call approach(now%tangent, now%change, maxval(abs(d)), 2.5_dp)
+            ok = it > 4 .and. maxval(abs(d)) < enough
             if (ok) return
         end do
     end subroutine atoms_solve
@@ -448,11 +464,11 @@ contains
         real(dp), intent(inout) :: r(:, :)
         type(triplets_t), intent(inout), optional :: jac
         real(dp), intent(out) :: power(:)
-        real(dp) :: rate, dt, dl, t
+        real(dp) :: rate, dt, t
         integer :: a
         do a = 1, m%n
             t = exp(y(1, a))
-            call cooling_rate(dirt%species, t, t, dirt%ne_tau, rate, dt, dl)
+            call cooling_rate_smooth(dirt%species, t, dirt%ne_tau, rate, dt)
             power(a) = m%vol(a)*dirt%share(a)*exp(2*y(3, a))
             r(1, a) = r(1, a) + power(a)*rate
             if (present(jac)) then

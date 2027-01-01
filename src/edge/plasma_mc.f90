@@ -56,9 +56,10 @@ module milca_plasma_mc
     !> Ions of the plasma: mass [kg], charge number, share of the electron
     !> density. Without them there are no collisions. The Coulomb logarithm
     !> of each pair follows from the density, the temperature and the speed,
-    !> unless a positive one is prescribed.
+    !> unless a positive one is prescribed. The temperature of electrons, if
+    !> given, is that of the rates of ionisation and recombination.
     type :: mc_plasma_t
-        type(edge_bg3d_t), pointer :: bg => null()
+        type(edge_bg3d_t), pointer :: bg => null(), electrons => null()
         real(dp), allocatable :: mass(:), charge(:), share(:)
         real(dp) :: coulomb_log = 0
         !> Hydrogen atoms [m^-3] in the cells of the run, of which ions of
@@ -303,7 +304,7 @@ contains
         type(marker_t), allocatable, intent(inout) :: stack(:)
         type(mc_result_t), intent(inout) :: res
         type(edge_cells_t), intent(in), optional :: cells
-        real(dp) :: f(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
+        real(dp) :: f(BG_NF), hot(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
             speed, before(3), phi, e(3), step, exchange, slope(2), total
         integer :: tri, status, rate_status(2), cell
         logical :: ended, ions, fluid
@@ -350,6 +351,10 @@ contains
             ionise = 0; recombine = 0; exchange = 0; rate_status = 0
             if (particle%rates%kind /= RATES_FROZEN) then
                 st%n = f(BG_N); st%te = f(BG_T)/qe; st%ti = st%te
+                if (associated(plasma%electrons)) then
+                    call bg3d_eval(plasma%electrons, p%o%x, hot)
+                    st%te = max(hot(BG_T)/qe, 1e-3_dp)
+                end if
                 call imp_rate_eval(particle%rates, nint(p%o%charge), particle%nuclear, st, &
                     ionise, recombine, rate_status)
             end if
@@ -724,7 +729,8 @@ contains
         if (.not. space%sheath_drop > 0) e = e + p%o%charge*particle%sheath_drop*te
         r_n = 0; r_e = 0; y = 0
         tag = space%mesh%tag(tri)
-        if (allocated(particle%wall)) call wall_response(particle%wall(tag), e, r_n, r_e, y, status)
+        if (allocated(particle%wall)) call wall_response(particle%wall(tag), e, &
+            r_n, r_e, y, status, acos(min(abs(cosine), 1.0_dp))*180/pi)
         res%tri(:TRI_ELECTRON, tri) = res%tri(:TRI_ELECTRON, tri) + &
             p%w*[1.0_dp, e*qe, side*abs(cosine), y, 2*te*qe*p%o%charge]
         res%tri(TRI_COUNT2:, tri) = res%tri(TRI_COUNT2:, tri) + [p%w, p%w*e*qe]**2

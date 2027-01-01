@@ -95,7 +95,7 @@ foreach(check solovev q95 torus gc mesh obj balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
 milca_test_labels(edge_divertor_geqdsk fast CLASSES continuum TARGETS test_edge_divertor_gs)
-foreach(check invariants contours logarithm slowing ledger rays core states penetration parallel sphere banana plateau
+foreach(check invariants contours logarithm slowing ledger rays core states penetration parallel sphere bounce banana plateau
         collisional carbon hot_carbon)
     milca_test_labels(plasma_mc_${check} fast CLASSES core TARGETS test_plasma_mc)
 endforeach()
@@ -107,6 +107,8 @@ foreach(check loop snowflake split xdivertor superx)
         TARGETS test_edge_divertor_shapes)
 endforeach()
 milca_test_labels(edge_transport_sn_app fast CLASSES apps TARGETS edge_transport)
+milca_test_labels(edge_transport_restart_app slow CLASSES apps TARGETS edge_transport)
+milca_test_labels(edge_transport_atoms_app slow CLASSES apps TARGETS edge_transport)
 milca_test_labels(edge_divertor_sn_app fast CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_loads_app fast CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_sf_app slow CLASSES apps TARGETS edge_divertor)
@@ -337,7 +339,8 @@ milca_test_labels(fuzzy_dark_matter_soliton fast CLASSES quantum TARGETS test_fu
 milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
 foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
-        coupled sonic potential diamagnetic drift charge_states impurity_radius closure
+        coupled refactor flute sonic potential diamagnetic closed_surface rotation response drift
+        viscosity charge_states impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
 endforeach()

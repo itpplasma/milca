@@ -197,13 +197,23 @@ contains
             2000.0_dp, 4.38e-31_dp, 33.93_dp, 5000.0_dp, 1.87e-31_dp, 46.72_dp, &
             1.0e4_dp, 1.33e-31_dp, 54.58_dp, 4.0e4_dp, 4.95e-32_dp, 66.83_dp], [3, 6])
         real(dp) :: left, right, a, b, z
-        integer :: i, k
+        integer :: i, k, n
         do i = 1, size(name)
             call cooling_species(name(i), s, status)
             do k = 2, 6
                 call cooling_rate(s, s%edge(k), 0.99_dp*s%edge(k), 1e17_dp, left, a, b)
                 call cooling_rate(s, s%edge(k), 1.01_dp*s%edge(k), 1e17_dp, right, a, b)
                 call close(left, right, 0.25_dp, 'edge of the fit '//name(i))
+                ! Without a jump the integral of the derivative is the difference of the rates.
+                b = 0
+                do n = 1, 1000
+                    call cooling_rate_smooth(s, s%edge(k)*(0.94_dp + (n - 0.5_dp)*0.12e-3_dp), &
+                        1e17_dp, z, a)
+                    b = b + a*s%edge(k)*0.12e-3_dp
+                end do
+                call cooling_rate(s, 0.94_dp*s%edge(k), 0.94_dp*s%edge(k), 1e17_dp, left, a, z)
+                call cooling_rate(s, 1.06_dp*s%edge(k), 1.06_dp*s%edge(k), 1e17_dp, right, a, z)
+                call close(left + b, right, 1e-4_dp, 'rate without jumps '//name(i))
             end do
             call cooling_charge(s, 1e4_dp, 1e19_dp, z, a)
             call close(z, nucleus(i), 0.05_dp, 'fully stripped '//name(i))

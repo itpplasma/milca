@@ -13,7 +13,8 @@ module milca_edge_cooling_rate
     use milca_divertor_detachment_leaves, only: cooling_fit
     implicit none
     private
-    public :: cooling_t, cooling_species, cooling_power_law, cooling_rate, cooling_charge
+    public :: cooling_t, cooling_species, cooling_power_law, cooling_rate, cooling_charge, &
+        cooling_rate_smooth
 
     integer, parameter, public :: COOLING_OK = 0, COOLING_UNKNOWN = 1
     !> n_e tau [m^-3 s] from which on the ions are in coronal equilibrium.
@@ -235,6 +236,29 @@ contains
         real(dp), intent(out) :: rate, drate_dt, drate_dlt
         call evaluate(species%edge, species%fit, t, pick, ne_tau, rate, drate_dt, drate_dlt)
     end subroutine cooling_rate
+
+    !> Cooling rate without the jumps of the fits at the edges, which would leave the balance of
+    !> a volume without a solution. Within a twentieth of an edge it turns from one fit to the
+    !> other.
+    elemental subroutine cooling_rate_smooth(species, t, ne_tau, rate, drate_dt)
+        type(cooling_t), intent(in) :: species
+        real(dp), intent(in) :: t, ne_tau
+        real(dp), intent(out) :: rate, drate_dt
+        real(dp), parameter :: width = 0.05_dp
+        real(dp) :: upper, slope, unused, x, w
+        integer :: k
+        k = minloc(abs(log(species%edge(2:6)/t)), 1) + 1
+        x = (1 + log(t/species%edge(k))/width)/2
+        if (x <= 0 .or. x >= 1) then
+            call cooling_rate(species, t, t, ne_tau, rate, drate_dt, unused)
+            return
+        end if
+        call cooling_rate(species, t, species%edge(k)*(1 - width), ne_tau, rate, drate_dt, unused)
+        call cooling_rate(species, t, species%edge(k), ne_tau, upper, slope, unused)
+        w = x**2*(3 - 2*x)
+        drate_dt = (1 - w)*drate_dt + w*slope + 3*x*(1 - x)/(width*t)*(upper - rate)
+        rate = (1 - w)*rate + w*upper
+    end subroutine cooling_rate_smooth
 
     !> Mean charge and its derivatives in ln(n_e tau) and T, pick as in cooling_rate.
     elemental subroutine cooling_charge(species, t, ne_tau, z, dz_dlt, pick, dz_dt)
