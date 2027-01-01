@@ -3,8 +3,9 @@ program test_steady_plasma
     ! voltage FILE: test/data/ohmic_tokamak.nml. benchmarks/steady-plasma/ohmic.py gives 48.922 mV
     !     in the limit of a large aspect ratio R/a = 20. The deviation of 1.07 %, 0.33 % and 0.08 % for
     !     R/a = 10, 20 and 40 falls as (a/R)^2.
-    ! balance FILE: examples/steady-plasma/iter.nml. The heating is the injected power, a fifth of
-    !     the fusion power and the loop voltage times the current inside rho = 0.94.
+    ! balance FILE: examples/steady-plasma/iter.nml. The heating is the injected power, the
+    !     3.52 of the 17.59 MeV of each D-T reaction that the alpha particle takes, and the loop
+    !     voltage times the current inside rho = 0.94.
     !     iota stays below sawtooth_iota.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_inquire_variable, &
@@ -25,7 +26,7 @@ program test_steady_plasma
         s = array('s'); current = array('toroidal_current'); iota = array('iota')
         j = count(s <= 0.94_dp**2); t = (0.94_dp**2 - s(j))/(s(j + 1) - s(j))
         inside = (1 - t)*current(j) + t*current(j + 1)
-        ohmic = scalar('transport_heating') - scalar('transport_fusion')/5 - 50.0e6_dp
+        ohmic = scalar('transport_heating') - scalar('transport_fusion')*3.52_dp/17.59_dp - 50.0e6_dp
         ! The difference of 255 MW keeps the 3.10^-6 of the last change of the iteration
         call close('ohmic heating', ohmic, scalar('loop_voltage')*inside, 2.0e-2_dp)
         if (maxval(iota) > 1 + 1.0e-6_dp) error stop 'iota above the limit of sawteeth'
