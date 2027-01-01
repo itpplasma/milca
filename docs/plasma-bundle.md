@@ -144,7 +144,11 @@ A model that does not apply or fails is listed with the reason. No model of ion 
 flux, as a separatrix has no regular chart. All integrals and powers refer to the plasma inside of it, and `boundary in rho of the bundle` says where it lies.
 
 The drift-kinetic equation has one kind of ions. They get the effective charge and the temperature that gives them the pressure of all ions, because the current follows
-the gradient of the pressure. What this changes in the current has no error estimate here.
+the gradient of the pressure. This is good for hydrogen with few impurities only. The gradient of the ion temperature drives a current with the factor \(1+\alpha\), and for one kind
+of ions \(\alpha\) hardly depends on their charge, while impurities in hydrogen bring it towards zero ([numbers](#one-kind-of-ions)). In STEP with an effective charge of 3
+the current is 10 to 19 % below the formula of Redl, which takes impurities into account. The report states the error of the model as not known.
+
+The errors in `&profiles` are applied to all species together. Those in `&ion` are not used yet.
 
 Cost for the example: 100 s on 16 cores for two runs with the comparison.
 
@@ -236,6 +240,8 @@ A comparison with measurements does not apply: this is an exchange format, no mo
 | bremsstrahlung of hydrogen at 1 keV against \(5.35\cdot10^{-37}n^2T^{1/2}\) | 4.6e-3 | 1e-2 | collisions between electrons |
 | input of `nested_equilibrium` for both signs of current and field: iota, pressure, boundary | 5e-6, 1e-5, 1.4e-5 | 2e-4 | interpolation of the grid |
 
+`compare` names each of nine parts of the input, changed by 1 % in one of two bundles, and nothing else.
+
 Not covered by a test: the temperature of the ions when the effective charge depends on the radius. It is constant in the example.
 
 `bundle_routes` ([test](../test/test_bundle_routes.f90)) runs the example from its G-EQDSK file and from the `wout` file that `nested_equilibrium` makes of it, so that the
@@ -268,8 +274,25 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
   difference between the formula and the drift-kinetic equation, which agrees with NEO-2 and SFINCS to [1 %](bootstrap-current.md#comparison-with-sfincs-and-neo-2) for one kind of ions.
 - STEP: independent contours of \(\psi\) enclose 708.1 m³. MILCA is 0.34 % above, within the 0.35 % it states, TORAX 0.6 % and the file of JETTO 0.5 % below. TORAX also takes its own
   charges of the impurities and one ratio of D to T for all radii, so that its energy and power do not belong to quite the same plasma.
-- STEP: **the bootstrap current is open**. JETTO lies 23 to 26 % above MILCA and 10 to 18 % above the formula of Redl in MILCA (1.490, 1.538, 1.638 at the three
-  radii). Which model JETTO used is not in the file, and the five ions of this plasma are one kind in the equation of MILCA. A solution with all ions would decide it.
+- STEP: **the bootstrap current is open**. The drift-kinetic value of MILCA lies 23 to 26 % below that of JETTO, the formula of Redl in MILCA (1.490, 1.538, 1.638 at the three
+  radii) 9 to 15 %, both relative to JETTO. Which model JETTO used is not in the file. The next section explains why the two values of MILCA differ. A drift-kinetic
+  solution with all five ions would decide the rest.
+
+### One kind of ions
+
+Coefficient \(\alpha\) of the gradient of the ion temperature, from runs with one gradient at a time at \(\rho=0.3\), equal pressures of electrons and ions
+([script](../benchmarks/bundle/ion_coefficient.py)):
+
+| Charge of the ions | Exact equilibrium, drift kinetics | formula of Redl | STEP, drift kinetics | formula of Redl |
+|---|---|---|---|---|
+| 1.0 | -0.67 | -0.70 | -0.64 | -0.68 |
+| 1.2 | -0.66 | -0.63 | -0.64 | -0.62 |
+| 2.0 | -0.63 | -0.37 | -0.63 | -0.41 |
+| 3.0 | -0.60 | -0.06 | -0.61 | -0.17 |
+
+For charge 1 both agree within 0.04. Towards higher charge the drift-kinetic value stays, because ions of one kind collide with each other in the same way whatever their charge is. The
+formula was fitted to solutions for hydrogen with carbon, effective charge 1 to 3.5 [11]. Heavy impurities such as the xenon in STEP were not part of the fit. STEP has an effective charge of 3.06 at \(\rho=0.3\). With its gradients
+there the two values of \(\alpha\) give currents in the ratio 1.21. The runs give 1.23.
 
 ## Sources
 
@@ -283,3 +306,4 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
 8. STEP flat top SPP-001 of OpenSTEP, CC BY 4.0, in the files of TORAX.
 9. H.-S. Bosch and G. M. Hale, Nucl. Fusion 32, 611 (1992).
 10. TORAX 2.0.0, [github.com/google-deepmind/torax](https://github.com/google-deepmind/torax), Apache-2.0, run only. J. Citrin et al., arXiv:2406.06718 (2024).
+11. A. Redl et al., Phys. Plasmas 28, 022502 (2021), section III.

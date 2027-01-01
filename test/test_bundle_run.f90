@@ -6,6 +6,7 @@ program test_bundle_run
     use milca_bundle
     use milca_bundle_run, only: bundle_run_all, nested_input
     use milca_bundle_results
+    use milca_bundle_difference, only: bundle_difference
     use milca_power_ledger
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi, charge = 1.602176634e-19_dp
@@ -19,6 +20,7 @@ program test_bundle_run
     call nested()
     call round_trip()
     call verdicts()
+    call differences()
     if (failed) error stop 1
 contains
     subroutine check(name, value, reference, limit)
@@ -164,8 +166,8 @@ contains
     subroutine uniform()
         !! Reactivity 1.136e-16 cm^3/s at 10 keV: table VIII of Bosch and Hale, Nucl. Fusion 32,
         !! 611 (1992), four digits. Radiation of hydrogen at low temperature: 5.35e-37 n^2 T^(1/2)
-        !! of the same authors' unit keV, J. Wesson, Tokamaks, with electron-electron collisions
-        !! below 1 % at 1 keV
+        !! W/m^3 with T in keV, J. Wesson, Tokamaks. Collisions between electrons add less than 1 % at
+        !! 1 keV
         type(bundle_t) :: b
         type(results_t) :: r
         character(:), allocatable :: message
@@ -316,6 +318,54 @@ contains
         b%values(3)%unit = 'kW/m^2'
         call expect(a, b, .true., [character(40) :: 'different 1'], 'load', 'units differ')
     end subroutine verdicts
+
+    subroutine differences()
+        !! Each part of the input that a model uses, changed by 1 % in the second bundle only
+        type(bundle_t) :: a, b
+        a = bundle(plasma(3, 1, 1, 33), 11)
+        deallocate (a%sources, a%beams, a%launchers, a%antennas)
+        allocate (a%sources(1), a%beams(1), a%launchers(1), a%antennas(1))
+        a%sources(1)%name = 'ohmic'; a%sources(1)%ions = 0*a%rho + 1.0e5_dp
+        a%beams(1)%name = 'one'; a%beams(1)%power = 1.0e6_dp
+        a%launchers(1)%name = 'two'; a%launchers(1)%mode = 'O'; a%launchers(1)%power = 1.0e6_dp
+        a%antennas(1)%name = 'three'; a%antennas(1)%power = 1.0e6_dp
+        a%ions(1)%fast = 0*a%rho + 1.0e18_dp
+        call differ(a, a, 'stated input', .true.)
+        b = a; b%gfile%p = 1.01_dp*b%gfile%p; call differ(a, b, 'pressure of the equilibrium', .false.)
+        b = a; b%density(5) = 1.01_dp*b%density(5); call differ(a, b, 'electron density', .false.)
+        b = a; b%ions(2)%temperature = 1.01_dp*b%ions(2)%temperature
+        call differ(a, b, 'temperature of T', .false.)
+        ! Without a list the charge is that of the nucleus
+        b = a; b%ions(2)%charge = 0*b%rho + 0.99_dp; call differ(a, b, 'charge of T', .false.)
+        b = a; deallocate (b%ions(1)%fast); call differ(a, b, 'fast D', .false.)
+        b = a; b%sources(1)%ions = 1.01e5_dp + 0*b%rho; call differ(a, b, 'source ohmic, to ions', .false.)
+        b = a; b%beams(1)%power = 1.01e6_dp; call differ(a, b, 'beam one, power', .false.)
+        b = a; b%launchers(1)%toroidal_angle = 0.01_dp
+        call differ(a, b, 'launcher two, place and direction', .false.)
+        b = a; b%antennas(1)%power = 1.01e6_dp; call differ(a, b, 'power of the antennas', .false.)
+    end subroutine differences
+
+    subroutine differ(a, b, name, equal)
+        type(bundle_t), intent(in) :: a, b
+        character(*), intent(in) :: name
+        logical, intent(in) :: equal
+        character(256) :: line
+        integer :: io, status, lines
+        logical :: same, named
+        open (newunit=io, file='difference.md', status='replace', action='readwrite')
+        call bundle_difference(io, a, b, same)
+        rewind (io)
+        lines = 0; named = .false.
+        do
+            read (io, '(a)', iostat=status) line
+            if (status /= 0) exit
+            if (line(1:1) == '|') lines = lines + 1
+            named = named .or. index(line, '| '//name//' |') == 1
+        end do
+        close (io)
+        ! Two lines are the head of the table
+        call require('difference of '//name, named .and. lines == 3 .and. (same .eqv. equal))
+    end subroutine differ
 
     subroutine expect(a, b, same, texts, name, verdict)
         type(results_t), intent(in) :: a, b

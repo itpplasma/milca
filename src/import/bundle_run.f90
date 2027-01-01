@@ -755,7 +755,8 @@ contains
         call put(io, 'electron_temperature', tangent(p, p%temperature, x))
         ! The equation has one kind of ions with the effective charge, which are fewer than the ions of
         ! the bundle. The current follows the gradient of the pressure, so that this temperature
-        ! gives them the pressure of all ions. It changes their collisions among each other. The charge
+        ! gives them the pressure of all ions. The part of the ion temperature gradient is then that
+        ! of one kind of ions, smaller than beside impurities (docs/plasma-bundle.md). The charge
         ! is that of this surface at all radii, as in the equation: its slope is no gradient of pressure
         call put(io, 'ion_temperature', between(p%x, p%zeff, x)*tangent(p, p%pressure/(charge*p%density) &
             - p%temperature, x))

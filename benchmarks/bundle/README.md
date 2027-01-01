@@ -8,6 +8,7 @@ Results and their discussion: [docs/plasma-bundle.md](../../docs/plasma-bundle.m
 | `torax_results.py` | TORAX 2.0.0 (Apache-2.0) on the input of a run, as results for `milca_bundle compare`, 20 s |
 | `contour_volume.py` | volume inside of a contour of \(\psi\) without the charts of either code |
 | `jetto_results.py` | results of JETTO in an IMAS file in the same form |
+| `ion_coefficient.py` | current from the gradient of the ion temperature for ions of different charge, 1 minute on 16 cores |
 
 The files come from the repository of [TORAX](https://github.com/google-deepmind/torax) (Apache-2.0) at the commit in the script: the ITER hybrid scenario of Citrin et al. 2010 by CHEASE,
 and STEP SPP-001 by JETTO (OpenSTEP, CC BY 4.0).
@@ -22,4 +23,5 @@ python3 -m venv torax && torax/bin/pip install torax==2.0.0 netCDF4
 torax/bin/python -I torax_results.py example example-torax && milca_bundle compare example example-torax
 torax/bin/python -I torax_results.py step-run step-torax && milca_bundle compare step-run step-torax
 torax/bin/python -I jetto_results.py work/STEP_SPP_001_ECHD_ftop.nc step-run step-jetto && milca_bundle compare step-run step-jetto
+python3 -I ion_coefficient.py ../../build step-run
 ```

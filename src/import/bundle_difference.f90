@@ -62,8 +62,32 @@ contains
                     b%ions(j)%density)
                 call lists('temperature of '//trim(a%ions(k)%name), a%rho, a%ions(k)%temperature, b%rho, &
                     b%ions(j)%temperature)
+                call lists('charge of '//trim(a%ions(k)%name), a%rho, filled(a%ions(k)%charge, a%ions(k)%z, &
+                    size(a%rho)), b%rho, filled(b%ions(j)%charge, b%ions(j)%z, size(b%rho)))
+                call lists('fast '//trim(a%ions(k)%name), a%rho, filled(a%ions(k)%fast, 0.0_dp, &
+                    size(a%rho)), b%rho, filled(b%ions(j)%fast, 0.0_dp, size(b%rho)))
             end do
             if (size(b%ions) > size(a%ions)) call other('ions', 'more in the second')
+        end if
+        if (size(a%sources) /= size(b%sources)) then
+            call other('sources', 'unlike numbers')
+        else if (allocated(a%rho) .and. allocated(b%rho)) then
+            do k = 1, size(a%sources)
+                associate (u => a%sources(k), v => b%sources(k), n => size(a%rho), m => size(b%rho))
+                    if (u%name /= v%name) then
+                        call other('source '//trim(u%name), trim(v%name)//' in the second')
+                        cycle
+                    end if
+                    call lists('source '//trim(u%name)//', to electrons', a%rho, &
+                        filled(u%electrons, 0.0_dp, n), b%rho, filled(v%electrons, 0.0_dp, m))
+                    call lists('source '//trim(u%name)//', to ions', a%rho, filled(u%ions, 0.0_dp, n), &
+                        b%rho, filled(v%ions, 0.0_dp, m))
+                    call lists('source '//trim(u%name)//', particles', a%rho, &
+                        filled(u%particles, 0.0_dp, n), b%rho, filled(v%particles, 0.0_dp, m))
+                    call lists('source '//trim(u%name)//', current', a%rho, &
+                        filled(u%current, 0.0_dp, n), b%rho, filled(v%current, 0.0_dp, m))
+                end associate
+            end do
         end if
         if (size(a%beams) /= size(b%beams)) then
             call other('beams', 'unlike numbers')
@@ -72,8 +96,8 @@ contains
                 associate (u => a%beams(k), v => b%beams(k))
                     call numbers('beam '//trim(u%name)//', energy', [u%energy], [v%energy])
                     call numbers('beam '//trim(u%name)//', power', [u%power], [v%power])
-                    call numbers('beam '//trim(u%name)//', mass and shares', [u%a, u%shares], &
-                        [v%a, v%shares])
+                    call numbers('beam '//trim(u%name)//', mass, charge and shares', [u%a, u%z, u%shares], &
+                        [v%a, v%z, v%shares])
                     call numbers('beam '//trim(u%name)//', place and direction', [u%position, &
                         u%toroidal_angle, u%poloidal_angle, u%radius, u%focus], [v%position, &
                         v%toroidal_angle, v%poloidal_angle, v%radius, v%focus])
@@ -93,6 +117,12 @@ contains
                         v%toroidal_angle, v%poloidal_angle, v%radius, v%focus])
                 end associate
             end do
+        end if
+        if (size(a%antennas) /= size(b%antennas)) then
+            call other('antennas', 'unlike numbers')
+        else if (size(a%antennas) > 0) then
+            call numbers('frequency of the antennas', a%antennas%frequency, b%antennas%frequency)
+            call numbers('power of the antennas', a%antennas%power, b%antennas%power)
         end if
         if (size(a%walls) /= size(b%walls)) then
             call other('walls', 'unlike numbers')
@@ -137,6 +167,16 @@ contains
             call numbers(name, y, [(between(u, v, x(i)), i=1, size(x))])
         end subroutine lists
     end subroutine bundle_difference
+
+    pure function filled(y, constant, n) result(x)
+        !! y, or its default at n nodes if the bundle does not give it
+        real(dp), allocatable, intent(in) :: y(:)
+        real(dp), intent(in) :: constant
+        integer, intent(in) :: n
+        real(dp) :: x(n)
+        x = constant
+        if (allocated(y)) x = y
+    end function filled
 
     pure function steps(n) result(x)
         integer, intent(in) :: n
