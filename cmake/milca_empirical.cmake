@@ -10,7 +10,8 @@ target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empiri
     src/empirical/posterior_checks.f90 src/empirical/scaling_posterior.f90
     src/empirical/law_average.f90 src/empirical/scaling_diagnosis.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
-    src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
+    src/generated/milca_operating_map_leaves.f90 src/empirical/operating_beams.f90
+    src/empirical/operating_map.f90
     src/empirical/next_measurement.f90 src/empirical/confinement_factor.f90 src/empirical/operating_ledger.f90)
 # One account of energy, power, particles and reactions (docs/power-ledger.md)
 add_executable(test_power_ledger test/test_power_ledger.f90)

@@ -13,4 +13,7 @@ core/plasma_closures
 generated/milca_fusion_reactivity_leaves
 core/power_ledger
 core/fusion_channels
+core/coulomb_logarithm
+core/beam_fusion
+empirical/operating_beams
 empirical/operating_map

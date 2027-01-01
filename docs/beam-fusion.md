@@ -43,6 +43,9 @@ $$\langle\sigma_kv_r\rangle_{ab}=\int\!\!\int F_aF_b\,\frac{1}{2vv'}\int_{|v-v'|
 beams are two of its 24 inputs with derivatives, the power held when the energy changes. The program prints the part of the beam ions in each reaction and stops if more ions of an
 isotope are fast than there are.
 
+`operating_map` takes one beam power and energy with a share for each isotope and each of the three energies as [(O6)](operating-map.md). Power and energy of the beam have errors and
+derivatives like every other input. Helium ash is left out of the friction, which lowers the reactions of the beam ions by 1.3 % at 4 % ash. The ions among themselves are not printed there.
+
 The [ledger](power-ledger.md) holds the beam power, thermal and beam-target reactions and the injected ions. The power is what the ions receive in the plasma, without shine-through. The energy of
 the fast ions in the plasma is not calculated, so the ledger has no total or diamagnetic energy.
 
@@ -65,7 +68,14 @@ Test `beam_fusion`, all four reactions and every choice of the fast isotope. $\s
 | $\tau_s$ | $m_b/m_e$ times the electron collision time of the NRL formulary [4], three digits | 2e-4 |
 | derivatives of (3) | central differences | 1e-8 |
 
-`profile_transport_derivatives` compares all 24 inputs with differences (6e-8) and `fuel_mixture` the heat and the ledger of a beam.
+`profile_transport_derivatives` compares all 24 inputs with differences (6e-8) and `fuel_mixture` the heat and the ledger of a beam and
+
+| `operating_map` with D and T beams at full and half energy, peaked profiles | Reference | Deviation |
+|---|---|---|
+| reactions of each channel, those of the beam ions | `profile_transport` with 400 cells | 2e-4, 2e-4, **verified** |
+| the same with 4 % ash | | 2e-3, 1.3 % |
+| derivatives of heating, fusion power and neutrons | central differences | 1e-8 |
+| ledger | 0 | 1e-15 |
 
 ## Comparison with open codes and a published calculation
 

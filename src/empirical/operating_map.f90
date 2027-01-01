@@ -18,6 +18,8 @@ module milca_operating_map
     use milca_model_chain, only: model_chain_t, given_t, NODE_GIVEN
     use milca_operating_map_leaves, only: profile_moments, profile_moments_jvp, &
         operating_balance, operating_balance_jvp
+    use milca_operating_beams
+    use milca_beam_fusion, only: fast_rule
     use milca_plasma_closures, only: bremsstrahlung_parts
     implicit none
     private
@@ -30,18 +32,19 @@ module milca_operating_map
         'fusion_power', 'stored_energy', 'beta']
     integer, parameter :: S_DENSITY = 1, S_TEMPERATURE = 2, S_HEATING = 3, S_SEPARATRIX = 4, &
         S_NEUTRON = 5, S_FUSION = 6, S_STORED = 7, S_BETA = 8
-    character(name_length), parameter :: input(20) = [character(name_length) :: 'volume', &
+    character(name_length), parameter :: input(22) = [character(name_length) :: 'volume', &
         'magnetic_field', 'density_peaking', 'temperature_over_mean', 'temperature_ratio', &
         'impurity_concentration', 'impurity_charge', 'cooling_factor', 'helium_time_ratio', &
         'alpha_confined_fraction', 'synchrotron_power', 'confinement_time', 'auxiliary_power', &
         'ohmic_power', 'major_radius', 'minor_radius', 'hydrogen_amount', 'deuterium_amount', &
-        'tritium_amount', 'helium3_amount']
+        'tritium_amount', 'helium3_amount', 'absorbed_beam_power', 'beam_energy']
     integer, parameter :: I_VOLUME = 1, I_FIELD = 2, I_PEAK_N = 3, I_PEAK_T = 4, I_RATIO = 5, &
         I_CONTENT = 6, I_CHARGE = 7, I_COOLING = 8, I_HELIUM = 9, I_CONFINED = 10, &
         I_SYNCHROTRON = 11, I_CONFINEMENT = 12, I_AUXILIARY = 13, I_OHMIC = 14, &
-        I_FUEL(isotopes) = [17, 18, 19, 20]
-    integer, parameter :: outputs = 10, nodes = 24, parameters = 23
-    real(dp), parameter :: mu0 = 1.25663706127e-6_dp
+        I_FUEL(isotopes) = [17, 18, 19, 20], &
+        I_BEAM_POWER = 21, I_BEAM_ENERGY = 22
+    integer, parameter :: outputs = 10, nodes = 24, parameters = 29
+    real(dp), parameter :: mu0 = 1.25663706127e-6_dp, kev = 1.602176634e-16_dp
 
     type :: limit_t
         !! quantity <= share times bound, a quantity or the number value. least: >= instead
@@ -60,6 +63,9 @@ module milca_operating_map
         real(dp) :: design_gain = 0, design_heating = 0 !! the installed heating if 0
         integer :: samples = 2000
         real(dp), allocatable :: size(:), field(:) !! factors of a scan
+        real(dp) :: beam_shares(3, 3) = reshape([0, 0, 0, 1, 0, 0, 0, 0, 0]*1.0_dp, [3, 3])
+            !! of the beam power at the full energy, a half and a third, for H, D and T
+        real(dp) :: beam_width = 0.4_dp !! Gaussian births over the normalised minor radius
         character(256) :: profiles = ''
             !! Input of profile_transport for the second route, relative to the map's own file
     end type map_options_t
@@ -70,6 +76,7 @@ module milca_operating_map
         !! electrons [W m^3], n^2 <sigma v> of D-D to neutrons and to protons and of D-He-3.
         !! d: derivatives in T, both peakings and T_i/T_e
         real(dp) :: value(10) = 0, d(10, 4) = 0
+        type(beam_moments_t) :: beam
     end type moments_t
 
     type :: operating_t
@@ -81,6 +88,9 @@ module milca_operating_map
         real(dp) :: neutron = 0 !! power of the neutrons [MW]
         real(dp) :: fuel = 0 !! fuel ions per electron
         real(dp) :: rate(channels) = 0 !! reactions per second of each channel
+        real(dp) :: beamed(channels) = 0, beam_power = 0, beam_particles = 0, fast = 0
+            !! those of beam ions with the plasma, absorbed power [MW], ions [1/s], largest fast part
+            !! of an isotope
         real(dp), allocatable :: y(:) !! logarithms of all quantities of the chain
         real(dp), allocatable :: used(:) !! logarithm of each quantity over its limit
         real(dp), allocatable :: d_needed(:), d_fusion(:), d_used(:, :)
@@ -98,6 +108,8 @@ module milca_operating_map
         integer :: at(size(state)) = 0, node(size(input)) = 0
         integer, allocatable, private :: limited(:, :)
         real(dp), private :: x(nodes) = 0, weight(nodes) = 0
+        logical :: beamed = .false. !! absorbed_beam_power given
+        type(beams_t) :: beams
         logical :: mixed = .false. !! amounts of the isotopes given, otherwise D-T of equal parts
         character(:), allocatable :: message
     contains
@@ -131,13 +143,15 @@ contains
         type(limit_t), allocatable, intent(out) :: limit(:)
         character(:), allocatable, intent(out) :: message
         real(dp) :: density_range(2), temperature_range(2), line_share, edge_temperature, &
-            edge_density, design_gain, design_heating, sizes(16), fields(16), value, share
+            edge_density, design_gain, design_heating, sizes(16), fields(16), value, share, &
+            beam_shares(3, 3), beam_width
         integer :: points(2), samples, io, status
         logical :: least
         character(name_length) :: quantity, bound
         character(256) :: note, profiles
         namelist /map/ profiles, density_range, temperature_range, points, line_share, &
-            edge_temperature, edge_density, design_gain, design_heating, samples, sizes, fields
+            edge_temperature, edge_density, design_gain, design_heating, samples, sizes, fields, &
+            beam_shares, beam_width
         namelist /limit_of/ quantity, bound, value, share, least
         message = ''; allocate (limit(0))
         open (newunit=io, file=file, status='old', action='read', iostat=status, iomsg=note)
@@ -149,6 +163,7 @@ contains
         points = options%points; line_share = options%line_share; samples = options%samples
         edge_temperature = 0; edge_density = 0; design_gain = 0; design_heating = 0
         sizes = 0; fields = 0; profiles = ''
+        beam_shares = options%beam_shares; beam_width = options%beam_width
         read (io, nml=map, iostat=status, iomsg=note)
         if (status /= 0) message = 'map: '//trim(note)
         options%density = density_range; options%temperature = temperature_range
@@ -157,6 +172,10 @@ contains
         options%design_gain = design_gain; options%design_heating = design_heating
         if (profiles /= '') options%profiles = file(:index(file, '/', back=.true.))//profiles
         options%size = pack(sizes, sizes > 0); options%field = pack(fields, fields > 0)
+        options%beam_shares = beam_shares; options%beam_width = beam_width
+        if (abs(sum(beam_shares) - 1) > 1.0e-6_dp .or. any(beam_shares < 0)) &
+            message = 'map: beam_shares have to add up to 1'
+        if (.not. beam_width > 0) message = 'map: beam_width has to be positive'
         if (any(points < 3)) message = 'map: at least 3 points'
         if (max(edge_density, edge_temperature) >= 1 .or. min(edge_density, edge_temperature) < 0) &
             message = 'map: edge values are parts of the volume average'
@@ -220,6 +239,14 @@ contains
             end associate
         end if
         target = [state, input(:I_FUEL(1) - 1), pack(input(I_FUEL), amount > 0)]
+        self%beamed = any(given%name == 'absorbed_beam_power')
+        if (self%beamed) then
+            if (.not. self%mixed) self%message = 'beams need the amounts of the isotopes'
+            if (.not. any(given%name == 'beam_energy')) self%message = 'beam_energy is missing'
+            if (options%profiles /= '') self%message = &
+                'beams with calculated profiles are an input of profile_transport'
+            target = [target, input([I_BEAM_POWER, I_BEAM_ENERGY])]
+        end if
         do k = 1, size(limit)
             target = [target, limit(k)%quantity]
             if (limit(k)%bound /= '') target = [target, limit(k)%bound]
@@ -258,7 +285,37 @@ contains
         end do
         call gauss_legendre(nodes, self%x, self%weight)
         self%x = (1 + self%x)/2; self%weight = self%weight/2
+        if (self%beamed) then
+            allocate (self%beams%isotope(0), self%beams%part(0), self%beams%share(0))
+            do i = 1, 3
+                do k = 1, 3
+                    if (.not. options%beam_shares(k, i) > 0) cycle
+                    self%beams%isotope = [self%beams%isotope, i]
+                    self%beams%part = [self%beams%part, real(k, dp)]
+                    self%beams%share = [self%beams%share, options%beam_shares(k, i)]
+                end do
+            end do
+            self%beams%width = options%beam_width; self%beams%rule = fast_rule()
+            self%beams%density = densities(self)
+        end if
     end subroutine map_init
+
+    pure type(fuel_mixture_t) function mixture(self, y) result(mix)
+        !! Of the amounts among the logarithms y, otherwise equal parts of D and T with D-T alone
+        class(operating_map_t), intent(in) :: self
+        real(dp), intent(in) :: y(:)
+        real(dp) :: amount(isotopes)
+        integer :: i
+        if (self%mixed) then
+            amount = 0
+            do i = 1, isotopes
+                if (self%node(I_FUEL(i)) > 0) amount(i) = exp(y(self%node(I_FUEL(i))))
+            end do
+            mix = fuel_mixture(amount)
+        else
+            mix%charge = 1; mix%square = 1; mix%pairs(1) = 0.25_dp
+        end if
+    end function mixture
 
     pure integer function map_position(self, name) result(at)
         !! Position of a quantity in the changes delta, 0 if the map does not need it
@@ -308,7 +365,8 @@ contains
         type(moments_t), intent(out) :: m
         logical, intent(in) :: slopes
         real(dp) :: peak(2), edge(2), alpha(2), power(2), f(2), df(2), v(6), dv(9), r, w, line, &
-            dline, logarithm, rate(2), slope(2), rest(3), all(channels)
+            dline, logarithm, rate(2), slope(2), rest(3), all(channels), shape(2, nodes), &
+            dshape(2, nodes)
         integer :: i, k
         peak = exp(base(self%node([I_PEAK_N, I_PEAK_T]))); r = exp(base(self%node(I_RATIO)))
         edge = [self%options%edge_density, self%options%edge_temperature]
@@ -321,6 +379,7 @@ contains
             power = exp(alpha*logarithm)
             f = edge + (peak - edge)*power
             df = power + (peak - edge)*power*logarithm/(1 - edge)
+            shape(:, i) = f; dshape(:, i) = df
             w = 2*self%x(i)*self%weight(i)
             call bremsstrahlung_parts(1000*temperature*f(2), rate, slope)
             call profile_moments(f(1), temperature*f(2), r*temperature*f(2), rate(1), rate(2), &
@@ -349,6 +408,10 @@ contains
         m%d(:3, :) = m%d(:3, :)/line; m%d(4:, :) = m%d(4:, :)/line**2
         m%d(:3, 2) = m%d(:3, 2) - m%value(:3)*dline/line
         m%d(4:, 2) = m%d(4:, 2) - 2*m%value(4:)*dline/line
+        if (self%beamed) call beam_moments(self%beams, mixture(self, base), &
+            exp(base(self%node(I_CONTENT))), exp(base(self%node(I_CHARGE))), &
+            exp(base(self%node(I_BEAM_ENERGY))), temperature, r, self%x, self%weight, shape, dshape, &
+            line, dline, slopes, m%beam)
     contains
         pure subroutine change(f, t, dn, dte, dti, dv)
             real(dp), intent(in) :: f(2), t, dn, dte, dti
@@ -373,36 +436,43 @@ contains
         logical, intent(in) :: slopes
         real(dp), intent(in), optional :: tau
         real(dp) :: p(parameters), out(outputs), dout(outputs), helium_slope(outputs), h, low, high, &
-            step, dp_(parameters), one(parameters), sv(channels), dsv(channels), amount(isotopes), &
-            dmix(isotopes), per(channels), dper(channels), share, dneutron, jacobian(2, 2), content(2, 2), trace, determinant, &
+            step, dp_(parameters), one(parameters), sv(channels), dsv(channels), &
+            dmix(isotopes), per(channels), dper(channels), dneutron, particles, dparticles, &
+            linear(channels), square(channels), dlinear(channels), dsquare(channels), &
+            along(directions), dfuel, jacobian(2, 2), content(2, 2), trace, determinant, &
             change(size(base)), state_change(size(state)), y(size(base))
         type(fuel_mixture_t) :: mix
+        type(beam_rates_t) :: beam
         integer :: i, j
         op%density = density; op%temperature = temperature; op%mean_density = m%value(1)*density
         y = base + self%gain(:, self%at(S_DENSITY))*log(density) &
             + self%gain(:, self%at(S_TEMPERATURE))*log(temperature)
-        if (self%mixed) then
-            amount = 0
-            do i = 1, isotopes
-                if (self%node(I_FUEL(i)) > 0) amount(i) = exp(y(self%node(I_FUEL(i))))
-            end do
-            mix = fuel_mixture(amount)
-        else
-            mix%charge = 1; mix%square = 1; mix%pairs(1) = 0.25_dp
-        end if
+        mix = mixture(self, y)
         sv = m%value([4, 8, 9, 10]); per = mix%pairs*sv
+        linear = 0; square = 0; particles = 0
+        if (self%beamed) then
+            ! Beam ions of the full energy per volume and time
+            op%beam_power = exp(y(self%node(I_BEAM_POWER)))
+            op%beam_particles = op%beam_power*1.0e6_dp/(kev*exp(y(self%node(I_BEAM_ENERGY))))
+            particles = op%beam_particles/exp(y(self%node(I_VOLUME)))
+            beam = beam_rates(self%beams, m%beam, density, temperature)
+            linear = particles*beam%linear/density**2; square = particles**2*beam%square/density**2
+        end if
         associate (node => self%node, law => self%gain(self%node(I_CONFINEMENT), :))
             ! n, V, n T_e, n T_i, births of helium, bremsstrahlung at ions, n^2, helium, impurity,
             ! its charge and cooling, alpha share, helium ratio, tau at 1 MW, its exponent, rest,
             ! bremsstrahlung between electrons, energy of all reactions and of their charged
-            ! particles, mean charge of the fuel and of its square
+            ! particles, mean charge of the fuel and of its square, the same sums for the reactions
+            ! linear in the fuel density and independent of it
             p = [density, exp(y(node(I_VOLUME))), m%value(2:3), sum(per*channel_helium), &
                 m%value(5:6), 0.0_dp, exp(y(node(I_CONTENT))), &
                 exp(y(node(I_CHARGE))), exp(y(node(I_COOLING))), exp(y(node(I_CONFINED))), &
                 exp(y(node(I_HELIUM)))/m%value(1), exp(y(node(I_CONFINEMENT))), &
                 -law(self%at(S_HEATING)), exp(y(node(I_SYNCHROTRON))), exp(y(node(I_OHMIC))), &
                 self%options%line_share, m%value(7), sum(per*channel_energy), &
-                sum(per*channel_charged), mix%charge, mix%square]
+                sum(per*channel_charged), mix%charge, mix%square, sum(linear*channel_helium), &
+                sum(square*channel_helium), sum(linear*channel_energy), sum(square*channel_energy), &
+                sum(linear*channel_charged), sum(square*channel_charged)]
         end associate
         if (present(tau)) p(14:15) = [tau, 0.0_dp]
         high = (1 - p(9)*p(10))/2; low = 0
@@ -428,10 +498,12 @@ contains
         op%line = out(10); op%synchrotron = p(16)
         op%helium = h
         op%fuel = (1 - 2*h - p(9)*p(10))/mix%charge
-        op%rate = per*(density*op%fuel)**2*p(2)
-        share = 0
-        if (p(20) > 0) share = sum(per*channel_neutron)/p(20)
-        op%neutron = share*op%fusion
+        op%rate = density**2*p(2)*(op%fuel**2*per + op%fuel*linear + square)
+        op%neutron = kev/1.0e6_dp*sum(op%rate*channel_neutron)
+        if (self%beamed) then
+            op%beamed = p(2)*particles*(op%fuel*beam%of_fast(:, 1) + particles*beam%of_fast(:, 2))
+            op%fast = particles*beam%most/op%fuel
+        end if
         op%beta = 4*mu0*out(1)*1.0e6_dp/(3*p(2)*exp(2*y(self%node(I_FIELD))))
         op%exists = .true.
         op%y = y
@@ -449,6 +521,8 @@ contains
             if (self%limit(i)%least) op%used(i) = -op%used(i)
         end do
         op%allowed = all(op%used <= 0) .and. op%needed <= exp(y(self%node(I_AUXILIARY)))
+        ! The beams are part of the heating
+        if (self%beamed) op%allowed = op%allowed .and. op%needed >= op%beam_power .and. op%fast <= 1
         if (.not. slopes) return
 
         allocate (op%d_needed(size(base)), op%d_fusion(size(base)), &
@@ -477,7 +551,25 @@ contains
                     p(14)*change(node(I_CONFINEMENT)), 0.0_dp, p(16)*change(node(I_SYNCHROTRON)), &
                     p(17)*change(node(I_OHMIC)), 0.0_dp, dot_product(m%d(7, :), shape), &
                     sum(dper*channel_energy), sum(dper*channel_charged), &
-                    dot_product(mix%dcharge, dmix), dot_product(mix%dsquare, dmix)]
+                    dot_product(mix%dcharge, dmix), dot_product(mix%dsquare, dmix), &
+                    spread(0.0_dp, 1, 6)]
+                dlinear = 0; dsquare = 0
+                if (self%beamed) then
+                    dparticles = change(node(I_BEAM_POWER)) - change(node(I_BEAM_ENERGY)) &
+                        - change(node(I_VOLUME))
+                    along = [shape, dmix, change(node(I_CONTENT)), change(node(I_CHARGE)), &
+                        change(node(I_BEAM_ENERGY))]
+                    dlinear = linear*dparticles + particles/density**2*matmul(beam%d(:, 1, :), along)
+                    dsquare = 2*square*dparticles &
+                        + (particles/density)**2*matmul(beam%d(:, 2, :), along)
+                    if (j == self%at(S_DENSITY)) then
+                        dlinear = dlinear - 2*linear + particles/density**2*beam%dn(:, 1)
+                        dsquare = dsquare - 2*square + (particles/density)**2*beam%dn(:, 2)
+                    end if
+                    dp_(24:) = [sum(dlinear*channel_helium), sum(dsquare*channel_helium), &
+                        sum(dlinear*channel_energy), sum(dsquare*channel_energy), &
+                        sum(dlinear*channel_charged), sum(dsquare*channel_charged)]
+                end if
             end associate
             if (present(tau)) dp_(14) = 0
             call balance_change(p, dp_, dout)
@@ -491,11 +583,14 @@ contains
                 determinant = jacobian(1, 1)*jacobian(2, 2) - jacobian(1, 2)*jacobian(2, 1)
                 op%growth = trace/2 + sqrt(max(trace**2/4 - determinant, 0.0_dp))
             end if
+            ! Change of the fuel ions with the ash that follows
+            dfuel = (2*dout(7)/helium_slope(7) - dp_(9)*p(10) - p(9)*dp_(10) - op%fuel*dp_(22))/p(22)
             dout = dout - helium_slope*dout(7)/helium_slope(7)
             op%d_needed(j) = dout(5); op%d_fusion(j) = dout(4)
             dneutron = 0
-            if (op%neutron > 0) dneutron = dout(4)/op%fusion &
-                + sum(dper*channel_neutron)/sum(per*channel_neutron) - dp_(20)/p(20)
+            if (op%neutron > 0) dneutron = dp_(2)/p(2) + 2*dp_(1)/p(1) + kev/1.0e6_dp*density**2*p(2) &
+                *sum(channel_neutron*(2*op%fuel*dfuel*per + op%fuel**2*dper + dfuel*linear &
+                + op%fuel*dlinear + dsquare))/op%neutron
             state_change = [0.0_dp, 0.0_dp, dout(2)/op%loss, dout(6)/op%crossing, dneutron, &
                 dout(4)/max(op%fusion, tiny(1.0_dp)), dout(1)/op%energy, dout(1)/op%energy &
                 - change(self%node(I_VOLUME)) - 2*change(self%node(I_FIELD))]
@@ -521,7 +616,8 @@ contains
         real(dp), intent(out) :: o(outputs)
         call operating_balance(p(1), p(2), p(3), p(4), p(5), p(6), p(7), p(8), p(9), p(10), &
             p(11), p(12), p(13), p(14), p(15), p(16), p(17), p(18), p(19), p(20), p(21), p(22), &
-            p(23), o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), o(10))
+            p(23), p(24), p(25), p(26), p(27), p(28), p(29), &
+            o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), o(10))
     end subroutine balance
 
     pure subroutine balance_change(p, d, o)
@@ -529,9 +625,11 @@ contains
         real(dp), intent(out) :: o(outputs)
         call operating_balance_jvp(p(1), p(2), p(3), p(4), p(5), p(6), p(7), p(8), p(9), p(10), &
             p(11), p(12), p(13), p(14), p(15), p(16), p(17), p(18), p(19), p(20), p(21), &
-            p(22), p(23), d(1), d(2), d(3), &
+            p(22), p(23), p(24), p(25), p(26), p(27), p(28), p(29), d(1), d(2), d(3), &
             d(4), d(5), d(6), d(7), d(8), d(9), d(10), d(11), d(12), d(13), d(14), d(15), d(16), &
-            d(17), d(18), d(19), d(20), d(21), d(22), d(23), o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), o(10))
+            d(17), d(18), d(19), d(20), d(21), d(22), d(23), d(24), &
+            d(25), d(26), d(27), d(28), d(29), &
+            o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), o(10))
     end subroutine balance_change
 
     pure function between(range, points, k) result(value)
@@ -668,10 +766,18 @@ contains
             merit = new%needed/new%fusion
             ! The allowed region may be narrower than the grid, so the search first approaches it
             if (.not. new%allowed) merit = outside + max(maxval(new%used), &
-                log(max(new%needed, tiny(1.0_dp))) - new%y(self%node(I_AUXILIARY)))
+                log(max(new%needed, tiny(1.0_dp))) - new%y(self%node(I_AUXILIARY)), missing(new))
             if (merit >= cost) return
             cost = merit; op = new
         end subroutine try
+
+        real(dp) function missing(o)
+            ! How far a state is from holding its beams
+            type(operating_t), intent(in) :: o
+            missing = -huge(missing)
+            if (self%beamed) missing = max(log(o%beam_power/max(o%needed, tiny(1.0_dp))), &
+                log(max(o%fast, tiny(1.0_dp))))
+        end function missing
 
         subroutine burn(density)
             real(dp), intent(in) :: density
@@ -710,6 +816,11 @@ contains
         heated = log(op%needed) - op%y(self%node(I_AUXILIARY)) > -touching
         if (heated) then
             rows = reshape([rows, op%d_needed/op%needed - self%gain(self%node(I_AUXILIARY), :)], &
+                [size(base), size(rows, 2) + 1])
+        end if
+        if (self%beamed) then
+            if (log(op%beam_power/op%needed) > -touching) rows = reshape([rows, &
+                self%gain(self%node(I_BEAM_POWER), :) - op%d_needed/op%needed], &
                 [size(base), size(rows, 2) + 1])
         end if
         select case (size(rows, 2))

@@ -522,7 +522,15 @@ contains
         !! Adds beams to the input
         type(profile_input_t), intent(inout) :: input
         type(profile_beam_t), intent(in) :: beam(:)
+        integer :: i
         input%beam = beam; input%rule = fast_rule()
+        do i = 1, size(beam)
+            ! An assigned expression starts at 1
+            associate (births => beam(i)%births)
+                deallocate (input%beam(i)%births)
+                allocate (input%beam(i)%births(0:size(births) - 1), source=births)
+            end associate
+        end do
     end subroutine profile_beams
 
     pure type(fast_plasma_t) function around(s, pair, d)

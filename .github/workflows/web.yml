@@ -22,6 +22,9 @@ on:
       - src/generated/milca_fusion_reactivity_leaves.f90
       - src/core/power_ledger.f90
       - src/core/fusion_channels.f90
+      - src/core/coulomb_logarithm.f90
+      - src/core/beam_fusion.f90
+      - src/empirical/operating_beams.f90
       - knowledge/*.nml
       - examples/operating-map/*.nml
   pull_request:

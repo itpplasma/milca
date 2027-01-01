@@ -42,8 +42,9 @@ contains
         call l%set(P_CHARGED_THERMAL, l%value(P_FAST_HEAT))
         call l%set(P_BREMSSTRAHLUNG, op%bremsstrahlung); call l%set(P_LINE, op%line)
         call l%set(P_SYNCHROTRON, op%synchrotron); call l%set(P_TRANSPORT, op%crossing)
-        call l%set(W_THERMAL, op%energy); call l%set(W_DIAMAGNETIC, op%energy)
+        call l%set(W_THERMAL, op%energy); if (.not. map%beamed) call l%set(W_DIAMAGNETIC, op%energy)
         call l%set_thermal(op%rate, map%mixed)
+        if (map%beamed) call add_beams()
         mean = op%mean_density
         call l%set(particle(ION_HE4, FLOW_LOST), op%helium*mean*quantity('volume') &
             /(quantity('helium_time_ratio')*op%confinement))
@@ -56,6 +57,26 @@ contains
         end do
         call set_factors(l, map%tables, known)
     contains
+        subroutine add_beams()
+            !! Given by what the ions receive. Their energy in the plasma is not calculated
+            integer :: j
+            call l%set(P_BEAM, op%beam_power, ORIGIN_GIVEN); call l%set(P_FAST_BORN, op%beam_power)
+            call l%set(P_OTHER, op%needed - op%beam_power)
+            call l%set(P_DIRECT, op%needed - op%beam_power)
+            call l%set(P_FAST_HEAT, l%value(P_FAST_HEAT) + op%beam_power)
+            l%origin(W_FAST) = ORIGIN_UNKNOWN
+            do j = 1, channels
+                call l%set(reaction(j, PAIR_THERMAL), op%rate(j) - op%beamed(j))
+                call l%set(reaction(j, PAIR_BEAM_TARGET), op%beamed(j))
+            end do
+            do j = 1, size(map%beams%isotope)
+                associate (at => particle(map%beams%isotope(j), FLOW_INJECTED))
+                    call l%set(at, l%value(at) + op%beam_particles*map%beams%part(j) &
+                        *map%beams%share(j))
+                end associate
+            end do
+        end subroutine add_beams
+
         real(dp) function quantity(name)
             character(*), intent(in) :: name
             quantity = exp(op%y(map%position(name)))
