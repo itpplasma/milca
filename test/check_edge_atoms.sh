@@ -1,6 +1,8 @@
 #!/bin/sh
 # Plasma with atoms as particles, started from the plasma with fluid atoms and again from its own
-# result, with synthetic rates. The power and the particles of both balance and both agree.
+# result, with synthetic rates. The power and the particles of both balance and both agree. Then
+# the same with molecules from the wall: what these and the atoms bring to the wall is the same
+# in the balance of the plasma and in that of the particles.
 # Usage: check_edge_atoms.sh EDGE_TRANSPORT CASE   CASE of edge_transport without flow
 set -e
 dir=edge-atoms
@@ -26,6 +28,28 @@ rate() {
   }' > $dir/$1.dat
 }
 for kind in scd acd plt prb ccd; do rate $kind; done
+# ln of rates in cm3/s, falling with T below e0 eV, in the layout of AMJUEL.
+fit() {
+  awk -v name="$1" -v k="$2" -v e0="$3" 'BEGIN {
+    printf "\\subsection{\nReaction %s $X$ }\n", name
+    for (j = 0; j < 9; j += 3) {
+      printf "        E-Index: %d %d %d\n  T-Index:\n", j, j + 1, j + 2
+      for (i = 0; i < 9; i++) {
+        c = 0
+        if (i == 0) c = log(k) - e0/10
+        if (i == 1) c = e0/20
+        printf "%d %.9E %.9E %.9E\n", i, j ? 0 : c, 0, 0
+      }
+    }
+  }'
+}
+{
+  printf '\\section{H.2 : Fits}\n\\subsection{\nReaction 3.2.3 $X$ }\n  b0 -2.1E+01  b1 5.0E-01  b2 0.0\n'
+  printf '\\section{H.3 : Fits}\n'; fit 0.3D 5e-9 0
+  printf '\\section{H.4 : Fits}\n'
+  fit 2.2.9 3e-8 15; fit 2.2.5g 1e-8 10; fit 2.2.10 3e-9 20; fit 2.2.12 1e-7 5; fit 2.2.11 1e-8 15
+  fit 2.2.14 1e-8 0
+} > $dir/molecules.tex
 plasma="power_w = 2e5, 2e5, particles_s = 1e22, density_edge_m3 = 2e19, density_axis_m3 = 5e19"
 plasma="$plasma, d_core_m2_s = 1, d_edge_m2_s = 1, chi_edge_m2_s = 3, 3, recycling = 0.5"
 files="'$dir/scd.dat', '$dir/acd.dat', '$dir/plt.dat', '$dir/prb.dat', '$dir/ccd.dat'"
@@ -40,18 +64,27 @@ start() {
 }
 start fluid particles
 start particles again
-for name in fluid particles again; do "$1" --config $dir/$name.nml > $dir/$name.log; done
+sed -e "s/'again'/'molecules'/; s#atom_markers#molecule_file = '$dir/molecules.tex', atom_markers#" \
+    $dir/again.nml > $dir/molecules.nml
+# The power to the wall needs more rounds than the plasma, and 50000 particles scatter it by 3 %.
+sed -e "s/'molecules'/'settled'/; s/atom_markers = 50000/atom_markers = 300000/" \
+    -e "s#start_csv = .*#start_csv = '$dir/molecules_nodes.csv'#" \
+    $dir/molecules.nml > $dir/settled.nml
+for name in fluid particles again molecules settled; do "$1" --config $dir/$name.nml > $dir/$name.log; done
 # After four rounds the plasma still changes by 1.3 % in a round, and 50000 particles scatter by
 # 0.5 %.
 awk -F, '
   /^[a-z]/ && FNR > 5 {v[FILENAME, $1] = $2}
   END {
     a = ARGV[1]; b = ARGV[2]
-    for (k = 1; k <= 2; k++) {
+    for (k = 1; k <= 3; k++) {
       f = ARGV[k]
       print f, v[f, "stored_energy_J"], v[f, "power_balance"], v[f, "particle_balance"]
       if (!(v[f, "power_balance"]^2 < 0.03^2 && v[f, "particle_balance"]^2 < 0.03^2)) exit 1
     }
+    c = v[f, "power_W_atoms_to_wall"]/v[f, "power_W_atoms_to_wall_particles"] - 1
+    print v[f, "ions_of_molecules_s"]/v[f, "ionisation_s"], c
+    if (!(c*c < 0.03^2 && v[f, "ions_of_molecules_s"] > 0.02*v[f, "ionisation_s"])) exit 1
     d = v[a, "stored_energy_J"]/v[b, "stored_energy_J"] - 1
     exit !(d*d < 0.03^2)
-  }' $dir/particles_summary.csv $dir/again_summary.csv
+  }' $dir/particles_summary.csv $dir/again_summary.csv $dir/settled_summary.csv

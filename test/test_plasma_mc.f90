@@ -4,7 +4,7 @@ program test_plasma_mc
     use fortnum_rng, only: rng_t, rng_uniform, rng_normal
     use milca_dk_moment, only: moment_collisions_t
     use milca_edge_background, only: b1_t
-    use milca_edge_background_3d, only: BG_NF, BG_N, BG_T, edge_bg3d_t, bg3d_build, bg3d_core, &
+    use milca_edge_background_3d, only: BG_NF, BG_N, BG_T, BG_U, edge_bg3d_t, bg3d_build, bg3d_core, &
         bg3d_eval, bg3d_given
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_volume, cell_centre, cell_of
     use milca_edge_field, only: FIELD_OK
@@ -16,7 +16,9 @@ program test_plasma_mc
         mesh_segment_hit, mesh_inside
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_volume_source_t, &
         mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
-        TRI_ENERGY, MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t
+        TRI_ENERGY, MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t, &
+        MC_IONISED, CELL_IONISED, CELL_MOMENTUM, CELL_POWER, CELL_BORN, CELL_ELECTRON, &
+        CELL_MOLECULES, CELL_ENERGY_MOLECULES
     use milca_edge_test_collisions, only: coulomb_encounter, landau_rates
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
     use milca_impurity_transport, only: impurity_surface_t, impurity_surface, impurity_pair, &
@@ -44,6 +46,7 @@ program test_plasma_mc
     case ('bounce'); call bounce()
     case ('states'); call states()
     case ('penetration'); call penetration()
+    case ('molecules'); call molecules()
     case ('banana'); call mono(0.02_dp, 5000)
     case ('plateau'); call mono(0.2_dp, 10000)
     case ('carbon'); call impurity(1e3_dp, 5000)
@@ -669,6 +672,148 @@ contains
             '  largest deviation within two depths', worst
         call require(worst < 0.02_dp, 'density of the atoms')
     end subroutine penetration
+
+    !> Molecules from the outer wall of a ring in a uniform plasma. Their density falls as
+    !> 2 Gamma/v int_0^inf exp(-u^2 - x nu/(u v)) du, v^2 = T_w/m, for a Maxwellian at the wall.
+    !> Nuclei and energy are kept, the products follow the rates, an isotropic collision with an
+    !> ion of half the mass takes 4/9 of the difference between 3 T/2 and the energy of the
+    !> molecule, and an exchange takes the momentum of an ion from the plasma.
+    subroutine molecules()
+        real(dp), parameter :: r0 = 5, half = 0.4_dp, width = 0.8_dp, depth = 0.01_dp, n0 = 1e20_dp, &
+            t0 = 10, hot = 0.1_dp, k0 = 1e-15_dp
+        integer, parameter :: n = 10
+        type(edge_solovev_t), target :: unused
+        type(edge_bg3d_t), target :: bg
+        type(edge_cells_t) :: cells
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_recycling_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp) :: v, x, u, exact, found, worst, wall(2, 5), broken, want(3), got(3), total, ions, &
+            pay, values(BG_NF, 6, 4, 6), flow
+        integer :: k, i, j
+        wall = reshape([r0 - width, -half, r0, -half, r0, half, r0 - width, half, &
+            r0 - width, -half], [2, 5])
+        call mesh_add_revolution(mesh, 1, wall, 0.0_dp, 2*pi, 720)
+        call mesh_finalize(mesh, 48)
+        space%field => unused; space%mesh => mesh
+        call uniform_plasma(bg, n0, t0*qe)
+        plasma%bg => bg
+        plasma%mass = [deuteron]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        particle%mass = deuteron; particle%rates%kind = RATES_CONSTANT
+        allocate (particle%rates%ionisation(0:1), particle%rates%recombination(0:1), &
+            source=0.0_dp)
+        allocate (particle%molecules)
+        associate (mol => particle%molecules)
+        mol%wall_ev = hot
+        allocate (source%cdf(mesh%ntri), source%side(mesh%ntri), source%fast(mesh%ntri), &
+            source%e_fast(mesh%ntri), source=0.0_dp)
+        do k = 1, mesh%ntri
+            x = 0
+            if (all(abs(hypot(mesh%v(1, :, k), mesh%v(2, :, k)) - r0) < 1e-9_dp)) x = 1
+            source%cdf(k) = x
+            if (k > 1) source%cdf(k) = source%cdf(k - 1) + x
+            source%side(k) = -sign(1.0_dp, mesh%normal(1, k)*mesh%v(1, 1, k) + &
+                mesh%normal(2, k)*mesh%v(2, 1, k))
+        end do
+        source%cdf = source%cdf/source%cdf(mesh%ntri)
+        source%rate = 1; source%wall_ev = hot
+        ! Molecules that only break into atoms, which are ionised within a mm.
+        particle%rates%ionisation(0) = 2e-13_dp
+        v = sqrt(hot*qe/deuteron)
+        call constant_rate(mol%electron(2), v/depth/n0)
+        call constant_rate(mol%broken(3), k0)
+        call cells_build(cells, [r0 - n*depth/5, r0], [-half/2, half/2], n, 1, 1)
+        control%markers = 200000; control%until_ionised = .true.; control%dt_factor = 0.05_dp
+        control%step_length = depth
+        call mc_run(space, plasma, particle, source, control, res, cells)
+        call require(res%status == MC_OK .and. abs(sum(res%ends(1, :)) + &
+            sum(res%tri(TRI_DEPOSIT, :)) - 1) < 1e-10_dp, 'beam of molecules')
+        worst = 0
+        do k = 1, n
+            exact = 0
+            do i = 1, 10
+                x = (n - k + (i - 0.5_dp)/10)/5
+                do j = 1, 2000
+                    u = (j - 0.5_dp)/400
+                    exact = exact + 2*exp(-u**2 - x/u)/400/10/v*0.5_dp/(2*pi*r0*2*half)
+                end do
+            end do
+            found = res%cell(CELL_MOLECULES, k)/cell_volume(cells, k)
+            worst = max(worst, abs(found/exact - 1))
+        end do
+        print '(a,f7.4)', 'decay of the molecules, largest deviation', worst
+        call require(worst < 0.02_dp, 'decay of the molecules')
+        ! Everything at once in a closed box.
+        call constant_rate(mol%electron(1), 2*k0); call constant_rate(mol%electron(2), 3*k0)
+        call constant_rate(mol%electron(3), k0); call constant_rate(mol%exchange, 4*k0)
+        call constant_rate(mol%elastic, 5*k0)
+        call constant_rate(mol%broken(1), 3*k0); call constant_rate(mol%broken(2), k0)
+        call constant_rate(mol%broken(3), 4*k0)
+        particle%rates%ionisation(0) = 2*k0; particle%exchange = 3*k0; particle%recycling = 0.9_dp
+        call cells_build(cells, [r0 - width, r0], [-half, half], 1, 1, 1)
+        control%markers = 100000; control%dt_factor = 1; control%step_length = 1
+        source%fast = 0.3_dp; source%e_fast = 20
+        call mc_run(space, plasma, particle, source, control, res, cells)
+        call require(res%status == MC_OK, 'all processes')
+        total = sum(res%ends(1, :)) + sum(res%tri(TRI_DEPOSIT, :)) - res%roulette
+        found = sum(res%tri(TRI_ENERGY, :)) + res%cell(CELL_POWER, 1) + sum(res%ends(2, :)) - &
+            res%ends(2, MC_IONISED)
+        ions = res%cell(CELL_IONISED, 1) + res%cell(CELL_BORN, 1)
+        print '(a,3es10.2)', 'nuclei, ions, energy', total - 1, ions/res%ends(1, MC_IONISED) - 1, &
+            found/(res%supplied + res%fragments) - 1
+        call require(abs(total - 1) < 1e-10_dp .and. abs(ions/res%ends(1, MC_IONISED) - 1) < &
+            1e-10_dp, 'nuclei')
+        call require(abs(found/(res%supplied + res%fragments) - 1) < 1e-10_dp, 'energy')
+        ! Per molecule broken: D2+ 6 of 10, breaking up into 5/8 ions, 4 exchanges, 1 ion direct.
+        broken = res%cell(CELL_MOLECULES, 1)*n0*10*k0
+        pay = (3*mol%cost_ion(1) + mol%cost_ion(2) + 4*mol%caught*t0)/8
+        want = [(6*(5.0_dp/8) - 4 + 1)/10, (2*mol%cost(1) + 3*mol%cost(2) + mol%cost(3) + 6*pay)/10, &
+            2*(3*mol%gain(2) + mol%gain(3) + 6*(3*mol%gain_ion(1) + mol%gain_ion(2) + &
+            2*mol%caught*t0)/8)/10]
+        got = [res%cell(CELL_BORN, 1), res%cell(CELL_ELECTRON, 1)/qe, res%fragments/qe]/broken
+        print '(a,3f9.4,a,3f9.4)', 'ions, energy paid, energy of the fragments per molecule', &
+            got, '  expected', want
+        call require(abs(got(1) - want(1)) < 0.015_dp .and. all(abs(got(2:)/want(2:) - 1) < &
+            0.01_dp), 'products')
+        ! Elastic collisions of molecules whose fragments reach the wall at once.
+        call constant_rate(mol%electron(2), k0/10)
+        mol%electron([1, 3])%form = 0; mol%exchange%form = 0
+        particle%rates%ionisation = 0; particle%exchange = 0; particle%recycling = 0
+        source%fast = 0
+        call mc_run(space, plasma, particle, source, control, res, cells)
+        want(1) = -4.0_dp/9*5*k0*n0*(1.5_dp*t0*qe*res%cell(CELL_MOLECULES, 1) - &
+            res%cell(CELL_ENERGY_MOLECULES, 1))
+        print '(a,f9.4)', 'heat of elastic collisions', res%cell(CELL_POWER, 1)/want(1)
+        call require(abs(res%cell(CELL_POWER, 1)/want(1) - 1) < 0.02_dp, 'elastic collisions')
+        ! Exchange in a plasma that flows along the field.
+        flow = 2*sqrt(t0*qe/deuteron)
+        values = 0; values(BG_N, :, :, :) = n0; values(BG_T, :, :, :) = t0*qe
+        values(BG_U, :, :, :) = flow
+        call bg3d_given(bg, 2*pi, [(r0 - 1 + 0.3_dp*i, i=0, 5)], [(-0.5_dp + 0.2_dp*i, i=0, 5)], &
+            values, k)
+        call require(k == 0, 'plasma with a flow')
+        mol%elastic%form = 0
+        call constant_rate(mol%exchange, k0)
+        call mc_run(space, plasma, particle, source, control, res, cells)
+        want(1) = -deuteron*flow*res%cell(CELL_MOLECULES, 1)*n0*k0
+        print '(a,f9.4)', 'momentum of the exchange', res%cell(CELL_MOMENTUM, 1)/want(1)
+        call require(abs(res%cell(CELL_MOMENTUM, 1)/want(1) - 1) < 0.02_dp, 'momentum')
+        end associate
+    end subroutine molecules
+
+    subroutine constant_rate(data, value)
+        use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, atomic_log_poly, &
+            ATOMIC_RATE, ATOMIC_OK
+        type(atomic_data_t), intent(out) :: data
+        real(dp), intent(in) :: value
+        type(atomic_provenance_t) :: p
+        integer :: status
+        p%x_range = [1e-3_dp, 1e5_dp]
+        call atomic_log_poly(data, ATOMIC_RATE, reshape([0.0_dp], [1, 1]), value, 1.0_dp, p, status)
+        call require(status == ATOMIC_OK, 'constant rate')
+    end subroutine constant_rate
 
     !> Fluid particles that diffuse along the field keep a uniform density
     !> uniform, although the field is stronger on the inner side: the mean of a

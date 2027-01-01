@@ -17,7 +17,7 @@ module milca_atoms_3d
     implicit none
     private
     public :: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, atoms_solve, &
-        radiation_terms, exchange_matrix, ln_rate, approach
+        radiation_terms, exchange_matrix, ln_rate, molecule_rate, approach
 
     real(dp), parameter, public :: ionisation_ev = 13.598_dp
 
@@ -38,6 +38,10 @@ module milca_atoms_3d
         !> powers [W m^3] of lines and of recombination with bremsstrahlung, by temperature and
         !> density. A process without data is absent.
         type(atomic_data_t) :: ionisation, recombination, exchange, line, continuum
+        !> Rate coefficients by which electrons break molecules of the fuel, for the particles of
+        !> milca_atoms_kinetic_3d, and of charge exchange with them at Ti m_H/m.
+        type(atomic_data_t), allocatable :: molecule(:)
+        type(atomic_data_t) :: molecule_exchange
     end type
 
     !> Impurity of the density share(a) n at node a with the cooling rate of species.
@@ -110,6 +114,23 @@ contains
         df = merge(df*x/value, 0.0_dp, .not. abs(x - [t, n]) > 0 .and. [.true., &
             data%second_dependent])
     end subroutine ln_rate
+
+    !> Logarithm of the rate coefficient at which molecules break, by electrons at ln T and ln n
+    !> or else with the coefficient other, and its derivatives.
+    subroutine molecule_rate(gas, ln_t, ln_n, other, f, df)
+        type(atoms_t), intent(in) :: gas
+        real(dp), intent(in) :: ln_t, ln_n, other
+        real(dp), intent(out) :: f, df(2)
+        real(dp) :: one, slope(2), total
+        integer :: k
+        total = other; df = 0
+        do k = 1, size(gas%molecule)
+            call ln_rate(gas%molecule(k), ln_t, ln_n, one, slope)
+            total = total + exp(one); df = df + exp(one)*slope
+        end do
+        total = max(total, tiny(1.0_dp))
+        f = log(total); df = df/total
+    end subroutine molecule_rate
 
     !> Adds to the outflow r(equation, node) of milca_flow_3d what atoms carry, gain and lose.
     !> plasma holds ln Te, ln Ti, ln n, u in units of speed and in its last row the logarithm of

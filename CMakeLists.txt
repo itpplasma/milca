@@ -1646,7 +1646,7 @@ endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
 target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
-foreach(check invariants contours logarithm slowing ledger rays core states penetration parallel sphere bounce banana plateau
+foreach(check invariants contours logarithm slowing ledger rays core states penetration molecules parallel sphere bounce banana plateau
         collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 900 PROCESSORS 2

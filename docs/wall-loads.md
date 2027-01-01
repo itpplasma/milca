@@ -183,6 +183,27 @@ probability \(R\) (`recycling`). The atom flies straight until
 `CASE_neutrals.csv` holds density, ion source, parallel force and ion heating of each cell for a fluid model ([transport in 3D](transport-3d.md)). Rates are the user's ADF11 files
 (scd, ccd) of hydrogen.
 
+### Molecules
+
+With `molecules` of `mc_particle_t` the atoms and ions that the wall does not reflect leave it in pairs as molecules, at the temperature of the wall with a cosine
+distribution. A molecule flies straight until
+
+| Event | AMJUEL [8] | Products, energy of each fragment | Electrons pay |
+|---|---|---|---|
+| ionisation | H.4 2.2.9 | D₂⁺ | 15.4 eV |
+| dissociation | H.4 2.2.5g | 2 D, 3 eV | 10.5 eV |
+| dissociative ionisation | H.4 2.2.10 | D + D⁺, 5 eV | 25 eV |
+| charge exchange with D⁺ | H.2 3.2.3 at \(T_im_H/m_D\) | D₂⁺ and an atom with the velocity of the ion | |
+| elastic collision with D⁺ | H.3 0.3D at \(T_im_H/m_D\) and the energy of a proton as fast as the molecule | molecule, isotropic in the centre of mass | |
+| wall | | molecule of the wall or pumped | |
+| D₂⁺, dissociation | H.4 2.2.12 | D + D⁺, 4.3 eV | 10.4 eV |
+| D₂⁺, ionisation | H.4 2.2.11 | 2 D⁺, 0.25 eV | 15.5 eV |
+| D₂⁺, recombination | H.4 2.2.14 | 2 D, \(0.448\,T_e\) | \(0.896\,T_e\) |
+
+The fragments fly apart from the velocity of the molecule in opposite directions. Reactions and energies are those of the published kinetic case of SOLPS-ITER [9]. D₂⁺ breaks where
+it is made, in the shares of its three rates, since it lives for a few mm of its way at \(10^{18}\) m⁻³. One number is a molecule, two nuclei. The tallies per cell are molecules, their
+energy, ions made less ions used, and the power from the electrons. The rates come from a file of the user in the layout of AMJUEL, MILCA contains none.
+
 ## Charge states
 
 An ion of charge \(z\) changes to \(z\pm1\) with
@@ -206,6 +227,28 @@ The number in each charge state and cell is a tally. Outside of the tables the r
 | mean square of the way with charge exchange alone at the rate \(\nu\) | \(2T/(m\nu^2)\,(\nu t-1+e^{-\nu t})\) | ratio 0.9995 |
 | mean life | \(1/(n_eS)\) | \(1.003\pm0.003\) |
 | momentum and energy received by the plasma after any number of exchanges | those of the launch | \(10^{-9}\) |
+
+`plasma_mc_molecules`, molecules and their atoms in a uniform plasma with constant rates:
+
+| Check | Reference | Result |
+|---|---|---|
+| density of molecules with the temperature of the wall, \(v_T=(2T/m)^{1/2}\) | \(\propto\int_0^\infty e^{-u^2-\nu x/(uv_T)}du\) | within 1.7 % |
+| nuclei and ions | those of the launch | \(3\times10^{-13}\) |
+| energy of wall, plasma, electrons and fragments | sum is zero | \(4\times10^{-15}\) |
+| ions per molecule | shares of the rates, 0.0750 | 0.0758 |
+| energy from the electrons and to the fragments per molecule | 14.921 and 7.461 eV | 14.929 and 7.462 eV |
+| heat of elastic collisions, momentum of charge exchange | means over the Maxwellian | ratio 1.004 and 0.997 |
+
+Molecules of 0.1 eV that enter a slab of \(10^{19}\) m⁻³, \(T_e=T_i=T\), and end at either side, against the kinetic grid code KN1DPy, a port of KN1D [10], with the same rates of the
+electrons. Elastic collisions follow the cross sections of Janev there and AMJUEL here:
+
+| \(T\), width | Number of molecules | Mean depth | Atoms made | Ions made |
+|---|---|---|---|---|
+| 5 eV, 50 mm, MILCA over KN1DPy | 0.93 | 0.99 | 0.93 | 0.93 |
+| 10 eV, 20 mm | 0.97 | 1.01 | 0.97 | 0.96 |
+| 20 eV, 15 mm | 0.98 | 1.02 | 0.98 | 0.98 |
+
+With 20 to 40 speeds KN1DPy changes by 1 % at 10 eV. Without elastic collisions the number in MILCA is 8 % higher there.
 
 Alpha particles without collisions in the NCSX vacuum field scaled to 1.7 m and 5.7 T, 1000 births at half of the flux, wall at the last closed surface, against the symplectic orbits
 of [SIMPLE](https://github.com/itpplasma/SIMPLE) in Boozer coordinates ([script](../benchmarks/alpha-loss/README.md)):
@@ -392,7 +435,8 @@ With collision steps 2.5 times longer the ratios are \(1.015\pm0.009\) and \(1.0
 - Radiation and neutrons end at the first surface: no reflection, scattering or volume heating.
 - The share of the ions that crosses the boundary at each place is not calculated. It comes with the transport of the edge.
 - A jump of \(n\) or \(T\) between profile and edge spreads over one cell of the grid.
-- Hydrogen leaves the wall as atoms, without molecules.
+- Molecules have no levels of vibration of their own, and D₂⁺ does not move. Collisions between neutrals and negative ions are left out. The energies of the fragments are means, and
+  what the electrons pay beyond them and the ions is light and binding energy. The ions of `edge_divertor` come back as atoms.
 - The plasma is given. Tungsten that radiates, dilutes or cools the edge does not act back on it.
 - One mean energy of the impacts per triangle sets the largest energy of the sputtered atoms.
 - Yields and reflection at normal incidence.
@@ -408,3 +452,6 @@ With collision steps 2.5 times longer the ratios are \(1.015\pm0.009\) and \(1.0
 5. T. Koskela et al., 36th EPS Conference on Plasma Physics, P-4.160 (2009), [PDF](https://pure.mpg.de/rest/items/item_2141772/component/file_3374599/content).
 6. L. P. Ku et al., Physics design for ARIES-CS, [PPPL-4265](https://bp-pub.pppl.gov/pub_report/2008/PPPL-4265.pdf) (2008).
 7. J. L. Velasco et al., Nucl. Fusion 61, 116059 (2021), (14) and (16), [doi](https://doi.org/10.1088/1741-4326/ac2994).
+8. D. Reiter, The data file AMJUEL: additional atomic and molecular data for EIRENE, [PDF](https://www.eirene.de/Documentation/amjuel.pdf).
+9. Kinetic case of SOLPS-ITER for TCV-X21, [arXiv:2609.27435](https://arxiv.org/abs/2609.27435).
+10. B. LaBombard, KN1D: a 1-D space, 2-D velocity, kinetic transport algorithm for atomic and molecular hydrogen in an ionizing plasma, PSFC-RR-01-3 (MIT, 2001). [KN1DPy](https://github.com/W-M-plasma-group/KN1DPy).
