@@ -52,6 +52,6 @@ and at ITPA20 with a fitted level. The two published laws have seen nearly all o
 
 Averages over STD5 of the database, [Verdoolaege et al. 2021](https://doi.org/10.1088/1741-4326/abdb91): 19 % for the confinement time, 12 %
 for the loss power. With tau = W/P and independent W and P the energy has 14.7 % and the covariance of ln tau and ln P is
--0.0144. Others from [Kaye et al. 2006](https://doi.org/10.1088/0741-3335/48/5A/S43): current 1.3 %, field 1.5 %, density 5 %, major radius 1.3 %, inverse aspect ratio 3.2 %. Ion mass: 0.2
+-0.0144. Others from [Kaye et al. 2006](https://doi.org/10.1088/0741-3335/48/5A/S44): current 1.3 %, field 1.5 %, density 5 %, major radius 1.3 %, inverse aspect ratio 3.2 %. Ion mass: 0.2
 absolute. None is published for the shape. These numbers hold statistical and possibly systematic parts. Only the part
 that changes between rows of one device acts as noise here, so its variance is scanned as a share 0, 1/4, 1/2, 1 of the published one.
