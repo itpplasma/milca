@@ -2,16 +2,18 @@
 # Builds the working copy on a compute node of the cluster and runs tests there.
 # Usage, in a working copy with one configured build folder (for the sources of
 # the dependencies, nothing is compiled here):
-#   scripts/remote_check.sh [-c CORES] [-b BUILD_DIR] [TARGET...] [-- CTEST_ARGUMENTS]
+#   scripts/remote_check.sh [-f] [-c CORES] [-b BUILD_DIR] [TARGET...] [-- CTEST_ARGUMENTS]
 #   scripts/remote_check.sh milca_check_mhd -- -L mhd -LE slow
+# -f builds with the installed ffc in a folder of its own, otherwise gfortran is used.
 # No target builds all. No -- runs no test. The exit status is that of the build
 # or of ctest. The build folder stays on the cluster, so the next call compiles
 # what changed. Everything runs in one Slurm step, nothing on the login node.
 # MILCA_REMOTE names the host (default scluster).
 set -euo pipefail
-host=${MILCA_REMOTE:-scluster} cores=24 build='' targets=() tests=()
+host=${MILCA_REMOTE:-scluster} cores=24 build='' compiler=gfortran targets=() tests=()
 while [ $# -gt 0 ]; do
     case $1 in
+    -f) compiler=ffc; shift ;;
     -c) cores=$2; shift 2 ;;
     -b) build=$2; shift 2 ;;
     --) shift; tests=("$@"); [ $# -gt 0 ] || tests=(-LE slow); break ;;
@@ -45,7 +47,7 @@ done > "$work/files"
 # printf %q keeps the arguments intact through ssh and srun.
 cat > "$work/job.sh" <<EOF
 set -euo pipefail
-targets=($(printf '%q ' "${targets[@]}")) tests=($(printf '%q ' "${tests[@]}"))
+compiler=$compiler targets=($(printf '%q ' "${targets[@]}")) tests=($(printf '%q ' "${tests[@]}"))
 root=\$HOME/builds/milca/$(basename "$PWD")-$(printf %s "$PWD" | cksum | cut -d' ' -f1)
 EOF
 cat >> "$work/job.sh" <<'EOF'
@@ -62,15 +64,21 @@ for dir in "$root"/deps/*/; do
     more+=("-DFETCHCONTENT_SOURCE_DIR_${name^^}=${dir%/}")
 done
 cd "$root"
-cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPILER=gfortran \
-    -DCMAKE_Fortran_FLAGS=-ffree-line-length-none -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+fortran=gfortran build=build
+extra=(-DCMAKE_Fortran_FLAGS=-ffree-line-length-none)
+if [ "$compiler" = ffc ]; then
+    rsync -rlp --checksum --delete "$1/ffc/" "$root/ffc/"
+    fortran=$root/ffc/bin/gfortran build=build-ffc extra=(-DMILCA_BUILD_EXTRAS=OFF)
+fi
+cmake -S src -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPILER="$fortran" \
+    "${extra[@]}" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
     "${more[@]}" > configure.log 2>&1 || { tail -40 configure.log; exit 1; }
 SECONDS=0
-ninja -C build -j "$SLURM_CPUS_PER_TASK" "${targets[@]}" > build.log 2>&1 ||
+ninja -C $build -j "$SLURM_CPUS_PER_TASK" "${targets[@]}" > build.log 2>&1 ||
     { grep -iE -A12 -m5 'error|FAILED' build.log; exit 1; }
 echo "build on $(hostname): $SECONDS s, $(grep -c '^\[' build.log || true) steps"
 [ ${#tests[@]} -gt 0 ] || exit 0
-cd build
+cd $build
 ctest -j "$SLURM_CPUS_PER_TASK" --output-on-failure "${tests[@]}"
 EOF
 {
@@ -79,6 +87,8 @@ EOF
     for dir in "$work"/deps/*; do
         tar -C "$(readlink -f "$dir")" --exclude=.git --transform "s,^\.,deps/${dir##*/},S" -cf - .
     done
+    # Its programs are links that find the parts beside their target.
+    [ $compiler = gfortran ] || tar -C "$(readlink -f ~/.local/lib/ffc)/.." --transform 's,^\.,ffc,S' -cf - .
 } | zstd -q -T4 | ssh -o BatchMode=yes "$host" "srun -Q -J milca-check -c $cores -t 2:00:00 bash -c '
     dir=\$(mktemp -d /var/tmp/milca-check-XXXXXX); trap \"rm -rf \$dir\" EXIT
     zstd -dq | tar -xif - -C \$dir && bash \$dir/job.sh \$dir < /dev/null'"
