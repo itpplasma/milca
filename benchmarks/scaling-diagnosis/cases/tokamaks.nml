@@ -1,0 +1,12 @@
+! The tokamak set of ../scaling-engine with the roles of all inputs, and three plasmas outside of it
+&data file = 'groups.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
+      inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE' /
+&point label = 'ITER, 15 MA', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5 /
+! Creely et al. 2020, 10.1017/S0022377820001257, tables 1 and 2. Loss power 29 MW = (P_sep B/R = 191 MW T/m) R/B.
+! IPB98(y,2) gives 0.765 s from these numbers, printed 0.77 s. Volume average of the density for the line average
+&point label = 'SPARC, 12.2 T', values = 8.7, 12.2, 31, 29, 1.85, 1.54, 1.75, 0.308, 2.5 /
+! Shi et al. 2022, 10.1088/1741-4326/ac71b6, figure 2 and its text: geometric mean of the ranges of three discharges
+! driven by waves alone, no measured discharge. Field from 1 T at 0.24 m. Elongation and hydrogen assumed, no triangularity
+&point label = 'EXL-50, start', values = 0.08, 0.46, 0.045, 0.05, 0.52, 1, 1.4, 0.63, 1 /
