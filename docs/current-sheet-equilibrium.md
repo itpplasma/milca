@@ -63,10 +63,15 @@ all exact consequences of this definition:
 The interface-aware current is J = curl B on each side plus K δ_S, which is
 the class (b) "J = curl B in an interface-aware sense".
 
-## 3. Failure of continuous ι
+## 3. Smooth ι
 
-The idea "interface at the rational label, C⁰ map, smooth elsewhere" fails
-when the frozen ι is continuous through the rational. The linear ideal
+Ideal MHD conserves ι on every surface, so the state that a perturbation makes from nested surfaces with a smooth ι has a smooth ι.
+At finite amplitude it is a C⁰ map: the surfaces bunch at the rational such that the resonant field jumps from one sign to the
+other, over a layer whose half width is half the jump of the linear displacement
+([Zhou et al. 2019](https://doi.org/)). The [spline-Fourier map](spline-fourier-map.md) solves this case, with cells smaller than that layer.
+
+In the linear limit the layer has no width. The idea "interface at the rational label, C⁰ map, smooth elsewhere" then
+fails. The linear ideal
 response then has a **step** in the normal displacement at the rational
 (Hahm & Kulsrud 1985 and §5.1 below): ξ_n → ±C on the two sides. A step is
 not a C⁰ map, and the C⁰ constraint is not closed in the energy: near the
@@ -82,7 +87,10 @@ the linear step exactly, but it opens a gap or an overlap of plasma at finite
 amplitude. It is admissible for the linear response only, as in the
 shielding sheets of the per-n response.
 
-## 4. Formulation adopted: interfaces with a frozen ι jump
+## 4. Interfaces with a frozen ι jump
+
+The slab and pinch maps of §8 use this formulation. It changes the input and is an alternative to smooth ι, not a
+consequence of ideal MHD.
 
 Loizu, Hudson, Bhattacharjee, Lazerson and Helander
 ([Phys. Plasmas 22, 090704, 2015](https://doi.org/10.1063/1.4931094)) showed
