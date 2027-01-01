@@ -296,6 +296,19 @@ and ionisation, recombination takes \(\alpha n^2\) with \(m_iu\) and \(\frac32T_
 \(E\) then leaves the wall with \(ER_E/R_N\) in \(R_N\) of all cases and else with `release_ev`. An ion arrives at `ion_angle_deg` with its heat and
 \(\frac{T_e}2\ln\frac{m_i}{2\pi m_e(1+T_i/T_e)}\) of the sheath. Below and above the table its last values hold.
 
+`molecule_file = 'amjuel.tex'` lets the ions and atoms that are not reflected leave the wall as [molecules](wall-loads.md#molecules) of the temperature `wall_k` (1160 K) instead of
+atoms with `release_ev`. It needs `atom_rounds` and the file of AMJUEL from [eirene.de](https://www.eirene.de), which MILCA does not contain. With the ions \(A_M\) made of molecules less those
+used per node and the power \(P_M\) the electrons pay, both of the particles in \(\bar U\),
+
+| Equation | Molecules add |
+|---|---|
+| ions | \(A_M\,K/\bar K\), a loss also times \(n/\bar n\) |
+| momentum, heat of the ions | \(M\) and \(W\) contain the molecules, \(\frac{m_i}2u^2A_M\) in the heat |
+| heat of the electrons | \(-P_M\,K/\bar K\) |
+
+with \(K(T_e,n)\) the sum of the rate coefficients at which molecules break. \(P_M\) beyond 13.6 eV per ion leaves the plasma with the atoms and the light and counts as their
+power to the wall. Carbon and the fluid (20) do not see molecules.
+
 ## Derivatives and probes
 
 The steady plasma \(U\) of the balance \(F(U,c)=0\) with coefficients \(c_j\) has the derivatives
@@ -418,7 +431,7 @@ G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds ro
 | `_strips.csv`, `_loads.csv` | heat load of the targets and ions that arrive there, mean and largest value around the torus, value per triangle. `_strips.csv` also \(T_e\), \(T_i\) and \(\phi\) at the entrance of the sheath and the current into the plate |
 | `_nodes.csv` | solution on the nodes of one field period |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance, radiation, ionisation |
-| `_atoms.csv` | density of the atoms of (20) against `atom_markers` particles in the same plasma. With `atom_rounds` the particles are the atoms of the solution, and (20), also in `_nodes.csv`, has no limit of its flux |
+| `_atoms.csv` | density of the atoms of (20) against `atom_markers` particles in the same plasma. With `atom_rounds` the particles are the atoms of the solution, and (20), also in `_nodes.csv`, has no limit of its flux. Mean energies, molecules and the ions made of them |
 | `_ions.csv`, `_ion_strips.csv` | density of the ions and their flux on the targets against `ion_markers` guiding centres, with and without drifts. They start where the fluid has its sources, with its temperature, and feel its potential and collisions |
 
 The power of a leg reaches the wall along \(5\times5\) lines through the cell of its node, so that the loads add up to the power that leaves the plasma. They resolve the size of a cell, not more.
@@ -656,7 +669,7 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - An impurity takes energy but no particles and momentum from the plasma. It leaves \(\kappa_0\) and \(\eta\) those of a pure plasma, 8 % too high for \(Z_{eff}=1.25\) in the electrons. The charge states of (18) do not drift across the field. Charge 1 does not recombine to atoms, and collisions between impurities are left out.
 - The stress (2a) leaves out the heat flux along the field and its own part in the current.
 - The atoms of (20) are a fluid. In TCV, where their mean free path is wider than a divertor leg, they raise the density in the leg by 1.5 against particles (`atom_rounds`). At walls that keep every atom the
-  fluid ionises 0.76 of the share of kinetic atoms. Molecules and collisions between atoms are missing in both.
+  fluid ionises 0.76 of the share of kinetic atoms. Collisions between atoms are missing in both, and molecules unless `molecule_file` is given.
 
 ## Sources
 

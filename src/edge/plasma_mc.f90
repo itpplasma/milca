@@ -7,6 +7,7 @@
 !> with the thermal force of Homma and Hatayama 2012 for impurities), a
 !> random step across the field, change of the charge state, charge exchange
 !> of hydrogen atoms with the ions, and the response of the wall. Sputtered and reflected atoms are followed in turn.
+!> Hydrogen may leave the wall as molecules, which are followed until they break.
 !>
 !> Weights are particles per second. The ledger launched + sputtered +
 !> roulette = ends closes to rounding.
@@ -34,7 +35,7 @@ module milca_plasma_mc
     private
     public :: mc_plasma_t, mc_particle_t, mc_control_t, mc_source_t, mc_volume_source_t, &
         mc_point_source_t, mc_wall_source_t, mc_recycling_source_t, mc_result_t, mc_run, &
-        mc_collide, mc_volume_source, mc_wall_source, mc_recycling_source
+        mc_collide, mc_molecules_t, mc_volume_source, mc_wall_source, mc_recycling_source
 
     integer, parameter, public :: MC_OK = 0, MC_BAD_INPUT = 1
     !> Ends of a history besides a deposition on the wall.
@@ -48,10 +49,15 @@ module milca_plasma_mc
         TRI_ELECTRON = 5, TRI_DEPOSIT = 6, TRI_COUNT2 = 7, TRI_ENERGY2 = 8, TRI_N = 8
     !> Per cell: number of particles, atoms ionised per second, momentum
     !> along b [N] and energy [W] given to the plasma by collisions, charge
-    !> exchange and, with until_ionised, by the new ions.
+    !> exchange and, with until_ionised, by the new ions. Of molecules the
+    !> ions made less those used per second, the power [W] that they take from
+    !> the electrons and their number. Energy [J] of the atoms and of the
+    !> molecules.
     integer, parameter, public :: CELL_NUMBER = 1, CELL_IONISED = 2, CELL_MOMENTUM = 3, &
-        CELL_POWER = 4, CELL_N = 4
-    real(dp), parameter :: pi = acos(-1.0_dp), electron_mass = 9.1093837015e-31_dp
+        CELL_POWER = 4, CELL_BORN = 5, CELL_ELECTRON = 6, CELL_MOLECULES = 7, &
+        CELL_ENERGY = 8, CELL_ENERGY_MOLECULES = 9, CELL_N = 9
+    real(dp), parameter :: pi = acos(-1.0_dp), electron_mass = 9.1093837015e-31_dp, &
+        proton_mass = 1.67262192369e-27_dp
 
     !> Ions of the plasma: mass [kg], charge number, share of the electron
     !> density. Without them there are no collisions. The Coulomb logarithm
@@ -65,6 +71,23 @@ module milca_plasma_mc
         !> Hydrogen atoms [m^-3] in the cells of the run, of which ions of
         !> the traced element take electrons.
         real(dp), allocatable :: atoms(:)
+    end type
+
+    !> Molecules of hydrogen (docs/wall-loads.md): rate coefficients of
+    !> electrons on D2, 1 D2+, 2 D + D, 3 D + D+, and on D2+, 1 D + D+, 2 D+ + D+,
+    !> 3 D + D, at Te and n, and of ions on D2, charge exchange and elastic, at
+    !> Ti m_H/m and, where the data have it, the energy of H2 of the speed of
+    !> the molecule. A process without data is absent.
+    type :: mc_molecules_t
+        type(atomic_data_t) :: electron(3), broken(3), exchange, elastic
+        !> Energy [eV] from the electrons per event and to each of the two
+        !> fragments. An electron caught by D2+ brings the share caught of Te, which the
+        !> atoms divide.
+        real(dp) :: cost(3) = [15.4_dp, 10.5_dp, 25.0_dp], gain(3) = [0.0_dp, 3.0_dp, 5.0_dp], &
+            cost_ion(2) = [10.4_dp, 15.5_dp], gain_ion(2) = [4.3_dp, 0.25_dp], &
+            caught = 0.896_dp
+        !> Temperature of the wall [eV].
+        real(dp) :: wall_ev = 0.1_dp
     end type
 
     !> The traced element: mass [kg], nuclear charge, effective rates, wall
@@ -88,6 +111,9 @@ module milca_plasma_mc
         !> Share of the hydrogen that comes back from the wall as an atom of
         !> the energy release_energy [eV] if it is not reflected.
         real(dp) :: recycling = 0, release_energy = 3
+        !> If given, hydrogen that is not reflected leaves the wall as molecules.
+        !> Needs until_ionised.
+        type(mc_molecules_t), allocatable :: molecules
         real(dp) :: d_perp = 0, sheath_drop = 0
         !> Fluid particle, if positive: ions diffuse with d_parallel [m^2/s]
         !> along the field and move with the flow of the plasma, without
@@ -165,10 +191,10 @@ module milca_plasma_mc
 
     !> Atoms of hydrogen from the ions that reach the wall: a share fast of
     !> them reflected with the energy e_fast [eV], the others released with
-    !> the energy e_slow.
+    !> the energy e_slow or, with a temperature wall_ev > 0 [eV], as molecules.
     type, extends(mc_source_t) :: mc_recycling_source_t
         real(dp), allocatable :: cdf(:), side(:), fast(:), e_fast(:)
-        real(dp) :: e_slow = 3
+        real(dp) :: e_slow = 3, wall_ev = 0
     contains
         procedure :: launch => recycling_launch
     end type
@@ -184,6 +210,9 @@ module milca_plasma_mc
         !> Number of particles in a plasma outside of the tables of the rates,
         !> which count as zero there.
         real(dp) :: outside = 0
+        !> Energy [W] of neutrals at their launch, when they leave the wall and
+        !> from the fragments of molecules, and what electrons pay for these.
+        real(dp) :: supplied = 0, fragments = 0
         real(dp), allocatable :: tri(:, :), cell(:, :)
         !> Number of particles of the charge number 0 .. nuclear per cell
         !> (control%charge_states).
@@ -223,6 +252,12 @@ contains
         if (allocated(particle%wall)) then
             if (size(particle%wall) < space%mesh%ntag) return
         end if
+        if (allocated(particle%molecules)) then
+            associate (mol => particle%molecules)
+                if (.not. (control%until_ionised .and. associated(plasma%bg) .and. &
+                    mol%wall_ev > 0 .and. any(mol%broken%form /= 0))) return
+            end associate
+        end if
         call empty(res)
         allocate (res%place(3, 2, merge(control%markers, 0, control%places)), source=0.0_dp)
         !$omp parallel private(part, g, place)
@@ -243,6 +278,8 @@ contains
         res%prompt = res%prompt + part%prompt
         res%penetrated = res%penetrated + part%penetrated
         res%outside = res%outside + part%outside
+        res%supplied = res%supplied + part%supplied
+        res%fragments = res%fragments + part%fragments
         res%ends = res%ends + part%ends
         res%tri = res%tri + part%tri
         res%cell = res%cell + part%cell
@@ -280,18 +317,31 @@ contains
         p%w = weight*source%rate/control%markers
         call new_depth(g, p)
         res%launched = res%launched + p%w
+        if (is_molecule(particle, p)) p%w = p%w/2
+        if (p%o%motion == MOVE_FREE) res%supplied = res%supplied + &
+            p%w*p%o%mass*dot_product(p%o%v, p%o%v)/2
         place(:, 1) = p%o%x
         place(:, 2) = 0
         allocate (stack(0))
         do
-            call follow(space, plasma, particle, control, source%rate/control%markers, g, p, &
-                stack, res, cells)
+            if (is_molecule(particle, p)) then
+                call follow_molecule(space, plasma, particle, control, g, p, stack, res, cells)
+            else
+                call follow(space, plasma, particle, control, source%rate/control%markers, g, p, &
+                    stack, res, cells)
+            end if
             if (p%generation == 0 .and. p%t >= control%t_max) place(:, 2) = p%o%x
             if (size(stack) == 0) exit
             p = stack(size(stack))
             stack = stack(:size(stack) - 1)
         end do
     end subroutine history
+
+    pure logical function is_molecule(particle, p)
+        type(mc_particle_t), intent(in) :: particle
+        type(marker_t), intent(in) :: p
+        is_molecule = allocated(particle%molecules) .and. p%o%mass > 1.5_dp*particle%mass
+    end function is_molecule
 
     subroutine follow(space, plasma, particle, control, unit, g, p, stack, res, cells)
         type(orbit_space_t), intent(in) :: space
@@ -408,6 +458,8 @@ contains
                 cell = cell_of(cells, before)
                 if (cell > 0) then
                     res%cell(CELL_NUMBER, cell) = res%cell(CELL_NUMBER, cell) + p%w*used
+                    res%cell(CELL_ENERGY, cell) = res%cell(CELL_ENERGY, cell) + &
+                        p%w*used*particle%mass*speed**2/2
                     if (control%charge_states) res%state(nint(p%o%charge), cell) = &
                         res%state(nint(p%o%charge), cell) + p%w*used
                 end if
@@ -501,6 +553,226 @@ contains
             res%ends(:, kind) = res%ends(:, kind) + [p%w, p%w*e, p%w**2, (p%w*e)**2]
         end subroutine finish
     end subroutine follow
+
+    !> One molecule, p%w of them per second, until it breaks or stays at the wall. D2+ breaks
+    !> where it is made: it lives some microseconds at 1e18 m^-3, a few mm of its way and far
+    !> less than its way along the field as an ion would be. Its fragments go to the stack.
+    subroutine follow_molecule(space, plasma, particle, control, g, p, stack, res, cells)
+        type(orbit_space_t), intent(in) :: space
+        type(mc_plasma_t), intent(in) :: plasma
+        type(mc_particle_t), intent(in) :: particle
+        type(mc_control_t), intent(in) :: control
+        type(rng_t), intent(inout) :: g
+        type(marker_t), intent(inout) :: p
+        type(marker_t), allocatable, intent(inout) :: stack(:)
+        type(mc_result_t), intent(inout) :: res
+        type(edge_cells_t), intent(in), optional :: cells
+        real(dp) :: f(BG_NF), hot(BG_NF), b(3), e(3), v(3), ion(3), before(3), d(3), rate(5), te, &
+            ti, phi, step, speed, dt, used, u, energy, own, total, side
+        integer :: tri, status, cell, k
+        associate (mol => particle%molecules, m => particle%mass, w => p%w)
+        do
+            call bg3d_eval(plasma%bg, p%o%x, f)
+            call orbit_sheath(space, p%o%x, phi, e, step)
+            f(BG_N) = max(f(BG_N), 0.0_dp)*exp(phi)
+            f(BG_T) = max(f(BG_T), 1e-3_dp*qe)
+            ti = f(BG_T)/qe; te = ti
+            if (associated(plasma%electrons)) then
+                call bg3d_eval(plasma%electrons, p%o%x, hot)
+                te = max(hot(BG_T)/qe, 1e-3_dp)
+            end if
+            v = p%o%v; speed = norm2(v)
+            call space%field%eval(p%o%x, b, status)
+            if (status /= FIELD_OK .or. p%t >= control%t_max .or. &
+                f(BG_RHO) < -control%core_depth) then
+                k = MC_TIME
+                if (status /= FIELD_OK) k = MC_LOST
+                if (f(BG_RHO) < -control%core_depth) k = MC_CORE
+                call book(k, 2.0_dp, m*speed**2)
+                return
+            end if
+            own = proton_mass*speed**2/qe
+            rate = [(rate_at(mol%electron(k), te, f(BG_N)), k=1, 3), &
+                rate_at(mol%exchange, proton_mass/m*ti, own), &
+                rate_at(mol%elastic, proton_mass/m*ti, own)]*f(BG_N)
+            total = sum(rate)
+            dt = min(control%dt_factor*control%step_length/max(speed, tiny(1.0_dp)), &
+                control%t_max - p%t, step/max(speed, tiny(1.0_dp)))
+            if (total > 0) dt = min(dt, p%depth/total)
+            before = p%o%x
+            call orbit_move(space, p%o, dt, 0.5_dp, used, tri, status)
+            if (status /= FIELD_OK) then
+                call book(MC_LOST, 2.0_dp, m*speed**2)
+                return
+            end if
+            p%t = p%t + used
+            p%depth = p%depth - total*used
+            cell = 0
+            if (present(cells)) then
+                cell = cell_of(cells, (before + p%o%x)/2)
+                if (cell > 0) res%cell([CELL_MOLECULES, CELL_ENERGY_MOLECULES], cell) = &
+                    res%cell([CELL_MOLECULES, CELL_ENERGY_MOLECULES], cell) + &
+                    w*used*[1.0_dp, m*speed**2]
+                cell = cell_of(cells, p%o%x)
+            end if
+            if (tri > 0) then
+                side = -sign(1.0_dp, dot_product(v, space%mesh%normal(:, tri)))
+                res%tri(TRI_ENERGY, tri) = res%tri(TRI_ENERGY, tri) + w*m*speed**2
+                call rng_uniform(g, u)
+                if (u >= particle%recycling) then
+                    res%tri(TRI_DEPOSIT, tri) = res%tri(TRI_DEPOSIT, tri) + 2*w
+                    return
+                end if
+                energy = thermal_energy(g, mol%wall_ev)
+                call leave_wall(g, space%mesh%normal(:, tri)*side, energy, p%o)
+                res%supplied = res%supplied + w*energy*qe
+                call new_depth(g, p)
+                cycle
+            end if
+            if (.not. (total > 0 .and. p%depth <= 1e-12_dp)) cycle
+            call new_depth(g, p)
+            call rng_uniform(g, u)
+            k = chosen(rate, u)
+            select case (k)
+            case (1)
+                call pay(mol%cost(1))
+                call break_ion()
+                return
+            case (2, 3)
+                call pay(mol%cost(k))
+                call break(mol%gain(k), merge(2, 1, k == 2))
+                return
+            case (4)
+                ! The electron goes over, both keep their velocity.
+                call thermal_velocity(g, f, b, m, ion)
+                call give(m, ion, -1.0_dp)
+                call book(MC_IONISED, -1.0_dp, m*dot_product(ion, ion)/2)
+                call born(-1.0_dp)
+                call atom(ion)
+                call break_ion()
+                return
+            case (5)
+                ! Isotropic in the frame of the centre of mass.
+                call thermal_velocity(g, f, b, m, ion)
+                call turn(d)
+                before = (ion + 2*v)/3 + norm2(ion - v)/3*d
+                call give(2*m, v, 1.0_dp)
+                call give(2*m, before, -1.0_dp)
+                p%o%v = before
+            end select
+        end do
+        end associate
+    contains
+        subroutine break_ion()
+            real(dp) :: way(3)
+            associate (mol => particle%molecules)
+                way = [(rate_at(mol%broken(k), te, f(BG_N)), k=1, 3)]
+                ! Far below the tables the electrons are caught.
+                if (.not. sum(way) > 0) way = [0.0_dp, 0.0_dp, 1.0_dp]
+                call rng_uniform(g, u)
+                k = chosen(way, u)
+                if (k == 3) then
+                    call pay(mol%caught*te)
+                    call break(mol%caught*te/2, 2)
+                else
+                    call pay(mol%cost_ion(k))
+                    call break(mol%gain_ion(k), merge(1, 0, k == 1))
+                end if
+            end associate
+        end subroutine break_ion
+
+        ! Two fragments of the energy [eV] each in opposite directions, atoms of them atoms.
+        subroutine break(gain, atoms)
+            real(dp), intent(in) :: gain
+            integer, intent(in) :: atoms
+            real(dp) :: out(3)
+            integer :: i
+            call turn(d)
+            res%fragments = res%fragments + 2*p%w*gain*qe
+            do i = 1, 2
+                out = v + (3 - 2*i)*sqrt(2*gain*qe/particle%mass)*d
+                if (i <= atoms) then
+                    call atom(out)
+                else
+                    call give(particle%mass, out, 1.0_dp)
+                    call book(MC_IONISED, 1.0_dp, particle%mass*dot_product(out, out)/2)
+                    call born(1.0_dp)
+                end if
+            end do
+        end subroutine break
+
+        subroutine atom(out)
+            real(dp), intent(in) :: out(3)
+            type(marker_t) :: child
+            child = p
+            child%o%mass = particle%mass; child%o%v = out
+            call new_depth(g, child)
+            stack = [stack, child]
+        end subroutine atom
+
+        subroutine turn(way)
+            real(dp), intent(out) :: way(3)
+            real(dp) :: a
+            call rng_uniform(g, u)
+            call rng_uniform(g, a)
+            a = 2*pi*a; u = 2*u - 1
+            way = [sqrt(max(1 - u**2, 0.0_dp))*[cos(a), sin(a)], u]
+        end subroutine turn
+
+        subroutine pay(energy)
+            real(dp), intent(in) :: energy
+            if (cell > 0) res%cell(CELL_ELECTRON, cell) = res%cell(CELL_ELECTRON, cell) + &
+                p%w*energy*qe
+        end subroutine pay
+
+        subroutine born(ions)
+            real(dp), intent(in) :: ions
+            if (cell > 0) res%cell(CELL_BORN, cell) = res%cell(CELL_BORN, cell) + p%w*ions
+        end subroutine born
+
+        ! Momentum and energy of one particle per molecule to the plasma.
+        subroutine give(mass, out, number)
+            real(dp), intent(in) :: mass, out(3), number
+            if (cell > 0) res%cell(CELL_MOMENTUM:CELL_POWER, cell) = &
+                res%cell(CELL_MOMENTUM:CELL_POWER, cell) + p%w*number*mass* &
+                [dot_product(out, b)/norm2(b), dot_product(out, out)/2]
+        end subroutine give
+
+        subroutine book(kind, nuclei, energy)
+            integer, intent(in) :: kind
+            real(dp), intent(in) :: nuclei, energy
+            res%ends(:, kind) = res%ends(:, kind) + [p%w*nuclei, p%w*energy*sign(1.0_dp, nuclei), &
+                (p%w*nuclei)**2, (p%w*energy)**2]
+        end subroutine book
+    end subroutine follow_molecule
+
+    ! Rate coefficient at t [eV] and the second argument, held at the ends of the data.
+    real(dp) function rate_at(data, t, second) result(rate)
+        type(atomic_data_t), intent(in) :: data
+        real(dp), intent(in) :: t, second
+        real(dp) :: slope(2), x(2)
+        integer :: status
+        rate = 0
+        if (data%form == 0) return
+        associate (p => data%provenance)
+            x = [min(max(t, p%x_range(1)), p%x_range(2)), second]
+            if (data%second_dependent) x(2) = min(max(second, p%second_range(1)), p%second_range(2))
+        end associate
+        call atomic_eval(data, x(1), x(2), rate, slope(1), slope(2), status)
+        if (status /= ATOMIC_OK) rate = 0
+    end function rate_at
+
+    ! Index drawn with the given shares, u uniform in 0 .. 1.
+    pure integer function chosen(share, u) result(k)
+        real(dp), intent(in) :: share(:), u
+        real(dp) :: left
+        left = u*sum(share)
+        do k = 1, size(share)
+            left = left - share(k)
+            if (left < 0 .and. share(k) > 0) return
+        end do
+        k = maxloc(share, 1)
+    end function chosen
 
     !> Velocity change of an ion of the given charge over h in the plasma at
     !> f, df (bg3d_eval) with the field b, and its rate nu [1/s]: friction and
@@ -749,7 +1021,20 @@ contains
             call rng_uniform(g, u)
             ended = u >= particle%recycling
         end if
-        if (.not. ended) then
+        if (.not. ended .and. allocated(particle%molecules)) then
+            ! Another atom from the wall goes with it.
+            ended = .true.
+            p%w = p%w/2; p%o%mass = 2*particle%mass
+            ! Each molecule breaks into two atoms, whose number would grow with every impact.
+            if (p%w < 0.4_dp*unit) then
+                call rng_uniform(g, u)
+                res%roulette = res%roulette + merge(2, -2, u < 0.5_dp)*p%w
+                if (u >= 0.5_dp) return
+                p%w = 2*p%w
+            end if
+            call leave(p, thermal_energy(g, particle%molecules%wall_ev))
+            stack = [stack, p]
+        else if (.not. ended) then
             call leave(p, particle%release_energy)
         else
             res%tri(TRI_DEPOSIT, tri) = res%tri(TRI_DEPOSIT, tri) + p%w
@@ -789,10 +1074,21 @@ contains
             type(marker_t), intent(inout) :: q
             real(dp), intent(in) :: energy
             call leave_wall(g, space%mesh%normal(:, tri)*side, energy, q%o)
+            res%supplied = res%supplied + q%w*energy*qe
             q%first_orbit = .false.
             call new_depth(g, q)
         end subroutine leave
     end subroutine impact
+
+    ! Energy [eV] of a particle in the flux of a gas of the temperature t [eV] through a surface.
+    real(dp) function thermal_energy(g, t) result(energy)
+        type(rng_t), intent(inout) :: g
+        real(dp), intent(in) :: t
+        real(dp) :: u(2)
+        call rng_uniform(g, u(1))
+        call rng_uniform(g, u(2))
+        energy = -t*log(max(u(1)*u(2), tiny(1.0_dp)))
+    end function thermal_energy
 
     ! Atom of the energy [eV] leaving the wall at o%x with a cosine
     ! distribution about the normal into the plasma.
@@ -1019,6 +1315,12 @@ contains
         weight = 1
         call wall_point(self%cdf, space%mesh, g, t, o%x)
         call rng_uniform(g, u)
+        if (self%wall_ev > 0 .and. u >= self%fast(t)) then
+            o%mass = 2*o%mass
+            call leave_wall(g, space%mesh%normal(:, t)*self%side(t), &
+                thermal_energy(g, self%wall_ev), o)
+            return
+        end if
         call leave_wall(g, space%mesh%normal(:, t)*self%side(t), &
             merge(self%e_fast(t), self%e_slow, u < self%fast(t)), o)
     end subroutine recycling_launch

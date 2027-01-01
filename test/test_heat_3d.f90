@@ -1553,10 +1553,12 @@ contains
         use fortsparse, only: csc_t, csc_matvec
         use milca_atoms_kinetic_3d, only: atoms_correction
         use milca_atoms_3d, only: ionisation_ev
+        use milca_edge_atomic_data, only: ATOMIC_RATE
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(inout) :: model
         type(flow_model_t) :: bare
         type(csc_t) :: jac
+        real(dp) :: mol(6, m%n), new, paid
         real(dp) :: y(6, m%n), r(6, m%n), v(6, m%n), rp(6, m%n), rm(6, m%n), jv(6, m%n), &
             r0(5, m%n), given(4, m%n), lost(3, m%nlegs), found(4), want(4), u, n, &
             te, ti, born, off(4), scale(4), match, ionised, spent, losses(5)
@@ -1569,13 +1571,22 @@ contains
             given(:, i) = m%vol(i)*[1e17_dp*(2 + sin(4.0_dp*i)), 1e22_dp*(2 + cos(9.0_dp*i)), &
                 3*sin(6.0_dp*i), 1e5_dp*cos(8.0_dp*i)]
         end do
+        ! Ions made of molecules, in places more used than made, and the power for them.
+        mol(:4, :) = given
+        do i = 1, m%n
+            mol(5:6, i) = m%vol(i)*[3e21_dp*(0.5_dp + cos(3.0_dp*i)), 1e4_dp*(2 + sin(5.0_dp*i))]
+        end do
         ionised = sum(given(2, :))
         bare = model
         deallocate (bare%atoms)
-        allocate (model%extra(4, m%n), model%more_atoms(m%n))
+        allocate (model%extra(4, m%n), model%more_atoms(m%n), model%broken(4, m%n))
+        if (.not. allocated(model%atoms%molecule)) allocate (model%atoms%molecule(2))
+        call power_law(model%atoms%molecule(1), ATOMIC_RATE, 2e-15_dp, 0.8_dp, 0.2_dp)
+        call power_law(model%atoms%molecule(2), ATOMIC_RATE, 1e-15_dp, -0.3_dp, 0.0_dp)
+        call power_law(model%atoms%molecule_exchange, ATOMIC_RATE, 3e-15_dp, 0.5_dp, 0.0_dp)
         call flow_residual(m, bare, y(:5, :), r0, ok(1), wall=lost)
-        call atoms_correction(m, model%atoms, model%mass(2), speed, y, lost(3, :), given, &
-            model%more_atoms, model%extra, match)
+        call atoms_correction(m, model%atoms, model%mass(2), speed, y, lost(3, :), mol, &
+            model%more_atoms, model%extra, match, model%broken)
         model%held = y([3, 2, 6, 4], :)
         do i = 1, m%n
             n = exp(y(3, i)); te = exp(y(1, i))
@@ -1591,10 +1602,12 @@ contains
             found = [(r(3, i) - r0(3, i))/(100*qe), (r(4, i) - r0(4, i))/speed, &
                 r(2, i) - r0(2, i), r(1, i) - r0(1, i)]
             found(3) = found(3) + u*found(2) - model%mass(2)*u**2/2*found(1)
-            want(:2) = [born - given(2, i), born*model%mass(2)*u - given(3, i)]
+            new = mol(5, i); paid = mol(6, i) - qe*ionisation_ev*new
+            want(:2) = [born - given(2, i) - new, born*model%mass(2)*u - given(3, i)]
             want(3) = born*(1.5_dp*qe*ti + model%mass(2)*u**2/2) - given(4, i)
             want(4) = -qe*ionisation_ev*want(1) + n*(match*given(1, i)*1e-32_dp*te**0.3_dp* &
-                (n/1e19_dp)**(-0.2_dp) + m%vol(i)*n*1e-34_dp*sqrt(te)*(n/1e19_dp)**0.1_dp)
+                (n/1e19_dp)**(-0.2_dp) + m%vol(i)*n*1e-34_dp*sqrt(te)*(n/1e19_dp)**0.1_dp) + paid
+            spent = spent + paid
             off = max(off, abs(found - want)); scale = max(scale, abs(want))
             ! The balance of the fluid atoms, zero in a solution, carries their flow.
             spent = spent + born*(1.5_dp*qe*ti + model%mass(2)*u**2/2)
@@ -1615,7 +1628,7 @@ contains
         off = [(norm2((rp(i, :) - rm(i, :))/2e-6_dp - jv(i, :))/norm2(jv(i, :)), i=1, 4)]
         print '(a, 4es10.2)', 'Jacobian with particles', off
         call require(all(ok) .and. all(off < 1e-6_dp), 'Jacobian with particles')
-        deallocate (model%extra, model%more_atoms, model%held)
+        deallocate (model%extra, model%more_atoms, model%held, model%broken)
     end subroutine particles_for_fluid
 
     ! The density at a place of the surface rho = 1, here a circle around the axis of the nodes,

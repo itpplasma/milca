@@ -9,7 +9,8 @@ module milca_flow_3d
     use fortsparse, only: csc_t, csc_from_triplet, csc_transpose, fortsparse_status_t
     use milca_species, only: qe => elementary_charge_si
     use milca_atoms_3d, only: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, &
-        exchange_matrix, radiation_terms, ionisation_ev, ln_rate, approach
+        exchange_matrix, radiation_terms, ionisation_ev, ln_rate, molecule_rate, &
+        approach
     use milca_edge_background_leaves, only: sheath_floating
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, &
         leg_flow, leg_viscosity, cross_flow, target_flow, carried_face, leg_current, &
@@ -51,6 +52,10 @@ module milca_flow_3d
         !> unknown. extra(3:4) is the heat [W] that the ions lose in proportion to Ti, not less
         !> than -extra(1), so that no node gives more than it has, and their friction [kg/s].
         real(dp), allocatable :: more_atoms(:), extra(:, :), held(:, :)
+        !> Of molecules at each node: ions made less those used [1/s], the power that the
+        !> electrons pay for them [W], ln of the rate coefficient at which they broke in the plasma
+        !> held and its part from ions. Both follow this coefficient with Te, a loss of ions also n.
+        real(dp), allocatable :: broken(:, :)
         !> Diffusivity of the current e^2 n/Te ds across the field [m^2/s], per node. With it
         !> the potential follows from the balance of currents, without it no current flows.
         real(dp), allocatable :: ds(:)
@@ -503,6 +508,7 @@ contains
                 model%push(a)]
             if (allocated(model%extra)) then
                 call more(a)
+                if (allocated(model%broken)) call molecules(a)
             end if
             if (model%tau0 > 0) then
                 h = m%vol(a)*model%to_ions(a, y(3, a), y(1, a), y(2, a))
@@ -573,6 +579,29 @@ contains
             q = q + 1
             row(q) = (e1 - 1)*n + a1; col(q) = (e2 - 1)*n + a2; v(q) = value
         end subroutine put
+
+        !> Ions of molecules and what the electrons spend on them beyond the energy of ions.
+        !> That goes to the atoms and with them to the wall.
+        subroutine molecules(a)
+            integer, intent(in) :: a
+            real(dp) :: f, df(2), ions, power, kin, di(2)
+            call molecule_rate(model%atoms, y(1, a), y(3, a), model%broken(4, a), f, df)
+            power = model%broken(2, a)*exp(f - model%broken(3, a))
+            ions = model%broken(1, a)*exp(f - model%broken(3, a))
+            di = df
+            if (ions < 0) then
+                ions = ions*exp(y(3, a) - model%held(1, a)); di(2) = di(2) + 1
+            end if
+            kin = model%mass(2)*(speed*y(4, a))**2/2
+            lost_atoms([2, 4]) = lost_atoms([2, 4]) + [ions, power - qe*ionisation_ev*ions + &
+                kin*ions]
+            r(3, a) = r(3, a) - unit(3)*ions
+            r(1, a) = r(1, a) + power
+            call put(3, a, 1, a, -unit(3)*ions*di(1))
+            call put(3, a, 3, a, -unit(3)*ions*di(2))
+            call put(1, a, 1, a, power*df(1))
+            call put(1, a, 3, a, power*df(2))
+        end subroutine molecules
 
         !> Ions made of more_atoms, what the electrons spend on them, and extra.
         subroutine more(a)
