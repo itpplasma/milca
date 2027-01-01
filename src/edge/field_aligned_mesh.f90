@@ -65,6 +65,11 @@ module milca_field_aligned_mesh
         !> per time [m^3/s] that E x B carries through the face.
         integer, allocatable :: face(:, :)
         real(dp), allocatable :: turn(:, :)
+        !> The same out of cell rim(1) through faces without a neighbour. No plasma passes them, but
+        !> the divergence of a flow along the wall needs them.
+        integer, allocatable :: rim(:, :)
+        real(dp), allocatable :: turn_rim(:, :)
+        real(dp), allocatable :: span_rim(:)    !< R/B_phi there
         !> Side faces of cells next to the wall [m^2], per node.
         real(dp), allocatable :: side(:)
         !> Nodes whose line meets the wall within one step.
@@ -456,30 +461,33 @@ contains
     subroutine plane_faces(m, angle)
         type(fa_mesh_t), intent(inout) :: m
         real(dp), intent(in) :: angle
-        integer :: i, j, k, l, pass, along, a, b, e(2), up(2), id(6), s
-        real(dp) :: c(6)
+        integer :: i, j, k, l, pass, along, a, b, e(2), id(6), rims, way
+        real(dp) :: c(6), wide
         do pass = 1, 2
-            l = 0
+            l = 0; rims = 0
             do k = 1, m%stored
                 do j = 1, size(m%grid%z, 1)
                     do i = 1, size(m%grid%r, 1)
                         do along = 1, 2
                             e = merge([1, 0], [0, 1], along == 1)
                             a = node(i, j); b = node(i + e(1), j + e(2))
-                            if (min(a, b) == 0) cycle
+                            if (a == 0) cycle
+                            do way = -1, 1, 2
+                                if (node(i + way*e(1), j + way*e(2)) > 0) cycle
+                                rims = rims + 1
+                                if (pass == 1) cycle
+                                call ends(way*e)
+                                m%rim(:, rims) = merge(id, a, id > 0)
+                                ! R B_phi hardly changes over a cell.
+                                wide = merge(m%grid%r(2, k) - m%grid%r(1, k), 0.0_dp, along == 1)
+                                m%span_rim(rims) = m%x(1, a)/m%b(2, a)* &
+                                    (1 + (1 + way*wide/m%x(1, a))**2)/2
+                                m%turn_rim(:, rims) = way*c*angle*(3 - 2*along)*m%span_rim(rims)
+                            end do
+                            if (b == 0) cycle
                             l = l + 1
                             if (pass == 1) cycle
-                            id(1:2) = [a, b]
-                            c = 0
-                            do s = 1, 2
-                                up = (2*s - 3)*[e(2), e(1)]
-                                id(2*s + 1:2*s + 2) = [node(i + up(1), j + up(2)), &
-                                    node(i + up(1) + e(1), j + up(2) + e(2))]
-                                associate (q => id([1, 2, 2*s + 1, 2*s + 2]))
-                                    c([1, 2, 2*s + 1, 2*s + 2]) = c([1, 2, 2*s + 1, 2*s + 2]) &
-                                        + (2*s - 3)*merge(1.0_dp, 0.0_dp, q > 0)/count(q > 0)
-                                end associate
-                            end do
+                            call ends(e)
                             m%face(:, l) = merge(id, a, id > 0)
                             m%turn(:, l) = c*angle*(3 - 2*along)*sum(m%x(1, [a, b]) &
                                 /m%b(2, [a, b]))/2
@@ -487,9 +495,28 @@ contains
                     end do
                 end do
             end do
-            if (pass == 1) allocate (m%face(6, l), m%turn(6, l))
+            if (pass == 1) allocate (m%face(6, l), m%turn(6, l), m%rim(6, rims), &
+                m%turn_rim(6, rims), m%span_rim(rims))
         end do
     contains
+        !> Nodes around the face towards the cell at the distance to, and the difference between its
+        !> ends.
+        subroutine ends(to)
+            integer, intent(in) :: to(2)
+            integer :: s, up(2)
+            id(1:2) = [a, node(i + to(1), j + to(2))]
+            c = 0
+            do s = 1, 2
+                up = (2*s - 3)*[e(2), e(1)]
+                id(2*s + 1:2*s + 2) = [node(i + up(1), j + up(2)), &
+                    node(i + up(1) + to(1), j + up(2) + to(2))]
+                associate (q => id([1, 2, 2*s + 1, 2*s + 2]))
+                    c([1, 2, 2*s + 1, 2*s + 2]) = c([1, 2, 2*s + 1, 2*s + 2]) &
+                        + (2*s - 3)*merge(1.0_dp, 0.0_dp, q > 0)/count(q > 0)
+                end associate
+            end do
+        end subroutine ends
+
         pure integer function node(i1, j1)
             integer, intent(in) :: i1, j1
             node = 0

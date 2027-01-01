@@ -546,7 +546,7 @@ contains
         q = 0
         if (present(jac)) then
             allocate (row((432 + 260*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 92*n + &
-                merge(1900*size(m%face, 2), 0, nf > 4)))
+                merge(1900*size(m%face, 2) + 1100*size(m%rim, 2), 0, nf > 4)))
             allocate (col(size(row)), v(size(row)))
         end if
         call links()
@@ -1071,6 +1071,35 @@ contains
                     end do
                 end do
             end do
+            ! The wall takes what arrives through the sheath and not through the face of the cell.
+            ! Without these faces the pressure along the wall would count as a drift into it, larger
+            ! than that of the gradient of the field by the radius over the length of the pressure.
+            do l1 = 1, size(m%rim, 2)
+                id = m%rim(:, l1)
+                if (core(id(1))) cycle
+                weight = drift_share(id(1))
+                flux = weight*volt*dot_product(m%turn_rim(:, l1), y(5, id))
+                do e1 = 1, 2
+                    jump = qe*exp(y(3, id(1)) + y(e1, id(1)) + model%richer(e1, id(1)))
+                    out1(e1, id(1)) = out1(e1, id(1)) + flux*jump
+                    call place(e1, id(1), 3, id(1), flux*jump)
+                    call place(e1, id(1), e1, id(1), flux*jump)
+                    do k1 = 1, 6
+                        if (abs(m%turn_rim(k1, l1)) > 0) call place(e1, id(1), 5, id(k1), &
+                            weight*volt*m%turn_rim(k1, l1)*jump)
+                    end do
+                end do
+                do e1 = 1, 5
+                    do k1 = 1, 6
+                        if (.not. abs(m%turn_rim(k1, l1)) > 0) cycle
+                        out1(e1, id(k1)) = out1(e1, id(k1)) - weight*m%turn_rim(k1, l1)*p(e1, id(1))
+                        do s1 = 1, 4
+                            call place(e1, id(k1), s1, id(1), -weight*m%turn_rim(k1, l1)* &
+                                dp1(e1, s1, id(1)))
+                        end do
+                    end do
+                end do
+            end do
             call upwind(p, dp1, out1)
             call damp(p, dp1, content, out1)
             ! The drifts change the kinetic energy of the ions as well. What the flow gains or
@@ -1159,30 +1188,19 @@ contains
             type(csc_t) :: from, onto
             type(fortsparse_status_t) :: st1
             integer, allocatable :: row1(:), col1(:)
-            real(dp), allocatable :: v1(:), rest(:), all1(:)
+            real(dp), allocatable :: v1(:)
             real(dp) :: span, own1, fade, dfade(4, 2), rate2, sign2, gap, change
             integer :: l2, k2, a2, b2, e2, s2, i2, top2, ends(2)
-            allocate (row1(24*size(m%face, 2)), col1(24*size(m%face, 2)))
-            allocate (v1(24*size(m%face, 2)), source=0.0_dp)
-            ! Next to the wall faces are missing and the sum does not vanish.
-            allocate (rest(n), all1(n), source=0.0_dp)
-            do l2 = 1, size(m%face, 2)
-                span = sum(m%x(1, m%face(:2, l2))/m%b(2, m%face(:2, l2)))/2
-                gap = sin(real(m%face(2, l2), dp)) - sin(real(m%face(1, l2), dp))
-                do k2 = 1, 6
-                    a2 = m%face(k2, l2)
-                    rest(a2) = rest(a2) + m%turn(k2, l2)/span*gap
-                    all1(a2) = all1(a2) + abs(m%turn(k2, l2)/span*gap)
-                end do
-            end do
+            top2 = 24*size(m%face, 2) + 12*size(m%rim, 2)
+            allocate (row1(top2), col1(top2))
+            allocate (v1(top2), source=0.0_dp)
             top2 = 0
             do l2 = 1, size(m%face, 2)
                 span = sum(m%x(1, m%face(:2, l2))/m%b(2, m%face(:2, l2)))/2
                 do k2 = 1, 6
                     if (.not. abs(m%turn(k2, l2)) > 0) cycle
                     a2 = m%face(k2, l2)
-                    own1 = 1
-                    if (abs(rest(a2)) < 1e-9_dp*all1(a2)) own1 = 1 - m%x(1, a2)/m%b(2, a2)/span
+                    own1 = 1 - m%x(1, a2)/m%b(2, a2)/span
                     do i2 = 1, 2
                         ! Both orders, so that the matrix and its transpose share the pattern.
                         row1(top2 + 1:top2 + 2) = [m%face(k2, l2), m%face(i2, l2)]
@@ -1191,6 +1209,19 @@ contains
                             own1*m%turn(k2, l2)
                         top2 = top2 + 2
                     end do
+                end do
+            end do
+            do l2 = 1, size(m%rim, 2)
+                b2 = m%rim(1, l2)
+                if (core(b2)) cycle
+                do k2 = 2, 6
+                    a2 = m%rim(k2, l2)
+                    if (.not. abs(m%turn_rim(k2, l2)) > 0) cycle
+                    row1(top2 + 1:top2 + 2) = [a2, b2]
+                    col1(top2 + 1:top2 + 2) = [b2, a2]
+                    v1(top2 + 1) = -drift_share(b2)*m%turn_rim(k2, l2)* &
+                        (1 - m%x(1, a2)/m%b(2, a2)/m%span_rim(l2))
+                    top2 = top2 + 2
                 end do
             end do
             call csc_from_triplet(n, n, row1(:top2), col1(:top2), v1(:top2), from, st1)

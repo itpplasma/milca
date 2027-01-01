@@ -202,7 +202,8 @@ contains
         real(dp), allocatable :: v(:)
         real(dp) :: flux, energy(2)
         integer :: l, i, id(6), top
-        allocate (row(28*size(m%face, 2)), col(28*size(m%face, 2)), v(28*size(m%face, 2)))
+        top = 28*size(m%face, 2) + 12*size(m%rim, 2)
+        allocate (row(top), col(top), v(top))
         top = 0
         do l = 1, size(m%face, 2)
             id = m%face(:, l)
@@ -218,6 +219,14 @@ contains
             ! Both orders, so that the matrix and its transpose share the pattern.
             do i = 1, 6
                 call put(id(1), id(i), 0.0_dp); call put(id(2), id(i), 0.0_dp)
+            end do
+        end do
+        ! No ion passes the faces at the wall, as in milca_flow_3d.
+        do l = 1, size(m%rim, 2)
+            id = m%rim(:, l)
+            energy(1) = strength(id(1))*(exp(y(2, id(1))) + mass*(speed*y(4, id(1)))**2/(2*qe))/k
+            do i = 1, 6
+                call put(id(i), id(1), -m%turn_rim(i, l)*energy(1)); call put(id(1), id(i), 0.0_dp)
             end do
         end do
         call csc_from_triplet(m%n, m%n, row(:top), col(:top), v(:top), a, st)

@@ -108,6 +108,8 @@ program test_heat_3d
         call viscosity()
     case ('drift')
         call drift()
+    case ('drift_wall')
+        call drift_wall()
     case ('charge_states')
         call charge_states()
     case ('limits')
@@ -1313,7 +1315,8 @@ contains
         end do
         call require(error(1, 2) < 0.03_dp .and. error(1, 1) > 3*error(1, 2), 'drifts of charge 1')
         call require(all(error(2, :) < 1e-5_dp), 'drifts with the charge')
-        call circular_mesh(m, field, 0.5_dp, 16, 8, 6)
+        ! The drifts pile the ions up in front of the closed wall, in a layer that needs 32 cells.
+        call circular_mesh(m, field, 0.5_dp, 32, 8, 6)
         strength = spread(1.0_dp, 1, m%n)
         allocate (y(5, m%n))
         do i = 1, m%n
@@ -1796,6 +1799,78 @@ contains
         end do
         call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
     end subroutine drift
+
+    ! The magnetic drift 2 G/(e F) along Z at the wall, which no ion passes: a cell keeps what
+    ! drifts through its open faces. A pressure that changes along the wall drives nothing into it.
+    ! The same for an ion of an impurity with the charge 1.
+    subroutine drift_wall()
+        use fortsparse, only: csc_t, csc_matvec
+        use milca_charge_states_3d, only: charge_drift
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        type(flow_model_t) :: model
+        type(csc_t) :: a
+        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :), one(:), exact(:)
+        real(dp), parameter :: near = 1e-4_dp
+        real(dp) :: h, g(-1:1), error(3, 2)
+        integer :: c, i, k
+        logical :: ok_all(2)
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
+        call mesh_add_revolution(wall, 1, reshape([1.15_dp, -0.5_dp, 2.15_dp, -0.5_dp, 2.15_dp, &
+            0.5_dp, 1.15_dp, 0.5_dp, 1.15_dp, -0.5_dp], [2, 5]), 0.0_dp, 2*pi, 90)
+        call mesh_finalize(wall, 32)
+        grid%planes = 8; grid%order = 6
+        do c = 1, 2
+            grid%r = spread([(1.15_dp + (i - 0.5_dp)/(16*c), i=1, 16*c)], 2, 1)
+            grid%z = grid%r - 1.65_dp
+            call fa_build(m, field, wall, grid, i)
+            call require(i == FA_OK, 'box')
+            call uniform_model(m, model)
+            h = 1.0_dp/(16*c)
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n), exact(m%n))
+            do i = 1, m%n
+                y(:, i) = at_rest(m%x(1, i), m%x(3, i))
+                g = [(pressure(m%x(1, i), m%x(3, i) + k*near), k=-1, 1)]
+                exact(i) = (g(1) - g(-1))/(2*near)
+                do k = -1, 1, 2
+                    if (.not. any(hypot(m%x(1, :) - m%x(1, i), m%x(3, :) - m%x(3, i) - k*h) < &
+                        near)) exact(i) = exact(i) - k*g(0)/h
+                end do
+                exact(i) = 2*exact(i)/field%f*m%vol(i)
+            end do
+            call flow_residual(m, model, y, r0, ok_all(1))
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok_all(2))
+            call require(all(ok_all), 'plasma at the wall')
+            r1 = r1 - r0
+            call charge_drift(m, model%mass(2), spread(1.0_dp, 1, m%n), y, 1, a)
+            one = csc_matvec(a, exp(y(3, :)))
+            ! Te = Ti, so that the current is that of twice the pressure.
+            error(:, c) = [maxval(abs(r1(3, :)/(100*qe) - exact)), maxval(abs(r1(5, :)/ &
+                (volt*2*qe) - exact)), maxval(abs(one - exact))]/maxval(abs(exact))
+            print '(a, i4, 3es10.2)', 'drift at the wall, error of ions, current, charges', &
+                16*c, error(:, c)
+            deallocate (y, r1, r0, exact)
+        end do
+        call require(all(error(:, 2) < 0.1_dp .and. error(:, 1)/error(:, 2) > 1.7_dp), &
+            'drift at the wall')
+    end subroutine drift_wall
+
+    function at_rest(x, z) result(y)
+        real(dp), intent(in) :: x, z
+        real(dp) :: y(5)
+        y = moving(x, z)
+        y(1) = y(2); y(4:5) = 0
+    end function at_rest
+
+    real(dp) function pressure(x, z)
+        real(dp), intent(in) :: x, z
+        real(dp) :: y(5)
+        y = at_rest(x, z)
+        pressure = exp(y(2) + y(3))
+    end function pressure
 
     ! Force of the viscosity on a flow that varies along the field against
     ! B^(3/2) grad_par(eta/B^2 grad_par(B^(1/2) u)), from the stress p_par - p_perp of
