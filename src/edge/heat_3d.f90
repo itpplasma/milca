@@ -28,6 +28,11 @@ module milca_heat_3d
         !> Largest share of n v T, v = sqrt(T/m), and the length over which a
         !> long mean free path conducts [m].
         real(dp) :: limit(2) = [0.2_dp, 1.0_dp], length = 10
+        !> Form of the limits of heat and stress at x times the limit, 0: 1/(1 + x^2)^(1/2),
+        !> 1: 1/(1 + x).
+        real(dp) :: limit_form = 0
+        !> The limit of the electrons holds for their thermal force too.
+        logical :: limit_force = .false.
         !> The same length per node instead.
         real(dp), allocatable :: free(:)
         real(dp) :: mass(2) = [m_e, 3.3435837768e-27_dp]
@@ -40,10 +45,13 @@ module milca_heat_3d
         !> Coulomb logarithm of kap0 and tau0 over that at each node. If allocated, the solver
         !> renews it before each step and holds it within.
         real(dp), allocatable :: log_ratio(:)
+        !> That logarithm is the one of cold electrons at every temperature.
+        logical :: cold_log = .false.
         !> With an impurity the logarithms of the electrons and of the ions of all kinds per ion
         !> of the fuel, and the factors of the conduction of electrons and ions along the field, of
-        !> the conductivity and of the exchange of heat, each per node.
-        real(dp), allocatable :: rich(:, :), mixed(:, :)
+        !> the conductivity, of the exchange of heat and of the thermal force, each per node. heavy is
+        !> the mass of all ions per ion of the fuel over that of this ion.
+        real(dp), allocatable :: rich(:, :), mixed(:, :), heavy(:)
         !> Decay length of the temperature at the side of the wall [m], 0: no loss.
         real(dp) :: decay = 0
         real(dp), allocatable :: ln_n(:)
@@ -55,8 +63,12 @@ module milca_heat_3d
     contains
         procedure :: over => free_length
         procedure :: clog => log_ratio_at
+        procedure :: renew_log
         procedure :: richer => rich_at
         procedure :: mixing => mixed_at
+        procedure :: ion_mass => mass_at
+        procedure :: force => force_at
+        procedure :: force_limit
         procedure :: to_ions => exchange_at
     end type
 
@@ -106,15 +118,29 @@ contains
 
     !> Logarithm that belongs to tau0 over that of electrons with ions of charge 1 at ln Te
     !> and ln n [NRL Plasma Formulary]. Below e^2 eV the classical distance of closest
-    !> approach replaces the wavelength of the electron.
-    elemental real(dp) function coulomb_ratio(tau0, lt, ln) result(ratio)
+    !> approach replaces the wavelength of the electron, with cold at every temperature.
+    elemental real(dp) function coulomb_ratio(tau0, lt, ln, cold) result(ratio)
         real(dp), intent(in) :: tau0, lt, ln
+        logical, intent(in) :: cold
         real(dp), parameter :: per_cm3 = 1e-6_dp
         real(dp) :: held, k
         call spitzer_kappa0(1.0_dp, qe, coulomb_si, m_e, k)
         held = k*m_e/3.2_dp*qe**1.5_dp/tau0
-        ratio = held/max(24 - (ln + log(per_cm3))/2 + lt + min(0.0_dp, lt/2 - 1), 2.0_dp)
+        ratio = held/max(24 - (ln + log(per_cm3))/2 + lt + merge(lt/2 - 1, &
+            min(0.0_dp, lt/2 - 1), cold), 2.0_dp)
     end function coulomb_ratio
+
+    !> log_ratio, where it is in use, for the plasma ln Te and ln n of the fuel.
+    pure subroutine renew_log(self, lt, ln)
+        class(heat_model_t), intent(inout) :: self
+        real(dp), intent(in) :: lt(:), ln(:)
+        integer :: a
+        if (.not. allocated(self%log_ratio)) return
+        do a = 1, size(lt)
+            self%log_ratio(a) = coulomb_ratio(self%tau0, lt(a), ln(a) + self%richer(1, a), &
+                self%cold_log)
+        end do
+    end subroutine renew_log
 
     !> The ratio at the node a, 1 with the same logarithm everywhere.
     pure real(dp) function log_ratio_at(self, a) result(ratio)
@@ -137,6 +163,27 @@ contains
         mixed_at = 1
         if (allocated(self%mixed)) mixed_at = self%mixed(k, a)
     end function mixed_at
+
+    !> Mass [kg] of all ions per ion of the fuel, which moves with them.
+    pure real(dp) function mass_at(self, a)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: a
+        mass_at = self%mass(2)
+        if (allocated(self%heavy)) mass_at = self%heavy(a)*mass_at
+    end function mass_at
+
+    !> Thermal force of the electrons at node a.
+    pure real(dp) function force_at(self, a)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: a
+        force_at = 0.71_dp*self%mixing(5, a)
+    end function force_at
+
+    !> Share of n v T that limits the thermal force.
+    pure real(dp) function force_limit(self)
+        class(heat_model_t), intent(in) :: self
+        force_limit = merge(self%limit(1), 1e30_dp, self%limit_force)
+    end function force_limit
 
     !> Temperatures z in front of the wall and powers f into it for a leg that
     !> ends there, with derivatives in (ln n, ln Te, ln Ti) of the node. The
@@ -164,7 +211,7 @@ contains
                 call parallel_heat(ln, ln, y(s), z(s), model%kap0(s)*model%clog(m%from(l)), &
                     model%power(s), qe, &
                     model%mass(s), model%limit(s), model%over(m%from(l)), m%length(l), m%area(l), &
-                    1.0_dp, h, dh(1), dh(2), dh(3), dh(4))
+                    1.0_dp, model%limit_form, h, dh(1), dh(2), dh(3), dh(4))
                 if (.not. h > 0) return
                 r(s) = log(h/g(s))
                 a(s, :) = -dg(s, 4:5)/g(s)
@@ -252,7 +299,8 @@ contains
                 ! temperature of the cold side.
                 call parallel_heat(model%ln_n(a), lf(l), y(s, a), yf(l), &
                     model%kap0(s)*model%clog(a), model%power(s), qe, model%mass(s), &
-                    model%limit(s), model%over(a), m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > yf(l)), f(l), &
+                    model%limit(s), model%over(a), m%length(l), m%area(l), merge(1.0_dp, 0.0_dp, y(s, a) > yf(l)), &
+                    model%limit_form, f(l), &
                     h(1), h(2), fa(l), fb(l))
             end do
             do l = 1, m%nlegs
@@ -428,8 +476,7 @@ contains
         state%factors = 0; state%krylov = 0
         now = model
         do it = 1, limit
-            if (allocated(now%log_ratio)) now%log_ratio = coulomb_ratio(model%tau0, &
-                state%y(1, :), model%ln_n)
+            call now%renew_log(state%y(1, :), model%ln_n)
             call heat_residual(m, now, state%y, r, ok, jac=jac)
             if (.not. ok) exit
             ! Heat capacity over a time step. Newton tries the steady state at once. If that
@@ -500,8 +547,7 @@ contains
         status = HEAT_FACTOR
         solver%common = model%tau0 > 0
         now = model
-        if (allocated(now%log_ratio)) now%log_ratio = coulomb_ratio(model%tau0, state%y(1, :), &
-            model%ln_n)
+        call now%renew_log(state%y(1, :), model%ln_n)
         call heat_residual(m, now, state%y, r, ok, jac=jac, d_chi=d)
         if (.not. ok) return
         do s = 1, 2

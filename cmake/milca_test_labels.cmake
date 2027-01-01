@@ -95,8 +95,9 @@ foreach(check solovev q95 torus gc mesh obj balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
 milca_test_labels(edge_divertor_geqdsk fast CLASSES continuum TARGETS test_edge_divertor_gs)
-foreach(check invariants contours logarithm slowing ledger rays core states penetration molecules beam release parallel sphere bounce banana
-        plateau collisional carbon hot_carbon)
+foreach(check invariants contours logarithm slowing ledger rays core states penetration
+        molecules beam release impact parallel sphere bounce banana plateau
+        collisional carbon hot_carbon)
     milca_test_labels(plasma_mc_${check} fast CLASSES core TARGETS test_plasma_mc)
 endforeach()
 foreach(check prompt sheath samples exchange fluid)
@@ -342,7 +343,7 @@ milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
 foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
         coupled refactor flute sonic potential sheath conductivity spreading
         diamagnetic closed_surface rotation response drift
-        viscosity charge_states charge_drifts mixture impurity_radius closure
+        viscosity charge_states charge_drifts limits mixture impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment inner_surface inner_drift)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
 endforeach()
