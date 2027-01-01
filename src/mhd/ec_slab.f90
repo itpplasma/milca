@@ -367,7 +367,8 @@ contains
     subroutine ec_slab_rough(slab, ny, nz, waist, slope, mode, converted, reflected, status, tolerance)
         !! ec_slab_beam for a cut-off layer that density fluctuations tilt across the field. The
         !! tangent of the tilt is normal with the deviation slope, the amplitude of the layer over
-        !! the correlation length (Laqua et al. 1997). Holds for fluctuations long against the wave.
+        !! the correlation length (Laqua et al. 1997). B is along z at the cut-off. Holds for
+        !! fluctuations long against the wave.
         type(ec_slab_t), intent(in) :: slab
         real(dp), intent(in) :: ny, nz, waist(2), slope
         integer, intent(in) :: mode

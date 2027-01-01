@@ -73,6 +73,7 @@ Steps of `ec_heating` for each ray:
 | `collisions` | limit of weak collisions against the complex path | 3e-7 |
 | `warm` | (C2) against (C1), $\mu=500$, 2000, 8000 | 1e-3, 2.4e-4, 7e-5, falls as $1/\mu$ |
 | `warm` | power of the Bernstein wave against the missing reflection | 1e-12 |
+| `ec_conversion_turned` | field at 30° to $z$ against the same layer with the field along $z$ | 1e-6 |
 
 | Test `ec_bernstein_*` | Independent solution | Difference |
 |---|---|---|

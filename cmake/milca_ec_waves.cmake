@@ -98,6 +98,18 @@ add_test(NAME ec_conversion_example
         | awk '{print} /^converted/ {c = $4} /^plane wave, warm/ {w = $5} \
             END {exit !(c > 0.9 && w > 0.9 && (c - w)^2 < 1e-4)}'")
 milca_test_labels(ec_conversion_example fast CLASSES mhd apps TARGETS ec_conversion)
+# A layer turned about its normal is the same layer: optimum and N_y = 0.1 across the field, with the
+# field at 0 and 30 degrees, and the index of the second case given in the frame of the input
+add_test(NAME ec_conversion_turned
+    COMMAND sh -c "for turn in 'ny = 0.1' 'ny = 0.1, pitch = 30' \
+            'ny = 0.425495, nz = 0.536979, pitch = 30'; do \
+            sed \"s/field = 0.85/field = 0.85, fluctuation = 0.05, $turn/\" \
+                ${CMAKE_SOURCE_DIR}/examples/heating/conversion.nml > ec_turned.nml && \
+            $<TARGET_FILE:ec_conversion> ec_turned.nml || exit 1; done \
+        | awk '{print} /^converted, num/ {v = $4; k = 1} /rough/ {v = $4; k = 2} /^formula/ {v = $6; k = 3} \
+            /^plane/ {v = $5; k = 4} k {if (k in a && (v - a[k])^2 > 1e-10) bad = 1; a[k] = v; n++; k = 0} \
+            END {exit !(n == 12 && !bad)}'")
+milca_test_labels(ec_conversion_turned fast CLASSES mhd apps TARGETS ec_conversion)
 add_executable(ec_startup app/ec_startup.f90)
 target_link_libraries(ec_startup PRIVATE milca_mhd)
 # The second harmonic ionises, the third does not, and X2 leads O2 at every state

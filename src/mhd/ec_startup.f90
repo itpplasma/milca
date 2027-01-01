@@ -105,6 +105,9 @@ contains
                 else
                     n2 = 1 - x*(1 - x)/(1 - x - y**2)
                 end if
+                ! Above the upper hybrid density the index is real again, but no wave from the vacuum
+                ! passes the cut-off X = 1 - Y in front of it
+                if (mode /= EC_O_MODE .and. y < 1 .and. x >= 1 - y) return
                 if (.not. n2 > 0) return
                 call ec_absorption(x, y, 0.0_dp, sqrt(n2), mu, rate, index)
                 ! Power over length 2 k Im N = k Im N^2/N, dR = -R ds/(mu (1 + s/mu))
