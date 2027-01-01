@@ -336,6 +336,40 @@ Each statement is linear in \(b\) about the solution and iterated. The draws are
 Sources of (6): Kadomtsev, Sov. J. Plasma Phys. 1, 295 (1975), [Luce, Petty and Cordey 2008](https://doi.org/10.1088/0741-3335/50/4/043001). Conversion of a printed law: both terms of [McDonald et al.
 2006](https://www-pub.iaea.org/MTCD/Meetings/FEC2006/ex_p3-5.pdf), equations (5) and (6), agree within the rounding of the print.
 
+## Calculated mean with a discrepancy
+
+A confinement time calculated from transport, without any coefficient fitted to confinement data, predicts left-out tokamaks worse than the power law: score -0.51 ± 0.28 against 0.03. Corrections learned from
+the other devices do not close the gap, although the best of them describes the known devices far better. The power law stays the default.
+
+$$
+\ln\tau=\ln\tau_\text{calc}(x)+c+\sum_j\theta_jS_j(x)+\delta(x)+\text{deviations of (4)},\qquad S_j=\frac{\partial\ln\tau_\text{calc}}{\partial\ln p_j}\,\sigma_j,\quad \theta_j\sim N(0,1). \tag{9}
+$$
+
+- \(\tau_\text{calc}\): steady profiles of [`profile_transport`](profile-transport.md) for each of the 6228 rows, collisional transport and critical-gradient laws for the turbulence. At \(\rho=0.9\) the
+  temperature of an [edge barrier](edge-barrier.md) with \(\beta_N=8.12\,w^{3/4}\), \(w=0.076\,\beta_p^{1/2}\).
+- \(p_j\): eleven inputs that no row holds, as the thresholds and stiffness of both turbulent laws, the pressure of the edge, \(Z_\text{eff}\), the share of the heat to the electrons and the width of the heating. Their errors \(\sigma_j\) are
+  common to all devices. The pressure of the edge dominates: 0.4 in \(\ln\tau\) for its error of 0.5.
+- \(\delta\): none, linear in \(\ln(\rho_*,\beta,\nu_*,q,\epsilon,\kappa)\) with exponents 0 ± 0.3, or a Gaussian process in them, whose amplitude and length are averaged over a grid with the marginal likelihood. These variables
+  contain the calculated temperature, so \(\tau\) stands on one side only. The process is a sum of features (pivoted Cholesky factor of its covariance), zero far from the data, where its full amplitude becomes an error.
+
+| Law | score | minus the power law | 68 %, 95 % | ln marginal likelihood | ITER, conventional class | 95 % |
+|---|---|---|---|---|---|---|
+| power law, `free = 0` | 0.03 ± 0.20 | | 13, 15 of 16 | 4129.6 | 4.1 s | 2.3 to 7.5 |
+| calculated, only \(c\) fitted | -0.51 ± 0.28 | -0.54 ± 0.34 | 14, 14 | 4016.0 | 2.2 | 1.0 to 4.6 |
+| with \(\theta\) | -0.45 ± 0.20 | -0.48 ± 0.27 | 13, 15 | 4144.8 | 2.1 | 1.0 to 4.4 |
+| with \(\theta\) and linear \(\delta\) | -0.42 ± 0.17 | -0.45 ± 0.15 | 13, 14 | 4189.3 | 2.5 | 0.7 to 5.7 |
+| with \(\theta\) and Gaussian process | -0.36 ± 0.22 | -0.39 ± 0.28 | 10, 15 | 4777.6 | 1.8 | 0.8 to 4.0 |
+
+- Without the fit of \(c\), measured times are 0.83 of the calculated ones in the mean, rms 0.37 in \(\ln\tau\) over all rows. The devices lie between 0.3 (TFTR, 2 rows) and 1.4 (PBX-M, indented plasma).
+  ITER gets 3.0 s, the power law with its data 4.1 s.
+- The marginal likelihood prefers the Gaussian process to the power law by 648. It rates rows of known devices, of which it describes the trends, and says nothing about a new device.
+  Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before, so a larger amplitude or shorter length may raise it further.
+- The loss of score comes from TFTR and PBX-M, with the linear \(\delta\) from DIII-D and TCV instead. The power law fails for TCV, the calculation does not.
+- The linear \(\delta\) finds \(\beta^{-0.58\pm0.16}\) and \(q^{-1.00\pm0.13}\). The closed turbulent laws contain neither electromagnetic effects nor the strong dependence of measured confinement on the current.
+- On synthetic devices with a known bias of the calculation the process recovers it inside the data, with a stated error of at most 0.042 of \(\ln\tau\) and true deviations of half the stated error, and returns to the calculation outside (`test/test_smooth_discrepancy.f90`).
+- Cost: the calculation of all rows with derivatives takes 2 min on 8 threads, the Gaussian process with all left-out devices 2.3 h on 48, the other laws minutes.
+- EP5 had a Gaussian process about the power law and found no gain either.
+
 ## Trends inside and between devices
 
 A trend over all devices can differ from the trend inside each of them (Simpson's paradox). In the tokamak set the confinement time rises as
@@ -475,4 +509,11 @@ The [posterior distribution](#posterior-distribution) needs one more namelist. S
 ```fortran
 &belief exponent = 'rho', mean = -3, width = 0.3, laws = 'gyro-bohm' /
 &scan device = 'JET', exponent = 'nu', value = -0.35, error = 0.04, laws = 'scans' /
+```
+
+A [calculated mean](#calculated-mean-with-a-discrepancy) is a column of the table with its changes for the error of each uncertain input:
+
+```fortran
+&calculation column = 'TAUSIM', changes = 'S_LIMIT_I', 'S_EDGE', amplitudes = 0.1, 0.3, lengths = 1, 2, 4 /
+&law name = 'calculated', calculated = T, uncertain = T, discrepancy = 'linear' /
 ```

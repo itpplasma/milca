@@ -8,6 +8,10 @@ ninja -C BUILD scaling_law; cp groups.csv cases/*.nml WORK; cd WORK
 BUILD/scaling_law priors.nml             # six laws, 5 min on 24 threads. priors-half, priors-double, scans-wide likewise
 python -I spurious.py groups.csv         # fits in variables that contain the confinement time, needs SciPy
 python -I numpyro_priors.py groups.csv gyro-bohm numpyro.csv        # 10 min on 24 threads, or scans-gyro-bohm
+
+ninja -C BUILD benchmark_transport_mean
+BUILD/benchmark_transport_mean groups.csv calculated.csv            # confinement time of every row, 2 min on 8 threads
+BUILD/scaling_law calculated.nml         # 2.3 h on 48 threads, without the Gaussian process minutes
 ```
 
 | Data | Source | Licence |
@@ -52,3 +56,26 @@ The largest difference is 0.08 of the standard deviation, as large as the change
 steps. They do not count by the protocol, and the acceptance was raised to 0.99.
 
 The medians of ITER differ by 0.006 in \(\ln\tau\). Their standard errors are 0.005 here (4000 independent draws) and 0.004 in NumPyro (6154 effective draws), from 1.25 times the standard deviation 0.25 over the root of the number.
+
+## Calculated confinement time against each device
+
+Mean of \(\ln\)(measured/calculated), no fit, and the change for one error of the pressure of the edge:
+
+| Device | rows | mean | scatter | edge |
+|---|---|---|---|---|
+| ASDEX | 431 | -0.46 | 0.23 | 0.41 |
+| ASDEX Upgrade | 2144 | -0.18 | 0.32 | 0.40 |
+| Alcator C-Mod | 45 | -0.28 | 0.12 | 0.40 |
+| COMPASS | 15 | -0.63 | 0.27 | 0.36 |
+| DIII-D | 388 | -0.09 | 0.34 | 0.40 |
+| JET | 2628 | -0.18 | 0.28 | 0.38 |
+| JFT-2M | 69 | -0.04 | 0.16 | 0.39 |
+| JT-60U | 100 | -0.59 | 0.28 | 0.44 |
+| MAST | 39 | 0.16 | 0.13 | 0.25 |
+| NSTX | 185 | 0.32 | 0.16 | 0.22 |
+| PBX-M | 59 | 0.36 | 0.22 | 0.42 |
+| PDX | 97 | -0.37 | 0.23 | 0.40 |
+| START | 8 | 0.26 | 0.04 | 0.21 |
+| TCV | 11 | -0.41 | 0.27 | 0.44 |
+| TdeV | 7 | -0.43 | 0.05 | 0.45 |
+| TFTR | 2 | -1.21 | 0.00 | 0.37 |
