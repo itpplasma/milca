@@ -95,7 +95,7 @@ program gk_tube_turb
         else
             dt_cfl = gk_nl_dt(s)
             dt = min(dt_cfl, t_next - s%t)
-            call gk_nl_step(s, dt)
+            call gk_nl_step(s, dt, dt_cfl)
             nstep = nstep + 1
         end if
         if (s%t >= t_next - 1e-9_dp) then

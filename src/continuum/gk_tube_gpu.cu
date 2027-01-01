@@ -223,7 +223,7 @@ struct solver {
     tables t; double *wz = 0, *work = 0, *mode_sums = 0; real *peaks = 0; real rate_lin, cfl, dt_max, damp_ends, kxmax, kymax; bool nonlinear, filter;
     double2 *mean = 0; cplx *n = 0, *phi = 0, *dphi = 0, *chi = 0, *h = 0, *str = 0, *u = 0, *r = 0; cplx *x[STATES] = {0};
     lines tile, fields, points; std::vector<std::pair<cufftHandle, size_t>> chains; std::vector<void*> owned; size_t size;
-    double dt = 1; long bytes = 0;
+    double dt = 1, full = 1; long bytes = 0;
 
     template <class T> int make(T*& p, size_t n_) { void* q; int e = cudaMalloc(&q, n_*sizeof(T)); if (e) return e; owned.push_back(q); bytes += n_*sizeof(T); p = (T*)q; return 0; }
     template <class T, class S> int load(T*& p, const S* from, size_t n_)
@@ -275,7 +275,7 @@ struct solver {
     int linear(const cplx* q, const cplx* p, cplx* out)
     {
         int k = blocks(size, 256); total<<<k, 256>>>(t, q, p, h); TRY(stream(h, 1, 1, filter));
-        ::rate<<<k, 256>>>(t, (real)(damp_ends/dt), q, h, p, str, out); return 0;
+        ::rate<<<k, 256>>>(t, (real)(damp_ends/full), q, h, p, str, out); return 0;
     }
     int rhs(const cplx* q, cplx* out)
     { TRY(field(q, phi)); TRY(linear(q, phi, out)); if (nonlinear) TRY(bracket(1, q, phi, 0, out)); return 0; }
@@ -297,7 +297,7 @@ struct solver {
     {
         int k = blocks(size, 256);
         for (int e = 0; e < 4; e++) { double one[4] = {0, 0, 0, 0}, v; one[e] = 1; TRY(parameter(one, q, x[8])); TRY(product_of(l, x[8], &v)); apar[e] += v; }
-        TRY(stream(l, -1, 1, filter)); ::adjoint<<<k, 256>>>(t, (real)(damp_ends/dt), l, str, out, x[8]);
+        TRY(stream(l, -1, 1, filter)); ::adjoint<<<k, 256>>>(t, (real)(damp_ends/full), l, str, out, x[8]);
         if (nonlinear) { TRY(field(q, phi)); TRY(bracket(-1, l, phi, 0, out)); TRY(bracket(1, l, 0, q, x[8])); }
         TRY(field(x[8], phi)); total<<<k, 256>>>(t, out, phi, out); return 0;
     }
@@ -371,7 +371,7 @@ extern "C" int NAME(gk_gpu_create)(const int* n, const double* p, const double* 
 }
 extern "C" void NAME(gk_gpu_destroy)(void* p) { delete (solver*)p; }
 extern "C" double NAME(gk_gpu_bytes)(void* p) { return (double)((solver*)p)->bytes; }
-extern "C" void NAME(gk_gpu_set_step)(void* p, double dt) { ((solver*)p)->dt = dt; }
+extern "C" void NAME(gk_gpu_set_step)(void* p, double dt) { ((solver*)p)->dt = ((solver*)p)->full = dt; }
 // State e from and to the host, [z][mu][v][k_y][k_x]
 extern "C" int NAME(gk_gpu_put)(void* p, int e, const double* q)
 { solver& s = *(solver*)p; std::vector<real> c(q, q + 2*s.size); return cudaMemcpy(s.x[e], c.data(), c.size()*sizeof(real), cudaMemcpyHostToDevice); }
@@ -384,14 +384,14 @@ extern "C" int NAME(gk_gpu_vjp)(void* p, int q, int l, int to, double* apar) { s
 extern "C" int NAME(gk_gpu_advance)(void* p, double* t, double t_end, int* steps, double* dt_cfl)
 {
     solver& s = *(solver*)p; *steps = 0;
-    while (*t < t_end - 1e-9) { TRY(s.step_size(s.x[0], dt_cfl)); if (!(*dt_cfl > 0)) return -3; s.dt = fmin(*dt_cfl, t_end - *t); TRY(s.step()); *t += s.dt; (*steps)++; }
+    while (*t < t_end - 1e-9) { TRY(s.step_size(s.x[0], dt_cfl)); if (!(*dt_cfl > 0)) return -3; s.full = *dt_cfl; s.dt = fmin(s.full, t_end - *t); TRY(s.step()); *t += s.dt; (*steps)++; }
     return cudaGetLastError();
 }
 // Sums over all modes of state 0, flux per mode, and the potential [z][k_y][k_x]
 extern "C" int NAME(gk_gpu_diagnose)(void* p, double* total, double* flux, double* phi)
 {
     solver& s = *(solver*)p; const dims& d = s.t.d; size_t points = (size_t)d.nz*d.modes; TRY(s.rhs(s.x[0], s.x[2]));
-    sums<<<blocks(points, 128), 128>>>(s.t, (real)(s.damp_ends/s.dt), s.wz, s.x[0], s.h, s.phi, s.str, s.x[2], s.work); TRY(s.collect_sum(SUMS, total));
+    sums<<<blocks(points, 128), 128>>>(s.t, (real)(s.damp_ends/s.full), s.wz, s.x[0], s.h, s.phi, s.str, s.x[2], s.work); TRY(s.collect_sum(SUMS, total));
     TRY(cudaMemcpy(flux, s.mode_sums, d.modes*sizeof(double), cudaMemcpyDeviceToHost)); std::vector<real> c(2*points);
     TRY(cudaMemcpy(c.data(), s.phi, c.size()*sizeof(real), cudaMemcpyDeviceToHost)); for (size_t i = 0; i < c.size(); i++) phi[i] = c[i]; return cudaGetLastError();
 }

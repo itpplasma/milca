@@ -27,7 +27,7 @@
 !! Options for GX's parallel numerics, all off by default: par_fourier takes
 !! d/dz by the discrete Fourier transform of the chain extended periodically
 !! (GX's GradParallelLinked) instead of upwind differences with h = 0 beyond
-!! the chain ends; damp_ends adds GX's end damping -(damp_ends/dt) w(z) h on
+!! the chain ends; damp_ends adds GX's end damping -(damp_ends/dt) w(z) h, dt the step that the limits allow, on
 !! k_y > 0, w = 1 - 2 x^2/(1 + x^4) with x the distance from the nearer chain
 !! end in units of 1/8 of its length; nu_v_kpar replaces the Hermite filter
 !! rate by GX's hypercollisions nu_v 2.3 (p + 1/2) m^p/M^(p + 1/2) |gradpar d/dz|
@@ -680,13 +680,16 @@ contains
 
     !> One RK4 step of length dt, Strang-split with RKC collisions for
     !> rkc_stages >= 2; the zonal modes keep their reality condition.
-    subroutine gk_nl_step(s, dt)
+    subroutine gk_nl_step(s, dt, full)
         type(gk_nl_t), intent(inout), target :: s
         real(dp), intent(in) :: dt
+        !> Step of the end damping, for a dt cut short to reach an output time. Else its rate would jump there
+        real(dp), intent(in), optional :: full
         type(nl_collisions_t) :: coll
         complex(dp), pointer, contiguous :: qf(:)
         integer :: i, part
         s%dt_step = dt
+        if (present(full)) s%dt_step = full
         part = ALL_TERMS
         if (s%rkc%stages >= 2 .and. s%linear) then
             part = COLLISIONLESS
