@@ -566,10 +566,10 @@ add_test(NAME cobravmec_files COMMAND test_cobravmec_files)
 set_tests_properties(cobravmec_files PROPERTIES TIMEOUT 60 LABELS "mhd;stability;fast")
 add_executable(test_ideal_flux_tokamak test/test_ideal_flux_tokamak.f90)
 target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd milca_ideal_vmec)
-foreach(case field invariance mercier aligned)
+foreach(case field separatrix invariance mercier aligned)
     add_test(NAME ideal_flux_tokamak_${case} COMMAND test_ideal_flux_tokamak ${case})
 endforeach()
-set_tests_properties(ideal_flux_tokamak_field ideal_flux_tokamak_invariance
+set_tests_properties(ideal_flux_tokamak_field ideal_flux_tokamak_separatrix ideal_flux_tokamak_invariance
     ideal_flux_tokamak_mercier ideal_flux_tokamak_aligned
     PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")

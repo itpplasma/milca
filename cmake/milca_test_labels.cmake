@@ -1077,6 +1077,7 @@ milca_test_labels(ideal_dw_exact_identities_and_regeneration fast CLASSES mhd
 milca_test_labels(ideal_flux_exact_identities_and_regeneration fast CLASSES mhd
     TARGETS gen_ideal_flux)
 milca_test_labels(ideal_flux_tokamak_field fast CLASSES mhd TARGETS test_ideal_flux_tokamak)
+milca_test_labels(ideal_flux_tokamak_separatrix fast CLASSES mhd TARGETS test_ideal_flux_tokamak)
 milca_test_labels(ideal_flux_tokamak_invariance fast CLASSES mhd TARGETS test_ideal_flux_tokamak)
 milca_test_labels(ideal_flux_tokamak_mercier fast CLASSES mhd TARGETS test_ideal_flux_tokamak)
 foreach(case solovev_1 solovev_2 solovev_3 energy_balance internal_kink_q0_limit
