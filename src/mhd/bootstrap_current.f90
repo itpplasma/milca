@@ -384,7 +384,7 @@ contains
         k = [k(1)*cos(x(3)) + k(2)*sin(x(3)), k(2)*cos(x(3)) - k(1)*sin(x(3)), k(3)]
     end function bootstrap_field_at
 
-    subroutine bootstrap_enclosed(map, surfaces, jb, knots, current, slopes, helicity)
+    subroutine bootstrap_enclosed(map, surfaces, jb, knots, current, slopes, helicity, part)
         !! Enclosed toroidal current I [A] and d I/d s of the parallel current
         !! jb = <j . B> at the radial points, s = 0 and s = 1. From mu0 j = curl B and
         !! grad p = j x B, with psi_s = d psi/d s,
@@ -392,20 +392,24 @@ contains
         !! solved with the integrating factor and the polynomial through the points of
         !! each element. With an anisotropic pressure I is the current of tau B and (4)
         !! with (5) of docs/steady-plasma.md takes the place of this equation. helicity: of |B|, as in
-        !! bootstrap_plasma_t.
+        !! bootstrap_plasma_t. part: jb is one of several currents that are added, and the current
+        !! of the anisotropic pressure, which counts once, is left out.
         type(sf_map_t), intent(in) :: map
         type(bootstrap_surface_t), intent(in) :: surfaces(:)
         real(dp), intent(in) :: jb(:)
         real(dp), allocatable, intent(out) :: knots(:), current(:), slopes(:)
         integer, intent(in), optional :: helicity
+        logical, intent(in), optional :: part
         real(dp), parameter :: mu0 = 4.0e-7_dp*pi
         real(dp) :: x(map%ngauss), w(map%ngauss), c(map%ngauss), primitive(map%ngauss, map%ngauss + 1)
         real(dp) :: rate(map%nrad), source(map%nrad), factor(map%nrad + 1), work(map%nrad)
-        real(dp) :: unused(3), slope, h, edge(2), m, parallel, ratio
+        real(dp) :: unused(3), slope, h, edge(2), m, parallel, ratio, whole
         integer :: ng, nr, e, g, q, k
         ng = map%ngauss; nr = map%nrad
         m = 0
         if (present(helicity)) m = helicity*map%nfp
+        whole = 1
+        if (present(part)) whole = merge(0.0_dp, 1.0_dp, part)
         call gauss_legendre(ng, x, w)
         ! primitive(:, g): weights of the integral from the element start to point g or,
         ! for g = ng + 1, to its end, on [-1, 1].
@@ -424,7 +428,7 @@ contains
             associate (o => surfaces(k))
                 ratio = o%weighted/o%divided
                 ! <tau^2 j . B>, whose second part vanishes for tau = 1
-                parallel = jb(k)*ratio - (o%g + m*o%i)/(o%iota - m)/(o%psi_s*mu0)*(slope*(1 - &
+                parallel = jb(k)*ratio - whole*(o%g + m*o%i)/(o%iota - m)/(o%psi_s*mu0)*(slope*(1 - &
                     o%inverse_square*ratio) + o%slope - o%slope_divided*ratio)
                 rate(k) = (slope + o%slope)/o%weighted
                 source(k) = 2*pi*o%psi_s*parallel/o%weighted

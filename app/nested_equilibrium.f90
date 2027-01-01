@@ -12,7 +12,9 @@ program nested_equilibrium
     use milca_result_io, only: run_t, result_file_t
     use milca_spline_fourier_wout, only: sf_write_wout
     use milca_steady_plasma, only: steady_profiles, ohmic_parallel, monotone_slopes, steady_fast_t, &
-        steady_pressure_t
+        steady_fast_source, steady_pressure_t
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_read, fast_ion_add
+    use milca_profile_geometry, only: interpolate
     use milca_profile_case, only: profile_case_t, profile_case_read
     use milca_profile_transport, only: observables, observable_name
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
@@ -137,7 +139,11 @@ program nested_equilibrium
     ! along and across the field of others at fast_rho = sqrt(s), 0 at the end of the list.
     ! hot_anisotropy and hot_critical_field shape their distribution along the surface. With
     ! hot_anisotropy = 1 the isotropic pressure (fast_parallel + fast_perpendicular)/2 acts.
+    ! fast_ion_files: tables of neutral_beam or alpha_orbits with power, particles, current and
+    ! pressure of such ions instead
     logical :: fast_alphas
+    character(512) :: fast_ion_files(8)
+    real(dp) :: fast_current
     real(dp) :: fast_rho(knot_max), fast_parallel(knot_max), fast_perpendicular(knot_max)
     type(steady_fast_t) :: fast
     type(steady_pressure_t) :: steady_pressure
@@ -281,7 +287,7 @@ program nested_equilibrium
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         neoclassical_radii, neoclassical, transport_file, total_current, sawtooth_iota, &
-        fast_alphas, fast_rho, fast_parallel, fast_perpendicular, &
+        fast_alphas, fast_ion_files, fast_rho, fast_parallel, fast_perpendicular, &
         stability_files, stability_margin, rational_n, rational_m, island_widths, island_conduction, &
         sequence_pressure, sequence_current, coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
@@ -322,7 +328,7 @@ program nested_equilibrium
     bootstrap = .false.; density = 0; electron_temperature = 0; ion_temperature = 0
     effective_charge = 1; helicity = 0; neoclassical_radii = 0
     transport_file = ''; total_current = 0; loop_voltage = 0; sawtooth_iota = 0
-    fast_alphas = .true.; fast_rho = 0; fast_parallel = 0; fast_perpendicular = 0
+    fast_alphas = .true.; fast_ion_files = ''; fast_current = 0; fast_rho = 0; fast_parallel = 0; fast_perpendicular = 0
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -1025,8 +1031,31 @@ contains
     end function
 
     subroutine admit_fast()
-        integer :: n
+        type(fast_ion_profiles_t) :: ions, more
+        integer :: n, k, local
         n = count(fast_rho > 0)
+        if (any(fast_ion_files /= '')) then
+            if (.not. transport .or. n > 0 .or. any(steady%beam_power > 0)) error stop 'nested_equilibrium:' &
+                //' fast_ion_files needs transport_file, without beam_power and fast_rho'
+            call check_anisotropy()
+            do k = 1, size(fast_ion_files)
+                if (fast_ion_files(k) == '') cycle
+                call fast_ion_read(trim(fast_ion_files(k)), more, local)
+                if (local == 0 .and. allocated(ions%rho)) then
+                    call fast_ion_add(ions, more, local)
+                else if (local == 0) then
+                    ions = more
+                end if
+                if (local /= 0) then
+                    write (error_unit, '(a)') trim(fast_ion_files(k))
+                    error stop 'nested_equilibrium: no table of fast ions, or other shells than the first'
+                end if
+            end do
+            if (abs(ions%rho(0)) > 0 .or. abs(ions%rho(size(ions%volume)) - 1) > 1.0e-9_dp) &
+                error stop 'nested_equilibrium: fast_ion_files have to reach from 0 to 1'
+            fast = steady_fast_source(ions, fast_alphas, hot_anisotropy, hot_critical_field)
+            return
+        end if
         if (n == 0) then
             if (any(abs(fast_parallel) > 0) .or. any(abs(fast_perpendicular) > 0)) &
                 error stop 'nested_equilibrium: fast_parallel and fast_perpendicular need fast_rho'
@@ -1037,13 +1066,17 @@ contains
         if (n < 2 .or. any(fast_rho(2:n) <= fast_rho(:n - 1)) .or. any(fast_rho(n + 1:) > 0) .or. &
             any(fast_parallel < 0) .or. any(fast_perpendicular < 0)) error stop &
             'nested_equilibrium: fast_rho has to rise from above 0, with pressures of 0 or more'
+        call check_anisotropy()
+        fast = steady_fast_t(fast_alphas, hot_anisotropy, hot_critical_field, fast_rho(:n), &
+            fast_parallel(:n), fast_perpendicular(:n))
+    end subroutine
+
+    subroutine check_anisotropy()
         if (abs(hot_anisotropy - 1) > 0 .and. .not. (hot_critical_field > 0 .and. &
             hot_anisotropy > 0)) error stop 'nested_equilibrium: hot_anisotropy needs hot_critical_field'
         if (abs(hot_anisotropy - 1) > 0 .and. (neoclassical_radii > 0 .or. &
             len_trim(coil_growth_file) > 0)) error stop 'nested_equilibrium: hot_anisotropy excludes' &
             //' neoclassical_radii and coil_growth_file'
-        fast = steady_fast_t(fast_alphas, hot_anisotropy, hot_critical_field, fast_rho(:n), &
-            fast_parallel(:n), fast_perpendicular(:n))
     end subroutine
 
     subroutine bootstrap_update(sf, surfaces)
@@ -1067,10 +1100,19 @@ contains
         end if
         call bootstrap_enclosed(sf, surfaces, parallel_current, knots, values, slopes, helicity)
         bootstrap_share = values(size(values))
+        if (allocated(fast%source)) then
+            associate (o => fast%source)
+                call bootstrap_enclosed(sf, surfaces, sqrt(surfaces%b2)*[(interpolate( &
+                    (o%rho(:size(o%volume) - 1) + o%rho(1:))/2, o%current, sqrt(surfaces(k)%s)), &
+                    k=1, size(surfaces))], knots, ohmic, ohmic_slopes, helicity, part=.true.)
+            end associate
+            fast_current = ohmic(size(ohmic))
+            values = values + ohmic; slopes = slopes + ohmic_slopes
+        end if
         if (abs(total_current) > 0) then
             call bootstrap_enclosed(sf, surfaces, ohmic_parallel(surfaces, plasma, nfp), knots, &
-                ohmic, ohmic_slopes, helicity)
-            loop_voltage = (total_current - prescribed_current(1.0_dp) - bootstrap_share) &
+                ohmic, ohmic_slopes, helicity, part=.true.)
+            loop_voltage = (total_current - prescribed_current(1.0_dp) - values(size(values))) &
                 /ohmic(size(ohmic))
             values = values + loop_voltage*ohmic; slopes = slopes + loop_voltage*ohmic_slopes
         end if
@@ -1109,6 +1151,13 @@ contains
             call result%write('transport_'//trim(name(k)), transport_values(k), trim(unit(k)), &
                 trim(observable_name(k)(:index(observable_name(k), '[') - 1)))
         end do
+        if (allocated(fast%source)) then
+            call result%write('fast_current', fast_current, 'A', &
+                'enclosed current at the edge that fast_ion_files drive with the electrons they drag')
+            call result%write('fast_heating', fast%source%inside(fast%source%electrons &
+                + fast%source%ions + fast%source%thermal, steady%edge), 'W', &
+                'their power to the plasma inside of the edge of the transport model')
+        end if
         call result%write('fast_energy', steady_pressure%fast_energy, 'J', &
             'energy of the fast ions, 3/2 of their mean pressure, not part of transport_stored')
         call result%write('alpha_energy', steady_pressure%alpha_energy, 'J', &

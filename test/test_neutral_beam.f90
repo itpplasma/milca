@@ -5,7 +5,8 @@ program test_neutral_beam
     use fast_ion_life, only: over_life
     use ideal_flux_charts, only: circle_t, torus_t
     use milca_beam_stopping, only: beam_stopping_t, beam_stopping_build, beam_cross_section
-    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, fast_ion_write, LOSS_SHINE
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, fast_ion_write, &
+        fast_ion_read, LOSS_SHINE
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
     use milca_neutral_beam_leaves, only: beam_shield
@@ -354,7 +355,7 @@ contains
     subroutine columns(f)
         ! The table has as many names as numbers in a line, and keeps the last one
         type(fast_ion_profiles_t), intent(in) :: f
-        type(fast_ion_profiles_t) :: g
+        type(fast_ion_profiles_t) :: g, h
         character(1000) :: line(2)
         character(20) :: name(16)
         real(dp) :: number(16)
@@ -362,6 +363,28 @@ contains
         g = f; g%reactions(size(g%reactions, 1), :) = 7
         call fast_ion_write(g, 'fast_ion_columns.csv', status)
         call check(status == 0, 'table written')
+        g%lost = [1, 2, 3, 4, 5]; g%escaped = [6, 7, 8, 9, 10]; g%stored = 11; g%growth = 12
+        call fast_ion_write(g, 'fast_ion_columns.csv', status)
+        call fast_ion_read('fast_ion_columns.csv', h, status)
+        call check(status == 0, 'table read')
+        call check(maxval(abs(h%volume/g%volume - 1)) < 1e-14_dp .and. maxval(abs(h%rho - g%rho)) < 1e-14_dp, &
+            'shells of the table')
+        call check(all(abs(h%ions - g%ions) <= 1e-14_dp*abs(g%ions)) .and. &
+            all(abs(h%thermal - g%thermal) <= 1e-14_dp*abs(g%thermal)) .and. &
+            all(abs(h%electrons - g%electrons) <= 1e-14_dp*abs(g%electrons)) .and. &
+            all(abs(h%particles - g%particles) <= 1e-14_dp*abs(g%particles)) .and. &
+            all(abs(h%density - g%density) <= 1e-14_dp*abs(g%density)) .and. &
+            all(abs(h%parallel - g%parallel) <= 1e-14_dp*abs(g%parallel)) .and. &
+            all(abs(h%perpendicular - g%perpendicular) <= 1e-14_dp*abs(g%perpendicular)) .and. &
+            all(abs(h%unshielded - g%unshielded) <= 1e-14_dp*abs(g%unshielded)) .and. &
+            all(abs(h%current - g%current) <= 1e-14_dp*abs(g%current)), 'columns that are read')
+        call check(all(nint(h%lost) == [1, 2, 3, 4, 5]) .and. all(nint(h%escaped) == [6, 7, 8, 9, 10]) .and. &
+            nint(h%stored) == 11 .and. nint(h%growth) == 12 .and. abs(h%power/g%power - 1) < 1e-14_dp, &
+            'totals that are read')
+        ! Half of the middle shell in rho^2
+        k = size(g%volume)/2
+        call check(abs(h%inside(g%ions, sqrt((g%rho(k - 1)**2 + g%rho(k)**2)/2))/(sum(g%ions(:k - 1)*g%volume(:k - 1)) &
+            + g%ions(k)*g%volume(k)/2) - 1) < 1e-12_dp, 'power inside of a radius')
         open (newunit=io, file='fast_ion_columns.csv', status='old', action='read')
         do
             read (io, '(a)') line(1)

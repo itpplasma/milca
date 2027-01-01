@@ -1,0 +1,12 @@
+! Tokamak R0 = 1.7 m, a = 0.6 m, 2 T, 1 MA with a deuterium beam of 2 MW (docs/steady-plasma.md, "Beams").
+! In this directory: nested_equilibrium --config beam.nml, neutral_beam beam-injection.nml, then again
+! nested_equilibrium with the line fast_ion_files.
+&nested_input
+  nfp = 1, mpol = 1, ntor = 0, phiedge = 3.4
+  rbc(0,0) = 1.7, rbc(0,1) = 0.6, zbs(0,1) = 0.9
+  iota = 0.9, -0.6
+  bootstrap = T, transport_file = 'beam-profiles.nml', total_current = 1e6, sawtooth_iota = 1
+  radial_elements = 8, map_mpol = 8
+  wout_file = 'wout_beam.nc'
+! fast_ion_files = 'beam-fast.csv'
+/

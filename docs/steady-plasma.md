@@ -18,7 +18,7 @@ flux-surface average, $2\pi\psi$: toroidal flux, $2\pi I_\theta/\mu_0=I$, $G$: a
 | $p$ | $n_eT_e+\sum_jn_jT_i$ and the [fast ions](#fast-ions) |
 | $I$ | $dI/ds+\mu_0p'I/\langle B^2\rangle=2\pi\psi'\langle j\cdot B\rangle/\langle B^2\rangle$, (4) with $p_\parallel\ne p_\perp$ |
 
-The parallel current is the sum of the [bootstrap current](bootstrap-current.md), a prescribed driven current and the ohmic one,
+The parallel current is the sum of the [bootstrap current](bootstrap-current.md), a prescribed driven current, that of [beams](#beams) and the ohmic one,
 
 $$
 \langle j\cdot B\rangle_\Omega=\sigma\,\frac{V_L}{2\pi}\langle B\cdot\nabla\varphi\rangle
@@ -76,6 +76,38 @@ $$
 $\nabla\cdot\nabla\times\tau B=0$. (5) is exact in a tokamak and with quasi-symmetry. Bootstrap coefficients, ohmic heating $V_L\,\delta I$ and
 transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margin`) and $1+\mu_0(\partial p_\perp/\partial B)/B$
 (`mirror_margin`). Below zero the species has no equilibrium of this kind.
+
+### Beams
+
+`fast_ion_files` lists tables of [`neutral_beam` or `alpha_orbits`](fast-ions.md#profiles-for-the-transport) on equal shells. Their sum gives
+
+| Part | Enters |
+|---|---|
+| $p_e$, $p_i+p_{th}$ | heating of electrons and ions, each shell uniform in $\rho^2$, so that the power inside of the edge of the transport is exact |
+| particles | source of the density where it is calculated |
+| $p_\parallel$, $p_\perp$ | pressure as above |
+| current with the electrons that the ions drag | $\langle j\cdot B\rangle$ next to the bootstrap current. The loop voltage completes the rest |
+
+- A table of alpha particles needs `fast_alphas = F` and `model%alpha_confined = 0`, or they count twice.
+- Reactions of the beam with the plasma do not enter the fusion power. [`profile_transport`](profile-transport.md) has them, without orbits and without a beam line.
+- The table belongs to the equilibrium and profiles that made it. Both programs in turn
+  ([script](../benchmarks/steady-plasma/beam_loop.py)) settle in four passes to 1e-4, each ten times closer than the one before.
+
+[Tokamak](../examples/steady-plasma/beam.nml) with $R_0=1.7$ m, 2 T, 1 MA, 1 MW to the electrons and 2 MW of deuterium at 75 keV, 80 shells:
+
+| Quantity | without the beam | with it |
+|---|---|---|
+| $T_e(0)$, $T_i(0)$ | 3.62, 1.82 keV | 3.85, 3.24 keV |
+| thermal energy, fast ions | 222, 0 kJ | 265, 57 kJ |
+| bootstrap, driven current | 120, 0 kA | 141, 89 kA |
+| loop voltage | 0.393 V | 0.317 V |
+| magnetic axis | 1.7667 m | 1.7833 m |
+
+The driven current is 0.99 % above that of `neutral_beam`, which leaves out the current across the field that closes $\langle j\cdot B\rangle$. Its factor
+$\exp[\mu_0(p-p_{\rm edge})/\langle B^2\rangle]$ gives 0.92 %. With 20 shells the excess is 1.3 %, and no quantity of the table changes by more than 0.7 %.
+
+The quasi-axisymmetric stellarator of [the next section](#when-an-isotropic-pressure-is-enough) with 10 MW of deuterium at 500 keV more (`stellarator` in the script): 411 kJ of fast ions, 0.26 % less in the plasma
+than in the table, and a driven current of 6.3 kA next to 420 kA of bootstrap current, 0.26 % above `neutral_beam` with 0.22 % expected.
 
 ### When an isotropic pressure is enough
 
@@ -290,6 +322,7 @@ $I$ and $p$ change by less than `current_tolerance` of their maxima.
 | `fast_pressure_split` | averages of both pressures on surfaces of a solved stellarator | 1e-4 |
 | `fast_pressure_current`, $\tau-1$ up to 4 % | (4) against $\nabla\times B$ of solved equilibria, terms in $\tau$ change $\langle j\cdot B\rangle$ by 8 % | tokamak 1e-3 with 10 and 4e-4 with 20 elements, stellarator without quasi-symmetry 3e-3 with 10 |
 | `fast_pressure_shift`, $T_\perp/T_\parallel=0.5$, 2, $R_0/a=5$, 10, 20 | axis with the pressure $(p_\parallel+p_\perp)/2$ | 0.6, 0.2, 0.07 % and 3.3, 1.4, 0.6 %. With $(p_\parallel+2p_\perp)/3$ 10 to 14 % |
+| `steady_plasma_beam` | power, current and energy of the fast ions of `neutral_beam` | 1e-5, 1.6 %, 1.5 % (equilibrium of the table without the beam) |
 | `steady_plasma_balance` | heating $=P_{\rm ext}+\tfrac{3.52}{17.59}P_{\rm fus}+V_LI$ | below 2 % of $V_LI$ |
 
 ## Example

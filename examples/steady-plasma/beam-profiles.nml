@@ -1,0 +1,8 @@
+! Transport of beam.nml. The temperature at rho = 0.9 is assumed.
+&profiles
+  edge = 0.9
+  density = 4.0e19, -3.0e19
+  power_e = 1e6, width_e = 0.2
+  edge_te = 400, edge_ti = 400, centre = 2000
+  model%zeff = 1.8, model%impurity_charge = 6
+/

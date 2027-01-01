@@ -7,6 +7,12 @@ program test_steady_plasma
     !     3.52 of the 17.59 MeV of each D-T reaction that the alpha particle takes, and the loop
     !     voltage times the current inside rho = 0.94.
     !     iota stays below sawtooth_iota.
+    ! beam FILE: examples/steady-plasma/beam.nml with the table beam-fast.csv of neutral_beam and its
+    !     output beam.log. The heating adds the shells of the table inside rho = 0.9, which are whole
+    !     shells. The driven current is that of neutral_beam, which integrates it on the surfaces of the
+    !     equilibrium without the beam and leaves out the current across the field that closes it:
+    !     0.9 %, and 0.7 % for another equilibrium and 20 shells (benchmarks/steady-plasma/beam_loop.py).
+    !     The energy of the fast ions is that of the table, on the volumes of this equilibrium.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_inquire_variable, &
         nf90_inquire_dimension, nf90_get_var, NF90_NOWRITE, NF90_NOERR
@@ -20,29 +26,63 @@ program test_steady_plasma
     if (nf90_open(trim(path), NF90_NOWRITE, ncid) /= NF90_NOERR) error stop 'open'
     select case (mode)
     case ('voltage')
-        call close('loop voltage', scalar('loop_voltage'), 4.892213e-2_dp, 5.0e-3_dp)
-        call close('current', scalar('ctor'), 1.0e6_dp, 1.0e-6_dp)
+        call close_to('loop voltage', scalar('loop_voltage'), 4.892213e-2_dp, 5.0e-3_dp)
+        call close_to('current', scalar('ctor'), 1.0e6_dp, 1.0e-6_dp)
     case ('balance')
         s = array('s'); current = array('toroidal_current'); iota = array('iota')
         j = count(s <= 0.94_dp**2); t = (0.94_dp**2 - s(j))/(s(j + 1) - s(j))
         inside = (1 - t)*current(j) + t*current(j + 1)
         ohmic = scalar('transport_heating') - scalar('transport_fusion')*3.52_dp/17.59_dp - 50.0e6_dp
         ! The difference of 255 MW keeps the 3.10^-6 of the last change of the iteration
-        call close('ohmic heating', ohmic, scalar('loop_voltage')*inside, 2.0e-2_dp)
+        call close_to('ohmic heating', ohmic, scalar('loop_voltage')*inside, 2.0e-2_dp)
         if (maxval(iota) > 1 + 1.0e-6_dp) error stop 'iota above the limit of sawteeth'
         if (abs(iota(1) - 1) > 1.0e-6_dp) error stop 'no sawteeth'
-        call close('current', scalar('ctor'), 15.0e6_dp, 1.0e-3_dp)
+        call close_to('current', scalar('ctor'), 15.0e6_dp, 1.0e-3_dp)
+    case ('beam')
+        call beam()
     case default
-        error stop 'usage: test_steady_plasma voltage|balance FILE'
+        error stop 'usage: test_steady_plasma voltage|balance|beam FILE'
     end select
     if (nf90_close(ncid) /= NF90_NOERR) error stop 'close'
 contains
-    subroutine close(name, found, expected, tolerance)
+    subroutine beam()
+        character(200) :: line
+        real(dp) :: row(12), heat, energy, driven
+        integer :: io, status
+        heat = 0; energy = 0; driven = 0
+        open (newunit=io, file='beam-fast.csv', status='old', action='read')
+        do
+            read (io, '(a)', iostat=status) line
+            if (status /= 0) exit
+            if (scan(line(:1), '#r') > 0) cycle
+            backspace (io)
+            read (io, *) row
+            if (row(2) < 0.9_dp + 1.0e-9_dp) heat = heat + row(3)*sum(row(4:6))
+            energy = energy + row(3)*(row(9)/2 + row(10))
+        end do
+        close (io)
+        open (newunit=io, file='beam.log', status='old', action='read')
+        do while (.not. abs(driven) > 0)
+            read (io, '(a)') line
+            if (line(:14) == 'driven current') read (line(18:), *) driven
+        end do
+        close (io)
+        s = array('s'); current = array('toroidal_current')
+        j = count(s <= 0.9_dp**2); t = (0.9_dp**2 - s(j))/(s(j + 1) - s(j))
+        inside = (1 - t)*current(j) + t*current(j + 1)
+        call close_to('power of the beam', scalar('transport_heating') - 1.0e6_dp &
+            - scalar('loop_voltage')*inside, heat, 2.0e-3_dp)
+        call close_to('driven current', scalar('fast_current'), driven*1.0e3_dp, 3.0e-2_dp)
+        call close_to('energy of the fast ions', scalar('fast_energy'), energy, 3.0e-2_dp)
+        call close_to('current', scalar('ctor'), 1.0e6_dp, 1.0e-3_dp)
+    end subroutine beam
+
+    subroutine close_to(name, found, expected, tolerance)
         character(*), intent(in) :: name
         real(dp), intent(in) :: found, expected, tolerance
         print '(a, 2es14.6, a, es8.1)', name, found, expected, ' tolerance ', tolerance
         if (.not. abs(found/expected - 1) <= tolerance) error stop 'deviation'
-    end subroutine close
+    end subroutine close_to
 
     real(dp) function scalar(name) result(value)
         character(*), intent(in) :: name
