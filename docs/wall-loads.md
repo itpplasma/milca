@@ -294,7 +294,7 @@ The same births followed for 1 s. Each cell holds the number lost in the code / 
 | QA, \(\beta=0.025\) | 149 / 145 (22 / 18) | 134 / 148 (13 / 27) | | 128 / 145 (11 / 28) |
 
 - SIMPLE and MILCA differ by at most 14 of 2048 births, 0.7 %, in the number lost at 1 s.
-- FIRM3D at the tolerance \(10^{-8}\) is not converged at 1 s. At \(10^{-10}\), traced in W7-X only, it loses 328 of 1024 and MILCA 330.
+- FIRM3D at the tolerance \(10^{-8}\) is not converged at 1 s. At \(10^{-10}\) it loses 328 of 1024 in W7-X and MILCA 330.
 - ASCOT5 in HSX loses 21 of 1024 more than MILCA, 3.9 standard deviations. The cause is open. Its field is on a cylindrical grid, and orbits in space on such grids also lose more in HSX.
 - The energy in MILCA changes by \(1\times10^{-4}\) to \(9\times10^{-4}\) (rms) in 1 s at the tolerance \(10^{-8}\). Runs to 1 s with a smaller tolerance are missing, and so is the quasi-isodynamic pair.
 
