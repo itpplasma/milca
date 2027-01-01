@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limits of a tokamak discharge</title>
+<meta name="description" content="Change a tokamak and its plasma, ramp density, heating or current, and see which limit ends the discharge.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="home"><a href="../../../index.html">MILCA documentation</a></p>
+  <h1>Limits of a tokamak discharge</h1>
+  <p class="lead">Ramp the density, the heating or the current of a tokamak plasma until it disrupts, and see which
+  limit it reached. A one-dimensional teaching model computes everything in your browser. It does not predict
+  disruptions of a real machine.</p>
+</header>
+
+<noscript><p class="problem">This page computes in the browser and needs JavaScript.</p></noscript>
+
+<section aria-labelledby="h-try">
+  <h2 id="h-try">Try one of these</h2>
+  <div id="presets" class="presets"></div>
+</section>
+
+<div class="desk">
+<form id="inputs" aria-label="Inputs" autocomplete="off">
+  <details id="input-box">
+    <summary><h2>Change the discharge</h2></summary>
+    <div id="fields"></div>
+  </details>
+</form>
+
+<main>
+  <section aria-labelledby="h-result">
+    <h2 id="h-result">What happened</h2>
+    <p id="verdict" role="status">Loading the model</p>
+    <p id="why"></p>
+    <p id="problem" class="problem" role="alert" hidden></p>
+  </section>
+
+  <div id="results">
+  <section aria-labelledby="h-time" class="timebar">
+    <h2 id="h-time">Time</h2>
+    <div class="timerow">
+      <button type="button" id="play">Play</button>
+      <input type="range" id="time" min="0" max="1" value="0" aria-label="Time in the discharge">
+      <output id="now" for="time"></output>
+    </div>
+    <p class="note">The slider runs through the computed steps, so the milliseconds of a disruption take as much room as the seconds before it.</p>
+  </section>
+
+  <div class="pair">
+  <section aria-labelledby="h-section">
+    <h2 id="h-section">Cross-section</h2>
+    <svg id="section" role="img" aria-labelledby="section-text"></svg>
+    <p class="scale">cold <span aria-hidden="true"></span> <span id="hottest"></span></p>
+    <p id="section-text" class="note"></p>
+  </section>
+  <section aria-labelledby="h-limits">
+    <h2 id="h-limits">Distance to the limits</h2>
+    <p class="note" id="limits-when"></p>
+    <ul id="limits"></ul>
+  </section>
+  </div>
+
+  <section aria-labelledby="h-traces">
+    <h2 id="h-traces">History</h2>
+    <fieldset class="choice" id="window">
+      <legend>Show</legend>
+      <label><input type="radio" name="window" value="all" checked> whole discharge</label>
+      <label><input type="radio" name="window" value="quench"> disruption only</label>
+    </fieldset>
+    <div id="traces" class="charts"></div>
+  </section>
+
+  <section aria-labelledby="h-profiles">
+    <h2 id="h-profiles">Profiles</h2>
+    <p class="note">Over the minor radius r, from the axis at 0 to the edge at 1. The thin grey line is the start of the discharge.</p>
+    <div id="profiles" class="charts"></div>
+  </section>
+
+  <section aria-labelledby="h-numbers">
+    <h2 id="h-numbers">Numbers</h2>
+    <details><summary>Starting point</summary><div class="scroll"><table id="start"></table></div></details>
+    <details><summary>History as a table</summary><div class="scroll"><table id="history"></table></div></details>
+    <p><button type="button" id="save">Save the whole history (CSV)</button></p>
+  </section>
+  </div>
+</main>
+</div>
+
+<section aria-labelledby="h-out" class="prose">
+  <h2 id="h-out">What the model leaves out</h2>
+  <table class="plain">
+    <thead><tr><th scope="col">In the model</th><th scope="col">In a real tokamak</th></tr></thead>
+    <tbody>
+      <tr><td>Straight cylinder with the area of the plasma. Shape and ring enter only through the safety factor.</td><td>Flux surfaces shift outwards and modes of different m couple. Kink modes with m of 3 and more are therefore not allowed to end a discharge here.</td></tr>
+      <tr><td>Equal temperature of electrons and ions. The heating is whatever holds the starting temperature, and it does not change with fusion power.</td><td>Alpha particles heat a burning plasma, so heating and temperature amplify each other.</td></tr>
+      <tr><td>Heat transport follows the scaling law IPB98(y,2), with one shape of the heat conductivity.</td><td>Turbulence sets stiff profiles and an edge barrier. The law itself has an error of about 20 %.</td></tr>
+      <tr><td>Radiation of bremsstrahlung and one light impurity, spread evenly.</td><td>Radiation depends on each impurity, on the divertor and on recycling at the edge.</td></tr>
+      <tr><td>Islands grow by the shape of the current alone.</td><td>The bootstrap current drives islands at high pressure (neoclassical tearing modes). Rotation and error fields matter.</td></tr>
+      <tr><td>Strong mixing of heat and a fixed flattening of the current in the disruption, and a vertical drift on the time scale of the wall.</td><td>Runaway electrons, halo currents, forces and mitigation by injected gas or pellets.</td></tr>
+    </tbody>
+  </table>
+  <p>The time steps give the length of the current quench an error of about 5 %, which is small against these simplifications.
+  Equations, sources and tests are in the <a href="https://github.com/itpplasma/milca/blob/main/docs/tokamak-limits-course.md">description of the model</a>.
+  A test compares this page's model with the native Fortran program number by number.</p>
+</section>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>

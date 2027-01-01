@@ -2,7 +2,7 @@
 # Builds the teaching discharge model (milca_tokamak_discharge with the
 # cylindrical stability and s-alpha ballooning leaves) for the browser:
 #   build.sh OUTDIR
-# Writes OUTDIR/milca_tokamak.mjs, an ES module with the WebAssembly embedded
+# Writes the page for students, OUTDIR/index.html, and OUTDIR/milca_tokamak.mjs, an ES module with the WebAssembly embedded
 # (emscripten SINGLE_FILE), exporting the factory of the emscripten module with
 # _milca_td_sizes, _milca_td_limits and _milca_td_run.
 # Needs LFortran built with WITH_TARGET_WASM (LFORTRAN, default lfortran) and emscripten
@@ -25,10 +25,11 @@ while read -r f; do
     "$lf" -c $flags --no-style-suggestions "$top/src/$f.f90" -o "$(basename "$f").o" < /dev/null
 done < "$here/sources"
 "$emcc" --target=wasm32-unknown-emscripten -O2 -sALLOW_MEMORY_GROWTH \
-    -sSTACK_SIZE=8mb -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sENVIRONMENT=web,node \
+    -sSTACK_SIZE=8mb -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sENVIRONMENT=web,worker,node \
     -sEXPORT_NAME=createMilcaTokamak \
     -sEXPORTED_FUNCTIONS=_malloc,_free,_milca_td_sizes,_milca_td_limits,_milca_td_run \
     -sEXPORTED_RUNTIME_METHODS=HEAPF64,HEAP32 \
     -o "$out/milca_tokamak.mjs" ./*.o "$runtime"
 rm -rf "$out/obj"
-echo "$out/milca_tokamak.mjs"
+cp "$here"/page/* "$here/model.mjs" "$out/"
+echo "$out/index.html"

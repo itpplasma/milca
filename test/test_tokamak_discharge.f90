@@ -27,6 +27,11 @@ program test_tokamak_discharge
     if (abs(out(2) - 3.0_dp) > 0.15_dp) error stop 'ITER q95 near 3'
     if (abs(out(7) - 1.19_dp) > 0.02_dp) error stop 'Greenwald density'
 
+    ! I = I_p (1 - (1 - x^2)^(nu+1)) with nu + 1 = q95/q0 has j(0) = I_p (nu+1)/(pi a^2 kappa), and
+    ! the first cell reads it with the relative error nu x^2/2
+    if (abs(prof(1, 4)/(15*out(2)/(acos(-1.0_dp)*2.0_dp**2*1.75_dp)) - 1) > 1.5_dp*(out(2) - 1)/2/64**2) &
+        error stop 'current density on the axis'
+
     ! density ramp to twice the Greenwald density
     ramp = 0
     ramp(1:6) = [4.0_dp, 2.4_dp, -1.0_dp, 15.0_dp, 8.0_dp, 1.0_dp]

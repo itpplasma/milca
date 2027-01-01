@@ -1,7 +1,8 @@
 # Teaching discharge: operating limits and disruptions
 
 Reduced teaching model, not a validated disruption predictor. It runs natively
-and as WebAssembly (LFortran and emscripten, `web/tokamak-limits/build.sh`).
+and [in the browser](https://itpplasma.github.io/milca/page/apps/tokamak-limits/index.html) as WebAssembly
+(LFortran and emscripten, `web/tokamak-limits/build.sh`).
 
 ## Inputs and outputs
 
@@ -72,6 +73,8 @@ reference lines and never trigger a disruption.
 - `web/tokamak-limits/check.sh`: 176000 numbers of the WebAssembly build against the native program in
   these four ramps, with limits from the rounding of both (`check.mjs`). Largest relative difference 2e-14
   in the limits and 3e-9 in the history. A constant in single precision gives 5e-7 and fails.
+- `web/tokamak-limits/check_page.mjs`: the page in a headless browser, operated by keyboard. Each example has to
+  report the end of the discharge that the model gives directly.
 
 ## Browser interface
 

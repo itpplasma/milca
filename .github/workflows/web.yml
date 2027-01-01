@@ -1,5 +1,5 @@
-# The browser builds under web/ against the native programs, number by number, when
-# their sources change. No merge waits for it.
+# The browser builds under web/ against the native programs, number by number, and their
+# pages in a browser, when their sources change. No merge waits for it.
 name: web
 on:
   push:
@@ -33,3 +33,5 @@ jobs:
         run: ./.github/ci/web-tools "$RUNNER_TEMP/web-tools"
       - name: Build and compare
         run: PATH="$RUNNER_TEMP/web-tools/bin:$PATH" FC=/usr/bin/gfortran-14 ./web/tokamak-limits/check.sh build/web-tokamak
+      - name: Page in a headless browser
+        run: PATH="$RUNNER_TEMP/web-tools/bin:$PATH" CHROMIUM=google-chrome node web/tokamak-limits/check_page.mjs build/web-tokamak

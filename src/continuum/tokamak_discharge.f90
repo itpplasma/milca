@@ -170,7 +170,7 @@ contains
         do i = 2, TD_NX-1
             j(i) = (p%cur(i+1) - p%cur(i-1))/(2*h*p%x(i))
         end do
-        j(1) = 2*p%cur(2)/(p%x(2)**2)/2
+        j(1) = 2*p%cur(2)/p%x(2)**2
         j(TD_NX) = (p%cur(TD_NX) - p%cur(TD_NX-1))/h
         j = j/(2*pi*p%ae**2)
     end subroutine

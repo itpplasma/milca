@@ -1,5 +1,5 @@
 #!/bin/sh
-# System packages of the documentation build (pages.yml runs this before
+# System packages and browser apps of the documentation build (pages.yml runs this before
 # fo doc): the build tools of ci.yml and the packages in apt-packages.
 set -eu
 sudo=
@@ -7,3 +7,9 @@ sudo=
 $sudo apt-get update -qq
 grep -v '^#' "$(dirname "$0")/apt-packages" |
     xargs $sudo apt-get install -y -qq --no-install-recommends cmake ninja-build > /dev/null
+# The browser apps lie next to the page that lists them (doc/apps/index.md).
+top=$(cd "$(dirname "$0")/../.." && pwd)
+tools=$(mktemp -d)
+"$top/.github/ci/web-tools" "$tools/web"
+PATH="$tools/web/bin:$PATH" "$top/web/tokamak-limits/build.sh" "$top/doc/apps/tokamak-limits"
+rm -rf "$tools"
