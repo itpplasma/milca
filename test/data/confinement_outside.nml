@@ -1,0 +1,10 @@
+! A law of a spherical tokamak in H-mode, used for an L-mode of the size of JET
+&case title = 'Law outside of its range and regime', configuration = 'tokamak', regime = 'L-mode', exists = T,
+    targets = 'confinement_time' /
+&given_value name = 'plasma_current', value = 2.5 /
+&given_value name = 'magnetic_field', value = 2.5 /
+&given_value name = 'density', value = 3e19 /
+&given_value name = 'heating_power', value = 5 /
+&given_value name = 'major_radius', value = 2.9 /
+&given_value name = 'aspect_ratio', value = 3.1 /
+&choose relation = 'tau_nstx', error = 0.2 /

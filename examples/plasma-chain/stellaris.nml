@@ -1,7 +1,7 @@
 ! Operating point B of the stellarator plant Stellaris, Lion et al., Fusion Eng. Des. 214 (2025) 114868, Table 5.
 ! The fusion power is held by control of the burn, without it the plasma heats up further.
 ! Published: stored energy 533 MJ, beta 2.81 %, and 1.99 s for the 268 MW that remain after radiation
-&case title = 'Confinement of the planned stellarator Stellaris', configuration = 'stellarator', exists = F,
+&case title = 'Confinement of the planned stellarator Stellaris', configuration = 'stellarator', regime = 'stellarator L-mode', exists = F,
     targets = 'confinement_time', 'stored_energy', 'ion_temperature', 'beta' /
 &given_value name = 'major_radius', value = 12.74 /
 &given_value name = 'minor_radius', value = 1.3 /
