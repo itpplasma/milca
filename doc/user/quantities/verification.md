@@ -842,11 +842,13 @@ flowchart TB
     subgraph exact["exact solutions"]
         coil_lines["field of lines of current by the law of Biot and Savart"]
         elastic_exact["rotating elastic tube, inductance of a ring"]
+        plasma_ring["perfectly conducting elliptic ring"]
     end
     subgraph reduced["reduced models"]
         coil_section["curved conductor of rectangular section"]
         coil_legs["straight legs of rectangular section"]
         coil_vault["inner legs as a cylinder of elastic layers"]
+        plasma_inductance["fit of the external inductance"]
     end
     coil_lines ---|"2e-5"| coil_legs
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -858,6 +860,8 @@ flowchart TB
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     elastic_exact ---|"2e-4"| coil_section
     linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    plasma_ring ---|"1.3 %"| plasma_inductance
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -886,6 +890,7 @@ flowchart TB
 | straight legs of rectangular section and curved conductor of rectangular section | largest field half way up the straight legs | \(d/D\) \(0.32\) | 6e-4, verified | 0.4 % | neighbours at the distance \(D\) as lines, \((w^2-d^2)/12D^2\). Cause: neighbours as lines, length of the legs | field of a bar | `magnets_racetrack` |
 | rotating elastic tube, inductance of a ring and inner legs as a cylinder of elastic layers | stresses of a tube under a body force | \(r_2/r_1\) \(2.5\) | 1e-9, verified | 1e-9 | none, equal equations. Cause: bound of the test | linear elasticity | `coil_stress_tube` |
 | rotating elastic tube, inductance of a ring and curved conductor of rectangular section | inductance of a ring with rectangular section | \(d/R\) \(0.06\) | 2e-4, verified | 0.2 % | geometric mean distance of a rectangle. Cause: fit | uniform current density | `coil_stress_ring` |
+| perfectly conducting elliptic ring and fit of the external inductance | inductance, flux of a vertical field | \(a/R\) \(0.1\) to \(0.5\) | 1.3 %, accepted | 1.5 % | fit for elongations 1 to 2.2. Cause: fit | surface current | `plant_ring` |
 
 ## Foundations and other fields of physics
 

@@ -1,0 +1,27 @@
+check,case,milca,reference,deviation_percent,source
+power,tokamak heat in the coolant [MW],2271.7,2272.3,-0.03,PROCESS
+power,tokamak gross electric [MW],908.67,908.94,-0.03,PROCESS
+power,tokamak refrigerator [MW],42.658,41.669,2.37,PROCESS
+power,tokamak net electric [MW],398.77,400.03,-0.32,PROCESS
+cost,"tokamak overnight cost, median [10^9 $]",4.535,8.6571,-47.62,"PROCESS, constructed cost in $ of 1990"
+power,Helias 5-B heat in the coolant [MW],3705,3703.2,0.05,PROCESS
+power,Helias 5-B gross electric [MW],1482,1481.3,0.05,PROCESS
+power,Helias 5-B net electric [MW],1000.7,1000,0.07,PROCESS
+cost,"Helias 5-B overnight cost, median [10^9 $]",11.38,7.6348,49.05,"PROCESS, constructed cost in $ of 1990"
+pulse,tokamak flux of the ramp [Wb],265.3,265.3,-0.00,PROCESS
+pulse,tokamak voltage of the flat top [V],0.02886,0.040281,-28.35,PROCESS
+pulse,the same with the elongation at 95 % flux,0.032323,0.040281,-19.76,PROCESS
+pulse,the same with the mean temperature everywhere,0.04102,0.040281,1.84,PROCESS
+pulse,tokamak external inductance [uH],8.0113,8.0113,0.00,cfspopcon
+pulse,tokamak flux of the vertical field [Wb],91.559,91.048,0.56,cfspopcon
+pulse,tokamak voltage of the flat top [V],0.02886,0.043979,-34.38,cfspopcon
+volume,tokamak blanket [m^3],1211.8,1338.9,-9.49,PROCESS
+volume,"tokamak shield, closed [m^3]",1238.9,1126.7,9.96,PROCESS
+pulse,"ITER 17 MA, swing of all coils [Wb]",260.36,283,-8.00,IAEA-CSP-8 ITERP/02
+power,ARC gross electric [MW],283.2,283,0.07,Sorbom 2015
+power,"ARC net electric, heating at 40 % only [MW]",186.7,190,-1.74,Sorbom 2015
+power,ARIES-CS heat in the coolant [MW],2917,2920,-0.10,Najmabadi 2008
+power,ARIES-CS gross electric [MW],1254.3,1255.6,-0.10,"Najmabadi 2008, 43 % of its heat"
+power,"ARIES-CS net electric, pumps only [MW]",1071.3,1000,7.13,El-Guebaly 2008
+cost,"ARIES-CS cost of electricity, median [$/MWh]",117.2,78,50.26,"El-Guebaly 2008, $ of 2004"
+power,DEMO1 gross electric without pump heat [MW],935.38,913,2.45,IAEA FIP/P7-7

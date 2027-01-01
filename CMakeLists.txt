@@ -2929,6 +2929,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/magnets-regeneration
         -DLEAF=milca_magnet_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_plant gen/gen_plant.f90)
+    target_link_libraries(gen_plant PRIVATE milca_gen_support)
+    add_test(NAME plant_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_plant>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_plant_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/plant-regeneration
+        -DLEAF=milca_plant_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
     target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
     add_test(NAME edge_atomic_leaf_regeneration COMMAND ${CMAKE_COMMAND}
