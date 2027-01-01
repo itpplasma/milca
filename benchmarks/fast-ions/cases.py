@@ -1,6 +1,6 @@
 """Inputs of fast_ion_cases, CGYRO and GS2 for the same local plasmas with fast ions (README.md).
 
-usage: cases.py SET milca FILE | cases.py SET (cgyro | gs2) DIRECTORY
+usage: cases.py SET milca FILE | cases.py SET (cgyro | gs2 | gx) DIRECTORY [KEY=VALUE ...]
 
 Lengths over the minor radius a, temperatures over T_e, densities over n_e, masses over that of deuterium,
 speeds over c_s = (T_e/m_D)^(1/2), k_y over the gyroradius at c_s in the field B_unit.
@@ -32,8 +32,15 @@ JET = dict(r=0.33, major=3.1, q=1.7, shear=0.5)
 DEUTERIUM = species(1, 0.06, 9.8, 1, 14.8, 3.2)
 HELIUM = species(2, 0.07, 6.9, 1.5, 1.6, 23.1)
 TEMPERATURES = [4, 6.5, 9, 11.5, 14, 19, 24, 29, 34, 39]
-# Shape, aspect ratio and collisions are not given in full: nu* = 0.038 is nu = nu* (r/R)^1.5 v_te/(q R) = 0.015 c_s/a
-VARIANTS = {"": {}, "kappa": dict(kappa=1.3), "aspect": dict(major=3.4), "collisions": dict(nu=0.015)}
+# The paper gives neither the shape nor the length a. An elongated surface has B_unit = kappa B, so that beta drops by
+# kappa^2. R/a is 3.1 for the half width of the plasma and 2.65 for the radius of its toroidal flux.
+# nu* = 0.038 is nu = nu* (r/R)^1.5 v_te/(q R) = 0.015 c_s/a
+BETA = 0.0033
+VARIANTS = {"": {}, "kappa": dict(kappa=1.3), "aspect": dict(major=2.65), "collisions": dict(nu=0.015)}
+
+
+def magnetic(change):
+    return dict(change, beta=BETA / change.get("kappa", 1) ** 2)
 
 
 def jet(name, fast, ky, nu=0.0, **surface):
@@ -45,7 +52,7 @@ def jet(name, fast, ky, nu=0.0, **surface):
 
 def sets():
     """Name of a set and its cases."""
-    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "born")}
+    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "parts", "born", "boltzmann")}
     for key, fast in (("helium", HELIUM), ("deuterium", DEUTERIUM)):
         for variant, change in VARIANTS.items():
             def add(name, ions, **more):
@@ -56,7 +63,8 @@ def sets():
                 add(f"T{t}", [dict(fast, temperature=t)])
                 # Figure 4b
                 if key == "helium":
-                    add(f"T{t} magnetic", [dict(fast, temperature=t)], beta=0.0033)
+                    out[key].append(jet(f"T{t} magnetic {variant}".strip(), [dict(fast, temperature=t)], [0.5],
+                                        **magnetic(change)))
     for t in (5.5, 6, 12, 26):
         for slope in (13.03, 29.28, 53.89, 78.27, 127.26):
             out["gradient"].append(jet(f"T{t} {slope}", [dict(HELIUM, temperature=t, tprim=slope)], [0.5],
@@ -64,11 +72,18 @@ def sets():
     spectrum = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
     for name, fast in (("none", []), ("helium", [HELIUM]), ("deuterium", [DEUTERIUM]), ("both", [DEUTERIUM, HELIUM])):
         out["spectrum"].append(jet(name, fast, spectrum))
-        out["magnetic"].append(jet(name, fast, spectrum, beta=0.0033))
+        out["magnetic"].append(jet(name, fast, spectrum, beta=BETA))
+    # Parts of the stabilisation: the ions left, their response, magnetic fluctuations, pressure gradient in the line
+    fast = [DEUTERIUM, HELIUM]
+    for name, ions, change in (("without", [], {}), ("dilution", [dict(s, temperature=1e5) for s in fast], {}),
+                               ("response", fast, {}), ("fluctuations", fast, dict(beta=BETA, pressure=0)),
+                               ("pressure", fast, dict(beta=BETA)), ("without magnetic", [], dict(beta=BETA))):
+        out["parts"].append(jet(name, ions, [0.3, 0.4, 0.5], **change))
     # Nonlinear fluxes at 2 to 24 T_e, figure 5 of the same paper: R/L_Tf = 33 there also for q = 1
     hot = dict(HELIUM, tprim=33.0)
-    for name, change in (("electrostatic", {}), ("magnetic", dict(beta=0.0033)),
-                         ("magnetic q=1", dict(beta=0.0033, q=1.0))):
+    for name, change in (("electrostatic", {}), ("magnetic", dict(beta=BETA)),
+                         ("magnetic q=1", dict(beta=BETA, q=1.0)),
+                         ("magnetic kappa", magnetic(VARIANTS["kappa"]))):
         for t in (5, 6.9, 9, 12, 15, 18, 21, 24):
             out["transport"].append(jet(f"{name} T{t}", [dict(hot if "q=1" in name else HELIUM, temperature=t)], [0.2],
                                         transport="T", turns=3, points=75, **change))
@@ -89,6 +104,19 @@ def sets():
             for jump in (1, 0) if n and kind == "slowing" else (1,):
                 out["born"].append(dict(r=0.5, major=3.0, q=1.4, shear=0.8, name=f"{kind}{'' if jump else '-smooth'}-{n}",
                                         ky=[0.3], jump=jump, species=ions))
+    # The same with Boltzmann electrons, section 2.4 and figure 1 of doi:10.1017/S002237781400124X
+    for n in (0.0, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2):
+        for kind in ("slowing", "maxwellian", "dilution"):
+            ions = neutral([species(2, n, 1e6, 2, 2.2, 0.0)] if n else [], 6.9, 6.9, 2.2, 2.5)
+            ions[1]["boltzmann"] = "T"
+            for s in ions[2:] if kind != "dilution" else []:
+                slowing_down(s, 350.0, ions)
+                if kind == "maxwellian":
+                    equivalent(s)
+            # k_y over the gyroradius at (2 T/m)^(1/2), on the s-alpha line of the paper and on a circle
+            for line, model in (("", "T"), (" circle", "F")):
+                out["boltzmann"].append(dict(model=model, r=0.45, major=2.5, q=1.39, shear=0.8, name=f"{kind}-{n}{line}",
+                                             ky=[0.3 / math.sqrt(2)], species=ions))
     return out
 
 
@@ -203,7 +231,84 @@ def gs2(cases, root, **change):
             (d / "gs2.in").write_text(text)
 
 
+def gx(cases, root, **change):
+    """One flux tube per case, with all wave numbers up to ny/(3 y0), lengths of the box in rho_s. GX takes the field
+    at the centre of the surface as the reference, which is B_unit to second order in r/R for a circle. Without
+    magnetic fluctuations electrons of finite mass force a smaller step, so that beta = 1e-4 stands for none."""
+    n = dict(ntheta=24, nx=160, ny=96, nhermite=16, nlaguerre=8, y0=20.0, jtwist=4, nperiod=1, t_max=400.0, dt=0.05,
+             nonlinear="true", boundary="linked")
+    n.update(change)
+    for c in cases:
+        d = pathlib.Path(root) / c["name"].replace(" ", "_")
+        d.mkdir(parents=True, exist_ok=True)
+        beta = c.get("beta", 1e-4)
+        ions = c["species"]
+        slope = c.get("beta", 0) * c.get("pressure", 1) * sum(s["density"] * s["temperature"] * (s["fprim"] + s["tprim"])
+                                                                 for s in ions)
+        rows = dict(z="charge", mass="mass", dens="density", temp="temperature", tprim="tprim", fprim="fprim")
+        text = f"""debug = false
+[Dimensions]
+ ntheta = {n['ntheta']}
+ nperiod = {n['nperiod']}
+ ny = {n['ny']}
+ nx = {n['nx']}
+ nhermite = {n['nhermite']}
+ nlaguerre = {n['nlaguerre']}
+ nspecies = {len(ions)}
+[Domain]
+ y0 = {n['y0']}
+ jtwist = {n['jtwist']}
+ boundary = "{n['boundary']}"
+[Physics]
+ beta = {beta}
+ fbpar = 0.0
+ nonlinear_mode = {n['nonlinear']}
+ ei_colls = false
+[Time]
+ dt = {n['dt']}
+ t_max = {n['t_max']}
+ cfl = 0.9
+ scheme = "rk3"
+[Initialization]
+ init_field = "density"
+ init_amp = 1.0e-2
+ ikpar_init = 0
+[Geometry]
+ geo_option = "miller"
+ rhoc = {c['r']}
+ Rmaj = {c['major']}
+ R_geo = {c['major']}
+ qinp = {c['q']}
+ shat = {c['shear']}
+ shift = {c.get('shift', 0.0)}
+ akappa = {c.get('kappa', 1.0)}
+ akappri = 0.0
+ tri = 0.0
+ tripri = 0.0
+ betaprim = {-slope}
+[species]
+""" + "".join(f" {k} = [{', '.join(str(float(s[v])) for s in ions)}]\n" for k, v in rows.items()) + f""" vnewk = [{', '.join('0.0' for s in ions)}]
+ type = [{', '.join('"electron"' if s['charge'] < 0 else '"ion"' for s in ions)}]
+[Dissipation]
+ closure_model = "none"
+ hypercollisions = true
+ hyper = {n['nonlinear']}
+ D_hyper = 0.05
+[Restart]
+ restart = false
+ save_for_restart = {n['nonlinear']}
+[Diagnostics]
+ nwrite = 100
+ free_energy = true
+ fluxes = true
+ omega = true
+ fields = false
+ moments = false
+"""
+        (d / "gx.in").write_text(text)
+
+
 if __name__ == "__main__":
     chosen = sets()[sys.argv[1]]
     extra = dict(a.split("=") for a in sys.argv[4:])
-    {"milca": milca, "cgyro": cgyro, "gs2": gs2}[sys.argv[2]](chosen, sys.argv[3], **extra)
+    {"milca": milca, "cgyro": cgyro, "gs2": gs2, "gx": gx}[sys.argv[2]](chosen, sys.argv[3], **extra)

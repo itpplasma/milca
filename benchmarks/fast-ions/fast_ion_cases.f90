@@ -5,7 +5,7 @@
 !! with rho_s in B_unit.
 !! usage: fast_ion_cases INPUT
 program fast_ion_cases
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, output_unit
     use milca_gk_line
     use milca_gk_miller, only: gk_miller_t, gk_miller_line
     use milca_gk_turbulent_flux, only: gk_turbulent_flux
@@ -21,11 +21,12 @@ program fast_ion_cases
     real(dp) :: pressure, jump
     real(dp) :: charge, density, temperature, mass, fprim, tprim, nu, zeff, birth, critical
     logical :: boltzmann, fast, transport
+    logical :: model !! s-alpha: shifted circles to lowest order in r/R but for B, without pressure
     type(gk_species_t) :: s(most)
     integer :: io, status, i
 
     namelist /surface/ name, r, major, q, shear, shift, kappa, s_kappa, delta, s_delta, beta, turns, ky, &
-        centre, axes, species, points, trapped, passing, energies, pressure, jump, transport
+        centre, axes, species, points, trapped, passing, energies, pressure, jump, transport, model
     namelist /ion/ charge, density, temperature, mass, fprim, tprim, nu, zeff, birth, critical, boltzmann, &
         fast
 
@@ -35,7 +36,7 @@ program fast_ion_cases
     do
         name = ''; r = 0.5_dp; major = 3; q = 2; shear = 1; shift = 0; kappa = 1; s_kappa = 0; delta = 0
         s_delta = 0; beta = 0; turns = 5; ky = 0; species = 0; points = 160; trapped = 16; passing = 8
-        energies = 24; transport = .false.; pressure = 1; jump = 1; centre = 0; axes = 0
+        energies = 24; transport = .false.; model = .false.; pressure = 1; jump = 1; centre = 0; axes = 0
         read (io, nml=surface, iostat=status)
         if (status /= 0) exit
         do i = 1, species
@@ -63,6 +64,7 @@ contains
         end do
         call gk_miller_line(gk_miller_t(r, major, q, shear, shift, kappa, s_kappa, delta, s_delta, &
             pressure*beta/2*total), turns, points, t%dl, line, scale)
+        if (model) call circles(t%dl, line)
         if (transport) then
             allocate (all(2, 3, size(s)))
             call gk_turbulent_flux(line, t%dl, turns, s, all, st, beta=beta)
@@ -96,7 +98,27 @@ contains
                 omega(1) = 0
             end if
             print '(a, ",", f0.4, 2(",", f0.6), *(",", es12.5))', trim(name), ky(j), omega(1), heat
+            flush (output_unit)
             if (st /= 0) error stop 'modes'
         end do
     end subroutine solve
+
+    subroutine circles(dl, line)
+        !! Step along the line q R dtheta, |grad y|^2 and the drifts of the s-alpha model
+        real(dp), intent(out) :: dl, line(:, :)
+        real(dp) :: theta(points)
+        integer :: k
+        theta = [((k - 0.5_dp)*turns/points, k=1, points)]
+        theta = 2*acos(-1.0_dp)*(theta - turns/2)
+        dl = q*major*(theta(2) - theta(1))
+        line = 0
+        line(1, :) = 1/(1 + r/major*cos(theta))
+        line(2, :) = 1
+        line(3, :) = 1 + (shear*theta)**2
+        line(4, :) = shear*theta
+        line(5, :) = (cos(theta) + shear*theta*sin(theta))/major
+        line(6, :) = line(5, :)
+        line(7, :) = sin(theta)/major
+        line(8, :) = line(7, :)
+    end subroutine circles
 end program fast_ion_cases

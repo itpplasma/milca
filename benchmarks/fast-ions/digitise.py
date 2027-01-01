@@ -1,6 +1,10 @@
-"""Figures 1, 4 and 5 of A. Di Siena et al., Nucl. Fusion 58, 054002 (2018), from the vector graphics to gene.csv.
+"""Published figures to numbers, from their vector graphics.
 
-usage: uv run --with pymupdf python digitise.py PDF > gene.csv
+usage: uv run --with pymupdf python digitise.py gene PDF > gene.csv
+       uv run --with pymupdf python digitise.py gs2 PDF > alphas.csv
+
+gene: figures 1, 4 and 5 of A. Di Siena et al., Nucl. Fusion 58, 054002 (2018), doi:10.1088/1741-4326/aaaf26.
+gs2: figure 1 of G. J. Wilkie et al., J. Plasma Phys. 81, 905810306 (2015), arXiv:1408.4967.
 
 The vertices of the coloured curves are the runs. The grid lines give the scales, so that the reading error is the
 rounding of the file, 0.01 pt: 3e-5 c_s/a in figure 1. Horizontal dashed lines are the values without fast ions
@@ -12,7 +16,7 @@ import pymupdf
 
 BLUE, RED, GOLD, GREEN, BLACK = (0, 0, 1), (1, 0, 0), (1, .84, 0), (0, .5, 0), (0, 0, 0)
 # page, panel, frame, x and y of two grid lines and their values, names of the curves by colour
-PANELS = [
+PANELS = {"gene": [
     (1, "1a", (339, 62, 433, 128), (357.1, 10, 408.8, 30), (127.6, 0.2, 73.6, 0.35),
      {BLUE: "helium"}, {RED: "reference", BLACK: "dilution"}),
     (1, "1b", (462, 62, 556, 128), (480.5, 10, 532.4, 30), (127.5, 0.3, 76.1, 0.34),
@@ -23,7 +27,10 @@ PANELS = [
      {BLUE: "electrostatic", RED: "magnetic"}, {}),
     (3, "5", (374, 62, 512, 159), (394.4, 10, 495.0, 35), (158.5, 0.5, 67.3, 1.0),
      {BLUE: "nonlinear electrostatic", RED: "growth rate electrostatic ky=0.2"}, {}),
-]
+], "gs2": [
+    (7, "1", (232, 127, 384, 241), (259.7, 0.05, 372.2, 0.25), (240.6, 0.0, 127.1, 0.2),
+     {RED: "slowing", BLUE: "dilution", GREEN: "maxwellian"}, {}),
+]}
 
 
 def near(color, wanted):
@@ -31,9 +38,9 @@ def near(color, wanted):
 
 
 def main():
-    doc = pymupdf.open(sys.argv[1])
+    doc = pymupdf.open(sys.argv[2])
     print("figure,curve,x,y")
-    for page, panel, frame, x, y, curves, levels in PANELS:
+    for page, panel, frame, x, y, curves, levels in PANELS[sys.argv[1]]:
         def value(p):
             return (x[1] + (p[0] - x[0]) * (x[3] - x[1]) / (x[2] - x[0]),
                     y[1] + (p[1] - y[0]) * (y[3] - y[1]) / (y[2] - y[0]))
