@@ -90,6 +90,10 @@ program test_heat_3d
         call sonic()
     case ('potential')
         call potential()
+    case ('sheath')
+        call plate_sheath()
+    case ('conductivity')
+        call conductivity()
     case ('diamagnetic')
         call diamagnetic()
     case ('closed_surface')
@@ -891,6 +895,93 @@ contains
         d = tau*qe*ti/(imp%mass*1.66053906892e-27_dp)
         change = (w*n1 - rate*x1)/d
     end function change
+
+    ! Current and heat of the electrons at the plate against the integrals over a Maxwellian
+    ! whose electrons faster than the barrier reach the wall. The share yield of them comes back
+    ! from rest at the wall with the energy of the barrier. Cold and hot ions, plates that draw
+    ! electrons and ions.
+    subroutine plate_sheath()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: ratio(3) = [0.25_dp, 1.0_dp, 4.0_dp], yield(2) = [0.0_dp, 0.3_dp], &
+            drop(3) = [1.5_dp, 3.0_dp, 5.0_dp], te = 20
+        integer, parameter :: steps = 20000
+        real(dp) :: y(5), z(2), f(5), df(5, 5), w(2), dw(2, 5), x, area, n, thermal, v, dv, &
+            ions, flux, heat, error(2), low, high, density
+        integer :: l, i, j, k, q
+        logical :: ok
+        call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
+        call uniform_model(m, model)
+        l = findloc(m%tri > 0, .true., 1)
+        error = 0; low = 0; high = 0
+        do k = 1, 2
+            model%secondary = yield(k)
+            do j = 1, 3
+                do i = 1, 3
+                    y = [log(te), log(ratio(i)*te), log(1e19_dp), 2e4_dp, drop(j)*te]
+                    call target_state(model, m, l, y, z, f, df, w, dw, ok, x)
+                    call require(ok, 'state of the plate')
+                    area = m%area(l)*m%bmean(l)/m%bend(l)
+                    ions = f(3)/area
+                    n = ions/sqrt(qe*sum(exp(z))/model%mass(2))
+                    thermal = sqrt(qe*exp(z(1))/model%mass(1))
+                    flux = 0; heat = 0
+                    dv = 10*thermal/steps
+                    do q = 1, steps
+                        v = sqrt(2*max(x, 0.0_dp))*thermal + (q - 0.5_dp)*dv
+                        density = n*exp(-(v/thermal)**2/2)/(sqrt(2*pi)*thermal)*dv
+                        flux = flux + v*density
+                        heat = heat + v*density*(model%mass(1)*v**2/2 + qe*exp(z(1)))
+                    end do
+                    heat = heat - yield(k)*flux*x*qe*exp(z(1))
+                    flux = (1 - yield(k))*flux
+                    low = min(low, f(5)/(qe*f(3))); high = max(high, f(5)/(qe*f(3)))
+                    error = max(error, [abs(f(5)/(qe*area) - (ions - flux))/max(ions, flux), &
+                        abs(f(1)/area/heat - 1)])
+                end do
+            end do
+        end do
+        print '(a, 4f9.4)', 'error of current and heat, current over that of the ions', error, &
+            low, high
+        call require(low < -1 .and. high > 0.3_dp, 'range of the currents')
+        ! The rounding of the barrier, 0.0025/x, is the largest error.
+        call require(all(error < 0.01_dp), 'electrons at the plate')
+    end subroutine plate_sheath
+
+    ! Current across a toroidal field with a conductivity proportional to n, whatever the
+    ! temperature does: div(e n dt grad(phi)) = 2 b e n dt for phi = a ln R + b Z^2.
+    subroutine conductivity()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), allocatable :: y(:, :), r(:, :)
+        real(dp), parameter :: n = 1e19_dp, a = 300, b = 500, per_ev = 2.5e-4_dp
+        real(dp) :: error(2), x, z
+        integer :: c, i
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = -4; field%straight = .true.
+        do c = 1, 2
+            call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
+            call uniform_model(m, model)
+            model%ds = 0; model%ds_per_ev = per_ev; model%link = 0
+            allocate (y(5, m%n), r(5, m%n))
+            do i = 1, m%n
+                x = m%x(1, i); z = m%x(3, i)
+                y(:, i) = [log(30*exp(4*z + 2*(x - 1.65_dp))), log(50.0_dp), log(n), 0.0_dp, &
+                    (a*log(x) + b*z**2)/volt]
+            end do
+            call flow_residual(m, model, y, r, ok)
+            call require(ok, 'current across the field')
+            error(c) = 0
+            do i = 1, m%n
+                if (hypot(m%x(1, i) - 1.65_dp, m%x(3, i)) > 0.3_dp) cycle
+                error(c) = max(error(c), abs(-r(5, i)/volt/(2*b*qe*n*per_ev*m%vol(i)) - 1))
+            end do
+            deallocate (y, r)
+        end do
+        print '(a, 2es11.2)', 'current across the field, error', error
+        call require(error(2) < 0.01_dp, 'conductivity across the field')
+    end subroutine conductivity
 
     ! Coefficients one, no sources, for tests of single terms.
     subroutine uniform_model(m, model)

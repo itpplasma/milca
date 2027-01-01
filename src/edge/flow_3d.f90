@@ -10,6 +10,7 @@ module milca_flow_3d
     use milca_species, only: qe => elementary_charge_si
     use milca_atoms_3d, only: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, &
         exchange_matrix, radiation_terms, ionisation_ev, ln_rate, approach
+    use milca_edge_background_leaves, only: sheath_floating
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, ion_electron_exchange, &
         leg_flow, leg_viscosity, cross_flow, target_flow, carried_face, leg_current, &
         cross_current, &
@@ -53,6 +54,10 @@ module milca_flow_3d
         !> Diffusivity of the current e^2 n/Te ds across the field [m^2/s], per node. With it
         !> the potential follows from the balance of currents, without it no current flows.
         real(dp), allocatable :: ds(:)
+        !> The same per eV of Te, which makes the conductivity a multiple of n alone.
+        real(dp) :: ds_per_ev = 0
+        !> Electrons that leave the wall per electron that arrives, with a potential only.
+        real(dp) :: secondary = 0
         !> Nodes where the field balances the ion pressure (1) and the poloidal flow there in
         !> units of dT/dr/(e B).
         real(dp), allocatable :: ambipolar(:), poloidal(:)
@@ -73,6 +78,9 @@ module milca_flow_3d
         !> (ln Te, ln Ti, ln n, u/speed, potential/volt, ln of the density of atoms; node)
         real(dp), allocatable :: y(:, :)
         real(dp), allocatable :: wall(:, :)    !< power e, i [W] and particles [1/s] per leg
+        !> Te, Ti [eV] and potential [V] at the entrance of the sheath and current into the
+        !> wall [A] per leg.
+        real(dp), allocatable :: plate(:, :)
         real(dp) :: side(3) = 0                !< the same through the side of the wall
         !> Power [W] and particles [1/s] given but not found on the wall.
         real(dp) :: defect(2) = 0, change = huge(1.0_dp)
@@ -121,14 +129,16 @@ contains
     !> Plasma y = (ln Te, ln Ti, ln n, v towards the wall in m/s, potential in V) of a node in
     !> front of the wall: ln T at the wall, heat of electrons and ions, particles, energy of
     !> the ions from the flow and the current, and current f through the sheath, work w of the
-    !> pressures and the field on the way, and their derivatives in y.
-    subroutine target_state(model, m, l, y, z, f, df, w, dw, ok)
+    !> pressures and the field on the way, and their derivatives in y. barrier is the potential
+    !> at the entrance of the sheath in units of Te there.
+    subroutine target_state(model, m, l, y, z, f, df, w, dw, ok, barrier)
         class(heat_model_t), intent(in) :: model
         type(fa_mesh_t), intent(in) :: m
         integer, intent(in) :: l
         real(dp), intent(in) :: y(5)
         real(dp), intent(out) :: z(2), f(5), df(5, 5), w(2), dw(2, 5)
         logical, intent(out) :: ok
+        real(dp), intent(out), optional :: barrier
         real(dp) :: t(9, 12), flow(8), h, dh(4), a(2, 2), b(2, 5), r(2), d(2), det, end_area, &
             top, last, v, out, small(2)
         integer :: it, s, j
@@ -144,7 +154,7 @@ contains
         last = huge(last)
         ok = .false.
         do it = 1, 200
-            call sheath(model, m, l, y, v, z, end_area, t, ok)
+            call sheath(model, m, l, y, v, z, end_area, t, ok, barrier)
             if (.not. ok) exit
             do s = 1, 2
                 call parallel_heat(y(3), y(3), y(s), z(s), &
@@ -207,29 +217,42 @@ contains
 
     !> Quantities t of the leaf target_flow with their derivatives in all but the potential x
     !> of the sheath in units of its temperature. Without a potential in the model the sheath
-    !> floats. With it x carries the current of Ohm's law.
-    subroutine sheath(model, m, l, y, v, z, end_area, t, ok)
+    !> floats at the given heat transmission. With it x carries the current of Ohm's law and
+    !> the barrier without current follows from the masses, Ti/Te and the secondary electrons.
+    subroutine sheath(model, m, l, y, v, z, end_area, t, ok, barrier)
         class(heat_model_t), intent(in) :: model
         type(fa_mesh_t), intent(in) :: m
         integer, intent(in) :: l
         real(dp), intent(in) :: y(5), v, z(2), end_area
         real(dp), intent(out) :: t(9, 12)
         logical, intent(out) :: ok
-        real(dp) :: x, f(9), step, span(2)
+        real(dp), intent(out), optional :: barrier
+        real(dp) :: x, f(9), step, span(2), lam, two, falls, rest(3)
         logical :: current
         integer :: it, k
         current = .false.
+        lam = model%gamma(1) - 2; two = 2; falls = 0
+        x = lam
         select type (model)
         class is (flow_model_t)
             current = allocated(model%ds)
+            if (current) then
+                ! The leaf takes off ln(1 + Ti/Te)/2.
+                call sheath_floating(model%mass(1)/model%mass(2), 0.0_dp, lam, rest(1), &
+                    rest(2), rest(3))
+                lam = lam + log(1 - model%secondary)
+                two = 2/(1 - model%secondary)
+                falls = 1
+                x = lam - log(1 + exp(z(2) - z(1)))/2
+            end if
         end select
-        x = model%gamma(1) - 2
+        if (present(barrier)) barrier = x
         ok = .true.
         call leaf()
         if (.not. current) return
         ! The current of the sheath grows with x from that of the random flux of electrons to
         ! that of the ions, between which the falling line of Ohm's law bounds the root.
-        span = t(1, 1)*qe*[1.0_dp, 1 - exp(model%gamma(1) - 2)]
+        span = t(1, 1)*qe*[1.0_dp, 1 - exp(x)]
         span = x + (span - t(1, 12))/t(9, 12)
         ok = .false.
         do it = 1, 200
@@ -246,12 +269,14 @@ contains
         do k = 1, 12
             t(2:8, k) = t(2:8, k) - t(9, k)*f(2:8)/f(9)
         end do
+        if (present(barrier)) barrier = x
     contains
         subroutine leaf()
             call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, end_area, &
-                model%gamma(1) - 2, model%gamma(2), model%mass(2), qe, &
+                lam, model%gamma(2), model%mass(2), qe, &
                 model%kap0(1)*model%clog(m%from(l)), &
-                model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), t(1, 1), t(2, 1), &
+                model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), &
+                falls, two, t(1, 1), t(2, 1), &
                 t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), &
                 t(1, 2), t(2, 2), t(3, 2), &
                 t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), &
@@ -272,7 +297,8 @@ contains
     !> Net outflow of electron and ion energy [W], particles and momentum of each node, the
     !> last two in the units part and speed that turn them into powers. rate is the inverse of
     !> a time step, which enters the Jacobian only.
-    subroutine flow_residual(m, model, y, r, ok, jac, rate, wall, side, losses)
+    subroutine flow_residual(m, model, y, r, ok, jac, rate, wall, side, losses, &
+            plate)
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         real(dp), intent(in) :: y(:, :)
@@ -281,7 +307,7 @@ contains
         type(csc_t), intent(out), optional :: jac
         real(dp), intent(in), optional :: rate
         !> losses are state%atoms and state%dirt.
-        real(dp), intent(out), optional :: wall(:, :), side(3), losses(5)
+        real(dp), intent(out), optional :: wall(:, :), side(3), losses(5), plate(:, :)
         !> Units of the equations: particles count with 100 eV, momentum with the unit speed.
         real(dp), parameter :: unit(5) = [1.0_dp, 1.0_dp, 100*qe, speed, volt]
         type(csc_t) :: part(2)
@@ -294,7 +320,7 @@ contains
         real(dp), allocatable :: joule(:, :), power(:), turning(:)
         integer, allocatable :: row(:), col(:), ri(:), ci(:)
         real(dp) :: far(5), warm(5), t(9, 7), h(5), z(2), w(2), dw(2, 5), &
-            df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5), lost_atoms(5)
+            df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
         integer :: nf, nt, to(9), n, l, a, k, q, e, bad, j, s, nw
         logical :: good
         !> Nodes and unknowns of the derivatives of the current across the field.
@@ -310,9 +336,10 @@ contains
         ! Atoms count in the unit of the ions.
         unit_all = unit(3); unit_all(:nf) = unit(:nf)
         if (present(wall)) wall = 0
+        if (present(plate)) plate = 0
         if (model%viscosity > 0 .and. model%drift > 0) turning = across()
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
-        !$omp private(a, k, far, warm, t, kin, h, z, w, dw, df, wl, sg, aa, ab, b0, own, s, good)
+        !$omp private(a, k, far, warm, t, kin, h, z, w, dw, df, wl, sg, aa, ab, b0, own, s, good, x)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -320,9 +347,11 @@ contains
             if (m%tri(l) > 0) then
                 own = [y(:3, a), sg*speed*y(4, a), 0.0_dp]
                 if (nf > 4) own(5) = volt*y(5, a)
-                call target_state(model, m, l, own, z, wl, df, w, dw, good)
+                call target_state(model, m, l, own, z, wl, df, w, dw, good, x)
                 if (.not. good) bad = bad + 1
                 if (present(wall)) wall(:, l) = [wl(1), wl(2) + wl(4), wl(3)]
+                if (present(plate)) plate(:, l) = [exp(z), x*exp(z(1)), &
+                    merge(wl(5), 0.0_dp, nf > 4)]
                 df(:, 4) = df(:, 4)*sg*speed; dw(:, 4) = dw(:, 4)*sg*speed
                 df(:, 5) = df(:, 5)*volt; dw(:, 5) = dw(:, 5)*volt
                 g(1, 1:3, l) = wl(:3) - [w, 0.0_dp]
@@ -690,6 +719,7 @@ contains
             call cross_current(yn(3, 1), yn(3, 2), yn(3, 3), yn(1, 1), yn(2, 1), yn(2, 2), &
                 yn(2, 3), volt*yn(5, 1), volt*yn(5, 2), volt*yn(5, 3), speed*yn(4, 1), &
                 speed*yn(4, 2), model%ds(id(1)), c(1), c(2), qe, amb, flow, model%mass(2), &
+                model%ds_per_ev, &
                 u(1, 1), u(2, 1), u(3, 1), u(4, 1), u(5, 1), u(6, 1), u(7, 1), u(8, 1), &
                 u(9, 1), u(10, 1), u(11, 1), u(12, 1), u(13, 1), u(1, 2), u(2, 2), u(3, 2), &
                 u(4, 2), u(5, 2), u(6, 2), u(7, 2), u(8, 2), u(9, 2), u(10, 2), u(11, 2), &
@@ -1132,6 +1162,8 @@ contains
         if (size(state%y, 1) /= merge(na, na - 1, allocated(model%atoms))) return
         if (allocated(state%wall)) deallocate (state%wall)
         allocate (state%wall(3, m%nlegs))
+        if (allocated(state%plate)) deallocate (state%plate)
+        allocate (state%plate(4, m%nlegs))
         ! Sound couples density and flow along the lines.
         solver%group = fields_together(m, model)
         ! The potential has no inertia and settles before the plasma moves.
@@ -1260,7 +1292,8 @@ contains
         end do
         status = HEAT_NO_CONVERGENCE
         now%link = 1; now%drift = model%drift
-        call flow_residual(m, now, state%y, r, ok, wall=state%wall, side=state%side, losses=losses)
+        call flow_residual(m, now, state%y, r, ok, wall=state%wall, side=state%side, losses=losses, &
+            plate=state%plate)
         if (.not. ok .or. state%change >= tol) return
         state%atoms = losses(:4); state%dirt = losses(5)
         state%defect = [sum(model%heat) - sum(state%wall(:2, :)) - sum(state%side(:2)) - &

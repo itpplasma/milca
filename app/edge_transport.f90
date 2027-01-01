@@ -125,6 +125,7 @@ program edge_transport_main
         decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
         d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
         stress_limit = 0.5_dp, conduction_ratio = 0, d_current_m2_s = 0.01_dp, poloidal_flow = 1.17_dp, &
+        d_current_per_ev = 0, secondary_electrons = 0, &
         drifts = 0, drift_rho = 0.9_dp, flute_limit = 0
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
@@ -146,7 +147,8 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
-        conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
+        conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
+        poloidal_flow, drifts, drift_rho, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
         impurity_radiates, radiator, radiator_share, radiator_rho, radiator_ne_tau, &
@@ -387,6 +389,8 @@ contains
             ! transport by drifts there belongs to the coefficients.
             model%drifting = min(max((label%rho - drift_rho)/0.05_dp, 0.0_dp), 1.0_dp)
             model%ds = 0*model%d + d_current_m2_s
+            model%ds_per_ev = d_current_per_ev
+            model%secondary = secondary_electrons
             model%ambipolar = merge(1.0_dp, 0.0_dp, label%rho < 1)
             model%poloidal = 0*model%d + poloidal_flow
             if (neoclassical) model%poloidal = [(at_radius(ions(2, :), label%rho(i)), i=1, m%n)]
@@ -1284,29 +1288,37 @@ contains
         real(dp) :: period, top(2)
         integer :: t, k, out, bins
         integer, parameter :: lines = 5      ! through each cell, in R and Z
-        allocate (load(3, mesh%ntri), arrive(3, m%nlegs), source=0.0_dp)
+        ! Te, Ti and potential at the sheath are means over the ions that arrive.
+        allocate (load(7, mesh%ntri), arrive(7, m%nlegs), source=0.0_dp)
         arrive(:2, :) = state%wall
-        if (allocated(flow%wall)) arrive(3, :) = flow%wall(3, :)
+        if (allocated(flow%wall)) then
+            arrive(3, :) = flow%wall(3, :)
+            arrive(4:6, :) = flow%plate(:3, :)*spread(arrive(3, :), 1, 3)
+            arrive(7, :) = flow%plate(4, :)
+        end if
         call wall_load(m, arrive, field, mesh, lines, load)
         period = 2*pi/max(field%periods, 1)
         ! An axisymmetric plasma is one plane, whose lines end somewhere around the torus.
         bins = merge(1, 2*m%stored, m%stored == 1)
         angle = modulo(atan2(sum(mesh%v(2, :, :), 1), sum(mesh%v(1, :, :), 1)), 2*pi)
-        allocate (bin(4, mesh%nstrip, bins), source=0.0_dp)
+        allocate (bin(8, mesh%nstrip, bins), source=0.0_dp)
         do t = 1, mesh%ntri
             if (mesh%strip(t) == 0 .or. .not. angle(t) < period*(1 + 1e-9_dp)) cycle
             k = min(int(angle(t)/period*bins) + 1, bins)
             bin(:, mesh%strip(t), k) = bin(:, mesh%strip(t), k) + [mesh%area(t), load(:, t)]
         end do
         open (newunit=out, file=path//'_strips.csv', status='replace', action='write')
-        write (out, '(a)') 'surface,s_m,r_m,z_m,q_e_W_m2,q_i_W_m2,ions_m2_s,largest_q_W_m2'
+        write (out, '(a)') 'surface,s_m,r_m,z_m,q_e_W_m2,q_i_W_m2,ions_m2_s,largest_q_W_m2,'// &
+            'te_ev,ti_ev,potential_v,current_A_m2'
         do i = 1, mesh%nstrip
             if (mesh%strip_tag(i) == 1 .or. .not. sum(bin(1, i, :)) > 0) cycle
             top(1) = maxval(sum(bin(2:3, i, :), 1)/max(bin(1, i, :), tiny(1.0_dp)), &
                 mask=bin(1, i, :) > 0)
-            write (out, '(a,7(",",g0))') trim(tag_names(mesh%strip_tag(i))), &
+            write (out, '(a,11(",",g0))') trim(tag_names(mesh%strip_tag(i))), &
                 (mesh%s_lo(i) + mesh%s_hi(i))/2, mesh%strip_rz(:, i), &
-                sum(bin(2:4, i, :), 2)/sum(bin(1, i, :)), top(1)
+                sum(bin(2:4, i, :), 2)/sum(bin(1, i, :)), top(1), &
+                sum(bin(5:7, i, :), 2)/max(sum(bin(4, i, :)), tiny(1.0_dp)), &
+                sum(bin(8, i, :))/sum(bin(1, i, :))
         end do
         close (out)
         if (m%stored > 1) then
@@ -1316,7 +1328,7 @@ contains
                 if (mesh%tag(t) == 1 .or. .not. sum(load(:2, t)) > 0) cycle
                 write (out, '(a,7(",",g0))') trim(tag_names(mesh%tag(t))), angle(t), &
                     hypot(sum(mesh%v(1, :, t)), sum(mesh%v(2, :, t)))/3, &
-                    sum(mesh%v(3, :, t))/3, mesh%area(t), load(:, t)/mesh%area(t)
+                    sum(mesh%v(3, :, t))/3, mesh%area(t), load(:3, t)/mesh%area(t)
             end do
             close (out)
         end if
