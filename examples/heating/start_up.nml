@@ -1,0 +1,6 @@
+! 1 MW of 140 GHz at 2.5 T in a large stellarator, from the breakdown to a dense cold plasma
+&startup
+  frequency = 140e9, power = 1e6, radius = 0.03, major = 5.5, loss = 0.05
+  density = 1e17, 1e18, 1e19, 1e19
+  temperature = 10, 20, 50, 500
+/

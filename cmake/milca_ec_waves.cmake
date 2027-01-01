@@ -1,7 +1,8 @@
 # Electron cyclotron waves (docs/electron-cyclotron-waves.md).
 target_sources(milca_mhd PRIVATE src/generated/milca_ec_wave_leaves.f90 src/mhd/shkarofsky.f90
     src/mhd/ec_waves.f90 src/mhd/ec_deposition.f90 src/mhd/ec_passes.f90
-    src/mhd/ec_slab.f90 src/mhd/ec_warm_slab.f90 src/mhd/ec_bernstein.f90)
+    src/mhd/ec_slab.f90 src/mhd/ec_warm_slab.f90 src/mhd/ec_bernstein.f90
+    src/mhd/ec_startup.f90)
 add_library(ec_test_media STATIC test/support/ec_test_media.f90)
 target_link_libraries(ec_test_media PUBLIC milca_ideal_flux_charts)
 add_executable(test_ec_waves test/test_ec_waves.f90)
@@ -36,6 +37,15 @@ foreach(case dispersion derivative slab torus launch full)
     add_test(NAME ec_bernstein_${case} COMMAND test_ec_bernstein ${case})
     set_tests_properties(ec_bernstein_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(ec_bernstein_${case} fast CLASSES mhd TARGETS test_ec_bernstein)
+endforeach()
+# Energy of single electrons in the beam and absorption of a thin cold plasma
+add_executable(test_ec_startup test/test_ec_startup.f90)
+target_link_libraries(test_ec_startup PRIVATE milca_mhd)
+foreach(case published orbit window third depth)
+    add_test(NAME ec_startup_${case} COMMAND test_ec_startup ${case})
+    set_tests_properties(ec_startup_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(ec_startup_${case} fast CLASSES mhd TARGETS test_ec_startup)
 endforeach()
 add_executable(ec_heating app/ec_heating.f90)
 target_link_libraries(ec_heating PRIVATE milca_ideal_vmec)
@@ -88,3 +98,11 @@ add_test(NAME ec_conversion_example
         | awk '{print} /^converted/ {c = $4} /^plane wave, warm/ {w = $5} \
             END {exit !(c > 0.9 && w > 0.9 && (c - w)^2 < 1e-4)}'")
 milca_test_labels(ec_conversion_example fast CLASSES mhd apps TARGETS ec_conversion)
+add_executable(ec_startup app/ec_startup.f90)
+target_link_libraries(ec_startup PRIVATE milca_mhd)
+# The second harmonic ionises, the third does not, and X2 leads O2 at every state
+add_test(NAME ec_startup_example
+    COMMAND sh -c "$<TARGET_FILE:ec_startup> ${CMAKE_SOURCE_DIR}/examples/heating/start_up.nml \
+        | awk '{print} $1 == 2 {a = $3} $1 == 3 {b = $3} $3 == \"X2\" {x = $4} $3 == \"O2\" {if ($4 >= x) bad = 1; n++} \
+            END {exit !(a > 1 && b == 0 && n == 4 && !bad)}'")
+milca_test_labels(ec_startup_example fast CLASSES mhd apps TARGETS ec_startup)

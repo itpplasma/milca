@@ -13,6 +13,7 @@ ordered_subpage: equilibrium.md
                  profile-transport.md
                  electron-cyclotron-heating.md
                  electron-cyclotron-conversion.md
+                 electron-cyclotron-start-up.md
                  neutral-beams.md
                  neutron-load.md
                  benchmarks.md
@@ -69,6 +70,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | heating by electron cyclotron waves | `ec_heating` | namelist, VMEC `wout` | [electron cyclotron heating](electron-cyclotron-heating.html) |
 | conversion into Bernstein waves above the cut-off density | `ec_conversion` | namelist | [conversion at the cut-off](electron-cyclotron-conversion.html) |
+| start of a plasma with cyclotron waves | `ec_startup` | namelist | [start with cyclotron waves](electron-cyclotron-start-up.html) |
 | heating, current and torque by neutral beams | `neutral_beam` | namelist, VMEC `wout` | [neutral beams](neutral-beams.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 

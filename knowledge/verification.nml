@@ -73,6 +73,8 @@
 &rung name = 'cyclotron_layer_warm', field = 'waves', level = 'principles', configuration = 'both', label = 'full waves in a layered warm plasma with the Bernstein wave', milca = 'ec_conversion', gap = 'all orders in the Larmor radius' /
 &rung name = 'bernstein_rays', field = 'waves', level = 'reduced', configuration = 'both', label = 'rays and absorption of the electron Bernstein wave', milca = 'ec_heating', gap = 'relativistic resonance, collisions, current, rays of another code' /
 &rung name = 'conversion_formula', field = 'waves', level = 'reduced', configuration = 'both', label = 'conversion at the cut-off for a long gradient', milca = 'ec_conversion' /
+&rung name = 'electron_orbit', field = 'waves', level = 'principles', configuration = 'both', label = 'relativistic orbit of an electron in a beam of waves', milca = 'test of ec_startup' /
+&rung name = 'electron_capture', field = 'waves', level = 'reduced', configuration = 'both', label = 'energy of captured electrons at the breakdown', milca = 'ec_startup', gap = 'avalanche, time of the breakdown, warm electrons' /
 &rung name = 'hot_dielectric', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'dielectric tensor from the distribution function' /
 
 ! models: fast particles
@@ -378,6 +380,8 @@
     parameter = 'b', range_lo = 0.01, range_hi = 5.6, error = 1e-8, 1e-10, deviation = 7e-13, shared = 'not relativistic', test = 'ec_bernstein_dispersion' /
 &pair name = 'bernstein_layer', first = 'cyclotron_layer_warm', second = 'bernstein_rays', kind = 'limit', configuration = 'both', quantity = 'wave number behind the upper hybrid layer',
     parameter = 'T_e [keV]', range_lo = 0.0064, range_hi = 0.0256, term = '\(b\) and \(\varepsilon_{xy}^2/(\varepsilon_{xx}N^2)\)', neglected = 0.085, error = 0.007, 1e-6, deviation = 0.044, cause = 'electromagnetic part, falls with the temperature', shared = 'flat layer', test = 'ec_bernstein_full' /
+&pair name = 'breakdown_energy', first = 'electron_orbit', second = 'electron_capture', kind = 'limit', configuration = 'both', quantity = 'energy of captured electrons at the first and second harmonic',
+    parameter = '\delta/\delta_n', range_lo = 0.6, range_hi = 0.9, term = 'period of the motion in the wave over the time in the beam', neglected = 0.04, error = 0.002, 0, deviation = 0.027, cause = 'finite time in the beam', shared = 'X mode across the field, no collisions', test = 'ec_startup_orbit', 'ec_startup_window' /
 &pair name = 'wall_load', first = 'neutron_exact', second = 'neutron_3d', kind = 'equations', configuration = 'both', quantity = 'neutron load of a sphere with a source at the distance e from the centre, and of a ring',
     parameter = 'e/a', range_lo = 0, range_hi = 0.4, error = 0, 0.012, deviation = 0.0081, cause = 'the flat facets of the sphere lie 0.6 % of the radius inside', shared = 'no scattering', test = 'neutron_load_sphere', 'neutron_load_ring' /
 &pair name = 'wall_load_cylinder', first = 'neutron_exact', second = 'neutron_3d', kind = 'limit', configuration = 'both', quantity = 'neutron load of a torus against a cylinder',
