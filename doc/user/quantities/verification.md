@@ -548,6 +548,8 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         cyclotron_rays["rays of electron cyclotron waves"]
+        cyclotron_passes["rays over several passes with reflection at the wall"]
+        cyclotron_background["isotropic background of cyclotron waves"]
     end
     alfven_cylinder ---|"0.1 %"| alfven_modes
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -557,6 +559,10 @@ flowchart TB
     linkStyle 2 stroke:#c99a00,stroke-width:3px
     hot_dielectric ---|"9.6 %"| cyclotron_rays
     linkStyle 3 stroke:#b5452c,stroke-width:3px
+    cyclotron_exact ---|"3e-7"| cyclotron_passes
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_passes ---|"0.8 %"| cyclotron_background
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -565,6 +571,8 @@ flowchart TB
 | rays in a slab, absorption of a cold plasma and rays of electron cyclotron waves | path, refraction, optical depth | \(T_e [keV]\) \(0.2\) | 1.0 %, accepted | 1.1 % | temperature in the optical depth. Cause: vanishes in proportion to the temperature | geometrical optics | `ec_waves_slab` `ec_waves_snell` `ec_waves_depth` `ec_waves_absorption` |
 | dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves | \(T_e [keV]\) \(0.17\) to \(10\) | 1.0 %, accepted | 2.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
 | dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves in a hot plasma | \(T_e [keV]\) \(20\) | 9.6 %, open | 4.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
+| rays in a slab, absorption of a cold plasma and rays over several passes with reflection at the wall | absorption in every pass and at the wall, field of both modes, reflection at a metal | \(pass\) \(1\) to \(6\) | 3e-7, verified | 1e-6 | none, equal equations | geometrical optics | `ec_passes_bounces` `ec_passes_polarisation` |
+| rays over several passes with reflection at the wall and isotropic background of cyclotron waves | share of the plasma in the power after the third pass, rough wall | \(loss at the wall\) \(0.05\) | 0.8 %, accepted | 1.8 % | none, equal equations. Cause: statistical error of the rays | absorption along a ray, torus | `ec_passes_diffuse` |
 
 ## Fast particles
 
@@ -950,6 +958,7 @@ flowchart TB
 | quasilinear and gyrofluid fluxes | saturation rule against nonlinear fluxes |
 | scaling laws of the energy confinement | the law of stellarators against the profile solver |
 | rays of electron cyclotron waves | full waves near cutoffs and in small beams |
+| rays over several passes with reflection at the wall | measured profiles and tiles of a multi-pass discharge |
 | beam deposition and slowing down | finite orbits and losses |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |
