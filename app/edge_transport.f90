@@ -493,8 +493,8 @@ contains
         end if
         if (atom_rounds > 0 .and. same) then
             ! The particles start in this plasma, which may be one with particles already.
-            allocate (flow%wall(3, m%nlegs), first(size(flow%y, 1), m%n))
-            call flow_residual(m, model, flow%y, first, ok, wall=flow%wall)
+            allocate (flow%wall(3, m%nlegs), flow%plate(4, m%nlegs), first(size(flow%y, 1), m%n))
+            call flow_residual(m, model, flow%y, first, ok, wall=flow%wall, plate=flow%plate)
             if (.not. ok) error stop 'edge_transport: start_csv is no plasma of this case'
         else
             call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true., &
