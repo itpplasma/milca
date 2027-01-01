@@ -124,6 +124,13 @@ contains
             print '(a, f0.2, a, f0.3, a, es10.3, 4(a, es10.3), a)', '| ', op(k)%temperature, ' | ', &
                 op(k)%fuel, ' | ', op(k)%neutron, (' | ', op(k)%rate(j), j=1, channels), ' |'
         end do
+        if (.not. map%beamed) return
+        print '(a)', '', '| <T_e> [keV] | largest fast part of an isotope | with beam ions: '// &
+            'D-T [1/s] | D-D to n | D-D to p | D-He3 |', '|'//repeat('---|', 6)
+        do k = 1, size(op)
+            print '(a, f0.2, a, f0.3, 4(a, es10.3), a)', '| ', op(k)%temperature, ' | ', &
+                op(k)%fast, (' | ', op(k)%beamed(j), j=1, channels), ' |'
+        end do
     end subroutine print_reactions
 
     function gain(o) result(text)

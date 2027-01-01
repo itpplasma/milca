@@ -846,10 +846,12 @@ flowchart TB
     linkStyle 6 stroke:#c99a00,stroke-width:3px
     profile_solver ---|"2e-7"| zero_d
     linkStyle 7 stroke:#2e7d4f,stroke-width:3px
-    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 8 stroke:#b5452c,stroke-width:3px
+    profile_solver ---|"2e-4"| zero_d
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
     linkStyle 9 stroke:#b5452c,stroke-width:3px
+    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
+    linkStyle 10 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -887,10 +889,12 @@ flowchart TB
     linkStyle 4 stroke:#c99a00,stroke-width:3px
     profile_solver ---|"2e-7"| zero_d
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
-    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 6 stroke:#b5452c,stroke-width:3px
+    profile_solver ---|"2e-4"| zero_d
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
     linkStyle 7 stroke:#b5452c,stroke-width:3px
+    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
+    linkStyle 8 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -903,6 +907,7 @@ flowchart TB
 | fusion cross sections averaged over energies and beam-target reactions over the slowing down | reactions of one beam ion while it slows down, all four reactions | \(E_0 [keV]\) \(120\) | 5e-4, verified | 0.1 % | none, equal equations. Cause: time step of the path | cross sections, law of slowing down | `beam_fusion` |
 | fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivities of D-D and D-He3 | \(T_i [keV]\) \(5\) to \(50\) | 3.3 %, accepted | 4.5 % | published errors of the two fits for D-He3, 2.0 and 2.5 percent. Cause: cross section and reactivity are fitted separately | measured cross sections | `fuel_mixture` |
 | steady profiles of temperature and density and 0-D power balance | reactions of each channel in a mixture of H, D, T and He-3 with helium and an impurity | \(T_i [keV]\) \(50\) | 2e-7, verified | 3e-7 | none for flat profiles | reactivity, charge balance written twice | `fuel_mixture` |
+| steady profiles of temperature and density and 0-D power balance | reactions of D and T beams at full and half energy with a mixture of H, D, T and He-3, peaked profiles | \(<T_e> [keV]\) \(10\) | 2e-4, verified | 0.1 % | interpolation over the density, no ash. Cause: interpolation over the density | reactions of one fast ion, mixture, shapes of the profiles | `fuel_mixture` |
 | bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung of electrons at ions | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit. Cause: fit | Born approximation | `model_pairs_radiation` |
 | bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung with collisions of electrons | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit, 2.5 percent of the part between electrons at 20 keV. Cause: fit | Born approximation | `model_pairs_radiation` |
 

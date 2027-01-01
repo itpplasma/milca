@@ -36,6 +36,8 @@ title: Shared quantities
 | amount of deuterium in the fuel, any common unit | \(a_D\) | 1 | \(1.00\cdot10^{-3}\) to \(1\) | \(1.00\cdot10^{-3}\) to \(1\) | 20 % | neutron rates, charge exchange spectroscopy |
 | amount of tritium in the fuel, any common unit | \(a_T\) | 1 | \(1.00\cdot10^{-3}\) to \(1\) | \(1.00\cdot10^{-3}\) to \(1\) | 20 % | neutron rates, spectroscopy at the edge |
 | amount of helium-3 in the fuel, any common unit | \(a_{He3}\) | 1 | \(1.00\cdot10^{-3}\) to \(1\) | \(1.00\cdot10^{-3}\) to \(1\) | 20 % | charge exchange spectroscopy |
+| power of neutral beams absorbed by the plasma | \(P_b\) | MW | \(0.1\) to \(100\) | \(0.1\) to \(50\) | 5 % | calorimeter and shine-through |
+| full energy of the beam atoms | \(E_b\) | keV | \(20\) to \(1000\) | \(20\) to \(1000\) | 1 % | acceleration voltage |
 | power that heats the plasma | \(P\) | MW | \(0.5\) to \(500\) | \(0.5\) to \(600\) | 20 % | absorbed power, calculated |
 | fusion power | \(P_{fus}\) | MW | \(0\) to \(3000\) | \(0\) to \(3000\) | 5 % | neutron counters |
 | energy confinement time | \(\tau_E\) | s | \(0.01\) to \(5\) | \(0.01\) to \(3\) | 20 % | stored energy over power |

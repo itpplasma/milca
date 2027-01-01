@@ -135,13 +135,13 @@ end subroutine profile_moments_vjp
 
 
 pure elemental subroutine operating_balance(n, v, we, wi, ash, sb, sn, h, c, z, lz, conf, rho, tau1, &
-        a, syn, ohm, share, se, all, hot, zf, zs, energy, loss, tau, fusion, need, cross, excess, zeff, &
-        brem, line)
+        a, syn, ohm, share, se, all, hot, zf, zs, ash1, ash0, all1, all0, hot1, hot0, energy, loss, tau, &
+        fusion, need, cross, excess, zeff, brem, line)
     real(dp), intent(in) :: n, v, we, wi, ash, sb, sn, h, c, z, lz, conf, rho, tau1, a, syn, ohm, &
-        share, se, all, hot, zf, zs
+        share, se, all, hot, zf, zs, ash1, ash0, all1, all0, hot1, hot0
     real(dp), intent(out) :: energy, loss, tau, fusion, need, cross, excess, zeff, brem, line
-    real(dp) :: n_v, c_z, inv_zf_c_z_p_two_h_m_one, we_p_wi_c_p_h_m_prod, c_2, prod, exp_prod, &
-        n_v_n, c_3, sq, c_3_sq, c_z_z_m_prod_p_four_h, total, c_lz_sn, c_lz_sn_n_v_n, neg_c
+    real(dp) :: n_v, c_z, inv_zf_c_z_p_two_h_m_one, we_p_wi_c_p_h_m_prod, c_2, prod, exp_prod, c_3, &
+        n_v_n, c_z_z_m_prod_p_four_h, total, c_lz_sn, c_lz_sn_n_v_n, neg_c
 
     n_v = n*v
     c_z = c*z
@@ -150,10 +150,8 @@ pure elemental subroutine operating_balance(n, v, we, wi, ash, sb, sn, h, c, z, 
     c_2 = 2.403264951e-22_dp
     prod = n_v*we_p_wi_c_p_h_m_prod*c_2
     exp_prod = exp(log(prod/tau1)/(1 - a))
-    n_v_n = n_v*n
     c_3 = 1.602176634e-22_dp
-    sq = inv_zf_c_z_p_two_h_m_one**2
-    c_3_sq = sq*c_3
+    n_v_n = n_v*n
     c_z_z_m_prod_p_four_h = c_z*z - inv_zf_c_z_p_two_h_m_one*zs + h*4
     total = se + c_z_z_m_prod_p_four_h*sb
     c_lz_sn = c*lz*sn
@@ -162,11 +160,12 @@ pure elemental subroutine operating_balance(n, v, we, wi, ash, sb, sn, h, c, z, 
     energy = prod
     loss = exp_prod
     tau = prod/exp_prod
-    fusion = c_3_sq*n_v_n*all
-    need = exp_prod + syn + n_v_n*(total*1.0e-6_dp - c_3_sq*conf*hot + c_lz_sn*share*1.0e-6_dp) - &
-        ohm
+    fusion = c_3*n_v_n*(all0 - inv_zf_c_z_p_two_h_m_one*(all1 - inv_zf_c_z_p_two_h_m_one*all))
+    need = exp_prod + syn + n_v_n*(total*1.0e-6_dp + c_lz_sn*share*1.0e-6_dp - c_3*conf*(hot0 - &
+        inv_zf_c_z_p_two_h_m_one*(hot1 - inv_zf_c_z_p_two_h_m_one*hot))) - ohm
     cross = exp_prod - c_lz_sn_n_v_n*(1 - share)*1.0e-6_dp
-    excess = (sq*n_v_n*ash - neg_c*exp_prod*h/(we_p_wi_c_p_h_m_prod*rho))/n_v
+    excess = -(neg_c*exp_prod*h/(we_p_wi_c_p_h_m_prod*rho) - n_v_n*(ash0 - inv_zf_c_z_p_two_h_m_one* &
+        (ash1 - inv_zf_c_z_p_two_h_m_one*ash)))/n_v
     zeff = c_z_z_m_prod_p_four_h
     brem = total*n_v_n*1.0e-6_dp
     line = c_lz_sn_n_v_n*1.0e-6_dp
@@ -175,22 +174,24 @@ end subroutine operating_balance
 
 
 pure elemental subroutine operating_balance_jvp(n, v, we, wi, ash, sb, sn, h, c, z, lz, conf, rho, &
-        tau1, a, syn, ohm, share, se, all, hot, zf, zs, dn, dv, dwe, dwi, dash, dsb, dsn, dh, dc, dz, dlz, &
-        dconf, drho, dtau1, da, dsyn, dohm, dshare, dse, dall, dhot, dzf, dzs, denergy, dloss, dtau, &
-        dfusion, dneed, dcross, dexcess, dzeff, dbrem, dline)
+        tau1, a, syn, ohm, share, se, all, hot, zf, zs, ash1, ash0, all1, all0, hot1, hot0, dn, dv, dwe, &
+        dwi, dash, dsb, dsn, dh, dc, dz, dlz, dconf, drho, dtau1, da, dsyn, dohm, dshare, dse, dall, dhot, &
+        dzf, dzs, dash1, dash0, dall1, dall0, dhot1, dhot0, denergy, dloss, dtau, dfusion, dneed, dcross, &
+        dexcess, dzeff, dbrem, dline)
     real(dp), intent(in) :: n, v, we, wi, ash, sb, sn, h, c, z, lz, conf, rho, tau1, a, syn, ohm, &
-        share, se, all, hot, zf, zs, dn, dv, dwe, dwi, dash, dsb, dsn, dh, dc, dz, dlz, dconf, drho, dtau1, &
-        da, dsyn, dohm, dshare, dse, dall, dhot, dzf, dzs
+        share, se, all, hot, zf, zs, ash1, ash0, all1, all0, hot1, hot0, dn, dv, dwe, dwi, dash, dsb, dsn, &
+        dh, dc, dz, dlz, dconf, drho, dtau1, da, dsyn, dohm, dshare, dse, dall, dhot, dzf, dzs, dash1, &
+        dash0, dall1, dall0, dhot1, dhot0
     real(dp), intent(out) :: denergy, dloss, dtau, dfusion, dneed, dcross, dexcess, dzeff, dbrem, &
         dline
     real(dp) :: c_z, c_z_p_two_h_m_one, inv_zf, c_z_p_two_h_m_one_inv_zf, c_p_h_m_prod, c_dz, dc_z, &
-        two_dh_p_c_dz_m_dc_z, total, inv_zf_total, n_total, n_total_v, we_p_c_p_h_m_prod_wi, dn_v, dv_n, &
-        dn_v_p_dv_n, c_2, c_2_n_total_v_p_prod, inv_one_m_a, n_inv_tau1, we_p_c_p_h_m_prod_wi_v, prod, &
-        inv_one_m_a_log_prod, exp_inv_one_m_a_log_prod, inv_one_m_a_log_prod_da, inv_v, inv_n, inv_v_inv_n, &
-        c_3, inv_we_p_c_p_h_m_prod_wi, prod_2, prod_2_total, prod_3, n_v, prod_4, c_4, &
-        c_4_c_z_p_two_h_m_one, total_n, c_5, c_5_all, prod_5, prod_5_n, total_2, c_z_z_m_prod_p_four_h, &
-        dse_p_prod, lz_sn, lz_sn_dshare, conf_hot, c_5_conf_hot, total_3, sq, dv_n_lz_sn, lz_sn_dc_n, &
-        total_4, total_5, one_m_share, c_n, inv_rho, dexcess_prod, c_6, dv_n_p_two_dn_v, total_6
+        two_dh_p_c_dz_m_dc_z, total, inv_zf_total, total_2, n_v, total_2_n_v, we_p_c_p_h_m_prod_wi, dn_v, &
+        dv_n, dn_v_p_dv_n, c_2, c_2_total_2_n_v_p_prod, inv_one_m_a, n_v_we_p_c_p_h_m_prod_wi, inv_tau1, &
+        prod, inv_one_m_a_log_prod, exp_inv_one_m_a_log_prod, inv_one_m_a_log_prod_da, inv_v, inv_n, &
+        inv_v_inv_n, c_3, inv_we_p_c_p_h_m_prod_wi, prod_2, prod_2_total, prod_3, prod_4, all0_m_prod, c_4, &
+        c_5, two_total, c_z_z_m_prod_p_four_h, total_3, dse_p_prod_p_total_3_sb, lz_sn, lz_sn_dshare, &
+        hot0_m_prod, total_4, hot0_m_prod_conf, dv_n_lz_sn, lz_sn_dc, total_5, total_6, one_m_share, c_n, &
+        inv_rho, c_6, dexcess_prod, ash0_m_prod, dv_n_p_two_dn_v
 
     c_z = c*z
     c_z_p_two_h_m_one = c_z + h*2 - 1
@@ -202,18 +203,19 @@ pure elemental subroutine operating_balance_jvp(n, v, we, wi, ash, sb, sn, h, c,
     two_dh_p_c_dz_m_dc_z = dh*2 - (-c_dz - dc_z)
     total = two_dh_p_c_dz_m_dc_z - c_z_p_two_h_m_one_inv_zf*dzf
     inv_zf_total = inv_zf*total
-    n_total = n*(dwe + c_p_h_m_prod*dwi + wi*(dc + dh - inv_zf_total))
-    n_total_v = n_total*v
+    total_2 = dwe + c_p_h_m_prod*dwi + wi*(dc + dh - inv_zf_total)
+    n_v = n*v
+    total_2_n_v = total_2*n_v
     we_p_c_p_h_m_prod_wi = we + c_p_h_m_prod*wi
     dn_v = dn*v
     dv_n = dv*n
     dn_v_p_dv_n = dn_v + dv_n
     c_2 = 2.403264951e-22_dp
-    c_2_n_total_v_p_prod = c_2*(n_total_v + we_p_c_p_h_m_prod_wi*dn_v_p_dv_n)
+    c_2_total_2_n_v_p_prod = c_2*(total_2_n_v + we_p_c_p_h_m_prod_wi*dn_v_p_dv_n)
     inv_one_m_a = 1.0_dp/(1 - a)
-    n_inv_tau1 = n/tau1
-    we_p_c_p_h_m_prod_wi_v = we_p_c_p_h_m_prod_wi*v
-    prod = c_2*n_inv_tau1*we_p_c_p_h_m_prod_wi_v
+    n_v_we_p_c_p_h_m_prod_wi = n_v*we_p_c_p_h_m_prod_wi
+    inv_tau1 = 1.0_dp/tau1
+    prod = c_2*n_v_we_p_c_p_h_m_prod_wi*inv_tau1
     inv_one_m_a_log_prod = inv_one_m_a*log(prod)
     exp_inv_one_m_a_log_prod = exp(inv_one_m_a_log_prod)
     inv_one_m_a_log_prod_da = inv_one_m_a_log_prod*da
@@ -223,80 +225,78 @@ pure elemental subroutine operating_balance_jvp(n, v, we, wi, ash, sb, sn, h, c,
     c_3 = 4.1610060496405083e21_dp
     inv_we_p_c_p_h_m_prod_wi = 1.0_dp/we_p_c_p_h_m_prod_wi
     prod_2 = c_3*inv_we_p_c_p_h_m_prod_wi
-    prod_2_total = prod_2*(c_2_n_total_v_p_prod - prod*dtau1)
+    prod_2_total = prod_2*(c_2_total_2_n_v_p_prod - prod*dtau1)
     prod_3 = inv_one_m_a*exp_inv_one_m_a_log_prod*(inv_one_m_a_log_prod_da + inv_v_inv_n* &
         prod_2_total)
-    n_v = n*v
-    prod_4 = inv_one_m_a_log_prod_da*n_v
+    prod_4 = n_v*inv_one_m_a_log_prod_da
+    all0_m_prod = all0 - c_z_p_two_h_m_one_inv_zf*(all1 - c_z_p_two_h_m_one_inv_zf*all)
     c_4 = 1.602176634e-22_dp
-    c_4_c_z_p_two_h_m_one = c_z_p_two_h_m_one*c_4
-    total_n = total*n
     c_5 = 3.204353268e-22_dp
-    c_5_all = c_5*all
-    prod_5 = inv_zf*c_z_p_two_h_m_one_inv_zf
-    prod_5_n = prod_5*n
-    total_2 = dh*4 + z*(dc_z + c_dz*2)
+    two_total = total*2
     c_z_z_m_prod_p_four_h = c_z*z - c_z_p_two_h_m_one_inv_zf*zs + h*4
-    dse_p_prod = dse + c_z_z_m_prod_p_four_h*dsb
+    total_3 = dh*4 - inv_zf_total*zs - c_z_p_two_h_m_one_inv_zf*dzs + z*(dc_z + c_dz*2)
+    dse_p_prod_p_total_3_sb = dse + c_z_z_m_prod_p_four_h*dsb + total_3*sb
     lz_sn = lz*sn
     lz_sn_dshare = lz_sn*dshare
-    conf_hot = conf*hot
-    c_5_conf_hot = c_5*conf_hot
-    total_3 = se + c_z_z_m_prod_p_four_h*sb
-    sq = c_z_p_two_h_m_one_inv_zf**2
+    hot0_m_prod = hot0 - c_z_p_two_h_m_one_inv_zf*(hot1 - c_z_p_two_h_m_one_inv_zf*hot)
+    total_4 = se + c_z_z_m_prod_p_four_h*sb
+    hot0_m_prod_conf = hot0_m_prod*conf
     dv_n_lz_sn = dv_n*lz_sn
-    lz_sn_dc_n = lz_sn*dc*n
-    total_4 = dsn*lz*n + sn*(dlz*n + dn*lz*2)
-    total_5 = dv_n_lz_sn*c + v*(lz_sn_dc_n + total_4*c)
+    lz_sn_dc = lz_sn*dc
+    total_5 = dsn*lz*n + sn*(dlz*n + dn*lz*2)
+    total_6 = dv_n_lz_sn*c + v*(lz_sn_dc*n + total_5*c)
     one_m_share = 1 - share
     c_n = n*1.0e-6_dp
     inv_rho = 1.0_dp/rho
-    dexcess_prod = exp_inv_one_m_a_log_prod*inv_rho
     c_6 = 1.7313971345144908e43_dp
+    dexcess_prod = exp_inv_one_m_a_log_prod*inv_rho
+    ash0_m_prod = ash0 - c_z_p_two_h_m_one_inv_zf*(ash1 - c_z_p_two_h_m_one_inv_zf*ash)
     dv_n_p_two_dn_v = dv_n + dn_v*2
-    total_6 = inv_zf_total*zs + c_z_p_two_h_m_one_inv_zf*dzs - total_2
-    denergy = c_2_n_total_v_p_prod
+    denergy = c_2_total_2_n_v_p_prod
     dloss = prod_3
-    dtau = (c_2_n_total_v_p_prod - we_p_c_p_h_m_prod_wi*c_2*inv_one_m_a*(prod_2_total + prod_4))/ &
+    dtau = (c_2_total_2_n_v_p_prod - we_p_c_p_h_m_prod_wi*c_2*inv_one_m_a*(prod_2_total + prod_4))/ &
         exp_inv_one_m_a_log_prod
-    dfusion = prod_5_n*(dv_n*c_4_c_z_p_two_h_m_one*all + v*(c_z_p_two_h_m_one*(c_4*dall*n + c_5_all* &
-        dn) + total_n*c_5_all))
-    dneed = prod_3 + dsyn - dohm + n*(dv_n*(total_3*1.0e-6_dp - c_4*conf_hot*sq) + total_5*share* &
-        1.0e-6_dp + v*(dn*(total_3*2.0e-6_dp - c_5_conf_hot*sq) + n*(lz_sn_dshare*c*1.0e-6_dp - prod_5* &
-        (c_4_c_z_p_two_h_m_one*(conf*dhot + dconf*hot) + c_5_conf_hot*total) + (dse_p_prod + sb*(total_2 - &
-        inv_zf*(c_z_p_two_h_m_one*(dzs - inv_zf*dzf*zs) + two_dh_p_c_dz_m_dc_z*zs)))*1.0e-6_dp)))
-    dcross = prod_3 - c_n*(lz_sn_dc_n*one_m_share*v + c*(dv_n_lz_sn*one_m_share - v*(lz_sn_dshare* &
-        n - total_4*one_m_share)))
-    dexcess = inv_v_inv_n*(inv_we_p_c_p_h_m_prod_wi*dexcess_prod*(c_2*inv_v_inv_n* &
-        inv_we_p_c_p_h_m_prod_wi*inv_rho*c_6*h*(we_p_c_p_h_m_prod_wi_v*drho*n + rho*(n_total_v + &
-        we_p_c_p_h_m_prod_wi*(dn_v_p_dv_n - inv_one_m_a*(prod_4 + c_2*prod_2*(we_p_c_p_h_m_prod_wi*dv_n + v* &
-        (n_total + we_p_c_p_h_m_prod_wi*(dn - n_inv_tau1*dtau1))))))) - c_3*(dh + h*(inv_v*dv + inv_n*dn))) &
-        - dn_v_p_dv_n*inv_v_inv_n*(n_v*sq*ash*n - prod_2*dexcess_prod*h) + prod_5_n*(c_z_p_two_h_m_one*n_v* &
-        dash + ash*(c_z_p_two_h_m_one*dv_n_p_two_dn_v + total_n*v*2)))
-    dzeff = -total_6
-    dbrem = c_n*(n_v*(dse_p_prod - total_6*sb) + total_3*dv_n_p_two_dn_v)
-    dline = total_5*c_n
+    dfusion = n*(dv_n*all0_m_prod*c_4 + v*(all0_m_prod*c_5*dn + c_4*n*(dall0 - inv_zf* &
+        (c_z_p_two_h_m_one*(dall1 - inv_zf*(c_z_p_two_h_m_one*dall + two_total*all + all1*dzf)) + &
+        two_dh_p_c_dz_m_dc_z*all1))))
+    dneed = prod_3 + dsyn - dohm + n*(dv_n*(total_4*1.0e-6_dp - c_4*hot0_m_prod_conf) + total_6* &
+        share*1.0e-6_dp + v*(dn*(total_4*2.0e-6_dp - c_5*hot0_m_prod_conf) + n*(c_4*(conf*(inv_zf_total* &
+        hot1 + c_z_p_two_h_m_one_inv_zf*(dhot1 - inv_zf*(c_z_p_two_h_m_one*dhot + two_total*hot)) - dhot0) - &
+        hot0_m_prod*dconf) + dse_p_prod_p_total_3_sb*1.0e-6_dp + lz_sn_dshare*c*1.0e-6_dp)))
+    dcross = prod_3 - c_n*(n_v*lz_sn_dc*one_m_share + c*(dv_n_lz_sn*one_m_share - v*(lz_sn_dshare* &
+        n - total_5*one_m_share)))
+    dexcess = inv_v_inv_n*(dn_v_p_dv_n*inv_v_inv_n*(prod_2*dexcess_prod*h - n_v*ash0_m_prod*n) + &
+        inv_we_p_c_p_h_m_prod_wi*dexcess_prod*(c_2*inv_v_inv_n*inv_we_p_c_p_h_m_prod_wi*inv_rho*c_6*h* &
+        (n_v_we_p_c_p_h_m_prod_wi*drho + rho*(total_2_n_v + we_p_c_p_h_m_prod_wi*(dn_v_p_dv_n - inv_one_m_a* &
+        (prod_4 + c_2*prod_2*(we_p_c_p_h_m_prod_wi*dv_n + v*(total_2*n + we_p_c_p_h_m_prod_wi*(dn - &
+        inv_tau1*dtau1*n))))))) - c_3*(dh + h*(inv_v*dv + inv_n*dn))) - n*(n_v*(inv_zf_total*ash1 + &
+        c_z_p_two_h_m_one_inv_zf*(dash1 - inv_zf*(c_z_p_two_h_m_one*dash + two_total*ash)) - dash0) - &
+        ash0_m_prod*dv_n_p_two_dn_v))
+    dzeff = total_3
+    dbrem = c_n*(n_v*dse_p_prod_p_total_3_sb + total_4*dv_n_p_two_dn_v)
+    dline = total_6*c_n
 
 end subroutine operating_balance_jvp
 
 
 pure elemental subroutine operating_balance_vjp(n, v, we, wi, ash, sb, sn, h, c, z, lz, conf, rho, &
-        tau1, a, syn, ohm, share, se, all, hot, zf, zs, benergy, bloss, btau, bfusion, bneed, bcross, &
-        bexcess, bzeff, bbrem, bline, gn, gv, gwe, gwi, gash, gsb, gsn, gh, gc, gz, glz, gconf, grho, gtau1, &
-        ga, gsyn, gohm, gshare, gse, gall, ghot, gzf, gzs)
+        tau1, a, syn, ohm, share, se, all, hot, zf, zs, ash1, ash0, all1, all0, hot1, hot0, benergy, bloss, &
+        btau, bfusion, bneed, bcross, bexcess, bzeff, bbrem, bline, gn, gv, gwe, gwi, gash, gsb, gsn, gh, &
+        gc, gz, glz, gconf, grho, gtau1, ga, gsyn, gohm, gshare, gse, gall, ghot, gzf, gzs, gash1, gash0, &
+        gall1, gall0, ghot1, ghot0)
     real(dp), intent(in) :: n, v, we, wi, ash, sb, sn, h, c, z, lz, conf, rho, tau1, a, syn, ohm, &
-        share, se, all, hot, zf, zs, benergy, bloss, btau, bfusion, bneed, bcross, bexcess, bzeff, bbrem, &
-        bline
+        share, se, all, hot, zf, zs, ash1, ash0, all1, all0, hot1, hot0, benergy, bloss, btau, bfusion, &
+        bneed, bcross, bexcess, bzeff, bbrem, bline
     real(dp), intent(out) :: gn, gv, gwe, gwi, gash, gsb, gsn, gh, gc, gz, glz, gconf, grho, gtau1, &
-        ga, gsyn, gohm, gshare, gse, gall, ghot, gzf, gzs
+        ga, gsyn, gohm, gshare, gse, gall, ghot, gzf, gzs, gash1, gash0, gall1, gall0, ghot1, ghot0
     real(dp) :: c_z, inv_zf, inv_zf_c_z_p_two_h_m_one, c_p_h_m_prod, we_p_c_p_h_m_prod_wi, c_2, &
-        c_2_we_p_c_p_h_m_prod_wi, inv_tau1, n_v, prod, inv_one_m_a, prod_2, exp_prod_2, inv_exp_prod_2, &
-        total, prod_3, sq, ash_bexcess, c_lz, total_2, total_2_sn, c_total_2_sn, bbrem_p_bneed, &
-        c_z_z_m_prod_p_four_h, c_3, bneed_conf, c_3_total, total_3, inv_n, n_v_n, sq_n_v_n, neg_c, &
-        inv_we_p_c_p_h_m_prod_wi, inv_rho, neg_prod, neg_prod_h, inv_v, inv_v_bexcess, inv_n_inv_v_bexcess, &
-        bcross_p_bneed, neg_prod_2, inv_one_m_a_total, prod_m_inv_one_m_a_total, c_total_2_sn_lz_n, &
-        c_2_total_n_v_p_prod, c_bbrem_p_bneed_n_v_n, c_c_lz_n_v_n, c_2_total_n_v_p_prod_wi, total_4, &
-        inv_zf_total, total_4_z, c_3_sq_n_v_n
+        inv_tau1, n_v, prod, inv_one_m_a, prod_2, exp_prod_2, inv_exp_prod_2, c_2_total, prod_3, &
+        ash0_m_prod, c_lz, total, total_sn, c_total_sn, bbrem_p_bneed, c_z_z_m_prod_p_four_h, c_3, &
+        bneed_hot0_m_prod, total_2, inv_n, neg_c, inv_we_p_c_p_h_m_prod_wi, inv_rho, neg_prod, neg_prod_h, &
+        ash0_m_prod_n, inv_v, inv_n_inv_v, inv_n_inv_v_total, bcross_p_bneed, inv_n_inv_v_bexcess, &
+        neg_prod_2, inv_one_m_a_total, c_total_sn_lz_n, c_2_total_n_v_p_prod, bexcess_n, prod_4, n_v_n, &
+        c_bbrem_p_bneed_n_v_n, c_c_lz_n_v_n, c_2_total_n_v_p_prod_wi, total_3, bneed_conf, c_3_n_v, &
+        inv_zf_total, total_3_z, c_3_n_v_n, c_3_n_v_n_bfusion, prod_5, bneed_conf_c_3_n_v_n, prod_6
 
     c_z = c*z
     inv_zf = 1.0_dp/zf
@@ -304,68 +304,76 @@ pure elemental subroutine operating_balance_vjp(n, v, we, wi, ash, sb, sn, h, c,
     c_p_h_m_prod = c + h - inv_zf_c_z_p_two_h_m_one
     we_p_c_p_h_m_prod_wi = we + c_p_h_m_prod*wi
     c_2 = 2.403264951e-22_dp
-    c_2_we_p_c_p_h_m_prod_wi = we_p_c_p_h_m_prod_wi*c_2
     inv_tau1 = 1.0_dp/tau1
     n_v = n*v
-    prod = c_2_we_p_c_p_h_m_prod_wi*n_v
+    prod = we_p_c_p_h_m_prod_wi*c_2*n_v
     inv_one_m_a = 1.0_dp/(1 - a)
-    prod_2 = inv_one_m_a*log(prod*inv_tau1)
+    prod_2 = inv_one_m_a*log(inv_tau1*prod)
     exp_prod_2 = exp(prod_2)
     inv_exp_prod_2 = 1.0_dp/exp_prod_2
-    total = benergy + inv_exp_prod_2*btau
-    prod_3 = total*c_2_we_p_c_p_h_m_prod_wi
-    sq = inv_zf_c_z_p_two_h_m_one**2
-    ash_bexcess = ash*bexcess
+    c_2_total = c_2*(benergy + inv_exp_prod_2*btau)
+    prod_3 = c_2_total*we_p_c_p_h_m_prod_wi
+    ash0_m_prod = ash0 - inv_zf_c_z_p_two_h_m_one*(ash1 - inv_zf_c_z_p_two_h_m_one*ash)
     c_lz = c*lz
-    total_2 = bline - bcross*(1 - share) + bneed*share
-    total_2_sn = total_2*sn
-    c_total_2_sn = total_2_sn*1.0e-6_dp
+    total = bline - bcross*(1 - share) + bneed*share
+    total_sn = total*sn
+    c_total_sn = total_sn*1.0e-6_dp
     bbrem_p_bneed = bbrem + bneed
     c_z_z_m_prod_p_four_h = c_z*z - inv_zf_c_z_p_two_h_m_one*zs + h*4
     c_3 = 1.602176634e-22_dp
-    bneed_conf = bneed*conf
-    c_3_total = c_3*(all*bfusion - bneed_conf*hot)
-    total_3 = sq*c_3_total + bbrem_p_bneed*(se + c_z_z_m_prod_p_four_h*sb)*1.0e-6_dp
+    bneed_hot0_m_prod = bneed*(hot0 - inv_zf_c_z_p_two_h_m_one*(hot1 - inv_zf_c_z_p_two_h_m_one*hot) &
+        )
+    total_2 = bbrem_p_bneed*(se + c_z_z_m_prod_p_four_h*sb)*1.0e-6_dp + c_3*(bfusion*(all0 - &
+        inv_zf_c_z_p_two_h_m_one*(all1 - inv_zf_c_z_p_two_h_m_one*all)) - bneed_hot0_m_prod*conf)
     inv_n = 1.0_dp/n
-    n_v_n = n_v*n
-    sq_n_v_n = sq*n_v_n
     neg_c = 4.1610060496405083e21_dp
     inv_we_p_c_p_h_m_prod_wi = 1.0_dp/we_p_c_p_h_m_prod_wi
     inv_rho = 1.0_dp/rho
     neg_prod = exp_prod_2*neg_c*inv_we_p_c_p_h_m_prod_wi*inv_rho
     neg_prod_h = neg_prod*h
+    ash0_m_prod_n = ash0_m_prod*n
     inv_v = 1.0_dp/v
-    inv_v_bexcess = inv_v*bexcess
-    inv_n_inv_v_bexcess = inv_n*inv_v_bexcess
+    inv_n_inv_v = inv_n*inv_v
+    inv_n_inv_v_total = inv_n_inv_v*(neg_prod_h - ash0_m_prod_n*n_v)
     bcross_p_bneed = bcross + bneed
+    inv_n_inv_v_bexcess = inv_n_inv_v*bexcess
     neg_prod_2 = neg_prod_h*inv_n_inv_v_bexcess
-    inv_one_m_a_total = inv_one_m_a*(exp_prod_2*(bcross_p_bneed + bloss) - inv_exp_prod_2*(prod* &
-        btau + exp_prod_2*neg_prod_2))
-    prod_m_inv_one_m_a_total = inv_n_inv_v_bexcess*(sq_n_v_n*ash - neg_prod_h) - inv_one_m_a_total
-    c_total_2_sn_lz_n = total_2_sn*lz*n*1.0e-6_dp
-    c_2_total_n_v_p_prod = total*c_2*n_v + inv_we_p_c_p_h_m_prod_wi*(neg_prod_2 + inv_one_m_a_total)
+    inv_one_m_a_total = inv_one_m_a*(exp_prod_2*(bcross_p_bneed + bloss) - inv_exp_prod_2* &
+        (exp_prod_2*neg_prod_2 + prod*btau))
+    c_total_sn_lz_n = total_sn*lz*n*1.0e-6_dp
+    c_2_total_n_v_p_prod = c_2_total*n_v + inv_we_p_c_p_h_m_prod_wi*(neg_prod_2 + inv_one_m_a_total)
+    bexcess_n = bexcess*n
+    prod_4 = inv_zf_c_z_p_two_h_m_one*bexcess_n
+    n_v_n = n_v*n
     c_bbrem_p_bneed_n_v_n = bbrem_p_bneed*n_v_n*1.0e-6_dp
     c_c_lz_n_v_n = c_lz*n_v_n*1.0e-6_dp
     c_2_total_n_v_p_prod_wi = c_2_total_n_v_p_prod*wi
-    total_4 = bzeff + c_bbrem_p_bneed_n_v_n*sb
-    inv_zf_total = inv_zf*(c_2_total_n_v_p_prod_wi - inv_zf_c_z_p_two_h_m_one*n*(ash_bexcess + &
-        c_3_total*n_v)*2 + total_4*zs)
-    total_4_z = total_4*z
-    c_3_sq_n_v_n = c_3*sq_n_v_n
-    gn = prod_3*v - inv_n*prod_m_inv_one_m_a_total + (sq*ash_bexcess + n_v*(total_3 + c_lz* &
-        c_total_2_sn))*2
-    gv = n*(prod_3 + sq*inv_v_bexcess*ash + total_3*n + c_total_2_sn_lz_n*c) - inv_v* &
-        prod_m_inv_one_m_a_total
+    total_3 = bzeff + c_bbrem_p_bneed_n_v_n*sb
+    bneed_conf = bneed*conf
+    c_3_n_v = c_3*n_v
+    inv_zf_total = inv_zf*(c_2_total_n_v_p_prod_wi + total_3*zs + n*(c_3_n_v*(all1*bfusion - &
+        bneed_conf*hot1) - inv_zf_c_z_p_two_h_m_one*(c_3_n_v*(all*bfusion - bneed_conf*hot) + ash*bexcess)* &
+        2 + ash1*bexcess))
+    total_3_z = total_3*z
+    c_3_n_v_n = c_3*n_v_n
+    c_3_n_v_n_bfusion = c_3_n_v_n*bfusion
+    prod_5 = inv_zf_c_z_p_two_h_m_one*c_3_n_v_n_bfusion
+    bneed_conf_c_3_n_v_n = bneed_conf*c_3_n_v_n
+    prod_6 = inv_zf_c_z_p_two_h_m_one*bneed_conf_c_3_n_v_n
+    gn = prod_3*v + inv_n*(inv_one_m_a_total + inv_n_inv_v_total*bexcess) + (ash0_m_prod*bexcess + &
+        n_v*(total_2 + c_lz*c_total_sn))*2
+    gv = inv_v*(inv_one_m_a_total + bexcess*(ash0_m_prod_n + inv_n_inv_v_total)) + n*(prod_3 + &
+        total_2*n + c_total_sn_lz_n*c)
     gwe = c_2_total_n_v_p_prod
     gwi = c_p_h_m_prod*c_2_total_n_v_p_prod
-    gash = sq*bexcess*n
+    gash = inv_zf_c_z_p_two_h_m_one*prod_4
     gsb = c_z_z_m_prod_p_four_h*c_bbrem_p_bneed_n_v_n
-    gsn = total_2*c_c_lz_n_v_n
-    gh = c_2_total_n_v_p_prod_wi - neg_prod*inv_n_inv_v_bexcess + total_4*4 - inv_zf_total*2
-    gc = c_2_total_n_v_p_prod_wi + c_total_2_sn_lz_n*n_v - z*(inv_zf_total - total_4_z)
-    gz = -c*(inv_zf_total - total_4_z*2)
-    glz = c_total_2_sn*n_v_n*c
-    gconf = -c_3_sq_n_v_n*bneed*hot
+    gsn = total*c_c_lz_n_v_n
+    gh = c_2_total_n_v_p_prod_wi - neg_prod*inv_n_inv_v_bexcess + total_3*4 - inv_zf_total*2
+    gc = c_2_total_n_v_p_prod_wi + c_total_sn_lz_n*n_v - z*(inv_zf_total - total_3_z)
+    gz = -c*(inv_zf_total - total_3_z*2)
+    glz = c_total_sn*n_v_n*c
+    gconf = -bneed_hot0_m_prod*c_3_n_v_n
     grho = inv_rho*neg_prod_2
     gtau1 = -inv_one_m_a_total*inv_tau1
     ga = prod_2*inv_one_m_a_total
@@ -373,10 +381,16 @@ pure elemental subroutine operating_balance_vjp(n, v, we, wi, ash, sb, sn, h, c,
     gohm = -bneed
     gshare = bcross_p_bneed*c_c_lz_n_v_n*sn
     gse = c_bbrem_p_bneed_n_v_n
-    gall = c_3_sq_n_v_n*bfusion
-    ghot = -bneed_conf*c_3_sq_n_v_n
+    gall = inv_zf_c_z_p_two_h_m_one*prod_5
+    ghot = -inv_zf_c_z_p_two_h_m_one*prod_6
     gzf = inv_zf_c_z_p_two_h_m_one*inv_zf_total
-    gzs = -inv_zf_c_z_p_two_h_m_one*total_4
+    gzs = -inv_zf_c_z_p_two_h_m_one*total_3
+    gash1 = -prod_4
+    gash0 = bexcess_n
+    gall1 = -prod_5
+    gall0 = c_3_n_v_n_bfusion
+    ghot1 = prod_6
+    ghot0 = -bneed_conf_c_3_n_v_n
 
 end subroutine operating_balance_vjp
 

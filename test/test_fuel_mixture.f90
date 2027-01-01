@@ -14,7 +14,8 @@ program test_fuel_mixture
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
     use milca_profile_ledger, only: profile_ledger
     use milca_profile_transport, only: composition, inputs, node_power, profile_input_t, &
-        profile_beam_t, profile_beams, profile_mixture, profile_model_t, profile_reactions, profile_state_t
+        profile_beam_t, profile_beams, profile_mixture, profile_model_t, profile_reactions, &
+        profile_state_t
     implicit none
     real(dp), parameter :: kev = 1.602176634e-16_dp, pi = acos(-1.0_dp)
     ! Bosch and Hale, Nucl. Fusion 32, 611 (1992), Table VIII [cm^3/s]: D-T, D-D to n, D-D to p,
@@ -45,6 +46,7 @@ program test_fuel_mixture
     call equal_parts()
     call changes()
     call no_reactions()
+    call beams_of_map()
     if (failed) error stop 1
 contains
     subroutine check(name, value, expected, tolerance)
@@ -145,14 +147,17 @@ contains
         end do
     end subroutine energies
 
-    subroutine plain(map, given, limit)
+    subroutine plain(map, given, limit, options)
         ! A plasma of 100 m^3 at 5 T with flat profiles, where the extra values say nothing else
         type(operating_map_t), intent(out) :: map
         type(given_t), intent(in) :: given(:)
         type(limit_t), intent(in) :: limit(:)
+        type(map_options_t), intent(in), optional :: options
         type(chain_case_t) :: case
+        type(map_options_t) :: set
         type(given_t) :: usual(17)
         integer :: k
+        if (present(options)) set = options
         usual = [given_t('density', n), given_t('volume', volume), &
             given_t('magnetic_field', 5.0_dp), given_t('density_peaking', 1.0_dp), &
             given_t('temperature_over_mean', 1.0_dp), given_t('temperature_ratio', 5.0_dp), &
@@ -168,7 +173,7 @@ contains
             if (.not. any(given%name == usual(k)%name)) case%given = [case%given, usual(k)]
         end do
         allocate (case%chosen(0), case%correlated(0))
-        call map%init(trim(root)//'/knowledge', case, map_options_t(), limit)
+        call map%init(trim(root)//'/knowledge', case, set, limit)
         if (map%message /= '') then
             print '(a)', map%message
             error stop 1
@@ -190,8 +195,10 @@ contains
         type(moments_t) :: m
         real(dp) :: base(size(map%middle))
         base = map%base(delta)
-        call map%moments(base, 10.0_dp, m, .true.)
-        call map%evaluate(base, n, 10.0_dp, m, op, .true.)
+        associate (x => [n, 10.0_dp]*exp(delta(map%at(1:2))))
+            call map%moments(base, x(2), m, .true.)
+            call map%evaluate(base, x(1), x(2), m, op, .true.)
+        end associate
     end subroutine state
 
     subroutine hand()
@@ -376,6 +383,90 @@ contains
         ! Only ratios count
         call check('all amounts', maxval(abs(together)), 0.0_dp, 1.0e-10_dp*op%fusion)
     end subroutine changes
+
+    subroutine beams_of_map()
+        ! A mixture with peaked profiles and ions of two isotopes with two energies each, in the map
+        ! and on a fine grid in the profile solver, without ash and with the ash that the map
+        ! leaves out of the friction. Then all derivatives of the map against central differences
+        type(operating_map_t) :: map
+        type(operating_t) :: op, side(2)
+        type(map_options_t) :: options
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input
+        type(profile_state_t) :: profile
+        type(profile_beam_t) :: beam(4)
+        integer, parameter :: cells = 400
+        real(dp), parameter :: width = 0.5_dp, peak(2) = [1.3_dp, 2.0_dp], power = 20, full = 110, &
+            h = 1.0e-4_dp, part(4) = [0.5_dp, 0.2_dp, 0.2_dp, 0.1_dp], &
+            ratio(2) = [1.0e-9_dp, 70.0_dp], within(2) = [1.0e-3_dp, 1.5e-2_dp]
+        real(dp) :: total(channels), fast(channels), worst(3), shape(0:cells), x
+        real(dp), allocatable :: delta(:)
+        integer :: i, j, k, ash
+        options%beam_shares = reshape([0.0_dp, 0.0_dp, 0.0_dp, 0.5_dp, 0.2_dp, 0.0_dp, 0.2_dp, &
+            0.1_dp, 0.0_dp], [3, 3])
+        options%beam_width = width
+        do ash = 1, 2
+            call plain(map, [fuel(amount), given_t('absorbed_beam_power', power), &
+                given_t('beam_energy', full), given_t('helium_time_ratio', ratio(ash)), &
+                given_t('density_peaking', peak(1)), &
+                given_t('temperature_over_mean', peak(2)), given_t('temperature_ratio', 1.2_dp)], &
+                [limit_t('neutron_power', value=10.0_dp)], options)
+            delta = 0*map%middle
+            call state(map, delta, op)
+            call closes('map with beams', operating_ledger(map, op, 'beams'), &
+                [(i, i=BALANCE_EXTERNAL, 6), balances - 1, balances])
+
+            call geometry_ellipse(volume/(2*pi**2), 1.0_dp, 1.0_dp, 5.0_dp, [0.5_dp], cells, &
+                1.0_dp, g)
+            model%amount = amount; model%impurity_charge = z
+            model%zeff = op%zeff; model%helium = op%helium
+            call profile_mixture(model)
+            if (ash == 1) then
+                allocate (input%heat_e(0:cells), input%heat_i(0:cells), input%loss(0:cells), &
+                    source=0.0_dp)
+                allocate (profile%u(3, 0:cells))
+            end if
+            do i = 0, cells
+                x = max(1 - g%rho(i)**2, 1.0e-6_dp)
+                profile%u(:, i) = log([1.0e4_dp*peak(2)*x**(peak(2) - 1)*[1.0_dp, 1.2_dp], &
+                    op%mean_density*peak(1)*x**(peak(1) - 1)])
+                shape(i) = exp(-(g%rho(i)/width)**2)
+            end do
+            shape = shape/sum(shape*g%volume)
+            beam%isotope = [DEUTERIUM, DEUTERIUM, TRITIUM, TRITIUM]
+            beam%energy = full/[1, 2, 1, 2]
+            do i = 1, 4
+                beam(i)%births = power*1.0e6_dp*part(i)/(beam(i)%energy*kev)*shape
+            end do
+            call profile_beams(input, beam)
+            total = profile_reactions(g, model, input, profile)
+            fast = profile_reactions(g, model, input, profile, .true.)
+            do k = 1, channels
+                call check('map with beams against the profiles, '//channel_name(k), op%rate(k), &
+                    total(k), within(ash)*total(k))
+                call check('their part with the beams', op%beamed(k), fast(k), within(ash)*fast(k))
+            end do
+        end do
+        call check('ash in the friction', op%helium, 0.04_dp, 0.005_dp)
+
+        worst = 0
+        do j = 1, size(delta)
+            if (any(map%at(3:) == j)) cycle
+            do k = 1, 2
+                delta = 0; delta(j) = merge(h, -h, k == 2)
+                call state(map, delta, side(k))
+            end do
+            worst(1) = max(worst(1), abs((side(2)%needed - side(1)%needed)/(2*h) &
+                - op%d_needed(j))/op%loss)
+            worst(2) = max(worst(2), abs((side(2)%fusion - side(1)%fusion)/(2*h) &
+                - op%d_fusion(j))/op%fusion)
+            worst(3) = max(worst(3), abs((side(2)%used(1) - side(1)%used(1))/(2*h) - op%d_used(1, j)))
+        end do
+        call check('d heating with beams', worst(1), 0.0_dp, 1.0e-6_dp)
+        call check('d fusion with beams', worst(2), 0.0_dp, 1.0e-6_dp)
+        call check('d neutrons with beams', worst(3), 0.0_dp, 1.0e-6_dp)
+    end subroutine beams_of_map
 
     subroutine no_reactions()
         ! Hydrogen does not burn, and needs all its heating from outside

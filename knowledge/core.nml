@@ -26,6 +26,8 @@
 &quantity name = 'deuterium_amount', label = 'amount of deuterium in the fuel, any common unit', symbol = 'a_D', unit = '1', tokamak = 0.001, 1, stellarator = 0.001, 1, measured = 'C', how = 'neutron rates, charge exchange spectroscopy' /
 &quantity name = 'tritium_amount', label = 'amount of tritium in the fuel, any common unit', symbol = 'a_T', unit = '1', tokamak = 0.001, 1, stellarator = 0.001, 1, measured = 'C', how = 'neutron rates, spectroscopy at the edge' /
 &quantity name = 'helium3_amount', label = 'amount of helium-3 in the fuel, any common unit', symbol = 'a_{He3}', unit = '1', tokamak = 0.001, 1, stellarator = 0.001, 1, measured = 'C', how = 'charge exchange spectroscopy' /
+&quantity name = 'absorbed_beam_power', label = 'power of neutral beams absorbed by the plasma', symbol = 'P_b', unit = 'MW', tokamak = 0.1, 100, stellarator = 0.1, 50, measured = 'B', how = 'calorimeter and shine-through' /
+&quantity name = 'beam_energy', label = 'full energy of the beam atoms', symbol = 'E_b', unit = 'keV', tokamak = 20, 1000, stellarator = 20, 1000, measured = 'A', how = 'acceleration voltage' /
 &quantity name = 'heating_power', label = 'power that heats the plasma', symbol = 'P', unit = 'MW', tokamak = 0.5, 500, stellarator = 0.5, 600, measured = 'C', how = 'absorbed power, calculated' /
 &quantity name = 'fusion_power', label = 'fusion power', symbol = 'P_{fus}', unit = 'MW', tokamak = 0, 3000, stellarator = 0, 3000, measured = 'B', how = 'neutron counters' /
 &quantity name = 'confinement_time', label = 'energy confinement time', symbol = '\tau_E', unit = 's', tokamak = 0.01, 5, stellarator = 0.01, 3, measured = 'C', how = 'stored energy over power' /

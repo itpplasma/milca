@@ -20,6 +20,14 @@ density has the form (O3) too. $P_{\rm ext}<0$ means more alpha heating than los
 
 (O1) and (O2) hold for equal parts of D and T. With given amounts of H, D, T and He-3 the four reactions, the charge balance and the ash follow [(F1) and (F2)](fuel-mixture.md).
 
+With `absorbed_beam_power` and `beam_energy` the reactions of the [beam ions](beam-fusion.md) with the plasma add to them. With $R_k=f^2n_e^2p_k\langle\sigma v\rangle_k+fL_k+C_k$
+
+$$P_{\rm fus}=\sum_kE_k\langle R_k\rangle V,\qquad P_{\rm ext}\ge P_b,\qquad
+\langle L_k\rangle=\frac{P_b}{VE_b}\frac{\ell_k(\ln n)}{\ln\Lambda_e},\qquad \langle C_k\rangle=\Big(\frac{P_b}{VE_b}\Big)^2\frac{c_k(\ln n)}{(n\ln\Lambda_e)^2}. \tag{O6}$$
+
+$\ell_k$ and $c_k$ are volume averages over the shapes (O3) and Gaussian births. They change little with $n$, and are calculated at both ends of the density range and taken as linear in between.
+States with $P_{\rm ext}<P_b$ or with more fast ions of an isotope than there are ions of it are not allowed.
+
 | Route | $\tau$ | Shapes |
 |---|---|---|
 | confinement law | $\tau_1P^{-a}$ of the [tables](../doc/user/quantities/transport.md) | (O3) with given $p$ |
@@ -52,6 +60,7 @@ operating_map CASE.nml [KNOWLEDGE_DIRECTORY [MAP.csv]]
 [Examples](../examples/operating-map). `case`, `given_value`, `choose`, `correlated` are those of [`plasma_chain`](../doc/user/quantities/index.md#use).
 `limit_of` names a quantity and its bound. `candidate_measurement` lists measurements to [rank](next-measurement.md). `map` holds ranges, $\lambda$, $b$, the factors on size and field at fixed shape and safety factor, and the
 input of the transport solver. A state takes 2 µs, 2000 best points 0.3 s, 2000 calculated profiles 2 s on 16 cores.
+`beam_shares` of `map` holds the parts of the beam power at $E_b$, $E_b/2$, $E_b/3$ for H, D and T, `beam_width` the width of the births over the minor radius. Six parts cost 0.5 s of one core for a best point.
 
 The route with a confinement law also runs [in the browser](../doc/apps/index.md) from the same source. Its numbers are compared with the
 native program within the rounding of both ([check](../web/operating-map/check.mjs)).
