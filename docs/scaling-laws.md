@@ -75,6 +75,7 @@ devices, where JET and ASDEX Upgrade each appear once per wall material. `free =
 - The deviation of a device from its prediction is 1.10 of the predicted error in the rms. 14 of 18 lie within one
   standard deviation, 17 within two. TCV with 11 rows lies 3.2 below.
 - The published laws give 0.199 (IPB98(y,2)) and 0.181 (ITPA20) on the same rows. Their fits contain most of these devices.
+- Each published law against each device: [confinement laws](confinement-laws.md).
 - ITER at 15 MA and 87 MW: 4.1 s, one standard deviation from 3.2 to 5.3 s. ITPA20 gives 3.07 ± 0.46 s.
 - `free = 1` gives the same error on left-out devices (0.213), `free = 2` a larger one (0.252).
 

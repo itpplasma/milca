@@ -22,6 +22,7 @@ program test_confinement_laws
     call dimensionless()
     call derivatives()
     call apart()
+    call size_outside()
     if (failed) error stop 1
 
 contains
@@ -267,4 +268,24 @@ contains
                 any(r%source == 'configuration_factor')), 0.0_dp)
         end do
     end subroutine apart
+
+    subroutine size_outside()
+        ! The law of MAST has no size in its formula and holds for 0.77 to 0.90 m. A given radius of
+        ! 3 m is ln(3/0.90) beyond it, in units of half of ln(0.90/0.77)
+        type(model_chain_t) :: chain
+        real(dp), allocatable :: x(:)
+        real(dp) :: radius, expected
+        integer :: k
+        do k = 1, 2
+            radius = merge(0.85_dp, 3.0_dp, k == 1)
+            call chain%init(tables, 'tokamak', [character(32) :: 'confinement_time'], &
+                [given_t('plasma_current', 0.9_dp), given_t('magnetic_field', 0.45_dp), &
+                given_t('heating_power', 2.0_dp), given_t('major_radius', radius)], &
+                [chosen_t('tau_mast')])
+            call chain%settle(x)
+            expected = merge(0.0_dp, 2*log(3/0.9_dp)/log(0.9_dp/0.77_dp), k == 1)
+            call check('size outside of the range of MAST', maxval(chain%node%outside) - expected, &
+                1e-12_dp)
+        end do
+    end subroutine size_outside
 end program test_confinement_laws

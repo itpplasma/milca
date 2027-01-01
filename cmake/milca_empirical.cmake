@@ -117,6 +117,12 @@ if(MILCA_BUILD_EXTRAS)
     set_tests_properties(plasma_chain_outside PROPERTIES PASS_REGULAR_EXPRESSION
         "outside of its tested range, error as stated.*fitted in the regime H-mode and used in L-mode")
     milca_test_labels(plasma_chain_outside fast CLASSES empirical TARGETS plasma_chain)
+    # ISS04 at three cases of W7-X, printed as 179, 136 and 157 ms (Murari 2021, table 4)
+    add_test(NAME confinement_laws_table COMMAND confinement_laws
+        ${CMAKE_SOURCE_DIR}/benchmarks/confinement-laws/stellarator.csv ${CMAKE_SOURCE_DIR}/knowledge tau_iss04)
+    set_tests_properties(confinement_laws_table PROPERTIES PASS_REGULAR_EXPRESSION
+        "1,tau_iss04, +1\\.79[0-9]*E-01.*2,tau_iss04, +1\\.36[0-9]*E-01.*3,tau_iss04, +1\\.569[0-9]*E-01")
+    milca_test_labels(confinement_laws_table fast CLASSES empirical TARGETS confinement_laws)
 endif()
 if(MILCA_FORTSYM_BUILD)
     # Exponents and coefficients of the tables, proved with FortSym
