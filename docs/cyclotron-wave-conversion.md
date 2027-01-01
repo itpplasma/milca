@@ -41,7 +41,7 @@ The rays follow $\dot x=-\partial_N\mathrm{Re}D$, $\dot N=\partial_x\mathrm{Re}D
 
 $$\mathrm{Im}D = \frac{\pi X}{2\theta^2K_2(1/\theta)}\sum_n\int\gamma\,J_n^2\Big(\frac{N_\perp u_\perp}{Y}\Big)e^{-\gamma/\theta}\,du_\parallel,\qquad u_\perp^2=\gamma^2-1-u_\parallel^2\ge0. \tag{C5}$$
 
-Im of (C4) is 77 times as large at $Y=0.95$, $N_\parallel=0.35$, 1 keV. Re of (C4) has no relativistic mass either and diverges at $Y=1$, $N_\parallel=0$. A ray ends at
+Im of (C4) is 76 times as large at $Y=0.95$, $N_\parallel=0.35$, $N_\perp=55$, 1 keV. Re of (C4) has no relativistic mass either and diverges at $Y=1$, $N_\parallel=0$. A ray ends at
 $1-Y=2\theta$ and leaves its power there, which fixes the place to about $2\theta R$.
 
 **Way inside of the layer.** From the cut-off the wave runs inwards to where the two cold roots meet, turns and runs out to the upper hybrid resonance. Its phase is stationary, so that it moves
