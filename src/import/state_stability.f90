@@ -252,9 +252,9 @@ contains
     subroutine state_margin(map, input, kind, solve, margin, reason, limit, accuracy)
         !! Factor of the pressure or the prescribed current at fixed edge, flux and shape of
         !! both profiles at which gamma^2 of the ideal mode is delta (v_A/r0)^2, the threshold of its
-        !! input, or that of the ballooning modes vanishes. gamma^2 is followed by Newton steps with its derivative and bisection between a stable and an unstable
-        !! state. The search ends at limit or
-        !! where no equilibrium is found, margin%open then. Fixed boundary only.
+        !! input, or that of the ballooning modes vanishes. gamma^2 is followed by Newton steps with
+        !! its derivative and bisection between a stable and an unstable state. The search ends at
+        !! limit or where no equilibrium is found, margin%open then. Fixed boundary only.
         type(sf_map_t), intent(in) :: map
         character(*), intent(in) :: input
         integer, intent(in) :: kind
@@ -299,6 +299,11 @@ contains
             ! An ideal mode is counted as unstable above the threshold delta only.
             square = mode%rate*abs(mode%rate)
             if (problem == 'ideal') square = square - delta*unit_rate**2
+            if (problem == 'ideal' .and. mode%rate > 0) then
+                ! The threshold delta B_0^2/(mu0 rho R_0^2) moves with the field and the density
+                mode%slope%flux = mode%slope%flux - delta*unit_rate**2/mode%rate
+                mode%slope%density = mode%slope%density + delta*unit_rate**2/(2*mode%rate)
+            end if
             rise = 2*abs(mode%rate)*merge(mode%slope%pressure, mode%slope%current, &
                 kind == MARGIN_PRESSURE)
             followed = abs(mode%rate) > 0

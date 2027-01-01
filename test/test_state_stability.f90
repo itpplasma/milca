@@ -6,7 +6,8 @@ program test_state_stability
     !   wall against differences of re-solved states and of searches with other inputs.
     ! margin: factor of the pressure at the ballooning limit and of the current at which the external
     !   kink vanishes. States next to the factor are stable on one side and unstable on the other,
-    !   and its derivatives are those of the factors found from other states.
+    !   and its derivatives are those of the factors found from other states and obey the scaling of
+    !   ideal MHD with the field.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
@@ -133,6 +134,14 @@ contains
                 print '(a,2es14.6)', '  derivative in the other', slope, fine
                 if (.not. abs(slope - fine) < 2e-2_dp*abs(fine)) error stop 'derivative of the margin'
             end associate
+            ! Fields times x and pressures times x^2 leave gamma R_0/v_A. With p_c the limit and I_c,
+            ! d ln p_c/d ln I + d ln p_c/d ln flux = 2, 2 d ln I_c/d ln p + d ln I_c/d ln flux = 1
+            associate (slope => margin%slope)
+                fine = merge(slope%current + slope%flux - 2, 2*slope%pressure + slope%flux - 1, &
+                    kind == MARGIN_PRESSURE)
+            end associate
+            print '(a,es10.2)', '  error of the scaling of the limit', fine
+            if (.not. abs(fine) < 1e-3_dp) error stop 'scaling of the margin'
         end do
     end subroutine margins
 

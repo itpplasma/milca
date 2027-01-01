@@ -124,8 +124,11 @@ by Newton steps with $\partial\gamma^2/\partial\ln f$, and by bisection where th
 For a quantity $x$
 
 $$
-\frac{\partial\ln f}{\partial x}=-\frac{\partial\gamma^2/\partial x}{\partial\gamma^2/\partial\ln f}. \tag{8}
+\frac{\partial\ln f}{\partial x}=-\frac{\partial G/\partial x}{\partial G/\partial\ln f},\qquad G=\gamma^2-\delta\frac{v_A^2}{R_0^2}
+\ \text{or}\ \gamma^2. \tag{8}
 $$
+
+$v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R_0$ at the axis with pressure and current.
 
 - The derivatives hold profiles and current as given. The answer of transport and bootstrap current to them is left out.
 - Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
@@ -140,10 +143,11 @@ $$
 | `state_stability_kink`, external (2,1) mode, derivatives in $p$, $I$, flux, density | differences of fourth order between solved states | below 2e-5, the error of the vacuum on 48 x 12 points |
 | `state_stability_hot`, the same with half of the pressure at $T_\perp=2T_\parallel$ | the same | below 2e-5 |
 | `state_stability_wall`, the same inside a resistive wall | the same | below 6e-5 |
-| `state_stability_tearing`, (2,1) mode, also in the resistivity | the same | below 3e-5, for the small ones in $p$ and the density 2e-4, the rounding of the search |
+| `state_stability_tearing`, (2,1) mode, also in the resistivity | the same | below 3e-5, for the small ones in $p$ and the density 3e-4, the rounding of the search |
 | `state_stability_ballooning` | the same | below 3e-6 |
 | `spline_fourier_current_sensitivity_kink`, free boundary with coils, all data at once | the same | 4e-5 |
 | `state_stability_margin`, ballooning limit in $p$ and $I$, kink limit in $p$ | states at $f\pm1$ %, (8) against the factors of other states | stable on one side, unstable on the other, 1e-4, 2e-4 and 4e-3 |
+| the same | scaling of ideal MHD, $\partial\ln p_c/\partial\ln I+\partial\ln p_c/\partial\ln\psi=2$ | below 1e-3 |
 
 **Pressure limit.** Tokamak with $R_0=1$ m, $a=0.33$ m, elongation 1.6, 360 kA and $p=p_0(1-s)^2$, $n=1$, no wall. DCON, whose solution is
 [independent](stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl), finds the limit at $p_0=30.02$ kPa
