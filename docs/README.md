@@ -177,6 +177,7 @@ Overview with programs, comparisons and open problems:
   [vertical instability with walls and coils](vertical-stability.md),
   [field and superconductor of the coils](magnets.md),
   [forces and stresses of the coils](coil-stress.md),
+  [power, pulse, mass and cost of a plant](power-plant.md),
   [public equilibria and coil sets](public-configurations.md)
 - [Fluid transport in three dimensions](transport-3d.md) from the axis to the wall,
   [drift kinetics along open field lines](edge-line-kinetics.md)

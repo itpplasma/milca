@@ -1,7 +1,7 @@
 !> Can the device be built around this plasma? Radial build and stresses (docs/coil-stress.md),
-!! limits of the superconductor (docs/magnets.md).
-!! Usage: device_engineering INPUT, with any number of namelists &radial_build, &coil_stress and
-!! &magnet in INPUT (doc/user/device-engineering.md, examples/engineering).
+!! limits of the superconductor (docs/magnets.md), pulse, power, mass and cost (docs/power-plant.md).
+!! Usage: device_engineering INPUT, with any number of namelists &radial_build, &coil_stress, &magnet,
+!! &pulse, &core_mass and &plant in INPUT (doc/user/device-engineering.md, examples/engineering).
 program device_engineering
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, iostat_end
     use milca_coils_3d, only: coil_set_t, coil_mu0
@@ -9,6 +9,8 @@ program device_engineering
     use milca_conductor_field
     use milca_superconductor
     use milca_coil_stress
+    use milca_power_plant
+    use milca_pulse_length
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: most = 64
@@ -52,6 +54,35 @@ program device_engineering
     real(dp) :: steel_modulus, pack_modulus(2), poisson, inner_share, allowed_stress
     ! Mass of coils and support [kg], density [kg/m^3]
     real(dp) :: structure_mass, structure_density
+    ! Pulse of a tokamak: elongation, current [A], part of it that the voltage drives, l_i, Ejima's
+    ! coefficient, beta_p, flux of the solenoid and flux lost to breakdown, heating and the end of the pulse [Wb]
+    real(dp) :: elongation, current, inductive_share, internal_inductance, ejima, beta_poloidal, flux_swing, &
+        lost_flux
+    ! Voltage of the flat top [V], or the plasma that gives it: T_e [eV] and n_e [m^-3] on the axis and
+    ! at the edge, exponents of their profiles, effective charge, safety factor at the edge
+    real(dp) :: loop_volts, temperature_axis, density_axis, temperature_edge, density_edge, peaking(2), zeff, q_edge
+    ! Shells around the plasma from inside: half axes of the inner face of the first [m], thickness inside,
+    ! outside and above [m], density [kg/m^3], names. Coils and supports [kg]
+    integer, parameter :: shells = 12
+    real(dp) :: half_axes(2), inside(shells), outside(shells), above(shells), density(shells), coil_mass
+    character(32) :: names(shells)
+    ! Power [MW] with the names of the power account (docs/power-ledger.md), plug efficiencies of the
+    ! heating in this order, other consumers and heat in the cold parts [MW]
+    real(dp) :: p_fusion, p_neutron, p_charged, p_beam, p_electron_cyclotron, p_ion_cyclotron, p_lower_hybrid, &
+        p_other, plug_efficiency(5), p_base, p_cold, cold_temperature, carnot_share
+    real(dp) :: multiplication, pump_share, pump_efficiency, efficiency
+    ! Burn and dwell time [s], share of the year at full power, stage of the technology: first, tenth or
+    ! mature, yearly interest, years of construction and of operation
+    real(dp) :: burn_time, dwell_time, availability, interest, construction_years, life_years
+    character(8) :: maturity
+    namelist /pulse/ title, major_radius, minor_radius, elongation, current, inductive_share, &
+        internal_inductance, ejima, beta_poloidal, flux_swing, lost_flux, loop_volts, temperature_axis, &
+        density_axis, temperature_edge, density_edge, peaking, zeff, q_edge
+    namelist /core_mass/ title, major_radius, half_axes, inside, outside, above, density, names, coil_mass
+    namelist /plant/ title, p_fusion, p_neutron, p_charged, p_beam, p_electron_cyclotron, &
+        p_ion_cyclotron, p_lower_hybrid, p_other, plug_efficiency, p_base, p_cold, cold_temperature, &
+        carnot_share, multiplication, pump_share, pump_efficiency, efficiency, burn_time, dwell_time, &
+        availability, interest, construction_years, life_years, maturity
     namelist /radial_build/ title, field, major_radius, minor_radius, scrape_off, first_wall, blanket, &
         shield, vessel, gaps, coil_case, depth, nose, solenoid_gap, solenoid, solenoid_field, solenoid_steel
     namelist /coil_stress/ title, field, major_radius, coils, radii, outer_radius, side_case, steel_modulus, &
@@ -87,7 +118,25 @@ program device_engineering
         if (ended('magnet')) exit
         call coil_limits
     end do
-    if (count_ == 0) call fail('no namelist radial_build, coil_stress or magnet')
+    do
+        call defaults
+        read (io, nml=pulse, iostat=status, iomsg=reason)
+        if (ended('pulse')) exit
+        call pulse_flux_swing
+    end do
+    do
+        call defaults
+        read (io, nml=core_mass, iostat=status, iomsg=reason)
+        if (ended('core_mass')) exit
+        call masses
+    end do
+    do
+        call defaults
+        read (io, nml=plant, iostat=status, iomsg=reason)
+        if (ended('plant')) exit
+        call plant_power
+    end do
+    if (count_ == 0) call fail('no namelist in '//trim(path))
 contains
     logical function ended(name)
         character(*), intent(in) :: name
@@ -108,6 +157,15 @@ contains
         solenoid_steel = 0.5_dp; radii = 0; side_case = 0; steel_modulus = 2.05e11_dp
         pack_modulus = [4.0e10_dp, 1.0e11_dp]; poisson = 0.3_dp; inner_share = 0.5_dp; allowed_stress = 6.67e8_dp
         structure_mass = 0; structure_density = 7900
+        elongation = 1; current = 0; inductive_share = 1; internal_inductance = 0.85_dp; ejima = 0.45_dp
+        beta_poloidal = 0; flux_swing = 0; lost_flux = 30; loop_volts = 0; temperature_axis = 0; density_axis = 0
+        temperature_edge = 100; density_edge = 1.0e19_dp; peaking = 1; zeff = 1.5_dp; q_edge = 3
+        half_axes = 0; inside = 0; outside = 0; above = 0; density = 0; names = ''; coil_mass = 0
+        p_fusion = 0; p_neutron = 0; p_charged = 0; p_beam = 0; p_electron_cyclotron = 0; p_ion_cyclotron = 0
+        p_lower_hybrid = 0; p_other = 0; plug_efficiency = 0.4_dp; p_base = 0; p_cold = 0
+        cold_temperature = 4.5_dp; carnot_share = 0.25_dp; multiplication = 1.2_dp; pump_share = 0
+        pump_efficiency = 0.85_dp; efficiency = 0; burn_time = 0; dwell_time = 0; availability = 0.75_dp
+        interest = 0.07_dp; construction_years = 7; life_years = 35; maturity = 'tenth'
     end subroutine defaults
 
     subroutine coil_limits
@@ -352,6 +410,135 @@ contains
             turns_around = turns_around + atan2(a(1)*b(2) - a(2)*b(1), dot_product(a, b))/(2*pi)
         end do
     end function turns_around
+
+    !> Flux of the ramp, flux left for the flat top and its length
+    subroutine pulse_flux_swing
+        type(plasma_pulse_t) :: p
+        real(dp) :: volts, error, voltage_error, shape_error
+        character(9), parameter :: what(9) = [character(9) :: 'R', 'a/R', 'kappa', 'current', 'l_i', 'C_Ejima', &
+            'beta_p', 'swing', 'voltage']
+        real(dp) :: x(9)
+        integer :: i_
+        if (.not. (major_radius > minor_radius .and. min(minor_radius, elongation, current, flux_swing) > 0)) &
+            call fail('major_radius, minor_radius, elongation, current and flux_swing are needed')
+        print '(a)', '# '//trim(title)
+        shape_error = 0.03_dp
+        if (minor_radius/major_radius > 0.5_dp .or. elongation > 2.2_dp .or. elongation < 1) then
+            print '(a)', 'OUTSIDE OF THE RANGE of the inductance, a/R up to 0.5, elongation 1 to 2.2: error doubled'
+            shape_error = 2*shape_error
+        end if
+        volts = loop_volts; voltage_error = 0.05_dp
+        if (.not. volts > 0) then
+            if (.not. min(temperature_axis, density_axis) > 0) &
+                call fail('loop_volts or temperature_axis and density_axis are needed')
+            volts = loop_voltage(major_radius, minor_radius, elongation, inductive_share*current, temperature_axis, &
+                density_axis, peaking, [temperature_edge, density_edge], zeff, q_edge)
+            voltage_error = 0.3_dp
+        end if
+        call pulse_length(major_radius, minor_radius/major_radius, elongation, current, internal_inductance, ejima, &
+            beta_poloidal, flux_swing, lost_flux, volts, p)
+        ! Flux of the ramp: 3 % of the inductance, l_i within 0.05, a quarter of Ejima's coefficient
+        error = norm2([shape_error*p%inductance, coil_mu0*major_radius*0.025_dp, coil_mu0*major_radius*ejima/4])*current
+        call row('external inductance [uH]', p%inductance*1e6_dp, shape_error)
+        call row('flux of the ramp [Wb]', p%ramp, error/p%ramp)
+        call row('part from the vertical field [Wb]', p%vertical, 0.1_dp)
+        error = norm2([error, 0.1_dp*p%vertical, 0.05_dp*flux_swing])
+        print '(2x, a44, es12.4, a, f6.1)', 'flux left for the flat top [Wb]             ', p%left, ' +- ', error
+        call row('voltage of the flat top [V]', volts, voltage_error)
+        if (p%left < 0) then
+            print '(2x, a)', 'the solenoid does not bring the current to its full value'
+            return
+        end if
+        call row('length of the flat top [s]', p%length, hypot(error/p%left, voltage_error))
+        x = [major_radius, minor_radius/major_radius, elongation, current, internal_inductance, ejima, &
+            beta_poloidal, flux_swing, volts]
+        print '(2x, a, 9(1x, a, f6.2))', 'd ln length/d ln', (trim(what(i_)), p%slope(i_)*x(i_)/p%length, i_=1, 9)
+    end subroutine pulse_flux_swing
+
+    subroutine masses
+        real(dp) :: r, a, b, volume, total
+        integer :: i
+        if (.not. (major_radius > half_axes(1) .and. all(half_axes > 0))) &
+            call fail('major_radius and half_axes are needed')
+        print '(a)', '# '//trim(title)
+        r = major_radius; a = half_axes(1); b = half_axes(2); total = 0
+        do i = 1, shells
+            if (.not. max(inside(i), outside(i), above(i)) > 0) cycle
+            volume = shell_volume(r, a, b, inside(i), outside(i), above(i))
+            r = r + (outside(i) - inside(i))/2; a = a + (outside(i) + inside(i))/2; b = b + above(i)
+            if (.not. a < r) call fail('a shell passes the axis of the torus')
+            total = total + volume*density(i)
+            print '(2x, a32, 2(a, es11.4))', names(i), ' volume [m^3]', volume, '   mass [t]', volume*density(i)/1e3_dp
+        end do
+        ! Ellipses for D-shaped shells, ports and the divertor left out
+        call row('shells around the plasma [t]', total/1e3_dp, 0.25_dp)
+        if (coil_mass > 0) call row('with coils and their structure [t]', (total + coil_mass)/1e3_dp, 0.25_dp)
+    end subroutine masses
+
+    !> Power from the plasma to the grid, cost by the net power
+    subroutine plant_power
+        type(plant_t) :: p
+        type(plant_balance_t) :: b
+        real(dp) :: heating(5), relative(plant_inputs), error, mean, overnight, spread, price(3)
+        integer :: stage, i
+        if (p_fusion > 0 .and. .not. p_neutron > 0) then
+            ! D-T reaction: 14.07 of 17.59 MeV
+            p_neutron = 14.07_dp/17.59_dp*p_fusion; p_charged = p_fusion - p_neutron
+        end if
+        if (.not. min(p_neutron, p_charged, efficiency) > 0) &
+            call fail('p_fusion, or p_neutron and p_charged, and efficiency are needed')
+        print '(a)', '# '//trim(title)
+        heating = [p_beam, p_electron_cyclotron, p_ion_cyclotron, p_lower_hybrid, p_other]
+        if (any(plug_efficiency <= 0)) call fail('plug_efficiency must be positive')
+        p = plant_t(p_neutron, p_charged, sum(heating), sum(heating/plug_efficiency), multiplication, pump_share, &
+            pump_efficiency, efficiency, p_cold, cold_temperature, carnot_share, p_base)
+        call power_plant(p, b, status)
+        if (status /= 0) call fail('powers must not be negative, efficiencies lie between 0 and 1')
+        ! Inputs as far as designs of the same kind differ
+        relative = [0.0_dp, 0.0_dp, 0.0_dp, 0.2_dp, 0.05_dp, 0.3_dp, 0.05_dp, 0.05_dp, 0.3_dp, 0.3_dp, 0.3_dp]
+        if (multiplication < 1 .or. multiplication > 1.4_dp) call outside_range('multiplication 1 to 1.4', relative(5))
+        if (pump_share > 0.1_dp) call outside_range('pump_share up to 0.1', relative(6))
+        if (efficiency < 0.3_dp .or. efficiency > 0.5_dp) call outside_range('efficiency 0.3 to 0.5', relative(8))
+        if (carnot_share < 0.1_dp .or. carnot_share > 0.3_dp) call outside_range('carnot_share 0.1 to 0.3', relative(10))
+        error = plant_power_error(p, b, relative)
+        call row('heat in the coolant [MW]', b%thermal, relative(5)*multiplication*p_neutron/b%thermal)
+        call row('gross electric power [MW]', b%gross, hypot(relative(8), relative(5)*multiplication*p_neutron/b%thermal))
+        call row('heating at the plug [MW]', p%plug, relative(4))
+        call row('pumps of the coolant [MW]', b%pumps, relative(6))
+        call row('refrigerator [MW]', b%refrigerator, hypot(relative(9), relative(10)))
+        call row('recirculating share', b%recirculated/b%gross, norm2([relative(4)*p%plug, relative(6)*b%pumps, &
+            hypot(relative(9), relative(10))*b%refrigerator, relative(11)*p_base])/b%recirculated)
+        print '(2x, a44, es12.4, a, f6.1)', 'net electric power [MW]                     ', b%net, ' +- ', error
+        print '(2x, a, 3(a, f6.2))', 'd net/d', ' p_neutron', b%dnet(1), ',  heating', b%dnet(3) + b%dnet(4)*p%plug &
+            /max(p%heating, tiny(1.0_dp)), ',  pump power at the plug', -1 + b%gross/b%thermal*pump_efficiency
+        if (.not. b%net > 0) return
+        mean = b%net
+        if (burn_time > 0) then
+            ! Between pulses refrigerator and other consumers go on, pumps with a tenth of their power
+            mean = (burn_time*b%net - dwell_time*(b%refrigerator + p_base + b%pumps/10))/(burn_time + dwell_time)
+            call row('mean net power over a pulse [MW]', mean, error/b%net)
+            if (.not. mean > 0) return
+        end if
+        stage = findloc(['first ', 'tenth ', 'mature'], maturity(:6), dim=1)
+        if (stage == 0) call fail('maturity is first, tenth or mature')
+        call capital_cost(mean, stage, overnight, spread)
+        ! Median and the band of one standard deviation, operation costs of the study (docs/power-plant.md)
+        do i = 1, 3
+            price(i) = electricity_cost(overnight*exp((i - 2)*spread), interest, construction_years, life_years, &
+                availability, 100.0_dp, 15.0_dp)
+        end do
+        print '(2x, a, 3es11.3)', 'overnight cost [$ of 2018 per kW], low, median, high', overnight*exp([-spread, 0.0_dp, spread])
+        print '(2x, a, 3es11.3)', 'overnight cost [10^9 $]                             ', &
+            overnight*exp([-spread, 0.0_dp, spread])*mean/1e6_dp
+        print '(2x, a, 3es11.3)', 'cost of electricity [$/MWh]                         ', price
+    end subroutine plant_power
+
+    subroutine outside_range(text, error)
+        character(*), intent(in) :: text
+        real(dp), intent(inout) :: error
+        print '(a)', 'OUTSIDE OF THE RANGE of present designs, '//text//': error doubled'
+        error = 2*error
+    end subroutine outside_range
 
     subroutine superconductor_limits(b, db, density)
         real(dp), intent(in) :: b, db, density

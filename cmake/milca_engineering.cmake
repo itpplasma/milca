@@ -1,8 +1,10 @@
-# Engineering limits of a device (docs/magnets.md).
+# Engineering limits of a device (docs/magnets.md, docs/coil-stress.md, docs/power-plant.md).
 target_sources(milca_core PRIVATE src/generated/milca_magnet_leaves.f90
-    src/engineering/superconductor.f90)
+    src/engineering/superconductor.f90
+    src/generated/milca_plant_leaves.f90 src/engineering/power_plant.f90)
 target_sources(milca_equilibrium PRIVATE src/engineering/conductor_field.f90
     src/engineering/coil_stress.f90)
+target_sources(milca_mhd PRIVATE src/engineering/pulse_length.f90)
 set_source_files_properties(src/generated/milca_magnet_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_magnets test/test_magnets.f90)
@@ -13,7 +15,7 @@ foreach(check strands cable surface legs circle coils racetrack)
     milca_test_labels(magnets_${check} fast CLASSES equilibrium TARGETS test_magnets)
 endforeach()
 add_executable(device_engineering app/device_engineering.f90)
-target_link_libraries(device_engineering PRIVATE milca_equilibrium)
+target_link_libraries(device_engineering PRIVATE milca_mhd)
 # Current of the 16 coils for 2 T at 3 m by Ampere's law, 2 pi R B/(16 mu0) = 1.875 MA
 add_test(NAME magnets_program COMMAND device_engineering test/data/coil_box/magnet.nml
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -27,3 +29,16 @@ foreach(check tube layers loads shape ring)
     set_tests_properties(coil_stress_${check} PROPERTIES TIMEOUT 60)
     milca_test_labels(coil_stress_${check} fast CLASSES equilibrium TARGETS test_coil_stress)
 endforeach()
+add_executable(test_plant test/test_plant.f90)
+target_link_libraries(test_plant PRIVATE milca_mhd)
+foreach(check balance ring pulse voltage cost)
+    add_test(NAME plant_${check} COMMAND test_plant ${check})
+    set_tests_properties(plant_${check} PROPERTIES TIMEOUT 60)
+    milca_test_labels(plant_${check} fast CLASSES mhd TARGETS test_plant)
+endforeach()
+# Net power added up by hand from the input: 942.7 MW gross, 341.3 MW recirculated
+add_test(NAME plant_program COMMAND device_engineering examples/engineering/plant.nml
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(plant_program PROPERTIES TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "net electric power .MW. +6[.]01[34][0-9]E[+]02")
+milca_test_labels(plant_program fast CLASSES mhd apps TARGETS device_engineering)

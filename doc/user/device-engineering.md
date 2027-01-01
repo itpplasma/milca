@@ -3,14 +3,16 @@ title: Engineering of the device
 
 `device_engineering` tells whether a tokamak or stellarator can be built around its plasma: radial build, forces and stresses of the coils
 ([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/coil-stress.md)), field at the conductor and margins of the superconductor
-([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/magnets.md)).
+([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/magnets.md)), and length of the pulse, net electric power, mass and cost
+([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/power-plant.md)).
 
 ```sh
 build/device_engineering examples/engineering/structure.nml
 build/device_engineering examples/engineering/magnets.nml
+build/device_engineering examples/engineering/plant.nml
 ```
 
-The input holds any number of namelists `&radial_build`, `&coil_stress` and `&magnet`. Each has an optional `title`. Lengths in m, fields in T, currents in A, temperatures in K, stresses in Pa, masses in kg.
+The input holds any number of namelists `&radial_build`, `&coil_stress`, `&magnet`, `&pulse`, `&core_mass` and `&plant`. Each has an optional `title`. Lengths in m, fields in T, currents in A, temperatures in K, stresses in Pa, masses in kg.
 
 ## Radial build of a tokamak
 
@@ -65,3 +67,41 @@ The output has the largest field and where it is, the force per length of coils 
 - `OUTSIDE OF THE RANGE` means that the critical surface was not measured at this field or temperature. The error is larger.
 - Strands of different makers differ by 30 %, tapes by more. Use `measured_density` for a design.
 - A quench and the heating by neutrons are not included.
+
+## Pulse of a tokamak
+
+| Entry of `&pulse` | Meaning | Default |
+|---|---|---|
+| `major_radius`, `minor_radius`, `elongation`, `current` | of the plasma | , , 1, |
+| `flux_swing` | of the solenoid in Wb, as `&radial_build` prints it. The flux of the vertical field is added | |
+| `internal_inductance`, `ejima`, `beta_poloidal` | \(l_i\), coefficient of the resistive flux of the ramp, \(\beta_p\) | 0.85, 0.45, 0 |
+| `lost_flux` | for breakdown, heating and the end of the pulse, in Wb | 30 |
+| `loop_volts` | voltage of the flat top, or the plasma: | |
+| `inductive_share` | part of the current that the voltage drives | 1 |
+| `temperature_axis`, `temperature_edge`, `density_axis`, `density_edge` | electrons in eV and m^-3 | , 100, , 1e19 |
+| `peaking` | exponents of \(1-x^2\) in temperature and density | 1, 1 |
+| `zeff`, `q_edge` | effective charge, safety factor at the edge | 1.5, 3 |
+
+## Mass around the plasma
+
+`&core_mass` takes up to 12 shells from inside: `inside`, `outside`, `above` are their thicknesses at the inner side, outer side and top, `density` in kg/m^3, `names`. `half_axes` are those of the
+inner face of the first shell, `major_radius` its centre, `coil_mass` coils and supports in kg.
+
+## Power and cost
+
+| Entry of `&plant` in MW | Meaning | Default |
+|---|---|---|
+| `p_fusion`, or `p_neutron` and `p_charged` | power of the reactions. With `p_fusion` alone D-T is assumed | |
+| `p_beam`, `p_electron_cyclotron`, `p_ion_cyclotron`, `p_lower_hybrid`, `p_other` | heating | 0 |
+| `plug_efficiency` | of these five | 0.4 |
+| `multiplication` | of the neutron power by reactions in the blanket | 1.2 |
+| `efficiency` | of turbines and generators | |
+| `pump_share`, `pump_efficiency` | pump power in the coolant over its heat, efficiency of the pumps | 0, 0.85 |
+| `p_cold`, `cold_temperature`, `carnot_share` | heat in the cold parts, their temperature in K, efficiency of the refrigerator over Carnot's | 0, 4.5, 0.25 |
+| `p_base` | tritium plant, supplies of the coils, buildings | 0 |
+| `burn_time`, `dwell_time` | of a pulse in s | steady |
+| `maturity` | cost of the `first` plant, the `tenth` or of `mature` technology | `tenth` |
+| `availability`, `interest`, `construction_years`, `life_years` | share of the year at full power, yearly interest, years | 0.75, 0.07, 7, 35 |
+
+- The cost follows from the net power and the published costs of other designs alone. It does not tell which of two designs is cheaper.
+- The low and high cost are one standard deviation away from the median.
