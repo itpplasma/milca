@@ -285,12 +285,14 @@ k = (G dB/dtheta - I dB/dphi_B)/(G + iota I) = |grad psi| k_G,   b' = 1/(lambda 
 
 along one field line of many poloidal turns, with `|grad psi| = psi' |grad s|`
 ([wells_ripple.f90](../src/mhd/wells_ripple.f90), `wells_eps_eff BC R0 B0 N_TURNS S...`, which also prints
-[Gamma_c](wall-loads.md#fast-measures-of-the-losses)).
+[Gamma_c](wall-loads.md#fast-measures-of-the-losses)). The wells are searched with eight samples per shortest wave of `B` on the line
+(`orbit_wells_samples`), since a turn of LHD crosses 20 field periods and more.
 
 | check | case | result |
 |---|---|---|
 | `B = B0 (1 - 0.08 cos(theta - 4 phi_B))` | quasi-helical | `eps_eff^(3/2)` 3e-30 (CTest `wells_ripple_limits`) |
 | same `+ delta B0 cos theta` | `delta = 1e-3, 2e-3` | ratio 3.98, `delta^2` |
+| `B = B0 (1 - 0.1 cos(40 phi_B) + 1e-3 cos theta)`, 108 wells per turn | limit of short wells: mean of `sin(theta)^2` times an integral over one well | 3e-4, expected error `(2 pi iota/40)^2 = 3e-3` (same CTest) |
 | W7-X, VMEC++ low beta, C++ booz_xform | `s = 0.1, 0.25, 0.5, 0.75`, 40 turns | NEO within 0.2 to 0.9 % once its booz_xform phase sign is fixed; `<|grad s|>` equals the VMEC `A/V'` within 3e-4 |
 
 ### Binormal drift and the superbanana plateau

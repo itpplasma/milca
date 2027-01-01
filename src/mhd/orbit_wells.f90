@@ -21,7 +21,7 @@ module milca_orbit_wells
     use milca_orbit_spectrum_leaves, only: orbit_wells_rates, orbit_wells_binormal
     implicit none
     private
-    public :: well_t, orbit_wells_find, orbit_well_integrals
+    public :: well_t, orbit_wells_find, orbit_well_integrals, orbit_wells_samples
 
     real(dp), parameter :: pi = 4*atan(1.0_dp)
 
@@ -35,6 +35,14 @@ module milca_orbit_wells
     end type
 
 contains
+
+    !> Samples per poloidal turn that give eight to the shortest wave of B along the line, whose
+    !> phase is m theta - n nper phi_B. A fixed number misses wells where a turn crosses many field
+    !> periods.
+    pure integer function orbit_wells_samples(surf) result(n)
+        type(boozer_surface_t), intent(in) :: surf
+        n = max(64, 8*ceiling(maxval(abs(surf%m - surf%n*surf%nper/surf%iota))))
+    end function orbit_wells_samples
 
     !> All wells of eta along phi_B = phi0 + q theta, theta in
     !> [theta_lo, theta_hi], that close inside the range. n_sample samples

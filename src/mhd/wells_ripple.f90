@@ -15,7 +15,7 @@ module milca_wells_ripple
     use fortnum_quadrature, only: gauss_legendre
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame, &
         boozer_point_t, boozer_point
-    use milca_orbit_wells, only: well_t, orbit_wells_find
+    use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_wells_samples
     implicit none
     private
     public :: wells_eps_eff
@@ -32,22 +32,21 @@ contains
         integer, intent(in) :: n_turns, n_panel, n_eta, n_gauss
         real(dp), intent(out) :: eps32
         integer, intent(out) :: status
-        real(dp), allocatable :: xe(:), we(:), xg(:), wg(:)
+        real(dp), allocatable :: xe(:), we(:)
         type(well_t), allocatable :: wells(:)
         real(dp) :: q, theta_hi, bmin, bmax, y2, y3, total, lo, hi, bp, lam, h, ri
-        integer :: p, k, j, nline
+        integer :: p, k, j, n, samples
         status = 1
         eps32 = 0
         if (n_turns < 1 .or. n_eta < 1 .or. n_panel < 1 .or. surf%iota == 0) return
         q = 1/surf%iota
         theta_hi = 2*pi*n_turns
-        ! Line averages and the extrema of B on a fine Gauss grid.
-        nline = 64*n_turns
-        allocate (xg(nline), wg(nline))
-        call gauss_legendre(nline, xg, wg)
+        ! Line averages and the extrema of B.
+        samples = orbit_wells_samples(surf)
+        n = samples*n_turns
         y2 = 0; y3 = 0; bmin = huge(1.0_dp); bmax = 0
-        do j = 1, nline
-            call line_sample(theta_hi*(xg(j) + 1)/2, theta_hi*wg(j)/2)
+        do j = 1, n
+            call line_sample(theta_hi*(j - 0.5_dp)/n, theta_hi/n)
         end do
         allocate (xe(n_eta), we(n_eta))
         call gauss_legendre(n_eta, xe, we)
@@ -62,7 +61,7 @@ contains
             do k = 1, n_eta
                 bp = (lo + (hi - lo)*(xe(k) + 1)/2)/b0
                 lam = 1/(bp*b0)
-                call orbit_wells_find(surf, phi0, lam, 0.0_dp, theta_hi, 64, wells)
+                call orbit_wells_find(surf, phi0, lam, 0.0_dp, theta_hi, samples, wells)
                 do j = 1, size(wells)
                     call well_h_i(wells(j), lam, h, ri)
                     if (ri > 0) total = total + (hi - lo)/(2*b0)*we(k)*h*h/ri
