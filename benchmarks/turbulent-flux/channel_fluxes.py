@@ -134,7 +134,7 @@ def compare(root, path):
     for row in open(path):
         x = row.strip().split(",")
         if x[0].split()[0] in DISCHARGES:
-            found[x[0]] = [float(y) for y in x[1:]]
+            found[x[0]] = [float(y) for y in x[1:] if y]
     for name in DISCHARGES:
         d = Discharge(root, name)
         print(f"\n{name}: r/a, electrons: balance, ion scale, electron scale; ions: balance, rule; share left by gamma_E")
