@@ -47,8 +47,8 @@ contains
                 unused(1), unused(2), unused(3), unused(4), unused(5), unused(6))
             n%dtritium(1) = 100*n%dtritium(1)
             n%multiplication = m(1) + m(2)*exp(-b/m(3))
-            ! Real blankets have ribs and gaps: 5 %. Share of neutrons without a blanket: a quarter of it
-            ! was within 8 % in the torus
+            ! Real blankets have ribs and gaps: 5 %. Neutrons without a blanket: set to the largest deviation in the
+            ! torus, 7.6 % with 22 % of them
             n%tritium_error = norm2([c(7)/c(1), 0.05_dp, 0.35_dp*(1 - coverage)])
             n%multiplication_error = hypot(m(4)/m(1), 0.03_dp)
         end associate

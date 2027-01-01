@@ -40,7 +40,7 @@ Limits by default: 1e19 n/cm^2 above 0.1 MeV and 2 mW/cm^3, those of ARIES-CS [1
 
 | Quantity | Error | Reason |
 |---|---|---|
-| breeding | 5 % and $0.35(1-c)$ | ribs and gaps of real blankets, by judgement. (1) against the torus below |
+| breeding | 5 % and $0.35(1-c)$ | ribs and gaps of real blankets, by judgement. The second term was set after the largest deviation of (1) from the torus below, so the torus does not test it |
 | multiplication | 4 to 5 % | fit, chamber walls |
 | heat and flux at the coil | factor 1.35 with the error of the fit: 3 to 20 %, for the flux behind lead-lithium 36 to 42 % | fit at a thickness that it has not seen. Homogeneous layers and a plane wall, by judgement |
 
@@ -57,7 +57,7 @@ raise the values at the coil by orders of magnitude.
 | all derivatives against differences | 1e-6 |
 | burned tritium by Avogadro's number | 1e-5 |
 
-Nothing is fitted to the torus. Breeding in proportion to the coverage would be 21 % too high for `lead_lithium`, 9 % for `ceramic` and 3 % for `flibe`. In `flibe` neutrons that the water of the divertor slowed down still breed,
+No coefficient of the breeding is fitted to the torus. Breeding in proportion to the coverage would be 21 % too high for `lead_lithium`, 9 % for `ceramic` and 3 % for `flibe`. In `flibe` neutrons that the water of the divertor slowed down still breed,
 which (1) leaves out.
 
 ## Comparison with PROCESS and published designs

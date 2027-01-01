@@ -27,7 +27,7 @@ contains
                 deviation(k) = n%tritium/openmc(k, i) - 1
                 ! Breeding in proportion to the coverage is 3 to 21 % too high
                 if (k > 2) then
-                    call check(abs(deviation(k)) < n%tritium_error, 'stated error')
+                    call check(abs(deviation(k)) < n%tritium_error, 'error that was set to cover these runs')
                     simple = 0.78049_dp*openmc(k - 2, i)/openmc(k, i) - 1
                     if (i < 3) call check(abs(deviation(k)) < abs(simple), 'better than the share of the wall')
                 end if
