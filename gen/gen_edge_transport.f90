@@ -3,7 +3,8 @@ program gen_edge_transport
     ! Temperatures enter as logarithms y = ln(T/eV), densities as l = ln(n/m^-3).
     ! - parallel_heat: power through a flux tube from the state a to b. The conduction
     !   kap0 T^p is integrated along the tube (Kirchhoff), reduced by the free-streaming
-    !   conduction of the length lc and limited to the fraction alf of n v T.
+    !   conduction of the length lc and limited to the fraction alf of n v T, in the form that
+    !   hs chooses between the two of limiter.
     ! - cross_heat: power across the field between a node i and its neighbours a and b in
     !   the plane, with the coefficient at i.
     ! - sheath_heat: power of a sonic flow into the wall.
@@ -33,7 +34,7 @@ program gen_edge_transport
     type(expr_t) :: re, ri, la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
         ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, &
-        x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh, ga, gb, eta0
+        x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh, ga, gb, eta0, alp, hs, hot
 
 
     call w%open('gen_edge_transport', 'src/generated/milca_edge_transport_leaves.f90')
@@ -45,7 +46,7 @@ program gen_edge_transport
 
     la = sym('la'); lb = sym('lb'); ya = sym('ya'); yb = sym('yb')
     kap0 = sym('kap0'); p = sym('p'); qe = sym('qe'); m = sym('m')
-    alf = sym('alf'); lc = sym('lc'); s = sym('s'); area = sym('area')
+    alf = sym('alf'); lc = sym('lc'); s = sym('s'); area = sym('area'); hs = sym('hs')
     ! Free streaming is that of the temperature up Ta + (1 - up) Tb: the mean between two
     ! nodes, the node itself in front of a wall, where the flux then falls with Tb.
     up = sym('up')
@@ -55,9 +56,9 @@ program gen_edge_transport
     qsh = kap0*(exp((p + 1)*ya) - exp((p + 1)*yb))/((p + 1)*s)
     wide = 1 + kap0*exp(p*log(tm))/(qe*n*v*lc)
     q = qsh/wide
-    power = area*q/sqrt(1 + (q/(alf*qe*n*v*tm))**2)
+    power = area*q/limiter(q/(alf*qe*n*v*tm))
     call w%emit('parallel_heat', [character(4) :: 'la', 'lb', 'ya', 'yb', 'kap0', 'p', 'qe', &
-        'm', 'alf', 'lc', 's', 'area', 'up'], &
+        'm', 'alf', 'lc', 's', 'area', 'up', 'hs'], &
         [character(4) :: 'f', 'f_la', 'f_lb', 'f_ya', 'f_yb'], &
         [power, diff(power, la), diff(power, lb), diff(power, ya), diff(power, yb)])
     z = exp((p + 1)*ya)
@@ -127,9 +128,9 @@ program gen_edge_transport
     n = exp((la + lb)/2)
     q = eta0*exp(rat(5_8, 2_8)*log(tm))
     q = q/(1 + q/(lc*sqrt(qe*tm*mi)*n))*((gb*ub - ga*ua)/s + sym('wp'))
-    q = area*q/sqrt(1 + (q/(alf*qe*n*tm))**2)
+    q = area*q/limiter(q/(alf*qe*n*tm))
     call emit_all('leg_viscosity', [character(3) :: 'la', 'lb', 'ia', 'ib', 'ua', 'ub'], &
-        [character(4) :: 'area', 's', 'ga', 'gb', 'eta0', 'alf', 'lc', 'mi', 'qe', 'wp'], &
+        [character(4) :: 'area', 's', 'ga', 'gb', 'eta0', 'alf', 'lc', 'mi', 'qe', 'wp', 'hs'], &
         [character(3) :: 'a', 'b', 'h'], [ga*q, gb*q, q*(gb*ub - ga*ua)])
 
     ! Flux from the node i to its neighbour a, with the neighbour b in the other direction,
@@ -166,25 +167,28 @@ program gen_edge_transport
     d = re*gas*exp(lam - bar)
     ti = qe*(re*gas - d)
     tm = (exp(ye) + exp(ze))/2
-    te = ph + tm*(log(n) - li) + rat(171_8, 100_8)*(exp(ze) - exp(ye)) - x*exp(ze)
+    ! The thermal force of electrons falls with their conduction where alf limits both.
+    alp = sym('alp')/limiter(heat_ratio(ye, ze, re*exp(li), exp(ye)))
+    te = ph + tm*(log(n) - li) + (1 + alp)*(exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
-        'ev', 'two', 're', 'ri'], &
+        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs'], &
         [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o'], &
         [gas, gas*c/2, fa, fb, &
-        rat(5_8, 2_8)*re*gas*qe*exp(ye) - rat(321_8, 100_8)*exp(ye)*ti, &
+        rat(5_8, 2_8)*re*gas*qe*exp(ye) - (rat(5_8, 2_8) + alp)*exp(ye)*ti, &
         rat(5_8, 2_8)*ri*gas*qe*exp(yi), (sym('two') + bar)*d*qe*exp(ze), sym('gami')*ri*gas*qe*exp(zi), ti, &
         ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(re*exp(li))*te])
 
     ! Ohm's law along the field.
     pa = sym('pa'); pb = sym('pb')
-    tm = (exp(ea) + exp(eb))/2
+    tm = (exp(ea) + exp(eb))/2; hot = sym('hot')
     n = exp((la + lb)/2)
-    ti = area/s*conductivity(n)*(pa - pb - tm*(la - lb) - rat(171_8, 100_8)*(exp(ea) - exp(eb)))
+    alp = sym('alp')/limiter(heat_ratio(ea, eb, n, hot*exp(ea) + (1 - hot)*exp(eb)))
+    ti = area/s*conductivity(n)*(pa - pb - tm*(la - lb) - (1 + alp)*(exp(ea) - exp(eb)))
     call emit_all('leg_current', [character(3) :: 'la', 'lb', 'ea', 'eb', 'pa', 'pb'], &
-        [character(4) :: 'kap0', 'm', 'lc', 's', 'area', 'qe', 'up'], &
+        [character(4) :: 'kap0', 'm', 'lc', 's', 'area', 'qe', 'up', 'alp', 'alf', 'hs', 'hot'], &
         [character(3) :: 'j', 'q', 'w'], [ti, &
-        -rat(321_8, 100_8)*(up*exp(ea) + (1 - up)*exp(eb))*ti, ti*(pa - pb)])
+        -(rat(5_8, 2_8) + alp)*(up*exp(ea) + (1 - up)*exp(eb))*ti, ti*(pa - pb)])
 
     ! Current across the field with the conductivity e^2 n (ds/Te + dt), dt per eV. Inside the
     ! separatrix (amb = 1) it drives the field to the balance of the ion pressure with the poloidal
@@ -311,6 +315,23 @@ program gen_edge_transport
     call w%line('end module milca_edge_transport_leaves')
     call w%close()
 contains
+    !> What divides a flux x times its limit: (1 + x^2)^(1/2) for hs = 0, 1 + |x| for hs = 1
+    !> [Schneider et al. 2006, Sec. 2.1.4]. The corner at 0 is rounded over 1e-4.
+    type(expr_t) function limiter(x)
+        type(expr_t), intent(in) :: x
+        type(expr_t) :: small
+        small = rat(1_8, 10000_8)
+        limiter = (1 - hs)*sqrt(1 + x**2) + hs*(1 - small + sqrt(x**2 + small**2))
+    end function limiter
+
+    !> Conduction of electrons between the temperatures exp(y1) and exp(y2) over its limit
+    !> at the temperature top, that of the hot end as in parallel_heat.
+    type(expr_t) function heat_ratio(y1, y2, nn, top)
+        type(expr_t), intent(in) :: y1, y2, nn, top
+        heat_ratio = kap0*(exp(rat(7_8, 2_8)*y1) - exp(rat(7_8, 2_8)*y2))/(rat(7_8, 2_8)*s)/ &
+            (alf*qe*nn*sqrt(qe*top/m)*top)
+    end function heat_ratio
+
     ! Conductivity of the density nn at the temperature tm, 1.96/3.2 kappa/T with the
     ! conduction kappa of electrons and its reduction at long mean free path.
     type(expr_t) function conductivity(nn)

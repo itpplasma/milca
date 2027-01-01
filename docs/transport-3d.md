@@ -63,7 +63,18 @@ with the collision time \(\tau_i\) of the ions, \(v_i\) and \(L_c\) as in (5) fo
 \(W=\frac14\nabla\times\frac{\mathbf b}B\cdot(\nabla\phi+\nabla p_i/(en)+c\nabla T_i/e)\) with \(c=1.61\), and \(c=-k\) where \(k\) is the poloidal flow of (16). \(W\) vanishes with \(u\) in a rigid rotation. The
 stress is half of \(p_i\) in front of the X-point of TCV and 0.01 of it in the cold leg.
 
-The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
+The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n_e\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
+
+Three options bring these closures to the form of published runs of edge codes. Each is off by default.
+
+| Option | Instead | Form | Use |
+|---|---|---|---|
+| `limit_form = 'harmonic'` | `'smooth'`, \(1/\sqrt{1+x^2}\) | \(1/(1+\lvert x\rvert)\) for both heat fluxes and the stress at \(x\) times the limit | [Schneider et al. 2006](https://doi.org/10.1002/ctpp.200610001), Sec. 2.1.4, and [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eq. (43). Near the limit it lets 30 % less heat pass. Both forms join the collisional and the free flux by hand and neither is derived, so the choice is a convention and a comparison takes that of the reference |
+| `thermal_force_limited` | 0.71 | 0.71 falls as the conduction of the electrons does, with the same \(x\) | SOLPS-ITER |
+| `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
+
+Missing inside the separatrix are the factors of Rozhansky et al. 2009, Eqs. (36) and (39), that reduce the parallel heat conduction and stress of the ions at low collisionality. In the published state of
+TCV-X21 they are 0.58 to 0.73 and 0.11 to 0.19, at \(T_i\) within 1.5 to 3 % of its mean on each surface.
 
 `exchange_rho` > 0 leaves \(P_{ei}\) out inside this radius. Each species then carries its `power_w` across it, as across the inner boundary of an edge code, which makes the powers
 comparable. In TCV-X21 with 62.5 kW to each species, \(P_{ei}\) takes 27 kW from the ions inside \(\rho=0.9\), where the grid of SOLPS-ITER begins with 62.5 kW in the ions.
@@ -210,7 +221,7 @@ selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) st
 | Surface | Conditions |
 |---|---|
 | inner | \(n\) = `inner_density_m3`, \(u=0\), no net current, one \(T_e\) and one \(T_i\), whose values follow from the power `power_w` that each species brings in. Atoms that arrive do not return |
-| outer, area \(S\) | ions \(\alpha\,nc_sS\) with the momentum \(m_iu\) each, heat \(\beta\,nc_sT_\sigma S\) of each species, \(c_s^2=(T_e+T_i)/m_i\), (\(\alpha,\beta\)) = `side_leak`. The share `recycling` of the ions returns as atoms of \(T_i\) |
+| outer, area \(S\) | ions \(\alpha\,nc_sS\) with the momentum \(m_iu\) each, heat \(\beta\,nc_sT_\sigma S\) of each species, \(c_s^2=(T_e+T_i)/m_i\), (\(\alpha,\beta\)) = `side_leak`. The share `recycling` of the ions returns as atoms of \(T_i\) or, with `side_release = 'reflected'`, as from a wall. Carbon leaves with \(\alpha n_kc_sS\) and stays away |
 | private | no flux |
 
 The power through the inner surface counts conduction, \(\frac52T\) per particle that diffuses and \(\frac32T\) per particle that E x B carries. The published fluxes of SOLPS-ITER add up
@@ -220,7 +231,7 @@ Nodes up to `order/2+1` cells beyond the inner surface take its values, so that 
 species. The boundary lies between two nodes of the grid, an error of first order. The faces towards the vacuum form stairs, of which only the projection on the surface counts.
 Between inner surface and separatrix \(a=0\) in (16), as in the scrape-off layer. `drift_rho = 0` keeps the drifts at full strength up to the inner surface.
 
-With `inner_at_m` the one-dimensional result is missing (NaN), and `neoclassical`, `ripple`, `density_separatrix_m3`, the charge states of an impurity, `ion_markers` and `probe_csv` are refused.
+With `inner_at_m` the one-dimensional result is missing (NaN), and `neoclassical`, `ripple`, `density_separatrix_m3`, the trace of an impurity, `ion_markers` and `probe_csv` are refused. `carbon_wall` works.
 
 To repeat a case of SOLPS-ITER:
 
@@ -293,6 +304,8 @@ With \(n\) the density of the fuel, \(r_e=1+\sum kn_k/n\) electrons and \(r_i=1+
 | pressure of (2), sound speed, convected heat | \(n(r_eT_e+r_iT_i)\), \(r_e\) and \(r_i\) times that of the fuel |
 | heat across the field | \(r_en\chi_e\nabla T_e\), \(r_in\chi_i\nabla T_i\) |
 | sheath | \(r_e\) electrons per ion of the fuel |
+| inertia, sound speed | \(\rho=n(m_i+m_z\sum n_k/n)\), \(c_s=\sqrt{p/\rho}\), not in the drifts |
+| thermal force | 0.71 times \(\frac{3.176}{1.485}\frac{Z+0.485}{Z+2.176}\), within 1.3 % of Braginskii |
 | rates of atoms and molecules | \(n_e=r_en\) |
 | \(\kappa_e\), \(\sigma_\parallel\) | times \(\frac{5.2}{1.24}\frac{Z+0.24}{Z(Z+4.2)}\), \(\frac{1}{Z(0.58+0.74/(0.76+Z))}\), \(Z=Z_{eff}\) |
 | \(\kappa_i\), \(\eta\) | relaxation of every kind of ions by collisions with all |
@@ -362,6 +375,14 @@ and ionisation, recombination takes \(\alpha n^2\) with \(m_iu\) and \(\frac32T_
 `reflection_files` holds the shares \(R_N\) and \(R_E\) of particles and energy that the wall reflects over energy and angle to the normal, as MILCA tables. An atom of the energy
 \(E\) then leaves the wall with \(ER_E/R_N\) in \(R_N\) of all cases and else with `release_ev`. An ion arrives at `ion_angle_deg` with its heat and
 \(\frac{T_e}2\ln\frac{m_i}{2\pi m_e(1+T_i/T_e)}\) of the sheath. Below and above the table its last values hold.
+
+With `ion_impact = 'maxwellian'` every ion is drawn from the flux
+
+$$f(\mathbf v)\propto v_n\exp\Big(-\frac{m_i(\mathbf v-c_s\mathbf b)^2}{2T_i}\Big),\qquad v_n>0,$$
+
+at the plate, gains the energy of the calculated sheath in the normal direction and is reflected at its own energy and angle [EIRENE manual, Secs. 1.5.1 and 2.7]. In the published
+state of TCV-X21 this reflects 0.345 and 0.361 of the ions at the two targets with 41.8 and 38.0 eV per atom, where EIRENE has 0.341 and 0.359 with 42.6 and 38.7 eV.
+`side_release = 'reflected'` treats the ions through the outer boundary like this without drift and sheath, mean energy \(2T_i\).
 
 `molecule_file = 'amjuel.tex'` lets the ions and atoms that are not reflected leave the wall as [molecules](wall-loads.md#molecules) of the temperature `wall_k` (1160 K) instead of
 atoms with `release_ev`. It needs `atom_rounds` and the file of AMJUEL from [eirene.de](https://www.eirene.de), which MILCA does not contain. With the ions \(A_M\) made of molecules less those

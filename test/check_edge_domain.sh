@@ -3,7 +3,8 @@
 # temperature per species and the power given there, a share of n c_s out of the outer one. First
 # with fluid atoms, then with atoms as particles, with synthetic rates. Density and temperatures
 # are those asked for, the area of the outer boundary is that of its surface, and the ions that
-# enter are the atoms that the inner boundary and the wall keep.
+# enter are the atoms that the inner boundary and the wall keep. The particles have the limits, the
+# thermal force and the impact of the ions of an edge code, and its atoms from the outer boundary.
 # Usage: check_edge_domain.sh EDGE_TRANSPORT CASE   CASE of edge_transport without flow
 set -e
 dir=edge-domain
@@ -21,6 +22,20 @@ sed -e "s#power_w = .*#$plasma#; s/grid_nodes = .*/grid_nodes = 40, 64, toleranc
 sed -e "s/'fluid'/'particles'/; s/atom_markers/atom_rounds = 14, atom_markers/" \
     -e "s#csv_dir = .*#csv_dir = '$dir', start_csv = '$dir/fluid_nodes.csv'#" \
     $dir/fluid.nml > $dir/particles.nml
+# Shares of particles and energy that the wall reflects, R = 1 - (1 - R0) cos(angle).
+reflect() {
+  printf '# quantity: particle_reflection\n# process: %s\n# source: synthetic\n# x: eV\n# y: 1\n' $1 | \
+    sed "s/particle_reflection/$1_reflection/"
+  printf '# second: deg\n# second_values: 0 30 60 85\n'
+  awk -v r="$2" 'BEGIN {c[1] = 1; c[2] = 0.866; c[3] = 0.5; c[4] = 0.087
+    for (e = 1; e <= 10000; e *= 10) {
+      printf "%g", e; for (k = 1; k <= 4; k++) printf " %.5f", 1 - (1 - r/e^0.1)*c[k]; print ""}}'
+}
+reflect particle 0.5 > $dir/share.dat; reflect energy 0.3 > $dir/energy.dat
+options="limit_form = 'harmonic', thermal_force_limited = T, coulomb_log_cold = T"
+options="$options, ion_impact = 'maxwellian', side_release = 'reflected'"
+options="$options, reflection_files = '$dir/share.dat', '$dir/energy.dat'"
+sed -i "s#atom_rounds#$options, atom_rounds#" $dir/particles.nml
 for name in fluid particles; do "$1" --config $dir/$name.nml > $dir/$name.log; done
 # Plasma and particles approach each other slowly: with 800000 particles the ions that enter still
 # exceed those kept by 4.7 % after 10 rounds. 50000 particles add a scatter of about 2.5 %.
@@ -42,6 +57,7 @@ awk -F, '
     a = v[1, "ions_inner_s"]/v[1, "atoms_pumped_s"] - 1
     b = v[2, "ions_inner_s"]/((1 - v[2, "share_ionised_particles"])* \
       (v[2, "ions_to_wall_s"] + v[2, "ions_side_s"])) - 1
-    print n, bad + 0, te, ti, a, b, v[2, "atoms_absorbed_inner_s"]/v[2, "ions_inner_s"]
-    exit !(n > 20 && !bad && a*a < 1e-10 && b*b < 0.1^2)
+    c = v[2, "atoms_from_side_s"]/v[2, "ions_side_s"] - 1
+    print n, bad + 0, te, ti, a, b, v[2, "atoms_absorbed_inner_s"]/v[2, "ions_inner_s"], c
+    exit !(n > 20 && !bad && a*a < 1e-10 && b*b < 0.1^2 && c*c < 1e-10)
   }' $dir/fluid_summary.csv $dir/particles_summary.csv $dir/particles_nodes.csv
