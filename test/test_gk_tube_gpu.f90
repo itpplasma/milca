@@ -55,19 +55,22 @@ program test_gk_tube_gpu
         call gk_gpu_vjp(g, 4, 6, 7, s%dt_step, ag, st); call fetch()
         call check('adjoint', distance(a, b))
         call check('adjoint of the parameters', maxval(abs(ap - ag)/abs(ap)))
-        ! Ten adaptive steps, whose lengths follow from the state
+        ! Ten adaptive steps, whose lengths follow from the state, and one cut short by the end of the run, which
+        ! keeps the end damping of the full step
         call gk_gpu_put(g, 0, q, st)
         s%q = q; s%t = 0
         do steps = 1, 10
             dt = gk_nl_dt(s)
             call gk_nl_step(s, dt)
         end do
+        dt = gk_nl_dt(s)
+        call gk_nl_step(s, 0.3_dp*dt, dt)
         t = 0
         call gk_gpu_advance(g, t, s%t, steps, dt, st)
         if (st /= 0) error stop 'gk_gpu_advance'
-        if (steps < 10 .or. steps > 11) error stop 'FAIL: number of steps'
+        if (steps /= 11) error stop 'FAIL: number of steps'
         call gk_gpu_get(g, 0, b, st)
-        call check('ten steps', distance(s%q, b)/10)
+        call check('eleven steps', distance(s%q, b)/11)
         call gk_gpu_put(g, 0, s%q, st)
         call gk_gpu_diagnose(g, s, r, st)
         if (st /= 0) error stop 'gk_gpu_diagnose'
