@@ -22,6 +22,8 @@
 !!     F at birth included. Slope of their pressure against differences;
 !! (k) ions of ever higher energy only dilute the others: the growth rate without them within their
 !!     density over their temperature, for both distributions.
+!! (l) fast Maxwellian ions in resonance with their drift, in a uniform field and potential, against the
+!!     integral over both velocities. Limit: error of the rule in ln E, 5e-4, and of the pitch cells
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -84,6 +86,7 @@ program test_gk_line
 
     call straight_orbits()
     call born_on_straight_orbits()
+    call hot_in_resonance()
     call rounded_maxima()
 
     ! (d)
@@ -210,6 +213,45 @@ contains
         end do
         call check('slope of their pressure', abs((p(1) - p(3))/(2*h)/change - 1), 1e-6_dp)
     end subroutine born_on_straight_orbits
+
+    !> (l)
+    subroutine hot_in_resonance()
+        type(gk_line_t) :: line
+        type(gk_species_t) :: hot(1)
+        integer, parameter :: points = 121, energies = 24, speeds = 2000
+        real(dp), parameter :: ky = 0.5_dp, temperature = 20, mass = 1.5_dp, charge = 2, c = 0.3_dp, g = 0.25_dp, &
+            k2 = 0.8_dp, fprim = 0.5_dp, tprim = 2, width = 7
+        complex(dp) :: m(points, points), local
+        real(dp) :: along, across, e, drift, d, error
+        integer :: i, j
+        ! Steps long enough that no particle feels the ends
+        line%dl = 10
+        allocate (line%bmag(points), source=1 + 1e-9_dp)
+        line%bmag(points/2 + 1) = 1
+        allocate (line%wave2(points), source=k2)
+        allocate (line%curvature(points), source=c)
+        allocate (line%gradb(points), source=g)
+        call gk_line_setup(line, 0, 48, energies)
+        hot(1) = gk_species_t(charge=charge, temperature=temperature, mass=mass, fprim=fprim, tprim=tprim, fast=.true.)
+        call gk_line_matrix(line, hot, ky, w, m)
+        ! Uniform phi, in velocities over (2 T/m)^(1/2)
+        d = width/speeds; local = 0
+        do j = 1, speeds
+            across = (j - 0.5_dp)*d
+            do i = 1, speeds
+                along = (i - 0.5_dp)*d; e = along**2 + across**2
+                drift = ky*temperature/charge*(2*c*along**2 + g*across**2)
+                local = local + exp(-e)*across*bessel_j0(ky/charge*across*sqrt(2*temperature*mass*k2))**2 &
+                    *(w*charge/temperature - ky*(fprim + tprim*(e - 1.5_dp)))/(w - drift)
+            end do
+        end do
+        local = charge*(charge/temperature - local*4/sqrt(acos(-1.0_dp))*d**2)
+        ! Pole of the trapezoidal rule in ln E
+        error = exp(-2*acos(-1.0_dp)*atan2(aimag(w), real(w))*(energies - 1)/8.9_dp)
+        print '(a, 4f9.5, es9.1)', 'hot ions in resonance, line and local integral, error', sum(m(points/2 + 1, :)), &
+            local, error
+        call check('hot ions in resonance', abs(sum(m(points/2 + 1, :))/local - 1), 3e-3_dp)
+    end subroutine hot_in_resonance
 
     subroutine dilution()
         type(gk_species_t) :: three(3)

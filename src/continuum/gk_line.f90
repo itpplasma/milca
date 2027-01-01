@@ -41,6 +41,9 @@ module milca_gk_line
         !> E_b and E_c = m v_c^2/2 over the temperature for (3), which takes no collisions. t is then
         !! -a d ln E_c/dx. birth = 0: Maxwellian
         real(dp) :: birth = 0, critical = 0
+        !> Energies of a Maxwellian in equal steps of ln E. A drift resonance at E << T then needs as
+        !! many as one at T, and the error falls as exp(-2 pi arg(E_res)/step)
+        logical :: fast = .false.
     end type gk_species_t
 
     !> Node of the energy of a species: E over T_s, its weight, and the terms of the source, of
@@ -66,6 +69,7 @@ module milca_gk_line
         real(dp), allocatable :: coupling(:, :) !! entries of a row of pitch
         integer, allocatable :: neighbour(:, :) !! and their columns
         real(dp), allocatable :: energy(:), weight(:)
+        real(dp), allocatable :: hot(:), hot_weight(:) !! for species with fast
         real(dp), allocatable :: fast(:), fast_weight(:) !! v over that of birth
         !> Edges lambda_-, lambda_+ of a cell, its step from the trapping boundary or, for passing
         !! ones, from xi = 0 at the largest field, and the cell behind its lower edge (z, cell)
@@ -251,15 +255,24 @@ contains
     end subroutine gk_line_setup
 
     subroutine set_energies(t, energies)
-        !! Nodes of a Maxwellian and those of (3) in v/v_b, whose last one is the shell at 1
+        !! Nodes of a Maxwellian, those in equal steps of ln E, and those of (3) in v/v_b, Gauss points
+        !! of its logarithm with the shell at 1 as the last one. Below the lowest nodes lie 1e-4 and,
+        !! for E_c > E_b/10, 1e-5 of the density
         type(gk_line_t), intent(inout) :: t
         integer, intent(in) :: energies
+        real(dp), parameter :: range(2) = [-6.0_dp, 2.9_dp], depth = -9
+        integer :: i
         allocate (t%energy(energies), t%weight(energies))
         call gauss_gen_laguerre(energies, 0.5_dp, t%energy, t%weight)
         t%weight = t%weight/sum(t%weight)
+        t%hot = exp([(range(1) + (i - 1)*(range(2) - range(1))/(energies - 1), i=1, energies)])
+        t%hot_weight = t%hot**1.5_dp*exp(-t%hot)
+        t%hot_weight = t%hot_weight/sum(t%hot_weight)
         if (allocated(t%fast)) deallocate (t%fast, t%fast_weight)
         allocate (t%fast(energies), t%fast_weight(energies))
-        call gauss_legendre_ab(energies - 1, 0.0_dp, 1.0_dp, t%fast, t%fast_weight)
+        call gauss_legendre_ab(energies - 1, depth, 0.0_dp, t%fast, t%fast_weight)
+        t%fast = exp(t%fast/2)
+        t%fast_weight = t%fast_weight*t%fast/2
         t%fast(energies) = 1; t%fast_weight(energies) = 1
     end subroutine set_energies
 
@@ -270,7 +283,11 @@ contains
         integer, intent(in) :: i
         real(dp) :: x, y, ratio, scale, part, d_scale, d_part(2), total, d_total
         if (s%birth <= 0) then
-            p%e = t%energy(i); p%weight = t%weight(i)
+            if (s%fast) then
+                p%e = t%hot(i); p%weight = t%hot_weight(i)
+            else
+                p%e = t%energy(i); p%weight = t%weight(i)
+            end if
             p%source = [1.0_dp, 1.0_dp, p%e - 1.5_dp]
             return
         end if
