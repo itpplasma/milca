@@ -214,7 +214,7 @@ No parameter was adjusted to these data.
 ## Open points
 
 - Driven current. It needs the adjoint solution of the collision operator with trapped particles in the same field and is not calculated.
-- Diffraction. The [conversion at the cut-off](cyclotron-wave-conversion.md) is a program of its own and not yet coupled to the rays.
+- Diffraction. The [conversion at the cut-off](cyclotron-wave-conversion.md) averages over the plane waves of the beam, the absorption does not. It is not combined with several passes.
 - Broadening by edge turbulence from measured fluctuations instead of the DIII-D range.
 
 ## References

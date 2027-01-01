@@ -420,11 +420,20 @@ contains
         end do
     end subroutine ec_vacuum_mix
 
-    pure real(dp) function ec_mjolhus(length, y, ny, nz) result(t)
+    pure real(dp) function ec_mjolhus(length, y, ny, nz, waist) result(t)
         !! Conversion of the O mode for a long gradient across B (Mjolhus 1984): length is k0 times
-        !! the scale length of the density at the cut-off X = 1, y = |Y|, nz along B
+        !! the scale length of the density at the cut-off X = 1, y = |Y|, nz along B. With waist,
+        !! k0 times the 1/e radius of the field, the mean over the plane waves of a round beam,
+        !! exp(-(waist q)^2/2) in each direction q across it
         real(dp), intent(in) :: length, y, ny, nz
-        t = exp(-acos(-1.0_dp)*length*sqrt(y/2)*(2*(1 + y)*(sqrt(y/(1 + y)) - abs(nz))**2 + ny**2))
+        real(dp), intent(in), optional :: waist
+        real(dp) :: across, along, best, spread(2)
+        across = acos(-1.0_dp)*length*sqrt(y/2); along = 2*(1 + y)*across
+        best = sqrt(y/(1 + y)); spread = 1
+        if (present(waist)) then
+            if (waist > 0) spread = 1 + 2*[across, along*(1 - nz**2)]/waist**2
+        end if
+        t = exp(-across*ny**2/spread(1) - along*(best - abs(nz))**2/spread(2))/sqrt(product(spread))
     end function ec_mjolhus
 
     pure function inverse(a) result(b)

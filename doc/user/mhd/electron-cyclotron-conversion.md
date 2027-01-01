@@ -35,4 +35,4 @@ formula of a long gradient       1.000000
 plane wave, warm plasma          0.999546
 ```
 
-The layer is flat, and the density has to rise to where no wave propagates. The absorption of the Bernstein wave further inside is not calculated.
+The layer is flat, and the density has to rise to where no wave propagates. [`ec_heating`](electron-cyclotron-heating.html) with `bernstein = .true.` takes the conversion along a beam and follows the Bernstein wave to its absorption.

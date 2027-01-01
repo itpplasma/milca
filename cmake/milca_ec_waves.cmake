@@ -1,7 +1,7 @@
 # Electron cyclotron waves (docs/electron-cyclotron-waves.md).
 target_sources(milca_mhd PRIVATE src/generated/milca_ec_wave_leaves.f90 src/mhd/shkarofsky.f90
     src/mhd/ec_waves.f90 src/mhd/ec_deposition.f90 src/mhd/ec_passes.f90
-    src/mhd/ec_slab.f90 src/mhd/ec_warm_slab.f90)
+    src/mhd/ec_slab.f90 src/mhd/ec_warm_slab.f90 src/mhd/ec_bernstein.f90)
 add_library(ec_test_media STATIC test/support/ec_test_media.f90)
 target_link_libraries(ec_test_media PUBLIC milca_ideal_flux_charts)
 add_executable(test_ec_waves test/test_ec_waves.f90)
@@ -29,6 +29,14 @@ foreach(case fresnel airy budden mjolhus beam rough wkb reciprocity collisions w
     set_tests_properties(ec_slab_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(ec_slab_${case} fast CLASSES mhd TARGETS test_ec_slab)
 endforeach()
+# Rays of the Bernstein wave behind the conversion
+add_executable(test_ec_bernstein test/test_ec_bernstein.f90)
+target_link_libraries(test_ec_bernstein PRIVATE ec_test_media)
+foreach(case dispersion derivative slab torus launch full)
+    add_test(NAME ec_bernstein_${case} COMMAND test_ec_bernstein ${case})
+    set_tests_properties(ec_bernstein_${case} PROPERTIES TIMEOUT 60)
+    milca_test_labels(ec_bernstein_${case} fast CLASSES mhd TARGETS test_ec_bernstein)
+endforeach()
 add_executable(ec_heating app/ec_heating.f90)
 target_link_libraries(ec_heating PRIVATE milca_ideal_vmec)
 # The sum over the shells is the absorbed power of 1 MW, for a tokamak and a stellarator
@@ -53,6 +61,16 @@ add_test(NAME ec_heating_passes
 set_tests_properties(ec_heating_passes PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_stellarator
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_passes fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
+# O mode above the cut-off density: the shells hold what both waves deposit
+add_test(NAME ec_heating_bernstein
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/ec-heating
+    sh -c "$<TARGET_FILE:ec_heating> ${CMAKE_SOURCE_DIR}/examples/heating/bernstein_heating.nml \
+        | awk '{print} /^O mode absorbed/ {o = $4} /^Bernstein absorbed/ {b = $3} /^left/ {l = $2} \
+            NF == 3 && $1 + 0 > 0 && $1 < 1 {p += $2} /^# external .* closed/ {c = 1} \
+            END {exit !(c && b > 0.7 && (p - o - b)^2 < 1e-9 && (o + b + l - 1)^2 < 1e-9)}'")
+set_tests_properties(ec_heating_bernstein PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(ec_heating_bernstein fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 if(TARGET gen_ec_waves)
     add_test(NAME ec_wave_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_ec_waves>

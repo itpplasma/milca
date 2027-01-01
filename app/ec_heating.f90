@@ -13,6 +13,7 @@ program ec_heating
     use milca_ec_deposition, only: ec_flux_medium_t, ec_flux_medium, ec_beam_t, ec_result_t, &
         ec_heat, ec_axis_field, EC_OUTPUTS
     use milca_ec_passes, only: ec_wall_t, ec_passes_t, ec_background_t, ec_multipass, ec_background
+    use milca_ec_bernstein, only: bernstein_t, bernstein_heat
     use milca_neutron_load, only: neutron_wall_t, neutron_wall_offset, neutron_wall_grid, &
         neutron_wall_obj
     use milca_wall_surface, only: wall_surface_read
@@ -49,11 +50,13 @@ program ec_heating
     real(dp) :: wall_distance = 0, wall_resistivity = 0, wall_loss = 0, purity = 1
     real(dp) :: smallest = 1.0e-3_dp
     logical :: keep_mode = .false.
+    ! Conversion into the Bernstein wave at the cut-off, for an O mode on an overdense plasma
+    logical :: bernstein = .false.
     namelist /heating/ equilibrium, ray, mode, launcher, toroidal_angle, poloidal_angle, &
         frequency, power, axis_field, radius, focus, rings, spokes, density, temperature, &
         density_error, temperature_error, field_error, angle_error, shells, tolerance, &
         passes, wall_file, wall_distance, wall_points, wall_resistivity, wall_loss, keep_mode, &
-        purity, smallest, background_rays, branches
+        purity, smallest, background_rays, branches, bernstein
     class(flux_equilibrium_t), allocatable, target :: source
     type(ec_flux_medium_t), target :: medium
     type(ec_beam_t) :: beam
@@ -61,6 +64,7 @@ program ec_heating
     type(ec_point_t) :: point
     type(ec_wall_t), target :: wall
     type(ec_passes_t) :: many, fewer
+    type(bernstein_t) :: waves, rough
     type(ec_background_t) :: rest
     real(dp), allocatable :: edges(:), volume(:), rho(:), shared(:)
     real(dp) :: values(4), numerical(4), input(4), field, model, unabsorbed
@@ -80,6 +84,8 @@ program ec_heating
     if (.not. (frequency > 0 .and. shells > 0 .and. rings > 0 .and. spokes > 0)) &
         call fail('frequency, shells, rings and spokes must be positive')
     if (index('OX', mode) == 0) call fail('mode must be O or X')
+    if (bernstein .and. (mode /= 'O' .or. passes > 1)) &
+        call fail('bernstein needs the mode O and one pass')
     call chart_file_read(trim(equilibrium), source, nfp, field, axisymmetric, status, reason)
     if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
     rho = [(i/real(n - 1, dp), i=0, n - 1)]
@@ -94,6 +100,10 @@ program ec_heating
         poloidal_angle*degree)
     beam%radius = radius; beam%focus = focus; beam%rings = rings; beam%spokes = spokes
     edges = [(i/real(shells, dp), i=0, shells)]
+    if (bernstein) then
+        call conversion()
+        stop
+    end if
     call ec_heat(medium, beam, edges, result, gradient=.true.)
     if (result%lost > 0) print '(a, f7.4)', &
         '# launched fraction in rays without a path in the plasma', &
@@ -151,6 +161,37 @@ program ec_heating
     call print_ledger(unabsorbed, shared)
     if (len_trim(ray) > 0) call write_ray()
 contains
+    subroutine conversion()
+        ! The numerical error is the change with one ring of rays less and a wider tolerance
+        call bernstein_heat(medium, beam, edges, waves)
+        beam%wave%tolerance = 30*tolerance; beam%rings = max(rings - 1, 1)
+        call bernstein_heat(medium, beam, edges, rough)
+        if (waves%failed > 0) print '(a, i0)', '# rays without a Bernstein wave behind the cut-off ', &
+            waves%failed
+        print '(a)', '#                              value   numerical'
+        print '(a, f12.5, es12.2)', 'O mode absorbed       ', waves%ordinary, &
+            abs(waves%ordinary - rough%ordinary)
+        print '(a, f12.5, es12.2)', 'converted             ', waves%converted, &
+            abs(waves%converted - rough%converted)
+        print '(a, f12.5, es12.2)', 'Bernstein absorbed    ', waves%absorbed, &
+            abs(waves%absorbed - rough%absorbed)
+        print '(a, f12.5, es12.2)', 'mean rho              ', waves%mean, abs(waves%mean - rough%mean)
+        print '(a, f12.5, es12.2)', 'width in rho (rms)    ', waves%width, abs(waves%width - rough%width)
+        print '(a, f12.5, es12.2)', 'N along B, absorbed   ', waves%parallel, &
+            abs(waves%parallel - rough%parallel)
+        print '(a, f12.5)', 'left                  ', waves%left
+        print '(a, f9.2, f9.4)', '# k0 times density scale length, rho of the start, central ray', &
+            waves%length, waves%rho
+        print '(a, es9.2)', '# error of the dispersion relation along the rays', waves%hamiltonian
+        volume = shell_volumes(source, nfp, edges)
+        print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
+        do i = 1, shells
+            print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*waves%power(i), &
+                power*waves%power(i)/volume(i)
+        end do
+        call print_ledger(waves%left, waves%power)
+    end subroutine conversion
+
     function outputs(r) result(v)
         type(ec_result_t), intent(in) :: r
         real(dp) :: v(4)

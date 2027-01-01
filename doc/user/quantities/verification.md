@@ -552,6 +552,7 @@ flowchart TB
         cyclotron_rays["rays of electron cyclotron waves"]
         cyclotron_passes["rays over several passes with reflection at the wall"]
         cyclotron_background["isotropic background of cyclotron waves"]
+        bernstein_rays["rays and absorption of the electron Bernstein wave"]
         conversion_formula["conversion at the cut-off for a long gradient"]
     end
     alfven_cylinder ---|"0.1 %"| alfven_modes
@@ -574,6 +575,10 @@ flowchart TB
     linkStyle 8 stroke:#c99a00,stroke-width:3px
     cyclotron_layer ---|"0.3 %"| cyclotron_layer_warm
     linkStyle 9 stroke:#2e7d4f,stroke-width:3px
+    hot_dielectric ---|"7e-13"| bernstein_rays
+    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_layer_warm ---|"4.4 %"| bernstein_rays
+    linkStyle 11 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -588,6 +593,8 @@ flowchart TB
 | rays in a slab, absorption of a cold plasma and full waves in a layered cold plasma | reflection at the upper hybrid resonance | \(\beta\) \(0.2\) to \(0.5\) | 0.1 %, verified | 0.8 % | finite distance of the resonance from both ends | none | `ec_slab_budden` |
 | full waves in a layered cold plasma and conversion at the cut-off for a long gradient | conversion at the optimal angle and beside it, plane wave, beam, rough layer | \(k_0L\) \(180\) | 0.9 %, accepted | 2.0 % | \((k_0L)^{-1/2}\). Cause: falls by 0.55 for a gradient three times as long | flat layer | `ec_slab_mjolhus` `ec_slab_beam` `ec_slab_rough` |
 | full waves in a layered cold plasma and full waves in a layered warm plasma with the Bernstein wave | conversion and power of the Bernstein wave | \(T_e [keV]\) \(0.064\) to \(1.02\) | 0.3 %, verified | 0.4 % | \(T_e/m_ec^2\). Cause: vanishes in proportion to the temperature | flat layer | `ec_slab_warm` |
+| dielectric tensor from the distribution function and rays and absorption of the electron Bernstein wave | electrostatic response of a magnetised Maxwellian | \(b\) \(0.01\) to \(5.6\) | 7e-13, verified | 1e-8 | none, equal equations | not relativistic | `ec_bernstein_dispersion` |
+| full waves in a layered warm plasma with the Bernstein wave and rays and absorption of the electron Bernstein wave | wave number behind the upper hybrid layer | \(T_e [keV]\) \(6.40\cdot10^{-3}\) to \(0.0256\) | 4.4 %, accepted | 9.2 % | \(b\) and \(\varepsilon_{xy}^2/(\varepsilon_{xx}N^2)\). Cause: electromagnetic part, falls with the temperature | flat layer | `ec_bernstein_full` |
 
 ## Fast particles
 
@@ -979,10 +986,11 @@ flowchart TB
 | drift waves in a fluid (Hasegawa-Wakatani) | nonlinear state against gyrokinetics |
 | quasilinear and gyrofluid fluxes | saturation rule against nonlinear fluxes |
 | scaling laws of the energy confinement | the law of stellarators against the profile solver |
-| rays of electron cyclotron waves | full waves in small beams, conversion at the cut-off not coupled to the rays |
+| rays of electron cyclotron waves | full waves in small beams, driven current |
 | rays over several passes with reflection at the wall | measured profiles and tiles of a multi-pass discharge |
-| full waves in a layered cold plasma | curved layers, absorption of the Bernstein wave |
+| full waves in a layered cold plasma | curved layers |
 | full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |
+| rays and absorption of the electron Bernstein wave | relativistic resonance, collisions, current, rays of another code |
 | beam deposition and slowing down | finite orbits and losses |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |
