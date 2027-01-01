@@ -131,7 +131,7 @@ $$
 $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R_0$ at the axis with pressure and current.
 
 - Near the limit $-\gamma^2$ lies next to the stable spectrum at zero, where the search for the eigenvector stalls. The number of eigenvalues below a
-  bound then brackets $\gamma^2$ to 1e-3, and an inverse iteration from the bracket gives the mode (`ideal_families_slow_modes`, down to 1e-9 of the squared rate of the fastest modes).
+  bound then brackets $\gamma^2$ to 1e-3, and an inverse iteration from the bracket gives the mode (`ideal_families_slow_modes`, where the eigenvalue falls by a factor of 2e8).
 - The derivatives hold profiles and current as given. The answer of transport and bootstrap current to them is left out.
 - Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
   test case.

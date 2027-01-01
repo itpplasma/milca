@@ -161,9 +161,9 @@ contains
     subroutine slow_modes()
         ! The search for a marginal state meets ever slower modes. The period 2 pi R0 of
         ! the cylinder a = 2 is halved towards the point where its last kink n = -1
-        ! vanishes, until -lambda is some 1e-10 of the fastest mode, next to the cluster at
-        ! zero. Each unstable state needs its mode. Sylvester's inertia brackets the
-        ! eigenvalue without the mode, and the displacement is that of the state before.
+        ! vanishes. -lambda falls from 2.5e-2 to 1.3e-10, next to the cluster at zero. Each
+        ! unstable state needs its mode. Sylvester's inertia brackets the eigenvalue without
+        ! the mode, and the displacement is that of the state before.
         type(cylinder_t) :: cyl
         type(flux_space_t) :: space
         type(family_mode_t) :: fam, above, under
