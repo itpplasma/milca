@@ -115,7 +115,8 @@ $$
 | ITER, `iter-published.nml` | radiation subtracted | 1, assumed | as in the database | 0.91 |
 | W7-X 20241204.072 [8] | over ISS04 | 1.04, printed 1.04 | over ISS95 | 1.73 |
 
-- The unit factor of the ITER design means 10 % less confinement than the mean of the database, whose loss power keeps the radiation. `operating_map` follows the design.
+- The unit factor of the ITER design means 10 % less confinement than the mean of the database, whose loss power keeps the radiation. `operating_map` follows the design,
+  so its unit factor is 10 % pessimistic against the database.
 - The factor of ISS04 has two meanings. In its derivation \(f\) is the mean of a group over ISS95, divided by that of W7-AS with limiter, and the law then describes \(\tau=f\,\tau_{ISS04}\) [6].
   W7-X papers print \(\tau/\tau_{ISS04}\) of a single state under the same name [8].
 - W7-X subtracts \(\dot W\) in the loss power [8]. Whether its ISS04 reference takes the same power is not stated. In a steady state it does not matter.
@@ -157,6 +158,7 @@ ITER at 10²⁰ m⁻³ and 50 MW, once 0-D and once with calculated profiles, wh
 | | 0.988 | 0.987 | 0.999 | 0.985 | 1.005 |
 
 - The density differs by 0.5 % because the 1-D route takes a straight line between \(\rho=0.9\) and the separatrix.
+
 `test_confinement_factor`:
 
 | Quantity | Calculated | Printed | Tolerance |
@@ -168,6 +170,8 @@ ITER at 10²⁰ m⁻³ and 50 MW, once 0-D and once with calculated profiles, wh
 - The density of the W7-X plasma is not printed. The 251 ms of ISS04 need 1.23·10²⁰ m⁻³ with 2.5 T assumed.
 - Table II of [8] gives 1.2 MJ and 180 ms next to 5.5 MW for the standard configuration. Their quotient is 218 ms. The power in this table is the one that holds the density
   steady, which need not be that of the discharge, so these rows are no test.
+  The 3.5 MW of waves of 20241204.072 come from the same column. Its 257 ms show that the definition fits, they do not confirm the power.
+- The factor over ISS04 is the quotient of two printed times, so 1.036 tests the definition and not the law.
 - The definition changes a number more than its error. JET 42976 has a gain of 0.55 over the input and 0.95 ± 0.17 over the losses. ITER has 3.7 s with and 2.7 s without radiation subtracted.
 - Table II of [5] prints \(P_{DT}/P_{abs}=0.60\) next to \(P_{DT}=14.2\) and \(P_{abs}=21.9\) MW, whose quotient is 0.65. The printed value follows with the whole heat to the thermal plasma, 23.5 MW with the alpha particles.
 - The table of TFTR does not print the ohmic power. 0 to 1 MW is assumed and enters the tolerance. At 80539 the deviation uses 90 % of it.

@@ -84,7 +84,7 @@ module milca_power_ledger
         18.353_dp]
     real(dp), parameter, public :: neutron_energy(channels) = [14.07_dp, 2.450_dp, 0.0_dp, 0.0_dp]
     !> Entries that LOSS_REDUCED defines, and with it the share of the line radiation
-    integer, parameter :: shared(*) = [LOSS_REDUCED, TAU_REDUCED]
+    integer, parameter :: shared(*) = [LOSS_REDUCED, TAU_REDUCED, FACTOR_IPB98_REDUCED]
     !> Nuclei per reaction used up and made, (ion, reaction)
     integer, parameter :: used(ions, channels) = reshape([0, 1, 1, 0, 0, 0, 2, 0, 0, 0, &
         0, 2, 0, 0, 0, 0, 1, 0, 1, 0], [ions, channels])
