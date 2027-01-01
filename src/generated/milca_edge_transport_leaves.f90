@@ -435,6 +435,110 @@ pure elemental subroutine leg_viscosity(la, lb, ia, ib, ua, ub, area, s, ga, gb,
 end subroutine leg_viscosity
 
 
+pure elemental subroutine slow_collisions(li, ii, eps, len, t0, mi, qe, fk, fk_li, fk_ii, fv, fv_li, &
+        fv_ii, fh, fh_li, fh_ii)
+    real(dp), intent(in) :: li, ii, eps, len, t0, mi, qe
+    real(dp), intent(out) :: fk, fk_li, fk_ii, fv, fv_li, fv_ii, fh, fh_li, fh_ii
+    real(dp) :: sqrt_eps, c_sqrt_two, inv_t0, len_exp_li, inv_t0_len_exp_li, exp_ii, sqrt_exp_ii, &
+        inv_sqrt_exp_ii, exp_ii_qe, exp_ii_qe_inv_mi, sqrt_val, inv_sqrt_val, inv_sqrt_exp_ii_sq, prod, &
+        prod_inv_sqrt_exp_ii, prod_2, c_sqrt_two_2, inv_total, sqrt_eps_cube, inv_total_sqrt_eps_cube, &
+        c_sqrt_two_3, inv_sqrt_eps, inv_sqrt_eps_sq, inv_sqrt_eps_cube, prod_2_inv_sqrt_eps_cube, sqrt_two, &
+        sqrt_prod, recip, prod_3, inv_prod_3_p_prod, prod_4, c8_5_sqrt_eps_prod_4, c_inv_sqrt_two, &
+        inv_sqrt_prod, prod_5, inv_exp_ii, inv_t0_inv_exp_ii, prod_6, inv_qe, inv_qe_mi, &
+        inv_exp_ii_inv_qe_mi, inv_total_eps, prod_p_three_sqrt_val, prod_7, sqrt_val_mi, c_sqrt_two_4, &
+        eps_sq, sqrt_exp_ii_sq, prod_8, sqrt_val_prod_8, prod_9, total, prod_9_p_one, &
+        inv_total_prod_9_p_one, prod_10, sqrt_exp_ii_sq_sq, prod_11, inv_total_2, inv_total_2_total, &
+        fh_li_prod, prod_inv_t0, c_inv_sqrt_two_2, prod_12, c_inv_sqrt_two_2_prod_12, c7_10_inv_sqrt_two, &
+        prod_13, c_len_exp_li_inv_total_2, fh_ii_prod
+
+    sqrt_eps = sqrt(eps)
+    c_sqrt_two = 1.6546298679765212_dp
+    inv_t0 = 1.0_dp/t0
+    len_exp_li = len*exp(li)
+    inv_t0_len_exp_li = inv_t0*len_exp_li
+    exp_ii = exp(ii)
+    sqrt_exp_ii = sqrt(exp_ii)
+    inv_sqrt_exp_ii = 1.0_dp/sqrt_exp_ii
+    exp_ii_qe = exp_ii*qe
+    exp_ii_qe_inv_mi = exp_ii_qe/mi
+    sqrt_val = sqrt(exp_ii_qe_inv_mi*2)
+    inv_sqrt_val = 1.0_dp/sqrt_val
+    inv_sqrt_exp_ii_sq = inv_sqrt_exp_ii**2
+    prod = inv_sqrt_val*inv_sqrt_exp_ii_sq
+    prod_inv_sqrt_exp_ii = prod*inv_sqrt_exp_ii
+    prod_2 = prod_inv_sqrt_exp_ii*inv_t0_len_exp_li
+    c_sqrt_two_2 = 1.0465180361560904_dp
+    inv_total = 1.0_dp/(prod_2*c_sqrt_two_2 + 1)
+    sqrt_eps_cube = sqrt_eps**3
+    inv_total_sqrt_eps_cube = inv_total*sqrt_eps_cube
+    c_sqrt_two_3 = 0.43840620433565947_dp
+    inv_sqrt_eps = 1.0_dp/sqrt_eps
+    inv_sqrt_eps_sq = inv_sqrt_eps**2
+    inv_sqrt_eps_cube = inv_sqrt_eps*inv_sqrt_eps_sq
+    prod_2_inv_sqrt_eps_cube = prod_2*inv_sqrt_eps_cube
+    sqrt_two = 1.4142135623730951_dp
+    sqrt_prod = sqrt(prod_2_inv_sqrt_eps_cube*sqrt_two)
+    recip = 1.0_dp/(c_sqrt_two_3*prod_2_inv_sqrt_eps_cube + sqrt_prod*1.03_dp + 1)
+    prod_3 = recip*(sqrt_eps*1.88_dp - eps*1.54_dp + 0.66_dp)
+    inv_prod_3_p_prod = 1.0_dp/(prod_3 + prod_2*c_sqrt_two*inv_total_sqrt_eps_cube)
+    prod_4 = sqrt_eps*inv_prod_3_p_prod
+    c8_5_sqrt_eps_prod_4 = sqrt_eps*prod_4*1.6_dp
+    c_inv_sqrt_two = 0.7283199846221439_dp
+    inv_sqrt_prod = 1.0_dp/sqrt_prod
+    prod_5 = recip*prod_3*(c_sqrt_two_3 + c_inv_sqrt_two*inv_sqrt_prod)
+    inv_exp_ii = 1.0_dp/exp_ii
+    inv_t0_inv_exp_ii = inv_t0*inv_exp_ii
+    prod_6 = inv_t0_inv_exp_ii*len_exp_li*inv_exp_ii**2
+    inv_qe = 1.0_dp/qe
+    inv_qe_mi = inv_qe*mi
+    inv_exp_ii_inv_qe_mi = inv_exp_ii*inv_qe_mi
+    inv_total_eps = inv_total*eps
+    prod_p_three_sqrt_val = exp_ii_qe_inv_mi*inv_sqrt_val*2 + sqrt_val*3
+    prod_7 = prod_6*prod_p_three_sqrt_val*inv_sqrt_val**3
+    sqrt_val_mi = sqrt_val*mi
+    c_sqrt_two_4 = 0.8273149339882606_dp
+    eps_sq = eps**2
+    sqrt_exp_ii_sq = sqrt_exp_ii**2
+    prod_8 = sqrt_exp_ii*t0/len_exp_li
+    sqrt_val_prod_8 = sqrt_val*prod_8
+    prod_9 = sqrt_exp_ii_sq*sqrt_val_prod_8
+    total = sqrt_eps_cube*prod_9 + 1
+    prod_9_p_one = prod_9 + 1
+    inv_total_prod_9_p_one = 1.0_dp/(total*prod_9_p_one)
+    prod_10 = sqrt_eps_cube*prod_9_p_one
+    sqrt_exp_ii_sq_sq = sqrt_exp_ii_sq*inv_total_prod_9_p_one**2
+    prod_11 = inv_sqrt_exp_ii_sq*eps_sq*eps*prod**2*inv_sqrt_eps_sq**3*inv_t0_len_exp_li**2
+    inv_total_2 = 1.0_dp/(sqrt_prod*0.7_dp + prod_11*2 + 1)
+    inv_total_2_total = inv_total_2*(sqrt_prod*1.05_dp + prod_11*5.4_dp - 0.17_dp)
+    fh_li_prod = inv_t0_inv_exp_ii*prod_6*inv_qe_mi
+    prod_inv_t0 = prod*inv_t0
+    c_inv_sqrt_two_2 = 0.7424621202458749_dp
+    prod_12 = inv_sqrt_eps_cube*inv_sqrt_prod*inv_sqrt_exp_ii
+    c_inv_sqrt_two_2_prod_12 = c_inv_sqrt_two_2*prod_12
+    c7_10_inv_sqrt_two = 0.4949747468305832_dp
+    prod_13 = prod_12*c7_10_inv_sqrt_two
+    c_len_exp_li_inv_total_2 = len_exp_li*inv_total_2*0.5333333333333333_dp
+    fh_ii_prod = inv_sqrt_exp_ii_sq*inv_exp_ii_inv_qe_mi*prod_p_three_sqrt_val*0.25_dp
+    fk = sqrt_eps*c8_5_sqrt_eps_prod_4
+    fk_li = prod_4*c8_5_sqrt_eps_prod_4*inv_t0_len_exp_li*(prod_inv_sqrt_exp_ii*inv_sqrt_eps_cube* &
+        prod_5 + inv_total_sqrt_eps_cube*(inv_total*prod_6*inv_exp_ii_inv_qe_mi*0.8658_dp - &
+        prod_inv_sqrt_exp_ii*c_sqrt_two))
+    fk_ii = -inv_t0_len_exp_li*inv_prod_3_p_prod**2*(inv_qe*inv_sqrt_exp_ii*inv_sqrt_exp_ii_sq**2* &
+        (inv_sqrt_val*exp_ii_qe + sqrt_val_mi*1.5_dp)*(prod_5*0.5_dp - inv_total_eps*c_sqrt_two_4*eps_sq) + &
+        prod_7*eps*inv_total_eps**2*0.8658_dp)*1.6_dp
+    fv = inv_total_prod_9_p_one
+    fv_li = sqrt_val_prod_8*sqrt_exp_ii_sq_sq*(total + prod_10)
+    fv_ii = -prod_p_three_sqrt_val*prod_8*sqrt_exp_ii_sq_sq*(total + sqrt_val*sqrt_val_mi*prod_10* &
+        0.5_dp/exp_ii_qe)*0.5_dp
+    fh = -(1 - inv_total_2_total)*0.5333333333333333_dp
+    fh_li = c_len_exp_li_inv_total_2*(fh_li_prod*5.4_dp - inv_total_2_total*(fh_li_prod*2 + &
+        prod_inv_t0*prod_13) + prod_inv_t0*c_inv_sqrt_two_2_prod_12)
+    fh_ii = -inv_t0*c_len_exp_li_inv_total_2*(prod_7*5.4_dp - inv_total_2_total*(prod_7*2 + prod_13* &
+        fh_ii_prod) + c_inv_sqrt_two_2_prod_12*fh_ii_prod)
+
+end subroutine slow_collisions
+
+
 pure elemental subroutine cross_flow(li, la, lb, ei, ea, ii, ia, ui, ua, ub, d, eta, caa, cab, mi, &
         qe, fn, fn_li, fn_la, fn_lb, fn_ei, fn_ea, fn_ii, fn_ia, fn_ui, fn_ua, fn_ub, fm, fm_li, fm_la, &
         fm_lb, fm_ei, fm_ea, fm_ii, fm_ia, fm_ui, fm_ua, fm_ub, fe, fe_li, fe_la, fe_lb, fe_ei, fe_ea, &

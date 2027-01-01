@@ -459,8 +459,8 @@ contains
                 call leg_viscosity(y(3, a), warm(3), y(2, a), warm(2), sg*speed*y(4, a), &
                     sg*speed*warm(4), m%area(l), m%length(l), sqrt(b0/m%bmean(l)), &
                     sqrt(m%bend(l)/m%bmean(l)), model%viscosity*qe*model%tau0* &
-                    sqrt(2*model%mass(2)/model%mass(1))*model%clog(a)*model%mixing(2, a), &
-                    model%stress_limit, &
+                    sqrt(2*model%mass(2)/model%mass(1))*model%clog(a)*model%mixing(2, a)* &
+                    model%weaker(2, a), model%stress_limit, &
                     model%over(a), model%mass(2), qe, kin, model%limit_form, &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
                     t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
@@ -484,8 +484,9 @@ contains
                 end associate
             end if
             do s = 1, 2
+                both = merge(1.0_dp, model%weaker(1, a), s == 1)
                 call parallel_heat(y(3, a) + rich(s), warm(3) + means(s), y(s, a), warm(s), &
-                    model%kap0(s)*model%clog(a)*model%mixing(s, a), model%power(s), qe, model%mass(s), &
+                    model%kap0(s)*model%clog(a)*model%mixing(s, a)*both, model%power(s), qe, model%mass(s), &
                     model%limit(s), model%over(a), m%length(l), m%area(l), &
                     merge(1.0_dp, 0.0_dp, y(s, a) > warm(s)), model%limit_form, &
                     hot(1, s, l), hot(4, s, l), hot(4 + nt, s, l), hot(1 + s, s, l), &
@@ -1135,7 +1136,7 @@ contains
                 all1(id(:2)) = all1(id(:2)) + abs(k1)
             end do
             do i1 = 1, n
-                k1 = 1.61_dp
+                k1 = 1.61_dp*model%weaker(3, i1)
                 if (allocated(model%ambipolar) .and. allocated(model%poloidal)) then
                     if (model%ambipolar(i1) > 0) k1 = -model%poloidal(i1)
                 end if
@@ -1398,6 +1399,7 @@ contains
         call follow(path)
         do it = 1, limit
             call now%renew_log(state%y(1, :), state%y(3, :))
+            call now%renew_weak(state%y(2, :), state%y(3, :))
             call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
             ! A potential below that of the sheath draws electrons without bound.
             do halving = 1, 20
@@ -1577,8 +1579,8 @@ contains
     !> radiator, the share of the impurity. All but density are at the given density. wall is
     !> that of the ions into the wall per leg [1/s].
     !>
-    !> The matrix lacks how ln n and T change the Coulomb logarithm and how the drifts change
-    !> the stress. Differences of the whole balance along dy supply both, until it is met.
+    !> The matrix lacks how ln n and T change the Coulomb logarithm and the factors of few
+    !> collisions and how the drifts change the stress. Differences of the whole balance along dy supply both, until it is met.
     subroutine flow_response(m, model, state, names, dy, status, wall)
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
@@ -1652,6 +1654,7 @@ contains
             type(flow_model_t) :: w
             w = model
             call w%renew_log(at(1, :), at(3, :))
+            call w%renew_weak(at(2, :), at(3, :))
             w%source = (state%fuel + g*rate)*model%source
             select case (name)
             case ('d'); w%d = (1 + g)*model%d; w%eta = (1 + g)*model%eta

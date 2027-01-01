@@ -72,6 +72,9 @@ program edge_transport_main
     ! fall with their heat. coulomb_log_cold takes the logarithm of cold electrons everywhere.
     character(len=8) :: limit_form = 'smooth'
     logical :: thermal_force_limited = .false., coulomb_log_cold = .false.
+    ! low_collisionality weakens the conduction (1) and the stress (2) of the ions along the field
+    ! on the closed surfaces of an axisymmetric field as their collisions become rare.
+    logical :: low_collisionality(2) = .false.
     ! flute_limit > 1 lets these coefficients and chi grow away from the outboard midplane as
     ! 1/|grad psi|^2, up to this factor, as fluctuations constant along the field line do in
     ! an axisymmetric field. The values given then hold at the outboard midplane.
@@ -192,7 +195,7 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
-        limit_form, thermal_force_limited, coulomb_log_cold, &
+        limit_form, thermal_force_limited, coulomb_log_cold, low_collisionality, &
         conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
         poloidal_flow, exchange_rho, drifts, drift_rho, &
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
@@ -399,7 +402,41 @@ contains
     subroutine follow_surfaces(surface, inner, outer)
         type(closed_surface_t), intent(inout) :: surface(:)
         integer, intent(in) :: inner, outer
-        real(dp) :: r_of(knots), b(3), c(3), jac(3, 3), centre(2)
+        real(dp) :: r_of(knots), centre(2)
+        call magnetic_axis(centre)
+        call midplane(centre, r_of)
+        do i = inner, outer
+            call surface_follow(field, centre, [r_of(i), centre(2)], 0.02_dp, surface(i), ok)
+            if (.not. ok) error stop 'edge_transport: open surface inside rho = 1'
+        end do
+    end subroutine follow_surfaces
+
+    ! Shape of the closed surface through each node. One that does not close within 40 turns
+    ! about the torus lies at the separatrix, where the collisions are not rare.
+    subroutine closed_surfaces()
+        type(closed_surface_t) :: surface
+        real(dp) :: centre(2)
+        integer :: a
+        logical :: closed
+        if (neoclassical) error stop &
+            'edge_transport: low_collisionality and neoclassical are the same transport'
+        call magnetic_axis(centre)
+        model%slow = low_collisionality
+        allocate (model%surface(2, m%n), source=0.0_dp)
+        !$omp parallel do schedule(dynamic, 16) private(surface, closed)
+        do a = 1, m%n
+            if (label%rho(a) >= 1 .or. label%rho(a) < 0.1_dp) cycle
+            call surface_follow(field, centre, m%x([1, 3], a), 0.02_dp, surface, closed)
+            if (closed) model%surface(:, a) = [surface%slender, surface%connection]
+        end do
+        a = maxloc(model%surface(1, :), 1)
+        print '(a, i7, f8.4, f9.3)', ' nodes on closed surfaces, outermost r/R and length of line', &
+            count(model%surface(1, :) > 0), model%surface(:, a)
+    end subroutine closed_surfaces
+
+    subroutine magnetic_axis(centre)
+        real(dp), intent(out) :: centre(2)
+        real(dp) :: b(3), c(3), jac(3, 3)
         integer :: s
         centre = m%x([1, 3], minloc(label%rho, 1))
         do i = 1, 10
@@ -410,13 +447,8 @@ contains
         call field%eval([centre(1), 0.0_dp, centre(2)], b, s)
         call field%eval([0.0_dp, centre(1), centre(2)], c, st)
         if (norm2([b(2) + c(1), b(1) - c(2), b(3) - c(3)]) > 1e-9_dp*norm2(b)) &
-            error stop 'edge_transport: neoclassical needs an axisymmetric field'
-        call midplane(centre, r_of)
-        do i = inner, outer
-            call surface_follow(field, centre, [r_of(i), centre(2)], 0.02_dp, surface(i), ok)
-            if (.not. ok) error stop 'edge_transport: open surface inside rho = 1'
-        end do
-    end subroutine follow_surfaces
+            error stop 'edge_transport: closed surfaces need an axisymmetric field'
+    end subroutine magnetic_axis
 
     ! Major radius outside of the axis at the knots of rho, from the nodes next to its height.
     subroutine midplane(centre, r_of)
@@ -458,6 +490,7 @@ contains
         if (atom_rounds > 0 .and. (atom_files(1) == '' .or. atom_markers < 1)) error stop &
             'edge_transport: atom_rounds need atom_files and atom_markers'
         call setup_losses()
+        if (any(low_collisionality)) call closed_surfaces()
         allocate (flow%y(merge(5, 4, potential) + merge(1, 0, allocated(model%atoms)), m%n), &
             source=0.0_dp)
         flow%y(:2, :) = state%y

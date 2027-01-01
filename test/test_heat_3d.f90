@@ -112,6 +112,8 @@ program test_heat_3d
         call charge_states()
     case ('limits')
         call limits()
+    case ('low_collisionality')
+        call low_collisionality()
     case ('mixture')
         call mixture_in_plasma()
     case ('charge_drifts')
@@ -962,6 +964,115 @@ contains
         call require(abs((force(2) - force(3))/(force(1) - force(3))*full(1)/harmonic(1) - 1) < &
             3e-4_dp, 'limit of the thermal force')
     end subroutine limits
+
+    !> Factors of ions with few collisions on closed surfaces. That of the conduction times the
+    !> banana to Pfirsch-Schlueter heat flux of Chang and Hinton is the flux 1.6 q^2 rho^2/tau of
+    !> the Pfirsch-Schlueter regime at every collisionality, which it was made for. Shape of a
+    !> circular surface, limits, derivatives, and heat and stress out of a slightly hotter node.
+    subroutine low_collisionality()
+        use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions
+        use milca_edge_transport_leaves, only: slow_collisions
+        type(circular_field_t) :: field
+        type(closed_surface_t) :: surface
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model, free
+        real(dp), parameter :: mass = 3.3435837768e-27_dp, eps0 = 8.8541878128e-12_dp, &
+            n = 1e19_dp, eps = 0.25_dp, h = 1e-4_dp, ti(4) = [20.0_dp, 100.0_dp, 500.0_dp, 3000.0_dp], &
+            nu(3) = [1.0_dp, 1e12_dp, 1e-12_dp], part(3) = [1.0_dp, 0.0_dp, -0.25_dp]
+        real(dp), allocatable :: y(:, :), r(:, :, :)
+        real(dp) :: f(3), up(3), down(3), dn(3), dt(3), d(3), g(3), t, t0, chi, k, flux(4), error, x
+        integer :: i, a
+        logical :: ok
+        field%q0 = 2; field%q2 = 0
+        call surface_follow(field, [field%r0, 0.0_dp], [field%r0*(1 + eps), 0.0_dp], 0.01_dp, &
+            surface, ok)
+        call require(ok, 'closed surface')
+        print '(a, 2f10.6)', 'r/R and length of the line over exact', surface%slender/eps, &
+            surface%connection/(field%q0*field%r0*sqrt(1 + (eps/field%q0)**2))
+        call require(abs(surface%slender/eps - 1) < 1e-4_dp .and. abs(surface%connection/ &
+            (field%q0*field%r0*sqrt(1 + (eps/field%q0)**2)) - 1) < 1e-4_dp, 'shape of a surface')
+        do i = 1, 4
+            t = ti(i)
+            ! tau_i = t0 T^(3/2)/n with the logarithm of neoclassical_ions
+            t0 = 12*pi**1.5_dp*eps0**2*sqrt(mass)*qe**1.5_dp/(qe**4*(30 - log(sqrt(n)/ &
+                t**1.5_dp)))
+            call neoclassical_ions(surface, mass, n, t, t, chi, k)
+            call slow_collisions(log(n), log(t), surface%minor/surface%major, surface%q* &
+                surface%major, t0, mass, qe, f(1), dn(1), dt(1), f(2), dn(2), dt(2), f(3), &
+                dn(3), dt(3))
+            flux(i) = f(1)*chi/(1.6_dp*surface%q**2*2*mass*t/(qe*(surface%average%g/ &
+                surface%major)**2)*n/(t0*t**1.5_dp))
+        end do
+        print '(a, 4f9.5)', 'heat flux across the field over Pfirsch-Schlueter', flux
+        call require(all(abs(flux - 1) < 1e-3_dp), 'heat flux at every collisionality')
+        ! Collisionality 1 and far above and below it: t0 = len n/(T^(3/2) eps^(3/2) v nu).
+        error = 0
+        do i = 1, 3
+            x = nu(i)
+            t0 = 30*n/(1e3_dp*eps**1.5_dp*sqrt(2*qe*100/mass)*x)
+            call factors(t0, 0.0_dp, 0.0_dp, f, dn, dt)
+            print '(a, es9.1, 3f10.6)', 'collisionality, conduction, stress, heat flux in it', x, f
+            if (i == 1) d = [f(1), 1/18.0_dp, 8/15.0_dp*((-0.17_dp + 1.05_dp*2**0.25_dp + &
+                5.4_dp*eps**3)/(1 + 0.7_dp*2**0.25_dp + 2*eps**3) - 1)]
+            if (i == 2) d = [1.6_dp*0.74_dp/1.17_dp, 1.0_dp, 8/15.0_dp*1.7_dp]
+            if (i == 3) d = [1.6_dp*eps**1.5_dp/(0.66_dp + 1.88_dp*sqrt(eps) - 1.54_dp*eps), &
+                0.0_dp, -8/15.0_dp*1.17_dp]
+            call require(all(abs(f - d) < 1e-5_dp), 'limit of few or many collisions')
+            call factors(t0, h, 0.0_dp, up, d, g); call factors(t0, -h, 0.0_dp, down, d, g)
+            error = max(error, maxval(abs((up - down)/(2*h) - dn)))
+            call factors(t0, 0.0_dp, h, up, d, g); call factors(t0, 0.0_dp, -h, down, d, g)
+            error = max(error, maxval(abs((up - down)/(2*h) - dt)))
+        end do
+        print '(a, es9.1)', 'derivatives against differences', error
+        call require(error < 1e-7_dp, 'derivatives of the factors')
+        call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
+        call uniform_model(m, model)
+        model%d = 0*model%d; model%eta = model%d; model%ds = model%d; model%chi = 0*model%chi
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        model%link = 1; model%viscosity = 1.28_dp; model%limit = 1e30_dp; model%stress_limit = 1e30_dp
+        allocate (model%coupled(m%n), source=0.0_dp)
+        allocate (y(5, m%n))
+        a = minloc([(sum((m%x(:, i) - [m%x(1, 1), pi, 0.0_dp])**2), i=1, m%n)], 1)
+        y = spread([log(40.0_dp), log(60.0_dp), log(1e19_dp), 0.0_dp, 0.0_dp], 2, m%n)
+        y(2, a) = y(2, a) + 1e-3_dp
+        free = model
+        model%slow = .true.; model%surface = spread([0.3_dp, 3.0_dp], 2, m%n)
+        call model%renew_weak(y(2, :), y(3, :))
+        d = limited(m, model, y, a)/limited(m, free, y, a)
+        print '(a, 2f9.5, a, 2f9.5)', 'heat and stress left', d(2:), ' factors', model%weak(:2, a)
+        call require(all(abs(d(2:)/model%weak(:2, a) - 1) < 2e-3_dp) .and. &
+            all(model%weak(:2, a) < 0.9_dp), 'factors in the plasma')
+        ! The heat flux drives its part of the stress of a plasma at rest in crossed fields.
+        deallocate (y)
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6
+        call circular_mesh(m, field, 0.5_dp, 16, 8, 6)
+        call uniform_model(m, model)
+        model%viscosity = 1.28_dp; model%stress_limit = 1e30_dp; model%drift = 1
+        allocate (y(5, m%n), r(5, m%n, 3))
+        do i = 1, m%n
+            y(:, i) = moving(m%x(1, i), m%x(3, i))
+        end do
+        allocate (model%weak(3, m%n), source=1.0_dp)
+        do i = 1, 3
+            model%weak(3, :) = part(i)
+            call flow_residual(m, model, y, r(:, :, i), ok)
+            call require(ok, 'stress of the heat flux')
+        end do
+        x = maxval(abs(r(4, :, 1) - r(4, :, 2)))
+        error = maxval(abs(r(4, :, 3) - r(4, :, 2) + 0.25_dp*(r(4, :, 1) - r(4, :, 2))))/x
+        print '(a, 2es10.2)', 'force of the heat flux and error of its share', x, error
+        call require(x > 1e-6_dp*maxval(abs(r(4, :, 2))) .and. error < 1e-9_dp, &
+            'share of the heat flux in the stress')
+    end subroutine low_collisionality
+
+    !> The factors at 1e19 m^-3 and 100 eV times 1 + more, r/R = 0.25 and a line of 30 m.
+    subroutine factors(t0, more_n, more_t, f, dn, dt)
+        use milca_edge_transport_leaves, only: slow_collisions
+        real(dp), intent(in) :: t0, more_n, more_t
+        real(dp), intent(out) :: f(3), dn(3), dt(3)
+        call slow_collisions(log(1e19_dp) + more_n, log(100.0_dp) + more_t, 0.25_dp, 30.0_dp, t0, &
+            3.3435837768e-27_dp, qe, f(1), dn(1), dt(1), f(2), dn(2), dt(2), f(3), dn(3), dt(3))
+    end subroutine factors
 
     !> Heat of electrons and ions and stress out of the node a of the plasma y.
     function limited(m, model, y, a) result(f)

@@ -18,6 +18,9 @@ module milca_core_closure
     type :: closed_surface_t
         type(bootstrap_surface_t) :: average
         real(dp) :: q = 0, major = 0, minor = 0
+        !> Inverse aspect ratio from the poloidal length over that around the torus, and length of
+        !> the field line per poloidal turn over 2 pi [m] [Rozhansky et al. 2009, Sec. 3].
+        real(dp) :: slender = 0, connection = 0
     end type closed_surface_t
 
     !> Closed laws of the profile solver for trapped particles in a ripple
@@ -39,11 +42,11 @@ contains
         logical, intent(out) :: ok
         integer, parameter :: turns = 40
         real(dp), allocatable :: b(:, :), w(:, :)
-        real(dp) :: x(2), old(2), k(2, 4), at(3), full, turned, last, radius(2)
+        real(dp) :: x(2), old(2), k(2, 4), at(3), full, turned, last, radius(2), part(2)
         integer :: i, n
         n = ceiling(2*pi*turns/step)
         allocate (b(0:n, 1), w(0:n, 1), source=0.0_dp)
-        x = start; turned = 0; full = 0; radius = start(1)
+        x = start; turned = 0; full = 0; radius = start(1); part = 0
         do i = 0, n
             call slope(x, k(:, 1), at)
             if (.not. ok) return
@@ -60,16 +63,22 @@ contains
             last = atan2((old(1) - axis(1))*(x(2) - axis(2)) - (old(2) - axis(2))*(x(1) - &
                 axis(1)), dot_product(old - axis, x - axis))
             turned = turned + last
-            if (abs(turned) < 2*pi) cycle
+            if (abs(turned) < 2*pi) then
+                part = part + norm2(x - old)*[1.0_dp, (x(1) + old(1))/2]
+                cycle
+            end if
             ! The turn ends within this step, where the line is back at its start.
             full = 1 - (abs(turned) - 2*pi)/abs(last)
             w(i, 1) = w(i, 1)*(1 + full)/2
             w(0, 1) = w(0, 1)*(1 + full)
             surface%q = (i + full)*step/(2*pi)
+            part = part + full*norm2(x - old)*[1.0_dp, (x(1) + old(1))/2]
             exit
         end do
         ok = surface%q > 0
         if (.not. ok) return
+        surface%slender = part(1)**2/(2*pi*part(2))
+        surface%connection = sum(b(:i, 1)*w(:i, 1))/(2*pi)
         surface%major = sum(radius)/2; surface%minor = (radius(2) - radius(1))/2
         associate (a => surface%average)
             call bootstrap_average(b(:i, :), w(:i, :), a)
