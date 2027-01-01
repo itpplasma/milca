@@ -28,6 +28,7 @@ a stellarator. The input is a namelist `&injection`:
 | `zeff`, `impurity`, `ion_mass` | effective charge, charge of the impurity (2, 4, 5, 6, 7, 8 or 26), mass number of the hydrogen ions | 1.5, 6, 2 |
 | `density_error`, `temperature_error`, `energy_error`, `zeff_error` | relative input errors, that of `zeff` absolute | 0 |
 | `profiles_file` | table of the [fast ions for the transport](https://github.com/itpplasma/milca/blob/main/docs/fast-ions.md): deposition, pressure, current and losses in SI units, none if empty | none |
+| `births_file`, `markers` | births of fast ions for the orbits in `alpha_orbits`, none if empty, and their number | none, 10000 |
 | `shells`, `points` | shells of the profile, points on a line | 20, 100 |
 
 Output for the tokamak:
@@ -48,5 +49,29 @@ The columns are the value and its errors from the numerical resolution, from the
 that the ions keep at the end and the current of ions born on trapped orbits. Currents are positive in the direction of the toroidal angle.
 `unshielded` is the current of the fast ions without that of the electrons.
 
-Every ion slows down on the surface of its birth. Losses along orbits and by charge exchange are not calculated and not part of the errors. In TJ-II charge exchange
-takes up to 70 % of the available power. Use an orbit code for small tokamaks and beams nearly perpendicular to the field.
+Every ion slows down on the surface of its birth. This is right for the heat where orbits are thin. Losses and charge exchange, which takes up to 70 % of the available power in TJ-II, need the orbits.
+
+## Orbits and losses
+
+```sh
+nested_equilibrium --config ../heating/tokamak.nml
+neutral_beam tokamak-beam.nml
+alpha_orbits tokamak-orbits.nml
+```
+
+`alpha_orbits` follows the births until the ions are thermal or lost and writes the same table of the [fast ions](https://github.com/itpplasma/milca/blob/main/docs/fast-ions.md)
+with its standard errors ([examples](https://github.com/itpplasma/milca/tree/main/examples/fast-orbits)). It needs a VMEC file. 4000 ions take 1.5 minutes on 14 cores. Keys of `&alpha` for beams, SI units and eV:
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `beam_file` | births from `births_file` | |
+| `mass`, `charge` | fast ion, mass in u | 4.0015, 2 |
+| `density`, `temperature`, `ion_temperature` | at equidistant rho from 0 to 1, ions as electrons if absent | |
+| `ion_mass`, `ion_charge`, `ion_share` | thermal ions, densities over that of the electrons | D and T, half each |
+| `atoms` | density of hydrogen atoms for charge exchange, same radii | none |
+| `profiles_file`, `errors_file`, `shells` | tables of the profiles and their standard errors | none, none, 20 |
+| `source_time`, `source_factor`, `profile_times` | factor of the source from each time on, and times of the tables, which get the endings -1, -2, ... | steady state |
+| `control%t_max`, `control%tolerance` | longest life, error per step of the orbit | 1 s, 1e-6 |
+| `field` | factor of the field: with 10 the orbits are thin | 1 |
+
+In the example 19 % of the power is lost on first orbits, 2 % later and 8 % by charge exchange.

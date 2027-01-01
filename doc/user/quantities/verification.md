@@ -673,6 +673,7 @@ flowchart TB
         island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
+        fast_orbits["orbits of fast ions with collisions, losses and charge exchange"]
         alpha_friction["friction of a fast ion on Maxwellian electrons"]
     end
     subgraph reduced["reduced models"]
@@ -691,8 +692,12 @@ flowchart TB
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
     beam_fokker_planck ---|"0.2 %"| slowing_down
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    beam_fokker_planck ---|"0.1 %"| fast_orbits
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    fast_orbits ---|"5.5 %"| slowing_down
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
     alpha_friction ---|"1.9 %"| alpha_heating
-    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -705,6 +710,7 @@ flowchart TB
         island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
+        fast_orbits["orbits of fast ions with collisions, losses and charge exchange"]
         alpha_friction["friction of a fast ion on Maxwellian electrons"]
     end
     subgraph reduced["reduced models"]
@@ -723,8 +729,12 @@ flowchart TB
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
     beam_fokker_planck ---|"0.2 %"| slowing_down
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    beam_fokker_planck ---|"0.1 %"| fast_orbits
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    fast_orbits ---|"5.5 %"| slowing_down
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
     alpha_friction ---|"1.9 %"| alpha_heating
-    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -733,6 +743,8 @@ flowchart TB
 | orbits of guiding centres and trapped orbits of vanishing width | bounce frequency | \(\rho_\theta/a\) \(1.00\cdot10^{-6}\) | 1e-11, verified | 3e-10 | square of the orbit width | none | `boozer_orbit_thin_bounce` `fow_drive_thin_limit` |
 | trapped orbits of vanishing width and thin orbits of the equivalent tokamak | bounce time and action | \(\epsilon\) \(0.08\) | 4e-11, verified | 2e-9 | none, equal equations | same quadrature | `model_pairs_orbits` |
 | Fokker-Planck equation of fast ions and beam deposition and slowing down | current, pressure and heating of fast ions | \(v/v_c\) \(1\) to \(3\) | 0.2 %, verified | 0.2 % | none, equal equations | Coulomb logarithm, no finite orbits | `neutral_beam` |
+| Fokker-Planck equation of fast ions and orbits of fast ions with collisions, losses and charge exchange | number, energy and heating of fast ions on thin orbits | \(E/T\) \(200\) to \(300\) | 0.1 %, verified | 0.2 % | none, equal equations. Cause: statistical error of the markers | Coulomb logarithm, Maxwellian plasma | `fast_orbits_slowing` |
+| orbits of fast ions with collisions, losses and charge exchange and beam deposition and slowing down | heating and density of beam ions on thin orbits | \(E/T\) \(120\) | 5.5 %, accepted | 6.5 % | diffusion in energy, Coulomb logarithm at the energy of birth. Cause: Coulomb logarithm of slower ions and their longer life by diffusion | deposition of the beam | `fast_orbits_surface` |
 | friction of a fast ion on Maxwellian electrons and alpha heating with a critical energy | share of the alpha power to the ions | \(T_e [keV]\) \(5\) to \(20\) | 1.9 %, accepted | 3.2 % | speed of the alpha particle over that of the electrons. Cause: friction on electrons up to 6 % below its limit for slow ions | no losses | `model_pairs_alpha` |
 
 ## Edge and wall
@@ -1062,7 +1074,7 @@ flowchart TB
 | full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |
 | rays and absorption of the electron Bernstein wave | relativistic resonance, collisions, current, rays of another code |
 | energy of captured electrons at the breakdown | avalanche, time of the breakdown, warm electrons |
-| beam deposition and slowing down | finite orbits and losses |
+| orbits of fast ions with collisions, losses and charge exchange | path from the last closed surface to the wall, rotation |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |
 | pellet ablation, deposition and drift | no second model of ablation or drift |

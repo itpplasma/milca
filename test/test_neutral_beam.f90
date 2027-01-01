@@ -269,7 +269,7 @@ contains
         associate (x => narrow%position, d => narrow%direction/norm2(narrow%direction))
             lever = x(1)*d(2) - x(2)*d(1)
         end associate
-        momentum = 2.014_dp*1.66053906660e-7_dp*beam_speed(narrow%energy, 2.014_dp)
+        momentum = 2.014_dp*1.66053906892e-7_dp*beam_speed(narrow%energy, 2.014_dp)
         call close(sum(o%shell(BEAM_TORQUE, :)), atoms*momentum*lever, 1.0e-12_dp, 'torque')
         narrow%position = [4.0_dp, -4.0_dp, 1.5_dp]; narrow%direction = [-0.35_dp, 1.0_dp, 0.0_dp]
         call inject(torus, 1, narrow, p, 40, o, space, .true.)
@@ -472,7 +472,7 @@ contains
         type(homma_coeff_t) :: a
         type(beam_plasma_t) :: p
         type(beam_slowing_t) :: o
-        real(dp), parameter :: charge = 1.602176634e-19_dp, dalton = 1.66053906660e-27_dp
+        real(dp), parameter :: charge = 1.602176634e-19_dp, dalton = 1.66053906892e-27_dp
         real(dp), parameter :: energies(3) = [50.0_dp, 100.0_dp, 200.0_dp]
         real(dp) :: v, lost(2), model(2), le, li, heat(2)
         integer :: k

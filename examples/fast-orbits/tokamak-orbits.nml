@@ -1,0 +1,12 @@
+! Orbits of the ions of tokamak-beam.nml with charge exchange: profiles for the transport in
+! fast.csv, standard errors in errors.csv. Carbon makes Zeff = 1.8.
+&alpha
+  equilibrium = 'wout_tokamak.nc', boozer = 12, 0, grid = 32, 40, 14
+  beam_file = 'births.csv', mass = 2.014, charge = 1
+  density = 4.0e19, 3.9e19, 3.7e19, 3.4e19, 3.0e19, 1.0e19
+  temperature = 3000, 2800, 2200, 1400, 700, 100
+  atoms = 1e13, 1e13, 2e13, 1e14, 1e15, 3e16
+  ion_mass = 2.014, 12.0, ion_charge = 1, 6, ion_share = 0.84, 0.0266667
+  profiles_file = 'fast.csv', errors_file = 'errors.csv'
+  times = 1e-5, 1e-4, 1e-3, 1e-2, 1e-1
+/

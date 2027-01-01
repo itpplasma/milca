@@ -807,19 +807,22 @@ contains
     !> Velocity change of an ion of the given charge over h in the plasma at
     !> f, df (bg3d_eval) with the field b, and its rate nu [1/s]: friction and
     !> diffusion on electrons and ions of the density n, the temperature T and
-    !> the flow along b. h = 0 returns the rate alone.
-    subroutine mc_collide(plasma, particle, charge, f, df, b, h, g, v, nu)
+    !> the flow along b. h = 0 returns the rate alone. part: on electrons (1) or on ions (2) only.
+    subroutine mc_collide(plasma, particle, charge, f, df, b, h, g, v, nu, part)
         type(mc_plasma_t), intent(in) :: plasma
         type(mc_particle_t), intent(in) :: particle
         real(dp), intent(in) :: charge, f(BG_NF), df(3, BG_NF), b(3), h
         type(rng_t), intent(inout) :: g
         real(dp), intent(inout) :: v(3)
         real(dp), intent(out) :: nu
+        integer, intent(in), optional :: part
         real(dp) :: u(3), speed, uh(3), dir(3), grad(3), force(3), push(3), mb, qb, nb, vtb, x, &
             d_drag, d_par, d_perp, gam, spread_par, spread_perp, f0c, ftc, mu, alpha, beta, drag, &
             debye, logarithm, slope
-        integer :: k
+        integer :: k, species(2)
         nu = 0
+        species = [0, size(plasma%mass)]
+        if (present(part)) species = merge([0, 0], [1, size(plasma%mass)], part == 1)
         dir = b/norm2(b)
         u = v - f(BG_U)*dir
         speed = max(norm2(u), 1e-3_dp)
@@ -829,7 +832,7 @@ contains
         if (.not. f(BG_N) > 0) return
         debye = sqrt(qe**2*f(BG_N)*(1 + sum(plasma%share*plasma%charge**2))/(epsilon0_si*f(BG_T)))
         logarithm = plasma%coulomb_log; slope = 0
-        do k = 0, size(plasma%mass)
+        do k = species(1), species(2)
             if (k == 0) then
                 mb = electron_mass; qb = qe; nb = f(BG_N)
             else

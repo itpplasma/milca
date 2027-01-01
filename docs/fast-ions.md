@@ -38,6 +38,108 @@ The energy of the ions that react stays in the plasma, and their number is not s
 | Provider | Model | Zero |
 |---|---|---|
 | `beam_profiles` of [`neutral_beam`](neutral-beams.md), key `profiles_file` | steady slowing down on the surface of birth | `prompt`, `orbit`, `exchange`, `reactions`, `stored`, `growth` |
+| `fast_orbit_profiles` of `alpha_orbits`, key `profiles_file` | [orbits](#orbits) from birth until the ion is lost or thermal | none |
 
 The slowing down without diffusion in energy gives all energy to the plasma. `beam_profiles` moves \(\tfrac32T\) per ion from the thermal ions to
 \(p_{th}\), which gives the split of the exact operator ([comparison](neutral-beams.md#comparison-with-the-exact-collision-operator)).
+
+## Orbits
+
+`neutral_beam` writes births with the key `births_file`, `alpha_orbits` follows them with `beam_file` ([input](../examples/fast-orbits/tokamak-orbits.nml)). Every output of the
+type above comes from the orbits, in tokamaks and stellarators. The same keys give the profiles of fusion alpha particles without a beam.
+
+| Step | Model |
+|---|---|
+| births | points at equal distances in the deposited power along the lines of the beam, for each of the three energies. Power and number of every energy are exact |
+| centre | \(\mathbf X=\mathbf x+m\mathbf v\times\mathbf B/(ZeB^2)\), then \(s,\theta,\zeta\) in Boozer angles by Newton steps. An ion with its centre outside of the plasma is a prompt loss |
+| orbit | guiding centre in Boozer angles, [(11) of the wall loads](wall-loads.md#confined-region), lost at the last closed surface |
+| collisions | drift and diffusion in energy and pitch on Maxwellian electrons at \(T_e\) and ions at \(T_i\), [as there](wall-loads.md#collisions). Each part is booked for its species |
+| thermal | an ion at \(E\le\tfrac32T_i\) joins the plasma with its energy, \(p_{th}\) |
+| prompt | lost before the centre has gone once around the axis or turned twice |
+
+An entry of a shell is the sum over the markers \(j\) of weight \(w_j\) in ions per second and over the time \(t_{jk}\) that they spend in the shell \(k\):
+
+\[ n_f=\frac1{\Delta V_k}\sum_jw_jt_{jk},\qquad p_\parallel=\frac1{\Delta V_k}\sum_jw_j\int mv_\parallel^2dt,\qquad
+\frac{\langle\mathbf j\cdot\mathbf B\rangle}{\langle B^2\rangle^{1/2}}=\frac{Ze}{\Delta V_k\langle B^2\rangle^{1/2}}\sum_jw_j\int v_\parallel B\,dt. \tag{2} \]
+
+The electrons reduce the current by the factor of [(16) of the neutral beams](neutral-beams.md#slowing-down) at the radius of the ion. The markers are split in 16 batches, whose scatter gives the standard error of each entry (`errors_file`).
+
+### Charge exchange
+
+Ions of hydrogen meet atoms at rest of the density \(n_0(\rho)\), key `atoms`, with \(E\) in keV per mass number and the fit (2.3.1) of Janev and Smith [1], \(A=(3.2345,\,235.88,\,0.038371,\,3.8068\cdot10^{-6},\,1.1832\cdot10^{-10},\,2.3713)\):
+
+\[ \nu_{cx}=n_0\sigma_{cx}v,\qquad \sigma_{cx}=\frac{A_1\ln(A_2/E+A_6)}{1+A_3E+A_4E^{7/2}+A_5E^{27/5}}\,10^{-20}\,\mathrm m^2. \tag{3} \]
+
+The fast atom starts at the gyrating particle with a random phase and flies along a straight line. It is ionised with the stopping cross section of the beam, which makes a new fast ion there, or leaves the plasma. A share can so
+be lost after several exchanges. \(n_0\) comes from an edge code and is not calculated here.
+
+### Reactions
+
+\[ R=\sum_jw_j\int n_t\langle\sigma v\rangle_{E_j}dt \tag{4} \]
+
+for fast hydrogen and helium-3 ions in Maxwellian ions \(t\) at rest, with \(\langle\sigma v\rangle\) from [(2) of the fusion of beam ions](beam-fusion.md#equations) and the cross sections of Bosch and Hale [2].
+
+### Time
+
+The markers are counted by their age. With the count \(C(\tau)\) up to the age \(\tau\) and the number alive \(A(\tau)\), a source that steps by \(\Delta S_i\) at \(t_i\) in a plasma at rest gives
+
+\[ Q(t)=\sum_i\Delta S_i\,C(t-t_i),\qquad \frac{dW_f}{dt}=\sum_i\Delta S_i\,A_W(t-t_i), \tag{5} \]
+
+`source_time`, `source_factor` and `profile_times`. One run gives a pulse, a modulated beam and the steady state. The age limits are set such that no count is interpolated.
+
+## Checks
+
+Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an error ± and the three ages of the source hold results with 25600 slowing ions, 80000 ions in thin gas and 160000 flights of atoms. The tests run an eighth, a tenth and a quarter of them.
+
+| Check | Reference | Result | Bound |
+|---|---|---|---|
+| number, energy, heat to electrons and ions of 60 keV deuterons, electrons at 200 eV, ions at 300 eV, 100 T | backward equation of the energy with its diffusion, frequencies of the NRL formulary | 0.9989 ± 0.0007, 0.9998 ± 0.0005, 1.0002 ± 0.0002, 1.0000 ± 0.0015 | 2·10⁻³ and 4 σ |
+| D(d,n) of the same | the same | 1.004 ± 0.001: a step counts the energy before its collision | 10⁻² and 4 σ |
+| current of the same with trapped ions | bounce-averaged scattering of the pitch | 1.019 ± 0.002, at an eighth of the density 1.009 ± 0.004: boundary layer at the trapped ions, \(\propto\sqrt\nu\). 1.46 without mirrors | 2·10⁻² and 4 σ |
+| density after 0.3, 0.7 and 0.9 of a life, source cut at half | the slowing down in time | 1.001, 0.999, 0.994 | \(T/E\) |
+| a beam at 50 times the field, \(\rho<0.8\): density, heat to electrons and ions | `beam_profiles` | 1.05, 1.02, 0.96 | 7, 5, 7 % |
+| wide orbits with losses, births everywhere, pulse | energy and particles | 10⁻¹⁵ | 10⁻¹⁰ |
+| births in shells | deposition of `neutral_beam` | 0.7 % of the largest | 1 % |
+| guiding centre | canonical toroidal momentum of the particle | defect 3.6·10⁻⁴ and 9·10⁻⁵ at twice the field: second order | ratio > 3 |
+| ions left in thin gas | \(e^{-\nu_{cx}t}\) | 1.004 ± 0.003, 1.006 ± 0.005, 1.014 ± 0.009 | 4 σ |
+| atoms that leave a dense plasma | quadrature over the angle of gyration | 1.002 ± 0.003 | 4 σ |
+| guiding centre after an exchange without flight | the one before | 5·10⁻⁴ | 5·10⁻³ of the minor radius |
+| \(\sigma_{cx}\) | another fit of the data of Barnett [3] | within 3 % | 5 % |
+| reactions in a cold plasma of D, T and ³He, each isotope fast, 50 to 200 keV in the centre of mass | density, speed and Table V of [2] | within 1·10⁻³, D-³He at 50 keV 3·10⁻³ | 4·10⁻³, interpolation in the energy |
+
+- The error of the current belongs to the reference, which neglects the layer. Both values of the density support \(\sqrt\nu\), which gives 0.6 % for the second from the first.
+- At 50 times the field two differences of the collisions remain. The orbits take the Coulomb logarithm at the present energy and with the Debye length of electrons and ions, the surface at birth and with that of the electrons alone. This makes the differences of the heat and half of that of the density. The other half is the diffusion in energy, by which an ion of the orbits lives longer.
+- The fit of Lindsay and Stebbings lies up to 25 % above that of Barnett near 20 keV per mass number [3]. Losses by charge exchange have at least this error, besides that of \(n_0\).
+
+## Width of the orbits
+
+2 MW of deuterium at 75 keV, 42 % of the ions born on trapped orbits, in the tokamak of `examples/fast-orbits` with \(R=1.7\) m, minor radius 0.6 m, elongation 1.5, 2 T and \(\iota=0.95\) to 0.3:
+
+| | surface | orbits, 10 times the field | orbits | orbits with atoms |
+|---|---|---|---|---|
+| heat of electrons, MW | 0.817 | 0.825 ± 0.010 | 0.640 ± 0.006 | 0.548 ± 0.005 |
+| heat of ions, MW | 1.074 | 1.043 ± 0.012 | 0.851 ± 0.008 | 0.789 ± 0.008 |
+| thermal energy, MW | 0.095 | 0.093 ± 0.002 | 0.074 ± 0.002 | 0.071 ± 0.001 |
+| prompt loss, MW | | 0.025 | 0.369 | 0.369 |
+| later loss, MW | | 0.0004 | 0.053 | 0.043 |
+| charge exchange, MW | | | | 0.164 |
+| fast ions, 10²⁰ | 0.109 | 0.115 ± 0.001 | 0.093 ± 0.001 | 0.088 ± 0.001 |
+| current density over the volume | 1 | 0.60 ± 0.02 | 0.50 ± 0.01 | 0.48 ± 0.01 |
+
+The surface model is right for the heat where the width of the orbits is small. Its current is too large by the trapped ions in any case, which `neutral_beam` states as its model error. The atoms
+fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumption of the example.
+
+## Limits and cost
+
+- The wall is the last closed surface. Ions that leave it and come back count as lost.
+- The plasma does not rotate, atoms of the edge are at rest, and the density of the atoms is a function of \(\rho\). Fast ions do not react with each other.
+- The ionisation of an atom below 10 keV per mass number has the stopping cross section at 10 keV, where the fit begins.
+- Toroidal Alfvén waves and turbulence do not move the ions.
+- The rounding of a marker depends on the others that its thread advances together. Single ions of two runs therefore differ after some collisions, and the sums within their standard errors. A run on one thread is reproducible.
+- A deuteron of 75 keV in the example costs 0.33 s on one core, 87 s on 14 cores for 4000. They give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
+
+## Sources
+
+1. R. K. Janev and J. J. Smith, Cross sections for collision processes of hydrogen atoms with electrons, protons and multiply charged ions, Atomic and Plasma-Material Interaction Data for Fusion 4, IAEA (1993), 2.3.1.
+2. H.-S. Bosch and G. M. Hale, Nucl. Fusion 32, 611 (1992), [doi](https://doi.org/10.1088/0029-5515/32/4/I07).
+3. P. Swaczyna et al., [arXiv:2411.13174](https://arxiv.org/abs/2411.13174), (A1) and its discussion.

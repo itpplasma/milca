@@ -457,4 +457,14 @@ pure elemental subroutine beam_shield_vjp(charge, z, l31, bshield, gcharge, gz, 
 
 end subroutine beam_shield_vjp
 
+
+pure elemental subroutine beam_exchange(e, sigma)
+    real(dp), intent(in) :: e
+    real(dp), intent(out) :: sigma
+
+    sigma = log(235.88_dp/e + 2.3713_dp)*3.2345_dp/(e*0.038371_dp + e**5.4_dp*1.1832e-10_dp + &
+        sqrt(e)**7*3.8068e-6_dp + 1)
+
+end subroutine beam_exchange
+
 end module milca_neutral_beam_leaves
