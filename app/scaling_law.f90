@@ -586,8 +586,8 @@ contains
         character(13), parameter :: names(3) = [character(13) :: 'class', 'device', 'configuration']
         type(scaling_posterior_t) :: fit
         integer, allocatable :: levels(:)
-        real(dp), allocatable :: b(:, :), mean(:), variance(:), score(:), middle(:, :)
-        integer :: k, l, i
+        real(dp), allocatable :: b(:, :), score(:)
+        integer :: k, l
         call set_up(fit, [(k, k=1, size(y))], levels)
         print '(/, a)', 'Posterior, method '//trim(method)
         call print_diagnosis(fit)
@@ -621,7 +621,7 @@ contains
     subroutine print_predictions(fit, levels)
         type(scaling_posterior_t), intent(in) :: fit
         integer, intent(in) :: levels(:)
-        real(dp), allocatable :: mean(:), variance(:)
+        real(dp), allocatable :: mean(:), variance(:), middle(:, :)
         integer :: k, i
         rewind (io)
         do
