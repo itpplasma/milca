@@ -9,8 +9,8 @@ title: Shared quantities
 
 | Quantity | Symbol | Unit | Tokamak | Stellarator | Measured to | By |
 |---|---|---|---|---|---|---|
-| major radius | \(R\) | m | \(0.7\) to \(9\) | \(1.2\) to \(14\) | 1 % | geometry |
-| minor radius | \(a\) | m | \(0.2\) to \(3\) | \(0.1\) to \(1.8\) | 5 % | equilibrium reconstruction |
+| major radius | \(R\) | m | \(0.7\) to \(9\) | \(1.2\) to \(22\) | 1 % | geometry |
+| minor radius | \(a\) | m | \(0.2\) to \(3\) | \(0.1\) to \(2.1\) | 5 % | equilibrium reconstruction |
 | aspect ratio | \(A\) | 1 | \(1.3\) to \(4\) | \(5\) to \(12\) | 5 % | equilibrium reconstruction |
 | elongation | \(\kappa\) | 1 | \(1\) to \(2.5\) | - | 5 % | equilibrium reconstruction |
 | triangularity | \(\delta\) | 1 | \(-0.6\) to \(0.6\) | - | 20 % | equilibrium reconstruction |
@@ -24,12 +24,12 @@ title: Shared quantities
 | safety factor in the inner half of the plasma | \(q_c\) | 1 | \(1\) to \(2.5\) | \(0.6\) to \(3\) | 5 % | reconstruction with motional Stark effect |
 | rotational transform over 2 pi | \(\iota\) | 1 | \(0.1\) to \(1\) | \(0.3\) to \(1.6\) | 5 % | electron beam in vacuum, reconstruction |
 | magnetic shear | \(s\) | 1 | \(-1\) to \(5\) | \(-1\) to \(0.5\) | 20 % | reconstruction |
-| electron density | \(n\) | m^-3 | \(1.00\cdot10^{19}\) to \(5.00\cdot10^{20}\) | \(1.00\cdot10^{19}\) to \(1.00\cdot10^{21}\) | 5 % | interferometry, Thomson scattering |
+| electron density | \(n\) | m^-3 | \(1.00\cdot10^{19}\) to \(5.00\cdot10^{20}\) | \(1.00\cdot10^{19}\) to \(1.20\cdot10^{21}\) | 5 % | interferometry, Thomson scattering |
 | electron temperature | \(T_e\) | keV | \(0.5\) to \(30\) | \(0.5\) to \(20\) | 5 % | Thomson scattering, cyclotron emission |
 | ion temperature | \(T_i\) | keV | \(0.5\) to \(40\) | \(0.5\) to \(20\) | 5 % | charge exchange spectroscopy |
 | plasma pressure | \(p\) | Pa | \(1000\) to \(1.00\cdot10^{6}\) | \(1000\) to \(1.00\cdot10^{6}\) | 20 % | profiles, diamagnetic loop |
 | stored energy | \(W\) | MJ | \(0.01\) to \(1500\) | \(0.01\) to \(1000\) | 5 % | diamagnetic loop, reconstruction |
-| volume average of the plasma beta | \(\beta\) | 1 | \(5.00\cdot10^{-3}\) to \(0.4\) | \(5.00\cdot10^{-3}\) to \(0.05\) | 20 % | diamagnetic loop |
+| volume average of the plasma beta | \(\beta\) | 1 | \(5.00\cdot10^{-3}\) to \(0.4\) | \(5.00\cdot10^{-3}\) to \(0.051\) | 20 % | diamagnetic loop |
 | effective ion charge | \(Z_{eff}\) | 1 | \(1\) to \(4\) | \(1\) to \(4\) | 20 % | bremsstrahlung |
 | mean ion mass | \(M\) | 1 | \(1\) to \(3\) | \(1\) to \(3\) | 5 % | spectroscopy |
 | power that heats the plasma | \(P\) | MW | \(0.5\) to \(500\) | \(0.5\) to \(600\) | 20 % | absorbed power, calculated |

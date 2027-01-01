@@ -3,8 +3,8 @@ program plasma_tables
     !!   plasma_tables PAGE [KNOWLEDGE_DIRECTORY]
     !! PAGE: a topic, `codes`, `models` or `literature`
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
-    use milca_knowledge, only: knowledge_t, relation_t, pair_t, evidence_t, topics, fields, &
-        levels, chain_links, steps, max_sources, max_ranges
+    use milca_knowledge, only: knowledge_t, name_length, relation_t, pair_t, evidence_t, topics, fields, &
+        levels, chain_links, steps, plasma_kinds, max_sources, max_ranges
     implicit none
     type(knowledge_t) :: tables
     character(256) :: page, directory
@@ -21,6 +21,7 @@ program plasma_tables
     case ('literature'); call print_literature()
     case ('verification'); call print_verification()
     case ('confidence'); call print_confidence()
+    case ('plasmas'); call print_plasmas()
     case default
         if (.not. any(topics == page)) call fail('no page '//trim(page))
         call print_topic()
@@ -344,6 +345,67 @@ contains
             end associate
         end do
     end subroutine print_models
+
+    subroutine print_plasmas()
+        !! Usual ranges of each kind of plasma and the published values behind them
+        character(name_length), parameter :: devices(2) = [character(name_length) :: 'tokamak', 'stellarator']
+        character(:), allocatable :: row, line
+        integer :: i, k, m, n
+        call head('Usual ranges of small, starting and large plasmas')
+        print '(a)', 'A chain takes the range of its kind of plasma for a quantity without input and warns outside ' &
+            //'of it, `plasma = ''small''` in the group `case`. The default is `large`.', '', &
+            '| Kind | Plasmas |', '|---|---|', &
+            '| small | density below about \(10^{19}\) m\(^{-3}\) or heating below 0.5 MW |', &
+            '| startup | from breakdown to the first closed flux surfaces |', &
+            '| large | present large devices and planned reactors |', '', '## Ranges', '', &
+            'Outer limits of the values below, for the large plasmas [the usual ranges](core.md). No entry: ' &
+            //'fewer than two devices, a chain needs an input.', ''
+        row = '| Quantity | Unit |'; line = '|---|---|'
+        do k = 2, size(plasma_kinds)
+            do m = 1, 2
+                if (.not. published(plasma_kinds(k), devices(m))) cycle
+                row = row//' '//trim(plasma_kinds(k))//' '//trim(devices(m))//' |'
+                line = line//'---|'
+            end do
+        end do
+        print '(a)', row//' large tokamak | large stellarator |', line//'---|---|'
+        do i = 1, size(tables%quantity)
+            associate (q => tables%quantity(i))
+                if (.not. any([(any(tables%plasma(n)%quantity == q%name), n=1, size(tables%plasma))])) cycle
+                row = '| '//trim(q%label)//' | '//trim(q%unit)//' |'
+                do k = 2, size(plasma_kinds)
+                    do m = 1, 2
+                        if (published(plasma_kinds(k), devices(m))) row = row//' '//range_text(tables%plasma_range( &
+                            trim(plasma_kinds(k)), trim(devices(m)), trim(q%name)), 0.0_dp)//' |'
+                    end do
+                end do
+                print '(a)', row//' '//range_text(q%tokamak, 0.0_dp)//' | '//range_text(q%stellarator, 0.0_dp)//' |'
+            end associate
+        end do
+        print '(a)', '', '## Published values', '', &
+            '| Kind | Device | Values | Source | Read | Remark |', '|---|---|---|---|---|---|'
+        do n = 1, size(tables%plasma)
+            associate (p => tables%plasma(n))
+                row = ''
+                do i = 1, max_sources
+                    if (p%quantity(i) == '') cycle
+                    associate (q => tables%quantity(tables%find(trim(p%quantity(i)))))
+                        if (row /= '') row = row//', '
+                        row = row//math(trim(q%symbol)//' = '//number(p%low(i)))
+                        if (p%high(i) > p%low(i)) row = row//' to '//math(number(p%high(i)))
+                        if (q%unit /= '1') row = row//' '//trim(q%unit)
+                    end associate
+                end do
+                print '(a)', '| '//trim(p%kind)//' | '//trim(p%device)//' | '//row//' | ' &
+                    //source_of(p%reference)//' | '//p%read//' | '//trim(p%text)//' |'
+            end associate
+        end do
+    end subroutine print_plasmas
+
+    logical function published(kind, configuration)
+        character(*), intent(in) :: kind, configuration
+        published = any(tables%plasma%kind == kind .and. tables%plasma%configuration == configuration)
+    end function published
 
     subroutine print_literature()
         integer :: i

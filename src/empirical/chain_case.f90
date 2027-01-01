@@ -2,7 +2,7 @@ module milca_chain_case
     !! Input of a chain of relations for one device: the namelists case, given_value, choose,
     !! correlated and state_near (doc/user/quantities/index.md)
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_knowledge, only: name_length
+    use milca_knowledge, only: name_length, plasma_kinds
     use milca_model_chain, only: given_t, chosen_t, correlated_t
     implicit none
     private
@@ -11,6 +11,7 @@ module milca_chain_case
     type :: chain_case_t
         character(256) :: title = ''
         character(16) :: configuration = ''
+        character(name_length) :: plasma = '' !! kind of plasma whose usual ranges hold
         logical :: exists = .true.
         character(name_length), allocatable :: target(:), kind(:) !! kind: basis of each given value
         type(given_t), allocatable :: given(:), state(:)
@@ -26,13 +27,13 @@ contains
     subroutine case_read(self, file)
         class(chain_case_t), intent(out) :: self
         character(*), intent(in) :: file
-        character(name_length) :: targets(16), name, relation, basis, names(2)
+        character(name_length) :: targets(16), name, relation, basis, names(2), plasma
         character(256) :: title, note
         character(16) :: configuration
         real(dp) :: value, lower, upper, error
         logical :: exists
         integer :: io, status
-        namelist /case/ title, configuration, exists, targets
+        namelist /case/ title, configuration, plasma, exists, targets
         namelist /given_value/ name, value, lower, upper, error, basis
         namelist /choose/ relation, error
         namelist /correlated/ names, value
@@ -44,11 +45,13 @@ contains
             self%message = trim(note)
             return
         end if
-        title = ''; configuration = ''; exists = .true.; targets = ''
+        title = ''; configuration = ''; plasma = plasma_kinds(1); exists = .true.; targets = ''
         read (io, nml=case, iostat=status, iomsg=note)
         if (status /= 0) call fail('case: '//trim(note))
         if (.not. any(configuration == [character(16) :: 'tokamak', 'stellarator'])) &
             call fail('configuration is tokamak or stellarator')
+        if (.not. any(plasma_kinds == plasma)) call fail('no kind of plasma '//trim(plasma))
+        self%plasma = plasma
         self%title = title; self%configuration = configuration; self%exists = exists
         self%target = pack(targets, targets /= '')
         if (size(self%target) < 1) call fail('no targets')
