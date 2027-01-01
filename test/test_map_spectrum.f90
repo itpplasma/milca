@@ -14,7 +14,8 @@ program test_map_spectrum
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_spline_fourier_wout, only: sf_write_wout
     use milca_stability_driver, only: given, family_study, found_growth, program_defaults, r0, rows, chart, &
-        cells, gam, eta, growth, free
+        cells, gam, eta, growth, free, found_lambda, found_space, found_chart
+    use milca_ideal_families, only: family_near, family_mode_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! pinch: T_par pressure at B = pinch_field and tangent of the field angle over r in the
@@ -30,8 +31,10 @@ program test_map_spectrum
         call qa()
     case ('pinch')
         call pinch()
+    case ('limits')
+        call limits()
     case default
-        error stop 'usage: test_map_spectrum torus|qa|pinch'
+        error stop 'usage: test_map_spectrum torus|qa|pinch|limits'
     end select
 contains
     subroutine torus()
@@ -181,6 +184,73 @@ contains
             if (any(abs(rate(1, :)) > 2e-4_dp)) error stop 'pinch: growth rate in flux coordinates'
         end do
     end subroutine pinch
+
+    subroutine limits()
+        ! Uniform field B = 1 in a cylinder of radius 1 with a uniform pressure p_par(B) of a species
+        ! with T_perp/T_par = t at 0.8 B, axial wave number k. With
+        !     tau = 1 - (p_par - p_perp)/B^2, sigma = 1 + (dp_perp/dB)/B
+        ! shear modes have omega^2 = tau k^2 and compressional ones tau k^2 + sigma j^2, j a zero of J_m'.
+        ! The first grow for tau < 0 (firehose), the second for sigma < 0 (mirror). Torus with R_0 = periods/k.
+        integer, parameter :: periods(3) = [48, 96, 192], cases = 6
+        real(dp), parameter :: k = 0.45_dp, ratio = 0.8_dp, j1 = 1.8411837813406593_dp, &
+            t(cases) = [0.5_dp, 0.5_dp, 0.5_dp, 3.0_dp, 3.0_dp, 3.0_dp], &
+            wanted(cases) = [0.05_dp, -0.05_dp, -0.1_dp, 0.5_dp, 0.1_dp, -0.1_dp]
+        type(sf_map_t) :: map
+        type(toroidal_profile_t) :: profile
+        type(family_mode_t) :: modes(1)
+        real(dp) :: boundary(4, 0:0, 0:1), e, b, d, parallel, slope, curvature, p, tau, sigma, &
+            found(3), exact, limit, unit, growing(3)
+        integer :: c, i
+        logical :: mirror
+        b = 1/ratio
+        do c = 1, cases
+            mirror = t(c) > 1
+            ! p_par = p b/(1 - t (1 - b)) and its derivatives in B at p = 1
+            d = 1 - t(c)*(1 - b)
+            parallel = b/d; slope = (1 - t(c))/d**2/ratio; curvature = -2*t(c)*(1 - t(c))/d**3/ratio**2
+            p = (1 - wanted(c))/merge(curvature, slope, mirror)
+            tau = 1 - p*slope; sigma = 1 - p*curvature
+            exact = tau*k**2
+            if (.not. tau < 0) exact = exact + sigma*j1**2
+            do i = 1, 3
+                e = k/periods(i)
+                boundary = 0
+                boundary(1, 0, 0) = 1; boundary(1, 0, 1) = e; boundary(4, 0, 1) = e
+                profile%iota = [1e-4_dp/e]; profile%pressure = [0.0_dp]
+                call solve(map, profile, pi*e**2, periods(i), boundary, 0, 8, [4, 0])
+                if (.not. allocated(given)) allocate (given)
+                call flux_state(map, given)
+                ! A uniform species keeps the uniform field in equilibrium, also where the energy has no minimum
+                if (allocated(given%hot)) deallocate (given%hot)
+                allocate (given%hot)
+                given%hot%profile = [p]; given%hot%anisotropy = t(c)
+                given%hot%critical_field = ratio
+                call program_defaults()
+                r0 = 1; rows = 0; rows(:, 1) = [-periods(i), 0, 3]; chart = 'vmec'; cells = 24; gam = 0
+                call family_study('')
+                unit = (e*given%b0)**2
+                growing(i) = -found_lambda*unit
+                found(i) = -growing(i)
+                if (tau < 0 .or. sigma < 0) cycle
+                call family_near(found_space, found_chart, 0.0_dp, 1.0_dp, exact/unit, modes)
+                if (modes(1)%status /= 0) error stop 'limits: compressional mode'
+                found(i) = modes(1)%lambda*unit
+            end do
+            ! Orders e and e^2 left out: the field varies by e over the section
+            limit = (8*found(3) - 6*found(2) + found(1))/3
+            print '(a,f4.1,2f8.4,a,5es13.5,a,es10.2)', 'limits: t, tau, sigma', t(c), tau, sigma, ' omega^2', found, limit, &
+                exact, ' growth^2', growing(3)
+            ! Neighbours of the limit grow or not
+            if (min(tau, sigma) > 0 .neqv. growing(3) < 1e-10_dp) error stop 'limits: stability'
+            ! In the unstable range of the mirror mode the growth rises with the wave number across the field
+            ! up to that of the mesh
+            if (sigma < 0) then
+                if (.not. growing(3) > 1e3_dp*abs(exact)) error stop 'limits: mirror'
+            else if (abs(limit/exact - 1) > 1.5e-3_dp) then
+                error stop 'limits: frequency'
+            end if
+        end do
+    end subroutine limits
 
     function flux_rates(map, kink, e, period, expected) result(rate)
         ! Ideal and resistive growth rate of map and that of kink with a free edge, of the solver

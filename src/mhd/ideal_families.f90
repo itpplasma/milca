@@ -177,10 +177,13 @@ contains
         call move_alloc(found(1)%x, mode%x)
     contains
         subroutine bisect()
-            ! Lanczos stalls on clusters near zero. With eigenvalues below
-            ! -delta the lowest lies in (shift, -delta]: Sylvester bisection
-            ! to 1e-3 relative, without eigenvector (status 2).
-            real(dp) :: lo, hi, mid
+            ! Lanczos stalls on clusters near zero, and rounding of a slow mode can
+            ! make its projected matrix unsymmetric. With eigenvalues below -delta the
+            ! lowest lies in (shift, -delta]: Sylvester bisection to 1e-3 relative.
+            ! Inverse iteration just below it gives the mode if it is single there,
+            ! otherwise the status is 2.
+            real(dp) :: lo, hi, mid, lambda, error
+            complex(dp) :: x(mass%nrow)
             if (mode%below < 1) return
             lo = shift; hi = -delta
             do while (hi - lo > 1e-3_dp*abs(hi))
@@ -195,6 +198,15 @@ contains
             end do
             mode%lambda = (lo + hi)/2; mode%error = (hi - lo)/2
             mode%status = 2
+            call s0_shift(pencil, cmplx(lo, 0, dp), report)
+            if (report%below /= 0) return
+            x = start_vector(size(x)); lambda = mode%lambda
+            call s0_polish(pencil, lambda, x, error)
+            ! The inertia bounds the eigenvalue. Rounding leaves slow modes a residual of
+            ! some 1e-3, which enters the eigenvalue squared and the vector linearly.
+            if (error < 0 .or. error > 1e-2_dp*abs(mode%lambda)) return
+            if (abs(lambda - mode%lambda) > 2e-3_dp*abs(mode%lambda)) return
+            mode%lambda = lambda; mode%error = error; mode%x = x; mode%status = 0
         end subroutine bisect
     end subroutine family_lowest
 
@@ -310,11 +322,9 @@ contains
         complex(dp) :: omega2(size(modes))
         complex(dp), allocatable :: start(:), vectors(:, :)
         real(dp) :: residuals(size(modes))
-        integer :: j, k
-        allocate(start(mass%nrow), vectors(mass%nrow, size(modes)))
-        do j = 1, size(start)
-            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
-        end do
+        integer :: k
+        start = start_vector(mass%nrow)
+        allocate (vectors(mass%nrow, size(modes)))
         options%max_basis = 22 + 2*size(modes); options%max_restarts = 60
         options%which = EIGEN_NEAREST
         call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, residuals, &
@@ -330,6 +340,13 @@ contains
             modes(k)%status = 0
         end do
     end subroutine nearest_modes
+
+    pure function start_vector(n) result(x)
+        integer, intent(in) :: n
+        complex(dp) :: x(n)
+        integer :: j
+        x = [(cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp), j=1, n)]
+    end function start_vector
 
     subroutine family_identify(space, equilibrium, mode, share)
         ! Share of each harmonic in the normal density D^rho: the L2 norm in

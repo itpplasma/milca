@@ -33,7 +33,7 @@ program test_ideal_families
     use milca_ideal_cylinder, only: cylinder_space_t, cylinder_space_init, &
         cylinder_assemble
     use milca_ideal_flux, only: flux_assemble
-    use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK
+    use fortsparse, only: csc_z_t, csc_matvec, fortsparse_status_t, FORTSPARSE_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
     ! Analytic chart of vmec_chart.
@@ -45,6 +45,7 @@ program test_ideal_families
     if (mode == 'all' .or. mode == 'count') call family_counts()
     if (mode == 'all' .or. mode == 'harmonics') call harmonics()
     if (mode == 'all' .or. mode == 'cylinder') call cylinder()
+    if (mode == 'all' .or. mode == 'slow_modes') call slow_modes()
     if (mode == 'all' .or. mode == 'vmec_chart') call vmec_chart()
     if (mode == 'all' .or. mode == 'twisted') call twisted()
     if (mode == 'all' .or. mode == 'hard_core') call hard_core()
@@ -156,6 +157,46 @@ contains
             deallocate(share)
         end do
     end subroutine cylinder
+
+    subroutine slow_modes()
+        ! The search for a marginal state meets ever slower modes. The period 2 pi R0 of
+        ! the cylinder a = 2 is halved towards the point where its last kink n = -1
+        ! vanishes, until -lambda is some 1e-9 of the fastest mode, next to the cluster at
+        ! zero. Each unstable state needs its mode. Sylvester's inertia brackets the
+        ! eigenvalue without the mode, and the displacement is that of the state before.
+        type(cylinder_t) :: cyl
+        type(flux_space_t) :: space
+        type(family_mode_t) :: fam, above, under
+        type(csc_z_t) :: k1, m1
+        type(fortsparse_status_t) :: st
+        complex(dp), allocatable :: before(:), mx(:)
+        real(dp) :: lo, hi, overlap
+        integer :: j, ok
+        call flux_space_init(space, [(real(j, dp)/96, j = 0, 96)], 3, [1, 2, 3], [-1, -1, -1], 1, 16, 1, ok)
+        if (ok /= 0) error stop 'slow mode space'
+        lo = 0.14_dp; hi = 0.144_dp
+        do j = 1, 28
+            cyl = cylinder_t(a=2.0_dp, r0=(lo + hi)/2, profile=1)
+            call family_lowest(space, cyl, 0.0_dp, 1.0_dp, 1e-9_dp, fam, .true.)
+            if (fam%below == 0) then
+                lo = cyl%r0; cycle
+            end if
+            hi = cyl%r0
+            if (fam%status /= 0) error stop 'mode of a slowly growing state not found'
+            call family_lowest(space, cyl, 0.0_dp, 1.0_dp, -1.01_dp*fam%lambda, under, .true.)
+            call family_lowest(space, cyl, 0.0_dp, 1.0_dp, -0.99_dp*fam%lambda, above, .true.)
+            if (under%below /= 0 .or. above%below < 1) error stop 'inertia around the slow mode'
+            call flux_assemble(space, cyl, 0.0_dp, 1.0_dp, k1, m1, st)
+            mx = csc_matvec(m1, fam%x)
+            if (.not. allocated(before)) before = fam%x
+            overlap = abs(dot_product(before, mx))/sqrt(real(dot_product(fam%x, mx))* &
+                real(dot_product(before, csc_matvec(m1, before))))
+            print '(a,f12.9,a,2es12.4,a,f8.5)', 'slow mode: R0', cyl%r0, ', lambda, error', fam%lambda, &
+                fam%error, ', overlap with the one before', overlap
+            if (overlap < 0.99_dp) error stop 'shape of the slow mode'
+            before = fam%x
+        end do
+    end subroutine slow_modes
 
     subroutine twisted()
         ! The cylinder of `cylinder` in the helically twisted angle of

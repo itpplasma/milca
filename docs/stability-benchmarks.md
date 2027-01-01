@@ -27,6 +27,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
+| [firehose and mirror limits](#hessian-of-the-map-energy) | dispersion relation of a uniform plasma | growth rate within 7e-4, compressional modes within 1e-3, growth on the unstable side only | verified |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
 | [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified, kinks of a tokamak and a rotating ellipse without a second code |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
@@ -635,6 +636,26 @@ linearised force (`anisotropic_pinch.py`), in v_A/a with v_A of the field on the
 | 3 | free edge | 0.3 + 0.3 s | 3.84487e-1 | -9.5e-6 |
 
 The solver needs a rigid core of s <= 1e-5 for these modes, which shift the axis. A core of s = 1e-3 lowers the ideal rate by 1 %.
+
+**Firehose and mirror limits.** A uniform field B = 1 in a cylinder of radius 1 with a uniform species p_par(B), T_perp = t T_par at 0.8 B, has with
+
+    tau = 1 - (p_par - p_perp)/B^2,   sigma = 1 + (dp_perp/dB)/B
+
+shear modes at omega^2 = tau k^2 and compressional modes at tau k^2 + sigma j^2, j a zero of J_m'. The first grow for tau < 0, the second for
+sigma < 0. `map_spectrum_limits` has k = 0.45, tori with e = 0.0094, 0.0047 and 0.0023 and orders e and e^2 extrapolated, since tau and sigma vary by
+e over the section:
+
+| t | tau | sigma | mode | straight, omega^2 | torus | growth |
+|---|---|---|---|---|---|---|
+| 0.5 | 0.05 | 2.06 | compressional, m = 1 | 6.97837 | 6.97851 | none |
+| 0.5 | -0.05 | 2.17 | shear | -0.010125 | -0.010119 | firehose |
+| 0.5 | -0.1 | 2.22 | shear | -0.020250 | -0.020237 | firehose |
+| 3 | 1.12 | 0.5 | compressional, m = 1 | 1.92110 | 1.92112 | none |
+| 3 | 1.21 | 0.1 | compressional, m = 1 | 0.58402 | 0.58341 | none |
+| 3 | 1.26 | -0.1 | compressional | unbounded in j | -3.7e4, the highest j of the mesh | mirror |
+
+The mirror mode of this model has no fastest wavelength. Its growth rate is that of the mesh and only its limit has a meaning, `mirror_margin` of the
+[steady plasma](steady-plasma.md#fast-ions). In a plasma the gyroradius limits j.
 
 ## External kink with a resistive wall
 

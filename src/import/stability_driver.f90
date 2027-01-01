@@ -284,7 +284,7 @@ contains
         type(vmec_flux_t) :: eq
         type(flux_point_t) :: pt
         type(flux_space_t) :: space
-        type(family_mode_t) :: fam, near(1)
+        type(family_mode_t) :: fam
         class(flux_equilibrium_t), allocatable :: ch
         integer, allocatable :: m(:), n(:)
         real(dp), allocatable :: edges(:), share(:)
@@ -411,15 +411,6 @@ contains
             return
         end if
         call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam, unit_rate > 0)
-        if (fam%status == 2) then
-            ! Lanczos without a shift fails next to the cluster at zero. Below the eigenvalue that
-            ! bisection has found, the search converges to its mode.
-            call family_near(space, ch, gam, 1.0_dp, 1.05_dp*fam%lambda, near)
-            if (near(1)%status == 0 .and. abs(near(1)%lambda/fam%lambda - 1) < 0.05_dp) then
-                near(1)%below = fam%below
-                fam = near(1)
-            end if
-        end if
         found_space = space; found_mode = fam
         if (unit_rate > 0 .and. fam%below == 0) then
             print '(a)', 'stable: no eigenvalue below -delta'

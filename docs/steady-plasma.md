@@ -130,6 +130,8 @@ $$
 
 $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R_0$ at the axis with pressure and current.
 
+- Near the limit $-\gamma^2$ lies next to the stable spectrum at zero, where the search for the eigenvector stalls. The number of eigenvalues below a
+  bound then brackets $\gamma^2$ to 1e-3, and an inverse iteration from the bracket gives the mode (`ideal_families_slow_modes`, down to 1e-9 of the squared rate of the fastest modes).
 - The derivatives hold profiles and current as given. The answer of transport and bootstrap current to them is left out.
 - Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
   test case.
@@ -145,6 +147,7 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 | `state_stability_wall`, the same inside a resistive wall | the same | below 6e-5 |
 | `state_stability_tearing`, (2,1) mode, also in the resistivity | the same | below 3e-5, for the small ones in $p$ and the density 3e-4, the rounding of the search |
 | `state_stability_ballooning` | the same | below 3e-6 |
+| `state_stability_vertical`, $n=0$, elongation 1.6, uniform current, $R_0/a=20$ and 40 | straight ellipse, $\gamma=\iota\,(1-a/b)^{1/2}\,v_A/R_0$ | 6e-4 extrapolated in $(a/R_0)^2$, $\partial\ln\gamma/\partial\ln(I,\Phi,\rho)=(1,0,-1/2)$ to 1e-5 |
 | `spline_fourier_current_sensitivity_kink`, free boundary with coils, all data at once | the same | 4e-5 |
 | `state_stability_margin`, ballooning limit in $p$ and $I$, kink limit in $p$ | states at $f\pm1$ %, (8) against the factors of other states | stable on one side, unstable on the other, 1e-4, 2e-4 and 4e-3 |
 | the same | scaling of ideal MHD, $\partial\ln p_c/\partial\ln I+\partial\ln p_c/\partial\ln\psi=2$ | below 1e-3 |
