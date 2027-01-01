@@ -109,6 +109,29 @@ two-term law with conduction is the best of the three in both, by 0.006 there an
 printed advantage of the spherical law over IPB98(y,2), 0.07, is 0.036 with the elongation from the area and 0.014 with the
 one from the volume, which belongs to IPB98(y,2).
 
+### Outside of the data
+
+`plasma_chain` and `operating_map` name every law used outside of its tested ranges and multiply its error, if the case states none, by \(1+d\), with \(d\) the largest
+distance from a range in half widths of its logarithm. Does the error of a power law grow like that? One to eight devices at either end of
+the current, field, density, power or size are left out, and a power law fitted to the other devices, each with the same weight, predicts them. The
+constant error is the 0.2 of the accuracy class C, which IPB98(y,2) has. Both the rule and the 0.2 are older than this test.
+
+| Distance \(d\) | Devices | Cases | rms of \(\ln(\tau_{\text{measured}}/\tau_{\text{law}})\) | over the constant error | over the error times \(1+d\) | inside 95 %, constant | inside 95 %, \(1+d\) |
+|---|---|---|---|---|---|---|---|
+| 0, inside | 7 | 47 | 0.28 | 1.39 | 1.39 | 87 % | 87 % |
+| 0 to 0.1 | 15 | 119 | 0.19 | 0.96 | 0.94 | 96 % | 96 % |
+| 0.1 to 0.3 | 11 | 40 | 0.26 | 1.28 | 1.05 | 92 % | 95 % |
+| 0.3 to 0.6 | 7 | 56 | 0.29 | 1.46 | 1.00 | 82 % | 96 % |
+| 0.6 to 1 | 11 | 64 | 0.31 | 1.53 | 0.89 | 81 % | 97 % |
+| 1 to 3.5 | 7 | 34 | 0.45 | 2.27 | 1.04 | 62 % | 97 % |
+
+The rule holds: with an error \(1+gd\) the data give \(g=0.92\), 95 % interval 0.47 to 1.28 from draws of the 18 devices. A constant error, \(g=0\), is excluded.
+
+- The cases share devices and are no independent trials, so the interval draws devices and not cases.
+- The 7 devices of the first row lie inside of every single range and are still missed by 1.4 times the error, TCV and PBX-M by more than twice. A range of each input alone does not see an unusual
+  combination or shape.
+- Tested for H-modes of tokamaks up to \(d=3.5\). Nothing here tests the laws of stellarators or those that are no confinement law.
+
 ### Stellarators
 
 There are no public rows with the inputs. Three published cases of W7-X (table 4 of
@@ -161,6 +184,7 @@ The printed STEP values (STEP team 2024) decide the unit of the density: they ag
 ```bash
 ninja -C build confinement_laws
 benchmarks/confinement-laws/run.sh build DB5.2.3.csv STD5.csv work nt_scaling_shotlist.csv
+python3 -I benchmarks/confinement-laws/outside.py STD5.csv
 python3 -I benchmarks/confinement-laws/codes.py build/confinement_laws knowledge PROCESS cfspopcon work
 ```
 

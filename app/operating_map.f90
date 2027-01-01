@@ -7,7 +7,7 @@ program operating_map
     use fortnum_status, only: fortnum_status_t
     use milca_chain_case, only: chain_case_t
     use milca_fusion_channels, only: channels
-    use milca_model_chain, only: NODE_GIVEN, NODE_RELATION
+    use milca_model_chain, only: NODE_GIVEN, NODE_RELATION, model_chain_t
     use milca_operating_map, only: limit_t, map_input, map_options_t, moments_t, operating_t, &
         operating_map_t
     use milca_operating_ledger, only: operating_ledger
@@ -56,12 +56,16 @@ program operating_map
     if (size(design) > 0) call map%chain%widen(design(size(design))%y)
     print '(a)', '# '//trim(input%title), '', '## Steady states with the heating of the design', ''
     call print_states(design)
+    if (size(design) > 0) call print_outside(design(size(design)), 'Errors not stated grow by this distance')
     if (size(design) > 0) call print_ledger(design(size(design)), 'heating of the design')
     call print_reactions(design)
     call map%best(base, best, ignited, 6)
+    if (size(design) == 0 .and. best%allowed) call map%chain%widen(best%y)
     print '(a)', '', '## Best operating point', ''
     if (best%allowed) then
         call print_best()
+        call print_outside(best, 'Errors not stated grow by the distance at the '// &
+            trim(merge('heating of the design', 'best point           ', size(design) > 0)))
         call print_ledger(best, 'best point')
     else
         print '(a)', 'No steady state keeps all limits.'
@@ -102,6 +106,24 @@ contains
             end associate
         end do
     end subroutine print_states
+
+    subroutine print_outside(o, error)
+        ! Relations used beyond the data behind them
+        type(operating_t), intent(in) :: o
+        character(*), intent(in) :: error
+        type(model_chain_t) :: chain
+        integer :: i
+        chain = map%chain
+        call chain%widen(o%y)
+        if (.not. any(chain%node%outside > 0)) return
+        print '(a)', '', '| Used outside of its tested range | half widths of the range |', '|---|---|'
+        do i = 1, size(chain%node)
+            if (chain%node(i)%outside > 0) print '(3a, f5.2, 2a)', '| ', label(i), ' | ', &
+                chain%node(i)%outside, trim(merge(', error as stated', '                 ', &
+                chain%node(i)%stated)), ' |'
+        end do
+        print '(/, 2a)', error, '.'
+    end subroutine print_outside
 
     subroutine print_ledger(o, state)
         type(operating_t), intent(in) :: o
