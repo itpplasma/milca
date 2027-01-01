@@ -416,6 +416,13 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | particles and energy of ions, electrons and atoms, uniform flow | \(10^{-15}\), \(10^{-14}\) |
 | sources of particles (22) at every node and the power they take, given numbers | \(2\cdot10^{-11}\) |
 | atoms in a sphere that reflects \(0.2+0.6\cos^2\) of them, impacts and energy, exact | 0.2 %, 0.05 %, statistical error 0.3 % |
+| power through a ring of 0.2 m between two surfaces out of \(\beta nc_sTS\), temperature at the inner one, closed form, cells of 48 and 24 mm | 16 % and 3.1 % |
+| ions through the same ring out of \(\alpha nc_sS\), closed form | 0.4 % and 0.1 % |
+| E x B through the inner surface for \(\phi\propto\sin\theta\), energy per particle in units of \(T\) | 0.6 %, 1.5 exactly |
+| Jacobian with the conditions at both surfaces and drifts | \(2\cdot10^{-8}\) |
+| area of the outer surface of TCV-X21, cells of 4 mm, integral along the contour of the flux | 12.09 and 12.06 m² |
+| ions that enter a single-null plasma at the inner surface less the atoms kept there and by the wall, fluid atoms | \(10^{-10}\) |
+| impacts on a wall that keeps a tenth of all atoms and reflects \(0.2+0.6\cos^2\) of them, exactly 10 | 10.01 |
 | Jacobian with atoms | \(5\cdot10^{-9}\) |
 | atoms between plates, exact solution, 15 and 45 planes | 10.3 % and 1.1 % |
 | line of 10 m with recycling and 2 % impurity against the [line model](divertor-detachment.md) | table below |
