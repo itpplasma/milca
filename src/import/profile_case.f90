@@ -64,7 +64,13 @@ module milca_profile_case
         !> Tungsten in coronal equilibrium (docs/impurity-transport.md) if tungsten > 0: density
         !! over n_e at the edge, uniform turbulent diffusivity [m^2/s], speed ~ rho [m/s] at rho = 1
         real(dp) :: tungsten = 0, tungsten_diffusion = 0, tungsten_speed = 0
+        !> Fast ions of a table of fast_ion_write, with their mass [u] and charge: power to the
+        !! plasma, dilution, pressure and, with mode_radii, a species of the modes
+        character(1024) :: fast_ions = ''
+        real(dp) :: fast_mass = 2, fast_charge = 1
+        real(dp) :: mode_beta = 1 !! factor on beta of the modes
         real(dp), allocatable :: rows(:, :) !! lines of table
+        real(dp), allocatable :: fast(:, :) !! rho, density, pressure, power to electrons and ions
     end type profile_case_t
 contains
     subroutine profile_case_read(path, self, message)
@@ -72,12 +78,12 @@ contains
         character(*), intent(in) :: path
         type(profile_case_t), intent(out) :: self
         character(:), allocatable, intent(out) :: message
-        character(1024) :: equilibrium, table, reason
+        character(1024) :: equilibrium, table, reason, fast_ions
         real(dp) :: major, minor, elongation, field, iota(10), edge, density(10), power_e, &
             power_i, width_e, width_i, particles, width_n, edge_te, edge_ti, centre, &
             spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti, tungsten, &
             tungsten_diffusion, tungsten_speed, mode_tolerance, beam_power(2), beam_energy(2), &
-            beam_width(2), beam_shares(3, 2)
+            beam_width(2), beam_shares(3, 2), fast_mass, fast_charge, mode_beta
         character(4) :: beam_isotope(2)
         integer :: cells, kinetic_radii, boozer(2), mode_radii, io, st
         logical :: solve_density, line_turbulence
@@ -89,7 +95,7 @@ contains
             solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, &
             edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti, &
             tungsten, tungsten_diffusion, tungsten_speed, beam_power, beam_energy, beam_width, &
-            beam_shares, beam_isotope
+            beam_shares, beam_isotope, fast_ions, fast_mass, fast_charge, mode_beta
         beam_power = self%beam_power; beam_energy = self%beam_energy; beam_width = self%beam_width
         beam_shares = self%beam_shares; beam_isotope = self%beam_isotope
         equilibrium = self%equilibrium; table = self%table; major = self%major
@@ -105,6 +111,8 @@ contains
         line_turbulence = self%line_turbulence; tungsten = self%tungsten
         tungsten_diffusion = self%tungsten_diffusion; tungsten_speed = self%tungsten_speed
         mode_radii = self%mode_radii; mode_tolerance = self%mode_tolerance
+        fast_ions = self%fast_ions; fast_mass = self%fast_mass; fast_charge = self%fast_charge
+        mode_beta = self%mode_beta
         message = ''
         open (newunit=io, file=path, status='old', action='read', iostat=st)
         if (st /= 0) then
@@ -122,7 +130,8 @@ contains
             width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, beam_power, beam_energy, beam_width, &
             beam_shares, beam_isotope, model, spread_input, &
             kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence, &
-            mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed)
+            mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed, fast_ions, fast_mass, &
+            fast_charge, mode_beta)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
         if (any(self%model%amount < 0)) message = 'amounts of the fuel cannot be negative'
         call profile_mixture(self%model)
@@ -139,6 +148,9 @@ contains
         if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
         if (message == '' .and. table /= '') &
             call read_table(trim(table), self%rows, message)
+        if (fast_ions == '' .or. message /= '') return
+        if (solve_density) message = 'fast_ions needs a given density'
+        if (message == '') call read_fast_ions(trim(fast_ions), self%fast, message)
     end subroutine profile_case_read
 
     subroutine profile_case_solve(self, geometry, data, state, message, eq, nfp, unit, face, &
@@ -277,6 +289,7 @@ contains
                 message = 'field line of the modes'
                 return
             end if
+            lines%magnetic = self%mode_beta
             if (.not. allocated(self%rows)) return
             associate (rows => self%rows, rho => geometry%rho)
                 if (any(abs(rows(11, :)) > 0)) call turbulent_rotation(geometry, &
@@ -427,7 +440,23 @@ contains
         data%edge_te = self%edge_te; data%edge_ti = self%edge_ti
         data%solve_density = self%solve_density
         if (any(self%beam_power > 0)) call add_beams()
+        if (allocated(self%fast)) call add_fast_ions()
     contains
+        subroutine add_fast_ions()
+            allocate (data%fast)
+            associate (f => data%fast, r => self%fast, rho => geometry%rho)
+                f%mass = self%fast_mass; f%charge = self%fast_charge
+                allocate (f%fraction(0:n), f%pressure(0:n))
+                do j = 0, n
+                    f%fraction(j) = interpolate(r(1, :), r(2, :), rho(j))/data%density(j)
+                    f%pressure(j) = interpolate(r(1, :), r(3, :), rho(j))
+                    data%heat_e(j) = data%heat_e(j) + interpolate(r(1, :), r(4, :), rho(j))
+                    data%heat_i(j) = data%heat_i(j) + interpolate(r(1, :), r(5, :), rho(j))
+                end do
+                if (any(f%charge*f%fraction >= 1)) message = 'more fast ions than electrons'
+            end associate
+        end subroutine add_fast_ions
+
         subroutine add_beams()
             type(profile_beam_t), allocatable :: beam(:)
             type(profile_beam_t) :: one
@@ -501,6 +530,34 @@ contains
             message = path//': rho has to be positive and to rise'
         end if
     end subroutine read_table
+
+    subroutine read_fast_ions(path, rows, message)
+        !! Centres of the shells of fast_ion_write, density [m^-3], mean pressure [Pa] and the power
+        !! to the electrons and the ions [W/m^3], that of the ions with the energy of those that join them
+        character(*), intent(in) :: path
+        real(dp), allocatable, intent(out) :: rows(:, :)
+        character(:), allocatable, intent(inout) :: message
+        real(dp) :: x(10)
+        character(1024) :: line
+        integer :: io, st
+        allocate (rows(5, 0))
+        open (newunit=io, file=path, status='old', action='read', iostat=st)
+        if (st /= 0) then
+            message = 'cannot open '//path
+            return
+        end if
+        do
+            read (io, '(a)', iostat=st) line
+            if (st /= 0) exit
+            if (line(1:1) == '#' .or. line(1:3) == 'rho') cycle
+            read (line, *, iostat=st) x
+            if (st /= 0) exit
+            rows = reshape([rows, (x(1) + x(2))/2, x(8), (x(9) + 2*x(10))/3, x(4), x(5) + x(6)], &
+                [5, size(rows, 2) + 1])
+        end do
+        close (io)
+        if (st > 0 .or. size(rows, 2) < 2) message = path//' is no table of fast ions'
+    end subroutine read_fast_ions
 
     pure function shape_of(rho, volume, width) result(density_of)
         !! Gaussian of unit integral over the volume

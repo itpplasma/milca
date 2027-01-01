@@ -29,7 +29,7 @@ module milca_profile_transport
     public :: profile_observables, profile_fluxes, composition, profile_turbulence_t
     public :: profile_impurity_t, node_power, composition_t, profile_mixture, &
         profile_reactions, profile_beam_t, profile_beams, &
-        profile_fast_ions, profile_fast_t
+        profile_fast_ions, profile_fast_t, profile_fast_species_t
 
     integer, parameter, public :: inputs = 24, observables = 7, terms = 6
     character(24), parameter, public :: input_name(inputs) = [character(24) :: &
@@ -109,6 +109,14 @@ module milca_profile_transport
         real(dp), allocatable :: births(:) !! at the nodes 0:n [m^-3 s^-1]
     end type profile_beam_t
 
+    !> Fast ions of a given density and pressure at the nodes 0:n. They dilute the main ions, and with
+    !! milca_profile_turbulence they are a species of the modes and press on the surfaces. Their
+    !! power has to be part of the heating. fraction: density over n_e, held by the solver
+    type :: profile_fast_species_t
+        real(dp) :: mass = 2, charge = 1 !! mass in atomic units
+        real(dp), allocatable :: fraction(:), pressure(:) !! [Pa]
+    end type profile_fast_species_t
+
     !> Allocated with the bounds 0:n. particles [m^-3 s^-1] counts if solve_density, otherwise
     !! density is held
     type :: profile_input_t
@@ -125,6 +133,7 @@ module milca_profile_transport
         type(profile_turbulence_t), allocatable :: turbulence
         !> Second impurity next to that of the model, not part of model%zeff
         type(profile_impurity_t), allocatable :: impurity
+        type(profile_fast_species_t), allocatable :: fast
         !> Set by profile_beams. Their births add to particles
         type(profile_beam_t), allocatable :: beam(:)
         type(fast_rule_t) :: rule
@@ -183,7 +192,7 @@ contains
 
     pure subroutine composition(model, main, ions, pair, zeff, input, nodes, dk, change)
         !! Densities over n_e of the main and of all ions, sum of n Z^2/(n_e mass), Z_eff.
-        !! nodes: with the impurity of input, averaged over them. change: all of it along dk
+        !! nodes: with the impurity and the fast ions of input, averaged over them. change: all of it along dk
         type(profile_model_t), intent(in) :: model
         real(dp), intent(out) :: main, ions, pair
         real(dp), intent(out), optional :: zeff
@@ -251,6 +260,20 @@ contains
                         d%ions = d%ions + charge*trace*dz/z**2
                         d%pair = d%pair - charge*trace*(dslow - slow*dz/z)/z
                         d%zeff = d%zeff - charge*trace*dg
+                    end associate
+                end if
+                if (allocated(input%fast)) then
+                    associate (q => input%fast%charge)
+                        ! Charge of the fast ions over that of the electrons
+                        trace = q*sum(input%fast%fraction(nodes))/size(nodes)
+                        main = main - trace/z
+                        ions = ions - trace/z
+                        pair = pair - trace*slow/z
+                        if (present(zeff)) zeff = zeff + trace*(q - g)
+                        d%main = d%main + trace*dz/z**2
+                        d%ions = d%ions + trace*dz/z**2
+                        d%pair = d%pair - trace*(dslow - slow*dz/z)/z
+                        d%zeff = d%zeff - trace*dg
                     end associate
                 end if
             end if
