@@ -1,0 +1,10 @@
+table,law,devices,printed,source
+volume,tau_ipb98y2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV,0.158,Cordey 2003 table I
+volume,tau_two_term+tau_pedestal+tau_core,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV,0.152,Cordey 2003 table I
+volume,tau_two_term+tau_pedestal+tau_core_type1,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV,0.157,Cordey 2003 table I
+volume,tau_two_term+tau_pedestal_mhd+tau_core_mhd,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV,0.159,Cordey 2003 table I
+volume,tau_two_term+tau_pedestal_mhd+tau_core_type1,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV,0.183,Cordey 2003 table I
+spherical,tau_spherical_gyrobohm,START MAST NSTX,0.20,Buxton 2019 figure 2
+spherical-area,tau_spherical_gyrobohm,START MAST NSTX,0.20,Buxton 2019 figure 2
+spherical,tau_ipb98y2,START MAST NSTX,0.27,Buxton 2019 figure 2
+spherical-area,tau_ipb98y2,START MAST NSTX,0.27,Buxton 2019 figure 2

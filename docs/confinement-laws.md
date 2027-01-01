@@ -15,3 +15,128 @@ compares them with public rows of tokamaks and with the formulas in PROCESS and 
 6. The laws in the tables and the enhancement factors that the ITPA database stores with each row must agree to
    0.1 % in 95 % of the rows. The stored factors were calculated by the maintainers of the database.
 7. A deviation above 1 % from another code is traced to one of the two with the publication.
+
+## Result
+
+The formulas in the tables are those of their authors: they reproduce the enhancement factors stored in the database in
+all rows but one, and every deviation from PROCESS and cfspopcon has a known cause. The laws agree with the devices of
+their fits within twice their scatter in most cases. Outside of them the two-term laws fail where the plasma is indented,
+the law of MAST fails for NSTX, and no law without a fitted factor follows the trend of three cases of W7-X.
+
+### Stored enhancement factors
+
+| Law | Rows | Within 0.1 % |
+|---|---|---|
+| IPB98(y,2), elongation from the volume | 4117 | 4116 |
+| IPB98(y,2), elongation from the volume, all spherical tokamaks | 308 | 308 |
+| IPB98(y,2), elongation from the area, all spherical tokamaks | 308 | 0, up to 9 % off |
+| ITER89-P, L-mode | 62 | 62 |
+| L-mode thermal law of 1997 | 62 | 62 |
+
+The one row is from DIII-D, where the stored factor and the stored inputs differ by 2.6.
+
+### Devices within twice the scatter
+
+Level: root mean square over the devices of the mean \(\ln(\tau_{\text{measured}}/\tau_{\text{law}})\).
+
+| Law | All devices | Level | Devices outside of the fit | Level | Devices that fail, measured over law |
+|---|---|---|---|---|---|
+| IPB98(y,2) | 16 of 17 | 0.15 | 6 of 6 | 0.13 | TCV 0.69 |
+| errors in all variables | 17 of 17 | 0.12 | 6 of 6 | 0.13 | |
+| electrostatic gyro-Bohm | 17 of 17 | 0.21 | 6 of 6 | 0.30 | |
+| electrostatic | 17 of 17 | 0.14 | 6 of 6 | 0.19 | |
+| Petty 2008 | 13 of 17 | 0.30 | 4 of 6 | 0.34 | C-Mod 1.57, COMPASS 1.55, START 1.49, TdeV 1.72 |
+| two terms, pedestal limited by conduction | 11 of 13 | 0.42 | 3 of 3 | 0.11 | PBX-M 0.24, TCV 0.66 |
+| two terms, pedestal limited by stability | 12 of 13 | 0.18 | 3 of 3 | 0.16 | TCV 0.61 |
+| ITPA20 | 16 of 17 | 0.16 | none left | | TCV 0.66 |
+| ITPA20-IL | 9 of 14 | 0.42 | none left | | COMPASS 0.58, MAST 0.58, NSTX 0.55, START 0.35, TCV 0.54 |
+| spherical gyro-Bohm | NSTX | 0.07 | none in range | | |
+| NSTX, four forms | NSTX | 0.16 to 0.21 | none in range | | |
+| MAST | MAST | 0.01 | 0 of 1 | 0.65 | NSTX 1.92 |
+| L-mode thermal | 2 of 2 | 0.06 | none | | |
+| ITER89-P, Goldston | 2 of 2 | 0.13, 0.09 | none | | |
+| ohmic, linear | | | 4 of 5 | 0.39 | TEXTOR 0.54 |
+| ohmic, saturated | | | 5 of 5 | 0.29 | |
+| ohmic, smaller of both | | | 3 of 5 | 0.34 | ASDEX 1.50, JFT-2M 1.67 |
+| negative triangularity | DIII-D | 0.01 | none | | |
+
+- The shape factor \(q_{95}/q_{\text{cyl}}\) enters the conductive pedestal with the power 2.1 and has the median 2.4 in the indented
+  plasmas of PBX-M, 1.2 to 1.7 in the others. The law is not valid there.
+- ITPA20-IL states conditions on the safety factor and the effective charge besides its range. The spherical tokamaks
+  were not in its data. TCV has 6 discharges.
+- The ohmic laws are wrong by up to a factor of two for one device. The scatter within JET is 32 to 43 %.
+- NSTX laws on NSTX and the negative triangularity law on DIII-D see their own data again. Their level tests the formula
+  and the definitions only.
+
+### Printed scatter
+
+| Law | Devices | Rows | Printed | Here |
+|---|---|---|---|---|
+| IPB98(y,2) | devices of the two-term fit | 4354 | 0.158 | 0.182 |
+| two terms, conduction, core without beta | same | 4340 | 0.152 | 0.237, without PBX-M 0.168 |
+| two terms, stability, core with beta | same | 4340 | 0.159 | 0.179 |
+| spherical gyro-Bohm | NSTX, MAST, START | 308 | 0.20 | 0.232 |
+| IPB98(y,2), elongation from the area | same | 308 | 0.27 | 0.268 |
+| IPB98(y,2), elongation from the volume | same | 308 | 0.27 | 0.246 |
+
+The data here are a later version with more rows than in Cordey 2003, where the order of the laws is the opposite. The
+printed advantage of the spherical law over IPB98(y,2), 0.07, is 0.036 with the elongation from the area and 0.014 with the
+one from the volume, which belongs to IPB98(y,2).
+
+### Stellarators
+
+There are no public rows with the inputs. Three published cases of W7-X (table 4 of
+[Murari 2021](https://doi.org/10.1088/1741-4326/ac0cbb)) came after the data of all laws here. The table has the law over the middle of
+the measured range.
+
+| Law | A, 0.5 MW | B, 1.5 MW | D, 2 MW |
+|---|---|---|---|
+| ISS95 | 1.25 | 0.78 | 0.63 |
+| ISS04, factor 1 | 1.99 | 1.24 | 1.01 |
+| Lackner-Gottardi | 1.33 | 0.87 | 0.74 |
+| symbolic regression, no shear | 2.02 | 1.21 | 1.00 |
+
+From A to D every law loses a factor of two against the measurement. Three cases cannot tell whether the exponents of
+density and power are wrong or the plasma at 0.5 MW differs in kind.
+
+### Other codes
+
+Equal inputs at 200 points, one value for every definition of the elongation.
+[PROCESS](https://github.com/ukaea/PROCESS) at 9536f7ae, [cfspopcon](https://github.com/cfs-energy/cfspopcon) at 169f4476.
+
+| Law | Code | MILCA over code | Cause | Left after it |
+|---|---|---|---|---|
+| IPB98(y,2), ITER89-P, L-mode 1997, electrostatic gyro-Bohm | both | 1.0000 | | |
+| Petty 2008, NSTX with other geometry, I-mode, ISS95, ISS04 | PROCESS | 1.0000 | | |
+| ITPA20, ohmic linear | cfspopcon | 1.0000 | | |
+| Lackner-Gottardi | PROCESS | 0.9985 | rounding | |
+| ITPA20, ITPA20-IL | PROCESS | 0.980 to 1.012 | four digits there, two here | |
+| ITPA20-IL | cfspopcon | 0.990 to 1.000 | density exponent 0.15 against 0.147 | 0 |
+| I-mode | cfspopcon | 0.971 to 1.009 | thesis there, paper here | |
+| heliotrons | PROCESS | 0.980 | two roundings of one coefficient | 0 |
+| spherical gyro-Bohm | PROCESS | 0.891 | density in 1e20 instead of 1e19 m^-3 there | 0 |
+| Goldston | PROCESS | 0.78 to 1.22 | mass factor \((M/1.5)^{1/2}\) there | 0 |
+| ohmic linear | PROCESS | 1.03 to 1.58 | no elongation there, the review has \(\kappa^{1/2}\) | 0 |
+| negative triangularity | PROCESS | 0.17 to 69, median 2.4 | size, shape and mass left out there | 0 |
+
+The printed STEP values (STEP team 2024) decide the unit of the density: they agree with the form here within 0.14 %, and are
+12 % away from the other. For negative triangularity the 260 phases of the fit decide: measured over law is 1.01 here.
+
+## Limits
+
+- No public rows of MAST Upgrade, NSTX-U, EAST or of stellarators. No I-mode rows.
+- The mass factor of the Goldston law is not decided: only the abstract of the original was available.
+- L-modes: two devices. ASDEX L-modes have no total energy in the database.
+- Laws for NSTX, MAST, I-mode and negative triangularity come from one device each. Their size dependence is assumed.
+- All H-mode laws share most of the database. Their agreement is no confirmation.
+
+## Run
+
+```bash
+ninja -C build confinement_laws
+benchmarks/confinement-laws/run.sh build DB5.2.3.csv STD5.csv work nt_scaling_shotlist.csv
+python3 -I benchmarks/confinement-laws/codes.py build/confinement_laws knowledge PROCESS cfspopcon work
+```
+
+Data: [ITPA database](https://osf.io/drwcq) (CC-BY 4.0), [negative triangularity](https://github.com/ColumbiaMCF/nt-scaling)
+(no licence, read but not copied), `stellarator.csv` from the cited table. The time is 10 s on 8 threads.
