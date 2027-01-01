@@ -47,25 +47,28 @@ contains
         character(*), parameter :: path = 'edge_divertor_check.eqdsk'
         real(dp), allocatable :: psi(:, :)
         real(dp) :: jet(6), axis(2), b(3), exact(3), x(3), error(2)
-        integer :: c, i, k, nr, nz, u, st
+        integer :: c, i, k, nr, nz, u, st, turn
         sv%psi0 = 5
         call solovev_fit(sv, SOLOVEV_SN, 0.32_dp, 1.7_dp, 0.33_dp, [0.88_dp, -0.6_dp], &
             [0.88_dp, 0.6_dp], 0.0_dp, st)
         call require(st == SOLOVEV_OK, 'Solovev fit')
         do c = 1, 2
+            turn = 3 - 2*c
             nr = 32*c + 1; nz = 64*c + 1
             allocate (psi(nr, nz))
             do k = 1, nz
                 do i = 1, nr
                     x = [1 + 1.2_dp*i/nr, 0.0_dp, -1.4_dp + 2.6_dp*(k - 1)/(nz - 1)]
                     call solovev_jet(sv, x([1, 3])/sv%r0, jet)
-                    psi(i, k) = 2*pi*sv%psi0*jet(1)
+                    psi(i, k) = turn*2*pi*sv%psi0*jet(1)
                 end do
             end do
             open (newunit=u, file=path, status='replace', action='write')
             write (u, '(a48,3i4)') 'test', 0, nr, nz
             write (u, '(5es16.9)') 1.2_dp*(nr - 1)/nr, 2.6_dp, sv%r0, 1 + 1.2_dp/nr, -0.1_dp
-            write (u, '(5es16.9)') sv%axis, spread(0.0_dp, 1, 13)
+            ! The second file states the same plasma with the opposite sign of the flux.
+            write (u, '(5es16.9)') sv%axis, turn*2*pi*sv%psi0*sv%psi_axis, 0.0_dp, sv%b0, &
+                sign(1.0e6_dp, sv%psi0*sv%psi_axis), spread(0.0_dp, 1, 9)
             write (u, '(5es16.9)') spread(0.0_dp, 1, nr)
             write (u, '(5es16.9)') spread(0.0_dp, 1, nr)
             write (u, '(5es16.9)') spread(0.0_dp, 1, nr)

@@ -67,7 +67,8 @@ contains
 
     !> Field of the flux in a G-EQDSK file on the nodes of its grid, with B_phi = f/R as
     !> outside of the plasma. axis is the magnetic axis of the file. per_turn: the flux is
-    !> that of the whole torus [Wb] instead of [Wb/rad]. status /= 0 if the file is not readable.
+    !> that of the whole torus [Wb] instead of [Wb/rad]. The sign of the flux follows from the
+    !> plasma current in the file, because files differ in it. status /= 0 if the file is not readable.
     subroutine geqdsk_grid_field(path, per_turn, f, g, axis, status)
         character(*), intent(in) :: path
         logical, intent(in) :: per_turn
@@ -98,6 +99,8 @@ contains
         close (unit)
         if (status /= 0) return
         if (per_turn) psi = psi/(2*pi)
+        ! Ampere: with B_R = -psi_Z/R the flux falls outwards for a positive current
+        if (rest(1)*(axis1(3) - axis1(4)) < 0) psi = -psi
         axis = axis1(:2)
         r = [size1(4), size1(4) + size1(1)]
         z = size1(5) + [-0.5_dp, 0.5_dp]*size1(2)
