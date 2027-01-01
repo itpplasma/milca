@@ -22,6 +22,7 @@ program test_orbit_wells
     integer :: failures = 0
 
     call axisymmetric()
+    call far_turn()
     call quasi_helical()
     call invariant_identity()
     call binormal_identity()
@@ -54,6 +55,33 @@ contains
                 'axisymmetric radial drift vanishes')
         end do
     end subroutine axisymmetric
+
+    !> The wells of an axisymmetric field are the same on every turn, also where the
+    !> outermost of many points lie closer to the turning point than rounding.
+    subroutine far_turn()
+        type(boozer_surface_t) :: surf
+        type(well_t), allocatable :: near(:), far(:)
+        real(dp) :: eta, worst
+        integer :: k
+        call surface(surf, [0, 1], [0, 0], [b0, -0.1_dp*b0])
+        worst = 0
+        do k = 1, 40
+            eta = 1/(b0*(0.9_dp + 0.2_dp*(k - 0.5_dp)/40))
+            call orbit_wells_find(surf, 0.0_dp, eta, -pi, pi, 256, near)
+            call orbit_wells_find(surf, 0.0_dp, eta, 299*pi, 301*pi, 256, far)
+            if (size(near) /= 1 .or. size(far) /= 1) then
+                call check(.false., 'one well per turn')
+                return
+            end if
+            call orbit_well_integrals(surf, 0.0_dp, eta, 64, near(1))
+            call orbit_well_integrals(surf, 0.0_dp, eta, 8192, far(1))
+            worst = max(worst, abs(far(1)%tau_hat/near(1)%tau_hat - 1))
+            call check(far(1)%tau_hat > 0, 'finite bounce time on a far turn')
+        end do
+        print '(a,es12.4)', 'bounce time on turn 150 against turn 0', worst
+        ! Rounding of theta moves 1 - eta B by 1e-13, whose root is 3e-7.
+        call check(worst < 1e-5_dp, 'bounce time on a far turn')
+    end subroutine far_turn
 
     subroutine quasi_helical()
         type(boozer_surface_t) :: surf
