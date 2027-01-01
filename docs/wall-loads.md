@@ -194,7 +194,7 @@ distribution. A molecule flies straight until
 | dissociation | H.4 2.2.5g | 2 D, 3 eV | 10.5 eV |
 | dissociative ionisation | H.4 2.2.10 | D + D⁺, 5 eV | 25 eV |
 | charge exchange with D⁺ | H.2 3.2.3 at \(T_im_H/m_D\) | D₂⁺ and an atom with the velocity of the ion | |
-| elastic collision with D⁺ | H.3 0.3D at \(T_im_H/m_D\) and the energy of a proton as fast as the molecule | molecule, isotropic in the centre of mass | |
+| elastic collision with D⁺ | H.3 0.3D at \(T_im_H/m_D\) and the energy of an H₂ as fast as the molecule | molecule, isotropic in the centre of mass | |
 | wall | | molecule of the wall or pumped | |
 | D₂⁺, dissociation | H.4 2.2.12 | D + D⁺, 4.3 eV | 10.4 eV |
 | D₂⁺, ionisation | H.4 2.2.11 | 2 D⁺, 0.25 eV | 15.5 eV |
