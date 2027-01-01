@@ -158,7 +158,8 @@ is not there while the rate without voltage is already converged.
 
 The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
 `asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
-1e-2.
+1e-3, and below 1e-4 for the family n0 = 0 of a stellarator, whose energies nearly cancel
+([example](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#vertical-mode-of-a-stellarator)).
 
 The family n0 = 0 with `free = T` contains the vertical instability of an elongated tokamak. A resistive wall slows it
 to the time scale of the wall if it is stable with an ideal one.

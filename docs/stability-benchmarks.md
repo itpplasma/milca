@@ -31,6 +31,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
 | [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified, kinks of a tokamak and a rotating ellipse without a second code |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
+| [vertical mode of a stellarator](#vertical-mode-of-a-stellarator) | energy of Fu, Phys. Plasmas 7, 1079 (2000) | external transform at the limit 0.2695 against 0.2697 of the total, extrapolated in deformation, pitch and 1/R_0 | verified |
 | [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % | verified |
 | [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells | verified |
 | [device report](#stability-report-for-precise-quasi-axisymmetric-coils) | none, own prediction | precise QA coils at 10.7 m and 0.9 % beta: ideally unstable with every wall | prediction |
@@ -843,6 +844,63 @@ per angle, and S follows from a small matrix in the harmonics of the angle. Grow
   ([circuit model](vertical-stability.md#comparison-with-other-calculations)).
 - **Open:** no other code at low aspect ratio. The vacuum with its wall currents is verified there against coaxial filaments
   (`resistive_wall_linked`).
+
+## Vertical mode of a stellarator
+
+**Case.** An external transform stabilises the vertical mode of an elongated plasma. G. Y. Fu, Phys. Plasmas 7, 1079 (2000), eq. (15), gives for a
+rigid shift of a straight plasma of elongation \(\kappa\) without a wall, here divided by its kinetic energy,
+
+\[
+\gamma^2=\frac{\iota}{\kappa^2}\left[(\kappa^2+1)\,\iota_c-(\kappa+1)\,\iota\right]\frac{v_A^2}{R_0^2},\qquad
+\iota=\iota_c+\iota_{ext},\qquad \frac{\iota_{ext}}{\iota}>\frac{\kappa^2-\kappa}{\kappa^2+1}\ \text{stable},
+\]
+
+and for the horizontal shift the same with \(1/\kappa\). The states have half axes 1 and 1.6 m, uniform current and density, no pressure, and an edge
+deformed by 5 to 10 cm that turns once per period
+([script](../benchmarks/state-stability/vertical_stellarator.py)).
+
+**Growth rates** at R_0 = 40 m with ten periods, \(\gamma R_0/v_A\):
+
+| deformation [m] | \(\iota_{ext}/\iota\) | MILCA | (15) | |
+|---|---|---|---|---|
+| 0.1 | 0.105 | 0.2429 | 0.2392 | vertical |
+| 0.1 | 0.190 | 0.0932 | 0.0918 | vertical |
+| 0.1 | -0.133 | 0.2989 | 0.2955 | vertical |
+| 0.1 | -0.416 | 0.1240 | 0.1234 | vertical |
+| 0.1 | -0.644 | 0.1072 | 0.1062 | horizontal |
+| 0.07 | 0.055 | 0.2606 | 0.2594 | vertical |
+| 0.07 | 0.141 | 0.0771 | 0.0772 | vertical |
+| 0.07 | -0.061 | 0.2884 | 0.2866 | vertical |
+| 0.07 | -0.265 | 0.0844 | 0.0841 | vertical |
+
+The rate follows the larger of the two laws. The deviation falls with the deformation, from 1.6 to 0.5 %. It grows where a law meets its limit, for
+instance to 3.5 % at 0.07 m and 0.224, and to 5 % at 0.1 m and -3.6.
+
+**Limit.** \(\iota_{ext}/\iota\) where \(\gamma^2=0\), theory 0.2697:
+
+| R_0 [m] | periods | 0.1 m | 0.07 m | 0.05 m |
+|---|---|---|---|---|
+| 40 | 10 | 0.2693 | 0.2650 | 0.2632 |
+| 80 | 10 | 0.2756 | 0.2712 | 0.2695 |
+| 80 | 20 | 0.2702 | 0.2664 | |
+| 160 | 20 | 0.2759 | | |
+| 80 | 5 | 0.2769 | | |
+| 160 | 10 | 0.2772 | | |
+
+(15) leaves out the next orders in the deformation, in the pitch N/R_0 and in 1/R_0. All three are even: a mirror image, half a
+turn of the deformation or the other side of the torus changes nothing. A fit linear in their squares meets all eleven values to 2e-4 and gives 0.2695
+without them. Without the last two lines it gives the same and predicts both to 1e-4. Their pitch is half the smallest of the others.
+
+- The energies of the plasma and the vacuum nearly cancel at the limit, so the axial grid of the vacuum matters. At R_0 = 80 m,
+  0.07 m, ten periods (arguments `NVZ CASE` of the script):
+
+| `nvz` | asymmetry of the vacuum matrix | \(\gamma R_0/v_A\) at 0.238 | limit |
+|---|---|---|---|
+| 16 | 3e-2 | 0.0157 | 0.2541 |
+| 32 | 5e-3 | 0.0234 | 0.2703 |
+| 64 | 2e-5 | 0.0238 | 0.2712 |
+
+- **Open:** pressure, a wall and a stellarator with published growth rates.
 
 ## Feedback coils
 
