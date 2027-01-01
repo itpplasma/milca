@@ -325,13 +325,13 @@ contains
         integer, intent(in) :: k
         real(dp), intent(in) :: s(3), ds(3), dk(inputs)
         real(dp), intent(out) :: power(2), dpower(2), alpha, dalpha, dark, ddark
-        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, ratio, lne, dlne, brems, unused
+        real(dp) :: c(6), dc(6), p(6), dp_(6), main, ions, pair, ratio, lne, dlne, unused
         real(dp) :: zeff, rate, slope
         call composition(model, main, ions, pair, zeff, input, [k])
         c = 0; dc = 0
         c(1) = model%exchange*3*me/amu*pair*qe*sqrt(2.0_dp)*collision_rate(me, 1.0_dp)
-        call bremsstrahlung(1.0_dp, zeff, brems, unused)
-        c(2) = model%bremsstrahlung*brems
+        call bremsstrahlung(s(1), zeff, c(2), dc(2))
+        c(2) = model%bremsstrahlung*c(2); dc(2) = model%bremsstrahlung*dc(2)*ds(1)
         c(3) = model%cooling
         c(4) = 0.25_dp*(model%fuel*main)**2*3.52e6_dp*qe*model%alpha_confined
         c(5) = model%critical_energy

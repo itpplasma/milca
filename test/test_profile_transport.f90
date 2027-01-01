@@ -319,6 +319,8 @@ contains
         type(profile_input_t) :: input
         type(profile_state_t) :: state
         real(dp), parameter :: t = 1.2e4_dp, n = 1.0e20_dp
+        ! At ions and between electrons from the cross sections of test_model_pairs [W m^3]
+        real(dp), parameter :: bremsstrahlung_12 = 1.87786e-36_dp + 9.33e-38_dp
         real(dp) :: value(observables), change(observables, inputs), reactivity, volume, alpha
         real(dp) :: flux(3, terms, 20), source(2, 0:20), radiated, share, y, top
         integer :: k
@@ -344,13 +346,14 @@ contains
         end do
         print '(a, 5f10.6)', 'volume, alpha power, stored energy, radiation, ion share: ', &
             sum(g%volume)/volume, value(6)/alpha, value(4)/(3*n*t*qe*volume), &
-            radiated/(volume*(5.35e-37_dp*n**2*sqrt(t/1000) + 1.0e-35_dp*n**2)), &
+            radiated/(volume*n**2*(bremsstrahlung_12 + 1.0e-35_dp)), &
             sum(source(2, :))/value(6)/share
         if (abs(sum(g%volume)/volume - 1) > 1.0e-12_dp) error stop 'volume'
         if (abs(value(6)/alpha - 1) > 1.0e-5_dp) error stop 'alpha power'
         if (abs(value(5)/value(6)/5 - 1) > 1.0e-12_dp) error stop 'fusion power'
         if (abs(value(4)/(3*n*t*qe*volume) - 1) > 1.0e-5_dp) error stop 'stored energy'
-        if (abs(radiated/(volume*n**2*(5.35e-37_dp*sqrt(t/1000) + 1.0e-35_dp)) - 1) > 1.0e-5_dp) &
+        ! The law is 0.2 % off, and a sixth of the power here
+        if (abs(radiated/(volume*n**2*(bremsstrahlung_12 + 1.0e-35_dp)) - 1) > 4.0e-4_dp) &
             error stop 'radiation'
         if (abs(sum(source(2, :))/value(6)/share - 1) > 1.0e-5_dp) error stop 'ion share'
     end subroutine sources

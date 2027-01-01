@@ -15,7 +15,7 @@ module milca_operating_map
     use milca_model_chain, only: model_chain_t, given_t, NODE_GIVEN
     use milca_operating_map_leaves, only: profile_moments, profile_moments_jvp, &
         operating_balance, operating_balance_jvp
-    use milca_plasma_closures, only: bremsstrahlung
+    use milca_plasma_closures, only: bremsstrahlung_parts
     implicit none
     private
     public :: limit_t, map_options_t, moments_t, operating_t, operating_map_t, map_input
@@ -61,8 +61,9 @@ module milca_operating_map
 
     type :: moments_t
         !! Volume averages over powers of the line averaged density: n, n T_e, n T_i,
-        !! n^2 <sigma v>, n^2 sqrt(T_e), n^2. d: derivatives in T, both peakings and T_i/T_e
-        real(dp) :: value(6) = 0, d(6, 4) = 0
+        !! n^2 <sigma v>, bremsstrahlung at ions of Z_eff = 1, n^2, bremsstrahlung between
+        !! electrons [W m^3]. d: derivatives in T, both peakings and T_i/T_e
+        real(dp) :: value(7) = 0, d(7, 4) = 0
     end type moments_t
 
     type :: operating_t
@@ -86,7 +87,7 @@ module milca_operating_map
         real(dp), allocatable :: middle(:), gain(:, :)
         integer :: at(size(state)) = 0, node(size(input)) = 0
         integer, allocatable, private :: limited(:, :)
-        real(dp), private :: x(nodes) = 0, weight(nodes) = 0, brems = 0
+        real(dp), private :: x(nodes) = 0, weight(nodes) = 0
         character(:), allocatable :: message
     contains
         procedure :: init => map_init
@@ -171,7 +172,6 @@ contains
         character(name_length), allocatable :: target(:)
         character(name_length) :: names(1)
         integer :: k, i
-        real(dp) :: unused
         self%message = ''; self%options = options; self%limit = limit
         call self%tables%read(directory, [character(name_length) :: 'core', 'mhd', 'neoclassical', &
             'transport', 'edge', 'sources'])
@@ -233,7 +233,6 @@ contains
         end do
         call gauss_legendre(nodes, self%x, self%weight)
         self%x = (1 + self%x)/2; self%weight = self%weight/2
-        call bremsstrahlung(1.0e3_dp, 1.0_dp, self%brems, unused)
     end subroutine map_init
 
     pure integer function map_position(self, name) result(at)
@@ -283,8 +282,8 @@ contains
         real(dp), intent(in) :: base(:), temperature
         type(moments_t), intent(out) :: m
         logical, intent(in) :: slopes
-        real(dp) :: peak(2), edge(2), alpha(2), power(2), f(2), df(2), v(5), dv(5), r, w, line, &
-            dline, logarithm
+        real(dp) :: peak(2), edge(2), alpha(2), power(2), f(2), df(2), v(6), dv(6), r, w, line, &
+            dline, logarithm, rate(2), slope(2)
         integer :: i, k
         peak = exp(base(self%node([I_PEAK_N, I_PEAK_T]))); r = exp(base(self%node(I_RATIO)))
         edge = [self%options%edge_density, self%options%edge_temperature]
@@ -297,8 +296,9 @@ contains
             f = edge + (peak - edge)*power
             df = power + (peak - edge)*power*logarithm/(1 - edge)
             w = 2*self%x(i)*self%weight(i)
-            call profile_moments(f(1), temperature*f(2), r*temperature*f(2), v(1), v(2), v(3), &
-                v(4), v(5))
+            call bremsstrahlung_parts(1000*temperature*f(2), rate, slope)
+            call profile_moments(f(1), temperature*f(2), r*temperature*f(2), rate(1), rate(2), &
+                v(1), v(2), v(3), v(4), v(5), v(6))
             m%value = m%value + w*[f(1), v]
             line = line + self%weight(i)*f(1); dline = dline + self%weight(i)*df(1)
             if (.not. slopes) cycle
@@ -322,9 +322,9 @@ contains
     contains
         pure subroutine change(f, t, dn, dte, dti, dv)
             real(dp), intent(in) :: f(2), t, dn, dte, dti
-            real(dp), intent(out) :: dv(5)
-            call profile_moments_jvp(f(1), t*f(2), r*t*f(2), dn, dte, dti, dv(1), dv(2), dv(3), &
-                dv(4), dv(5))
+            real(dp), intent(out) :: dv(6)
+            call profile_moments_jvp(f(1), t*f(2), r*t*f(2), rate(1), rate(2), dn, dte, dti, &
+                1000*slope(1)*dte, 1000*slope(2)*dte, dv(1), dv(2), dv(3), dv(4), dv(5), dv(6))
         end subroutine change
     end subroutine map_moments
 
@@ -345,13 +345,14 @@ contains
         y = base + self%gain(:, self%at(S_DENSITY))*log(density) &
             + self%gain(:, self%at(S_TEMPERATURE))*log(temperature)
         associate (node => self%node, law => self%gain(self%node(I_CONFINEMENT), :))
-            ! n, V, n T_e, n T_i, n^2 <sigma v>, n^2 sqrt(T_e), n^2, helium, impurity, its charge
-            ! and cooling, alpha share, helium ratio, tau at 1 MW, its exponent, rest
+            ! n, V, n T_e, n T_i, n^2 <sigma v>, bremsstrahlung at ions, n^2, helium, impurity,
+            ! its charge and cooling, alpha share, helium ratio, tau at 1 MW, its exponent, rest,
+            ! bremsstrahlung between electrons
             p = [density, exp(y(node(I_VOLUME))), m%value(2:6), 0.0_dp, exp(y(node(I_CONTENT))), &
                 exp(y(node(I_CHARGE))), exp(y(node(I_COOLING))), exp(y(node(I_CONFINED))), &
                 exp(y(node(I_HELIUM)))/m%value(1), exp(y(node(I_CONFINEMENT))), &
                 -law(self%at(S_HEATING)), exp(y(node(I_SYNCHROTRON))), exp(y(node(I_OHMIC))), &
-                self%options%line_share, self%brems]
+                self%options%line_share, m%value(7)]
         end associate
         if (present(tau)) p(14:15) = [tau, 0.0_dp]
         high = (1 - p(9)*p(10))/2; low = 0
@@ -412,7 +413,7 @@ contains
                     p(12)*change(node(I_CONFINED)), p(13)*change(node(I_HELIUM)) &
                     - p(13)/m%value(1)*dot_product(m%d(1, :), shape), &
                     p(14)*change(node(I_CONFINEMENT)), 0.0_dp, p(16)*change(node(I_SYNCHROTRON)), &
-                    p(17)*change(node(I_OHMIC)), 0.0_dp, 0.0_dp]
+                    p(17)*change(node(I_OHMIC)), 0.0_dp, dot_product(m%d(7, :), shape)]
             end associate
             if (present(tau)) dp_(14) = 0
             call balance_change(p, dp_, dout)

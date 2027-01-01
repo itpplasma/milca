@@ -709,9 +709,9 @@ flowchart TB
     linkStyle 2 stroke:#c99a00,stroke-width:3px
     reaction_rates ---|"0.8 %"| reactivity_fit
     linkStyle 3 stroke:#c99a00,stroke-width:3px
-    bremsstrahlung_qed ---|"2.3 %"| bremsstrahlung_fit
-    linkStyle 4 stroke:#c99a00,stroke-width:3px
-    bremsstrahlung_qed ---|"10 %"| bremsstrahlung_fit
+    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
     linkStyle 5 stroke:#b5452c,stroke-width:3px
 ```
 
@@ -742,9 +742,9 @@ flowchart TB
     linkStyle 1 stroke:#c99a00,stroke-width:3px
     reaction_rates ---|"0.8 %"| reactivity_fit
     linkStyle 2 stroke:#c99a00,stroke-width:3px
-    bremsstrahlung_qed ---|"2.3 %"| bremsstrahlung_fit
-    linkStyle 3 stroke:#c99a00,stroke-width:3px
-    bremsstrahlung_qed ---|"10 %"| bremsstrahlung_fit
+    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
+    linkStyle 3 stroke:#b5452c,stroke-width:3px
+    bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
     linkStyle 4 stroke:#b5452c,stroke-width:3px
 ```
 
@@ -754,8 +754,8 @@ flowchart TB
 | profiles of constant conductivity and steady profiles of temperature and density | temperatures at constant conductivity | \(T_{edge}/T_0\) \(0.01\) to \(0.1\) | 2e-15, verified | 1e-10 | none, equal equations | none | `profile_transport_parabola` `profile_transport_sources` |
 | steady profiles of temperature and density and 0-D power balance | fusion power | \(T_b [keV]\) \(5\) to \(15.5\) | 9.8 %, accepted | 10 % | curvature of \(\langle\sigma v\rangle/T^2\) over the profile. Cause: the maximum near 14 keV lies above its average over the profile | reactivity, equal temperatures, pure fuel | `model_pairs_fusion` |
 | fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivity of D-T | \(T_i [keV]\) \(2\) to \(50\) | 0.8 %, accepted | 1.0 % | difference of two fits of the cross sections. Cause: cross section and reactivity are fitted separately | measured cross sections | `fusion_reactivity` |
-| bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung of electrons at ions | \(T_e [keV]\) \(1.25\) to \(20\) | 2.3 %, accepted | 2.6 % | \(T_e/m_ec^2\). Cause: relativistic correction, linear in the temperature | Born approximation | `model_pairs_radiation` |
-| bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung with collisions of electrons | \(T_e [keV]\) \(1.25\) to \(20\) | 10 %, open | 0.4 % | collisions of electrons with electrons, not in the law. Cause: missing term | Born approximation | `model_pairs_radiation` |
+| bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung of electrons at ions | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit. Cause: fit | Born approximation | `model_pairs_radiation` |
+| bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung with collisions of electrons | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit, 2.5 percent of the part between electrons at 20 keV. Cause: fit | Born approximation | `model_pairs_radiation` |
 
 ## Disruptions
 

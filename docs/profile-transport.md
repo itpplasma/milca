@@ -25,8 +25,11 @@ $$P_e=P_e^{\rm ext}+P_\alpha(1-f)+P_\Omega-P_{ei}-P_{\rm br}-P_{\rm line},\qquad
 $$P_{ei}=3n_e(T_e-T_i)\frac{m_e}{\tau_e}\sum_j\frac{n_jZ_j^2}{n_em_j},\quad P_\alpha=n_Dn_T\langle\sigma v\rangle E_\alpha,\quad
 f=\frac1x\int_0^x\frac{dy}{1+y^{3/2}},\ x=\frac{E_\alpha}{40\,T_e}. \tag{P3}$$
 
-$\langle\sigma v\rangle$ is the fit of Bosch and Hale, $P_{\rm br}=5.35\cdot10^{-37}Z_{\rm eff}n_e^2\sqrt{T_e/{\rm keV}}$ W/m³. $P_\Omega$ uses the
-conductivity of Redl et al. without collisions.
+$\langle\sigma v\rangle$ is the fit of Bosch and Hale. The bremsstrahlung at ions and between electrons, with $\theta=T_e/(m_ec^2)$, is the fit of Svensson (1982) as (2) of [arXiv:2304.01476](https://arxiv.org/abs/2304.01476):
+
+$$P_{\rm br}=5.35\cdot10^{-37}\,n_e^2\sqrt{\frac{T_e}{\rm keV}}\left[Z_{\rm eff}(1+1.78\,\theta^{1.34})+2.12\,\theta(1+1.1\,\theta+\theta^2-1.25\,\theta^{2.5})\right]\ \frac{\rm W}{\rm m^3}$$
+
+$P_\Omega$ uses the conductivity of Redl et al. without collisions.
 
 ## Fluxes
 
@@ -196,7 +199,7 @@ $n(0)/n(0.9)=0.77$. The closed ripple law gives 0.82. $D$ is assumed, not measur
 | Case | This model | Reference |
 |---|---|---|
 | TORAX [3], same law, 30 MW | $T_e,T_i$ over TORAX | median 1.000, range 0.998 to 1.005 |
-| TORAX, burning, 192.1 MW | 192.4 MW | median 0.998, range 0.995 to 1.003 |
+| TORAX, burning, 192.1 MW, bremsstrahlung in both $\propto Z_{\rm eff}\sqrt{T_e}$ | 192.4 MW | median 0.998, range 0.995 to 1.003 |
 | ITER, $T=4.5$ keV assumed at $\rho=0.9$ | 412 MW, factor 1.7 | 430 MW, 35 to 2123, [chain](../examples/plasma-chain/iter-burn.nml) with IPB98(y,2) |
 | (P10) in W7-X at $\rho=0.8$, $g_T=3$, $g_n=1$, bean and triangular line | 4.3, 4.3 | 6.6, 6.3 of the codes stella and GENE [10] |
 | ITER [12], $T_i$ at $\rho=0.2$, 0.3, 0.4, 0.5, (P13), given density | 17.5, 15.2, 12.9, 11.0 keV | 17.5, 15.0, 12.9, 10.8 of global nonlinear gyrokinetics |

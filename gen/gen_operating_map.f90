@@ -1,7 +1,7 @@
 program gen_operating_map
     ! Power and helium balance of a plasma with given profile shapes (docs/operating-map.md).
     ! Temperatures in keV, powers in MW, energies in MJ, everything else in SI.
-    use fortsym_expr, only: expr_t, sym, rat, exp, log, sqrt, operator(+), &
+    use fortsym_expr, only: expr_t, sym, rat, exp, log, operator(+), &
         operator(-), operator(*), operator(/), operator(**)
     use milca_gen_support, only: leaf_writer_t
     use milca_gen_reactions, only: dt_reactivity_law
@@ -16,11 +16,13 @@ program gen_operating_map
     call w%line('implicit none')
     call w%line('contains')
 
-    ! Local contributions to the volume averages over the mean density, which is 1 for n
+    ! Local contributions to the volume averages over the mean density, which is 1 for n.
+    ! ri, re: bremsstrahlung over n^2 at ions of Z_eff = 1 and between electrons [W m^3]
     n = sym('n'); te = sym('te'); ti = sym('ti')
-    call w%emit('profile_moments', [character(2) :: 'n', 'te', 'ti'], &
-        [character(2) :: 'we', 'wi', 'sv', 'sb', 'sn'], &
-        [n*te, n*ti, n**2*dt_reactivity_law(ti, 15), n**2*sqrt(te), n**2], ad=.true.)
+    call w%emit('profile_moments', [character(2) :: 'n', 'te', 'ti', 'ri', 're'], &
+        [character(2) :: 'we', 'wi', 'sv', 'sb', 'sn', 'se'], &
+        [n*te, n*ti, n**2*dt_reactivity_law(ti, 15), n**2*sym('ri'), n**2, &
+        n**2*sym('re')], ad=.true.)
 
     ! Balance with h = n_He/n_e and the averages above. confinement: tau = tau1 loss^(-a)
     n = sym('n'); v = sym('v'); h = sym('h'); c = sym('c'); z = sym('z'); a = sym('a')
@@ -35,12 +37,12 @@ program gen_operating_map
     ! One helium nucleus per reaction with 17.59 MeV, of which the alpha particle has 3.52
     born = n**2*v*fuel**2*sym('sv')/4
     fusion = born*17590*kev/10**6
-    brem = sym('brems')*zeff*n**2*v*sym('sb')/10**6
+    brem = (zeff*sym('sb') + sym('se'))*n**2*v/10**6
     line = c*sym('lz')*n**2*v*sym('sn')/10**6
     need = loss + brem + sym('syn') + share*line - rat(352_8, 1759_8)*sym('conf')*fusion - sym('ohm')
     lost = h*n*v/(sym('rho')*tau)
     call w%emit('operating_balance', [character(5) :: 'n', 'v', 'we', 'wi', 'sv', 'sb', 'sn', &
-        'h', 'c', 'z', 'lz', 'conf', 'rho', 'tau1', 'a', 'syn', 'ohm', 'share', 'brems'], &
+        'h', 'c', 'z', 'lz', 'conf', 'rho', 'tau1', 'a', 'syn', 'ohm', 'share', 'se'], &
         [character(6) :: 'energy', 'loss', 'tau', 'fusion', 'need', 'cross', 'excess', 'zeff', &
         'brem', 'line'], [energy, loss, tau, fusion, need, loss - (1 - share)*line, &
         (born - lost)/(n*v), zeff, brem, line], ad=.true.)
