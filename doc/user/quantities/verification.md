@@ -550,6 +550,7 @@ flowchart TB
         alfven_markers["power of fast ions in an Alfven mode from markers"]
         cyclotron_layer["full waves in a layered cold plasma"]
         cyclotron_layer_warm["full waves in a layered warm plasma with the Bernstein wave"]
+        electron_orbit["relativistic orbit of an electron in a beam of waves"]
         hot_dielectric["dielectric tensor from the distribution function"]
     end
     subgraph reduced["reduced models"]
@@ -558,6 +559,7 @@ flowchart TB
         cyclotron_background["isotropic background of cyclotron waves"]
         bernstein_rays["rays and absorption of the electron Bernstein wave"]
         conversion_formula["conversion at the cut-off for a long gradient"]
+        electron_capture["energy of captured electrons at the breakdown"]
     end
     alfven_cylinder ---|"0.1 %"| alfven_modes
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -585,6 +587,8 @@ flowchart TB
     linkStyle 11 stroke:#2e7d4f,stroke-width:3px
     cyclotron_layer_warm ---|"4.4 %"| bernstein_rays
     linkStyle 12 stroke:#c99a00,stroke-width:3px
+    electron_orbit ---|"2.7 %"| electron_capture
+    linkStyle 13 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
