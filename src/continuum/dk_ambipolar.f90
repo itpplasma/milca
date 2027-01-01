@@ -53,10 +53,13 @@ module milca_dk_ambipolar
 
     !> J [A/m^2] and dJ/dE_r [A/(V m)] at E_r [V/m], with the radial particle
     !> flux density [1/(m^2 s)] and kinetic-energy flux density [W/m^2] of
-    !> every species and the FGMRES iterations of surface_transport.
+    !> every species and the FGMRES iterations of surface_transport. gamma_part
+    !> and q_part (species, drive) are the shares of both fluxes driven by
+    !> dn/dr, dT/dr and E_r, each at the other two zero in the forces and the
+    !> E x B rate of E_r kept, so that they add up to gamma_r and q_r.
     type :: ambipolar_point_t
         real(dp) :: er = 0, current = 0, slope = 0
-        real(dp), allocatable :: gamma_r(:), q_r(:)
+        real(dp), allocatable :: gamma_r(:), q_r(:), gamma_part(:, :), q_part(:, :)
         integer :: iterations = 0
     end type
 
@@ -84,7 +87,8 @@ contains
         type(ambipolar_point_t), intent(out) :: p
         integer, intent(out) :: status
         real(dp), allocatable :: d(:, :, :, :), d_rate(:, :, :, :), particle(:), energy(:), &
-            flow(:), particle_rate(:), particle_phi(:), unused(:), zero(:)
+            flow(:), particle_rate(:), particle_phi(:), energy_phi(:), unused(:), zero(:), &
+            part(:, :), part_q(:, :), part_j(:, :)
         real(dp) :: phi_prime, rate, dphi, drate, dgamma, dq, dcurrent, current
         integer :: ns, a, st
 
@@ -97,7 +101,8 @@ contains
         call dk_ambipolar_electric_jvp(er, s%psi_r, s%q, s%i_over_g, 1.0_dp, 0.0_dp, &
             0.0_dp, 0.0_dp, dphi, drate)
         allocate (d(ns, ns, 3, 3), d_rate(ns, ns, 3, 3), particle(ns), energy(ns), flow(ns), &
-            particle_rate(ns), particle_phi(ns), unused(ns), zero(ns))
+            particle_rate(ns), particle_phi(ns), energy_phi(ns), unused(ns), zero(ns), &
+            part(ns, 3), part_q(ns, 3), part_j(ns, 3))
         zero = 0
         status = AMBIPOLAR_SOLVE
         if (er == 0) then
@@ -123,10 +128,21 @@ contains
             s%dln_t/s%psi_r, phi_prime, 0.0_dp, particle_rate, unused, flow, st)
         if (st /= SURFACE_OK) return
         call surface_fluxes(d, s%q, s%i_over_g, s%species, zero, zero, dphi, 0.0_dp, &
-            particle_phi, unused, flow, st)
+            particle_phi, energy_phi, flow, st)
         if (st /= SURFACE_OK) return
-        allocate (p%gamma_r(ns), p%q_r(ns))
+        call surface_fluxes(d, s%q, s%i_over_g, s%species, s%dln_n/s%psi_r, zero, 0.0_dp, &
+            0.0_dp, part(:, 1), part_q(:, 1), flow, st)
+        if (st /= SURFACE_OK) return
+        call surface_fluxes(d, s%q, s%i_over_g, s%species, zero, s%dln_t/s%psi_r, 0.0_dp, &
+            0.0_dp, part(:, 2), part_q(:, 2), flow, st)
+        if (st /= SURFACE_OK) return
+        ! Phi' is proportional to E_r
+        part(:, 3) = er*particle_phi
+        part_q(:, 3) = er*energy_phi
+        allocate (p%gamma_r(ns), p%q_r(ns), p%gamma_part(ns, 3), p%q_part(ns, 3))
         p%er = er
+        call dk_ambipolar_radial(part, part_q, s%psi_r, 0.0_dp, elementary, p%gamma_part, &
+            p%q_part, part_j)
         do a = 1, ns
             call dk_ambipolar_radial(particle(a), energy(a), s%psi_r, s%species(a)%z, &
                 elementary, p%gamma_r(a), p%q_r(a), current)

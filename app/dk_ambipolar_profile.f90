@@ -18,9 +18,12 @@
 !! Output, one record per line:
 !!   surface rho r s status iterations
 !!   scan rho E_r J dJ/dE_r Gamma_e Gamma_i Q_e Q_i
+!!   drive rho E_r, then per species (e, i) Gamma and Q driven by dn/dr, dT/dr
+!!     and E_r: Gamma_e(3) Q_e(3) Gamma_i(3) Q_i(3), at every scan and Newton point
 !!   root rho E_r dJ/dE_r kind potential selected
 !! in SI units (E_r in V/m, J in A/m^2, fluxes per m^2 s and W/m^2); kind 1
 !! ion, 2 unstable, 3 electron root; potential int J dE_r from the first root.
+!! The scan and drive lines with the E_r of a root hold its fluxes.
 program dk_ambipolar_profile
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
@@ -115,5 +118,7 @@ contains
         if (st /= AMBIPOLAR_OK) return
         iterations = iterations + p%iterations
         print '(a,f9.5,7es15.6)', 'scan ', row(1), e, j, dj, p%gamma_r, p%q_r
+        print '(a,f9.5,13es15.6)', 'drive ', row(1), e, p%gamma_part(1, :), p%q_part(1, :), &
+            p%gamma_part(2, :), p%q_part(2, :)
     end subroutine current_at
 end program dk_ambipolar_profile

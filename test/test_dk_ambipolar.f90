@@ -121,7 +121,7 @@ contains
     logical function convolution() result(ok)
         type(ambipolar_surface_t) :: s
         type(ambipolar_point_t) :: p
-        real(dp) :: expected(2), er
+        real(dp) :: expected(2), er, part(2, 3), largest
         integer :: k, status
         call synthetic_surface(s, ok)
         if (.not. ok) return
@@ -130,14 +130,24 @@ contains
             call ambipolar_current(s, er, p, status)
             ok = ok .and. status == AMBIPOLAR_OK
             if (.not. ok) return
-            call convolved_fluxes(s, er, expected, ok)
+            call convolved_fluxes(s, er, part, ok)
             if (.not. ok) return
+            expected = sum(part, 2)
             print '(a,f8.1,a,2es16.8,a,2es16.8)', 'E_r', er, ' Gamma', p%gamma_r, &
                 ' convolution', expected
             ok = ok .and. small('electron flux', abs(p%gamma_r(1) - expected(1)), &
                 abs(expected(1)), 1e-4_dp)
             ok = ok .and. small('ion flux', abs(p%gamma_r(2) - expected(2)), &
                 abs(expected(2)), 1e-4_dp)
+            print '(a,6es14.6)', 'parts      ', p%gamma_part
+            print '(a,6es14.6)', 'convolution', part
+            largest = maxval(abs(part))
+            ok = small('parts of the drives', maxval(abs(p%gamma_part - part)), largest, 1e-4_dp)
+            ok = ok .and. small('sum of Gamma', maxval(abs(sum(p%gamma_part, 2) - p%gamma_r)), &
+                largest, 1e-12_dp)
+            ok = ok .and. small('sum of Q', maxval(abs(sum(p%q_part, 2) - p%q_r)), &
+                maxval(abs(p%q_part)), 1e-12_dp)
+            if (.not. ok) return
         end do
     end function convolution
 
@@ -250,25 +260,24 @@ contains
     !> A1 = n'/n - Z e E_r/T - (3/2) T'/T, A2 = T'/T, D = (G m/(iota Z e B0))^2
     !> v^3 d11/psi_r^2, d11 of mono_coefficients_3d at nu = nu_D(v)/v and
     !> electric parameter Phi' G/((G + iota I) v), Phi' = -E_r/psi_r.
-    subroutine convolved_fluxes(s, er, flux, ok)
+    !> part(species, drive): the terms of n', T' and E_r in A1 and A2, each alone.
+    subroutine convolved_fluxes(s, er, part, ok)
         type(ambipolar_surface_t), intent(in) :: s
         real(dp), intent(in) :: er
-        real(dp), intent(out) :: flux(2)
+        real(dp), intent(out) :: part(2, 3)
         logical, intent(out) :: ok
         integer, parameter :: panels = 12, points = 10
-        real(dp) :: xg(points), wg(points), x, w, v, vt, nu, d11, a1, a2, cs, rate
+        real(dp) :: xg(points), wg(points), x, w, v, vt, nu, d11, cs, rate
         type(mono_coefficients_t) :: c
         integer :: a, k, i, status
         call gauss_legendre(points, xg, wg)
         rate = -er/psi_r*g_cov/(g_cov + iota*i_cov)
-        flux = 0
+        part = 0
         ok = .true.
         do a = 1, 2
             associate (sp => s%species(a))
                 vt = sqrt(2*sp%t/sp%m)
                 cs = g_cov*sp%m/(iota*sp%z*qe*b0)
-                a1 = s%dln_n(a) - sp%z*qe*er/sp%t - 1.5_dp*s%dln_t(a)
-                a2 = s%dln_t(a)
                 do k = 1, panels
                     do i = 1, points
                         x = 0.5_dp*(k - 1 + (xg(i) + 1)/2)
@@ -280,7 +289,8 @@ contains
                         ok = status == MONO_OK
                         if (.not. ok) return
                         d11 = cs**2*v**3*c%d11/psi_r**2
-                        flux(a) = flux(a) - sp%n*4/sqrt(pi)*w*x**2*exp(-x*x)*d11*(a1 + x*x*a2)
+                        part(a, :) = part(a, :) - sp%n*4/sqrt(pi)*w*x**2*exp(-x*x)*d11 &
+                            *[s%dln_n(a), (x*x - 1.5_dp)*s%dln_t(a), -sp%z*qe*er/sp%t]
                     end do
                 end do
             end associate
