@@ -9,7 +9,8 @@ module milca_bootstrap_current
     use fortnum_polynomial, only: lagrange_weights
     use fortnum_quadrature, only: gauss_legendre
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
-    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian, &
+        flux_hot_t, flux_hot
     use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
     use milca_bootstrap_leaves, only: bootstrap_l31, bootstrap_l32, bootstrap_alpha, &
         bootstrap_conductivity
@@ -43,12 +44,17 @@ module milca_bootstrap_current
     end type bootstrap_plasma_t
 
     !> Averages on one surface: s, d psi/d s with psi the toroidal flux over 2 pi [T m^2],
-    !> iota, covariant components i, g of B along theta and phi averaged over the
-    !> angles [T m], <B^2>, <1/B>, (Bmax - Bmin)/(Bmax + Bmin), trapped fraction.
+    !> iota, covariant components i, g of tau B along theta and phi averaged over the
+    !> angles [T m], <B^2>, <1/B>, (Bmax - Bmin)/(Bmax + Bmin), trapped fraction. tau = 1 unless an
+    !> anisotropic pressure h(s, B) (milca_hot_pressure) is there.
     type :: bootstrap_surface_t
         real(dp) :: s = 0, psi_s = 0, iota = 0, i = 0, g = 0, b2 = 0, inverse = 0
         real(dp) :: eps = 0, trapped = 0
         real(dp) :: top = 0 !! Bmax
+        !> <tau B^2>, <B^2/tau>, <h_s>, <h_s/tau^2> [T^2], <1/tau^2>
+        real(dp) :: weighted = 0, divided = 0, slope = 0, slope_divided = 0, inverse_square = 1
+        !> Smallest tau and tau - 2 e h_ee, e = B^2/(2 mu0). Below 0 firehose and mirror modes grow
+        real(dp) :: firehose = 1, mirror = 1
     end type bootstrap_surface_t
 
     !> k of the current (k . grad p) B at any point of a nested equilibrium.
@@ -76,12 +82,14 @@ contains
         type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
         integer, intent(out) :: status
         ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
-        real(dp), allocatable :: a(:, :, :), v(:, :, :), b(:, :), jac(:, :)
-        real(dp) :: f(3)
+        real(dp), allocatable :: a(:, :, :), v(:, :, :), b(:, :), jac(:, :), tau(:, :), slope(:, :)
+        real(dp) :: f(3), hot, change, h, he, hee
         integer :: r, i, j
         allocate (surfaces(map%nrad), a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), &
-            b(map%ntheta, map%nphi), jac(map%ntheta, map%nphi))
-        !$omp parallel do default(shared) private(a, v, b, jac, f, i, j)
+            b(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), tau(map%ntheta, map%nphi), &
+            slope(map%ntheta, map%nphi))
+        !$omp parallel do default(shared) private(a, v, b, jac, tau, slope, f, hot, change, h, &
+        !$omp     he, hee, i, j)
         do r = 1, map%nrad
             call radial_state(map, r, a)
             call point_fields(map, a, v)
@@ -89,6 +97,8 @@ contains
                 o%s = map%rho(r)**2
                 o%psi_s = map%phip(r)/(2*map%rho(r))
                 o%iota = map%chip(r)/map%phip(r)
+                tau = 1; slope = 0; hot = 0; change = 0
+                if (allocated(map%hot)) call power_series(map%hot%profile, o%s, hot, change)
                 do j = 1, map%nphi
                     do i = 1, map%ntheta
                         associate (u => v(i, j, :))
@@ -96,13 +106,21 @@ contains
                                 u(8), u(9), u(10), map%phip(r), map%chip(r), 0.0_dp, &
                                 map%mu0, f(1), f(2), f(3))
                             jac(i, j) = u(1)*(u(2)*u(7) - u(3)*u(6))
-                            o%i = o%i + (f(1)*u(3) + f(3)*u(7))/size(b)
-                            o%g = o%g + (f(1)*u(4) + f(2)*u(1) + f(3)*u(8))/size(b)
+                            b(i, j) = norm2(f)
+                            if (allocated(map%hot)) then
+                                call map%hot%parallel(1.0_dp, b(i, j)**2/(2*map%mu0), map%mu0, h, &
+                                    he, hee)
+                                tau(i, j) = 1 - hot*he; slope(i, j) = change*h
+                                o%firehose = min(o%firehose, tau(i, j))
+                                o%mirror = min(o%mirror, tau(i, j) - b(i, j)**2/map%mu0*hot*hee)
+                            end if
+                            o%i = o%i + tau(i, j)*(f(1)*u(3) + f(3)*u(7))/size(b)
+                            o%g = o%g + tau(i, j)*(f(1)*u(4) + f(2)*u(1) + f(3)*u(8))/size(b)
                         end associate
-                        b(i, j) = norm2(f)
                     end do
                 end do
                 call bootstrap_average(b, jac, o)
+                if (allocated(map%hot)) call stress_average(b, jac, tau, slope, o)
             end associate
         end do
         !$omp end parallel do
@@ -118,26 +136,38 @@ contains
         real(dp), intent(in) :: unit, rho(:)
         type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
         integer, intent(out) :: status
-        real(dp), allocatable :: b(:, :), jac(:, :)
+        real(dp), allocatable :: b(:, :), jac(:, :), tau(:, :), slope(:, :)
         type(flux_point_t) :: p
+        type(flux_hot_t) :: hot
         real(dp) :: f(3)
+        logical :: anisotropic
         integer :: r, i, j
-        allocate (surfaces(size(rho)), b(ntheta, nphi), jac(ntheta, nphi))
-        !$omp parallel do default(shared) private(b, jac, p, f, i, j)
+        allocate (surfaces(size(rho)), b(ntheta, nphi), jac(ntheta, nphi), tau(ntheta, nphi), &
+            slope(ntheta, nphi))
+        !$omp parallel do default(shared) private(b, jac, tau, slope, p, hot, f, anisotropic, i, j)
         do r = 1, size(rho)
             associate (o => surfaces(r))
+                tau = 1; slope = 0; anisotropic = .false.
                 do j = 1, nphi
                     do i = 1, ntheta
                         call eq%evaluate(rho(r), 2*pi*i/ntheta, 2*pi*j/(nphi*nfp), p)
                         jac(i, j) = flux_jacobian(p)
-                        f = unit*flux_field(p)
-                        o%i = o%i + dot_product(f, p%xu(:, 2))/size(b)
-                        o%g = o%g + dot_product(f, p%xu(:, 3))/size(b)
+                        f = flux_field(p)
+                        if (any(abs(p%hot) > 0)) then
+                            anisotropic = .true.
+                            hot = flux_hot(p, norm2(f), 1.0_dp)
+                            tau(i, j) = hot%tau; slope(i, j) = unit**2*hot%slope/(2*rho(r))
+                            o%firehose = min(o%firehose, hot%tau); o%mirror = min(o%mirror, hot%mirror)
+                        end if
+                        f = unit*f
+                        o%i = o%i + tau(i, j)*dot_product(f, p%xu(:, 2))/size(b)
+                        o%g = o%g + tau(i, j)*dot_product(f, p%xu(:, 3))/size(b)
                         b(i, j) = norm2(f)
                     end do
                 end do
                 o%s = rho(r)**2; o%psi_s = unit*p%psi1/(2*rho(r)); o%iota = p%iota
                 call bootstrap_average(b, abs(jac), o)
+                if (anisotropic) call stress_average(b, abs(jac), tau, slope, o)
             end associate
         end do
         !$omp end parallel do
@@ -155,6 +185,7 @@ contains
         x = (1 + x)/2; w = w/2
         volume = sum(jac)
         o%b2 = sum(jac*b**2)/volume
+        o%weighted = o%b2; o%divided = o%b2
         o%inverse = sum(jac/b)/volume
         top = extremum(b, maxloc(b)); bottom = extremum(b, minloc(b))
         o%top = top
@@ -168,6 +199,16 @@ contains
         end do
         o%trapped = 1 - 0.75_dp*o%b2*total
     end subroutine bootstrap_average
+
+    pure subroutine stress_average(b, jac, tau, slope, o)
+        real(dp), intent(in) :: b(:, :), jac(:, :), tau(:, :), slope(:, :)
+        type(bootstrap_surface_t), intent(inout) :: o
+        real(dp) :: volume
+        volume = sum(jac)
+        o%weighted = sum(jac*tau*b**2)/volume; o%divided = sum(jac*b**2/tau)/volume
+        o%slope = sum(jac*slope)/volume; o%slope_divided = sum(jac*slope/tau**2)/volume
+        o%inverse_square = sum(jac/tau**2)/volume
+    end subroutine stress_average
 
     pure function cross(a, b) result(c)
         real(dp), intent(in) :: a(3), b(3)
@@ -343,22 +384,28 @@ contains
         k = [k(1)*cos(x(3)) + k(2)*sin(x(3)), k(2)*cos(x(3)) - k(1)*sin(x(3)), k(3)]
     end function bootstrap_field_at
 
-    subroutine bootstrap_enclosed(map, surfaces, jb, knots, current, slopes)
+    subroutine bootstrap_enclosed(map, surfaces, jb, knots, current, slopes, helicity)
         !! Enclosed toroidal current I [A] and d I/d s of the parallel current
         !! jb = <j . B> at the radial points, s = 0 and s = 1. From mu0 j = curl B and
         !! grad p = j x B, with psi_s = d psi/d s,
         !!     d I/d s + mu0 p_s/<B^2> I = 2 pi psi_s <j . B>/<B^2>,
         !! solved with the integrating factor and the polynomial through the points of
-        !! each element.
+        !! each element. With an anisotropic pressure I is the current of tau B and (2) of
+        !! docs/steady-plasma.md takes the place of this equation. helicity: of |B|, as in
+        !! bootstrap_plasma_t.
         type(sf_map_t), intent(in) :: map
         type(bootstrap_surface_t), intent(in) :: surfaces(:)
         real(dp), intent(in) :: jb(:)
         real(dp), allocatable, intent(out) :: knots(:), current(:), slopes(:)
+        integer, intent(in), optional :: helicity
+        real(dp), parameter :: mu0 = 4.0e-7_dp*pi
         real(dp) :: x(map%ngauss), w(map%ngauss), c(map%ngauss), primitive(map%ngauss, map%ngauss + 1)
         real(dp) :: rate(map%nrad), source(map%nrad), factor(map%nrad + 1), work(map%nrad)
-        real(dp) :: unused(3), slope, h, edge(2)
+        real(dp) :: unused(3), slope, h, edge(2), m, parallel, ratio
         integer :: ng, nr, e, g, q, k
         ng = map%ngauss; nr = map%nrad
+        m = 0
+        if (present(helicity)) m = helicity*map%nfp
         call gauss_legendre(ng, x, w)
         ! primitive(:, g): weights of the integral from the element start to point g or,
         ! for g = ng + 1, to its end, on [-1, 1].
@@ -374,8 +421,14 @@ contains
         do k = 1, nr
             call map%profile%evaluate(surfaces(k)%s, unused(1), unused(2), unused(3), &
                 pressure_slope=slope)
-            rate(k) = slope/surfaces(k)%b2
-            source(k) = 2*pi*surfaces(k)%psi_s*jb(k)/surfaces(k)%b2
+            associate (o => surfaces(k))
+                ratio = o%weighted/o%divided
+                ! <tau^2 j . B>, whose second part vanishes for tau = 1
+                parallel = jb(k)*ratio - (o%g + m*o%i)/(o%iota - m)/(o%psi_s*mu0)*(slope*(1 - &
+                    o%inverse_square*ratio) + o%slope - o%slope_divided*ratio)
+                rate(k) = (slope + o%slope)/o%weighted
+                source(k) = 2*pi*o%psi_s*parallel/o%weighted
+            end associate
         end do
         call integrate(rate, work, h)
         factor = exp([work, h])

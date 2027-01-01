@@ -4,33 +4,59 @@ module milca_steady_plasma
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_chart_surfaces, neoclassical_conductivity, power_series
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+    use milca_flux_chart, only: flux_point_t, flux_field, flux_jacobian
+    use milca_hot_pressure, only: hot_pressure_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_complete_lambda
+    use milca_neutral_beam_leaves, only: beam_partition
     use milca_profile_case, only: profile_case_t, profile_case_build, profile_case_solve
-    use milca_profile_geometry, only: profile_geometry_t
-    use milca_profile_transport, only: profile_input_t, profile_state_t, profile_observables, &
-        composition, inputs, observables
+    use milca_profile_geometry, only: profile_geometry_t, interpolate
+    use milca_profile_transport, only: profile_input_t, profile_model_t, profile_state_t, &
+        profile_observables, composition, inputs, node_power, observables
     use milca_spline_fourier_flux, only: sf_flux
     use milca_spline_fourier_map, only: sf_map_t
     use milca_spline_fourier_surfaces, only: sf_surface_count
     implicit none
     private
-    public :: steady_profiles, ohmic_parallel, monotone_slopes
+    public :: steady_profiles, ohmic_parallel, monotone_slopes, steady_fast_t, steady_pressure_t, &
+        alpha_pressure, pressure_split, surface_averages
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp
     real(dp), parameter :: mu0 = 4.0e-7_dp*pi
+
+    type :: steady_fast_t
+        !! What the equilibrium takes from fast ions. Profiles of ions from beams or waves on rho, and
+        !! whether the alpha particles of the transport model join them. Ratio T_perp/T_par and field
+        !! B_c [T] of the distribution (24c) of docs/spline-fourier-map.md that carries
+        !! p_perp - p_par. With anisotropy = 1 the isotropic pressure (p_par + p_perp)/2 acts, which
+        !! gives the same currents to first order in the variation of B on a surface.
+        logical :: alphas = .true.
+        real(dp) :: anisotropy = 1, critical_field = 0
+        real(dp), allocatable :: rho(:), parallel(:), perpendicular(:) !! [Pa]
+    end type steady_fast_t
+
+    type :: steady_pressure_t
+        !! Pressure [Pa] on the knots of the plasma: values with slopes in s is isotropic and holds
+        !! the thermal one, hot the rest. parallel, perpendicular: all fast ions
+        real(dp), allocatable :: values(:), slopes(:), parallel(:), perpendicular(:)
+        type(hot_pressure_t), allocatable :: hot !! profile in Pa
+        real(dp) :: fast_energy = 0, alpha_energy = 0 !! [J]
+        !> Largest part of p_perp - p_par outside of hot over the maximum of |p_perp - p_par|
+        real(dp) :: missed = 0
+    end type steady_pressure_t
 contains
-    subroutine steady_profiles(case, map, helicity, voltage, plasma, pressure, slopes, &
-            value, message)
+    subroutine steady_profiles(case, map, helicity, voltage, fast, plasma, pressure, value, &
+            message)
         !! Steady state of the transport model on the surfaces of map. plasma: profiles up to the
-        !! edge of the plasma, pressure [Pa] and its slopes in s on their knots, value: those of
-        !! profile_observables. Between case%edge and the edge of the plasma the temperatures fall
+        !! edge of the plasma, pressure on their knots, value: those of profile_observables. Between case%edge and the edge of the plasma the temperatures fall
         !! linearly in rho to boundary_te and boundary_ti. voltage: loop voltage along the
         !! torus [V], which heats the electrons between two surfaces with V dI.
         type(profile_case_t), intent(in) :: case
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: helicity
         real(dp), intent(in) :: voltage
+        type(steady_fast_t), intent(in) :: fast
         type(bootstrap_plasma_t), intent(out) :: plasma
-        real(dp), allocatable, intent(out) :: pressure(:), slopes(:)
+        type(steady_pressure_t), intent(out) :: pressure
         real(dp), intent(out) :: value(observables)
         character(:), allocatable, intent(out) :: message
         type(vmec_flux_t) :: eq
@@ -39,7 +65,7 @@ contains
         type(profile_state_t) :: state
         real(dp) :: drift(2), force(2), main, pair, change(observables, inputs), unused, x
         integer :: n, m, k
-        call sf_flux(map, sf_surface_count(map), 1.0_dp, eq)
+        call sf_flux(map, sf_surface_count(map), 1.0_dp, eq, anisotropic=.true.)
         call vmec_flux_complete_lambda(eq, drift, force)
         call profile_case_build(case, case%cells, geometry, input, message, eq, map%nfp, 1.0_dp)
         if (message /= '') return
@@ -70,11 +96,171 @@ contains
             plasma%slopes(:, k) = monotone_slopes(plasma%knots, plasma%values(:, k))
         end do
         associate (v => plasma%values, d => plasma%slopes, ions => plasma%ions)
-            pressure = elementary*v(:, 1)*(v(:, 2) + ions*v(:, 3))
-            slopes = elementary*(d(:, 1)*(v(:, 2) + ions*v(:, 3)) &
+            pressure%values = elementary*v(:, 1)*(v(:, 2) + ions*v(:, 3))
+            pressure%slopes = elementary*(d(:, 1)*(v(:, 2) + ions*v(:, 3)) &
                 + v(:, 1)*(d(:, 2) + ions*d(:, 3)))
         end associate
+        call add_fast(case%model, geometry, input, state, fast, eq, map%nfp, plasma%knots, pressure)
     end subroutine steady_profiles
+
+    subroutine add_fast(model, geometry, input, state, fast, eq, nfp, knots, pressure)
+        type(profile_model_t), intent(in) :: model
+        type(profile_geometry_t), intent(in) :: geometry
+        type(profile_input_t), intent(in) :: input
+        type(profile_state_t), intent(in) :: state
+        type(steady_fast_t), intent(in) :: fast
+        type(vmec_flux_t), intent(in) :: eq
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: knots(:) !! s, the nodes of geometry first
+        type(steady_pressure_t), intent(inout) :: pressure
+        real(dp) :: alpha(size(knots)), mean(size(knots)), dv(size(knots)), unit(2, size(knots))
+        integer :: k, n
+        n = geometry%n
+        allocate (pressure%parallel(size(knots)), pressure%perpendicular(size(knots)), &
+            source=0.0_dp)
+        alpha = 0
+        if (fast%alphas) then
+            alpha(:n + 1) = [(alpha_pressure(model, geometry, input, k, exp(state%u(:, k))), k=0, n)]
+            ! Hardly any fusion outside of the transport region
+            alpha(n + 2:) = alpha(n + 1)*(1 - sqrt(knots(n + 2:)))/max(1 - geometry%edge, 1.0e-30_dp)
+        end if
+        if (allocated(fast%rho)) then
+            pressure%parallel = [(interpolate(fast%rho, fast%parallel, sqrt(knots(k))), &
+                k=1, size(knots))]
+            pressure%perpendicular = [(interpolate(fast%rho, fast%perpendicular, &
+                sqrt(knots(k))), k=1, size(knots))]
+        end if
+        call surface_averages(eq, nfp, fast, knots, dv, unit)
+        mean = (pressure%parallel + pressure%perpendicular)/2
+        pressure%fast_energy = integral(knots, (pressure%parallel/2 + pressure%perpendicular &
+            + 1.5_dp*alpha)*dv)
+        pressure%alpha_energy = 1.5_dp*integral(knots, alpha*dv)
+        if (abs(fast%anisotropy - 1) > 0 .and. allocated(fast%rho)) then
+            call pressure_split(knots, pressure%parallel, pressure%perpendicular, unit, fast, &
+                pressure%hot, mean, pressure%missed)
+        end if
+        pressure%parallel = pressure%parallel + alpha
+        pressure%perpendicular = pressure%perpendicular + alpha
+        pressure%values = pressure%values + mean + alpha
+        pressure%slopes = pressure%slopes + monotone_slopes(knots, mean + alpha)
+    end subroutine add_fast
+
+    pure real(dp) function alpha_pressure(model, geometry, input, k, state) result(p)
+        !! Pressure [Pa] at node k of alpha particles that slow down on their surface: 2/3 of the
+        !! energy density P_e tau/2, P_e their power into the electrons, tau/2 the time in which these
+        !! take the energy. state: T_e, T_i [eV], n_e [m^-3]
+        type(profile_model_t), intent(in) :: model
+        type(profile_geometry_t), intent(in) :: geometry
+        type(profile_input_t), intent(in) :: input
+        integer, intent(in) :: k
+        real(dp), intent(in) :: state(3)
+        real(dp), parameter :: helium = 4.0015_dp, birth = 3.52e6_dp !! [u], [eV]
+        real(dp), parameter :: amu = 1.66053907e-27_dp, me = 9.1093837e-31_dp, &
+            eps0 = 8.8541878128e-12_dp
+        real(dp) :: power(2), slope(2), fusion, dark, unused(2), main, ions, pair, lne, lni, tau, &
+            critical, share, rest
+        call node_power(geometry, model, input, k, state, [0.0_dp, 0.0_dp, 0.0_dp], &
+            spread(0.0_dp, 1, inputs), power, slope, fusion, unused(1), dark, unused(2))
+        call composition(model, main, ions, pair)
+        associate (te => state(1), n => state(3))
+            call coulomb_electron(n, te, lne)
+            call coulomb_fast(n, te, birth, helium, 2*model%charge, model%mass, lni)
+            tau = 3*(2*pi)**1.5_dp*eps0**2*helium*amu*(elementary*te)**1.5_dp &
+                /(sqrt(me)*4*elementary**4*n*lne)
+            critical = helium*te*(0.75_dp*sqrt(pi)*pair*lni/lne*sqrt(amu/me))**(2.0_dp/3)
+        end associate
+        call beam_partition(sqrt(birth/critical), share, rest)
+        p = fusion*(1 - share)*tau/3
+    end function alpha_pressure
+
+    subroutine surface_averages(eq, nfp, fast, s, dv, unit)
+        !! dV/ds [m^3] and the averages of h and p_perp for the profile 1 in (24c)
+        type(vmec_flux_t), intent(in) :: eq !! in T
+        integer, intent(in) :: nfp
+        type(steady_fast_t), intent(in) :: fast
+        real(dp), intent(in) :: s(:)
+        real(dp), intent(out) :: dv(:), unit(:, :)
+        integer, parameter :: nt = 48, nz = 48
+        type(hot_pressure_t) :: one
+        type(flux_point_t) :: p
+        real(dp) :: rho, jac, e, h, he, hee, total
+        integer :: k, i, j
+        one%profile = [1.0_dp]; one%anisotropy = fast%anisotropy
+        one%critical_field = merge(fast%critical_field, 1.0_dp, fast%critical_field > 0)
+        !$omp parallel do default(shared) private(p, rho, jac, e, h, he, hee, total, i, j)
+        do k = 1, size(s)
+            rho = max(sqrt(s(k)), 1.0e-3_dp); total = 0; unit(:, k) = 0
+            do j = 1, nz
+                do i = 1, nt
+                    call eq%evaluate(rho, 2*pi*i/nt, 2*pi*j/(nz*nfp), p)
+                    jac = abs(flux_jacobian(p))
+                    e = sum(flux_field(p)**2)/2
+                    call one%parallel(1.0_dp, e, 1.0_dp, h, he, hee)
+                    total = total + jac
+                    unit(:, k) = unit(:, k) + jac*[h, h - 2*e*he]
+                end do
+            end do
+            unit(:, k) = unit(:, k)/total
+            dv(k) = total*(2*pi)**2/(nt*nz)/(2*rho)
+        end do
+        !$omp end parallel do
+    end subroutine surface_averages
+
+    subroutine pressure_split(s, parallel, perpendicular, unit, fast, hot, rest, missed)
+        !! Two pressures with given averages p_par and p_perp on every surface: hot carries
+        !! p_perp - p_par as a polynomial in s that vanishes at s = 1, rest is isotropic and keeps
+        !! the mean (p_par + 2 p_perp)/3. unit: averages of h and p_perp of hot for the profile 1
+        real(dp), intent(in) :: s(:), parallel(:), perpendicular(:), unit(:, :)
+        type(steady_fast_t), intent(in) :: fast
+        type(hot_pressure_t), allocatable, intent(out) :: hot
+        real(dp), intent(out) :: rest(:), missed
+        integer, parameter :: degree = 10
+        interface
+            subroutine dgels(trans, m, n, nrhs, a, lda, b, ldb, work, lwork, info)
+                import :: dp
+                character, intent(in) :: trans
+                integer, intent(in) :: m, n, nrhs, lda, ldb, lwork
+                real(dp), intent(inout) :: a(lda, *), b(ldb, *), work(*)
+                integer, intent(out) :: info
+            end subroutine dgels
+        end interface
+        real(dp) :: t(0:degree), a(size(s), degree), b(max(size(s), degree), 1), work(64*degree), &
+            difference(size(s)), held(size(s)), c(0:degree, 0:degree), coefficient(0:degree)
+        integer :: k, j, status
+        difference = perpendicular - parallel
+        ! Chebyshev polynomials in 2 s - 1 minus their value 1 at s = 1
+        do k = 1, size(s)
+            t(0) = 1; t(1) = 2*s(k) - 1
+            do j = 2, degree
+                t(j) = 2*t(1)*t(j - 1) - t(j - 2)
+            end do
+            a(k, :) = (t(1:) - 1)*(unit(2, k) - unit(1, k))
+        end do
+        b = 0; b(:size(s), 1) = difference
+        call dgels('N', size(s), degree, 1, a, size(s), b, size(b), work, size(work), status)
+        if (status /= 0) error stop 'pressure_split'
+        c = 0; c(0, 0) = 1; c(0, 1) = -1; c(1, 1) = 2
+        do j = 2, degree
+            c(:, j) = -2*c(:, j - 1) - c(:, j - 2)
+            c(1:, j) = c(1:, j) + 4*c(:degree - 1, j - 1)
+        end do
+        coefficient = matmul(c(:, 1:), b(:degree, 1)); coefficient(0) = coefficient(0) - sum(b(:degree, 1))
+        allocate (hot)
+        hot%profile = coefficient(:) ! a section starts at 1
+        hot%anisotropy = fast%anisotropy
+        hot%critical_field = fast%critical_field
+        held = [(hot%at(s(k)), k=1, size(s))]
+        rest = (parallel + 2*perpendicular)/3 - held*(unit(1, :) + 2*unit(2, :))/3
+        missed = maxval(abs(difference - held*(unit(2, :) - unit(1, :)))) &
+            /max(maxval(abs(difference)), tiny(1.0_dp))
+    end subroutine pressure_split
+
+    pure real(dp) function integral(x, y)
+        real(dp), intent(in) :: x(:), y(:)
+        integer :: n
+        n = size(x)
+        integral = sum((x(2:) - x(:n - 1))*(y(2:) + y(:n - 1)))/2
+    end function integral
 
     subroutine add_ohmic(eq, nfp, voltage, geometry, input, message)
         type(vmec_flux_t), intent(in) :: eq
@@ -99,11 +285,12 @@ contains
 
     elemental real(dp) function ohmic_parallel(surface, plasma, nfp) result(jb)
         !! <j . B> [T A/m^2] of a loop voltage of 1 V along the torus, positive where it raises the
-        !! enclosed current: sigma <E . B> with <B . grad phi> = <B^2>/(G + iota I)
+        !! enclosed current: sigma <E . B> with <B . grad phi> = <tau B^2>/(G + iota I), G and I
+        !! of tau B
         type(bootstrap_surface_t), intent(in) :: surface
         type(bootstrap_plasma_t), intent(in) :: plasma
         integer, intent(in) :: nfp
-        jb = neoclassical_conductivity(surface, plasma, nfp)/(2*pi)*surface%b2 &
+        jb = neoclassical_conductivity(surface, plasma, nfp)/(2*pi)*surface%weighted &
             /abs(surface%g + surface%iota*surface%i)
     end function ohmic_parallel
 

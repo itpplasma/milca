@@ -15,8 +15,8 @@ flux-surface average, $2\pi\psi$: toroidal flux, $2\pi I_\theta/\mu_0=I$, $G$: a
 |---|---|
 | surfaces, $\iota$ | $J\times B=\nabla p$ with $p$ and $I$ given ([map](spline-fourier-map.md)) |
 | $T_e,T_i,n_e$ | [steady transport](profile-transport.md) (P1) on these surfaces |
-| $p$ | $n_eT_e+\sum_jn_jT_i$ |
-| $I$ | $dI/ds+\mu_0p'I/\langle B^2\rangle=2\pi\psi'\langle j\cdot B\rangle/\langle B^2\rangle$ |
+| $p$ | $n_eT_e+\sum_jn_jT_i$ and the [fast ions](#fast-ions) |
+| $I$ | $dI/ds+\mu_0p'I/\langle B^2\rangle=2\pi\psi'\langle j\cdot B\rangle/\langle B^2\rangle$, (4) with $p_\parallel\ne p_\perp$ |
 
 The parallel current is the sum of the [bootstrap current](bootstrap-current.md), a prescribed driven current and the ohmic one,
 
@@ -39,8 +39,54 @@ The bootstrap and driven currents dissipate nothing, so $\eta j^2$ with the tota
 $I\le I(\iota=\iota_{\max})$ with $\iota_{\max}=$ `sawtooth_iota`. Outside this region $I$ is unchanged, because reconnection conserves
 the current within the surface where $q=1$. The limit leaves out the mixing of heat and the region beyond that surface.
 
-Dropped: fast-ion pressure, rotation, current driven by $\nabla\psi$ in islands, diffusion of the current in time
+Dropped: rotation, current driven by $\nabla\psi$ in islands, diffusion of the current in time
 ([current diffusion](current-diffusion.md)).
+
+## Fast ions
+
+**Alpha particles** join with `fast_alphas` (default). They slow down on the surface of their birth, $P_e$ their power into the
+electrons and $\tau_s$ their [slowing-down time](neutral-beams.md#slowing-down):
+
+$$
+p_\alpha=\tfrac13P_e\tau_s . \tag{3}
+$$
+
+**Other fast ions** enter with the surface averages $p_\parallel(\rho)$, $p_\perp(\rho)$ in `fast_rho`, `fast_parallel`,
+`fast_perpendicular`, for example from [`neutral_beam`](neutral-beams.md). Their $p_\perp-p_\parallel$ is carried by the species $h(s,B)$ of the
+[anisotropic equilibrium](spline-fourier-map.md#anisotropic-pressure) with the given $T_\perp/T_\parallel$ (`hot_anisotropy`) and $B_c$
+(`hot_critical_field`), and the rest is isotropic. Both averages are met on every surface, to `fast_missed` for the fit of
+$p_\perp-p_\parallel$ in $s$. $T_\perp/T_\parallel$ and $B_c$ only set how the pressure varies along a surface.
+
+With $\tau=1-\mu_0(p_\parallel-p_\perp)/B^2$, the current $I$ and $G$ of $\tau B$, $h_s=\partial h/\partial s$ at fixed $B$ and the helicity $N$ of $|B|$,
+
+$$
+\frac{dI}{ds}+\frac{\mu_0\langle p'+h_s\rangle}{\langle\tau B^2\rangle}I
+=\frac{2\pi\psi'\langle\tau^2j\cdot B\rangle}{\langle\tau B^2\rangle}, \tag{4}
+$$
+
+$$
+\langle\tau^2j\cdot B\rangle=\langle j\cdot B\rangle r
+-\frac{G+NI}{(\iota-N)\psi'}\Big[\langle p'+h_s\rangle-r\Big\langle\frac{p'+h_s}{\tau^2}\Big\rangle\Big],\qquad
+r=\frac{\langle\tau B^2\rangle}{\langle B^2/\tau\rangle}. \tag{5}
+$$
+
+(4) follows from $(\nabla\times\tau B)\times B=\mu_0(p'+h_s)\nabla s$ averaged over a surface, (5) from
+$\nabla\cdot\nabla\times\tau B=0$. (5) is exact in a tokamak and with quasi-symmetry. Bootstrap coefficients, ohmic heating $V_L\,\delta I$ and
+transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margin`) and $1+\mu_0(\partial p_\perp/\partial B)/B$
+(`mirror_margin`). Below zero the species has no equilibrium of this kind.
+
+### When an isotropic pressure is enough
+
+The force balance along a surface contains $h_s$ and $1/B^2$. To first order in the variation of $B$,
+
+$$
+\delta\,\frac{p'+h_s}{B^2}=-\frac{2\,\delta B}{B^3}\Big(p'+\frac{p_\parallel'+p_\perp'}2\Big), \tag{6}
+$$
+
+so the isotropic pressure $(p_\parallel+p_\perp)/2$ drives the same currents, not the mean $(p_\parallel+2p_\perp)/3$. It acts for
+`hot_anisotropy = 1`.
+
+FASTTABLE
 
 ## Iteration
 
@@ -60,6 +106,10 @@ $I$ and $p$ change by less than `current_tolerance` of their maxima.
 | `bootstrap_current_conductivity` | independent implementation in TORAX | below 1e-13 |
 | `steady_plasma_voltage`, uniform $T$ | [conductivity on concentric circles](../benchmarks/steady-plasma/ohmic.py), $R/a=10$, 20, 40 | 1.07 %, 0.33 %, 0.08 %, falls as $(a/R)^2$ |
 | the same at high collisionality, $R/a=100$ | voltage of Spitzer in a cylinder with (18) | 3e-6 |
+| `fast_pressure_alphas`, 5 to 30 keV | integral of the slowing-down distribution with the time and critical speed of the formulary | 3e-4, the rounding of its constant |
+| `fast_pressure_split` | averages of both pressures on surfaces of a solved stellarator | 1e-4 |
+| `fast_pressure_current`, $\tau-1$ up to 4 % | (4) against $\nabla\times B$ of solved equilibria, terms in $\tau$ change $\langle j\cdot B\rangle$ by 8 % | tokamak 1e-3 with 10 and 4e-4 with 20 elements, stellarator without quasi-symmetry 3e-3 with 10 |
+| `fast_pressure_shift`, $T_\perp/T_\parallel=0.5$, 2, $R_0/a=5$, 10, 20 | axis with the pressure $(p_\parallel+p_\perp)/2$ | 0.6, 0.2, 0.07 % and 3.3, 1.4, 0.6 %. With $(p_\parallel+2p_\perp)/3$ 10 to 14 % |
 | `steady_plasma_balance` | heating $=P_{\rm ext}+P_{\rm fus}/5+V_LI$ | below 2 % of $V_LI$ |
 
 ## Example
@@ -67,13 +117,15 @@ $I$ and $p$ change by less than `current_tolerance` of their maxima.
 [ITER](../examples/steady-plasma/iter.nml) at 15 MA and 50 MW without X-point, with assumed 4.5 keV at $\rho=0.94$ and without helium ash and
 line radiation:
 
-| Quantity | Value |
-|---|---|
-| bootstrap current | 4.15 MA |
-| loop voltage | 42.6 mV |
-| $T_e(0)$, $T_i(0)$ | 31.7, 30.7 keV |
-| fusion power | 1.02 GW |
-| energy confinement time | 1.79 s |
+| Quantity | Value | without the pressure of the alpha particles |
+|---|---|---|
+| bootstrap current | 4.08 MA | 4.15 MA |
+| loop voltage | 43.1 mV | 42.7 mV |
+| $T_e(0)$, $T_i(0)$ | 31.3, 30.2 keV | 31.6, 30.7 keV |
+| fusion power | 1.00 GW | 1.02 GW |
+| energy confinement time | 1.79 s | 1.79 s |
+| energy of thermal plasma, alpha particles | 451, 56 MJ | 455 MJ |
+| displacement of the magnetic axis | 0.456 m | 0.418 m |
 
 The numerical error is below 1e-3. The errors of the transport coefficients and of the assumed edge temperature dominate and are those of
 [`profile_transport`](profile-transport.md) on the same equilibrium.
