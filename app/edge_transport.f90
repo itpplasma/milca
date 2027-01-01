@@ -1776,8 +1776,8 @@ contains
         call atoms_follow(atom_rounds + 1, tally, res)
         open (newunit=out, file=path//'_atoms.csv', status='replace', action='write')
         write (out, '(a)') 'r_m,z_m,volume_m3,rho,atoms_fluid_m3,atoms_particles_m3,'// &
-            'ionisation_m3_s,mean_energy_atoms_ev,molecules_m3,mean_energy_molecules_ev,'// &
-            'ions_of_molecules_m3_s'
+            'ionisation_fluid_m3_s,ionisation_particles_m3_s,mean_energy_atoms_ev,'// &
+            'molecules_m3,mean_energy_molecules_ev,ions_of_molecules_m3_s'
         found = 0; inside = 0
         do a = 1, m%n
             call ln_rate(model%atoms%ionisation, flow%y(1, a), flow%y(3, a), rate, slope)
@@ -1785,9 +1785,10 @@ contains
                 found = found + n1*m%vol(a)
                 if (label%rho(a) < 1) inside = inside + n1*m%vol(a)*exp(rate + flow%y(3, a)) + &
                     [0.0_dp, tally(CELL_BORN, a)]
-                write (out, '(10(es14.6,","),es14.6)') m%x([1, 3], a), m%vol(a), label%rho(a), n1, &
-                    n1(1)*exp(rate + flow%y(3, a)), tally(CELL_ENERGY, a)/(qe* &
-                    max(tally(CELL_NUMBER, a), tiny(1.0_dp))), tally(CELL_MOLECULES, a)/m%vol(a), &
+                write (out, '(11(es14.6,","),es14.6)') m%x([1, 3], a), m%vol(a), label%rho(a), n1, &
+                    n1(1)*exp(rate + flow%y(3, a)), tally(CELL_IONISED, a)/m%vol(a), &
+                    tally(CELL_ENERGY, a)/(qe*max(tally(CELL_NUMBER, a), tiny(1.0_dp))), &
+                    tally(CELL_MOLECULES, a)/m%vol(a), &
                     tally(CELL_ENERGY_MOLECULES, a)/(qe*max(tally(CELL_MOLECULES, a), &
                     tiny(1.0_dp))), tally(CELL_BORN, a)/m%vol(a)
             end associate
