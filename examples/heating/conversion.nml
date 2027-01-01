@@ -1,0 +1,4 @@
+! O mode of 28 GHz at the optimal angle on a linear density profile, scale length 42.6 mm
+&conversion
+  frequency = 28e9, field = 0.85, scale_length = 0.0426, temperature = 200
+/

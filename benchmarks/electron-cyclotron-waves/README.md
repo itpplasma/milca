@@ -72,6 +72,55 @@ Every branch at $0.5\times10^{20}$ m⁻³ and 1.5 keV, smooth wall, started in r
 | 2 | X | 0.3146 | 29.8 | stops at 6.9 |
 | 3 | X | 0.0890 | 28.7 | stops at 6.9 |
 
+## Conversion at the cut-off
+
+```sh
+micromamba create -n meep -c conda-forge pymeep
+micromamba run -n meep python -I meep_slab.py 0.02 100 200 400 > meep.csv
+python -I conversion.py ec_conversion meep.csv
+```
+
+Meep 1.37.0 (GPL-2.0 or later, run only): plane O mode on a linear density, field 0.85 of the resonance, collisions $0.02\,\omega$. The staircase of the
+medium gives first order in the cell size. The runs take half an hour.
+
+| k0 L | N_y | N_z | Meep, cells per wave length 100, 200, 400 | extrapolated | its change from the coarser pair | ec_conversion | difference |
+|---|---|---|---|---|---|---|---|
+| 5 | 0 | 0.677834 | 0.9792, 0.9739, 0.9706 | 0.9673 | 0.0014 | 0.9669 | -0.0003 |
+| 5 | 0.1 | 0.677834 | 0.8970, 0.8876, 0.8822 | 0.8769 | 0.0014 | 0.8763 | -0.0005 |
+| 5 | -0.1 | 0.677834 | 0.8905, 0.8887, 0.8873 | 0.8860 | 0.0008 | 0.8857 | -0.0002 |
+| 5 | 0 | 0.727834 | 0.8988, 0.8952, 0.8934 | 0.8915 | 0.0002 | 0.8915 | -0.0000 |
+| 10 | 0 | 0.627834 | 0.8566, 0.8663, 0.8707 | 0.8750 | 0.0011 | 0.8748 | -0.0002 |
+| 10 | 0.1 | 0.677834 | 0.8306, 0.8369, 0.8396 | 0.8423 | 0.0010 | 0.8420 | -0.0002 |
+
+Reflected fraction of a beam of 28 GHz with a waist of 4 wave lengths in the plane of incidence, 0.85 T, linear density (benchmark of
+[arXiv:2509.26357](https://arxiv.org/abs/2509.26357), figure 9). `ox_slab_points.py` reads the points from the figure, one pixel is 0.0015.
+
+| k0 L | ec_conversion, no collisions | with 1e9 /s | IPF-FDMC | EMIT-2D | FFW | ERMES | CUWA-2D | CUWA-3D |
+|---|---|---|---|---|---|---|---|---|
+| 2 | 0.219 | 0.219 | 0.198 | 0.152 |  | 0.210 | 0.345 | 0.356 |
+| 2.5 | 0.146 | 0.145 |  |  | 0.151 |  |  |  |
+| 3 | 0.101 | 0.100 | 0.078 | 0.106 |  | 0.128 | 0.212 | 0.171 |
+| 4 | 0.078 | 0.074 |  |  |  | 0.106 | 0.123 | 0.087 |
+| 5 | 0.070 | 0.067 |  | 0.066 |  | 0.092 | 0.118 |  |
+| 6 | 0.051 | 0.050 |  | 0.040 |  | 0.059 | 0.135 |  |
+| 7 | 0.045 | 0.043 | 0.042 |  |  | 0.048 | 0.151 | 0.127 |
+| 8 | 0.052 | 0.048 | 0.059 |  |  | 0.049 | 0.158 |  |
+| 9 | 0.057 | 0.053 | 0.067 |  |  | 0.055 | 0.164 |  |
+| 10 | 0.061 | 0.056 | 0.070 | 0.063 |  | 0.055 | 0.174 | 0.160 |
+| 15 | 0.086 | 0.076 |  | 0.088 |  | 0.076 | 0.185 |  |
+| 20 | 0.110 | 0.094 | 0.118 | 0.110 |  | 0.094 | 0.252 |  |
+| 25 | 0.132 | 0.109 | 0.140 | 0.134 | 0.119 | 0.108 | 0.286 |  |
+| rms difference | | | 0.013 | 0.024 | 0.009 | 0.015 | 0.108 | 0.090 |
+
+W7-AS at 70 GHz, from the text of the review of H. P. Laqua ([MPG.PuRe 2142830](https://pure.mpg.de/pubman/item/item_2142830)), plane wave:
+
+| k0 L | Fluctuation | converted, smooth | rough | measured |
+|---|---|---|---|---|
+| 10 | 0.25 | 0.998 | 0.928 | above 0.7 |
+| 60 | 0.02 | 1.000 | 0.905 | above 0.7 |
+| 30 | 0.2 | 1.000 | 0.521 | low or none |
+| 60 | 0.2 | 1.000 | 0.210 | low or none |
+
 ## Exact dispersion relation
 
 $\mathrm{Im}\,N_\perp^2$ over the exact value from `trubnikov.py`, which needs neither the expansion in the Larmor radius nor low temperature. The MILCA column is the

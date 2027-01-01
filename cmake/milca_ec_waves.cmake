@@ -1,6 +1,7 @@
 # Electron cyclotron waves (docs/electron-cyclotron-waves.md).
 target_sources(milca_mhd PRIVATE src/generated/milca_ec_wave_leaves.f90 src/mhd/shkarofsky.f90
-    src/mhd/ec_waves.f90 src/mhd/ec_deposition.f90 src/mhd/ec_passes.f90)
+    src/mhd/ec_waves.f90 src/mhd/ec_deposition.f90 src/mhd/ec_passes.f90
+    src/mhd/ec_slab.f90 src/mhd/ec_warm_slab.f90)
 add_library(ec_test_media STATIC test/support/ec_test_media.f90)
 target_link_libraries(ec_test_media PUBLIC milca_ideal_flux_charts)
 add_executable(test_ec_waves test/test_ec_waves.f90)
@@ -19,6 +20,14 @@ foreach(case polarisation metal bounces conservation derivative background diffu
     set_tests_properties(ec_passes_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(ec_passes_${case} fast CLASSES mhd TARGETS test_ec_passes)
+endforeach()
+# Conversion of the O mode into the slow X mode and the Bernstein wave, full waves in a layer
+add_executable(test_ec_slab test/test_ec_slab.f90)
+target_link_libraries(test_ec_slab PRIVATE milca_mhd)
+foreach(case fresnel airy budden mjolhus beam rough wkb reciprocity collisions warm)
+    add_test(NAME ec_slab_${case} COMMAND test_ec_slab ${case})
+    set_tests_properties(ec_slab_${case} PROPERTIES TIMEOUT 60)
+    milca_test_labels(ec_slab_${case} fast CLASSES mhd TARGETS test_ec_slab)
 endforeach()
 add_executable(ec_heating app/ec_heating.f90)
 target_link_libraries(ec_heating PRIVATE milca_ideal_vmec)
@@ -53,3 +62,11 @@ if(TARGET gen_ec_waves)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(ec_wave_leaves_regeneration fast CLASSES mhd TARGETS gen_ec_waves)
 endif()
+add_executable(ec_conversion app/ec_conversion.f90)
+target_link_libraries(ec_conversion PRIVATE milca_mhd)
+# A beam of 28 GHz on a gradient of 25/k0: the cold and the warm plasma convert the same power
+add_test(NAME ec_conversion_example
+    COMMAND sh -c "$<TARGET_FILE:ec_conversion> ${CMAKE_SOURCE_DIR}/examples/heating/conversion.nml \
+        | awk '{print} /^converted/ {c = $4} /^plane wave, warm/ {w = $5} \
+            END {exit !(c > 0.9 && w > 0.9 && (c - w)^2 < 1e-4)}'")
+milca_test_labels(ec_conversion_example fast CLASSES mhd apps TARGETS ec_conversion)
