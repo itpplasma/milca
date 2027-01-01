@@ -231,6 +231,7 @@ contains
         type(model_chain_t) :: chain
         character(256) :: directory
         type(chosen_t) :: none(0)
+        integer :: k
         call get_command_argument(1, directory)
         call known%read(trim(directory), topics)
         if (known%message /= '') print '(a)', known%message
@@ -245,6 +246,12 @@ contains
         if (chain%message == '') call chain%sample(samples, 7_int64)
         if (chain%message /= '') print '(a)', chain%message
         call check('ITER confinement time', chain%node(1)%middle, 3.7_dp, 0.1_dp)
+        ! HELIAS 5-B has a major radius of 22 m
+        k = known%find('major_radius')
+        known%quantity(k)%stellarator(2) = 21.9_dp
+        call known%check()
+        call check('device outside of the usual range', merge(0.0_dp, 1.0_dp, &
+            index(known%message, 'HELIAS 5-B: major_radius outside') > 0), 0.0_dp, 0.0_dp)
     end subroutine shipped
 
     subroutine plasmas()
@@ -270,11 +277,6 @@ contains
         call check('one device gives no range', merge(1.0_dp, 0.0_dp, chain%message == ''), 0.0_dp, 0.0_dp)
         call known%use_plasma('small', 'stellarator')
         call check('no device of this kind', merge(1.0_dp, 0.0_dp, known%message == ''), 0.0_dp, 0.0_dp)
-        known = tables; known%quantity(2)%tokamak = [1.0_dp, 2.0_dp]
-        known%plasma = [plasma('A', 'temperature', 1.0_dp, 2.5_dp)]
-        known%plasma%kind = 'large'; known%message = ''
-        call known%check()
-        call check('device outside of the usual range', merge(1.0_dp, 0.0_dp, known%message == ''), 0.0_dp, 0.0_dp)
     end subroutine plasmas
 
     type(plasma_t) function plasma(device, quantity, low, high)
