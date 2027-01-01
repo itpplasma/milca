@@ -43,6 +43,8 @@
     test = 'current_drive_conductivity', link = 'docs/electron-cyclotron-current.md#limits-and-balances' /
 &evidence rung = 'cyclotron_current', step = 'codes', against = 'GENRAY 12.1, adjoint solver', quantity = 'current in two ITER cases at equal Coulomb logarithm', deviation = 0.05,
     shared = 'equilibrium file, profiles', link = 'docs/electron-cyclotron-current.md#comparison-with-other-codes' /
+&evidence rung = 'cyclotron_current', step = 'codes', against = 'GENRAY 12.1, adjoint solver', quantity = 'current of the Bernstein wave at three launch angles and equal Coulomb logarithm', deviation = 0.053,
+    shared = 'equilibrium file, profiles', link = 'docs/electron-cyclotron-current.md#comparison-with-other-codes' /
 &evidence rung = 'cyclotron_current', step = 'codes', against = 'CQL3D, published', quantity = 'current in two ITER cases', deviation = 0.007,
     shared = 'equilibrium file, profiles', link = 'docs/electron-cyclotron-current.md#comparison-with-other-codes' /
 &evidence rung = 'cyclotron_current', step = 'measurements', against = 'DIII-D', needed = 'measured driven currents with the equilibrium, profiles and launcher of each discharge' /

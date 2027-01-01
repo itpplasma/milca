@@ -57,12 +57,13 @@ def equilibrium(path, r0=1.0, a=0.25, kappa=1.4, b0=0.6, q0=1.2, n=129):
         write(wall)
 
 
-def milca(program, toroidal, poloidal):
+def milca(program, toroidal, poloidal, charge=0):
     with open('milca.nml', 'w') as f:
         f.write(f"""&heating
   equilibrium = 'solovev.geqdsk', mode = 'O', frequency = {FREQUENCY}, bernstein = .true., ray = 'milca.ray'
   launcher = {LAUNCH}, 0.0, 0.0, toroidal_angle = {toroidal}, poloidal_angle = {poloidal}
   density = {', '.join('%.8g' % v for v in density(RHO[::5]))}
+  {f'effective_charge = {charge}' if charge else ''}
   temperature = {', '.join('%.8g' % v for v in temperature(RHO[::5]))}
 /
 """)
@@ -71,11 +72,12 @@ def milca(program, toroidal, poloidal):
     a = np.loadtxt('milca.ray')
     lost = -np.diff(np.exp(-a[:, 8]))
     middle = lambda q: ((q[1:] + q[:-1])/2*lost).sum()/lost.sum()
-    return dict(converted=value('converted'), r=middle(np.hypot(a[:, 0], a[:, 1])), z=middle(a[:, 2]),
+    current = value('driven current [kA]')/value('Bernstein absorbed') if charge else 0
+    return dict(current=current, converted=value('converted'), r=middle(np.hypot(a[:, 0], a[:, 1])), z=middle(a[:, 2]),
                 rho=middle(a[:, 6]), par=value('N along B, absorbed'), x=a[:, :3])
 
 
-def genray(source, program, toroidal, poloidal, absorption, error='1.d-5', derivative=2):
+def genray(source, program, toroidal, poloidal, absorption, error='1.d-5', derivative=2, drive=3, adjoint=''):
     """Same file, profiles and launcher. GENRAY follows the slow X wave through the upper hybrid layer"""
     with open(os.path.join(source, '00_Genray_Regression_Tests', 'genray.in_test10')) as f:
         text = f.read()
@@ -91,7 +93,7 @@ def genray(source, program, toroidal, poloidal, absorption, error='1.d-5', deriv
         assert n == 1, name
 
     for name, value in dict(eqdskin='"solovev.geqdsk"', psifactr='0.99d0', frqncy='%.6e' % FREQUENCY,
-                            iabsorp=absorption, prmt4=error, idif=derivative, ieffic=3, ndens=len(RHO), i_ox=2,
+                            iabsorp=absorption, prmt4=error, idif=derivative, ieffic=drive, ndens=len(RHO), i_ox=2,
                             eps_xe=0.05, powtot='1.0d6', rst=LAUNCH, zst=0.0, phist='0.d0', raypatt="'genray'",
                             na1=0, na2=0).items():
         put(name, value)
@@ -103,7 +105,7 @@ def genray(source, program, toroidal, poloidal, absorption, error='1.d-5', deriv
     for name, key, value in (('tpoptab', 'prof', '1.0'), ('vflowtab', 'prof', '0.0'), ('zeftab', 'zeff1', '1.0')):
         block(name, f' {key}={len(RHO)}*{value}')
     with open('genray.in', 'w') as f:
-        f.write(text)
+        f.write(text + adjoint)
     with open('genray.log', 'w') as f:
         subprocess.run([program], stdout=f, stderr=f, timeout=600)
     with netCDF4.Dataset('genray.nc') as n:
@@ -111,6 +113,10 @@ def genray(source, program, toroidal, poloidal, absorption, error='1.d-5', deriv
         g = {v: np.array(n[v][0, :k]) for v in ('wr', 'wz', 'wphi', 'spsi', 'wnpar', 'wnper', 'delpwr', 'ws',
              'sbtot', 'sb_r', 'sb_z', 'sb_phi', 'vgr_r', 'vgr_z', 'vgr_phi', 'salphal')}
         g['converted'] = float(n['transm_ox'][0])
+        # A over erg/s, without what GENRAY books at the conversion, far outside of the Bernstein wave
+        inside = np.array(n['rho_bin_center'][:]) < 0.5
+        g['current'] = float((np.array(n['s_cur_den_toroidal'][:])*n['binarea'][:])[inside].sum())*1e10
+        g['outside'] = float(n['toroidal_cur_total'][...])*1e10 - g['current']
     return g
 
 

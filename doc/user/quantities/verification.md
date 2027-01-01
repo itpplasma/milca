@@ -1134,7 +1134,7 @@ flowchart TB
 | rays over several passes with reflection at the wall | measured profiles and tiles of a multi-pass discharge |
 | full waves in a layered cold plasma | curved layers |
 | full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |
-| rays and absorption of the electron Bernstein wave | relativistic mass in the refraction, collisions, current |
+| rays and absorption of the electron Bernstein wave | relativistic mass in the refraction, collisions |
 | energy of captured electrons at the breakdown | avalanche, time of the breakdown, warm electrons |
 | full waves near the gyrofrequencies of the ions | other distributions than Maxwellians, several toroidal modes in a stellarator |
 | orbits of fast ions with collisions, losses and charge exchange | wall of a stellarator, rotation |

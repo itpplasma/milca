@@ -30,6 +30,7 @@ program gen_ec_waves
         call emit_resonance(n)
     end do
     call emit_path()
+    call emit_path_along()
     call w%line('end module milca_ec_wave_leaves')
     call w%close()
     print '(a)', 'gen_ec_waves: PASS'
@@ -296,6 +297,21 @@ contains
         call w%emit('ec_path', args, [character(4) :: 'p', 'lam', 'u', 'dp', 'dlam'], &
             [p, lam, u, dp, dlam])
     end subroutine emit_path
+
+    subroutine emit_path_along()
+        ! The same at the momentum u along the field, for any N_par and harmonic ny = n Y
+        character(2), parameter :: args(4) = [character(2) :: 'u', 'ny', 'np', 'b']
+        type(expr_t) :: u, ny, b, g, p2, p, lam, dp, dlam
+        u = sym('u'); ny = sym('ny'); b = sym('b')
+        g = ny + np*u
+        p2 = g**2 - 1
+        p = sqrt(p2); lam = (1 - u**2/p2)/b
+        dp = g/p; dlam = 2*(ny/b - lam*g)/p2
+        call prove(p*dp - (u*np + ny), 'momentum along the path')
+        call prove(b*(dlam*p2 + 2*lam*p*dp) - 2*ny, 'perpendicular momentum along the path')
+        call w%emit('ec_path_along', args, [character(4) :: 'p', 'lam', 'dp', 'dlam'], &
+            [p, lam, dp, dlam])
+    end subroutine emit_path_along
 
     function label(n) result(text)
         integer, intent(in) :: n

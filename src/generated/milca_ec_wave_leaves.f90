@@ -3137,4 +3137,25 @@ pure elemental subroutine ec_path(xi, y, np, b, p, lam, u, dp, dlam)
 
 end subroutine ec_path
 
+
+pure elemental subroutine ec_path_along(u, ny, np, b, p, lam, dp, dlam)
+    use, intrinsic :: iso_fortran_env, only: fortsym_real64 => real64
+    real(fortsym_real64), intent(in) :: u, ny, np, b
+    real(fortsym_real64), intent(out) :: p, lam, dp, dlam
+    real(fortsym_real64) :: ny_p_np_u, one_m_ny_p_np_u_sq, sqrt_val, inv_one_m_ny_p_np_u_sq, &
+        prod_p_one, inv_b
+
+    ny_p_np_u = ny + np*u
+    one_m_ny_p_np_u_sq = 1 - ny_p_np_u**2
+    sqrt_val = sqrt(-one_m_ny_p_np_u_sq)
+    inv_one_m_ny_p_np_u_sq = 1.0_fortsym_real64/one_m_ny_p_np_u_sq
+    prod_p_one = inv_one_m_ny_p_np_u_sq*u**2 + 1
+    inv_b = 1.0_fortsym_real64/b
+    p = sqrt_val
+    lam = prod_p_one*inv_b
+    dp = ny_p_np_u/sqrt_val
+    dlam = -inv_one_m_ny_p_np_u_sq*inv_b*(ny - ny_p_np_u*prod_p_one)*2
+
+end subroutine ec_path_along
+
 end module milca_ec_wave_leaves

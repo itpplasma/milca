@@ -33,7 +33,7 @@ endforeach()
 # Rays of the Bernstein wave behind the conversion
 add_executable(test_ec_bernstein test/test_ec_bernstein.f90)
 target_link_libraries(test_ec_bernstein PRIVATE ec_test_media)
-foreach(case dispersion relativistic derivative slab layer torus launch full)
+foreach(case dispersion relativistic derivative kick slab layer torus launch full)
     add_test(NAME ec_bernstein_${case} COMMAND test_ec_bernstein ${case})
     set_tests_properties(ec_bernstein_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(ec_bernstein_${case} fast CLASSES mhd TARGETS test_ec_bernstein)
@@ -104,6 +104,15 @@ add_test(NAME ec_heating_current
 set_tests_properties(ec_heating_current PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_current fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
+add_test(NAME ec_heating_bernstein_current
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/ec-heating
+    sh -c "$<TARGET_FILE:ec_heating> ${CMAKE_SOURCE_DIR}/examples/heating/bernstein_current.nml \
+        | awk '{print} /^Bernstein absorbed/ {b = $3} /^driven current/ {c = $4; e = $5} \
+            NF == 4 && $1 + 0 > 0 && $1 < 1 {p += $2; i += $4} \
+            END {exit !(b > 0.7 && (p - b)^2 < 1e-9 && c > 10 && (i - c)^2 < 1e-6 && e < 0.02*c)}'")
+set_tests_properties(ec_heating_bernstein_current PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(ec_heating_bernstein_current fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 if(TARGET gen_ec_waves)
     add_test(NAME ec_wave_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_ec_waves>

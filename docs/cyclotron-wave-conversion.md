@@ -167,7 +167,6 @@ layer, and MAST (60.5 GHz, window of 2°), for which the review states no gradie
 ## Open points
 
 - Curvature of the layer. TJ-II shows that it sets the poloidal window.
-- Current of the Bernstein wave. The program prints the mean $N_\parallel$ of the absorbed power, which gives its direction only.
 - $Y<1/2$ at the cut-off, such as 140 GHz at 2.5 T in W7-X: the wave starts on the other side of the resonance. The program counts these rays and does not follow them.
 - Re of (C4) is not relativistic, which moves a ray within a few $\theta$ of the resonance. Collisions, which damp the wave at the upper hybrid layer of a cold edge, are left out.
 - Measured deposition of the Bernstein wave. The equilibria of TJ-II and W7-AS behind the published rays are not public.

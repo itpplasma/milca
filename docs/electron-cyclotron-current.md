@@ -1,7 +1,7 @@
 # Current driven by electron cyclotron waves
 
 Which current does an absorbed beam drive in a tokamak or stellarator, and on which flux surfaces? `ec_heating` with `effective_charge` adds it to the
-[absorbed power](electron-cyclotron-waves.md) of one pass.
+[absorbed power](electron-cyclotron-waves.md) of one pass, or to that of the [Bernstein wave](cyclotron-wave-conversion.md).
 
 ## Equations
 
@@ -29,6 +29,7 @@ $$\Big\langle\frac{dg}{d\gamma}\Big\rangle_w = \frac{\int w\,(N_\parallel\partia
 \langle j_\parallel b\rangle = -\frac{e}{mc\nu_0}\Big\langle\frac{dg}{d\gamma}\Big\rangle_wP, \tag{C3}$$
 
 with the absorbed power density $P$. The derivatives along the path are exact. The integral is split where the electrons become trapped.
+For the Bernstein wave $E\parallel N$ and $w\,du_\parallel\propto\gamma^2J_n^2(N_\perp u_\perp/Y)\,e^{-\gamma/\theta}du_\parallel$ for $n=-1$ to 4, the weights of its damping.
 
 **Current of a shell.** Without sources $j_\parallel/B$ relaxes to a constant on the surface, and with the toroidal flux $\Phi$
 
@@ -50,6 +51,7 @@ $I$ is the current through a poloidal section, positive along increasing toroida
 | the same with degrees 1, 3 and 5 as in the program | | 1.0e-3, 0.6e-3, 1.2e-3 |
 | kick of both modes at 0.5 keV | response $g = u_\parallel$ gives $N_\parallel$, resonance with few electrons | 1e-9, 1e-3 |
 | current per unit kick in a torus with a helical axis, both signs of the field | flux, volume and field of the torus in closed form, collision frequency from the radius of the electron | 3e-8 |
+| kick of the Bernstein wave, $\lvert N_\parallel\rvert=0.35$ to 1.2, 1 to 5 keV | sum over momentum and pitch with a resonance of finite width | 2e-5 to 2e-4 |
 | shells | add up to the current | rounding |
 
 ## Errors
@@ -84,9 +86,11 @@ One surface takes 0.07 s on one core. The [example](../examples/heating/tokamak_
 
 - $g$ of GENRAY's adjoint solver, a different code for the same equation, agrees with MILCA within 0.4 % in the centre and 0.3 % at $q = 3/2$, from 1 to 6 thermal momenta and up to three quarters of the
   way to perpendicular.
-- The currents differ by 5 % in the centre and 4 % at $q = 3/2$, with opposite signs. Power at the second harmonic, which MILCA counts with its opposite current, is 1 % of the first. The rest
-  comes from the absorption rate and the average over the resonance and is not resolved into its causes: undecided.
+- The currents differ by 5 % in the centre and 4 % at $q = 3/2$, with opposite signs. Power at the second harmonic, which MILCA counts with its opposite current, is 1 % of the first. The cause of
+  the rest is not known: undecided.
 - In the centre, where few electrons are trapped, collisions that do not conserve the momentum of the electrons lower the current by a third to a half.
+- Bernstein wave in an analytic tokamak with R = 1 m, 18 GHz, $Z=1$, kA per absorbed MW at three pairs of angles ([script](../benchmarks/electron-cyclotron-waves/README.md#current-of-the-bernstein-wave)): MILCA -229, -212 and -237,
+  GENRAY's adjoint solver at equal Coulomb logarithm -242, -220 and -246. The places differ by up to 0.008 in $\rho$ and the last $N_\parallel$ by 0.02. 4 to 5 % remain: undecided.
 - The Coulomb logarithm of the CQL3D runs is not stated in [4], so the agreement within 0.7 % may be partly chance. The authors give 5 % as the spread of the best models
   at $q = 3/2$.
 
@@ -97,7 +101,7 @@ One surface takes 0.07 s on one core. The [example](../examples/heating/tokamak_
 | few collisions per bounce | edge, where electrons collide before they bounce and trapping no longer takes its full share |
 | linear response | power density above $0.5\,(n_e/10^{19}\,\mathrm{m^{-3}})^2$ MW/m³ [4] |
 | $g$ of a closed surface | electrons of stellarators that drift off the surface while trapped |
-| one pass | the program refuses more, and the Bernstein wave |
+| one pass | the program refuses more |
 
 The loop voltage and the bootstrap current are separate. The time until the current has diffused is not part of the calculation.
 
@@ -105,8 +109,8 @@ The loop voltage and the bootstrap current are separate. The time until the curr
 
 - Finite collision frequency.
 - Measured driven currents.
-- Several passes and the Bernstein wave.
-- The remaining 3 to 4 % to GENRAY.
+- Several passes.
+- The remaining 3 to 5 % to GENRAY.
 
 ## References
 
