@@ -120,9 +120,32 @@ An item is done when it passes all four rungs. An undecided comparison is no agr
 | 3 | every open-source code that computes the quantity and can be run, same input and definitions | `benchmarks/` with input, version and result |
 | 4 | published calculations and measurements that chose no coefficient | [benchmarks](benchmarks.md), [model confidence](model-confidence.md) |
 
+### E. Design, operation and teaching
+
+A student, or anyone else, designs a tokamak or stellarator from a few numbers and learns whether it would work, with which performance, with which error, and what decides it.
+
+| | Work | Missing today | Done when |
+|---|---|---|---|
+| E1 | engineering as fast algebra with derivatives: peak field and critical current of the conductor, forces and stress of the coils, radial build with blanket and shield, tritium breeding, net electric power, flux swing and pulse length, mass and cost with a wide band | no model of breeding, net power or cost, wall load and forces apart | published designs of a tokamak and a stellarator reproduced, compared with [PROCESS](https://github.com/ukaea/PROCESS) on the same inputs, breeding with [OpenMC](https://openmc.org) |
+| E2 | a device from few numbers: size, field, current and shape of a tokamak, or a public stellarator configuration scaled in size and field | long expert input files | every published device of the examples follows from at most ten numbers, all others are derived and shown with their source |
+| E3 | one verdict per criterion, works, marginal, fails or unknown, with its probability and the weakest link | a gain that hides the assumption behind it | the verdicts of known devices are those of history |
+| E4 | tested error bars: past devices entered with their design values and compared with what they reached | bands tested for the scaling laws only | 68 % bands hold 68 % of the results on devices left out, within the statistics |
+| E5 | errors of coils, profiles, impurities and wall through the whole chain (B3) | sensitivities of single models | agrees with solved samples, shows the three largest contributions |
+| E6 | difference between models as an error of its own, with its cause | ITER has 511 MW by the confinement law and 279 MW by calculated profiles, Stellaris 6880 MW and no burn | every such pair is explained by a named input or process, or called unknown |
+| E7 | course: rebuild ITER and W7-X, change one number, design a device, each step with a calculation by hand | one [teaching discharge](tokamak-limits-course.md) | a student without our help finishes each step with the documentation alone |
+| E8 | operation and diagnosis: a virtual discharge with actuators, limits and synthetic measurements, which [TIAGO](https://github.com/itpplasma/tiago) reconstructs with its error | equilibrium reconstruction only | the plasma of the virtual discharge lies in the band of the reconstruction, then the same for an open discharge |
+| E9 | documentation in one path from question to answer: one entry per question, each topic in one place, superseded pages deleted | 175 specifications beside the user guide | every page is reached from a question, every example of the guide runs in a test |
+| E10 | one command and browser apps of the fast models, same Fortran source as the programs, no installation | one WebAssembly model, not published | apps on the documentation site give the native numbers in a test on every change |
+| E11 | WebAssembly from [ffc](https://github.com/lazy-fortran/ffc) through [fortback](https://github.com/lazy-fortran/fortback), until then LFortran with emscripten | no such back end | the apps of E10 built by ffc give the same numbers |
+
+E1 and E10 start now, E2 to E6 follow D1 and D2, E8 follows D9, E7 and E9 follow the programs they describe.
+
+Three limits are part of every answer. No experiment has tested a plasma heated mainly by its own alpha particles. The turbulence of a new stellarator shape is known to
+a factor of about 1.9. A result outside of the data of a law is marked as extrapolation.
+
 ### Sequence
 
-A, B4, B6 and D can run side by side. C starts where a level 2 result decides between candidates.
+A, B4, B6, D and E1 can run side by side. C starts where a level 2 result decides between candidates.
 
 ## Reconstruction
 

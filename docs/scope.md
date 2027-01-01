@@ -22,6 +22,12 @@ Space, low-temperature, beam and laser plasmas are in the envelope where a
 classical or nonideal model applies. The full list is in the
 [capability catalogue](capability-catalogue.md).
 
+## Use
+
+MILCA is a tool for science and for teaching. It covers the plasma physics and the limits that decide how a tokamak or stellarator is designed, built and operated, from a calculation by hand to
+the most complete model. [TIAGO](https://github.com/itpplasma/tiago) uses the same models to infer the state of a plasma from measurements. A student and a researcher use the same
+source and see the same errors. The work on this is list E of the [design roadmap](design-roadmap.md#e-design-operation-and-teaching).
+
 ## Principles
 
 [DESIGN.md](../DESIGN.md#non-negotiable-scientific-principles) states these in
