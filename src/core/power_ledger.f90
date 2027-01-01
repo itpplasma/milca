@@ -44,6 +44,8 @@ module milca_power_ledger
     ! Measured or calculated confinement time over that of a law
     integer, parameter, public :: FACTOR_IPB98 = 62, FACTOR_ISS95 = 63, FACTOR_ISS04 = 64, &
         FACTOR_CONFIGURATION = 65
+    ! Sums whose parts are not known, see ORIGIN_CONTAINED
+    integer, parameter, public :: W_TOTAL = 66, DW_TOTAL = 67, P_FAST_HEAT = 68
 
     !> Reactions D(t,n)4He, D(d,n)3He, D(d,p)T, 3He(d,p)4He and the origin of the reacting pair
     integer, parameter, public :: CHANNEL_DT = 1, CHANNEL_DDN = 2, CHANNEL_DDP = 3, &
@@ -56,16 +58,17 @@ module milca_power_ledger
     integer, parameter, public :: FLOW_FUELLED = 1, FLOW_INJECTED = 2, FLOW_BORN = 3, &
         FLOW_BURNT = 4, FLOW_LOST = 5, &
         FLOW_RATE = 6, flows = 6
-    integer, parameter :: single = 65, first_particle = single + channels*pairs
+    integer, parameter :: single = 68, first_particle = single + channels*pairs
     integer, parameter, public :: entries = first_particle + ions*flows
 
     !> Where a value comes from. A remainder closes a balance by construction, so that this
-    !! balance tests nothing. Neglected counts as zero.
+    !! balance tests nothing. Neglected counts as zero, and so does a part contained in the sum of
+    !! container_of. What treats the part unlike the sum is then not known.
     integer, parameter, public :: ORIGIN_UNKNOWN = 0, ORIGIN_GIVEN = 1, ORIGIN_CALCULATED = 2, &
         ORIGIN_REMAINDER = 3, &
-        ORIGIN_NEGLECTED = 4
-    character(10), parameter, public :: origin_name(0:4) = [character(10) :: 'unknown', 'given', &
-        'calculated', 'remainder', 'neglected']
+        ORIGIN_NEGLECTED = 4, ORIGIN_CONTAINED = 5
+    character(10), parameter, public :: origin_name(0:5) = [character(10) :: 'unknown', 'given', &
+        'calculated', 'remainder', 'neglected', 'contained']
 
     integer, parameter, public :: BALANCE_EXTERNAL = 1, BALANCE_FAST = 2, BALANCE_THERMAL = 3, &
         BALANCE_FUSION = 4, BALANCE_CHARGED = 5, BALANCE_NEUTRON = 6, balances = 6 + 3*ions
@@ -192,7 +195,8 @@ contains
         case (P_EXCHANGE)
             e = entry_t('p_exchange', 'MW', '', 'fast ions lost by charge exchange')
         case (P_FAST_LOST)
-            e = entry_t('p_fast_lost', 'MW', '', 'fast ions lost, cause not distinguished')
+            e = entry_t('p_fast_lost', 'MW', '', &
+                'fast ions lost, not split into prompt, collisional and exchange')
         case (P_TO_ELECTRONS)
             e = entry_t('p_to_electrons', 'MW', '', 'from fast ions to electrons')
         case (P_TO_IONS)
@@ -208,7 +212,8 @@ contains
         case (P_SYNCHROTRON)
             e = entry_t('p_synchrotron', 'MW', '', 'after reflection at the wall')
         case (P_RADIATED)
-            e = entry_t('p_radiated', 'MW', '', 'radiation that is not in the three parts')
+            e = entry_t('p_radiated', 'MW', '', &
+                'inside of the separatrix, not split into the three parts')
         case (P_ATOMS)
             e = entry_t('p_atoms', 'MW', '', 'thermal plasma to atoms, ionisation included')
         case (P_TRANSPORT)
@@ -312,6 +317,13 @@ contains
         case (FACTOR_CONFIGURATION)
             e = entry_t('factor_configuration', '1', 'factor', &
                 'f_ren: mean of a configuration over ISS95, 1 for W7-AS with limiter')
+        case (W_TOTAL)
+            e = entry_t('w_total', 'MJ', 'energy', 'w_thermal + w_fast if they are not split')
+        case (DW_TOTAL)
+            e = entry_t('dw_total', 'MW', '', 'd(w_total)/dt')
+        case (P_FAST_HEAT)
+            e = entry_t('p_fast_heat', 'MW', '', 'fast ions to the thermal plasma, not ' &
+                //'split into electrons, ions and thermalised')
         end select
     end function entry_of
 
@@ -325,6 +337,37 @@ contains
         end do
         at = 0
     end function entry_find
+
+    pure integer function container_of(at) result(sum_)
+        !! Entry that holds the sum if this part of it is not known, 0 if there is none
+        integer, intent(in) :: at
+        select case (at)
+        case (P_BREMSSTRAHLUNG, P_LINE, P_SYNCHROTRON); sum_ = P_RADIATED
+        case (P_PROMPT, P_COLLISIONAL, P_EXCHANGE); sum_ = P_FAST_LOST
+        case (P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED); sum_ = P_FAST_HEAT
+        case (W_THERMAL, W_FAST); sum_ = W_TOTAL
+        case (DW_THERMAL, DW_FAST); sum_ = DW_TOTAL
+        case default; sum_ = 0
+        end select
+    end function container_of
+
+    pure function lacking(self, row) result(lacks)
+        !! Entries without which row.value is not known. A sum that is unknown is none: its parts
+        !! are looked at instead.
+        class(power_ledger_t), intent(in) :: self
+        real(dp), intent(in) :: row(entries)
+        logical :: lacks(entries)
+        integer :: at, within
+        lacks = abs(row) > 0 .and. self%origin == ORIGIN_UNKNOWN
+        lacks([P_RADIATED, P_FAST_LOST, P_FAST_HEAT, W_TOTAL, DW_TOTAL]) = .false.
+        do at = 1, entries
+            if (.not. abs(row(at)) > 0 .or. self%origin(at) /= ORIGIN_CONTAINED) cycle
+            within = container_of(at)
+            lacks(at) = within == 0
+            if (within > 0) lacks(at) = abs(row(within) - row(at)) > 0 .or. &
+                self%origin(within) == ORIGIN_UNKNOWN
+        end do
+    end function lacking
 
     pure function unit_row(at, factor) result(row)
         integer, intent(in) :: at(:)
@@ -346,7 +389,7 @@ contains
         case (BALANCE_FAST)
             row([P_FAST_BORN, P_CHARGED]) = 1
             row([P_PROMPT, P_COLLISIONAL, P_EXCHANGE, P_FAST_LOST, P_TO_ELECTRONS, P_TO_IONS, &
-                P_THERMALISED, DW_FAST]) = -1
+                P_THERMALISED, P_FAST_HEAT, DW_FAST]) = -1
         case (BALANCE_THERMAL)
             row = heat_row()
             row([P_BREMSSTRAHLUNG, P_LINE, P_SYNCHROTRON, P_RADIATED, P_ATOMS, P_TRANSPORT, &
@@ -401,7 +444,8 @@ contains
     pure function heat_row() result(row)
         !! Heat to the thermal plasma
         real(dp) :: row(entries)
-        row = unit_row([P_DIRECT, P_OHMIC, P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED], 1.0_dp)
+        row = unit_row([P_DIRECT, P_OHMIC, P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED, &
+            P_FAST_HEAT], 1.0_dp)
     end function heat_row
 
     pure subroutine derived_rows(at, line_share, above, below)
@@ -426,7 +470,7 @@ contains
         case (TAU_REDUCED)
             above(W_THERMAL) = 1; below = loss(LOSS_REDUCED)
         case (TAU_INPUT)
-            above([W_THERMAL, W_FAST]) = 1; below = loss(LOSS_INPUT)
+            above([W_THERMAL, W_FAST, W_TOTAL]) = 1; below = loss(LOSS_INPUT)
         case (TAU_ABSORBED)
             above(W_DIAMAGNETIC) = 1; below = loss(LOSS_ABSORBED)
         case (TAU_DIAMAGNETIC)
@@ -455,10 +499,11 @@ contains
                 if (which == LOSS_THERMAL) return
                 row([P_BREMSSTRAHLUNG, P_SYNCHROTRON]) = -1; row(P_LINE) = -line_share
             case (LOSS_INPUT)
-                row = launched; row(P_OHMIC) = 1; row([DW_THERMAL, DW_FAST]) = -1
+                row = launched; row(P_OHMIC) = 1
+                row([DW_THERMAL, DW_FAST, DW_TOTAL]) = -1
             case default
                 row = absorbed; row([P_OHMIC, P_CHARGED]) = 1
-                if (which == LOSS_CONFINED) row([DW_THERMAL, DW_FAST]) = -1
+                if (which == LOSS_CONFINED) row([DW_THERMAL, DW_FAST, DW_TOTAL]) = -1
                 if (which == LOSS_DIAMAGNETIC) row([P_EXCHANGE, DW_DIAMAGNETIC]) = -1
             end select
         end function loss
@@ -471,7 +516,8 @@ contains
         integer, intent(in), optional :: origin !! calculated if absent
         self%value(at) = value; self%origin(at) = ORIGIN_CALCULATED
         if (present(origin)) self%origin(at) = origin
-        if (any(self%origin(at) == [ORIGIN_UNKNOWN, ORIGIN_NEGLECTED])) self%value(at) = 0
+        if (any(self%origin(at) == [ORIGIN_UNKNOWN, ORIGIN_NEGLECTED, ORIGIN_CONTAINED])) &
+            self%value(at) = 0
     end subroutine ledger_set
 
     function ledger_get(self, at) result(q)
@@ -512,7 +558,7 @@ contains
         denominator = 1
         if (any(abs(below) > 0)) denominator = dot_product(below, self%value)
         found = denominator > 0 .and. self%origin(at) /= ORIGIN_GIVEN .and. &
-            .not. any((abs(above) > 0 .or. abs(below) > 0) .and. self%origin == ORIGIN_UNKNOWN)
+            .not. (any(lacking(self, above)) .or. any(lacking(self, below)))
     end subroutine quotient_of
 
     pure function ledger_change(self, tangent) result(change)
@@ -548,7 +594,7 @@ contains
         if (.not. abs(relative) <= limit) status = VERDICT_VIOLATED
         if (status == VERDICT_CLOSED .and. any(abs(row) > 0 .and. &
             self%origin == ORIGIN_REMAINDER)) status = VERDICT_TRIVIAL
-        if (any(abs(row) > 0 .and. self%origin == ORIGIN_UNKNOWN)) status = VERDICT_OPEN
+        if (any(lacking(self, row))) status = VERDICT_OPEN
     end subroutine ledger_balance
 
     pure logical function ledger_closes(self, tolerance) result(closes)
@@ -573,6 +619,7 @@ contains
             'trivial']
         type(entry_t) :: e
         real(dp) :: defect, relative, row(entries)
+        logical :: lacks(entries)
         integer :: at, k, status
         write (unit, '(a)') '# ledger '//trim(self%title)
         write (unit, '(a, es24.16e3)') 'line_share              ', self%line_share
@@ -587,10 +634,11 @@ contains
             row = balance_row(k)
             if (all(self%origin == ORIGIN_UNKNOWN .or. .not. abs(row) > 0)) cycle
             call self%balance(k, defect, relative, status, tolerance)
+            lacks = lacking(self, row)
             write (unit, '(a, a12, 2es10.2, 1x, a)', advance='no') '# ', balance_name(k), &
                 defect, relative, verdict(status)
             do at = 1, entries
-                if (.not. abs(row(at)) > 0 .or. self%origin(at) /= ORIGIN_UNKNOWN) cycle
+                if (.not. lacks(at)) cycle
                 e = entry_of(at)
                 write (unit, '(1x, a)', advance='no') trim(e%name)
             end do

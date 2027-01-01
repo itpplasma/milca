@@ -232,6 +232,25 @@ contains
         call l%set(P_SHINE, 3.0_dp, ORIGIN_REMAINDER)
         call l%balance(BALANCE_EXTERNAL, defect, relative, status)
         call require('wrong remainder', status == VERDICT_VIOLATED)
+        ! Radiation and dW/dt that are not split close what treats the parts alike and leave the
+        ! rest unknown
+        l = example(); l%origin(LOSS_THERMAL:NEUTRON_RATE) = ORIGIN_UNKNOWN
+        call contain(l, [P_BREMSSTRAHLUNG, P_LINE, P_SYNCHROTRON])
+        call l%balance(BALANCE_THERMAL, defect, relative, status)
+        call require('sum is missing', status == VERDICT_VIOLATED)
+        call l%set(P_RADIATED, 4.5_dp); call l%derive()
+        call l%balance(BALANCE_THERMAL, defect, relative, status)
+        call require('sum of the radiation', status == VERDICT_CLOSED)
+        call require('parts of the radiation', l%origin(LOSS_REDUCED) == ORIGIN_UNKNOWN .and. &
+            l%origin(LOSS_THERMAL) == ORIGIN_CALCULATED)
+        l = example(); defect = l%value(LOSS_CONFINED)
+        l%origin(LOSS_THERMAL:NEUTRON_RATE) = ORIGIN_UNKNOWN
+        call l%set(DW_TOTAL, l%value(DW_THERMAL) + l%value(DW_FAST))
+        call contain(l, [DW_THERMAL, DW_FAST]); call l%derive()
+        call check('dW/dt as a sum', l%value(LOSS_CONFINED), defect, 1.0e-12_dp)
+        call require('dW/dt of the thermal plasma', l%origin(LOSS_THERMAL) == ORIGIN_UNKNOWN)
+        call l%balance(BALANCE_FAST, defect, relative, status)
+        call require('dW/dt of the fast ions', status == VERDICT_OPEN)
         ! A published value stays as it is and keeps its own change
         l = example(); call l%set(TAU_THERMAL, 0.8_dp, ORIGIN_GIVEN); call l%derive()
         call require('given value', abs(l%value(TAU_THERMAL) - 0.8_dp) <= 0)
@@ -344,9 +363,8 @@ contains
         call l%set(P_OTHER, 0.0_dp, ORIGIN_NEGLECTED)
         ! Heat to the thermal plasma: 21.9 MW from outside, through fast ions or not, with ohmic
         call l%set(P_DIRECT, 21.9_dp - l%value(P_OHMIC)); half(P_DIRECT) = 0.05_dp
-        call l%set(P_TO_ELECTRONS, 1.62_dp); half(P_TO_ELECTRONS) = 0.005_dp
-        call l%set(P_TO_IONS, 0.0_dp, ORIGIN_NEGLECTED)
-        call l%set(P_THERMALISED, 0.0_dp, ORIGIN_NEGLECTED)
+        call l%set(P_FAST_HEAT, 1.62_dp); half(P_FAST_HEAT) = 0.005_dp
+        call contain(l, [P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED])
         call l%set(DW_THERMAL, 10.3_dp); half(DW_THERMAL) = 0.05_dp
         call l%set(W_THERMAL, 12.0_dp); half(W_THERMAL) = 0.05_dp
         call l%set(P_FUSION, 14.2_dp); half(P_FUSION) = 0.05_dp
@@ -429,6 +447,15 @@ contains
         end do
     end subroutine neglect
 
+    subroutine contain(l, at)
+        type(power_ledger_t), intent(inout) :: l
+        integer, intent(in) :: at(:)
+        integer :: k
+        do k = 1, size(at)
+            call l%set(at(k), 0.0_dp, ORIGIN_CONTAINED)
+        end do
+    end subroutine contain
+
     subroutine tftr(shot, beam, energy, rise, time)
         !! Hawryluk, PPPL-3234 (1997), Table IV. The ohmic power is not printed, 0 to 1 MW
         integer, intent(in) :: shot
@@ -436,11 +463,11 @@ contains
         type(power_ledger_t) :: l
         real(dp) :: half(entries)
         character(40) :: name
-        half = 0; half([P_BEAM, W_THERMAL, DW_THERMAL]) = 0.05_dp; half(P_OHMIC) = 0.5_dp
+        half = 0; half([P_BEAM, W_TOTAL, DW_TOTAL]) = 0.05_dp; half(P_OHMIC) = 0.5_dp
         call l%set(P_BEAM, beam); call l%set(P_OHMIC, 0.5_dp)
-        ! Thermal and fast ions together
-        call l%set(W_THERMAL, energy); call l%set(DW_THERMAL, rise)
-        call neglect(l, [P_ELECTRON_CYCLOTRON, P_ION_CYCLOTRON, P_OTHER, W_FAST, DW_FAST])
+        call l%set(W_TOTAL, energy); call l%set(DW_TOTAL, rise)
+        call neglect(l, [P_ELECTRON_CYCLOTRON, P_ION_CYCLOTRON, P_OTHER])
+        call contain(l, [W_THERMAL, W_FAST, DW_THERMAL, DW_FAST])
         call l%derive()
         write (name, '(a, i0, a)') 'TFTR ', shot, ': confinement time [s]'
         call check(trim(name), l%value(TAU_INPUT), time, spread_of(l, half, TAU_INPUT) + 0.005_dp)
@@ -453,11 +480,12 @@ contains
         half = 0
         call l%set(P_BEAM, 33.0_dp); call l%set(P_ION_CYCLOTRON, 7.0_dp)
         call l%set(P_OHMIC, 1.0_dp); call l%set(P_DIRECT, 40.0_dp)
-        call l%set(P_TO_ELECTRONS, 80.0_dp); call l%set(P_BREMSSTRAHLUNG, 22.0_dp)
+        call l%set(P_FAST_HEAT, 80.0_dp); call l%set(P_BREMSSTRAHLUNG, 22.0_dp)
         call l%set(P_SYNCHROTRON, 7.0_dp); call l%set(P_LINE, 17.0_dp)
         call l%set(W_THERMAL, 323.0_dp); call l%set(P_FUSION, 400.0_dp)
-        half([P_OHMIC, P_TO_ELECTRONS, P_BREMSSTRAHLUNG, P_SYNCHROTRON, P_LINE, W_THERMAL]) = 0.5_dp
-        call neglect(l, [P_ELECTRON_CYCLOTRON, P_OTHER, P_TO_IONS, P_THERMALISED, DW_THERMAL])
+        half([P_OHMIC, P_FAST_HEAT, P_BREMSSTRAHLUNG, P_SYNCHROTRON, P_LINE, W_THERMAL]) = 0.5_dp
+        call neglect(l, [P_ELECTRON_CYCLOTRON, P_OTHER, DW_THERMAL])
+        call contain(l, [P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED])
         call l%derive()
         call check('ITER: heat to the plasma [MW]', l%value(LOSS_THERMAL), 121.0_dp, 1.0e-12_dp)
         call check('ITER: loss power [MW]', l%value(LOSS_REDUCED), 86.0_dp, 0.5_dp)

@@ -10,8 +10,8 @@ The quotient or difference of two unlike entries stops with both definitions.
 | Balance | Sources | Losses |
 |---|---|---|
 | external | `p_beam`, `p_electron_cyclotron`, `p_ion_cyclotron`, `p_other` | `p_shine`, `p_missed`, `p_unabsorbed`, `p_fast_born`, `p_direct` |
-| fast | `p_fast_born`, `p_charged` | `p_prompt`, `p_collisional`, `p_exchange`, `p_fast_lost`, `p_to_electrons`, `p_to_ions`, `p_thermalised`, `dw_fast` |
-| thermal | `p_direct`, `p_ohmic`, `p_to_electrons`, `p_to_ions`, `p_thermalised` | `p_bremsstrahlung`, `p_line`, `p_synchrotron`, `p_radiated`, `p_atoms`, `p_transport`, `dw_thermal` |
+| fast | `p_fast_born`, `p_charged` | `p_prompt`, `p_collisional`, `p_exchange`, `p_fast_lost`, `p_to_electrons`, `p_to_ions`, `p_thermalised`, `p_fast_heat`, `dw_fast` |
+| thermal | `p_direct`, `p_ohmic`, `p_to_electrons`, `p_to_ions`, `p_thermalised`, `p_fast_heat` | `p_bremsstrahlung`, `p_line`, `p_synchrotron`, `p_radiated`, `p_atoms`, `p_transport`, `dw_thermal` |
 | fusion | `p_charged`, `p_neutron` | `p_fusion` |
 | charged, neutron | rate times energy of each reaction | `p_charged`, `p_neutron` |
 | ions H, D, T, He-3, He-4 | fuelled, injected, born | burnt, lost, rate of change |
@@ -29,7 +29,9 @@ $$
 | open | a term is unknown, its name is printed |
 | trivial | a term was calculated as the remainder of this balance, so that it tests nothing |
 
-A value is given, calculated, a remainder, neglected (zero, because the model lacks it) or unknown.
+A value is given, calculated, a remainder, neglected (zero, because the model lacks it), contained or unknown.
+Contained: only the sum is known, which `p_radiated`, `p_fast_lost`, `p_fast_heat`, `w_total` and `dw_total` hold. What treats a part unlike its sum is then
+unknown, `loss_reduced` for radiation that is not split.
 
 | Reaction | Energy [MeV] | Neutron [MeV] |
 |---|---|---|
