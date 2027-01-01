@@ -36,6 +36,8 @@ module milca_atoms_3d
         real(dp), allocatable :: electrons(:)
         !> Share of the side faces of the cells next to the wall that is wall for the atoms.
         real(dp) :: side = 1
+        !> Nodes beyond a surface that lets no atom back, if allocated. They only swallow atoms.
+        logical, allocatable :: sink(:)
         !> Rate coefficients [m^3/s] of ionisation, recombination and charge exchange and
         !> powers [W m^3] of lines and of recombination with bremsstrahlung, by temperature and
         !> density. A process without data is absent.
@@ -152,6 +154,8 @@ contains
         type(triplets_t), intent(inout), optional :: jac
         real(dp), intent(out) :: total(4)
         real(dp), parameter :: one_way = 1/sqrt(8*atan(1.0_dp))
+        !> Rate [1/s] of a sink, in which atoms move by less than a millimetre.
+        real(dp), parameter :: swallow = 1e10_dp
         !> Logarithm of the diffusivity and share of the flow with derivatives in the unknowns
         !> of the node.
         real(dp) :: path(5, m%n), follow(5, m%n)
@@ -232,6 +236,15 @@ contains
                     d(1 + of(j), :) = d(1 + of(j), :) + dk(1, j)*f(4 + j, :)
                 end do
                 path(:, b) = d(:, 1); follow(:, b) = d(:, 2)
+                if (allocated(gas%sink)) then
+                    if (gas%sink(b)) then
+                        cost = swallow*m%vol(b)*exp(y(na, b))
+                        r(na, b) = r(na, b) + cost*unit(na)
+                        call put(na, b, na, b, cost*unit(na))
+                        total(3) = total(3) + cost
+                        cycle
+                    end if
+                end if
                 cost = qe*ionisation_ev
                 r(1, b) = r(1, b) + cost*d(1, 3) + d(1, 4)
                 r(3, b) = r(3, b) - d(1, 3)*unit(3)

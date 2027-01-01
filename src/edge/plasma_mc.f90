@@ -102,7 +102,9 @@ module milca_plasma_mc
         type(imp_wall_t), allocatable :: wall(:)
         logical :: thermal_force = .false.
         !> Charge exchange of hydrogen atoms: rate coefficient [m^3/s], from
-        !> the data (ADF11 ccd) if they are given.
+        !> the data if they are given: at Ti and n as in ADF11 ccd or, if their
+        !> second argument is an energy, at those of hydrogen with the same
+        !> velocities, Ti m_H/m and the energy in the frame of the ions.
         real(dp) :: exchange = 0
         type(atomic_data_t), allocatable :: exchange_data
         !> The same for an ion of the charge number z on hydrogen atoms, z to
@@ -112,6 +114,8 @@ module milca_plasma_mc
         !> Share of the hydrogen that comes back from the wall as an atom of
         !> the energy release_energy [eV] if it is not reflected.
         real(dp) :: recycling = 0, release_energy = 3
+        !> Then recycling is the share of all hydrogen that comes back, reflected or not.
+        logical :: recycling_of_all = .false.
         !> If given, hydrogen that is not reflected leaves the wall as molecules.
         !> Needs until_ionised.
         type(mc_molecules_t), allocatable :: molecules
@@ -418,8 +422,15 @@ contains
             if (p%o%motion == MOVE_FREE .and. ions) then
                 exchange = particle%exchange
                 if (allocated(particle%exchange_data)) then
-                    call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
-                        slope(1), slope(2), status)
+                    if (particle%exchange_data%provenance%second_unit == 'eV') then
+                        exchange = rate_at(particle%exchange_data, &
+                            proton_mass/particle%mass*f(BG_T)/qe, &
+                            proton_mass*sum((v - f(BG_U)*b/norm2(b))**2)/(2*qe))
+                        status = ATOMIC_OK
+                    else
+                        call atomic_eval(particle%exchange_data, f(BG_T)/qe, f(BG_N), exchange, &
+                            slope(1), slope(2), status)
+                    end if
                     if (status /= ATOMIC_OK) then
                         exchange = 0
                         rate_status(1) = status
@@ -1020,6 +1031,7 @@ contains
             end associate
             if (particle%wall(tag)%self) call sputter()
         end if
+        if (particle%recycling_of_all) r_n = min(r_n, particle%recycling)
         call rng_uniform(g, u)
         if (u < r_n) then
             res%reflected = res%reflected + p%w
@@ -1028,7 +1040,8 @@ contains
             return
         end if
         if (particle%recycling > 0) then
-            call rng_uniform(g, u)
+            ! The u above is uniform between r_n and 1.
+            if (.not. particle%recycling_of_all) call rng_uniform(g, u)
             ended = u >= particle%recycling
         end if
         if (.not. ended .and. allocated(particle%molecules)) then

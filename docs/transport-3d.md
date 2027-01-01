@@ -201,6 +201,41 @@ kinetic reduction (`free_length_m` below zero) converges from there in 21 steps,
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
 ([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV but 0.002 m²/s at 8 eV. `d_current_per_ev` adds such a part \(\propto T_e\), with which the conductivity \(\propto n\). The default is 0.01 m²/s everywhere. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
 
+## Plasma between magnetic surfaces
+
+Edge codes solve the plasma between a surface inside the separatrix and one in the vacuum. `inner_at_m`, `outer_at_m` and `private_at_m` \(=R,Z\) cut an axisymmetric
+plasma at the surfaces through these places inside the separatrix, outside of it and in the private region. Each is off by default and works without the others. The flux that
+selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) stays that of the whole plasma. Atoms cross all three surfaces and fly on to the wall without plasma.
+
+| Surface | Conditions |
+|---|---|
+| inner | \(n\) = `inner_density_m3`, \(u=0\), no net current, one \(T_e\) and one \(T_i\), whose values follow from the power `power_w` that each species brings in. Atoms that arrive do not return |
+| outer, area \(S\) | ions \(\alpha\,nc_sS\) with the momentum \(m_iu\) each, heat \(\beta\,nc_sT_\sigma S\) of each species, \(c_s^2=(T_e+T_i)/m_i\), (\(\alpha,\beta\)) = `side_leak`. The share `recycling` of the ions returns as atoms of \(T_i\) |
+| private | no flux |
+
+The power through the inner surface counts conduction, \(\frac52T\) per particle that diffuses and \(\frac32T\) per particle that E x B carries. The published fluxes of SOLPS-ITER add up
+this way. The energy that enters the plasma (`power_W_electrons_inner`, `power_W_ions_inner`) is larger by \(T\) per particle of E x B.
+
+Nodes up to `order/2+1` cells beyond the inner surface take its values, so that the interpolation along the field keeps its order. Their energy balances add up to one equation per
+species. The boundary lies between two nodes of the grid, an error of first order. The faces towards the vacuum form stairs, of which only the projection on the surface counts.
+Between inner surface and separatrix \(a=0\) in (16), as in the scrape-off layer. `drift_rho = 0` keeps the drifts at full strength up to the inner surface.
+
+With `inner_at_m` the one-dimensional result is missing (NaN), and `neoclassical`, `ripple`, `density_separatrix_m3`, the charge states of an impurity, `ion_markers` and `probe_csv` are refused.
+
+To repeat a case of SOLPS-ITER:
+
+| Quantity there | Here |
+|---|---|
+| `BCENE`, `BCENI` 16 with the power | `power_w` |
+| `BCCON` 1 with the density, `BCMOM` 1 with 0 at the core | `inner_density_m3`, \(u=0\) |
+| `BCCON` 10 and `BCENE`, `BCENI` 14 with negative numbers | `side_leak` = their magnitudes. These are shares of the flux at the speed of sound, not lengths |
+| value 2 with 0 in the private region | `private_at_m` |
+| `GAMMAE` | `secondary_electrons`. \(q_e=\big(\frac2{1-\delta}-1+x\big)T_e\Gamma_e\) there equals (15), because the work of the pressure stands in the volume |
+| `BCENI` 15 with 1.5 at a target | `sheath(2)` = 2.5 for the same reason |
+| `RECYCT` of EIRENE, the share of all atoms and ions that returns | `recycling` for the ions, `pump` = 1 - `RECYCT` with `pump_of_all` for the atoms |
+| `EWALL` \(=-T_w\) in eV | `wall_k` \(=T_w\) in K |
+| `PARM_SIG` | `d_current_per_ev` |
+
 ## Transport by fluctuations along the whole line
 
 A fluctuating potential that is constant along the field line moves a flux tube by the same step in the flux \(\psi\) everywhere on it. The diffusivity in \(\psi\) is then constant
@@ -288,7 +323,7 @@ hold for ions and atoms together, so that no exchange between them appears. \(p_
 | impurity \(c\,n^2L(T_e)\) with a given share \(c\) (`radiator`, `radiator_share`, outside of `radiator_rho`, after the time `radiator_ne_tau`) or that of the charge states (18) (`impurity_radiates`) | [cooling rates](edge-impurities.md), the jumps of the fit at the ends of its ranges are blended over \(\pm5\) % in \(T_e\) |
 
 The wall returns the share `recycling` of the ions as atoms at rest with `release_ev`. Atoms that meet the wall beside a cell leave momentum and energy there, the share
-`pump` stays. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value, as the mean of \(\ln n\) over the surface or, with `density_place_m` \(=R,Z\), next to that place. A density measured at the midplane needs the place, since drifts and the divertor raise the mean over the surface.
+`pump` stays, as particles that of the atoms not reflected or, with `pump_of_all`, of all. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value, as the mean of \(\ln n\) over the surface or, with `density_place_m` \(=R,Z\), next to that place. A density measured at the midplane needs the place, since drifts and the divertor raise the mean over the surface.
 
 A held \(\ell\) gives steps that converge from any guess, its derivative the last digits. The density at the far end of a leg is taken node by node with positive
 weights. With the mean of the logarithms an empty node loses the atoms of its neighbours and the iteration diverges.
@@ -340,6 +375,19 @@ used per node and the power \(P_M\) the electrons pay, both of the particles in 
 
 with \(K(T_e,n)\) the sum of the rate coefficients at which molecules break. \(P_M\) beyond 13.6 eV per ion leaves the plasma with the atoms and the light and counts as their
 power to the wall. Molecules do not sputter, and the fluid (20) does not see them.
+
+`hydrogen_file`, a file in the same layout that MILCA does not contain either, replaces the first four `atom_files`:
+
+| Process | Blocks |
+|---|---|
+| ions made, recombination | H.4 2.1.5 and 2.1.8 of AMJUEL |
+| lines | H.10 2.1.5, all that the electrons pay, less 13.6 eV for each ion made |
+| radiation of recombination | H.10 2.1.8, without bremsstrahlung |
+| charge exchange of the particles | H.3 3.1.8 of HYDHEL at \(T_im_H/m_i\) and \(\frac{m_H}2\lvert\mathbf v-u\mathbf b\rvert^2\) |
+
+The fluid (20) keeps the fifth of `atom_files`, which only shapes the steps of the rounds. Against ADAS, AMJUEL ionises 1.01 to 1.18 times as fast and radiates 0.99 to 1.27 times as
+much in lines at 5 to 60 eV and \(10^{18}\) to \(10^{19}\) m⁻³. Deuterium atoms of the mean energy \(\frac32T_i\) exchange their charge 1.13 to 1.26 times as often at 2 to 60 eV as `ccd96` says at \(T_i\), slow ones 0.90 to 0.98 times.
+The ion is drawn from the Maxwellian without the weight of its relative velocity.
 
 ## Derivatives and probes
 
@@ -420,6 +468,14 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | particles and energy of ions, electrons and atoms, uniform flow | \(10^{-15}\), \(10^{-14}\) |
 | sources of particles (22) at every node and the power they take, given numbers | \(2\cdot10^{-11}\) |
 | atoms in a sphere that reflects \(0.2+0.6\cos^2\) of them, impacts and energy, exact | 0.2 %, 0.05 %, statistical error 0.3 % |
+| power through a ring of 0.2 m between two surfaces out of \(\beta nc_sTS\), temperature at the inner one, closed form, cells of 48 and 24 mm | 16 % and 3.1 % |
+| ions through the same ring out of \(\alpha nc_sS\), closed form | 0.4 % and 0.1 % |
+| E x B through the inner surface for \(\phi\propto\sin\theta\), energy per particle in units of \(T\) | 0.6 %, 1.5 exactly |
+| Jacobian with the conditions at both surfaces and drifts | \(2\cdot10^{-8}\) |
+| area of the outer surface of TCV-X21, cells of 4 mm, integral along the contour of the flux | 12.09 and 12.06 m² |
+| ions that enter a single-null plasma at the inner surface less the atoms kept there and by the wall, fluid atoms | \(10^{-10}\) |
+| impacts on a wall that keeps a tenth of all atoms and reflects \(0.2+0.6\cos^2\) of them, exactly 10 | 10.01 |
+| atoms that exchange their charge at a rate by energy and temperature in a flow, energy times life, closed form | ratio 1.0003 |
 | Jacobian with atoms | \(5\cdot10^{-9}\) |
 | atoms between plates, exact solution, 15 and 45 planes | 10.3 % and 1.1 % |
 | line of 10 m with recycling and 2 % impurity against the [line model](divertor-detachment.md) | table below |
@@ -719,6 +775,7 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 - D. Sharma, Y. Feng, F. Sardei, Nucl. Fusion 46, S127 (2006), [10.1088/0029-5515/46/4/S03](https://doi.org/10.1088/0029-5515/46/4/S03), Sec. 4 and Fig. 4.
 - R. Fitzpatrick, Phys. Plasmas 2, 825 (1995), [10.1063/1.871434](https://doi.org/10.1063/1.871434), Eq. (27) as used in [NN2](equilibrium-nonnested-nn2.md).
 - ADAS, unresolved coefficients `scd96_c`, `acd96_c`, `plt96_c`, `prb96_c`, [open.adas.ac.uk](https://open.adas.ac.uk/adf11).
+- AMJUEL and HYDHEL, data files of EIRENE, [PDF](https://www.eirene.de/Documentation/amjuel.pdf) and [PDF](https://www.eirene.de/Documentation/hydhel.pdf).
 - ADAS, hydrogen `scd12_h`, `acd12_h`, `plt12_h`, `prb12_h`, `ccd96_h`, from the same source.
 - O. Sauter, C. Angioni, Y. R. Lin-Liu, Phys. Plasmas 6, 2834 (1999), [10.1063/1.873240](https://doi.org/10.1063/1.873240), Eq. (18a).
 - Braginskii coefficients: NRL Plasma Formulary (2019), p. 37.

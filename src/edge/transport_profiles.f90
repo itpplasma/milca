@@ -10,7 +10,7 @@ module milca_transport_profiles
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, &
         fortsparse_status_t
-    use milca_edge_field, only: edge_field_t
+    use milca_edge_field, only: edge_field_t, FIELD_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_inside
     use milca_edge_fieldline, only: fieldline_follow, LINE_OPEN_END, LINE_HIT
     use milca_field_aligned_mesh, only: fa_mesh_t
@@ -18,7 +18,7 @@ module milca_transport_profiles
     implicit none
     private
     public :: fa_label_t, fa_diffusion, label_build, shell_mean, radial_mesh, wall_load, &
-        free_path_length, plasma_nodes, flute_factor
+        free_path_length, plasma_nodes, flute_factor, flux_from
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -195,6 +195,34 @@ contains
             if (yes(j) .and. dense(m%link(1, i))) yes(m%link(1, i)) = .true.
         end subroutine spread_to
     end function plasma_nodes
+
+    !> Poloidal flux over 2 pi of an axisymmetric field at the places (r, z) less that at start,
+    !> the integral of R (B_Z dR - B_R dZ) along the straight line between them.
+    subroutine flux_from(field, start, r, z, psi, ok)
+        class(edge_field_t), intent(in) :: field
+        real(dp), intent(in) :: start(2), r(:), z(:)
+        real(dp), intent(out) :: psi(:)
+        logical, intent(out) :: ok
+        integer, parameter :: parts = 32
+        real(dp), parameter :: gauss(2) = [-1, 1]/sqrt(3.0_dp)
+        real(dp) :: b(3), x(2), d(2)
+        integer :: i, j, k, status, bad
+        bad = 0
+        !$omp parallel do private(b, x, d, j, k, status) reduction(+:bad)
+        do i = 1, size(r)
+            d = [r(i), z(i)] - start
+            psi(i) = 0
+            do j = 1, parts
+                do k = 1, 2
+                    x = start + d*(2*j - 1 + gauss(k))/(2*parts)
+                    call field%eval([x(1), 0.0_dp, x(2)], b, status)
+                    if (status /= FIELD_OK) bad = bad + 1
+                    psi(i) = psi(i) + x(1)*(b(3)*d(1) - b(1)*d(2))/(2*parts)
+                end do
+            end do
+        end do
+        ok = bad == 0
+    end subroutine flux_from
 
     !> Mean and spread of f, weighted with w, in shells about the radii knots.
     subroutine shell_mean(rho, w, f, knots, mean, spread)

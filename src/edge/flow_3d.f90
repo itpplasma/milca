@@ -23,7 +23,7 @@ module milca_flow_3d
     implicit none
     private
     public :: flow_model_t, flow_state_t, flow_solve, flow_residual, flow_response, target_state, &
-        density_gauge
+        density_gauge, flow_leak
 
     real(dp), parameter, public :: speed = 1e5_dp    !< unit of the flow [m/s]
     real(dp), parameter, public :: volt = 100        !< unit of the potential [V]
@@ -77,6 +77,16 @@ module milca_flow_3d
         !> Weights of the sum of ln n over the nodes that a multiple of source holds at aim.
         real(dp), allocatable :: gauge(:)
         real(dp) :: aim = 0
+        !> Nodes beyond the inner boundary of the plasma, if allocated. They have the density
+        !> exp(ln_core), no flow along the field and one temperature per species, at which the heat
+        !> given to them enters the plasma: by conduction, with 5/2 T per particle that diffuses
+        !> and 3/2 T per particle that E x B carries [b2.5, as its published solutions show].
+        logical, allocatable :: core(:)
+        real(dp) :: ln_core = 0
+        !> Area [m^2] per node of an outer boundary inside the vacuum. Through it leave the share
+        !> leaks(1) of n c_s, which returns as atoms, and the heat leaks(2) n c_s T of each species.
+        real(dp), allocatable :: leak(:)
+        real(dp) :: leaks(2) = 0
     end type
 
     type :: flow_state_t
@@ -89,6 +99,8 @@ module milca_flow_3d
         real(dp) :: side(3) = 0                !< the same through the side of the wall
         !> Power [W] and particles [1/s] given but not found on the wall.
         real(dp) :: defect(2) = 0, change = huge(1.0_dp)
+        !> Energy of electrons and ions [W] and particles [1/s] through the inner boundary.
+        real(dp) :: inner(3) = 0
         !> Radiation of the fuel [W], ions made [1/s], atoms kept by the wall [1/s] and power of
         !> atoms to the wall, radiation of the impurity [W], multiple of the source.
         real(dp) :: atoms(4) = 0, dirt = 0, fuel = 1
@@ -96,6 +108,20 @@ module milca_flow_3d
     end type
 
 contains
+
+    !> Ions [1/s] of node a through the outer boundary with their derivatives in ln Te, ln Ti and
+    !> ln n.
+    pure function flow_leak(model, a, y) result(f)
+        type(flow_model_t), intent(in) :: model
+        integer, intent(in) :: a
+        real(dp), intent(in) :: y(:)
+        real(dp) :: f(4), t(2)
+        f = 0
+        if (.not. allocated(model%leak)) return
+        t = exp(y(:2))
+        f(1) = model%leaks(1)*model%leak(a)*exp(y(3))*sqrt(qe*sum(t)/model%mass(2))
+        f(2:4) = f(1)*[t/(2*sum(t)), 1.0_dp]
+    end function flow_leak
 
     !> Weights of the nodes for flow_model_t%gauge, whose sum over ln n is ln n at the radius
     !> rho = 1: on all of the surface, or next to place = [R, Z] in every plane if R > 0.
@@ -306,7 +332,7 @@ contains
     !> last two in the units part and speed that turn them into powers. rate is the inverse of
     !> a time step, which enters the Jacobian only.
     subroutine flow_residual(m, model, y, r, ok, jac, rate, wall, side, losses, &
-            plate)
+            plate, inner)
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         real(dp), intent(in) :: y(:, :)
@@ -315,7 +341,7 @@ contains
         type(csc_t), intent(out), optional :: jac
         real(dp), intent(in), optional :: rate
         !> losses are state%atoms and state%dirt.
-        real(dp), intent(out), optional :: wall(:, :), side(3), losses(5), plate(:, :)
+        real(dp), intent(out), optional :: wall(:, :), side(3), losses(5), plate(:, :), inner(3)
         !> Units of the equations: particles count with 100 eV, momentum with the unit speed.
         real(dp), parameter :: unit(5) = [1.0_dp, 1.0_dp, 100*qe, speed, volt]
         type(csc_t) :: part(2)
@@ -326,6 +352,8 @@ contains
         real(dp), allocatable :: f(:, :, :), hot(:, :, :), g(:, :, :), v(:), vi(:)
         !> Power of the current in the field of a leg, which heats the electrons of the node.
         real(dp), allocatable :: joule(:, :), power(:), turning(:)
+        real(dp) :: pushed(2)    ! work of E x B at the inner boundary [W]
+        logical :: core(m%n)
         integer, allocatable :: row(:), col(:), ri(:), ci(:)
         real(dp) :: far(5), warm(5), rich(2), ends(2), means(2), t(9, 7), h(5), z(2), w(2), dw(2, 5), &
             df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
@@ -340,7 +368,9 @@ contains
         allocate (f(1 + 2*nt, nt, m%nlegs), hot(1 + 2*nt, nt, m%nlegs), &
             g(1 + 2*nt, nt, m%nlegs), joule(1 + 2*nt, m%nlegs), source=0.0_dp)
         to = [1, 2, 3, 4, 5, 2 + nt, 3 + nt, 4 + nt, 5 + nt]
-        r = 0; bad = 0
+        r = 0; bad = 0; pushed = 0
+        core = .false.
+        if (allocated(model%core)) core = model%core
         ! Atoms count in the unit of the ions.
         unit_all = unit(3); unit_all(:nf) = unit(:nf)
         if (present(wall)) wall = 0
@@ -491,6 +521,10 @@ contains
                     g(:nf + 1, 3, :)/unit(3), unit_all, r, lost_atoms(:4))
             end if
         end if
+        ! Only what the plasma itself carries counts at the inner boundary. The heat of the atoms
+        ! leaves with them.
+        lost_atoms(4) = lost_atoms(4) - sum(r(2, :), mask=core)
+        where (spread(core, 1, 4)) r(:4, :) = 0
         do l = 1, m%nlegs
             a = m%from(l)
             r(:, a) = r(:, a) + f(1, :, l) + hot(1, :, l) + g(1, :, l)
@@ -502,7 +536,7 @@ contains
         end do
         q = 0
         if (present(jac)) then
-            allocate (row((432 + 260*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 76*n + &
+            allocate (row((432 + 260*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 92*n + &
                 merge(1900*size(m%face, 2), 0, nf > 4)))
             allocate (col(size(row)), v(size(row)))
         end if
@@ -517,9 +551,20 @@ contains
                 call radiation_terms(m, model%dirt, y, r, power=power, &
                     rich=[(model%richer(1, a), a=1, n)])
             end if
-            lost_atoms(5) = sum(power)
+            where (core) r(1, :) = r(1, :) - power
+            lost_atoms(5) = sum(power, mask=.not. core)
         end if
+        if (allocated(model%leak)) call leaks(side)
         do a = 1, n
+            if (core(a)) then
+                r(:2, a) = r(:2, a) - model%heat(:, a)
+                if (.not. present(rate)) cycle
+                do s = 1, 2
+                    kin = 1.5_dp*qe*m%vol(a)*exp(y(3, a) + y(s, a))*rate
+                    call put(s, a, s, a, kin); call put(s, a, 3, a, kin)
+                end do
+                cycle
+            end if
             r(:4, a) = r(:4, a) - unit(:4)*[model%heat(1, a), model%heat(2, a), model%source(a), &
                 model%push(a)]
             if (allocated(model%extra)) then
@@ -555,6 +600,8 @@ contains
             call put(4, a, 4, a, kin*model%mass(2)*speed*unit(4))
         end do
         if (present(losses)) losses = lost_atoms
+        if (present(inner)) inner = 0
+        if (any(core)) call one_core()
         ok = all(ieee_is_finite(r))
         if (.not. present(jac)) return
         do l = 1, m%nlegs
@@ -583,11 +630,94 @@ contains
             s=1, 2)]
         vi = [v(:q), part(1)%val, part(2)%val]
         if (own_terms%top > 0) then
-            ri = [ri, own_terms%row(:own_terms%top)]; ci = [ci, own_terms%col(:own_terms%top)]
-            vi = [vi, own_terms%value(:own_terms%top)]
+            associate (top => own_terms%top)
+                do k = 1, top
+                    if (own_terms%row(k) > 4*n) cycle
+                    if (core(1 + mod(own_terms%row(k) - 1, n))) own_terms%value(k) = 0
+                end do
+                ri = [ri, own_terms%row(:top)]; ci = [ci, own_terms%col(:top)]
+                vi = [vi, own_terms%value(:top)]
+            end associate
         end if
+        if (any(core)) call one_core_rows()
         call csc_from_triplet(size(y), size(y), ri, ci, vi, jac, st)
     contains
+        !> The sum of the balances of all nodes beyond the inner boundary in place of that of
+        !> the first one, and the conditions of flow_model_t%core in place of all others.
+        subroutine one_core()
+            integer :: first, a1
+            if (present(inner)) inner = [sum(r(1, :), core) + sum(model%heat(1, :), core) + &
+                pushed(1), sum(r(2, :), core) + sum(model%heat(2, :), core) + pushed(2), &
+                sum(r(3, :), core)/unit(3)]
+            first = findloc(core, .true., 1)
+            r(:2, first) = [sum(r(1, :), core), sum(r(2, :), core)]
+            do a1 = first, n
+                if (.not. core(a1)) cycle
+                r(3:4, a1) = [y(3, a1) - model%ln_core, y(4, a1)]
+                if (a1 > first) r(:2, a1) = y(:2, a1) - y(:2, first)
+            end do
+        end subroutine one_core
+
+        subroutine one_core_rows()
+            integer :: first, a1, k1, e1
+            real(dp), allocatable :: more(:)
+            integer, allocatable :: to1(:), of1(:)
+            first = findloc(core, .true., 1)
+            do k1 = 1, size(ri)
+                if (ri(k1) > 4*n) cycle
+                a1 = 1 + mod(ri(k1) - 1, n)
+                if (.not. core(a1)) cycle
+                if (ri(k1) > 2*n) then
+                    vi(k1) = 0
+                else
+                    ri(k1) = ri(k1) - a1 + first
+                end if
+            end do
+            to1 = [((e1*n + a1, a1=1, n), e1=0, 3)]
+            to1 = pack(to1, [(core, e1=1, 4)])
+            to1 = pack(to1, to1 > 2*n .or. 1 + mod(to1 - 1, n) /= first)
+            of1 = pack(to1, to1 <= 2*n)
+            more = [(1.0_dp, k1=1, size(to1)), (-1.0_dp, k1=1, size(of1))]
+            ci = [ci, to1, of1 - 1 - mod(of1 - 1, n) + first]
+            ri = [ri, to1, of1]; vi = [vi, more]
+        end subroutine one_core_rows
+
+        !> Ions, with the momentum along the field that they have, and heat through the outer
+        !> boundary.
+        subroutine leaks(lost)
+            real(dp), intent(inout), optional :: lost(3)
+            real(dp) :: f1(4), heat1, back
+            integer :: a1, e1, s1
+            back = 0
+            if (allocated(model%atoms)) back = model%atoms%recycling*unit(3)
+            do a1 = 1, n
+                if (.not. model%leak(a1) > 0) cycle
+                f1 = flow_leak(model, a1, y(:, a1))
+                r(3, a1) = r(3, a1) + unit(3)*f1(1)
+                r(4, a1) = r(4, a1) + unit(4)*model%mass(2)*speed*y(4, a1)*f1(1)
+                if (back > 0) r(nt, a1) = r(nt, a1) - back*f1(1)
+                if (present(lost)) lost(3) = lost(3) + f1(1)
+                call put(4, a1, 4, a1, unit(4)*model%mass(2)*speed*f1(1))
+                do e1 = 1, 3
+                    call put(3, a1, e1, a1, unit(3)*f1(1 + e1))
+                    call put(4, a1, e1, a1, unit(4)*model%mass(2)*speed*y(4, a1)*f1(1 + e1))
+                    if (back > 0) call put(nt, a1, e1, a1, -back*f1(1 + e1))
+                end do
+                ! The heat does not need the particles.
+                f1 = model%leaks(2)*model%leak(a1)*sqrt(qe*sum(exp(y(:2, a1)))/model%mass(2))* &
+                    exp(y(3, a1))*[1.0_dp, exp(y(:2, a1))/(2*sum(exp(y(:2, a1)))), 1.0_dp]
+                do s1 = 1, 2
+                    heat1 = qe*exp(y(s1, a1))
+                    r(s1, a1) = r(s1, a1) + heat1*f1(1)
+                    if (present(lost)) lost(s1) = lost(s1) + heat1*f1(1)
+                    do e1 = 1, 3
+                        call put(s1, a1, e1, a1, heat1*(f1(1 + e1) + &
+                            merge(f1(1), 0.0_dp, e1 == s1)))
+                    end do
+                end do
+            end do
+        end subroutine leaks
+
         subroutine put(e1, a1, e2, a2, value)
             integer, intent(in) :: e1, a1, e2, a2
             real(dp), intent(in) :: value
@@ -872,6 +1002,7 @@ contains
                         call place(4, id(2), 4, id(i1), -flux*f1(3 + i1))
                     end do
                 end do
+                if (core(id(1)) .neqv. core(id(2))) call enter(id, l1, flux, weight)
                 ! Energy of the flow through the face. The upstream cell gets no heat, the other
                 ! one that of the difference of the velocities, never a loss.
                 two = y(4, id(:2))
@@ -940,6 +1071,26 @@ contains
             end do
             r(:nf, :) = r(:nf, :) + out1
         end subroutine drifts
+
+        !> E x B enters with 3/2 T per particle and the work of the pressure is not in the heat.
+        subroutine enter(id, l1, flux, weight)
+            integer, intent(in) :: id(6), l1
+            real(dp), intent(in) :: flux, weight
+            real(dp) :: p1
+            integer :: h, s1, k1, to
+            h = merge(1, 2, core(id(1))); to = 3 - 2*h
+            do s1 = 1, 2
+                p1 = qe*exp(y(3, id(h)) + y(s1, id(h)))
+                pushed(s1) = pushed(s1) + to*flux*p1
+                r(s1, id(h)) = r(s1, id(h)) - to*flux*p1
+                call put(s1, id(h), 3, id(h), -to*flux*p1)
+                call put(s1, id(h), s1, id(h), -to*flux*p1)
+                do k1 = 1, 6
+                    if (abs(m%turn(k1, l1)) > 0) call put(s1, id(h), 5, id(k1), &
+                        -to*weight*volt*m%turn(k1, l1)*p1)
+                end do
+            end do
+        end subroutine enter
 
         !> Strength of the drifts at a node. Where they set in, it belongs under the gradient,
         !> b x grad(share p)/(e B), whose divergence is that of the drifts in the field and stays
@@ -1343,14 +1494,23 @@ contains
         status = HEAT_NO_CONVERGENCE
         now%link = 1; now%drift = model%drift
         call flow_residual(m, now, state%y, r, ok, wall=state%wall, side=state%side, losses=losses, &
-            plate=state%plate)
+            plate=state%plate, inner=state%inner)
         if (.not. ok .or. state%change >= tol) return
         state%atoms = losses(:4); state%dirt = losses(5)
-        state%defect = [sum(model%heat) - sum(state%wall(:2, :)) - sum(state%side(:2)) - &
+        top = sum(model%heat)
+        if (allocated(model%core)) top = sum(model%heat, mask=.not. spread(model%core, 1, 2)) + &
+            sum(state%inner(:2))
+        state%defect = [top - sum(state%wall(:2, :)) - sum(state%side(:2)) - &
             losses(1) - qe*ionisation_ev*losses(2) - sum(losses(4:5)), &
-            sum(now%source) - sum(state%wall(3, :)) - state%side(3)]
-        if (allocated(model%atoms)) state%defect(2) = state%defect(2) - losses(3) + &
-            model%atoms%recycling*sum(state%wall(3, :))
+            sum(now%source) + state%inner(3) - sum(state%wall(3, :)) - state%side(3)]
+        if (allocated(model%atoms)) then
+            state%defect(2) = state%defect(2) - losses(3) + &
+                model%atoms%recycling*sum(state%wall(3, :))
+            do i = 1, m%n
+                state%defect(2) = state%defect(2) + model%atoms%recycling* &
+                    sum(flow_leak(model, i, state%y(:, i)), mask=[.true., .false., .false., .false.])
+            end do
+        end if
         status = HEAT_OK
     contains
         !> Conductivity up to its value on the first part of the path, drifts on the second.

@@ -8,12 +8,13 @@ program edge_transport_main
     ! <case_id>_nodes.csv (the solution on the nodes of one field period) and
     ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_atoms_3d, only: ionisation_ev, atoms_solve, ln_rate, charges_power
     use milca_atoms_kinetic_3d, only: atoms_recombined, atoms_correction
     use milca_charge_states_3d, only: impurity_t, charge_states_solve, mixture
     use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions, &
         ripple_t, ripple_conduction
-    use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK, &
+    use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, atomic_remainder, ATOMIC_OK, &
         ATOMIC_REFLECTION_N, ATOMIC_REFLECTION_E
     use milca_edge_atomic_fits, only: bohdansky
     use milca_edge_atomic_readers, only: atomic_read_adf11, atomic_read_amjuel, &
@@ -32,19 +33,19 @@ program edge_transport_main
         sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, coulomb_ratio, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, flow_residual, &
-        density_gauge, speed, volt
+        density_gauge, flow_leak, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
-        mc_recycling_source_t, mc_point_source_t, mc_wall_source_t, MC_OK, MC_IONISED, &
+        mc_recycling_source_t, mc_point_source_t, mc_wall_source_t, MC_OK, MC_CORE, MC_IONISED, &
         MC_TIME, MC_LOST, &
         CELL_NUMBER, CELL_IONISED, CELL_POWER, CELL_BORN, CELL_ELECTRON, CELL_MOLECULES, &
         CELL_ENERGY, CELL_ENERGY_MOLECULES, CELL_MOMENTUM, CELL_N, mc_molecules_t, TRI_COUNT, &
         TRI_ENERGY, TRI_COS, TRI_YIELD, TRI_DEPOSIT, TRI_BOUND
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
-        wall_load, free_path_length, plasma_nodes, flute_factor
+        wall_load, free_path_length, plasma_nodes, flute_factor, flux_from
     use milca_species, only: qe => elementary_charge_si
     use milca_result_io, only: run_t, runtime_git
     implicit none
@@ -75,6 +76,14 @@ program edge_transport_main
     ! scales E x B and the magnetic drifts, which act outside rho = drift_rho.
     ! exchange_rho > 0 lets electrons and ions exchange heat outside this radius only. Then each
     ! species carries its power_w across it, as across the inner boundary of an edge code.
+    ! inner_at_m, outer_at_m and private_at_m = R, Z cut the plasma of an axisymmetric field at the
+    ! magnetic surfaces through these places inside the separatrix, outside of it and in the
+    ! private region, as edge codes do. At the inner one the density is inner_density_m3, the flow
+    ! along the field zero, each species has one temperature and receives power_w, and atoms do not
+    ! come back. side_leak(1) n c_s of the ions, which return as atoms, and the heat
+    ! side_leak(2) n c_s T of each species leave at the outer one. Nothing passes the private one.
+    real(dp) :: inner_at_m(2) = 0, outer_at_m(2) = 0, private_at_m(2) = 0, inner_density_m3 = 0, &
+        side_leak(2) = 0
     ! neoclassical adds the heat conduction of the ions in an axisymmetric field inside
     ! rho = 1 and replaces poloidal_flow, both from the profiles in one dimension.
     logical :: neoclassical = .false.
@@ -119,6 +128,13 @@ program edge_transport_main
     ! molecule_file, a data file with the reactions of AMJUEL named in setup_molecules, lets the
     ! atoms that are not reflected leave the wall as molecules of its temperature wall_k.
     character(len=256) :: reflection_files(2) = '', molecule_file = ''
+    ! hydrogen_file, of the same kind, replaces the first four atom_files by the reactions 2.1.5 and
+    ! 2.1.8 of AMJUEL, and for the particles the exchange of charge by 3.1.8 of HYDHEL, which
+    ! depends on the energy of the atom.
+    character(len=256) :: hydrogen_file = ''
+    ! pump_of_all lets the wall keep the share pump of all atoms and not only of those that it does
+    ! not reflect.
+    logical :: pump_of_all = .false.
     real(dp) :: wall_k = 1160
     real(dp) :: ion_angle_deg = 60
     character(len=256) :: atom_files(5) = ''
@@ -167,13 +183,14 @@ program edge_transport_main
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
         conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
         poloidal_flow, exchange_rho, drifts, drift_rho, &
+        inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
         impurity_radiates, carbon_wall, chemical_yield, &
         radiator, radiator_share, radiator_rho, radiator_ne_tau, &
-        atom_files, recycling, pump, release_ev, &
+        atom_files, recycling, pump, pump_of_all, release_ev, &
         atom_limit, atom_markers, atom_rounds, reflection_files, &
-        molecule_file, wall_k, &
+        molecule_file, hydrogen_file, wall_k, &
         ion_angle_deg, ion_markers, density_separatrix_m3, &
         density_place_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
@@ -191,6 +208,14 @@ program edge_transport_main
     !> Power that the atoms carry away from the wall.
     real(dp) :: launched_w = 0
     type(mc_molecules_t), allocatable :: mol
+    !> Charge exchange of atoms by Ti and their energy, with hydrogen_file.
+    type(atomic_data_t) :: beam
+    !> Places of the grid beyond the surfaces that cut the plasma, by (R, Z), and the radius rho
+    !> of the inner one.
+    integer, parameter :: BEYOND_OUTER = 1, BEYOND_PRIVATE = 2, BEYOND_INNER = 3
+    integer, allocatable :: beyond(:, :)
+    real(dp) :: inner_rho = 0
+    logical :: cut, hollow
     !> Carbon of the wall: atoms and ions of every charge [m^-3] per node, ions into the wall [1/s]
     !> per charge and leg, yields of the fuel and of carbon.
     real(dp), allocatable :: carbon(:, :), carbon_lost(:, :)
@@ -245,7 +270,7 @@ program edge_transport_main
     allocate (state%y(2, m%n), source=log(500.0_dp))
     call heat_solve(m, model%heat_model_t, state, st, tolerance, verbose=.true.)
     if (st /= HEAT_OK) error stop 'edge_transport: heat balance'
-    if (particles_s > 0) then
+    if (particles_s > 0 .or. hollow) then
         call solve_flow()
     else
         allocate (dy(2, m%n, 2))
@@ -288,6 +313,11 @@ contains
 
     ! Heat, with sources of particles also density and flow, on the mesh in rho.
     subroutine one_dimension()
+        if (hollow) then
+            ! The reduction has no inner boundary.
+            state1%y = ieee_value(1.0_dp, ieee_quiet_nan)
+            return
+        end if
         call heat_solve(radial, model1%heat_model_t, state1, st, tolerance)
         if (st /= HEAT_OK) error stop 'edge_transport: heat balance in one dimension'
         if (.not. particles_s > 0) return
@@ -426,7 +456,8 @@ contains
             model%ds = 0*model%d + d_current_m2_s
             model%ds_per_ev = d_current_per_ev
             model%secondary = secondary_electrons
-            model%ambipolar = merge(1.0_dp, 0.0_dp, label%rho < 1)
+            ! Between inner boundary and separatrix the currents alone set the field.
+            model%ambipolar = merge(1.0_dp, 0.0_dp, label%rho < 1 .and. .not. hollow)
             model%poloidal = 0*model%d + poloidal_flow
             if (neoclassical) model%poloidal = [(at_radius(ions(2, :), label%rho(i)), i=1, m%n)]
             ! Below 1.7 Te the thermal force would call for huge currents of electrons.
@@ -619,6 +650,7 @@ contains
             associate (a => model%atoms)
                 a%recycling = recycling; a%pump = pump; a%release = release_ev
                 a%limit = atom_limit
+                if (hollow) a%sink = model%core
                 status = ATOMIC_OK
                 call atomic_read_adf11(trim(atom_files(1)), 1, a%ionisation, status(1))
                 call atomic_read_adf11(trim(atom_files(2)), 1, a%recombination, status(2))
@@ -627,6 +659,7 @@ contains
                 call atomic_read_adf11(trim(atom_files(5)), 1, a%exchange, status(5))
             end associate
             if (any(status /= ATOMIC_OK)) error stop 'edge_transport: atom_files'
+            if (hydrogen_file /= '') call setup_hydrogen()
             if (molecule_file /= '') call setup_molecules()
         end if
         if (radiator_share > 0 .or. impurity_radiates) then
@@ -644,6 +677,22 @@ contains
             model%aim = log(density_separatrix_m3)
         end if
     end subroutine setup_losses
+
+    subroutine setup_hydrogen()
+        type(atomic_data_t) :: paid
+        integer :: status(5)
+        associate (a => model%atoms)
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.4', '2.1.5', a%ionisation, status(1))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.4', '2.1.8', a%recombination, status(2))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.10', '2.1.5', paid, status(3))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.10', '2.1.8', a%continuum, status(4))
+            call atomic_read_amjuel(trim(hydrogen_file), 'H.3', '3.1.8', beam, status(5))
+            if (any(status /= ATOMIC_OK)) error stop 'edge_transport: hydrogen_file'
+            ! 2.1.5 of H.10 is all that the electrons pay, the ionisation energy included.
+            call atomic_remainder(a%line, paid, a%ionisation, qe*ionisation_ev, st)
+            if (st /= ATOMIC_OK) error stop 'edge_transport: radiation of hydrogen_file'
+        end associate
+    end subroutine setup_hydrogen
 
     ! Names and the two energies of the fragments as in the published case of SOLPS-ITER
     ! [Carli 2026]. The rate of momentum loss stands for elastic collisions, isotropic here.
@@ -737,7 +786,15 @@ contains
         real(dp) :: lo(2), hi(2)
         logical, allocatable :: yes(:)
         real(dp), allocatable :: wider(:)
+        type(fa_mesh_t) :: whole
         integer :: status, s
+        hollow = inner_at_m(1) > 0
+        cut = any([inner_at_m(1), outer_at_m(1), private_at_m(1)] > 0)
+        if (hollow .and. .not. (inner_density_m3 > 0 .and. potential)) error stop &
+            'edge_transport: inner_at_m needs inner_density_m3 and potential'
+        if (hollow .and. (neoclassical .or. ripple > 0 .or. density_separatrix_m3 > 0 .or. &
+            impurity_charge > 0 .or. ion_markers > 0 .or. probe_csv /= '')) &
+            error stop 'edge_transport: an option does not go with inner_at_m'
         lo = [grid_r_m(1), grid_z_m(1)]; hi = [grid_r_m(2), grid_z_m(2)]
         if (lo(1) < 0) then
             lo = [minval(hypot(mesh%v(1, :, :), mesh%v(2, :, :))), minval(mesh%v(3, :, :))]
@@ -756,7 +813,8 @@ contains
         ! The far plasma is colder than the model allows and carries no heat.
         allocate (grid%keep(grid_nodes(1), grid_nodes(2), m%stored), source=.false.)
         yes = plasma_nodes(m, label, vacuum)
-        if (particles_s > 0) allocate (grid%open, source=grid%keep)
+        if (particles_s > 0 .or. hollow) allocate (grid%open, source=grid%keep)
+        if (cut) call cut_plasma(yes)
         do s = 1, m%stored
             do j = 1, grid_nodes(2)
                 do i = 1, grid_nodes(1)
@@ -766,10 +824,16 @@ contains
                 end do
             end do
         end do
+        whole = m
         call fa_build(m, field, mesh, grid, status)
         if (status /= FA_OK) error stop 'edge_transport: mesh'
-        call label_build(label, m, field, mesh, 1.0_dp, 1e7_dp, exit_m_s, dphi, lmax_m, ok)
-        if (.not. ok) error stop 'edge_transport: radius'
+        if (cut) then
+            ! The radius is that in the whole plasma.
+            call label_of_part(whole)
+        else
+            call label_build(label, m, field, mesh, 1.0_dp, 1e7_dp, exit_m_s, dphi, lmax_m, ok)
+            if (.not. ok) error stop 'edge_transport: radius'
+        end if
         print '(a, i9)', ' nodes with plasma', m%n
         model%mass(2) = mass_kg
         model%limit = flux_limit; model%length = abs(free_length_m); model%gamma = sheath
@@ -797,6 +861,7 @@ contains
                 end if
             end associate
         end do
+        if (cut) call cut_model(whole)
         if (exchange_rho > 0) model%coupled = merge(1.0_dp, 0.0_dp, label%rho > exchange_rho)
         model%d = merge(d_core_m2_s, d_edge_m2_s, label%rho < 1)
         if (flute_limit > 1) then
@@ -809,11 +874,124 @@ contains
         model%eta = viscosity_ratio*model%d
         model%push = 0*model%d
         model%source = m%vol*exp(-((label%rho - particle_rho)/particle_width)**2)
-        model%source = model%source*particles_s/sum(model%source)
+        model%source = model%source*particles_s/max(sum(model%source), tiny(1.0_dp))
         do s = 1, 2
             model%heat(s, :) = model%heat(s, :)*power_w(s)/sum(model%heat(s, :))
         end do
     end subroutine setup_nodes
+
+    ! Nodes yes of the whole plasma that lie between the surfaces through inner_at_m, outer_at_m
+    ! and private_at_m. Beyond the inner one the interpolation along the field needs a few more.
+    subroutine cut_plasma(yes)
+        logical, intent(inout) :: yes(:)
+        real(dp), allocatable :: psi(:), at(:)
+        real(dp) :: slope, b(3), size1, sign1, centre(2)
+        logical :: known(2), linked(m%n)
+        integer :: a, s, before
+        if (m%stored /= 1) error stop 'edge_transport: surfaces need an axisymmetric field'
+        allocate (psi(m%n), at(3), beyond(grid_nodes(1), grid_nodes(2)))
+        beyond = 0
+        centre = m%x([1, 3], maxloc(label%u, 1))
+        call flux_from(field, centre, m%x(1, :), m%x(3, :), psi, known(1))
+        associate (r3 => [inner_at_m(1), outer_at_m(1), private_at_m(1)], &
+                z3 => [inner_at_m(2), outer_at_m(2), private_at_m(2)])
+            call flux_from(field, centre, merge(r3, centre(1), r3 > 0), merge(z3, centre(2), r3 > 0), &
+                at, known(2))
+            if (.not. all(known)) error stop 'edge_transport: surfaces outside of the field'
+            ! It grows outwards.
+            sign1 = sign(1.0_dp, sum(psi*merge(0, 1, label%open)))
+            psi = sign1*psi; at = sign1*at
+            do j = 1, grid_nodes(2)
+                do i = 1, grid_nodes(1)
+                    a = m%id(i, j, 1)
+                    if (a == 0) cycle
+                    if (r3(2) > 0) yes(a) = .true.
+                    if (label%open(a)) then
+                        if (r3(2) > 0 .and. psi(a) > at(2)) beyond(i, j) = BEYOND_OUTER
+                        if (r3(3) > 0 .and. psi(a) < at(3)) beyond(i, j) = BEYOND_PRIVATE
+                    else if (r3(1) > 0 .and. psi(a) < at(1)) then
+                        call field%eval([m%x(1, a), 0.0_dp, m%x(3, a)], b, s)
+                        slope = m%x(1, a)*hypot(b(1), b(3))
+                        size1 = max(m%grid%r(2, 1) - m%grid%r(1, 1), m%grid%z(2, 1) - m%grid%z(1, 1))
+                        if (at(1) - psi(a) > (order/2 + 1)*size1*slope) beyond(i, j) = BEYOND_INNER
+                    end if
+                    if (beyond(i, j) /= 0) yes(a) = .false.
+                end do
+            end do
+        end associate
+        if (hollow) inner_rho = radius_at(psi, at(1))
+        ! What lies between the surfaces elsewhere in the vessel has no plasma.
+        linked = yes .and. .not. label%open
+        do
+            before = count(linked)
+            do i = 1, m%nlinks
+                do s = 2, 3
+                    if (m%link(s, i) == 0) cycle
+                    associate (pair => m%link([1, s], i))
+                        if (any(linked(pair)) .and. all(yes(pair))) linked(pair) = .true.
+                    end associate
+                end do
+            end do
+            if (count(linked) == before) exit
+        end do
+        yes = linked
+    end subroutine cut_plasma
+
+    ! rho where the flux takes the value at, from the closed nodes around it.
+    pure real(dp) function radius_at(psi, at)
+        real(dp), intent(in) :: psi(:), at
+        integer :: below, above
+        below = maxloc(psi, 1, psi <= at .and. .not. label%open)
+        above = minloc(psi, 1, psi > at .and. .not. label%open)
+        radius_at = label%rho(below) + (label%rho(above) - label%rho(below))* &
+            (at - psi(below))/(psi(above) - psi(below))
+    end function radius_at
+
+    subroutine label_of_part(whole)
+        type(fa_mesh_t), intent(in) :: whole
+        integer, allocatable :: of(:)
+        allocate (of(m%n))
+        do j = 1, size(m%id, 2)
+            do i = 1, size(m%id, 1)
+                if (m%id(i, j, 1) > 0) of(m%id(i, j, 1)) = whole%id(i, j, 1)
+            end do
+        end do
+        label%u = label%u(of); label%rho = label%rho(of); label%open = label%open(of)
+        label%reach = label%reach(:, of)
+    end subroutine label_of_part
+
+    subroutine cut_model(whole)
+        type(fa_mesh_t), intent(in) :: whole
+        real(dp) :: normal(2, size(m%id, 1), size(m%id, 2), 1), sign1, centre(2)
+        integer :: a
+        if (hollow) then
+            model%core = label%rho < inner_rho .and. .not. label%open
+            model%ln_core = log(inner_density_m3)
+            where (model%core) model%ln_n = model%ln_core
+            model%heat = spread(merge(m%vol, 0.0_dp, model%core), 1, 2)
+        end if
+        if (.not. outer_at_m(1) > 0) return
+        normal = 0; sign1 = 0
+        ! The middle of the plasma, which may be hollow.
+        centre = matmul(m%x([1, 3], :), m%vol*merge(0, 1, label%open))/ &
+            sum(m%vol*merge(0, 1, label%open))
+        do j = 1, size(m%id, 2)
+            do i = 1, size(m%id, 1)
+                a = whole%id(i, j, 1)
+                if (a == 0) cycle
+                normal(:, i, j, 1) = whole%b([3, 1], a)*[1, -1]/hypot(whole%b(1, a), whole%b(3, a))
+                ! Outwards, as seen from the axis where the surfaces are closed.
+                if (m%id(i, j, 1) == 0) cycle
+                if (.not. label%open(m%id(i, j, 1))) sign1 = sign1 + &
+                    dot_product(normal(:, i, j, 1), whole%x([1, 3], a) - centre)
+            end do
+        end do
+        normal = sign(1.0_dp, sign1)*normal
+        model%leak = max(fa_cut(m, reshape(beyond == BEYOND_OUTER, [shape(beyond), 1]), normal), &
+            0.0_dp)
+        model%leaks = side_leak
+        print '(a, f8.3)', ' area of the outer boundary [m2]', sum(model%leak)
+    end subroutine cut_model
 
     subroutine reduce()
         real(dp) :: f(knots), hat(m%n)
@@ -821,10 +999,14 @@ contains
         real(dp) :: top
         ! The outermost shells hold corners of the wall only.
         top = 1 + min(maxval(label%rho, mask=label%u > 1e-2_dp*label%edge) - 1, 0.5_dp)
-        rho = [(top*(i - 1)/(knots - 1), i=1, knots)]
+        associate (from => minval(label%rho)*merge(1, 0, hollow))
+            rho = [(from + (top - from)*(i - 1)/(knots - 1), i=1, knots)]
+        end associate
         call radial_mesh(radial, m, label, rho)
         model1 = model
         deallocate (model1%ln_n, model1%chi, model1%heat, model1%free)
+        if (allocated(model1%core)) deallocate (model1%core)
+        if (allocated(model1%leak)) deallocate (model1%leak)
         if (allocated(model1%coupled)) model1%coupled = merge(1.0_dp, 0.0_dp, rho > exchange_rho)
         allocate (model1%free(knots), model1%ln_n(knots), model1%chi(2, knots), &
             model1%heat(2, knots))
@@ -916,6 +1098,13 @@ contains
         end do
         call row('power_exchange_W', state%exchange, 0.0_dp)
         call row('power_W_side', sum(state%side), 0.0_dp)
+        if (cut .and. allocated(flow%y)) then
+            call row('inner_rho', inner_rho, 0.0_dp)
+            call row('power_W_electrons_inner', flow%inner(1), 0.0_dp)
+            call row('power_W_ions_inner', flow%inner(2), 0.0_dp)
+            call row('ions_inner_s', flow%inner(3), 0.0_dp)
+            call row('ions_side_s', flow%side(3), 0.0_dp)
+        end if
         if (allocated(model%atoms)) then
             associate (a => exp(flow%y(size(flow%y, 1), :)))
                 call row('particles_s', flow%fuel*particles_s, 0.0_dp)
@@ -1098,6 +1287,8 @@ contains
         if (.not. ok) error stop 'edge_transport: atoms without a limit'
         do round = 1, atom_rounds
             call atoms_follow(round, tally, res)
+            ! What atoms do beyond the inner boundary is not part of the plasma.
+            if (hollow) where (spread(model%core, 1, size(tally, 1))) tally = 0
             made = sum(tally([CELL_IONISED, CELL_BORN], :))
             print '(a, i3, 2es10.2)', ' round, atoms, share made ions inside', round, &
                 sum(tally(CELL_NUMBER, :)), &
@@ -1121,6 +1312,8 @@ contains
             call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true., &
                 begun=.true., first_step=1e-7_dp)
             if (st /= HEAT_OK) error stop 'edge_transport: flow with particles'
+            if (hollow) print '(a, 2es11.3)', ' ions in and atoms absorbed at the inner boundary', &
+                flow%inner(3), res(1)%ends(1, MC_CORE) + res(2)%ends(1, MC_CORE)
             print '(a, i3, 2es10.2)', ' atoms as particles, change', round, &
                 maxval(abs(flow%y(:4, :) - old(:4, :))), &
                 sqrt(sum(m%vol*(flow%y(3, :) - old(3, :))**2)/sum(m%vol))
@@ -1146,6 +1339,7 @@ contains
         integer :: a, l
         call atoms_in_plasma(bg, electrons, space, plasma, control, cells, seed)
         atom%mass = mass_kg; atom%recycling = 1 - pump; atom%release_energy = release_ev
+        atom%recycling_of_all = pump_of_all
         if (allocated(mol)) then
             allocate (atom%molecules, source=mol)
             source%wall_ev = mol%wall_ev
@@ -1155,6 +1349,7 @@ contains
         allocate (atom%rates%ionisation_data(0:0), atom%rates%recombination_data(1:1))
         atom%rates%ionisation_data(0) = model%atoms%ionisation
         atom%exchange_data = model%atoms%exchange
+        if (hydrogen_file /= '') atom%exchange_data = beam
         allocate (arrive(3, mesh%ntri), source%side(mesh%ntri), source%cdf(mesh%ntri), &
             source%fast(mesh%ntri), source%e_fast(mesh%ntri), source=0.0_dp)
         atom%wall = [(wall_of_atoms(), l=1, mesh%ntag)]
@@ -1178,6 +1373,8 @@ contains
         source%rate = recycling*sum(flow%wall(3, :)); source%e_slow = release_ev
         allocate (born%x(3, m%n), born%cdf(m%n))
         call atoms_recombined(m, model%atoms, flow%y, born%cdf)
+        if (hollow) where (model%core) born%cdf = 0
+        if (allocated(model%leak)) born%cdf = born%cdf + recycling*leaked()
         do a = 1, m%n
             born%x(:, a) = [m%x(1, a)*cos(m%x(2, a)), m%x(1, a)*sin(m%x(2, a)), m%x(3, a)]
         end do
@@ -1207,6 +1404,7 @@ contains
         plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
         control%markers = atom_markers; control%until_ionised = .true.; control%t_max = 1
         control%dt_factor = 1; control%step_length = dr; control%seed = seed
+        if (hollow) control%core_depth = 1 - inner_rho
         call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
             z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
     end subroutine atoms_in_plasma
@@ -1386,6 +1584,16 @@ contains
         end do
     end subroutine write_carbon
 
+    ! Ions [1/s] per node through the outer boundary.
+    function leaked() result(s)
+        real(dp) :: s(m%n), f(4)
+        integer :: a
+        do a = 1, m%n
+            f = flow_leak(model, a, flow%y(:, a))
+            s(a) = f(1)
+        end do
+    end function leaked
+
     ! Reflection of the atoms at the wall, none without the tables.
     type(imp_wall_t) function wall_of_atoms() result(wall)
         integer :: status(2)
@@ -1461,6 +1669,10 @@ contains
         call row('atoms_particles', found(2), 0.0_dp)
         ! What the plasma does not get back it gave to the wall.
         call atoms_recombined(m, model%atoms, flow%y, tally(1, :))
+        if (hollow) where (model%core) tally(1, :) = 0
+        if (hollow) call row('atoms_absorbed_inner_s', res(1)%ends(1, MC_CORE) + &
+            res(2)%ends(1, MC_CORE), 0.0_dp)
+        if (allocated(model%leak)) tally(1, :) = tally(1, :) + recycling*leaked()
         call row('power_W_atoms_to_wall_particles', launched_w + sum(tally(1, :)*(1.5_dp*qe* &
             exp(flow%y(2, :)) + mass_kg*(speed*flow%y(4, :))**2/2)) - sum(tally(CELL_POWER, :)) + &
             sum(tally(CELL_ELECTRON, :)) - qe*ionisation_ev*sum(tally(CELL_BORN, :)), 0.0_dp)
@@ -1497,6 +1709,16 @@ contains
                         if (abs(r(i) - r2(near(r2(:, l), r(i)), l)) < dr .and. &
                             abs(z(j) - z2(near(z2(:, l), z(j)), l)) < dz) &
                             a = m%id(near(r2(:, l), r(i)), near(z2(:, l), z(j)), l)
+                        if (cut .and. a == 0) then
+                            select case (beyond(near(r2(:, l), r(i)), near(z2(:, l), z(j))))
+                            case (BEYOND_OUTER, BEYOND_PRIVATE)
+                                known(i, k, j) = .true.
+                                values(BG_N, i, k, j) = 1e12_dp
+                            case (BEYOND_INNER)
+                                known(i, k, j) = .true.
+                                values([BG_N, BG_RHO], i, k, j) = [inner_density_m3, -1.0_dp]
+                            end select
+                        end if
                         if (a == 0) cycle
                         known(i, k, j) = .true.
                         values([BG_N, BG_T, BG_U, BG_RHO], i, k, j) = [exp(flow%y(3, a) + &

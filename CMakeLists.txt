@@ -607,7 +607,7 @@ add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
         coupled refactor flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift viscosity charge_states charge_drifts mixture impurity_radius closure
-        ripple atoms atom_line atoms_kinetic detachment)
+        ripple atoms atom_line atoms_kinetic detachment inner_surface inner_drift)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
         ENVIRONMENT "OMP_NUM_THREADS=4")
@@ -1648,7 +1648,7 @@ endforeach()
 # Test particles from the axis to the wall (docs/wall-loads.md).
 add_executable(test_plasma_mc test/test_plasma_mc.f90)
 target_link_libraries(test_plasma_mc PRIVATE milca_ideal_vmec)
-foreach(check invariants contours logarithm slowing ledger rays core states penetration molecules release parallel sphere bounce banana plateau
+foreach(check invariants contours logarithm slowing ledger rays core states penetration molecules beam release parallel sphere bounce banana plateau
         collisional carbon hot_carbon)
     add_test(NAME plasma_mc_${check} COMMAND test_plasma_mc ${check})
     set_tests_properties(plasma_mc_${check} PROPERTIES TIMEOUT 900 PROCESSORS 2
@@ -3393,6 +3393,11 @@ add_test(NAME edge_transport_restart_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/che
 add_test(NAME edge_transport_atoms_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_atoms.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_test(NAME edge_transport_domain_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_domain.sh
+    $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_transport_domain_app PROPERTIES PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4")
 set_tests_properties(edge_transport_atoms_app PROPERTIES PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4")
 set_tests_properties(edge_transport_restart_app PROPERTIES PROCESSORS 4

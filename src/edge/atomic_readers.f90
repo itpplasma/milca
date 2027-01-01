@@ -13,7 +13,7 @@
 !>             log10 T_e [eV]. Layout taken from Aurora (MIT,
 !>             github.com/fsciortino/Aurora, commit 4c53ee2f, aurora/atomic.py).
 !> amjuel:     one single or double polynomial block of the AMJUEL/HYDHEL
-!>             data files, section H.1 to H.4, as defined in their section
+!>             data files, section H.1 to H.4 or H.10, as defined in their section
 !>             "Numerical Fits to sigma and <sigma v>".
 !>
 !> Each reader fills the provenance from the record and, when the file's
@@ -25,6 +25,7 @@ module milca_edge_atomic_readers
     use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, atomic_table, &
         atomic_log_poly, ATOMIC_RATE, ATOMIC_CROSS_SECTION, ATOMIC_YIELD, ATOMIC_POWER, &
         ATOMIC_REFLECTION_N, ATOMIC_REFLECTION_E, ATOMIC_OK, ATOMIC_INVALID, ATOMIC_UNREADABLE, ATOMIC_UNSUPPORTED, ATOMIC_NOT_FOUND
+    use milca_species, only: qe => elementary_charge_si
     implicit none
     private
     public :: atomic_read_milca, atomic_read_collisiondb, atomic_read_pwidb, &
@@ -308,7 +309,8 @@ contains
     end subroutine
 
     !> section 'H.1' (sigma(E)), 'H.2' (<sigma v>(T)), 'H.3' (<sigma v>(T, E_0))
-    !> or 'H.4' (<sigma v>(T, n)); reaction the label after "Reaction", e.g.
+    !> 'H.4' (<sigma v>(T, n)) or 'H.10' (<sigma v E>(T, n), a power per pair
+    !> [W m^3]); reaction the label after "Reaction", e.g.
     !> '2.1.5'. The validity range is taken from T1MIN/T1MAX and N2MIN/N2MAX
     !> lines of the block where present, otherwise the data file's general
     !> range 0.1 eV to 20 keV and 1e8 to 1e16 cm^-3.
@@ -318,7 +320,7 @@ contains
         integer, intent(out) :: status
         character(:), allocatable :: text, line, body, label
         type(atomic_provenance_t) :: p
-        real(dp) :: coef(0:8, 0:8), value
+        real(dp) :: coef(0:8, 0:8), value, scale
         integer :: pos, start, finish, quantity, io, cols(3), row, k, at
         logical :: double, in_section, found
         character(8) :: token
@@ -328,6 +330,7 @@ contains
         select case (section)
         case ('H.1'); quantity = ATOMIC_CROSS_SECTION
         case ('H.2', 'H.3', 'H.4'); quantity = ATOMIC_RATE
+        case ('H.10'); quantity = ATOMIC_POWER
         case default
             status = ATOMIC_UNSUPPORTED
             return
@@ -415,21 +418,24 @@ contains
         p%uncertainty = trim(after_key(body, 'Max. rel. Error:'))
         if (p%uncertainty /= '') p%uncertainty = 'max relative fit error '//trim(p%uncertainty)
         p%licence = 'as granted to the user by the data owner'
-        p%y_unit = merge('m2  ', 'm3/s', quantity == ATOMIC_CROSS_SECTION)
+        select case (quantity)
+        case (ATOMIC_CROSS_SECTION); p%y_unit = 'm2'; scale = 1e-4_dp
+        case (ATOMIC_POWER); p%y_unit = 'W m3'; scale = 1e-6_dp*qe
+        case default; p%y_unit = 'm3/s'; scale = 1e-6_dp
+        end select
         p%x_range = [range_value(body, 'T1MIN', 0.1_dp), range_value(body, 'T1MAX', 2.0e4_dp)]
         select case (section)
         case ('H.3')
             p%second_unit = 'eV'
             p%second_range = [0.1_dp, 2.0e4_dp]
-        case ('H.4')
+        case ('H.4', 'H.10')
             p%second_unit = 'm-3'
             p%second_range = [range_value(body, 'N2MIN', 1.0e8_dp), &
                 range_value(body, 'N2MAX', 1.0e16_dp)]*1.0e6_dp
         end select
         call apply_manifest(path, p)
-        call atomic_log_poly(data, quantity, coef, &
-            merge(1.0e-4_dp, 1.0e-6_dp, quantity == ATOMIC_CROSS_SECTION), &
-            merge(1.0e-14_dp, 1.0_dp, section == 'H.4'), p, status)
+        call atomic_log_poly(data, quantity, coef, scale, &
+            merge(1.0e-14_dp, 1.0_dp, p%second_unit == 'm-3'), p, status)
     end subroutine
 
     ! --- pwiDB series ---------------------------------------------------
