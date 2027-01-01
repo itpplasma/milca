@@ -3109,9 +3109,10 @@ foreach(check local global energy)
     add_test(NAME neoclassical_mc_${check} COMMAND test_neoclassical_mc ${check})
     set_tests_properties(neoclassical_mc_${check} PROPERTIES PROCESSORS 4
         ENVIRONMENT OMP_NUM_THREADS=4)
-    milca_test_labels(neoclassical_mc_${check} fast CLASSES continuum
-        TARGETS test_neoclassical_mc)
 endforeach()
+milca_test_labels(neoclassical_mc_local fast CLASSES continuum TARGETS test_neoclassical_mc)
+milca_test_labels(neoclassical_mc_energy fast CLASSES continuum TARGETS test_neoclassical_mc)
+milca_test_labels(neoclassical_mc_global slow CLASSES continuum TARGETS test_neoclassical_mc)
 add_executable(test_dk_surface_device test/test_dk_surface_device.f90)
 target_link_libraries(test_dk_surface_device PRIVATE milca_ntv_geometry)
 if(MILCA_DATA_DIR AND EXISTS "${MILCA_DATA_DIR}/test/data/dk_surface_helical_sfincs.txt")

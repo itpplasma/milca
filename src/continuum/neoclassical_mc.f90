@@ -224,16 +224,21 @@ contains
             + s*t*p%share(i + 1, j + 1))*(p%z*qe**2)**2*p%lnlambda/(4*pi*eps0**2*p%mass**2*v**3)
     end function deflection
 
-    pure function at(table, f, r) result(y)
-        real(dp), intent(in) :: table(:, 0:)
+    !> Row of a table at the radius r, linear between its fine + 1 radii.
+    pure subroutine look_up(n, table, f, r, y)
+        integer, intent(in) :: n
+        real(dp), intent(in) :: table(n, 0:fine)
         type(nmc_field_t), intent(in) :: f
         real(dp), intent(in) :: r
-        real(dp) :: y(size(table, 1)), u
-        integer :: k
+        real(dp), intent(out) :: y(n)
+        real(dp) :: u
+        integer :: i, k
         u = min(max((r - f%r_low)/(f%r_high - f%r_low)*fine, 0.0_dp), real(fine, dp))
         k = min(int(u), fine - 1); u = u - k
-        y = (1 - u)*table(:, k) + u*table(:, k + 1)
-    end function at
+        do i = 1, n
+            y(i) = (1 - u)*table(i, k) + u*table(i, k + 1)
+        end do
+    end subroutine look_up
 
     !> Fluxes at the surfaces place (local), or between the edges place (global) [m].
     subroutine nmc_run(f, p, control, place, flux, status)
@@ -297,7 +302,7 @@ contains
         integer :: k
         v = 0
         do k = 0, n
-            y = at(f%table, f, r1 + (r2 - r1)*k/n)
+            call look_up(8, f%table, f, r1 + (r2 - r1)*k/n, y)
             v = v + y(7)*merge(1, 2*(1 + mod(k, 2)), k == 0 .or. k == n)
         end do
         v = v*(r2 - r1)/(3*n)
@@ -320,7 +325,7 @@ contains
         real(dp), dimension(lanes) :: w, h, t, start, finish, energy, kinetic, weight, v, moved, &
             dt, f_ratio, log_n, log_t, temp, product
         real(dp) :: deviation(3, lanes), sums(nb, 3, 2, lanes), km, xi, nu, kick, tp(7), mean, dw(3), &
-            dr, new_ratio, k_new, middle, flux_part(3)
+            dr, new_ratio, k_new, middle, flux_part(3), part
         type(rng_t) :: g(lanes)
         integer(int64) :: word(lanes)
         integer, dimension(lanes) :: bits, marker, surface, speed_bin
@@ -363,8 +368,11 @@ contains
             end do
             call slopes(y(:, :active), b(:active), db(:, :active), k(:, :active, 1))
             do j = 2, 4
+                part = merge(0.5_dp, 1.0_dp, j < 4)
                 do i = 1, active
-                    stage(:, i) = y(:, i) + merge(0.5_dp, 1.0_dp, j < 4)*dt(i)*k(:, i, j - 1)
+                    do m = 1, 4
+                        stage(m, i) = y(m, i) + part*dt(i)*k(m, i, j - 1)
+                    end do
                 end do
                 call field(f, stage(:, :active), b(:active), db(:, :active))
                 call slopes(stage(:, :active), b(:active), db(:, :active), k(:, :active, j))
@@ -372,7 +380,9 @@ contains
             steps = steps + active
             i = 1
             do while (i <= active)
-                k(:, i, 1) = dt(i)*(k(:, i, 1) + 2*k(:, i, 2) + 2*k(:, i, 3) + k(:, i, 4))/6
+                do m = 1, 4
+                    k(m, i, 1) = dt(i)*(k(m, i, 1) + 2*k(m, i, 2) + 2*k(m, i, 3) + k(m, i, 4))/6
+                end do
                 dr = k(1, i, 1)
                 t(i) = t(i) + dt(i)
                 gone = .false.
@@ -380,7 +390,7 @@ contains
                     middle = y(1, i) + dr/2
                     y(:, i) = y(:, i) + k(:, i, 1)
                     gone = y(1, i) <= f%r_low .or. y(1, i) >= f%r_high
-                    tp = at(p%table, f, y(1, i))
+                    call look_up(7, p%table, f, y(1, i), tp)
                     k_new = energy(i) - p%z*qe*tp(4)/control%width
                     gone = gone .or. .not. k_new > 0
                     if (.not. gone) then
@@ -403,7 +413,9 @@ contains
                         v(i) = sqrt(2*k_new/p%mass)
                     end if
                 else
-                    y(2:, i) = y(2:, i) + k(2:, i, 1)
+                    do m = 2, 4
+                        y(m, i) = y(m, i) + k(m, i, 1)
+                    end do
                     if (t(i) > start(i)) product(i) = product(i) + (moved(i) + dr/2)*dr
                     moved(i) = moved(i) + dr
                 end if
@@ -426,9 +438,9 @@ contains
             real(dp) :: e(8), pr(7), s, r, sg, along, electric, xi, phi
             integer :: i
             do i = 1, size(b)
-                e = at(f%table, f, y(1, i))
+                call look_up(8, f%table, f, y(1, i), e)
                 if (control%global) then
-                    pr = at(p%table, f, y(1, i))
+                    call look_up(7, p%table, f, y(1, i), pr)
                     r = y(1, i)/f%a
                     ! Phi enters H as w B + u^2 B^2/(2 km) + Phi, so with the radial derivative of B
                     call boozer_drift(r, y(4, i), w(i), km, b(i), f%a*(db(1, i) - pr(5) &
@@ -437,10 +449,11 @@ contains
                     rate(1, i) = f%a*rate(1, i)
                     rate(2, i) = rate(2, i)/r
                 else
+                    call look_up(7, p%table, f, y(1, i), pr)
                     xi = y(4, i)
                     s = 2*f%psi_s*y(1, i)/f%a**2 ! dpsi/dr
                     sg = e(2) + e(1)*e(3)
-                    phi = -at_er(y(1, i))/s
+                    phi = -pr(5)/s
                     if (control%speed > 0) phi = control%phi_prime
                     along = v(i)*b(i)/sg
                     electric = phi/sg*b(i)**2/e(6)
@@ -451,13 +464,6 @@ contains
                 end if
             end do
         end subroutine slopes
-
-        real(dp) function at_er(r)
-            real(dp), intent(in) :: r
-            real(dp) :: pr(7)
-            pr = at(p%table, f, r)
-            at_er = pr(5)
-        end function at_er
 
         !> Next marker in lane i, false if there is none.
         logical function fresh(i)
@@ -477,13 +483,13 @@ contains
                 do
                     call rng_uniform(g(i), u(1)); call rng_uniform(g(i), u(2))
                     y(1, i) = control%start(1) + u(1)*(control%start(2) - control%start(1))
-                    e = at(f%table, f, y(1, i))
+                    call look_up(8, f%table, f, y(1, i), e)
                     if (u(2)*largest <= e(7)) exit
                 end do
             else
                 surface(i) = 1 + mod(m - 1, nb)
                 y(1, i) = place(surface(i))
-                e = at(f%table, f, y(1, i))
+                call look_up(8, f%table, f, y(1, i), e)
             end if
             do
                 call rng_uniform(g(i), u(1)); call rng_uniform(g(i), u(2)); call rng_uniform(g(i), u(3))
@@ -491,7 +497,7 @@ contains
                 call field(f, y(:, i:i), b(i:i), db(:, i:i))
                 if (u(3)*b(i)**2 <= (0.98_dp*e(8))**2) exit
             end do
-            pr = at(p%table, f, y(1, i))
+            call look_up(7, p%table, f, y(1, i), pr)
             log_n(i) = pr(1); log_t(i) = pr(2); temp(i) = pr(3)
             if (control%speed > 0) then
                 v(i) = control%speed
@@ -525,7 +531,7 @@ contains
                 nu = deflection(p, f, v(i), v(i)*sqrt(p%mass/(2*temp(i))), y(1, i))
             end if
             h(i) = control%step
-            e = at(f%table, f, y(1, i))
+            call look_up(8, f%table, f, y(1, i), e)
             x = v(i)*e(1)*b(i)/(e(2) + e(1)*e(3))/nu
             x = min(1 + 3/x**2, control%longest)/nu
             t(i) = 0; start(i) = control%c0*x; finish(i) = (control%c0 + control%c1)*x
@@ -545,7 +551,7 @@ contains
                 associate (c => d(m, speed_bin(i), :))
                     c = c + [1.0_dp, coefficient, coefficient**2]
                 end associate
-                pr = at(p%table, f, y(1, i))
+                call look_up(7, p%table, f, y(1, i), pr)
                 x = kinetic(i)/pr(3)
                 own(m, :3, 1) = -weight(i)*coefficient*[pr(6), (x - 1.5_dp)*pr(7), -p%z*qe*pr(5)/pr(3)]
                 own(m, :3, 2) = own(m, :3, 1)*kinetic(i)
@@ -576,9 +582,10 @@ contains
         real(dp), intent(in) :: y(:, :)
         real(dp), intent(out) :: b(:), db(:, :)
         real(dp) :: u, t(0:3), t_d(0:3), z(0:3), z_d(0:3), r(0:3), r_d(0:3), rate(3), &
-            line(3), plane(3)
+            c1, c2, c3, c4, line, slope, v, v_t, v_z, total, d1, d2, d3
         integer :: i, j, k, it, iz, ir
-        rate = [(f%n(1) - 1)/(f%r_high - f%r_low), f%n(2)/(2*pi), f%n(3)*f%nfp/(2*pi)]
+        rate(1) = (f%n(1) - 1)/(f%r_high - f%r_low)
+        rate(2) = f%n(2)/(2*pi); rate(3) = f%n(3)*f%nfp/(2*pi)
         do i = 1, size(b)
             u = min(max((y(1, i) - f%r_low)*rate(1), 0.0_dp), f%n(1) - 1.0_dp)
             ir = min(int(u), f%n(1) - 2); call basis(u - ir, r, r_d)
@@ -586,20 +593,21 @@ contains
             call basis(u - it, t, t_d)
             u = y(3, i)*rate(3); u = u - f%n(3)*floor(u/f%n(3)); iz = min(int(u), f%n(3) - 1)
             call basis(u - iz, z, z_d)
-            b(i) = 0; db(:, i) = 0
+            total = 0; d1 = 0; d2 = 0; d3 = 0
             do k = 0, 3
-                plane = 0
+                v = 0; v_t = 0; v_z = 0
                 do j = 0, 3
-                    associate (c => f%b(it:it + 3, iz + j, ir + k))
-                        line(1) = c(1)*t(0) + c(2)*t(1) + c(3)*t(2) + c(4)*t(3)
-                        line(2) = c(1)*t_d(0) + c(2)*t_d(1) + c(3)*t_d(2) + c(4)*t_d(3)
-                    end associate
-                    plane = plane + [z(j)*line(1), z(j)*line(2), z_d(j)*line(1)]
+                    c1 = f%b(it, iz + j, ir + k); c2 = f%b(it + 1, iz + j, ir + k)
+                    c3 = f%b(it + 2, iz + j, ir + k); c4 = f%b(it + 3, iz + j, ir + k)
+                    line = c1*t(0) + c2*t(1) + c3*t(2) + c4*t(3)
+                    slope = c1*t_d(0) + c2*t_d(1) + c3*t_d(2) + c4*t_d(3)
+                    v = v + z(j)*line; v_t = v_t + z(j)*slope; v_z = v_z + z_d(j)*line
                 end do
-                b(i) = b(i) + r(k)*plane(1)
-                db(:, i) = db(:, i) + [r_d(k)*plane(1), r(k)*plane(2), r(k)*plane(3)]
+                total = total + r(k)*v
+                d1 = d1 + r_d(k)*v; d2 = d2 + r(k)*v_t; d3 = d3 + r(k)*v_z
             end do
-            db(:, i) = db(:, i)*rate
+            b(i) = total
+            db(1, i) = d1*rate(1); db(2, i) = d2*rate(2); db(3, i) = d3*rate(3)
         end do
     end subroutine field
 
@@ -609,7 +617,7 @@ contains
         real(dp), intent(out) :: v(0:3), d(0:3)
         real(dp) :: o
         o = 1 - t
-        v = [o**3, 4 - 3*t**2*(1 + o), 4 - 3*o**2*(1 + t), t**3]/6
-        d = [-o**2, t*(3*t - 4), o*(4 - 3*o), t**2]/2
+        v(0) = o**3/6; v(1) = (4 - 3*t**2*(1 + o))/6; v(2) = (4 - 3*o**2*(1 + t))/6; v(3) = t**3/6
+        d(0) = -o**2/2; d(1) = t*(3*t - 4)/2; d(2) = o*(4 - 3*o)/2; d(3) = t**2/2
     end subroutine basis
 end module milca_neoclassical_mc

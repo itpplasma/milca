@@ -120,6 +120,77 @@ by cubic Hermite segments through the scan and the roots, exact for a cubic
 J. A diffusivity that depends on E_r weights J by D_E in steps 2-4, and the
 selection then differs.
 
+## Shares of the drives
+
+Gamma_a is linear in the three forces, so it splits exactly into
+
+    Gamma_a = -n_a [L1_a n_a'/n_a + (L2_a - 3 L1_a/2) T_a'/T_a - L1_a Z_a e E_r/T_a],     (8)
+
+with L1_a, L2_a at the full E_r in the E x B rate. `ambipolar_point_t` holds the
+three terms for particles and kinetic energy, `dk_ambipolar_profile` prints them in
+its `drive` lines. `dk_energy_table` lists D_a(K) along the energy at given E_r and
+the same shares from a Gauss quadrature of (2), a second route to the fluxes.
+The reference tables for other codes are in
+[plasma-edge](https://github.com/itpplasma/plasma-edge/tree/main/cases/electric-field).
+
+At r = 0.150 m of the W7-X case below and E_r = 9 kV/m, near the electron root
+(25 x 25 points, 60 polynomials), in 1e18/(m^2 s):
+
+| Species | dn/dr | dT/dr | E_r | sum |
+|---|---|---|---|---|
+| electrons | 0.33 | 7.00 | -1.57 | 5.76 |
+| protons | 0.43 | 0.60 | 4.56 | 5.60 |
+
+Without the share of dT_e/dr the electron flux is inwards, -1.24, and no electron
+root exists.
+
+## Radially global fluxes
+
+`milca_neoclassical_mc` follows guiding centres with pitch-angle scattering and
+measures the same fluxes with and without the local approximation. With a
+Maxwellian f_M(r, K) and df = 0 at the start, the deviation along an orbit is
+
+    df = -int f_M dW,   dW = dln n + (K/T - 3/2) dln T - dK/T,                           (9)
+
+since pitch-angle scattering conserves K and leaves f_M unchanged, and
+dK = -Z e dPhi along the orbit. The three terms of dW are the shares of (8). The
+flux in a radial bin of volume V is
+
+    Gamma = (1/V) sum_i P_i (1/tau) int df_i/f_M0 dr_i,                                  (10)
+
+P_i the number of particles that marker i stands for, taken over the time tau after
+the transient. The time unit of transient and average is the relaxation time
+1/nu_D + 3 nu_D/(v iota B/(G + iota I))^2, the second term for the diffusion along B
+in the Pfirsch-Schlueter regime.
+
+| | local | global |
+|---|---|---|
+| r, K | fixed | follow the orbit, m v^2/2 + Z e Phi conserved |
+| E x B | incompressible, (b^2/<b^2>) as in step 5 | exact |
+| magnetic drift | radial, in the drive only | all components |
+| result | D of Eq. (3) | flux between two radii, field and profiles vary along the orbit |
+
+`width` multiplies the magnetic drift and leaves the E x B drift unchanged. Fluxes are
+divided by width^2. For width -> 0 the orbits are thin, but K still changes by
+Z e E_r dr, which the local model drops. The difference between width = 1 and
+width -> 0 is the effect of the finite orbit width, that between width -> 0 and the
+local model the effect of the constant K and the incompressible E x B drift.
+
+The covariant component B_r is set to zero, exact for a vacuum field without
+toroidal current. Collisions are pitch-angle scattering without momentum
+conservation, as in the local model. E_r(r) is prescribed.
+
+D11* at r/a = 0.5 of the W7-X standard configuration, 40000 orbits, steps of 0.25 m,
+against `mono_coefficients_3d` (35 x 35 points, 80 polynomials):
+
+| nu* | v_E | orbits | deterministic |
+|---|---|---|---|
+| 0.0148 | 0 | 0.1705 +- 0.0023 | 0.1730 |
+| 0.0148 | 3e-4 | 0.1755 +- 0.0024 | 0.1729 |
+| 0.0148 | 1e-3 | 0.1712 +- 0.0023 | 0.1721 |
+
+A start of the average after 8 instead of 3 relaxation times gives 0.1718 +- 0.0032 at v_E = 0.
+
 ## Checks
 
 | Test | Claim | Oracle |
@@ -127,6 +198,10 @@ selection then differs.
 | `dk_ambipolar_cubic` | three roots, kinds, selection, U | cubic J with known roots and exact integral |
 | `dk_ambipolar_pair` | root pair between scan points, with and without slopes | cubic J with roots 600 V/m apart |
 | `dk_ambipolar_convolution` | particle fluxes of Eq. (1) at E_r = 0 and 3 kV/m | Gauss quadrature of Eqs. (1)-(3) over `mono_coefficients_3d`, nu_D written out, synthetic 3D surface, relative 1e-4 |
+| `dk_ambipolar_convolution` | shares of Eq. (8), each force alone | the same quadrature with the other two forces zero, 1e-4 of the largest share |
+| `neoclassical_mc_local` | D of orbits on a surface with E x B drift | `mono_coefficients_3d`, four standard errors of 3 to 4 % |
+| `neoclassical_mc_global` (slow) | Gamma and Q of orbits through the field at width = 0.01, for dn/dr and dT/dr | `ambipolar_current`, four standard errors |
+| `neoclassical_mc_energy` | v^2 from pitch and moment against energy conservation with E_r | falls with the step, below 1e-5 at 0.25 m |
 | `dk_ambipolar_slope` | dJ/dE_r of Eq. (6) | central difference, relative 1e-6 |
 | `dk_ambipolar_leaf_regeneration` | generated leaves, identity of step 6 | FortSym regeneration |
 | `dk_ambipolar_icnts` (slow) | D11* at v_E = 0, W7-X standard | published code spread, Beidler et al. (2011), Fig. 17 |
