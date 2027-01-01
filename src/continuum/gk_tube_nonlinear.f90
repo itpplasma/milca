@@ -41,14 +41,14 @@ module milca_gk_tube_nonlinear
     use milca_gk_flux_tube, only: hermite_functions, hermite_function_derivative
     use milca_gk_eik, only: gk_eik_t
     use fortnum_ode_rkc, only: rkc_scheme_t, rkc_scheme, rkc_complex_rhs_t, rkc_step
-    use milca_gk_tube_leaves, only: gk_tube_mode, gk_tube_velocity, gk_tube_total, gk_tube_density, gk_tube_potential, &
+    use milca_gk_tube_leaves, only: gk_tube_mode, gk_tube_velocity, gk_tube_total, gk_tube_density, gk_tube_current, gk_tube_potential, &
         gk_tube_advect, gk_tube_stream, gk_tube_rate, gk_tube_bracket, gk_tube_flux, gk_tube_energy
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
     implicit none
     private
     public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
         gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment, gk_nl_line, gk_nl_chain_apply, &
-        gk_nl_to_grid, gk_nl_from_grid
+        gk_nl_to_grid, gk_nl_from_grid, gk_nl_moments, gk_nl_potential_to_grid, gk_nl_bracket_at
     real(dp), parameter :: pi = 4*atan(1.0_dp)
 
     !> Chain of n links: plan on its n nz points, and k of exp(i k z) in the order of the transform.
@@ -69,6 +69,10 @@ module milca_gk_tube_nonlinear
         integer :: nx = 0, ny = 0, nv = 0, nmu = 0, nz = 0, nkx = 0, nky = 0, jtwist = 0
         real(dp) :: y0 = 10, x0 = 0, fprim = 0, tprim = 0, tau_ie = 1
         logical :: linear = .true., nonlinear = .true.
+        !> Species, over the reference values. Its v and mu are in its own thermal units
+        real(dp) :: charge = 1, density = 1, temperature = 1, mass = 1, vt = 1, zt = 1
+        !> phi and apar, the fluctuating vector potential, belong to several species and are set by milca_gk_tube_species
+        logical :: coupled = .false.
         real(dp) :: d_perp = 0, nu_v = 0, nu_mu = 0, nu = 0
         integer :: p_perp = 2, p_v = 4, p_mu = 6
         real(dp) :: cfl = 0.9_dp, dt_max = 0.05_dp
@@ -92,7 +96,7 @@ module milca_gk_tube_nonlinear
         !> State G exp(-v^2/4 - mu B/2) on (v, mu, z, k_x, k_y), and time.
         complex(dp), allocatable :: q(:, :, :, :, :)
         real(dp) :: t = 0
-        complex(dp), allocatable :: phi(:, :, :)
+        complex(dp), allocatable :: phi(:, :, :), apar(:, :, :)
         real(dp), allocatable :: kx(:), ky(:), v(:), mu(:), bmag(:), dbdz(:)
         real(dp), allocatable :: dv(:, :), hv(:, :), hmu(:, :)
         real(dp), allocatable :: w(:, :, :), sf(:, :, :), en(:, :, :)
@@ -107,7 +111,7 @@ module milca_gk_tube_nonlinear
         type(fortnum_fft_plan_t) :: planx, plany
         type(fortnum_fft_workspace_t), allocatable :: wsx(:), wsy(:)
         complex(dp), allocatable :: fa(:, :, :), fb(:, :, :), ybuf(:, :)
-        real(dp), allocatable :: cx(:, :, :), cy(:, :, :)
+        real(dp), allocatable :: cx(:, :, :), cy(:, :, :), ax(:, :, :), ay(:, :, :)
     end type
     !> The collision part of the right-hand side for the RKC step.
     type, extends(rkc_complex_rhs_t) :: nl_collisions_t
@@ -174,7 +178,8 @@ contains
         s%nky = 1 + (s%ny - 1)/3
         s%nkx = 1 + 2*((s%nx - 1)/3)
         s%dz = g%z(2) - g%z(1)
-        s%gradpar = g%gradpar; s%kxfac = g%kxfac
+        s%vt = sqrt(s%temperature/s%mass); s%zt = s%charge/s%temperature
+        s%gradpar = s%vt*g%gradpar; s%kxfac = g%kxfac
         s%bmag = g%bmag; s%dbdz = g%dbdz
         if (s%periodic) then
             if (.not. s%x0 > 0) return
@@ -227,7 +232,7 @@ contains
         damp = [(merge(s%nu_v*(real(m, dp)/(s%nv - 1))**s%p_v, 0.0_dp, m > 2), m=0, s%nv - 1)]
         s%hv = filter_matrix(ph, damp, lam)
         damp = [(merge(s%nu_v*2.3_dp*(s%p_v + 0.5_dp)*real(m, dp)**s%p_v/real(s%nv - 1, dp)**(s%p_v + 0.5_dp) &
-            *abs(g%gradpar), 0.0_dp, m > 2), m=0, s%nv - 1)]
+            *abs(s%gradpar), 0.0_dp, m > 2), m=0, s%nv - 1)]
         s%hvk = filter_matrix(ph, damp, lam)
         ph = laguerre_functions(y)
         lam = wy*exp(y)
@@ -244,6 +249,8 @@ contains
                     call gk_tube_mode(s%kx(i), s%ky(j), g%bmag(k), g%gds2(k), g%gds21(k), g%gds22(k), g%shat, &
                         g%cvdrift(k), g%cvdrift0(k), g%gbdrift(k), g%gbdrift0(k), &
                         s%kperp2(k, i, j), s%cvd(k, i, j), s%gbd(k, i, j))
+                    s%kperp2(k, i, j) = s%kperp2(k, i, j)*s%mass*s%temperature/s%charge**2
+                    s%cvd(k, i, j) = s%cvd(k, i, j)/s%zt; s%gbd(k, i, j) = s%gbd(k, i, j)/s%zt
                     do b = 1, s%nmu
                         s%j0(b, k, i, j) = bessel_j0(sqrt(2*s%mu(b)*g%bmag(k)*s%kperp2(k, i, j)))
                         s%j1(b, k, i, j) = bessel_j1(sqrt(2*s%mu(b)*g%bmag(k)*s%kperp2(k, i, j)))
@@ -255,7 +262,7 @@ contains
         end do
         ! GX's jacobian 1/(drhodpsi gradpar B) without its constant factors.
         s%wz = (1/g%bmag)/sum(1/g%bmag)
-        s%fluxfac = (1/g%bmag)/sum(g%grho/g%bmag)
+        s%fluxfac = s%density*s%temperature*(1/g%bmag)/sum(g%grho/g%bmag)
         allocate (s%avgden(s%nkx))
         do i = 1, s%nkx
             s%avgden(i) = sum(s%wz*(s%den(:, i, 1) - s%tau_ie)/s%den(:, i, 1))
@@ -274,8 +281,8 @@ contains
         else
             s%rate_lin = s%rate_lin + s%rate_coll
         end if
-        allocate (s%q(s%nv, s%nmu, s%nz, s%nkx, s%nky), s%phi(s%nz, s%nkx, s%nky))
-        s%q = 0; s%phi = 0
+        allocate (s%q(s%nv, s%nmu, s%nz, s%nkx, s%nky), s%phi(s%nz, s%nkx, s%nky), s%apar(s%nz, s%nkx, s%nky))
+        s%q = 0; s%phi = 0; s%apar = 0
         allocate (s%h, s%k1, s%k2, s%k3, s%k4, s%tmp, mold=s%q)
         if (s%rkc%stages >= 2) allocate (s%rkc_work(size(s%q), 4))
         call init_chains(s)
@@ -290,6 +297,7 @@ contains
         end do
         allocate (s%fa(s%nx, s%ny, nt), s%fb(s%nx, s%ny, nt), s%ybuf(s%ny, nt), &
             s%cx(s%nx, s%ny, nt), s%cy(s%nx, s%ny, nt))
+        if (s%coupled) allocate (s%ax, s%ay, mold=s%cx)
         status = 0
     end subroutine gk_nl_init
 
@@ -440,28 +448,49 @@ contains
         ph = ph*spread(exp(-y/2), 2, n)
     end function laguerre_functions
 
-    !> s%phi of the state q by quasineutrality (2).
-    subroutine gk_nl_fields(s, q)
-        type(gk_nl_t), intent(inout) :: s
+    !> int J0 G F_M of the state q, and with current int v_par J0 G F_M, v_par over the reference speed.
+    subroutine gk_nl_moments(s, q, density, current)
+        type(gk_nl_t), intent(in) :: s
         complex(dp), intent(in) :: q(:, :, :, :, :)
-        complex(dp) :: avg, n(s%nv), a0, n_z(s%nz)
+        complex(dp), intent(out) :: density(:, :, :)
+        complex(dp), intent(out), optional :: current(:, :, :)
+        complex(dp) :: n(s%nv)
         integer :: i, j, k, b
-        !$omp parallel do collapse(2) schedule(static) private(k, b, n, a0)
+        density = 0
+        if (present(current)) current = 0
+        !$omp parallel do collapse(2) schedule(static) private(k, b, n)
         do j = 1, s%nky
             do i = 1, s%nkx
                 do k = 1, s%nz
-                    a0 = 0
                     do b = 1, s%nmu
                         call gk_tube_density(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, s%j0(b, k, i, j), s%w(:, b, k), &
                             n%re, n%im)
-                        a0 = a0 + sum(n)
+                        density(k, i, j) = density(k, i, j) + sum(n)
+                        if (.not. present(current)) cycle
+                        call gk_tube_current(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, s%v, s%vt, s%j0(b, k, i, j), &
+                            s%w(:, b, k), n%re, n%im)
+                        current(k, i, j) = current(k, i, j) + sum(n)
                     end do
-                    call gk_tube_potential(a0%re, a0%im, 0.0_dp, 0.0_dp, s%tau_ie, s%den(k, i, j), &
-                        s%phi(k, i, j)%re, s%phi(k, i, j)%im)
                 end do
             end do
         end do
         !$omp end parallel do
+    end subroutine gk_nl_moments
+
+    !> s%phi of the state q by quasineutrality (2). Nothing for a species whose fields others share.
+    subroutine gk_nl_fields(s, q)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in) :: q(:, :, :, :, :)
+        complex(dp) :: avg, n_z(s%nz), density(s%nz, s%nkx, s%nky)
+        integer :: i, j
+        if (s%coupled) return
+        call gk_nl_moments(s, q, density)
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                call gk_tube_potential(density(:, i, j)%re, density(:, i, j)%im, 0.0_dp, 0.0_dp, s%tau_ie, s%den(:, i, j), &
+                    s%phi(:, i, j)%re, s%phi(:, i, j)%im)
+            end do
+        end do
         s%phi(:, 1, 1) = 0
         do i = 2, s%nkx
             avg = sum(s%wz*s%phi(:, i, 1))/s%avgden(i)
@@ -488,7 +517,7 @@ contains
                 do k = 1, s%nz
                     do b = 1, s%nmu
                         call gk_tube_total(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, s%phi(k, i, j)%re, s%phi(k, i, j)%im, &
-                            s%j0(b, k, i, j), s%sf(:, b, k), s%h(:, b, k, i, j)%re, s%h(:, b, k, i, j)%im)
+                            s%apar(k, i, j)%re, s%apar(k, i, j)%im, s%v, s%vt, s%zt, s%j0(b, k, i, j), s%sf(:, b, k), s%h(:, b, k, i, j)%re, s%h(:, b, k, i, j)%im)
                     end do
                 end do
             end do
@@ -562,7 +591,7 @@ contains
             associate (h => s%h(:, b, k, i, j))
                 m = matmul(s%dv, h)
                 call gk_tube_rate(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, h%re, h%im, s%phi(k, i, j)%re, &
-                    s%phi(k, i, j)%im, m%re, m%im, st%re, st%im, s%v, s%mu(b), s%bmag(k), s%dbdz(k), s%gradpar, &
+                    s%phi(k, i, j)%im, s%apar(k, i, j)%re, s%apar(k, i, j)%im, m%re, m%im, st%re, st%im, s%v, s%vt, s%mu(b), s%bmag(k), s%dbdz(k), s%gradpar, &
                     s%cvd(k, i, j), s%gbd(k, i, j), s%ky(j), s%fprim, s%tprim, s%j0(b, k, i, j), s%sf(:, b, k), &
                     s%hyp(i, j), s%damp_ends/s%dt_step*s%endw(k, i, j), d(:, b)%re, d(:, b)%im)
             end associate
@@ -601,27 +630,55 @@ contains
         complex(dp), intent(in) :: q(:, :, :, :, :)
         integer, intent(in) :: b, k, t
         complex(dp), intent(inout) :: d(:, :, :)
-        complex(dp) :: chi(s%nkx, s%nky), r1(s%nkx, s%nky), r2(s%nkx, s%nky)
+        complex(dp) :: r1(s%nkx, s%nky), r2(s%nkx, s%nky)
         integer :: a, a2
-        chi = s%j0(b, k, :, :)*s%phi(k, :, :)
-        call gk_nl_to_grid(s, chi, t)
-        s%cx(:, :, t) = real(s%fa(:, :, t), dp)
-        s%cy(:, :, t) = aimag(s%fa(:, :, t))
+        call gk_nl_potential_to_grid(s, s%phi, s%apar, b, k, t)
         do a = 1, s%nv, 2
             a2 = min(a + 1, s%nv)
             call gk_nl_to_grid(s, q(a, b, k, :, :), t)
             s%fb(:, :, t)%im = 0
-            call gk_tube_bracket(s%fa(:, :, t)%re, s%fa(:, :, t)%im, s%cx(:, :, t), s%cy(:, :, t), s%kxfac, s%fb(:, :, t)%re)
+            call gk_nl_bracket_at(s, a, t, s%kxfac, .false.)
             if (a2 > a) then
                 call gk_nl_to_grid(s, q(a2, b, k, :, :), t)
-                call gk_tube_bracket(s%fa(:, :, t)%re, s%fa(:, :, t)%im, s%cx(:, :, t), s%cy(:, :, t), s%kxfac, &
-                    s%fb(:, :, t)%im)
+                call gk_nl_bracket_at(s, a2, t, s%kxfac, .true.)
             end if
             call gk_nl_from_grid(s, t, r1, r2)
             d(a, :, :) = d(a, :, :) + r1
             if (a2 > a) d(a2, :, :) = d(a2, :, :) + r2
         end do
     end subroutine nonlinear_slab
+
+    !> Gradients of J0 phi and, for several species, of J0 apar at (mu_b, z_k) on the grid, in place t.
+    subroutine gk_nl_potential_to_grid(s, phi, apar, b, k, t)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in) :: phi(:, :, :), apar(:, :, :)
+        integer, intent(in) :: b, k, t
+        if (s%coupled) then
+            call gk_nl_to_grid(s, s%j0(b, k, :, :)*apar(k, :, :), t)
+            s%ax(:, :, t) = s%fa(:, :, t)%re; s%ay(:, :, t) = s%fa(:, :, t)%im
+        end if
+        call gk_nl_to_grid(s, s%j0(b, k, :, :)*phi(k, :, :), t)
+        s%cx(:, :, t) = s%fa(:, :, t)%re; s%cy(:, :, t) = s%fa(:, :, t)%im
+    end subroutine gk_nl_potential_to_grid
+
+    !> scale {f, J0 (phi - vt v_a apar)} on the grid, grad f in s%fa(:, :, t), into the real or the imaginary part of
+    !> s%fb(:, :, t). gfortran 12 does not pass such a part to an argument of assumed shape.
+    subroutine gk_nl_bracket_at(s, a, t, scale, imaginary)
+        type(gk_nl_t), intent(inout) :: s
+        integer, intent(in) :: a, t
+        real(dp), intent(in) :: scale
+        logical, intent(in) :: imaginary
+        real(dp) :: u(s%nx, s%ny), w(s%nx, s%ny)
+        u = s%cx(:, :, t); w = s%cy(:, :, t)
+        if (s%coupled) then
+            u = u - s%vt*s%v(a)*s%ax(:, :, t); w = w - s%vt*s%v(a)*s%ay(:, :, t)
+        end if
+        if (imaginary) then
+            call gk_tube_bracket(s%fa(:, :, t)%re, s%fa(:, :, t)%im, u, w, scale, s%fb(:, :, t)%im)
+        else
+            call gk_tube_bracket(s%fa(:, :, t)%re, s%fa(:, :, t)%im, u, w, scale, s%fb(:, :, t)%re)
+        end if
+    end subroutine gk_nl_bracket_at
 
     !> s%fa(:, :, t) = d/dx u + i d/dy u on the nx x ny grid for the dealiased half
     !> spectrum u (k_y >= 0; k_y = 0 taken from k_x >= 0 and its conjugate).
@@ -693,16 +750,21 @@ contains
     !> E x B rate kxfac (k_x,max max|d phi/dy| + k_y,max max|d phi/dx|).
     real(dp) function gk_nl_dt(s) result(dt)
         type(gk_nl_t), intent(inout) :: s
-        real(dp) :: vx, vy
+        real(dp) :: vx, vy, ax, ay, flutter
         integer :: k
-        vx = 0; vy = 0
+        vx = 0; vy = 0; ax = 0; ay = 0; flutter = s%vt*maxval(s%v)
         if (s%nonlinear) then
             call gk_nl_fields(s, s%q)
             do k = 1, s%nz
                 call gk_nl_to_grid(s, s%phi(k, :, :), 1)
                 vx = max(vx, maxval(abs(aimag(s%fa(:, :, 1)))))
                 vy = max(vy, maxval(abs(real(s%fa(:, :, 1), dp))))
+                if (.not. s%coupled) cycle
+                call gk_nl_to_grid(s, s%apar(k, :, :), 1)
+                ax = max(ax, maxval(abs(aimag(s%fa(:, :, 1)))))
+                ay = max(ay, maxval(abs(real(s%fa(:, :, 1), dp))))
             end do
+            vx = vx + flutter*ax; vy = vy + flutter*ay
         end if
         dt = min(s%dt_max, s%cfl*2.5_dp/(merge(s%rate_lin, 0.0_dp, s%linear) &
             + abs(s%kxfac)*(maxval(s%kx)*vx + maxval(s%ky)*vy)))
@@ -765,23 +827,27 @@ contains
 
     !> Ion heat flux in gyro-Bohm units, GX's definition:
     !> sum_z fluxfac sum_(k_y > 0) 2 Re[conj(i k_y phi) int J0 (v^2/2 + mu B) G F_M].
-    real(dp) function gk_nl_heat_flux(s) result(qi)
+    !> gamma: the particle flux, over n_ref c_s (rho/a)^2.
+    real(dp) function gk_nl_heat_flux(s, gamma) result(qi)
         type(gk_nl_t), intent(inout) :: s
-        real(dp) :: part(s%nv)
+        real(dp), intent(out), optional :: gamma
+        real(dp) :: part(s%nv), particles(s%nv), total
         integer :: i, j, k, b
         call gk_nl_fields(s, s%q)
-        qi = 0
+        qi = 0; total = 0
         do j = 2, s%nky
             do i = 1, s%nkx
                 do k = 1, s%nz
                     do b = 1, s%nmu
                         call gk_tube_flux(s%q(:, b, k, i, j)%re, s%q(:, b, k, i, j)%im, s%phi(k, i, j)%re, s%phi(k, i, j)%im, &
-                            s%v, s%mu(b), s%bmag(k), s%ky(j), s%j0(b, k, i, j), s%w(:, b, k), s%fluxfac(k), part)
-                        qi = qi + sum(part)
+                            s%apar(k, i, j)%re, s%apar(k, i, j)%im, s%v, s%vt, s%mu(b), s%bmag(k), s%ky(j), s%j0(b, k, i, j), &
+                            s%w(:, b, k), s%fluxfac(k), part, particles)
+                        qi = qi + sum(part); total = total + sum(particles)
                     end do
                 end do
             end do
         end do
+        if (present(gamma)) gamma = total/s%temperature
     end function gk_nl_heat_flux
 
     !> Quadratic invariants of the E x B term, with the Hermitian weight 2 of k_y > 0

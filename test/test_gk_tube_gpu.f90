@@ -9,7 +9,10 @@ program test_gk_tube_gpu
         gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra
     use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_rhs_jvp, gk_nl_rhs_vjp, GK_PARAMETERS
     use milca_gk_tube_gpu, only: gk_gpu_t, gk_gpu_init, gk_gpu_free, gk_gpu_put, gk_gpu_get, gk_gpu_rhs, gk_gpu_jvp, &
-        gk_gpu_vjp, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_sums_t
+        gk_gpu_vjp, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_sums_t, gk_gpu_group_t, gk_gpu_join, gk_gpu_part, &
+        gk_gpu_group_rhs, gk_gpu_group_jvp, gk_gpu_group_vjp, gk_gpu_group_advance, gk_gpu_group_diagnose
+    use milca_gk_tube_species, only: gk_plasma_t, gk_state_t, gk_plasma_init, gk_plasma_rhs, gk_plasma_step, gk_plasma_dt, &
+        gk_plasma_jvp, gk_plasma_vjp, gk_plasma_energy
     implicit none
     integer, parameter :: nz = 32
     type(gk_eik_t) :: e
@@ -96,8 +99,102 @@ program test_gk_tube_gpu
         call gk_gpu_free(g)
     end do
     end do
+    call plasma()
     print '(a)', 'All tests passed!'
 contains
+    !> Ions and electrons with fluctuations of phi and A, sharing both fields.
+    subroutine plasma()
+        type(gk_plasma_t) :: p
+        type(gk_gpu_group_t) :: c
+        type(gk_gpu_sums_t), allocatable :: sums(:)
+        type(gk_state_t), dimension(2) :: x, dx, y, u, h
+        real(dp) :: dp_(GK_PARAMETERS, 2), one(GK_PARAMETERS, 2), two(GK_PARAMETERS, 2), heat(2), energy, gamma, parts
+        integer :: n
+        print '(a)', 'ions and electrons, phi and A'
+        allocate (p%s(2)); p%beta = 0.01_dp
+        p%s%nx = 24; p%s%ny = 12; p%s%nv = 6; p%s%nmu = 3; p%s%y0 = 10; p%s%fprim = 0.8_dp; p%s%tprim = [2.49_dp, 1.5_dp]
+        p%s%par_fourier = .true.; p%s%d_perp = 0.05_dp; p%s%nu_v = 1; p%s%nu_v_kpar = .true.; p%s%damp_ends = 0.1_dp
+        p%s%nu = [0.1_dp, 0.3_dp]; p%s%dt_step = 0.01_dp
+        p%s(1)%temperature = 1.3_dp; p%s(2)%charge = -1; p%s(2)%mass = 0.01_dp
+        call gk_plasma_init(p, geo, st)
+        if (st /= 0) error stop 'gk_plasma_init'
+        s = p%s(1)
+        do n = 1, 2
+            call random_state(x(n)%q, 1.0_dp); call random_state(dx(n)%q, 1.0_dp); call random_state(u(n)%q, 1.0_dp)
+            y(n)%q = x(n)%q
+        end do
+        dp_(:, 1) = dpar; dp_(:, 2) = -dpar
+        do i = 1, 2
+            single = i == 2
+            bound = merge(4e-6_dp, 2e-13_dp, single); p%s%dt_step = 0.01_dp
+            call gk_gpu_join(c, p, single, .true., st)
+            if (st /= 0) error stop 'gk_gpu_join'
+            print '(a, l2)', 'single precision', single
+            do n = 1, 2
+                call gk_gpu_put(c%g(n), 4, x(n)%q, st); call gk_gpu_put(c%g(n), 5, dx(n)%q, st); call gk_gpu_put(c%g(n), 6, u(n)%q, st)
+            end do
+            call gk_plasma_rhs(p, x, y)
+            call gk_gpu_group_rhs(c, 4, 7, 0.01_dp, st); call compare(c, y, 'right-hand side', 7)
+            call gk_plasma_jvp(p, x, dx, dp_, y)
+            call gk_gpu_group_jvp(c, 4, 5, 7, 0.01_dp, dp_, st); call compare(c, y, 'tangent', 7)
+            call gk_plasma_vjp(p, x, u, y, one)
+            call gk_gpu_group_vjp(c, p, 4, 6, 7, 0.01_dp, two, st); call compare(c, y, 'adjoint', 7)
+            call check('adjoint of the parameters', maxval(abs(one - two))/maxval(abs(one)))
+            y = x
+            do steps = 1, 10
+                dt = gk_plasma_dt(p, y)
+                call gk_plasma_step(p, y, dt)
+                if (steps == 1) t = 0
+                t = t + dt
+            end do
+            do n = 1, 2
+                call gk_gpu_put(c%g(n), 0, x(n)%q, st)
+            end do
+            wg = 0
+            call gk_gpu_group_advance(c, wg, t, steps, dt, st)
+            if (steps < 10 .or. steps > 11) error stop 'FAIL: number of steps'
+            call compare(c, y, 'ten steps', 0, 10)
+            do n = 1, 2
+                call gk_gpu_put(c%g(n), 0, y(n)%q, st)
+            end do
+            call gk_plasma_energy(p, y, h, energy, heat)
+            call gk_gpu_group_diagnose(c, p, dt, sums, st)
+            if (st /= 0) error stop 'gk_gpu_group_diagnose'
+            call check('free energy', abs(sum(sums%w) - energy)/energy)
+            call check('heat fluxes', maxval(abs(sums%q - heat))/maxval(abs(heat))/10)
+            qi = gk_nl_heat_flux(p%s(2), gamma)
+            call check('particle fluxes', max(abs(sums(2)%gamma - gamma), abs(sums(1)%gamma - gamma))/maxval(abs(heat)))
+            parts = sum(sums%drive + sums%filter + sums%viscosity + sums%ends + sums%collisions)
+            print '(a, 6es13.5)', 'dW/dt, drive, filter, viscosity, ends, collisions', sum(sums%total), sum(sums%drive), &
+                sum(sums%filter), sum(sums%viscosity), sum(sums%ends), sum(sums%collisions)
+            call check('free-energy balance', abs(sum(sums%total) - parts)/sum(abs(sums%drive) + abs(sums%filter) &
+                + abs(sums%viscosity) + abs(sums%ends) + abs(sums%collisions))/10)
+            call gk_gpu_part(c)
+        end do
+    end subroutine plasma
+
+    subroutine compare(c, y, what, place, steps)
+        type(gk_gpu_group_t), intent(in) :: c
+        type(gk_state_t), intent(in) :: y(2)
+        character(*), intent(in) :: what
+        integer, intent(in) :: place
+        integer, intent(in), optional :: steps !! the error is that per step
+        complex(dp), allocatable :: z(:, :, :, :, :)
+        real(dp) :: far
+        integer :: m
+        if (st /= 0) error stop 'card'
+        far = 0
+        do m = 1, 2
+            allocate (z, mold=y(m)%q)
+            call gk_gpu_get(c%g(m), place, z, st)
+            if (st /= 0) error stop 'gk_gpu_get'
+            far = max(far, distance(y(m)%q, z))
+            deallocate (z)
+        end do
+        if (present(steps)) far = far/steps
+        call check(what, far)
+    end subroutine compare
+
     subroutine fetch()
         if (st /= 0) error stop 'card'
         call gk_gpu_get(g, 7, b, st)
