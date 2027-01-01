@@ -1,0 +1,7 @@
+! nested_equilibrium equilibrium.nml: tokamak with elongation 1.6, 2.5 T, 1.1 % pressure, start of both cases
+&nested_input
+  nfp = 1, mpol = 2, ntor = 0, phiedge = 12.566,
+  rbc(0,0) = 3.0, rbc(0,1) = 1.0, rbc(0,2) = 0.1, zbs(0,1) = 1.6,
+  iota = 0.6, -0.35, pressure = 4e4, -8e4, 4e4,
+  map_mpol = 10, radial_elements = 24, tolerance = 1e-10, wout_file = 'wout_start.nc'
+/

@@ -1,0 +1,115 @@
+case,cells,dt_s,quantity,place,milca,torax,difference_percent
+held current,50,0.04,resistivity [Ohm m],axis,4.788628e-09,4.787936e-09,0.0144
+held current,50,0.04,resistivity [Ohm m],edge,3.514857e-08,3.515663e-08,-0.0229
+held current,50,0.04,resistivity [Ohm m],largest difference,3.502457e-08,3.500986e-08,0.0420
+held current,50,0.04,current [A],t = 0 s,2205297,2205160,0.0062
+held current,50,0.04,current [A],t = 2 s,2205297,2205160,0.0062
+held current,50,0.04,current [A],t = 4 s,2205297,2205160,0.0062
+held current,50,0.04,current [A],t = 6 s,2205297,2205160,0.0062
+held current,50,0.04,current [A],t = 8 s,2205297,2205160,0.0062
+held current,50,0.04,current [A],t = 10 s,2205297,2205160,0.0062
+held current,50,0.04,iota at the start,s = 0.25,0.5125,0.5125,-0.0000
+held current,50,0.04,iota at the start,s = 0.5,0.425,0.425,-0.0000
+held current,50,0.04,iota at the start,s = 0.75,0.3375,0.3375,0.0000
+held current,50,0.04,iota at the end,s = 0.05,0.6739924,0.6739502,0.0063
+held current,50,0.04,iota at the end,s = 0.20,0.5967072,0.5966946,0.0021
+held current,50,0.04,iota at the end,s = 0.35,0.5133693,0.5133668,0.0005
+held current,50,0.04,iota at the end,s = 0.50,0.4360258,0.4360237,0.0005
+held current,50,0.04,iota at the end,s = 0.65,0.3688963,0.3688874,0.0024
+held current,50,0.04,iota at the end,s = 0.80,0.3122654,0.3122514,0.0045
+held current,50,0.04,iota at the end,s = 0.95,0.2644684,0.2644493,0.0072
+held current,100,0.02,resistivity [Ohm m],axis,4.787391e-09,4.78716e-09,0.0048
+held current,100,0.02,resistivity [Ohm m],edge,3.515208e-08,3.515663e-08,-0.0129
+held current,100,0.02,resistivity [Ohm m],largest difference,3.512563e-08,3.511933e-08,0.0179
+held current,100,0.02,current [A],t = 0 s,2205297,2205160,0.0062
+held current,100,0.02,current [A],t = 2 s,2205297,2205160,0.0062
+held current,100,0.02,current [A],t = 4 s,2205297,2205160,0.0062
+held current,100,0.02,current [A],t = 6 s,2205297,2205160,0.0062
+held current,100,0.02,current [A],t = 8 s,2205297,2205160,0.0062
+held current,100,0.02,current [A],t = 10 s,2205297,2205160,0.0062
+held current,100,0.02,iota at the start,s = 0.25,0.5125,0.5125,-0.0000
+held current,100,0.02,iota at the start,s = 0.5,0.425,0.425,-0.0000
+held current,100,0.02,iota at the start,s = 0.75,0.3375,0.3375,0.0000
+held current,100,0.02,iota at the end,s = 0.05,0.6741152,0.6741085,0.0010
+held current,100,0.02,iota at the end,s = 0.20,0.5968725,0.5968533,0.0032
+held current,100,0.02,iota at the end,s = 0.35,0.5135228,0.5135007,0.0043
+held current,100,0.02,iota at the end,s = 0.50,0.4361462,0.4361226,0.0054
+held current,100,0.02,iota at the end,s = 0.65,0.3689731,0.3689505,0.0061
+held current,100,0.02,iota at the end,s = 0.80,0.3123042,0.3122827,0.0069
+held current,100,0.02,iota at the end,s = 0.95,0.2644733,0.2644539,0.0073
+held current,200,0.01,resistivity [Ohm m],axis,4.787069e-09,4.786966e-09,0.0022
+held current,200,0.01,resistivity [Ohm m],edge,3.515718e-08,3.515663e-08,0.0016
+held current,200,0.01,resistivity [Ohm m],largest difference,3.515016e-08,3.514723e-08,0.0083
+held current,200,0.01,current [A],t = 0 s,2205297,2205160,0.0062
+held current,200,0.01,current [A],t = 2 s,2205297,2205160,0.0062
+held current,200,0.01,current [A],t = 4 s,2205297,2205160,0.0062
+held current,200,0.01,current [A],t = 6 s,2205297,2205160,0.0062
+held current,200,0.01,current [A],t = 8 s,2205297,2205160,0.0062
+held current,200,0.01,current [A],t = 10 s,2205297,2205160,0.0062
+held current,200,0.01,iota at the start,s = 0.25,0.5125,0.5125,-0.0000
+held current,200,0.01,iota at the start,s = 0.5,0.425,0.425,0.0000
+held current,200,0.01,iota at the start,s = 0.75,0.3375,0.3375,0.0000
+held current,200,0.01,iota at the end,s = 0.05,0.6741463,0.6741483,-0.0003
+held current,200,0.01,iota at the end,s = 0.20,0.5969144,0.5968935,0.0035
+held current,200,0.01,iota at the end,s = 0.35,0.5135617,0.5135346,0.0053
+held current,200,0.01,iota at the end,s = 0.50,0.4361768,0.4361479,0.0066
+held current,200,0.01,iota at the end,s = 0.65,0.3689928,0.3689667,0.0071
+held current,200,0.01,iota at the end,s = 0.80,0.3123144,0.312291,0.0075
+held current,200,0.01,iota at the end,s = 0.95,0.2644749,0.2644555,0.0073
+held voltage,50,0.04,resistivity [Ohm m],axis,4.788628e-09,4.787936e-09,0.0144
+held voltage,50,0.04,resistivity [Ohm m],edge,3.514857e-08,3.515663e-08,-0.0229
+held voltage,50,0.04,resistivity [Ohm m],largest difference,3.502457e-08,3.500986e-08,0.0420
+held voltage,50,0.04,current [A],t = 0 s,2205297,2205160,0.0062
+held voltage,50,0.04,current [A],t = 2 s,2879195,2878923,0.0095
+held voltage,50,0.04,current [A],t = 4 s,3141119,3140965,0.0049
+held voltage,50,0.04,current [A],t = 6 s,3349948,3349852,0.0029
+held voltage,50,0.04,current [A],t = 8 s,3530103,3530045,0.0016
+held voltage,50,0.04,current [A],t = 10 s,3690931,3690901,0.0008
+held voltage,50,0.04,iota at the start,s = 0.25,0.5125,0.5125,-0.0000
+held voltage,50,0.04,iota at the start,s = 0.5,0.425,0.425,-0.0000
+held voltage,50,0.04,iota at the start,s = 0.75,0.3375,0.3375,0.0000
+held voltage,50,0.04,iota at the end,s = 0.05,0.7083168,0.708328,-0.0016
+held voltage,50,0.04,iota at the end,s = 0.20,0.7016947,0.7016614,0.0047
+held voltage,50,0.04,iota at the end,s = 0.35,0.6719801,0.6719645,0.0023
+held voltage,50,0.04,iota at the end,s = 0.50,0.6209601,0.6209701,-0.0016
+held voltage,50,0.04,iota at the end,s = 0.65,0.5594325,0.5594444,-0.0021
+held voltage,50,0.04,iota at the end,s = 0.80,0.4966019,0.4966077,-0.0012
+held voltage,50,0.04,iota at the end,s = 0.95,0.4372866,0.437278,0.0020
+held voltage,100,0.02,resistivity [Ohm m],axis,4.787391e-09,4.78716e-09,0.0048
+held voltage,100,0.02,resistivity [Ohm m],edge,3.515208e-08,3.515663e-08,-0.0129
+held voltage,100,0.02,resistivity [Ohm m],largest difference,3.512563e-08,3.511933e-08,0.0179
+held voltage,100,0.02,current [A],t = 0 s,2205297,2205160,0.0062
+held voltage,100,0.02,current [A],t = 2 s,2878078,2878060,0.0006
+held voltage,100,0.02,current [A],t = 4 s,3139777,3139780,-0.0001
+held voltage,100,0.02,current [A],t = 6 s,3348482,3348495,-0.0004
+held voltage,100,0.02,current [A],t = 8 s,3528554,3528574,-0.0006
+held voltage,100,0.02,current [A],t = 10 s,3689321,3689347,-0.0007
+held voltage,100,0.02,iota at the start,s = 0.25,0.5125,0.5125,-0.0000
+held voltage,100,0.02,iota at the start,s = 0.5,0.425,0.425,-0.0000
+held voltage,100,0.02,iota at the start,s = 0.75,0.3375,0.3375,0.0000
+held voltage,100,0.02,iota at the end,s = 0.05,0.7084323,0.7084382,-0.0008
+held voltage,100,0.02,iota at the end,s = 0.20,0.7018451,0.7018505,-0.0008
+held voltage,100,0.02,iota at the end,s = 0.35,0.6720944,0.6721006,-0.0009
+held voltage,100,0.02,iota at the end,s = 0.50,0.6210095,0.6210146,-0.0008
+held voltage,100,0.02,iota at the end,s = 0.65,0.5593982,0.5594019,-0.0007
+held voltage,100,0.02,iota at the end,s = 0.80,0.4964945,0.4964945,-0.0000
+held voltage,100,0.02,iota at the end,s = 0.95,0.4371114,0.437109,0.0005
+held voltage,200,0.01,resistivity [Ohm m],axis,4.787069e-09,4.786966e-09,0.0022
+held voltage,200,0.01,resistivity [Ohm m],edge,3.515718e-08,3.515663e-08,0.0016
+held voltage,200,0.01,resistivity [Ohm m],largest difference,3.515016e-08,3.514723e-08,0.0083
+held voltage,200,0.01,current [A],t = 0 s,2205297,2205160,0.0062
+held voltage,200,0.01,current [A],t = 2 s,2877790,2877836,-0.0016
+held voltage,200,0.01,current [A],t = 4 s,3139433,3139475,-0.0013
+held voltage,200,0.01,current [A],t = 6 s,3348107,3348148,-0.0012
+held voltage,200,0.01,current [A],t = 8 s,3528158,3528198,-0.0011
+held voltage,200,0.01,current [A],t = 10 s,3688910,3688950,-0.0011
+held voltage,200,0.01,iota at the start,s = 0.25,0.5125,0.5125,-0.0000
+held voltage,200,0.01,iota at the start,s = 0.5,0.425,0.425,0.0000
+held voltage,200,0.01,iota at the start,s = 0.75,0.3375,0.3375,0.0000
+held voltage,200,0.01,iota at the end,s = 0.05,0.7084614,0.7084659,-0.0006
+held voltage,200,0.01,iota at the end,s = 0.20,0.7018828,0.7018978,-0.0021
+held voltage,200,0.01,iota at the end,s = 0.35,0.6721229,0.6721347,-0.0017
+held voltage,200,0.01,iota at the end,s = 0.50,0.6210219,0.6210257,-0.0006
+held voltage,200,0.01,iota at the end,s = 0.65,0.5593897,0.5593913,-0.0003
+held voltage,200,0.01,iota at the end,s = 0.80,0.4964677,0.4964663,0.0003
+held voltage,200,0.01,iota at the end,s = 0.95,0.4370675,0.437067,0.0001

@@ -47,6 +47,24 @@ steps. `current_diffusion` ([input](../doc/user/mhd/current-diffusion.md)) reads
 Test `current_diffusion_bootstrap`: in a circular tokamak (R_0/a = 10) without loop voltage 13.47 kA remain. `nested_equilibrium` obtains a
 bootstrap current of 13.45 kA by a radial integral over the same surfaces.
 
+## Comparison with TORAX
+
+TORAX solves the same physics for the poloidal flux on a grid in $\rho$, in units of its own surface averages. Both agree within 8e-5
+([script, inputs, table](../benchmarks/current-diffusion/README.md), test `current_diffusion_torax`).
+
+Tokamak with $R_0$ = 3 m, $a$ = 1 m, elongation 1.6, 2.5 T, 2.2 MA at the start, resistivity 4.8e-9 to 3.5e-8 Ohm m, 10 s.
+
+| Case | Current after 10 s, MILCA, TORAX [MA] | $\iota$ at $s=0.05$, 0.5, 0.95, MILCA | Largest difference, current and $\iota$ |
+|---|---|---|---|
+| held current | 2.2053, 2.2052 | 0.6741, 0.4362, 0.2645 | 6e-5, 7.5e-5 |
+| held loop voltage of 0.3 V | 3.6889, 3.6890 | 0.7085, 0.6210, 0.4371 | 6e-5, 2.1e-5 |
+
+- Same: shape, toroidal flux, start current, resistivity as a polynomial in $s$ (within 8e-5 of TORAX), no driven current.
+- Independent: surface averages (script from the Fourier coefficients), equation, grid, time steps.
+- TORAX changes by 1.1e-4 from 100 to 200 cells with half the time step, in second order.
+- The 6e-5 in the held current are there at the start: MILCA extrapolates the current of the edge from two cells.
+- Not compared: bootstrap current, changing shape or toroidal flux.
+
 ## Derivatives
 
 `current_diffusion_gradient` differentiates a function of the final $\iota$ by the adjoint of the discrete steps and of (C4): in $\iota$ of the

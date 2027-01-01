@@ -18,7 +18,7 @@ coefficients of powers of s, the normalized toroidal flux.
 | `resistivity` | along the field in Ohm m, positive up to the edge | |
 | `duration`, `outputs` | time in s, number of printed times | , 10 |
 | `hold_current` | keep the enclosed current. Otherwise the edge has `loop_voltage` | true |
-| `loop_voltage` | V along the toroidal angle | 0 |
+| `loop_voltage` | V along the toroidal angle. The printed current counts against this angle in VMEC files, so a negative voltage raises a positive current | 0 |
 | `density`, `electron_temperature`, `ion_temperature` | n_e in m^-3, T_e and T_i in eV. Switch on the bootstrap current | 0 |
 | `effective_charge`, `helicity` | charge of the ions, helicity of a quasi-symmetric field per field period | 1, 0 |
 | `profiles_file` | rotational transform at the end | `current_diffusion_profiles.nml` |
