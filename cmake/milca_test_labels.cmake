@@ -339,7 +339,8 @@ milca_test_labels(fuzzy_dark_matter_soliton fast CLASSES quantum TARGETS test_fu
 milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
 foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
-        coupled refactor flute sonic potential sheath conductivity diamagnetic closed_surface rotation response drift
+        coupled refactor flute sonic potential sheath conductivity spreading
+        diamagnetic closed_surface rotation response drift
         viscosity charge_states impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
