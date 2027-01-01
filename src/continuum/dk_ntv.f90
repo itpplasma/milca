@@ -80,7 +80,7 @@ module milca_dk_ntv
     use fortnum_krylov, only: complex_gmres, complex_linear_operator_t, KRYLOV_OK
     use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_t, collop_build, &
         collop_moments, collop_vth, collop_nuhat, collop_weighted, COLLOP_OK, COLLOP_FULL, &
-        COLLOP_TEST_PARTICLE, COLLOP_LORENTZ
+        COLLOP_TEST_PARTICLE, COLLOP_LORENTZ, COLLOP_MOMENTUM
     use milca_dk_mono, only: mono_factor_t, mono_factor, mono_solve, mono_drives, &
         mono_surface_operators, MONO_OK
     implicit none

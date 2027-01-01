@@ -12,7 +12,7 @@
 !! radial flux <g^2> times the friction is the Pfirsch-Schlueter flux.
 module milca_dk_moment
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortnum_polynomial, only: lagrange_weights
+    use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_dk_mono, only: mono_factor_t, mono_surface_point, mono_factor_rates, mono_solve, &
         mono_surface_operators, MONO_OK
     use milca_dk_ntv, only: ntv_collision_rows, NTV_OK
@@ -21,10 +21,13 @@ module milca_dk_moment
     private
     public :: moment_table_t, moment_table, moment_transport
     public :: moment_collisions_t, moment_collisions, moment_transport_scaled, moment_classical
+    ! Parts that the derivatives in milca_dk_moment_gradient share
+    public :: moment_rows_t, full_collisions, drift_force, moment_system, fluxes, interpolation_t, interpolation, &
+        interpolate, raw_responses, return_flow
+    integer, parameter, public :: DRIFT = 1, ALONG = 2, RETURN = 3, stencil = 4
     integer, parameter, public :: MOMENT_OK = 0, MOMENT_BAD_INPUT = 1, MOMENT_SINGULAR = 2, &
         MOMENT_OUTSIDE = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
-    integer, parameter :: DRIFT = 1, ALONG = 2, RETURN = 3, stencil = 4
 
     !> Responses e_ij = <e_i g_j> of the drives (radial drift, xi b, xi g) at nu(:) and at the
     !! electric drift 0 and omega(:), both over the speed [1/m]. Stored are the smooth parts
@@ -49,6 +52,19 @@ module milca_dk_moment
         real(dp), allocatable :: mass(:), nu(:, :, :), own(:, :, :, :), partner(:, :, :, :), &
             d3(:), d4(:), d6(:)
     end type moment_collisions_t
+
+    !> Collisions of a plasma: coupling of the degree 1 between all (node, species), rates of
+    !! deflection (node, species) and weights of the moments in speed
+    type :: moment_rows_t
+        real(dp), allocatable :: momentum(:, :), nu(:, :), d3(:), d4(:), d6(:)
+    end type moment_rows_t
+
+    !> Weights of the table at one (nu, omega), derivative: d weight_omega/d omega
+    type :: interpolation_t
+        integer :: first = 0
+        real(dp) :: weight_nu(stencil) = 0
+        real(dp), allocatable :: weight_omega(:), derivative(:)
+    end type interpolation_t
     real(dp), parameter :: unit_density = 1.0e20_dp, unit_energy = 1.0e3_dp*collop_qe
 
     interface
@@ -106,8 +122,29 @@ contains
         type(moment_table_t), intent(in) :: table
         real(dp), intent(out) :: response(3, 3)
         integer, intent(out) :: status
-        real(dp) :: drive(point%n, 0:point%lmax, 3), mu(3)
         real(dp), allocatable :: h(:, :, :)
+        call raw_responses(point, g, h, response, status)
+        if (status /= MONO_OK) return
+        if (table%g2 > 0) response(DRIFT, DRIFT) = response(DRIFT, DRIFT) &
+            + 3*nu/table%g2*response(DRIFT, RETURN)*response(RETURN, DRIFT)
+        response(ALONG, ALONG) = 1 - 3*nu/table%b2*response(ALONG, ALONG)
+        associate (trapped => response(ALONG, ALONG))
+            if (.not. abs(trapped) > 0) return
+            response(DRIFT, DRIFT) = response(DRIFT, DRIFT) &
+                + 3*nu/(table%b2*trapped)*response(DRIFT, ALONG)*response(ALONG, DRIFT)
+            response(DRIFT, ALONG) = response(DRIFT, ALONG)/trapped
+            response(ALONG, DRIFT) = response(ALONG, DRIFT)/trapped
+        end associate
+    end subroutine respond
+
+    subroutine raw_responses(point, g, h, response, status)
+        !! Solutions h of the three drives on a factorised surface and e_ij = <e_i h_j>
+        type(mono_factor_t), intent(in) :: point
+        real(dp), intent(in) :: g(:)
+        real(dp), allocatable, intent(out) :: h(:, :, :)
+        real(dp), intent(out) :: response(3, 3)
+        integer, intent(out) :: status
+        real(dp) :: drive(point%n, 0:point%lmax, 3), mu(3)
         integer :: i, j, l
         drive = 0; response = 0
         drive(:, 0, DRIFT) = point%p%drift0; drive(:, 2, DRIFT) = point%p%drift2
@@ -123,17 +160,7 @@ contains
                 end do
             end do
         end do
-        if (table%g2 > 0) response(DRIFT, DRIFT) = response(DRIFT, DRIFT) &
-            + 3*nu/table%g2*response(DRIFT, RETURN)*response(RETURN, DRIFT)
-        response(ALONG, ALONG) = 1 - 3*nu/table%b2*response(ALONG, ALONG)
-        associate (trapped => response(ALONG, ALONG))
-            if (.not. abs(trapped) > 0) return
-            response(DRIFT, DRIFT) = response(DRIFT, DRIFT) &
-                + 3*nu/(table%b2*trapped)*response(DRIFT, ALONG)*response(ALONG, DRIFT)
-            response(DRIFT, ALONG) = response(DRIFT, ALONG)/trapped
-            response(ALONG, DRIFT) = response(ALONG, DRIFT)/trapped
-        end associate
-    end subroutine respond
+    end subroutine raw_responses
 
     subroutine return_flow(b, nper, q, i_over_g, g, status)
         !! g with b^2 d_par(g/b) = -2 (d_drift b)/b and <b g> = 0
@@ -168,31 +195,44 @@ contains
         real(dp), intent(out) :: d(:, :, :, :)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: electric_rate, geometric
-        real(dp), allocatable :: rows(:, :, :, :, :), ratio(:, :), d3(:), d4(:), d6(:), vt(:), &
-            tz(:), nu(:, :), momentum(:, :)
-        integer :: ns, nx, a, c, k
-        ns = size(species)
+        type(moment_rows_t) :: c
         d = 0
         status = MOMENT_BAD_INPUT
-        if (any(shape(d) /= [ns, ns, 3, 3])) return
-        call ntv_collision_rows(species, lnlambda, grid, COLLOP_FULL, 2, rows, ratio, d3, d4, d6, &
-            vt, tz, status, nu=nu)
+        if (any(shape(d) /= [size(species), size(species), 3, 3])) return
+        call full_collisions(species, lnlambda, grid, c, status)
+        if (status /= MOMENT_OK) return
+        call solve(table, species, grid, c%momentum, c%nu, c%d3, c%d4, c%d6, d, status, &
+            electric_rate, geometric)
+    end subroutine moment_transport
+
+    subroutine full_collisions(species, lnlambda, grid, self, status)
+        !! For species of any temperatures
+        type(collop_species_t), intent(in) :: species(:)
+        real(dp), intent(in) :: lnlambda(:, :)
+        type(collop_grid_t), intent(in) :: grid
+        type(moment_rows_t), intent(out) :: self
+        integer, intent(out) :: status
+        real(dp), allocatable :: rows(:, :, :, :, :), ratio(:, :), vt(:), tz(:)
+        integer :: ns, nx, a, c, k
+        ns = size(species)
+        call ntv_collision_rows(species, lnlambda, grid, COLLOP_FULL, 2, rows, ratio, &
+            self%d3, self%d4, self%d6, vt, tz, status, nu=self%nu)
         if (status /= NTV_OK) then
             status = MOMENT_BAD_INPUT
             return
         end if
-        nx = size(d3)
-        allocate (momentum(nx*ns, nx*ns))
+        nx = size(self%d3)
+        allocate (self%momentum(nx*ns, nx*ns))
         do a = 1, ns
             do k = 1, nx
                 do c = 1, ns
-                    momentum((a - 1)*nx + k, (c - 1)*nx + 1:c*nx) = rows(k, :, a, c, 1)/ratio(k, a)
+                    self%momentum((a - 1)*nx + k, (c - 1)*nx + 1:c*nx) = &
+                        rows(k, :, a, c, 1)/ratio(k, a)
                 end do
             end do
         end do
-        call solve(table, species, grid, momentum, nu, d3, d4, d6, d, status, &
-            electric_rate, geometric)
-    end subroutine moment_transport
+        status = MOMENT_OK
+    end subroutine full_collisions
 
     subroutine moment_collisions(mass, grid, self, status)
         !! The part of moment_transport_scaled that depends on the masses [kg] alone
@@ -346,24 +386,44 @@ contains
         real(dp), intent(out) :: d(:, :, :, :)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: electric_rate, geometric
-        real(dp) :: vt(size(species)), tz(size(species)), rate, radial, fg
-        real(dp), allocatable :: system(:, :), x(:, :), source(:, :), force(:, :), e(:, :, :)
+        real(dp) :: rate
+        real(dp), allocatable :: system(:, :), x(:, :), force(:, :), e(:, :, :)
         integer, allocatable :: pivot(:)
-        integer :: ns, nx, nm, a, c, k, m, j, col, info
-        ns = size(species); nx = size(d3); nm = nx*ns
+        type(interpolation_t) :: at
+        integer :: nx, nm, a, k, m, info
+        nx = size(d3); nm = nx*size(species)
         d = 0; rate = 0
         if (present(electric_rate)) rate = abs(electric_rate)
-        allocate (e(3, 3, nm), system(2*nm, 2*nm), x(2*nm, 3*ns), source(2*nm, 3*ns), &
-            pivot(2*nm))
+        allocate (e(3, 3, nm), pivot(2*nm))
         force = drift_force(table%q, table%kappa, species, grid)
-        do a = 1, ns
-            vt(a) = collop_vth(species(a)); tz(a) = species(a)%t/(species(a)%z*collop_qe)
+        do a = 1, size(species)
             do k = 1, nx
                 m = (a - 1)*nx + k
-                call interpolate(table, nu(k, a), rate/(vt(a)*grid%x(k + 1)), e(:, :, m), status)
+                call interpolation(table, nu(k, a), rate/(collop_vth(species(a))*grid%x(k + 1)), &
+                    at, status)
                 if (status /= MOMENT_OK) return
+                e(:, :, m) = interpolate(table, nu(k, a), at)
             end do
         end do
+        call moment_system(table, momentum, nu, force, e, system, x)
+        call dgesv(2*nm, size(x, 2), system, 2*nm, pivot, x, 2*nm, info)
+        status = MOMENT_SINGULAR
+        if (info /= 0) return
+        call fluxes(table, species, momentum, nu, force, e, x, d3, d4, d6, d)
+        if (present(geometric)) call add_classical(table%q, table%kappa, species, grid, momentum, &
+            d4, d6, geometric, d)
+        status = MOMENT_OK
+    end subroutine solve
+
+    subroutine moment_system(table, momentum, nu, force, e, system, x)
+        !! Matrix and right-hand sides x of the flow for responses e at every (node, species)
+        type(moment_table_t), intent(in) :: table
+        real(dp), intent(in) :: momentum(:, :), nu(:, :), force(:, :), e(:, :, :)
+        real(dp), allocatable, intent(out) :: system(:, :), x(:, :)
+        real(dp) :: fg
+        integer :: ns, nx, nm, a, k, m
+        nx = size(nu, 1); ns = size(nu, 2); nm = nx*ns
+        allocate (system(2*nm, 2*nm), x(2*nm, 3*ns))
         fg = 0
         if (table%g2 > 0) fg = 3/table%g2
         ! Unknowns c and d of h_1 = c b + d g. nu c joins the diagonal through the trapped part
@@ -390,9 +450,25 @@ contains
                 end associate
             end do
         end do
-        call dgesv(2*nm, 3*ns, system, 2*nm, pivot, x, 2*nm, info)
-        status = MOMENT_SINGULAR
-        if (info /= 0) return
+    end subroutine moment_system
+
+    subroutine fluxes(table, species, momentum, nu, force, e, x, d3, d4, d6, d)
+        !! Transport matrix d from the flow x of every drive
+        type(moment_table_t), intent(in) :: table
+        type(collop_species_t), intent(in) :: species(:)
+        real(dp), intent(in) :: momentum(:, :), nu(:, :), force(:, :), e(:, :, :), x(:, :), &
+            d3(:), d4(:), d6(:)
+        real(dp), intent(out) :: d(:, :, :, :)
+        real(dp), allocatable :: source(:, :)
+        real(dp) :: vt(size(species)), tz(size(species)), radial, fg
+        integer :: ns, nx, nm, a, c, k, m, j, col
+        ns = size(species); nx = size(d3); nm = nx*ns
+        do a = 1, ns
+            vt(a) = collop_vth(species(a)); tz(a) = species(a)%t/(species(a)%z*collop_qe)
+        end do
+        fg = 0
+        if (table%g2 > 0) fg = 3/table%g2
+        allocate (source(2*nm, 3*ns))
         source(:nm, :) = matmul(momentum, x(:nm, :))
         source(nm + 1:, :) = matmul(momentum, x(nm + 1:, :))
         d = 0
@@ -418,40 +494,60 @@ contains
                 end do
             end do
         end do
-        if (present(geometric)) call add_classical(table%q, table%kappa, species, grid, momentum, &
-            d4, d6, geometric, d)
-        status = MOMENT_OK
-    end subroutine solve
+    end subroutine fluxes
 
-    pure subroutine interpolate(table, nu, omega, e, status)
-        !! Responses e_ij with (1, 1) without its Pfirsch-Schlueter part and (2, 2) replaced by y.
+    pure subroutine interpolation(table, nu, omega, at, status)
         !! Cubic in ln nu and ln omega, even in omega below the first one
         type(moment_table_t), intent(in) :: table
         real(dp), intent(in) :: nu, omega
-        real(dp), intent(out) :: e(3, 3)
+        type(interpolation_t), intent(out) :: at
         integer, intent(out) :: status
-        real(dp) :: weight_nu(stencil), weight_omega(0:size(table%omega))
-        integer :: i, j, k, last
-        e = 0; weight_omega = 0
+        integer :: j, last
         status = MOMENT_OUTSIDE
         last = size(table%omega)
+        allocate (at%weight_omega(0:last), at%derivative(0:last), source=0.0_dp)
         if (nu < table%nu(1) .or. nu > table%nu(size(table%nu))) return
         if (last == 0) then
-            weight_omega(0) = 1
+            at%weight_omega(0) = 1
         else if (omega <= table%omega(1)) then
-            weight_omega(1) = (omega/table%omega(1))**2; weight_omega(0) = 1 - weight_omega(1)
+            at%weight_omega(1) = (omega/table%omega(1))**2
+            at%weight_omega(0) = 1 - at%weight_omega(1)
+            at%derivative(1) = 2*omega/table%omega(1)**2
+            at%derivative(0) = -at%derivative(1)
         else
             if (omega > table%omega(last) .or. last < stencil) return
             j = first(table%omega, omega)
-            call lagrange_weights(stencil, log(omega), log(table%omega(j:j + stencil - 1)), &
-                weight_omega(j:j + stencil - 1))
+            associate (grid => log(table%omega(j:j + stencil - 1)))
+                call lagrange_weights(stencil, log(omega), grid, &
+                    at%weight_omega(j:j + stencil - 1))
+                call lagrange_deriv_weights(stencil, log(omega), grid, &
+                    at%derivative(j:j + stencil - 1))
+            end associate
+            at%derivative = at%derivative/omega
         end if
-        i = first(table%nu, nu)
-        call lagrange_weights(stencil, log(nu), log(table%nu(i:i + stencil - 1)), weight_nu)
-        do j = 0, last
-            if (weight_omega(j) == 0) cycle
+        at%first = first(table%nu, nu)
+        call lagrange_weights(stencil, log(nu), log(table%nu(at%first:at%first + stencil - 1)), &
+            at%weight_nu)
+        status = MOMENT_OK
+    contains
+        pure integer function first(grid, at)
+            real(dp), intent(in) :: grid(:), at
+            first = min(max(count(grid < at) - 1, 1), size(grid) - stencil + 1)
+        end function first
+    end subroutine interpolation
+
+    pure function interpolate(table, nu, at) result(e)
+        !! Responses e_ij with (1, 1) without its Pfirsch-Schlueter part and (2, 2) replaced by y
+        type(moment_table_t), intent(in) :: table
+        real(dp), intent(in) :: nu
+        type(interpolation_t), intent(in) :: at
+        real(dp) :: e(3, 3)
+        integer :: j, k
+        e = 0
+        do j = 0, size(table%omega)
+            if (at%weight_omega(j) == 0) cycle
             do k = 1, stencil
-                e = e + weight_omega(j)*weight_nu(k)*table%response(:, :, i + k - 1, j)
+                e = e + at%weight_omega(j)*at%weight_nu(k)*table%response(:, :, at%first + k - 1, j)
             end do
         end do
         associate (trapped => e(ALONG, ALONG))
@@ -460,11 +556,5 @@ contains
             e(DRIFT, ALONG) = e(DRIFT, ALONG)*trapped
             e(ALONG, DRIFT) = e(ALONG, DRIFT)*trapped
         end associate
-        status = MOMENT_OK
-    contains
-        pure integer function first(grid, at)
-            real(dp), intent(in) :: grid(:), at
-            first = min(max(count(grid < at) - 1, 1), size(grid) - stencil + 1)
-        end function first
-    end subroutine interpolate
+    end function interpolate
 end module milca_dk_moment

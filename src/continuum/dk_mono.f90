@@ -40,6 +40,7 @@ module milca_dk_mono
     ! Per-speed building blocks for solvers that couple speeds through
     ! collisions: factorisation, bordered solve, operator action, drives.
     public :: mono_point_t, mono_factor_t, mono_factor, mono_solve, mono_apply, mono_drives
+    public :: mono_solve_transpose
     public :: mono_coupling, mono_coefficients_3d, mono_surface_operators
     public :: mono_surface_point, mono_factor_rates
     integer, parameter, public :: MONO_OK = 0, MONO_BAD_INPUT = 1, &
@@ -509,6 +510,51 @@ contains
         end do
         status = MONO_OK
     end subroutine mono_solve
+
+    !> Solve the transpose of the system of mono_solve: A^T x + w zeta = rhs in
+    !> degree 0, A^T x = rhs above, sum(x_0) = constraint. With A = P Q, P unit
+    !> upper (Up_l S_{l+1}^-1) and Q lower (S_l, Lo_l), Q^T comes first.
+    subroutine mono_solve_transpose(f, rhs, constraint, x, zeta, status)
+        type(mono_factor_t), intent(in) :: f
+        real(dp), intent(in) :: rhs(:, 0:, :), constraint(:)
+        real(dp), allocatable, intent(out) :: x(:, :, :)
+        real(dp), intent(out) :: zeta(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: v(:, :, :), b0(:, :), scaled(:, :)
+        integer :: l, j, n, m, info
+
+        n = f%n
+        m = size(rhs, 3)
+        allocate (v(n, m, 0:f%lmax), x(n, 0:f%lmax, m), b0(n + 1, m), scaled(n, m))
+        status = MONO_SINGULAR
+        do l = 0, f%lmax
+            v(:, :, l) = rhs(:, l, :)
+        end do
+        do l = f%lmax, 1, -1
+            call dgemm('T', 'N', n, m, n, -1.0_dp, f%y(:, :, l), n, v(:, :, l), n, &
+                1.0_dp, v(:, :, l - 1), n)
+        end do
+        b0(1:n, :) = v(:, :, 0)
+        b0(n + 1, :) = constraint
+        call dgetrs('T', n + 1, m, f%border_lu, n + 1, f%border_piv, b0, n + 1, info)
+        if (info /= 0) return
+        v(:, :, 0) = b0(1:n, :)
+        zeta = b0(n + 1, :)
+        do l = 1, f%lmax
+            ! Transpose of upper(l - 1)
+            do j = 1, m
+                scaled(:, j) = f%p%stream*l/real(2*l + 1, dp)*v(:, j, l - 1)
+                v(:, j, l) = v(:, j, l) + f%p%mirror*l*(l + 1)/real(2*l + 1, dp)*v(:, j, l - 1)
+            end do
+            call dgemm('T', 'N', n, m, n, -1.0_dp, f%d, n, scaled, n, 1.0_dp, v(:, :, l), n)
+            call dgetrs('T', n, m, f%s_lu(:, :, l), n, f%s_piv(:, l), v(:, :, l), n, info)
+            if (info /= 0) return
+        end do
+        do l = 0, f%lmax
+            x(:, l, :) = v(:, :, l)
+        end do
+        status = MONO_OK
+    end subroutine mono_solve_transpose
 
     !> r = r - Up_l z without forming Up_l: the streaming row stream (l + 1)/
     !> (2l + 3) times d z and the mirror term (as in upper).

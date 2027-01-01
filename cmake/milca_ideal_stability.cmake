@@ -786,15 +786,17 @@ foreach(case drift energy births slowing invariants booz_xform)
 endforeach()
 add_executable(neoclassical_surfaces app/neoclassical_surfaces.f90)
 target_link_libraries(neoclassical_surfaces PRIVATE milca_ideal_vmec)
+add_executable(neoclassical_gradient app/neoclassical_gradient.f90)
+target_link_libraries(neoclassical_gradient PRIVATE milca_ideal_vmec)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/neoclassical-surfaces)
 add_test(NAME neoclassical_surfaces COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_neoclassical_surfaces.sh
     $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:neoclassical_surfaces>
-    ${CMAKE_SOURCE_DIR}/test/data/bootstrap_tokamak.nml
+    $<TARGET_FILE:neoclassical_gradient> ${CMAKE_SOURCE_DIR}/test/data/bootstrap_tokamak.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/neoclassical-surfaces)
-set_tests_properties(neoclassical_surfaces PROPERTIES TIMEOUT 120
+set_tests_properties(neoclassical_surfaces PROPERTIES TIMEOUT 300
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(neoclassical_surfaces fast CLASSES mhd continuum
-    TARGETS nested_equilibrium neoclassical_surfaces)
+    TARGETS nested_equilibrium neoclassical_surfaces neoclassical_gradient)
 add_executable(test_bootstrap_app test/test_bootstrap_app.f90)
 target_link_libraries(test_bootstrap_app PRIVATE milca_io)
 add_test(NAME bootstrap_current_published COMMAND ${CMAKE_COMMAND}

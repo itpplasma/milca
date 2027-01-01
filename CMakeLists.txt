@@ -385,6 +385,8 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/dk_hp_energy.f90
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
     src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
+    src/continuum/dk_surface_adjoint.f90 src/continuum/dk_moment_gradient.f90
+    src/continuum/dk_surface_gradient.f90
     src/generated/milca_dk_island_leaves.f90 src/continuum/anderson.f90 src/continuum/dk_island.f90
     src/generated/milca_dk_ambipolar_leaves.f90 src/continuum/dk_ambipolar.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
@@ -1699,6 +1701,12 @@ target_link_libraries(test_dk_moment PRIVATE milca)
 foreach(check friction symmetry onsager electric kinetic scaled)
     add_test(NAME dk_moment_${check} COMMAND test_dk_moment ${check})
     milca_test_labels(dk_moment_${check} fast CLASSES continuum TARGETS test_dk_moment)
+endforeach()
+add_executable(test_dk_moment_gradient test/test_dk_moment_gradient.f90)
+target_link_libraries(test_dk_moment_gradient PRIVATE milca)
+foreach(check fluxes symmetric current operator operator_current kinetic)
+    add_test(NAME dk_moment_gradient_${check} COMMAND test_dk_moment_gradient ${check})
+    milca_test_labels(dk_moment_gradient_${check} fast CLASSES continuum TARGETS test_dk_moment_gradient)
 endforeach()
 add_executable(test_profile_turbulence test/test_profile_turbulence.f90)
 target_link_libraries(test_profile_turbulence PRIVATE milca_ideal_vmec)

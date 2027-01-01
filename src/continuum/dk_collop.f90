@@ -38,6 +38,9 @@ module milca_dk_collop
     public :: collop_basis, collop_nuhat, collop_vth, collop_deflection, collop_moments, collop_weighted
     integer, parameter, public :: COLLOP_LORENTZ = 1, COLLOP_TEST_PARTICLE = 2, &
         COLLOP_FULL = 3, COLLOP_KROOK = 4
+    !> COLLOP_FULL in degree 1, COLLOP_LORENTZ in the others: the operator of milca_dk_moment, known to
+    !! ntv_collision_rows and its callers alone
+    integer, parameter, public :: COLLOP_MOMENTUM = 5
     integer, parameter, public :: COLLOP_OK = 0, COLLOP_BAD_INPUT = 1
 
     real(dp), parameter, public :: collop_qe = 1.602176634e-19_dp

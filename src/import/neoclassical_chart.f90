@@ -20,7 +20,8 @@ module milca_neoclassical_chart
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_electric
     implicit none
     private
-    public :: neoclassical_surfaces, neoclassical_parallel, neoclassical_geometry
+    public :: neoclassical_surfaces, neoclassical_parallel, neoclassical_geometry, &
+        neoclassical_profiles
 
     integer, parameter, public :: NEOCLASSICAL_OK = 0, NEOCLASSICAL_BAD_INPUT = 1, &
         NEOCLASSICAL_NO_ROOT = 2, NEOCLASSICAL_FAILED = 3
@@ -77,7 +78,7 @@ contains
                 call neoclassical_geometry(boozer, nfp, unit, rho(k), plasma%helicity, options, s, &
                     b0, o%asymmetry, status)
                 if (status == NEOCLASSICAL_OK) &
-                    call profiles(plasma, options, rho(k), s, status)
+                    call neoclassical_profiles(plasma, options, rho(k), s, status)
                 call power_series(options%potential, rho(k)**2, unused, slope)
                 o%potential = 2*rho(k)*slope
                 if (size(s%b, 2) == 1) then
@@ -239,7 +240,7 @@ contains
         end subroutine sample
     end subroutine neoclassical_geometry
 
-    subroutine profiles(plasma, options, rho, s, status)
+    subroutine neoclassical_profiles(plasma, options, rho, s, status)
         ! Species, Coulomb logarithms and gradients in rho
         type(bootstrap_plasma_t), intent(in) :: plasma
         type(neoclassical_options_t), intent(in) :: options
@@ -260,7 +261,7 @@ contains
         s%dln_n = 2*rho*[dn, dn]/n
         s%dln_t = 2*rho*[dte/te, dti/ti]
         status = NEOCLASSICAL_OK
-    end subroutine profiles
+    end subroutine neoclassical_profiles
 
     subroutine electric_field(given, b0, o, status)
         ! Potential without radial current and the fluxes there. A scan with pitch-angle scattering

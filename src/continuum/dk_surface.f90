@@ -29,9 +29,10 @@ module milca_dk_surface
     use fortnum_quadrature, only: gauss_legendre
     use fortnum_special_legendre, only: legendre_p, legendre_p_derivative
     use milca_dk_mono, only: mono_factor_t, mono_surface_point, mono_factor_rates, &
-        mono_solve, mono_coupling, mono_surface_operators, MONO_OK
+        mono_solve, mono_solve_transpose, mono_coupling, mono_surface_operators, MONO_OK
     use milca_dk_ntv, only: ntv_collision_rows, NTV_OK
-    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_moments, COLLOP_FULL
+    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_moments, COLLOP_FULL, &
+        COLLOP_MOMENTUM
     use milca_dk_mono_leaves, only: dk_surface_electric_scale, dk_surface_force_point, &
         dk_surface_flux_point, dk_surface_torque_point, dk_surface_prescribed_flux_point
     implicit none
@@ -66,7 +67,7 @@ module milca_dk_surface
     !> preconditioner read: h(n, 0:lmax, nm) with nm = ns nx speed nodes.
     type :: transport_data_t
         integer :: n = 0, lmax = 0, nm = 0, ns = 0, nx = 0
-        logical :: full = .false.
+        logical :: full = .false., transposed = .false.
         real(dp) :: rate = 0
         type(mono_factor_t), pointer :: geo => null()
         type(transport_basis_t), pointer :: bases(:) => null()
@@ -371,10 +372,15 @@ contains
     !> parallel electric field skips drive 3, whose solve for the bulk ions
     !> with a trace impurity and the full operator stalls at a relative
     !> residual near 2e-10 on fine speed grids.
+    !>
+    !> adjoint(i, l, m, t) and adjoint_mean(m, t) solve the transposed system for the
+    !> functional sum_(j, a) weights(j, a, t) moment_j of species a, moments as in d.
+    !> The mean belongs to the condition <w h_0> = 0 of node m. Not with
+    !> full_local_electric.
     subroutine surface_transport(b, nper, q, i_over_g, kappa, species, lnlambda, grid, &
             model, n_leg, d, iterations, status, electric_rate, d_drate, full_local_electric, &
             phi1, d_phi, flow_local, flow_local_phi, condense_isotropic, prescribed, &
-            d_prescribed, solution, drives)
+            d_prescribed, solution, drives, weights, adjoint, adjoint_mean)
         real(dp), intent(in) :: b(:, :), q, i_over_g, kappa
         integer, intent(in) :: nper, n_leg
         type(collop_species_t), intent(in) :: species(:)
@@ -393,6 +399,8 @@ contains
         real(dp), intent(in), optional :: prescribed(:, 0:, :, :)
         real(dp), intent(out), optional :: d_prescribed(:, :), solution(:, 0:, :, :, :)
         logical, intent(in), optional :: drives(3)
+        real(dp), intent(in), optional :: weights(:, :, :)
+        real(dp), intent(out), optional :: adjoint(:, 0:, :, :), adjoint_mean(:, :)
         type(mono_factor_t), target :: geo
         type(transport_basis_t), allocatable, target :: bases(:)
         type(surface_full_exb_t), target :: full_exb
@@ -443,7 +451,7 @@ contains
             d_prescribed = 0
         end if
         if (present(prescribed)) then
-            if (model == COLLOP_FULL .or. size(prescribed, 1) /= size(b) .or. &
+            if (any(model == [COLLOP_FULL, COLLOP_MOMENTUM]) .or. size(prescribed, 1) /= size(b) .or. &
                 size(prescribed, 3) /= grid%n - 1 .or. size(prescribed, 4) /= ns) return
             if (.not. all(ieee_is_finite(prescribed))) return
             if (condense .and. any(prescribed(:, 0, :, :) /= 0)) return
@@ -469,6 +477,13 @@ contains
         if (present(solution)) then
             if (any(shape(solution) /= [geo%n, geo%lmax + 1, (grid%n - 1)*ns, ns, 3])) return
             solution = 0
+        end if
+        if (present(weights)) then
+            if (full .or. .not. (present(adjoint) .and. present(adjoint_mean))) return
+            if (size(weights, 1) /= 3 .or. size(weights, 2) /= ns) return
+            if (any(shape(adjoint) /= [geo%n, geo%lmax + 1, (grid%n - 1)*ns, &
+                size(weights, 3)])) return
+            if (any(shape(adjoint_mean) /= [(grid%n - 1)*ns, size(weights, 3)])) return
         end if
         if (full .and. (rate /= 0 .or. present(d_drate))) then
             call surface_full_exb_setup(b, nper, q, i_over_g, grid, n_leg, full_exb, st)
@@ -569,6 +584,18 @@ contains
                 end do
             end do
         end do
+        if (present(weights)) then
+            do jf = 1, size(weights, 3)
+                call functional(weights(:, :, jf), rhs)
+                call solve(rhs, x, its, st, adjoint_mean(:, jf))
+                iterations = iterations + its
+                if (st /= SURFACE_OK) then
+                    status = st
+                    return
+                end if
+                adjoint(:, :, :, jf) = x
+            end do
+        end if
         if (present(prescribed)) then
             ! Field-particle rows of the full operator, in the row scaling of
             ! coll (the test-particle rows set it for every model).
@@ -753,6 +780,24 @@ contains
                 *(8/3.0_dp*h(:, 0) + 4/15.0_dp*h(:, 2)))
         end function flux
 
+        !> row . h = sum_(j, a) weight(j, a) moment_j(h, a)
+        subroutine functional(weight, row)
+            real(dp), intent(in) :: weight(:, :)
+            real(dp), intent(out) :: row(:, 0:, :)
+            integer :: a, k, m
+            row = 0
+            do a = 1, ns
+                do k = 1, nx
+                    m = (a - 1)*nx + k
+                    row(:, 0, m) = tz(a)/(sqrt(pi)*2*j0)*(d4(k)*weight(1, a) + d6(k)*weight(2, a)) &
+                        *measure*(-1.5_dp*bv*geo%p%drift0/(kappa*q))
+                    row(:, 2, m) = 4/15.0_dp*row(:, 0, m)
+                    row(:, 0, m) = 8/3.0_dp*row(:, 0, m)
+                    row(:, 1, m) = vt(a)/(sqrt(pi)*2*j0)*d3(k)*weight(3, a)*measure*bv**2*2/3.0_dp
+                end do
+            end do
+        end subroutine functional
+
         !> Eigenmodes of R^-1 C_4 with their factorisations.
         subroutine collision_modes(basis, status)
             type(transport_basis_t), intent(inout) :: basis
@@ -825,11 +870,12 @@ contains
         end subroutine factorise
 
         !> FGMRES on the bordered operator: unknowns h(n, 0:lmax, nm) and the
-        !> density sources mu(nm).
-        subroutine solve(rhs, x, its, status)
+        !> density sources mu(nm). With mean the transposed system, whose last unknowns it returns.
+        subroutine solve(rhs, x, its, status, mean)
             real(dp), intent(in) :: rhs(:, 0:, :)
             real(dp), allocatable, intent(out) :: x(:, :, :)
             integer, intent(out) :: its, status
+            real(dp), intent(out), optional :: mean(:)
             real(dp), allocatable :: bvec(:), u(:)
             type(transport_operator_t) :: apply
             type(transport_preconditioner_t) :: precondition
@@ -843,11 +889,13 @@ contains
             its = 0
             allocate (x(n, 0:lmax, nm))
             x = 0
+            if (present(mean)) mean = 0
             status = SURFACE_OK
             if (scale == 0) return
             bvec = bvec/scale
             u = 0
-            apply%t = transport_data(); precondition%t = apply%t
+            apply%t = transport_data(); apply%t%transposed = present(mean)
+            precondition%t = apply%t
             cycle_length = restart
             do
                 call real_fgmres(apply, precondition, bvec, u, tolerance, &
@@ -861,6 +909,7 @@ contains
             status = SURFACE_NO_CONVERGENCE
             if (info /= KRYLOV_OK) return
             x = scale*reshape(u(1:ntot - nm), [n, lmax + 1, nm])
+            if (present(mean)) mean = scale*u(ntot - nm + 1:)
             status = SURFACE_OK
         end subroutine solve
 
@@ -896,6 +945,10 @@ contains
         real(dp), intent(out) :: output(:)
         real(dp), allocatable :: h(:, :, :), y(:, :, :), full_electric_rows(:, :, :)
         integer :: l, m, nh, n, lmax, nm
+        if (self%t%transposed) then
+            call transport_apply_transposed(self%t, input, output)
+            return
+        end if
         associate (t => self%t)
             n = t%n; lmax = t%lmax; nm = t%nm
             nh = n*(lmax + 1)*nm
@@ -938,6 +991,47 @@ contains
         end associate
     end subroutine transport_apply
 
+    subroutine transport_apply_transposed(t, input, output)
+        type(transport_data_t), intent(in) :: t
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp), allocatable :: h(:, :, :), scaled(:, :, :), y(:, :, :)
+        integer :: l, m, nh, n, lmax, nm
+        n = t%n; lmax = t%lmax; nm = t%nm
+        nh = n*(lmax + 1)*nm
+        allocate (h(n, 0:lmax, nm), scaled(n, 0:lmax, nm), y(n, 0:lmax, nm))
+        h = reshape(input(1:nh), [n, lmax + 1, nm])
+        do m = 1, nm
+            scaled(:, :, m) = ratio_flat(t, m)*h(:, :, m)
+        end do
+        !$omp parallel do schedule(static) default(shared) private(l, m)
+        do l = 0, lmax
+            block
+                real(dp) :: electric(n, nm)
+                y(:, l, :) = 0
+                if (l < lmax) call dgemm('T', 'N', n, nm, n, 1.0_dp, t%lo(:, :, l + 1), n, &
+                    scaled(:, l + 1, :), n, 1.0_dp, y(:, l, :), n)
+                if (l > 0) call dgemm('T', 'N', n, nm, n, 1.0_dp, t%up(:, :, l - 1), n, &
+                    scaled(:, l - 1, :), n, 1.0_dp, y(:, l, :), n)
+                if (allocated(t%geo%exb)) then
+                    call dgemm('T', 'N', n, nm, n, 1.0_dp, t%geo%exb, n, h(:, l, :), n, &
+                        0.0_dp, electric, n)
+                    do m = 1, nm
+                        y(:, l, m) = y(:, l, m) + t%electric_rows(m)*electric(:, m)
+                    end do
+                end if
+                call dgemm('N', 'N', n, nm, nm, -1.0_dp, h(:, l, :), n, t%coll(:, :, l), nm, &
+                    1.0_dp, y(:, l, :), n)
+            end block
+        end do
+        !$omp end parallel do
+        do m = 1, nm
+            y(:, 0, m) = y(:, 0, m) + input(nh + m)*t%geo%p%weight
+            output(nh + m) = sum(h(:, 0, m))
+        end do
+        output(1:nh) = reshape(y, [nh])
+    end subroutine transport_apply_transposed
+
     pure real(dp) function ratio_flat(t, m)
         type(transport_data_t), intent(in) :: t
         integer, intent(in) :: m
@@ -978,12 +1072,17 @@ contains
         real(dp), intent(out) :: output(:)
         type(transport_operator_t) :: operator
         real(dp), allocatable :: product(:), change(:)
-        integer :: k
-        call basis_solve(self%t, self%t%bases(1), input, output)
-        if (size(self%t%bases) == 1) return
+        integer :: k, j, n
+        n = size(self%t%bases)
         operator%t = self%t
         allocate (product(size(input)), change(size(input)))
-        do k = 2, size(self%t%bases)
+        do j = 1, n
+            ! The transposed sweep runs backwards
+            k = merge(n + 1 - j, j, self%t%transposed)
+            if (j == 1) then
+                call basis_solve(self%t, self%t%bases(k), input, output)
+                cycle
+            end if
             call operator%apply(output, product)
             call basis_solve(self%t, self%t%bases(k), input - product, change)
             output = output + change
@@ -1004,31 +1103,50 @@ contains
         nh = n*(lmax + 1)*nm
         r = reshape(input(1:nh), [n, lmax + 1, nm])
         allocate (z(n, lmax + 1, nm), mu(nm))
-        do l = 1, lmax + 1
-            do m = 1, nm
-                r(:, l, m) = t%rinv(m)*r(:, l, m)
-            end do
-            z(:, l, :) = matmul(r(:, l, :), transpose(basis%inverse))
-        end do
         c = input(nh + 1:nh + nm)
-        cm = matmul(basis%inverse, c)
+        if (t%transposed) then
+            do l = 1, lmax + 1
+                z(:, l, :) = matmul(r(:, l, :), basis%v)
+            end do
+            cm = matmul(c/t%rinv, basis%v)
+        else
+            do l = 1, lmax + 1
+                do m = 1, nm
+                    r(:, l, m) = t%rinv(m)*r(:, l, m)
+                end do
+                z(:, l, :) = matmul(r(:, l, :), transpose(basis%inverse))
+            end do
+            cm = matmul(basis%inverse, c)
+        end if
         !$omp parallel do schedule(dynamic, 1) default(shared) private(m)
         do m = 1, nm
             block
                 real(dp), allocatable :: xm(:, :, :)
                 real(dp) :: mum(1)
                 integer :: st
-                call mono_solve(basis%factor(m), reshape(z(:, :, m), [n, lmax + 1, 1]), &
-                    [cm(m)], xm, mum, st)
+                if (t%transposed) then
+                    call mono_solve_transpose(basis%factor(m), &
+                        reshape(z(:, :, m), [n, lmax + 1, 1]), [cm(m)], xm, mum, st)
+                else
+                    call mono_solve(basis%factor(m), reshape(z(:, :, m), [n, lmax + 1, 1]), &
+                        [cm(m)], xm, mum, st)
+                end if
                 z(:, :, m) = xm(:, :, 1)
                 mu(m) = mum(1)
             end block
         end do
         !$omp end parallel do
-        do l = 1, lmax + 1
-            r(:, l, :) = matmul(z(:, l, :), transpose(basis%v))
-        end do
+        if (t%transposed) then
+            do l = 1, lmax + 1
+                r(:, l, :) = matmul(z(:, l, :), basis%inverse)*spread(t%rinv, 1, n)
+            end do
+            output(nh + 1:nh + nm) = matmul(mu, basis%inverse)
+        else
+            do l = 1, lmax + 1
+                r(:, l, :) = matmul(z(:, l, :), transpose(basis%v))
+            end do
+            output(nh + 1:nh + nm) = matmul(basis%v, mu)/t%rinv
+        end if
         output(1:nh) = reshape(r, [nh])
-        output(nh + 1:nh + nm) = matmul(basis%v, mu)/t%rinv
     end subroutine basis_solve
 end module milca_dk_surface
