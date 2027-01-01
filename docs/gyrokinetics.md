@@ -378,6 +378,26 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
 
+**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
+`W = sum_s (a_s Gamma_s + b_s Q_s)` of the quasilinear fluxes in all inputs `p`: `B`, `|grad y|^2/B^2`, curvature and grad-B drift at every point, step of the
+line, `beta`, and density, temperature, `f`, `t`, `nu`, `Z_eff` and `g_p` of every species. With the left vector `psi^T M = 0`,
+
+```
+d omega/dp = -psi^T (dM/dp) phi/(psi^T (dM/domega) phi),                                                      (I6)
+dW/dp = (dW/dp)_(phi, omega) - mu^T (dM/dp) phi,   mu^T M + nu e^T = dW/dphi,   mu^T (dM/domega) phi = dW/domega.   (I7)
+```
+
+`e` picks the point where `phi` is held at 1. `psi^T M phi` is a sum over orbits with the recurrence (I5). Its adjoint `L_j = G_j + exp(-a_(j+1)) L_(j+1)`, with
+`G_j` the weight of `H_j` in the sum, runs backwards along the orbit and closes like `H` for trapped particles. Each step then adds
+`L_j d(step) (H_(j-1), S_k, S_(k+1))`. The averages `<H>` have adjoints of their own from the transposed closure. The pitch grid is differentiated too.
+
+- Test `gk_line_gradient`: differences of solved roots and fluxes agree within 2e-8 for all inputs but `B` and within 2e-6 for `B`, with trapped particles alone,
+  collisions, flow and magnetic fluctuations.
+- Cost on 97 points with two species: root 0.046 s, its derivatives in 404 inputs 0.025 s, those of a flux 0.041 s. With collisions 0.12, 0.055 and 0.10 s.
+- The share of a pitch cell falls as the root of the distance from its turning point, so single points near one have large derivatives in `B`. Against the
+  trend of the growth rate over changes of `B` by 2 %, the derivative deviates by 2 to 4 % for the mirror ratio. For a change `cos 2 theta` it is 30 % too
+  high on 32 points per turn, 13 % on 64 and 4 % on 128 (8 pitch cells), while the growth rate itself changes by 0.1 %. Turning points between the grid points are open.
+
 Cyclone case of GX with `m_i/m_e = 3704`, 3 turns, 16 + 8 pitch cells, 12 energies:
 
 | `k_y rho` | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 |
