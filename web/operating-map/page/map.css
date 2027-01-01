@@ -1,0 +1,30 @@
+#plants { margin-bottom: 1rem; }
+#point + button { width: 100%; margin-top: 0.4rem; }
+#inputs { padding-top: 1rem; }
+#results { min-width: 0; }
+#map { position: relative; cursor: crosshair; }
+#map canvas, #map svg { display: block; width: 100%; }
+#map svg { position: absolute; inset: 0; height: 100%; }
+#map text { font-size: 12px; fill: var(--ink2); }
+#map .tick { stroke: var(--rule); }
+#map .border { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+#map .supply { fill: none; stroke: var(--surface); stroke-width: 5; }
+#map .supply + .supply { stroke: var(--c1); stroke-width: 2.5; }
+#map .name { fill: var(--ink); font-size: 13px; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+#map .state { fill: var(--c1); stroke: var(--surface); stroke-width: 2; }
+#map .unstable { fill: var(--surface); stroke: var(--c1); stroke-width: 3; }
+#map .best { fill: none; stroke: var(--surface); stroke-width: 6; stroke-linecap: round; }
+#map .best + .best { stroke: var(--ink); stroke-width: 2.5; }
+#key { list-style: none; display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; margin: 0 0 0.5rem; padding: 0; font-size: 0.9rem; }
+#key i { display: inline-block; width: 18px; height: 14px; margin-right: 0.35rem; vertical-align: -2px; border: 1px solid var(--rule); }
+#key .rule { height: 0; border: 0; border-top: 3px solid var(--c1); vertical-align: 4px; }
+#key .out { background: repeating-linear-gradient(135deg, var(--grey) 0 1.5px, var(--surface) 1.5px 6px); }
+#readout { min-height: 2.8em; margin: 0.4rem 0; font-variant-numeric: tabular-nums; }
+#limits .over .bar > span { background: var(--accent); }
+#limits .over .role { color: var(--accent); font-weight: 600; }
+#chance { font-size: 1.1rem; }
+#histogram svg { cursor: default; }
+#histogram .reach { fill: var(--c1); }
+#histogram .miss { fill: var(--grey); }
+#histogram .bound { stroke: var(--ink); stroke-width: 2; }
+#histogram .bound-name { fill: var(--ink); }
