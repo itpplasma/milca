@@ -1,0 +1,12 @@
+! Laws of protocol.md, all with its hierarchy, prior_scale = 0.5
+&data file = 'groups.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
+      inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
+      roles = 'current', 'field', 'density', 'power', 'size' /
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', leave_out = F, prior_scale = 0.5 /
+&law name = 'free = 0', free = 0 /
+&law name = 'free exponents' /
+&law name = 'free = 1', free = 1 /
+&law name = 'free = 2', free = 2 /
+&law name = 'free = 0 without shape and mass', free = 0, exponents(6:7) = 0, 0, exponents(9) = 0 /
+&law name = 'IPB98(y,2)', exponents = 0.93, 0.15, 0.41, -0.69, 1.97, 0, 0.78, 0.58, 0.19 /
+&law name = 'ITPA20', exponents = 0.98, 0.22, 0.24, -0.669, 1.71, 0.36, 0.80, 0.35, 0.20 /

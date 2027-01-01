@@ -1,0 +1,3 @@
+! Ten stellarators against the law ISS95 (stellarators.py). Exponent 1: the law holds
+&data file = 'stellarators.csv', device = 'DEVICE', output = 'TAU', free = -1, inputs = 'ISS95' /
+&hierarchy class = 'CLASS' /

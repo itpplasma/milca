@@ -57,6 +57,7 @@
 &rung name = 'drift_alfven_fluid', field = 'turbulence', level = 'reduced', configuration = 'both', label = 'electromagnetic drift waves in a fluid', milca = 'drift_alfven' /
 &rung name = 'quasilinear', field = 'turbulence', level = 'reduced', chain = 'turbulence', configuration = 'both', label = 'quasilinear and gyrofluid fluxes', confidence = 'quasilinear and gyrofluid fluxes', milca = 'gk_line', gap = 'saturation rule against nonlinear fluxes' /
 &rung name = 'confinement_law', field = 'turbulence', level = 'empirical', chain = 'scaling', configuration = 'both', label = 'scaling laws of the energy confinement', confidence = 'confinement scaling of tokamaks', 'confinement scaling of stellarators', milca = 'scaling_law', gap = 'the law of stellarators against the profile solver' /
+&rung name = 'confinement_posterior', field = 'turbulence', level = 'empirical', chain = 'scaling', configuration = 'both', label = 'posterior of scaling laws over classes and devices', confidence = 'confinement scaling of tokamaks', 'confinement scaling of stellarators', milca = 'scaling_law' /
 
 ! models: waves
 &rung name = 'alfven_modes', field = 'waves', level = 'principles', configuration = 'both', label = 'Alfven modes of the 3D equilibrium', confidence = 'Alfvén eigenmodes', milca = 'alfven_global, alfven_continuum' /
@@ -226,6 +227,8 @@
 &pair name = 'gyro_bohm_law', first = 'profile_solver', second = 'confinement_law', kind = 'fit', configuration = 'tokamak', quantity = 'exponent of the gyroradius in \(B\tau_E\) at constant \(\beta\), \(\nu_*\)',
     parameter = '\rho_*/\rho_{*0}', range_lo = 0.94, range_hi = 1, term = 'transport with other scaling than gyro-Bohm', neglected = 0.11, error = 1e-3, 0.03, deviation = 0.114,
     cause = 'the law gives -2.69, gyro-Bohm transport -3', shared = 'none', test = 'model_pairs_similarity', 'scaling_law' /
+&pair name = 'posterior_wide_priors', first = 'confinement_posterior', second = 'confinement_law', kind = 'limit', configuration = 'both', quantity = 'exponents at the maximum of the restricted likelihood',
+    parameter = '1/\text{width of the priors}', range_lo = 1e-6, range_hi = 1e-4, term = 'priors', neglected = 1e-8, error = 1e-9, 1e-9, deviation = 2.1e-9, shared = 'mean of the inputs of a device', test = 'scaling_posterior' /
 
 ! pairs: waves
 &pair name = 'continuum_cylinder', first = 'alfven_cylinder', second = 'alfven_modes', kind = 'equations', configuration = 'both', quantity = 'frequencies of the continuum',

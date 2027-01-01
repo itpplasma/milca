@@ -442,6 +442,8 @@ flowchart TB
     subgraph empirical["empirical laws"]
         critical_gradient["critical gradient from averages along field lines"]
         critical_gradient_tokamak["critical gradient of circular tokamaks"]
+        confinement_law["scaling laws of the energy confinement"]
+        confinement_posterior["posterior of scaling laws over classes and devices"]
     end
     dispersion_relation ---|"0.2 %"| gyrokinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -453,10 +455,12 @@ flowchart TB
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     drift_fluid ---|"8e-9"| drift_alfven_fluid
     linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    confinement_posterior ---|"2e-9"| confinement_law
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     gyrokinetics ---|"0.3 %"| quasilinear
-    linkStyle 5 stroke:#888888,stroke-width:3px
+    linkStyle 6 stroke:#888888,stroke-width:3px
     quasilinear ---|"1e-5"| profile_solver
-    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -478,6 +482,10 @@ flowchart TB
         quasilinear["quasilinear and gyrofluid fluxes"]
         profile_solver["steady profiles of temperature and density"]
     end
+    subgraph empirical["empirical laws"]
+        confinement_law["scaling laws of the energy confinement"]
+        confinement_posterior["posterior of scaling laws over classes and devices"]
+    end
     dispersion_relation ---|"0.2 %"| gyrokinetics
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     dispersion_relation ---|"0.5 %"| gyrokinetic_markers
@@ -486,10 +494,12 @@ flowchart TB
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
     drift_fluid ---|"8e-9"| drift_alfven_fluid
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    confinement_posterior ---|"2e-9"| confinement_law
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
     gyrokinetics ---|"0.3 %"| quasilinear
-    linkStyle 4 stroke:#888888,stroke-width:3px
+    linkStyle 5 stroke:#888888,stroke-width:3px
     quasilinear ---|"1e-5"| profile_solver
-    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -499,6 +509,7 @@ flowchart TB
 | critical gradient from averages along field lines and critical gradient of circular tokamaks | threshold and stiffness of ion and electron modes | \(a/R_0\) \(0.01\) to \(0.03\) | 0.2 %, verified | 0.3 % | shape of the surfaces, \(a/R_0\) | fit to published gyrokinetic runs | `itg_lines_circular` `itg_lines_faces` `itg_lines_fluxes` |
 | dispersion relation of the uniform slab and drift waves in a fluid (Hasegawa-Wakatani) | frequency and growth of drift waves | \(k_y\rho_s\) \(0.1\) to \(2\) | 3e-14, verified | 1e-13 | none, equal equations | fluid equations | `hasegawa_wakatani_oracles` `drift_dispersion_fluid_roots` |
 | drift waves in a fluid (Hasegawa-Wakatani) and electromagnetic drift waves in a fluid | growth of drift waves without induction | \(\beta m_i/m_e\) \(1.00\cdot10^{-9}\) to \(1.00\cdot10^{-8}\) | 8e-9, verified | 1e-8 | induction and inertia of electrons | cold ions | `drift_dispersion_fluid_roots` `drift_alfven_oracles` |
+| posterior of scaling laws over classes and devices and scaling laws of the energy confinement | exponents at the maximum of the restricted likelihood | \(1/\text{width of the priors}\) \(1.00\cdot10^{-6}\) to \(1.00\cdot10^{-4}\) | 2e-9, verified | 1e-8 | priors | mean of the inputs of a device | `scaling_posterior` |
 | gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | linear growth rate and frequency of the Cyclone case | \(k_y\rho_i\) \(0.3\) | 0.3 %, undecided | 2.0 % | none, equal equations | geometry file, adiabatic electrons | `gk_line` |
 | quasilinear and gyrofluid fluxes and steady profiles of temperature and density | turbulent particle flux of a trace of the main ions and of the electrons | \(r/a\) \(0.5\) | 1e-5, verified | 1e-5 | none, equal equations | linear modes and their amplitude | `impurity_transport_turbulence` `gk_turbulent_flux` |
 
