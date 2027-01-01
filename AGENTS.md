@@ -114,6 +114,36 @@ code of others in their working context.
 - Do not treat background tests or cached passes as completed verification
   unless their provenance, input closure and current status are accounted for.
 
+## Benchmarks against another code (strict)
+
+A benchmark uses **the same settings** in both codes. This covers domain and
+grid edges, boundary and sheath conditions, sources, where and how density and
+power are prescribed, species, transport coefficients, flux limits, recycling,
+wall data, rates and the list of physical terms.
+
+1. Before the first run, write a table of every setting in the input files of
+   the reference next to ours, one row per setting, marked same, to change or
+   missing in MILCA. Input files outrank the paper, and where they differ the
+   row says so. Read the values, never infer them from a result.
+2. Change ours until every row is the same. A setting that MILCA cannot
+   represent is missing physics or numerics and is implemented, off by default.
+   Until then the comparison is called incomplete, and no run is named after
+   the reference or said to have its settings.
+3. Compare balances before profiles: particles, momentum and energy of each
+   species over every boundary and region, and check that the reference itself
+   is converged.
+4. Every remaining difference then has one of two causes:
+   - **an error of the reference**, shown by an exact solution, a balance or an
+     independent calculation, and recorded in the errata of the project;
+   - **physics or numerics that MILCA lacks or has wrong**, which is implemented
+     or fixed.
+
+   "Different settings" is not a cause, and a parameter is never tuned to hide a
+   difference. Until the cause is shown, the difference is listed as open.
+5. Better physics comes only after the reference is reproduced. It is a separate
+   run with its own curve next to the reproduced one, one change at a time, with
+   the reason and the measurement or theory that shows it is better.
+
 ## Non-negotiable scientific principles
 
 Read and enforce
