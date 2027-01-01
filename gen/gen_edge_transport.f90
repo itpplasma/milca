@@ -30,7 +30,7 @@ program gen_edge_transport
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: w
-    type(expr_t) :: la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
+    type(expr_t) :: re, ri, la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
         ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, &
         x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh, ga, gb, eta0
@@ -148,30 +148,33 @@ program gen_edge_transport
     ! The sheath stands at x Tt. The current j through it is o, that of Ohm's law between the
     ! potential ph of the node [V] and the sheath.
     u = sym('v')
-    c = qe*(exp(ze) + exp(zi))
-    n = exp(li)*(qe*(exp(ye) + exp(yi)) + mi*u**2)/(2*c)
+    ! Electrons re and ions ri of all kinds per ion of the fuel, more than one with an
+    ! impurity, move with these ions.
+    re = sym('re'); ri = sym('ri')
+    c = qe*(re*exp(ze) + ri*exp(zi))
+    n = exp(li)*(qe*(re*exp(ye) + ri*exp(yi)) + mi*u**2)/(2*c)
     gas = area*n*sqrt(c/mi)
-    fa = gas*qe*exp(ze)*(log(n) + ze - li - ye)
-    fb = gas*qe*exp(zi)*(log(n) + zi - li - yi)
+    fa = re*gas*qe*exp(ze)*(log(n) + ze - li - ye)
+    fb = ri*gas*qe*exp(zi)*(log(n) + zi - li - yi)
     ! Random electrons balance sonic ions at a barrier lam that falls with the speed of the
     ! ions, ev = 1, or is given, ev = 0. Each brings two = 2 Te and the barrier to the wall,
     ! with secondary electrons more per electron that stays there.
-    lam = sym('lam') - sym('ev')/2*log(1 + exp(zi - ze)); ph = sym('ph'); x = sym('x')
+    lam = sym('lam') - sym('ev')/2*log(re + ri*exp(zi - ze)); ph = sym('ph'); x = sym('x')
     ! No more electrons than the random flux reach a sheath without a barrier, so the barrier
     ! is the positive part of x, rounded over a tenth of the temperature.
     bar = (x + sqrt(x**2 + rat(1_8, 100_8)))/2
-    d = gas*exp(lam - bar)
-    ti = qe*(gas - d)
+    d = re*gas*exp(lam - bar)
+    ti = qe*(re*gas - d)
     tm = (exp(ye) + exp(ze))/2
     te = ph + tm*(log(n) - li) + rat(171_8, 100_8)*(exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
-        'ev', 'two'], &
+        'ev', 'two', 're', 'ri'], &
         [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o'], &
         [gas, gas*c/2, fa, fb, &
-        rat(5_8, 2_8)*gas*qe*exp(ye) - rat(321_8, 100_8)*exp(ye)*ti, &
-        rat(5_8, 2_8)*gas*qe*exp(yi), (sym('two') + bar)*d*qe*exp(ze), sym('gami')*gas*qe*exp(zi), ti, &
-        ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(exp(li))*te])
+        rat(5_8, 2_8)*re*gas*qe*exp(ye) - rat(321_8, 100_8)*exp(ye)*ti, &
+        rat(5_8, 2_8)*ri*gas*qe*exp(yi), (sym('two') + bar)*d*qe*exp(ze), sym('gami')*ri*gas*qe*exp(zi), ti, &
+        ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(re*exp(li))*te])
 
     ! Ohm's law along the field.
     pa = sym('pa'); pb = sym('pb')
