@@ -32,7 +32,11 @@ program test_operating_map
     call pass()
     call published()
     call jet()
-    call derivatives()
+    call derivatives([chosen_t('tau_ipb98y2')], '')
+    call derivatives([chosen_t('tau_two_term'), chosen_t('tau_core'), chosen_t('tau_pedestal')], &
+        'two terms, ')
+    call derivatives([chosen_t('tau_two_term'), chosen_t('tau_core'), chosen_t('tau_pedestal')], &
+        'two terms and beams, ', beams=.true.)
     call both_routes()
     if (failed) error stop 1
 contains
@@ -352,9 +356,12 @@ contains
         fusion = op%fusion; share = 1 - op%beamed(1)/op%rate(1); zeff = op%zeff
     end subroutine hot_ions
 
-    subroutine derivatives()
+    subroutine derivatives(chosen, law, beams)
         ! Central differences of a state, and of the readjusted best point, whose own accuracy
         ! after k refinements of the grid is the square of its last step
+        type(chosen_t), intent(in) :: chosen(:)
+        character(*), intent(in) :: law
+        logical, intent(in), optional :: beams !! of 1 MeV deuterium, and the slopes of a state alone
         type(chain_case_t) :: case
         type(map_options_t) :: options
         type(limit_t), allocatable :: limit(:)
@@ -371,11 +378,19 @@ contains
             'plasma_current', 'helium_time_ratio']
         file = trim(root)//'/examples/operating-map/iter-published.nml'
         call case%read(file)
+        case%chosen = chosen
         call map_input(file, options, limit, message)
+        if (size(chosen) > 1) case%given = [case%given, given_t('shaping_factor', 1.5_dp)]
+        if (present(beams)) case%given = [case%given, given_t('deuterium_amount', 1.0_dp), &
+            given_t('tritium_amount', 1.0_dp), given_t('absorbed_beam_power', 30.0_dp), &
+            given_t('beam_energy', 1000.0_dp)]
         call map%init(trim(root)//'/knowledge', case, options, limit)
+        if (map%message /= '') error stop 'case'
         base = map%base(0*map%middle)
         call map%moments(base, 9.0_dp, m, .true.)
         call map%evaluate(base, 1.0e20_dp, 9.0_dp, m, op, .true.)
+        if (size(chosen) > 1) call check('core and pedestal', op%confinement, two_terms(op%loss), &
+            1.0e-3_dp*op%confinement)
         allocate (delta(size(base)))
         worst = 0
         do j = 1, size(base)
@@ -395,14 +410,15 @@ contains
                 - op%d_used(:, j))))
         end do
         ! Third derivatives of order 10 times h^2
-        call check('slope of the heating', worst(1), 0.0_dp, 1.0e-6_dp)
-        call check('slope of the fusion power', worst(2), 0.0_dp, 1.0e-6_dp)
-        call check('slope of the limits', worst(3), 0.0_dp, 1.0e-6_dp)
+        call check(law//'slope of the heating', worst(1), 0.0_dp, 1.0e-6_dp)
+        call check(law//'slope of the fusion power', worst(2), 0.0_dp, 1.0e-6_dp)
+        call check(law//'slope of the limits', worst(3), 0.0_dp, 1.0e-6_dp)
+        if (present(beams)) return
 
         base = map%base(0*map%middle)
         call map%best(base, op, ignited, 8)
         call map%best_change(base, op, slope, free)
-        call check('best point is stationary', free, 0.0_dp, 1.0e-3_dp)
+        call check(law//'best point is stationary', free, 0.0_dp, 1.0e-3_dp)
         kept = [(map%position(name(k)), k=1, 4)]
         do j = 1, 4
             do k = 1, 2
@@ -412,10 +428,23 @@ contains
             end do
             ! The second derivative cancels, the third is of order one. At 0.02 the density limit no
             ! longer holds the best point
-            call check('slope of the best point, '//trim(name(j)), slope(kept(j)), &
+            call check(law//'slope of the best point, '//trim(name(j)), slope(kept(j)), &
                 (change(2) - change(1))/(2*wide), 5.0e-3_dp*maxval(abs(slope)))
         end do
     end subroutine derivatives
+
+    pure real(dp) function two_terms(loss) result(tau)
+        ! Equations 2 and 6 of Cordey 2003 as printed, in MA, T, 1e19 m^-3, MW and m, at the inputs of
+        ! the published case and 1e20 m^-3
+        real(dp), intent(in) :: loss
+        real(dp), parameter :: current = 15, field = 5.3_dp, density = 10, size = 6.2_dp, &
+            inverse_aspect = 1/3.1_dp, elongation = 1.7_dp, mass = 2.5_dp, shaping = 1.5_dp
+        tau = 0.00053_dp*current**1.57_dp*field**0.24_dp*density**0.05_dp*loss**(-0.84_dp) &
+            *size**1.41_dp*elongation**1.74_dp*inverse_aspect**(-2.13_dp)*mass**0.2_dp &
+            *shaping**2.46_dp &
+            + 0.11_dp*current**0.87_dp*field**0.04_dp*density**0.46_dp*loss**(-0.67_dp) &
+            *size**1.94_dp*elongation**0.13_dp*inverse_aspect**1.24_dp*mass**0.25_dp
+    end function two_terms
 
     subroutine compare(name, a, b, at, tolerance)
         ! Quotients of entries, which stop if the two are not defined alike

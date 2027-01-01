@@ -44,6 +44,7 @@ module milca_operating_map
         I_FUEL(isotopes) = [17, 18, 19, 20], &
         I_BEAM_POWER = 21, I_BEAM_ENERGY = 22
     integer, parameter :: outputs = 10, nodes = 24, parameters = 29
+    integer, parameter :: most = 50 !! passes of the iterations for laws that are no power laws
     real(dp), parameter :: mu0 = 1.25663706127e-6_dp, kev = 1.602176634e-16_dp
 
     type :: limit_t
@@ -105,6 +106,7 @@ module milca_operating_map
         type(map_options_t) :: options
         type(limit_t), allocatable :: limit(:)
         real(dp), allocatable :: middle(:), gain(:, :)
+        integer, allocatable :: curved(:) !! nodes whose law is no power law
         integer :: at(size(state)) = 0, node(size(input)) = 0
         integer, allocatable, private :: limited(:, :)
         real(dp), private :: x(nodes) = 0, weight(nodes) = 0
@@ -123,6 +125,8 @@ module milca_operating_map
         procedure :: best_change => map_best_change
         procedure :: scaled => map_scaled
         procedure :: position => map_position
+        procedure, private :: errors => map_errors
+        procedure, private :: bend => map_bend
     end type operating_map_t
 
     type, extends(scalar_root_function_t) :: surplus_t
@@ -202,6 +206,7 @@ contains
         character(name_length), allocatable :: target(:)
         character(name_length) :: names(1)
         real(dp) :: amount(isotopes), mass
+        integer, allocatable :: followed(:)
         integer :: k, i
         self%message = ''; self%options = options; self%limit = limit
         call self%tables%read(directory, [character(name_length) :: 'core', 'mhd', 'neoclassical', &
@@ -259,15 +264,15 @@ contains
         if (self%chain%message == '') call self%chain%settle(self%middle)
         self%message = self%chain%message
         if (self%message /= '') return
+        allocate (self%curved(0))
         do i = 1, size(self%chain%node)
             k = self%chain%node(i)%relation
             if (k == 0) cycle
             associate (r => self%tables%relation(k))
-                if (r%kind == 'sum' .or. r%kind == 'bump' .or. abs(r%curvature) > 0) self%message = trim(r%name) &
-                    //' is no power law, give '//trim(r%target)//' instead'
+                if (any(r%kind == ['sum ', 'bump']) .or. abs(r%curvature) > 0) &
+                    self%curved = [self%curved, i]
             end associate
         end do
-        if (self%message /= '') return
         call self%chain%budget(budget)
         self%gain = budget%own_part
         do k = 1, size(state)
@@ -283,6 +288,16 @@ contains
             self%limited(2, k) = 0
             if (names(1) /= '') self%limited(2, k) = self%position(names(1))
         end do
+        ! The installed power, and the limit of the density on the way to it, are followed with one
+        ! exponent each (map_best_change, map_start_power)
+        followed = [self%node(I_AUXILIARY), pack(self%limited(2, :), limit%quantity == 'density')]
+        do k = 1, size(followed)
+            if (followed(k) == 0) cycle
+            if (any(abs(self%gain(followed(k), self%curved)) > 0)) self%message = &
+                'the law behind '//trim(self%tables%quantity(self%chain%node(followed(k))%quantity)%name) &
+                //' is no power law, give a value instead'
+        end do
+        if (self%message /= '') return
         call gauss_legendre(nodes, self%x, self%weight)
         self%x = (1 + self%x)/2; self%weight = self%weight/2
         if (self%beamed) then
@@ -335,6 +350,48 @@ contains
         change(self%at) = -self%middle(self%at)
         base = self%middle + matmul(self%gain, change)
     end function map_base
+
+    pure function map_errors(self, base) result(error)
+        !! Changes of the relations that are no power laws, as they entered BASE
+        class(operating_map_t), intent(in) :: self
+        real(dp), intent(in) :: base(:)
+        real(dp) :: error(size(self%curved))
+        real(dp) :: change(size(base))
+        change = base - self%middle
+        error = change(self%curved) - matmul(self%chain%power(self%curved, :), change)
+    end function map_errors
+
+    pure subroutine map_bend(self, error, y, gain, status)
+        !! Newton iteration that brings Y from the power laws of the case to the laws themselves at
+        !! fixed inputs and state. gain: (1 - A)^-1 there, by the formula of Sherman and Morrison
+        !! for each changed row of A
+        class(operating_map_t), intent(in) :: self
+        real(dp), intent(in) :: error(:)
+        real(dp), intent(inout) :: y(:)
+        real(dp), intent(out) :: gain(:, :)
+        integer, intent(out) :: status
+        real(dp) :: left(size(error)), row(size(y)), slope(size(y)), r
+        integer :: i, j, k, pass
+        do pass = 1, most
+            gain = self%gain
+            do k = 1, size(self%curved)
+                i = self%curved(k)
+                call self%chain%residual(i, y, error(k), r, slope, status)
+                if (status /= 0) return
+                ! A sum with negative terms comes with another weight of its result
+                left(k) = -r/slope(i)
+                slope = -slope/slope(i); slope(i) = 0
+                row = matmul(slope - self%chain%power(i, :), gain)
+                slope = gain(:, i)/(1 - row(i))
+                do j = 1, size(y)
+                    gain(:, j) = gain(:, j) + slope*row(j)
+                end do
+            end do
+            if (maxval(abs(left)) < 1.0e-12_dp) return
+            y = y + matmul(gain(:, self%curved), left)
+        end do
+        status = 1
+    end subroutine map_bend
 
     pure function map_scaled(self, length, field) result(delta)
         !! Changes of the inputs for a device of another size and field with the same shape and
@@ -440,79 +497,92 @@ contains
             dmix(isotopes), per(channels), dper(channels), dneutron, particles, dparticles, &
             linear(channels), square(channels), dlinear(channels), dsquare(channels), &
             along(directions), dfuel, jacobian(2, 2), content(2, 2), trace, determinant, &
-            change(size(base)), state_change(size(state)), y(size(base))
+            change(size(base)), state_change(size(state)), y(size(base)), &
+            gain(size(base), size(base)), error(size(self%curved)), held(3:size(state)), before(3:size(state))
         type(fuel_mixture_t) :: mix
         type(beam_rates_t) :: beam
-        integer :: i, j
+        integer :: i, j, pass, status
         op%density = density; op%temperature = temperature; op%mean_density = m%value(1)*density
-        y = base + self%gain(:, self%at(S_DENSITY))*log(density) &
-            + self%gain(:, self%at(S_TEMPERATURE))*log(temperature)
-        mix = mixture(self, y)
-        sv = m%value([4, 8, 9, 10]); per = mix%pairs*sv
-        linear = 0; square = 0; particles = 0
-        if (self%beamed) then
-            ! Beam ions of the full energy per volume and time
-            op%beam_power = exp(y(self%node(I_BEAM_POWER)))
-            op%beam_particles = op%beam_power*1.0e6_dp/(kev*exp(y(self%node(I_BEAM_ENERGY))))
-            particles = op%beam_particles/exp(y(self%node(I_VOLUME)))
-            beam = beam_rates(self%beams, m%beam, density, temperature)
-            linear = particles*beam%linear/density**2; square = particles**2*beam%square/density**2
-        end if
-        associate (node => self%node, law => self%gain(self%node(I_CONFINEMENT), :))
-            ! n, V, n T_e, n T_i, births of helium, bremsstrahlung at ions, n^2, helium, impurity,
-            ! its charge and cooling, alpha share, helium ratio, tau at 1 MW, its exponent, rest,
-            ! bremsstrahlung between electrons, energy of all reactions and of their charged
-            ! particles, mean charge of the fuel and of its square, the same sums for the reactions
-            ! linear in the fuel density and independent of it
-            p = [density, exp(y(node(I_VOLUME))), m%value(2:3), sum(per*channel_helium), &
-                m%value(5:6), 0.0_dp, exp(y(node(I_CONTENT))), &
-                exp(y(node(I_CHARGE))), exp(y(node(I_COOLING))), exp(y(node(I_CONFINED))), &
-                exp(y(node(I_HELIUM)))/m%value(1), exp(y(node(I_CONFINEMENT))), &
-                -law(self%at(S_HEATING)), exp(y(node(I_SYNCHROTRON))), exp(y(node(I_OHMIC))), &
-                self%options%line_share, m%value(7), sum(per*channel_energy), &
-                sum(per*channel_charged), mix%charge, mix%square, sum(linear*channel_helium), &
-                sum(square*channel_helium), sum(linear*channel_energy), sum(square*channel_energy), &
-                sum(linear*channel_charged), sum(square*channel_charged)]
-        end associate
-        if (present(tau)) p(14:15) = [tau, 0.0_dp]
-        high = (1 - p(9)*p(10))/2; low = 0
-        if (high <= 0) return
-        ! Births fall and losses rise with the helium content, so the root is unique
-        h = min(0.02_dp, high/2)
-        do i = 1, 60
+        gain = self%gain; error = self%errors(base); before = 0
+        y = base + gain(:, self%at(S_DENSITY))*log(density) &
+            + gain(:, self%at(S_TEMPERATURE))*log(temperature)
+        do pass = 1, most
+            mix = mixture(self, y)
+            sv = m%value([4, 8, 9, 10]); per = mix%pairs*sv
+            linear = 0; square = 0; particles = 0
+            if (self%beamed) then
+                ! Beam ions of the full energy per volume and time
+                op%beam_power = exp(y(self%node(I_BEAM_POWER)))
+                op%beam_particles = op%beam_power*1.0e6_dp/(kev*exp(y(self%node(I_BEAM_ENERGY))))
+                particles = op%beam_particles/exp(y(self%node(I_VOLUME)))
+                beam = beam_rates(self%beams, m%beam, density, temperature)
+                linear = particles*beam%linear/density**2; square = particles**2*beam%square/density**2
+            end if
+            associate (node => self%node, law => gain(self%node(I_CONFINEMENT), :))
+                ! n, V, n T_e, n T_i, births of helium, bremsstrahlung at ions, n^2, helium, impurity,
+                ! its charge and cooling, alpha share, helium ratio, tau at 1 MW, its exponent, rest,
+                ! bremsstrahlung between electrons, energy of all reactions and of their charged
+                ! particles, mean charge of the fuel and of its square, the same sums for the reactions
+                ! linear in the fuel density and independent of it
+                p = [density, exp(y(node(I_VOLUME))), m%value(2:3), sum(per*channel_helium), &
+                    m%value(5:6), 0.0_dp, exp(y(node(I_CONTENT))), &
+                    exp(y(node(I_CHARGE))), exp(y(node(I_COOLING))), exp(y(node(I_CONFINED))), &
+                    exp(y(node(I_HELIUM)))/m%value(1), exp(y(node(I_CONFINEMENT))), &
+                    -law(self%at(S_HEATING)), exp(y(node(I_SYNCHROTRON))), exp(y(node(I_OHMIC))), &
+                    self%options%line_share, m%value(7), sum(per*channel_energy), &
+                    sum(per*channel_charged), mix%charge, mix%square, sum(linear*channel_helium), &
+                    sum(square*channel_helium), sum(linear*channel_energy), sum(square*channel_energy), &
+                    sum(linear*channel_charged), sum(square*channel_charged)]
+            end associate
+            if (present(tau)) p(14:15) = [tau, 0.0_dp]
+            high = (1 - p(9)*p(10))/2; low = 0
+            if (high <= 0) then
+                call none(op)
+                return
+            end if
+            ! Births fall and losses rise with the helium content, so the root is unique
+            h = min(0.02_dp, high/2)
+            do i = 1, 60
+                p(8) = h
+                call balance(p, out)
+                if (out(7) > 0) low = h
+                if (out(7) <= 0) high = h
+                one = 0; one(8) = 1
+                call balance_change(p, one, helium_slope)
+                step = -out(7)/helium_slope(7)
+                if (h + step <= low .or. h + step >= high) step = (low + high)/2 - h
+                h = h + step
+                if (abs(step) < 1.0e-13_dp) exit
+            end do
             p(8) = h
             call balance(p, out)
-            if (out(7) > 0) low = h
-            if (out(7) <= 0) high = h
-            one = 0; one(8) = 1
-            call balance_change(p, one, helium_slope)
-            step = -out(7)/helium_slope(7)
-            if (h + step <= low .or. h + step >= high) step = (low + high)/2 - h
-            h = h + step
-            if (abs(step) < 1.0e-13_dp) exit
+            op%energy = out(1); op%loss = out(2); op%confinement = out(3); op%fusion = out(4)
+            op%needed = out(5); op%crossing = out(6); op%zeff = out(8); op%bremsstrahlung = out(9)
+            op%line = out(10); op%synchrotron = p(16)
+            op%helium = h
+            op%fuel = (1 - 2*h - p(9)*p(10))/mix%charge
+            op%rate = density**2*p(2)*(op%fuel**2*per + op%fuel*linear + square)
+            op%neutron = kev/1.0e6_dp*sum(op%rate*channel_neutron)
+            op%beta = 4*mu0*out(1)*1.0e6_dp/(3*p(2)*exp(2*y(self%node(I_FIELD))))
+            held = log([op%loss, max(op%crossing, tiny(1.0_dp)), max(op%neutron, tiny(1.0_dp)), &
+                max(op%fusion, tiny(1.0_dp)), op%energy, op%beta])
+            op%y = y + matmul(gain(:, self%at(3:)), held)
+            if (size(self%curved) == 0) exit
+            if (pass > 1 .and. maxval(abs(held - before)) < 1.0e-11_dp) exit
+            ! The tangent of the laws at this state replaces them, until the state stays
+            before = held; y = op%y
+            call self%bend(error, y, gain, status)
+            if (status /= 0 .or. pass == most) then
+                call none(op)
+                return
+            end if
+            y = y - matmul(gain(:, self%at(3:)), held)
         end do
-        p(8) = h
-        call balance(p, out)
-        op%energy = out(1); op%loss = out(2); op%confinement = out(3); op%fusion = out(4)
-        op%needed = out(5); op%crossing = out(6); op%zeff = out(8); op%bremsstrahlung = out(9)
-        op%line = out(10); op%synchrotron = p(16)
-        op%helium = h
-        op%fuel = (1 - 2*h - p(9)*p(10))/mix%charge
-        op%rate = density**2*p(2)*(op%fuel**2*per + op%fuel*linear + square)
-        op%neutron = kev/1.0e6_dp*sum(op%rate*channel_neutron)
         if (self%beamed) then
             op%beamed = p(2)*particles*(op%fuel*beam%of_fast(:, 1) + particles*beam%of_fast(:, 2))
             op%fast = particles*beam%most/op%fuel
         end if
-        op%beta = 4*mu0*out(1)*1.0e6_dp/(3*p(2)*exp(2*y(self%node(I_FIELD))))
         op%exists = .true.
-        op%y = y
-        associate (values => [op%loss, max(op%crossing, tiny(1.0_dp)), max(op%neutron, &
-            tiny(1.0_dp)), max(op%fusion, tiny(1.0_dp)), op%energy, op%beta])
-            do i = 1, size(values)
-                op%y = op%y + self%gain(:, self%at(S_HEATING - 1 + i))*log(values(i))
-            end do
-        end associate
         allocate (op%used(size(self%limit)))
         do i = 1, size(self%limit)
             op%used(i) = op%y(self%limited(1, i)) - log(self%limit(i)%share)
@@ -529,7 +599,7 @@ contains
             op%d_used(size(self%limit), size(base)))
         call balance_change(p, one, helium_slope)
         do j = 1, size(base)
-            change = self%gain(:, j)
+            change = gain(:, j)
             ! Laws see the state itself, the balance below adds what follows from it
             if (any(self%at(3:) == j)) change = 0
             associate (node => self%node, shape => [merge(temperature, 0.0_dp, &
@@ -594,7 +664,7 @@ contains
             state_change = [0.0_dp, 0.0_dp, dout(2)/op%loss, dout(6)/op%crossing, dneutron, &
                 dout(4)/max(op%fusion, tiny(1.0_dp)), dout(1)/op%energy, dout(1)/op%energy &
                 - change(self%node(I_VOLUME)) - 2*change(self%node(I_FIELD))]
-            change = change + matmul(self%gain(:, self%at), state_change)
+            change = change + matmul(gain(:, self%at), state_change)
             do i = 1, size(self%limit)
                 op%d_used(i, j) = change(self%limited(1, i))
                 if (self%limited(2, i) > 0) &
@@ -602,6 +672,11 @@ contains
                 if (self%limit(i)%least) op%d_used(i, j) = -op%d_used(i, j)
             end do
         end do
+    contains
+        pure subroutine none(op)
+            type(operating_t), intent(out) :: op
+            op%density = density; op%temperature = temperature; op%mean_density = m%value(1)*density
+        end subroutine none
     end subroutine map_evaluate
 
     pure function inverse(a) result(b)
@@ -703,7 +778,7 @@ contains
         type(operating_t) :: new, surplus
         type(operating_t), allocatable :: steady(:)
         type(moments_t) :: m
-        real(dp) :: range(2), n, t, step(2), centre(2), cost
+        real(dp) :: range(2), n, t, step(2), centre(2), cost, shear
         integer :: i, j, k, level
         integer, parameter :: around = 4
         real(dp), parameter :: outside = 1.0e6_dp !! above every ratio of heating to fusion power
@@ -721,11 +796,12 @@ contains
             do i = 1, 4*levels
                 if (cost <= 0 .or. level == levels) exit
                 centre = [op%density, op%temperature]
+                shear = along(centre)
                 do j = -around, around
                     t = centre(2)*exp(j*step(2))
                     call self%moments(base, t, m, .false.)
                     do k = -around, around
-                        call try(centre(1)*exp(k*step(1)), t)
+                        call try(centre(1)*exp(k*step(1) + shear*j*step(2)), t)
                     end do
                 end do
                 ! Along a limit the best point may lie beyond this window, which then moves on
@@ -758,6 +834,24 @@ contains
             end do
         end do
     contains
+        real(dp) function along(centre)
+            ! d ln n/d ln T on the limit next to the best point. Cost that falls slowly along a limit
+            ! and steeply across it stops a search with the axes n and T before its optimum
+            real(dp), intent(in) :: centre(2)
+            type(moments_t) :: m
+            type(operating_t) :: near
+            integer :: k
+            along = 0
+            if (.not. op%allowed .or. size(self%limit) == 0) return
+            call self%moments(base, centre(2), m, .true.)
+            call self%evaluate(base, centre(1), centre(2), m, near, .true.)
+            k = maxloc(near%used, 1)
+            associate (slope => near%d_used(k, self%at([S_DENSITY, S_TEMPERATURE])))
+                if (near%used(k) > -around*maxval(step*abs(slope)) .and. abs(slope(2)) < around*abs(slope(1))) &
+                    along = -slope(2)/slope(1)
+            end associate
+        end function along
+
         subroutine try(density, temperature)
             real(dp), intent(in) :: density, temperature
             real(dp) :: merit
