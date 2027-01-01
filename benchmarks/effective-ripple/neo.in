@@ -1,0 +1,36 @@
+#
+#
+#
+surf     in_file, not used
+out.dat  out_file
+1        no_fluxs
+1        fluxs_arr
+ANGLES   theta_n
+ANGLES   phi_n
+0        max_m_mode, set by the reader
+0        max_n_mode
+LEVELS   npart, levels of B
+1        multra
+0.01     acc_req
+100      no_bins
+STEPS    nstep_per, steps per field period
+500      nstep_min
+MOST     nstep_max
+0        calc_nstep_max
+2        eout_swi
+0        lab_swi
+0        inp_swi, 0: read_booz_in
+2        ref_swi, 2: field and radius of the surface
+0        write_progress
+0        write_output_files
+0        spline_test
+0        write_integrate
+0        write_diagnostic
+#
+#
+#
+0        calc_cur
+cur.dat  cur_file
+200      npart_cur
+2        alpha_cur
+0        write_cur_inte

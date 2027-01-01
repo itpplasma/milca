@@ -13,7 +13,7 @@ module milca_wells_gamma_c
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame
-    use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals
+    use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals, orbit_wells_samples
     implicit none
     private
     public :: wells_gamma_c
@@ -32,13 +32,14 @@ contains
         type(well_t), allocatable :: wells(:)
         type(boozer_frame_t) :: fr
         real(dp) :: q, theta_hi, lowest, highest, line, lo, hi, top, total, middle, ratio
-        integer :: p, k, j, n
+        integer :: p, k, j, n, samples
         status = 1
         gamma_c = 0
         if (n_turns < 1 .or. n_level < 1 .or. n_panel < 1 .or. surf%iota == 0) return
         q = 1/surf%iota
         theta_hi = 2*pi*n_turns
-        n = max(64, 8*maxval(abs(surf%n))*surf%nper*ceiling(abs(q)))*n_turns
+        samples = orbit_wells_samples(surf)
+        n = samples*n_turns
         lowest = huge(1.0_dp); highest = 0; line = 0
         do j = 1, n
             fr = boozer_frame(surf, theta_hi*(j - 0.5_dp)/n, phi0 + q*theta_hi*(j - 0.5_dp)/n)
@@ -58,8 +59,7 @@ contains
             !$omp reduction(+:total) schedule(dynamic)
             do k = 1, n_level
                 top = lo + (hi - lo)*(x(k) + 1)/2
-                call orbit_wells_find(surf, phi0, 1/top, 0.0_dp, theta_hi, &
-                    max(64, 8*maxval(abs(surf%n))*surf%nper*ceiling(abs(q))), wells)
+                call orbit_wells_find(surf, phi0, 1/top, 0.0_dp, theta_hi, samples, wells)
                 do j = 1, size(wells)
                     call orbit_well_integrals(surf, phi0, 1/top, n_gauss, wells(j))
                     middle = phi0 + q*(wells(j)%theta_a + wells(j)%theta_b)/2
