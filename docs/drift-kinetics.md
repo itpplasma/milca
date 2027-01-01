@@ -308,6 +308,83 @@ Pfirsch-Schlueter flux and the bootstrap current, from tabulated monoenergetic
 responses and the full collision operator of the parallel flow. Equations, errors
 and limits: [impurity-transport.md](impurity-transport.md).
 
+#### Derivatives on a surface
+
+**Question.** How do the neoclassical fluxes, the bootstrap current and the ambipolar field \(E_r\) of a surface without symmetry
+change with the field on it?
+
+**Model.** The adjoint method for neoclassical fluxes of
+[Paul et al. 2019](https://doi.org/10.1017/S0022377819000527), here for the discrete equations. A scalar of the fluxes of all
+species \(a\)
+
+\[ W=\sum_a\big(w^\Gamma_a\langle\Gamma_a\cdot\nabla\psi\rangle+w^Q_a\langle Q_a\cdot\nabla\psi\rangle+w^u_a\langle b\,u_a\rangle\big),
+\qquad p=\{b(\theta_i,\zeta_j),\,q,\,I/G,\,\kappa,\,\psi_r,\,d\ln n_a/dr,\,d\ln T_a/dr\}, \tag{D1} \]
+
+\(b=B/B_0\), \(q=1/\iota\), \(\kappa=\iota B_0/(G+\iota I)\), \(\psi_r=d\psi/dr\). \(w^u_a=Z_aen_a\) gives the bootstrap current
+\(\langle j\,b\rangle\).
+
+1. The discrete kinetic equation is \(Ah+\mu=s\), \(\langle h_0\rangle=0\) at every speed. \(s\) is the radial drift times the
+   gradients, \(h_0\) the isotropic part of \(h\) and \(\mu\) the source that keeps the density.
+2. \(W=m\cdot h\) with the weights \(m\) of the moments. The transposed equation \(A^T\lambda+w\,\zeta=m\), \(\sum\lambda_0=0\) with
+   the weight \(w\propto b^{-2}\) of the surface average gives
+
+\[ dW=dm\cdot h+\lambda\cdot(ds-dA\,h)-\zeta\,dw\cdot h_0. \tag{D2} \]
+
+3. \(dA\), \(ds\), \(dm\), \(dw\) contain \(b\), \(\partial_\theta b\), \(\partial_\zeta b\), \(q\), \(I/G\), \(\kappa\). The transposed
+   Fourier derivatives return them to \(b(\theta_i,\zeta_j)\).
+4. At the ambipolar field \(J(E_r,p)=0\), without derivative of the iteration,
+
+\[ \frac{dE_r}{dp}=-\frac{J_p}{J_E},\qquad \frac{dW}{dp}=W_p-\frac{W_E}{J_E}J_p. \tag{D3} \]
+
+Two solvers use (D2):
+
+| | Equation | Solutions |
+|---|---|---|
+| `surface_gradients` | `surface_transport`, full linearised collisions | one transposed solution per \(W\) and one for \(J\), with the matrices of the forward solution |
+| `moment_ambipolar_gradient` | moment form (1), (2) of [impurity-transport.md](impurity-transport.md) | one transposed solution per node of the table, after the transposed interpolation and flow system |
+
+`neoclassical_gradient INPUT` returns the derivatives in the harmonics of \(|B|\), \(\iota\), \(G\), \(I\) and the gradients for a VMEC
+equilibrium ([input and results](../benchmarks/neoclassical-surfaces/README.md#derivatives)).
+
+**Checks** in \(b=1-0.1\cos\theta-0.05\cos(\theta-5\varphi)+0.03\cos5\varphi\), hydrogen at 2 and 2.5 keV, \(8\cdot10^{19}\) m⁻³
+(`dk_moment_gradient_*`). Differences are of fourth order between solved surfaces.
+
+| Check | Largest relative deviation |
+|---|---|
+| full operator, sum of all fluxes at fixed \(E_r\) | 8e-8 |
+| full operator, bootstrap current and \(E_r\) at the ambipolar field | 8e-9, 3e-7 |
+| moment form, the same three | 1e-8 |
+| full operator, quasi-axisymmetric equilibrium, 15 × 9 points, central differences of steps 1e-3 and 2.5e-4, extrapolated | 5e-5 |
+| moment form against the full solver with the collisions of the moment form (`COLLOP_MOMENTUM`): \(E_r\), current | 1.8e-3, 9e-4, with half the steps of the table 2e-4, 7e-5 |
+| the same for all derivatives | 4e-3 |
+
+**The moment form is not accurate enough without symmetry.** Its error against the full operator on published equilibria, with the
+derivatives in six harmonics of \(|B|\) as root mean square:
+
+| | \(\langle j\cdot B\rangle\) | \(\Gamma_e\) | \(\Gamma_i\) | \(Q_e\) | \(Q_i\) |
+|---|---|---|---|---|---|
+| quasi-axisymmetric, value | -7 % | -6 % | +12 % | -7 % | -8 % |
+| derivatives | 10 % | 9 % | 36 % | 9 % | 22 % |
+| quasi-helical, value | -10 % | -9 % | +39 % | -5 % | +13 % |
+| derivatives | 7 % | 22 % | 44 % | 29 % | 62 % |
+| W7-X at 3 kV · s, value | -4 % | +12 % | -6 % | +16 % | -8 % |
+| derivatives | 3 % | 16 % | 12 % | 21 % | 18 % |
+
+The cause is the operator, pitch-angle scattering alone in all Legendre degrees but the first: with this operator in both solvers the
+values in W7-X agree within 1.2 %. `surface_gradients` is therefore the one to use.
+
+**Limits.**
+
+- The ion particle flux of the quasi-axisymmetric case is 1.8 % above SFINCS, 1.3 % of it without a known cause. The other values
+  agree within 1 % ([table](../benchmarks/neoclassical-surfaces/README.md#derivatives)).
+- The derivatives belong to the discrete equations. A surface whose fluxes are not resolved has derivatives that are not resolved.
+  In W7-X at the ambipolar field those of \(E_r\) and \(Q_i\) still change by 18 % from 25 × 25 to
+  29 × 29 points, those of the other outputs by 1 % (root mean square over the harmonics).
+- At \(E_r=0\) exactly the derivative in \(E_r\) can be singular next to a rational surface
+  ([ambipolar field](ambipolar-electric-field.md)).
+- \(\iota\) is independent here. In an equilibrium it also moves the Boozer angles, which the map to \(b(\theta,\zeta)\) contains.
+- Derivatives in densities and temperatures at fixed gradients are missing, as they change the collisions.
+
 ### Prescribed in-surface potential and local parallel flow
 
 `surface_transport` accepts a prescribed potential \(\Phi_1(\theta,\zeta)\) in

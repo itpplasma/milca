@@ -500,13 +500,14 @@
     type(energy_system_t) :: e
     real(dp), allocatable :: ew(:, :, :, :), fw(:, :, :, :, :, :)
     real(dp) :: c
-    integer :: a, b, k, l, st
+    integer :: a, b, k, l, st, operator
     status = NTV_BAD_INPUT
     e%ns = size(species)
     e%nx = grid%n - 1
     if (e%ns < 1 .or. size(lnlambda, 1) /= e%ns .or. size(lnlambda, 2) /= e%ns) return
     if (n_leg < 2) return
-    call collision_part(species, lnlambda, grid, model, n_leg, e, status)
+    operator = merge(COLLOP_FULL, model, model == COLLOP_MOMENTUM)
+    call collision_part(species, lnlambda, grid, operator, n_leg, e, status)
     if (status /= NTV_OK) return
     allocate (rows(e%nx, e%nx, e%ns, e%ns, 0:n_leg - 1), ratio(e%nx, e%ns))
     do l = 0, n_leg - 1
@@ -525,9 +526,20 @@
     end do
     if (present(condense_isotropic)) then
         if (condense_isotropic) then
-            call isotropic_rows(species, lnlambda, grid, model, e, rows(:, :, :, :, 0), status)
+            call isotropic_rows(species, lnlambda, grid, operator, e, rows(:, :, :, :, 0), status)
             if (status /= NTV_OK) return
         end if
+    end if
+    if (model == COLLOP_MOMENTUM) then
+        do l = 0, n_leg - 1
+            if (l == 1) cycle
+            rows(:, :, :, :, l) = 0
+            do a = 1, e%ns
+                do k = 1, e%nx
+                    rows(k, k, a, a, l) = l*(l + 1)/2*(e%pre(k, k, a, a, 1) - e%pre(k, k, a, a, 0))
+                end do
+            end do
+        end do
     end if
     d3 = [(e%m3(k, k), k=1, e%nx)]
     d4 = e%d4

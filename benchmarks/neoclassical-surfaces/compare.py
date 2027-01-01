@@ -1,7 +1,8 @@
 """The same surface for MILCA and SFINCS, and the SFINCS output in SI units.
 
 python compare.py write CASE ER NTHETA NZETA LEGENDRE DIR [CHARGE [OWN]]
-    input.namelist (SFINCS) and milca.nml (neoclassical_surfaces) in DIR, with CHARGE also a trace of
+    input.namelist (SFINCS) and milca.nml (neoclassical_surfaces,
+    neoclassical_gradient) in DIR, with CHARGE also a trace of
     tungsten with that charge, whose d ln n/drho is OWN
 python compare.py read DIR...      (needs h5py)
     <j.B> [T A/m^2], <Gamma.grad rho> [m^-3 s^-1] and <Q.grad rho> [W/m^3] of electrons and ions
@@ -80,7 +81,8 @@ Ntheta={ntheta}, Nzeta={nzeta}, Nxi={legendre}, Nx=8, NL=6, solverTolerance=1e-8
                 + f"  options%ntheta = {ntheta}, options%nzeta = {nzeta}, options%legendre = {legendre}\n"
                 + f"  options%logarithms = {coulomb}, {coulomb}, options%symmetry = 0\n"
                 + (f"  impurity_charge = {charge:g}, classical = F\n" if charge else "")
-                + f"  options%potential = 0, {1e3 * field:.12g}\n/\n")
+                + f"  options%potential = 0, {1e3 * field:.12g}\n/\n"
+                + "&gradient\n  m = 0, 1, 0, 1, 1, 2, n = 0, 0, 1, 1, -1, 1\n/\n")
 
 
 def read(directory):

@@ -25,8 +25,8 @@ replaced, or its range enters instead of its value.
 | equilibrium, free boundary | nested surfaces | done, coils | islands and stochastic regions | W7-X vacuum surfaces below 1e-5, plasma part medium |
 | islands, error field | resonant field, island width | done, coils, without plasma response | equilibrium with islands | LHD islands grow and shrink more than MHD describes |
 | ideal and resistive stability | growth rate, ballooning | done, coils | nonlinear MHD | W7-AS and LHD show no hard limit, so a growth rate is a cost and not a veto |
-| neoclassical transport, \(E_r\) | effective ripple, drift kinetics on a surface | missing in 3D | NEO-2, SFINCS, global orbits | W7-X indirectly |
-| bootstrap current | drift kinetics on a surface | missing in 3D | the same | W7-X within its uncertainties |
+| neoclassical transport, \(E_r\) | effective ripple, drift kinetics on a surface | done in the harmonics of the field, missing for the effective ripple | NEO-2, SFINCS, global orbits | W7-X indirectly |
+| bootstrap current | drift kinetics on a surface | done in the harmonics of the field | the same | W7-X within its uncertainties |
 | turbulence: ions, electrons, trapped electrons, electromagnetic | linear modes on a field line, 0.04 to 0.1 s per mode | done, line and plasma | nonlinear flux tube, then global | tokamaks within a factor of 1.3 to 1.5, stellarators [1.9](gyrokinetics.md#stellarator-flux-rule) |
 | impurities in the core | neoclassical and turbulent flux | profiles only | drift kinetics with potential on the surface | W7-X and W7-AS confinement times, comparison open |
 | alpha particles | ripple and drift proxies | missing | orbits to the wall, with Alfvén modes | no stellarator heated by alpha particles exists, codes differ by 0.2 to 1 % of the alphas |
@@ -58,7 +58,7 @@ probability that every limit holds.
 | A2 | heat flux of the nonlinear Cyclone case on the CPU | basis of every nonlinear run | done: \(7.6\pm0.2\) against \(7.2\pm0.8\) of GX |
 | A3 | fit of the edge coefficients to TCV-X21 in one field direction | separates coefficients from missing processes | done: the other direction is predicted to 1.9 measurement errors, next are the potential and \(T_e\) at the plates ([plasma-edge](https://github.com/itpplasma/plasma-edge/blob/main/PLAN.md)) |
 | A4 | derivatives of growth rates and quasilinear fluxes, equation (2) | turbulence enters the objective | done: differences within 2e-6, at half the cost of a mode. Open: turning points between grid points |
-| A5 | derivatives of 3D neoclassical coefficients, \(E_r\) and bootstrap current, then effective ripple | adjoint of an existing linear solve | differences within 1e-6, MONKES and SFINCS cases |
+| A5 | derivatives of 3D neoclassical coefficients, \(E_r\) and bootstrap current, then effective ripple | adjoint of an existing linear solve | done but for the effective ripple: differences within 3e-7, values of SFINCS within 1 %, but the ion particle flux of QA 1.8 % ([drift kinetics](drift-kinetics.md#derivatives-on-a-surface)) |
 | A6 | flux rule for stellarators (X6) | largest error in \(Q\) of a stellarator | [factor of 1.9](gyrokinetics.md#stellarator-flux-rule) on configurations left out, before 3.0. Not reached: 1.5, which a regression on the linear modes of the same runs gives |
 | A7 | alpha losses, particle by particle (X1) | decides between proxies | the same births give the same losses |
 
