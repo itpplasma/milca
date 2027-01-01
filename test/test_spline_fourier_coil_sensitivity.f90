@@ -52,6 +52,7 @@ program test_spline_fourier_coil_sensitivity
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_coils_3d, only: coil_set_from_polylines, coil_set_b_pullback
     use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
+    use milca_state_stability, only: state_mode_t, state_stability
     use milca_flux_symmetry, only: flux_symmetry_error
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_stability_driver, only: given, family_study, found_growth, r0, mass_density
@@ -93,6 +94,7 @@ program test_spline_fourier_coil_sensitivity
     real(dp) :: stronger = 1 ! plasma current relative to that of the derivatives
     logical :: free, kink ! kink: uniform current, for an external mode (2, -1)
     type(coil_growth_t) :: growth
+    type(state_mode_t) :: studied
     type(coil_slope_t) :: symmetry
     type(sfl_flux_t) :: boozer
     real(dp) :: deviation, same
@@ -165,6 +167,10 @@ program test_spline_fourier_coil_sensitivity
             error stop 'coil_growth'
         end if
         if (.not. growth%rate > 0) error stop 'coil_growth needs an unstable mode'
+        ! The same mode with its derivatives in the profiles and the current of the vacuum field
+        call state_stability(base, 'coil_growth_test.nml', studied, reason, vac%sf_vacuum_t)
+        if (len(reason) > 0) error stop 'state_stability'
+        if (.not. abs(studied%rate - growth%rate) < 1e-10_dp*growth%rate) error stop 'rate of state_stability'
         call coil_symmetry(linear, base, vac%sf_vacuum_t, field, surfaces, 1, deviation, symmetry, ok)
         if (ok /= 0) error stop 'coil_symmetry'
         same = asymmetry(base, .true.)
@@ -215,13 +221,18 @@ program test_spline_fourier_coil_sensitivity
                 error stop 'transpose'
             if (.not. abs(product - fine) < rounding*slope_tol*abs(fine)) error stop 'slope'
         end do
-        if (.not. kink .or. k == 5) cycle
+        if (.not. kink) cycle
         product = coil*dot_product(growth%current/amps, damps) + shift*sum(growth%points*motion())
+        if (k == 5) product = product + studied%slope%edge_current*2e5_dp &
+            + dot_product(studied%slope%current_profile, change%current) &
+            + dot_product(studied%slope%pressure_profile, change%pressure) &
+            + studied%slope%flux/base%phiedge*change%phiedge
         fine = (8*(rate(up) - rate(down)) - (rate(up2) - rate(down2)))/(12*h)
         print '(2a,2es20.12)', groups(k), ' growth rate', product, fine
         ! The derivative is that of the exact vacuum energy: 3.1e-4, 1.0e-4 and 3.8e-5 on
         ! 24 x 12, 32 x 16 and 48 x 24 points.
         if (.not. abs(product - fine) < 1e-4_dp*abs(fine)) error stop 'slope of the rate'
+        if (k == 5) cycle
         product = coil*dot_product(symmetry%current/amps, damps) + shift*sum(symmetry%points*motion())
         fine = (8*(asymmetry(up) - asymmetry(down)) - (asymmetry(up2) - asymmetry(down2)))/(12*h)
         print '(2a,2es20.12)', groups(k), ' deviation from quasi-symmetry', product, fine

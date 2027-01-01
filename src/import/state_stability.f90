@@ -29,6 +29,8 @@ module milca_state_stability
         !> In the coefficients of mu0 p and iota (sf_data_t), the enclosed current [A] at the
         !! radial points of the map and, for a fixed boundary, R and Z of the edge (mode, 2)
         real(dp), allocatable :: pressure_profile(:), current_profile(:), edge(:, :)
+        !> In the current [A] at a free edge, which the vacuum field takes besides current_profile
+        real(dp) :: edge_current = 0
     end type state_slope_t
 
     type :: state_mode_t
@@ -241,6 +243,7 @@ contains
             call sf_external_pullback(vac, map, data%edge, x, a, m, circulation, status)
             if (status /= 0) return
             slope%current = slope%current + circulation*vac%circulation
+            slope%edge_current = circulation*mu0
         else
             slope%edge = data%edge
         end if
@@ -265,7 +268,7 @@ contains
         real(dp) :: x, last, next, stable, unstable, square, rise, root, before, tolerance
         logical :: has_stable, has_unstable, followed
         integer :: step, ok
-        last = log(4.0_dp); tolerance = 1e-3_dp
+        last = log(4.0_dp); tolerance = 3e-4_dp
         if (present(limit)) last = log(limit)
         if (present(accuracy)) tolerance = accuracy
         x = 0; before = huge(1.0_dp); has_stable = .false.; has_unstable = .false.

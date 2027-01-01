@@ -38,7 +38,7 @@ program test_state_stability
         amperes = 5.3e5_dp; pascal = 1e-4_dp; peaking = 2
         settings = family//"problem = 'resistive', growth = 300"
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density', 'resistivity'], &
-            1.0e-4_dp)
+            1.0e-4_dp, noise=1.2e-7_dp)
     case ('ballooning')
         pascal = 0.06_dp
         settings = "problem = 'ballooning', chart = 'vmec', surfaces = 0.3, 0.6, nalpha = 1, " &
@@ -51,21 +51,25 @@ program test_state_stability
     end select
     print '(2a)', 'PASS stability of the state, ', trim(mode)
 contains
-    subroutine slopes(parameters, tolerance)
+    subroutine slopes(parameters, tolerance, noise)
         character(*), intent(in) :: parameters(:)
         real(dp), intent(in) :: tolerance
+        ! Scatter of a rate over itself. Searches for the tearing mode from growth = 200 and 600 1/s differ by it.
+        real(dp), intent(in), optional :: noise
         real(dp), parameter :: h = 2e-3_dp
         type(state_mode_t) :: base
         type(sf_map_t) :: map
-        real(dp) :: found, fine, values(4)
+        real(dp) :: found, fine, values(4), scatter
         integer, parameter :: shift(4) = [-2, -1, 1, 2]
         logical :: failed
         integer :: i, k
-        failed = .false.
+        failed = .false.; scatter = 0
         map = state('', 0.0_dp)
         base = studied(map, '', 0.0_dp)
         print '(a,es14.6,a,2i3,a,f7.4,a,f8.5)', 'rate [1/s]', base%rate, ', mode', base%m, base%n, &
             ', resonance or surface s', base%surface, ', force error', base%force_error
+        ! Sum of the weights 18/12 of the difference
+        if (present(noise)) scatter = 1.5_dp*noise*abs(base%rate)/h
         do i = 1, size(parameters)
             select case (parameters(i))
             case ('pressure'); found = base%slope%pressure
@@ -81,7 +85,8 @@ contains
             end do
             fine = (8*(values(3) - values(2)) - (values(4) - values(1)))/(12*h)
             print '(a,2es20.12,es10.2)', parameters(i), found, fine, found/fine - 1
-            failed = failed .or. .not. abs(found - fine) < tolerance*max(abs(fine), 1e-2_dp*abs(base%rate))
+            failed = failed .or. .not. abs(found - fine) < tolerance*max(abs(fine), 1e-2_dp*abs(base%rate)) &
+                + scatter
         end do
         if (failed) error stop 'derivative of the growth rate'
     end subroutine slopes
@@ -93,10 +98,8 @@ contains
         type(sf_map_t) :: map, moved
         real(dp), parameter :: h = 2e-2_dp, step = 1e-2_dp
         real(dp) :: fine
-        integer :: run, kind, k, first
-        character(8) :: a
-        first=1; call get_command_argument(2, a); if (a /= '') read (a, *) first
-        do run = first, 3
+        integer :: run, kind, k
+        do run = 1, 3
             kind = merge(MARGIN_CURRENT, MARGIN_PRESSURE, run == 2)
             pascal = 0.02_dp; amperes = 5.5e5_dp; gradient = -1
             settings = "problem = 'ballooning', chart = 'vmec', surfaces = 0.5, nalpha = 1, " &

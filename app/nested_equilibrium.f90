@@ -1287,6 +1287,9 @@ contains
                 dims='current_coefficient,stability')
             if (prescribe_current) call result%write('stability_current_s', sf%rho**2, '1', &
                 'normalised flux of stability_current_profile', dims='current_coefficient')
+            if (free_boundary) call result%write('stability_edge_current', modes%slope%edge_current, '1/s/A', &
+                'd stability_rate / d current of the whole plasma in the vacuum field, added to that of' &
+                //' stability_current_profile', dims='stability')
             if (.not. free_boundary) call result%write('stability_edge', edge, '1/s/m', &
                 'd stability_rate / d R and Z coefficient of each harmonic of the edge', &
                 dims='map_harmonic,r_z,stability')

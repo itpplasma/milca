@@ -4,7 +4,7 @@ Which temperatures, density, current and nested equilibrium belong together in a
 heating?
 
 Use: [nested equilibrium](../doc/user/nested-equilibrium.md#steady-plasma). Code: `src/import/steady_plasma.f90`,
-`app/nested_equilibrium.f90`.
+`src/import/state_stability.f90`, `app/nested_equilibrium.f90`.
 
 ## Model
 
@@ -105,6 +105,70 @@ of [`precise-qa-bootstrap.nml`](../examples/nested-equilibrium/precise-qa-bootst
 - Beams across the field and ions heated at a resonance, $T_\perp/T_\parallel\ge4$, need the anisotropic equilibrium. The error is 23 to 51 % in the tokamak. In the
   stellarator it depends on $B_c$, 2 to 30 %.
 - The mean pressure is wrong by 12 to 90 %.
+
+## Stability of the state
+
+Each file of `stability_files` is an input of [`mhd_stability`](../doc/user/mhd/stability.md) for one family of modes: ideal with a
+fixed or free edge, with an ideal or resistive wall, resistive, vertical ($n=0$) or ballooning. `state_stability` runs it on the solved map and returns
+its largest growth rate $\gamma$ and $\partial\gamma$ in $p(s)$, $I(s)$ or $\iota(s)$, the edge, the toroidal flux, the density,
+the resistivity and the conductance of the wall. One eigenvector, the [gradient in the flux coordinates](stability-flux-coordinates.md#derivatives-of-the-growth-rate) and one
+[adjoint solve of the equilibrium](spline-fourier-map.md#derivatives-in-the-data) give all of them.
+
+**Marginal point.** `stability_margin` multiplies the pressure, both species together, or $I$ with a factor $f$ until
+
+$$
+\gamma^2(f)=\delta\,(v_A/R_0)^2\ \text{(ideal modes)},\qquad \gamma^2(f)=0\ \text{(ballooning modes)} \tag{7}
+$$
+
+by Newton steps with $\partial\gamma^2/\partial\ln f$, and by bisection where the mode is stable and has no eigenvalue. $\delta$ is the input `delta`.
+For a quantity $x$
+
+$$
+\frac{\partial\ln f}{\partial x}=-\frac{\partial\gamma^2/\partial x}{\partial\gamma^2/\partial\ln f}. \tag{8}
+$$
+
+- The derivatives hold profiles and current as given. The answer of transport and bootstrap current to them is left out.
+- Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
+  test case.
+- The pressure at a free edge counts as zero. In the ITER example it is 0.2 % of that on the axis.
+- A resistive search converges next to a mode only. Without convergence it is repeated from 0.03 to 30 times `growth` and then stops. No growing
+  mode is reported only where the range up to twice `growth` is free of them.
+- Ballooning modes, and the charts `boozer` and `hamada`, need an isotropic pressure.
+
+| Test, circular tokamak with $R_0/a=3$ | Reference | Deviation |
+|---|---|---|
+| `state_stability_kink`, external (2,1) mode, derivatives in $p$, $I$, flux, density | differences of fourth order between solved states | below 2e-5, the error of the vacuum on 48 x 12 points |
+| `state_stability_hot`, the same with half of the pressure at $T_\perp=2T_\parallel$ | the same | below 2e-5 |
+| `state_stability_wall`, the same inside a resistive wall | the same | below 6e-5 |
+| `state_stability_tearing`, (2,1) mode, also in the resistivity | the same | below 3e-5, for the small ones in $p$ and the density 2e-4, the rounding of the search |
+| `state_stability_ballooning` | the same | below 3e-6 |
+| `state_stability_margin`, ballooning limit in $p$ and $I$, kink limit in $p$ | states at $f\pm1$ %, (8) against the factors of other states | stable on one side, unstable on the other, 1e-4, 2e-4 and 4e-3 |
+
+**Pressure limit.** Tokamak with $R_0=1$ m, $a=0.33$ m, elongation 1.6, 360 kA and $p=p_0(1-s)^2$, $n=1$, no wall. DCON, whose solution is
+[independent](stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl), finds the limit at $p_0=30.02$ kPa
+([script](../benchmarks/state-stability/pressure_limit.py)):
+
+| $\sqrt\delta$ | $p_0$ [kPa] | difference to DCON |
+|---|---|---|
+| 3.2e-3 | 30.25 | 0.77 % |
+| 1e-3 | 30.15 | 0.44 % |
+| 0, linear in $\gamma$ | 30.11 | 0.29 % |
+
+The last step of the search changes $p_0$ by 2e-4, 96 instead of 144 cells by 4e-4. $\partial\ln p_0/\partial\ln I=3.36$ at the limit.
+
+HOTTABLE
+
+**ITER example.** Growth rates of [the state below](#example), $n=1$, with 10, 20 and 40 radial elements of the equilibrium:
+
+| Input | Mode | 10 | 20 | 40 |
+|---|---|---|---|---|
+| [`iter-kink`](../examples/steady-plasma/iter-kink.nml), ideal, no wall | $(1,-1)$ on the plateau of $q=1$ | 7.30e4 1/s | 6.77e4 1/s | 6.51e4 1/s |
+| the same with a resistive wall at 1.3 $a$, 7e7 S | $(1,-1)$ | 6.17e4 1/s | 5.94e4 1/s | 5.80e4 1/s |
+| [`iter-tearing`](../examples/steady-plasma/iter-tearing.nml), $\eta=10^{-7}$ | | 44.3 1/s | 30.3 1/s | 30.3 1/s |
+| [`iter-ballooning`](../examples/steady-plasma/iter-ballooning.nml) | | 1.89e5 1/s | 1.50e5 1/s | 1.40e5 1/s |
+
+The mixing of sawteeth leaves $q\approx1$ inside and a step of the gradients at its edge, which the equilibrium resolves slowly. These
+rates are no result for ITER: the internal kink grows on the time of the sawtooth and the model of sawteeth already accounts for it.
 
 ## Iteration
 
