@@ -103,7 +103,7 @@ program neutral_beam
     errors = [density_error, temperature_error, zeff_error, energy_error, 0.0_dp]
     input = norm2(slopes*spread(errors, 1, listed), 2)
     ! Stopping, energy that the ions keep, ions born on trapped orbits
-    lower = 0; lower(2) = result%thermal; lower(5) = values(5)*result%thermal &
+    lower = 0; lower(3) = result%thermal; lower(5) = values(5)*result%thermal &
         /max(values(2) + values(3), tiny(1.0_dp))
     lower(6) = (1 - result%passing/sign(max(abs(sum(result%shell(BEAM_CURRENT, :))), &
         tiny(1.0_dp)), sum(result%shell(BEAM_CURRENT, :))))*values(6)

@@ -244,8 +244,8 @@ contains
     end subroutine beam_heat
 
     type(fast_ion_profiles_t) function beam_profiles(space, beam, plasma, result) result(o)
-        !! The steady slowing down without orbits as profiles for the transport. The electrons of
-        !! (13) keep the energy 3 T/2 with which an ion joins the plasma, here it is separate.
+        !! The steady slowing down without orbits as profiles for the transport. The ions of (13)
+        !! receive the energy 3 T/2 with which an ion joins the plasma, here it is separate.
         type(beam_space_t), intent(in) :: space
         type(beam_t), intent(in) :: beam
         type(beam_plasma_t), intent(in) :: plasma
@@ -264,8 +264,8 @@ contains
             associate (s => result%shell(:, k), v => space%volume(k))
                 o%particles(k) = s(BEAM_BIRTH)*1.0e20_dp/v
                 o%thermal(k) = 1.5_dp*t*unit_energy*s(BEAM_BIRTH)*1.0e6_dp/v
-                o%electrons(k) = s(BEAM_ELECTRONS)*1.0e6_dp/v - o%thermal(k)
-                o%ions(k) = s(BEAM_IONS)*1.0e6_dp/v
+                o%electrons(k) = s(BEAM_ELECTRONS)*1.0e6_dp/v
+                o%ions(k) = s(BEAM_IONS)*1.0e6_dp/v - o%thermal(k)
                 o%parallel(k) = s(BEAM_PARALLEL)*1.0e6_dp/v
                 o%perpendicular(k) = s(BEAM_PERPENDICULAR)*1.0e6_dp/v
                 o%density(k) = s(BEAM_FAST)*1.0e20_dp/v

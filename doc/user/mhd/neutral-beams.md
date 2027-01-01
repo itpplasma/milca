@@ -35,8 +35,8 @@ Output for the tokamak:
 ```text
 #                              value   numerical       input       model
 shine-through  of 1        7.1760E-03    2.58E-03    1.46E-03    3.70E-03
-to electrons   MW          8.1895E-01    7.05E-04    4.95E-02    9.62E-02
-to ions        MW          1.1667E+00    5.87E-03    4.90E-02    6.29E-03
+to electrons   MW          8.1895E-01    7.05E-04    4.95E-02    1.37E-02
+to ions        MW          1.1667E+00    5.87E-03    4.90E-02    9.55E-02
 fast ions      1e20        1.0815E-01    4.54E-04    7.87E-03    1.94E-04
 their energy   MJ          5.6476E-02    2.66E-04    4.81E-03    2.72E-03
 unshielded     kA          1.2822E+02    5.96E-01    1.12E+01    3.64E+01

@@ -39,5 +39,5 @@ The energy of the ions that react stays in the plasma, and their number is not s
 |---|---|---|
 | `beam_profiles` of [`neutral_beam`](neutral-beams.md), key `profiles_file` | steady slowing down on the surface of birth | `prompt`, `orbit`, `exchange`, `reactions`, `stored`, `growth` |
 
-The slowing down without diffusion in energy gives all energy to the plasma. `beam_profiles` moves \(\tfrac32T\) per ion from the electrons, which return it
-([comparison with the exact operator](neutral-beams.md#comparison-with-the-exact-collision-operator)), to \(p_{th}\).
+The slowing down without diffusion in energy gives all energy to the plasma. `beam_profiles` moves \(\tfrac32T\) per ion from the thermal ions to
+\(p_{th}\), which gives the split of the exact operator ([comparison](neutral-beams.md#comparison-with-the-exact-collision-operator)).

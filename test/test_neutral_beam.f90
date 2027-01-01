@@ -2,6 +2,7 @@ program test_neutral_beam
     ! Limits, conservation laws, derivatives and internal benchmark of the neutral beam
     ! (docs/neutral-beams.md, equation numbers from there).
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fast_ion_life, only: over_life
     use ideal_flux_charts, only: circle_t, torus_t
     use milca_beam_stopping, only: beam_stopping_t, beam_stopping_build, beam_cross_section
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, fast_ion_write, LOSS_SHINE
@@ -22,6 +23,7 @@ program test_neutral_beam
     call test_shielding
     call test_conservation
     call test_profiles
+    call test_thermal
     call test_symmetry
     call test_stellarator
     call test_derivatives
@@ -316,6 +318,38 @@ contains
             1.0e6_dp*sum(o%shell(BEAM_PARALLEL, :)/2 + o%shell(BEAM_PERPENDICULAR, :)), &
             1.0e-12_dp, 'energy of the fast ions')
     end subroutine test_profiles
+
+    subroutine test_thermal
+        ! Heat of electrons and ions in a uniform plasma at an energy of 12 to 150 T, against one ion
+        ! with the diffusion of its energy until it has 3 T/2
+        use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+        type(beam_t) :: beam
+        type(beam_plasma_t) :: p
+        type(beam_result_t) :: o
+        type(beam_space_t) :: space
+        type(fast_ion_profiles_t) :: f
+        real(dp), parameter :: energy(3) = [36.0_dp, 75.0_dp, 75.0_dp], t(3) = [3.0_dp, 3.0_dp, &
+            0.5_dp], elementary = 1.602176634e-19_dp
+        real(dp) :: mean(5), l(2)
+        integer :: k
+        do k = 1, 3
+            p = plasma_of([0.5_dp, 0.5_dp], [t(k), t(k)], 1.0_dp, 6)
+            beam = radial_beam(energy(k), 2.014_dp, 3.0_dp)
+            call inject(torus, 1, beam, p, 40, o, space, .true.)
+            f = beam_profiles(space, beam, p, o)
+            call coulomb_electron(0.5e20_dp, t(k)*1.0e3_dp, l(1))
+            call coulomb_fast(0.5e20_dp, t(k)*1.0e3_dp, energy(k)*1.0e3_dp, 2.014_dp, 1.0_dp, &
+                2.0_dp, l(2))
+            mean = over_life(energy(k)*1.0e3_dp*elementary, 2.014_dp, 0.5e20_dp, t(k)*1.0e3_dp, &
+                2.0_dp, l)
+            mean(3:4) = mean(3:4)*sum(f%particles*f%volume)
+            print '(a, 2f6.1, 4f9.4)', 'E, T [keV], heat of electrons and ions, model over exact', &
+                energy(k), t(k), mean(3:4)/(f%power - f%lost(LOSS_SHINE)), &
+                sum(f%electrons*f%volume)/mean(3), sum(f%ions*f%volume)/mean(4)
+            call check(all(abs([sum(f%electrons*f%volume), sum(f%ions*f%volume)] - mean(3:4)) &
+                < 3.0e-3_dp*f%power), 'heat of electrons and ions')
+        end do
+    end subroutine test_thermal
 
     subroutine columns(f)
         ! The table has as many names as numbers in a line, and keeps the last one
