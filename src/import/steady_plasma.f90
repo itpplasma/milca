@@ -47,9 +47,10 @@ contains
     subroutine steady_profiles(case, map, helicity, voltage, fast, plasma, pressure, value, &
             message)
         !! Steady state of the transport model on the surfaces of map. plasma: profiles up to the
-        !! edge of the plasma, pressure on their knots, value: those of profile_observables. Between case%edge and the edge of the plasma the temperatures fall
-        !! linearly in rho to boundary_te and boundary_ti. voltage: loop voltage along the
-        !! torus [V], which heats the electrons between two surfaces with V dI.
+        !! edge of the plasma, pressure on their knots, value: those of profile_observables.
+        !! Between case%edge and the edge of the plasma the temperatures fall linearly in rho to
+        !! boundary_te and boundary_ti. voltage: loop voltage along the torus [V], which heats
+        !! the electrons between two surfaces with V dI.
         type(profile_case_t), intent(in) :: case
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: helicity
@@ -161,7 +162,7 @@ contains
             critical, share, rest
         call node_power(geometry, model, input, k, state, [0.0_dp, 0.0_dp, 0.0_dp], &
             spread(0.0_dp, 1, inputs), power, slope, fusion, unused(1), dark, unused(2))
-        call composition(model, main, ions, pair)
+        call composition(model, main, ions, pair, input=input, nodes=[k])
         associate (te => state(1), n => state(3))
             call coulomb_electron(n, te, lne)
             call coulomb_fast(n, te, birth, helium, 2*model%charge, model%mass, lni)

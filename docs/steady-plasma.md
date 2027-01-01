@@ -98,8 +98,8 @@ of [`precise-qa-bootstrap.nml`](../examples/nested-equilibrium/precise-qa-bootst
 | 4 | 10.7, 10.9 | 13.4 | 16.1 | 54.1, 49.6 | 55.1 | 66.4 |
 | 8 | 9.7, 8.9 | 13.4 | 16.9 | 53.5, 42.6 | 55.1 | 69.8 |
 
-- $(p_\parallel+p_\perp)/2$ is enough for the equilibrium to 11 % of what the fast ions do for $T_\perp/T_\parallel$ between 0.25 and 2. This covers alpha
-  particles, ion beams along the field and most oblique beams. In ITER the remaining error of $\iota$ at the edge is below 4e-4.
+- $(p_\parallel+p_\perp)/2$ is enough for the equilibrium to 11 % of what the fast ions do for $T_\perp/T_\parallel$ between 0.25 and 2. Alpha
+  particles lie there, beams where $p_\perp/p_\parallel$ of their slowed-down ions does. In ITER the remaining error of $\iota$ at the edge is below 4e-4.
 - Beams across the field and ions heated at a resonance, $T_\perp/T_\parallel\ge4$, need the anisotropic equilibrium. The error is 23 to 51 % in the tokamak. In the
   stellarator it depends on $B_c$, 2 to 30 %.
 - The mean pressure is wrong by 12 to 90 %.

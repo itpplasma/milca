@@ -390,8 +390,8 @@ contains
         !! grad p = j x B, with psi_s = d psi/d s,
         !!     d I/d s + mu0 p_s/<B^2> I = 2 pi psi_s <j . B>/<B^2>,
         !! solved with the integrating factor and the polynomial through the points of
-        !! each element. With an anisotropic pressure I is the current of tau B and (2) of
-        !! docs/steady-plasma.md takes the place of this equation. helicity: of |B|, as in
+        !! each element. With an anisotropic pressure I is the current of tau B and (4)
+        !! with (5) of docs/steady-plasma.md takes the place of this equation. helicity: of |B|, as in
         !! bootstrap_plasma_t.
         type(sf_map_t), intent(in) :: map
         type(bootstrap_surface_t), intent(in) :: surfaces(:)

@@ -7,7 +7,7 @@ program test_fast_pressure
     ! current: a tokamak and a stellarator with T_perp = 3 T_par, prescribed <j . B> and terms in tau of
     !   8 %. j is the curl of B by differences of the solved map. In the tokamak the deviation falls
     !   from 1e-3 with 10 elements to 4e-4 with 20. The stellarator has 10 and no symmetry of |B|, for
-    !   which the second part of (2) is an estimate.
+    !   which (5) is an estimate.
     ! shift: displacement of the axis of a circular tokamak by a species with T_perp/T_par = 0.5 or 2
     !   and by the isotropic pressure (p_par + p_perp)/2. Their difference vanishes with a/R_0, while the
     !   mean pressure (p_par + 2 p_perp)/3 misses the displacement by a tenth in every torus.
