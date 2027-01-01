@@ -158,6 +158,9 @@ contains
             end associate
             print '(a,es10.2)', '  error of the scaling of the limit', fine
             if (.not. abs(fine) < 1e-3_dp) error stop 'scaling of the margin'
+            ! gamma^2 and delta (v_A/R_0)^2 both go as 1/density, the limit does not depend on it
+            print '(a,es10.2)', '  derivative in the density', margin%slope%density
+            if (.not. abs(margin%slope%density) < 1e-3_dp) error stop 'margin and density'
         end do
     end subroutine margins
 
