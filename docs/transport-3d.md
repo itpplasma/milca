@@ -198,7 +198,11 @@ $$\mathbf v_E=\frac{\mathbf B\times\nabla\phi}{B^2},\qquad
 with the potentials at the two ends of a face, so that a constant \(R/B_\varphi\) makes the flow free of sources. (17) sets \(B=B_\varphi\), an error of
 \((B_p/B_\varphi)^2\), and drops the flow out of the plane. The magnetic drifts have the
 divergence of \(\mathbf b\times\nabla p/(eB)\) and are built as the adjoint of the work of E x B. The sum of all powers therefore stays that of
-the walls. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The magnetic drifts
+the walls. At the wall a cell lacks faces. No plasma passes there, since the sheath
+takes what arrives, but the work and its adjoint include these faces. The flux \(\mathbf b\times\nabla p/(eB)\) differs from that of the guiding centres, \(2p/(eBR)\) along \(Z\), by a curl, which would otherwise
+carry plasma from one side of the largest pressure on a plate to the other, by \(R/2L_p\) times the drift where \(p\) changes over \(L_p\) along the wall.
+E x B towards a wall collects in the cells there until the sheath takes it. In TCV-X21 with 60 × 170 nodes the density of the one row of cells at the inner plate then exceeds that of the next one several times, so that
+the flux next to the strike point is not reliable on this grid. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The magnetic drifts
 take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja},0)(p_a-p_j)\) is added in the same way. The exchange carries the weight \(s=\delta^4\) with \(\delta=(p_a-p_j)/(p_a+p_j)\), so that it acts between cells that differ by a large factor and leaves smooth profiles alone. The ions have one weight for
 \(n\), \(u\) and energy, which compares density, heat and the energy of the relative motion \(\frac12m_i(u_a-u_j)^2\) with \(T_a+T_j\). No cell then gives more heat than it has.
 
@@ -488,6 +492,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | flow along closed surfaces with \(n\) or \(T_e\) constant on them, weights of open lines, diffusivity of the interpolation at \(h=2.1\) cm, \(u=3\cdot10^4\) m/s, profile of the width \(7h\) and \(h\) | 0.0015, 0.0024 m²/s and 0.07, 0.10 m²/s |
 | current across a toroidal field at uniform \(n\) and \(T_e\) from 8 to 115 eV, \(D_\sigma\propto T_e\), two meshes | \(6\cdot10^{-5}\), \(1.5\cdot10^{-5}\) |
 | given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.1 %, 4.4 and 1.0 %, 4.8 and 1.2 % |
+| magnetic drift into the cells at a flat wall that no ion passes, pressure changing along it: ions, current and charge 1 of an impurity, 16 and 32 cells (`drift_wall`) | 12 and 5.3 % |
 | largest cooling over largest heating of ions of 0.01 eV by drifts between cells of different \(n\) and \(u\), also where the drifts set in | \(5\cdot10^{-5}\) |
 | net over total flow of particles by magnetic drifts through a circle where they set in, pressures constant on circles, 16 and 32 cells, exact 0 | \(1.3\cdot10^{-3}\), \(3\cdot10^{-5}\) |
 | given \(\phi\), \(T\), \(n\) and \(u\): heat, kinetic energy and power of the current together | \(<10^{-11}\) |
@@ -790,6 +795,8 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 | integral | 22 / 16 | 24 / 17 | |
 | SOLPS-ITER, which fitted the coefficients to these data | | | 1.34 to 1.39 |
 
+- The rows with drifts were calculated without the faces of the cells at the wall in the magnetic drifts, which moved ions along the plates, towards the private side of the inner one with the \(\nabla B\) drift to the
+  X-point. With the settings of SOLPS-ITER the faces raise the peak there from 15 to 20 and lower the flux 6 mm into the private region from 11.5 to 7.0 (measured 2.8), after 4 rounds of the particles.
 - Drifts bring the asymmetry of the targets, kinetic atoms the integral at the outer one. The profiles there are too wide. With the \(\nabla B\) drift away from the X-point the targets are too hot.
 - The rounds of the particles start in the plasma of the fluid atoms or in that of another case. Both end in the same state within \(5\cdot10^{-4}\) in \(\ln n\) (root mean square, the largest difference is \(5\cdot10^{-3}\)).
 - `ion_markers` = 20000 guiding centres in the plasma without drifts return the peaks of the fluid within 10 % and the integrals within 7 %. With drifts and kinetic atoms they bring 1.3 times the ions of the fluid to the inner target. The potential does not respond to them.
