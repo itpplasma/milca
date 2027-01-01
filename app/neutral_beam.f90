@@ -5,7 +5,7 @@
 program neutral_beam
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_beam_stopping, only: beam_stopping_build
-    use milca_fast_ions, only: fast_ion_write
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_write, LOSS_SHINE, LOSS_BESIDE
     use milca_flux_line, only: line_direction
     use milca_chart_file, only: chart_file_read
     use milca_flux_chart, only: flux_equilibrium_t
@@ -24,6 +24,9 @@ program neutral_beam
     character(1024) :: equilibrium = ''
     ! Table of the fast ions for the transport (docs/fast-ions.md), none if empty
     character(1024) :: profiles_file = ''
+    ! Births for alpha_orbits, their number
+    character(1024) :: births_file = ''
+    integer :: markers = 10000
     ! Energy [keV], mass number, power [MW] and its shares at E, E/2 and E/3
     real(dp) :: energy = 0, mass = 2, power = 1, shares(3) = [1.0_dp, 0.0_dp, 0.0_dp]
     ! Launcher R [m], phi [deg], Z [m], angles [deg] and shape [m] of the beam as in ec_heating
@@ -39,7 +42,7 @@ program neutral_beam
     namelist /injection/ equilibrium, energy, mass, power, shares, launcher, toroidal_angle, &
         poloidal_angle, radius, focus, rings, spokes, density, temperature, zeff, ion_mass, &
         impurity, density_error, temperature_error, energy_error, zeff_error, shells, points, &
-        profiles_file
+        profiles_file, births_file, markers
     class(flux_equilibrium_t), allocatable, target :: source
     type(beam_space_t) :: space
     type(beam_t) :: beam
@@ -91,6 +94,7 @@ program neutral_beam
         call fast_ion_write(beam_profiles(space, beam, plasma, result), trim(profiles_file), status)
         if (status /= 0) call fail('cannot write '//trim(profiles_file))
     end if
+    if (births_file /= '') call write_births()
     beam%rings = max(rings - 1, 1)
     call beam_lines(space, beam, max(points/4, 2), lines)
     call beam_heat(space, lines, beam, plasma, coarse)
@@ -116,7 +120,7 @@ program neutral_beam
     end do
     print '(a, 2f8.4)', '# mean pitch v.B/(v B) of the births, share of them on trapped orbits', &
         result%pitch, result%trapped
-    print '(a)', '# left out: orbits, prompt losses and charge exchange of the fast ions'
+    print '(a)', '# left out: orbits, prompt losses and charge exchange of the fast ions, see alpha_orbits'
     print '(a)', '#    rho  births [1/(m^3 s)] electrons [W/m^3] ions [W/m^3]  p_par [Pa]'// &
         '   p_perp [Pa]  current [A/m^2] torque [N/m^2]'
     do i = 1, shells
@@ -173,6 +177,27 @@ contains
             + t(BEAM_PERPENDICULAR), t(BEAM_UNSHIELDED)/1.0e3_dp, t(BEAM_CURRENT)/1.0e3_dp, &
             t(BEAM_TORQUE)]
     end function totals
+
+    subroutine write_births()
+        real(dp), allocatable :: x(:, :), v(:, :), weight(:)
+        type(fast_ion_profiles_t) :: o
+        integer :: k
+        call beam_births(space, lines, beam, plasma, markers, x, v, weight, status)
+        if (status /= 0) call fail('no births')
+        open (newunit=io, file=trim(births_file), status='replace', iostat=status)
+        if (status /= 0) call fail('cannot write '//trim(births_file))
+        o = beam_profiles(space, beam, plasma, result)
+        write (io, '(a, es23.15, a, es23.15)') '# source_W,', o%power, ',source_per_s,', o%source
+        write (io, '(a, es23.15, a, es23.15)') '# lost_shine_W,', o%lost(LOSS_SHINE), ',per_s,', &
+            o%escaped(LOSS_SHINE)
+        write (io, '(a, es23.15, a, es23.15)') '# lost_beside_W,', o%lost(LOSS_BESIDE), ',per_s,', &
+            o%escaped(LOSS_BESIDE)
+        write (io, '(a)') 'x_m,y_m,z_m,vx_m_s,vy_m_s,vz_m_s,ions_per_s'
+        do k = 1, size(weight)
+            write (io, '(*(es23.15, :, ","))') x(:, k), v(:, k), weight(k)
+        end do
+        close (io)
+    end subroutine write_births
 
     subroutine fail(message)
         character(*), intent(in) :: message

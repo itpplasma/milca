@@ -9,6 +9,11 @@
 !> error per step. Each thread evaluates the field for a set of markers
 !> together. A marker that crosses s = 1 is lost. All output times follow from
 !> one run, which keeps the time and the energy at the end of each marker.
+!>
+!> A tally (boozer_mc_tally_t) sums what the markers do in shells of r and bins of
+!> their age (docs/fast-ions.md): time, pressure, current and reactions of every step,
+!> energy given to electrons and ions in every collision, and the ends. Energy and
+!> number of the births are found again in it to rounding.
 module milca_boozer_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_cubic_spline, only: cubic_spline_t, cubic_spline_init, cubic_spline_eval
@@ -21,25 +26,32 @@ module milca_boozer_mc
     use milca_boozer_orbit_leaves, only: boozer_drift
     use milca_edge_background_3d, only: BG_NF, BG_N, BG_T
     use milca_edge_impurity_mc, only: marker_rng
+    use milca_fast_ions, only: REACTION_CHANNELS
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_collide
     use milca_species, only: qe => elementary_charge_si
     implicit none
     private
     public :: boozer_mc_field_t, boozer_mc_field, boozer_mc_profiles, boozer_mc_control_t, &
-        boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, boozer_mc_drift
+        boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, boozer_mc_drift, boozer_mc_tally_t, &
+        boozer_mc_exchange_t
     integer, parameter, public :: BOOZER_MC_OK = 0, BOOZER_MC_BAD_INPUT = 1, BOOZER_MC_CHART = 2
-    integer, parameter, public :: END_TIME = 1, END_THERMAL = 2, END_LOST = 3
+    integer, parameter, public :: END_TIME = 1, END_THERMAL = 2, END_LOST = 3, &
+        END_EXCHANGE = 4
+    !> Tally per shell: number of ions, m v_par^2, m v_perp^2/2 [J], Z e v_par B [A m T], power to
+    !> electrons and ions, energy and number of the ions that join the plasma, and after
+    !> TALLY_REACTION the reactions per channel
+    integer, parameter, public :: TALLY_NUMBER = 1, TALLY_PARALLEL = 2, TALLY_PERPENDICULAR = 3, &
+        TALLY_CURRENT = 4, TALLY_ELECTRONS = 5, TALLY_IONS = 6, TALLY_THERMAL = 7, &
+        TALLY_JOINED = 8, TALLY_REACTION = 8, TALLY_N = TALLY_REACTION + REACTION_CHANNELS
+    !> Losses in the tally: on the first orbit, later, as atoms
+    integer, parameter, public :: TALLY_PROMPT = 1, TALLY_ORBIT = 2, TALLY_EXCHANGE = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
     !> The field closer to the axis than r = axis is that at r = axis, so that
     !> the interpolation error is never divided by a smaller radius.
     !> markers advanced together, degree of the spline, rows beyond the axis
     integer, parameter :: lanes = 32, degree = 5, beyond = 6
     real(dp), parameter :: axis = 1e-3_dp, core = 0.05_dp
-    !> collisions act after this share of the collision time, at most after
-    !> collision_steps steps
-    real(dp), parameter :: collision_share = 2e-3_dp
-    integer, parameter :: collision_steps = 32
     !> longest step over the length in which |B| changes by its variation
     real(dp), parameter :: longest = 1
 
@@ -55,7 +67,7 @@ module milca_boozer_mc
         type(cubic_spline_t) :: flux, current
         !> smallest |B| and dV/ds up to a factor at r
         real(dp), allocatable :: weakest(:), density(:)
-        !> electron density [m^-3], temperature [J] and births over r
+        !> electron density [m^-3], temperatures of electrons and ions [J] and births over r
         logical :: plasma = .false.
         type(cubic_spline_t) :: profile
         real(dp), allocatable :: births(:)
@@ -70,6 +82,9 @@ module milca_boozer_mc
         logical :: collisions = .true.
         !> s at which a marker is lost
         real(dp) :: edge = 1
+        !> longest time between collisions: steps of the orbit, share of the collision time
+        integer :: collision_steps = 32
+        real(dp) :: collision_share = 2e-3_dp
     end type
 
     type :: boozer_mc_end_t
@@ -78,7 +93,55 @@ module milca_boozer_mc
         real(dp) :: t = 0, energy = 0, born = 0, s = 0, pitch = 0, b = 0
         !> s and Boozer angles at the end
         real(dp) :: s_end = 0, theta = 0, zeta = 0
+        !> ions per second, and lost before the first orbit was complete: once around the axis
+        !> or two turning points
+        real(dp) :: weight = 1
+        logical :: prompt = .false.
     end type
+
+    !> Sums over the markers, weights in ions per second. The ends of a run with other numbers of
+    !> shells, ages and batches need a new one (boozer_mc_run allocates the sums).
+    type :: boozer_mc_tally_t
+        !> shells of equal width in r, and groups of markers for the statistical error
+        integer :: shells = 20, batches = 16
+        !> edges [s] of the bins of the age from 0 to the end of the run
+        real(dp), allocatable :: age(:)
+        !> n_t <sigma v> [1/s] per channel and shell at the energies exp(lowest + spacing (i - 1))
+        !> [J], not computed if not allocated
+        real(dp), allocatable :: rate(:, :, :)
+        real(dp) :: lowest = 0, spacing = 1
+        !> (TALLY_N, shell, age, batch); number [1/s] and energy [W] of the losses
+        !> (2, TALLY_PROMPT .. TALLY_EXCHANGE, age, batch), and of the ions alive at the edges
+        !> of the ages (2, edge, batch)
+        real(dp), allocatable :: shell(:, :, :, :), lost(:, :, :, :), alive(:, :, :)
+    end type
+
+    !> Atoms of which an ion takes the electron.
+    type, abstract :: boozer_mc_exchange_t
+    contains
+        procedure(exchange_rate), deferred :: rate
+        procedure(exchange_flight), deferred :: flight
+    end type
+
+    abstract interface
+        !> Rate [1/s] at r for an ion of the given speed
+        real(dp) function exchange_rate(self, r, speed)
+            import :: boozer_mc_exchange_t, dp
+            class(boozer_mc_exchange_t), intent(in) :: self
+            real(dp), intent(in) :: r, speed
+        end function exchange_rate
+
+        !> Way of the atom from the ion with the guiding centre place = (r cos(theta),
+        !> r sin(theta), zeta) and the pitch v_par/v to where it is an ion again, or lost.
+        subroutine exchange_flight(self, place, speed, pitch, g, lost)
+            import :: boozer_mc_exchange_t, rng_t, dp
+            class(boozer_mc_exchange_t), intent(in) :: self
+            real(dp), intent(inout) :: place(3), pitch
+            real(dp), intent(in) :: speed
+            type(rng_t), intent(inout) :: g
+            logical, intent(out) :: lost
+        end subroutine exchange_flight
+    end interface
 contains
 
     !> Table of a chart in Boozer angles, the field in units of unit [T], on
@@ -228,19 +291,28 @@ contains
     end subroutine regular_core
 
     !> Electron density [m^-3], temperature [eV] and births, up to a factor, at
-    !> equal distances of r = sqrt(s) from 0 to 1.
-    subroutine boozer_mc_profiles(f, density, temperature, births, status)
+    !> equal distances of r = sqrt(s) from 0 to 1. The ions have the temperature of the
+    !> electrons unless theirs is given.
+    subroutine boozer_mc_profiles(f, density, temperature, births, status, ion_temperature)
         type(boozer_mc_field_t), intent(inout) :: f
         real(dp), intent(in) :: density(:), temperature(:), births(:)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: ion_temperature(:)
+        real(dp) :: ions(size(temperature))
         integer :: k
         status = BOOZER_MC_BAD_INPUT
         if (size(density) < 4 .or. size(temperature) /= size(density) .or. &
             size(births) /= size(density)) return
         if (minval(density) < 0 .or. minval(temperature) <= 0 .or. minval(births) < 0 .or. &
             .not. maxval(births) > 0) return
+        ions = temperature
+        if (present(ion_temperature)) then
+            if (size(ion_temperature) /= size(density)) return
+            if (minval(ion_temperature) <= 0) return
+            ions = ion_temperature
+        end if
         call cubic_spline_init([((k - 1.0_dp)/(size(density) - 1), k=1, size(density))], &
-            reshape([density, temperature*qe], [size(density), 2]), f%profile, k)
+            reshape([density, temperature*qe, ions*qe], [size(density), 3]), f%profile, k)
         if (k /= 0) return
         f%births = births
         f%plasma = .true.
@@ -250,8 +322,10 @@ contains
     !> Follow the markers until they are lost, slowed down or t_max is over.
     !> The plasma holds the ions, the density and the temperature belong to f.
     !> given holds s, theta, zeta and v_par/v of each birth, instead of births from
-    !> the rate of f. Without collisions it needs no plasma.
-    subroutine boozer_mc_run(f, ions, particle, charge, energy, control, ends, status, given)
+    !> the rate of f, with the energies [J] and weights [1/s] if present. Without collisions it
+    !> needs no plasma. With a tally births outside of the edge are losses at once.
+    subroutine boozer_mc_run(f, ions, particle, charge, energy, control, ends, status, given, &
+            energies, weights, tally, exchange)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -259,40 +333,87 @@ contains
         type(boozer_mc_control_t), intent(in) :: control
         type(boozer_mc_end_t), allocatable, intent(out) :: ends(:)
         integer, intent(out) :: status
-        real(dp), intent(in), optional :: given(:, :)
-        integer :: next
+        real(dp), intent(in), optional :: given(:, :), energies(:), weights(:)
+        type(boozer_mc_tally_t), intent(inout), optional :: tally
+        class(boozer_mc_exchange_t), intent(in), optional :: exchange
+        integer :: next, m, bins
         status = BOOZER_MC_BAD_INPUT
         if (control%collisions .or. .not. present(given)) then
             if (.not. f%plasma .or. .not. allocated(ions%mass)) return
         end if
         if (.not. (particle%mass > 0 .and. charge > 0 .and. energy > 0 .and. control%markers > 0 &
             .and. control%tolerance > 0 .and. control%t_max > 0 .and. control%edge > 0 &
-            .and. control%edge <= 1)) return
+            .and. control%edge <= 1 .and. control%collision_steps > 0)) return
         if (present(given)) then
             if (size(given, 1) /= 4 .or. size(given, 2) < 1) return
-            if (.not. (all(given(1, :) >= 0 .and. given(1, :) < control%edge) .and. &
-                all(abs(given(4, :)) <= 1))) return
+            if (.not. (all(given(1, :) >= 0) .and. all(abs(given(4, :)) <= 1))) return
             allocate (ends(size(given, 2)))
         else
             allocate (ends(control%markers))
         end if
+        ends%born = energy
+        if (present(energies)) then
+            if (size(energies) /= size(ends)) return
+            ends%born = energies
+        end if
+        if (present(weights)) then
+            if (size(weights) /= size(ends)) return
+            ends%weight = weights
+        end if
+        if (.not. all(ends%born > 0 .and. ends%weight >= 0)) return
+        if (present(given)) then
+            ! outside of the plasma at birth
+            do m = 1, size(ends)
+                if (given(1, m) < control%edge) cycle
+                associate (e => ends(m))
+                    e%kind = END_LOST; e%energy = e%born; e%prompt = .true.
+                    e%s = given(1, m); e%pitch = given(4, m)
+                    e%s_end = given(1, m); e%theta = given(2, m); e%zeta = given(3, m)
+                end associate
+            end do
+        end if
+        if (present(tally)) then
+            if (.not. allocated(tally%age)) tally%age = [0.0_dp, control%t_max]
+            bins = size(tally%age) - 1
+            if (bins < 1 .or. tally%shells < 1 .or. tally%batches < 2) return
+            if (abs(tally%age(1)) > 0 .or. tally%age(bins + 1) < control%t_max .or. &
+                any(tally%age(2:) <= tally%age(:bins))) return
+            if (allocated(tally%rate)) then
+                if (size(tally%rate, 1) < 2 .or. size(tally%rate, 2) /= REACTION_CHANNELS .or. &
+                    size(tally%rate, 3) /= tally%shells) return
+            end if
+            if (allocated(tally%shell)) deallocate (tally%shell, tally%lost, tally%alive)
+            allocate (tally%shell(TALLY_N, tally%shells, bins, tally%batches), &
+                tally%lost(2, 3, bins, tally%batches), tally%alive(2, bins + 1, tally%batches), &
+                source=0.0_dp)
+            do m = 1, size(ends)
+                associate (e => ends(m), batch => 1 + mod(m - 1, tally%batches))
+                    tally%alive(:, 1, batch) = tally%alive(:, 1, batch) + e%weight*[1.0_dp, e%born]
+                    if (e%kind == END_LOST) tally%lost(:, TALLY_PROMPT, 1, batch) = &
+                        tally%lost(:, TALLY_PROMPT, 1, batch) + e%weight*[1.0_dp, e%born]
+                end associate
+            end do
+        end if
         next = 0
         !$omp parallel
-        call follow(f, ions, particle, charge, energy, control, next, ends, given)
+        call follow(f, ions, particle, charge, control, next, ends, given, tally, exchange)
         !$omp end parallel
         status = BOOZER_MC_OK
     end subroutine boozer_mc_run
 
     !> The markers of one thread. next is the last marker taken by any thread.
-    subroutine follow(f, ions, particle, charge, energy, control, next, ends, given)
+    subroutine follow(f, ions, particle, charge, control, next, ends, given, tally, exchange)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
-        real(dp), intent(in) :: charge, energy
+        real(dp), intent(in) :: charge
         type(boozer_mc_control_t), intent(in) :: control
         integer, intent(inout) :: next
         type(boozer_mc_end_t), intent(inout) :: ends(:)
         real(dp), intent(in), optional :: given(:, :)
+        type(boozer_mc_tally_t), intent(inout), optional :: tally
+        class(boozer_mc_exchange_t), intent(in), optional :: exchange
+        type(boozer_mc_tally_t) :: mine
         type(rk54_state4_t) :: s(lanes)
         type(rk54_controls4_t) :: step(lanes)
         type(rng_t) :: g(lanes)
@@ -301,7 +422,11 @@ contains
         ! time and place at the start of the step
         real(dp) :: from(4, lanes)
         real(dp) :: y(4, lanes), d(4, lanes), b(lanes), km, nu, background(BG_NF), &
-            slope(3, BG_NF), v(3), speed, p(2), p_r(2), t
+            slope(3, BG_NF), v(3), speed, p(3), p_r(3), t, &
+            rate(2)
+        ! optical depth up to the next charge exchange, angle swept about the axis, turning points
+        real(dp), dimension(lanes) :: depth, swept
+        integer, dimension(lanes) :: turns
         integer, dimension(lanes) :: marker, wait
         integer :: active, k, request
         real(dp) :: edge
@@ -310,6 +435,10 @@ contains
         km = particle%mass/(charge*qe)
         background = 0; slope = 0
         active = 0
+        if (present(tally)) then
+            mine = tally
+            mine%shell = 0; mine%lost = 0; mine%alive = 0
+        end if
         do k = 1, lanes
             call fill(k, fresh)
         end do
@@ -326,17 +455,46 @@ contains
                 end if
             end do
         end do
+        if (present(tally)) then
+            !$omp critical
+            tally%shell = tally%shell + mine%shell
+            tally%lost = tally%lost + mine%lost
+            tally%alive = tally%alive + mine%alive
+            !$omp end critical
+        end if
     contains
         ! End, collision or next step of lane k after a step.
         subroutine accepted()
-            if (hypot(y(1, k), y(2, k)) >= edge) then
-                call cross_edge()
+            logical :: out, caught
+            real(dp) :: share, before_step
+            out = hypot(y(1, k), y(2, k)) >= edge
+            if (out) call cross_edge()
+            caught = .false.
+            if (present(exchange)) then
+                before_step = depth(k)
+                depth(k) = depth(k) - (t - before(k))* &
+                    exchange%rate(hypot(y(1, k), y(2, k)), last(k))
+                caught = depth(k) <= 0
+                if (caught) then
+                    ! the step ends where the depth is used up
+                    out = .false.
+                    share = before_step/(before_step - depth(k))
+                    t = before(k) + share*(t - before(k))
+                    y(:, k) = (1 - share)*from(:, k) + share*y(:, k)
+                    s(k)%t = t; s(k)%y = y(:, k); s(k)%stage = 1
+                end if
+            end if
+            swept(k) = swept(k) + atan2(from(1, k)*y(2, k) - from(2, k)*y(1, k), &
+                from(1, k)*y(1, k) + from(2, k)*y(2, k))
+            if (from(4, k)*y(4, k) < 0) turns(k) = turns(k) + 1
+            if (present(tally)) call tally_step()
+            if (out) then
                 ! collisionless since the last collision, so at its speed
                 call finish(END_LOST)
                 return
             end if
             wait(k) = wait(k) - 1
-            if (wait(k) <= 0 .or. t - since(k) >= pause(k) .or. t >= control%t_max) then
+            if (wait(k) <= 0 .or. t - since(k) >= pause(k) .or. t >= control%t_max .or. caught) then
                 b(k) = strength(f, hypot(y(1, k), y(2, k)), atan2(y(2, k), y(1, k)), y(3, k))
                 v(3) = y(4, k)*b(k)/km
                 speed = sqrt(v(3)**2 + 2*w(k)*b(k)/km)
@@ -346,20 +504,18 @@ contains
                     v(1) = sqrt(max(last(k)**2 - v(3)**2, 0.0_dp)); v(2) = 0
                     call cubic_spline_eval(f%profile, hypot(y(1, k), y(2, k)), p, p_r)
                     background(BG_N) = max(p(1), 0.0_dp)
-                    background(BG_T) = max(p(2), 1e-3_dp*qe)
-                    call mc_collide(ions, particle, charge, background, slope, &
-                        [0.0_dp, 0.0_dp, b(k)], t - since(k), g(k), v, nu)
-                    last(k) = norm2(v)
+                    call collide(1, TALLY_ELECTRONS)
+                    call collide(2, TALLY_IONS)
                     s(k)%y(4) = km*v(3)/b(k)
                     s(k)%stage = 1 ! the derivative has changed
                     w(k) = km*(last(k)**2 - v(3)**2)/(2*b(k))
+                    pause(k) = control%collision_share/max(sum(rate), tiny(1.0_dp))
                     call scales(k)
-                    pause(k) = collision_share/max(nu, tiny(1.0_dp))
                 else
                     last(k) = speed
                 end if
                 since(k) = t
-                wait(k) = collision_steps
+                wait(k) = control%collision_steps
                 if (control%collisions .and. particle%mass*last(k)**2/2 < &
                     control%thermal_factor*background(BG_T)) then
                     call finish(END_THERMAL)
@@ -369,11 +525,109 @@ contains
                     return
                 end if
             end if
+            if (caught) then
+                call take_electron(caught)
+                if (caught) return
+            end if
             before(k) = t
             from(:, k) = s(k)%y
             call rk54_request4(s(k), step(k), t, y(:, k), request)
             k = k + 1
         end subroutine accepted
+
+        ! Collisions since the last ones on electrons (1) or ions (2), last with the temperature of
+        ! the ions in background.
+        subroutine collide(part, quantity)
+            integer, intent(in) :: part, quantity
+            integer :: shell, age, group
+            background(BG_T) = max(p(part + 1), 1e-3_dp*qe)
+            call mc_collide(ions, particle, charge, background, slope, [0.0_dp, 0.0_dp, b(k)], &
+                t - since(k), g(k), v, rate(part), part)
+            speed = norm2(v)
+            if (present(tally)) then
+                shell = shell_of(hypot(y(1, k), y(2, k))); age = bin(); group = batch()
+                mine%shell(quantity, shell, age, group) = mine%shell(quantity, shell, age, group) &
+                    + ends(marker(k))%weight*particle%mass*(last(k)**2 - speed**2)/2
+            end if
+            last(k) = speed
+        end subroutine collide
+
+        ! Charge exchange at the end of the step: flight of the atom. lost: the marker has ended.
+        subroutine take_electron(lost)
+            logical, intent(out) :: lost
+            real(dp) :: place(3), pitch, field, u
+            place = y(:3, k)
+            pitch = min(max(s(k)%y(4)*b(k)/(km*last(k)), -1.0_dp), 1.0_dp)
+            call exchange%flight(place, last(k), pitch, g(k), lost)
+            if (.not. lost) lost = hypot(place(1), place(2)) >= edge
+            if (lost) then
+                y(:3, k) = place
+                call finish(END_EXCHANGE)
+                return
+            end if
+            field = strength(f, hypot(place(1), place(2)), atan2(place(2), place(1)), place(3))
+            s(k)%y = [place, km*last(k)*pitch/field]
+            s(k)%stage = 1
+            w(k) = km*last(k)**2*(1 - pitch**2)/(2*field)
+            call rng_uniform(g(k), u)
+            depth(k) = -log(1 - u)
+        end subroutine take_electron
+
+        ! Time in the shells, pressures, current and reactions of a step, by the trapezoidal rule.
+        ! The field at both ends follows from u, w and the speed.
+        subroutine tally_step()
+            real(dp) :: q(TALLY_N, 2), field, along, x, part
+            integer :: i, j, shell(2), e, first, group
+            associate (weight => ends(marker(k))%weight, a => mine%age)
+                q = 0
+                do i = 1, 2
+                    x = merge(from(4, k), y(4, k), i == 1)
+                    shell(i) = shell_of(merge(hypot(from(1, k), from(2, k)), &
+                        hypot(y(1, k), y(2, k)), i == 1))
+                    field = km*last(k)**2/(w(k) + sqrt(w(k)**2 + (x*last(k))**2))
+                    along = x*field/km
+                    q(:TALLY_CURRENT, i) = [1.0_dp, particle%mass*along**2, &
+                        particle%mass*(last(k)**2 - along**2)/2, charge*qe*along*field]
+                    if (allocated(mine%rate)) then
+                        x = (log(particle%mass*last(k)**2/2) - mine%lowest)/mine%spacing
+                        e = min(max(int(x) + 1, 1), size(mine%rate, 1) - 1)
+                        x = x - e + 1
+                        if (x >= 0) q(TALLY_REACTION + 1:, i) = (1 - x)*mine%rate(e, :, shell(i)) &
+                            + x*mine%rate(e + 1, :, shell(i))
+                    end if
+                end do
+                group = batch()
+                first = 1
+                if (size(a) > 2) first = max(count(a(:size(a) - 1) <= before(k)), 1)
+                do j = first, size(a) - 1
+                    part = min(t, a(j + 1)) - max(before(k), a(j))
+                    if (part > 0) then
+                        do i = 1, 2
+                            mine%shell(:, shell(i), j, group) = &
+                                mine%shell(:, shell(i), j, group) + weight*part/2*q(:, i)
+                        end do
+                    end if
+                    ! tally_end counts the ions at the last edge, which the last step may pass
+                    if (a(j + 1) >= t .or. j + 1 == size(a)) exit
+                    mine%alive(:, j + 1, group) = mine%alive(:, j + 1, group) &
+                        + weight*[1.0_dp, particle%mass*last(k)**2/2]
+                end do
+            end associate
+        end subroutine tally_step
+
+        pure integer function shell_of(r)
+            real(dp), intent(in) :: r
+            shell_of = min(int(r*mine%shells) + 1, mine%shells)
+        end function shell_of
+
+        ! bin of the age t, which owns its upper edge
+        pure integer function bin()
+            bin = min(max(count(mine%age < t), 1), size(mine%age) - 1)
+        end function bin
+
+        pure integer function batch()
+            batch = 1 + mod(marker(k) - 1, mine%batches)
+        end function batch
 
         ! Time and place where the step crosses the edge, on the cubic through both ends with
         ! their rates.
@@ -407,6 +661,8 @@ contains
             step(lane)%atol = control%tolerance*[1.0_dp, 1.0_dp, 1.0_dp, km*last(lane)/f%weakest(1)]
             step(lane)%hmin = 0
             step(lane)%hmax = longest/(f%variation*last(lane))
+            ! slow ions collide more than once in such a step
+            if (pause(lane) > 0) step(lane)%hmax = min(step(lane)%hmax, pause(lane))
         end subroutine scales
 
         subroutine finish(kind)
@@ -415,10 +671,34 @@ contains
                 e%kind = kind; e%t = t; e%energy = particle%mass*last(k)**2/2
                 e%s_end = y(1, k)**2 + y(2, k)**2
                 e%theta = atan2(y(2, k), y(1, k)); e%zeta = y(3, k)
+                e%prompt = kind == END_LOST .and. abs(swept(k)) < 2*pi .and. turns(k) < 2
+                if (present(tally)) call tally_end(kind, e%weight*[1.0_dp, e%energy], e%prompt)
             end associate
             call fill(k, fresh)
             if (fresh) k = k + 1
         end subroutine finish
+
+        ! x: number [1/s] and energy [W]
+        subroutine tally_end(kind, x, prompt)
+            integer, intent(in) :: kind
+            real(dp), intent(in) :: x(2)
+            logical, intent(in) :: prompt
+            integer :: i, j, group
+            j = bin(); group = batch()
+            select case (kind)
+            case (END_THERMAL)
+                i = shell_of(hypot(y(1, k), y(2, k)))
+                mine%shell(TALLY_THERMAL, i, j, group) = mine%shell(TALLY_THERMAL, i, j, group) + x(2)
+                mine%shell(TALLY_JOINED, i, j, group) = mine%shell(TALLY_JOINED, i, j, group) + x(1)
+            case (END_TIME)
+                i = size(mine%age)
+                mine%alive(:, i, group) = mine%alive(:, i, group) + x
+            case default
+                i = merge(TALLY_EXCHANGE, TALLY_ORBIT, kind == END_EXCHANGE)
+                if (prompt) i = TALLY_PROMPT
+                mine%lost(:, i, j, group) = mine%lost(:, i, j, group) + x
+            end select
+        end subroutine tally_end
 
         ! Next marker in a lane, which has not moved yet, or the last lane if
         ! there is none.
@@ -427,11 +707,15 @@ contains
             logical, intent(out) :: fresh
             integer :: m
             real(dp) :: pitch, start(4)
-            !$omp atomic capture
-            next = next + 1
-            m = next
-            !$omp end atomic
-            fresh = m <= size(ends)
+            do
+                !$omp atomic capture
+                next = next + 1
+                m = next
+                !$omp end atomic
+                fresh = m <= size(ends)
+                if (.not. fresh) exit
+                if (ends(m)%kind == 0) exit ! else lost at birth
+            end do
             if (.not. fresh) then
                 if (lane > active) return
                 s(lane) = s(active); step(lane) = step(active); g(lane) = g(active)
@@ -439,6 +723,8 @@ contains
                 marker(lane) = marker(active); since(lane) = since(active)
                 last(lane) = last(active); pause(lane) = pause(active); wait(lane) = wait(active)
                 before(lane) = before(active); from(:, lane) = from(:, active)
+                depth(lane) = depth(active); swept(lane) = swept(active)
+                turns(lane) = turns(active)
                 active = active - 1
                 return
             end if
@@ -455,15 +741,20 @@ contains
                 call rng_uniform(g(lane), pitch)
                 pitch = 2*pitch - 1
             end if
-            last(lane) = sqrt(2*energy/particle%mass)
+            last(lane) = sqrt(2*ends(m)%born/particle%mass)
             start(4) = km*last(lane)*pitch/b(lane)
             w(lane) = km*last(lane)**2*(1 - pitch**2)/(2*b(lane))
+            pause(lane) = 0
             call scales(lane)
             call rk54_initialize4(s(lane), 0.0_dp, start, step(lane)%hmax/4)
             y(:, lane) = start; before(lane) = 0; from(:, lane) = start
-            since(lane) = 0; wait(lane) = 1; pause(lane) = 0
-            ends(m) = boozer_mc_end_t(born=energy, s=start(1)**2 + start(2)**2, pitch=pitch, &
-                b=b(lane))
+            since(lane) = 0; wait(lane) = 1
+            swept(lane) = 0; turns(lane) = 0
+            if (present(exchange)) then
+                call rng_uniform(g(lane), start(4))
+                depth(lane) = -log(1 - start(4))
+            end if
+            ends(m)%s = start(1)**2 + start(2)**2; ends(m)%pitch = pitch; ends(m)%b = b(lane)
         end subroutine fill
     end subroutine follow
 
@@ -557,10 +848,10 @@ contains
         real(dp) :: loss(4), x(size(ends))
         integer :: n
         n = size(ends)
-        x = merge(1.0_dp, 0.0_dp, ends%kind == END_LOST .and. ends%t <= t)
+        x = merge(ends%weight, 0.0_dp, ends%kind >= END_LOST .and. ends%t <= t)*n/sum(ends%weight)
         loss(1) = sum(x)/n
         loss(2) = sqrt(sum((x - loss(1))**2)/max(n - 1, 1)/n)
-        x = x*ends%energy/ends%born
+        x = x*ends%energy*sum(ends%weight)/sum(ends%weight*ends%born)
         loss(3) = sum(x)/n
         loss(4) = sqrt(sum((x - loss(3))**2)/max(n - 1, 1)/n)
     end function boozer_mc_loss

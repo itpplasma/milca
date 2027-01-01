@@ -1,0 +1,13 @@
+! Births of the beam of examples/neutral-beams/tokamak.nml for alpha_orbits:
+!   nested_equilibrium --config ../heating/tokamak.nml
+!   neutral_beam tokamak-beam.nml
+!   alpha_orbits tokamak-orbits.nml
+&injection
+  equilibrium = 'wout_tokamak.nc'
+  energy = 75, mass = 2.014, power = 2, shares = 0.75, 0.15, 0.10
+  launcher = 3.5, 0.0, 0.0, toroidal_angle = 19.2, radius = 0.12, focus = 1.7
+  density = 4.0e19, 3.9e19, 3.7e19, 3.4e19, 3.0e19, 1.0e19
+  temperature = 3000, 2800, 2200, 1400, 700, 100
+  zeff = 1.8, impurity = 6, ion_mass = 2.014
+  points = 400, profiles_file = 'surface.csv', births_file = 'births.csv', markers = 4000
+/

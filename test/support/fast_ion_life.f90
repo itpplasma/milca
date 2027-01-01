@@ -11,10 +11,11 @@ contains
     !> Number of ions, energy [J], energy to electrons and to ions [J] and the rate of an ion of one
     !> charge and the mass [u], integrated over its life from the energy [J] on to 3 T/2:
     !> A m' + D/2 m'' = -q with A the mean change of the energy, D = 4 E^2 nu_par its diffusion and
-    !> m = 0 at the end, by central differences. Plasma of density [m^-3], temperature [eV] and
-    !> Coulomb logarithms for electrons and ions of the mass target [u].
-    function over_life(energy, mass, density, t, target, logarithm, rate) result(mean)
+    !> m = 0 at the end, by central differences. Plasma of density [m^-3], temperature [eV], that of
+    !> the ions if it differs, and Coulomb logarithms for electrons and ions of the mass target [u].
+    function over_life(energy, mass, density, t, target, logarithm, rate, ion_t) result(mean)
         real(dp), intent(in) :: energy, mass, density, t, target, logarithm(2)
+        real(dp), intent(in), optional :: ion_t
         interface
             real(dp) function rate(e)
                 import :: dp
@@ -26,12 +27,14 @@ contains
         integer, parameter :: n = 6000
         real(dp) :: low, h, e, loss(2), turn, spread, x(5, 0:n), c(0:n), a, b, d, q(5), v
         integer :: i
-        low = 1.5_dp*t*qe; h = (1.3_dp*energy - low)/n
+        low = 1.5_dp*t*qe
+        if (present(ion_t)) low = 1.5_dp*ion_t*qe
+        h = (1.3_dp*energy - low)/n
         x(:, 0) = 0; c(0) = 0
         do i = 1, n
             e = low + i*h
             call frequencies(sqrt(2*e/(mass*dalton)), mass, density, t, target, logarithm, loss, &
-                turn, spread)
+                turn, spread, ion_t)
             q = [1.0_dp, e, loss*e, 0.0_dp]
             if (present(rate)) q(5) = rate(e)
             d = 2*e**2*spread/h**2
@@ -55,17 +58,21 @@ contains
 
     !> Loss of energy to electrons and ions [1/s], of the mean of v_par/v, and spread of the speed
     !> along the motion over v^2
-    subroutine frequencies(v, mass, density, t, target, logarithm, loss, turn, spread)
+    subroutine frequencies(v, mass, density, t, target, logarithm, loss, turn, spread, &
+            ion_t)
         real(dp), intent(in) :: v, mass, density, t, target, logarithm(2)
+        real(dp), intent(in), optional :: ion_t
         real(dp), intent(out) :: loss(2), turn
         real(dp), intent(out), optional :: spread
-        real(dp) :: mb, x, psi, slope, nu
+        real(dp) :: mb, tb, x, psi, slope, nu
         integer :: k
         turn = 0
         if (present(spread)) spread = 0
         do k = 1, 2
             mb = merge(electron, target*dalton, k == 1)
-            x = mb*v**2/(2*t*qe)
+            tb = t
+            if (k == 2 .and. present(ion_t)) tb = ion_t
+            x = mb*v**2/(2*tb*qe)
             slope = 2/sqrt(pi)*sqrt(x)*exp(-x)
             psi = erf(sqrt(x)) - slope
             nu = density*qe**4*logarithm(k)/(4*pi*eps0**2*(mass*dalton)**2*v**3)

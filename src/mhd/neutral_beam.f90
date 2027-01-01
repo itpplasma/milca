@@ -23,9 +23,9 @@ module milca_neutral_beam
     implicit none
     private
     public :: beam_t, beam_plasma_t, beam_space_t, beam_line_t, beam_result_t, beam_slowing_t
-    public :: beam_space_build, beam_lines, beam_heat, beam_slow, beam_speed, beam_profiles
+    public :: beam_space_build, beam_lines, beam_heat, beam_slow, beam_speed, beam_profiles, beam_births, beam_shielding
 
-    real(dp), parameter :: dalton = 1.66053906660e-27_dp, elementary = 1.602176634e-19_dp
+    real(dp), parameter :: dalton = 1.66053906892e-27_dp, elementary = 1.602176634e-19_dp
     real(dp), parameter :: electron = 9.1093837015e-31_dp, eps0 = 8.8541878128e-12_dp
     real(dp), parameter :: pi = acos(-1.0_dp)
     !> MJ for 10^20 particles of 1 keV, charge [C] of 10^20 ions
@@ -71,6 +71,7 @@ module milca_neutral_beam
     type :: beam_line_t
         real(dp) :: weight = 0, step = 0, lever = 0 !! radius of tangency, positive along phi
         logical :: inside = .false.
+        real(dp) :: start(3) = 0, along(3) = 0 !! first point and direction
         real(dp), allocatable :: label(:), pitch(:), field(:) !! pitch: v . B/(v B)
     end type beam_line_t
 
@@ -147,6 +148,7 @@ contains
             associate (o => lines(k))
                 o%inside = .true.
                 o%step = (leave - enter)/(2*n)
+                o%start = x0(:, k) + enter*along; o%along = along
                 o%lever = x0(1, k)*along(2) - x0(2, k)*along(1)
                 allocate (o%label(0:2*n), o%pitch(0:2*n), o%field(0:2*n))
                 do i = 0, 2*n
@@ -242,6 +244,89 @@ contains
         if (.not. atoms(1) > 0) return
         result%pitch = atoms(2)/atoms(1); result%trapped = atoms(3)/atoms(1)
     end subroutine beam_heat
+
+    subroutine beam_births(space, lines, beam, plasma, n, x, v, weight, status)
+        !! n births of ions with nearly the same power: place [m], velocity [m/s] and ions per second. They
+        !! are equally spaced in the power deposited along one line after the other, in every
+        !! energy, so that their sums converge faster than random ones. status /= 0: no births, or too few for
+        !! all energies
+        type(beam_space_t), intent(in) :: space
+        type(beam_line_t), intent(in) :: lines(:)
+        type(beam_t), intent(in) :: beam
+        type(beam_plasma_t), intent(in) :: plasma
+        integer, intent(in) :: n
+        real(dp), allocatable, intent(out) :: x(:, :), v(:, :), weight(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: sum_to(:), depth(:), rate(:)
+        real(dp) :: total, target, energy, dens, temp, sigma, d(4), low, high, part, of_energy
+        integer :: i, j, k, m, points, start, of(n)
+        points = 0
+        do k = 1, size(lines)
+            if (lines(k)%inside) points = max(points, ubound(lines(k)%label, 1))
+        end do
+        status = 1
+        if (points < 1 .or. n < 1) return
+        ! power absorbed up to each point, points after lines after energies
+        allocate (sum_to(0:3*size(lines)*points), source=0.0_dp)
+        allocate (depth(0:points), rate(0:points))
+        do j = 1, 3
+            energy = beam%energy/j
+            do k = 1, size(lines)
+                start = ((j - 1)*size(lines) + k - 1)*points
+                sum_to(start + 1:start + points) = sum_to(start)
+                if (.not. (lines(k)%inside .and. beam%share(j) > 0 .and. lines(k)%weight > 0)) cycle
+                do i = 0, points
+                    call plasma%at(lines(k)%label(i), dens, temp)
+                    call beam_cross_section(plasma%stopping, energy/beam%mass, dens, temp, &
+                        plasma%zeff, sigma, d)
+                    rate(i) = dens*sigma
+                end do
+                call line_integral(rate, lines(k)%step, depth)
+                sum_to(start + 1:start + points) = sum_to(start) + beam%share(j)*lines(k)%weight &
+                    *(1 - exp(-depth(1:)))
+            end do
+        end do
+        total = sum_to(ubound(sum_to, 1))
+        if (.not. total > 0) return
+        allocate (x(3, n), v(3, n), weight(n))
+        m = 0
+        do i = 1, n
+            target = (i - 0.5_dp)/n*total
+            do while (sum_to(m + 1) < target)
+                m = m + 1
+            end do
+            j = 1 + m/(size(lines)*points)
+            k = 1 + mod(m/points, size(lines))
+            low = sum_to(m); high = sum_to(m + 1)
+            part = (target - low)/(high - low)
+            x(:, i) = lines(k)%start + (mod(m, points) + part)*lines(k)%step*lines(k)%along
+            v(:, i) = beam_speed(beam%energy/j, beam%mass)*lines(k)%along
+            of(i) = j
+        end do
+        ! power and number of every energy are exact, the births of one energy share its power
+        do j = 1, 3
+            of_energy = sum_to(j*size(lines)*points) - sum_to((j - 1)*size(lines)*points)
+            if (.not. of_energy > 0) cycle
+            if (count(of == j) == 0) return
+            where (of == j) weight = beam%power*of_energy/count(of == j) &
+                /(beam%energy/j*unit_energy)*1.0e20_dp
+        end do
+        status = 0
+    end subroutine beam_births
+
+    real(dp) function beam_shielding(space, k, plasma) result(shield)
+        !! Share (16) of the current of the fast ions in the shell k that the electrons leave
+        type(beam_space_t), intent(in) :: space
+        integer, intent(in) :: k
+        type(beam_plasma_t), intent(in) :: plasma
+        real(dp) :: n, t, nue, qr, l31
+        call plasma%at((k - 0.5_dp)/size(space%volume), n, t)
+        call bootstrap_collisionality(space%surface(k), 0.0_dp, n*1.0e20_dp, t*1.0e3_dp, &
+            plasma%zeff, nue, qr)
+        call bootstrap_l31(space%surface(k)%trapped, nue, plasma%zeff, &
+            sqrt(max(plasma%zeff - 1, 0.0_dp)), l31)
+        call beam_shield(1.0_dp, plasma%zeff, l31, shield)
+    end function beam_shielding
 
     type(fast_ion_profiles_t) function beam_profiles(space, beam, plasma, result) result(o)
         !! The steady slowing down without orbits as profiles for the transport. The ions of (13)

@@ -79,9 +79,9 @@ The torque is given in axisymmetric fields. A stellarator damps the flow by its 
 
 Dropped terms:
 
-- Orbits: an ion slows down on the surface of its birth and keeps its pitch apart from (9). Losses are missing. The program gives the share of ions born on trapped orbits
+- Orbits, followed in [`alpha_orbits`](fast-ions.md#orbits) from the births of this program: an ion here slows down on the surface of its birth and keeps its pitch apart from (9). Losses are missing. The program gives the share of ions born on trapped orbits
   and the current without them.
-- Charge exchange of the fast ions with neutrals of the edge.
+- Charge exchange of the fast ions with neutrals of the edge, also there.
 - Diffusion in energy and the temperature of the ions: an ion ends with $\tfrac32T$, which $P_i$ contains. The program counts it as an error of $P_i$.
 - The order $v^2/v_{te}^2$ of the friction on electrons, $-\tfrac35v^2/v_{te}^2$: 1 % at 200 keV per deuteron and 3 keV.
 

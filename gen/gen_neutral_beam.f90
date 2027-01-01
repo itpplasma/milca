@@ -21,6 +21,7 @@ program gen_neutral_beam
     call emit_slowing()
     call emit_moments()
     call emit_shielding()
+    call emit_exchange()
     call w%line('end module milca_neutral_beam_leaves')
     call w%close()
 contains
@@ -125,6 +126,18 @@ contains
         call w%emit('beam_shield', [character(6) :: 'charge', 'z', 'l31'], ['shield'], &
             [1 - sym('charge')/sym('z')*(1 - sym('l31'))], ad=.true.)
     end subroutine emit_shielding
+
+    subroutine emit_exchange()
+        ! Charge exchange of hydrogen ions on hydrogen atoms in the ground state [10^-20 m^2], e in
+        ! keV per mass number (docs/fast-ions.md, (3))
+        type(expr_t) :: e
+        e = sym('e')
+        call w%emit('beam_exchange', ['e'], ['sigma'], [rational(32345_int64, 10000_int64) &
+            *log(rational(23588_int64, 100_int64)/e + rational(23713_int64, 10000_int64)) &
+            /(1 + rational(38371_int64, 1000000_int64)*e &
+            + rational(38068_int64, 10000000000_int64)*e**rat(7, 2) &
+            + rational(11832_int64, 100000000000000_int64)*e**rat(27, 5))])
+    end subroutine emit_exchange
 
     function power(base, k) result(value)
         type(expr_t), intent(in) :: base

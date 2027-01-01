@@ -124,7 +124,8 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
-    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
+    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90
+    src/mhd/fast_orbits.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
     src/import/assignments.f90 src/import/stability_driver.f90
@@ -796,6 +797,30 @@ foreach(case drift energy births slowing invariants booz_xform)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(boozer_mc_${case} fast CLASSES mhd TARGETS test_boozer_mc nested_equilibrium)
 endforeach()
+# Fast ions as orbits (docs/fast-ions.md), in the tokamak of examples/heating
+add_executable(test_fast_orbits test/test_fast_orbits.f90)
+target_link_libraries(test_fast_orbits PRIVATE milca_ideal_vmec milca_fast_ion_life)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/fast-orbits)
+add_test(NAME fast_orbits_equilibrium COMMAND nested_equilibrium
+    --config ${CMAKE_SOURCE_DIR}/examples/heating/tokamak.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/fast-orbits)
+set_tests_properties(fast_orbits_equilibrium PROPERTIES TIMEOUT 120 FIXTURES_SETUP fast_orbits
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(fast_orbits_equilibrium fast CLASSES mhd TARGETS nested_equilibrium)
+foreach(case slowing losses exchange births surface reactions)
+    add_test(NAME fast_orbits_${case} COMMAND test_fast_orbits ${case} wout_tokamak.nc
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/fast-orbits)
+    set_tests_properties(fast_orbits_${case} PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED fast_orbits
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(fast_orbits_${case} fast CLASSES mhd TARGETS test_fast_orbits nested_equilibrium)
+endforeach()
+add_test(NAME fast_orbits_program COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_fast_orbits.sh
+    $<TARGET_FILE:neutral_beam> $<TARGET_FILE:alpha_orbits> ${CMAKE_SOURCE_DIR}/examples/fast-orbits
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/fast-orbits)
+set_tests_properties(fast_orbits_program PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED fast_orbits
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(fast_orbits_program fast CLASSES mhd apps
+    TARGETS neutral_beam alpha_orbits nested_equilibrium)
 add_executable(neoclassical_surfaces app/neoclassical_surfaces.f90)
 target_link_libraries(neoclassical_surfaces PRIVATE milca_ideal_vmec)
 add_executable(neoclassical_gradient app/neoclassical_gradient.f90)
