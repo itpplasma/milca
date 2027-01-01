@@ -476,8 +476,43 @@ exponents, because only the product of the inputs is known.
 - The effective ripple \(\epsilon\) does not replace the factor. The points of six devices in [Yamada et al.
   2004](https://www.osti.gov/etdeweb/servlets/purl/20633172) give \(0.21\,\epsilon^{-0.46}\), but the exponent inside the devices is
   -0.29 (LHD), -0.21 (CHS) and 0.41 (Heliotron E). W7-X with \(\epsilon=0.009\) gets 1.5 to 2.7 times its measured confinement.
+- No [calculated factor](#configuration-factor) passes the test of trends either. The band without a factor is the result.
 - The L-mode of ASDEX Upgrade lies at 1.12 times ISS95, inside the range of the stellarators.
 - HSX plasmas hold fast electrons, and ISS04 left them out of its fit.
+
+### Configuration factor
+
+Turbulence calculated from the field does not explain the differences between stellarators. A factor counts if one power of it describes the configurations inside a device and the
+devices, brings W7-X closer and improves left-out devices ([protocol](../benchmarks/scaling-physics/protocol.md#4-configuration-factor-of-stellarators)). The candidate is the confinement time that
+[`profile_transport`](profile-transport.md) calculates with the turbulence of [field lines](profile-transport.md#stellarator-turbulence), over the law. LHD with its axis moved by a vertical field is the test inside a device: same coils, density and power.
+
+| LHD, axis | measured/ISS04, \(\ln\) to 3.60 m | turbulence | turbulence and effective ripple |
+|---|---|---|---|
+| 3.60 m | 0 | 0 | 0 |
+| 3.75 m | -0.32 ± 0.03 | 0.07 | 0.03 |
+| 3.90 m | -0.62 ± 0.03 | 0.05 | -0.03 |
+
+| Device | measured/ISS95, \(\ln\) | turbulence | turbulence and effective ripple |
+|---|---|---|---|
+| LHD, mean of the positions | 0.20 | -0.05 | -0.15 |
+| W7-X | 0.16 | -0.15 | -0.15 |
+| ATF | -0.36 | -0.07 | -0.07, ripple not included |
+| HSX | -0.32 | -0.04 | -0.04 |
+
+| Test | turbulence | turbulence and effective ripple |
+|---|---|---|
+| exponent inside LHD, 1 for a right calculation | -4.8 ± 0.4 | 1.9 ± 0.5 |
+| \(\chi^2\) of the three positions about it, one degree of freedom | 195 | 357 |
+| exponent between the devices | -2.6 ± 3.7 | -4.8 ± 1.1 |
+| W7-X from the others, without factor 0.31 in \(\ln\) | -0.16 | 0.44 |
+| gain in the score on left-out devices | -0.09 ± 0.33 | 0.00 ± 0.33 |
+| result | fails: no power describes LHD, wrong sign, no gain | fails: no power describes LHD, signs differ, no gain |
+
+- The exponents of the turbulence inside LHD and between the devices agree within their errors, and W7-X comes closer. By these two numbers alone the factor would pass, with the sign opposite to its meaning:
+  the device with less calculated turbulence would confine worse. Four devices cannot exclude such a chance.
+- Density, power and edge temperature change the calculated numbers inside LHD by at most 0.007. The edge temperature is taken as equal in all positions. A change of the edge with the axis could carry the measured trend, but no public data show it.
+- The ripple counts with the \(1/\nu\) regime without the radial electric field, an upper limit. Fields: vacuum, LHD from its coils by VMEC++.
+- Open: the same with linear gyrokinetic modes instead of the averages along field lines.
 
 ## Program
 

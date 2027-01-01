@@ -12,17 +12,28 @@ python -I numpyro_priors.py groups.csv gyro-bohm numpyro.csv        # 10 min on 
 ninja -C BUILD benchmark_transport_mean
 BUILD/benchmark_transport_mean groups.csv calculated.csv            # confinement time of every row, 6 s on 16 threads
 BUILD/scaling_law calculated.nml         # 2.3 h on 48 threads, without the Gaussian process minutes
+
+D=../configurations/data; python ../configurations/fetch.py lhd w7x atf hsx         # then equilibria with VMEC++, here in benchmarks/scaling-physics
+for r in 3.60 3.75 3.90; do python configurations/lhd_axis.py $D/lhd/coils.lhd EQ $r 0.55; done
+python configurations/boundary.py w7x $D/w7x/input.W7-X_standard_configuration EQ
+python configurations/boundary.py atf $D/atf/ATF_output.h5 EQ 1.9
+python configurations/boundary.py hsx $D/hsx/HSX_output.h5 EQ
+python configurations/factor.py BUILD/profile_transport EQ       # 11 s on 16 threads
 ```
 
 | Data | Source | Licence |
 |---|---|---|
 | `groups.csv` | [ITPA H-mode database](https://osf.io/drwcq), standard set DB5 | CC-BY 4.0 |
 | scans of \(\beta\) and \(\nu_*\) | numbers quoted in the text of Frassinetti et al. [2016](https://www.osti.gov/servlets/purl/1820862) and [2017](https://www.osti.gov/servlets/purl/1820863), and [Luce et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) | facts, listed in the [protocol](protocol.md) |
+| measured/ISS04 and effective ripple of LHD | markers in the vector graphics of [Yamada et al. 2004](https://www.osti.gov/etdeweb/servlets/purl/20633172), 119 points, means in `configurations/factor.py` | facts |
+| coils and boundary of LHD | [FOCUS](https://github.com/PrincetonUniversity/FOCUS) e4bb49b0, `examples/lhd` | GPL-3.0, downloaded only |
+| W7-X, ATF, HSX | [list](../../docs/public-configurations.md) | downloaded only |
 
 | Other program | Version | Licence | Compared |
 |---|---|---|---|
 | NumPyro, JAX | 0.23.0, 0.12.2 | Apache 2.0 | posterior with priors on \(\rho_*,\beta,\nu_*\), the energy balance solved in each step |
 | SciPy (ODRPACK) | | BSD | regression with errors in all variables |
+| VMEC++ | 0.9.5 | MIT | equilibria of stellarators |
 
 ## Priors with half and twice the scales
 
