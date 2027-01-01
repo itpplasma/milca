@@ -941,7 +941,8 @@ states:
 The mean lies 0.4 above GX, within GX's error of 0.8. The spread between the
 seeds exceeds the error of a single run, so one run to `t = 1000` does not
 resolve 5 %. One run takes 39500 steps and 81 minutes on 24 cores of sCluster,
-0.124 s per step. The comparison of this time with GX is open.
+0.124 s per step. Runs of both codes on one card are
+[below](#nonlinear-flux-tube-card).
 Differences of the default to GX's numerics: upwind differences
 along the chain with `h = 0` beyond its ends instead of a Fourier transform
 along the periodic chain, and the Hermite filter without GX's factor
@@ -957,8 +958,45 @@ GX's defaults correspond to `damp_ends = 0.1`, `nu_v = 1`, `p_v = n_v/2`.
 On every chain of the Cyclone segment `exp(i m theta/n)` is an
 eigenfunction of both chain operators to 1.8e-14 (CTest `gk_tube_chain`).
 
-<a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, design.** Two kernels exist and are
-[timed](../benchmarks/gk-gpu/README.md), the code does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
+<a id="nonlinear-flux-tube-card"></a>**Flux tube on one card, with derivatives.** `device = 'gpu'` in `&gk2` takes the same equations to
+one GPU ([gk_tube_gpu.cu](../src/continuum/gk_tube_gpu.cu), option `MILCA_ENABLE_CUDA`). The pointwise formulas of both paths come from
+[gen_gk_tube.f90](../gen/gen_gk_tube.f90), loops and transforms are written twice, so that each checks the other. With `q = G exp(-v^2/4 - mu B/2)`,
+`f = exp(-v^2/4 - mu B/2)`, `h = q + J0 f phi` and the product
+
+```
+(a, b) = sum_(k, z, v) c_k w_z (w/f) Re(conj(a) b),   c_k = 1 for k_y = 0, else 2,                              (T1)
+```
+
+the free energy is `W = (q, h)/2`. Streaming by the transform along the chain, mirror force and drift are skew in (T1), filter and collisions
+symmetric, and the bracket conserves `W`, also on the grid. Therefore
+
+```
+dW/dt = (h, dq/dt) = <|grad x|> (a/L_T) Q_i + (h, filter) + (h, viscosity) + (h, damping at the ends),          (T2)
+adj l = y - E l - {l, J0 phi} + J0 f P n(y + i omega_* l + {l, q}/f),   y = L^T l,                               (T3)
+```
+
+with `P n` the solution of quasineutrality for the density `n`, `E` the hyperviscosity and `L` the linear terms in `h`. (T2) is a check of every run, (T3) gives products with the
+adjoint of the right-hand side for the price of two right-hand sides. Value, tangent and adjoint run on the card (`gk_gpu_rhs`, `_jvp`, `_vjp`), those of a
+time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f90)).
+
+| Check | Result |
+|---|---|
+@CHECKS@
+
+Cyclone case with the settings of GX, 192 x 64 x 24 points, 8 parallel and 4 perpendicular velocities, average over `t` from 300 to 1000:
+
+@HEAT@
+
+@TIME@
+
+- The change of the step at every output does not enter the damping at the ends: its rate `damp_ends/dt` uses the step that the stability limit allows.
+- Derivatives of time averages are open. The adjoint over a long run grows exponentially, and an ensemble average needs runs with a stated error.
+- The card takes no upwind streaming, no split collisions and no filter in the magnetic moment. `gk_gpu_init` refuses them.
+
+Inputs, job and the script of the heat fluxes: [benchmarks/gk2-cbc-gx](../benchmarks/gk2-cbc-gx/README.md).
+
+<a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, design.** Two kernels are
+[timed](../benchmarks/gk-gpu/README.md), the code for it does not exist. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
 Boltzmann electrons in the Cyclone case (192 x 64 x 24 points) and needs 159 min on four A100 cards against 5.5 min on one
 ([tables of arXiv:2209.06731](https://arxiv.org/abs/2209.06731)). With `h` the nonadiabatic part, `chi = J0 (phi - v_par A)` and `{,}` the E x B bracket
 

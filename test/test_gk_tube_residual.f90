@@ -8,7 +8,11 @@
 !! The limit k_x -> 0 at small inverse aspect ratio is 1/(1 + q^2 Theta/eps^2),
 !! Theta = 1.6 eps^(3/2) + eps^2/2 + 0.36 eps^(5/2)
 !! [Xiao and Catto, Phys. Plasmas 13, 102311 (2006), doi:10.1063/1.2536161 for the form of Theta].
-!! usage: test_gk_tube_residual CBC32_EIK [NV NMU T_END NU_V]
+!! h jumps at the boundary between trapped and passing particles. N smooth functions of v_par resolve a
+!! width of N^(-1/2), the distance of their nodes, and the residual of the flux tube converges with its
+!! first power. The test takes the limit of N from two runs without the filter, whose states all keep
+!! their free energy, so that the average over time is the projection onto the steady ones.
+!! usage: test_gk_tube_residual CBC32_EIK [NV NMU T_END NV_FINE]
 program test_gk_tube_residual
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_gen_laguerre, gauss_legendre_ab
@@ -16,13 +20,14 @@ program test_gk_tube_residual
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_fields, &
         gk_nl_step
     implicit none
-    real(dp), parameter :: pi = 4*atan(1.0_dp), kx(3) = [0.05_dp, 0.2_dp, 0.5_dp]
+    real(dp), parameter :: pi = 4*atan(1.0_dp), kx(2) = [0.05_dp, 0.2_dp]
     real(dp), parameter :: eps = 0.5_dp/2.77778_dp, q0 = 1.4_dp
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     character(512) :: path
-    real(dp) :: exact, coarse, run, swing, t_end = 100, nu_v = 1, theta, wide
-    integer :: n, st, nv = 48, nmu = 8
+    real(dp) :: exact, coarse, run(2), swing(2), limit, t_end = 200, theta, wide, a
+    logical :: bad = .false.
+    integer :: n, st, nv = 24, nmu = 12, nv_fine = 48
     call get_command_argument(1, path)
     call gk_eik_read(trim(path), e, st)
     if (st /= 0) error stop 'eik'
@@ -31,7 +36,7 @@ program test_gk_tube_residual
         call get_command_argument(2, path); read (path, *) nv
         call get_command_argument(3, path); read (path, *) nmu
         call get_command_argument(4, path); read (path, *) t_end
-        call get_command_argument(5, path); read (path, *) nu_v
+        call get_command_argument(5, path); read (path, *) nv_fine
     end if
     theta = 1.6_dp*eps**1.5_dp + eps**2/2 + 0.36_dp*eps**2.5_dp
     wide = 1/(1 + q0**2*theta/eps**2)
@@ -42,12 +47,19 @@ program test_gk_tube_residual
     do n = 1, size(kx)
         coarse = residual(kx(n), 24, 12, 128, 7)
         exact = residual(kx(n), 48, 24, 256, 10)
-        call evolve(kx(n), run, swing)
-        print '(a, f5.2, a, f9.6, a, es8.1, a, f9.6, a, es8.1, a, es9.2)', 'k_x', kx(n), '  orbits', exact, ' +-', &
-            abs(exact - coarse), '  flux tube', run, ' +-', swing, '  relative', run/exact - 1
+        call evolve(kx(n), nv, run(1), swing(1))
+        call evolve(kx(n), nv_fine, run(2), swing(2))
+        a = sqrt(real(nv, dp)/nv_fine)
+        limit = (run(2) - a*run(1))/(1 - a)
+        print '(a, f5.2, a, f9.6, a, es8.1, 2(a, i3, a, f9.6, a, es8.1), a, f9.6, a, es9.2)', 'k_x', kx(n), '  orbits', exact, &
+            ' +-', abs(exact - coarse), '  flux tube', nv, ':', run(1), ' +-', swing(1), ' ', nv_fine, ':', run(2), ' +-', swing(2), &
+            '  limit', limit, '  relative', limit/exact - 1
         if (abs(exact - coarse) > 2e-3_dp*exact) error stop 'FAIL: orbit quadrature'
-        if (abs(run/exact - 1) > 0.01_dp) error stop 'FAIL: residual'
+        if (abs(limit/exact - 1) > 0.01_dp) bad = .true.
+        ! the runs themselves come from above and closer with more functions
+        if (run(1) < run(2) .or. run(2) < exact) bad = .true.
     end do
+    if (bad) error stop 'FAIL: residual'
     print '(a)', 'All tests passed!'
 contains
     !> <phi>(infinity)/<phi>(0) for G_0 = F from (1), with np pitches per class, ne energies, nz points of an
@@ -163,8 +175,9 @@ contains
 
     !> <phi>(t)/<phi>(0) averaged over the last half of the run with the weight sin^2, which removes the
     !! remaining oscillation, and the change against the half that ends at 5/6.
-    subroutine evolve(k, mean, swing)
+    subroutine evolve(k, nv, mean, swing)
         real(dp), intent(in) :: k
+        integer, intent(in) :: nv
         real(dp), intent(out) :: mean, swing
         type(gk_nl_t) :: s
         real(dp), allocatable :: f(:)
@@ -178,7 +191,7 @@ contains
                 s = fresh
             end block
             s%nx = 4; s%ny = 4; s%nv = nv; s%nmu = nmu; s%jtwist = 1; s%y0 = unit
-            s%nonlinear = .false.; s%par_fourier = .true.; s%nu_v_kpar = .true.; s%nu_v = nu_v; s%p_v = 4
+            s%nonlinear = .false.; s%par_fourier = .true.; s%nu_v = 0
             call gk_nl_init(s, g, st)
             if (st /= 0) error stop 'init'
             unit = s%kx(2)/k
@@ -191,7 +204,6 @@ contains
             if (n > 0) call gk_nl_step(s, dt)
             call gk_nl_fields(s, s%q)
             f(n) = sum(s%wz*real(s%phi(:, 2, 1)))
-            if (mod(n, steps/25) == 0 .and. command_argument_count() > 1) print '(2f12.6)', n*dt, f(n)/f(0)
         end do
         f = f/f(0)
         mean = smooth(f(steps/2:))

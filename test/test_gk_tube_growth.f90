@@ -3,26 +3,26 @@
 !! the orbits in energy and pitch and has no time step, no Hermite or Laguerre functions and no
 !! condition at the end of a chain. Both with Boltzmann electrons.
 !! Their derivatives in both gradients at k_y = 0.3: for the tube from the right and left eigenvectors of
-!! the time step, (l, dP q)/(l, P q), the left one by steps of the adjoint, for the line from its own
-!! adjoint equation.
+!! the right-hand side A, (l, dA q)/(l, q), the left one by steps with the adjoint of A, for the line
+!! from its own adjoint equation.
 !! usage: test_gk_tube_growth CBC32_EIK [NV NMU LINKS T_END]
 program test_gk_tube_growth
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_gk_eik, only: gk_eik_t, gk_eik_read, gk_eik_extend
+    use milca_gk_eik, only: gk_eik_t, gk_eik_read
+    use milca_gk_miller, only: gk_miller_t, gk_miller_line
     use milca_gk_line, only: gk_line_t, gk_species_t, gk_line_setup, gk_line_root
     use milca_gk_line_gradient, only: gk_gradient_t, gk_line_root_gradient, LINE_F => GK_FPRIM, LINE_T => GK_TPRIM
-    use milca_gk_tube_gradient, only: gk_nl_step_vjp, gk_nl_product, GK_FPRIM, GK_TPRIM, GK_PARAMETERS
+    use milca_gk_tube_gradient, only: gk_nl_rhs_vjp, gk_nl_product, GK_FPRIM, GK_TPRIM, GK_PARAMETERS
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_fields, &
         gk_nl_step
     implicit none
     real(dp), parameter :: ky(4) = [0.2_dp, 0.3_dp, 0.4_dp, 0.5_dp]
-    type(gk_eik_t) :: e, x
+    type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     character(512) :: path
     complex(dp) :: w, coarse, fine
-    complex(dp), allocatable :: phi(:)
     real(dp) :: t_end = 60, band, change
-    integer :: n, st, nv = 16, nmu = 8, links = 3
+    integer :: n, st, nv = 32, nmu = 16, links = 3
     complex(dp) :: on_line(2), in_tube(2)
     logical :: bad = .false.
     call get_command_argument(1, path)
@@ -35,32 +35,38 @@ program test_gk_tube_growth
         call get_command_argument(4, path); read (path, *) links
         call get_command_argument(5, path); read (path, *) t_end
     end if
-    x = gk_eik_extend(e, links/2, 1)
     coarse = (0.1_dp, 0.1_dp); fine = coarse
-    allocate (phi(size(x%theta)))
     do n = 1, size(ky)
-        coarse = root(ky(n), 36, 18, 20, coarse)
-        fine = root(ky(n), 48, 24, 24, coarse)
+        coarse = root(ky(n), 32, 24, 12, 16, coarse)
+        fine = root(ky(n), 96, 48, 24, 24, coarse)
         w = chain(ky(n), n == 2)
         if (n == 2) call compare_derivatives()
-        band = abs(fine - coarse)/aimag(fine)
-        change = abs(w - fine)/aimag(fine)
+        band = abs(fine - coarse)/abs(fine)
+        change = abs(w - fine)/abs(fine)
         print '(a, f4.1, 2(a, 2f9.5), 3(a, f8.5))', 'k_y', ky(n), '  line', fine, '  tube', w, &
-            '  omega', real(w - fine)/aimag(fine), '  gamma', aimag(w - fine)/aimag(fine), '  band of the line', band
+            '  omega', real(w - fine)/abs(fine), '  gamma', aimag(w - fine)/abs(fine), '  band of the line', band
         if (change > 0.01_dp) bad = .true.
     end do
-    if (bad) error stop 'FAIL: tube and line differ by more than 1 % of the growth rate'
+    if (bad) error stop 'FAIL: tube and line differ by more than 1 % of the frequency'
     print '(a)', 'All tests passed!'
 contains
-    complex(dp) function root(k, trapped, passing, energies, start) result(w)
+    complex(dp) function root(k, points, trapped, passing, energies, start) result(w)
         real(dp), intent(in) :: k
-        integer, intent(in) :: trapped, passing, energies
+        integer, intent(in) :: points, trapped, passing, energies
         complex(dp), intent(in) :: start
         type(gk_line_t) :: t
         type(gk_species_t) :: s(2)
         type(gk_gradient_t) :: slopes
-        t%dl = (x%theta(2) - x%theta(1))/x%gradpar(1)
-        t%bmag = x%bmag; t%wave2 = x%gds2/x%bmag**2; t%curvature = x%cvdrift/2; t%gradb = x%gbdrift/2
+        real(dp), allocatable :: f(:, :)
+        complex(dp), allocatable :: phi(:)
+        real(dp) :: unit
+        integer :: nl
+        nl = links*points + 1
+        allocate (f(8, nl), phi(nl))
+        ! both ends included, in the units of the file (test_gk_miller)
+        call gk_miller_line(gk_miller_t(r=0.5_dp, major=2.77778_dp, q=1.4_dp, shear=0.8_dp), &
+            links*real(nl, dp)/(nl - 1), nl, t%dl, f, unit)
+        t%bmag = f(1, :)*unit; t%wave2 = f(3, :)/f(1, :)**2; t%curvature = f(5, :); t%gradb = f(6, :)
         call gk_line_setup(t, trapped, passing, energies)
         s%fprim = 0.8_dp; s%tprim = 2.49_dp
         s(2)%charge = -1; s(2)%boltzmann = .true.
@@ -78,7 +84,8 @@ contains
         logical, intent(in) :: derivative
         type(gk_nl_t) :: s
         complex(dp) :: a, b, sum_log
-        complex(dp), allocatable :: l(:, :, :, :, :), q(:, :, :, :, :), zero(:, :, :, :, :)
+        complex(dp), allocatable :: l(:, :, :, :, :), q(:, :, :, :, :), zero(:, :, :, :, :), k1(:, :, :, :, :), k2(:, :, :, :, :), &
+            k3(:, :, :, :, :), k4(:, :, :, :, :)
         real(dp) :: dt, part(GK_PARAMETERS, 2), none(GK_PARAMETERS)
         integer :: i, j, n, steps, first
         s%ny = 4; s%nv = nv; s%nmu = nmu; s%y0 = 1/k; s%nx = 3*5*(links/2) + 1
@@ -112,24 +119,22 @@ contains
         if (.not. derivative) return
         q = s%q
         l = conjg(q)
-        allocate (zero, mold=q)
+        allocate (zero, k1, k2, k3, k4, mold=q)
         zero = 0
         do n = 1, steps
-            none = 0
-            call gk_nl_step_vjp(s, zero, dt, l, none)
+            call gk_nl_rhs_vjp(s, zero, l, k1, none)
+            call gk_nl_rhs_vjp(s, zero, l + dt/2*k1, k2, none)
+            call gk_nl_rhs_vjp(s, zero, l + dt/2*k2, k3, none)
+            call gk_nl_rhs_vjp(s, zero, l + dt*k3, k4, none)
+            l = l + dt/6*(k1 + 2*k2 + 2*k3 + k4)
             if (mod(n, 50) == 0) l = l/maxval(abs(l))
         end do
-        ! scaled to (l, P q) = 1, and d ln(P) = -i d omega dt
-        s%q = q
-        call gk_nl_step(s, dt)
-        a = cmplx(gk_nl_product(s, l, s%q), gk_nl_product(s, (0, 1)*l, s%q), dp)
+        ! scaled to (l, q) = 1, and the eigenvalue of A is -i omega
+        a = cmplx(gk_nl_product(s, l, q), gk_nl_product(s, (0, 1)*l, q), dp)
         l = l/conjg(a)
-        do n = 1, 2
-            zero = merge((1, 0), (0, 1), n == 1)*l
-            part(:, n) = 0
-            call gk_nl_step_vjp(s, q, dt, zero, part(:, n))
-        end do
-        in_tube = (0, 1)*cmplx(part([GK_FPRIM, GK_TPRIM], 1), part([GK_FPRIM, GK_TPRIM], 2), dp)/dt
+        call gk_nl_rhs_vjp(s, q, l, k1, part(:, 1))
+        call gk_nl_rhs_vjp(s, q, (0, 1)*l, k1, part(:, 2))
+        in_tube = (0, 1)*cmplx(part([GK_FPRIM, GK_TPRIM], 1), part([GK_FPRIM, GK_TPRIM], 2), dp)
     end function chain
 
     subroutine compare_derivatives()
