@@ -4,7 +4,8 @@
 !> spitzer_conductivity of milca_edge_background.
 module milca_plasma_closures
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_spitzer_leaves, only: spitzer_conductivity
+    use milca_plasma_closure_leaves, only: spitzer_conductivity, bremsstrahlung_rate, &
+        bremsstrahlung_rate_jvp, two_power_rate, two_power_rate_jvp
     implicit none
     private
     public :: spitzer_resistivity, bremsstrahlung, bremsstrahlung_parts, cooling_two_power
@@ -21,15 +22,8 @@ contains
     pure subroutine bremsstrahlung(t, zeff, l, dl)
         real(dp), intent(in) :: t, zeff
         real(dp), intent(out) :: l, dl
-        real(dp), parameter :: rest = 510998.95_dp
-        real(dp) :: x, bracket, slope
-        x = t/rest
-        bracket = zeff*(1 + 1.78_dp*x**1.34_dp) &
-            + 2.12_dp*x*(1 + 1.1_dp*x + x**2 - 1.25_dp*x**2.5_dp)
-        slope = zeff*1.78_dp*1.34_dp*x**0.34_dp &
-            + 2.12_dp*(1 + 2.2_dp*x + 3*x**2 - 4.375_dp*x**2.5_dp)
-        l = 5.35e-37_dp*sqrt(t/1000)*bracket
-        dl = l/(2*t) + 5.35e-37_dp*sqrt(t/1000)*slope/rest
+        call bremsstrahlung_rate(t, zeff, l)
+        call bremsstrahlung_rate_jvp(t, zeff, 1.0_dp, 0.0_dp, dl)
     end subroutine bremsstrahlung
 
     !> The same at ions of zeff = 1 and between electrons.
@@ -46,10 +40,8 @@ contains
     pure subroutine cooling_two_power(t, peak, tpeak, low, high, l, dl)
         real(dp), intent(in) :: t, peak, tpeak, low, high
         real(dp), intent(out) :: l, dl
-        real(dp) :: x, u
-        x = t/tpeak
-        u = x**(low + high)
-        l = peak*(low + high)*x**low/(high + low*u)
-        dl = l*(low - low*(low + high)*u/(high + low*u))/t
+        call two_power_rate(t, peak, tpeak, low, high, l)
+        call two_power_rate_jvp(t, peak, tpeak, low, high, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+            0.0_dp, dl)
     end subroutine cooling_two_power
 end module milca_plasma_closures

@@ -8,7 +8,7 @@ on:
       - .github/ci/web-tools
       - .github/workflows/web.yml
       - web/**
-      - src/generated/milca_spitzer_leaves.f90
+      - src/generated/milca_plasma_closure_leaves.f90
       - src/core/plasma_closures.f90
       - src/mhd/ballooning_s_alpha.f90
       - src/mhd/cylinder_stability.f90

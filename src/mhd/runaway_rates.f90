@@ -6,7 +6,7 @@ module milca_runaway_rates
     use fortnum_quadrature, only: gauss_legendre
     use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_coulomb_logarithm, only: coulomb_electron
-    use milca_spitzer_leaves, only: spitzer_conductivity, spitzer_conductivity_jvp
+    use milca_plasma_closure_leaves, only: spitzer_conductivity, spitzer_conductivity_jvp
     use milca_edge_cooling_rate, only: cooling_t, cooling_species, cooling_rate, cooling_charge
     use milca_current_quench_leaves
     implicit none
