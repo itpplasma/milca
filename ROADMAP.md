@@ -26,6 +26,8 @@ features or raw runtime alone. Keep the group's human effort on physics.
 The order of all magnetohydrodynamic work, with islands and transport, is in the [MHD roadmap](docs/mhd-roadmap.md). The
 order of empirical models and of predictions with their error is in the [prediction roadmap](docs/prediction-roadmap.md),
 which also divides the work between MILCA, TIAGO and the project repositories.
+The [design roadmap](docs/design-roadmap.md) orders both by their use for rating and optimising stellarators and tokamaks.
+Its list A comes first after the P0 gates.
 
 The order follows what open-source codes already provide, after the P0 gates:
 
@@ -472,10 +474,9 @@ interchange in libneo as defined in [AGENTS.md](AGENTS.md). Maintain independent
 specialized reference implementations. Established codes are not required to
 depend on MILCA.
 
-## Differentiable stellarator neoclassics (planned, not started)
+## Differentiable stellarator neoclassics
 
-No work starts from this section until it moves into the current table. It
-builds on the 3D monoenergetic coefficients, the Sugama-Nishimura thermal
+Step A5 of the [design roadmap](docs/design-roadmap.md). It builds on the 3D monoenergetic coefficients, the Sugama-Nishimura thermal
 coefficients and the bootstrap coefficient in
 [drift-kinetics.md](docs/drift-kinetics.md).
 
@@ -502,8 +503,7 @@ No upstream pull requests to NEO or rabe for now.
 
 ## Future, not active
 
-All other families (comprehensive 3D kinetic response, edge/neutrals, reactor integration, generalized orbit framework, turbulence
-beyond P1c, radiation transport beyond P1g, microscopic/quantum extensions and
+All other families (comprehensive 3D kinetic response, generalized orbit framework, radiation transport beyond P1g, microscopic/quantum extensions and
 broad multifidelity automation) are **future capability choices**, even where
 pieces already run. Their requirements are in the
 [previous staged plan](https://github.com/itpplasma/milca/blob/94caec95e474bd23640278c5e03b50204943f369/ROADMAP.md)
