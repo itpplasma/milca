@@ -78,6 +78,7 @@ module milca_model_chain
         procedure :: init => chain_init
         procedure :: correlate => chain_correlate
         procedure :: solve => chain_solve
+        procedure :: residual
         procedure :: draw => chain_draw
         procedure :: settle => chain_settle
         procedure :: sample => chain_sample

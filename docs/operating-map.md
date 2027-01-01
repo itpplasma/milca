@@ -37,7 +37,15 @@ Every other law is a power law of the tables. With $y$ the logarithms of all qua
 
 $$y=y_0+(1-A)^{-1}\delta,\qquad A_{ij}=\frac{\partial\ln f_i}{\partial y_j}, \tag{O4}$$
 
-so any limit may depend on any quantity, also on $P$, $W$, $\beta$ and the power through the separatrix $P-(1-\lambda)P_{\rm line}$. Laws that are sums are refused.
+so any limit may depend on any quantity, also on $P$, $W$, $\beta$ and the power through the separatrix $P-(1-\lambda)P_{\rm line}$.
+
+A law that is no power law, such as core plus pedestal (`examples/operating-map/iter-two-term.nml`), enters with its tangent at the state. (O1) then gives a new state, and both
+steps repeat until it stays. Only row $i$ of $A$ changes, by $\Delta$, so with $G=(1-A)^{-1}$
+
+$$G'=G+\frac{Ge_i\,\Delta G}{1-\Delta Ge_i}. \tag{O4a}$$
+
+At the solution the derivatives of the tangent system are those of the law. Refused are such laws behind the installed power and behind the density limit, which the start
+power follows with one exponent.
 
 **Best point.** Least $P_{\rm ext}/P_{\rm fus}$ with $g_k(n,T,\delta)\le0$ for all limits. With the multipliers $\mu_k$ of the active limits
 
