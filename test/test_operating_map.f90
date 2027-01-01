@@ -282,39 +282,75 @@ contains
 
     subroutine jet()
         ! JET 42976 at 13.13 s, JET-P(98)36, Table II. Central values and stored energy leave
-        ! the peaking of the temperature as unknown, then the thermal fusion power follows:
-        ! 0.61 +- 0.05 of 14.2 MW measured. The errors of the fuel density (0.18 in the power),
-        ! the stored energy (0.12), the unpublished ratio of both temperatures off the axis
-        ! (0.12), the thermal share (0.08) and the central temperature (0.05) make 0.26.
+        ! the peaking of the temperature as unknown, then the reactions follow: 14.2 MW within 8 %
+        ! measured, 0.61 +- 0.05 of it thermal according to TRANSP. Tritium of 155 keV came from
+        ! one injector with more than 10 MW and deuterium of 78 keV from the other. The other
+        ! values are changed by their error or by what is assumed: shares of half and third
+        ! energies, width of the births, both peakings, ratio of the temperatures off the axis.
+        ! The thermal plasma absorbs 3.8 of the 25.7 MW less than is put in, which bounds what
+        ! shine-through and charge exchange take from the beams to 15 %
+        character(*), parameter :: input(10) = [character(20) :: 'stored energy', 'density peaking', &
+            'carbon', 'width of the births', 'T_i/T_e', 'lower energies', 'share of tritium', &
+            'power of tritium', 'central T_e', 'absorbed beam power']
+        real(dp), parameter :: middle(10) = [12.0_dp, 1.3_dp, 0.2_dp/6, 0.4_dp, 2.0_dp, 0.0_dp, 0.5_dp, &
+            10.5_dp, 14.0_dp, 1.0_dp]
+        real(dp), parameter :: change(10) = [1.2_dp, 0.3_dp, 0.04_dp/6, 0.1_dp, -0.3_dp, 0.3_dp, &
+            0.07_dp, 1.5_dp, 1.0_dp, -0.15_dp]
+        real(dp) :: x(10), fusion(0:10), share(0:10), zeff, error(2)
+        integer :: i
+        do i = 0, 10
+            x = middle
+            if (i > 0) x(i) = x(i) + change(i)
+            call hot_ions(x, fusion(i), share(i), zeff)
+            if (i == 0) call check('JET effective charge', zeff, 1.9_dp, 0.2_dp)
+            if (i > 0) print '(3a, f7.3, f8.3)', 'JET ', input(i), ': change of power and share', &
+                fusion(i)/fusion(0) - 1, share(i) - share(0)
+        end do
+        error = [norm2(fusion(1:)/fusion(0) - 1), norm2(share(1:) - share(0))]
+        print '(a, 2f7.3)', 'JET errors of power and share', error
+        call check('JET error of the power', error(1), 0.15_dp, 0.05_dp)
+        call check('JET fusion power', fusion(0), 14.2_dp, 14.2_dp*norm2([error(1), 0.08_dp]))
+        call check('JET thermal share', share(0), 0.61_dp, norm2([error(2), 0.05_dp]))
+    end subroutine jet
+
+    subroutine hot_ions(x, fusion, share, zeff)
+        real(dp), intent(in) :: x(10)
+        real(dp), intent(out) :: fusion, share, zeff
         type(operating_map_t) :: map
         type(operating_t) :: op
-        real(dp), parameter :: centre = 4.1e19_dp, carbon = 0.2_dp/6, density_peak = 1.3_dp
+        type(map_options_t) :: options
         type(moments_t) :: m
+        real(dp), parameter :: centre = 4.1e19_dp, beam = 22.3_dp
         real(dp), allocatable :: delta(:), base(:)
-        real(dp) :: low, high, peak
+        real(dp) :: low, high, peak, line
         integer :: i
-        call plain(map, map_options_t(), [given_t('volume', 88.0_dp), &
+        options%beam_width = x(4)
+        options%beam_shares = 0
+        options%beam_shares(:, 3) = x(8)/beam*[1 - x(6), 0.6_dp*x(6), 0.4_dp*x(6)]
+        ! 78 keV is half of 155 keV
+        options%beam_shares(2:, 2) = (1 - x(8)/beam)*[1 - x(6), x(6)]
+        call plain(map, options, [given_t('volume', 88.0_dp), &
+            given_t('absorbed_beam_power', x(10)*beam), given_t('beam_energy', 155.0_dp), &
+            given_t('deuterium_amount', 1 - x(7)), given_t('tritium_amount', x(7)), &
             given_t('magnetic_field', 3.6_dp), given_t('confinement_time', 0.9_dp), &
-            given_t('density_peaking', density_peak), given_t('temperature_ratio', 2.0_dp), &
-            given_t('impurity_charge', 6.0_dp), given_t('impurity_concentration', carbon)], &
+            given_t('density_peaking', x(2)), given_t('temperature_ratio', x(5)), &
+            given_t('impurity_charge', 6.0_dp), given_t('impurity_concentration', x(3))], &
             [chosen_t ::], [limit_t ::])
         delta = 0*map%middle
+        ! Line average of (1 - x^2)^(peaking - 1) over its centre
+        line = gamma(x(2))*gamma(1.5_dp)/gamma(x(2) + 0.5_dp)
         low = 1.2_dp; high = 6
         do i = 1, 40
             peak = (low + high)/2
             delta(map%position('temperature_over_mean')) = log(peak)
             base = map%base(delta)
-            call map%moments(base, 14/peak, m, .false.)
-            ! Line average of (1 - x^2)^0.3 over its centre
-            call map%evaluate(base, centre*gamma(1.3_dp)*gamma(1.5_dp)/gamma(1.8_dp), 14/peak, &
-                m, op, .false.)
-            if (op%energy > 12) low = peak
-            if (op%energy <= 12) high = peak
+            call map%moments(base, x(9)/peak, m, .false.)
+            call map%evaluate(base, centre*line, x(9)/peak, m, op, .false.)
+            if (op%energy > x(1)) low = peak
+            if (op%energy <= x(1)) high = peak
         end do
-        call check('JET effective charge', op%zeff, 1.9_dp, 0.2_dp)
-        call check('JET thermal fusion power', op%fusion, 0.61_dp*14.2_dp, 2*0.26_dp*8.7_dp)
-        print '(a, f6.2)', 'JET peaking of the temperature', peak
-    end subroutine jet
+        fusion = op%fusion; share = 1 - op%beamed(1)/op%rate(1); zeff = op%zeff
+    end subroutine hot_ions
 
     subroutine derivatives()
         ! Central differences of a state, and of the readjusted best point, whose own accuracy

@@ -21,6 +21,16 @@ python -I compare.py milca.csv jassby-fig1.csv > deviations.csv   # with PROCESS
 `jassby-fig1.csv`: Fig. 1 of D. L. Jassby, MATT-1115, read from the scan of OSTI 4218945 at 200 dots per inch as centres of the lines between the marks of both axes. Error 0.02 in Q and 1 keV.
 Places where curves touch are left out.
 
+## TFTR 66887
+
+```sh
+BUILD/benchmark_beam_discharge tftr-66887.csv > tftr-66887-rates.csv
+```
+
+`tftr-66887.csv`: R. V. Budny, Nucl. Fusion 34, 1247 (1994), Figs 3(b), 3(c), 9(a) and 11(a), read as centres of the lines on both sides of the axis, which agree within 2 %. Densities in 10¹⁹ m⁻³,
+temperatures in keV, x = r/a. `DD` is the discharge, `DT` the prediction with 13 MW of D and 11.4 MW of T. Fast ions of D-T are shared out to D and T by steady births. Errors 2 % of the largest value.
+The neutrons of TRANSP come from Figs 2(a) and 4 at 3.75 s, the energies of the fast ions (1.61 and 1.73 MJ) from Table I.
+
 | Code | Version | Licence |
 |---|---|---|
 | PROCESS | `9536f7ae69312a578a9f348b19c0ac8d0b276a21` | MIT |

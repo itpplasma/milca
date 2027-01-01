@@ -73,6 +73,8 @@ set_tests_properties(next_measurement PROPERTIES TIMEOUT 30)
 milca_test_labels(next_measurement fast CLASSES empirical TARGETS test_next_measurement)
 add_executable(benchmark_beam_fusion EXCLUDE_FROM_ALL benchmarks/beam-fusion/yields.f90)
 target_link_libraries(benchmark_beam_fusion PRIVATE milca_mhd)
+add_executable(benchmark_beam_discharge EXCLUDE_FROM_ALL benchmarks/beam-fusion/discharge.f90)
+target_link_libraries(benchmark_beam_discharge PRIVATE milca_mhd)
 add_executable(benchmark_fuel_mixture EXCLUDE_FROM_ALL benchmarks/fuel-mixture/thermal.f90)
 target_link_libraries(benchmark_fuel_mixture PRIVATE milca_empirical)
 # Needs the ITPA confinement database, which is not part of this repository
