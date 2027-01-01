@@ -100,7 +100,7 @@ The sources of ISS04 read here say "absorbed power" and do not mention \(\dot W\
 |---|---|
 | electron density | mean over \(\rho\), mean over a chord, mean over the volume, axis |
 | minor radius | from the volume, from the toroidal flux, half of the width |
-| elongation | \(V/(2\pi^2Ra^2)\) of IPB98 and ITPA20, height over width |
+| elongation | \(V/(2\pi^2Ra^2)\) of IPB98, height over width. ITPA20 was fitted with the area, [`confinement-laws`](confinement-laws.md#elongation-of-itpa20) |
 | \(\iota\) at 2/3 of the minor radius | field of the coils, equilibrium with pressure and current |
 | confinement factor | over IPB98(y,2) with `tau_thermal`, over the same law with `tau_reduced`, over ISS95, over ISS04, and the mean \(f_{ren}\) of a configuration over ISS95, normalised to W7-AS with limiter [6] |
 

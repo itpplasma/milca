@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 build=$1 work=$4
 mkdir -p "$work"
 python3 -I "$here/prepare.py" "$2" "$3" "$work" ${5:+"$5"}
-for table in volume spherical spherical-area lmode total ohmic nt; do
+for table in volume area spherical spherical-area lmode total ohmic nt; do
     [ -f "$work/$table.csv" ] || continue
     laws=$(awk -F, -v t=$table '$1 == t {print $2}' "$here/laws.csv")
     "$build/confinement_laws" "$work/$table.csv" "$here/../../knowledge" $laws > "$work/$table-values.csv"

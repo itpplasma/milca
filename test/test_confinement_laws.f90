@@ -2,6 +2,8 @@ program test_confinement_laws
     ! Published laws of confinement in knowledge/ against values that their papers print, against
     ! their own prefactors in the printed units, and the derivatives of sums and bumps
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_cholesky, only: cholesky_factorization_t
+    use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_knowledge, only: knowledge_t, law_t, relation_t, topics, max_sources, max_parts
     use milca_model_chain, only: model_chain_t, given_t, chosen_t
     implicit none
@@ -23,6 +25,7 @@ program test_confinement_laws
     call derivatives()
     call apart()
     call size_outside()
+    call elongation_of_itpa20()
     if (failed) error stop 1
 
 contains
@@ -288,4 +291,47 @@ contains
                 1e-12_dp)
         end do
     end subroutine size_outside
+
+    subroutine elongation_of_itpa20()
+        ! The least squares of Verdoolaege 2021 on its public data, from sums of products
+        ! (benchmarks/scaling-engine/itpa20.py), with the elongation that the table states for
+        ! the law, have to give its printed exponents. Limit: the last printed digit, 0.01. Half of it
+        ! is rounding, the other half is for the five rows that the public set has less than the paper.
+        ! The other definition of the elongation misses the limit, so the check can tell them apart
+        character(32), parameter :: input(9) = [character(32) :: 'plasma_current', &
+            'magnetic_field', 'density', 'heating_power', 'major_radius', 'triangularity_factor', &
+            'elongation', 'aspect_ratio', 'ion_mass']
+        integer, parameter :: area = 7, volume = 10
+        real(dp) :: s(11, 11), a(9, 9), b(9), printed(9), error(2)
+        type(cholesky_factorization_t) :: factor
+        type(fortnum_status_t) :: status
+        character(512) :: line
+        integer :: io, i, k, used(9), state
+        open (newunit=io, file=trim(directory)//'/../test/data/itpa20_sums.txt', status='old', &
+            action='read')
+        i = 0
+        do
+            read (io, '(a)', iostat=state) line
+            if (state /= 0) exit
+            if (line(1:1) == '#') cycle
+            i = i + 1; read (line, *) s(:, i)
+        end do
+        close (io)
+        associate (r => tables%relation(findloc(tables%relation%name, 'tau_itpa20', 1)), &
+                l => tables%law(tables%law_of('tau_itpa20')))
+            printed = [(sum(r%exponent, r%source == input(k)), k=1, 9)]
+            printed(8) = -printed(8) ! the fit has the inverse aspect ratio
+            do i = 1, 2
+                used = [(k, k=1, 9)]
+                used(7) = merge(area, volume, (l%elongation == 'area') .eqv. i == 1)
+                a = s(used, used); b = s(used, 11)
+                call factor%factorize(a, status)
+                if (status%code == FORTNUM_OK) call factor%solve(b, status)
+                failed = failed .or. status%code /= FORTNUM_OK
+                error(i) = maxval(abs(b - printed))
+            end do
+        end associate
+        call check('ITPA20 fitted with its elongation', error(1), 0.01_dp)
+        call check('the other elongation is told apart', 0.01_dp/error(2), 1.0_dp)
+    end subroutine elongation_of_itpa20
 end program test_confinement_laws

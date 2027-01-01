@@ -10,7 +10,7 @@ BUILD/scaling_law hierarchy.nml          # 16 s on 24 threads, the other cases l
 BUILD/scaling_law laws.nml > laws.txt    # 7 laws, 2 min
 Rscript weights.R laws.txt               # weights by loo
 Rscript reml.R STD5.csv                  # restricted likelihood by lme4
-python -I itpa20.py STD5.csv             # printed least squares of ITPA20
+python -I itpa20.py STD5.csv DB5.2.3.csv # printed least squares of ITPA20, elongation from the area or the volume
 python -I errors_in_inputs.py data errors.csv; BUILD/scaling_law errors-synthetic.nml
 python -I errors_in_inputs.py fit errors.csv
 python -I numpyro_marginal.py groups.csv numpyro.csv            # 4 min on 24 threads

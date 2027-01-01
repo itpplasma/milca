@@ -50,8 +50,8 @@ Level: root mean square over the devices of the mean \(\ln(\tau_{\text{measured}
 | Petty 2008 | 13 of 17 | 0.30 | 2 of 2 | 0.24 | C-Mod 1.57, COMPASS 1.55, START 1.49, TdeV 1.72 |
 | two terms, pedestal limited by conduction | 11 of 13 | 0.42 | 2 of 4 | 0.75 | PBX-M 0.24, TCV 0.66 |
 | two terms, pedestal limited by stability | 12 of 13 | 0.18 | 3 of 4 | 0.30 | TCV 0.61 |
-| ITPA20 | 16 of 17 | 0.16 | none left | | TCV 0.66 |
-| ITPA20-IL | 9 of 11 | 0.25 | 0 of 1 | 0.62 | COMPASS 0.58, TCV 0.54 |
+| ITPA20, elongation from the area | 16 of 17 | 0.17 | none left | | TCV 0.65 |
+| ITPA20-IL, elongation from the area | 9 of 11 | 0.26 | 0 of 1 | 0.63 | COMPASS 0.58, TCV 0.53 |
 | spherical gyro-Bohm | NSTX | 0.07 | none in range | | |
 | NSTX, five forms | NSTX | 0.16 to 0.24 | none in range | | |
 | MAST | MAST | 0.02 | 0 of 1 | 0.65 | NSTX 1.92 |
@@ -75,6 +75,23 @@ Level: root mean square over the devices of the mean \(\ln(\tau_{\text{measured}
   linear law in DIII-D 105 %.
 - NSTX laws on NSTX and the negative triangularity law on DIII-D see their own data again. Their level tests the formula
   and the definitions only.
+
+### Elongation of ITPA20
+
+[Verdoolaege 2021](https://doi.org/10.1088/1741-4326/abdb91) defines the elongation of ITPA20 by the volume,
+\(V/(2\pi^2a^2R)\). Its public data set STD5 has only the column KAPPAA, which is the area over \(\pi a^2\). The weighted
+least squares of the paper, repeated with both, decide for the area:
+
+| | Printed | Area | Volume |
+|---|---|---|---|
+| factor | 0.053 | 0.0534 | 0.0543 |
+| elongation | 0.80 | 0.799 | 0.832 |
+| 1 + triangularity | 0.36 | 0.361 | 0.386 |
+| largest deviation of the nine exponents from the print | | 0.006 | 0.032 |
+
+The printed exponents of ITPA20-IL follow from the area as well, within 0.01 in 5246 of its 5260 rows. The tables therefore take the area for ITPA20,
+ITPA20-IL and our own fit to the same column. IPB98(y,2) keeps the volume, which its stored factors confirm. The median ratio of volume to area
+elongation is 0.92 to 1.0, in TFTR 1.08, so the wrong one shifts \(\tau\) by up to 6 % in spherical tokamaks.
 
 ### Printed scatter
 

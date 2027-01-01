@@ -4,6 +4,7 @@ prepare.py DB5.2.3.csv STD5.csv OUTPUT_DIRECTORY [nt_scaling_shotlist.csv]
 
 Writes one table per definition of power, energy and elongation, since a law holds only for its own:
   volume.csv   H-modes of the standard set: thermal energy, loss power without lost fast ions, elongation V/(2 pi^2 a^2 R)
+  area.csv     the same rows with the elongation area/(pi a^2), the column KAPPAA to which the laws of this set were fitted
   spherical.csv, spherical-area.csv   all H-modes of NSTX, MAST and START with either elongation, volume or area/(pi a^2)
   nt.csv       negative triangularity in DIII-D: thermal energy, injected and ohmic power, area elongation
   lmode.csv    L-modes: thermal energy, loss power without lost fast ions, elongation of the axes
@@ -61,16 +62,17 @@ def main():
     table = list(csv.DictReader(open(sys.argv[1], encoding='latin1')))
     standard = list(csv.DictReader(open(sys.argv[2], encoding='latin1')))
     out = sys.argv[3]
-    rows = []
-    for s in standard:
-        r = table[int(s['IND']) - 1]
-        if r['TOK'].strip() != s['TOK'].strip():
-            sys.exit('STD5 does not point into this table')
-        rows.append(entry(r, 'TAUTH', 'PLTH', 'KAREA', 'HIPB98Y2'))
-        rows[-1]['measured'] = float(s['TAUTH'])
-        # DELTA1 is 1 + triangularity, and 1 where it is not known
-        rows[-1]['triangularity_factor'] = float(s['DELTA1'])
-    write(out + '/volume.csv', rows)
+    for name, kappa in (('volume', 'KAREA'), ('area', 'KAPPAA')):
+        rows = []
+        for s in standard:
+            r = table[int(s['IND']) - 1]
+            if r['TOK'].strip() != s['TOK'].strip():
+                sys.exit('STD5 does not point into this table')
+            rows.append(entry(r, 'TAUTH', 'PLTH', kappa, 'HIPB98Y2'))
+            rows[-1]['measured'] = float(s['TAUTH'])
+            # DELTA1 is 1 + triangularity, and 1 where it is not known
+            rows[-1]['triangularity_factor'] = float(s['DELTA1'])
+        write(out + '/' + name + '.csv', rows)
     for name, kappa in (('spherical', 'KAREA'), ('spherical-area', 'KAPPAA')):
         write(out + '/' + name + '.csv', [
             e for e in (entry(r, 'TAUTH', 'PLTH', kappa, 'HIPB98Y2') for r in table
