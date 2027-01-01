@@ -429,6 +429,8 @@ contains
             call surface_follow(field, centre, m%x([1, 3], a), 0.02_dp, surface, closed)
             if (closed) model%surface(:, a) = [surface%slender, surface%connection]
         end do
+        if (all(model%surface(1, :) <= 0)) error stop &
+            'edge_transport: low_collisionality finds no closed surface'
         a = maxloc(model%surface(1, :), 1)
         print '(a, i7, f8.4, f9.3)', ' nodes on closed surfaces, outermost r/R and length of line', &
             count(model%surface(1, :) > 0), model%surface(:, a)
@@ -438,7 +440,9 @@ contains
         real(dp), intent(out) :: centre(2)
         real(dp) :: b(3), c(3), jac(3, 3)
         integer :: s
-        centre = m%x([1, 3], minloc(label%rho, 1))
+        ! The mean of the nodes inside lies near the axis even where the plasma begins at an
+        ! inner surface. A search from the innermost node there can end at another zero.
+        centre = [(sum(m%x(i, :), label%rho < 1)/count(label%rho < 1), i=1, 3, 2)]
         do i = 1, 10
             call field%eval([centre(1), 0.0_dp, centre(2)], b, s, jac)
             centre = centre - [jac(3, 3)*b(1) - jac(1, 3)*b(3), jac(1, 1)*b(3) - jac(3, 1)*b(1)]/ &
