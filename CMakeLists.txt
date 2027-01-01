@@ -1876,7 +1876,8 @@ milca_test_labels(gk_line fast CLASSES continuum TARGETS test_gk_line)
 set_tests_properties(gk_line PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_gk_turbulent_flux test/test_gk_turbulent_flux.f90)
 target_link_libraries(test_gk_turbulent_flux PRIVATE milca)
-add_test(NAME gk_turbulent_flux COMMAND test_gk_turbulent_flux)
+add_test(NAME gk_turbulent_flux COMMAND test_gk_turbulent_flux
+    ${CMAKE_SOURCE_DIR}/test/data/gk_stellarator_tube.csv)
 milca_test_labels(gk_turbulent_flux slow CLASSES continuum TARGETS test_gk_turbulent_flux)
 set_tests_properties(gk_turbulent_flux PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(test_gk_miller test/test_gk_miller.f90)
@@ -4007,6 +4008,8 @@ add_test(NAME thin_wall COMMAND test_thin_wall)
 add_executable(benchmark_turbulent_flux EXCLUDE_FROM_ALL
     benchmarks/turbulent-flux/turbulent_flux_runs.f90)
 target_link_libraries(benchmark_turbulent_flux PRIVATE milca_ideal_vmec)
+add_executable(benchmark_line_modes EXCLUDE_FROM_ALL benchmarks/turbulent-flux/line_modes.f90)
+target_link_libraries(benchmark_line_modes PRIVATE milca)
 add_executable(benchmark_measured_impurities EXCLUDE_FROM_ALL
     benchmarks/impurity-transport/measured_impurities.f90)
 target_link_libraries(benchmark_measured_impurities PRIVATE milca_ideal_vmec)

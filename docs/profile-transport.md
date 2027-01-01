@@ -80,7 +80,7 @@ $$\frac{\langle\mathbf Q_e\cdot\nabla x\rangle}{\langle|\nabla x|\rangle}=c_0\,g
 - (P10) does not hold in tokamaks: in the Cyclone case it gives 2.3 to 2.7 and nonlinear runs 7.2 [11]. They keep (P4).
 
 <a id="modes"></a>**Turbulence from linear modes** (`mode_radii = K`, `src/import/profile_turbulence.f90`). The modes of a field line with kinetic electrons, collisions and
-the impurity give the fluxes of all species ([rule and its errors](gyrokinetics.md#turbulent-fluxes)) and replace (P4), (P5), (P7), (P10) and (P12) in tokamaks and
+the impurity give the fluxes of all species ([rule and its errors](gyrokinetics.md#turbulent-fluxes), [another one in stellarators](gyrokinetics.md#stellarator-flux-rule)) and replace (P4), (P5), (P7), (P10) and (P12) in tokamaks and
 stellarators. No threshold is prescribed. The unknowns are $\mathbf g=-d\ln(n,T_i,T_e)/d\rho$ at $K$ faces $\rho_k=\rho_{\rm edge}(k-\frac12)/K$, linear in $\rho$ between
 them and down to zero on the axis. They fix the profiles, and with these the flux that the sources leave to the turbulence:
 

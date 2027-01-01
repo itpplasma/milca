@@ -1,13 +1,16 @@
 !> Derivatives of roots and quasilinear fluxes of the line solver against central differences of
 !! solved roots, which converge with the square of the step: two and three species, trapped and
 !! passing particles, collisions, sheared flow, magnetic fluctuations. Every kind of input is
-!! varied alone, the fields of the line along a pattern without symmetry.
+!! varied alone, the fields of the line along a pattern without symmetry. Also of the flux times the
+!! intensity I = r^2 gamma/(gamma + c r)/k_y of a stellarator, with r dr = gamma d gamma + max(omega, 0) d omega
+!! and dI/I = 2 dr/r + d gamma/gamma - (d gamma + c dr)/(gamma + c r).
 !! usage: test_gk_line_gradient CBC32_EIK
 program test_gk_line_gradient
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_line
     use milca_gk_line_gradient
+    use milca_gk_turbulent_flux, only: gk_stellarator_intensity
     implicit none
     character(12), parameter :: inputs(13) = [character(12) :: 'B', 'grad y', 'curvature', 'grad B', &
         'step', 'beta', 'density', 'temperature', 'a/L_n', 'a/L_T', 'nu', 'Z_eff', 'flow']
@@ -56,7 +59,8 @@ contains
         complex(dp), allocatable :: phi(:)
         complex(dp) :: omega, d_omega, root(4), exact
         real(dp) :: flux, fluxes(4), values(2, 2), pattern(size(line%bmag)), d_flux, exact_flux, &
-            errors(2), h, limit
+            errors(3), h, limit, level, d_level, d_heat, exact_heat, rate, d_rate, &
+            unity(8, size(line%bmag))
         integer :: n, k, i, status
         t = line
         call gk_line_setup(t, trapped, passing, 6)
@@ -71,6 +75,8 @@ contains
         print '(2a, 2f10.6, a, 2f12.6)', title, ', omega ', omega, ', flux ', flux, sum(weight*values)
         if (abs(flux - sum(weight*values)) > 1e-12_dp*abs(flux)) ok = .false.
         pattern = [(sin(1.3_dp*i) + 0.5_dp*cos(0.37_dp*i*i), i=1, t%nz)]
+        unity = 1
+        level = gk_stellarator_intensity(omega, ky, unity)
         do k = 1, size(inputs)
             if (inputs(k) == 'beta' .and. t%fields == 1) cycle
             if (any(inputs(k) == ['nu   ', 'Z_eff']) .and. all(species%nu <= 0)) cycle
@@ -88,9 +94,17 @@ contains
             d_flux = (8*(fluxes(1) - fluxes(2)) - (fluxes(3) - fluxes(4)))/(12*h)
             exact = along(inputs(k), g, line, species, pattern)
             exact_flux = real(along(inputs(k), q, line, species, pattern), dp)
+            rate = hypot(aimag(omega), max(real(omega), 0.0_dp))
+            d_rate = (aimag(omega)*aimag(exact) + max(real(omega), 0.0_dp)*real(exact))/rate
+            d_level = level*(2*d_rate/rate + aimag(exact)/aimag(omega) &
+                - (aimag(exact) + 0.3_dp*d_rate)/(aimag(omega) + 0.3_dp*rate))
+            exact_heat = exact_flux*level + flux*d_level
+            fluxes = fluxes*[(gk_stellarator_intensity(root(i), ky, unity), i=1, 4)]
+            d_heat = (8*(fluxes(1) - fluxes(2)) - (fluxes(3) - fluxes(4)))/(12*h)
             errors = [abs(d_omega - exact)/max(abs(exact), 1e-3_dp), &
-                abs(d_flux - exact_flux)/max(abs(exact_flux), 1e-3_dp*abs(flux))]
-            print '(2x, a, 2es14.6, a, es14.6, a, 2es9.1)', inputs(k), exact, ', flux ', exact_flux, &
+                abs(d_flux - exact_flux)/max(abs(exact_flux), 1e-3_dp*abs(flux)), &
+                abs(d_heat - exact_heat)/max(abs(exact_heat), 1e-3_dp*abs(flux*level))]
+            print '(2x, a, 2es14.6, a, es14.6, a, 3es9.1)', inputs(k), exact, ', flux ', exact_flux, &
                 ', deviation ', errors
             if (any(.not. errors < limit)) ok = .false.
         end do

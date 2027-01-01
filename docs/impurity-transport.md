@@ -174,19 +174,19 @@ The measured time of about 0.07 to 0.08 s needs an added uniform \(D_t\approx0.6
 by the measurement.
 
 **Turbulent confinement time in W7-X.** (7) at the measured profiles of the same paper, turbulence alone, amplitude of the
-[rule](gyrokinetics.md#turbulent-fluxes) without adjustment:
+[rule](gyrokinetics.md#stellarator-flux-rule) without adjustment:
 
 | | Si | Fe | W |
 |---|---|---|---|
-| (7) | 73 ms | 65 ms | 63 ms |
+| (7) | 65 ms | 63 ms | 63 ms |
 | measured | 70 to 80 ms | | |
 
 | \(\rho\) | 0.24 | 0.41 | 0.58 | 0.74 | 0.91 |
 |---|---|---|---|---|---|
-| Heat of the modes [MW] | 0.17 | 1.7 | 3.2 | 3.8 | 0.45 |
-| \(D_t\) of silicon [m²/s] | 0.28 | 1.4 | 1.5 | 1.1 | 0.21 |
+| Heat of the modes [MW] | 0.39 | 3.5 | 6.5 | 4.0 | 0.47 |
+| \(D_t\) of silicon [m²/s] | 0.53 | 2.0 | 2.5 | 1.0 | 0.23 |
 
-- The paper does not state the heating. In a steady plasma without radiation the heat would not fall from 3.8 to 0.45 MW towards the edge, so the gradients or the modes are
+- The paper does not state the heating. In a steady plasma without radiation the heat would not fall from 6.5 to 0.47 MW towards the edge, so the gradients or the modes are
   off there.
 - The small change from silicon to tungsten agrees with the measurement, which finds at most a weak dependence on the charge.
 

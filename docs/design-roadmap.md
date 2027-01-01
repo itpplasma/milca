@@ -27,7 +27,7 @@ replaced, or its range enters instead of its value.
 | ideal and resistive stability | growth rate, ballooning | done, coils | nonlinear MHD | W7-AS and LHD show no hard limit, so a growth rate is a cost and not a veto |
 | neoclassical transport, \(E_r\) | effective ripple, drift kinetics on a surface | missing in 3D | NEO-2, SFINCS, global orbits | W7-X indirectly |
 | bootstrap current | drift kinetics on a surface | missing in 3D | the same | W7-X within its uncertainties |
-| turbulence: ions, electrons, trapped electrons, electromagnetic | linear modes on a field line, 0.04 to 0.1 s per mode | done, line and plasma | nonlinear flux tube, then global | tokamaks within a factor of 1.3 to 1.5, stellarators 2.3 to 5.7 |
+| turbulence: ions, electrons, trapped electrons, electromagnetic | linear modes on a field line, 0.04 to 0.1 s per mode | done, line and plasma | nonlinear flux tube, then global | tokamaks within a factor of 1.3 to 1.5, stellarators [1.9](gyrokinetics.md#stellarator-flux-rule) |
 | impurities in the core | neoclassical and turbulent flux | profiles only | drift kinetics with potential on the surface | W7-X and W7-AS confinement times, comparison open |
 | alpha particles | ripple and drift proxies | missing | orbits to the wall, with Alfvén modes | no stellarator heated by alpha particles exists, codes differ by 0.2 to 1 % of the alphas |
 | heat load, detachment | line model, 0.06 ms | done in its inputs | 3D fluid with atoms, drifts and impurities, then kinetic ions and electrons | TCV-X21 within 1.4 and 2.0 errors, W7-X load of the right size |
@@ -58,7 +58,7 @@ probability that every limit holds.
 | A3 | fit of the edge coefficients to TCV-X21 in one field direction | separates coefficients from missing processes | done: the other direction is predicted to 1.9 measurement errors, next are the potential and \(T_e\) at the plates ([plasma-edge](https://github.com/itpplasma/plasma-edge/blob/main/PLAN.md)) |
 | A4 | derivatives of growth rates and quasilinear fluxes, equation (2) | turbulence enters the objective | done: differences within 2e-6, at half the cost of a mode. Open: turning points between grid points |
 | A5 | derivatives of 3D neoclassical coefficients, \(E_r\) and bootstrap current, then effective ripple | adjoint of an existing linear solve | differences within 1e-6, MONKES and SFINCS cases |
-| A6 | flux rule for stellarators (X6) | largest error in \(Q\) of a stellarator | factor of 1.5 on configurations left out |
+| A6 | flux rule for stellarators (X6) | largest error in \(Q\) of a stellarator | [factor of 1.9](gyrokinetics.md#stellarator-flux-rule) on configurations left out, before 3.0. The goal of 1.5 is at the limit of what linear modes determine |
 | A7 | alpha losses, particle by particle (X1) | decides between proxies | the same births give the same losses |
 
 With the field equation \(M(\omega,p)\phi=0\) and the left vector \(\psi^\dagger M=0\)

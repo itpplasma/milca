@@ -378,7 +378,7 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
 
-**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
+<a id="derivatives-on-the-line"></a>**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
 `W = sum_s (a_s Gamma_s + b_s Q_s)` of the quasilinear fluxes in all inputs `p`: `B`, `|grad y|^2/B^2`, curvature and grad-B drift at every point, step of the
 line, `beta`, and density, temperature, `f`, `t`, `nu`, `Z_eff` and `g_p` of every species. With the left vector `psi^T M = 0`,
 
@@ -441,7 +441,7 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   `l` is the length of the mode in poloidal turns.
 - The sum takes the three fastest modes `j` of a wave number, which share the intensity by `p_j`. An ion and an electron mode often grow alike and carry different
   heat. With the fastest mode alone the flux jumps where they cross.
-- `C = 24` is the only fitted number: the median of 43 nonlinear CGYRO runs with kinetic electrons.
+- `C = 24` is the only fitted number in a tokamak: the median of 43 nonlinear CGYRO runs with kinetic electrons.
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore takes a second region of height `k_y`, starts at gradients 1.5 times as large and
@@ -454,16 +454,68 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 | CGYRO, tokamak [data](../benchmarks/turbulent-flux/README.md) | fitted | 43 | 1.06 / 0.87 | 1.40 / 1.51 |
 | stella, Cyclone case, `a/L_n < 1` | not fitted | 4 | 0.54 / 0.34 | 1.9 / 3.1 |
 | stella, Cyclone case, `a/L_n >= 1` | not fitted | 21 | 0.89 / 0.83 | 1.26 / 1.45 |
-| stella, W7-X, `a/L_n < 1` | not fitted | 3 | 0.40 / 0.39 | 2.4 / 2.4 |
-| stella, W7-X, `a/L_n >= 1` | not fitted | 19 | 2.2 / 2.5 | 2.3 / 2.8 |
-| stella, NCSX, `a/L_n < 1` | not fitted | 4 | 0.24 / 0.20 | 4.3 / 5.7 |
-| stella, NCSX, `a/L_n >= 1` | not fitted | 17 | 1.3 / 1.6 | 3.2 / 3.2 |
 
 - Close to the threshold (`a/L_T = 1.5` at `a/L_n = 1`) the flux is 1.8 to 3.3 times too low, at `a/L_T >= 3` within 1.8.
-- In W7-X with `a/L_n >= 1` it is about 2.3 times too high. The nonlinear stabilisation by the density gradient is stronger than the drop of `gamma^2`.
-- The error in stellarators is a factor of 2.3 to 5.7, against 1.3 to 1.5 in tokamaks with a density gradient.
-- Growth rates in W7-X are near those of the stella runs: 0.19 and 0.19 at `a/L_n = 1`, 0.19 and 0.17 at 2, 0.16 and 0.12 at 3.
 - Runs with Boltzmann electrons saturate 5 to 6 times lower for the same `W gamma/k`. They cannot calibrate (I6).
+
+<a id="stellarator-flux-rule"></a>**Stellarators.** (I6) misses nonlinear runs by a factor of 3.0 there, also with its own constant. With `omega > 0` in the direction of the
+ion drifts the mean intensity is instead
+
+```
+<|phi|^2> = C r^2 gamma/(gamma + c r) <|grad x|>/k_y,    r^2 = gamma^2 + max(omega, 0)^2,    C = 13.6,    c = 0.3,           (I7)
+```
+
+in place of `C (gamma/k_y)^2 l`, `<>` the average over the line with weight `1/B`.
+
+- An eddy decorrelates by growth or by drifting out of its drive, at the rate `gamma` or `omega`. Ion modes of stellarators often have `omega > gamma`, and `gamma` alone
+  gives too little flux. The form is chosen from the runs, not derived.
+- `gamma/(gamma + c r)` lets the flux start from zero where a mode appears. Without it the error on large fluxes is the same, but the flux jumps at the threshold, and at GX fluxes of 0.1 to
+  0.5 it is 1.6 times too high.
+- The length of the mode drops out: with free exponents the fit gives 0.2 for `l`, 2.0 for `gamma` and 1.8 for `1 + max(omega, 0)/gamma`.
+- (I7) has a continuous derivative in `gamma > 0` and `omega`. With those of [the line](#derivatives-on-the-line) it gives that of the flux. Test `gk_line_gradient`: within 1e-5 of differences
+  for 13 inputs.
+
+Root mean square factor between rule and nonlinear runs at heat fluxes above 0.3 `n T (2T/m)^(1/2) (rho/a)^2`, or 0.5 with `(T/m)^(1/2)` for GX. Every set is compared with the
+constant of the sets of all other devices and classes, which is refitted without it
+([script and data](../benchmarks/turbulent-flux/README.md)):
+
+| Nonlinear runs | Runs | (I6), ions / electrons | (I7), ions / electrons | Median ratio of (I7) |
+|---|---|---|---|---|
+| GX, random plasma shapes | 624 | 3.75 | 1.75 | 0.99 |
+| GX, heliotrons with planar axis | 632 | 3.27 | 1.91 | 0.61 |
+| GX, heliotrons with torsion | 628 | 2.52 | 1.62 | 0.92 |
+| GX, quasisymmetric, vacuum | 661 | 2.79 | 1.69 | 1.28 |
+| GX, quasisymmetric, with pressure | 629 | 3.70 | 1.79 | 1.01 |
+| stella, NCSX, Boltzmann electrons | 6 | 2.74 | 1.41 | 1.00 |
+| stella, NCSX, kinetic electrons | 21 | 3.50 / 3.92 | 2.16 / 2.27 | 0.93 / 1.16 |
+| stella, TJ-II, Boltzmann electrons | 5 | 3.21 | 2.66 | 2.58 |
+| stella, TJ-II, kinetic electrons | 23 | 3.37 / 3.65 | 1.61 / 1.83 | 1.31 / 1.21 |
+| stella, LHD, Boltzmann electrons | 5 | 1.64 | 1.61 | 0.64 |
+| stella, LHD, kinetic electrons | 24 | 1.65 / 2.16 | 1.75 / 1.75 | 0.61 / 0.61 |
+| stella, W7-X, Boltzmann electrons | 5 | 2.17 | 1.47 | 0.84 |
+| stella, W7-X, kinetic electrons | 22 | 2.81 / 4.16 | 2.06 / 2.09 | 1.10 / 1.46 |
+| mean over the sets | | 3.00 | 1.86 | |
+
+| Heat flux of GX | below 0.01 | 0.01 to 0.1 | 0.1 to 0.5 | 0.5 to 2 | 2 to 10 | above 10 |
+|---|---|---|---|---|---|---|
+| runs | 611 | 44 | 170 | 362 | 1505 | 1308 |
+| median, GX | 0 | 0.051 | 0.28 | 1.1 | 6.2 | 17 |
+| median, (I7) | 0 | 0.092 | 0.29 | 1.2 | 6.1 | 14 |
+| median, (I6) with its constant refitted | 0 | 0.023 | 0.082 | 0.53 | 5 | 11 |
+
+- The goal of a factor of 1.5 is not reached. TJ-II with Boltzmann electrons deviates most.
+- Exponents of `gamma`, `omega`, `k_y`, `<|grad x|^2>` and `l` fitted to the other sets give an error of 1.8, no better than (I7).
+- Three quarters of the GX runs and those of LHD with kinetic electrons came after the choice of (I7) and left `C` unchanged.
+- A regression with growth rate, frequency, flux, length and wave numbers of the fastest mode at every `k_y` as input reaches 1.41 on equilibria and 1.50 on classes
+  left out of the GX runs, where (I7) has 1.6 to 1.9. Linear modes on the line hence determine the flux to about 1.5 and hardly better. Adding the zonal amplitude of GX or rotational
+  transform, shear, aspect ratio and field periods changed this by 0.01.
+- (I7) does not hold in tokamaks. The flux is too low by a factor of 3 or more with kinetic electrons.
+- Kinetic electrons raise the published ion heat at `a/L_Ti = 3`, `a/L_Te = 0` and `a/L_n` up to 1.5 by a factor of 5 to 10 in the Cyclone case, 8 to 10 in TJ-II and 1.4 to 3.2 in NCSX and W7-X.
+  Linear modes do not explain the difference. Zonal flows and passing electrons at rational surfaces are candidates, and nonlinear runs that separate them are missing.
+- The stella runs state no definition of their flux. If it is over `<|grad x|>`, `C` is 15.3 and the mean error 1.8.
+- In the earlier comparison NCSX and W7-X had other equilibria than the runs: shear -0.54 in place of -0.70 in NCSX, -0.149 in place of -0.127 in W7-X. The right ones change the error of
+  (I6) little.
+- The [confinement time of silicon in W7-X](impurity-transport.md), not part of the fit, is 65 ms against 70 to 80 ms measured.
 
 **Electron scale.** At wave lengths of the electron gyroradius the ions do not respond. `gk_electron_scale` solves the same equations in the units of the
 electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 156`, the median of 18 published results:
@@ -479,7 +531,7 @@ electrons, over `n_e T_e^2.5 m_e^0.5/(e B a)^2`, with (I6) and `C = 156`, the me
 - The thermal speed of the Cyclone runs is taken as `(T/m)^(1/2)`. The source does not define it.
 - The two scales add. Interaction between them, found weak by GYRO at strong drive of both, is left out.
 
-Test `gk_turbulent_flux`: base case of CGYRO within a factor of 2, equal particle fluxes of ions and electrons to 1e-14, a followed mode equal to a searched one to
+Test `gk_turbulent_flux`: base case of CGYRO and a stellarator run of GX within a factor of 2, equal particle fluxes of ions and electrons to 1e-14, a followed mode equal to a searched one to
 1e-13, trace species additive to 1e-15.
 
 **Laguerre moments with collisions.** `gk_tube_moment_eigen`

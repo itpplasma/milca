@@ -7,15 +7,18 @@ module milca_gk_turbulent_flux
     !!   l = turns <|phi|^2>/max |phi|^2,  p = gamma^2/sum gamma^2,                             (1)
     !! summed over the unstable modes of a wave number. They share the intensity by p, so that the
     !! flux stays continuous where two of them grow alike. The k_x that carries most heat counts. C
-    !! is the median over the nonlinear CGYRO runs of benchmarks/turbulent-flux. (1) holds for x
-    !! with the toroidal flux pi x^2 B_ref. On a line of gk_miller_line the fluxes have to be
+    !! is the median over the nonlinear CGYRO runs of benchmarks/turbulent-flux. In a stellarator
+    !! (gamma/k_y)^2 l gives way to
+    !!   r^2 gamma/(gamma + c r) <|grad x|>/k_y,  r^2 = gamma^2 + max(omega, 0)^2,              (2)
+    !! omega > 0 in the direction of the ions, with C and c from nonlinear GX and stella runs. Both
+    !! hold for x with the toroidal flux pi x^2 B_ref. On a line of gk_miller_line the fluxes have to be
     !! multiplied by unit_field, the square of the ratio of this x and the half width.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_line, only: gk_line_t, gk_species_t, gk_line_setup, gk_line_modes, gk_line_root, &
         gk_line_flux
     implicit none
     private
-    public :: gk_tracks_t, gk_turbulent_flux, gk_electron_scale
+    public :: gk_tracks_t, gk_turbulent_flux, gk_electron_scale, gk_stellarator_intensity
 
     integer, parameter, public :: binormal = 11, radial = 9
     !> k_y rho_i of the first species and k_x/k_y
@@ -24,6 +27,7 @@ module milca_gk_turbulent_flux
     real(dp), parameter, public :: k_radial(radial) = [-2.0_dp, -1.0_dp, -0.5_dp, -0.25_dp, &
         0.0_dp, 0.25_dp, 0.5_dp, 1.0_dp, 2.0_dp]
     real(dp), parameter, public :: saturation = 24.0_dp
+    real(dp), parameter, public :: saturation_stellarator = 13.6_dp !! C of (2)
     real(dp), parameter, public :: saturation_electron = 156.0_dp !! C of gk_electron_scale
 
     integer, parameter, public :: branches = 3 !! modes at a wave number
@@ -37,14 +41,14 @@ module milca_gk_turbulent_flux
     end type gk_tracks_t
 contains
     subroutine gk_turbulent_flux(line, dl, turns, species, flux, status, tracks, spectrum, &
-            constant, beta)
+            constant, beta, stellarator)
         !! line and dl of field_line or gk_miller_line over the given number of poloidal turns,
         !! with the same number of points on each. flux(:, i, s): particles and heat of species s
         !! by the drives omega Z/T, f and t of gk_line_flux, so that f and t act as they do on a
         !! trace species. tracks: modes of a near state, followed instead of a new search at the k_x
         !! that carried the heat and its neighbours, unless tracks%search asks for both.
-        !! spectrum: heat of all species at every k_y per unit ln k_y. constant: C of (1).
-        !! beta of gk_line_t: magnetic fluctuations take part, and tracks hold both fields
+        !! spectrum: heat of all species at every k_y per unit ln k_y. constant: C.
+        !! stellarator: (2) in place of (1). beta of gk_line_t: magnetic fluctuations take part, and tracks hold both fields
         real(dp), intent(in) :: line(:, :), dl, turns
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(out) :: flux(:, :, :)
@@ -52,6 +56,7 @@ contains
         type(gk_tracks_t), intent(inout), optional :: tracks
         real(dp), intent(out), optional :: spectrum(binormal)
         real(dp), intent(in), optional :: constant, beta
+        logical, intent(in), optional :: stellarator
         integer, parameter :: columns = 14, nodes = 40, passes = radial + binormal
         real(dp), parameter :: tolerance = 1e-6_dp, same = 1e-3_dp
         !> A search starts at drives stronger by these factors, where the modes grow well above the
@@ -64,10 +69,12 @@ contains
         complex(dp), allocatable, dimension(:, :, :, :) :: mode, form, shape_before
         integer :: n, job, j, failed, first, stage, window, pass
         integer, dimension(binormal) :: carrier, centre
-        logical :: follow, known, fresh(branches, radial, binormal)
+        logical :: follow, known, twisted, fresh(branches, radial, binormal)
         logical :: done(radial, binormal) !! by the former windows of k_x
         ion = sqrt(species(1)%temperature*species(1)%mass)/abs(species(1)%charge)
-        amplitude = saturation
+        twisted = .false.
+        if (present(stellarator)) twisted = stellarator
+        amplitude = merge(saturation_stellarator, saturation, twisted)
         if (present(constant)) amplitude = constant
         pressure = 0
         if (present(beta)) pressure = beta
@@ -293,8 +300,13 @@ contains
             do q = 1, branches
                 if (aimag(omega(q, i, j)) <= 0) exit
                 associate (phi => mode(:t%nz, q, i, j), rate => aimag(omega(:, i, j)))
-                    factor = rate(q)**2/sum(rate**2)*amplitude*(rate(q)/ky)**2*turns &
-                        *sum(abs(phi)**2/t%bmag)/sum(1/t%bmag)/maxval(abs(phi))**2
+                    factor = rate(q)**2/sum(rate**2)*amplitude
+                    if (twisted) then
+                        factor = factor*gk_stellarator_intensity(omega(q, i, j), ky, line)
+                    else
+                        factor = factor*(rate(q)/ky)**2*turns*sum(abs(phi)**2/t%bmag) &
+                            /sum(1/t%bmag)/maxval(abs(phi))**2
+                    end if
                 end associate
                 do s = 1, size(species)
                     if (species(s)%boltzmann) cycle
@@ -327,6 +339,17 @@ contains
             call gk_line_setup(t, 14, 6, 10, max(1, nint(turns)))
         end subroutine setup
     end subroutine gk_turbulent_flux
+
+    pure real(dp) function gk_stellarator_intensity(omega, ky, line) result(intensity)
+        !! (2) without C. gamma/(gamma + c r) lets the flux start from zero where a mode appears
+        complex(dp), intent(in) :: omega
+        real(dp), intent(in) :: ky, line(:, :)
+        real(dp), parameter :: slow = 0.3_dp !! c
+        real(dp) :: rate
+        rate = hypot(aimag(omega), max(real(omega), 0.0_dp))
+        intensity = rate**2*aimag(omega)/(aimag(omega) + slow*rate)/ky &
+            *sum(sqrt(line(2, :))/line(1, :))/sum(1/line(1, :))
+    end function gk_stellarator_intensity
 
     subroutine gk_electron_scale(line, dl, turns, species, heat, status, tracks)
         !! Heat flux of the electrons, species(2), by (1) at wave lengths of their gyroradius, where

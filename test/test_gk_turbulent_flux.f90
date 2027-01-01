@@ -9,7 +9,10 @@
 !!     122306 (2006), Table III, chi_e = 9.2 rho_e^2 v_te/L_T with kinetic ions, and the scaling
 !!     with the electron mass;
 !! (f) tungsten as a trace and at a density of 1e-6 n_e has the same flux per density;
-!! (g) the heat fluxes do not depend on the direction of a sheared flow.
+!! (g) the heat fluxes do not depend on the direction of a sheared flow;
+!! (h) stellarator: the nonlinear GX run of one flux tube of Landreman et al., a run of the fit of C,
+!!     within a factor of 2, which the rule misses by more without omega or |grad x|.
+!! usage: test_gk_turbulent_flux STELLARATOR_TUBE
 
 program test_gk_turbulent_flux
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -78,8 +81,32 @@ program test_gk_turbulent_flux
     print '(a, f8.2, a)', 'heat at the electron scale', electron(1), '  GYRO 57.1'
     call check('electron scale', abs(log(electron(1)/(9.2_dp*(6.92_dp/r0)**2))), log(2.0_dp))
     call check('electron mass', abs(100*electron(2)/electron(1) - 1), 1e-10_dp)
+    call stellarator()
     if (.not. ok) error stop 'FAIL'
 contains
+    subroutine stellarator()
+        integer, parameter :: points = 96
+        character(512) :: path
+        real(dp) :: tube(8, points), drive(3), fluxes(2, 3, 2)
+        type(gk_species_t) :: ions(2)
+        integer :: unit
+        call get_command_argument(1, path)
+        open (newunit=unit, file=trim(path), status='old', action='read')
+        read (unit, *)
+        read (unit, *)
+        read (unit, *) drive
+        read (unit, *) tube
+        close (unit)
+        ions(1) = gk_species_t(fprim=drive(2), tprim=drive(1))
+        ions(2) = gk_species_t(charge=-1.0_dp, boltzmann=.true.)
+        call gk_turbulent_flux(tube, 75.4_dp/points, 1.0_dp, ions, fluxes, status, &
+            stellarator=.true.)
+        if (status /= 0) error stop 'modes'
+        print '(a, f8.2, a, f8.2)', 'heat in a stellarator', heat(ions(1), fluxes(:, :, 1)), &
+            '  GX ', drive(3)
+        call check('against GX', abs(log(heat(ions(1), fluxes(:, :, 1))/drive(3))), log(2.0_dp))
+    end subroutine stellarator
+
     subroutine run(species, flux, tracks)
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(out) :: flux(:, :, :)
