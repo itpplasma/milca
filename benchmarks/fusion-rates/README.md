@@ -21,6 +21,6 @@ BUILD/test_fusion_rates .      # all tables of the result
 | D-D of Brown 1990, Krauss 1987 | EXFOR C0109, A0409, IAEA, CC BY 4.0, `IAEA-NDS/exfor_master` 7a5813c2773b2716c3955ebb764595a3246f2a12 |
 
 - Reactivities in cm³ mol⁻¹ s⁻¹ over GK are divided by the Avogadro constant and given over $kT$.
-- Brown 1987 is scaled to Jarmie 1984 in its source and has the same error of the scale.
+- Brown 1987 measured relative cross sections and scaled them to Jarmie 1984. It has the same error of the scale and does not enter the mean.
 - Krauss 1987 gives less than 1 % statistical error for points without one. They have 1 % here.
 - The energy scale of Kobzev 1966 is uncertain by 2 % as stated. For Zhichang 1977 the stated widths of 3 to 5 keV count as 2 %, which is our choice.

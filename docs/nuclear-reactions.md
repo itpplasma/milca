@@ -45,8 +45,9 @@ grows with the ion temperatures of advanced fuels.
 
 ## Accuracy of the reactivities
 
-MILCA takes the fits of Bosch and Hale for D-T, D-D and D-³He. For D-T they lie up to 3 % above a newer evaluation and 2.8 ± 0.8 % above the
-measured cross sections, for D-D and D-³He up to 7 % below the newer evaluation. Test `fusion_rates`, [data and sources](../benchmarks/fusion-rates/README.md).
+MILCA takes the fits of Bosch and Hale for D-T, D-D and D-³He. For D-T they lie up to 3.0 % above a newer evaluation and 2.5 ± 0.9 % above the
+measured cross sections, for D-D and D-³He up to 6.7 and 7.5 % below the newer evaluation. These differences lie within the errors of both sides. Bosch and Hale state
+3, 6 and 10 % for the reactivities of D-T, D-D and D-³He and 2, 5 and 10 % for the cross sections below 1 MeV. Test `fusion_rates`, [data and sources](../benchmarks/fusion-rates/README.md).
 
 $$\langle\sigma v\rangle=\sqrt{\frac{8}{\pi m}}\,T^{-3/2}\!\int_0^\infty\! S\,e^{-E/T-B/\sqrt E}\,dE
 \;\to\; \sqrt{\frac{8}{\pi m}}\,T^{-3/2}\,S\,E_0\sqrt{\frac{4\pi}{\tau}}\,e^{-\tau}\Big(1+\frac{5}{12\tau}-\frac{35}{288\tau^2}+\frac{665}{10368\tau^3}+\dots\Big),\quad
@@ -80,7 +81,7 @@ Measured S factors, mean of $S_{\rm fit}/S_{\rm measured}-1$ in %. The error hol
 
 | Reaction | Experiments | Mean | Lowest and highest experiment |
 |---|---|---|---|
-| D-T | 5 | 2.8 ± 0.8 | 1.2 ± 2.0 (Arnold 1953), 7.8 ± 4.3 (Kobzev 1966) |
+| D-T | 4 | 2.5 ± 0.9 | 1.2 ± 2.0 (Arnold 1953), 7.8 ± 4.3 (Kobzev 1966) |
 | D-D n | 5 | -1.4 ± 1.7 | -7.1 ± 3.4 (Greife 1995), 10.5 ± 6.5 (Krauss 1987) |
 | D-D p | 5 | -0.1 ± 1.8 | -5.4 ± 2.7 (Leonard 2006), 11.5 ± 6.4 (Krauss 1987) |
 | D-³He | 6 | -1.5 ± 1.8 | -6.9 ± 8.0 (Krauss 1987), 3.2 ± 4.5 (Geist 1999) |
@@ -90,7 +91,10 @@ Measured S factors, mean of $S_{\rm fit}/S_{\rm measured}-1$ in %. The error hol
   all of them.
 - Points where electrons of the target lower the barrier by more than 2 % are left out: below 8 keV for D-T and D-D, below 52 keV for D-³He.
 - Shared: the older measurements were known to both evaluations. Only Greife 1995, Leonard 2006, Geist 1999 and Aliotta 2001 are newer than the fits.
-- Open: why the D-T fit lies above its data. Thermal D-T neutrons would have to be measured to 1 % to decide it in a plasma.
+- Brown 1987 (3.5 %) is a fifth D-T experiment, but its scale is that of Jarmie 1984, so it does not enter the mean.
+- Open: which level of D-T is right. The fit comes from an R matrix with the scattering data of all channels of ⁵He, not from the D-T data alone. A later fit with free
+  scales also raises Jarmie 1984 and Brown 1987, by 1.7 and 2.5 % (Brown and Hale 2014, as quoted by de Souza et al.). The newer evaluation leaves Jarmie 1984 as measured.
+  Thermal D-T neutrons would have to be measured to 1 % to decide it in a plasma.
 
 ## Order
 

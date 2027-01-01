@@ -216,9 +216,11 @@ contains
                 print '(3a, i3, 2f7.1, 3f8.2)', channel_name(k), ' ', name(first), m, e(first), e(last), &
                     100*[mean, scatter, error]
                 call require(abs(mean) < 3*error, 'measured S factors of '//name(first))
+                first = last + 1
+                ! Measured relative to Jarmie 1984, so it has no scale of its own to average
+                if (name(last) == 'Brown 1987') cycle
                 weight = weight + 1/error**2; total = total + mean/error**2
                 chi = chi + (mean/error)**2; sets = sets + 1
-                first = last + 1
             end do
             mean = total/weight; chi = chi - mean**2*weight
             err = sqrt(max(1.0_dp, chi/(sets - 1))/weight)
