@@ -64,6 +64,16 @@ An entry of a shell is the sum over the markers \(j\) of weight \(w_j\) in ions 
 
 The electrons reduce the current by the factor of [(16) of the neutral beams](neutral-beams.md#slowing-down) at the radius of the ion. The markers are split in 16 batches, whose scatter gives the standard error of each entry (`errors_file`).
 
+### To the wall
+
+With `wall_file`, a case of [`edge_divertor`](edge-divertor.md) with its `&geometry`, an ion that crosses the last closed surface goes on as a guiding centre in space in the field of that case, with
+equal speed and magnetic moment. It ends on the first triangle that it meets, the last gyration as a [particle](wall-loads.md#motion), or comes back into the plasma and goes on in flux coordinates.
+`hits_file` lists triangle, place, energy, time, direction and ions per second of every loss.
+
+- The fields of both files are compared at the edge. The program stops if they differ by more than `most_field`, 2 %.
+- There are no collisions and no atoms outside of the plasma. An ion that meets no wall within 1 ms is lost and counted apart. The profiles hold the ions inside of the plasma only.
+- Boozer angles of an edge near an X-point jump with too few harmonics. Such an edge is refused. G-EQDSK files are read up to 0.99 of their flux and need a boundary without X-point.
+
 ### Charge exchange
 
 Ions of hydrogen meet atoms at rest of the density \(n_0(\rho)\), key `atoms`, with \(E\) in keV per mass number and the fit (2.3.1) of Janev and Smith [1], \(A=(3.2345,\,235.88,\,0.038371,\,3.8068\cdot10^{-6},\,1.1832\cdot10^{-10},\,2.3713)\):
@@ -99,6 +109,9 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | density after 0.3, 0.7 and 0.9 of a life, source cut at half | the slowing down in time | 1.001, 0.999, 0.994 | \(T/E\) |
 | a beam at 50 times the field, \(\rho<0.8\): density, heat to electrons and ions | `beam_profiles` | 1.05, 1.02, 0.96 | 7, 5, 7 % |
 | wide orbits with losses, births everywhere, pulse | energy and particles | 10⁻¹⁵ | 10⁻¹⁰ |
+| ions on the wall after 140 m, births at all radii | the same ions in space from birth to wall, Solov'ev field | same end for 400 of 400, 127 came back into the plasma. 24 hits within 0.2 mm | 2 mm |
+| the same | canonical toroidal momentum | 9·10⁻⁶ of the flux, 2·10⁻³ and hits up to 7 cm apart in a chart of half the resolution | 10⁻⁴ |
+| ions that stay outside for 5 ms of a slowing-down time of 20 ms | no collisions there | 0.999 of the energy is left after 0.05 ms inside | 0.98 |
 | births in shells | deposition of `neutral_beam` | 0.7 % of the largest | 1 % |
 | guiding centre | canonical toroidal momentum of the particle | defect 3.6·10⁻⁴ and 9·10⁻⁵ at twice the field: second order | ratio > 3 |
 | ions left in thin gas | \(e^{-\nu_{cx}t}\) | 1.004 ± 0.003, 1.006 ± 0.005, 1.014 ± 0.009 | 4 σ |
@@ -126,12 +139,19 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | fast ions, 10²⁰ | 0.109 | 0.115 ± 0.001 | 0.093 ± 0.001 | 0.088 ± 0.001 |
 | current density over the volume | 1 | 0.60 ± 0.02 | 0.50 ± 0.01 | 0.48 ± 0.01 |
 
+The wall matters most for ions that only touch the edge. In the tokamak of `examples/fast-orbits/wall.nml`, 80 keV along the current and against it, 1.82 MW absorbed, 1000 ions ([script](../examples/fast-orbits/wall-table.sh)):
+
+| Lost, MW | last closed surface | wall |
+|---|---|---|
+| along the current, wall 10 cm outside | 0.088 ± 0.01 | 0 |
+| against, wall 3 cm outside | 0.79 ± 0.03 | 0.78 ± 0.03 |
+
 The surface model is right for the heat where the width of the orbits is small. Its current is too large by the trapped ions in any case, which `neutral_beam` states as its model error. The atoms
 fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumption of the example.
 
 ## Limits and cost
 
-- The wall is the last closed surface. Ions that leave it and come back count as lost.
+- Without `wall_file` the wall is the last closed surface. Ions that leave it and come back count as lost. An ion whose centre is born outside is lost at birth in any case.
 - The plasma does not rotate, atoms of the edge are at rest, and the density of the atoms is a function of \(\rho\). Fast ions do not react with each other.
 - The ionisation of an atom below 10 keV per mass number has the stopping cross section at 10 keV, where the fit begins.
 - Toroidal Alfvén waves and turbulence do not move the ions.

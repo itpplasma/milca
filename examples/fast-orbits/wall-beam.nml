@@ -1,0 +1,9 @@
+! Births of a deuterium beam of 80 keV against the current in the plasma of wall.nml
+&injection
+  equilibrium = 'tokamak.geqdsk'
+  energy = 80, mass = 2.014, power = 2, shares = 0.75, 0.15, 0.10
+  launcher = 3.5, 0.0, 0.0, toroidal_angle = 19.2, radius = 0.12, focus = 1.7
+  density = 4.0e19, 3.9e19, 3.7e19, 3.4e19, 3.0e19, 1.0e19
+  temperature = 3000, 2800, 2200, 1400, 700, 100
+  births_file = 'wall-births.csv', markers = 1000
+/

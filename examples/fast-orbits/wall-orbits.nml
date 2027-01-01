@@ -1,0 +1,10 @@
+! Ions of wall-beam.nml until they are thermal or on the wall of wall.nml, places in hits.csv
+&alpha
+  equilibrium = 'tokamak.geqdsk', boozer = 24, 0, grid = 48, 64, 14
+  beam_file = 'wall-births.csv', mass = 2.014, charge = 1
+  density = 4.0e19, 3.9e19, 3.7e19, 3.4e19, 3.0e19, 1.0e19
+  temperature = 3000, 2800, 2200, 1400, 700, 100
+  ion_mass = 2.014, ion_share = 1, 0
+  wall_file = 'wall.nml', hits_file = 'hits.csv', profiles_file = 'wall-fast.csv'
+  times = 1e-5, 1e-4, 1e-3, 1e-2, 1e-1
+/
