@@ -125,12 +125,21 @@ constant error is the 0.2 of the accuracy class C, which IPB98(y,2) has. Both th
 | 0.6 to 1 | 11 | 64 | 0.31 | 1.53 | 0.89 | 81 % | 97 % |
 | 1 to 3.5 | 7 | 34 | 0.45 | 2.27 | 1.04 | 62 % | 97 % |
 
-The rule holds: with an error \(1+gd\) the data give \(g=0.92\), 95 % interval 0.47 to 1.28 from draws of the 18 devices. A constant error, \(g=0\), is excluded.
+The data agree with the rule. An error \(s\,(1+gd)\) fitted to the deviations, with the 95 % interval from 1000 draws of the devices, gives
+
+| Fitted to | \(s\) | \(g\) | Draws without growth, \(g=0\) |
+|---|---|---|---|
+| cases outside, \(s=0.2\) given | 0.20 | 0.90 (0.45 to 1.30) | 0.2 % |
+| cases outside | 0.20 (0.13 to 0.25) | 0.90 (0.35 to 2.10) | 0.2 % |
+| all cases | 0.23 (0.14 to 0.29) | 0.60 (0.05 to 2.00) | 1.6 % |
+
+So the error grows with the distance, and the rule \(s=0.2\), \(g=1\) lies inside of all intervals. The speed of the growth is poorly known: with the devices of the first row, for
+which 0.2 is too small, it is anything from almost none to twice the rule.
 
 - The cases share devices and are no independent trials, so the interval draws devices and not cases.
 - The 7 devices of the first row lie inside of every single range and are still missed by 1.4 times the error, TCV and PBX-M by more than twice. A range of each input alone does not see an unusual
   combination or shape.
-- Tested for H-modes of tokamaks up to \(d=3.5\). Nothing here tests the laws of stellarators or those that are no confinement law.
+- Tested with a power law of eight inputs for H-modes of tokamaks up to \(d=3.5\), fitted here. The published laws themselves are not refitted. Nothing here tests the laws of stellarators or those that are no confinement law.
 
 ### Stellarators
 

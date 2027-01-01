@@ -39,15 +39,16 @@ def left_out(x, y, device):
     return result
 
 
-def growth(cases, devices):
-    """g of the error SIGMA (1 + g d) with the largest likelihood, every device with the same weight"""
-    grid = np.linspace(0, 4, 401)
-    total = np.zeros(grid.size)
+def growth(cases, devices, constants=(SIGMA,)):
+    """(s, g) of the error s (1 + g d) with the largest likelihood, every device with the same weight"""
+    s, g = np.meshgrid(constants, np.linspace(0, 8, 161), indexing='ij')
+    total = np.zeros(s.shape)
     for d in devices:
         own = np.array([c[1:] for c in cases if c[0] == d])
-        sigma = SIGMA*(1 + np.outer(grid, own[:, 1]))
-        total -= (np.log(sigma) + (own[:, 0]/sigma)**2/2).mean(1)
-    return grid[total.argmax()]
+        sigma = s[..., None]*(1 + g[..., None]*own[:, 1])
+        total -= (np.log(sigma) + (own[:, 0]/sigma)**2/2).mean(-1)
+    best = total.argmax()
+    return s.flat[best], g.flat[best]
 
 
 def main():
@@ -68,11 +69,16 @@ def main():
               (e**2).mean()**0.5, (plain**2).mean()**0.5, (wide**2).mean()**0.5)
               + ''.join(' %.0f %% |' % (100*(z < k).mean()) for k in (0.994, 1.96) for z in (plain, wide)))
     outside = [c for c in cases if c[2] > 0]
-    devices = sorted({c[0] for c in outside})
-    random = np.random.default_rng(1)
-    drawn = [growth(outside, random.choice(devices, len(devices))) for _ in range(1000)]
-    print('\nGrowth g of the error 1 + g d: %.2f, 95 %% of %d draws of %d devices %.2f to %.2f'
-          % (growth(outside, devices), len(drawn), len(devices), *np.percentile(drawn, [2.5, 97.5])))
+    print('\n| Error s (1 + g d) fitted to | s | g | 95 % of s | 95 % of g | draws with g = 0 |\n|---|---|---|---|---|---|')
+    for name, part, constants in (('cases outside, s = 0.2', outside, (SIGMA,)),
+                                  ('cases outside', outside, np.linspace(0.08, 0.5, 43)),
+                                  ('all cases', cases, np.linspace(0.08, 0.5, 43))):
+        devices = sorted({c[0] for c in part})
+        random = np.random.default_rng(1)
+        drawn = np.array([growth(part, random.choice(devices, len(devices)), constants) for _ in range(1000)])
+        low, high = np.percentile(drawn, [2.5, 97.5], axis=0)
+        print('| %s | %.2f | %.2f | %.2f to %.2f | %.2f to %.2f | %.1f %% |'
+              % (name, *growth(part, devices, constants), low[0], high[0], low[1], high[1], 100*(drawn[:, 1] == 0).mean()))
 
 
 main()

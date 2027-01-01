@@ -56,7 +56,8 @@ program operating_map
     if (size(design) > 0) call map%chain%widen(design(size(design))%y)
     print '(a)', '# '//trim(input%title), '', '## Steady states with the heating of the design', ''
     call print_states(design)
-    if (size(design) > 0) call print_outside(design(size(design)), 'Errors not stated grow by this distance')
+    if (size(design) > 0) call print_outside(design(size(design)), &
+        'Errors that the case does not state grow by the factor 1 + this distance')
     if (size(design) > 0) call print_ledger(design(size(design)), 'heating of the design')
     call print_reactions(design)
     call map%best(base, best, ignited, 6)
@@ -64,7 +65,7 @@ program operating_map
     print '(a)', '', '## Best operating point', ''
     if (best%allowed) then
         call print_best()
-        call print_outside(best, 'Errors not stated grow by the distance at the '// &
+        call print_outside(best, 'Errors that the case does not state grow by the factor 1 + the distance at the '// &
             trim(merge('heating of the design', 'best point           ', size(design) > 0)))
         call print_ledger(best, 'best point')
     else
