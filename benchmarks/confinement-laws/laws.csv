@@ -1,31 +1,31 @@
-table,law,scatter,fitted
-volume,tau_ipb98y2,0.145,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_itpa20,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV AUGW JETILW MAST NSTX START TDEV TFTR T10 TUMAN3M TEXTOR FTU
-volume,tau_itpa20_il,0.18,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV AUGW JETILW MAST NSTX START TDEV TFTR T10 TUMAN3M TEXTOR FTU
-volume,tau_own_fit,0.21,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV AUGW JETILW MAST NSTX START TDEV TFTR T10 TUMAN3M TEXTOR FTU
-volume,tau_errors_in_variables,0.145,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_electrostatic_gyrobohm,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_electrostatic,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_petty08,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_two_term+tau_pedestal+tau_core,0.152,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_two_term+tau_pedestal+tau_core_type1,0.157,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_two_term+tau_pedestal_mhd+tau_core_mhd,0.159,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_two_term+tau_pedestal_mhd+tau_core_type1,0.183,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-volume,tau_nstx,0.145,NSTX
-volume,tau_nstx_elmy,0.133,NSTX
-volume,tau_nstx_components,0.158,NSTX
-volume,tau_nstx_no_density,0.163,NSTX
-volume,tau_spherical_gyrobohm,0.2,NSTX
-volume,tau_nstx_geometry,0.145,NSTX
-volume,tau_mast,0.121,MAST
-volume,tau_globus,0.2,
-lmode,tau_l_thermal,0.2,ASDEX D3D JET JFT2M JT60U PDX TFTR T10 CMOD TEXTOR TDEV TCV AUG
-total,tau_iter89p,0.2,ASDEX D3D JET JFT2M JT60U PDX TFTR T10 CMOD TEXTOR TDEV TCV AUG
-total,tau_goldston,0.2,ASDEX D3D JET JFT2M JT60U PDX TFTR T10 CMOD TEXTOR TDEV TCV AUG
-ohmic,tau_ohmic_linear,0.2,
-ohmic,tau_ohmic_saturated,0.2,
-nt,tau_negative_triangularity,0.2,DIII-D
-spherical,tau_ipb98y2,0.145,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-spherical,tau_spherical_gyrobohm,0.2,NSTX
-spherical-area,tau_ipb98y2,0.145,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV
-spherical-area,tau_spherical_gyrobohm,0.2,NSTX
+table,law,scatter,fitted,devices_from
+volume,tau_ipb98y2,0.145,ASDEX AUG CMOD D3D JET JFT2M JT60U PBXM PDX,Verdoolaege 2021 table 1: DB2.8
+volume,tau_itpa20,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV AUGW JETILW MAST NSTX START TDEV TFTR T10 TUMAN3M TEXTOR FTU,Verdoolaege 2021 table 1: STD5
+volume,tau_itpa20_il,0.18,AUG AUGW CMOD COMPASS D3D JET JETILW JFT2M JT60U PBXM,Verdoolaege 2021 table 1: ITER-like
+volume,tau_own_fit,0.21,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PBXM PDX TCV AUGW JETILW MAST NSTX START TDEV TFTR T10 TUMAN3M TEXTOR FTU,
+volume,tau_errors_in_variables,0.145,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U MAST NSTX PBXM PDX START TCV TDEV TFTR,McDonald 2007 table 1: standard set
+volume,tau_electrostatic_gyrobohm,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U MAST NSTX PBXM PDX START TCV TDEV TFTR,not printed: every device of the standard set of DB3 counted as fitted
+volume,tau_electrostatic,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U MAST NSTX PBXM PDX START TCV TDEV TFTR,not printed: every device of the standard set of DB3 counted as fitted
+volume,tau_petty08,0.2,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U MAST NSTX PBXM PDX START TCV TDEV TFTR,not printed: every device of the standard set of DB3 counted as fitted
+volume,tau_two_term+tau_pedestal+tau_core,0.152,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PDX TDEV TFTR,Cordey 2003 figure 4
+volume,tau_two_term+tau_pedestal+tau_core_type1,0.157,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PDX TDEV TFTR,Cordey 2003 figure 4
+volume,tau_two_term+tau_pedestal_mhd+tau_core_mhd,0.159,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PDX TDEV TFTR,Cordey 2003 figure 4
+volume,tau_two_term+tau_pedestal_mhd+tau_core_type1,0.183,ASDEX AUG CMOD COMPASS D3D JET JFT2M JT60U PDX TDEV TFTR,Cordey 2003 figure 4
+volume,tau_nstx,0.145,NSTX,
+volume,tau_nstx_elmy,0.133,NSTX,
+volume,tau_nstx_components,0.158,NSTX,
+volume,tau_nstx_no_density,0.163,NSTX,
+volume,tau_spherical_gyrobohm,0.2,NSTX,
+volume,tau_nstx_geometry,0.145,NSTX,
+volume,tau_mast,0.121,MAST,
+volume,tau_globus,0.2,,
+lmode,tau_l_thermal,0.2,ASDEX D3D JET JFT2M JT60U PDX TFTR T10 CMOD TEXTOR TDEV TCV AUG,
+total,tau_iter89p,0.2,ASDEX D3D JET JFT2M JT60U PDX TFTR T10 CMOD TEXTOR TDEV TCV AUG,
+total,tau_goldston,0.2,ASDEX D3D JET JFT2M JT60U PDX TFTR T10 CMOD TEXTOR TDEV TCV AUG,
+ohmic,tau_ohmic_linear,0.2,,
+ohmic,tau_ohmic_saturated,0.2,,
+nt,tau_negative_triangularity,0.2,DIII-D,
+spherical,tau_ipb98y2,0.145,ASDEX AUG CMOD D3D JET JFT2M JT60U PBXM PDX,Verdoolaege 2021 table 1: DB2.8
+spherical,tau_spherical_gyrobohm,0.2,NSTX,
+spherical-area,tau_ipb98y2,0.145,ASDEX AUG CMOD D3D JET JFT2M JT60U PBXM PDX,Verdoolaege 2021 table 1: DB2.8
+spherical-area,tau_spherical_gyrobohm,0.2,NSTX,

@@ -11,7 +11,8 @@ compares them with public rows of tokamaks and with the formulas in PROCESS and 
 3. Rows of one discharge count once, with their mean deviation. A device counts from 5 discharges on.
 4. A law describes a device if the mean of \(\ln(\tau_{\text{measured}}/\tau_{\text{law}})\) is at most twice the printed
    scatter of the law, or 0.40 where no scatter is printed.
-5. A device whose data went into the law is no test. Both groups are listed apart.
+5. A device whose data went into the law is no test. Both groups are listed apart. `laws.csv` names the source of the list
+   of devices. Where the publication gives none, every device of its database counts as fitted.
 6. The laws in the tables and the enhancement factors that the ITPA database stores with each row must agree to
    0.1 % in 95 % of the rows. The stored factors were calculated by the maintainers of the database.
 7. A deviation above 1 % from another code is traced to one of the two with the publication.
@@ -20,8 +21,9 @@ compares them with public rows of tokamaks and with the formulas in PROCESS and 
 
 The formulas in the tables are those of their authors: they reproduce the enhancement factors stored in the database in
 all rows but one, and every deviation from PROCESS and cfspopcon has a known cause. The laws agree with the devices of
-their fits within twice their scatter in most cases. Outside of them the two-term laws fail where the plasma is indented,
-the law of MAST fails for NSTX, and no law without a fitted factor follows the trend of three cases of W7-X.
+their fits within twice their scatter in most cases. Outside of them IPB98(y,2), ITPA20-IL and
+the two-term laws fail for TCV (6 discharges), the two-term law with a conductive pedestal fails for PBX-M, the law of
+MAST fails for NSTX, and no law without a fitted factor follows the trend of three cases of W7-X.
 
 ### Stored enhancement factors
 
@@ -41,18 +43,18 @@ Level: root mean square over the devices of the mean \(\ln(\tau_{\text{measured}
 
 | Law | All devices | Level | Devices outside of the fit | Level | Devices that fail, measured over law |
 |---|---|---|---|---|---|
-| IPB98(y,2) | 16 of 17 | 0.15 | 6 of 6 | 0.13 | TCV 0.69 |
-| errors in all variables | 17 of 17 | 0.12 | 6 of 6 | 0.13 | |
-| electrostatic gyro-Bohm | 17 of 17 | 0.21 | 6 of 6 | 0.30 | |
-| electrostatic | 17 of 17 | 0.14 | 6 of 6 | 0.19 | |
-| Petty 2008 | 13 of 17 | 0.30 | 4 of 6 | 0.34 | C-Mod 1.57, COMPASS 1.55, START 1.49, TdeV 1.72 |
-| two terms, pedestal limited by conduction | 11 of 13 | 0.42 | 3 of 3 | 0.11 | PBX-M 0.24, TCV 0.66 |
-| two terms, pedestal limited by stability | 12 of 13 | 0.18 | 3 of 3 | 0.16 | TCV 0.61 |
+| IPB98(y,2) | 16 of 17 | 0.15 | 7 of 8 | 0.19 | TCV 0.69 |
+| errors in all variables | 17 of 17 | 0.12 | 2 of 2 | 0.18 | |
+| electrostatic gyro-Bohm | 17 of 17 | 0.21 | 2 of 2 | 0.24 | |
+| electrostatic | 17 of 17 | 0.14 | 2 of 2 | 0.25 | |
+| Petty 2008 | 13 of 17 | 0.30 | 2 of 2 | 0.24 | C-Mod 1.57, COMPASS 1.55, START 1.49, TdeV 1.72 |
+| two terms, pedestal limited by conduction | 11 of 13 | 0.42 | 2 of 4 | 0.75 | PBX-M 0.24, TCV 0.66 |
+| two terms, pedestal limited by stability | 12 of 13 | 0.18 | 3 of 4 | 0.30 | TCV 0.61 |
 | ITPA20 | 16 of 17 | 0.16 | none left | | TCV 0.66 |
-| ITPA20-IL | 9 of 14 | 0.42 | none left | | COMPASS 0.58, MAST 0.58, NSTX 0.55, START 0.35, TCV 0.54 |
+| ITPA20-IL | 9 of 11 | 0.25 | 0 of 1 | 0.62 | COMPASS 0.58, TCV 0.54 |
 | spherical gyro-Bohm | NSTX | 0.07 | none in range | | |
-| NSTX, four forms | NSTX | 0.16 to 0.21 | none in range | | |
-| MAST | MAST | 0.01 | 0 of 1 | 0.65 | NSTX 1.92 |
+| NSTX, five forms | NSTX | 0.16 to 0.24 | none in range | | |
+| MAST | MAST | 0.02 | 0 of 1 | 0.65 | NSTX 1.92 |
 | L-mode thermal | 2 of 2 | 0.06 | none | | |
 | ITER89-P, Goldston | 2 of 2 | 0.13, 0.09 | none | | |
 | ohmic, linear | | | 4 of 5 | 0.39 | TEXTOR 0.54 |
@@ -60,11 +62,17 @@ Level: root mean square over the devices of the mean \(\ln(\tau_{\text{measured}
 | ohmic, smaller of both | | | 3 of 5 | 0.34 | ASDEX 1.50, JFT-2M 1.67 |
 | negative triangularity | DIII-D | 0.01 | none | | |
 
-- The shape factor \(q_{95}/q_{\text{cyl}}\) enters the conductive pedestal with the power 2.46 and has the median 2.4 in the indented
-  plasmas of PBX-M, 1.2 to 1.7 in the others. The law is not valid there.
-- ITPA20-IL states conditions on the safety factor and the effective charge besides its range. The spherical tokamaks
-  were not in its data. TCV has 6 discharges.
-- The ohmic laws are wrong by up to a factor of two for one device. The scatter within JET is 32 to 43 %.
+- Outside of the fit of IPB98(y,2), which used 9 tokamaks, are COMPASS, MAST, NSTX, START, TCV, TdeV and the discharges of
+  ASDEX Upgrade and JET with metal walls. The last two are known devices with a new wall. They are the only ones
+  outside of the fits with errors in all variables, with electrostatic transport and of Petty 2008.
+  7 of 8 has a 95 % interval of 47 to 100 % (binomial, exact), so the count is no measure of a coverage.
+- PBX-M and TCV are not among the 11 devices of the two-term fit (figure 4 of Cordey 2003). The shape factor
+  \(q_{95}/q_{\text{cyl}}\) enters the conductive pedestal with the power 2.46 and has the median 2.4 in the indented plasmas
+  of PBX-M, 1.2 to 1.7 in the devices of the fit. The law is not valid there.
+- ITPA20-IL holds for an aspect ratio above 2, so spherical tokamaks are not counted. It also has conditions on the safety
+  factor and the effective charge, which are not applied here.
+- The ohmic laws are wrong by up to a factor of two for one device. The scatter within JET is 32 to 43 %, for the
+  linear law in DIII-D 105 %.
 - NSTX laws on NSTX and the negative triangularity law on DIII-D see their own data again. Their level tests the formula
   and the definitions only.
 
@@ -72,14 +80,15 @@ Level: root mean square over the devices of the mean \(\ln(\tau_{\text{measured}
 
 | Law | Devices | Rows | Printed | Here |
 |---|---|---|---|---|
-| IPB98(y,2) | devices of the two-term fit | 4354 | 0.158 | 0.182 |
-| two terms, conduction, core without beta | same | 4340 | 0.152 | 0.237, without PBX-M 0.168 |
-| two terms, stability, core with beta | same | 4340 | 0.159 | 0.179 |
+| IPB98(y,2) | the 11 devices of the two-term fit | 4293 | 0.158 | 0.180 |
+| two terms, conduction, equations 2 and 6 | same | 4279 | 0.152 | 0.166 |
+| two terms, stability, equations 4 and 7 | same | 4279 | 0.159 | 0.175 |
 | spherical gyro-Bohm | NSTX, MAST, START | 308 | 0.20 | 0.232 |
 | IPB98(y,2), elongation from the area | same | 308 | 0.27 | 0.268 |
 | IPB98(y,2), elongation from the volume | same | 308 | 0.27 | 0.246 |
 
-The data here are a later version with more rows than in Cordey 2003, where the order of the laws is the opposite. The
+The data here are a later version with 1.5 times the rows of Cordey 2003. The
+two-term law with conduction is the best of the three in both, by 0.006 there and 0.014 here. The
 printed advantage of the spherical law over IPB98(y,2), 0.07, is 0.036 with the elongation from the area and 0.014 with the
 one from the volume, which belongs to IPB98(y,2).
 

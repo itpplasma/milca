@@ -2,7 +2,7 @@
 
 compare.py TABLE.csv VALUES.csv laws.csv printed-scatter.csv > TABLE.md
 TABLE.csv from prepare.py, VALUES.csv from the program confinement_laws on it, laws.csv with the
-columns law, scatter, fitted (devices of its fit, separated by blanks).
+columns law, scatter, fitted (devices of its fit, separated by blanks) and devices_from (where the list is printed).
 """
 import csv
 import math
@@ -91,17 +91,17 @@ def main():
         print('| %s | %.2f |' % (device, sorted(x)[len(x)//2]))
     printed = [p for p in csv.DictReader(open(sys.argv[4])) if p['table'] == name]
     if printed:
-        print('\n| Law | Devices | Rows | Printed scatter | Here, equal rows | Here, equal discharges | Here without PBXM | Source |')
-        print('|---|---|---|---|---|---|---|---|')
+        print('\n| Law | Devices | Rows | Printed scatter | Here, equal rows | Here, equal discharges | Source |')
+        print('|---|---|---|---|---|---|---|')
     for p in printed:
         d = [x for x in every[p['law']] if x[0] in p['devices'].split()]
         rms = lambda x: math.sqrt(mean([v*v for v in x]))
         shots = defaultdict(list)
         for device, shot, x in d:
             shots[device, shot].append(x)
-        print('| `%s` | %s | %d | %s | %.3f | %.3f | %.3f | %s |' % (
+        print('| `%s` | %s | %d | %s | %.3f | %.3f | %s |' % (
             p['law'], p['devices'], len(d), p['printed'], rms([x[2] for x in d]), rms([mean(x) for x in shots.values()]),
-            rms([x[2] for x in d if x[0] != 'PBXM']), p['source']))
+            p['source']))
 
 
 main()

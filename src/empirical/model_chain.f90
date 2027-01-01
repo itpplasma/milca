@@ -73,6 +73,7 @@ module milca_model_chain
         real(dp), allocatable, private :: scale(:, :)
         real(dp), allocatable, private :: mixing(:, :) !! Cholesky factor of the correlations
         integer, allocatable, private :: measured_node(:), range_node(:, :)
+        real(dp), allocatable, private :: range_given(:, :) !! ln of a given value that no relation uses
     contains
         procedure :: init => chain_init
         procedure :: correlate => chain_correlate
@@ -125,12 +126,18 @@ contains
             if (self%message /= '') return
         end do
         allocate (self%range_node(max_ranges, size(self%node)), source=0)
+        allocate (self%range_given(max_ranges, size(self%node)), source=0.0_dp)
         do next = 1, size(self%node)
             do k = 1, max_ranges
                 at = tables%find(self%relation(next)%range_of(k))
-                if (at > 0 .and. self%relation(next)%range_lo(k) > 0 .and. &
-                    self%relation(next)%range_hi(k) > self%relation(next)%range_lo(k)) &
-                    self%range_node(k, next) = self%position(at)
+                if (at == 0 .or. .not. (self%relation(next)%range_lo(k) > 0 .and. &
+                    self%relation(next)%range_hi(k) > self%relation(next)%range_lo(k))) cycle
+                self%range_node(k, next) = self%position(at)
+                if (self%range_node(k, next) > 0) cycle
+                ! A law of one device holds for its size, which is none of its inputs
+                at = findloc(given%name == self%relation(next)%range_of(k), .true., 1)
+                if (at == 0) cycle
+                self%range_node(k, next) = -1; self%range_given(k, next) = log(given(at)%value)
             end do
         end do
     contains
@@ -591,7 +598,7 @@ contains
         ! Errors outside of the tested range, at the medians x of the first solution
         class(model_chain_t), intent(inout) :: self
         real(dp), intent(in) :: x(:)
-        real(dp) :: lo, hi, distance
+        real(dp) :: lo, hi, distance, used
         integer :: i, k, j
         do i = 1, size(self%node)
             self%node(i)%sigma = self%node(i)%sigma/(1 + self%node(i)%excess)
@@ -600,7 +607,9 @@ contains
                 j = self%range_node(k, i)
                 if (j == 0) cycle
                 lo = log(self%relation(i)%range_lo(k)); hi = log(self%relation(i)%range_hi(k))
-                distance = max(lo - x(j), x(j) - hi, 0.0_dp)/((hi - lo)/2)
+                used = self%range_given(k, i)
+                if (j > 0) used = x(j)
+                distance = max(lo - used, used - hi, 0.0_dp)/((hi - lo)/2)
                 self%node(i)%outside = max(self%node(i)%outside, distance)
                 if (self%node(i)%stated) distance = 0
                 self%node(i)%excess = max(self%node(i)%excess, distance)

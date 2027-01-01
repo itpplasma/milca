@@ -218,10 +218,10 @@
     cause = 'one row of DIII-D differs by 2.6', shared = 'measured inputs', link = 'docs/confinement-laws.md#stored-enhancement-factors' /
 &evidence rung = 'confinement_law', step = 'codes', against = 'PROCESS and cfspopcon', quantity = 'formulas of 17 published laws at equal inputs, after the traced causes', deviation = 0.029,
     cause = 'number of printed digits', shared = 'publications', link = 'docs/confinement-laws.md#other-codes' /
-&evidence rung = 'confinement_law', step = 'measurements', against = '6 tokamaks outside of the fit of IPB98(y,2)', quantity = 'mean confinement time of a device, rms', deviation = 0.13, error = 0.145, 0.0,
-    link = 'docs/confinement-laws.md#devices-within-twice-the-scatter' /
+&evidence rung = 'confinement_law', step = 'measurements', against = '6 tokamaks outside of the fit of IPB98(y,2) and 2 with new walls', quantity = 'mean confinement time of a device, rms', deviation = 0.19, error = 0.145, 0.0,
+    cause = 'TCV with 6 discharges has 0.69 of the law, the other 7 are within twice its scatter',    link = 'docs/confinement-laws.md#devices-within-twice-the-scatter' /
 &evidence rung = 'confinement_law', step = 'measurements', against = 'PBX-M, core and conductive pedestal', quantity = 'mean confinement time', deviation = 0.76, error = 0.16, 0.0,
-    cause = 'indented plasma, shape factor outside of the other devices', link = 'docs/confinement-laws.md#devices-within-twice-the-scatter' /
+    cause = 'indented plasma, not in the fit, shape factor outside of its devices', link = 'docs/confinement-laws.md#devices-within-twice-the-scatter' /
 &evidence rung = 'confinement_law', step = 'measurements', against = 'W7-X at 0.5 MW, ISS04 with factor 1', quantity = 'confinement time', deviation = 0.99, error = 0.0, 0.22,
     cause = 'unknown, the laws agree at 2 MW', link = 'docs/confinement-laws.md#stellarators' /
 &evidence rung = 'confinement_law', step = 'limits', against = 'balanced design', quantity = 'variances inside and between devices', deviation = 1e-6, error = 1e-6, 0.0,
