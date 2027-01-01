@@ -40,6 +40,10 @@ module milca_heat_3d
         !> Coulomb logarithm of kap0 and tau0 over that at each node. If allocated, the solver
         !> renews it before each step and holds it within.
         real(dp), allocatable :: log_ratio(:)
+        !> With an impurity the logarithms of the electrons and of the ions of all kinds per ion
+        !> of the fuel, and the factors of the conduction of electrons and ions along the field, of
+        !> the conductivity and of the exchange of heat, each per node.
+        real(dp), allocatable :: rich(:, :), mixed(:, :)
         !> Decay length of the temperature at the side of the wall [m], 0: no loss.
         real(dp) :: decay = 0
         real(dp), allocatable :: ln_n(:)
@@ -51,6 +55,8 @@ module milca_heat_3d
     contains
         procedure :: over => free_length
         procedure :: clog => log_ratio_at
+        procedure :: richer => rich_at
+        procedure :: mixing => mixed_at
         procedure :: to_ions => exchange_at
     end type
 
@@ -82,6 +88,7 @@ contains
         call ion_electron_exchange(ln, ye, yi, qe, self%mass(1), self%mass(2), &
             self%tau0*self%clog(a), h(1), h(2), h(3), h(4))
         if (allocated(self%coupled)) h = self%coupled(a)*h
+        h = self%mixing(4, a)*h
     end function exchange_at
 
     !> Classical coefficients of a hydrogen plasma, Braginskii: 3.2 n T tau_e/m_e
@@ -116,6 +123,20 @@ contains
         ratio = 1
         if (allocated(self%log_ratio)) ratio = self%log_ratio(a)
     end function log_ratio_at
+
+    pure real(dp) function rich_at(self, s, a)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: s, a
+        rich_at = 0
+        if (allocated(self%rich)) rich_at = self%rich(s, a)
+    end function rich_at
+
+    pure real(dp) function mixed_at(self, k, a)
+        class(heat_model_t), intent(in) :: self
+        integer, intent(in) :: k, a
+        mixed_at = 1
+        if (allocated(self%mixed)) mixed_at = self%mixed(k, a)
+    end function mixed_at
 
     !> Temperatures z in front of the wall and powers f into it for a leg that
     !> ends there, with derivatives in (ln n, ln Te, ln Ti) of the node. The

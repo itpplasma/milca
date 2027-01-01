@@ -16,7 +16,7 @@ module milca_atoms_3d
     use milca_species, only: qe => elementary_charge_si
     implicit none
     private
-    public :: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, atoms_solve, &
+    public :: charges_power, atoms_t, impurity_radiation_t, triplets_t, atoms_terms, atoms_solve, &
         radiation_terms, exchange_matrix, ln_rate, molecule_rate, approach
 
     real(dp), parameter, public :: ionisation_ev = 13.598_dp
@@ -32,6 +32,8 @@ module milca_atoms_3d
         real(dp) :: limit = 0.7_dp
         !> Share of the limit in the derivatives (see approach) and the last change of the atoms.
         real(dp) :: tangent = 1, change = 0
+        !> Logarithm of the electrons per ion of the fuel at each node, if an impurity brings more.
+        real(dp), allocatable :: electrons(:)
         !> Share of the side faces of the cells next to the wall that is wall for the atoms.
         real(dp) :: side = 1
         !> Rate coefficients [m^3/s] of ionisation, recombination and charge exchange and
@@ -44,11 +46,15 @@ module milca_atoms_3d
         type(atomic_data_t) :: molecule_exchange
     end type
 
-    !> Impurity of the density share(a) n at node a with the cooling rate of species.
+    !> Impurity of the density share(a) n at node a with the cooling rate of species. Or else
+    !> the density n(k, a) of every charge k = 0..Z, for which the electrons pay with the lines,
+    !> continuum (also of charge exchange), ionisation from k to k + 1 with the energy potential(k)
+    !> [eV] less that of the recombination back.
     type :: impurity_radiation_t
         type(cooling_t) :: species
         real(dp) :: ne_tau = 5e16_dp           !< [s/m^3]
-        real(dp), allocatable :: share(:)
+        real(dp), allocatable :: share(:), n(:, :), potential(:)
+        type(atomic_data_t), allocatable :: line(:), continuum(:), ionisation(:), recombination(:)
     end type
 
     !> Entries of a sparse matrix.
@@ -198,15 +204,18 @@ contains
 
         ! Ionisation, recombination, radiation and the wall beside the node.
         subroutine nodes()
-            real(dp) :: k(5), dk(2, 5), f(9, 4), s(4, 3), d(5, 4), cost
+            real(dp) :: k(5), dk(2, 5), f(9, 4), s(4, 3), d(5, 4), cost, more
             integer :: b, e, j
             integer, parameter :: of(5) = [2, 1, 1, 1, 1]    ! temperature of each rate
             do b = 1, n
+                more = 0
+                if (allocated(gas%electrons)) more = gas%electrons(b)
                 call ln_rate(gas%exchange, y(2, b), y(3, b), k(1), dk(:, 1))
-                call ln_rate(gas%ionisation, y(1, b), y(3, b), k(2), dk(:, 2))
-                call ln_rate(gas%recombination, y(1, b), y(3, b), k(3), dk(:, 3))
-                call ln_rate(gas%line, y(1, b), y(3, b), k(4), dk(:, 4))
-                call ln_rate(gas%continuum, y(1, b), y(3, b), k(5), dk(:, 5))
+                call ln_rate(gas%ionisation, y(1, b), y(3, b) + more, k(2), dk(:, 2))
+                call ln_rate(gas%recombination, y(1, b), y(3, b) + more, k(3), dk(:, 3))
+                call ln_rate(gas%line, y(1, b), y(3, b) + more, k(4), dk(:, 4))
+                call ln_rate(gas%continuum, y(1, b), y(3, b) + more, k(5), dk(:, 5))
+                k(2:) = k(2:) + more
                 call atom_node(y(3, b), y(na, b), y(2, b), k(1), k(2), k(3), k(4), k(5), &
                     m%vol(b), mass, qe, f(1, 1), f(2, 1), f(3, 1), f(4, 1), f(5, 1), f(6, 1), &
                     f(7, 1), f(8, 1), f(9, 1), f(1, 2), f(2, 2), f(3, 2), f(4, 2), f(5, 2), &
@@ -477,16 +486,29 @@ contains
         call csc_matmul(back, flux, a, st)
     end subroutine exchange_matrix
 
-    !> Power that an impurity radiates from the electrons of every node.
-    subroutine radiation_terms(m, dirt, y, r, jac, power)
+    !> Power that an impurity takes from the electrons of every node, which are exp(rich(a)) per
+    !> ion of the fuel.
+    subroutine radiation_terms(m, dirt, y, r, jac, power, rich)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_radiation_t), intent(in) :: dirt
         real(dp), intent(in) :: y(:, :)
         real(dp), intent(inout) :: r(:, :)
         type(triplets_t), intent(inout), optional :: jac
         real(dp), intent(out) :: power(:)
-        real(dp) :: rate, dt, t
+        real(dp), intent(in), optional :: rich(:)
+        real(dp) :: rate, dt, t, part(3)
         integer :: a
+        if (allocated(dirt%n)) then
+            do a = 1, m%n
+                part = charges_power(dirt, dirt%n(:, a), y(1, a), y(3, a) + rich(a))*m%vol(a)
+                power(a) = part(1)
+                r(1, a) = r(1, a) + part(1)
+                if (.not. present(jac)) cycle
+                call jac%add(a, a, part(2))
+                call jac%add(a, 2*m%n + a, part(3))
+            end do
+            return
+        end if
         do a = 1, m%n
             t = exp(y(1, a))
             call cooling_rate_smooth(dirt%species, t, dirt%ne_tau, rate, dt)
@@ -499,4 +521,34 @@ contains
             power(a) = power(a)*rate
         end do
     end subroutine radiation_terms
+
+    !> Power [W/m^3] that the charges of the densities n take from electrons at ln T and ln n and
+    !> its derivatives. light leaves out what ionisation stores and recombination returns.
+    function charges_power(dirt, n, ln_t, ln_n, light) result(p)
+        type(impurity_radiation_t), intent(in) :: dirt
+        real(dp), intent(in) :: n(0:), ln_t, ln_n
+        logical, intent(in), optional :: light
+        real(dp) :: p(3)
+        logical :: all_of_it
+        integer :: k
+        all_of_it = .true.
+        if (present(light)) all_of_it = .not. light
+        p = 0
+        do k = 1, ubound(n, 1)
+            call add(dirt%line(k), n(k - 1))
+            call add(dirt%continuum(k), n(k))
+            if (.not. all_of_it) cycle
+            call add(dirt%ionisation(k), qe*dirt%potential(k)*n(k - 1))
+            call add(dirt%recombination(k), -qe*dirt%potential(k)*n(k))
+        end do
+    contains
+        subroutine add(data, weight)
+            type(atomic_data_t), intent(in) :: data
+            real(dp), intent(in) :: weight
+            real(dp) :: f, df(2)
+            call ln_rate(data, ln_t, ln_n, f, df)
+            f = weight*exp(f + ln_n)
+            p = p + f*[1.0_dp, df(1), df(2) + 1]
+        end subroutine add
+    end function charges_power
 end module milca_atoms_3d

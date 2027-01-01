@@ -18,7 +18,8 @@ program test_plasma_mc
         mc_result_t, mc_run, mc_collide, mc_volume_source, MC_OK, TRI_COUNT, TRI_DEPOSIT, &
         TRI_ENERGY, MC_TIME, CELL_NUMBER, mc_recycling_source_t, mc_point_source_t, &
         MC_IONISED, CELL_IONISED, CELL_MOMENTUM, CELL_POWER, CELL_BORN, CELL_ELECTRON, &
-        CELL_MOLECULES, CELL_ENERGY_MOLECULES
+        CELL_MOLECULES, CELL_ENERGY_MOLECULES, mc_wall_source_t, TRI_YIELD, TRI_BOUND
+    use milca_edge_impurity_surface, only: WALL_DATA_CONSTANT
     use milca_edge_test_collisions, only: coulomb_encounter, landau_rates
     use milca_dk_mono, only: mono_coefficients, mono_coefficients_t, MONO_OK
     use milca_impurity_transport, only: impurity_surface_t, impurity_surface, impurity_pair, &
@@ -47,6 +48,7 @@ program test_plasma_mc
     case ('states'); call states()
     case ('penetration'); call penetration()
     case ('molecules'); call molecules()
+    case ('release'); call release()
     case ('banana'); call mono(0.02_dp, 5000)
     case ('plateau'); call mono(0.2_dp, 10000)
     case ('carbon'); call impurity(1e3_dp, 5000)
@@ -802,6 +804,62 @@ contains
         call require(abs(res%cell(CELL_MOMENTUM, 1)/want(1) - 1) < 0.02_dp, 'momentum')
         end associate
     end subroutine molecules
+
+    !> Atoms from a wall of carbon, released at its temperature by one half and sputtered by
+    !> the other: mean energy 2 T of the flux of a gas and that of the cut Thompson distribution.
+    !> They have the mass of deuterium, cross to the other wall and sputter there. The share
+    !> part (1 - part) of their energy less the bond is the largest of what they sputter.
+    subroutine release()
+        real(dp), parameter :: bond = 7.4_dp, top = 400, hot = 0.05_dp
+        integer, parameter :: n = 200000, steps = 100000
+        type(edge_solovev_t), target :: unused
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: particle
+        type(mc_wall_source_t) :: source
+        type(mc_control_t) :: control
+        type(mc_result_t) :: res
+        real(dp), parameter :: wall_mass = 1.99447e-26_dp
+        real(dp) :: e, f, mean(2), found(2), bound, part
+        integer :: k, i
+        call mesh_add_revolution(mesh, 1, reshape([4.0_dp, -0.5_dp, 5.0_dp, -0.5_dp, 5.0_dp, 0.5_dp, &
+            4.0_dp, 0.5_dp, 4.0_dp, -0.5_dp], [2, 5]), 0.0_dp, 2*pi, 360)
+        call mesh_finalize(mesh, 48)
+        space%field => unused; space%mesh => mesh
+        particle%mass = deuteron
+        allocate (particle%wall(1))
+        particle%wall%yield = WALL_DATA_CONSTANT; particle%wall%y = 0.1_dp; particle%wall%self = .false.
+        particle%wall%m_wall = 12.011_dp; particle%wall%e_bind = bond
+        allocate (source%cdf(2*mesh%ntri), source%side(2*mesh%ntri), source%emax(2*mesh%ntri))
+        source%cdf = [(real(k, dp)/(2*mesh%ntri), k=1, 2*mesh%ntri)]
+        do k = 1, mesh%ntri
+            source%side(k::mesh%ntri) = merge(1, -1, mesh_inside(mesh, sum(mesh%v(:, :, k), 2)/3 + &
+                1e-4_dp*mesh%normal(:, k)))
+        end do
+        source%emax(:mesh%ntri) = 0; source%emax(mesh%ntri + 1:) = top
+        source%rate = 1; source%wall_ev = hot; source%e_bind = bond
+        control%markers = n; control%until_ionised = .true.; control%step_length = 1
+        control%dt_factor = 1
+        call mc_run(space, plasma, particle, source, control, res)
+        call require(res%status == MC_OK .and. abs(sum(res%tri(TRI_DEPOSIT, :)) - 1) < 1e-10_dp, &
+            'atoms of the wall')
+        mean = 0; bound = 0
+        part = 4*particle%mass*wall_mass/(particle%mass + wall_mass)**2
+        do i = 1, steps
+            e = (i - 0.5_dp)*top/steps
+            f = e/(e + bond)**3
+            mean = mean + [f, f*e]
+            bound = bound + f*max(part*(1 - part)*e - bond, 0.0_dp)
+        end do
+        mean(2) = (2*hot + mean(2)/mean(1))/2
+        bound = 0.1_dp*bound/mean(1)/2
+        found = [sum(res%tri(TRI_ENERGY, :))/qe, sum(res%tri(TRI_BOUND, :))]
+        print '(a, 4f9.4)', 'mean energy of released and sputtered atoms, exact, largest energy', &
+            found(1), mean(2), found(2), bound
+        ! Four deviations of the means, whose spread is below 60 and 0.1 x 15 eV.
+        call require(abs(found(1) - mean(2)) < 4*60/sqrt(real(n, dp)), 'energies')
+        call require(abs(found(2) - bound) < 4*1.5_dp/sqrt(real(n, dp)), 'largest energies')
+        call require(abs(sum(res%tri(TRI_YIELD, :)) - 0.1_dp) < 1e-9_dp, 'yield')
+    end subroutine release
 
     subroutine constant_rate(data, value)
         use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, atomic_log_poly, &

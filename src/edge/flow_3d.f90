@@ -145,10 +145,11 @@ contains
         logical, intent(out) :: ok
         real(dp), intent(out), optional :: barrier
         real(dp) :: t(9, 12), flow(8), h, dh(4), a(2, 2), b(2, 5), r(2), d(2), det, end_area, &
-            top, last, v, out, small(2)
+            top, last, v, out, small(2), more(2)
         integer :: it, s, j
         integer, parameter :: at(5) = [3, 4, 2, 6, 5]    ! of (Te, Ti, n, v, potential)
         end_area = m%area(l)*m%bmean(l)/m%bend(l)
+        more = [(model%richer(s, m%from(l)), s=1, 2)]
         ! A flow away from the wall adds no pressure there.
         v = max(y(4), 0.0_dp)
         ! A sheath at the ion saturation current takes next to no heat of electrons. The same
@@ -162,8 +163,9 @@ contains
             call sheath(model, m, l, y, v, z, end_area, t, ok, barrier)
             if (.not. ok) exit
             do s = 1, 2
-                call parallel_heat(y(3), y(3), y(s), z(s), &
-                    model%kap0(s)*model%clog(m%from(l)), model%power(s), qe, &
+                call parallel_heat(y(3) + more(s), y(3) + more(s), y(s), z(s), &
+                    model%kap0(s)*model%clog(m%from(l))*model%mixing(s, m%from(l)), &
+                    model%power(s), qe, &
                     model%mass(s), model%limit(s), model%over(m%from(l)), m%length(l), m%area(l), &
                     1.0_dp, h, dh(1), dh(2), dh(3), dh(4))
                 ! Conduction and convection from the node and work on the way feed the sheath.
@@ -232,10 +234,11 @@ contains
         real(dp), intent(out) :: t(9, 12)
         logical, intent(out) :: ok
         real(dp), intent(out), optional :: barrier
-        real(dp) :: x, f(9), step, span(2), lam, two, falls, rest(3)
+        real(dp) :: x, f(9), step, span(2), lam, two, falls, rest(3), many(2)
         logical :: current
         integer :: it, k
         current = .false.
+        many = [exp(model%richer(1, m%from(l))), exp(model%richer(2, m%from(l)))]
         lam = model%gamma(1) - 2; two = 2; falls = 0
         x = lam
         select type (model)
@@ -248,7 +251,7 @@ contains
                 lam = lam + log(1 - model%secondary)
                 two = 2/(1 - model%secondary)
                 falls = 1
-                x = lam - log(1 + exp(z(2) - z(1)))/2
+                x = lam - log(many(1) + many(2)*exp(z(2) - z(1)))/2
             end if
         end select
         if (present(barrier)) barrier = x
@@ -257,7 +260,7 @@ contains
         if (.not. current) return
         ! The current of the sheath grows with x from that of the random flux of electrons to
         ! that of the ions, between which the falling line of Ohm's law bounds the root.
-        span = t(1, 1)*qe*[1.0_dp, 1 - exp(x)]
+        span = many(1)*t(1, 1)*qe*[1.0_dp, 1 - exp(x)]
         span = x + (span - t(1, 12))/t(9, 12)
         ok = .false.
         do it = 1, 200
@@ -279,9 +282,9 @@ contains
         subroutine leaf()
             call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, end_area, &
                 lam, model%gamma(2), model%mass(2), qe, &
-                model%kap0(1)*model%clog(m%from(l)), &
+                model%kap0(1)*model%clog(m%from(l))*model%mixing(3, m%from(l)), &
                 model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), &
-                falls, two, t(1, 1), t(2, 1), &
+                falls, two, many(1), many(2), t(1, 1), t(2, 1), &
                 t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), &
                 t(1, 2), t(2, 2), t(3, 2), &
                 t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), &
@@ -324,7 +327,7 @@ contains
         !> Power of the current in the field of a leg, which heats the electrons of the node.
         real(dp), allocatable :: joule(:, :), power(:), turning(:)
         integer, allocatable :: row(:), col(:), ri(:), ci(:)
-        real(dp) :: far(5), warm(5), t(9, 7), h(5), z(2), w(2), dw(2, 5), &
+        real(dp) :: far(5), warm(5), rich(2), ends(2), means(2), t(9, 7), h(5), z(2), w(2), dw(2, 5), &
             df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
         integer :: nf, nt, to(9), n, l, a, k, q, e, bad, j, s, nw
         logical :: good
@@ -344,7 +347,8 @@ contains
         if (present(plate)) plate = 0
         if (model%viscosity > 0 .and. model%drift > 0) turning = across()
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
-        !$omp private(a, k, far, warm, t, kin, h, z, w, dw, df, wl, sg, aa, ab, b0, own, s, good, x)
+        !$omp private(a, k, far, warm, rich, ends, means, t, kin) &
+        !$omp private(h, z, w, dw, df, wl, sg, aa, ab, b0, own, s, good, x)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -374,15 +378,23 @@ contains
                 g(5, 4, l) = 2*ab*y(4, a)
                 cycle
             end if
-            far = 0; warm = 0
+            far = 0; warm = 0; ends = 0; means = 0
+            rich = [model%richer(1, a), model%richer(2, a)]
             do k = m%first(l), m%first(l + 1) - 1
                 far(:nf) = far(:nf) + m%share(k)*y(:nf, m%node(k))
                 warm(:nf) = warm(:nf) + m%weight(k)*y(:nf, m%node(k))
+                do s = 1, 2
+                    ends(s) = ends(s) + m%share(k)*model%richer(s, m%node(k))
+                    means(s) = means(s) + m%weight(k)*model%richer(s, m%node(k))
+                end do
             end do
             aa = m%area(l)*m%bmean(l)/b0
             ab = m%area(l)*m%bmean(l)/m%bend(l)
             do s = 1, 0, -1
-                call leg_flow(y(3, a), far(3), y(1, a), far(1), y(2, a), far(2), &
+                ! Temperatures times the electrons and ions per ion of the fuel, which moves all
+                ! of them: the pressure of an impurity drags the fuel with it.
+                call leg_flow(y(3, a), far(3), y(1, a) + rich(1), far(1) + ends(1), &
+                    y(2, a) + rich(2), far(2) + ends(2), &
                     sg*speed*y(4, a), sg*speed*far(4), aa, ab, model%mass(2), qe, real(s, dp), &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                     t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
@@ -410,7 +422,8 @@ contains
                 call leg_viscosity(y(3, a), warm(3), y(2, a), warm(2), sg*speed*y(4, a), &
                     sg*speed*warm(4), m%area(l), m%length(l), sqrt(b0/m%bmean(l)), &
                     sqrt(m%bend(l)/m%bmean(l)), model%viscosity*qe*model%tau0* &
-                    sqrt(2*model%mass(2)/model%mass(1))*model%clog(a), model%stress_limit, &
+                    sqrt(2*model%mass(2)/model%mass(1))*model%clog(a)*model%mixing(2, a), &
+                    model%stress_limit, &
                     model%over(a), model%mass(2), qe, kin, &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
                     t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
@@ -434,8 +447,8 @@ contains
                 end associate
             end if
             do s = 1, 2
-                call parallel_heat(y(3, a), warm(3), y(s, a), warm(s), &
-                    model%kap0(s)*model%clog(a), model%power(s), qe, model%mass(s), &
+                call parallel_heat(y(3, a) + rich(s), warm(3) + means(s), y(s, a), warm(s), &
+                    model%kap0(s)*model%clog(a)*model%mixing(s, a), model%power(s), qe, model%mass(s), &
                     model%limit(s), model%over(a), m%length(l), m%area(l), &
                     merge(1.0_dp, 0.0_dp, y(s, a) > warm(s)), &
                     hot(1, s, l), hot(4, s, l), hot(4 + nt, s, l), hot(1 + s, s, l), &
@@ -445,8 +458,9 @@ contains
             end do
             if (nf < 5) cycle
             do s = 1, 0, -1
-                call leg_current(y(3, a), warm(3), y(1, a), warm(1), volt*y(5, a), volt*warm(5), &
-                    model%kap0(1)*model%clog(a), model%mass(1), model%over(a), m%length(l), &
+                call leg_current(y(3, a) + rich(1), warm(3) + means(1), y(1, a), warm(1), &
+                    volt*y(5, a), volt*warm(5), model%kap0(1)*model%clog(a)*model%mixing(3, a), &
+                    model%mass(1), model%over(a), m%length(l), &
                     model%link*m%area(l), qe, real(s, dp), t(1, 1), t(2, 1), t(3, 1), &
                     t(4, 1), t(5, 1), t(6, 1), &
                     t(7, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(1, 3), &
@@ -497,9 +511,11 @@ contains
         if (allocated(model%dirt)) then
             allocate (power(n))
             if (present(jac)) then
-                call radiation_terms(m, model%dirt, y, r, own_terms, power)
+                call radiation_terms(m, model%dirt, y, r, own_terms, power, &
+                    [(model%richer(1, a), a=1, n)])
             else
-                call radiation_terms(m, model%dirt, y, r, power=power)
+                call radiation_terms(m, model%dirt, y, r, power=power, &
+                    rich=[(model%richer(1, a), a=1, n)])
             end if
             lost_atoms(5) = sum(power)
         end if
@@ -585,7 +601,8 @@ contains
         subroutine molecules(a)
             integer, intent(in) :: a
             real(dp) :: f, df(2), ions, power, kin, di(2)
-            call molecule_rate(model%atoms, y(1, a), y(3, a), model%broken(4, a), f, df)
+            call molecule_rate(model%atoms, y(1, a), y(3, a) + model%richer(1, a), &
+                model%broken(4, a), f, df)
             power = model%broken(2, a)*exp(f - model%broken(3, a))
             ions = model%broken(1, a)*exp(f - model%broken(3, a))
             di = df
@@ -609,12 +626,13 @@ contains
             real(dp) :: f(2), df(2, 2), made, light, heat, density, u, &
                 hot, force
             logical :: less
-            call ln_rate(model%atoms%ionisation, y(1, a), y(3, a), f(1), df(:, 1))
-            call ln_rate(model%atoms%line, y(1, a), y(3, a), f(2), df(:, 2))
-            density = model%held(1, a)
+            density = y(3, a) + model%richer(1, a)
+            call ln_rate(model%atoms%ionisation, y(1, a), density, f(1), df(:, 1))
+            call ln_rate(model%atoms%line, y(1, a), density, f(2), df(:, 2))
+            density = model%held(1, a) + model%richer(1, a)
             less = model%more_atoms(a) < 0
             if (less) then
-                density = y(3, a) + y(nf + 1, a) - model%held(3, a); df(2, :) = df(2, :) + 1
+                density = y(3, a) + model%richer(1, a) + y(nf + 1, a) - model%held(3, a); df(2, :) = df(2, :) + 1
             end if
             made = model%more_atoms(a)*exp(f(1) + density)
             light = model%more_atoms(a)*exp(f(2) + density)
@@ -668,14 +686,15 @@ contains
             real(dp), intent(in) :: c(2)
             logical, intent(in) :: out
             real(dp), intent(inout) :: lost(3)
-            real(dp) :: u(11, 5), yn(4, 3), x(5), e2(5)
+            real(dp) :: u(11, 5), yn(4, 3), x(5), e2(5), near(2), next(2)
             integer :: i1, j1, eq, who(10), what(10)
             yn = y(:4, id)
             if (out) then
                 yn(:3, 2:3) = -700; yn(4, 2:3) = 0
             end if
-            call cross_flow(yn(3, 1), yn(3, 2), yn(3, 3), yn(1, 1), yn(1, 2), yn(2, 1), &
-                yn(2, 2), speed*yn(4, 1), speed*yn(4, 2), speed*yn(4, 3), model%d(id(1)), &
+            near = [(model%richer(i1, id(1)), i1=1, 2)]; next = [(model%richer(i1, id(2)), i1=1, 2)]
+            call cross_flow(yn(3, 1), yn(3, 2), yn(3, 3), yn(1, 1) + near(1), yn(1, 2) + next(1), &
+                yn(2, 1) + near(2), yn(2, 2) + next(2), speed*yn(4, 1), speed*yn(4, 2), speed*yn(4, 3), model%d(id(1)), &
                 model%eta(id(1)), c(1), c(2), model%mass(2), qe, &
                 u(1, 1), u(2, 1), u(3, 1), u(4, 1), u(5, 1), u(6, 1), u(7, 1), u(8, 1), &
                 u(9, 1), u(10, 1), u(11, 1), u(1, 2), u(2, 2), u(3, 2), u(4, 2), u(5, 2), &
@@ -715,7 +734,7 @@ contains
                 end do
             end if
             do i1 = 1, 2
-                call cross_heat(yn(3, 1), yn(i1, 1), yn(i1, 2), yn(i1, 3), model%chi(i1, id(1)), &
+                call cross_heat(yn(3, 1) + near(i1), yn(i1, 1), yn(i1, 2), yn(i1, 3), model%chi(i1, id(1)), &
                     qe, c(1), c(2), 0.0_dp, x(1), x(2), x(3), x(4), x(5), e2(1), e2(2), e2(3), &
                     e2(4), e2(5))
                 r(i1, id(1)) = r(i1, id(1)) + x(1)
@@ -800,10 +819,12 @@ contains
             content = [2.5_dp*qe, 2.5_dp*qe, unit(3), model%mass(2)*speed*unit(4)]
             dp1 = 0
             do i1 = 1, n
-                associate (te => exp(y(1, i1)), ti => exp(y(2, i1)), ni => exp(y(3, i1)))
-                    p([1, 5], i1) = [-2.5_dp*qe*ni*te**2, qe*ni*(te + ti)*unit(5)]
+                associate (te => exp(y(1, i1)), ti => exp(y(2, i1)), &
+                        ne => exp(y(3, i1) + model%richer(1, i1)), &
+                        ni => exp(y(3, i1) + model%richer(2, i1)))
+                    p([1, 5], i1) = [-2.5_dp*qe*ne*te**2, qe*(ne*te + ni*ti)*unit(5)]
                     dp1(1, :3, i1) = [2*p(1, i1), 0.0_dp, p(1, i1)]
-                    dp1(5, :3, i1) = [qe*ni*te*unit(5), qe*ni*ti*unit(5), p(5, i1)]
+                    dp1(5, :3, i1) = [qe*ne*te*unit(5), qe*ni*ti*unit(5), p(5, i1)]
                 end associate
                 call drift_moments(y(3, i1), y(2, i1), y(4, i1), model%mass(2)*speed**2/(2*qe), &
                     p(3, i1), dp1(3, 3, i1), dp1(3, 2, i1), dp1(3, 4, i1), &
@@ -821,7 +842,8 @@ contains
                 flux = weight*volt*dot_product(m%turn(:, l1), y(5, id))
                 do e1 = 1, 4
                     z1 = y(3, id(:2))
-                    if (e1 < 3) z1 = z1 + y(e1, id(:2))
+                    if (e1 < 3) z1 = z1 + y(e1, id(:2)) + [model%richer(e1, id(1)), &
+                        model%richer(e1, id(2))]
                     if (e1 < 4) call carried_face(z1(1), z1(2), y(4, id(1)), y(4, id(2)), &
                         sign(1.0_dp, flux), t1(1, 1), t1(2, 1), t1(3, 1), t1(4, 1), t1(5, 1), &
                         t1(1, 2), t1(2, 2), t1(3, 2), t1(4, 2), t1(5, 2))
@@ -1067,7 +1089,8 @@ contains
             dq = 0
             do i1 = 1, n
                 kin1 = model%mass(2)*speed**2*y(4, i1)*exp(y(3, i1))
-                q1(1:2, i1) = content(1:2)*exp(y(3, i1) + y(1:2, i1))
+                q1(1:2, i1) = content(1:2)*exp(y(3, i1) + y(1:2, i1) + [model%richer(1, i1), &
+                    model%richer(2, i1)])
                 q1(3, i1) = content(3)*exp(y(3, i1))
                 q1(4, i1) = content(4)*exp(y(3, i1))*y(4, i1)
                 dq(1, 1, i1) = q1(1, i1); dq(2, 2, i1) = q1(2, i1)

@@ -44,9 +44,10 @@ module milca_plasma_mc
     !> Per triangle: impacts, their energy [W], sum of the cosine to the
     !> normal with the sign of the side, sputtered atoms, power of the
     !> electrons that neutralise the ions, 2 T each, deposited particles,
-    !> squares of impacts and energy per marker.
+    !> squares of impacts and energy per marker, sputtered atoms times the
+    !> largest energy [eV] with which one leaves.
     integer, parameter, public :: TRI_COUNT = 1, TRI_ENERGY = 2, TRI_COS = 3, TRI_YIELD = 4, &
-        TRI_ELECTRON = 5, TRI_DEPOSIT = 6, TRI_COUNT2 = 7, TRI_ENERGY2 = 8, TRI_N = 8
+        TRI_ELECTRON = 5, TRI_DEPOSIT = 6, TRI_COUNT2 = 7, TRI_ENERGY2 = 8, TRI_BOUND = 9, TRI_N = 9
     !> Per cell: number of particles, atoms ionised per second, momentum
     !> along b [N] and energy [W] given to the plasma by collisions, charge
     !> exchange and, with until_ionised, by the new ions. Of molecules the
@@ -62,8 +63,8 @@ module milca_plasma_mc
     !> Ions of the plasma: mass [kg], charge number, share of the electron
     !> density. Without them there are no collisions. The Coulomb logarithm
     !> of each pair follows from the density, the temperature and the speed,
-    !> unless a positive one is prescribed. The temperature of electrons, if
-    !> given, is that of the rates of ionisation and recombination.
+    !> unless a positive one is prescribed. The temperature and density of
+    !> electrons, if given, are those of the rates of ionisation and recombination.
     type :: mc_plasma_t
         type(edge_bg3d_t), pointer :: bg => null(), electrons => null()
         real(dp), allocatable :: mass(:), charge(:), share(:)
@@ -181,10 +182,11 @@ module milca_plasma_mc
     !> Atoms sputtered from the wall with cumulative shares cdf of the
     !> triangles, once or several times one after the other, on the side of
     !> the plasma (sign of the normal): Thompson energies up to emax [eV] per
-    !> entry, cosine directions.
+    !> entry, or where that is 0 those of the flux of a gas of the temperature
+    !> wall_ev [eV], as after a chemical reaction. Cosine directions.
     type, extends(mc_source_t) :: mc_wall_source_t
         real(dp), allocatable :: cdf(:), side(:), emax(:)
-        real(dp) :: e_bind = 8.68_dp
+        real(dp) :: e_bind = 8.68_dp, wall_ev = 0.1_dp
     contains
         procedure :: launch => wall_launch
     end type
@@ -355,13 +357,14 @@ contains
         type(mc_result_t), intent(inout) :: res
         type(edge_cells_t), intent(in), optional :: cells
         real(dp) :: f(BG_NF), hot(BG_NF), df(3, BG_NF), v(3), b(3), dt, used, nu, ionise, recombine, u, &
-            speed, before(3), phi, e(3), step, exchange, slope(2), total
+            speed, before(3), phi, fade, e(3), step, exchange, slope(2), total
         integer :: tri, status, rate_status(2), cell
         logical :: ended, ions, fluid
         type(imp_state_t) :: st
         ions = allocated(plasma%mass)
         f = 0; df = 0; step = huge(1.0_dp)
         do
+            fade = 1
             if (associated(plasma%bg)) then
                 call bg3d_eval(plasma%bg, p%o%x, f, df)
                 f(BG_N) = max(f(BG_N), 0.0_dp)
@@ -373,7 +376,8 @@ contains
                 ! electrons and ions follow the potential of the sheath
                 if (p%o%motion /= MOVE_CENTRE) then
                     call orbit_sheath(space, p%o%x, phi, e, step)
-                    f(BG_N) = f(BG_N)*exp(phi)
+                    fade = exp(phi)
+                    f(BG_N) = f(BG_N)*fade
                 end if
             end if
             call rng_uniform(g, u)
@@ -404,6 +408,7 @@ contains
                 if (associated(plasma%electrons)) then
                     call bg3d_eval(plasma%electrons, p%o%x, hot)
                     st%te = max(hot(BG_T)/qe, 1e-3_dp)
+                    st%n = max(hot(BG_N), 0.0_dp)*fade
                 end if
                 call imp_rate_eval(particle%rates, nint(p%o%charge), particle%nuclear, st, &
                     ionise, recombine, rate_status)
@@ -1005,9 +1010,14 @@ contains
             r_n, r_e, y, status, acos(min(abs(cosine), 1.0_dp))*180/pi)
         res%tri(:TRI_ELECTRON, tri) = res%tri(:TRI_ELECTRON, tri) + &
             p%w*[1.0_dp, e*qe, side*abs(cosine), y, 2*te*qe*p%o%charge]
-        res%tri(TRI_COUNT2:, tri) = res%tri(TRI_COUNT2:, tri) + [p%w, p%w*e*qe]**2
+        res%tri(TRI_COUNT2:TRI_ENERGY2, tri) = res%tri(TRI_COUNT2:TRI_ENERGY2, tri) + &
+            [p%w, p%w*e*qe]**2
         if (p%first_orbit) res%prompt = res%prompt + p%w
         if (y > 0) then
+            associate (wall => particle%wall(tag))
+                res%tri(TRI_BOUND, tri) = res%tri(TRI_BOUND, tri) + p%w*y*max(0.0_dp, &
+                    emission_energy_max(particle%mass/amu_si, wall%m_wall, wall%e_bind, e, wall%self))
+            end associate
             if (particle%wall(tag)%self) call sputter()
         end if
         call rng_uniform(g, u)
@@ -1251,7 +1261,11 @@ contains
         integer :: k
         weight = 1
         call wall_point(self%cdf, space%mesh, g, k, o%x)
-        call sample_thompson(g, self%emax(k), self%e_bind, e)
+        if (self%emax(k) > 0) then
+            call sample_thompson(g, self%emax(k), self%e_bind, e)
+        else
+            e = thermal_energy(g, self%wall_ev)
+        end if
         call leave_wall(g, space%mesh%normal(:, mod(k - 1, space%mesh%ntri) + 1)*self%side(k), &
             e, o)
     end subroutine wall_launch

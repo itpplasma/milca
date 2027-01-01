@@ -22,11 +22,13 @@ contains
         type(atoms_t), intent(in) :: gas
         real(dp), intent(in) :: y(:, :)
         real(dp), intent(out) :: born(:)
-        real(dp) :: rate, slope(2)
+        real(dp) :: rate, slope(2), electrons
         integer :: a
         do a = 1, m%n
-            call ln_rate(gas%recombination, y(1, a), y(3, a), rate, slope)
-            born(a) = m%vol(a)*exp(rate + 2*y(3, a))
+            electrons = y(3, a)
+            if (allocated(gas%electrons)) electrons = electrons + gas%electrons(a)
+            call ln_rate(gas%recombination, y(1, a), electrons, rate, slope)
+            born(a) = m%vol(a)*exp(rate + y(3, a) + electrons)
         end do
     end subroutine atoms_recombined
 
@@ -47,14 +49,16 @@ contains
         real(dp), intent(out), optional :: broken(:, :)
         real(dp), parameter :: proton = 1.67262192369e-27_dp
         real(dp) :: fluid(size(y, 1), m%n), unit(size(y, 1)), born(m%n), made(m%n), total(4), &
-            slope(2), rate, u, push, power, cold, from(m%n)
+            slope(2), rate, u, push, power, cold, from(m%n), electrons(m%n)
         integer :: a
+        electrons = y(3, :)
+        if (allocated(gas%electrons)) electrons = electrons + gas%electrons
         fluid = 0; unit = 1
         call atoms_terms(m, gas, mass, speed, y, reshape(ions, [1, m%nlegs]), unit, fluid, total)
         call atoms_recombined(m, gas, y, born)
         do a = 1, m%n
-            call ln_rate(gas%ionisation, y(1, a), y(3, a), rate, slope)
-            made(a) = tally(1, a)*exp(rate + y(3, a))
+            call ln_rate(gas%ionisation, y(1, a), electrons(a), rate, slope)
+            made(a) = tally(1, a)*exp(rate + electrons(a))
         end do
         match = sum(tally(2, :))/sum(made)
         from = 0
@@ -76,7 +80,7 @@ contains
             broken(:2, a) = tally(5:6, a)
             call ln_rate(gas%molecule_exchange, y(2, a) + log(proton/mass), y(3, a), rate, slope)
             broken(4, a) = exp(rate)
-            call molecule_rate(gas, y(1, a), y(3, a), broken(4, a), broken(3, a), slope)
+            call molecule_rate(gas, y(1, a), electrons(a), broken(4, a), broken(3, a), slope)
         end do
     end subroutine atoms_correction
 end module milca_atoms_kinetic_3d

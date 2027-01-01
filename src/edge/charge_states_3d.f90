@@ -1,8 +1,9 @@
-!> Charge states of a trace impurity on the field-aligned mesh (docs/transport-3d.md).
+!> Charge states of an impurity on the field-aligned mesh (docs/transport-3d.md).
 !>
 !> Every charge k = 1..Z has a density that the plasma drags along the field, that the
 !> electric field and the temperature gradients push, and that diffuses. Ionisation and
 !> recombination couple neighbours. The balance is linear, one solution gives all charges.
+!> mixture gives what the impurity changes in the plasma.
 module milca_charge_states_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, fortsparse_status_t
@@ -14,7 +15,7 @@ module milca_charge_states_3d
     use milca_transport_profiles, only: fa_diffusion
     implicit none
     private
-    public :: impurity_t, charge_states_solve
+    public :: impurity_t, charge_states_solve, charge_drift, mixture
 
     real(dp), parameter :: qe = 1.602176634e-19_dp, amu = 1.66053906892e-27_dp
 
@@ -33,6 +34,8 @@ module milca_charge_states_3d
         !> field up to the error of the interpolation, which the thermal force would multiply
         !> by up to 3 Z^2. Flow and forces are left out.
         logical, allocatable :: closed(:)
+        !> Strength of the drifts at the nodes, none if absent. They need the potential in y.
+        real(dp), allocatable :: drift(:)
     end type
 contains
 
@@ -51,7 +54,12 @@ contains
         real(dp), allocatable :: v(:), x(:), b(:), give(:, :), take(:, :), size1(:), &
             conduct(:, :)
         integer, allocatable :: row(:), col(:), r2(:), c2(:)
-        integer :: z, k, l, i, at, top
+        integer :: z, k, l, i, at, top, round, held
+        !> Drifts of every charge and the largest exchange between cells that they ask for.
+        type(csc_t), allocatable :: move(:), back1(:)
+        real(dp), allocatable :: old(:)
+        real(dp), parameter :: settled = 1e-3_dp
+        integer, parameter :: rounds = 30
         z = size(imp%ionisation, 1) + 1
         allocate (give(z, m%nlegs), take(z, m%nlegs), conduct(z, m%nlegs))
         call leg_fluxes(m, imp, y, give, take, conduct)
@@ -71,6 +79,14 @@ contains
             m%nlegs + 3*size(m%node))
         call csc_matmul(back, step, along, st)
         top = top + z*size(along%val)
+        if (allocated(imp%drift)) then
+            allocate (move(z), back1(z))
+            do k = 1, z
+                call charge_drift(m, imp%mass*amu, imp%drift, y, k, move(k))
+                call csc_transpose(move(k), back1(k), st)
+                top = top + 5*size(move(k)%val)
+            end do
+        end if
         allocate (row(top), col(top), v(top), b(z*m%n), x(z*m%n), size1(m%n))
         top = 0
         size1 = m%vol*exp(y(3, :))
@@ -100,10 +116,22 @@ contains
                 call put(at + i, at + m%n + i, -size1(i)*imp%recombination(k, i))
             end do
         end do
-        call csc_from_triplet(z*m%n, z*m%n, row(:top), col(:top), v(:top), a, st)
         ! Reactions are faster than transport and tie the charges of a node together.
         solver%group = spread(1, 1, z)
-        call solver_solve(solver, m, a, b, x, ok)
+        held = top
+        do round = 1, rounds
+            top = held
+            if (allocated(move)) call drifts()
+            call csc_from_triplet(z*m%n, z*m%n, row(:top), col(:top), v(:top), a, st)
+            call solver_solve(solver, m, a, b, x, ok)
+            if (.not. ok .or. .not. allocated(move)) exit
+            if (round > 1) then
+                x = (x + old)/2
+                ok = maxval(abs(x - old)) < settled*maxval(abs(x))
+                if (ok) exit
+            end if
+            old = x
+        end do
         if (.not. ok) return
         n = transpose(reshape(x, [m%n, z]))
         wall = 0
@@ -121,6 +149,34 @@ contains
             end do
         end subroutine add
 
+        !> The mean of two cells on their face lets values alternate, since the drifts carry more
+        !> than diffusion does. Exchange between cells with the largest rate that the drifts ask
+        !> for makes the scheme that of the upstream cell. It counts with the square of the
+        !> relative difference of the cells, all of it in the first round.
+        subroutine drifts()
+            integer :: k1, j1, i1, p1
+            real(dp) :: rate, fade, ends(2)
+            do k1 = 1, z
+                at = (k1 - 1)*m%n
+                call add(move(k1))
+                do j1 = 1, m%n
+                    do p1 = move(k1)%col_ptr(j1), move(k1)%col_ptr(j1 + 1) - 1
+                        i1 = move(k1)%row_idx(p1)
+                        if (i1 >= j1) cycle
+                        rate = max(move(k1)%val(p1), back1(k1)%val(p1), 0.0_dp)
+                        if (.not. rate > 0) cycle
+                        fade = 1
+                        if (round > 1) then
+                            ends = max(old(at + [i1, j1]), 0.0_dp)
+                            fade = ((ends(1) - ends(2))/max(sum(ends), tiny(1.0_dp)))**2
+                        end if
+                        call put(at + i1, at + i1, rate*fade); call put(at + i1, at + j1, -rate*fade)
+                        call put(at + j1, at + j1, rate*fade); call put(at + j1, at + i1, -rate*fade)
+                    end do
+                end do
+            end do
+        end subroutine drifts
+
         subroutine put(i1, j1, value)
             integer, intent(in) :: i1, j1
             real(dp), intent(in) :: value
@@ -128,6 +184,81 @@ contains
             row(top) = i1; col(top) = j1; v(top) = value
         end subroutine put
     end subroutine charge_states_solve
+
+    !> Outflow [1/s] of every node as matrix a times the density of ions of the charge k and the
+    !> mass [kg] for the drifts of the strength at the nodes: E x B through the faces and that of
+    !> the gradient and the curvature of the field as in milca_flow_3d, for the means of a
+    !> Maxwellian that moves with the plasma.
+    subroutine charge_drift(m, mass, strength, y, k, a)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp), intent(in) :: mass, strength(:), y(:, :)
+        integer, intent(in) :: k
+        type(csc_t), intent(out) :: a
+        type(fortsparse_status_t) :: st
+        integer, allocatable :: row(:), col(:)
+        real(dp), allocatable :: v(:)
+        real(dp) :: flux, energy(2)
+        integer :: l, i, id(6), top
+        allocate (row(28*size(m%face, 2)), col(28*size(m%face, 2)), v(28*size(m%face, 2)))
+        top = 0
+        do l = 1, size(m%face, 2)
+            id = m%face(:, l)
+            flux = sum(strength(id(:2)))/2*volt*dot_product(m%turn(:, l), y(5, id))
+            energy = strength(id(:2))*(exp(y(2, id(:2))) + mass*(speed*y(4, id(:2)))**2/(2*qe))/k
+            do i = 1, 2
+                call put(id(1), id(i), flux/2); call put(id(2), id(i), -flux/2)
+            end do
+            do i = 1, 6
+                call put(id(i), id(2), m%turn(i, l)*energy(2))
+                call put(id(i), id(1), -m%turn(i, l)*energy(1))
+            end do
+            ! Both orders, so that the matrix and its transpose share the pattern.
+            do i = 1, 6
+                call put(id(1), id(i), 0.0_dp); call put(id(2), id(i), 0.0_dp)
+            end do
+        end do
+        call csc_from_triplet(m%n, m%n, row(:top), col(:top), v(:top), a, st)
+    contains
+        subroutine put(i1, j1, value)
+            integer, intent(in) :: i1, j1
+            real(dp), intent(in) :: value
+            top = top + 1
+            row(top) = i1; col(top) = j1; v(top) = value
+        end subroutine put
+    end subroutine charge_drift
+
+    !> Logarithms rich of the electrons and of all ions per ion of the fuel in a plasma with the
+    !> density fuel of its ions and the densities n(k) of an impurity of the charges k, and the
+    !> factors mixed of milca_heat_3d. That of the electrons' conduction is
+    !> (Z + 0.24)/(Z (Z + 4.2)), a fit to the coefficients of Braginskii, and that of the
+    !> conductivity 1/(Z (0.58 + 0.74/(0.76 + Z))) [Sauter 1999, Eq. (18a)], with Z = Z_eff, each
+    !> over that of Z = 1.
+    !> The heat flux of every kind of ions goes with its relaxation by collisions with all, whose
+    !> rates are as the squares of the charges and the root of the reduced mass.
+    pure subroutine mixture(fuel, n, mass, ion, rich, mixed)
+        real(dp), intent(in) :: fuel, n(:), mass, ion
+        real(dp), intent(out) :: rich(2), mixed(4)
+        real(dp) :: electrons, square, z, own, other, both
+        integer :: k
+        electrons = fuel; square = 0
+        do k = 1, size(n)
+            electrons = electrons + k*n(k)
+            square = square + k**2*n(k)
+        end do
+        rich = log([electrons, fuel + sum(n)]/fuel)
+        z = (fuel + square)/electrons
+        mixed(1) = (z + 0.24_dp)/(z*(z + 4.2_dp))*5.2_dp/1.24_dp
+        mixed(3) = (0.58_dp + 0.74_dp/1.76_dp)/(z*(0.58_dp + 0.74_dp/(0.76_dp + z)))
+        both = sqrt(2*mass/(mass + ion))
+        own = fuel/(fuel + both*square)
+        other = 0
+        do k = 1, size(n)
+            other = other + n(k)/(k**2*(both*fuel + sqrt(mass/ion)*square))
+        end do
+        mixed(2) = own + other
+        ! Per square of the density of the fuel.
+        mixed(4) = electrons*(fuel + ion/mass*square)/fuel**2
+    end subroutine mixture
 
     !> Ions per time from the node to the far end of a leg per charge,
     !>   F = give n_node - take n_far + conduct (n_node - n_far).
