@@ -7,8 +7,8 @@ environment with torax, scipy and netCDF4, with the VMEC file of equilibrium.nml
 
 Surface averages of the VMEC file go to TORAX as a table of CHEASE type. TORAX takes the Spitzer
 resistivity of its own profiles, a polynomial in the toroidal flux through it goes to
-current_diffusion, whose inputs are left in OUT_DIR, the place of the VMEC file. Two cases start from the current of the equilibrium: the enclosed current or the
-loop voltage is held. The table of both, with the convergence of TORAX, goes to OUT_DIR/torax.csv.
+current_diffusion, whose inputs are left in OUT_DIR, the place of the VMEC file. Two cases start from
+the current of the equilibrium: the enclosed current or the loop voltage is held. The table of both, with the convergence of TORAX, goes to OUT_DIR/torax.csv.
 """
 
 import pathlib

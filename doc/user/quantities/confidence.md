@@ -48,7 +48,6 @@ The worst comparison decides a rung. Passed are verified and accepted. All diffe
 | current | drift kinetics in one angle | a | missing | banana and collisional limits: current and conductivity with the full collision operator. Limits are tested at one energy only |
 | current | drift kinetics in one angle | d | missing | loop voltage and current of a tokamak: published discharge with profiles and equilibrium |
 | current | fitted bootstrap current and conductivity | d | missing | current without loop voltage: published discharge with profiles and equilibrium |
-| current | diffusion of the current | c | missing | TORAX: current ramp with equal geometry and resistivity |
 | current | diffusion of the current | d | missing | relaxation of the current: published internal inductance or safety factor over time with temperature profiles |
 | equilibrium | Grad-Shafranov equation | d | missing | magnetic signals of a tokamak: open discharge with coil currents and signals, and pressure and current from other diagnostics |
 | equilibrium | nested 3D equilibrium | d | missing | X-ray or magnetic data of a stellarator with pressure: published shift of the axis with profiles and coil currents |
@@ -159,7 +158,7 @@ Number: largest difference among the comparisons that decide the state, with a l
 | turbulence | quasilinear and gyrofluid fluxes | [verified 0.2 %](https://github.com/itpplasma/milca/blob/main/docs/gyrokinetics.md) | [undecided 0.3 %](verification.md#turbulence-and-confinement) | [undecided 90 %](https://github.com/itpplasma/milca/blob/main/docs/gyrokinetics.md#turbulent-fluxes) | [undecided 65 %](https://github.com/itpplasma/milca/blob/main/docs/profile-transport.md#measurements) | 1/4 |
 | current | drift kinetics in one angle | missing | [open 14 %](verification.md#collisional-transport-and-orbits) | [verified 0.1 %](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2) | missing | 1/4 |
 | current | fitted bootstrap current and conductivity | [verified 1e-12](https://github.com/itpplasma/milca/blob/main/docs/neutral-beams.md#analytical-limits) | [open 20 %](verification.md#collisional-transport-and-orbits) | [undecided 7.9 %](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2) | missing | 1/4 |
-| current | diffusion of the current | [verified 2e-5](https://github.com/itpplasma/milca/blob/main/docs/current-diffusion.md#solver) | [verified 6e-5](verification.md#disruptions) | missing | missing | 2/4 |
+| current | diffusion of the current | [verified 2e-5](https://github.com/itpplasma/milca/blob/main/docs/current-diffusion.md#solver) | [verified 6e-5](verification.md#disruptions) | [verified 7e-5](https://github.com/itpplasma/milca/blob/main/docs/current-diffusion.md#comparison-with-torax) | missing | 3/4 |
 | equilibrium | Grad-Shafranov equation | [verified 5e-6](verification.md#equilibrium) | [accepted 2.8 %](verification.md#equilibrium) | [verified 3e-4](https://github.com/itpplasma/milca/blob/main/docs/gs-free-boundary.md#freegs-comparison) | missing | 3/4 |
 | equilibrium | nested 3D equilibrium | [verified 2e-5](verification.md#equilibrium) | [accepted 3.3 %](verification.md#equilibrium) | [verified 3e-5](https://github.com/itpplasma/milca/blob/main/benchmarks/figure-eight/README.md) | missing | 3/4 |
 | equilibrium | 3D equilibrium with islands | [verified 1e-4](verification.md#equilibrium) | [accepted 1.0 %](verification.md#equilibrium) | missing | missing | 2/4 |
@@ -175,7 +174,7 @@ Number: largest difference among the comparisons that decide the state, with a l
 | scaling | scaling laws of the energy confinement | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#program) | [accepted 11 %](verification.md#burn-and-power-balance) | [undecided 2.9 %](https://github.com/itpplasma/milca/blob/main/docs/confinement-laws.md#other-codes) | [open 99 %](https://github.com/itpplasma/milca/blob/main/docs/confinement-laws.md#stellarators) | 2/4 |
 | scaling | posterior of scaling laws over classes and devices | [verified 3e-8](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#conversion) | [verified 0.1 %](verification.md#turbulence-and-confinement) | [accepted 1.0 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) | [open 19 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels) | 3/4 |
 
-56 of 156 rungs are passed.
+57 of 156 rungs are passed.
 
 ## Comparisons
 
@@ -260,6 +259,7 @@ Comparisons of two models are on the page [models that check each other](verific
 | drift kinetics in one angle | NEO-2 | parallel current of a tokamak | 0.1 % | 0.3 %, 0.1 % | verified |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2) |
 | fitted bootstrap current and conductivity | all electrons trapped, no collisions | coefficient of the density gradient | 1e-12 | 1e-9, 0 | verified |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/neutral-beams.md#analytical-limits) `neutral_beam` |
 | diffusion of the current | cylinder with uniform resistivity | decay rates at held voltage and held current | 2e-5 | 1e-4, 0 | verified |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/current-diffusion.md#solver) `current_diffusion_cylinder` |
+| diffusion of the current | TORAX | current and rotational transform after 10 s at held current and at held voltage | 7e-5 | 1e-4, 1e-4 | verified | current at the edge from two of 100 cells, 1.8e-5 with 200 cells | shape of the surfaces, resistivity | [page](https://github.com/itpplasma/milca/blob/main/docs/current-diffusion.md#comparison-with-torax) `current_diffusion_torax` |
 | nested 3D equilibrium | GVEC, figure-eight stellarator | field on the edge | 3e-5 | 5e-6, 2e-4 | verified |  | curve, frame and boundary | [page](https://github.com/itpplasma/milca/blob/main/benchmarks/figure-eight/README.md) |
 | Grad-Shafranov equation | FreeGS 0.8.2 | flux, safety factor, \(\beta_p\) and \(l_i\) of the free-boundary test tokamak | 3e-4 | 1e-4, 4e-4 | verified |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/gs-free-boundary.md#freegs-comparison) |
 | linear ideal MHD in flux coordinates | TERPSICHORE | growth of modes in LHD, W7-X and precise QA | 0.7 % | not stated, not stated | undecided |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md) |

@@ -49,7 +49,7 @@ bootstrap current of 13.45 kA by a radial integral over the same surfaces.
 
 ## Comparison with TORAX
 
-TORAX solves the same physics for the poloidal flux on a grid in $\rho$, in units of its own surface averages. Both agree within 8e-5
+[TORAX](https://github.com/google-deepmind/torax), an open transport code for tokamaks, solves the same equation for the poloidal flux on a grid in $\rho$. Both agree within 8e-5
 ([script, inputs, table](../benchmarks/current-diffusion/README.md), test `current_diffusion_torax`).
 
 Tokamak with $R_0$ = 3 m, $a$ = 1 m, elongation 1.6, 2.5 T, 2.2 MA at the start, resistivity 4.8e-9 to 3.5e-8 Ohm m, 10 s.
@@ -61,8 +61,10 @@ Tokamak with $R_0$ = 3 m, $a$ = 1 m, elongation 1.6, 2.5 T, 2.2 MA at the start,
 
 - Same: shape, toroidal flux, start current, resistivity as a polynomial in $s$ (within 8e-5 of TORAX), no driven current.
 - Independent: surface averages (script from the Fourier coefficients), equation, grid, time steps.
-- TORAX changes by 1.1e-4 from 100 to 200 cells with half the time step, in second order.
-- The 6e-5 in the held current are there at the start: MILCA extrapolates the current of the edge from two cells.
+- The difference is the grid of MILCA: the current of the edge is extrapolated from its last two cells, which already at the start gives 6e-5. With 200 instead of
+  the 100 cells of the program the largest difference is 1.8e-5, in second order.
+- TORAX changes by 1.1e-4 from 100 to 200 cells with half the time step. Most of it is the resistivity, which TORAX takes from its profiles on the grid: MILCA with the
+  same polynomial changes by the same amount.
 - Not compared: bootstrap current, changing shape or toroidal flux.
 
 ## Derivatives
