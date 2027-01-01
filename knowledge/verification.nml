@@ -90,7 +90,7 @@
 ! models: burn
 &rung name = 'profile_exact', field = 'burn', level = 'exact', configuration = 'both', label = 'profiles of constant conductivity' /
 &rung name = 'profile_solver', field = 'burn', level = 'reduced', configuration = 'both', label = 'steady profiles of temperature and density', milca = 'profile_transport', gap = 'time dependence against the steady state' /
-&rung name = 'zero_d', field = 'burn', level = 'empirical', configuration = 'both', label = '0-D power balance', milca = 'plasma_chain' /
+&rung name = 'zero_d', field = 'burn', level = 'empirical', configuration = 'both', label = '0-D power balance', milca = 'plasma_chain, operating_map' /
 &rung name = 'reaction_rates', field = 'burn', level = 'principles', configuration = 'both', label = 'fusion cross sections averaged over energies', confidence = 'nuclear reaction rates', milca = 'fusion_reactivity' /
 &rung name = 'reactivity_fit', field = 'burn', level = 'empirical', configuration = 'both', label = 'fitted reactivity of D-T (Bosch and Hale)', milca = 'profile_transport' /
 &rung name = 'bremsstrahlung_qed', field = 'burn', level = 'principles', configuration = 'both', label = 'bremsstrahlung from cross sections', milca = 'qed_bremsstrahlung', confidence = 'QED' /
@@ -274,6 +274,8 @@
 &pair name = 'fusion_power', first = 'profile_solver', second = 'zero_d', kind = 'limit', configuration = 'both', quantity = 'fusion power',
     parameter = 'T_b [keV]', range_lo = 5, range_hi = 15.5, term = 'curvature of \(\langle\sigma v\rangle/T^2\) over the profile', neglected = 0.10, error = 1e-3, 0, deviation = 0.098,
     cause = 'the maximum near 14 keV lies above its average over the profile', shared = 'reactivity, equal temperatures, pure fuel', test = 'model_pairs_fusion' /
+&pair name = 'power_balance', first = 'profile_solver', second = 'zero_d', kind = 'fit', configuration = 'tokamak', quantity = 'powers, energy and helium of a steady burning plasma at the same confinement time',
+    parameter = 'n [m^{-3}]', 'P_{aux} [MW]', range_lo = 1e20, 50, range_hi = 1e20, 50, term = 'shape of the temperature beyond peaking and edge value, not given', error = 1e-7, 1e-12, deviation = 0.025, cause = 'shape of the temperature', shared = 'confinement time, ratio of the temperatures, composition, reactivity, radiation', test = 'operating_map' /
 &pair name = 'reactivity', first = 'reaction_rates', second = 'reactivity_fit', kind = 'fit', configuration = 'both', quantity = 'reactivity of D-T',
     parameter = 'T_i [keV]', range_lo = 2, range_hi = 50, term = 'difference of two fits of the cross sections', neglected = 0.01, error = 1e-4, 0, deviation = 0.0075, cause = 'cross section and reactivity are fitted separately', shared = 'measured cross sections', test = 'fusion_reactivity' /
 &pair name = 'radiation_ions', first = 'bremsstrahlung_qed', second = 'bremsstrahlung_fit', kind = 'fit', configuration = 'both', quantity = 'bremsstrahlung of electrons at ions',
