@@ -66,8 +66,8 @@ add_test(NAME ec_heating_bernstein
     COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/ec-heating
     sh -c "$<TARGET_FILE:ec_heating> ${CMAKE_SOURCE_DIR}/examples/heating/bernstein_heating.nml \
         | awk '{print} /^O mode absorbed/ {o = $4} /^Bernstein absorbed/ {b = $3} /^left/ {l = $2} \
-            NF == 3 && $1 + 0 > 0 && $1 < 1 {p += $2} \
-            END {exit !(b > 0.7 && (p - o - b)^2 < 1e-9 && (o + b + l - 1)^2 < 1e-9)}'")
+            NF == 3 && $1 + 0 > 0 && $1 < 1 {p += $2} /^# external .* closed/ {c = 1} \
+            END {exit !(c && b > 0.7 && (p - o - b)^2 < 1e-9 && (o + b + l - 1)^2 < 1e-9)}'")
 set_tests_properties(ec_heating_bernstein PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_bernstein fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)

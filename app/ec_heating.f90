@@ -189,6 +189,7 @@ contains
             print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*waves%power(i), &
                 power*waves%power(i)/volume(i)
         end do
+        call print_ledger(waves%left, waves%power)
     end subroutine conversion
 
     function outputs(r) result(v)
