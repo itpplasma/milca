@@ -77,7 +77,7 @@
 &rung name = 'electron_orbit', field = 'waves', level = 'principles', configuration = 'both', label = 'relativistic orbit of an electron in a beam of waves', milca = 'test of ec_startup' /
 &rung name = 'electron_capture', field = 'waves', level = 'reduced', configuration = 'both', label = 'energy of captured electrons at the breakdown', milca = 'ec_startup', gap = 'avalanche, time of the breakdown, warm electrons' /
 &rung name = 'ion_cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'tunnelling of the fast wave, response of a hot plasma from the orbits' /
-&rung name = 'ion_cyclotron_waves', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'full waves near the gyrofrequencies of the ions', milca = 'ic_solve', gap = 'other distributions than Maxwellians, several toroidal modes in a stellarator' /
+&rung name = 'ion_cyclotron_waves', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'full waves near the gyrofrequencies of the ions', milca = 'ion_cyclotron', gap = 'other distributions than Maxwellians, several toroidal modes in a stellarator' /
 &rung name = 'hot_dielectric', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'dielectric tensor from the distribution function' /
 
 ! models: fast particles
@@ -89,7 +89,7 @@
 &rung name = 'beam_wall', field = 'fast', level = 'principles', configuration = 'both', label = 'beam lines from the grid through the plasma to the triangles of the wall', milca = 'neutral_beam, wall_heat', gap = 'no second model of beam atoms with a wall and the same cross sections' /
 &rung name = 'fast_orbits', field = 'fast', level = 'principles', configuration = 'both', label = 'orbits of fast ions with collisions, losses and charge exchange', milca = 'alpha_orbits', gap = 'wall of a stellarator, rotation' /
 &rung name = 'ion_cyclotron_tail_exact', field = 'fast', level = 'exact', configuration = 'both', label = 'energy, pressures and isotropic limit of heated ions' /
-&rung name = 'ion_cyclotron_tail', field = 'fast', level = 'principles', configuration = 'both', label = 'Fokker-Planck equation of ions heated by ion cyclotron waves', milca = 'tail_solve', gap = 'orbits of finite width, collisions of the heated ions with each other' /
+&rung name = 'ion_cyclotron_tail', field = 'fast', level = 'principles', configuration = 'both', label = 'Fokker-Planck equation of ions heated by ion cyclotron waves', milca = 'ion_cyclotron', gap = 'orbits of finite width, collisions of the heated ions with each other' /
 &rung name = 'alpha_friction', field = 'fast', level = 'principles', configuration = 'both', label = 'friction of a fast ion on Maxwellian electrons' /
 &rung name = 'alpha_heating', field = 'fast', level = 'empirical', chain = 'fusion', configuration = 'both', label = 'alpha heating with a critical energy', milca = 'profile_transport' /
 

@@ -1,0 +1,16 @@
+! 1 MW at the gyrofrequency of 5 % hydrogen in deuterium with the tail of the hydrogen. Equilibrium:
+! nested_equilibrium --config ../heating/tokamak.nml
+&waves
+  equilibrium = 'wout_tokamak.nc', profiles_file = 'tail.csv'
+  wall = 1.02, decay = 0.02
+  name = 'e', 'D', 'H', charge = -1, 1, 1, mass = 0, 2, 1, collisions = 0, 0.02, 0.02, tail = F, F, T
+  density(1:6, 1) = 4e19, 3.9e19, 3.7e19, 3.4e19, 3e19, 1e19
+  density(1:6, 2) = 3.8e19, 3.705e19, 3.515e19, 3.23e19, 2.85e19, 0.95e19
+  density(1:6, 3) = 0.2e19, 0.195e19, 0.185e19, 0.17e19, 0.15e19, 0.05e19
+  temperature(1:6, 1) = 3000, 2800, 2200, 1400, 700, 100
+  temperature(1:6, 2) = 3000, 2800, 2200, 1400, 700, 100
+  temperature(1:6, 3) = 3000, 2800, 2200, 1400, 700, 100
+  frequency = 30.5e6, power = 1, toroidal = 12
+  antenna_rho = 0.95, antenna_width = 0.03, antenna_height = 0.5
+  modes = 32, 32, shells = 10
+/

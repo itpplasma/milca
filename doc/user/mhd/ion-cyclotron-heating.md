@@ -32,13 +32,16 @@ The [example](https://github.com/itpplasma/milca/tree/main/examples/ion-cyclotro
 | `centred` | response at the mean wave number of field and current, false: at that of the field | true |
 | `errors` | numerical error of the shares from a second solution with three quarters of the waves, up to a third of the time more | true |
 | `shells` | shells of the profile | 20 |
+| `tail` | solve for the distribution of this species, heated by the wave and slowed down by the others | false |
+| `angles`, `rounds` | points of a surface for the tail, most repetitions of wave and tail | 256, 10 |
+| `profiles_file` | table of the [fast ions for the transport](https://github.com/itpplasma/milca/blob/main/docs/fast-ions.md), needs `equilibrium` | none |
 | `fields_file` | table of the field and the absorbed power in the plane | none |
 
 Output of the example:
 
 ```text
-#  mode  defect  unresolved  shares of the species
-    -12 -4.98E-11  4.13E-03  0.02280  0.33966  0.63753
+# round  mode  defect  unresolved  shares of the species
+  1    -12 -4.98E-11  4.13E-03  0.02280  0.33966  0.63753
 # species, share of the absorbed power
 e          0.02280
 D          0.33966
@@ -53,4 +56,16 @@ waves take 7 to 9 s on 16 cores, 64 × 64 a minute and 2.4 GB on 32 cores. Witho
 Then follow the power density and the power inside of each shell, and the power ledger. The electrons can have a negative density in
 a shell that is thinner than a wavelength. Their sum over the surfaces inside is the result.
 
-All ions are Maxwellians. A strongly heated minority forms a tail that changes its absorption, which the program does not include.
+## Tail of the heated ions
+
+A strongly heated minority forms a tail that gives much of its power to the electrons and changes the absorption. `tail = F, F, T` solves for the distribution of the third species
+([equations and limits](https://github.com/itpplasma/milca/blob/main/docs/ion-cyclotron-tail.md)):
+
+```sh
+nested_equilibrium --config ../heating/tokamak.nml
+ion_cyclotron tail.nml
+```
+
+The program repeats wave and distribution until both fit, here six times in a minute on 8 cores. The table then has the power densities to electrons and ions with the tail and its energy
+density. 1 MW to 5 % hydrogen gives 0.38 MW from the hydrogen to the electrons and 0.24 MW to the ions. Orbits have no width, so that losses are missing. The last columns compare the field that
+the absorbed power needs with that of the wave. Far from 1 the shape of the tail is uncertain in this shell.
