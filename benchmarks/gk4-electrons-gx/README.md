@@ -8,7 +8,8 @@ W. Dorland, I. Abel, R. Gaur, P. Kim, M. Martin and T. Qian.
 | Setting | MILCA | GX, published |
 |---|---|---|
 | points in x, y, along the line | 192, 64, 24 | same |
-| velocity | 16 Gauss-Hermite nodes, 4 or 8 Gauss-Laguerre nodes | 16 Hermite, 4 or 8 Laguerre moments: the same polynomials |
+| parallel velocity | 16 Gauss-Hermite nodes | 16 Hermite moments: the same polynomials |
+| perpendicular velocity | 4 or 8 Gauss-Laguerre nodes in `mu B_min`, `J0` at the nodes | 4 or 8 Laguerre moments in `mu B(z)`, `J0` by its Laguerre series: other functions |
 | box | `y0 = 28.2`, linked by twist and shift | same |
 | `a/L_T`, `a/L_n` of both species, `T_i/T_e` | 2.49, 0.8, 1 | same |
 | `m_e/m_i` | 2.7e-4 | 1/3670 |
