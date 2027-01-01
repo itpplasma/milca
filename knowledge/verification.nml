@@ -75,6 +75,8 @@
 &rung name = 'conversion_formula', field = 'waves', level = 'reduced', configuration = 'both', label = 'conversion at the cut-off for a long gradient', milca = 'ec_conversion' /
 &rung name = 'electron_orbit', field = 'waves', level = 'principles', configuration = 'both', label = 'relativistic orbit of an electron in a beam of waves', milca = 'test of ec_startup' /
 &rung name = 'electron_capture', field = 'waves', level = 'reduced', configuration = 'both', label = 'energy of captured electrons at the breakdown', milca = 'ec_startup', gap = 'avalanche, time of the breakdown, warm electrons' /
+&rung name = 'ion_cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'tunnelling of the fast wave, response of a hot plasma from the orbits' /
+&rung name = 'ion_cyclotron_waves', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'full waves near the gyrofrequencies of the ions', milca = 'ic_solve', gap = 'other distributions than Maxwellians, several toroidal modes in a stellarator' /
 &rung name = 'hot_dielectric', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'dielectric tensor from the distribution function' /
 
 ! models: fast particles
@@ -393,6 +395,10 @@
     parameter = 'b', range_lo = 0.01, range_hi = 5.6, error = 1e-8, 1e-10, deviation = 7e-13, shared = 'not relativistic', test = 'ec_bernstein_dispersion' /
 &pair name = 'bernstein_layer', first = 'cyclotron_layer_warm', second = 'bernstein_rays', kind = 'limit', configuration = 'both', quantity = 'wave number behind the upper hybrid layer',
     parameter = 'T_e [keV]', range_lo = 0.0064, range_hi = 0.0256, term = '\(b\) and \(\varepsilon_{xy}^2/(\varepsilon_{xx}N^2)\)', neglected = 0.085, error = 0.007, 1e-6, deviation = 0.044, cause = 'electromagnetic part, falls with the temperature', shared = 'flat layer', test = 'ec_bernstein_full' /
+&pair name = 'ion_cyclotron_tunnel', first = 'ion_cyclotron_exact', second = 'ion_cyclotron_waves', kind = 'limit', configuration = 'both', quantity = 'fast wave transmitted through the hybrid resonance of a minority',
+    parameter = 'n_H/n_e', range_lo = 0.01, range_hi = 0.04, term = 'collisions of the minority, rate 1e-3 of the frequency', neglected = 0.036, error = 0, 0.007, deviation = 0.029, cause = 'collisions, 0.7 % with the same collisions in both', shared = 'flat layer, cold ions', test = 'ic_waves_budden' /
+&pair name = 'ion_cyclotron_response', first = 'ion_cyclotron_exact', second = 'ion_cyclotron_waves', kind = 'equations', configuration = 'both', quantity = 'field of a current in a uniform hot plasma with an oblique field',
+    parameter = '\lambda', range_lo = 0.008, range_hi = 3.4, error = 1e-7, 1e-6, deviation = 7.5e-7, shared = 'Maxwellians with two temperatures', test = 'ic_waves_tensor', 'ic_waves_oblique' /
 &pair name = 'breakdown_energy', first = 'electron_orbit', second = 'electron_capture', kind = 'limit', configuration = 'both', quantity = 'energy of captured electrons at the first and second harmonic',
     parameter = '\delta/\delta_n', range_lo = 0.6, range_hi = 0.9, term = 'period of the motion in the wave over the time in the beam', neglected = 0.04, error = 0.002, 0, deviation = 0.027, cause = 'finite time in the beam', shared = 'X mode across the field, no collisions', test = 'ec_startup_orbit', 'ec_startup_window' /
 &pair name = 'wall_load', first = 'neutron_exact', second = 'neutron_3d', kind = 'equations', configuration = 'both', quantity = 'neutron load of a sphere with a source at the distance e from the centre, and of a ring',

@@ -111,6 +111,7 @@ Overview with programs, comparisons and open problems:
 - [Electron cyclotron waves: rays, absorption and power deposition](electron-cyclotron-waves.md)
 - [Conversion of cyclotron waves above the cut-off density](cyclotron-wave-conversion.md)
 - [Start of a plasma with cyclotron waves](cyclotron-start-up.md)
+- [Ion cyclotron waves](ion-cyclotron-waves.md)
 - [Neutral beams: births, heating, current and torque](neutral-beams.md)
 - [Fast ions: deposition, pressure, current and losses for the transport](fast-ions.md)
 

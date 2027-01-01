@@ -32,6 +32,9 @@ The worst comparison decides a rung. Passed are verified and accepted. All diffe
 | beam | Fokker-Planck equation of fast ions | a | missing | exact solution: steady distribution of an isotropic source and decay to a Maxwellian, with order of convergence |
 | beam | Fokker-Planck equation of fast ions | c | missing | ASCOT5: distribution of slowed down beam ions in a uniform plasma and in a tokamak |
 | beam | Fokker-Planck equation of fast ions | d | missing | spectra of fast ions: published spectrum of neutral particles or of fast-ion light with the profiles of the discharge |
+| wave | full waves near the gyrofrequencies of the ions | b | missing | other distributions than Maxwellians, several toroidal modes in a stellarator |
+| wave | full waves near the gyrofrequencies of the ions | c | missing | AORSA: power of the species in a tokamak for minority, second harmonic and three-ion heating, both converged in the modes |
+| wave | full waves near the gyrofrequencies of the ions | d | missing | minority and three-ion heating: published power split or deposition with equilibrium, profiles and minority share of the discharge |
 | wave | dielectric tensor from the distribution function | a | missing | cold plasma and weakly relativistic Maxwellian: test of the tensor in both limits with the order in the temperature |
 | wave | dielectric tensor from the distribution function | c | missing | open solver of the hot dispersion relation: roots for electron cyclotron waves at 1 to 20 keV from a second code |
 | wave | dielectric tensor from the distribution function | d | missing | absorption of a transmitted wave: published transmission with measured density and temperature, the same data test the rays |
@@ -141,6 +144,7 @@ Number: largest difference among the comparisons that decide the state, with a l
 | wave | rays over several passes with reflection at the wall | [verified 3e-7](verification.md#waves) | [accepted 0.8 %](verification.md#waves) | [undecided 2.4 %](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-waves.md#comparison-with-other-codes) | [undecided 36 %](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-waves.md#comparison-with-experiments) | 2/4 |
 | wave | full waves in a layered cold plasma | [accepted 0.6 %](verification.md#waves) | [accepted 0.9 %](verification.md#waves) | [undecided 11 %](https://github.com/itpplasma/milca/blob/main/docs/cyclotron-wave-conversion.md#other-codes) | blocked | 2/4 |
 | wave | rays and absorption of the electron Bernstein wave | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/cyclotron-wave-conversion.md#checks) | [accepted 4.4 %](verification.md#waves) | [open 4.6 %](https://github.com/itpplasma/milca/blob/main/docs/cyclotron-wave-conversion.md#rays-of-the-bernstein-wave) | blocked | 2/4 |
+| wave | full waves near the gyrofrequencies of the ions | [accepted 2.9 %](verification.md#waves) | missing | missing | missing | 1/4 |
 | wave | dielectric tensor from the distribution function | missing | [open 9.6 %](verification.md#waves) | missing | missing | 0/4 |
 | fuelling | pellet ablation, deposition and drift | [verified 1e-12](https://github.com/itpplasma/milca/blob/main/docs/pellet-fuelling.md#limits) | missing | [undecided 220 %](https://github.com/itpplasma/milca/blob/main/docs/pellet-fuelling.md#measurements) | [undecided 100 %](https://github.com/itpplasma/milca/blob/main/docs/pellet-fuelling.md#measurements) | 1/4 |
 | fusion | alpha heating with a critical energy | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/profile-transport.md#limits) | [accepted 1.9 %](verification.md#fast-particles) | missing | blocked | 2/4 |
@@ -174,7 +178,7 @@ Number: largest difference among the comparisons that decide the state, with a l
 | scaling | scaling laws of the energy confinement | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#program) | [accepted 11 %](verification.md#burn-and-power-balance) | [undecided 2.9 %](https://github.com/itpplasma/milca/blob/main/docs/confinement-laws.md#other-codes) | [open 99 %](https://github.com/itpplasma/milca/blob/main/docs/confinement-laws.md#stellarators) | 2/4 |
 | scaling | posterior of scaling laws over classes and devices | [verified 3e-8](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#conversion) | [verified 0.1 %](verification.md#turbulence-and-confinement) | [accepted 1.0 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) | [open 19 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels) | 3/4 |
 
-57 of 156 rungs are passed.
+58 of 160 rungs are passed.
 
 ## Comparisons
 
