@@ -48,7 +48,7 @@ def compare():
         if ours is None:
             continue
         print(f"{name:26} {end:>4}", *(f"{m:8.2f} +- {e:5.2f} {o:8.2f} |" for m, e, o in zip(mean, error, ours)),
-              f"{ours[0] / mean[0]:.2f}, drift {x[-1]}")
+              f"{ours[0] / mean[0]:.2f}, drift {x[-1]}", *["not settled"] * (abs(float(x[-1])) * mean[0] > 3 * error[0]))
 
 
 if __name__ == "__main__":

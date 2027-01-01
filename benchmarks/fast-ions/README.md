@@ -31,6 +31,7 @@ python benchmarks/fast-ions/compare.py collect gs2 gs > benchmarks/fast-ions/res
 python benchmarks/fast-ions/compare.py collect cgyro cg > benchmarks/fast-ions/results/cgyro.csv
 python benchmarks/fast-ions/compare.py codes
 python benchmarks/fast-ions/compare.py gene
+python benchmarks/fast-ions/cases.py transport gx gx nx=120 ny=80 t_max=300
 python benchmarks/fast-ions/nonlinear.py collect gx > benchmarks/fast-ions/results/gx_nonlinear.csv
 python benchmarks/fast-ions/nonlinear.py compare
 ```
@@ -41,6 +42,7 @@ python benchmarks/fast-ions/nonlinear.py compare
 - GS2 takes `beta` with the vacuum field at the centre. The magnetic cases have no pressure in the line (`beta_prime_input=0`), no fluctuation of `|B|` in either code.
 - `collect cgyro` keeps a run only if the growth rate of its last ten rows varies by less than 0.2 %. The magnetic cases with helium 3 had not settled and are missing. Rows `xi` change the number of pitch angles at 9 `T_e`.
 - `N_FIELD=3` in the magnetic cases of CGYRO contains the fluctuation of `|B|`. MILCA takes the curvature drift in place of the grad-B drift instead.
+- GX runs of `cases.py transport gx` with `nx=120 ny=80 t_max=300`, the finer grid with `nx=160 ny=96 t_max=250`. GX leaves out the fluctuation of `|B|` and keeps the grad-B drift. The fluxes of the rule with this drift come from `fast_ion_cases` built without the line of `gk_line_setup` that sets `gradb` to the curvature.
 - CGYRO counts frequencies with the opposite sign. GS2 takes speeds over `(2 T_e/m_D)^(1/2)`, so that its `k_y` and frequencies are those of MILCA times and over `2^(1/2)`.
 - GS2 reads a namelist only if its name stands alone on the line, and runs with its default values otherwise.
 - In GS2 the two cases with 20 % alpha particles do not settle: an electron mode grows nearly as fast, in MILCA 0.103 at a frequency of -0.079. `compare.py` leaves them out.
