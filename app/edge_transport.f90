@@ -66,7 +66,7 @@ program edge_transport_main
     ! potential solves the electric potential with these from the balance of currents, with
     ! the diffusivity d_current_m2_s across the field and, inside rho = 1, the field that
     ! balances the ion pressure with the poloidal flow poloidal_flow dTi/dr/(e B). drifts
-    ! scales E x B and the magnetic drifts, which act outside rho = drift_rho.
+    ! scales E x B and the magnetic drifts.
     ! neoclassical adds the heat conduction of the ions in an axisymmetric field inside
     ! rho = 1 and replaces poloidal_flow, both from the profiles in one dimension.
     logical :: neoclassical = .false.
@@ -125,7 +125,7 @@ program edge_transport_main
         decay_m = 0.02_dp, particles_s = 0, particle_rho = 1, particle_width = 0.05_dp, &
         d_core_m2_s = 0.3_dp, d_edge_m2_s = 0.3_dp, viscosity_ratio = 1, &
         stress_limit = 0.5_dp, conduction_ratio = 0, d_current_m2_s = 0.01_dp, poloidal_flow = 1.17_dp, &
-        drifts = 0, drift_rho = 0.9_dp, flute_limit = 0
+        drifts = 0, flute_limit = 0
     ! &numerics: nodes in R and Z over the box, planes around the torus, steps of the field
     ! line between them, nodes of the interpolation in each direction; step of the lines
     ! that measure the length to the wall and the length that counts as closed; nodes on
@@ -146,7 +146,7 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
-        conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, drift_rho, &
+        conduction_ratio, potential, d_current_m2_s, poloidal_flow, drifts, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
         impurity_radiates, radiator, radiator_share, radiator_rho, radiator_ne_tau, &
@@ -383,9 +383,6 @@ contains
         flow%y(3, :) = model%ln_n
         if (potential) then
             model%drift = drifts
-            ! Inside, the mean free path is too long for the drift heat fluxes of a fluid. The
-            ! transport by drifts there belongs to the coefficients.
-            model%drifting = min(max((label%rho - drift_rho)/0.05_dp, 0.0_dp), 1.0_dp)
             model%ds = 0*model%d + d_current_m2_s
             model%ambipolar = merge(1.0_dp, 0.0_dp, label%rho < 1)
             model%poloidal = 0*model%d + poloidal_flow

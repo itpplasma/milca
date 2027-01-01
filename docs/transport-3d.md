@@ -188,8 +188,9 @@ A plasma that already carries currents, such as the one to which the atoms are a
 and drifts it would leave its state first.
 
 `start_csv` takes the `_nodes.csv` of an earlier run with the same fields as first guess, on the same or another grid.
-With `atom_rounds` the particles start in this plasma. Between two grids the interpolated fields would drive large currents. With a potential such a run takes only the atoms from the file and solves the plasma without atoms first. TCV-X21 with atoms and conduction without the
-kinetic reduction (`free_length_m` below zero) converges from there in 21 steps, from the start at rest it stalls.
+With `atom_rounds` and the same grid the particles start in this plasma. On another grid the errors of the interpolated fields would drive large currents. The potential takes them up in the first
+steps, which are too short for the plasma to move. A single null with potential and drifts takes 30 steps from a coarser grid and 68 from a plasma at rest (`edge_transport_restart_app`).
+TCV-X21 with atoms and conduction without the kinetic reduction (`free_length_m` below zero) converges from such a start in 21 steps, from the start at rest it stalls.
 
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
 ([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV. The default is 0.01 m²/s. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
@@ -295,7 +296,7 @@ The steady plasma \(U\) of the balance \(F(U,c)=0\) with coefficients \(c_j\) ha
 
 $$\frac{\partial F}{\partial U}\,\frac{\partial U}{\partial\ln c_j}=-\frac{\partial F}{\partial\ln c_j}, \tag{23}$$
 
-at given density with the source as further unknown. The matrix of Newton leaves out how \(n\) and \(T_e\) change the Coulomb logarithm and how the drifts change the stress.
+at given density with the source as further unknown. On TCV-X21 with drifts and fluid atoms (23) agrees with differences of plasmas solved again within 0.03 to 0.9 % in \(n\), \(T\), \(u\) and \(\phi\) at 1591 places. The matrix of Newton leaves out how \(n\) and \(T_e\) change the Coulomb logarithm and how the drifts change the stress.
 (23) is therefore iterated: differences of all of \(F\) along the last \(\partial U\) give the defect, and the matrix gives its correction, until it is below \(10^{-5}\). `flow_response` does this for
 \(\chi_e\), \(\chi_i\), \(D\) with the viscosity across the field, the viscosity alone, the heating, the density at the separatrix, \(1-\) recycling and the share of the
 radiating impurity. What the particles add to the fluid of the atoms is held.
@@ -303,7 +304,8 @@ radiating impurity. What the particles add to the fluid of the atoms is held.
 `probe_csv` with the columns `r_m,phi_rad,z_m,surface` asks for the plasma at these places. `<case_id>_probes.csv` then holds \(n\), \(T_e\), \(T_i\), \(u\), \(\phi\), their slopes in \(R\) and \(Z\)
 and their derivatives (23). Between the nodes they follow from a plane through \(\ln n\), \(\ln T\), \(u\) and \(\phi\) of the nodes within 1.5 cells, by least squares. With the name of a wall in `surface` the density is that at the sheath,
 \(n=\Gamma_\parallel/c_s\) with the ions \(\Gamma_\parallel\) that arrive along the field. The field has to be axisymmetric.
-[TIAGO](https://github.com/itpplasma/tiago/blob/main/docs/edge-probes.md) fits the coefficients to probes with this file.
+[TIAGO](https://github.com/itpplasma/tiago/blob/main/docs/edge-probes.md) fits the coefficients to probes with this file. From such signals of a calculated plasma with noise it finds \(D\), \(\chi_e\), \(\chi_i\), \(1-\) recycling
+and the density again within 1.7 standard deviations of 3, 5, 3, 35 and 1.5 %.
 
 ## Radius and one dimension
 
@@ -335,6 +337,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | boxes per plane and ripple of a coil outside, \(\rho\) | 0.008 |
 | circular surfaces, \(\rho\) and \(G\) of (11) | within 0.011 and 5 % with 12 nodes over the radius |
 | \(T_e+T_i\) between axis and edge against a cylinder | 1.000 in 2D, 0.981 in 1D |
+| plasma that turns at 10 km/s on closed surfaces, diffusivity of its loss, 28 and 56 cells | 1.1 and 0.11 m²/s |
 | derivatives (23) in six coefficients against plasmas solved with others, plasma and ions on the wall | \(10^{-4}\) |
 | Jacobian, derivative in \(\chi\) | \(2\cdot10^{-9}\), \(4\cdot10^{-9}\) against differences |
 | isothermal flow between two plates, exact solution, 45 planes | \(T\) 0.2 %, \(n\) 2.4 %, Mach number 0.029, orders 1.0, 0.8, 0.75 |
@@ -453,33 +456,21 @@ The same plasma and heating with two nulls and with a limiter on the inner wall,
 | largest load | 5.9 inner, 7.0 outer MW/m² | 3.3 inner, 5.7 outer MW/m², upper and lower equal to \(10^{-14}\) | 10.1 MW/m² |
 | power on inner and outer targets | 44, 55 % | 32, 68 % | 93 % on the limiter |
 
-Potential with \(D_\sigma=1\) m²/s and drifts outside \(\rho=0.9\) in the case with one null, 68 × 110 nodes:
+Potential and full drifts outside \(\rho=0.9\) in the case with one null for both signs of the field, \(D=0.3\) m²/s next to the separatrix, 68 × 110 nodes. The magnetic drift of the ions points up for \(B_\varphi>0\):
 
-| | without | potential | potential and drifts |
+| | no drifts | \(B_\varphi>0\) | \(B_\varphi<0\) |
 |---|---|---|---|
-| largest load inner, outer, MW/m² | 5.1, 7.0 | 4.3, 6.2 | 3.4, 3.9 |
-| power on inner and outer targets | 45, 54 % | 45, 55 % | 42, 55 % |
-| stored energy | 441 kJ | 437 kJ | 399 kJ |
-| mean density inside \(\rho=0.5\), 10¹⁹ m⁻³ | 1.3 | 1.3 | 0.86 |
-| power on the wall against input | \(1\cdot10^{-4}\) | \(1\cdot10^{-4}\) | \(2\cdot10^{-3}\) |
+| mean density at \(\rho<0.5\), 10¹⁹ m⁻³ | 3.21 | 3.72 | 1.60 |
+| mean density at \(\rho=1\) | 1.37 | 0.85 | 0.92 |
+| \(T_e\), \(T_i\) on the axis, keV | 6.3, 6.3 | 5.2, 5.3 | 11.0, 11.7 |
+| stored energy | 482 kJ | 436 kJ | 366 kJ |
+| power on the inner, outer target | 1.85, 2.14 MW | 1.49, 2.46 MW | 1.88, 2.06 MW |
+| largest load inner, outer | 5.4, 6.9 MW/m² | 3.3, 5.5 MW/m² | 4.5, 4.6 MW/m² |
+| density above over below the axis plane, \(0.9<\rho<1\) | 0.99 | 0.96 | 1.02 |
+| \(T_i\) above over below there | 1.00 | 1.09 | 0.95 |
+| power on the wall against input | \(-9\cdot10^{-4}\) | \(2\cdot10^{-3}\) | \(-3\cdot10^{-4}\) |
 
-\(\phi\) is 160 V on average for \(1.05<\rho<1.2\), 3 to 4 \(T_e/e\). On 136 × 220 nodes the potential alone gives 453 kJ, 5.5 and
-6.1 MW/m². The loss of density through the edge by drifts has not been compared between grids.
-
-Both signs of the field at 40 % of the drifts, 68 × 110 nodes, where the magnetic drift of the ions points up for \(B_\varphi>0\):
-
-| | \(B_\varphi>0\) | \(B_\varphi<0\) |
-|---|---|---|
-| density above over below the axis plane, \(0.9<\rho<1\) | 0.95 | 1.10 |
-| \(T_i\) above over below there | 1.10 | 0.88 |
-| Mach number at the outer, inner midplane, \(1<\rho<1.05\) | -0.15, 0.40 | -0.05, 0.29 |
-| power on the inner, outer target | 1.722, 2.213 MW | 1.724, 2.211 MW |
-| largest load inner, outer | 3.79, 5.15 MW/m² | 3.73, 5.12 MW/m² |
-| stored energy | 418 kJ | 404 kJ |
-
-The asymmetry between above and below changes sign with the field, that between the targets does not: it changes by 0.1 % of the power. The targets are
-hot, \(T_e\) 60 to 80 eV, and conduction along the lines sets their shares. Neutrals, radiation and the flow of E x B through the sheath are not in the model.
-At more than 55 % of the drifts and \(B_\varphi<0\) the iteration fails, \(T_i\) falls to a few eV in single cells above the midplane next to the separatrix.
+GRIDTEXT
 
 Carbon in this tokamak without the potential, ionised at \(\rho=1.02\), ADAS rates of 1996. The shares are ions into each surface:
 
@@ -625,15 +616,17 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 | measured, peak | 33 ± 6 / 12 ± 3 | 19 ± 4 / 18 ± 1 | |
 | measured, integral | 32 / 16 | 21 / 17 | |
 | no drifts, fluid atoms | 26, 32 | 26, 43 | 3.64 |
-| drifts, fluid atoms, peak | 34 / 11 | 22 / 14 | 3.35 / 2.90 |
-| integral | 50 / 22 | 42 / 28 | |
-| drifts, kinetic atoms, 2.1 % carbon, peak | 15 / 8 | 12 / 10 | 1.41 / 2.00 |
-| integral | 22 / 16 | 24 / 17 | |
+| drifts, fluid atoms, peak | 37 / 12 | 21 / 15 | 3.29 / 3.06 |
+| integral | 51 / 23 | 42 / 32 | |
+| drifts, kinetic atoms, peak | 18 / 8 | 12 / 11 | 2.05 / 2.14 |
+| integral | 25 / 15 | 26 / 20 | |
+| drifts, kinetic atoms, 2.1 % carbon, peak | 16 / 8 | 12 / 11 | 1.45 / 1.82 |
+| integral | 22 / 15 | 23 / 20 | |
 | SOLPS-ITER, which fitted the coefficients to these data | | | 1.34 to 1.39 |
 
-- Drifts bring the asymmetry of the targets, kinetic atoms the integral at the outer one. The profiles there are too wide. With the \(\nabla B\) drift away from the X-point the targets are too hot.
+- Drifts bring the asymmetry of the targets, kinetic atoms lower the integral at the outer one to 1.1 to 1.2 of the measured one. The profiles there are too wide. With the \(\nabla B\) drift away from the X-point the targets are too hot.
 - The rounds of the particles start in the plasma of the fluid atoms or in that of another case. Both end in the same state within \(5\cdot10^{-4}\) in \(\ln n\) (root mean square, the largest difference is \(5\cdot10^{-3}\)).
-- `ion_markers` = 20000 guiding centres in the plasma without drifts return the peaks of the fluid within 10 % and the integrals within 7 %. With drifts and kinetic atoms they bring 1.3 times the ions of the fluid to the inner target. The potential does not respond to them.
+- `ion_markers` = 20000 guiding centres in the plasma without drifts return the peaks of the fluid within 10 % and the integrals within 7 %. With drifts and kinetic atoms they bring 1.25 and 1.33 times the ions of the fluid to the inner target. The potential does not respond to them.
 - The score, its cases and other codes are in [plasma-edge](https://github.com/itpplasma/plasma-edge).
 
 ## Limits of validity

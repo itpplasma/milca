@@ -994,56 +994,12 @@ pure elemental subroutine cross_current(li, la, lb, ei, ii, ia, ib, pi, pa, pb, 
 end subroutine cross_current
 
 
-pure elemental subroutine carried_face(za, zb, ua, ub, s, ff, ff_za, ff_zb, ff_ua, ff_ub, fp, fp_za, &
-        fp_zb, fp_ua, fp_ub)
-    real(dp), intent(in) :: za, zb, ua, ub, s
-    real(dp), intent(out) :: ff, ff_za, ff_zb, ff_ua, ff_ub, fp, fp_za, fp_zb, fp_ua, fp_ub
-    real(dp) :: exp_za, exp_zb, exp_za_p_exp_zb, exp_za_m_exp_zb, inv_exp_za_p_exp_zb, prod, &
-        s_prod_cube, prod_s_prod_cube, exp_za_p_exp_zb_p_prod, one_m_prod, four_prod_s_prod_cube, &
-        prod_s_prod_cube_p_one, total, prod_p_one, one_m_prod_s_prod_cube, prod_m_prod, ua_m_ub, total_2, &
-        prod_2, prod_3, quarter_total_2
-
-    exp_za = exp(za)
-    exp_zb = exp(zb)
-    exp_za_p_exp_zb = exp_za + exp_zb
-    exp_za_m_exp_zb = exp_za - exp_zb
-    inv_exp_za_p_exp_zb = 1.0_dp/exp_za_p_exp_zb
-    prod = exp_za_m_exp_zb*inv_exp_za_p_exp_zb
-    s_prod_cube = s*prod**3
-    prod_s_prod_cube = prod*s_prod_cube
-    exp_za_p_exp_zb_p_prod = exp_za_p_exp_zb + exp_za_m_exp_zb*prod_s_prod_cube
-    one_m_prod = 1 - prod
-    four_prod_s_prod_cube = prod_s_prod_cube*4
-    prod_s_prod_cube_p_one = prod_s_prod_cube + 1
-    total = prod_s_prod_cube_p_one + one_m_prod*four_prod_s_prod_cube
-    prod_p_one = prod + 1
-    one_m_prod_s_prod_cube = 1 - prod_s_prod_cube
-    prod_m_prod = four_prod_s_prod_cube*prod_p_one - one_m_prod_s_prod_cube
-    ua_m_ub = ua - ub
-    total_2 = ua + ub + ua_m_ub*prod_s_prod_cube
-    prod_2 = exp_za_p_exp_zb_p_prod*0.25_dp
-    prod_3 = ua_m_ub*inv_exp_za_p_exp_zb*s_prod_cube*exp_za_p_exp_zb_p_prod
-    quarter_total_2 = total_2*0.25_dp
-    ff = exp_za_p_exp_zb_p_prod*0.5_dp
-    ff_za = exp_za*total*0.5_dp
-    ff_zb = -prod_m_prod*exp_zb*0.5_dp
-    ff_ua = 0
-    ff_ub = 0
-    fp = total_2*prod_2
-    fp_za = exp_za*(one_m_prod*prod_3 + total*quarter_total_2)
-    fp_zb = -exp_zb*(prod_p_one*prod_3 + prod_m_prod*quarter_total_2)
-    fp_ua = prod_s_prod_cube_p_one*prod_2
-    fp_ub = one_m_prod_s_prod_cube*prod_2
-
-end subroutine carried_face
-
-
 pure elemental subroutine drift_moments(li, ii, u, k0, fn, fn_li, fn_ii, fn_u, fp, fp_li, fp_ii, &
         fp_u, fe, fe_li, fe_ii, fe_u)
     real(dp), intent(in) :: li, ii, u, k0
     real(dp), intent(out) :: fn, fn_li, fn_ii, fn_u, fp, fp_li, fp_ii, fp_u, fe, fe_li, fe_ii, fe_u
-    real(dp) :: exp_li, exp_ii, k0_u, k0_u_u, exp_li_exp_ii_p_k0_u_u, exp_li_exp_ii, exp_li_k0_u, &
-        two_exp_ii, prod, c9_2_k0_u_u, prod_2
+    real(dp) :: exp_li, exp_ii, k0_u, k0_u_u, exp_li_exp_ii_p_k0_u_u, exp_li_exp_ii, &
+        exp_li_exp_ii_u, c7_2_k0_u_u, exp_li_exp_ii_total
 
     exp_li = exp(li)
     exp_ii = exp(ii)
@@ -1051,41 +1007,23 @@ pure elemental subroutine drift_moments(li, ii, u, k0, fn, fn_li, fn_ii, fn_u, f
     k0_u_u = k0_u*u
     exp_li_exp_ii_p_k0_u_u = exp_li*(exp_ii + k0_u_u)
     exp_li_exp_ii = exp_li*exp_ii
-    exp_li_k0_u = exp_li*k0_u
-    two_exp_ii = exp_ii*2
-    prod = exp_li*u*(k0_u_u + two_exp_ii)
-    c9_2_k0_u_u = k0_u_u*4.5_dp
-    prod_2 = exp_li*(k0_u_u**2 + exp_ii*(c9_2_k0_u_u + exp_ii*2.5_dp))
+    exp_li_exp_ii_u = exp_li_exp_ii*u
+    c7_2_k0_u_u = k0_u_u*3.5_dp
+    exp_li_exp_ii_total = exp_li_exp_ii*(c7_2_k0_u_u + exp_ii*2.5_dp)
     fn = exp_li_exp_ii_p_k0_u_u
     fn_li = exp_li_exp_ii_p_k0_u_u
     fn_ii = exp_li_exp_ii
-    fn_u = exp_li_k0_u*2
-    fp = prod
-    fp_li = prod
-    fp_ii = exp_li_exp_ii*u*2
-    fp_u = exp_li*(two_exp_ii + k0_u_u*3)
-    fe = prod_2
-    fe_li = prod_2
-    fe_ii = exp_li_exp_ii*(c9_2_k0_u_u + exp_ii*5)
-    fe_u = exp_li_k0_u*(exp_ii*9 + k0_u_u*4)
+    fn_u = exp_li*k0_u*2
+    fp = exp_li_exp_ii_u
+    fp_li = exp_li_exp_ii_u
+    fp_ii = exp_li_exp_ii_u
+    fp_u = exp_li_exp_ii
+    fe = exp_li_exp_ii_total
+    fe_li = exp_li_exp_ii_total
+    fe_ii = exp_li_exp_ii*(c7_2_k0_u_u + exp_ii*5)
+    fe_u = k0_u*exp_li_exp_ii*7
 
 end subroutine drift_moments
-
-
-pure elemental subroutine drift_fade(ga, gb, fs, fs_ga, fs_gb)
-    real(dp), intent(in) :: ga, gb
-    real(dp), intent(out) :: fs, fs_ga, fs_gb
-    real(dp) :: inv_ga_p_gb, inv_ga_p_gb_ga_m_gb, inv_ga_p_gb_ga_m_gb_sq, prod
-
-    inv_ga_p_gb = 1.0_dp/(ga + gb)
-    inv_ga_p_gb_ga_m_gb = inv_ga_p_gb*(ga - gb)
-    inv_ga_p_gb_ga_m_gb_sq = inv_ga_p_gb_ga_m_gb**2
-    prod = inv_ga_p_gb*inv_ga_p_gb_ga_m_gb*inv_ga_p_gb_ga_m_gb_sq*4
-    fs = inv_ga_p_gb_ga_m_gb_sq**2
-    fs_ga = prod*(1 - inv_ga_p_gb_ga_m_gb)
-    fs_gb = -prod*(inv_ga_p_gb_ga_m_gb + 1)
-
-end subroutine drift_fade
 
 
 pure elemental subroutine atom_node(li, ln, ii, kc, ki, kr, pl, pr, vol, m, qe, fd, fd_li, fd_ln, &
@@ -1542,60 +1480,5 @@ pure elemental subroutine atom_side(ni, ii, ui, area, pump, rel, lim, m, qe, fn,
     fi_ui = -prod_m_ui*one_m_pump
 
 end subroutine atom_side
-
-
-pure elemental subroutine ion_drift_fade(la, ia, ua, lb, ib, ub, k0, fs, fs_la, fs_ia, fs_ua, fs_lb, &
-        fs_ib, fs_ub)
-    real(dp), intent(in) :: la, ia, ua, lb, ib, ub, k0
-    real(dp), intent(out) :: fs, fs_la, fs_ia, fs_ua, fs_lb, fs_ib, fs_ub
-    real(dp) :: exp_ia, exp_ib, exp_ia_p_exp_ib, ua_m_ub, ua_m_ub_k0, inv_total, prod, prod_sq, &
-        exp_la, exp_ia_exp_la, exp_lb, exp_lb_exp_ib, inv_total_2, inv_total_2_total, total, &
-        exp_ia_exp_ia_exp_la, exp_lb_exp_ib_exp_ib, inv_total_3, inv_total_3_total, total_2, total_total_2, &
-        one_m_prod, prod_2, prod_3, prod_4, prod_5, one_m_prod_prod_sq, four_one_m_prod_prod_sq, &
-        total_total_2_inv_total, prod_6, four_one_m_prod, prod_7, prod_8, prod_9
-
-    exp_ia = exp(ia)
-    exp_ib = exp(ib)
-    exp_ia_p_exp_ib = exp_ia + exp_ib
-    ua_m_ub = ua - ub
-    ua_m_ub_k0 = ua_m_ub*k0
-    inv_total = 1.0_dp/(exp_ia_p_exp_ib + ua_m_ub*ua_m_ub_k0)
-    prod = exp_ia_p_exp_ib*inv_total
-    prod_sq = prod**2
-    exp_la = exp(la)
-    exp_ia_exp_la = exp_ia*exp_la
-    exp_lb = exp(lb)
-    exp_lb_exp_ib = exp_lb*exp_ib
-    inv_total_2 = 1.0_dp/(exp_ia_exp_la + exp_lb_exp_ib)
-    inv_total_2_total = inv_total_2*(exp_ia_exp_la - exp_lb_exp_ib)
-    total = 1 - inv_total_2_total**2
-    exp_ia_exp_ia_exp_la = exp_ia*exp_ia_exp_la
-    exp_lb_exp_ib_exp_ib = exp_lb_exp_ib*exp_ib
-    inv_total_3 = 1.0_dp/(exp_ia_exp_ia_exp_la + exp_lb_exp_ib_exp_ib)
-    inv_total_3_total = inv_total_3*(exp_ia_exp_ia_exp_la - exp_lb_exp_ib_exp_ib)
-    total_2 = 1 - inv_total_3_total**2
-    total_total_2 = total*total_2
-    one_m_prod = 1 - total_total_2*prod_sq
-    prod_2 = total*inv_total_3*inv_total_3_total
-    prod_3 = exp_ia*prod_2*(1 - inv_total_3_total)
-    prod_4 = inv_total_2*inv_total_2_total*total_2
-    prod_5 = prod_4*(1 - inv_total_2_total)
-    one_m_prod_prod_sq = one_m_prod*prod_sq
-    four_one_m_prod_prod_sq = one_m_prod_prod_sq*4
-    total_total_2_inv_total = total_total_2*inv_total
-    prod_6 = total_total_2_inv_total*prod*(1 - prod)
-    four_one_m_prod = one_m_prod*4
-    prod_7 = one_m_prod_prod_sq*total_total_2_inv_total*ua_m_ub_k0*8
-    prod_8 = exp_ib*prod_2*(inv_total_3_total + 1)
-    prod_9 = prod_4*(inv_total_2_total + 1)
-    fs = one_m_prod**2
-    fs_la = exp_ia_exp_la*four_one_m_prod_prod_sq*(prod_3 + prod_5)
-    fs_ia = -exp_ia*four_one_m_prod*(prod_6 - prod_sq*exp_la*(prod_5 + prod_3*2))
-    fs_ua = prod_7
-    fs_lb = -exp_lb_exp_ib*four_one_m_prod_prod_sq*(prod_8 + prod_9)
-    fs_ib = -exp_ib*four_one_m_prod*(prod_6 + exp_lb*prod_sq*(prod_9 + prod_8*2))
-    fs_ub = -prod_7
-
-end subroutine ion_drift_fade
 
 end module milca_edge_transport_leaves

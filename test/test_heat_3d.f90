@@ -96,6 +96,8 @@ program test_heat_3d
         call closed_surface()
     case ('rotation')
         call rotation()
+    case ('adiabatic')
+        call adiabatic()
     case ('viscosity')
         call viscosity()
     case ('drift')
@@ -777,13 +779,14 @@ contains
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
-        real(dp), parameter :: r0 = 10, a = 1, edge = 0.62_dp, width = 0.1_dp, speed1 = 1e4_dp
+        real(dp), parameter :: r0 = 1000, a = 1, edge = 0.62_dp, width = 0.1_dp, speed1 = 1e4_dp
         real(dp), allocatable :: y(:, :), r(:, :)
-        real(dp) :: out(0:1), leak(2), rad
+        real(dp) :: out(9, 0:1), leak(2), rad, at(9)
         integer :: i, k, c
         logical :: ok
-        field%r0 = r0; field%f = 20; field%q0 = 1.3_dp; field%q2 = 0
+        field%r0 = r0; field%f = 2000; field%q0 = 1.3_dp; field%q2 = 0
         do c = 1, 2
+            ! Of this size R/B_phi, whose slope is a real flux, is uniform.
             call circular_mesh(m, field, a, 28*c, 4, 4)
             call uniform_model(m, model)
             model%kap0 = 0; model%drift = 1; model%d = 0; model%eta = 0; model%chi = 0
@@ -791,15 +794,18 @@ contains
             allocate (y(5, m%n), r(5, m%n))
             do k = 0, 1
                 do i = 1, m%n
-                    rad = hypot(m%x(1, i) - r0, m%x(3, i))
+                    rad = around(m%x(1, i) - r0, m%x(3, i))
                     y(:, i) = [log(100.0_dp), log(100.0_dp), log(1e19_dp*(1.1_dp - &
                         tanh((rad - edge)/width))), 0.0_dp, k*speed1*(field%f/r0)*rad**2/(2*edge*volt)]
                 end do
                 call flow_residual(m, model, y, r, ok)
                 call require(ok, 'turning plasma')
-                out(k) = sum(r(3, :), mask=hypot(m%x(1, :) - r0, m%x(3, :)) < edge)/(100*qe)
+                do i = 1, 9
+                    at(i) = edge + 0.02_dp*(i - 5)
+                    out(i, k) = sum(r(3, :), mask=around(m%x(1, :) - r0, m%x(3, :)) < at(i))/(100*qe)
+                end do
             end do
-            leak(c) = (out(1) - out(0))/(4*pi**2*r0*edge*1e19_dp/width)
+            leak(c) = maxval(abs(out(:, 1) - out(:, 0)))/(4*pi**2*r0*edge*1e19_dp/width)
             print '(a, i4, 2es12.3)', 'cells, diffusivity [m2/s] and its part of v h', 28*c, &
                 leak(c), leak(c)/(speed1*2*a/(28*c))
             deallocate (y, r)
@@ -809,6 +815,63 @@ contains
         call require(abs(leak(2)) < 5e-4_dp*speed1*2*a/56 .and. abs(leak(2)) < abs(leak(1))/4, &
             'turning plasma on closed surfaces')
     end subroutine rotation
+
+    !> Label of surfaces without any symmetry, near the minor radius.
+    elemental real(dp) function around(x, z)
+        real(dp), intent(in) :: x, z
+        around = sqrt(x**2 + 1.2_dp*z**2 + 0.4_dp*x*z + 0.3_dp*x**3 + 0.2_dp*z**3)
+    end function around
+
+    ! Electrons of one temperature whose potential follows Te ln(n)/e rest, whatever the
+    ! density: what E x B carries, their magnetic drift takes back. Their flux is that of the
+    ! ions less the current. Waves of three and of six cells measure what the grid adds.
+    subroutine adiabatic()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: r0 = 3, a = 1, te = 100
+        real(dp), allocatable :: y(:, :), r(:, :), still(:, :), flux(:)
+        real(dp) :: edge, worst(2), n1, ions
+        integer :: i, k, c
+        logical :: ok
+        field%r0 = r0; field%f = 6; field%q0 = 1.3_dp; field%q2 = 0
+        do c = 1, 2
+            call circular_mesh(m, field, a, 28*c, 4, 4)
+            call uniform_model(m, model)
+            model%kap0 = 0; model%drift = 1; model%d = 0; model%eta = 0; model%chi = 0
+            model%tau0 = 0; model%ds = 0; model%ambipolar = 0*model%d; model%poloidal = 0*model%d
+            allocate (y(5, m%n), r(5, m%n), still(5, m%n))
+            do i = 1, m%n
+                n1 = wavy(m%x(1, i) - r0, m%x(3, i))
+                y(:, i) = [log(te), log(50.0_dp), log(n1), 0.0_dp, te*log(n1/1e19_dp)/volt]
+            end do
+            call flow_residual(m, model, y, r, ok)
+            call require(ok, 'plasma with waves')
+            ! The pressure along the field moves plasma as well.
+            model%drift = 0
+            call flow_residual(m, model, y, still, ok)
+            r = r - still
+            flux = r(3, :)/(100*qe) - r(5, :)/(volt*qe)
+            worst(c) = 0; ions = 0
+            do k = 0, 8
+                edge = 0.5_dp + 0.025_dp*k
+                associate (inside => hypot(m%x(1, :) - r0, m%x(3, :)) < edge)
+                    worst(c) = max(worst(c), abs(sum(flux, mask=inside))/(4*pi**2*r0*edge*1e19_dp))
+                    ions = max(ions, abs(sum(r(3, :), mask=inside))/(400*qe*pi**2*r0*edge*1e19_dp))
+                end associate
+            end do
+            print '(a, i4, 2es12.3)', 'cells, speed of electrons and ions through circles [m/s]', &
+                28*c, worst(c), ions
+            deallocate (y, r, still)
+        end do
+    end subroutine adiabatic
+
+    !> A density that falls outwards with waves of 0.18 m on it.
+    pure real(dp) function wavy(x, z)
+        real(dp), intent(in) :: x, z
+        wavy = 1e19_dp*(1.2_dp - 0.4_dp*tanh((hypot(x, z) - 0.6_dp)/0.2_dp))* &
+            (1 + 0.2_dp*sin(2*pi*(x + 0.6_dp*z)/0.21_dp))
+    end function wavy
 
     ! Impurity between two plates in a plasma at rest in the middle: the density of charge 2,
     ! made at a uniform rate, follows d n' = w n - S x. Then the ratios of the charges where
@@ -935,11 +998,13 @@ contains
     ! the means G of a Maxwellian, for b = F/(R B) e_phi. The work on the pressure against the
     ! power that the current of both species takes.
     subroutine drift()
+        use fortsparse, only: csc_t, csc_matvec
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
-        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(3, 2), top(3), exact(3), balance, limit, unit(3), a, &
+        type(csc_t) :: jac
+        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :), r2(:, :), r3(:, :), change(:, :)
+        real(dp) :: error(3, 2), top(3), exact(3), top5(5), balance, limit, unit(3), a, &
             leak(2)
         integer :: c, i
         logical :: ok
@@ -947,7 +1012,7 @@ contains
         do c = 1, 2
             call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
             call uniform_model(m, model)
-            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
+            allocate (y(5, m%n), r1(5, m%n), r0(5, m%n), r2(5, m%n), r3(5, m%n))
             do i = 1, m%n
                 y(:, i) = moving(m%x(1, i), m%x(3, i))
             end do
@@ -972,10 +1037,27 @@ contains
             print '(a, i5, 4es11.2)', 'drifts, error of particles, momentum, heat, balance', &
                 16*c, error(:, c), balance
             call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts')
+            ! Derivatives of the drifts alone, since conduction along the field is too stiff for
+            ! differences.
+            change = reshape([(sin(real(i, dp)), i=1, size(y))], shape(y))
+            r3 = 0
+            do i = 0, 1
+                model%drift = i
+                call flow_residual(m, model, y, r2, ok, jac=jac)
+                r2 = transpose(reshape(csc_matvec(jac, reshape(transpose(change), [size(y)])), &
+                    [m%n, 5]))
+                r3 = r3 + (2*i - 1)*r2
+            end do
+            top5 = maxval(abs(r3), 2)
+            do i = 0, 3
+                model%drift = mod(i, 2)
+                call flow_residual(m, model, y + (1 - 2*(i/2))*1e-4_dp*change, r2, ok)
+                r3 = r3 - (2*mod(i, 2) - 1)*(1 - 2*(i/2))*r2/2e-4_dp
+            end do
+            print '(a, 5es10.2)', 'derivatives, error per equation', maxval(abs(r3), 2)/top5
+            call require(all(maxval(abs(r3), 2) < 1e-6_dp*top5), 'derivatives of the drifts')
             ! Cold ions have no heat to lose. Between cells of different density and flow the
-            ! drifts bring them that of the relative motion, also where the drifts set in.
-            model%drifting = min(max((hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) - 0.2_dp)/0.05_dp, &
-                0.0_dp), 1.0_dp)
+            ! drifts bring them that of the relative motion.
             do i = 1, m%n
                 y(2:4, i) = [log(1e-2_dp), log(1e19_dp) - 9*mod(i, 2), 0.5_dp*(-1)**i*mod(i, 3)]
             end do
@@ -986,19 +1068,6 @@ contains
             print '(a, 2es11.2)', 'heat that cold ions lose and gain', maxval(r1(2, :)), &
                 maxval(-r1(2, :))
             call require(maxval(r1(2, :)) < 3e-3_dp*maxval(-r1(2, :)), 'heat of cold ions')
-            ! The power balances also where the drifts set in.
-            do i = 1, m%n
-                y(:, i) = moving(m%x(1, i), m%x(3, i))
-            end do
-            call flow_residual(m, model, y, r0, ok)
-            model%drift = 1
-            call flow_residual(m, model, y, r1, ok)
-            r1 = r1 - r0
-            balance = (sum(r1(1:2, :)) + sum(y(5, :)*r1(5, :)) + sum(y(4, :)*r1(4, :)) - &
-                model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*r1(3, :)))/ &
-                sum(abs(y(5, :)*r1(5, :)))
-            print '(a, es11.2)', 'the same balance where the drifts set in', balance
-            call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts that set in')
             model%drift = 0
             ! Pressures that are constant on circles drive no net flow through them.
             do i = 1, m%n
@@ -1014,7 +1083,7 @@ contains
                 sum(abs(r1(3, :)), hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.225_dp)]
             print '(a, 2es11.2)', 'net and total drift of particles inside a circle', leak
             call require(abs(leak(1)) < 3e-3_dp*leak(2), 'net drift through a circle')
-            deallocate (y, r1, r0, model%drifting)
+            deallocate (y, r1, r0, r2, r3)
         end do
         call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
     end subroutine drift
