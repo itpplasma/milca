@@ -80,9 +80,10 @@ def averages(wout, pressure, hot, t):
 
 
 def fitted(s, p):
-    """Coefficients of p = (1 - s)^2 times a polynomial, to 5e-4 and hence the limit to about the same"""
-    fit = np.polynomial.polynomial.polyfit(s, p/(1 - s)**2, 9)
-    assert np.max(abs(np.polynomial.polynomial.polyval(s, fit)*(1 - s)**2 - p)) < 5e-4*p[0]
+    """Coefficients of p = (1 - s)^2 times a polynomial. The bend where the field on the
+    axis is B_c leaves an error near the axis below 1e-3 of the pressure there"""
+    fit = np.polynomial.polynomial.polyfit(s, p/(1 - s)**2, 11)
+    assert np.max(abs(np.polynomial.polynomial.polyval(s, fit)*(1 - s)**2 - p)) < 1e-3*p[0]
     return np.polynomial.polynomial.polymul(fit, parabola)
 
 
