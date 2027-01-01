@@ -111,7 +111,8 @@ program gs_free_main
         max_newton_iterations, seed_amplitude, currents, fit, constraints_file, &
         lambda, reference_currents, n_reference, tie_a, tie_b, emulate_freegs, &
         relaxation, max_fit_iterations, fit_step_tolerance, mesh_file, profile_points, &
-        seed_file, seed_mesh_file, seed_current, continuation_steps, error_estimate, current_file, current_out_file, law_out_file, readback_points, current_fixed_cut, &
+        seed_file, seed_mesh_file, seed_current, continuation_steps, error_estimate, current_file, current_out_file, law_out_file, &
+        readback_points, current_fixed_cut, &
             current_passes, contour_points, &
         current_tolerance, current_deepest, current_relaxation
 

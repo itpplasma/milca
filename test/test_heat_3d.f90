@@ -110,6 +110,10 @@ program test_heat_3d
         call drift()
     case ('charge_states')
         call charge_states()
+    case ('mixture')
+        call mixture_in_plasma()
+    case ('charge_drifts')
+        call charge_drifts()
     case ('closure')
         call closure()
     case ('impurity_radius')
@@ -907,6 +911,224 @@ contains
         call require(ok .and. error(1) < 1e-3_dp, 'coronal ratio')
     end subroutine charge_states
 
+    ! An impurity in the fluid. Factors of the collisions against the coefficients of Braginskii
+    ! for Z = 1 to 4 and for ions of the fuel under another name, which change nothing. With that
+    ! name the balances of the plasma stay those without. A plasma at rest stays at rest where the
+    ! pressure of all its particles is constant. Jacobian against differences.
+    subroutine mixture_in_plasma()
+        use fortsparse, only: csc_t, csc_matvec
+        use milca_charge_states_3d, only: mixture
+        use milca_edge_atomic_data, only: ATOMIC_RATE, ATOMIC_POWER
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model, named, bare
+        type(csc_t) :: jac
+        real(dp), parameter :: conduct(4) = [3.1616_dp, 4.890_dp, 6.064_dp, 6.920_dp], &
+            resist(4) = [0.5129_dp, 0.4408_dp, 0.3965_dp, 0.3752_dp], share = 0.25_dp, &
+            g = 1e-6_dp, eps = 1e-12_dp
+        real(dp), allocatable :: y(:, :), yn(:, :), r0(:, :), r1(:, :), v(:, :), rp(:, :), &
+            rm(:, :), jv(:, :)
+        logical, allocatable :: inner(:)
+        real(dp) :: n(4), rich(2), mixed(4), error(5), t, ne, want
+        integer :: z, i, l, k
+        logical :: ok
+        error = 0
+        do z = 2, 4
+            n = 0; n(z) = 1/eps
+            call mixture(1.0_dp, n, 12.011_dp, 2.014_dp, rich, mixed)
+            error(1) = max(error(1), abs(mixed(1)*z*conduct(1)/conduct(z) - 1))
+            error(2) = max(error(2), abs(mixed(3)*z*resist(z)/resist(1) - 1))
+        end do
+        call mixture(0.8e19_dp, [0.2e19_dp], 2.014_dp, 2.014_dp, rich, mixed)
+        print '(a, 2f8.4)', 'conduction and conductivity against Braginskii', error(:2)
+        call require(all(error(:2) < 0.03_dp), 'collisions with an impurity')
+        call require(all(abs(rich - log(1.25_dp)) < 1e-12_dp) .and. all(abs(mixed - [1.0_dp, 1.0_dp, &
+            1.0_dp, 1.5625_dp]) < 1e-12_dp), 'ions of the fuel as impurity')
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
+        call circular_mesh(m, field, 0.5_dp, 16, 8, 6)
+        call uniform_model(m, model)
+        ! The fuel alone carries the current across the field, which is next to none here.
+        model%viscosity = 1.28_dp; model%ds = 1e-12_dp*model%d
+        model%limit = 1e9_dp; model%stress_limit = 1e9_dp; model%length = 1e15_dp
+        allocate (y(5, m%n), r0(5, m%n), r1(5, m%n))
+        do i = 1, m%n
+            y(:, i) = moving(m%x(1, i), m%x(3, i))
+        end do
+        ! Fuel of the density n/(1 + share) with the mass of all ions.
+        named = model
+        yn = y; yn(3, :) = y(3, :) - log(1 + share)
+        named%mass(2) = (1 + share)*model%mass(2); named%ds = (1 + share)*model%ds
+        allocate (named%rich(2, m%n), source=log(1 + share))
+        allocate (named%mixed(4, m%n), source=1.0_dp)
+        ! What goes with the mass of the fuel alone.
+        named%mixed(4, :) = (1 + share)**3
+        named%mixed(2, :) = 1/sqrt(1 + share); named%kap0(2) = sqrt(1 + share)*model%kap0(2)
+        allocate (inner(m%n), source=.true.)
+        do l = 1, m%nlegs
+            if (m%tri(l) > 0) inner(m%from(l)) = .false.
+        end do
+        do k = 0, 1
+            model%drift = k; named%drift = k
+            call flow_residual(m, model, y, r0, ok)
+            call require(ok, 'plasma')
+            call flow_residual(m, named, yn, r1, ok)
+            call require(ok, 'plasma with the other name')
+            r1(3, :) = (1 + share)*r1(3, :)
+            do i = 1, 5
+                error(i) = maxval(abs(r1(i, :) - r0(i, :)), mask=inner)/ &
+                    maxval(abs(r0(i, :)), mask=inner)
+            end do
+            print '(a, 5es10.2)', 'other name, error of the balances', error
+            call require(all(error([1, 5]) < 1e-9_dp), 'other name')
+            ! The drifts of the impurity are those of its own balance.
+            call require(k > 0 .or. all(error < 1e-9_dp), 'other name without drifts')
+        end do
+        deallocate (y, r0, r1)
+        ! Uneven shares between two plates, at rest.
+        call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
+        call uniform_model(m, model)
+        deallocate (model%ds)
+        model%d = 0*model%d; model%eta = model%d; model%chi = 0*model%chi
+        allocate (y(4, m%n), r0(4, m%n), r1(4, m%n))
+        allocate (model%rich(2, m%n), model%mixed(4, m%n), source=1.0_dp)
+        do i = 1, m%n
+            model%rich(:, i) = [0.3_dp, 0.1_dp]*(1 + sin(3*m%x(2, i)))
+            y(:, i) = [log(20 + 5*cos(2*m%x(2, i))), log(30 + 9*sin(4*m%x(2, i))), 0.0_dp, 0.0_dp]
+            y(3, i) = log(1e21_dp/sum(exp(y(:2, i) + model%rich(:, i))))
+        end do
+        call flow_residual(m, model, y, r1, ok)
+        bare = model
+        deallocate (bare%rich)
+        call flow_residual(m, bare, y, r0, ok)
+        inner = [(.true., i=1, m%n)]
+        do l = 1, m%nlegs
+            if (m%tri(l) > 0) inner(m%from(l)) = .false.
+        end do
+        do i = 3, 4
+            error(i) = maxval(abs(r1(i, :)), mask=inner)/maxval(abs(r0(i, :)), mask=inner)
+        end do
+        print '(a, 2es10.2)', 'flow and force at constant pressure', error(3:4)
+        call require(all(error(3:4) < 1e-10_dp), 'rest at constant pressure')
+        ! Power that the charges take, and all derivatives with plates, current and drifts.
+        call uniform_model(m, bare)
+        model%heat_model_t = bare%heat_model_t; model%rich = 0.2_dp + 0*spread(model%d, 1, 2)
+        allocate (model%mixed(4, m%n), source=0.8_dp)
+        model%d = bare%d; model%eta = bare%eta; model%ds = bare%ds; model%drift = 1
+        deallocate (y, r0, r1)
+        allocate (y(5, m%n), r0(5, m%n), r1(5, m%n), v(5, m%n), rp(5, m%n), rm(5, m%n), jv(5, m%n))
+        do i = 1, m%n
+            model%rich(:, i) = 0.2_dp + 0.1_dp*[sin(3.0_dp*i), cos(2.0_dp*i)]
+            y(:, i) = [log(40.0_dp), log(50.0_dp), log(1e19_dp), 0.3_dp, 1.2_dp] + &
+                0.05_dp*[(sin(7.0_dp*i + 3*k), k=1, 5)]
+            v(:, i) = [(cos(5.0_dp*i + 2*k), k=1, 5)]
+        end do
+        call flow_residual(m, model, y, r0, ok)
+        call require(ok, 'plasma between the plates')
+        allocate (model%dirt)
+        associate (dirt => model%dirt)
+            allocate (dirt%line(2), dirt%continuum(2), dirt%ionisation(2), dirt%recombination(2))
+            dirt%potential = [11.0_dp, 24.0_dp]
+            call power_law(dirt%line(1), ATOMIC_POWER, 1e-32_dp, 0.5_dp, 0.1_dp)
+            call power_law(dirt%line(2), ATOMIC_POWER, 2e-32_dp, 0.4_dp, 0.2_dp)
+            call power_law(dirt%continuum(1), ATOMIC_POWER, 1e-33_dp, 0.3_dp, 0.0_dp)
+            call power_law(dirt%continuum(2), ATOMIC_POWER, 2e-33_dp, 0.2_dp, 0.0_dp)
+            call power_law(dirt%ionisation(1), ATOMIC_RATE, 1e-14_dp, 0.6_dp, 0.0_dp)
+            call power_law(dirt%ionisation(2), ATOMIC_RATE, 3e-15_dp, 0.7_dp, 0.1_dp)
+            call power_law(dirt%recombination(1), ATOMIC_RATE, 2e-15_dp, -0.5_dp, 0.0_dp)
+            call power_law(dirt%recombination(2), ATOMIC_RATE, 1e-15_dp, -0.6_dp, 0.1_dp)
+            dirt%n = spread([1e17_dp, 3e17_dp, 2e17_dp], 2, m%n)
+        end associate
+        call flow_residual(m, model, y, r1, ok, jac=jac)
+        error(1) = 0
+        do i = 1, m%n
+            t = exp(y(1, i)); ne = exp(y(3, i) + model%rich(1, i))
+            want = 1e17_dp*(1e-32_dp*t**0.5_dp*(ne/1e19_dp)**0.1_dp + qe*11*1e-14_dp*t**0.6_dp) + &
+                3e17_dp*(2e-32_dp*t**0.4_dp*(ne/1e19_dp)**0.2_dp + 1e-33_dp*t**0.3_dp + qe*24* &
+                3e-15_dp*t**0.7_dp*(ne/1e19_dp)**0.1_dp - qe*11*2e-15_dp*t**(-0.5_dp)) + &
+                2e17_dp*(2e-33_dp*t**0.2_dp - qe*24*1e-15_dp*t**(-0.6_dp)*(ne/1e19_dp)**0.1_dp)
+            error(1) = max(error(1), abs((r1(1, i) - r0(1, i))/(want*ne*m%vol(i)) - 1))
+        end do
+        print '(a, es10.2)', 'power of the charges, error', error(1)
+        ! The other terms of the balance of the node are larger and take digits.
+        call require(error(1) < 1e-6_dp, 'power of the charges')
+        jv = transpose(reshape(csc_matvec(jac, [transpose(v)]), [m%n, 5]))
+        call flow_residual(m, model, y + g*v, rp, ok)
+        call flow_residual(m, model, y - g*v, rm, ok)
+        do i = 1, 5
+            error(i) = norm2((rp(i, :) - rm(i, :))/(2*g) - jv(i, :))/norm2(jv(i, :))
+        end do
+        print '(a, 5es10.2)', 'Jacobian with an impurity', error
+        call require(all(error < 1e-5_dp), 'Jacobian with an impurity')
+    end subroutine mixture_in_plasma
+
+    ! Drifts of an ion of charge 1 and the mass of the fuel against those of the fuel. Those of
+    ! the field go with 1/k. All ions made leave at the side, and no density is negative, also where
+    ! the drifts carry a hundred times more than diffusion.
+    subroutine charge_drifts()
+        use fortsparse, only: csc_t, csc_matvec
+        use milca_charge_states_3d, only: charge_drift
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(impurity_t) :: imp
+        type(csc_t) :: a
+        real(dp), allocatable :: y(:, :), r0(:, :), r1(:, :), one(:), three(:), cold(:), n(:, :), &
+            wall(:, :), strength(:)
+        logical, allocatable :: inner(:)
+        real(dp) :: error(2, 2), lost
+        integer :: c, i
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
+        do c = 1, 2
+            call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
+            call uniform_model(m, model)
+            allocate (y(5, m%n), r0(5, m%n), r1(5, m%n))
+            do i = 1, m%n
+                y(:, i) = moving(m%x(1, i), m%x(3, i))
+            end do
+            inner = hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 1.0_dp/3
+            call flow_residual(m, model, y, r0, ok)
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok)
+            r1 = (r1 - r0)/(100*qe)
+            strength = spread(1.0_dp, 1, m%n)
+            call charge_drift(m, model%mass(2), strength, y, 1, a)
+            one = csc_matvec(a, exp(y(3, :)))
+            call charge_drift(m, model%mass(2), strength, y, 3, a)
+            three = csc_matvec(a, exp(y(3, :)))
+            y(4, :) = 0; y(2, :) = log(1e-6_dp)
+            call charge_drift(m, model%mass(2), strength, y, 1, a)
+            cold = csc_matvec(a, exp(y(3, :)))
+            error(1, c) = maxval(abs(one - r1(3, :)), mask=inner)/maxval(abs(r1(3, :)), mask=inner)
+            error(2, c) = maxval(abs(3*(three - cold) - (one - cold)))/maxval(abs(one - cold))
+            print '(a, i4, 2es10.2)', 'drifts of the charges, of the fuel and with the charge', &
+                16*c, error(:, c)
+            deallocate (y, r0, r1)
+        end do
+        call require(error(1, 2) < 0.03_dp .and. error(1, 1) > 3*error(1, 2), 'drifts of charge 1')
+        call require(all(error(2, :) < 1e-5_dp), 'drifts with the charge')
+        call circular_mesh(m, field, 0.5_dp, 16, 8, 6)
+        strength = spread(1.0_dp, 1, m%n)
+        allocate (y(5, m%n))
+        do i = 1, m%n
+            y(:, i) = moving(m%x(1, i), m%x(3, i))
+        end do
+        imp%length = spread(10.0_dp, 1, m%n); imp%d = spread(0.1_dp, 1, m%n)
+        imp%source = 1e20_dp*m%vol*merge(1.0_dp, 0.0_dp, hypot(m%x(1, :) - 1.85_dp, m%x(3, :)) < &
+            0.1_dp)
+        allocate (imp%ionisation(2, m%n), source=1e-16_dp)
+        allocate (imp%recombination(2, m%n), source=3e-17_dp)
+        allocate (n(3, m%n), wall(3, m%nlegs))
+        ! The lines close on themselves, so only the side of the wall takes ions.
+        imp%drift = strength; imp%decay = 0.02_dp
+        call charge_states_solve(m, imp, y, n, wall, ok)
+        call require(ok, 'charges with drifts')
+        lost = sum(matmul(n, m%side*imp%d))/imp%decay/sum(imp%source)
+        print '(a, 2es10.2)', 'balance and lowest density', lost - 1, minval(n)/maxval(n)
+        call require(abs(lost - 1) < 1e-3_dp, 'balance with drifts')
+        call require(minval(n) > -1e-3_dp*maxval(n), 'positive densities')
+    end subroutine charge_drifts
+
     ! Colder and thinner towards the plates, with a slow flow to them.
     pure real(dp) function plasma(x1, field1)
         real(dp), intent(in) :: x1
@@ -945,14 +1167,18 @@ contains
         integer, parameter :: steps = 20000
         real(dp) :: y(5), z(2), f(5), df(5, 5), w(2), dw(2, 5), x, area, n, thermal, v, dv, &
             ions, flux, heat, error(2), low, high, density
+        real(dp) :: many(2)
         integer :: l, i, j, k, q
         logical :: ok
         call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
         call uniform_model(m, model)
         l = findloc(m%tri > 0, .true., 1)
         error = 0; low = 0; high = 0
-        do k = 1, 2
-            model%secondary = yield(k)
+        do k = 1, 3
+            model%secondary = yield(min(k, 2))
+            ! Last with an impurity, which brings electrons and ions of its own.
+            many = merge([1.3_dp, 1.1_dp], [1.0_dp, 1.0_dp], k == 3)
+            if (k == 3) model%rich = spread(log(many), 2, m%n)
             do j = 1, 3
                 do i = 1, 3
                     y = [log(te), log(ratio(i)*te), log(1e19_dp), 2e4_dp, drop(j)*te]
@@ -960,7 +1186,8 @@ contains
                     call require(ok, 'state of the plate')
                     area = m%area(l)*m%bmean(l)/m%bend(l)
                     ions = f(3)/area
-                    n = ions/sqrt(qe*sum(exp(z))/model%mass(2))
+                    ions = many(1)*ions
+                    n = ions/sqrt(qe*sum(many*exp(z))/model%mass(2))
                     thermal = sqrt(qe*exp(z(1))/model%mass(1))
                     flux = 0; heat = 0
                     dv = 10*thermal/steps
@@ -970,8 +1197,8 @@ contains
                         flux = flux + v*density
                         heat = heat + v*density*(model%mass(1)*v**2/2 + qe*exp(z(1)))
                     end do
-                    heat = heat - yield(k)*flux*x*qe*exp(z(1))
-                    flux = (1 - yield(k))*flux
+                    heat = heat - model%secondary*flux*x*qe*exp(z(1))
+                    flux = (1 - model%secondary)*flux
                     low = min(low, f(5)/(qe*f(3))); high = max(high, f(5)/(qe*f(3)))
                     error = max(error, [abs(f(5)/(qe*area) - (ions - flux))/max(ions, flux), &
                         abs(f(1)/area/heat - 1)])

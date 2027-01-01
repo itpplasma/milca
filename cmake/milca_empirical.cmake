@@ -31,7 +31,7 @@ milca_test_labels(power_ledger_share fast CLASSES core TARGETS test_power_ledger
 milca_test_labels(power_ledger_boundary fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
-foreach(name model_budget scaling_law scaling_posterior law_average model_chain)
+foreach(name model_budget scaling_law scaling_posterior law_average model_chain confinement_laws)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
     add_test(NAME ${name} COMMAND test_${name} ${CMAKE_SOURCE_DIR}/knowledge)
@@ -85,7 +85,8 @@ if(MILCA_BUILD_EXTRAS)
         && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_c.txt 2>&1 | grep 'unlike boundaries'")
     set_tests_properties(ledger_programs PROPERTIES TIMEOUT 60)
     milca_test_labels(ledger_programs fast CLASSES empirical apps TARGETS operating_map ledger_compare)
-    foreach(page core sources mhd neoclassical transport edge codes models literature verification confidence plasmas)
+    foreach(page core sources mhd neoclassical transport edge codes models literature verification confidence plasmas
+            confinement)
         add_test(NAME quantity_page_${page} COMMAND ${CMAKE_COMMAND}
             -DPROGRAM=$<TARGET_FILE:plasma_tables> -DPAGE=${page} -DSOURCE=${CMAKE_SOURCE_DIR}
             -DWORK=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_quantity_page.cmake)
@@ -110,6 +111,18 @@ if(MILCA_BUILD_EXTRAS)
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         milca_test_labels(plasma_chain_${name} fast CLASSES empirical TARGETS plasma_chain)
     endforeach()
+    # A given error of the law must not silence the warnings
+    add_test(NAME plasma_chain_outside COMMAND plasma_chain
+        ${CMAKE_SOURCE_DIR}/test/data/confinement_outside.nml WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    set_tests_properties(plasma_chain_outside PROPERTIES PASS_REGULAR_EXPRESSION
+        "outside of its tested range, error as stated.*fitted in the regime H-mode and used in L-mode")
+    milca_test_labels(plasma_chain_outside fast CLASSES empirical TARGETS plasma_chain)
+    # ISS04 at three cases of W7-X, printed as 179, 136 and 157 ms (Murari 2021, table 4)
+    add_test(NAME confinement_laws_table COMMAND confinement_laws
+        ${CMAKE_SOURCE_DIR}/benchmarks/confinement-laws/stellarator.csv ${CMAKE_SOURCE_DIR}/knowledge tau_iss04)
+    set_tests_properties(confinement_laws_table PROPERTIES PASS_REGULAR_EXPRESSION
+        "1,tau_iss04, +1\\.79[0-9]*E-01.*2,tau_iss04, +1\\.36[0-9]*E-01.*3,tau_iss04, +1\\.569[0-9]*E-01")
+    milca_test_labels(confinement_laws_table fast CLASSES empirical TARGETS confinement_laws)
 endif()
 if(MILCA_FORTSYM_BUILD)
     # Exponents and coefficients of the tables, proved with FortSym

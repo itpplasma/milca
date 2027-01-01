@@ -244,8 +244,8 @@ module milca_edge_impurity_mc
     ! Tallies per batch; a batch is followed by one thread in marker order,
     ! so the results do not depend on the thread count or schedule.
     type :: acc_t
-        real(dp), allocatable :: dens(:, :, :, :), vel(:, :, :, :), vsq(:, :, :, :), wall(:, :, :, :), snap(:, :, :), snapz(:, :, :), &
-            gen(:, :), ledger(:, :), leak(:), ion_pos(:, :), hist_e(:, :, :, :), hist_c(:, :, :, :), &
+        real(dp), allocatable :: dens(:, :, :, :), vel(:, :, :, :), vsq(:, :, :, :), wall(:, :, :, :), snap(:, :, :), &
+            snapz(:, :, :), gen(:, :), ledger(:, :), leak(:), ion_pos(:, :), hist_e(:, :, :, :), hist_c(:, :, :, :), &
             rho_ratio(:)
         ! rate queries out of range (0:Z_N, process, batch), surface queries
         integer, allocatable :: rate_oor(:, :, :), surface_oor(:), runaway(:)

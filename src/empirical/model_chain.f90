@@ -51,6 +51,7 @@ module milca_model_chain
         real(dp) :: sigma = 0 !! error of the relation or input in ln x
         real(dp) :: excess = 0
             !! Distance from the tested range in half widths of this range, both logarithmic
+        real(dp) :: outside = 0 !! the same distance, also where the error is given for this device
         logical :: unknown = .false. !! no published error, factor 10 assumed
         logical :: stated = .false. !! error given for this device
         real(dp) :: middle = 0, low = 0, high = 0 !! median and 16 % and 84 % quantiles
@@ -72,6 +73,7 @@ module milca_model_chain
         real(dp), allocatable, private :: scale(:, :)
         real(dp), allocatable, private :: mixing(:, :) !! Cholesky factor of the correlations
         integer, allocatable, private :: measured_node(:), range_node(:, :)
+        real(dp), allocatable, private :: range_given(:, :) !! ln of a given value that no relation uses
     contains
         procedure :: init => chain_init
         procedure :: correlate => chain_correlate
@@ -124,12 +126,18 @@ contains
             if (self%message /= '') return
         end do
         allocate (self%range_node(max_ranges, size(self%node)), source=0)
+        allocate (self%range_given(max_ranges, size(self%node)), source=0.0_dp)
         do next = 1, size(self%node)
             do k = 1, max_ranges
                 at = tables%find(self%relation(next)%range_of(k))
-                if (at > 0 .and. self%relation(next)%range_lo(k) > 0 .and. &
-                    self%relation(next)%range_hi(k) > self%relation(next)%range_lo(k)) &
-                    self%range_node(k, next) = self%position(at)
+                if (at == 0 .or. .not. (self%relation(next)%range_lo(k) > 0 .and. &
+                    self%relation(next)%range_hi(k) > self%relation(next)%range_lo(k))) cycle
+                self%range_node(k, next) = self%position(at)
+                if (self%range_node(k, next) > 0) cycle
+                ! A law of one device holds for its size, which is none of its inputs
+                at = findloc(given%name == self%relation(next)%range_of(k), .true., 1)
+                if (at == 0) cycle
+                self%range_node(k, next) = -1; self%range_given(k, next) = log(given(at)%value)
             end do
         end do
     contains
@@ -339,11 +347,16 @@ contains
         real(dp), intent(in) :: x(:), e
         real(dp), intent(out) :: r, slope(:)
         integer, intent(out) :: status
-        real(dp) :: plus, minus, part, rest(size(x))
+        real(dp) :: plus, minus, part, rest(size(x)), power(size(x))
         integer :: k, j
         slope = 0; slope(i) = -1; status = 0
         r = self%node(i)%constant + e - x(i)
         if (self%node(i)%kind /= NODE_RELATION) return
+        if (self%relation(i)%kind == 'bump') then
+            call bump(self, i, x, part, power)
+            r = log(part) + e - x(i); slope = slope + power
+            return
+        end if
         if (self%relation(i)%kind /= 'sum') then
             do k = 1, max_sources
                 j = self%node(i)%source(k)
@@ -384,6 +397,10 @@ contains
         power = 0
         do i = 1, size(x)
             if (self%node(i)%kind /= NODE_RELATION) cycle
+            if (self%relation(i)%kind == 'bump') then
+                call bump(self, i, x, total, power(i, :))
+                cycle
+            end if
             total = 0
             do k = 1, max_sources
                 j = self%node(i)%source(k)
@@ -403,6 +420,30 @@ contains
             end if
         end do
     end subroutine exponents
+
+    pure subroutine bump(self, i, x, f, power)
+        ! f = 1 + height*exp(-z**order), z = (u - centre)/width, and d ln f/dx_j
+        class(model_chain_t), intent(in) :: self
+        integer, intent(in) :: i
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: f, power(:)
+        real(dp) :: u, z
+        integer :: k, j
+        associate (r => self%relation(i), n => self%node(i))
+            u = n%constant
+            do k = 1, max_sources
+                if (n%source(k) > 0) u = u + self%scale(k, i)*x(n%source(k))
+            end do
+            u = exp(u); z = (u - r%centre)/r%width
+            f = 1 + r%height*exp(-z**r%order)
+            power = 0
+            do k = 1, max_sources
+                j = n%source(k)
+                if (j > 0) power(j) = power(j) &
+                    - (f - 1)/f*r%order*z**(r%order - 1)*u/r%width*self%scale(k, i)
+            end do
+        end associate
+    end subroutine bump
 
     subroutine chain_settle(self, middle, start)
         !! Logarithms of all quantities without errors, their local exponents and the growth of
@@ -557,16 +598,19 @@ contains
         ! Errors outside of the tested range, at the medians x of the first solution
         class(model_chain_t), intent(inout) :: self
         real(dp), intent(in) :: x(:)
-        real(dp) :: lo, hi, distance
+        real(dp) :: lo, hi, distance, used
         integer :: i, k, j
         do i = 1, size(self%node)
             self%node(i)%sigma = self%node(i)%sigma/(1 + self%node(i)%excess)
-            self%node(i)%excess = 0
+            self%node(i)%excess = 0; self%node(i)%outside = 0
             do k = 1, max_ranges
                 j = self%range_node(k, i)
                 if (j == 0) cycle
                 lo = log(self%relation(i)%range_lo(k)); hi = log(self%relation(i)%range_hi(k))
-                distance = max(lo - x(j), x(j) - hi, 0.0_dp)/((hi - lo)/2)
+                used = self%range_given(k, i)
+                if (j > 0) used = x(j)
+                distance = max(lo - used, used - hi, 0.0_dp)/((hi - lo)/2)
+                self%node(i)%outside = max(self%node(i)%outside, distance)
                 if (self%node(i)%stated) distance = 0
                 self%node(i)%excess = max(self%node(i)%excess, distance)
             end do

@@ -2,7 +2,8 @@
 # Plasma with atoms as particles, started from the plasma with fluid atoms and again from its own
 # result, with synthetic rates. The power and the particles of both balance and both agree. Then
 # the same with molecules from the wall: what these and the atoms bring to the wall is the same
-# in the balance of the plasma and in that of the particles.
+# in the balance of the plasma and in that of the particles. Last with carbon from the wall, whose
+# atoms and ions all come back to it.
 # Usage: check_edge_atoms.sh EDGE_TRANSPORT CASE   CASE of edge_transport without flow
 set -e
 dir=edge-atoms
@@ -49,7 +50,47 @@ sed -e "s/'again'/'molecules'/; s#atom_markers#molecule_file = '$dir/molecules.t
 sed -e "s/'molecules'/'settled'/; s/atom_markers = 50000/atom_markers = 300000/" \
     -e "s#start_csv = .*#start_csv = '$dir/molecules_nodes.csv'#" \
     $dir/molecules.nml > $dir/settled.nml
-for name in fluid particles again molecules settled; do "$1" --config $dir/$name.nml > $dir/$name.log; done
+# Six charges of carbon, ionised above a third of their energy of ionisation.
+carbon() {
+  awk -v kind="$1" 'BEGIN {
+    split("11.3 24.4 47.9 64.5 392 490", level, " ")
+    print "    6    4    9    1    6     /SYNTHETIC/       /GCR PROJECT/"
+    line = sprintf("%80s", ""); gsub(/ /, "-", line); print line
+    printf "%10.5f%10.5f%10.5f%10.5f\n", 10, 12, 14, 16
+    for (i = 0; i < 9; i++) printf "%10.5f%s", i/2, (i%8 == 7 || i == 8) ? "\n" : ""
+    for (k = 1; k <= 6; k++) {
+      print "------------/ IPRT= 1  / IGRD= 1  /--------/ Z1= " k "   / DATE= 01/01/26"
+      for (i = 0; i < 9; i++) {
+        t = 10^(i/2); l = log(10)
+        if (kind == "scd") y = log(1e-7/k^2*exp(-level[k]/t))/l
+        if (kind == "acd") y = log(1e-12*k/sqrt(t))/l
+        if (kind == "plt") y = log(1e-25/k^2*exp(-level[k]/3/t))/l
+        if (kind == "prb") y = log(1e-31*k^2*sqrt(t))/l
+        printf "%12.6f%12.6f%12.6f%12.6f\n", y, y, y, y
+      }
+    }
+    print "C" substr(line, 2)
+  }' > $dir/$1_c.dat
+}
+for kind in scd acd plt prb; do carbon $kind; done
+files="'$dir/scd_c.dat', '$dir/acd_c.dat', '$dir/plt_c.dat', '$dir/prb_c.dat'"
+sed -e "s/'again'/'carbon'/" \
+    -e "s#atom_markers#carbon_wall = T, impurity_charge = 6, impurity_files = $files, atom_markers#" \
+    $dir/again.nml > $dir/carbon.nml
+for name in fluid particles again molecules settled carbon; do "$1" --config $dir/$name.nml > $dir/$name.log; done
+# Both balances of carbon hold in every round, that of its charges up to the last change of their
+# iteration, 0.1 %. The fuel comes from the last plasma, carbon from the mean of the rounds.
+awk -F, '
+  /^[a-z]/ && FNR > 5 {v[$1] = $2}
+  END {
+    from = v["carbon_chemical_s"] + v["carbon_by_ions_s"] + v["carbon_by_carbon_ions_s"] + v["carbon_by_atoms_s"]
+    a = from/(v["carbon_atoms_to_wall_s"] + v["carbon_ionised_s"]) - 1
+    b = (v["carbon_ions_to_wall_s"] + v["carbon_ions_side_s"])/v["carbon_ionised_s"] - 1
+    c = v["carbon_chemical_s"]/v["ions_to_wall_s"]/0.035 - 1
+    print "carbon", from, a, b, c, v["power_balance"], v["particle_balance"], v["carbon_radiation_W"]
+    exit !(from > 0 && a*a < 1e-3^2 && b*b < 3e-3^2 && c*c < 0.05^2 && v["power_balance"]^2 < 0.03^2 && \
+      v["particle_balance"]^2 < 0.03^2 && v["radiation_W_impurity"] > v["carbon_radiation_W"])
+  }' $dir/carbon_summary.csv
 # After four rounds the plasma still changes by 1.3 % in a round, and 50000 particles scatter by
 # 0.5 %.
 awk -F, '

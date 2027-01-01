@@ -9,13 +9,14 @@ program edge_transport_main
     ! <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-    use milca_atoms_3d, only: ionisation_ev, atoms_solve, ln_rate
+    use milca_atoms_3d, only: ionisation_ev, atoms_solve, ln_rate, charges_power
     use milca_atoms_kinetic_3d, only: atoms_recombined, atoms_correction
-    use milca_charge_states_3d, only: impurity_t, charge_states_solve
+    use milca_charge_states_3d, only: impurity_t, charge_states_solve, mixture
     use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions, &
         ripple_t, ripple_conduction
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, atomic_remainder, ATOMIC_OK, &
         ATOMIC_REFLECTION_N, ATOMIC_REFLECTION_E
+    use milca_edge_atomic_fits, only: bohdansky
     use milca_edge_atomic_readers, only: atomic_read_adf11, atomic_read_amjuel, &
         atomic_read_milca
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, BG_NF, BG_PHI, BG_N, BG_T, &
@@ -25,7 +26,8 @@ program edge_transport_main
     use milca_edge_cooling_rate, only: cooling_species, cooling_rate_smooth, COOLING_OK
     use milca_edge_cells, only: edge_cells_t, cells_build, cell_of, cell_volume, cell_centre
     use milca_edge_impurity_mc, only: RATES_DATA
-    use milca_edge_impurity_surface, only: imp_wall_t, wall_response, WALL_DATA_SET
+    use milca_edge_impurity_surface, only: imp_wall_t, wall_response, WALL_DATA_SET, &
+        flux_maxwell_yield, emission_energy_max
     use milca_edge_field, only: edge_scaled_field_t
     use milca_edge_probes, only: probe_table_t, probe_read, probe_weights, probe_write, &
         sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
@@ -37,9 +39,11 @@ program edge_transport_main
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, flow_residual, &
         density_gauge, flow_leak, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
-        mc_recycling_source_t, mc_point_source_t, MC_OK, MC_CORE, MC_IONISED, MC_TIME, MC_LOST, &
+        mc_recycling_source_t, mc_point_source_t, mc_wall_source_t, MC_OK, MC_CORE, MC_IONISED, &
+        MC_TIME, MC_LOST, &
         CELL_NUMBER, CELL_IONISED, CELL_POWER, CELL_BORN, CELL_ELECTRON, CELL_MOLECULES, &
-        CELL_ENERGY, CELL_ENERGY_MOLECULES, mc_molecules_t, TRI_COUNT, TRI_ENERGY
+        CELL_ENERGY, CELL_ENERGY_MOLECULES, CELL_MOMENTUM, CELL_N, mc_molecules_t, TRI_COUNT, &
+        TRI_ENERGY, TRI_COS, TRI_YIELD, TRI_DEPOSIT, TRI_BOUND
     use milca_transport_profiles, only: fa_label_t, label_build, shell_mean, radial_mesh, &
         wall_load, free_path_length, plasma_nodes, flute_factor, flux_from
     use milca_species, only: qe => elementary_charge_si
@@ -93,7 +97,14 @@ program edge_transport_main
     ! radiation.
     integer :: impurity_charge = 0
     real(dp) :: impurity_mass_u = 12.011_dp, impurity_s = 1e20_dp, impurity_rho = 1.02_dp
-    character(len=256) :: impurity_files(4) = ''
+    character(len=256) :: impurity_files(5) = ''
+    ! carbon_wall replaces this trace by the carbon of the wall, impurity_charge = 6, in the rounds
+    ! of atom_rounds. Every ion of the fuel releases chemical_yield atoms at the temperature
+    ! wall_k. Ions and atoms of the fuel and of carbon sputter more. Carbon that meets the wall
+    ! stays there. Its ions take energy from the electrons, dilute the fuel and change the
+    ! collisions. A fifth of impurity_files, charge exchange with atoms of the fuel, is optional.
+    logical :: carbon_wall = .false.
+    real(dp) :: chemical_yield = 0.035_dp
     ! impurity_radiates cools the electrons with this trace, in rounds of impurity and plasma.
     ! Instead radiator_share of the density radiates as the element radiator.
     logical :: impurity_radiates = .false.
@@ -175,7 +186,8 @@ program edge_transport_main
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
-        impurity_radiates, radiator, radiator_share, radiator_rho, radiator_ne_tau, &
+        impurity_radiates, carbon_wall, chemical_yield, &
+        radiator, radiator_share, radiator_rho, radiator_ne_tau, &
         atom_files, recycling, pump, pump_of_all, release_ev, &
         atom_limit, atom_markers, atom_rounds, reflection_files, &
         molecule_file, hydrogen_file, wall_k, &
@@ -204,6 +216,16 @@ program edge_transport_main
     integer, allocatable :: beyond(:, :)
     real(dp) :: inner_rho = 0
     logical :: cut, hollow
+    !> Carbon of the wall: atoms and ions of every charge [m^-3] per node, ions into the wall [1/s]
+    !> per charge and leg, yields of the fuel and of carbon.
+    real(dp), allocatable :: carbon(:, :), carbon_lost(:, :)
+    type(atomic_data_t) :: sputter(2)
+    !> Atoms per second released chemically, by ions of the fuel, ions of carbon, atoms of the
+    !> fuel and atoms of carbon, those that come back and those ionised, ions that leave
+    !> beside the plasma.
+    real(dp) :: carbon_from(8) = 0
+    real(dp), parameter :: carbon_bond_ev = 7.37_dp, carbon_u = 12.011_dp, &
+        amu = 1.66053906892e-27_dp
     real(dp) :: seconds(3)
 
     call run%start('edge_transport')
@@ -258,7 +280,11 @@ program edge_transport_main
     call clock(seconds(3))
     call write_profiles()
     call write_nodes()
-    if (impurity_charge > 0 .and. particles_s > 0) call write_impurity()
+    if (carbon_wall) then
+        call write_carbon()
+    else if (impurity_charge > 0 .and. particles_s > 0) then
+        call write_impurity()
+    end if
     if (atom_markers > 0 .and. allocated(model%atoms)) call atoms_as_particles()
     if (ion_markers > 0 .and. potential) call ions_as_particles()
     call write_loads()
@@ -645,6 +671,7 @@ contains
             where (label%rho < radiator_rho) model%dirt%share = 0
             model%dirt%ne_tau = radiator_ne_tau
         end if
+        if (carbon_wall) call setup_carbon()
         if (density_separatrix_m3 > 0) then
             model%gauge = density_gauge(m, label%rho, density_place_m)
             model%aim = log(density_separatrix_m3)
@@ -669,6 +696,35 @@ contains
 
     ! Names and the two energies of the fragments as in the published case of SOLPS-ITER
     ! [Carli 2026]. The rate of momentum loss stands for elastic collisions, isotropic here.
+    !> Energies of ionisation [eV] from Kramida et al., NIST Atomic Spectra Database.
+    subroutine setup_carbon()
+        real(dp), parameter :: levels(6) = [11.26030_dp, 24.38332_dp, 47.8878_dp, 64.4939_dp, &
+            392.087_dp, 489.99334_dp]
+        character(1), parameter :: fuels(3) = ['H', 'D', 'T']
+        integer :: k, status(6)
+        if (atom_rounds < 1 .or. impurity_charge /= 6 .or. radiator_share > 0 .or. &
+            impurity_radiates) error stop 'edge_transport: carbon_wall needs atom_rounds, '// &
+            'impurity_charge = 6 and no other radiator'
+        allocate (model%dirt)
+        status = ATOMIC_OK
+        associate (d => model%dirt)
+            allocate (d%line(6), d%continuum(6), d%ionisation(6), d%recombination(6))
+            allocate (d%n(0:6, m%n), source=0.0_dp)
+            d%potential = levels
+            do k = 1, 6
+                call atomic_read_adf11(trim(impurity_files(1)), k, d%ionisation(k), status(1))
+                call atomic_read_adf11(trim(impurity_files(2)), k, d%recombination(k), status(2))
+                call atomic_read_adf11(trim(impurity_files(3)), k, d%line(k), status(3))
+                call atomic_read_adf11(trim(impurity_files(4)), k, d%continuum(k), status(4))
+                if (any(status /= ATOMIC_OK)) error stop 'edge_transport: impurity_files'
+            end do
+        end associate
+        call bohdansky(sputter(1), fuels(min(max(nint(mass_kg/amu), 1), 3)), 'C', status(5))
+        call bohdansky(sputter(2), 'C', 'C', status(6))
+        if (any(status /= ATOMIC_OK)) error stop 'edge_transport: yields of carbon'
+        allocate (carbon(0:6, m%n), carbon_lost(6, m%nlegs), source=0.0_dp)
+    end subroutine setup_carbon
+
     subroutine setup_molecules()
         character(len=6), parameter :: electron(3) = [character(6) :: '2.2.9', '2.2.5g', '2.2.10'], &
             ion(3) = [character(6) :: '2.2.12', '2.2.11', '2.2.14']
@@ -1002,7 +1058,8 @@ contains
         end do
         close (csv)
 
-        energy = 1.5_dp*qe*sum(w*sum(exp(state%y), 1), mask=label%rho < 1)
+        energy = 1.5_dp*qe*sum(w*[(sum(exp(state%y(:, i) + [model%richer(1, i), &
+            model%richer(2, i)])), i=1, m%n)], mask=label%rho < 1)
         energy1 = 1.5_dp*qe*sum(radial%vol*exp(model1%ln_n)*sum(exp(state1%y), 1)* &
             merge(1.0_dp, 0.0_dp, rho < 1))
         err = 0
@@ -1105,10 +1162,13 @@ contains
     end subroutine write_nodes
 
     ! Density n of every charge, ions into the wall per leg and radiation of each node [W].
-    subroutine trace_of_impurity(power, n, wall, lost)
+    ! With source, ions of charge 1 made at each node [1/s], and atoms of the fuel [m^-3] those of
+    ! the wall.
+    subroutine trace_of_impurity(power, n, wall, lost, source, atoms)
         real(dp), allocatable, intent(out) :: power(:)
         real(dp), allocatable, intent(out), optional :: n(:, :), wall(:, :)
         real(dp), intent(out), optional :: lost
+        real(dp), intent(in), optional :: source(:), atoms(:)
         type(impurity_t) :: imp
         real(dp), allocatable :: n1(:, :), wall1(:, :), rate(:)
         integer :: k, f
@@ -1118,6 +1178,11 @@ contains
         imp%d = model%d; imp%closed = .not. label%open
         imp%source = m%vol*exp(-((label%rho - impurity_rho)/particle_width)**2)
         imp%source = imp%source*impurity_s/sum(imp%source)
+        if (present(source)) imp%source = source
+        if (present(source) .and. potential .and. drifts > 0) then
+            imp%drift = spread(drifts, 1, m%n)
+            if (allocated(model%drifting)) imp%drift = drifts*model%drifting
+        end if
         allocate (imp%ionisation(impurity_charge - 1, m%n), source=0.0_dp)
         allocate (imp%recombination(impurity_charge - 1, m%n), source=0.0_dp)
         allocate (n1(impurity_charge, m%n), wall1(impurity_charge, m%nlegs), rate(m%n))
@@ -1126,6 +1191,13 @@ contains
             ! Block k + 1 holds the ionisation of charge k and the recombination of k + 1.
             call coefficient(impurity_files(1), k + 1, imp%ionisation(k, :))
             call coefficient(impurity_files(2), k + 1, imp%recombination(k, :))
+            if (.not. present(source)) cycle
+            ! The rates count per ion of the fuel.
+            imp%ionisation(k, :) = imp%ionisation(k, :)*exp(model%rich(1, :))
+            imp%recombination(k, :) = imp%recombination(k, :)*exp(model%rich(1, :))
+            if (impurity_files(5) == '') cycle
+            call coefficient(impurity_files(5), k + 1, rate)
+            imp%recombination(k, :) = imp%recombination(k, :) + rate*atoms*exp(-model%ln_n)
         end do
         call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok)
         if (.not. ok) error stop 'edge_transport: impurity'
@@ -1190,7 +1262,8 @@ contains
         do a = 1, m%n
             associate (p => data%provenance)
                 te = min(max(exp(state%y(1, a)), p%x_range(1)), p%x_range(2))
-                ne = min(max(exp(model%ln_n(a)), p%second_range(1)), p%second_range(2))
+                ne = exp(model%ln_n(a) + model%richer(1, a))
+                ne = min(max(ne, p%second_range(1)), p%second_range(2))
             end associate
             call atomic_eval(data, te, ne, value(a), unused(1), unused(2), status)
             if (status /= ATOMIC_OK) error stop 'edge_transport: atomic rate'
@@ -1225,6 +1298,8 @@ contains
             tally = tally/made
             if (round == 1) mean = tally
             mean = (mean + tally)/2
+            if (carbon_wall) call carbon_of_wall(round, res(1)%tri + res(2)%tri, &
+                made*mean(CELL_NUMBER, :)/m%vol)
             if (allocated(mol)) then
                 call atoms_correction(m, model%atoms, mass_kg, speed, flow%y, flow%wall(3, :), &
                     made*mean, model%more_atoms, model%extra, match, model%broken)
@@ -1261,13 +1336,8 @@ contains
         type(mc_control_t) :: control
         type(edge_cells_t) :: cells
         real(dp), allocatable :: arrive(:, :)
-        real(dp) :: r(grid_nodes(1)), z(grid_nodes(2)), x(3), dr, dz, turn
-        integer :: a, k, l, nk
-        call plasma_on_grid(bg, 2, r, z, dr, dz, nk)
-        call plasma_on_grid(electrons, 1, r, z, dr, dz, nk)
-        space%field => field; space%mesh => mesh; space%bg => bg
-        plasma%bg => bg; plasma%electrons => electrons
-        plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
+        integer :: a, l
+        call atoms_in_plasma(bg, electrons, space, plasma, control, cells, seed)
         atom%mass = mass_kg; atom%recycling = 1 - pump; atom%release_energy = release_ev
         atom%recycling_of_all = pump_of_all
         if (allocated(mol)) then
@@ -1284,6 +1354,11 @@ contains
             source%fast(mesh%ntri), source%e_fast(mesh%ntri), source=0.0_dp)
         atom%wall = [(wall_of_atoms(), l=1, mesh%ntag)]
         call wall_load(m, ions_bounce(atom%wall(1)), field, mesh, 5, arrive)
+        if (carbon_wall) then
+            do l = 1, mesh%ntag
+                call carbon_surface(atom%wall(l), 1)
+            end do
+        end if
         do l = 1, mesh%ntri
             source%cdf(l) = arrive(1, l)
             if (l > 1) source%cdf(l) = source%cdf(l) + source%cdf(l - 1)
@@ -1305,26 +1380,209 @@ contains
         end do
         born%rate = sum(born%cdf)
         born%cdf = [(sum(born%cdf(:a)), a=1, m%n)]/born%rate
+        call mc_run(space, plasma, atom, source, control, res(1), cells)
+        control%markers = max(atom_markers/10, 2)
+        call mc_run(space, plasma, atom, born, control, res(2), cells)
+        if (any(res%status /= MC_OK)) error stop 'edge_transport: particles of the atoms'
+        tally = at_nodes(cells, res(1)%cell) + at_nodes(cells, res(2)%cell)
+    end subroutine atoms_follow
+
+    ! What atoms that are followed until they are ionised need of this plasma.
+    subroutine atoms_in_plasma(bg, electrons, space, plasma, control, cells, seed)
+        type(edge_bg3d_t), target, intent(out) :: bg, electrons
+        type(orbit_space_t), intent(out) :: space
+        type(mc_plasma_t), intent(out) :: plasma
+        type(mc_control_t), intent(out) :: control
+        type(edge_cells_t), intent(out) :: cells
+        integer, intent(in) :: seed
+        real(dp) :: r(grid_nodes(1)), z(grid_nodes(2)), dr, dz
+        integer :: nk
+        call plasma_on_grid(bg, 2, r, z, dr, dz, nk)
+        call plasma_on_grid(electrons, 1, r, z, dr, dz, nk)
+        space%field => field; space%mesh => mesh; space%bg => bg
+        plasma%bg => bg; plasma%electrons => electrons
+        plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
         control%markers = atom_markers; control%until_ionised = .true.; control%t_max = 1
         control%dt_factor = 1; control%step_length = dr; control%seed = seed
         if (hollow) control%core_depth = 1 - inner_rho
         call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
             z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
-        call mc_run(space, plasma, atom, source, control, res(1), cells)
-        control%markers = max(atom_markers/10, 2)
-        call mc_run(space, plasma, atom, born, control, res(2), cells)
-        if (any(res%status /= MC_OK)) error stop 'edge_transport: particles of the atoms'
-        allocate (tally(size(res(1)%cell, 1), m%n), source=0.0_dp)
+    end subroutine atoms_in_plasma
+
+    ! Sums of the cells next to each node.
+    function at_nodes(cells, cell) result(tally)
+        type(edge_cells_t), intent(in) :: cells
+        real(dp), intent(in) :: cell(:, :)
+        real(dp) :: tally(size(cell, 1), m%n), x(3), turn
+        integer :: k, l
+        tally = 0
         turn = 2*pi/max(field%periods, 1)
         do l = 1, cells%n
-            if (.not. any(abs(res(1)%cell(:, l)) + abs(res(2)%cell(:, l)) > 0)) cycle
+            if (.not. any(abs(cell(:, l)) > 0)) cycle
             x = cell_centre(cells, l)
             x = [hypot(x(1), x(2)), modulo(atan2(x(2), x(1)), turn), x(3)]
             k = minloc((m%x(1, :) - x(1))**2 + (m%x(3, :) - x(3))**2 + merge(0.0_dp, &
                 (x(1)*(modulo(m%x(2, :) - x(2) + turn/2, turn) - turn/2))**2, m%stored == 1), 1)
-            tally(:, k) = tally(:, k) + res(1)%cell(:, l) + res(2)%cell(:, l)
+            tally(:, k) = tally(:, k) + cell(:, l)
         end do
-    end subroutine atoms_follow
+    end function at_nodes
+
+    ! Sputtering of a wall of carbon by the fuel, 1, whose atoms leave in a run of their own, or by
+    ! carbon, 2, which never comes back.
+    subroutine carbon_surface(wall, by)
+        type(imp_wall_t), intent(inout) :: wall
+        integer, intent(in) :: by
+        wall%yield = WALL_DATA_SET; wall%y_data = sputter(by); wall%self = by == 2
+        wall%m_wall = carbon_u; wall%e_bind = carbon_bond_ev
+    end subroutine carbon_surface
+
+    ! Carbon that the wall gives to this plasma, hits(:, t) of the atoms of the fuel on each
+    ! triangle, and with the density atoms of those: atoms until they are ionised, ions of every
+    ! charge, and what both change for the fuel. Means with the rounds before.
+    subroutine carbon_of_wall(round, hits, atoms)
+        integer, intent(in) :: round
+        real(dp), intent(in) :: hits(:, :), atoms(:)
+        type(edge_bg3d_t), target :: bg, electrons
+        type(orbit_space_t) :: space
+        type(mc_plasma_t) :: plasma
+        type(mc_particle_t) :: atom
+        type(mc_wall_source_t) :: source
+        type(mc_control_t) :: control
+        type(edge_cells_t) :: cells
+        type(mc_result_t) :: res
+        real(dp), allocatable :: power(:), n(:, :), lost(:, :), new(:, :)
+        real(dp), allocatable, save :: heat(:), push(:)
+        real(dp) :: legs(5, m%nlegs), arrive(5, mesh%ntri), tally(CELL_N, m%n), share, side
+        integer :: a, k, l, t, nt
+        call carbon_released(legs)
+        call wall_load(m, legs, field, mesh, 5, arrive)
+        arrive = arrive*sum(legs(:3, :))/sum(arrive(:3, :))
+        nt = mesh%ntri
+        ! Released by the chemical reaction and sputtered by ions of the fuel, ions of carbon and
+        ! atoms of the fuel.
+        allocate (source%cdf(4*nt), source%side(4*nt), source%emax(4*nt))
+        source%emax(:nt) = 0
+        source%cdf = [arrive(1, :), arrive(2, :), arrive(3, :), hits(TRI_YIELD, :)]
+        source%emax(nt + 1:) = [arrive(4, :), arrive(5, :), hits(TRI_BOUND, :)]/ &
+            max(source%cdf(nt + 1:), tiny(1.0_dp))
+        ! Ions at the threshold release atoms of next to no energy.
+        source%emax(nt + 1:) = max(source%emax(nt + 1:), 1e-3_dp)
+        do t = 1, nt
+            source%side(t::nt) = merge(1, -1, mesh_inside(mesh, sum(mesh%v(:, :, t), 2)/3 + &
+                1e-4_dp*mesh%normal(:, t)))
+        end do
+        source%rate = sum(source%cdf)
+        do k = 2, 4*nt
+            source%cdf(k) = source%cdf(k) + source%cdf(k - 1)
+        end do
+        source%cdf = source%cdf/source%cdf(4*nt)
+        source%e_bind = carbon_bond_ev; source%wall_ev = wall_k*8.617333262e-5_dp
+        call atoms_in_plasma(bg, electrons, space, plasma, control, cells, 1000 + round)
+        atom%mass = carbon_u*amu; atom%nuclear = 6
+        atom%rates%kind = RATES_DATA
+        allocate (atom%rates%ionisation_data(0:0), atom%rates%recombination_data(1:1))
+        atom%rates%ionisation_data(0) = model%dirt%ionisation(1)
+        allocate (atom%wall(mesh%ntag))
+        do l = 1, mesh%ntag
+            call carbon_surface(atom%wall(l), 2)
+        end do
+        call mc_run(space, plasma, atom, source, control, res, cells)
+        if (res%status /= MC_OK) error stop 'edge_transport: atoms of carbon'
+        tally = at_nodes(cells, res%cell)
+        if (.not. allocated(model%rich)) then
+            allocate (model%rich(2, m%n), source=0.0_dp)
+            allocate (model%mixed(4, m%n), source=1.0_dp)
+            heat = model%heat(2, :); push = model%push
+        end if
+        state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
+        call trace_of_impurity(power, n, lost, side, source=tally(CELL_IONISED, :), atoms=atoms)
+        allocate (new(0:6, m%n))
+        new(0, :) = tally(CELL_NUMBER, :)/m%vol; new(1:, :) = max(n, 0.0_dp)
+        share = merge(1.0_dp, 0.5_dp, round == 1)
+        carbon = (1 - share)*carbon + share*new
+        carbon_lost = (1 - share)*carbon_lost + share*lost
+        model%heat(2, :) = (1 - share)*model%heat(2, :) + share*(heat + tally(CELL_POWER, :))
+        model%push = (1 - share)*model%push + share*(push + tally(CELL_MOMENTUM, :))
+        do a = 1, m%n
+            call mixture(exp(flow%y(3, a)), carbon(1:, a), carbon_u, mass_kg/amu, &
+                model%rich(:, a), model%mixed(:, a))
+        end do
+        model%atoms%electrons = model%rich(1, :)
+        model%dirt%n = carbon
+        carbon_from = (1 - share)*carbon_from + share*[sum(legs(1, :)), sum(legs(2, :)), &
+            sum(legs(3, :)), sum(hits(TRI_YIELD, :)), res%sputtered, sum(res%tri(TRI_DEPOSIT, :)), &
+            sum(tally(CELL_IONISED, :)), side]
+        print '(a, i3, 9es10.2)', ' carbon: chemical, by ions, carbon, atoms, carbon atoms,'// &
+            ' back, ionised, beside, ions to wall', round, carbon_from, sum(carbon_lost)
+    end subroutine carbon_of_wall
+
+    ! Atoms of carbon [1/s] that the ions of each leg release chemically, those of the fuel and
+    ! those of carbon sputter, and the last two times the largest energy [eV] of an atom. The ions are
+    ! Maxwellians that fall through the sheath, those of carbon with the flow of the fuel.
+    subroutine carbon_released(legs)
+        real(dp), intent(out) :: legs(:, :)
+        real(dp) :: te, ti, e, y, x0, tail, drop
+        integer :: l, k, status
+        legs = 0
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0 .or. .not. flow%wall(3, l) > 0) cycle
+            te = exp(flow%y(1, m%from(l))); ti = exp(flow%y(2, m%from(l)))
+            legs(1, l) = chemical_yield*flow%wall(3, l)
+            e = ion_energy(l)
+            call flux_maxwell_yield(sputter(1), ti, max(e - 2*ti, 0.0_dp), y, x0, tail, status)
+            if (status /= ATOMIC_OK) error stop 'edge_transport: yield of the fuel'
+            legs(2, l) = y*flow%wall(3, l)
+            legs(4, l) = legs(2, l)*max(emission_energy_max(mass_kg/amu, carbon_u, carbon_bond_ev, &
+                e, .false.), 0.0_dp)
+            drop = te/2*log(mass_kg/(2*pi*electron_kg*(1 + ti/te)))
+            do k = 1, 6
+                if (.not. carbon_lost(k, l) > 0) cycle
+                e = k*drop + carbon_u*amu/mass_kg*(te + ti)/2
+                call flux_maxwell_yield(sputter(2), ti, e, y, x0, tail, status)
+                if (status /= ATOMIC_OK) error stop 'edge_transport: yield of carbon'
+                legs(3, l) = legs(3, l) + y*carbon_lost(k, l)
+                legs(5, l) = legs(5, l) + y*carbon_lost(k, l)*(e + 2*ti)
+            end do
+        end do
+    end subroutine carbon_released
+
+    ! Carbon of each node and what it does there, its fluxes and its balance.
+    subroutine write_carbon()
+        real(dp) :: light(3), all_of_it(3), store(6), ne, total(2)
+        integer :: a, k, out
+        open (newunit=out, file=path//'_carbon.csv', status='replace', action='write')
+        write (out, '(a)') 'r_m,phi_rad,z_m,volume_m3,rho,open,electrons_m3,n0_m3,n1_m3,n2_m3,'// &
+            'n3_m3,n4_m3,n5_m3,n6_m3,radiation_W_m3,power_from_electrons_W_m3'
+        total = 0
+        do a = 1, m%n
+            ne = flow%y(3, a) + model%rich(1, a)
+            light = charges_power(model%dirt, carbon(:, a), flow%y(1, a), ne, light=.true.)
+            all_of_it = charges_power(model%dirt, carbon(:, a), flow%y(1, a), ne)
+            total = total + m%vol(a)*[light(1), merge(light(1), 0.0_dp, label%rho(a) < 1)]
+            write (out, '(5(es14.6,","),i0,10(",",es14.6))') m%x(:, a), m%vol(a), label%rho(a), &
+                merge(1, 0, label%open(a)), exp(ne), carbon(:, a), light(1), all_of_it(1)
+        end do
+        close (out)
+        store = [(sum(model%dirt%potential(:k)), k=1, 6)]
+        call row('carbon_chemical_s', carbon_from(1), 0.0_dp)
+        call row('carbon_by_ions_s', carbon_from(2), 0.0_dp)
+        call row('carbon_by_carbon_ions_s', carbon_from(3), 0.0_dp)
+        call row('carbon_by_atoms_s', carbon_from(4) + carbon_from(5), 0.0_dp)
+        call row('carbon_atoms_to_wall_s', carbon_from(6), 0.0_dp)
+        call row('carbon_ionised_s', carbon_from(7), 0.0_dp)
+        call row('carbon_ions_to_wall_s', sum(carbon_lost), 0.0_dp)
+        call row('carbon_ions_side_s', carbon_from(8), 0.0_dp)
+        call row('carbon_radiation_W', total(1), 0.0_dp)
+        call row('carbon_radiation_W_inside', total(2), 0.0_dp)
+        ! The ions release this on the wall. It is part of radiation_W_impurity.
+        call row('power_W_carbon_recombination', qe*sum(matmul(store, carbon_lost)), 0.0_dp)
+        do j = 1, mesh%ntag
+            do k = 1, 6
+                call row('carbon_ions_'//achar(48 + k)//'_'//trim(tag_names(j)), &
+                    sum(carbon_lost(k, :), mask=on_tag(j)), 0.0_dp)
+            end do
+        end do
+    end subroutine write_carbon
 
     ! Ions [1/s] per node through the outer boundary.
     function leaked() result(s)
@@ -1352,18 +1610,27 @@ contains
     ! its heat and falls through the sheath that holds back the electrons.
     function ions_bounce(wall) result(bounce)
         type(imp_wall_t), intent(in) :: wall
-        real(dp) :: bounce(3, m%nlegs), e, te, ti, r_n, r_e, y
+        real(dp) :: bounce(3, m%nlegs), e, r_n, r_e, y
         integer :: l, status
         bounce = 0
         do l = 1, m%nlegs
             if (.not. flow%wall(3, l) > 0) cycle
-            te = exp(flow%y(1, m%from(l))); ti = exp(flow%y(2, m%from(l)))
-            e = max(flow%wall(2, l)/(qe*flow%wall(3, l)), 0.0_dp) + te/2*log(mass_kg/ &
-                (2*pi*electron_kg*(1 + ti/te)))
+            e = ion_energy(l)
             call wall_response(wall, e, r_n, r_e, y, status, ion_angle_deg)
             bounce(:, l) = flow%wall(3, l)*[1.0_dp, r_n, r_e*e]
         end do
     end function ions_bounce
+
+    ! Mean energy [eV] of the ions of the fuel that hit the wall along leg l.
+    real(dp) function ion_energy(l) result(e)
+        integer, intent(in) :: l
+        real(dp) :: te, ti, ions
+        te = exp(flow%y(1, m%from(l))); ti = exp(flow%y(2, m%from(l)))
+        ! Ions of an impurity bring their part of the heat.
+        ions = exp(model%richer(2, m%from(l)))
+        e = max(flow%wall(2, l)/(ions*qe*flow%wall(3, l)), 0.0_dp) + te/2*log(mass_kg/ &
+            (2*pi*electron_kg*(1 + ti/te)))
+    end function ion_energy
 
     ! Atoms of the ions into the wall as particles and as fluid in the same plasma.
     subroutine atoms_as_particles()
@@ -1454,7 +1721,8 @@ contains
                         end if
                         if (a == 0) cycle
                         known(i, k, j) = .true.
-                        values([BG_N, BG_T, BG_U, BG_RHO], i, k, j) = [exp(flow%y(3, a)), &
+                        values([BG_N, BG_T, BG_U, BG_RHO], i, k, j) = [exp(flow%y(3, a) + &
+                            merge(model%richer(1, a), 0.0_dp, species == 1)), &
                             qe*exp(flow%y(species, a)), speed*flow%y(4, a), label%rho(a) - 1]
                         if (potential) values(BG_PHI, i, k, j) = volt*flow%y(5, a)
                     end do

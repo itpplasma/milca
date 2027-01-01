@@ -6,7 +6,8 @@ title: Getting started
 
 | Tool | Version |
 |---|---|
-| GNU Fortran with `real128` | 13 or newer |
+| [ffc](https://github.com/lazy-fortran/ffc), installed as in the [Developer guide](../developer/index.html) | newest |
+| or GNU Fortran with `real128` | 13 or newer |
 | C compiler | any |
 | CMake | 3.22 or newer |
 | Ninja | any |
@@ -22,6 +23,9 @@ and needs network access.
 cmake --preset cpu
 cmake --build --preset cpu
 ```
+
+The preset takes ffc. With GNU Fortran the first line is
+`cmake --preset cpu -DCMAKE_Fortran_COMPILER=gfortran`.
 
 Programs land in `build/`. The `debug` preset adds run-time checks, the
 `formal` preset also checks the Lean theorems (see

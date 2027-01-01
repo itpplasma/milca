@@ -64,7 +64,7 @@ Run the drivers sequentially without competing builds or tests. They are build
 targets, not CTest performance gates.
 
 ```sh
-FC=gfortran cmake --preset cpu -DMILCA_FORTSYM_BUILD=$fortsym_build
+cmake --preset cpu -DCMAKE_Fortran_COMPILER=gfortran -DMILCA_FORTSYM_BUILD=$fortsym_build
 cmake --build build -j 10
 ctest --preset cpu -j 8
 build/benchmark_error_continuum > continuum.csv
