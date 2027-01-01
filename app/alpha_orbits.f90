@@ -14,6 +14,7 @@ program alpha_orbits
     use milca_beam_stopping, only: beam_stopping_build
     use milca_chart_file, only: chart_file_read
     use milca_edge_case, only: geometry_read, geometry_setup, wall_field => field, wall_mesh => mesh
+    use milca_boozer_mc_score, only: boozer_mc_loss_births
     use milca_booz_xform_file, only: booz_xform_strength
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_write, LOSS_SHINE, LOSS_BESIDE, &
         LOSS_PROMPT, LOSS_ORBIT, LOSS_EXCHANGE
@@ -75,6 +76,8 @@ program alpha_orbits
     ! 'gpu': rates in single, place and time in double precision. 'gpu-double': all in double.
     character(16) :: device = 'cpu'
     integer :: lanes = 0
+    ! Table of the derivatives of the losses by the births
+    character(1024) :: slopes_file = ''
     type(boozer_mc_gpu_t) :: card
     integer, allocatable :: steps(:)
     namelist /alpha/ equilibrium, density, temperature, births, times, energy, field, ion_mass, &
@@ -82,7 +85,7 @@ program alpha_orbits
         births_file, mass, strength_file, own_lambda, radial, most_deviation, &
         charge, beam_file, ion_temperature, atoms, power, profiles_file, errors_file, shells, &
         impurity, source_time, source_factor, profile_times, wall_file, hits_file, &
-        most_field, device, lanes
+        most_field, device, lanes, slopes_file
     class(flux_equilibrium_t), allocatable :: source
     type(vmec_flux_t) :: vmec
     type(sfl_flux_t), target :: chart
@@ -179,6 +182,7 @@ program alpha_orbits
         call plasma_shells()
     end if
     if (beam_file /= '') call read_beam()
+    if (slopes_file /= '' .and. allocated(given)) call fail('slopes_file is for births from a profile')
     if (any(atoms > 0)) then
         if (nint(charge) /= 1) call fail('charge exchange is for ions of hydrogen')
         allocate (exchange)
@@ -234,6 +238,7 @@ program alpha_orbits
     write (error_unit, '(a, es9.2, a, f7.3, a, f8.2, a, f9.2, a)') 'covariant components: ', &
         f%deviation, ', |B| along the field: ', f%variation, ' 1/m, field ', &
         real(clock(2) - clock(1), dp)/rate, ' s, orbits ', real(clock(3) - clock(2), dp)/rate, ' s'
+    if (slopes_file /= '') call write_slopes()
     if (profiles_file /= '') call write_profiles()
     if (allocated(outside)) call write_hits()
     if (markers_file /= '') then
@@ -247,6 +252,23 @@ program alpha_orbits
         close (io)
     end if
 contains
+    ! Derivatives of the shares lost by the logarithm of the births at every point of their profile
+    subroutine write_slopes()
+        real(dp) :: slope(n, 2), error(n, 2)
+        integer :: j
+        open (newunit=io, file=trim(slopes_file), status='replace')
+        write (io, '(a)') 'time_s,r,births,lost,error,energy_lost,error'
+        do k = 1, count(times > 0)
+            if (times(k) > control%t_max) cycle
+            call boozer_mc_loss_births(f, ends, times(k), slope, error)
+            do j = 1, n
+                write (io, '(es13.6,6(",",es13.6))') times(k), (j - 1)/real(n - 1, dp), births(j), &
+                    slope(j, 1), error(j, 1), slope(j, 2), error(j, 2)
+            end do
+        end do
+        close (io)
+    end subroutine write_slopes
+
     ! The plasma in shells of Boozer angles
     subroutine confined_plasma()
         real(dp) :: hydrogen(10)

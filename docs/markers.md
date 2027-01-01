@@ -8,6 +8,7 @@ One pusher follows fast ions in Boozer angles, on the CPU with OpenMP and on one
 | `gen/gen_boozer_orbit.f90` | equations, tangent and adjoint for Fortran and CUDA |
 | `src/mhd/boozer_mc.f90` | field, births, orbits with collisions, CPU |
 | `src/mhd/boozer_mc_path.f90` | orbits with fixed steps and their derivatives, CPU, tables of the field for the card |
+| `src/mhd/boozer_mc_score.f90` | derivatives of losses |
 | `src/mhd/boozer_mc_gpu.cu`, `.f90` | both on the card. CUDA is switched on with `-DMILCA_ENABLE_CUDA=ON` |
 
 ## Equations
@@ -34,6 +35,19 @@ and are the derivative of the discrete orbit with fixed steps. The VJP is its tr
 
 - Inputs are the birth, \(w\) and \(k\). Derivatives with respect to the field are missing.
 - \(\delta\mathbf y\) of a chaotic orbit grows exponentially. The number of lost particles is a sum of steps, whose derivative this is not.
+
+## Derivatives of losses
+
+With the density \(p(x_0)\) of the births and the indicator \(1_L\) of the lost ones, \(P=\int p\,1_L\,dx_0\). \(1_L\) does not depend on the profile of the births \(b(r)\), linear between its points \(b_k\), so that ([likelihood ratio](#sources))
+
+$$
+\frac{\partial P}{\partial\ln b_k}=\mathrm{cov}\Big(1_L,\frac{b_kh_k(r)}{b(r)}\Big), \tag{3}
+$$
+
+with the hat function \(h_k\) of the point \(k\). `boozer_mc_loss_births` returns (3) for the number and the energy lost, each with its standard error, from the run that gives \(P\), on the CPU or on the card. `slopes_file` of
+`alpha_orbits` writes the table. A change of density and temperature enters by \(\delta P=\sum_k\partial P/\partial\ln b_k\,\delta\ln b_k\), when it acts on the births only. The adjoint is the same row of numbers.
+
+A parameter of the orbits (field, energy, collisions) moves the border of the lost births and needs another estimator, which is missing.
 
 ## Work on the card
 
@@ -114,6 +128,9 @@ Tests `boozer_mc_path_*`, in a stellarator with 31 of 96 particles lost:
 | all particles to their end, card in double | same fate for all 96, median difference of \(r\) 6e-11 |
 | card in single | another fate for 1 of 96, as from twice the tolerance. Median difference of \(r\) 3e-4 to 5e-4 on two cards, 5e-4 from twice the tolerance |
 | births with their own energies and weights, 15 % lost, losses on the card against the CPU | 1e-8 in both precisions |
+| derivative (3) for births outside of \(r=0.75\), lost at once, 200000 births | within 2.5 standard errors of the quadrature over the volume of the chart, 0.3 % with 3.2 million |
+| (3) against a second run: LP-QA, 40000 births each, 1 ms, \(b(0.75)\) from 0.2 to 0.3 of the centre | loss rises by 0.0103 from (3), by 0.0101 ± 0.0016 in the runs |
+| standard error of (3) against the spread of 40 batches | ratio 1.03 to 1.12, expected \(1\pm0.11\) |
 
 After some hundred transits two orbits with different rounding differ by more than the tolerance, and only numbers of losses can be compared.
 
@@ -127,3 +144,4 @@ No collisions, tallies, charge exchange or wall on the card. `alpha_orbits` refu
 - R. B. White and M. S. Chance, Phys. Fluids 27, 2455 (1984): orbits in Boozer angles.
 - J. R. Dormand and P. J. Prince, J. Comput. Appl. Math. 6, 19 (1980): steps.
 - M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022): equilibrium of the table.
+- P. W. Glynn, Commun. ACM 33, 75 (1990): derivative of an average by the likelihood ratio.
