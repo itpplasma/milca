@@ -11,5 +11,7 @@ grep -v '^#' "$(dirname "$0")/apt-packages" |
 top=$(cd "$(dirname "$0")/../.." && pwd)
 tools=$(mktemp -d)
 "$top/.github/ci/web-tools" "$tools/web"
-PATH="$tools/web/bin:$PATH" "$top/web/tokamak-limits/build.sh" "$top/doc/apps/tokamak-limits"
+for app in tokamak-limits operating-map; do
+    PATH="$tools/web/bin:$PATH" "$top/web/$app/build.sh" "$top/doc/apps/$app"
+done
 rm -rf "$tools"

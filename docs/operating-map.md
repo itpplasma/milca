@@ -51,6 +51,9 @@ operating_map CASE.nml [KNOWLEDGE_DIRECTORY [MAP.csv]]
 `limit_of` names a quantity and its bound. `candidate_measurement` lists measurements to [rank](next-measurement.md). `map` holds ranges, $\lambda$, $b$, the factors on size and field at fixed shape and safety factor, and the
 input of the transport solver. A state takes 2 µs, 2000 best points 0.3 s, 2000 calculated profiles 2 s on 16 cores.
 
+The route with a confinement law also runs [in the browser](../doc/apps/index.md) from the same source. Its numbers are compared with the
+native program within the rounding of both ([check](../web/operating-map/check.mjs)).
+
 | Limit | Tokamak | Stellarator |
 |---|---|---|
 | density | Greenwald, H-mode limit of ASDEX Upgrade, Giacomin | Sudo, radiative collapse with ISS04 |

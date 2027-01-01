@@ -14,7 +14,7 @@ module operating_map_browser
     public :: map_open, map_sizes, map_names, map_nodes, map_change, map_grid, map_states, map_best, map_draw
 
     integer, parameter, public :: STATE_SIZE = 13, MOST_STATES = 8, NAME_SIZE = 80
-    type(operating_map_t), save, target :: map, coarse
+    type(operating_map_t), save, target :: map, coarse, moved
     type(chain_case_t), save :: input
     type(rng_t), save :: random
     character(:), allocatable, save :: message
@@ -127,6 +127,7 @@ contains
     end subroutine map_states
 
     subroutine map_best(delta, found, ignited, values, used) bind(C, name='milca_map_best')
+        !! The range of the density moves with the change of the density, as in the program
         real(c_double), intent(in) :: delta(size(map%middle))
         integer(c_int), intent(out) :: found, ignited
         real(c_double), intent(out) :: values(STATE_SIZE), used(size(map%limit))
@@ -135,7 +136,9 @@ contains
         logical :: burns
         values = 0; used = 0
         base = map%base(delta)
-        call map%best(base, op, burns, 6)
+        moved = map
+        moved%options%density = map%options%density*exp(delta(map%position('density')))
+        call moved%best(base, op, burns, 6)
         found = merge(1, 0, op%allowed); ignited = merge(1, 0, burns)
         if (op%exists) call put(op, values, used)
     end subroutine map_best

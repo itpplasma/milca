@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operating map of a fusion plasma</title>
+<meta name="description" content="Choose density and heating of a tokamak or stellarator plant and see the fusion power, the limits and how probable the gain is.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<header>
+  <p class="home"><a href="../../../index.html">MILCA documentation</a></p>
+  <h1>Operating map of a fusion plasma</h1>
+  <p class="lead">Where does a fusion plasma heat itself, what forbids it, and how sure is that? Click on the map or change
+  the plant. Everything is computed in your browser from measured laws of confinement and limits, with their errors.</p>
+</header>
+
+<noscript><p class="problem">This page computes in the browser and needs JavaScript.</p></noscript>
+
+<fieldset class="choice" id="plants"><legend>Plant</legend></fieldset>
+
+<div class="desk">
+<form id="inputs" aria-label="Inputs" autocomplete="off">
+  <fieldset><legend>Operating point</legend><div id="point"></div>
+    <button type="button" id="go-best">Go to the best point</button>
+    <p id="best" class="note"></p></fieldset>
+  <details id="input-box">
+    <summary><h2>Change the plant</h2></summary>
+    <div id="fields"></div>
+    <button type="button" id="reset">Back to the original plant</button>
+  </details>
+</form>
+
+<main>
+  <section aria-labelledby="h-result">
+    <h2 id="h-result">At this density and heating</h2>
+    <p id="verdict" role="status">Loading the model</p>
+    <p id="why"></p>
+    <p id="problem" class="problem" role="alert" hidden></p>
+  </section>
+
+  <div id="results">
+  <section aria-labelledby="h-map">
+    <h2 id="h-map">Map</h2>
+    <ul id="key"></ul>
+    <div id="map"><canvas aria-hidden="true"></canvas><svg role="img" aria-labelledby="map-text"></svg></div>
+    <p id="readout" class="note">Point at the map to read its values. A click moves the operating point there.</p>
+    <p id="map-text" class="note"></p>
+  </section>
+
+  <div class="pair">
+  <section aria-labelledby="h-limits">
+    <h2 id="h-limits">Distance to the limits</h2>
+    <p class="note">In the hot steady state. The mark on each bar is the limit.</p>
+    <ul id="limits"></ul>
+  </section>
+  <section aria-labelledby="h-chance">
+    <h2 id="h-chance">How sure is the gain?</h2>
+    <p id="chance"></p>
+    <div id="histogram" class="charts"></div>
+    <p class="note" id="chance-note"></p>
+  </section>
+  </div>
+
+  <section aria-labelledby="h-states">
+    <h2 id="h-states">Steady states</h2>
+    <p class="note">At one density and heating the plasma can have several. Between a cold and a hot state lies an unstable one: a
+    little more temperature and it runs up to the hot state, a little less and it cools down.</p>
+    <div class="scroll"><table id="states"></table></div>
+  </section>
+  </div>
+</main>
+</div>
+
+<section aria-labelledby="h-out" class="prose">
+  <h2 id="h-out">What the model leaves out</h2>
+  <table class="plain">
+    <thead><tr><th scope="col">In the model</th><th scope="col">In a real plant</th></tr></thead>
+    <tbody>
+      <tr><td>One energy confinement time from a law fitted to many experiments (IPB98(y,2) for the tokamak, ISS04 for the stellarator).</td><td>Turbulence sets the profiles. With calculated profiles the same plants do worse: the chance of the gain falls from 52 to 20 % for ITER and from 63 to 3 % for Stellaris.</td></tr>
+      <tr><td>Alpha particles heat the plasma like any other heating.</td><td>No magnetically confined plasma has tested this. In none so far did the alpha heating dominate.</td></tr>
+      <tr><td>Shapes of density and temperature are given, with a range.</td><td>They follow from heating, fuelling and transport.</td></tr>
+      <tr><td>Helium stays a fixed multiple of the confinement time.</td><td>Pumping and the edge decide how fast it leaves.</td></tr>
+      <tr><td>Steady states only.</td><td>A plant has to start, hold an unstable state by feedback and survive disturbances.</td></tr>
+    </tbody>
+  </table>
+  <p>The ranges of the inputs, equations, sources and tests are in the
+  <a href="https://github.com/itpplasma/milca/blob/main/docs/operating-map.md">description of the operating map</a>.
+  A test compares this page's model with the native Fortran program number by number.</p>
+</section>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>
