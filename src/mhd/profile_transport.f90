@@ -30,6 +30,8 @@ module milca_profile_transport
     public :: profile_impurity_t, node_power, composition_t, profile_mixture, &
         profile_reactions, profile_beam_t, profile_beams, &
         profile_fast_ions, profile_fast_t, profile_fast_species_t
+    !> For milca_profile_evolution
+    public :: balances, edge_change, rows, band
 
     integer, parameter, public :: inputs = 24, observables = 7, terms = 6
     character(24), parameter, public :: input_name(inputs) = [character(24) :: &

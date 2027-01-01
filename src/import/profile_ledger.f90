@@ -11,14 +11,16 @@ module milca_profile_ledger
 
 contains
 
-    function profile_ledger(g, model, input, state, title) result(l)
+    function profile_ledger(g, model, input, state, title, rise) result(l)
         !! The heat through the boundary is that of the gradients there, so the thermal balance
         !! tests the solution. Radiation and heat of the alpha particles come as sums.
+        !! rise: change in time of the thermal energy of each cell [W], without it the state is steady
         type(profile_geometry_t), intent(in) :: g
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         type(profile_state_t), intent(in) :: state
         character(*), intent(in) :: title
+        real(dp), intent(in), optional :: rise(0:g%n)
         type(power_ledger_t) :: l
         real(dp), parameter :: qe = 1.602176634e-19_dp, mega = 1.0e6_dp*qe !! 1 MeV [J]
         integer, parameter :: part(*) = [P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED, P_PROMPT, &
@@ -69,9 +71,19 @@ contains
         call l%set_thermal(rate, sum(model%amount) > 0)
         if (launched > 0) call add_beams()
         call l%set(P_RADIATED, radiated*1.0e-6_dp)
-        call l%set(P_TRANSPORT, 1.0e-6_dp*(sum(flux(:2, :, g%n)) + sum(source(:, g%n))))
+        here = 0
+        if (present(rise)) then
+            ! What the outermost cell keeps does not pass the boundary
+            here = 1.0e-6_dp*rise(g%n)
+            call l%set(DW_THERMAL, 1.0e-6_dp*sum(rise))
+            l%origin(DW_DIAMAGNETIC) = ORIGIN_UNKNOWN
+        end if
+        call l%set(P_TRANSPORT, 1.0e-6_dp*(sum(flux(:2, :, g%n)) + sum(source(:, g%n))) - here)
         call l%set(W_THERMAL, energy)
-        if (.not. (launched > 0 .or. allocated(input%fast))) call l%set(W_DIAMAGNETIC, energy)
+        if (.not. (launched > 0 .or. allocated(input%fast))) then
+            call l%set(W_DIAMAGNETIC, energy)
+            if (present(rise)) call l%set(DW_DIAMAGNETIC, 1.0e-6_dp*sum(rise))
+        end if
         call l%set(DENSITY_CENTRE, exp(state%u(3, 0)))
         ! The density between the boundary of the solver and the separatrix is not known
         if (abs(g%edge - 1) < 1.0e-9_dp) then
