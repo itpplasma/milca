@@ -2,7 +2,7 @@ module milca_gk_turbulent_flux
     !! Turbulent particle and heat fluxes of all species on a field line from its linear modes
     !! (docs/gyrokinetics.md, "Turbulent fluxes"). Units of milca_gk_line: fluxes over
     !! n_e v_ref (rho_ref/a)^2 and n_e T_ref v_ref (rho_ref/a)^2. With W the quasilinear flux per
-    !! <|phi|^2>, gamma > 0 the growth rate and l the length of the mode over one turn,
+    !! k_y <|phi|^2> (gk_line_flux), gamma > 0 the growth rate and l the length of the mode over one turn,
     !!   flux = C int d ln k_y max_(k_x) sum p W (gamma/k_y)^2 l,
     !!   l = turns <|phi|^2>/max |phi|^2,  p = gamma^2/sum gamma^2,                             (1)
     !! summed over the unstable modes of a wave number. They share the intensity by p, so that the

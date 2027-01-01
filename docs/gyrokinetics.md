@@ -550,7 +550,8 @@ effect on the line is small and of opposite sign.
 Cost: 6 minutes on 24 cores for the 88 growth rates of set `helium`, 12 minutes for the 36 flux spectra of set `transport`.
 
 <a id="turbulent-fluxes"></a>**Turbulent fluxes.** [gk_turbulent_flux.f90](../src/continuum/gk_turbulent_flux.f90) gives the particle and heat flux of every species from
-the unstable modes of (I1) to (I4), over `n_e T c_s (rho_s/a)^2`. `W_s` is the quasilinear flux per `<|phi|^2>`:
+the unstable modes of (I1) to (I4), over `n_e T c_s (rho_s/a)^2`. `W_s` is the quasilinear flux per `k_y rho_s <|phi|^2>`,
+so that mode `j` has `k_y rho_s <|phi|^2> = C p_j (gamma_j/k_y)^2 l_j` per unit `ln k_y`:
 
 ```
 Q_s = C int d ln k_y  max_(k_x) sum_j p_j W_sj (gamma_j/k_y)^2 l_j,
@@ -558,6 +559,7 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 ```
 
 - `max |e phi/T| = gamma a/(c_s k_y rho_s) rho_s/a` up to a constant is the amplitude at which the E x B drift turns over an eddy in the time `1/gamma`.
+  The mean of `|phi|^2` in (I8) goes as the square of it over `k_y rho_s`.
   `l` is the length of the mode in poloidal turns.
 - The sum takes the three fastest modes `j` of a wave number, which share the intensity by `p_j`. An ion and an electron mode often grow alike and carry different
   heat. With the fastest mode alone the flux jumps where they cross.
@@ -582,7 +584,7 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 ion drifts the mean intensity is instead
 
 ```
-<|phi|^2> = C r^2 gamma/(gamma + c r) <|grad x|>/k_y,    r^2 = gamma^2 + max(omega, 0)^2,    C = 13.6,    c = 0.3,           (I9)
+k_y <|phi|^2> = C r^2 gamma/(gamma + c r) <|grad x|>/k_y,    r^2 = gamma^2 + max(omega, 0)^2,    C = 13.6,    c = 0.3,           (I9)
 ```
 
 in place of `C (gamma/k_y)^2 l`, `<>` the average over the line with weight `1/B`.
