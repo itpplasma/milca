@@ -457,7 +457,7 @@ iterations per drive (`dk_surface_prescribed_coupled_fine`,
 Open: the inductive drive of the deuterium with trace W reaches a true
 residual of 2e-10 and no further, at every cycle length up to 800.
 
-#### Thermal-force benchmark B13 (start-up transient of the Monte Carlo)
+#### Thermal-force benchmark B13 (steps of the impurity as wide as its cloud)
 
 Case: trace W4+ in the circular tokamak of Homma et al. (2016), major radius
 \(R_0 = 3\) m, \(B_0 = 3\) T, poloidal field of a line current \(I_2 = 1.2\)
@@ -493,8 +493,10 @@ nc}\) grows about as \(r^4\).
 | \(V_{\rm nc}\), ratio above | −1.40851 | +1.02205 |
 | \(V_{\rm cl}\) | −0.10910 | +0.07916 |
 | \(V\), MILCA at \(r = 0.8\) m | −1.5176 | +1.1014 |
-| \(V\), MILCA averaged over the Monte Carlo cloud | −1.621 | +1.176 |
-| cloud slope of the radial transport model below | −1.67 … −1.72 | +1.22 … +1.25 |
+| cloud slope, density \(n(r,\theta,t)\) below, full gradient | −1.494 | +1.102 |
+| same, a third of the gradient | −1.541 | +1.120 |
+| cloud slope, guiding centres below, full gradient | −1.489 ± 0.002 | +1.096 ± 0.002 |
+| same, a third of the gradient | −1.539 ± 0.004 | +1.119 ± 0.003 |
 | cloud slope, Monte Carlo | −1.517 ± 0.032 | +1.093 ± 0.036 |
 
 - \(V_{\rm nc}\) changes by less than \(10^{-5}\) relative between 33 × 24 ×
@@ -509,51 +511,61 @@ nc}\) grows about as \(r^4\).
   orbit, agree with each other. They start the impurities on \(r = 0.8\) m
   and fit the mean radius minus that of a control run without gradients over
   10–40 ms, at the full and at a third of the gradient. The last row is the
-  part linear in the gradient. Over the window the cloud spreads to
-  σ = 3.5–6.6 cm.
-- Averaging \(V(r)\) over the control cloud gives the fifth row, 7 % above
-  the Monte Carlo. It misses the diffusion of the displaced cloud, which is
-  also linear in the gradient. Solving \(\partial_t n = -r^{-1}\partial_r[r(nV
-  - D\partial_r n)]\) with MILCA's \(V(r)\) and \(D(r)\), with and without
-  \(V\), and fitting as in the Monte Carlo gives the sixth row, 10–15 % above
-  it (the range is \(D\) and \(0.86\,D\)).
-- Without any gradient the Monte Carlo control cloud spreads with 0.86 of
-  MILCA's \(D\) over the whole window, a deficit of the size of that in
-  \(V\), with neither friction nor thermal force acting.
-- The cloud violates the ordering of the local solve. The return flow of
-  its own gradient \(\partial_r\ln n = -1/\sigma\) drives through the
-  parallel force balance a density variation on the surface \(n_1/n =
-  2\epsilon\, m_a\nu_a q R_0 (R_0q_c/r)/(Z e B\sigma) \approx 2.7\,{\rm
-  cm}/\sigma = 0.4\) to 0.8, with \(\epsilon = r/R_0\) and \(\nu_a\) the
-  impurity slowing-down rate (\(3.8\times10^3\) s⁻¹). The local solve
-  assumes \(n_1 \ll n\).
+  part linear in the gradient.
+- The cloud violates the ordering of the local solve. Its density evens out
+  over the surface in about 5 ms, in which an ion moves about 2.7 cm in
+  \(r\). This step is comparable to the width σ = 3.1–7.5 cm of the cloud, so
+  that the flux depends on the density across the step and no local \(V(r)\),
+  \(D(r)\) describe the cloud.
 
-The difference between the local steady flux and the Monte Carlo cloud is
-a start-up transient of the Monte Carlo runs, probable but not yet shown
-within the Monte Carlo error. The ions start as an isotropic Maxwellian,
-uniform in poloidal angle, without the neoclassical structure, and the 10–40
-ms window lies inside the time it takes to form. Full-orbit runs with a
-Gaussian start of width 0.10 m, a tenth of the gradients (linear response)
-and 120 ms, split into the parts driven by the background flow and by its
-heat flux, compared with the radial model at the same start (m/s):
+The comparison therefore solves the cloud itself. With friction strong against
+the inertia along **B**, the density \(n(r,\theta,t)\) obeys
+
+\[
+\partial_t n + \nabla\cdot\Big[n\mathbf v_d + n u_{\parallel}\mathbf b +
+\mathbf\Gamma_{\rm cl} - \frac{T}{m_a\nu_a}\mathbf b\,\mathbf b\cdot\nabla n\Big] = 0,
+\]
+
+with the magnetic drift \(\mathbf v_d\), the background flow
+\(u_\parallel\) reduced by its heat flux, and the classical flux
+\(\mathbf\Gamma_{\rm cl}\). For a cloud much wider than the step it gives
+\(D = 0.0759\) m²/s, \(V = -1.518\) and \(+1.101\) m/s, the local values of
+MILCA within 2 % in \(D\) and 0.02 % in \(V\). For the start of the Monte Carlo it gives
+the fourth and fifth row, within 0.8 standard errors of the last one. Its
+numerical error is below \(10^{-3}\).
+
+A separate Monte Carlo of guiding centres keeps both velocities and the
+velocity dependence of friction and thermal force, without the reduction to
+\(n(r,\theta,t)\). It confirms the equation within 1.7 % in the velocities and
+2.4 % in the spreading, for this start and for the Gaussian start below.
+
+Full-orbit runs with a Gaussian start of width 0.10 m, a tenth of the
+gradients and 120 ms, split into the parts driven by the background flow and
+by its heat flux (m/s at a tenth of the gradient):
 
 | window (ms) | 10–20 | 20–30 | 30–40 | 40–60 | 60–90 | 90–120 |
 |---|---|---|---|---|---|---|
-| flow part, model | −0.265 | −0.277 | −0.289 | −0.303 | −0.317 | −0.320 |
+| flow part, \(n(r,\theta,t)\) | −0.223 | −0.245 | −0.257 | −0.274 | −0.306 | −0.349 |
 | flow part, Monte Carlo | −0.242 | −0.291 | −0.247 | −0.264 | −0.307 | −0.326 |
-| heat-flux part, model | 0.417 | 0.453 | 0.488 | 0.533 | 0.579 | 0.590 |
+| heat-flux part, \(n(r,\theta,t)\) | 0.331 | 0.362 | 0.381 | 0.406 | 0.453 | 0.516 |
 | heat-flux part, Monte Carlo | 0.298 | 0.342 | 0.375 | 0.413 | 0.460 | 0.568 |
-| spreading 0.5 dσ²/dt (m²/s), model | 0.113 | 0.122 | 0.129 | 0.137 | 0.141 | 0.135 |
+| spreading 0.5 dσ²/dt (m²/s), \(n(r,\theta,t)\) | 0.080 | 0.093 | 0.100 | 0.109 | 0.125 | 0.146 |
 | spreading, Monte Carlo | 0.079 | 0.093 | 0.101 | 0.109 | 0.130 | 0.150 |
+| spreading, diffusion with MILCA's local \(D(r)\) | 0.113 | 0.122 | 0.129 | 0.137 | 0.141 | 0.135 |
 
-- The flow part agrees from the start within the scatter of the windows.
-- The heat-flux part of the Monte Carlo grows from 71 % to 96 % of the
-  model, and its spreading rate from 0.70 to 1.11 of the model, so the
-  thermal-force response and the diffusion form on a time of order 100 ms.
-- MILCA's heat-flux part equals the independently computed ratio above
-  times the classical thermal-force velocity, so the local result is not in
-  question. A Monte Carlo start that carries the neoclassical structure, or
-  a fit window after the transient, closes the case.
+- Both parts follow from one equation with a fixed force, so the thermal
+  force has no transient of its own.
+- For the start on \(r = 0.8\) m the equation and the guiding centres both give
+  σ = 3.1 cm at 10 ms and 7.5 cm at 40 ms, a spreading of 0.078 and 0.079 m²/s. The
+  σ = 3.5–6.6 cm stated for the first Monte Carlo runs would be 0.052 m²/s,
+  and their evaluation gave 0.067 m²/s (0.86 of MILCA's \(D\)). These values
+  contradict each other and are not confirmed.
+- A radial model with the local \(V(r)\), \(D(r)\) gives −1.67 to −1.72 and
+  +1.22 to +1.25 m/s for the first start, 10–15 % above the Monte Carlo. It is
+  not valid for this cloud.
+
+Equation with coefficients, both programs and reference values:
+[torus-cloud](https://github.com/itpplasma/plasma-edge/tree/main/cases/particles/torus-cloud).
 
 Sources: Y. Homma et al., Nucl. Fusion 56, 036009 (2016), Eqs. 12–17, 27.
 
