@@ -777,7 +777,7 @@ add_test(NAME boozer_mc_equilibrium COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_bo
 set_tests_properties(boozer_mc_equilibrium PROPERTIES TIMEOUT 120 FIXTURES_SETUP boozer_mc
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(boozer_mc_equilibrium fast CLASSES mhd TARGETS nested_equilibrium)
-foreach(case drift energy births slowing)
+foreach(case drift energy births slowing invariants booz_xform)
     add_test(NAME boozer_mc_${case} COMMAND test_boozer_mc ${case} wout_boozer_mc.nc
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/boozer-mc)
     set_tests_properties(boozer_mc_${case} PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED boozer_mc

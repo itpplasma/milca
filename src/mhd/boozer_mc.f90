@@ -374,15 +374,28 @@ contains
             k = k + 1
         end subroutine accepted
 
-        ! Time and place where the step crosses the edge, on its chord.
+        ! Time and place where the step crosses the edge, on the cubic through both ends with
+        ! their rates.
         subroutine cross_edge()
-            real(dp) :: d(2), a, half, c, share
-            d = y(:2, k) - from(:2, k)
-            a = dot_product(d, d); half = dot_product(d, from(:2, k))
-            c = edge**2 - dot_product(from(:2, k), from(:2, k))
-            share = c/(half + sqrt(half**2 + a*c))
-            t = before(k) + share*(t - before(k))
-            y(:, k) = from(:, k) + share*(y(:, k) - from(:, k))
+            real(dp) :: ends_y(4, 2), rates(4, 2), field(2), h, share, lower, upper, place(4)
+            integer :: i
+            ends_y(:, 1) = from(:, k); ends_y(:, 2) = y(:, k)
+            call boozer_mc_drift(f, km, [w(k), w(k)], ends_y, rates, field)
+            h = t - before(k)
+            lower = 0; upper = 1
+            do i = 1, 50
+                share = (lower + upper)/2
+                place = (1 - share)*ends_y(:, 1) + share*ends_y(:, 2) + share*(1 - share)*( &
+                    (1 - share)*(h*rates(:, 1) - ends_y(:, 2) + ends_y(:, 1)) - &
+                    share*(h*rates(:, 2) - ends_y(:, 2) + ends_y(:, 1)))
+                if (hypot(place(1), place(2)) >= edge) then
+                    upper = share
+                else
+                    lower = share
+                end if
+            end do
+            t = before(k) + share*h
+            y(:, k) = place
         end subroutine cross_edge
 
         ! Error and longest step of a lane at its speed.

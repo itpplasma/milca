@@ -1,6 +1,8 @@
 !> Checks of the fast ions in Boozer angles, docs/wall-loads.md. Usage: test_boozer_mc CASE WOUT.
 program test_boozer_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_cubic_spline, only: cubic_spline_eval
+    use milca_booz_xform_file, only: booz_xform_strength
     use milca_boozer_mc
     use milca_edge_divertor_leaves, only: gc_cart
     use milca_edge_test_collisions, only: landau_rates
@@ -8,6 +10,7 @@ program test_boozer_mc
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t
+    use netcdf
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, &
         alpha_mass = 6.6446573450e-27_dp, deuteron = 3.3435837768e-27_dp, &
@@ -37,6 +40,8 @@ program test_boozer_mc
     case ('energy'); call conservation()
     case ('births'); call births()
     case ('slowing'); call slowing()
+    case ('invariants'); call invariants()
+    case ('booz_xform'); call booz_xform()
     case default; error stop 'unknown case'
     end select
 contains
@@ -174,6 +179,131 @@ contains
             if (expected > 0.9_dp .or. size(x) < 200) error stop 'nothing tested'
         end associate
     end subroutine slowing
+
+    ! With |B| = a (1 - e r cos(theta)) and without B_r the energy and the toroidal momentum
+    ! u G - chi are constant. On the orbit of a birth both give |B| and so cos(theta) at every r,
+    ! and the orbit reaches s = 0.9 if |cos(theta)| <= 1 from the birth to there.
+    subroutine invariants()
+        integer, parameter :: nr = 32, nt = 40, nz = 32, births = 400, fine = 4000
+        real(dp), parameter :: a = 2, e = 0.3_dp, edge = 0.9_dp, strong = 2e5_dp*qe
+        real(dp) :: strength(nr, nt, nz), given(4, births), chi(0:fine), flux(2), flux_s(2), km, v, &
+            u, w, b, h, momentum, cosine, r, largest, error
+        integer :: i, j, k, first, wrong, lost, close_calls
+        logical :: reached, close_call
+        do j = 1, nt
+            do i = 1, nr
+                strength(i, j, :) = a*(1 - e*(2*i - 1)/(2*nr - 1)*cos(2*pi*(j - 1)/nt))
+            end do
+        end do
+        call boozer_mc_field(f, chart, source%state%nfp, source%b0, [nr, nt, nz], status, &
+            radial=.false., strength=strength)
+        if (status /= BOOZER_MC_OK) error stop 'field'
+        do k = 1, births
+            given(:, k) = [0.05_dp + 0.8_dp*fraction_of(k*0.754877666_dp), &
+                2*pi*fraction_of(k*0.569840291_dp), 2*pi*fraction_of(k*0.438447187_dp), &
+                2*fraction_of(k*0.618033989_dp) - 1]
+        end do
+        km = alpha_mass/(2*qe); v = sqrt(2*strong/alpha_mass)
+        control%collisions = .false.; control%edge = edge; control%tolerance = 1e-8_dp
+        control%t_max = 1000*2*pi/(f%variation*v)
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, strong, control, ends, status, given)
+        if (status /= BOOZER_MC_OK .or. size(ends) /= births) error stop 'run'
+        ! chi = integral of iota psi' over s, trapezoidal rule
+        chi(0) = 0
+        do i = 1, fine
+            call cubic_spline_eval(f%flux, (i - 0.5_dp)/fine, flux, flux_s)
+            chi(i) = chi(i - 1) + flux(1)*f%psi_s/fine
+        end do
+        wrong = 0; lost = 0; close_calls = 0; error = 0; largest = 0
+        do k = 1, births
+            b = a*(1 - e*sqrt(given(1, k))*cos(given(2, k)))
+            u = km*v*given(4, k)/b
+            w = km*v**2*(1 - given(4, k)**2)/(2*b)
+            h = km*v**2/2
+            first = ceiling(given(1, k)*fine)
+            call cubic_spline_eval(f%flux, given(1, k), flux, flux_s)
+            momentum = u*flux(2) - (chi(first) - flux(1)*f%psi_s*(first - given(1, k)*fine)/fine)
+            reached = .true.; close_call = .false.
+            do i = first, nint(edge*fine)
+                r = sqrt(real(i, dp)/fine)
+                call cubic_spline_eval(f%flux, r**2, flux, flux_s)
+                u = (momentum + chi(i))/flux(2)
+                ! u^2 B^2/(2 km) + w B = h
+                b = 2*h/(w + sqrt(w**2 + 2*h*u**2/km))
+                cosine = (1 - b/a)/(e*r)
+                ! turning points that the error of the field can move across the edge
+                close_call = close_call .or. (reached .and. abs(abs(cosine) - 1) < 1e-3_dp .and. &
+                    i > first + fine/100)
+                reached = reached .and. abs(cosine) <= 1 + 1e-9_dp
+            end do
+            if (close_call) then
+                close_calls = close_calls + 1
+                cycle
+            end if
+            if (reached .neqv. ends(k)%kind == END_LOST) wrong = wrong + 1
+            if (.not. reached) cycle
+            lost = lost + 1
+            error = max(error, abs(ends(k)%s_end - edge))
+            largest = max(largest, abs(cos(ends(k)%theta) - cosine))
+        end do
+        print '(a,3i5,2es10.2)', 'lost by the invariants, others in the orbits, too close, errors '// &
+            'of s and cos(theta) at the edge: ', lost, wrong, close_calls, error, largest
+        if (close_calls > births/20) error stop 'too few tested'
+        if (lost < 50 .or. lost > births - 50) error stop 'nothing tested'
+        if (wrong > 0 .or. error > 1e-9_dp .or. largest > 5e-5_dp) error stop 'invariants'
+    end subroutine invariants
+
+    ! |B| of a file whose harmonics are polynomials in s over r^mod(m, 2).
+    subroutine booz_xform()
+        integer, parameter :: ns = 21, m(4) = [0, 1, 2, 3], n(4) = [0, 4, -4, 8]
+        real(dp), parameter :: r(3) = [0.1_dp, 0.6_dp, 1.0_dp], theta(2) = [0.4_dp, 3.0_dp], &
+            zeta(2) = [0.2_dp, 1.1_dp]
+        real(dp), allocatable :: b(:, :, :)
+        real(dp) :: expected, error
+        integer :: surfaces(ns - 1), file, modes, pack, id(5), i, j, k, l
+        surfaces = [(j, j=2, ns)]
+        call ok(nf90_create('boozmn_test.nc', NF90_CLOBBER, file))
+        call ok(nf90_def_dim(file, 'mn_modes', 4, modes))
+        call ok(nf90_def_dim(file, 'comput_surfs', ns - 1, pack))
+        call ok(nf90_def_var(file, 'ns_b', NF90_INT, id(1)))
+        call ok(nf90_def_var(file, 'ixm_b', NF90_INT, [modes], id(2)))
+        call ok(nf90_def_var(file, 'ixn_b', NF90_INT, [modes], id(3)))
+        call ok(nf90_def_var(file, 'jlist', NF90_INT, [pack], id(4)))
+        call ok(nf90_def_var(file, 'bmnc_b', NF90_DOUBLE, [modes, pack], id(5)))
+        call ok(nf90_enddef(file))
+        call ok(nf90_put_var(file, id(1), ns))
+        call ok(nf90_put_var(file, id(2), m))
+        call ok(nf90_put_var(file, id(3), n))
+        call ok(nf90_put_var(file, id(4), surfaces))
+        call ok(nf90_put_var(file, id(5), reshape([((harmonic(l, (j - 1.5_dp)/(ns - 1)), l=1, 4), &
+            j=2, ns)], [4, ns - 1])))
+        call ok(nf90_close(file))
+        call booz_xform_strength('boozmn_test.nc', r, theta, zeta, b, status)
+        if (status /= 0) error stop 'boozmn file'
+        error = 0
+        do k = 1, size(zeta)
+            do j = 1, size(theta)
+                do i = 1, size(r)
+                    expected = sum([(harmonic(l, r(i)**2)*cos(m(l)*theta(j) - n(l)*zeta(k)), l=1, 4)])
+                    error = max(error, abs(b(i, j, k) - expected))
+                end do
+            end do
+        end do
+        print '(a,es10.2)', '|B| of the file: ', error
+        if (error > 1e-12_dp) error stop '|B| of the file'
+    end subroutine booz_xform
+
+    !> Harmonic l of the file, with m = l - 1.
+    pure real(dp) function harmonic(l, s)
+        integer, intent(in) :: l
+        real(dp), intent(in) :: s
+        harmonic = (1.0_dp/l + 0.3_dp*s - 0.2_dp*l*s**2 + 0.1_dp*s**3)*sqrt(s)**mod(l - 1, 2)
+    end function harmonic
+
+    subroutine ok(code)
+        integer, intent(in) :: code
+        if (code /= NF90_NOERR) error stop 'netCDF'
+    end subroutine ok
 
     subroutine flat(density, temperature, rate)
         real(dp), intent(in) :: density, temperature, rate(:)
