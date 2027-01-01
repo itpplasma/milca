@@ -1280,9 +1280,9 @@ contains
             if (len(reason) > 0) print '(a)', reason
         end if
         associate (o => found%surface)
-            print '(a)', '   m   n  rho     d rho/d ln p, I   width of the island'
+            print '(a)', '   m   n     rho  d rho/d ln p, I        width of the island'
             do k = 1, size(o)
-                print '(2i4,f8.4,2f9.4,f10.4)', o(k)%m, o(k)%n, sqrt(o(k)%s), o(k)%slope%pressure/(2*sqrt(o(k)%s)), &
+                print '(2i4,f8.4,2es12.3,f10.4)', o(k)%m, o(k)%n, sqrt(o(k)%s), o(k)%slope%pressure/(2*sqrt(o(k)%s)), &
                     o(k)%slope%current/(2*sqrt(o(k)%s)), o(k)%width
             end do
             call result%write('rational_mode', reshape([(real(o(k)%m, dp), real(o(k)%n, dp), k=1, size(o))], &

@@ -296,6 +296,19 @@ contains
         call follow_surfaces(before, now, last, events)
         if (size(events) /= 1 .or. index(events(1), 'new') == 0 .or. index(events(1), 'edge') == 0) &
             error stop 'surface through the edge'
+        ! In one step the inner of two surfaces leaves through the axis and the outer comes closer to
+        ! its place than to its own. The sign of the shear tells them apart
+        map%profile%iota = [0.44_dp, 0.7_dp, -1.0_dp] ! 1/2 + (s - 0.1)(0.6 - s)
+        call rational_surfaces(map, [1], 2, before, ok)
+        before%surface = pack(before%surface, before%surface%m == 2)
+        if (size(before%surface) /= 2) error stop 'two surfaces'
+        before%surface%track = [1, 2]; last = 2
+        map%profile%iota = [0.575_dp, -0.05_dp, -1.0_dp] ! 1/2 + (s + 0.3)(0.25 - s)
+        call rational_surfaces(map, [1], 2, now, ok)
+        now%surface = pack(now%surface, now%surface%m == 2)
+        call follow_surfaces(before, now, last, events)
+        if (size(now%surface) /= 1 .or. size(events) /= 1) error stop 'surface through the axis'
+        if (now%surface(1)%track /= 2 .or. index(events(1), 'axis') == 0) error stop 'track after a large step'
     end subroutine sequence
 
     real(dp) function rate(parameter, change)
