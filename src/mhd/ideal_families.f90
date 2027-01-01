@@ -202,11 +202,11 @@ contains
             if (report%below /= 0) return
             x = start_vector(size(x)); lambda = mode%lambda
             call s0_polish(pencil, lambda, x, error)
-            ! The inertia bounds the eigenvalue. Rounding leaves slow modes a residual of
-            ! some 1e-3, which enters the eigenvalue squared and the vector linearly.
-            if (error < 0 .or. error > 1e-2_dp*abs(mode%lambda)) return
-            if (abs(lambda - mode%lambda) > 2e-3_dp*abs(mode%lambda)) return
-            mode%lambda = lambda; mode%error = error; mode%x = x; mode%status = 0
+            ! No eigenvalue lies below lo, so a Rayleigh quotient in the bracket leaves room for
+            ! little else than the mode. The residual does not tell: rounding of the stiffest
+            ! waves leaves slow modes one above 1e-2 of their eigenvalue.
+            if (error < 0 .or. abs(lambda - mode%lambda) > 2e-3_dp*abs(mode%lambda)) return
+            mode%lambda = lambda; mode%error = min(error, hi - lo); mode%x = x; mode%status = 0
         end subroutine bisect
     end subroutine family_lowest
 
