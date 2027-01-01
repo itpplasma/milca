@@ -9,7 +9,8 @@ Equations and results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#fast-io
 | `gene.csv` | growth rates and nonlinear heat fluxes of GENE for JET 73224 | Figures 1, 4, 5 of Di Siena et al., [Nucl. Fusion 58, 054002 (2018)](https://doi.org/10.1088/1741-4326/aaaf26), read from the vector graphics by `digitise.py` |
 | `alphas.csv` | growth rates of GS2 with slowing-down alpha particles | Figure 1 of Wilkie et al., [J. Plasma Phys. 81, 905810306 (2015)](https://arxiv.org/abs/1408.4967), read in the same way |
 | `compare.py` | tables of the documentation | |
-| `results/` | output of GS2 in `gs2.csv`, of CGYRO in `cgyro.csv`, and one file of MILCA per set of `cases.py` | |
+| `nonlinear.py` | saturated heat fluxes of GX against the quasilinear rule | |
+| `results/` | output of GS2 in `gs2.csv`, of CGYRO in `cgyro.csv`, of GX in `gx_nonlinear.csv`, and one file of MILCA per set of `cases.py` | |
 
 Reading error of `gene.csv`: 1e-4 c_s/a. The curve that the paper shows twice, in figures 1a and 4b, agrees within 7e-4.
 
@@ -17,7 +18,7 @@ Reading error of `gene.csv`: 1e-4 c_s/a. The curve that the paper shows twice, i
 |---|---|---|---|
 | CGYRO | GACODE 3d6931b | GPL-3.0 | run only |
 | GS2 | 8.2.1, 4d8c94b | MIT | run only |
-| GX | 3865a53 | MIT | run only, no result yet |
+| GX | 3865a53 | MIT | run only |
 
 ```sh
 ninja -C build benchmark_fast_ions
@@ -30,6 +31,8 @@ python benchmarks/fast-ions/compare.py collect gs2 gs > benchmarks/fast-ions/res
 python benchmarks/fast-ions/compare.py collect cgyro cg > benchmarks/fast-ions/results/cgyro.csv
 python benchmarks/fast-ions/compare.py codes
 python benchmarks/fast-ions/compare.py gene
+python benchmarks/fast-ions/nonlinear.py collect gx > benchmarks/fast-ions/results/gx_nonlinear.csv
+python benchmarks/fast-ions/nonlinear.py compare
 ```
 
 `helium` takes 6 minutes on 24 cores, `transport` 12 minutes.

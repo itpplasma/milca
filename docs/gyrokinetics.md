@@ -566,6 +566,29 @@ effect on the line is small and of opposite sign.
   With elongation the minimum lies at 9 `T_e`. Nonlinear runs of JET discharges find that magnetic fluctuations reduce the flux by significantly more than the growth rate, and
   that fast ions add to it ([Citrin et al.](https://arxiv.org/abs/1303.2217), section 3.6.1). The rule has no mechanism for this part. Fluxes at finite `beta` with fast ions need nonlinear runs.
 
+**Nonlinear runs of GX** for the same circle ([nonlinear.py](../benchmarks/fast-ions/nonlinear.py), `results/gx_nonlinear.csv`), all species kinetic, no collisions,
+120 x 80 x 24 points, 16 x 8 moments, `beta` = 1e-4 for the electrostatic cases. Heat fluxes over `n_e T_e c_s (rho_s/a)^2`, mean of the second half of the run with its statistical error, GX / (I8):
+
+| | end, a/c_s | ions | electrons | fast helium 3 |
+|---|---|---|---|---|
+| electrostatic, no fast ions | 300 | 28.9 ± 1.4 / 37.3 | 5.9 ± 0.3 / 4.2 | |
+| 6.9 `T_e` | 276 | 19.6 ± 0.9 / 32.2 | 3.8 ± 0.2 / 3.2 | 2.4 ± 0.2 / 5.2 |
+| 12 `T_e` | 268 | 15.6 ± 0.8 / 18.9 | 2.7 ± 0.1 / 1.4 | -3.1 ± 0.2 / -4.1 |
+| 12 `T_e`, finer grid | 141 | 12.7 ± 1.2 / 18.9 | 2.2 ± 0.2 / 1.4 | -2.4 ± 0.2 / -4.1 |
+| 18 `T_e` | 211 | 15.2 ± 2.0 / 17.3 | 2.7 ± 0.3 / 1.4 | -3.1 ± 0.4 / -5.4 |
+| 24 `T_e` | 186 | 16.4 ± 0.6 / 17.9 | 2.6 ± 0.1 / 1.5 | -5.0 ± 0.2 / -5.5 |
+| `beta = 0.33 %`, no fast ions | 300 | 12.1 ± 0.9 / 27.9 | 4.0 ± 0.3 / 5.2 | |
+| `beta = 0.33 %`, 6.9 `T_e` | 224 | 0.73 ± 0.02 / 3.3 | 2.8 ± 0.1 / 2.2 | 7.6 ± 0.4 / 6.7 |
+
+- **Held by the rule**: the electrostatic fall of the ion flux from no fast ions to 12, 18 and 24 `T_e`, to 0.54, 0.53 and 0.57 in GX and 0.51, 0.46 and 0.48 by (I8), and the sign of the heat flux
+  of the fast ions. In these four cases ion fluxes of the rule are 9 to 29 % high, electron fluxes 29 to 50 % low. At 6.9 `T_e`, where the fast ions begin to stabilise, GX falls to 0.68 and the rule only to 0.86,
+  64 % too high.
+- **Not held**: the reduction by magnetic fluctuations. It is a factor of 2.4 in GX and 1.3 by the rule without fast ions, and 27 against 10 with them at 6.9 `T_e`. The ion flux of the rule is therefore 2.3
+  and 4.5 times too high.
+- At 9 `T_e` and `beta = 0.33 %` the run has not settled at 86 a/c_s: 9 / 45 / 156 for ions, electrons and fast ions, 12 / 12 / 49 by the rule. Both find a state driven by the fast ions.
+- GX gives 0.80, 0.78 and 0.84 for the table against GENE above, each ± 0.04 to 0.11, GENE 0.73, 0.67 and 0.61. At 24 `T_e` the two codes differ by more than their errors. The shape of the surface in GENE is unknown.
+- Limits: the finer grid lowers the ion flux at 12 `T_e` by 19 %, twice the statistical error, so that the fluxes carry an error of resolution of this size. Runs that end before 300 a/c_s go on.
+
 **Not contained**: anisotropic distributions of beams and of ion cyclotron heating, collisions of fast ions in energy, and the fluctuation of `|B|`.
 
 Cost: 6 minutes on 24 cores for the 88 growth rates of set `helium`, 12 minutes for the 36 flux spectra of set `transport`.
