@@ -223,7 +223,12 @@ pass each other, so those of each sign keep their order. Others enter or leave t
 ([script](../benchmarks/state-stability/rational_surfaces.py)). 51, 101 and 201 surfaces are extrapolated, and its derivatives are differences of states at
 $\pm2$ %:
 
-RATTABLE
+| Case | $(m,n)$ | $s$ | error band | VMEC++ | its error | $\partial s/\partial\ln I$ | VMEC++ | $\partial s/\partial\ln p$ | VMEC++ |
+|---|---|---|---|---|---|---|---|---|---|
+| circular tokamak, $R_0/a=3$, 1 MA, 8 kPa | $(1,-1)$ | 0.33941 | 5e-8 | 5e-9 less | 5e-7 | 1.4810 | 1.4814 | 0.00072 | 0.00072 |
+| | $(3,-2)$ | 0.81896 | 1e-7 | 2e-7 less | 3e-7 | 1.0384 | 1.0387 | -0.01050 | -0.01049 |
+
+The script also holds a quasi-axisymmetric stellarator and W7-X with current. Their comparison is not finished.
 
 **ITER with less current** ([input](../examples/steady-plasma/iter-sequence.nml)), pressure and bootstrap current over field as at 15 MA, $\chi_\perp/\chi_\parallel=10^{-9}$. Position
 $\rho=\sqrt s$ and full width $W$:
@@ -241,7 +246,23 @@ No widths above 14 MA, where the plasma is ideally unstable. On the plateau of $
 **W7-X with current.** Standard configuration without pressure, fixed edge, current density falling linearly in $s$
 ([input](../examples/nested-equilibrium/w7x-current.nml)):
 
-W7XTABLE
+| $I$ [kA] | 5/7 | 5/6 | 5/5 |
+|---|---|---|---|
+| -60 | 0.311 | 0.827 | |
+| -40 | gone at the axis | 0.726 | |
+| -20 | | 0.542 | |
+| 0 to 30 | | gone at the axis | |
+| 40 | | | enters at the edge, 0.998 |
+| 50 | | | 0.910 |
+| 55 | | | 0.821 |
+| 60 | | | 0.612, and a second one from the axis at 0.232 |
+| 62 | | | both gone, merged at the minimum of $\iota$ |
+
+- Position in $\rho$ with 8 elements and $m,|n/5|\le6$. At 50 kA 12 elements and $m,|n/5|\le8$ give 0.904.
+- The [modes](../examples/nested-equilibrium/w7x-kink.nml) $n=1$, 4 and 6 with a free edge and no wall stay below $3\times10^{-3}\,v_A/R_0$ at 0, 40 to 80, 120 and 200 kA,
+  also where $\iota=1$ crosses the edge.
+- Widths of the 5/5 islands are not available. The small shear, $\iota$ between 0.99 and 1.01 at 55 kA, makes $D_I=-1/4$ of a plasma without pressure very
+  sensitive to the error of the force balance: 0.87 with 8 and 0.002 with 12 elements at 50 kA. A positive $D_I$ counts as ideally unstable.
 
 ## Iteration
 

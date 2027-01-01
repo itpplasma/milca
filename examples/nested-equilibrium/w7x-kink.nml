@@ -1,0 +1,7 @@
+! Free-edge modes n = 1, 4, 6 of w7x-current.nml: stability_files = 'w7x-kink.nml'
+&stability
+  mass_density = 2e-7, chart = 'vmec', conjugates = F
+  rows = -1,-1,4, -6,3,9, 4,-7,-1
+  free = T, gam = 0, delta = 1e-5, cells = 24
+  nvt = 96, nvz = 48, ntheta = 64, nzeta = 32
+/
