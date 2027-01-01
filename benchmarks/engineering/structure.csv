@@ -23,3 +23,5 @@ published,ITER largest Tresca stress of the case [MPa],472.42,520,-9.15,ITER PDD
 published,ITER largest field [T] pack 0.801 m wide,11.338,11.8,-3.92,ITER PDD 2.1 (2001)
 published,ITER largest field [T] pack 0.7 m wide,11.684,11.8,-0.98,ITER PDD 2.1 (2001)
 published,W7-X stored energy at 3 T [GJ],0.56729,0.6,-5.45,Wanner (1999)
+published,"ITER mass in pure tension [t], reference the mass of the coils",482.35,5616,-91.41,ITER PDD 2.1 (2001)
+published,"W7-X mass in pure tension [t], reference the mass of the coils",6.719,335,-97.99,Rummel et al. (2012)

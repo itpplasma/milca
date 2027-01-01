@@ -31,7 +31,7 @@ $$u = ar + \frac br - \frac1K\left(\frac{c_0r^2}3 + \frac{c_1r^3}8 + \frac{c_mr\
 - Beside the pack the sides of the cases fill the share $s$ of the circumference: $1/E_t = s/E_s + (1-s)/E_p$, $E_z = sE_s + (1-s)E_{pz}$.
 - Derivatives come from the differentiated equations with the same matrix.
 
-The printed stress is the largest difference of the principal stresses at the inner face of the nose (Tresca).
+The printed stress is the largest difference of the principal stresses at the inner face of the nose (Tresca), where it is largest in this model. Bending at the edges of the case comes on top.
 
 ## Coils of any shape
 
@@ -39,8 +39,8 @@ Their energy follows from the inductances of closed lines. The own term replaces
 
 $$\int(\sigma_1+\sigma_2+\sigma_3)\,dV = W_B, \tag{2}$$
 
-so no structure with stresses up to $\sigma$ in one direction is lighter than $\rho W_B/\sigma$. Bending and compression make real structures ten to twenty times heavier (below). A stress of a stellarator coil
-needs finite elements and is not predicted here.
+so a structure pulled in one direction with the stress $\sigma$ everywhere has the mass $\rho W_B/\sigma$. Tension in two directions would need half of it, compression and bending need more: real coils
+are 12 and 50 times heavier (below). A stress of a stellarator coil needs finite elements and is not predicted here.
 
 ## Errors
 
@@ -48,7 +48,7 @@ needs finite elements and is not predicted here.
 |---|---|---|
 | vertical force, toroidal force | 2 to 3 % | size of the winding pack |
 | energy, centring force, height | 5 % | shape of real coils |
-| mean (membrane) Tresca stress of the nose | 15 % | stiffness of the winding pack, next section |
+| Tresca stress of the nose without bending (membrane) | 15 % | stiffness of the winding pack, next section |
 | largest local stress of the nose | 1.4 times the printed stress in ITER | bending at the edges of the case is not in the model |
 | out-of-plane forces, insulation, fatigue | not included | |
 
@@ -74,14 +74,15 @@ Table [`structure.csv`](../benchmarks/engineering/structure.csv), script `struct
 | ITER, centring force of a coil | 420 MN | 403 MN [5] | 4.1 % | shape of the coil |
 | ITER, toroidal force in the vault | 143.6 MN/m | 142 MN/m [5] | 1.1 % | |
 | ITER, stored energy | 40.7 GJ | 41 GJ [5] | -0.7 % | |
-| ITER, mean Tresca stress of the nose | 472 MPa | 520 MPa [5] | -9 % | edges of the nose, stiffness of the pack |
+| ITER, Tresca stress of the nose without bending | 472 MPa | 520 MPa [5] | -9 % | edges of the nose, stiffness of the pack |
 | W7-X at 3 T on the axis, stored energy | 0.567 GJ | 0.6 GJ [6] | -5 % | published value has one digit |
-| mass of the coils over the least mass | ITER 12, W7-X 19 | | | bending, compression and stiffness instead of pure tension |
+| ITER, mass in pure tension at 667 MPa | 482 t | 5616 t [5] | factor 12 | bending, compression, winding pack |
+| W7-X at 3 T, the same | 6.7 t | 335 t [7] | factor 50 | the same, and a structure built for stiffness. Coils without their support |
 
 - ITER's sizes come from the drawings of [5]: the section of the inner leg is to scale, with conductors of 43.4 mm and wedge faces at 20 degrees. This gives 2.17, 2.38, 2.99 and 3.09 m within 0.5 %.
   The outer leg at 10.6 m is read from the elevation within 0.1 m, which changes the vertical force by 0.7 %.
 - The stiffness of its winding pack is not published. 83 GPa across the conductor makes the pack take the published 60 of 142 MN/m, and the stress follows. With 60 to 100 GPa it is 504 to 455 MPa.
-- [5] gives 665 MPa for the largest local stress of the nose, 1.4 times the printed mean.
+- [5] gives 665 MPa for the largest local stress of the nose, 1.3 times its membrane stress.
 
 ## Sources
 
@@ -91,3 +92,4 @@ Table [`structure.csv`](../benchmarks/engineering/structure.csv), script `struct
 4. F. W. Grover, *Inductance Calculations*, geometric mean distance of a rectangle.
 5. ITER Plant Description Document, chapter 2.1, G A0 FDR 1 01-07-13 (2001), tables 2.1.1-1, 2.1.1-2, 2.1.2-2, figures 2.1.1-1, 2.1.4-1.
 6. M. Wanner, *Design goals and status of the Wendelstein 7-X project*, 12th International Stellarator Workshop, Madison (1999), table 1.
+7. T. Rummel et al., *The superconducting magnet system of the stellarator Wendelstein 7-X*, pure.mpg.de item 2145960: 50 coils of 5.5 t and 20 of 3 t.

@@ -36,8 +36,8 @@ The output has the radius of every layer, the field at the winding pack, flux sw
 | `coils_file`, `scale`, `circuit_current`, `depth`, `width` | coils of any shape as in `&magnet`, gives the stored energy | |
 | `structure_mass`, `structure_density` | mass of coils and support, density | 0, 7900 |
 
-- The stress of the nose is a mean over its section. Its largest local value in ITER is 1.4 times higher.
-- For stellarator coils only the energy and the least mass of a structure are given, no local stress.
+- The stress of the nose does not contain the bending at the edges of the case. With it the largest local value in ITER is 1.4 times the printed one.
+- For stellarator coils only the energy and the mass of a structure in pure tension are given, no local stress. Real coils are 10 to 50 times heavier.
 - Out-of-plane forces, insulation and fatigue are not included.
 
 ## Field and superconductor

@@ -88,3 +88,7 @@ for width in (0.801, 0.700):
 coil = run(dict(title="", field=3.0, major_radius=5.5, coils_file=COILS, depth=0.192, width=0.144,
                 **{f"circuit_current({i})": 17600.0 for i in range(1, 6)}))
 row("published", "W7-X stored energy at 3 T [GJ]", coil["stored energy of all coils [GJ]"], 0.6, "Wanner (1999)")
+# Mass at 667 MPa in one direction against 18 coils of 312 t, and against 50 coils of 5.5 t and 20 of 3 t
+mass = "mass in pure tension, allowed stress [t]"
+row("published", "ITER mass in pure tension [t], reference the mass of the coils", got[mass], 18 * 312, source)
+row("published", "W7-X mass in pure tension [t], reference the mass of the coils", coil[mass], 50 * 5.5 + 20 * 3, "Rummel et al. (2012)")

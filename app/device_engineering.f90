@@ -281,13 +281,13 @@ contains
     end subroutine any_stress
 
     !> Virial theorem: the principal stresses, summed and integrated over the structure, give the
-    !! stored energy. No structure below the allowed stress is lighter.
+    !! stored energy. Tension in one direction at the allowed stress needs this mass.
     subroutine minimum_mass(energy)
         real(dp), intent(in) :: energy
-        call row('least mass at the allowed stress [t]', structure_density*energy/allowed_stress/1e3_dp, 0.05_dp)
+        call row('mass in pure tension, allowed stress [t]', structure_density*energy/allowed_stress/1e3_dp, 0.05_dp)
         if (structure_mass > 0) then
-            call row('mean stress of the structure at least [MPa]', structure_density*energy/structure_mass/1e6_dp, 0.05_dp)
-            call row('given over least mass', structure_mass*allowed_stress/(structure_density*energy), 0.05_dp)
+            call row('sum of principal stresses, mean [MPa]', structure_density*energy/structure_mass/1e6_dp, 0.05_dp)
+            call row('given mass over that in pure tension', structure_mass*allowed_stress/(structure_density*energy), 0.05_dp)
         end if
     end subroutine minimum_mass
 
