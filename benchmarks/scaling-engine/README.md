@@ -54,7 +54,15 @@ a few minutes on 24 threads.
 | `prior-double` | 0.023 ± 0.187 | 13 | 15 | 4.08 | 2.23 to 7.60 | 4129.3 |
 | `prior-normal` | 0.010 ± 0.189 | 12 | 15 | 4.06 | 2.18 to 7.50 | 4114.4 |
 | `prior-exponent` | 0.030 ± 0.197 | 13 | 15 | 4.12 | 2.29 to 7.55 | 4125.1 |
-SLOPES
+
+`slopes`, with exponents that also differ between configurations, needs the sampler, because the fast route refuses it (\(\hat k=1.0\)). All devices:
+power exponent -0.683 (-0.773 to -0.585) against -0.684, no divergent step, \(\hat R\) 1.005, at least 547 effective draws. Its left-out devices are not computed yet.
+
+`student-fit` is not reported: 35 of 16000 steps diverge, which the protocol does not accept.
+
+NumPyro with all deviations in units of their standard deviation gives the exponents of `sampled` within 0.03, but with 273 divergent steps of
+6000 and \(\hat R\) up to 1.03. It does not count as a check by the protocol either. The script now samples the exponents of the devices directly.
+
 With 16 devices the exact 95 % interval of a coverage of 13 of 16 is 0.54 to 0.96, of 15 of 16 0.70 to 0.998. All cases agree with the stated probabilities, and none
 improves the score by more than its error. The levels of configurations and discharges raise the marginal likelihood by 880 but not the
 prediction of a new device, because they describe differences inside the devices.

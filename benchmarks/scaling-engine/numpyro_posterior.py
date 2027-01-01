@@ -53,7 +53,9 @@ def model():
     unit = lambda name, shape: numpyro.sample(name, dist.Normal(0, 1).expand(shape).to_event(len(shape)))
     mean = level + x @ b + scale["s_class"] * unit("e_class", [2])[kind]
     mean += scale["s_device"] * unit("e_device", [16])[device] + scale["s_wall"] * unit("e_wall", [18])[wall]
-    mean += jnp.sum(inside * (s_slope * unit("e_slope", [16, 9]))[device], 1)
+    # Sampled directly, not in units of s_slope: the data fix them, and the units gave 273 divergent steps
+    slope = numpyro.sample("e_slope", dist.Normal(0, s_slope).expand([16, 9]).to_event(2))
+    mean += jnp.sum(inside * slope[device], 1)
     factor = 1.0
     if errors == "student":
         t = numpyro.sample("t", dist.Normal(2, 1))
@@ -64,7 +66,7 @@ def model():
     numpyro.sample("y", dist.Normal(mean + factor * shift, factor * scale["s_row"]), obs=y)
 
 
-sampler = MCMC(NUTS(model, target_accept_prob=0.9, max_tree_depth=11), num_warmup=1500, num_samples=1500,
+sampler = MCMC(NUTS(model, target_accept_prob=0.95, max_tree_depth=11), num_warmup=2000, num_samples=4000,
                num_chains=4, progress_bar=False)
 sampler.run(jax.random.PRNGKey(1))
 draws = sampler.get_samples(group_by_chain=True)
@@ -76,7 +78,7 @@ with open(target, "w", newline="") as out:
     table = csv.writer(out)
     table.writerow(["parameter", "q025", "q16", "q50", "q84", "q975", "ess", "rhat", "divergent"])
     for key, value in keep.items():
-        value = np.asarray(value).reshape(6000, -1)
+        value = np.asarray(value).reshape(16000, -1)
         for i in range(value.shape[1]):
             q = np.quantile(value[:, i], [0.025, 0.1587, 0.5, 0.8413, 0.975])
             ess, rhat = (np.atleast_1d(stats[key][c]).ravel()[i] for c in ("n_eff", "r_hat"))

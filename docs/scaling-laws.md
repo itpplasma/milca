@@ -84,7 +84,7 @@ no measurement error. The [posterior distribution](#posterior-distribution) remo
 ## Posterior distribution
 
 For ITER at 15 MA the hierarchical law gives 4.1 s, with 68 % between 3.1 and 5.5 s. Its intervals hold 13 of 16 left-out devices at 68 % and
-15 of 16 at 95 %. Student errors and errors in the inputs do not improve the prediction and stay off by default.
+15 of 16 at 95 %. Errors in the inputs do not improve the prediction and stay off by default. Student errors have no reliable result on this set yet.
 
 The namelist `&hierarchy` of `scaling_law` adds levels above and below the device, priors, and the full distribution of all parameters.
 Row \(k\) of discharge \(d\) has with the groups \(g_l\) of the levels \(l\) = class, device, configuration
@@ -164,6 +164,11 @@ these variances that does is scanned:
 The rows of one discharge scatter by only 8 % in \(\tau\). The data therefore exclude that most of the published error is noise from row to row. The rest is common to a discharge or a
 device and sits in \(\zeta\) and \(\eta\), where it cannot be told from true differences. If all of it were noise, the power exponent would be weaker by 0.09.
 
+### Student errors
+
+All rows of a discharge share one weight, so that a whole discharge can be an outlier. The intervals of all tested parameters are right on synthetic data (table in [Checks](#checks)). On
+the tokamak set 35 of 16000 steps of the sampler diverge, so no result is given.
+
 ### Averages over laws
 
 Laws are compared by ln of the density they give to the mean \(\ln\tau\) of a left-out device (score). Stacking maximises the score of the mixture. Pseudo-weights are the mean of
@@ -216,7 +221,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | new device by update, against a fit of all data | within the error of the draws |
 | both routes against each other | within the error of the draws |
 | [lme4](https://doi.org/10.18637/jss.v067.i01) on STD5, restricted likelihood without constraint | all printed digits |
-| [NumPyro](https://num.pyro.ai), law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
+| [NumPyro](https://num.pyro.ai), synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
 | [loo](https://mc-stan.org/loo), weights of seven laws | stacking equal in three digits, pseudo-weights within 0.002 |
 | least squares with the published weights on STD5 against the print of [ITPA20](https://doi.org/10.1088/1741-4326/abdb91) | all nine exponents and the factor as printed |
 
