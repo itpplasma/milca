@@ -2,8 +2,8 @@
 
 Usage: spurious.py [groups.csv]. Needs numpy and scipy.
 tau B = rho^x1 beta^x2 nu^x3 q^x4 (shape) by least squares on ln of these variables puts the scatter e of ln tau on both
-sides. For rows with the covariance T of the true variables and scatter s^2, d_fit = (T + s^2 a a')^-1 (T d + s^2 a (1 - a d)
-/(1 - a d)) in the variables (1, a = exponents of tau in them). The fit in the inputs and its exact conversion do not
+sides. For rows with the covariance T of the true variables and scatter s^2, d_fit = (T + s^2 a a')^-1 (T d + s^2 a) with
+the exponents a of tau in the variables. The fit in the inputs and its exact conversion do not
 have this error. Orthogonal distance regression with the joint covariance (SciPy, ODRPACK) is the third way.
 """
 import csv

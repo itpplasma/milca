@@ -266,6 +266,10 @@
     test = 'scaling_posterior', link = 'docs/scaling-laws.md#checks' /
 &evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'confinement time of ITER from 16 tokamaks', deviation = 0.003, error = 0.005, 0.005,
     shared = 'data and priors', link = 'benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro' /
+&evidence rung = 'confinement_posterior', step = 'limits', against = 'exact linear constraint', quantity = 'exponent under a prior of small width', deviation = 3e-8, error = 1e-7, 0.0,
+    test = 'scaling_variables', link = 'docs/scaling-laws.md#conversion' /
+&evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'confinement time of ITER with gyro-Bohm prior', deviation = 0.007, error = 0.005, 0.005,
+    cause = 'error of the draws', shared = 'data and priors', link = 'benchmarks/scaling-physics/README.md#numpyro' /
 &evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'power exponent, synthetic law with errors in an input', deviation = 0.01, error = 0.01, 0.01,
     cause = 'error of the draws', shared = 'priors', link = 'docs/scaling-laws.md#checks' /
 &evidence rung = 'confinement_posterior', step = 'measurements', against = '16 tokamaks, each left out', quantity = 'share inside the 68 % interval', deviation = 0.19, error = 0.17, 0.0,

@@ -74,3 +74,8 @@ A candidate passes only if all hold, in this order:
 3. Gain over no factor on left-out devices by criterion 1.
 
 Candidates: effective ripple (known to fail), and measures of the turbulence threshold and flux computed from equilibria where public ones exist.
+
+## Changes after the first result
+
+- NumPyro samples with a target acceptance of 0.99 instead of 0.95, because 1 and 10 of 6000 steps diverged.
+- The fit in variables that contain \(\tau\) was added as a demonstration. No prior, law or criterion depends on it.
