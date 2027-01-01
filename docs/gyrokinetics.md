@@ -325,7 +325,7 @@ follows from the Grad-Shafranov equation on the surface. Test `gk_miller`: all f
 `grad x.grad y` is `s theta - alpha sin theta`, `alpha = -2 mu_0 q^2 R p'/B^2`, to 4e-4.
 [itg_lines.f90](../src/mhd/itg_lines.f90) gives the same fields for any nested equilibrium.
 
-**Integral equation on the line.** [gk_line.f90](../src/continuum/gk_line.f90) gives growth rates, mode structures and quasilinear fluxes of any
+<a id="field-line-integral"></a>**Integral equation on the line.** [gk_line.f90](../src/continuum/gk_line.f90) gives growth rates, mode structures and quasilinear fluxes of any
 number of kinetic species, electrons and trace impurities included. Species `s` has the charge `Z`, density `n` over `n_e`, temperature `T` and mass `m` over the reference.
 Its nonadiabatic response `H` at energy `E`, over `T_s`, and pitch `lambda = v_perp^2/(v^2 B)` obeys
 
@@ -981,13 +981,36 @@ time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f
 
 | Check | Result |
 |---|---|
-@CHECKS@
+| right-hand side, tangent, adjoint and ten adaptive steps of the card against the CPU, random state (CTest `gk_tube_gpu`) | 6e-15 in double, 6e-7 in single precision |
+| (T2) on a random state, card | 1e-15 in double, 1e-7 in single precision |
+| tangent against central differences, adjoint against the pairing, right-hand side and time step (CTest `gk_tube_gradient`) | 3e-10, 8e-15 |
+| complex frequency of the ion mode against the [line](#field-line-integral), `k_y rho` = 0.2, 0.3, 0.4, 0.5 (CTest `gk_tube_growth`) | 0.4, 0.2, 0.2, 0.3 % with 32 x 24 velocities, 0.6, 0.3, 0.5, 0.8 % with 32 x 16 |
+| its derivatives in both gradients at `k_y rho = 0.3`, from the left and right eigenvectors of the time step, against the adjoint of the line | 1.6 %, and the tube changes by 3.3 % from 32 x 16 to 32 x 24 velocities |
+| zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2 (CTest `gk_tube_residual`) | 0.6, 0.3 % in the limit of the velocity grid |
 
-Cyclone case with the settings of GX, 192 x 64 x 24 points, 8 parallel and 4 perpendicular velocities, average over `t` from 300 to 1000:
+The residual converges only with the distance of the velocity nodes, `n_v^(-1/2)`, since `h` jumps at the boundary between trapped and passing particles:
 
-@HEAT@
+| `n_v` | `k_x rho = 0.05` | `k_x rho = 0.2` |
+|---|---|---|
+| 24 | 0.1196 | 0.1236 |
+| 32 | 0.1184 | 0.1231 |
+| 48 | 0.1169 | 0.1216 |
+| limit from 24 and 48 | 0.1105 | 0.1167 |
+| orbit average | 0.1098 | 0.1164 |
 
-@TIME@
+Turbulence runs with 8 parallel velocities therefore carry a zonal residual that is too high without the filter and damped by it.
+
+Cyclone case to `t = 1000`, 192 x 64 x 24 points, 8 parallel and 4 perpendicular velocities, one Tesla T4, single precision, setup, transfers and
+diagnostics included:
+
+| | MILCA | GX 3865a53 |
+|---|---|---|
+| time stepping | RK4, 4 stages | RK3, 3 stages |
+| steps | 39536 | 38794 |
+| s per step | 0.0235 | 0.0804 |
+| total | 15.5 min | 52.0 min |
+
+MILCA uses 249 MB of the card. On 24 cores of sCluster the same run takes 81 minutes. The comparison of the heat flux of both codes on the card at equal statistics is open.
 
 - The change of the step at every output does not enter the damping at the ends: its rate `damp_ends/dt` uses the step that the stability limit allows.
 - Derivatives of time averages are open. The adjoint over a long run grows exponentially, and an ensemble average needs runs with a stated error.
