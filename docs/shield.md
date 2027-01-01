@@ -68,7 +68,7 @@ Table [`neutrons.csv`](../benchmarks/engineering/neutrons.csv), script `neutrons
 |---|---|---|---|---|
 | ceramic blanket for a tenth of the heat of the coil | 32.2 cm | PROCESS 32.5 cm | -1 % | |
 | tungsten carbide shield for a tenth | 13.6 cm | PROCESS 15.3 cm | -11 % | open. 15 instead of 13 % water, centre post of a spherical tokamak there |
-| shield for a tenth, by its mass | 0.94 t/m^2 | PROCESS 3.95 t/m^2 | factor 4 | open. Its fit has one value for every shield and would suit steel without water |
+| shield for a tenth, by its mass | 0.94 t/m^2 | PROCESS 3.95 t/m^2 | factor 4 | open. Its fit has one value for every shield. Steel without water attenuates less, which may explain it, but was not run |
 | ARIES-CS, multiplication | 1.175 | 1.16 [1] | 1 % | |
 | ARIES-CS, fast fluence of its full blanket in 40 years | 0.28 of the limit | below the limit | | consistent, 35 cm of manifolds left out |
 | ARC, fast fluence after 9 years | 4.8e18 to 1.2e19 n/cm^2 | 3e18 n/cm^2 [2] | factor 1.6 to 4 | undecided: 78 cm are shared by FLiBe and hydride, the share is not given, and the load at the inner side is below the mean used here |
