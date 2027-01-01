@@ -180,6 +180,8 @@ contains
                         call profile_solve(g, model, input, 0.0_dp, state, previous)
                         if (state%status /= 0) error stop 'no steady state of the ions'
                     end if
+                    ! An erratic path takes hundreds of steps, as many as rounding decides
+                    if (state%steps > 100) error stop 'erratic path to the steady state'
                     previous = state%u
                     c = model%limit_i*a/r0
                     y = 0.5_dp*exp(c*(1 - g%rho)); y = y/(1 - y)

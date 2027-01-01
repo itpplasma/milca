@@ -760,7 +760,7 @@ contains
         integer, parameter :: max_steps = 400
         real(dp), parameter :: hottest = 5.0e5_dp !! [eV]
         real(dp) :: r(3, 0:g%n - 1), jacobian(rows, 3*g%n), partial(3, 0:g%n - 1, inputs)
-        real(dp) :: du(3*g%n), inertia, scale, dt, largest, main, ions, pair, power
+        real(dp) :: du(3*g%n), inertia, dt, largest, main, ions, pair, power
         integer :: k, i, info, m, step
         m = 3*g%n
         allocate (state%u(3, 0:g%n), state%pivot(m))
@@ -807,11 +807,14 @@ contains
             call dgbtrs('N', m, band, band, 1, jacobian, rows, state%pivot, du, m, info)
             largest = maxval(abs(du))
             if (.not. ieee_is_finite(largest)) return
-            scale = min(1.0_dp, 0.5_dp/max(largest, tiny(1.0_dp)))
-            state%u(:, :g%n - 1) = state%u(:, :g%n - 1) + scale*reshape(du, [3, g%n])
+            ! A longer step leaves the transient, and the path to the steady state turns erratic
+            if (largest > 0.5_dp) then
+                dt = dt/4
+                cycle
+            end if
+            state%u(:, :g%n - 1) = state%u(:, :g%n - 1) + reshape(du, [3, g%n])
             if (largest < 1.0e-11_dp .and. dt > 1.0e8_dp) exit
-            if (largest < 0.5_dp) dt = min(1.0e20_dp, dt*min(100.0_dp, max(1.5_dp, 0.3_dp/largest)))
-            if (largest > 1) dt = dt/4
+            dt = min(1.0e20_dp, dt*min(100.0_dp, 0.3_dp/max(largest, tiny(1.0_dp))))
         end do
         if (step > max_steps) return
         ! The threshold of the ion modes rises with T_i/T_e without bound, so a second state exists
