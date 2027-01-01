@@ -7,8 +7,8 @@ module milca_fast_ions
     public :: fast_ion_profiles_t, fast_ion_profiles, fast_ion_add, fast_ion_write
 
     !> Causes of a loss: atoms that cross the plasma, atoms that pass beside it, ions that leave
-    !> before their first collision matters (within the first orbit), later on collisional or
-    !> stochastic orbits, and as atoms after charge exchange
+    !> on their first orbit, later on collisional or stochastic orbits, and as atoms after charge
+    !> exchange
     integer, parameter, public :: LOSS_SHINE = 1, LOSS_BESIDE = 2, LOSS_PROMPT = 3, &
         LOSS_ORBIT = 4, LOSS_EXCHANGE = 5, LOSS_CAUSES = 5
     !> Reactions of a fast ion with a thermal one: D(t,n)He4, D(d,n)He3, D(d,p)T, He3(d,p)He4
