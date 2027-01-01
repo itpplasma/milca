@@ -26,7 +26,7 @@ module milca_gk_line
     implicit none
     private
     public :: gk_line_t, gk_species_t, gk_line_setup, gk_line_matrix, gk_line_root, gk_line_modes, &
-        gk_line_flux
+        gk_line_flux, average_index, leg, response
 
     type :: gk_species_t
         real(dp) :: charge = 1, density = 1, temperature = 1, mass = 1
@@ -51,6 +51,11 @@ module milca_gk_line
         real(dp), allocatable :: coupling(:, :) !! entries of a row of pitch
         integer, allocatable :: neighbour(:, :) !! and their columns
         real(dp), allocatable :: energy(:), weight(:)
+        !> Edges lambda_-, lambda_+ of a cell, its step from the trapping boundary or, for passing
+        !! ones, from xi = 0 at the largest field, and the cell behind its lower edge (z, cell)
+        real(dp), allocatable :: bound(:, :)
+        integer, allocatable :: level(:), below(:, :)
+        integer :: levels(2) = 0 !! of the trapped and the passing cells
     end type gk_line_t
 contains
     pure integer function average_index(t, cell, side, z) result(i)
@@ -71,7 +76,7 @@ contains
         real(dp), parameter :: inside = 1 - 1e-10_dp
         real(dp) :: bmax, lo, hi, step, edge
         real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :), bound(:, :)
-        integer, allocatable :: first(:), last(:), below(:, :)
+        integer, allocatable :: first(:), last(:), below(:, :), level(:)
         integer :: before(size(t%bmag)), z, j, k, a, b, side, most, cells
         t%nz = size(t%bmag)
         t%fields = merge(2, 1, t%beta > 0)
@@ -80,7 +85,7 @@ contains
         t%part = [(1, z=1, t%nz)]
         if (present(parts)) t%part = [(1 + (z - 1)*parts/t%nz, z=1, t%nz)]
         most = t%nz*trapped + passing
-        allocate (first(most), last(most), bound(2, most), below(t%nz, most))
+        allocate (first(most), last(most), bound(2, most), below(t%nz, most), level(most))
         allocate (share(t%nz, most), speed(t%nz, most), xi2(t%nz, most), source=0.0_dp)
         cells = 0
         before = 0
@@ -111,6 +116,8 @@ contains
         end do
         t%cells = cells
         t%first = first(:cells); t%last = last(:cells)
+        t%bound = bound(:, :cells); t%below = below(:, :cells); t%level = level(:cells)
+        t%levels = [trapped, passing]
         t%share = share(:, :cells); t%speed = speed(:, :cells); t%xi2 = xi2(:, :cells)
         if (allocated(t%pitch)) deallocate (t%pitch, t%mass, t%energy, t%weight)
         if (allocated(t%offset)) deallocate (t%offset)
@@ -180,7 +187,7 @@ contains
             real(dp) :: a, b
             integer :: i
             cells = cells + 1
-            first(cells) = start
+            first(cells) = start; level(cells) = j
             bound(:, cells) = [lo, hi]
             do i = start, t%nz
                 if (lo*t%bmag(i) >= inside) exit
