@@ -746,11 +746,11 @@ h' + dt v_par dh'/dl = h + (Z F/T)(chi' - chi) + dt N,                          
 | velocity of the electrons | energy, pitch `lambda`, direction | both are constant along an orbit, so that (N2) has no mirror term. Its implicit solve is the largest cost of the Hermite-Laguerre scheme of [arXiv:2611.00675](https://arxiv.org/abs/2611.00675) |
 | velocity of the ions | Hermite and Laguerre functions as in GK1, explicit | ion transit does not limit the step |
 | streaming of the electrons | (N2) along the orbit, exact for a source linear in time between two points | two passes per orbit and no iteration. Trapped orbits close at their turning points, passing ones at the ends of the chain |
-| fields | (N3) with the matrix `R` of every chain, computed once per step size | `phi` and `A` stay implicit together, which removes the limit of the shear-Alfven wave. About 32 MB in the Cyclone case |
+| fields | (N3) with the matrix `R` of every chain, computed once per step size | `phi` and `A` stay implicit together, which removes the limit of the shear-Alfven wave. About 0.2 GB in the Cyclone case (127 x 22 modes, chains shifted by 5 `k_y`) |
 | `N` | explicit, several stages | its largest frequencies are the drifts and the E x B flow, as with Boltzmann electrons |
 | bracket | tiles of 128 to 512 slabs, transforms in `x` for the kept `k_y` alone, then in `y` | 2.7 times faster than one batched transform in two dimensions |
 | precision | single, sums of the field equations in double | error of the bracket 3.5e-7 |
-| code | pointwise formulas from FortGen, loops and launches in CUDA C++, transforms by [cuFFT](https://docs.nvidia.com/cuda/cufft/) | load callbacks of cuFFT are avoided, since [large batches skipped them](https://github.com/JuliaGPU/CUDA.jl/issues/3623) in version 12.5 |
+| code | pointwise formulas from FortGen, loops and launches in CUDA C++, transforms by [cuFFT](https://docs.nvidia.com/cuda/cufft/) | callbacks of cuFFT are avoided: versions up to 12.5 [skip them without an error](https://github.com/JuliaGPU/CUDA.jl/issues/3623) in large batches of complex 2D transforms, and complex to real ones are untested |
 
 Measured on an RTX PRO 6000 Blackwell Max-Q for 192 x 64 x 24 points:
 
@@ -760,8 +760,8 @@ Measured on an RTX PRO 6000 Blackwell Max-Q for 192 x 64 x 24 points:
 | implicit streaming | 256 orbits in both directions | 0.46 ms |
 
 Estimate from these times: electrons on 256 orbits in both directions and ions on 16 x 8 functions are 15360 slabs, 3.9 ms of bracket. Two solves of (N2) add 0.9 ms. With as much again for
-drifts, collisions and field sums a stage takes 10 ms and a step of three stages 30 ms. At `dt = 0.04 a/v_i` the time of the GX run, 970 `a/v_i`, takes 12 min on one card. In the
-published implicit scheme the drifts of fast electrons allowed only 4 times the explicit step, 0.005, which would give 100 min here.
+drifts, collisions and field sums a stage takes 10 ms and a step of three stages 30 ms. At `dt = 0.04 a/v_i` the length of the GX run with kinetic electrons, 600 `a/v_i`, takes 8 min on one card. In the
+published implicit scheme the drifts of fast electrons and the bracket allowed only 4 times the explicit step. Here that is 0.005 and would take 60 min.
 
 Order of work, each with its gate:
 
