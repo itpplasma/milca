@@ -97,14 +97,15 @@ def alphas():
 
 
 def codes():
-    for code in ("cgyro", "gs2"):
+    for code, long in (("cgyro", ""), ("cgyro", "-long"), ("gs2", "")):
         if not (HERE / "results" / (code + ".csv")).exists():
             continue
-        print(f"\n{code}: set, case, k_y, omega and gamma of MILCA, their deviations")
-        worst = {}
+        print(f"\n{code}{' and 9 turns in MILCA' if long else ''}: set, case, k_y, omega and gamma of MILCA, their deviations")
+        found = {}
         for r in read(code + ".csv"):
             name = r["case"]
-            ours = {} if not (HERE / "results" / (r["set"] + ".csv")).exists() else table(r["set"] + ".csv")
+            path = HERE / "results" / f"{r['set']}{long}.csv"
+            ours = table(path.name) if path.exists() else {}
             if not r["ky"] or (name, float(r["ky"])) not in ours:
                 continue
             w, g = ours[name, float(r["ky"])]
@@ -113,8 +114,8 @@ def codes():
             if g <= 0 or b <= 0 or code == "gs2" and name.endswith("-0.2"):
                 continue
             print(r["set"], name, r["ky"], f"{w:.4f} {g:.4f} {w / a - 1:+.4f} {g / b - 1:+.4f}")
-            worst.setdefault(r["set"], []).append(abs(g / b - 1))
-        for k, v in worst.items():
+            found.setdefault(r["set"], []).append(abs(g / b - 1))
+        for k, v in found.items():
             print(k, f"median {sorted(v)[len(v) // 2]:.4f} largest {max(v):.4f} of {len(v)}")
 
 

@@ -36,7 +36,8 @@ python benchmarks/fast-ions/compare.py gene
 
 - Rows `steps` of `gs2.csv` change one setting of the input, 5, 9 and 13 turns of the line are `nperiod` = 3, 5 and 7.
 - GS2 takes `beta` with the vacuum field at the centre. The magnetic cases have no pressure in the line (`beta_prime_input=0`), no fluctuation of `|B|` in either code.
-- `collect cgyro` keeps a run only if the growth rate of its last ten rows varies by less than 0.2 %. The magnetic cases with helium 3 had not settled and are missing.
+- `collect cgyro` keeps a run only if the growth rate of its last ten rows varies by less than 0.2 %. The magnetic cases with helium 3 had not settled and are missing. Rows `xi` change the number of pitch angles at 9 `T_e`.
+- `N_FIELD=3` in the magnetic cases of CGYRO contains the fluctuation of `|B|`. MILCA takes the curvature drift in place of the grad-B drift instead.
 - CGYRO counts frequencies with the opposite sign. GS2 takes speeds over `(2 T_e/m_D)^(1/2)`, so that its `k_y` and frequencies are those of MILCA times and over `2^(1/2)`.
 - GS2 reads a namelist only if its name stands alone on the line, and runs with its default values otherwise.
 - In GS2 the two cases with 20 % alpha particles do not settle: an electron mode grows nearly as fast, in MILCA 0.103 at a frequency of -0.079. `compare.py` leaves them out.
