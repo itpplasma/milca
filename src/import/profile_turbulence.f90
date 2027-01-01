@@ -32,6 +32,7 @@ module milca_profile_turbulence
         type(gk_miller_t), allocatable :: shape !! of an ellipse, whose line follows the pressure
         real(dp) :: unit = 0 !! V'/(r a^3 B_r^2) [T^-2 m^-1], r the local minor radius
         real(dp) :: sheared = 0 !! -R dOmega/drho [m/s] of the toroidal rotation Omega
+        real(dp) :: magnetic = 1 !! factor on beta of the modes
         real(dp) :: shearing = 0 !! alpha_E gamma_E a [m/s] of turbulent_quench
         type(gk_tracks_t) :: tracks, electron_tracks
         !> Gradients at which the last search found no mode at the ion and at the electron scale
@@ -118,6 +119,7 @@ contains
         !! ellipse with the gradient of this pressure and the shift that it causes. The equation of
         !! Grad and Shafranov to first order in r/R has shifted ellipses as solution,
         !!   dR_0/dr = -(r/R) 4 (beta_p + l_i/2)/(3 + kappa^(-2)),
+        !! p with that of the fast ions of input,
         !!   beta_p = 2 mu_0 (<p> - p)/B_p^2,  l_i = <B_p^2>/B_p^2,  B_p = B_unit r/(q R),
         !! <> the mean over the volume inside, exact for uniform gradients of p and I^2 in psi
         type(turbulent_line_t), intent(inout) :: self
@@ -128,18 +130,27 @@ contains
         integer, intent(in) :: face
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: beta
-        real(dp) :: t(3), main, ions, pair, pressure(0:face), slope, poloidal(face), inside, stretch
+        real(dp) :: t(3), main, ions, pair, pressure(0:face), thermal(0:face), slope, poloidal(face), inside, &
+            stretch, fast(2)
         integer :: j
         do j = 0, face
-            call composition(model, main, ions, pair, input=input, nodes=[j])
+            call composition(model, main, thermal(j), pair, input=input, nodes=[j])
             t = exp(state%u(:, j))
-            pressure(j) = 2*mu0*elementary*t(3)*(t(1) + ions*t(2))/self%field**2
+            pressure(j) = 2*mu0*elementary*t(3)*(t(1) + thermal(j)*t(2))/self%field**2
         end do
+        fast = 0
+        if (allocated(input%fast)) then
+            fast = 2*mu0*input%fast%pressure(face - 1:face)/self%field**2
+            pressure = pressure + 2*mu0*input%fast%pressure(:face)/self%field**2
+        end if
         call composition(model, main, ions, pair, input=input, nodes=[face - 1, face])
         t = (exp(state%u(:, face - 1)) + exp(state%u(:, face)))/2
         beta = 2*mu0*elementary*t(3)*t(1)/self%field**2
+        ! The share of the thermal ions in the density falls or rises with that of the fast ions
+        slope = beta/2*(x(1) + x(3) + t(2)/t(1)*(ions*(x(1) + x(2)) &
+            + (thermal(face - 1) - thermal(face))*g%n/g%edge)) + (fast(1) - fast(2))/2*g%n/g%edge
+        beta = self%magnetic*beta
         if (.not. allocated(self%shape)) return
-        slope = beta/2*(x(1) + x(3) + ions*t(2)/t(1)*(x(1) + x(2)))
         poloidal = (g%radius(:face)/(g%q(:face)*g%major))**2
         inside = sum(g%volume(:face - 1))
         associate (m => self%shape, own => poloidal(face), last => pressure(face - 1:face))
@@ -548,11 +559,11 @@ contains
             real(dp), intent(in) :: x(3)
             real(dp), intent(out) :: y(3)
             integer, intent(out) :: status
-            type(gk_species_t) :: s(3)
+            type(gk_species_t) :: s(4)
             real(dp), allocatable :: flux(:, :, :)
-            real(dp) :: electrons, all(2, 3), beta
+            real(dp) :: electrons, all(2, 4), beta
             integer :: a, count
-            call turbulent_species(lines(k), model, input, state, face(k), x, s, count)
+            call turbulent_species(lines(k), g, model, input, state, face(k), x, s, count)
             call turbulent_surface(lines(k), g, model, input, state, face(k), x, beta)
             allocate (flux(2, 3, count))
             y = 0; status = 0
@@ -570,8 +581,11 @@ contains
                     if (input%solve_density) &
                         all(2, a) = all(2, a) - 2.5_dp*s(a)%temperature*all(1, a)
                 end do
+                ! The heat of the fast ions is part of their own balance
                 y = [all(2, 2), all(2, 1), all(1, 2)]
-                if (count == 3) y(2) = y(2) + all(2, 3)
+                do a = 3, count
+                    if (.not. s(a)%fast) y(2) = y(2) + all(2, a)
+                end do
                 y = y*turbulent_quench(lines(k), model, state, face(k))
                 call remember(k, 1, x, lines(k)%tracks)
             end if
@@ -597,18 +611,22 @@ contains
         end subroutine remember
     end subroutine profile_solve_turbulent
 
-    pure subroutine turbulent_species(line, model, input, state, face, x, s, count)
-        !! Main ions, electrons and the impurity of model, if present, at a face for the gradients
-        !! x = -d ln(n, T_i, T_e)/d rho. An impurity of input counts in dilution and collisions.
+    pure subroutine turbulent_species(line, g, model, input, state, face, x, s, count)
+        !! Main ions, electrons, the impurity of model and the fast ions of input, if present, at a
+        !! face for the gradients x = -d ln(n, T_i, T_e)/d rho. The fast ions have their own
+        !! gradients and do not turn with the plasma, and the main ions the density gradient that
+        !! keeps the plasma neutral. An impurity of input counts in dilution and collisions.
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         type(profile_state_t), intent(in) :: state
         integer, intent(in) :: face
         type(turbulent_line_t), intent(in) :: line
+        type(profile_geometry_t), intent(in) :: g
         real(dp), intent(in) :: x(3)
-        type(gk_species_t), intent(out) :: s(3)
+        type(gk_species_t), intent(out) :: s(4)
         integer, intent(out) :: count
-        real(dp) :: t(3), main, ions, pair, zeff, light, logarithm, unused
+        real(dp), parameter :: least = 1.0e-4_dp !! share of the charge below which fast ions are left out
+        real(dp) :: t(3), main, ions, pair, zeff, light, logarithm, unused, fast(2), share, step
         t = (exp(state%u(:, face - 1)) + exp(state%u(:, face)))/2
         call composition(model, main, ions, pair)
         light = ions - main
@@ -627,5 +645,17 @@ contains
                 2*model%impurity_charge/model%mass, x(1), x(2))
         end if
         s%sheared = line%sheared/sound_speed(model, state, face)
+        if (.not. allocated(input%fast)) return
+        associate (f => input%fast)
+            share = f%charge*sum(f%fraction(face - 1:face))/2
+            step = g%edge/g%n
+            if (share < least .or. minval(f%fraction(face - 1:face)) <= 0) return
+            ! Density and temperature at both nodes
+            fast = f%pressure(face - 1:face)/(elementary*f%fraction(face - 1:face)*exp(state%u(3, face - 1:face)))
+            count = count + 1
+            s(count) = gk_species_t(f%charge, share/f%charge, sum(fast)/2/t(1), f%mass/model%mass, &
+                x(1) + log(f%fraction(face - 1)/f%fraction(face))/step, log(fast(1)/fast(2))/step, fast=.true.)
+            s(1)%fprim = x(1) + share/model%charge*(x(1) - s(count)%fprim)/s(1)%density
+        end associate
     end subroutine turbulent_species
 end module milca_profile_turbulence

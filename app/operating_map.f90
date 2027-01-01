@@ -370,6 +370,8 @@ contains
         integer(int64) :: start, finish, rate
         integer :: s, i, j, st
         call profile_case_read(trim(options%profiles), case, message)
+        ! Their power and pressure do not follow the density and heating of the map
+        if (case%fast_ions /= '') message = 'the map takes no table of fast ions'
         if (message /= '') call fail(message)
         if (case%equilibrium /= '') then
             call vmec_flux_read(trim(case%equilibrium), 1.0_dp, eq, st, reason)

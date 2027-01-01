@@ -120,7 +120,7 @@ contains
         type(profile_input_t) :: input
         type(profile_state_t) :: state
         type(turbulent_line_t) :: line(1)
-        type(gk_species_t) :: s(3)
+        type(gk_species_t) :: s(4)
         type(impurity_flow_t) :: flow
         real(dp), parameter :: x(3) = [0.5_dp, 2.5_dp, 2.5_dp]
         real(dp) :: flux(3, terms, 200), source(2, 0:200), radiated, y(2, 3, 2), d, v, none(200), n, beta
@@ -135,7 +135,7 @@ contains
             input%particles(0:200), source=0.0_dp)
         input%solve_density = .true.
         call turbulent_ellipses(g, [face], line)
-        call turbulent_species(line(1), model, input, state, face, x, s, count)
+        call turbulent_species(line(1), g, model, input, state, face, x, s, count)
         call turbulent_surface(line(1), g, model, input, state, face, x, beta)
         call gk_turbulent_flux(line(1)%line, line(1)%dl, line(1)%turns, s(:2), y, st, &
             line(1)%tracks, beta=beta)

@@ -251,11 +251,11 @@ contains
         real(dp), intent(out) :: diffusion, speed
         integer, intent(out) :: status
         real(dp), parameter :: trace = 1.0e-10_dp !! density over n_e
-        type(gk_species_t) :: s(4)
-        real(dp) :: x(3), flux(2, 3, 4), scale, beta
+        type(gk_species_t) :: s(5)
+        real(dp) :: x(3), flux(2, 3, 5), scale, beta
         integer :: count
         x = (state%u([3, 2, 1], face - 1) - state%u([3, 2, 1], face))*g%n/g%edge
-        call turbulent_species(line, model, input, state, face, x, s(:3), count)
+        call turbulent_species(line, g, model, input, state, face, x, s(:4), count)
         count = count + 1
         s(count) = gk_species_t(charge, trace, s(1)%temperature, mass/model%mass, 0.0_dp, x(2), &
             sheared=s(1)%sheared)

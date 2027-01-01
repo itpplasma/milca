@@ -7,7 +7,8 @@ The releases of 1998 and 2008 may be used by anyone who cites Nucl. Fusion 40, 1
 Nucl. Fusion 48, 125001 (2008). Their server is gone, download takes the copies of the Internet
 Archive. Geometry, density, sources, effective charge, q and the temperatures at rho = 0.8 come
 from the database, all coefficients are the defaults of the program. Further arguments change its
-input or select one discharge.
+input or select one discharge. fast=1 adds the fast ions of the beams to the discharges whose density
+and pressure of them are in the database.
 """
 
 import pathlib
@@ -19,7 +20,7 @@ import numpy as np
 
 from ufile import read_2d
 
-ARCHIVE = "http://web.archive.org/web/2019id_/http://tokamak-profiledb.ukaea.org.uk:80/"
+ARCHIVE = "http://web.archive.org/web/20190312192124id_/http://tokamak-profiledb.ukaea.org.uk:80/"
 NEW, OLD = "PR08/itpa_pr08/", "PUB98/iterprofiledatabase1998/"
 # Label, file, time [s] (None: the only or last one), field [T], effective charge where it has no
 # profile. The last three come from the 0-D files, the field of 118446 from q and BPOL.
@@ -63,9 +64,33 @@ class Discharge:
         return np.interp(rho, x, values[chosen].mean(0))
 
 
+def fast_ions(d, zeff, rho):
+    """Density [m^-3], parallel and perpendicular pressure [Pa] of the fast deuterium. None without them in the
+    database."""
+    zero = np.zeros(len(rho))
+    density = d("NFAST" if "NFAST" in d.signals else "NFAST1", rho, zero)
+    if "UBPAR" in d.signals:
+        # Energy densities <m v_par^2 f/2> and <m v_perp^2 f/2>
+        parallel, perpendicular = 2 * d("UBPAR", rho), d("UBPRP", rho)
+    elif "PRES" in d.signals:
+        # Total pressure less that of the electrons and the thermal ions, deuterium and carbon
+        ions = d("NE", rho) * (1 - 5 * (zeff - 1) / 30) - density
+        parallel = d("PRES", rho) - 1.602176634e-19 * (d("NE", rho) * d("TE", rho) + ions * d("TI", rho))
+        parallel = perpendicular = np.maximum(parallel, 1.602176634e-19 * density * d("TI", rho))
+    else:
+        return None
+    return density, parallel, perpendicular
+
+
+def fast_table(rows, edges, path):
+    """Table of fast_ion_write. The power of the fast ions is part of the heating already."""
+    np.savetxt(path, np.column_stack([edges[:-1], edges[1:], *[0 * edges[1:]] * 5, *rows]), delimiter=",", fmt="%.8e")
+
+
 def compare(data, program, changes):
     program = str(pathlib.Path(program).resolve())
     only = changes.pop("only", "")
+    fast = int(changes.pop("fast", 0))
     work = data / f"runs{only}"
     work.mkdir(exist_ok=True)
     points = [0.2, 0.3, 0.4, 0.5, 0.6]
@@ -107,6 +132,13 @@ def compare(data, program, changes):
             "model%mass": 2, "model%zeff": charge or float(np.mean(d("ZEFFR", rho)[inside])),
             "model%bremsstrahlung": 0,
         } | changes
+        if fast:
+            edges = np.linspace(0, 1, 51)
+            rows = fast_ions(d, settings["model%zeff"], (edges[1:] + edges[:-1]) / 2)
+            if rows is None:
+                continue
+            fast_table(rows, edges, work / "fast.csv")
+            settings["fast_ions"] = "'fast.csv'"
         (work / "input.nml").write_text("&profiles table = 'table.txt'" + "".join(
             f"\n  {k} = {v}" for k, v in settings.items()) + "\n/\n")
         run = subprocess.run([program, "input.nml"], cwd=work, capture_output=True, text=True)

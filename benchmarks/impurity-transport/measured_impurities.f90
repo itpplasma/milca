@@ -82,7 +82,7 @@ contains
         real(dp), dimension(size(faces), 3) :: d, v
         real(dp) :: rho(size(faces)), none(n), dt(n), vt(n), time, power, heat, x(3), &
             y(2, 3, 2), density(0:n), beta
-        type(gk_species_t) :: s(3)
+        type(gk_species_t) :: s(4)
         integer :: k, j, count
         call get_command_argument(3, wout)
         power = optional_argument(4, 0.0_dp)
@@ -100,7 +100,7 @@ contains
         print '(a)', 'rho, heat of the modes [MW], impurity, D [m^2/s], V [m/s]'
         do k = 1, size(faces)
             x = (state%u([3, 2, 1], faces(k) - 1) - state%u([3, 2, 1], faces(k)))*n
-            call turbulent_species(line(k), model, input, state, faces(k), x, s, count)
+            call turbulent_species(line(k), g, model, input, state, faces(k), x, s, count)
             call turbulent_surface(line(k), g, model, input, state, faces(k), x, beta)
             call gk_turbulent_flux(line(k)%line, line(k)%dl, line(k)%turns, s(:2), y, status, &
                 line(k)%tracks, beta=beta, stellarator=line(k)%stellarator)

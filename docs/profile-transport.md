@@ -114,6 +114,16 @@ $$\max\Big(0,\,1-\alpha_E\frac{\gamma_E}{\gamma_{\max}}\Big),\quad \gamma_E=\fra
 - $Q_e$ contains the flux at the [electron scale](gyrokinetics.md#turbulent-fluxes).
 - The derivatives of the results use $\partial\mathbf y/\partial\mathbf g$ of the last step, linear in $\rho$ between the faces, at fixed $T_i/T_e$ and collisionality.
 
+<a id="fast-ions"></a>**Fast ions** (`fast_ions`, a table of [`fast_ion_write`](fast-ions.md)) enter with their density $n_f$, pressure $p_f=(p_\parallel+2p_\perp)/3$
+and power. They add their power to the heating and replace main ions,
+
+$$n_i=\frac{n_e-Z_{\rm imp}n_{\rm imp}-Z_fn_f}{Z_i},\qquad
+-\frac{d\ln n_i}{d\rho}=g_n+\frac{Z_fn_f}{Z_in_i}\Big(g_n+\frac{d\ln n_f}{d\rho}\Big), \tag{P17}$$
+
+in all laws but the neoclassical flux of `tungsten`, which takes undiluted main ions. `operating_map` and `steady_plasma` refuse the table. The program does not know where the table comes from: `beam_power` or the fusion power of the model for the same ions would count them twice. With `mode_radii` they are one more kinetic species, a Maxwellian of temperature $T_f=p_f/n_f$ with its own gradients, and $p_f$ joins $p$ in $\beta_p$ and
+in the pressure gradient of (P15). Their turbulent heat flux is not part of the balance (P13) of the thermal plasma, and their profile stays as given.
+At finite $\beta$ the [quasilinear rule does not hold](gyrokinetics.md#fast-ions) with fast ions. `mode_beta = 0` leaves the magnetic fluctuations out.
+
 Collisional terms are the closed laws of the [tables](../doc/user/quantities/neoclassical.md): Chang and Hinton for the ions of an axisymmetric
 field, taken as published in secondary sources, and for a ripple $\epsilon_{\rm eff}$ the interpolation
 
@@ -160,6 +170,9 @@ of every node.
 | `balance`, all terms | integrated source equals edge flux, for heat and particles | 1e-13 |
 | `derivatives` | central differences, adjoint against tangent | 4e-7, 7e-13 |
 | `order` | second order | ratio 3.98 |
+| `profile_fast_ions` (P17) | power, density, temperature and gradients of given profiles, neutrality of densities and gradients | 1e-4, gradients 1e-3, 1e-12 |
+| the same | pressure gradient of the surfaces, sum over the species | 1e-4 |
+| the same | shift of the surfaces by the pressure of the fast ions, exact to first order in $r/R$ | 2e-3 |
 | `itg_lines_circular` (P11) | circular torus, $H(\cos\theta+\hat s\theta\sin\theta)$, 32 signs, shears and lines | 2e-3 |
 | `itg_lines_faces` | the same at $\theta=0,\pi$ | 6e-4 |
 | `itg_lines_fluxes` (P10), (P12) | threshold at large stiffness, electron heat of the sources | 5e-4, 2e-3 |
@@ -299,7 +312,7 @@ $$\sigma^2=(1.7\ln1.4)^2+0.4^2=0.70^2,\qquad P(Q\ge10)=1-\Phi\Big(\frac{\ln(500/
 
 - Heat pulses: no openly tabulated data were found, the electron stiffness is tested only through steady profiles.
 - (P4): thresholds with density gradient and collisionality, rotation and electromagnetic effects.
-- (P13): fast ions, a second line in stellarators.
+- (P13): fast ions at finite $\beta$, a second line in stellarators.
 - Pedestal, so that the edge value need not be given.
 - Particle flux of the drift-kinetic solver in the density equation, derivatives through its factors.
 
