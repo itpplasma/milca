@@ -1,5 +1,14 @@
 # Models with coefficients from measurements on many devices, and the error budget of model chains.
+# FortInfer samples the posterior of scaling laws. It reuses the fortnum target.
+set(MILCA_FORTINFER_REVISION "c957ff6e114157f1ddce862dc632d40507d59716")
+FetchContent_Declare(fortinfer
+    GIT_REPOSITORY https://github.com/lazy-fortran/fortinfer.git
+    GIT_TAG ${MILCA_FORTINFER_REVISION})
+FetchContent_MakeAvailable(fortinfer)
+target_link_libraries(milca_empirical PUBLIC fortinfer)
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
+    src/empirical/posterior_checks.f90 src/empirical/scaling_posterior.f90
+    src/empirical/law_average.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
     src/empirical/next_measurement.f90 src/empirical/confinement_factor.f90 src/empirical/operating_ledger.f90)
@@ -22,7 +31,7 @@ milca_test_labels(power_ledger_share fast CLASSES core TARGETS test_power_ledger
 milca_test_labels(power_ledger_boundary fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
-foreach(name model_budget scaling_law model_chain)
+foreach(name model_budget scaling_law scaling_posterior law_average model_chain)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
     add_test(NAME ${name} COMMAND test_${name} ${CMAKE_SOURCE_DIR}/knowledge)
