@@ -74,6 +74,9 @@ Measures that need wells along a field line only, on one surface (`wells_eps_eff
 with the bounce time \(\tau_w\) and the bounce averages of the drifts in the well \(w\) at the pitch \(\lambda=v_\perp^2/(v^2B)\). The part of \(\dot\alpha\) from the shear counts
 from the middle of the well.
 
+Over 14 equilibria the rank correlation with the loss within 1 s in SIMPLE is 0.66 for \(\Gamma_c\) and 0.71 for the effective ripple, each with an error of about 0.2
+([table](https://github.com/itpplasma/simple-benchmark)). Neither replaces the orbits: \(\Gamma_c=0.12\) goes with a loss of 9 % in one quasi-isodynamic field and 0.10 with 46 % in another.
+
 ## Collisions
 
 On electrons and every ion species \(b\) with a Maxwellian of density \(n_b\), temperature \(T\) and flow \(u_\parallel\), per step \(h\) with \(\mathbf u=\mathbf v-u_\parallel\mathbf b\),
@@ -229,6 +232,9 @@ code / in MILCA and, in brackets, the births that only the code / only MILCA los
 
 Most of the differences are chaotic orbits: of 2048 births, a smaller tolerance alone changes the fate of 57 in W7-X, 10 in NCSX and 205 in LHD, another code that of 59 to 78, 18 to 45 and 245 to
 255. The numbers lost agree within \(2.3\,(a+b)^{1/2}\), with \(a\) and \(b\) the two counts in brackets.
+
+The difference to FIRM3D in NCSX is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and its stored \(B\) is not that of its geometry and \(\lambda\). After 0.1 ms FIRM3D
+and MILCA lose 52 other births, and none with the \(B\) of booz_xform in MILCA.
 
 Alpha particles followed with collisions, published against calculated share of their energy that reaches the wall:
 
