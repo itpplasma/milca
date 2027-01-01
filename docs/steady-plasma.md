@@ -226,7 +226,7 @@ $\pm2$ %:
 RATTABLE
 
 **W7-X with current.** Standard configuration without pressure, fixed edge, current density falling linearly in $s$
-([input](../examples/steady-plasma/w7x-current.nml)):
+([input](../examples/nested-equilibrium/w7x-current.nml)):
 
 W7XTABLE
 

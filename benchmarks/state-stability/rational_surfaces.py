@@ -2,11 +2,12 @@
 and its derivatives against VMEC++ states with changed current and pressure
 (docs/steady-plasma.md, "Rational surfaces and islands").
 
-usage: rational_surfaces.py NESTED_EQUILIBRIUM WORK [THREADS]
+usage: rational_surfaces.py NESTED_EQUILIBRIUM WORK [THREADS [CASE]]
 
 tokamak: circle R_0 = 3 m, a = 1 m, 1 T, I = 1 MA (2s - s^2), p = 8 kPa (1 - s)^2.
 qa: edge of precise-qa-bootstrap.nml, Landreman, Buller and Drevlak 2022, CC BY 4.0, 52 T m^2, with
-I = 2.7 MA (2s - s^2), p = 200 kPa (1 - s)^2. Needs vmecpp (MIT) and netCDF4."""
+I = 2.7 MA (2s - s^2), p = 200 kPa (1 - s)^2.
+w7x: edge of w7x-current.nml, I = 50 kA (2s - s^2), no pressure. Needs vmecpp (MIT) and netCDF4."""
 import os
 import re
 import subprocess
@@ -18,7 +19,7 @@ from netCDF4 import Dataset
 
 program, work = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
 threads = sys.argv[3] if len(sys.argv) > 3 else '8'
-deck = Path(__file__).resolve().parents[2]/'examples/nested-equilibrium/precise-qa-bootstrap.nml'
+decks = Path(__file__).resolve().parents[2]/'examples/nested-equilibrium'
 
 
 def harmonics(text):
@@ -30,7 +31,12 @@ cases = {
     'tokamak': dict(nfp=1, mpol=1, ntor=0, flux=np.pi, current=1e6, pressure=8e3, n=(1, 2), modes=(12, 0),
                     elements=16, edge={('rbc', 0, 0): 3.0, ('rbc', 0, 1): 1.0, ('zbs', 0, 1): 1.0}),
     'qa': dict(nfp=2, mpol=6, ntor=6, flux=51.868265912734969, current=2.7e6, pressure=2e5, n=(1, 2, 3), modes=(8, 8),
-               elements=10, edge=harmonics(deck.read_text()))}
+               elements=10, edge=harmonics((decks/'precise-qa-bootstrap.nml').read_text())),
+    'w7x': dict(nfp=5, mpol=6, ntor=6, flux=2.1907427, current=5e4, pressure=0.0, n=(5,), modes=(8, 8),
+                elements=12, edge=harmonics((decks/'w7x-current.nml').read_text()),
+                axis=re.search(r'deck_raxis_cc.*?(?=\n *max_iterations)', (decks/'w7x-current.nml').read_text(), re.S)[0])}
+if len(sys.argv) > 4:
+    cases = {sys.argv[4]: cases[sys.argv[4]]}
 
 
 def nested(name, c):
@@ -41,7 +47,7 @@ def nested(name, c):
     lines += [f" iota = 0.4, prescribe_current = T, current(1:2) = {2*c['current']}, {-c['current']}",
               f" pressure = {c['pressure']}, {-2*c['pressure']}, {c['pressure']}",
               f" radial_elements = {c['elements']}, map_mpol = {c['modes'][0]}, map_ntor = {c['modes'][1]}",
-              f" rational_n = {', '.join(map(str, c['n']))}, rational_m = 8, error_band = T, max_iterations = 400"]
+              f" rational_n = {', '.join(map(str, c['n']))}, rational_m = 8, error_band = T, max_iterations = 400", c.get('axis', '')]
     (path/'case.nml').write_text('\n'.join(lines) + '\n/\n')
     with open(path/'log', 'w') as log:
         subprocess.run([program, '--config', 'case.nml'], cwd=path, stdout=log, stderr=log, check=True,
