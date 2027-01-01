@@ -18,6 +18,8 @@ $$\frac{T}{\langle T\rangle}=b+(p-b)(1-x^2)^{\alpha},\qquad \alpha+1=\frac{p-b}{
 $f_\alpha$ is the share of the alpha power that stays, $\lambda$ the share of the line radiation subtracted before the heat counts in the confinement law. The
 density has the form (O3) too. $P_{\rm ext}<0$ means more alpha heating than losses.
 
+(O1) and (O2) hold for equal parts of D and T. With given amounts of H, D, T and He-3 the four reactions, the charge balance and the ash follow [(F1) and (F2)](fuel-mixture.md).
+
 | Route | $\tau$ | Shapes |
 |---|---|---|
 | confinement law | $\tau_1P^{-a}$ of the [tables](../doc/user/quantities/transport.md) | (O3) with given $p$ |

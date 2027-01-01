@@ -36,7 +36,7 @@ unknown, `loss_reduced` for radiation that is not split.
 | Reaction | Energy [MeV] | Neutron [MeV] |
 |---|---|---|
 | D(t,n)⁴He | 17.59 | 14.07 |
-| D(d,n)³He | 3.269 | 2.450 |
+| D(d,n)³He | 3.269 | 2.449 |
 | D(d,p)T | 4.033 | |
 | ³He(d,p)⁴He | 18.353 | |
 
@@ -49,8 +49,8 @@ The rates are kept apart for thermal, beam-target and beam-beam pairs.
 
 | Program | Balances that test it | Left to the remainder or not known |
 |---|---|---|
-| `operating_map`: design with the highest heating, best point, calculated profiles | thermal; ⁴He lost from content and residence time against its reactions | D and T fuelled and lost |
-| `profile_transport` | thermal: heat carried by the gradients at the boundary against all sources inside | split of radiation and alpha heat, particles |
+| `operating_map`: design with the highest heating, best point, calculated profiles | thermal; ⁴He lost from content and residence time against its reactions | fuel ions fuelled and lost |
+| `profile_transport` | thermal: heat carried by the gradients at the boundary against all sources inside; fast: heat of the charged products against their reactions | split of radiation and alpha heat, particles |
 | `neutral_beam` | fast: heat to electrons and ions summed over the shells against launched power less shine-through | orbit and charge exchange losses are neglected, thermal balance |
 
 The boundary \(\rho\) of the account is part of it. `profile_transport` solves inside of a boundary condition, mostly \(\rho=0.9\), and its \(W\) and \(P\) are those inside. They do

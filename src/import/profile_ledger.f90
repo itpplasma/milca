@@ -4,7 +4,7 @@ module milca_profile_ledger
     use milca_power_ledger
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
-        profile_fluxes, node_power, composition, inputs, terms
+        profile_fluxes, profile_reactions, node_power, composition, inputs, terms
     implicit none
     private
     public :: profile_ledger
@@ -20,12 +20,12 @@ contains
         type(profile_state_t), intent(in) :: state
         character(*), intent(in) :: title
         type(power_ledger_t) :: l
-        real(dp), parameter :: qe = 1.602176634e-19_dp
+        real(dp), parameter :: qe = 1.602176634e-19_dp, mega = 1.0e6_dp*qe !! 1 MeV [J]
         integer, parameter :: part(*) = [P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED, P_PROMPT, &
             P_COLLISIONAL, P_EXCHANGE, P_BREMSSTRAHLUNG, P_LINE, P_SYNCHROTRON]
         real(dp), allocatable :: flux(:, :, :), source(:, :)
         real(dp) :: s(3), zero(3), none(inputs), power(2), dpower(2), alpha, dalpha, dark, ddark, &
-            radiated, direct, ohmic, heat, energy, fusion, charged, ions, main, pair, line, mean
+            radiated, direct, ohmic, heat, energy, rate(channels), charged, neutron, ions, main, pair, line, mean
         integer :: k
         l%title = title; l%boundary = g%edge
         allocate (flux(3, terms, g%n), source(2, 0:g%n))
@@ -50,13 +50,14 @@ contains
         end do
         call l%set(P_OTHER, direct, ORIGIN_GIVEN); call l%set(P_DIRECT, direct)
         call l%set(P_OHMIC, ohmic, merge(ORIGIN_CALCULATED, ORIGIN_NEGLECTED, model%ohmic))
-        charged = heat/model%alpha_confined
-        fusion = charged*reaction_energy(CHANNEL_DT) &
-            /(reaction_energy(CHANNEL_DT) - neutron_energy(CHANNEL_DT))
-        call l%set(P_FAST_HEAT, heat); call l%set(P_FAST_LOST, charged - heat)
+        rate = profile_reactions(g, model, input, state)
+        ! Born, where the heat comes from the sum over the cells
+        charged = 1.0e-6_dp*mega*sum(rate*(reaction_energy - neutron_energy))
+        neutron = 1.0e-6_dp*mega*sum(rate*neutron_energy)
+        call l%set(P_FAST_HEAT, heat); call l%set(P_FAST_LOST, heat*(1/model%alpha_confined - 1))
         call l%set(P_CHARGED, charged); call l%set(P_CHARGED_THERMAL, heat)
-        call l%set(P_FUSION, fusion); call l%set(P_NEUTRON, fusion - charged)
-        call l%set(reaction(CHANNEL_DT, PAIR_THERMAL), fusion/(reaction_energy(CHANNEL_DT)*qe))
+        call l%set(P_FUSION, charged + neutron); call l%set(P_NEUTRON, neutron)
+        call l%set_thermal(rate, sum(model%amount) > 0)
         call l%set(P_RADIATED, radiated*1.0e-6_dp)
         call l%set(P_TRANSPORT, 1.0e-6_dp*(sum(flux(:2, :, g%n)) + sum(source(:, g%n))))
         call l%set(W_THERMAL, energy); call l%set(W_DIAMAGNETIC, energy)

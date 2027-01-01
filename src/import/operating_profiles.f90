@@ -5,13 +5,15 @@ module milca_operating_profiles
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_operating_map, only: moments_t, operating_t, operating_map_t, &
         I_VOLUME, I_CONTENT, I_CHARGE, I_COOLING, I_CONFINED, I_SYNCHROTRON, I_OHMIC, &
-        I_PEAK_N
+        I_PEAK_N, I_FUEL
+    use milca_fusion_channels, only: isotopes, fuel_mixture, fuel_mixture_t
+    use milca_fusion_reactivity_leaves, only: channel_rates
     use milca_operating_map_leaves, only: profile_moments
     use milca_plasma_closures, only: bremsstrahlung_parts
     use milca_profile_case, only: profile_case_t
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport, only: inputs, profile_input_t, profile_state_t, profile_solve, &
-        profile_fluxes, terms
+        profile_fluxes, terms, profile_mixture
     implicit none
     private
     public :: profiles_state
@@ -44,7 +46,8 @@ contains
         type(profile_state_t) :: trial
         real(dp), allocatable :: flux(:, :, :), power(:, :), last(:, :)
         real(dp) :: line, boundary_n, peak, volume, content, charge, first, second, loss, total, &
-            radiated, temperature, w, weight, slope
+            radiated, temperature, w, weight, slope, ions
+        type(fuel_mixture_t) :: mix
         integer :: i, j, k
         c = case; source = data
         associate (g => geometry, v => map%node, s => c%model)
@@ -70,7 +73,17 @@ contains
             s%axisymmetric = s%axisymmetric*factor(11); s%ripple = s%ripple*factor(12)
             s%chi_e = s%chi_e*factor(13); s%chi_i = s%chi_i*factor(13)
             s%exchange = s%exchange*factor(14)
-            s%fuel = 1; s%alpha_confined = exp(base(v(I_CONFINED)))
+            mix%charge = 1; mix%square = 1
+            s%fuel = 1
+            if (map%mixed) then
+                s%amount = 0
+                do i = 1, isotopes
+                    if (v(I_FUEL(i)) > 0) s%amount(i) = exp(base(v(I_FUEL(i))))
+                end do
+                call profile_mixture(s)
+                mix = fuel_mixture(s%amount)
+            end if
+            s%alpha_confined = exp(base(v(I_CONFINED)))
             s%cooling = map%options%line_share*content*exp(base(v(I_COOLING)))
             allocate (flux(3, terms, g%n), power(2, 0:g%n))
             ! Several states may exist. Of those reached from the start of the input and from a hotter plasma the hot one counts
@@ -91,10 +104,12 @@ contains
 
         subroutine add(n, te, ti, w)
             real(dp), intent(in) :: n, te, ti, w
-            real(dp) :: v(6), rate(2), slope(2)
+            real(dp) :: v(6), rate(2), slope(2), r(4)
             call bremsstrahlung_parts(1000*te, rate, slope)
             call profile_moments(n, te, ti, rate(1), rate(2), v(1), v(2), v(3), v(4), v(5), v(6))
-            m%value = m%value + w*[n, v]; temperature = temperature + w*te; weight = weight + w
+            r = 0
+            if (map%mixed) call channel_rates(ti, r(1), r(2), r(3), r(4))
+            m%value = m%value + w*[n, v, n**2*r(2:)]; temperature = temperature + w*te; weight = weight + w
         end subroutine add
 
         subroutine settle(hot, new, state)
@@ -111,6 +126,11 @@ contains
                 ! One impurity with the dilution and effective charge of helium and impurity
                 first = 2*helium + charge*content; second = 4*helium + charge**2*content
                 s%impurity_charge = second/first; s%zeff = 1 - first + second
+                if (map%mixed) then
+                    s%impurity_charge = charge; s%helium = helium
+                    s%zeff = (1 - first)*mix%square/mix%charge + second
+                end if
+                ions = (1 - first)/mix%charge + helium + content
                 if (hot) more = extra(min(k, size(extra)))*2*kev*10*density*volume
                 heated = source
                 heated%heat_e = source%heat_e*(1 + more/heating)
@@ -141,8 +161,7 @@ contains
                 m%value = m%value/weight; temperature = temperature/weight
                 ! The confinement time closes the balance with the heat through the edge
                 call map%evaluate(base, density, temperature, m, found, .false., &
-                    tau=kev*density*volume*(m%value(2) + m%value(3)*(1 - first + helium &
-                    + content))/loss)
+                    tau=kev*density*volume*(m%value(2) + m%value(3)*ions)/loss)
                 if (.not. found%exists) return
                 x = found%helium - helium
                 if (abs(x) < tolerance .and. .not. more > 0) exit
@@ -156,7 +175,7 @@ contains
             new = found
             ! Growth of a deviation at fixed helium: heat that the state needs against its energy
             slope = kev*volume*sum(g%volume*exp(state%u(3, :))*(exp(state%u(1, :)) &
-                *(state%change(1, :, 1) + state%change(1, :, 2)) + (1 - first + helium + content) &
+                *(state%change(1, :, 1) + state%change(1, :, 2)) + ions &
                 *exp(state%u(2, :))*(state%change(2, :, 1) + state%change(2, :, 2)))) &
                 /1000/sum(g%volume)
             new%growth = -(heating + exp(base(v(I_OHMIC))))/slope

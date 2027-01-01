@@ -18,7 +18,7 @@ contains
         type(operating_t), intent(in) :: op
         character(*), intent(in) :: title
         type(power_ledger_t) :: l
-        real(dp) :: charged, rate, mean
+        real(dp) :: charged, mean
         integer, parameter :: part(*) = [P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED, P_PROMPT, &
             P_COLLISIONAL, P_EXCHANGE]
         real(dp), allocatable :: known(:)
@@ -35,7 +35,7 @@ contains
         call l%set(P_OTHER, op%needed); call l%set(P_DIRECT, op%needed)
         call l%set(P_OHMIC, quantity('ohmic_power'), ORIGIN_GIVEN)
         call l%set(P_FUSION, op%fusion)
-        charged = op%fusion*(1 - neutron_energy(CHANNEL_DT)/reaction_energy(CHANNEL_DT))
+        charged = op%fusion - op%neutron
         call l%set(P_CHARGED, charged); call l%set(P_NEUTRON, op%fusion - charged)
         call l%set(P_FAST_HEAT, quantity('alpha_confined_fraction')*charged)
         call l%set(P_FAST_LOST, (1 - quantity('alpha_confined_fraction'))*charged)
@@ -43,10 +43,7 @@ contains
         call l%set(P_BREMSSTRAHLUNG, op%bremsstrahlung); call l%set(P_LINE, op%line)
         call l%set(P_SYNCHROTRON, op%synchrotron); call l%set(P_TRANSPORT, op%crossing)
         call l%set(W_THERMAL, op%energy); call l%set(W_DIAMAGNETIC, op%energy)
-        rate = op%fusion/(reaction_energy(CHANNEL_DT)*1.602176634e-19_dp)
-        call l%set(reaction(CHANNEL_DT, PAIR_THERMAL), rate)
-        call l%set(particle(ION_D, FLOW_BURNT), rate); call l%set(particle(ION_T, FLOW_BURNT), rate)
-        call l%set(particle(ION_HE4, FLOW_BORN), rate)
+        call l%set_thermal(op%rate, map%mixed)
         mean = op%mean_density
         call l%set(particle(ION_HE4, FLOW_LOST), op%helium*mean*quantity('volume') &
             /(quantity('helium_time_ratio')*op%confinement))

@@ -28,7 +28,8 @@ f=\frac1x\int_0^x\frac{dy}{1+y^{3/2}},\ x=\frac{E_\alpha}{E_c},\quad
 
 $E_c$ is the energy at which electrons and ions slow an alpha particle equally, 40 to 44 $T_e$ for deuterium and tritium up to $Z_{\rm eff}=2$. $\ln\Lambda_e$ and $\ln\Lambda_i$ are the
 Coulomb logarithms of the alpha particle with electrons and with the main ions, the second of [(8)](neutral-beams.md#slowing-down). Against the friction on Maxwellian electrons the share $f$ is up to 2 % high,
-because $v_\alpha$ reaches 0.3 thermal speeds of the electrons at 5 keV (`model_pairs_alpha`). The fuel counts as deuterium and tritium in equal parts in the sum over $j$.
+because $v_\alpha$ reaches 0.3 thermal speeds of the electrons at 5 keV (`model_pairs_alpha`). The fuel counts as deuterium and tritium in equal parts in the sum over $j$, or as the
+[mixture](fuel-mixture.md) of `model%amount` with all four reactions, whose charged products slow down with their own $E_c$.
 
 $\langle\sigma v\rangle$ is the fit of Bosch and Hale. The bremsstrahlung at ions and between electrons, with $\theta=T_e/(m_ec^2)$, is the fit of Svensson (1982) as (2) of [arXiv:2304.01476](https://arxiv.org/abs/2304.01476):
 

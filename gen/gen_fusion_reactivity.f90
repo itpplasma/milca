@@ -10,7 +10,8 @@ program gen_fusion_reactivity
                             operator(/), operator(**)
     use fortsym_diff, only: diff
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
-    use milca_gen_reactions, only: dt_reactivity_law
+    use milca_gen_reactions, only: dt_reactivity_law, ddn_reactivity_law, ddp_reactivity_law, &
+        dhe3_reactivity_law
     implicit none
     type(leaf_writer_t) :: w
     type(expr_t) :: e, t, a(5), b(4), c(7), bg, mrc2, theta, xi, x, s3
@@ -53,6 +54,10 @@ program gen_fusion_reactivity
     ! D + T -> 4He + n with the coefficients in place, m^3/s, and its derivative
     call w%emit('dt_reactivity', ['t'], [character(5) :: 'sigv', 'slope'], &
         [dt_reactivity_law(t, 15), diff(dt_reactivity_law(t, 15), t)])
+    ! All four reactions in m^3/s in the order of milca_fusion_channels
+    call w%emit('channel_rates', ['t'], [character(3) :: 'dt', 'ddn', 'ddp', 'dhe'], &
+        [dt_reactivity_law(t, 15), ddn_reactivity_law(t, 15), ddp_reactivity_law(t, 15), &
+        dhe3_reactivity_law(t, 15)], ad=.true.)
     ! p-11B S factor in MeV b, E in keV: below 400 keV with the 148 keV
     ! resonance, 400-700 keV polynomial, 700 keV-10 MeV resonance sum
     call w%emit('pb11_s_low', ['e'], ['s'], [197 + num_r('0.240')*e + num_r('2.31e-4')*e**2 + &

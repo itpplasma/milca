@@ -740,10 +740,14 @@ flowchart TB
     linkStyle 3 stroke:#b5452c,stroke-width:3px
     reaction_rates ---|"0.8 %"| reactivity_fit
     linkStyle 4 stroke:#c99a00,stroke-width:3px
+    reaction_rates ---|"3.3 %"| reactivity_fit
+    linkStyle 5 stroke:#c99a00,stroke-width:3px
+    profile_solver ---|"2e-7"| zero_d
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 5 stroke:#b5452c,stroke-width:3px
+    linkStyle 7 stroke:#b5452c,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 6 stroke:#b5452c,stroke-width:3px
+    linkStyle 8 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -774,10 +778,14 @@ flowchart TB
     linkStyle 1 stroke:#c99a00,stroke-width:3px
     reaction_rates ---|"0.8 %"| reactivity_fit
     linkStyle 2 stroke:#c99a00,stroke-width:3px
+    reaction_rates ---|"3.3 %"| reactivity_fit
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    profile_solver ---|"2e-7"| zero_d
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 3 stroke:#b5452c,stroke-width:3px
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    linkStyle 6 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -787,6 +795,8 @@ flowchart TB
 | steady profiles of temperature and density and 0-D power balance | fusion power | \(T_b [keV]\) \(5\) to \(15.5\) | 9.8 %, accepted | 10 % | curvature of \(\langle\sigma v\rangle/T^2\) over the profile. Cause: the maximum near 14 keV lies above its average over the profile | reactivity, equal temperatures, pure fuel | `model_pairs_fusion` |
 | steady profiles of temperature and density and 0-D power balance | powers, energy and helium of a steady burning plasma at the same confinement time | \(n [m^{-3}]\) \(1.00\cdot10^{20}\), \(P_{aux} [MW]\) \(50\) | 2.5 %, open | 1e-7 | shape of the temperature beyond peaking and edge value, not given. Cause: shape of the temperature | confinement time, ratio of the temperatures, composition, reactivity, radiation | `operating_map` |
 | fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivity of D-T | \(T_i [keV]\) \(2\) to \(50\) | 0.8 %, accepted | 1.0 % | difference of two fits of the cross sections. Cause: cross section and reactivity are fitted separately | measured cross sections | `fusion_reactivity` |
+| fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivities of D-D and D-He3 | \(T_i [keV]\) \(5\) to \(50\) | 3.3 %, accepted | 4.5 % | published errors of the two fits for D-He3, 2.0 and 2.5 percent. Cause: cross section and reactivity are fitted separately | measured cross sections | `fuel_mixture` |
+| steady profiles of temperature and density and 0-D power balance | reactions of each channel in a mixture of H, D, T and He-3 with helium and an impurity | \(T_i [keV]\) \(50\) | 2e-7, verified | 3e-7 | none for flat profiles | reactivity, charge balance written twice | `fuel_mixture` |
 | bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung of electrons at ions | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit. Cause: fit | Born approximation | `model_pairs_radiation` |
 | bremsstrahlung from cross sections and bremsstrahlung law of the profile solver | bremsstrahlung with collisions of electrons | \(T_e [keV]\) \(1.25\) to \(20\) | 0.2 %, open | 0.1 % | error of the fit, 2.5 percent of the part between electrons at 20 keV. Cause: fit | Born approximation | `model_pairs_radiation` |
 
