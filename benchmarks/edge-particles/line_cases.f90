@@ -182,15 +182,18 @@ contains
                     c(j) = sum(x(j)%w*x(j)%density(:, k), x(j)%z > edges(i) .and. x(j)%z < edges(i + 1))/ &
                         (edges(i + 1) - edges(i))
                 end do
+                ! a code that follows particles cannot resolve less
+                if (c(2) < 1e-4_dp*maxval(x(2)%density)) cycle
                 ! neighbouring bins see the same ions, so their errors add up
                 call out('density_m3', k, edges(i:i + 1), c, sum(mc%density(first:last, 1, k))/(last - first + 1), &
                     sum(mc%density_se(first:last, 1, k))/(last - first + 1))
             end do
         end do
         do k = 1, nz
+            if (x(2)%wall(1, k) < 1e-4_dp*src%rate) cycle
             call out('target_share', k, [0.0_dp, 0.0_dp], [(x(j)%wall(1, k)/src%rate, j=1, 2)], -1.0_dp, 0.0_dp)
-            call out('leaked_share', k, [bg%length, bg%length], [(x(j)%wall(2, k)/src%rate, j=1, 2)], -1.0_dp, 0.0_dp)
         end do
+        call out('leaked_share', 0, [bg%length, bg%length], [(sum(x(j)%wall(2, :))/src%rate, j=1, 2)], -1.0_dp, 0.0_dp)
         call out('target_share', 0, [0.0_dp, 0.0_dp], [(sum(x(j)%wall(1, :))/src%rate, j=1, 2)], &
             mc%deposition(1, 1)/src%rate, mc%deposition_se(1, 1)/src%rate)
         call out('target_energy_ev', 0, [0.0_dp, 0.0_dp], [(sum(x(j)%power(1, :))/sum(x(j)%wall(1, :))/qe, &
