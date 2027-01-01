@@ -228,7 +228,8 @@ contains
         !! B and size R (Kadomtsev 1975, Connor and Taylor 1977). With I ~ B R and P ~ n T R^3/tau
         !! each row is one change of (n, T, B, R) that keeps every dimensionless number of F.
         character(*), intent(in) :: role(:)
-            !! current, field, density, power, size, or blank for a dimensionless input
+            !! current, field, density, power, size, or aspect, elongation, mass or blank for a
+            !! dimensionless input
         integer, intent(in) :: free
             !! 0: F depends on rho_*, beta and nu_*. 1: not on nu_*. 2: neither on nu_* nor on beta
         real(dp), allocatable, intent(out) :: constraint(:, :), value(:)
@@ -250,7 +251,7 @@ contains
                     case ('density'); constraint(k, i) = n
                     case ('power'); constraint(k, i) = n + t + 3*r + b
                     case ('size'); constraint(k, i) = r
-                    case (''); constraint(k, i) = 0
+                    case ('', 'aspect', 'elongation', 'mass'); constraint(k, i) = 0
                     case default; valid = .false.
                     end select
                 end do

@@ -1,0 +1,6 @@
+! Ten stellarators against ISS95 (../scaling-engine/stellarators.py), no other input of their discharges is public
+&data file = 'stellarators.csv', device = 'DEVICE', output = 'TAU', free = -1, inputs = 'ISS95' /
+&hierarchy class = 'CLASS' /
+! Stellaris, Lion et al. 2025, 10.1016/j.fusengdes.2025.114868, table 5: 12.74 m, 1.3 m, 9 T, 4.21e20 m^-3, 268 MW,
+! rotational transform 0.9 taken from its range. Published 1.99 s with ISS04
+&point label = 'Stellaris', values = 1.09 /

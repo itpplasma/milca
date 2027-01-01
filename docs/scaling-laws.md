@@ -255,10 +255,82 @@ bridge sampling [Meng and Wong 1996](https://www3.stat.sinica.edu.tw/statistica/
 
 ## Trends inside and between devices
 
-A trend over all devices can differ from the trend inside each of them (Simpson's paradox). The confinement time rises as
-\(P^{0.67}\) over all rows of the tokamak set, but falls as \(P^{-0.65\pm0.03}\) inside the devices with the other inputs held fixed.
-The law has -0.68 ± 0.04. All other exponents agree within one standard deviation too, except the size, which hardly varies inside a
-device and rests on the comparison of devices alone. A law whose exponents fail this test is not used for a new device.
+A trend over all devices can differ from the trend inside each of them (Simpson's paradox). In the tokamak set the confinement time rises as
+\(P^{0.67\pm0.26}\) over all rows and falls as \(P^{-0.42\pm0.06}\) inside the devices. Larger devices have both more power and a longer confinement time.
+With all other inputs held the trends agree: \(P^{-0.52\pm0.13}\) between and \(P^{-0.73\pm0.05}\) inside. A law whose exponents fail this test is not used for a new device.
+
+`scaling_law` prints the slope over all rows, between the means of the devices and inside them, for each input alone and with all others held:
+
+| Slope | Estimate | Error |
+|---|---|---|
+| all rows | least squares | each device left out once |
+| between | least squares on the means of the devices | their scatter, devices - inputs - 1 degrees of freedom |
+| inside | changes about the mean of each device, each with its own slope (restricted likelihood) | degrees of freedom from the share \(s_g\) of each device in the variance, \(1/\sum_gs_g^2-1\) |
+
+| Verdict | Rule |
+|---|---|
+| conflict in size, in sign | between minus inside is unlike 0 at 5 % for all inputs together. Student's distribution with the smaller number of degrees of freedom |
+| devices disagree | one input alone: two devices have slopes of opposite sign, each beyond its error at 5 %/devices |
+| open | no conflict, but a difference as large as the larger of the two slopes would give no warning |
+| agree | the rest |
+
+| Case | between | inside | verdict |
+|---|---|---|---|
+| power alone, 16 tokamaks | 0.81 ± 0.14 | -0.42 ± 0.06 | conflict in sign |
+| inverse aspect ratio alone | -0.76 ± 0.65 | 1.42 ± 0.70 | conflict in sign, devices disagree |
+| power, all inputs held | -0.52 ± 0.13 | -0.73 ± 0.05 | agree |
+| current, all inputs held | 0.29 ± 0.36 | 0.99 ± 0.16 | open, a difference below 1.7 would not be seen |
+| field, density, size, shape, ion mass, all inputs held | | | open |
+| ISS95, ten stellarators | 1.11 ± 0.09 | 0.99 ± 0.11 | agree |
+| effective ripple, six stellarators | -0.48 ± 0.15 | -0.04 ± 0.22 | open, devices disagree: LHD -0.29 ± 0.02, Heliotron E 0.41 ± 0.10 |
+
+16 devices hardly test nine exponents. With the inputs of this set a true difference of 1.2 in the exponent of the current is found in one case of ten.
+Agreement and "open" are therefore no proof of equal exponents.
+
+## Distance from the data
+
+Each `&point` is compared with the means of the devices, so that a device with many rows counts once. In the nine inputs, and in \(\rho_*,\beta,\nu_*,q\) with shape and ion mass
+at the predicted confinement time (the columns need the roles `aspect`, `elongation` and `mass`). The second set has one variable less: the absolute size, on which the plasma equations do not depend.
+
+| Warning | Rule | False alarms |
+|---|---|---|
+| far | Hotelling's \(T^2=\frac{G}{G+1}(x-\bar x)^TS^{-1}(x-\bar x)\) with mean \(\bar x\) and covariance \(S\) of the \(G\) devices | 5 % |
+| one input far | its own distance, and the distance from the value expected at the other inputs | 5 % each, shared by the inputs |
+| no device near | distance to the nearest row larger than that of every device to the others. Finds a hole inside of the data and names the input | \(1/(G+1)\) |
+
+The warning changes no number. The interval widens by the posterior alone, through the error of the exponents:
+
+| Point | 68 % half width of \(\ln\tau\) | in the middle of the data | Warnings in the inputs | in dimensionless numbers |
+|---|---|---|---|---|
+| ITER, 15 MA | 0.29 | 0.21 | current 4.2 standard deviations, 2.9 times the largest | \(\nu_*\) -3.2 |
+| [SPARC](https://doi.org/10.1017/S0022377820001257), 12.2 T | 0.26 | 0.21 | current 3.5, no device near | none |
+| start of [EXL-50](https://doi.org/10.1088/1741-4326/ac71b6), mean of three discharges driven by waves, 0.08 MA, 4.5·10¹⁷ m⁻³, hydrogen assumed | 0.45 | 0.32 | far, density -8.4, 26 times below the smallest, ion mass -3.5 | far, \(\nu_*\) -4.3, \(q\) 3.9, \(\beta\) |
+| [Stellaris](https://doi.org/10.1016/j.fusengdes.2025.114868) with ISS95 | 0.49 | 0.40 | far, ISS95 3.4, 4.5 times the largest | inputs not public |
+
+SPARC lies outside of the data in its inputs and inside in its dimensionless numbers, as its [designers state](https://doi.org/10.1017/S0022377820001257).
+Its predicted time is 0.87 s (0.67 to 1.13), printed with IPB98(y,2) is 0.77 s.
+
+**The interval does not hold the error of the power law itself.** With the square of \(\ln I\) as one more input ITER has 0.80 s (0.38 to 1.63) instead of 4.1 s (3.1 to 5.5).
+The marginal likelihood prefers the square by 42 in its logarithm, since the slopes inside the devices bend. On devices left out it is worse: score lower by 0.13 ± 0.10, and JET, the largest device,
+lies 0.33 above the prediction instead of 0.05 below. The pure power law therefore stays the default. Its answer for ITER rests on the assumption that the law stays straight for another factor of three in the current.
+
+A hole is also bridged without a wider interval. Without the five devices between 1.5 and 2.9 m the law gives ASDEX Upgrade 80 ms (63 to 101), measured are 85 ms.
+
+## Coverage on left-out devices
+
+| Stated | tokamaks inside | 95 % interval of the share | stellarators inside | 95 % interval of the share |
+|---|---|---|---|---|
+| 50 % | 10 of 16 | 0.35 to 0.85 | 6 of 10 | 0.26 to 0.88 |
+| 68 % | 13 | 0.54 to 0.96 | 8 | 0.44 to 0.98 |
+| 95 % | 15 | 0.70 to 0.998 | 9 | 0.55 to 0.997 |
+| mean half width of 68 % | 0.25, a factor of 1.28 | | 0.41, a factor of 1.51 | |
+| largest distance of the calibration curve, limit at 95 % | 0.17, 0.33 | | 0.19, 0.41 | |
+| outside of 95 % | TCV, below | | TJ-II, below | |
+
+- No stated probability is refuted. With so few devices a true coverage of 55 % would not be told from 68 %.
+- TCV and TJ-II get no warning from their inputs. What makes them differ is not in the table of inputs.
+
+Rates on synthetic data, all cases and other programs: [benchmark](../benchmarks/scaling-diagnosis/README.md).
 
 ## Stellarators
 
@@ -297,11 +369,13 @@ project](prediction-roadmap.md#repositories).
 ```fortran
 &data file = 'STD5.csv', device = 'TOK', output = 'TAUTH', free = 0,
       inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
-      roles = 'current', 'field', 'density', 'power', 'size' /
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
 &published name = 'IPB98(y,2)', factor = 0.0562, exponents = 0.93, 0.15, 0.41, -0.69, 1.97, 0, 0.78, 0.58, 0.19 /
 &point label = 'ITER, 15 MA', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5 /
 ```
 
+`test/test_scaling_diagnosis.f90` checks the warnings on cases built for each, on good cases and by their rate on synthetic devices, the distances against ratios of
+determinants, and the difference between the trends against the posterior.
 `test/test_scaling_law.f90` checks the variances against the closed estimate of a balanced design, the fit against a solve
 with the full covariance matrix of all rows, and the constraint against confinement times built from dimensionless numbers.
 

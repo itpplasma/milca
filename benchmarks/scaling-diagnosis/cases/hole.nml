@@ -1,0 +1,7 @@
+! The tokamak set without the devices between 1.5 and 2.9 m. The point is the mean plasma of ASDEX Upgrade
+&data file = 'hole.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
+      inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', leave_out = F /
+! without ASDEX, AUG, D3D, PBXM, TFTR. Measured in ASDEX Upgrade: 0.08461 s
+&point label = 'AUG', values = 0.93209, 2.2231, 7.1938, 5.8149, 1.6421, 1.2422, 1.6022, 0.3086, 1.981 /
