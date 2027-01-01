@@ -78,7 +78,7 @@ PROCESS weights the rate of each D-D branch with the branching ratio again, wher
 
 ## Limits
 
-- No discharge is compared here. Measured neutron rates contain beam-target reactions, which both programs leave out.
+- No discharge is compared here. Measured neutron rates contain [beam-target reactions](beam-fusion.md), which `operating_map` leaves out.
 - D-He3 stays within its fit from 0.5 to 190 keV, the others from 0.2 to 100 keV.
 
 ## Sources

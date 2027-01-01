@@ -40,6 +40,7 @@ The worst comparison decides a rung. Passed are verified and accepted. All diffe
 | fusion | fusion cross sections averaged over energies | a | missing | constant astrophysical factor: integral over the Gamow peak in closed form for low temperatures |
 | fusion | fusion cross sections averaged over energies | c | missing | evaluated cross sections of an open library: reactivities of all channels from another evaluation with its errors |
 | fusion | fusion cross sections averaged over energies | d | missing | measured cross sections: deviation from published points. The fit of Bosch and Hale rests on most of them |
+| fusion | beam-target reactions over the slowing down | d | missing | TFTR and JET: published neutron rate with profiles and beam deposition |
 | fusion | fitted reactivity of D-T (Bosch and Hale) | a | missing | low temperature: slope of the fit against the Gamow peak at the lower end of its range |
 | fusion | fitted reactivity of D-T (Bosch and Hale) | c | missing | fit in another open code: a fit that does not use the coefficients of Bosch and Hale |
 | fusion | fitted reactivity of D-T (Bosch and Hale) | d | missing | thermal neutrons: D-T discharge with measured profiles and the thermal share of the neutrons, error below 10 % |
@@ -95,6 +96,7 @@ The worst comparison decides a rung. Passed are verified and accepted. All diffe
 | fuelling | pellet ablation, deposition and drift | c | undecided | HPI2, published: 220 % in displacement of the deposition in W7-X, 0.16 against 0.05 to 0.075 m |
 | fuelling | pellet ablation, deposition and drift | d | undecided | DIII-D and JET, 5 pellets: 100 % in shift of the deposition by the drift, factor 0 to 1.8. W7-X and LHD, 874 pellets: 55 % in penetration depth, largest median of four groups |
 | fusion | 0-D power balance | c | undecided | cfspopcon: 6e-4 in fusion and heating power of ITER with flat profiles. design report of ITER, published: 3.3 % in fusion power, energy and temperature at three densities |
+| fusion | beam-target reactions over the slowing down | c | undecided | Jassby 1975, published: 7.3 % in D-T energy over the beam energy of deuterons in cold tritium, 100 to 500 keV |
 | fusion | bremsstrahlung law of the profile solver | c | undecided | cfspopcon: 2.5 % in bremsstrahlung of ITER with flat profiles at 9.3 keV |
 | transport | drift kinetics with moments of the collisions, impurities | a | undecided | banana, plateau and collisional limits: 1.1 % in diffusivity and speed of collisional tungsten |
 | transport | drift kinetics with moments of the collisions, impurities | c | undecided | SFINCS: 81 % in diffusion and convection of tungsten in W7-X at four electric fields. SFINCS, published: 34 % in diffusion of silicon and tungsten in W7-X |
@@ -141,6 +143,7 @@ Number: largest difference among the comparisons that decide the state, with a l
 | fusion | alpha heating with a critical energy | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/profile-transport.md#limits) | [accepted 1.9 %](verification.md#fast-particles) | missing | blocked | 2/4 |
 | fusion | 0-D power balance | [verified 2e-4](https://github.com/itpplasma/milca/blob/main/docs/operating-map.md#verification) | [open 2.5 %](verification.md#burn-and-power-balance) | [undecided 3.3 %](https://github.com/itpplasma/milca/blob/main/docs/operating-map.md#verification) | [open 37 %](https://github.com/itpplasma/milca/blob/main/docs/operating-map.md#validation) | 1/4 |
 | fusion | fusion cross sections averaged over energies | missing | [accepted 3.3 %](verification.md#burn-and-power-balance) | missing | missing | 1/4 |
+| fusion | beam-target reactions over the slowing down | [verified 1e-12](https://github.com/itpplasma/milca/blob/main/docs/beam-fusion.md#verification) | [verified 5e-4](verification.md#burn-and-power-balance) | [undecided 7.3 %](https://github.com/itpplasma/milca/blob/main/docs/beam-fusion.md#comparison-with-open-codes-and-a-published-calculation) | missing | 2/4 |
 | fusion | fitted reactivity of D-T (Bosch and Hale) | missing | [accepted 3.3 %](verification.md#burn-and-power-balance) | missing | missing | 1/4 |
 | fusion | bremsstrahlung law of the profile solver | missing | [open 0.2 %](verification.md#burn-and-power-balance) | [undecided 2.5 %](https://github.com/itpplasma/milca/blob/main/docs/power-ledger.md#against-cfspopcon) | missing | 0/4 |
 | transport | drift kinetics in two angles | missing | [open 3.7 %](verification.md#collisional-transport-and-orbits) | [open 0.9 %](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2) | missing | 0/4 |
@@ -168,7 +171,7 @@ Number: largest difference among the comparisons that decide the state, with a l
 | scaling | scaling laws of the energy confinement | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#program) | [accepted 11 %](verification.md#burn-and-power-balance) | [undecided 2.9 %](https://github.com/itpplasma/milca/blob/main/docs/confinement-laws.md#other-codes) | [open 99 %](https://github.com/itpplasma/milca/blob/main/docs/confinement-laws.md#stellarators) | 2/4 |
 | scaling | posterior of scaling laws over classes and devices | [verified 1e-13](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) | [verified 0.1 %](verification.md#turbulence-and-confinement) | [accepted 1.0 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#checks) | [open 19 %](https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels) | 3/4 |
 
-48 of 144 rungs are passed.
+50 of 148 rungs are passed.
 
 ## Comparisons
 
@@ -198,6 +201,9 @@ Comparisons of two models are on the page [models that check each other](verific
 | pellet ablation, deposition and drift | W7-X and LHD, 874 pellets | penetration depth, largest median of four groups | 55 % | not stated, not stated | undecided | fast ions above 5 % of the energy |  | [page](https://github.com/itpplasma/milca/blob/main/docs/pellet-fuelling.md#measurements) |
 | 0-D power balance | JET 42976 | thermal fusion power | 37 % | 26 %, 8.0 % | open | error of the given central temperature |  | [page](https://github.com/itpplasma/milca/blob/main/docs/operating-map.md#validation) |
 | 0-D power balance | JET 42982 | stored energy | 9.5 % | not stated, not stated | undecided | law of confinement |  | [page](https://github.com/itpplasma/milca/blob/main/docs/operating-map.md#validation) |
+| beam-target reactions over the slowing down | Maxwellian beam | reactivity of beam ions with the temperature of the plasma against the thermal one | 1e-12 | 1e-8, 0 | verified |  | cross sections | [page](https://github.com/itpplasma/milca/blob/main/docs/beam-fusion.md#verification) `beam_fusion` |
+| beam-target reactions over the slowing down | PROCESS | mean reactivity of slowing D and T in cold D-T for equal critical energy and cross section | 8e-4 | 0.1 %, 1e-5 | verified | atomic instead of nuclear masses | law of slowing down, cross section | [page](https://github.com/itpplasma/milca/blob/main/docs/beam-fusion.md#comparison-with-open-codes-and-a-published-calculation) |
+| beam-target reactions over the slowing down | Jassby 1975, published | D-T energy over the beam energy of deuterons in cold tritium, 100 to 500 keV | 7.3 % | not stated, not stated | undecided | cross section and Coulomb logarithms of the source not stated | law of slowing down | [page](https://github.com/itpplasma/milca/blob/main/docs/beam-fusion.md#comparison-with-open-codes-and-a-published-calculation) |
 | alpha heating with a critical energy | plasma heated by its own alpha particles |  | - | - | blocked | no discharge in which they dominate |  |  |
 | 0-D power balance | ignition without profiles | product of density and confinement time | 2e-4 | 0.1 %, 0 | verified |  |  | [page](https://github.com/itpplasma/milca/blob/main/docs/operating-map.md#verification) `operating_map` |
 | 0-D power balance | cfspopcon | fusion and heating power of ITER with flat profiles | 6e-4 | not stated, not stated | undecided | 17.6 instead of 17.59 MeV per reaction | confinement law, reactivity, composition | [page](https://github.com/itpplasma/milca/blob/main/docs/power-ledger.md#against-cfspopcon) |

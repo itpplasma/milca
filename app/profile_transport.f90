@@ -14,7 +14,8 @@ program profile_transport
     use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build, &
         profile_case_solve
     use milca_profile_transport, only: profile_input_t, profile_state_t, profile_solve, &
-        profile_observables, profile_fluxes, profile_reactions, input_name, observable_name, term_name, inputs, &
+        profile_observables, profile_fluxes, profile_reactions, &
+        profile_fast_ions, profile_fast_t, input_name, observable_name, term_name, inputs, &
         observables, terms
     implicit none
     !> Root mean square of ln(model/measurement) at rho = 0.4 (docs/profile-transport.md)
@@ -24,7 +25,7 @@ program profile_transport
     type(profile_case_t) :: case
     logical, parameter :: from_input(inputs) = [.true., .true., .true., .true., .true., &
         .false., .false., .false., .false., .false., .false., .false., .true., .false., &
-        .false., .false., .true., .true., .true., .true., .true., .true.]
+        .false., .false., .true., .true., .true., .true., .true., .true., .true., .true.]
     type(power_ledger_t) :: ledger
     type(vmec_flux_t) :: eq
     type(profile_geometry_t) :: g, half
@@ -35,7 +36,8 @@ program profile_transport
     real(dp), allocatable :: flux(:, :, :), source(:, :), error(:, :, :), tungsten(:)
     real(dp) :: value(observables), change(observables, inputs), rough(observables), &
         unused(observables, inputs), radiated, last, loss, slope, &
-        rate_of(channels)
+        rate_of(channels), fast_of(channels)
+    type(profile_fast_t) :: fast
     integer :: k, i, st
     integer(8) :: t0, t1, rate
     if (command_argument_count() /= 1) call fail('usage: profile_transport INPUT')
@@ -61,7 +63,11 @@ program profile_transport
     allocate (flux(3, terms, case%cells), source(2, 0:case%cells))
     call profile_fluxes(g, case%model, input, state, flux, source, radiated)
     ledger = profile_ledger(g, case%model, input, state, trim(arg))
-    rate_of = profile_reactions(g, case%model, input, state)
+    if (any(case%model%amount > 0)) then
+        rate_of = profile_reactions(g, case%model, input, state)
+        fast_of = profile_reactions(g, case%model, input, state, .true.)
+        fast = profile_fast_ions(g, case%model, input, state)
+    end if
     ! From here on input holds half of the cells
     factors = input
     call build(case%cells/2, half, input)
@@ -142,11 +148,17 @@ program profile_transport
             norm2(pack(change(k, :)*case%spread_input, .not. from_input)), trim(input_name(i))
     end do
     if (any(case%model%amount > 0)) then
-        print '(/, a)', '# Reaction, rate [1/s], power [W], power of the neutrons [W]'
+        print '(/, a)', '# Reaction, rate [1/s], power [W], power of the neutrons [W], part of '// &
+            'beam ions with the plasma'
+        print '(a)', '# and, not in the balance: beam ions with each other, tritons and '// &
+            'helium-3 of D-D with deuterium [1/s]'
         do k = 1, channels
-            print '(a, t10, 3es12.4)', channel_name(k), rate_of(k), &
-                rate_of(k)*1.0e3_dp*qe*[channel_energy(k), channel_neutron(k)]
+            print '(a, t10, 3es12.4, f8.4, 2es12.4)', channel_name(k), rate_of(k), &
+                rate_of(k)*1.0e3_dp*qe*[channel_energy(k), channel_neutron(k)], &
+                fast_of(k)/max(rate_of(k), tiny(1.0_dp)), fast%among(k), fast%burnt(k)
         end do
+        if (fast%share > 0) print '(a, f6.3)', 'largest fast part of an isotope ', fast%share
+        if (fast%share > 1) call fail('more fast ions than the density and the amounts allow')
     end if
     if (case%line_turbulence) then
         print '(a)', 'Central T_e and T_i over measured values in three plasmas of W7-X '// &

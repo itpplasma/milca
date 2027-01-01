@@ -16,6 +16,29 @@ pure elemental subroutine bosch_hale_s(e, a1, a2, a3, a4, a5, b1, b2, b3, b4, s)
 end subroutine bosch_hale_s
 
 
+pure elemental subroutine bosch_hale_product(e, bg, a1, a2, a3, a4, a5, b1, b2, b3, b4, value, &
+        slope)
+    real(dp), intent(in) :: e, bg, a1, a2, a3, a4, a5, b1, b2, b3, b4
+    real(dp), intent(out) :: value, slope
+    real(dp) :: a5_e, e_a5_e_p_a4, a1_p_prod, inv_sqrt_e, inv_sqrt_e_bg, b4_e, e_b4_e_p_b3, &
+        inv_prod_p_one, prod
+
+    a5_e = a5*e
+    e_a5_e_p_a4 = e*(a5_e + a4)
+    a1_p_prod = a1 + e*(a2 + e*(e_a5_e_p_a4 + a3))
+    inv_sqrt_e = 1.0_dp/sqrt(e)
+    inv_sqrt_e_bg = inv_sqrt_e*bg
+    b4_e = b4*e
+    e_b4_e_p_b3 = e*(b4_e + b3)
+    inv_prod_p_one = 1.0_dp/(e*(b1 + e*(e_b4_e_p_b3 + b2)) + 1)
+    prod = inv_prod_p_one*exp(-inv_sqrt_e_bg)
+    value = a1_p_prod*prod
+    slope = prod*(a2 + a1_p_prod*(inv_sqrt_e_bg*inv_sqrt_e**2*0.5_dp - inv_prod_p_one*(b1 + e* &
+        (e_b4_e_p_b3 + b2*2 + e*(b4_e*3 + b3*2)))) + e*(e_a5_e_p_a4 + a3*2 + e*(a5_e*3 + a4*2)))
+
+end subroutine bosch_hale_product
+
+
 pure elemental subroutine bosch_hale_reactivity(t, c1, c2, c3, c4, c5, c6, c7, bg, mrc2, sigv)
     real(dp), intent(in) :: t, c1, c2, c3, c4, c5, c6, c7, bg, mrc2
     real(dp), intent(out) :: sigv

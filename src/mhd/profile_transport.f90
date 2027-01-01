@@ -8,8 +8,11 @@ module milca_profile_transport
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_bootstrap_leaves, only: bootstrap_conductivity
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast, coulomb_ion
+    use milca_beam_fusion, only: fast_rule_t, fast_yield_t, fast_rule, fast_target, fast_yield, &
+        fast_pair_reactivity, fast_plasma_t, fast_slowing_t, fast_slowing, fast_rates_t, &
+        fast_yields, fast_rates
     use milca_fusion_channels, only: fuel_mixture_t, fuel_mixture, charged_product, channels, &
-        isotopes, channel_energy
+        isotope_mass, isotopes, channel_energy, DEUTERIUM, TRITIUM, HELIUM3, CHANNEL_DT, CHANNEL_DHE3
     use milca_fusion_reactivity_leaves, only: channel_rates, channel_rates_jvp
     use milca_edge_cooling_rate, only: cooling_t, cooling_rate, COOLING_CORONAL
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
@@ -25,16 +28,17 @@ module milca_profile_transport
     public :: profile_model_t, profile_input_t, profile_state_t, profile_solve, profile_adjoint
     public :: profile_observables, profile_fluxes, composition, profile_turbulence_t
     public :: profile_impurity_t, node_power, composition_t, profile_mixture, &
-        profile_reactions
+        profile_reactions, profile_beam_t, profile_beams, &
+        profile_fast_ions, profile_fast_t
 
-    integer, parameter, public :: inputs = 22, observables = 7, terms = 6
+    integer, parameter, public :: inputs = 24, observables = 7, terms = 6
     character(24), parameter, public :: input_name(inputs) = [character(24) :: &
         'electron heating', 'ion heating', 'density', 'edge T_e', 'edge T_i', 'ion threshold', &
         'ion stiffness', 'electron threshold', 'electron stiffness', 'residual turbulence', &
         'axisymmetric collisions', 'ripple collisions', 'prescribed diffusivity', &
         'electron-ion exchange', 'radiation', 'fusion reactivity', 'magnetic field', &
         'amount of hydrogen', 'amount of deuterium', 'amount of tritium', 'amount of helium-3', &
-        'helium-4 ash']
+        'helium-4 ash', 'beam power', 'beam energy']
     character(24), parameter, public :: observable_name(observables) = [character(24) :: &
         'central T_e [eV]', 'central T_i [eV]', 'central n_e [m^-3]', 'stored energy [J]', &
         'fusion power [W]', 'heating power [W]', 'energy confinement [s]']
@@ -44,7 +48,7 @@ module milca_profile_transport
     integer, parameter :: HEAT_E = 1, HEAT_I = 2, DENSITY = 3, EDGE_E = 4, EDGE_I = 5, &
         LIMIT_I = 6, STIFF_I = 7, LIMIT_E = 8, STIFF_E = 9, RESIDUAL = 10, AXISYMMETRIC = 11, &
         RIPPLE = 12, PRESCRIBED = 13, EXCHANGE = 14, RADIATION = 15, FUSION = 16, FIELD = 17, &
-        AMOUNT = 17, ASH = 22 !! AMOUNT + k: isotope k of milca_fusion_channels
+        AMOUNT = 17, ASH = 22, BEAM_POWER = 23, BEAM_ENERGY = 24 !! AMOUNT + k: isotope k of milca_fusion_channels
 
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, me = 9.1093837e-31_dp, &
         amu = 1.66053907e-27_dp, eps0 = 8.8541878e-12_dp
@@ -97,6 +101,14 @@ module milca_profile_transport
         real(dp), allocatable :: fraction(:), charge(:), pick(:)
     end type profile_impurity_t
 
+    !> Hydrogen or helium-3 ions of one energy that slow down where they are born. They heat, react
+    !! with the thermal ions and count in the amount of their isotope
+    type :: profile_beam_t
+        integer :: isotope = DEUTERIUM
+        real(dp) :: energy = 0 !! [keV]
+        real(dp), allocatable :: births(:) !! at the nodes 0:n [m^-3 s^-1]
+    end type profile_beam_t
+
     !> Allocated with the bounds 0:n. particles [m^-3 s^-1] counts if solve_density, otherwise
     !! density is held
     type :: profile_input_t
@@ -113,13 +125,22 @@ module milca_profile_transport
         type(profile_turbulence_t), allocatable :: turbulence
         !> Second impurity next to that of the model, not part of model%zeff
         type(profile_impurity_t), allocatable :: impurity
+        !> Set by profile_beams. Their births add to particles
+        type(profile_beam_t), allocatable :: beam(:)
+        type(fast_rule_t) :: rule
     end type profile_input_t
+
+    !> Reactions [1/s] of fast ions with each other, and of the tritons and helium-3 ions of D-D
+    !! while they slow down. share: largest part of an isotope that is fast
+    type :: profile_fast_t
+        real(dp) :: among(channels) = 0, burnt(channels) = 0, share = 0
+    end type profile_fast_t
 
     !> Mass [u] and charge of the main ions, and the change of everything that composition gives
     type :: composition_t
         real(dp) :: mass = 0, charge = 0
         real(dp) :: dmass = 0, dcharge = 0, main = 0, ions = 0, pair = 0, zeff = 0
-        real(dp) :: dpairs(channels) = 0
+        real(dp) :: dpairs(channels) = 0, share(isotopes) = 0, dshare(isotopes) = 0
     end type composition_t
 
     type :: profile_state_t
@@ -180,12 +201,13 @@ contains
             ! z: mean charge of the main ions, g: mean square over mean, slow: mean of Z^2/mass
             mix = fuel_mixture(model%amount)
             z = mix%charge; g = mix%square/z; slow = mix%slowing
-            d%mass = mix%mass; d%charge = z
+            d%mass = mix%mass; d%charge = z; d%share = mix%share
             if (present(dk)) then
                 associate (by => dk(AMOUNT + 1:AMOUNT + isotopes))
                     dz = dot_product(mix%dcharge, by); d%dmass = dot_product(mix%dmass, by)
                     dg = dot_product(mix%dsquare, by)/z - g*dz/z
                     dslow = dot_product(mix%dslowing, by); d%dpairs = matmul(mix%dpairs, by)
+                    d%dshare = matmul(mix%dshare, by)
                 end associate
             end if
             d%dcharge = dz
@@ -400,16 +422,19 @@ contains
     end subroutine face_terms
 
     pure subroutine node_power(g, model, input, k, s, ds, dk, power, dpower, alpha, dalpha, dark, &
-            ddark, rate, drate)
+            ddark, rate, drate, yields, beamed)
         !! Power densities into (electrons, ions) at node k, alpha: from fusion alone, dark: lost by
-        !! radiation. rate: reactions of each channel [m^-3 s^-1]
+        !! radiation. rate: reactions of each channel [m^-3 s^-1], beamed: those of fast ions.
+        !! yields: beam_yields at this state, otherwise calculated here
         type(profile_geometry_t), intent(in) :: g
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         integer, intent(in) :: k
         real(dp), intent(in) :: s(3), ds(3), dk(inputs)
         real(dp), intent(out) :: power(2), dpower(2), alpha, dalpha, dark, ddark
-        real(dp), intent(out), optional :: rate(channels), drate(channels)
+        real(dp), intent(out), optional :: rate(channels), drate(channels), beamed(channels)
+        type(fast_yield_t), intent(in), optional :: yields(:)
+        real(dp) :: into(2), dinto(2)
         real(dp) :: c(4), dc(4), p(4), dp_(4), main, ions, pair, ratio, lne, lni, dlne, dlni, unused
         real(dp) :: zeff, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, stop, &
             born_rate(channels), dborn_rate(channels)
@@ -453,6 +478,17 @@ contains
         call power_densities_jvp(s(1), s(2), s(3), c(1), c(2), c(3), c(4), lne, ds(1), ds(2), &
             ds(3), dc(1), dc(2), dc(3), dc(4), dlne, dp_(1), dp_(2), dp_(3), dp_(4))
         call reactions(model, main, s, ds, d, born_rate, dborn_rate)
+        into = 0; dinto = 0
+        if (present(beamed)) beamed = 0
+        if (allocated(input%beam)) then
+            if (present(yields)) then
+                call beam_node(model, input, k, s, ds, dk, main, pair, d, yields, born_rate, &
+                    dborn_rate, into, dinto, beamed)
+            else
+                call beam_node(model, input, k, s, ds, dk, main, pair, d, &
+                    beam_yields(model, input, k, s), born_rate, dborn_rate, into, dinto, beamed)
+            end if
+        end if
         heat = 0; dheat = 0
         do i = 1, size(charged_product)
             associate (f => charged_product(i))
@@ -473,13 +509,90 @@ contains
         end do
         dark = input%loss(k) + p(2) + p(3)
         ddark = input%loss(k)*dk(RADIATION) + dp_(2) + dp_(3)
-        power = [input%heat_e(k) - p(1) + heat(1) + p(4) - dark, input%heat_i(k) + p(1) + heat(2)]
+        power = [input%heat_e(k) - p(1) + heat(1) + p(4) - dark, input%heat_i(k) + p(1) + heat(2)] &
+            + into
         dpower = [input%heat_e(k)*dk(HEAT_E) - dp_(1) + dheat(1) + dp_(4) - ddark, &
-            input%heat_i(k)*dk(HEAT_I) + dp_(1) + dheat(2)]
+            input%heat_i(k)*dk(HEAT_I) + dp_(1) + dheat(2)] + dinto
         alpha = sum(heat); dalpha = sum(dheat)
         if (present(rate)) rate = born_rate
         if (present(drate)) drate = dborn_rate + born_rate*dk(FUSION)
     end subroutine node_power
+
+    subroutine profile_beams(input, beam)
+        !! Adds beams to the input
+        type(profile_input_t), intent(inout) :: input
+        type(profile_beam_t), intent(in) :: beam(:)
+        input%beam = beam; input%rule = fast_rule()
+    end subroutine profile_beams
+
+    pure type(fast_plasma_t) function around(s, pair, d)
+        !! The plasma of node values as milca_beam_fusion takes it
+        real(dp), intent(in) :: s(3), pair
+        type(composition_t), intent(in) :: d
+        around = fast_plasma_t(s(1)/1000, s(2)/1000, s(3), d%share, d%charge, d%mass, pair)
+    end function around
+
+    pure function beam_yields(model, input, k, s) result(y)
+        !! Costly part of the beams at node k
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        integer, intent(in) :: k
+        real(dp), intent(in) :: s(3)
+        type(fast_yield_t) :: y(size(input%beam))
+        type(composition_t) :: d
+        real(dp) :: main, ions, pair
+        call composition(model, main, ions, pair, input=input, nodes=[k], change=d)
+        y = fast_yields(input%rule, input%beam%isotope, input%beam%energy, around(s, pair, d))
+    end function beam_yields
+
+    pure subroutine beam_node(model, input, k, s, ds, dk, main, pair, d, y, rate, drate, heat, &
+            dheat, beamed)
+        !! Heat [W/m^3] of the beams to (electrons, ions). Their ions leave the thermal plasma while
+        !! they are fast: rate becomes the thermal rate of what is left with the reactions of the
+        !! fast ions with it. Fast ions among themselves are left out (docs/beam-fusion.md)
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        integer, intent(in) :: k
+        real(dp), intent(in) :: s(3), ds(3), dk(inputs), main, pair
+        type(composition_t), intent(in) :: d
+        type(fast_yield_t), intent(in) :: y(:)
+        real(dp), intent(inout) :: rate(channels), drate(channels)
+        real(dp), intent(out) :: heat(2), dheat(2)
+        real(dp), intent(out), optional :: beamed(channels)
+        type(fast_plasma_t) :: plasma, change
+        type(fast_slowing_t) :: o
+        type(fast_rates_t) :: more, dmore
+        real(dp), dimension(size(input%beam)) :: births, dbirths, denergy
+        real(dp) :: share(2), dshare(2), w, dw
+        integer :: i
+        heat = 0; dheat = 0
+        plasma = around(s, pair, d)
+        change = fast_plasma_t(ds(1)/1000, ds(2)/1000, ds(3), d%dshare, d%dcharge, d%dmass, d%pair)
+        do i = 1, size(input%beam)
+            associate (beam => input%beam(i))
+                births(i) = beam%births(k)
+                ! The power is given, so the births fall with the energy
+                dbirths(i) = births(i)*(dk(BEAM_POWER) - dk(BEAM_ENERGY))
+                denergy(i) = beam%energy*dk(BEAM_ENERGY)
+                if (.not. births(i) > 0) cycle
+                o = fast_slowing(isotope_mass(beam%isotope), 1.0_dp, beam%energy, denergy(i), plasma, &
+                    change)
+                w = 1.0e3_dp*qe*births(i)*beam%energy; dw = w*dk(BEAM_POWER)
+                call charged_power(s(1), w, 1.0e3_dp*beam%energy, o%stop, o%electrons, o%ions, &
+                    share(1), share(2))
+                call charged_power_jvp(s(1), w, 1.0e3_dp*beam%energy, o%stop, o%electrons, o%ions, &
+                    ds(1), dw, 1.0e3_dp*denergy(i), o%stop*2*d%pair/(3*pair), o%delectrons, o%dions, &
+                    dshare(1), dshare(2))
+                heat = heat + share; dheat = dheat + dshare
+            end associate
+        end do
+        if (.not. sum(model%amount) > 0) return
+        call fast_rates(input%beam%isotope, input%beam%energy, births, denergy, dbirths, y, plasma, &
+            change, more, dmore)
+        rate = rate + main*more%linear + more%square
+        drate = drate + d%main*more%linear + main*dmore%linear + dmore%square
+        if (present(beamed)) beamed = main*more%of_fast(:, 1) + more%of_fast(:, 2)
+    end subroutine beam_node
 
     pure real(dp) function ohmic_slope(z, trapped) result(slope)
         !! d ln(resistivity)/dZ, by central differences of a smooth fit within 1e-9
@@ -531,7 +644,9 @@ contains
         real(dp), intent(out), optional :: partial(3, 0:g%n - 1, inputs)
         real(dp) :: s(6), ds(6), dk(inputs), flux(3, terms), dflux(3, terms), f(3), power(2), &
             dpower(2), alpha, dalpha, dark, ddark
+        type(fast_yield_t), allocatable :: yields(:)
         integer :: j, k, i, p
+        allocate (yields(0))
         r = 0; jacobian = 0
         if (present(partial)) partial = 0
         do j = 1, g%n
@@ -564,15 +679,16 @@ contains
         do k = 0, g%n - 1
             s(:3) = exp(u(:, k))
             dk = 0
+            if (allocated(input%beam)) yields = beam_yields(model, input, k, s(:3))
             do i = 1, 3
                 ds = 0; ds(i) = s(i)
                 call node_power(g, model, input, k, s(:3), ds(:3), dk, power, dpower, alpha, &
-                    dalpha, dark, ddark)
+                    dalpha, dark, ddark, yields=yields)
                 call add(3*k, [-g%volume(k)*dpower, 0.0_dp], 3*k + i)
             end do
             r(1:2, k) = r(1:2, k) - g%volume(k)*power
             if (input%solve_density) then
-                r(3, k) = r(3, k) - qe*g%volume(k)*input%particles(k)
+                r(3, k) = r(3, k) - qe*g%volume(k)*(input%particles(k) + beamed_in(k))
             else
                 r(3, k) = u(3, k) - log(input%density(k))
                 do p = max(1, 3*k - 2), min(3*g%n, 3*k + 6)
@@ -583,14 +699,28 @@ contains
             do i = 1, inputs
                 dk = 0; dk(i) = 1
                 call node_power(g, model, input, k, s(:3), [0.0_dp, 0.0_dp, 0.0_dp], dk, power, &
-                    dpower, alpha, dalpha, dark, ddark)
+                    dpower, alpha, dalpha, dark, ddark, yields=yields)
                 partial(1:2, k, i) = partial(1:2, k, i) - g%volume(k)*dpower
                 if (.not. input%solve_density) partial(3, k, i) = -merge(1, 0, i == DENSITY)
             end do
-            if (input%solve_density) partial(3, k, DENSITY) = partial(3, k, DENSITY) &
-                - qe*g%volume(k)*input%particles(k)
+            if (input%solve_density) then
+                partial(3, k, DENSITY) = partial(3, k, DENSITY) - qe*g%volume(k)*input%particles(k)
+                partial(3, k, BEAM_POWER) = partial(3, k, BEAM_POWER) - qe*g%volume(k)*beamed_in(k)
+                partial(3, k, BEAM_ENERGY) = partial(3, k, BEAM_ENERGY) &
+                    + qe*g%volume(k)*beamed_in(k)
+            end if
         end do
     contains
+        pure real(dp) function beamed_in(k) result(born)
+            integer, intent(in) :: k
+            integer :: i
+            born = 0
+            if (.not. allocated(input%beam)) return
+            do i = 1, size(input%beam)
+                born = born + input%beam(i)%births(k)
+            end do
+        end function beamed_in
+
         subroutine add(row, value, column)
             integer, intent(in) :: row, column
             real(dp), intent(in) :: value(3)
@@ -644,6 +774,11 @@ contains
         end do
         if (present(start)) state%u(:, :g%n - 1) = start(:, :g%n - 1)
         power = sum(g%volume*(input%heat_e + input%heat_i))
+        if (allocated(input%beam)) then
+            do i = 1, size(input%beam)
+                power = power + sum(g%volume*input%beam(i)%births)*1.0e3_dp*qe*input%beam(i)%energy
+            end do
+        end if
         ! First step in pseudo time: a tenth of the energy content over the power
         dt = 0.15_dp*qe*(1 + ions)*sum(g%volume*exp(state%u(3, :) + state%u(1, :))) &
             /max(power, 1.0_dp)
@@ -750,22 +885,96 @@ contains
         end do
     end subroutine profile_observables
 
-    pure function profile_reactions(g, model, input, state) result(rate)
-        !! Thermal reactions of each channel in the whole plasma [1/s]
+    pure function profile_reactions(g, model, input, state, fast) result(rate)
+        !! Reactions of each channel in the whole plasma [1/s], or those of the fast ions alone
         type(profile_geometry_t), intent(in) :: g
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         type(profile_state_t), intent(in) :: state
+        logical, intent(in), optional :: fast
         real(dp) :: rate(channels)
-        real(dp) :: power(2), dpower(2), alpha, dalpha, dark, ddark, here(channels)
+        real(dp) :: power(2), dpower(2), alpha, dalpha, dark, ddark, here(channels), beamed(channels)
         integer :: k
         rate = 0
         do k = 0, g%n
             call node_power(g, model, input, k, exp(state%u(:, k)), spread(0.0_dp, 1, 3), &
-                spread(0.0_dp, 1, inputs), power, dpower, alpha, dalpha, dark, ddark, here)
+                spread(0.0_dp, 1, inputs), power, dpower, alpha, dalpha, dark, ddark, here, &
+                beamed=beamed)
+            if (present(fast)) then
+                if (fast) here = beamed
+            end if
             rate = rate + g%volume(k)*here
         end do
     end function profile_reactions
+
+    pure function profile_fast_ions(g, model, input, state) result(o)
+        !! What the balance leaves out, for fast ions that stay and have no preferred direction
+        type(profile_geometry_t), intent(in) :: g
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        type(profile_state_t), intent(in) :: state
+        type(profile_fast_t) :: o
+        type(composition_t) :: d
+        type(fast_plasma_t) :: plasma
+        type(fast_slowing_t) :: slow
+        type(fast_yield_t), allocatable :: y(:)
+        type(fast_yield_t) :: product
+        type(fast_rule_t) :: rule
+        real(dp), allocatable :: density(:), limit(:)
+        real(dp) :: s(3), none(3), main, ions, pair, rate(channels), fuel(isotopes), power(2), &
+            dpower(2), other(4)
+        logical :: one(channels)
+        integer :: k, i, j, c, beams
+        beams = 0
+        if (allocated(input%beam)) beams = size(input%beam)
+        if (.not. sum(model%amount) > 0) return
+        allocate (density(beams), limit(beams))
+        none = 0; rule = fast_rule()
+        do k = 0, g%n
+            s = exp(state%u(:, k))
+            call composition(model, main, ions, pair, input=input, nodes=[k], change=d)
+            plasma = around(s, pair, d)
+            call node_power(g, model, input, k, s, none, spread(0.0_dp, 1, inputs), power, dpower, &
+                other(1), other(2), other(3), other(4), rate)
+            fuel = 0
+            if (beams > 0) y = beam_yields(model, input, k, s)
+            do i = 1, beams
+                associate (b => input%beam(i))
+                    slow = fast_slowing(isotope_mass(b%isotope), 1.0_dp, b%energy, 0.0_dp, plasma, &
+                        fast_plasma_t())
+                    limit(i) = slow%critical; density(i) = b%births(k)*slow%time*y(i)%rest
+                    fuel(b%isotope) = fuel(b%isotope) + density(i)
+                end associate
+            end do
+            do i = 1, isotopes
+                if (d%share(i) > 0) o%share = max(o%share, fuel(i)/(main*s(3)*d%share(i)))
+            end do
+            do i = 1, beams
+                do j = 1, beams
+                    do c = 1, channels
+                        if (fast_target(c, input%beam(i)%isotope) /= input%beam(j)%isotope) cycle
+                        ! Every pair comes twice
+                        o%among(c) = o%among(c) + g%volume(k)*density(i)*density(j)/2 &
+                            *fast_pair_reactivity(c, input%beam([i, j])%isotope, &
+                            input%beam([i, j])%energy, s(2)/1000, limit([i, j]))
+                    end do
+                end do
+            end do
+            ! Tritons of D-D with deuterium, helium-3 ions of D-D with deuterium
+            do i = 1, 2
+                c = merge(CHANNEL_DT, CHANNEL_DHE3, i == 1)
+                one = .false.; one(c) = .true.
+                associate (f => charged_product(merge(3, 2, i == 1)), &
+                    isotope => merge(TRITIUM, HELIUM3, i == 1), n => main*s(3)*d%share(DEUTERIUM) &
+                    - fuel(DEUTERIUM))
+                    slow = fast_slowing(isotope_mass(isotope), f%charge, f%energy, 0.0_dp, plasma, &
+                        fast_plasma_t())
+                    call fast_yield(rule, isotope, one, f%energy, s(2)/1000, slow%critical, product)
+                    o%burnt(c) = o%burnt(c) + g%volume(k)*rate(f%channel)*slow%time*n*product%rate(c)
+                end associate
+            end do
+        end do
+    end function profile_fast_ions
 
     pure subroutine profile_fluxes(g, model, input, state, flux, source, radiated)
         !! flux(:, :, j): Q_e, Q_i [W], Gamma [1/s] of every term through face j. source(:, k):

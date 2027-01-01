@@ -19,6 +19,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Account of power, particles and reactions](power-ledger.md): balances, loss powers, confinement times, gains and densities with their definitions
 - [Operating map](operating-map.md): fusion power and gain within all limits, start, probability of a gain
 - [Fuel mixtures](fuel-mixture.md): D-T, D-D and D-He3 power, neutrons and ash of any mixture of H, D, T and He-3
+- [Fusion of beam ions](beam-fusion.md): beam-target reactions along the slowing down, fed back into the profiles
 - [Best next measurement](next-measurement.md): narrowing of a prediction by a measurement, cost, test on 16 tokamaks
 - [Scaling laws over many devices](scaling-laws.md): exponents, similarity constraint, error for a new device
 - [Model ladder plan](model-ladder-plan.md): implementation and checks of every rung, from speculative unified theories to trivial models
