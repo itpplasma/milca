@@ -50,11 +50,11 @@ contains
         if (.not. abs(value('raxis_cc') - raxis) <= band) error stop 'band of the axis'
     end subroutine
 
-    real(dp) function value(name)
+    real(dp) function value(name) result(x)
         character(*), intent(in) :: name
         if (nf90_open(trim(path), NF90_NOWRITE, ncid) /= NF90_NOERR) error stop 'open result'
         if (nf90_inq_varid(ncid, name, varid) /= NF90_NOERR) error stop 'no error band'
-        if (nf90_get_var(ncid, varid, value) /= NF90_NOERR) error stop 'value'
+        if (nf90_get_var(ncid, varid, x) /= NF90_NOERR) error stop 'value'
         if (nf90_close(ncid) /= NF90_NOERR) error stop 'close'
     end function
 

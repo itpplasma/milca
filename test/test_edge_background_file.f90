@@ -31,13 +31,13 @@ program test_edge_background_file
 
 contains
 
-    integer function extent(name, dim)
+    integer function extent(name, dim) result(n)
         character(*), intent(in) :: name
         integer, intent(in) :: dim
         integer :: varid, ids(2)
         if (nf90_inq_varid(ncid, name, varid) /= NF90_NOERR) error stop name
         if (nf90_inquire_variable(ncid, varid, dimids=ids) /= NF90_NOERR) error stop name
-        if (nf90_inquire_dimension(ncid, ids(dim), len=extent) /= NF90_NOERR) error stop name
+        if (nf90_inquire_dimension(ncid, ids(dim), len=n) /= NF90_NOERR) error stop name
     end function extent
 
     subroutine get(name, x)

@@ -354,7 +354,7 @@ contains
         if (status /= 0) error stop 'current on the axis'
     end subroutine exterior
 
-    real(dp) function asymmetry(map, straight)
+    real(dp) function asymmetry(map, straight) result(error)
         type(sf_map_t), intent(in) :: map
         logical, intent(in), optional :: straight ! in Boozer angles
         type(vmec_flux_t) :: chart
@@ -362,9 +362,9 @@ contains
         if (present(straight)) then
             call sfl_flux_init(boozer, chart, SFL_BOOZER, map%nfp, 65, 12, 8, 48, 32, ok)
             if (ok /= 0) error stop 'Boozer angles'
-            call flux_symmetry_error(boozer, sqrt(surfaces), 1, map%nfp, [32, 16], asymmetry)
+            call flux_symmetry_error(boozer, sqrt(surfaces), 1, map%nfp, [32, 16], error)
         else
-            call flux_symmetry_error(chart, sqrt(surfaces), 1, map%nfp, [32, 16], asymmetry)
+            call flux_symmetry_error(chart, sqrt(surfaces), 1, map%nfp, [32, 16], error)
         end if
     end function asymmetry
 

@@ -32,7 +32,7 @@ program test_fast_orbits
     type(boozer_mc_control_t) :: control
     type(boozer_mc_end_t), allocatable :: ends(:)
     character(1024) :: which, path, reason
-    real(dp) :: ions_at ! [eV]
+    real(dp), save :: ions_at ! [eV]. Saved, or `fusion` as an argument would need a trampoline
     integer :: status
     call get_command_argument(1, which); call get_command_argument(2, path)
     if (which == 'reactions') then
@@ -169,12 +169,12 @@ contains
     end subroutine slowing
 
     ! D(d,n)He3 per second and fast ion of the energy e [J] in the uniform plasma
-    real(dp) function fusion(e)
+    real(dp) function fusion(e) result(rate)
         real(dp), intent(in) :: e
         real(dp) :: unused(2)
         call target_reactivity(fast_rule(), REACTION_DDN, DEUTERIUM, sqrt(2*e/(1.0e3_dp*qe) &
-            /2.014_dp), ions_at/1.0e3_dp, fusion, unused(1), unused(2))
-        fusion = plasma%density(1)*1.0e20_dp*fusion
+            /2.014_dp), ions_at/1.0e3_dp, rate, unused(1), unused(2))
+        rate = plasma%density(1)*1.0e20_dp*rate
     end function fusion
 
     ! <v_par B>/<B^2>^(1/2) over the life per ion [m] for births at theta = 0 with the pitches. u is its
