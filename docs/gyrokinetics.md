@@ -1010,7 +1010,9 @@ diagnostics included:
 | s per step | 0.0235 | 0.0804 |
 | total | 15.5 min | 52.0 min |
 
-MILCA uses 249 MB of the card. On 24 cores of sCluster the same run takes 81 minutes. The comparison of the heat flux of both codes on the card at equal statistics is open.
+MILCA uses 249 MB of the card. On 24 cores of sCluster the same run takes 81 minutes. 
+The heat flux does not agree yet. GX gives 6.54 +- 0.13 and 6.57 +- 0.26 from two seeds, 14 % below the 7.62 +- 0.21 of MILCA above. Open is whether this comes from the
+gyroaverage in the bracket, which MILCA takes as a product at the 4 perpendicular nodes and GX by a Laguerre transform. Then it has to vanish with more velocities.
 
 - The change of the step at every output does not enter the damping at the ends: its rate `damp_ends/dt` uses the step that the stability limit allows.
 - Derivatives of time averages are open. The adjoint over a long run grows exponentially, and an ensemble average needs runs with a stated error.
