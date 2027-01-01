@@ -6,6 +6,7 @@ program operating_map
     use fortnum_rng, only: rng_t, rng_seed, rng_normal
     use fortnum_status, only: fortnum_status_t
     use milca_chain_case, only: chain_case_t
+    use milca_fusion_channels, only: channels
     use milca_model_chain, only: NODE_GIVEN, NODE_RELATION
     use milca_operating_map, only: limit_t, map_input, map_options_t, moments_t, operating_t, &
         operating_map_t
@@ -56,6 +57,7 @@ program operating_map
     print '(a)', '# '//trim(input%title), '', '## Steady states with the heating of the design', ''
     call print_states(design)
     if (size(design) > 0) call print_ledger(design(size(design)), 'heating of the design')
+    call print_reactions(design)
     call map%best(base, best, ignited, 6)
     print '(a)', '', '## Best operating point', ''
     if (best%allowed) then
@@ -111,6 +113,19 @@ contains
         print '(a)', '```'
     end subroutine print_ledger
 
+    subroutine print_reactions(op)
+        ! Neutrons and side reactions of a given fuel
+        type(operating_t), intent(in) :: op(:)
+        integer :: k, j
+        if (.not. map%mixed .or. size(op) == 0) return
+        print '(a)', '', '| <T_e> [keV] | fuel ions per electron | neutrons [MW] | '// &
+            'reactions of D-T [1/s] | D-D to n | D-D to p | D-He3 |', '|'//repeat('---|', 7)
+        do k = 1, size(op)
+            print '(a, f0.2, a, f0.3, a, es10.3, 4(a, es10.3), a)', '| ', op(k)%temperature, ' | ', &
+                op(k)%fuel, ' | ', op(k)%neutron, (' | ', op(k)%rate(j), j=1, channels), ' |'
+        end do
+    end subroutine print_reactions
+
     function gain(o) result(text)
         type(operating_t), intent(in) :: o
         character(:), allocatable :: text
@@ -139,6 +154,7 @@ contains
         end do
         print '(a, f0.1, a)', '| external heating <= installed heating | ', &
             100*max(best%needed, 0.0_dp)/installed, ' |'
+        call print_reactions([best])
         call map%start_power(base, best, power, n, t)
         if (power > 1.0e6_dp) print '(/, a)', 'No path below the density limit starts the plasma.'
         if (power <= 1.0e6_dp) print '(/, a, f0.1, a, f0.3, a, f0.1, a)', &
@@ -367,6 +383,8 @@ contains
         do s = 1, options%samples
             call map%chain%draw(random, errors(:, s))
             do i = 1, inputs
+                ! Without an error of the fuel the samples stay those of the other inputs
+                if (i > 17 .and. .not. case%spread_input(i) > 0) cycle
                 call rng_normal(random, draw(i, s))
             end do
             ! One error for the temperature of electrons and ions at the edge

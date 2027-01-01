@@ -122,7 +122,7 @@ contains
         real(dp) :: charged
         integer :: ion, flow
         l%title = 'example'
-        charged = (2*3.52_dp + 0.5_dp*(3.269_dp - 2.45_dp) + 0.5_dp*4.033_dp)*rate*joule
+        charged = (2*3.52_dp + 0.5_dp*(3.269_dp - 2.449_dp) + 0.5_dp*4.033_dp)*rate*joule
         call l%set(W_THERMAL, 30.0_dp); call l%set(W_FAST, 6.0_dp)
         call l%set(W_DIAMAGNETIC, 37.0_dp); call l%set(DW_DIAMAGNETIC, 3.5_dp)
         call l%set(P_BEAM, 40.0_dp, ORIGIN_GIVEN)
@@ -153,7 +153,7 @@ contains
             call l%set(reaction(CHANNEL_DHE3, flow), 0.0_dp, ORIGIN_NEGLECTED)
         end do
         call l%set(P_CHARGED, charged)
-        call l%set(P_NEUTRON, (2*14.07_dp + 0.5_dp*2.45_dp)*rate*joule)
+        call l%set(P_NEUTRON, (2*14.07_dp + 0.5_dp*2.449_dp)*rate*joule)
         call l%set(P_FUSION, (2*17.59_dp + 0.5_dp*3.269_dp + 0.5_dp*4.033_dp)*rate*joule)
         call l%set(P_CHARGED_THERMAL, 2.0_dp)
         do ion = 1, ions

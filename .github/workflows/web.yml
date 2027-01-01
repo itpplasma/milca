@@ -19,6 +19,9 @@ on:
       - src/empirical/chain_case.f90
       - src/empirical/operating_map.f90
       - src/generated/milca_operating_map_leaves.f90
+      - src/generated/milca_fusion_reactivity_leaves.f90
+      - src/core/power_ledger.f90
+      - src/core/fusion_channels.f90
       - knowledge/*.nml
       - examples/operating-map/*.nml
   pull_request:

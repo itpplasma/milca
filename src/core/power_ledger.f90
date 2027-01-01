@@ -82,7 +82,7 @@ module milca_power_ledger
     !! the masses give 14.03, so that alpha particles get 3.52 instead of 3.56 MeV
     real(dp), parameter, public :: reaction_energy(channels) = [17.59_dp, 3.269_dp, 4.033_dp, &
         18.353_dp]
-    real(dp), parameter, public :: neutron_energy(channels) = [14.07_dp, 2.450_dp, 0.0_dp, 0.0_dp]
+    real(dp), parameter, public :: neutron_energy(channels) = [14.07_dp, 2.449_dp, 0.0_dp, 0.0_dp]
     !> Entries that LOSS_REDUCED defines, and with it the share of the line radiation
     integer, parameter :: shared(*) = [LOSS_REDUCED, TAU_REDUCED, FACTOR_IPB98_REDUCED]
     !> Nuclei per reaction used up and made, (ion, reaction)
@@ -120,6 +120,7 @@ module milca_power_ledger
     contains
         procedure :: set => ledger_set
         procedure :: no_beam => ledger_no_beam
+        procedure :: set_thermal => ledger_set_thermal
         procedure :: get => ledger_get
         procedure :: derive => ledger_derive
         procedure :: change => ledger_change
@@ -367,6 +368,23 @@ contains
         at(:3) = [DW_THERMAL, DW_FAST, DW_DIAMAGNETIC]
         self%value(at(:3)) = 0; self%origin(at(:3)) = ORIGIN_GIVEN
     end subroutine ledger_no_beam
+
+    pure subroutine ledger_set_thermal(self, rate, all_channels)
+        !! Thermal reactions [1/s] with the nuclei that they use and make. Without all_channels only
+        !! D and T are known to react and the other channels keep their origin
+        class(power_ledger_t), intent(inout) :: self
+        real(dp), intent(in) :: rate(channels)
+        logical, intent(in) :: all_channels
+        integer :: k, ion
+        do k = 1, merge(channels, 1, all_channels)
+            call self%set(reaction(k, PAIR_THERMAL), rate(k))
+        end do
+        do ion = 1, ions
+            if (.not. all_channels .and. all(used(ion, :1) + made(ion, :1) == 0)) cycle
+            call self%set(particle(ion, FLOW_BURNT), dot_product(rate, real(used(ion, :), dp)))
+            call self%set(particle(ion, FLOW_BORN), dot_product(rate, real(made(ion, :), dp)))
+        end do
+    end subroutine ledger_set_thermal
 
     pure integer function container_of(at) result(sum_)
         !! Entry that holds the sum if this part of it is not known, 0 if there is none

@@ -30,14 +30,14 @@ contains
     end subroutine coulomb_ion
 
     elemental subroutine coulomb_fast(n, t, energy, mass, charge, target, value, dn, dt, de, &
-            change)
+            change, dtarget, dcharge)
         !! An ion of the mass [u], charge and energy [eV] faster than the ions of mass target and
         !! slower than the electrons of density n and temperature t: ln(l/b) with the Debye length l
         !! of the electrons and the larger b of Z Z' e^2/(4 pi eps0 m v^2) and hbar/(2 m v), m the
         !! reduced mass. charge = Z Z'.
         real(dp), intent(in) :: n, t, energy, mass, charge, target
         real(dp), intent(out) :: value
-        real(dp), intent(in), optional :: dn, dt, de
+        real(dp), intent(in), optional :: dn, dt, de, dtarget, dcharge
         real(dp), intent(out), optional :: change
         real(dp), parameter :: eps0 = 8.8541878128e-12_dp, elementary = 1.602176634e-19_dp
         real(dp), parameter :: pi = acos(-1.0_dp), hbar = 1.054571817e-34_dp, &
@@ -50,6 +50,10 @@ contains
         value = log(sqrt(eps0*t/(n*elementary))/max(classical, wave))
         if (present(change)) change = merge(de/energy*merge(1.0_dp, 0.5_dp, classical > wave) &
             + dt/(2*t) - dn/(2*n), 0.0_dp, value > 1)
+        if (present(change) .and. present(dtarget) .and. value > 1) &
+            change = change + mass/(mass + target)*dtarget/target
+        if (present(change) .and. present(dcharge) .and. value > 1 .and. classical > wave) &
+            change = change - dcharge/charge
         value = max(1.0_dp, value)
     end subroutine coulomb_fast
 end module milca_coulomb_logarithm

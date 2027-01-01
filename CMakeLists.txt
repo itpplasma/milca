@@ -2973,8 +2973,9 @@ endif()
 target_sources(milca_quantum PRIVATE src/generated/milca_radiation_reaction_leaves.f90)
 set_source_files_properties(src/generated/milca_radiation_reaction_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
-target_sources(milca_quantum PRIVATE src/generated/milca_fusion_reactivity_leaves.f90
-    src/quantum/fusion_reactivity.f90)
+# Reactions of the fuel (docs/fuel-mixture.md), below the 0-D and the profile balance that use them
+target_sources(milca_core PRIVATE src/generated/milca_fusion_reactivity_leaves.f90
+    src/core/fusion_channels.f90 src/quantum/fusion_reactivity.f90)
 set_source_files_properties(src/generated/milca_fusion_reactivity_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_fusion_reactivity test/test_fusion_reactivity.f90)

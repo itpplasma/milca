@@ -21,7 +21,7 @@ module milca_profile_case
     use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
         KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
-        profile_solve, inputs
+        profile_solve, inputs, profile_mixture
     implicit none
     private
     public :: profile_case_t, profile_case_read, profile_case_build, profile_case_solve
@@ -45,7 +45,7 @@ module milca_profile_case
         !! then the published range of thresholds, stiffness and collisional laws
         real(dp) :: spread_input(inputs) = [0.1_dp, 0.1_dp, 0.05_dp, 0.1_dp, 0.1_dp, 0.3_dp, &
             0.68_dp, 0.25_dp, 0.92_dp, 0.69_dp, 0.2_dp, 0.69_dp, 0.0_dp, 0.1_dp, 0.1_dp, &
-            0.05_dp, 0.0_dp]
+            0.05_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
         !> Drift kinetics at kinetic_radii radii in place of the closed collisional laws
         integer :: kinetic_radii = 0, boozer(2) = [16, 12]
         real(dp) :: kinetic_tolerance = 1.0e-2_dp
@@ -112,6 +112,8 @@ contains
             kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence, &
             mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
+        if (any(self%model%amount < 0)) message = 'amounts of the fuel cannot be negative'
+        call profile_mixture(self%model)
         if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
         if (message == '' .and. table /= '') &
             call read_table(trim(table), self%rows, message)

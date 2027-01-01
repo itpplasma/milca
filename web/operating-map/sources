@@ -10,4 +10,7 @@ empirical/chain_case
 generated/milca_operating_map_leaves
 generated/milca_spitzer_leaves
 core/plasma_closures
+generated/milca_fusion_reactivity_leaves
+core/power_ledger
+core/fusion_channels
 empirical/operating_map
