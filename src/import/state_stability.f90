@@ -14,8 +14,8 @@ module milca_state_stability
     use milca_stability_driver
     implicit none
     private
-    public :: state_mode_t, state_margin_t, state_stability, state_margin, axis_means, &
-        MARGIN_PRESSURE, MARGIN_CURRENT
+    public :: state_mode_t, state_margin_t, state_stability, state_margin, state_slope_t, state_slopes, &
+        scaled_state, axis_means, MARGIN_PRESSURE, MARGIN_CURRENT
 
     integer, parameter :: MARGIN_PRESSURE = 1, MARGIN_CURRENT = 2
 
@@ -207,11 +207,28 @@ contains
         integer, intent(out) :: status
         type(sf_vacuum_t), intent(inout), optional :: vac
         type(sf_data_t) :: data
-        real(dp), allocatable :: x(:, :), a(:, :), m(:, :, :)
-        real(dp) :: circulation
         integer :: k
         call sf_flux_pullback(linear, ns, b0, change, data, status)
         if (status /= 0) return
+        call state_slopes(map, data, slope, status, vac)
+        if (status /= 0) return
+        slope%resistivity = change%resistivity; slope%conductance = change%conductance
+        do k = 1, size(change%point)
+            slope%density = slope%density + change%point(k)%density &
+                *sum(density*change%at(1, k)**(2*[0, 1, 2, 3, 4, 5, 6, 7, 8]))
+        end do
+    end subroutine chain
+
+    subroutine state_slopes(map, data, slope, status, vac)
+        !! Derivatives in the logarithms and profiles from those in the data of map (sf_linear_t%adjoint)
+        type(sf_map_t), intent(in) :: map
+        type(sf_data_t), intent(in) :: data
+        type(state_slope_t), intent(out) :: slope
+        integer, intent(out) :: status
+        type(sf_vacuum_t), intent(inout), optional :: vac
+        real(dp), allocatable :: x(:, :), a(:, :), m(:, :, :)
+        real(dp) :: circulation
+        status = 0
         associate (p => map%profile)
             if (allocated(p%pressure_values)) then
                 slope%pressure = dot_product(data%pressure, [p%pressure_values, p%pressure_slopes])
@@ -233,11 +250,6 @@ contains
         end associate
         slope%pressure_profile = data%pressure
         slope%flux = data%phiedge*map%phiedge
-        slope%resistivity = change%resistivity; slope%conductance = change%conductance
-        do k = 1, size(change%point)
-            slope%density = slope%density + change%point(k)%density &
-                *sum(density*change%at(1, k)**(2*[0, 1, 2, 3, 4, 5, 6, 7, 8]))
-        end do
         if (present(vac)) then
             ! The current of the plasma also fixes the circulation of the vacuum field.
             call sf_external_pullback(vac, map, data%edge, x, a, m, circulation, status)
@@ -247,7 +259,7 @@ contains
         else
             slope%edge = data%edge
         end if
-    end subroutine chain
+    end subroutine state_slopes
 
     subroutine state_margin(map, input, kind, solve, margin, reason, limit, accuracy)
         !! Factor of the pressure or the prescribed current at fixed edge, flux and shape of
@@ -276,7 +288,8 @@ contains
         now = map
         do step = 1, steps
             if (step > 1) then
-                call scaled(map, kind, exp(x), now)
+                call scaled_state(map, merge(exp(x), 1.0_dp, kind == MARGIN_PRESSURE), &
+                    merge(exp(x), 1.0_dp, kind == MARGIN_CURRENT), now)
                 call solve(now, ok)
                 if (ok /= SF_OK) then
                     ! no equilibrium: the margin is not below the last stable state
@@ -347,40 +360,38 @@ contains
         reason = 'the marginal point was not found'
     end subroutine state_margin
 
-    subroutine scaled(map, kind, factor, now)
+    subroutine scaled_state(map, pressure, current, now)
+        !! Profiles of map with the pressures times pressure and the prescribed current, or iota without
+        !! one, times current. now keeps its state as the start of the next solve
         type(sf_map_t), intent(in) :: map
-        integer, intent(in) :: kind
-        real(dp), intent(in) :: factor
+        real(dp), intent(in) :: pressure, current
         type(sf_map_t), intent(inout) :: now
-        ! now keeps its state as the start of the next solve
-        associate (p => now%profile)
-            if (kind == MARGIN_CURRENT) then
-                if (allocated(map%current_target)) then
-                    now%current_target = factor*map%current_target
-                    return
-                else if (allocated(p%iota_values)) then
-                    call p%set_hermite_iota(p%iota_knots, factor*map%profile%iota_values, &
-                        factor*map%profile%iota_slopes)
-                else
-                    p%iota = factor*map%profile%iota
-                end if
+        associate (p => now%profile, from => map%profile)
+            if (allocated(from%pressure_values)) then
+                call p%set_hermite_pressure(from%pressure_knots, pressure*from%pressure_values, &
+                    pressure*from%pressure_slopes)
             else
-                if (allocated(p%pressure_values)) then
-                    call p%set_hermite_pressure(p%pressure_knots, factor*map%profile%pressure_values, &
-                        factor*map%profile%pressure_slopes)
-                else
-                    p%pressure = factor*map%profile%pressure
-                end if
-                now%pres = factor*map%pres
-                if (allocated(map%hot)) then
-                    now%hot%profile = factor*map%hot%profile
-                    now%hot_pres = factor*map%hot_pres
-                end if
+                p%pressure = pressure*from%pressure
+            end if
+            now%pres = pressure*map%pres
+            if (allocated(map%hot)) then
+                now%hot%profile = pressure*map%hot%profile
+                now%hot_pres = pressure*map%hot_pres
+            end if
+            ! The solver finds the iota of a prescribed current
+            if (allocated(map%current_target)) then
+                now%current_target = current*map%current_target
                 return
             end if
+            if (allocated(from%iota_values)) then
+                call p%set_hermite_iota(from%iota_knots, current*from%iota_values, &
+                    current*from%iota_slopes)
+            else
+                p%iota = current*from%iota
+            end if
         end associate
-        now%chip = factor*map%chip
-    end subroutine scaled
+        now%chip = current*map%chip
+    end subroutine scaled_state
 
     subroutine scale_slope(slope, factor)
         type(state_slope_t), intent(inout) :: slope

@@ -4,24 +4,33 @@ program test_state_stability
     ! kink, hot, wall, tearing, ballooning: derivatives of the growth rate in the logarithms of
     !   the pressures, the current, the flux, the density, the resistivity and the conductance of the
     !   wall against differences of re-solved states and of searches with other inputs.
-    ! margin: factor of the pressure at the ballooning limit and of the current at which the external
-    !   kink vanishes. States next to the factor are stable on one side and unstable on the other,
+    ! margin: factors of the pressure and the current at the ballooning limit, and of the pressure at
+    !   which the external kink vanishes. States next to the factor are stable on one side and unstable on the other,
     !   and its derivatives are those of the factors found from other states and obey the scaling of
     !   ideal MHD with the field.
+    ! surfaces: derivatives of the position of rational surfaces against re-solved states, and positions
+    !   and derivatives at R_0/a = 100 against those of a straight cylinder.
+    ! islands: derivatives of the width of the saturated (2,1) island against re-solved states.
+    ! sequence: surfaces of iota = f (a + b s - c s^2) for growing f, where each one enters in a pair at
+    !   the maximum and leaves through the axis or the edge, against the roots of the quadratic.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, sf_map_report_t
     use milca_state_stability, only: state_mode_t, state_margin_t, state_stability, state_margin, &
         MARGIN_PRESSURE, MARGIN_CURRENT
+    use milca_rational_surfaces, only: rational_state_t, island_input_t, rational_surfaces, &
+        rational_islands, follow_surfaces
+    use milca_spline_fourier_sensitivity, only: sf_linear_t
     use milca_toroidal_profile, only: toroidal_profile_t
     implicit none
-    real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi, radius = 3
+    real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
     character(*), parameter :: family = "chart = 'vmec', rows = -1,0,6, conjugates = F, " &
         //"cells = 24, core = 0, ntheta = 32, nzeta = 1, nvt = 48, nvz = 12, "
     character(16) :: mode
     character(400) :: settings
-    real(dp) :: amperes = 1.0e6_dp, pascal = 0.01_dp, share = 0, peaking = 1, gradient = -1
+    real(dp) :: amperes = 1.0e6_dp, pascal = 0.01_dp, share = 0, peaking = 1, gradient = -1, &
+        radius = 3
     call get_command_argument(1, mode)
     select case (mode)
     case ('kink')
@@ -47,8 +56,15 @@ program test_state_stability
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density'], 1.0e-4_dp)
     case ('margin')
         call margins()
+    case ('surfaces')
+        call positions()
+    case ('islands')
+        call island()
+    case ('sequence')
+        call sequence()
     case default
-        error stop 'usage: test_state_stability kink|hot|wall|tearing|ballooning|margin'
+        error stop 'usage: test_state_stability kink|hot|wall|tearing|ballooning|margin|' &
+            //'surfaces|islands|sequence'
     end select
     print '(2a)', 'PASS stability of the state, ', trim(mode)
 contains
@@ -144,6 +160,156 @@ contains
             if (.not. abs(fine) < 1e-3_dp) error stop 'scaling of the margin'
         end do
     end subroutine margins
+
+    subroutine positions()
+        character(8), parameter :: names(3) = [character(8) :: 'pressure', 'current', 'flux']
+        integer, parameter :: shift(4) = [-2, -1, 1, 2]
+        real(dp), parameter :: h = 2e-3_dp, iota = mu0*1e6_dp*3/(2*pi)
+        type(rational_state_t) :: base, other
+        type(sf_linear_t) :: linear
+        type(sf_map_t) :: map
+        real(dp), allocatable :: values(:, :)
+        real(dp) :: fine, exact
+        integer :: i, j, k, ok
+        map = state('', 0.0_dp)
+        call linear%init(map, ok)
+        call rational_surfaces(map, [1, 2], 4, base, ok, linear)
+        if (ok /= 0 .or. size(base%surface) < 2) error stop 'rational surfaces'
+        allocate (values(size(base%surface), 4))
+        do i = 1, 3
+            do k = 1, 4
+                call rational_surfaces(state(names(i), shift(k)*h), [1, 2], 4, other, ok)
+                values(:, k) = other%surface%s
+            end do
+            do j = 1, size(base%surface)
+                associate (o => base%surface(j))
+                    fine = (8*(values(j, 3) - values(j, 2)) - (values(j, 4) - values(j, 1)))/(12*h)
+                    exact = merge(o%slope%pressure, merge(o%slope%current, o%slope%flux, i == 2), i == 1)
+                    print '(a,2i3,f9.5,2es18.10,es10.2)', names(i), o%m, o%n, o%s, exact, fine, exact/fine - 1
+                    if (.not. abs(exact - fine) < 1e-5_dp*max(abs(fine), 1e-2_dp)) &
+                        error stop 'derivative of the position'
+                end associate
+            end do
+        end do
+        ! iota = mu0 I(s) R_0/(2 pi s B a^2), I = I_0 s (2 - s), up to the square of a/R_0
+        radius = 100; amperes = 1e6_dp*3/radius; pascal = 1e-7_dp; gradient = -1
+        map = state('', 0.0_dp)
+        call linear%init(map, ok)
+        call rational_surfaces(map, [1, 2], 4, base, ok, linear)
+        if (ok /= 0 .or. size(base%surface) /= 2) error stop 'rational surfaces of the cylinder'
+        do j = 1, 2
+            associate (o => base%surface(j))
+                exact = 2 + o%n/(o%m*iota)
+                print '(a,2i3,4es16.8)', 'cylinder', o%m, o%n, o%s - exact, o%slope%current - (2 - exact), &
+                    o%slope%flux + (2 - exact), o%slope%pressure
+                if (.not. abs(o%s - exact) < 2/radius**2 .or. &
+                    .not. abs(o%slope%current - (2 - exact)) < 4/radius**2 .or. &
+                    .not. abs(o%slope%flux + (2 - exact)) < 4/radius**2) error stop 'straight cylinder'
+            end associate
+        end do
+    end subroutine positions
+
+    subroutine island()
+        character(8), parameter :: names(3) = [character(8) :: 'pressure', 'current', 'flux']
+        integer, parameter :: shift(4) = [-2, -1, 1, 2]
+        real(dp), parameter :: h = 2e-3_dp
+        type(rational_state_t) :: base, other
+        type(island_input_t) :: input
+        type(sf_linear_t) :: linear
+        type(sf_map_t) :: map
+        character(:), allocatable :: reason
+        real(dp) :: values(4), fine
+        integer :: i, k, at, ok
+        amperes = 5.3e5_dp; pascal = 1e-4_dp; peaking = 2
+        map = state('', 0.0_dp)
+        call linear%init(map, ok)
+        call rational_surfaces(map, [1], 4, base, ok, linear)
+        if (ok /= 0) error stop 'rational surfaces'
+        call rational_islands(map, input, base, reason, linear)
+        if (len(reason) > 0) print '(a)', reason
+        do i = 1, size(base%surface)
+            print '(a,2i3,f9.5,a,3f9.5)', 'island', base%surface(i)%m, base%surface(i)%n, base%surface(i)%s, &
+                ', width and range', base%surface(i)%width, base%surface(i)%range
+        end do
+        at = findloc(base%surface%m, 2, 1)
+        if (at == 0) error stop 'no (2,1) surface'
+        if (.not. base%surface(at)%width > 0) error stop 'no island'
+        do i = 1, 3
+            do k = 1, 4
+                map = state(names(i), shift(k)*h)
+                call rational_surfaces(map, [1], 4, other, ok)
+                call rational_islands(map, input, other, reason)
+                values(k) = other%surface(at)%width
+            end do
+            fine = (8*(values(3) - values(2)) - (values(4) - values(1)))/(12*h)
+            associate (o => base%surface(at))
+                print '(a,2es18.10,2es10.2)', names(i), o%width_ln(i), fine, o%width_ln(i)/fine - 1, &
+                    o%width_ln_error(i)
+                if (.not. abs(o%width_ln(i) - fine) < 1e-3_dp*max(abs(fine), o%width)) &
+                    error stop 'derivative of the width'
+            end associate
+        end do
+    end subroutine island
+
+    subroutine sequence()
+        real(dp), parameter :: a = 0.3_dp, b = 0.8_dp, c = 1.0_dp
+        integer, parameter :: steps = 60
+        type(sf_map_t) :: map
+        type(rational_state_t) :: before, now
+        character(:), allocatable :: events(:)
+        real(dp) :: f, root(2), tracked(2), discriminant
+        integer :: k, i, ok, last, seen, at(3)
+        last = 0; seen = 0; tracked = -1; at = 0
+        allocate (before%surface(0))
+        do k = 0, steps
+            f = 1 + 1.2_dp*k/steps
+            map%profile%iota = f*[a, b, -c]; map%profile%pressure = [0.0_dp]
+            call rational_surfaces(map, [1], 2, now, ok)
+            now%surface = pack(now%surface, now%surface%m == 2)
+            if (k == 0) before%iota_axis = now%iota_axis
+            if (k == 0) before%iota_edge = now%iota_edge
+            call follow_surfaces(before, now, last, events)
+            discriminant = b**2 + 4*c*(a - 0.5_dp/f)
+            root = -1
+            if (discriminant > 0) root = (b + [-1, 1]*sqrt(discriminant))/(2*c)
+            if (size(now%surface) /= count(root > 0 .and. root < 1)) error stop 'number of surfaces'
+            do i = 1, size(now%surface)
+                ! The first of the pair moves inwards, the second outwards, each with its number
+                if (abs(now%surface(i)%s - root(now%surface(i)%track)) > 1e-12_dp) error stop 'track'
+            end do
+            do i = 1, size(events)
+                print '(f7.4,2a)', f, '  ', trim(events(i))
+                seen = seen + 1
+                if (index(events(i), 'new') > 0 .and. index(events(i), 'extremum') > 0) at(1) = at(1) + 1
+                if (index(events(i), 'gone') > 0 .and. index(events(i), 'axis') > 0) at(2) = at(2) + 1
+                if (index(events(i), 'gone') > 0 .and. index(events(i), 'edge') > 0) at(3) = at(3) + 1
+            end do
+            before = now
+        end do
+        ! The maximum 0.46 f passes 1/2 at f = 1.087, the axis at 1.667, the edge, 0.1 f, never
+        if (any(at /= [2, 1, 0]) .or. seen /= 3) error stop 'events'
+        ! The same backwards, and a fall of the edge value below 1/2
+        map%profile%iota = [0.9_dp, -0.3_dp]
+        call rational_surfaces(map, [1], 2, before, ok)
+        map%profile%iota = [0.9_dp, -0.5_dp]
+        call rational_surfaces(map, [1], 2, now, ok)
+        call follow_surfaces(before, now, last, events)
+        if (size(events) /= 1 .or. index(events(1), 'new') == 0 .or. index(events(1), 'edge') == 0) &
+            error stop 'surface through the edge'
+        ! In one step the inner of two surfaces leaves through the axis and the outer comes closer to
+        ! its place than to its own. The sign of the shear tells them apart
+        map%profile%iota = [0.44_dp, 0.7_dp, -1.0_dp] ! 1/2 + (s - 0.1)(0.6 - s)
+        call rational_surfaces(map, [1], 2, before, ok)
+        before%surface = pack(before%surface, before%surface%m == 2)
+        if (size(before%surface) /= 2) error stop 'two surfaces'
+        before%surface%track = [1, 2]; last = 2
+        map%profile%iota = [0.575_dp, -0.05_dp, -1.0_dp] ! 1/2 + (s + 0.3)(0.25 - s)
+        call rational_surfaces(map, [1], 2, now, ok)
+        now%surface = pack(now%surface, now%surface%m == 2)
+        call follow_surfaces(before, now, last, events)
+        if (size(now%surface) /= 1 .or. size(events) /= 1) error stop 'surface through the axis'
+        if (now%surface(1)%track /= 2 .or. index(events(1), 'axis') == 0) error stop 'track after a large step'
+    end subroutine sequence
 
     real(dp) function rate(parameter, change)
         character(*), intent(in) :: parameter

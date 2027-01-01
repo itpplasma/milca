@@ -43,7 +43,9 @@ program nested_equilibrium
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
-    use milca_state_stability, only: state_mode_t, state_margin_t, state_stability, state_margin, &
+    use milca_rational_surfaces, only: rational_state_t, island_input_t, rational_surfaces, &
+        rational_islands, follow_surfaces
+    use milca_state_stability, only: state_mode_t, state_margin_t, state_stability, state_margin, scaled_state, &
         MARGIN_PRESSURE, MARGIN_CURRENT
     use milca_spline_fourier_sensitivity, only: sf_linear_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
@@ -167,6 +169,16 @@ program nested_equilibrium
     ! marginal point of a fixed boundary
     character(512) :: stability_files(16)
     character(8) :: stability_margin(16)
+    ! rational_n: toroidal numbers of the rational surfaces m iota = +-n, m <= rational_m, whose
+    ! positions are written. island_widths: and the widths of their saturated islands, with the
+    ! bootstrap current of the plasma and the heat diffusivity across over along the field
+    integer :: rational_n(8), rational_m
+    logical :: island_widths
+    real(dp) :: island_conduction
+    ! Further states with the pressure and the current of the solved one times these factors, each
+    ! with its rational surfaces, islands and the modes of stability_files
+    integer, parameter :: sequence_max = 200
+    real(dp) :: sequence_pressure(sequence_max), sequence_current(sequence_max)
     type(sf_map_report_t) :: margin_report
     ! displaced_coils: MAKEGRID files with the coils of coils_file at other places. The equilibrium follows
     ! each of them from the solution, with growth rate and derivatives as for coil_growth_file
@@ -270,7 +282,8 @@ program nested_equilibrium
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         neoclassical_radii, neoclassical, transport_file, total_current, sawtooth_iota, &
         fast_alphas, fast_rho, fast_parallel, fast_perpendicular, &
-        stability_files, stability_margin, coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
+        stability_files, stability_margin, rational_n, rational_m, island_widths, island_conduction, &
+        sequence_pressure, sequence_current, coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
         mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band, angle_elements, &
         radial_breaks, gamma
@@ -290,6 +303,8 @@ program nested_equilibrium
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1
     stability_files = ''; stability_margin = ''
+    rational_n = 0; rational_m = 12; island_widths = .false.; island_conduction = 0
+    sequence_pressure = huge(1.0_dp); sequence_current = huge(1.0_dp)
     wout_file = ''; coil_growth_file = ''; displaced_coils = ''; displaced_nfp = 0
     displaced_lasym = .false.; symmetry_surfaces = -1
     free_boundary = .false.; mgrid_file = ''; external_sources = ''; coils_file = ''; extcur = 0; mgrid_degree = 5
@@ -828,6 +843,8 @@ contains
         if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf, sf_report, &
             neighbour, band_factor)
         if (any(stability_files /= '')) call study_stability(sf, sf_report, neighbour, band_factor)
+        if (any(rational_n > 0)) call study_surfaces(sf, neighbour, band_factor)
+        if (any(min(sequence_pressure, sequence_current) < huge(1.0_dp))) call study_sequence(sf, sf_report)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
             if (along_curve) then
@@ -1219,6 +1236,195 @@ contains
         end do
         call write_stability(sf, modes(:n), margins(:n), band(:n), n)
     end subroutine study_stability
+
+    subroutine study_surfaces(sf, neighbour, factor)
+        ! Rational surfaces and islands of the state. factor > 0: band over the change with neighbour
+        type(sf_map_t), intent(in) :: sf, neighbour
+        real(dp), intent(in) :: factor
+        type(sf_linear_t) :: linear
+        type(rational_state_t) :: found, other
+        character(*), parameter :: by = 'd rational_s / d ln of '
+        character(:), allocatable :: reason
+        integer :: k, ok
+        logical :: outside
+        if (solve_status /= SF_OK .or. along_curve) &
+            call fail('rational_n needs a converged state and no curve_c')
+        outside = free_boundary .and. free_closure == 'pressure' .and. allocated(sf%current_target)
+        if (free_boundary .and. .not. outside) call fail('rational_n with a free boundary needs' &
+            //' free_closure = pressure and prescribe_current')
+        if (outside) then
+            call linear%init(sf, ok, exterior)
+        else
+            call linear%init(sf, ok)
+        end if
+        if (ok /= 0) call fail('rational_n: the equilibrium has no regular Hessian')
+        associate (n => pack(rational_n, rational_n > 0))
+            if (outside) then
+                call rational_surfaces(sf, n, rational_m, found, ok, linear, exterior)
+            else
+                call rational_surfaces(sf, n, rational_m, found, ok, linear)
+            end if
+            if (ok /= 0) call fail('rational_n: derivatives of the positions')
+            if (factor > 0) call rational_surfaces(neighbour, n, rational_m, other, ok)
+        end associate
+        if (size(found%surface) == 0) then
+            print '(a)', 'no rational surface of rational_n'
+            return
+        end if
+        if (island_widths) then
+            if (outside) then
+                call rational_islands(sf, island_input(), found, reason)
+            else
+                call rational_islands(sf, island_input(), found, reason, linear)
+            end if
+            if (len(reason) > 0) print '(a)', reason
+        end if
+        associate (o => found%surface)
+            print '(a)', '   m   n     rho  d rho/d ln p, I        width of the island'
+            do k = 1, size(o)
+                print '(2i4,f8.4,2es12.3,f10.4)', o(k)%m, o(k)%n, sqrt(o(k)%s), o(k)%slope%pressure/(2*sqrt(o(k)%s)), &
+                    o(k)%slope%current/(2*sqrt(o(k)%s)), o(k)%width
+            end do
+            call result%write('rational_mode', reshape([(real(o(k)%m, dp), real(o(k)%n, dp), k=1, size(o))], &
+                [2, size(o)]), '1', 'm and n, m iota + n = 0', dims='m_n,rational_surface')
+            call result%write('rational_s', o%s, '1', 'normalised toroidal flux of the surface', &
+                dims='rational_surface')
+            call result%write('rational_shear', o%shear, '1', 'd iota / d s there', dims='rational_surface')
+            call result%write('rational_ln_pressure', o%slope%pressure, '1', &
+                by//'the pressure, current, flux and edge held', dims='rational_surface')
+            call result%write('rational_ln_current', o%slope%current, '1', &
+                by//trim(merge('the enclosed current', 'iota                ', prescribe_current)), &
+                dims='rational_surface')
+            call result%write('rational_ln_flux', o%slope%flux, '1', by//'phiedge', dims='rational_surface')
+            call result%write('rational_current_profile', &
+                reshape([(o(k)%slope%current_profile, k=1, size(o))], &
+                [size(o(1)%slope%current_profile), size(o)]), trim(merge('1/A', '1  ', prescribe_current)), &
+                'd rational_s / d enclosed current at the radial points, or / d coefficients of iota', &
+                dims='current_coefficient,rational_surface')
+            call result%write('rational_pressure_profile', &
+                mu0*reshape([(o(k)%slope%pressure_profile, k=1, size(o))], &
+                [size(o(1)%slope%pressure_profile), size(o)]), '1/Pa', 'd rational_s / d pressure: in' &
+                //' its coefficients, or its values and then its slopes in s at the knots', &
+                dims='pressure_coefficient,rational_surface')
+            if (factor > 0) then
+                if (size(other%surface) == size(o)) call result%write('rational_s_band', &
+                    factor*abs(other%surface%s - o%s), '1', 'estimated error band of rational_s by the' &
+                    //' resolution of the equilibrium', dims='rational_surface')
+            end if
+            if (.not. island_widths) return
+            call result%write('island_width', o%width, '1', 'full width in rho of the saturated island,' &
+                //' -1 without an answer', dims='rational_surface')
+            call result%write('island_range', reshape([(o(k)%range, k=1, size(o))], [2, size(o)]), '1', &
+                'range of island_width by the constants of the balance', dims='low_high,rational_surface')
+            call result%write('island_seed', o%seed, '1', 'width from which the island grows, 0 if by itself', &
+                dims='rational_surface')
+            call result%write('island_overlapping', merge(1.0_dp, 0.0_dp, o%overlapping), '1', &
+                '1 where the island reaches the next resonance, the axis or the edge', dims='rational_surface')
+            if (.not. outside) call result%write('island_ln', reshape([(o(k)%width_ln, k=1, size(o))], &
+                [3, size(o)]), '1', 'd island_width / d ln of pressure, current and phiedge', &
+                dims='pressure_current_flux,rational_surface')
+        end associate
+    end subroutine study_surfaces
+
+    type(island_input_t) function island_input() result(input)
+        input%conduction = island_conduction
+        if (bootstrap) input%plasma = plasma
+        ! A stellarator needs harmonics n/nfp of the Boozer angles too
+        if (ntor > 0) input%boozer = [24, 12]
+    end function island_input
+
+    subroutine study_sequence(sf, sf_report)
+        ! States with scaled profiles at the fixed edge, each from the one before
+        type(sf_map_t), intent(in) :: sf
+        type(sf_map_report_t), intent(in) :: sf_report
+        type(rational_state_t) :: before, now
+        type(sf_map_t) :: map
+        type(state_mode_t) :: mode
+        character(:), allocatable :: reason, events(:)
+        real(dp), allocatable :: factors(:, :), s(:, :), width(:, :), rate(:, :), number(:, :), more(:, :), iota(:, :)
+        integer :: steps, modes, k, i, ok, last
+        if (free_boundary .or. smooth .or. along_curve .or. solve_status /= SF_OK) &
+            call fail('a sequence needs a converged state with a fixed boundary')
+        steps = findloc(min(sequence_pressure, sequence_current) < huge(1.0_dp), .true., 1, back=.true.)
+        if (any(sequence_pressure < 0)) call fail('sequence_pressure must not be negative')
+        modes = count(stability_files /= '')
+        if (any(stability_files(:modes) == '')) call fail('stability_files has gaps')
+        if (modes == 0 .and. all(rational_n <= 0)) &
+            call fail('a sequence needs rational_n or stability_files')
+        allocate (factors(2, steps), s(0, steps), width(0, steps), number(2, 0), rate(modes, steps), iota(2, steps))
+        factors(1, :) = merge(sequence_pressure(:steps), 1.0_dp, sequence_pressure(:steps) < huge(1.0_dp))
+        factors(2, :) = merge(sequence_current(:steps), 1.0_dp, sequence_current(:steps) < huge(1.0_dp))
+        map = sf; margin_report = sf_report; last = 0
+        do k = 1, steps
+            call scaled_state(sf, factors(1, k), factors(2, k), map)
+            call solve_again(map, ok)
+            if (ok /= SF_OK) call fail('sequence: no equilibrium at a factor, take smaller steps')
+            print '(a,i0,2(a,f8.4))', 'state ', k, ': pressure times ', factors(1, k), ', current times ', &
+                factors(2, k)
+            iota(:, k) = [iota_of(map, 0.0_dp), iota_of(map, 1.0_dp)]
+            print '(a,2f9.5)', '  iota on the axis and at the edge', iota(:, k)
+            do i = 1, modes
+                call state_stability(map, trim(stability_files(i)), mode, reason, slopes=.false.)
+                if (len(reason) > 0) call fail(trim(stability_files(i))//': '//reason)
+                rate(i, k) = mode%rate
+                print '(3a,es12.4)', '  ', trim(stability_files(i)), ': growth rate [1/s]', mode%rate
+            end do
+            if (all(rational_n <= 0)) cycle
+            call rational_surfaces(map, pack(rational_n, rational_n > 0), rational_m, now, ok)
+            if (island_widths) then
+                call rational_islands(map, island_input(), now, reason)
+                if (len(reason) > 0) print '(2a)', '  ', reason
+            end if
+            if (k == 1) before = now
+            if (k == 1) then
+                now%surface%track = [(i, i=1, size(now%surface))]
+                last = size(now%surface)
+                allocate (character(96) :: events(0))
+            else
+                call follow_surfaces(before, now, last, events)
+            end if
+            if (last > size(s, 1)) then
+                allocate (more(last, steps), source=-1.0_dp)
+                more(:size(s, 1), :) = s; s = more
+                more = -1
+                more(:size(width, 1), :) = width; call move_alloc(more, width)
+                allocate (more(2, last))
+                more(:, :size(number, 2)) = number; call move_alloc(more, number)
+            end if
+            do i = 1, size(events)
+                print '(2a)', '  ', trim(events(i))
+            end do
+            do i = 1, size(now%surface)
+                associate (o => now%surface(i))
+                    s(o%track, k) = o%s; width(o%track, k) = o%width
+                    number(:, o%track) = [real(o%m, dp), real(o%n, dp)]
+                    print '(a,i3,a,2i4,a,f8.4,a,f8.4)', '  surface', o%track, ', m n', o%m, o%n, ', rho', sqrt(o%s), &
+                        ', width', o%width
+                end associate
+            end do
+            before = now
+        end do
+        call result%write('sequence_factor', factors, '1', 'pressure and current over those of the state', &
+            dims='pressure_current,sequence')
+        call result%write('sequence_iota', iota, '1', 'iota on the axis and at the edge', &
+            dims='axis_edge,sequence')
+        if (modes > 0) call result%write('sequence_rate', rate, '1/s', 'stability_rate of each state', &
+            dims='stability,sequence')
+        if (last == 0) return
+        call result%write('sequence_mode', number, '1', 'm and n of the surfaces met, m iota + n = 0', &
+            dims='m_n,sequence_surface')
+        call result%write('sequence_s', s, '1', 'their normalised toroidal flux, -1 where absent', &
+            dims='sequence_surface,sequence')
+        if (island_widths) call result%write('sequence_width', width, '1', 'full width in rho of their' &
+            //' saturated islands, -1 without an answer', dims='sequence_surface,sequence')
+    end subroutine study_sequence
+
+    real(dp) function iota_of(map, s) result(iota)
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: s
+        real(dp) :: p, integral
+        call map%profile%evaluate(s, iota, p, integral)
+    end function iota_of
 
     subroutine solve_again(map, status)
         type(sf_map_t), intent(inout) :: map
