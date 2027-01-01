@@ -38,6 +38,8 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `tungsten_diffusion`, `tungsten_speed` | its uniform turbulent diffusivity in m²/s, and its speed in m/s at `rho` = 1, positive outwards and proportional to `rho`. With `mode_radii` the modes give both and these two are ignored | 0, 0 |
 | `kinetic_tolerance` | change of the logarithm of T at which the iteration ends | 0.01 |
 | `mode_radii`, `mode_tolerance` | number of radii at which linear modes with kinetic electrons give the turbulent fluxes of heat and particles, replaces all turbulent laws. 4 radii take minutes on 14 cores. Change of ln T and ln n at which the iteration ends | 0, 0.005 |
+| `mode_beta` | factor on \(\beta\) in the modes, 0 leaves out magnetic fluctuations | 1 |
+| `fast_ions`, `fast_mass`, `fast_charge` | table of fast ions as [`neutral_beam`](neutral-beam.md) and [`alpha_orbits`](fast-orbits.md) write it, their mass in atomic units and charge. They heat, dilute the main ions, press on the surfaces and with `mode_radii` take part in the modes ([equations](https://github.com/itpplasma/milca/blob/main/docs/profile-transport.md#fast-ions)). Needs a given density | , 2, 1 |
 | `spread_input` | relative errors of the 24 inputs | see the program |
 
 The turbulence coefficients come from tokamaks. In a stellarator with electron heating use the values of the stellarator example, which follow

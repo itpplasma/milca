@@ -64,11 +64,9 @@ class Discharge:
         return np.interp(rho, x, values[chosen].mean(0))
 
 
-def fast_ions(d, zeff, path):
-    """Table of fast_ion_write with density and pressure of the fast deuterium, whose power is part of the heating
-    already. False without them in the database."""
-    edges = np.linspace(0, 1, 51)
-    rho = (edges[1:] + edges[:-1]) / 2
+def fast_ions(d, zeff, rho):
+    """Density [m^-3], parallel and perpendicular pressure [Pa] of the fast deuterium. None without them in the
+    database."""
     zero = np.zeros(len(rho))
     density = d("NFAST" if "NFAST" in d.signals else "NFAST1", rho, zero)
     if "UBPAR" in d.signals:
@@ -80,10 +78,13 @@ def fast_ions(d, zeff, path):
         parallel = d("PRES", rho) - 1.602176634e-19 * (d("NE", rho) * d("TE", rho) + ions * d("TI", rho))
         parallel = perpendicular = np.maximum(parallel, 1.602176634e-19 * density * d("TI", rho))
     else:
-        return False
-    np.savetxt(path, np.column_stack([edges[:-1], edges[1:], *[zero] * 5, density, parallel, perpendicular]),
-               delimiter=",", fmt="%.8e")
-    return True
+        return None
+    return density, parallel, perpendicular
+
+
+def fast_table(rows, edges, path):
+    """Table of fast_ion_write. The power of the fast ions is part of the heating already."""
+    np.savetxt(path, np.column_stack([edges[:-1], edges[1:], *[0 * edges[1:]] * 5, *rows]), delimiter=",", fmt="%.8e")
 
 
 def compare(data, program, changes):
@@ -131,10 +132,13 @@ def compare(data, program, changes):
             "model%mass": 2, "model%zeff": charge or float(np.mean(d("ZEFFR", rho)[inside])),
             "model%bremsstrahlung": 0,
         } | changes
-        if fast and fast_ions(d, settings["model%zeff"], work / "fast.csv"):
+        if fast:
+            edges = np.linspace(0, 1, 51)
+            rows = fast_ions(d, settings["model%zeff"], (edges[1:] + edges[:-1]) / 2)
+            if rows is None:
+                continue
+            fast_table(rows, edges, work / "fast.csv")
             settings["fast_ions"] = "'fast.csv'"
-        elif fast:
-            continue
         (work / "input.nml").write_text("&profiles table = 'table.txt'" + "".join(
             f"\n  {k} = {v}" for k, v in settings.items()) + "\n/\n")
         run = subprocess.run([program, "input.nml"], cwd=work, capture_output=True, text=True)
