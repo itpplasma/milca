@@ -102,11 +102,22 @@
 &evidence rung = 'alpha_heating', step = 'limits', against = 'flat profiles', quantity = 'share of the alpha power to the ions', deviation = 1e-6, error = 1e-6, 0.0,
     test = 'profile_transport_sources', link = 'docs/profile-transport.md#limits' /
 &evidence rung = 'alpha_heating', step = 'codes', against = 'open transport or orbit code', needed = 'power to electrons and ions alone, for equal profiles. Burning profiles against TORAX test only the sum of all sources' /
-&evidence rung = 'reaction_rates', step = 'limits', against = 'constant astrophysical factor', needed = 'integral over the Gamow peak in closed form for low temperatures' /
-&evidence rung = 'reaction_rates', step = 'codes', against = 'evaluated cross sections of an open library', needed = 'reactivities of all channels from another evaluation with its errors' /
-&evidence rung = 'reaction_rates', step = 'measurements', against = 'measured cross sections', needed = 'deviation from published points. The fit of Bosch and Hale rests on most of them' /
-&evidence rung = 'reactivity_fit', step = 'limits', against = 'low temperature', needed = 'slope of the fit against the Gamow peak at the lower end of its range' /
-&evidence rung = 'reactivity_fit', step = 'codes', against = 'fit in another open code', needed = 'a fit that does not use the coefficients of Bosch and Hale' /
+&evidence rung = 'reaction_rates', step = 'limits', against = 'constant astrophysical factor', quantity = 'reactivity at 0.1 to 1 keV, series of the Gamow peak', deviation = 1e-7, error = 1e-7, 0.0,
+    test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
+&evidence rung = 'reaction_rates', step = 'codes', against = 'Bayesian R matrix, published', quantity = 'reactivity of D-T, 1 to 50 keV', deviation = 0.032, error = 0.03, 0.005,
+    cause = 'the fit lies 2.8 % above the five experiments that the evaluation follows', shared = 'measured cross sections', test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
+&evidence rung = 'reaction_rates', step = 'codes', against = 'Bayesian evaluations, published', quantity = 'reactivities of D-D and D-He3, 1 to 90 keV', deviation = 0.067,
+    cause = 'D-D: newer experiments lie above the fit. D-He3: not known. The absolute error of the fit is not stated', shared = 'measured cross sections', test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
+&evidence rung = 'reaction_rates', step = 'measurements', against = '5 experiments', quantity = 'mean cross section of D-T, 9 to 264 keV', deviation = 0.028, error = 0.03, 0.008,
+    shared = 'the fit rests on them', test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
+&evidence rung = 'reaction_rates', step = 'measurements', against = '11 experiments', quantity = 'mean cross sections of D-D and D-He3, 10 to 807 keV', deviation = 0.015,
+    cause = 'the experiments differ by up to 18 %, the absolute error of the fit is not stated', shared = 'the fit rests on the older ones', test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
+&evidence rung = 'reactivity_fit', step = 'limits', against = 'Gamow peak with the tangent of the S factor', quantity = 'slope over the temperature at 0.2 keV, D-He3 at 0.5 keV', deviation = 1.2e-3, error = 3.7e-3, 0.0,
+    test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
+&evidence rung = 'reactivity_fit', step = 'codes', against = 'Bayesian R matrix, published', quantity = 'reactivity of D-T, 1 to 50 keV', deviation = 0.030, error = 0.03, 0.005,
+    cause = 'the fit lies 2.8 % above the five experiments that the evaluation follows', shared = 'measured cross sections', test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
+&evidence rung = 'reactivity_fit', step = 'codes', against = 'Bayesian evaluations, published', quantity = 'reactivities of D-D and D-He3, 1 to 90 keV', deviation = 0.075,
+    cause = 'D-D: newer experiments lie above the fit. D-He3: not known. The absolute error of the fit is not stated', shared = 'measured cross sections', test = 'fusion_rates', link = 'docs/nuclear-reactions.md#accuracy-of-the-reactivities' /
 &evidence rung = 'reactivity_fit', step = 'measurements', against = 'thermal neutrons', needed = 'D-T discharge with measured profiles and the thermal share of the neutrons, error below 10 %' /
 &evidence rung = 'bremsstrahlung_fit', step = 'limits', against = 'non-relativistic electrons', needed = 'Gaunt factor of the Born approximation at low temperature' /
 &evidence rung = 'bremsstrahlung_fit', step = 'codes', against = 'cfspopcon', quantity = 'bremsstrahlung of ITER with flat profiles at 9.3 keV', deviation = 0.025,
