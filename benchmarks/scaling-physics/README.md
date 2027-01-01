@@ -50,3 +50,5 @@ The program takes each statement on \(\rho_*,\beta,\nu_*\) as linear in the engi
 
 The largest difference is 0.08 of the standard deviation, as large as the change that the program prints for the weights (0.08 to 0.17). With a target acceptance of 0.95 the first runs had 1 and 10 divergent
 steps. They do not count by the protocol, and the acceptance was raised to 0.99.
+
+The medians of ITER differ by 0.006 in \(\ln\tau\). Their standard errors are 0.005 here (4000 independent draws) and 0.004 in NumPyro (6154 effective draws), from 1.25 times the standard deviation 0.25 over the root of the number.
