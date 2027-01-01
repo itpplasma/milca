@@ -94,6 +94,18 @@ if(MILCA_BUILD_EXTRAS)
         add_executable(${name} app/${name}.f90)
         target_link_libraries(${name} PRIVATE milca_empirical)
     endforeach()
+    # ITER at 15 MA with a law tested from 0.16 to 5.1 MA: ln(15/5.1) is 0.623 half widths, the largest
+    # distance of its best point. JET lies inside of the data of the same law and gets no line for it
+    add_test(NAME operating_map_outside COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR} sh -c
+        "$<TARGET_FILE:operating_map> ${CMAKE_SOURCE_DIR}/examples/operating-map/iter-published.nml \
+            ${CMAKE_SOURCE_DIR}/knowledge > outside_iter.txt \
+        && grep '^## Best' -A 80 outside_iter.txt | grep 'confinement time, IPB98.* |  0.62 |' \
+        && $<TARGET_FILE:operating_map> ${CMAKE_SOURCE_DIR}/examples/operating-map/jet-42982.nml \
+            ${CMAKE_SOURCE_DIR}/knowledge > outside_jet.txt \
+        && sed -n '/^| Used outside/,/^Errors/p' outside_jet.txt > outside_list.txt \
+        && grep synchrotron outside_list.txt && ! grep 'confinement time' outside_list.txt")
+    set_tests_properties(operating_map_outside PROPERTIES TIMEOUT 60)
+    milca_test_labels(operating_map_outside fast CLASSES empirical apps TARGETS operating_map)
     # The account that operating_map prints closes, equals itself, and is told from one with 0.1 %
     # more fusion power, whose balances are then violated, and from one of a smaller volume
     add_test(NAME ledger_programs COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR} sh -c
