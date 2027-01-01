@@ -385,6 +385,7 @@ contains
         type(sf_vacuum_t), intent(inout) :: vac
         real(dp), intent(in), optional :: circulation
         real(dp) :: old, new, misfit, before, misfit_before, tol, scale, gscale
+        logical :: has_pressure
         integer :: k, local
         message = ''; misfit = 0; misfit_before = 0; before = 0
         vac%hold_circulation = .true.
@@ -396,13 +397,15 @@ contains
         vac%circulation_scale = max(tiny(1.0_dp), scale)
         gscale = report%initial_gradient
         tol = options%tolerance
+        has_pressure = any(abs(map%pres) > 0)
+        ! the mass profile exists only with an adiabatic exponent
+        if (map%gamma > 0) has_pressure = has_pressure .or. any(abs(map%mass) > 0)
         do k = 1, 30
             ! the next secant step moves the state by about the current misfit,
             ! so a tighter gradient is wasted
             if (k > 1) tol = max(options%tolerance, 1e-2_dp*abs(misfit/scale))
             if (options%trust) then
-                if (k == 1 .and. options%continuation .and. &
-                    (any(abs(map%pres) > 0) .or. (map%gamma > 0 .and. any(abs(map%mass) > 0)))) then
+                if (k == 1 .and. options%continuation .and. has_pressure) then
                     call follow_pressure(map, options, gscale, report, status, message, vac)
                     if (len_trim(message) > 0) return
                 else

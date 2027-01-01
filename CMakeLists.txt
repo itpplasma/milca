@@ -2053,7 +2053,7 @@ add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
 set_tests_properties(${name} PROPERTIES
     TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-milca_test_labels(${name} fast CLASSES mhd
+milca_test_labels(${name} slow CLASSES mhd
     TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
 # Manufactured vacuum free boundary: the rotating ellipse is a flux surface of
 # the coil field by construction, and the free boundary must return it, with
