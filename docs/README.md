@@ -107,6 +107,7 @@ Overview with programs, comparisons and open problems:
 - [Steady profiles of temperature and density](profile-transport.md)
 - [Electron cyclotron waves: rays, absorption and power deposition](electron-cyclotron-waves.md)
 - [Neutral beams: births, heating, current and torque](neutral-beams.md)
+- [Fast ions: deposition, pressure, current and losses for the transport](fast-ions.md)
 
 ## Nonlinear MHD, walls and vacuum response
 

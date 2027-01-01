@@ -27,6 +27,7 @@ a stellarator. The input is a namelist `&injection`:
 | `density`, `temperature` | electrons in m^-3 and eV at equidistant rho from 0 to 1, rho the root of the normalised toroidal flux | |
 | `zeff`, `impurity`, `ion_mass` | effective charge, charge of the impurity (2, 4, 5, 6, 7, 8 or 26), mass number of the hydrogen ions | 1.5, 6, 2 |
 | `density_error`, `temperature_error`, `energy_error`, `zeff_error` | relative input errors, that of `zeff` absolute | 0 |
+| `profiles_file` | table of the [fast ions for the transport](https://github.com/itpplasma/milca/blob/main/docs/fast-ions.md): deposition, pressure, current and losses in SI units, none if empty | none |
 | `shells`, `points` | shells of the profile, points on a line | 20, 100 |
 
 Output for the tokamak:

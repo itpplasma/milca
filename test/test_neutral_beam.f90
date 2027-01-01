@@ -4,6 +4,7 @@ program test_neutral_beam
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use ideal_flux_charts, only: circle_t, torus_t
     use milca_beam_stopping, only: beam_stopping_t, beam_stopping_build, beam_cross_section
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, LOSS_SHINE
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
     use milca_neutral_beam_leaves, only: beam_shield
@@ -20,6 +21,7 @@ program test_neutral_beam
     call test_slab
     call test_shielding
     call test_conservation
+    call test_profiles
     call test_symmetry
     call test_stellarator
     call test_derivatives
@@ -271,6 +273,48 @@ contains
         call inject(torus, 1, narrow, p, 40, o, space, .true.)
         call close(o%missed, 1.0_dp, 1.0e-14_dp, 'a line above the plasma')
     end subroutine test_conservation
+
+    subroutine test_profiles
+        ! The profiles for the transport: balances, and in the thin torus the current through the
+        ! plane, int j . dA, and the energy of the distribution S tau/(4 pi (v^3 + vc^3))
+        type(beam_t) :: beam
+        type(beam_plasma_t) :: p
+        type(beam_result_t) :: o
+        type(beam_space_t) :: space
+        type(fast_ion_profiles_t) :: f, double
+        real(dp) :: area, rate(3), source
+        integer :: k, status
+        p = peaked(1.8_dp); beam = tangential()
+        call inject(torus, 1, beam, p, 40, o, space, .true.)
+        f = beam_profiles(space, beam, p, o)
+        call check(abs(f%energy_defect()) < 1.0e-12_dp*f%power, 'balance of energy')
+        call check(abs(f%particle_defect()) < 1.0e-12_dp*f%source, 'balance of particles')
+        rate = beam%share*[1, 2, 3]
+        source = 3.0e6_dp/(90.0e3_dp*1.602176634e-19_dp)*sum(rate)
+        call close(f%source, source, 1.0e-9_dp, 'atoms of three energies')
+        call check(f%escaped(LOSS_SHINE)/f%source > f%lost(LOSS_SHINE)/f%power*0.5_dp .and. &
+            f%lost(LOSS_SHINE) > 0, 'shine-through')
+        ! dV/drho at the edge of a torus with circles, 4 pi^2 R a^2 rho, by the shells inside
+        call close(sum(f%slope()*(f%rho(1:) - f%rho(:shells - 1))), sum(f%volume), 1.0e-12_dp, &
+            'volume')
+        double = f
+        call fast_ion_add(double, f, status)
+        call close(sum(double%electrons), 2*sum(f%electrons), 1.0e-12_dp, 'sum of two beams')
+        call check(abs(double%energy_defect()) < 1.0e-12_dp*double%power, 'balance of two beams')
+        ! Births at the axis of the thin torus with B along phi
+        p = plasma_of([0.04_dp, 0.04_dp], [2.0_dp, 2.0_dp], 2.0_dp, 6)
+        beam = radial_beam(80.0_dp, 2.014_dp, 100.0_dp); beam%direction = [-0.8_dp, 0.6_dp, 0.0_dp]
+        call inject(slab, 1, beam, p, 60, o, space, .true.)
+        f = beam_profiles(space, beam, p, o)
+        area = 0
+        do k = 1, shells
+            area = area + f%current(k)*f%volume(k)/(2*pi*100)
+        end do
+        call close(area, sum(o%shell(BEAM_CURRENT, :)), 2.0e-3_dp, 'current through the plane')
+        call close(sum((f%parallel/2 + f%perpendicular)*f%volume), &
+            1.0e6_dp*sum(o%shell(BEAM_PARALLEL, :)/2 + o%shell(BEAM_PERPENDICULAR, :)), &
+            1.0e-12_dp, 'energy of the fast ions')
+    end subroutine test_profiles
 
     subroutine test_symmetry
         ! One plane of the tokamak against three dimensions, and a right-handed against a
