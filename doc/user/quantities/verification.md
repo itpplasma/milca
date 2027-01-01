@@ -841,10 +841,12 @@ flowchart TB
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
     subgraph exact["exact solutions"]
         coil_lines["field of lines of current by the law of Biot and Savart"]
+        elastic_exact["rotating elastic tube, inductance of a ring"]
     end
     subgraph reduced["reduced models"]
         coil_section["curved conductor of rectangular section"]
         coil_legs["straight legs of rectangular section"]
+        coil_vault["inner legs as a cylinder of elastic layers"]
     end
     coil_lines ---|"2e-5"| coil_legs
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -852,6 +854,10 @@ flowchart TB
     linkStyle 1 stroke:#c99a00,stroke-width:3px
     coil_legs ---|"6e-4"| coil_section
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    elastic_exact ---|"1e-9"| coil_vault
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    elastic_exact ---|"2e-4"| coil_section
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -862,12 +868,15 @@ flowchart TB
     classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
     subgraph exact["exact solutions"]
         coil_lines["field of lines of current by the law of Biot and Savart"]
+        elastic_exact["rotating elastic tube, inductance of a ring"]
     end
     subgraph reduced["reduced models"]
         coil_section["curved conductor of rectangular section"]
     end
     coil_lines ---|"0.4 %"| coil_section
     linkStyle 0 stroke:#c99a00,stroke-width:3px
+    elastic_exact ---|"2e-4"| coil_section
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -875,6 +884,8 @@ flowchart TB
 | field of lines of current by the law of Biot and Savart and straight legs of rectangular section | largest field at 16 straight legs | \(n\) \(16\) | 2e-5, verified | 0.2 % | none, equal equations. Cause: extrapolation of the sum over lines | infinite length | `magnets_legs` |
 | field of lines of current by the law of Biot and Savart and curved conductor of rectangular section | largest field at a circular coil | \(d/R\) \(0.15\) | 0.4 %, accepted | 2.5 % | \((d/R)^2\). Cause: curvature beyond first order | uniform current density | `magnets_circle` |
 | straight legs of rectangular section and curved conductor of rectangular section | largest field half way up the straight legs | \(d/D\) \(0.32\) | 6e-4, verified | 0.4 % | neighbours at the distance \(D\) as lines, \((w^2-d^2)/12D^2\). Cause: neighbours as lines, length of the legs | field of a bar | `magnets_racetrack` |
+| rotating elastic tube, inductance of a ring and inner legs as a cylinder of elastic layers | stresses of a tube under a body force | \(r_2/r_1\) \(2.5\) | 1e-9, verified | 1e-9 | none, equal equations. Cause: bound of the test | linear elasticity | `coil_stress_tube` |
+| rotating elastic tube, inductance of a ring and curved conductor of rectangular section | inductance of a ring with rectangular section | \(d/R\) \(0.06\) | 2e-4, verified | 0.2 % | geometric mean distance of a rectangle. Cause: fit | uniform current density | `coil_stress_ring` |
 
 ## Foundations and other fields of physics
 

@@ -1,7 +1,8 @@
 # Engineering limits of a device (docs/magnets.md).
 target_sources(milca_core PRIVATE src/generated/milca_magnet_leaves.f90
     src/engineering/superconductor.f90)
-target_sources(milca_equilibrium PRIVATE src/engineering/conductor_field.f90)
+target_sources(milca_equilibrium PRIVATE src/engineering/conductor_field.f90
+    src/engineering/coil_stress.f90)
 set_source_files_properties(src/generated/milca_magnet_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_magnets test/test_magnets.f90)
@@ -19,3 +20,10 @@ add_test(NAME magnets_program COMMAND device_engineering test/data/coil_box/magn
 set_tests_properties(magnets_program PROPERTIES TIMEOUT 60 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4" PASS_REGULAR_EXPRESSION "current of one coil .MA. +1[.]8750E[+]00")
 milca_test_labels(magnets_program fast CLASSES equilibrium apps TARGETS device_engineering)
+add_executable(test_coil_stress test/test_coil_stress.f90)
+target_link_libraries(test_coil_stress PRIVATE milca_equilibrium)
+foreach(check tube layers loads shape ring)
+    add_test(NAME coil_stress_${check} COMMAND test_coil_stress ${check})
+    set_tests_properties(coil_stress_${check} PROPERTIES TIMEOUT 60)
+    milca_test_labels(coil_stress_${check} fast CLASSES equilibrium TARGETS test_coil_stress)
+endforeach()

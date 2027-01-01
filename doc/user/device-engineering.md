@@ -1,19 +1,52 @@
 title: Engineering of the device
 ---
 
-`device_engineering` tells whether the coils of a tokamak or stellarator can carry the field that the plasma needs
+`device_engineering` tells whether a tokamak or stellarator can be built around its plasma: radial build, forces and stresses of the coils
+([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/coil-stress.md)), field at the conductor and margins of the superconductor
 ([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/magnets.md)).
 
 ```sh
+build/device_engineering examples/engineering/structure.nml
 build/device_engineering examples/engineering/magnets.nml
 ```
 
-The input holds one or more namelists `&magnet`. [The example](https://github.com/itpplasma/milca/blob/main/examples/engineering/magnets.nml) has a large and a compact tokamak
-and the conductor of a stellarator. Lengths in m, fields in T, currents in A, temperatures in K.
+The input holds any number of namelists `&radial_build`, `&coil_stress` and `&magnet`. Each has an optional `title`. Lengths in m, fields in T, currents in A, temperatures in K, stresses in Pa, masses in kg.
 
-| Entry | Meaning | Default |
+## Radial build of a tokamak
+
+| Entry of `&radial_build` | Meaning | Default |
 |---|---|---|
-| `title` | printed in front of the results | |
+| `major_radius`, `minor_radius`, `field` | of the plasma, field on the axis | |
+| `scrape_off`, `first_wall`, `blanket`, `shield`, `vessel`, `gaps` | thicknesses at the inner side of the torus | 0.15, else 0 |
+| `coil_case`, `depth`, `nose` | toroidal field coil: front of the case, winding pack, nose of the case | 0 |
+| `solenoid_gap`, `solenoid`, `solenoid_field`, `solenoid_steel` | gap, thickness, field in the bore, share of steel in its section | 0, 0, 0, 0.5 |
+
+The output has the radius of every layer, the field at the winding pack, flux swing and hoop stress of the solenoid. `DOES NOT FIT` means that the layers pass the axis of the torus.
+
+## Forces and stresses
+
+| Entry of `&coil_stress` | Meaning | Default |
+|---|---|---|
+| `field`, `major_radius`, `coils`, `outer_radius` | tokamak: field on the axis and its radius, number of coils, centre of the outer leg | |
+| `radii` | inner face of the nose, of the winding pack, outer face of the pack, of the case | |
+| `side_case` | share of the circumference filled by the cases beside the pack | 0 |
+| `steel_modulus`, `pack_modulus`, `poisson` | stiffness of the steel, of the pack across and along the conductor, Poisson's ratio | 2.05e11, 4e10 and 1e11, 0.3 |
+| `inner_share` | share of the vertical force on the inner leg | 0.5 |
+| `allowed_stress` | Tresca stress | 6.67e8 |
+| `coils_file`, `scale`, `circuit_current`, `depth`, `width` | coils of any shape as in `&magnet`, gives the stored energy | |
+| `structure_mass`, `structure_density` | mass of coils and support, density | 0, 7900 |
+
+- The stress of the nose is a mean over its section. Its largest local value in ITER is 1.4 times higher.
+- For stellarator coils only the energy and the least mass of a structure are given, no local stress.
+- Out-of-plane forces, insulation and fatigue are not included.
+
+## Field and superconductor
+
+[The example](https://github.com/itpplasma/milca/blob/main/examples/engineering/magnets.nml) has a large and a compact tokamak
+and the conductor of a stellarator.
+
+| Entry of `&magnet` | Meaning | Default |
+|---|---|---|
 | `field`, `major_radius` | field on the axis, mean along the circle of this radius | |
 | `coils`, `inner_radius`, `outer_radius` | tokamak: number of coils, radii of the centres of the inner and outer legs, or | |
 | `coils_file`, `scale` | MAKEGRID file of any coils, factor of its lengths | , 1 |
@@ -31,4 +64,4 @@ The output has the largest field and where it is, the force per length of coils 
 
 - `OUTSIDE OF THE RANGE` means that the critical surface was not measured at this field or temperature. The error is larger.
 - Strands of different makers differ by 30 %, tapes by more. Use `measured_density` for a design.
-- A quench, mechanical stress and the heating by neutrons are not included.
+- A quench and the heating by neutrons are not included.

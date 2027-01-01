@@ -108,6 +108,8 @@
 &rung name = 'coil_lines', field = 'engineering', level = 'exact', configuration = 'both', label = 'field of lines of current by the law of Biot and Savart' /
 &rung name = 'coil_section', field = 'engineering', level = 'reduced', configuration = 'both', label = 'curved conductor of rectangular section', milca = 'device_engineering' /
 &rung name = 'coil_legs', field = 'engineering', level = 'reduced', configuration = 'tokamak', label = 'straight legs of rectangular section', milca = 'device_engineering' /
+&rung name = 'elastic_exact', field = 'engineering', level = 'exact', configuration = 'both', label = 'rotating elastic tube, inductance of a ring' /
+&rung name = 'coil_vault', field = 'engineering', level = 'reduced', configuration = 'tokamak', label = 'inner legs as a cylinder of elastic layers', milca = 'device_engineering' /
 
 ! models: foundations and other fields
 &rung name = 'nbody_gravity', field = 'foundation', level = 'principles', configuration = 'both', label = 'self-gravitating particles', confidence = 'general relativity, post-Newtonian', milca = 'plummer', gap = 'post-Newtonian terms are not implemented' /
@@ -371,3 +373,7 @@
     parameter = 'd/R', range_lo = 0.15, range_hi = 0.15, term = '\((d/R)^2\)', neglected = 0.0225, error = 1e-3, 1e-3, deviation = 0.0042, cause = 'curvature beyond first order', shared = 'uniform current density', test = 'magnets_circle' /
 &pair name = 'coil_section_legs', first = 'coil_legs', second = 'coil_section', kind = 'limit', configuration = 'tokamak', quantity = 'largest field half way up the straight legs',
     parameter = 'd/D', range_lo = 0.32, range_hi = 0.32, term = 'neighbours at the distance \(D\) as lines, \((w^2-d^2)/12D^2\)', neglected = 0.003, error = 1e-9, 1e-3, deviation = 6e-4, cause = 'neighbours as lines, length of the legs', shared = 'field of a bar', test = 'magnets_racetrack' /
+&pair name = 'coil_vault_tube', first = 'elastic_exact', second = 'coil_vault', kind = 'equations', configuration = 'tokamak', quantity = 'stresses of a tube under a body force',
+    parameter = 'r_2/r_1', range_lo = 2.5, range_hi = 2.5, error = 1e-12, 1e-9, deviation = 1e-9, cause = 'bound of the test', shared = 'linear elasticity', test = 'coil_stress_tube' /
+&pair name = 'coil_section_inductance', first = 'elastic_exact', second = 'coil_section', kind = 'fit', configuration = 'both', quantity = 'inductance of a ring with rectangular section',
+    parameter = 'd/R', range_lo = 0.06, range_hi = 0.06, term = 'geometric mean distance of a rectangle', neglected = 0.002, error = 1e-9, 1e-6, deviation = 1.8e-4, cause = 'fit', shared = 'uniform current density', test = 'coil_stress_ring' /
