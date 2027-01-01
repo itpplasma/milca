@@ -53,7 +53,7 @@ probability that every limit holds.
 
 | | Work | Reason | Done when |
 |---|---|---|---|
-| A1 | formulas that are 9 to 10 % off: bootstrap current, electron cyclotron absorption (X7) | enters every \(Q\) | each within its stated error |
+| A1 | bremsstrahlung and heat of the ions from alpha particles (X7) | enters every \(Q\) | done: within 0.2 % and 2 % of integrals over cross sections and friction |
 | A2 | heat flux of the nonlinear Cyclone case on the CPU | basis of every nonlinear run | done: \(7.6\pm0.2\) against \(7.2\pm0.8\) of GX |
 | A3 | fit of the edge coefficients to TCV-X21 in one field direction | separates coefficients from missing processes | done: the other direction is predicted to 1.9 measurement errors, next are the potential and \(T_e\) at the plates ([plasma-edge](https://github.com/itpplasma/plasma-edge/blob/main/PLAN.md)) |
 | A4 | derivatives of growth rates and quasilinear fluxes, equation (2) | left and right vectors exist | differences within 1e-6 |
