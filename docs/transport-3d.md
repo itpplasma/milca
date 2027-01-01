@@ -201,6 +201,41 @@ kinetic reduction (`free_length_m` below zero) converges from there in 21 steps,
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
 ([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV but 0.002 m²/s at 8 eV. `d_current_per_ev` adds such a part \(\propto T_e\), with which the conductivity \(\propto n\). The default is 0.01 m²/s everywhere. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
 
+## Plasma between magnetic surfaces
+
+Edge codes solve the plasma between a surface inside the separatrix and one in the vacuum. `inner_at_m`, `outer_at_m` and `private_at_m` \(=R,Z\) cut an axisymmetric
+plasma at the surfaces through these places inside the separatrix, outside of it and in the private region. Each is off by default and works without the others. The flux that
+selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) stays that of the whole plasma. Atoms cross all three surfaces and fly on to the wall without plasma.
+
+| Surface | Conditions |
+|---|---|
+| inner | \(n\) = `inner_density_m3`, \(u=0\), no net current, one \(T_e\) and one \(T_i\), whose values follow from the power `power_w` that each species brings in. Atoms that arrive do not return |
+| outer, area \(S\) | ions \(\alpha\,nc_sS\) with the momentum \(m_iu\) each, heat \(\beta\,nc_sT_\sigma S\) of each species, \(c_s^2=(T_e+T_i)/m_i\), (\(\alpha,\beta\)) = `side_leak`. The share `recycling` of the ions returns as atoms of \(T_i\) |
+| private | no flux |
+
+The power through the inner surface counts conduction, \(\frac52T\) per particle that diffuses and \(\frac32T\) per particle that E x B carries. The published fluxes of SOLPS-ITER add up
+this way. The energy that enters the plasma (`power_W_electrons_inner`, `power_W_ions_inner`) is larger by \(T\) per particle of E x B.
+
+Nodes up to `order/2+1` cells beyond the inner surface take its values, so that the interpolation along the field keeps its order. Their energy balances add up to one equation per
+species. The boundary lies between two nodes of the grid, an error of first order. The faces towards the vacuum form stairs, of which only the projection on the surface counts.
+Between inner surface and separatrix \(a=0\) in (16), as in the scrape-off layer. `drift_rho = 0` keeps the drifts at full strength up to the inner surface.
+
+With `inner_at_m` the one-dimensional result is missing (NaN), and `neoclassical`, `ripple`, `density_separatrix_m3`, the charge states of an impurity, `ion_markers` and `probe_csv` are refused.
+
+To repeat a case of SOLPS-ITER:
+
+| Quantity there | Here |
+|---|---|
+| `BCENE`, `BCENI` 16 with the power | `power_w` |
+| `BCCON` 1 with the density, `BCMOM` 1 with 0 at the core | `inner_density_m3`, \(u=0\) |
+| `BCCON` 10 and `BCENE`, `BCENI` 14 with negative numbers | `side_leak` = their magnitudes. These are shares of the flux at the speed of sound, not lengths |
+| value 2 with 0 in the private region | `private_at_m` |
+| `GAMMAE` | `secondary_electrons`. \(q_e=\big(\frac2{1-\delta}-1+x\big)T_e\Gamma_e\) there equals (15), because the work of the pressure stands in the volume |
+| `BCENI` 15 with 1.5 at a target | `sheath(2)` = 2.5 for the same reason |
+| `RECYCT` of EIRENE, the share of all atoms and ions that returns | `recycling` for the ions, `pump` = 1 - `RECYCT` with `pump_of_all` for the atoms |
+| `EWALL` \(=-T_w\) in eV | `wall_k` \(=T_w\) in K |
+| `PARM_SIG` | `d_current_per_ev` |
+
 ## Transport by fluctuations along the whole line
 
 A fluctuating potential that is constant along the field line moves a flux tube by the same step in the flux \(\psi\) everywhere on it. The diffusivity in \(\psi\) is then constant
@@ -256,7 +291,7 @@ hold for ions and atoms together, so that no exchange between them appears. \(p_
 | impurity \(c\,n^2L(T_e)\) with a given share \(c\) (`radiator`, `radiator_share`, outside of `radiator_rho`, after the time `radiator_ne_tau`) or that of the charge states (18) (`impurity_radiates`) | [cooling rates](edge-impurities.md), the jumps of the fit at the ends of its ranges are blended over \(\pm5\) % in \(T_e\) |
 
 The wall returns the share `recycling` of the ions as atoms at rest with `release_ev`. Atoms that meet the wall beside a cell leave momentum and energy there, the share
-`pump` stays. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value, as the mean of \(\ln n\) over the surface or, with `density_place_m` \(=R,Z\), next to that place. A density measured at the midplane needs the place, since drifts and the divertor raise the mean over the surface.
+`pump` stays, as particles that of the atoms not reflected or, with `pump_of_all`, of all. `density_separatrix_m3` scales the particle source until the density at \(\rho=1\) has the given value, as the mean of \(\ln n\) over the surface or, with `density_place_m` \(=R,Z\), next to that place. A density measured at the midplane needs the place, since drifts and the divertor raise the mean over the surface.
 
 A held \(\ell\) gives steps that converge from any guess, its derivative the last digits. The density at the far end of a leg is taken node by node with positive
 weights. With the mean of the logarithms an empty node loses the atoms of its neighbours and the iteration diverges.

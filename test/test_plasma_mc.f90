@@ -954,6 +954,12 @@ contains
         ! the numbers spread by 1.5 and 0.4 per atom
         call require(all(abs(found - exact) < 4*[1.5_dp, 0.4_dp]/sqrt(real(markers, dp))), &
             'reflection')
+        ! A wall that keeps a tenth of all atoms is hit ten times, whatever it reflects.
+        particle%recycling = 0.9_dp; particle%recycling_of_all = .true.
+        call mc_run(space, plasma, particle, source, control, res)
+        found(1) = sum(res%tri(TRI_COUNT, :))
+        print '(a,f8.4)', 'impacts with a tenth kept, exact 10', found(1)
+        call require(abs(found(1) - 10) < 4*sqrt(90.0_dp/markers), 'share of all atoms kept')
     end subroutine bounce
 
     !> Radial diffusion of ions of one energy that scatter in pitch alone, on

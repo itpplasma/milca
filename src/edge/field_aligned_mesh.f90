@@ -19,7 +19,7 @@ module milca_field_aligned_mesh
     use milca_edge_fieldline, only: fieldline_step, fieldline_follow, LINE_HIT, LINE_FAILED
     implicit none
     private
-    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace
+    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_cut
 
     integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
     integer, parameter :: SHORT = 1, LONG = 2
@@ -558,6 +558,38 @@ contains
             if (min(i1, j1) >= 1 .and. i1 <= nr .and. j1 <= nz) id = m%id(i1, j1, k1)
         end function neighbour
     end subroutine plane_links
+
+    !> Area [m^2] per node of the surface with the unit vector normal(:, i, j, plane) in (R, Z)
+    !> that separates the nodes from the places beyond of the grid. The faces to these places form
+    !> stairs, whose area exceeds that of the surface, but whose projection on it does not.
+    function fa_cut(m, beyond, normal) result(area)
+        type(fa_mesh_t), intent(in) :: m
+        logical, intent(in) :: beyond(:, :, :)
+        real(dp), intent(in) :: normal(:, :, :, :)
+        real(dp) :: area(m%n), h(2), angle
+        integer :: i, j, k, a, s
+        area = 0; angle = 2*pi/m%stored
+        do k = 1, m%stored
+            h = [m%grid%r(2, k) - m%grid%r(1, k), m%grid%z(2, k) - m%grid%z(1, k)]
+            do j = 1, size(m%id, 2)
+                do i = 1, size(m%id, 1)
+                    a = m%id(i, j, k)
+                    if (a == 0) cycle
+                    do s = -1, 1, 2
+                        if (i + s >= 1 .and. i + s <= size(m%id, 1)) then
+                            if (beyond(i + s, j, k)) area(a) = area(a) + &
+                                s*sum(normal(1, [i, i + s], j, k))/2*angle* &
+                                (m%x(1, a) + s*h(1)/2)*h(2)
+                        end if
+                        if (j + s >= 1 .and. j + s <= size(m%id, 2)) then
+                            if (beyond(i, j + s, k)) area(a) = area(a) + &
+                                s*sum(normal(2, i, [j, j + s], k))/2*angle*m%x(1, a)*h(1)
+                        end if
+                    end do
+                end do
+            end do
+        end do
+    end function fa_cut
 
     pure function cart(x) result(p)
         real(dp), intent(in) :: x(3)

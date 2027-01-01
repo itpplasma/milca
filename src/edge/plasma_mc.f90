@@ -111,6 +111,8 @@ module milca_plasma_mc
         !> Share of the hydrogen that comes back from the wall as an atom of
         !> the energy release_energy [eV] if it is not reflected.
         real(dp) :: recycling = 0, release_energy = 3
+        !> Then recycling is the share of all hydrogen that comes back, reflected or not.
+        logical :: recycling_of_all = .false.
         !> If given, hydrogen that is not reflected leaves the wall as molecules.
         !> Needs until_ionised.
         type(mc_molecules_t), allocatable :: molecules
@@ -1010,6 +1012,7 @@ contains
         if (y > 0) then
             if (particle%wall(tag)%self) call sputter()
         end if
+        if (particle%recycling_of_all) r_n = min(r_n, particle%recycling)
         call rng_uniform(g, u)
         if (u < r_n) then
             res%reflected = res%reflected + p%w
@@ -1018,7 +1021,8 @@ contains
             return
         end if
         if (particle%recycling > 0) then
-            call rng_uniform(g, u)
+            ! The u above is uniform between r_n and 1.
+            if (.not. particle%recycling_of_all) call rng_uniform(g, u)
             ended = u >= particle%recycling
         end if
         if (.not. ended .and. allocated(particle%molecules)) then

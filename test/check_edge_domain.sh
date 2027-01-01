@@ -1,0 +1,46 @@
+#!/bin/sh
+# Plasma between two magnetic surfaces with the inner boundary of an edge code: density, one
+# temperature per species and the power given there, a share of n c_s out of the outer one. First
+# with fluid atoms, then with atoms as particles, with synthetic rates. Density and temperatures
+# are those asked for, the area of the outer boundary is that of its surface, and the ions that
+# enter are the atoms that the inner boundary and the wall keep.
+# Usage: check_edge_domain.sh EDGE_TRANSPORT CASE   CASE of edge_transport without flow
+set -e
+dir=edge-domain
+. "$(dirname "$0")/edge_rates.sh"
+files="'$dir/scd.dat', '$dir/acd.dat', '$dir/plt.dat', '$dir/prb.dat', '$dir/ccd.dat'"
+plasma="power_w = 2e5, 3e5, potential = .true., drifts = 1, drift_rho = 0, d_current_m2_s = 0.05"
+plasma="$plasma, inner_at_m = 2.06, 0, outer_at_m = 2.25, 0, private_at_m = 1.46, -1.06"
+plasma="$plasma, inner_density_m3 = 3e19, side_leak = 1.5e-3, 1.5e-2, density_edge_m3 = 1e19"
+plasma="$plasma, d_core_m2_s = 1, d_edge_m2_s = 1, chi_core_m2_s = 2, 1, chi_edge_m2_s = 2, 1"
+plasma="$plasma, decay_m = 0, recycling = 1, pump = 0.05, atom_markers = 50000"
+plasma="$plasma, atom_files = $files"
+sed -e "s#power_w = .*#$plasma#; s/grid_nodes = .*/grid_nodes = 40, 64, tolerance = 1e-4/" \
+    -e "s/planes = .*/planes = 16/; s/csv_dir = .*/csv_dir = '$dir'/; s/'X01'/'fluid'/" \
+    "$2" > $dir/fluid.nml
+sed -e "s/'fluid'/'particles'/; s/atom_markers/atom_rounds = 6, atom_markers/" \
+    -e "s#csv_dir = .*#csv_dir = '$dir', start_csv = '$dir/fluid_nodes.csv'#" \
+    $dir/fluid.nml > $dir/particles.nml
+for name in fluid particles; do "$1" --config $dir/$name.nml > $dir/$name.log; done
+# Particles scatter the ions that they make, and after six rounds the plasma still changes.
+awk -F, '
+  FNR == 1 {f++}
+  f < 3 && /^[a-z]/ {v[f, $1] = $2}
+  f == 3 && /^ / && $5 < v[2, "inner_rho"] && $6 == 0 {
+    n++
+    if ($9 < 2.999e19 || $9 > 3.001e19 || $12 != 0) bad++
+    if (n == 1) {te = $10; ti = $11}
+    if ($10 != te || $11 != ti) bad++
+  }
+  END {
+    for (k = 1; k <= 2; k++) {
+      print v[k, "power_balance"], v[k, "particle_balance"], v[k, "ions_inner_s"]
+      if (!(v[k, "power_balance"]^2 < (k == 1 ? 1e-3 : 0.03)^2)) exit 1
+      if (!(v[k, "power_W_electrons_inner"] > 1.9e5 && v[k, "power_W_ions_inner"] > 2.9e5)) exit 1
+    }
+    a = v[1, "ions_inner_s"]/v[1, "atoms_pumped_s"] - 1
+    b = v[2, "ions_inner_s"]/((1 - v[2, "share_ionised_particles"])* \
+      (v[2, "ions_to_wall_s"] + v[2, "ions_side_s"])) - 1
+    print n, bad + 0, te, ti, a, b, v[2, "atoms_absorbed_inner_s"]/v[2, "ions_inner_s"]
+    exit !(n > 20 && !bad && a*a < 1e-10 && b*b < 0.1^2)
+  }' $dir/fluid_summary.csv $dir/particles_summary.csv $dir/particles_nodes.csv
