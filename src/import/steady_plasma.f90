@@ -5,6 +5,7 @@ module milca_steady_plasma
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_chart_surfaces, neoclassical_conductivity, power_series
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+    use milca_fusion_channels, only: channels, charged_product
     use milca_flux_chart, only: flux_point_t, flux_field, flux_jacobian
     use milca_hot_pressure, only: hot_pressure_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_complete_lambda
@@ -12,7 +13,7 @@ module milca_steady_plasma
     use milca_profile_case, only: profile_case_t, profile_case_build, profile_case_solve
     use milca_profile_geometry, only: profile_geometry_t, interpolate
     use milca_profile_transport, only: profile_input_t, profile_model_t, profile_state_t, &
-        profile_observables, composition, inputs, node_power, observables
+        profile_observables, composition, composition_t, inputs, node_power, observables
     use milca_spline_fourier_flux, only: sf_flux
     use milca_spline_fourier_map, only: sf_map_t
     use milca_spline_fourier_surfaces, only: sf_surface_count
@@ -147,31 +148,37 @@ contains
     end subroutine add_fast
 
     pure real(dp) function alpha_pressure(model, geometry, input, k, state) result(p)
-        !! Pressure [Pa] at node k of alpha particles that slow down on their surface: 2/3 of the
-        !! energy density P_e tau/2, P_e their power into the electrons, tau/2 the time in which these
-        !! take the energy. state: T_e, T_i [eV], n_e [m^-3]
+        !! Pressure [Pa] at node k of alpha particles and other charged products of fusion that slow
+        !! down on their surface: of each 2/3 of the energy density P_e tau/2, P_e its power into the
+        !! electrons, tau/2 the time in which these take the energy. state: T_e, T_i [eV], n_e [m^-3]
         type(profile_model_t), intent(in) :: model
         type(profile_geometry_t), intent(in) :: geometry
         type(profile_input_t), intent(in) :: input
         integer, intent(in) :: k
         real(dp), intent(in) :: state(3)
-        real(dp), parameter :: helium = 4.0015_dp, birth = 3.52e6_dp !! [u], [eV]
-        real(dp), parameter :: amu = 1.66053907e-27_dp, me = 9.1093837e-31_dp, &
+        real(dp), parameter :: zero(inputs) = 0, amu = 1.66053907e-27_dp, me = 9.1093837e-31_dp, &
             eps0 = 8.8541878128e-12_dp
+        type(composition_t) :: fuel
         real(dp) :: power(2), slope(2), fusion, dark, unused(2), main, ions, pair, lne, lni, tau, &
-            critical, share, rest
-        call node_power(geometry, model, input, k, state, [0.0_dp, 0.0_dp, 0.0_dp], &
-            spread(0.0_dp, 1, inputs), power, slope, fusion, unused(1), dark, unused(2))
-        call composition(model, main, ions, pair, input=input, nodes=[k])
-        associate (te => state(1), n => state(3))
-            call coulomb_electron(n, te, lne)
-            call coulomb_fast(n, te, birth, helium, 2*model%charge, model%mass, lni)
-            tau = 3*(2*pi)**1.5_dp*eps0**2*helium*amu*(elementary*te)**1.5_dp &
-                /(sqrt(me)*4*elementary**4*n*lne)
-            critical = helium*te*(0.75_dp*sqrt(pi)*pair*lni/lne*sqrt(amu/me))**(2.0_dp/3)
-        end associate
-        call beam_partition(sqrt(birth/critical), share, rest)
-        p = fusion*(1 - share)*tau/3
+            critical, share, rest, rate(channels), birth
+        integer :: i
+        call node_power(geometry, model, input, k, state, [0.0_dp, 0.0_dp, 0.0_dp], zero, power, &
+            slope, fusion, unused(1), dark, unused(2), rate)
+        call composition(model, main, ions, pair, input=input, nodes=[k], change=fuel)
+        p = 0
+        do i = 1, size(charged_product)
+            associate (f => charged_product(i), te => state(1), n => state(3))
+                if (.not. rate(f%channel) > 0) cycle
+                birth = 1.0e3_dp*f%energy ! [eV]
+                call coulomb_electron(n, te, lne)
+                call coulomb_fast(n, te, birth, f%mass, f%charge*fuel%charge, fuel%mass, lni)
+                tau = 3*(2*pi)**1.5_dp*eps0**2*f%mass*amu*(elementary*te)**1.5_dp &
+                    /(sqrt(me)*f%charge**2*elementary**4*n*lne)
+                critical = f%mass*te*(0.75_dp*sqrt(pi)*pair*lni/lne*sqrt(amu/me))**(2.0_dp/3)
+                call beam_partition(sqrt(birth/critical), share, rest)
+                p = p + rate(f%channel)*birth*elementary*model%alpha_confined*(1 - share)*tau/3
+            end associate
+        end do
     end function alpha_pressure
 
     subroutine surface_averages(eq, nfp, fast, s, dv, unit)

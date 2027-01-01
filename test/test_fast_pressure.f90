@@ -16,7 +16,7 @@ program test_fast_pressure
     use milca_hot_pressure, only: hot_pressure_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_complete_lambda
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
-    use milca_profile_transport, only: profile_input_t, profile_model_t
+    use milca_profile_transport, only: profile_input_t, profile_model_t, node_power, inputs
     use milca_spline_fourier_flux, only: sf_flux
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, sf_map_report_t, &
@@ -80,7 +80,53 @@ contains
             ! 6.27 is rounded by up to 8e-4
             if (abs(found/expected - 1) > 1.0e-3_dp) error stop 'pressure of the alpha particles'
         end do
+        call mixture(geometry, input)
     end subroutine alphas
+
+    subroutine mixture(geometry, input)
+        ! Equal parts of D and He-3: every charged product slows down from its own energy
+        type(profile_geometry_t), intent(in) :: geometry
+        type(profile_input_t), intent(in) :: input
+        real(dp), parameter :: e = 1.602176634e-19_dp, u = 1.66053906892e-27_dp, &
+            me = 9.1093837e-31_dp, hbar = 1.054571817e-34_dp, state(3) = [6.0e4_dp, 6.0e4_dp, 1.0e20_dp]
+        ! Energy [MeV], mass [u] and charge of He4 and p of D-He3, He3 of D-D n, T and p of D-D p
+        real(dp), parameter :: energy(5) = [3.712_dp, 14.641_dp, 0.82_dp, 1.011_dp, 3.022_dp], &
+            mass(5) = [4.0015_dp, 1.00728_dp, 3.0149_dp, 3.0155_dp, 1.00728_dp], &
+            charge(5) = [2.0_dp, 1.0_dp, 2.0_dp, 1.0_dp, 1.0_dp]
+        integer, parameter :: channel(5) = [4, 4, 2, 3, 3], nodes = 4000
+        type(profile_model_t) :: model
+        real(dp) :: rate(4), unused(2), none(2), fusion, dark, rest(2), found, expected, lne, lni, tau, &
+            v0, reduced, critical, integral, v, part(5)
+        integer :: i, k
+        model%amount = [0.0_dp, 0.5_dp, 0.0_dp, 0.5_dp]
+        found = alpha_pressure(model, geometry, input, 2, state)
+        call node_power(geometry, model, input, 2, state, [0.0_dp, 0.0_dp, 0.0_dp], &
+            spread(0.0_dp, 1, inputs), unused, none, fusion, rest(1), dark, rest(2), rate)
+        associate (te => state(1), n => state(3))
+            lne = 31.3_dp - log(sqrt(n)/te)
+            do k = 1, 5
+                tau = 6.27e8_dp*mass(k)*te**1.5_dp/(charge(k)**2*n*1.0e-6_dp*lne)
+                v0 = sqrt(2*energy(k)*1.0e6_dp*e/(mass(k)*u))
+                ! Mean charge 1.5 and mass of the fuel
+                reduced = mass(k)*2.51505_dp/(mass(k) + 2.51505_dp)*u
+                lni = log(7.434e3_dp*sqrt(te/n)/max(hbar/(2*reduced*v0), &
+                    1.5_dp*charge(k)*e**2*8.9875517923e9_dp/(reduced*v0**2)))
+                ! Sum of n_i Z_i^2/(n_e A_i) with two fuel ions for three electrons
+                critical = (0.75_dp*sqrt(pi)*me/u*(1/2.0141_dp + 4/3.0160_dp)/3*lni/lne) &
+                    **(1.0_dp/3)*sqrt(2*te*e/me)
+                integral = 0
+                do i = 1, nodes
+                    v = v0*(i - 0.5_dp)/nodes
+                    integral = integral + v**4/(v**3 + critical**3)*v0/nodes
+                end do
+                part(k) = rate(channel(k))*tau*mass(k)*u/3*integral
+            end do
+        end associate
+        expected = sum(part)
+        print '(a,2es14.6,a,5f7.3)', 'products of D and He-3: pressure', found, expected, ', shares', &
+            part/expected
+        if (abs(found/expected - 1) > 1.0e-3_dp) error stop 'pressure of the charged products'
+    end subroutine mixture
 
     real(dp) function bosch_hale(t) result(rate)
         ! D-T reactivity [m^3/s] of Nucl. Fusion 32, 611 (1992), table VII, t in keV

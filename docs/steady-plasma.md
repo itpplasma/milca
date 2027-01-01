@@ -51,6 +51,8 @@ $$
 p_\alpha=\tfrac13P_e\tau_s . \tag{3}
 $$
 
+The other charged products of a [fuel mixture](fuel-mixture.md) add their pressures with their own $P_e$ and $\tau_s$.
+
 **Other fast ions** enter with the surface averages $p_\parallel(\rho)$, $p_\perp(\rho)$ in `fast_rho`, `fast_parallel`,
 `fast_perpendicular`, for example from [`neutral_beam`](neutral-beams.md). Their $p_\perp-p_\parallel$ is carried by the species $h(s,B)$ of the
 [anisotropic equilibrium](spline-fourier-map.md#anisotropic-pressure) with the given $T_\perp/T_\parallel$ (`hot_anisotropy`) and $B_c$
@@ -123,10 +125,11 @@ $I$ and $p$ change by less than `current_tolerance` of their maxima.
 | `steady_plasma_voltage`, uniform $T$ | [conductivity on concentric circles](../benchmarks/steady-plasma/ohmic.py), $R/a=10$, 20, 40 | 1.07 %, 0.33 %, 0.08 %, falls as $(a/R)^2$ |
 | the same at high collisionality, $R/a=100$ | voltage of Spitzer in a cylinder with (18) | 3e-6 |
 | `fast_pressure_alphas`, 5 to 30 keV | integral of the slowing-down distribution with the time and critical speed of the formulary | 3e-4, the rounding of its constant |
+| the same, D and He-3 at 60 keV | sum of these integrals over the charged products | below 1e-3 |
 | `fast_pressure_split` | averages of both pressures on surfaces of a solved stellarator | 1e-4 |
 | `fast_pressure_current`, $\tau-1$ up to 4 % | (4) against $\nabla\times B$ of solved equilibria, terms in $\tau$ change $\langle j\cdot B\rangle$ by 8 % | tokamak 1e-3 with 10 and 4e-4 with 20 elements, stellarator without quasi-symmetry 3e-3 with 10 |
 | `fast_pressure_shift`, $T_\perp/T_\parallel=0.5$, 2, $R_0/a=5$, 10, 20 | axis with the pressure $(p_\parallel+p_\perp)/2$ | 0.6, 0.2, 0.07 % and 3.3, 1.4, 0.6 %. With $(p_\parallel+2p_\perp)/3$ 10 to 14 % |
-| `steady_plasma_balance` | heating $=P_{\rm ext}+P_{\rm fus}/5+V_LI$ | below 2 % of $V_LI$ |
+| `steady_plasma_balance` | heating $=P_{\rm ext}+\tfrac{3.52}{17.59}P_{\rm fus}+V_LI$ | below 2 % of $V_LI$ |
 
 ## Example
 
