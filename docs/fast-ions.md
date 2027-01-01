@@ -32,7 +32,7 @@ Every provider closes both balances to rounding, \(k\) over the losses:
 \[ P=\sum_{\text{shells}}(p_e+p_i+p_{th})\,\Delta V+\sum_kP_k+\frac{dW_f}{dt},\qquad
 S=\sum_{\text{shells}}s\,\Delta V+\sum_kS_k+\frac{dN_f}{dt}. \tag{1} \]
 
-`energy_defect` and `particle_defect` return the difference of both sides. `fast_ion_add` adds sources on the same shells and `fast_ion_write` writes a table.
+`energy_defect` and `particle_defect` return the difference of both sides. `fast_ion_add` adds sources on the same shells and `fast_ion_write` writes a table, `fast_ion_read` reads it, and [`nested_equilibrium`](steady-plasma.md#beams) heats its plasma with it.
 The energy of the ions that react stays in the plasma, and their number is not subtracted: the error is the share `reactions` / `source`.
 
 | Provider | Model | Zero |

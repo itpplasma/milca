@@ -223,7 +223,7 @@ contains
         type(sf_map_t) :: map
         type(hot_pressure_t) :: species
         type(bootstrap_surface_t), allocatable :: surfaces(:)
-        real(dp), allocatable :: knots(:), values(:), slopes(:), before(:), target(:)
+        real(dp), allocatable :: knots(:), values(:), slopes(:), before(:), target(:), one(:), two(:)
         real(dp) :: found, unused, change, worst, plain, given, rho
         integer :: step, k
         species%profile = [0.02_dp, -0.02_dp]; species%anisotropy = 3; species%critical_field = 0.8_dp
@@ -242,6 +242,11 @@ contains
             call solve(map, ellipse, elements, species, target)
         end do
         if (change > 1.0e-8_dp) error stop 'the current did not settle'
+        ! Currents that are given in two parts contain that of the anisotropy once
+        call bootstrap_enclosed(map, surfaces, 0.7_dp*parallel_current(surfaces%s), knots, one, slopes)
+        call bootstrap_enclosed(map, surfaces, 0.3_dp*parallel_current(surfaces%s), knots, two, slopes, &
+            part=.true.)
+        if (maxval(abs(one + two - values)) > 1.0e-12_dp*maxval(abs(values))) error stop 'two parts of the current'
         worst = 0; plain = 0
         do k = 1, 13
             rho = 0.02_dp + 0.05_dp*k

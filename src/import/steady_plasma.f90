@@ -6,6 +6,7 @@ module milca_steady_plasma
         bootstrap_chart_surfaces, neoclassical_conductivity, power_series
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
     use milca_fusion_channels, only: channels, charged_product
+    use milca_fast_ions, only: fast_ion_profiles_t
     use milca_flux_chart, only: flux_point_t, flux_field, flux_jacobian
     use milca_hot_pressure, only: hot_pressure_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_complete_lambda
@@ -19,7 +20,7 @@ module milca_steady_plasma
     use milca_spline_fourier_surfaces, only: sf_surface_count
     implicit none
     private
-    public :: steady_profiles, ohmic_parallel, monotone_slopes, steady_fast_t, steady_pressure_t, &
+    public :: steady_profiles, ohmic_parallel, monotone_slopes, steady_fast_t, steady_pressure_t, steady_fast_source, &
         alpha_pressure, pressure_split, surface_averages
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp
     real(dp), parameter :: mu0 = 4.0e-7_dp*pi
@@ -33,6 +34,8 @@ module milca_steady_plasma
         logical :: alphas = .true.
         real(dp) :: anisotropy = 1, critical_field = 0
         real(dp), allocatable :: rho(:), parallel(:), perpendicular(:) !! [Pa]
+        !> Ions whose power and particles go into the transport, with the pressure in rho above
+        type(fast_ion_profiles_t), allocatable :: source
     end type steady_fast_t
 
     type :: steady_pressure_t
@@ -73,6 +76,7 @@ contains
         if (message /= '') return
         if (abs(voltage) > 0) call add_ohmic(eq, map%nfp, voltage, geometry, input, message)
         if (message /= '') return
+        if (allocated(fast%source)) call add_source(fast%source, geometry, input)
         call profile_case_solve(case, geometry, input, state, message, eq, map%nfp, 1.0_dp)
         if (message /= '') return
         call profile_observables(geometry, case%model, input, state, value, change)
@@ -104,6 +108,53 @@ contains
         end associate
         call add_fast(case%model, geometry, input, state, fast, eq, map%nfp, plasma%knots, pressure)
     end subroutine steady_profiles
+
+    pure type(steady_fast_t) function steady_fast_source(source, alphas, anisotropy, field) &
+            result(o)
+        !! The ions of source: pressure at the middle of the shells, on a line to the edge
+        type(fast_ion_profiles_t), intent(in) :: source
+        logical, intent(in) :: alphas
+        real(dp), intent(in) :: anisotropy, field
+        integer :: n
+        n = size(source%volume)
+        o%alphas = alphas; o%anisotropy = anisotropy; o%critical_field = field
+        o%rho = [(source%rho(0:n - 1) + source%rho(1:n))/2, source%rho(n)]
+        o%parallel = [source%parallel, edge_value(source%parallel)]
+        o%perpendicular = [source%perpendicular, edge_value(source%perpendicular)]
+        o%source = source
+    contains
+        pure real(dp) function edge_value(p)
+            real(dp), intent(in) :: p(:)
+            edge_value = p(n)
+            if (n > 1) edge_value = max(0.0_dp, 1.5_dp*p(n) - 0.5_dp*p(n - 1))
+        end function edge_value
+    end function steady_fast_source
+
+    subroutine add_source(source, geometry, input)
+        !! Power and particles of each shell on the nodes of the transport, their sum inside of its
+        !! edge exact
+        type(fast_ion_profiles_t), intent(in) :: source
+        type(profile_geometry_t), intent(in) :: geometry
+        type(profile_input_t), intent(inout) :: input
+        real(dp) :: face(0:geometry%n + 1)
+        integer :: k
+        associate (n => geometry%n, h => geometry%edge/geometry%n)
+            face = [0.0_dp, ((k - 0.5_dp)*h, k=1, n), geometry%edge]
+            input%heat_e = input%heat_e + on_nodes(source%electrons)
+            input%heat_i = input%heat_i + on_nodes(source%ions + source%thermal)
+            input%particles = input%particles + on_nodes(source%particles)
+        end associate
+    contains
+        function on_nodes(density) result(y)
+            real(dp), intent(in) :: density(:)
+            real(dp) :: y(0:geometry%n)
+            integer :: j
+            do j = 0, geometry%n
+                y(j) = (source%inside(density, face(j + 1)) - source%inside(density, face(j))) &
+                    /geometry%volume(j)
+            end do
+        end function on_nodes
+    end subroutine add_source
 
     subroutine add_fast(model, geometry, input, state, fast, eq, nfp, knots, pressure)
         type(profile_model_t), intent(in) :: model

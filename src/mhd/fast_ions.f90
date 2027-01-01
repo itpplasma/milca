@@ -4,7 +4,7 @@ module milca_fast_ions
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     private
-    public :: fast_ion_profiles_t, fast_ion_profiles, fast_ion_add, fast_ion_write
+    public :: fast_ion_profiles_t, fast_ion_profiles, fast_ion_add, fast_ion_write, fast_ion_read
 
     !> Causes of a loss: atoms that cross the plasma, atoms that pass beside it, ions that leave
     !> on their first orbit, later on collisional or stochastic orbits, and as atoms after charge
@@ -41,7 +41,7 @@ module milca_fast_ions
         !> Growth of the energy [W] and of the number [1/s] of the fast ions, 0 in a steady state
         real(dp) :: stored = 0, growth = 0
     contains
-        procedure :: energy_defect, particle_defect, slope
+        procedure :: energy_defect, particle_defect, slope, inside
     end type fast_ion_profiles_t
 contains
     pure type(fast_ion_profiles_t) function fast_ion_profiles(rho, volume) result(o)
@@ -77,6 +77,18 @@ contains
         n = size(self%volume)
         d = self%volume/(self%rho(1:n) - self%rho(0:n - 1))
     end function slope
+
+    pure real(dp) function inside(self, density, rho) result(total)
+        !! Integral over the volume inside rho of one of the profiles, uniform in rho^2 in a shell
+        class(fast_ion_profiles_t), intent(in) :: self
+        real(dp), intent(in) :: density(:), rho
+        integer :: n
+        n = size(self%volume)
+        associate (low => self%rho(0:n - 1), high => self%rho(1:n))
+            total = sum(density*self%volume*max(0.0_dp, min(1.0_dp, &
+                (rho**2 - low**2)/(high**2 - low**2))))
+        end associate
+    end function inside
 
     pure subroutine fast_ion_add(a, b, status)
         !! Adds b, for instance another beam, to a. status /= 0: other shells
@@ -123,4 +135,54 @@ contains
         end do
         close (io, iostat=status)
     end subroutine fast_ion_write
+
+    subroutine fast_ion_read(path, o, status)
+        !! Reads a table of fast_ion_write. status /= 0: no such file or another form
+        character(*), intent(in) :: path
+        type(fast_ion_profiles_t), intent(out) :: o
+        integer, intent(out) :: status
+        integer, parameter :: columns = 12 + REACTION_CHANNELS, most = 10000
+        character(1024) :: line
+        character(32) :: name, unit
+        real(dp) :: head(2, LOSS_CAUSES + 2), row(columns)
+        real(dp), allocatable :: table(:, :)
+        integer :: io, k, n, comma
+        open (newunit=io, file=path, status='old', action='read', iostat=status)
+        if (status /= 0) return
+        do k = 1, LOSS_CAUSES + 2
+            read (io, '(a)', iostat=status) line
+            if (status /= 0) exit
+            name = 'source'
+            if (k > 1) name = 'stored'
+            if (k > 1 .and. k < LOSS_CAUSES + 2) name = 'lost_'//cause_name(k - 1)
+            comma = index(line, ',')
+            if (line(:max(comma, 1)) /= '# '//trim(name)//'_W,') status = 1
+            if (status == 0) read (line(comma + 1:), *, iostat=status) head(1, k), unit, head(2, k)
+            if (status /= 0) exit
+        end do
+        if (status == 0) read (io, '(a)', iostat=status) line
+        if (status == 0 .and. index(line, 'rho_in,rho_out,volume_m3,') /= 1) status = 1
+        allocate (table(columns, 0))
+        do while (status == 0 .and. size(table, 2) < most)
+            read (io, *, iostat=k) row
+            if (k > 0) status = k
+            if (k /= 0) exit
+            table = reshape([table, row], [columns, size(table, 2) + 1])
+        end do
+        close (io)
+        n = size(table, 2)
+        if (status == 0 .and. n == 0) status = 1
+        if (status /= 0) return
+        if (.not. (all(table(2, :) > table(1, :)) .and. all(table(3, :) > 0))) status = 1
+        if (any(abs(table(1, 2:) - table(2, :n - 1)) > 1.0e-12_dp)) status = 1
+        if (status /= 0) return
+        o = fast_ion_profiles([table(1, 1), table(2, :)], table(3, :))
+        o%electrons = table(4, :); o%ions = table(5, :); o%thermal = table(6, :)
+        o%particles = table(7, :); o%density = table(8, :)
+        o%parallel = table(9, :); o%perpendicular = table(10, :)
+        o%unshielded = table(11, :); o%current = table(12, :); o%reactions = table(13:, :)
+        o%power = head(1, 1); o%source = head(2, 1)
+        o%lost = head(1, 2:LOSS_CAUSES + 1); o%escaped = head(2, 2:LOSS_CAUSES + 1)
+        o%stored = head(1, LOSS_CAUSES + 2); o%growth = head(2, LOSS_CAUSES + 2)
+    end subroutine fast_ion_read
 end module milca_fast_ions
