@@ -722,6 +722,12 @@ add_test(NAME current_diffusion_bootstrap COMMAND sh ${CMAKE_SOURCE_DIR}/test/ch
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/current-diffusion)
 set_tests_properties(current_diffusion_bootstrap PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;equilibrium"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-torax)
+add_test(NAME current_diffusion_torax COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_torax.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_diffusion> ${CMAKE_SOURCE_DIR}/benchmarks/current-diffusion
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/current-torax)
+set_tests_properties(current_diffusion_torax PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;equilibrium"
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Steady profiles of the temperatures and the density (docs/profile-transport.md).
 add_executable(profile_transport app/profile_transport.f90)
 target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
