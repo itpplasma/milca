@@ -5,9 +5,10 @@ module ic_waves_cases
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ic_dielectric
     use milca_ic_full_wave
+    use milca_ic_section
     implicit none
     private
-    public :: tensor, budden, oblique, axes, torus
+    public :: tensor, budden, oblique, axes, torus, section
     !> Electrons, deuterium and hydrogen without temperature for the tunnelling
     real(dp), parameter :: omega = 2*acos(-1.0_dp)*45.0e6_dp
     type(ic_species_t), parameter :: cold(3) = [ic_species_t(-1.0_dp, IC_ME), &
@@ -28,18 +29,19 @@ contains
         type(ic_state_t) :: s
         complex(dp) :: a(3, 3), b(3, 3)
         real(dp) :: worst, error
-        real(dp), parameter :: cases(6, 5) = reshape([ &
-            0.48_dp, 2.0e-3_dp, 1.0_dp, 5.0_dp, 30.0_dp, 4.0_dp, &
-            0.48_dp, 2.0e-3_dp, 7.0_dp, -5.0_dp, 30.0_dp, 4.0_dp, &
-            1.02_dp, 1.0e-2_dp, 3.0_dp, 8.0_dp, 60.0_dp, 4.0_dp, &
-            0.70_dp, 1.0e-2_dp, 0.4_dp, 6.0_dp, 150.0_dp, 9.0_dp, &
-            -900.0_dp, 0.1_dp, 1.0_dp, 9.0_dp, 50.0_dp, 1.0_dp], [6, 5])
+        real(dp), parameter :: cases(7, 6) = reshape([ &
+            0.48_dp, 2.0e-3_dp, 1.0_dp, 5.0_dp, 30.0_dp, 4.0_dp, 0.0_dp, &
+            0.48_dp, 2.0e-3_dp, 7.0_dp, -5.0_dp, 30.0_dp, 4.0_dp, 0.0_dp, &
+            1.02_dp, 1.0e-2_dp, 3.0_dp, 8.0_dp, 60.0_dp, 4.0_dp, 0.0_dp, &
+            0.70_dp, 1.0e-2_dp, 0.4_dp, 6.0_dp, 150.0_dp, 9.0_dp, 0.0_dp, &
+            0.49_dp, 1.0e-2_dp, 1.0_dp, 5.0_dp, 90.0_dp, 6.0_dp, 0.03_dp, &
+            -900.0_dp, 0.1_dp, 1.0_dp, 9.0_dp, 50.0_dp, 1.0_dp, 0.0_dp], [7, 6])
         integer :: k
         worst = 0
         do k = 1, size(cases, 2)
             s = ic_state_t(1.0_dp, cases(1, k), cases(2, k), cases(3, k))
-            a = ic_susceptibility(s, nint(cases(6, k)) + 4, cases(4, k), cases(5, k))
-            b = orbits(s, cases(4, k), cases(5, k))
+            a = ic_susceptibility(s, nint(cases(6, k)) + 4, cases(4, k), cases(5, k), nu=cases(7, k))
+            b = orbits(s, cases(4, k), cases(5, k), cases(7, k))
             error = maxval(abs(a - b)/abs(b))
             print '(a, i2, es10.2)', 'case, deviation', k, error
             worst = max(worst, error)
@@ -49,11 +51,11 @@ contains
         call require(worst < 1.0e-6_dp, 'susceptibility')
     end subroutine tensor
 
-    function orbits(s, npar, nperp) result(chi)
+    function orbits(s, npar, nperp, nu) result(chi)
         !! Trapezoidal rule in the time over omega. Gaussian decay makes it converge exponentially
         !! after the end point correction by a graded start
         type(ic_state_t), intent(in) :: s
-        real(dp), intent(in) :: npar, nperp
+        real(dp), intent(in) :: npar, nperp, nu !! nu: rate of collisions over omega
         complex(dp) :: chi(3, 3), mean(3), f, sum3
         real(dp) :: cov(3), d(3), k(3), t, w, last, back(3, 3), path(3, 3), a(3), u, h
         complex(dp), parameter :: im = (0, 1)
@@ -81,7 +83,7 @@ contains
                     0.0_dp, 0.0_dp, 0.0_dp, t], [3, 3])
                 a = matmul(k, path)
                 mean = -im*cov*a
-                f = exp(im*t - sum(a**2*cov)/2)*w
+                f = exp((im - nu)*t - sum(a**2*cov)/2)*w
                 do j = 1, 3
                     do i = 1, 3
                         sum3 = 0
@@ -280,7 +282,8 @@ contains
         call ic_solve(p, wave)
         call require(wave%status == 0, 'solution')
         q = ic_frame(b/norm2(b), n)
-        d = -matmul(q, matmul(orbits(s, dot_product(n, q(:, 3)), dot_product(n, q(:, 1))), transpose(q)))
+        d = -matmul(q, matmul(orbits(s, dot_product(n, q(:, 3)), dot_product(n, q(:, 1)), 0.0_dp), &
+            transpose(q)))
         do k = 1, 3
             d(k, k) = d(k, k) + sum(n**2) - 1
             do l = 1, 3
@@ -418,6 +421,53 @@ contains
             e = [c(1)*cos(phi) - c(2)*sin(phi), c(1)*sin(phi) + c(2)*cos(phi), c(3)]
         end function field_of
     end subroutine torus
+
+    subroutine section()
+        !! Surfaces of Solov'ev: points, divergence, safety factor at the axis, volumes against
+        !! samples of the plane, and the sum of a constant power over the shells
+        type(ic_solovev_t), parameter :: g = ic_solovev_t(1.7_dp, 0.5_dp, 1.4_dp, 2.0_dp, 2.1_dp)
+        real(dp), parameter :: h = 1.0e-4_dp
+        type(ic_contour_t) :: c
+        type(ic_plane_t) :: p
+        type(ic_species_t), parameter :: one(1) = [ic_species_t(1.0_dp, IC_U)]
+        real(dp) :: label, b(3), up(3), down(3), at(2), volume(2), part(1, 2), exact(2), x
+        real(dp), allocatable :: unit(:, :, :)
+        integer :: i, k
+        call g%contour(0.7_dp, 64, c)
+        do i = 1, 64
+            at = c%at(:, i)
+            call g%place(at, label, b)
+            call require(abs(label - 0.7_dp) < 1.0e-12_dp, 'label of the contour')
+            ! Divergence of the field
+            call g%place(at + [h, 0.0_dp], label, up); call g%place(at - [h, 0.0_dp], label, down)
+            x = ((at(1) + h)*up(1) - (at(1) - h)*down(1))/(2*h*at(1))
+            call g%place(at + [0.0_dp, h], label, up); call g%place(at - [0.0_dp, h], label, down)
+            call require(abs(x + (up(3) - down(3))/(2*h)) < 1.0e-6_dp, 'divergence')
+        end do
+        ! q = int B_phi/(R B_p) dl/2 pi along a small surface, q(rho) - q(0) is of second order
+        call g%contour(1.0e-3_dp, 64, c)
+        x = 0
+        do i = 1, 64
+            k = mod(i, 64) + 1; b = (c%b(:, i) + c%b(:, k))/2; at = (c%at(:, i) + c%at(:, k))/2
+            x = x + b(2)/(at(1)*norm2([b(1), b(3)]))*norm2(c%at(:, k) - c%at(:, i))/(2*pi)
+        end do
+        print '(a, f10.5)', 'safety factor at the axis', x
+        ! Chords between 64 points change lengths and fields by pi^2/6/64^2 each
+        call require(abs(x/g%safety - 1) < 3.0e-3_dp, 'safety factor')
+        exact = 0
+        do k = 1, 2000
+            x = (k - 0.5_dp)/2000
+            call g%contour(x, 64, c)
+            i = merge(1, 2, x < 0.5_dp)
+            exact(i) = exact(i) + sum(c%weight)/2000
+        end do
+        call ic_plane([0.9_dp, -0.9_dp], [1.5_dp, 1.8_dp], [64, 64], one, omega, 0.0_dp, p)
+        allocate (unit(1, 128, 128), source=2.0_dp)
+        call ic_shares(g, p, [0.0_dp, 0.5_dp, 1.0_dp], unit, volume, part)
+        print '(a, 4f10.5)', 'volumes', volume, exact
+        call require(all(abs(volume - exact) < 2.0e-4_dp*exact), 'volumes')
+        call require(all(abs(part(1, :) - 2*volume) < 1.0e-12_dp), 'sum over the shells')
+    end subroutine section
 end module ic_waves_cases
 
 program test_ic_waves
@@ -436,6 +486,8 @@ program test_ic_waves
         call axes()
     case ('torus')
         call torus()
+    case ('section')
+        call section()
     case default
         error stop 'unknown case'
     end select

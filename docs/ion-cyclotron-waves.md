@@ -24,6 +24,9 @@ $$\chi_{xz}=\frac{XN_\perp}{Y}\sum_n\frac{n\Gamma_n}{\lambda}B_n,\quad \chi_{yz}
 with $\chi_{yx}=-\chi_{xy}$, $\chi_{zx}=\chi_{xz}$, $\chi_{zy}=-\chi_{yz}$. FortSym generates the terms. A wave across the field has a resonance without width. It gets
 the width of a mesh cell, $|N_\parallel|g\ge w$.
 
+**Collisions.** A rate $\nu\omega$ replaces $1-nY$ by $1+i\nu-nY$ in (1), (2) and (4), which widens every resonance. This is the response to a loss without conservation of the
+number of particles, the form that other codes use. The electric conductivity at $\omega\to0$ is not right with it.
+
 ## Wave equation
 
 For one toroidal mode $e^{in\varphi}$ and an antenna with the current density $\mathbf J$
@@ -45,6 +48,9 @@ $$\big(R\chi\big)_{\mathbf k'\mathbf k}=\int R\,\chi\Big(\mathbf x,\frac{\mathbf
 A Hermitian tensor gives a Hermitian operator. A plasma without resonance therefore absorbs nothing, to rounding, which an evaluation at $\mathbf k$ alone does not guarantee.
 (7) neglects terms of second order in the Larmor radius over the length of the gradients.
 
+The option `centred=.false.` takes the tensor at $\mathbf k$, the wave number of the field, as AORSA does [3]. It neglects terms of first order, and no symmetry is left.
+The difference of the two is an estimate of this error of the local response.
+
 **Power.** The species $s$ absorbs
 
 $$P_s=\frac{\omega\varepsilon_0}2\,\mathrm{Im}\int\mathbf E^*\cdot\hat\chi_s\mathbf E\,dV,\qquad \sum_sP_s=-\frac12\mathrm{Re}\int\mathbf E^*\cdot\mathbf J\,dV. \tag{8}$$
@@ -53,6 +59,10 @@ The second equation is the check of every run. The integrand $p_s(\mathbf x)$ is
 negative in a point.
 
 **Wall and loss.** Outside of the plasma is vacuum. A metal has $\varepsilon=-10^7$, where the field decays within $10^{-4}$ of a wavelength. A real loss added to $\varepsilon$ absorbs waves that should leave.
+
+**Plasma in the plane.** `ic_fill` sets field, densities and temperatures from the label $\rho$ of the surface. The equilibrium is that of Solov'ev,
+$\psi\propto(RZ/R_0\kappa)^2+(R^2-R_0^2)^2/4R_0^2$ with $\rho=\sqrt{\psi/\psi_a}$, or a VMEC or G-EQDSK file with $\rho$ from the toroidal flux. The antenna is a layer of current along
+the surface $\rho_A$ on the side of large $R$. `ic_shares` sorts the power into shells.
 
 With one wave along $Z$ the same equation holds on a line across the plasma, with the index $N_Z$ as input.
 
@@ -66,9 +76,31 @@ With one wave along $Z$ the same equation holds on a line across the plasma, wit
 | `oblique` | wave oblique to $R$, $\varphi$, $Z$ in a hot uniform plasma with an oblique field, $\lambda=3.4$: the field obeys the algebraic equation with the tensor from the orbits | 7e-7 |
 | `torus` | a given field close to the axis of the torus, its current from $\nabla(\nabla\cdot\mathbf E)-\nabla^2\mathbf E$ in Cartesian differences: the equations return the field | 1e-6 |
 | `axes` | field lines that turn by up to 43° in lossy vacuum do not change the wave | 2e-6 |
+| `section` | volumes of the surfaces of Solov'ev from sums over the plane. Safety factor of a small surface from its definition | 3e-5, 8e-4 |
+| `ion_cyclotron_chart` | field, edge and volume of the same equilibrium read from a G-EQDSK file | 8e-6 T, 2e-8, 3e-6 |
+| `ion_cyclotron_program` | shares of the power in a tokamak from AORSA | see below |
 | all | (8) | 1e-13 |
 
 The scalar equation leaves out the field of the electrons along $B$ and the finite mass ratio, and the difference to it grows with $\eta$.
+
+## Comparison with another code
+
+AORSA [3], open source, solves the same equation. Tokamak with $R_0$ = 1.67 m, 2.5 T, all settings equal, resonances widened by $\nu$ = 0.02 for the ions, 96 × 96 modes. Share of the power
+that the heated species takes ([settings, all species, programs](../benchmarks/ion-cyclotron/README.md)):
+
+| Case | Heated | AORSA | MILCA, response at the wave number of the field as in AORSA | MILCA, (7) | Last step of the modes |
+|---|---|---|---|---|---|
+| gyrofrequency of 5 % H in D | H | 0.6470 | 0.6488 | 0.6360 | 0.002 |
+| second harmonic of 10 % H in D | H | 0.4756 | 0.4781 | 0.4688 | 0.001 |
+| gyrofrequency of 3 % ³He in D | ³He | 0.3724 | 0.3790 | 0.3762 | 0.008 |
+| three ions, 0.5 % ³He in H and D | ³He | 0.3200 | 0.3297 | 0.3268 | 0.012 |
+
+With the same response the codes agree within 0.3 % of the power where both are converged. The choice of the wave number moves up to 1.3 % of the power. This is larger than the numerical
+errors and a property of every local response. In the case with three ions neither code is converged at 96 modes.
+
+In the first two cases the power inside of every surface from $\rho$ = 0.2 outwards agrees within 0.9 % of the power, and within 1.9 % further in, where AORSA has few surfaces.
+
+Without $\nu$ the resonance of waves across the field has no width, and AORSA does not converge in these cases.
 
 ## Cost
 
@@ -78,7 +110,8 @@ Dense complex equations with three unknowns per mode:
 |---|---|---|
 | 512 on a line | 0.1 GB | 0.5 s |
 | 48 × 48 | 0.8 GB | 21 s |
-| 64 × 64 | 2.4 GB | 60 s |
+| 64 × 64 | 2.4 GB | 45 s |
+| 96 × 96 | 12 GB | 4 min |
 
 ## Derivatives
 
@@ -96,3 +129,4 @@ more solution with the same factors. It is not implemented.
 
 1. T. H. Stix, Waves in Plasmas, AIP 1992, chapter 10. Written here for $e^{-i\omega t}$ and checked against the orbits by `tensor`
 2. K. G. Budden, Radio Waves in the Ionosphere, Cambridge 1961. $\pi\eta=2\int|k|\,dx$ between cut-off and resonance
+3. E. F. Jaeger et al., Phys. Plasmas 8 (2001) 1573. AORSA: [ORNL-Fusion/aorsa](https://github.com/ORNL-Fusion/aorsa), commit 8cd6e41e, MIT licence, run for the comparison

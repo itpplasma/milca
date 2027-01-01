@@ -1,0 +1,16 @@
+! 1 MW at the gyrofrequency of 5 % hydrogen in deuterium, in a tokamak of R = 1.67 m and 2.5 T.
+! Case "minority" of benchmarks/ion-cyclotron, with fewer waves
+&waves
+  major = 1.67, minor = 0.5, elongation = 1.3, field = -2.5, safety = -2.08
+  wall = 1, decay = 0.02
+  name = 'e', 'D', 'H', charge = -1, 1, 1, mass = 0, 2, 1, collisions = 0, 0.02, 0.02
+  density(1:11, 1) = 5e19, 4.96e19, 4.84e19, 4.64e19, 4.36e19, 4e19, 3.56e19, 3.04e19, 2.44e19, 1.76e19, 1e19
+  density(1:11, 2) = 4.75e19, 4.712e19, 4.598e19, 4.408e19, 4.142e19, 3.8e19, 3.382e19, 2.888e19, 2.318e19, 1.672e19, 0.95e19
+  density(1:11, 3) = 0.25e19, 0.248e19, 0.242e19, 0.232e19, 0.218e19, 0.2e19, 0.178e19, 0.152e19, 0.122e19, 0.088e19, 0.05e19
+  temperature(1:11, 1) = 3000, 2973, 2892, 2757, 2568, 2325, 2028, 1677, 1272, 813, 300
+  temperature(1:11, 2) = 3000, 2973, 2892, 2757, 2568, 2325, 2028, 1677, 1272, 813, 300
+  temperature(1:11, 3) = 3000, 2973, 2892, 2757, 2568, 2325, 2028, 1677, 1272, 813, 300
+  frequency = 38e6, power = 1, toroidal = -12
+  antenna_rho = 0.95, antenna_width = 0.03, antenna_height = 0.5
+  modes = 32, 32, shells = 10
+/

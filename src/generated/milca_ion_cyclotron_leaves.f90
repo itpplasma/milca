@@ -6,51 +6,49 @@ implicit none
 private :: dp
 contains
 
-pure elemental subroutine ic_harmonic(n, y, np, ap, ns, g, t, bi, bd, zr, zi, xxr, xxi, xyr, xyi, &
-        xzr, xzi, yyr, yyi, yzr, yzi, zzr, zzi)
-    real(dp), intent(in) :: n, y, np, ap, ns, g, t, bi, bd, zr, zi
+pure elemental subroutine ic_harmonic(n, y, np, ap, ns, g, t, bi, bd, zr, zi, nu, xxr, xxi, xyr, &
+        xyi, xzr, xzi, yyr, yyi, yzr, yzi, zzr, zzi)
+    real(dp), intent(in) :: n, y, np, ap, ns, g, t, bi, bd, zr, zi, nu
     real(dp), intent(out) :: xxr, xxi, xyr, xyi, xzr, xzi, yyr, yyi, yzr, yzi, zzr, zzi
-    real(dp) :: n_y, one_m_n_y, n_y_p_one_m_n_y_t, inv_ap_g, prod, t_p_prod_zr_m_one, &
-        t_p_prod_zr_m_one_n, t_g_sq, t_g_sq_ns, t_g_sq_ns_ns, n_y_bi, n_y_bi_inv_t_g_sq_ns_ns, prod_2, &
-        prod_zi, two_prod_zi, bi_m_bd, prod_zi_bi_m_bd, n_y_bi_inv_t_g_sq_ns_np, n_y_p_one_m_n_y_t_total, &
-        prod_3, two_prod_zi_one_m_n_y, prod_2_p_prod, ns_inv_np_y, prod_4
+    real(dp) :: n_y, n_y_bi, t_g_sq, t_g_sq_ns, t_g_sq_ns_ns, prod, one_m_n_y, n_y_p_one_m_n_y_t, &
+        inv_ap_g, prod_2, t_p_prod_2_zr_m_one, two_t_p_prod_2_zr_m_one, two_prod_2_zi, bi_m_bd, prod_3, &
+        prod_3_inv_ap_g, one_m_prod, prod_4, one_m_n_y_zi_p_nu_zr, prod_p_prod, ns_inv_np_y, prod_5, prod_6
 
     n_y = n*y
-    one_m_n_y = 1 - n_y
-    n_y_p_one_m_n_y_t = n_y + one_m_n_y*t
-    inv_ap_g = 1.0_dp/(ap*g)
-    prod = n_y_p_one_m_n_y_t*inv_ap_g
-    t_p_prod_zr_m_one = t + prod*zr - 1
-    t_p_prod_zr_m_one_n = t_p_prod_zr_m_one*n
+    n_y_bi = n_y*bi
     t_g_sq = t*g**2
     t_g_sq_ns = t_g_sq*ns
     t_g_sq_ns_ns = t_g_sq_ns*ns
-    n_y_bi = n_y*bi
-    n_y_bi_inv_t_g_sq_ns_ns = n_y_bi/t_g_sq_ns_ns
-    prod_2 = n_y*n_y_bi_inv_t_g_sq_ns_ns
-    prod_zi = prod*zi
-    two_prod_zi = prod_zi*2
+    prod = n_y*n_y_bi/t_g_sq_ns_ns
+    one_m_n_y = 1 - n_y
+    n_y_p_one_m_n_y_t = n_y + one_m_n_y*t
+    inv_ap_g = 1.0_dp/(ap*g)
+    prod_2 = n_y_p_one_m_n_y_t*inv_ap_g
+    t_p_prod_2_zr_m_one = t + prod_2*zr - 1
+    two_t_p_prod_2_zr_m_one = t_p_prod_2_zr_m_one*2
+    two_prod_2_zi = prod_2*zi*2
     bi_m_bd = bi - bd
-    prod_zi_bi_m_bd = prod_zi*bi_m_bd
-    n_y_bi_inv_t_g_sq_ns_np = n_y_bi/(t_g_sq_ns*np)
-    n_y_p_one_m_n_y_t_total = n_y_p_one_m_n_y_t*(one_m_n_y*inv_ap_g*zr + 1)
-    prod_3 = n_y_p_one_m_n_y_t_total*2
-    two_prod_zi_one_m_n_y = prod_zi*one_m_n_y*2
-    prod_2_p_prod = prod_2 + t_g_sq_ns_ns*bi_m_bd*0.5_dp/y**2
+    prod_3 = bi_m_bd*n_y_p_one_m_n_y_t
+    prod_3_inv_ap_g = prod_3*inv_ap_g
+    one_m_prod = 1 - inv_ap_g*(nu*zi - one_m_n_y*zr)
+    prod_4 = n_y_bi*2/(t_g_sq_ns*np)
+    one_m_n_y_zi_p_nu_zr = one_m_n_y*zi + nu*zr
+    prod_p_prod = prod + bi_m_bd*t_g_sq_ns_ns*0.5_dp/y**2
     ns_inv_np_y = ns/(np*y)
-    prod_4 = one_m_n_y*bi/(t_g_sq*np**2)
-    xxr = n_y_bi_inv_t_g_sq_ns_ns*t_p_prod_zr_m_one_n*y*2
-    xxi = prod_2*two_prod_zi
-    xyr = prod_zi_bi_m_bd*n
-    xyi = -bi_m_bd*t_p_prod_zr_m_one_n
-    xzr = n_y_bi_inv_t_g_sq_ns_np*prod_3
-    xzi = n_y_bi_inv_t_g_sq_ns_np*two_prod_zi_one_m_n_y
-    yyr = prod_2_p_prod*t_p_prod_zr_m_one*2
-    yyi = two_prod_zi*prod_2_p_prod
-    yzr = -prod_zi_bi_m_bd*one_m_n_y*ns_inv_np_y
-    yzi = bi_m_bd*n_y_p_one_m_n_y_t_total*ns_inv_np_y
-    zzr = prod_3*prod_4
-    zzi = two_prod_zi_one_m_n_y*prod_4
+    prod_5 = one_m_n_y_zi_p_nu_zr*inv_ap_g
+    prod_6 = n_y_p_one_m_n_y_t*bi*2/(t_g_sq*np**2)
+    xxr = two_t_p_prod_2_zr_m_one*prod
+    xxi = two_prod_2_zi*prod
+    xyr = prod_3_inv_ap_g*n*zi
+    xyi = -t_p_prod_2_zr_m_one*bi_m_bd*n
+    xzr = one_m_prod*prod_4*n_y_p_one_m_n_y_t
+    xzi = prod_2*prod_4*one_m_n_y_zi_p_nu_zr
+    yyr = two_t_p_prod_2_zr_m_one*prod_p_prod
+    yyi = two_prod_2_zi*prod_p_prod
+    yzr = -prod_3_inv_ap_g*one_m_n_y_zi_p_nu_zr*ns_inv_np_y
+    yzi = prod_3*one_m_prod*ns_inv_np_y
+    zzr = -prod_6*(prod_5*nu - one_m_prod*one_m_n_y)
+    zzi = prod_6*(one_m_prod*nu + prod_5*one_m_n_y)
 
 end subroutine ic_harmonic
 
