@@ -24,9 +24,18 @@
 !!     n_gyro points, default 16) for the finite Larmor radius, label = 0 (the
 !!     crossing s0, default), 1 (the time average of s on the orbit) or 2 (F0 of
 !!     the guiding-centre position, its relaxation term dropped) for F:
-!!     surfaces are then the crossings s0 at the minimum of B, lambda0 on
+!!     surfaces are then the crossings s0 at the minimum of B, sqrt(1 - lambda0) on
 !!     n_lambda Gauss-Legendre points, resonances bracketed on n_u speeds up to
 !!     u_max v_th for the harmonics l = mb_min..mb_max (Omega_tE = 0)
+!!   optionally a line "points n_points n_shifts" with the orbit-width line: the
+!!     power from orbits through scattered points of phase space with s_lo < s < s_hi
+!!     (fow_power_points) instead of surfaces, label 2, its standard error from
+!!     n_shifts shifts, and the share of promptly lost ions
+!!   optionally a line "mc n_particles [periods [steps [seed]]]": the power
+!!     from markers pushed for that many wave periods (milca_alfven_mc, default
+!!     10 periods, 20 steps per fastest phase) instead of a resonance sum, F0 of
+!!     the guiding-centre position, no finite Larmor radius (Omega_tE = 0).
+!!     Prints its standard error and the share of promptly lost ions as well
 !! Prints f [kHz], omega [rad/s] and the mode energy W [J] of the potential
 !! normalised as returned by the eigensolver, then per surface s and dP/ds [W]
 !! of the co-passing, counter-passing and trapped orbits, and the total power
@@ -34,14 +43,17 @@
 module tae_drive_adapters
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_alfven_global, only: alfven_global_t, alfven_global_eval
-    use milca_fow_drive, only: fow_mode_t, fow_species_t
+    use milca_fow_drive, only: fow_species_t
+    use milca_alfven_mc, only: alfven_mc_mode_t
     implicit none
-    !> The eigenmode of milca_alfven_global as the mode of milca_fow_drive.
-    type, extends(fow_mode_t) :: global_mode_t
+    !> The eigenmode of milca_alfven_global as the mode of milca_fow_drive and
+    !> milca_alfven_mc.
+    type, extends(alfven_mc_mode_t) :: global_mode_t
         type(alfven_global_t) :: sys
         complex(dp), allocatable :: x(:)
     contains
         procedure :: eval => global_eval
+        procedure :: eval_deriv => global_eval_deriv
     end type
     !> Fast ions with the ITPA-EP density profile and a flat temperature.
     type, extends(fow_species_t) :: itpa_species_t
@@ -57,6 +69,13 @@ contains
         complex(dp) :: f_s(size(f))
         call alfven_global_eval(self%sys, self%x, s, f, f_s)
     end subroutine global_eval
+
+    subroutine global_eval_deriv(self, s, f, f_s)
+        class(global_mode_t), intent(in) :: self
+        real(dp), intent(in) :: s
+        complex(dp), intent(out) :: f(:), f_s(:)
+        call alfven_global_eval(self%sys, self%x, s, f, f_s)
+    end subroutine global_eval_deriv
 
     subroutine itpa_profile(self, s, n, n_s, t, t_s)
         class(itpa_species_t), intent(in) :: self
@@ -74,7 +93,10 @@ end module tae_drive_adapters
 program tae_drive
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use tae_drive_adapters
-    use milca_fow_drive, only: fow_power_surface, FOW_OK, FOW_FLR_NONE, FOW_LABEL_CROSSING
+    use milca_fow_drive, only: fow_power_surface, fow_power_points, FOW_OK, FOW_FLR_NONE, &
+        FOW_LABEL_CROSSING
+    use milca_alfven_mc, only: alfven_mc_options_t, alfven_mc_result_t, alfven_mc_power, &
+        ALFVEN_MC_OK
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
     use milca_alfven_continuum, only: ALFVEN_OK, mu0
     use milca_alfven_global
@@ -94,7 +116,11 @@ program tae_drive
     integer :: unit, ntheta, nphi, nel, order, nh, j, k, st, ns, n_cheb, mb_min, mb_max, &
         n_tor, nfail, n_lambda, n_u, ios, local, opt(6)
     character(1024) :: line, table
-    logical :: fow
+    logical :: fow, mc, points
+    integer :: n_points(2)
+    real(dp) :: mc_opt(4), p_points(3), p_error, confined
+    type(alfven_mc_options_t) :: mc_run
+    type(alfven_mc_result_t) :: mc_res
     type(global_mode_t), target :: gmode
     type(itpa_species_t) :: fast
 
@@ -112,6 +138,9 @@ program tae_drive
     read (unit, *) ns, s_lo, s_hi, n_cheb
     read (unit, *) mb_min, mb_max, u_max, tol
     fow = .false.
+    mc = .false.
+    points = .false.
+    mc_opt = [0.0_dp, 10.0_dp, 20.0_dp, 1.0_dp]
     table = ''
     ! n_lambda n_u local flr n_gyro label; the slash keeps the defaults of absent ones.
     opt = [-1, -1, 0, FOW_FLR_NONE, 16, FOW_LABEL_CROSSING]
@@ -120,6 +149,19 @@ program tae_drive
         if (ios /= 0) exit
         if (line(1:6) == 'table ') then
             table = adjustl(line(7:))
+            cycle
+        end if
+        if (line(1:3) == 'mc ') then
+            line = trim(line(4:))//' /'
+            read (line, *, iostat=ios) mc_opt
+            mc = ios == 0 .and. mc_opt(1) > 0
+            if (.not. mc) error stop 'mc needs the number of particles'
+            cycle
+        end if
+        if (line(1:7) == 'points ') then
+            read (line(8:), *, iostat=ios) n_points
+            if (ios /= 0) error stop 'points needs the numbers of points and shifts'
+            points = .true.
             cycle
         end if
         read (line, *, iostat=ios) opt(1:2)
@@ -131,7 +173,8 @@ program tae_drive
     n_u = opt(2)
     local = opt(3)
     close (unit)
-    if (fow .and. omega_te /= 0) error stop 'finite orbit width needs Omega_tE = 0'
+    if (points .and. .not. fow) error stop 'points needs the line of the orbit width'
+    if ((fow .or. mc) .and. omega_te /= 0) error stop 'finite orbit width needs Omega_tE = 0'
 
     call load_boozer_file(trim(adjustl(bc_path)), bf, st)
     if (st /= BOOZER_OK) error stop 'cannot read the equilibrium file'
@@ -159,7 +202,7 @@ program tae_drive
     allocate (dpds(3, ns))
     dpds = 0
     nfail = 0
-    if (fow) then
+    if (fow .or. mc) then
         gmode%sys = sys
         gmode%x = x(:, 1)
         gmode%m = m
@@ -172,6 +215,19 @@ program tae_drive
         fast%n0 = n0
         fast%c = c
         fast%temperature = t_kev*1e3_dp*e
+    end if
+    if (mc) then
+        call monte_carlo()
+        stop
+    else if (points) then
+        call fow_power_points(bf, gmode, fast, [s_lo, s_hi], n_points(1), n_points(2), mb, n_u, &
+            u_max, p_points, p_error, st, confined, flr=opt(4), n_gyro=opt(5))
+        if (st /= FOW_OK) error stop 'sum over scattered orbits failed'
+        p_total = sum(p_points)
+        print '(a, es24.16, a, es24.16, a, es24.16, a, f9.5)', 'P_W ', p_total, ' gamma ', &
+            -p_total/(2*w_mode), ' +- ', p_error/(2*w_mode), ' lost ', 1 - confined
+        stop
+    else if (fow) then
         !$omp parallel do schedule(dynamic, 1) private(j, st) reduction(+:nfail)
         do j = 1, ns
             call fow_power_surface(bf, gmode, fast, sg(j), n_lambda, mb, n_u, u_max, &
@@ -223,6 +279,21 @@ program tae_drive
     p_total = sum(wg*sum(dpds, 1))
     print '(a, es24.16, a, es24.16)', 'P_W ', p_total, ' gamma ', -p_total/(2*w_mode)
 contains
+    subroutine monte_carlo()
+        mc_run%n_particles = nint(mc_opt(1))
+        mc_run%t_end = mc_opt(2)*2*pi/abs(omega)
+        mc_run%steps_per_cycle = nint(mc_opt(3))
+        mc_run%seed = nint(mc_opt(4))
+        mc_run%nonlinear = .false.
+        mc_run%u_max = u_max
+        mc_run%s_max = bf%d%s(size(bf%d%s))
+        call alfven_mc_power(bf, gmode, fast, mc_run, mc_res, st)
+        if (st /= ALFVEN_MC_OK) error stop 'Monte Carlo run failed'
+        print '(a, es24.16, a, es24.16, a, es24.16, a, f9.5)', 'P_W ', mc_res%power, ' gamma ', &
+            -mc_res%power/(2*w_mode), ' +- ', mc_res%power_se/(2*w_mode), ' lost ', &
+            mc_res%lost_fraction
+    end subroutine monte_carlo
+
     !> Frequency [rad/s] and the potential at the nodes of sys from a table of
     !> phi_m(s) (ideal_alfven_vmec), linear in s between its rows.
     subroutine read_table(om)

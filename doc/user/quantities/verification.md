@@ -534,6 +534,61 @@ flowchart TB
 
 ## Waves
 
+### Tokamak
+
+```mermaid
+flowchart TB
+    classDef default fill:#ffffff,stroke:#777777,color:#111111
+    classDef lonely fill:#ffffff,stroke:#b5452c,stroke-dasharray:4 4,color:#111111
+    subgraph exact["exact solutions"]
+        alfven_cylinder["Alfven continuum of the cylinder"]
+        cyclotron_exact["rays in a slab, absorption of a cold plasma"]
+    end
+    subgraph principles["first principles"]
+        alfven_modes["Alfven modes of the 3D equilibrium"]
+        alfven_drive["power of fast ions in an Alfven mode from orbit harmonics"]
+        alfven_markers["power of fast ions in an Alfven mode from markers"]
+        cyclotron_layer["full waves in a layered cold plasma"]
+        cyclotron_layer_warm["full waves in a layered warm plasma with the Bernstein wave"]
+        hot_dielectric["dielectric tensor from the distribution function"]
+    end
+    subgraph reduced["reduced models"]
+        cyclotron_rays["rays of electron cyclotron waves"]
+        cyclotron_passes["rays over several passes with reflection at the wall"]
+        cyclotron_background["isotropic background of cyclotron waves"]
+        bernstein_rays["rays and absorption of the electron Bernstein wave"]
+        conversion_formula["conversion at the cut-off for a long gradient"]
+    end
+    alfven_cylinder ---|"0.1 %"| alfven_modes
+    linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    alfven_drive ---|"0.6 %"| alfven_markers
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_exact ---|"1.0 %"| cyclotron_rays
+    linkStyle 2 stroke:#c99a00,stroke-width:3px
+    hot_dielectric ---|"1.0 %"| cyclotron_rays
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
+    hot_dielectric ---|"9.6 %"| cyclotron_rays
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
+    cyclotron_exact ---|"3e-7"| cyclotron_passes
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_passes ---|"0.8 %"| cyclotron_background
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    cyclotron_exact ---|"0.6 %"| cyclotron_layer
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
+    cyclotron_exact ---|"0.1 %"| cyclotron_layer
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_layer ---|"0.9 %"| conversion_formula
+    linkStyle 9 stroke:#c99a00,stroke-width:3px
+    cyclotron_layer ---|"0.3 %"| cyclotron_layer_warm
+    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
+    hot_dielectric ---|"7e-13"| bernstein_rays
+    linkStyle 11 stroke:#2e7d4f,stroke-width:3px
+    cyclotron_layer_warm ---|"4.4 %"| bernstein_rays
+    linkStyle 12 stroke:#c99a00,stroke-width:3px
+```
+
+### Stellarator
+
 ```mermaid
 flowchart TB
     classDef default fill:#ffffff,stroke:#777777,color:#111111
@@ -584,6 +639,7 @@ flowchart TB
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
 | Alfven continuum of the cylinder and Alfven modes of the 3D equilibrium | frequencies of the continuum | \(m\) \(0\) to \(4\) | 0.1 %, verified | 0.1 % | none, equal equations | incompressible | `alfven_continuum_cylinder` `alfven_global_modes` |
+| power of fast ions in an Alfven mode from orbit harmonics and power of fast ions in an Alfven mode from markers | linear power and share of lost ions | \(T_f [keV]\) \(20\) to \(80\) | 0.6 %, verified | 0.7 % | none, equal equations. Cause: statistical error of the markers | field, source of the distribution | `alfven_mc_a3` |
 | rays in a slab, absorption of a cold plasma and rays of electron cyclotron waves | path, refraction, optical depth | \(T_e [keV]\) \(0.2\) | 1.0 %, accepted | 1.1 % | temperature in the optical depth. Cause: vanishes in proportion to the temperature | geometrical optics | `ec_waves_slab` `ec_waves_snell` `ec_waves_depth` `ec_waves_absorption` |
 | dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves | \(T_e [keV]\) \(0.17\) to \(10\) | 1.0 %, accepted | 2.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |
 | dielectric tensor from the distribution function and rays of electron cyclotron waves | absorption of electron cyclotron waves in a hot plasma | \(T_e [keV]\) \(20\) | 9.6 %, open | 4.0 % | \(T_e/m_ec^2\) in the Hermitian part of the tensor. Cause: missing relativistic term | uniform plasma | `ec_waves_relativistic` |

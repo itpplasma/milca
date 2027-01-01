@@ -63,6 +63,8 @@
 ! models: waves
 &rung name = 'alfven_modes', field = 'waves', level = 'principles', configuration = 'both', label = 'Alfven modes of the 3D equilibrium', confidence = 'Alfvén eigenmodes', milca = 'alfven_global, alfven_continuum' /
 &rung name = 'alfven_cylinder', field = 'waves', level = 'exact', configuration = 'both', label = 'Alfven continuum of the cylinder' /
+&rung name = 'alfven_drive', field = 'waves', level = 'principles', configuration = 'tokamak', label = 'power of fast ions in an Alfven mode from orbit harmonics', milca = 'tae_drive' /
+&rung name = 'alfven_markers', field = 'waves', level = 'principles', configuration = 'tokamak', label = 'power of fast ions in an Alfven mode from markers', milca = 'tae_drive' /
 &rung name = 'cyclotron_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays of electron cyclotron waves', milca = 'ec_waves', gap = 'full waves in small beams, driven current' /
 &rung name = 'cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'rays in a slab, absorption of a cold plasma' /
 &rung name = 'cyclotron_passes', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays over several passes with reflection at the wall', milca = 'ec_passes', gap = 'measured profiles and tiles of a multi-pass discharge' /
@@ -255,6 +257,8 @@
 ! pairs: waves
 &pair name = 'continuum_cylinder', first = 'alfven_cylinder', second = 'alfven_modes', kind = 'equations', configuration = 'both', quantity = 'frequencies of the continuum',
     parameter = 'm', range_lo = 0, range_hi = 4, error = 0, 1e-3, deviation = 1e-3, shared = 'incompressible', test = 'alfven_continuum_cylinder', 'alfven_global_modes' /
+&pair name = 'alfven_power', first = 'alfven_drive', second = 'alfven_markers', kind = 'equations', configuration = 'tokamak', quantity = 'linear power and share of lost ions',
+    parameter = 'T_f [keV]', range_lo = 20, range_hi = 80, error = 0.002, 0.005, deviation = 0.006, cause = 'statistical error of the markers', shared = 'field, source of the distribution', test = 'alfven_mc_a3' /
 &pair name = 'cyclotron_slab', first = 'cyclotron_exact', second = 'cyclotron_rays', kind = 'limit', configuration = 'both', quantity = 'path, refraction, optical depth',
     parameter = 'T_e [keV]', range_lo = 0.2, range_hi = 0.2, term = 'temperature in the optical depth', neglected = 0.01, error = 0, 1e-3, deviation = 0.01, cause = 'vanishes in proportion to the temperature', shared = 'geometrical optics',
     test = 'ec_waves_slab', 'ec_waves_snell', 'ec_waves_depth', 'ec_waves_absorption' /
