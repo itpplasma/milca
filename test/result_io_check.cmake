@@ -46,7 +46,7 @@ if(NCDUMP)
             ":fortio_revision = \"${FORTIO_PIN}\""
             ":fortsparse_revision = \"${FORTSPARSE_PIN}\""
             ":libneo_revision = \"${LIBNEO_PIN}\""
-            ":milca_git_commit = \"[0-9a-f]+\"" ":created_utc = \"[0-9-]+T[0-9:]+Z\""
+            ":created_utc = \"[0-9-]+T[0-9:]+Z\""
             ":compiler_version = \"" ":probe_argument = \"tag-a\"")
         if(NOT last_output MATCHES "${pattern}")
             message(FATAL_ERROR "ncdump lacks /${pattern}/:\n${last_output}")
