@@ -367,7 +367,7 @@ $$
 - The loss of score comes from TFTR and PBX-M, with the linear \(\delta\) from DIII-D and TCV instead. The power law fails for TCV, the calculation does not.
 - The linear \(\delta\) finds \(\beta^{-0.58\pm0.16}\) and \(q^{-1.00\pm0.13}\). The closed turbulent laws contain neither electromagnetic effects nor the strong dependence of measured confinement on the current.
 - On synthetic devices with a known bias of the calculation the process recovers it inside the data, with a stated error of at most 0.042 of \(\ln\tau\) and true deviations of half the stated error, and returns to the calculation outside (`test/test_smooth_discrepancy.f90`).
-- Cost: the calculation of all rows with derivatives takes 2 min on 8 threads, the Gaussian process with all left-out devices 2.3 h on 48, the other laws minutes.
+- Cost: the calculation of all rows with derivatives takes 6 s on 16 threads, the Gaussian process with all left-out devices 2.3 h on 48, the other laws minutes.
 - EP5 had a Gaussian process about the power law and found no gain either.
 
 ## Trends inside and between devices

@@ -10,7 +10,7 @@ python -I spurious.py groups.csv         # fits in variables that contain the co
 python -I numpyro_priors.py groups.csv gyro-bohm numpyro.csv        # 10 min on 24 threads, or scans-gyro-bohm
 
 ninja -C BUILD benchmark_transport_mean
-BUILD/benchmark_transport_mean groups.csv calculated.csv            # confinement time of every row, 2 min on 8 threads
+BUILD/benchmark_transport_mean groups.csv calculated.csv            # confinement time of every row, 6 s on 16 threads
 BUILD/scaling_law calculated.nml         # 2.3 h on 48 threads, without the Gaussian process minutes
 ```
 
