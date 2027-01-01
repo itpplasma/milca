@@ -1,0 +1,8 @@
+! Field around the plasma and wall for alpha_orbits. tokamak.geqdsk is written by
+!   test_fast_outside tokamak.geqdsk
+&geometry
+  kind = 'geqdsk', geqdsk_file = 'tokamak.geqdsk', r0_m = 1.7, b0_t = 2
+  wall_r = 1.20, 1.55, 1.90, 2.15, 2.23, 2.15, 1.90, 1.50, 1.15, 1.10, 1.20
+  wall_z = -0.95, -1.10, -0.90, -0.50, 0.0, 0.50, 0.85, 1.00, 0.70, 0.0, -0.95
+  field_nodes = 200, 8, 300
+/

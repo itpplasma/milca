@@ -1,0 +1,168 @@
+!> Way of a fast ion in space from where it leaves the confined plasma to the first surface that it
+!> meets, or back into the plasma (docs/fast-ions.md, "To the wall").
+module milca_fast_outside
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_rng, only: rng_t, rng_uniform
+    use milca_boozer_mc, only: boozer_mc_outside_t
+    use milca_edge_field, only: FIELD_OK
+    use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_velocity, MOVE_CENTRE
+    use milca_edge_targets, only: edge_mesh_t, mesh_add_triangles, mesh_finalize, mesh_segment_hit
+    use milca_flux_chart, only: flux_point_t
+    use milca_neutral_beam, only: beam_space_t
+    use milca_species, only: qe => elementary_charge_si
+    implicit none
+    private
+    public :: fast_outside_t, fast_hit_t
+    real(dp), parameter :: pi = acos(-1.0_dp)
+
+    !> End of a marker: triangle of the wall, 0 if it has met none, place [m], direction of motion
+    !> and number of visits to the space outside of the plasma
+    type :: fast_hit_t
+        integer :: triangle = 0, visits = 0
+        real(dp) :: x(3) = 0, direction(3) = 0
+    end type
+
+    !> orbit holds the field around the plasma and the wall. An ion without a hit after the time
+    !> longest [s] in one visit, or outside of the field, is lost without a triangle.
+    type, extends(boozer_mc_outside_t) :: fast_outside_t
+        type(orbit_space_t) :: orbit
+        type(beam_space_t), pointer :: space => null()
+        real(dp) :: mass = 0, charge = 1 !! [kg], charge number
+        real(dp) :: step = 0.01_dp, longest = 1.0e-3_dp !! length [m] and time [s]
+        type(fast_hit_t), pointer :: hit(:) => null()
+        !> The last closed surface, that only ions close to it are searched in flux coordinates, and
+        !> the distance [m] within which they are
+        type(edge_mesh_t) :: edge
+        real(dp) :: near = 0
+    contains
+        procedure :: build => outside_build
+        procedure :: flight => outside_flight
+    end type
+contains
+    !> Triangles of the edge of the plasma with nfp field periods. status /= 0: the flux coordinates
+    !> jump on it, as Boozer angles of a strongly shaped edge with too few harmonics do.
+    subroutine outside_build(self, nfp, status)
+        class(fast_outside_t), intent(inout) :: self
+        integer, intent(in) :: nfp
+        integer, intent(out) :: status
+        integer, parameter :: nt = 128, fine = 1024, planes = 4
+        real(dp), allocatable :: x(:, :, :), tri(:, :, :)
+        type(flux_point_t) :: p
+        real(dp) :: c, s, q(3, 4), middle(3), way(0:fine), theta(nt + 1), last(3)
+        integer :: i, j, k, nz, one
+        one = max(192/nfp, 24); nz = one*nfp
+        allocate (x(3, nt, 0:nz), tri(3, 3, 2*nt*nz))
+        associate (eq => self%space%label%eq)
+            ! the angle runs fast where |B| changes on a shaped surface: nodes at equal lengths
+            way = 0
+            do j = 0, planes - 1
+                do i = 0, fine
+                    call eq%evaluate(1.0_dp, 2*pi*i/fine, 2*pi*j/(planes*nfp), p)
+                    if (i > 0) way(i) = way(i) + norm2(p%x - last)
+                    last = p%x
+                end do
+            end do
+            do i = 1, fine
+                way(i) = way(i) + way(i - 1)
+            end do
+            theta(1) = 0; theta(nt + 1) = 2*pi; k = 1
+            do i = 2, nt
+                c = way(fine)*(i - 1)/nt
+                do while (way(k) < c)
+                    k = k + 1
+                end do
+                theta(i) = 2*pi*(k - 1 + (c - way(k - 1))/(way(k) - way(k - 1)))/fine
+            end do
+            !$omp parallel do private(i, p) schedule(dynamic)
+            do j = 0, one - 1
+                do i = 1, nt
+                    call eq%evaluate(1.0_dp, theta(i), 2*pi*j/nz, p)
+                    x(:, i, j) = p%x
+                end do
+            end do
+            !$omp end parallel do
+            do j = one, nz
+                c = cos(2*pi*(j/one)/nfp); s = sin(2*pi*(j/one)/nfp)
+                do i = 1, nt
+                    associate (a => x(:, i, mod(j, one)))
+                        x(:, i, j) = [c*a(1) - s*a(2), s*a(1) + c*a(2), a(3)]
+                    end associate
+                end do
+            end do
+            k = 0; self%near = 0
+            do j = 1, nz
+                do i = 1, nt
+                    q(:, 1) = x(:, i, j - 1); q(:, 2) = x(:, 1 + mod(i, nt), j - 1)
+                    q(:, 3) = x(:, 1 + mod(i, nt), j); q(:, 4) = x(:, i, j)
+                    tri(:, :, k + 1) = q(:, [1, 2, 3]); tri(:, :, k + 2) = q(:, [1, 3, 4])
+                    k = k + 2
+                    if (j > one .or. mod(i + j, 7) > 0) cycle
+                    call eq%evaluate(1.0_dp, (theta(i) + theta(i + 1))/2, 2*pi*(j - 0.5_dp)/nz, p)
+                    middle = (q(:, 1) + q(:, 3))/2
+                    self%near = max(self%near, norm2(p%x - middle))
+                end do
+            end do
+        end associate
+        ! twice the largest distance between the surface and its triangles
+        self%near = 2*self%near
+        status = merge(0, 1, self%near < 0.02_dp*self%space%label%size)
+        if (status /= 0) return
+        call mesh_add_triangles(self%edge, 1, tri, spread(0, 1, k))
+        call mesh_finalize(self%edge, 64)
+    end subroutine outside_build
+
+    subroutine outside_flight(self, marker, place, along, w, speed, t, g, lost)
+        class(fast_outside_t), intent(in) :: self
+        integer, intent(in) :: marker
+        real(dp), intent(inout) :: place(3), along, t
+        real(dp), intent(in) :: w, speed
+        type(rng_t), intent(inout) :: g
+        logical, intent(out) :: lost
+        type(orbit_t) :: o
+        type(flux_point_t) :: p
+        real(dp) :: phase, used, u(3), miss, b(3), start, v(3)
+        integer :: tri, status, cut
+        logical :: close
+        associate (hit => self%hit(marker))
+            lost = .true.
+            hit%visits = hit%visits + 1
+            call self%space%label%eq%evaluate(hypot(place(1), place(2)), atan2(place(2), place(1)), &
+                place(3), p)
+            o%motion = MOVE_CENTRE; o%mass = self%mass; o%charge = self%charge
+            o%x = p%x; o%w = w
+            hit%x = o%x
+            call self%orbit%field%eval(o%x, b, status)
+            if (status /= FIELD_OK) return
+            ! the speed is exact, the field on both sides of the edge equal up to its error
+            o%u = sign(sqrt(max(speed**2 - 2*w*norm2(b)*self%charge*qe/self%mass, 0.0_dp)), along)
+            start = t; close = .true.
+            do while (t - start < self%longest)
+                call rng_uniform(g, phase)
+                v = o%x
+                call orbit_move(self%orbit, o, self%step/speed, phase, used, tri, status)
+                t = t + used
+                hit%x = o%x
+                if (status /= FIELD_OK) return
+                if (tri > 0) then
+                    hit%triangle = tri
+                    call rng_uniform(g, phase)
+                    call orbit_velocity(self%orbit, o, phase, v, b, status)
+                    hit%direction = v/max(norm2(v), tiny(1.0_dp))
+                    return
+                end if
+                ! a particle in front of the wall is no guiding centre
+                if (o%motion /= MOVE_CENTRE) cycle
+                if (.not. close) call mesh_segment_hit(self%edge, v, o%x, used, cut)
+                if (.not. close .and. cut == 0) cycle
+                call self%space%find(o%x, u, p, miss)
+                close = miss < self%near
+                if (miss < 1.0e-9_dp*self%space%label%size .and. u(1) < 1) then
+                    place = [u(1)*cos(u(2)), u(1)*sin(u(2)), u(3)]
+                    along = o%u
+                    lost = .false.
+                    return
+                end if
+            end do
+        end associate
+    end subroutine outside_flight
+end module milca_fast_outside

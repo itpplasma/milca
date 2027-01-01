@@ -8,12 +8,15 @@ program alpha_orbits
         boozer_mc_control_t, boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, BOOZER_MC_OK, &
         END_THERMAL, END_LOST, boozer_mc_tally_t
     use milca_beam_stopping, only: beam_stopping_build
+    use milca_chart_file, only: chart_file_read
+    use milca_edge_case, only: geometry_read, geometry_setup, wall_field => field, wall_mesh => mesh
     use milca_booz_xform_file, only: booz_xform_strength
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_write, LOSS_SHINE, LOSS_BESIDE, &
         LOSS_PROMPT, LOSS_ORBIT, LOSS_EXCHANGE
     use milca_fast_orbits, only: fast_exchange_t, fast_centres, fast_reactions, fast_ages, &
         fast_orbit_profiles
-    use milca_flux_chart, only: flux_point_t
+    use milca_fast_outside, only: fast_outside_t, fast_hit_t
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_field
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_neutral_beam, only: beam_space_t, beam_space_build, beam_plasma_t
@@ -52,11 +55,16 @@ program alpha_orbits
     integer :: shells = 20, impurity = 6
     ! Factors of the source from given times [s] on and the times of the tables. Steady state if
     ! there are none
+    ! Case of edge_divertor with &geometry: field around the plasma and wall, on which ions that
+    ! leave the plasma go on to, and the table of the places that they hit
+    character(1024) :: wall_file = '', hits_file = ''
     real(dp) :: source_time(100) = huge(1.0_dp), source_factor(100) = 0, profile_times(100) = -1
     ! Field strength from a file of booz_xform. lambda of the equilibrium file even if it leaves a
     ! radial current. Radial covariant component of the field
     character(1024) :: strength_file = ''
     logical :: own_lambda = .false., radial = .true.
+    ! Largest difference of the fields of the equilibrium and of wall_file at the edge
+    real(dp) :: most_field = 0.02_dp
     ! Largest variation of the covariant components on a surface over G
     real(dp) :: most_deviation = 0.02_dp
     type(boozer_mc_control_t) :: control
@@ -64,8 +72,10 @@ program alpha_orbits
         ion_charge, ion_share, boozer, surfaces, grid, control, markers_file, &
         births_file, mass, strength_file, own_lambda, radial, most_deviation, &
         charge, beam_file, ion_temperature, atoms, power, profiles_file, errors_file, shells, &
-        impurity, source_time, source_factor, profile_times
-    type(vmec_flux_t) :: source
+        impurity, source_time, source_factor, profile_times, wall_file, hits_file, &
+        most_field
+    class(flux_equilibrium_t), allocatable :: source
+    type(vmec_flux_t) :: vmec
     type(sfl_flux_t), target :: chart
     type(flux_point_t) :: place
     type(boozer_mc_field_t) :: f
@@ -76,6 +86,11 @@ program alpha_orbits
     type(beam_plasma_t) :: plasma
     type(boozer_mc_tally_t), allocatable :: tally
     type(fast_exchange_t), allocatable :: exchange
+    type(fast_outside_t), allocatable :: outside
+    type(fast_hit_t), allocatable, target :: hit(:)
+    integer :: nfp
+    real(dp) :: unit
+    logical :: axisymmetric
     real(dp), allocatable :: weights(:), energies(:), x(:, :), v(:, :)
     ! power [W] and number [1/s] of the source and of the atoms that cross the plasma or miss it
     real(dp) :: source_total(2) = 0, missed(2, LOSS_SHINE:LOSS_BESIDE) = 0
@@ -93,22 +108,29 @@ program alpha_orbits
     if (status /= 0) call fail('namelist alpha: '//trim(reason))
     close (io)
     call system_clock(clock(1), rate)
-    call vmec_flux_read(trim(equilibrium), 1.0_dp, source, status, reason, &
-        own_lambda=own_lambda)
+    if (own_lambda) then
+        call vmec_flux_read(trim(equilibrium), 1.0_dp, vmec, status, reason, own_lambda=.true.)
+        if (status == 0) then
+            nfp = vmec%state%nfp; unit = vmec%b0
+            allocate (source, source=vmec)
+        end if
+    else
+        call chart_file_read(trim(equilibrium), source, nfp, unit, axisymmetric, status, reason)
+    end if
     if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
-    call sfl_flux_init(chart, source, SFL_BOOZER, source%state%nfp, surfaces, boozer(1), boozer(2), &
+    call sfl_flux_init(chart, source, SFL_BOOZER, nfp, surfaces, boozer(1), boozer(2), &
         4*boozer(1) + 1, 4*boozer(2) + 1, status)
     if (status /= 0) call fail('Boozer angles')
     if (strength_file /= '') then
         call booz_xform_strength(trim(strength_file), &
             [((2*k - 1.0_dp)/(2*grid(1) - 1), k=1, grid(1))], &
             [(2*pi*(k - 1)/grid(2), k=1, grid(2))], &
-            [(2*pi*(k - 1)/(grid(3)*source%state%nfp), k=1, grid(3))], strength, status)
+            [(2*pi*(k - 1)/(grid(3)*nfp), k=1, grid(3))], strength, status)
         if (status /= 0) call fail('cannot read '//trim(strength_file))
         strength = strength*field
     end if
     ! an array that is not allocated is an absent argument
-    call boozer_mc_field(f, chart, source%state%nfp, source%b0*field, grid, status, radial, strength, &
+    call boozer_mc_field(f, chart, nfp, unit*field, grid, status, radial, strength, &
         most_deviation)
     if (status /= BOOZER_MC_OK) then
         write (error_unit, '(a, es9.2)') 'covariant components: ', f%deviation
@@ -144,6 +166,8 @@ program alpha_orbits
     if (beam_file /= '' .or. profiles_file /= '' .or. any(atoms > 0)) then
         if (n == 0) call fail('profiles need density and temperature')
         call confined_plasma()
+    else if (wall_file /= '') then
+        call plasma_shells()
     end if
     if (beam_file /= '') call read_beam()
     if (any(atoms > 0)) then
@@ -168,9 +192,10 @@ program alpha_orbits
             allocate (weights(control%markers), source=power/(control%markers*energy*qe))
         end if
     end if
+    if (wall_file /= '') call surroundings()
     call system_clock(clock(2))
     call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
-        energies, weights, tally, exchange)
+        energies, weights, tally, exchange, outside)
     if (status /= BOOZER_MC_OK) call fail('orbits')
     call system_clock(clock(3))
     print '(a)', 'time_s,lost,error,energy_lost,error,slowed_down'
@@ -182,6 +207,7 @@ program alpha_orbits
         f%deviation, ', |B| along the field: ', f%variation, ' 1/m, field ', &
         real(clock(2) - clock(1), dp)/rate, ' s, orbits ', real(clock(3) - clock(2), dp)/rate, ' s'
     if (profiles_file /= '') call write_profiles()
+    if (allocated(outside)) call write_hits()
     if (markers_file /= '') then
         open (newunit=io, file=trim(markers_file), status='replace')
         write (io, '(a)') 'kind,time_s,energy_J,s,pitch,field_T,theta,zeta,s_end,x_m,y_m,z_m'
@@ -196,9 +222,7 @@ contains
     ! The plasma in shells of Boozer angles
     subroutine confined_plasma()
         real(dp) :: hydrogen(10)
-        call beam_space_build(chart, source%state%nfp, source%b0*field, shells, space, status, &
-            boozer(2) == 0)
-        if (status /= 0) call fail('surface averages')
+        call plasma_shells()
         plasma%rho = [((k - 1)/real(n - 1, dp), k=1, n)]
         plasma%density = max(density(:n), 1.0e10_dp)/1.0e20_dp
         plasma%temperature = max(temperature(:n), 1.0_dp)/1.0e3_dp
@@ -211,6 +235,67 @@ contains
         call beam_stopping_build(plasma%ion, impurity, plasma%stopping, status)
         if (status /= 0) call fail('ion_mass or impurity without a cross section')
     end subroutine confined_plasma
+
+    subroutine plasma_shells()
+        call beam_space_build(chart, nfp, unit*field, shells, space, status, boozer(2) == 0)
+        if (status /= 0) call fail('surface averages')
+    end subroutine plasma_shells
+
+    subroutine surroundings()
+        if (abs(field - 1) > 0) call fail('field = 1 with a wall, whose case has its own field')
+        open (newunit=io, file=trim(wall_file), status='old', action='read', iostat=status)
+        if (status /= 0) call fail('cannot open '//trim(wall_file))
+        call geometry_read(io, status, reason)
+        if (status /= 0) call fail('namelist geometry: '//trim(reason))
+        close (io)
+        call geometry_setup(trim(wall_file))
+        allocate (outside)
+        outside%orbit%field => wall_field; outside%orbit%mesh => wall_mesh
+        outside%orbit%gyro = .true.
+        outside%space => space; outside%mass = particle%mass; outside%charge = charge
+        call outside%build(nfp, status)
+        if (status /= 0) call fail('the Boozer angles jump at the edge, more harmonics are needed')
+        n = control%markers
+        if (allocated(given)) n = size(given, 2)
+        allocate (hit(n))
+        outside%hit => hit
+        call same_field()
+    end subroutine surroundings
+
+    ! Both fields at the edge
+    subroutine same_field()
+        real(dp) :: b(3), c(3), largest
+        integer :: i
+        largest = 0
+        do i = 1, 200
+            call chart%evaluate(1.0_dp, 2*pi*modulo(i*0.569840291_dp, 1.0_dp), &
+                2*pi*modulo(i*0.438447187_dp, 1.0_dp), place)
+            b = unit*flux_field(place)
+            call wall_field%eval(place%x, c, status)
+            if (status /= 0) call fail('the field of '//trim(wall_file)//' ends in the plasma')
+            largest = max(largest, norm2(b - c)/norm2(b))
+        end do
+        write (error_unit, '(a, es9.2)') 'field of both files at the edge, largest difference: ', &
+            largest
+        if (largest > most_field) call fail('the fields of the equilibrium and of the wall differ')
+    end subroutine same_field
+
+    subroutine write_hits()
+        write (error_unit, '(a, i0, a, i0)') 'ions on the wall: ', count(hit%triangle > 0 .and. &
+            ends%kind == END_LOST), ', lost without a wall: ', count(ends%kind == END_LOST &
+            .and. hit%triangle == 0)
+        if (hits_file == '') return
+        open (newunit=io, file=trim(hits_file), status='replace', iostat=status)
+        if (status /= 0) call fail('cannot write '//trim(hits_file))
+        write (io, '(a)') 'triangle,x_m,y_m,z_m,energy_J,time_s,direction_x,direction_y,'// &
+            'direction_z,ions_per_s,visits'
+        do k = 1, size(ends)
+            if (ends(k)%kind /= END_LOST) cycle
+            write (io, '(i0, 9(",", es15.7), ",", i0)') hit(k)%triangle, hit(k)%x, ends(k)%energy, &
+                ends(k)%t, hit(k)%direction, ends(k)%weight, hit(k)%visits
+        end do
+        close (io)
+    end subroutine write_hits
 
     subroutine read_beam()
         character(200) :: text

@@ -60,7 +60,7 @@ alpha_orbits tokamak-orbits.nml
 ```
 
 `alpha_orbits` follows the births until the ions are thermal or lost and writes the same table of the [fast ions](https://github.com/itpplasma/milca/blob/main/docs/fast-ions.md)
-with its standard errors ([examples](https://github.com/itpplasma/milca/tree/main/examples/fast-orbits)). It needs a VMEC file. 4000 ions take 1.5 minutes on 14 cores. Keys of `&alpha` for beams, SI units and eV:
+with its standard errors ([examples](https://github.com/itpplasma/milca/tree/main/examples/fast-orbits)). It reads VMEC files, and G-EQDSK files of plasmas without X-point. 4000 ions take 1.5 minutes on 14 cores. Keys of `&alpha` for beams, SI units and eV:
 
 | Entry | Meaning | Default |
 |---|---|---|
@@ -72,6 +72,7 @@ with its standard errors ([examples](https://github.com/itpplasma/milca/tree/mai
 | `profiles_file`, `errors_file`, `shells` | tables of the profiles and their standard errors | none, none, 20 |
 | `source_time`, `source_factor`, `profile_times` | factor of the source from each time on, and times of the tables, which get the endings -1, -2, ... | steady state |
 | `control%t_max`, `control%tolerance` | longest life, error per step of the orbit | 1 s, 1e-6 |
+| `wall_file`, `hits_file` | case with `&geometry`, its field and wall, for the way of lost ions to the wall, and table of the hits | none |
 | `field` | factor of the field: with 10 the orbits are thin | 1 |
 
 In the example 19 % of the power is lost on first orbits, 2 % later and 8 % by charge exchange.

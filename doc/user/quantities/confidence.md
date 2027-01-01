@@ -137,7 +137,7 @@ Number: largest difference among the comparisons that decide the state, with a l
 
 | Link | Model | a | b | c | d | passed |
 |---|---|---|---|---|---|---|
-| beam | orbits of guiding centres | [verified 5e-6](https://github.com/itpplasma/milca/blob/main/docs/wall-loads.md#checks) | [verified 1e-7](verification.md#fast-particles) | [undecided 10 %](https://github.com/itpplasma/milca/blob/main/docs/wall-loads.md#checks) | missing | 2/4 |
+| beam | orbits of guiding centres | [verified 5e-6](https://github.com/itpplasma/milca/blob/main/docs/wall-loads.md#checks) | [verified 9e-6](verification.md#fast-particles) | [undecided 10 %](https://github.com/itpplasma/milca/blob/main/docs/wall-loads.md#checks) | missing | 2/4 |
 | beam | Fokker-Planck equation of fast ions | missing | [verified 0.2 %](verification.md#fast-particles) | missing | missing | 1/4 |
 | beam | beam deposition and slowing down | [verified 1e-6](https://github.com/itpplasma/milca/blob/main/docs/neutral-beams.md#analytical-limits) | [accepted 5.5 %](verification.md#fast-particles) | [undecided 67 %](https://github.com/itpplasma/milca/blob/main/docs/neutral-beams.md#comparison-with-beams3d) | [undecided 55 %](https://github.com/itpplasma/milca/blob/main/docs/neutral-beams.md#comparison-with-experiments) | 2/4 |
 | wave | rays of electron cyclotron waves | [accepted 1.0 %](verification.md#waves) | [open 9.6 %](verification.md#waves) | [undecided 6.0 %](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-waves.md#comparison-with-other-codes) | [undecided 170 %](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-waves.md#comparison-with-experiments) | 1/4 |

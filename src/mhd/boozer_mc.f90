@@ -34,7 +34,7 @@ module milca_boozer_mc
     private
     public :: boozer_mc_field_t, boozer_mc_field, boozer_mc_profiles, boozer_mc_control_t, &
         boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, boozer_mc_drift, boozer_mc_tally_t, &
-        boozer_mc_exchange_t
+        boozer_mc_exchange_t, boozer_mc_outside_t
     integer, parameter, public :: BOOZER_MC_OK = 0, BOOZER_MC_BAD_INPUT = 1, BOOZER_MC_CHART = 2
     integer, parameter, public :: END_TIME = 1, END_THERMAL = 2, END_LOST = 3, &
         END_EXCHANGE = 4
@@ -123,10 +123,28 @@ module milca_boozer_mc
         procedure(exchange_flight), deferred :: flight
     end type
 
+    !> Space around the plasma, for ions that cross the edge
+    type, abstract :: boozer_mc_outside_t
+    contains
+        procedure(outside_flight), deferred :: flight
+    end type
+
     abstract interface
+        !> From place = (r cos(theta), r sin(theta), zeta) at the edge with the parallel velocity along
+        !> [m/s] and w = mu/(Z e) at the time t to where the ion enters the plasma again, or lost.
+        subroutine outside_flight(self, marker, place, along, w, speed, t, g, lost)
+            import :: boozer_mc_outside_t, rng_t, dp
+            class(boozer_mc_outside_t), intent(in) :: self
+            integer, intent(in) :: marker
+            real(dp), intent(inout) :: place(3), along, t
+            real(dp), intent(in) :: w, speed
+            type(rng_t), intent(inout) :: g
+            logical, intent(out) :: lost
+        end subroutine outside_flight
+
         !> Rate [1/s] at r for an ion of the given speed
         real(dp) function exchange_rate(self, r, speed)
-            import :: boozer_mc_exchange_t, dp
+            import :: boozer_mc_exchange_t, boozer_mc_outside_t, dp
             class(boozer_mc_exchange_t), intent(in) :: self
             real(dp), intent(in) :: r, speed
         end function exchange_rate
@@ -207,7 +225,8 @@ contains
         status = BOOZER_MC_CHART
         if (.not. all(b(1, :, :, :) > 0) .or. f%deviation > most) return
         f%psi_s = psi(n(1))
-        if (maxval(abs(psi - f%psi_s)) > 1e-6_dp*abs(f%psi_s)) return
+        ! r^2 is the toroidal flux up to the error of the chart, 4e-5 from a G-EQDSK file
+        if (maxval(abs(psi - f%psi_s)) > 2.0e-4_dp*abs(f%psi_s)) return
         call regular_core(f%r, b(1, :, :, :))
         call regular_core(f%r, b(2, :, :, :))
         allocate (y(2, 1 - beyond:n(1), n(2), n(3)))
@@ -325,7 +344,7 @@ contains
     !> the rate of f, with the energies [J] and weights [1/s] if present. Without collisions it
     !> needs no plasma. With a tally births outside of the edge are losses at once.
     subroutine boozer_mc_run(f, ions, particle, charge, energy, control, ends, status, given, &
-            energies, weights, tally, exchange)
+            energies, weights, tally, exchange, outside)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -336,6 +355,7 @@ contains
         real(dp), intent(in), optional :: given(:, :), energies(:), weights(:)
         type(boozer_mc_tally_t), intent(inout), optional :: tally
         class(boozer_mc_exchange_t), intent(in), optional :: exchange
+        class(boozer_mc_outside_t), intent(in), optional :: outside
         integer :: next, m, bins
         status = BOOZER_MC_BAD_INPUT
         if (control%collisions .or. .not. present(given)) then
@@ -396,13 +416,15 @@ contains
         end if
         next = 0
         !$omp parallel
-        call follow(f, ions, particle, charge, control, next, ends, given, tally, exchange)
+        call follow(f, ions, particle, charge, control, next, ends, given, tally, exchange, &
+            outside)
         !$omp end parallel
         status = BOOZER_MC_OK
     end subroutine boozer_mc_run
 
     !> The markers of one thread. next is the last marker taken by any thread.
-    subroutine follow(f, ions, particle, charge, control, next, ends, given, tally, exchange)
+    subroutine follow(f, ions, particle, charge, control, next, ends, given, tally, &
+            exchange, outside)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -413,6 +435,7 @@ contains
         real(dp), intent(in), optional :: given(:, :)
         type(boozer_mc_tally_t), intent(inout), optional :: tally
         class(boozer_mc_exchange_t), intent(in), optional :: exchange
+        class(boozer_mc_outside_t), intent(in), optional :: outside
         type(boozer_mc_tally_t) :: mine
         type(rk54_state4_t) :: s(lanes)
         type(rk54_controls4_t) :: step(lanes)
@@ -488,6 +511,7 @@ contains
                 from(1, k)*y(1, k) + from(2, k)*y(2, k))
             if (from(4, k)*y(4, k) < 0) turns(k) = turns(k) + 1
             if (present(tally)) call tally_step()
+            if (out .and. present(outside)) call go_outside(out)
             if (out) then
                 ! collisionless since the last collision, so at its speed
                 call finish(END_LOST)
@@ -628,6 +652,35 @@ contains
         pure integer function batch()
             batch = 1 + mod(marker(k) - 1, mine%batches)
         end function batch
+
+        ! Way of lane k from the edge through the space around the plasma
+        subroutine go_outside(lost)
+            logical, intent(out) :: lost
+            real(dp) :: place(3), along, field, left
+            integer :: j
+            place = y(:3, k); left = t
+            field = strength(f, hypot(place(1), place(2)), atan2(place(2), place(1)), place(3))
+            along = y(4, k)*field/km
+            call outside%flight(marker(k), place, along, w(k), last(k), t, g(k), lost)
+            if (present(tally)) then
+                ! alive, but not in the plasma, at the edges of the ages that pass meanwhile
+                do j = 2, size(mine%age) - 1
+                    if (mine%age(j) >= left .and. mine%age(j) < t) &
+                        mine%alive(:, j, batch()) = mine%alive(:, j, batch()) &
+                        + ends(marker(k))%weight*[1.0_dp, particle%mass*last(k)**2/2]
+                end do
+            end if
+            if (lost) return
+            ! no collisions outside, and the way around the axis and the turning points there count
+            since(k) = since(k) + t - left
+            swept(k) = swept(k) + atan2(y(1, k)*place(2) - y(2, k)*place(1), &
+                y(1, k)*place(1) + y(2, k)*place(2))
+            if (along*y(4, k) < 0) turns(k) = turns(k) + 1
+            field = strength(f, hypot(place(1), place(2)), atan2(place(2), place(1)), place(3))
+            ! magnetic moment and speed are kept, the field differs by the errors of both
+            y(:, k) = [place, sign(km/field*sqrt(max(last(k)**2 - 2*w(k)*field/km, 0.0_dp)), along)]
+            s(k)%y = y(:, k); s(k)%t = t; s(k)%stage = 1
+        end subroutine go_outside
 
         ! Time and place where the step crosses the edge, on the cubic through both ends with
         ! their rates.
