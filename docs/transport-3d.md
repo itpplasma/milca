@@ -65,6 +65,9 @@ stress is half of \(p_i\) in front of the X-point of TCV and 0.01 of it in the c
 
 The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
 
+`exchange_rho` > 0 leaves \(P_{ei}\) out inside this radius. Each species then carries its `power_w` across it, as across the inner boundary of an edge code, which makes the powers
+comparable. In TCV-X21 with 62.5 kW to each species, \(P_{ei}\) takes 27 kW from the ions inside \(\rho=0.9\), where the grid of SOLPS-ITER begins with 62.5 kW in the ions.
+
 Solved are (1) to (3) for one ion species without current, where \(-en\nabla_\parallel\phi=\nabla_\parallel p_e\) turns (2) into a force
 \(-\nabla_\parallel(p_e+p_i)\). With a given density, \(u=0\) and \(D=0\). The heat flux along the field is
 

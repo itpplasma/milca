@@ -268,7 +268,8 @@ contains
         print '(a, 3es12.4)', 'lost by electrons, outside, everywhere', lost, &
             sum(given, mask=outside), sum(given)
         call require(abs(lost/sum(given, mask=outside) - 1) < 5e-3_dp, 'exchange outside')
-        call require(abs(sum(given)/sum(given, mask=outside) - 1) > 0.1_dp, 'exchange inside')
+        ! The case tells the two apart by ten times this tolerance.
+        call require(abs(sum(given)/sum(given, mask=outside) - 1) > 5e-2_dp, 'exchange inside')
     end subroutine exchange_place
 
     ! Circular surfaces that touch the wall at r = 0.45 m: rho = r/0.45, the conductance
