@@ -53,7 +53,7 @@ def jet(name, fast, ky, nu=0.0, **surface):
 
 def sets():
     """Name of a set and its cases."""
-    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "parts", "born", "boltzmann", "fields", "fields-long", "fields-steps", "nodes")}
+    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "parts", "helium-long", "deuterium-long", "born", "boltzmann", "fields", "fields-long", "fields-steps", "nodes")}
     for key, fast in (("helium", HELIUM), ("deuterium", DEUTERIUM)):
         for variant, change in VARIANTS.items():
             def add(name, ions, **more):
@@ -66,6 +66,9 @@ def sets():
                 if key == "helium":
                     out[key].append(jet(f"T{t} magnetic {variant}".strip(), [dict(fast, temperature=t)], [0.5],
                                         **magnetic(change)))
+        # A longer line, as long as that of CGYRO within a quarter
+        out[key + "-long"] = [dict(c, turns=9, points=288) for c in out[key]
+                              if c["name"] == "none" or c["name"] in [f"T{t}" for t in TEMPERATURES]]
     for t in (5.5, 6, 12, 26):
         for slope in (13.03, 29.28, 53.89, 78.27, 127.26):
             out["gradient"].append(jet(f"T{t} {slope}", [dict(HELIUM, temperature=t, tprim=slope)], [0.5],
