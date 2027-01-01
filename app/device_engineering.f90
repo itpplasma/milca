@@ -414,7 +414,7 @@ contains
     !> Flux of the ramp, flux left for the flat top and its length
     subroutine pulse_flux_swing
         type(plasma_pulse_t) :: p
-        real(dp) :: volts, error, voltage_error
+        real(dp) :: volts, error, voltage_error, shape_error
         character(9), parameter :: what(9) = [character(9) :: 'R', 'a/R', 'kappa', 'current', 'l_i', 'C_Ejima', &
             'beta_p', 'swing', 'voltage']
         real(dp) :: x(9)
@@ -422,8 +422,11 @@ contains
         if (.not. (major_radius > minor_radius .and. min(minor_radius, elongation, current, flux_swing) > 0)) &
             call fail('major_radius, minor_radius, elongation, current and flux_swing are needed')
         print '(a)', '# '//trim(title)
-        if (minor_radius/major_radius > 0.5_dp .or. elongation > 2.2_dp) &
-            print '(a)', 'OUTSIDE OF THE RANGE of the inductance: a/R up to 0.5, elongation up to 2.2'
+        shape_error = 0.03_dp
+        if (minor_radius/major_radius > 0.5_dp .or. elongation > 2.2_dp .or. elongation < 1) then
+            print '(a)', 'OUTSIDE OF THE RANGE of the inductance, a/R up to 0.5, elongation 1 to 2.2: error doubled'
+            shape_error = 2*shape_error
+        end if
         volts = loop_volts; voltage_error = 0.05_dp
         if (.not. volts > 0) then
             if (.not. min(temperature_axis, density_axis) > 0) &
@@ -435,8 +438,8 @@ contains
         call pulse_length(major_radius, minor_radius/major_radius, elongation, current, internal_inductance, ejima, &
             beta_poloidal, flux_swing, lost_flux, volts, p)
         ! Flux of the ramp: 3 % of the inductance, l_i within 0.05, a quarter of Ejima's coefficient
-        error = norm2([0.03_dp*p%inductance, coil_mu0*major_radius*0.025_dp, coil_mu0*major_radius*ejima/4])*current
-        call row('external inductance [uH]', p%inductance*1e6_dp, 0.03_dp)
+        error = norm2([shape_error*p%inductance, coil_mu0*major_radius*0.025_dp, coil_mu0*major_radius*ejima/4])*current
+        call row('external inductance [uH]', p%inductance*1e6_dp, shape_error)
         call row('flux of the ramp [Wb]', p%ramp, error/p%ramp)
         call row('part from the vertical field [Wb]', p%vertical, 0.1_dp)
         error = norm2([error, 0.1_dp*p%vertical, 0.05_dp*flux_swing])

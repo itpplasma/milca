@@ -11,6 +11,7 @@ cost,"Helias 5-B overnight cost, median [10^9 $]",11.38,7.6348,49.05,"PROCESS, c
 pulse,tokamak flux of the ramp [Wb],265.3,265.3,-0.00,PROCESS
 pulse,tokamak voltage of the flat top [V],0.02886,0.040281,-28.35,PROCESS
 pulse,the same with the elongation at 95 % flux,0.032323,0.040281,-19.76,PROCESS
+pulse,the same with a profile of equal mean temperature,0.033607,0.040281,-16.57,PROCESS
 pulse,the same with the mean temperature everywhere,0.04102,0.040281,1.84,PROCESS
 pulse,tokamak external inductance [uH],8.0113,8.0113,0.00,cfspopcon
 pulse,tokamak flux of the vertical field [Wb],91.559,91.048,0.56,cfspopcon

@@ -46,7 +46,7 @@ The voltage is given, or follows from a stationary plasma with the same voltage 
 
 | Quantity | Error | Range |
 |---|---|---|
-| external inductance | 3 % | $a/R$ 0.1 to 0.5, $\kappa$ 1 to 2.2. At $a/R = 0.02$ it is 3 % |
+| external inductance | 3 %, doubled outside of the range | $a/R$ up to 0.5, $\kappa$ 1 to 2.2. Checked from 0.1 on |
 | $l_i$, $C_E$ | 0.05, 25 % | |
 | flux of the vertical field | 10 % | ellipse |
 | voltage from profiles | 30 % | profiles, effective charge |
@@ -82,7 +82,7 @@ Table [`plant.csv`](../benchmarks/engineering/plant.csv), script `plant.py`. Inp
 | [PROCESS](https://github.com/ukaea/PROCESS), tokamak: gross, net | 908.7, 398.8 MW | 908.9, 400.0 MW | 0.0, -0.3 % | surroundings of the refrigerator 300 instead of 293 K |
 | PROCESS, Helias 5-B: gross, net | 1482.0, 1000.7 MW | 1481.3, 1000.0 MW | 0.1 % | 2 MW of heat booked elsewhere |
 | PROCESS, flux of the ramp | 265.3 Wb | 265.3 Wb | 0.0 % | same formula |
-| PROCESS, voltage | 0.0289 V | 0.0403 V | -28 % | mean temperature instead of the profile. With the mean everywhere MILCA gives 0.0410 V |
+| PROCESS, voltage | 0.0289 V | 0.0403 V | -28 % | two causes. Without the fall of the temperature outside of the pedestal the mean of MILCA's profile is 14.0 instead of 12.7 keV: with equal means 0.0336 V, -17 %. The rest is the mean temperature in PROCESS instead of a profile: with the mean everywhere MILCA gives 0.0410 V |
 | [cfspopcon](https://github.com/cfs-energy/cfspopcon), voltage | 0.0289 V | 0.0440 V | -34 % | the same, and the trapped electrons of the edge everywhere |
 | cfspopcon, external inductance, flux of the vertical field | 8.011 uH, 91.6 Wb | 8.011 uH, 91.0 Wb | 0.0, 0.6 % | it takes the vertical field from the slope of the inductance |
 | PROCESS, closed blanket, closed shield | 1212, 1239 m^3 | 1339, 1127 m^3 | -9, +10 % | ellipse instead of its D shape |
@@ -94,6 +94,7 @@ Table [`plant.csv`](../benchmarks/engineering/plant.csv), script `plant.py`. Inp
 | DEMO1 of 2016, gross | 935 MW | 913 MW [7] | +2 % | multiplication and efficiency are not given, here 1.25 and 0.375 |
 | ARIES-CS, cost of electricity | 117 (78 to 188) $/MWh | 78 $/MWh [6] | +50 % | inside of the band, dollars of 2004 |
 
+- The powers of PROCESS check the sum alone: multiplication, efficiencies, pump power and the other consumers are taken from its output, for Helias 5-B also the refrigerator.
 - Heat and gross power of ARC prove the sum alone: its multiplication of 1.34 comes from its published heat.
 - The voltage has no comparison with a measurement. Two codes with a mean temperature agree with each other, which does not decide for them: the conductance is the integral of $T^{3/2}$ over the profile.
 

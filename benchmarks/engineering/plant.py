@@ -91,8 +91,12 @@ row("pulse", "tokamak flux of the ramp [Wb]", got["flux of the ramp [Wb]"], p["v
 row("pulse", "tokamak voltage of the flat top [V]", got["voltage of the flat top [V]"], p["v_plasma_loop_burn"], "PROCESS")
 got = run("pulse", **pulse | dict(elongation=p["kappa95"]))
 row("pulse", "the same with the elongation at 95 % flux", got["voltage of the flat top [V]"], p["v_plasma_loop_burn"], "PROCESS")
+# The profile of MILCA ends with the temperature of the pedestal and leaves out the fall outside of it, so that its mean is
+# higher. A lower temperature on the axis gives the mean of PROCESS
+mean, foot = 1e3 * p["temp_plasma_electron_vol_avg_kev"], 1e3 * p["temp_plasma_pedestal_electron_kev"]
+got = run("pulse", **pulse | dict(temperature_axis=foot + (mean - foot) * (1 + p["alphat"])))
+row("pulse", "the same with a profile of equal mean temperature", got["voltage of the flat top [V]"], p["v_plasma_loop_burn"], "PROCESS")
 # Both codes take the temperature as its mean, which the profile then must reproduce
-mean = 1e3 * p["temp_plasma_electron_vol_avg_kev"]
 got = run("pulse", **pulse | dict(temperature_axis=mean, temperature_edge=mean))
 row("pulse", "the same with the mean temperature everywhere", got["voltage of the flat top [V]"], p["v_plasma_loop_burn"], "PROCESS")
 
