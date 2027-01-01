@@ -730,6 +730,46 @@ GX's defaults correspond to `damp_ends = 0.1`, `nu_v = 1`, `p_v = n_v/2`.
 On every chain of the Cyclone segment `exp(i m theta/n)` is an
 eigenfunction of both chain operators to 1.8e-14 (CTest `gk_tube_chain`).
 
+<a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, design.** Two kernels exist and are
+[timed](../benchmarks/gk-gpu/README.md), the code does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
+Boltzmann electrons in the Cyclone case (192 x 64 x 24 points) and needs 159 min on four A100 cards against 5.5 min on one
+([tables of arXiv:2209.06731](https://arxiv.org/abs/2209.06731)). With `h` the nonadiabatic part, `chi = J0 (phi - v_par A)` and `{,}` the E x B bracket
+
+```
+dh/dt + v_par dh/dl = (Z F/T) dchi/dt + N,    N = -i omega_d h + i (Z F/T) omega_* chi - {chi, h} + C[h],         (N1)
+h' + dt v_par dh'/dl = h + (Z F/T)(chi' - chi) + dt N,                                                          (N2)
+(phi', A')^T = (1 - R)^(-1) sum_s int d^3v (...) S h_old,    S = (1 + dt v_par d/dl)^(-1).                       (N3)
+```
+
+| Decision | Choice | Reason |
+|---|---|---|
+| velocity of the electrons | energy, pitch `lambda`, direction | both are constant along an orbit, so that (N2) has no mirror term. Its implicit solve is the largest cost of the Hermite-Laguerre scheme of [arXiv:2611.00675](https://arxiv.org/abs/2611.00675) |
+| velocity of the ions | Hermite and Laguerre functions as in GK1, explicit | ion transit does not limit the step |
+| streaming of the electrons | (N2) along the orbit, exact for a source linear in time between two points | two passes per orbit and no iteration. Trapped orbits close at their turning points, passing ones at the ends of the chain |
+| fields | (N3) with the matrix `R` of every chain, computed once per step size | `phi` and `A` stay implicit together, which removes the limit of the shear-Alfven wave. About 32 MB in the Cyclone case |
+| `N` | explicit, several stages | its largest frequencies are the drifts and the E x B flow, as with Boltzmann electrons |
+| bracket | tiles of 128 to 512 slabs, transforms in `x` for the kept `k_y` alone, then in `y` | 2.7 times faster than one batched transform in two dimensions |
+| precision | single, sums of the field equations in double | error of the bracket 3.5e-7 |
+| code | pointwise formulas from FortGen, loops and launches in CUDA C++, transforms by [cuFFT](https://docs.nvidia.com/cuda/cufft/) | load callbacks of cuFFT are avoided, since [large batches skipped them](https://github.com/JuliaGPU/CUDA.jl/issues/3623) in version 12.5 |
+
+Measured on an RTX PRO 6000 Blackwell Max-Q for 192 x 64 x 24 points:
+
+| Part of one stage | Size | Time |
+|---|---|---|
+| bracket | 2 species, 16 Hermite functions, 8 magnetic moments | 1.57 ms |
+| implicit streaming | 256 orbits in both directions | 0.46 ms |
+
+Estimate from these times: electrons on 256 orbits in both directions and ions on 16 x 8 functions are 15360 slabs, 3.9 ms of bracket. Two solves of (N2) add 0.9 ms. With as much again for
+drifts, collisions and field sums a stage takes 10 ms and a step of three stages 30 ms. At `dt = 0.04 a/v_i` the time of the GX run, 970 `a/v_i`, takes 12 min on one card. In the
+published implicit scheme the drifts of fast electrons allowed only 4 times the explicit step, 0.005, which would give 100 min here.
+
+Order of work, each with its gate:
+
+1. linear chain with (N2), (N3) in double precision on the CPU: growth rates of the integral equation (I1) within 1e-3 at every step size used later;
+2. largest stable step with the bracket, which decides the estimate above;
+3. the same on the GPU: CPU result within the error of single precision;
+4. Cyclone case with kinetic electrons: `Q_i = 23.6 +- 3.2`, `Q_e = 7.3 +- 0.9` of GX, then finite `beta` and a stellarator line.
+
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
 class.

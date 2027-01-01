@@ -1,0 +1,22 @@
+fortgen.kernel_ir.v1
+kernel orbit_leg
+precision real32
+target cuda
+arg h
+arg decay
+arg first
+arg second
+arg source
+arg next
+out after 10
+node 1 symbol h
+node 2 symbol decay
+node 3 symbol first
+node 4 symbol second
+node 5 symbol source
+node 6 symbol next
+node 7 mul 2 1 2
+node 8 mul 2 3 5
+node 9 mul 2 4 6
+node 10 add 3 7 8 9
+end
