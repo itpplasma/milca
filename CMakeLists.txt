@@ -371,7 +371,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_line_gradient.f90 src/continuum/gk_miller.f90
     src/continuum/gk_turbulent_flux.f90
     src/generated/milca_gk_tube_leaves.f90 src/continuum/gk_tube_nonlinear.f90
-    src/continuum/gk_tube_gradient.f90
+    src/continuum/gk_tube_gradient.f90 src/continuum/gk_tube_gpu.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
@@ -4972,6 +4972,7 @@ include(cmake/milca_ec_waves.cmake)
 include(cmake/milca_neutral_beam.cmake)
 include(cmake/milca_bundle.cmake)
 include(cmake/milca_ion_cyclotron.cmake)
+include(cmake/milca_gk_gpu.cmake)
 include(cmake/milca_mhd_batches.cmake)
 include(cmake/milca_e21.cmake)
 include(cmake/milca_operations.cmake)

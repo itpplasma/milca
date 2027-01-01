@@ -17,11 +17,13 @@ program test_gk_tube_gradient
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     character(512) :: path
-    integer :: st, variant
+    integer :: st, variant, m, seeds
     call get_command_argument(1, path)
     call gk_eik_read(trim(path), e, st)
     if (st /= 0) error stop 'eik'
     call gk_nl_segment(e, nz + 1, nz, g)
+    call random_seed(size=seeds)
+    call random_seed(put=[(17 + 3*m, m=1, seeds)])
     call balance()
     do variant = 1, 3
         call derivatives(variant)
@@ -62,9 +64,17 @@ contains
         type(gk_nl_t) :: s
         complex(dp), allocatable :: q(:, :, :, :, :), dq(:, :, :, :, :)
         real(dp) :: rate, flux, size_w, wg(2), wp(2), eps
+        integer :: i, j, k
         call setup(s, 1)
         s%d_perp = 0; s%hyp = 0; s%nu_v = 0; s%damp_ends = 0
+        ! Pressure a quarter period off the density gives every mode a flux of one sign
         call random_state(s, q, 0.01_dp)
+        do i = 2, s%nkx*s%nky
+            j = 1 + (i - 1)/s%nkx; m = i - (j - 1)*s%nkx
+            do k = 1, s%nz
+                q(:, :, k, m, j) = q(1, 1, k, m, j)*(1 + merge(0, 1, j == 1)*(0, 1)*(s%en(:, :, k) - 1.5_dp))*s%sf(:, :, k)
+            end do
+        end do
         s%q = q
         allocate (dq, mold=q)
         call gk_nl_rhs(s, q, dq)
@@ -76,8 +86,9 @@ contains
             abs(rate - s%tprim*flux)/size_w
         ! Rounding of 2e6 terms, far below the drive
         if (abs(rate - s%tprim*flux) > 1e-15_dp*size_w) error stop 'FAIL: free-energy balance'
-        if (abs(rate) < 1e5_dp*1e-15_dp*size_w) error stop 'FAIL: balance without content'
-        eps = 1e-3_dp
+        if (abs(rate) < 1e-4_dp*size_w) error stop 'FAIL: balance without content'
+        ! Exact at any size for a quadratic form
+        eps = sqrt(gk_nl_product(s, q, q)/gk_nl_product(s, dq, dq))
         call gk_nl_energy(s, q + eps*dq, wg(1), wp(1)); call gk_nl_energy(s, q - eps*dq, wg(2), wp(2))
         print '(a, es9.2)', 'dW/dt of gk_nl_energy, relative', abs((wg(1) + wp(1) - wg(2) - wp(2))/(2*eps) - rate)/abs(rate)
         if (abs((wg(1) + wp(1) - wg(2) - wp(2))/(2*eps) - rate) > 1e-9_dp*abs(rate)) error stop 'FAIL: energy of the balance'
