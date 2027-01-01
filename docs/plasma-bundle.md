@@ -8,12 +8,14 @@ milca_bundle check examples/bundle/tokamak                         # read, test,
 milca_bundle import equilibrium.eqdsk DIRECTORY --cocos 2          # from a G-EQDSK file
 milca_bundle import plasma.nc DIRECTORY --time 12.5                # from an IMAS file
 milca_bundle export DIRECTORY plasma.nc                            # to an IMAS file
+milca_bundle run DIRECTORY RESULTS                                 # all models that apply, with a report
+milca_bundle compare RESULTS OTHER                                 # two runs, or a run and another code
 ```
 
 `import` takes several files at once, a G-EQDSK, IMAS or VMEC `wout` file and walls in the STL format. Wherever a bundle is read, an IMAS file can take its place.
 
 The open standard is the data dictionary of IMAS [1] in the NetCDF files of imas-python [2]. `bundle.nml` exists because such a file can be written by hand and read
-in a diff. It adds nothing that the dictionary does not have, except the errors of beams and launchers as relative numbers and the name of a G-EQDSK, `wout` or STL file.
+in a diff. It adds nothing that the dictionary does not have, except the errors of beams and launchers as relative numbers, the name of a G-EQDSK, `wout` or STL file, and `rho_boundary`.
 
 ## Units
 
@@ -33,6 +35,7 @@ The file is a Fortran namelist. An unknown group or variable is an error. Groups
 | `&equilibrium` | `file` | G-EQDSK or VMEC `wout`, path from the directory of `bundle.nml` | | |
 | | `format` | `'eqdsk'` or `'wout'` | | from the content |
 | | `cocos` | [convention](#sign-conventions) of a G-EQDSK file, 1 to 8 or 11 to 18 | | error |
+| | `rho_boundary` | \(\rho\) of the profiles at the boundary of a `wout` file, if it holds only the inner part of the plasma | | 1 |
 | `&coils` | `file` | coils in the format of MAKEGRID | | |
 | | `currents` | factor of each group of coils, `EXTCUR` of VMEC: coil current = factor times fourth column | | 1 |
 | `&wall` * | `name` | | | |
@@ -121,6 +124,59 @@ current at the boundary more than 2 % and field of the coils more than 1 % from 
 
 Not tested: whether an STL mesh is closed and encloses the plasma, and whether poloidal field coils hold the equilibrium.
 
+## Run
+
+`milca_bundle run BUNDLE RESULTS` copies the bundle to `RESULTS/input`, writes the input of each program of MILCA next to it, runs the program and collects what it
+prints. Each program can be run again from there with its own input.
+
+| Model | Needs | Result |
+|---|---|---|
+| `account` | equilibrium | volume, and with profiles: thermal energy, mean density, bremsstrahlung, D-T power, integral of each source |
+| `nested_equilibrium` | G-EQDSK | equilibrium with nested surfaces as `wout`, for the models below that need one |
+| `neutral_beam` | profiles, ions, `&beam` of hydrogen | shine-through, heat, current, torque and pressures of fast ions |
+| `ec_heating` | profiles, `&launcher` | absorbed part and its place |
+| `neutron_load` | D and T, tokamak, `&wall` as polygon | largest, mean and smallest load |
+| `mhd_stability` | `wout` | growth rate of ballooning modes at \(\rho\) = 0.3, 0.5, 0.7, 0.8, 0.9 |
+| `neoclassical_surfaces` | `wout`, profiles, ions | bootstrap current from [drift kinetics](bootstrap-current.md#drift-kinetics) at \(\rho\) = 0.3, 0.5, 0.7 |
+| `alpha_orbits` | `wout`, D and T | only its input: hours of processor time. In three dimensions the same holds for `neoclassical_surfaces` |
+
+A model that does not apply or fails is listed with the reason. No model of ion cyclotron waves is run. The chart of a G-EQDSK file ends at 99 % of the poloidal
+flux, as a separatrix has no regular chart. All integrals and powers refer to the plasma inside of it, and `boundary in rho of the bundle` says where it lies.
+
+The drift-kinetic equation has one kind of ions. They get the effective charge and the temperature that gives them the pressure of all ions, because the current follows
+the gradient of the pressure. What this changes in the current has no error estimate here.
+
+Cost for the example: 100 s on 16 cores for two runs with the comparison.
+
+## Results
+
+`RESULTS` holds `report.md` for reading, `results.nml` for programs and `ledger.txt`, the [account of power and particles](power-ledger.md).
+Another code takes part with a `results.nml` and the bundle in `input`:
+
+```text
+&run version = 1, code = 'name of the code' /
+&result
+  model = 'account', name = 'thermal energy', unit = 'MJ'
+  value = 378.9, numerical = 0.02, input = 24.0, model_error = 0
+/
+&curve
+  model = 'neutral_beam', item = 'tangential', name = 'driven current', unit = 'A/m^2'
+  rho = 0.1 0.5 0.9, y = 1.5e5 6.0e4 1.0e4
+/
+```
+
+`item` is the name of the beam, launcher or wall. The errors are standard deviations: `numerical` from grids and samples, `input` from the errors in the bundle,
+`model_error` from what the model leaves out. A missing one means not known, and not zero.
+
+`compare` lists first what the two inputs do not share, then for each quantity in both the difference and the sum of the errors of both sides. Errors of the
+input count only if the inputs differ, errors of the models only if the codes differ.
+
+| Verdict | Difference | Errors of both |
+|---|---|---|
+| agree | within the errors | at most 1 % |
+| DIFFER | above the errors | all known |
+| undecided | otherwise | above 1 %, or one is not known |
+
 ## IMAS
 
 Written is version 4.1.1 of the dictionary, read are versions 3 and 4.
@@ -169,7 +225,51 @@ A VMEC `wout` file has no test in the repository. Checked once by hand with HSX 
 Shared by all of these are the definitions of the dictionary and of COCOS. The IMAS file of STEP states version 4 of the dictionary (\(\psi\) falls for positive current), its
 \(\psi\) rises from -28.7 to 0 Wb at +21.2 MA, which is the convention of version 3. The reader refuses it until `--cocos 11` is given.
 
-A comparison with measurements does not apply: this is an exchange format, no model.
+A comparison with measurements does not apply: this is an exchange format, no model. Measurements belong to the models that `run` calls.
+
+`bundle_run` ([test](../test/test_bundle_run.f90)) uses the same exact solution with profiles that give its pressure:
+
+| Statement | Measured | Limit | Origin of the limit |
+|---|---|---|---|
+| volume and thermal energy against the exact integrals | 1.5e-8, 1.4e-4 | 1e-4, 3e-4 | splines of \(\psi\), straight lines between 41 nodes |
+| D-T power at 10 keV against the table of Bosch and Hale [9] | 1.5e-4 | 6e-4 | four digits of the table |
+| bremsstrahlung of hydrogen at 1 keV against \(5.35\cdot10^{-37}n^2T^{1/2}\) | 4.6e-3 | 1e-2 | collisions between electrons |
+| input of `nested_equilibrium` for both signs of current and field: iota, pressure, boundary | 5e-6, 1e-5, 1.4e-5 | 2e-4 | interpolation of the grid |
+
+Not covered by a test: the temperature of the ions when the effective charge depends on the radius. It is constant in the example.
+
+`bundle_routes` ([test](../test/test_bundle_routes.f90)) runs the example from its G-EQDSK file and from the `wout` file that `nested_equilibrium` makes of it, so that the
+models read another file through another chart: 22 numbers differ by at most 4.1e-6, within the numerical errors that the runs state, and 12 profiles by at most
+1.1e-4 (root mean square). The models themselves are the same in both runs.
+
+Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md)):
+
+| Plasma | Quantity | MILCA | Other | Difference [%] | Errors of both [%] | Verdict |
+|---|---|---|---|---|---|---|
+| exact equilibrium, TORAX | volume [m³] | 670.90 | 670.89 | 0.0006 | 0.0025 | agree |
+| | thermal energy [MJ] | 378.87 | 378.88 | 0.004 | 0.040 | agree |
+| | mean density [10¹⁹ m⁻³] | 8.1800 | 8.1805 | 0.006 | 0.011 | agree |
+| | D-T power [MW] | 790.08 | 790.26 | 0.02 | 0.54 | agree |
+| | bremsstrahlung [MW] | 12.732 | 13.247 | 3.9 | not known | undecided |
+| | \(\langle j\cdot B\rangle\) at 0.3, 0.5, 0.7 [10⁶ T A/m²] | 1.301, 1.637, 1.841 | 1.204, 1.518, 1.719 | 7.4, 7.3, 6.6 | not known | undecided |
+| STEP flat top, TORAX | volume | 710.54 | 703.71 | 0.96 | 0.39 | DIFFER |
+| | thermal energy | 611.37 | 608.88 | 0.41 | 0.37 | DIFFER |
+| | mean density | 15.241 | 15.277 | 0.24 | 0.74 | agree |
+| | D-T power | 1687.0 | 1703.3 | 0.96 | 0.94 | DIFFER |
+| | bremsstrahlung | 109.12 | 112.49 | 3.0 | not known | undecided |
+| | \(\langle j\cdot B\rangle\) | 1.209, 1.262, 1.474 | 1.342, 1.393, 1.541 | 9.9, 9.4, 4.4 | not known | undecided |
+| STEP flat top, file of JETTO | volume | 710.54 | 704.60 | 0.84 | not known | undecided |
+| | \(\langle j\cdot B\rangle\) | 1.209, 1.262, 1.474 | 1.644, 1.716, 1.925 | 26, 26, 23 | not known | undecided |
+
+- Integrals of the exact equilibrium agree with TORAX [10] within the errors of both. Shared are the input and, for the D-T power, the fit of Bosch and Hale.
+- Bremsstrahlung: the cause is the relativistic correction. TORAX takes the fit of Stott, MILCA one with separate terms for ions and electrons. Both fits
+  on the profiles of TORAX have the ratio 1.0403, which is the ratio of both results (1.0405). Which of them is closer to the exact radiation is not decided here.
+- Bootstrap current: TORAX evaluates the formula of Redl. The same formula in MILCA gives 1.209 at \(\rho=0.3\) on the exact equilibrium, 1.204 comes from TORAX. The rest is the
+  difference between the formula and the drift-kinetic equation, which agrees with NEO-2 and SFINCS to [1 %](bootstrap-current.md#comparison-with-sfincs-and-neo-2) for one kind of ions.
+- STEP: independent contours of \(\psi\) enclose 708.1 m³. MILCA is 0.34 % above, within the 0.35 % it states, TORAX 0.6 % and the file of JETTO 0.5 % below. TORAX also takes its own
+  charges of the impurities and one ratio of D to T for all radii, so that its energy and power do not belong to quite the same plasma.
+- STEP: **the bootstrap current is open**. JETTO lies 23 to 26 % above MILCA and 10 to 18 % above the formula of Redl in MILCA (1.490, 1.538, 1.638 at the three
+  radii). Which model JETTO used is not in the file, and the five ions of this plasma are one kind in the equation of MILCA. A solution with all ions would decide it.
 
 ## Sources
 
@@ -181,3 +281,5 @@ A comparison with measurements does not apply: this is an exchange format, no mo
 6. H. Lütjens, A. Bondeson and O. Sauter, Comput. Phys. Commun. 97, 219 (1996).
 7. J. Citrin et al., Nucl. Fusion 50, 115007 (2010). Files in TORAX, [github.com/google-deepmind/torax](https://github.com/google-deepmind/torax), Apache-2.0.
 8. STEP flat top SPP-001 of OpenSTEP, CC BY 4.0, in the files of TORAX.
+9. H.-S. Bosch and G. M. Hale, Nucl. Fusion 32, 611 (1992).
+10. TORAX 2.0.0, [github.com/google-deepmind/torax](https://github.com/google-deepmind/torax), Apache-2.0, run only. J. Citrin et al., arXiv:2406.06718 (2024).

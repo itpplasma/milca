@@ -468,6 +468,8 @@ contains
         call refuse('cocos = 1', 'cocos = 11', 'Use cocos = 1')
         ! The wrong direction of phi, which only the coils show
         call refuse('cocos = 1', 'cocos = 2', 'Check currents, their signs')
+        call refuse('cocos = 1', 'cocos = 1, rho_boundary = 0.9', 'belongs to a wout file')
+        call refuse('cocos = 1', 'cocos = 1, rho_boundary = 99', 'between 0.5 and 1')
         call refuse("file = 'equilibrium.eqdsk'", "file = 'absent.eqdsk'", 'cannot open')
         call refuse("format = 'eqdsk'", "format = 'wout'", 'no NetCDF')
         call refuse("format = 'eqdsk'", "format = 'chease'", 'known are')
