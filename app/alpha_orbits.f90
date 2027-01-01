@@ -10,6 +10,7 @@ program alpha_orbits
         boozer_mc_control_t, boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, BOOZER_MC_OK, &
         END_THERMAL, END_LOST, END_EXCHANGE, boozer_mc_tally_t, &
         TALLY_PROMPT, TALLY_ORBIT, TALLY_EXCHANGE
+    use milca_boozer_mc_gpu, only: boozer_mc_gpu_t, boozer_mc_gpu_init, boozer_mc_gpu_run, GPU_ABSENT
     use milca_beam_stopping, only: beam_stopping_build
     use milca_chart_file, only: chart_file_read
     use milca_edge_case, only: geometry_read, geometry_setup, wall_field => field, wall_mesh => mesh
@@ -71,12 +72,17 @@ program alpha_orbits
     ! Largest variation of the covariant components on a surface over G
     real(dp) :: most_deviation = 0.02_dp
     type(boozer_mc_control_t) :: control
+    ! 'gpu': rates in single, place and time in double precision. 'gpu-double': all in double.
+    character(16) :: device = 'cpu'
+    integer :: lanes = 0
+    type(boozer_mc_gpu_t) :: card
+    integer, allocatable :: steps(:)
     namelist /alpha/ equilibrium, density, temperature, births, times, energy, field, ion_mass, &
         ion_charge, ion_share, boozer, surfaces, grid, control, markers_file, &
         births_file, mass, strength_file, own_lambda, radial, most_deviation, &
         charge, beam_file, ion_temperature, atoms, power, profiles_file, errors_file, shells, &
         impurity, source_time, source_factor, profile_times, wall_file, hits_file, &
-        most_field
+        most_field, device, lanes
     class(flux_equilibrium_t), allocatable :: source
     type(vmec_flux_t) :: vmec
     type(sfl_flux_t), target :: chart
@@ -201,8 +207,23 @@ program alpha_orbits
         if (allocated(exchange)) exchange%outside => outside
     end if
     call system_clock(clock(2))
-    call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
-        energies, weights, tally, exchange, outside)
+    select case (device)
+    case ('cpu')
+        call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
+            energies, weights, tally, exchange, outside)
+    case ('gpu', 'gpu-double')
+        if (control%collisions .or. allocated(tally) .or. allocated(exchange) .or. &
+            allocated(outside)) call fail('collisions, atoms, profiles and walls run on the CPU only')
+        call boozer_mc_gpu_init(card, f, device == 'gpu', status)
+        if (status == GPU_ABSENT) call fail('no GPU, or built without MILCA_ENABLE_CUDA')
+        if (lanes > 0) card%lanes = lanes
+        if (status == BOOZER_MC_OK) call boozer_mc_gpu_run(card, f, particle%mass, charge, &
+            energy*qe, control, ends, status, given, energies, steps)
+        if (status == BOOZER_MC_OK) write (error_unit, '(a, es10.3)') 'attempted steps: ', &
+            sum(real(steps, dp))
+    case default
+        call fail('device is cpu, gpu or gpu-double')
+    end select
     if (status /= BOOZER_MC_OK) call fail('orbits')
     call system_clock(clock(3))
     print '(a)', 'time_s,lost,error,energy_lost,error,slowed_down'

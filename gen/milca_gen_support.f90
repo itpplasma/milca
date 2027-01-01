@@ -12,12 +12,15 @@ module milca_gen_support
     use fortgen_batch_layout, only: GROUP_INPUT, GROUP_OUTPUT
     use fortgen_string, only: fg_str => str
     use fortsym_optimize, only: program_cost
+    use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir
+    use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_cuda_device_ir, TARGET_CUDA
+    use fortsym_precision, only: PRECISION_REAL32, PRECISION_REAL64
     use fortsym_rigorous_emit, only: rigorous_kernel_spec_t, rigorous_runtime_t, &
                                      interval_runtime, emit_rigorous_kernel
     implicit none
     private
     include 'milca_fortsym_revision.inc'
-    public :: fortsym_revision, leaf_writer_t, batch_layout_t, GROUP_INPUT, GROUP_OUTPUT
+    public :: fortsym_revision, emit_cuda, leaf_writer_t, batch_layout_t, GROUP_INPUT, GROUP_OUTPUT
 
     !> Writes one generated leaf module in the current FortSym context; the
     !> writer owns the output unit and the leaf conventions.
@@ -156,6 +159,41 @@ contains
                                             flag(vjp_interval))
         if (flag(interval)) call w%emit(name//'_interval', args, outputs, roots, &
                                         rigorous=.true.)
+    end subroutine
+
+    !> Write the leaf to a CUDA header in single and double precision, as <name>_f32 and
+    !> <name>_f64.
+    subroutine emit_cuda(unit, generator, name, args, outputs, roots)
+        integer, intent(in) :: unit
+        character(*), intent(in) :: generator, name, args(:), outputs(:)
+        type(expr_t), intent(in) :: roots(:)
+        type(kernel_ir_t) :: ir
+        type(kernel_emit_spec_t) :: spec
+        character(:), allocatable :: message, source
+        logical :: ok
+        integer :: j, k
+
+        call lower_kernel_ir(roots, ir, ok, message)
+        if (.not. ok) error stop message
+        spec%target = TARGET_CUDA
+        spec%generator = str(generator)
+        spec%generator_revision = str(fortsym_revision)
+        spec%regenerate_command = str(generator//' from pinned FortSym build')
+        allocate (spec%args(size(args)), spec%outputs(size(outputs)))
+        do j = 1, size(args)
+            spec%args(j) = str(trim(args(j)))
+        end do
+        do j = 1, size(outputs)
+            spec%outputs(j) = str(trim(outputs(j)))
+        end do
+        do k = 1, 2
+            spec%name = str(name//merge('_f32', '_f64', k == 1))
+            spec%precision = merge(PRECISION_REAL32, PRECISION_REAL64, k == 1)
+            source = chars(emit_cuda_device_ir(ir, spec, ok, message))
+            if (.not. ok) error stop message
+            j = verify(source, new_line('a'), back=.true.)
+            write (unit, '(a)') source(:j)
+        end do
     end subroutine
 
     !> Emit `<name>_batch_mod` with `<name>_batch(batch_n, varying..., outputs...,
