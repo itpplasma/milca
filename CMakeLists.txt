@@ -357,7 +357,7 @@ foreach(gate derivatives physics energy covariance)
     set_tests_properties(vrmhd_${gate} PROPERTIES LABELS rm1)
 endforeach()
 target_sources(milca_core PRIVATE src/generated/milca_leaves.f90 src/core/laboratory.f90
-    src/core/sort_keys.f90 src/core/real_identity.f90
+    src/core/sort_keys.f90 src/core/real_identity.f90 src/core/power_ledger.f90
     src/generated/milca_species_leaves.f90 src/core/species.f90)
 target_sources(milca_pairs PRIVATE src/generated/milca_coulomb_leaves.f90 src/pairs/ewald.f90
     src/generated/milca_ocp_leaves.f90 src/pairs/near_encounter.f90 src/pairs/pme.f90

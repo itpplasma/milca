@@ -1,0 +1,126 @@
+# Account of power, particles and reactions
+
+Where does the launched power go, and which loss power, confinement time, gain or mean density does a number refer to?
+
+Every program writes its results as one ledger (`src/core/power_ledger.f90`). A quantity that exists in several conventions has one entry per convention.
+The quotient or difference of two unlike entries stops with both definitions, and so does `loss_reduced` with another share \(\lambda\) of the line radiation.
+
+## Balances
+
+| Balance | Sources | Losses |
+|---|---|---|
+| external | `p_beam`, `p_electron_cyclotron`, `p_ion_cyclotron`, `p_other` | `p_shine`, `p_missed`, `p_unabsorbed`, `p_fast_born`, `p_direct` |
+| fast | `p_fast_born`, `p_charged` | `p_prompt`, `p_collisional`, `p_exchange`, `p_fast_lost`, `p_to_electrons`, `p_to_ions`, `p_thermalised`, `p_fast_heat`, `dw_fast` |
+| thermal | `p_direct`, `p_ohmic`, `p_to_electrons`, `p_to_ions`, `p_thermalised`, `p_fast_heat` | `p_bremsstrahlung`, `p_line`, `p_synchrotron`, `p_radiated`, `p_atoms`, `p_transport`, `dw_thermal` |
+| fusion | `p_charged`, `p_neutron` | `p_fusion` |
+| charged, neutron | rate times energy of each reaction | `p_charged`, `p_neutron` |
+| ions H, D, T, He-3, He-4 | fuelled, injected, born | burnt, lost, rate of change |
+| born, burnt | reactions times nuclei per reaction | born, burnt |
+
+Each balance is a row \(r_k\) with entries ±1 or the energy per reaction. With the ledger \(x\)
+
+$$
+d_k=r_k\cdot x,\qquad \epsilon_k=\frac{2\,d_k}{\sum_i|r_{ki}x_i|},\qquad \text{closed if }|\epsilon_k|\le10^{-12}. \tag{1}
+$$
+
+| Verdict | Meaning |
+|---|---|
+| closed, violated | all terms known |
+| open | a term is unknown, its name is printed |
+| trivial | a term was calculated as the remainder of this balance, so that it tests nothing |
+
+A value is given, calculated, a remainder, neglected (zero, because the model lacks it), contained or unknown.
+Contained: only the sum is known, which `p_radiated`, `p_fast_lost`, `p_fast_heat`, `w_total` and `dw_total` hold. What treats a part unlike its sum is then
+unknown, `loss_reduced` for radiation that is not split.
+
+| Reaction | Energy [MeV] | Neutron [MeV] |
+|---|---|---|
+| D(t,n)⁴He | 17.59 | 14.07 |
+| D(d,n)³He | 3.269 | 2.450 |
+| D(d,p)T | 4.033 | |
+| ³He(d,p)⁴He | 18.353 | |
+
+The energies follow from the atomic masses. Only the D-T neutron has the customary 14.07 MeV of the other modules and of most codes: energy and momentum of two bodies at rest
+give 14.03 MeV, hence 3.56 and not 3.52 MeV for the alpha particle. Every alpha power with this value is 1.2 % low.
+
+The rates are kept apart for thermal, beam-target and beam-beam pairs.
+
+## Conventions
+
+\(P_L\) launched without ohmic, \(P_A\) absorbed = \(P_L\) less shine-through, missed and unabsorbed power, \(P_\Omega\) ohmic, \(P_c\) charged products at birth,
+\(P_h\) heat to the thermal plasma, \(P_{cx}\) charge exchange of fast ions, \(\dot W=\dot W_{th}+\dot W_f\).
+
+| Loss power | Definition | Used by |
+|---|---|---|
+| `loss_thermal` | \(P_h-\dot W_{th}\), radiation not subtracted | ITPA database, IPB98(y,2), ITPA20 [1, 2] |
+| `loss_reduced` | the same \(-P_{br}-P_{syn}-\lambda P_{line}\), \(\lambda=1/3\) | ITER design [3], \(\lambda\) from its 86 MW |
+| `p_transport` | through the separatrix, all radiation of the core subtracted | loads of the divertor |
+| `loss_confined` | \(P_A+P_\Omega+P_c-\dot W\) | all losses of a plasma, lost fast ions too |
+| `loss_input` | \(P_L+P_\Omega-\dot W\) | TFTR [4] |
+| `loss_diamagnetic` | \(P_A+P_\Omega+P_c-P_{cx}-\dot W_{dia}\) | JET [5] |
+| `loss_absorbed` | \(P_A+P_\Omega+P_c\) | ISS95, ISS04 [6] |
+
+By the fast balance \(P_h-\dot W_{th}=P_A+P_\Omega+P_c-\dot W\) − lost fast ions, the form in which the ITPA database states it.
+The sources of ISS04 read here say "absorbed power" and do not mention \(\dot W\).
+
+| Confinement time | Energy | over |
+|---|---|---|
+| `tau_thermal` | \(W_{th}\) | `loss_thermal` |
+| `tau_reduced` | \(W_{th}\) | `loss_reduced` |
+| `tau_input` | \(W_{th}+W_f\) | `loss_input` |
+| `tau_absorbed` | \(W_{dia}\) | `loss_absorbed` |
+| `tau_diamagnetic` | \(W_{dia}\) | `loss_diamagnetic` |
+
+| Gain | \(P_{fus}\) over | Name in the source |
+|---|---|---|
+| `gain_auxiliary` | \(P_L\) | \(Q\) of ITER [3], \(Q_{sci}\) [7] |
+| `gain_input` | \(P_L+P_\Omega\) | \(Q_{in}\) of JET [5] |
+| `gain_absorbed` | \(P_A\) | \(Q_{fuel}\) [7] |
+| `gain_steady` | \(P_A+P_\Omega-\dot W\) | \(Q^P_{tot}\) of JET [5] |
+| `gain_thermal` | thermal reactions over `loss_thermal` less the heat of their products | \(Q^P_{th}\) of JET [5] |
+
+| Quantity | Entries |
+|---|---|
+| electron density | mean over \(\rho\), mean over a chord, mean over the volume, axis |
+| minor radius | from the volume, from the toroidal flux, half of the width |
+| elongation | \(V/(2\pi^2Ra^2)\) of IPB98 and ITPA20, height over width |
+| \(\iota\) at 2/3 of the minor radius | field of the coils, equilibrium with pressure and current |
+| confinement factor | over IPB98(y,2), over ISS95, over ISS04, and the mean \(f_{ren}\) of a configuration over ISS95, normalised to W7-AS with limiter [6] |
+
+A derived entry \(q=(a\cdot x)/(b\cdot x)\) has the derivative \(dq=(a-q\,b)\cdot dx/(b\cdot x)\) (`change`). A given value of such an entry, for example a published gain, is not overwritten. Derived entries and their changes take 20 µs together.
+
+## Checks
+
+`test_power_ledger`. The values in the sources carry two or three digits. The tolerance is the sum of \(|\partial q/\partial x_i|\) times half of the last digit of every input, plus half of
+the last digit of the result.
+
+| Discharge | Quantity | Ledger | Printed | Tolerance |
+|---|---|---|---|---|
+| JET 42976 [5] | `loss_thermal` [MW] | 13.22 | 13.2 | 0.21 |
+| | `tau_thermal` [s] | 0.908 | 0.90 | 0.019 |
+| | `gain_input` | 0.553 | 0.55 | 0.008 |
+| | `gain_thermal` | 0.70 | 0.69 | 0.19, error of the source |
+| | fusion power of 5.0·10¹⁸ neutrons/s [MW] | 14.09 | 14.2 | 0.19 |
+| | alpha power of the same [MW] | 2.82 | 2.83 | 0.03 |
+| JET 42746, 42940 [5] | `tau_diamagnetic` [s] | 1.16, 0.77 | 1.1, 0.8 | 0.26, 0.14 |
+| TFTR 68522, 76778, 80539, 83546 [4] | `tau_input` [s] | 0.185, 0.243, 0.172, 0.329 | 0.19, 0.24, 0.18, 0.34 | 0.011, 0.012, 0.009, 0.022 |
+| ITER, 400 MW [3] | `loss_thermal`, `loss_reduced` [MW] | 121, 86.3 | 121, 86 | 0, 0.5 |
+| | `tau_reduced` [s] | 3.74 | 3.7 | 0.15 |
+
+- The definition changes a number more than its error. JET 42976 has a gain of 0.55 over the input and 0.95 ± 0.17 over the losses. ITER has 3.7 s with and 2.7 s without radiation subtracted.
+- Table II of [5] prints \(P_{DT}/P_{abs}=0.60\) next to \(P_{DT}=14.2\) and \(P_{abs}=21.9\) MW, whose quotient is 0.65. The printed value follows with the whole heat to the thermal plasma, 23.5 MW with the alpha particles.
+- The table of TFTR does not print the ohmic power. 0 to 1 MW is assumed and enters the tolerance. At 80539 the deviation uses 90 % of it.
+- JET 42746 is a weak test: leaving out the shine-through also stays within the tolerance. At 42940 it does not.
+- \(P_\Omega\) and rotation: [5] counts the energy of rotation apart. The ledger has no entry for it, so its \(Q^P_{tot}\) is not recomputed.
+
+## Sources
+
+1. Verdoolaege et al., Nucl. Fusion 61, 076006 (2021), [text](https://pure.mpg.de/rest/items/item_3325255_5/component/file_3357083/content): shine-through, charge exchange and orbit losses subtracted, radiation not
+2. [Manual of the ITPA profile database](https://web.archive.org/web/2015/http://tokamak-profiledb.ccfe.ac.uk/DOCS/PDBMAN/pdbman.html)
+3. ITER-FEAT design progress report, June 2000, Table 2.2-1, [archived copy](https://web.archive.org/web/2005/http://fire.pppl.gov/iterfeat_desprog.pdf)
+4. Hawryluk, [PPPL-3234](https://bp-pub.pppl.gov/pub_report/1997/PPPL-3234.pdf) (1997), Table IV
+5. Keilhacker et al., JET-P(98)36, Tables II and III, [archived copy](https://web.archive.org/web/2020/http://www.euro-fusionscipub.org/wp-content/uploads/2014/11/JETP98036.pdf)
+6. Dinklage et al., Fusion Sci. Technol. 51, 1 (2007), [preprint](https://pure.mpg.de/rest/items/item_2142852_1/component/file_2142851/content)
+7. Wurzel and Hsu, Phys. Plasmas 29, 062103 (2022), [arXiv:2105.10954](https://arxiv.org/abs/2105.10954), (14) and (15)
+
+No code was read for the module.

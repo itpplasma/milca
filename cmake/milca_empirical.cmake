@@ -3,6 +3,20 @@ target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empiri
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
     src/empirical/next_measurement.f90)
+# One account of energy, power, particles and reactions (docs/power-ledger.md)
+add_executable(test_power_ledger test/test_power_ledger.f90)
+target_link_libraries(test_power_ledger PRIVATE milca_core)
+add_test(NAME power_ledger COMMAND test_power_ledger)
+add_test(NAME power_ledger_unlike COMMAND test_power_ledger unlike)
+set_tests_properties(power_ledger_unlike PROPERTIES
+    PASS_REGULAR_EXPRESSION "power ledger: unlike definitions")
+add_test(NAME power_ledger_share COMMAND test_power_ledger share)
+set_tests_properties(power_ledger_share PROPERTIES
+    PASS_REGULAR_EXPRESSION "power ledger: unlike shares of the line radiation")
+milca_test_labels(power_ledger_share fast CLASSES core TARGETS test_power_ledger)
+set_tests_properties(power_ledger power_ledger_unlike power_ledger_share PROPERTIES TIMEOUT 30)
+milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
+milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
 foreach(name model_budget scaling_law model_chain)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
