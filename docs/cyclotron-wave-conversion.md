@@ -39,7 +39,7 @@ The rays follow $\dot x=-\partial_N\mathrm{Re}D$, $\dot N=\partial_x\mathrm{Re}D
 
 **Damping.** Next to the resonance the electrons that take energy gain mass and fall behind. With $\theta=T_e/(mc^2)$ and the resonance $\gamma=nY+N_\parallel u_\parallel$
 
-$$\mathrm{Im}D = \frac{\pi X}{2\theta^2K_2(1/\theta)}\sum_n\int\gamma\,J_n^2\Big(\frac{N_\perp u_\perp}{Y}\Big)e^{-\gamma/\theta}\,du_\parallel,\qquad u_\perp^2=\gamma^2-1-u_\parallel^2\ge0. \tag{C5}$$
+$$\mathrm{Im}D = \frac{\pi X}{2\theta^2K_2(1/\theta)}\sum_n\int\gamma^2J_n^2\Big(\frac{N_\perp u_\perp}{Y}\Big)e^{-\gamma/\theta}\,du_\parallel,\qquad u_\perp^2=\gamma^2-1-u_\parallel^2\ge0. \tag{C5}$$
 
 Im of (C4) is 76 times as large at $Y=0.95$, $N_\parallel=0.35$, $N_\perp=55$, 1 keV. Re of (C4) has no relativistic mass either and diverges at $Y=1$, $N_\parallel=0$. A ray ends at
 $1-Y=2\theta$ and leaves its power there, which fixes the place to about $2\theta R$.
@@ -124,11 +124,11 @@ relativistic damping in both:
 
 | Toroidal, poloidal angle | | Converted | $R$ [m] | $Z$ [m] | $\rho$ | $N_\parallel$ |
 |---|---|---|---|---|---|---|
-| -33°, 8° | MILCA | 0.985 | 0.9883 | 0.0439 | 0.109 | 0.450 |
+| -33°, 8° | MILCA | 0.985 | 0.9883 | 0.0438 | 0.109 | 0.450 |
 | | GENRAY | 0.985 | 0.9886 | 0.0439 | 0.101 | 0.449 |
 | -35°, 5° | MILCA | 0.772 | 0.9763 | 0.0430 | 0.125 | 0.384 |
 | | GENRAY | 0.770 | 0.9761 | 0.0430 | 0.124 | 0.380 |
-| -30°, 5° | MILCA | 0.346 | 0.9763 | 0.0419 | 0.123 | 0.382 |
+| -30°, 5° | MILCA | 0.346 | 0.9763 | 0.0419 | 0.123 | 0.381 |
 | | GENRAY | 0.354 | 0.9753 | 0.0417 | 0.123 | 0.373 |
 | -35°, 10° | MILCA | 0.783 | 0.9967 | 0.0446 | 0.105 | 0.496 |
 | | GENRAY | 0.842 | 0.9932 | 0.0446 | 0.099 | 0.475 |

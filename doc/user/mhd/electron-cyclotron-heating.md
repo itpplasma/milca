@@ -68,9 +68,9 @@ With `bernstein = .true.` an O mode beam on a plasma above the cut-off density c
 O mode absorbed            0.00000    0.00E+00
 converted                  0.80024    6.59E-04
 Bernstein absorbed         0.80024    6.59E-04
-mean rho                   0.19278    8.75E-06
-width in rho (rms)         0.02700    1.09E-03
-N along B, absorbed       -0.39584    4.20E-04
+mean rho                   0.19305    2.73E-06
+width in rho (rms)         0.02690    1.04E-03
+N along B, absorbed       -0.39597    3.70E-04
 left                       0.19976
 ```
 

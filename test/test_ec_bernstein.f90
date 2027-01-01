@@ -44,23 +44,37 @@ contains
     end function gordeyev
 
     complex(dp) function trubnikov(perp2, par, x, y, u) result(d)
-        ! D of a relativistic Maxwellian along the orbits in the time tau over gamma,
-        ! N^2 - (X/theta) (-i int_0^inf w K_2(xi)/(theta xi^2 K_2(1/theta)) dt - K_1/K_2),
+        ! D of a relativistic Maxwellian along the orbits. The charge that a potential draws is
+        ! N^2 + (X/theta) (1 + i int_0^inf <gamma exp(i phase)> dt) with the proper time t, and
+        ! <gamma exp(i phase)> = (w^2 K_3(xi)/xi^3 - K_2(xi)/xi^2)/(theta K_2(1/theta)),
         ! w = 1/theta - i t, xi^2 = w^2 + (N_par t)^2 + (2 N_perp/Y)^2 sin(Y t/2)^2. It has neither
         ! harmonics nor Bessel functions of the real kind
         real(dp), intent(in) :: perp2, par, x, y, u
-        real(dp) :: theta, h, t, last
-        complex(dp) :: s, w, xi
+        real(dp) :: theta, h, last
+        complex(dp) :: s
         integer :: i, n
-        theta = u/2; last = sqrt(160/(par**2*theta)); n = 400000; h = last/n; s = 0.5_dp
+        theta = u/2; last = sqrt(160/(par**2*theta)); n = 400000; h = last/n
+        s = average(0.0_dp)/2
         do i = 1, n
-            t = i*h; w = 1/theta - (0, 1)*t
-            xi = sqrt(w**2 + (par*t)**2 + 4*perp2/y**2*sin(y*t/2)**2)
-            s = s + w/(theta*xi**2)*k2(xi)/k2(cmplx(1/theta, 0, dp))*exp(1/theta - xi)
+            s = s + average(i*h)
         end do
         s = s*h + (0, 1)*h**2/12
-        d = perp2 + par**2 + x/theta*((0, 1)*s + 1 - 3*theta/2 + 15*theta**2/8)
+        d = perp2 + par**2 + x/theta*((0, 1)*s + 1)
     contains
+        complex(dp) function average(t)
+            real(dp), intent(in) :: t
+            complex(dp) :: w, xi
+            w = 1/theta - (0, 1)*t
+            xi = sqrt(w**2 + (par*t)**2 + 4*perp2/y**2*sin(y*t/2)**2)
+            average = (w**2*k3(xi)/xi - k2(xi))/(theta*xi**2*k2(cmplx(1/theta, 0, dp)))*exp(1/theta - xi)
+        end function average
+
+        complex(dp) function k3(z)
+            ! K_3(z) exp(z) sqrt(z), up to the factor of k2
+            complex(dp), intent(in) :: z
+            k3 = (1 + 35/(8*z) + 945/(128*z**2) + 3465/(1024*z**3))/sqrt(z)
+        end function k3
+
         complex(dp) function k2(z)
             ! K_2(z) exp(z) sqrt(z)
             complex(dp), intent(in) :: z

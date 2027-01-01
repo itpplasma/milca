@@ -85,7 +85,8 @@ contains
     real(dp) function bernstein_damping(perp2, par, x, y, u) result(damping)
         !! Im D of a relativistic Maxwellian with theta = u/2. The resonance gamma = n Y + N_par u_par
         !! leaves one integral per harmonic over the momentum u_par along the field,
-        !! pi X/(2 theta^2 K_2(1/theta)) int gamma J_n^2(N_perp u_perp/Y) exp(-gamma/theta) du_par.
+        !! pi X/(2 theta^2 K_2(1/theta)) int gamma^2 J_n^2(N_perp u_perp/Y) exp(-gamma/theta) du_par.
+        !! One gamma is the volume element, the other the time in units of the slower gyration.
         !! For omega next to the cyclotron frequency the electrons that gain mass fall behind, so that
         !! Im D of bernstein_dispersion is too large by a multiple there.
         real(dp), intent(in) :: perp2, par, x, y, u
@@ -113,7 +114,7 @@ contains
             do i = 1, points
                 gam = n*y + p*node(i)
                 j = bessel_jn(abs(n), sqrt(perp2*max(gam**2 - 1 - node(i)**2, 0.0_dp))/y)
-                damping = damping + weight(i)*gam*j**2*exp(-(gam - 1)/theta)
+                damping = damping + weight(i)*gam**2*j**2*exp(-(gam - 1)/theta)
             end do
         end do
         damping = pi*x/(2*theta**2*norm)*damping
