@@ -314,18 +314,20 @@ contains
         status = 0
     end subroutine beam_births
 
-    real(dp) function beam_shielding(space, k, plasma) result(shield)
-        !! Share (16) of the current of the fast ions in the shell k that the electrons leave
+    real(dp) function beam_shielding(space, k, plasma, charge) result(shield)
+        !! Share (16) of the current of fast ions of the charge number in the shell k that the
+        !! electrons leave
         type(beam_space_t), intent(in) :: space
         integer, intent(in) :: k
         type(beam_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: charge
         real(dp) :: n, t, nue, qr, l31
         call plasma%at((k - 0.5_dp)/size(space%volume), n, t)
         call bootstrap_collisionality(space%surface(k), 0.0_dp, n*1.0e20_dp, t*1.0e3_dp, &
             plasma%zeff, nue, qr)
         call bootstrap_l31(space%surface(k)%trapped, nue, plasma%zeff, &
             sqrt(max(plasma%zeff - 1, 0.0_dp)), l31)
-        call beam_shield(1.0_dp, plasma%zeff, l31, shield)
+        call beam_shield(charge, plasma%zeff, l31, shield)
     end function beam_shielding
 
     type(fast_ion_profiles_t) function beam_profiles(space, beam, plasma, result) result(o)

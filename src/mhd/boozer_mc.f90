@@ -110,6 +110,8 @@ module milca_boozer_mc
         !> [J], not computed if not allocated
         real(dp), allocatable :: rate(:, :, :)
         real(dp) :: lowest = 0, spacing = 1
+        !> charge number of the ions, set by boozer_mc_run
+        real(dp) :: charge = 1
         !> (TALLY_N, shell, age, batch); number [1/s] and energy [W] of the losses
         !> (2, TALLY_PROMPT .. TALLY_EXCHANGE, age, batch), and of the ions alive at the edges
         !> of the ages (2, edge, batch)
@@ -393,6 +395,7 @@ contains
             end do
         end if
         if (present(tally)) then
+            tally%charge = charge
             if (.not. allocated(tally%age)) tally%age = [0.0_dp, control%t_max]
             bins = size(tally%age) - 1
             if (bins < 1 .or. tally%shells < 1 .or. tally%batches < 2) return

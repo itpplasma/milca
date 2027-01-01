@@ -15,7 +15,7 @@ program test_fuel_mixture
     use milca_profile_ledger, only: profile_ledger
     use milca_profile_transport, only: composition, inputs, node_power, profile_input_t, &
         profile_beam_t, profile_beams, profile_mixture, profile_model_t, profile_reactions, &
-        profile_state_t
+        profile_state_t, profile_fast_ions, profile_fast_t
     implicit none
     real(dp), parameter :: kev = 1.602176634e-16_dp, pi = acos(-1.0_dp)
     ! Bosch and Hale, Nucl. Fusion 32, 611 (1992), Table VIII [cm^3/s]: D-T, D-D to n, D-D to p,
@@ -466,6 +466,8 @@ contains
             end do
         end do
         call check('ash in the friction', op%helium, 0.04_dp, 0.005_dp)
+        call check('enough ions of both beams', merge(1.0_dp, 0.0_dp, op%fast <= 1), 1.0_dp, 0.0_dp)
+        call missing_isotope(options, g, model, input, profile)
 
         worst = 0
         do j = 1, size(delta)
@@ -484,6 +486,33 @@ contains
         call check('d fusion with beams', worst(2), 0.0_dp, 1.0e-6_dp)
         call check('d neutrons with beams', worst(3), 0.0_dp, 1.0e-6_dp)
     end subroutine beams_of_map
+
+    subroutine missing_isotope(options, g, model, input, profile)
+        ! The ions of a tritium beam are part of the tritium. In a plasma without it the thermal
+        ! D-T reactions would be negative, so both programs have to refuse it
+        type(map_options_t), intent(in) :: options
+        type(profile_geometry_t), intent(in) :: g
+        type(profile_model_t), intent(inout) :: model
+        type(profile_input_t), intent(in) :: input
+        type(profile_state_t), intent(in) :: profile
+        type(operating_map_t) :: map
+        type(operating_t) :: op
+        type(profile_fast_t) :: fast
+        real(dp) :: without(4)
+        real(dp), allocatable :: delta(:)
+        without = amount; without(TRITIUM) = 0
+        call plain(map, [fuel(without), given_t('absorbed_beam_power', 20.0_dp), &
+            given_t('beam_energy', 110.0_dp), given_t('helium_time_ratio', 1.0e-9_dp)], &
+            [limit_t('neutron_power', value=10.0_dp)], options)
+        allocate (delta, source=0*map%middle)
+        call state(map, delta, op)
+        call check('map without the isotope of a beam', merge(1.0_dp, 0.0_dp, op%fast > 1), 1.0_dp, &
+            0.0_dp)
+        model%amount = without
+        call profile_mixture(model)
+        fast = profile_fast_ions(g, model, input, profile)
+        call check('profiles without it', merge(1.0_dp, 0.0_dp, fast%share > 1), 1.0_dp, 0.0_dp)
+    end subroutine missing_isotope
 
     subroutine no_reactions()
         ! Hydrogen does not burn, and needs all its heating from outside
