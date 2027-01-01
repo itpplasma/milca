@@ -1,6 +1,6 @@
 # Magnetohydrodynamics: state and roadmap
 
-State of 26 December 2026. One order of work for equilibrium, stability, derivatives, error bands and
+One order of work for equilibrium, stability, derivatives, error bands and
 nonlinear evolution. Details and gates stay in the linked plans. The [main roadmap](../ROADMAP.md) items are P1b
 (nested surfaces), P1e (stability), P1f (resistive evolution) and P1i (islands).
 
@@ -26,13 +26,12 @@ Codes agree with this path within 1 % on LHD, W7-X, W7-A and the precise quasi-a
 ## Structural defects
 
 The solvers in the table share leaves, sparse algebra and Newton drivers. The parts around them do not fit together yet.
-Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 82 200 lines in 169 files.
 
 | Defect | Evidence |
 |---|---|
-| Code without a program | 37 modules of `src/mhd`, 12 500 lines, are used by no program in `app`. They are independent checks (`flux_map*`, `nonnested_relax`), references for tests or features without an input file (derivatives, `vrmhd_torus`, `vrmhd_fourier*`) |
+| Code without a program | about a fifth of the modules of `src/mhd` is used by no program in `app`. They are independent checks (`nonnested_relax`, `nonnested_beltrami`), references for tests or features without an input file (derivatives of reduced and resistive MHD, `resonance_range`, `response_*`) |
 | No equilibrium type for all solvers | `mhd_stability` takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) serves the derivatives in the coils. Island states have their own readers |
-| Oversized units | `spline_fourier_map.f90` 3087 lines, 22 of 1283 procedures in `src/mhd` above 150 lines |
+| Oversized units | `spline_fourier_map.f90` above 3600 lines |
 | Plans in several files | P1 items, stages S, B, MD, EB and RI in four documents |
 
 Copied text is small: 0.9 % of the lines repeat a block of twelve lines. The duplication is one of methods, not of lines.

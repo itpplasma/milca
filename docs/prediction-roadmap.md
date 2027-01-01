@@ -28,7 +28,7 @@ useful only where it comes close at a fraction of the cost, or where the transpo
 | EP2 (done) | [scaling laws](scaling-laws.md) with scatter between devices and similarity constraint | error on a left-out tokamak equals the predicted one within 10 % in the rms |
 | EPQ (done) | [quantities, relations, evidence](../doc/user/quantities/index.md) of all topics and chains of them with loops, measurements and errors | published operating points of ITER and Stellaris inside the bands |
 | EP3 (done as far as open data allow) | the same for [stellarators](scaling-laws.md#stellarators), points read from published figures | printed means of W7-X and ASDEX Upgrade reproduced within 0.02, error on devices outside of the fit: a factor of 1.6. New exponents need the inputs of each discharge, which are not public |
-| EP4 (done) | [0-D balance](model-ladder-plan.md#0-d-balance) with fusion power, radiation and scaling laws, exact derivatives for the budget | published ITER reference point (430 MW and 3.65 s against 400 to 500 MW and 3.7 s) with the [chain](../doc/user/quantities/index.md) `iter-burn`, gain of a loop against its exact value |
+| EP4 (done) | [0-D balance](model-ladder-plan.md#0-d-balance) with fusion power, radiation and scaling laws, exact derivatives for the budget | published ITER reference point (400 to 500 MW and 3.7 s) inside the 68 % band of the [chain](../doc/user/quantities/index.md) `iter-burn`, median 358 MW (52 to 1460) and 3.9 s (1.9 to 6.9), gain of a loop against its exact value |
 | EP5 (tested, not adopted) | generalised law: Gaussian process about the power law. Far from the data it returns to the power law | failed: error on left-out devices 0.24 to 0.27 against 0.23 of the power law, on left-out blocks of discharges of known devices 0.135 against 0.143 |
 | EP6 | profiles \(T(r),n(r)\) instead of scalars: exact power and particle balance, neoclassical flux computed (I3, I4), only the remaining flux learned in dimensionless variables | one time slice against measured points: reduced \(\chi^2\), rms and cost next to integrated modelling and polynomial fits. Then devices left out |
 | EP7 | simulations as second source: gyrokinetic or quasilinear flux as prior mean, measurements correct it | gain over EP6 on left-out devices, bias of the simulation recovered on a synthetic case |
@@ -124,7 +124,7 @@ In this order. A fix comes before a new model that uses it.
 | | Next model | Step | Evidence |
 |---|---|---|---|
 | N1 | fast ions in the turbulence ([D7](design-roadmap.md#d-complete-discharges)) | F2 | JET stiffness |
-| N2 | equilibrium with the current and pressure of the transport | F1, F9 | stationary profiles of a stellarator |
+| N2 | [equilibrium with the current and pressure of the transport](steady-plasma.md), done inside the plasma edge. Open: with the edge of F9, comparison | F1, F9 | stationary profiles of a stellarator |
 | N3 | atoms with drifts and in stellarators | F9 | target loads of W7-X |
 | N4 | rotating plasma, measured tungsten peaking | F6 | peaking in tokamaks |
 | N5 | losses of alpha particles with field ripple and Alfvén eigenmodes | F10 | published ITER cases |

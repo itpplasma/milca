@@ -209,7 +209,7 @@ coordinate-route agreement. The track is inactive until admitted under
 [ROADMAP.md](../ROADMAP.md).
 
 **X. Exterior, walls and divertors.** One exterior interface for the
-nested modes (triangle-Fourier, spline-Fourier inverse and direct map): given the boundary Γ and the coil
+nested modes (spline-Fourier inverse and direct map): given the boundary Γ and the coil
 field, it returns the vacuum field
 $B = B_\text{coil} + I_p h + \nabla u$ outside Γ, the boundary force
 $\int_\Gamma \tfrac12|B_t|^2\,\partial_c X\cdot n\,dA$ and its exact
@@ -234,8 +234,6 @@ single valued, harmonic and decaying. Three implementations:
   compression with ACA and H-LU reused across Newton steps. It serves the
   coil box (NN2) and two-surface exteriors.
 
-X2 gives the triangle-Fourier mode a 3D exterior on its boundary nodes and replaces
-the vacuum shell and coupling surface, which fold on helical boundaries.
 Gates for each: an exact exterior field (dipoles inside Γ), Solov'ev and
 CTH-like free boundaries against each other and VMEC++, the boundary shift
 against the misfit.
@@ -256,24 +254,22 @@ labels, field-period symmetry). Uses by mode:
   $q_\parallel = \gamma\,n\,T\,c_s\,(b\cdot n)$ for heat-flux footprints;
   particles and neutrals later.
 
-Done: X1, X2 in the spline-Fourier inverse and direct map (#552), in the
-triangle-Fourier mode (#555, #563, exact energy, gradient and Hessian for
-axisymmetric decks) and for the NN2 coil box (#554). Order of the rest: the
-exact exterior Hessian for 3D triangle-Fourier decks (today an approximate
-stiffness), X2 for the MRxMHD free boundary (#553), wall mesh with
+Done: X1, X2 in the spline-Fourier inverse and direct map (#552)
+and for the NN2 coil box (#554). The triangle-Fourier mode is removed (#936).
+Order of the rest: X2 for the MRxMHD free boundary (#553), wall mesh with
 diagnostics and the limiter condition, sheath condition in NN2, ideal wall,
 resistive wall, X3.
 
 **U. Physics coverage of a general stellarator equilibrium code.** Missing
-in the nested modes, in priority order:
+in the nested modes, in priority order, unless marked done:
 - U1, prescribed toroidal current in the spline-Fourier direct map (today
-  prescribed ι only, `prescribe_current` is refused). The triangle-Fourier
-  mode and the spline-Fourier inverse map have `prescribe_current`;
+  prescribed ι only, `prescribe_current` is refused). The inverse map has it;
 - U2, boundaries without stellarator symmetry (error fields, tilted coils,
-  RMP) in the spline-Fourier inverse and direct map and in the exteriors;
+  RMP). Done in the inverse map with fixed and free boundary
+  ([mhd-roadmap.md](mhd-roadmap.md#b-one-structure), B1a), missing in the direct map;
 - U3, adiabatic pressure (`GAMMA` ≠ 0) in the spline-Fourier mode (done,
   [spline-fourier-map.md](spline-fourier-map.md#adiabatic-pressure));
-- U4, anisotropic pressure, $\nabla\cdot\mathsf P = J\times B$ with
+- U4 (inverse map done, [spline-fourier-map.md](spline-fourier-map.md#anisotropic-pressure)), anisotropic pressure, $\nabla\cdot\mathsf P = J\times B$ with
   $\mathsf P = p_\perp\mathsf I + (p_\parallel - p_\perp)bb$, for fast ions
   and ICRH. Parallel balance holds for $p_\parallel = F(\text{label}, B)$,
   $p_\perp = p_\parallel - B\,\partial_B F$. Nested modes: label $s$
@@ -284,12 +280,13 @@ in the nested modes, in priority order:
   $p_\perp$ from an orbit code with the parallel part projected out.
   MRxMHD: $p_\parallel(B)$ per relaxed region. Firehose and mirror limits
   are checked in every model;
-- U5, self-consistent bootstrap and driven currents by iteration with a
-  kinetic code (NEO-2), and slow current diffusion between equilibria;
+- U5 (done), self-consistent bootstrap and driven currents
+  ([steady-plasma.md](steady-plasma.md)), and slow current diffusion between
+  equilibria ([current-diffusion.md](current-diffusion.md));
 - U6, equilibria with flow (toroidal rotation), lowest priority for
   stellarators;
-- U7, interfaces: VMEC wout and Boozer output for stability, transport and
-  orbit codes.
+- U7, interfaces: VMEC wout (done, `wout_file` of `nested_equilibrium`) and
+  Boozer output for stability, transport and orbit codes.
 
 Islands and stochastic regions at finite β stay with NN2 and the MRxMHD
 regions, and their coupling to the nested core is P4.
@@ -312,11 +309,10 @@ at frozen ι.
    gradients: the implicit tangent and adjoint of D1 on the free-boundary
    Newton, island width and position as differentiable observables
    (periodic-orbit sensitivities), one provider interface.
-3. One comparison of X1, X2, the triangle-Fourier exteriors and VMEC++ on
-   the same decks.
-4. U1 and U2 (prescribed current, no stellarator symmetry).
+3. One comparison of X1, X2 and VMEC++ on the same decks.
+4. U1 and U2 in the direct map (prescribed current, no stellarator symmetry).
 5. Wall mesh, diagnostics, limiter condition, sheath condition in NN2.
-6. U3, U4, then walls with currents, X3, U5–U7.
+6. U4 in NN2 and MRxMHD, walls with currents, X3, U6, Boozer output of U7.
 
 **Abandoned:** the (χ, g) label solvers with axis unknowns
 (`docs/eulerian-label-plan.md` at ea0fea7e), the frozen-map
