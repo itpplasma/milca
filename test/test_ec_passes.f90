@@ -314,6 +314,16 @@ contains
         print '(a, 3f10.5)', 'area, volume', b%plasma_area, volume
         call require(b%path/(4*volume(1)/b%plasma_area), 1.0_dp, 5.0e-3_dp, 'mean length')
         call require(b%plasma, 0.0_dp, 0.0_dp, 'no absorption in vacuum')
+        ! From the side of the high field the X mode reaches the upper hybrid layer. An ideal wall
+        ! leaves all power to the plasma and this layer, and the shells hold what is absorbed
+        call plasma(0.0_dp, 0.3_dp, 60.0_dp, 1.0_dp)
+        wall%loss = 0
+        call ec_background(medium, ec_wave_t(frequency), wall, edges, 400, b)
+        print '(a, 2f10.5)', 'plasma, upper hybrid layer', b%plasma, b%hybrid
+        if (b%hybrid < 0.01_dp) error stop 'no wave reaches the upper hybrid layer'
+        call require(b%plasma + b%hybrid, 1.0_dp, 1.0e-12_dp, 'ideal wall')
+        ! The optical depth along a ray may fall by the absolute error of a step, 1e-8
+        call require(sum(b%power), b%plasma, 1.0e-8_dp, 'shells of the background')
     end subroutine check_background
 
     subroutine check_diffuse()

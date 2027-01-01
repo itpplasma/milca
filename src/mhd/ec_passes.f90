@@ -54,6 +54,7 @@ module milca_ec_passes
         real(dp) :: plasma_area = 0, wall_area = 0 !! [m^2]
         real(dp) :: path = 0 !! mean length of the rays in vacuum [m]
         real(dp) :: plasma = 0 !! share of the plasma in the power of the background
+        real(dp) :: hybrid = 0 !! share that reaches the upper hybrid layer, the wall has the rest
         real(dp), allocatable :: power(:) !! that share in every shell
     end type ec_background_t
 
@@ -443,8 +444,8 @@ contains
     end function ec_wall_absorption
 
     subroutine ec_background(medium, wave, wall, edges, rays, result)
-        !! Isotropic waves of both modes around the plasma: the plasma and the wall take the shares
-        !! area times absorbed fraction. The rays start on the plasma by the cosine law.
+        !! Isotropic waves of both modes around the plasma: the plasma, its upper hybrid layer and the
+        !! wall take the shares area times absorbed fraction. The rays start on the plasma by the cosine law.
         type(ec_flux_medium_t), intent(in) :: medium
         type(ec_wave_t), intent(in) :: wave
         type(ec_wall_t), intent(in) :: wall
@@ -456,13 +457,13 @@ contains
         type(ec_point_t) :: point
         type(ec_wave_t) :: mine
         type(ec_ray_t) :: ray
-        real(dp) :: u(4), n(3), d(3), area, y(3), n_in(3), taken, lengths
-        real(dp) :: share(size(edges) - 1), total(6), power(size(edges) - 1)
+        real(dp) :: u(4), n(3), d(3), area, y(3), n_in(3), taken, hybrid, lengths
+        real(dp) :: share(size(edges) - 1), total(7), power(size(edges) - 1)
         integer :: i, mode, status, last
         total = 0; power = 0
         !$omp parallel do default(none) schedule(dynamic) reduction(+:total, power) &
         !$omp shared(medium, wave, edges, rays) private(i, u, p, n, d, area, y, point, mine, mode, &
-        !$omp n_in, status, ray, last, share, taken, lengths)
+        !$omp n_in, status, ray, last, share, taken, hybrid, lengths)
         do i = 1, rays
             u = [(modulo(0.5_dp + i/root**mode, 1.0_dp), mode=1, 4)]
             call medium%chart%evaluate(1.0_dp, 2*pi*u(1), 2*pi*u(2)/medium%nfp, p)
@@ -472,7 +473,7 @@ contains
             d = about(n, sqrt(u(3)), 2*pi*u(4))
             y = [cos(2*pi*u(1)), sin(2*pi*u(1)), 2*pi*u(2)/medium%nfp]
             call medium%evaluate(y, point)
-            taken = 0; lengths = 0
+            taken = 0; hybrid = 0; lengths = 0
             do mode = 1, 2
                 mine = wave; mine%mode = mode
                 call ec_refract(mine, point, n, d, n_in, status)
@@ -483,10 +484,9 @@ contains
                 power = power + area*share/2
                 taken = taken + (1 - exp(-ray%z(7, last)))/2
                 lengths = lengths + ray%t(last) ! half the length, for two modes
-                ! What reaches the upper hybrid layer stays in the plasma
-                if (ray%status == EC_RESONANCE) taken = taken + exp(-ray%z(7, last))/2
+                if (ray%status == EC_RESONANCE) hybrid = hybrid + exp(-ray%z(7, last))/2
             end do
-            total = total + area*[1.0_dp, taken, lengths, area, area*taken, area*taken**2]
+            total = total + area*[1.0_dp, taken, lengths, area, area*taken, area*taken**2, hybrid]
         end do
         !$omp end parallel do
         result%plasma_area = (2*pi)**2*total(1)/rays
@@ -497,8 +497,9 @@ contains
         end associate
         result%wall_area = sum(wall%mesh%area)
         result%wall = ec_wall_absorption(wall, wave%frequency)
-        associate (taken_ => result%plasma_area*result%crossing)
-            result%plasma = taken_/max(taken_ + result%wall_area*result%wall, tiny(1.0_dp))
+        associate (taken_ => result%plasma_area*[result%crossing, total(7)/total(1)])
+            result%plasma = taken_(1)/max(sum(taken_) + result%wall_area*result%wall, tiny(1.0_dp))
+            result%hybrid = taken_(2)/max(sum(taken_) + result%wall_area*result%wall, tiny(1.0_dp))
         end associate
         result%power = 0*power
         if (total(2) > 0) result%power = result%plasma*power/total(2)
