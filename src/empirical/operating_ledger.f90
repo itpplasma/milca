@@ -64,6 +64,8 @@ contains
             call l%set(P_OTHER, op%needed - op%beam_power)
             call l%set(P_DIRECT, op%needed - op%beam_power)
             call l%set(P_FAST_HEAT, l%value(P_FAST_HEAT) + op%beam_power)
+            if (charged > 0) call l%set(P_CHARGED_THERMAL, l%value(P_CHARGED_THERMAL)*sum((op%rate - op%beamed) &
+                *(reaction_energy - neutron_energy))/sum(op%rate*(reaction_energy - neutron_energy)))
             l%origin(W_FAST) = ORIGIN_UNKNOWN
             do j = 1, channels
                 call l%set(reaction(j, PAIR_THERMAL), op%rate(j) - op%beamed(j))

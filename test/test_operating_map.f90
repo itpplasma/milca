@@ -29,6 +29,7 @@ program test_operating_map
     call get_command_argument(1, root)
     call hand()
     call ignition()
+    call helium_growth()
     call pass()
     call published()
     call jet()
@@ -211,6 +212,43 @@ contains
         call state(map, n, 40.0_dp, op)
         if (op%growth > 0) call check('40 keV is stable', op%growth, 0.0_dp, 0.0_dp)
     end subroutine ignition
+
+    subroutine helium_growth()
+        ! Growth with helium that stays and a peaked density. A state with another residence time r'
+        ! has the helium h of the births h/(r' tau), so at the true time r its helium changes by
+        ! h/tau (1/r' - 1/r). Differences over the temperature and r' give both rates
+        type(operating_map_t) :: map
+        type(operating_t) :: op, side(2)
+        type(moments_t) :: m
+        real(dp), parameter :: tau = 3, ratio = 5, h = 1.0e-4_dp, n = 1.0e20_dp, t = 20
+        real(dp), allocatable :: delta(:), base(:)
+        real(dp) :: content(2, 2), rate(2, 2), a(2, 2), x
+        integer :: j, k
+        call plain(map, map_options_t(), [given_t('confinement_time', tau), &
+            given_t('helium_time_ratio', ratio), given_t('density_peaking', 1.8_dp), &
+            given_t('temperature_over_mean', 2.5_dp)], [chosen_t ::], [limit_t ::])
+        call state(map, n, t, op)
+        do j = 1, 2
+            do k = 1, 2
+                x = merge(h, -h, k == 2)
+                delta = 0*map%middle
+                if (j == 2) delta(map%position('helium_time_ratio')) = x
+                base = map%base(delta)
+                associate (hot => merge(t*exp(x), t, j == 1))
+                    call map%moments(base, hot, m, .false.)
+                    call map%evaluate(base, n, hot, m, side(k), .false.)
+                end associate
+            end do
+            content(:, j) = [side(2)%energy - side(1)%energy, side(2)%helium - side(1)%helium]/(2*h)
+            rate(:, j) = [-(side(2)%needed - side(1)%needed)/(2*h), &
+                merge(-op%helium/(ratio*tau), 0.0_dp, j == 2)]
+        end do
+        a = matmul(rate, reshape([content(2, 2), -content(2, 1), -content(1, 2), content(1, 1)], [2, 2])) &
+            /(content(1, 1)*content(2, 2) - content(1, 2)*content(2, 1))
+        x = (a(1, 1) + a(2, 2))/2
+        x = x + sqrt(max(x**2 - a(1, 1)*a(2, 2) + a(1, 2)*a(2, 1), 0.0_dp)) ! real part
+        call check('growth with helium and a peaked density', op%growth, x, 1.0e-6_dp*abs(x))
+    end subroutine helium_growth
 
     subroutine pass()
         ! With constant confinement and without radiation the cheapest path to ignition crosses

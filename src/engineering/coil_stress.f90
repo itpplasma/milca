@@ -8,7 +8,7 @@ module milca_coil_stress
         layer_axial, layer_axial_jvp, bar_curvature
     implicit none
     private
-    public :: layered_cylinder_t, layered_cylinder, toroidal_load, solenoid_load, d_coil_t, d_coil, &
+    public :: layered_cylinder_t, layered_cylinder, toroidal_load, solenoid_load, hoop_force, d_coil_t, d_coil, &
         line_energy
 
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -166,6 +166,13 @@ contains
         real(dp) :: load(3)
         load = b**2/(coil_mu0*(r2 - r1)**2)*[r2, -1.0_dp, 0.0_dp]
     end function solenoid_load
+
+    !> Force per length [N/m] around a cylinder that holds a load between r1 and r2, integral of the
+    !! hoop stress over all layers: that of load times r, by the balance of forces along the radius
+    pure real(dp) function hoop_force(load, r1, r2) result(force)
+        real(dp), intent(in) :: load(3), r1, r2
+        force = load(1)*(r2**2 - r1**2)/2 + load(2)*(r2**3 - r1**3)/3 + load(3)*(r2 - r1)
+    end function hoop_force
 
     !> Toroidal field coils of the shape without bending: constant tension, radius of curvature
     !! k r with k = ln(outer/inner)/2, closed by a straight leg. Fields of discrete coils are

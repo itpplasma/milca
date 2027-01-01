@@ -89,6 +89,8 @@ contains
             call l%set(P_BEAM, launched, ORIGIN_GIVEN); call l%set(P_FAST_BORN, launched)
             l%origin(W_FAST) = ORIGIN_UNKNOWN
             beamed = profile_reactions(g, model, input, state, .true.)
+            if (charged > 0) call l%set(P_CHARGED_THERMAL, heat*(1 - sum(beamed*(reaction_energy &
+                - neutron_energy))/sum(rate*(reaction_energy - neutron_energy))))
             do i = 1, channels
                 call l%set(reaction(i, PAIR_THERMAL), rate(i) - beamed(i))
                 call l%set(reaction(i, PAIR_BEAM_TARGET), beamed(i))

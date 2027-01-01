@@ -9,8 +9,8 @@ program test_fuel_mixture
     use milca_model_chain, only: given_t, chosen_t
     use milca_operating_ledger, only: operating_ledger
     use milca_operating_map, only: limit_t, map_options_t, moments_t, operating_t, operating_map_t
-    use milca_power_ledger, only: power_ledger_t, balances, balance_name, particle, ION_HE3, &
-        FLOW_BORN, P_BEAM, VERDICT_CLOSED, BALANCE_FAST, BALANCE_EXTERNAL
+    use milca_power_ledger, only: power_ledger_t, balances, balance_name, particle, reaction, &
+        ION_HE3, PAIR_THERMAL, P_CHARGED_THERMAL, FLOW_BORN, P_BEAM, VERDICT_CLOSED, BALANCE_FAST, BALANCE_EXTERNAL
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
     use milca_profile_ledger, only: profile_ledger
     use milca_profile_transport, only: composition, inputs, node_power, profile_input_t, &
@@ -313,9 +313,24 @@ contains
         input%beam(1)%energy = 300
         account = profile_ledger(g, model, input, profile, 'beams')
         call closes('profiles with a beam', account, [1, BALANCE_FAST, 4, 5, 6])
+        call thermal_heat('profiles with a beam', account, 0.9_dp)
         call check('beam power', account%value(P_BEAM), volume*5.0e18_dp*300*kev/1.0e6_dp, &
             1.0e-9_dp*account%value(P_BEAM))
     end subroutine beams
+
+    subroutine thermal_heat(name, account, confined)
+        ! Heat by the products of thermal reactions alone, which the thermal gain leaves out of the
+        ! loss power
+        character(*), intent(in) :: name
+        type(power_ledger_t), intent(in) :: account
+        real(dp), intent(in) :: confined
+        real(dp) :: heat
+        integer :: k
+        heat = confined*kev/1.0e6_dp*sum(account%value([(reaction(k, PAIR_THERMAL), k=1, channels)]) &
+            *channel_charged)
+        call check('heat of thermal reactions, '//name, account%value(P_CHARGED_THERMAL), heat, &
+            1.0e-9_dp*heat)
+    end subroutine thermal_heat
 
     subroutine closes(name, account, part)
         character(*), intent(in) :: name
@@ -416,6 +431,8 @@ contains
             call state(map, delta, op)
             call closes('map with beams', operating_ledger(map, op, 'beams'), &
                 [(i, i=BALANCE_EXTERNAL, 6), balances - 1, balances])
+            call thermal_heat('map with beams', operating_ledger(map, op, 'beams'), &
+                exp(op%y(map%position('alpha_confined_fraction'))))
 
             call geometry_ellipse(volume/(2*pi**2), 1.0_dp, 1.0_dp, 5.0_dp, [0.5_dp], cells, &
                 1.0_dp, g)

@@ -310,13 +310,13 @@ contains
         call layered_cylinder(c, s, strain, status, d, ds)
         call intensity(s, ds, tresca(2), sensitivity(3))
         call row('current of one coil [MA]', current/coils/1e6_dp, field_error)
-        call row('centring force per length of a leg [MN/m]', current**2*coil_mu0/(4*pi*radii(3)*coils)/1e6_dp, 0.02_dp)
-        call row('centring force of a coil [MN]', current**2*coil_mu0/(4*pi*radii(3)*coils)*2*shape%leg/1e6_dp, 0.05_dp)
+        ! The layers share the hoop force of the load, which pushes all coils together with 2 pi times it
+        hoop = hoop_force(c%load(:, 2), radii(2), radii(3))
+        call row('centring force per length of a leg [MN/m]', -2*pi*hoop/coils/1e6_dp, 0.02_dp)
+        call row('centring force of a coil [MN]', -2*pi*hoop/coils*2*shape%leg/1e6_dp, 0.05_dp)
         call row('vertical force on half a coil [MN]', vertical/1e6_dp, 0.03_dp)
         call row('stored energy of all coils [GJ]', shape%energy/1e9_dp, 0.05_dp)
         call row('half height of a coil [m]', shape%height, 0.05_dp)
-        ! The whole hoop force is that of the load, the layers share it
-        hoop = -current**2*coil_mu0/(8*pi**2*radii(3))
         call row('toroidal force in the vault [MN/m]', hoop/1e6_dp, 0.02_dp)
         ! Integral of the hoop stress over a layer, from the balance of forces along the radius
         hoop = (radii(3)*s(1, 2, 2) - radii(2)*s(1, 1, 2))/hoop + 1
