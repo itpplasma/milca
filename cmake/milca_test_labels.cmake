@@ -110,6 +110,7 @@ endforeach()
 milca_test_labels(edge_transport_sn_app fast CLASSES apps TARGETS edge_transport)
 milca_test_labels(edge_transport_restart_app slow CLASSES apps TARGETS edge_transport)
 milca_test_labels(edge_transport_atoms_app slow CLASSES apps TARGETS edge_transport)
+milca_test_labels(edge_transport_domain_app slow CLASSES apps TARGETS edge_transport)
 milca_test_labels(edge_divertor_sn_app fast CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_loads_app fast CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_sf_app slow CLASSES apps TARGETS edge_divertor)
@@ -339,11 +340,11 @@ milca_test_labels(plummer_equilibrium fast CLASSES classical TARGETS test_plumme
 milca_test_labels(fuzzy_dark_matter_soliton fast CLASSES quantum TARGETS test_fuzzy_soliton)
 milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
-foreach(check conservation derivative two_point line order pollution island walk radius boxes loads
+foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
         coupled refactor flute sonic potential sheath conductivity spreading
         diamagnetic closed_surface rotation response drift
         viscosity charge_states charge_drifts limits mixture impurity_radius closure
-        ripple atoms atom_line atoms_kinetic detachment)
+        ripple atoms atom_line atoms_kinetic detachment inner_surface inner_drift)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
 endforeach()
 if(MILCA_FORTSYM_BUILD)

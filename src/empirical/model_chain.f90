@@ -487,6 +487,7 @@ contains
         real(dp), intent(in), optional :: start(:)
             !! Per node: value near the wanted one of several steady states, 0 if left free
         real(dp), allocatable :: x(:), e(:), middle(:), draws(:, :), weight(:), logarithm(:)
+        logical, allocatable :: falls(:) !! sums with negative terms
         real(dp), allocatable :: power(:, :)
         type(rng_t) :: random
         type(fortnum_status_t) :: seeded
@@ -516,8 +517,8 @@ contains
             draws(:, s) = middle
             if (status /= 0) then
                 failed = failed + 1
-                i = minloc(x - middle, 1, [(any(self%scale(:, i) < 0) &
-                    .and. self%relation(i)%kind == 'sum', i = 1, n)])
+                falls = [(any(self%scale(:, i) < 0) .and. self%relation(i)%kind == 'sum', i = 1, n)]
+                i = minloc(x - middle, 1, falls)
                 if (i > 0) self%reversed(i) = self%reversed(i) + 1
                 cycle
             end if
