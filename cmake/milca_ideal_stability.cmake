@@ -124,7 +124,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
-    src/mhd/boozer_mc.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
+    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
     src/import/assignments.f90 src/import/stability_driver.f90
@@ -777,7 +777,7 @@ add_test(NAME boozer_mc_equilibrium COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_bo
 set_tests_properties(boozer_mc_equilibrium PROPERTIES TIMEOUT 120 FIXTURES_SETUP boozer_mc
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(boozer_mc_equilibrium fast CLASSES mhd TARGETS nested_equilibrium)
-foreach(case drift energy births slowing)
+foreach(case drift energy births slowing invariants booz_xform)
     add_test(NAME boozer_mc_${case} COMMAND test_boozer_mc ${case} wout_boozer_mc.nc
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/boozer-mc)
     set_tests_properties(boozer_mc_${case} PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED boozer_mc

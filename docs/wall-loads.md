@@ -48,9 +48,33 @@ FortSym derives the drift and proves its Euler-Lagrange equations and the conser
 - Steps of Dormand and Prince's 5(4) pair in \((r\cos\theta,r\sin\theta,\zeta,u)\) with a given error per step, for 32 particles at once.
 - Collisions by (1), at most every 32 steps and after 0.2 % of the collision time, without the shift (8) of the centre.
 - Births follow a rate over \(r\) and the volume \(\propto1/B^2\) on each surface. A particle at \(s=1\) is lost. One run gives the loss at every time.
+- Time and place of a loss lie on the cubic through both ends of the last step with their rates.
 
 `alpha_orbits INPUT` takes a VMEC file, density, temperature and births ([input](../examples/alpha-orbits/aries-cs.nml)). A particle of ARIES-CS costs 0.5 s on one core until it is slowed down, 50 s with the
 orbits in space.
+
+Keys for the comparison with other codes, particle by particle ([births, runs and results](https://github.com/itpplasma/simple-benchmark), not public yet):
+
+| Key of `&alpha` | Effect |
+|---|---|
+| `births_file` | births as lines \(s,\theta,\zeta,v_\parallel/v\) in Boozer angles, \(\theta\) and \(\zeta\) in the directions of the file |
+| `markers_file` | time, energy, \(s\), Boozer angles and place in space at the end of each particle |
+| `control%collisions = F`, `control%edge`, `control%tolerance` | no collisions, \(s\) of the loss, error per step |
+| `radial = F` | without \(K\), the equations of FIRM3D, ESSOS and SIMPLE in Boozer angles |
+| `own_lambda = T`, `most_deviation` | field of the file with its [radial current](stability-flux-coordinates.md), and the variation of \(G\) and \(I\) on a surface that is accepted |
+| `strength_file` | \(B\) from a file of booz_xform, the field of these codes |
+
+### Fast measures of the losses
+
+Measures that need wells along a field line only, on one surface (`wells_eps_eff BC R0 B0 TURNS S...`): the [effective ripple](alfven.md) and the measure of Nemov et al. in the form of [7],
+
+\[ \Gamma_c=\frac{\pi}{4\sqrt2}\,\frac{\int d\lambda\sum_w\tfrac12v\tau_w\gamma_{c,w}^2}{\int dl/B},\qquad
+\gamma_c=\frac2\pi\arctan\left|\frac{\langle\dot s\rangle}{\langle\dot\alpha\rangle}\right|,\qquad \alpha=\theta-\iota\zeta, \tag{12} \]
+
+with the bounce time \(\tau_w\) and the bounce averages of the drifts in the well \(w\) at the pitch \(\lambda=v_\perp^2/(v^2B)\). The part of \(\dot\alpha\) from the shear counts
+from the middle of the well. `wells_eps_eff` takes 32 points per field period, which leaves an error below 1 % in \(\Gamma_c\) of LHD and W7-X.
+
+Over 14 equilibria the rank correlation with the loss within 1 s in SIMPLE is 0.66 for \(\Gamma_c\) and 0.71 for the effective ripple, each with an error of about 0.2. Neither replaces the orbits: \(\Gamma_c=0.12\) goes with a loss of 9 % in one quasi-isodynamic field and 0.10 with 46 % in another.
 
 ## Collisions
 
@@ -193,6 +217,24 @@ of [SIMPLE](https://github.com/itpplasma/SIMPLE) in Boozer coordinates ([script]
 
 The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time within 0.2 µs (median) and at the same place within 0.2 m, less than 0.4 % of the length of their path.
 
+The same 3.5 MeV births at half of the flux in the same VMEC files, scaled to 1.7 m and 5.9 T, without collisions, in Boozer angles. Each cell holds the number of 2048 lost within 10 ms in the
+code / in MILCA and, in brackets, the births that only the code / only MILCA loses ([runs and scripts](https://github.com/itpplasma/simple-benchmark)):
+
+| Code | Orbit | QH, \(\beta=0.05\) | W7-X | NCSX | LHD |
+|---|---|---|---|---|---|
+| SIMPLE, Boozer angles | no \(K\) | 4 / 4 (0 / 0) | 536 / 526 (35 / 25) | 578 / 583 (8 / 13) | 335 / 332 (129 / 126) |
+| FIRM3D, tolerance \(10^{-8}\) | no \(K\) | 4 / 4 (0 / 0) | 537 / 526 (35 / 24) | 568 / 583 (15 / 30) | 329 / 332 (121 / 124) |
+| ESSOS, 1024 births | no \(K\) | | 245 / 248 (18 / 21) | | |
+| SIMPLE, flux coordinates | \(K\) | 4 / 4 (0 / 0) | 531 / 537 (36 / 42) | 581 / 587 (6 / 12) | 327 / 317 (131 / 121) |
+| ASCOT5, 1024 births | \(K\) | | 252 / 255 (18 / 21) | | 182 / 166 (80 / 64) |
+| MILCA, tolerance \(10^{-9}\) for \(10^{-8}\) | \(K\) | 4 / 4 (0 / 0) | 530 / 537 (25 / 32) | 585 / 587 (4 / 6) | 314 / 317 (101 / 104) |
+
+Most of the differences are chaotic orbits: of 2048 births, a smaller tolerance alone changes the fate of 57 in W7-X, 10 in NCSX and 205 in LHD, another code that of 59 to 78, 18 to 45 and 245 to
+255. Of the births whose fate at 10 ms is the same in 16 runs with the angles shifted by \(10^{-6}\) rad (1902, 1972 and 1470), SIMPLE and FIRM3D give another one to 3 to 10, but FIRM3D in NCSX to 30.
+
+This difference is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and the \(B\) of booz_xform in it is not that of geometry and \(\lambda\) in MILCA and SIMPLE.
+FIRM3D and MILCA give 52 births another fate within 0.1 ms and 45 within 10 ms, and 0 and 22 with the \(B\) of booz_xform in MILCA.
+
 Alpha particles followed with collisions, published against calculated share of their energy that reaches the wall:
 
 | Case | Followed for | MILCA | SIMPLE | Published | Difference of the inputs |
@@ -244,6 +286,9 @@ MILCA follows its particles in the confined region, SIMPLE here in canonical flu
 | energy without collisions | constant | \(2\times10^{-4}\), \(2\times10^{-6}\) at the errors per step \(10^{-5}\), \(10^{-7}\) |
 | births at a uniform rate within \(r=1/2\) | volume 0.260 | 0.261 |
 | energy after 1 ms in a uniform plasma | 0.242 from drag and diffusion | \(0.255\pm0.009\) |
+| lost or not at \(s=0.9\), 400 births of 200 keV, \(B\) without dependence on \(\zeta\) | \(\cos\theta\) on the orbit from energy and \(uG-\chi\) | all 400 agree, 234 lost |
+| \(\cos\theta\) at the loss | the same | \(5\times10^{-6}\) |
+| \(\Gamma_c\) in many short wells of equal depth, `ctest -R wells_ripple` | \(\gamma_c\) from the slopes of the mean of \(B\), (12) in closed form | \(8\times10^{-4}\) |
 
 `ctest -R plasma_mc`, alpha particles of 3.52 MeV in a single-null tokamak of 2 m and 5 T:
 
@@ -362,3 +407,4 @@ With collision steps 2.5 times longer the ratios are \(1.015\pm0.009\) and \(1.0
 4. J. N. Brooks et al., Analysis of a tungsten sputtering experiment in DIII-D, [OSTI 1184989](https://www.osti.gov/servlets/purl/1184989).
 5. T. Koskela et al., 36th EPS Conference on Plasma Physics, P-4.160 (2009), [PDF](https://pure.mpg.de/rest/items/item_2141772/component/file_3374599/content).
 6. L. P. Ku et al., Physics design for ARIES-CS, [PPPL-4265](https://bp-pub.pppl.gov/pub_report/2008/PPPL-4265.pdf) (2008).
+7. J. L. Velasco et al., Nucl. Fusion 61, 116059 (2021), (14) and (16), [doi](https://doi.org/10.1088/1741-4326/ac2994).

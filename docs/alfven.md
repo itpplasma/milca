@@ -284,7 +284,8 @@ k = (G dB/dtheta - I dB/dphi_B)/(G + iota I) = |grad psi| k_G,   b' = 1/(lambda 
 ```
 
 along one field line of many poloidal turns, with `|grad psi| = psi' |grad s|`
-([wells_ripple.f90](../src/mhd/wells_ripple.f90), `wells_eps_eff BC R0 B0 N_TURNS S...`).
+([wells_ripple.f90](../src/mhd/wells_ripple.f90), `wells_eps_eff BC R0 B0 N_TURNS S...`, which also prints
+[Gamma_c](wall-loads.md#fast-measures-of-the-losses)).
 
 | check | case | result |
 |---|---|---|

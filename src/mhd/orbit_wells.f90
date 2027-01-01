@@ -120,6 +120,9 @@ contains
             th = c + h*sin(t)
             dth = h*cos(t)*w(j)*pi/2
             fr = boozer_frame(surf, th, phi0 + q*th)
+            ! The outermost of n points lie 1/n^2 of the well from its ends, in
+            ! a long well closer than rounding. Their weight is of this order too.
+            if (1 - eta*fr%bmod <= 0) cycle
             call orbit_wells_rates(eta, fr%bmod, fr%bmod_t, fr%bmod_p, surf%g_cov, &
                 surf%i_cov, surf%iota, surf%psi_prime, theta_rate, s_rate, action)
             ! theta_rate = h_theta sqrt(1 - eta B) vanishes at the turning
