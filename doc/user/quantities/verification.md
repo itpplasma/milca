@@ -551,6 +551,7 @@ flowchart TB
     subgraph exact["exact solutions"]
         alfven_cylinder["Alfven continuum of the cylinder"]
         cyclotron_exact["rays in a slab, absorption of a cold plasma"]
+        ion_cyclotron_exact["tunnelling of the fast wave, response of a hot plasma from the orbits"]
     end
     subgraph principles["first principles"]
         alfven_modes["Alfven modes of the 3D equilibrium"]
@@ -559,6 +560,7 @@ flowchart TB
         cyclotron_layer["full waves in a layered cold plasma"]
         cyclotron_layer_warm["full waves in a layered warm plasma with the Bernstein wave"]
         electron_orbit["relativistic orbit of an electron in a beam of waves"]
+        ion_cyclotron_waves["full waves near the gyrofrequencies of the ions"]
         hot_dielectric["dielectric tensor from the distribution function"]
     end
     subgraph reduced["reduced models"]
@@ -595,8 +597,12 @@ flowchart TB
     linkStyle 11 stroke:#2e7d4f,stroke-width:3px
     cyclotron_layer_warm ---|"4.4 %"| bernstein_rays
     linkStyle 12 stroke:#c99a00,stroke-width:3px
-    electron_orbit ---|"2.7 %"| electron_capture
+    ion_cyclotron_exact ---|"2.9 %"| ion_cyclotron_waves
     linkStyle 13 stroke:#c99a00,stroke-width:3px
+    ion_cyclotron_exact ---|"8e-7"| ion_cyclotron_waves
+    linkStyle 14 stroke:#2e7d4f,stroke-width:3px
+    electron_orbit ---|"2.7 %"| electron_capture
+    linkStyle 15 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -608,12 +614,14 @@ flowchart TB
     subgraph exact["exact solutions"]
         alfven_cylinder["Alfven continuum of the cylinder"]
         cyclotron_exact["rays in a slab, absorption of a cold plasma"]
+        ion_cyclotron_exact["tunnelling of the fast wave, response of a hot plasma from the orbits"]
     end
     subgraph principles["first principles"]
         alfven_modes["Alfven modes of the 3D equilibrium"]
         cyclotron_layer["full waves in a layered cold plasma"]
         cyclotron_layer_warm["full waves in a layered warm plasma with the Bernstein wave"]
         electron_orbit["relativistic orbit of an electron in a beam of waves"]
+        ion_cyclotron_waves["full waves near the gyrofrequencies of the ions"]
         hot_dielectric["dielectric tensor from the distribution function"]
     end
     subgraph reduced["reduced models"]
@@ -648,8 +656,12 @@ flowchart TB
     linkStyle 10 stroke:#2e7d4f,stroke-width:3px
     cyclotron_layer_warm ---|"4.4 %"| bernstein_rays
     linkStyle 11 stroke:#c99a00,stroke-width:3px
-    electron_orbit ---|"2.7 %"| electron_capture
+    ion_cyclotron_exact ---|"2.9 %"| ion_cyclotron_waves
     linkStyle 12 stroke:#c99a00,stroke-width:3px
+    ion_cyclotron_exact ---|"8e-7"| ion_cyclotron_waves
+    linkStyle 13 stroke:#2e7d4f,stroke-width:3px
+    electron_orbit ---|"2.7 %"| electron_capture
+    linkStyle 14 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -667,6 +679,8 @@ flowchart TB
 | full waves in a layered cold plasma and full waves in a layered warm plasma with the Bernstein wave | conversion and power of the Bernstein wave | \(T_e [keV]\) \(0.064\) to \(1.02\) | 0.3 %, verified | 0.4 % | \(T_e/m_ec^2\). Cause: vanishes in proportion to the temperature | flat layer | `ec_slab_warm` |
 | dielectric tensor from the distribution function and rays and absorption of the electron Bernstein wave | electrostatic response of a magnetised Maxwellian | \(b\) \(0.01\) to \(5.6\) | 7e-13, verified | 1e-8 | none, equal equations | not relativistic | `ec_bernstein_dispersion` |
 | full waves in a layered warm plasma with the Bernstein wave and rays and absorption of the electron Bernstein wave | wave number behind the upper hybrid layer | \(T_e [keV]\) \(6.40\cdot10^{-3}\) to \(0.0256\) | 4.4 %, accepted | 9.2 % | \(b\) and \(\varepsilon_{xy}^2/(\varepsilon_{xx}N^2)\). Cause: electromagnetic part, falls with the temperature | flat layer | `ec_bernstein_full` |
+| tunnelling of the fast wave, response of a hot plasma from the orbits and full waves near the gyrofrequencies of the ions | fast wave transmitted through the hybrid resonance of a minority | \(n_H/n_e\) \(0.01\) to \(0.04\) | 2.9 %, accepted | 4.3 % | collisions of the minority, rate 1e-3 of the frequency. Cause: collisions, 0.7 % with the same collisions in both | flat layer, cold ions | `ic_waves_budden` |
+| tunnelling of the fast wave, response of a hot plasma from the orbits and full waves near the gyrofrequencies of the ions | field of a current in a uniform hot plasma with an oblique field | \(\lambda\) \(8.00\cdot10^{-3}\) to \(3.4\) | 8e-7, verified | 1e-6 | none, equal equations | Maxwellians with two temperatures | `ic_waves_tensor` `ic_waves_oblique` |
 | relativistic orbit of an electron in a beam of waves and energy of captured electrons at the breakdown | energy of captured electrons at the first and second harmonic | \(\delta/\delta_n\) \(0.6\) to \(0.9\) | 2.7 %, accepted | 4.2 % | period of the motion in the wave over the time in the beam. Cause: finite time in the beam | X mode across the field, no collisions | `ec_startup_orbit` `ec_startup_window` |
 
 ## Fast particles
@@ -1085,6 +1099,7 @@ flowchart TB
 | full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |
 | rays and absorption of the electron Bernstein wave | relativistic mass in the refraction, collisions, current |
 | energy of captured electrons at the breakdown | avalanche, time of the breakdown, warm electrons |
+| full waves near the gyrofrequencies of the ions | other distributions than Maxwellians, several toroidal modes in a stellarator |
 | orbits of fast ions with collisions, losses and charge exchange | wall of a stellarator, rotation |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |
