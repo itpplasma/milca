@@ -1,0 +1,21 @@
+fortgen.kernel_ir.v1
+kernel bracket_point
+precision real32
+target cuda
+arg gx
+arg gy
+arg px
+arg py
+arg scale
+out rate 10
+node 1 symbol gx
+node 2 symbol gy
+node 3 symbol px
+node 4 symbol py
+node 5 symbol scale
+node 6 mul 2 1 4
+node 7 literal -1.00000000000000000e+00
+node 8 mul 3 7 2 3
+node 9 add 2 6 8
+node 10 mul 2 5 9
+end

@@ -74,7 +74,7 @@ $$\frac{d\omega}{dp}=-\frac{\psi^\dagger(\partial M/\partial p)\phi}{\psi^\dagge
 | B3 | spread of all criteria from coil errors by (1), samples near events | spread agrees with solved samples |
 | B4 | edge solver on the GPU: single precision factors, residual in double precision | same solution and derivatives as on the CPU, total time measured |
 | B5 | W7-X edge with drifts, atoms and impurities | published loads, detachment, up-down asymmetry |
-| B6 | nonlinear flux tube on the GPU with kinetic electrons and \(\delta B\) | flux of GX and GKX within the error, in less time than GX |
+| B6 | nonlinear flux tube on the GPU with kinetic electrons and \(\delta B\), [design and first kernels](gyrokinetics.md#nonlinear-flux-tube-gpu) | flux of GX and GKX within the error, in less time than GX |
 | B7 | every level 1 model as provider of [TIAGO](https://github.com/itpplasma/tiago) with JVP and VJP | synthetic discharge recovered, then an open one, posterior handed to B3 |
 
 ### C. Mechanisms in depth
