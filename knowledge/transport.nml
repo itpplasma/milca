@@ -605,7 +605,7 @@
     exponent = 0.93, 0.15, 0.41, -0.69, 1.97, 0.78, -0.58, 0.19, coefficient = 9.11457e-10, link = 'correlation',
     evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
     range_of = 'major_radius', 'plasma_current', 'heating_power', 'density', range_lo = 0.28, 0.16, 0.15, 1.2e+19,
-    range_hi = 3.4, 5.1, 24.7, 4.3e+20, valid = 'thermal energy, loss power through the separatrix, elongation V/(2 pi^2 a^2 R)',
+    range_hi = 3.4, 5.1, 24.7, 4.3e+20, valid = 'thermal energy, absorbed power less lost fast ions and dW/dt with radiation not subtracted, elongation V/(2 pi^2 a^2 R)',
     model = 'EMP', milca = 'scaling_law', limit = 'experiment: hidden variables, collinear inputs',
     contradiction = 'overpredicts near the density limit in metallic devices, beta -0.9 against none in JET and DIII-D scans',
     shared = 'confinement_database', default = T /

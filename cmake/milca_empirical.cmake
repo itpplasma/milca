@@ -2,7 +2,7 @@
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_map.f90
-    src/empirical/next_measurement.f90 src/empirical/operating_ledger.f90)
+    src/empirical/next_measurement.f90 src/empirical/confinement_factor.f90 src/empirical/operating_ledger.f90)
 # One account of energy, power, particles and reactions (docs/power-ledger.md)
 add_executable(test_power_ledger test/test_power_ledger.f90)
 target_link_libraries(test_power_ledger PRIVATE milca_core)
@@ -41,6 +41,11 @@ target_link_libraries(test_operating_map PRIVATE milca_operating_profiles)
 add_test(NAME operating_map COMMAND test_operating_map ${CMAKE_SOURCE_DIR})
 set_tests_properties(operating_map PROPERTIES TIMEOUT 60)
 milca_test_labels(operating_map fast CLASSES empirical TARGETS test_operating_map)
+add_executable(test_confinement_factor test/test_confinement_factor.f90)
+target_link_libraries(test_confinement_factor PRIVATE milca_empirical)
+add_test(NAME confinement_factor COMMAND test_confinement_factor ${CMAKE_SOURCE_DIR})
+set_tests_properties(confinement_factor PROPERTIES TIMEOUT 30)
+milca_test_labels(confinement_factor fast CLASSES empirical TARGETS test_confinement_factor)
 add_executable(test_next_measurement test/test_next_measurement.f90)
 target_link_libraries(test_next_measurement PRIVATE milca_empirical)
 add_test(NAME next_measurement COMMAND test_next_measurement ${CMAKE_SOURCE_DIR})
@@ -62,6 +67,7 @@ if(MILCA_BUILD_EXTRAS)
         "$<TARGET_FILE:operating_map> ${CMAKE_SOURCE_DIR}/examples/operating-map/iter-published.nml \
             ${CMAKE_SOURCE_DIR}/knowledge > ledger_a.txt \
         && test $(grep -c '^# thermal .* closed' ledger_a.txt) = 2 && ! grep VIOLATED ledger_a.txt \
+        && awk '/^factor_ipb98_reduced/ {n += ($2 - 1)^2 < 1e-20} END {exit n != 2}' ledger_a.txt \
         && awk '/^p_fusion /{$2 *= 1.001} {print}' OFMT=%.17g ledger_a.txt > ledger_b.txt \
         && sed 's/^boundary .*/boundary 0.9/' ledger_a.txt > ledger_c.txt \
         && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_a.txt 0 \

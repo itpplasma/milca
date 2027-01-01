@@ -213,6 +213,7 @@ contains
             call check('confinement, reduced', v(TAU_REDUCED), 30/37.1_dp, tight)
             call check('confinement, input', v(TAU_INPUT), 36/(47.5_dp - v(P_CHARGED)), tight)
             call check('confinement, absorbed', v(TAU_ABSORBED), 37/(46.8_dp + v(P_CHARGED)), tight)
+            call check('confinement, all losses', v(TAU_CONFINED), 37/43.8_dp, tight)
             call check('confinement, diamagnetic', v(TAU_DIAMAGNETIC), &
                 37/(42.7_dp + v(P_CHARGED)), &
                 tight)

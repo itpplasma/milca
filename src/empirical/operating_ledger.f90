@@ -1,6 +1,7 @@
 module milca_operating_ledger
     !! Account of a steady state of the operating map (docs/power-ledger.md)
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_confinement_factor, only: set_factors
     use milca_operating_map, only: operating_map_t, operating_t
     use milca_power_ledger
     implicit none
@@ -20,6 +21,7 @@ contains
         real(dp) :: charged, rate, mean
         integer, parameter :: part(*) = [P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED, P_PROMPT, &
             P_COLLISIONAL, P_EXCHANGE]
+        real(dp), allocatable :: known(:)
         integer :: k
         l%title = title; l%line_share = map%options%line_share
         call l%no_beam()
@@ -51,6 +53,11 @@ contains
         call l%set(DENSITY_LINE, op%density, ORIGIN_GIVEN); call l%set(DENSITY_VOLUME, mean)
         call l%set(DENSITY_CENTRE, mean*quantity('density_peaking'))
         call l%derive()
+        allocate (known(size(map%tables%quantity)), source=0.0_dp)
+        do k = 1, size(op%y)
+            known(map%chain%node(k)%quantity) = exp(op%y(k))
+        end do
+        call set_factors(l, map%tables, known)
     contains
         real(dp) function quantity(name)
             character(*), intent(in) :: name
