@@ -1301,7 +1301,7 @@ add_executable(alfven_continuum app/alfven_continuum.f90)
 target_link_libraries(alfven_continuum PRIVATE milca)
 # Orbit spectrum and resonant torque of thin orbits (docs/alfven.md, stage A2).
 target_sources(milca_equilibrium PRIVATE src/generated/milca_orbit_spectrum_leaves.f90
-    src/mhd/orbit_spectrum.f90 src/mhd/fow_drive.f90 src/mhd/orbit_wells.f90
+    src/mhd/orbit_spectrum.f90 src/mhd/fow_drive.f90 src/mhd/alfven_mc.f90 src/mhd/orbit_wells.f90
     src/mhd/wells_ripple.f90 src/mhd/wells_gamma_c.f90 src/mhd/wells_kinetic.f90)
 add_executable(test_orbit_spectrum test/test_orbit_spectrum.f90)
 target_link_libraries(test_orbit_spectrum PRIVATE milca)
@@ -1328,6 +1328,12 @@ add_executable(test_fow_drive test/test_fow_drive.f90)
 target_link_libraries(test_fow_drive PRIVATE milca)
 add_test(NAME fow_drive_thin_limit COMMAND test_fow_drive)
 milca_test_labels(fow_drive_thin_limit fast CLASSES mhd TARGETS test_fow_drive)
+add_executable(test_alfven_mc test/test_alfven_mc.f90)
+target_link_libraries(test_alfven_mc PRIVATE milca)
+add_test(NAME alfven_mc_a3 COMMAND test_alfven_mc)
+set_tests_properties(alfven_mc_a3 PROPERTIES PROCESSORS 4 TIMEOUT 120
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(alfven_mc_a3 fast CLASSES mhd TARGETS test_alfven_mc)
 add_executable(orbit_spectrum app/orbit_spectrum.f90)
 target_link_libraries(orbit_spectrum PRIVATE milca)
 add_executable(tae_drive app/tae_drive.f90)

@@ -99,19 +99,21 @@ contains
     function orbit_flux_p(bf, s0, s) result(dpsi_p)
         type(boozer_file_t), intent(in) :: bf
         real(dp), intent(in) :: s0, s
-        real(dp) :: dpsi_p
+        real(dp) :: dpsi_p, s1
         dpsi_p = 0
         if (inside(bf, s) == 0 .or. inside(bf, s0) == 0) return
-        dpsi_p = bf%axi%psi_prime*boozer_iota_integral(bf%axi, s0, s)
+        s1 = bf%axi%iota%x(1)
+        dpsi_p = bf%axi%psi_prime*(boozer_iota_integral(bf%axi, max(s0, s1), max(s, s1)) &
+            + bf%axi%iota%y(1, 1)*(min(s - s1, 0.0_dp) - min(s0 - s1, 0.0_dp)))
     end function orbit_flux_p
 
-    !> psi' of the file at s, zero outside its radial range.
+    !> psi' of the file at s, zero beyond its outermost surface.
     pure real(dp) function inside(bf, s) result(psi_prime)
         type(boozer_file_t), intent(in) :: bf
         real(dp), intent(in) :: s
         psi_prime = 0
         if (.not. allocated(bf%axi%iota%x)) return
-        if (s < bf%axi%iota%x(1) .or. s > bf%axi%iota%x(size(bf%axi%iota%x))) return
+        if (s < 0 .or. s > bf%axi%iota%x(size(bf%axi%iota%x))) return
         psi_prime = bf%axi%psi_prime
     end function inside
 
@@ -141,6 +143,8 @@ contains
     end subroutine orbit_state_trig
 
     !> Field quantities at (s, theta): B, dB/ds, G, I, dG/ds, dI/ds, iota, psi'.
+    !> Inside the innermost surface of the file the field is its regular
+    !> continuation to the axis: b_mn ~ s^(|m|/2), I ~ s, constant G and iota.
     subroutine orbit_state(bf, s, theta, b, b_s, g, i, g_s, i_s, iota, psi_prime, status, &
             b_t, b_tt)
         type(boozer_file_t), intent(in) :: bf
@@ -150,11 +154,31 @@ contains
         ! dB/dtheta and d2B/dtheta2 of the Fourier series.
         real(dp), intent(out), optional :: b_t, b_tt
         real(dp), dimension(size(bf%axi%m)) :: bmn, bma, bmn_s, bma_s, cm, sm
+        real(dp) :: s1, f, f_s
         integer :: k, m
-        call boozer_field_eval(bf%axi, s, iota, g, i, g_s, i_s, bmn, bma, bmn_s, bma_s, status)
+        status = ORBIT_BAD_INPUT
+        if (.not. allocated(bf%axi%iota%x) .or. s < 0) return
+        s1 = bf%axi%iota%x(1)
+        call boozer_field_eval(bf%axi, max(s, s1), iota, g, i, g_s, i_s, bmn, bma, bmn_s, bma_s, &
+            status)
         if (status /= BOOZER_OK) then
             status = ORBIT_BAD_INPUT
             return
+        end if
+        if (s < s1) then
+            i_s = i/s1
+            i = i_s*s
+            g_s = 0
+            do k = 1, size(bf%axi%m)
+                m = abs(bf%axi%m(k))
+                f = (s/s1)**(0.5_dp*m)
+                f_s = 0
+                if (m > 0) f_s = 0.5_dp*m*f/max(s, tiny(1.0_dp))
+                bmn_s(k) = bmn(k)*f_s
+                bma_s(k) = bma(k)*f_s
+                bmn(k) = bmn(k)*f
+                bma(k) = bma(k)*f
+            end do
         end if
         b = 0
         b_s = 0

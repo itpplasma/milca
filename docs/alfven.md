@@ -422,12 +422,19 @@ dP/ds0 = -pi^3 omega sum_{sigma, l} int dlambda0/B0 sum_{R_l(v) = 0} v^3 tau |H_
          (sgn(P_zeta') dF/ds0 (N/(Z e) - omega dP_zeta/dE) - |P_zeta'| omega F/T)/|dR_l/dv|.   (20)
 ```
 
-Trapped orbits are counted once, on their `sigma = +1` crossing. Without the
+The integral counts every orbit once. A trapped orbit crosses `theta0` once in
+each direction and is taken where `theta` moves as for streaming along `Z e B`.
+The sign of `v_par` does not tell the two crossings apart, because a wide orbit
+about a stagnation point keeps one sign. Such orbits on the inboard side cross
+only the maximum of `B` and are taken there. An orbit may pass the innermost
+surface of the field file. The field then continues regularly to the axis,
+`b_mn ~ s^(|m|/2)`, `I ~ s`, `G` and `iota` constant
+([boozer_orbit.f90](../src/equilibrium/boozer_orbit.f90)). Without the
 `dP_zeta/dE` term (`local`, `F` at fixed `s0` in `E`) and with
 `P_zeta' -> -iota psi'`, (20) is the thin-orbit power of (16). The term is of
-order `omega R/(N v_par)` against the drive. `lambda0` is integrated by
-Gauss-Legendre, and the roots of `R_l` are bracketed on a grid of speeds and
-refined by regula falsi ([fow_drive.f90](../src/mhd/fow_drive.f90)).
+order `omega R/(N v_par)` against the drive. The pitch `(1 - lambda0)^(1/2)` is
+integrated by Gauss-Legendre, and the roots of `R_l` are bracketed on a grid of
+speeds and refined by regula falsi ([fow_drive.f90](../src/mhd/fow_drive.f90)).
 `tae_drive` takes this route when its input ends with `n_lambda n_u [local]`.
 
 | check | case | result |
@@ -665,6 +672,62 @@ Between 234 and 346 keV the digitized CAS3D-K curve has a constant slope of
 0.224e3 1/s per keV. This is the dotted line through a few computed points, so
 the values between those points are interpolated. The low-temperature factor of
 1.6 stays unexplained.
+
+## Markers in a prescribed mode (stage A3)
+
+[alfven_mc.f90](../src/mhd/alfven_mc.f90) pushes guiding-centre markers in the
+mode of (18) and measures the power to them and their losses. It uses neither
+orbit frequencies nor harmonics, so it is independent of (20) and (26) up to
+the field. With `alpha = A_par/B` and the canonical
+`rho_par = m v_par/(Z e B) + alpha`, the Hamiltonian per unit charge is
+
+```
+H = (Z e/(2 m)) (rho_par - alpha)^2 B^2 + mu B/(Z e) + phi,
+alpha = Re sum_a (iota m_a + N)/((G + iota I) omega) f_a e^{i(m_a theta + N zeta - omega t)},      (28)
+```
+
+and the White-Chance equations keep their form at any amplitude.
+`E - (omega/N) Z e P_zeta` is an exact invariant without collisions. Markers step
+by RK4 in `(s^(1/2) cos theta, s^(1/2) sin theta, zeta, rho_par)`, which is regular
+on the axis. The step resolves the fastest phase of a marker, by its streaming, by
+`omega` and by the `E x B` drift in the mode.
+
+With `F0(s, E)` at the guiding-centre position and its relaxation left out as in
+(24), the weight `w = delta f/F0(start)` and the power follow from
+
+```
+dw/dt = -(F0(s, E)/F0(start)) (delta s_dot dln F0/ds - delta E_dot/T),
+P = int d^3x d^3v F0(start) <w Z e dH/dt>_t.                                               (29)
+```
+
+The factor `F0(s, E)/F0(start)` is needed because a wide orbit crosses a
+gradient of `F0`. In the linear mode the orbits are unperturbed, `w` and `dH/dt`
+are complex amplitudes and the mean over `zeta` is exact. Markers lie on a randomly
+shifted Kronecker sequence in `(s, theta, v, pitch, zeta)`, and independent shifts
+give the standard error. A marker is lost where it crosses the outermost surface.
+Pitch-angle scattering is the binary step of Boozer and Kuo-Petravic (Phys.
+Fluids 24, 851 (1981)). `tae_drive` takes this route with a line
+`mc n_particles [periods [steps [seed]]]`.
+
+A marker on the resonance `R_l = 0` is trapped in the finite wave. At fixed `mu`
+and `E - (omega/N) Z e P_zeta` its phase `psi` obeys
+
+```
+d^2 psi/dt^2 = (dR_l/dP_zeta) (N |H_l|/(Z e)) sin psi,   omega_b^2 = |(dR_l/dP_zeta) N H_l/(Z e)|.   (30)
+```
+
+CTest `alfven_mc_a3`, circular field `B = B0 (1 - eps0 s^(1/2) cos theta)`:
+
+| check | against | result |
+|---|---|---|
+| resonant marker, linear | `w = S_l t/F0`, work `t^2 Re(i omega H_l^* S_l)/(4 F0)` of (19), (25) | 2e-7 (passing), 2e-8 (trapped) |
+| island half width `2^(1/2) omega_b/abs(dR_l/dP_zeta)` and period `4 K(sin(pi/4))/omega_b` from a quarter turn off its centre | (30), no free parameter | 6e-3 and 4e-3 (passing), 1.2e-4 and 1.0e-4 (trapped) |
+| two waves `omega` and `1.02 omega`, two islands for the same `l` | the last barrier breaks where the half widths fill about 0.7 of the distance (Escande and Doveil, J. Stat. Phys. 26, 257 (1981)) | of 16 markers none crosses in 6000 orbits for 0.5, 0.6 and 0.7, the first at 0.8, half of them at 1.0 |
+| lost or confined without the wave | closed orbits of `fow_orbit` | the same for 600 of 600 orbits |
+| orbit inside the innermost surface of a file | file that resolves the axis | 4e-14 in all coordinates |
+| (26) under `(Z e, B) -> (-Z e, -B)`, which leaves all paths as they are | itself | equal to 1e-12 |
+| pitch moments | `exp(-nu t)`, `exp(-3 nu t)` | within the standard error |
+| lost share in a large wave | half the step | 3e-4 of all ions |
 
 ## Next
 

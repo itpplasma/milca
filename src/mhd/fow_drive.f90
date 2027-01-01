@@ -15,7 +15,8 @@
 !! P_zeta), P_zeta' = dP_zeta/ds0 at fixed (E, mu) and dP_zeta/dE =
 !! sigma G/(Z e B0 |v_par|) at fixed (s0, mu). Without the dP_zeta/dE term
 !! (local) it is the thin-orbit power of milca_orbit_spectrum for
-!! P_zeta' -> -iota psi'. Trapped orbits are counted once (sigma = +1).
+!! P_zeta' -> -iota psi'. Trapped orbits are counted once, by the direction of
+!! their crossing in theta.
 !! Finite Larmor radius rho_L = sqrt(2 m mu/B)/|Z e| replaces delta H by its
 !! gyro-average: FOW_FLR_J0 multiplies harmonic a by J0(k_perp,a rho_L) with
 !! k_perp,a the part of m_a grad theta + N grad zeta normal to b, FOW_FLR_RING
@@ -68,6 +69,8 @@ module milca_fow_drive
     type :: fow_orbit_t
         real(dp) :: tau = 0, omega_theta = 0, omega_zeta = 0, s_mean = 0
         integer :: orbit_class = 0
+        !> Sign of dtheta/dt at the start.
+        real(dp) :: theta_sign = 0
     end type
 
     !> Mass [kg], charge Z e [C] and the radial profile (density [m^-3],
@@ -154,6 +157,7 @@ contains
         status = FOW_LOST
         if (theta_dot == 0) return
         c%d0 = sign(1.0_dp, theta_dot)
+        orbit%theta_sign = c%d0
         ! Far beyond any transit or bounce time of the field's major radius.
         t_max = 1e3_dp*twopi*abs(g/b)/sqrt(2*energy/mass)
         ! Pass 1: one period, passing (theta advances by 2 pi) or trapped
@@ -352,7 +356,7 @@ contains
     end function trapped_end
 
     !> dP/ds0 [W] per orbit class (co, ctr, trapped) of the mode on species sp
-    !> at s0: lambda0 on n_lambda Gauss-Legendre points of (0, 1), the
+    !> at s0: the pitch sqrt(1 - lambda0) on n_lambda Gauss-Legendre points, the
     !> resonances of the harmonics l(:) bracketed on n_u speeds up to u_max v_th
     !> and refined to a relative 1e-10 in v, gyro-averaged as in fow_orbit.
     subroutine fow_power_surface(bf, mode, sp, s0, n_lambda, l, n_u, u_max, dpds, status, local, &
@@ -368,104 +372,143 @@ contains
         integer, intent(in), optional :: flr, n_gyro, label
         real(dp) :: xl(n_lambda), wl(n_lambda), theta0, b0, dens, dens_s, temp, temp_s, vth, &
             sigma, lam, v(n_u), r_a, r_b, vr, dr_dv, e_kin, mu, f0, df_ds, p_s, bb, bs, g, ii, &
-            gs, is, io, pp, scan_b, best, pz_e, g0, s_bar, sb_s, sb_e, df_dpz, df_de
+            gs, is, io, pp, scan_b, b_ext(2), theta_ext(2), stream, &
+            pz_e, g0, s_bar, sb_s, sb_e, df_dpz, df_de
         integer :: lab
         type(fow_orbit_t) :: orb(n_u), o
         real(dp) :: dn, dn_s, tt, tt_s
         logical :: ok(n_u)
         complex(dp) :: hh(1), ss(1)
-        integer :: il, is_, j, k, st, cls
+        integer :: il, is_, j, k, st, cls, sec
         status = FOW_BAD_INPUT
         dpds = 0
         lab = FOW_LABEL_CROSSING
         if (present(label)) lab = label
         if (lab < FOW_LABEL_CROSSING .or. lab > FOW_LABEL_POSITION) return
-        ! theta0: the minimum of B on s0 (1024-point scan).
-        best = huge(1.0_dp)
-        theta0 = 0
+        ! theta0: the minimum of B on s0 (1024-point scan). Passing orbits and
+        ! bananas cross it. Orbits about a stagnation point on the inboard side
+        ! cross only the maximum.
+        b_ext = [huge(1.0_dp), 0.0_dp]
         do j = 0, 1023
             call orbit_state(bf, s0, twopi*j/1024, scan_b, bs, g, ii, gs, is, io, pp, st)
             if (st /= ORBIT_OK) return
-            if (scan_b < best) then
-                best = scan_b
-                theta0 = twopi*j/1024
+            if (scan_b < b_ext(1)) then
+                b_ext(1) = scan_b
+                theta_ext(1) = twopi*j/1024
+            end if
+            if (scan_b > b_ext(2)) then
+                b_ext(2) = scan_b
+                theta_ext(2) = twopi*j/1024
             end if
         end do
-        b0 = best
-        call orbit_state(bf, s0, theta0, scan_b, bs, g0, ii, gs, is, io, pp, st)
         call sp%profile(s0, dens, dens_s, temp, temp_s)
         if (dens <= 0 .or. temp <= 0) return
         ! The speed grid is that of the crossing surface for either label.
         vth = sqrt(2*temp/sp%mass)
         v = [(u_max*vth*j/n_u, j=1, n_u)]
+        ! Nodes in the pitch |v_par|/v at the crossing, lambda0 = 1 - pitch^2:
+        ! trapped orbits fill a narrow range of lambda0 but not of the pitch.
         call gauss_legendre_ab(n_lambda, 0.0_dp, 1.0_dp, xl, wl)
+        wl = 2*xl*wl
+        xl = 1 - xl**2
         status = FOW_OK
-        do is_ = 1, 2
-            sigma = merge(1.0_dp, -1.0_dp, is_ == 1)
-            do il = 1, n_lambda
-                lam = xl(il)
-                do j = 1, n_u
-                    call orbit_at(v(j), orb(j), ok(j))
-                    ! A trapped orbit is counted on its sigma = +1 crossing only.
-                    if (ok(j) .and. sigma < 0) ok(j) = orb(j)%orbit_class /= FOW_TRAPPED
-                end do
-                do j = 1, n_u - 1
-                    if (.not. (ok(j) .and. ok(j + 1))) cycle
-                    if (orb(j)%orbit_class /= orb(j + 1)%orbit_class) cycle
-                    cls = orb(j)%orbit_class
-                    do k = 1, size(l)
-                        r_a = resonance(orb(j), l(k))
-                        r_b = resonance(orb(j + 1), l(k))
-                        if (r_a*r_b > 0) cycle
-                        call refine(v(j), v(j + 1), r_a, r_b, l(k), vr, o, st)
-                        if (st /= FOW_OK) cycle
-                        if (o%orbit_class /= cls) cycle
-                        call slope(vr, l(k), dr_dv, st)
-                        if (st /= FOW_OK .or. dr_dv == 0) cycle
-                        e_kin = sp%mass*vr*vr/2
-                        mu = lam*e_kin/b0
-                        if (lab == FOW_LABEL_POSITION) then
-                            call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, theta0, &
-                                sigma, [l(k)], o, hh, st, flr, n_gyro, sp, ss)
-                            if (st /= FOW_OK) cycle
-                            p_s = p_zeta_slope(e_kin, mu, sigma)
-                            ! delta E_dot harmonic -i omega H_l on the resonance.
-                            dpds(cls) = dpds(cls) + pi**3*wl(il)/b0*vr**3*o%tau*abs(p_s) &
-                                *real(iu*mode%omega*conjg(hh(1))*ss(1), dp)/abs(dr_dv)
+        do sec = 1, 2
+            theta0 = theta_ext(sec)
+            b0 = b_ext(sec)
+            call orbit_state(bf, s0, theta0, scan_b, bs, g0, ii, gs, is, io, pp, st)
+            ! Sign of dtheta/dt for streaming along B (G < 0 in a left-handed file).
+            stream = sign(1.0_dp, io*(g0 + io*ii))
+            do is_ = 1, 2
+                sigma = merge(1.0_dp, -1.0_dp, is_ == 1)
+                do il = 1, n_lambda
+                    lam = xl(il)
+                    do j = 1, n_u
+                        ! Against the streaming: one of the two crossings of an
+                        ! inboard stagnation orbit, and no passing orbit.
+                        ok(j) = .false.
+                        if (sec == 2) then
+                            if (theta_rate(v(j))*sigma*stream >= 0) cycle
+                        end if
+                        call orbit_at(v(j), orb(j), ok(j))
+                        if (sec == 2) then
+                            ok(j) = ok(j) .and. orb(j)%orbit_class == FOW_TRAPPED
                             cycle
                         end if
-                        call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, theta0, &
-                            sigma, [l(k)], o, hh, st, flr, n_gyro)
-                        if (st /= FOW_OK) cycle
-                        p_s = p_zeta_slope(e_kin, mu, sigma)
-                        ! dP_zeta/dE at fixed (s0, mu): F depends on E also through s0.
-                        pz_e = sigma*g0/(sp%charge*b0*sqrt(2*(e_kin - mu*b0)/sp%mass))
-                        if (present(local) .and. lab == FOW_LABEL_CROSSING) then
-                            if (local) pz_e = 0
-                        end if
-                        s_bar = s0
-                        sb_s = 1
-                        sb_e = 0
-                        if (lab == FOW_LABEL_ORBIT) then
-                            call label_slopes(e_kin, mu, sigma, cls, sb_s, sb_e, st)
+                        ! A trapped orbit crosses theta0 once in each direction and is
+                        ! counted where theta moves as for streaming along Z e B. The
+                        ! sign of v_par does not tell the two apart: on a wide orbit
+                        ! about a stagnation point it is the same at both.
+                        if (ok(j) .and. orb(j)%orbit_class == FOW_TRAPPED) &
+                            ok(j) = orb(j)%theta_sign*stream*sp%charge > 0
+                    end do
+                    do j = 1, n_u - 1
+                        if (.not. (ok(j) .and. ok(j + 1))) cycle
+                        if (orb(j)%orbit_class /= orb(j + 1)%orbit_class) cycle
+                        cls = orb(j)%orbit_class
+                        do k = 1, size(l)
+                            r_a = resonance(orb(j), l(k))
+                            r_b = resonance(orb(j + 1), l(k))
+                            if (r_a*r_b > 0) cycle
+                            call refine(v(j), v(j + 1), r_a, r_b, l(k), vr, o, st)
                             if (st /= FOW_OK) cycle
-                            s_bar = o%s_mean
-                        end if
-                        call sp%profile(s_bar, dn, dn_s, tt, tt_s)
-                        if (dn <= 0 .or. tt <= 0) cycle
-                        f0 = dn*(sp%mass/(twopi*tt))**1.5_dp*exp(-e_kin/tt)
-                        df_ds = f0*(dn_s/dn + (e_kin/tt - 1.5_dp)*tt_s/tt)
-                        ! dF/dP_zeta at fixed (E, mu) and dF/dE at fixed (mu, P_zeta).
-                        df_dpz = df_ds*sb_s/p_s
-                        df_de = -f0/tt + df_ds*(sb_e - sb_s*pz_e/p_s)
-                        dpds(cls) = dpds(cls) - pi**3*mode%omega*wl(il)/b0*vr**3*o%tau &
-                            *abs(hh(1))**2*abs(p_s)*(mode%n_tor/sp%charge*df_dpz &
-                            + mode%omega*df_de)/abs(dr_dv)
+                            if (o%orbit_class /= cls) cycle
+                            call slope(vr, l(k), dr_dv, st)
+                            if (st /= FOW_OK .or. dr_dv == 0) cycle
+                            e_kin = sp%mass*vr*vr/2
+                            mu = lam*e_kin/b0
+                            if (lab == FOW_LABEL_POSITION) then
+                                call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, &
+                                    theta0, sigma, [l(k)], o, hh, st, flr, n_gyro, sp, ss)
+                                if (st /= FOW_OK) cycle
+                                p_s = p_zeta_slope(e_kin, mu, sigma)
+                                ! delta E_dot harmonic -i omega H_l on the resonance.
+                                dpds(cls) = dpds(cls) + pi**3*wl(il)/b0*vr**3*o%tau*abs(p_s) &
+                                    *real(iu*mode%omega*conjg(hh(1))*ss(1), dp)/abs(dr_dv)
+                                cycle
+                            end if
+                            call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, theta0, &
+                                sigma, [l(k)], o, hh, st, flr, n_gyro)
+                            if (st /= FOW_OK) cycle
+                            p_s = p_zeta_slope(e_kin, mu, sigma)
+                            ! dP_zeta/dE at fixed (s0, mu): F depends on E also through s0.
+                            pz_e = sigma*g0/(sp%charge*b0*sqrt(2*(e_kin - mu*b0)/sp%mass))
+                            if (present(local) .and. lab == FOW_LABEL_CROSSING) then
+                                if (local) pz_e = 0
+                            end if
+                            s_bar = s0
+                            sb_s = 1
+                            sb_e = 0
+                            if (lab == FOW_LABEL_ORBIT) then
+                                call label_slopes(e_kin, mu, sigma, cls, sb_s, sb_e, st)
+                                if (st /= FOW_OK) cycle
+                                s_bar = o%s_mean
+                            end if
+                            call sp%profile(s_bar, dn, dn_s, tt, tt_s)
+                            if (dn <= 0 .or. tt <= 0) cycle
+                            f0 = dn*(sp%mass/(twopi*tt))**1.5_dp*exp(-e_kin/tt)
+                            df_ds = f0*(dn_s/dn + (e_kin/tt - 1.5_dp)*tt_s/tt)
+                            ! dF/dP_zeta at fixed (E, mu) and dF/dE at fixed (mu, P_zeta).
+                            df_dpz = df_ds*sb_s/p_s
+                            df_de = -f0/tt + df_ds*(sb_e - sb_s*pz_e/p_s)
+                            dpds(cls) = dpds(cls) - pi**3*mode%omega*wl(il)/b0*vr**3*o%tau &
+                                *abs(hh(1))**2*abs(p_s)*(mode%n_tor/sp%charge*df_dpz &
+                                + mode%omega*df_de)/abs(dr_dv)
+                        end do
                     end do
                 end do
             end do
         end do
     contains
+        !> dtheta/dt at (s0, theta0) for speed vv and the present sigma, lambda0.
+        real(dp) function theta_rate(vv) result(rate)
+            real(dp), intent(in) :: vv
+            real(dp) :: bt, rho, s_dot, zeta_dot, v_par
+            call orbit_state(bf, s0, theta0, bb, bs, g, ii, gs, is, io, pp, st, b_t=bt)
+            rho = sigma*vv*sqrt(1 - lam)*sp%mass/(sp%charge*b0)
+            call orbit_spectrum_fow_rates(rho, sp%mass, sp%charge, lam*sp%mass*vv*vv/(2*b0), bb, &
+                bs, bt, g, ii, gs, is, io, pp, s_dot, rate, zeta_dot, v_par)
+        end function theta_rate
+
         subroutine orbit_at(vv, oo, good)
             real(dp), intent(in) :: vv
             type(fow_orbit_t), intent(out) :: oo
