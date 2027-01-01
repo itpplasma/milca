@@ -85,7 +85,8 @@ program test_reduced_mhd
     case ('gradient')
         call check_gradient()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | mapped | limit | advection | tearing | neoclassical | flow | fold | evolution | gradient | bootstrap'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | mapped | limit | advection | tearing | '// &
+            'neoclassical | flow | fold | evolution | gradient | bootstrap'
     end select
 contains
     subroutine check_flow()

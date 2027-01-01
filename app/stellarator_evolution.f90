@@ -80,7 +80,8 @@ program stellarator_evolution
     ! The residual is the loop voltage, the heating and the force of the discretization that hold the state.
     call vrmhd_fourier_nonlinear_residual(op, p, u, zero, zero, zero, source, load, unused, st)
     if (st /= 0) call fail('assembly')
-    print '(a, i0, a, i0, a, i0, a, i0)', 'triangles ', op%section%fs%mm%topology%n_triangles, ', angles ', size(op%frame, 1), ', unknowns ', &
+    print '(a, i0, a, i0, a, i0, a, i0)', 'triangles ', op%section%fs%mm%topology%n_triangles, &
+        ', angles ', size(op%frame, 1), ', unknowns ', &
         op%section%ndof, ' in each of the harmonics, all ', op%ndof
     call vrmhd_fourier_evolve_build(problem, op, p, source(:, 1, :, :), load, u, size(op%frame, 1), st)
     if (st /= 0) call fail('evolution')
@@ -157,7 +158,8 @@ contains
         options%max_krylov = options%restart
         call bdf_init(state, 0.0_dp, pack(all, problem%free), options, info, derivative=pack(slope, problem%free))
         if (info%code /= FORTNUM_OK) call fail('start of the time steps')
-        print '(a)', '# time [s], steps, factorizations, magnetic energy [J]: change in the harmonics of the equilibrium, all other'// &
+        print '(a)', '# time [s], steps, factorizations, magnetic energy [J]: '// &
+            'change in the harmonics of the equilibrium, all other'// &
             ' harmonics, kinetic energy [J] of each toroidal mode number'
         steps = 0; start = 0
         do k = 0, outputs

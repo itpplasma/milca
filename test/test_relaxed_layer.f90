@@ -66,7 +66,8 @@ contains
             stiff = 1/x
             got = stiff(2) - stiff(1)
             print '(a,es9.2,2es16.7,2es10.2)', &
-                'width, open minus shielded, exact, error, of the shielded', width, got, want, got/want - 1, (stiff(3) - stiff(1))/want
+                'width, open minus shielded, exact, error, of the shielded', width, got, want, got/want - 1, &
+                (stiff(3) - stiff(1))/want
             ! At most 8e-6 and 6e-6 with cells that grow by 1.25
             if (abs(got/want - 1) > 2e-5_dp) error stop 'force-free cylinder'
             if (abs(stiff(3) - stiff(1)) > 2e-5_dp*abs(want)) error stop 'shielded cylinder'

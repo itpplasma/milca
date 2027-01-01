@@ -22,7 +22,7 @@ export FC="$E/bin/x86_64-conda-linux-gnu-gfortran"
 export CC="$E/bin/x86_64-conda-linux-gnu-gcc"
 export LD_LIBRARY_PATH="$E/lib:$HOME/fsym-env/lib:$HOME/fortsym-diag/build-ci/lib:${LD_LIBRARY_PATH:-}"
 export OMP_NUM_THREADS=16 OMP_PLACES=cores OMP_PROC_BIND=spread OMP_DYNAMIC=false
-cmake --preset cpu -DCMAKE_PREFIX_PATH="$FS1/mumps;$E" \
+cmake --preset cpu -DCMAKE_Fortran_COMPILER=gfortran -DCMAKE_PREFIX_PATH="$FS1/mumps;$E" \
     -DMILCA_FORTSYM_BUILD="$HOME/fortsym-diag/build-ci" \
     -DFETCHCONTENT_SOURCE_DIR_FORTFEM="$F" > cfg.log 2>&1 || exit 3
 cmake --build build --target test_nonnested_qa test_nonnested_mapped -j16 > build.log 2>&1 || exit 4
