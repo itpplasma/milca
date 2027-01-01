@@ -338,8 +338,8 @@ Sources of (6): Kadomtsev, Sov. J. Plasma Phys. 1, 295 (1975), [Luce, Petty and 
 
 ## Calculated mean with a discrepancy
 
-A confinement time calculated from transport, without any coefficient fitted to confinement data, predicts left-out tokamaks worse than the power law: score -0.51 ± 0.28 against 0.03. Corrections learned from
-the other devices do not close the gap, although the best of them describes the known devices far better. The power law stays the default.
+A confinement time calculated from transport, without any coefficient fitted to confinement data, does not predict left-out tokamaks better than the power law: its score is lower, -0.51 ± 0.28 against 0.03. Corrections learned from
+the other devices raise it by at most 0.15, although the best of them describes the known devices far better. The difference from the power law is 1.4 to 3.1 standard errors. The power law stays the default.
 
 $$
 \ln\tau=\ln\tau_\text{calc}(x)+c+\sum_j\theta_jS_j(x)+\delta(x)+\text{deviations of (4)},\qquad S_j=\frac{\partial\ln\tau_\text{calc}}{\partial\ln p_j}\,\sigma_j,\quad \theta_j\sim N(0,1). \tag{9}
@@ -364,7 +364,9 @@ $$
   ITER gets 3.0 s, the power law with its data 4.1 s.
 - The marginal likelihood prefers the Gaussian process to the power law by 648. It rates rows of known devices, of which it describes the trends, and says nothing about a new device.
   Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before, so a larger amplitude or shorter length may raise it further.
-- The loss of score comes from TFTR and PBX-M, with the linear \(\delta\) from DIII-D and TCV instead. The power law fails for TCV, the calculation does not.
+- Most of the loss of score comes from TFTR and PBX-M (without them it is 0.17 instead of 0.54), with the linear \(\delta\) from DIII-D instead. The power law fails for TCV, the calculation does not.
+- The rows push some of the eleven inputs far out of their assumed errors: the density peaking by 3.7 ± 0.7 errors and the width of the heating by 3.0 ± 0.9 without \(\delta\). There \(\theta\) stands in for physics that
+  the calculation lacks. It is not a measurement of these inputs.
 - The linear \(\delta\) finds \(\beta^{-0.58\pm0.16}\) and \(q^{-1.00\pm0.13}\). The closed turbulent laws contain neither electromagnetic effects nor the strong dependence of measured confinement on the current.
 - On synthetic devices with a known bias of the calculation the process recovers it inside the data, with a stated error of at most 0.042 of \(\ln\tau\) and true deviations of half the stated error, and returns to the calculation outside (`test/test_smooth_discrepancy.f90`).
 - Cost: the calculation of all rows with derivatives takes 6 s on 16 threads, the Gaussian process with all left-out devices 2.3 h on 48, the other laws minutes.
