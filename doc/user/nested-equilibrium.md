@@ -80,6 +80,11 @@ tokamak and a prescribed current, are in
 | `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, more with short [`radial_breaks`](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md#packed-elements), for example for [`mhd_stability`](mhd/stability.html). Where the [radial current](https://github.com/itpplasma/milca/blob/main/docs/stability-flux-coordinates.md#radial-current) is not small, \(\lambda\) gets twice the modes of R and Z | none |
 | `coils_file` | free boundary: MAKEGRID file of coil polylines instead of `mgrid_file` | none |
 | `stability_files(k)` | up to 16 inputs of [`mhd_stability`](mhd/stability.html), each for one family of modes of the solved state; writes the growth rates and [their derivatives](#stability-of-the-state) | none |
+| `rational_n` | toroidal numbers n of the rational surfaces m iota = n or -n to find; writes [their positions and derivatives](#rational-surfaces-and-islands) | none |
+| `rational_m` | largest m | 12 |
+| `island_widths` | also the widths of the saturated islands on them | F |
+| `island_conduction` | heat diffusivity across over along the field in the islands | 0 |
+| `sequence_pressure`, `sequence_current` | up to 200 factors of the pressure and the current (without `prescribe_current` of iota) of further states, fixed boundary only, each with its `stability_files`, rational surfaces and islands | none |
 | `stability_margin(k)` | `'pressure'` or `'current'`: for file k also the factor at which the mode is marginal, fixed boundary only | none |
 | `coil_growth_file` | free boundary with `coils_file` and `prescribe_current`: input of [`mhd_stability`](mhd/stability.html) for an ideal mode with `free = T`; writes its growth rate and the [derivatives in every coil](#growth-rate-and-coils) | none |
 | `displaced_coils(k)` | with `coil_growth_file`: up to 64 MAKEGRID files with the same coils at other places; the equilibrium follows each of them and gives its [growth rate and derivatives](#growth-rate-and-coils) | none |
@@ -240,6 +245,32 @@ rejected, and `aligned` is off. The equilibrium has a fixed boundary, or a free 
 | `stability_force_error` | force error. Above 0.05 raise `radial_elements` and watch the rates |
 
 [Model and tests](https://github.com/itpplasma/milca/blob/main/docs/steady-plasma.md#stability-of-the-state).
+
+## Rational surfaces and islands
+
+```fortran
+  rational_n = 1, 2, island_widths = T, island_conduction = 1e-9
+  sequence_current = 1, 0.95, 0.9
+```
+
+With a bootstrap current the islands include it. One value per surface from the axis outwards, or per state of the sequence:
+
+| Name | Content |
+|---|---|
+| `rational_mode`, `rational_s`, `rational_shear` | (m, n) with m iota + n = 0, normalised toroidal flux s, d iota/ds |
+| `rational_ln_pressure`, `_current`, `_flux` | derivatives of s in the logarithms, the others held |
+| `rational_current_profile`, `rational_pressure_profile` | derivatives of s in the enclosed current at the radial points, or the coefficients of iota, and in those of the pressure |
+| `rational_s_band` | with `error_band`: estimated error by the resolution of the equilibrium |
+| `island_width`, `island_range`, `island_seed` | full width in rho = sqrt(s), its range and the width from which the island grows, -1 without an answer |
+| `island_overlapping` | 1 where the island reaches the next resonance, the axis or the edge |
+| `island_ln` | derivatives of the width in the logarithms of pressure, current and flux, fixed boundary only |
+| `sequence_factor`, `sequence_iota`, `sequence_rate` | factors of pressure and current, iota on the axis and at the edge, growth rate for each of `stability_files` |
+| `sequence_mode`, `sequence_s`, `sequence_width` | each surface met in the sequence, its s and the width of its island in each state, -1 where it is absent |
+
+The log names each surface that comes or goes through the axis, the edge or an extremum of iota. Examples:
+[`iter-sequence.nml`](https://github.com/itpplasma/milca/tree/main/examples/steady-plasma/iter-sequence.nml) and
+[`w7x-current.nml`](https://github.com/itpplasma/milca/tree/main/examples/nested-equilibrium/w7x-current.nml).
+[Model and tests](https://github.com/itpplasma/milca/blob/main/docs/steady-plasma.md#rational-surfaces-and-islands).
 
 ## Growth rate and coils
 

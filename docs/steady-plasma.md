@@ -208,7 +208,7 @@ bootstrap current over the field is held.
 pass each other, so those of each sign keep their order. Others enter or leave through the axis, the edge or an extremum of $\iota$.
 
 - Widths need nested surfaces without ideal instability, an isotropic pressure and a fixed $\iota\ne0$. Their error is that of the balance
-  (8) there, up to 50 % in tori with pressure, and not that of the derivative.
+  (8) there, 3 to 5 % in tori without and up to 31 % with pressure.
 - The edge stays fixed along the sequence of the input. A free boundary or the transport enter through the three routines.
 - The rotation of the plasma at the surfaces is not calculated, since the transport has no momentum balance.
 
@@ -224,6 +224,19 @@ pass each other, so those of each sign keep their order. Others enter or leave t
 $\pm2$ %:
 
 RATTABLE
+
+**ITER with less current** ([input](../examples/steady-plasma/iter-sequence.nml)), pressure and bootstrap current over field as at 15 MA, $\chi_\perp/\chi_\parallel=10^{-9}$. Position
+$\rho=\sqrt s$ and full width $W$:
+
+| $I$ [MA] | (1,1) | (3,2) | (2,1) | (5,2) | (3,1) |
+|---|---|---|---|---|---|
+| 15 | plateau of $q=1$, 0.29 to 0.50 | 0.675 | 0.793 | 0.886 | 0.997 |
+| 14.25 | none | 0.652 | 0.770 | 0.862 | 0.948 |
+| 13.5 | none | 0.628, 0.23 | 0.746, 0.30 | 0.837, 0.05 | 0.914, 0.10 |
+| 12.75 | none | 0.603, 0.22 | 0.720, 0.29 | 0.811, 0.05 | 0.886, 0.13 |
+| 12 | none | 0.576, 0.22 | 0.692, 0.32 | 0.783, 0.07 | 0.857, 0.11 |
+
+No widths above 14 MA, where the plasma is ideally unstable. On the plateau of $q=1$ the position of (1,1) has no finite derivative: $\partial\rho/\partial\ln I>100$.
 
 **W7-X with current.** Standard configuration without pressure, fixed edge, current density falling linearly in $s$
 ([input](../examples/nested-equilibrium/w7x-current.nml)):

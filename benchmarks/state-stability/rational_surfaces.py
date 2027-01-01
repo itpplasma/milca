@@ -1,6 +1,6 @@
 """Rational surfaces of two states with prescribed current: rational_s of nested_equilibrium against VMEC++,
 and its derivatives against VMEC++ states with changed current and pressure
-(docs/steady-plasma.md, "Rational surfaces and islands").
+(docs/steady-plasma.md, "Rational surfaces and islands"). Equilibria already in WORK are used again.
 
 usage: rational_surfaces.py NESTED_EQUILIBRIUM WORK [THREADS [CASE]]
 
@@ -49,7 +49,8 @@ def nested(name, c):
               f" radial_elements = {c['elements']}, map_mpol = {c['modes'][0]}, map_ntor = {c['modes'][1]}",
               f" rational_n = {', '.join(map(str, c['n']))}, rational_m = 8, error_band = T, max_iterations = 400", c.get('axis', '')]
     (path/'case.nml').write_text('\n'.join(lines) + '\n/\n')
-    with open(path/'log', 'w') as log:
+    if not (path/'output/nested_equilibrium.nc').exists():
+        log = open(path/'log', 'w')
         subprocess.run([program, '--config', 'case.nml'], cwd=path, stdout=log, stderr=log, check=True,
                        env=os.environ | {'OMP_NUM_THREADS': threads, 'OMP_WAIT_POLICY': 'passive'})
     with Dataset(path/'output/nested_equilibrium.nc') as f:
