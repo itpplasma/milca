@@ -754,14 +754,14 @@ CTest `alfven_mc_a3`, circular field `B = B0 (1 - eps0 s^(1/2) cos theta)`:
 Power of the linear mode in the field of this test (`omega = 1.5e5 rad/s`,
 `n = n0 exp(-2.5 s)`), full resolution, +- one standard error:
 
-| `T_f` | markers | (29a), 4 x 32768 points, 60 speeds | (26), 48 surfaces, 96 pitches |
+| `T_f` | markers | (29a), 4 x 32768 points, 240 speeds | (26), 48 surfaces, 96 pitches |
 |---|---|---|---|
-| 20 keV | 6.79e-3 +- 0.03e-3 W | 6.80e-3 +- 0.01e-3 W | 6.64e-3 W |
-| 80 keV | 2.87e-2 +- 0.01e-2 W | 2.86e-2 +- 0.01e-2 W | 2.81e-2 W |
+| 20 keV | 6.79e-3 +- 0.03e-3 W | 6.819e-3 +- 0.004e-3 W | 6.64e-3 W |
+| 80 keV | 2.87e-2 +- 0.01e-2 W | 2.861e-2 +- 0.003e-2 W | 2.81e-2 W |
 
 - **Same starting points.** 1e7 markers against `sum_l` of their orbit harmonics with the kernel of the same time window differ by 0.2 +- 0.2 % after 10 wave periods.
 - **Time.** 5, 10 and 20 periods give the same power within the standard error. From the harmonics it is 0.5 % below the limit after 5 periods and 0.2 % after 10.
-- **Speeds.** 120 instead of 60 speeds change (29a) by 0.2 %, harmonics up to 20 instead of 12 by 0.05 %.
+- **Speeds.** From 60 to 120 speeds (29a) grows by 0.2 %, from 120 to 240 by 0.1 %. Harmonics up to 20 instead of 12 change it by 0.05 % or less.
 - **Losses.** 88.0 and 71.1 % of the ions are on closed orbits at 20 and 80 keV, 88.2 and 71.1 % of the markers stay.
 
 ## Next
