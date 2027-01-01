@@ -107,7 +107,7 @@ In this order. A fix comes before a new model that uses it.
 
 | | Fix | Evidence | Done when |
 |---|---|---|---|
-| X1 | loss of alpha particles differs between orbits in space, Boozer angles and SIMPLE | [ARIES-CS](wall-loads.md#checks): 6.2 ± 0.2, 5.6 ± 0.3 and 5.2 ± 0.2 % in one equilibrium, 5.4 ± 0.1 against 4.9 ± 0.2 % in another, not due to steps, field grid or radial current | the same births give the same losses particle by particle. Suspects: births, wall and field at the last surface |
+| X1 | loss of alpha particles differs between orbits in space, Boozer angles and SIMPLE | [ARIES-CS](wall-loads.md#checks): 6.2 ± 0.2, 5.6 ± 0.3 and 5.2 ± 0.2 % in one equilibrium, 5.4 ± 0.1 against 4.9 ± 0.2 % in another, not due to steps, field grid or radial current | the same births give the same losses particle by particle. In Boozer angles MILCA, SIMPLE, FIRM3D, ESSOS and ASCOT5 [agree within chaotic fates](wall-loads.md#checks) up to 10 ms. Suspects: grid of the field for orbits in space, births and wall |
 | X2 | particles that leave the confined region go on in space to the wall with coils and divertor | the two programs of [F10](wall-loads.md) are separate | loads of a stellarator wall by alpha particles in minutes |
 | X3 | evaluation of splines point by point allocates memory and opens a parallel region in FortNum | an eighth of the time of `alpha_orbits`, more for orbits in space | none of both for a single point |
 | X4 | Coulomb logarithm fixed at 15 in the fluid background and in the impurities along a field line | [F9](transport-3d.md), [F10](wall-loads.md) | (10) of the wall loads everywhere |
