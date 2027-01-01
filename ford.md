@@ -34,6 +34,6 @@ elements of polynomial order 1 to 3 on meshes with triangles of area at most
 `max_area`.
 
 - [User guide](page/user/index.html): build, run, equilibrium models, inputs and outputs, benchmarks
-- [Models in the browser](page/apps/index.html): limits of a tokamak discharge, without an installation
+- [Models in the browser](page/apps/index.html): limits of a tokamak discharge, operating map, scaling laws, without an installation
 - [Developer guide](page/developer/index.html): tests, code layout, contribution rules
 - [API reference](lists/modules.html): modules, types and procedures

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can a law from old tokamaks predict a new one?</title>
+<meta name="description" content="See where the exponents of a confinement law come from, test it on tokamaks it has not seen, and ask it about your own plasma.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="law.css">
+</head>
+<body>
+<header>
+  <p class="home"><a href="../../../index.html">MILCA documentation</a></p>
+  <h1>Can a law from old tokamaks predict a new one?</h1>
+  <p class="lead">Sixteen tokamaks measured how long the plasma keeps its heat, the energy confinement time. A power law through
+  these measurements predicts the next tokamak. Look at what it learns, test it on a tokamak it has not seen, then ask it about a plasma of your own.</p>
+</header>
+
+<noscript><p class="problem">This page computes in the browser and needs JavaScript.</p></noscript>
+<p id="problem" class="problem" role="alert" hidden></p>
+
+<main>
+<section aria-labelledby="h-trend">
+  <h2 id="h-trend">Two trends in the same data</h2>
+  <fieldset class="choice" id="choice"><legend>Confinement time over</legend></fieldset>
+  <p id="trend" class="answer" role="status">Loading the measurements</p>
+  <div class="side">
+    <div>
+      <ul class="legend">
+        <li><i class="between"></i>from tokamak to tokamak</li>
+        <li><i class="inside"></i>inside one tokamak</li>
+        <li><i class="dot"></i>measurement</li>
+      </ul>
+      <div id="cloud"><canvas aria-hidden="true"></canvas><svg role="img" aria-labelledby="trend"></svg></div>
+      <p id="readout" class="note">Point at the picture to see which tokamak a line belongs to.</p>
+    </div>
+    <div>
+      <div class="scroll"><table id="slopes"></table></div>
+      <p id="held"></p>
+      <details><summary>Exponent inside each tokamak</summary><div class="scroll"><table id="inside"></table></div></details>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-hidden">
+  <h2 id="h-hidden">Hide one tokamak from the law</h2>
+  <p>The law is fitted to fifteen tokamaks and predicts the sixteenth, each in turn. Only this tests an interval for a new tokamak.</p>
+  <p id="score" class="answer" role="status">Fitting</p>
+  <ul class="legend">
+    <li><i class="thick"></i>68 % interval</li>
+    <li><i class="thin"></i>95 % interval</li>
+    <li><i class="dot in"></i>measured</li>
+    <li><i class="dot out"></i>measured, outside of 95 %</li>
+  </ul>
+  <div id="hidden"></div>
+  <p class="note">Measured over predicted confinement time. With 16 tokamaks a stated 68 % cannot be told from a true 55 %.</p>
+</section>
+
+<section aria-labelledby="h-own">
+  <h2 id="h-own">Ask it about your plasma</h2>
+  <div class="desk">
+  <form id="inputs" aria-label="Inputs" autocomplete="off">
+    <fieldset><legend>Start from</legend><div id="presets" class="presets"></div></fieldset>
+    <details id="input-box" open><summary>Nine inputs of the law</summary><div id="fields"></div></details>
+  </form>
+  <div id="results">
+    <p id="verdict" role="status">Waiting for the law</p>
+    <p id="why"></p>
+    <ul id="warnings"></ul>
+    <fieldset class="choice" id="kind"><legend>Distance from the tokamaks in</legend>
+      <label><input type="radio" name="kind" value="0" checked> the inputs</label>
+      <label><input type="radio" name="kind" value="1"> dimensionless numbers</label>
+    </fieldset>
+    <ul class="legend">
+      <li><i class="thick"></i>range of all measurements</li>
+      <li><i class="tick"></i>mean of a tokamak</li>
+      <li><i class="dot in"></i>your plasma</li>
+      <li><i class="dot out"></i>your plasma, far from the tokamaks</li>
+    </ul>
+    <div id="strips"></div>
+    <p id="kind-note" class="note"></p>
+  </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-more" class="prose">
+  <h2 id="h-more">Does a more detailed calculation help?</h2>
+  <p>Not by itself. The <a href="../operating-map/index.html">operating map</a> predicts the fusion power of two plants, once with a
+  confinement law and once with calculated profiles of temperature and density. Each result has a median and a 68 % interval.</p>
+  <div class="scroll"><table class="plain">
+    <thead><tr><th scope="col">Plant</th><th scope="col">Confinement law</th><th scope="col">Calculated profiles</th><th scope="col">What decides</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">ITER, a tokamak</th><td>511 MW (251 to 810)</td><td>279 MW (122 to 549)</td><td>The temperature at the plasma edge. The interval does not get narrower, it moves.</td></tr>
+      <tr><th scope="row">Stellaris, a stellarator</th><td>6880 MW (0 to 11300)</td><td>no burn in the median</td><td>The turbulence. For a stellarator of a new shape its heat flux is known to a factor of 1.9.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The law has a hidden assumption as well: it stays straight beyond the data. With one more term, the square of the logarithm of the current, ITER gets
+  0.8 s (0.4 to 1.6) instead of 4.1 s (3.1 to 5.5). That law is worse on the hidden tokamaks, so it is not used. No interval on this page contains this error.</p>
+  <p>The <a href="https://github.com/itpplasma/milca/blob/main/docs/scaling-laws-course.md">lesson with calculations by hand</a> explains each step,
+  the <a href="https://github.com/itpplasma/milca/blob/main/docs/scaling-laws.md">description of the law</a> gives equations, sources and tests. A test compares this page with the
+  Fortran program number by number. Measurements: <a href="https://osf.io/drwcq">standard set of the ITPA H-mode database</a>, CC-BY 4.0.</p>
+</section>
+</main>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>
