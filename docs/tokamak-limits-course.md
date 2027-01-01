@@ -1,7 +1,8 @@
 # Teaching discharge: operating limits and disruptions
 
 Reduced teaching model, not a validated disruption predictor. It runs natively
-and as WebAssembly (LFortran and emscripten, `web/tokamak-limits/build.sh`).
+and [in the browser](https://itpplasma.github.io/milca/page/apps/tokamak-limits/index.html) as WebAssembly
+(LFortran and emscripten, `web/tokamak-limits/build.sh`).
 
 ## Inputs and outputs
 
@@ -53,8 +54,8 @@ watch which limit the plasma reaches first and how it disrupts in time.
   the way to uniform with poloidal-flux conservation (current spike), current
   quench, and a rigid vertical displacement once position control is lost,
   `gamma_v = (kappa - 1)/((2.3 - kappa) tau_w)`. Contact with the wall scrapes
-  the plasma, and the current outside the remaining radius is lost. Time steps up to 30 times smaller
-  change the length of the current quench by up to 5 %, that is its numerical error.
+  the plasma, and the current outside the remaining radius is lost. The time steps make the current
+  quench up to 14 % too short (density ramp 140 ms, 163 ms with steps 200 times smaller. Current ramp 566 and 579 ms).
 - Sawteeth: q0 < 0.97 flattens T and q inside 1.4 x(q=1) (surrogate).
 
 Greenwald density and the Troyon beta_N = 2.8 appear only as empirical
@@ -68,10 +69,13 @@ reference lines and never trigger a disruption.
   closed form, and convergence in eps and in the grid.
 - `test/test_tokamak_discharge.f90`: ITER-like operating point (q95 = 3.13
   from the shaping formula, Greenwald density 1.19e20 m^-3), density, power and
-  current ramps and a safe ramp. A change of the inputs in the last place may not change a quench.
+  current ramps and a safe ramp. A change of the inputs in the last place may not change a quench, and the quench length
+  is compared with steps 50 times smaller.
 - `web/tokamak-limits/check.sh`: 176000 numbers of the WebAssembly build against the native program in
   these four ramps, with limits from the rounding of both (`check.mjs`). Largest relative difference 2e-14
-  in the limits and 3e-9 in the history. A constant in single precision gives 5e-7 and fails.
+  in the limits and 5e-9 in the history. A constant in single precision gives 5e-7 and fails.
+- `web/tokamak-limits/check_page.mjs`: the page in a headless browser, operated by keyboard. Each example has to
+  report the end of the discharge that the model gives directly.
 
 ## Browser interface
 
@@ -80,7 +84,7 @@ reference lines and never trigger a disruption.
 `bind(C)`. `par` (20): R0, a, kappa, delta, B0, I_p [MA], q0, nbar [1e20],
 density peaking, T0 [keV], temperature peaking, Zeff, impurity fraction, b/a,
 wall time [s], H98, ion mass, T_edge [keV]. `ramp` (8): duration, final nbar,
-final P_aux [MW] (negative keeps it), final I_p, end time, settling time.
+final P_aux [MW] (negative keeps it), final I_p, end time, settling time, divisor of the time steps (0 and 1: none).
 `series` (28 per record): t, I_p, T0, W, nbar, n/n_G, beta_N, q0, q95, li, Z,
 remaining minor radius, w_21, w_32, x_21, x_32, P_rad, P_ohm, P_aux, V_loop,
 phase, cause, core ballooning alpha/alpha_c (the trigger quantity), ideal amplitude, its m, r_s Delta' (2/1, 3/2), dt.

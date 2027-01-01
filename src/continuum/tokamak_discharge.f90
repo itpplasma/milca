@@ -170,7 +170,7 @@ contains
         do i = 2, TD_NX-1
             j(i) = (p%cur(i+1) - p%cur(i-1))/(2*h*p%x(i))
         end do
-        j(1) = 2*p%cur(2)/(p%x(2)**2)/2
+        j(1) = 2*p%cur(2)/p%x(2)**2
         j(TD_NX) = (p%cur(TD_NX) - p%cur(TD_NX-1))/h
         j = j/(2*pi*p%ae**2)
     end subroutine
@@ -563,8 +563,8 @@ contains
     !> power and plasma current ramp linearly over `duration` to their final
     !> values; the run ends at t_end, or after a quench when the current is gone.
     !> ramp = [duration, nbar_final(1e20), Paux_final(MW, <0 keeps), Ip_final(MA),
-    !>         t_end, settle, -, -]. series(:,k) holds TD_NSER quantities per
-    !> record; profiles(:,:,k) T, n, q, j, alpha/alpha_c.
+    !>         t_end, settle, steps, -]. steps > 1 divides the time steps to measure
+    !> their error. series(:,k) holds TD_NSER quantities per record; profiles(:,:,k) T, n, q, j, alpha/alpha_c.
     subroutine td_run(par, ramp, maxrec, nrec, series, profiles, status)
         real(dp), intent(in) :: par(TD_NPAR), ramp(TD_NRAMP)
         integer, intent(in) :: maxrec
@@ -579,7 +579,7 @@ contains
         real(dp) :: ip_now, w21, w32, x21, x32, rd21, rd32, wseed, chi_mult, taua
         real(dp) :: xi, gam, z, gamv, gap, xnow, ip0, t0prev, ipprev, wprev, rel
         real(dp) :: w, pohm, paux, prad, vloop, tau, wsat, rate, dw, g, gmax, br
-        real(dp) :: t_last_saw, dtcap, wtq, trec
+        real(dp) :: t_last_saw, dtcap, wtq, trec, finer
         integer :: phase, cause, m, rc, rc21, rc32, step, mgrow, k
         logical :: feedback
         nrec = 0
@@ -602,6 +602,7 @@ contains
         if (ip_f <= 0) ip_f = ip_i
         tend = max(ramp(5), 1e-3_dp)
         settle = max(ramp(6), 0.0_dp)
+        finer = max(1.0_dp, ramp(7))
         dt0 = min(5e-3_dp, max(2e-5_dp, (settle + dur)/1500))
         dt = dt0/20
         t = 0
@@ -749,12 +750,12 @@ contains
             w = stored_energy(p)
             rel = max(abs(p%t(1) - t0prev)/t0prev, abs(p%cur(TD_NX) - ipprev) &
                 /max(ipprev, 1.0_dp), abs(w - wprev)/max(wprev, 1.0_dp), 1e-12_dp)
-            dt = dt*min(1.5_dp, max(0.3_dp, 0.03_dp/rel))
+            dt = dt*min(1.5_dp, max(0.3_dp, 0.03_dp/(finer*rel)))
             dtcap = dt0
             if (phase == TD_TEARING) dtcap = min(dtcap, island_time())
             if (phase == TD_IDEAL) dtcap = min(dtcap, 0.1_dp/gam)
             if (phase >= TD_THERMAL_QUENCH) dtcap = min(dtcap, 0.05_dp/gamv)
-            dt = min(max(dt, 1e-9_dp), dtcap)
+            dt = min(max(dt, 1e-9_dp), dtcap/finer)
         end do
         status = 0
     contains
