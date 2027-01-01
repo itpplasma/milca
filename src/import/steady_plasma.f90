@@ -70,6 +70,9 @@ contains
         type(profile_state_t) :: state
         real(dp) :: drift(2), force(2), main, pair, change(observables, inputs), unused, x
         integer :: n, m, k
+        ! Their pressure would be missing in the equilibrium
+        message = 'the steady plasma calculates its fast ions and takes no table of them'
+        if (case%fast_ions /= '') return
         call sf_flux(map, sf_surface_count(map), 1.0_dp, eq, anisotropic=.true.)
         call vmec_flux_complete_lambda(eq, drift, force)
         call profile_case_build(case, case%cells, geometry, input, message, eq, map%nfp, 1.0_dp)

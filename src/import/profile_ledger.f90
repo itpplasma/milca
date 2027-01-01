@@ -71,7 +71,7 @@ contains
         call l%set(P_RADIATED, radiated*1.0e-6_dp)
         call l%set(P_TRANSPORT, 1.0e-6_dp*(sum(flux(:2, :, g%n)) + sum(source(:, g%n))))
         call l%set(W_THERMAL, energy)
-        if (.not. launched > 0) call l%set(W_DIAMAGNETIC, energy)
+        if (.not. (launched > 0 .or. allocated(input%fast))) call l%set(W_DIAMAGNETIC, energy)
         call l%set(DENSITY_CENTRE, exp(state%u(3, 0)))
         ! The density between the boundary of the solver and the separatrix is not known
         if (abs(g%edge - 1) < 1.0e-9_dp) then
