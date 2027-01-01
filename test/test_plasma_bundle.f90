@@ -34,6 +34,8 @@ program test_plasma_bundle
     call file_round_trip()
     call imas_round_trip()
     call damaged()
+    call meshes()
+    call vmec_files()
     if (failed) error stop 1
 contains
     subroutine check(name, value, reference, limit)
@@ -502,6 +504,184 @@ contains
         call cut_ion()
         call broken_file()
     end subroutine damaged
+
+    subroutine write_mesh(path, size, first, skip, binary, turned)
+        !! Torus with elliptic cross section, half axes 2.4 and 4.4 times size around R = 6, in STL
+        character(*), intent(in) :: path
+        real(dp), intent(in) :: size
+        integer, intent(in) :: first !! of 48 sectors in phi that is written
+        logical, intent(in) :: skip !! the quadrangle at the outer midplane in the sector at 50 degrees
+        logical, intent(in) :: binary
+        integer, intent(in) :: turned !! triangles with opposite orientation
+        integer :: io, i, j, k, n
+        real :: corner(3, 4), facet(3, 3, 2*24*48)
+        n = 0
+        do i = first, 48
+            do j = 1, 24
+                if (skip .and. i == 8 .and. j == 1) cycle
+                corner(:, 1) = real(mesh_point(i - 1, j - 1, size)); corner(:, 2) = real(mesh_point(i, j - 1, size))
+                corner(:, 3) = real(mesh_point(i, j, size)); corner(:, 4) = real(mesh_point(i - 1, j, size))
+                facet(:, :, n + 1) = corner(:, [1, 2, 3]); facet(:, :, n + 2) = corner(:, [1, 3, 4])
+                n = n + 2
+            end do
+        end do
+        do k = 1, turned
+            facet(:, :, k) = facet(:, [1, 3, 2], k)
+        end do
+        if (binary) then
+            open (newunit=io, file=path, access='stream', form='unformatted', status='replace')
+            write (io) repeat(' ', 80), n
+            write (io) ([0.0, 0.0, 0.0], facet(:, :, k), achar(0)//achar(0), k=1, n)
+        else
+            open (newunit=io, file=path, status='replace')
+            write (io, '(a)') 'solid torus'
+            do k = 1, n
+                write (io, '(a)') 'facet normal 0 0 0', 'outer loop'
+                write (io, '(a, 3es16.8)') ('vertex ', facet(:, j, k), j=1, 3)
+                write (io, '(a)') 'endloop', 'endfacet'
+            end do
+            write (io, '(a)') 'endsolid torus'
+        end if
+        close (io)
+    end subroutine write_mesh
+
+    function mesh_point(i, j, size) result(x)
+        integer, intent(in) :: i, j
+        real(dp), intent(in) :: size
+        real(dp) :: x(3), r
+        ! The same number at both ends of a turn
+        r = 6 + size*2.4_dp*cos(2*pi*(modulo(j, 24) - 0.5_dp)/24)
+        x = [r*cos(2*pi*modulo(i, 48)/48), r*sin(2*pi*modulo(i, 48)/48), &
+            size*4.4_dp*sin(2*pi*(modulo(j, 24) - 0.5_dp)/24)]
+    end function mesh_point
+
+    subroutine meshes()
+        !! A closed mesh gives no note, one with a hole the part of the directions that the hole takes:
+        !! area 2 pi 8.4/48 times 8.8 sin(pi/24) at the distance d from the axis
+        type(bundle_t) :: b
+        character(:), allocatable :: message, note
+        real(dp) :: part, d, r
+        integer :: k
+        call write_example('.')
+        do k = 0, 1
+            call write_mesh('wall.stl', 1.0_dp, 1, .false., k == 0, 0)
+            call read_with_mesh(b, message, note)
+            call require('closed mesh: '//message//note, message == '' .and. note == '')
+        end do
+        ! Sector 8 lies at 7.5/48 of a turn, the first point of the axis at 0.37/4
+        call write_mesh('wall.stl', 1.0_dp, 1, .true., .true., 0)
+        call read_with_mesh(b, message, note)
+        k = index(note, 'stops ')
+        call require('hole is noted: '//note, k > 0)
+        if (k > 0) then
+            read (note(k + 6:), *) part
+            r = 6 + 2.4_dp*cos(pi/24)
+            part = 1 - part/100
+            d = hypot(r*cos(pi/48)*cos(2*pi*(7.5_dp/48 - 0.0925_dp)) - b%gfile%axis(1), &
+                r*cos(pi/48)*sin(2*pi*(7.5_dp/48 - 0.0925_dp)))
+            ! Seen at the angle whose cosine is the projection on the normal. The quadrangle is 0.5 of
+            ! its distance wide, which changes the solid angle by its square over 8
+            call check('part of the directions in a hole', part, 2*r*sin(pi/48)*8.8_dp*sin(pi/24)* &
+                (r*cos(pi/48) - b%gfile%axis(1)*cos(2*pi*(7.5_dp/48 - 0.0925_dp)))/d**3/(4*pi), 0.05_dp*part)
+        end if
+        call write_mesh('wall.stl', 1.0_dp, 25, .false., .true., 0)
+        call read_with_mesh(b, message, note)
+        call require('half of a torus is noted: '//note, index(note, 'stops ') > 0)
+        call write_mesh('wall.stl', 1.0_dp, 1, .false., .true., 40)
+        call read_with_mesh(b, message, note)
+        call require('turned triangles are noted: '//note, index(note, 'stops ') > 0)
+        call write_mesh('wall.stl', 0.6_dp, 1, .false., .true., 0)
+        call read_with_mesh(b, message, note)
+        call require('wall inside of the plasma: '//message, index(message, 'boundary lies outside') > 0)
+    end subroutine meshes
+
+    subroutine read_with_mesh(b, message, note)
+        type(bundle_t), intent(out) :: b
+        character(:), allocatable, intent(out) :: message, note
+        integer :: i
+        call read_text(good//new_line('a')//"&wall name = 'mesh' file = 'wall.stl' /"//new_line('a'), b, &
+            message)
+        note = ''
+        do i = 1, size(b%notes)
+            if (index(b%notes(i), '&wall mesh') > 0) note = trim(b%notes(i))
+        end do
+    end subroutine read_with_mesh
+
+    subroutine read_text(text, b, message)
+        character(*), intent(in) :: text
+        type(bundle_t), intent(out) :: b
+        character(:), allocatable, intent(out) :: message
+        integer :: io
+        open (newunit=io, file='other.nml', access='stream', form='unformatted', status='replace')
+        write (io) text
+        close (io)
+        call bundle_read('other.nml', b, message)
+    end subroutine read_text
+
+    subroutine vmec_files()
+        !! Circular tokamak in the variables of a wout file. Its field R B_phi has the sign of phi
+        !! increasing or the opposite one, which the coils of the example tell apart
+        type(bundle_t) :: b
+        character(:), allocatable :: message
+        character(:), allocatable :: text
+        integer :: at
+        call write_wout('wout_circle.nc', b0*r0, 0.0_dp)
+        at = index(good, '&profiles')
+        text = "&bundle version = 1 device = 'tokamak' /"//new_line('a')//"&equilibrium file = "// &
+            "'wout_circle.nc' /"//new_line('a')//good(index(good, '&coils'):at - 1)//good(at:)
+        call read_text(text, b, message)
+        call require('wout file: '//message, message == '')
+        if (message == '') call check('boundary of the wout file [m]', sum(b%wout%gr(:, size(b%wout%sf))), &
+            r0 + 1.8_dp, 1.0e-14_dp*r0)
+        call require('format found', b%format == 'wout')
+        call write_wout('wout_circle.nc', -b0*r0, 0.0_dp)
+        call read_text(text, b, message)
+        call require('field against the coils: '//message, index(message, 'Check currents, their signs') > 0)
+        call write_wout('wout_circle.nc', b0*r0, 5.0_dp)
+        call read_text(text, b, message)
+        call require('no tokamak: '//message, index(message, 'depends on the toroidal angle') > 0)
+    end subroutine vmec_files
+
+    subroutine write_wout(path, field, toroidal)
+        !! R = r0 + 1.8 rho cos(theta - toroidal phi), Z = 1.8 rho sin
+        use netcdf
+        character(*), intent(in) :: path
+        real(dp), intent(in) :: field, toroidal
+        integer, parameter :: ns = 11
+        real(dp) :: s(ns), r(2, ns), z(2, ns)
+        integer :: file, modes, radii, id(12), k
+        s = [((k - 1)/(ns - 1.0_dp), k=1, ns)]
+        r(1, :) = r0; r(2, :) = 1.8_dp*sqrt(s); z(1, :) = 0; z(2, :) = r(2, :)
+        call done(nf90_create(path, nf90_clobber, file))
+        call done(nf90_def_dim(file, 'mn_mode', 2, modes)); call done(nf90_def_dim(file, 'radius', ns, radii))
+        call done(nf90_def_var(file, 'ns', nf90_int, id(1))); call done(nf90_def_var(file, 'nfp', nf90_int, id(2)))
+        call done(nf90_def_var(file, 'mnmax', nf90_int, id(3)))
+        call done(nf90_def_var(file, 'lasym__logical__', nf90_int, id(4)))
+        call done(nf90_def_var(file, 'xm', nf90_double, [modes], id(5)))
+        call done(nf90_def_var(file, 'xn', nf90_double, [modes], id(6)))
+        call done(nf90_def_var(file, 'iotaf', nf90_double, [radii], id(7)))
+        call done(nf90_def_var(file, 'presf', nf90_double, [radii], id(8)))
+        call done(nf90_def_var(file, 'phi', nf90_double, [radii], id(9)))
+        call done(nf90_def_var(file, 'rmnc', nf90_double, [modes, radii], id(10)))
+        call done(nf90_def_var(file, 'zmns', nf90_double, [modes, radii], id(11)))
+        call done(nf90_def_var(file, 'rbtor', nf90_double, id(12)))
+        call done(nf90_def_var(file, 'lmns', nf90_double, [modes, radii], k))
+        call done(nf90_enddef(file))
+        call done(nf90_put_var(file, id(1), ns)); call done(nf90_put_var(file, id(2), merge(5, 1, toroidal > 0)))
+        call done(nf90_put_var(file, id(3), 2)); call done(nf90_put_var(file, id(4), 0))
+        call done(nf90_put_var(file, id(5), [0.0_dp, 1.0_dp]))
+        call done(nf90_put_var(file, id(6), [0.0_dp, toroidal]))
+        call done(nf90_put_var(file, id(7), 0.5_dp + 0*s)); call done(nf90_put_var(file, id(8), 1.0e5_dp*(1 - s)))
+        call done(nf90_put_var(file, id(9), pi*1.8_dp**2*b0*s)); call done(nf90_put_var(file, id(10), r))
+        call done(nf90_put_var(file, id(11), z)); call done(nf90_put_var(file, id(12), field))
+        call done(nf90_put_var(file, k, 0*z)); call done(nf90_close(file))
+    end subroutine write_wout
+
+    subroutine done(status)
+        use netcdf, only: nf90_noerr
+        integer, intent(in) :: status
+        if (status /= nf90_noerr) error stop 'cannot write a wout file'
+    end subroutine done
 
     subroutine refuse(from, to, expected)
         character(*), intent(in) :: from, to, expected

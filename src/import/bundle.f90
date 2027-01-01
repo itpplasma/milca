@@ -6,7 +6,7 @@ module milca_bundle
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_gfile, only: gfile_t, gfile_read, gfile_check, gfile_radius, cocos_known, &
         cocos_signs
-    use milca_vmec_state, only: vmec_state_t, vmec_state_read
+    use milca_vmec_state, only: vmec_state_t, vmec_state_read, vmec_state_eval
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, nf90_nowrite, nf90_noerr
     use milca_coils_3d, only: coil_set_t, coil_set_b_cart
     use milca_makegrid_circuits, only: makegrid_circuits_read
@@ -66,6 +66,7 @@ module milca_bundle
         real(dp), allocatable :: outline(:, :) !! (2, corners) of a polygon, R and Z [m]
         real(dp) :: box(3, 2) = 0 !! smallest and largest x, y, z of a mesh [m]
         integer :: triangles = 0
+        real(dp), allocatable :: mesh(:, :, :) !! (3, 3, triangles), corners of a mesh [m]
     end type wall_t
 
     type :: bundle_t
@@ -645,6 +646,7 @@ contains
         character(256) :: line
         real :: facet(3, 4)
         real(dp) :: x(3)
+        real(dp), allocatable :: larger(:, :, :)
         integer :: io, status, k, n
         integer(8) :: bytes
         message = ''
@@ -654,9 +656,11 @@ contains
         inquire (unit=io, size=bytes)
         read (io, iostat=status) title, n
         if (status == 0 .and. bytes == 84 + 50*int(n, 8)) then
+            allocate (w%mesh(3, 3, n))
             do k = 1, n
                 read (io, pos=85 + 50_8*(k - 1), iostat=status) facet
                 if (status /= 0) exit
+                w%mesh(:, :, k) = facet(:, 2:)
                 call extend(real(facet(:, 2), dp)); call extend(real(facet(:, 3), dp))
                 call extend(real(facet(:, 4), dp))
             end do
@@ -666,6 +670,7 @@ contains
             close (io)
             open (newunit=io, file=path, status='old', action='read', iostat=status)
             k = 0
+            allocate (w%mesh(3, 3, 1024))
             do
                 read (io, '(a)', iostat=status) line
                 if (status /= 0) exit
@@ -676,9 +681,17 @@ contains
                     message = path//': no vertex: '//trim(line)
                     exit
                 end if
-                call extend(x); k = k + 1
+                call extend(x)
+                if (k == 3*size(w%mesh, 3)) then
+                    allocate (larger(3, 3, 2*size(w%mesh, 3)))
+                    larger(:, :, :size(w%mesh, 3)) = w%mesh
+                    call move_alloc(larger, w%mesh)
+                end if
+                w%mesh(:, mod(k, 3) + 1, k/3 + 1) = x
+                k = k + 1
             end do
             w%triangles = k/3
+            w%mesh = w%mesh(:, :, :w%triangles)
             if (mod(k, 3) /= 0) message = path//' ends within a triangle'
             close (io)
         end if
@@ -1095,11 +1108,77 @@ contains
                         if (widest < 0.1_dp*plasma(2)) message = name//' reaches only '// &
                             real_text(widest)//' m. Lengths are in m'
                     end if
+                    if (message == '' .and. allocated(w%mesh)) call check_mesh(self, w, name, message)
                 end if
             end associate
             if (message /= '') return
         end do
     end subroutine check_walls
+
+    subroutine check_mesh(self, w, name, message)
+        !! The part of all directions from the magnetic axis that end on the mesh, by solid angles. A
+        !! tile or a wall with ports is no error, but a closed wall has to enclose the plasma
+        type(bundle_t), intent(inout) :: self
+        type(wall_t), intent(in) :: w
+        character(*), intent(in) :: name
+        character(:), allocatable, intent(out) :: message
+        integer, parameter :: turns = 4, angles = 16
+        real(dp), parameter :: pi = acos(-1.0_dp)
+        real(dp) :: part(turns), phi, x(2), lambda, unused(2, 2)
+        integer :: k, j
+        message = ''
+        if (.not. allocated(self%gfile) .and. .not. allocated(self%wout)) return
+        do k = 1, turns
+            call place(k, 0)
+            part(k) = enclosed(w%mesh, [x(1)*cos(phi), x(1)*sin(phi), x(2)])
+        end do
+        if (any(part < 1 - 1.0e-6_dp)) then
+            call bundle_note(self, name//': the mesh stops '//real_text(100*minval(part))//' to '// &
+                real_text(100*maxval(part))//' % of the directions from four points of the axis. '// &
+                'It has gaps, is a part of the wall or its triangles do not all turn the same way')
+            return
+        end if
+        do k = 1, turns
+            do j = 1, angles
+                call place(k, j)
+                if (enclosed(w%mesh, [x(1)*cos(phi), x(1)*sin(phi), x(2)]) > 0.5_dp) cycle
+                message = name//': the plasma boundary lies outside of it at R = '// &
+                    real_text(x(1))//' m, phi = '//real_text(phi)//', Z = '//real_text(x(2))//' m'
+                return
+            end do
+        end do
+    contains
+        subroutine place(k, j)
+            !! Axis for j = 0, otherwise a point of the boundary. Off the planes of symmetry, where
+            !! meshes have their edges
+            integer, intent(in) :: k, j
+            phi = 2*pi*(k - 0.63_dp)/turns
+            if (allocated(self%gfile)) then
+                x = self%gfile%axis
+                if (j > 0) x = self%gfile%boundary(:, 1 + (j - 1)*size(self%gfile%boundary, 2)/angles)
+            else
+                call vmec_state_eval(self%wout, merge(1.0_dp, 0.0_dp, j > 0), 2*pi*j/angles, phi, x(1), &
+                    x(2), lambda, unused)
+            end if
+        end subroutine place
+    end subroutine check_mesh
+
+    pure real(dp) function enclosed(mesh, x) result(part)
+        !! Solid angle of all triangles over 4 pi: 1 inside of a closed surface and 0 outside.
+        !! A. van Oosterom and J. Strackee, IEEE Trans. Biomed. Eng. 30, 125 (1983), eq. (8)
+        real(dp), intent(in) :: mesh(:, :, :), x(3)
+        real(dp) :: a(3), b(3), c(3), la, lb, lc
+        integer :: k
+        part = 0
+        do k = 1, size(mesh, 3)
+            a = mesh(:, 1, k) - x; b = mesh(:, 2, k) - x; c = mesh(:, 3, k) - x
+            la = norm2(a); lb = norm2(b); lc = norm2(c)
+            part = part + atan2(a(1)*(b(2)*c(3) - b(3)*c(2)) + a(2)*(b(3)*c(1) - b(1)*c(3)) &
+                + a(3)*(b(1)*c(2) - b(2)*c(1)), la*lb*lc + dot_product(a, b)*lc &
+                + dot_product(a, c)*lb + dot_product(b, c)*la)
+        end do
+        part = abs(part)/(2*acos(-1.0_dp))
+    end function enclosed
 
     pure logical function inside(polygon, x)
         !! Parity of the crossings of a horizontal line from x

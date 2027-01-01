@@ -115,14 +115,16 @@ A bundle is read completely or not at all. Each message names the group and says
 | units | temperature below 50 eV everywhere (keV), power below 1 kW (MW), energy below 1 keV, frequency outside of 1e9 to 1e12 Hz (1e6 to 1e9 Hz for antennas), angles above \(\pi\) (degrees), lengths above 100 m (mm) |
 | G-EQDSK | cut or damaged file, axis or boundary outside of the grid, \(RB_\phi\) against the vacuum field, the table above |
 | charge | ions and electrons differ by more than 5 % at any node |
-| places | polygon that does not enclose the plasma, beam or launcher that starts inside of it |
+| places | polygon or closed mesh that does not enclose the plasma, beam or launcher that starts inside of it |
 | coils | \(\oint B_\phi R\,d\phi\) of the coils more than 10 % from that of the equilibrium or of opposite sign, unlike numbers of groups and currents |
 | device | dependence on \(\phi\) in a tokamak |
 
 Notes instead of errors: charge 0.5 to 5 %, `zeff` more than 5 % from the ions, pressure of the profiles more than 10 % from that of the equilibrium at \(\rho=0.5\),
 current at the boundary more than 2 % and field of the coils more than 1 % from the stated value.
 
-Not tested: whether an STL mesh is closed and encloses the plasma, and whether poloidal field coils hold the equilibrium.
+A mesh that is not closed gives a note with the part of all directions from the magnetic axis that end on it, because a single tile or a wall with ports is no error.
+
+Not tested: whether poloidal field coils hold the equilibrium.
 
 ## Run
 
@@ -224,7 +226,11 @@ An IMAS file whose content has another convention than its version demands is re
 | the same as IMAS file of CHEASE | 3.6e-10 | 1e-8 |
 | STEP flat top of JETTO [8] as IMAS file | 1.7e-10 | 1e-8 |
 
-A VMEC `wout` file has no test in the repository. Checked once by hand with HSX and 18 rectangular coils of the current \(2\pi RB_\phi/(18\mu_0)\): accepted, with opposite current refused.
+A `wout` file of a circular tokamak, written by the test, is accepted with the coils and refused with the opposite field. Checked once by hand with HSX and 18 rectangular coils of
+the current \(2\pi RB_\phi/(18\mu_0)\): the same.
+
+Meshes: a closed torus in both forms of STL gives no note. With one of 1152 quadrangles missing, the note states the part of the directions through the hole within 5 % of its
+solid angle. Half a torus and turned triangles are noted, a torus inside of the plasma is refused.
 
 Shared by all of these are the definitions of the dictionary and of COCOS. The IMAS file of STEP states version 4 of the dictionary (\(\psi\) falls for positive current), its
 \(\psi\) rises from -28.7 to 0 Wb at +21.2 MA, which is the convention of version 3. The reader refuses it until `--cocos 11` is given.
