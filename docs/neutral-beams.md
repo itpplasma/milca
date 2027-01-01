@@ -45,7 +45,7 @@ $$\frac{dv}{dt} = -\frac{v^3 + v_c^3}{\tau_sv^2},\qquad
 
 $$v_c^3 = \frac{3\sqrt\pi}{4}\Big(\frac{2T_e}{m_e}\Big)^{3/2}m_e\sum_i\frac{n_iZ_i^2\ln\Lambda_i}{m_in_e\ln\Lambda_e},\qquad x = \frac{v_0}{v_c}, \tag{7}$$
 
-$$\ln\Lambda_i = \ln\frac{4\pi\varepsilon_0\,m_r v_0^2}{Z_bZ_ie^2}\sqrt{\frac{\varepsilon_0T_e}{n_ee^2}},\qquad m_r = \frac{m_bm_i}{m_b + m_i}, \tag{8}$$
+$$\ln\Lambda_i = \ln\frac{\sqrt{\varepsilon_0T_e/(n_ee^2)}}{\max\big(Z_bZ_ie^2/(4\pi\varepsilon_0m_rv_0^2),\ \hbar/(2m_rv_0)\big)},\qquad m_r = \frac{m_bm_i}{m_b + m_i}, \tag{8}$$
 
 $$\frac{dP_l}{dt} = -\frac{l(l+1)}{2}\,\kappa\,\frac{v_c^3}{\tau_sv^3}\,P_l,\qquad
 \kappa = \frac{\sum_in_iZ_i^2\ln\Lambda_i}{m_b\sum_in_iZ_i^2\ln\Lambda_i/m_i}. \tag{9}$$

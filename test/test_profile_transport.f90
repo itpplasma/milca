@@ -322,7 +322,8 @@ contains
         ! At ions and between electrons from the cross sections of test_model_pairs [W m^3]
         real(dp), parameter :: bremsstrahlung_12 = 1.87786e-36_dp + 9.33e-38_dp
         real(dp) :: value(observables), change(observables, inputs), reactivity, volume, alpha
-        real(dp) :: flux(3, terms, 20), source(2, 0:20), radiated, share, y, top
+        real(dp) :: flux(3, terms, 20), source(2, 0:20), radiated, share, y, top, speed, logs
+        real(dp), parameter :: helium = 4.0015_dp, hbar = 1.054571817e-34_dp
         integer :: k
         model = quiet(); model%chi_e = 1.0e8_dp; model%chi_i = 1.0e8_dp
         model%fuel = 1; model%bremsstrahlung = 1; model%cooling = 1.0e-35_dp
@@ -338,7 +339,13 @@ contains
         reactivity = reactivity*1.0e-6_dp
         volume = 2*pi**2*r0*a**2*kappa
         alpha = n**2/4*reactivity*3.52e6_dp*qe*volume
-        top = 3.52e6_dp/(40*t)
+        ! Critical energy on deuterium and tritium, Coulomb logarithm of the ions with the wave
+        ! length hbar/(2 m v) of the alpha particle and an ion of 2.5 u
+        speed = sqrt(2*3.52e6_dp*qe/(helium*amu))
+        logs = log(2*helium*2.5_dp/(helium + 2.5_dp)*amu*speed/hbar*sqrt(eps0*t/(n*qe))) &
+            /(31.3_dp - log(sqrt(n)/t))
+        top = 3.52e6_dp/(t*helium*amu/me*(0.75_dp*sqrt(pi)*me/amu*logs &
+            *(1/2.0141_dp + 1/3.0160_dp)/2)**(2.0_dp/3))
         share = 0
         do k = 1, 4000
             y = top*(k - 0.5_dp)/4000

@@ -71,7 +71,8 @@
 &rung name = 'thin_orbits_tokamak', field = 'fast', level = 'reduced', configuration = 'tokamak', label = 'thin orbits of the equivalent tokamak', milca = 'orbit_wells' /
 &rung name = 'beam_fokker_planck', field = 'fast', level = 'principles', configuration = 'both', label = 'Fokker-Planck equation of fast ions', milca = 'test of neutral_beam' /
 &rung name = 'slowing_down', field = 'fast', level = 'reduced', configuration = 'both', label = 'beam deposition and slowing down', milca = 'neutral_beam', gap = 'finite orbits and losses' /
-&rung name = 'alpha_heating', field = 'fast', level = 'empirical', configuration = 'both', label = 'alpha heating with a fixed critical energy', milca = 'profile_transport' /
+&rung name = 'alpha_friction', field = 'fast', level = 'principles', configuration = 'both', label = 'friction of a fast ion on Maxwellian electrons' /
+&rung name = 'alpha_heating', field = 'fast', level = 'empirical', configuration = 'both', label = 'alpha heating with a critical energy', milca = 'profile_transport' /
 
 ! models: edge and wall
 &rung name = 'edge_line', field = 'edge', level = 'reduced', configuration = 'both', label = 'heat conduction along a field line with radiation', milca = 'divertor_detachment' /
@@ -239,8 +240,8 @@
     parameter = '\epsilon', range_lo = 0.08, range_hi = 0.08, error = 1e-9, 1e-9, deviation = 4e-11, shared = 'same quadrature', test = 'model_pairs_orbits' /
 &pair name = 'beam_slowing', first = 'beam_fokker_planck', second = 'slowing_down', kind = 'equations', configuration = 'both', quantity = 'current, pressure and heating of fast ions',
     parameter = 'v/v_c', range_lo = 1, range_hi = 3, error = 0, 0.002, deviation = 0.002, shared = 'Coulomb logarithm, no finite orbits', test = 'neutral_beam' /
-&pair name = 'alpha_share', first = 'slowing_down', second = 'alpha_heating', kind = 'limit', configuration = 'both', quantity = 'share of the alpha power to the ions',
-    parameter = 'T_e [keV]', range_lo = 5, range_hi = 20, term = 'Coulomb logarithms in the critical energy', neglected = 0.05, error = 1e-3, 1e-3, deviation = 0.046, cause = 'critical energy 40.7 to 42.2 against 40 electron temperatures', shared = 'no losses',
+&pair name = 'alpha_share', first = 'alpha_friction', second = 'alpha_heating', kind = 'limit', configuration = 'both', quantity = 'share of the alpha power to the ions',
+    parameter = 'T_e [keV]', range_lo = 5, range_hi = 20, term = 'speed of the alpha particle over that of the electrons', neglected = 0.03, error = 1e-3, 1e-3, deviation = 0.019, cause = 'friction on electrons up to 6 % below its limit for slow ions', shared = 'no losses',
     test = 'model_pairs_alpha' /
 
 ! pairs: edge and wall

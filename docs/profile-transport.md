@@ -23,7 +23,12 @@ $\Gamma=-V'\langle|\nabla\rho|^2\rangle(Dn'+\dots)$. With given density a pinch 
 $$P_e=P_e^{\rm ext}+P_\alpha(1-f)+P_\Omega-P_{ei}-P_{\rm br}-P_{\rm line},\qquad P_i=P_i^{\rm ext}+P_\alpha f+P_{ei}, \tag{P2}$$
 
 $$P_{ei}=3n_e(T_e-T_i)\frac{m_e}{\tau_e}\sum_j\frac{n_jZ_j^2}{n_em_j},\quad P_\alpha=n_Dn_T\langle\sigma v\rangle E_\alpha,\quad
-f=\frac1x\int_0^x\frac{dy}{1+y^{3/2}},\ x=\frac{E_\alpha}{40\,T_e}. \tag{P3}$$
+f=\frac1x\int_0^x\frac{dy}{1+y^{3/2}},\ x=\frac{E_\alpha}{E_c},\quad
+\frac{E_c}{T_e}=\frac{m_\alpha}{m_e}\left[\frac{3\sqrt\pi}{4}\,\frac{\ln\Lambda_i}{\ln\Lambda_e}\sum_j\frac{m_en_jZ_j^2}{n_em_j}\right]^{2/3}. \tag{P3}$$
+
+$E_c$ is the energy at which electrons and ions slow an alpha particle equally, 40 to 44 $T_e$ for deuterium and tritium up to $Z_{\rm eff}=2$. $\ln\Lambda_e$ and $\ln\Lambda_i$ are the
+Coulomb logarithms of the alpha particle with electrons and with the main ions, the second of [(8)](neutral-beams.md#slowing-down). Against the friction on Maxwellian electrons the share $f$ is up to 2 % high,
+because $v_\alpha$ reaches 0.3 thermal speeds of the electrons at 5 keV (`model_pairs_alpha`). The fuel counts as deuterium and tritium in equal parts in the sum over $j$.
 
 $\langle\sigma v\rangle$ is the fit of Bosch and Hale. The bremsstrahlung at ions and between electrons, with $\theta=T_e/(m_ec^2)$, is the fit of Svensson (1982) as (2) of [arXiv:2304.01476](https://arxiv.org/abs/2304.01476):
 
