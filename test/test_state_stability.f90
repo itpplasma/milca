@@ -8,6 +8,8 @@ program test_state_stability
     !   which the external kink vanishes. States next to the factor are stable on one side and unstable on the other,
     !   and its derivatives are those of the factors found from other states and obey the scaling of
     !   ideal MHD with the field.
+    ! vertical: n = 0 mode of an ellipse with uniform current without a wall. gamma = iota sqrt(1 - 1/b) v_A/R_0
+    !   in the limit of a straight plasma, and gamma scales with the current at fixed density alone.
     ! surfaces: derivatives of the position of rational surfaces against re-solved states, and positions
     !   and derivatives at R_0/a = 100 against those of a straight cylinder.
     ! islands: derivatives of the width of the saturated (2,1) island against re-solved states.
@@ -30,7 +32,8 @@ program test_state_stability
     character(16) :: mode
     character(400) :: settings
     real(dp) :: amperes = 1.0e6_dp, pascal = 0.01_dp, share = 0, peaking = 1, gradient = -1, &
-        radius = 3
+        radius = 3, height = 1
+    integer :: periods = 1
     call get_command_argument(1, mode)
     select case (mode)
     case ('kink')
@@ -56,6 +59,8 @@ program test_state_stability
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density'], 1.0e-4_dp)
     case ('margin')
         call margins()
+    case ('vertical')
+        call vertical()
     case ('surfaces')
         call positions()
     case ('islands')
@@ -64,7 +69,7 @@ program test_state_stability
         call sequence()
     case default
         error stop 'usage: test_state_stability kink|hot|wall|tearing|ballooning|margin|' &
-            //'surfaces|islands|sequence'
+            //'vertical|surfaces|islands|sequence'
     end select
     print '(2a)', 'PASS stability of the state, ', trim(mode)
 contains
@@ -163,6 +168,31 @@ contains
             if (.not. abs(margin%slope%density) < 1e-3_dp) error stop 'margin and density'
         end do
     end subroutine margins
+
+    subroutine vertical()
+        type(state_mode_t) :: found
+        type(sf_map_t) :: map
+        real(dp) :: rate(2), slope(4, 2), limit(5), want, iota, unused(2)
+        integer :: k
+        height = 1.6_dp; peaking = 0; pascal = 0
+        settings = "chart = 'vmec', rows = 0,-6,6, conjugates = F, cells = 12, core = 0, ntheta = 32, " &
+            //"nzeta = 1, nvt = 40, nvz = 10, free = T"
+        do k = 1, 2
+            radius = 20*k; periods = 20*k; amperes = 1e6_dp/radius; gradient = -1
+            map = state('', 0.0_dp)
+            call map%profile%evaluate(1.0_dp, iota, unused(1), unused(2))
+            found = studied(map, '', 0.0_dp)
+            ! v_A/R_0 at 1 T and 1e-7 kg/m^3
+            want = iota*sqrt(1 - 1/height)/sqrt(mu0*1e-7_dp)/radius
+            rate(k) = found%rate/want
+            slope(:, k) = [found%slope%current, found%slope%flux, found%slope%density, found%slope%pressure]/found%rate
+            print '(a,f6.1,a,f9.6,a,f9.6,a,4f9.5)', 'R_0/a', radius, ', iota', iota, ', rate over straight ellipse', &
+                rate(k), ', d ln rate / d ln I, flux, density, p', slope(:, k)
+        end do
+        limit = (4*[rate(2), slope(:, 2)] - [rate(1), slope(:, 1)])/3
+        print '(a,5f10.6)', 'limit', limit
+        if (any(abs(limit - [1.0_dp, 1.0_dp, 0.0_dp, -0.5_dp, 0.0_dp]) > 2e-3_dp)) error stop 'straight ellipse'
+    end subroutine vertical
 
     subroutine positions()
         character(8), parameter :: names(3) = [character(8) :: 'pressure', 'current', 'flux']
@@ -362,13 +392,13 @@ contains
         type(hot_pressure_t) :: hot
         real(dp) :: boundary(4, 0:0, 0:1), r0c(0:0), z0c(0:0), flux, p, h, s
         integer :: ok, k
-        flux = pi; p = 1; h = 1
+        flux = pi*height; p = 1; h = 1
         if (parameter == 'flux') flux = flux*(1 + change)
         if (parameter == 'pressure') p = 1 + change
         if (parameter == 'pressure' .or. parameter == 'hot') h = 1 + change
-        boundary = 0; boundary(1, 0, 0) = radius; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
+        boundary = 0; boundary(1, 0, 0) = radius; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = height
         profile%iota = [0.5_dp]; profile%pressure = p*pascal*(1 - share)*[1, -2, 1]
-        call sf_map_init(map, 1, 7, 0, 10, 5, 0, 0, 0, ok, harmonic=.true.)
+        call sf_map_init(map, periods, 7, 0, 10, 5, 0, 0, 0, ok, harmonic=.true.)
         if (ok /= 0) error stop 'map'
         if (share > 0) then
             hot%profile = h*pascal*share*[1, -2, 1]; hot%anisotropy = 2; hot%critical_field = 1

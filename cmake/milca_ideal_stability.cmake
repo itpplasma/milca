@@ -200,7 +200,7 @@ foreach(kind fixed free kink)
 endforeach()
 add_executable(test_state_stability test/test_state_stability.f90)
 target_link_libraries(test_state_stability PRIVATE milca_ideal_vmec)
-foreach(case kink hot wall tearing ballooning margin surfaces islands sequence)
+foreach(case kink hot wall tearing ballooning margin vertical surfaces islands sequence)
     add_test(NAME state_stability_${case} COMMAND test_state_stability ${case}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
@@ -298,7 +298,7 @@ set_tests_properties(stability_equilibrium_band PROPERTIES TIMEOUT 600 PROCESSOR
 # Second route to the ideal spectrum from the map energy (docs/stability.md, M5).
 add_executable(test_map_spectrum test/test_map_spectrum.f90)
 target_link_libraries(test_map_spectrum PRIVATE milca_io milca_ideal_vmec)
-foreach(case torus qa pinch)
+foreach(case torus qa pinch limits)
     add_test(NAME map_spectrum_${case} COMMAND test_map_spectrum ${case})
     set_tests_properties(map_spectrum_${case} PROPERTIES TIMEOUT 600 PROCESSORS 4
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
@@ -342,14 +342,14 @@ endif()
 add_executable(test_ideal_families test/test_ideal_families.f90)
 target_link_libraries(test_ideal_families PRIVATE milca_ideal_vmec milca_ideal_flux_charts)
 foreach(case count harmonics cylinder vmec_chart twisted hard_core gamma_bound
-        sfl_chart chart_invariance)
+        sfl_chart chart_invariance slow_modes)
     add_test(NAME ideal_families_${case} COMMAND test_ideal_families ${case}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
 set_tests_properties(ideal_families_count ideal_families_harmonics
     ideal_families_cylinder ideal_families_vmec_chart ideal_families_twisted
     ideal_families_hard_core ideal_families_gamma_bound ideal_families_sfl_chart
-    ideal_families_chart_invariance
+    ideal_families_chart_invariance ideal_families_slow_modes
     PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 set_tests_properties(ideal_families_vmec_chart PROPERTIES FIXTURES_SETUP families_wout)

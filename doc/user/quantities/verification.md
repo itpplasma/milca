@@ -137,18 +137,22 @@ flowchart TB
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     ideal_exact ---|"1e-6"| ideal_modes
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
-    ideal_exact ---|"0.6 %"| thin_wall
+    ideal_exact ---|"0.1 %"| ideal_modes
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
-    ideal_exact ---|"0.6 %"| ideal_response
+    ideal_exact ---|"6e-4"| ideal_modes
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"0.6 %"| thin_wall
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"0.6 %"| ideal_response
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     ideal_modes ---|"2.8 %"| filament_circuits
-    linkStyle 4 stroke:#c99a00,stroke-width:3px
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
     ideal_tokamak ---|"3.5 %"| resistive_mhd
-    linkStyle 5 stroke:#c99a00,stroke-width:3px
-    ideal_tokamak ---|"2e-6"| energy_hessian
-    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
-    ideal_tokamak ---|"1.3 %"| shafranov
     linkStyle 7 stroke:#c99a00,stroke-width:3px
+    ideal_tokamak ---|"2e-6"| energy_hessian
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    ideal_tokamak ---|"1.3 %"| shafranov
+    linkStyle 9 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -173,18 +177,22 @@ flowchart TB
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
     ideal_exact ---|"1e-6"| ideal_modes
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
-    ideal_exact ---|"0.6 %"| thin_wall
+    ideal_exact ---|"0.1 %"| ideal_modes
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
-    ideal_exact ---|"0.6 %"| ideal_response
+    ideal_exact ---|"0.6 %"| thin_wall
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    ideal_exact ---|"0.6 %"| ideal_response
+    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
     ideal_modes ---|"0.9 %"| energy_hessian
-    linkStyle 4 stroke:#888888,stroke-width:3px
+    linkStyle 5 stroke:#888888,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
 | ideal modes of the cylinder: Newcomb, Bessel, Suydam and relaxed regions between ideal interfaces | second variation of the energy | \(a/R_0\) \(0.05\) to \(0.1\) | 5e-4, verified | 0.2 % | \((a/R_0)^2\) | none | `mrx_stability` |
 | ideal modes of the cylinder: Newcomb, Bessel, Suydam and linear ideal MHD in flux coordinates | growth rate of kinks, continuum, ballooning | \(m\) \(0\) to \(3\) | 1e-6, verified | 1e-6 | none, equal equations | none | `ideal_flux_kink` `ideal_flux_ballooning` `ideal_cylinder_bounds` `ideal_flux_continuum` |
+| ideal modes of the cylinder: Newcomb, Bessel, Suydam and linear ideal MHD in flux coordinates | frequencies and growth rates of a uniform plasma near the firehose and mirror limits | \(a/R_0\) \(2.30\cdot10^{-3}\) to \(9.40\cdot10^{-3}\) | 0.1 %, verified | 0.2 % | \(a/R_0\), extrapolated | pressure \(p_\parallel(B)\) of the species | `map_spectrum_limits` |
+| ideal modes of the cylinder: Newcomb, Bessel, Suydam and linear ideal MHD in flux coordinates | vertical growth rate of a solved ellipse and its derivatives | \(a/R_0\) \(0.025\) to \(0.05\) | 6e-4, verified | 0.2 % | \((a/R_0)^2\), extrapolated | none | `state_stability_vertical` |
 | ideal modes of the cylinder: Newcomb, Bessel, Suydam and thin resistive wall around a plasma | growth rate with a resistive wall | \(a/R_0\) \(0.025\) to \(0.05\), \(\tau_w/\tau_A\) \(1\) to \(1.00\cdot10^{4}\) | 0.6 %, verified | 0.7 % | \((a/R_0)^2\), extrapolated | wall as a thin sheet | `resistive_wall_kink` `resistive_wall_shell` |
 | ideal modes of the cylinder: Newcomb, Bessel, Suydam and ideal response to external 3D fields | perturbed field over the radius with pressure and current | \(a/R_0\) \(0.025\) to \(0.1\), \(\beta\) \(0\) to \(0.5\) | 0.6 %, verified | 0.8 % | \((a/R_0)^2\) | none | `mhd_newcomb_screw_pinch_limit` |
 | linear ideal MHD in flux coordinates and plasma as rigid filaments with circuits | growth rate of the vertical mode with a wall | \(a/R_0\) \(0.05\) to \(0.25\) | 2.8 %, accepted | 3.1 % | \((a/R_0)^2\). Cause: falls to 0.1 % at an aspect ratio of 20 | uniform current density | `vertical_stability_circuits` `vertical_circuits_ellipse` |

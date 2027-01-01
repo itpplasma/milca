@@ -162,6 +162,10 @@
 ! pairs: stability
 &pair name = 'ideal_kink', first = 'ideal_exact', second = 'ideal_modes', kind = 'equations', configuration = 'both', quantity = 'growth rate of kinks, continuum, ballooning',
     parameter = 'm', range_lo = 0, range_hi = 3, error = 0, 1e-6, deviation = 1e-6, shared = 'none', test = 'ideal_flux_kink', 'ideal_flux_ballooning', 'ideal_cylinder_bounds', 'ideal_flux_continuum' /
+&pair name = 'anisotropic_waves', first = 'ideal_exact', second = 'ideal_modes', kind = 'limit', configuration = 'both', quantity = 'frequencies and growth rates of a uniform plasma near the firehose and mirror limits',
+    parameter = 'a/R_0', range_lo = 0.0023, range_hi = 0.0094, term = '\(a/R_0\), extrapolated', neglected = 0.001, error = 0, 0.001, deviation = 0.00105, shared = 'pressure \(p_\parallel(B)\) of the species', test = 'map_spectrum_limits' /
+&pair name = 'vertical_state', first = 'ideal_exact', second = 'ideal_modes', kind = 'limit', configuration = 'tokamak', quantity = 'vertical growth rate of a solved ellipse and its derivatives',
+    parameter = 'a/R_0', range_lo = 0.025, range_hi = 0.05, term = '\((a/R_0)^2\), extrapolated', neglected = 0.001, error = 0, 0.001, deviation = 0.0006, shared = 'none', test = 'state_stability_vertical' /
 &pair name = 'wall_mode', first = 'ideal_exact', second = 'thin_wall', kind = 'limit', configuration = 'both', quantity = 'growth rate with a resistive wall',
     parameter = 'a/R_0', '\tau_w/\tau_A', range_lo = 0.025, 1, range_hi = 0.05, 1e4, term = '\((a/R_0)^2\), extrapolated', neglected = 0.006, error = 0, 0.001, deviation = 0.0058,
     shared = 'wall as a thin sheet', test = 'resistive_wall_kink', 'resistive_wall_shell' /
