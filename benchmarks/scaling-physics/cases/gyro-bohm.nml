@@ -1,0 +1,7 @@
+! The tokamak law with the exponent of rho_* near the gyro-Bohm limit. groups.csv: ../scaling-engine/prepare.py
+&data file = 'groups.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
+      inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE' /
+&belief exponent = 'rho', mean = -3, width = 0.3 /
+&point label = 'ITER, 15 MA', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5 /

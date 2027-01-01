@@ -255,6 +255,87 @@ bridge sampling [Meng and Wong 1996](https://www3.stat.sinica.edu.tw/statistica/
 - Scatter and errors of the inputs are equal for all discharges of a device. Errors of one device that are common to all its rows are part of \(\eta\).
 - The weights of the stacked law for a left-out device use scores of the others whose fits had seen that device.
 
+## Dimensionless variables
+
+The exponents of the hierarchical law are also printed for \(\rho_*,\beta,\nu_*,q\), and what is known about them can enter as a prior. On the tokamak set only the
+gyro-Bohm prior improves the prediction of left-out devices, by 0.038 ± 0.012 in the score, which is 4 % in the density. Published scans at constant \(\rho_*\) change ITER from
+4.1 to 4.9 s without a better prediction. The program uses no such prior unless the input asks for it. Inputs, other programs and all tables: [benchmark](../benchmarks/scaling-physics/README.md).
+
+### Conversion
+
+With \(T\) from \(P\tau=3nTV\) every variable \(v=(\rho_*,\beta,\nu_*,q)\) is a power of the inputs \(x\) and of \(\tau\), \(\ln v=A\,x+a\ln\tau\) with \(a=(\tfrac12,1,-2,0)\):
+
+$$
+\rho_*\propto\frac{\sqrt{MT}}{\epsilon RB},\quad \beta\propto\frac{nT}{B^2},\quad \nu_*\propto\frac{nRq}{T^2\epsilon^{3/2}},\quad q\propto\frac{\epsilon^2RB\kappa}{I},\quad
+T\propto\frac{\tau P}{nR^3\epsilon^2\kappa}. \tag{6}
+$$
+
+The law \(\ln(\tau B)=d\cdot\ln v+g\cdot x_\text{shape}+h\ln R\) contains \(\tau\) on both sides. Solved for \(\tau\), its engineering exponents \(b\) and \(u=(d,g,h)\) obey
+
+$$
+K(b)\,u=b+e_B,\qquad K=\big(A^T+b\,a^T,\;1_\text{shape},\;1_R\big),\qquad \frac{\partial u}{\partial b}=(1-a\cdot d)\,K^{-1}. \tag{7}
+$$
+
+- \(h=0\) is the similarity constraint of Kadomtsev. In the program \(h\) has the name `length`.
+- \(1-a\cdot d>0\) is needed: otherwise more power would not change \(\tau\) by a finite amount.
+- Covariances follow with the derivative (7) in both directions, intervals from converting every draw.
+
+| Exponent of \(\tau B\), tokamak set | median | 95 % | IPB98(y,2) |
+|---|---|---|---|
+| \(\rho_*\) | -2.86 | -3.70 to -2.21 | -2.70 |
+| \(\beta\) | -0.95 | -1.94 to -0.34 | -0.90 |
+| \(\nu_*\) | -0.11 | -0.27 to 0.12 | -0.01 |
+| \(q\) | -2.93 | -4.82 to -1.81 | -3.0 |
+
+The derivative gives a standard deviation of 0.37 for \(\beta\). Half of the 68 % interval of the draws is 0.36, but the distribution is skewed: 1.0 below the median and 0.6 above it at 95 %.
+
+### A fit in these variables is biased
+
+\(\rho_*,\beta,\nu_*\) contain the measured \(\tau\). An error \(e\) of \(\ln\tau\) with the variance \(s^2\) enters both sides, and for true variables with the covariance \(T\) least squares gives
+
+$$
+d_\text{fit}=(T+s^2aa^T)^{-1}(T\,d+s^2a). \tag{8}
+$$
+
+| Synthetic law, 10 % scatter | \(\rho_*\) | \(\beta\) | \(\nu_*\) | \(q\) |
+|---|---|---|---|---|
+| true | -3 | 0 | -0.3 | -1.4 |
+| least squares in \(\rho_*,\beta,\nu_*,q\) | -3.37 | 0.39 | -0.40 | -0.94 |
+| equation (8) | -3.35 | 0.40 | -0.40 | -0.92 |
+| fit in the inputs, converted by (7) | -3.02 | -0.01 | -0.30 | -1.43 |
+| orthogonal distance regression with the covariance of all errors | -3.02 | -0.01 | -0.30 | -1.43 |
+
+On the tokamak set with one level per device the two fits give \(\beta^{0.27}\) and \(\beta^{-1.83}\). The program therefore always fits in the inputs, where \(\tau\) stands on one side only, and converts.
+Errors of \(P\) remain and are treated by [(5)](#errors-in-the-inputs).
+
+### Priors
+
+`&belief` states a mean and a width for one exponent, `&scan` a published value of one device. Scans of several devices are combined with a scatter between them (half-t, scale 0.5), and the mean with its error becomes
+the prior, because devices differ by more than their errors: \(\beta^{0.03\pm0.11}\) in DIII-D, \(\beta^{-0.9}\) in ASDEX Upgrade. The result is \(\beta^{-0.37\pm0.24}\), \(\nu_*^{-0.59\pm0.11}\).
+Every published value counts as one device here, also the three values of \(\beta\) in JET. With only the first of them the result is \(\beta^{-0.36\pm0.30}\).
+Each statement is linear in \(b\) about the solution and iterated. The draws are then weighted with the exact statement. That moves the means by at most 0.17 of their errors, with 86 to 96 % of the draws effective.
+
+| Prior | score | minus none | ln marginal likelihood | ITER, conventional class | 95 % |
+|---|---|---|---|---|---|
+| none (`free = 0`) | 0.031 | | 4129.6 | 4.1 s | 2.3 to 7.5 |
+| `length` 0 ± 0.2 instead of exactly 0 | 0.033 | 0.002 ± 0.005 | 4129.6 | 4.1 | 2.3 to 7.5 |
+| gyro-Bohm, \(\rho_*^{-3\pm0.3}\) | 0.070 | 0.038 ± 0.012 | 4133.0 | 4.3 | 2.5 to 7.3 |
+| Bohm, \(\rho_*^{-2\pm0.3}\) | -0.025 | -0.056 ± 0.068 | 4131.0 | 3.2 | 1.7 to 5.4 |
+| scans of \(\beta\) and \(\nu_*\) | 0.030 | -0.001 ± 0.127 | 4128.0 | 4.9 | 2.7 to 10.2 |
+| scans and gyro-Bohm | 0.050 | 0.018 ± 0.129 | 4131.0 | 5.0 | 3.0 to 9.2 |
+| scans with their scatter added to the error | 0.057 | 0.026 ± 0.034 | 4132.5 | 4.2 | 2.4 to 8.0 |
+| the same and gyro-Bohm | 0.086 | 0.054 ± 0.035 | 4135.7 | 4.4 | 2.7 to 7.7 |
+
+- Scans of a device do not count when this device is predicted. All laws have 12 or 13 of 16 devices inside 68 % and 15 inside 95 %.
+- With half and twice the prior scales the gain of gyro-Bohm is 0.034 and 0.037 ± 0.012. It is 3.2 standard errors, with a probability of 0.006 by chance
+  (Student distribution, 15 degrees of freedom), and of up to 0.045 for the largest of the seven comparisons made here.
+  It meets the [criterion](../benchmarks/scaling-physics/protocol.md#criteria) for a default. It stays off because of this margin and because all 16 devices were known before.
+- The marginal likelihood prefers Bohm to no prior and the score does not. The data leave both open: \(\rho_*^{-2}\) lies just outside of the 95 % interval.
+- The data say \(\beta^{-0.95}\), most scans less. Triangularity, rotation and fast ions differ between devices and are in no scan, so this stays open.
+
+Sources of (6): Kadomtsev, Sov. J. Plasma Phys. 1, 295 (1975), [Luce, Petty and Cordey 2008](https://doi.org/10.1088/0741-3335/50/4/043001). Conversion of a printed law: both terms of [McDonald et al.
+2006](https://www-pub.iaea.org/MTCD/Meetings/FEC2006/ex_p3-5.pdf), equations (5) and (6), agree within the rounding of the print.
+
 ## Trends inside and between devices
 
 A trend over all devices can differ from the trend inside each of them (Simpson's paradox). In the tokamak set the confinement time rises as
@@ -387,4 +468,11 @@ The [posterior distribution](#posterior-distribution) needs one more namelist. S
 &hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', slopes = F, T, F, method = 'fast' /
 &law name = 'free = 0', free = 0 /
 &law name = 'IPB98(y,2)', exponents = 0.93, 0.15, 0.41, -0.69, 1.97, 0, 0.78, 0.58, 0.19 /
+```
+
+[Priors on dimensionless exponents](#priors) need the roles of all nine inputs and name the laws that use them:
+
+```fortran
+&belief exponent = 'rho', mean = -3, width = 0.3, laws = 'gyro-bohm' /
+&scan device = 'JET', exponent = 'nu', value = -0.35, error = 0.04, laws = 'scans' /
 ```

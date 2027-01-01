@@ -1,0 +1,54 @@
+# Physics in the scaling laws against other programs and left-out devices
+
+Results and equations: [docs/scaling-laws.md](../../docs/scaling-laws.md#dimensionless-variables). Priors, split and criteria were fixed [before the first result](protocol.md).
+`groups.csv` comes from [`prepare.py`](../scaling-engine/prepare.py) of the engine, whose case `hierarchy` is the reference.
+
+```sh
+ninja -C BUILD scaling_law; cp groups.csv cases/*.nml WORK; cd WORK
+BUILD/scaling_law priors.nml             # six laws, 5 min on 24 threads. priors-half, priors-double, scans-wide likewise
+python -I spurious.py groups.csv         # fits in variables that contain the confinement time, needs SciPy
+python -I numpyro_priors.py groups.csv gyro-bohm numpyro.csv        # 10 min on 24 threads, or scans-gyro-bohm
+```
+
+| Data | Source | Licence |
+|---|---|---|
+| `groups.csv` | [ITPA H-mode database](https://osf.io/drwcq), standard set DB5 | CC-BY 4.0 |
+| scans of \(\beta\) and \(\nu_*\) | numbers quoted in the text of Frassinetti et al. [2016](https://www.osti.gov/servlets/purl/1820862) and [2017](https://www.osti.gov/servlets/purl/1820863), and [Luce et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) | facts, listed in the [protocol](protocol.md) |
+
+| Other program | Version | Licence | Compared |
+|---|---|---|---|
+| NumPyro, JAX | 0.23.0, 0.12.2 | Apache 2.0 | posterior with priors on \(\rho_*,\beta,\nu_*\), the energy balance solved in each step |
+| SciPy (ODRPACK) | | BSD | regression with errors in all variables |
+
+## Priors with half and twice the scales
+
+Score of left-out devices, minus that without prior:
+
+| Prior | half | as stated | twice |
+|---|---|---|---|
+| `length` 0 ± 0.2 | 0.000 ± 0.004 | 0.002 ± 0.005 | 0.001 ± 0.004 |
+| gyro-Bohm | 0.034 ± 0.012 | 0.038 ± 0.012 | 0.037 ± 0.012 |
+| Bohm | -0.052 ± 0.067 | -0.056 ± 0.068 | -0.057 ± 0.070 |
+| scans | -0.009 ± 0.145 | -0.001 ± 0.127 | -0.002 ± 0.115 |
+| scans and gyro-Bohm | 0.006 ± 0.149 | 0.018 ± 0.129 | 0.027 ± 0.116 |
+| ln marginal likelihood, gyro-Bohm minus none | 3.4 | 3.4 | 3.4 |
+
+Stacking all six gives less than no prior: -0.045 ± 0.058.
+
+## NumPyro
+
+The program takes each statement on \(\rho_*,\beta,\nu_*\) as linear in the engineering exponents and weights the draws afterwards. NumPyro uses the exact statement. 6000 draws, no divergent step,
+\(\hat R\le1.003\), at least 1769 effective draws. Before the weights:
+
+| Median | NumPyro, gyro-Bohm | here | NumPyro, scans and gyro-Bohm | here |
+|---|---|---|---|---|
+| exponent of \(\rho_*\) | -2.925 (-3.391 to -2.503) | -2.933 (-3.453 to -2.512) | -2.921 (-3.380 to -2.518) | -2.938 (-3.431 to -2.548) |
+| \(\beta\) | -0.925 (-1.809 to -0.344) | -0.953 (-1.939 to -0.342) | -0.574 (-0.924 to -0.251) | -0.589 (-1.013 to -0.272) |
+| \(\nu_*\) | -0.108 | -0.103 | -0.256 | -0.255 |
+| \(q\) | -2.95 | -3.02 | -2.28 | -2.31 |
+| ITER, conventional class | 4.23 s (2.54 to 7.17) | 4.26 (2.52 to 7.31) | 4.96 s (2.89 to 9.22) | 5.01 (2.96 to 9.23) |
+
+The largest difference is 0.08 of the standard deviation, as large as the change that the program prints for the weights (0.08 to 0.17). With a target acceptance of 0.95 the first runs had 1 and 10 divergent
+steps. They do not count by the protocol, and the acceptance was raised to 0.99.
+
+The medians of ITER differ by 0.006 in \(\ln\tau\). Their standard errors are 0.005 here (4000 independent draws) and 0.004 in NumPyro (6154 effective draws), from 1.25 times the standard deviation 0.25 over the root of the number.

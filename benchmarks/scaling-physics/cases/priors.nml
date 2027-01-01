@@ -1,0 +1,28 @@
+! Priors of protocol.md, section 1, on the levels and priors of the engine. groups.csv: ../scaling-engine/prepare.py
+&data file = 'groups.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
+      inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', leave_out = F /
+&point label = 'ITER, 15 MA', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5 /
+&law name = 'free = 0', free = 0 /
+&law name = 'soft' /
+&law name = 'gyro-bohm', free = 0 /
+&law name = 'bohm', free = 0 /
+&law name = 'scans', free = 0 /
+&law name = 'scans-gyro-bohm', free = 0 /
+&belief exponent = 'length', mean = 0, width = 0.2, laws = 'soft' /
+&belief exponent = 'rho', mean = -3, width = 0.3, laws = 'gyro-bohm', 'scans-gyro-bohm' /
+&belief exponent = 'rho', mean = -2, width = 0.3, laws = 'bohm' /
+&scan device = 'D3D', exponent = 'beta', value = 0.03, error = 0.11, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'JET', exponent = 'beta', value = -0.01, error = 0.11, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'JET', exponent = 'beta', value = 0.1, error = 0.4, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'JET', exponent = 'beta', value = -1.2, error = 0.6, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'JT60U', exponent = 'beta', value = -0.6, error = 0.15, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'AUG', exponent = 'beta', value = -0.9, error = 0.15, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'D3D', exponent = 'nu', value = -0.455, error = 0.105, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'JET', exponent = 'nu', value = -0.35, error = 0.04, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'JET', exponent = 'nu', value = -0.6, error = 0.1, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'JT60U', exponent = 'nu', value = -0.35, error = 0.15, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'CMOD', exponent = 'nu', value = -0.75, error = 0.15, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'MAST', exponent = 'nu', value = -0.82, error = 0.1, laws = 'scans', 'scans-gyro-bohm' /
+&scan device = 'NSTX', exponent = 'nu', value = -1.0, error = 0.2, laws = 'scans', 'scans-gyro-bohm' /
