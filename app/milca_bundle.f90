@@ -85,7 +85,7 @@ contains
     subroutine load(path)
         character(*), intent(in) :: path
         if (file_format(path) == 'netcdf') then
-            call empty(bundle)
+            call bundle_start(bundle)
             call imas_read(path, time, cocos, bundle, message)
             call stop_on(message)
             bundle%device = 'tokamak'
@@ -97,27 +97,7 @@ contains
             call bundle_read(path, bundle, message)
         end if
         call stop_on(message)
-        if (bundle%format == 'wout') call check_wout()
     end subroutine load
-
-    subroutine empty(b)
-        type(bundle_t), intent(out) :: b
-        allocate (b%ions(0), b%sources(0), b%beams(0), b%launchers(0), b%antennas(0), b%walls(0), &
-            b%notes(0))
-    end subroutine empty
-
-    subroutine check_wout()
-        type(vmec_state_t) :: state
-        character(1024) :: reason
-        character(:), allocatable :: path
-        integer :: status
-        path = trim(bundle%equilibrium)
-        if (path(1:1) /= '/') path = trim(bundle%path)//path
-        call vmec_state_read(path, state, status, reason)
-        if (status /= 0) call fail('&equilibrium: '//path//': '//trim(reason))
-        if (bundle%device == 'tokamak' .and. any(abs(state%xn) > 0.5_dp)) call fail( &
-            "&bundle: device = 'tokamak', but the equilibrium depends on the toroidal angle")
-    end subroutine check_wout
 
     subroutine print_notes()
         integer :: k
@@ -165,7 +145,7 @@ contains
         type(vmec_state_t) :: state
         integer :: k, status
         target = trim(words(size(words)))
-        call empty(bundle)
+        call bundle_start(bundle)
         bundle%device = 'tokamak'
         do k = 2, size(words) - 1
             path = trim(words(k)); kind = file_format(path)
@@ -208,6 +188,9 @@ contains
         end if
         call bundle_write(target//'/bundle.nml', bundle, message)
         call stop_on(message)
+        if (bundle%cocos /= 0) call bundle_note(bundle, 'cocos = '//integer_text(bundle%cocos)// &
+            ' says that phi is '//trim(merge('clockwise        ', 'counter-clockwise', &
+            mod(bundle%cocos, 2) == 0))//' seen from above. Nothing in a G-EQDSK file can confirm it')
         call print_notes()
     end subroutine import_files
 

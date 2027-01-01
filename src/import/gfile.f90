@@ -6,7 +6,8 @@ module milca_gfile
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     implicit none
     private
-    public :: gfile_t, gfile_read, gfile_write, gfile_convert, gfile_check, cocos_signs, cocos_known
+    public :: gfile_t, gfile_read, gfile_write, gfile_convert, gfile_check, gfile_radius, cocos_signs, &
+        cocos_known
 
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
 
@@ -92,6 +93,11 @@ contains
                 line(last(2) + 1:) = ''
             end do
         end if
+        if (status /= 0 .or. min(nr, nz) < 5) then
+            ! Without spaces between them in the columns of the format
+            rewind (io)
+            read (io, '(52x, 2i4)', iostat=status) nr, nz
+        end if
         if (status /= 0) then
             call fail('the first line does not end with the numbers of points in R and Z')
             return
@@ -155,7 +161,11 @@ contains
             message = 'cannot write '//path
             return
         end if
-        write (io, '(a48, 3i4)') g%header, 0, nr, nz
+        if (max(nr, nz) < 1000) then
+            write (io, '(a48, 3i4)') g%header, 0, nr, nz
+        else
+            write (io, '(a48, 3i6)') g%header, 0, nr, nz
+        end if
         write (io, '(5es16.9)') g%r_max - g%r_min, g%z_max - g%z_min, g%r_centre, g%r_min, &
             (g%z_min + g%z_max)/2, g%axis, g%psi_axis, g%psi_edge, g%b_centre, g%current, &
             g%psi_axis, 0.0_dp, g%axis(1), 0.0_dp, g%axis(2), 0.0_dp, g%psi_edge, 0.0_dp, 0.0_dp
@@ -246,6 +256,24 @@ contains
             'does not fit cocos = '//number(g%cocos)//'. The signs of current and field are used instead'
     end subroutine gfile_check
 
+    pure function gfile_radius(g) result(rho)
+        !! Root of the normalised toroidal flux at the equal steps of the poloidal flux, the
+        !! integral of q of the parabola through three nodes
+        type(gfile_t), intent(in) :: g
+        real(dp) :: rho(size(g%q))
+        integer :: k, n
+        n = size(g%q)
+        rho(1) = 0
+        do k = 2, n
+            if (k < n) then
+                rho(k) = rho(k - 1) + (5*g%q(k - 1) + 8*g%q(k) - g%q(k + 1))/12
+            else
+                rho(k) = rho(k - 1) + (5*g%q(k) + 8*g%q(k - 1) - g%q(k - 2))/12
+            end if
+        end do
+        rho = sqrt(max(rho/rho(n), 0.0_dp))
+    end function gfile_radius
+
     function alternatives(flux, turns) result(text)
         integer, intent(in) :: flux, turns
         character(:), allocatable :: text
@@ -260,10 +288,10 @@ contains
     end function alternatives
 
     real(dp) function boundary_current(g) result(current)
-        !! |grad psi|/(mu0 R) along the polygon of the boundary. The normal derivative uses points
-        !! inside of the plasma only, because some codes write a constant flux outside.
+        !! |grad psi|/(mu0 R) along the boundary. The normal derivative uses points inside of the
+        !! plasma only, because some codes write a constant flux outside.
         type(gfile_t), intent(in) :: g
-        real(dp) :: a(2), b(2), x(2), normal(2), h, step, turn
+        real(dp) :: a(2), x(2), b(2), normal(2), h, turn
         integer :: k, n
         n = size(g%boundary, 2)
         h = maxval([g%r_max - g%r_min, g%z_max - g%z_min]/(shape(g%psi) - 1))
@@ -273,27 +301,29 @@ contains
             turn = turn + (a(1)*b(2) - a(2)*b(1))
         end do
         do k = 1, n
-            a = g%boundary(:, k); b = g%boundary(:, mod(k, n) + 1)
-            step = norm2(b - a); x = (a + b)/2
-            if (.not. step > 0) cycle
-            normal = sign(1.0_dp, turn)*[a(2) - b(2), b(1) - a(1)]/step
+            ! Corners lie on the boundary, the chords between them inside of it
+            a = g%boundary(:, mod(k - 2 + n, n) + 1); x = g%boundary(:, k)
+            b = g%boundary(:, mod(k, n) + 1)
+            if (.not. norm2(b - a) > 0) cycle
+            normal = sign(1.0_dp, turn)*[a(2) - b(2), b(1) - a(1)]/norm2(b - a)
             ! Second order at the boundary from the flux at distances of 2 and 4 cells
-            current = current + step*abs(3*g%psi_edge - 4*flux_at(g, x + 2*h*normal) &
-                + flux_at(g, x + 4*h*normal))/(4*h*mu0*x(1))
+            current = current + (norm2(x - a) + norm2(b - x))/2* &
+                abs(3*g%psi_edge - 4*flux_at(g, x + 2*h*normal) + flux_at(g, x + 4*h*normal)) &
+                /(4*h*mu0*x(1))
         end do
     end function boundary_current
 
     pure real(dp) function flux_at(g, x) result(value)
-        !! Bilinear
+        !! Parabolas through the three nearest nodes in each direction
         type(gfile_t), intent(in) :: g
         real(dp), intent(in) :: x(2)
-        real(dp) :: u(2)
+        real(dp) :: u(2), w(3, 2)
         integer :: k(2)
-        u = (x - [g%r_min, g%z_min])/([g%r_max - g%r_min, g%z_max - g%z_min]/(shape(g%psi) - 1))
-        k = min(max(int(u) + 1, 1), shape(g%psi) - 1)
-        u = u - (k - 1)
-        value = (1 - u(1))*((1 - u(2))*g%psi(k(1), k(2)) + u(2)*g%psi(k(1), k(2) + 1)) &
-            + u(1)*((1 - u(2))*g%psi(k(1) + 1, k(2)) + u(2)*g%psi(k(1) + 1, k(2) + 1))
+        u = (x - [g%r_min, g%z_min])/([g%r_max - g%r_min, g%z_max - g%z_min]/(shape(g%psi) - 1)) + 1
+        k = min(max(nint(u), 2), shape(g%psi) - 1)
+        u = u - k
+        w(1, :) = u*(u - 1)/2; w(2, :) = 1 - u**2; w(3, :) = u*(u + 1)/2
+        value = dot_product(w(:, 1), matmul(g%psi(k(1) - 1:k(1) + 1, k(2) - 1:k(2) + 1), w(:, 2)))
     end function flux_at
 
     function number(k) result(text)

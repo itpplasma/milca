@@ -4,11 +4,16 @@ module milca_bundle
     !! (docs/plasma-bundle.md). Reading, writing and the checks of the text form bundle.nml.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use milca_gfile, only: gfile_t, gfile_read, gfile_check, cocos_known
+    use milca_gfile, only: gfile_t, gfile_read, gfile_check, gfile_radius, cocos_known, &
+        cocos_signs
+    use milca_vmec_state, only: vmec_state_t, vmec_state_read
+    use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, nf90_nowrite, nf90_noerr
+    use milca_coils_3d, only: coil_set_t, coil_set_b_cart
+    use milca_makegrid_circuits, only: makegrid_circuits_read
     implicit none
     private
     public :: bundle_t, ion_t, source_t, beam_t, launcher_t, antenna_t, wall_t
-    public :: bundle_read, bundle_write, bundle_check, bundle_note, file_format, integer_text, &
+    public :: bundle_start, bundle_read, bundle_write, bundle_check, bundle_note, file_format, integer_text, &
         shared_grid
 
     !> Version of the text form. A reader refuses any other one
@@ -71,7 +76,11 @@ module milca_bundle
         character(16) :: format = '' !! of the equilibrium: wout or eqdsk
         integer :: cocos = 0
         type(gfile_t), allocatable :: gfile
+        type(vmec_state_t), allocatable :: wout
+        real(dp) :: wout_f = 0 !! R B_phi at the boundary [T m]
         real(dp), allocatable :: coil_currents(:) !! factor of each group [1] or its current [A]
+        type(coil_set_t) :: coil_set
+        real(dp), allocatable :: ampere_turns(:) !! of each coil [A]
         !> Root of the normalised toroidal flux, electrons: density [m^-3], temperature [eV],
         !! standard deviations in the same units, effective charge, electric potential [V]
         real(dp), allocatable :: rho(:), density(:), temperature(:), density_error(:)
@@ -85,11 +94,17 @@ module milca_bundle
         character(512), allocatable :: notes(:) !! what the user should know and is no error
     end type bundle_t
 contains
+    subroutine bundle_start(self)
+        !! Without any part
+        type(bundle_t), intent(out) :: self
+        allocate (self%ions(0), self%sources(0), self%beams(0), self%launchers(0), &
+            self%antennas(0), self%walls(0), self%notes(0))
+    end subroutine bundle_start
+
     subroutine bundle_note(self, text)
         type(bundle_t), intent(inout) :: self
         character(*), intent(in) :: text
         character(512) :: line
-        if (.not. allocated(self%notes)) allocate (self%notes(0))
         line = text
         self%notes = [self%notes, line]
     end subroutine bundle_note
@@ -106,9 +121,8 @@ contains
         file = path
         inquire (file=trim(path)//'/bundle.nml', exist=found)
         if (found) file = trim(path)//'/bundle.nml'
+        call bundle_start(self)
         self%path = file(:index(file, '/', back=.true.))
-        allocate (self%ions(0), self%sources(0), self%beams(0), self%launchers(0), &
-            self%antennas(0), self%walls(0), self%notes(0))
         message = ''
         open (newunit=io, file=file, status='old', action='read', iostat=status)
         if (status /= 0) then
@@ -129,24 +143,44 @@ contains
     end subroutine bundle_read
 
     subroutine groups(io, message)
-        !! Fortran skips a namelist group with an unknown name, so a misspelt one would be lost
+        !! Fortran skips a namelist group with an unknown name, so a misspelt one would be lost, and
+        !! the compilers report a misspelt variable in different ways
         integer, intent(in) :: io
         character(:), allocatable, intent(out) :: message
         character(12), parameter :: known(10) = [character(12) :: 'bundle', 'equilibrium', 'coils', &
             'wall', 'profiles', 'ion', 'source', 'beam', 'launcher', 'antenna']
         logical, parameter :: single(10) = [.true., .true., .true., .false., .true., .false., &
             .false., .false., .false., .false.]
+        character(160), parameter :: variables(10) = [character(160) :: &
+            'version title source licence device time', 'file format cocos', 'file currents', &
+            'name file format r z', &
+            'rho density temperature density_error temperature_error zeff potential', &
+            'name a z charge density fast_density temperature rotation density_error '// &
+            'temperature_error', 'name electrons ions current particles', &
+            'name a z energy power shares position toroidal_angle poloidal_angle radius focus '// &
+            'energy_error power_error', 'name mode frequency power position toroidal_angle '// &
+            'poloidal_angle radius focus power_error angle_error', 'name frequency power power_error']
         character(4096) :: line
         character(:), allocatable :: name
-        integer :: status, k, number, seen(10)
-        message = ''; number = 0; seen = 0
+        integer :: status, k, number, seen(10), group
+        message = ''; number = 0; seen = 0; group = 0
         rewind (io)
         do
             read (io, '(a)', iostat=status) line
             if (status /= 0) exit
             number = number + 1
             line = adjustl(line)
-            if (line(1:1) /= '&') cycle
+            if (line(1:1) /= '&') then
+                if (group > 0) name = unknown(line, variables(group))
+                if (group > 0) then
+                    if (name /= '') then
+                        message = 'line '//integer_text(number)//': &'//trim(known(group))// &
+                            " has no variable '"//name//"'. Known are "//trim(variables(group))
+                        return
+                    end if
+                end if
+                cycle
+            end if
             k = scan(line(2:), ' /'//achar(9)//'!')
             name = lower(line(2:k))
             k = findloc(known == name, .true., 1)
@@ -156,7 +190,7 @@ contains
                     '&beam, &launcher and &antenna'
                 return
             end if
-            seen(k) = seen(k) + 1
+            seen(k) = seen(k) + 1; group = k
             if (single(k) .and. seen(k) > 1) then
                 message = 'line '//integer_text(number)//': a second group &'//name
                 return
@@ -164,6 +198,31 @@ contains
         end do
         if (seen(1) == 0) message = 'the group &bundle is missing. Is this a bundle?'
     end subroutine groups
+
+    function unknown(line, variables) result(name)
+        !! The first word before an equals sign that is not among the variables, empty if none
+        character(*), intent(in) :: line, variables
+        character(:), allocatable :: name
+        character(1) :: quote
+        integer :: k, first, last
+        name = ''; quote = ' '
+        do k = 1, len_trim(line)
+            if (quote /= ' ') then
+                if (line(k:k) == quote) quote = ' '
+            else if (line(k:k) == "'" .or. line(k:k) == '"') then
+                quote = line(k:k)
+            else if (line(k:k) == '!') then
+                return
+            else if (line(k:k) == '=') then
+                last = len_trim(line(:k - 1))
+                first = scan(line(:last), ' ,'//achar(9), back=.true.) + 1
+                name = lower(line(first:last))
+                if (scan(name, '(') > 0) name = name(:scan(name, '(') - 1)
+                if (index(' '//variables//' ', ' '//name//' ') == 0) return
+                name = ''
+            end if
+        end do
+    end function unknown
 
     subroutine read_head(io, self, message)
         integer, intent(in) :: io
@@ -390,7 +449,7 @@ contains
         real(dp), intent(in) :: given(:)
         real(dp), allocatable, intent(out) :: values(:)
         integer :: n
-        n = findloc(given > unset, .true., 1, back=.true.)
+        n = findloc(.not. given <= unset, .true., 1, back=.true.)
         ! A gap becomes infinite, which the check finds
         if (n > 0) values = given(:n)
     end subroutine take
@@ -433,7 +492,8 @@ contains
         type(bundle_t), intent(inout) :: self
         character(:), allocatable, intent(out) :: message
         character(:), allocatable :: path, kind
-        integer :: k
+        character(1024) :: reason
+        integer :: k, status
         message = ''
         if (self%equilibrium /= '') then
             path = full_path(self, trim(self%equilibrium)); kind = file_format(path)
@@ -444,8 +504,14 @@ contains
             if (self%format == '') self%format = merge('wout ', 'eqdsk', kind == 'netcdf')
             select case (self%format)
             case ('wout')
-                if (kind /= 'netcdf') message = "&equilibrium: format = 'wout', but "//path// &
-                    ' is no NetCDF file'
+                if (kind /= 'netcdf') then
+                    message = "&equilibrium: format = 'wout', but "//path//' is no NetCDF file'
+                    return
+                end if
+                allocate (self%wout)
+                call vmec_state_read(path, self%wout, status, reason)
+                if (status /= 0) message = '&equilibrium: '//trim(reason)
+                self%wout_f = boundary_field(path)
             case ('eqdsk')
                 if (kind == 'netcdf') then
                     message = "&equilibrium: format = 'eqdsk', but "//path//' is a NetCDF file'
@@ -461,7 +527,11 @@ contains
         end if
         if (self%coils /= '') then
             path = full_path(self, trim(self%coils))
-            if (file_format(path) == 'missing') message = '&coils: cannot open '//path
+            if (file_format(path) == 'missing') then
+                message = '&coils: cannot open '//path
+                return
+            end if
+            call read_coils(self, path, message)
         end if
         do k = 1, size(self%walls)
             if (message /= '') return
@@ -492,6 +562,47 @@ contains
             end associate
         end do
     end subroutine read_files
+
+    real(dp) function boundary_field(path) result(f)
+        !! rbtor of a wout file, 0 without it
+        character(*), intent(in) :: path
+        integer :: file, id
+        f = 0
+        if (nf90_open(path, nf90_nowrite, file) /= nf90_noerr) return
+        if (nf90_inq_varid(file, 'rbtor', id) == nf90_noerr) then
+            if (nf90_get_var(file, id, f) /= nf90_noerr) f = 0
+        end if
+        id = nf90_close(file)
+    end function boundary_field
+
+    subroutine read_coils(self, path, message)
+        type(bundle_t), intent(inout) :: self
+        character(*), intent(in) :: path
+        character(:), allocatable, intent(out) :: message
+        integer, allocatable :: circuit(:)
+        integer :: groups, status, k
+        message = ''
+        call makegrid_circuits_read(path, self%coil_set, circuit, self%ampere_turns, groups, status)
+        select case (status)
+        case (0)
+        case (2); message = '&coils: the current changes along a coil of '//path
+        case (3); message = '&coils: '//path//' has no coil or one with fewer than three points'
+        case default; message = '&coils: '//path//' is no coils file of MAKEGRID'
+        end select
+        if (message /= '') return
+        if (.not. allocated(self%coil_currents)) then
+            call bundle_note(self, '&coils: no currents. The currents in the file are in A')
+            return
+        end if
+        if (size(self%coil_currents) /= groups) then
+            message = '&coils: '//integer_text(size(self%coil_currents))//' currents for '// &
+                integer_text(groups)//' groups of coils'
+            return
+        end if
+        do k = 1, size(circuit)
+            if (circuit(k) > 0) self%ampere_turns(k) = self%ampere_turns(k)*self%coil_currents(circuit(k))
+        end do
+    end subroutine read_coils
 
     subroutine read_polygon(path, w, message)
         !! Two numbers R and Z [m] in every line, # starts a comment
@@ -603,7 +714,18 @@ contains
             if (abs(ratio - 1) > 0.02_dp) call bundle_note(self, '&equilibrium: the field at the '// &
                 'boundary gives '//real_text(100*ratio)//' % of the stated plasma current')
         end if
+        if (allocated(self%wout)) then
+            if (self%device == 'tokamak' .and. any(abs(self%wout%xn) > 0.5_dp .and. &
+                maxval(abs(self%wout%gr), 2) > 0)) then
+                message = "&bundle: device = 'tokamak', but the equilibrium depends on the "// &
+                    'toroidal angle'
+                return
+            end if
+        end if
         call check_profiles(self, message)
+        if (message /= '') return
+        call compare_pressure(self)
+        if (allocated(self%ampere_turns)) call check_coils(self, message)
         if (message /= '') return
         do k = 1, size(self%beams)
             call check_beam(self, k, message)
@@ -756,6 +878,75 @@ contains
             end if
         end subroutine profile
     end subroutine check_profiles
+
+    subroutine check_coils(self, message)
+        !! Ampere's law on the circle through the axis: the mean of R B_phi of the coils is that of
+        !! the vacuum field of the equilibrium
+        type(bundle_t), intent(inout) :: self
+        character(:), allocatable, intent(out) :: message
+        integer, parameter :: points = 64
+        real(dp), parameter :: pi = acos(-1.0_dp)
+        real(dp) :: radius, angle, b(3), mean
+        integer :: k, flux, phi, theta, turns
+        message = ''
+        if (maxval(abs(self%coil_set%a)) > 1000) then
+            message = '&coils: a point lies further than 1000 m away. Lengths are in m'
+            return
+        end if
+        if (allocated(self%gfile)) then
+            radius = self%gfile%axis(1)
+        else if (allocated(self%wout)) then
+            radius = sum(self%wout%gr(:, 1), mask=abs(self%wout%xm) < 0.5_dp .and. abs(self%wout%xn) < 0.5_dp)
+        else
+            return
+        end if
+        mean = 0
+        do k = 1, points
+            ! Irregular against the number of coils
+            angle = 2*pi*(k + 0.3_dp)/points
+            call coil_set_b_cart(self%coil_set, self%ampere_turns, [radius*cos(angle), &
+                radius*sin(angle), 0.0_dp], b)
+            mean = mean + radius*(b(2)*cos(angle) - b(1)*sin(angle))/points
+        end do
+        if (allocated(self%gfile)) then
+            call cocos_signs(self%gfile%cocos, flux, phi, theta, turns)
+            mean = mean/(phi*self%gfile%r_centre*self%gfile%b_centre)
+        else
+            if (.not. abs(self%wout_f) > 0) return
+            mean = mean/self%wout_f
+        end if
+        if (abs(mean - 1) > 0.1_dp) then
+            message = '&coils: their toroidal field is '//real_text(mean)// &
+                ' times that of the equilibrium. Check currents, their signs and cocos'
+        else if (abs(mean - 1) > 0.01_dp) then
+            call bundle_note(self, '&coils: their toroidal field is '//real_text(mean)// &
+                ' times that of the equilibrium')
+        end if
+    end subroutine check_coils
+
+    subroutine compare_pressure(self)
+        !! Equilibrium and profiles may come from different times or codes. Fast ions add to the
+        !! pressure of the equilibrium alone, so that a difference is a note
+        type(bundle_t), intent(inout) :: self
+        real(dp), parameter :: charge = 1.602176634e-19_dp
+        real(dp), allocatable :: thermal(:), radius(:)
+        real(dp) :: ratio, at
+        integer :: k, n
+        if (.not. allocated(self%gfile) .or. .not. allocated(self%rho) .or. size(self%ions) == 0) return
+        if (any(self%gfile%q*self%gfile%q(1) <= 0)) return
+        thermal = charge*self%density*self%temperature
+        do k = 1, size(self%ions)
+            thermal = thermal + charge*self%ions(k)%density*self%ions(k)%temperature
+        end do
+        radius = gfile_radius(self%gfile)
+        n = minloc(abs(self%rho - 0.5_dp), 1)
+        k = min(max(count(radius <= self%rho(n)), 1), size(radius) - 1)
+        at = (self%rho(n) - radius(k))/(radius(k + 1) - radius(k))
+        ratio = thermal(n)/max((1 - at)*self%gfile%p(k) + at*self%gfile%p(k + 1), tiny(1.0_dp))
+        if (abs(ratio - 1) > 0.1_dp) call bundle_note(self, 'the profiles have '// &
+            real_text(ratio)//' times the pressure of the equilibrium at rho = '// &
+            real_text(self%rho(n)))
+    end subroutine compare_pressure
 
     subroutine check_power(name, power, message)
         character(*), intent(in) :: name
