@@ -44,10 +44,12 @@ done < <(grep -oE "$cache/[A-Za-z0-9_]+-[0-9a-f]+" "$build/build.ninja" | sort -
 git ls-files -coz --exclude-standard | while IFS= read -r -d '' file; do
     [ ! -e "$file" ] || printf '%s\0' "$file"
 done > "$work/files"
-# printf %q keeps the arguments intact through ssh and srun.
+# printf %q keeps the arguments intact through ssh and srun. Without arguments
+# it would print an empty one.
+quote() { [ $# -eq 0 ] || printf '%q ' "$@"; }
 cat > "$work/job.sh" <<EOF
 set -euo pipefail
-compiler=$compiler targets=($(printf '%q ' "${targets[@]}")) tests=($(printf '%q ' "${tests[@]}"))
+compiler=$compiler targets=($(quote "${targets[@]}")) tests=($(quote "${tests[@]}"))
 root=\$HOME/builds/milca/$(basename "$PWD")-$(printf %s "$PWD" | cksum | cut -d' ' -f1)
 EOF
 cat >> "$work/job.sh" <<'EOF'
@@ -67,7 +69,8 @@ cd "$root"
 fortran=gfortran build=build
 extra=(-DCMAKE_Fortran_FLAGS=-ffree-line-length-none)
 if [ "$compiler" = ffc ]; then
-    rsync -rlp --checksum --delete "$1/ffc/" "$root/ffc/"
+    # Objects of another compiler version do not fit, and ninja does not see it.
+    [ -z "$(rsync -rlpi --checksum --delete "$1/ffc/" "$root/ffc/")" ] || rm -rf "$root/build-ffc"
     fortran=$root/ffc/bin/gfortran build=build-ffc extra=(-DMILCA_BUILD_EXTRAS=OFF)
 fi
 cmake -S src -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPILER="$fortran" \

@@ -68,27 +68,36 @@ Units: \(\langle j\cdot B\rangle\) T A/m², \(\Gamma=\langle\Gamma\cdot\nabla\rh
 \(Q=\langle Q\cdot\nabla\rho\rangle\) W/m³, \(d\Phi/d\rho\) V, all at s = 0.5. The derivatives are per T of \(B_{m,n}\), per unit of
 \(\iota\) and of the gradients and per T m of \(G\), \(I\).
 
-**W7-X at the ambipolar field**, 29 × 29 points, 100 Legendre polynomials:
+**W7-X at the ambipolar field**, 43 × 43 points, 100 Legendre polynomials:
 
 | | \(\langle j\cdot B\rangle\) | \(\Gamma_e\) | \(\Gamma_i\) | \(Q_e\) | \(Q_i\) | \(d\Phi/d\rho\) |
 |---|---|---|---|---|---|---|
-| value | -3.797e+04 | 4.569e+18 | 4.569e+18 | 5.810e+03 | 8.428e+03 | 5.821e+03 |
-| \(B_{0,0}\) | -1.333e+04 | -6.380e+18 | -6.380e+18 | -8.164e+03 | -9.726e+03 | 9.058e+02 |
-| \(B_{1,0}\) | 6.530e+06 | 1.903e+20 | 1.903e+20 | 2.581e+05 | 8.817e+04 | -6.187e+04 |
-| \(B_{0,1}\) | 4.640e+05 | 3.007e+19 | 3.007e+19 | 4.066e+04 | 9.215e+02 | -1.458e+04 |
-| \(B_{1,1}\) | -1.243e+06 | -9.802e+19 | -9.802e+19 | -1.306e+05 | -1.087e+05 | 1.335e+04 |
-| \(B_{1,-1}\) | -2.294e+06 | -1.620e+20 | -1.620e+20 | -2.129e+05 | -1.774e+05 | 2.566e+04 |
-| \(B_{2,1}\) | 2.686e+05 | -9.258e+19 | -9.258e+19 | -1.224e+05 | -6.563e+04 | 2.379e+04 |
-| \(\iota\) | -2.200e+05 | -2.900e+18 | -2.900e+18 | -4.003e+03 | 4.270e+03 | 2.118e+03 |
-| \(G\) | -1.319e+03 | 3.698e+16 | 3.698e+16 | 2.856e+01 | 4.369e+02 | 1.866e+01 |
-| \(I\) | -1.280e+05 | -1.768e+16 | -1.768e+16 | -1.043e+01 | -1.097e+02 | 2.038e+01 |
-| \(d\ln n_e/d\rho\) | 1.959e+03 | -2.928e+17 | -2.928e+17 | -3.119e+02 | -1.993e+02 | 8.505e+01 |
-| \(d\ln n_i/d\rho\) | 3.902e+03 | -1.508e+17 | -1.508e+17 | -1.283e+02 | 2.830e+02 | -9.367e+02 |
-| \(d\ln T_e/d\rho\) | 5.589e+03 | -8.476e+17 | -8.476e+17 | -1.252e+03 | -5.779e+02 | 2.500e+02 |
-| \(d\ln T_i/d\rho\) | 4.641e+03 | -1.293e+17 | -1.293e+17 | -1.097e+02 | -1.824e+03 | -8.003e+02 |
+| value | -3.786e+04 | 4.561e+18 | 4.561e+18 | 5.800e+03 | 8.308e+03 | 5.787e+03 |
+| \(B_{0,0}\) | -1.370e+04 | -6.369e+18 | -6.369e+18 | -8.151e+03 | -9.587e+03 | 9.057e+02 |
+| \(B_{1,0}\) | 6.537e+06 | 1.896e+20 | 1.896e+20 | 2.572e+05 | 8.499e+04 | -6.299e+04 |
+| \(B_{0,1}\) | 4.605e+05 | 3.052e+19 | 3.052e+19 | 4.115e+04 | 9.120e+03 | -1.205e+04 |
+| \(B_{1,1}\) | -1.230e+06 | -9.874e+19 | -9.874e+19 | -1.313e+05 | -1.228e+05 | 8.593e+03 |
+| \(B_{1,-1}\) | -2.304e+06 | -1.606e+20 | -1.606e+20 | -2.113e+05 | -1.598e+05 | 3.072e+04 |
+| \(B_{2,1}\) | 2.764e+05 | -9.375e+19 | -9.375e+19 | -1.236e+05 | -8.791e+04 | 1.718e+04 |
+| \(\iota\) | -2.186e+05 | -2.918e+18 | -2.918e+18 | -4.016e+03 | 3.613e+03 | 1.968e+03 |
+| \(G\) | -1.251e+03 | 3.757e+16 | 3.757e+16 | 2.933e+01 | 4.330e+02 | 2.096e+01 |
+| \(I\) | -1.282e+05 | -1.657e+16 | -1.657e+16 | -9.621e+00 | -7.015e+01 | 2.895e+01 |
+| \(d\ln n_e/d\rho\) | 1.974e+03 | -2.928e+17 | -2.928e+17 | -3.118e+02 | -2.000e+02 | 8.481e+01 |
+| \(d\ln n_i/d\rho\) | 3.743e+03 | -1.503e+17 | -1.503e+17 | -1.282e+02 | 2.965e+02 | -9.308e+02 |
+| \(d\ln T_e/d\rho\) | 5.651e+03 | -8.472e+17 | -8.472e+17 | -1.251e+03 | -5.800e+02 | 2.493e+02 |
+| \(d\ln T_i/d\rho\) | 4.432e+03 | -1.278e+17 | -1.278e+17 | -1.087e+02 | -1.777e+03 | -7.885e+02 |
 
-From 25 × 25 points and 80 polynomials the values change by 0.5 %, \(Q_i\) by 3 % and \(d\Phi/d\rho\) by 1.6 %. The derivatives in the
-harmonics change by 1 % (root mean square), but those of \(Q_i\) and \(d\Phi/d\rho\) by 18 %, which are therefore not converged.
+From 35 × 35 to 43 × 43 points:
+
+| Change | \(\langle j\cdot B\rangle\) | \(\Gamma_e\) | \(Q_e\) | \(Q_i\) | \(d\Phi/d\rho\) |
+|---|---|---|---|---|---|
+| value | 0.2 % | 0.1 % | 0.1 % | 1.4 % | 0.5 % |
+| harmonics, root mean square | 0.2 % | 0.3 % | 0.2 % | 4.5 % | 4.6 % |
+| density and temperature gradients, root mean square | 1.6 % | 0.2 % | 0.1 % | 1.9 % | 0.7 % |
+| \(\iota\) | 0.2 % | 0.9 % | 0.7 % | 9 % | 8 % |
+
+The derivatives of \(Q_i\) and \(d\Phi/d\rho\) in the harmonics and in \(\iota\) are therefore not converged to 1 %. Small ones are
+worse: that of \(Q_i\) in \(B_{0,1}\) changes by 27 %, that of \(d\Phi/d\rho\) in \(G\) by 47 %. 43 × 43 points need 522 GB of memory.
 
 **QA without electric field**, 31 × 15 points, 100 Legendre polynomials:
 
