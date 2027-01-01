@@ -516,6 +516,23 @@ here, because curvature and grad-B drift are then equal and both codes solve the
   which (I13) estimates as 9 %. Numbers with magnetic fluctuations outside this table use 24 energies and 5 turns. They carry errors of this size, less than the difference to GENE on either surface.
 - With 13 turns the search at 11.5 `T_e` found only an electron mode of growth rate 0.038 and missed the ion mode. Lines longer than 9 turns are therefore not used.
 
+**CGYRO**, same input as the table for JET 73224: circle, `k_y rho_s = 0.5`, collisionless, 72 pitch angles, 16 energies, 12 radial modes (`results/cgyro.csv`):
+
+| `T_f/T_e` | none | 4 | 6.5 | 9 | 11.5 | 14 | 19 | 24 | 29 | 39 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| helium 3, gamma CGYRO | 0.2920 | 0.3070 | 0.2097 | 0.1685 | 0.1581 | 0.1672 | 0.1783 | 0.1957 | 0.2049 | 0.2171 |
+| helium 3, gamma MILCA, 5 turns | 0.2951 | 0.3110 | 0.2161 | 0.1737 | 0.1653 | 0.1703 | 0.1858 | 0.1988 | 0.2089 | 0.2227 |
+| helium 3, gamma MILCA, 9 turns | 0.2932 | | | 0.1691 | | | | 0.1960 | | |
+| deuterium, gamma CGYRO | 0.2920 | 0.2853 | 0.2771 | 0.2720 | 0.2687 | 0.2663 | 0.2640 | 0.2622 | 0.2610 | 0.2601 |
+| deuterium, gamma MILCA, 5 turns | 0.2951 | 0.2889 | 0.2809 | 0.2758 | 0.2726 | 0.2705 | 0.2678 | 0.2663 | 0.2653 | 0.2641 |
+
+- MILCA lies above CGYRO in every case: by 1.1 to 1.6 % for deuterium and 1.1 to 4.5 % for helium, in the median 1.5 and 2.6 %. Frequencies agree within 1 %.
+- Most of this is the length of the line. With 9 turns, which is closer to the 12 of CGYRO, the three cases that were computed agree within 0.4 %.
+- The deviations of 4.5 and 4.2 % at 11.5 and 19 `T_e` stand out from their neighbours. Their cause is open: neither was computed with 9 turns, and the resolution of CGYRO was not varied there.
+- With magnetic fluctuations and no fast ions (`beta = 0.33 %`, `k_y rho_s` 0.2 to 0.6) the growth rate of MILCA is 2.2 to 3.6 % higher, the frequency agrees within 0.7 %.
+- GS2 and CGYRO thus both give the electrostatic growth rates of MILCA for this input. Relative to no fast ions CGYRO has 0.58, 0.54 and 0.57 at 9, 11.5 and 14 `T_e`, MILCA 0.59, 0.56 and 0.58, GENE
+  0.68, 0.64 and 0.64. The electrostatic difference to GENE therefore comes from the input that the paper does not state, or from GENE, and not from the equations or the numerics of MILCA.
+
 **Parts of the stabilisation** in JET 73224 with both fast species (fast deuterium and helium 3), `k_y rho_s = 0.4`, each row one change on top of the row before:
 
 | | gamma, c_s/a |
