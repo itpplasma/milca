@@ -482,6 +482,12 @@ contains
         end do
         if (laws == 0) return
         allocate (weight(laws, 2), other(n - 1, laws))
+        print '(/, a)', 'ln density of each device left out'
+        print '(*(a))', '| Device | ', (trim(names(k))//' | ', k=1, laws)
+        print '(*(a))', '|---', ('|---', k=1, laws), '|'
+        do i = 1, n
+            print '(a, *(f8.4, a))', '| '//trim(devices(i))//' | ', (score(i, k), ' | ', k=1, laws)
+        end do
         weight(:, 1) = stacking_weights(score(:, :laws))
         weight(:, 2) = pseudo_weights(score(:, :laws), 20000, int(seed, int64))
         print '(/, a, /, a)', '| Law | mean ln density | minus that of the first law | ' &

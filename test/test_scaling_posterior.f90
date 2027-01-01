@@ -163,11 +163,15 @@ contains
                 maxval(abs(difference - g))/maxval(abs(g)), 1e-6_dp)
         end do
         if (.not. student) return
-        ! Many degrees of freedom: normal errors, difference of order rows^2/degrees
+        ! Many degrees of freedom nu: normal errors plus a term a/nu, removed with two values. Rounding of
+        ! ln Gamma(nu/2) leaves 24 discharges times 1e-16 times 7e7.
         call fit%setup(x, y, levels, discharge, x(:0, :), y(:0), prior, .true.)
-        theta(fit%scales) = log(1e9_dp); g = theta
-        call fit%joint(theta, f, g)
-        d = fit%scales; up = f + 0.5_dp*((theta(d) - 2)**2 + ln_2pi)
+        d = fit%scales; up = 0
+        do i = 6, 7
+            theta(d) = log(10.0_dp**i - 1); g = theta
+            call fit%joint(theta, f, g)
+            up = up + merge(10, -1, i == 7)*(f + 0.5_dp*((theta(d) - 2)**2 + ln_2pi))/9
+        end do
         call fit%setup(x, y, levels, discharge, x(:0, :), y(:0), prior, .false.)
         g = g(2:)
         call fit%joint([theta(:d - 1), theta(d + 1:)], f, g)

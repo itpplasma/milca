@@ -647,8 +647,8 @@ contains
 
     subroutine approximate(self, draws, seed)
         !! Normal approximation of `marginal` at its maximum, corrected by importance sampling with
-        !! `draws` points, repeated with the mean and covariance found if the weights are uneven. Gives the evidence, draws of all parameters and khat, above 0.7 of which
-        !! the result is unreliable. Student errors are treated as normal here.
+        !! `draws` points, repeated with the mean and covariance found if the weights are uneven. Gives the
+        !! evidence, draws of all parameters and khat, above 0.7 of which the result is unreliable. Student errors are treated as normal here.
         class(scaling_posterior_t), intent(inout) :: self
         integer, intent(in) :: draws
         integer(int64), intent(in) :: seed
@@ -913,7 +913,8 @@ contains
             do i = 1, self%columns(l)
                 k = k + 1
                 do j = at + i, at + width, self%columns(l)
-                    y(j) = x(j)*sqrt(1 + self%information(j - self%scales - self%free)*exp(2*x(k)))**merge(1, -1, forward)
+                    y(j) = x(j)*sqrt(1 + self%information(j - self%scales - self%free)*exp(2*x(k))) &
+                        **merge(1, -1, forward)
                 end do
             end do
             at = at + width
@@ -1106,7 +1107,8 @@ contains
         end select
         part%held = .true.
         do k = 1, size(weight)
-            part%center = self%center + matmul(self%map, self%theta(self%scales + 1:self%scales + self%free, k))
+            part%center = self%center &
+                + matmul(self%map, self%theta(self%scales + 1:self%scales + self%free, k))
             call part%marginal(self%theta(:self%scales, k), f, g, good)
             if (.not. good) return
             ! The prior of the standard deviations is already in the draws

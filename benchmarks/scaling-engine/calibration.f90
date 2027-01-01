@@ -3,7 +3,7 @@
 !! the true value among the draws of its posterior is then uniform, and intervals for a new device
 !! cover as often as stated, if density, sampler and prediction are right.
 !!
-!! Usage: calibration CASES {normal|student|errors}
+!! Usage: calibration CASES {normal|student|errors} SEED ROWS, ROWS: an even number of rows per device
 program calibration
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_rng, only: rng_t, rng_seed, rng_normal, rng_uniform
@@ -12,7 +12,7 @@ program calibration
     use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t, sampling_t, &
         POSTERIOR_OK
     implicit none
-    integer, parameter :: devices = 12, per = 8, n = devices*per, bins = 20, tested = 9
+    integer, parameter :: devices = 12, bins = 20, tested = 9
     character(18), parameter :: names(tested + 1) = [character(18) :: 'value', 'exponent 1', 'exponent 2', &
         's class', 's device', 's exponent 1', 's exponent 2', 's rows', 's discharges', 'new device']
     type(scaling_posterior_t) :: fit
@@ -21,13 +21,18 @@ program calibration
     type(rng_t) :: generator
     type(fortnum_status_t) :: info
     character(32) :: argument, kind
-    real(dp) :: x(n, 2), y(n), b(3), s(6), u_class(3), u(devices, 3), centre(2), weight, shift, truth(tested), new(2)
-    real(dp) :: observed(n, 2), covariance(3, 3, 1), nu, target, position
+    real(dp) :: b(3), s(6), u_class(3), u(devices, 3), centre(2), weight, shift, truth(tested), new(2)
+    real(dp) :: covariance(3, 3, 1), nu, target, position
     real(dp), allocatable :: mean(:), variance(:), drawn(:, :), coefficient(:, :)
-    integer :: cases, r, k, g, histogram(bins, tested + 1), covered(2, tested + 1), failed, sampled, discharge(n), i
+    integer :: cases, r, k, g, histogram(bins, tested + 1), covered(2, tested + 1), failed, sampled, i, seed, per, n
+    real(dp), allocatable :: x(:, :), y(:), observed(:, :)
+    integer, allocatable :: discharge(:)
     call get_command_argument(1, argument); read (argument, *) cases
     call get_command_argument(2, kind)
-    call rng_seed(generator, 27_int64, info)
+    call get_command_argument(3, argument); read (argument, *) seed
+    call get_command_argument(4, argument); read (argument, *) per
+    n = devices*per; allocate (x(n, 2), y(n), observed(n, 2), discharge(n))
+    call rng_seed(generator, int(seed, int64), info)
     histogram = 0; covered = 0; failed = 0; sampled = 0
     ! Small means keep the prior of the exponents from producing values no fit could miss
     prior%level = 1; prior%exponent = 1
@@ -93,7 +98,7 @@ program calibration
         position = mixture_cdf(mean, variance, target); call score(position, tested + 1)
         deallocate (drawn)
     end do
-    print '(4(a, i0))', trim(kind)//': ', cases, ' cases, ', sampled, &
+    print '(5(a, i0))', trim(kind)//': ', cases, ' cases of 12 devices with ', per, ' rows, ', sampled, &
         ' by the No-U-Turn sampler, ', failed, ' without a reliable result'
     print '(a, /, a)', '| Parameter | chi^2 of 20 bins (19 +- 6.2) | inside 68 % | inside 95 % |', '|---|---|---|---|'
     r = cases - failed
