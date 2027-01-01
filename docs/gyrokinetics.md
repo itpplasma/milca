@@ -679,8 +679,23 @@ GX's nonlinear Cyclone input (192 x 64 grid points, `y0 = 28.2`, 24 points
 in `theta`, `n_v = 8`, `n_mu = 4`) runs at 0.06 s per step on 16 threads of
 the M3 Ultra, with adaptive steps of 0.023 to 0.05. GX reports
 `Q_i = 7.2 +- 0.8` at (`N_l`, `N_m`) = (4, 8) and `7.3 +- 0.9` at (8, 16)
-[9, Table 1]; the comparison of MILCA's `Q_i` with these values is open.
-Differences to GX's numerics: upwind differences
+[9, Table 1]. MILCA with the three options below in GX's setting
+(`par_fourier`, `damp_ends = 0.1`, `nu_v_kpar` with `nu_v = 1`, `p_v = 4`),
+`D = 0.05`, averaged over `t` from 300 to 1000, from three random initial
+states:
+
+| seed | `Q_i` | statistical error |
+|---|---|---|
+| 1 | 7.22 | 0.11 |
+| 2 | 7.79 | 0.25 |
+| 3 | 7.87 | 0.14 |
+| mean | 7.62 | 0.21, from the spread of the three |
+
+The mean lies 0.4 above GX, within GX's error of 0.8. The spread between the
+seeds exceeds the error of a single run, so one run to `t = 1000` does not
+resolve 5 %. One run takes 39500 steps and 81 minutes on 24 cores of sCluster,
+0.124 s per step. The comparison of this time with GX is open.
+Differences of the default to GX's numerics: upwind differences
 along the chain with `h = 0` beyond its ends instead of a Fourier transform
 along the periodic chain, and the Hermite filter without GX's factor
 `|k_par|`. Three `&gk2` options, off by default, take GX's numerics instead:
