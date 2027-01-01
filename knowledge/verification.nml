@@ -104,6 +104,11 @@
 &rung name = 'runaway_kinetics', field = 'disruption', level = 'principles', configuration = 'both', label = 'relativistic kinetic equation of electrons', milca = 'runaway_kinetics', gap = 'finite orbits, losses' /
 &rung name = 'relativistic_friction', field = 'disruption', level = 'principles', configuration = 'both', label = 'relativistic collisional friction', milca = 'pair plasma collision operator' /
 
+! models: engineering
+&rung name = 'coil_lines', field = 'engineering', level = 'exact', configuration = 'both', label = 'field of lines of current by the law of Biot and Savart' /
+&rung name = 'coil_section', field = 'engineering', level = 'reduced', configuration = 'both', label = 'curved conductor of rectangular section', milca = 'device_engineering' /
+&rung name = 'coil_legs', field = 'engineering', level = 'reduced', configuration = 'tokamak', label = 'straight legs of rectangular section', milca = 'device_engineering' /
+
 ! models: foundations and other fields
 &rung name = 'nbody_gravity', field = 'foundation', level = 'principles', configuration = 'both', label = 'self-gravitating particles', confidence = 'general relativity, post-Newtonian', milca = 'plummer', gap = 'post-Newtonian terms are not implemented' /
 &rung name = 'gravity_exact', field = 'foundation', level = 'exact', configuration = 'both', label = 'Plummer sphere, virial theorem' /
@@ -360,3 +365,9 @@
     parameter = '\nu_{*e}', '\epsilon', range_lo = 0, 0.3, range_hi = 0, 0.3, error = 1e-5, 0.02, deviation = 0.01, cause = 'extrapolation to vanishing collisions', shared = 'collision operator', test = 'model_pairs_resistance' /
 &pair name = 'conductivity_fit_limit', first = 'collision_operator', second = 'fitted_neoclassical', kind = 'fit', configuration = 'both', quantity = 'conductivity without collisions of trapped electrons',
     parameter = 'f_t', range_lo = 0.25, range_hi = 0.75, term = 'error of the fit, not given', error = 1e-5, 0, deviation = 0.197, shared = 'none', test = 'model_pairs_resistance' /
+&pair name = 'coil_legs_lines', first = 'coil_lines', second = 'coil_legs', kind = 'equations', configuration = 'tokamak', quantity = 'largest field at 16 straight legs',
+    parameter = 'n', range_lo = 16, range_hi = 16, error = 0.002, 1e-9, deviation = 2e-5, cause = 'extrapolation of the sum over lines', shared = 'infinite length', test = 'magnets_legs' /
+&pair name = 'coil_section_lines', first = 'coil_lines', second = 'coil_section', kind = 'limit', configuration = 'both', quantity = 'largest field at a circular coil',
+    parameter = 'd/R', range_lo = 0.15, range_hi = 0.15, term = '\((d/R)^2\)', neglected = 0.0225, error = 1e-3, 1e-3, deviation = 0.0042, cause = 'curvature beyond first order', shared = 'uniform current density', test = 'magnets_circle' /
+&pair name = 'coil_section_legs', first = 'coil_legs', second = 'coil_section', kind = 'limit', configuration = 'tokamak', quantity = 'largest field half way up the straight legs',
+    parameter = 'd/D', range_lo = 0.32, range_hi = 0.32, term = 'neighbours at the distance \(D\) as lines, \((w^2-d^2)/12D^2\)', neglected = 0.003, error = 1e-9, 1e-3, deviation = 6e-4, cause = 'neighbours as lines, length of the legs', shared = 'field of a bar', test = 'magnets_racetrack' /

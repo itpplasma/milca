@@ -2921,6 +2921,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/neutron-load-regeneration
         -DLEAF=milca_neutron_load_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_magnets gen/gen_magnets.f90)
+    target_link_libraries(gen_magnets PRIVATE milca_gen_support)
+    add_test(NAME magnet_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_magnets>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_magnet_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/magnets-regeneration
+        -DLEAF=milca_magnet_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
     target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
     add_test(NAME edge_atomic_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -4923,6 +4931,7 @@ include(cmake/milca_separatrix.cmake)
 include(cmake/milca_current_sheet.cmake)
 include(cmake/milca_drift_turbulence.cmake)
 include(cmake/milca_empirical.cmake)
+include(cmake/milca_engineering.cmake)
 target_sources(milca_feec_n PRIVATE
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_parametric_bem_products.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_bem_high_order_products.f90

@@ -880,6 +880,7 @@ contains
         case ('edge'); text = 'Edge and wall'
         case ('burn'); text = 'Burn and power balance'
         case ('disruption'); text = 'Disruptions'
+        case ('engineering'); text = 'Coils, blanket and power plant'
         case default; text = 'Foundations and other fields of physics'
         end select
     end function field_title

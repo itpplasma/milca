@@ -18,7 +18,7 @@ module milca_knowledge
     !> Fields of physics of the implemented models and their rungs from first principles down
     character(name_length), parameter, public :: fields(*) = [character(name_length) :: &
         'equilibrium', 'stability', 'islands', 'neoclassical', 'turbulence', 'waves', 'fast', &
-        'edge', 'burn', 'disruption', 'foundation'], &
+        'edge', 'burn', 'disruption', 'engineering', 'foundation'], &
         levels(*) = [character(name_length) :: 'exact', 'principles', 'reduced', 'empirical']
     !> Links of the prediction of a discharge and the kinds of evidence that each of their models needs
     character(name_length), parameter, public :: chain_links(*) = [character(name_length) :: &
