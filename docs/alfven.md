@@ -755,8 +755,8 @@ Power of the linear mode in the field of this test (`omega = 1.5e5 rad/s`,
 | 80 keV | 2.87e-2 +- 0.01e-2 W | 2.86e-2 +- 0.01e-2 W | 2.81e-2 W |
 
 - **Same starting points.** 1e7 markers against `sum_l` of their orbit harmonics with the kernel of the same time window differ by 0.2 +- 0.2 % after 10 wave periods.
-- **Time.** 5, 10 and 20 periods give the same power within the standard error. From the harmonics it is X.
-- **Speeds.** 120 instead of 60 speeds change (29a) by 0.2 %.
+- **Time.** 5, 10 and 20 periods give the same power within the standard error. From the harmonics it is 0.5 % below the limit after 5 periods and 0.2 % after 10.
+- **Speeds.** 120 instead of 60 speeds change (29a) by 0.2 %, harmonics up to 20 instead of 12 by 0.05 %.
 - **Losses.** 88.0 and 71.1 % of the ions are on closed orbits at 20 and 80 keV, 88.2 and 71.1 % of the markers stay.
 
 ## Next
