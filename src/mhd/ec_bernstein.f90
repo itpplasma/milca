@@ -5,6 +5,7 @@ module milca_ec_bernstein
     ! the type and the state of milca_ec_waves, so that the deposition is the same.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_ode, only: ode_problem_t, ode_workspace_t, ode_solution_t, ode_integrate
+    use fortnum_quadrature, only: gauss_legendre_ab
     use fortnum_special_faddeeva, only: faddeeva_w
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_species, only: electron_mass_si, elementary_charge_si
@@ -16,8 +17,8 @@ module milca_ec_bernstein
     use milca_ec_deposition, only: ec_flux_medium_t, ec_beam_t, ec_enter, ec_deposit
     implicit none
     private
-    public :: bernstein_dispersion, bernstein_index, bernstein_trace, bernstein_launch
-    public :: bernstein_heat, bernstein_t
+    public :: bernstein_dispersion, bernstein_damping, bernstein_index, bernstein_trace, bernstein_launch
+    public :: bernstein_heat, bernstein_t, layer_shift
 
     !> Fractions of the launched power of an O mode beam on an overdense plasma:
     !> ordinary + absorbed + left = 1
@@ -81,6 +82,44 @@ contains
         g(5) = -2*x/u**2*(1 + z0*s) + 2*x/u*z0*(sb*b/u - (s + sz)/(2*u))
     end subroutine bernstein_dispersion
 
+    real(dp) function bernstein_damping(perp2, par, x, y, u) result(damping)
+        !! Im D of a relativistic Maxwellian with theta = u/2. The resonance gamma = n Y + N_par u_par
+        !! leaves one integral per harmonic over the momentum u_par along the field,
+        !! pi X/(2 theta^2 K_2(1/theta)) int gamma^2 J_n^2(N_perp u_perp/Y) exp(-gamma/theta) du_par.
+        !! One gamma is the volume element, the other the time in units of the slower gyration.
+        !! For omega next to the cyclotron frequency the electrons that gain mass fall behind, so that
+        !! Im D of bernstein_dispersion is too large by a multiple there.
+        real(dp), intent(in) :: perp2, par, x, y, u
+        integer, parameter :: points = 64
+        real(dp), parameter :: reach = 40 !! energy of the last electrons over T_e
+        real(dp) :: node(points), weight(points), theta, size2, p, root, low, high, gam, norm, j
+        integer :: n, i
+        damping = 0
+        theta = u/2; p = abs(par); size2 = 1 - p**2
+        ! K_2(1/theta) exp(1/theta), next term 0.3 theta^4
+        norm = sqrt(pi*theta/2)*(1 + theta*(15 + theta*(105/16.0_dp - theta*315/128.0_dp))/8)
+        do n = -1, 4
+            root = (n*y)**2 - size2
+            if (root <= 0) cycle
+            root = sqrt(root)
+            ! Smallest energy on the resonance, then the other end or the last electrons
+            if (n*y*p + root <= 0) cycle
+            low = (1 - (n*y)**2)/(n*y*p + root)
+            gam = n*y + p*low
+            if (gam < 1 .or. gam - 1 > reach*theta) cycle
+            high = huge(high)
+            if (size2*high > n*y*p + root) high = (n*y*p + root)/size2
+            if (p*high > p*low + reach*theta) high = low + reach*theta/p
+            call gauss_legendre_ab(points, low, high, node, weight)
+            do i = 1, points
+                gam = n*y + p*node(i)
+                j = bessel_jn(abs(n), sqrt(perp2*max(gam**2 - 1 - node(i)**2, 0.0_dp))/y)
+                damping = damping + weight(i)*gam**2*j**2*exp(-(gam - 1)/theta)
+            end do
+        end do
+        damping = pi*x/(2*theta**2*norm)*damping
+    end function bernstein_damping
+
     pure subroutine scaled_bessel(b, last, gam)
         ! exp(-b) I_n(b), n = 0 to last, by the recurrence downwards with sum Gamma_n = 1
         real(dp), intent(in) :: b
@@ -134,7 +173,7 @@ contains
 
     subroutine bernstein_trace(medium, wave, y0, n0, ray)
         !! The ray from y0 with the index n0 until its power is absorbed or it leaves the plasma. The
-        !! parameter t is the length in m.
+        !! parameter t is the length in m. For Y < 1.
         class(ec_medium_t), intent(in), target :: medium
         type(ec_wave_t), intent(in) :: wave
         real(dp), intent(in) :: y0(3), n0(3)
@@ -171,6 +210,13 @@ contains
                 if (z(7) > absorbed) then
                     last = i; ray%status = EC_OK; exit
                 end if
+                ! Next to the resonance Re D needs the relativistic mass and diverges without it. What
+                ! is left is absorbed within this distance, so that it counts as absorbed here
+                if (1 - norm2(ec_vector_y(point, wave)) < 2*point%temperature/EC_REST_ENERGY) then
+                    part%y(8:9, i) = z(8:9) + [point%rho, point%rho**2]*exp(-z(7))
+                    part%y(7, i) = absorbed + z(7)
+                    last = i; ray%status = EC_OK; exit
+                end if
             end do
             ray%t = [ray%t, part%t(2:last)]
             ray%z = reshape([ray%z, part%y(:, 2:last)], [EC_STATE, size(ray%t)])
@@ -181,7 +227,7 @@ contains
 
     subroutine ray_rhs(t, y, dydt, ctx)
         ! Group velocity along -dD/dN, because D grows with the frequency:
-        ! dx/dt = -dD/dN, dN/dt = dD/dx, d tau/dt = 2 k Im D, over |dx/dt|
+        ! dx/dt = -dD/dN, dN/dt = dD/dx, d tau/dt = 2 k Im D, over |dx/dt|, Im D relativistic
         real(dp), intent(in) :: t, y(:)
         real(dp), intent(out) :: dydt(:)
         class(*), intent(in), optional :: ctx
@@ -204,7 +250,8 @@ contains
             speed = norm2(dn)
             dydt(1:3) = -ec_solve(p%xy, dn)/speed
             dydt(4:6) = ec_solve_transposed(p%xy, force)/speed
-            dydt(7) = 2*(2*pi*ctx%wave%frequency/light)*aimag(d)/speed
+            dydt(7) = 2*(2*pi*ctx%wave%frequency/light)*bernstein_damping(sum(across**2), par, x, yy, u) &
+                /speed
             dydt(8:9) = [p%rho, p%rho**2]*exp(-y(7))*dydt(7)
         end select
     end subroutine ray_rhs
@@ -238,7 +285,8 @@ contains
         !! density. The layer between the cut-off and the upper hybrid resonance counts as flat: the
         !! index along it stays. The Bernstein ray starts at y0 with n0. status 0, or 1 if the ray does
         !! not come near a cut-off, 2 for Y outside of 1/2 to 1 or no wave at the resonance. reached is
-        !! the step of the ray at the cut-off. waist is k_0 times the radius of the beam, whose plane
+        !! the step of the ray at the cut-off. The start lies further along the layer by layer_shift.
+        !! waist is k_0 times the radius of the beam, whose plane
         !! waves spread around each ray, or 0. margin replaces `start`.
         class(ec_medium_t), intent(in) :: medium
         type(ec_wave_t), intent(in) :: wave
@@ -250,7 +298,7 @@ contains
         type(ec_point_t) :: p
         type(ec_slab_t) :: slab
         real(dp) :: up(3), yv(3), yy, b(3), k0, x, last, nz, ny, tangential(3), par, perp, r(2)
-        real(dp) :: radius, first, normal, side(3), u, yc(3)
+        real(dp) :: radius, first, normal, side(3), u, yc(3), move(2)
         integer :: i, k
         converted = 0; depth = 0; length = 0; y0 = 0; n0 = 0; status = 1
         if (wave%mode /= EC_O_MODE) return
@@ -295,26 +343,27 @@ contains
                 r, i)
             if (i /= EC_SLAB_OK) return
         end if
+        ! The same index in the frame of field and gradient at the start, where the layer has turned
+        move = layer_shift(length/k0, yy, ny, nz)
+        yc = ec_solve(p%xy, move(1)*side/norm2(side) + move(2)*b) + yc
+        call medium%evaluate(yc, p)
+        up = ec_solve_transposed(p%xy, p%ny); up = up/norm2(up)
         ! The hotter the plasma, the further inside the electrostatic wave begins
         do k = 0, 3
             y0 = yc
             call along(0.0_dp, 1 + first*2**k, y0, up, p, i)
             if (i /= 0) return
-            yv = ec_vector_y(p, wave); b = yv/norm2(yv); u = 2*p%temperature/EC_REST_ENERGY
-            par = dot_product(tangential, b)
-            perp = bernstein_index(par, density_ratio(p, wave), norm2(yv), u)
+            yv = ec_vector_y(p, wave); u = 2*p%temperature/EC_REST_ENERGY
+            perp = bernstein_index(nz, density_ratio(p, wave), norm2(yv), u)
             if (perp > 0) exit
         end do
-        ! The index along the layer, in the plane normal to the gradient at the start
         up = ec_solve_transposed(p%xy, p%ny); up = up/norm2(up)
-        tangential = tangential - dot_product(tangential, up)*up
-        par = dot_product(tangential, b)
-        perp = bernstein_index(par, density_ratio(p, wave), norm2(yv), u)
-        tangential = tangential - par*b
-        normal = perp**2 - sum(tangential**2)
+        b = yv/norm2(yv)
+        side = [b(2)*up(3) - b(3)*up(2), b(3)*up(1) - b(1)*up(3), b(1)*up(2) - b(2)*up(1)]
+        normal = perp**2 - ny**2
         if (.not. perp > 0 .or. .not. normal > 0) return
         ! The group velocity points to the dense side, against N across the field
-        n0 = par*b + tangential - sqrt(normal)*up
+        n0 = nz*b + ny*side/norm2(side) - sqrt(normal)*up
         status = 0
     contains
         subroutine along(aim, hybrid, y, up, p, status)
@@ -342,6 +391,72 @@ contains
             end do
         end subroutine along
     end subroutine bernstein_launch
+
+    function layer_shift(scale, y, ny, nz) result(move)
+        !! Way [m] of the wave across B and along it between the cut-off and the upper hybrid
+        !! resonance of a flat cold layer, density scale length [m] and field as at the cut-off. The
+        !! phase is stationary, so that the way is -d/dN of the integral of N_x over the path: inwards
+        !! on the smaller root of the cold dispersion relation up to where both roots meet, and back
+        !! on the larger one to the resonance. 0 if they do not meet.
+        real(dp), intent(in) :: scale, y, ny, nz
+        real(dp) :: move(2)
+        real(dp), parameter :: step = 1.0e-3_dp
+        move = 0
+        if (meeting(abs(nz) - step) > 3 .or. meeting(abs(nz) + step) > 3) return
+        move = -scale*[sign(1.0_dp, ny)*(phase(abs(ny) + step, abs(nz)) - phase(abs(ny) - step, abs(nz))), &
+            sign(1.0_dp, nz)*(phase(ny, abs(nz) + step) - phase(ny, abs(nz) - step))]/(2*step)
+    contains
+        pure subroutine roots(x, par, large, small, both)
+            real(dp), intent(in) :: x, par
+            real(dp), intent(out) :: large, small, both
+            real(dp) :: s, d, p, b, c
+            s = 1 - x/(1 - y**2); d = x*y/(1 - y**2); p = 1 - x
+            b = (s - par**2)*(s + p) - d**2; c = p*((s - par**2)**2 - d**2)
+            both = b**2 - 4*s*c
+            large = (b - sqrt(max(both, 0.0_dp)))/(2*s); small = (b + sqrt(max(both, 0.0_dp)))/(2*s)
+        end subroutine roots
+
+        pure real(dp) function meeting(par) result(x)
+            ! X > 1 where the two roots become one, above 3 if nowhere before
+            real(dp), intent(in) :: par
+            real(dp) :: large, small, both, low
+            integer :: i
+            x = 1
+            do i = 1, 400
+                low = x; x = x + 0.006_dp
+                call roots(x, par, large, small, both)
+                if (both < 0) exit
+            end do
+            if (both >= 0) return
+            do i = 1, 40
+                call roots((low + x)/2, par, large, small, both)
+                if (both < 0) then
+                    x = (low + x)/2
+                else
+                    low = (low + x)/2
+                end if
+            end do
+        end function meeting
+
+        pure real(dp) function phase(across, par) result(total)
+            ! Midpoint rule in the angle that removes the roots at both ends of each part
+            real(dp), intent(in) :: across, par
+            integer, parameter :: n = 2000
+            real(dp) :: ends(3), large, small, both, a, w
+            integer :: i, k
+            ends = [meeting(par), 1.0_dp, 1 - y**2]
+            total = 0
+            do k = 1, 2
+                do i = 1, n
+                    a = (i - 0.5_dp)*pi/(2*n)
+                    w = (ends(k) - ends(k + 1))*sin(2*a)*pi/(2*n)
+                    call roots(ends(k) + (ends(k + 1) - ends(k))*sin(a)**2, par, large, small, both)
+                    total = total + w*sqrt(max(large - across**2, 0.0_dp))
+                    if (k == 1) total = total - w*sqrt(max(small - across**2, 0.0_dp))
+                end do
+            end do
+        end function phase
+    end function layer_shift
 
     subroutine bernstein_heat(medium, beam, edges, result)
         !! Power of an O mode beam between the labels edges(k) and edges(k+1) through the conversion at

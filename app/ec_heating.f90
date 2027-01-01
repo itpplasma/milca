@@ -8,8 +8,8 @@ program ec_heating
     use milca_chart_file, only: chart_file_read
     use milca_flux_line, only: line_direction
     use milca_profile_geometry, only: shell_volumes
-    use milca_ec_waves, only: ec_wave_t, ec_point_t, EC_O_MODE, EC_X_MODE, EC_OK, EC_MISSED, &
-        EC_REFLECTED, EC_RESONANCE
+    use milca_ec_waves, only: ec_wave_t, ec_point_t, ec_ray_t, EC_O_MODE, EC_X_MODE, EC_OK, &
+        EC_MISSED, EC_REFLECTED, EC_RESONANCE
     use milca_ec_deposition, only: ec_flux_medium_t, ec_flux_medium, ec_beam_t, ec_result_t, &
         ec_heat, ec_axis_field, EC_OUTPUTS
     use milca_ec_passes, only: ec_wall_t, ec_passes_t, ec_background_t, ec_multipass, ec_background
@@ -159,7 +159,7 @@ program ec_heating
             power*shared(i)/volume(i)
     end do
     call print_ledger(unabsorbed, shared)
-    if (len_trim(ray) > 0) call write_ray()
+    if (len_trim(ray) > 0) call write_ray(result%axis)
 contains
     subroutine conversion()
         ! The numerical error is the change with one ring of rays less and a wider tolerance
@@ -190,6 +190,7 @@ contains
                 power*waves%power(i)/volume(i)
         end do
         call print_ledger(waves%left, waves%power)
+        if (len_trim(ray) > 0) call write_ray(waves%axis)
     end subroutine conversion
 
     function outputs(r) result(v)
@@ -322,15 +323,15 @@ contains
         close (io)
     end subroutine write_branches
 
-    subroutine write_ray()
+    subroutine write_ray(path)
+        type(ec_ray_t), intent(in) :: path
         integer :: j
         open (newunit=io, file=trim(ray), status='replace', action='write', iostat=status)
         if (status /= 0) call fail('cannot write '//trim(ray))
         write (io, '(a)') '# x y z [m], N_x N_y N_z, rho, |B| [T], optical depth of the central ray'
-        do j = 1, size(result%axis%t)
-            call medium%evaluate(result%axis%z(1:3, j), point)
-            write (io, '(9es17.9)') point%x, result%axis%z(4:6, j), point%rho, norm2(point%b), &
-                result%axis%z(7, j)
+        do j = 1, size(path%t)
+            call medium%evaluate(path%z(1:3, j), point)
+            write (io, '(9es17.9)') point%x, path%z(4:6, j), point%rho, norm2(point%b), path%z(7, j)
         end do
         close (io)
     end subroutine write_ray

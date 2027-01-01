@@ -1072,7 +1072,7 @@ flowchart TB
 | rays over several passes with reflection at the wall | measured profiles and tiles of a multi-pass discharge |
 | full waves in a layered cold plasma | curved layers |
 | full waves in a layered warm plasma with the Bernstein wave | all orders in the Larmor radius |
-| rays and absorption of the electron Bernstein wave | relativistic resonance, collisions, current, rays of another code |
+| rays and absorption of the electron Bernstein wave | relativistic mass in the refraction, collisions, current |
 | energy of captured electrons at the breakdown | avalanche, time of the breakdown, warm electrons |
 | orbits of fast ions with collisions, losses and charge exchange | path from the last closed surface to the wall, rotation |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |

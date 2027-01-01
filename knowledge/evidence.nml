@@ -44,6 +44,22 @@
 &evidence rung = 'cyclotron_passes', step = 'codes', against = 'open code with wall and polarisation', needed = 'power and mode after each reflection from a code that reflects at a wall. raytrax has none' /
 &evidence rung = 'cyclotron_passes', step = 'measurements', against = 'W7-X, 1 discharge at two times', quantity = 'second harmonic O wave absorbed in three passes', deviation = 0.36,
     cause = 'profiles and shape of the tiles are not published, one beam stands for nine', link = 'docs/electron-cyclotron-waves.md#comparison-with-experiments' /
+&evidence rung = 'cyclotron_layer', step = 'codes', against = 'Meep', quantity = 'converted fraction of six plane waves, 0.84 to 0.97', deviation = 0.0006, error = 1e-7, 0.0016,
+    cause = 'extrapolation in the cell size', link = 'docs/cyclotron-wave-conversion.md#other-codes' /
+&evidence rung = 'cyclotron_layer', step = 'codes', against = 'IPF-FDMC, EMIT-2D, FFW, ERMES, published', quantity = 'reflected fraction of a beam, root mean square of the difference', deviation = 0.024,
+    cause = 'short gradients, where the codes differ among themselves by 0.06', link = 'docs/cyclotron-wave-conversion.md#other-codes' /
+&evidence rung = 'cyclotron_layer', step = 'codes', against = 'CUWA-2D, CUWA-3D, published', quantity = 'reflected fraction of a beam, root mean square of the difference', deviation = 0.11,
+    cause = 'not known, both lie above all other codes', link = 'docs/cyclotron-wave-conversion.md#other-codes' /
+&evidence rung = 'cyclotron_layer', step = 'measurements', against = 'W7-AS', blocked = 'heating at 70 GHz is published as bounds, without gradient, fluctuation and antenna pattern of one discharge' /
+&evidence rung = 'bernstein_rays', step = 'limits', against = 'slab with gradients of density, field and temperature', quantity = 'optical depth 4.8 by quadrature of the local root', deviation = 1e-6, error = 1e-6, 0.0,
+    test = 'ec_bernstein_slab', link = 'docs/cyclotron-wave-conversion.md#checks' /
+&evidence rung = 'bernstein_rays', step = 'limits', against = 'relativistic orbits without harmonics', quantity = 'damping at 1 to 5 keV', deviation = 3e-8, error = 3e-8, 0.0,
+    test = 'ec_bernstein_relativistic', link = 'docs/cyclotron-wave-conversion.md#checks' /
+&evidence rung = 'bernstein_rays', step = 'codes', against = 'GENRAY', quantity = 'place of the absorption over the minor radius, four rays in an analytic tokamak', deviation = 0.014, error = 0.001, 0.01,
+    cause = 'not shown, largest where GENRAY leaves the O mode far in front of the cut-off', shared = 'formula of the conversion', link = 'docs/cyclotron-wave-conversion.md#rays-of-the-bernstein-wave' /
+&evidence rung = 'bernstein_rays', step = 'codes', against = 'GENRAY', quantity = 'index along the field of the absorbed power', deviation = 0.046, error = 0.001, 0.027,
+    cause = 'not shown, 2.3 % or less at the three angles where both leave the O mode near the cut-off', link = 'docs/cyclotron-wave-conversion.md#rays-of-the-bernstein-wave' /
+&evidence rung = 'bernstein_rays', step = 'measurements', against = 'TJ-II, W7-AS, MAST', blocked = 'published heating and emission without equilibrium, profiles and antenna pattern of the discharge' /
 &evidence rung = 'hot_dielectric', step = 'limits', against = 'cold plasma and weakly relativistic Maxwellian', needed = 'test of the tensor in both limits with the order in the temperature' /
 &evidence rung = 'hot_dielectric', step = 'codes', against = 'open solver of the hot dispersion relation', needed = 'roots for electron cyclotron waves at 1 to 20 keV from a second code' /
 &evidence rung = 'hot_dielectric', step = 'measurements', against = 'absorption of a transmitted wave', needed = 'published transmission with measured density and temperature, the same data test the rays' /

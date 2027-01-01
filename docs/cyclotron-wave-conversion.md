@@ -35,11 +35,27 @@ $u=2T_e/(mc^2)$, $b=N_\perp^2u/(2Y^2)$, $\zeta_n=(1-nY)/(|N_\parallel|\sqrt u)$,
 
 $$D = N^2+\frac{2X}{u}\Big[1+\zeta_0\sum_n\Gamma_n(b)Z(\zeta_n)\Big] = 0. \tag{C4}$$
 
-The rays follow $\dot x=-\partial_N\mathrm{Re}D$, $\dot N=\partial_x\mathrm{Re}D$, and the optical depth grows with $2k_0\,\mathrm{Im}D$. Steps of `ec_heating` for each ray:
+The rays follow $\dot x=-\partial_N\mathrm{Re}D$, $\dot N=\partial_x\mathrm{Re}D$, and the optical depth grows with $2k_0\,\mathrm{Im}D$.
+
+**Damping.** Next to the resonance the electrons that take energy gain mass and fall behind. With $\theta=T_e/(mc^2)$ and the resonance $\gamma=nY+N_\parallel u_\parallel$
+
+$$\mathrm{Im}D = \frac{\pi X}{2\theta^2K_2(1/\theta)}\sum_n\int\gamma^2J_n^2\Big(\frac{N_\perp u_\perp}{Y}\Big)e^{-\gamma/\theta}\,du_\parallel,\qquad u_\perp^2=\gamma^2-1-u_\parallel^2\ge0. \tag{C5}$$
+
+Im of (C4) is 76 times as large at $Y=0.95$, $N_\parallel=0.35$, $N_\perp=55$, 1 keV. Re of (C4) has no relativistic mass either and diverges at $Y=1$, $N_\parallel=0$. A ray ends at
+$1-Y=2\theta$ and leaves its power there, which fixes the place to about $2\theta R$.
+
+**Way inside of the layer.** From the cut-off the wave runs inwards to where the two cold roots meet, turns and runs out to the upper hybrid resonance. Its phase is stationary, so that it moves
+along the layer by
+
+$$\Delta = -\frac{\partial}{\partial N_t}\int N_x\,dx \tag{C6}$$
+
+over this path, for a linear density and the field at the cut-off. This is $0.5\,L$ along the field at $Y=0.75$ and the optimal angle.
+
+Steps of `ec_heating` for each ray:
 
 1. The O mode ray ends at its largest density. From there the program goes along the gradient to $X=1$ and takes $L$, $Y$, $N_y$ and $N_z$.
 2. The conversion is (C3) for $k_0L\ge20$ and the full wave below, in both cases the mean over the plane waves of the beam around the ray.
-3. The Bernstein ray starts at $X=1.05\,(1-Y^2)$ with the same index along the layer and the group velocity inwards.
+3. The Bernstein ray starts at $X=1.05\,(1-Y^2)$, further along the layer by (C6), with the same index along and across the field in the layer and the group velocity inwards.
 4. Its power enters the same shells as that of the O mode. What is reflected at the cut-off leaves.
 
 ## Checks
@@ -63,10 +79,13 @@ The rays follow $\dot x=-\partial_N\mathrm{Re}D$, $\dot N=\partial_x\mathrm{Re}D
 | `dispersion` | (C4) as the integral over the past time of the orbits, $Y=0.52$ to 0.97, $b$ up to 5.6 | 7e-13 |
 | `dispersion` | first order in $b$, the term (C2) | falls as $b^2$ |
 | `derivative` | differences of (C4) | 4e-8 |
-| `slab` | quadrature of the local root across a slab with gradients of density, field and temperature, $\tau=4.6$ | 1e-6 |
-| `torus` | $RN_\varphi$ constant | 8e-10 |
+| `relativistic` | (C5) as the integral over the past time of relativistic orbits, without harmonics, 1 to 5 keV | 3e-8 |
+| `relativistic` | Im of (C4) for a cold plasma | 1.1 %, 0.28 %, falls as $\sqrt{T_e}$ |
+| `layer` | (C6) by Hamilton's equations of the cold polynomial through the turning point | 1.2e-4 |
+| `slab` | quadrature of the local root across a slab with gradients of density, field and temperature, $\tau=4.8$ | 1e-6 |
+| `torus` | $RN_\varphi$ constant | 2e-9 |
 | `torus` | $D=0$ along the ray | 4e-9 |
-| `torus` | start twice as far behind the resonance, mean $\rho$ | 7e-6 |
+| `torus` | start twice as far behind the resonance, mean $\rho$ | 2e-5 |
 | `launch` | conversion of a ray against the full wave of its slab, jump at $k_0L=20$ | 1e-8, 0.004 |
 | `full` | phase of the full wave behind the resonance against the root of its own medium, $\mu=2\times10^4$, $8\times10^4$ | 0.7 % |
 | `full` | the same root against (C4) | 4.4 %, 2.2 %, falls with $T_e$ |
@@ -96,6 +115,28 @@ The published benchmark [3] of a beam with a waist of 4 wavelengths has six code
 
 At $k_0L=2$ and 3 the codes differ among themselves by 0.06 and 0.05 without CUWA, so the benchmark does not decide there. For long gradients the gap between ERMES and the codes in time is the
 collision frequency that ERMES needs: `ec_conversion` gives the same difference between runs without and with it.
+
+### Rays of the Bernstein wave
+
+GENRAY [4] with the same file, profiles and launcher ([script](../benchmarks/electron-cyclotron-waves/README.md#bernstein-wave)): analytic tokamak of 1 m and 0.25 m, 0.6 T, 18 GHz,
+10¹⁹ m⁻³, 1 keV. GENRAY follows the slow X wave through the upper hybrid layer with the hot electromagnetic tensor, MILCA jumps over the layer with (C6). Centre of the absorbed power with
+relativistic damping in both:
+
+| Toroidal, poloidal angle | | Converted | $R$ [m] | $Z$ [m] | $\rho$ | $N_\parallel$ |
+|---|---|---|---|---|---|---|
+| -33°, 8° | MILCA | 0.985 | 0.9883 | 0.0438 | 0.109 | 0.450 |
+| | GENRAY | 0.985 | 0.9886 | 0.0439 | 0.101 | 0.449 |
+| -35°, 5° | MILCA | 0.772 | 0.9763 | 0.0430 | 0.125 | 0.384 |
+| | GENRAY | 0.770 | 0.9761 | 0.0430 | 0.124 | 0.380 |
+| -30°, 5° | MILCA | 0.346 | 0.9763 | 0.0419 | 0.123 | 0.381 |
+| | GENRAY | 0.354 | 0.9753 | 0.0417 | 0.123 | 0.373 |
+| -35°, 10° | MILCA | 0.783 | 0.9967 | 0.0446 | 0.105 | 0.496 |
+| | GENRAY | 0.842 | 0.9932 | 0.0446 | 0.099 | 0.475 |
+
+- Place: at most 0.0035 m, 1.4 % of the minor radius. The rays lie at most 0.006 m apart. The step of GENRAY changes its own place by 0.002 m and its $N_\parallel$ by 0.012.
+- Conversion: both use (C3). GENRAY takes it where the ray turns, at $X=0.88$ for -35°, 10°, MILCA at the cut-off. The place and $N_\parallel$ differ most at this angle. That the jump of GENRAY from there is the cause is likely and not shown.
+- Without (C6) the rays lie 0.03 to 0.04 m apart. On the rays of GENRAY, damping with Im of (C4) instead of the relativistic one lowers $N_\parallel$ of the absorbed power by 0.06 to 0.08.
+- Im of (C4) agrees within 0.7 % with the full electromagnetic hot dispersion relation (Stix), which the script solves along the ray.
 
 ## Experiments
 
@@ -127,8 +168,8 @@ layer, and MAST (60.5 GHz, window of 2°), for which the review states no gradie
 - Curvature of the layer. TJ-II shows that it sets the poloidal window.
 - Current of the Bernstein wave. The program prints the mean $N_\parallel$ of the absorbed power, which gives its direction only.
 - $Y<1/2$ at the cut-off, such as 140 GHz at 2.5 T in W7-X: the wave starts on the other side of the resonance. The program counts these rays and does not follow them.
-- (C4) is not relativistic and has no collisions. Collisions damp the wave at the upper hybrid layer of a cold edge.
-- Published rays of the Bernstein wave. The equilibria of TJ-II and W7-AS behind them are not public.
+- Re of (C4) is not relativistic, which moves a ray within a few $\theta$ of the resonance. Collisions, which damp the wave at the upper hybrid layer of a cold edge, are left out.
+- Measured deposition of the Bernstein wave. The equilibria of TJ-II and W7-AS behind the published rays are not public.
 - Derivatives of the profile in the input. They exist for the O and X mode only.
 - (C2) is the first order in the Larmor radius. It fails where $N_x^2\gtrsim\mu Y^2$ and at $Y=1/2$.
 - Decay into other waves at high power.
@@ -138,3 +179,4 @@ layer, and MAST (60.5 GHz, window of 2°), for which the review states no gradie
 1. E. Mjølhus, Journal of Plasma Physics 31 (1984) 7. Formula read in [2]
 2. H. P. Laqua, Electron Bernstein wave heating and diagnostic, review, [MPG.PuRe 2142830](https://pure.mpg.de/pubman/item/item_2142830)
 3. R. Otin et al., [arXiv:2509.26357](https://arxiv.org/abs/2509.26357), figure 9
+4. A. P. Smirnov, R. W. Harvey, GENRAY, [compxco/genray](https://github.com/compxco/genray), GPL-3.0 or later, commit ee443d1, run only

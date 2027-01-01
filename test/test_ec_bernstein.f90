@@ -43,6 +43,72 @@ contains
         d = perp2 + par**2 + 2*x/u*(1 + (0, 1)*s)
     end function gordeyev
 
+    complex(dp) function trubnikov(perp2, par, x, y, u) result(d)
+        ! D of a relativistic Maxwellian along the orbits. The charge that a potential draws is
+        ! N^2 + (X/theta) (1 + i int_0^inf <gamma exp(i phase)> dt) with the proper time t, and
+        ! <gamma exp(i phase)> = (w^2 K_3(xi)/xi^3 - K_2(xi)/xi^2)/(theta K_2(1/theta)),
+        ! w = 1/theta - i t, xi^2 = w^2 + (N_par t)^2 + (2 N_perp/Y)^2 sin(Y t/2)^2. It has neither
+        ! harmonics nor Bessel functions of the real kind
+        real(dp), intent(in) :: perp2, par, x, y, u
+        real(dp) :: theta, h, last
+        complex(dp) :: s
+        integer :: i, n
+        theta = u/2; last = sqrt(160/(par**2*theta)); n = 400000; h = last/n
+        s = average(0.0_dp)/2
+        do i = 1, n
+            s = s + average(i*h)
+        end do
+        s = s*h + (0, 1)*h**2/12
+        d = perp2 + par**2 + x/theta*((0, 1)*s + 1)
+    contains
+        complex(dp) function average(t)
+            real(dp), intent(in) :: t
+            complex(dp) :: w, xi
+            w = 1/theta - (0, 1)*t
+            xi = sqrt(w**2 + (par*t)**2 + 4*perp2/y**2*sin(y*t/2)**2)
+            average = (w**2*k3(xi)/xi - k2(xi))/(theta*xi**2*k2(cmplx(1/theta, 0, dp)))*exp(1/theta - xi)
+        end function average
+
+        complex(dp) function k3(z)
+            ! K_3(z) exp(z) sqrt(z), up to the factor of k2
+            complex(dp), intent(in) :: z
+            k3 = (1 + 35/(8*z) + 945/(128*z**2) + 3465/(1024*z**3))/sqrt(z)
+        end function k3
+
+        complex(dp) function k2(z)
+            ! K_2(z) exp(z) sqrt(z)
+            complex(dp), intent(in) :: z
+            k2 = (1 + 15/(8*z) + 105/(128*z**2) - 315/(1024*z**3))/sqrt(z)
+        end function k2
+    end function trubnikov
+
+    subroutine check_relativistic()
+        ! The harmonic integral against the orbits, and its limit for a cold plasma
+        real(dp), parameter :: y(4) = [0.95_dp, 0.97_dp, 0.9_dp, 0.56_dp]
+        real(dp), parameter :: perp(4) = [55.0_dp, 30.0_dp, 20.0_dp, 12.0_dp]
+        real(dp), parameter :: par(4) = [0.35_dp, 0.5_dp, 0.7_dp, 0.6_dp], x = 2
+        real(dp), parameter :: u(4) = [4.0e-3_dp, 8.0e-3_dp, 2.0e-2_dp, 2.0e-2_dp]
+        real(dp) :: here, cold, error(2), v
+        complex(dp) :: d, g(5), e
+        integer :: i
+        do i = 1, 4
+            here = bernstein_damping(perp(i)**2, par(i), x, y(i), u(i))
+            e = trubnikov(perp(i)**2, par(i), x, y(i), u(i))
+            call bernstein_dispersion(perp(i)**2, par(i), x, y(i), u(i), d, g)
+            print '(a, 3es16.8, 2es12.3)', 'Im D: integral, orbits, not relativistic; Re D', here, &
+                aimag(e), aimag(d), real(e), real(d)
+            call require(here/aimag(e), 1.0_dp, 1.0e-6_dp, 'relativistic damping')
+        end do
+        ! At a fixed distance from the resonance over the Doppler width and fixed b
+        do i = 1, 2
+            v = 1.0e-5_dp/16**(i - 1)
+            call bernstein_dispersion(0.5_dp/v, 0.5_dp, x, 1 - sqrt(v)/2, v, d, g); cold = aimag(d)
+            error(i) = bernstein_damping(0.5_dp/v, 0.5_dp, x, 1 - sqrt(v)/2, v)/cold - 1
+        end do
+        print '(a, 2es12.4)', 'relativistic over not relativistic - 1', error
+        call require(error(1)/error(2), 4.0_dp, 0.1_dp, 'order in the thermal velocity')
+    end subroutine check_relativistic
+
     subroutine check_dispersion()
         real(dp), parameter :: y(4) = [0.85_dp, 0.97_dp, 0.6_dp, 0.52_dp]
         real(dp), parameter :: perp(4) = [3.0_dp, 20.0_dp, 45.0_dp, 30.0_dp]
@@ -92,7 +158,7 @@ contains
         type(slab_t) :: medium
         type(ec_wave_t) :: wave
         type(ec_ray_t) :: ray
-        real(dp) :: x, perp, u, n(3), tau, h, x0, x1, error
+        real(dp) :: x, y, perp, u, n(3), tau, h, x0, x1, error
         real(dp), parameter :: ny = 0.1_dp, nz = 0.55_dp
         complex(dp) :: d, g(5)
         integer :: i, last
@@ -117,7 +183,7 @@ contains
         do last = 0, m
             call at(x0 + last*h)
             tau = tau + merge(1, merge(4, 2, modulo(last, 2) == 1), last == 0 .or. last == m)*h/3 &
-                *2*k0*aimag(d)/(2*real(g(1))*sqrt(perp**2 - ny**2))
+                *2*k0*bernstein_damping(perp**2, nz, x, y, u)/(2*real(g(1))*sqrt(perp**2 - ny**2))
         end do
         print '(a, 3f12.6)', 'end, optical depth', x1, ray%z(7, i), tau
         call require(error, 0.0_dp, 1.0e-6_dp, 'N across the field')
@@ -125,7 +191,6 @@ contains
     contains
         subroutine at(position)
             real(dp), intent(in) :: position
-            real(dp) :: y
             x = (medium%base + medium%rise*position)/critical
             y = medium%b0*(1 + medium%slope*position)/resonant
             u = 2*(medium%warm + medium%warmer*position)/EC_REST_ENERGY
@@ -133,6 +198,96 @@ contains
             call bernstein_dispersion(perp**2, nz, x, y, u, d, g)
         end subroutine at
     end subroutine check_slab
+
+    subroutine check_layer()
+        ! Way along a flat cold layer against Hamilton's equations of the polynomial in N, from the
+        ! turning point of the O mode next to X = 1 through the point where both roots meet to the
+        ! upper hybrid resonance. Cutting it there leaves a rest like the root of the distance
+        real(dp), parameter :: y(3) = [0.75_dp, 0.6_dp, 0.9_dp], nz(3) = [0.66_dp, 0.60_dp, 0.72_dp]
+        real(dp), parameter :: ny = 0.08_dp
+        real(dp) :: z(5), way(2, 2), limit(2), got(2), cut, size1
+        integer :: i, k
+        do i = 1, 3
+            do k = 1, 2
+                cut = 4.0e-4_dp/4**(k - 1)
+                z = [0.0_dp, 0.0_dp, ny, nz(i), 0.0_dp]
+                call turning(z(5))
+                ! Hamilton's equations hold on either sign of time. Inwards first
+                call follow(z, cut)
+                way(:, k) = z(1:2)
+            end do
+            limit = 2*way(:, 2) - way(:, 1)
+            got = layer_shift(1.0_dp, y(i), ny, nz(i)); size1 = norm2(limit)
+            print '(a, 6f12.6)', 'way over L: rays, phase', limit, got, got - way(:, 2)
+            call require(norm2(got - limit)/size1, 0.0_dp, 4.0e-4_dp, 'way along the layer')
+        end do
+        got = layer_shift(2.0_dp, 0.75_dp, -ny, -0.66_dp) + 2*layer_shift(1.0_dp, 0.75_dp, ny, 0.66_dp)
+        call require(norm2(got), 0.0_dp, 1.0e-14_dp, 'odd in the index')
+    contains
+        real(dp) function polynomial(l, n) result(h)
+            ! X = 1 - l, n = (across, along, normal)
+            real(dp), intent(in) :: l, n(3)
+            real(dp) :: s, d, p, t
+            s = 1 - (1 - l)/(1 - y(i)**2); d = (1 - l)*y(i)/(1 - y(i)**2); p = l
+            t = n(1)**2 + n(3)**2
+            h = s*t**2 - ((s - n(2)**2)*(s + p) - d**2)*t + p*((s - n(2)**2)**2 - d**2)
+        end function polynomial
+
+        subroutine turning(l)
+            ! X > 1 next to 1 where the normal index of the smaller root vanishes
+            real(dp), intent(out) :: l
+            real(dp) :: a, b
+            integer :: j
+            a = -1.0e-9_dp; b = a
+            do j = 1, 2000
+                b = b - 1.0e-4_dp
+                if (polynomial(a, [ny, nz(i), 0.0_dp])*polynomial(b, [ny, nz(i), 0.0_dp]) < 0) exit
+            end do
+            do j = 1, 60
+                l = (a + b)/2
+                if (polynomial(a, [ny, nz(i), 0.0_dp])*polynomial(l, [ny, nz(i), 0.0_dp]) < 0) then
+                    b = l
+                else
+                    a = l
+                end if
+            end do
+        end subroutine turning
+
+        subroutine follow(z, cut)
+            ! z(1:2) way across and along, z(3:4) the index along the layer, z(5) the depth l
+            real(dp), intent(inout) :: z(5)
+            real(dp), intent(in) :: cut
+            real(dp) :: v(4), k1(4), k2(4), k3(4), k4(4), h, way, sense
+            integer :: j
+            v = [z(1), z(2), z(5), 0.0_dp]; way = y(i)**2 - cut; h = 2.0e-4_dp; sense = 1
+            k1 = rate(v)
+            ! N points outwards although the wave goes inwards
+            if (k1(4) < 0) sense = -1
+            do j = 1, 400000
+                k1 = sense*rate(v); k2 = sense*rate(v + h/2*k1); k3 = sense*rate(v + h/2*k2)
+                k4 = sense*rate(v + h*k3)
+                v = v + h/6*(k1 + 2*k2 + 2*k3 + k4)
+                if (v(3) > way) exit
+            end do
+            z(1:2) = v(1:2); z(5) = v(3)
+        end subroutine follow
+
+        function rate(v) result(f)
+            real(dp), intent(in) :: v(4)
+            real(dp) :: f(4), g(4), e, n(3)
+            integer :: m
+            real(dp), parameter :: d = 1.0e-5_dp
+            n = [ny, nz(i), v(4)]
+            do m = 1, 3
+                n(m) = n(m) + d*(1 + abs(n(m))); g(m) = polynomial(v(3), n); n = [ny, nz(i), v(4)]
+                n(m) = n(m) - d*(1 + abs(n(m))); g(m) = g(m) - polynomial(v(3), n)
+                n = [ny, nz(i), v(4)]; g(m) = g(m)/(2*d*(1 + abs(n(m))))
+            end do
+            g(4) = (polynomial(v(3) + d, n) - polynomial(v(3) - d, n))/(2*d)
+            e = sqrt(g(3)**2 + (g(4)/(1 + n(3)**2))**2)
+            f = [g(1), g(2), g(3), -g(4)]/e
+        end function rate
+    end subroutine check_layer
 
     subroutine check_torus()
         ! Axisymmetric torus as a flux chart: R N_phi is constant, and the shells hold the power
@@ -296,8 +451,10 @@ program test_ec_bernstein
     call get_command_argument(1, name)
     select case (name)
     case ('dispersion'); call check_dispersion()
+    case ('relativistic'); call check_relativistic()
     case ('derivative'); call check_derivative()
     case ('slab'); call check_slab()
+    case ('layer'); call check_layer()
     case ('torus'); call check_torus()
     case ('launch'); call check_launch()
     case ('full'); call check_full()

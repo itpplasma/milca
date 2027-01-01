@@ -69,9 +69,9 @@
 &rung name = 'cyclotron_exact', field = 'waves', level = 'exact', configuration = 'both', label = 'rays in a slab, absorption of a cold plasma' /
 &rung name = 'cyclotron_passes', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays over several passes with reflection at the wall', milca = 'ec_passes', gap = 'measured profiles and tiles of a multi-pass discharge' /
 &rung name = 'cyclotron_background', field = 'waves', level = 'reduced', configuration = 'both', label = 'isotropic background of cyclotron waves', milca = 'ec_passes' /
-&rung name = 'cyclotron_layer', field = 'waves', level = 'principles', configuration = 'both', label = 'full waves in a layered cold plasma', milca = 'ec_conversion', gap = 'curved layers' /
+&rung name = 'cyclotron_layer', field = 'waves', level = 'principles', chain = 'wave', configuration = 'both', label = 'full waves in a layered cold plasma', milca = 'ec_conversion', gap = 'curved layers' /
 &rung name = 'cyclotron_layer_warm', field = 'waves', level = 'principles', configuration = 'both', label = 'full waves in a layered warm plasma with the Bernstein wave', milca = 'ec_conversion', gap = 'all orders in the Larmor radius' /
-&rung name = 'bernstein_rays', field = 'waves', level = 'reduced', configuration = 'both', label = 'rays and absorption of the electron Bernstein wave', milca = 'ec_heating', gap = 'relativistic resonance, collisions, current, rays of another code' /
+&rung name = 'bernstein_rays', field = 'waves', level = 'reduced', chain = 'wave', configuration = 'both', label = 'rays and absorption of the electron Bernstein wave', milca = 'ec_heating', gap = 'relativistic mass in the refraction, collisions, current' /
 &rung name = 'conversion_formula', field = 'waves', level = 'reduced', configuration = 'both', label = 'conversion at the cut-off for a long gradient', milca = 'ec_conversion' /
 &rung name = 'electron_orbit', field = 'waves', level = 'principles', configuration = 'both', label = 'relativistic orbit of an electron in a beam of waves', milca = 'test of ec_startup' /
 &rung name = 'electron_capture', field = 'waves', level = 'reduced', configuration = 'both', label = 'energy of captured electrons at the breakdown', milca = 'ec_startup', gap = 'avalanche, time of the breakdown, warm electrons' /

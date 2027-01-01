@@ -121,6 +121,42 @@ W7-AS at 70 GHz, from the text of the review of H. P. Laqua ([MPG.PuRe 2142830](
 | 30 | 0.2 | 1.000 | 0.521 | low or none |
 | 60 | 0.2 | 1.000 | 0.210 | low or none |
 
+## Bernstein wave
+
+```sh
+git clone https://github.com/compxco/genray
+make -f makefile_gfortran64 xgenray
+python -I bernstein_genray.py ec_heating genray genray/xgenray work
+```
+
+GENRAY v12.1 (GPL-3.0 or later, commit ee443d1, run only), built with gfortran and empty routines in place of PGPLOT, which only draws. Its regression test 10 is the
+base of the namelist. The script writes the analytic equilibrium and the input of both codes, and solves the electrostatic and the full electromagnetic dispersion relation at every point
+of the GENRAY ray. Python needs numpy, scipy and netCDF4.
+
+| Setting | MILCA | GENRAY | |
+|---|---|---|---|
+| equilibrium | G-EQDSK, 129 x 129, up to 0.99 of the poloidal flux | the same file, `psifactr = 0.99` | same |
+| label of the profiles | root of the toroidal flux | `indexrho = 2` | same |
+| density | 1e19 (1 - 0.98 rho^2) m^-3, 21 points | the same law, 101 points | same |
+| electron temperature | 1000 (1 - 0.95 rho^2) eV, 21 points | the same law, 101 points | same |
+| frequency, launcher | 18 GHz, R = 1.4 m, Z = 0 | same | same |
+| rays | one | one, `na1 = 0` | same |
+| dispersion of the Bernstein wave | electrostatic, all orders | hot electromagnetic tensor, `id = 6` | differs, 0.02 % in the index where the wave is absorbed |
+| upper hybrid layer | flat, way along it by stationary phase | followed | differs |
+| damping | relativistic | `iabsorp = 6`, relativistic. 4, not relativistic, is printed too | same |
+| ions, collisions | none | none | same |
+
+| Result at -33°, 8° | R [m] | Z [m] | rho | N_par |
+|---|---|---|---|---|
+| GENRAY, `iabsorp = 6`, step error 1e-5 | 0.9886 | 0.0439 | 0.1012 | 0.4486 |
+| step error 1e-6 | 0.9862 | 0.0433 | 0.1032 | 0.4366 |
+| analytic derivatives | 0.9880 | 0.0439 | 0.1019 | 0.4457 |
+
+Two findings about GENRAY in this case, both left out of the comparison of the places:
+
+- `iabsorp = 4` damps 16 to 27 times as fast as the root of both dispersion relations at the same points.
+- At three of four angles the power after the conversion is the square of the conversion it reports, 0.593 for 0.770 at -35°, 5°.
+
 ## Exact dispersion relation
 
 $\mathrm{Im}\,N_\perp^2$ over the exact value from `trubnikov.py`, which needs neither the expansion in the Larmor radius nor low temperature. The MILCA column is the
