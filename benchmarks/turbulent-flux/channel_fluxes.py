@@ -246,14 +246,15 @@ def compare(gacode, database, milca, *others):
                         electrons = heat[1]
                     ions = heat[0] + sum(heat[2 : 2 + n - 1])
                     text += f" | {electrons:8.3f} {ions:8.3f}"
-                    if min(*balance, electrons, ions) > 0:
-                        pooled[model].append((name, math.log(electrons / balance[0]), math.log(ions / balance[1])))
+                    # Surfaces without a flux count: leaving them out would hide that a model finds them stable
+                    if min(balance) > 0:
+                        pooled[model].append((name, electrons / balance[0], ions / balance[1]))
                 print(text)
         for model, rows in pooled.items():
             for name in dict.fromkeys(x[0] for x in rows):
                 one = [x[1:] for x in rows if x[0] == name]
-                print(f"{variant:14} {model:14} {name:14} over balance, electrons and ions: "
-                      + " ".join(f"{math.exp(np.median([x[i] for x in one])):.2f}" for i in (0, 1)))
+                print(f"{variant:14} {model:14} {name:14} median over balance, electrons and ions: "
+                      + " ".join(f"{np.median([x[i] for x in one]):.2f}" for i in (0, 1)))
 
 
 if __name__ == "__main__":
