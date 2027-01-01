@@ -75,6 +75,12 @@ def row(name, a, b):
 row("`p_fusion` [MW]", milca["p_fusion"], megawatt(fusion))
 row("`p_charged` [MW]", milca["p_charged"], megawatt(alpha))
 row("`p_bremsstrahlung` [MW]", milca["p_bremsstrahlung"], megawatt(brem))
+# cfspopcon takes (13) of Stott (2005), where the radiation at ions grows by 1 + 2 T/mc^2. The fit of
+# Svensson (1982) has 1 + 1.78 (T/mc^2)^1.34, which MILCA has checked against the cross sections
+x = te / 511.0
+electrons = 2 * x / (1 + x) * (1 + 2 * x)
+exact = (zeff * (1 + 1.78 * x**1.34) + electrons) / (zeff * (1 + 2 * x) + electrons)
+row("the same, radiation at ions of Svensson [MW]", milca["p_bremsstrahlung"], megawatt(brem) * exact)
 for name in ("factor_ipb98", "factor_ipb98_reduced"):
     time, heating = solve_energy_confinement_scaling_for_input_power(
         confinement_time_scalar=milca[name], average_electron_density=n * ureg.m**-3,

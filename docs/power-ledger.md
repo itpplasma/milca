@@ -188,7 +188,7 @@ flat profiles, 1.02·10²⁰ m⁻³, 9.33 keV, 81 MW of external and ohmic heati
 |---|---|---|---|---|
 | `p_fusion` [MW] | 312.64 | 312.82 | −6·10⁻⁴ | 17.6 instead of 17.59 MeV |
 | `p_charged` [MW] | 62.564 | 62.564 | 2·10⁻¹⁶ | same fit of the reactivity |
-| `p_bremsstrahlung` [MW] | 23.61 | 24.22 | −2.5·10⁻² | another formula |
+| `p_bremsstrahlung` [MW] | 23.61 | 24.22 | −2.5·10⁻² | radiation at ions of cfspopcon, see below |
 
 | With the factor | `loss_thermal` [MW] | external heating [MW] | `gain_input` |
 |---|---|---|---|
@@ -197,6 +197,8 @@ flat profiles, 1.02·10²⁰ m⁻³, 9.33 keV, 81 MW of external and ohmic heati
 | cfspopcon, `factor_ipb98_reduced` = 1 | 107.05 | 43.49 | 7.03 |
 
 - With the factor converted by (2) the codes agree to 2·10⁻⁶ in the heating. With the unconverted factor of 1 the same plasma seems to need half of the heating and has 1.8 times the gain.
+- Bremsstrahlung: cfspopcon follows Stott, Plasma Phys. Control. Fusion 47, 1305 (2005), where the radiation at ions grows by \(1+2T/mc^2\), 3.7 % at this temperature. The fit of
+  Svensson in MILCA has \(1+1.78(T/mc^2)^{1.34}\), 0.8 %, and agrees with the rate from the cross sections within 0.2 % between 1.25 and 20 keV (`model_pairs_radiation`). With this term replaced, 1·10⁻³ remain.
 - Shared: the law, the fit of the reactivity, the composition. The comparison tests the balance and the conversion, not confinement.
 - The \(Q\) of cfspopcon is `gain_input`, with the ohmic power in the denominator, and not the \(Q\) of the ITER design.
 
