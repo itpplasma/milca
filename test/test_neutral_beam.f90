@@ -4,7 +4,7 @@ program test_neutral_beam
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use ideal_flux_charts, only: circle_t, torus_t
     use milca_beam_stopping, only: beam_stopping_t, beam_stopping_build, beam_cross_section
-    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, LOSS_SHINE
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, fast_ion_write, LOSS_SHINE
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_neutral_beam
     use milca_neutral_beam_leaves, only: beam_shield
@@ -301,6 +301,7 @@ contains
         call fast_ion_add(double, f, status)
         call close(sum(double%electrons), 2*sum(f%electrons), 1.0e-12_dp, 'sum of two beams')
         call check(abs(double%energy_defect()) < 1.0e-12_dp*double%power, 'balance of two beams')
+        call columns(f)
         ! Births at the axis of the thin torus with B along phi
         p = plasma_of([0.04_dp, 0.04_dp], [2.0_dp, 2.0_dp], 2.0_dp, 6)
         beam = radial_beam(80.0_dp, 2.014_dp, 100.0_dp); beam%direction = [-0.8_dp, 0.6_dp, 0.0_dp]
@@ -315,6 +316,33 @@ contains
             1.0e6_dp*sum(o%shell(BEAM_PARALLEL, :)/2 + o%shell(BEAM_PERPENDICULAR, :)), &
             1.0e-12_dp, 'energy of the fast ions')
     end subroutine test_profiles
+
+    subroutine columns(f)
+        ! The table has as many names as numbers in a line, and keeps the last one
+        type(fast_ion_profiles_t), intent(in) :: f
+        type(fast_ion_profiles_t) :: g
+        character(1000) :: line(2)
+        character(20) :: name(16)
+        real(dp) :: number(16)
+        integer :: io, k, m, status, commas(2)
+        g = f; g%reactions(size(g%reactions, 1), :) = 7
+        call fast_ion_write(g, 'fast_ion_columns.csv', status)
+        call check(status == 0, 'table written')
+        open (newunit=io, file='fast_ion_columns.csv', status='old', action='read')
+        do
+            read (io, '(a)') line(1)
+            if (line(1)(1:1) /= '#') exit
+        end do
+        read (io, '(a)') line(2)
+        close (io, status='delete')
+        do m = 1, 2
+            commas(m) = count([(line(m)(k:k) == ',', k=1, len_trim(line(m)))])
+        end do
+        call check(commas(1) == commas(2), 'names and numbers of the table')
+        read (line(1), *) name
+        read (line(2), *) number
+        call check(name(16) == 'He3_D_p_m3_s' .and. nint(number(16)) == 7, 'last column')
+    end subroutine columns
 
     subroutine test_symmetry
         ! One plane of the tokamak against three dimensions, and a right-handed against a

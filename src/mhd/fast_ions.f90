@@ -16,8 +16,8 @@ module milca_fast_ions
         REACTION_DHE3 = 4, REACTION_CHANNELS = 4
     character(8), parameter :: cause_name(LOSS_CAUSES) = [character(8) :: 'shine', 'beside', &
         'prompt', 'orbit', 'exchange']
-    character(8), parameter :: channel_name(REACTION_CHANNELS) = [character(8) :: 'D(t,n)', &
-        'D(d,n)', 'D(d,p)', 'He3(d,p)']
+    character(8), parameter :: channel_name(REACTION_CHANNELS) = [character(8) :: 'D_T_n', &
+        'D_D_n', 'D_D_p', 'He3_D_p']
 
     type :: fast_ion_profiles_t
         !> Edges 0:n of the shells in rho, the root of the normalised toroidal flux, and their

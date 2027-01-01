@@ -14,7 +14,7 @@ normalised toroidal flux, and hold averages over their volume \(\Delta V\), so t
 | `particles`, `density` | ions that join the thermal plasma, 1/(m³ s), and density of the fast ions \(n_f\), 1/m³ |
 | `parallel`, `perpendicular` | \(p_\parallel=\langle\int mv_\parallel^2f\,d^3v\rangle\), \(p_\perp=\langle\int\tfrac12mv_\perp^2f\,d^3v\rangle\), Pa |
 | `unshielded`, `current` | \(\langle\mathbf j\cdot\mathbf B\rangle/\langle B^2\rangle^{1/2}\) of the fast ions alone and with the electrons that they drag, positive along \(\mathbf B\), A/m² |
-| `reactions` | reactions with thermal ions per channel, 1/(m³ s): D(t,n), D(d,n), D(d,p), ³He(d,p) |
+| `reactions` | reactions with thermal ions per channel, 1/(m³ s): D(t,n), D(d,n), D(d,p), ³He(d,p), in the table `D_T_n`, `D_D_n`, `D_D_p`, `He3_D_p` |
 | `power`, `source` | power and particles per second of the source |
 | `lost`, `escaped` | power and particles per second of each loss |
 | `stored`, `growth` | \(dW_f/dt\), \(dN_f/dt\) of the fast ions, 0 in a steady state |
