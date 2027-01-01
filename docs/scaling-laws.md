@@ -1,5 +1,7 @@
 # Scaling laws over many devices
 
+[Lesson with calculations by hand](scaling-laws-course.md), [the law in the browser](https://itpplasma.github.io/milca/page/apps/scaling-laws/index.html).
+
 A quantity such as the energy confinement time \(\tau\) follows from the parameters of a device by a law whose
 coefficients come from measurements on many devices. The result needed for a new device is the value and its error, and
 this error is dominated by the differences between devices, not by the number of discharges.

@@ -1,0 +1,5 @@
+! The tokamak set of the page with all devices and ITER, for the program scaling_law (check.sh)
+&data file = 'rows.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
+      inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
+      roles = 'current', 'field', 'density', 'power', 'size', '', 'elongation', 'aspect', 'mass' /
+&point label = 'ITER', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5 /

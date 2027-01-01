@@ -25,6 +25,8 @@ on:
       - src/core/coulomb_logarithm.f90
       - src/core/beam_fusion.f90
       - src/empirical/operating_beams.f90
+      - src/empirical/scaling_law.f90
+      - src/empirical/scaling_diagnosis.f90
       - knowledge/*.nml
       - examples/operating-map/*.nml
   pull_request:
@@ -65,3 +67,16 @@ jobs:
         run: PATH="$RUNNER_TEMP/web-tools/bin:$PATH" FC=/usr/bin/gfortran-14 ./web/operating-map/check.sh build/web-map
       - name: Page in a headless browser
         run: PATH="$RUNNER_TEMP/web-tools/bin:$PATH" CHROMIUM=google-chrome node web/operating-map/check_page.mjs build/web-map
+  scaling-laws:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: LFortran and emscripten
+        run: ./.github/ci/web-tools "$RUNNER_TEMP/web-tools"
+      - name: Build and compare
+        run: PATH="$RUNNER_TEMP/web-tools/bin:$PATH" FC=/usr/bin/gfortran-14 ./web/scaling-laws/check.sh build/web-scaling
+      - name: Page in a headless browser
+        run: PATH="$RUNNER_TEMP/web-tools/bin:$PATH" CHROMIUM=google-chrome node web/scaling-laws/check_page.mjs build/web-scaling
