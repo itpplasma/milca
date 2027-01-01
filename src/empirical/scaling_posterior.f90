@@ -37,6 +37,8 @@ module milca_scaling_posterior
             !! Group of each row, 1 to the number of groups
         logical :: slopes = .false.
             !! The exponents differ between the groups as well, not only the value
+        integer, allocatable :: only(:)
+            !! The inputs to which this applies, default all
     end type hierarchy_level_t
 
     type :: scaling_prior_t
@@ -49,6 +51,11 @@ module milca_scaling_posterior
             !! Degrees of freedom of these half-t priors. 0: half-normal
         real(dp) :: student(2) = [2, 1]
             !! Mean and standard deviation of ln(degrees of freedom of the errors - 1)
+        real(dp), allocatable :: widths(:)
+            !! Instead of `exponent`, one for each input. 0 holds the exponent at zero
+        real(dp), allocatable :: known(:, :), known_value(:), known_width(:)
+            !! Further knowledge: sum_i known(k, i) b_i = known_value(k) +- known_width(k), normal and
+            !! independent of the others
     end type scaling_prior_t
 
     type :: sampling_t
@@ -83,7 +90,8 @@ module milca_scaling_posterior
         real(dp) :: log_evidence = 0, log_evidence_error = 0, khat = 0
         integer :: divergent = 0, evaluations = 0
         real(dp), allocatable, private :: z(:, :), y(:), shift(:, :, :), scale(:)
-        integer, allocatable, private :: cell_of(:), order(:), first(:), offset(:), columns(:)
+        integer, allocatable, private :: cell_of(:), order(:), first(:), offset(:), columns(:), part(:, :)
+            !! part(i, l): coefficient that differs in column i of level l
         type(cell_t), allocatable, private :: cell(:)
         real(dp), allocatable, private :: information(:)
         integer, private :: most = 1
@@ -144,7 +152,7 @@ contains
         end do
         ! Means of the groups, the centres of their own exponents
         allocate (self%shift(p, groups, size(level)), self%columns(size(level)), &
-            self%offset(size(level) + 1))
+            self%offset(size(level) + 1), self%part(p + 1, size(level)))
         self%shift = 0; self%offset(1) = 0; nt = 0
         do l = 1, size(level)
             do g = 1, maxval(level(l)%at)
@@ -153,6 +161,12 @@ contains
                     spread(level(l)%at == g, 2, p))/k
             end do
             self%columns(l) = merge(p + 1, 1, level(l)%slopes)
+            self%part(:, l) = [(i, i=1, p + 1)]
+            if (level(l)%slopes .and. allocated(level(l)%only)) then
+                if (any(level(l)%only < 1 .or. level(l)%only > p)) return
+                self%columns(l) = 1 + size(level(l)%only)
+                self%part(2:self%columns(l), l) = level(l)%only + 1
+            end if
             self%offset(l + 1) = self%offset(l) + self%columns(l)*maxval(level(l)%at)
             nt = nt + self%columns(l)
         end do
@@ -180,8 +194,13 @@ contains
         real(dp) :: q(size(constraint, 2) + 1, size(constraint, 2) + 1), s(size(constraint, 2) + 1)
         real(dp) :: rhs(size(value)), v(size(s)), before, part
         integer :: found, k, i, pass, m
-        m = size(s); s = self%prior%exponent; s(1) = self%prior%level; found = 0; rhs = value
+        m = size(s); s = self%prior%exponent; found = 0; rhs = value
         good = .false.
+        if (allocated(self%prior%widths)) then
+            if (size(self%prior%widths) /= m - 1) return
+            s(2:) = self%prior%widths
+        end if
+        s(1) = self%prior%level
         do k = 1, size(value) + m
             if (k <= size(value)) then
                 v = [0.0_dp, constraint(k, :)]*s
@@ -208,7 +227,40 @@ contains
         self%free = m - size(value); good = found == m
         self%center = s*matmul(q(:, :size(value)), rhs)
         self%map = spread(s, 2, self%free)*q(:, size(value) + 1:)
+        if (allocated(self%prior%known) .and. good) call add_knowledge(self, good)
     end subroutine free_coefficients
+
+    subroutine add_knowledge(self, good)
+        ! With b = c + M w and w ~ N(0, 1), the statements K b = k +- s make w normal with the precision
+        ! P = 1 + A'A = L L', A = K M/s, and the mean P^-1 A'(k - K c)/s. Again b = c' + M' w, w ~ N(0, 1)
+        class(scaling_posterior_t), intent(inout) :: self
+        logical, intent(out) :: good
+        real(dp), allocatable :: a(:, :), precision(:, :), shift(:), turned(:, :)
+        type(cholesky_factorization_t) :: factor
+        type(fortnum_status_t) :: status
+        integer :: i
+        associate (k => self%prior%known, v => self%prior%known_value, s => self%prior%known_width)
+            good = size(k, 2) == self%p .and. size(k, 1) == size(v) .and. size(v) == size(s)
+            if (good) good = all(s > 0)
+            if (.not. good) return
+            a = matmul(k, self%map(2:, :))/spread(s, 2, self%free)
+            shift = matmul((v - matmul(k, self%center(2:)))/s, a)
+        end associate
+        precision = matmul(transpose(a), a)
+        do i = 1, self%free
+            precision(i, i) = precision(i, i) + 1
+        end do
+        call factor%factorize(precision, status); good = status%code == FORTNUM_OK
+        if (.not. good) return
+        call factor%solve(shift, status)
+        self%center = self%center + matmul(self%map, shift)
+        ! M' L' = M
+        turned = self%map
+        do i = 1, self%free
+            turned(:, i) = (turned(:, i) - matmul(turned(:, :i - 1), factor%lower(i, :i - 1)))/factor%lower(i, i)
+        end do
+        self%map = turned
+    end subroutine add_knowledge
 
     subroutine find_cells(self, covariance_of)
         class(scaling_posterior_t), intent(inout) :: self
@@ -437,8 +489,8 @@ contains
                 used = used + 1; k = k + 1
                 index(used) = merge(0, self%free, self%held) + self%offset(l) &
                     + (g - 1)*self%columns(l) + i
-                matrix(i, used) = exp(t(k))
-                if (i > 1) matrix(1, used) = -exp(t(k))*self%shift(i - 1, g, l)
+                matrix(self%part(i, l), used) = exp(t(k))
+                if (i > 1) matrix(1, used) = -exp(t(k))*self%shift(self%part(i, l) - 1, g, l)
             end do
         end do
     end subroutine local_columns
@@ -560,8 +612,9 @@ contains
             g = self%cell(c)%group(l)
             at = self%scales + self%free + self%offset(l) + (g - 1)*self%columns(l)
             do i = 1, self%columns(l)
-                k = k + 1; part = exp(theta(k))*theta(at + i); gamma(i) = gamma(i) + part
-                if (i > 1) gamma(1) = gamma(1) - part*self%shift(i - 1, g, l)
+                k = k + 1; part = exp(theta(k))*theta(at + i)
+                gamma(self%part(i, l)) = gamma(self%part(i, l)) + part
+                if (i > 1) gamma(1) = gamma(1) - part*self%shift(self%part(i, l) - 1, g, l)
             end do
         end do
     end subroutine cell_coefficients
@@ -632,8 +685,8 @@ contains
             do l = 1, size(self%level)
                 g = self%cell(cell)%group(l); at = last + self%offset(l) + (g - 1)*self%columns(l)
                 do i = 1, self%columns(l)
-                    k = k + 1; part = bend(i)
-                    if (i > 1) part = part - bend(1)*self%shift(i - 1, g, l)
+                    k = k + 1; part = bend(self%part(i, l))
+                    if (i > 1) part = part - bend(1)*self%shift(self%part(i, l) - 1, g, l)
                     part = part*exp(theta(k))
                     gradient(at + i) = gradient(at + i) + part
                     gradient(k) = gradient(k) + part*theta(at + i)
@@ -1053,7 +1106,7 @@ contains
                         mean(k) = mean(k) + exp(t(i + 1))*t(at + 1)
                         do j = 2, self%columns(l)
                             mean(k) = mean(k) + exp(t(i + j))*t(at + j) &
-                                *(z(j) - self%shift(j - 1, group(l), l))
+                                *(z(self%part(j, l)) - self%shift(self%part(j, l) - 1, group(l), l))
                         end do
                     end if
                     i = i + self%columns(l)

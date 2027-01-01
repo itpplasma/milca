@@ -26,6 +26,13 @@
 !! `prior_exponent`. `leave_out`: each device is predicted from the others. `draws`, `chains`, `seed`.
 !! law (any number, with hierarchy): `name`, `free` and `exponents`, where given ones are held. The laws
 !! are weighted by their predictions of left-out devices, and by their marginal likelihoods beside it.
+!!
+!! With the roles elongation, aspect and mass beside those above, the exponents are printed for the dimensionless
+!! variables rho, beta, nu and q too. belief (any number): `exponent` of one of them, or of the size at
+!! fixed values of them (length), `mean` and `width` of its normal prior. scan: `exponent`, its `value` and
+!! `error` from experiments in the device `device`. The mean over the scans is a belief, and the scans of a
+!! device are dropped when this device is predicted. `laws` of both: names of &law to which it applies, blank for
+!! all. `scan_wide` in hierarchy: the scatter between the scans adds to the error of their mean.
 program scaling_law
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
     use milca_law_average, only: stacking_weights, pseudo_weights, bridge_evidence
@@ -36,6 +43,7 @@ program scaling_law
     use milca_scaling_law, only: scaling_law_t, similarity_constraint, LAW_OK
     use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t, &
         sampling_t, POSTERIOR_OK
+    use milca_scaling_variables, only: scaling_variables_t, scan_mean, variable_name
     implicit none
     integer, parameter :: most = 16
     type(scaling_law_t) :: fitted
@@ -46,7 +54,16 @@ program scaling_law
     real(dp), allocatable :: x(:, :), y(:), constraint(:, :), value(:)
     integer, allocatable :: at(:), groups(:, :)
     character(32) :: class, configuration, discharge, method, shared
-    logical :: slopes(3), student, leave_out, bayes
+    logical :: slopes(3), student, leave_out, bayes, scan_wide
+    type :: statement_t
+        !! A belief, or a scan if device is not blank
+        character(32) :: device = '', laws(8) = ''
+        integer :: exponent = 0
+        real(dp) :: mean = 0, width = 0
+    end type statement_t
+    type(statement_t), allocatable :: statements(:)
+    type(scaling_variables_t) :: variables
+    character(32) :: current = ''
     real(dp) :: errors(most), error_output, share, prior_scale, prior_degrees, prior_exponent
     integer :: draws, chains, seed
     real(dp) :: factor, exponents(most), values(most), ln_tau, sigma
@@ -57,7 +74,7 @@ program scaling_law
     namelist /point/ label, values
     namelist /law/ name, free, exponents
     namelist /hierarchy/ class, configuration, discharge, slopes, student, method, errors, error_output, &
-        shared, share, prior_scale, prior_degrees, prior_exponent, leave_out, draws, chains, seed
+        shared, share, prior_scale, prior_degrees, prior_exponent, leave_out, draws, chains, seed, scan_wide
 
     if (command_argument_count() /= 1) call fail('usage: scaling_law INPUT')
     call get_command_argument(1, path)
@@ -70,12 +87,14 @@ program scaling_law
     class = ''; configuration = ''; discharge = ''; slopes = [.false., .true., .false.]
     student = .false.; method = 'fast'; errors = 0; error_output = 0; shared = ''; share = 1
     prior_scale = 1; prior_degrees = 3; prior_exponent = 1.5_dp; leave_out = .true.
-    draws = 4000; chains = 4; seed = 1
+    draws = 4000; chains = 4; seed = 1; scan_wide = .false.
     rewind (io)
     read (io, nml=hierarchy, iostat=st, iomsg=reason); bayes = st == 0
     if (st /= 0 .and. .not. is_iostat_end(st)) call fail('namelist hierarchy: '//trim(reason))
     if (student .and. method /= 'sample') call fail("student needs method = 'sample'")
     call read_table()
+    call variables%setup(roles(:p))
+    call read_statements()
     call set_constraint()
     call fitted%fit(x, y, at, constraint, value)
     if (fitted%status /= LAW_OK) call fail('the inputs do not determine the exponents')
@@ -94,11 +113,43 @@ contains
         error stop 1
     end subroutine fail
 
+    subroutine read_statements()
+        character(32) :: exponent, laws(8), device
+        real(dp) :: mean, width, value, error
+        integer :: pass
+        namelist /belief/ exponent, mean, width, laws
+        namelist /scan/ device, exponent, value, error, laws
+        allocate (statements(0))
+        do pass = 1, 2
+            rewind (io)
+            do
+                exponent = ''; mean = 0; width = 0; laws = ''; device = ''; value = 0; error = 0
+                if (pass == 1) read (io, nml=belief, iostat=st, iomsg=reason)
+                if (pass == 2) read (io, nml=scan, iostat=st, iomsg=reason)
+                if (is_iostat_end(st)) exit
+                if (st /= 0) call fail('namelist belief or scan: '//trim(reason))
+                if (pass == 2) then
+                    mean = value; width = error
+                    if (device == '') call fail('scan without device')
+                end if
+                statements = [statements, statement_t(device, laws, findloc(variable_name, exponent(:8), 1), mean, width)]
+                if (statements(size(statements))%exponent == 0 .or. .not. width > 0) &
+                    call fail('belief or scan needs a known exponent and a positive error')
+            end do
+        end do
+        if (size(statements) > 0 .and. .not. variables%valid) &
+            call fail('belief needs the roles current, field, density, power and size')
+    end subroutine read_statements
+
     subroutine set_constraint()
+        character(32) :: part(p)
         if (free < 0) then
             constraint = reshape([real(dp) ::], [0, p]); value = [real(dp) ::]
         else
-            call similarity_constraint(roles(:p), free, constraint, value, valid)
+            ! The shape and the ion mass do not enter the constraint
+            part = roles(:p)
+            where (part == 'elongation' .or. part == 'aspect' .or. part == 'mass') part = ''
+            call similarity_constraint(part, free, constraint, value, valid)
             if (.not. valid) call fail('unknown role or free')
         end if
     end subroutine set_constraint
@@ -413,12 +464,44 @@ contains
         if (text /= '') print '(a)', 'outside of 95 %: '//text(3:)
     end subroutine print_calibration
 
-    subroutine set_up(fit, rows, levels)
+    subroutine believed(without, exponent, mean, width)
+        ! The priors of the current law. without: a device whose scans do not count
+        character(*), intent(in) :: without
+        integer, intent(out), allocatable :: exponent(:)
+        real(dp), intent(out), allocatable :: mean(:), width(:)
+        logical :: counts(size(statements))
+        real(dp) :: m, w, scatter
+        integer :: k
+        do k = 1, size(statements)
+            counts(k) = all(statements(k)%laws == '') .or. any(statements(k)%laws == current .and. current /= '')
+            if (without /= '') counts(k) = counts(k) .and. statements(k)%device /= without
+        end do
+        associate (own => counts .and. statements%device == '')
+            exponent = pack(statements%exponent, own); mean = pack(statements%mean, own)
+            width = pack(statements%width, own)
+        end associate
+        do k = 1, size(variable_name)
+            associate (scans => counts .and. statements%device /= '' .and. statements%exponent == k)
+                if (.not. any(scans)) cycle
+                call scan_mean(pack(statements%mean, scans), pack(statements%width, scans), 0.5_dp*prior_scale, &
+                    m, w, scatter)
+            end associate
+            if (scan_wide) w = sqrt(w**2 + scatter**2)
+            exponent = [exponent, k]; mean = [mean, m]; width = [width, w]
+        end do
+    end subroutine believed
+
+    subroutine set_up(fit, rows, levels, without)
         ! levels: the rows of the levels class, device, configuration that are in use
         type(scaling_posterior_t), intent(out) :: fit
         integer, intent(in) :: rows(:)
         integer, intent(out), allocatable :: levels(:)
+        character(*), intent(in), optional :: without
         type(hierarchy_level_t), allocatable :: level(:)
+        integer, allocatable :: exponent(:)
+        real(dp), allocatable :: mean(:), width(:), b(:, :), at_b(:)
+        integer :: pass, passes
+        logical :: good
         type(scaling_prior_t) :: prior
         real(dp) :: covariance(p + 1, p + 1, 1)
         integer, allocatable :: number(:)
@@ -450,12 +533,36 @@ contains
             covariance(p + 1, part, 1) = -covariance(part, part, 1)
             covariance(part, p + 1, 1) = covariance(p + 1, part, 1)
         end if
-        if (any(covariance /= 0)) then
-            call fit%setup(x(rows, :), y(rows), level, number, constraint, value, prior, student, covariance)
-        else
-            call fit%setup(x(rows, :), y(rows), level, number, constraint, value, prior, student)
+        exponent = [integer ::]
+        if (size(statements) > 0) then
+            if (present(without)) then
+                call believed(without, exponent, mean, width)
+            else
+                call believed('', exponent, mean, width)
+            end if
         end if
-        if (fit%status /= POSTERIOR_OK) call fail('the hierarchy does not fit the table')
+        ! A statement about a dimensionless exponent is linear in those of the inputs only about one law,
+        ! here the mean of the fit before. The first one holds no statement.
+        passes = merge(4, 1, size(exponent) > 0)
+        do pass = 1, passes
+            if (pass > 1) then
+                b = fit%coefficients(); at_b = sum(b(2:, :), 2)/size(b, 2)
+                if (.not. allocated(prior%known)) allocate (prior%known(size(exponent), p), &
+                    prior%known_value(size(exponent)), prior%known_width(size(exponent)))
+                do k = 1, size(exponent)
+                    call variables%believe(exponent(k), mean(k), width(k), at_b, prior%known(k, :), &
+                        prior%known_value(k), prior%known_width(k), good)
+                    if (.not. good) call fail('the law has no form in dimensionless variables')
+                end do
+            end if
+            if (any(covariance /= 0)) then
+                call fit%setup(x(rows, :), y(rows), level, number, constraint, value, prior, student, covariance)
+            else
+                call fit%setup(x(rows, :), y(rows), level, number, constraint, value, prior, student)
+            end if
+            if (fit%status /= POSTERIOR_OK) call fail('the hierarchy does not fit the table')
+            if (pass < passes) call fit%approximate(1000, int(seed, int64))
+        end do
         if (method == 'sample') then
             call fit%sample(sampling_t(chains=chains, draws=draws/chains, seed=int(seed, int64)))
         else
@@ -491,6 +598,7 @@ contains
         do k = 1, p
             call print_row('exponent of '//inputs(k), b(k + 1, :), -1.0_dp)
         end do
+        if (variables%valid) call print_dimensionless(b(2:, :))
         do l = 1, size(levels)
             call print_row('scatter between, '//names(levels(l)), exp(fit%theta(fit%scale_index(l, 1), :)), &
                 0.5_dp*prior_scale)
@@ -504,6 +612,17 @@ contains
             exp(fit%theta(fit%scale_index(0, 2), :)), 0.5_dp*prior_scale)
         call print_row('scatter of rows', exp(fit%theta(fit%scale_index(0, 1), :)), 0.5_dp*prior_scale)
         if (student) call print_row('degrees of freedom', 1 + exp(fit%theta(fit%scale_index(0, 3), :)), -1.0_dp)
+        call print_predictions(fit, levels)
+        allocate (score(size(devices)))
+        if (leave_out) call print_devices(score, .true.)
+        call print_laws()
+    end subroutine print_posterior
+
+    subroutine print_predictions(fit, levels)
+        type(scaling_posterior_t), intent(in) :: fit
+        integer, intent(in) :: levels(:)
+        real(dp), allocatable :: mean(:), variance(:)
+        integer :: k, i
         rewind (io)
         do
             label = ''; values = 0
@@ -527,10 +646,49 @@ contains
                 call print_widening(fit, [i, (0, k=2, size(levels))], middle, mean, variance)
             end do
         end do
-        allocate (score(size(devices)))
-        if (leave_out) call print_devices(score, .true.)
-        call print_laws()
-    end subroutine print_posterior
+    end subroutine print_predictions
+
+    subroutine print_dimensionless(b)
+        !! Draws of the exponents, turned into those of the dimensionless variables one by one, and the
+        !! standard deviations that the derivative at their mean gives. Statements were linear in the fit: the
+        !! draws are weighted with their exact form, and the change that this makes is printed.
+        real(dp), intent(in) :: b(:, :)
+        real(dp) :: u(p, size(b, 2)), derivative(p, p), centre(p), covariance(p, p), deviation(p), ln_w(size(b, 2))
+        real(dp) :: at_mean(p), known(p), goal, scatter
+        real(dp), allocatable :: mean(:), width(:), w(:)
+        integer, allocatable :: exponent(:)
+        integer :: k, i, n
+        logical :: good
+        n = size(b, 2); centre = sum(b, 2)/n
+        call variables%dimensionless(centre, at_mean, derivative, good)
+        do k = 1, n
+            if (good) call variables%dimensionless(b(:, k), u(:, k), good=good)
+        end do
+        if (.not. good) return
+        covariance = matmul(b - spread(centre, 2, n), transpose(b - spread(centre, 2, n)))/(n - 1)
+        covariance = matmul(derivative, matmul(covariance, transpose(derivative)))
+        do k = 1, 5 + size(variables%shape)
+            if (k <= 5) then
+                call print_row('tau field, exponent of '//variable_name(k), u(k, :), -1.0_dp)
+            else
+                call print_row('tau field, exponent of '//inputs(variables%shape(k - 5)), u(k, :), -1.0_dp)
+            end if
+            deviation(k) = sqrt(max(0.0_dp, covariance(k, k)))
+        end do
+        print '(a, *(f7.3))', 'their standard deviations by the derivative at the mean ', deviation(:5)
+        allocate (exponent(0))
+        if (size(statements) > 0) call believed('', exponent, mean, width)
+        if (size(exponent) == 0) return
+        ln_w = 0
+        do i = 1, size(exponent)
+            call variables%believe(exponent(i), mean(i), width(i), centre, known, goal, scatter, good)
+            ln_w = ln_w + 0.5_dp*((matmul(known, b) - goal)/scatter)**2 - 0.5_dp*((u(exponent(i), :) - mean(i))/width(i))**2
+            print '(a, f7.3, a, f6.3)', 'prior of the exponent of '//variable_name(exponent(i)), mean(i), ' +- ', width(i)
+        end do
+        w = exp(ln_w - maxval(ln_w)); w = w/sum(w)
+        print '(a, f6.3, a, *(f7.3))', 'exact statements: effective share of the draws ', 1/sum(w**2)/n, &
+            ', change of the means over their errors ', (matmul(u(:4, :), w) - sum(u(:4, :), 2)/n)/deviation(:4)
+    end subroutine print_dimensionless
 
     subroutine print_widening(fit, group, middle, mean, variance)
         ! How much of the interval comes from the distance to the data: the same device in their middle
@@ -614,7 +772,7 @@ contains
             //'68 % half width | 95 % half width | quantile | ln density |', '|---|---|---|---|---|---|---|'
         do k = 1, size(devices)
             inside = pack([(j, j=1, size(y))], at /= k); outside = pack([(j, j=1, size(y))], at == k)
-            call set_up(fit, inside, levels)
+            call set_up(fit, inside, levels, trim(devices(k)))
             if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior without '//trim(devices(k)))
             group = 0*levels
             if (class /= '') then
@@ -649,19 +807,24 @@ contains
 
     subroutine print_laws()
         type(scaling_posterior_t) :: fit
-        real(dp), allocatable :: score(:, :), gain(:), weight(:, :), other(:, :), average(:), best(:)
+        real(dp), allocatable :: score(:, :), gain(:), weight(:, :), other(:, :), average(:), best(:), b(:, :)
         real(dp) :: evidence(64), error(64)
         character(32) :: names(64)
         integer, allocatable :: levels(:)
         integer :: laws, k, i, n
         logical :: good
-        laws = 0; n = size(devices); rewind (io); allocate (score(n, 64))
+        laws = 0; n = size(devices); allocate (score(n, 64))
         do
-            name = ''; free = -1; exponents = huge(exponents)
-            read (io, nml=law, iostat=st, iomsg=reason)
+            ! The namelists of the points are read between the laws
+            rewind (io)
+            do k = 0, laws
+                name = ''; free = -1; exponents = huge(exponents)
+                read (io, nml=law, iostat=st, iomsg=reason)
+                if (st /= 0) exit
+            end do
             if (is_iostat_end(st)) exit
             if (st /= 0) call fail('namelist law: '//trim(reason))
-            laws = laws + 1; names(laws) = name
+            laws = laws + 1; names(laws) = name; current = name
             call set_constraint()
             do k = 1, p
                 if (.not. exponents(k) < huge(1.0_dp)) cycle
@@ -676,8 +839,14 @@ contains
                 call bridge_evidence(fit, chains, int(seed, int64), evidence(laws), error(laws), good)
                 if (.not. good) call fail('no marginal likelihood of '//trim(name))
             end if
-            call print_devices(score(:, laws), .false.)
+            print '(/, a)', 'Law '//trim(name)
+            if (variables%valid) then
+                b = fit%coefficients(); call print_dimensionless(b(2:, :))
+            end if
+            call print_predictions(fit, levels)
+            call print_devices(score(:, laws), .true.)
         end do
+        current = ''
         if (laws == 0) return
         allocate (weight(laws, 2), other(n - 1, laws))
         print '(/, a)', 'ln density of each device left out'
