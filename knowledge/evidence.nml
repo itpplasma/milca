@@ -268,7 +268,7 @@
     shared = 'data and priors', link = 'benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro' /
 &evidence rung = 'confinement_posterior', step = 'limits', against = 'exact linear constraint', quantity = 'exponent under a prior of small width', deviation = 3e-8, error = 1e-7, 0.0,
     test = 'scaling_variables', link = 'docs/scaling-laws.md#conversion' /
-&evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'confinement time of ITER with gyro-Bohm prior', deviation = 0.007, error = 0.005, 0.005,
+&evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'confinement time of ITER with gyro-Bohm prior', deviation = 0.006, error = 0.005, 0.004,
     cause = 'error of the draws', shared = 'data and priors', link = 'benchmarks/scaling-physics/README.md#numpyro' /
 &evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'power exponent, synthetic law with errors in an input', deviation = 0.01, error = 0.01, 0.01,
     cause = 'error of the draws', shared = 'priors', link = 'docs/scaling-laws.md#checks' /

@@ -301,7 +301,7 @@ $$
 |---|---|---|---|---|
 | true | -3 | 0 | -0.3 | -1.4 |
 | least squares in \(\rho_*,\beta,\nu_*,q\) | -3.37 | 0.39 | -0.40 | -0.94 |
-| equation (8) | -3.37 | 0.39 | -0.40 | -0.94 |
+| equation (8) | -3.35 | 0.40 | -0.40 | -0.92 |
 | fit in the inputs, converted by (7) | -3.02 | -0.01 | -0.30 | -1.43 |
 | orthogonal distance regression with the covariance of all errors | -3.02 | -0.01 | -0.30 | -1.43 |
 
@@ -312,6 +312,7 @@ Errors of \(P\) remain and are treated by [(5)](#errors-in-the-inputs).
 
 `&belief` states a mean and a width for one exponent, `&scan` a published value of one device. Scans of several devices are combined with a scatter between them (half-t, scale 0.5), and the mean with its error becomes
 the prior, because devices differ by more than their errors: \(\beta^{0.03\pm0.11}\) in DIII-D, \(\beta^{-0.9}\) in ASDEX Upgrade. The result is \(\beta^{-0.37\pm0.24}\), \(\nu_*^{-0.59\pm0.11}\).
+Every published value counts as one device here, also the three values of \(\beta\) in JET. With only the first of them the result is \(\beta^{-0.36\pm0.30}\).
 Each statement is linear in \(b\) about the solution and iterated. The draws are then weighted with the exact statement. That moves the means by at most 0.17 of their errors, with 86 to 96 % of the draws effective.
 
 | Prior | score | minus none | ln marginal likelihood | ITER, conventional class | 95 % |
