@@ -22,11 +22,15 @@ contains
     !> Gamma_c over n_turns poloidal turns from phi_B = phi0 at theta = 0, with
     !> n_level Gauss levels in 1/lambda on each of n_panel panels and n_gauss points
     !> per pi of the length of a well. Wells cut by the ends of the line are left out.
-    subroutine wells_gamma_c(surf, phi0, n_turns, n_panel, n_level, n_gauss, gamma_c, status)
+    !> error is the sum of the changes with half the turns, half the levels and half the points.
+    recursive subroutine wells_gamma_c(surf, phi0, n_turns, n_panel, n_level, n_gauss, gamma_c, &
+            status, error)
         type(boozer_surface_t), intent(in) :: surf
         real(dp), intent(in) :: phi0
         integer, intent(in) :: n_turns, n_panel, n_level, n_gauss
         real(dp), intent(out) :: gamma_c
+        real(dp), intent(out), optional :: error
+        real(dp) :: nearby(3)
         integer, intent(out) :: status
         real(dp), allocatable :: x(:), w(:)
         type(well_t), allocatable :: wells(:)
@@ -73,5 +77,14 @@ contains
         end do
         gamma_c = pi/(4*sqrt(2.0_dp))*total/line
         status = 0
+        if (.not. present(error)) return
+        error = huge(1.0_dp); status = 1
+        if (min(n_turns, n_level, n_gauss) < 2) return
+        call wells_gamma_c(surf, phi0, n_turns/2, n_panel, n_level, n_gauss, nearby(1), status)
+        if (status == 0) call wells_gamma_c(surf, phi0, n_turns, n_panel, n_level/2, n_gauss, &
+            nearby(2), status)
+        if (status == 0) call wells_gamma_c(surf, phi0, n_turns, n_panel, n_level, n_gauss/2, &
+            nearby(3), status)
+        if (status == 0) error = sum(abs(gamma_c - nearby))
     end subroutine wells_gamma_c
 end module milca_wells_gamma_c

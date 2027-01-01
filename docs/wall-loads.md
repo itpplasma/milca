@@ -72,7 +72,7 @@ Measures that need wells along a field line only, on one surface (`wells_eps_eff
 \gamma_c=\frac2\pi\arctan\left|\frac{\langle\dot s\rangle}{\langle\dot\alpha\rangle}\right|,\qquad \alpha=\theta-\iota\zeta, \tag{12} \]
 
 with the bounce time \(\tau_w\) and the bounce averages of the drifts in the well \(w\) at the pitch \(\lambda=v_\perp^2/(v^2B)\). The part of \(\dot\alpha\) from the shear counts
-from the middle of the well. `wells_eps_eff` takes 32 points per field period, which leaves an error below 1 % in \(\Gamma_c\) of LHD and W7-X.
+from the middle of the well. `wells_eps_eff` takes 32 points per field period, which leaves an error below 1 % in \(\Gamma_c\) of LHD and W7-X. It prints both measures with a numerical error, the sum of the changes with half the turns, half the levels of \(B\) and half the points. It is no bound: against [NEO](../benchmarks/effective-ripple) it covers the difference of the effective ripple on 6 of 7 surfaces and is half of it in CSX.
 
 Over 14 equilibria the rank correlation with the loss within 1 s in SIMPLE is 0.66 for \(\Gamma_c\) and 0.71 for the effective ripple, each with an error of about 0.2. Neither replaces the orbits: \(\Gamma_c=0.12\) goes with a loss of 9 % in one quasi-isodynamic field and 0.10 with 46 % in another.
 

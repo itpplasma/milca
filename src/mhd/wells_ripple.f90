@@ -24,13 +24,16 @@ contains
     !> eps_eff^(3/2) for the reference radius r0 [m] and field b0 [T] over
     !> n_turns poloidal turns from phi_B = phi0 at theta = 0, with n_eta
     !> Gauss levels in b' on each of n_panel panels and n_gauss points per pi
-    !> of well length. Wells cut by the ends of the line are left out.
-    subroutine wells_eps_eff(surf, r0, b0, phi0, n_turns, n_panel, n_eta, n_gauss, &
-            eps32, status)
+    !> of well length. Wells cut by the ends of the line are left out. error is the sum of the
+    !> changes with half the turns, half the levels and half the points, each a calculation more.
+    recursive subroutine wells_eps_eff(surf, r0, b0, phi0, n_turns, n_panel, n_eta, n_gauss, &
+            eps32, status, error)
         type(boozer_surface_t), intent(in) :: surf
         real(dp), intent(in) :: r0, b0, phi0
         integer, intent(in) :: n_turns, n_panel, n_eta, n_gauss
         real(dp), intent(out) :: eps32
+        real(dp), intent(out), optional :: error
+        real(dp) :: nearby(3)
         integer, intent(out) :: status
         real(dp), allocatable :: xe(:), we(:)
         type(well_t), allocatable :: wells(:)
@@ -73,6 +76,16 @@ contains
         end do
         eps32 = pi*r0**2/(8*sqrt(2.0_dp))*y2/y3**2*total
         status = 0
+        if (.not. present(error)) return
+        error = huge(1.0_dp); status = 1
+        if (min(n_turns, n_eta, n_gauss) < 2) return
+        call wells_eps_eff(surf, r0, b0, phi0, n_turns/2, n_panel, n_eta, n_gauss, nearby(1), &
+            status)
+        if (status == 0) call wells_eps_eff(surf, r0, b0, phi0, n_turns, n_panel, n_eta/2, &
+            n_gauss, nearby(2), status)
+        if (status == 0) call wells_eps_eff(surf, r0, b0, phi0, n_turns, n_panel, n_eta, &
+            n_gauss/2, nearby(3), status)
+        if (status == 0) error = sum(abs(eps32 - nearby))
     contains
         subroutine line_sample(theta, w, y2, y3, bmin, bmax)
             real(dp), intent(in) :: theta, w
