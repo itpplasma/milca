@@ -189,6 +189,47 @@ of the isotropic pressure replace the fast ions:
 The mixing of sawteeth leaves $q\approx1$ inside and a step of the gradients at its edge, which the equilibrium resolves slowly. These
 rates are no result for ITER: the internal kink grows on the time of the sawtooth and the model of sawteeth already accounts for it.
 
+## Rational surfaces and islands
+
+`rational_surfaces` finds every surface with $m\iota(s)+n=0$, $s$ the normalised toroidal flux, also several of the same $m$ and $n$.
+$\iota$ at a fixed $s$ is a functional of the state, so one adjoint solve of the equilibrium per surface gives
+
+$$
+\frac{\partial s_r}{\partial x}=-\frac{1}{\iota'(s_r)}\frac{\partial\iota(s_r)}{\partial x} \tag{9}
+$$
+
+in all data at once. It diverges where two surfaces merge at an extremum of $\iota$.
+
+`rational_islands` adds the [saturated width](resonance-range.md#saturated-island) $W$ of the island on each surface with the bootstrap current of the plasma.
+$dW/dx$ comes from widths at $x(1\pm h)$, $x(1\pm2h)$, $h=10^{-3}$, where the state follows from its exact derivative, not from another solve. The
+bootstrap current over the field is held.
+
+`follow_surfaces` gives a surface the same number in each state of a sequence. Neighbours with the same $m$ and $n$ have shear of opposite sign and cannot
+pass each other, so those of each sign keep their order. Others enter or leave through the axis, the edge or an extremum of $\iota$.
+
+- Widths need nested surfaces without ideal instability, an isotropic pressure and a fixed $\iota\ne0$. Their error is that of the balance
+  (8) there, up to 50 % in tori with pressure, and not that of the derivative.
+- The edge stays fixed along the sequence of the input. A free boundary or the transport enter through the three routines.
+- The rotation of the plasma at the surfaces is not calculated, since the transport has no momentum balance.
+
+| Test | Reference | Deviation |
+|---|---|---|
+| `state_stability_surfaces`, circular tokamak, (1,1) and (3,2) | differences of fourth order between solved states | 4e-10 |
+| the same with $R_0/a=100$ | straight cylinder, $\iota=\mu_0IR_0/(2\pi a^2sB)$ | 6e-5 in $s$, 1.3e-4 in the derivatives, of order $(a/R_0)^2$ |
+| `state_stability_islands`, (2,1) | widths of solved states | 3e-4 in current and flux, 8e-4 in pressure. Scaling $p\propto B^2$, $I\propto B$ leaves $W$ to 1e-6 |
+| `state_stability_sequence`, $\iota=f(a+bs-cs^2)$ | roots of the quadratic | rounding, each surface with its number |
+
+**VMEC++** minimises the same energy with finite differences in $s$ and its own Fourier representation
+([script](../benchmarks/state-stability/rational_surfaces.py)). 51, 101 and 201 surfaces are extrapolated, and its derivatives are differences of states at
+$\pm2$ %:
+
+RATTABLE
+
+**W7-X with current.** Standard configuration without pressure, fixed edge, current density falling linearly in $s$
+([input](../examples/steady-plasma/w7x-current.nml)):
+
+W7XTABLE
+
 ## Iteration
 
 Transport and current on the last surfaces give $p$ and $I$ of the next equilibrium, which starts from the last map. It ends when
