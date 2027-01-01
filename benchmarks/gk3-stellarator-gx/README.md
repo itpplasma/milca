@@ -3,7 +3,7 @@
 Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#flux-tube-stellarators).
 
 Data: M. Landreman, J. Y. Choi, C. Alves, P. Balaprakash, R. M. Churchill, R. Conlin and G. Roberg-Clark,
-[arXiv:2502.11657](https://arxiv.org/abs/2502.11657), [doi:10.5281/zenodo.14867777](https://doi.org/10.5281/zenodo.14867777), CC BY 4.0. Their `data.h5` is not in the repository.
+[arXiv:2502.11657](https://arxiv.org/abs/2502.11657), [doi:10.5281/zenodo.14867777](https://doi.org/10.5281/zenodo.14867777), CC BY 4.0. Their data set (`data.h5` below, a file of the Zenodo record) is not in the repository.
 
 | File | Content |
 |---|---|
@@ -14,7 +14,8 @@ Data: M. Landreman, J. Y. Choi, C. Alves, P. Balaprakash, R. M. Churchill, R. Co
 | Setting | MILCA | published runs of GX |
 |---|---|---|
 | points in x, y, along the line | 64, 64, 96 | same |
-| velocity | 8 Gauss-Hermite nodes, 4 Gauss-Laguerre nodes | 8 Hermite, 4 Laguerre moments: the same polynomials |
+| parallel velocity | 8 Gauss-Hermite nodes | 8 Hermite moments: the same polynomials |
+| perpendicular velocity | 4 Gauss-Laguerre nodes in `mu B_min`, `J0` at the nodes | 4 Laguerre moments in `mu B(z)`, `J0` by its Laguerre series: other functions, whose effect on the heat flux is [measured](../../docs/gyrokinetics.md#nonlinear-flux-tube-card) in the Cyclone case |
 | box | `x0 = y0 = 10`, every mode periodic along a line of length 75.4 `a` | same |
 | `a/L_T`, `a/L_n` | of each tube | same |
 | electrons, collisions | Boltzmann, Dougherty operator with `nu = 0.01` | same |
