@@ -14,7 +14,7 @@ import netCDF4
 import numpy as np
 
 program, folder = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-# LHD, markers in the vector graphics of Yamada et al. 2004, 67, 36 and 16 points: mean effective ripple, mean of
+# LHD, markers in the vector graphics of Yamada et al. 2004, 67, 36 and 16 points: geometric mean of the effective ripple, mean of
 # ln(measured/ISS04) and its standard error
 LHD = {"3.60": (0.052, -0.166, 0.020), "3.75": (0.121, -0.483, 0.015), "3.90": (0.253, -0.785, 0.026)}
 # Density [1e19 m^-3], power [MW], temperature at the edge [eV]

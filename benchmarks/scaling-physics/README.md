@@ -25,7 +25,7 @@ python configurations/factor.py BUILD/profile_transport EQ       # 11 s on 16 th
 |---|---|---|
 | `groups.csv` | [ITPA H-mode database](https://osf.io/drwcq), standard set DB5 | CC-BY 4.0 |
 | scans of \(\beta\) and \(\nu_*\) | numbers quoted in the text of Frassinetti et al. [2016](https://www.osti.gov/servlets/purl/1820862) and [2017](https://www.osti.gov/servlets/purl/1820863), and [Luce et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) | facts, listed in the [protocol](protocol.md) |
-| measured/ISS04 and effective ripple of LHD | markers in the vector graphics of [Yamada et al. 2004](https://www.osti.gov/etdeweb/servlets/purl/20633172), 119 points, means in `configurations/factor.py` | facts |
+| measured/ISS04 and effective ripple of LHD | markers in the vector graphics of [Yamada et al. 2004](https://www.osti.gov/etdeweb/servlets/purl/20633172), 119 points read with an error of 0.5 to 3.5 % and not copied here, means in `configurations/factor.py` | facts |
 | coils and boundary of LHD | [FOCUS](https://github.com/PrincetonUniversity/FOCUS) e4bb49b0, `examples/lhd` | GPL-3.0, downloaded only |
 | W7-X, ATF, HSX | [list](../../docs/public-configurations.md) | downloaded only |
 

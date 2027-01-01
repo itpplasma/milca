@@ -482,7 +482,7 @@ exponents, because only the product of the inputs is known.
 
 ### Configuration factor
 
-Turbulence calculated from the field does not explain the differences between stellarators. A factor counts if one power of it describes the configurations inside a device and the
+Turbulence calculated from averages along the field lines does not explain the differences between stellarators: when the axis of LHD moves, the measured confinement changes by 0.62 in \(\ln\tau\), the calculated one by 0.07. A factor counts if one power of it describes the configurations inside a device and the
 devices, brings W7-X closer and improves left-out devices ([protocol](../benchmarks/scaling-physics/protocol.md#4-configuration-factor-of-stellarators)). The candidate is the confinement time that
 [`profile_transport`](profile-transport.md) calculates with the turbulence of [field lines](profile-transport.md#stellarator-turbulence), over the law. LHD with its axis moved by a vertical field is the test inside a device: same coils, density and power.
 
