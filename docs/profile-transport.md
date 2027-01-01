@@ -120,7 +120,7 @@ and power. They add their power to the heating and replace main ions,
 $$n_i=\frac{n_e-Z_{\rm imp}n_{\rm imp}-Z_fn_f}{Z_i},\qquad
 -\frac{d\ln n_i}{d\rho}=g_n+\frac{Z_fn_f}{Z_in_i}\Big(g_n+\frac{d\ln n_f}{d\rho}\Big), \tag{P17}$$
 
-in all laws. With `mode_radii` they are one more kinetic species, a Maxwellian of temperature $T_f=p_f/n_f$ with its own gradients, and $p_f$ joins $p$ in $\beta_p$ and
+in all laws. The program does not know where the table comes from: `beam_power` or the fusion power of the model for the same ions would count them twice. With `mode_radii` they are one more kinetic species, a Maxwellian of temperature $T_f=p_f/n_f$ with its own gradients, and $p_f$ joins $p$ in $\beta_p$ and
 in the pressure gradient of (P15). Their turbulent heat flux is not part of the balance (P13) of the thermal plasma, and their profile stays as given.
 At finite $\beta$ the [quasilinear rule does not hold](gyrokinetics.md#fast-ions) with fast ions. `mode_beta = 0` leaves the magnetic fluctuations out.
 
@@ -171,6 +171,7 @@ of every node.
 | `derivatives` | central differences, adjoint against tangent | 4e-7, 7e-13 |
 | `order` | second order | ratio 3.98 |
 | `profile_fast_ions` (P17) | power, density, temperature and gradients of given profiles, neutrality of densities and gradients | 1e-4, gradients 1e-3, 1e-12 |
+| the same | pressure gradient of the surfaces, sum over the species | 1e-4 |
 | the same | shift of the surfaces by the pressure of the fast ions, exact to first order in $r/R$ | 2e-3 |
 | `itg_lines_circular` (P11) | circular torus, $H(\cos\theta+\hat s\theta\sin\theta)$, 32 signs, shears and lines | 2e-3 |
 | `itg_lines_faces` | the same at $\theta=0,\pi$ | 6e-4 |
