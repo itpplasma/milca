@@ -495,6 +495,8 @@ nc}\) grows about as \(r^4\).
 | \(V\), MILCA at \(r = 0.8\) m | −1.5176 | +1.1014 |
 | cloud slope, density \(n(r,\theta,t)\) below, full gradient | −1.494 | +1.102 |
 | same, a third of the gradient | −1.541 | +1.120 |
+| cloud slope, guiding centres below, full gradient | −1.489 ± 0.002 | +1.096 ± 0.002 |
+| same, a third of the gradient | −1.539 ± 0.004 | +1.119 ± 0.003 |
 | cloud slope, Monte Carlo | −1.517 ± 0.032 | +1.093 ± 0.036 |
 
 - \(V_{\rm nc}\) changes by less than \(10^{-5}\) relative between 33 × 24 ×
@@ -509,12 +511,12 @@ nc}\) grows about as \(r^4\).
   orbit, agree with each other. They start the impurities on \(r = 0.8\) m
   and fit the mean radius minus that of a control run without gradients over
   10–40 ms, at the full and at a third of the gradient. The last row is the
-  part linear in the gradient. Over the window the cloud spreads to
-  σ = 3.5–6.6 cm.
+  part linear in the gradient.
 - The cloud violates the ordering of the local solve. Its density evens out
   over the surface in about 5 ms, in which an ion moves about 2.7 cm in
-  \(r\). This step is comparable to σ, so that the flux depends on the
-  density across the step and no local \(V(r)\), \(D(r)\) describe the cloud.
+  \(r\). This step is comparable to the width σ = 3.1–7.5 cm of the cloud, so
+  that the flux depends on the density across the step and no local \(V(r)\),
+  \(D(r)\) describe the cloud.
 
 The comparison therefore solves the cloud itself. With friction strong against
 the inertia along **B**, the density \(n(r,\theta,t)\) obeys
@@ -529,8 +531,13 @@ with the magnetic drift \(\mathbf v_d\), the background flow
 \(\mathbf\Gamma_{\rm cl}\). For a cloud much wider than the step it gives
 \(D = 0.0759\) m²/s, \(V = -1.518\) and \(+1.101\) m/s, the local values of
 MILCA within 2 % in \(D\) and 0.02 % in \(V\). For the start of the Monte Carlo it gives
-the fourth and fifth row, within 0.8 standard errors. Its numerical error is
-below \(10^{-3}\).
+the fourth and fifth row, within 0.8 standard errors of the last one. Its
+numerical error is below \(10^{-3}\).
+
+A separate Monte Carlo of guiding centres keeps both velocities and the
+velocity dependence of friction and thermal force, without the reduction to
+\(n(r,\theta,t)\). It confirms the equation within 1.7 % in the velocities and
+2.4 % in the spreading, for this start and for the Gaussian start below.
 
 Full-orbit runs with a Gaussian start of width 0.10 m, a tenth of the
 gradients and 120 ms, split into the parts driven by the background flow and
@@ -548,14 +555,16 @@ by its heat flux (m/s at a tenth of the gradient):
 
 - Both parts follow from one equation with a fixed force, so the thermal
   force has no transient of its own.
-- Open: for the start on \(r = 0.8\) m the equation gives σ = 3.1 cm at 10 ms
-  and 7.5 cm at 40 ms, the Monte Carlo above 3.5 and 6.6 cm. With the
-  Gaussian start the spreading agrees within 4 %.
+- For the start on \(r = 0.8\) m the equation and the guiding centres both give
+  σ = 3.1 cm at 10 ms and 7.5 cm at 40 ms, a spreading of 0.078 and 0.079 m²/s. The
+  σ = 3.5–6.6 cm stated for the first Monte Carlo runs would be 0.052 m²/s,
+  and their evaluation gave 0.067 m²/s (0.86 of MILCA's \(D\)). These values
+  contradict each other and are not confirmed.
 - A radial model with the local \(V(r)\), \(D(r)\) gives −1.67 to −1.72 and
   +1.22 to +1.25 m/s for the first start, 10–15 % above the Monte Carlo. It is
   not valid for this cloud.
 
-Equation with coefficients, script and reference values:
+Equation with coefficients, both programs and reference values:
 [torus-cloud](https://github.com/itpplasma/plasma-edge/tree/main/cases/particles/torus-cloud).
 
 Sources: Y. Homma et al., Nucl. Fusion 56, 036009 (2016), Eqs. 12–17, 27.
