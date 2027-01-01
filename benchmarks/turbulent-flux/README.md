@@ -11,6 +11,7 @@ Rule and results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#turbulent-fl
 | `line_cases.py` | field lines and heat fluxes of nonlinear GX runs with Boltzmann electrons, 800 in each of five classes of stellarators | Landreman et al. 2025, [Zenodo 14867777](https://zenodo.org/records/14867777), CC BY 4.0 |
 | `line_modes.f90` | all linear modes of such lines: growth rate, frequency, fluxes and averages over the mode | |
 | `saturation.py` | rules for stellarators against the GX and stella runs, each set with the constant of the others | |
+| `gx_kinetic.py` | inputs of nonlinear GX runs with kinetic and Boltzmann electrons on five configurations without part in the choice of (I9) and on W7-X, also run by stella, and their mean fluxes in the format of `stella.csv` | `calculations/20210721-02-simple_for_precise_QS_configs_figure6a/vmec/` of [Zenodo 5645413](https://doi.org/10.5281/zenodo.5645413): `HSX_QHS_vacuum_ns201`, `cfqs_2b40`, `new_QA`, `new_QH`, `n3are_R7.75B5.7` (ARIES-CS), `W7-X_standard_configuration` |
 
 Reading error of `stella.csv`: 0.01 in the gradients and 0.5 % of the axis in the fluxes.
 
