@@ -67,7 +67,7 @@ program test_alfven_mc
     use fortnum_status, only: fortnum_status_t
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
     use milca_boozer_orbit, only: orbit_state, orbit_flux_p, ORBIT_OK
-    use milca_fow_drive, only: fow_orbit, fow_orbit_t, fow_power_surface, FOW_OK, FOW_LOST, &
+    use milca_fow_drive, only: fow_orbit, fow_orbit_t, fow_power_surface, fow_power_points, FOW_OK, FOW_LOST, FOW_TRAPPED, &
         FOW_LABEL_POSITION
     use milca_alfven_mc, only: alfven_mc_options_t, alfven_mc_result_t, alfven_mc_push, &
         alfven_mc_power, alfven_mc_pitch_kick, alfven_mc_marker, ALFVEN_MC_OK
@@ -95,6 +95,7 @@ program test_alfven_mc
     call test_invariant()
     call test_axis()
     call test_prompt_losses()
+    call test_start()
     call test_resonance(0.2_dp, -1.0_dp, 2, 'passing')
     call test_resonance(0.95_dp, -1.0_dp, 1, 'trapped')
     call test_overlap()
@@ -274,6 +275,38 @@ contains
         ! An orbit within a step error of the wall may differ.
         call check(n_differ <= 1, 'prompt losses agree with the closed orbits')
     end subroutine test_prompt_losses
+
+    !> The period does not depend on where on a banana the orbit starts, also next
+    !> to a turning point, where it crosses the starting angle twice in short time.
+    subroutine test_start()
+        integer, parameter :: n = 400
+        type(fow_orbit_t) :: first, orbit
+        type(rng_t) :: rng
+        type(fortnum_status_t) :: st_rng
+        complex(dp) :: none(0)
+        real(dp) :: y(4), mu, energy, drift, b, x(7), worst
+        logical :: lost
+        integer :: k, st, failed
+        call rng_seed(rng, 7_int64, st_rng)
+        energy = 20.0e3_dp*qe
+        call start(0.3_dp, 0.0_dp, energy, 0.95_dp, 1.0_dp, y, mu)
+        call fow_orbit(bf, mode, sp%mass, sp%charge, energy, mu, y(1), y(2), 1.0_dp, [integer ::], &
+            first, none, st)
+        call check(st == FOW_OK .and. first%orbit_class == FOW_TRAPPED, 'banana')
+        worst = 0; failed = 0
+        do k = 1, n
+            call alfven_mc_push(bf, mode, 0.0_dp, sp%mass, sp%charge, mu, y, 0.0_dp, &
+                first%tau/(50*n), 50, 0.0_dp, rng, drift, lost, st)
+            call orbit_state(bf, y(1), y(2), b, x(1), x(2), x(3), x(4), x(5), x(6), x(7), st)
+            energy = mu*b + (sp%charge*b*y(4))**2/(2*sp%mass)
+            call fow_orbit(bf, mode, sp%mass, sp%charge, energy, mu, y(1), y(2), &
+                sign(1.0_dp, y(4)), [integer ::], orbit, none, st)
+            if (st /= FOW_OK) failed = failed + 1
+            if (st == FOW_OK) worst = max(worst, abs(orbit%tau/first%tau - 1))
+        end do
+        print '(a,i4,es11.3)', 'starts along a banana, not closed and worst period: ', failed, worst
+        call check(failed == 0 .and. worst < 1.0e-6_dp, 'period from any start')
+    end subroutine test_start
 
     !> Resonance R_l = 0 at s = 0.5: response of a resonant marker in the linear
     !> wave and motion in the island of the finite wave.
@@ -514,7 +547,8 @@ contains
         type(alfven_mc_options_t) :: opt
         type(alfven_mc_result_t) :: res
         type(exp_species_t) :: mirrored
-        real(dp) :: sx(ns), sw(ns), dp_ds(3), flip(3), p_a2
+        real(dp) :: sx(ns), sw(ns), dp_ds(3), flip(3), p_a2, p_points(3), e_points, &
+            confined
         integer :: j, k, st, st2
         integer :: l(13)
         l = [(k, k=-6, 6)]
@@ -538,6 +572,15 @@ contains
         call check(st == ALFVEN_MC_OK .and. res%power_se < 0.2_dp*p_a2, &
             'Monte Carlo power resolved')
         call check(abs(res%power - p_a2) < 3.5_dp*res%power_se, 'linear power of the two methods')
+        call fow_power_points(bf, mode, sp, [0.0_dp, 1.0_dp], 512, 8, l, 24, 4.0_dp, p_points, &
+            e_points, st, confined)
+        print '(a,2es12.4,2f9.5)', 'power from scattered orbits and its error, confined share of both: ', &
+            sum(p_points), e_points, confined, 1 - res%lost_fraction
+        call check(st == FOW_OK .and. e_points < 0.1_dp*p_a2, 'power from scattered orbits resolved')
+        call check(abs(sum(p_points) - p_a2) < 3.5_dp*e_points, 'scattered orbits and surfaces')
+        call check(abs(sum(p_points) - res%power) < 3.5_dp*norm2([e_points, res%power_se]), &
+            'scattered orbits and Monte Carlo')
+        call check(abs(confined - 1 + res%lost_fraction) < 0.02_dp, 'confined share of both')
 
         mirrored = sp
         mirrored%temperature = 80.0e3_dp*qe

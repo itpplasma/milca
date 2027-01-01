@@ -34,7 +34,8 @@ module milca_fow_drive
     use milca_orbit_spectrum_leaves, only: orbit_spectrum_fow_rates, orbit_spectrum_gyro_ring
     implicit none
     private
-    public :: fow_mode_t, fow_orbit_t, fow_species_t, fow_orbit, fow_power_surface
+    public :: fow_mode_t, fow_orbit_t, fow_species_t, fow_orbit, fow_power_surface, &
+        fow_power_points
     integer, parameter, public :: FOW_OK = 0, FOW_BAD_INPUT = 1, FOW_LOST = 2
     integer, parameter, public :: FOW_CO = 1, FOW_CTR = 2, FOW_TRAPPED = 3
     integer, parameter, public :: FOW_FLR_NONE = 0, FOW_FLR_J0 = 1, FOW_FLR_RING = 2
@@ -133,7 +134,10 @@ contains
         real(dp) :: b, b_s, g, i, g_s, i_s, iota, psi_prime, b_t, v_par0, t_max, t_root, &
             s_dot, theta_dot, zeta_dot, v_par, fscale
         complex(dp) :: f(size(mode%m))
-        integer :: st, k, which
+        ! More than the turns of any orbit with one well per transit.
+        integer, parameter :: max_turns = 15
+        real(dp) :: h_max, y_turn(4), t_turn
+        integer :: st, k, which, turn
         logical :: found
         status = FOW_BAD_INPUT
         h = 0
@@ -160,18 +164,41 @@ contains
         orbit%theta_sign = c%d0
         ! Far beyond any transit or bounce time of the field's major radius.
         t_max = 1e3_dp*twopi*abs(g/b)/sqrt(2*energy/mass)
-        ! Pass 1: one period, passing (theta advances by 2 pi) or trapped
-        ! (theta returns to theta0 in the starting direction).
-        call vode_init(ode, 4, 0.0_dp, [s0, theta0, 0.0_dp, 0.0_dp])
-        ode%hmax = abs(twopi/theta_dot)/16
-        call vode_integrate_to(orbit_rhs, ode, t_max, 1e-11_dp, [1e-13_dp, 1e-11_dp, &
-            1e-11_dp, 1e-13_dp*abs(twopi/theta_dot)], y, ost, event=passing_end, event_dir=nint(c%d0), t_root=t_root, &
-            root_found=found, event_index=which, event2=trapped_end, event_dir2=1, ctx=c)
-        if (.not. status_ok(ost) .or. .not. found) return
-        if (abs(y(1) - s0) > 1e-6_dp) return
+        ! Pass 1: one period, passing (theta advances by 2 pi) or trapped (from a
+        ! turn into the starting direction to the next one at the same point).
+        ! The return to theta0 is no measure: next to a turning point the orbit
+        ! crosses theta0 twice within a step, which hides both crossings.
+        h_max = min(abs(twopi/theta_dot), twopi*abs(g/(iota*b))/sqrt(2*energy/mass))/8
+        y = [s0, theta0, 0.0_dp, 0.0_dp]
+        t_root = 0
+        do turn = 1, max_turns
+            call vode_init(ode, 4, t_root, y)
+            ode%hmax = h_max
+            call vode_integrate_to(orbit_rhs, ode, t_max, 1e-11_dp, [1e-13_dp, 1e-11_dp, &
+                1e-11_dp, 1e-13_dp*abs(twopi/theta_dot)], y, ost, event=passing_end, &
+                event_dir=nint(c%d0), t_root=t_root, root_found=found, event_index=which, &
+                event2=turning, event_dir2=merge(1, -1, mod(turn, 2) == 1), ctx=c)
+            if (.not. status_ok(ost) .or. .not. found) return
+            if (which == 1) exit
+            if (turn == 1) then
+                y_turn = y
+                t_turn = t_root
+            else if (mod(turn, 2) == 1) then
+                if (all(abs(y(1:2) - y_turn(1:2)) < 1e-6_dp)) exit
+            end if
+        end do
+        if (turn > max_turns) return
+        if (which == 1) then
+            if (abs(y(1) - s0) > 1e-6_dp) return
+        else
+            y(3:4) = y(3:4) - y_turn(3:4)
+            t_root = t_root - t_turn
+        end if
         orbit%tau = t_root
         if (which == 1) then
-            orbit%orbit_class = merge(FOW_CO, FOW_CTR, sigma > 0)
+            ! By the direction of circulation: on a wide orbit near the axis v_par
+            ! can have the other sign at the start.
+            orbit%orbit_class = merge(FOW_CO, FOW_CTR, c%d0*iota*(g + iota*i) > 0)
             orbit%omega_theta = c%d0*twopi/t_root
         else
             orbit%orbit_class = FOW_TRAPPED
@@ -341,19 +368,18 @@ contains
         end select
     end function passing_end
 
-    !> theta0 crossed again in the starting direction: one bounce. The offset
-    !> keeps the start itself off the root.
-    real(dp) function trapped_end(t, y, ctx) result(gv)
+    !> dtheta/dt in the starting direction, zero where the orbit turns.
+    real(dp) function turning(t, y, ctx) result(gv)
         real(dp), intent(in) :: t, y(:)
         class(*), intent(in), optional :: ctx
-        associate (unused => t)
-        end associate
+        real(dp) :: dydt(size(y))
         gv = 1
+        call orbit_rhs(t, y, dydt, ctx)
         select type (ctx)
         type is (orbit_context_t)
-            gv = (y(2) - ctx%theta0)*ctx%d0 + 1e-12_dp
+            gv = dydt(2)*ctx%d0
         end select
-    end function trapped_end
+    end function turning
 
     !> dP/ds0 [W] per orbit class (co, ctr, trapped) of the mode on species sp
     !> at s0: the pitch sqrt(1 - lambda0) on n_lambda Gauss-Legendre points, the
@@ -617,5 +643,205 @@ contains
             ps = (pz(2) - pz(1) - orbit_flux_p(bf, s0 - hs, s0 + hs))/(2*hs)
         end function p_zeta_slope
     end subroutine fow_power_surface
+
+    !> Power [W] per orbit class of the mode on sp with F0 at the guiding-centre
+    !> position, the sum of fow_power_surface over s0 without a crossing surface:
+    !> every orbit starts at a point (s, theta, xi) of phase space and counts with
+    !> the volume |psi' D|/B^2 there,
+    !!   P = (pi/2) int ds dtheta dxi (2 pi)^2 v^2 |psi' D|/B^2
+    !!       sum_l sum_roots Re(i omega H_l^* S_l)/|dR_l/dv| at fixed (s, theta, xi).
+    !> Orbit kinds and losses end at sharp edges in phase space. A product grid
+    !> there converges with its first power and from one side, the scattered
+    !> points have no such bias. In v the edges are bisected, so that no
+    !> resonance next to one is missed. n_shifts sets of n_points of a Kronecker
+    !> sequence with independent shifts give the standard error of the sum.
+    !> confined: share of sp with s_range and v < u_max v_th on closed orbits.
+    subroutine fow_power_points(bf, mode, sp, s_range, n_points, n_shifts, l, n_u, u_max, power, &
+            error, status, confined, flr, n_gyro)
+        type(boozer_file_t), target, intent(in) :: bf
+        class(fow_mode_t), target, intent(in) :: mode
+        class(fow_species_t), target, intent(in) :: sp
+        real(dp), intent(in) :: s_range(2), u_max
+        integer, intent(in) :: n_points, n_shifts, l(:), n_u
+        real(dp), intent(out) :: power(3), error
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: confined
+        integer, intent(in), optional :: flr, n_gyro
+        ! Inverse powers of the root of x^4 = x + 1: a badly approximable
+        ! triple for the points, square roots for the shifts.
+        real(dp), parameter :: root = 1.2207440846057595_dp, &
+            step(3) = [1/root, 1/root**2, 1/root**3], &
+            jump(3) = [sqrt(2.0_dp), sqrt(3.0_dp), sqrt(5.0_dp)]
+        real(dp) :: x(3), part(3), ions(2), total(3, n_shifts), all(2), scale
+        integer :: i, k, st, failed
+        power = 0
+        error = 0
+        status = FOW_BAD_INPUT
+        if (n_points < 1 .or. n_shifts < 2 .or. n_u < 2 .or. u_max <= 0) return
+        if (s_range(1) < 0 .or. s_range(2) <= s_range(1)) return
+        total = 0
+        all = 0
+        failed = 0
+        !$omp parallel do collapse(2) schedule(dynamic, 4) private(x, part, ions, st) &
+        !$omp reduction(+:total, all, failed)
+        do k = 1, n_shifts
+            do i = 1, n_points
+                x = modulo(i*step + k*jump, 1.0_dp)
+                call point_power(bf, mode, sp, s_range(1) + x(1)*(s_range(2) - s_range(1)), &
+                    twopi*x(2), 2*x(3) - 1, l, n_u, u_max, part, ions, st, flr, n_gyro)
+                if (st /= FOW_OK) failed = failed + 1
+                total(:, k) = total(:, k) + part
+                all = all + ions
+            end do
+        end do
+        !$omp end parallel do
+        if (failed > 0) return
+        scale = (s_range(2) - s_range(1))*2*twopi/n_points
+        total = total*scale
+        power = sum(total, 2)/n_shifts
+        error = sqrt(sum((sum(total, 1) - sum(power))**2)/(n_shifts*(n_shifts - 1.0_dp)))
+        if (present(confined)) confined = all(1)/all(2)
+        status = FOW_OK
+    end subroutine fow_power_points
+
+    !> Integrand of fow_power_points at (s, theta, xi). ions: on closed orbits,
+    !> and all.
+    subroutine point_power(bf, mode, sp, s, theta, xi, l, n_u, u_max, part, ions, status, flr, &
+            n_gyro)
+        type(boozer_file_t), target, intent(in) :: bf
+        class(fow_mode_t), target, intent(in) :: mode
+        class(fow_species_t), target, intent(in) :: sp
+        real(dp), intent(in) :: s, theta, xi, u_max
+        integer, intent(in) :: l(:), n_u
+        real(dp), intent(out) :: part(3), ions(2)
+        integer, intent(out) :: status
+        integer, intent(in), optional :: flr, n_gyro
+        type :: sample_t
+            real(dp) :: v = 0
+            type(fow_orbit_t) :: orbit
+            logical :: closed = .false.
+        end type
+        ! Every interval in v adds at most two sides of an edge.
+        type(sample_t) :: a(3*n_u), new, low, high, mid
+        complex(dp) :: h(1), src(1)
+        real(dp) :: b, b_s, g, i, g_s, i_s, iota, psi_prime, n, n_s, tt, tt_s, vth, f0, rate(2)
+        integer :: j, k, it, na, st
+        part = 0
+        ions = 0
+        status = FOW_BAD_INPUT
+        call orbit_state(bf, s, theta, b, b_s, g, i, g_s, i_s, iota, psi_prime, st)
+        if (st /= ORBIT_OK) return
+        call sp%profile(s, n, n_s, tt, tt_s)
+        status = FOW_OK
+        if (n <= 0 .or. tt <= 0) return
+        vth = sqrt(2*tt/sp%mass)
+        na = 0
+        do j = 1, n_u
+            new = at(u_max*vth*j/n_u)
+            f0 = n*exp(-(new%v/vth)**2)/vth**3
+            ions = ions + volume(new%v)*f0*[merge(1, 0, new%closed), 1]
+            if (na > 0) then
+                if (.not. alike(new, a(na))) then
+                    low = a(na)
+                    high = new
+                    do it = 1, 24
+                        mid = at((low%v + high%v)/2)
+                        if (alike(mid, low)) then
+                            low = mid
+                        else
+                            high = mid
+                        end if
+                    end do
+                    a(na + 1) = low
+                    a(na + 2) = high
+                    na = na + 2
+                end if
+            end if
+            na = na + 1
+            a(na) = new
+        end do
+        do j = 1, na - 1
+            if (.not. (a(j)%closed .and. alike(a(j), a(j + 1)))) cycle
+            do k = 1, size(l)
+                if (resonance(a(j), l(k))*resonance(a(j + 1), l(k)) > 0) cycle
+                call refine(a(j), a(j + 1), l(k), mid)
+                if (.not. (mid%closed .and. alike(mid, a(j)))) cycle
+                low = at(mid%v*(1 - 1e-5_dp))
+                high = at(mid%v*(1 + 1e-5_dp))
+                if (.not. (alike(low, mid) .and. alike(high, mid))) cycle
+                rate = [resonance(low, l(k)), resonance(high, l(k))]
+                if (rate(1) == rate(2)) cycle
+                call fow_orbit(bf, mode, sp%mass, sp%charge, sp%mass*mid%v**2/2, &
+                    (1 - xi**2)*sp%mass*mid%v**2/(2*b), s, theta, sign(1.0_dp, xi), [l(k)], &
+                    mid%orbit, h, st, flr, n_gyro, sp, src)
+                if (st /= FOW_OK) cycle
+                associate (p => part(mid%orbit%orbit_class))
+                    p = p + pi/2*volume(mid%v)*real(iu*mode%omega*conjg(h(1))*src(1), dp) &
+                        *(high%v - low%v)/abs(rate(2) - rate(1))
+                end associate
+            end do
+        end do
+    contains
+        type(sample_t) function at(v)
+            real(dp), intent(in) :: v
+            complex(dp) :: none(0)
+            integer :: st_
+            at%v = v
+            call fow_orbit(bf, mode, sp%mass, sp%charge, sp%mass*v**2/2, &
+                (1 - xi**2)*sp%mass*v**2/(2*b), s, theta, sign(1.0_dp, xi), [integer ::], &
+                at%orbit, none, st_)
+            at%closed = st_ == FOW_OK
+        end function at
+
+        logical function alike(p, q)
+            type(sample_t), intent(in) :: p, q
+            alike = p%closed .eqv. q%closed
+            if (alike .and. p%closed) alike = p%orbit%orbit_class == q%orbit%orbit_class
+        end function alike
+
+        real(dp) function resonance(p, ll)
+            type(sample_t), intent(in) :: p
+            integer, intent(in) :: ll
+            resonance = ll*p%orbit%omega_theta + mode%n_tor*p%orbit%omega_zeta - mode%omega
+        end function resonance
+
+        !> (2 pi)^2 v^2 |psi' D|/B^2 [m^5 s^-2], D = G + iota I + rho_par (G I_psi - I G_psi).
+        real(dp) function volume(v)
+            real(dp), intent(in) :: v
+            volume = (twopi*v)**2*abs(psi_prime*(g + iota*i) + sp%mass*v*xi/(sp%charge*b) &
+                *(g*i_s - i*g_s))/b**2
+        end function volume
+
+        !> Illinois regula falsi on R_l(v) between two alike orbits.
+        subroutine refine(p, q, ll, c)
+            type(sample_t), intent(in) :: p, q
+            integer, intent(in) :: ll
+            type(sample_t), intent(out) :: c
+            real(dp) :: va, vb, ra, rb, r
+            integer :: it_, side
+            va = p%v
+            vb = q%v
+            ra = resonance(p, ll)
+            rb = resonance(q, ll)
+            side = 0
+            do it_ = 1, 100
+                c = at((va*rb - vb*ra)/(rb - ra))
+                if (.not. alike(c, p)) return
+                r = resonance(c, ll)
+                if (abs(vb - va) <= 1e-9_dp*c%v .or. abs(r) < 1e-9_dp*abs(mode%omega)) return
+                if (r*rb > 0) then
+                    vb = c%v
+                    rb = r
+                    if (side == -1) ra = ra/2
+                    side = -1
+                else
+                    va = c%v
+                    ra = r
+                    if (side == 1) rb = rb/2
+                    side = 1
+                end if
+            end do
+        end subroutine refine
+    end subroutine point_power
 
 end module milca_fow_drive

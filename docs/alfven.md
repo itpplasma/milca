@@ -709,6 +709,21 @@ Pitch-angle scattering is the binary step of Boozer and Kuo-Petravic (Phys.
 Fluids 24, 851 (1981)). `tae_drive` takes this route with a line
 `mc n_particles [periods [steps [seed]]]`.
 
+**Resonance sum from scattered orbits.** (26) labels an orbit by its crossing of the
+minimum of `B` and integrates on a product grid in `s0`, pitch and speed. Losses and
+the boundaries between passing and trapped orbits are sharp there, and the sum
+approaches its limit from below with the first power of the spacing.
+`fow_power_points` starts the orbits at scattered points `(s, theta, xi)` of phase
+space, where each counts with its own volume:
+
+```
+P = (pi/2) int ds dtheta dxi (2 pi)^2 v^2 |psi' D|/B^2 sum_l sum_{R_l = 0} Re(i omega H_l^* S_l)/|dR_l/dv|,   (29a)
+```
+
+with `dR_l/dv` at fixed `(s, theta, xi)` and the boundaries bisected in `v`. Shifts of
+the point sequence give the standard error. `tae_drive` takes this route with a line
+`points n_points n_shifts`.
+
 A marker on the resonance `R_l = 0` is trapped in the finite wave. At fixed `mu`
 and `E - (omega/N) Z e P_zeta` its phase `psi` obeys
 
@@ -728,6 +743,21 @@ CTest `alfven_mc_a3`, circular field `B = B0 (1 - eps0 s^(1/2) cos theta)`:
 | (26) under `(Z e, B) -> (-Z e, -B)`, which leaves all paths as they are | itself | equal to 1e-12 |
 | pitch moments | `exp(-nu t)`, `exp(-3 nu t)` | within the standard error |
 | lost share in a large wave | half the step | 3e-4 of all ions |
+| period of an orbit from 400 starts along a banana | the first start | 1e-10 |
+| (29a), 8 shifts of 512 points | (26) and markers | 1.3 %, within the standard error of 5 % |
+
+Power of the linear mode in the field of this test (`omega = 1.5e5 rad/s`,
+`n = n0 exp(-2.5 s)`), full resolution, +- one standard error:
+
+| `T_f` | markers | (29a), 4 x 32768 points, 60 speeds | (26), 48 surfaces, 96 pitches |
+|---|---|---|---|
+| 20 keV | 6.79e-3 +- 0.03e-3 W | 6.80e-3 +- 0.01e-3 W | 6.64e-3 W |
+| 80 keV | 2.87e-2 +- 0.01e-2 W | 2.86e-2 +- 0.01e-2 W | 2.81e-2 W |
+
+- **Same starting points.** 1e7 markers against `sum_l` of their orbit harmonics with the kernel of the same time window differ by 0.2 +- 0.2 % after 10 wave periods.
+- **Time.** 5, 10 and 20 periods give the same power within the standard error. From the harmonics it is X.
+- **Speeds.** 120 instead of 60 speeds change (29a) by 0.2 %.
+- **Losses.** 88.0 and 71.1 % of the ions are on closed orbits at 20 and 80 keV, 88.2 and 71.1 % of the markers stay.
 
 ## Next
 

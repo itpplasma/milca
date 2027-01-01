@@ -27,6 +27,10 @@
 !!     surfaces are then the crossings s0 at the minimum of B, sqrt(1 - lambda0) on
 !!     n_lambda Gauss-Legendre points, resonances bracketed on n_u speeds up to
 !!     u_max v_th for the harmonics l = mb_min..mb_max (Omega_tE = 0)
+!!   optionally a line "points n_points n_shifts" with the orbit-width line: the
+!!     power from orbits through scattered points of phase space with s_lo < s < s_hi
+!!     (fow_power_points) instead of surfaces, label 2, its standard error from
+!!     n_shifts shifts, and the share of promptly lost ions
 !!   optionally a line "mc n_particles [periods [steps [seed]]]": the power
 !!     from markers pushed for that many wave periods (milca_alfven_mc, default
 !!     10 periods, 20 steps per fastest phase) instead of a resonance sum, F0 of
@@ -89,7 +93,8 @@ end module tae_drive_adapters
 program tae_drive
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use tae_drive_adapters
-    use milca_fow_drive, only: fow_power_surface, FOW_OK, FOW_FLR_NONE, FOW_LABEL_CROSSING
+    use milca_fow_drive, only: fow_power_surface, fow_power_points, FOW_OK, FOW_FLR_NONE, &
+        FOW_LABEL_CROSSING
     use milca_alfven_mc, only: alfven_mc_options_t, alfven_mc_result_t, alfven_mc_power, &
         ALFVEN_MC_OK
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
@@ -111,8 +116,9 @@ program tae_drive
     integer :: unit, ntheta, nphi, nel, order, nh, j, k, st, ns, n_cheb, mb_min, mb_max, &
         n_tor, nfail, n_lambda, n_u, ios, local, opt(6)
     character(1024) :: line, table
-    logical :: fow, mc
-    real(dp) :: mc_opt(4)
+    logical :: fow, mc, points
+    integer :: n_points(2)
+    real(dp) :: mc_opt(4), p_points(3), p_error, confined
     type(alfven_mc_options_t) :: mc_run
     type(alfven_mc_result_t) :: mc_res
     type(global_mode_t), target :: gmode
@@ -133,6 +139,7 @@ program tae_drive
     read (unit, *) mb_min, mb_max, u_max, tol
     fow = .false.
     mc = .false.
+    points = .false.
     mc_opt = [0.0_dp, 10.0_dp, 20.0_dp, 1.0_dp]
     table = ''
     ! n_lambda n_u local flr n_gyro label; the slash keeps the defaults of absent ones.
@@ -151,6 +158,12 @@ program tae_drive
             if (.not. mc) error stop 'mc needs the number of particles'
             cycle
         end if
+        if (line(1:7) == 'points ') then
+            read (line(8:), *, iostat=ios) n_points
+            if (ios /= 0) error stop 'points needs the numbers of points and shifts'
+            points = .true.
+            cycle
+        end if
         read (line, *, iostat=ios) opt(1:2)
         line = trim(line)//' /'
         if (ios == 0) read (line, *, iostat=ios) opt
@@ -160,6 +173,7 @@ program tae_drive
     n_u = opt(2)
     local = opt(3)
     close (unit)
+    if (points .and. .not. fow) error stop 'points needs the line of the orbit width'
     if ((fow .or. mc) .and. omega_te /= 0) error stop 'finite orbit width needs Omega_tE = 0'
 
     call load_boozer_file(trim(adjustl(bc_path)), bf, st)
@@ -204,6 +218,14 @@ program tae_drive
     end if
     if (mc) then
         call monte_carlo()
+        stop
+    else if (points) then
+        call fow_power_points(bf, gmode, fast, [s_lo, s_hi], n_points(1), n_points(2), mb, n_u, &
+            u_max, p_points, p_error, st, confined, flr=opt(4), n_gyro=opt(5))
+        if (st /= FOW_OK) error stop 'sum over scattered orbits failed'
+        p_total = sum(p_points)
+        print '(a, es24.16, a, es24.16, a, es24.16, a, f9.5)', 'P_W ', p_total, ' gamma ', &
+            -p_total/(2*w_mode), ' +- ', p_error/(2*w_mode), ' lost ', 1 - confined
         stop
     else if (fow) then
         !$omp parallel do schedule(dynamic, 1) private(j, st) reduction(+:nfail)
