@@ -370,7 +370,8 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_line_gradient.f90 src/continuum/gk_miller.f90
     src/continuum/gk_turbulent_flux.f90
-    src/continuum/gk_tube_nonlinear.f90
+    src/generated/milca_gk_tube_leaves.f90 src/continuum/gk_tube_nonlinear.f90
+    src/continuum/gk_tube_gradient.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
@@ -1935,6 +1936,11 @@ add_executable(test_gk_tube_exb test/test_gk_tube_exb.f90)
 target_link_libraries(test_gk_tube_exb PRIVATE milca)
 add_test(NAME gk_tube_exb COMMAND test_gk_tube_exb ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_tube_exb fast CLASSES continuum TARGETS test_gk_tube_exb)
+add_executable(test_gk_tube_gradient test/test_gk_tube_gradient.f90)
+target_link_libraries(test_gk_tube_gradient PRIVATE milca)
+add_test(NAME gk_tube_gradient COMMAND test_gk_tube_gradient ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_gradient fast CLASSES continuum TARGETS test_gk_tube_gradient)
+set_tests_properties(gk_tube_gradient PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_gk_tube_chain test/test_gk_tube_chain.f90)
 target_link_libraries(test_gk_tube_chain PRIVATE milca)
 add_test(NAME gk_tube_chain COMMAND test_gk_tube_chain ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
@@ -2895,6 +2901,17 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-torus-orbit-regeneration
         -DLEAF=milca_edge_torus_orbit_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_gk_tube gen/gen_gk_tube.f90)
+    target_link_libraries(gen_gk_tube PRIVATE milca_gen_support)
+    foreach(language f90 cuh)
+        add_test(NAME gk_tube_leaf_regeneration_${language} COMMAND ${CMAKE_COMMAND}
+            -DGENERATOR=$<TARGET_FILE:gen_gk_tube>
+            -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_gk_tube_leaves.${language}
+            -DWORK=${CMAKE_BINARY_DIR}/gk-tube-regeneration-${language}
+            -DLEAF=milca_gk_tube_leaves.${language}
+            -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+        milca_test_labels(gk_tube_leaf_regeneration_${language} fast CLASSES continuum TARGETS gen_gk_tube)
+    endforeach()
     add_executable(gen_edge_divertor gen/gen_edge_divertor.f90)
     target_link_libraries(gen_edge_divertor PRIVATE milca_gen_support)
     add_test(NAME edge_divertor_leaf_regeneration COMMAND ${CMAKE_COMMAND}
