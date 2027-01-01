@@ -1,7 +1,7 @@
 # Engineering of the device
 
 Results and their discussion: [docs/magnets.md](../../docs/magnets.md), [docs/coil-stress.md](../../docs/coil-stress.md),
-[docs/power-plant.md](../../docs/power-plant.md).
+[docs/power-plant.md](../../docs/power-plant.md), [docs/shield.md](../../docs/shield.md).
 
 | File | Content |
 |---|---|
@@ -11,6 +11,11 @@ Results and their discussion: [docs/magnets.md](../../docs/magnets.md), [docs/co
 | `structure.csv` | its result |
 | `plant.py` | power, pulse, volumes and cost against two runs of PROCESS, [cfspopcon](https://github.com/cfs-energy/cfspopcon) (MIT, 9.0.2) and published designs, 5 s |
 | `plant.csv` | its result |
+| `shield.py` | cylinders, torus and first flights with [OpenMC](https://openmc.org) 0.16.0 (MIT), 45 min per pair of blanket and shield on 64 cores |
+| `shield.csv`, `shield_first.csv`, `shield_torus.csv` | its results, per neutron at the wall: tritons, heat in MeV with its statistical error |
+| `shield_fit.py` | writes `src/engineering/shield_table.f90` from them |
+| `neutrons.py` | `&neutrons` against the torus, PROCESS and published designs |
+| `neutrons.csv` | its result |
 
 PROCESS (MIT) is version 3.4.3 and later, commit 9536f7ae69312a578a9f348b19c0ac8d0b276a21. The coils of W7-X are
 `src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/coils.w7x` of [VMEC++](https://github.com/proximafusion/vmecpp) (MIT), commit 8ae32bc4387a9af5cfac22de05d5ca175847b127.
@@ -36,4 +41,10 @@ venv/bin/python structure.py ../../build/device_engineering coils.w7x > structur
 venv/bin/process -i large_tokamak_nof.IN.DAT && venv/bin/process -i helias_5b.IN.DAT
 python3 -m venv cfs && cfs/bin/pip install cfspopcon==9.0.2 'xarray<2025.7'
 cfs/bin/python plant.py ../../build/device_engineering large_tokamak_nof.MFILE.DAT helias_5b.MFILE.DAT > plant.csv
+PYTHONPATH=PROCESS venv/bin/python neutrons.py ../../build/device_engineering shield_torus.csv > neutrons.csv
+# OpenMC from conda-forge, cross sections from https://github.com/openmc-data-storage/FENDL-3.1d
+python shield.py cross_sections.xml lead_lithium-steel_water.csv lead_lithium steel_water 25000 20
+python shield.py cross_sections.xml shield_torus.csv torus 20000 20
+python shield.py cross_sections.xml first-ceramic.csv first ceramic 4000 10
+venv/bin/python shield_fit.py shield.csv shield_first.csv > ../../src/engineering/shield_table.f90
 ```

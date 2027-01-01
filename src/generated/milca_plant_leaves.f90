@@ -264,4 +264,129 @@ pure elemental subroutine pulse_flux_vjp(r, e, k, c, li, ce, bp, mu0, pi, blex, 
 
 end subroutine pulse_flux_vjp
 
+
+pure elemental subroutine breeding(t, s, a1, l1, p1, a0, l0, p0, q)
+    real(dp), intent(in) :: t, s, a1, l1, p1, a0, l0, p0
+    real(dp), intent(out) :: q
+    real(dp) :: q_a0_one_m_exp_val
+
+    q_a0_one_m_exp_val = a0*(1 - exp(-exp(p0*log(t/l0))))
+    q = s*(q_a0_one_m_exp_val - s*(q_a0_one_m_exp_val - a1*(1 - exp(-exp(p1*log(t/l1))))))
+
+end subroutine breeding
+
+
+pure elemental subroutine breeding_jvp(t, s, a1, l1, p1, a0, l0, p0, dt, ds, da1, dl1, dp1, da0, &
+        dl0, dp0, dq)
+    real(dp), intent(in) :: t, s, a1, l1, p1, a0, l0, p0, dt, ds, da1, dl1, dp1, da0, dl0, dp0
+    real(dp), intent(out) :: dq
+    real(dp) :: t_inv_l0, log_t_inv_l0, exp_log_t_inv_l0_p0, dq_exp_val, dq_one_m_dq_exp_val, inv_t, &
+        dq_prod, dq_one_m_dq_exp_val_da0, t_inv_l1, log_t_inv_l1, exp_log_t_inv_l1_p1, dq_exp_val_2, &
+        one_m_dq_exp_val_2
+
+    t_inv_l0 = t/l0
+    log_t_inv_l0 = log(t_inv_l0)
+    exp_log_t_inv_l0_p0 = exp(log_t_inv_l0*p0)
+    dq_exp_val = exp(-exp_log_t_inv_l0_p0)
+    dq_one_m_dq_exp_val = 1 - dq_exp_val
+    inv_t = 1.0_dp/t
+    dq_prod = exp_log_t_inv_l0_p0*dq_exp_val*(log_t_inv_l0*dp0 + inv_t*p0*(dt - t_inv_l0*dl0))
+    dq_one_m_dq_exp_val_da0 = dq_one_m_dq_exp_val*da0
+    t_inv_l1 = t/l1
+    log_t_inv_l1 = log(t_inv_l1)
+    exp_log_t_inv_l1_p1 = exp(log_t_inv_l1*p1)
+    dq_exp_val_2 = exp(-exp_log_t_inv_l1_p1)
+    one_m_dq_exp_val_2 = 1 - dq_exp_val_2
+    dq = a0*(dq_one_m_dq_exp_val*ds + dq_prod*s) + s*(dq_one_m_dq_exp_val_da0 - ds* &
+        (dq_one_m_dq_exp_val*a0 - one_m_dq_exp_val_2*a1)*2 + s*(exp_log_t_inv_l1_p1*dq_exp_val_2*a1* &
+        (log_t_inv_l1*dp1 + inv_t*p1*(dt - t_inv_l1*dl1)) + one_m_dq_exp_val_2*da1 - &
+        (dq_one_m_dq_exp_val_da0 + dq_prod*a0)))
+
+end subroutine breeding_jvp
+
+
+pure elemental subroutine breeding_vjp(t, s, a1, l1, p1, a0, l0, p0, bq, gt, gs, ga1, gl1, gp1, ga0, &
+        gl0, gp0)
+    real(dp), intent(in) :: t, s, a1, l1, p1, a0, l0, p0, bq
+    real(dp), intent(out) :: gt, gs, ga1, gl1, gp1, ga0, gl0, gp0
+    real(dp) :: inv_l0, log_inv_l0_t, exp_log_inv_l0_t_p0, exp_val, one_m_s, prod, prod_p0, inv_l1, &
+        log_inv_l1_t, exp_log_inv_l1_t_p1, exp_val_2, prod_2, prod_2_p1, bq_s, one_m_exp_val, &
+        one_m_exp_val_a0, one_m_exp_val_2
+
+    inv_l0 = 1.0_dp/l0
+    log_inv_l0_t = log(inv_l0*t)
+    exp_log_inv_l0_t_p0 = exp(log_inv_l0_t*p0)
+    exp_val = exp(-exp_log_inv_l0_t_p0)
+    one_m_s = 1 - s
+    prod = exp_log_inv_l0_t_p0*exp_val*one_m_s*a0
+    prod_p0 = prod*p0
+    inv_l1 = 1.0_dp/l1
+    log_inv_l1_t = log(inv_l1*t)
+    exp_log_inv_l1_t_p1 = exp(log_inv_l1_t*p1)
+    exp_val_2 = exp(-exp_log_inv_l1_t_p1)
+    prod_2 = exp_log_inv_l1_t_p1*exp_val_2*a1*s
+    prod_2_p1 = prod_2*p1
+    bq_s = bq*s
+    one_m_exp_val = 1 - exp_val
+    one_m_exp_val_a0 = one_m_exp_val*a0
+    one_m_exp_val_2 = 1 - exp_val_2
+    gt = bq_s*(prod_2_p1 + prod_p0)/t
+    gs = bq*(one_m_exp_val_a0 - s*(one_m_exp_val_a0 - one_m_exp_val_2*a1)*2)
+    ga1 = bq_s*one_m_exp_val_2*s
+    gl1 = -prod_2_p1*bq_s*inv_l1
+    gp1 = prod_2*bq_s*log_inv_l1_t
+    ga0 = bq_s*one_m_exp_val*one_m_s
+    gl0 = -inv_l0*bq_s*prod_p0
+    gp0 = bq_s*log_inv_l0_t*prod
+
+end subroutine breeding_vjp
+
+
+pure elemental subroutine attenuation(t, s, c1, c2, c3, c4, c5, c6, q)
+    real(dp), intent(in) :: t, s, c1, c2, c3, c4, c5, c6
+    real(dp), intent(out) :: q
+
+    q = exp(c1 + s*(c3 + c5*s + c6*t) + t*(c2 + c4*t))
+
+end subroutine attenuation
+
+
+pure elemental subroutine attenuation_jvp(t, s, c1, c2, c3, c4, c5, c6, dt, ds, dc1, dc2, dc3, dc4, &
+        dc5, dc6, dq)
+    real(dp), intent(in) :: t, s, c1, c2, c3, c4, c5, c6, dt, ds, dc1, dc2, dc3, dc4, dc5, dc6
+    real(dp), intent(out) :: dq
+    real(dp) :: c4_t, c5_s, c3_p_c6_t
+
+    c4_t = c4*t
+    c5_s = c5*s
+    c3_p_c6_t = c3 + c6*t
+    dq = exp(c1 + s*(c5_s + c3_p_c6_t) + t*(c4_t + c2))*(dc1 + ds*(c3_p_c6_t + c5_s*2) + dt*(c2 + &
+        c4_t*2 + c6*s) + s*(dc3 + dc5*s) + t*(dc2 + dc4*t + dc6*s))
+
+end subroutine attenuation_jvp
+
+
+pure elemental subroutine attenuation_vjp(t, s, c1, c2, c3, c4, c5, c6, bq, gt, gs, gc1, gc2, gc3, &
+        gc4, gc5, gc6)
+    real(dp), intent(in) :: t, s, c1, c2, c3, c4, c5, c6, bq
+    real(dp), intent(out) :: gt, gs, gc1, gc2, gc3, gc4, gc5, gc6
+    real(dp) :: c4_t, c2_p_c6_s, c5_s, bq_exp_total, bq_exp_total_t, bq_exp_total_s
+
+    c4_t = c4*t
+    c2_p_c6_s = c2 + c6*s
+    c5_s = c5*s
+    bq_exp_total = bq*exp(c1 + s*(c5_s + c3) + t*(c4_t + c2_p_c6_s))
+    bq_exp_total_t = bq_exp_total*t
+    bq_exp_total_s = bq_exp_total*s
+    gt = bq_exp_total*(c2_p_c6_s + c4_t*2)
+    gs = bq_exp_total*(c3 + c5_s*2 + c6*t)
+    gc1 = bq_exp_total
+    gc2 = bq_exp_total_t
+    gc3 = bq_exp_total_s
+    gc4 = bq_exp_total_t*t
+    gc5 = bq_exp_total_s*s
+    gc6 = bq_exp_total_t*s
+
+end subroutine attenuation_vjp
+
 end module milca_plant_leaves

@@ -1,7 +1,8 @@
 !> Can the device be built around this plasma? Radial build and stresses (docs/coil-stress.md),
-!! limits of the superconductor (docs/magnets.md), pulse, power, mass and cost (docs/power-plant.md).
+!! limits of the superconductor (docs/magnets.md), pulse, power, mass and cost (docs/power-plant.md),
+!! breeding and neutrons at the coils (docs/shield.md).
 !! Usage: device_engineering INPUT, with any number of namelists &radial_build, &coil_stress, &magnet,
-!! &pulse, &core_mass and &plant in INPUT (doc/user/device-engineering.md, examples/engineering).
+!! &pulse, &core_mass, &neutrons and &plant in INPUT (doc/user/device-engineering.md, examples/engineering).
 program device_engineering
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, iostat_end
     use milca_coils_3d, only: coil_set_t, coil_mu0
@@ -10,6 +11,7 @@ program device_engineering
     use milca_superconductor
     use milca_coil_stress
     use milca_power_plant
+    use milca_neutron_shield
     use milca_pulse_length
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -75,6 +77,14 @@ program device_engineering
     ! mature, yearly interest, years of construction and of operation
     real(dp) :: burn_time, dwell_time, availability, interest, construction_years, life_years
     character(8) :: maturity
+    ! Names of blanket and shield, thicknesses in front of the coil [m], share of the neutrons whose wall
+    ! has a blanket, load of the wall in front of the coil [W/m^2], area of this wall [m^2], years at full
+    ! power, highest fluence [1/m^2] and heat [W/m^3] of the conductor
+    character(16) :: blanket_name, shield_name
+    real(dp) :: blanket_thickness, shield_thickness, coverage, wall_load, wall_area, full_power_years, &
+        highest_fluence, highest_heat
+    namelist /neutrons/ title, blanket_name, shield_name, blanket_thickness, shield_thickness, coverage, &
+        wall_load, wall_area, full_power_years, highest_fluence, highest_heat, p_fusion
     namelist /pulse/ title, major_radius, minor_radius, elongation, current, inductive_share, &
         internal_inductance, ejima, beta_poloidal, flux_swing, lost_flux, loop_volts, temperature_axis, &
         density_axis, temperature_edge, density_edge, peaking, zeff, q_edge
@@ -132,6 +142,12 @@ program device_engineering
     end do
     do
         call defaults
+        read (io, nml=neutrons, iostat=status, iomsg=reason)
+        if (ended('neutrons')) exit
+        call neutron_limits
+    end do
+    do
+        call defaults
         read (io, nml=plant, iostat=status, iomsg=reason)
         if (ended('plant')) exit
         call plant_power
@@ -160,6 +176,8 @@ contains
         elongation = 1; current = 0; inductive_share = 1; internal_inductance = 0.85_dp; ejima = 0.45_dp
         beta_poloidal = 0; flux_swing = 0; lost_flux = 30; loop_volts = 0; temperature_axis = 0; density_axis = 0
         temperature_edge = 100; density_edge = 1.0e19_dp; peaking = 1; zeff = 1.5_dp; q_edge = 3
+        blanket_name = ''; shield_name = ''; blanket_thickness = 0; shield_thickness = 0; coverage = 1
+        wall_load = 0; wall_area = 0; full_power_years = 0; highest_fluence = 1.0e23_dp; highest_heat = 2.0e3_dp
         half_axes = 0; inside = 0; outside = 0; above = 0; density = 0; names = ''; coil_mass = 0
         p_fusion = 0; p_neutron = 0; p_charged = 0; p_beam = 0; p_electron_cyclotron = 0; p_ion_cyclotron = 0
         p_lower_hybrid = 0; p_other = 0; plug_efficiency = 0.4_dp; p_base = 0; p_cold = 0
@@ -532,6 +550,36 @@ contains
             overnight*exp([-spread, 0.0_dp, spread])*mean/1e6_dp
         print '(2x, a, 3es11.3)', 'cost of electricity [$/MWh]                         ', price
     end subroutine plant_power
+
+    !> Breeding, and what the coil behind blanket and shield receives
+    subroutine neutron_limits
+        type(neutron_shield_t) :: n
+        real(dp) :: fluence
+        call neutron_shield(blanket_name, shield_name, [blanket_thickness, shield_thickness], coverage, wall_load, &
+            n, status)
+        if (status /= 0) call fail('blanket_name is lead_lithium, ceramic or flibe, shield_name steel_water, ' &
+            //'carbide_water or titanium_hydride, with their thicknesses, wall_load and coverage up to 1')
+        print '(a)', '# '//trim(title)
+        if (.not. n%inside) print '(a)', 'OUTSIDE OF THE RANGE of the Monte Carlo runs: wider error'
+        call row('tritium per neutron', n%tritium, n%tritium_error)
+        print '(2x, 2(a, f8.4))', 'change per cm of blanket', n%dtritium(1)/100, ',  per coverage', n%dtritium(2)
+        call row('multiplication of the neutron power', n%multiplication, n%multiplication_error)
+        if (p_fusion > 0) call row('tritium burned in a year at full power [kg]', &
+            tritium_burned(1e6_dp*p_fusion, 3.15576e7_dp), 1.0e-3_dp)
+        if (.not. wall_load > 0) return
+        call row('heat at the front of the coil [kW/m^3]', n%front/1e3_dp, n%error(1))
+        call row('over the highest allowed heat', n%front/highest_heat, n%error(1))
+        call row('heat of the coil per area of the wall [W/m^2]', n%coil, n%error(2))
+        if (wall_area > 0) call row('heat of the coil [kW]', n%coil*wall_area/1e3_dp, n%error(2))
+        call row('flux of fast neutrons at the coil [1/m^2/s]', n%flux, n%error(3))
+        if (full_power_years > 0) then
+            fluence = n%flux*full_power_years*3.15576e7_dp
+            call row('fast fluence over the highest allowed', fluence/highest_fluence, n%error(3))
+        end if
+        ! Thickness of shield for a tenth
+        print '(2x, 2(a, f6.1), a)', 'a tenth of the heat needs', -log(10.0_dp)/n%slope(2, 1)*100, &
+            ' cm of shield or', -log(10.0_dp)/n%slope(1, 1)*100, ' cm of blanket more'
+    end subroutine neutron_limits
 
     subroutine outside_range(text, error)
         character(*), intent(in) :: text

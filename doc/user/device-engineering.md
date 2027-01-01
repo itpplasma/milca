@@ -4,15 +4,17 @@ title: Engineering of the device
 `device_engineering` tells whether a tokamak or stellarator can be built around its plasma: radial build, forces and stresses of the coils
 ([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/coil-stress.md)), field at the conductor and margins of the superconductor
 ([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/magnets.md)), and length of the pulse, net electric power, mass and cost
-([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/power-plant.md)).
+([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/power-plant.md)), and tritium breeding, heat and fast neutrons at the coils
+([equations, errors and comparisons](https://github.com/itpplasma/milca/blob/main/docs/shield.md)).
 
 ```sh
 build/device_engineering examples/engineering/structure.nml
 build/device_engineering examples/engineering/magnets.nml
 build/device_engineering examples/engineering/plant.nml
+build/device_engineering examples/engineering/neutrons.nml
 ```
 
-The input holds any number of namelists `&radial_build`, `&coil_stress`, `&magnet`, `&pulse`, `&core_mass` and `&plant`. Each has an optional `title`. Lengths in m, fields in T, currents in A, temperatures in K, stresses in Pa, masses in kg.
+The input holds any number of namelists `&radial_build`, `&coil_stress`, `&magnet`, `&pulse`, `&core_mass`, `&neutrons` and `&plant`. Each has an optional `title`. Lengths in m, fields in T, currents in A, temperatures in K, stresses in Pa, masses in kg.
 
 ## Radial build of a tokamak
 
@@ -66,7 +68,7 @@ The output has the largest field and where it is, the force per length of coils 
 
 - `OUTSIDE OF THE RANGE` means that the critical surface was not measured at this field or temperature. The error is larger.
 - Strands of different makers differ by 30 %, tapes by more. Use `measured_density` for a design.
-- A quench and the heating by neutrons are not included.
+- A quench is not included. The heat of neutrons follows from `&neutrons`.
 
 ## Pulse of a tokamak
 
@@ -86,6 +88,23 @@ The output has the largest field and where it is, the force per length of coils 
 
 `&core_mass` takes up to 12 shells from inside: `inside`, `outside`, `above` are their thicknesses at the inner side, outer side and top, `density` in kg/m^3, `names`. `half_axes` are those of the
 inner face of the first shell, `major_radius` its centre, `coil_mass` coils and supports in kg.
+
+## Blanket and shield
+
+| Entry of `&neutrons` | Meaning | Default |
+|---|---|---|
+| `blanket_name`, `blanket_thickness` | `lead_lithium`, `ceramic` or `flibe`, 0.2 to 1.2 m | |
+| `shield_name`, `shield_thickness` | `steel_water`, `carbide_water` or `titanium_hydride`, with the vacuum vessel, 0.15 to 0.8 m | |
+| `coverage` | share of the neutrons whose first wall has a blanket, by the load from [neutron_load](mhd/neutron-load.html) | 1 |
+| `wall_load` | neutron load of the wall in front of the coil in W/m^2 | 0 |
+| `wall_area` | area of this wall, for the heat of the coil | 0 |
+| `full_power_years` | for the fluence | 0 |
+| `highest_fluence`, `highest_heat` | limits of the coil in 1/m^2 and W/m^3 | 1e23, 2000 |
+| `p_fusion` | in MW, for the burned tritium | 0 |
+
+- More than 1 triton per neutron is needed, because tritium is lost, decays and starts further plants.
+- Gaps and ducts are not included. They can raise heat and fluence by orders of magnitude.
+- Use the printed `multiplication` in `&plant`.
 
 ## Power and cost
 
