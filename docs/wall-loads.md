@@ -233,7 +233,7 @@ code / in MILCA and, in brackets, the births that only the code / only MILCA los
 Most of the differences are chaotic orbits: of 2048 births, a smaller tolerance alone changes the fate of 57 in W7-X, 10 in NCSX and 205 in LHD, another code that of 59 to 78, 18 to 45 and 245 to
 255. The numbers lost agree within \(2.3\,(a+b)^{1/2}\), with \(a\) and \(b\) the two counts in brackets.
 
-The difference to FIRM3D in NCSX is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and its stored \(B\) is not that of its geometry and \(\lambda\). After 0.1 ms FIRM3D
+The difference to FIRM3D in NCSX is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and the \(B\) of booz_xform in it is not that of geometry and \(\lambda\) in MILCA and SIMPLE. After 0.1 ms FIRM3D
 and MILCA lose 52 other births, and none with the \(B\) of booz_xform in MILCA.
 
 Alpha particles followed with collisions, published against calculated share of their energy that reaches the wall:
