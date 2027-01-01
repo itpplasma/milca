@@ -8,8 +8,8 @@ program test_power_ledger
     character(16) :: argument
 
     call get_command_argument(1, argument)
-    if (argument == 'unlike') then
-        call unlike()
+    if (argument == 'unlike' .or. argument == 'share') then
+        call unlike(argument == 'share')
         stop
     end if
     call names()
@@ -47,11 +47,15 @@ contains
         failed = failed .or. .not. holds
     end subroutine require
 
-    subroutine unlike()
-        type(power_ledger_t) :: a
+    subroutine unlike(share)
+        logical, intent(in) :: share
+        type(power_ledger_t) :: a, b
         real(dp) :: ratio
-        a = example()
-        ratio = a%get(GAIN_INPUT)/a%get(GAIN_AUXILIARY)
+        a = example(); b = a; b%line_share = 1
+        ! What does not hold the share compares
+        ratio = a%get(LOSS_THERMAL)/b%get(LOSS_THERMAL)
+        if (share) ratio = a%get(LOSS_REDUCED)/b%get(LOSS_REDUCED)
+        if (.not. share) ratio = a%get(GAIN_INPUT)/a%get(GAIN_AUXILIARY)
         print *, 'no stop', ratio
     end subroutine unlike
 
@@ -74,7 +78,8 @@ contains
             14.931219_dp, 2.424916_dp], neutron = 8.071318_dp, u = 931.494102_dp
         integer, parameter :: z(ions) = [1, 1, 1, 2, 2], a(ions) = [1, 2, 3, 3, 4]
         real(dp) :: change(ions), row(entries), energy, free
-        integer :: channel, ion, free_neutrons, partner
+        type(power_ledger_t) :: l
+        integer :: channel, ion, pair, other, free_neutrons, partner
         do channel = 1, channels
             do ion = 1, ions
                 row = balance_row(BALANCE_NEUTRON + 3*(ion - 1) + 2)
@@ -88,12 +93,22 @@ contains
             call check('energy of the reaction [MeV]', reaction_energy(channel), energy, &
                 merge(1.0e-3_dp, 5.0e-4_dp, channel == CHANNEL_DT))
             call require('a neutron or none', free_neutrons == merge(1, 0, channel <= CHANNEL_DDN))
+            ! Alone in the plasma, each kind of pairs with its own rate
+            do other = 1, channels
+                do pair = 1, pairs
+                    call l%set(reaction(other, pair), merge(real(pair, dp), 0.0_dp, other == channel))
+                end do
+            end do
+            call l%derive()
+            call check('neutrons of 6 reactions', l%value(NEUTRON_RATE), 6*free, 1.0e-12_dp)
             if (free_neutrons == 0) cycle
             partner = maxloc(change, 1)
             associate (heavy => a(partner)*u + excess(partner), light => u + neutron)
-                ! The speed of the neutron, 0.17 c, changes its share by less than 1 %
+                ! Energy and momentum with the speed of light. The masses give 14.03 MeV for D-T, the
+                ! customary value differs by 0.04 MeV
                 call check('energy of the neutron [MeV]', neutron_energy(channel), &
-                    energy*heavy/(heavy + light), 1.0e-2_dp*energy)
+                    energy*(energy + 2*heavy)/(2*(heavy + light + energy)), &
+                    merge(5.0e-2_dp, 2.0e-3_dp, channel == CHANNEL_DT))
             end associate
         end do
     end subroutine nuclei
@@ -217,7 +232,7 @@ contains
         real(dp) :: defect, relative, tangent(entries)
         integer :: status
         l = example()
-        l%origin(P_SHINE) = ORIGIN_UNKNOWN; l%origin(LOSS_THERMAL:NEUTRON_RATE) = ORIGIN_UNKNOWN
+        l%origin(P_SHINE) = ORIGIN_UNKNOWN ! The derived entries of before have to go
         call l%derive()
         call l%balance(BALANCE_EXTERNAL, defect, relative, status)
         call require('open balance', status == VERDICT_OPEN)

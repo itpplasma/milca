@@ -10,7 +10,11 @@ add_test(NAME power_ledger COMMAND test_power_ledger)
 add_test(NAME power_ledger_unlike COMMAND test_power_ledger unlike)
 set_tests_properties(power_ledger_unlike PROPERTIES
     PASS_REGULAR_EXPRESSION "power ledger: unlike definitions")
-set_tests_properties(power_ledger power_ledger_unlike PROPERTIES TIMEOUT 30)
+add_test(NAME power_ledger_share COMMAND test_power_ledger share)
+set_tests_properties(power_ledger_share PROPERTIES
+    PASS_REGULAR_EXPRESSION "power ledger: unlike shares of the line radiation")
+milca_test_labels(power_ledger_share fast CLASSES core TARGETS test_power_ledger)
+set_tests_properties(power_ledger power_ledger_unlike power_ledger_share PROPERTIES TIMEOUT 30)
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
 foreach(name model_budget scaling_law model_chain)

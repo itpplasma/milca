@@ -3,7 +3,7 @@
 Where does the launched power go, and which loss power, confinement time, gain or mean density does a number refer to?
 
 Every program writes its results as one ledger (`src/core/power_ledger.f90`). A quantity that exists in several conventions has one entry per convention.
-The quotient or difference of two unlike entries stops with both definitions.
+The quotient or difference of two unlike entries stops with both definitions, and so does `loss_reduced` with another share \(\lambda\) of the line radiation.
 
 ## Balances
 
@@ -40,6 +40,9 @@ unknown, `loss_reduced` for radiation that is not split.
 | D(d,p)T | 4.033 | |
 | ³He(d,p)⁴He | 18.353 | |
 
+The energies follow from the atomic masses. Only the D-T neutron has the customary 14.07 MeV of the other modules and of most codes: energy and momentum of two bodies at rest
+give 14.03 MeV, hence 3.56 and not 3.52 MeV for the alpha particle. Every alpha power with this value is 1.2 % low.
+
 The rates are kept apart for thermal, beam-target and beam-beam pairs.
 
 ## Conventions
@@ -50,7 +53,7 @@ The rates are kept apart for thermal, beam-target and beam-beam pairs.
 | Loss power | Definition | Used by |
 |---|---|---|
 | `loss_thermal` | \(P_h-\dot W_{th}\), radiation not subtracted | ITPA database, IPB98(y,2), ITPA20 [1, 2] |
-| `loss_reduced` | the same \(-P_{br}-P_{syn}-\lambda P_{line}\), \(\lambda=1/3\) | ITER design [3] |
+| `loss_reduced` | the same \(-P_{br}-P_{syn}-\lambda P_{line}\), \(\lambda=1/3\) | ITER design [3], \(\lambda\) from its 86 MW |
 | `p_transport` | through the separatrix, all radiation of the core subtracted | loads of the divertor |
 | `loss_confined` | \(P_A+P_\Omega+P_c-\dot W\) | all losses of a plasma, lost fast ions too |
 | `loss_input` | \(P_L+P_\Omega-\dot W\) | TFTR [4] |
@@ -105,7 +108,7 @@ the last digit of the result.
 | | `tau_reduced` [s] | 3.74 | 3.7 | 0.15 |
 
 - The definition changes a number more than its error. JET 42976 has a gain of 0.55 over the input and 0.95 ± 0.17 over the losses. ITER has 3.7 s with and 2.7 s without radiation subtracted.
-- Table II of [5] prints \(P_{DT}/P_{abs}=0.60\) next to \(P_{DT}=14.2\) and \(P_{abs}=21.9\) MW, whose quotient is 0.65. The denominator of the printed value is not stated.
+- Table II of [5] prints \(P_{DT}/P_{abs}=0.60\) next to \(P_{DT}=14.2\) and \(P_{abs}=21.9\) MW, whose quotient is 0.65. The printed value follows with the whole heat to the thermal plasma, 23.5 MW with the alpha particles.
 - The table of TFTR does not print the ohmic power. 0 to 1 MW is assumed and enters the tolerance. At 80539 the deviation uses 90 % of it.
 - JET 42746 is a weak test: leaving out the shine-through also stays within the tolerance. At 42940 it does not.
 - \(P_\Omega\) and rotation: [5] counts the energy of rotation apart. The ledger has no entry for it, so its \(Q^P_{tot}\) is not recomputed.

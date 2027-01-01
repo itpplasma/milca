@@ -77,10 +77,13 @@ module milca_power_ledger
         VERDICT_TRIVIAL = 3
 
     !> Energy of a reaction in MeV, all and of its neutron, from the atomic masses and the recoil of
-    !! two bodies at rest before. D-T rounded as in the other modules
+    !! two bodies at rest before. The D-T neutron has the customary 14.07 MeV of the other modules,
+    !! the masses give 14.03, so that alpha particles get 3.52 instead of 3.56 MeV
     real(dp), parameter, public :: reaction_energy(channels) = [17.59_dp, 3.269_dp, 4.033_dp, &
         18.353_dp]
     real(dp), parameter, public :: neutron_energy(channels) = [14.07_dp, 2.450_dp, 0.0_dp, 0.0_dp]
+    !> Entries that LOSS_REDUCED defines, and with it the share of the line radiation
+    integer, parameter :: shared(*) = [LOSS_REDUCED, TAU_REDUCED]
     !> Nuclei per reaction used up and made, (ion, reaction)
     integer, parameter :: used(ions, channels) = reshape([0, 1, 1, 0, 0, 0, 2, 0, 0, 0, &
         0, 2, 0, 0, 0, 0, 1, 0, 1, 0], [ions, channels])
@@ -100,6 +103,7 @@ module milca_power_ledger
         !! Value that keeps its definition. Quotient and difference of unlike ones stop.
         real(dp) :: value = 0
         integer :: entry = 0
+        real(dp) :: line_share = 0 !! Of the ledger if the definition of the entry holds it
     end type quantity_t
 
     type :: power_ledger_t
@@ -532,18 +536,23 @@ contains
             error stop 1
         end if
         q = quantity_t(self%value(at), at)
+        if (any(at == shared)) q%line_share = self%line_share
     end function ledger_get
 
     pure subroutine ledger_derive(self)
         !! Loss powers, confinement times, gains and neutrons for which all terms are known. A
-        !! given value stays.
+        !! given value stays. One calculated earlier, of which a term is not known any more, goes.
         class(power_ledger_t), intent(inout) :: self
         real(dp) :: above(entries), below(entries), denominator
         logical :: found
         integer :: at
         do at = LOSS_THERMAL, NEUTRON_RATE
             call quotient_of(self, at, above, below, denominator, found)
-            if (found) call self%set(at, dot_product(above, self%value)/denominator)
+            if (found) then
+                call self%set(at, dot_product(above, self%value)/denominator)
+            else if (self%origin(at) /= ORIGIN_GIVEN) then
+                call self%set(at, 0.0_dp, ORIGIN_UNKNOWN)
+            end if
         end do
     end subroutine ledger_derive
 
@@ -713,6 +722,11 @@ contains
     subroutine require_same(a, b)
         type(quantity_t), intent(in) :: a, b
         type(entry_t) :: e, f
+        if (abs(a%line_share - b%line_share) > 1.0e-3_dp .and. a%entry == b%entry) then
+            write (error_unit, '(a, 2f8.4)') 'power ledger: unlike shares of the line radiation', &
+                a%line_share, b%line_share
+            error stop 1
+        end if
         if (a%entry == b%entry .and. a%entry > 0) return
         e = entry_of(a%entry); f = entry_of(b%entry)
         write (error_unit, '(a)') 'power ledger: unlike definitions'
