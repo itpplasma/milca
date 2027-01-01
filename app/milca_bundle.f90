@@ -244,6 +244,8 @@ contains
         type(vmec_state_t) :: state
         integer :: k, status
         target = trim(words(size(words)))
+        if (file_format(target//'/bundle.nml') /= 'missing') call fail(target//'/bundle.nml exists and '// &
+            'may hold profiles that are not in the files. Move it away or name another directory')
         call bundle_start(bundle)
         bundle%device = 'tokamak'
         do k = 2, size(words) - 1
