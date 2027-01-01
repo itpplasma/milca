@@ -8,7 +8,8 @@
 !! nky = 1 + (ny - 1)/3 and nkx = 1 + 2 ((nx - 1)/3) the modes that survive
 !! the 2/3 rule on an nx x ny grid. Twist and shift (GX's "linked" boundary)
 !! fixes x0 = y0 jtwist/(2 shat gds21(-pi)/gds22(-pi)) and continues the mode
-!! i at z = pi into the mode i - j jtwist at z = -pi; a chain end has h = 0
+!! i at z = pi into the mode i - j jtwist at z = -pi; with periodic every mode
+!! continues in itself, for a given x0. A chain end has h = 0
 !! outside and no linear change of G at its inflow point, as in GK1. With n = int J0 G F_M
 !! and D = 1 + tau - int J0^2 F_M, quasineutrality with Boltzmann electrons
 !! that respond to phi - <phi> (GX iphi00 = 2) reads
@@ -46,7 +47,7 @@ module milca_gk_tube_nonlinear
     implicit none
     private
     public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
-        gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment, gk_nl_chain_apply, &
+        gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment, gk_nl_line, gk_nl_chain_apply, &
         gk_nl_to_grid, gk_nl_from_grid
     real(dp), parameter :: pi = 4*atan(1.0_dp)
 
@@ -72,6 +73,8 @@ module milca_gk_tube_nonlinear
         integer :: p_perp = 2, p_v = 4, p_mu = 6
         real(dp) :: cfl = 0.9_dp, dt_max = 0.05_dp
         logical :: par_fourier = .false., nu_v_kpar = .false.
+        !> Every mode periodic on the segment, k_x = i/x0 with the given x0
+        logical :: periodic = .false.
         real(dp) :: damp_ends = 0, dt_step = 1
         !> Strang splitting with s-stage RKC collisions for rkc_stages >= 2
         integer :: rkc_stages = 0
@@ -130,12 +133,30 @@ contains
         g%cvdrift = e%cvdrift(r); g%gbdrift = e%gbdrift(r)
         g%cvdrift0 = e%cvdrift0(r); g%gbdrift0 = e%gbdrift0(r)
         g%gradpar = e%gradpar(k1); g%shat = e%shat; g%kxfac = e%kxfac
-        allocate (g%dbdz(nz))
-        do k = 1, nz
-            g%dbdz(k) = (g%bmag(modulo(k - 3, nz) + 1) - 8*g%bmag(modulo(k - 2, nz) + 1) &
-                + 8*g%bmag(modulo(k, nz) + 1) - g%bmag(modulo(k + 1, nz) + 1))/(12*(g%z(2) - g%z(1)))
-        end do
+        g%dbdz = slope(g%bmag, g%z(2) - g%z(1))
     end subroutine gk_nl_segment
+
+    !> A periodic tube from the fields line(:, k) of field_line (milca_itg_lines) or gk_miller_line at equal steps dl
+    !> of the arc length: B, |grad x|^2, |grad y|^2, grad x.grad y, and curvature and grad-B drift for y and for x.
+    pure subroutine gk_nl_line(line, dl, g)
+        real(dp), intent(in) :: line(:, :), dl
+        type(gk_nl_geometry_t), intent(out) :: g
+        integer :: k, nz
+        nz = size(line, 2)
+        g%shat = 1; g%gradpar = 2*pi/(nz*dl)
+        g%z = [(2*pi*(k - 1)/nz - pi, k=1, nz)]
+        g%bmag = line(1, :); g%grho = sqrt(line(2, :))
+        g%gds22 = line(2, :); g%gds2 = line(3, :); g%gds21 = line(4, :)
+        g%cvdrift = 2*line(5, :); g%gbdrift = 2*line(6, :); g%cvdrift0 = 2*line(7, :); g%gbdrift0 = 2*line(8, :)
+        g%dbdz = slope(g%bmag, 2*pi/nz)
+    end subroutine gk_nl_line
+
+    !> Periodic fourth-order differences.
+    pure function slope(f, dz) result(d)
+        real(dp), intent(in) :: f(:), dz
+        real(dp) :: d(size(f))
+        d = (cshift(f, -2) - 8*cshift(f, -1) + 8*cshift(f, 1) - cshift(f, 2))/(12*dz)
+    end function slope
 
     !> Set up s for the geometry g; s carries nx, ny, nv, nmu, y0, gradients
     !> and switches. status 1 for an invalid grid.
@@ -155,9 +176,13 @@ contains
         s%dz = g%z(2) - g%z(1)
         s%gradpar = g%gradpar; s%kxfac = g%kxfac
         s%bmag = g%bmag; s%dbdz = g%dbdz
-        geofac = 2*g%shat*g%gds21(1)/g%gds22(1)
-        if (s%jtwist == 0) s%jtwist = max(1, nint(abs(geofac)))
-        s%x0 = s%y0*s%jtwist/abs(geofac)
+        if (s%periodic) then
+            if (.not. s%x0 > 0) return
+        else
+            geofac = 2*g%shat*g%gds21(1)/g%gds22(1)
+            if (s%jtwist == 0) s%jtwist = max(1, nint(abs(geofac)))
+            s%x0 = s%y0*s%jtwist/abs(geofac)
+        end if
         allocate (s%ikx(s%nkx), s%kx(s%nkx), s%ky(s%nky), s%conj_kx(s%nkx))
         do i = 1, s%nkx
             s%ikx(i) = merge(i - 1, i - 1 - s%nkx, i <= (s%nkx + 1)/2)
@@ -173,6 +198,8 @@ contains
             do i = 1, s%nkx
                 s%right(i, j) = kx_index(s, s%ikx(i) - (j - 1)*s%jtwist)
                 s%left(i, j) = kx_index(s, s%ikx(i) + (j - 1)*s%jtwist)
+                if (s%periodic) s%right(i, j) = i
+                if (s%periodic) s%left(i, j) = i
             end do
         end do
         allocate (x(s%nv), wx(s%nv), y(s%nmu), wy(s%nmu))
@@ -288,10 +315,10 @@ contains
         do j = 1, s%nky
             do i = 1, s%nkx
                 if (i == 1 .and. j == 1) cycle
-                if (j > 1 .and. s%left(i, j) /= 0) cycle
+                if (linked(j) .and. s%left(i, j) /= 0) cycle
                 s%nchain = s%nchain + 1; c = s%nchain
                 s%ch_j(c) = j; n = 1; s%ch_i(1, c) = i
-                if (j > 1) then
+                if (linked(j)) then
                     do while (s%right(s%ch_i(n, c), j) /= 0)
                         n = n + 1; s%ch_i(n, c) = s%right(s%ch_i(n - 1, c), j)
                     end do
@@ -309,7 +336,7 @@ contains
         end do
         s%endw = 0
         do c = 1, s%nchain
-            if (s%ch_j(c) == 1) cycle
+            if (.not. linked(s%ch_j(c))) cycle
             l = s%ch_n(c)*s%nz
             width = int(l/8.0_dp)
             do p = 0, l - 1
@@ -322,6 +349,11 @@ contains
                 if (x >= 0) s%endw(mod(p, s%nz) + 1, s%ch_i(p/s%nz + 1, c), s%ch_j(c)) = 1 - 2*x**2/(1 + x**4)
             end do
         end do
+    contains
+        pure logical function linked(j)
+            integer, intent(in) :: j
+            linked = j > 1 .and. .not. s%periodic
+        end function linked
     end subroutine init_chains
 
     !> y = op x on every periodically extended chain: op = d/dz (kind 1), |d/dz| (kind 2), or the

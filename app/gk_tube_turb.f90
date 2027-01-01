@@ -8,8 +8,8 @@
 !! time average of Q_i over t >= t_avg with its standard error from the
 !! integrated autocorrelation time.
 !! device = 'gpu' takes the steps on the card (MILCA_ENABLE_CUDA), in precision = 'single' or 'double'. It
-!! also writes OUT.balance.dat: t, W, dW/dt from the right-hand side and its parts drive, filter, viscosity
-!! and ends, and OUT.qky.dat: t and the heat flux per k_y.
+!! also writes OUT.balance.dat: t, W, dW/dt from the right-hand side and its parts drive, filter, viscosity,
+!! ends and collisions, and OUT.qky.dat: t and the heat flux per k_y.
 !! usage: gk_tube_turb INPUT.nml
 program gk_tube_turb
     use, intrinsic :: iso_fortran_env, only: dp => real64, output_unit
@@ -67,7 +67,7 @@ program gk_tube_turb
         call gk_gpu_put(card, 0, s%q, st)
         if (st /= 0) error stop 'gk_gpu_put'
         open (newunit=ub, file=trim(out)//'.balance.dat', status='replace', action='write')
-        write (ub, '(a)') '# t W dW/dt drive filter viscosity ends'
+        write (ub, '(a)') '# t W dW/dt drive filter viscosity ends collisions'
         open (newunit=uk, file=trim(out)//'.qky.dat', status='replace', action='write')
         write (uk, '(a)') '# t Q_i(k_y)'
     end if
@@ -104,7 +104,7 @@ program gk_tube_turb
                 call gk_gpu_diagnose(card, s, sums, st)
                 if (st /= 0) error stop 'gk_gpu_diagnose'
                 qi = sums%q; wg = sums%w_g; wphi = sums%w_phi; p2y = sums%phi2_ky; p2x = sums%phi2_kx; s%phi = sums%phi
-                write (ub, '(f12.4, 6es16.8)') s%t, wg + wphi, sums%total, sums%drive, sums%filter, sums%viscosity, sums%ends
+                write (ub, '(f12.4, 7es16.8)') s%t, wg + wphi, sums%total, sums%drive, sums%filter, sums%viscosity, sums%ends, sums%collisions
                 write (uk, '(f12.4, *(es12.4))') s%t, sums%q_ky
             else
                 qi = gk_nl_heat_flux(s)

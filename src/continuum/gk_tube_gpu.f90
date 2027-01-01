@@ -4,12 +4,14 @@
 !! paths solve the same equations. The states live on the card in numbered places: 0 is the state of
 !! gk_gpu_advance, 1 to 3 are its workspace, 4 to 7 are free with derivatives = .true., 8 is theirs.
 !! Status: 0, -1 without MILCA_ENABLE_CUDA or a card, 1 for options that the card does not have
-!! (it takes streaming by par_fourier, the filter nu_v_kpar, hyperviscosity and end damping),
+!! (it takes streaming by par_fourier, the filter nu_v_kpar, hyperviscosity, end damping and collisions without splitting),
 !! otherwise the code of CUDA or cuFFT.
 module milca_gk_tube_gpu
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: iso_c_binding, only: c_ptr, c_null_ptr, c_associated, c_int, c_double
     use milca_gk_tube_nonlinear, only: gk_nl_t
+    use milca_gk_dougherty, only: dougherty_y_matrix
+    use milca_gk_tube_leaves, only: gk_tube_speed
     use milca_gk_tube_gradient, only: GK_PARAMETERS, GK_D_PERP, GK_NU_V
     implicit none
     private
@@ -26,29 +28,29 @@ module milca_gk_tube_gpu
     end type
 
     !> Sums of state 0: Q as gk_nl_heat_flux and per k_y, W_g and W_phi as gk_nl_energy, and the parts of
-    !> dW/dt = (h, dq/dt) = drive + filter + viscosity + ends, of which total is taken from dq/dt itself.
+    !> dW/dt = (h, dq/dt) = drive + filter + viscosity + ends + collisions, of which total is taken from dq/dt itself.
     type :: gk_gpu_sums_t
-        real(dp) :: q = 0, w_g = 0, w_phi = 0, total = 0, drive = 0, filter = 0, viscosity = 0, ends = 0
+        real(dp) :: q = 0, w_g = 0, w_phi = 0, total = 0, drive = 0, filter = 0, viscosity = 0, ends = 0, collisions = 0
         real(dp), allocatable :: q_ky(:), phi2_ky(:), phi2_kx(:)
         complex(dp), allocatable :: phi(:, :, :)
     end type
 
     interface
         integer(c_int) function gk_gpu_create_f32(n, p, kx, ky, v, mu, bmag, dbdz, dv, hvk, w, sf, j0, den, cvd, gbd, hyp, endw, wz, &
-            fluxfac, avgden, nchain, ch_n, ch_j, ch_i, handle) bind(c)
+            fluxfac, avgden, lv, ly, j1, k2, vp, nchain, ch_n, ch_j, ch_i, handle) bind(c)
             import :: c_ptr, c_int, c_double
             integer(c_int), intent(in) :: n(*), ch_n(*), ch_j(*), ch_i(*)
             real(c_double), intent(in) :: p(*), kx(*), ky(*), v(*), mu(*), bmag(*), dbdz(*), dv(*), hvk(*), w(*), sf(*), j0(*), &
-                den(*), cvd(*), gbd(*), hyp(*), endw(*), wz(*), fluxfac(*), avgden(*)
+                den(*), cvd(*), gbd(*), hyp(*), endw(*), wz(*), fluxfac(*), avgden(*), lv(*), ly(*), j1(*), k2(*), vp(*)
             integer(c_int), value :: nchain
             type(c_ptr), intent(out) :: handle
         end function
         integer(c_int) function gk_gpu_create_f64(n, p, kx, ky, v, mu, bmag, dbdz, dv, hvk, w, sf, j0, den, cvd, gbd, hyp, endw, wz, &
-            fluxfac, avgden, nchain, ch_n, ch_j, ch_i, handle) bind(c)
+            fluxfac, avgden, lv, ly, j1, k2, vp, nchain, ch_n, ch_j, ch_i, handle) bind(c)
             import :: c_ptr, c_int, c_double
             integer(c_int), intent(in) :: n(*), ch_n(*), ch_j(*), ch_i(*)
             real(c_double), intent(in) :: p(*), kx(*), ky(*), v(*), mu(*), bmag(*), dbdz(*), dv(*), hvk(*), w(*), sf(*), j0(*), &
-                den(*), cvd(*), gbd(*), hyp(*), endw(*), wz(*), fluxfac(*), avgden(*)
+                den(*), cvd(*), gbd(*), hyp(*), endw(*), wz(*), fluxfac(*), avgden(*), lv(*), ly(*), j1(*), k2(*), vp(*)
             integer(c_int), value :: nchain
             type(c_ptr), intent(out) :: handle
         end function
@@ -173,30 +175,35 @@ contains
         logical, intent(in) :: single, derivatives
         integer, intent(out) :: status
         integer(c_int) :: n(10)
-        real(dp) :: p(9)
-        real(dp), allocatable :: j0(:, :, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), endw(:, :, :)
-        integer :: i, j
+        real(dp) :: p(10), ly(s%nmu, s%nmu, s%nz), vp(s%nmu, s%nz)
+        real(dp), allocatable :: j0(:, :, :, :), j1(:, :, :, :), k2(:, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), endw(:, :, :)
+        integer :: i, j, k
         status = 1
-        if (.not. s%par_fourier .or. (s%nu_v > 0 .and. .not. s%nu_v_kpar) .or. s%nu_mu > 0 .or. s%nu > 0 .or. .not. s%linear) return
+        if (.not. s%par_fourier .or. (s%nu_v > 0 .and. .not. s%nu_v_kpar)  .or. s%nu_mu > 0 .or. s%rkc%stages >= 2 .or. .not. s%linear) return
         g%single = single; g%nv = s%nv; g%nmu = s%nmu; g%nz = s%nz; g%nkx = s%nkx; g%nky = s%nky
         g%d_perp = s%d_perp; g%nu_v = s%nu_v
         n = [s%nx, s%ny, s%nv, s%nmu, s%nz, s%nkx, s%nky, merge(1, 0, s%nonlinear), merge(1, 0, s%nu_v > 0), merge(1, 0, derivatives)]
-        p = [s%gradpar, s%tau_ie, s%fprim, s%tprim, s%kxfac, s%damp_ends, s%cfl, s%dt_max, s%rate_lin]
+        p = [s%gradpar, s%tau_ie, s%fprim, s%tprim, s%kxfac, s%damp_ends, s%cfl, s%dt_max, s%rate_lin, s%nu]
+        do k = 1, s%nz
+            ly(:, :, k) = dougherty_y_matrix(s%yref, s%bmag(k)/s%bmin, s%dy)
+            call gk_tube_speed(s%mu, s%bmag(k), vp(:, k))
+        end do
         allocate (j0(s%nkx, s%nky, s%nmu, s%nz), den(s%nkx, s%nky, s%nz), cvd(s%nkx, s%nky, s%nz), gbd(s%nkx, s%nky, s%nz), &
-            endw(s%nkx, s%nky, s%nz))
+            endw(s%nkx, s%nky, s%nz), j1(s%nkx, s%nky, s%nmu, s%nz), k2(s%nkx, s%nky, s%nz))
         do j = 1, s%nky
             do i = 1, s%nkx
                 j0(i, j, :, :) = s%j0(:, :, i, j); den(i, j, :) = s%den(:, i, j); cvd(i, j, :) = s%cvd(:, i, j)
                 gbd(i, j, :) = s%gbd(:, i, j); endw(i, j, :) = s%endw(:, i, j)
+                j1(i, j, :, :) = s%j1(:, :, i, j); k2(i, j, :) = s%kperp2(:, i, j)
             end do
         end do
         if (single) then
             status = gk_gpu_create_f32(n, p, s%kx, s%ky, s%v, s%mu, s%bmag, s%dbdz, s%dv, s%hvk, s%w, s%sf, j0, den, cvd, gbd, s%hyp, &
-                endw, s%wz, s%fluxfac, s%avgden, s%nchain, s%ch_n, s%ch_j, s%ch_i, g%handle)
+                endw, s%wz, s%fluxfac, s%avgden, s%lv, ly, j1, k2, vp, s%nchain, s%ch_n, s%ch_j, s%ch_i, g%handle)
             if (status == 0) g%bytes = gk_gpu_bytes_f32(g%handle)
         else
             status = gk_gpu_create_f64(n, p, s%kx, s%ky, s%v, s%mu, s%bmag, s%dbdz, s%dv, s%hvk, s%w, s%sf, j0, den, cvd, gbd, s%hyp, &
-                endw, s%wz, s%fluxfac, s%avgden, s%nchain, s%ch_n, s%ch_j, s%ch_i, g%handle)
+                endw, s%wz, s%fluxfac, s%avgden, s%lv, ly, j1, k2, vp, s%nchain, s%ch_n, s%ch_j, s%ch_i, g%handle)
             if (status == 0) g%bytes = gk_gpu_bytes_f64(g%handle)
         end if
     end subroutine gk_gpu_init
@@ -320,7 +327,7 @@ contains
         type(gk_gpu_sums_t), intent(out) :: r
         integer, intent(out) :: status
         complex(dp) :: p(g%nkx, g%nky, g%nz), n(g%nz)
-        real(dp) :: flux(g%nkx, g%nky), total(6), c, phi2
+        real(dp) :: flux(g%nkx, g%nky), total(7), c, phi2
         integer :: i, j
         if (g%single) then
             status = gk_gpu_diagnose_f32(g%handle, total, flux, p)
@@ -328,7 +335,7 @@ contains
             status = gk_gpu_diagnose_f64(g%handle, total, flux, p)
         end if
         if (status /= 0) return
-        r%q = total(1); r%w_g = total(2); r%total = total(3); r%filter = total(4); r%viscosity = total(5); r%ends = total(6)
+        r%q = total(1); r%w_g = total(2); r%total = total(3); r%filter = total(4); r%viscosity = total(5); r%ends = total(6); r%collisions = total(7)
         ! The flux is divided by <|grad x|>, the free energy is not
         r%drive = s%tprim*r%q*s%wz(1)/s%fluxfac(1)
         r%q_ky = sum(flux, 1)

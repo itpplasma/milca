@@ -1,5 +1,5 @@
 !> The flux tube on the GPU against the CPU on a random state of the Cyclone segment: right-hand side,
-!! tangent, adjoint, steps and sums. In double precision the two agree to rounding, which checks every
+!! tangent, adjoint, steps and sums, on twist-and-shift chains and with periodic modes and collisions. In double precision the two agree to rounding, which checks every
 !! loop of the card; in single precision the difference is that of its rounding, a few 1e-7.
 !! usage: test_gk_tube_gpu CBC32_EIK
 program test_gk_tube_gpu
@@ -21,7 +21,7 @@ program test_gk_tube_gpu
     complex(dp), allocatable :: q(:, :, :, :, :), dq(:, :, :, :, :), l(:, :, :, :, :), a(:, :, :, :, :), b(:, :, :, :, :)
     real(dp) :: dpar(GK_PARAMETERS), ap(GK_PARAMETERS), ag(GK_PARAMETERS), bound, t, dt, wg, wp, qi
     real(dp), allocatable :: p2y(:), p2x(:)
-    integer :: st, i, steps, m, seeds
+    integer :: st, i, steps, m, seeds, case
     logical :: single
     call get_command_argument(1, path)
     call gk_eik_read(trim(path), e, st)
@@ -29,14 +29,22 @@ program test_gk_tube_gpu
     call gk_nl_segment(e, nz + 1, nz, geo)
     call random_seed(size=seeds)
     call random_seed(put=[(17 + 3*m, m=1, seeds)])
+    do case = 1, 2
+    block
+        type(gk_nl_t) :: fresh
+        s = fresh
+    end block
+    if (case == 2) print '(a)', 'every mode periodic, collisions'
+    if (case == 2) then
+        s%periodic = .true.; s%x0 = 7; s%nu = 0.3_dp
+    end if
     s%nx = 48; s%ny = 24; s%nv = 6; s%nmu = 3; s%y0 = 10; s%fprim = 0.8_dp; s%tprim = 2.49_dp; s%par_fourier = .true.
     s%d_perp = 0.05_dp; s%nu_v = 1; s%nu_v_kpar = .true.; s%damp_ends = 0.1_dp; s%dt_step = 0.02_dp
     call gk_nl_init(s, geo, st)
     if (st /= 0) error stop 'init'
     call random_state(q, 30.0_dp); call random_state(dq, 30.0_dp); call random_state(l, 1.0_dp)
     dpar = [0.3_dp, -0.7_dp, 0.02_dp, 0.4_dp]
-    allocate (a, b, mold=q)
-    allocate (p2y(s%nky), p2x(s%nkx))
+    a = q; b = q; p2y = s%ky; p2x = s%kx
     do i = 1, 2
         single = i == 2
         ! 2e-6: ten times the rounding 1.2e-7 of single precision for the transforms of 48 x 24 points
@@ -80,11 +88,13 @@ program test_gk_tube_gpu
         call check('free energy', max(abs(r%w_g - wg)/wg, abs(r%w_phi - wp)/wp))
         call check('spectra', max(maxval(abs(r%phi2_ky - p2y))/maxval(p2y), maxval(abs(r%phi2_kx - p2x))/maxval(p2x)))
         ! dW/dt against its parts: streaming, mirror force, drift and bracket add nothing
-        print '(a, 5es13.5)', 'dW/dt, drive, filter, viscosity, ends', r%total, r%drive, r%filter, r%viscosity, r%ends
-        call check('free-energy balance', abs(r%total - r%drive - r%filter - r%viscosity - r%ends) &
-            /(abs(r%drive) + abs(r%filter) + abs(r%viscosity) + abs(r%ends))/10)
-        if (r%filter >= 0 .or. r%viscosity >= 0 .or. r%ends >= 0) error stop 'FAIL: dissipation gives energy'
+        print '(a, 6es13.5)', 'dW/dt, drive, filter, viscosity, ends, collisions', r%total, r%drive, r%filter, &
+            r%viscosity, r%ends, r%collisions
+        call check('free-energy balance', abs(r%total - r%drive - r%filter - r%viscosity - r%ends - r%collisions) &
+            /(abs(r%drive) + abs(r%filter) + abs(r%viscosity) + abs(r%ends) + abs(r%collisions))/10)
+        if (r%filter >= 0 .or. r%viscosity >= 0 .or. r%ends > 0 .or. r%collisions > 0) error stop 'FAIL: dissipation gives energy'
         call gk_gpu_free(g)
+    end do
     end do
     print '(a)', 'All tests passed!'
 contains
