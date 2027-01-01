@@ -266,7 +266,8 @@ contains
             if (.not. f%plasma .or. .not. allocated(ions%mass)) return
         end if
         if (.not. (particle%mass > 0 .and. charge > 0 .and. energy > 0 .and. control%markers > 0 &
-            .and. control%tolerance > 0 .and. control%t_max > 0 .and. control%edge > 0)) return
+            .and. control%tolerance > 0 .and. control%t_max > 0 .and. control%edge > 0 &
+            .and. control%edge <= 1)) return
         if (present(given)) then
             if (size(given, 1) /= 4 .or. size(given, 2) < 1) return
             if (.not. (all(given(1, :) >= 0 .and. given(1, :) < control%edge) .and. &

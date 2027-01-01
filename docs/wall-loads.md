@@ -53,7 +53,7 @@ FortSym derives the drift and proves its Euler-Lagrange equations and the conser
 `alpha_orbits INPUT` takes a VMEC file, density, temperature and births ([input](../examples/alpha-orbits/aries-cs.nml)). A particle of ARIES-CS costs 0.5 s on one core until it is slowed down, 50 s with the
 orbits in space.
 
-Keys for the comparison with other codes, particle by particle ([births, runs and results](https://github.com/itpplasma/simple-benchmark)):
+Keys for the comparison with other codes, particle by particle ([births, runs and results](https://github.com/itpplasma/simple-benchmark), not public yet):
 
 | Key of `&alpha` | Effect |
 |---|---|
@@ -72,10 +72,9 @@ Measures that need wells along a field line only, on one surface (`wells_eps_eff
 \gamma_c=\frac2\pi\arctan\left|\frac{\langle\dot s\rangle}{\langle\dot\alpha\rangle}\right|,\qquad \alpha=\theta-\iota\zeta, \tag{12} \]
 
 with the bounce time \(\tau_w\) and the bounce averages of the drifts in the well \(w\) at the pitch \(\lambda=v_\perp^2/(v^2B)\). The part of \(\dot\alpha\) from the shear counts
-from the middle of the well.
+from the middle of the well. `wells_eps_eff` takes 32 points per field period, which leaves an error below 1 % in \(\Gamma_c\) of LHD and W7-X.
 
-Over 14 equilibria the rank correlation with the loss within 1 s in SIMPLE is 0.66 for \(\Gamma_c\) and 0.71 for the effective ripple, each with an error of about 0.2
-([table](https://github.com/itpplasma/simple-benchmark)). Neither replaces the orbits: \(\Gamma_c=0.12\) goes with a loss of 9 % in one quasi-isodynamic field and 0.10 with 46 % in another.
+Over 14 equilibria the rank correlation with the loss within 1 s in SIMPLE is 0.66 for \(\Gamma_c\) and 0.71 for the effective ripple, each with an error of about 0.2. Neither replaces the orbits: \(\Gamma_c=0.12\) goes with a loss of 9 % in one quasi-isodynamic field and 0.10 with 46 % in another.
 
 ## Collisions
 
@@ -218,7 +217,7 @@ of [SIMPLE](https://github.com/itpplasma/SIMPLE) in Boozer coordinates ([script]
 
 The statistical error is 0.8 % and 1.3 %. Prompt losses leave at the same time within 0.2 µs (median) and at the same place within 0.2 m, less than 0.4 % of the length of their path.
 
-The same 3.5 MeV births at half of the flux in the same VMEC files, scaled to 1.7 m and 5.9 T, without collisions, in Boozer angles. Each cell holds the number lost within 10 ms in the
+The same 3.5 MeV births at half of the flux in the same VMEC files, scaled to 1.7 m and 5.9 T, without collisions, in Boozer angles. Each cell holds the number of 2048 lost within 10 ms in the
 code / in MILCA and, in brackets, the births that only the code / only MILCA loses ([runs and scripts](https://github.com/itpplasma/simple-benchmark)):
 
 | Code | Orbit | QH, \(\beta=0.05\) | W7-X | NCSX | LHD |
@@ -231,10 +230,10 @@ code / in MILCA and, in brackets, the births that only the code / only MILCA los
 | MILCA, tolerance \(10^{-9}\) for \(10^{-8}\) | \(K\) | 4 / 4 (0 / 0) | 530 / 537 (25 / 32) | 585 / 587 (4 / 6) | 314 / 317 (101 / 104) |
 
 Most of the differences are chaotic orbits: of 2048 births, a smaller tolerance alone changes the fate of 57 in W7-X, 10 in NCSX and 205 in LHD, another code that of 59 to 78, 18 to 45 and 245 to
-255. The numbers lost agree within \(2.3\,(a+b)^{1/2}\), with \(a\) and \(b\) the two counts in brackets.
+255. Of the births whose fate at 10 ms is the same in 16 runs with the angles shifted by \(10^{-6}\) rad (1902, 1972 and 1470), SIMPLE and FIRM3D give another one to 3 to 10, but FIRM3D in NCSX to 30.
 
-The difference to FIRM3D in NCSX is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and the \(B\) of booz_xform in it is not that of geometry and \(\lambda\) in MILCA and SIMPLE. After 0.1 ms FIRM3D
-and MILCA lose 52 other births, and none with the \(B\) of booz_xform in MILCA.
+This difference is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and the \(B\) of booz_xform in it is not that of geometry and \(\lambda\) in MILCA and SIMPLE.
+FIRM3D and MILCA give 52 births another fate within 0.1 ms and 45 within 10 ms, and 0 and 22 with the \(B\) of booz_xform in MILCA.
 
 Alpha particles followed with collisions, published against calculated share of their energy that reaches the wall:
 

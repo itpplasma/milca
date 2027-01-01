@@ -12,7 +12,7 @@ program wells_eps_eff_app
     type(boozer_surface_t) :: surf
     character(1024) :: arg
     real(dp) :: r0, b0, s, eps32, gamma_c
-    integer :: st, turns, k
+    integer :: st, turns, points, k
     if (command_argument_count() < 5) error stop 'usage: wells_eps_eff BC R0 B0 N_TURNS S...'
     call get_command_argument(1, arg)
     call load_boozer_file(trim(arg), bf, st)
@@ -24,9 +24,11 @@ program wells_eps_eff_app
         call get_command_argument(k, arg); read (arg, *) s
         call boozer_surface(bf, s, surf, st)
         if (st /= BOOZER_OK) error stop 'surface'
-        call wells_eps_eff(surf, r0, b0, 0.0_dp, turns, 12, 16, 24, eps32, st)
+        ! a fixed number per turn leaves four points per field period in LHD, 10 % off in Gamma_c
+        points = max(24, ceiling(16*surf%nper/abs(surf%iota)))
+        call wells_eps_eff(surf, r0, b0, 0.0_dp, turns, 12, 16, points, eps32, st)
         if (st /= 0) error stop 'eps_eff'
-        call wells_gamma_c(surf, 0.0_dp, turns, 12, 16, 24, gamma_c, st)
+        call wells_gamma_c(surf, 0.0_dp, turns, 12, 16, points, gamma_c, st)
         if (st /= 0) error stop 'Gamma_c'
         print '(f10.6, 2es16.8)', s, eps32, gamma_c
     end do
