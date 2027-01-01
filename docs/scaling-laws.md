@@ -76,7 +76,7 @@ devices, where JET and ASDEX Upgrade each appear once per wall material. `free =
   constraint](https://github.com/lsalcedo100/FusionFlux) gives 0.211 for the 13 labels with at least 30 rows.
 - The deviation of a device from its prediction is 1.10 of the predicted error in the rms. 14 of 18 lie within one
   standard deviation, 17 within two. TCV with 11 rows lies 3.2 below.
-- The published laws give 0.199 (IPB98(y,2)) and 0.181 (ITPA20) on the same rows. Their fits contain most of these devices.
+- The published laws give 0.196 (IPB98(y,2), with its elongation from the volume) and 0.181 (ITPA20) on the same rows. Their fits contain most of these devices.
 - Each published law against each device: [confinement laws](confinement-laws.md).
 - ITER at 15 MA and 87 MW: 4.1 s, one standard deviation from 3.2 to 5.3 s. ITPA20 gives 3.07 ± 0.46 s.
 - `free = 1` gives the same error on left-out devices (0.213), `free = 2` a larger one (0.252).
@@ -229,7 +229,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | [NumPyro](https://num.pyro.ai) on the tokamak set ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | exponents within 0.016, 0.05 of their standard deviation, ITER 4.08 s against 4.09 |
 | NumPyro, synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
 | [loo](https://mc-stan.org/loo), weights of seven laws | stacking equal in three digits, pseudo-weights within 0.002 |
-| least squares with the published weights on STD5 against the print of [ITPA20](https://doi.org/10.1088/1741-4326/abdb91) | all nine exponents and the factor as printed |
+| least squares with the published weights on STD5 against the print of [ITPA20](https://doi.org/10.1088/1741-4326/abdb91) | all nine exponents and the factor as printed, with the elongation from the area |
 
 Parameters drawn from the prior and data drawn from the model give ranks of the true values that must be uniform ([Talts et al. 2018](https://arxiv.org/abs/1804.06788)).
 Twelve synthetic devices in three classes:

@@ -1,0 +1,8 @@
+! HSX with its field left out: the chain takes it from the published small stellarators
+&case title = 'Confinement of HSX', configuration = 'stellarator', plasma = 'small', exists = T,
+    targets = 'confinement_time', 'stored_energy' /
+&given_value name = 'density', value = 4e18, error = 0.1 /
+&given_value name = 'heating_power', value = 0.018, error = 0.2, basis = 'assumed' /
+&given_value name = 'major_radius', value = 1.2 /
+&given_value name = 'minor_radius', value = 0.126, error = 0.02 /
+&given_value name = 'rotational_transform', value = 1.05, error = 0.05, basis = 'assumed' /

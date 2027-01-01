@@ -310,7 +310,7 @@ contains
             e = entry_t('minor_width', 'm', 'minor radius', 'half of the width in the midplane')
         case (ELONGATION_VOLUME)
             e = entry_t('elongation_volume', '1', 'elongation', &
-                'V/(2 pi^2 R minor_width^2). IPB98, ITPA20')
+                'V/(2 pi^2 R minor_width^2). IPB98')
         case (ELONGATION_HEIGHT)
             e = entry_t('elongation_height', '1', 'elongation', 'height over width')
         case (IOTA_VACUUM)

@@ -1095,17 +1095,19 @@
 &printed relation = 'tau_ipb98y2', reference = '10.1088/0029-5515/43/8/305', place = 'table I, FIRE', source = 'plasma_current',
     'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', value = 7.7, 10, 4.85e+20,
     34, 2.14, 1.85, 3.5714286, 2.5, result = 0.94, last_digit = 0.01 /
+! Verdoolaege 2021 defines the elongation by the volume, but the exponents and prefactors that it prints follow from the column KAPPAA of
+! its public data, area/(pi a^2), and not from the volume (benchmarks/scaling-engine/itpa20.py). The own fit used the same column
 &law relation = 'tau_itpa20', regime = 'H-mode', year = 2021, data = 'STD5 of DB5.2.3, 6228 points',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
-    energy = 'thermal', elongation = 'volume', overlap = 'contains most data of IPB98(y,2)', published = 0.053, last_digit = 0.001,
+    energy = 'thermal', elongation = 'area', overlap = 'contains most data of IPB98(y,2)', published = 0.053, last_digit = 0.001,
     step = 0.001 /
 &law relation = 'tau_itpa20_il', regime = 'H-mode', year = 2021, data = 'ITER-like part of STD5, 8 tokamaks',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
-    energy = 'thermal', elongation = 'volume', overlap = 'part of the data of ITPA20', published = 0.067, last_digit = 0.001,
+    energy = 'thermal', elongation = 'area', overlap = 'part of the data of ITPA20', published = 0.067, last_digit = 0.001,
     step = 0.001 /
 &law relation = 'tau_own_fit', regime = 'H-mode', year = 2026, data = 'STD5 of DB5.2.3, 6228 points',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
-    energy = 'thermal', elongation = 'volume', overlap = 'same data as ITPA20', published = 0.0, last_digit = 0.0 /
+    energy = 'thermal', elongation = 'area', overlap = 'same data as ITPA20', published = 0.0, last_digit = 0.0 /
 &law relation = 'tau_errors_in_variables', regime = 'H-mode', year = 2007, data = 'standard set of ITERH.DB3',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
     energy = 'thermal', elongation = 'volume', overlap = 'data of IPB98(y,2) and more', published = 0.0555, last_digit = 0.0001 /

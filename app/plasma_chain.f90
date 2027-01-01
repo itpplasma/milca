@@ -58,8 +58,8 @@ contains
 
     function plasma_name() result(text)
         character(:), allocatable :: text
-        text = ' of present and planned devices.'
-        if (input%plasma /= plasma_kinds(1)) text = ' of published '//trim(input%plasma)//' plasmas.'
+        text = ' of present and planned devices'
+        if (input%plasma /= plasma_kinds(1)) text = ' of published '//trim(input%plasma)//' plasmas'
     end function plasma_name
 
     function number(x) result(text)
@@ -109,7 +109,7 @@ contains
                 text = trim(r%label)//' | '//trim(r%evidence)
             end associate
         case (NODE_USUAL)
-            text = 'usual range of present and planned devices | assumed'
+            text = 'usual range'//plasma_name()//' | assumed'
         case default
             g = findloc(input%given%name, tables%quantity(chain%node(i)%quantity)%name, 1)
             text = 'constant of nature | definition'
@@ -155,7 +155,7 @@ contains
                     if (input%configuration == 'stellarator') range = q%stellarator
                     if (range(2) > range(1) .and. (n%middle < range(1) .or. n%middle > range(2))) &
                         print '(a)', '- '//label(i)//': outside of the range '//number(range(1)) &
-                            //' to '//number(range(2))//plasma_name()
+                            //' to '//number(range(2))//plasma_name()//'.'
                 end associate
                 associate (r => tables%relation(n%relation))
                     if (n%outside > 0) print '(a)', '- '//trim(r%label) &

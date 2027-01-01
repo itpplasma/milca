@@ -141,6 +141,12 @@ if(MILCA_BUILD_EXTRAS)
     set_tests_properties(plasma_chain_outside PROPERTIES PASS_REGULAR_EXPRESSION
         "outside of its tested range, error as stated.*fitted in the regime H-mode and used in L-mode")
     milca_test_labels(plasma_chain_outside fast CLASSES empirical TARGETS plasma_chain)
+    # A quantity without input takes the range of its kind of plasma, 0.0438 to 1.2 T, and says so
+    add_test(NAME plasma_chain_small COMMAND plasma_chain
+        ${CMAKE_SOURCE_DIR}/test/data/small_without_field.nml WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    set_tests_properties(plasma_chain_small PROPERTIES PASS_REGULAR_EXPRESSION
+        "magnetic field on axis.*\\| 0\\.2[0-9]* \\|.*usual range of published small plasmas")
+    milca_test_labels(plasma_chain_small fast CLASSES empirical TARGETS plasma_chain)
     # ISS04 at three cases of W7-X, printed as 179, 136 and 157 ms (Murari 2021, table 4)
     add_test(NAME confinement_laws_table COMMAND confinement_laws
         ${CMAKE_SOURCE_DIR}/benchmarks/confinement-laws/stellarator.csv ${CMAKE_SOURCE_DIR}/knowledge tau_iss04)
