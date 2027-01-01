@@ -278,6 +278,28 @@ Most of the differences are chaotic orbits: of 2048 births, a smaller tolerance 
 This difference is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and the \(B\) of booz_xform in it is not that of geometry and \(\lambda\) in MILCA and SIMPLE.
 FIRM3D and MILCA give 52 births another fate within 0.1 ms and 45 within 10 ms, and 0 and 22 with the \(B\) of booz_xform in MILCA.
 
+The same births followed for 1 s. Each cell holds the number lost in the code / in MILCA and, in brackets, the births that only the code / only MILCA loses
+([0.1 and 1 s, all pairs](../benchmarks/alpha-loss/long.csv)):
+
+| Equilibrium | SIMPLE, no \(K\) | SIMPLE, \(K\) | ASCOT5, \(K\), 1024 births | FIRM3D, tolerance \(10^{-8}\), no \(K\) |
+|---|---|---|---|---|
+| ATEN | 0 / 0 | 0 / 0 | | 0 / 0 |
+| QH, \(\beta=0.05\) | 4 / 4 (0 / 0) | 4 / 4 (0 / 0) | | 4 / 4 (0 / 0) |
+| W7-X | 682 / 692 (2 / 12) | 689 / 691 (5 / 7) | 327 / 329 (3 / 5) | 610 / 692 (6 / 88) |
+| NCSX | 593 / 594 (0 / 1) | 595 / 594 (2 / 1) | | 622 / 594 (30 / 2) |
+| LHD | 655 / 657 (2 / 4) | 659 / 657 (6 / 4) | 345 / 349 (0 / 4) | 744 / 657 (100 / 13) |
+| HSX | 408 / 415 (14 / 21) | 425 / 418 (13 / 6) | 235 / 214 (25 / 4) | 566 / 415 (171 / 20) |
+| N3ARE | 550 / 551 (0 / 1) | 551 / 551 (0 / 0) | | 573 / 551 (23 / 1) |
+| CTH-like | | 753 / 749 (4 / 0) | 368 / 366 (2 / 0) | |
+| QA, \(\beta=0.025\) | 149 / 145 (22 / 18) | 134 / 148 (13 / 27) | | 128 / 145 (11 / 28) |
+
+- SIMPLE and MILCA differ by at most 14 of 2048 births, 0.7 %, in the number lost at 1 s.
+- FIRM3D at the tolerance \(10^{-8}\) is not converged at 1 s. At \(10^{-10}\), traced in W7-X only, it loses 328 of 1024 and MILCA 330.
+- ASCOT5 in HSX loses 21 of 1024 more than MILCA, 3.9 standard deviations. The cause is open. Its field is on a cylindrical grid, and orbits in space on such grids also lose more in HSX.
+- The energy in MILCA changes by \(1\times10^{-4}\) to \(9\times10^{-4}\) (rms) in 1 s at the tolerance \(10^{-8}\). Runs to 1 s with a smaller tolerance are missing, and so is the quasi-isodynamic pair.
+
+One run to 1 s takes 0.3 to 1.5 hours with 32 threads for 2048 births.
+
 Alpha particles followed with collisions, published against calculated share of their energy that reaches the wall:
 
 | Case | Followed for | MILCA | SIMPLE | Published | Difference of the inputs |

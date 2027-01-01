@@ -7,12 +7,20 @@ Results and their discussion: [docs/wall-loads.md](../../docs/wall-loads.md#chec
 | `compare.py` | runs SIMPLE, writes the field of the VMEC file on a grid (R, phi, Z), its last closed surface as wall and the births of SIMPLE, and follows them with MILCA |
 | `alpha_loss.f90` | orbits of MILCA in this field, target `benchmark_alpha_loss` |
 | `slowing.py` | ARIES-CS: loss of alpha particles until they are slowed down, in MILCA (`alpha_orbits`) and SIMPLE, with the profiles of Ku et al. (2008) |
+| `long.py`, `long.csv` | births lost within 0.1 and 1 s in MILCA, SIMPLE, FIRM3D, ESSOS and ASCOT5 in nine equilibria |
 | `loss.csv` | result: share lost by both codes, time and place of the losses |
 
 The equilibrium of ARIES-CS is `wout_aries.nc` of [`equilibria.py`](../neutron-load/equilibria.py), solved by MILCA from the VMEC input N3ARE in this repository with its pressure and net current.
 
 The equilibrium of the comparison with SIMPLE is `wout_ncsx.nc` of the tests of [SIMPLE](https://github.com/itpplasma/SIMPLE) (MIT), SHA-256 `36926d748099bc7abc138d82bdd4b447d2579f08f50189f27d441cf96c1b51e0`. Lengths are multiplied by 5.3 and the field by 10.9. The
 grid reproduces the field strength at the births within 6e-5 (rms).
+
+The comparison up to 1 s takes equilibria, births and loss times of the other codes from [simple-benchmark](https://github.com/itpplasma/simple-benchmark) at 74bf95a, with SIMPLE v2.2.0, FIRM3D 607f2588,
+ESSOS 8c921410 and ASCOT5 5d7ecde1. Its `jobs/milca.sbatch` runs MILCA ([#1193](https://github.com/itpplasma/MILCA/pull/1193)). Births are at half of the flux, 3.5 MeV, without collisions. `z` is the difference over the root of the number of births that only one of both loses.
+
+```sh
+python3 long.py path/to/simple-benchmark path/to/runs/milca > long.csv
+```
 
 ```sh
 cmake --build ../../build --target benchmark_alpha_loss

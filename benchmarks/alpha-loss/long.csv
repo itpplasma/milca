@@ -1,0 +1,65 @@
+equilibrium,code,settings,equations,births,time_s,lost_code,lost_milca,only_code,only_milca,z
+002_aten_rescaled,simple,Boozer double error 2.1e-4,no K,2048,0.1,0,0,0,0,0.0
+002_aten_rescaled,simple,Boozer double error 2.1e-4,no K,2048,1.0,0,0,0,0,0.0
+002_aten_rescaled,simple,flux error 2.1e-4,K,2048,0.1,0,0,0,0,0.0
+002_aten_rescaled,simple,flux error 2.1e-4,K,2048,1.0,0,0,0,0,0.0
+002_aten_rescaled,firm3d,tol 1e-08 grid 48,no K,2048,0.1,0,0,0,0,0.0
+002_aten_rescaled,firm3d,tol 1e-08 grid 48,no K,2048,1.0,0,0,0,0,0.0
+006_20220102-01-053-003_QH_nfp4_aspect6p5_beta0p05_i,simple,Boozer double error 2.1e-4,no K,2048,0.1,4,4,0,0,0.0
+006_20220102-01-053-003_QH_nfp4_aspect6p5_beta0p05_i,simple,Boozer double error 2.1e-4,no K,2048,1.0,4,4,0,0,0.0
+006_20220102-01-053-003_QH_nfp4_aspect6p5_beta0p05_i,simple,flux error 2.1e-4,K,2048,0.1,4,4,0,0,0.0
+006_20220102-01-053-003_QH_nfp4_aspect6p5_beta0p05_i,simple,flux error 2.1e-4,K,2048,1.0,4,4,0,0,0.0
+006_20220102-01-053-003_QH_nfp4_aspect6p5_beta0p05_i,firm3d,tol 1e-08 grid 48,no K,2048,0.1,4,4,0,0,0.0
+006_20220102-01-053-003_QH_nfp4_aspect6p5_beta0p05_i,firm3d,tol 1e-08 grid 48,no K,2048,1.0,4,4,0,0,0.0
+007_w7x_standardConfig,simple,Boozer double error 2.1e-4,no K,2048,0.1,629,618,23,12,1.9
+007_w7x_standardConfig,simple,Boozer double error 2.1e-4,no K,2048,1.0,682,692,2,12,-2.7
+007_w7x_standardConfig,simple,flux error 2.1e-4,K,2048,0.1,617,617,21,21,0.0
+007_w7x_standardConfig,simple,flux error 2.1e-4,K,2048,1.0,689,691,5,7,-0.6
+007_w7x_standardConfig,firm3d,tol 1e-08 grid 48,no K,2048,0.1,602,618,15,31,-2.4
+007_w7x_standardConfig,firm3d,tol 1e-08 grid 48,no K,2048,1.0,610,692,6,88,-8.5
+007_w7x_standardConfig,firm3d,tol 1e-10 grid 48,no K,1024,0.1,295,295,9,9,0.0
+007_w7x_standardConfig,firm3d,tol 1e-10 grid 48,no K,1024,1.0,328,330,3,5,-0.7
+007_w7x_standardConfig,essos,dopri8 step/4,no K,1024,0.1,295,295,7,7,0.0
+007_w7x_standardConfig,essos,dopri8 step/4,no K,1024,1.0,324,330,1,7,-2.1
+007_w7x_standardConfig,ascot5,tolerance 1e-10,K,1024,0.1,294,294,7,7,0.0
+007_w7x_standardConfig,ascot5,tolerance 1e-10,K,1024,1.0,327,329,3,5,-0.7
+010_c09r00_fixedBoundary_0.5T_vacuum_ns201,simple,Boozer double error 2.1e-4,no K,2048,0.1,593,594,0,1,-1.0
+010_c09r00_fixedBoundary_0.5T_vacuum_ns201,simple,Boozer double error 2.1e-4,no K,2048,1.0,593,594,0,1,-1.0
+010_c09r00_fixedBoundary_0.5T_vacuum_ns201,simple,flux error 2.1e-4,K,2048,0.1,595,594,2,1,0.6
+010_c09r00_fixedBoundary_0.5T_vacuum_ns201,simple,flux error 2.1e-4,K,2048,1.0,595,594,2,1,0.6
+010_c09r00_fixedBoundary_0.5T_vacuum_ns201,firm3d,tol 1e-08 grid 48,no K,2048,0.1,595,594,9,8,0.2
+010_c09r00_fixedBoundary_0.5T_vacuum_ns201,firm3d,tol 1e-08 grid 48,no K,2048,1.0,622,594,30,2,4.9
+014_lhd,simple,Boozer double error 2.1e-4,no K,2048,0.1,619,620,24,25,-0.1
+014_lhd,simple,Boozer double error 2.1e-4,no K,2048,1.0,655,657,2,4,-0.8
+014_lhd,simple,flux error 2.1e-4,K,2048,0.1,626,617,32,23,1.2
+014_lhd,simple,flux error 2.1e-4,K,2048,1.0,659,657,6,4,0.6
+014_lhd,firm3d,tol 1e-08 grid 48,no K,2048,0.1,649,620,52,23,3.3
+014_lhd,firm3d,tol 1e-08 grid 48,no K,2048,1.0,744,657,100,13,8.2
+014_lhd,ascot5,tolerance 1e-9,K,1024,0.1,327,331,11,15,-0.8
+014_lhd,ascot5,tolerance 1e-9,K,1024,1.0,345,349,0,4,-2.0
+026_hsx,simple,Boozer double error 2.1e-4,no K,2048,0.1,354,358,14,18,-0.7
+026_hsx,simple,Boozer double error 2.1e-4,no K,2048,1.0,408,415,14,21,-1.2
+026_hsx,simple,flux error 2.1e-4,K,2048,0.1,375,363,25,13,1.9
+026_hsx,simple,flux error 2.1e-4,K,2048,1.0,425,418,13,6,1.6
+026_hsx,firm3d,tol 1e-08 grid 48,no K,2048,0.1,390,358,50,18,3.9
+026_hsx,firm3d,tol 1e-08 grid 48,no K,2048,1.0,566,415,171,20,10.9
+026_hsx,essos,dopri8 step/4,no K,1024,0.1,188,186,10,8,0.5
+026_hsx,essos,dopri8 step/4,no K,1024,1.0,211,213,9,11,-0.4
+026_hsx,ascot5,tolerance 1e-9,K,1024,0.1,199,191,20,12,1.4
+026_hsx,ascot5,tolerance 1e-9,K,1024,1.0,235,214,25,4,3.9
+027_n3are_R7.75B5.7,simple,Boozer double error 2.1e-4,no K,2048,0.1,540,544,5,9,-1.1
+027_n3are_R7.75B5.7,simple,Boozer double error 2.1e-4,no K,2048,1.0,550,551,0,1,-1.0
+027_n3are_R7.75B5.7,simple,flux error 2.1e-4,K,2048,0.1,541,548,3,10,-1.9
+027_n3are_R7.75B5.7,simple,flux error 2.1e-4,K,2048,1.0,551,551,0,0,0.0
+027_n3are_R7.75B5.7,firm3d,tol 1e-08 grid 48,no K,2048,0.1,555,544,13,2,2.8
+027_n3are_R7.75B5.7,firm3d,tol 1e-08 grid 48,no K,2048,1.0,573,551,23,1,4.5
+033_cth_like_fixed_bdy,simple,flux error 2.1e-4,K,2048,0.1,752,748,4,0,2.0
+033_cth_like_fixed_bdy,simple,flux error 2.1e-4,K,2048,1.0,753,749,4,0,2.0
+033_cth_like_fixed_bdy,ascot5,tolerance 1e-9,K,1024,0.1,367,366,1,0,1.0
+033_cth_like_fixed_bdy,ascot5,tolerance 1e-9,K,1024,1.0,368,366,2,0,1.4
+036_beta2.5_QA,simple,Boozer double error 2.1e-4,no K,2048,0.1,85,80,19,14,0.9
+036_beta2.5_QA,simple,Boozer double error 2.1e-4,no K,2048,1.0,149,145,22,18,0.6
+036_beta2.5_QA,simple,flux error 2.1e-4,K,2048,0.1,83,87,12,16,-0.8
+036_beta2.5_QA,simple,flux error 2.1e-4,K,2048,1.0,134,148,13,27,-2.2
+036_beta2.5_QA,firm3d,tol 1e-08 grid 48,no K,2048,0.1,80,80,14,14,0.0
+036_beta2.5_QA,firm3d,tol 1e-08 grid 48,no K,2048,1.0,128,145,11,28,-2.7
