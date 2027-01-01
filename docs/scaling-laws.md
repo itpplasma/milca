@@ -328,6 +328,7 @@ Each statement is linear in \(b\) about the solution and iterated. The draws are
 - Scans of a device do not count when this device is predicted. All laws have 12 or 13 of 16 devices inside 68 % and 15 inside 95 %.
 - With half and twice the prior scales the gain of gyro-Bohm is 0.034 and 0.037 ± 0.012. It is 3.2 standard errors, with a probability of 0.006 by chance
   (Student distribution, 15 degrees of freedom), and of up to 0.045 for the largest of the seven comparisons made here.
+  It meets the [criterion](../benchmarks/scaling-physics/protocol.md#criteria) for a default. It stays off because of this margin and because all 16 devices were known before.
 - The marginal likelihood prefers Bohm to no prior and the score does not. The data leave both open: \(\rho_*^{-2}\) lies just outside of the 95 % interval.
 - The data say \(\beta^{-0.95}\), most scans less. Triangularity, rotation and fast ions differ between devices and are in no scan, so this stays open.
 
