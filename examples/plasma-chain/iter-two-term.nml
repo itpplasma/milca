@@ -1,0 +1,16 @@
+! Confinement of ITER from separate laws for the core and the pedestal (Cordey 2003)
+! Published: 3.93 s at a density of 1e20 m^-3, with 160 MJ in the pedestal
+&case title = 'Core and pedestal of ITER', configuration = 'tokamak', regime = 'H-mode', exists = F,
+    targets = 'confinement_time', 'confinement_time_core', 'confinement_time_pedestal' /
+&given_value name = 'plasma_current', value = 15, error = 0.01 /
+&given_value name = 'magnetic_field', value = 5.3, error = 0.01 /
+&given_value name = 'density', value = 1e20, error = 0.05 /
+&given_value name = 'heating_power', value = 87, error = 0.1 /
+&given_value name = 'major_radius', value = 6.2 /
+&given_value name = 'aspect_ratio', value = 3.1 /
+&given_value name = 'elongation', value = 1.75, error = 0.02 /
+&given_value name = 'shaping_factor', value = 1.5, error = 0.05 /
+&given_value name = 'ion_mass', value = 2.5 /
+&choose relation = 'tau_two_term' /
+&choose relation = 'tau_core' /
+&choose relation = 'tau_pedestal' /

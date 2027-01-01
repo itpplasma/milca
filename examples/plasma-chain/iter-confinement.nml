@@ -1,5 +1,5 @@
 ! Confinement of ITER at Q = 10 from the design values
-&case title = 'Energy confinement of ITER', configuration = 'tokamak', exists = F,
+&case title = 'Energy confinement of ITER', configuration = 'tokamak', regime = 'H-mode', exists = F,
     targets = 'confinement_time', 'stored_energy' /
 &given_value name = 'plasma_current', value = 15, error = 0.01 /
 &given_value name = 'magnetic_field', value = 5.3, error = 0.01 /

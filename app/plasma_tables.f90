@@ -1,7 +1,7 @@
 program plasma_tables
     !! Pages of the documentation from the tables in knowledge/ (doc/user/quantities/index.md):
     !!   plasma_tables PAGE [KNOWLEDGE_DIRECTORY]
-    !! PAGE: a topic, `codes`, `models` or `literature`
+    !! PAGE: a topic, `codes`, `models`, `literature`, `verification` or `confinement`
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_knowledge, only: knowledge_t, name_length, relation_t, pair_t, evidence_t, topics, fields, &
         levels, chain_links, steps, plasma_kinds, max_sources, max_ranges
@@ -22,6 +22,7 @@ program plasma_tables
     case ('verification'); call print_verification()
     case ('confidence'); call print_confidence()
     case ('plasmas'); call print_plasmas()
+    case ('confinement'); call print_confinement()
     case default
         if (.not. any(topics == page)) call fail('no page '//trim(page))
         call print_topic()
@@ -185,6 +186,10 @@ contains
             return
         end if
         text = symbol_of(r%target); above = ''; below = ''
+        if (r%kind == 'bump') then
+            text = math(text//' = 1+'//bump_text(r))
+            return
+        end if
         do k = 1, max_sources
             if (r%source(k) == '') cycle
             factor = symbol_of(r%source(k))
@@ -207,6 +212,22 @@ contains
         text = math(text//trim(merge('\propto', '=      ', &
             r%kind /= 'sum' .and. .not. r%coefficient > 0))//' '//above)
     end function formula
+
+    function bump_text(r) result(text)
+        type(relation_t), intent(in) :: r
+        character(:), allocatable :: text
+        character(4) :: order
+        integer :: k
+        text = ''
+        do k = 1, max_sources
+            if (r%source(k) /= '') text = text//'{'//symbol_of(r%source(k))//'}^{' &
+                //number(r%exponent(k))//'}'
+        end do
+        if (abs(r%centre) > 0) text = text//'-'//number(r%centre)
+        write (order, '(i0)') r%order
+        text = '\exp\left[-\left(\frac{'//text//'}{'//number(r%width)//'}\right)^'//trim(order)//'\right]'
+        if (abs(r%height - 1) > 1e-9_dp) text = number(r%height)//text
+    end function bump_text
 
     function tested(r) result(text)
         type(relation_t), intent(in) :: r
@@ -424,6 +445,91 @@ contains
             end associate
         end do
     end subroutine print_literature
+
+    subroutine print_confinement()
+        integer :: i, k
+        call head('Published laws of energy confinement')
+        print '(a)', 'Every law is used only inside its regime and range. `plasma_chain` warns outside. ' &
+            //'The definitions of power, density and energy belong to the law: a value with another ' &
+            //'definition is another quantity. Formulas and evidence are on the page of ' &
+            //'[turbulence and confinement](transport.html), density in m\(^{-3}\).', '', &
+            '## Laws', '', '| Law | Relation | Regime | Year | Prefactor as printed | Data | Scatter | ' &
+            //'Tested for | Power | Density | Energy | Elongation | Overlap with | Compared with |', &
+            '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'
+        do i = 1, size(tables%law)
+            associate (l => tables%law(i))
+                k = findloc(tables%relation%name, l%relation, 1)
+                print '(a, i0, a)', '| '//trim(tables%relation(k)%label)//claims(l%relation)//' | `' &
+                    //trim(l%relation)//'` | '//trim(l%regime)//' | ', l%year, ' | ' &
+                    //prefactor(i)//' | '//trim(l%data)//' | '//scatter(l%relation)//' | ' &
+                    //tested(tables%relation(k))//trim(tables%relation(k)%valid)//' | ' &
+                    //trim(l%power)//' | '//trim(l%density)//' | '//trim(l%energy)//' | ' &
+                    //trim(l%elongation)//' | '//trim(l%overlap)//' | '//compared(l%relation)//' |'
+            end associate
+        end do
+        print '(a)', '', '## Printed values', '', 'The test `confinement_laws` calculates each of them from ' &
+            //'the law, within the rounding of the printed numbers and the error of reading.', '', &
+            '| Law | Source | Place | Printed value in s |', '|---|---|---|---|'
+        do i = 1, size(tables%printed)
+            associate (p => tables%printed(i))
+                print '(a)', '| `'//trim(p%relation)//'` | '//source_of(p%reference)//' | ' &
+                    //trim(p%place)//' | '//math(number(p%result))//' |'
+            end associate
+        end do
+        print '(a)', '', '## Configuration factors of stellarators', '', 'Measured confinement time over the ' &
+            //'law named in the row. No law contains them. A prediction with a factor is fitted to the ' &
+            //'configuration, one without is not, and the two are never mixed. Every version of ISS04 has ' &
+            //'its own factors.', '', '| Configuration | Over the law | Factor | Source | Read | Place |', &
+            '|---|---|---|---|---|---|'
+        do i = 1, size(tables%factors)
+            associate (f => tables%factors(i))
+                print '(a)', '| '//trim(f%configuration)//' | `'//trim(f%law)//'` | ' &
+                    //math(number(f%value)//' \pm '//number(f%error))//' | '//source_of(f%reference) &
+                    //' | '//f%read//' | '//trim(f%place)//' |'
+            end associate
+        end do
+    end subroutine print_confinement
+
+    function compared(name) result(text)
+        !! Kind of the numerical check of a law in the test confinement_laws
+        character(*), intent(in) :: name
+        character(:), allocatable :: text
+        integer :: k
+        text = 'its prefactor only'
+        do k = 1, size(tables%printed)
+            if (tables%printed(k)%relation == name .or. any(tables%printed(k)%part == name)) &
+                text = 'printed values'
+        end do
+    end function compared
+
+    function prefactor(i) result(text)
+        !! Printed coefficient and its unit of the density
+        integer, intent(in) :: i
+        character(:), allocatable :: text
+        text = '-'
+        if (.not. tables%law(i)%published > 0) return
+        text = math(number(tables%law(i)%published))
+        if (.not. any(tables%relation(findloc(tables%relation%name, tables%law(i)%relation, 1))%source &
+            == 'density')) return
+        text = text//' with '//math(number(tables%law(i)%density_unit))//' m\(^{-3}\)'
+    end function prefactor
+
+    function scatter(name) result(text)
+        !! Scatter of the data of the fit around the law, from the first claim that states it
+        character(*), intent(in) :: name
+        character(:), allocatable :: text
+        character(8) :: buffer
+        integer :: k
+        text = 'not stated'
+        do k = 1, size(tables%claim)
+            associate (c => tables%claim(k))
+                if (c%supports /= name .or. c%independent .or. .not. c%deviation > 1) cycle
+                write (buffer, '(i0)') nint(100*(c%deviation - 1))
+                text = trim(buffer)//' %'
+                return
+            end associate
+        end do
+    end function scatter
 
     subroutine print_verification()
         integer :: i, k

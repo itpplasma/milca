@@ -142,7 +142,7 @@ contains
     end subroutine print_values
 
     subroutine print_warnings()
-        integer :: i, k
+        integer :: i, k, l
         real(dp) :: range(2)
         print '(a)', '', '## Weak points', ''
         do i = 1, size(chain%node)
@@ -158,8 +158,17 @@ contains
                             //' to '//number(range(2))//plasma_name()
                 end associate
                 associate (r => tables%relation(n%relation))
-                    if (n%excess > 0) print '(a)', '- '//trim(r%label) &
-                        //': used '//number(n%excess)//' half widths outside of its tested range, error enlarged.'
+                    if (n%outside > 0) print '(a)', '- '//trim(r%label) &
+                        //': used '//number(n%outside)//' half widths outside of its tested range, ' &
+                        //trim(merge('error enlarged.  ', 'error as stated. ', n%excess > 0))
+                    l = tables%law_of(r%name)
+                    if (l > 0) then
+                        if (input%regime == '') print '(a)', '- '//trim(r%label)//': holds in the regime ' &
+                            //trim(tables%law(l)%regime)//', the case states none.'
+                        if (input%regime /= '' .and. input%regime /= tables%law(l)%regime) print '(a)', &
+                            '- '//trim(r%label)//': fitted in the regime '//trim(tables%law(l)%regime) &
+                            //' and used in '//trim(input%regime)//'.'
+                    end if
                     if (n%unknown) print '(a)', '- '//trim(r%label) &
                         //': error unknown, a factor of 10 assumed.'
                     if (r%link == 'correlation') print '(a)', '- '//trim(r%label) &

@@ -212,7 +212,7 @@ contains
             k = self%chain%node(i)%relation
             if (k == 0) cycle
             associate (r => self%tables%relation(k))
-                if (r%kind == 'sum' .or. abs(r%curvature) > 0) self%message = trim(r%name) &
+                if (r%kind == 'sum' .or. r%kind == 'bump' .or. abs(r%curvature) > 0) self%message = trim(r%name) &
                     //' is no power law, give '//trim(r%target)//' instead'
             end associate
         end do
