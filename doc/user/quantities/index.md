@@ -9,13 +9,14 @@ ordered_subpage: core.md
                  codes.md
                  models.md
                  verification.md
+                 confidence.md
                  literature.md
 ---
 
 Which quantity depends on which, with what exponent, from which model and code, with what evidence and error. The program
 `plasma_chain` turns any selection of these relations, measurements and assumptions into expected values with error bands.
 
-## Six views of the same tables
+## Seven views of the same tables
 
 | View | Arrow or row | Page |
 |---|---|---|
@@ -24,6 +25,7 @@ Which quantity depends on which, with what exponent, from which model and code, 
 | codes | a code that solves a model and delivers a quantity | [codes](codes.html) |
 | confidence | why a model is used, what limits it, which inputs are adjusted | [models](models.html), [grades and sources](https://github.com/itpplasma/milca/blob/main/docs/model-confidence.md) |
 | checks | two models that agree in their common range, with the difference found | [models that check each other](verification.html) |
+| discharge | the state of limits, models, codes and measurements for each model on the way from launched power to loads, gaps first | [evidence](confidence.html) |
 | literature | a published result for or against a relation, and its quality | [results](literature.html) |
 
 The pages are written by `plasma_tables` from the tables in [`knowledge/`](https://github.com/itpplasma/milca/blob/main/knowledge/FORMAT.md).

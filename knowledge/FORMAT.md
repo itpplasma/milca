@@ -115,6 +115,7 @@ A physics model as MILCA implements it. Only in `verification.nml`.
 
 | Field | Values |
 |---|---|
+| chain | link in the prediction of a discharge, blank outside of it: `beam`, `wave`, `fuelling`, `fusion`, `transport`, `turbulence`, `current`, `equilibrium`, `stability`, `edge`, `scaling`. Each rung a to d of such a model needs a statement: a pair or a `gap` for b, an entry of `evidence` for a, c and d |
 | field | `equilibrium`, `stability`, `islands`, `neoclassical`, `turbulence`, `waves`, `fast`, `edge`, `burn`, `disruption`, `foundation` |
 | level | `exact` (solution in closed form), `principles`, `reduced`, `empirical` |
 | configuration | `both`, `tokamak`, `stellarator` |
@@ -146,3 +147,25 @@ Two rungs in their common range ([method](../docs/verification-chain.md)). All d
 
 The verdict follows the [comparison rule](../docs/error-control-strategy.md#comparison-of-two-results) with
 \(D\) = neglected + error(1) + error(2).
+
+## evidence
+
+Comparison of a model with an exact limit, another code or a measurement. Only in `evidence.nml`, in the order of the links of the chain.
+Two models of MILCA are a `pair` instead.
+
+```fortran
+&evidence rung = 'neutron_3d', step = 'codes', against = 'OpenMC', quantity = 'largest wall load of a tokamak and ARIES-CS',
+    deviation = 0.003, error = 0.0, 0.004, shared = 'triangulated wall', link = 'docs/neutron-load.md' /
+```
+
+| Field | Values |
+|---|---|
+| rung | name of a `rung` |
+| step | `limits`, `codes`, `measurements` |
+| against | limit, code with version where known, or device and number of cases. `published` if the code was not run by us |
+| deviation | largest difference found, relative. A ratio of 1.5 is 0.5, one of 0.5 is 0.5 |
+| error | of the model with its inputs, of the reference. With an exact reference the tolerance of the test, or the deviation if its order of convergence is shown. Left out if it is not stated, which makes the comparison undecided |
+| cause, shared | as in `pair` |
+| link, test | section of a page with inputs, script and result, or registered tests. One of them is required |
+| blocked | reason why the comparison cannot be made and what it would need, in place of a deviation |
+| needed | comparison that can be made and has not been, in place of a deviation. The rung is `missing` |

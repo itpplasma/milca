@@ -101,6 +101,27 @@ Ranked by the weight of the missing check in the predictions.
 
 The generated page lists the gaps of every model.
 
+## Evidence of a predicted discharge
+
+Every model on the way from launched power and fuel to fusion power and loads passes four rungs: exact limits, a second model of MILCA,
+other codes, measurements. The page [evidence for the models of a predicted
+discharge](../doc/user/quantities/confidence.md) is written from the tables, gaps first.
+
+| Rung | Filled by |
+|---|---|
+| a, limits | pairs with a model of level `exact` and `&evidence` with `step = 'limits'` |
+| b, models | all other pairs |
+| c, codes | `&evidence` with `step = 'codes'` |
+| d, measurements | `&evidence` with `step = 'measurements'` |
+
+- A model belongs to the page when its `&rung` names the link, `chain = 'beam'`. Links: beam, wave, fuelling, fusion, transport, turbulence, current, equilibrium, stability, edge, scaling.
+- Nothing is left open without a word: each rung of such a model has a comparison or a text that says what is missing.
+- The verdict of a comparison is that of (1), with the errors of the model and of the reference. An error that is not stated makes it undecided.
+- The worst comparison of a rung decides, so that a success does not hide a failure.
+- A comparison that cannot be made is an entry with its reason in `blocked`, one that nobody has made yet with its text in `needed`. Neither is passed.
+- Comparisons stay in [`knowledge/evidence.nml`](../knowledge/evidence.nml) ([format](../knowledge/FORMAT.md#evidence)), also those that fail.
+- Write the page: `plasma_tables confidence > doc/user/quantities/confidence.md`.
+
 ## Recipe for a new pair
 
 1. Choose two models and one quantity that both deliver, and a point where the neglected term is small. Name the term and its order.

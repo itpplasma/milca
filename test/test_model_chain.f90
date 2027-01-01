@@ -69,7 +69,7 @@ contains
         tables%relation([2, 8])%kind = 'sum'
         tables%relation(5:6)%accuracy = 'C'; tables%relation(5:6)%shared = 'cause'
         allocate (tables%claim(0), tables%reference(0), tables%model(0), tables%adjustment(0), &
-            tables%rung(0), tables%pair(0))
+            tables%rung(0), tables%pair(0), tables%evidence(0))
         tables%message = ''
         call tables%check()
         if (tables%message /= '') print '(a)', tables%message
