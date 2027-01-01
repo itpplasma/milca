@@ -55,3 +55,16 @@ for the loss power. With tau = W/P and independent W and P the energy has 14.7 %
 -0.0144. Others from [Kaye et al. 2006](https://doi.org/10.1088/0741-3335/48/5A/S44): current 1.3 %, field 1.5 %, density 5 %, major radius 1.3 %, inverse aspect ratio 3.2 %. Ion mass: 0.2
 absolute. None is published for the shape. These numbers hold statistical and possibly systematic parts. Only the part
 that changes between rows of one device acts as noise here, so its variance is scanned as a share 0, 1/4, 1/2, 1 of the published one.
+
+## Changes after the first result
+
+| Change | Reason |
+|---|---|
+| share 0.1 of the measurement errors added | the data exclude 0.25 |
+| exponents that also differ between configurations (`cases/slopes.nml`) added | the scatter between configurations is as large as that between devices |
+| the sampler for normal errors runs on the density with deviations integrated out, the deviations are drawn afterwards | same posterior, 21 gradients per draw |
+| the sampler for Student errors scales each deviation with the information of the data | 566 divergent steps without, same posterior |
+| "plain hierarchical law" of criterion 3: `cases/plain.nml`, devices as the only level | was not defined |
+| ten stellarators against ISS95 added, with the priors above | second set of published measurements |
+
+No prior, split or criterion was changed.

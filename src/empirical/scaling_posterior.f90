@@ -648,7 +648,8 @@ contains
     subroutine approximate(self, draws, seed)
         !! Normal approximation of `marginal` at its maximum, corrected by importance sampling with
         !! `draws` points, repeated with the mean and covariance found if the weights are uneven. Gives the
-        !! evidence, draws of all parameters and khat, above 0.7 of which the result is unreliable. Student errors are treated as normal here.
+        !! evidence, draws of all parameters and khat, above 0.7 of which the result is unreliable.
+        !! Student errors are treated as normal here.
         class(scaling_posterior_t), intent(inout) :: self
         integer, intent(in) :: draws
         integer(int64), intent(in) :: seed
@@ -659,6 +660,7 @@ contains
         type(fortnum_status_t) :: status
         type(rng_t) :: generator
         real(dp), allocatable :: start(:), best(:), up(:), points(:, :), m(:)
+        real(dp), allocatable :: kept(:, :), share(:)
         real(dp), allocatable :: weight(:), smooth(:), gamma(:), noise(:), all(:), centred(:, :), inverse(:, :)
         real(dp) :: f, top, chi, u, total
         integer :: k, i, j, s, c, pass
@@ -731,7 +733,8 @@ contains
         deallocate (up)
         do pass = 1, 4
             call chol%factorize(self%covariance, status)
-            if (status%code /= FORTNUM_OK) return
+            if (status%code /= FORTNUM_OK .and. pass == 1) return
+            if (status%code /= FORTNUM_OK) exit
             ! Student proposal: wider than the posterior in all directions
             do k = 1, draws
                 do i = 1, s
@@ -753,7 +756,9 @@ contains
                 deallocate (up)
             end do
             !$omp end parallel do
-            if (.not. good) return
+            if (.not. good .and. pass == 1) return
+            ! Uneven weights can give a proposal too wide to evaluate: the pass before it stays, with its khat
+            if (.not. good) exit
             weight = weight - (log_gamma(0.5_dp*(tail_degrees + s)) - log_gamma(0.5_dp*tail_degrees) &
                 - 0.5_dp*s*log(tail_degrees*pi) - sum(log([(chol%lower(i, i), i=1, s)])))
             top = maxval(weight); total = sum(exp(weight - top))/draws
@@ -762,6 +767,7 @@ contains
             self%evaluations = pass*draws
             call psis_smooth(weight, smooth, self%khat, status)
             smooth = exp(smooth - maxval(smooth)); smooth = smooth/sum(smooth)
+            kept = points; share = smooth
             if (self%khat < 0.5_dp .or. pass == 4) exit
             ! The next proposal has the mean and the covariance of the weighted points
             best = matmul(points, smooth); centred = points - spread(best, 2, draws)
@@ -770,12 +776,12 @@ contains
         ! Systematic resampling, then the other parameters from their normal distribution
         if (allocated(self%theta)) deallocate (self%theta)
         allocate (self%theta(self%parameters, draws))
-        call rng_uniform(generator, u); total = smooth(1); j = 1
+        call rng_uniform(generator, u); total = share(1); j = 1
         do k = 1, draws
             do while (total < (k - 1 + u)/draws .and. j < draws)
-                j = j + 1; total = total + smooth(j)
+                j = j + 1; total = total + share(j)
             end do
-            self%theta(:s, k) = points(:, j)
+            self%theta(:s, k) = kept(:, j)
         end do
         call complete(self, normal, generator)
         do k = 1, draws
@@ -924,7 +930,7 @@ contains
     subroutine sample(self, options)
         !! Draws by the No-U-Turn sampler: from `marginal` for normal errors, with the other parameters
         !! drawn from their normal distribution, else from `joint`. The metric comes from
-        !! `approximate`, then from a first set of chains. Any divergent steps, R-hat above 1.01 or
+        !! `approximate`, then from first sets of chains. Any divergent steps, R-hat above 1.01 or
         !! fewer than 400 effective draws give the status POSTERIOR_UNRELIABLE.
         class(scaling_posterior_t), intent(inout) :: self
         type(sampling_t), intent(in) :: options
@@ -935,8 +941,9 @@ contains
         type(fortnum_status_t) :: info
         type(rng_t) :: root, generator
         real(dp), allocatable :: start(:, :), covariance(:, :), mean(:), pooled(:, :)
-        integer :: k, i, n, stage, kept
-        integer, parameter :: proposals = 1000
+        integer :: k, i, n, stage, pass, kept, count(3)
+        integer, parameter :: proposals = 1000, order(3) = [1, 3, 2]
+        if (allocated(self%rhat)) deallocate (self%rhat, self%bulk, self%tail)
         call self%approximate(proposals, options%seed)
         if (self%status == POSTERIOR_INVALID .or. self%status == POSTERIOR_NO_MODE) return
         n = self%scales; if (self%student .or. options%explicit) n = self%parameters
@@ -949,7 +956,12 @@ contains
             start(:, k) = pooled(:, 1 + (k - 1)*(proposals/options%chains))
         end do
         call rng_seed(root, options%seed + 1, info)
-        do stage = 1, 2
+        count = [max(300, 2*n/options%chains), options%draws, 10*n/options%chains]
+        do pass = 1, 3
+            ! The first pass has too few draws for a good metric of many parameters. These get another
+            ! one before the draws that count
+            stage = order(pass)
+            if (stage == 3 .and. count(3) <= count(1)) cycle
             kept = size(pooled, 2); mean = sum(pooled, 2)/kept
             covariance = pooled - spread(mean, 2, kept)
             covariance = matmul(covariance, transpose(covariance))/(kept + 4)
@@ -968,15 +980,9 @@ contains
                     problem = self
                 end select
                 call rng_split(root, int(10*k + stage, int64), generator, info)
-                if (stage == 1) then
-                    call nuts_sample(density, n, start(:, k), metric%lower, nuts_options_t( &
-                        n_warmup=options%warmup, n_samples=max(300, 2*n/options%chains), &
-                        target_accept=options%accept), generator, problem, chain(k), status(k))
-                else
-                    call nuts_sample(density, n, start(:, k), metric%lower, nuts_options_t( &
-                        n_warmup=options%warmup, n_samples=options%draws, &
-                        target_accept=options%accept), generator, problem, chain(k), status(k))
-                end if
+                call nuts_sample(density, n, start(:, k), metric%lower, nuts_options_t( &
+                    n_warmup=options%warmup, n_samples=count(stage), &
+                    target_accept=options%accept), generator, problem, chain(k), status(k))
             end do
             !$omp end parallel do
             if (any([(status(k)%code /= FORTNUM_OK, k=1, size(status))])) return
@@ -1002,7 +1008,6 @@ contains
             call complete(self, problem, generator)
         end if
         self%divergent = sum([(chain(k)%n_divergent, k=1, size(chain))])
-        if (allocated(self%rhat)) deallocate (self%rhat, self%bulk, self%tail)
         allocate (self%rhat(self%parameters), self%bulk(self%parameters), self%tail(self%parameters))
         do i = 1, self%parameters
             self%rhat(i) = split_rhat(reshape(self%theta(i, :), [kept, options%chains]))

@@ -392,6 +392,7 @@ contains
         type(scaling_posterior_t), intent(in) :: fit
         print '(a, f9.3, a, f6.3, a, f5.2)', 'ln evidence (normal errors) ', fit%log_evidence, ' +- ', &
             fit%log_evidence_error, ', khat ', fit%khat
+        if (method == 'sample' .and. .not. allocated(fit%rhat)) call fail('the chains did not start')
         if (method == 'sample') print '(3(i0, a), f6.4, 2(a, i0))', size(fit%theta, 2), ' draws, ', &
             fit%divergent, ' divergent, ', fit%evaluations, ' gradients, largest R-hat ', maxval(fit%rhat), &
             ', smallest effective size ', nint(minval(fit%bulk)), ', of the tails ', nint(minval(fit%tail))
