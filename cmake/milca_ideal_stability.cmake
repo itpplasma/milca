@@ -753,6 +753,12 @@ foreach(case decay pulse manufactured balance steady derivatives)
     set_tests_properties(profile_evolution_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(profile_evolution_${case} fast CLASSES mhd TARGETS test_profile_evolution)
 endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-torax)
+add_test(NAME profile_evolution_torax COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_evolution_torax.sh
+    $<TARGET_FILE:profile_evolution> ${CMAKE_SOURCE_DIR}/benchmarks/profile-transport/evolution
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-torax)
+set_tests_properties(profile_evolution_torax PROPERTIES TIMEOUT 60)
+milca_test_labels(profile_evolution_torax fast CLASSES mhd TARGETS profile_evolution)
 add_executable(test_itg_lines test/test_itg_lines.f90)
 target_link_libraries(test_itg_lines PRIVATE milca)
 foreach(case circular faces fluxes tangent)

@@ -83,6 +83,8 @@ module milca_profile_transport
         real(dp) :: axisymmetric = 1, ripple = 0, harmonic = 1, electric = 2
         real(dp) :: chi_e = 0, chi_i = 0, diffusivity = 0 !! prescribed [m^2/s]
         real(dp) :: exchange = 1, bremsstrahlung = 1 !! factors of the classical rates
+        !> Factor of the enthalpy 5/2 T that particles carry. 0 if chi is an effective one that holds it
+        real(dp) :: convection = 1
         logical :: ohmic = .false.
     end type profile_model_t
 
@@ -421,6 +423,8 @@ contains
                         flux(2, 6))
                     call flux_convected_jvp(te1, ti1, te2, ti2, gam, enthalpy, dil, a1, b1, &
                         a2, b2, dgam, denthalpy, ddil, dflux(1, 6), dflux(2, 6))
+                    flux(1:2, 6) = model%convection*flux(1:2, 6)
+                    dflux(1:2, 6) = model%convection*dflux(1:2, 6)
                 end associate
             else
                 flux(3, :) = 0; dflux(3, :) = 0

@@ -108,6 +108,7 @@ Overview with programs, comparisons and open problems:
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 - [Fuel pellets: penetration, source of density and drift](pellet-fuelling.md)
 - [Steady profiles of temperature and density](profile-transport.md)
+  and their [evolution in time](profile-evolution.md)
 - [Electron cyclotron waves: rays, absorption and power deposition](electron-cyclotron-waves.md)
 - [Current driven by electron cyclotron waves](electron-cyclotron-current.md)
 - [Conversion of cyclotron waves above the cut-off density](cyclotron-wave-conversion.md)

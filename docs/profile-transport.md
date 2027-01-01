@@ -12,7 +12,7 @@ $$\frac{1}{V'}\frac{d}{d\rho}\Big[V'\langle|\nabla\rho|^2\rangle\,n_a\sum_k\chi_
 
 | Dropped from the moment equations | Reason |
 |---|---|
-| $\partial_t$ | steady state |
+| $\partial_t$ | steady state, kept in [profiles in time](profile-evolution.md) |
 | variation of $n$, $T$ in the surface | parallel transport is faster than radial transport |
 | viscous heating, work of the radial electric field | $\rho_*^2$ and Mach number squared |
 | banana orbits as wide as the gradient length | local transport, fails near the axis |

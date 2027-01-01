@@ -890,6 +890,7 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         profile_solver["steady profiles of temperature and density"]
+        profile_evolution["profiles of temperature and density in time"]
         beam_reactions["beam-target reactions over the slowing down"]
         pellet_ablation["pellet ablation, deposition and drift"]:::lonely
     end
@@ -903,24 +904,28 @@ flowchart TB
     linkStyle 0 stroke:#c99a00,stroke-width:3px
     profile_exact ---|"2e-15"| profile_solver
     linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    profile_exact ---|"2e-4"| profile_evolution
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
+    profile_solver ---|"2e-15"| profile_evolution
+    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     profile_solver ---|"9.8 %"| zero_d
-    linkStyle 2 stroke:#c99a00,stroke-width:3px
-    profile_solver ---|"2.5 %"| zero_d
-    linkStyle 3 stroke:#b5452c,stroke-width:3px
-    reaction_rates ---|"0.8 %"| reactivity_fit
     linkStyle 4 stroke:#c99a00,stroke-width:3px
-    reaction_rates ---|"5e-4"| beam_reactions
-    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
-    reaction_rates ---|"3.3 %"| reactivity_fit
+    profile_solver ---|"2.5 %"| zero_d
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
+    reaction_rates ---|"0.8 %"| reactivity_fit
     linkStyle 6 stroke:#c99a00,stroke-width:3px
-    profile_solver ---|"2e-7"| zero_d
+    reaction_rates ---|"5e-4"| beam_reactions
     linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    reaction_rates ---|"3.3 %"| reactivity_fit
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
+    profile_solver ---|"2e-7"| zero_d
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
     profile_solver ---|"2e-4"| zero_d
-    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 9 stroke:#b5452c,stroke-width:3px
+    linkStyle 11 stroke:#b5452c,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 10 stroke:#b5452c,stroke-width:3px
+    linkStyle 12 stroke:#b5452c,stroke-width:3px
 ```
 
 ### Stellarator
@@ -938,6 +943,7 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         profile_solver["steady profiles of temperature and density"]
+        profile_evolution["profiles of temperature and density in time"]
         beam_reactions["beam-target reactions over the slowing down"]
         pellet_ablation["pellet ablation, deposition and drift"]:::lonely
     end
@@ -948,28 +954,34 @@ flowchart TB
     end
     profile_exact ---|"2e-15"| profile_solver
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
+    profile_exact ---|"2e-4"| profile_evolution
+    linkStyle 1 stroke:#2e7d4f,stroke-width:3px
+    profile_solver ---|"2e-15"| profile_evolution
+    linkStyle 2 stroke:#2e7d4f,stroke-width:3px
     profile_solver ---|"9.8 %"| zero_d
-    linkStyle 1 stroke:#c99a00,stroke-width:3px
+    linkStyle 3 stroke:#c99a00,stroke-width:3px
     reaction_rates ---|"0.8 %"| reactivity_fit
-    linkStyle 2 stroke:#c99a00,stroke-width:3px
-    reaction_rates ---|"5e-4"| beam_reactions
-    linkStyle 3 stroke:#2e7d4f,stroke-width:3px
-    reaction_rates ---|"3.3 %"| reactivity_fit
     linkStyle 4 stroke:#c99a00,stroke-width:3px
-    profile_solver ---|"2e-7"| zero_d
+    reaction_rates ---|"5e-4"| beam_reactions
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    reaction_rates ---|"3.3 %"| reactivity_fit
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
+    profile_solver ---|"2e-7"| zero_d
+    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
     profile_solver ---|"2e-4"| zero_d
-    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 7 stroke:#b5452c,stroke-width:3px
+    linkStyle 9 stroke:#b5452c,stroke-width:3px
     bremsstrahlung_qed ---|"0.2 %"| bremsstrahlung_fit
-    linkStyle 8 stroke:#b5452c,stroke-width:3px
+    linkStyle 10 stroke:#b5452c,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
 |---|---|---|---|---|---|---|---|
 | steady profiles of temperature and density and scaling laws of the energy confinement | exponent of the gyroradius in \(B\tau_E\) at constant \(\beta\), \(\nu_*\) | \(\rho_*/\rho_{*0}\) \(0.94\) to \(1\) | 11 %, accepted | 14 % | transport with other scaling than gyro-Bohm. Cause: the law gives -2.69, gyro-Bohm transport -3 | none | `model_pairs_similarity` `scaling_law` |
 | profiles of constant conductivity and steady profiles of temperature and density | temperatures at constant conductivity | \(T_{edge}/T_0\) \(0.01\) to \(0.1\) | 2e-15, verified | 1e-10 | none, equal equations | none | `profile_transport_parabola` `profile_transport_sources` |
+| profiles of constant conductivity and profiles of temperature and density in time | decay of temperatures and density, heat pulse | \(t/\tau\) \(0\) to \(1\) | 2e-4, verified | 2e-4 | none, equal equations. Cause: second order in cells and steps | none | `profile_evolution_decay` `profile_evolution_pulse` |
+| steady profiles of temperature and density and profiles of temperature and density in time | temperatures and density long after a change of the sources | \(t/\tau_E\) \(1.00\cdot10^{4}\) | 2e-15, verified | 2e-11 | \(e^{-t/\tau_E}\) | fluxes and sources | `profile_evolution_steady` |
 | steady profiles of temperature and density and 0-D power balance | fusion power | \(T_b [keV]\) \(5\) to \(15.5\) | 9.8 %, accepted | 10 % | curvature of \(\langle\sigma v\rangle/T^2\) over the profile. Cause: the maximum near 14 keV lies above its average over the profile | reactivity, equal temperatures, pure fuel | `model_pairs_fusion` |
 | steady profiles of temperature and density and 0-D power balance | powers, energy and helium of a steady burning plasma at the same confinement time | \(n [m^{-3}]\) \(1.00\cdot10^{20}\), \(P_{aux} [MW]\) \(50\) | 2.5 %, open | 1e-7 | shape of the temperature beyond peaking and edge value, not given. Cause: shape of the temperature | confinement time, ratio of the temperatures, composition, reactivity, radiation | `operating_map` |
 | fusion cross sections averaged over energies and fitted reactivity of D-T (Bosch and Hale) | reactivity of D-T | \(T_i [keV]\) \(2\) to \(50\) | 0.8 %, accepted | 1.0 % | difference of two fits of the cross sections. Cause: cross section and reactivity are fitted separately | measured cross sections | `fusion_reactivity` |
@@ -1140,7 +1152,7 @@ flowchart TB
 | orbits of fast ions with collisions, losses and charge exchange | wall of a stellarator, rotation |
 | Fokker-Planck equation of ions heated by ion cyclotron waves | orbits of finite width, collisions of the heated ions with each other |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
-| steady profiles of temperature and density | time dependence against the steady state |
+| profiles of temperature and density in time | species, current and equilibrium in time |
 | pellet ablation, deposition and drift | no second model of ablation or drift |
 | current quench with runaway electrons | losses in stochastic fields, 3D wall |
 | relativistic kinetic equation of electrons | finite orbits, losses |

@@ -10,7 +10,7 @@
   model%zeff = 1.7, model%impurity_charge = 7, model%fuel = 1
 /
 &evolution
-  duration = 40, steps = 200, outputs = 10
+  duration = 12, steps = 120, outputs = 6
   time = 0, 2, 12
   heat_e = 0.33, 0.33, 1
   heat_i = 0.33, 0.33, 1
