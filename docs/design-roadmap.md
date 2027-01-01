@@ -54,8 +54,8 @@ probability that every limit holds.
 | | Work | Reason | Done when |
 |---|---|---|---|
 | A1 | formulas that are 9 to 14 % off: ion heat, bootstrap current, electron cyclotron absorption (X7) | enters every \(Q\) | each within its stated error |
-| A2 | heat flux of the nonlinear Cyclone case on the CPU | program exists, never compared | \(7.2\pm0.8\) of GX within the statistical error |
-| A3 | fit of the edge coefficients to TCV-X21 in one field direction | inputs are prepared | the other direction is predicted with an error bar |
+| A2 | heat flux of the nonlinear Cyclone case on the CPU | basis of every nonlinear run | done: \(7.6\pm0.2\) against \(7.2\pm0.8\) of GX |
+| A3 | fit of the edge coefficients to TCV-X21 in one field direction | separates coefficients from missing processes | done: the other direction is predicted to 1.9 measurement errors, next are the potential and \(T_e\) at the plates ([plasma-edge](https://github.com/itpplasma/plasma-edge/blob/main/PLAN.md)) |
 | A4 | derivatives of growth rates and quasilinear fluxes, equation (2) | left and right vectors exist | differences within 1e-6 |
 | A5 | derivatives of 3D neoclassical coefficients, \(E_r\) and bootstrap current, then effective ripple | adjoint of an existing linear solve | differences within 1e-6, MONKES and SFINCS cases |
 | A6 | flux rule for stellarators (X6) | largest error in \(Q\) of a stellarator | factor of 1.5 on configurations left out |
