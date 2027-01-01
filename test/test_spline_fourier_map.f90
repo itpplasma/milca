@@ -1,6 +1,6 @@
 program test_spline_fourier_map
     ! Internal consistency of the spline-Fourier map on a rotating ellipse
-    ! (nfp 3, mpol 3, ntor 2, 4 elements, degree 3) at a generic state, for
+    ! (nfp 3, mpol 3, ntor 2, 6 elements, degree 3) at a generic state, for
     ! the spline and the harmonic lambda:
     ! 1. R is regular on the axis: its even part along a diameter is O(rho^2);
     ! 2. the gradient against central differences of W;
@@ -113,7 +113,7 @@ contains
         logical, intent(in) :: harmonic
         type(toroidal_profile_t) :: profile
         real(dp) :: bnd(4, -1:1, 0:1)
-        call sf_map_init(map, 3, 3, 2, 4, 3, 0, 0, 0, status, harmonic=harmonic)
+        call sf_map_init(map, 3, 3, 2, 6, 3, 0, 0, 0, status, harmonic=harmonic)
         if (status /= SF_OK) error stop 'init'
         profile%iota = [0.4_dp, 0.05_dp]
         profile%pressure = [1e-3_dp, -2e-3_dp, 1e-3_dp]
