@@ -4,18 +4,24 @@ module milca_knowledge
     implicit none
     private
     public :: quantity_t, relation_t, claim_t, model_t, adjustment_t, knowledge_t, reference_t, &
-        rung_t, pair_t, unit_of
+        rung_t, pair_t, evidence_t, unit_of
 
     integer, parameter, public :: name_length = 32, max_sources = 16, max_ranges = 4
     integer, parameter :: text_length = 1024
     !> Files of the tables in knowledge/
     character(name_length), parameter, public :: topics(*) = [character(name_length) :: 'core', &
-        'mhd', 'neoclassical', 'transport', 'edge', 'sources', 'verification']
+        'mhd', 'neoclassical', 'transport', 'edge', 'sources', 'verification', 'evidence']
     !> Fields of physics of the implemented models and their rungs from first principles down
     character(name_length), parameter, public :: fields(*) = [character(name_length) :: &
         'equilibrium', 'stability', 'islands', 'neoclassical', 'turbulence', 'waves', 'fast', &
         'edge', 'burn', 'disruption', 'foundation'], &
         levels(*) = [character(name_length) :: 'exact', 'principles', 'reduced', 'empirical']
+    !> Links of the prediction of a discharge and the kinds of evidence that each of their models needs
+    character(name_length), parameter, public :: chain_links(*) = [character(name_length) :: &
+        'beam', 'wave', 'fuelling', 'fusion', 'transport', 'turbulence', 'current', &
+        'equilibrium', 'stability', 'edge', 'scaling'], &
+        steps(*) = [character(name_length) :: 'limits', 'models', 'codes', 'measurements']
+    integer, parameter :: STEP_LIMITS = 1, STEP_MODELS = 2
 
     type :: quantity_t
         character(name_length) :: name = ''
@@ -70,7 +76,8 @@ module milca_knowledge
 
     !> A model as implemented here
     type :: rung_t
-        character(name_length) :: name = '', field = '', level = '', configuration = ''
+        character(name_length) :: name = '', field = '', level = '', configuration = '', &
+            chain = '' !! link of the prediction of a discharge, blank outside of it
         character(text_length) :: label = '', confidence(max_ranges) = '', milca = '', gap = ''
     end type rung_t
 
@@ -89,6 +96,17 @@ module milca_knowledge
         procedure :: status => pair_status
     end type pair_t
 
+    !> Comparison of a model with a limit, another code or a measurement. Two models of ours are a pair
+    type :: evidence_t
+        character(name_length) :: rung = '', step = ''
+        character(text_length) :: against = '', quantity = '', cause = '', shared = '', link = '', &
+            blocked = '', needed = '', test(max_ranges) = ''
+        real(dp) :: deviation = -1 !! largest one found, relative
+        real(dp) :: error(2) = -1 !! of the model and of the reference, negative if not stated
+    contains
+        procedure :: status => evidence_status
+    end type evidence_t
+
     type :: knowledge_t
         type(quantity_t), allocatable :: quantity(:)
         type(relation_t), allocatable :: relation(:)
@@ -98,11 +116,13 @@ module milca_knowledge
         type(reference_t), allocatable :: reference(:)
         type(rung_t), allocatable :: rung(:)
         type(pair_t), allocatable :: pair(:)
+        type(evidence_t), allocatable :: evidence(:)
         character(:), allocatable :: message !! first defect found, empty if there is none
     contains
         procedure :: read => knowledge_read
         procedure :: check => knowledge_check
         procedure :: check_pairs => knowledge_check_pairs
+        procedure :: step_status => knowledge_step_status
         procedure :: find => find_quantity
         procedure :: factor => si_factor
     end type knowledge_t
@@ -115,7 +135,7 @@ contains
         character(*), intent(in) :: directory, topics(:)
         integer :: k
         allocate (self%quantity(0), self%relation(0), self%claim(0), self%model(0), &
-            self%adjustment(0), self%reference(0), self%rung(0), self%pair(0))
+            self%adjustment(0), self%reference(0), self%rung(0), self%pair(0), self%evidence(0))
         self%message = ''
         do k = 1, size(topics)
             call read_topic(self, directory//'/'//trim(topics(k))//'.nml', topics(k))
@@ -142,6 +162,7 @@ contains
         if (is_iostat_end(status)) call read_references(self%reference, io, status, note)
         if (is_iostat_end(status)) call read_rungs(self%rung, io, status, note)
         if (is_iostat_end(status)) call read_pairs(self%pair, io, status, note)
+        if (is_iostat_end(status)) call read_evidence(self%evidence, io, status, note)
         if (.not. is_iostat_end(status)) self%message = file//': '//trim(note)
         close (io)
     end subroutine read_topic
@@ -297,18 +318,18 @@ contains
         integer, intent(in) :: io
         integer, intent(out) :: status
         character(*), intent(inout) :: note
-        character(name_length) :: name, field, level, configuration
+        character(name_length) :: name, field, level, configuration, chain
         character(text_length) :: label, confidence(max_ranges), milca, gap
-        namelist /rung/ name, field, level, configuration, label, confidence, milca, gap
+        namelist /rung/ name, field, level, configuration, chain, label, confidence, milca, gap
         rewind (io)
         do
-            name = ''; field = ''; level = ''; configuration = ''
+            name = ''; field = ''; level = ''; configuration = ''; chain = ''
             label = ''; confidence = ''; milca = ''; gap = ''
             read (io, nml=rung, iostat=status, iomsg=note)
             if (status /= 0) return
             table = [table, rung_t(name=name, field=field, level=level, &
                 configuration=configuration, label=label, confidence=confidence, milca=milca, &
-                gap=gap)]
+                gap=gap, chain=chain)]
         end do
     end subroutine read_rungs
 
@@ -337,6 +358,78 @@ contains
         end do
     end subroutine read_pairs
 
+    subroutine read_evidence(table, io, status, note)
+        type(evidence_t), allocatable, intent(inout) :: table(:)
+        integer, intent(in) :: io
+        integer, intent(out) :: status
+        character(*), intent(inout) :: note
+        character(name_length) :: rung, step
+        character(text_length) :: against, quantity, cause, shared, link, blocked, needed, &
+            test(max_ranges)
+        real(dp) :: deviation, error(2)
+        namelist /evidence/ rung, step, against, quantity, cause, shared, link, blocked, needed, &
+            test, deviation, error
+        rewind (io)
+        do
+            rung = ''; step = ''; against = ''; quantity = ''; cause = ''; shared = ''
+            link = ''; blocked = ''; needed = ''; test = ''; deviation = -1; error = -1
+            read (io, nml=evidence, iostat=status, iomsg=note)
+            if (status /= 0) return
+            table = [table, evidence_t(rung=rung, step=step, against=against, quantity=quantity, &
+                cause=cause, shared=shared, link=link, blocked=blocked, needed=needed, &
+                test=test, deviation=deviation, error=error)]
+        end do
+    end subroutine read_evidence
+
+    pure function evidence_status(self) result(status)
+        !! Verdict of docs/error-control-strategy.md#comparison-of-two-results. Without the errors of
+        !! both sides a comparison decides nothing
+        class(evidence_t), intent(in) :: self
+        character(:), allocatable :: status
+        if (self%needed /= '') then
+            status = 'missing'
+        else if (self%blocked /= '') then
+            status = 'blocked'
+        else if (any(self%error < 0)) then
+            status = 'undecided'
+        else
+            status = verdict(self%deviation, sum(self%error), self%cause)
+        end if
+    end function evidence_status
+
+    pure function knowledge_step_status(self, rung, step) result(status)
+        !! State of one model at one kind of evidence: the worst verdict of its comparisons, so that
+        !! a success does not hide a failure. missing: no comparison. Pairs with an exact solution
+        !! are limits, all others comparisons of two models.
+        class(knowledge_t), intent(in) :: self
+        character(*), intent(in) :: rung, step
+        character(name_length) :: status
+        character(name_length), parameter :: worst(*) = [character(name_length) :: 'open', &
+            'undecided', 'blocked', 'accepted', 'verified']
+        logical :: found(size(worst))
+        integer :: i, k, kind
+        found = .false.
+        do i = 1, size(self%pair)
+            associate (p => self%pair(i))
+                if (p%first /= rung .and. p%second /= rung) cycle
+                kind = STEP_MODELS
+                do k = 1, size(self%rung)
+                    if (self%rung(k)%name /= p%first .and. self%rung(k)%name /= p%second) cycle
+                    if (self%rung(k)%level == 'exact') kind = STEP_LIMITS
+                end do
+                if (steps(kind) == step) found = found .or. worst == p%status()
+            end associate
+        end do
+        do i = 1, size(self%evidence)
+            associate (e => self%evidence(i))
+                if (e%rung == rung .and. e%step == step) found = found .or. worst == e%status()
+            end associate
+        end do
+        status = 'missing'
+        k = findloc(found, .true., 1)
+        if (k > 0) status = worst(k)
+    end function knowledge_step_status
+
     pure real(dp) function pair_allowed(self) result(d)
         !! D of docs/error-control-strategy.md: deviation that is explained at most
         class(pair_t), intent(in) :: self
@@ -347,17 +440,24 @@ contains
         !! Verdict of docs/error-control-strategy.md#comparison-of-two-results
         class(pair_t), intent(in) :: self
         character(:), allocatable :: status
+        status = verdict(self%deviation, self%allowed(), self%cause)
+    end function pair_status
+
+    pure function verdict(deviation, allowed, cause) result(status)
+        real(dp), intent(in) :: deviation, allowed
+        character(*), intent(in) :: cause
+        character(:), allocatable :: status
         ! Decimal inputs add up to 0.01 with rounding
-        if (self%deviation > self%allowed()*(1 + 1.0e-12_dp)) then
+        if (deviation > allowed*(1 + 1.0e-12_dp)) then
             status = 'open'
-        else if (self%allowed() <= 0.01_dp*(1 + 1.0e-12_dp)) then
+        else if (allowed <= 0.01_dp*(1 + 1.0e-12_dp)) then
             status = 'verified'
-        else if (self%cause /= '') then
+        else if (cause /= '') then
             status = 'accepted'
         else
             status = 'undecided'
         end if
-    end function pair_status
+    end function verdict
 
     subroutine knowledge_check_pairs(self, tests, confidence)
         !! Every test of a pair is among the registered ones, and every model of the confidence
@@ -371,6 +471,15 @@ contains
                 if (self%pair(i)%test(k) == '' .or. any(tests == self%pair(i)%test(k))) cycle
                 self%message = 'pair '//trim(self%pair(i)%name)//': no test ' &
                     //trim(self%pair(i)%test(k))
+                return
+            end do
+        end do
+        do i = 1, size(self%evidence)
+            do k = 1, max_ranges
+                if (self%evidence(i)%test(k) == '') cycle
+                if (any(tests == self%evidence(i)%test(k))) cycle
+                self%message = 'evidence of '//trim(self%evidence(i)%rung)//': no test ' &
+                    //trim(self%evidence(i)%test(k))
                 return
             end do
         end do
@@ -449,6 +558,34 @@ contains
                 if (r%gap == '' .and. .not. any(self%pair%first == r%name) &
                     .and. .not. any(self%pair%second == r%name)) &
                     call defect('rung '//trim(r%name)//': neither a pair nor a reason in gap')
+            end associate
+        end do
+        do i = 1, size(self%rung)
+            associate (r => self%rung(i))
+                if (r%chain == '') cycle
+                if (.not. any(chain_links == r%chain)) &
+                    call defect('rung '//trim(r%name)//': chain '//trim(r%chain))
+                do k = 1, size(steps)
+                    if (k == STEP_MODELS) then
+                        if (r%gap /= '') cycle
+                    else if (any(self%evidence%rung == r%name .and. self%evidence%step == steps(k))) then
+                        cycle
+                    end if
+                    if (self%step_status(r%name, steps(k)) == 'missing') &
+                        call defect('rung '//trim(r%name)//': nothing said about its '//trim(steps(k)))
+                end do
+            end associate
+        end do
+        do i = 1, size(self%evidence)
+            associate (e => self%evidence(i))
+                if (.not. any(self%rung%name == e%rung)) &
+                    call defect('evidence of '//trim(e%rung)//': no such rung')
+                if (.not. any(steps == e%step) .or. e%step == steps(STEP_MODELS)) &
+                    call defect('evidence of '//trim(e%rung)//': step '//trim(e%step))
+                if (e%against == '' .or. e%quantity == '' .and. e%blocked//e%needed == '') &
+                    call defect('evidence of '//trim(e%rung)//': against or quantity missing')
+                if (e%blocked//e%needed == '' .and. (e%deviation < 0 .or. e%link == '' .and. e%test(1) == '')) &
+                    call defect('evidence of '//trim(e%rung)//': deviation, link or test missing')
             end associate
         end do
         do i = 1, size(self%pair)

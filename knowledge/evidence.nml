@@ -1,0 +1,218 @@
+! Comparisons of the models of a predicted discharge with exact limits, other codes and measurements
+! (FORMAT.md, evidence). Comparisons of two models of MILCA are pairs in verification.nml. An error that the
+! source or our page does not state stays out, which makes the comparison undecided. The error of a model against an
+! exact solution is the tolerance of the test or the deviation itself where its order of convergence is shown.
+
+! beam
+&evidence rung = 'slowing_down', step = 'codes', against = 'BEAMS3D', quantity = 'shine-through of five beams in a circular tokamak',
+    deviation = 0.67, shared = 'fitted stopping cross section',
+    cause = 'largest for 0.010 against 0.006 % shine-through, 4 % or less for the other four', link = 'docs/neutral-beams.md#comparison-with-beams3d' /
+&evidence rung = 'slowing_down', step = 'measurements', against = 'JT-60U, 8 points', quantity = 'shine-through at 350 keV', deviation = 0.55,
+    cause = 'effective charge printed only as a range', link = 'docs/neutral-beams.md#comparison-with-experiments' /
+&evidence rung = 'slowing_down', step = 'measurements', against = 'JT-60U, 330 keV, 4.5 keV', quantity = 'driven current', deviation = 0.35,
+    cause = 'assumed shape and profiles change the result by 0.45 to 1.3', link = 'docs/neutral-beams.md#comparison-with-experiments' /
+&evidence rung = 'beam_fokker_planck', step = 'codes', against = 'ASCOT5', needed = 'distribution of slowed down beam ions in a uniform plasma and in a tokamak' /
+&evidence rung = 'guiding_centre', step = 'codes', against = 'SIMPLE, FIRM3D, ESSOS, ASCOT5', quantity = 'alpha particles lost from the same births within 10 ms',
+    deviation = 0.096, cause = 'chaotic orbits, largest in LHD against ASCOT5 with 1024 births', link = 'docs/wall-loads.md#checks' /
+&evidence rung = 'guiding_centre', step = 'codes', against = 'SIMPLE, ARIES-CS', quantity = 'energy lost by alpha particles until they are slowed down', deviation = 0.10,
+    cause = '2.3 standard errors, the error of a systematic kind is not known', link = 'docs/wall-loads.md#checks' /
+&evidence rung = 'guiding_centre', step = 'measurements', against = 'losses of beam ions', needed = 'published loss or wall load of beam ions with equilibrium and profiles. No stellarator heated by alpha particles exists' /
+&evidence rung = 'slowing_down', step = 'limits', against = 'uniform plasma', quantity = 'shine-through of three energies', deviation = 1e-6, error = 1e-6, 0.0,
+    test = 'neutral_beam', link = 'docs/neutral-beams.md#analytical-limits' /
+&evidence rung = 'slowing_down', step = 'measurements', against = 'W7-X, 2 discharges', quantity = 'shine-through by calorimetry at 47 and 54 keV', deviation = 0.5,
+    cause = 'equilibrium of another discharge, density changes during the pulse', link = 'docs/neutral-beams.md#comparison-with-experiments' /
+&evidence rung = 'beam_fokker_planck', step = 'limits', against = 'exact solution', needed = 'steady distribution of an isotropic source and decay to a Maxwellian, with order of convergence' /
+&evidence rung = 'beam_fokker_planck', step = 'measurements', against = 'spectra of fast ions', needed = 'published spectrum of neutral particles or of fast-ion light with the profiles of the discharge' /
+&evidence rung = 'guiding_centre', step = 'limits', against = 'constants of motion in a symmetric field, 400 births', quantity = 'loss of each particle and angle where it leaves', deviation = 5e-6, error = 5e-5, 0.0,
+    test = 'boozer_mc_invariants', link = 'docs/wall-loads.md#checks' /
+
+! wave
+&evidence rung = 'cyclotron_rays', step = 'codes', against = 'raytrax', quantity = 'optical depth of six waves in W7-X and a tokamak', deviation = 0.06,
+    cause = 'hot polarisation with the energy flux of the cold wave in raytrax', link = 'docs/electron-cyclotron-waves.md#comparison-with-other-codes' /
+&evidence rung = 'cyclotron_rays', step = 'codes', against = 'TRAVIS, published', quantity = 'optical depth of the second harmonic O wave in W7-X', deviation = 0.038,
+    cause = 'equilibrium behind the reference differs', link = 'docs/electron-cyclotron-waves.md#comparison-with-other-codes' /
+&evidence rung = 'cyclotron_rays', step = 'measurements', against = 'TJ-II, 6 points', quantity = 'absorbed fraction below 10^19 m^-3', deviation = 0.75,
+    cause = 'absorbed power inferred with a transport model, temperature from the text', link = 'docs/electron-cyclotron-waves.md#comparison-with-experiments' /
+&evidence rung = 'cyclotron_rays', step = 'measurements', against = 'DIII-D, 5 discharges', quantity = 'width of the deposition', deviation = 1.7,
+    cause = 'scattering at the density fluctuations of the edge', link = 'docs/electron-cyclotron-waves.md#comparison-with-experiments' /
+&evidence rung = 'cyclotron_rays', step = 'measurements', against = 'T-10, 5 points', quantity = 'absorbed fraction at 1.1 to 2.3 10^19 m^-3', deviation = 0.66,
+    cause = 'absorbed power inferred with a transport model, temperature from the text', link = 'docs/electron-cyclotron-waves.md#comparison-with-experiments' /
+&evidence rung = 'cyclotron_rays', step = 'measurements', against = 'W7-X, 1 discharge', quantity = 'transmission of the second harmonic O wave', deviation = 0.5,
+    cause = 'refraction and coupling to the horn are part of the signal', link = 'docs/electron-cyclotron-waves.md#comparison-with-experiments' /
+&evidence rung = 'hot_dielectric', step = 'limits', against = 'cold plasma and weakly relativistic Maxwellian', needed = 'test of the tensor in both limits with the order in the temperature' /
+&evidence rung = 'hot_dielectric', step = 'codes', against = 'open solver of the hot dispersion relation', needed = 'roots for electron cyclotron waves at 1 to 20 keV from a second code' /
+&evidence rung = 'hot_dielectric', step = 'measurements', against = 'absorption of a transmitted wave', needed = 'published transmission with measured density and temperature, the same data test the rays' /
+
+! fuelling
+&evidence rung = 'pellet_ablation', step = 'limits', against = 'constant plasma', quantity = 'atoms left along the path', deviation = 1e-12, error = 1e-12, 0.0,
+    test = 'pellet', link = 'docs/pellet-fuelling.md#limits' /
+&evidence rung = 'pellet_ablation', step = 'codes', against = 'HPI2, published', quantity = 'displacement of the deposition in W7-X, 0.16 against 0.05 to 0.075 m', deviation = 2.2,
+    cause = 'the law of the drift is a fit to tokamaks, typical profiles here', link = 'docs/pellet-fuelling.md#measurements' /
+&evidence rung = 'pellet_ablation', step = 'measurements', against = 'DIII-D and JET, 5 pellets', quantity = 'shift of the deposition by the drift, factor 0 to 1.8', deviation = 1.0,
+    cause = 'transport between the pellet and the measurement, two of five show no shift', link = 'docs/pellet-fuelling.md#measurements' /
+&evidence rung = 'pellet_ablation', step = 'measurements', against = 'W7-X and LHD, 874 pellets', quantity = 'penetration depth, largest median of four groups',
+    deviation = 0.55, cause = 'fast ions above 5 % of the energy', link = 'docs/pellet-fuelling.md#measurements' /
+
+! fusion
+&evidence rung = 'zero_d', step = 'measurements', against = 'JET 42976', quantity = 'thermal fusion power', deviation = 0.37, error = 0.26, 0.08,
+    cause = 'error of the given central temperature', link = 'docs/operating-map.md#validation' /
+&evidence rung = 'zero_d', step = 'measurements', against = 'JET 42982', quantity = 'stored energy', deviation = 0.095,
+    cause = 'law of confinement', link = 'docs/operating-map.md#validation' /
+&evidence rung = 'alpha_heating', step = 'measurements', against = 'plasma heated by its own alpha particles', blocked = 'no discharge in which they dominate' /
+&evidence rung = 'zero_d', step = 'limits', against = 'ignition without profiles', quantity = 'product of density and confinement time', deviation = 2e-4, error = 1e-3, 0.0,
+    test = 'operating_map', link = 'docs/operating-map.md#verification' /
+&evidence rung = 'zero_d', step = 'codes', against = 'cfspopcon', quantity = 'fusion and heating power of ITER with flat profiles', deviation = 6e-4,
+    cause = '17.6 instead of 17.59 MeV per reaction', shared = 'confinement law, reactivity, composition', link = 'docs/power-ledger.md#against-cfspopcon' /
+&evidence rung = 'zero_d', step = 'codes', against = 'design report of ITER, published', quantity = 'fusion power, energy and temperature at three densities', deviation = 0.033,
+    cause = 'profiles of the report are not given', shared = 'confinement law, helium content', test = 'operating_map', link = 'docs/operating-map.md#verification' /
+&evidence rung = 'alpha_heating', step = 'limits', against = 'flat profiles', quantity = 'share of the alpha power to the ions', deviation = 1e-6, error = 1e-6, 0.0,
+    test = 'profile_transport_sources', link = 'docs/profile-transport.md#limits' /
+&evidence rung = 'alpha_heating', step = 'codes', against = 'open transport or orbit code', needed = 'power to electrons and ions alone, for equal profiles. Burning profiles against TORAX test only the sum of all sources' /
+&evidence rung = 'reaction_rates', step = 'limits', against = 'constant astrophysical factor', needed = 'integral over the Gamow peak in closed form for low temperatures' /
+&evidence rung = 'reaction_rates', step = 'codes', against = 'evaluated cross sections of an open library', needed = 'reactivities of all channels from another evaluation with its errors' /
+&evidence rung = 'reaction_rates', step = 'measurements', against = 'measured cross sections', needed = 'deviation from published points. The fit of Bosch and Hale rests on most of them' /
+&evidence rung = 'reactivity_fit', step = 'limits', against = 'low temperature', needed = 'slope of the fit against the Gamow peak at the lower end of its range' /
+&evidence rung = 'reactivity_fit', step = 'codes', against = 'fit in another open code', needed = 'a fit that does not use the coefficients of Bosch and Hale' /
+&evidence rung = 'reactivity_fit', step = 'measurements', against = 'thermal neutrons', needed = 'D-T discharge with measured profiles and the thermal share of the neutrons, error below 10 %' /
+&evidence rung = 'bremsstrahlung_fit', step = 'limits', against = 'non-relativistic electrons', needed = 'Gaunt factor of the Born approximation at low temperature' /
+&evidence rung = 'bremsstrahlung_fit', step = 'codes', against = 'cfspopcon', quantity = 'bremsstrahlung of ITER with flat profiles at 9.3 keV', deviation = 0.025,
+    cause = 'radiation at ions grows faster with temperature there. With the same term 0.1 % remain', link = 'docs/power-ledger.md#against-cfspopcon' /
+&evidence rung = 'bremsstrahlung_fit', step = 'measurements', against = 'bolometers', needed = 'discharge without line radiation, and a charge that is not taken from bremsstrahlung' /
+
+! transport
+&evidence rung = 'drift_kinetics_3d', step = 'codes', against = 'SFINCS', quantity = 'parallel current of W7-X, QA and QH fields', deviation = 0.009,
+    error = 0.002, 0.006, link = 'docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2', shared = 'equilibrium, Coulomb logarithm' /
+&evidence rung = 'profile_solver', step = 'codes', against = 'TORAX', quantity = 'temperatures with equal laws', deviation = 0.005,
+    link = 'docs/profile-transport.md#benchmarks', shared = 'transport law' /
+&evidence rung = 'profile_solver', step = 'measurements', against = '6 tokamak discharges', quantity = 'ion temperature at 0.4 of the radius', deviation = 0.95,
+    cause = 'rotation, fast ions and the ratio of the temperatures', link = 'docs/profile-transport.md#measurements' /
+&evidence rung = 'profile_solver', step = 'measurements', against = '3 plasmas of W7-X', quantity = 'central temperatures', deviation = 0.27,
+    cause = 'flux rule of stellarators', link = 'docs/profile-transport.md#measurements' /
+&evidence rung = 'drift_kinetics_3d', step = 'limits', against = 'collisional limit without symmetry', needed = 'flux at high collisionality and the 1/nu regime in closed form on a stellarator surface' /
+&evidence rung = 'drift_kinetics_3d', step = 'codes', against = 'DKES, NEO-2 and Monte Carlo, published', quantity = 'diffusion at one energy with electric field in W7-X, over the largest of the other codes',
+    deviation = 0.18, link = 'docs/ambipolar-electric-field.md#monoenergetic-benchmark-w7-x-standard-configuration' /
+&evidence rung = 'drift_kinetics_3d', step = 'measurements', against = 'bootstrap current and electric field of W7-X', needed = 'published profiles and equilibrium of a discharge with both measured' /
+&evidence rung = 'drift_kinetics_moments', step = 'codes', against = 'SFINCS', quantity = 'diffusion and convection of tungsten in W7-X at four electric fields', deviation = 0.81,
+    cause = 'field particles in Legendre degrees above 1 are left out, their share is not shown', link = 'docs/impurity-transport.md#checks' /
+&evidence rung = 'drift_kinetics_moments', step = 'codes', against = 'SFINCS, published', quantity = 'diffusion of silicon and tungsten in W7-X', deviation = 0.34,
+    cause = 'Coulomb logarithms explain 20 of 34 %, the rest is open', link = 'docs/impurity-transport.md#checks' /
+&evidence rung = 'drift_kinetics_moments', step = 'measurements', against = 'confinement time of silicon in W7-X', blocked = 'turbulence removes silicon more than a hundred times faster there. Needs a plasma with little turbulence' /
+&evidence rung = 'closed_neoclassical', step = 'codes', against = 'NEO-2 or SFINCS', needed = 'heat diffusivities over the collisionality in a tokamak and a stellarator' /
+&evidence rung = 'closed_neoclassical', step = 'measurements', against = 'plasma with little turbulence', needed = 'ion heat flux after pellets in a stellarator or in an internal barrier, with profiles' /
+
+! turbulence
+&evidence rung = 'gyrokinetics', step = 'codes', against = 'GX', quantity = 'nonlinear ion heat flux of the Cyclone case', deviation = 0.06, error = 0.03, 0.11,
+    link = 'docs/design-roadmap.md#a-small-work-large-gain' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'nonlinear CGYRO, 43 tokamak runs', quantity = 'ion heat flux, rms', deviation = 0.40,
+    cause = 'saturation rule, its constant is fitted to these runs', link = 'docs/gyrokinetics.md#turbulent-fluxes' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'nonlinear stella, 4 Cyclone runs', quantity = 'ion heat flux at a flat density, rms', deviation = 0.9,
+    cause = 'saturation rule close to the threshold', link = 'docs/gyrokinetics.md#turbulent-fluxes' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'nonlinear GX and stella, 13 sets of stellarators', quantity = 'ion heat flux of sets left out, rms', deviation = 0.85,
+    cause = 'saturation rule', link = 'docs/gyrokinetics.md#stellarator-flux-rule' /
+&evidence rung = 'critical_gradient', step = 'codes', against = 'stella and GENE in W7-X', quantity = 'ion heat flux at 0.8 of the radius', deviation = 0.35,
+    cause = 'stiffness fitted to other runs', link = 'docs/profile-transport.md#benchmarks' /
+&evidence rung = 'gyrokinetics', step = 'measurements', against = 'fluxes of a discharge', needed = 'nonlinear run with kinetic electrons at measured gradients, fluxes within the error of the gradients' /
+&evidence rung = 'critical_gradient', step = 'limits', against = 'threshold at large stiffness', quantity = 'temperatures and electron heat flux', deviation = 2e-3, error = 3e-3, 0.0,
+    test = 'itg_lines_fluxes', link = 'docs/profile-transport.md#limits' /
+&evidence rung = 'critical_gradient', step = 'measurements', against = '3 plasmas of W7-X', quantity = 'central temperatures from the profile solver', deviation = 0.27,
+    shared = 'given density and temperature at the edge', link = 'docs/profile-transport.md#measurements' /
+&evidence rung = 'quasilinear', step = 'limits', against = 'straight field line', quantity = 'response to a parallel flow with shear', deviation = 1.9e-3, error = 0.01, 0.0,
+    test = 'gk_line', link = 'docs/gyrokinetics.md' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'GX', quantity = 'linear frequency of the Cyclone case with kinetic electrons', deviation = 0.13,
+    link = 'docs/gyrokinetics.md' /
+&evidence rung = 'quasilinear', step = 'measurements', against = '6 tokamak discharges', quantity = 'ion temperature at 0.4 of the radius', deviation = 0.65,
+    cause = 'fast ions are missing in JET, 30 % in the others', link = 'docs/profile-transport.md#measurements' /
+&evidence rung = 'quasilinear', step = 'measurements', against = 'W7-X', quantity = 'confinement time of silicon', deviation = 0.19,
+    cause = 'heat of the modes is not that of the discharge at all radii', link = 'docs/impurity-transport.md#checks' /
+
+! current
+&evidence rung = 'fitted_neoclassical', step = 'codes', against = 'SFINCS, published', quantity = 'bootstrap current of QA and QH fields', deviation = 0.079,
+    cause = 'fit', link = 'docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2' /
+&evidence rung = 'drift_kinetics_2d', step = 'codes', against = 'NEO-2', quantity = 'parallel current of a tokamak', deviation = 0.0015, error = 0.0033, 0.0014,
+    link = 'docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2' /
+&evidence rung = 'drift_kinetics_2d', step = 'limits', against = 'banana and collisional limits', needed = 'current and conductivity with the full collision operator. Limits are tested at one energy only' /
+&evidence rung = 'drift_kinetics_2d', step = 'measurements', against = 'loop voltage and current of a tokamak', needed = 'published discharge with profiles and equilibrium' /
+&evidence rung = 'fitted_neoclassical', step = 'limits', against = 'all electrons trapped, no collisions', quantity = 'coefficient of the density gradient', deviation = 1e-12, error = 1e-9, 0.0,
+    test = 'neutral_beam', link = 'docs/neutral-beams.md#analytical-limits' /
+&evidence rung = 'fitted_neoclassical', step = 'measurements', against = 'current without loop voltage', needed = 'published discharge with profiles and equilibrium' /
+&evidence rung = 'current_diffusion', step = 'limits', against = 'cylinder with uniform resistivity', quantity = 'decay rates at held voltage and held current', deviation = 2e-5, error = 1e-4, 0.0,
+    test = 'current_diffusion_cylinder', link = 'docs/current-diffusion.md#solver' /
+&evidence rung = 'current_diffusion', step = 'codes', against = 'TORAX', needed = 'current ramp with equal geometry and resistivity' /
+&evidence rung = 'current_diffusion', step = 'measurements', against = 'relaxation of the current', needed = 'published internal inductance or safety factor over time with temperature profiles' /
+
+! equilibrium
+&evidence rung = 'nested_map', step = 'codes', against = 'GVEC, figure-eight stellarator', quantity = 'field on the edge', deviation = 3e-5,
+    error = 5e-6, 1.8e-4, shared = 'curve, frame and boundary', link = 'benchmarks/figure-eight/README.md' /
+&evidence rung = 'grad_shafranov', step = 'codes', against = 'FreeGS 0.8.2', quantity = 'flux, safety factor, \(\beta_p\) and \(l_i\) of the free-boundary test tokamak', deviation = 3e-4,
+    error = 1.4e-4, 3.5e-4, link = 'docs/gs-free-boundary.md#freegs-comparison' /
+&evidence rung = 'grad_shafranov', step = 'measurements', against = 'magnetic signals of a tokamak', needed = 'open discharge with coil currents and signals, and pressure and current from other diagnostics' /
+&evidence rung = 'nested_map', step = 'measurements', against = 'X-ray or magnetic data of a stellarator with pressure', needed = 'published shift of the axis with profiles and coil currents' /
+&evidence rung = 'nonnested', step = 'codes', against = 'SIESTA or published HINT', needed = 'equal island and pressure profile. SPEC solves another model, steps of the pressure' /
+&evidence rung = 'nonnested', step = 'measurements', against = 'islands of LHD', needed = 'width over pressure and collisionality. The published islands shrink or grow more than magnetohydrodynamics describes' /
+
+! stability
+&evidence rung = 'ideal_modes', step = 'codes', against = 'TERPSICHORE', quantity = 'growth of modes in LHD, W7-X and precise QA', deviation = 0.007,
+    link = 'docs/stability-benchmarks.md' /
+&evidence rung = 'ideal_modes', step = 'codes', against = 'DCON, GPEC.jl', quantity = 'pressure limit of a tokamak', deviation = 0.003,
+    link = 'docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl' /
+&evidence rung = 'resistive_mhd', step = 'codes', against = 'M3D-C1 or NIMROD', needed = 'energy of a saturating tearing mode in full MHD. The comparison with JOREK uses the reduced equations, that with M3D-C1 the linear solver' /
+&evidence rung = 'thin_wall', step = 'codes', against = 'ThinCurr', quantity = 'slowest decay time of five thin conductors', deviation = 6e-5,
+    error = 0.003, 0.003, shared = 'triangulated surface', link = 'docs/stability-benchmarks.md#thin-conductors-against-thincurr' /
+&evidence rung = 'pedestal_limit', step = 'codes', against = 'EPED, published', quantity = 'height for ITER', deviation = 0.03,
+    link = 'docs/edge-barrier.md#comparison-with-measurements' /
+&evidence rung = 'pedestal_limit', step = 'measurements', against = '4 tokamak discharges', quantity = 'height of the edge barrier, largest', deviation = 0.63,
+    cause = 'not explained, the band of the inputs holds one of the four',
+    link = 'docs/edge-barrier.md#comparison-with-measurements' /
+&evidence rung = 'pedestal_limit', step = 'measurements', against = 'MAST, 4 discharges', quantity = 'height of the edge barrier, smallest deviation possible', deviation = 0.65,
+    cause = 'two plasmas are unstable from the lowest pressure on, two stable throughout. The model fails at small aspect ratio', link = 'docs/edge-barrier.md#comparison-with-measurements' /
+&evidence rung = 'filament_circuits', step = 'measurements', against = 'TCV, 19 discharges', quantity = 'growth rate of the vertical instability', deviation = 0.57,
+    cause = 'assumed internal inductance, negative triangularity', link = 'docs/vertical-stability.md#comparison-with-experiments' /
+&evidence rung = 'ideal_modes', step = 'measurements', against = 'pressure limits of W7-AS and LHD', needed = 'growth rates at the published pressures. Neither device showed a hard limit, so the limit itself is no test' /
+&evidence rung = 'thin_wall', step = 'measurements', against = 'decay of wall currents', needed = 'published time constants of a vessel with its geometry and resistance' /
+&evidence rung = 'filament_circuits', step = 'limits', against = 'straight ellipse of uniform current', quantity = 'destabilising force of a rigid and a deforming current', deviation = 3e-5, error = 1e-4, 0.0,
+    test = 'vertical_circuits_ellipse', link = 'docs/vertical-stability.md#limits' /
+&evidence rung = 'filament_circuits', step = 'codes', against = 'FreeGSNKE 4.0.0', quantity = 'growth rate at three elongations', deviation = 0.13,
+    cause = 'deformation of the plasma, the force agrees within 0.1 %', shared = 'conductors', link = 'docs/vertical-stability.md#comparison-with-other-calculations' /
+&evidence rung = 'pedestal_limit', step = 'limits', against = 'ballooning and peeling limit in closed form', needed = 'barrier of small width at large aspect ratio' /
+&evidence rung = 'resistive_mhd', step = 'limits', against = 'tearing index of the cylinder', needed = 'growth rate at high conductivity against the exact index. Checked so far only through reduced MHD' /
+&evidence rung = 'resistive_mhd', step = 'measurements', against = 'width of a saturated island', needed = 'published island with current profile and rotation' /
+
+! edge
+&evidence rung = 'transport_3d', step = 'codes', against = 'SOLPS-ITER on TCV-X21, published', quantity = 'deviation from all probes over that of the other code', deviation = 0.44,
+    cause = 'profiles of the targets too wide', shared = 'transport coefficients', link = 'docs/transport-3d.md#measured-target-load-of-tcv' /
+&evidence rung = 'transport_3d', step = 'measurements', against = 'TCV-X21', quantity = 'largest load of the outer target', deviation = 0.27,
+    cause = 'assumed recycling', link = 'docs/transport-3d.md#measured-target-load-of-tcv' /
+&evidence rung = 'edge_line', step = 'measurements', against = 'ASDEX Upgrade and JET, 23 points', quantity = 'nitrogen for partial detachment', deviation = 4.3,
+    cause = 'width of the heat flux at high density', link = 'docs/divertor-detachment.md#measurements' /
+&evidence rung = 'neutron_3d', step = 'codes', against = 'OpenMC 0.16.0', quantity = 'largest wall load of a tokamak', deviation = 0.0015, error = 0.002, 0.0015,
+    shared = 'triangulated wall, emission', link = 'docs/neutron-load.md#comparison-with-monte-carlo' /
+&evidence rung = 'neutron_3d', step = 'codes', against = 'OpenMC 0.16.0', quantity = 'largest wall load of ARIES-CS', deviation = 0.003, error = 0.03, 0.001,
+    cause = 'number of points in the integral over the plasma', shared = 'triangulated wall, emission', link = 'docs/neutron-load.md#comparison-with-monte-carlo' /
+&evidence rung = 'neutron_3d', step = 'codes', against = 'MCNP, published for three reactors', quantity = 'largest wall load', deviation = 0.16,
+    cause = 'walls and emission read from figures', link = 'docs/neutron-load.md#published-reactor-designs' /
+&evidence rung = 'neutron_3d', step = 'measurements', against = 'wall load of a reactor', blocked = 'no measurement exists' /
+&evidence rung = 'edge_line', step = 'limits', against = 'conduction alone with a cold target', quantity = 'temperatures upstream and at the target', deviation = 2e-3, error = 2e-3, 0.0,
+    test = 'divertor_detachment', link = 'docs/divertor-detachment.md#limits' /
+&evidence rung = 'edge_line', step = 'codes', against = 'extended-lengyel, integration along the line', quantity = 'heat flux, density and temperature upstream of 66 states', deviation = 5e-7,
+    shared = 'cooling rates, losses of the layer', link = 'docs/divertor-detachment.md#comparison-with-an-open-code' /
+&evidence rung = 'edge_line', step = 'codes', against = 'extended-lengyel, fast solver', quantity = 'concentration of the radiator, 66 states', deviation = 0.18,
+    cause = 'its temperatures come from conduction without radiation. With ours 0.6 % remain', link = 'docs/divertor-detachment.md#comparison-with-an-open-code' /
+&evidence rung = 'edge_line', step = 'measurements', against = 'W7-X, 1 discharge', quantity = 'temperature at the target', deviation = 0.83,
+    cause = 'loss of momentum between opposite flows in the island is missing', link = 'docs/divertor-detachment.md#measurements' /
+&evidence rung = 'transport_3d', step = 'limits', against = 'isothermal flow between two plates', quantity = 'density and Mach number', deviation = 0.029, error = 0.029, 0.0,
+    cause = 'step along the line, orders 0.8 and 0.75', link = 'docs/transport-3d.md#checks' /
+&evidence rung = 'transport_3d', step = 'measurements', against = 'TCV-X21', quantity = 'largest density at the outer target', deviation = 6.5,
+    cause = 'fluid atoms without molecules, assumed recycling', link = 'docs/transport-3d.md#measured-target-load-of-tcv' /
+&evidence rung = 'density_limit', step = 'limits', against = 'balance without transport', needed = 'density of the fold in closed form for a power law of the radiation' /
+&evidence rung = 'density_limit', step = 'codes', against = 'open edge code', needed = 'loss of the steady state on a line with equal radiation and transport' /
+&evidence rung = 'density_limit', step = 'measurements', against = 'limits of tokamaks and stellarators', needed = 'edge density and temperature at the limit. The public limits are line averages' /
+
+! scaling
+&evidence rung = 'confinement_law', step = 'codes', against = 'public least-squares fit with the same constraint', quantity = 'error on tokamaks left out', deviation = 0.01,
+    link = 'docs/scaling-laws.md#tokamaks-in-h-mode', shared = 'database' /
+&evidence rung = 'confinement_law', step = 'measurements', against = '16 tokamaks, two of them with both walls, each left out', quantity = 'rms error of the confinement time over the predicted error',
+    deviation = 0.10, error = 0.17, 0.0, cause = 'sampling error of an rms over 18 sets. One of them, TCV with 11 rows, lies 3.2 predicted errors below', link = 'docs/scaling-laws.md#tokamaks-in-h-mode' /
+&evidence rung = 'confinement_law', step = 'measurements', against = '5 stellarators outside of the fit of ISS95', quantity = 'confinement time, rms', deviation = 0.57,
+    cause = 'differences between configurations, which no published factor predicts', link = 'docs/scaling-laws.md#stellarators' /
+&evidence rung = 'confinement_law', step = 'limits', against = 'balanced design', quantity = 'variances inside and between devices', deviation = 1e-6, error = 1e-6, 0.0,
+    test = 'scaling_law', link = 'docs/scaling-laws.md#program' /

@@ -76,7 +76,7 @@ if(MILCA_BUILD_EXTRAS)
         && $<TARGET_FILE:ledger_compare> ledger_a.txt ledger_c.txt 2>&1 | grep 'unlike boundaries'")
     set_tests_properties(ledger_programs PROPERTIES TIMEOUT 60)
     milca_test_labels(ledger_programs fast CLASSES empirical apps TARGETS operating_map ledger_compare)
-    foreach(page core sources mhd neoclassical transport edge codes models literature verification)
+    foreach(page core sources mhd neoclassical transport edge codes models literature verification confidence)
         add_test(NAME quantity_page_${page} COMMAND ${CMAKE_COMMAND}
             -DPROGRAM=$<TARGET_FILE:plasma_tables> -DPAGE=${page} -DSOURCE=${CMAKE_SOURCE_DIR}
             -DWORK=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_quantity_page.cmake)

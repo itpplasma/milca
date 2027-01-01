@@ -696,6 +696,7 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         profile_solver["steady profiles of temperature and density"]
+        pellet_ablation["pellet ablation, deposition and drift"]:::lonely
     end
     subgraph empirical["empirical laws"]
         confinement_law["scaling laws of the energy confinement"]
@@ -734,6 +735,7 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         profile_solver["steady profiles of temperature and density"]
+        pellet_ablation["pellet ablation, deposition and drift"]:::lonely
     end
     subgraph empirical["empirical laws"]
         zero_d["0-D power balance"]
@@ -834,6 +836,7 @@ flowchart TB
 | Model | Missing |
 |---|---|
 | 3D equilibrium with islands | island with pressure gradient against an evolution |
+| thin resistive wall around a plasma | the circuits of the vertical instability with the same wall |
 | height and width of the pedestal | not implemented. The ideal modes of the edge exist, the width needs kinetic ballooning modes and measurements |
 | nonlinear visco-resistive MHD | Hall and two-fluid terms |
 | drift kinetics across an island | published threshold of small islands |
@@ -848,6 +851,7 @@ flowchart TB
 | beam deposition and slowing down | finite orbits and losses |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | steady profiles of temperature and density | time dependence against the steady state |
+| pellet ablation, deposition and drift | no second model of ablation or drift |
 | current quench with runaway electrons | losses in stochastic fields, 3D wall |
 | relativistic kinetic equation of electrons | finite orbits, losses |
 | self-gravitating particles | post-Newtonian terms are not implemented |
