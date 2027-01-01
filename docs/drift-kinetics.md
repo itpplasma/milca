@@ -385,6 +385,45 @@ values in W7-X agree within 1.2 %. `surface_gradients` is therefore the one to u
 - \(\iota\) is independent here. In an equilibrium it also moves the Boozer angles, which the map to \(b(\theta,\zeta)\) contains.
 - Derivatives in densities and temperatures at fixed gradients are missing, as they change the collisions.
 
+#### Effective ripple
+
+**Question.** How does the effective ripple \(\epsilon_\text{eff}\) of [Nemov et al. 1999](https://doi.org/10.1063/1.873749), which measures the
+transport at low collisionality, change with the field on a surface?
+
+**Model** (`ripple_limit`, `ripple_factor`). The monoenergetic radial coefficient \(e(\nu)=\langle s\,h\rangle\) without electric drift
+has the limit
+
+\[ \nu\,e(\nu)=L-c_1\nu^{1/2}-c_2\nu-\dots,\qquad
+\epsilon_\text{eff}^{3/2}=\frac{9\pi}{2^{3/2}}\Big(\frac{R_0G}{\iota\,\langle|\nabla\psi|\rangle}\Big)^2L. \tag{D4} \]
+
+\(\nu\) is the collision frequency over the speed in 1/m. \(L=\sum_kw_k\nu_ke(\nu_k)\) is the polynomial in \(\nu^{1/2}\) through the chosen
+\(\nu_k\) at \(\nu=0\). One solution of the transposed equation per \(\nu_k\) gives the derivatives (D2) of \(L\) in \(b\), \(q\), \(I/G\) and
+\(\kappa\). \(\langle|\nabla\psi|\rangle\) is not differentiated.
+
+**Checks** in \(b=1-0.08\cos\theta-0.06\cos(\theta-4\varphi)+0.03\cos4\varphi\), \(\iota=0.8723\), \(G=6\), \(I=0.1\) T m, \(B_0=2\) T:
+
+- Derivatives against fourth-order differences of \(L\): 2e-10 (`dk_ripple_differences`).
+- \(\epsilon_\text{eff}^{3/2}\) and its derivatives in the harmonics \(b_{m,n}\) against the integral along the field line (12f) of
+  [alfven.md](alfven.md), which agrees with NEO within 1 % (`dk_ripple_field_line POINTS LEGENDRE FACTOR LINES LEVELS`):
+
+| Points per angle, Legendre polynomials, \(\nu/\kappa\) | value | \(b_{1,0}\) | \(b_{1,1}\) | \(b_{0,1}\) |
+|---|---|---|---|---|
+| field-line integral, 32 lines | 2.427e-3 | -4.64e-2 | -1.008e-1 | -3.00e-2 |
+| 27, 200, \((30,10,3)\cdot10^{-4}\) | +5.0 % | +7.6 % | +0.5 % | -1.8 % |
+| 43, 400, \((30,10,3)\cdot10^{-4}\) | +2.5 % | +0.5 % | -1.0 % | -4.5 % |
+| 43, 400, \((10,3.3,1)\cdot10^{-4}\) | +3.0 % | +8.5 % | +3.0 % | +10.3 % |
+| 51, 400, \((10,3.3,1)\cdot10^{-4}\) | +1.8 % | +6.0 % | -1.1 % | -9.3 % |
+| 35, 300, \((10,3.3,1)\cdot10^{-4}\), grid too coarse | +5.5 % | +24 % | -8.5 % | -36 % |
+
+The field-line derivatives are central differences of 10 % and change by 1 to 3 % with 5 %, 20 % or twice the levels.
+
+**Limits.**
+
+- The error is the extrapolation in \(\nu\) and the grid, not the adjoint. The layer at the trapped-passing boundary has the width \(\nu^{1/2}\), so that lower
+  \(\nu\) needs finer grids. At the lower \(\nu\) of the table the derivative in \(b_{0,1}\) still changes from +10 to -9 % between 43 and
+  51 points per angle. At \(\nu/\kappa=10^{-5}\) the value changes by 2 % from 35 to 43 points.
+- As a cost of an optimisation the derivatives are good to about 10 %. The values are better taken along the field line.
+
 ### Prescribed in-surface potential and local parallel flow
 
 `surface_transport` accepts a prescribed potential \(\Phi_1(\theta,\zeta)\) in
