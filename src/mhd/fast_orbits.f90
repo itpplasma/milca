@@ -249,7 +249,7 @@ contains
             end do
         end do
         do k = 1, tally%shells
-            shield(k) = beam_shielding(space, k, plasma)
+            shield(k) = beam_shielding(space, k, plasma, tally%charge)
             root(k) = sqrt(space%surface(k)%b2)
         end do
         profiles = average(spread(1.0_dp, 1, tally%batches))

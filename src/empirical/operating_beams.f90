@@ -87,8 +87,9 @@ contains
                 m%value(:, j) = m%value(:, j) + w*[o%linear*scale(1), o%square*scale(2)]
                 m%of_fast(:, j) = m%of_fast(:, j) + w*[o%of_fast(:, 1)*scale(1), &
                     o%of_fast(:, 2)*scale(2)]
-                m%most(j) = max(m%most(j), maxval(o%density/(p%n*max(p%share, tiny(1.0_dp))), &
-                    p%share > 0)*beams%density(j)**2*log_(j))
+                ! Also of an isotope that the amounts leave out
+                m%most(j) = max(m%most(j), maxval(o%density/(p%n*max(p%share, 1.0e-30_dp))) &
+                    *beams%density(j)**2*log_(j))
                 if (.not. slopes) cycle
                 do k = 1, directions
                     d = fast_plasma_t()

@@ -958,7 +958,8 @@ contains
                 end associate
             end do
             do i = 1, isotopes
-                if (d%share(i) > 0) o%share = max(o%share, fuel(i)/(main*s(3)*d%share(i)))
+                ! Also of an isotope that the amounts leave out
+                if (fuel(i) > 0) o%share = max(o%share, fuel(i)/(main*s(3)*max(d%share(i), 1.0e-30_dp)))
             end do
             do i = 1, beams
                 do j = 1, beams

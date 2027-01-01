@@ -152,6 +152,23 @@ contains
         call same('current', total(o%unshielded), current, sums(d%unshielded), 0.02_dp)
         print '(a, f8.4)', 'the same without mirrors over that with them: ', &
             qe*sum(weight)*sum(pitch)/4*free/current
+        ! The electrons drag Z_b times as much current against ions of the charge Z_b: 1 - Z_b a is
+        ! left, with the same a in the same plasma
+        block
+            type(boozer_mc_tally_t) :: other
+            type(boozer_mc_end_t), allocatable :: few(:)
+            type(boozer_mc_control_t) :: short
+            type(fast_ion_profiles_t) :: p, unused
+            real(dp) :: left(2)
+            short = control; short%t_max = 1.0e-6_dp
+            other%shells = shells
+            call boozer_mc_run(f, ions, particle, 2.0_dp, energy, short, few, status, given(:, :32), &
+                energies(:32), weight(:32), other)
+            if (status /= BOOZER_MC_OK) error stop 'run with the charge 2'
+            call fast_orbit_profiles(space, plasma, other, p, unused)
+            left = [o%current(6)/o%unshielded(6), p%current(6)/p%unshielded(6)]
+            call same('current left, charge 2', left(2), 2*left(1) - 1, 0.0_dp, 1.0e-9_dp)
+        end block
         ! on for half of the life: W = S int E over the ages in the pulse
         do k = 1, 3
             call fast_orbit_profiles(space, plasma, tally, o, d, [0.0_dp, 0.5_dp*number], &
