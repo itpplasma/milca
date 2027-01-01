@@ -8,7 +8,7 @@ empirical/model_budget
 empirical/model_chain
 empirical/chain_case
 generated/milca_operating_map_leaves
-generated/milca_spitzer_leaves
+generated/milca_plasma_closure_leaves
 core/plasma_closures
 generated/milca_fusion_reactivity_leaves
 core/power_ledger

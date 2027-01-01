@@ -573,7 +573,11 @@ add_executable(test_real_identity test/test_real_identity.f90)
 target_link_libraries(test_real_identity PRIVATE milca)
 add_test(NAME real_value_identity_edge_cases COMMAND test_real_identity)
 target_sources(milca_core PRIVATE src/core/newton_certificate.f90 src/core/plasma_closures.f90
-    src/generated/milca_spitzer_leaves.f90)
+    src/generated/milca_plasma_closure_leaves.f90)
+add_executable(test_plasma_closures test/test_plasma_closures.f90)
+target_link_libraries(test_plasma_closures PRIVATE milca_core)
+add_test(NAME plasma_closures COMMAND test_plasma_closures)
+milca_test_labels(plasma_closures fast CLASSES core TARGETS test_plasma_closures)
 # Edge species, mass-action reaction ledgers, rate tables and surface tags
 # (docs/edge-physics.md).
 target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
@@ -2484,7 +2488,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench spitzer bootstrap neutral_beam vertical_stability)
+            current_quench plasma_closures bootstrap neutral_beam vertical_stability)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2520,14 +2524,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(vertical_stability_leaf_regeneration fast CLASSES mhd
         TARGETS gen_vertical_stability)
-    add_test(NAME spitzer_leaf_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_spitzer>
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_spitzer_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/spitzer-regeneration
-        -DLEAF=milca_spitzer_leaves.f90
+    add_test(NAME plasma_closures_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_plasma_closures>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_plasma_closure_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/plasma-closures-regeneration
+        -DLEAF=milca_plasma_closure_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    milca_test_labels(spitzer_leaf_regeneration fast CLASSES mhd
-        TARGETS gen_spitzer)
+    milca_test_labels(plasma_closures_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_plasma_closures)
     add_test(NAME bootstrap_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_bootstrap>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_bootstrap_leaves.f90

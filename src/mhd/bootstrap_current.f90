@@ -14,7 +14,7 @@ module milca_bootstrap_current
     use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
     use milca_bootstrap_leaves, only: bootstrap_l31, bootstrap_l32, bootstrap_alpha, &
         bootstrap_conductivity
-    use milca_spitzer_leaves, only: spitzer_conductivity
+    use milca_plasma_closure_leaves, only: spitzer_conductivity
     use milca_spline_fourier_leaves, only: sf_point_field
     use milca_spline_fourier_map, only: sf_map_t, radial_state, point_fields
     use milca_toroidal_profile, only: hermite_profile_evaluate
