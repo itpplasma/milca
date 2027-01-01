@@ -23,6 +23,8 @@ equilibrium,code,settings,equations,births,time_s,lost_code,lost_milca,only_code
 007_w7x_standardConfig,essos,dopri8 step/4,no K,1024,1.0,324,330,1,7,-2.1
 007_w7x_standardConfig,ascot5,tolerance 1e-10,K,1024,0.1,294,294,7,7,0.0
 007_w7x_standardConfig,ascot5,tolerance 1e-10,K,1024,1.0,327,329,3,5,-0.7
+007_w7x_standardConfig,milca,tolerance 1e-9,K,2048,0.1,617,617,17,17,0.0
+007_w7x_standardConfig,milca,tolerance 1e-9,K,2048,1.0,689,691,3,5,-0.7
 010_c09r00_fixedBoundary_0.5T_vacuum_ns201,simple,Boozer double error 2.1e-4,no K,2048,0.1,593,594,0,1,-1.0
 010_c09r00_fixedBoundary_0.5T_vacuum_ns201,simple,Boozer double error 2.1e-4,no K,2048,1.0,593,594,0,1,-1.0
 010_c09r00_fixedBoundary_0.5T_vacuum_ns201,simple,flux error 2.1e-4,K,2048,0.1,595,594,2,1,0.6
@@ -37,6 +39,8 @@ equilibrium,code,settings,equations,births,time_s,lost_code,lost_milca,only_code
 014_lhd,firm3d,tol 1e-08 grid 48,no K,2048,1.0,744,657,100,13,8.2
 014_lhd,ascot5,tolerance 1e-9,K,1024,0.1,327,331,11,15,-0.8
 014_lhd,ascot5,tolerance 1e-9,K,1024,1.0,345,349,0,4,-2.0
+014_lhd,milca,tolerance 1e-9,K,2048,0.1,622,617,25,20,0.7
+014_lhd,milca,tolerance 1e-9,K,2048,1.0,653,657,0,4,-2.0
 026_hsx,simple,Boozer double error 2.1e-4,no K,2048,0.1,354,358,14,18,-0.7
 026_hsx,simple,Boozer double error 2.1e-4,no K,2048,1.0,408,415,14,21,-1.2
 026_hsx,simple,flux error 2.1e-4,K,2048,0.1,375,363,25,13,1.9
@@ -47,14 +51,24 @@ equilibrium,code,settings,equations,births,time_s,lost_code,lost_milca,only_code
 026_hsx,essos,dopri8 step/4,no K,1024,1.0,211,213,9,11,-0.4
 026_hsx,ascot5,tolerance 1e-9,K,1024,0.1,199,191,20,12,1.4
 026_hsx,ascot5,tolerance 1e-9,K,1024,1.0,235,214,25,4,3.9
+026_hsx,milca,tolerance 1e-9,K,2048,0.1,358,363,16,21,-0.8
+026_hsx,milca,tolerance 1e-9,K,2048,1.0,415,418,13,16,-0.6
 027_n3are_R7.75B5.7,simple,Boozer double error 2.1e-4,no K,2048,0.1,540,544,5,9,-1.1
 027_n3are_R7.75B5.7,simple,Boozer double error 2.1e-4,no K,2048,1.0,550,551,0,1,-1.0
 027_n3are_R7.75B5.7,simple,flux error 2.1e-4,K,2048,0.1,541,548,3,10,-1.9
 027_n3are_R7.75B5.7,simple,flux error 2.1e-4,K,2048,1.0,551,551,0,0,0.0
 027_n3are_R7.75B5.7,firm3d,tol 1e-08 grid 48,no K,2048,0.1,555,544,13,2,2.8
 027_n3are_R7.75B5.7,firm3d,tol 1e-08 grid 48,no K,2048,1.0,573,551,23,1,4.5
+033_cth_like_fixed_bdy,simple,Boozer double error 2.1e-4,no K,2048,0.1,750,749,2,1,0.6
+033_cth_like_fixed_bdy,simple,Boozer double error 2.1e-4,no K,2048,1.0,752,749,3,0,1.7
 033_cth_like_fixed_bdy,simple,flux error 2.1e-4,K,2048,0.1,752,748,4,0,2.0
 033_cth_like_fixed_bdy,simple,flux error 2.1e-4,K,2048,1.0,753,749,4,0,2.0
+033_cth_like_fixed_bdy,firm3d,tol 1e-08 grid 48,no K,2048,0.1,765,749,16,0,4.0
+033_cth_like_fixed_bdy,firm3d,tol 1e-08 grid 48,no K,2048,1.0,923,749,174,0,13.2
+033_cth_like_fixed_bdy,firm3d,tol 1e-10 grid 48,no K,1024,0.1,368,366,2,0,1.4
+033_cth_like_fixed_bdy,firm3d,tol 1e-10 grid 48,no K,1024,1.0,371,366,5,0,2.2
+033_cth_like_fixed_bdy,essos,dopri8 step/4,no K,1024,0.1,366,366,0,0,0.0
+033_cth_like_fixed_bdy,essos,dopri8 step/4,no K,1024,1.0,367,366,1,0,1.0
 033_cth_like_fixed_bdy,ascot5,tolerance 1e-9,K,1024,0.1,367,366,1,0,1.0
 033_cth_like_fixed_bdy,ascot5,tolerance 1e-9,K,1024,1.0,368,366,2,0,1.4
 036_beta2.5_QA,simple,Boozer double error 2.1e-4,no K,2048,0.1,85,80,19,14,0.9
@@ -63,3 +77,48 @@ equilibrium,code,settings,equations,births,time_s,lost_code,lost_milca,only_code
 036_beta2.5_QA,simple,flux error 2.1e-4,K,2048,1.0,134,148,13,27,-2.2
 036_beta2.5_QA,firm3d,tol 1e-08 grid 48,no K,2048,0.1,80,80,14,14,0.0
 036_beta2.5_QA,firm3d,tol 1e-08 grid 48,no K,2048,1.0,128,145,11,28,-2.7
+036_beta2.5_QA,milca,tolerance 1e-9,K,2048,0.1,87,87,14,14,0.0
+036_beta2.5_QA,milca,tolerance 1e-9,K,2048,1.0,145,148,17,20,-0.5
+036_beta2.5_QA,milca,tolerance 1e-9,no K,2048,0.1,79,80,11,12,-0.2
+036_beta2.5_QA,milca,tolerance 1e-9,no K,2048,1.0,150,145,26,21,0.7
+060_ITERModel_reference,simple,Boozer double error 2.1e-4,no K,2048,0.1,50,50,0,0,0.0
+060_ITERModel_reference,simple,Boozer double error 2.1e-4,no K,2048,1.0,50,50,0,0,0.0
+060_ITERModel_reference,simple,flux error 2.1e-4,K,2048,0.1,50,50,0,0,0.0
+060_ITERModel_reference,simple,flux error 2.1e-4,K,2048,1.0,50,50,0,0,0.0
+071_QI_nfp1_beta1,simple,Boozer double error 2.1e-4,no K,2048,0.1,847,854,38,45,-0.8
+071_QI_nfp1_beta1,simple,Boozer double error 2.1e-4,no K,2048,1.0,946,955,41,50,-0.9
+071_QI_nfp1_beta1,simple,flux error 2.1e-4,K,2048,0.1,879,858,79,58,1.8
+071_QI_nfp1_beta1,simple,flux error 2.1e-4,K,2048,1.0,945,962,44,61,-1.7
+071_QI_nfp1_beta1,firm3d,tol 1e-08 grid 48,no K,2048,0.1,783,854,40,111,-5.8
+071_QI_nfp1_beta1,firm3d,tol 1e-08 grid 48,no K,2048,1.0,865,955,46,136,-6.7
+071_QI_nfp1_beta1,essos,dopri8 step/4,no K,1024,0.1,375,424,14,63,-5.6
+071_QI_nfp1_beta1,essos,dopri8 step/4,no K,1024,1.0,396,478,12,94,-8.0
+071_QI_nfp1_beta1,ascot5,tolerance 1e-9,K,1024,0.1,461,427,58,24,3.8
+074_csx_4.75,simple,flux error 2.1e-4,K,2048,0.1,825,825,0,0,0.0
+074_csx_4.75,simple,flux error 2.1e-4,K,2048,1.0,826,826,0,0,0.0
+074_csx_4.75,ascot5,tolerance 1e-9,K,1024,0.1,414,411,3,0,1.7
+074_csx_4.75,ascot5,tolerance 1e-9,K,1024,1.0,418,411,7,0,2.6
+086_nfp3_beta_2.50,simple,Boozer double error 2.1e-4,no K,2048,0.1,176,174,3,1,1.0
+086_nfp3_beta_2.50,simple,Boozer double error 2.1e-4,no K,2048,1.0,184,183,3,2,0.4
+086_nfp3_beta_2.50,simple,flux error 2.1e-4,K,2048,0.1,171,175,3,7,-1.3
+086_nfp3_beta_2.50,simple,flux error 2.1e-4,K,2048,1.0,176,182,2,8,-1.9
+101_nfp2_beta_0.50,simple,Boozer double error 2.1e-4,no K,2048,0.1,299,299,0,0,0.0
+101_nfp2_beta_0.50,simple,Boozer double error 2.1e-4,no K,2048,1.0,299,300,0,1,-1.0
+101_nfp2_beta_0.50,simple,flux error 2.1e-4,K,2048,0.1,267,299,5,37,-4.9
+101_nfp2_beta_0.50,simple,flux error 2.1e-4,K,2048,1.0,267,300,5,38,-5.0
+101_nfp2_beta_0.50,firm3d,tol 1e-08 grid 48,no K,2048,0.1,300,299,8,7,0.3
+101_nfp2_beta_0.50,firm3d,tol 1e-08 grid 48,no K,2048,1.0,338,300,40,2,5.9
+101_nfp2_beta_0.50,ascot5,tolerance 1e-9,K,1024,0.1,138,159,3,24,-4.0
+101_nfp2_beta_0.50,ascot5,tolerance 1e-9,K,1024,1.0,138,159,3,24,-4.0
+108_W7-X_beta_0.50,simple,Boozer double error 2.1e-4,no K,2048,0.1,621,615,65,59,0.5
+108_W7-X_beta_0.50,simple,Boozer double error 2.1e-4,no K,2048,1.0,775,771,25,21,0.6
+108_W7-X_beta_0.50,simple,flux error 2.1e-4,K,2048,0.1,613,612,59,58,0.1
+108_W7-X_beta_0.50,simple,flux error 2.1e-4,K,2048,1.0,772,771,24,23,0.1
+LP-QA,simple,Boozer double error 2.1e-4,no K,2048,0.1,177,174,6,3,1.0
+LP-QA,simple,Boozer double error 2.1e-4,no K,2048,1.0,189,188,4,3,0.4
+LP-QA,simple,flux error 2.1e-4,K,2048,0.1,173,172,6,5,0.3
+LP-QA,simple,flux error 2.1e-4,K,2048,1.0,184,184,3,3,0.0
+LP-QA,firm3d,tol 1e-08 grid 48,no K,2048,0.1,170,174,2,6,-1.4
+LP-QA,firm3d,tol 1e-08 grid 48,no K,2048,1.0,189,188,16,15,0.2
+LP-QA,ascot5,tolerance 1e-9,K,1024,0.1,73,75,1,3,-1.0
+LP-QA,ascot5,tolerance 1e-9,K,1024,1.0,77,82,2,7,-1.7

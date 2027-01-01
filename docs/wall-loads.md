@@ -278,25 +278,36 @@ Most of the differences are chaotic orbits: of 2048 births, a smaller tolerance 
 This difference is the field. The file has a radial current, which changes \(G\) and \(I\) on a surface by 4 %, and the \(B\) of booz_xform in it is not that of geometry and \(\lambda\) in MILCA and SIMPLE.
 FIRM3D and MILCA give 52 births another fate within 0.1 ms and 45 within 10 ms, and 0 and 22 with the \(B\) of booz_xform in MILCA.
 
-The same births followed for 1 s. Each cell holds the number lost in the code / in MILCA and, in brackets, the births that only the code / only MILCA loses
-([0.1 and 1 s, all pairs](../benchmarks/alpha-loss/long.csv)):
+The same births followed for 1 s, in more equilibria. Each cell holds the number lost in the code / in MILCA and, in brackets, the births that only the code / only MILCA loses
+([0.1 and 1 s, sources](../benchmarks/alpha-loss/README.md)). QI is quasi-isodynamic. Of 2048 births unless noted, an empty cell was not run:
 
-| Equilibrium | SIMPLE, no \(K\) | SIMPLE, \(K\) | ASCOT5, \(K\), 1024 births | FIRM3D, tolerance \(10^{-8}\), no \(K\) |
-|---|---|---|---|---|
-| ATEN | 0 / 0 | 0 / 0 | | 0 / 0 |
-| QH, \(\beta=0.05\) | 4 / 4 (0 / 0) | 4 / 4 (0 / 0) | | 4 / 4 (0 / 0) |
-| W7-X | 682 / 692 (2 / 12) | 689 / 691 (5 / 7) | 327 / 329 (3 / 5) | 610 / 692 (6 / 88) |
-| NCSX | 593 / 594 (0 / 1) | 595 / 594 (2 / 1) | | 622 / 594 (30 / 2) |
-| LHD | 655 / 657 (2 / 4) | 659 / 657 (6 / 4) | 345 / 349 (0 / 4) | 744 / 657 (100 / 13) |
-| HSX | 408 / 415 (14 / 21) | 425 / 418 (13 / 6) | 235 / 214 (25 / 4) | 566 / 415 (171 / 20) |
-| N3ARE | 550 / 551 (0 / 1) | 551 / 551 (0 / 0) | | 573 / 551 (23 / 1) |
-| CTH-like | | 753 / 749 (4 / 0) | 368 / 366 (2 / 0) | |
-| QA, \(\beta=0.025\) | 149 / 145 (22 / 18) | 134 / 148 (13 / 27) | | 128 / 145 (11 / 28) |
+| Equilibrium | SIMPLE, Boozer angles, no \(K\) | SIMPLE, flux coordinates, \(K\) | ASCOT5, \(K\), 1024 births | ESSOS, no \(K\), 1024 births | FIRM3D, \(10^{-10}\), no \(K\), 1024 births | FIRM3D, \(10^{-8}\), no \(K\) |
+|---|---|---|---|---|---|---|
+| ATEN | 0 / 0 (0 / 0) | 0 / 0 (0 / 0) |  |  |  | 0 / 0 (0 / 0) |
+| QH, \(\beta=0.05\) | 4 / 4 (0 / 0) | 4 / 4 (0 / 0) |  |  |  | 4 / 4 (0 / 0) |
+| W7-X | 682 / 692 (2 / 12) | 689 / 691 (5 / 7) | 327 / 329 (3 / 5) | 324 / 330 (1 / 7) | 328 / 330 (3 / 5) | 610 / 692 (6 / 88) |
+| W7-X, \(\beta=0.005\) | 775 / 771 (25 / 21) | 772 / 771 (24 / 23) |  |  |  |  |
+| NCSX | 593 / 594 (0 / 1) | 595 / 594 (2 / 1) |  |  |  | 622 / 594 (30 / 2) |
+| LHD | 655 / 657 (2 / 4) | 659 / 657 (6 / 4) | 345 / 349 (0 / 4) |  |  | 744 / 657 (100 / 13) |
+| HSX | 408 / 415 (14 / 21) | 425 / 418 (13 / 6) | 235 / 214 (25 / 4) | 211 / 213 (9 / 11) |  | 566 / 415 (171 / 20) |
+| N3ARE | 550 / 551 (0 / 1) | 551 / 551 (0 / 0) |  |  |  | 573 / 551 (23 / 1) |
+| CTH-like | 752 / 749 (3 / 0) | 753 / 749 (4 / 0) | 368 / 366 (2 / 0) | 367 / 366 (1 / 0) | 371 / 366 (5 / 0) | 923 / 749 (174 / 0) |
+| CSX |  | 826 / 826 (0 / 0) | 418 / 411 (7 / 0) |  |  |  |
+| QA, vacuum | 189 / 188 (4 / 3) | 184 / 184 (3 / 3) | 77 / 82 (2 / 7) |  |  | 189 / 188 (16 / 15) |
+| QA, \(\beta=0.025\) | 149 / 145 (22 / 18) | 134 / 148 (13 / 27) |  |  |  | 128 / 145 (11 / 28) |
+| ITER, tokamak | 50 / 50 (0 / 0) | 50 / 50 (0 / 0) |  |  |  |  |
+| QI, 2 periods, \(\beta=0.005\) | 299 / 300 (0 / 1) | 267 / 300 (5 / 38) | 138 / 159 (3 / 24) |  |  | 338 / 300 (40 / 2) |
+| QI, 3 periods, \(\beta=0.025\) | 184 / 183 (3 / 2) | 176 / 182 (2 / 8) |  |  |  |  |
+| QI, 1 period, \(\beta=0.01\) | 946 / 955 (41 / 50) | 945 / 962 (44 / 61) |  | 396 / 478 (12 / 94) |  | 865 / 955 (46 / 136) |
 
-- SIMPLE and MILCA differ by at most 14 of 2048 births, 0.7 %, in the number lost at 1 s.
-- FIRM3D at the tolerance \(10^{-8}\) is not converged at 1 s. At \(10^{-10}\) it loses 328 of 1024 in W7-X and MILCA 330.
-- ASCOT5 in HSX loses 21 of 1024 more than MILCA, 3.9 standard deviations. The cause is open. Its field is on a cylindrical grid, and orbits in space on such grids also lose more in HSX.
-- The energy in MILCA changes by \(1\times10^{-4}\) to \(9\times10^{-4}\) (rms) in 1 s at the tolerance \(10^{-8}\). Runs to 1 s with a smaller tolerance are missing, and so is the quasi-isodynamic pair.
+- SIMPLE in Boozer angles and MILCA differ by at most 10 of 2048 births, 0.5 %, in the number lost.
+- SIMPLE in flux coordinates and MILCA differ by at most 17, 0.8 %, but by 33 in the QI with 2 periods. ASCOT5, in space, loses fewer there as well. SIMPLE with \(K\) in Boozer angles loses 299 and MILCA 300: the cause
+  is the angles, not the orbits. The file has a radial current, with which Boozer angles are not exact. Without it MILCA loses 209.
+- ASCOT5 in HSX loses 21 of 1024 more than MILCA, 3.9 standard deviations. SIMPLE at small steps loses 213 to 218 of these births and MILCA at a tenth of the tolerance 212, so neither angles nor tolerance explain it. The cause is open. The field of
+  ASCOT5 is on a cylindrical grid. Orbits of MILCA in space lose 2.6 times as many in HSX within 10 ms as in Boozer angles, and the number falls with a finer grid.
+- FIRM3D at the tolerance \(10^{-8}\) is not converged at 1 s: of the same 1024 births it loses 296 instead of 328 at \(10^{-10}\) in W7-X and 452 instead of 371 in the CTH-like field.
+- ESSOS loses 82 of 1024 fewer in the QI with 1 period. Its \(B\) is that of booz_xform, as in FIRM3D, and the file has a radial current. Whether this explains all of it is open.
+- At the tolerance \(10^{-9}\) for \(10^{-8}\) the number in MILCA changes by 2 to 5 of 2048 in W7-X, LHD, HSX and the QA with \(\beta=0.025\), and the energy by at most \(1\times10^{-4}\) for \(9\times10^{-4}\) (rms).
 
 One run to 1 s takes 0.3 to 1.5 hours with 32 threads for 2048 births.
 
