@@ -81,3 +81,5 @@ Candidates: effective ripple (known to fail), and measures of the turbulence thr
 - MAST: the source of 2016 prints 0.82 ± 0.01, that of 2017 ≈ 0.8. The ± 0.1 of the table is larger than printed and was kept. With 0.01 the mean of \(x_\nu\) over the devices is -0.60 instead of -0.59,
   with the same error of 0.11 to 0.12.
 - The fit in variables that contain \(\tau\) was added as a demonstration. No prior, law or criterion depends on it.
+- Features of the Gaussian process stop when they leave 5 % of its variance, which enters the error, or at 500 of them.
+- Rows calculated with gyrokinetic modes keep the changes \(S_j\) of the closed laws.

@@ -725,6 +725,10 @@ set_tests_properties(current_diffusion_bootstrap PROPERTIES TIMEOUT 120 PROCESSO
 # Steady profiles of the temperatures and the density (docs/profile-transport.md).
 add_executable(profile_transport app/profile_transport.f90)
 target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
+# Needs the ITPA confinement database, which is not part of this repository
+add_executable(benchmark_transport_mean EXCLUDE_FROM_ALL
+    benchmarks/scaling-physics/scaling_table.f90 benchmarks/scaling-physics/transport_mean.f90)
+target_link_libraries(benchmark_transport_mean PRIVATE milca_ideal_vmec)
 add_executable(test_profile_transport test/test_profile_transport.f90)
 target_link_libraries(test_profile_transport PRIVATE milca_ideal_flux_charts milca_quantum)
 foreach(case parabola threshold neoclassical exchange sources balance derivatives order
