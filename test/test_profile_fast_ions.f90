@@ -50,7 +50,7 @@ contains
         type(gk_species_t) :: s(4)
         type(turbulent_line_t) :: line(1)
         type(profile_state_t) :: state
-        real(dp) :: x(3), rho, main, ions, pair, zeff, here(4), step, share
+        real(dp) :: x(3), rho, main, ions, pair, zeff, here(4), step, share, beta
         integer :: count
         call turbulent_ellipses(g, [face], line)
         allocate (state%u(3, 0:cells))
@@ -70,6 +70,10 @@ contains
         call near('mass over the main ions', s(4)%mass, 1.5_dp, 1e-12_dp)
         call near('neutrality', 1 + sum(here), 1.0_dp, 1e-12_dp)
         call near('of the gradients', 1 + sum(here*s%fprim), 1.0_dp, 1e-12_dp)
+        ! -mu_0 dp/drho/B^2 of the surface against the sum over the species, second order in the step
+        call turbulent_surface(line(1), g, case%model, input, state, face, x, beta)
+        call near('pressure gradient of all', line(1)%shape%pressure, &
+            beta/2*sum(s%density*s%temperature*(s%fprim + s%tprim)), 1e-4_dp)
         ! Z_eff = sum n Z^2/n_e of the same species, without the fast ions 1.5
         call composition(case%model, main, ions, pair, zeff, input, [face - 1, face])
         call near('Z_eff', zeff, sum(pack(here*s%charge, s%charge > 0)), 1e-12_dp)

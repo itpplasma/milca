@@ -130,12 +130,13 @@ contains
         integer, intent(in) :: face
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: beta
-        real(dp) :: t(3), main, ions, pair, pressure(0:face), slope, poloidal(face), inside, stretch, fast(2)
+        real(dp) :: t(3), main, ions, pair, pressure(0:face), thermal(0:face), slope, poloidal(face), inside, &
+            stretch, fast(2)
         integer :: j
         do j = 0, face
-            call composition(model, main, ions, pair, input=input, nodes=[j])
+            call composition(model, main, thermal(j), pair, input=input, nodes=[j])
             t = exp(state%u(:, j))
-            pressure(j) = 2*mu0*elementary*t(3)*(t(1) + ions*t(2))/self%field**2
+            pressure(j) = 2*mu0*elementary*t(3)*(t(1) + thermal(j)*t(2))/self%field**2
         end do
         fast = 0
         if (allocated(input%fast)) then
@@ -145,8 +146,9 @@ contains
         call composition(model, main, ions, pair, input=input, nodes=[face - 1, face])
         t = (exp(state%u(:, face - 1)) + exp(state%u(:, face)))/2
         beta = 2*mu0*elementary*t(3)*t(1)/self%field**2
-        slope = beta/2*(x(1) + x(3) + ions*t(2)/t(1)*(x(1) + x(2))) &
-            + (fast(1) - fast(2))/2*g%n/g%edge
+        ! The share of the thermal ions in the density falls or rises with that of the fast ions
+        slope = beta/2*(x(1) + x(3) + t(2)/t(1)*(ions*(x(1) + x(2)) &
+            + (thermal(face - 1) - thermal(face))*g%n/g%edge)) + (fast(1) - fast(2))/2*g%n/g%edge
         beta = self%magnetic*beta
         if (.not. allocated(self%shape)) return
         poloidal = (g%radius(:face)/(g%q(:face)*g%major))**2
