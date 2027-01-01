@@ -116,16 +116,20 @@ contains
     end subroutine local
 
     ! Orbits of a small width through the full field give the fluxes of the
-    ! surface, for each drive and for the energy.
+    ! surface, for each drive and for the energy. Ions in E_r, so that the sign of
+    ! the charge and the E x B drift count. The width keeps the diffusion of fast ions
+    ! over the whole run far below the 2 cm in which markers start: at width 0.01
+    ! the share of dT/dr is 10 % too small because markers leave and none come in.
     subroutine global()
         type(nmc_control_t) :: control
         type(nmc_flux_t) :: flux
         type(ambipolar_surface_t) :: s
         type(ambipolar_point_t) :: point
+        real(dp), parameter :: er = 3e3_dp
         real(dp) :: x, te, ti
         integer :: k
-        call plasma(1, 0.0_dp)
-        control = nmc_control_t(markers=9000, global=.true., width=0.01_dp, longest=200.0_dp, &
+        call plasma(2, er)
+        control = nmc_control_t(markers=24000, global=.true., width=0.001_dp, longest=200.0_dp, &
             start=[place - 0.01_dp, place + 0.01_dp])
         call nmc_run(f, p, control, [place - 0.01_dp, place + 0.01_dp], flux, status)
         if (status /= NMC_OK) error stop 'run'
@@ -139,17 +143,16 @@ contains
         s%dln_t = spread(-2*x/a/(1 - x**2), 1, 2)
         call collop_make_grid(5.0_dp, 6, 5, s%grid, status)
         if (status /= COLLOP_OK) error stop 'grid'
-        call ambipolar_current(s, 0.0_dp, point, status)
+        call ambipolar_current(s, er, point, status)
         if (status /= AMBIPOLAR_OK) error stop 'deterministic'
-        do k = 1, 2
+        do k = 1, 3
             print '(a,i2,2(a,2es13.4),2(a,es9.1))', 'drive', k, '  Gamma, Q', flux%gamma(1, k), flux%q(1, k), &
-                '  deterministic', point%gamma_part(1, k), point%q_part(1, k), '  +-', flux%gamma_error(1, k), &
+                '  deterministic', point%gamma_part(2, k), point%q_part(2, k), '  +-', flux%gamma_error(1, k), &
                 ' ', flux%q_error(1, k)
             if (flux%gamma_error(1, k) > 0.08_dp*abs(flux%gamma(1, k))) error stop 'noise'
-            if (abs(flux%gamma(1, k) - point%gamma_part(1, k)) > 4*flux%gamma_error(1, k)) error stop 'Gamma'
-            if (abs(flux%q(1, k) - point%q_part(1, k)) > 4*flux%q_error(1, k)) error stop 'Q'
+            if (abs(flux%gamma(1, k) - point%gamma_part(2, k)) > 4*flux%gamma_error(1, k)) error stop 'Gamma'
+            if (abs(flux%q(1, k) - point%q_part(2, k)) > 4*flux%q_error(1, k)) error stop 'Q'
         end do
-        if (abs(flux%gamma(1, 3)) > 0) error stop 'field drive without field'
     end subroutine global
 
     ! The orbit in the electric field conserves m v^2/2 + Z e Phi: v from the

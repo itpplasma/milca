@@ -133,16 +133,18 @@ the same shares from a Gauss quadrature of (2), a second route to the fluxes.
 The reference tables for other codes are in
 [plasma-edge](https://github.com/itpplasma/plasma-edge/tree/main/cases/electric-field).
 
-At r = 0.150 m of the W7-X case below and E_r = 9 kV/m, near the electron root
-(25 x 25 points, 60 polynomials), in 1e18/(m^2 s):
+At r = 0.150 m of the W7-X case below and E_r = 9 kV/m, near the electron root, in
+1e18/(m^2 s), 41 x 41 points with 160 polynomials, +- the change from 25 x 25 points
+with 60:
 
 | Species | dn/dr | dT/dr | E_r | sum |
 |---|---|---|---|---|
-| electrons | 0.33 | 7.00 | -1.57 | 5.76 |
-| protons | 0.43 | 0.60 | 4.56 | 5.60 |
+| electrons | 0.34 | 7.21 +- 0.21 | -1.61 +- 0.04 | 5.94 +- 0.18 |
+| protons | 0.44 | 0.64 +- 0.04 | 4.59 +- 0.03 | 5.66 +- 0.07 |
 
-Without the share of dT_e/dr the electron flux is inwards, -1.24, and no electron
-root exists.
+Without the share of dT_e/dr the electron flux is inwards, -1.27, and no electron root
+exists: for E_r > -T_e n'/(e n) = 1.9 kV/m this flux is negative at any L1 > 0, while the
+proton flux is positive, and at 1 kV/m it is 0.22 against 6.64.
 
 ## Radially global fluxes
 
@@ -180,6 +182,30 @@ The covariant component B_r is set to zero, exact for a vacuum field without
 toroidal current. Collisions are pitch-angle scattering without momentum
 conservation, as in the local model. E_r(r) is prescribed.
 
+Markers start with a uniform density between the radii `start` only. None come in from
+outside, so this range has to extend beyond the bins by more than the distance that the
+markers diffuse in c0 + c1 relaxation times, which is longest for fast ions. Where it does
+not, the fluxes are too small and depend on c0 and c1. In the torus of `neoclassical_mc_global` with a
+start range of 2 cm, the ion share of dT/dr is 10 % too small at width = 0.01 and right at
+0.001. For protons of W7-X at width = 1 the range 0.066 m to 0.36 m is not long
+enough: at r = 0.15 m, E_r = 8.4 kV/m the flux is 3.26 +- 0.03 with c0 = c1 = 3 and 4.30 +- 0.08
+with c0 = c1 = 1 (1e18/(m^2 s)). Fluxes of ions at full width in W7-X are therefore not
+given here.
+
+With several threads the order of the markers, and with it the rounding of long orbits,
+can differ between runs, so results repeat within their standard error only.
+
+Fluxes at r = 0.15 m of W7-X, E_r = 8.397 kV/m, in 1e18/(m^2 s), deterministic as above,
+orbits with 40000 markers on the surface and 1.2e6 markers of width 0.05 in
+0.066 m < r < 0.36 m:
+
+| Flux | deterministic | surface | across surfaces, width 0.05 |
+|---|---|---|---|
+| electrons, dT/dr | 7.52 +- 0.24 | 7.58 +- 0.27 | 7.47 +- 0.27 |
+| electrons, sum | 6.32 +- 0.21 | 6.38 +- 0.25 | 6.30 +- 0.25 |
+| protons, dT/dr | 0.64 +- 0.04 | 0.64 +- 0.02 | 0.67 +- 0.02 |
+| protons, sum | 5.13 +- 0.08 | 5.15 +- 0.08 | 5.20 +- 0.09 |
+
 D11* at r/a = 0.5 of the W7-X standard configuration, 40000 orbits, steps of 0.25 m,
 against `mono_coefficients_3d` (35 x 35 points, 80 polynomials):
 
@@ -200,7 +226,7 @@ A start of the average after 8 instead of 3 relaxation times gives 0.1718 +- 0.0
 | `dk_ambipolar_convolution` | particle fluxes of Eq. (1) at E_r = 0 and 3 kV/m | Gauss quadrature of Eqs. (1)-(3) over `mono_coefficients_3d`, nu_D written out, synthetic 3D surface, relative 1e-4 |
 | `dk_ambipolar_convolution` | shares of Eq. (8), each force alone | the same quadrature with the other two forces zero, 1e-4 of the largest share |
 | `neoclassical_mc_local` | D of orbits on a surface with E x B drift | `mono_coefficients_3d`, four standard errors of 3 to 4 % |
-| `neoclassical_mc_global` (slow) | Gamma and Q of orbits through the field at width = 0.01, for dn/dr and dT/dr | `ambipolar_current`, four standard errors |
+| `neoclassical_mc_global` (slow) | Gamma and Q of ions through the field at width = 0.001 and E_r = 3 kV/m, for dn/dr, dT/dr and E_r | `ambipolar_current`, four standard errors |
 | `neoclassical_mc_energy` | v^2 from pitch and moment against energy conservation with E_r | falls with the step, below 1e-5 at 0.25 m |
 | `dk_ambipolar_slope` | dJ/dE_r of Eq. (6) | central difference, relative 1e-6 |
 | `dk_ambipolar_leaf_regeneration` | generated leaves, identity of step 6 | FortSym regeneration |
