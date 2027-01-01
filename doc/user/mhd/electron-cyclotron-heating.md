@@ -26,7 +26,7 @@ second harmonic of the cyclotron frequency. The input is a namelist `&heating` i
 | `axis_field` | field on the axis at toroidal angle 0 in T, 0 for that of the file | 0 |
 | `power` | launched power in MW | 1 |
 | `density_error`, `temperature_error`, `field_error`, `angle_error` | relative input errors, that of the angles in degrees | 0 |
-| `shells`, `tolerance`, `ray` | shells of the profile, relative error of an integration step, file for the central ray | 50, 1e-7, none |
+| `shells`, `tolerance`, `ray` | shells of the profile, relative error of an integration step, file for the central ray, with `bernstein` that of the Bernstein wave | 50, 1e-7, none |
 
 With `passes` above 1 the beam returns from the wall:
 
@@ -68,9 +68,9 @@ With `bernstein = .true.` an O mode beam on a plasma above the cut-off density c
 O mode absorbed            0.00000    0.00E+00
 converted                  0.80024    6.59E-04
 Bernstein absorbed         0.80024    6.59E-04
-mean rho                   0.23594    8.31E-05
-width in rho (rms)         0.02337    4.97E-04
-N along B, absorbed       -0.34009    1.28E-04
+mean rho                   0.19278    8.75E-06
+width in rho (rms)         0.02700    1.09E-03
+N along B, absorbed       -0.39584    4.20E-04
 left                       0.19976
 ```
 

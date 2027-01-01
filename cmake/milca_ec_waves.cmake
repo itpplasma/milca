@@ -33,7 +33,7 @@ endforeach()
 # Rays of the Bernstein wave behind the conversion
 add_executable(test_ec_bernstein test/test_ec_bernstein.f90)
 target_link_libraries(test_ec_bernstein PRIVATE ec_test_media)
-foreach(case dispersion derivative slab torus launch full)
+foreach(case dispersion relativistic derivative slab layer torus launch full)
     add_test(NAME ec_bernstein_${case} COMMAND test_ec_bernstein ${case})
     set_tests_properties(ec_bernstein_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(ec_bernstein_${case} fast CLASSES mhd TARGETS test_ec_bernstein)
