@@ -187,10 +187,12 @@ outside, so this range has to extend beyond the bins by more than the distance t
 markers diffuse in c0 + c1 relaxation times, which is longest for fast ions. Where it does
 not, the fluxes are too small and depend on c0 and c1. In the torus of `neoclassical_mc_global` with a
 start range of 2 cm, the ion share of dT/dr is 10 % too small at width = 0.01 and right at
-0.001. For protons of W7-X at width = 1 the range 0.066 m to 0.36 m is not long
-enough: at r = 0.15 m, E_r = 8.4 kV/m the flux is 3.26 +- 0.03 with c0 = c1 = 3 and 4.30 +- 0.08
-with c0 = c1 = 1 (1e18/(m^2 s)). Fluxes of ions at full width in W7-X are therefore not
-given here.
+0.001.
+
+Fluxes of ions in W7-X at width = 1 are open. At r = 0.15 m and E_r = 8.4 kV/m the proton
+flux is 3.26 +- 0.03 with c0 = c1 = 3 and 4.30 +- 0.08 with c0 = c1 = 1 (1e18/(m^2 s)), so it
+has not reached a steady value in one of them. A start range up to 0.44 m instead of
+0.36 m does not change it (3.21 +- 0.06).
 
 With several threads the order of the markers, and with it the rounding of long orbits,
 can differ between runs, so results repeat within their standard error only.
