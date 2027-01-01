@@ -1,7 +1,8 @@
-# Engineering limits of a device (docs/magnets.md, docs/coil-stress.md, docs/power-plant.md).
+# Engineering limits of a device (docs/magnets.md, docs/coil-stress.md, docs/power-plant.md, docs/shield.md).
 target_sources(milca_core PRIVATE src/generated/milca_magnet_leaves.f90
     src/engineering/superconductor.f90
-    src/generated/milca_plant_leaves.f90 src/engineering/power_plant.f90)
+    src/generated/milca_plant_leaves.f90 src/engineering/power_plant.f90
+    src/engineering/shield_table.f90 src/engineering/neutron_shield.f90)
 target_sources(milca_equilibrium PRIVATE src/engineering/conductor_field.f90
     src/engineering/coil_stress.f90)
 target_sources(milca_mhd PRIVATE src/engineering/pulse_length.f90)
@@ -42,3 +43,10 @@ add_test(NAME plant_program COMMAND device_engineering examples/engineering/plan
 set_tests_properties(plant_program PROPERTIES TIMEOUT 60
     PASS_REGULAR_EXPRESSION "net electric power .MW. +6[.]01[34][0-9]E[+]02")
 milca_test_labels(plant_program fast CLASSES mhd apps TARGETS device_engineering)
+add_executable(test_shield test/test_shield.f90)
+target_link_libraries(test_shield PRIVATE milca_core)
+foreach(check torus points slopes units)
+    add_test(NAME shield_${check} COMMAND test_shield ${check})
+    set_tests_properties(shield_${check} PROPERTIES TIMEOUT 60)
+    milca_test_labels(shield_${check} fast CLASSES core TARGETS test_shield)
+endforeach()

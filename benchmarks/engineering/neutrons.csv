@@ -1,0 +1,21 @@
+check,case,milca,reference,deviation_percent,source
+tritium,"lead_lithium 50 cm, coverage 0.78",0.79497,0.78299,1.5,OpenMC torus
+tritium,"lead_lithium 50 cm, coverage 1.00",1.195,1.2174,-1.8,OpenMC torus
+tritium,"lead_lithium 80 cm, coverage 0.78",0.92989,0.90208,3.1,OpenMC torus
+tritium,"lead_lithium 80 cm, coverage 1.00",1.3922,1.4092,-1.2,OpenMC torus
+tritium,"ceramic 50 cm, coverage 0.78",0.94079,0.97321,-3.3,OpenMC torus
+tritium,"ceramic 50 cm, coverage 1.00",1.3531,1.3667,-1.0,OpenMC torus
+tritium,"ceramic 80 cm, coverage 0.78",0.9997,1.0281,-2.8,OpenMC torus
+tritium,"ceramic 80 cm, coverage 1.00",1.4312,1.442,-0.7,OpenMC torus
+tritium,"flibe 50 cm, coverage 0.78",0.75299,0.81512,-7.6,OpenMC torus
+tritium,"flibe 50 cm, coverage 1.00",1.0772,1.0788,-0.1,OpenMC torus
+tritium,"flibe 80 cm, coverage 0.78",0.76795,0.82909,-7.4,OpenMC torus
+tritium,"flibe 80 cm, coverage 1.00",1.0967,1.0975,-0.1,OpenMC torus
+tenth,carbide shield behind 20 cm of ceramic [cm],13.637,15.329,-11.0,PROCESS
+tenth,"ceramic blanket, 20 to 70 cm [cm]",32.202,32.48,-0.9,PROCESS
+tenth,steel and water by its mass [t/m^2],0.94004,3.9495,-76.2,PROCESS
+design,ARIES-CS multiplication,1.1753,1.16,1.3,El-Guebaly 2008
+design,"ARIES-CS fast fluence over its limit, reference the limit",0.27787,1,-72.2,El-Guebaly 2008
+design,"ARC fast fluence, 20 of 78 cm FLiBe",1.5911,1,59.1,Sorbom 2015
+design,"ARC fast fluence, 30 of 78 cm FLiBe",2.482,1,148.2,Sorbom 2015
+design,"ARC fast fluence, 40 of 78 cm FLiBe",3.9555,1,295.5,Sorbom 2015

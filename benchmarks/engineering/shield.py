@@ -6,6 +6,9 @@ without a collision, so that the wall load of any plasma multiplies it.
 
 python shield.py CROSS_SECTIONS OUTPUT.csv BLANKET SHIELD [particles per batch [batches [cm cm]]]
 python shield.py CROSS_SECTIONS OUTPUT.csv torus [particles per batch [batches]]
+python shield.py CROSS_SECTIONS OUTPUT.csv first BLANKET [particles per batch [batches]]
+
+"first" ends every neutron that comes back through the first wall: breeding without the other side of the chamber.
 
 The torus (R = 9 m, a = 2.9 m, elongation 1.65) has a blanket of 0.5 and 0.8 m and a divertor without breeding at
 the bottom. Nothing is fitted to it: it tests the product of coverage and breeding of the cylinder.
@@ -156,6 +159,39 @@ def cylinder(blanket, shield, tb, ts, particles, batches, xs):
 
 
 
+def first(blanket, tb, particles, batches, xs, ts=30):
+    """Breeding of the cylinder by neutrons that do not return to the chamber."""
+    rng = np.random.default_rng(1)
+    n = 200000
+    r, mu, phi = 200*np.sqrt(rng.random(n)), rng.uniform(-1, 1, n), rng.uniform(0, 2*math.pi, n)
+    # Straight flight from the plasma to the wall
+    u, v = np.cos(phi), np.sin(phi)
+    t = -r*u + np.sqrt((r*u)**2 + (RW + 1e-4)**2 - r**2)
+    sine = np.sqrt(1 - mu**2)
+    births = [openmc.SourceParticle(r=(r[i] + t[i]*u[i], t[i]*v[i], 0.0), u=(sine[i]*u[i], sine[i]*v[i], mu[i]), E=ENERGY*1e6)
+              for i in range(n)]
+    layers = [('wall', 2.5), (blanket, tb), ('steel_water', ts)]
+    used = {name: mixture(name) for name, _ in layers}
+    bottom, top = openmc.ZPlane(-50, boundary_type='reflective'), openmc.ZPlane(50, boundary_type='reflective')
+    inner, r0, cells = openmc.ZCylinder(r=RW, boundary_type='vacuum'), RW, []
+    for i, (name, thick) in enumerate(layers):
+        r0 += thick
+        outer = openmc.ZCylinder(r=r0, boundary_type='vacuum' if i == 2 else 'transmission')
+        cells.append(openmc.Cell(fill=used[name], region=+inner & -outer & +bottom & -top))
+        inner = outer
+    tritium = openmc.Tally(name='tritium')
+    tritium.filters, tritium.scores = [openmc.CellFilter(cells[1])], ['H3-production']
+    with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
+        openmc.write_source_file(births, os.path.join(work, 'births.h5'))
+        s = openmc.Settings(run_mode='fixed source', particles=particles, batches=batches)
+        s.source = openmc.FileSource(os.path.join(work, 'births.h5'))
+        model = openmc.Model(openmc.Geometry(cells), openmc.Materials(used.values()), s, openmc.Tallies([tritium]))
+        model.materials.cross_sections = xs
+        with openmc.StatePoint(model.run(cwd=work, output=False)) as sp:
+            t = sp.get_tally(name='tritium')
+            return {'blanket': blanket, 'blanket_cm': tb, 'tritium': t.mean.sum(), 'tritium_error': t.std_dev.sum()}
+
+
 def torus(blanket, tb, gap, particles, batches, xs):
     """Breeding of an elliptic torus whose blanket is missing below the height z = -gap*b."""
     major, a, b = 900.0, 290.0, 290.0*1.65
@@ -222,6 +258,8 @@ if __name__ == '__main__':
     if names == ['torus']:
         rows = ({**torus(blanket, tb, gap, particles, batches, xs), 'coverage': torus_coverage(gap)}
                 for blanket in ('lead_lithium', 'ceramic', 'flibe') for tb in (50, 80) for gap in (0.7, 2.0))
+    elif names[0] == 'first':
+        rows = (first(names[1], tb, particles, batches, xs) for tb in BLANKET)
     else:
         points = [tuple(numbers[2:4])] if len(numbers) > 3 else itertools.product(BLANKET, SHIELD)
         rows = (cylinder(*names, tb, ts, particles, batches, xs) for tb, ts in points)

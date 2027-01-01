@@ -1,7 +1,8 @@
 program gen_plant
-    ! Electric power of a power plant and flux of an inductive tokamak pulse (docs/power-plant.md).
+    ! Electric power of a power plant and flux of an inductive tokamak pulse (docs/power-plant.md),
+    ! breeding and shielding of neutrons (docs/shield.md).
     ! Powers in MW, else SI units.
-    use fortsym_expr, only: expr_t, sym, rat, log, sqrt, operator(+), operator(-), operator(*), &
+    use fortsym_expr, only: expr_t, sym, rat, exp, log, sqrt, operator(+), operator(-), operator(*), &
         operator(/), operator(**)
     use milca_gen_support, only: leaf_writer_t
     implicit none
@@ -44,6 +45,16 @@ program gen_plant
     used = (outer + mu*r*(li/2 + sym('ce')))*current
     call w%emit('pulse_flux', [character(3) :: 'r', 'e', 'k', 'c', 'li', 'ce', 'bp', 'mu0', 'pi'], &
         [character(3) :: 'lex', 'fr', 'fv'], [outer, used, vertical*bv*sym('pi')*r**2], ad=.true.)
+
+    ! Breeding of a blanket of the thickness t that covers the share s of the neutrons: those of the
+    ! first flight and those that came back from any wall
+    a = sym('a1')*(1 - exp(-exp(sym('p1')*log(sym('t')/sym('l1')))))
+    b = sym('a0')*(1 - exp(-exp(sym('p0')*log(sym('t')/sym('l0')))))
+    call w%emit('breeding', [character(3) :: 't', 's', 'a1', 'l1', 'p1', 'a0', 'l0', 'p0'], ['q'], &
+        [sym('s')*b + sym('s')**2*(a - b)], ad=.true.)
+    a = sym('t'); b = sym('s')
+    call w%emit('attenuation', [character(3) :: 't', 's', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6'], ['q'], &
+        [exp(sym('c1') + sym('c2')*a + sym('c3')*b + sym('c4')*a**2 + sym('c5')*b**2 + sym('c6')*a*b)], ad=.true.)
     call w%line('end module milca_plant_leaves')
     call w%close()
 end program gen_plant
