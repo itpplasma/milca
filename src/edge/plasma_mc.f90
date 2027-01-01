@@ -233,6 +233,8 @@ module milca_plasma_mc
         !> Energy [W] of neutrals at their launch, when they leave the wall and
         !> from the fragments of molecules, and what electrons pay for these.
         real(dp) :: supplied = 0, fragments = 0
+        !> The part of supplied at their launch [W].
+        real(dp) :: started = 0
         real(dp), allocatable :: tri(:, :), cell(:, :)
         !> Number of particles of the charge number 0 .. nuclear per cell
         !> (control%charge_states).
@@ -299,6 +301,7 @@ contains
         res%penetrated = res%penetrated + part%penetrated
         res%outside = res%outside + part%outside
         res%supplied = res%supplied + part%supplied
+        res%started = res%started + part%started
         res%fragments = res%fragments + part%fragments
         res%ends = res%ends + part%ends
         res%tri = res%tri + part%tri
@@ -338,8 +341,10 @@ contains
         call new_depth(g, p)
         res%launched = res%launched + p%w
         if (is_molecule(particle, p)) p%w = p%w/2
-        if (p%o%motion == MOVE_FREE) res%supplied = res%supplied + &
-            p%w*p%o%mass*dot_product(p%o%v, p%o%v)/2
+        if (p%o%motion == MOVE_FREE) then
+            res%started = res%started + p%w*p%o%mass*dot_product(p%o%v, p%o%v)/2
+            res%supplied = res%supplied + p%w*p%o%mass*dot_product(p%o%v, p%o%v)/2
+        end if
         place(:, 1) = p%o%x
         place(:, 2) = 0
         allocate (stack(0))

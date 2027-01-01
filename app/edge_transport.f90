@@ -137,11 +137,12 @@ program edge_transport_main
     ! field with the speed of sound, and then lets it fall through the sheath. side_release =
     ! 'reflected' treats the ions through the outer boundary in the same way, without drift and
     ! sheath, so that the ions not reflected return as those at the wall do, and not as atoms of
-    ! the temperature of the plasma.
+    ! the temperature of the plasma. side_files, like reflection_files, are those of this boundary
+    ! if its wall is of another material.
     character(len=10) :: ion_impact = 'angle', side_release = 'atoms'
     ! molecule_file, a data file with the reactions of AMJUEL named in setup_molecules, lets the
     ! atoms that are not reflected leave the wall as molecules of its temperature wall_k.
-    character(len=256) :: reflection_files(2) = '', molecule_file = ''
+    character(len=256) :: reflection_files(2) = '', side_files(2) = '', molecule_file = ''
     ! hydrogen_file, of the same kind, replaces the first four atom_files by the reactions 2.1.5 and
     ! 2.1.8 of AMJUEL, and for the particles the exchange of charge by 3.1.8 of HYDHEL, which
     ! depends on the energy of the atom.
@@ -204,7 +205,7 @@ program edge_transport_main
         impurity_radiates, carbon_wall, chemical_yield, &
         radiator, radiator_share, radiator_rho, radiator_ne_tau, &
         atom_files, recycling, pump, pump_of_all, release_ev, &
-        atom_limit, atom_markers, atom_rounds, reflection_files, &
+        atom_limit, atom_markers, atom_rounds, reflection_files, side_files, &
         molecule_file, hydrogen_file, wall_k, &
         ion_angle_deg, ion_impact, side_release, ion_markers, density_separatrix_m3, &
         density_place_m
@@ -561,7 +562,7 @@ contains
             allocate (launch(m%nlegs))
             launch = qe*recycling*released_ev()*flow%wall(3, :)
             if (atom_rounds > 0) then
-                bounce = ions_bounce(wall_of_atoms())
+                bounce = ions_bounce(wall_of_atoms(reflection_files))
                 launch = launch + qe*(bounce(3, :) - released_ev()*bounce(2, :))
             end if
             state%wall(2, :) = state%wall(2, :) + qe*ionisation_ev*flow%wall(3, :) - launch
@@ -910,6 +911,8 @@ contains
         if ((ion_impact == 'maxwellian' .or. side_release == 'reflected') .and. &
             reflection_files(1) == '') error stop &
             'edge_transport: ion_impact and side_release need reflection_files'
+        if (side_files(1) /= '' .and. side_release /= 'reflected') error stop &
+            'edge_transport: side_files need side_release'
         allocate (model%ln_n(m%n), model%chi(2, m%n), model%heat(2, m%n))
         do i = 1, m%n
             associate (x => label%rho(i))
@@ -1167,6 +1170,7 @@ contains
         end do
         call row('power_exchange_W', state%exchange, 0.0_dp)
         call row('power_W_side', sum(state%side), 0.0_dp)
+        call row('power_W_ions_side', state%side(2), 0.0_dp)
         if (cut .and. allocated(flow%y)) then
             call row('inner_rho', inner_rho, 0.0_dp)
             call row('power_W_electrons_inner', flow%inner(1), 0.0_dp)
@@ -1429,7 +1433,7 @@ contains
         if (hydrogen_file /= '') atom%exchange_data = beam
         allocate (arrive(3, mesh%ntri), source%side(mesh%ntri), source%cdf(mesh%ntri), &
             source%fast(mesh%ntri), source%e_fast(mesh%ntri), source=0.0_dp)
-        atom%wall = [(wall_of_atoms(), l=1, mesh%ntag)]
+        atom%wall = [(wall_of_atoms(reflection_files), l=1, mesh%ntag)]
         call wall_load(m, ions_bounce(atom%wall(1)), field, mesh, 5, arrive)
         if (carbon_wall) then
             do l = 1, mesh%ntag
@@ -1477,6 +1481,7 @@ contains
                 outward(2, a)]
         end do
         beside%impact%wall = atom%wall(1); beside%impact%recycling = recycling
+        if (side_files(1) /= '') beside%impact%wall = wall_of_atoms(side_files)
         beside%impact%t = exp(flow%y(2, :))
         allocate (beside%impact%drift(2, m%n), beside%impact%sheath(m%n), source=0.0_dp)
         deallocate (res(3)%tri)
@@ -1723,15 +1728,16 @@ contains
     end function leaked
 
     ! Reflection of the atoms at the wall, none without the tables.
-    type(imp_wall_t) function wall_of_atoms() result(wall)
+    type(imp_wall_t) function wall_of_atoms(files) result(wall)
+        character(len=*), intent(in) :: files(2)
         integer :: status(2)
-        if (reflection_files(1) == '') return
+        if (files(1) == '') return
         wall%reflection = WALL_DATA_SET
-        call atomic_read_milca(trim(reflection_files(1)), wall%r_n_data, status(1))
-        call atomic_read_milca(trim(reflection_files(2)), wall%r_e_data, status(2))
+        call atomic_read_milca(trim(files(1)), wall%r_n_data, status(1))
+        call atomic_read_milca(trim(files(2)), wall%r_e_data, status(2))
         if (any(status /= ATOMIC_OK) .or. wall%r_n_data%quantity /= ATOMIC_REFLECTION_N .or. &
             wall%r_e_data%quantity /= ATOMIC_REFLECTION_E) &
-            error stop 'edge_transport: reflection_files'
+            error stop 'edge_transport: reflection_files or side_files'
     end function wall_of_atoms
 
     ! Ions [1/s] into the wall per leg, those that bounce and their energy [eV/s]. An ion brings
@@ -1793,7 +1799,10 @@ contains
             call row('power_W_electrons_to_molecules', sum(tally(CELL_ELECTRON, :)), 0.0_dp)
         end if
         launched = sum(res%launched)
-        if (side_release == 'reflected') call row('atoms_from_side_s', res(3)%launched, 0.0_dp)
+        if (side_release == 'reflected') then
+            call row('atoms_from_side_s', res(3)%launched, 0.0_dp)
+            call row('power_W_atoms_from_side', res(3)%started, 0.0_dp)
+        end if
         call row('atoms_fluid', found(1), 0.0_dp)
         call row('atoms_particles', found(2), 0.0_dp)
         ! What the plasma does not get back it gave to the wall.
