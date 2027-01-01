@@ -453,7 +453,7 @@ contains
             //'The definitions of power, density and energy belong to the law: a value with another ' &
             //'definition is another quantity. Formulas and evidence are on the page of ' &
             //'[turbulence and confinement](transport.html), density in m\(^{-3}\).', '', &
-            '## Laws', '', '| Law | Relation | Regime | Year | Prefactor as printed | Data | Scatter | ' &
+            '## Laws', '', '| Law | Relation | Regime | Year | Printed prefactor in MA, T, MW, m, s | Data | Scatter | ' &
             //'Tested for | Power | Density | Energy | Elongation | Overlap with | Compared with |', &
             '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'
         do i = 1, size(tables%law)

@@ -765,7 +765,7 @@
     devices = '11 tokamaks', points = 2783, design = 'observation', errors = 'statistical', test = 'chi2', independent = F,
     deviation = 1.152,
     text = 'table I: 15.2 % with the pedestal of eq. 2 and the core of eq. 6, 18.3 % for a pedestal limited by stability and a core without feedback on it. Read in the conference version IAEA-CN-94/CT/P-02' /
-&law relation = 'tau_two_term', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11, 2783 points, pedestals of 7 tokamaks',
+&law relation = 'tau_two_term', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11, 2783 points of 11 tokamaks, pedestals of 7',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
     energy = 'thermal', elongation = 'volume', overlap = 'data of IPB98(y,2) and more', published = 0.0, last_digit = 0.0 /
 &relation name = 'tau_pedestal', target = 'confinement_time_pedestal',
@@ -807,7 +807,7 @@
     text = 'eq. 4, 34 percent. Solved here for the energy, with the temperature in the gyroradius from W = 3 n T 0.92 V and n = 0.7 of the line average' /
 &law relation = 'tau_pedestal_mhd', regime = 'H-mode', year = 2003, data = 'ITERH.DB3v11 with measured pedestals',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
-    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.052457594, last_digit = 0.00052457594 /
+    energy = 'thermal', elongation = 'volume', overlap = 'tau_two_term', published = 0.0, last_digit = 0.0 /
 &relation name = 'tau_core_type1', target = 'confinement_time_core',
     label = 'core energy over power, pedestal without type III modes', kind = 'power', source = 'plasma_current', 'magnetic_field',
     'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', exponent = 0.88, 0.16, 0.41, -0.74, 1.92,
@@ -918,9 +918,9 @@
     limit = 'experiment: one size, power and density collinear',
     contradiction = 'current dominates over the field at usual aspect ratio', shared = 'spherical_tokamak' /
 &claim supports = 'tau_nstx_elmy', stance = 'supports', reference = '10.1088/0029-5515/46/10/002', read = 'F', kind = 'experiment',
-    devices = 'NSTX', points = 85, design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.133,
+    devices = 'NSTX', design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.133,
     text = 'table 1, ELMy discharges, error 13.3 percent' /
-&law relation = 'tau_nstx_elmy', regime = 'H-mode', year = 2006, data = 'NSTX campaign of 2004, 85 H-modes',
+&law relation = 'tau_nstx_elmy', regime = 'H-mode', year = 2006, data = 'NSTX campaign of 2004, ELMy part of 85 H-modes',
     power = 'beam power absorbed plus ohmic minus dW/dt, radiation not subtracted', density = 'line average', energy = 'thermal',
     overlap = 'other NSTX laws', published = 0.10625304, last_digit = 0.00028183829 /
 &relation name = 'tau_nstx_components', target = 'confinement_time', label = 'H-mode of NSTX with errors in the variables',
@@ -1085,7 +1085,7 @@
     overlap = 'same as ITER89-P', published = 0.048, last_digit = 0.001, density_unit = 1e+20 /
 
 ! Definitions and printed values of the laws above
-&law relation = 'tau_ipb98y2', regime = 'H-mode', year = 1999, data = 'ELMy H-modes of ITERH.DB3, 1310 points',
+&law relation = 'tau_ipb98y2', regime = 'H-mode', year = 1999, data = 'ELMy H-modes of ITERH.DB2.8, 1310 points of 9 tokamaks',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
     energy = 'thermal', elongation = 'volume', overlap = 'all H-mode laws of the ITPA database', published = 0.0562,
     last_digit = 0.0001 /
@@ -1099,7 +1099,7 @@
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
     energy = 'thermal', elongation = 'volume', overlap = 'contains most data of IPB98(y,2)', published = 0.053, last_digit = 0.001,
     step = 0.001 /
-&law relation = 'tau_itpa20_il', regime = 'H-mode', year = 2021, data = 'ITER-like part of STD5',
+&law relation = 'tau_itpa20_il', regime = 'H-mode', year = 2021, data = 'ITER-like part of STD5, 8 tokamaks',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
     energy = 'thermal', elongation = 'volume', overlap = 'part of the data of ITPA20', published = 0.067, last_digit = 0.001,
     step = 0.001 /
@@ -1200,9 +1200,9 @@
     source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', value = 21.3, 3.2,
     1.658e+20, 378.7, 3.6, 2.5, result = 13.784, last_digit = 0.15, reading = 0.01 /
 &printed relation = 'tau_mast', reference = '10.1088/0029-5515/49/7/075016',
-    place = 'section 7, 1.6 of IPB98(y,2) for ST-CTF at the size of MAST, elongation 2.4 and mass 2.5 taken back to 1.85 and 2 with the exponents 0.78 and 0.19 used there. Power 44 MW and the alpha power of 35 MW of fusion',
+    place = 'section 7, 1.6 of IPB98(y,2) for ST-CTF. Its size is printed only as that of MAST: R = 0.84 m and a = 0.58 m assumed, 0.77 to 0.90 m change the value by 12 %. Elongation 2.4 and mass 2.5 taken back to 1.85 and 2 with the exponents 0.78 and 0.19 used there. Power 44 MW and the alpha power of 35 MW of fusion',
     source = 'plasma_current', 'magnetic_field', 'heating_power', value = 6.5, 2.47, 51, result = 0.11, last_digit = 0.0069,
-    reading = 0.05 /
+    reading = 0.12 /
 
 &relation name = 'h98_definition', target = 'h98', label = 'confinement relative to IPB98(y,2)', kind = 'power',
     source = 'confinement_time', 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
