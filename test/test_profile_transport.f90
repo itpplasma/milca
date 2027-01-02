@@ -466,7 +466,7 @@ contains
 
     subroutine derivatives(mixed)
         !! Tangent of all observables against central differences, adjoint against tangent. mixed:
-        !! with all isotopes of the fuel, helium ash, every reaction and beams of D and T
+        !! with all isotopes of the fuel, helium ash, every reaction, beams of D and T and a ripple growing outwards
         logical, intent(in) :: mixed
         type(profile_geometry_t) :: g
         type(profile_model_t) :: model, m
@@ -479,6 +479,7 @@ contains
         integer :: i, k, j
         call reference(20, g, model, input)
         if (mixed) call mix(g, model, input)
+        if (mixed) input%ripple = [(1 + 8*((i - 0.5_dp)*g%edge/20)**2, i=1, 20)]
         input%impurity = trace(20, 1.0e-4_dp, 45.0_dp, 183.84_dp, 1.0e-32_dp, -0.7_dp)
         call solve(g, model, input, state, 1.5e4_dp)
         call profile_observables(g, model, input, state, value, change)

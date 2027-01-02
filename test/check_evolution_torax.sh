@@ -11,6 +11,8 @@ for case in heat density; do
             if ($1 == which && $2 == "4.0") torax[substr($3, 1, 3), $4 + 0] = $6
             next
         }
+        # The awk of macOS splits the first line of the second file with the separator of the first one
+        FNR == 1 { $0 = $0 }
         NF {
             split("T_e T_i n_e", name, " ")
             for (i = 1; i <= 3; i++) {
