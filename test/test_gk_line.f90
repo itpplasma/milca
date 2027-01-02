@@ -12,7 +12,8 @@
 !!     benchmarks/linear/ITG_cyclone/itg_miller_kinetic_electrons_correct.out.nc of
 !!     https://bitbucket.org/gyrokinetics/gx (MIT licence), growth of |phi|^2 from t = 34 to 40,
 !!     and equal particle fluxes of ions and electrons;
-!! (f) all roots in a region: the leading one and those that further columns and nodes give.
+!! (f) all roots in a region: the leading one and those that further columns and nodes give,
+!!     the leading two with start values of a coarse velocity grid.
 !! (g) kinetic ballooning mode with magnetic fluctuations at beta = 0.015 against GX,
 !!     benchmarks/linear/KBM/kbm_miller_correct.out.nc, mean over the second half of the run;
 !! (h) leading mode of a sheared flow with magnetic fluctuations on two pitch grids;
@@ -28,7 +29,11 @@
 !! (n) collisions on a line with many wells, magnetic fluctuations and three parts: moments of a given
 !!     field against the matrix times this field, which share the orbits but not their sums, the
 !!     heat at a single energy E against E times the density, and M'(omega) against differences
-!! usage: test_gk_line CBC32_EIK
+!! (o) W7-X at r/a = 0.7 on three turns with Boltzmann electrons against a linear run of GX on the same
+!!     192 points. LINE_W7X holds the line that GX computed from the fixed-boundary standard
+!!     configuration of https://github.com/landreman/vmec_equilibria. GX: 32 x 12 moments, means over the
+!!     last quarter of 450 outputs, which scatter by 3e-5. Limit: pitch cells and energies, 1e-3
+!! usage: test_gk_line CBC32_EIK LINE_W7X
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_eik, only: gk_eik_t, gk_eik_read, gk_eik_extend, gk_eik_derivative
@@ -38,7 +43,7 @@ program test_gk_line
     real(dp), parameter :: ky(3) = [0.3_dp, 0.4_dp, 0.5_dp], gamma(3) = [0.231_dp, 0.264_dp, 0.254_dp]
     complex(dp), parameter :: ballooning(3) = [(1.0759_dp, 0.3137_dp), (1.3378_dp, 0.2433_dp), (1.5989_dp, 0.1693_dp)]
     type(gk_eik_t) :: e, x
-    type(gk_line_t) :: t
+    type(gk_line_t) :: t, short
     type(gk_species_t) :: s(2), one(1)
     character(512) :: path
     complex(dp) :: w, om(1), few(8), many(14)
@@ -93,6 +98,7 @@ program test_gk_line
     call hot_in_resonance()
     call rounded_maxima()
     call many_wells()
+    call stellarator()
 
     ! (d)
     call gk_line_setup(t, 24, 12, 16)
@@ -133,6 +139,18 @@ program test_gk_line
     call check('leading root of the region', abs(few(1) - w)/abs(w), 1e-7_dp)
     call check('the same by more nodes', abs(many(1) - w)/abs(w), 1e-7_dp)
     if (count < 2) error stop 'only one root'
+    ! Start values of a coarse velocity grid, and the second root when the first is known
+    short = t
+    call gk_line_setup(short, 7, 3, 6)
+    call gk_line_modes(t, s, ky(3), (0.0_dp, 0.3_dp), [0.8_dp, 0.25_dp], 40, 1e-8_dp, many, &
+        psi, all, st, wanted=1, coarse=short)
+    if (st /= 0 .or. all < 1) error stop 'search that stops'
+    call check('leading root from a coarse grid', abs(many(1) - w)/abs(w), 1e-7_dp)
+    if (all >= count) error stop 'the search did not stop'
+    call gk_line_modes(t, s, ky(3), (0.0_dp, 0.3_dp), [0.8_dp, 0.25_dp], 40, 1e-8_dp, many, &
+        psi, all, st, wanted=2, coarse=short, known=few(:1))
+    if (st /= 0 .or. all < 1) error stop 'search with a known root'
+    call check('root after the known one', abs(many(1) - few(2))/abs(few(2)), 1e-7_dp)
 
     ! (g)
     t%beta = 0.015_dp
@@ -376,6 +394,38 @@ contains
         call gk_line_matrix(line, one, 0.4_dp, w, rounded)
         call check('maxima apart by rounding', maxval(abs(rounded - equal))/maxval(abs(equal)), 1e-7_dp)
     end subroutine rounded_maxima
+
+    subroutine stellarator()
+        real(dp), parameter :: ky(3) = [0.65_dp, 0.8_dp, 1.05_dp]
+        complex(dp), parameter :: gx(3) = [(0.16032_dp, 0.22905_dp), (0.25367_dp, 0.28064_dp), &
+            (0.44284_dp, 0.31458_dp)]
+        type(gk_line_t) :: line
+        type(gk_species_t) :: s(2)
+        character(512) :: path
+        real(dp), allocatable :: raw(:, :)
+        complex(dp), allocatable :: phi(:)
+        complex(dp) :: w
+        integer :: unit, points, k, st
+        call get_command_argument(2, path)
+        open (newunit=unit, file=trim(path), status='old', action='read')
+        read (unit, *) points, line%dl
+        allocate (raw(4, points), phi(points))
+        read (unit, *) raw
+        close (unit)
+        line%bmag = raw(1, :); line%wave2 = raw(2, :)/raw(1, :)**2
+        line%curvature = raw(3, :); line%gradb = raw(4, :)
+        call gk_line_setup(line, 28, 12, 20, 3)
+        s%fprim = 1; s%tprim = 4
+        s(2)%charge = -1; s(2)%boltzmann = .true.
+        do k = 1, 3
+            phi = 0
+            w = gx(k)*1.05_dp
+            call gk_line_root(line, s, ky(k), 1e-8_dp, w, phi, st)
+            if (st /= 0) error stop 'W7-X'
+            print '(f5.2, 2(a, 2f9.5))', ky(k), '  W7-X: omega, gamma', w, '  GX', gx(k)
+            call check('W7-X against GX', abs(w - gx(k))/abs(gx(k)), 3e-3_dp)
+        end do
+    end subroutine stellarator
 
     subroutine many_wells()
         type(gk_line_t) :: line

@@ -1929,7 +1929,8 @@ add_test(NAME gk_line_gradient COMMAND test_gk_line_gradient
 milca_test_labels(gk_line_gradient fast CLASSES continuum TARGETS test_gk_line_gradient)
 add_executable(test_gk_line test/test_gk_line.f90)
 target_link_libraries(test_gk_line PRIVATE milca)
-add_test(NAME gk_line COMMAND test_gk_line ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+add_test(NAME gk_line COMMAND test_gk_line ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out
+    ${CMAKE_SOURCE_DIR}/test/data/gk-w7x/line.txt)
 milca_test_labels(gk_line fast CLASSES continuum TARGETS test_gk_line)
 set_tests_properties(gk_line PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_gk_turbulent_flux test/test_gk_turbulent_flux.f90)

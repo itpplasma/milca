@@ -367,14 +367,17 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
   of the electrons left a remainder and modes grew at up to 60 times the sound rate.
 - A cell of `lambda` holds the exact share of the Maxwellian, the difference of `xi` between its edges, also at the turning points.
 - (I4) becomes `M(omega) phi = 0`, a matrix of the size of the line. Two-sided inverse iteration with the exact `M'` finds a root in 4 to 7 steps.
-  A contour integral gives start values for all roots in a region.
+  A contour integral gives start values for all roots in a region. They need no accuracy and come from fewer pitch cells and energies. The search refines them by
+  falling growth rate and ends when the modes asked for grow 1.3 times faster than every start value left.
 - An electron that leaves the trapped region keeps its `H` over several turns, since a transit is short against `1/omega`, and returns to a well.
   With `H = 0` for passing particles in `C` the growth rate at `nu = 0.1` was 12 % too low.
 - The flux of each species splits into the parts of `omega Z/T`, `f` and `t`: convection, diffusion and thermodiffusion.
 
-- With collisions the cost grows with the averages, whose number is that of the wells times the trapped cells. On two turns of a stellarator with 16 points per field
-  period a response takes 0.06 s in W7-X (188 points, 172 averages), 1.5 s in LHD at 3.60 m (834, 458) and 2.8 s in ATF (1072, 658) on one core. Most averages
-  reach one well alone, and sums over their own points replace the full product, which took 4 s of 6 s in LHD.
+- The response of a point to sources behind it is a product of a factor of the point and one of the source, summed over the orbits. Blocks of 16 points take all
+  sources outside the block by one matrix product over pitch cells and energies, and follow (I5) step by step inside it.
+- Collisions couple the averages of a well to those of the next deeper and the next shallower cell alone. The wells form a tree, which the elimination of
+  `1 - <unit> nu C` climbs from the deepest cells to the passing ones at a cost linear in the number of averages. The matrix for two species, collisions and electrostatic
+  modes takes 0.03 s with 188 points (W7-X, two turns) and 0.3 s with 834 (LHD at 3.60 m) on one core, 3 and 8 times less than orbit by orbit with a dense closure.
 
 | Test `gk_line` | Reference | Deviation |
 |---|---|---|
@@ -386,10 +389,16 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | `M'` with sheared flow `g_p` | differences | as without |
 | straight field line, `g_p` alone | integral over the Maxwellian | 1.9e-3 |
 | `g_p` with `beta` = 0.002, `k_y rho` = 0.1 | 14 against 28 trapped pitch cells | 0.6 % |
+| W7-X at `r/a` = 0.7, `a/L_T` = 4, `a/L_n` = 1, Boltzmann electrons, `k_y rho` = 0.65 to 1.05 | GX on the same 192 points | 0.07 to 0.18 % (complex `omega`) |
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
 | collisions with 9 wells and `A`: moments of a given field | matrix times this field | 1e-15 |
+
+- W7-X with kinetic electrons, 384 points, `k_y rho` = 0.4, 0.8, 1.2: 1.3, 1.1 and 1.3 % from GX at `beta` = 1e-4, with 42 trapped and 18 passing cells and 24 energies. The grid of the flux rule (14, 6, 10)
+  adds up to 2 %. GX moves by 1 to 2 % from 32 to 64 Hermite moments, and MILCA by up to 1.7 % on a line twice as long.
+- Modes as long as the line depend on its ends, where (I5) lets no `H` enter and GX damps an eighth of a periodic line on each side. Without this damping the growth rate of GX at `k_y rho` = 0.35 in
+  W7-X rises from 0.080 to 0.101 on one turn, with twice its width it is 0.085. MILCA has 0.082. From `k_y rho` = 0.65 the ends do not matter with Boltzmann electrons.
 
 <a id="derivatives-on-the-line"></a>**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
 `W = sum_s (a_s Gamma_s + b_s Q_s)` of the quasilinear fluxes in all inputs `p`: `B`, `|grad y|^2/B^2`, curvature and grad-B drift at every point, step of the
@@ -635,9 +644,13 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore takes a second region of height `k_y`, starts at gradients 1.5 times as large and
-  follows the modes down in three steps, also between neighbouring wave numbers. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
+  follows the modes down in three steps, also between neighbouring wave numbers. The contour integral at the full gradients counts the modes
+  found so as known and refines only start values that could outgrow them. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
-- With two kinetic species and magnetic fluctuations a search takes about 700 processor seconds and following the modes of a near state 20.
+- Against a search with twice the nodes and the full velocity grid, the fastest, second and third mode of a wave number grow more than 1 % too slowly in 2, 8 and 17 %
+  of the cases on 27 lines of W7-X. This scatters the fluxes of ions and electrons by 2 %. The 43 tokamak cases change by 0.1 %.
+- All wave numbers of a line take 250 processor seconds in W7-X and 700 in LHD with two kinetic species and collisions.
+  Following the modes of a near state costs a small part of it.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|
