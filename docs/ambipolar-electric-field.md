@@ -202,24 +202,32 @@ The cells of width `cell` lie at a random place each time. A marker takes part i
 number of markers in a cell per action, so each cell needs some hundreds. K has to change by less than T in a cell, which
 excludes small `width` in a strong field: there `source = F` serves, as the width is small enough to diffuse little.
 
-Proton flux at r = 0.15 m of W7-X, E_r = 8.397 kV/m, width 1, in 1e18/(m^2 s), markers in 0.066 m < r < 0.44 m, 200000
-with and 60000 to 600000 without source:
+The markers then have to start in the whole field. From a part of it they spread into the empty rest, and the bins lose
+markers, which looks like a flux that falls with time. In the torus of `neoclassical_mc_source` a start in 6 of 30 cm
+gives 0.907 +- 0.012 of the particle and 0.852 +- 0.013 of the energy flux of dT/dr, a start in the whole field of 8 cm
+0.989 +- 0.018 and 0.992 +- 0.025 (8 to 16 seeds, 1 is the local solution). The program therefore refuses `start` with the source.
 
-| c0, c1 | 0.5, 0.5 | 1, 1 | 3, 3 | 6, 1 | 3, 6 |
-|---|---|---|---|---|---|
-| without source | 4.74 +- 0.19 | 4.30 +- 0.08 | 3.21 +- 0.06 | 2.95 +- 0.10 | |
-| with source | 4.84 +- 0.20 | 4.86 +- 0.17 | 4.85 +- 0.14 | | 4.79 +- 0.16 |
+Half of the markers of a global run take their energy from a Maxwellian of the highest temperature in the field. With the
+local temperature alone, few fast markers from the cold edge, of a tenth of the temperature, carried the flux of a hot bin:
+2 of 10 seeds were off by up to 7 in 1e18/(m^2 s), with errors that did not tell it in time.
 
-Cells of 0.01 instead of 0.02 m give 4.88 and a source every 0.1 instead of 0.25 relaxation times 4.91 at c0 = c1 = 1,
-both +- 0.17 with the same random numbers. The finite width of the orbits lowers the flux from
-5.15 +- 0.08 on the surface by 6 +- 3 %.
+Proton flux at r = 0.14 to 0.16 m of W7-X, E_r = 8.4 kV/m, width 1, in 1e18/(m^2 s), field from 0.064 to 0.46 m. Mean of the seeds
+with the error from their scatter, 200000 markers each:
 
-Markers start with a uniform density between the radii `start` only. With a source those that reach the edge of the
-field come back there with df = 0, so the bins have to be farther from the edge than an orbit
-reaches in a relaxation time: in the torus of `neoclassical_mc_source` a bin up to the edges has 8 % too
-little flux. Without a source none come in, and the
-range has to extend beyond the bins by more than the distance that the
-markers diffuse in c0 + c1 relaxation times, which is longest for fast ions. In the torus of
+| | c0, c1 | flux | seeds |
+|---|---|---|---|
+| on the surface | 3, 3 | 5.286 +- 0.015 | 10 |
+| with source | 1, 1 | 5.142 +- 0.028 | 10 |
+| with source, 300000 markers | 3, 1 | 5.09 +- 0.09 | 3 |
+| with source, field to 0.34 m | 1, 1 | 5.11 +- 0.04 | 8 |
+| without source, start from 0.066 to 0.44 m | 1, 1 | 4.30 +- 0.14 | 1 |
+| without source, start from 0.066 to 0.44 m | 3, 3 | 3.56 +- 0.12 | 1 |
+
+The finite width of the orbits lowers the flux of the surface by 2.7 +- 0.6 %.
+
+Markers that reach the edge of the field come back there with df = 0, so the bins have to be farther from the edge than an orbit
+reaches in a relaxation time. Without a source none come in, and the range of `start` has to extend beyond the bins by more
+than the distance that the markers diffuse in c0 + c1 relaxation times, which is longest for fast ions. In the torus of
 `neoclassical_mc_global` with a start range of 2 cm, the ion share of dT/dr is then 10 % too small at
 width = 0.01 and right at 0.001.
 
@@ -268,7 +276,7 @@ A start of the average after 8 instead of 3 relaxation times gives 0.1718 +- 0.0
 | `dk_ambipolar_convolution` | shares of Eq. (8), each force alone | the same quadrature with the other two forces zero, 1e-4 of the largest share |
 | `neoclassical_mc_local` | D of orbits on a surface with E x B drift | `mono_coefficients_3d`, four standard errors of 3 to 4 % |
 | `neoclassical_mc_global` (slow) | Gamma and Q of ions through the field at width = 0.001 and E_r = 3 kV/m, for dn/dr, dT/dr and E_r | `ambipolar_current`, four standard errors |
-| `neoclassical_mc_source` (slow) | the same at width = 0.06 and E_r = 0.6 kV/m after 10 relaxation times, with the source | the same. Without the source the share of dT/dr is 22 % too small for particles, 30 % for energy |
+| `neoclassical_mc_source` (slow) | the same at width = 0.06 and E_r = 0.6 kV/m after 10 relaxation times, with the source | the same. Without the source the share of dT/dr is 21 % too small for particles, 30 % for energy |
 | `neoclassical_mc_errors` | `error steps` and `error times` hold the distance of D to the solution, with its sign | `mono_coefficients_3d`, steps of 12 m and averages from 1 to 2 relaxation times, 5 to 10 % off |
 | `neoclassical_mc_logarithm` | logarithm of each pair of species in the deflection frequency | sum over the species at one speed |
 | `neoclassical_mc_energy` | v^2 from pitch and moment against energy conservation with E_r | falls with the step, below 1e-5 at 0.25 m |

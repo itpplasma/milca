@@ -132,7 +132,7 @@ contains
     ! the share of dT/dr is 10 % too small because markers leave and none come in.
     ! With a source that keeps the profiles this holds also where the markers diffuse through the
     ! whole field, in a bin away from its edges, where markers come back with df = 0. Without
-    ! it this run gives 72 % of the particle and 63 % of the energy flux of dT/dr.
+    ! it this run gives 79 % of the particle and 70 % of the energy flux of dT/dr.
     subroutine global(width, er, source)
         real(dp), intent(in) :: width, er
         logical, intent(in) :: source
