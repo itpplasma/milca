@@ -7,15 +7,20 @@
 !! from t = 0 on), and the
 !! time average of Q_i over t >= t_avg with its standard error from the
 !! integrated autocorrelation time.
+!! device = 'gpu' takes the steps on the card (MILCA_ENABLE_CUDA), in precision = 'single' or 'double'. It
+!! also writes OUT.balance.dat: t, W, dW/dt from the right-hand side and its parts drive, filter, viscosity
+!! and ends, and OUT.qky.dat: t and the heat flux per k_y.
 !! usage: gk_tube_turb INPUT.nml
 program gk_tube_turb
     use, intrinsic :: iso_fortran_env, only: dp => real64, output_unit
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_step, &
         gk_nl_dt, gk_nl_fields, gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state
+    use milca_gk_tube_gpu, only: gk_gpu_t, gk_gpu_init, gk_gpu_put, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_free, gk_gpu_sums_t
     use milca_series_statistics, only: series_autocorrelation
     implicit none
     character(512) :: eik = '', out = 'gk2', path
+    character(8) :: device = 'cpu', precision = 'single'
     integer :: nx = 192, ny = 64, nv = 8, nmu = 4, jtwist = 0, p_perp = 2, p_v = 4, p_mu = 6, seed = 1, &
         rkc_stages = 0
     real(dp) :: y0 = 28.2_dp, fprim = 0.8_dp, tprim = 2.49_dp, tau_ie = 1, d_perp = 0.05_dp, nu_v = 1, &
@@ -24,14 +29,18 @@ program gk_tube_turb
     logical :: nonlinear = .true., phi_out = .false., par_fourier = .false., nu_v_kpar = .false.
     namelist /gk2/ eik, out, nx, ny, nv, nmu, jtwist, y0, fprim, tprim, tau_ie, d_perp, p_perp, nu_v, p_v, &
         nu_mu, nu, p_mu, cfl, dt_max, t_max, dt_out, t_avg, init_amp, seed, nonlinear, phi_out, &
-        par_fourier, damp_ends, nu_v_kpar, rkc_stages
+        par_fourier, damp_ends, nu_v_kpar, rkc_stages, device, precision
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
+    type(gk_gpu_t) :: card
+    type(gk_gpu_sums_t) :: sums
+    logical :: gpu
     real(dp), allocatable :: qt(:), tt(:), p2y(:), p2x(:)
     real(dp) :: dt, dt_cfl, t_next, qi, wg, wphi, mean, err, tau, ess
-    integer :: u, uq, up, uf, st, nstep, nout
-    integer(8) :: c0, c1, rate
+    integer :: u, uq, up, uf, ub, uk, st, nstep, nout, steps
+    integer(8) :: c0, c1, rate, start
+    call system_clock(start, rate)
     call get_command_argument(1, path)
     open (newunit=u, file=trim(path), status='old', action='read')
     read (u, nml=gk2)
@@ -48,6 +57,20 @@ program gk_tube_turb
     call gk_nl_init(s, g, st)
     if (st /= 0) error stop 'gk_nl_init'
     call gk_nl_random_state(s, init_amp, seed)
+    gpu = device == 'gpu'
+    if (gpu) then
+        call gk_gpu_init(card, s, precision == 'single', .false., st)
+        if (st /= 0) then
+            print '(a, i0)', 'gk_tube_turb: no run on the card, status ', st
+            error stop 1
+        end if
+        call gk_gpu_put(card, 0, s%q, st)
+        if (st /= 0) error stop 'gk_gpu_put'
+        open (newunit=ub, file=trim(out)//'.balance.dat', status='replace', action='write')
+        write (ub, '(a)') '# t W dW/dt drive filter viscosity ends'
+        open (newunit=uk, file=trim(out)//'.qky.dat', status='replace', action='write')
+        write (uk, '(a)') '# t Q_i(k_y)'
+    end if
     allocate (p2y(s%nky), p2x(s%nkx), qt(0), tt(0))
     open (newunit=uq, file=trim(out)//'.q.dat', status='replace', action='write')
     open (newunit=up, file=trim(out)//'.phi2.dat', status='replace', action='write')
@@ -65,15 +88,29 @@ program gk_tube_turb
     t_next = dt_out; nstep = 0; nout = 0
     call system_clock(c0, rate)
     do while (s%t < t_max - 1e-9_dp)
-        dt_cfl = gk_nl_dt(s)
-        dt = min(dt_cfl, t_next - s%t)
-        call gk_nl_step(s, dt)
-        nstep = nstep + 1
+        if (gpu) then
+            call gk_gpu_advance(card, s%t, t_next, steps, dt_cfl, st)
+            if (st /= 0) error stop 'gk_gpu_advance'
+            nstep = nstep + steps
+        else
+            dt_cfl = gk_nl_dt(s)
+            dt = min(dt_cfl, t_next - s%t)
+            call gk_nl_step(s, dt, dt_cfl)
+            nstep = nstep + 1
+        end if
         if (s%t >= t_next - 1e-9_dp) then
             t_next = t_next + dt_out
-            qi = gk_nl_heat_flux(s)
-            call gk_nl_energy(s, s%q, wg, wphi)
-            call gk_nl_spectra(s, p2y, p2x)
+            if (gpu) then
+                call gk_gpu_diagnose(card, s, sums, st)
+                if (st /= 0) error stop 'gk_gpu_diagnose'
+                qi = sums%q; wg = sums%w_g; wphi = sums%w_phi; p2y = sums%phi2_ky; p2x = sums%phi2_kx; s%phi = sums%phi
+                write (ub, '(f12.4, 6es16.8)') s%t, wg + wphi, sums%total, sums%drive, sums%filter, sums%viscosity, sums%ends
+                write (uk, '(f12.4, *(es12.4))') s%t, sums%q_ky
+            else
+                qi = gk_nl_heat_flux(s)
+                call gk_nl_energy(s, s%q, wg, wphi)
+                call gk_nl_spectra(s, p2y, p2x)
+            end if
             if (qi /= qi) error stop 'gk_tube_turb: NaN'
             write (uq, '(f12.4, 4es16.8)') s%t, dt_cfl, qi, wg, wphi
             write (up, '(f12.4, *(es12.4))') s%t, p2y, p2x
@@ -94,7 +131,12 @@ program gk_tube_turb
     close (uq); close (up)
     if (phi_out) close (uf)
     call system_clock(c1)
-    write (output_unit, '(a, i8, a, f10.1, a)') 'steps', nstep, '  wall', real(c1 - c0, dp)/rate, ' s'
+    write (output_unit, '(a, i8, a, f10.1, a, f8.1, a)') 'steps', nstep, '  wall', real(c1 - c0, dp)/rate, ' s, setup', &
+        real(c0 - start, dp)/rate, ' s'
+    if (gpu) then
+        write (output_unit, '(a, f8.1)') 'MB on the card', card%bytes/1e6_dp
+        call gk_gpu_free(card)
+    end if
     if (size(qt) > 4) then
         call series_autocorrelation(qt, mean, err, tau, ess)
         write (output_unit, '(a, f8.2, a, f8.2, a, f8.4, a, f8.4, a, f8.2, a, f6.1)') 'Q_i average over t', tt(1), &

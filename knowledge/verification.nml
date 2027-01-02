@@ -371,7 +371,7 @@
 &pair name = 'low_beta', first = 'resistive_mhd', second = 'reduced_mhd', kind = 'limit', configuration = 'both', quantity = 'pressure change with sound waves and a source',
     parameter = 'S_0', range_lo = 0.01, range_hi = 0.04, term = 'compression, order S_0', neglected = 1.2e-4, error = 1e-6, 1e-6, deviation = 1.2e-4, shared = 'none', test = 'reduced_mhd_low_beta_limit' /
 &pair name = 'field_line_integral', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'linear growth rate and frequency of the Cyclone case',
-    parameter = 'k_y\rho_i', range_lo = 0.3, range_hi = 0.3, error = 0.005, 0.015, deviation = 0.003, shared = 'geometry file, adiabatic electrons', test = 'gk_line' /
+    parameter = 'k_y\rho_i', range_lo = 0.2, range_hi = 0.5, error = 0.005, 0.01, deviation = 0.004, shared = 'geometry file, adiabatic electrons', test = 'gk_line', 'gk_tube_growth' /
 &pair name = 'hot_ions_drift', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of fast Maxwellian ions in resonance with their drift',
     parameter = 'T_f/T_e', range_lo = 20, range_hi = 20, error = 0, 0.001, deviation = 0.00075, shared = 'uniform field and potential', test = 'gk_line' /
 &pair name = 'slowing_down_response', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of slowing-down ions on straight orbits',
