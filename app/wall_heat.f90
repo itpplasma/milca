@@ -14,6 +14,8 @@ program wall_heat
     ! of alpha_orbits) with their names, and the table of the loads of every triangle
     character(1024) :: wall_file = '', power_files(most) = '', table_file = ''
     character(32) :: causes(most) = ''
+    ! Only the rows of hits_file with this loss: 1 prompt, 2 later, 3 as atoms, 0 all
+    integer :: losses(most) = 0
     ! Plate [W/(m K)], [J/(m^3 K)], [m], cooling of its back [W/(m^2 K)], temperature at the start
     ! and limit [C]
     real(dp) :: conductivity = 0, heat_capacity = 0, thickness = 0, cooling = 0
@@ -22,7 +24,7 @@ program wall_heat
     ! stopping cross section, absolute of Zeff
     real(dp) :: density_error = 0, temperature_error = 0, zeff_error = 0, energy_error = 0
     real(dp) :: stopping_error = 0.15_dp
-    namelist /heat/ wall_file, power_files, causes, table_file, conductivity, heat_capacity, &
+    namelist /heat/ wall_file, power_files, causes, losses, table_file, conductivity, heat_capacity, &
         thickness, cooling, start_temperature, limit_temperature, density_error, &
         temperature_error, zeff_error, energy_error, stopping_error
     type(wall_load_t), allocatable :: load(:)
@@ -55,7 +57,7 @@ program wall_heat
     print '(a)', 'cause,power_MW,beside_MW,peak_MW_m2,statistical,input,least_MW_m2,'// &
         'triangle,x_m,y_m,z_m,time_s,time_error_s'
     do k = 1, files
-        call read_power(power_files(k), load(k))
+        call read_power(power_files(k), losses(k), load(k))
         if (causes(k) == '') write (causes(k), '(a, i0)') 'file ', k
         call report(causes(k), load(k))
         call total%join(load(k))
@@ -89,12 +91,14 @@ contains
         end associate
     end subroutine report
 
-    subroutine read_power(path, o)
+    subroutine read_power(path, loss, o)
         !! Columns by their names: triangle, and power_W or energy_J and ions_per_s
         character(*), intent(in) :: path
+        integer, intent(in) :: loss
         type(wall_load_t), intent(out) :: o
         character(1024) :: text
-        integer :: where_triangle, where_power, energy, rate, slopes(inputs), columns, i
+        integer :: where_triangle, where_power, energy, rate, slopes(inputs), columns, &
+            where_loss, i
         real(dp), allocatable :: row(:)
         real(dp) :: power, slope(inputs)
         call open_old(path)
@@ -102,6 +106,8 @@ contains
         if (status /= 0) call fail(trim(path)//' is empty')
         where_triangle = column(text, 'triangle'); where_power = column(text, 'power_W')
         energy = column(text, 'energy_J'); rate = column(text, 'ions_per_s')
+        where_loss = column(text, 'loss')
+        if (loss > 0 .and. where_loss == 0) call fail(trim(path)//' has no column loss')
         slopes = [(column(text, slope_name(i)), i=1, inputs)]
         columns = 1 + count([(text(i:i) == ',', i=1, len(text))])
         if (where_triangle == 0 .or. where_power == 0 .and. min(energy, rate) == 0) &
@@ -111,6 +117,9 @@ contains
         do
             read (io, *, iostat=status) row
             if (status /= 0) exit
+            if (loss > 0) then
+                if (nint(row(where_loss)) /= loss) cycle
+            end if
             if (nint(row(where_triangle)) > mesh%ntri) call fail(trim(path)//' is for another wall')
             if (where_power > 0) then
                 power = row(where_power)

@@ -37,6 +37,7 @@ module milca_fast_outside
     contains
         procedure :: build => outside_build
         procedure :: flight => outside_flight
+        procedure :: start => outside_start
     end type
 contains
     !> Triangles of the edge of the plasma with nfp field periods. status /= 0: the flux coordinates
@@ -111,6 +112,36 @@ contains
         call mesh_finalize(self%edge, 64)
     end subroutine outside_build
 
+    !> Way of an ion that begins at the point x [m] with the velocity v [m/s] and has its guiding
+    !> centre outside of the plasma, until the centre is inside. place: s, theta, zeta and v_par/v
+    !> there, as of fast_centres.
+    subroutine outside_start(self, marker, x, v, g, place, lost)
+        class(fast_outside_t), intent(in) :: self
+        integer, intent(in) :: marker
+        real(dp), intent(in) :: x(3), v(3)
+        type(rng_t), intent(inout) :: g
+        real(dp), intent(inout) :: place(4)
+        logical, intent(out) :: lost
+        type(orbit_t) :: o
+        real(dp) :: b(3), c(3), t, at(3)
+        integer :: status
+        lost = .true.
+        self%hit(marker)%visits = self%hit(marker)%visits + 1
+        self%hit(marker)%x = x
+        call self%orbit%field%eval(x, b, status)
+        if (status /= FIELD_OK) return
+        c = [v(2)*b(3) - v(3)*b(2), v(3)*b(1) - v(1)*b(3), v(1)*b(2) - v(2)*b(1)]
+        o%motion = MOVE_CENTRE; o%mass = self%mass; o%charge = self%charge
+        o%x = x + self%mass/(self%charge*qe)*c/dot_product(b, b)
+        call self%orbit%field%eval(o%x, b, status)
+        if (status /= FIELD_OK) return
+        o%u = dot_product(v, b)/norm2(b)
+        o%w = self%mass*max(dot_product(v, v) - o%u**2, 0.0_dp)/(2*norm2(b)*self%charge*qe)
+        t = 0
+        call travel(self, self%hit(marker), o, norm2(v), at, t, g, lost)
+        if (.not. lost) place = [at(1)**2 + at(2)**2, atan2(at(2), at(1)), at(3), o%u/norm2(v)]
+    end subroutine outside_start
+
     subroutine outside_flight(self, marker, place, along, w, speed, t, g, lost)
         class(fast_outside_t), intent(in) :: self
         integer, intent(in) :: marker
@@ -120,9 +151,8 @@ contains
         logical, intent(out) :: lost
         type(orbit_t) :: o
         type(flux_point_t) :: p
-        real(dp) :: phase, used, u(3), miss, b(3), start, v(3)
-        integer :: tri, status, cut
-        logical :: close
+        real(dp) :: b(3)
+        integer :: status
         associate (hit => self%hit(marker))
             lost = .true.
             hit%visits = hit%visits + 1
@@ -135,34 +165,51 @@ contains
             if (status /= FIELD_OK) return
             ! the speed is exact, the field on both sides of the edge equal up to its error
             o%u = sign(sqrt(max(speed**2 - 2*w*norm2(b)*self%charge*qe/self%mass, 0.0_dp)), along)
-            start = t; close = .true.
-            do while (t - start < self%longest)
-                call rng_uniform(g, phase)
-                v = o%x
-                call orbit_move(self%orbit, o, self%step/speed, phase, used, tri, status)
-                t = t + used
-                hit%x = o%x
-                if (status /= FIELD_OK) return
-                if (tri > 0) then
-                    hit%triangle = tri
-                    call rng_uniform(g, phase)
-                    call orbit_velocity(self%orbit, o, phase, v, b, status)
-                    hit%direction = v/max(norm2(v), tiny(1.0_dp))
-                    return
-                end if
-                ! a particle in front of the wall is no guiding centre
-                if (o%motion /= MOVE_CENTRE) cycle
-                if (.not. close) call mesh_segment_hit(self%edge, v, o%x, used, cut)
-                if (.not. close .and. cut == 0) cycle
-                call self%space%find(o%x, u, p, miss)
-                close = miss < self%near
-                if (miss < 1.0e-9_dp*self%space%label%size .and. u(1) < 1) then
-                    place = [u(1)*cos(u(2)), u(1)*sin(u(2)), u(3)]
-                    along = o%u
-                    lost = .false.
-                    return
-                end if
-            end do
+            call travel(self, hit, o, speed, place, t, g, lost)
+            if (.not. lost) along = o%u
         end associate
     end subroutine outside_flight
+
+    !> The centre o until it is inside of the plasma at place, hits the wall or is out of time.
+    subroutine travel(self, hit, o, speed, place, t, g, lost)
+        class(fast_outside_t), intent(in) :: self
+        type(fast_hit_t), intent(inout) :: hit
+        type(orbit_t), intent(inout) :: o
+        real(dp), intent(in) :: speed
+        real(dp), intent(inout) :: place(3), t
+        type(rng_t), intent(inout) :: g
+        logical, intent(out) :: lost
+        type(flux_point_t) :: p
+        real(dp) :: phase, used, u(3), miss, b(3), start, v(3)
+        integer :: tri, status, cut
+        logical :: close
+        lost = .true.
+        start = t; close = .true.
+        do while (t - start < self%longest)
+            call rng_uniform(g, phase)
+            v = o%x
+            call orbit_move(self%orbit, o, self%step/speed, phase, used, tri, status)
+            t = t + used
+            hit%x = o%x
+            if (status /= FIELD_OK) return
+            if (tri > 0) then
+                hit%triangle = tri
+                call rng_uniform(g, phase)
+                call orbit_velocity(self%orbit, o, phase, v, b, status)
+                hit%direction = v/max(norm2(v), tiny(1.0_dp))
+                return
+            end if
+            ! a particle in front of the wall is no guiding centre
+            if (o%motion /= MOVE_CENTRE) cycle
+            if (.not. close) call mesh_segment_hit(self%edge, v, o%x, used, cut)
+            if (.not. close .and. cut == 0) cycle
+            call self%space%find(o%x, u, p, miss)
+            close = miss < self%near
+            if (miss < 1.0e-9_dp*self%space%label%size .and. u(1) < 1) then
+                place = [u(1)*cos(u(2)), u(1)*sin(u(2)), u(3)]
+                lost = .false.
+                return
+            end if
+        end do
+    end subroutine travel
 end module milca_fast_outside

@@ -1,11 +1,12 @@
 #!/bin/sh
 # Beam from its grid through the plasma to the wall. Arguments: test_fast_outside, which writes the
-# equilibrium, neutral_beam, wall_heat, directory of the examples.
+# equilibrium, neutral_beam, wall_heat, directory of the examples, alpha_orbits.
 #   plasma    the power on the wall is the shine-through of the account
 #   denser    1 % more density changes the power of every line as its derivative says: the optical
 #             depth is linear in the density but for the Coulomb logarithm of the cross section
 #   empty     without plasma the whole power is on the wall
 #   aside     a beam of which a part passes the torus, nothing is lost
+#   lost      prompt, collisional and charge-exchange losses on the wall are those of the account
 set -e
 "$1" tokamak.geqdsk > geqdsk.txt
 cp "$4/fast-orbits/wall.nml" .
@@ -14,7 +15,7 @@ run() { # name, density, toroidal angle
         -e "s/shine.csv/$1.csv/" -e '/births_file/d' -e 's/grid_lines = [0-9]*/grid_lines = 1000/' \
         "$4/beam-loads/beam.nml" > "$1.nml"
     "$neutral" "$1.nml" > "$1.txt"
-    sed -e "s/'shine.csv', 'hits.csv'/'$1.csv'/" -e "s/, 'lost ions'//" -e "s/loads.csv/$1-loads.csv/" \
+    sed -e "/power_files/s/=.*/= '$1.csv'/" -e "/causes/s/=.*/= 'shine-through'/" -e "s/loads.csv/$1-loads.csv/" \
         "$4/beam-loads/heat.nml" > "$1-heat.nml"
     "$heat" "$1-heat.nml" > "$1-heat.txt"
     cat "$1-heat.txt"
@@ -35,3 +36,15 @@ awk -F, '{n = FILENAME} FNR == 2 {p[n] = $2; beside[n] = $3}
 paste -d, plasma.csv denser.csv | awk -F, 'NR > 1 && $5 > 0 {d = log($15/$5); e = 0.01*$6/$5
         if ((d - e)^2 > worst) worst = (d - e)^2; if (d^2 > most) most = d^2}
     END {print sqrt(most), sqrt(worst); exit !(most > 1e-4 && worst < 1e-6*most*4)}'
+sed -e 's/markers = [0-9]*/markers = 300/' -e 's/grid_lines = [0-9]*/grid_lines = 300/' "$4/beam-loads/beam.nml" > births.nml
+"$neutral" births.nml > births.txt
+sed "s/times = .*/atoms = 1e16, 1e16, 1e16, 1e16, 1e17, 1e18/" "$4/fast-orbits/wall-orbits.nml" > orbits.nml
+"$5" orbits.nml > orbits.txt
+"$heat" "$4/beam-loads/heat.nml" > lost-heat.txt
+cat lost-heat.txt
+grep '^p_' orbits.txt
+awk '/^p_(prompt|collisional|exchange)/ {print $1, $2}' orbits.txt > lost.txt
+awk 'FNR == NR {p[$1] = $2; next} {split($0, a, ","); q[a[1]] = a[2] + a[3]; if (a[1] != "shine-through") beside += a[3]}
+    function near(a, b) {return a > 0 && (a/b - 1)^2 < 1e-6}
+    END {print beside; exit !(near(q["prompt losses"], p["p_prompt"]) && near(q["later losses"], p["p_collisional"]) \
+        && near(q["atoms"], p["p_exchange"]) && beside < 0.05)}' lost.txt lost-heat.txt

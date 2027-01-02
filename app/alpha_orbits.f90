@@ -4,9 +4,12 @@
 !! Usage: alpha_orbits INPUT, with INPUT a namelist &alpha in SI units (examples/alpha-orbits).
 program alpha_orbits
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit, output_unit
+    use fortnum_rng, only: rng_t
+    use milca_edge_impurity_mc, only: marker_rng
     use milca_boozer_mc, only: boozer_mc_field_t, boozer_mc_field, boozer_mc_profiles, &
         boozer_mc_control_t, boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, BOOZER_MC_OK, &
-        END_THERMAL, END_LOST, boozer_mc_tally_t
+        END_THERMAL, END_LOST, END_EXCHANGE, boozer_mc_tally_t, &
+        TALLY_PROMPT, TALLY_ORBIT, TALLY_EXCHANGE
     use milca_beam_stopping, only: beam_stopping_build
     use milca_chart_file, only: chart_file_read
     use milca_edge_case, only: geometry_read, geometry_setup, wall_field => field, wall_mesh => mesh
@@ -86,7 +89,7 @@ program alpha_orbits
     type(beam_plasma_t) :: plasma
     type(boozer_mc_tally_t), allocatable :: tally
     type(fast_exchange_t), allocatable :: exchange
-    type(fast_outside_t), allocatable :: outside
+    type(fast_outside_t), allocatable, target :: outside
     type(fast_hit_t), allocatable, target :: hit(:)
     integer :: nfp
     real(dp) :: unit
@@ -192,7 +195,11 @@ program alpha_orbits
             allocate (weights(control%markers), source=power/(control%markers*energy*qe))
         end if
     end if
-    if (wall_file /= '') call surroundings()
+    if (wall_file /= '') then
+        call surroundings()
+        if (beam_file /= '') call births_outside()
+        if (allocated(exchange)) exchange%outside => outside
+    end if
     call system_clock(clock(2))
     call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
         energies, weights, tally, exchange, outside)
@@ -262,6 +269,20 @@ contains
         call same_field()
     end subroutine surroundings
 
+    ! Ions born with their centre outside of the plasma start in space
+    subroutine births_outside()
+        type(rng_t) :: g
+        logical :: lost
+        !$omp parallel do schedule(dynamic) private(g, lost)
+        do k = 1, size(given, 2)
+            if (given(1, k) < control%edge) cycle
+            ! other random numbers than those of the orbit in the plasma
+            call marker_rng(control%seed + 1, k, g)
+            call outside%start(k, x(:, k), v(:, k), g, given(:, k), lost)
+        end do
+        !$omp end parallel do
+    end subroutine births_outside
+
     ! Both fields at the edge
     subroutine same_field()
         real(dp) :: b(3), c(3), largest
@@ -281,18 +302,21 @@ contains
     end subroutine same_field
 
     subroutine write_hits()
+        logical :: lost(size(ends))
+        lost = ends%kind == END_LOST .or. ends%kind == END_EXCHANGE
         write (error_unit, '(a, i0, a, i0)') 'ions on the wall: ', count(hit%triangle > 0 .and. &
-            ends%kind == END_LOST), ', lost without a wall: ', count(ends%kind == END_LOST &
-            .and. hit%triangle == 0)
+            lost), ', lost without a wall: ', count(lost .and. hit%triangle == 0)
         if (hits_file == '') return
         open (newunit=io, file=trim(hits_file), status='replace', iostat=status)
         if (status /= 0) call fail('cannot write '//trim(hits_file))
         write (io, '(a)') 'triangle,x_m,y_m,z_m,energy_J,time_s,direction_x,direction_y,'// &
-            'direction_z,ions_per_s,visits'
+            'direction_z,ions_per_s,visits,loss'
         do k = 1, size(ends)
-            if (ends(k)%kind /= END_LOST) cycle
-            write (io, '(i0, 9(",", es15.7), ",", i0)') hit(k)%triangle, hit(k)%x, ends(k)%energy, &
-                ends(k)%t, hit(k)%direction, ends(k)%weight, hit(k)%visits
+            if (.not. lost(k)) cycle
+            write (io, '(i0, 9(",", es15.7), 2(",", i0))') hit(k)%triangle, hit(k)%x, ends(k)%energy, &
+                ends(k)%t, hit(k)%direction, ends(k)%weight, hit(k)%visits, &
+                merge(TALLY_EXCHANGE, merge(TALLY_PROMPT, TALLY_ORBIT, ends(k)%prompt), &
+                ends(k)%kind == END_EXCHANGE)
         end do
         close (io)
     end subroutine write_hits

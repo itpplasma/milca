@@ -5,12 +5,14 @@
 module milca_fast_orbits
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_rng, only: rng_t, rng_uniform
+    use milca_beam_source, only: line_on_wall
     use milca_beam_stopping, only: beam_cross_section
     use milca_beam_fusion, only: fast_rule_t, fast_rule, fast_target, target_reactivity
     use milca_boozer_mc
     use milca_edge_orbit, only: orbit_frame
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_profiles, LOSS_PROMPT, LOSS_ORBIT, &
         LOSS_EXCHANGE, REACTION_CHANNELS
+    use milca_fast_outside, only: fast_outside_t
     use milca_flux_chart, only: flux_point_t, flux_field
     use milca_fusion_channels, only: isotopes, isotope_mass, isotope_charge
     use milca_neutral_beam, only: beam_space_t, beam_plasma_t, beam_shielding
@@ -31,6 +33,9 @@ module milca_fast_orbits
         real(dp), allocatable :: atoms(:)
         !> step of the flight over the size of the plasma
         real(dp) :: step = 5.0e-3_dp
+        !> Wall on which the atoms that leave the plasma end, and the way of an ion that is born
+        !> again with its centre outside. It is lost at once without them
+        type(fast_outside_t), pointer :: outside => null()
     contains
         procedure :: rate => atoms_rate
         procedure :: flight => atoms_flight
@@ -82,8 +87,9 @@ contains
 
     !> Straight flight from the particle at a random gyration angle until the atom is ionised with
     !> the stopping cross section of the beam or leaves the plasma.
-    subroutine atoms_flight(self, place, speed, pitch, g, lost)
+    subroutine atoms_flight(self, marker, place, speed, pitch, g, lost)
         class(fast_exchange_t), intent(in) :: self
+        integer, intent(in) :: marker
         real(dp), intent(inout) :: place(3), pitch
         real(dp), intent(in) :: speed
         type(rng_t), intent(inout) :: g
@@ -119,7 +125,7 @@ contains
                 rate = n*sigma
                 last = l + h
             else if (l - last > gyration) then
-                return
+                exit
             end if
             if (used + rate*h >= depth) then
                 l = l + (depth - used)/rate
@@ -129,9 +135,22 @@ contains
             used = used + rate*h
             l = l + h
         end do
-        if (lost) return
+        if (lost) then
+            if (.not. associated(self%outside)) return
+            associate (hit => self%outside%hit(marker))
+                hit%direction = v/speed
+                ! from the last point that is certainly in the plasma
+                x = x + max(last - h/2, 0.0_dp)*hit%direction
+                call line_on_wall(self%outside%orbit%mesh, x, hit%direction, 0.0_dp, l, k)
+                hit%triangle = k; hit%x = x
+                if (k > 0) hit%x = x + l*hit%direction
+            end associate
+            return
+        end if
         call centre(self%space, km, x + l*v/speed, v, found)
         lost = found(1) >= 1
+        if (lost .and. associated(self%outside)) &
+            call self%outside%start(marker, x + l*v/speed, v, g, found, lost)
         if (lost) return
         place = [sqrt(found(1))*cos(found(2)), sqrt(found(1))*sin(found(2)), found(3)]
         pitch = found(4)

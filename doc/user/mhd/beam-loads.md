@@ -31,6 +31,7 @@ Keys of `&heat`:
 |---|---|---|
 | `wall_file` | the same case | |
 | `power_files`, `causes` | tables of `neutral_beam` or `alpha_orbits` and their names | |
+| `losses` | kind of the rows of a table of `alpha_orbits` for each file: 1 prompt, 2 later, 3 as atoms, 0 all | 0 |
 | `table_file` | load of each triangle, its error and the parts by cause | none |
 | `conductivity`, `heat_capacity`, `thickness`, `cooling` | plate in W/(m K), J/(m³ K), m, and W/(m² K) at its back, 0 if insulated | |
 | `start_temperature`, `limit_temperature` | in °C | 20, none |
