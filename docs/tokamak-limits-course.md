@@ -26,7 +26,9 @@ watch which limit the plasma reaches first and how it disrupts in time.
   power as in the scaling. Radiation: bremsstrahlung and a carbon-like cooling
   curve (surrogate, peak 1.5e-31 W m^3 at 10 eV). Both and the Ohmic heating are linearised in the new
   temperature. Explicit terms limit the step in the cold plasma, and the quench then followed the rounding.
-- Current: resistive diffusion with Spitzer resistivity. The edge holds `I_p`
+- Current: resistive diffusion with Spitzer resistivity and the Coulomb logarithm of the local density and temperature
+  (`src/core/coulomb_logarithm.f90`), 18 in the core and 8 to 10 in the cold plasma of a quench. A fixed 17 makes
+  the density ramp quench in 163 instead of 191 ms (small steps). The edge holds `I_p`
   (feedback) until the thermal quench and then obeys
   `L_ext dI_p/dt = -2 pi R0 eta j`.
 - Tearing: `r_s Delta'` of the 2/1 and 3/2 surfaces from the cylindrical outer
@@ -54,8 +56,9 @@ watch which limit the plasma reaches first and how it disrupts in time.
   the way to uniform with poloidal-flux conservation (current spike), current
   quench, and a rigid vertical displacement once position control is lost,
   `gamma_v = (kappa - 1)/((2.3 - kappa) tau_w)`. Contact with the wall scrapes
-  the plasma, and the current outside the remaining radius is lost. The time steps make the current
-  quench up to 14 % too short (density ramp 140 ms, 163 ms with steps 200 times smaller. Current ramp 566 and 579 ms).
+  the plasma, and the current outside the remaining radius is lost. Heating, radiation and
+  current take turns in a time step, which makes the length of the current quench wrong by 0.7 % in the density ramp (193 ms) and
+  by 3 % in the current ramp (514 ms), against steps 128 times smaller.
 - Sawteeth: q0 < 0.97 flattens T and q inside 1.4 x(q=1) (surrogate).
 
 Greenwald density and the Troyon beta_N = 2.8 appear only as empirical
@@ -68,7 +71,7 @@ reference lines and never trigger a disruption.
   `r_s Delta'` of a smoothed uniform current channel against the step-current
   closed form, and convergence in eps and in the grid.
 - `test/test_tokamak_discharge.f90`: ITER-like operating point (q95 = 3.13
-  from the shaping formula, Greenwald density 1.19e20 m^-3), density, power and
+  from the shaping formula, Greenwald density 1.19e20 m^-3), resistive times at 20 and 1 keV against the logarithm of the NRL formulary, density, power and
   current ramps and a safe ramp. A change of the inputs in the last place may not change a quench, and the quench length
   is compared with steps 50 times smaller.
 - `web/tokamak-limits/check.sh`: 176000 numbers of the WebAssembly build against the native program in

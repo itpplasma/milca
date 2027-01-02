@@ -180,6 +180,7 @@ Grade: D to E in the scale of the [plasma tables](../knowledge/FORMAT.md), for t
 
 | Error | Size |
 |---|---|
+| Coulomb logarithm 13, that of Body et al. At 110 eV and \(3.3\cdot10^{19}\) m\(^{-3}\) the plasma has 13.5 | \(c\) 0.7 % and \(T_u\) 1.2 % too low in ASDEX Upgrade |
 | numerical, panels halved | below \(10^{-11}\) in \(T_u\) and \(c\) |
 | inputs | from the derivatives, \(\partial\ln c/\partial\ln q_u=1.6\), \(\partial\ln c/\partial\ln n_u=-2.5\) in ASDEX Upgrade |
 | model, island | \(T_t\) 2 to 7 times too low in W7-X, outside the validity |

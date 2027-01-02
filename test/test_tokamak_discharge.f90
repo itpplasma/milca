@@ -32,12 +32,14 @@ program test_tokamak_discharge
     if (abs(prof(1, 4)/(15*out(2)/(acos(-1.0_dp)*2.0_dp**2*1.75_dp)) - 1) > 1.5_dp*(out(2) - 1)/2/64**2) &
         error stop 'current density on the axis'
 
+    call check_resistivity(out(39))
+
     ! density ramp to twice the Greenwald density
     ramp = 0
     ramp(1:6) = [4.0_dp, 2.4_dp, -1.0_dp, 15.0_dp, 8.0_dp, 1.0_dp]
     call run('density ramp', [3, 4], 'n', 0.9_dp)
     call check_rounding()
-    call check_steps(0.15_dp)
+    call check_steps(0.02_dp)
     ! heating ramp: beta limit
     ramp(1:6) = [3.0_dp, 1.0_dp, 400.0_dp, 15.0_dp, 6.0_dp, 1.0_dp]
     call run('power ramp', [-1, -1], ' ', 0.0_dp)
@@ -50,6 +52,21 @@ program test_tokamak_discharge
     call run('safe ramp', [-1, -1], ' ', 0.0_dp)
     print '(a)', 'PASS tokamak discharge'
 contains
+    !> Resistive time at 20 over that at 1 keV: T^(3/2) over the ratio of the Coulomb logarithms
+    !> 24 - ln(sqrt(n [cm^-3])/T [eV]) of the NRL Plasma Formulary (2018), page 34.
+    subroutine check_resistivity(hot)
+        real(dp), intent(in) :: hot
+        real(dp) :: cold(TD_NPAR), logarithm(2)
+        cold = par
+        cold(10) = 1
+        call td_limits(cold, out, prof, rc)
+        if (rc /= 0) error stop 'limits status'
+        logarithm = 24 - log(sqrt(1e14_dp*prof(1, 2))/[20e3_dp, 1e3_dp])
+        print '(a,f8.3,a,f8.3)', 'resistive time at 20 over 1 keV', hot/out(39), ' formulary', &
+            20**1.5_dp*logarithm(2)/logarithm(1)
+        if (abs(hot/out(39)/(20**1.5_dp*logarithm(2)/logarithm(1)) - 1) > 0.02_dp) error stop 'Coulomb logarithm'
+    end subroutine
+
     !> A change of the inputs by a few units in the last place must not change the quench,
     !> where heating and radiation balance in the cold plasma. 1e-9 is far above the growth
     !> of rounding along the run and far below a step, 1e-6 to 1e-3 of the time.
