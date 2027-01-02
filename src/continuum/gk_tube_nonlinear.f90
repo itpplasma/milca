@@ -53,12 +53,15 @@ module milca_gk_tube_nonlinear
     use omp_lib, only: omp_get_max_threads, omp_get_thread_num
     implicit none
     private
-    public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
+    public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, gk_nl_measure_rate, &
+        gk_nl_noise, GK_POWERS, &
         gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment, gk_nl_line, gk_nl_chain_apply, &
         gk_nl_moments, gk_nl_add_bracket, gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide
     real(dp), parameter :: pi = 4*atan(1.0_dp)
     !> Velocities and points in x transformed together, so that the work arrays stay in the cache of a core
     integer, parameter :: BATCH = 16, BLOCK = 16
+    !> Applications of the linear terms in a power iteration for their spectral radius
+    integer, parameter :: GK_POWERS = 30
 
     !> Chain of n links: plan on its n nz points, and k of exp(i k z) in the order of the transform.
     type :: chain_op_t
@@ -94,6 +97,8 @@ module milca_gk_tube_nonlinear
         !> Every mode periodic on the segment, k_x = i/x0 with the given x0
         logical :: periodic = .false.
         real(dp) :: damp_ends = 0, dt_step = 1
+        !> The damping at the ends has the rate damp_ends/ends_step, or that over the largest stable step for 0, as in GX
+        real(dp) :: ends_step = 0
         !> Strang splitting with s-stage RKC collisions for rkc_stages >= 2
         integer :: rkc_stages = 0
         real(dp) :: rkc_damping = 2.0_dp/13, rate_coll = 0
@@ -930,6 +935,7 @@ contains
         integer :: i, part
         s%dt_step = dt
         if (present(full)) s%dt_step = full
+        if (s%ends_step > 0) s%dt_step = s%ends_step
         part = ALL_TERMS
         if (s%rkc%stages >= 2 .and. s%linear) then
             part = COLLISIONLESS
@@ -954,6 +960,55 @@ contains
         end do
         s%t = s%t + dt
     end subroutine gk_nl_step
+
+    !> Replaces s%rate_lin, the sum of the largest values of all terms wherever they lie, by 1.05 times the spectral radius
+    !> of the linear terms from a power iteration. RK4 is stable in the half disc of radius 2.6 left of the imaginary axis,
+    !> so that the bound 2.5 cfl of gk_nl_dt holds for eigenvalues of any angle. Status 1: the damping at the ends would
+    !> depend on the result and needs ends_step > 0.
+    subroutine gk_nl_measure_rate(s, status)
+        type(gk_nl_t), intent(inout) :: s
+        integer, intent(out) :: status
+        complex(dp), allocatable :: x(:, :, :, :, :), y(:, :, :, :, :)
+        real(dp) :: length, size_y
+        logical :: nonlinear
+        integer :: n
+        status = merge(1, 0, s%damp_ends > 0 .and. .not. s%ends_step > 0)
+        if (status /= 0) return
+        nonlinear = s%nonlinear; s%nonlinear = .false.
+        if (s%ends_step > 0) s%dt_step = s%ends_step
+        call gk_nl_noise(s, x); allocate (y, mold=x)
+        length = 1
+        do n = 1, GK_POWERS
+            call gk_nl_rhs(s, x, y)
+            size_y = norm2([norm2(y%re), norm2(y%im)])
+            if (n > GK_POWERS/2) length = length*size_y
+            x = y/size_y
+        end do
+        s%rate_lin = 1.05_dp*length**(2.0_dp/GK_POWERS)
+        s%nonlinear = nonlinear
+    end subroutine gk_nl_measure_rate
+
+    !> A state with a share of every mode and velocity, the start of a power iteration.
+    subroutine gk_nl_noise(s, x)
+        type(gk_nl_t), intent(in) :: s
+        complex(dp), allocatable, intent(out) :: x(:, :, :, :, :)
+        integer :: a, b, k, i, j
+        real(dp) :: phase
+        allocate (x(s%nv, s%nmu, s%nz, s%nkx, s%nky))
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                do k = 1, s%nz
+                    do b = 1, s%nmu
+                        do a = 1, s%nv
+                            phase = (a + s%nv*(b + s%nmu*(k + s%nz*(i + s%nkx*real(j, dp)))))**2
+                            x(a, b, k, i, j) = cmplx(cos(phase), sin(phase), dp)
+                        end do
+                    end do
+                end do
+            end do
+        end do
+        x(:, :, :, 1, 1) = 0
+    end subroutine gk_nl_noise
 
     !> y = x + a z, or y + a z without x, threads over the modes as in the right-hand side.
     subroutine gk_nl_combine(y, a, z, x)

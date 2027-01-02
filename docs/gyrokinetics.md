@@ -1020,6 +1020,16 @@ along the periodic chain, and the Hermite filter without GX's factor
 | `nu_v_kpar` | Hermite filter rate `nu_v 2.3 (p_v + 1/2) m^p_v/M^(p_v + 1/2) |gradpar d/dz|` on `m > 2`, `M = n_v - 1`, `|d/dz|` on the periodic chain |
 
 GX's defaults correspond to `damp_ends = 0.1`, `nu_v = 1`, `p_v = n_v/2`.
+
+`ends_step > 0` (off by default) is an addition to GX's numerics for `&gk2` and `&plasma`:
+
+- The damping at the ends gets the fixed rate `damp_ends/ends_step`. With `damp_ends/dt` the physics follows the time step: from one initial state of the small case with
+  kinetic electrons [below](#flux-tube-electrons) the heat flux over `t` from 10 to 15 falls from 86.0 to 75.7 when the step grows by a factor of 2.4. At the fixed rate it is 86.3293, 86.3293 and 86.3300 for steps
+  that differ by a factor of 2.7. Comparisons with GX take its step for `ends_step`, so that both codes damp equally.
+- The steps follow from the spectral radius of the linear terms, which 30 applications measure at the start, in place of the sum of the largest values of all terms. The sum is 1.5 times
+  the radius in the Cyclone box with collisions, 1.7 times in the small case and 2.2 times in that with kinetic electrons. RK4 is stable in the half disc of radius 2.6 left of the imaginary axis, and the E x B flow enters as before.
+- CTest `gk_tube_rate`: steps of 2.5 over the measured rate lose energy and steps of 3.6 over the radius gain it without limit, for ions alone and with electrons, and the state at a given
+  time changes by 2e-7 and 7e-6 with half the step, without `ends_step` by 6 and 9 %. Tangent and adjoint of a step use the same rate (CTest `gk_tube_gradient`).
 On every chain of the Cyclone segment `exp(i m theta/n)` is an
 eigenfunction of both chain operators to 1.8e-14 (CTest `gk_tube_chain`).
 
@@ -1103,7 +1113,7 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 | GX, 8 x 8 | 44000 | 0.018 | 13.2 min | 7.85 +- 0.12 |
 | GX, 16 x 8 | 71200 | 0.029 | 34.5 min | 6.80 +- 0.17 |
 
-- MILCA takes a quarter of the time of GX at 8 x 4 and 8 x 8 velocities and 28 % of it at 16 x 8.
+- MILCA takes a quarter of the time of GX at 8 x 4 and 8 x 8 velocities and 28 % of it at 16 x 8. These times of MILCA precede the kernels [below](#flux-tube-card-time).
 - At 16 x 8 velocities the heat fluxes are 1.5 % apart with a statistical error of 4 %. At 8 x 8 that of MILCA is 6 % lower with an error of 2 %, at 8 x 4 it is 12 % higher.
   The cause of the differences is open.
 - The values of MILCA were computed before the change of the alternating mode on `k_y = 0` [below](#flux-tube-electrons). Its effect with Boltzmann electrons is not yet measured.
@@ -1122,6 +1132,22 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
   agree as well, see the small case below.
 - Without collisions a difference stays. At 16 x 8 velocities, from `t = 300` to 3900 or 5000, three runs of MILCA give 6.58 +- 0.07 and two runs of GX to 3750 give 6.84 +- 0.09
   ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)). These runs of MILCA predate the change of the alternating mode, too. The cause is open. The growth rates of this grid differ by up to 5 % at `k_y rho = 0.5`.
+
+<a id="flux-tube-card-time"></a>**Time on the card.** A profile of a stage of RK4 at 16 x 8 velocities with collisions gave 36 % to the bracket, 33 % to mirror force, collisions and the sum of the terms, 20 % to
+the streaming, 7 % to the update of the state. Wall time on one RTX PRO 6000:
+
+| Case, with collisions unless stated | before | kernels | and `ends_step` |
+|---|---|---|---|
+| 64 x 32 x 24 points, 8 x 8 velocities, `t = 100` | 3.5 s | 2.4 s | 1.7 s |
+| 192 x 64 x 24 points, 16 x 8 velocities, `t = 30` | 22.2 s | 15.6 s | 12.1 s |
+| 192 x 64 x 24 points, 16 x 8 velocities, no collisions, `t = 1000` | 9.8 min | | 6.3 min |
+| ions and electrons, `m_e/m_i = 0.01`, 48 x 16 x 24 points, 16 x 8 velocities, `t = 15` | 9.8 s | 5.4 s | 2.6 s |
+
+- All terms that couple the velocities of a point are one kernel. Its block loads the column of `h` once into shared memory, where every node read `2 n_v + n_mu` strided values from the memory of the card before.
+- The points of all chains lie in the order (point, velocity, chain), so that neighbouring modes stay neighbours in the transforms along the line. A stage writes `h` and the streaming
+  in one order alone.
+- A tile of the bracket holds 512 slabs of 192 x 64 points or as many more of a smaller grid.
+- What is left is bound by the memory of the card: a stage of the large case moves its state, 69 MB, about 50 times. Several runs at once on one card take as long as one after the other.
 
 <a id="flux-tube-same-state"></a>**From one initial state.** Both codes start from the same random density, large enough that the bracket changes `phi` by its own size
 before `t = 1`, and take the same fixed steps of RK4, without the damping at the ends of the chains. 48 x 16 x 24 points, 16 x 8 velocities, `t = 2` with Boltzmann and `t = 0.3` with kinetic
@@ -1160,7 +1186,7 @@ The means are 0.8 % apart, with a statistical error of the difference of 1.7 %.
   ([fourier_batch.f90](../src/core/fourier_batch.f90)), the terms at a point are generated loops over `v_par`, and every linked chain and every pair of `mu` and `z` is the work
   of one thread in arrays that stay in its cache. 80 steps of 64 x 32 x 24 points and 16 x 8 velocities with collisions take 23 s on one thread and 2.3 s on 16 threads.
 
-- The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output.
+- The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output. `ends_step` fixes it.
 - The adjoint over a long run grows exponentially. Derivatives of time averages come from [independent runs](#derivatives-of-time-averages).
 - The card takes no upwind streaming, no split collisions and no filter in the magnetic moment. `gk_gpu_init` refuses them.
 

@@ -10,13 +10,15 @@
 !! device = 'gpu' takes the steps on the card (MILCA_ENABLE_CUDA), in precision = 'single' or 'double'. It
 !! also writes OUT.balance.dat: t, W, dW/dt from the right-hand side and its parts drive, filter, viscosity,
 !! ends and collisions, and OUT.qky.dat: t and the heat flux per k_y.
+!! ends_step > 0 fixes the rate damp_ends/ends_step of the damping at the ends of the chains, else the rate goes with the step as in GX,
+!! and takes the steps from the measured spectral radius of the linear terms, about twice as long.
 !! line = a file in place of eik: a periodic tube of length line_length, k_x = i/x0 (gk_nl_line). Its first lines
 !! start with #, then follow tprim, fprim and a reference of Q_i, which replace those of the namelist, and the fields.
 !! usage: gk_tube_turb INPUT.nml
 program gk_tube_turb
     use, intrinsic :: iso_fortran_env, only: dp => real64, output_unit
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
-    use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_line, gk_nl_step, &
+    use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_line, gk_nl_step, gk_nl_measure_rate, &
         gk_nl_dt, gk_nl_fields, gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state
     use milca_gk_tube_gpu, only: gk_gpu_t, gk_gpu_init, gk_gpu_put, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_free, gk_gpu_sums_t
     use milca_series_statistics, only: series_autocorrelation
@@ -27,11 +29,11 @@ program gk_tube_turb
         rkc_stages = 0
     real(dp) :: y0 = 28.2_dp, fprim = 0.8_dp, tprim = 2.49_dp, tau_ie = 1, d_perp = 0.05_dp, nu_v = 1, &
         nu_mu = 0, nu = 0, damp_ends = 0, cfl = 0.9_dp, dt_max = 0.05_dp, t_max = 400, dt_out = 0.5_dp, t_avg = 200, &
-        init_amp = 1e-3_dp, x0 = 10, line_length = 1
+        init_amp = 1e-3_dp, x0 = 10, line_length = 1, ends_step = 0
     logical :: nonlinear = .true., phi_out = .false., par_fourier = .false., nu_v_kpar = .false.
     namelist /gk2/ eik, out, nx, ny, nv, nmu, jtwist, y0, fprim, tprim, tau_ie, d_perp, p_perp, nu_v, p_v, &
         nu_mu, nu, p_mu, cfl, dt_max, t_max, dt_out, t_avg, init_amp, seed, nonlinear, phi_out, &
-        par_fourier, damp_ends, nu_v_kpar, rkc_stages, device, precision, line, line_length, x0
+        par_fourier, damp_ends, nu_v_kpar, rkc_stages, device, precision, line, line_length, x0, ends_step
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
@@ -59,9 +61,10 @@ program gk_tube_turb
     s%d_perp = d_perp; s%p_perp = p_perp; s%nu_v = nu_v; s%p_v = p_v; s%nu_mu = nu_mu; s%p_mu = p_mu; s%nu = nu
     s%cfl = cfl; s%dt_max = dt_max
     s%par_fourier = par_fourier; s%damp_ends = damp_ends; s%nu_v_kpar = nu_v_kpar
-    s%rkc_stages = rkc_stages
+    s%rkc_stages = rkc_stages; s%ends_step = ends_step
     call gk_nl_init(s, g, st)
     if (st /= 0) error stop 'gk_nl_init'
+    if (ends_step > 0) call gk_nl_measure_rate(s, st)
     call gk_nl_random_state(s, init_amp, seed)
     gpu = device == 'gpu'
     if (gpu) then
@@ -82,8 +85,8 @@ program gk_tube_turb
     open (newunit=up, file=trim(out)//'.phi2.dat', status='replace', action='write')
     write (uq, '(a)') '# gk_tube_turb input:'
     write (uq, nml=gk2)
-    write (uq, '(a, i4, a, i4, a, i3, a, f10.5, a, f10.5)') '# nkx', s%nkx, ' nky', s%nky, ' jtwist', s%jtwist, &
-        ' x0', s%x0, ' kxfac', s%kxfac
+    write (uq, '(a, i4, a, i4, a, i3, a, f10.5, a, f10.5, a, f10.3)') '# nkx', s%nkx, ' nky', s%nky, ' jtwist', s%jtwist, &
+        ' x0', s%x0, ' kxfac', s%kxfac, ' rate', s%rate_lin
     write (uq, '(a)') '# t dt_cfl Q_i W_g W_phi'
     if (phi_out) then
         open (newunit=uf, file=trim(out)//'.phi.bin', status='replace', access='stream', action='write')
