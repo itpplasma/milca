@@ -555,6 +555,17 @@ here, because curvature and grad-B drift are then equal and both codes solve the
 - Error of CGYRO: at 9 `T_e` its growth rate is 0.1540, 0.1664 and 0.1685 with 24, 48 and 72 pitch angles, so that about 1 % is left. Its energies were not varied.
 - The deviations of 2.0 and 2.5 % at 11.5 and 19 `T_e` stand out. There the values of CGYRO scatter about a smooth curve in `T_f`, those of MILCA do not, and GS2 gives 0.1652 at 11.5 `T_e` on 5 turns. This points to
   the 16 energies of CGYRO, too few for the narrow resonance as 24 Gauss points are in MILCA, but no run has shown it.
+- With magnetic fluctuations and fast helium 3 at 6.9 `T_e` (`beta = 0.33 %`, both with the fluctuation of `|B|`), omega, gamma. The spread of CGYRO is that of its last 40 outputs:
+
+  | `k_y rho_s` | 0.3 | 0.4 | 0.5 | 0.6 |
+  |---|---|---|---|---|
+  | CGYRO, 12 turns | 0.3798, 0.0925 ± 0.0007 | 0.4891, 0.1012 | 0.5884, 0.0878 ± 0.0001 | 0.677, 0.060 ± 0.003 |
+  | MILCA, 9 turns | 0.3759, 0.0980 | 0.4838, 0.1048 | 0.5828, 0.0885 | 0.6682, 0.0599 |
+  | MILCA, 13 turns | 0.3764, 0.0962 | 0.4844, 0.1026 | 0.5836, 0.0859 | |
+  | MILCA, 9 turns, 64 points per turn | 0.3757, 0.0967 | 0.4837, 0.1033 | 0.5821, 0.0871 | |
+
+  Over `|omega|` the codes differ by 1.3, 1.0 and 0.9 % with 13 turns. Length and points each lower the growth rate of MILCA by 1 to 3 %, which takes it to 3 % above, 0 % and 4 % below CGYRO. CGYRO gains 3 % in growth
+  rate at 0.5 from 48 to 72 pitch angles.
 - With magnetic fluctuations and no fast ions (`beta = 0.33 %`, `k_y rho_s` 0.2 to 0.6) the growth rate of MILCA on 5 turns is 2.2 to 3.6 % higher, the frequency agrees within 0.7 %. CGYRO contains the fluctuation of
   `|B|` here, MILCA the curvature drift in its place.
 - The curvature drift is a good replacement at this `beta` (set `strength`, 9 turns). Equation (I4b) raises the growth rate by 0.6 to 0.9 % without fast ions at `k_y rho_s` 0.2 to 0.6 and by 2 to 2.5 % with fast
@@ -604,24 +615,25 @@ effect on the line is small and of opposite sign.
 | electrostatic, no fast ions | 300 | 28.9 ± 1.4 / 37.3 | 5.9 ± 0.3 / 4.2 | |
 | 6.9 `T_e` | 300 | 19.9 ± 1.0 / 32.2 | 3.9 ± 0.2 / 3.2 | 2.4 ± 0.2 / 5.2 |
 | 12 `T_e` (*) | 300 | 16.1 ± 0.7 / 18.9 | 2.8 ± 0.1 / 1.4 | -3.2 ± 0.2 / -4.1 |
-| 12 `T_e`, finer grid (*) | 184 | 14.2 ± 1.6 / 18.9 | 2.4 ± 0.2 / 1.4 | -2.7 ± 0.3 / -4.1 |
-| 18 `T_e` | 274 | 14.7 ± 1.7 / 17.3 | 2.6 ± 0.3 / 1.4 | -3.0 ± 0.3 / -5.4 |
-| 24 `T_e` | 242 | 16.2 ± 0.8 / 17.9 | 2.6 ± 0.1 / 1.5 | -5.0 ± 0.3 / -5.5 |
+| 12 `T_e`, finer grid | 250 | 14.9 ± 1.0 / 18.9 | 2.5 ± 0.2 / 1.4 | -2.9 ± 0.2 / -4.1 |
+| 18 `T_e` | 300 | 14.0 ± 0.9 / 17.3 | 2.5 ± 0.2 / 1.4 | -2.9 ± 0.2 / -5.4 |
+| 24 `T_e` | 300 | 15.3 ± 0.8 / 17.9 | 2.4 ± 0.1 / 1.5 | -4.6 ± 0.3 / -5.5 |
 | `beta = 0.33 %`, no fast ions (*) | 300 | 12.1 ± 0.9 / 27.9 | 4.0 ± 0.3 / 5.2 | |
 | `beta = 0.33 %`, 6.9 `T_e` (*) | 300 | 0.78 ± 0.03 / 3.3 | 3.5 ± 0.4 / 2.2 | 9.8 ± 1.2 / 6.7 |
+| `beta = 0.33 %`, 9 `T_e` | 211 | 7.8 ± 0.6 / 12 | 42 ± 2 / 12 | 145 ± 5 / 49 |
 
-(*) The ion flux still drifts by 13 to 45 % within the second half of the run, more than three times its error. The statistical error is then too small.
+(*) The ion flux still drifts by 13 to 29 % within the second half of the run, more than three times its error. The statistical error is then too small.
 
-- **Held by the rule**: the electrostatic fall of the ion flux from no fast ions to 12, 18 and 24 `T_e`, to 0.56, 0.51 and 0.56 in GX and 0.51, 0.46 and 0.48 by (I8), and the sign of the heat flux
-  of the fast ions. At these three temperatures the ion fluxes of the rule are 10 to 18 % high, without fast ions 29 %. Its electron fluxes are 29 to 48 % low. At 6.9 `T_e`, where the fast ions begin to stabilise,
+- **Held by the rule**: the electrostatic fall of the ion flux from no fast ions to 12, 18 and 24 `T_e`, to 0.56, 0.48 and 0.53 in GX and 0.51, 0.46 and 0.48 by (I8), and the sign of the heat flux
+  of the fast ions. At these three temperatures the ion fluxes of the rule are 17 to 24 % high, without fast ions 29 %. Its electron fluxes are 29 to 49 % low. At 6.9 `T_e`, where the fast ions begin to stabilise,
   GX falls to 0.69 and the rule only to 0.86, which makes its ion flux 62 % too high.
 - **Not held**: the reduction by magnetic fluctuations. It is a factor of 2.4 in GX and 1.3 by the rule without fast ions, and 25 against 10 with them at 6.9 `T_e`. The ion flux of the rule is therefore 2.3
   and 4.2 times too high.
 - Without the fluctuation of `|B|` GX keeps the grad-B drift, which is 4 and 6 % weaker than the curvature drift of MILCA on the outboard side of the two magnetic cases. With the drift of GX the rule gives ion
   fluxes of 28.1 and 3.1, so that this does not explain the difference. The fluxes of electrons and fast ions at 6.9 `T_e` are sensitive to it: 1.4 and 3.8 in place of 2.2 and 6.7.
-- At 9 `T_e` and `beta = 0.33 %` the run has not settled at 127 a/c_s: 9 / 49 / 165 for ions, electrons and fast ions, 12 / 12 / 49 by the rule. In both the fast ions carry most of the heat.
-- GX gives 0.81 ± 0.05, 0.74 ± 0.09 and 0.82 ± 0.06 for the table against GENE above, GENE 0.73, 0.67 and 0.61 ± 0.04. At 24 `T_e` the two codes differ by more than their errors. The shape of the surface in GENE is unknown.
-- Limits: the finer grid, 160 x 96 in the same box, gives an ion flux 12 % lower at 12 `T_e`, within the statistical error. Points along the line, moments and the size of the box were not varied.
+- At 9 `T_e` and `beta = 0.33 %` the fast ions carry most of the heat in both, and the rule gives a third of it.
+- GX gives 0.81 ± 0.05, 0.70 ± 0.06 and 0.77 ± 0.05 for the table against GENE above, GENE 0.73, 0.67 and 0.61 ± 0.04. At 24 `T_e` the two codes differ by more than their errors. The shape of the surface in GENE is unknown.
+- Limits: the finer grid, 160 x 96 in the same box, gives an ion flux 7 % lower at 12 `T_e`, within the statistical error. Points along the line, moments and the size of the box were not varied.
 
 **Not contained**: anisotropic distributions of beams and of ion cyclotron heating, and collisions of fast ions in energy.
 
@@ -1130,6 +1142,7 @@ form, and the gradients of every species enter the derivatives. The change of `|
 | free energy made by streaming, mirror force, drifts and bracket, over `|h| |dq/dt|` | 5e-18 |
 | complex frequency against the line, `k_y rho = 0.3`, `m_e/m_i = 0.04`, `beta` = 0, 0.002, 0.015, 16 x 8 velocities, 7 turns | 0.56, 0.70, 0.35 % |
 | the same with 24 x 8 and 16 x 12 velocities | 0.98, 0.97, 0.41 % and 0.51, 0.66, 0.36 % |
+| with fast helium 3 as third species, 3 % of the density, `T_f = 9 T_e`, `beta = 0.002`, 9 turns and 7 turns | 0.32 and 1.20 % |
 | zonal potential of an ion density `cos(8 theta)` after the electron transit, over its start, where 16 points make it alternate and where 32 resolve it | 0.0003, 0.004 |
 | card against CPU, right-hand side, tangent, adjoint and ten steps, double and single precision | 5e-15, 6e-7 |
 | particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1.1e-7 of the largest flux, the rounding of single precision |
