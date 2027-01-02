@@ -1,7 +1,9 @@
 """Beam ions of W7-X to the edge of the plasma, guiding centres in both codes, in the field of one file (README.md).
 
 Usage: w7x_field.py input WORK plasma|coils OUT.h5 [TIME]   input of ASCOT5 for the births of WORK/births.csv
-       w7x_field.py table WORK ENDS.csv OUT.h5 [TIME]...    share of the ions lost up to each time [s]
+       w7x_field.py table WORK ENDS.csv[,...] OUT.h5[,...] [TIME]...    share of the ions lost up to each time [s]
+
+table takes the mean over runs of the same births with other random numbers (control%seed in MILCA), which lowers the error of that code.
 
 WORK holds wout_w7x.nc, births.csv and w7x.h5 of w7x.py. With plasma the field is that of wout_w7x.nc, which MILCA takes inside of the
 plasma, with coils that of w7x.h5. With TIME the ions have no collisions and end there, without they go on until they are thermal.
@@ -15,7 +17,7 @@ import h5py
 import numpy as np
 
 PERIODS, BOX, NODES, ANGLES = 5, (4.2, 6.9, -1.35, 1.35), (181, 120, 181), 180
-U, QE, AT_EDGE = 1.66053906892e-27, 1.602176634e-19, 32  # bit of the end at the edge in ASCOT5
+U, QE, LOST = 1.66053906892e-27, 1.602176634e-19, 8 | 32  # bits of the ends on the wall and at the edge in ASCOT5
 
 
 class File:
@@ -110,26 +112,36 @@ def prepare(work, field, out, time):
             options[k][...] = v
 
 
-def table(work, ends, out, times):
-    """Ions and energy that cross the edge, over those born, and the births that only one code loses. The energy is that at the edge."""
-    b = births(work)
-    milca = np.genfromtxt(ends, delimiter=",", names=True)
-    with h5py.File(out) as file:
+def milca_end(path):
+    """Time of the loss, infinite without one, and the energy there."""
+    end = np.genfromtxt(path, delimiter=",", names=True)
+    return np.where(end["kind"] == 3, end["time_s"], np.inf), end["energy_J"]
+
+
+def ascot5_end(path):
+    with h5py.File(path) as file:
         end = file["results"][list(file["results"])[-1]]["endstate"]
         order = np.argsort(end["ids"][:].ravel())
         time, kind, momentum, mu, mass, *field = (end[k][:].ravel()[order] for k in ("mileage", "endcond", "ppar", "mu", "mass", "br", "bphi", "bz"))
     mass = mass * U if mass[0] > 1e-20 else mass
-    kept = momentum**2 / 2 / mass + mu * QE * np.linalg.norm(field, axis=0)
-    first, second = np.where(milca["kind"] == 3, milca["time_s"], np.inf), np.where(kind & AT_EDGE, time, np.inf)
+    return np.where(kind & LOST, time, np.inf), momentum**2 / 2 / mass + mu * QE * np.linalg.norm(field, axis=0)
+
+
+def table(work, ends, out, times):
+    """Ions and energy lost over those born, and the births that only one code loses in a pair of runs. The energy is that at the loss.
+    Places of birth do not depend on random numbers, so that the error is that of the difference between the codes."""
+    b = births(work)
+    first, second = [milca_end(p) for p in ends.split(",")], [ascot5_end(p) for p in out.split(",")]
     ions = b[:, 6] / b[:, 6].sum()
-    source = ions @ (b[:, 3:6]**2).sum(1) * mass[0] / 2
+    source = ions @ (b[:, 3:6]**2).sum(1) * 1.008 * U / 2
     print("time_s,weight,milca,ascot5,difference,error,only_milca,only_ascot5")
     for t in times:
-        x, y = np.isfinite(first) & (first <= t), np.isfinite(second) & (second <= t)
-        for name, v, w in (("ions", 1, 1), ("energy", milca["energy_J"] / source, kept / source)):
-            p, q = ions * v * x, ions * w * y
+        x, y = (np.mean([end <= t if np.isfinite(t) else np.isfinite(end) for end, _ in runs], 0) for runs in (first, second))
+        for name in ("ions", "energy"):
+            p, q = (ions * (v if name == "ions" else np.mean([np.where(np.isfinite(end) & (end <= t), e, 0) for end, e in runs], 0) / source)
+                    for v, runs in ((x, first), (y, second)))
             d = p - q - ions * (p.sum() - q.sum())
-            print(f"{t:.1e},{name},{p.sum():.5f},{q.sum():.5f},{p.sum() - q.sum():.5f},{np.sqrt(d @ d):.5f},{(x & ~y).sum()},{(y & ~x).sum()}")
+            print(f"{t:.1e},{name},{p.sum():.5f},{q.sum():.5f},{p.sum() - q.sum():.5f},{np.sqrt(d @ d):.5f},{x @ (1 - y):.0f},{y @ (1 - x):.0f}")
 
 
 if __name__ == "__main__":
