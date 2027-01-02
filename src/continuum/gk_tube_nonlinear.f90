@@ -36,25 +36,39 @@
 module milca_gk_tube_nonlinear
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
-    use fortnum_fft, only: fortnum_fft_plan_t, fortnum_fft_workspace_t, fft_c2c_plan_init, &
-        fft_workspace_init, fft_c2c
+    use milca_fourier_batch, only: fourier_batch_t, fourier_batch_init, fourier_batch
     use milca_gk_flux_tube, only: hermite_functions, hermite_function_derivative
     use milca_gk_eik, only: gk_eik_t
     use fortnum_ode_rkc, only: rkc_scheme_t, rkc_scheme, rkc_complex_rhs_t, rkc_step
-    use milca_gk_tube_leaves, only: gk_tube_mode, gk_tube_velocity, gk_tube_total, gk_tube_density, gk_tube_current, gk_tube_potential, &
-        gk_tube_advect, gk_tube_stream, gk_tube_rate, gk_tube_bracket, gk_tube_frame, gk_tube_flux, gk_tube_energy
-    use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
+    use milca_gk_tube_leaves, only: gk_tube_mode, gk_tube_velocity, gk_tube_potential, gk_tube_advect, gk_tube_flux, gk_tube_energy
+    use gk_tube_total_batch_mod, only: gk_tube_total_batch
+    use gk_tube_density_batch_mod, only: gk_tube_density_batch
+    use gk_tube_current_batch_mod, only: gk_tube_current_batch
+    use gk_tube_stream_batch_mod, only: gk_tube_stream_batch
+    use gk_tube_rate_batch_mod, only: gk_tube_rate_batch
+    use gk_tube_frame_batch_mod, only: gk_tube_frame_batch
+    use gk_tube_bracket_batch_mod, only: gk_tube_bracket_batch
+    use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_y_matrix, dougherty_split, &
+        add_left_product, add_right_product
+    use omp_lib, only: omp_get_max_threads, omp_get_thread_num
     implicit none
     private
     public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
         gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment, gk_nl_line, gk_nl_chain_apply, &
-        gk_nl_to_grid, gk_nl_from_grid, gk_nl_moments, gk_nl_potential_to_grid, gk_nl_bracket_at
+        gk_nl_moments, gk_nl_add_bracket, gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide
     real(dp), parameter :: pi = 4*atan(1.0_dp)
+    !> Velocities and points in x transformed together, so that the work arrays stay in the cache of a core
+    integer, parameter :: BATCH = 16, BLOCK = 16
 
     !> Chain of n links: plan on its n nz points, and k of exp(i k z) in the order of the transform.
     type :: chain_op_t
-        type(fortnum_fft_plan_t) :: plan
+        type(fourier_batch_t) :: plan
         real(dp), allocatable :: k(:)
+    end type
+
+    !> Arrays of one thread, shaped where they are used: lines of a chain, and rows and grids of the bracket.
+    type :: work_t
+        real(dp), allocatable, dimension(:) :: h, u, tmp, rows_a, rows_b, rows_d, grid_a, grid_b, grid_d, potential
     end type
 
     !> One 2 pi segment on the uniform points z(1) = -pi .. z(nz) = pi - dz,
@@ -92,7 +106,6 @@ module milca_gk_tube_nonlinear
         integer, allocatable :: ch_j(:), ch_n(:), ch_i(:, :)
         type(chain_op_t), allocatable :: ops(:)
         real(dp), allocatable :: endw(:, :, :), hvk(:, :)
-        complex(dp), allocatable :: str(:, :, :, :, :)
         !> State G exp(-v^2/4 - mu B/2) on (v, mu, z, k_x, k_y), and time.
         complex(dp), allocatable :: q(:, :, :, :, :)
         real(dp) :: t = 0
@@ -102,16 +115,15 @@ module milca_gk_tube_nonlinear
         real(dp), allocatable :: w(:, :, :), sf(:, :, :), en(:, :, :)
         real(dp), allocatable :: j0(:, :, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), hyp(:, :)
         real(dp), allocatable :: wz(:), fluxfac(:), avgden(:)
-        real(dp), allocatable :: yref(:), lv(:, :), dy(:, :), j1(:, :, :, :), kperp2(:, :, :)
-        real(dp) :: bmin = 1
+        !> Collisions: derivatives in v and, at every point of the line, in mu
+        real(dp), allocatable :: lv(:, :), y_matrix(:, :, :), j1(:, :, :, :), kperp2(:, :, :)
         integer, allocatable :: ikx(:), left(:, :), right(:, :), conj_kx(:)
         real(dp) :: dz = 0, gradpar = 1, kxfac = 1, rate_lin = 0
-        complex(dp), allocatable :: h(:, :, :, :, :), k1(:, :, :, :, :), k2(:, :, :, :, :), &
-            k3(:, :, :, :, :), k4(:, :, :, :, :), tmp(:, :, :, :, :)
-        type(fortnum_fft_plan_t) :: planx, plany
-        type(fortnum_fft_workspace_t), allocatable :: wsx(:), wsy(:)
-        complex(dp), allocatable :: fa(:, :, :), fb(:, :, :), ybuf(:, :)
-        real(dp), allocatable :: cx(:, :, :), cy(:, :, :), ax(:, :, :), ay(:, :, :)
+        complex(dp), allocatable :: rate(:, :, :, :, :), stage(:, :, :, :, :), total(:, :, :, :, :)
+        type(fourier_batch_t) :: planx, plany
+        !> Places of k_x and -k_x among the nx points of the transform
+        integer, allocatable :: place(:), mirror(:)
+        type(work_t), allocatable :: work(:)
     end type
     !> The collision part of the right-hand side for the RKC step.
     type, extends(rkc_complex_rhs_t) :: nl_collisions_t
@@ -168,9 +180,9 @@ contains
         type(gk_nl_t), intent(inout) :: s
         type(gk_nl_geometry_t), intent(in) :: g
         integer, intent(out) :: status
-        real(dp), allocatable :: x(:), wx(:), y(:), wy(:), ph(:, :), lam(:), damp(:)
+        real(dp), allocatable :: x(:), wx(:), y(:), wy(:), ph(:, :), lam(:), damp(:), dy(:, :)
         real(dp) :: bmin, geofac, kmax2
-        integer :: i, j, k, a, b, m, nt
+        integer :: i, j, k, a, b, m
         status = 1
         s%nz = size(g%z)
         if (s%nz < 8 .or. s%nv < 2 .or. s%nmu < 1 .or. s%nx < 4 .or. s%ny < 4) return
@@ -214,9 +226,12 @@ contains
         call gauss_gen_laguerre(s%nmu, 0.0_dp, y, wy)
         bmin = minval(g%bmag)
         s%mu = y/bmin
-        s%bmin = bmin; s%yref = y
         s%lv = dougherty_v_matrix(x, wx*sqrt(pi), hermite_functions(x))
-        s%dy = dougherty_y_derivative(y, wy)
+        dy = dougherty_y_derivative(y, wy)
+        allocate (s%y_matrix(s%nmu, s%nmu, s%nz))
+        do k = 1, s%nz
+            s%y_matrix(:, :, k) = dougherty_y_matrix(y, g%bmag(k)/bmin, dy)
+        end do
         s%dv = hermite_function_derivative(x)/sqrt(2.0_dp)
         allocate (s%w(s%nv, s%nmu, s%nz), s%sf(s%nv, s%nmu, s%nz), s%en(s%nv, s%nmu, s%nz))
         do k = 1, s%nz
@@ -283,23 +298,38 @@ contains
         end if
         allocate (s%q(s%nv, s%nmu, s%nz, s%nkx, s%nky), s%phi(s%nz, s%nkx, s%nky), s%apar(s%nz, s%nkx, s%nky))
         s%q = 0; s%phi = 0; s%apar = 0
-        allocate (s%h, s%k1, s%k2, s%k3, s%k4, s%tmp, mold=s%q)
+        allocate (s%rate, s%stage, s%total, mold=s%q)
         if (s%rkc%stages >= 2) allocate (s%rkc_work(size(s%q), 4))
         call init_chains(s)
-        if (s%par_fourier .or. s%nu_v_kpar) allocate (s%str, mold=s%q)
-        call fft_c2c_plan_init(s%planx, s%nx)
-        call fft_c2c_plan_init(s%plany, s%ny)
-        nt = s%nmu*s%nz
-        allocate (s%wsx(nt), s%wsy(nt))
-        do i = 1, nt
-            call fft_workspace_init(s%wsx(i), s%planx)
-            call fft_workspace_init(s%wsy(i), s%plany)
-        end do
-        allocate (s%fa(s%nx, s%ny, nt), s%fb(s%nx, s%ny, nt), s%ybuf(s%ny, nt), &
-            s%cx(s%nx, s%ny, nt), s%cy(s%nx, s%ny, nt))
-        if (s%coupled) allocate (s%ax, s%ay, mold=s%cx)
+        call fourier_batch_init(s%planx, s%nx)
+        call fourier_batch_init(s%plany, s%ny)
+        s%place = modulo(s%ikx, s%nx) + 1
+        s%mirror = modulo(-s%ikx, s%nx) + 1
+        call prepare(s)
         status = 0
     end subroutine gk_nl_init
+
+    !> Work arrays for every thread that a parallel region may have.
+    subroutine prepare(s)
+        type(gk_nl_t), intent(inout) :: s
+        integer :: n, chain, rows, grid
+        if (allocated(s%work)) then
+            if (size(s%work) >= omp_get_max_threads()) return
+            deallocate (s%work)
+        end if
+        allocate (s%work(0:omp_get_max_threads() - 1))
+        chain = 2*s%nv*s%nmu*s%nz*maxval(s%ch_n(:s%nchain))
+        rows = 2*BATCH*s%nx*(2*s%nky - 1); grid = 2*BATCH*BLOCK*s%ny
+        !$omp parallel do schedule(static)
+        do n = 0, ubound(s%work, 1)
+            associate (w => s%work(n))
+                allocate (w%h(chain), w%u(chain), w%tmp(max(chain, 2*BATCH*s%nx, grid, 4*s%nx*s%ny)), source=0.0_dp)
+                if (s%nonlinear) allocate (w%rows_a(rows), w%rows_b(rows), w%rows_d(rows), w%grid_a(grid), w%grid_b(grid), &
+                    w%grid_d(grid), w%potential(4*s%nx*s%ny), source=0.0_dp)
+            end associate
+        end do
+        !$omp end parallel do
+    end subroutine prepare
 
     !> Array index of the signed k_x index m, 0 outside the dealiased set.
     pure integer function kx_index(s, m) result(i)
@@ -338,7 +368,7 @@ contains
         do c = 1, s%nchain
             n = s%ch_n(c); l = n*s%nz
             if (allocated(s%ops(n)%k)) cycle
-            call fft_c2c_plan_init(s%ops(n)%plan, l)
+            call fourier_batch_init(s%ops(n)%plan, l)
             ! GX's wavenumbers on the extended chain, with the Nyquist mode at +l/2.
             s%ops(n)%k = [(merge(q, q - l, q < l/2 + 1)/real(n, dp), q=0, l - 1)]
         end do
@@ -370,59 +400,75 @@ contains
     !> k_x < 0, which keeps f(-k_x) = conj f(k_x). Without a derivative electrons could not stream along a potential that
     !> alternates from point to point, and it would grow without a limit.
     subroutine gk_nl_chain_apply(s, kind, x, y)
-        type(gk_nl_t), intent(in) :: s
+        type(gk_nl_t), intent(inout) :: s
         integer, intent(in) :: kind
-        complex(dp), intent(in) :: x(:, :, :, :, :)
-        complex(dp), intent(out) :: y(:, :, :, :, :)
-        complex(dp), allocatable :: u(:, :), f(:, :)
-        type(fortnum_fft_workspace_t) :: ws
-        integer :: c, b, a, j, n, l, p
-        real(dp) :: kd, sg
-        logical :: stream, filter
-        stream = s%par_fourier
-        filter = s%nu_v_kpar .and. s%nu_v > 0
-        sg = merge(-1, 1, kind == 4)
+        complex(dp), intent(in), contiguous :: x(:, :, :, :, :)
+        complex(dp), intent(out), contiguous :: y(:, :, :, :, :)
+        integer :: c
+        call prepare(s)
         y(:, :, :, 1, 1) = 0
-        !$omp parallel do schedule(dynamic) private(j, n, l, p, a, b, u, f, ws, kd)
+        !$omp parallel do schedule(dynamic)
         do c = 1, s%nchain
-            j = s%ch_j(c); n = s%ch_n(c); l = n*s%nz
-            allocate (u(l, s%nv), f(s%nv, l))
-            call fft_workspace_init(ws, s%ops(n)%plan)
-            associate (k => s%ops(n)%k)
-            do b = 1, s%nmu
-                do p = 1, n
-                    u((p - 1)*s%nz + 1:p*s%nz, :) = transpose(x(:, b, :, s%ch_i(p, c), j))
-                end do
-                do a = 1, s%nv
-                    call fft_c2c(u(:, a), -1, s%ops(n)%plan, ws)
-                end do
-                do p = 1, l
-                    kd = k(p)
-                    if (j == 1 .and. 2*(p - 1) == l .and. s%ikx(s%ch_i(1, c)) < 0) kd = -kd
-                    select case (kind)
-                    case (1)
-                        f(:, p) = (0, 1)*kd*u(p, :)
-                    case (2)
-                        f(:, p) = abs(k(p))*u(p, :)
-                    case default
-                        f(:, p) = 0
-                        if (stream) call gk_tube_stream(u(p, :)%re, u(p, :)%im, kd, sg*s%v, s%gradpar, f(:, p)%re, f(:, p)%im)
-                        if (filter) f(:, p) = f(:, p) + abs(k(p))*matmul(s%hvk, u(p, :))
-                    end select
-                end do
-                u = transpose(f)/l
-                do a = 1, s%nv
-                    call fft_c2c(u(:, a), 1, s%ops(n)%plan, ws)
-                end do
-                do p = 1, n
-                    y(:, b, :, s%ch_i(p, c), j) = transpose(u((p - 1)*s%nz + 1:p*s%nz, :))
-                end do
-            end do
+            associate (w => s%work(omp_get_thread_num()))
+                call lines(c, s%nv*s%nmu, s%nz*s%ch_n(c), w%u, w%tmp)
             end associate
-            deallocate (u, f)
         end do
         !$omp end parallel do
+    contains
+        subroutine lines(c, nvel, l, u, tmp)
+            integer, intent(in) :: c, nvel, l
+            real(dp), intent(inout) :: u(nvel, 2, l), tmp(nvel, 2, l)
+            integer :: p, k, i, b
+            do p = 1, l
+                k = 1 + mod(p - 1, s%nz); i = s%ch_i(1 + (p - 1)/s%nz, c)
+                do b = 1, s%nmu
+                    u((b - 1)*s%nv + 1:b*s%nv, 1, p) = x(:, b, k, i, s%ch_j(c))%re
+                    u((b - 1)*s%nv + 1:b*s%nv, 2, p) = x(:, b, k, i, s%ch_j(c))%im
+                end do
+            end do
+            call chain_derivative(s, kind, c, l, u, tmp)
+            do p = 1, l
+                k = 1 + mod(p - 1, s%nz); i = s%ch_i(1 + (p - 1)/s%nz, c)
+                do b = 1, s%nmu
+                    y(:, b, k, i, s%ch_j(c)) = cmplx(u((b - 1)*s%nv + 1:b*s%nv, 1, p), u((b - 1)*s%nv + 1:b*s%nv, 2, p), dp)
+                end do
+            end do
+        end subroutine lines
     end subroutine gk_nl_chain_apply
+
+    !> The operator of gk_nl_chain_apply on the l points of chain c, all velocities u(v, mu; re:im; point) at once.
+    subroutine chain_derivative(s, kind, c, l, u, tmp)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: kind, c, l
+        real(dp), intent(inout) :: u(s%nv, s%nmu, 2, l), tmp(s%nv, s%nmu, 2, l)
+        real(dp) :: x(s%nv, s%nmu, 2), v(s%nv), kd
+        integer :: p, b
+        v = merge(-1, 1, kind == 4)*s%v
+        associate (op => s%ops(s%ch_n(c)))
+            call fourier_batch(op%plan, s%nv*s%nmu, -1, u, tmp)
+            do p = 1, l
+                kd = op%k(p)
+                if (s%ch_j(c) == 1 .and. 2*(p - 1) == l .and. s%ikx(s%ch_i(1, c)) < 0) kd = -kd
+                x = u(:, :, :, p)/l
+                select case (kind)
+                case (1)
+                    u(:, :, 1, p) = -kd*x(:, :, 2); u(:, :, 2, p) = kd*x(:, :, 1)
+                case (2)
+                    u(:, :, :, p) = abs(op%k(p))*x
+                case default
+                    if (s%par_fourier) then
+                        do b = 1, s%nmu
+                            call gk_tube_stream_batch(s%nv, x(1, b, 1), x(1, b, 2), v, u(1, b, 1, p), u(1, b, 2, p), kd, s%gradpar)
+                        end do
+                    else
+                        u(:, :, :, p) = 0
+                    end if
+                    if (s%nu_v_kpar .and. s%nu_v > 0) call add_left_product(s%nv, 2*s%nmu, abs(op%k(p)), s%hvk, x, u(1, 1, 1, p))
+                end select
+            end do
+            call fourier_batch(op%plan, s%nv*s%nmu, 1, u, tmp)
+        end associate
+    end subroutine chain_derivative
 
     !> -Phi diag(damp) Phi^T Lambda for basis functions Phi at the nodes.
     pure function filter_matrix(ph, damp, lam) result(f)
@@ -452,26 +498,26 @@ contains
     !> int J0 G F_M of the state q, and with current int v_par J0 G F_M, v_par over the reference speed.
     subroutine gk_nl_moments(s, q, density, current)
         type(gk_nl_t), intent(in) :: s
-        complex(dp), intent(in) :: q(:, :, :, :, :)
+        complex(dp), intent(in), contiguous :: q(:, :, :, :, :)
         complex(dp), intent(out) :: density(:, :, :)
         complex(dp), intent(out), optional :: current(:, :, :)
-        complex(dp) :: n(s%nv)
+        real(dp) :: x(s%nv, 2), part(s%nv, 2), n(2), c(2)
         integer :: i, j, k, b
-        density = 0
-        if (present(current)) current = 0
-        !$omp parallel do collapse(2) schedule(static) private(k, b, n)
+        !$omp parallel do collapse(2) schedule(static) private(k, b, x, part, n, c)
         do j = 1, s%nky
             do i = 1, s%nkx
                 do k = 1, s%nz
+                    n = 0; c = 0
                     do b = 1, s%nmu
-                        call gk_tube_density(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, s%j0(b, k, i, j), s%w(:, b, k), &
-                            n%re, n%im)
-                        density(k, i, j) = density(k, i, j) + sum(n)
+                        x(:, 1) = q(:, b, k, i, j)%re; x(:, 2) = q(:, b, k, i, j)%im
+                        call gk_tube_density_batch(s%nv, x, x(1, 2), s%w(1, b, k), part, part(1, 2), s%j0(b, k, i, j))
+                        n = n + sum(part, 1)
                         if (.not. present(current)) cycle
-                        call gk_tube_current(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, s%v, s%vt, s%j0(b, k, i, j), &
-                            s%w(:, b, k), n%re, n%im)
-                        current(k, i, j) = current(k, i, j) + sum(n)
+                        call gk_tube_current_batch(s%nv, x, x(1, 2), s%v, s%w(1, b, k), part, part(1, 2), s%vt, s%j0(b, k, i, j))
+                        c = c + sum(part, 1)
                     end do
+                    density(k, i, j) = cmplx(n(1), n(2), dp)
+                    if (present(current)) current(k, i, j) = cmplx(c(1), c(2), dp)
                 end do
             end do
         end do
@@ -481,7 +527,7 @@ contains
     !> s%phi of the state q by quasineutrality (2). Nothing for a species whose fields others share.
     subroutine gk_nl_fields(s, q)
         type(gk_nl_t), intent(inout) :: s
-        complex(dp), intent(in) :: q(:, :, :, :, :)
+        complex(dp), intent(in), contiguous :: q(:, :, :, :, :)
         complex(dp) :: avg, n_z(s%nz), density(s%nz, s%nkx, s%nky)
         integer :: i, j
         if (s%coupled) return
@@ -505,273 +551,371 @@ contains
     !> all terms (default), all but the collisions, or the collisions alone.
     subroutine gk_nl_rhs(s, q, dq, part)
         type(gk_nl_t), intent(inout) :: s
-        complex(dp), intent(in) :: q(:, :, :, :, :)
-        complex(dp), intent(out) :: dq(:, :, :, :, :)
+        complex(dp), intent(in), contiguous :: q(:, :, :, :, :)
+        complex(dp), intent(out), contiguous :: dq(:, :, :, :, :)
         integer, intent(in), optional :: part
-        integer :: i, j, k, a, b, t, pt
+        integer :: c, pt
         pt = ALL_TERMS
         if (present(part)) pt = part
+        call prepare(s)
         call gk_nl_fields(s, q)
-        !$omp parallel do collapse(2) schedule(static) private(k, b)
-        do j = 1, s%nky
-            do i = 1, s%nkx
-                do k = 1, s%nz
-                    do b = 1, s%nmu
-                        call gk_tube_total(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, s%phi(k, i, j)%re, s%phi(k, i, j)%im, &
-                            s%apar(k, i, j)%re, s%apar(k, i, j)%im, s%v, s%vt, s%zt, s%j0(b, k, i, j), s%sf(:, b, k), s%h(:, b, k, i, j)%re, s%h(:, b, k, i, j)%im)
-                    end do
+        dq(:, :, :, 1, 1) = 0
+        if (s%linear) then
+            !$omp parallel do schedule(dynamic)
+            do c = 1, s%nchain
+                associate (w => s%work(omp_get_thread_num()))
+                    call linear_chain(s, q, c, s%nz*s%ch_n(c), pt, w%h, w%u, w%tmp, dq)
+                end associate
+            end do
+            !$omp end parallel do
+        else
+            !$omp parallel do schedule(static)
+            do c = 1, s%nky
+                dq(:, :, :, :, c) = 0
+            end do
+            !$omp end parallel do
+        end if
+        if (s%nonlinear .and. pt /= COLLISIONS) call gk_nl_add_bracket(s, 1.0_dp, q, s%phi, s%apar, dq)
+    end subroutine gk_nl_rhs
+
+    !> Linear right-hand side of GK1 on the l points of chain c, plus dissipation. h: the total of (1) on the chain,
+    !> st: streaming with the filter along the line.
+    subroutine linear_chain(s, q, c, l, part, h, st, tmp, dq)
+        type(gk_nl_t), intent(in) :: s
+        complex(dp), intent(in), contiguous :: q(:, :, :, :, :)
+        integer, intent(in) :: c, l, part
+        real(dp), intent(inout), dimension(s%nv, s%nmu, 2, l) :: h, st, tmp
+        complex(dp), intent(inout), contiguous :: dq(:, :, :, :, :)
+        real(dp), dimension(s%nv, s%nmu, 2) :: x, m, d
+        integer :: p, k, i, j, b
+        j = s%ch_j(c)
+        do p = 1, l
+            k = 1 + mod(p - 1, s%nz); i = s%ch_i(1 + (p - 1)/s%nz, c)
+            do b = 1, s%nmu
+                x(:, b, 1) = q(:, b, k, i, j)%re; x(:, b, 2) = q(:, b, k, i, j)%im
+                call gk_tube_total_batch(s%nv, x(1, b, 1), x(1, b, 2), s%v, s%sf(1, b, k), h(1, b, 1, p), h(1, b, 2, p), &
+                    s%phi(k, i, j)%re, s%phi(k, i, j)%im, s%apar(k, i, j)%re, s%apar(k, i, j)%im, s%vt, s%zt, s%j0(b, k, i, j))
+            end do
+        end do
+        if (part /= COLLISIONS) then
+            ! The filter acts on h as on q: they differ by the Hermite function m = 0, which it keeps.
+            if (s%par_fourier .or. s%nu_v_kpar) then
+                st = h
+                call chain_derivative(s, 3, c, l, st, tmp)
+            else
+                st = 0
+            end if
+            if (.not. s%par_fourier) call upwind(s, l, j == 1 .or. s%periodic, h, st)
+        end if
+        do p = 1, l
+            k = 1 + mod(p - 1, s%nz); i = s%ch_i(1 + (p - 1)/s%nz, c)
+            d = 0
+            if (part /= COLLISIONS) then
+                x(:, :, 1) = q(:, :, k, i, j)%re; x(:, :, 2) = q(:, :, k, i, j)%im
+                m = 0
+                call add_left_product(s%nv, 2*s%nmu, 1.0_dp, s%dv, h(1, 1, 1, p), m)
+                do b = 1, s%nmu
+                    call gk_tube_rate_batch(s%nv, x(1, b, 1), x(1, b, 2), h(1, b, 1, p), h(1, b, 2, p), m(1, b, 1), m(1, b, 2), &
+                        st(1, b, 1, p), st(1, b, 2, p), s%v, s%sf(1, b, k), d(1, b, 1), d(1, b, 2), s%phi(k, i, j)%re, &
+                        s%phi(k, i, j)%im, s%apar(k, i, j)%re, s%apar(k, i, j)%im, s%vt, s%mu(b), s%bmag(k), s%dbdz(k), &
+                        s%gradpar, s%cvd(k, i, j), s%gbd(k, i, j), s%ky(j), s%fprim, s%tprim, s%j0(b, k, i, j), s%hyp(i, j), &
+                        s%damp_ends/s%dt_step*s%endw(k, i, j))
                 end do
+                if (s%nu_v > 0 .and. .not. s%nu_v_kpar) call add_left_product(s%nv, 2*s%nmu, 1.0_dp, s%hv, x, d)
+                if (s%nu_mu > 0) then
+                    call add_right_product(s%nv, s%nmu, s%hmu, x(1, 1, 1), d(1, 1, 1))
+                    call add_right_product(s%nv, s%nmu, s%hmu, x(1, 1, 2), d(1, 1, 2))
+                end if
+            end if
+            if (s%nu > 0 .and. part /= COLLISIONLESS) call gk_nl_collide(s, k, i, j, h(1, 1, 1, p), d)
+            ! The linear part of dG/dt is zero at the inflow point of a chain end
+            ! (GK1's boundary); the E x B term acts there and keeps its invariants.
+            if (.not. (s%par_fourier .or. j == 1 .or. s%periodic)) then
+                if (p == 1) where (spread(spread(s%v, 2, s%nmu), 3, 2) > 0) d = 0
+                if (p == l) where (spread(spread(s%v, 2, s%nmu), 3, 2) < 0) d = 0
+            end if
+            do b = 1, s%nmu
+                dq(:, b, k, i, j) = cmplx(d(:, b, 1), d(:, b, 2), dp)
+            end do
+        end do
+    end subroutine linear_chain
+
+    !> d = d + C(h) at point k of mode (i, j).
+    subroutine gk_nl_collide(s, k, i, j, h, d)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: k, i, j
+        real(dp), intent(in) :: h(s%nv, s%nmu, 2)
+        real(dp), intent(inout) :: d(s%nv, s%nmu, 2)
+        call dougherty_split(s%nv, s%nmu, s%nu, s%v, s%mu, s%bmag(k), s%kperp2(k, i, j), s%j0(1, k, i, j), s%j1(1, k, i, j), &
+            s%w(1, 1, k), s%sf(1, 1, k), s%lv, s%y_matrix(1, 1, k), h, d)
+    end subroutine gk_nl_collide
+
+    !> st = st - v gradpar dh/dz by upwind differences, with h = 0 beyond the ends unless the chain is periodic.
+    subroutine upwind(s, l, periodic, h, st)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: l
+        logical, intent(in) :: periodic
+        real(dp), intent(in) :: h(s%nv, s%nmu, 2, l)
+        real(dp), intent(inout) :: st(s%nv, s%nmu, 2, l)
+        real(dp) :: f(s%nv, s%nmu, 2, -2:2), dhz(s%nv, 2), m(s%nv, 2)
+        integer :: p, o, at, b
+        do p = 1, l
+            do o = -2, 2
+                at = p + o
+                if (periodic) at = 1 + modulo(at - 1, l)
+                f(:, :, :, o) = 0
+                if (at >= 1 .and. at <= l) f(:, :, :, o) = h(:, :, :, at)
+            end do
+            do b = 1, s%nmu
+                dhz = merge(f(:, b, :, -2) - 6*f(:, b, :, -1) + 3*f(:, b, :, 0) + 2*f(:, b, :, 1), &
+                    -2*f(:, b, :, -1) - 3*f(:, b, :, 0) + 6*f(:, b, :, 1) - f(:, b, :, 2), spread(s%v, 2, 2) > 0)/(6*s%dz)
+                call gk_tube_advect(dhz(:, 1), dhz(:, 2), s%v, s%gradpar, m(:, 1), m(:, 2))
+                st(:, b, :, p) = st(:, b, :, p) + m
+            end do
+        end do
+    end subroutine upwind
+
+    !> d = d + sign_b kxfac {a, J0 (phi - v_par apar)}.
+    subroutine gk_nl_add_bracket(s, sign_b, a, phi, apar, d)
+        type(gk_nl_t), intent(inout) :: s
+        real(dp), intent(in) :: sign_b
+        complex(dp), intent(in), contiguous :: a(:, :, :, :, :)
+        complex(dp), intent(in) :: phi(:, :, :), apar(:, :, :)
+        complex(dp), intent(inout), contiguous :: d(:, :, :, :, :)
+        integer :: t, b, k, first
+        call prepare(s)
+        !$omp parallel do schedule(static) private(b, k, first)
+        do t = 1, s%nmu*s%nz
+            b = 1 + mod(t - 1, s%nmu); k = 1 + (t - 1)/s%nmu
+            associate (w => s%work(omp_get_thread_num()))
+                call potential_gradients(s, w, phi, apar, k, b)
+                do first = 1, s%nv, BATCH
+                    call slab(s, w, min(BATCH, s%nv - first + 1), first, b, k, sign_b*s%kxfac, a, d)
+                end do
+            end associate
+        end do
+        !$omp end parallel do
+    end subroutine gk_nl_add_bracket
+
+    !> d = d + kxfac {a, q}/(zt sf), velocity by velocity.
+    subroutine gk_nl_add_pair_bracket(s, a, q, d)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in), contiguous :: a(:, :, :, :, :), q(:, :, :, :, :)
+        complex(dp), intent(inout), contiguous :: d(:, :, :, :, :)
+        integer :: t, b, k, first
+        call prepare(s)
+        !$omp parallel do schedule(static) private(b, k, first)
+        do t = 1, s%nmu*s%nz
+            b = 1 + mod(t - 1, s%nmu); k = 1 + (t - 1)/s%nmu
+            do first = 1, s%nv, BATCH
+                call slab(s, s%work(omp_get_thread_num()), min(BATCH, s%nv - first + 1), first, b, k, s%kxfac, a, d, q)
             end do
         end do
         !$omp end parallel do
-        ! The filter acts on h as on q: they differ by the Hermite function m = 0, which it keeps.
-        if (s%linear .and. allocated(s%str) .and. pt /= COLLISIONS) call gk_nl_chain_apply(s, 3, s%h, s%str)
-        dq = 0
-        if (s%linear) then
-            !$omp parallel do collapse(2) schedule(dynamic) private(k)
+    end subroutine gk_nl_add_pair_bracket
+
+    !> d = d + scale {a, chi} at (mu_b, z_k) for the n velocities from first on. chi is the potential in w, or q/(zt sf).
+    !> The transforms in y and the product run over blocks of points in x, so that no grid of all velocities is stored.
+    !> Two velocities share one transform back, as its real and its imaginary part.
+    subroutine slab(s, w, n, first, b, k, scale, a, d, q)
+        type(gk_nl_t), intent(in) :: s
+        type(work_t), intent(inout) :: w
+        integer, intent(in) :: n, first, b, k
+        real(dp), intent(in) :: scale
+        complex(dp), intent(in), contiguous :: a(:, :, :, :, :)
+        complex(dp), intent(inout), contiguous :: d(:, :, :, :, :)
+        complex(dp), intent(in), contiguous, optional :: q(:, :, :, :, :)
+        real(dp) :: weight(n)
+        integer :: x, m, pairs
+        pairs = (n + 1)/2; weight = 1
+        call rows(s, n, a(first:first + n - 1, b, k, :, :), w%rows_a, w%tmp)
+        if (present(q)) then
+            call rows(s, n, q(first:first + n - 1, b, k, :, :), w%rows_b, w%tmp)
+            weight = 1/(s%zt*s%sf(first:first + n - 1, b, k))
+        end if
+        do x = 0, s%nx - 1, BLOCK
+            m = min(BLOCK, s%nx - x)
+            call to_grid(s, n, x, m, w%rows_a, w%grid_a, w%tmp)
+            if (present(q)) call to_grid(s, n, x, m, w%rows_b, w%grid_b, w%tmp)
+            call multiply(w%grid_a, w%grid_b, w%grid_d, w%potential)
+            call fourier_batch(s%plany, m*pairs, -1, w%grid_d, w%tmp)
+            call from_grid(w%grid_d, w%rows_d)
+        end do
+        call add_rows(w%rows_d, w%tmp)
+    contains
+        subroutine multiply(f, g, r, potential)
+            real(dp), intent(in) :: f(m, n, 2, s%ny), g(m, n, 2, s%ny)
+            real(dp), intent(in) :: potential(s%nx, merge(2, 1, s%coupled), 2, s%ny)
+            real(dp), intent(out) :: r(m, pairs, 2, s%ny)
+            real(dp) :: u(m, 2)
+            integer :: y, i, half
+            if (mod(n, 2) == 1) r(:, pairs, 2, :) = 0
+            do y = 1, s%ny
+                do i = 1, n
+                    half = merge(1, 2, i <= pairs)
+                    if (present(q)) then
+                        call gk_tube_bracket_batch(m, f(1, i, 1, y), f(1, i, 2, y), g(1, i, 1, y), g(1, i, 2, y), &
+                            r(1, i - (half - 1)*pairs, half, y), scale)
+                    else if (s%coupled) then
+                        call gk_tube_frame_batch(m, potential(x + 1, 1, 1, y), potential(x + 1, 1, 2, y), potential(x + 1, 2, 1, y), &
+                            potential(x + 1, 2, 2, y), u, u(1, 2), s%v(first + i - 1), s%vt)
+                        call gk_tube_bracket_batch(m, f(1, i, 1, y), f(1, i, 2, y), u, u(1, 2), r(1, i - (half - 1)*pairs, half, y), scale)
+                    else
+                        call gk_tube_bracket_batch(m, f(1, i, 1, y), f(1, i, 2, y), potential(x + 1, 1, 1, y), &
+                            potential(x + 1, 1, 2, y), r(1, i - (half - 1)*pairs, half, y), scale)
+                    end if
+                end do
+            end do
+        end subroutine multiply
+
+        subroutine from_grid(r, t)
+            real(dp), intent(in) :: r(m, pairs, 2, s%ny)
+            real(dp), intent(inout) :: t(pairs, 2, s%nx, 2*s%nky - 1)
+            integer :: c, y, i
+            do c = 1, 2*s%nky - 1
+                y = merge(c, s%ny - (c - s%nky) + 1, c <= s%nky)
+                do i = 1, m
+                    t(:, :, x + i, c) = r(i, :, :, y)
+                end do
+            end do
+        end subroutine from_grid
+
+        !> The transform in x, and the two velocities of a pair from f(k) and conj(f(-k))
+        subroutine add_rows(t, tmp)
+            real(dp), intent(inout) :: t(pairs, 2, s%nx, 2*s%nky - 1), tmp(*)
+            real(dp) :: norm
+            integer :: c, i, j, l, o
+            norm = 0.5_dp/(s%nx*s%ny)
+            do c = 1, 2*s%nky - 1
+                call fourier_batch(s%planx, pairs, -1, t(1, 1, 1, c), tmp)
+            end do
             do j = 1, s%nky
+                o = merge(1, s%nky + j - 1, j == 1)
                 do i = 1, s%nkx
                     if (i == 1 .and. j == 1) cycle
-                    do k = 1, s%nz
-                        call linear_point(s, q, i, j, k, pt, dq(:, :, k, i, j))
-                    end do
+                    associate (f => t(:, :, s%place(i), j), g => t(:, :, s%mirror(i), o))
+                        do l = 1, n
+                            if (l <= pairs) then
+                                d(first + l - 1, b, k, i, j) = d(first + l - 1, b, k, i, j) &
+                                    + norm*weight(l)*cmplx(f(l, 1) + g(l, 1), f(l, 2) - g(l, 2), dp)
+                            else
+                                d(first + l - 1, b, k, i, j) = d(first + l - 1, b, k, i, j) &
+                                    + norm*weight(l)*cmplx(f(l - pairs, 2) + g(l - pairs, 2), g(l - pairs, 1) - f(l - pairs, 1), dp)
+                            end if
+                        end do
+                    end associate
                 end do
             end do
-            !$omp end parallel do
-        end if
-        dq(:, :, :, 1, 1) = 0
-        ! The linear part of dG/dt is zero at the inflow point of a chain end
-        ! (GK1's boundary); the E x B term acts there and keeps its invariants.
-        if (.not. s%par_fourier) then
-        do j = 2, s%nky
-            do i = 1, s%nkx
-                do a = 1, s%nv
-                    if (s%v(a) > 0 .and. s%left(i, j) == 0) dq(a, :, 1, i, j) = 0
-                    if (s%v(a) < 0 .and. s%right(i, j) == 0) dq(a, :, s%nz, i, j) = 0
-                end do
-            end do
-        end do
-        end if
-        if (s%nonlinear .and. pt /= COLLISIONS) then
-            !$omp parallel do schedule(dynamic) private(b, k)
-            do t = 1, s%nmu*s%nz
-                b = 1 + mod(t - 1, s%nmu); k = 1 + (t - 1)/s%nmu
-                call nonlinear_slab(s, q, b, k, t, dq(:, b, k, :, :))
-            end do
-            !$omp end parallel do
-        end if
-    end subroutine gk_nl_rhs
+        end subroutine add_rows
+    end subroutine slab
 
-    !> Linear right-hand side of GK1 at mode (i, j) and point k, plus dissipation.
-    subroutine linear_point(s, q, i, j, k, part, d)
+    !> Gradients of phi and, for several species, of apar on the grid at point k, as w%potential(x, field, d/dx:d/dy, y),
+    !> with J0 at mu_b, or without it for b = 0.
+    subroutine potential_gradients(s, w, phi, apar, k, b)
         type(gk_nl_t), intent(in) :: s
-        complex(dp), intent(in) :: q(:, :, :, :, :)
-        integer, intent(in) :: i, j, k, part
-        complex(dp), intent(out) :: d(:, :)
-        complex(dp) :: f(-2:2), dhz(s%nv), m(s%nv), st(s%nv), c(s%nv, s%nmu)
-        integer :: a, b, o
-        d = 0
-        if (part /= COLLISIONS) then
-        do b = 1, s%nmu
-            st = 0
-            if (allocated(s%str)) st = s%str(:, b, k, i, j)
-            if (.not. s%par_fourier) then
-                do a = 1, s%nv
-                    do o = -2, 2
-                        f(o) = linked_h(s, a, b, k + o, i, j)
-                    end do
-                    if (s%v(a) > 0) then
-                        dhz(a) = (f(-2) - 6*f(-1) + 3*f(0) + 2*f(1))/(6*s%dz)
-                    else
-                        dhz(a) = (-2*f(-1) - 3*f(0) + 6*f(1) - f(2))/(6*s%dz)
-                    end if
-                end do
-                call gk_tube_advect(dhz%re, dhz%im, s%v, s%gradpar, m%re, m%im)
-                st = st + m
-            end if
-            associate (h => s%h(:, b, k, i, j))
-                m = matmul(s%dv, h)
-                call gk_tube_rate(q(:, b, k, i, j)%re, q(:, b, k, i, j)%im, h%re, h%im, s%phi(k, i, j)%re, &
-                    s%phi(k, i, j)%im, s%apar(k, i, j)%re, s%apar(k, i, j)%im, m%re, m%im, st%re, st%im, s%v, s%vt, s%mu(b), s%bmag(k), s%dbdz(k), s%gradpar, &
-                    s%cvd(k, i, j), s%gbd(k, i, j), s%ky(j), s%fprim, s%tprim, s%j0(b, k, i, j), s%sf(:, b, k), &
-                    s%hyp(i, j), s%damp_ends/s%dt_step*s%endw(k, i, j), d(:, b)%re, d(:, b)%im)
-            end associate
-        end do
-        if (s%nu_v > 0 .and. .not. s%nu_v_kpar) d = d + matmul(s%hv, q(:, :, k, i, j))
-        if (s%nu_mu > 0) d = d + matmul(q(:, :, k, i, j), transpose(s%hmu))
-        end if
-        if (s%nu > 0 .and. part /= COLLISIONLESS) then
-            call dougherty_apply(s%nu, s%v, s%yref, s%bmag(k)/s%bmin, s%kperp2(k, i, j), &
-                spread(s%j0(:, k, i, j), 1, s%nv), spread(s%j1(:, k, i, j), 1, s%nv), &
-                s%w(:, :, k), s%sf(:, :, k), s%lv, s%dy, s%h(:, :, k, i, j), c)
-            d = d + c
-        end if
-    end subroutine linear_point
-
-    !> h at point k of mode (i, j), continued through the linked modes.
-    complex(dp) function linked_h(s, a, b, k, i, j) result(hv)
-        type(gk_nl_t), intent(in) :: s
-        integer, intent(in) :: a, b, k, i, j
-        integer :: n
-        hv = 0
-        if (k >= 1 .and. k <= s%nz) then
-            hv = s%h(a, b, k, i, j)
-        else if (k > s%nz) then
-            n = s%right(i, j)
-            if (n > 0) hv = s%h(a, b, k - s%nz, n, j)
-        else
-            n = s%left(i, j)
-            if (n > 0) hv = s%h(a, b, k + s%nz, n, j)
-        end if
-    end function linked_h
-
-    !> kxfac {G, J0 phi} at (mu_b, z_k) for all v, added to d(v, k_x, k_y).
-    subroutine nonlinear_slab(s, q, b, k, t, d)
-        type(gk_nl_t), intent(inout) :: s
-        complex(dp), intent(in) :: q(:, :, :, :, :)
-        integer, intent(in) :: b, k, t
-        complex(dp), intent(inout) :: d(:, :, :)
-        complex(dp) :: r1(s%nkx, s%nky), r2(s%nkx, s%nky)
-        integer :: a, a2
-        call gk_nl_potential_to_grid(s, s%phi, s%apar, b, k, t)
-        do a = 1, s%nv, 2
-            a2 = min(a + 1, s%nv)
-            call gk_nl_to_grid(s, q(a, b, k, :, :), t)
-            s%fb(:, :, t)%im = 0
-            call gk_nl_bracket_at(s, a, t, s%kxfac, .false.)
-            if (a2 > a) then
-                call gk_nl_to_grid(s, q(a2, b, k, :, :), t)
-                call gk_nl_bracket_at(s, a2, t, s%kxfac, .true.)
-            end if
-            call gk_nl_from_grid(s, t, r1, r2)
-            d(a, :, :) = d(a, :, :) + r1
-            if (a2 > a) d(a2, :, :) = d(a2, :, :) + r2
-        end do
-    end subroutine nonlinear_slab
-
-    !> Gradients of J0 phi and, for several species, of J0 apar at (mu_b, z_k) on the grid, in place t.
-    subroutine gk_nl_potential_to_grid(s, phi, apar, b, k, t)
-        type(gk_nl_t), intent(inout) :: s
+        type(work_t), intent(inout) :: w
         complex(dp), intent(in) :: phi(:, :, :), apar(:, :, :)
-        integer, intent(in) :: b, k, t
-        if (s%coupled) then
-            call gk_nl_to_grid(s, s%j0(b, k, :, :)*apar(k, :, :), t)
-            s%ax(:, :, t) = s%fa(:, :, t)%re; s%ay(:, :, t) = s%fa(:, :, t)%im
+        integer, intent(in) :: k, b
+        complex(dp) :: u(merge(2, 1, s%coupled), s%nkx, s%nky)
+        integer :: f
+        u(1, :, :) = phi(k, :, :)
+        if (s%coupled) u(2, :, :) = apar(k, :, :)
+        if (b > 0) then
+            do f = 1, size(u, 1)
+                u(f, :, :) = s%j0(b, k, :, :)*u(f, :, :)
+            end do
         end if
-        call gk_nl_to_grid(s, s%j0(b, k, :, :)*phi(k, :, :), t)
-        s%cx(:, :, t) = s%fa(:, :, t)%re; s%cy(:, :, t) = s%fa(:, :, t)%im
-    end subroutine gk_nl_potential_to_grid
+        call rows(s, size(u, 1), u, w%rows_a, w%tmp)
+        call to_grid(s, size(u, 1), 0, s%nx, w%rows_a, w%potential, w%tmp)
+    end subroutine potential_gradients
 
-    !> scale {f, J0 (phi - vt v_a apar)} on the grid, grad f in s%fa(:, :, t), into the real or the imaginary part of
-    !> s%fb(:, :, t). gfortran 12 does not pass such a part to an argument of assumed shape.
-    subroutine gk_nl_bracket_at(s, a, t, scale, imaginary)
-        type(gk_nl_t), intent(inout) :: s
-        integer, intent(in) :: a, t
-        real(dp), intent(in) :: scale
-        logical, intent(in) :: imaginary
-        real(dp) :: u(s%nx, s%ny), w(s%nx, s%ny)
-        if (s%coupled) then
-            call gk_tube_frame(s%cx(:, :, t), s%cy(:, :, t), s%ax(:, :, t), s%ay(:, :, t), s%v(a), s%vt, u, w)
-        else
-            u = s%cx(:, :, t); w = s%cy(:, :, t)
-        end if
-        if (imaginary) then
-            call gk_tube_bracket(s%fa(:, :, t)%re, s%fa(:, :, t)%im, u, w, scale, s%fb(:, :, t)%im)
-        else
-            call gk_tube_bracket(s%fa(:, :, t)%re, s%fa(:, :, t)%im, u, w, scale, s%fb(:, :, t)%re)
-        end if
-    end subroutine gk_nl_bracket_at
+    !> g = d/dx u + i d/dy u for n fields u of the dealiased half spectrum (k_y >= 0; k_y = 0 taken from k_x >= 0 and
+    !> its conjugate), on the grid in x, for k_y in the order 0 .. nky - 1, -1 .. -(nky - 1).
+    subroutine rows(s, n, u, g, tmp)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: n
+        complex(dp), intent(in) :: u(n, s%nkx, s%nky)
+        real(dp), intent(out) :: g(n, 2, s%nx, 2*s%nky - 1)
+        real(dp), intent(inout) :: tmp(*)
+        integer :: i, j, a
+        g = 0
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                if (j == 1 .and. s%ikx(i) < 0) cycle
+                associate (x => s%place(i), kx => s%kx(i), ky => s%ky(j))
+                    do a = 1, n
+                        g(a, 1, x, j) = -kx*u(a, i, j)%im - ky*u(a, i, j)%re
+                        g(a, 2, x, j) = kx*u(a, i, j)%re - ky*u(a, i, j)%im
+                    end do
+                end associate
+                if (i == 1 .and. j == 1) cycle
+                associate (x => s%mirror(i), kx => s%kx(i), ky => s%ky(j), c => merge(1, s%nky + j - 1, j == 1))
+                    do a = 1, n
+                        g(a, 1, x, c) = -kx*u(a, i, j)%im + ky*u(a, i, j)%re
+                        g(a, 2, x, c) = -kx*u(a, i, j)%re - ky*u(a, i, j)%im
+                    end do
+                end associate
+            end do
+        end do
+        do j = 1, 2*s%nky - 1
+            call fourier_batch(s%planx, n, 1, g(1, 1, 1, j), tmp)
+        end do
+    end subroutine rows
 
-    !> s%fa(:, :, t) = d/dx u + i d/dy u on the nx x ny grid for the dealiased half
-    !> spectrum u (k_y >= 0; k_y = 0 taken from k_x >= 0 and its conjugate).
-    subroutine gk_nl_to_grid(s, u, t)
-        type(gk_nl_t), intent(inout) :: s
-        complex(dp), intent(in) :: u(:, :)
-        integer, intent(in) :: t
-        complex(dp) :: ax, ay
-        integer :: i, j, ix, ixm
-        associate (f => s%fa(:, :, t))
-            f = 0
-            do j = 1, s%nky
-                do i = 1, s%nkx
-                    if (j == 1 .and. s%ikx(i) < 0) cycle
-                    ax = (0, 1)*s%kx(i)*u(i, j); ay = (0, 1)*s%ky(j)*u(i, j)
-                    ix = modulo(s%ikx(i), s%nx) + 1
-                    ixm = modulo(-s%ikx(i), s%nx) + 1
-                    f(ix, j) = ax + (0, 1)*ay
-                    if (j > 1) then
-                        f(ixm, s%ny - j + 2) = conjg(ax) + (0, 1)*conjg(ay)
-                    else if (s%ikx(i) > 0) then
-                        f(ixm, 1) = conjg(ax) + (0, 1)*conjg(ay)
-                    end if
-                end do
+    !> The rows g on the grid in y, for the m points of x behind x0.
+    subroutine to_grid(s, n, x0, m, g, f, tmp)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: n, x0, m
+        real(dp), intent(in) :: g(n, 2, s%nx, 2*s%nky - 1)
+        real(dp), intent(out) :: f(m, n, 2, s%ny)
+        real(dp), intent(inout) :: tmp(*)
+        integer :: c, y, i
+        f(:, :, :, s%nky + 1:s%ny - s%nky + 1) = 0
+        do c = 1, 2*s%nky - 1
+            y = merge(c, s%ny - (c - s%nky) + 1, c <= s%nky)
+            do i = 1, m
+                f(i, :, :, y) = g(:, :, x0 + i, c)
             end do
-            do j = 1, s%nky
-                call fft_c2c(f(:, j), 1, s%planx, s%wsx(t))
-                if (j > 1) call fft_c2c(f(:, s%ny - j + 2), 1, s%planx, s%wsx(t))
-            end do
-            do ix = 1, s%nx
-                s%ybuf(:, t) = f(ix, :)
-                call fft_c2c(s%ybuf(:, t), 1, s%plany, s%wsy(t))
-                f(ix, :) = s%ybuf(:, t)
-            end do
-        end associate
-    end subroutine gk_nl_to_grid
-
-    !> Dealiased half spectra r1, r2 of the real and imaginary parts of
-    !> s%fb(:, :, t) (overwritten), normalised so that gk_nl_to_grid inverts the transform.
-    subroutine gk_nl_from_grid(s, t, r1, r2)
-        type(gk_nl_t), intent(inout) :: s
-        integer, intent(in) :: t
-        complex(dp), intent(out) :: r1(:, :), r2(:, :)
-        complex(dp) :: zp, zm
-        integer :: i, j, ix
-        associate (f => s%fb(:, :, t))
-            do ix = 1, s%nx
-                s%ybuf(:, t) = f(ix, :)
-                call fft_c2c(s%ybuf(:, t), -1, s%plany, s%wsy(t))
-                f(ix, :) = s%ybuf(:, t)
-            end do
-            do j = 1, s%nky
-                call fft_c2c(f(:, j), -1, s%planx, s%wsx(t))
-                if (j > 1) call fft_c2c(f(:, s%ny - j + 2), -1, s%planx, s%wsx(t))
-            end do
-            do j = 1, s%nky
-                do i = 1, s%nkx
-                    zp = f(modulo(s%ikx(i), s%nx) + 1, j)
-                    zm = conjg(f(modulo(-s%ikx(i), s%nx) + 1, modulo(s%ny - j + 1, s%ny) + 1))
-                    r1(i, j) = (zp + zm)/(2*s%nx*s%ny)
-                    r2(i, j) = (0, -1)*(zp - zm)/(2*s%nx*s%ny)
-                end do
-            end do
-            r1(1, 1) = 0; r2(1, 1) = 0
-        end associate
-    end subroutine gk_nl_from_grid
+        end do
+        call fourier_batch(s%plany, m*n, 1, f, tmp)
+    end subroutine to_grid
 
     !> Adaptive step: cfl times the RK4 bound of the linear rate plus the
     !> E x B rate kxfac (k_x,max max|d phi/dy| + k_y,max max|d phi/dx|).
     real(dp) function gk_nl_dt(s) result(dt)
         type(gk_nl_t), intent(inout) :: s
-        real(dp) :: vx, vy, ax, ay, flutter
+        real(dp) :: top(4), flutter, potential_top(4)
         integer :: k
-        vx = 0; vy = 0; ax = 0; ay = 0; flutter = s%vt*maxval(s%v)
+        ! Largest d phi/dx, d phi/dy, d apar/dx, d apar/dy
+        top = 0; flutter = s%vt*maxval(s%v)
         if (s%nonlinear) then
+            call prepare(s)
             call gk_nl_fields(s, s%q)
+            !$omp parallel do schedule(static) reduction(max:top) private(potential_top)
             do k = 1, s%nz
-                call gk_nl_to_grid(s, s%phi(k, :, :), 1)
-                vx = max(vx, maxval(abs(aimag(s%fa(:, :, 1)))))
-                vy = max(vy, maxval(abs(real(s%fa(:, :, 1), dp))))
-                if (.not. s%coupled) cycle
-                call gk_nl_to_grid(s, s%apar(k, :, :), 1)
-                ax = max(ax, maxval(abs(aimag(s%fa(:, :, 1)))))
-                ay = max(ay, maxval(abs(real(s%fa(:, :, 1), dp))))
+                associate (w => s%work(omp_get_thread_num()))
+                    call potential_gradients(s, w, s%phi, s%apar, k, 0)
+                    potential_top = largest(merge(2, 1, s%coupled), w%potential)
+                    top = max(top, potential_top)
+                end associate
             end do
-            vx = vx + flutter*ax; vy = vy + flutter*ay
+            !$omp end parallel do
         end if
         dt = min(s%dt_max, s%cfl*2.5_dp/(merge(s%rate_lin, 0.0_dp, s%linear) &
-            + abs(s%kxfac)*(maxval(s%kx)*vx + maxval(s%ky)*vy)))
+            + abs(s%kxfac)*(maxval(s%kx)*(top(2) + flutter*top(4)) + maxval(s%ky)*(top(1) + flutter*top(3)))))
         ! The collision rates on the RKC interval [-beta, 0] over dt/2.
         if (s%rkc%stages >= 2 .and. s%linear) dt = min(dt, s%cfl*2*s%rkc%beta/s%rate_coll)
+    contains
+        function largest(fields, g) result(v)
+            integer, intent(in) :: fields
+            real(dp), intent(in) :: g(s%nx, fields, 2, s%ny)
+            real(dp) :: v(4)
+            integer :: f
+            v = 0
+            do f = 1, fields
+                v(2*f - 1) = maxval(abs(g(:, f, 1, :))); v(2*f) = maxval(abs(g(:, f, 2, :)))
+            end do
+        end function largest
     end function gk_nl_dt
 
     !> One RK4 step of length dt, Strang-split with RKC collisions for
@@ -793,20 +937,43 @@ contains
             qf(1:size(s%q)) => s%q
             call rkc_step(coll, s%rkc, s%t, dt/2, qf, s%rkc_work)
         end if
-        call gk_nl_rhs(s, s%q, s%k1, part)
-        s%tmp = s%q + dt/2*s%k1
-        call gk_nl_rhs(s, s%tmp, s%k2, part)
-        s%tmp = s%q + dt/2*s%k2
-        call gk_nl_rhs(s, s%tmp, s%k3, part)
-        s%tmp = s%q + dt*s%k3
-        call gk_nl_rhs(s, s%tmp, s%k4, part)
-        s%q = s%q + dt/6*(s%k1 + 2*s%k2 + 2*s%k3 + s%k4)
+        call gk_nl_rhs(s, s%q, s%rate, part)
+        call gk_nl_combine(s%total, dt/6, s%rate, s%q)
+        call gk_nl_combine(s%stage, dt/2, s%rate, s%q)
+        call gk_nl_rhs(s, s%stage, s%rate, part)
+        call gk_nl_combine(s%total, dt/3, s%rate)
+        call gk_nl_combine(s%stage, dt/2, s%rate, s%q)
+        call gk_nl_rhs(s, s%stage, s%rate, part)
+        call gk_nl_combine(s%total, dt/3, s%rate)
+        call gk_nl_combine(s%stage, dt, s%rate, s%q)
+        call gk_nl_rhs(s, s%stage, s%rate, part)
+        call gk_nl_combine(s%q, dt/6, s%rate, s%total)
         if (part == COLLISIONLESS) call rkc_step(coll, s%rkc, s%t + dt/2, dt/2, qf, s%rkc_work)
         do i = 1, s%nkx
             if (s%ikx(i) < 0) s%q(:, :, :, i, 1) = conjg(s%q(:, :, :, s%conj_kx(i), 1))
         end do
         s%t = s%t + dt
     end subroutine gk_nl_step
+
+    !> y = x + a z, or y + a z without x, threads over the modes as in the right-hand side.
+    subroutine gk_nl_combine(y, a, z, x)
+        complex(dp), intent(inout), contiguous :: y(:, :, :, :, :)
+        real(dp), intent(in) :: a
+        complex(dp), intent(in), contiguous :: z(:, :, :, :, :)
+        complex(dp), intent(in), contiguous, optional :: x(:, :, :, :, :)
+        integer :: i, j
+        !$omp parallel do collapse(2) schedule(static)
+        do j = 1, size(y, 5)
+            do i = 1, size(y, 4)
+                if (present(x)) then
+                    y(:, :, :, i, j) = x(:, :, :, i, j) + a*z(:, :, :, i, j)
+                else
+                    y(:, :, :, i, j) = y(:, :, :, i, j) + a*z(:, :, :, i, j)
+                end if
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine gk_nl_combine
 
     subroutine nl_collisions(self, t, y, f)
         class(nl_collisions_t), intent(inout) :: self
@@ -856,7 +1023,7 @@ contains
     !> and <.> over z: wg = <sum |G|^2 F_M>/2 and wphi = <Re(conj(phi) D phi)>/2.
     subroutine gk_nl_energy(s, q, wg, wphi)
         type(gk_nl_t), intent(inout) :: s
-        complex(dp), intent(in) :: q(:, :, :, :, :)
+        complex(dp), intent(in), contiguous :: q(:, :, :, :, :)
         real(dp), intent(out) :: wg, wphi
         complex(dp) :: n
         real(dp) :: c, part(s%nv, s%nmu)

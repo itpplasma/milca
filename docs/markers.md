@@ -67,8 +67,9 @@ A parameter of the orbits (field, energy, collisions) moves the border of the lo
 
 ## Work on the card
 
-- \(B\) and \(B_r/r\) are one quintic spline. Its evaluation takes about 90 % of the time of the orbits on the CPU, the equations 3 % (sampled with `perf` on a small grid). The card evaluates the same spline from polynomials in each cell.
+- \(B\) and \(B_r/r\) are one quintic spline. On the CPU both components are evaluated together, which with the search of the cell is a little more than half of the time of the orbits (sampled with `perf`). The card evaluates the same spline from polynomials in each cell.
 - Every thread follows one particle and takes the next one when its own has ended, up to 262144 at once.
+- When only 64 particles per thread of the CPU are left, the card stops and the CPU takes them to their end with the same random numbers (`tail` of `boozer_mc_gpu_t`, 0 switches it off). The last ions are the slowest, and for a few particles a card is no faster than a core.
 - Place and time are double. Field and rates are single with `'gpu'`: an increment of a step is added with a relative error of \(6\times10^{-8}\), and the place does not lose digits.
 - Two measures keep the energy: coefficients of the splines times 120 are whole numbers, exact in single precision, and the error of a step is summed from differences of the rates.
 
@@ -125,7 +126,8 @@ Times are those of the orbits, per particle. The rest of a run of MILCA, equilib
 | | SIMPLE, midpoint | not given | 0.16 | 0.18 | 542 / 542 |
 
 - With many particles one card is 6 times as fast as one node of 96 cores. For 2048 particles both take about the same time, and with the rest of the run the node is faster.
-- SIMPLE is faster than MILCA, 3 to 11 times on the card and 11 to 57 times on the node. It prints no energy error, so this is not yet a comparison at equal error.
+- SIMPLE is faster than MILCA, 3 to 11 times on the card and 11 to 57 times on the node. It prints no energy error. Taken from its orbits, with 2048 births on the CPU, it is 2.6e-5 in LP-QA, 3.4e-3 in N3ARE and 3.6e-3 in W7-X, near that of MILCA at \(10^{-6}\). Its symplectic midpoint rule reaches it with fewer, larger steps.
+- The node times of MILCA in the table are older than the joint evaluation of the splines, which takes 41 to 46 % of the time at \(10^{-6}\) (2048 births, 32 threads of one EPYC 9455).
 - Against MILCA on the node at \(10^{-8}\), the numbers lost differ by at most 1.8 standard errors, from the births that only one of both runs loses. Those are 0.5 to 1 % of the births in LP-QA, 3 to 4 % in W7-X and 5 to 7 % in N3ARE. Another tolerance alone changes as many.
 
 ## Checks
@@ -148,6 +150,7 @@ Tests `boozer_mc_path_*`, in a stellarator with 31 of 96 particles lost:
 | card in double with collisions, sums and reactions against the CPU, 2000 alpha particles over some hundred steps | \(s\) 8e-8, energy 5e-9 of that at birth, sums 4e-8 |
 | the same to the end, 1920 alpha particles slowed down or lost | another end for 1 in double and 180 in single, 142 from twice the tolerance. Heat and losses within 1.6 standard errors |
 | card in double with 6500 flights of atoms and 2900 ways outside of 3000 ions | the same end for all, \(s\) 4e-7 |
+| these checks of the card with 12 or 125 particles per thread handed to the CPU | the same limits |
 | energy of the births against heat, losses and ions left, on the card | 2e-14 |
 | derivative (4) for births outside of \(r=0.75\), lost at once, 200000 births | within 2.5 standard errors of the quadrature over the volume of the chart, within 0.2 % with 12.8 million |
 | (4) against other runs: LP-QA, 400000 births each, 1 ms, \(b(0.75)\) from 0.2 to 0.3 of the centre | loss rises by 0.0114 ± 0.0001 from (4) at 0.25, by 0.0117 ± 0.0005 in the runs at 0.2 and 0.3 |

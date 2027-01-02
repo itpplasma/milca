@@ -319,6 +319,49 @@ contains
             t(7:8, 11) + t(7:8, 3) + t(7:8, 4))
     end subroutine target_state
 
+    !> Stress of the ions between a node and the wall, where they speed up most. terms(1, :) is the
+    !> momentum along the field towards the wall that it takes from the node, less than zero in a flow
+    !> that speeds up, the heat of the ions it takes, and the power it brings to the wall.
+    !> terms(2:6, :) are the derivatives in y and terms(7, :) those in the share of the flow along
+    !> the field at the wall. y, f and df are those of target_state, by_slip its derivatives.
+    pure subroutine wall_stress(model, m, l, y, f, df, by_slip, strain, terms)
+        type(flow_model_t), intent(in) :: model
+        type(fa_mesh_t), intent(in) :: m
+        integer, intent(in) :: l
+        real(dp), intent(in) :: y(5), f(8), df(8, 5), by_slip(10), strain
+        real(dp), intent(out) :: terms(7, 3)
+        real(dp) :: t(7, 3), u, du(6), n, dn(6), p(2), b(2)
+        integer :: a, j
+        integer, parameter :: at(5) = [0, 4, 2, 6, 0]    ! of (Te, Ti, n, v, potential) in t
+        terms = 0
+        a = m%from(l)
+        if (.not. f(7) > 0) return
+        b = [norm2(m%b(:, a)), m%bend(l)]/m%bmean(l)
+        ! Flow and density at the wall, from the ions there and their momentum.
+        u = f(8)/(model%ion_mass(a)*f(7))
+        du = ([df(8, :), by_slip(8)]/model%ion_mass(a) - u*[df(7, :), by_slip(7)])/f(7)
+        p = qe*exp(y(:2) + [model%richer(1, a), model%richer(2, a)])
+        n = log(f(7)/(m%area(l)/b(2))) - log(sum(p)/model%ion_mass(a))/2
+        dn = [df(7, :), by_slip(7)]/f(7)
+        dn(:2) = dn(:2) - p/sum(p)/2
+        call leg_viscosity(y(3), n, y(2), y(2), y(4), u, m%area(l), m%length(l), sqrt(b(1)), &
+            sqrt(b(2)), model%viscosity*qe*model%tau0* &
+            sqrt(2*model%mass(2)/model%mass(1))*model%clog(a)*model%mixing(2, a)* &
+            model%weaker(2, a), model%stress_limit, model%over(a), model%mass(2), qe, strain, &
+            model%limit_form, &
+            t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
+            t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
+            t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
+        t(4, :) = t(4, :) + t(5, :)
+        terms(1, :) = -[t(1, 1), t(1, 3), t(1, 2)*u]
+        do j = 1, 6
+            terms(1 + j, :) = -[t(7, 1), t(7, 3), t(7, 2)*u + t(1, 2)]*du(j) - &
+                [t(3, 1), t(3, 3), t(3, 2)*u]*dn(j)
+            if (j > 5) cycle
+            if (at(j) > 0) terms(1 + j, :) = terms(1 + j, :) - [t(at(j), 1), t(at(j), 3), t(at(j), 2)*u]
+        end do
+    end subroutine wall_stress
+
     !> Share of the flow along the field in the speed of sound at the wall, next to each of its
     !> cells. E x B has the rest: with the normal component V of its speed and that b of the
     !> field it is 1 - V/(b c). Plasma that comes along the field does not return from the wall,
@@ -480,7 +523,7 @@ contains
         !> brings to the cell.
         real(dp), allocatable :: slip(:, :), by(:, :, :), enters(:, :)
         integer, allocatable :: gate(:), faces(:, :)
-        real(dp) :: more_out, rise, moved(10)
+        real(dp) :: more_out, rise, moved(10), drag(7, 3)
         logical :: good
         !> Nodes and unknowns of the derivatives of the current across the field.
         integer, parameter :: who(12) = [1, 2, 3, 1, 1, 2, 3, 1, 2, 3, 1, 2], &
@@ -506,7 +549,7 @@ contains
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
         !$omp private(a, k, far, warm, rich, ends, means, t, kin) &
         !$omp private(h, z, w, dw, df, wl, sg, aa, ab, both, b0, own, s, good, x, more_out, &
-        !$omp rise, moved, e)
+        !$omp rise, moved, e, drag)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -523,11 +566,18 @@ contains
                     call target_state(model, m, l, own, z, wl, df, w, dw, good, x)
                 end if
                 if (.not. good) bad = bad + 1
-                if (present(wall)) wall(:, l) = [wl(1), wl(2) + wl(4), wl(3)]
+                drag = 0
+                if (model%viscosity > 0 .and. good) then
+                    kin = 0
+                    if (allocated(turning)) kin = turning(a)
+                    call wall_stress(model, m, l, own, wl, df, moved, kin, drag)
+                end if
+                if (present(wall)) wall(:, l) = [wl(1), wl(2) + wl(4) + drag(1, 3), wl(3)]
                 if (present(plate)) plate(:, l) = [exp(z), x*exp(z(1)), &
                     merge(wl(5), 0.0_dp, nf > 4)]
                 df(:, 4) = df(:, 4)*sg*speed; dw(:, 4) = dw(:, 4)*sg*speed
                 df(:, 5) = df(:, 5)*volt; dw(:, 5) = dw(:, 5)*volt
+                drag(5, :) = drag(5, :)*sg*speed; drag(6, :) = drag(6, :)*volt
                 g(1, 1:3, l) = wl(:3) - [w, 0.0_dp]
                 g(2:1 + nf, 1:3, l) = transpose(df(:3, :nf))
                 g(2:1 + nf, 1:2, l) = g(2:1 + nf, 1:2, l) - transpose(dw(:, :nf))
@@ -536,11 +586,13 @@ contains
                     g(2:6, 5, l) = df(5, :)
                 end if
                 ! Pressure drop and momentum into the wall.
-                g(1, 4, l) = sg*wl(6)
-                g(2:1 + nf, 4, l) = sg*df(6, :nf)
+                g(1, 4, l) = sg*(wl(6) + drag(1, 1))
+                g(2:1 + nf, 4, l) = sg*(df(6, :nf) + drag(2:1 + nf, 1))
+                g(:1 + nf, 2, l) = g(:1 + nf, 2, l) + drag(:1 + nf, 2)
                 if (e > 0) then
                     by(:3, l, 1) = moved(:3) - [moved(9:10), 0.0_dp]
-                    by(4, l, 1) = sg*moved(6)
+                    by(4, l, 1) = sg*(moved(6) + drag(7, 1))
+                    by(2, l, 1) = by(2, l, 1) + drag(7, 2)
                     by(5, l, 1) = moved(5)
                 end if
                 if (gate(a) == l) then

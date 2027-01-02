@@ -64,7 +64,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "e29495c91193ceca8a37ea22f443a68a30e103b9")
-set(MILCA_FORTNUM_REVISION "1a22689d1df116565f58b73aa972eb7a30dad91b")
+set(MILCA_FORTNUM_REVISION "ba6c8e058888f9ce94d782a852aff772fe542e54")
 set(MILCA_FORTIO_REVISION 26889d0c1b6c54c99e2d6d8e7f9f38c3e490c316)
 set(MILCA_FORTOPT_REVISION "5472f26953e832a869834a6dc8a3ab8728cbc3a6")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
@@ -357,7 +357,7 @@ foreach(gate derivatives physics energy covariance)
     set_tests_properties(vrmhd_${gate} PROPERTIES LABELS rm1)
 endforeach()
 target_sources(milca_core PRIVATE src/generated/milca_leaves.f90 src/core/laboratory.f90
-    src/core/sort_keys.f90 src/core/real_identity.f90 src/core/power_ledger.f90
+    src/core/sort_keys.f90 src/core/fourier_batch.f90 src/core/real_identity.f90 src/core/power_ledger.f90
     src/generated/milca_species_leaves.f90 src/core/species.f90)
 target_sources(milca_pairs PRIVATE src/generated/milca_coulomb_leaves.f90 src/pairs/ewald.f90
     src/generated/milca_ocp_leaves.f90 src/pairs/near_encounter.f90 src/pairs/pme.f90
@@ -370,7 +370,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_line_gradient.f90 src/continuum/gk_miller.f90
     src/continuum/gk_turbulent_flux.f90
-    src/generated/milca_gk_tube_leaves.f90 src/continuum/gk_tube_nonlinear.f90
+    src/generated/milca_gk_tube_leaves.f90 src/generated/milca_gk_tube_batch.f90 src/continuum/gk_tube_nonlinear.f90
     src/continuum/gk_tube_gradient.f90 src/continuum/gk_tube_species.f90 src/continuum/gk_tube_gpu.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
@@ -611,7 +611,7 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
-        coupled refactor flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift drift_wall drift_sheath viscosity charge_states charge_drifts limits low_collisionality mixture impurity_radius closure
+        coupled refactor flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift drift_wall drift_sheath viscosity wall_viscosity charge_states charge_drifts limits low_collisionality mixture impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment inner_surface inner_drift)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4
@@ -1973,6 +1973,10 @@ set_tests_properties(gk_tube_residual PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_N
 add_test(NAME gk_tube_growth COMMAND test_gk_tube_growth ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_tube_growth slow CLASSES continuum TARGETS test_gk_tube_growth)
 set_tests_properties(gk_tube_growth PROPERTIES PROCESSORS 24 ENVIRONMENT "OMP_NUM_THREADS=24")
+add_executable(test_fourier_batch test/test_fourier_batch.f90)
+target_link_libraries(test_fourier_batch PRIVATE milca)
+add_test(NAME fourier_batch COMMAND test_fourier_batch)
+milca_test_labels(fourier_batch fast CLASSES core TARGETS test_fourier_batch)
 add_executable(test_gk_tube_chain test/test_gk_tube_chain.f90)
 target_link_libraries(test_gk_tube_chain PRIVATE milca)
 add_test(NAME gk_tube_chain COMMAND test_gk_tube_chain ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
@@ -2952,6 +2956,13 @@ if(MILCA_FORTSYM_BUILD)
             -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
         milca_test_labels(gk_tube_leaf_regeneration_${language} fast CLASSES continuum TARGETS gen_gk_tube)
     endforeach()
+    add_test(NAME gk_tube_batch_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_gk_tube>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_gk_tube_batch.f90
+        -DWORK=${CMAKE_BINARY_DIR}/gk-tube-regeneration-batch
+        -DLEAF=milca_gk_tube_batch.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(gk_tube_batch_regeneration fast CLASSES continuum TARGETS gen_gk_tube)
     add_executable(gen_edge_divertor gen/gen_edge_divertor.f90)
     target_link_libraries(gen_edge_divertor PRIVATE milca_gen_support)
     add_test(NAME edge_divertor_leaf_regeneration COMMAND ${CMAKE_COMMAND}

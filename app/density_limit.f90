@@ -68,7 +68,7 @@ program density_limit
         line*limit%dark/limit%factor
     if (limit%first < limit%factor*(1 - 1.0e-6_dp)) print '(a, t40, es12.4)', &
         'jump to a colder edge before [m^-3]', line*limit%first/limit%factor
-    print '(a, t40, 2es12.4)', 'T_e(0) before, 1 % above it [eV]', exp(limit%state%u(1, 0)), limit%after
+    print '(a, t40, es12.4)', 'T_e on the axis [eV]', exp(limit%state%u(1, 0))
     print '(a, t40, es12.4)', 'radiated power [W]', radiated
     print '(a, t40, es12.4)', 'its part of the heating', radiated/(radiated + edge)
     print '(a, t40, es12.4)', 'passage at 1 % above the limit [s]', limit%passage/sqrt(0.01_dp)

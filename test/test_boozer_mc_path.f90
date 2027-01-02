@@ -96,12 +96,12 @@ program test_boozer_mc_path
     case ('derivatives'); call derivatives()
     case ('losses'); call losses()
     case ('kicks'); call kicks()
-    case ('gpu_double'); call gpu(.false.)
-    case ('gpu_single'); call gpu(.true.)
-    case ('gpu_collisions_double'); call gpu_collisions(.false.)
-    case ('gpu_collisions_single'); call gpu_collisions(.true.)
-    case ('gpu_flights_double'); call gpu_flights(.false.)
-    case ('gpu_flights_single'); call gpu_flights(.true.)
+    case ('gpu_double'); call gpu(.false., 0); call gpu(.false., 12)
+    case ('gpu_single'); call gpu(.true., 0); call gpu(.true., 12)
+    case ('gpu_collisions_double'); call gpu_collisions(.false., 0); call gpu_collisions(.false., 125)
+    case ('gpu_collisions_single'); call gpu_collisions(.true., 0); call gpu_collisions(.true., 125)
+    case ('gpu_flights_double'); call gpu_flights(.false., 0); call gpu_flights(.false., 125)
+    case ('gpu_flights_single'); call gpu_flights(.true., 0); call gpu_flights(.true., 125)
     case default; error stop 'unknown case'
     end select
 contains
@@ -261,8 +261,9 @@ contains
 
     ! The card against the CPU. Both take the same steps, so in double only rounding differs, which
     ! grows along the orbit. In single the rates carry a rounding of 6e-8 each.
-    subroutine gpu(single)
+    subroutine gpu(single, tail)
         logical, intent(in) :: single
+        integer, intent(in) :: tail !! markers per thread left to the CPU
         integer, parameter :: steps = 200
         type(boozer_mc_gpu_t) :: g
         type(boozer_mc_control_t) :: control
@@ -275,6 +276,7 @@ contains
         integer, allocatable :: count(:)
         real(dp), allocatable :: energies(:)
         call boozer_mc_gpu_init(g, f, single, status)
+        g%tail = tail
         if (status /= BOOZER_MC_OK) error stop 'no card'
         call directions(dx, l)
         y(:, :, 1) = y0; y(:, :, 2) = y0
@@ -405,8 +407,9 @@ contains
 
     ! Collisions and tally on the card against the CPU, with the same random numbers. Births of the
     ! plasma and given ones, each of the latter with its own energy and weight.
-    subroutine gpu_collisions(single)
+    subroutine gpu_collisions(single, tail)
         logical, intent(in) :: single
+        integer, intent(in) :: tail !! markers per thread left to the CPU
         integer, parameter :: markers = 2000
         type(boozer_mc_gpu_t) :: g
         type(boozer_mc_control_t) :: control
@@ -425,6 +428,7 @@ contains
             status, [500.0_dp, 450.0_dp, 380.0_dp, 220.0_dp, 60.0_dp])
         if (status /= BOOZER_MC_OK) error stop 'profiles'
         call boozer_mc_gpu_init(g, f, single, status)
+        g%tail = tail
         if (status /= BOOZER_MC_OK) error stop 'no card'
         do k = 1, 3
             sums(k)%shells = 10; sums(k)%lowest = log(1e2_dp*qe); sums(k)%spacing = 1.5_dp
@@ -510,8 +514,9 @@ contains
 
     ! Charge exchange and ways outside of the plasma, which the host does, against the CPU: one marker
     ! makes several of both, takes odd counts of random numbers and ends in either.
-    subroutine gpu_flights(single)
+    subroutine gpu_flights(single, tail)
         logical, intent(in) :: single
+        integer, intent(in) :: tail !! markers per thread left to the CPU
         integer, parameter :: markers = 3000
         type(boozer_mc_gpu_t) :: g
         type(boozer_mc_control_t) :: control
@@ -530,6 +535,7 @@ contains
             status)
         if (status /= BOOZER_MC_OK) error stop 'profiles'
         call boozer_mc_gpu_init(g, f, single, status)
+        g%tail = tail
         if (status /= BOOZER_MC_OK) error stop 'no card'
         control%markers = markers; control%tolerance = 1e-8_dp; control%edge = 0.4_dp
         control%t_max = 6*pi/(f%variation*speed); control%collision_steps = 4

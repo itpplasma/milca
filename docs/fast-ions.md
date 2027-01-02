@@ -165,7 +165,7 @@ fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumpt
 - The ionisation of an atom below 10 keV per mass number has the stopping cross section at 10 keV, where the fit begins.
 - Toroidal Alfvén waves and turbulence do not move the ions.
 - The rounding of a marker depends on the others that its thread advances together. Single ions of two runs therefore differ after some collisions, and the sums within their standard errors. A run on one thread is reproducible.
-- A deuteron of 75 keV in the example costs 0.33 s on one core, 87 s on 14 cores for 4000. They give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
+- A deuteron of 75 keV in the example costs 0.14 s of one core on an EPYC 9455 (2000 ions in 8.7 s on 32 threads), and 20000 ions take 52 s on an RTX PRO 6000 with 16 threads. 4000 ions give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
 
 ## Sources
 
