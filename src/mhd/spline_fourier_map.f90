@@ -2440,8 +2440,13 @@ contains
         !! d = -g: band Cholesky of the R, Z (and spline lambda) block, and for
         !! harmonic lambda the Schur complement of its border. delta follows
         !! the inertia_newton_t policy (raised on a failed factor or a rejected
-        !! ratio test, or a trial that folds by sf_map_fold_check). Converged when |g| <= tolerance |g_0|, or when three
-        !! successive steps change W by less than its roundoff band while
+        !! ratio test, or a trial that folds by sf_map_fold_check). Converged
+        !! when |g| <= tolerance |g_0|, with the harmonic lambda after an undamped step or
+        !! at an indefinite Hessian only (a damped step leaves the soft directions
+        !! unsolved, however small |g| is there), or when three
+        !! successive steps change W by less than its roundoff band, with the
+        !! harmonic lambda only where the undamped step gains no ulp of W, folds or
+        !! has an indefinite Hessian, while
         !! |g| <= sqrt(tolerance) |g_0|. A stationary state is a minimum only
         !! where the Hessian is positive definite (Nocedal and Wright, Theorem
         !! 2.4): its Cholesky factor at delta = 0 in the last step certifies
@@ -2481,8 +2486,11 @@ contains
         logical :: talk, accepted, folded
         ! fixed boundary: the delta = 0 factor of this and of the last accepted
         ! step failed, and the delta = 0 trial of this step folded
-        logical :: indefinite_now, last_indefinite, newton_folded, floor_first
+        logical :: indefinite_now, last_indefinite, newton_folded, floor_first, settles, spent
         talk = .false.
+        ! the harmonic lambda fixes the angle, so the Newton steps end undamped. A free lambda
+        ! leaves the curved valley of relabelling, where only W decides
+        settles = map%harmonic .and. .not. present(boundary)
         indefinite_now = .false.; last_indefinite = .false.; newton_folded = .false.
         if (present(verbose)) talk = verbose
         status = SF_BAD_INPUT
@@ -2541,7 +2549,8 @@ contains
             report%energy = energy; report%gradient = gnorm
             if (talk) print '(a,i4,es24.15,2es11.3)', 'spline-Fourier Newton ', it - 1, &
                 energy, gnorm/max(tiny(1.0_dp), report%initial_gradient), delta
-            if (gnorm <= tolerance*report%initial_gradient .and. abs(cnow) <= tolerance) then
+            if (gnorm <= tolerance*report%initial_gradient .and. abs(cnow) <= tolerance .and. &
+                (.not. settles .or. last_indefinite .or. .not. report%damping > 0)) then
                 status = SF_OK
                 call second_order()
                 return
@@ -2622,7 +2631,7 @@ contains
             ! before raising it (raising from the rejected value made the
             ! shift oscillate for 30 steps on the CTH-like deck)
             if (present(boundary)) delta = opt%delta_last/3
-            accepted = .false.; floor_first = .false.
+            accepted = .false.; floor_first = .false.; spent = .false.
             do attempt = 1, 60
                 t0 = wall_seconds()
                 fac = ab
@@ -2661,6 +2670,7 @@ contains
                 report%at_floor = .not. delta > 0 .and. predicted <= &
                     opt%roundoff_band*epsilon(1.0_dp)*abs(energy)
                 if (attempt == 1) floor_first = report%at_floor
+                if (attempt == 1) spent = predicted <= epsilon(1.0_dp)*abs(energy)
                 if (present(boundary)) d(gidx) = matmul(tgauge, d(gidx))
                 y0 = map%y
                 if (bord) then
@@ -2719,6 +2729,10 @@ contains
                     accepted = mtrial < merit
                 else if (local == SF_OK) then
                     accepted = inertia_newton_accept(opt, energy, trial, predicted, gnorm, gtrial)
+                    ! the gradients still resolve a change that W does not, and along a
+                    ! curved valley |g| rises in a good step
+                    if (settles .and. predicted <= opt%roundoff_band*epsilon(1.0_dp)*abs(energy)) &
+                        accepted = accepted .or. gradient_decrease() >= opt%eta_accept*predicted
                 end if
                 if (talk) print '(a,i3,4es12.4,l2)', '  trial ', attempt, delta, predicted, &
                     energy - trial, gtrial, accepted
@@ -2739,7 +2753,9 @@ contains
                 if (.not. present(boundary)) call no_minimum()
                 return
             end if
-            opt%delta_last = delta
+            ! the last shift used survives an undamped step, as in IPOPT: from delta_first every
+            ! soft direction costs ten steps again
+            if (.not. settles .or. delta > 0) opt%delta_last = delta
             last_indefinite = indefinite_now
             report%fold_limited = newton_folded
             if (present(boundary)) then
@@ -2749,7 +2765,8 @@ contains
                 report%boundary_step_damping = delta
             end if
             stalled = merge(stalled + 1, 0, max(energy - trial, predicted) <= &
-                opt%roundoff_band*epsilon(1.0_dp)*abs(energy))
+                opt%roundoff_band*epsilon(1.0_dp)*abs(energy) .and. &
+                (.not. settles .or. spent .or. indefinite_now .or. newton_folded))
             gprev = gnorm
             energy = trial; gnorm = gtrial; cnow = ctrial
             ! the step moves the boundary normal to itself, which bunches its
@@ -2811,9 +2828,26 @@ contains
         report%iterations = max_iterations
         report%energy = energy; report%gradient = gnorm
         status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient &
-            .and. abs(cnow) <= tolerance)
+            .and. abs(cnow) <= tolerance .and. &
+            (.not. settles .or. last_indefinite .or. .not. report%damping > 0))
         if (status == SF_OK) call second_order()
     contains
+        real(dp) function gradient_decrease() result(decrease)
+            ! W(y0) - W(y0 + d) by the trapezoidal rule from the gradients at both ends, with
+            ! an error of third order in d
+            integer :: slot_, k_, f_
+            decrease = 0
+            do slot_ = 1, map%nbasis
+                do f_ = 1, map%nband
+                    do k_ = 1, nm
+                        associate (at => sf_map_dof(map, slot_, k_, f_))
+                            decrease = decrease - 0.5_dp*(gv(at) + g(slot_, k_, f_))*d(at)
+                        end associate
+                    end do
+                end do
+            end do
+        end function
+
         subroutine second_order()
             ! fixed boundary: the last step's delta = 0 Cholesky factor, else
             ! the inertia at the returned state

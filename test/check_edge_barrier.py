@@ -54,4 +54,11 @@ check("bootstrap current", current, float(line.split()[2]), 2e-3 * abs(current))
 # the coarse mesh misses force balance by a fifth, a dropped term or flipped sign by one or more
 v = np.array([x.split() for x in output(barrier, "wout_kink.nc").splitlines()], float)
 check("force error", np.max(v[v[:, 0] < 0.8, 2]) / np.max(abs(v[:, 1])), 0, 0.3)
+
+# JET, 11.2 kPa, with a reference angle: force balance in the barrier at the minimum of the energy. A Newton that
+# stops in the soft valley of the angle leaves 0.23. The mesh alone leaves 0.01 (trust-region solution).
+height.BUILD = pathlib.Path(nested).parent
+c.update(R=2.95, a=0.9, kappa=1.75, delta=0.3, B=2.4, I=2.5e6, angle=4, m=16)
+f = height.equilibrium("jet", c, 11200, 1 / np.interp(height.S, [0, 1], [1.05, 4.2]))
+check("force error in the barrier", f["error"], 0, 0.03)
 sys.exit(1 if failed else 0)

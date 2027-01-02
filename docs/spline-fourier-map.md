@@ -182,6 +182,13 @@ Cholesky or a rejected ratio test with the predicted decrease
 $-\tfrac12g^Td+\tfrac12\delta\,d^T\mathrm{diag}(H)d$ (`inertia_newton_t`).
 Stop at $|g|\le\mathrm{tol}\,|g_0|$, or after three steps inside the
 roundoff band of $W$ with $|g|\le\mathrm{tol}^{1/2}|g_0|$ (the valley).
+With the harmonic $\lambda$, which fixes the angle, both need more: the last step has $\delta=0$ or
+an indefinite Hessian, and the step with $\delta=0$ gains no ulp of $W$, folds or has an indefinite Hessian. A step with $\delta>0$ makes
+$|g|$ small and leaves the soft directions. At the edge barrier of JET it stopped with $W$ too high
+by $2\cdot10^{-11}$ of it and a force error of 0.23 instead of 0.01 of the largest pressure
+gradient. There $\delta$ starts at a third of the last $\delta>0$, also after a step with $\delta=0$,
+and inside the roundoff band of $W$ the decrease is $-\tfrac12(g+g')^Td$ with the gradient $g'$
+after the step.
 The stopped state is a minimum only where the reduced Hessian is positive
 definite ([unstable decks](#unstable-decks)).
 
