@@ -3,6 +3,7 @@
 # Linear part of the small Cyclone case, gk_tube_turb against GX, both on the card, from one initial state.
 # usage, in an empty folder: sbatch growth.sbatch REPOSITORY GK_TUBE_TURB GX PYTHON [NU "NV NMU" ...]      PYTHON: with numpy and netCDF4
 # NU: collision frequency of the Dougherty operator, then the velocity grids. Without them the collisionless table
+# V2=.true. of the environment: v^2 of the curvature drift in MILCA as in GX
 set -u
 S=$1/benchmarks/gk2-cbc-gx; milca=$2; gx=$3; python=$4; nu=${5:-0}
 if [ $# -gt 5 ]; then grids=("${@:6}"); else grids=("8 4" "8 8" "16 8" "24 12" "24 24"); fi
@@ -19,7 +20,7 @@ for r in "${grids[@]}"; do
 &gk2
  eik='cbc24.eik.out', out='m$n', nx=48, ny=16, nv=$1, nmu=$2, y0=10, jtwist=5, fprim=0.8, tprim=2.49, par_fourier=.true.,
  nu=$nu, damp_ends=0.1, nu_v=1, p_v=$(($1 / 2 < 20 ? $1 / 2 : 20)), nu_v_kpar=.true., d_perp=0.05, p_perp=2, t_max=120, dt_max=0.01, cfl=5,
- dt_out=0.5, t_avg=60, nonlinear=.false., phi_out=.true., device='gpu', precision='double'
+ dt_out=0.5, t_avg=60, nonlinear=.false., phi_out=.true., device='gpu', precision='double', v2_hermite=${V2:-.false.}
 /
 N
     $milca m$n.nml > m$n.log; $python -I $S/growth.py $1 $2 m$n g$n 60 120 >> growth.csv

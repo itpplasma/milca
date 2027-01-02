@@ -45,20 +45,20 @@ module milca_gk_tube_gpu
     end type
 
     interface
-        integer(c_int) function gk_gpu_create_f32(n, p, kx, ky, v, mu, bmag, dbdz, dv, hvk, w, sf, j0, den, cvd, gbd, hyp, endw, wz, &
+        integer(c_int) function gk_gpu_create_f32(n, p, kx, ky, v, mu, bmag, dbdz, dv, hvk, v2_rest, w, sf, j0, den, cvd, gbd, hyp, endw, wz, &
             fluxfac, avgden, lv, ly, j1, k2, vp, nchain, ch_n, ch_j, ch_i, handle) bind(c)
             import :: c_ptr, c_int, c_double
             integer(c_int), intent(in) :: n(*), ch_n(*), ch_j(*), ch_i(*)
-            real(c_double), intent(in) :: p(*), kx(*), ky(*), v(*), mu(*), bmag(*), dbdz(*), dv(*), hvk(*), w(*), sf(*), j0(*), &
+            real(c_double), intent(in) :: p(*), kx(*), ky(*), v(*), mu(*), bmag(*), dbdz(*), dv(*), hvk(*), v2_rest(*), w(*), sf(*), j0(*), &
                 den(*), cvd(*), gbd(*), hyp(*), endw(*), wz(*), fluxfac(*), avgden(*), lv(*), ly(*), j1(*), k2(*), vp(*)
             integer(c_int), value :: nchain
             type(c_ptr), intent(out) :: handle
         end function
-        integer(c_int) function gk_gpu_create_f64(n, p, kx, ky, v, mu, bmag, dbdz, dv, hvk, w, sf, j0, den, cvd, gbd, hyp, endw, wz, &
+        integer(c_int) function gk_gpu_create_f64(n, p, kx, ky, v, mu, bmag, dbdz, dv, hvk, v2_rest, w, sf, j0, den, cvd, gbd, hyp, endw, wz, &
             fluxfac, avgden, lv, ly, j1, k2, vp, nchain, ch_n, ch_j, ch_i, handle) bind(c)
             import :: c_ptr, c_int, c_double
             integer(c_int), intent(in) :: n(*), ch_n(*), ch_j(*), ch_i(*)
-            real(c_double), intent(in) :: p(*), kx(*), ky(*), v(*), mu(*), bmag(*), dbdz(*), dv(*), hvk(*), w(*), sf(*), j0(*), &
+            real(c_double), intent(in) :: p(*), kx(*), ky(*), v(*), mu(*), bmag(*), dbdz(*), dv(*), hvk(*), v2_rest(*), w(*), sf(*), j0(*), &
                 den(*), cvd(*), gbd(*), hyp(*), endw(*), wz(*), fluxfac(*), avgden(*), lv(*), ly(*), j1(*), k2(*), vp(*)
             integer(c_int), value :: nchain
             type(c_ptr), intent(out) :: handle
@@ -255,7 +255,7 @@ contains
         type(gk_nl_t), intent(in) :: s
         logical, intent(in) :: single, derivatives
         integer, intent(out) :: status
-        integer(c_int) :: n(10)
+        integer(c_int) :: n(11)
         real(dp) :: p(14), ly(s%nmu, s%nmu, s%nz), vp(s%nmu, s%nz)
         real(dp), allocatable :: j0(:, :, :, :), j1(:, :, :, :), k2(:, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), endw(:, :, :)
         integer :: i, j, k
@@ -263,7 +263,8 @@ contains
         if (.not. s%par_fourier .or. (s%nu_v > 0 .and. .not. s%nu_v_kpar)  .or. s%nu_mu > 0 .or. s%rkc%stages >= 2 .or. .not. s%linear) return
         g%single = single; g%nv = s%nv; g%nmu = s%nmu; g%nz = s%nz; g%nkx = s%nkx; g%nky = s%nky
         g%d_perp = s%d_perp; g%nu_v = s%nu_v
-        n = [s%nx, s%ny, s%nv, s%nmu, s%nz, s%nkx, s%nky, merge(1, 0, s%nonlinear), merge(1, 0, s%nu_v > 0), merge(1, 0, derivatives)]
+        n = [s%nx, s%ny, s%nv, s%nmu, s%nz, s%nkx, s%nky, merge(1, 0, s%nonlinear), merge(1, 0, s%nu_v > 0), merge(1, 0, derivatives), &
+            merge(1, 0, s%v2_hermite)]
         p = [s%gradpar, s%tau_ie, s%fprim, s%tprim, s%kxfac, s%damp_ends, s%cfl, s%dt_max, s%rate_lin, s%nu, s%vt, s%zt, s%density*s%charge, &
             s%ends_step]
         do k = 1, s%nz
@@ -280,11 +281,11 @@ contains
             end do
         end do
         if (single) then
-            status = gk_gpu_create_f32(n, p, s%kx, s%ky, s%v, s%mu, s%bmag, s%dbdz, s%dv, s%hvk, s%w, s%sf, j0, den, cvd, gbd, s%hyp, &
+            status = gk_gpu_create_f32(n, p, s%kx, s%ky, s%v, s%mu, s%bmag, s%dbdz, s%dv, s%hvk, s%v2_rest, s%w, s%sf, j0, den, cvd, gbd, s%hyp, &
                 endw, s%wz, s%fluxfac, s%avgden, s%lv, ly, j1, k2, vp, s%nchain, s%ch_n, s%ch_j, s%ch_i, g%handle)
             if (status == 0) g%bytes = gk_gpu_bytes_f32(g%handle)
         else
-            status = gk_gpu_create_f64(n, p, s%kx, s%ky, s%v, s%mu, s%bmag, s%dbdz, s%dv, s%hvk, s%w, s%sf, j0, den, cvd, gbd, s%hyp, &
+            status = gk_gpu_create_f64(n, p, s%kx, s%ky, s%v, s%mu, s%bmag, s%dbdz, s%dv, s%hvk, s%v2_rest, s%w, s%sf, j0, den, cvd, gbd, s%hyp, &
                 endw, s%wz, s%fluxfac, s%avgden, s%lv, ly, j1, k2, vp, s%nchain, s%ch_n, s%ch_j, s%ch_i, g%handle)
             if (status == 0) g%bytes = gk_gpu_bytes_f64(g%handle)
         end if

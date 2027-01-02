@@ -8,6 +8,7 @@
 !! time average of Q_i over t >= t_avg with its standard error from the
 !! integrated autocorrelation time.
 !! precision = 'single' or 'double' of the steps, by default single on the card and double on the processor.
+!! v2_hermite = .true. takes v^2 in the curvature drift as GX does, for comparisons with it at few parallel velocities.
 !! device = 'gpu' takes the steps on the card (MILCA_ENABLE_CUDA). It
 !! also writes OUT.balance.dat: t, W, dW/dt from the right-hand side and its parts drive, filter, viscosity,
 !! ends and collisions, and OUT.qky.dat: t and the heat flux per k_y.
@@ -34,10 +35,11 @@ program gk_tube_turb
     real(dp) :: y0 = 28.2_dp, fprim = 0.8_dp, tprim = 2.49_dp, tau_ie = 1, d_perp = 0.05_dp, nu_v = 1, &
         nu_mu = 0, nu = 0, damp_ends = 0, cfl = 0.9_dp, dt_max = 0.05_dp, t_max = 400, dt_out = 0.5_dp, t_avg = 200, &
         init_amp = 1e-3_dp, x0 = 10, line_length = 1, ends_step = 0
-    logical :: nonlinear = .true., phi_out = .false., par_fourier = .false., nu_v_kpar = .false.
+    logical :: v2_hermite = .false., nonlinear = .true., phi_out = .false., par_fourier = .false., nu_v_kpar = .false.
     namelist /gk2/ eik, out, nx, ny, nv, nmu, jtwist, y0, fprim, tprim, tau_ie, d_perp, p_perp, nu_v, p_v, &
         nu_mu, nu, p_mu, cfl, dt_max, t_max, dt_out, t_avg, init_amp, seed, nonlinear, phi_out, &
-        par_fourier, damp_ends, nu_v_kpar, rkc_stages, device, precision, line, line_length, x0, ends_step, checkpoint
+        par_fourier, damp_ends, nu_v_kpar, rkc_stages, device, precision, line, line_length, x0, ends_step, checkpoint, &
+        v2_hermite
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
@@ -65,7 +67,7 @@ program gk_tube_turb
     s%fprim = fprim; s%tprim = tprim; s%tau_ie = tau_ie; s%nonlinear = nonlinear
     s%d_perp = d_perp; s%p_perp = p_perp; s%nu_v = nu_v; s%p_v = p_v; s%nu_mu = nu_mu; s%p_mu = p_mu; s%nu = nu
     s%cfl = cfl; s%dt_max = dt_max
-    s%par_fourier = par_fourier; s%damp_ends = damp_ends; s%nu_v_kpar = nu_v_kpar
+    s%par_fourier = par_fourier; s%damp_ends = damp_ends; s%nu_v_kpar = nu_v_kpar; s%v2_hermite = v2_hermite
     s%rkc_stages = rkc_stages; s%ends_step = ends_step
     call gk_nl_init(s, g, st)
     if (st /= 0) error stop 'gk_nl_init'
@@ -190,7 +192,7 @@ contains
         real(dp), allocatable :: x(:)
         x = [real(dp) :: nx, ny, nv, nmu, s%jtwist, p_perp, p_v, p_mu, seed, rkc_stages, y0, fprim, tprim, tau_ie, d_perp, nu_v, nu_mu, nu, &
             damp_ends, cfl, dt_max, dt_out, init_amp, s%x0, ends_step, merge(1, 0, [nonlinear, phi_out, par_fourier, nu_v_kpar, gpu, &
-            precision == 'single']), s%rate_lin, s%gradpar, s%kxfac, s%bmag, s%kperp2]
+            precision == 'single', v2_hermite]), s%rate_lin, s%gradpar, s%kxfac, s%bmag, s%kperp2]
     end function settings
 
     !> First under another name, so that an interruption while it is written leaves the former one.

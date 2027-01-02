@@ -32,7 +32,7 @@
 !! k_y > 0, w = 1 - 2 x^2/(1 + x^4) with x the distance from the nearer chain
 !! end in units of 1/8 of its length; nu_v_kpar replaces the Hermite filter
 !! rate by GX's hypercollisions nu_v 2.3 (p + 1/2) m^p/M^(p + 1/2) |gradpar d/dz|
-!! with |d/dz| on the periodically extended chain.
+!! with |d/dz| on the periodically extended chain; v2_hermite takes the v^2 of the curvature drift as GX does.
 module milca_gk_tube_nonlinear
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
@@ -48,7 +48,7 @@ module milca_gk_tube_nonlinear
     public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, gk_nl_measure_rate, &
         gk_nl_noise, GK_POWERS, &
         gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment, gk_nl_line, gk_nl_chain_apply, &
-        gk_nl_moments, gk_nl_add_bracket, gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide
+        gk_nl_moments, gk_nl_add_bracket, gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide, gk_nl_v2_rest
     real(dp), parameter :: pi = 4*atan(1.0_dp)
     !> Applications of the linear terms in a power iteration for their spectral radius
     integer, parameter :: GK_POWERS = 30
@@ -182,6 +182,8 @@ contains
         damp = [(merge(s%nu_v*2.3_dp*(s%p_v + 0.5_dp)*real(m, dp)**s%p_v/real(s%nv - 1, dp)**(s%p_v + 0.5_dp) &
             *abs(s%gradpar), 0.0_dp, m > 2), m=0, s%nv - 1)]
         s%hvk = filter_matrix(ph, damp, lam)
+        damp = [(merge(-s%nv, 0, m == s%nv - 1), m=0, s%nv - 1)]
+        s%v2_rest = filter_matrix(ph, damp, lam)
         ph = laguerre_functions(y)
         lam = wy*exp(y)
         damp = [(merge(s%nu_mu*(real(m, dp)/max(1, s%nmu - 1))**s%p_mu, 0.0_dp, m > 1), m=0, s%nmu - 1)]
@@ -219,7 +221,7 @@ contains
         ! bound of streaming, mirror force and drift plus the dissipation rates.
         s%rate_lin = maxval(abs(s%v))*abs(s%gradpar)*2/s%dz &
             + maxval(s%mu)*abs(s%gradpar)*maxval(abs(s%dbdz))*norm2(s%dv) &
-            + maxval(abs(s%cvd))*maxval(s%v**2) + maxval(abs(s%gbd))*maxval(s%mu)*maxval(g%bmag) &
+            + maxval(abs(s%cvd))*(maxval(s%v**2) + merge(s%nv, 0, s%v2_hermite)) + maxval(abs(s%gbd))*maxval(s%mu)*maxval(g%bmag) &
             + maxval(s%hyp) + merge(s%nu_v*2.3_dp*(s%p_v + 0.5_dp)/sqrt(s%nv - 1.0_dp)*abs(s%gradpar)*s%nz/2, &
             s%nu_v, s%nu_v_kpar) + s%nu_mu + s%damp_ends
         s%rate_coll = s%nu*(s%nv + 4*s%nmu*maxval(g%bmag)/bmin + maxval(s%kperp2))
