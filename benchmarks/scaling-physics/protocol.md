@@ -38,7 +38,7 @@ Scans at otherwise fixed dimensionless variables. \(\omega\tau\propto\beta^{x_\b
 | NSTX | | -0.8 to -1.2, taken as -1.0 ± 0.2 |
 
 Values without a printed error get ± 0.15. Sources: text of [Frassinetti et al. 2016](https://www.osti.gov/servlets/purl/1820862) and
-[2017](https://www.osti.gov/servlets/purl/1820863), which quote the original papers, and of [Luce et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) for \(x_\beta\) of DIII-D. The
+[2017](https://www.osti.gov/servlets/purl/1820863), which quote the original papers, and of [Petty et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) for \(x_\beta\) of DIII-D. The
 mean over devices and the scatter between them (half-t, 3 degrees of freedom, scale 0.5) are fitted, and the mean with its error is the prior of the common
 exponent. Variant `scans-wide`: with the scatter added to the error.
 
@@ -78,8 +78,9 @@ Candidates: effective ripple (known to fail), and measures of the turbulence thr
 ## Changes after the first result
 
 - NumPyro samples with a target acceptance of 0.99 instead of 0.95, because 1 and 10 of 6000 steps diverged.
-- MAST: the source of 2016 prints 0.82 ± 0.01, that of 2017 ≈ 0.8. The ± 0.1 of the table is larger than printed and was kept. With 0.01 the mean of \(x_\nu\) over the devices is -0.60 instead of -0.59,
-  with the same error of 0.11 to 0.12.
+- MAST: the original, [Valovic et al. 2011](https://doi.org/10.1088/0029-5515/51/7/073045), prints \(\nu_*^{-0.82\pm0.1}\) in its abstract, as in the table. The ± 0.01 quoted in 2016 is a misprint there. With 0.01 the
+  mean of \(x_\nu\) over the devices would be -0.60 instead of -0.59.
+- DIII-D: the abstract of [Petty et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) prints \(\beta^{0.03\pm0.11}\) in H-mode, as in the table, and \(\beta^{-0.05\pm0.10}\) in L-mode.
 - The fit in variables that contain \(\tau\) was added as a demonstration. No prior, law or criterion depends on it.
 - Features of the Gaussian process stop when they leave 5 % of its variance, which enters the error, or at 500 of them.
 - Rows calculated with gyrokinetic modes keep the changes \(S_j\) of the closed laws.
