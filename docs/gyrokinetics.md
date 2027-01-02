@@ -1026,6 +1026,15 @@ with `P n` the solution of quasineutrality for the density `n`, `E` the hypervis
 adjoint of the right-hand side for the price of two right-hand sides. Value, tangent and adjoint run on the card (`gk_gpu_rhs`, `_jvp`, `_vjp`), those of a
 time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f90)).
 
+[gk_tube_modes.f90](../src/continuum/gk_tube_modes.f90) gives the dominant linear mode `A q = -i omega q` and the quasilinear weight of its heat flux per `k_y <|phi|^2>`, with the
+derivatives of both. With `D = dA/d(a/L_T)` and `N = sum w_z |phi|^2` the weight is `(q, D q)/(2 k_y N)`, because `(q, D q)` is the work of the temperature gradient, and
+
+```
+d omega = i <l, dA q>,   <l, q> = 1,        dW = -(u, dA q),   (A + i omega)^+ u = dW/dq,   <u, q> = 0.          (T2a)
+```
+
+`l` and `u` are steady states of time steps with the shifted adjoint operator, which decay at the distance in growth to the next mode. One adjoint run gives `dW` in every parameter.
+
 | Check | Result |
 |---|---|
 | right-hand side, tangent, adjoint and ten adaptive steps of the card against the CPU, random state (CTest `gk_tube_gpu`) | 6e-15 in double, 6e-7 in single precision |
@@ -1033,6 +1042,8 @@ time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f
 | tangent against central differences, adjoint against the pairing, right-hand side and time step (CTest `gk_tube_gradient`) | 3e-10, 8e-15 |
 | complex frequency of the ion mode against the [line](#field-line-integral), `k_y rho` = 0.2, 0.3, 0.4, 0.5 (CTest `gk_tube_growth`) | 0.4, 0.2, 0.2, 0.3 % with 32 x 24 velocities, 0.6, 0.3, 0.5, 0.8 % with 32 x 16 |
 | its derivatives in both gradients at `k_y rho = 0.3`, from the left and right eigenvectors of the time step, against the adjoint of the line | 1.6 %, and the tube changes by 3.3 % from 32 x 16 to 32 x 24 velocities |
+| frequency and quasilinear weight of the ion mode, derivatives in gradients, filter and hyperviscosity by adjoint equations against central differences (CTest `gk_tube_gradient`) | 5e-5 of the largest, the noise of the differences |
+| weight of the heat flux at `k_y rho = 0.3` against the line, its derivatives in both gradients (CTest `gk_tube_growth`) | 0.1 %, 1.2 % of the largest. With 16 x 8 velocities 2 % and 7 % |
 | zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2, steady state of the discrete equations at 3072 velocities and 64 points (CTest `gk_tube_residual`) | 0.4, 0.1 % |
 | zonal residual of the runs in time against that steady state at their own 24 and 48 velocities | within 0.07 % |
 
@@ -1062,7 +1073,7 @@ The number of parallel velocities has to be even. With an odd number one node li
 With 16 parallel velocities and no filter the residual is 13 % too high at `k_x rho = 0.05`.
 
 Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single precision, setup, transfers and diagnostics included. `Q_i` is the mean over `t` from
-300 to 1000 and over three random initial states, its error comes from their spread, for one or two runs from the autocorrelation time
+300 to 1000 and over three random initial states, its error comes from their spread
 ([heat_flux.csv](../benchmarks/gk2-cbc-gx/heat_flux.csv)):
 
 | Code, velocities | steps | s per step | total | `Q_i` |
@@ -1071,12 +1082,14 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 | MILCA, 8 x 8 | 49000 | 0.0041 | 3.3 min | 7.38 +- 0.08 |
 | MILCA, 16 x 8 | 67100 | 0.0088 | 9.8 min | 6.71 +- 0.23 |
 | GX 3865a53 (RK3, 3 stages), 8 x 4 | 38800 | 0.0094 | 6.1 min | 6.74 +- 0.05 |
-| GX, 8 x 8 | 44000 | 0.018 | 13.2 min | 7.62 +- 0.18, one run |
-| GX, 16 x 8 | 71200 | 0.029 | 34.5 min | 6.64 +- 0.14, two runs |
+| GX, 8 x 8 | 44000 | 0.018 | 13.2 min | 7.85 +- 0.12 |
+| GX, 16 x 8 | 71200 | 0.029 | 34.5 min | 6.80 +- 0.17 |
 
 - MILCA takes a quarter of the time of GX at 8 x 4 and 8 x 8 velocities and 28 % of it at 16 x 8.
-- At 16 x 8 velocities the heat fluxes agree, 1 % apart with a statistical error of 4 %. At 8 x 8 they are 3 % apart with an error of 3 %. At 8 x 4 that of MILCA is 12 % higher.
-- The cause is the grid of 4 perpendicular velocities. GX rises by 13 % from 4 to 8 perpendicular moments, MILCA stays within its error. GX at 8 x 4 is close to 16 x 8 only
+- At 16 x 8 velocities the heat fluxes are 1.5 % apart with a statistical error of 4 %. At 8 x 8 that of MILCA is 6 % lower with an error of 2 %, at 8 x 4 it is 12 % higher.
+  The cause of the difference at 8 x 8 is open.
+- The values of MILCA were computed before the change of the alternating mode on `k_y = 0` [below](#flux-tube-electrons). Its effect with Boltzmann electrons is not yet measured.
+- At 8 x 4 the cause is the grid of 4 perpendicular velocities. GX rises by 17 % from 4 to 8 perpendicular moments, MILCA stays within its error. GX at 8 x 4 is close to 16 x 8 only
   because the errors of both directions cancel. The codes share the Hermite functions in `v_par`, but MILCA takes nodes in `mu B_min` and GX Laguerre moments in `mu B(z)`.
   Without bracket, in a smaller box, the growth rates differ in the same way. At 24 x 24 velocities they agree within 0.5 % for `k_y rho` from 0.2 to 0.5
   ([growth.csv](../benchmarks/gk2-cbc-gx/growth.csv)):
@@ -1086,6 +1099,9 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 | `k_y rho = 0.3` | 0.134, 0.136, 0.131, 0.124, 0.126 | 0.125, 0.134, 0.128, 0.126, 0.126 |
 | `k_y rho = 0.5` | 0.161, 0.161, 0.146, 0.133, 0.138 | 0.147, 0.158, 0.139, 0.141, 0.137 |
 
+- Collisions remove the dependence on the grid. With `nu = 0.05 v_t/a` the growth rates change by less than 0.1 % from 16 x 8 to 16 x 16 velocities for `k_y rho` from 0.1 to 0.5, and both
+  codes agree within 0.1 % on either grid ([growth_nu005.csv](../benchmarks/gk2-cbc-gx/growth_nu005.csv)). The heat fluxes of this case
+  are not yet compared.
 - On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. MILCA uses 249 MB of the card.
 - On the processor a step of the 8 x 4 case takes 0.033 s with 32 threads of an EPYC 9455 (sCluster) and one of the 16 x 8 case 0.11 s, which makes 22 min and 2.0 h for the runs.
   The transforms take 16 velocities or 16 points at a time with split real and imaginary parts

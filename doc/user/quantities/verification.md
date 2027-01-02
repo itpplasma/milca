@@ -490,14 +490,18 @@ flowchart TB
     linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     gyrokinetics ---|"0.4 %"| quasilinear
     linkStyle 7 stroke:#888888,stroke-width:3px
-    gyrokinetics ---|"0.7 %"| quasilinear
+    gyrokinetics ---|"0.1 %"| quasilinear
     linkStyle 8 stroke:#888888,stroke-width:3px
+    gyrokinetics ---|"0.7 %"| quasilinear
+    linkStyle 9 stroke:#888888,stroke-width:3px
+    gyrokinetics ---|"0.3 %"| quasilinear
+    linkStyle 10 stroke:#888888,stroke-width:3px
     dispersion_relation ---|"8e-4"| quasilinear
-    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
-    dispersion_relation ---|"2e-4"| quasilinear
-    linkStyle 10 stroke:#2e7d4f,stroke-width:3px
-    quasilinear ---|"1e-5"| profile_solver
     linkStyle 11 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"2e-4"| quasilinear
+    linkStyle 12 stroke:#2e7d4f,stroke-width:3px
+    quasilinear ---|"1e-5"| profile_solver
+    linkStyle 13 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -537,14 +541,18 @@ flowchart TB
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     gyrokinetics ---|"0.4 %"| quasilinear
     linkStyle 6 stroke:#888888,stroke-width:3px
-    gyrokinetics ---|"0.7 %"| quasilinear
+    gyrokinetics ---|"0.1 %"| quasilinear
     linkStyle 7 stroke:#888888,stroke-width:3px
+    gyrokinetics ---|"0.7 %"| quasilinear
+    linkStyle 8 stroke:#888888,stroke-width:3px
+    gyrokinetics ---|"0.3 %"| quasilinear
+    linkStyle 9 stroke:#888888,stroke-width:3px
     dispersion_relation ---|"8e-4"| quasilinear
-    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
-    dispersion_relation ---|"2e-4"| quasilinear
-    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
-    quasilinear ---|"1e-5"| profile_solver
     linkStyle 10 stroke:#2e7d4f,stroke-width:3px
+    dispersion_relation ---|"2e-4"| quasilinear
+    linkStyle 11 stroke:#2e7d4f,stroke-width:3px
+    quasilinear ---|"1e-5"| profile_solver
+    linkStyle 12 stroke:#2e7d4f,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -557,7 +565,9 @@ flowchart TB
 | posterior of scaling laws over classes and devices and scaling laws of the energy confinement | exponents at the maximum of the restricted likelihood | \(1/\text{width of the priors}\) \(1.00\cdot10^{-6}\) to \(1.00\cdot10^{-4}\) | 2e-9, verified | 1e-8 | priors | mean of the inputs of a device | `scaling_posterior` |
 | posterior of scaling laws over classes and devices and scaling laws of the energy confinement | exponent between devices minus that inside them | \(\text{devices}\) \(12\) | 0.1 %, verified | 0.6 % | none, equal equations | equal rows per device | `scaling_diagnosis` |
 | gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | linear growth rate and frequency of the Cyclone case | \(k_y\rho_i\) \(0.2\) to \(0.5\) | 0.4 %, undecided | 1.5 % | none, equal equations | geometry file, adiabatic electrons | `gk_line` `gk_tube_growth` |
+| gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | quasilinear weight of the ion heat flux, Cyclone case | \(k_y\rho_i\) \(0.3\) | 0.1 %, undecided | 3.0 % | none, equal equations | adiabatic electrons | `gk_tube_growth` |
 | gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | frequency and growth with kinetic electrons and magnetic fluctuations, Cyclone case | \(\beta\) \(0\) to \(0.015\) | 0.7 %, undecided | 1.1 % | none, equal equations | geometry file, mass ratio of 1/25 | `gk_tube_species` |
+| gyrokinetics of a flux tube and quasilinear and gyrofluid fluxes | frequency and growth with kinetic electrons, magnetic fluctuations and fast helium 3, Cyclone case | \(\beta\) \(2.00\cdot10^{-3}\) | 0.3 %, undecided | 1.1 % | none, equal equations | geometry file, mass ratio of 1/25 | `gk_tube_species` |
 | dispersion relation of the uniform slab and quasilinear and gyrofluid fluxes | density response of fast Maxwellian ions in resonance with their drift | \(T_f/T_e\) \(20\) | 8e-4, verified | 0.1 % | none, equal equations | uniform field and potential | `gk_line` |
 | dispersion relation of the uniform slab and quasilinear and gyrofluid fluxes | density response of slowing-down ions on straight orbits | \(E_b/T_e\) \(30\) | 2e-4, verified | 0.1 % | none, equal equations | uniform field without drift | `gk_line` |
 | quasilinear and gyrofluid fluxes and steady profiles of temperature and density | turbulent particle flux of a trace of the main ions and of the electrons | \(r/a\) \(0.5\) | 1e-5, verified | 1e-5 | none, equal equations | linear modes and their amplitude | `impurity_transport_turbulence` `gk_turbulent_flux` |
