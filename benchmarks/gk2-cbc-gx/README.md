@@ -5,10 +5,10 @@ Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#nonlinear-flux-tube-c
 | File | Content |
 |---|---|
 | `cyclone.nml`, `cyclone_gx.in` | the case for `gk_tube_turb` and for GX, the latter from `benchmarks/nonlinear/cyclone` of [GX](https://bitbucket.org/gyrokinetics/gx) 3865a53 (MIT) with the geometry file `test/data/gk-cbc/cbc24.eik.out` |
-| `cyclone.sbatch` | three random initial states at 8 x 4 and 16 x 8 velocities with both codes on one card |
+| `cyclone.sbatch` | three random initial states at 8 x 4, 8 x 8 and 16 x 8 velocities with both codes on one card |
 | `heat_flux.py`, `heat_flux.csv` | mean heat flux, its standard error and the free-energy account of each run |
 | `small.in`, `det_*.in`, `res_*.in`, `gx_init.py`, `gx_small.sbatch`, `compare.py` | small case from one initial state in both codes, mode by mode in time |
-| `growth.sbatch`, `growth.py`, `growth.csv` | its growth rate and frequency per `k_y` without the bracket at four velocity grids |
+| `growth.sbatch`, `growth.py`, `growth.csv` | its growth rate and frequency per `k_y` without the bracket at five velocity grids |
 
 Settings of both codes at 8 x 4 velocities. The two perpendicular discretisations differ and agree only in the limit of many velocities:
 

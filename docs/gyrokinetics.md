@@ -940,7 +940,8 @@ states:
 
 The mean lies 0.4 above GX, within GX's error of 0.8. The spread between the
 seeds exceeds the error of a single run, so one run to `t = 1000` does not
-resolve 5 %. One run takes 39500 steps and 81 minutes on 24 cores of sCluster,
+resolve 5 %. The 8 x 4 velocities are too few for MILCA, more of them bring the mean
+down to 6.7 ([below](#nonlinear-flux-tube-card)). One run takes 39500 steps and 81 minutes on 24 cores of sCluster,
 0.124 s per step. Runs of both codes on one card are
 [below](#nonlinear-flux-tube-card).
 Differences of the default to GX's numerics: upwind differences
@@ -1003,21 +1004,35 @@ time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f
 
 With 16 parallel velocities and no filter the residual is 13 % too high at `k_x rho = 0.05`.
 
-Cyclone case to `t = 1000`, 192 x 64 x 24 points, 8 parallel and 4 perpendicular velocities, one Tesla T4, single precision, setup, transfers and
-diagnostics included:
+Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single precision, setup, transfers and diagnostics included. `Q_i` is the mean over `t` from
+300 to 1000 and over three random initial states, its error comes from their spread, for one or two runs from the autocorrelation time
+([heat_flux.csv](../benchmarks/gk2-cbc-gx/heat_flux.csv)):
 
-| | MILCA | GX 3865a53 |
+| Code, velocities | steps | s per step | total | `Q_i` |
+|---|---|---|---|---|
+| MILCA (RK4, 4 stages), 8 x 4 | 39500 | 0.0022 | 1.4 min | 7.53 +- 0.11 |
+| MILCA, 8 x 8 | 49000 | 0.0041 | 3.3 min | 7.38 +- 0.08 |
+| MILCA, 16 x 8 | 67100 | 0.0088 | 9.8 min | 6.71 +- 0.23 |
+| GX 3865a53 (RK3, 3 stages), 8 x 4 | 38800 | 0.0094 | 6.1 min | 6.74 +- 0.05 |
+| GX, 8 x 8 | 44000 | 0.018 | 13.2 min | 7.62 +- 0.18, one run |
+| GX, 16 x 8 | 71200 | 0.029 | 34.5 min | 6.64 +- 0.14, two runs |
+
+- MILCA takes a quarter of the time of GX at 8 x 4 and 8 x 8 velocities and 28 % of it at 16 x 8.
+- At 16 x 8 velocities the heat fluxes agree, 1 % apart with a statistical error of 4 %. At 8 x 8 they are 3 % apart with an error of 3 %. At 8 x 4 that of MILCA is 12 % higher.
+- The cause is the grid of 4 perpendicular velocities. GX rises by 13 % from 4 to 8 perpendicular moments, MILCA stays within its error. GX at 8 x 4 is close to 16 x 8 only
+  because the errors of both directions cancel. The codes share the Hermite functions in `v_par`, but MILCA takes nodes in `mu B_min` and GX Laguerre moments in `mu B(z)`.
+  Without bracket, in a smaller box, the growth rates differ in the same way. At 24 x 24 velocities they agree within 0.5 % for `k_y rho` from 0.2 to 0.5
+  ([growth.csv](../benchmarks/gk2-cbc-gx/growth.csv)):
+
+| `gamma a/v_t` at 8 x 4, 8 x 8, 16 x 8, 24 x 12, 24 x 24 velocities | MILCA | GX |
 |---|---|---|
-| time stepping | RK4, 4 stages | RK3, 3 stages |
-| steps | 39536 | 38794 |
-| s per step | 0.0235 | 0.0804 |
-| total | 15.5 min | 52.0 min |
+| `k_y rho = 0.3` | 0.134, 0.136, 0.131, 0.124, 0.126 | 0.125, 0.134, 0.128, 0.126, 0.126 |
+| `k_y rho = 0.5` | 0.161, 0.161, 0.146, 0.133, 0.138 | 0.147, 0.158, 0.139, 0.141, 0.137 |
 
-MILCA uses 249 MB of the card. On 24 cores of sCluster the same run takes 81 minutes. 
-The heat flux does not agree yet. GX gives 6.54 +- 0.13 and 6.57 +- 0.26 from two seeds, 14 % below the 7.62 +- 0.21 of MILCA above. Open is whether this comes from the
-gyroaverage in the bracket, which MILCA takes as a product at the 4 perpendicular nodes and GX by a Laguerre transform. Then it has to vanish with more velocities.
+- On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. A node of sCluster takes 0.087 s per step at its best thread count, 48, measured over 520 steps, which makes
+  57 min for the run. MILCA uses 249 MB of the card.
 
-- The change of the step at every output does not enter the damping at the ends: its rate `damp_ends/dt` uses the step that the stability limit allows.
+- The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output.
 - Derivatives of time averages are open. The adjoint over a long run grows exponentially, and an ensemble average needs runs with a stated error.
 - The card takes no upwind streaming, no split collisions and no filter in the magnetic moment. `gk_gpu_init` refuses them.
 

@@ -7,7 +7,7 @@ S=$1/benchmarks/gk2-cbc-gx; nvidia-smi --query-gpu=name,driver_version --format=
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK; unset $(env | grep -o '^SLURM_[A-Z_]*')    # MPI of GX
 cp $1/test/data/gk-cbc/cbc24.eik.out .
 for seed in 1 2 3; do
-    for r in "8 4" "16 8"; do
+    for r in "8 4" "8 8" "16 8"; do
         set -- "$1" "$2" "$3" $r; name=m$4l$5_$seed
         sed "s/cbc_1/$name/; s/seed=1/seed=$seed/; s/nv=8/nv=$4/; s/nmu=4/nmu=$5/; s/p_v=4/p_v=$(($4 / 2))/" $S/cyclone.nml > $name.nml
         $2 $name.nml > $name.log
