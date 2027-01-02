@@ -32,7 +32,11 @@ program joint_posterior
     real(dp) :: alpha_effect !! width of the effect of alpha heating on turbulence, for which there is no measurement
     logical :: use_energy, use_temperature, use_centre, sample
     real(dp), allocatable :: x(:, :), weight(:)
-    integer :: k
+    real(dp) :: off(measured)
+    real(dp), allocatable :: ratio(:)
+    integer, parameter :: passes = 5
+    real(dp), parameter :: enough = 0.03_dp
+    integer :: k, pass, missing
     integer(int64) :: t0, t1, rate
     namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, within, points, exact, cells, seed, &
         live, batch, slices, draws, synthetic, use_energy, use_temperature, use_centre, sample, alpha_effect
@@ -47,19 +51,25 @@ program joint_posterior
     call stamp('surfaces', points)
     if (synthetic > 0) call make_data()
     if (.not. sample) stop
-    ! A rough posterior shows where the surfaces have to be good
-    options = nested_options_t(live=100, batch=batch, slices=15, draws=500, seed=int(seed, int64) + 33_int64)
-    call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
-    if (status%code /= FORTNUM_OK) call fail(status%msg)
-    allocate (x(unknowns, size(fit%u, 2)))
-    do k = 1, size(x, 2)
-        x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
+    ! Rough posteriors show where the surfaces have to be good, until the exact model confirms them there
+    do pass = 1, passes
+        options = nested_options_t(live=100, batch=batch, slices=20, draws=500, seed=int(seed + 100*pass, int64))
+        call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
+        if (status%code /= FORTNUM_OK) call fail(status%msg)
+        allocate (x(unknowns, size(fit%u, 2)))
+        do k = 1, size(x, 2)
+            x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
+        end do
+        call at_draws(16, off, ratio, missing)
+        print '(a, 7f8.4)', '# error of the surfaces at draws of a rough posterior', off
+        if (sqrt(sum(off**2)/measured) < enough) exit
+        call model%learn(sum(x, 2)/size(x, 2), model%widths(x), points, int(seed + pass, int64), status)
+        if (status%code /= FORTNUM_OK) call fail(status%msg)
+        call report_surfaces()
+        call stamp('surfaces around the posterior', points)
+        deallocate (x)
     end do
-    call model%learn(sum(x, 2)/size(x, 2), model%widths(x), points, int(seed, int64) + 1_int64, status)
-    if (status%code /= FORTNUM_OK) call fail(status%msg)
-    call report_surfaces()
-    call stamp('surfaces around the posterior', points)
-    deallocate (x)
+    if (allocated(x)) deallocate (x)
     options = nested_options_t(live=live, batch=batch, slices=slices, draws=draws, seed=int(seed, int64) + 77_int64)
     call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
     if (status%code /= FORTNUM_OK) call fail(status%msg)
@@ -255,7 +265,7 @@ contains
         logical :: good
         n = size(model%row); m = size(x, 2)
         allocate (density(size(model%device), m), smooth(m), a(measured, n), b(measured, n), source=0.0_dp)
-        !$omp parallel private(expected, low, square, deviation, cov, row, rv, group, var, mean, gv, good, i, k, g, spread_, h)
+        !$omp parallel private(expected, low, square, deviation, cov, row, rv, group, var, mean, gv, good, i, k, g, spread_, h, value)
         allocate (mean(measured, n), row(measured, 9, n), rv(9, n), group(measured, 9, n), var(measured, n), &
             deviation(9, size(model%device)), cov(9, 9, size(model%device)))
         !$omp do schedule(dynamic) reduction(+:a, b)
@@ -323,18 +333,22 @@ contains
         value = log_sum(each) - log(real(size(each), dp))
     end function left_density
 
-    subroutine correct()
-        !! Draws with the exact model instead of the surfaces: weights, and the error of the surfaces where it matters
+    subroutine at_draws(n, off, ratio, missing)
+        !! The exact model at n of the draws x. off: root mean square error of the surfaces in each response, ratio: ln of the
+        !! exact density over that with the surfaces, missing: number of plasmas without a solution
+        integer, intent(in) :: n
+        real(dp), intent(out) :: off(measured)
+        real(dp), allocatable, intent(out) :: ratio(:)
+        integer, intent(out) :: missing
         type(joint_model_t) :: other
-        real(dp) :: old(size(model%device)), new(size(model%device)), change(changes), value(responses), smooth(exact), &
-            ratio(exact), khat, off(measured)
+        real(dp) :: old(size(model%device)), new(size(model%device)), change(changes), value(responses)
         real(dp), allocatable :: expected(:, :), y(:, :)
-        integer :: k, i, j, missing
+        integer :: k, i, j
         logical :: good
-        allocate (expected(measured, size(model%row)), y(measured, size(model%row)))
-        off = 0; ratio = 0; missing = 0
-        do k = 1, exact
-            j = 1 + (k - 1)*(size(x, 2)/exact)
+        allocate (expected(measured, size(model%row)), y(measured, size(model%row)), ratio(n))
+        off = 0; missing = 0
+        do k = 1, n
+            j = 1 + (k - 1)*(size(x, 2)/n)
             call model%density(x(:, j), old, good, expected=expected)
             !$omp parallel do schedule(dynamic) private(change, value, good) reduction(+:missing)
             do i = 1, size(model%row)
@@ -344,7 +358,7 @@ contains
                 if (.not. good) missing = missing + 1
                 y(:, i) = merge(value(:measured), expected(:, i), good)
             end do
-            off = off + sum((y - expected)**2, 2)/(exact*size(model%row))
+            off = off + sum((y - expected)**2, 2)/(n*size(model%row))
             ! The same residuals with the exact mean
             other = model
             do i = 1, size(other%row)
@@ -353,8 +367,15 @@ contains
             call other%density(x(:, j), new, good)
             ratio(k) = sum(new - old)
         end do
+        off = sqrt(off)
+    end subroutine at_draws
+
+    subroutine correct()
+        !! Weights of the exact model, and the error of the surfaces where it matters
+        real(dp) :: smooth(exact), khat
+        call at_draws(exact, off, ratio, missing)
         call psis_smooth(ratio, smooth, khat, status)
-        print '(a, 7f8.4)', '# error of the surfaces at the draws', sqrt(off)
+        print '(a, 7f8.4)', '# error of the surfaces at the draws', off
         print '(a, f8.3, a, f8.3, a, f6.2, a, f7.1, a, i0, a, i0)', 'exact model: correction of ln evidence ', &
             log_sum(smooth) - log(real(exact, dp)), ', spread ', sqrt(sum((ratio - sum(ratio)/exact)**2)/exact), ', khat ', khat, &
             ', effective draws ', sum(exp(smooth - maxval(smooth)))**2/sum(exp(2*(smooth - maxval(smooth)))), ' of ', exact, &
