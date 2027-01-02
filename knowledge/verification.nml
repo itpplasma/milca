@@ -109,7 +109,7 @@
 ! models: burn
 &rung name = 'profile_exact', field = 'burn', level = 'exact', configuration = 'both', label = 'profiles of constant conductivity' /
 &rung name = 'profile_solver', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'steady profiles of temperature and density', milca = 'profile_transport' /
-&rung name = 'profile_evolution', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'profiles of temperature and density in time', milca = 'profile_evolution', gap = 'species, current and equilibrium in time' /
+&rung name = 'profile_evolution', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'profiles of temperature and density in time', milca = 'profile_evolution', gap = 'species and equilibrium in time' /
 &rung name = 'zero_d', field = 'burn', level = 'empirical', chain = 'fusion', configuration = 'both', label = '0-D power balance', milca = 'operating_map, plasma_chain' /
 &rung name = 'reaction_rates', field = 'burn', level = 'principles', chain = 'fusion', configuration = 'both', label = 'fusion cross sections averaged over energies', confidence = 'nuclear reaction rates', milca = 'fusion_reactivity' /
 &rung name = 'beam_reactions', field = 'burn', level = 'reduced', chain = 'fusion', configuration = 'both', label = 'beam-target reactions over the slowing down', milca = 'profile_transport' /
@@ -323,6 +323,8 @@
     parameter = 't/\tau', range_lo = 0, range_hi = 1, error = 0, 1.6e-4, deviation = 1.6e-4, cause = 'second order in cells and steps', shared = 'none', test = 'profile_evolution_decay', 'profile_evolution_pulse' /
 &pair name = 'steady_limit', first = 'profile_solver', second = 'profile_evolution', kind = 'limit', configuration = 'both', quantity = 'temperatures and density long after a change of the sources',
     parameter = 't/\tau_E', range_lo = 1e4, range_hi = 1e4, term = '\(e^{-t/\tau_E}\)', neglected = 0, error = 1e-11, 1e-11, deviation = 1.8e-15, shared = 'fluxes and sources', test = 'profile_evolution_steady' /
+&pair name = 'steady_current', first = 'nested_map', second = 'profile_evolution', kind = 'limit', configuration = 'both', quantity = 'temperatures, loop voltage and heat of a steady plasma with its current',
+    parameter = 't/\tau_R', range_lo = 10, range_hi = 10, term = '\(e^{-t/\tau_R}\)', neglected = 0, error = 1e-5, 1.6e-3, deviation = 1.9e-3, cause = 'cells, 3e-4 with 400 of them', shared = 'fluxes, sources and conductivity', test = 'plasma_evolution_steady' /
 &pair name = 'exchange_rate', first = 'collision_limits', second = 'profile_solver', kind = 'equations', configuration = 'both', quantity = 'heat exchange of electrons and ions',
     parameter = 'T_i/T_e', range_lo = 0.5, range_hi = 1, error = 1e-3, 1e-6, deviation = 2.3e-4, shared = 'Coulomb logarithm', test = 'profile_transport_exchange' /
 &pair name = 'fusion_power', first = 'profile_solver', second = 'zero_d', kind = 'limit', configuration = 'both', quantity = 'fusion power',

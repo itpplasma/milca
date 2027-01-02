@@ -1,11 +1,14 @@
 !! Profiles of T_e, T_i and n_e in time on nested flux surfaces (docs/profile-evolution.md)
 !!
-!! Usage: profile_evolution INPUT, with INPUT the namelist &profiles of profile_transport and a
-!! namelist &evolution (doc/user/mhd/profile-evolution.md, examples/profile-transport/iter-heating.nml).
+!! Usage: profile_evolution INPUT, with INPUT the namelist &profiles of profile_transport, a
+!! namelist &evolution and, for the current as well, &current (doc/user/mhd/profile-evolution.md, examples/profile-transport/iter-heating.nml).
 program profile_evolution
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
+    use milca_bootstrap_current, only: power_series
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_power_ledger, only: power_ledger_t
+    use milca_plasma_evolution, only: plasma_current_t, plasma_current_begin, plasma_current_set, &
+        plasma_step, plasma_inductance
     use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build, &
         profile_case_solve
     use milca_profile_evolution, only: profile_step, profile_begin
@@ -26,15 +29,26 @@ program profile_evolution
     real(dp), dimension(corners) :: heat_e = 1, heat_i = 1, beam = 1, particles = 1, density = 1, edge = 1
     namelist /evolution/ duration, steps, outputs, start_te, start_ti, time, heat_e, heat_i, beam, &
         particles, density, edge
+    !> The current from its diffusion if this namelist is there. amperes: held at the edge at the times
+    !! of &evolution, without it that of the equilibrium. Otherwise loop_voltage [V] and
+    !! external_inductance [H]. driven_current: coefficients in s of <J.B>/B0 [A/m^2] of beams and
+    !! waves, drive: factor on it in time. equilibrium: VMEC file, without it that of &profiles
+    character(1024) :: equilibrium = ''
+    real(dp), dimension(corners) :: amperes = 0, loop_voltage = 0, drive = 1
+    real(dp) :: external_inductance = 0, driven_current(10) = 0
+    logical :: hold_current = .true., bootstrap = .true., with_current = .false.
+    integer :: helicity = 0
+    namelist /current/ equilibrium, amperes, hold_current, loop_voltage, external_inductance, &
+        driven_current, drive, bootstrap, helicity
     type(profile_case_t) :: case
-    type(vmec_flux_t) :: eq
+    type(vmec_flux_t) :: eq, field
     type(profile_geometry_t) :: g, half
     type(profile_input_t) :: last, unused
     type(profile_state_t) :: state, rough, coarse
     type(power_ledger_t) :: ledger
     real(dp) :: value(observables), change(observables, inputs), other(observables, 2), &
         aside(observables, inputs)
-    real(dp), allocatable :: rise(:), none(:)
+    real(dp), allocatable :: rise(:), none(:), induced(:)
     integer :: io, st, k, i
     integer(8) :: t0, t1, rate
     if (command_argument_count() /= 1) call fail('usage: profile_evolution INPUT')
@@ -46,6 +60,10 @@ program profile_evolution
     open (newunit=io, file=trim(arg), status='old', action='read')
     read (io, nml=evolution, iostat=st, iomsg=reason)
     if (st /= 0) call fail('namelist evolution: '//trim(reason))
+    rewind (io)
+    read (io, nml=current, iostat=st, iomsg=reason)
+    with_current = st == 0
+    if (st /= 0 .and. .not. is_iostat_end(st)) call fail('namelist current: '//trim(reason))
     close (io)
     if (.not. duration > 0 .or. outputs < 1 .or. steps < 2 .or. mod(steps, 2*outputs) /= 0) &
         call fail('duration has to be positive and steps a multiple of twice the outputs')
@@ -60,10 +78,25 @@ program profile_evolution
         call vmec_flux_read(trim(case%equilibrium), 1.0_dp, eq, st, reason)
         if (st /= 0) call fail(trim(case%equilibrium)//': '//trim(reason))
     end if
+    if (with_current) then
+        if (equilibrium == '') equilibrium = case%equilibrium
+        if (equilibrium == '') call fail('namelist current needs an equilibrium')
+        call vmec_flux_read(trim(equilibrium), 1.0_dp, field, st, reason)
+        if (st /= 0) call fail(trim(equilibrium)//': '//trim(reason))
+        if (hold_current .and. (any(abs(loop_voltage) > 0) .or. external_inductance > 0)) &
+            call fail('loop_voltage and external_inductance need hold_current = .false.')
+        if (any(amperes < 0) .or. (.not. hold_current .and. any(amperes(2:) > 0))) &
+            call fail('amperes are positive and, with hold_current = .false., those of the start')
+        ! The ohmic heat of the model belongs to a current that stays
+        case%model%ohmic = .false.
+    end if
     call system_clock(t0, rate)
-    print '(a)', '# time [s], central T_e, T_i [eV], n_e [m^-3], stored energy [J], fusion power, '// &
-        'heating power, radiation, power through the edge [W]'
-    call evolve(case%cells, steps, .true., g, last, state, rise)
+    reason = ''
+    if (with_current) reason = ', current, bootstrap, driven current [A], loop voltage at the edge [V], '// &
+        'ohmic heat [W], q next to the axis, li(3)'
+    print '(2a)', '# time [s], central T_e, T_i [eV], n_e [m^-3], stored energy [J], fusion power, '// &
+        'heating power, radiation, power through the edge [W]', trim(reason)
+    call evolve(case%cells, steps, .true., g, last, state, rise, induced)
     call system_clock(t1)
     call evolve(case%cells, steps/2, .false., g, last, rough, none)
     call evolve(case%cells/2, steps, .false., half, unused, coarse, none)
@@ -89,7 +122,7 @@ program profile_evolution
             case%spread_input([6, 7, 8, 9, 10, 11, 12, 14, 15, 16])), trim(input_name(i))
     end do
     print '(a, es9.2, a)', 'time ', (t1 - t0)/real(rate, dp), ' s'
-    ledger = profile_ledger(g, case%model, last, state, trim(arg), rise)
+    ledger = profile_ledger(g, case%model, last, state, trim(arg), rise, induced)
     ! d/dt of the energy by differences of second order over the last steps
     call ledger%write(output_unit, 1.0e-3_dp)
 contains
@@ -99,17 +132,20 @@ contains
         error stop 1
     end subroutine fail
 
-    subroutine evolve(cells, steps, report, g, now, state, rise)
-        !! now: input at the end. rise: change in time of the energy of each cell there [W]
+    subroutine evolve(cells, steps, report, g, now, state, rise, induced)
+        !! now: input at the end. rise: change in time of the energy of each cell there [W].
+        !! induced: heat of the current there [W/m^3], which now contains
         integer, intent(in) :: cells, steps
         logical, intent(in) :: report
         type(profile_geometry_t), intent(out) :: g
         type(profile_input_t), intent(out) :: now
         type(profile_state_t), intent(out) :: state
         real(dp), allocatable, intent(out) :: rise(:)
+        real(dp), allocatable, intent(out), optional :: induced(:)
+        type(plasma_current_t) :: flow
         type(profile_input_t) :: plain, before
         real(dp), allocatable :: energy(:, :)
-        real(dp) :: dt
+        real(dp) :: dt, ampere
         integer :: k
         if (case%equilibrium /= '') then
             call profile_case_build(case, cells, g, plain, message, eq, eq%state%nfp, eq%b0)
@@ -130,17 +166,49 @@ contains
         dt = duration/steps
         allocate (energy(0:cells, 0:2), source=0.0_dp)
         energy(:, 2) = energy_of(g, now, state)
-        if (report) call print_state(0.0_dp, g, now, state)
+        if (with_current) call begin_current(cells, now, state%u, g, flow, ampere)
+        if (report) call print_state(0.0_dp, g, now, state, flow)
         do k = 1, steps
             before = now
             now = scaled(plain, k*dt)
-            call profile_step(g, case%model, before, now, dt, state)
+            if (with_current) then
+                flow%factor = factor(drive, k*dt)
+                if (any(amperes > 0)) ampere = factor(amperes, k*dt)
+                call plasma_step(flow, case, g, before, now, dt, ampere, &
+                    factor(loop_voltage, k*dt), state)
+            else
+                call profile_step(g, case%model, before, now, dt, state)
+            end if
             if (state%status /= 0) call fail('a time step was not solved, more steps are needed')
             energy(:, 0) = energy(:, 1); energy(:, 1) = energy(:, 2); energy(:, 2) = energy_of(g, now, state)
-            if (report .and. mod(k, steps/outputs) == 0) call print_state(k*dt, g, now, state)
+            if (report .and. mod(k, steps/outputs) == 0) call print_state(k*dt, g, now, state, flow)
         end do
+        if (with_current) then
+            now%heat_e = now%heat_e + flow%heat
+            if (present(induced)) induced = flow%heat
+        end if
         allocate (rise(0:cells), source=(3*energy(:, 2) - 4*energy(:, 1) + energy(:, 0))/(2*dt))
     end subroutine evolve
+
+    subroutine begin_current(cells, now, u, g, flow, ampere)
+        integer, intent(in) :: cells
+        type(profile_input_t), intent(in) :: now
+        real(dp), intent(in) :: u(:, :)
+        type(profile_geometry_t), intent(inout) :: g
+        type(plasma_current_t), intent(out) :: flow
+        real(dp), intent(out) :: ampere !! current of the start [A]
+        real(dp) :: driven(0:cells), unused
+        integer :: j
+        do j = 0, cells
+            call power_series(driven_current, (j/real(cells, dp))**2, driven(j), unused)
+        end do
+        ampere = amperes(1)
+        call plasma_current_begin(field, field%state%nfp, field%b0, cells, &
+            driven, hold_current, external_inductance, flow, ampere, st)
+        if (st /= 0) call fail('current of the equilibrium')
+        flow%bootstrap = bootstrap; flow%helicity = helicity; flow%factor = factor(drive, 0.0_dp)
+        call plasma_current_set(flow, case, g, now, u, factor(loop_voltage, 0.0_dp))
+    end subroutine begin_current
 
     function energy_of(g, now, state) result(w)
         type(profile_geometry_t), intent(in) :: g
@@ -186,15 +254,25 @@ contains
         end do
     end function scaled
 
-    subroutine print_state(t, g, now, state)
+    subroutine print_state(t, g, now, state, flow)
         real(dp), intent(in) :: t
         type(profile_geometry_t), intent(in) :: g
         type(profile_input_t), intent(in) :: now
         type(profile_state_t), intent(in) :: state
+        type(plasma_current_t), intent(in) :: flow
         real(dp) :: value(observables), change(observables, inputs), flux(3, terms, g%n), &
             source(2, 0:g%n), dark
-        call profile_observables(g, case%model, now, state, value, change)
-        call profile_fluxes(g, case%model, now, state, flux, source, dark)
-        print '(f10.4, 9es12.4)', t, value(:6), dark, sum(flux(:2, :, g%n)) + sum(source(:, g%n))
+        type(profile_input_t) :: full
+        full = now
+        if (with_current) full%heat_e = full%heat_e + flow%heat
+        call profile_observables(g, case%model, full, state, value, change)
+        call profile_fluxes(g, case%model, full, state, flux, source, dark)
+        if (.not. with_current) then
+            print '(f10.4, 9es12.4)', t, value(:6), dark, sum(flux(:2, :, g%n)) + sum(source(:, g%n))
+            return
+        end if
+        print '(f10.4, *(es12.4))', t, value(:6), dark, sum(flux(:2, :, g%n)) + sum(source(:, g%n)), &
+            [flow%current, flow%bootstrap_current, flow%driven_current, flow%edge_voltage, &
+            flow%ohmic, g%q(1), plasma_inductance(flow, g%major)]
     end subroutine print_state
 end program profile_evolution

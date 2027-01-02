@@ -1,0 +1,14 @@
+! Transport of evolution_steady.nml, and with profile_evolution its approach from other temperatures
+&profiles
+  edge = 0.9
+  density = 2.5e19, -1.0e19
+  power_e = 1.5e6, width_e = 0.5
+  edge_te = 1000, edge_ti = 1000, centre = 2000
+  model%zeff = 1.8, model%impurity_charge = 6
+/
+&evolution
+  duration = 60, steps = 160, outputs = 1, start_te = 2000, start_ti = 1000
+/
+&current
+  amperes = 9e5
+/

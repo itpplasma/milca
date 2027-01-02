@@ -40,7 +40,7 @@ program test_current_diffusion
     real(dp), parameter :: eta = 1.0e-7_dp
     real(dp), parameter :: zero_j0 = 2.404825557695773_dp, zero_j1 = 3.831705970207512_dp
     type(cylinder_t) :: eq
-    real(dp) :: errors(2, 3), outside(3, 2)
+    real(dp) :: errors(2, 3), outside(3, 4)
     integer :: k
     do k = 1, 2
         eq = cylinder_t(root=zero_j0, base=0, size_of=1)
@@ -56,10 +56,10 @@ program test_current_diffusion
     if (abs(errors(2, 3)) > 1.0e-6_dp) error stop 'driven current'
     call ramped()
     do k = 1, 3
-        outside(k, :) = circuit(25*2**k)
+        outside(k, :) = [circuit(25*2**k, .false.), circuit(25*2**k, .true.)]
     end do
-    print '(a, 3es11.3)', 'decay rate with an inductance outside, 50, 100, 200 cells ', outside(:, 1)
-    print '(a, 3es11.3)', 'energy of the field against the power of the current ', outside(:, 2)
+    print '(a, 6es10.2)', 'decay rate with an inductance outside, 50, 100, 200 cells in s, in sqrt(s) ', outside(:, [1, 3])
+    print '(a, 6es10.2)', 'energy of the field against the power of the current ', outside(:, [2, 4])
     if (any(abs(outside(3, :)) > 2.0e-5_dp)) error stop 'circuit'
     if (any(abs(outside(3, :)) > 0.3_dp*abs(outside(2, :)))) error stop 'convergence of the circuit'
 contains
@@ -127,11 +127,12 @@ contains
         if (any(error > 1.0e-8_dp)) error stop 'ramp'
     end subroutine ramped
 
-    function circuit(cells) result(error)
+    function circuit(cells, radial) result(error)
         !! Decay without loop voltage against the inductance l mu0 r0 of the field outside: E ~ J_0(k rho),
         !! J_0(k) = l k J_1(k). Then the energy of the poloidal field inside, whose loss is V I at the
         !! edge less the integral of V dI
         integer, intent(in) :: cells
+        logical, intent(in) :: radial !! cells of equal size in sqrt(s)
         real(dp), parameter :: l = 1.7_dp
         real(dp) :: error(2), low, high, k, time, before, after, work
         real(dp), allocatable :: start(:), voltage(:), current(:)
@@ -148,7 +149,7 @@ contains
         end do
         eq = cylinder_t(root=k, size_of=1)
         call current_diffusion_build(eq, 1, 1.0_dp, spread(eta, 1, cells + 1), spread(0.0_dp, 1, cells + 1), &
-            0.0_dp, .false., self, status, l*mu0*r0)
+            0.0_dp, .false., self, status, l*mu0*r0, radial)
         if (status /= 0) error stop 'build'
         time = mu0*a**2/eta/k**2; start = self%iota
         before = energy(self)
@@ -159,7 +160,10 @@ contains
         voltage = current_diffusion_voltage(self)
         current = [0.0_dp, current_diffusion_enclosed(self)]
         ! Values of the current at the faces
-        current(2:cells) = (current(2:cells) + current(3:cells + 1))/2; current(cells + 1) = current(cells + 2)
+        associate (x => (self%border(1:cells - 1) - self%s(:cells - 1))/(self%s(2:) - self%s(:cells - 1)))
+            current(2:cells) = (1 - x)*current(2:cells) + x*current(3:cells + 1)
+        end associate
+        current(cells + 1) = current(cells + 2)
         work = voltage(cells + 1)*current(cells + 1) - sum((voltage(2:) + voltage(:cells)) &
             *(current(2:cells + 1) - current(:cells)))/2
         call current_diffusion_steps(self, 5.0e-4_dp*time, 1, status)
@@ -173,6 +177,6 @@ contains
     pure real(dp) function energy(self)
         !! Half the integral of the enclosed current over the poloidal flux [J]
         type(current_diffusion_t), intent(in) :: self
-        energy = pi*self%psi_s*sum(2*pi/mu0*self%slope*self%iota**2)/size(self%iota)
+        energy = pi*self%psi_s*sum(2*pi/mu0*self%slope*self%iota**2*self%width)
     end function energy
 end program test_current_diffusion

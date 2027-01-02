@@ -69,6 +69,7 @@ module milca_profile_transport
         ! Turbulence, chi = q^nu T^(3/2) sqrt(m)/(e B)^2/R [stiffness (R/L_T - limit)_+ + residual]
         real(dp) :: q_exponent = 1.5_dp
         real(dp) :: stiffness_i = 1.2_dp, limit_i = 4.0_dp/3, limit_shear = 2
+        real(dp) :: limit_reversed = 0 !! share of limit_shear with which negative shear raises the limit
         !> Factors on stiffness and threshold of milca_itg_lines, which replace the ion law above
         !! on a geometry with field lines, and the rise of R/L_Ti,crit per R/L_n there
         real(dp) :: line_stiffness = 1, line_limit = 1, line_density = 1.10_dp
@@ -318,7 +319,7 @@ contains
                 a1 => ds(1), b1 => ds(2), c1 => ds(3), a2 => ds(4), b2 => ds(5), c2 => ds(6), &
                 m => model)
             gyro = g%q(j)**m%q_exponent*sqrt(mass/qe)/(g%field**2*g%major)
-            limit = m%limit_i*(1 + m%limit_shear*max(0.0_dp, g%shear(j))/g%q(j))
+            limit = m%limit_i*(1 + m%limit_shear*max(g%shear(j), -m%limit_reversed*g%shear(j))/g%q(j))
             gyro_i = gyro; stiff = m%stiffness_i; base = m%residual_i; dense = 0
             if (allocated(g%line_limit)) then
                 ! T_i = T_e in the runs behind the law, where 1 + T_i/T_e = 2

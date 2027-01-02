@@ -41,7 +41,7 @@ The shape of the surfaces and $G$ stay those of the start. A new equilibrium wit
 
 ## Solver
 
-`milca_current_diffusion` uses finite volumes in $s$ and an L-stable method of order 2. (C3) is linear in $\iota$, so one factorisation serves all
+`milca_current_diffusion` uses finite volumes, equal in $s$ or for [profiles in time](profile-evolution.md#with-the-current) in $\rho$, and an L-stable method of order 2. (C3) is linear in $\iota$, so one factorisation serves all
 steps. `current_diffusion` ([input](../doc/user/mhd/current-diffusion.md)) reads a VMEC file and writes $\iota$ for `nested_equilibrium`.
 
 | Test `current_diffusion_cylinder`, 100 cells | Reference | Relative error |

@@ -20,8 +20,8 @@ module milca_steady_plasma
     use milca_spline_fourier_surfaces, only: sf_surface_count
     implicit none
     private
-    public :: steady_profiles, ohmic_parallel, monotone_slopes, steady_fast_t, steady_pressure_t, steady_fast_source, &
-        alpha_pressure, pressure_split, surface_averages
+    public :: steady_profiles, steady_plasma_of, ohmic_parallel, monotone_slopes, steady_fast_t, &
+        steady_pressure_t, steady_fast_source, alpha_pressure, pressure_split, surface_averages
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp
     real(dp), parameter :: mu0 = 4.0e-7_dp*pi
 
@@ -68,8 +68,7 @@ contains
         type(profile_geometry_t) :: geometry
         type(profile_input_t) :: input
         type(profile_state_t) :: state
-        real(dp) :: drift(2), force(2), main, pair, change(observables, inputs), unused, x
-        integer :: n, m, k
+        real(dp) :: drift(2), force(2), change(observables, inputs)
         ! Their pressure would be missing in the equilibrium
         message = 'the steady plasma calculates its fast ions and takes no table of them'
         if (case%fast_ions /= '') return
@@ -83,27 +82,7 @@ contains
         call profile_case_solve(case, geometry, input, state, message, eq, map%nfp, 1.0_dp)
         if (message /= '') return
         call profile_observables(geometry, case%model, input, state, value, change)
-        n = case%cells; m = 0
-        if (case%edge < 1) m = max(2, nint((1 - case%edge)*n/case%edge))
-        allocate (plasma%knots(n + m + 1), plasma%values(n + m + 1, 3), &
-            plasma%slopes(n + m + 1, 3))
-        plasma%helicity = helicity
-        ! Ash, the mixture of isotopes and tungsten count, as in the transport
-        call composition(case%model, main, plasma%ions, pair, plasma%z, input, [(k, k=0, n)])
-        plasma%knots(:n + 1) = geometry%rho**2
-        plasma%values(:n + 1, :) = exp(transpose(state%u([3, 1, 2], :)))
-        do k = 1, m
-            x = k/real(m, dp)
-            associate (s => plasma%knots(n + 1 + k), at => plasma%values(n + 1 + k, :))
-                s = (case%edge + x*(1 - case%edge))**2
-                call power_series(case%density, s, at(1), unused)
-                at(2:3) = (1 - x)*[case%edge_te, case%edge_ti] &
-                    + x*[case%boundary_te, case%boundary_ti]
-            end associate
-        end do
-        do k = 1, 3
-            plasma%slopes(:, k) = monotone_slopes(plasma%knots, plasma%values(:, k))
-        end do
+        plasma = steady_plasma_of(case, geometry, input, state%u, helicity)
         associate (v => plasma%values, d => plasma%slopes, ions => plasma%ions)
             pressure%values = elementary*v(:, 1)*(v(:, 2) + ions*v(:, 3))
             pressure%slopes = elementary*(d(:, 1)*(v(:, 2) + ions*v(:, 3)) &
@@ -111,6 +90,43 @@ contains
         end associate
         call add_fast(case%model, geometry, input, state, fast, eq, map%nfp, plasma%knots, pressure)
     end subroutine steady_profiles
+
+    pure function steady_plasma_of(case, geometry, input, u, helicity) result(plasma)
+        !! Profiles for the bootstrap current from the logarithms u of T_e, T_i and n_e at the nodes,
+        !! continued from case%edge to the edge of the plasma
+        type(profile_case_t), intent(in) :: case
+        type(profile_geometry_t), intent(in) :: geometry
+        type(profile_input_t), intent(in) :: input
+        real(dp), intent(in) :: u(3, 0:geometry%n)
+        integer, intent(in) :: helicity
+        type(bootstrap_plasma_t) :: plasma
+        real(dp) :: main, pair, unused, x, inner, outer
+        integer :: n, m, k
+        n = geometry%n; m = 0
+        if (case%edge < 1) m = max(2, nint((1 - case%edge)*n/case%edge))
+        allocate (plasma%knots(n + m + 1), plasma%values(n + m + 1, 3), &
+            plasma%slopes(n + m + 1, 3))
+        plasma%helicity = helicity
+        ! Ash, the mixture of isotopes and tungsten count, as in the transport
+        call composition(case%model, main, plasma%ions, pair, plasma%z, input, [(k, k=0, n)])
+        plasma%knots(:n + 1) = geometry%rho**2
+        plasma%values(:n + 1, :) = exp(transpose(u([3, 1, 2], :)))
+        call power_series(case%density, case%edge**2, inner, unused)
+        do k = 1, m
+            x = k/real(m, dp)
+            associate (s => plasma%knots(n + 1 + k), at => plasma%values(n + 1 + k, :), &
+                    last => plasma%values(n + 1, :))
+                s = (case%edge + x*(1 - case%edge))**2
+                call power_series(case%density, s, outer, unused)
+                at(1) = last(1)
+                if (inner > 0) at(1) = last(1)*outer/inner
+                at(2:3) = (1 - x)*last(2:3) + x*[case%boundary_te, case%boundary_ti]
+            end associate
+        end do
+        do k = 1, 3
+            plasma%slopes(:, k) = monotone_slopes(plasma%knots, plasma%values(:, k))
+        end do
+    end function steady_plasma_of
 
     pure type(steady_fast_t) function steady_fast_source(source, alphas, anisotropy, field) &
             result(o)

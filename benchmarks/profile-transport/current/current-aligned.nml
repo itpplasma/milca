@@ -1,0 +1,29 @@
+&profiles
+  table = 'current-aligned.txt'
+  major = 3.0
+  field = 2.5
+  cells = 200
+  density = 5e+19, -2.5e+19
+  edge_te = 200.0
+  edge_ti = 200.0
+  model%mass = 2.0141
+  model%convection = 0
+  model%q_exponent = 0
+  model%stiffness_i = 2.0
+  model%electron_share = 0.5
+  model%residual_i = 0
+  model%residual_e = 0
+  model%stiffness_e = 0
+  model%axisymmetric = 0
+  model%width = 0.001
+  model%limit_reversed = 1
+  model%bremsstrahlung = 0
+/
+&evolution
+  duration = 4.0, steps = 1600, outputs = 4, time = 0.0, 2.0, 4.0
+  start_te = 1500.0, start_ti = 1500.0
+/
+&current
+  equilibrium = 'wout_start.nc'
+  amperes = 1100000.0, 2200000.0, 2200000.0, bootstrap = T
+/
