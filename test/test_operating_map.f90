@@ -38,6 +38,7 @@ program test_operating_map
         'two terms, ')
     call derivatives([chosen_t('tau_two_term'), chosen_t('tau_core'), chosen_t('tau_pedestal')], &
         'two terms and beams, ', beams=.true.)
+    call loop()
     call both_routes()
     if (failed) error stop 1
 contains
@@ -470,6 +471,40 @@ contains
                 (change(2) - change(1))/(2*wide), 5.0e-3_dp*maxval(abs(slope)))
         end do
     end subroutine derivatives
+
+    subroutine loop()
+        ! The target temperature T = C q^2/f(T)^2 takes the law f of the lost momentum, which bends,
+        ! and f takes T. Far from the case the slope d ln T/d ln q is 2/(1 + 2 f'), f' = d ln f/d ln T.
+        ! Above 20 eV the two laws have no common solution
+        type(operating_map_t) :: map
+        type(map_options_t) :: options
+        type(operating_t) :: op
+        type(moments_t) :: m
+        real(dp), allocatable :: delta(:), base(:)
+        real(dp), parameter :: change = log(1.5_dp), bend = -0.289_dp, slope = 0.295_dp
+        real(dp) :: first, t, local, momentum
+        integer :: at, k
+        call plain(map, options, [given_t('parallel_heat_flux', 125.0_dp), &
+            given_t('sol_transmitted_fraction', 0.5_dp), given_t('sheath_transmission', 7.0_dp), &
+            given_t('separatrix_density', 6.0e19_dp), given_t('separatrix_temperature', 150.0_dp), &
+            given_t('ion_mass', 2.5_dp)], [chosen_t('ed_momentum_loss')], &
+            [limit_t('target_temperature', value=10.0_dp)])
+        at = map%position('parallel_heat_flux')
+        allocate (delta(size(map%middle)))
+        do k = 1, 2
+            delta = 0
+            if (k == 2) delta(at) = change
+            base = map%base(delta)
+            call map%moments(base, 10.0_dp, m, .true.)
+            call map%evaluate(base, 1.0e20_dp, 10.0_dp, m, op, .true.)
+            t = op%used(1) + log(10.0_dp)
+            local = slope + 2*bend*(t - log(5.0_dp))
+            call check('loop with a law that bends, slope', op%d_used(1, at), 2/(1 + 2*local), 1.0e-9_dp)
+            momentum = t + 2*(slope*t + bend*(t - log(5.0_dp))**2)
+            if (k == 1) first = momentum
+        end do
+        call check('loop with a law that bends, balance', momentum - first, 2*change, 1.0e-10_dp)
+    end subroutine loop
 
     pure real(dp) function two_terms(loss) result(tau)
         ! Equations 2 and 6 of Cordey 2003 as printed, in MA, T, 1e19 m^-3, MW and m, at the inputs of
