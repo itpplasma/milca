@@ -930,12 +930,13 @@ contains
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         type(profile_state_t), intent(in) :: state
-        real(dp), intent(out) :: value(observables), change(observables, inputs)
+        real(dp), intent(out) :: value(observables)
+        real(dp), intent(out), optional :: change(observables, inputs)
         real(dp) :: s(3), ds(3), dk(inputs), power(2), dpower(2), alpha, dalpha, main, ions, pair
         real(dp) :: dark, ddark, dvalue(observables), rate(channels), drate(channels)
         type(composition_t) :: d
         integer :: i, k
-        do i = 1, inputs
+        do i = 1, merge(inputs, 1, present(change))
             dk = 0; dk(i) = 1
             value = 0; dvalue = 0
             value(1:3) = exp(state%u(:, 0)); dvalue(1:3) = value(1:3)*state%change(:, 0, i)
@@ -954,6 +955,7 @@ contains
             end do
             value(7) = value(4)/value(6)
             dvalue(7) = value(7)*(dvalue(4)/value(4) - dvalue(6)/value(6))
+            if (.not. present(change)) return
             where (value > 0)
                 change(:, i) = dvalue/value
             elsewhere
