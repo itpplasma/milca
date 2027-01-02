@@ -4,6 +4,7 @@
 !!     with n degrees of freedom. Correlated samples and the curvature in a enter here.
 !! (2) Lorenz equations at sigma = 10, r = 28, b = 8/3: d<z>/dr = 1.01 +- 0.04 (3 standard errors) by
 !!     regression in Q. Wang, arXiv:1202.5229. Its tangent grows as exp(0.9 t).
+!! (3) A cubic at five equidistant values: exact slope and the known weights (1, -8, 0, 8, -1)/12 of the derivative.
 program test_mean_derivative
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_mean_derivative, only: mean_derivative
@@ -14,6 +15,7 @@ program test_mean_derivative
     call random_seed(put=[(31 + 7*m, m=1, seeds)])
     call process()
     call lorenz()
+    call cubic()
     call refusals()
     if (bad) error stop 'FAIL: derivative of the mean'
     print '(a)', 'All tests passed!'
@@ -90,6 +92,22 @@ contains
         real(dp) :: d(3)
         d = [10*(u(2) - u(1)), u(1)*(r - u(3)) - u(2), u(1)*u(2) - 8*u(3)/3]
     end function rate
+
+    !> y = p^3 + p +- e at p = h (-2 .. 2): slope 1, the quadratic fit has 1 + h^2 sum x^4/sum x^2 = 1 + 3.4 h^2,
+    !> S^2 = 2 e^2, and two runs per value halve the sum of the squared weights, 130/144.
+    subroutine cubic()
+        real(dp), parameter :: h = 0.1_dp, e = 0.01_dp
+        real(dp) :: p(10), y(10), value(2), slope(2), truncation
+        integer :: i, freedom, st
+        p = h*[(mod(i, 5) - 2, i=0, 9)]
+        y = p**3 + p + e*[(merge(1, -1, i < 5), i=0, 9)]
+        call mean_derivative(p, y, 0.0_dp, value, slope, truncation, freedom, st)
+        print '(a, 3f12.8)', 'cubic: slope, error, truncation', slope, truncation
+        if (st /= 0 .or. freedom /= 5) bad = .true.
+        if (abs(slope(1) - 1) > 1e-12_dp) bad = .true.
+        if (abs(truncation - 3.4_dp*h**2) > 1e-12_dp) bad = .true.
+        if (abs(slope(2) - e/h*sqrt(130/144.0_dp)) > 1e-12_dp) bad = .true.
+    end subroutine cubic
 
     subroutine refusals()
         real(dp) :: value(2), slope(2), truncation, p(6)
