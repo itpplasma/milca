@@ -140,9 +140,6 @@ contains
         aside = 1
         if (follow) aside = merge(0, 1, tracks%carriers)
         omega = 0; before = 0; carrier = 0; centre = 0
-        if (known .and. .not. follow) then
-            before = tracks%omega; shape_before = tracks%phi
-        end if
         if (follow) then
             centre = tracks%carrier
             ! Modes of stronger drives alone
@@ -156,8 +153,7 @@ contains
         if (pressure > 0) reach = species(1)%fprim + species(1)%tprim
         ! The window of k_x moves until it holds the carrier and its neighbours
         do window = 1, merge(radial, 1, follow .and. aside > 0)
-            ! The modes of the last state stand for those of stronger drives
-            do stage = merge(size(stronger), 1, known), size(stronger)
+            do stage = merge(size(stronger), 1, follow), size(stronger)
                 here => rough
                 if (stage == size(stronger)) here => lines
                 driven = species
@@ -172,7 +168,7 @@ contains
                 ! The modes of stronger drives are start values alone
                 tolerance = merge(merge(1e-4_dp, 1e-6_dp, aside == 0), 1e-3_dp, stage == size(stronger))
                 call offer(before, shape_before)
-                if (follow) call offer(tracks%omega, tracks%phi)
+                if (known .and. stage == size(stronger)) call offer(tracks%omega, tracks%phi)
                 if (.not. follow .and. (stage == 1 .or. stage == size(stronger))) then
                     !$omp taskloop grainsize(1) default(shared)
                     do job = 0, radial*binormal - 1

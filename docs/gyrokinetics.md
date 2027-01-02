@@ -662,7 +662,8 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
 - Against a search with twice the nodes and the full velocity grid, the fastest, second and third mode of a wave number grow more than 1 % too slowly in 1, 10 and 19 %
   of the cases on 27 lines of W7-X. This scatters the fluxes of ions and electrons by 2 %, and lowers them by 6 % on one line close to the threshold. The 43 tokamak cases change by 0.2 %.
-- A search along a solution that already has modes takes these in place of those of stronger drives.
+- A repeated search also follows the modes down from the stronger drives. Started from the known modes alone it missed the second mode of `k_y = 0.05`,
+  which takes 18 % of the intensity.
 - All wave numbers of a line take 170 processor seconds in W7-X and 300 to 600 in LHD with two kinetic species and collisions.
   Following the modes of a near state costs a small part of it.
 
