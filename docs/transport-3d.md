@@ -269,7 +269,7 @@ and drifts it would leave its state first.
 
 `start_csv` takes the `_nodes.csv` of an earlier run with the same fields as first guess, on the same or another grid.
 A quadratic fit to the nodes around carries the fields between grids. A mean of these nodes is of first order, and its errors in \(T_e\) and \(\phi\) drive currents that heat the plasma at the X-point.
-With `atom_rounds` the particles start directly in this plasma, in the first round with steps from \(10^{-8}\) s on another grid and \(10^{-4}\) s on the same one. A solution with fluid atoms in between may lie far from both: in TCV-X21 with reversed field it empties the region at the X-point.
+With `atom_rounds` the particles start directly in this plasma, with steps from \(10^{-4}\) s. A solution with fluid atoms in between may lie far from both: in TCV-X21 with reversed field it empties the region at the X-point.
 
 On the way to the solution the current in (4) contains the inertia of the ions, \(-\nabla\cdot\big(\tfrac{nm_i}{B^2}\,\partial_t\nabla_\perp\phi\big)\), which vanishes in the steady state. It acts once the drifts have set in. Without it nothing ties the potential of a closed surface to its value before the step, and jumps of 50 to 100 V heat electrons until Newton fails.
 
