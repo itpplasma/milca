@@ -41,8 +41,8 @@ Tests `beam_loads` and `beam_loads_program`. No reference uses the routine that 
 
 | Check | Reference | Result | Bound |
 |---|---|---|---|
-| load on a plane that is tilted in two directions, two focal lengths and divergences, 400000 lines | sum over the grid of the density (1) at each triangle | mean square of the deviation over its variance \(1-0.01\) | \(1\pm0.40\), 4 σ |
-| load on a cylinder, parallel lines | density times cosine of the incidence | \(1-0.04\) | \(1\pm0.13\), 4 σ |
+| load on a plane that is tilted in two directions, two focal lengths and divergences, 400000 lines | sum over the grid of the density (1) at each triangle | mean square of the deviation over its variance 0.99 | 1 ± 0.40, 4 σ |
+| load on a cylinder, parallel lines | density times cosine of the incidence | the same 0.96 | 1 ± 0.13, 4 σ |
 | (4) | binomial distribution | 1.000 | 2 % |
 | sum over the triangles | power of the beam | 10⁻¹⁵ | 10⁻¹² |
 | (5), uniform load of 20 lines per triangle on 200 triangles, 400 runs | exact load; largest of 200 Poisson numbers | 0.985 ± 0.011 ; 1.00 | 4 σ |

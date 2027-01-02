@@ -11,7 +11,7 @@ set -e
 cp "$4/fast-orbits/wall.nml" .
 run() { # name, density, toroidal angle
     sed -e "s/density = .*/density = $2/" -e "s/toroidal_angle = [0-9.]*/toroidal_angle = $3/" \
-        -e "s/shine.csv/$1.csv/" -e '/births_file/d' -e 's/grid_lines = [0-9]*/grid_lines = 2000/' \
+        -e "s/shine.csv/$1.csv/" -e '/births_file/d' -e 's/grid_lines = [0-9]*/grid_lines = 1000/' \
         "$4/beam-loads/beam.nml" > "$1.nml"
     "$neutral" "$1.nml" > "$1.txt"
     sed -e "s/'shine.csv', 'hits.csv'/'$1.csv'/" -e "s/, 'lost ions'//" -e "s/loads.csv/$1-loads.csv/" \
