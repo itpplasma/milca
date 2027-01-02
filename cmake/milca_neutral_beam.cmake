@@ -30,13 +30,15 @@ foreach(device tokamak stellarator)
         TARGETS neutral_beam nested_equilibrium)
 endforeach()
 if(TARGET gen_neutral_beam)
-    add_test(NAME neutral_beam_leaves_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_neutral_beam>
-        -DLEAF=milca_neutral_beam_leaves.f90
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_neutral_beam_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/neutral-beam-regeneration
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    milca_test_labels(neutral_beam_leaves_regeneration fast CLASSES mhd TARGETS gen_neutral_beam)
+    foreach(kind f90 cuh)
+        add_test(NAME neutral_beam_leaves_regeneration_${kind} COMMAND ${CMAKE_COMMAND}
+            -DGENERATOR=$<TARGET_FILE:gen_neutral_beam>
+            -DLEAF=milca_neutral_beam_leaves.${kind}
+            -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_neutral_beam_leaves.${kind}
+            -DWORK=${CMAKE_BINARY_DIR}/neutral-beam-regeneration-${kind}
+            -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+        milca_test_labels(neutral_beam_leaves_regeneration_${kind} fast CLASSES mhd TARGETS gen_neutral_beam)
+    endforeach()
 endif()
 
 # Loads of beams on the wall (docs/beam-loads.md)

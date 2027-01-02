@@ -1,3 +1,59 @@
+!> Ways of an atom and around the plasma for test_boozer_mc_path: short, but with what the real ones do
+module test_boozer_mc_path_flights
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_rng, only: rng_t, rng_uniform
+    use milca_boozer_mc, only: boozer_mc_exchange_t, boozer_mc_outside_t
+    implicit none
+    integer :: flights(2) = 0
+
+    type, extends(boozer_mc_exchange_t) :: hop_t
+    contains
+        procedure :: flight => hop
+    end type
+    type, extends(boozer_mc_outside_t) :: around_t
+        real(dp) :: time = 0
+    contains
+        procedure :: flight => pass
+    end type
+contains
+    subroutine hop(self, marker, place, speed, pitch, g, lost)
+        class(hop_t), intent(in) :: self
+        integer, intent(in) :: marker
+        real(dp), intent(inout) :: place(3), pitch
+        real(dp), intent(in) :: speed
+        type(rng_t), intent(inout) :: g
+        logical, intent(out) :: lost
+        real(dp) :: u(4)
+        integer :: k
+        do k = 1, 4
+            call rng_uniform(g, u(k))
+        end do
+        !$omp atomic
+        flights(1) = flights(1) + 1
+        lost = u(1) < 0.1_dp .or. .not. (speed > 0 .and. marker > 0 .and. size(self%atoms) > 1)
+        place(:2) = place(:2)*(0.7_dp + 0.3_dp*u(2)); place(3) = place(3) + u(3)
+        pitch = 2*u(4) - 1
+    end subroutine hop
+
+    subroutine pass(self, marker, place, along, w, speed, t, g, lost)
+        class(around_t), intent(in) :: self
+        integer, intent(in) :: marker
+        real(dp), intent(inout) :: place(3), along, t
+        real(dp), intent(in) :: w, speed
+        type(rng_t), intent(inout) :: g
+        logical, intent(out) :: lost
+        real(dp) :: u
+        call rng_uniform(g, u)
+        !$omp atomic
+        flights(2) = flights(2) + 1
+        t = t + self%time*u
+        lost = u < 0.2_dp .or. .not. (w >= 0 .and. speed >= abs(along) .and. marker > 0)
+        ! 0.7 around the axis
+        if (.not. lost) place(:2) = 0.95_dp*[0.7648421873_dp*place(1) - 0.6442176872_dp*place(2), &
+            0.6442176872_dp*place(1) + 0.7648421873_dp*place(2)]
+    end subroutine pass
+end module test_boozer_mc_path_flights
+
 !> Orbits over fixed steps with their derivatives, and the GPU against the CPU (docs/markers.md).
 !> Usage: test_boozer_mc_path CASE WOUT.
 program test_boozer_mc_path
@@ -6,6 +62,7 @@ program test_boozer_mc_path
     use fortnum_status, only: fortnum_status_t
     use fortnum_tensor_bspline, only: tensor_bspline_eval_grad
     use milca_boozer_mc
+    use milca_boozer_orbit_leaves, only: orbit_turn, orbit_kick
     use milca_boozer_mc_path
     use milca_boozer_mc_gpu
     use milca_boozer_mc_score, only: boozer_mc_loss_births
@@ -13,6 +70,7 @@ program test_boozer_mc_path
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t
+    use test_boozer_mc_path_flights, only: hop_t, around_t, flights
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, &
         alpha_mass = 6.6446573450e-27_dp, energy = 2e4_dp*qe, km = alpha_mass/(2*qe)
@@ -37,8 +95,13 @@ program test_boozer_mc_path
     case ('order'); call order()
     case ('derivatives'); call derivatives()
     case ('losses'); call losses()
+    case ('kicks'); call kicks()
     case ('gpu_double'); call gpu(.false.)
     case ('gpu_single'); call gpu(.true.)
+    case ('gpu_collisions_double'); call gpu_collisions(.false.)
+    case ('gpu_collisions_single'); call gpu_collisions(.true.)
+    case ('gpu_flights_double'); call gpu_flights(.false.)
+    case ('gpu_flights_single'); call gpu_flights(.true.)
     case default; error stop 'unknown case'
     end select
 contains
@@ -287,6 +350,270 @@ contains
         if (place(1) > 1e-6_dp) error stop 'beam'
         call boozer_mc_gpu_free(g)
     end subroutine gpu
+
+    ! Moments of the kicks over the normal numbers. The straight kick has the mean (v + a h) e and the
+    ! covariance h (D_par e e + D_perp (1 - e e)) of its velocity. The turned one agrees with it to
+    ! first order in h, so half the time divides their difference by four.
+    subroutine kicks()
+        ! Gauss and Hermite, exact up to the power 9
+        real(dp), parameter :: node(5) = [-2.8569700138728_dp, -1.3556261799743_dp, 0.0_dp, &
+            1.3556261799743_dp, 2.8569700138728_dp], weight(5) = [0.0112574113277_dp, &
+            0.2220759220056_dp, 0.5333333333333_dp, 0.2220759220056_dp, 0.0112574113277_dp]
+        real(dp), parameter :: v = 1.3_dp, along = 0.5_dp, drag = -0.4_dp, par = 0.3_dp, perp = 0.7_dp
+        real(dp) :: mean(4, 2, 2), exact(4), x(4), h, pitch, across, out(2), error(2)
+        integer :: i, j, k, l, m
+        pitch = along/v; across = sqrt(v**2 - along**2)
+        mean = 0
+        do l = 1, 2
+            h = 0.02_dp/2**(l - 1)
+            do i = 1, 5
+                do j = 1, 5
+                    do k = 1, 5
+                        do m = 1, 2
+                            if (m == 1) then
+                                call orbit_kick(v, along, across, drag, par, perp, h, node(i), &
+                                    node(j), node(k), out(1), out(2))
+                            else
+                                ! no angle without a kick across
+                                call orbit_turn(v, along, across, drag, par, perp, h, node(i), &
+                                    node(j), node(k) + 1e-9_dp, out(1), out(2))
+                            end if
+                            x = [out(2), out(1)**2, out(2)**2, out(1)**2*out(2)]
+                            mean(:, m, l) = mean(:, m, l) + weight(i)*weight(j)*weight(k)*x
+                        end do
+                    end do
+                end do
+            end do
+            if (l == 1) then
+                ! <v_z>, <v^2>, <v_z^2>, <v^2 v_z> of a normal distribution
+                associate (a => v + drag*h)
+                    exact(1) = a*pitch
+                    exact(2) = a**2 + h*(par + 2*perp)
+                    exact(3) = a**2*pitch**2 + h*(par*pitch**2 + perp*(1 - pitch**2))
+                    exact(4) = a*pitch*(exact(2) + 2*h*par)
+                end associate
+                error(1) = maxval(abs(mean(:, 1, 1) - exact))
+            end if
+        end do
+        error(2) = norm2(mean(:, 2, 1) - mean(:, 1, 1))/norm2(mean(:, 2, 2) - mean(:, 1, 2))
+        print '(a,es10.2,a,f6.3,a,es10.2)', 'moments of the straight kick: ', error(1), &
+            ', ratio of the differences at half the time: ', error(2), ', difference: ', &
+            norm2(mean(:, 2, 2) - mean(:, 1, 2))
+        if (error(1) > 1e-10_dp) error stop 'moments'
+        if (abs(error(2) - 4) > 0.1_dp) error stop 'order'
+    end subroutine kicks
+
+    ! Collisions and tally on the card against the CPU, with the same random numbers. Births of the
+    ! plasma and given ones, each of the latter with its own energy and weight.
+    subroutine gpu_collisions(single)
+        logical, intent(in) :: single
+        integer, parameter :: markers = 2000
+        type(boozer_mc_gpu_t) :: g
+        type(boozer_mc_control_t) :: control
+        type(boozer_mc_end_t), allocatable :: cpu(:), card(:), coarse(:)
+        type(boozer_mc_tally_t) :: sums(3)
+        type(mc_plasma_t) :: ions
+        type(mc_particle_t) :: alpha
+        real(dp) :: place(2), change(2), z(2), part(2), rates(5, 4, 10)
+        real(dp), allocatable :: energies(:)
+        integer :: k, i, other(2), farther
+        ions%mass = [3.3435837768e-27_dp, 1.9944735e-26_dp]; ions%charge = [1.0_dp, 6.0_dp]
+        ions%share = [0.88_dp, 0.02_dp]
+        alpha%mass = alpha_mass
+        call boozer_mc_profiles(f, [3e19_dp, 2.8e19_dp, 2e19_dp, 1.2e19_dp, 5e18_dp], &
+            [600.0_dp, 500.0_dp, 400.0_dp, 200.0_dp, 50.0_dp], [1.0_dp, 0.8_dp, 0.4_dp, 0.1_dp, 0.0_dp], &
+            status, [500.0_dp, 450.0_dp, 380.0_dp, 220.0_dp, 60.0_dp])
+        if (status /= BOOZER_MC_OK) error stop 'profiles'
+        call boozer_mc_gpu_init(g, f, single, status)
+        if (status /= BOOZER_MC_OK) error stop 'no card'
+        do k = 1, 3
+            sums(k)%shells = 10; sums(k)%lowest = log(1e2_dp*qe); sums(k)%spacing = 1.5_dp
+        end do
+        do i = 1, 10
+            rates(:, :, i) = reshape([(0.1_dp*i*fraction_of(k*0.618033989_dp), k=1, 20)], [5, 4])
+        end do
+        do k = 1, 3
+            sums(k)%rate = rates
+        end do
+
+        ! some collisions long: orbits and sums to rounding
+        control%markers = markers; control%tolerance = 1e-8_dp; control%edge = 0.8_dp
+        control%t_max = 2*pi/(f%variation*speed)
+        g%lanes = 300
+        do k = 1, 3
+            sums(k)%age = control%t_max*[0.0_dp, 0.3_dp, 0.31_dp, 1.0_dp]
+        end do
+        control%collision_steps = 4
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, cpu, status, tally=sums(1))
+        if (status /= BOOZER_MC_OK) error stop 'run'
+        call boozer_mc_gpu_run(g, f, alpha_mass, 2.0_dp, energy, control, card, status, ions=ions, &
+            tally=sums(2))
+        if (status /= BOOZER_MC_OK) error stop 'run on the card'
+        place = [maxval(abs(cpu%s_end - card%s_end)), maxval(abs(cpu%energy - card%energy))/energy]
+        change(1) = maxval(abs(cpu%energy/energy - 1))
+        other(1) = count_of(cpu%kind /= card%kind .or. (cpu%prompt .neqv. card%prompt))
+        control%tolerance = 2e-8_dp
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, coarse, status)
+        if (status /= BOOZER_MC_OK) error stop 'coarse run'
+        farther = count_of(abs(cpu%s_end - card%s_end) > abs(cpu%s_end - coarse%s_end))
+        ! each quantity over its largest sum
+        part = [maxval(abs(sum(sums(1)%shell, 4) - sum(sums(2)%shell, 4))/ spread(spread(max( &
+            maxval(maxval(abs(sum(sums(1)%shell, 4)), 3), 2), tiny(1.0_dp)), 2, 10), 3, 3)), &
+            max(maxval(abs(sums(1)%lost - sums(2)%lost)/maxval(sums(1)%lost)), &
+            maxval(abs(sums(1)%alive(2, :, :) - sums(2)%alive(2, :, :)))/maxval(sums(1)%alive(2, :, :)))]
+        print '(a,2es10.2,a,es10.2,a,2es10.2,3(a,i0))', 'short, s and energy: ', place, ' of a change ', &
+            change(1), ', sums: ', part, ', other fate: ', other(1), ', lost: ', count_of(cpu%kind == END_LOST), &
+            ', farther than by the step: ', farther
+        if (change(1) < 1e-2_dp .or. count_of(cpu%kind == END_LOST) < 20) error stop 'nothing tested'
+        ! In double rounding stays below the error of a hundred steps, of some hundreds. In single it
+        ! moves the steps and with them the times of the collisions, so that the kicks of an orbit
+        ! differ: by no more than with twice the error per step, in half of the orbits within three
+        ! standard errors.
+        if (single) then
+            if (farther > markers/2 + 1.5_dp*sqrt(real(markers, dp))) error stop 'short'
+        else
+            if (any([place, part] > 1e-6_dp) .or. other(1) > 0) error stop 'short'
+        end if
+
+        ! Until they are slowed down or lost: the same births and random numbers, but orbits that part.
+        ! The card may differ from the CPU as another error per step does.
+        control%collision_steps = 32; control%tolerance = 1e-7_dp; control%t_max = 1.0_dp
+        energies = energy*[(1/real(1 + mod(k, 3), dp), k=1, orbits*20)]
+        do k = 1, 3
+            sums(k)%age = [0.0_dp, 1e-3_dp, 1.0_dp]
+        end do
+        call long(ions, control, cpu, sums(1), energies)
+        call boozer_mc_gpu_run(g, f, alpha_mass, 2.0_dp, energy, control, card, status, many(), &
+            energies, energies, ions=ions, tally=sums(2))
+        if (status /= BOOZER_MC_OK) error stop 'long run on the card'
+        control%tolerance = 2e-7_dp
+        call long(ions, control, coarse, sums(3), energies)
+        other = [count_of(cpu%kind /= card%kind), count_of(cpu%kind /= coarse%kind)]
+        ! energy given to the electrons and lost, in standard errors of the difference between batches
+        z = [deviation(heat(sums(1), TALLY_ELECTRONS) - heat(sums(2), TALLY_ELECTRONS)), &
+            deviation(sum(sums(1)%lost(2, 2, :, :), 1) - sum(sums(2)%lost(2, 2, :, :), 1))]
+        ! births = given to the plasma + joined + lost, each sum from the card
+        change(2) = abs(sum(sums(2)%shell(TALLY_ELECTRONS:TALLY_THERMAL, :, :, :)) + sum(sums(2)%lost(2, :, :, :)) &
+            + sum(sums(2)%alive(2, 3, :)) - sum(energies**2))/sum(energies**2)
+        print '(a,2i5,a,i0,a,2f6.2,a,es10.2)', 'long, other fate on the card and by the step: ', other, &
+            ' of ', size(cpu), ', electrons and losses in standard errors: ', z, ', balance: ', change(2)
+        print '(a,3f9.5)', 'share of the energy to electrons, ions, lost: ', &
+            [sum(heat(sums(2), TALLY_ELECTRONS)), sum(heat(sums(2), TALLY_IONS)), &
+            sum(sums(2)%lost(2, :, :, :))]/sum(energies**2)
+        if (count_of(cpu%kind == END_THERMAL) < 200 .or. count_of(cpu%kind == END_LOST) < 200) &
+            error stop 'nothing tested'
+        if (other(1) - other(2) > merge(4*sqrt(real(sum(other), dp)), 0.0_dp, single)) error stop 'ends'
+        if (any(abs(z) > 4)) error stop 'sums'
+        if (change(2) > 1e-10_dp) error stop 'balance'
+        call boozer_mc_gpu_free(g)
+    end subroutine gpu_collisions
+
+    ! Charge exchange and ways outside of the plasma, which the host does, against the CPU: one marker
+    ! makes several of both, takes odd counts of random numbers and ends in either.
+    subroutine gpu_flights(single)
+        logical, intent(in) :: single
+        integer, parameter :: markers = 3000
+        type(boozer_mc_gpu_t) :: g
+        type(boozer_mc_control_t) :: control
+        type(boozer_mc_end_t), allocatable :: cpu(:), card(:), coarse(:)
+        type(boozer_mc_tally_t) :: sums(3)
+        type(mc_plasma_t) :: ions
+        type(mc_particle_t) :: proton
+        type(hop_t) :: hop
+        type(around_t) :: around
+        real(dp) :: place, part(3), z(2), balance
+        integer :: k, other(2), farther
+        ions%mass = [3.3435837768e-27_dp]; ions%charge = [1.0_dp]; ions%share = [1.0_dp]
+        proton%mass = alpha_mass
+        call boozer_mc_profiles(f, [3e19_dp, 2.8e19_dp, 2e19_dp, 1.2e19_dp, 5e18_dp], &
+            [600.0_dp, 500.0_dp, 400.0_dp, 200.0_dp, 50.0_dp], [1.0_dp, 0.8_dp, 0.4_dp, 0.1_dp, 0.0_dp], &
+            status)
+        if (status /= BOOZER_MC_OK) error stop 'profiles'
+        call boozer_mc_gpu_init(g, f, single, status)
+        if (status /= BOOZER_MC_OK) error stop 'no card'
+        control%markers = markers; control%tolerance = 1e-8_dp; control%edge = 0.4_dp
+        control%t_max = 6*pi/(f%variation*speed); control%collision_steps = 4
+        g%lanes = 700
+        ! some three charge exchanges per ion, more at the edge
+        hop%atoms = [1.0_dp, 1.0_dp, 3.0_dp]
+        hop%atoms = hop%atoms*3/(control%t_max*hop%rate(0.0_dp, speed))
+        around%time = control%t_max/20
+        do k = 1, 3
+            sums(k)%shells = 10; sums(k)%age = control%t_max*[0.0_dp, 0.3_dp, 0.31_dp, 1.0_dp]
+        end do
+        call boozer_mc_run(f, ions, proton, 1.0_dp, energy, control, cpu, status, tally=sums(1), &
+            exchange=hop, outside=around)
+        if (status /= BOOZER_MC_OK) error stop 'run'
+        flights = 0
+        call boozer_mc_gpu_run(g, f, alpha_mass, 1.0_dp, energy, control, card, status, ions=ions, &
+            tally=sums(2), exchange=hop, outside=around)
+        if (status /= BOOZER_MC_OK) error stop 'run on the card'
+        print '(a,2i6,a,2i6)', 'flights of atoms and outside: ', flights, ', lost in them: ', &
+            count_of(card%kind == END_EXCHANGE), count_of(card%kind == END_LOST)
+        if (any(flights < markers/4) .or. count_of(card%kind == END_EXCHANGE) < 100 .or. &
+            count_of(card%kind == END_LOST) < 100) error stop 'nothing tested'
+        control%tolerance = 2e-8_dp
+        call boozer_mc_run(f, ions, proton, 1.0_dp, energy, control, coarse, status, tally=sums(3), &
+            exchange=hop, outside=around)
+        if (status /= BOOZER_MC_OK) error stop 'coarse run'
+        place = maxval(abs(cpu%s_end - card%s_end))
+        other = [count_of(cpu%kind /= card%kind .or. (cpu%prompt .neqv. card%prompt)), &
+            count_of(cpu%kind /= coarse%kind .or. (cpu%prompt .neqv. coarse%prompt))]
+        farther = count_of(abs(cpu%s_end - card%s_end) > abs(cpu%s_end - coarse%s_end))
+        part = [maxval(abs(sum(sums(1)%shell(TALLY_NUMBER, :, :, :) - sums(2)%shell(TALLY_NUMBER, :, :, :), 3)))/ &
+            maxval(sum(sums(1)%shell(TALLY_NUMBER, :, :, :), 3)), &
+            maxval(abs(sums(1)%lost - sums(2)%lost))/maxval(sums(1)%lost), &
+            maxval(abs(sums(1)%alive - sums(2)%alive))/maxval(sums(1)%alive)]
+        z = [deviation(sum(sums(1)%lost(2, TALLY_EXCHANGE, :, :), 1) - sum(sums(2)%lost(2, TALLY_EXCHANGE, :, :), 1)), &
+            deviation(sum(sums(1)%lost(2, TALLY_ORBIT, :, :), 1) - sum(sums(2)%lost(2, TALLY_ORBIT, :, :), 1))]
+        balance = abs(sum(sums(2)%shell(TALLY_ELECTRONS:TALLY_THERMAL, :, :, :)) + sum(sums(2)%lost(2, :, :, :)) &
+            + sum(sums(2)%alive(2, 4, :)) - markers*energy)/(markers*energy)
+        print '(a,es10.2,a,3es10.2,a,2i5,a,i0,a,2f6.2,a,es10.2)', 's: ', place, ', sums: ', part, &
+            ', other fate on the card and by the step: ', other, ', farther than by the step: ', farther, &
+            ', losses in standard errors: ', z, ', balance: ', balance
+        ! as in gpu_collisions: in double to rounding, in single as another error per step
+        if (single) then
+            if (other(1) - other(2) > 4*sqrt(real(sum(other), dp)) .or. any(abs(z) > 4)) error stop 'single'
+        else
+            if (any([place, part] > 1e-6_dp) .or. other(1) > 0) error stop 'double'
+        end if
+        if (balance > 1e-10_dp) error stop 'balance'
+        call boozer_mc_gpu_free(g)
+    end subroutine gpu_flights
+
+    ! Births of start with their own energies, which are the weights as well, to the end
+    subroutine long(ions, control, ends, sums, energies)
+        type(mc_plasma_t), intent(in) :: ions
+        real(dp), intent(in) :: energies(:)
+        type(boozer_mc_control_t), intent(in) :: control
+        type(boozer_mc_end_t), allocatable, intent(out) :: ends(:)
+        type(boozer_mc_tally_t), intent(inout) :: sums
+        type(mc_particle_t) :: alpha
+        alpha%mass = alpha_mass
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, ends, status, many(), &
+            energies, energies, sums)
+        if (status /= BOOZER_MC_OK) error stop 'long run'
+    end subroutine long
+
+    function many() result(x)
+        real(dp) :: x(4, orbits*20)
+        integer :: k
+        do k = 1, 20
+            x(:, (k - 1)*orbits + 1:k*orbits) = given
+        end do
+    end function many
+
+    pure function heat(sums, quantity) result(x)
+        type(boozer_mc_tally_t), intent(in) :: sums
+        integer, intent(in) :: quantity
+        real(dp) :: x(sums%batches)
+        x = sum(sum(sums%shell(quantity, :, :, :), 1), 1)
+    end function heat
+
+    pure real(dp) function deviation(x)
+        real(dp), intent(in) :: x(:)
+        deviation = sum(x)/sqrt(sum((x - sum(x)/size(x))**2)*size(x)/(size(x) - 1))
+    end function deviation
 
     ! Derivative of the losses with respect to the births, where the losses are known: all births
     ! outside of the edge, none later. The births have the volume of the chart.

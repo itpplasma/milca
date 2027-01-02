@@ -1,30 +1,51 @@
-!> The markers of milca_boozer_mc without collisions, and the orbits of milca_boozer_mc_path with
-!> their derivatives, on one GPU (boozer_mc_gpu.cu, docs/markers.md). Equations, field and steps are
-!> those of the CPU. With single the field and the rates are in single precision, place and time
-!> stay in double.
+!> The markers of milca_boozer_mc with their collisions and tally, and the orbits of
+!> milca_boozer_mc_path with their derivatives, on one GPU (boozer_mc_gpu.cu, docs/markers.md).
+!> Equations, field, steps and random numbers are those of the CPU. With single the field and the
+!> rates are in single precision, place, time and collisions stay in double.
 !> Status: BOOZER_MC_OK, BOOZER_MC_BAD_INPUT, GPU_ABSENT without MILCA_ENABLE_CUDA or a card, and
 !> above 100 the code of CUDA + 100.
 module milca_boozer_mc_gpu
-    use, intrinsic :: iso_fortran_env, only: dp => real64
-    use, intrinsic :: iso_c_binding, only: c_ptr, c_null_ptr, c_int, c_double, c_associated
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64
+    use, intrinsic :: iso_c_binding, only: c_ptr, c_null_ptr, c_int, c_double, c_int64_t, c_associated
+    use fortnum_rng, only: rng_t, rng_seed, rng_uniform
+    use fortnum_status, only: fortnum_status_t
     use milca_boozer_mc, only: boozer_mc_field_t, boozer_mc_control_t, boozer_mc_end_t, &
         boozer_mc_births, boozer_mc_drift, boozer_mc_axis, boozer_mc_longest, BOOZER_MC_OK, &
-        BOOZER_MC_BAD_INPUT, END_LOST
+        BOOZER_MC_BAD_INPUT, END_LOST, END_EXCHANGE, COLDEST, TALLY_N, boozer_mc_tally_t, &
+        boozer_mc_tally_start, boozer_mc_tally_end, boozer_mc_tally_away, boozer_mc_swap, &
+        boozer_mc_away, boozer_mc_exchange_t, boozer_mc_outside_t, boozer_mc_kev_per_u
+    use milca_boozer_mc_collide, only: collide_electron_mass, collide_slowest
     use milca_boozer_mc_path, only: boozer_mc_tables_t, boozer_mc_tables, boozer_mc_tableau
+    use milca_edge_impurity_background, only: epsilon0_si
+    use milca_edge_impurity_mc, only: marker_rng
+    use milca_plasma_mc, only: mc_plasma_t
     use milca_species, only: qe => elementary_charge_si
     implicit none
     private
     public :: boozer_mc_gpu_t, boozer_mc_gpu_init, boozer_mc_gpu_free, boozer_mc_gpu_run, &
         boozer_mc_gpu_jvp, boozer_mc_gpu_vjp
     integer, parameter, public :: GPU_ABSENT = -1
+    real(dp), parameter :: pi = acos(-1.0_dp)
     !> attempted steps between two looks of the host at the markers
     integer, parameter :: attempts = 1000
+    integer(c_int), parameter :: FRESH = 1, FIRST_STEP = 2, BACK = 8, CAUGHT = -1, AT_EDGE = -2
 
     type :: boozer_mc_gpu_t
         private
         type(c_ptr) :: handle = c_null_ptr
         !> markers followed at once
         integer, public :: lanes = 262144
+    end type
+
+    !> Marker of boozer_mc_gpu.cu: y and mu = magnetic moment/(Z e), next step h, angle around the axis,
+    !> optical depth up to the next charge exchange, the group of collisions (due, left, allowed,
+    !> pause of boozer_mc.f90), the last step, |B| at the end and the number of random words taken.
+    !> kind is an END_ of boozer_mc, 0 on the way, CAUGHT or AT_EDGE for the host.
+    type, bind(C) :: marker_t
+        real(c_double) :: y(4), mu, speed, t = 0, h, swept = 0, depth = 0, due = 0, left = 0, &
+            allowed = 0, pause = 0, span = 0, inner = 0, outer = 0, b, weight, previous = 1
+        integer(c_int64_t) :: words
+        integer(c_int) :: turns = 0, state = FRESH + FIRST_STEP, kind = 0, steps = 0, index, prompt = 0
     end type
 
     interface
@@ -41,13 +62,15 @@ module milca_boozer_mc_gpu
             import :: c_ptr
             type(c_ptr), value :: handle
         end subroutine boozer_gpu_destroy
-        integer(c_int) function boozer_gpu_run(handle, n, p, y, w, v, kind, t, y_end, b, steps) bind(c)
-            import :: c_int, c_double, c_ptr
+        integer(c_int) function boozer_gpu_run(handle, n, p, species, profile, atoms, age, rate, &
+                key, markers, shell, lost, alive) bind(c)
+            import :: c_int, c_double, c_int64_t, c_ptr, marker_t
             type(c_ptr), value :: handle
             integer(c_int), intent(in) :: n(*)
-            real(c_double), intent(in) :: p(*), y(*), w(*), v(*)
-            integer(c_int), intent(out) :: kind(*), steps(*)
-            real(c_double), intent(out) :: t(*), y_end(*), b(*)
+            integer(c_int64_t), intent(in) :: key(*)
+            real(c_double), intent(in) :: p(*), species(*), profile(*), atoms(*), age(*), rate(*)
+            type(marker_t), intent(inout) :: markers(*)
+            real(c_double), intent(inout) :: shell(*), lost(*), alive(*)
         end function boozer_gpu_run
         integer(c_int) function boozer_gpu_jvp(handle, n, steps, km, w, h, y, dx, dy) bind(c)
             import :: c_int, c_double, c_ptr
@@ -97,10 +120,12 @@ contains
         g%handle = c_null_ptr
     end subroutine boozer_mc_gpu_free
 
-    !> boozer_mc_run without collisions: the same births, ends and errors per step, but ends%prompt is
-    !> set for births outside of the edge alone. steps holds the attempted steps of each marker.
+    !> boozer_mc_run on the card: the same births, random numbers, ends, sums and errors per step.
+    !> ions are needed with collisions alone. Without collisions and tally, ends%prompt is set for
+    !> births outside of the edge only. steps holds the attempted steps of each marker.
+    !> The flights of atoms and the ways outside of the plasma are those of the CPU, on its threads.
     subroutine boozer_mc_gpu_run(g, f, mass, charge, energy, control, ends, status, given, energies, &
-            weights, steps)
+            weights, steps, ions, tally, exchange, outside)
         type(boozer_mc_gpu_t), intent(in) :: g
         type(boozer_mc_field_t), intent(in) :: f
         real(dp), intent(in) :: mass, charge, energy !! [kg], charge number, at birth [J]
@@ -109,23 +134,37 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: given(:, :), energies(:), weights(:)
         integer, allocatable, intent(out), optional :: steps(:)
-        real(dp), allocatable :: birth(:, :), y(:, :), last(:, :), w(:), v(:), b(:), t(:), d(:, :)
-        integer, allocatable :: kind(:), count(:), inside(:)
-        real(dp) :: km, along
-        integer :: n, m
+        type(mc_plasma_t), intent(in), optional :: ions
+        type(boozer_mc_tally_t), intent(inout), optional :: tally
+        class(boozer_mc_exchange_t), intent(in), optional :: exchange
+        class(boozer_mc_outside_t), intent(in), optional :: outside
+        type(boozer_mc_tally_t) :: none
+        type(marker_t), allocatable :: markers(:)
+        type(rng_t) :: root
+        type(fortnum_status_t) :: fs
+        real(dp), allocatable :: birth(:, :), y(:, :), d(:, :), w(:), b(:), v(:), species(:, :), &
+            profile(:, :), rate(:, :, :), atoms(:)
+        integer, allocatable :: inside(:), words(:)
+        real(dp) :: km, along, p(17)
+        integer :: n, m, i(15)
         status = GPU_ABSENT
         if (.not. c_associated(g%handle)) return
         status = BOOZER_MC_BAD_INPUT
-        if (control%collisions .or. .not. (mass > 0 .and. charge > 0 .and. energy > 0 .and. &
-            control%tolerance > 0 .and. control%t_max > 0 .and. control%edge > 0 .and. &
-            control%edge <= 1 .and. g%lanes > 0)) return
+        if (.not. (mass > 0 .and. charge > 0 .and. energy > 0 .and. control%tolerance > 0 .and. &
+            control%t_max > 0 .and. control%edge > 0 .and. control%edge <= 1 .and. &
+            control%collision_steps > 0 .and. g%lanes > 0)) return
+        if (control%collisions) then
+            if (.not. (present(ions) .and. f%plasma)) return
+            if (.not. allocated(ions%mass)) return
+        end if
         if (present(given)) then
             if (size(given, 1) /= 4) return
             birth = given
+            allocate (words(size(given, 2)), source=0)
         else
             if (.not. f%plasma .or. control%markers < 1) return
-            allocate (birth(4, control%markers))
-            call boozer_mc_births(f, control%seed, birth)
+            allocate (birth(4, control%markers), words(control%markers))
+            call boozer_mc_births(f, control%seed, birth, words)
         end if
         if (size(birth, 2) < 1) return
         if (.not. (all(birth(1, :) >= 0) .and. all(abs(birth(4, :)) <= 1))) return
@@ -140,41 +179,180 @@ contains
             ends%weight = weights
         end if
         if (.not. all(ends%born > 0 .and. ends%weight >= 0)) return
-        ends%kind = END_LOST; ends%energy = ends%born; ends%prompt = .true.
+        ! as on the CPU, which follows a birth of its own that lies outside of an edge below 1
+        if (present(given)) then
+            where (birth(1, :) >= control%edge) ends%kind = END_LOST
+        end if
+        ends%energy = ends%born; ends%prompt = .true.
         ends%s = birth(1, :); ends%pitch = birth(4, :)
         ends%s_end = birth(1, :); ends%theta = birth(2, :); ends%zeta = birth(3, :)
+        if (present(tally)) then
+            call boozer_mc_tally_start(tally, ends, charge, control, status)
+            if (status /= BOOZER_MC_OK) return
+        end if
         if (present(steps)) allocate (steps(size(ends)), source=0)
-        inside = pack([(m, m=1, size(ends))], birth(1, :) < control%edge)
+        inside = pack([(m, m=1, size(ends))], ends%kind == 0)
         birth = birth(:, inside)
+        words = words(inside)
         n = size(inside)
         status = BOOZER_MC_OK
         if (n == 0) return
         km = mass/(charge*qe)
-        allocate (y(4, n), last(4, n), d(4, n), w(n), v(n), b(n), t(n), kind(n), count(n))
+        allocate (markers(n), y(4, n), d(4, n), w(n), b(n))
         y(1, :) = sqrt(birth(1, :))*cos(birth(2, :))
         y(2, :) = sqrt(birth(1, :))*sin(birth(2, :))
         y(3, :) = birth(3, :)
         y(4, :) = 0; w = 0
         call boozer_mc_drift(f, km, w, y, d, b)
         v = sqrt(2*ends(inside)%born/mass)
-        y(4, :) = km*v*birth(4, :)/b
-        w = km*v**2*(1 - birth(4, :)**2)/(2*b)
         ends(inside)%b = b
-        status = boozer_gpu_run(g%handle, [n, g%lanes, attempts], [km, control%t_max, &
-            control%tolerance, sqrt(control%edge), f%weakest(1), boozer_mc_longest/f%variation], &
-            y, w, v, kind, t, last, b, count)
+        !$omp parallel do
+        do m = 1, n
+            markers(m)%y = [y(:3, m), km*v(m)*birth(4, m)/b(m)]
+            markers(m)%mu = km*v(m)**2*(1 - birth(4, m)**2)/(2*b(m))
+            markers(m)%speed = v(m); markers(m)%h = boozer_mc_longest/(f%variation*v(m))/4
+            markers(m)%index = inside(m) - 1; markers(m)%weight = ends(inside(m))%weight; markers(m)%words = words(m)
+            call first_draws(markers(m))
+        end do
+        !$omp end parallel do
+        i = 0; p = 0
+        i(:3) = [n, g%lanes, attempts]
+        p(:8) = [km, control%t_max, control%tolerance, sqrt(control%edge), f%weakest(1), &
+            boozer_mc_longest/f%variation, mass, charge*qe]
+        allocate (species(3, 0), profile(0, 3))
+        if (control%collisions) then
+            species = reshape([collide_electron_mass, qe, 1.0_dp, &
+                (ions%mass(m), ions%charge(m)*qe, ions%share(m), m=1, size(ions%mass))], &
+                [3, size(ions%mass) + 1])
+            profile = f%profile
+            i(4:7) = [1, size(profile, 1) - 1, size(species, 2), control%collision_steps]
+            p(9:14) = [control%thermal_factor, control%collision_share, ions%coulomb_log, &
+                qe**2*(1 + sum(ions%share*ions%charge**2))/epsilon0_si, COLDEST, collide_slowest]
+        end if
+        atoms = [real(dp) ::]
+        if (present(exchange)) then
+            atoms = exchange%atoms
+            i(14) = size(atoms); p(17) = boozer_mc_kev_per_u
+        end if
+        i(15) = merge(1, 0, present(outside))
+        call rng_seed(root, control%seed, fs)
+        allocate (rate(1, 1, 1))
+        if (present(tally)) then
+            i(8:12) = [1, TALLY_N, tally%shells, size(tally%age) - 1, tally%batches]
+            p(15:16) = [tally%lowest, tally%spacing]
+            if (allocated(tally%rate)) then
+                i(13) = size(tally%rate, 1)
+                rate = tally%rate
+            end if
+            call on_card(tally)
+        else
+            allocate (none%age(1), none%shell(1, 1, 1, 1), none%lost(1, 1, 1, 1), none%alive(1, 1, 1))
+            call on_card(none)
+        end if
         if (status > 0) status = status + 100
         if (status /= 0) return
         do m = 1, n
-            along = last(4, m)*b(m)/km
-            associate (e => ends(inside(m)))
-                e%kind = kind(m); e%t = t(m); e%prompt = .false.
-                e%energy = mass*(along**2 + 2*w(m)*b(m)/km)/2
-                e%s_end = last(1, m)**2 + last(2, m)**2
-                e%theta = atan2(last(2, m), last(1, m)); e%zeta = last(3, m)
+            associate (e => ends(inside(m)), o => markers(m))
+                along = o%y(4)*o%b/km
+                e%kind = o%kind; e%t = o%t; e%prompt = o%prompt /= 0
+                e%energy = mass*(along**2 + 2*o%mu*o%b/km)/2
+                if (i(4) + i(14) > 0) e%energy = mass*o%speed**2/2
+                e%s_end = o%y(1)**2 + o%y(2)**2
+                e%theta = atan2(o%y(2), o%y(1)); e%zeta = o%y(3)
             end associate
         end do
-        if (present(steps)) steps(inside) = count
+        if (present(steps)) steps(inside) = markers%steps
+    contains
+        ! To the end of all markers, with what the host does in between
+        subroutine on_card(sums)
+            type(boozer_mc_tally_t), intent(inout) :: sums
+            type(marker_t), allocatable :: some(:)
+            integer, allocatable :: alive(:)
+            alive = [(m, m=1, n)]
+            do while (size(alive) > 0)
+                i(1) = size(alive)
+                some = markers(alive)
+                status = boozer_gpu_run(g%handle, i, p, species, profile, atoms, sums%age, rate, &
+                    root%key, some, sums%shell, sums%lost, sums%alive)
+                if (status /= 0) return
+                !$omp parallel do schedule(dynamic, 16)
+                do m = 1, size(some)
+                    if (some(m)%kind < 0) call on_host(some(m), sums)
+                end do
+                !$omp end parallel do
+                markers(alive) = some
+                alive = pack(alive, some%kind == 0)
+            end do
+        end subroutine on_card
+
+        ! Random numbers that boozer_mc takes at a birth
+        subroutine first_draws(o)
+            type(marker_t), intent(inout) :: o
+            type(rng_t) :: random
+            real(dp) :: u
+            call resume(o, random)
+            if (control%collisions) then
+                call rng_uniform(random, u)
+                o%due = 1 - u; o%left = 1
+            end if
+            if (present(exchange)) then
+                call rng_uniform(random, u)
+                o%depth = -log(1 - u)
+            end if
+            o%words = taken(random)
+        end subroutine first_draws
+
+        ! Flight of an atom, or way outside of the plasma
+        subroutine on_host(o, sums)
+            type(marker_t), intent(inout) :: o
+            type(boozer_mc_tally_t), intent(inout) :: sums
+            type(rng_t) :: random
+            real(dp) :: from, x(2)
+            logical :: lost
+            integer :: kind
+            call resume(o, random)
+            from = o%t; kind = END_LOST
+            x = o%weight*[1.0_dp, mass*o%speed**2/2]
+            if (o%kind == CAUGHT) then
+                kind = END_EXCHANGE
+                call boozer_mc_swap(f, exchange, o%index + 1, km, p(4), o%speed, random, o%y, o%mu, &
+                    o%depth, lost)
+            else
+                call boozer_mc_away(f, outside, o%index + 1, km, o%speed, random, o%y, o%mu, o%t, &
+                    o%swept, o%turns, lost)
+                if (present(tally)) then
+                    !$omp critical (boozer_mc_gpu_sums)
+                    call boozer_mc_tally_away(sums, o%index + 1, from, o%t, x)
+                    !$omp end critical (boozer_mc_gpu_sums)
+                end if
+                o%state = ior(o%state, BACK)
+            end if
+            o%words = taken(random)
+            o%kind = merge(kind, 0, lost)
+            if (.not. lost) return
+            if (kind == END_LOST .and. abs(o%swept) < 2*pi .and. o%turns < 2) o%prompt = 1
+            if (present(tally)) then
+                !$omp critical (boozer_mc_gpu_sums)
+                call boozer_mc_tally_end(sums, o%index + 1, kind, hypot(o%y(1), o%y(2)), o%t, x, &
+                    o%prompt /= 0)
+                !$omp end critical (boozer_mc_gpu_sums)
+            end if
+        end subroutine on_host
+
+        ! The generator of a marker after the words that it has taken, two for each count
+        subroutine resume(o, random)
+            type(marker_t), intent(in) :: o
+            type(rng_t), intent(out) :: random
+            real(dp) :: u
+            call marker_rng(control%seed, o%index + 1, random)
+            random%counter(1) = o%words/2
+            if (mod(o%words, 2_int64) == 1) call rng_uniform(random, u)
+        end subroutine resume
+
+        integer(int64) function taken(random)
+            type(rng_t), intent(in) :: random
+            taken = 2*random%counter(1) - merge(1, 0, random%have_buffer)
+        end function taken
     end subroutine boozer_mc_gpu_run
 
     !> boozer_mc_path_jvp on the card
