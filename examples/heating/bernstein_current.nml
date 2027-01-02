@@ -1,0 +1,9 @@
+! Power and driven current of the Bernstein wave, the beam of bernstein_heating.nml
+&heating
+  equilibrium = 'wout_tokamak.nc', mode = 'O', frequency = 56e9, axis_field = 2.0, bernstein = .true.
+  launcher = 2.9, 0.0, 0.0, toroidal_angle = 30.5, poloidal_angle = 7.5
+  effective_charge = 1.7
+  radius = 0.03, power = 1.0
+  density = 8.0e19, 8.0e19, 7.9e19, 7.8e19, 7.6e19, 7.3e19, 7.0e19, 6.6e19, 6.1e19, 5.2e19, 0.1e19
+  temperature = 2000, 1950, 1850, 1700, 1500, 1250, 1000, 780, 560, 330, 50
+/

@@ -29,7 +29,8 @@ second harmonic of the cyclotron frequency. The input is a namelist `&heating` i
 | `shells`, `tolerance`, `ray` | shells of the profile, relative error of an integration step, file for the central ray, with `bernstein` that of the Bernstein wave | 50, 1e-7, none |
 
 With `effective_charge`, the charge \(Z_\text{eff}\) as one value or at as many \(\rho\) as the density, the program adds the
-[driven current](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-current.md) of one pass. The
+[driven current](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-current.md) of one pass or, with `bernstein`, of the
+Bernstein wave ([example](https://github.com/itpplasma/milca/blob/main/examples/heating/bernstein_current.nml), 22.8 kA of 1 MW). The
 [example](https://github.com/itpplasma/milca/blob/main/examples/heating/tokamak_current.nml) prints
 
 ```text

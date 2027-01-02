@@ -54,7 +54,8 @@ program ec_heating
     logical :: keep_mode = .false.
     ! Conversion into the Bernstein wave at the cut-off, for an O mode on an overdense plasma
     logical :: bernstein = .false.
-    ! Z_eff at the same rho as the density. Above 0 the program calculates the driven current
+    ! Z_eff at the same rho as the density. Above 0 the program calculates the driven current of one
+    ! pass or of the Bernstein wave
     real(dp) :: effective_charge(most) = -1
     namelist /heating/ equilibrium, ray, mode, launcher, toroidal_angle, poloidal_angle, &
         frequency, power, axis_field, radius, focus, rings, spokes, density, temperature, &
@@ -105,11 +106,11 @@ program ec_heating
         poloidal_angle*degree)
     beam%radius = radius; beam%focus = focus; beam%rings = rings; beam%spokes = spokes
     edges = [(i/real(shells, dp), i=0, shells)]
+    driven = effective_charge(1) > 0
     if (bernstein) then
         call conversion()
         stop
     end if
-    driven = effective_charge(1) > 0
     if (driven .and. passes > 1) call fail('the driven current needs one pass')
     if (driven) then
         call make_drive(medium, drive)
@@ -232,18 +233,33 @@ contains
         end do
         print '(a, f12.5, 2es12.2)', 'driven current [kA]   ', 1.0e3_dp*power*total, &
             1.0e3_dp*power*abs(total - sum(coarse%current)), 1.0e3_dp*power*norm2(change)
-        print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]    I [kA]'
-        do i = 1, shells
-            print '(f9.4, 3es13.4)', (edges(i) + edges(i + 1))/2, power*shared(i), &
-                power*shared(i)/volume(i), 1.0e3_dp*power*result%current(i)
-        end do
+        call current_shells(shared, result%current)
     end subroutine report_current
+
+    subroutine current_shells(part, current)
+        real(dp), intent(in) :: part(:), current(:) !! Fractions of the power, A per W launched
+        integer :: k
+        print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]    I [kA]'
+        do k = 1, shells
+            print '(f9.4, 3es13.4)', (edges(k) + edges(k + 1))/2, power*part(k), &
+                power*part(k)/volume(k), 1.0e3_dp*power*current(k)
+        end do
+    end subroutine current_shells
 
     subroutine conversion()
         ! The numerical error is the change with one ring of rays less and a wider tolerance
-        call bernstein_heat(medium, beam, edges, waves)
+        if (driven) then
+            call make_drive(medium, drive)
+            call bernstein_heat(medium, beam, edges, waves, drive)
+        else
+            call bernstein_heat(medium, beam, edges, waves)
+        end if
         beam%wave%tolerance = 30*tolerance; beam%rings = max(rings - 1, 1)
-        call bernstein_heat(medium, beam, edges, rough)
+        if (driven) then
+            call bernstein_heat(medium, beam, edges, rough, drive)
+        else
+            call bernstein_heat(medium, beam, edges, rough)
+        end if
         if (waves%failed > 0) print '(a, i0)', '# rays without a Bernstein wave behind the cut-off ', &
             waves%failed
         print '(a)', '#                              value   numerical'
@@ -262,11 +278,17 @@ contains
             waves%length, waves%rho
         print '(a, es9.2)', '# error of the dispersion relation along the rays', waves%hamiltonian
         volume = shell_volumes(source, nfp, edges)
-        print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
-        do i = 1, shells
-            print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*waves%power(i), &
-                power*waves%power(i)/volume(i)
-        end do
+        if (driven) then
+            print '(a, f12.5, es12.2)', 'driven current [kA]   ', 1.0e3_dp*power*sum(waves%current), &
+                1.0e3_dp*power*abs(sum(waves%current) - sum(rough%current))
+            call current_shells(waves%power, waves%current)
+        else
+            print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
+            do i = 1, shells
+                print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*waves%power(i), &
+                    power*waves%power(i)/volume(i)
+            end do
+        end if
         call print_ledger(waves%left, waves%power)
         if (len_trim(ray) > 0) call write_ray(waves%axis)
     end subroutine conversion

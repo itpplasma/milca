@@ -8,6 +8,7 @@ module ec_bernstein_cases
         EC_OK, EC_REST_ENERGY
     use milca_ec_deposition, only: ec_flux_medium_t, ec_flux_medium, ec_deposit
     use milca_ec_slab, only: ec_slab_t, ec_slab, ec_slab_conversion, ec_cold_tensor, EC_SLAB_OK
+    use milca_current_drive, only: drive_response_t, drive_response
     use milca_ec_warm_slab, only: ec_warm_t, ec_warm_scatter, ec_warm_coefficient
     use ec_test_media
     implicit none
@@ -132,6 +133,65 @@ contains
         print '(a, 2es12.4)', 'second order in b', error
         call require(error(1)/error(2), 8.0_dp, 0.2_dp, 'order of the neglected term')
     end subroutine check_dispersion
+
+    subroutine check_kick()
+        ! Mean kick against a sum over momentum and pitch with a resonance of finite width, and g on
+        ! both sides of each kick. The error of the width falls as its square
+        integer, parameter :: np = 3000, nxi = 3000
+        real(dp), parameter :: theta(4) = [2.0e-3_dp, 4.0e-3_dp, 1.0e-2_dp, 4.0e-3_dp]
+        real(dp), parameter :: y(4) = [0.95_dp, 0.97_dp, 0.9_dp, 0.95_dp], field = 0.9_dp
+        real(dp), parameter :: perp(4) = [55.0_dp, 30.0_dp, 20.0_dp, 30.0_dp]
+        real(dp), parameter :: par(4) = [0.35_dp, -0.5_dp, 0.7_dp, 1.2_dp], h = 1.0e-5_dp
+        type(drive_response_t) :: response
+        real(dp) :: b(64), total, gain, p, xi, g, u, up2, w, width, off, mean(2), limit, top
+        integer :: i, j, k, m, n
+        b = [(1/(1 + 0.2_dp*cos(2*pi*i/64)), i=1, 64)]
+        do k = 1, 4
+            call drive_response(b, 1/b**2, theta(k), 1.5_dp, 24, 5, 3, response)
+            top = sqrt((1 + 25*theta(k))**2 - 1)
+            do m = 1, 2
+                width = 0.06_dp*theta(k)/m; total = 0; gain = 0
+                !$omp parallel do default(shared) private(i, j, n, p, g, xi, u, up2, off, w) &
+                !$omp reduction(+:total, gain)
+                do i = 1, np
+                    p = top*(i - 0.5_dp)/np; g = sqrt(1 + p**2)
+                    do j = 1, nxi
+                        xi = 2*(j - 0.5_dp)/nxi - 1; u = p*xi; up2 = p**2*(1 - xi**2)
+                        do n = 0, 2
+                            off = (g - n*y(k) - par(k)*u)/width
+                            if (abs(off) > 6) cycle
+                            w = p**2*g*exp(-(g - 1)/theta(k) - off**2/2) &
+                                *bessel_jn(n, perp(k)*sqrt(up2)/y(k))**2
+                            total = total + w
+                            gain = gain + w*(side(u + par(k)*h, up2 + 2*n*y(k)*h) &
+                                - side(u - par(k)*h, up2 - 2*n*y(k)*h))/(2*h)
+                        end do
+                    end do
+                end do
+                !$omp end parallel do
+                mean(m) = gain/total
+            end do
+            limit = (4*mean(2) - mean(1))/3
+            g = bernstein_kick(perp(k)**2, par(k), y(k), theta(k), field, response)
+            print '(a, 4f10.5)', 'kick, sum with two widths, its limit', g, mean, limit
+            call require(g/limit, 1.0_dp, 5.0e-4_dp, 'kick')
+        end do
+        ! K = p and no trapped electrons: g = u and the kick is N along B
+        call drive_response([1.0_dp], [1.0_dp], 0.004_dp, 1.5_dp, 24, 1, 1, response)
+        do i = 1, size(response%k, 1)
+            response%k(i, 1) = response%top*sum(response%basis%knots(i + 1:i + 4))/4
+        end do
+        call require(bernstein_kick(900.0_dp, -0.4_dp, 0.95_dp, 0.004_dp, 1.0_dp, response), &
+            -0.4_dp, 1.0e-9_dp, 'parallel momentum of the wave')
+    contains
+        real(dp) function side(u, up2) result(r)
+            real(dp), intent(in) :: u, up2
+            real(dp) :: p2, slope(2)
+            p2 = u**2 + max(up2, 0.0_dp)
+            call response%value(sqrt(p2), max(up2, 0.0_dp)/(p2*field), r, slope(1), slope(2))
+            r = sign(r, u)
+        end function side
+    end subroutine check_kick
 
     subroutine check_derivative()
         real(dp) :: v(5), h
@@ -453,6 +513,7 @@ program test_ec_bernstein
     case ('dispersion'); call check_dispersion()
     case ('relativistic'); call check_relativistic()
     case ('derivative'); call check_derivative()
+    case ('kick'); call check_kick()
     case ('slab'); call check_slab()
     case ('layer'); call check_layer()
     case ('torus'); call check_torus()

@@ -14,16 +14,20 @@ module milca_ec_bernstein
         EC_RESONANCE, EC_O_MODE
     use milca_ec_slab, only: ec_slab_t, ec_slab, ec_slab_beam, ec_mjolhus, EC_SLAB_OK
     use milca_flux_line, only: line_bundle
-    use milca_ec_deposition, only: ec_flux_medium_t, ec_beam_t, ec_enter, ec_deposit
+    use milca_ec_deposition, only: ec_flux_medium_t, ec_beam_t, ec_enter, ec_deposit, ec_yield
+    use milca_ec_wave_leaves, only: ec_path_along
+    use milca_current_drive, only: drive_profile_t, drive_response_t
     implicit none
     private
     public :: bernstein_dispersion, bernstein_damping, bernstein_index, bernstein_trace, bernstein_launch
-    public :: bernstein_heat, bernstein_t, layer_shift
+    public :: bernstein_heat, bernstein_t, bernstein_kick, layer_shift
 
     !> Fractions of the launched power of an O mode beam on an overdense plasma:
     !> ordinary + absorbed + left = 1
     type :: bernstein_t
         real(dp), allocatable :: power(:) !! in every shell, of both waves
+        real(dp), allocatable :: current(:)
+            !! Driven current of both waves in every shell [A per W launched] along the toroidal angle
         real(dp) :: ordinary = 0 !! absorbed from the O mode in front of the cut-off
         real(dp) :: converted = 0, absorbed = 0 !! Bernstein wave
         real(dp) :: left = 0 !! reflected at the cut-off or not absorbed
@@ -91,25 +95,15 @@ contains
         !! Im D of bernstein_dispersion is too large by a multiple there.
         real(dp), intent(in) :: perp2, par, x, y, u
         integer, parameter :: points = 64
-        real(dp), parameter :: reach = 40 !! energy of the last electrons over T_e
-        real(dp) :: node(points), weight(points), theta, size2, p, root, low, high, gam, norm, j
+        real(dp) :: node(points), weight(points), theta, p, low, high, gam, norm, j
         integer :: n, i
         damping = 0
-        theta = u/2; p = abs(par); size2 = 1 - p**2
+        theta = u/2; p = abs(par)
         ! K_2(1/theta) exp(1/theta), next term 0.3 theta^4
         norm = sqrt(pi*theta/2)*(1 + theta*(15 + theta*(105/16.0_dp - theta*315/128.0_dp))/8)
         do n = -1, 4
-            root = (n*y)**2 - size2
-            if (root <= 0) cycle
-            root = sqrt(root)
-            ! Smallest energy on the resonance, then the other end or the last electrons
-            if (n*y*p + root <= 0) cycle
-            low = (1 - (n*y)**2)/(n*y*p + root)
-            gam = n*y + p*low
-            if (gam < 1 .or. gam - 1 > reach*theta) cycle
-            high = huge(high)
-            if (size2*high > n*y*p + root) high = (n*y*p + root)/size2
-            if (p*high > p*low + reach*theta) high = low + reach*theta/p
+            call resonance(n*y, p, theta, low, high)
+            if (high <= low) cycle
             call gauss_legendre_ab(points, low, high, node, weight)
             do i = 1, points
                 gam = n*y + p*node(i)
@@ -119,6 +113,62 @@ contains
         end do
         damping = pi*x/(2*theta**2*norm)*damping
     end function bernstein_damping
+
+    pure subroutine resonance(ny, p, theta, low, high)
+        !! Momenta along the field from low to high on gamma = ny + p u >= 1, p >= 0, where a
+        !! Maxwellian of the temperature theta has electrons. high <= low without any
+        real(dp), intent(in) :: ny, p, theta
+        real(dp), intent(out) :: low, high
+        real(dp), parameter :: reach = 40 !! energy of the last electrons over T_e
+        real(dp) :: root, size2, gam
+        low = 0; high = 0; size2 = 1 - p**2
+        root = ny**2 - size2
+        if (root <= 0) return
+        root = sqrt(root)
+        ! Smallest energy on the resonance, then the other end or the last electrons
+        if (ny*p + root <= 0) return
+        low = (1 - ny**2)/(ny*p + root); high = low
+        gam = ny + p*low
+        if (gam < 1 .or. gam - 1 > reach*theta) return
+        high = huge(high)
+        if (size2*high > ny*p + root) high = (ny*p + root)/size2
+        if (p*high > p*low + reach*theta) high = low + reach*theta/p
+    end subroutine resonance
+
+    real(dp) function bernstein_kick(perp2, par, y, theta, b, response) result(kick)
+        !! Mean change of the response of the current per absorbed energy m c^2, over the electrons and
+        !! with the weights of bernstein_damping, at b = B/Bmax and theta = T_e/(m c^2)
+        real(dp), intent(in) :: perp2, par, y, theta, b
+        type(drive_response_t), intent(in) :: response
+        integer, parameter :: points = 64
+        real(dp) :: node(points), weight(points), cut(4), p, gam, w, total, gain, qa, qb, disc
+        real(dp) :: momentum, lambda, dp_, dlambda
+        integer :: n, i, j
+        total = 0; gain = 0; p = abs(par)
+        do n = -1, 4
+            call resonance(n*y, p, theta, cut(1), cut(4))
+            if (cut(4) <= cut(1)) cycle
+            ! Electrons become trapped at u^2 = (1 - b) (gamma^2 - 1), where the response has a kink
+            cut(2:3) = cut(1)
+            qa = (1 - b)*p**2 - 1; qb = (1 - b)*n*y*p
+            disc = qb**2 - qa*(1 - b)*((n*y)**2 - 1)
+            if (disc > 0) cut(2:3) = min(max((-qb + [1, -1]*sqrt(disc))/qa, cut(1)), cut(4))
+            do j = 1, 3
+                if (cut(j + 1) <= cut(j)) cycle
+                call gauss_legendre_ab(points, cut(j), cut(j + 1), node, weight)
+                do i = 1, points
+                    gam = n*y + p*node(i)
+                    w = weight(i)*gam**2*exp(-(gam - 1)/theta)*bessel_jn(abs(n), &
+                        sqrt(perp2*max(gam**2 - 1 - node(i)**2, 0.0_dp))/y)**2
+                    call ec_path_along(node(i), n*y, p, b, momentum, lambda, dp_, dlambda)
+                    total = total + w
+                    gain = gain + w*response%kick(momentum, lambda, node(i), dp_, dlambda)
+                end do
+            end do
+        end do
+        kick = 0
+        if (total > 0) kick = sign(gain/total, gain*par)
+    end function bernstein_kick
 
     pure subroutine scaled_bessel(b, last, gam)
         ! exp(-b) I_n(b), n = 0 to last, by the recurrence downwards with sum Gamma_n = 1
@@ -458,29 +508,33 @@ contains
         end function phase
     end function layer_shift
 
-    subroutine bernstein_heat(medium, beam, edges, result)
+    subroutine bernstein_heat(medium, beam, edges, result, drive)
         !! Power of an O mode beam between the labels edges(k) and edges(k+1) through the conversion at
         !! the cut-off. What is reflected there leaves without further absorption.
         type(ec_flux_medium_t), intent(in) :: medium
         type(ec_beam_t), intent(in) :: beam
         real(dp), intent(in) :: edges(:)
         type(bernstein_t), intent(out) :: result
+        type(drive_profile_t), intent(in), optional :: drive
         type(ec_ray_t), allocatable :: rays(:)
-        real(dp), allocatable :: weight(:), x0(:, :), d0(:, :), share(:, :), sums(:, :)
+        real(dp), allocatable :: weight(:), x0(:, :), d0(:, :), share(:, :), sums(:, :), &
+            current(:, :)
         integer, allocatable :: failed(:)
         integer :: k, n
         call line_bundle(beam%position, beam%direction, beam%radius, beam%focus, beam%rings, &
             beam%spokes, weight, x0, d0)
         n = size(weight)
         allocate (rays(n), share(size(edges) - 1, n), sums(8, n), failed(n))
+        allocate (current(size(edges) - 1, n))
         !$omp parallel do default(none) schedule(dynamic) private(k) &
-        !$omp shared(n, medium, beam, edges, x0, d0, rays, share, sums, failed)
+        !$omp shared(n, medium, beam, edges, x0, d0, rays, share, sums, failed, &
+        !$omp drive, current)
         do k = 1, n
             call one_ray(medium, beam, x0(:, k), d0(:, k), edges, rays(k), share(:, k), sums(:, k), &
-                failed(k))
+                failed(k), current(:, k), drive)
         end do
         !$omp end parallel do
-        result%power = matmul(share, weight)
+        result%power = matmul(share, weight); result%current = matmul(current, weight)
         sums(:6, :) = sums(:6, :)*spread(weight, 1, 6)
         result%ordinary = sum(sums(1, :)); result%converted = sum(sums(2, :))
         result%absorbed = sum(sums(3, :)); result%failed = sum(failed)
@@ -496,7 +550,7 @@ contains
         end do
     end subroutine bernstein_heat
 
-    subroutine one_ray(medium, beam, x0, d0, edges, ray, share, sums, failed)
+    subroutine one_ray(medium, beam, x0, d0, edges, ray, share, sums, failed, current, drive)
         ! sums: absorbed O mode, converted, absorbed Bernstein wave, its integrals of rho, rho^2 and
         ! N_par, k_0 L, rho of the start
         type(ec_flux_medium_t), intent(in) :: medium
@@ -505,19 +559,27 @@ contains
         type(ec_ray_t), intent(out) :: ray
         real(dp), intent(out) :: share(:), sums(8)
         integer, intent(out) :: failed
+        real(dp), intent(out) :: current(:) !! [A per W of the ray]
+        type(drive_profile_t), intent(in), optional :: drive
+        type(drive_response_t) :: response
+        real(dp), allocatable :: yield(:)
         type(ec_ray_t) :: cold
         type(ec_point_t) :: p
         real(dp) :: z0(EC_STATE), converted, depth, length, y0(3), n0(3), before, step
-        real(dp) :: part(size(share))
+        real(dp) :: part(size(share)), flow(size(share)), y(3)
         integer :: status, reached, i, last
-        share = 0; sums = 0; failed = 0
+        share = 0; sums = 0; failed = 0; current = 0
         call ec_enter(medium, beam%wave, x0, d0, z0, status)
         if (status /= EC_OK) return
         call ec_trace(medium, beam%wave, z0(1:3), z0(4:6), cold)
         call bernstein_launch(medium, beam%wave, cold, converted, depth, length, y0, n0, status, &
             2*pi*beam%wave%frequency/light*beam%radius, reached)
         cold%t = cold%t(:reached); cold%z = cold%z(:, :reached)
-        call ec_deposit(cold, edges, share)
+        if (present(drive)) then
+            call ec_deposit(cold, edges, share, ec_yield(medium, beam%wave, cold, drive), current)
+        else
+            call ec_deposit(cold, edges, share)
+        end if
         before = exp(-cold%z(7, reached))
         sums(1) = 1 - before
         if (status == 1) return
@@ -529,9 +591,8 @@ contains
         end if
         sums(8) = norm2(y0(1:2))
         call bernstein_trace(medium, beam%wave, y0, n0, ray)
-        call ec_deposit(ray, edges, part)
-        share = share + converted*part
         last = size(ray%t)
+        allocate (yield(last), source=0.0_dp)
         sums(3) = converted*(1 - exp(-ray%z(7, last)))
         sums(4:5) = converted*ray%z(8:9, last)
         do i = 1, last
@@ -540,6 +601,15 @@ contains
             if (i > 1) sums(6) = sums(6) + converted*(step + length)/2 &
                 *(exp(-ray%z(7, i - 1)) - exp(-ray%z(7, i)))
             length = step
+            if (.not. present(drive)) cycle
+            ! Where no power goes the current is not needed
+            if (ray%z(7, min(i + 1, last)) - ray%z(7, max(i - 1, 1)) < 1.0e-8_dp) cycle
+            call drive%at(p%rho, response)
+            y = ec_vector_y(p, beam%wave)
+            yield(i) = response%unit*bernstein_kick(sum(ray%z(4:6, i)**2) - step**2, step, norm2(y), &
+                p%temperature/EC_REST_ENERGY, min(norm2(p%b)/response%bmax, 1.0_dp), response)
         end do
+        call ec_deposit(ray, edges, part, yield, flow)
+        share = share + converted*part; current = current + converted*flow
     end subroutine one_ray
 end module milca_ec_bernstein

@@ -202,6 +202,30 @@ Places are means over the absorbed power. The published values have no sign.
 
 With `nmax_chi = 800` GENRAY returns NaN for the second case.
 
+## Current of the Bernstein wave
+
+```sh
+python -I current_bernstein.py ec_heating genray genray/xgenray work
+```
+
+Equilibrium, profiles and settings of the [Bernstein wave](#bernstein-wave) above, `iabsorp = 6`, $Z_{eff} = 1$. Harmonics -1 to 4 in MILCA, 0 to 2 in GENRAY's adjoint solver, Coulomb logarithms as under
+[driven current](#driven-current). Current in kA per absorbed MW, GENRAY's with the Coulomb logarithm of MILCA.
+
+| Angles | Code | I/P | $\rho$ | $N_\parallel$ |
+|---|---|---|---|---|
+| -33°, 8° | MILCA | -229.3 | 0.109 | 0.450 |
+| | GENRAY, adjoint | -242.0 | 0.101 | 0.449 |
+| | GENRAY, Cohen and Lin-Liu | -236.6, -214.2 | | |
+| -30°, 5° | MILCA | -211.9 | 0.123 | 0.381 |
+| | GENRAY, adjoint | -220.3 | 0.123 | 0.373 |
+| | GENRAY, Cohen and Lin-Liu | -218.9, -194.9 | | |
+| -35°, 10° | MILCA | -237.1 | 0.105 | 0.496 |
+| | GENRAY, adjoint | -246.4 | 0.099 | 0.475 |
+| | GENRAY, Cohen and Lin-Liu | -239.9, -218.2 | | |
+
+GENRAY's sums are taken over $\rho<0.5$. With `ieffic = 3` and 4 the total in its output also contains a current for the power that does not convert, 35 to 2700 kA per launched MW at $\rho\approx0.8$, where
+its absorption is zero. With `ieffic = 6` this term is zero.
+
 ## Exact dispersion relation
 
 $\mathrm{Im}\,N_\perp^2$ over the exact value from `trubnikov.py`, which needs neither the expansion in the Larmor radius nor low temperature. The MILCA column is the

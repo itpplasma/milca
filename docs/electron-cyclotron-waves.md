@@ -213,7 +213,7 @@ No parameter was adjusted to these data.
 
 ## Open points
 
-- [Driven current](electron-cyclotron-current.md) after several passes and of the Bernstein wave.
+- [Driven current](electron-cyclotron-current.md) after several passes.
 - Diffraction. The [conversion at the cut-off](cyclotron-wave-conversion.md) averages over the plane waves of the beam, the absorption does not. It is not combined with several passes.
 - Broadening by edge turbulence from measured fluctuations instead of the DIII-D range.
 
