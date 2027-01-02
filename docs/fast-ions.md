@@ -54,6 +54,7 @@ type above comes from the orbits, in tokamaks and stellarators. The same keys gi
 | centre | \(\mathbf X=\mathbf x+m\mathbf v\times\mathbf B/(ZeB^2)\), then \(s,\theta,\zeta\) in Boozer angles by Newton steps. An ion with its centre outside of the plasma is a prompt loss, or [goes on in space](#to-the-wall) |
 | orbit | guiding centre in Boozer angles, [(11) of the wall loads](wall-loads.md#confined-region), lost at the last closed surface |
 | collisions | drift and diffusion in energy and pitch on Maxwellian electrons at \(T_e\) and ions at \(T_i\), [as there](wall-loads.md#collisions). Each part is booked for its species |
+| plasma | \(n_e\), \(T_e\), \(T_i\) and births at equal distances of \(\rho\) with straight lines between them, for collisions, stopping and reactions as for the beam in `neutral_beam`. Atoms: straight lines of \(\ln n_0\) |
 | thermal | an ion at \(E\le\tfrac32T_i\) joins the plasma with its energy, \(p_{th}\) |
 | prompt | lost before the centre has gone once around the axis or turned twice |
 
@@ -109,7 +110,7 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | D(d,n) of the same | the same | 1.004 ± 0.001: a step counts the energy before its collision | 10⁻² and 4 σ |
 | current of the same with trapped ions | bounce-averaged scattering of the pitch | 1.019 ± 0.002, at an eighth of the density 1.009 ± 0.004: boundary layer at the trapped ions, \(\propto\sqrt\nu\). 1.46 without mirrors | 2·10⁻² and 4 σ |
 | density after 0.3, 0.7 and 0.9 of a life, source cut at half | the slowing down in time | 1.001, 0.999, 0.994 | \(T/E\) |
-| heat of electrons on orbits through a temperature of 1500 to 100 eV, \(0.7<\rho<0.8\), to 0.9, to 1 | rate at the place times the energy density from the steps of the orbits | 0.998 ± 0.007, 1.001 ± 0.004, 0.985 ± 0.007. With collisions after every 32nd step 0.90 in the first | 10⁻² and 4 σ |
+| heat of electrons on orbits through a temperature of 1500 to 100 eV and a density with a kink, \(0.7<\rho<0.8\), to 0.9, to 1 | rate at the place times the energy density from the steps of the orbits | 1.001 ± 0.006, 0.997 ± 0.005, 0.996 ± 0.008. With collisions after every 32nd step and a flat density 0.90 in the first, with a cubic spline through the density 1.12 | 10⁻² and 4 σ |
 | a beam at 50 times the field, \(\rho<0.8\): density, heat to electrons and ions | `beam_profiles` | 1.05, 1.02, 0.96 | 7, 5, 7 % |
 | wide orbits with losses, births everywhere, pulse | energy and particles | 10⁻¹⁵ | 10⁻¹⁰ |
 | ions on the wall after 140 m, births at all radii | the same ions in space from birth to wall, Solov'ev field | same end for 400 of 400, 127 came back into the plasma. 24 hits within 0.2 mm | 2 mm |
