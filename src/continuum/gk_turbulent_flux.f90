@@ -41,14 +41,14 @@ module milca_gk_turbulent_flux
     end type gk_tracks_t
 contains
     subroutine gk_turbulent_flux(line, dl, turns, species, flux, status, tracks, spectrum, &
-            constant, beta, stellarator)
+            constant, beta, stellarator, compression)
         !! line and dl of field_line or gk_miller_line over the given number of poloidal turns,
         !! with the same number of points on each. flux(:, i, s): particles and heat of species s
         !! by the drives omega Z/T, f and t of gk_line_flux, so that f and t act as they do on a
         !! trace species. tracks: modes of a near state, followed instead of a new search at the k_x
         !! that carried the heat and its neighbours, unless tracks%search asks for both.
         !! spectrum: heat of all species at every k_y per unit ln k_y. constant: C.
-        !! stellarator: (2) in place of (1). beta of gk_line_t: magnetic fluctuations take part, and tracks hold both fields
+        !! stellarator: (2) in place of (1). beta and compression of gk_line_t: magnetic fluctuations take part, and tracks hold all fields
         real(dp), intent(in) :: line(:, :), dl, turns
         type(gk_species_t), intent(in) :: species(:)
         real(dp), intent(out) :: flux(:, :, :)
@@ -56,7 +56,7 @@ contains
         type(gk_tracks_t), intent(inout), optional :: tracks
         real(dp), intent(out), optional :: spectrum(binormal)
         real(dp), intent(in), optional :: constant, beta
-        logical, intent(in), optional :: stellarator
+        logical, intent(in), optional :: stellarator, compression
         integer, parameter :: columns = 14, nodes = 40, passes = radial + binormal
         real(dp), parameter :: tolerance = 1e-6_dp, same = 1e-3_dp
         !> A search starts at drives stronger by these factors, where the modes grow well above the
@@ -69,7 +69,7 @@ contains
         complex(dp), allocatable, dimension(:, :, :, :) :: mode, form, shape_before
         integer :: n, job, j, failed, first, stage, window, pass
         integer, dimension(binormal) :: carrier, centre
-        logical :: follow, known, twisted, fresh(branches, radial, binormal)
+        logical :: follow, known, twisted, squeezed, fresh(branches, radial, binormal)
         logical :: done(radial, binormal) !! by the former windows of k_x
         ion = sqrt(species(1)%temperature*species(1)%mass)/abs(species(1)%charge)
         twisted = .false.
@@ -78,7 +78,9 @@ contains
         if (present(constant)) amplitude = constant
         pressure = 0
         if (present(beta)) pressure = beta
-        n = size(line, 2)*merge(2, 1, pressure > 0)
+        squeezed = .false.
+        if (present(compression)) squeezed = compression
+        n = size(line, 2)*merge(merge(3, 2, squeezed), 1, pressure > 0)
         allocate (mode(n, branches, radial, binormal), source=(0.0_dp, 0.0_dp))
         allocate (form, shape_before, source=mode)
         ! Modes of k_x and -k_x are alike on a symmetric line unless the plasma flows
@@ -333,7 +335,7 @@ contains
             shifted = line
             shifted(3, :) = line(3, :) + 2*k_radial(i)*line(4, :) + k_radial(i)**2*line(2, :)
             shifted(5:6, :) = line(5:6, :) + k_radial(i)*line(7:8, :)
-            t%dl = dl; t%beta = pressure; t%bmag = shifted(1, :)
+            t%dl = dl; t%beta = pressure; t%compression = squeezed; t%bmag = shifted(1, :)
             t%wave2 = shifted(3, :)/shifted(1, :)**2
             t%curvature = shifted(5, :); t%gradb = shifted(6, :)
             ! The drift resonance of fast ions takes more energies, those of gk_species_t fast

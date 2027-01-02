@@ -23,7 +23,8 @@
 !! (k) ions of ever higher energy only dilute the others: the growth rate without them within their
 !!     density over their temperature, for both distributions.
 !! (l) fast Maxwellian ions in resonance with their drift, in a uniform field and potential, against the
-!!     integral over both velocities. Limit: error of the rule in ln E, 5e-4, and of the pitch cells
+!!     integral over both velocities. Limit: error of the rule in ln E, 5e-4, and of the pitch cells;
+!! (m) the same with the responses to A and dB_par, their field equations included
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -221,7 +222,9 @@ contains
         integer, parameter :: points = 121, energies = 24, speeds = 2000
         real(dp), parameter :: ky = 0.5_dp, temperature = 20, mass = 1.5_dp, charge = 2, c = 0.3_dp, g = 0.25_dp, &
             k2 = 0.8_dp, fprim = 0.5_dp, tprim = 2, width = 7
-        complex(dp) :: m(points, points), local
+        complex(dp) :: m(points, points), local, all(3*points, 3*points), block(3, 3)
+        real(dp) :: couple(3), x
+        integer :: a, b
         real(dp) :: along, across, e, drift, d, error
         integer :: i, j
         ! Steps long enough that no particle feels the ends
@@ -251,6 +254,41 @@ contains
         print '(a, 4f9.5, es9.1)', 'hot ions in resonance, line and local integral, error', sum(m(points/2 + 1, :)), &
             local, error
         call check('hot ions in resonance', abs(sum(m(points/2 + 1, :))/local - 1), 3e-3_dp)
+        line%beta = 0.03_dp; line%compression = .true.
+        call gk_line_setup(line, 0, 48, energies)
+        call gk_line_matrix(line, hot, ky, w, all)
+        block = 0
+        do j = 1, speeds
+            across = (j - 0.5_dp)*d
+            x = ky/charge*across*sqrt(2*temperature*mass*k2)
+            do i = 1, speeds
+                along = (i - 0.5_dp)*d; e = along**2 + across**2
+                drift = ky*temperature/charge*(2*c*along**2 + g*across**2)
+                ! Potential, v_par A and mu dB_par over the charge, averaged over the gyration
+                couple = [bessel_j0(x), along*sqrt(2*temperature/mass)*bessel_j0(x), &
+                    temperature/charge*across**2*2*bessel_j1(x)/x]
+                do b = 1, 3
+                    do a = 1, 3
+                        ! Both directions: terms odd in the velocity along the field cancel
+                        if (mod(merge(1, 0, a == 2) + merge(1, 0, b == 2), 2) == 1) cycle
+                        block(a, b) = block(a, b) + couple(a)*couple(b)*exp(-e)*across &
+                            *(w*charge/temperature - ky*(fprim + tprim*(e - 1.5_dp)))/(w - drift)
+                    end do
+                end do
+            end do
+        end do
+        block = -charge*block*4/sqrt(acos(-1.0_dp))*d**2
+        block(2, 2) = 2/line%beta*ky**2*k2 - block(2, 2)
+        block(1, 1) = block(1, 1) + charge**2/temperature
+        block(3, 3) = block(3, 3) - 2/line%beta
+        do b = 1, 3
+            do a = 1, 3
+                local = sum(all((a - 1)*points + points/2 + 1, (b - 1)*points + 1:b*points))
+                print '(a, 2i2, 4f11.6)', 'fields', a, b, local, block(a, b)
+                call check('hot ions, three fields', abs(local - block(a, b)) &
+                    /sqrt(abs(block(a, a)*block(b, b))), 3e-3_dp)
+            end do
+        end do
     end subroutine hot_in_resonance
 
     subroutine dilution()

@@ -11,7 +11,7 @@ module milca_gk_line_gradient
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_lapack_lu, only: fortnum_zgetrf, fortnum_zgetrs
     use milca_gk_line, only: gk_line_t, gk_species_t, gk_line_matrix, average_index, leg, response, &
-        gk_energy_t, gk_energy
+        gk_energy_t, gk_energy, gk_disc
     implicit none
     private
     public :: gk_gradient_t, gk_line_root_gradient, gk_line_flux_gradient
@@ -21,7 +21,8 @@ module milca_gk_line_gradient
     complex(dp), parameter :: im = (0, 1)
 
     !> Derivatives of a complex number in the real inputs: fields of the line at every point, its step
-    !! and beta, and the fields of every species. With beta the curvature stands for gradb too.
+    !! and beta, and the fields of every species. With beta the curvature stands for gradb too, unless
+    !! the line has compression.
     !! That in nu is 0 without collisions
     type :: gk_gradient_t
         complex(dp), allocatable :: bmag(:), wave2(:), curvature(:), gradb(:)
@@ -144,11 +145,16 @@ contains
         type(gk_energy_t) :: node
         integer :: s, z, f, e
         field = sum(left(:t%nz)*phi(:t%nz))
-        if (t%fields == 2) then
-            magnetic = 2/t%beta*ky**2*left(t%nz + 1:)*phi(t%nz + 1:)
+        if (t%fields >= 2) then
+            magnetic = 2/t%beta*ky**2*left(t%nz + 1:2*t%nz)*phi(t%nz + 1:2*t%nz)
             g%wave2 = g%wave2 + magnetic*t%bmag**2
             g%bmag = g%bmag + 2*magnetic*t%wave2*t%bmag
             g%beta = g%beta - sum(magnetic*t%wave2*t%bmag**2)/t%beta
+        end if
+        if (t%fields == 3) then
+            magnetic = -2/t%beta*left(2*t%nz + 1:)*phi(2*t%nz + 1:)
+            g%bmag = g%bmag + 2*magnetic*t%bmag
+            g%beta = g%beta - sum(magnetic*t%bmag**2)/t%beta
         end if
         do s = 1, size(species)
             associate (p => species(s), gs => g%species(:, s))
@@ -327,12 +333,12 @@ contains
         integer, parameter :: ends(2) = [1, 2]
         complex(dp), dimension(t%last(k) - t%first(k) + 2) :: a, decay, start, finish, d_decay, &
             d_start, d_finish, decay_b, start_b, finish_b, a_b, time_b
-        complex(dp), dimension(t%last(k) - t%first(k) + 1) :: flow, gyro_b, drift_b, flow_b, speed_b, &
-            xi2_b
+        complex(dp), dimension(t%last(k) - t%first(k) + 1) :: flow, gyro_b, disc_b, drift_b, flow_b, &
+            speed_b, xi2_b
         complex(dp), dimension(2*(t%last(k) - t%first(k) + 1)) :: value, adjoint, weight
-        complex(dp) :: source, source_b, u_b, total, before, c, field, per_speed, x
+        complex(dp) :: source, source_b, u_b, total, before, c, field, extra, per_speed, x, plain, squeezed
         real(dp), dimension(t%last(k) - t%first(k) + 2) :: time
-        real(dp), dimension(t%last(k) - t%first(k) + 1) :: drift, gyro, ratio, square
+        real(dp), dimension(t%last(k) - t%first(k) + 1) :: drift, gyro, disc, ratio, square
         real(dp) :: u, w, velocity, scale
         type(gk_energy_t) :: p
         complex(dp) :: nodes_b(5), kinetic !! adjoints of gk_energy and of T E
@@ -352,6 +358,8 @@ contains
                     *((2*t%curvature(z) - t%gradb(z))*t%xi2(z, k) + t%gradb(z))
                 square(i) = scale*(1 - t%xi2(z, k))*t%wave2(z)
                 gyro(i) = bessel_j0(sqrt(square(i)))
+                disc(i) = 0
+                if (t%fields == 3) disc(i) = s%temperature/s%charge*p%e*(1 - t%xi2(z, k))*gk_disc(sqrt(square(i)))
                 flow(i) = im*ky*s%sheared*s%mass/s%temperature/t%bmag(z)*u*t%xi2(z, k)/v(z) &
                     *p%source(1)
             end do
@@ -392,7 +400,7 @@ contains
             call find_step(j)
             z = t%first(k) - 1 + to
             own = average_index(t, k, side, z)
-            weight(j) = w*t%share(z, k)*gyro(to)*moment(left, to, side)/2 &
+            weight(j) = w*t%share(z, k)*moment(left, to, side)/2 &
                 + sink(own)*t%share(z, k)/t%bmag(z)/t%mass(own)/2
         end do
         ! Backwards
@@ -428,7 +436,7 @@ contains
         if (.not. present(g)) return
 
         decay_b = 0; start_b = 0; finish_b = 0; time_b = 0
-        gyro_b = 0; flow_b = 0; drift_b = 0; speed_b = 0; xi2_b = 0; source_b = 0; u_b = 0
+        gyro_b = 0; disc_b = 0; flow_b = 0; drift_b = 0; speed_b = 0; xi2_b = 0; source_b = 0; u_b = 0
         do j = 1, most
             call find_step(j)
             if (step == 0) cycle
@@ -445,12 +453,14 @@ contains
         nodes_b = 0
         do i = 1, n
             z = t%first(k) - 1 + i
-            x = 0; per_speed = 0
+            x = 0; per_speed = 0; plain = 0; squeezed = 0
             do side = 1, 2
                 x = x + moment(left, i, side)*h(i, side)/2
                 if (present(hot)) nodes_b(1) = nodes_b(1) &
-                    + w*t%share(z, k)*gyro(i)*moment(hot, i, side)*h(i, side)/2
-                if (t%fields == 2) per_speed = per_speed &
+                    + w*t%share(z, k)*moment(hot, i, side)*h(i, side)/2
+                plain = plain + bare(left, i, side)*h(i, side)/2
+                if (t%fields == 3) squeezed = squeezed + left(2*t%nz + z)*h(i, side)/2
+                if (t%fields >= 2) per_speed = per_speed &
                     - merge(1, -1, side == 1)*left(t%nz + z)*h(i, side)/2
                 own = average_index(t, k, side, z)
                 c = sink(own)*h(i, side)/t%bmag(z)/t%mass(own)/2
@@ -458,9 +468,10 @@ contains
                 g%bmag(z) = g%bmag(z) - c*t%share(z, k)/t%bmag(z)
                 g%mass(own) = g%mass(own) - c*t%share(z, k)/t%mass(own)
             end do
-            g%share(z, k) = g%share(z, k) + w*gyro(i)*x
-            nodes_b(2) = nodes_b(2) + t%share(z, k)*gyro(i)*x
-            gyro_b(i) = gyro_b(i) + w*t%share(z, k)*x
+            g%share(z, k) = g%share(z, k) + w*x
+            nodes_b(2) = nodes_b(2) + t%share(z, k)*x
+            gyro_b(i) = gyro_b(i) + w*t%share(z, k)*plain
+            disc_b(i) = disc_b(i) + w*t%share(z, k)*squeezed
             speed_b(i) = speed_b(i) + w*t%share(z, k)*gyro(i)*u*per_speed
             u_b = u_b + w*t%share(z, k)*gyro(i)*t%speed(z, k)*per_speed
         end do
@@ -482,10 +493,18 @@ contains
         where (square > 1e-16_dp) ratio = bessel_j1(sqrt(square))/(2*sqrt(square))
         gyro_b = -gyro_b*ratio
         associate (at => t%first(k), last => t%last(k))
+            if (t%fields == 3) then
+                ! T/Z E (1 - xi^2) L with dL = -J2(x)/x^2 d(x^2), J2 = L - J0
+                ratio = 0.125_dp
+                where (square > 1e-4_dp) ratio = (gk_disc(sqrt(square)) - gyro)/square
+                c = s%temperature/s%charge*p%e
+                xi2_b = xi2_b - c*disc_b*gk_disc(sqrt(square))
+                gyro_b = gyro_b - c*disc_b*(1 - t%xi2(at:last, k))*ratio
+            end if
             associate (xi2 => t%xi2(at:last, k), v => t%speed(at:last, k), b => t%bmag(at:last))
                 g%wave2(at:last) = g%wave2(at:last) + gyro_b*scale*(1 - xi2)
                 xi2_b = xi2_b - gyro_b*scale*t%wave2(at:last)
-                kinetic = sum(gyro_b*square) + sum(drift_b*drift)
+                kinetic = sum(gyro_b*square) + sum(drift_b*drift) + sum(disc_b*disc)
                 c = ky*s%temperature/s%charge*p%e
                 g%curvature(at:last) = g%curvature(at:last) + 2*c*drift_b*xi2
                 g%gradb(at:last) = g%gradb(at:last) + c*drift_b*(1 - xi2)
@@ -536,7 +555,7 @@ contains
             !! Source of H at a point, with v_par of the step
             integer, intent(in) :: i, direction
             call find_field(i, direction)
-            drive = gyro(i)*field*(source + flow(i)*merge(1, -1, direction == 1)) &
+            drive = (gyro(i)*field + extra)*(source + flow(i)*merge(1, -1, direction == 1)) &
                 + push(average_index(t, k, direction, t%first(k) - 1 + i))
         end function drive
 
@@ -544,7 +563,9 @@ contains
             integer, intent(in) :: i, direction
             velocity = merge(1, -1, direction == 1)*t%dl/time(step)
             field = phi(t%first(k) - 1 + i)
-            if (t%fields == 2) field = field - velocity*phi(t%nz + t%first(k) - 1 + i)
+            if (t%fields >= 2) field = field - velocity*phi(t%nz + t%first(k) - 1 + i)
+            extra = 0
+            if (t%fields == 3) extra = disc(i)*phi(2*t%nz + t%first(k) - 1 + i)
         end subroutine find_field
 
         subroutine drive_adjoint(i, direction, c)
@@ -554,9 +575,10 @@ contains
             call find_field(i, direction)
             first = source + flow(i)*merge(1, -1, direction == 1)
             gyro_b(i) = gyro_b(i) + c*field*first
-            source_b = source_b + c*gyro(i)*field
-            flow_b(i) = flow_b(i) + c*gyro(i)*field*merge(1, -1, direction == 1)
+            source_b = source_b + c*(gyro(i)*field + extra)
+            flow_b(i) = flow_b(i) + c*(gyro(i)*field + extra)*merge(1, -1, direction == 1)
             if (t%fields == 1) return
+            if (t%fields == 3) disc_b(i) = disc_b(i) + c*first*phi(2*t%nz + t%first(k) - 1 + i)
             associate (v_b => -c*gyro(i)*first*phi(t%nz + t%first(k) - 1 + i)*velocity)
                 g%dl = g%dl + v_b/t%dl
                 time_b(step) = time_b(step) - v_b/time(step)
@@ -564,15 +586,23 @@ contains
         end subroutine drive_adjoint
 
         complex(dp) function moment(left, i, direction)
+            !! Fields of left at a point with J0, -v_par J0 and T/Z E (1 - xi^2) L
+            complex(dp), intent(in) :: left(:)
+            integer, intent(in) :: i, direction
+            moment = gyro(i)*bare(left, i, direction)
+            if (t%fields == 3) moment = moment + disc(i)*left(2*t%nz + t%first(k) - 1 + i)
+        end function moment
+
+        complex(dp) function bare(left, i, direction)
             !! Fields of left at a point with 1 and -v_par
             complex(dp), intent(in) :: left(:)
             integer, intent(in) :: i, direction
             associate (z => t%first(k) - 1 + i)
-                moment = left(z)
-                if (t%fields == 2) moment = moment &
+                bare = left(z)
+                if (t%fields >= 2) bare = bare &
                     - merge(1, -1, direction == 1)*u*t%speed(z, k)*left(t%nz + z)
             end associate
-        end function moment
+        end function bare
     end subroutine cell_orbit
 
     subroutine pitch_gradient(t, g)
@@ -636,7 +666,7 @@ contains
             end if
             g%bmag(high) = g%bmag(high) - sum(bound(:, k)*part)/t%bmag(high)**2
         end do
-        ! With magnetic fluctuations gk_line_setup sets gradb to the curvature
+        ! Without the fluctuation of |B| gk_line_setup sets gradb to the curvature
         if (t%fields == 2) then
             g%curvature = g%curvature + g%gradb
             g%gradb = 0

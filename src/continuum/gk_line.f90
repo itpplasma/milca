@@ -11,10 +11,13 @@ module milca_gk_line
     !!   f = -a d ln n/dx,  t = -a d ln T/dx,  g_p/B = -a dV_par/dx/v_ref,
     !!   sum_s Z n (Z/T phi - int J0 H F_M d^3v) = 0,
     !!   (2/beta) k_perp^2 A - sum_s Z n int v_par J0 H F_M d^3v = 0,                       (2)
-    !! beta = 2 mu_0 n_e T_ref/B_ref^2. Without beta A = 0. The change of |B| is left out, and the
-    !! grad-B drift then has to be replaced by the curvature drift, which contains the pressure.
+    !! beta = 2 mu_0 n_e T_ref/B_ref^2. Without beta A = 0. With compression S = dB_par/B joins phi and A:
+    !!   Z J0 (phi - v_par A) + T E (1 - xi^2) L S,  L = 2 J1(x)/x,  J0 = J0(x), in place of Z J0 (phi - v_par A),
+    !!   -(2/beta) B^2 S - sum_s n T int E (1 - xi^2) L H F_M d^3v = 0,                      (4)
+    !! balance of the perpendicular pressure. Without it the grad-B drift has to be replaced by the
+    !! curvature drift, which contains the pressure.
     !! (1) is integrated along the orbit, exactly for J0 phi and omega_d linear in time over a
-    !! step, and closed at the turning points of a well. (2) is then M(omega) (phi, A) = 0.
+    !! step, and closed at the turning points of a well. (2) and (4) are then M(omega) (phi, A, S) = 0.
     !! A pitch cell lambda_- .. lambda_+ holds the share xi_- - xi_+ of the Maxwellian and moves
     !! at xi = (lambda_+ - lambda_-) B/(2 share), which conserves particles. Collisions scatter
     !! averages <H> in lambda over one part of the line, for passing particles over one direction and
@@ -30,7 +33,7 @@ module milca_gk_line
     private
     public :: gk_line_t, gk_species_t, gk_line_setup, gk_line_matrix, gk_line_root, gk_line_modes, &
         gk_line_flux, average_index, leg, response, gk_energy_t, gk_energy, gk_slowing_down, &
-        gk_pressure
+        gk_pressure, gk_disc
 
     type :: gk_species_t
         real(dp) :: charge = 1, density = 1, temperature = 1, mass = 1
@@ -57,10 +60,11 @@ module milca_gk_line
     type :: gk_line_t
         real(dp) :: dl = 0 !! uniform step along the line
         real(dp) :: beta = 0
+        logical :: compression = .false. !! S of (4) with beta
         !> B over the reference, |grad y|^2/B^2, drifts c and g per k_y
         real(dp), allocatable :: bmag(:), wave2(:), curvature(:), gradb(:)
         integer :: nz = 0, cells = 0, trapped = 0 !! trapped cells come first
-        integer :: fields = 1 !! phi, or phi and A
+        integer :: fields = 1 !! phi, or phi and A, or phi, A and S
         integer, allocatable :: first(:), last(:)
         integer, allocatable :: part(:), offset(:, :) !! part of a point, (direction, cell)
         real(dp), allocatable :: share(:, :), speed(:, :), xi2(:, :) !! (z, cell)
@@ -134,7 +138,7 @@ contains
         integer, allocatable :: first(:), last(:), below(:, :), level(:)
         integer :: before(size(t%bmag)), z, j, k, a, b, side, most, cells
         t%nz = size(t%bmag)
-        t%fields = merge(2, 1, t%beta > 0)
+        t%fields = merge(merge(3, 2, t%compression), 1, t%beta > 0)
         if (t%fields == 2) t%gradb = t%curvature
         bmax = maxval(t%bmag)
         t%part = [(1, z=1, t%nz)]
@@ -325,6 +329,13 @@ contains
         end function slopes_of_y
     end function gk_energy
 
+    elemental real(dp) function gk_disc(x) result(mean)
+        !! 2 J1(x)/x, the mean of a wave over the area inside a gyration
+        real(dp), intent(in) :: x
+        mean = 1
+        if (x > 1e-8_dp) mean = 2*bessel_j1(x)/x
+    end function gk_disc
+
     elemental subroutine leg(a, decay, start, finish, d_decay, d_start, d_finish)
         !! exp(-a) and int_0^1 exp(-a (1 - s)) {1 - s, s} ds with their derivatives in a
         complex(dp), intent(in) :: a
@@ -356,8 +367,8 @@ contains
 
     subroutine orbit(t, s, k, e, ky, omega, h, unit, gyro, phi, along, dh, dunit)
         !! H of (1) on cell k at energy e without collisions. The columns are the points of the cell
-        !! where phi = 1 and then those where A = 1, or the terms omega Z/T with that of g_p, f
-        !! and t of the source for given fields phi(z, field). gyro: J0 and -|v_par| J0. unit:
+        !! where phi = 1 and then those where A = 1 and S = 1, or the terms omega Z/T with that of g_p, f
+        !! and t of the source for given fields phi(z, field). gyro: J0, -|v_par| J0 and T/Z E (1 - xi^2) L. unit:
         !! response to a source 1 in the average of its last index. dh: derivative in omega for the
         !! field along, 0 without it. dunit: that of unit
         type(gk_line_t), intent(in) :: t
@@ -375,7 +386,7 @@ contains
         complex(dp) :: source(3), dsource, flow(size(gyro, 1)), run(size(h, 1) + size(unit, 3)), &
             drun(1 + size(unit, 3)) !! field along, parts
         complex(dp) :: total, dtotal, close, sum_run !! sum_run: H of the field along
-        real(dp) :: time(size(gyro, 1) + 1), drift(size(gyro, 1)), u
+        real(dp) :: time(size(gyro, 1) + 1), drift(size(gyro, 1)), u, x
         type(gk_energy_t) :: p
         integer :: n, m, i, from, to, z, side, way, lap, laps
         n = size(gyro, 1)
@@ -387,9 +398,10 @@ contains
                 z = z0 + i
                 drift(i) = ky*s%temperature/s%charge*p%e &
                     *((2*t%curvature(z) - t%gradb(z))*t%xi2(z, k) + t%gradb(z))
-                gyro(i, 1) = bessel_j0(ky/abs(s%charge)*sqrt(2*p%e*(1 - t%xi2(z, k)) &
-                    *t%wave2(z)*s%temperature*s%mass))
-                if (t%fields == 2) gyro(i, 2) = -u*v(z)*gyro(i, 1)
+                x = ky/abs(s%charge)*sqrt(2*p%e*(1 - t%xi2(z, k))*t%wave2(z)*s%temperature*s%mass)
+                gyro(i, 1) = bessel_j0(x)
+                if (t%fields >= 2) gyro(i, 2) = -u*v(z)*gyro(i, 1)
+                if (t%fields == 3) gyro(i, 3) = s%temperature/s%charge*p%e*(1 - t%xi2(z, k))*gk_disc(x)
             end do
             ! Steps 2 .. n join neighbours, 1 and n + 1 turn around beyond the ends
             time(1) = t%dl/(u*v(z0 + 1))
@@ -463,7 +475,8 @@ contains
             first = source(1) + flow(i)*sign(1.0_dp, v)
             field = 0
             do f = 1, t%fields
-                drive = gyro(i, 1)*merge(1.0_dp, -v, f == 1)
+                drive = gyro(i, f)
+                if (f == 2) drive = -v*gyro(i, 1)
                 if (present(phi)) then
                     field = field + drive*phi(t%first(k) - 1 + i, f)
                 else
@@ -479,9 +492,9 @@ contains
     end subroutine orbit
 
     subroutine response(t, s, ky, omega, density, heat, phi, along, slope)
-        !! int J0 H F_M d^3v and - int v_par J0 H F_M d^3v at every point (second index), the same
-        !! with a factor E if present, with the columns of orbit as first index, those of A after
-        !! all of phi. slope: derivative of the first in omega for the
+        !! int J0 H F_M d^3v, - int v_par J0 H F_M d^3v and T/Z int E (1 - xi^2) L H F_M d^3v at every
+        !! point (second index), the same with a factor E if present, with the columns of orbit as
+        !! first index, those of A after all of phi and those of S last. slope: derivative of the first in omega for the
         !! field along
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
@@ -601,7 +614,7 @@ contains
     end subroutine response
 
     subroutine gk_line_matrix(t, species, ky, omega, matrix, along, slope)
-        !! M(omega) of (2), rows and columns of phi before those of A, and, if present,
+        !! M(omega) of (2) and (4), rows and columns of phi before those of A and S, and, if present,
         !! slope = dM/domega along. With the weight 1/B M nearly equals its transpose
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: species(:)
@@ -619,9 +632,10 @@ contains
         if (present(slope)) allocate (change(n))
         if (present(along)) field = reshape(along, [t%nz, t%fields])
         matrix = 0
-        if (t%fields == 2) then
+        if (t%fields >= 2) then
             do z = 1, t%nz
                 matrix(t%nz + z, t%nz + z) = 2/t%beta*ky**2*t%wave2(z)*t%bmag(z)**2
+                if (t%fields == 3) matrix(2*t%nz + z, 2*t%nz + z) = -2/t%beta*t%bmag(z)**2
             end do
         end if
         if (present(slope)) slope = 0
@@ -633,7 +647,7 @@ contains
                 if (s%boltzmann .or. s%density <= 0) cycle
                 call response(t, s, ky, omega, density, along=field, slope=change)
                 do z = 1, t%fields
-                    ! The second moment of response has the factor -v_par, (2) has v_par
+                    ! The second moment of response has the factor -v_par, (2) has v_par. Signs make M symmetric
                     first = (z - 1)*t%nz + 1; last = z*t%nz
                     factor = (-1)**z*s%charge*s%density
                     matrix(first:last, :) = matrix(first:last, :) &
@@ -662,7 +676,7 @@ contains
 
     subroutine gk_line_root(t, species, ky, tolerance, omega, phi, status, steps, floor, known)
         !! Root of M(omega) phi = 0 near omega by Newton steps for omega and phi, from phi (0: a
-        !! smooth start). phi contains A behind the electrostatic potential, whose maximum is 1.
+        !! smooth start). phi contains A and S behind the electrostatic potential, whose maximum is 1.
         !! status 0 on success.
         !! The search ends without a root once it settles to 1 % at a growth rate below floor or at
         !! a known root. Damped modes would else take all steps, as M is not smooth there
@@ -793,7 +807,7 @@ contains
 
     subroutine gk_line_flux(t, s, ky, omega, phi, flux)
         !! Flux of particles and of energy, over T_s, of species s per k_y <|phi|^2> and per own
-        !! density, by phi and A of gk_line_root. It is flux(:, 1) + f flux(:, 2) + t flux(:, 3)
+        !! density, by the fields of gk_line_root. It is flux(:, 1) + f flux(:, 2) + t flux(:, 3)
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
         real(dp), intent(in) :: ky
