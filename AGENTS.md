@@ -124,14 +124,19 @@ wall data, rates and the list of physical terms.
 1. Before the first run, write a table of every setting in the input files of
    the reference next to ours, one row per setting, marked same, to change or
    missing in MILCA. Input files outrank the paper, and where they differ the
-   row says so. Read the values, never infer them from a result.
+   row says so. Read the values, never infer them from a result. The table also
+   lists every term of the equations and every numerical scheme, including
+   stabilisation, limiters and interpolation at faces.
 2. Change ours until every row is the same. A setting that MILCA cannot
    represent is missing physics or numerics and is implemented, off by default.
    Until then the comparison is called incomplete, and no run is named after
    the reference or said to have its settings.
 3. Compare balances before profiles: particles, momentum and energy of each
    species over every boundary and region, and check that the reference itself
-   is converged.
+   is converged. Where the reference publishes its solution, evaluate our terms
+   on its grid and plasma first, then solve from there with its sources. No full
+   case is submitted before every term agrees within 1 % or has a shown cause,
+   and the pull request or job note links that table.
 4. Every remaining difference then has one of two causes:
    - **an error of the reference**, shown by an exact solution, a balance or an
      independent calculation, and recorded in the errata of the project;
