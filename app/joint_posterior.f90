@@ -401,17 +401,17 @@ contains
     subroutine predict()
         !! Every target at every draw with new deviations of a device of its class, and of a plasma, by the exact model
         integer, parameter :: d = 9
-        real(dp) :: change(changes), value(responses), e(d), q
+        real(dp) :: change(changes), value(responses), other(responses), e(d), q
         real(dp), allocatable :: out(:, :, :), push_(:, :, :)
         logical, allocatable :: fine(:, :)
         type(rng_t) :: generator
         type(fortnum_status_t) :: info
         integer :: k, g, i, io
-        logical :: good
+        logical :: good, found
         real(dp), parameter :: quiet(4) = [0.15_dp, 0.3_dp, 0.2_dp, 0.07_dp]
         allocate (out(responses + 1, size(x, 2), size(goal)), fine(size(x, 2), size(goal)), push_(d, size(x, 2), size(goal)))
         do g = 1, size(goal)
-            !$omp parallel do schedule(dynamic) private(generator, info, e, i, change, value, good, q)
+            !$omp parallel do schedule(dynamic) private(generator, info, e, i, change, value, other, good, found, q)
             do k = 1, size(x, 2)
                 call rng_seed(generator, int(seed, int64)*100003_int64 + k, info)
                 do i = 1, d
@@ -429,6 +429,11 @@ contains
                 end if
                 call plasma_response(goal(g)%plasma, change, model%law(x(:, k)), value, good, &
                     top=model%barrier_law(x(:, k)))
+                ! The hotter state of two starts
+                call plasma_response(goal(g)%plasma, change, model%law(x(:, k)), other, found, &
+                    top=model%barrier_law(x(:, k)), first=-2.0_dp)
+                if (found .and. (.not. good .or. other(ENERGY) > value(ENERGY))) value = other
+                good = good .or. found
                 q = 0
                 if (good) q = exp(value(FUSION_POWER))/goal(g)%external
                 out(:, k, g) = [value, q]; push_(:, k, g) = e; fine(k, g) = good

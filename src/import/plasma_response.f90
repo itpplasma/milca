@@ -113,7 +113,7 @@ contains
         call profile_case_build(case, case%cells, self%geometry, self%input, message, self%eq, self%eq%state%nfp, self%eq%b0)
     end subroutine plasma_from_case
 
-    subroutine plasma_response(self, change, law, value, good, level, full, top, height)
+    subroutine plasma_response(self, change, law, value, good, level, full, top, height, first)
         !! value: the numbers of the steady plasma under `change`. The factor of `law` is that of the plasma that it
         !! produces, and so is the pressure of its barrier under `top`. level, height: ln of these factors. full: derivatives of ln T_e, ln T_i and ln n are in it
         type(plasma_t), intent(in) :: self
@@ -125,6 +125,7 @@ contains
         type(profile_state_t), intent(out), optional :: full
         type(barrier_law_t), intent(in), optional :: top
         real(dp), intent(out), optional :: height
+        real(dp), intent(in), optional :: first !! level to begin with: a burning plasma can have a cold state beside the hot one
         integer, parameter :: most = 60
         real(dp), parameter :: settled = 1e-9_dp
         type(profile_geometry_t) :: g
@@ -134,7 +135,8 @@ contains
         real(dp), allocatable :: start(:, :)
         real(dp) :: outside, guess, x, e, f, e_old, f_old, next, now(changes)
         integer :: k
-        value = 0; good = .false.; x = 0; e = 0; e_old = 0; f_old = 0; f = 0
+        value = 0; good = .false.; x = 0; if (present(first)) x = first
+        e = 0; e_old = 0; f_old = 0; f = 0
         if (present(level)) level = 0
         if (present(height)) height = 0
         do k = 1, most
