@@ -30,7 +30,7 @@ TEMPERATURE = [3000, 2800, 2200, 1400, 700, 100]
 EDGE = 0.99  # alpha_orbits ends the plasma of a G-EQDSK file at this share of the poloidal flux
 TIMES = (1e-5, 1e-4, 1e-3, 1e-2, 1.0)
 # Name, toroidal angle of the beam, wall instead of the last closed surface, gyration followed in ASCOT5, classical
-# diffusion of the guiding centre in ASCOT5, markers
+# diffusion of the guiding centre in both, markers
 CASES = (("along", -19.2, False, False, False, 40000), ("against", 19.2, False, False, False, 40000),
          ("along-diffusion", -19.2, False, False, True, 40000), ("against-diffusion", 19.2, False, False, True, 40000),
          ("against-wall-gyration", 19.2, True, True, True, 8000))
@@ -71,7 +71,7 @@ def toroidal_label(r, z, psi, f, axis, psi_axis, psi_edge):
     return label, np.sqrt(flux / flux[-1])
 
 
-def milca(name, toroidal_angle, wall, build, markers):
+def milca(name, toroidal_angle, wall, diffusion, build, markers):
     deck = (examples / "wall-beam.nml").read_text()
     deck = re.sub(r"toroidal_angle = \S+", f"toroidal_angle = {toroidal_angle},", deck).replace("markers = 1000", f"markers = {markers}")
     (work / f"{name}-beam.nml").write_text(deck.replace("wall-births.csv", f"{name}-births.csv"))
@@ -80,6 +80,8 @@ def milca(name, toroidal_angle, wall, build, markers):
     deck = re.sub(r"profiles_file = \S+", f"markers_file = '{name}-ends.csv', profiles_file = '{name}-fast.csv', errors_file = '{name}-errors.csv'", deck)
     if not wall:
         deck = re.sub(r"wall_file = \S+ hits_file = \S+", "", deck)
+    if diffusion:
+        deck = deck.replace("&alpha", "&alpha\n  classical_diffusion = .true.,")
     (work / f"{name}-orbits.nml").write_text(deck)
 
 
@@ -278,7 +280,7 @@ if __name__ == "__main__":
         run(build / "test_fast_outside", "tokamak.geqdsk")
         (work / "wall.nml").write_text((examples / "wall.nml").read_text())
         for name, angle, wall, gyration, diffusion, markers in CASES:
-            milca(name, angle, wall, build, int(markers * share))
+            milca(name, angle, wall, diffusion, build, int(markers * share))
             prepare(name, read_births(name), wall, gyration, diffusion)
         for name in FREE:
             milca_free(name)

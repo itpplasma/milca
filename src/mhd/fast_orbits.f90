@@ -19,7 +19,8 @@ module milca_fast_orbits
     use milca_species, only: qe => elementary_charge_si
     implicit none
     private
-    public :: fast_exchange_t, fast_centres, fast_reactions, fast_ages, fast_orbit_profiles
+    public :: fast_exchange_t, fast_centres, fast_reactions, fast_ages, fast_orbit_profiles, &
+        fast_scatter_t
 
     real(dp), parameter :: pi = acos(-1.0_dp), dalton = 1.66053906892e-27_dp
 
@@ -36,7 +37,39 @@ module milca_fast_orbits
     contains
         procedure :: flight => atoms_flight
     end type
+
+    !> Shift of the guiding centre by collisions in the space of Boozer angles
+    type, extends(boozer_mc_scatter_t) :: fast_scatter_t
+        type(beam_space_t), pointer :: space => null()
+    contains
+        procedure :: build => scatter_build
+        procedure :: move => scatter_across
+    end type
 contains
+    !> Steps of 0.3 % of the radius of the circular torus of the same volume
+    subroutine scatter_build(self, space)
+        class(fast_scatter_t), intent(out) :: self
+        type(beam_space_t), intent(in), target :: space
+        self%space => space
+        self%reach = 3.0e-3_dp*sqrt(sum(space%volume)/(pi**2*sum(space%label%bounds(:, 1))))
+    end subroutine scatter_build
+
+    subroutine scatter_across(self, place, step, out)
+        class(fast_scatter_t), intent(in) :: self
+        real(dp), intent(inout) :: place(3)
+        real(dp), intent(in) :: step(2)
+        logical, intent(out) :: out
+        real(dp) :: b(3), e1(3), e2(3), u(3), miss
+        type(flux_point_t) :: p
+        call self%space%label%eq%evaluate(hypot(place(1), place(2)), atan2(place(2), place(1)), &
+            place(3), p)
+        b = flux_field(p)
+        call orbit_frame(b/norm2(b), e1, e2)
+        call self%space%find(p%x + step(1)*e1 + step(2)*e2, u, p, miss)
+        out = miss > 1.0e-9_dp*self%space%label%size
+        place = [u(1)*cos(u(2)), u(1)*sin(u(2)), u(3)]
+    end subroutine scatter_across
+
     !> Places s, theta, zeta and v_par/v of the guiding centres x + m v x B/(Z e B^2) of ions at x
     !> with the velocity v. s = 2 if it lies outside of the plasma.
     subroutine fast_centres(space, mass, charge, x, v, place)

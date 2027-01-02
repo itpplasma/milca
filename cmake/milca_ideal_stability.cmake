@@ -868,7 +868,7 @@ add_test(NAME fast_orbits_equilibrium COMMAND nested_equilibrium
 set_tests_properties(fast_orbits_equilibrium PROPERTIES TIMEOUT 120 FIXTURES_SETUP fast_orbits
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(fast_orbits_equilibrium fast CLASSES mhd TARGETS nested_equilibrium)
-foreach(case slowing losses places exchange births surface reactions)
+foreach(case slowing losses places scatter exchange births surface reactions)
     add_test(NAME fast_orbits_${case} COMMAND test_fast_orbits ${case} wout_tokamak.nc
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/fast-orbits)
     set_tests_properties(fast_orbits_${case} PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED fast_orbits
