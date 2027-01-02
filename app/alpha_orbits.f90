@@ -11,7 +11,8 @@ program alpha_orbits
         boozer_mc_loss, BOOZER_MC_OK, END_THERMAL, END_LOST, END_EXCHANGE, boozer_mc_tally_t, &
         TALLY_PROMPT, TALLY_ORBIT, TALLY_EXCHANGE
     use milca_boozer_mc_midpoint, only: midpoint_run
-    use milca_boozer_mc_gpu, only: boozer_mc_gpu_t, boozer_mc_gpu_init, boozer_mc_gpu_run, GPU_ABSENT
+    use milca_boozer_mc_gpu, only: boozer_mc_gpu_t, boozer_mc_gpu_init, boozer_mc_gpu_run, boozer_mc_gpu_midpoint, &
+        GPU_ABSENT
     use milca_beam_stopping, only: beam_stopping_build
     use milca_chart_file, only: chart_file_read
     use milca_edge_case, only: geometry_read, geometry_setup, wall_field => field, wall_mesh => mesh
@@ -233,11 +234,15 @@ program alpha_orbits
         call boozer_mc_gpu_init(card, f, device == 'gpu', status)
         if (status == GPU_ABSENT) call fail('no GPU, or built without MILCA_ENABLE_CUDA')
         if (lanes > 0) card%lanes = lanes
-        if (status == BOOZER_MC_OK) call boozer_mc_gpu_run(card, f, particle%mass, charge, &
-            energy*qe, control, ends, status, given, energies, weights, steps, ions, tally, &
-            exchange, outside)
-        if (status == BOOZER_MC_OK) write (error_unit, '(a, es10.3)') 'attempted steps: ', &
-            sum(real(steps, dp))
+        if (status /= BOOZER_MC_OK) call fail('field on the GPU')
+        if (control%integrator == 'midpoint') then
+            call midpoint_steps()
+        else
+            call boozer_mc_gpu_run(card, f, particle%mass, charge, energy*qe, control, ends, status, &
+                given, energies, weights, steps, ions, tally, exchange, outside)
+            if (status == BOOZER_MC_OK) write (error_unit, '(a, es10.3)') 'attempted steps: ', &
+                sum(real(steps, dp))
+        end if
     case default
         call fail('device is cpu, gpu or gpu-double')
     end select
@@ -280,7 +285,11 @@ contains
         ends%born = energy*qe
         if (allocated(energies)) ends%born = energies
         if (allocated(weights)) ends%weight = weights
-        call midpoint_run(f, particle%mass, charge, control, given, ends, status, length)
+        if (device == 'cpu') then
+            call midpoint_run(f, particle%mass, charge, control, given, ends, status, length)
+        else
+            call boozer_mc_gpu_midpoint(card, f, particle%mass, charge, control, given, ends, status, length)
+        end if
         write (error_unit, '(a, es10.3, a)') 'step of the midpoint rule: ', length, ' m'
     end subroutine midpoint_steps
 

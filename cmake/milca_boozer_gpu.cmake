@@ -20,7 +20,7 @@ target_link_libraries(test_boozer_mc_path PRIVATE milca_ideal_vmec)
 set(cases tables order derivatives losses kicks midpoint midpoint_losses)
 if(MILCA_ENABLE_CUDA)
     list(APPEND cases gpu_double gpu_single gpu_collisions_double gpu_collisions_single
-        gpu_flights_double gpu_flights_single)
+        gpu_flights_double gpu_flights_single gpu_midpoint_double gpu_midpoint_single)
 endif()
 foreach(case ${cases})
     add_test(NAME boozer_mc_path_${case} COMMAND test_boozer_mc_path ${case} wout_boozer_mc.nc
