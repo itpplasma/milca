@@ -9,6 +9,8 @@ sed 's/cells = 200/cells = 100/; s/steps = 1600/steps = 800/' "$3"/profile-trans
 "$2" ramp.nml > ramp.out
 sed -n '2,6p' ramp.out | awk '
     FNR == NR { if ($1 == "aligned" && $4 + 0 == 0) torax[$2 + 0, substr($3, 1, 4)] = $6; next }
+    # The awk of macOS splits the first line of the second file with the separator of the first one
+    FNR == 1 { $0 = $0 }
     { split("T_e  T_i  curr boot loop ohmi li(3", name, " ")
       split("2 3 10 11 13 14 16", column, " ")
       for (i = 1; i <= 7; i++) {

@@ -2,7 +2,8 @@ program test_profile_fast_ions
     !! Fast ions of a table in the profiles (docs/profile-transport.md, "Fast ions"): power, dilution and
     !! neutrality, temperature and gradients of their species, and the shift of the surfaces by
     !! their pressure against an exact solution. Tungsten without source feels the main ions that the
-    !! fast ones leave, as in a plasma without fast ions of that density
+    !! fast ones leave, as in a plasma without fast ions of that density. The same input file gives
+    !! the ripple at the faces
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_cooling_rate, only: cooling_t, cooling_species
     use milca_dk_moment, only: moment_collisions_t
@@ -41,7 +42,7 @@ program test_profile_fast_ions
     open (newunit=io, file=deck, status='replace')
     write (io, '(a)') "&profiles fast_ions = '"//path//"', fast_mass = 3, fast_charge = 2, cells = 200,", &
         'major = 100, minor = 1, elongation = 1.6, field = 2, iota = 0.6666666666666667, edge = 0.9,', &
-        'density = 4e19, -1.2e19, power_e = 0, power_i = 0, model%mass = 2, model%zeff = 1.5 /'
+        'density = 4e19, -1.2e19, power_e = 0, power_i = 0, model%mass = 2, model%zeff = 1.5, ripple_shape = 1, 2, 5 /'
     close (io)
     call profile_case_read(deck, case, message)
     if (message == '') call profile_case_build(case, cells, g, input, message)
@@ -49,6 +50,9 @@ program test_profile_fast_ions
     total = sum(g%volume)
     call near('power to the electrons', sum(input%heat_e*g%volume), 3.0e4_dp*total, 1e-10_dp)
     call near('power to the ions', sum(input%heat_i*g%volume), 1.2e4_dp*total, 1e-10_dp)
+    associate (rho => (g%rho(:cells - 1) + g%rho(1:))/2)
+        call near('ripple at the faces', maxval(abs(input%ripple - 1 - 2*rho**2 - 5*rho**4)) + 1, 1.0_dp, 1e-12_dp)
+    end associate
     call species()
     call tungsten()
     call surfaces()
