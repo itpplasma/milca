@@ -1,6 +1,6 @@
 !> Derivatives of roots and quasilinear fluxes of the line solver against central differences of
 !! solved roots, which converge with the square of the step: two and three species, trapped and
-!! passing particles, collisions, sheared flow, magnetic fluctuations, slowing-down distribution. Every kind of input is
+!! passing particles, collisions, sheared flow, magnetic fluctuations of direction and strength, slowing-down distribution. Every kind of input is
 !! varied alone, the fields of the line along a pattern without symmetry. Also of the flux times the
 !! intensity I = r^2 gamma/(gamma + c r)/k_y of a stellarator, with r dr = gamma d gamma + max(omega, 0) d omega
 !! and dI/I = 2 dr/r + d gamma/gamma - (d gamma + c dr)/(gamma + c r).
@@ -41,11 +41,15 @@ program test_gk_line_gradient
     line%beta = 0.015_dp
     pair%nu = [0.0_dp, 0.1_dp]; pair%temperature = [1.0_dp, 1.1_dp]
     call compare('magnetic', line, pair, 0.3_dp, (1.07_dp, 0.31_dp), 6, 4)
+    line%compression = .true.
+    call compare('field strength', line, pair, 0.3_dp, (1.07_dp, 0.31_dp), 6, 4)
     beam(1:2) = pair
     beam(1)%density = 0.9_dp; beam(2)%sheared = 0
     beam(3) = gk_slowing_down(1.0_dp, 1.0_dp, 0.1_dp, 40.0_dp, 18.0_dp, 3.0_dp, 2.0_dp)
     beam(3)%sheared = 0.3_dp
     line%beta = 0.004_dp
+    call compare('slowing-down ions, field strength', line, beam, 0.3_dp, (0.24_dp, 0.15_dp), 8, 4)
+    line%compression = .false.
     call compare('slowing-down ions', line, beam, 0.3_dp, (0.24_dp, 0.15_dp), 8, 4)
     if (.not. ok) error stop 'derivatives of the line solver'
     print '(a)', 'gk_line_gradient: PASS'

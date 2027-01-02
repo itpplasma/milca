@@ -197,8 +197,12 @@ Written is version 4.1.1 of the dictionary, read are versions 3 and 4.
 | `&launcher` | `ec_launchers.beam`: `launching_position`, `steering_angle_pol` \(=\operatorname{atan2}(-e_Z,-e_R)\), `steering_angle_tor` \(=\arcsin e_\phi\), `spot.size`, `phase.curvature` |
 | `&antenna` | `ic_antennas.antenna`: `frequency`, `power_launched` |
 | `&wall` with a polygon | `wall.description_2d.limiter.unit.outline` |
+| `&wall` with a mesh | `wall.description_ggd`, one for each mesh: points and triangles of `grid_ggd.space` in x, y, z |
+| `&coils` | `coils_non_axisymmetric.coil`: straight `conductor.elements` in \(R,\phi,Z\), current in A for one turn |
+| `&equilibrium` with a `wout` file | `equilibrium`: `grids_ggd` with 24 surfaces, 48 poloidal angles and 24 toroidal angles per period in \(R,\phi,Z\), hexahedra between them, `time_slice.ggd.b_field_*` at the points, `profiles_1d` with \(\psi,\Phi,q,p\) |
 
-Not exported, with a note: a VMEC equilibrium, coils and STL meshes. Not read: units of a beam with several groups of beamlets beyond the first one.
+The dictionary has no place for the Fourier coefficients of a `wout` file, so that `import` does not rebuild the equilibrium from its points and says so. Give it the `wout` file together
+with the IMAS file. Coils and meshes of an IMAS file become files of MAKEGRID and STL in the bundle. Not read: units of a beam with several groups of beamlets beyond the first one.
 Files without the nuclear charge get it from name or mass, grids that leave out the axis or the edge are continued there, both with a note.
 An IMAS file whose content has another convention than its version demands is refused, and `--cocos` states the one it has.
 
@@ -214,14 +218,21 @@ An IMAS file whose content has another convention than its version demands is re
 | text written and read | 0 | 0 | 17 digits |
 | G-EQDSK written and read | 5e-10 | 4e-9 | ten digits of the format, boundary in m |
 | IMAS written and read, both signs of current and field | 1.4e-16 | 1e-13 | roundings |
+| coils with 3 and 4 points and two meshes of unlike size through IMAS, then through files of MAKEGRID and STL | 9e-16 m, 0 | 6e-15 m, 0 | roundings of \(R,\phi\) |
+| field at the exported points of a circular torus: toroidal and poloidal flux against \(\Phi\) and \(\psi\) of the profiles, both signs of \(q\) | 1e-15 | 2e-3, 5e-3 | trapezoid rule |
+| volume of the exported cells | 2.9e-3 | 4e-3 | 48 chords |
 | 38 damaged bundles and 21 damaged G-EQDSK files | all refused, each message on a bundle names the cause | | |
 
 [Independent readers](../benchmarks/bundle/README.md) share no code with the reader and writer here:
 
 | Statement | Relative difference | Limit |
 |---|---|---|
-| imas-python [2] validates all seven IDS of the export and returns the profiles | 0 | 1e-15 |
+| imas-python [2] validates all eight IDS of the export and returns the profiles | 0 | 1e-15 |
 | direction of the wave, tangency radius and sense of the beam from the definitions in the dictionary | 2e-16 | 1e-15 |
+| corners of coils and of a mesh, m | 2e-15, 0 | 1e-14, 0 |
+| quasi-axisymmetric reactor [13]: edge against the Fourier series of the file, m | 7e-15 | 1e-9 |
+| its field strength against that of VMEC, interpolated between half-mesh surfaces | 6.2e-5 | 1e-3 |
+| its volume in tetrahedra against VMEC, 48 chords | 3.6e-3 | 1e-2 |
 | the plasma turned into 16 conventions by OMAS [5] and imported | 2.7e-10 | 1e-9 |
 | ITER hybrid scenario of CHEASE [6, 7] in COCOS 2, 11 (current and field turned) and 17 | 3.1e-10 | 1e-8 |
 | the same as IMAS file of CHEASE | 3.6e-10 | 1e-8 |
@@ -304,3 +315,4 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
 10. TORAX 2.0.0, [github.com/google-deepmind/torax](https://github.com/google-deepmind/torax), Apache-2.0, run only. J. Citrin et al., arXiv:2406.06718 (2024).
 11. E. Tholerus et al., Nucl. Fusion 64, 106030 (2024), [arXiv:2403.09460](https://arxiv.org/abs/2403.09460). OpenSTEP names it as the source of SPP-001.
 12. W. A. Houlberg, K. C. Shaing, S. P. Hirshman and M. C. Zarnstorff, Phys. Plasmas 4, 3230 (1997).
+13. M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022). Test file of [SIMSOPT](https://github.com/hiddenSymmetries/simsopt) 1.8.1, MIT.

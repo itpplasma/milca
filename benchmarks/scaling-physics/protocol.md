@@ -82,7 +82,8 @@ Candidates: effective ripple (known to fail), and measures of the turbulence thr
   mean of \(x_\nu\) over the devices would be -0.60 instead of -0.59.
 - DIII-D: the abstract of [Petty et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) prints \(\beta^{0.03\pm0.11}\) in H-mode, as in the table, and \(\beta^{-0.05\pm0.10}\) in L-mode.
 - The fit in variables that contain \(\tau\) was added as a demonstration. No prior, law or criterion depends on it.
-- Features of the Gaussian process stop when they leave 5 % of its variance, which enters the error, or at 500 of them.
+- Features of the Gaussian process stop when they leave 1 % of its variance, which enters the error, or at 2000 of them. Before the density was computed faster it was 5 % and 500, which lowered the marginal likelihood by up to 120
+  and changed the score of left-out devices by 0.015.
 - Rows calculated with gyrokinetic modes keep the changes \(S_j\) of the closed laws.
 - TORAX on the same rows was added to separate the law of the turbulence from the settings. It enters no criterion. QLKNN is not evaluated in MAST, NSTX and START, where its plasma is not steady after 30 confinement times.
 - The grid of the Gaussian process was extended to amplitude 1 and length 0.5 as a test. The results are those of the grid above.

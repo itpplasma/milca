@@ -7,7 +7,7 @@ program test_profile_transport
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_adjoint, profile_observables, profile_fluxes, inputs, observables, &
         terms, profile_turbulence_t, profile_impurity_t, profile_mixture, &
-        profile_beam_t, profile_beams
+        profile_beam_t, profile_beams, composition
     use milca_edge_cooling_rate, only: cooling_power_law
     use milca_fusion_reactivity_leaves, only: bosch_hale_reactivity
     implicit none
@@ -116,9 +116,13 @@ contains
         type(profile_input_t) :: input
         type(profile_state_t) :: state, other
         real(dp), parameter :: fraction = 0.02_dp, l0 = 3.0e-34_dp
-        real(dp) :: flux(3, terms, 20), source(2, 0:20), radiated, bare, error(3), want
+        real(dp) :: flux(3, terms, 20), source(2, 0:20), radiated, bare, error(4), want, main, ions, pair, &
+            zeff
+        real(dp), parameter :: mc2 = 510998.95_dp
         integer :: k
         call reference(20, g, model, input)
+        ! The cooling factor of an impurity of the nodes contains its bremsstrahlung
+        model%bremsstrahlung = 0
         model%zeff = 1 + 30*fraction; model%cooling = fraction*l0
         call solve(g, model, input, state, 1.5e4_dp)
         model%zeff = 1; model%cooling = 0
@@ -139,8 +143,26 @@ contains
         call profile_fluxes(g, model, input, state, flux, source, bare)
         error(2) = abs((radiated - bare)/want - 1)
         error(3) = want/radiated
-        print '(a, 3es10.2)', 'equal impurities, radiated power, its share: ', error
-        if (error(1) > 1.0e-9_dp .or. error(2) > 1.0e-9_dp) error stop 'impurity'
+        ! What the impurity itself does not radiate is the bremsstrahlung at the other ions
+        model%bremsstrahlung = 1; model%zeff = 1
+        call composition(model, main, ions, pair, zeff, input, [0])
+        call solve(g, model, input, state, 1.5e4_dp)
+        call profile_fluxes(g, model, input, state, flux, source, radiated)
+        model%bremsstrahlung = 0
+        call profile_fluxes(g, model, input, state, flux, source, bare)
+        want = 0
+        do k = 0, 20
+            associate (t => exp(state%u(1, k)), n => exp(state%u(3, k)))
+                ! Svensson (1982) as in (P3) of docs/profile-transport.md
+                want = want + g%volume(k)*5.35e-37_dp*n**2*sqrt(t/1000)*(main*(1 + 1.78_dp &
+                    *(t/mc2)**1.34_dp) + 2.12_dp*t/mc2*(1 + 1.1_dp*t/mc2 + (t/mc2)**2 &
+                    - 1.25_dp*(t/mc2)**2.5_dp))
+            end associate
+        end do
+        error(4) = abs((radiated - bare)/want - 1)
+        print '(a, 4es10.2)', 'equal impurities, radiated power, its share, bremsstrahlung: ', error
+        if (error(1) > 1.0e-9_dp .or. error(2) > 1.0e-9_dp .or. error(4) > 1.0e-3_dp) &
+            error stop 'impurity'
     end subroutine impurity
 
     subroutine threshold()

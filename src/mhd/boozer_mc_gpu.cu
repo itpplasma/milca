@@ -1,13 +1,17 @@
 // The orbits of boozer_mc.f90 and boozer_mc_path.f90 on one GPU: the same field (the tables of
-// boozer_mc_path.f90), the same generated equations (milca_boozer_orbit_leaves.cuh) and the same steps.
-// This file holds interpolation, steps and the order of the work alone. Place and time are always double.
-// Rates and field are in R, float or double: a rate in float is added to a place in double.
-// Every thread follows one marker and takes the next one when its marker has ended.
+// boozer_mc_path.f90), the same generated equations (milca_*_leaves.cuh), steps, random numbers and sums.
+// This file holds interpolation, steps, sums and the order of the work alone. Place, time and collisions are
+// always double. Rates and field are in R, float or double: a rate in float is added to a place in double.
+// Every thread follows one marker and takes the next one when its marker has ended or needs the host: the
+// flights of atoms and the ways outside of the plasma are those of the CPU.
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <new>
 #include <vector>
 #include "milca_boozer_orbit_leaves.cuh"
+#include "milca_edge_impurity_leaves.cuh"
+#include "milca_neutral_beam_leaves.cuh"
 #define TRY(call) do { int e_ = (int)(call); if (e_) { fprintf(stderr, "boozer_mc_gpu.cu:%d error %d\n", __LINE__, e_); \
     return e_; } } while (0)
 #define DEV __device__ __forceinline__
@@ -18,7 +22,7 @@ const int P = 6;                  // B-splines in a cell, degree 5
 // 120 times a B-spline of degree 5 on equal cells has whole numbers as coefficients, which float holds
 // exactly. Rounded ones leave jumps of |B| between the cells and double the energy error of float rates.
 const double SCALE = 120;
-enum { END_TIME = 1, END_LOST = 3 };
+enum { END_TIME = 1, END_THERMAL = 2, END_LOST = 3, CAUGHT = -1, AT_EDGE = -2 }; // below 0: on to the host
 
 template<class R> struct field {
     int cells, n1, n12, start2, start3, nt, nz; // start: first coefficient of the window in cell 0
@@ -60,10 +64,14 @@ DEV int cell_of(double x, double per, int n, double per_n, double* t)
 {
     double u = x*per, c = floor(u); *t = u - c; int k = (int)(c - n*floor(c*per_n)); return k < 0 ? k + n : k < n ? k : k - n;
 }
+template<class R> struct pair_of;
+template<> struct pair_of<float> { typedef float2 type; };
+template<> struct pair_of<double> { typedef double2 type; };
 // Field at y. Sums run over the differences of the coefficients to one of them: the derivatives are
 // then as exact as the variation in a cell allows, not as exact as the field itself.
 template<class R, int ORDER> DEV void evaluate(const field<R>& f, const double* y, point<R>& x)
 {
+    typedef typename pair_of<R>::type both;
     double s = y[0]*y[0] + y[1]*y[1], t; R root = sqrt((R)s);
     double rho = root > 0 ? (double)root + (double)((R)(s - (double)root*(double)root)/(2*root)) : 0.0;
     R inverse = root > 0 ? 1/root : (R)0; x.co = root > 0 ? (R)y[0]*inverse : (R)1; x.si = (R)y[1]*inverse;
@@ -80,10 +88,12 @@ template<class R, int ORDER> DEV void evaluate(const field<R>& f, const double* 
     UNROLL for (int k = 0; k < P; k++) {
         R a[2][6] = {};           // 1 r t rr rt tt
         UNROLL for (int j = 0; j < P; j++) {
-            const R* l = base + 2*(j*f.n1 + (size_t)k*f.n12);
+            const both* l = (const both*)base + j*f.n1 + (size_t)k*f.n12;
+            both c[P];            // both quantities in one load
+            UNROLL for (int i = 0; i < P; i++) c[i] = l[i];
             UNROLL for (int m = 0; m < 2; m++) {
                 R p0 = 0, p1 = 0, p2 = 0;
-                UNROLL for (int i = 0; i < P; i++) { R e = l[2*i + m] - o[m]; p0 += b1[i]*e;
+                UNROLL for (int i = 0; i < P; i++) { R e = (m ? c[i].y : c[i].x) - o[m]; p0 += b1[i]*e;
                     if (m == 0 || ORDER > 1) p1 += d1[i]*e; if (m == 0 && ORDER > 1) p2 += s1[i]*e; }
                 a[m][0] += b2[j]*p0; a[m][1] += b2[j]*p1; a[m][2] += d2[j]*p0;
                 if (ORDER > 1) { a[m][3] += b2[j]*p2; a[m][4] += d2[j]*p1; a[m][5] += s2[j]*p0; }
@@ -116,61 +126,239 @@ template<class R, int N> DEV void stage(const field<R>& f, int i, double h, cons
     UNROLL for (int m = 0; m < 4; m++) { R s = 0; UNROLL for (int j = 0; j < i; j++) s += f.a[i][j]*k[j][m]; z[m] = y[m] + (double)(hr*s); }
 }
 
-// ---- markers until they end ----
-template<class R> struct lanes {  // one entry per thread, the place and the first rate by component
-    double *y, *t, *h; R *k; float *previous; int *marker, *state;
-};
-struct births { double *y, *w, *v; };
-struct ends { int *kind, *steps; double *t, *y, *b; };
-struct control { double km, t_max, tolerance, edge, weakest, longest; int markers, lanes, attempts; };
-enum { FRESH = 1, FIRST_STEP = 2, AFTER_REJECT = 4 };
-
-template<class R> __global__ void follow(field<R> f, control c, lanes<R> s, births b, ends o, int* next, int* active)
+// ---- random numbers ----
+// Words of fortnum_rng: Threefry-2x64 with 20 rounds of Salmon et al., SC'11. Word i of a marker is the
+// half i mod 2 of the block i/2, so that the number of words drawn is the whole state.
+struct pair { uint64_t a, b; };
+DEV pair block(uint64_t k0, uint64_t k1, uint64_t counter)
 {
-    int id = blockIdx.x*blockDim.x + threadIdx.x, n = c.lanes; if (id >= n) return;
-    int m = s.marker[id]; if (m < 0) return;
-    double y[4], z[4], t = s.t[id], h = s.h[id]; R k[7][4], km = (R)c.km, previous = s.previous[id]; int state = s.state[id];
-    for (int j = 0; j < 4; j++) { y[j] = s.y[id + j*n]; k[0][j] = s.k[id + j*n]; }
-    point<R> x; int steps = o.steps[m];
-    for (int a = 0; a < c.attempts && m >= 0; a++) {
-        R w = (R)b.w[m]; double speed = b.v[m], h_max = c.longest/speed;
-        if (state & FRESH) { evaluate<R, 1>(f, y, x); rates(f, x, (R)y[3], w, km, k[0]); state &= ~FRESH; }
-        UNROLL for (int i = 1; i < 7; i++) { stage<R, 4>(f, i, h, y, k, z); evaluate<R, 1>(f, z, x); rates(f, x, (R)z[3], w, km, k[i]); }
-        // The weights e sum to zero: differences to the first rate keep float rounding out of the step choice
-        R largest = 0, hr = (R)h;
-        UNROLL for (int j = 0; j < 4; j++) { R e = 0; UNROLL for (int i = 1; i < 7; i++) e += f.e[i]*(k[i][j] - k[0][j]);
-            R scale = (R)(j < 3 ? c.tolerance : c.tolerance*c.km*speed/c.weakest); largest = fmax(largest, fabs(hr*e)/scale); }
-        // The controller of fortnum_ode_rk54_device, RK54_DORMAND_PRINCE_TUNED
-        R low = fmax(largest, (R)1e-10), factor;
-        if (state & (FIRST_STEP | AFTER_REJECT)) factor = (R)0.9*pow(low, (R)-0.2);
-        else factor = (R)0.9*pow(low, (R)-0.14)*pow(previous, (R)0.08);
-        factor = fmax((R)0.2, fmin((R)5, factor));
-        double h_next = fmin(h_max, h*(double)factor), before = h; h = h_next; steps++;
-        if (largest > 1) { state |= AFTER_REJECT; continue; }
-        previous = low; state = 0;
-        bool out = z[0]*z[0] + z[1]*z[1] >= c.edge*c.edge, last = out || t + before >= c.t_max;
-        if (out) {                // the crossing on the cubic through both ends with their rates
-            double lower = 0, upper = 1, p[4], v = 0;
-            for (int i = 0; i < 50; i++) { v = 0.5*(lower + upper);
-                for (int j = 0; j < 4; j++) { double d = z[j] - y[j]; p[j] = (1 - v)*y[j] + v*z[j]
-                    + v*(1 - v)*((1 - v)*(before*(double)k[0][j] - d) - v*(before*(double)k[6][j] - d)); }
-                if (p[0]*p[0] + p[1]*p[1] >= c.edge*c.edge) upper = v; else lower = v; }
-            t += v*before; for (int j = 0; j < 4; j++) z[j] = p[j];
-        } else t += before;
-        UNROLL for (int j = 0; j < 4; j++) { y[j] = z[j]; k[0][j] = k[6][j]; }
-        if (!last) continue;
-        evaluate<R, 1>(f, y, x);
-        o.kind[m] = out ? END_LOST : END_TIME; o.t[m] = t; o.b[m] = x.b; o.steps[m] = steps;
-        for (int j = 0; j < 4; j++) o.y[4*m + j] = y[j];
-        m = atomicAdd(next, 1);
-        if (m >= c.markers) { m = -1; break; }
-        for (int j = 0; j < 4; j++) y[j] = b.y[4*m + j];
-        t = 0; h = c.longest/b.v[m]/4; state = FRESH | FIRST_STEP; previous = 1; steps = 0;
+    const int turn[8] = {16, 42, 12, 31, 16, 32, 24, 21}; const uint64_t key[3] = {k0, k1, 0x1BD11BDAA9FC1A22ull ^ k0 ^ k1};
+    pair x = {counter + k0, k1};
+    UNROLL for (int i = 0; i < 20; i++) {
+        x.a += x.b; x.b = x.b << turn[i & 7] | x.b >> (64 - turn[i & 7]); x.b ^= x.a;
+        if ((i & 3) == 3) { int j = i/4 + 1; x.a += key[j % 3]; x.b += key[(j + 1) % 3] + j; }
     }
-    s.marker[id] = m; if (m < 0) return;
-    o.steps[m] = steps; s.t[id] = t; s.h[id] = h; s.previous[id] = previous; s.state[id] = state;
-    for (int j = 0; j < 4; j++) { s.y[id + j*n] = y[j]; s.k[id + j*n] = k[0][j]; }
-    atomicAdd(active, 1);
+    return x;
+}
+DEV double unit(uint64_t x) { return (double)(x >> 11)*0x1p-53; }
+// Two normal numbers from the next two words
+DEV void normals(uint64_t k0, uint64_t k1, long long* words, double* n)
+{
+    pair x = block(k0, k1, *words >> 1);
+    if (*words & 1) { x.a = x.b; x.b = block(k0, k1, (*words >> 1) + 1).a; }
+    *words += 2;
+    double r = sqrt(-2*log(fmax(unit(x.a), 0x1p-53))), angle = 2*M_PI*unit(x.b); n[0] = r*cos(angle); n[1] = r*sin(angle);
+}
+
+DEV double uniform(uint64_t k0, uint64_t k1, long long* words)
+{
+    pair x = block(k0, k1, *words >> 1); return unit((*words)++ & 1 ? x.b : x.a);
+}
+
+// ---- collisions, collide_rates and collide_step of boozer_mc_collide.f90 ----
+const int SPECIES = 11;           // electrons and ions
+const double EPSILON0 = 8.8541878128e-12, HBAR = 1.054571817e-34; // of test_collisions.f90
+struct plasma {                   // profile: density and temperatures at the edges of equal cells of r
+    int on, cells, species, steps; double *profile, mass[SPECIES], charge[SPECIES], share[SPECIES];
+    double logarithm, debye, m, q, thermal, collision_share, coldest, slowest; uint64_t k0, k1;
+};
+DEV double collide(const plasma& p, int part, double density, double temperature, double h, const double* n, double& speed, double& along)
+{
+    double k = sqrt(p.debye*density/temperature), drag = 0, par = 0, perp = 0;
+    for (int i = part ? 1 : 0; i < (part ? p.species : 1); i++) {
+        double vt = sqrt(2*temperature/p.mass[i]), x = fmax(speed/vt, 1e-8), log_ = p.logarithm, slope = 0, other, d_other, gam, a[3], d[3];
+        if (!(log_ > 0)) {
+            impurity_coulomb_logarithm_f64(p.q, p.charge[i], p.m, p.mass[i], speed, vt, k, EPSILON0, HBAR, &log_, &slope, &other, &d_other);
+            if (other < log_) { log_ = other; slope = d_other; }
+            if (log_ < 1) { log_ = 1; slope = 0; }
+        }
+        impurity_landau_rate_f64(p.q, p.charge[i], log_, p.share[i]*density, EPSILON0, p.m, &gam);
+        if (x < 0.5) impurity_landau_coefficients_series_f64(x, p.m/p.mass[i], a, a + 1, a + 2);
+        else impurity_landau_coefficients_f64(x, p.m/p.mass[i], a, a + 1, a + 2);
+        impurity_landau_variances_f64(gam, a[0], a[1], a[2], vt, d, d + 1, d + 2);
+        drag += d[0] + d[1]/2*slope/log_; par += d[1]; perp += d[2];
+    }
+    double nu = fabs(drag)/fmax(speed, sqrt(temperature/p.m)) + (par + 2*perp)/fmax(speed*speed, 3*temperature/p.m);
+    double across = sqrt(fmax(speed*speed - along*along, 0.0)), v;
+    if (perp*h < 0.1*speed*speed) orbit_turn_f64(speed, along, across, drag, par, perp, h, n[0], n[1], n[2], &v, &along);
+    else orbit_kick_f64(speed, along, across, drag, par, perp, h, n[0], n[1], n[2], &v, &along);
+    speed = fmax(fabs(v), p.slowest);
+    return nu;
+}
+
+// Collisions of a step in one group of steps, draw of boozer_mc.f90: chance up to the collision and the
+// end of the group, longest time of a collision, and the one for the next group
+struct schedule { double due, left, allowed, pause; };
+DEV double draw(schedule& g, double span, int steps, uint64_t k0, uint64_t k1, long long* words)
+{
+    double p = g.allowed > 0 ? fmin(fmax(1.0/steps, span/g.allowed), 1.0) : 1.0, rest; int n = 0;
+    if (p > 1 - 1e-9) p = 1;      // rounding must not shift the random numbers
+    rest = p;
+    while (rest > 0) {
+        double part = fmin(rest, g.left);
+        if (g.due > 0) { g.due = fmax(g.due - part, 0.0); n += g.due <= 0; }
+        rest -= part; g.left -= part; if (g.left > 0) break;
+        g.left = 1; g.due = 1 - uniform(k0, k1, words); g.allowed = g.pause;
+    }
+    return n*span/p;
+}
+
+// ---- sums over the markers, boozer_mc_tally_t ----
+enum { Q_NUMBER, Q_PARALLEL, Q_PERPENDICULAR, Q_CURRENT, Q_ELECTRONS, Q_IONS, Q_THERMAL, Q_JOINED, Q_REACTION }; // TALLY_ - 1
+enum { L_PROMPT, L_ORBIT };
+const int CHANNELS = 8;           // room for the reactions
+struct tally {
+    int on, n, shells, ages, batches, rates; double *age, *rate, *shell, *lost, *alive, lowest, spacing, charge;
+    DEV int shell_of(double r) const { int i = (int)(r*shells); return i < shells ? i : shells - 1; }
+    DEV int bin(double t) const { int c = 0; for (int i = 0; i <= ages; i++) c += age[i] < t; return c < 1 ? 0 : c > ages ? ages - 1 : c - 1; }
+    DEV double* at(int q, int i, int j, int group) const { return shell + q + n*(i + (size_t)shells*(j + (size_t)ages*group)); }
+    DEV void gain(double* to, double number, double energy) const { atomicAdd(to, number); atomicAdd(to + 1, energy); }
+};
+template<class R> DEV void tally_step(const tally& s, int group, double weight, double m, double km, double w, double speed,
+    const double* from, const double* y, double before, double t)
+{
+    R q[2][4 + CHANNELS]; int shell[2], rates = s.rates > 0 ? s.n - Q_REACTION : 0;
+    UNROLL for (int i = 0; i < 2; i++) {
+        const double* x = i ? y : from; shell[i] = s.shell_of(sqrt(x[0]*x[0] + x[1]*x[1]));
+        R v = (R)speed, u = (R)x[3], w_ = (R)w, field = (R)km*v*v/(w_ + sqrt(w_*w_ + u*v*(u*v))), along = u*field/(R)km;
+        q[i][0] = 1; q[i][1] = (R)m*along*along; q[i][2] = (R)m*(v*v - along*along)/2; q[i][3] = (R)s.charge*along*field;
+        if (rates) {
+            double e = (log(m*speed*speed/2) - s.lowest)/s.spacing; int c = e < 0 ? 0 : (int)e; if (c > s.rates - 2) c = s.rates - 2;
+            e -= c;
+            for (int j = 0; j < rates; j++) { const double* f = s.rate + c + (size_t)s.rates*(j + (size_t)rates*shell[i]);
+                q[i][4 + j] = e < 0 ? (R)0 : (R)((1 - e)*f[0] + e*f[1]); }
+        }
+    }
+    int j = 0; while (j + 1 < s.ages && s.age[j + 1] <= before) j++;
+    for (;; j++) {
+        double part = fmin(t, s.age[j + 1]) - fmax(before, s.age[j]);
+        if (part > 0) {
+            double c = weight*part/2;
+            for (int a = 0; a < 4 + rates; a++) { int to = a < 4 ? a : a - 4 + Q_REACTION;
+                if (shell[0] == shell[1]) atomicAdd(s.at(to, shell[0], j, group), c*((double)q[0][a] + (double)q[1][a]));
+                else { atomicAdd(s.at(to, shell[0], j, group), c*(double)q[0][a]); atomicAdd(s.at(to, shell[1], j, group), c*(double)q[1][a]); } }
+        }
+        if (s.age[j + 1] >= t || j + 1 == s.ages) break;
+        s.gain(s.alive + 2*(j + 1 + (size_t)(s.ages + 1)*group), weight, weight*m*speed*speed/2);
+    }
+}
+DEV void tally_end(const tally& s, int kind, int group, double x, double e, bool prompt, const double* y, double t)
+{
+    int j = s.bin(t);
+    if (kind == END_THERMAL) { int i = s.shell_of(sqrt(y[0]*y[0] + y[1]*y[1]));
+        atomicAdd(s.at(Q_THERMAL, i, j, group), e); atomicAdd(s.at(Q_JOINED, i, j, group), x); }
+    else if (kind == END_TIME) s.gain(s.alive + 2*(s.ages + (size_t)(s.ages + 1)*group), x, e);
+    else s.gain(s.lost + 2*((prompt ? L_PROMPT : L_ORBIT) + 3*(j + (size_t)s.ages*group)), x, e);
+}
+
+// ---- markers until they end ----
+struct marker {                   // marker_t of boozer_mc_gpu.f90
+    double y[4], mu, speed, t, h, swept, depth; schedule due; // mu: magnetic moment over Z e, h: next step
+    double span, inner, outer, b, weight, previous; // the last step: time and radii at its start and end
+    long long words; int turns, state, kind, steps, index, prompt;
+};
+struct control { double km, t_max, tolerance, edge, weakest, longest; int markers, lanes, attempts, outside; };
+struct gas { int n; double *atoms, energy; }; // density at equal steps of r, energy [keV/u] over speed^2
+enum { FRESH = 1, FIRST_STEP = 2, AFTER_REJECT = 4, BACK = 8 }; // BACK: in the plasma again, before the collisions of the last step
+
+// Rate [1/s] of the charge exchange, rate of boozer_mc_exchange_t
+DEV double exchange_rate(const gas& g, double r, double speed)
+{
+    double x = fmin(r, 1.0)*(g.n - 1), sigma; int k = (int)x; if (k > g.n - 2) k = g.n - 2; x -= k;
+    beam_exchange_f64(g.energy*speed*speed, &sigma);
+    return pow(g.atoms[k], 1 - x)*pow(g.atoms[k + 1], x)*sigma*1e-20*speed;
+}
+
+// FULL: with collisions, sums, atoms and ways outside, which the plain orbits do without
+template<class R, bool FULL> __global__ void follow(field<R> f, control c, plasma p, gas g, tally sum, marker* all, int* lane, int* next,
+    int* active)
+{
+    int id = blockIdx.x*blockDim.x + threadIdx.x; if (id >= c.lanes) return;
+    int m = lane[id]; if (m < 0) return;
+    double y[4], z[4]; R k[7][4], km = (R)c.km; point<R> x; marker s;
+    auto load = [&]() { s = all[m]; UNROLL for (int j = 0; j < 4; j++) y[j] = s.y[j]; s.state |= FRESH; };
+    auto store = [&]() { UNROLL for (int j = 0; j < 4; j++) s.y[j] = y[j]; all[m] = s; };
+    load();
+    for (int a = 0; a < c.attempts; a++) {
+        bool out = false, caught = false; double start = s.t;
+        if (FULL && s.state & BACK) s.state &= ~BACK;
+        else {
+            R w = (R)s.mu; double h = s.h, h_max = c.longest/s.speed;
+            if (FULL && s.due.pause > 0) h_max = fmin(h_max, s.due.pause);
+            if (s.state & FRESH) { evaluate<R, 1>(f, y, x); rates(f, x, (R)y[3], w, km, k[0]); s.state &= ~FRESH; }
+            UNROLL for (int i = 1; i < 7; i++) { stage<R, 4>(f, i, h, y, k, z); evaluate<R, 1>(f, z, x); rates(f, x, (R)z[3], w, km, k[i]); }
+            // The weights e sum to zero: differences to the first rate keep float rounding out of the step choice
+            R largest = 0, hr = (R)h;
+            UNROLL for (int j = 0; j < 4; j++) { R e = 0; UNROLL for (int i = 1; i < 7; i++) e += f.e[i]*(k[i][j] - k[0][j]);
+                R scale = (R)(j < 3 ? c.tolerance : c.tolerance*c.km*s.speed/c.weakest); largest = fmax(largest, fabs(hr*e)/scale); }
+            // The controller of fortnum_ode_rk54_device, RK54_DORMAND_PRINCE_TUNED
+            R low = fmax(largest, (R)1e-10), factor;
+            if (s.state & (FIRST_STEP | AFTER_REJECT)) factor = (R)0.9*pow(low, (R)-0.2);
+            else factor = (R)0.9*pow(low, (R)-0.14)*pow((R)s.previous, (R)0.08);
+            factor = fmax((R)0.2, fmin((R)5, factor));
+            s.h = fmin(h_max, h*(double)factor); s.steps++;
+            if (largest > 1) { s.state |= AFTER_REJECT; continue; }
+            s.previous = low; s.state = 0;
+            out = z[0]*z[0] + z[1]*z[1] >= c.edge*c.edge;
+            if (out) {            // the crossing on the cubic through both ends with their rates
+                double lower = 0, upper = 1, q[4], v = 0;
+                for (int i = 0; i < 50; i++) { v = 0.5*(lower + upper);
+                    for (int j = 0; j < 4; j++) { double d = z[j] - y[j]; q[j] = (1 - v)*y[j] + v*z[j]
+                        + v*(1 - v)*((1 - v)*(h*(double)k[0][j] - d) - v*(h*(double)k[6][j] - d)); }
+                    if (q[0]*q[0] + q[1]*q[1] >= c.edge*c.edge) upper = v; else lower = v; }
+                s.t += v*h; for (int j = 0; j < 4; j++) z[j] = q[j];
+            } else s.t += h;
+            if (FULL) {
+                s.outer = sqrt(z[0]*z[0] + z[1]*z[1]);
+                if (g.n) {
+                    double before = s.depth; s.depth -= (s.t - start)*exchange_rate(g, s.outer, s.speed); caught = s.depth <= 0;
+                    if (caught) { // the step ends where the depth is used up
+                        double share = before/(before - s.depth); out = false; s.t = start + share*(s.t - start); s.state = FRESH;
+                        UNROLL for (int j = 0; j < 4; j++) z[j] = (1 - share)*y[j] + share*z[j];
+                        s.outer = sqrt(z[0]*z[0] + z[1]*z[1]);
+                    }
+                }
+                s.swept += (double)atan2((R)(y[0]*z[1] - y[1]*z[0]), (R)(y[0]*z[0] + y[1]*z[1])); s.turns += y[3]*z[3] < 0;
+                if (sum.on) tally_step<R>(sum, s.index % sum.batches, s.weight, p.m, c.km, s.mu, s.speed, y, z, start, s.t);
+                s.span = s.t - start; s.inner = sqrt(y[0]*y[0] + y[1]*y[1]);
+            }
+            UNROLL for (int j = 0; j < 4; j++) { y[j] = z[j]; k[0][j] = k[6][j]; }
+        }
+        bool last = out || s.t >= c.t_max; int kind = out ? (c.outside ? AT_EDGE : END_LOST) : END_TIME;
+        if (FULL && !out && p.on) {
+            uint64_t k1 = p.k1 ^ (uint64_t)(s.index + 1); double span = draw(s.due, s.span, p.steps, p.k0, k1, &s.words);
+            if (span > 0) {
+                evaluate<R, 1>(f, y, x);
+                double u = uniform(p.k0, k1, &s.words), r = fmin((1 - u)*s.inner + u*s.outer, 1.0), n[6], e[3], nu = 0;
+                double b = (double)x.b, along = y[3]*b/c.km, q = r*p.cells;
+                along *= s.speed/sqrt(along*along + 2*s.mu*b/c.km); // the motion keeps the speed, the scheme up to its error
+                int i = (int)q; if (i > p.cells - 1) i = p.cells - 1; q -= i;
+                UNROLL for (int j = 0; j < 3; j++) { const double* d = p.profile + i + j*(p.cells + 1); e[j] = d[0] + q*(d[1] - d[0]); }
+                e[1] = fmax(e[1], p.coldest); e[2] = fmax(e[2], p.coldest);
+                if (e[0] > 0) {
+                    UNROLL for (int j = 0; j < 3; j++) normals(p.k0, k1, &s.words, n + 2*j);
+                    UNROLL for (int part = 0; part < 2; part++) { double v = s.speed;
+                        nu += collide(p, part, e[0], e[part + 1], span, n + 3*part, s.speed, along);
+                        if (sum.on) atomicAdd(sum.at(part ? Q_IONS : Q_ELECTRONS, sum.shell_of(r), sum.bin(s.t), s.index % sum.batches),
+                            s.weight*p.m*(v*v - s.speed*s.speed)/2); }
+                }
+                y[3] = c.km*along/b; s.mu = c.km*fmax(s.speed*s.speed - along*along, 0.0)/(2*b);
+                s.due.pause = p.collision_share/fmax(nu, 2.2250738585072014e-308); s.state = FRESH;
+                if (p.m*s.speed*s.speed/2 < p.thermal*e[2]) { last = true; kind = END_THERMAL; }
+            }
+        }
+        if (caught && !last) { last = true; kind = CAUGHT; }
+        if (!last) continue;
+        evaluate<R, 1>(f, y, x); s.b = x.b; s.kind = kind;
+        if (FULL && kind > 0) {
+            s.prompt = out && fabs(s.swept) < 2*M_PI && s.turns < 2;
+            if (sum.on) tally_end(sum, kind, s.index % sum.batches, s.weight, s.weight*p.m*s.speed*s.speed/2, s.prompt, y, s.t);
+        }
+        store(); m = atomicAdd(next, 1);
+        if (m >= c.markers) { lane[id] = -1; return; }
+        load();
+    }
+    store(); lane[id] = m; atomicAdd(active, 1);
 }
 
 // ---- steps of fixed length ----
@@ -245,27 +433,31 @@ template<class R> int fill(memory& mem, field<R>& f, const int* n, const double*
     TRY(mem.copy(&f.first, start.data(), n[0]));
     return 0;
 }
-template<class R> int run(const field<R>& f, control c, const double* y, const double* w, const double* v, int* kind, double* t,
-    double* y_end, double* b, int* steps)
+// Markers and sums go to the card and come back
+template<class R> int run(const field<R>& f, control c, plasma p, gas g, tally sum, marker* markers, int stop)
 {
-    memory mem; lanes<R> s; births o; ends e; int *next, *active, n = c.markers;
-    if (c.lanes > n) c.lanes = n;
-    int l = c.lanes;
-    TRY(mem.copy(&o.y, y, (size_t)4*n)); TRY(mem.copy(&o.w, w, n)); TRY(mem.copy(&o.v, v, n));
-    TRY(mem.make(&e.kind, n)); TRY(mem.make(&e.steps, n)); TRY(mem.make(&e.t, n)); TRY(mem.make(&e.y, (size_t)4*n)); TRY(mem.make(&e.b, n));
-    TRY(cudaMemset(e.steps, 0, n*sizeof(int))); TRY(cudaMemset(e.kind, 0, n*sizeof(int)));
-    std::vector<double> ys((size_t)4*l), h(l); std::vector<int> marker(l), state(l, FRESH | FIRST_STEP); std::vector<float> one(l, 1.0f);
-    for (int i = 0; i < l; i++) { marker[i] = i; h[i] = c.longest/v[i]/4; for (int j = 0; j < 4; j++) ys[i + (size_t)j*l] = y[4*i + j]; }
-    TRY(mem.copy(&s.y, ys.data(), (size_t)4*l)); TRY(mem.copy(&s.h, h.data(), l)); TRY(mem.copy(&s.marker, marker.data(), l));
-    TRY(mem.copy(&s.state, state.data(), l)); TRY(mem.copy(&s.previous, one.data(), l)); TRY(mem.make(&s.k, (size_t)4*l)); TRY(mem.make(&s.t, l));
-    TRY(cudaMemset(s.t, 0, l*sizeof(double))); TRY(cudaMemset(s.k, 0, (size_t)4*l*sizeof(R)));
-    TRY(mem.copy(&next, &l, 1)); TRY(mem.make(&active, 1));
-    for (int left = l; left > 0;) {
+    memory mem; marker* all; int *lane, *next, *active; bool full = p.on || sum.on || g.n || c.outside;
+    if (c.lanes > c.markers) c.lanes = c.markers;
+    int l = c.lanes; std::vector<int> first(l); for (int i = 0; i < l; i++) first[i] = i;
+    TRY(mem.copy(&all, markers, c.markers)); TRY(mem.copy(&lane, first.data(), l)); TRY(mem.copy(&next, &l, 1)); TRY(mem.make(&active, 1));
+    if (p.on) { const double* from = p.profile; TRY(mem.copy(&p.profile, from, (size_t)3*(p.cells + 1))); }
+    if (g.n) { const double* from = g.atoms; TRY(mem.copy(&g.atoms, from, g.n)); }
+    size_t cells = (size_t)sum.n*sum.shells*sum.ages*sum.batches, lost = (size_t)6*sum.ages*sum.batches, alive = (size_t)2*(sum.ages + 1)*sum.batches;
+    double *shell_ = sum.shell, *lost_ = sum.lost, *alive_ = sum.alive;
+    if (sum.on) {
+        const double *age = sum.age, *rate = sum.rate; TRY(mem.copy(&sum.age, age, sum.ages + 1));
+        if (sum.rates) TRY(mem.copy(&sum.rate, rate, (size_t)sum.rates*(sum.n - Q_REACTION)*sum.shells));
+        TRY(mem.copy(&sum.shell, shell_, cells)); TRY(mem.copy(&sum.lost, lost_, lost)); TRY(mem.copy(&sum.alive, alive_, alive));
+    }
+    // The last `stop` lanes do not wait for their slowest marker
+    for (int left = l, once = 1; once || left > stop; once = 0) {
         TRY(cudaMemset(active, 0, sizeof(int)));
-        follow<R><<<blocks(l), BLOCK>>>(f, c, s, o, e, next, active);
+        if (full) follow<R, true><<<blocks(l), BLOCK>>>(f, c, p, g, sum, all, lane, next, active);
+        else follow<R, false><<<blocks(l), BLOCK>>>(f, c, p, g, sum, all, lane, next, active);
         TRY(cudaGetLastError()); TRY(fetch(&left, active, 1));
     }
-    TRY(fetch(kind, e.kind, n)); TRY(fetch(steps, e.steps, n)); TRY(fetch(t, e.t, n)); TRY(fetch(y_end, e.y, (size_t)4*n)); TRY(fetch(b, e.b, n));
+    TRY(fetch(markers, all, c.markers));
+    if (sum.on) { TRY(fetch(shell_, sum.shell, cells)); TRY(fetch(lost_, sum.lost, lost)); TRY(fetch(alive_, sum.alive, alive)); }
     return 0;
 }
 // dx and d for the tangent, or l and g for the adjoint
@@ -303,11 +495,30 @@ int boozer_gpu_create(int single, const int* n, const double* p, const double* c
     return status;
 }
 void boozer_gpu_destroy(void* handle) { delete (device*)handle; }
-int boozer_gpu_run(void* handle, const int* n, const double* p, const double* y, const double* w, const double* v, int* kind, double* t,
-    double* y_end, double* b, int* steps)
+// Follows the markers until they end or need the host, those of the kind 0 go on in the next call. n: markers, lanes, attempts, collisions,
+// cells of the profiles, species, steps between collisions, sums, size of a cell of them, shells, ages, batches, energies of the reaction
+// rates, nodes of the atoms, ways outside, markers that may be left. p: control, mass, charge [C], thermal energy over T, share of the collision time, Coulomb
+// logarithm, constant of the Debye length, lowest temperature and speed, lowest energy and spacing of the rates, keV/u over speed^2.
+// species: mass, charge [C] and share of each
+int boozer_gpu_run(void* handle, const int* n, const double* p, const double* species, const double* profile, const double* atoms,
+    const double* age, const double* rate, const long long* key, void* markers, double* shell, double* lost, double* alive)
 {
-    device* g = (device*)handle; control c = {p[0], p[1], p[2], p[3], p[4], p[5], n[0], n[1], n[2]};
-    return g->single ? run(g->f, c, y, w, v, kind, t, y_end, b, steps) : run(g->d, c, y, w, v, kind, t, y_end, b, steps);
+    device* d = (device*)handle; control c = {p[0], p[1], p[2], p[3], p[4], p[5], n[0], n[1], n[2], n[14]};
+    plasma q = {}; tally sum = {}; gas g = {n[13], (double*)atoms, p[16]};
+    q.on = n[3]; q.m = p[6]; q.q = p[7];
+    if (q.on) {
+        q.cells = n[4]; q.species = n[5]; q.steps = n[6]; q.profile = (double*)profile; if (q.species > SPECIES) return 1;
+        for (int i = 0; i < q.species; i++) { q.mass[i] = species[3*i]; q.charge[i] = species[3*i + 1]; q.share[i] = species[3*i + 2]; }
+        q.thermal = p[8]; q.collision_share = p[9]; q.logarithm = p[10]; q.debye = p[11]; q.coldest = p[12]; q.slowest = p[13];
+        q.k0 = (uint64_t)key[0]; q.k1 = (uint64_t)key[1];
+    }
+    sum.on = n[7];
+    if (sum.on) {
+        sum.n = n[8]; sum.shells = n[9]; sum.ages = n[10]; sum.batches = n[11]; sum.rates = n[12]; sum.age = (double*)age;
+        sum.rate = (double*)rate; sum.lowest = p[14]; sum.spacing = p[15]; sum.charge = p[7]; if (sum.n - Q_REACTION > CHANNELS) return 1;
+        sum.shell = shell; sum.lost = lost; sum.alive = alive;
+    }
+    return d->single ? run(d->f, c, q, g, sum, (marker*)markers, n[15]) : run(d->d, c, q, g, sum, (marker*)markers, n[15]);
 }
 int boozer_gpu_jvp(void* handle, int n, int steps, double km, const double* w, const double* h, double* y, const double* dx, double* dy)
 {

@@ -92,9 +92,16 @@ transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margi
 | current with the electrons that the ions drag | $\langle j\cdot B\rangle$ next to the bootstrap current. The loop voltage completes the rest |
 
 - A table of alpha particles needs `fast_alphas = F` and `model%alpha_confined = 0`, or they count twice.
-- Reactions of the beam with the plasma do not enter the fusion power. [`profile_transport`](profile-transport.md) has them, without orbits and without a beam line.
-- The ions of the table do not displace thermal ones, which stay at the density that $n_e$ and $Z_{\rm eff}$ give. In the tokamak below they are 2.4 % of the
-  electrons, 15 % at $\rho=0.07$ and up to 2/3 next to the axis. The thermal energy is too high by up to 3 %, and the central pressure by more.
+- Reactions of the ions with the plasma, in the table, add to the fusion power and its charged products to the heating. Those of `neutral_beam` need `ion_mass` of one isotope. The same beam
+  gives the same heat and reactions in [`profile_transport`](neutral-beams.md#analytical-limits) where the births are the same.
+- The ions of the table take the place of thermal ones, so that the charges still add up to $n_e$. Their density is linear between the centres of the shells. More of them
+  than the impurities leave room for stop the program. The output `ion_density` holds the thermal ions that remain.
+  The drift-kinetic solver instead of the fit for the bootstrap current keeps one neutral species of thermal ions.
+- The tokamak below loses 2.7 % of its thermal ions on average, but up to 73 % at $\rho=0.02$ with 80 shells and 47 % with 20. The fast ions stay on the surface of their birth,
+  which peaks their density where the beam crosses the axis. Real orbits, about
+  $(\rho_L/R_0)^{2/3}R_0=11$ cm wide there, spread them. The quantities of the table below change by less than 1 % between 20 and 80 shells.
+- Alpha particles of `fast_alphas` have a pressure but displace no ions. In the [ITER example](#example) their 56 MJ at a mean of 1.3 MeV hold 0.6 % of the charge of the electrons. A table of
+  `alpha_orbits` displaces them.
 - The table belongs to the equilibrium and profiles that made it. Both programs in turn
   ([script](../benchmarks/steady-plasma/beam_loop.py)) settle in four passes to 1e-4, each ten times closer than the one before.
 
@@ -102,16 +109,16 @@ transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margi
 
 | Quantity | without the beam | with it |
 |---|---|---|
-| $T_e(0)$, $T_i(0)$ | 3.62, 1.82 keV | 3.85, 3.24 keV |
-| thermal energy, fast ions | 222, 0 kJ | 265, 57 kJ |
-| bootstrap, driven current | 120, 0 kA | 141, 89 kA |
-| loop voltage | 0.393 V | 0.317 V |
-| magnetic axis | 1.7667 m | 1.7833 m |
+| $T_e(0)$, $T_i(0)$ | 3.62, 1.82 keV | 3.85, 3.33 keV |
+| thermal energy, fast ions | 223, 0 kJ | 260, 58 kJ |
+| bootstrap, driven current | 112, 0 kA | 121, 89 kA |
+| loop voltage | 0.396 V | 0.324 V |
+| magnetic axis | 1.7666 m | 1.7819 m |
 
-The driven current is 0.99 % above that of `neutral_beam`, which leaves out the current across the field that closes $\langle j\cdot B\rangle$. Its factor
-$\exp[\mu_0(p-p_{\rm edge})/\langle B^2\rangle]$ gives 0.92 %. With 20 shells the excess is 1.3 %, and no quantity of the table changes by more than 0.7 %.
+The driven current is 0.98 % above that of `neutral_beam`, which leaves out the current across the field that closes $\langle j\cdot B\rangle$. Its factor
+$\exp[\mu_0(p-p_{\rm edge})/\langle B^2\rangle]$ gives 0.89 %. With 20 shells the excess is 1.3 %, and no quantity of the table changes by more than 1 %.
 
-The quasi-axisymmetric stellarator of [the next section](#when-an-isotropic-pressure-is-enough) with 10 MW of deuterium at 500 keV more (`stellarator` in the script): 411 kJ of fast ions, 0.26 % less in the plasma
+The quasi-axisymmetric stellarator of [the next section](#when-an-isotropic-pressure-is-enough) with 10 MW of deuterium at 500 keV more (`stellarator` in the script): 411 kJ of fast ions, 0.14 % less in the plasma
 than in the table, and a driven current of 6.3 kA next to 420 kA of bootstrap current, 0.26 % above `neutral_beam` with 0.22 % expected.
 
 ### When an isotropic pressure is enough
@@ -169,6 +176,10 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 
 - Near the limit $-\gamma^2$ lies next to the stable spectrum at zero, where the search for the eigenvector stalls. The number of eigenvalues below a
   bound then brackets $\gamma^2$ to 1e-3, and an inverse iteration from the bracket gives the mode (`ideal_families_slow_modes`, where the eigenvalue falls by a factor of 2e8).
+- With a resistive wall or passive coils the limit is that without them: their currents are proportional to $\gamma$ and vanish at $\gamma=0$. Above it the plasma is unstable on the
+  time of the wall, up to the limit with an ideal wall. Feedback coils are refused.
+- With a free edge between coils the currents of the coils stay as they are, while $p$ or $I$ changes. The plasma moves, so this limit differs from that of a fixed edge. $f$ may belong to
+  one end of an unstable range between two currents.
 - The derivatives hold profiles and current as given. The answer of transport and bootstrap current to them is left out.
 - Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
   test case.
@@ -188,6 +199,8 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 | `spline_fourier_current_sensitivity_kink`, free boundary with coils, all data at once | the same | 4e-5 |
 | `state_stability_margin`, ballooning limit in $p$ and $I$, kink limit in $p$ | states at $f\pm1$ %, (8) against the factors of other states | stable on one side, unstable on the other, 1e-4, 2e-4 and 4e-3 |
 | the same | scaling of ideal MHD, $\partial\ln p_c/\partial\ln I+\partial\ln p_c/\partial\ln\psi=2$ | below 1e-3 |
+| `state_stability_passive`, wall of 1e3 and 1e4 S | growth with the wall at $f\pm3$ % | stable below, $\gamma$ over the conductance above to 0.4 % |
+| `spline_fourier_current_sensitivity_margin`, kink limit in $I$ between coils | states at $f\pm1$ %, limits at $p\pm1.5$ % | stable below, unstable above, 1.4 % in $\partial\ln f/\partial\ln p$ with 3.7 % from the accuracy of the limits |
 
 **Pressure limit.** Tokamak with $R_0=1$ m, $a=0.33$ m, elongation 1.6, 360 kA and $p=p_0(1-s)^2$, $n=1$, no wall. DCON, whose solution is
 [independent](stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl), finds the limit at $p_0=30.02$ kPa
@@ -200,6 +213,26 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 | 0, linear in $\gamma$ | 30.11 | 0.29 % |
 
 The last step of the search changes $p_0$ by 2e-4, 96 instead of 144 cells by 4e-4. $\partial\ln p_0/\partial\ln I=3.36$ at the limit.
+
+**Current.** The same tokamak at 200 to 440 kA against the energies of free modes $n=1$ of GPEC.jl ([script](../benchmarks/state-stability/gpec_limit.py)), which reads the surfaces of
+the states at 0.9 to 1.1 times the limit. $\beta_N=\beta aB/I$ with the volume average of the pressure. $p_0$ with $\delta=10^{-5}$, and $\delta\to0$ linear in $\gamma$:
+
+| $I$ [kA] | $q$ at the edge | $p_0$ [kPa], $\delta=10^{-5}$ | $\delta\to0$ | GPEC.jl | difference | $\beta_N$ [%] |
+|---|---|---|---|---|---|---|
+| 200 | 6.66 | 13.60 | 13.52 | 13.45 | 0.5 % | 2.07 |
+| 260 | 5.05 | 20.62 | 20.51 | 20.48 | 0.2 % | 2.39 |
+| 320 | 4.06 | 28.05 | 27.89 | 27.85 | 0.2 % | 2.62 |
+| 360 | 3.55 | 30.26 | 30.11 | 29.99 | 0.4 % | 2.50 |
+| 400 | 3.22 | 40.86 | 40.66 | 40.60 | 0.1 % | 3.02 |
+| 440 | 2.77 | 19.36 | 18.95 | 18.39 | 3 % | 1.30 |
+
+- The limit does not grow with $I$ alone. $\beta_N$ lies between 2.1 and 3.0 above $q=3$ at the edge and falls to 1.3 below.
+- At 440 kA $\partial\ln p_0/\partial\ln I=-18$, so the difference of 3 % is 0.2 % in the current.
+- With $q$ just below 5 at the edge, at 0.9 times the limit of 260 kA, GPEC.jl finds a weakly unstable mode of the edge, and stability again at 0.97. The table holds the last change to unstable.
+- At 200 kA $\iota=0.5$ lies outside of the plasma and no cells are packed. With 192 or 384 cells packed at $\iota=0.2$, 1/4 and 1/3, 0.9 $p_0$ stays stable with $\delta=10^{-6}$, and $\gamma^2$ at 1.1 $p_0$ changes by less than 1e-3.
+  Cells packed at $\iota=1/3$ alone leave a mode (3, -1) with $\gamma^2=$ 1.9e-7, 8.1e-7 and 3.3e-6 $v_A^2/R_0^2$ for 192, 384 and 768 cells. It is the [round-off of the continuum at zero](stability-flux-coordinates.md#family-spectrum): four times
+  larger for half the cell width, and the same within 15 % at 0.5 $p_0$, with a fixed edge, twice the radial elements of the state or 401 to 3201 surfaces.
+- Energies of GPEC.jl with 12 or 16 harmonics beyond the resonant ones, an accuracy of 1e-3 or 1e-4 and the edge at a flux of 0.9999 or 0.999 move its limit by 2e-4, at 440 kA by 1 %.
 
 **The limit with fast ions.** 40 % of the pressure belong to fast ions with $T_\perp/T_\parallel$ at $B_c=1$ T, the field on the axis. $P$ is the volume average of
 $(p_\parallel+p_\perp)/2$ at the limit, 10.84 kPa with the thermal plasma alone. Columns 3 and 4: change of $P$ if the surface averages
@@ -268,7 +301,25 @@ $\pm2$ %:
 | circular tokamak, $R_0/a=3$, 1 MA, 8 kPa | $(1,-1)$ | 0.33941 | 5e-8 | 5e-9 less | 5e-7 | 1.4810 | 1.4814 | 0.00072 | 0.00072 |
 | | $(3,-2)$ | 0.81896 | 1e-7 | 2e-7 less | 3e-7 | 1.0384 | 1.0387 | -0.01050 | -0.01049 |
 
-The script also holds a quasi-axisymmetric stellarator and W7-X with current. Their comparison is not finished.
+DESC, which minimises the force error on Zernike polynomials ([script](../benchmarks/state-stability/desc_surfaces.py)), finds 0.339410 and 0.818959 in this
+tokamak with 12 radial and 12 poloidal orders.
+
+Two stellarators with current, $s$ at a number of radial elements and of poloidal and toroidal harmonics. VMEC++ with 14 harmonics for the quasi-axisymmetric one and 16 for W7-X,
+51, 101 (W7-X 201) and up to 401 surfaces, extrapolated. Its error is the change with the harmonics (10 to 18 in W7-X):
+
+| Case | $(m,n)$ | 10, 8 | 16, 10 | 24, 12 | VMEC++ | its error | difference |
+|---|---|---|---|---|---|---|---|
+| quasi-axisymmetric, 2.7 MA, 200 kPa | $(5,-3)$ | 0.39096 | 0.39078 | 0.39066 | 0.39053 | 1e-5 | 1e-4 |
+| | $(2,-1)$ | 0.73208 | 0.73172 | 0.73144 | 0.73183 | 1e-5 | -4e-4 |
+| | $(7,-3)$ | 0.97460 | 0.97485 | 0.97476 | 0.97485 | 1e-5 | -9e-5 |
+| W7-X, 50 kA, no pressure | $(5,-5)$ | 0.81695 (12, 8) | 0.81743 | 0.81851 | 0.81656 | 1e-4 | 2e-3 |
+
+- $\partial s/\partial\ln I$ agrees within 1 %.
+- DESC with 8 and 10 radial, poloidal and toroidal orders: 0.3900 and 0.3904, 0.7331 and 0.7325, 0.9748 and 0.9740 in the quasi-axisymmetric one (force error 8e-5), 0.811 and 0.819 in W7-X (5e-4).
+- Both codes differ by about 1e-4 in $\iota$, with changing sign along $s$. W7-X has little shear, $d\iota/ds=0.05$ at this surface, so that 1e-4 in $\iota$ moves it by 2e-3.
+- In W7-X harmonics beyond 12 bring the surface back towards VMEC++: $s=0.8179$ with 16 elements and 16 harmonics.
+- `rational_s_band` of one surface can be small by chance, because it is the difference of two resolutions times a factor. In W7-X it is 2.6e-3 with 16 elements and 10 harmonics, and 4e-5 with 24
+  and 12, where the true error is 2e-3.
 
 **ITER with less current** ([input](../examples/steady-plasma/iter-sequence.nml)), pressure and bootstrap current over field as at 15 MA, $\chi_\perp/\chi_\parallel=10^{-9}$. Position
 $\rho=\sqrt s$ and full width $W$:

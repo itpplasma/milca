@@ -11,7 +11,6 @@ module milca_gk_tube_gpu
     use, intrinsic :: iso_c_binding, only: c_ptr, c_null_ptr, c_associated, c_int, c_double
     use milca_gk_tube_nonlinear, only: gk_nl_t
     use milca_gk_tube_species, only: gk_plasma_t
-    use milca_gk_dougherty, only: dougherty_y_matrix
     use milca_gk_tube_leaves, only: gk_tube_speed
     use milca_gk_tube_gradient, only: GK_PARAMETERS, GK_D_PERP, GK_NU_V
     implicit none
@@ -267,7 +266,7 @@ contains
         n = [s%nx, s%ny, s%nv, s%nmu, s%nz, s%nkx, s%nky, merge(1, 0, s%nonlinear), merge(1, 0, s%nu_v > 0), merge(1, 0, derivatives)]
         p = [s%gradpar, s%tau_ie, s%fprim, s%tprim, s%kxfac, s%damp_ends, s%cfl, s%dt_max, s%rate_lin, s%nu, s%vt, s%zt, s%density*s%charge]
         do k = 1, s%nz
-            ly(:, :, k) = dougherty_y_matrix(s%yref, s%bmag(k)/s%bmin, s%dy)
+            ly(:, :, k) = s%y_matrix(:, :, k)
             call gk_tube_speed(s%mu, s%bmag(k), vp(:, k))
         end do
         allocate (j0(s%nkx, s%nky, s%nmu, s%nz), den(s%nkx, s%nky, s%nz), cvd(s%nkx, s%nky, s%nz), gbd(s%nkx, s%nky, s%nz), &

@@ -15,7 +15,8 @@ BUILD/benchmark_transport_mean groups.csv calculated.csv            # confinemen
 BUILD/benchmark_transport_mean groups.csv fine.csv 0 0 240          # the same with 240 cells
 BUILD/benchmark_transport_mean groups.csv modes.csv 4 3             # gyrokinetic modes at 4 radii for 3 rows per device, 6 h on 32 threads, 0 3 with closed laws
 python -I torax_rows.py closed.csv torax.csv qlknn 0 1 50 4         # TORAX on these rows, 20 min, or bohm_gyrobohm
-BUILD/scaling_law calculated.nml         # 2.3 h on 48 threads, without the Gaussian process minutes
+BUILD/scaling_law calculated.nml         # 5 min on 32 threads
+python -I process_rows.py calculated.csv full 60        # the process left without features, 6 min on 32 threads, writes calculated-60.csv
 
 D=../configurations/data; python ../configurations/fetch.py lhd w7x atf hsx         # then equilibria with VMEC++, here in benchmarks/scaling-physics
 for r in 3.60 3.75 3.90; do python configurations/lhd_axis.py $D/lhd/coils.lhd EQ $r 0.55; done
@@ -44,6 +45,7 @@ OMP_NUM_THREADS=16,4 OMP_MAX_ACTIVE_LEVELS=2 BUILD/benchmark_two_terms groups.cs
 | VMEC++ | 0.9.5 | MIT | equilibria of stellarators |
 | [TORAX](https://github.com/google-deepmind/torax) with fusion_surrogates (QLKNN 7/11) | 2.0.0 | Apache 2.0 | confinement time of the same rows |
 | [scikit-learn](https://scikit-learn.org) | 1.10.0 | BSD | Gaussian process, `test/test_smooth_discrepancy.f90` |
+| [SciPy](https://scipy.org) | 1.18.1 | BSD | Gaussian process with all levels, the same test and `process_rows.py` |
 
 ## Priors with half and twice the scales
 

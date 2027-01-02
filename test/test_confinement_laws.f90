@@ -22,6 +22,9 @@ program test_confinement_laws
     call printed_values()
     call similarity()
     call dimensionless()
+    call dimensionless_rest()
+    call compared()
+    call goldston_of_pressure()
     call derivatives()
     call apart()
     call size_outside()
@@ -147,7 +150,7 @@ contains
         character(32), parameter :: law(*) = [character(32) :: 'tau_ipb98y2', &
             'tau_electrostatic_gyrobohm', 'tau_electrostatic', 'tau_petty08', &
             'tau_spherical_gyrobohm', 'tau_iss04', 'tau_iss95', 'tau_w7x_gyrobohm', &
-            'tau_lackner_gottardi', 'tau_lhd_dense']
+            'tau_lackner_gottardi', 'tau_lhd_dense', 'tau_pedestal_type1']
         character(32), parameter :: input(6) = [character(32) :: 'major_radius', 'minor_radius', &
             'density', 'plasma_current', 'heating_power', 'magnetic_field']
         real(dp) :: b(6)
@@ -205,6 +208,120 @@ contains
             end do
         end do
     end subroutine dimensionless
+
+    subroutine dimensionless_rest()
+        ! The same for laws whose papers print tau over the Bohm time a^2 B/T, which has rho_*^-2 in tau B
+        ! at fixed size, or tau times the gyration frequency. In this order: eq. 20 of McDonald 2007,
+        ! table 6 of Yamada 2005, eq. 3 of Dinklage 2007, eq. 3 of the ISS04v3 paper, eq. 13 of
+        ! Stroth 2021 (gyro-Bohm)
+        character(32), parameter :: law(5) = [character(32) :: 'tau_errors_in_variables', &
+            'tau_iss95', 'tau_iss04_weighted', 'tau_iss04_v3', 'tau_w7x_gyrobohm'], &
+            input(4) = [character(32) :: 'plasma_current', 'magnetic_field', 'density', 'heating_power'], &
+            name(3) = [character(32) :: 'rho_*', 'beta', 'nu_*']
+        real(dp), parameter :: printed(3, 5) = reshape([-2.67_dp, -0.57_dp, -0.14_dp, &
+            -2.71_dp, -0.16_dp, -0.04_dp, -3.22_dp, 0.06_dp, -0.11_dp, &
+            -2.90_dp, -0.14_dp, -0.01_dp, -3.0_dp, 0.0_dp, 0.0_dp], [3, 5])
+        real(dp) :: b(4), x(3), y(3), limit(3)
+        integer :: i, k
+        do i = 1, size(law)
+            associate (r => tables%relation(findloc(tables%relation%name, law(i), 1)))
+                b = [(sum(r%exponent, r%source == input(k)), k=1, 4)]
+            end associate
+            x = converted(b); limit = 0
+            do k = 1, 4
+                b(k) = b(k) + 0.005_dp; y = converted(b); b(k) = b(k) - 0.005_dp
+                limit = limit + (y - x)**2/3
+            end do
+            limit = 2*sqrt(limit + 0.005_dp**2/3)
+            do k = 1, 3
+                call check('dimensionless '//trim(law(i))//' '//trim(name(k)), x(k) - printed(k, i), &
+                    limit(k))
+            end do
+        end do
+    end subroutine dimensionless_rest
+
+    subroutine compared()
+        ! Ratios of two laws that their papers print for a device, for laws whose papers print no
+        ! time. Columns: minor and major radius, power, density, field, transform, lowest and highest
+        real(dp), parameter :: w7x(6, 2) = reshape([0.51_dp, 5.5_dp, 0.5_dp, 2e19_dp, 2.4_dp, 0.9_dp, &
+            0.51_dp, 5.5_dp, 4.0_dp, 7.5e19_dp, 2.4_dp, 0.9_dp], [6, 2])
+        real(dp), parameter :: aug(6, 2) = reshape([0.63_dp, 1.6_dp, 0.5_dp, 2e19_dp, 2.3_dp, 0.37_dp, &
+            0.63_dp, 1.6_dp, 4.0_dp, 7.5e19_dp, 2.6_dp, 0.57_dp], [6, 2])
+        ! Yamada 2005, tables 1 and 2: means of ATF, CHS and Heliotron E
+        real(dp), parameter :: heliotrons(6, 2) = reshape([0.19_dp, 0.94_dp, 0.53_dp, 3.23e19_dp, &
+            0.79_dp, 0.54_dp, 0.27_dp, 2.17_dp, 1.08_dp, 4.07e19_dp, 1.66_dp, 0.95_dp], [6, 2])
+        real(dp), parameter :: w7as(6, 2) = reshape([0.15_dp, 2.0_dp, 0.37_dp, 3.24e19_dp, 2.0_dp, &
+            0.34_dp, 0.16_dp, 2.0_dp, 0.49_dp, 5.04e19_dp, 2.0_dp, 0.52_dp], [6, 2])
+        ! Fujiwara 1999, first year of LHD
+        real(dp), parameter :: lhd(6, 2) = reshape([0.59_dp, 3.75_dp, 0.5_dp, 1e19_dp, 1.5_dp, 0.59_dp, &
+            0.59_dp, 3.75_dp, 2.3_dp, 5e19_dp, 1.5_dp, 0.59_dp], [6, 2])
+        character(32), parameter :: s(6) = [character(32) :: 'minor_radius', 'major_radius', &
+            'heating_power', 'density', 'magnetic_field', 'rotational_transform']
+        character(32), parameter :: t(8) = [character(32) :: 'plasma_current', 'magnetic_field', &
+            'heating_power', 'density', 'major_radius', 'aspect_ratio', 'elongation', 'ion_mass']
+        ! Menard 2019: n = I/(pi a^2)
+        real(dp), parameter :: nstx(8) = [0.75_dp, 0.5_dp, 4.0_dp, 7.263e19_dp, 0.86_dp, 1.5_dp, 2.0_dp, &
+            2.0_dp], yushmanov(8) = [22.0_dp, 4.9_dp, 150.0_dp, 1.3e20_dp, 6.0_dp, 2.79_dp, 2.21_dp, 2.5_dp]
+        real(dp), parameter :: same = 1e-9_dp
+        ! Stroth 2021: the measured times are 13 and 30 % below ISS95 for W7-AS and ISS04 in W7-X, 16
+        ! and 33 % in ASDEX Upgrade. A regression goes through the mean of its data within its scatter
+        ! of 4.7 %
+        call ratio('tau_iss04', 'tau_iss95_w7as', s, w7x, 0.87_dp/0.70_dp, 0.018_dp, 0.0_dp)
+        call ratio('tau_iss04', 'tau_iss95_w7as', s, aug, 0.84_dp/0.67_dp, 0.019_dp, 0.0_dp)
+        call ratio('tau_w7x_common_fit', 'tau_iss95_w7as', s, w7x, 0.87_dp, 0.01_dp, 0.047_dp)
+        call ratio('tau_w7x_common_fit', 'tau_iss95_w7as', s, aug, 0.84_dp, 0.01_dp, 0.047_dp)
+        ! Stroth 1996: the prefactor of ISS95 is the mean of those of the two families, 0.105 and 0.053
+        call ratio('tau_heliotrons', 'tau_iss95', s, heliotrons, 0.053_dp/0.079_dp, 0.019_dp, 0.0_dp)
+        ! Stroth 2021: ISS95 with 0.105 describes W7-AS, for which Stroth 1996 has the law of its own
+        call ratio('tau_w7as', 'tau_iss95_w7as', s, w7as, 1.0_dp, 0.01_dp, 0.0_dp)
+        ! Fujiwara 1999: the same data are 1.5 times ISS95, twice the law of LHD and like the law of
+        ! Lackner and Gottardi with its own level, which is 1/0.68 of the one in the tables
+        call ratio('tau_iss95', 'tau_lhd_law', s, lhd, 2.0_dp/1.5_dp, 0.35_dp, 0.0_dp)
+        call ratio('tau_lackner_gottardi', 'tau_iss95', s, lhd, 0.68_dp*1.5_dp, 0.1_dp, 0.0_dp)
+        ! Menard 2019: the prefactor makes both laws identical for a reference scenario of NSTX
+        call ratio('tau_nstx_geometry', 'tau_ipb98y2', t, spread(nstx, 2, 2), 1.0_dp, 0.01_dp, 0.0_dp)
+        ! Rice 2020: the saturated branch is ITER89-P
+        call ratio('tau_ohmic_saturated', 'tau_iter89p', t, spread(yushmanov, 2, 2), 1.0_dp, same, 0.0_dp)
+    end subroutine compared
+
+    subroutine ratio(law, other, source, range, printed, last_digit, scatter)
+        ! Limit: rounding of both laws and of the printed ratio, the scatter that the paper states
+        ! and half of the change of the ratio over the range of the inputs
+        character(*), intent(in) :: law, other, source(:)
+        real(dp), intent(in) :: range(:, :), printed, last_digit, scatter
+        character(32) :: none(1), name(1)
+        real(dp) :: middle(size(source)), a, b, change, variance
+        real(dp), allocatable :: gain(:), g(:)
+        none = ''
+        middle = sqrt(range(:, 1)*range(:, 2))
+        name = law
+        call evaluate(name, source, middle, a, g)
+        gain = g
+        name = other
+        call evaluate(name, source, middle, b, g)
+        gain = gain - g
+        change = sum(abs(gain)*log(range(:, 2)/range(:, 1)))/2
+        variance = rounding(law, none, source, middle) + rounding(other, none, source, middle) &
+            + (last_digit/printed)**2/12 + scatter**2/4
+        call check('ratio '//trim(law)//' to '//trim(other), log(a/(b*printed)), &
+            change + 2*sqrt(variance) + 1e-9_dp)
+    end subroutine ratio
+
+    subroutine goldston_of_pressure()
+        ! Goldston 1984 eliminates the power from eq. 6 with P = 6 pi^2 R a^2 kappa <n T>/tau and prints
+        ! eq. 8, tau = 4.3e2 R^2.5 a^-2.74 I^2/<n T> in cm, A and eV/cm^3. Limit: rounding of 4.3
+        ! and 0.037
+        real(dp), parameter :: pi = acos(-1.0_dp), i = 0.4_dp, r = 1.65_dp, a = 0.4_dp, k = 1.3_dp, &
+            pressure = 3e16_dp ! eV/cm^3
+        real(dp), allocatable :: gain(:)
+        real(dp) :: c, energy
+        call evaluate(['tau_goldston'], [character(32) :: 'plasma_current', 'heating_power', &
+            'major_radius', 'minor_radius', 'elongation'], [i, 1.0_dp, r, a, k], c, gain)
+        energy = 6*pi**2*r*a**2*k*pressure*1e6_dp*1.602177e-19_dp*1e-6_dp ! MJ
+        call check('Goldston with the pressure', log(c**2/energy/(430*(100*r)**2.5_dp &
+            *(100*a)**(-2.74_dp)*(i*1e6_dp)**2/pressure)), &
+            2*sqrt(((0.1_dp/4.3_dp)**2 + (2*0.001_dp/0.037_dp)**2)/12))
+    end subroutine goldston_of_pressure
 
     pure function converted(b) result(x)
         ! Exponents of rho_* ~ T^1/2/(B R), beta ~ n T/B^2, nu_* ~ n R/T^2 with I ~ B R and

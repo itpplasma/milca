@@ -1,0 +1,15 @@
+! density_limit w7x-size.nml: hydrogen plasma of the size of W7-X in circles with 5 MW to the electrons and 1 % of oxygen.
+! chi_i = sqrt(m) T_i^1.5/(e a B^2) and chi_e = 0.7 m^2/s as in ../profile-transport/stellaris.nml. Edge temperature,
+! shape of the density, width of the heating and impurity are assumed.
+&profiles
+  major = 5.5, minor = 0.5, field = 2.5
+  iota = 0.85, 0.1
+  edge = 1, cells = 200
+  density = 5e19, -4e19
+  power_e = 5e6, width_e = 0.3
+  edge_te = 50, edge_ti = 50, centre = 3000
+  impurity = 'O', impurity_fraction = 0.01
+  model%mass = 1, model%ripple = 8e-4, model%harmonic = 0.7
+  model%q_exponent = 0, model%stiffness_i = 0, model%stiffness_e = 0
+  model%residual_i = 11, model%residual_e = 0, model%chi_e = 0.7
+/

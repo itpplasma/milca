@@ -1,8 +1,9 @@
 program gen_boozer_orbit
-    use fortsym_expr, only: expr_t, sym, num, sqrt, operator(+), operator(-), &
+    use fortsym_expr, only: expr_t, sym, num, sqrt, sin, cos, operator(+), operator(-), &
         operator(*), operator(/)
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use fortsym_products, only: jvp, vjp
+    use fortsym_subs, only: subs
     use milca_gen_support, only: leaf_writer_t, emit_cuda, fortsym_revision
     implicit none
     type(leaf_writer_t) :: writer
@@ -10,7 +11,11 @@ program gen_boozer_orbit
     type(expr_t) :: r, u, w, km, b_r, b_t, b_z, i, g_s, i_s, iota, psi_s, h_u, h_psi, h_t, h_z, &
         a, c, d, k, q, q_t, q_z, psi_dot, theta_dot, zeta_dot, u_dot, zero, motion(4)
     type(expr_t) :: co, si, rate(4), tangent(4), dy(6), dr, dt, field(18), dfield(18), weight(4)
+    type(expr_t) :: sp, al, ac, drag, par, perp, h, n1, n2, n3, length, angle, &
+        dir(3), plane(3), normal(3), kick(3)
     character(6) :: of(19), to(6), hess(15)
+    character(6), parameter :: kicked(*) = [character(6) :: 'v', 'along', 'across', 'drag', 'par', &
+        'perp', 'h', 'n1', 'n2', 'n3']
     integer :: cuda, j
 
     ! The point of the orbit with surface s* on a ray theta = const, labelled
@@ -111,6 +116,30 @@ program gen_boozer_orbit
         'dkm'], [character(6) :: 'rx', 'ry', 'rz', 'ru'], tangent)
     call both('boozer_rates_adjoint', [character(6) :: of, hess, 'lx', 'ly', 'lz', 'lu'], &
         [character(6) :: 'gx', 'gy', 'gz', 'gu', 'gw', 'gkm'], vjp(tangent, dy, weight))
+
+    ! Collisions over a time h (docs/markers.md, "Collisions"): drag along the velocity, random
+    ! kicks n1 along it and n2, n3 across it, n2 in the plane of the velocity and the field. A
+    ! guiding centre needs the speed and its part along the field alone. orbit_turn turns the
+    ! velocity by the angle of the kick across it and keeps the speed of the kick along it,
+    ! orbit_kick adds both.
+    sp = sym('v'); al = sym('along'); ac = sym('across')
+    drag = sym('drag'); par = sym('par'); perp = sym('perp'); h = sym('h')
+    n1 = sym('n1'); n2 = sym('n2'); n3 = sym('n3')
+    dir = [ac/sp, zero, al/sp]
+    plane = [al/sp, zero, -ac/sp]
+    normal = [zero, num(1), zero]
+    length = sp + (drag + perp/sp)*h + sqrt(par*h)*n1
+    angle = sqrt(perp*h*(n2*n2 + n3*n3))/sp
+    kick = length*(cos(angle)*dir + sin(angle)/angle*sqrt(perp*h)/sp*(n2*plane + n3*normal))
+    call require(subs(kick(1)*kick(1) + kick(2)*kick(2) + kick(3)*kick(3) - length*length, &
+        ac, sqrt(sp*sp - al*al)), 'speed of the turned velocity')
+    call both('orbit_turn', kicked, [character(9) :: 'v_new', 'along_new'], [length, kick(3)])
+    length = sp + drag*h + sqrt(par*h)*n1
+    kick = length*dir + sqrt(perp*h)*(n2*plane + n3*normal)
+    call require(subs(kick(1)*kick(1) + kick(2)*kick(2) + kick(3)*kick(3) - length*length &
+        - perp*h*(n2*n2 + n3*n3), ac, sqrt(sp*sp - al*al)), 'speed of the kicked velocity')
+    call both('orbit_kick', kicked, [character(9) :: 'v_new', 'along_new'], &
+        [sqrt(length*length + perp*h*(n2*n2 + n3*n3)), kick(3)])
     close (cuda)
     call writer%line('end module milca_boozer_orbit_leaves')
     call writer%close()

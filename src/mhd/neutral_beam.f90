@@ -6,6 +6,7 @@ module milca_neutral_beam
     ! lengths m, field T, current A, torque N m.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
+    use milca_beam_fusion, only: fast_rule_t, fast_rule, fast_target, fast_yield, fast_yield_t
     use milca_beam_source, only: beam_grid_t, grid_lines, line_on_wall
     use milca_beam_stopping, only: beam_stopping_t, beam_cross_section
     use milca_bootstrap_current, only: bootstrap_surface_t, bootstrap_chart_surfaces, &
@@ -14,6 +15,7 @@ module milca_neutral_beam
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_profiles, LOSS_SHINE, LOSS_BESIDE
     use milca_edge_targets, only: edge_mesh_t
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field
+    use milca_fusion_channels, only: channels, isotope_mass, TRITIUM
     use milca_flux_label, only: flux_label_build
     use milca_flux_line, only: flux_space_t, line_plasma_t, line_integral, line_spread, &
         line_bundle
@@ -103,6 +105,8 @@ module milca_neutral_beam
         !> Power [MW] of 3 T/2 per ion, which the ions keep and the powers contain
         real(dp) :: thermal = 0
         real(dp), allocatable :: shell(:, :), derivative(:, :, :) !! (output, shell, input)
+        !> Reactions with one target ion per volume, by channel and shell [10^20 m^3/s]
+        real(dp), allocatable :: yield(:, :)
         !> Share of the power of the beam that is left on a line behind the plasma and its
         !> derivatives: (0:beam_inputs, line)
         real(dp), allocatable :: behind(:, :)
@@ -304,12 +308,15 @@ contains
         real(dp) :: born(moments, size(space%volume), 0:beam_inputs)
         real(dp), allocatable :: left(:, :)
         real(dp) :: crossed(0:beam_inputs), rate, energy, share, atoms(3)
+        type(fast_rule_t) :: rule
         integer :: j, k
         allocate (left(0:beam_inputs, size(lines)))
         allocate (result%shell(BEAM_QUANTITIES, size(space%volume)), source=0.0_dp)
         allocate (result%derivative(BEAM_QUANTITIES, size(space%volume), beam_inputs), &
             source=0.0_dp)
         allocate (result%behind(0:beam_inputs, size(lines)), source=0.0_dp)
+        allocate (result%yield(channels, size(space%volume)), source=0.0_dp)
+        rule = fast_rule()
         do k = 1, size(lines)
             if (lines(k)%inside) cycle
             result%missed = result%missed + lines(k)%weight
@@ -341,6 +348,8 @@ contains
                 call relax(space, k, plasma, energy, beam%mass, born(:, k, :), &
                     result%shell(:, k), result%derivative(:, k, :), result%passing, &
                     result%thermal)
+                call fuse(rule, (k - 0.5_dp)/size(space%volume), plasma, energy, beam%mass, born(1, k, 0), &
+                    result%yield(:, k))
             end do
         end do
         if (.not. atoms(1) > 0) return
@@ -464,8 +473,14 @@ contains
                 o%density(k) = s(BEAM_FAST)*1.0e20_dp/v
                 o%unshielded(k) = s(BEAM_UNSHIELDED)*sqrt(space%surface(k)%b2)/space%flux(k)
                 o%current(k) = s(BEAM_CURRENT)*sqrt(space%surface(k)%b2)/space%flux(k)
+                ! The fast ions have taken the place of thermal ones
+                associate (z => plasma%stopping%charge)
+                    o%reactions(:, k) = result%yield(:, k)*1.0e40_dp/v &
+                        *max(n*(z - plasma%zeff)/(z - 1) - s(BEAM_FAST)/v, 0.0_dp)
+                end associate
             end associate
         end do
+        o%mass = beam%mass; o%charge = 1; o%charges = o%density
     end function beam_profiles
 
     pure subroutine attenuate(space, line, plasma, energy, mass, born, through)
@@ -514,6 +529,32 @@ contains
             through(k) = through(k) + atoms(last, k)
         end do
     end subroutine attenuate
+
+    pure subroutine fuse(rule, rho, plasma, energy, mass, born, yield)
+        !! Adds the reactions of the births born [10^20/s] while they slow down, (3) of docs/beam-fusion.md
+        type(fast_rule_t), intent(in) :: rule
+        type(beam_plasma_t), intent(in) :: plasma
+        real(dp), intent(in) :: rho, energy, mass, born
+        real(dp), intent(inout) :: yield(:)
+        type(beam_slowing_t) :: slow
+        type(fast_yield_t) :: y
+        real(dp) :: n, t
+        integer :: k, fast, target
+        fast = hydrogen_isotope(mass); target = hydrogen_isotope(plasma%ion)
+        if (min(fast, target) == 0) return
+        call plasma%at(rho, n, t)
+        call beam_slow(plasma, energy, mass, n, t, slow)
+        call fast_yield(rule, fast, [(fast_target(k, fast) == target, k=1, channels)], energy, t, &
+            energy/slow%x**2, y)
+        yield = yield + born*slow%tau*y%rate
+    end subroutine fuse
+
+    pure integer function hydrogen_isotope(mass) result(k)
+        !! 0 for a mixture, whose shares the plasma of the beam does not know
+        real(dp), intent(in) :: mass
+        k = minloc(abs(isotope_mass(:TRITIUM) - mass), 1)
+        if (abs(isotope_mass(k) - mass) > 0.05_dp) k = 0
+    end function hydrogen_isotope
 
     pure subroutine relax(space, k, plasma, energy, mass, born, shell, derivative, &
             passing, thermal)

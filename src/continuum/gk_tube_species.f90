@@ -9,8 +9,9 @@
 !! well, since (1) and (2) are symmetric in sum_s n T (,). Arrays of a state: type(gk_state_t) x(species).
 module milca_gk_tube_species
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_gk_tube_nonlinear, only: gk_nl_t, gk_nl_geometry_t, gk_nl_init, gk_nl_rhs, gk_nl_dt, gk_nl_moments, gk_nl_heat_flux
-    use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_add_bracket, gk_nl_parameter_terms, gk_nl_adjoint_terms, &
+    use milca_gk_tube_nonlinear, only: gk_nl_t, gk_nl_geometry_t, gk_nl_init, gk_nl_rhs, gk_nl_dt, gk_nl_moments, gk_nl_heat_flux, &
+        gk_nl_add_bracket, gk_nl_combine
+    use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_parameter_terms, gk_nl_adjoint_terms, &
         gk_nl_adjoint_total, gk_nl_real_lines, gk_nl_differentiable, GK_PARAMETERS
     use milca_gk_tube_leaves, only: gk_tube_potential, gk_tube_induction
     implicit none
@@ -126,8 +127,8 @@ contains
         do n = 1, 4
             call gk_plasma_rhs(p, u, k)
             do e = 1, size(x)
-                total(e)%q = total(e)%q + b(n)*dt*k(e)%q
-                if (n < 4) u(e)%q = x(e)%q + a(n)*dt*k(e)%q
+                call gk_nl_combine(total(e)%q, b(n)*dt, k(e)%q)
+                if (n < 4) call gk_nl_combine(u(e)%q, a(n)*dt, k(e)%q, x(e)%q)
             end do
         end do
         do e = 1, size(x)

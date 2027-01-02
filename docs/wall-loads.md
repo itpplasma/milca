@@ -46,7 +46,8 @@ FortSym derives the drift and proves its Euler-Lagrange equations and the conser
 
 - \(B\) and \(K\) are one spline over \((r,\theta,\zeta)\). Below \(s=0.05\) each harmonic \(m\) in \(\theta\) is \(r^m\) times a cubic in \(s\) fitted outside, the axis treatment of libneo.
 - Steps of Dormand and Prince's 5(4) pair in \((r\cos\theta,r\sin\theta,\zeta,u)\) with a given error per step, for 32 particles at once.
-- Collisions by (1), at most every 32 steps and after 0.2 % of the collision time, without the shift (8) of the centre.
+- Collisions by (1) after one step of the orbit in 32 on average and after 0.2 % of the collision time at most, without the shift (8) of the centre. A step of the time \(h\) is followed by collisions with the
+  chance \(p\) and then for the time \(h/p\), in the plasma of a random place of the step. Every place so gets its time whatever \(p\) depends on.
 - Births follow a rate over \(r\) and the volume \(\propto1/B^2\) on each surface. A particle at \(s=1\) is lost. One run gives the loss at every time.
 - Time and place of a loss lie on the cubic through both ends of the last step with their rates.
 

@@ -39,7 +39,8 @@
 !! power law: ln output = ln column + level + (sum of changes times normal numbers, if `uncertain`) + `discrepancy`:
 !! none, linear (normal exponents of rho, beta, nu, q, elongation and inverse aspect ratio, 0 +- 0.3, with the calculated temperature) or
 !! process (Gaussian process in them, averaged over `amplitudes` and `lengths`). point then needs `calculated`:
-!! column and changes.
+!! column and changes. The process is a sum of functions that leave the part `rest_variance`
+!! of its variance at the rows, default 0.01, or of `features` ones, default 2000.
 program scaling_law
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
     use milca_law_average, only: stacking_weights, pseudo_weights, bridge_evidence
@@ -83,15 +84,24 @@ program scaling_law
     type :: fit_t
         type(scaling_posterior_t) :: fit
     end type fit_t
+    type :: mode_t
+        real(dp), allocatable :: at(:)
+        real(dp) :: log_evidence = 0
+            !! Of the normal approximation
+    end type mode_t
     type :: draws_t
         real(dp), allocatable :: mean(:), variance(:)
         real(dp) :: log_evidence = 0
     end type draws_t
     type(design_t), allocatable :: designs(:)
+    type(mode_t), allocatable :: modes(:, :)
+        !! modes(design, device left out), device 0: none. Not for the sampler, nor with statements, whose priors
+        !! follow from a fit before
     character(32) :: column_of_mean = '', changes(20) = '', discrepancy
     real(dp) :: amplitudes(8) = 0, lengths(8) = 0, calculated_point(21)
     real(dp), allocatable :: extra(:, :), middle(:), spread_of(:)
-    integer :: extras = 0
+    integer :: extras = 0, features = 2000
+    real(dp) :: rest_variance = 0.01_dp
     logical :: calculated, uncertain
     real(dp) :: errors(most), error_output, share, prior_scale, prior_degrees, prior_exponent
     integer :: draws, chains, seed
@@ -173,7 +183,7 @@ contains
 
     subroutine read_calculation()
         character(32) :: column
-        namelist /calculation/ column, changes, amplitudes, lengths
+        namelist /calculation/ column, changes, amplitudes, lengths, features, rest_variance
         column = ''
         rewind (io)
         read (io, nml=calculation, iostat=st, iomsg=reason)
@@ -227,7 +237,7 @@ contains
                     if (lengths_used == 0 .or. .not. any(amplitudes > 0)) call fail('amplitudes and lengths are missing')
                     i = 1 + mod(c - 1, lengths_used); now%amplitude = amplitudes(1 + (c - 1)/lengths_used)
                     if (c <= lengths_used) then
-                        call now%process%setup(d, spread(lengths(i), 1, 6), 0.05_dp, 500)
+                        call now%process%setup(d, spread(lengths(i), 1, 6), rest_variance, features)
                         print '(a, f4.1, a, i0, a, f6.4)', 'length ', lengths(i), ': ', &
                             size(now%process%points, 2), ' features, variance left over that of the process ', now%process%left
                     else
@@ -643,7 +653,7 @@ contains
         end do
     end subroutine believed
 
-    subroutine set_up(fit, rows, levels, without, which)
+    subroutine set_up(fit, rows, levels, without, which, only_mode, start)
         ! levels: the rows of the levels class, device, configuration that are in use
         type(scaling_posterior_t), intent(out) :: fit
         integer, intent(in) :: rows(:)
@@ -651,6 +661,10 @@ contains
         character(*), intent(in), optional :: without
         integer, intent(in), optional :: which
             !! One of designs, default 1
+        logical, intent(in), optional :: only_mode
+            !! The evidence of the normal approximation at the mode, without draws
+        real(dp), intent(in), optional :: start(:)
+            !! The mode, if known
         type(hierarchy_level_t), allocatable :: level(:)
         real(dp), allocatable :: design(:, :), ln_y(:), bound(:, :)
         integer, allocatable :: exponent(:)
@@ -727,12 +741,34 @@ contains
             if (fit%status /= POSTERIOR_OK) call fail('the hierarchy does not fit the table')
             if (pass < passes) call fit%approximate(1000, int(seed, int64))
         end do
-        if (method == 'sample') then
+        if (present(only_mode)) then
+            call fit%approximate(0, int(seed, int64))
+        else if (method == 'sample') then
             call fit%sample(sampling_t(chains=chains, draws=draws/chains, seed=int(seed, int64)))
         else
-            call fit%approximate(draws, int(seed, int64))
+            call fit%approximate(draws, int(seed, int64), start)
         end if
     end subroutine set_up
+
+    subroutine find_modes()
+        type(scaling_posterior_t) :: fit
+        integer, allocatable :: levels(:)
+        logical :: good
+        integer :: k, c, j
+        if (allocated(modes)) deallocate (modes)
+        if (method == 'sample' .or. size(statements) > 0) return
+        allocate (modes(size(designs), 0:size(devices))); good = .true.
+        !$omp parallel do collapse(2) private(fit, levels, j) reduction(.and.: good) schedule(dynamic)
+        do k = 0, size(devices)
+            do c = 1, size(designs)
+                call set_up(fit, pack([(j, j=1, size(y))], at /= k), levels, which=c, only_mode=.true.)
+                good = good .and. fit%status == POSTERIOR_OK
+                if (fit%status == POSTERIOR_OK) modes(c, k) = mode_t(fit%mode, fit%log_evidence)
+            end do
+        end do
+        !$omp end parallel do
+        if (.not. good) call fail('no maximum of the density with or without one of the devices')
+    end subroutine find_modes
 
     subroutine renumber(number)
         ! Groups 1, 2, ... in the order of their first row
@@ -952,6 +988,8 @@ contains
         type(scaling_posterior_t) :: fit
         integer, allocatable :: inside(:), outside(:), levels(:), group(:)
         real(dp), allocatable :: mean(:), variance(:)
+        ! Designs whose evidence is smaller by this factor get no draws, exp(-30) = 1e-13 of all
+        real(dp), parameter :: negligible = 30
         real(dp) :: measured, position, place(size(devices)), width(size(devices))
         type(draws_t) :: parts(size(designs))
         integer :: k, j, c, discharges
@@ -964,7 +1002,13 @@ contains
             if (discharge /= '') discharges = count([(all(groups(outside(:j - 1), 3) /= groups(outside(j), 3)), &
                 j=1, size(outside))])
             do c = 1, size(designs)
-                call set_up(fit, inside, levels, trim(devices(k)), c)
+                if (allocated(modes)) then
+                    parts(c)%log_evidence = modes(c, k)%log_evidence; parts(c)%mean = [real(dp) ::]; parts(c)%variance = [real(dp) ::]
+                    if (modes(c, k)%log_evidence < maxval([(modes(j, k)%log_evidence, j=1, size(designs))]) - negligible) cycle
+                    call set_up(fit, inside, levels, trim(devices(k)), c, start=modes(c, k)%at)
+                else
+                    call set_up(fit, inside, levels, trim(devices(k)), c)
+                end if
                 if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior without '//trim(devices(k)))
                 group = 0*levels
                 if (class /= '') then
@@ -1029,9 +1073,14 @@ contains
             if (calculated) call calculated_law()
             if (allocated(fits)) deallocate (fits)
             allocate (fits(size(designs)))
+            call find_modes()
             do k = 1, size(designs)
                 associate (fit => fits(k)%fit)
-                    call set_up(fit, [(i, i=1, size(y))], levels, which=k)
+                    if (allocated(modes)) then
+                        call set_up(fit, [(i, i=1, size(y))], levels, which=k, start=modes(k, 0)%at)
+                    else
+                        call set_up(fit, [(i, i=1, size(y))], levels, which=k)
+                    end if
                     if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior of the law '//trim(name))
                     if (method == 'sample') then
                         call bridge_evidence(fit, chains, int(seed, int64), fit%log_evidence, fit%log_evidence_error, good)
@@ -1066,6 +1115,7 @@ contains
             call print_devices(score(:, laws), .true.)
         end do
         current = ''
+        if (allocated(modes)) deallocate (modes)
         call power_law()
         if (laws == 0) return
         allocate (weight(laws, 2), other(n - 1, laws))

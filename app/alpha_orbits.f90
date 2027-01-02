@@ -216,13 +216,12 @@ program alpha_orbits
         call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
             energies, weights, tally, exchange, outside)
     case ('gpu', 'gpu-double')
-        if (control%collisions .or. allocated(tally) .or. allocated(exchange) .or. &
-            allocated(outside)) call fail('collisions, atoms, profiles and walls run on the CPU only')
         call boozer_mc_gpu_init(card, f, device == 'gpu', status)
         if (status == GPU_ABSENT) call fail('no GPU, or built without MILCA_ENABLE_CUDA')
         if (lanes > 0) card%lanes = lanes
         if (status == BOOZER_MC_OK) call boozer_mc_gpu_run(card, f, particle%mass, charge, &
-            energy*qe, control, ends, status, given, energies, weights, steps)
+            energy*qe, control, ends, status, given, energies, weights, steps, ions, tally, &
+            exchange, outside)
         if (status == BOOZER_MC_OK) write (error_unit, '(a, es10.3)') 'attempted steps: ', &
             sum(real(steps, dp))
     case default
@@ -441,6 +440,7 @@ contains
             o%energy_defect()/max(o%power, abs(o%stored), tiny(1.0_dp)), &
             o%particle_defect()/max(o%source, abs(o%growth), tiny(1.0_dp))
         call print_ledger(o, born, suffix)
+        o%mass = particle%mass/dalton; o%charge = charge; o%charges = charge*o%density
         call fast_ion_write(o, named(profiles_file, suffix), status)
         if (status /= 0) call fail('cannot write '//trim(profiles_file))
         if (errors_file /= '') call fast_ion_write(e, named(errors_file, suffix), status)

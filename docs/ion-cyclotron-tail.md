@@ -43,6 +43,29 @@ common factor.
 **Discrete form.** Polynomials of degree 4 on elements in $v$ and $x$, with an edge at the pitch between trapped and passing ions, and a direct banded solution.
 `largest` of the result is $f$ at the end of the mesh over $f(0)$. Ions at the second harmonic reach higher energies than at the first: a mesh that ends where $f/f(0)$ = 3e-4 loses 3 % of their energy.
 
+## Together with the wave
+
+`ion_cyclotron` solves (1) for every species marked with `tail` in every shell of the plasma, with the surface, the plasma and the field of the wave in the middle of the shell. The power
+is what the species absorbs there, so that no power is lost between the two equations. $E_+$ and $E_-$ come from the full wave along the surface, $k_\perp$ from the gradient of $E_+$, and
+$k_\parallel$ is that of the toroidal mode. The pressures of the solution give the two temperatures of the species in the next wave, until the largest temperature changes by less than
+0.1 %.
+
+The field that (1) needs for the given power is printed over the field of the wave, squared. It would be 1 in every shell if both equations absorbed at the same place. With the power going to
+zero in the tokamak of the [comparison with AORSA](ion-cyclotron-waves.md#comparison-with-another-code) it is 0.8, 1.5 and 2.2 in the three inner shells, where 88 % of the power of the
+hydrogen is absorbed (48 × 48 waves, $\nu$ = 0.005), and up to 5 outside, where only the width by $\nu$ reaches the resonance. Causes are the poloidal part of $k_\parallel$, which (4) leaves out, and $\nu$. The ratio tells where the shape of the tail, but not its power, is uncertain.
+
+`tail_profiles` gives the [profiles for the transport](fast-ions.md#profiles-for-the-transport): power to electrons and ions, and the pressures above those at the temperature of the
+input. The heated ions stay in the density of the plasma.
+
+1 MW at the gyrofrequency of 5 % hydrogen in the tokamak of `examples/ion-cyclotron/tail.nml`:
+
+| Waves, shells | Share of H without tail | with tail | H to electrons, MW | to ions, MW | Energy of the tail, MJ |
+|---|---|---|---|---|---|
+| 32 × 32, 10 | 0.568 | 0.628 | 0.383 | 0.245 | 0.0281 |
+| 48 × 48, 10 | 0.567 | 0.627 | 0.383 | 0.244 | 0.0281 |
+| 64 × 64, 10 | 0.568 | 0.627 | 0.383 | 0.244 | 0.0281 |
+| 48 × 48, 20 | 0.567 | 0.628 | 0.395 | 0.233 | 0.0292 |
+
 ## Limits
 
 With fast scattering $f$ is isotropic. Heating at the gyrofrequency with small Larmor radius and the power density $P$ gives [3]
@@ -67,6 +90,8 @@ for every distribution. In a uniform field the kicks act across it, and $p_\para
 | `moment` | (9) in a field that varies by 50 % along the line, resonance at 2.9 and 3.3 T | 0.08, 0.03 % |
 | `weights` | (2) by a smooth quadrature, passing and trapped | 6e-5 |
 | `converged` | mesh with twice the steps that ends at 1.5 times the energy: energy and power to electrons, harmonics 1, 2 | 0.1 % |
+| `ion_cyclotron_tail_weak` | 1 W: the shares of the wave stay those of the Maxwellian | 3e-5 |
+| `ion_cyclotron_tail_profiles` | profiles for the transport against the absorbed power and the ledger | 1e-8 |
 
 (7) leaves out terms of the order $v^2/v_e^2$. Friction and diffusion on the electrons fall as $1-\tfrac35v^2/v_e^2$, which adds to the energy
 

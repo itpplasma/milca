@@ -711,7 +711,7 @@ contains
     function packed_edges(eq) result(edges)
         ! Cell edges in rho: equal shares of int (1 + pack sum exp(-((s - s0)/
         ! pack_w)^2) + axis/sqrt(s)) ds on [core, 1], s0 where iota = pack_iota
-        ! (bisection).
+        ! (bisection). A surface that the plasma does not have packs no cells.
         type(vmec_flux_t), intent(in) :: eq
         real(dp), allocatable :: edges(:)
         integer, parameter :: nf = 20000
@@ -724,6 +724,11 @@ contains
             if (.not. (pack > 0 .and. abs(pack_iota(k)) > 0)) cycle
             lo = core; hi = 1
             call eq%evaluate(sqrt(lo), 0.0_dp, 0.0_dp, pt); fl = pt%iota - pack_iota(k)
+            call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, pt)
+            if ((pt%iota - pack_iota(k))*fl > 0) then
+                print '(a,f8.5)', 'family: no cells packed, no surface with iota', pack_iota(k)
+                cycle
+            end if
             do j = 1, 60
                 s0 = (lo + hi)/2
                 call eq%evaluate(sqrt(s0), 0.0_dp, 0.0_dp, pt)

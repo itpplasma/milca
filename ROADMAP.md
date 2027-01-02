@@ -265,12 +265,12 @@ Performance:
   | 1 | resistive modes of precise QA with the current of force balance: agree with M3D-C1 at two viscosities ([results](docs/stability-benchmarks.md#quasi-axisymmetric-resistive-modes)), open is C2 (a) | B0 | L4, M1, C2 (a) then (b) |
   | | **B. Free edge and ideal wall** | | |
   | 8 | free edge of a resistive plasma: comparison with M3D-C1 and JOREK | B2 | C2 (c), C3 |
-  | 9 | vacuum for the family with n = 0 | B1 | L1, L10, C4 |
-  | 10 | ideal wall of any shape from a file | B3 | L1, M2, C1, C4 |
+  | 9 | vacuum for the family with n = 0: done, agrees with GPEC.jl ([results](docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)) | B1 | L1, L10, C4 |
+  | 10 | ideal wall of any shape from a file: done, vacuum matrix and beta limit agree with GPEC.jl and DCON ([results](docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)) | B3 | L1, M2, C1, C4 |
   | | **C. Conductors** | | |
-  | 11 | closed thin resistive wall: cylinder agrees with M3D-C1 ([results](docs/stability-benchmarks.md#external-kink-with-a-resistive-wall)), open for the tokamak | B4 | C2 (d), N3 |
-  | 12 | ports, separate parts and coils as conductors | B5 | M2, M3, C6, N4 |
-  | 13 | feedback coils | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12, N4 |
+  | 11 | closed thin resistive wall: cylinder agrees with M3D-C1 ([results](docs/stability-benchmarks.md#external-kink-with-a-resistive-wall)), tokamak within 1.3 %, open is the cylinder at a wall time of 1e2 | B4 | C2 (d), N3 |
+  | 12 | ports, separate parts and coils as conductors: conductors alone agree with ThinCurr, open is a second code with plasma | B5 | M2, M3, C6, N4 |
+  | 13 | feedback coils: vertical mode agrees with straight filaments, open is a second code with plasma | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12, N4 |
   | | **D. Device report** | | |
   | 14 | bootstrap current in the free-boundary equilibrium: done with the formula for quasi-symmetry in fixed and free boundary ([results](docs/bootstrap-current.md)), open are a reference for a stellarator with coils and the drift-kinetic current in the loop | B7 | formula against the drift-kinetic current, sum of driven and bootstrap current prescribed gives the same equilibrium |
   | 15 | report for precise QA with public coils | B7 | M1 to M6, C1, C2 |

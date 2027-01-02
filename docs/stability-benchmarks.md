@@ -33,6 +33,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
 | [vertical mode of a stellarator](#vertical-mode-of-a-stellarator) | energy of Fu, Phys. Plasmas 7, 1079 (2000) | external transform at the limit 0.2695 against 0.2697 of the total, extrapolated in deformation, pitch and 1/R_0 | verified |
 | [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % | verified |
+| [TFTR supershot with beam ions](#tftr-supershot-with-beam-ions) | TRANSP, STBAL, PEST, published | internal kink unstable as with PEST, ballooning limit at 1.35 times the pressure against about 1.3, stored energy 4 % high | agrees within the reading of the figures: ±6 % in energy, ±0.03 in the limit, and one digit of the published limit |
 | [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells | verified |
 | [device report](#stability-report-for-precise-quasi-axisymmetric-coils) | none, own prediction | precise QA coils at 10.7 m and 0.9 % beta: ideally unstable with every wall | prediction |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA | verified |
@@ -1537,12 +1538,23 @@ successor GPEC.jl [R3] print it in the unit of MILCA, so absolute values are com
 | | 0.1 | n = 1, m = -15 to 11 | 2e-4 |
 | W7-X standard, GPEC.jl | none | n_0 = 0, 1 and 2, three n each, m = -6 to 6 | 2e-4 |
 | | 0.1 | n_0 = 1 and 2, three n each, m = -6 to 6 | 3e-4 |
+| Edge of the tokamak below, GPEC.jl | none | n = 1, m = -6 to 6 | 4e-10 |
+| | from a file | n = 1, m = -6 to 6 | 3e-9 |
+| | none | n = 0, m = -6 to 6 without 0 | 4e-10 |
+| | from a file | n = 0, m = -6 to 6 without 0 | 2e-9 |
 
 - The wall has a constant distance to the edge, in units of half the extent of the plasma in R.
 - For DCON the matrix contains the factors m - nq, in the PEST angle.
 - On W7-X with the wall the largest eigenvalue converges slowest: GPEC.jl changes it by 7e-3, 2e-3 and 6e-4 between grids
   of 72 x 48, 96 x 64, 128 x 88 and 160 x 112 points per period, MILCA by 8e-4 and 8e-5 between 72 x 48, 96 x 64 and 120 x 80.
-- For n_0 = 0 GPEC.jl leaves out the fields that link the torus, which `vacuum_matrix` adds. Compared is the rest.
+- For n_0 = 0 the fields that link the torus carry net currents. GPEC.jl leaves them out. `vacuum_matrix` keeps both as unknowns,
+  and the benchmark program gives them their values of least energy, which are those without currents. GPEC.jl's row (0, 0) is
+  singular and left out.
+- The wall from a file has R = 0.98 + 0.5 cos(t + 0.3 sin t) m, Z = 0.725 sin(t + 0.05 sin 2t) + 0.02 sin 2t m. Each code alone: 96 x 16 and
+  144 x 24 points of MILCA differ by 1.5e-8, 64 x 48 and 96 x 64 of GPEC.jl by 2e-7. Its 2D matrix with 512 points is off by 5e-5.
+- A field without plasma current and pressure is stable with a free edge in both families of a rotating ellipse, for ideal and resistive
+  modes, and kinks of both appear with a current (`state_stability_vacuum`). In the VMEC angle the (5, 2) kink is missed
+  with |n| <= 2, in the Boozer angle it is found.
 
 **Limits.** Ideal modes n = 1. The marginal point of DCON is the zero of its smallest energy, that of MILCA the zero of the
 growth rate gamma, from p_0 - p_c = a gamma^2 + b gamma through three growth rates for the pressure limits p_c. The term in
@@ -1580,6 +1592,48 @@ gamma is the layer at q = 2:
 
 `dcon_compare.py`, `vacuum_matrix.f90` and `gpec_vacuum.jl` in
 [benchmarks/stellarator-stability](../benchmarks/stellarator-stability/README.md#dcon-and-gpecjl) make the inputs.
+
+## TFTR supershot with beam ions
+
+**Case.** Discharge 66887 in deuterium with 24.4 MW of beams and its projection to D-T, R. V. Budny, Nucl. Fusion 34, 1247 (1994). Half of the
+pressure belongs to beam ions. TRANSP gives their energy along and across the field, 0.70 and 0.91 MJ, hence \(p_\perp/p_\parallel=0.65\).
+Circle of \(R_0=2.45\) m, \(a=0.8\) m, 4.76 T and 1.65 MA. Pressure gradient, poloidal flux, minor radius, density and mean energy of the beam ions are
+read from figures 3, 6, 8, 9 and 11, also the pressure of 1.7 kPa at the edge in D and 2.0 kPa in D-T, and q = 0.9 on the axis is from the text
+([script](../benchmarks/state-stability/tftr_supershot.py)).
+
+| | W [MJ] | beta [%] | beta_N |
+|---|---|---|---|
+| D, TRANSP | 3.42 | 0.783 | 1.85 |
+| D, here | 3.57 | 0.852 | 1.97 |
+| D-T, TRANSP | 3.69 | 0.842 | 1.99 |
+| D-T, here | 3.86 | 0.922 | 2.13 |
+
+- **Energy.** 4.3 % high in D. 2.9 % are volume: the solved surfaces shift outwards and hold more of it than the minor radius of figure 6 squared. With that radius and the
+  volume of 31.3 m³ behind the table of the paper the gradient of figure 9 gives 1.4 % more than the table, and density times temperature of figures 3 and 8 gives 0.912, 0.904
+  and 1.654 MJ of electrons, ions and beam ions against 0.91, 0.89 and 1.61 MJ.
+- A value of figure 9 has a reading error of 0.016 MJ/m⁴, 2 % of its largest. If all of them lie too high or too low by this, W is 3.78 or 3.36 MJ in D and 4.07 or 3.65 MJ in D-T, on both sides of the published values.
+- The paper gives beta with two mean squares of the field, 3 % apart.
+
+**Stability**, n = 1 with a fixed edge and ballooning modes outside of q = 1. Factor of the pressure at the limit at fixed q:
+
+| | published | isotropic, \((p_\parallel+2p_\perp)/3\) | isotropic, \((p_\parallel+p_\perp)/2\) | \(p_\parallel\ne p_\perp\) |
+|---|---|---|---|---|
+| D, ballooning | about 1.3 (STBAL) | 1.384 ± 0.028 | 1.348 ± 0.028 | |
+| D-T, ballooning | | 1.211 ± 0.022 | 1.185 ± 0.022 | |
+| D, internal kink | unstable (PEST) | 0.465 | 0.464 | 0.500 |
+| D-T, internal kink | unstable (PEST) | 0.325 | 0.320 | 0.378 |
+
+- The error of the ballooning limit is that of reading figure 9 as above. The limiting surface lies at \(s=0.81\), where the gradient is 0.122 MJ/m⁴. \((p_\parallel+p_\perp)/2\) is the
+  pressure of [the equilibrium with beams](steady-plasma.md#when-an-isotropic-pressure-is-enough), and its limit rounds to the published one. \((p_\parallel+2p_\perp)/3\) is the energy and lies 3 % higher.
+- The kink is listed without compression (`gam = 0`). With 5/3 it grows with 0.9e4 instead of 6.6e4 1/s in D and reaches the threshold of the search,
+  \(\gamma R_0/v_A=10^{-3}\), at 0.76.
+- \(p_\parallel\ne p_\perp\) raises the limit of the kink by 8 % in D and 18 % in D-T and lowers its growth rate by 9 and 11 %. The isotropic pressure
+  errs to the safe side, as for the [external kink](steady-plasma.md#stability-of-the-state).
+- The same pressure entered as thermal plasma and as fast ions with \(T_\perp=T_\parallel\) gives the same growth rate to 2e-4 and the same limit.
+- Values from 32 radial elements and 192 cells. 16 and 96 change the limits by less than 1 % in D and up to 4 % in D-T, the growth rates by 1.3 and
+  4 %.
+- Inside q = 1 the ballooning limit depends on the gradient next to the axis, which figure 9 does not resolve. It moves from 1.21 to 1.08 in D-T with the mesh.
+- The paper states neither how q follows the pressure nor an error of the limit, and the kinetic response of the beam ions is left out on both sides. A sharper test needs the numbers behind the figures.
 
 ## Quasi-axisymmetric resistive modes
 

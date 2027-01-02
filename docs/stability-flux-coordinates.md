@@ -289,13 +289,14 @@ k m_step. The shift collects the harmonics that a helical modulation of
 poloidal number -m_step per field period couples to the main ones, m ± 2k
 for l = 2 torsatrons ([7], p. 1405).
 
-**Family spectrum.** `family_lowest` assembles one family on the space of
+<a id="family-spectrum"></a>**Family spectrum.** `family_lowest` assembles one family on the space of
 the [flux-coordinate oracle](#flux-coordinate-oracle), counts the eigenvalues
 below -delta by the LDL^H inertia of A + delta M (O1), lowers a shift until
 the inertia counts none below it and takes the eigenvalue nearest to it by
 shift-invert Lanczos. The continuum at zero
-spreads by round-off to about 1e-7 v_A^2/R0^2 on 256 packed cells, and a smaller
-delta counts it as unstable without a change of the lowest eigenvalue. `family_identify` gives the share of each harmonic in
+spreads by round-off to about 1e-7 v_A^2/R0^2 on 256 packed cells and four times as far for half the
+cell width, and a smaller delta counts it as unstable. A lowest eigenvalue that grows like this with the
+cells is round-off and no mode. `family_identify` gives the share of each harmonic in
 the radial integral of |D^rho|^2, the dominant harmonic and the radius where
 m iota + n = 0.
 

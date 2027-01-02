@@ -27,6 +27,10 @@ module milca_profile_case
     private
     public :: profile_case_t, profile_case_read, profile_case_build, profile_case_solve
     integer, parameter :: columns = 11 !! of a table, the last one may be missing
+    !> Impurities without electrons in the hot plasma
+    character(2), parameter :: light(4) = [character(2) :: 'C', 'N', 'O', 'Ne']
+    real(dp), parameter :: light_charge(4) = [6, 7, 8, 10]*1.0_dp, &
+        light_mass(4) = [12.011_dp, 14.007_dp, 15.999_dp, 20.180_dp]
 
     type :: profile_case_t
         character(1024) :: equilibrium = '', table = ''
@@ -64,6 +68,10 @@ module milca_profile_case
         !> Tungsten in coronal equilibrium (docs/impurity-transport.md) if tungsten > 0: density
         !! over n_e at the edge, uniform turbulent diffusivity [m^2/s], speed ~ rho [m/s] at rho = 1
         real(dp) :: tungsten = 0, tungsten_diffusion = 0, tungsten_speed = 0
+        !> Light impurity of uniform density over n_e, fully ionised in the charge balance, which
+        !! radiates as in coronal equilibrium or as ions that stay for impurity_residence [s]
+        character(2) :: impurity = ''
+        real(dp) :: impurity_fraction = 0, impurity_residence = 0
         !> Fast ions of a table of fast_ion_write, with their mass [u] and charge: power to the
         !! plasma, dilution, pressure and, with mode_radii, a species of the modes
         character(1024) :: fast_ions = ''
@@ -85,6 +93,8 @@ contains
             tungsten_diffusion, tungsten_speed, mode_tolerance, beam_power(2), beam_energy(2), &
             beam_width(2), beam_shares(3, 2), fast_mass, fast_charge, mode_beta
         character(4) :: beam_isotope(2)
+        character(2) :: impurity
+        real(dp) :: impurity_fraction, impurity_residence
         integer :: cells, kinetic_radii, boozer(2), mode_radii, io, st
         logical :: solve_density, line_turbulence
         type(profile_model_t) :: model
@@ -95,7 +105,10 @@ contains
             solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, &
             edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti, &
             tungsten, tungsten_diffusion, tungsten_speed, beam_power, beam_energy, beam_width, &
-            beam_shares, beam_isotope, fast_ions, fast_mass, fast_charge, mode_beta
+            beam_shares, beam_isotope, fast_ions, fast_mass, fast_charge, mode_beta, impurity, &
+            impurity_fraction, impurity_residence
+        impurity = self%impurity; impurity_fraction = self%impurity_fraction
+        impurity_residence = self%impurity_residence
         beam_power = self%beam_power; beam_energy = self%beam_energy; beam_width = self%beam_width
         beam_shares = self%beam_shares; beam_isotope = self%beam_isotope
         equilibrium = self%equilibrium; table = self%table; major = self%major
@@ -130,7 +143,8 @@ contains
             width_n, edge_te, edge_ti, centre, boundary_te, boundary_ti, beam_power, beam_energy, beam_width, &
             beam_shares, beam_isotope, model, spread_input, &
             kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence, &
-            mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed, fast_ions, fast_mass, &
+            mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed, impurity, &
+            impurity_fraction, impurity_residence, fast_ions, fast_mass, &
             fast_charge, mode_beta)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
         if (any(self%model%amount < 0)) message = 'amounts of the fuel cannot be negative'
@@ -144,6 +158,12 @@ contains
                 if (beam_power(io) > 0 .and. abs(sum(beam_shares(:, io)) - 1) > 1.0e-6_dp) &
                     message = 'beam_shares have to add up to 1'
             end do
+        end if
+        if (impurity /= '' .or. impurity_fraction > 0) then
+            if (findloc(light, impurity, 1) == 0) message = 'impurity is C, N, O or Ne'
+            if (.not. impurity_fraction > 0) message = 'impurity_fraction is missing'
+            if (tungsten > 0) message = 'either impurity or tungsten'
+            if (impurity_residence < 0) message = 'impurity_residence is a time in s or 0'
         end if
         if (min(edge_te, edge_ti) <= 0) message = 'the edge temperatures have to be positive'
         if (message == '' .and. table /= '') &
@@ -360,7 +380,7 @@ contains
                 return
             end if
             if (.not. allocated(density)) allocate (density(0:geometry%n))
-            call impurity_profile(geometry, self%model, state%u, surfaces, at, pair, atom, dphi, &
+            call impurity_profile(geometry, self%model, data, state%u, surfaces, at, pair, atom, dphi, &
                 diffusion, speed, self%tungsten*exp(state%u(3, geometry%n)), density, gradient, st)
             if (st /= IMPURITY_OK) message = 'flux of tungsten'
             if (.not. allocated(data%impurity)) then
@@ -441,6 +461,16 @@ contains
         data%solve_density = self%solve_density
         if (any(self%beam_power > 0)) call add_beams()
         if (allocated(self%fast)) call add_fast_ions()
+        if (self%impurity_fraction > 0) then
+            allocate (data%impurity)
+            i = findloc(light, self%impurity, 1)
+            associate (o => data%impurity)
+                call cooling_species(trim(self%impurity), o%atom, st)
+                o%mass = light_mass(i); o%residence = self%impurity_residence
+                allocate (o%fraction(0:n), source=self%impurity_fraction)
+                allocate (o%charge(0:n), source=light_charge(i))
+            end associate
+        end if
     contains
         subroutine add_fast_ions()
             allocate (data%fast)

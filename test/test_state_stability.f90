@@ -8,14 +8,19 @@ program test_state_stability
     !   which the external kink vanishes. States next to the factor are stable on one side and unstable on the other,
     !   and its derivatives are those of the factors found from other states and obey the scaling of
     !   ideal MHD with the field.
+    ! passive: with a resistive wall the limit is that without a wall. Next to it the mode of the independent
+    !   search with the wall grows on one side alone, and there on the time of the wall.
     ! vertical: n = 0 mode of an ellipse with uniform current without a wall. gamma = iota sqrt(1 - 1/b) v_A/R_0
     !   in the limit of a straight plasma, and gamma scales with the current at fixed density alone.
+    ! vacuum: the field of a rotating ellipse without current and pressure has the least energy, so no ideal or
+    !   resistive mode of a free edge grows. With a uniform current kinks of both families do.
     ! surfaces: derivatives of the position of rational surfaces against re-solved states, and positions
     !   and derivatives at R_0/a = 100 against those of a straight cylinder.
     ! islands: derivatives of the width of the saturated (2,1) island against re-solved states.
     ! sequence: surfaces of iota = f (a + b s - c s^2) for growing f, where each one enters in a pair at
     !   the maximum and leaves through the axis or the edge, against the roots of the quadratic.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_t
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, sf_map_report_t
@@ -32,13 +37,14 @@ program test_state_stability
     character(16) :: mode
     character(400) :: settings
     real(dp) :: amperes = 1.0e6_dp, pascal = 0.01_dp, share = 0, peaking = 1, gradient = -1, &
-        radius = 3, height = 1
+        radius = 3, height = 1, helix = 0
     integer :: periods = 1
     call get_command_argument(1, mode)
     select case (mode)
     case ('kink')
         settings = family//"free = T"; peaking = 0.25_dp
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density'], 1.0e-4_dp)
+        call packing()
     case ('hot')
         share = 0.5_dp
         settings = family//"free = T"; peaking = 0.25_dp
@@ -59,8 +65,12 @@ program test_state_stability
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density'], 1.0e-4_dp)
     case ('margin')
         call margins()
+    case ('passive')
+        call passive()
     case ('vertical')
         call vertical()
+    case ('vacuum')
+        call vacuum_field()
     case ('surfaces')
         call positions()
     case ('islands')
@@ -69,7 +79,7 @@ program test_state_stability
         call sequence()
     case default
         error stop 'usage: test_state_stability kink|hot|wall|tearing|ballooning|margin|' &
-            //'vertical|surfaces|islands|sequence'
+            //'passive|vertical|vacuum|surfaces|islands|sequence'
     end select
     print '(2a)', 'PASS stability of the state, ', trim(mode)
 contains
@@ -168,6 +178,36 @@ contains
             if (.not. abs(margin%slope%density) < 1e-3_dp) error stop 'margin and density'
         end do
     end subroutine margins
+
+    subroutine passive()
+        type(state_margin_t) :: margin
+        type(state_mode_t) :: near
+        character(:), allocatable :: reason
+        type(sf_map_t) :: map
+        character(*), parameter :: conductance(2) = ['1e3', '1e4']
+        real(dp) :: rates(2, 2), factor(2)
+        integer :: i, k
+        peaking = 1.5_dp; pascal = 0.03_dp; amperes = 5.5e5_dp
+        do i = 1, 2
+            settings = family//"free = T, wall = 1.25, wall_conductance = "//conductance(i)
+            pascal = 0.03_dp
+            map = state('', 0.0_dp)
+            call write_input('', 0.0_dp)
+            call state_margin(map, 'state.nml', MARGIN_PRESSURE, again, margin, reason)
+            if (len(reason) > 0) print '(a)', reason
+            if (len(reason) > 0 .or. margin%open) error stop 'margin with a wall'
+            factor(i) = margin%factor
+            do k = 1, 2
+                near = studied(state('pressure', margin%factor*(1 + (2*k - 3)*0.03_dp) - 1), '', 0.0_dp)
+                rates(k, i) = near%rate
+            end do
+            print '(3a,f10.6,a,2es12.4)', 'conductance ', conductance(i), ' S: factor', factor(i), &
+                ', rates below and above [1/s]', rates(:, i)
+        end do
+        if (.not. maxval(rates(1, :)) <= 0) error stop 'unstable below the limit'
+        if (.not. minval(rates(2, :)) > 0) error stop 'stable above the limit'
+        if (.not. abs(rates(2, 1)/rates(2, 2)/10 - 1) < 0.05_dp) error stop 'not on the time of the wall'
+    end subroutine passive
 
     subroutine vertical()
         type(state_mode_t) :: found
@@ -352,6 +392,49 @@ contains
         rate = found%rate
     end function rate
 
+    subroutine vacuum_field()
+        ! Rotating ellipse, free edge, both mode families of two field periods
+        type(sf_map_t) :: map
+        real(dp) :: vacuum_rate(3), current_rate(3)
+        periods = 2; radius = 5; helix = 0.3_dp; peaking = 0; pascal = 0
+        amperes = 0
+        map = state('none', 0.0_dp)
+        call both_families(map, vacuum_rate)
+        amperes = 3e5_dp; gradient = -1
+        map = state('none', 0.0_dp)
+        call both_families(map, current_rate)
+        print '(a,4es12.3)', 'growth rate [1/s], ideal n_0 = 0 and 1, resistive n_0 = 0, vacuum field: ', vacuum_rate
+        print '(a,4es12.3)', 'with a current of 300 kA:', current_rate
+        if (any(abs(vacuum_rate) > 0)) error stop 'a vacuum field is unstable'
+        if (.not. all(current_rate > 1e4_dp)) error stop 'the kink with a current is missing'
+    end subroutine vacuum_field
+
+    subroutine both_families(map, rates)
+        ! Ideal growth rate of the families n_0 = 0 and 1, resistive one of n_0 = 0
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: rates(3)
+        character(*), parameter :: grid = "free = T, cells = 8, nvt = 32, " &
+            //"nvz = 24, ntheta = 32, nzeta = 24, conjugates = T, rows = "
+        character(*), parameter :: even = "0,0,6, 2,-6,7, -2,0,6, ", odd = "-1,-3,6, 1,-3,6, -3,-2,8, 3,-3,8, "
+        type(state_mode_t) :: mode
+        settings = grid//even
+        mode = studied(map, 'none', 0.0_dp); rates(1) = mode%rate
+        settings = grid//odd
+        mode = studied(map, 'none', 0.0_dp); rates(2) = mode%rate
+        settings = grid//even//"problem = 'resistive', resistivity = 1e-5, growth = 1e5"
+        mode = studied(map, 'none', 0.0_dp); rates(3) = mode%rate
+    end subroutine both_families
+
+    subroutine packing()
+        ! A rational surface outside of the plasma packs no cells at the edge
+        real(dp) :: even, absent
+        even = rate('none', 0.0_dp)
+        settings = trim(settings)//", pack = 100, pack_w = 0.01, pack_iota = 5"
+        absent = rate('none', 0.0_dp)
+        print '(a,2es16.8)', 'rate with even cells, packed at an absent surface:', even, absent
+        if (.not. abs(absent - even) <= 1e-9_dp*even) error stop 'cells packed at the edge'
+    end subroutine packing
+
     function studied(map, parameter, change) result(found)
         type(sf_map_t), intent(in) :: map
         character(*), intent(in) :: parameter
@@ -390,15 +473,18 @@ contains
         type(sf_map_t) :: map
         type(toroidal_profile_t) :: profile
         type(hot_pressure_t) :: hot
-        real(dp) :: boundary(4, 0:0, 0:1), r0c(0:0), z0c(0:0), flux, p, h, s
-        integer :: ok, k
+        real(dp) :: boundary(4, -1:1, 0:1), r0c(0:3), z0c(0:3), flux, p, h, s
+        integer :: ok, k, ntor
+        ntor = merge(3, 0, helix > 0)
         flux = pi*height; p = 1; h = 1
         if (parameter == 'flux') flux = flux*(1 + change)
         if (parameter == 'pressure') p = 1 + change
         if (parameter == 'pressure' .or. parameter == 'hot') h = 1 + change
         boundary = 0; boundary(1, 0, 0) = radius; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = height
+        boundary(1, 1, 1) = helix; boundary(4, 1, 1) = -helix
         profile%iota = [0.5_dp]; profile%pressure = p*pascal*(1 - share)*[1, -2, 1]
-        call sf_map_init(map, periods, 7, 0, 10, 5, 0, 0, 0, ok, harmonic=.true.)
+        call sf_map_init(map, periods, merge(5, 7, helix > 0), ntor, merge(6, 10, helix > 0), 5, 0, 0, 0, ok, &
+            harmonic=.true.)
         if (ok /= 0) error stop 'map'
         if (share > 0) then
             hot%profile = h*pascal*share*[1, -2, 1]; hot%anisotropy = 2; hot%critical_field = 1
@@ -406,23 +492,25 @@ contains
         else
             call sf_map_set_profiles(map, profile, flux)
         end if
-        call sf_map_set_boundary(map, boundary, 0, ok)
+        call sf_map_set_boundary(map, boundary(:, -min(1, ntor):min(1, ntor), :), min(1, ntor), ok)
         allocate (map%current_target(map%nrad))
         do k = 1, map%nrad
             s = map%rho(k)**2
             map%current_target(k) = amperes*(1 + merge(change, 0.0_dp, parameter == 'current')) &
                 *merge(1 - (1 - s)**(1 + peaking), s*(1 + peaking*(1 - s)), peaking > 1)
         end do
-        call sf_map_centroid_axis(map, r0c, z0c)
-        call sf_map_initial(map, r0c, z0c, ok)
+        call sf_map_centroid_axis(map, r0c(:ntor), z0c(:ntor))
+        call sf_map_initial(map, r0c(:ntor), z0c(:ntor), ok)
         call again(map, ok)
         if (ok /= 0) error stop 'equilibrium'
     end function state
 
-    subroutine again(map, status)
+    subroutine again(map, status, vac)
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
+        type(sf_vacuum_t), intent(inout), optional :: vac
         type(sf_map_report_t) :: report
+        if (present(vac)) error stop 'the edge is fixed here'
         ! Every solve ends at the gradient of the first one
         if (gradient > 0) then
             call sf_map_solve(map, 1e-11_dp, 100, report, status, gradient_scale=gradient)

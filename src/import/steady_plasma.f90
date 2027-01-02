@@ -24,6 +24,7 @@ module milca_steady_plasma
         steady_pressure_t, steady_fast_source, alpha_pressure, pressure_split, surface_averages
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp
     real(dp), parameter :: mu0 = 4.0e-7_dp*pi
+    integer, parameter :: passes = 50 !! of the density with fast ions of a given density
 
     type :: steady_fast_t
         !! What the equilibrium takes from fast ions. Profiles of ions from beams or waves on rho, and
@@ -34,8 +35,10 @@ module milca_steady_plasma
         logical :: alphas = .true.
         real(dp) :: anisotropy = 1, critical_field = 0
         real(dp), allocatable :: rho(:), parallel(:), perpendicular(:) !! [Pa]
-        !> Ions whose power and particles go into the transport, with the pressure in rho above
+        !> Ions whose power and particles go into the transport, with the pressure in rho above and
+        !! their charge there [e/m^3]
         type(fast_ion_profiles_t), allocatable :: source
+        real(dp), allocatable :: charges(:)
     end type steady_fast_t
 
     type :: steady_pressure_t
@@ -69,6 +72,8 @@ contains
         type(profile_input_t) :: input
         type(profile_state_t) :: state
         real(dp) :: drift(2), force(2), change(observables, inputs)
+        real(dp), allocatable :: fraction(:)
+        integer :: pass
         ! Their pressure would be missing in the equilibrium
         message = 'the steady plasma calculates its fast ions and takes no table of them'
         if (case%fast_ions /= '') return
@@ -78,29 +83,49 @@ contains
         if (message /= '') return
         if (abs(voltage) > 0) call add_ohmic(eq, map%nfp, voltage, geometry, input, message)
         if (message /= '') return
-        if (allocated(fast%source)) call add_source(fast%source, geometry, input)
-        call profile_case_solve(case, geometry, input, state, message, eq, map%nfp, 1.0_dp)
+        if (allocated(fast%source)) call add_source(fast%source, fast%rho, fast%charges, geometry, input)
+        if (.not. input%solve_density) call check_thermal(case%model, input, message)
+        if (message /= '') return
+        do pass = 1, passes
+            call profile_case_solve(case, geometry, input, state, message, eq, map%nfp, 1.0_dp)
+            if (message /= '') return
+            if (.not. (allocated(input%fast) .and. input%solve_density)) exit
+            ! The solver holds the share of the fast ions in the density, the table their density
+            fraction = input%fast%fraction
+            input%fast%fraction = fraction*input%density/exp(state%u(3, :))
+            input%density = exp(state%u(3, :))
+            if (maxval(abs(input%fast%fraction - fraction)) < 1.0e-8_dp) exit
+        end do
+        if (pass > passes) message = 'density and fast ions find no common state'
+        if (message == '') call check_thermal(case%model, input, message)
         if (message /= '') return
         call profile_observables(geometry, case%model, input, state, value, change)
-        plasma = steady_plasma_of(case, geometry, input, state%u, helicity)
-        associate (v => plasma%values, d => plasma%slopes, ions => plasma%ions)
+        if (allocated(fast%source)) then
+            plasma = steady_plasma_of(case, geometry, input, state%u, helicity, fast)
+        else
+            plasma = steady_plasma_of(case, geometry, input, state%u, helicity)
+        end if
+        associate (v => plasma%values, d => plasma%slopes, ions => plasma%ion_share)
             pressure%values = elementary*v(:, 1)*(v(:, 2) + ions*v(:, 3))
             pressure%slopes = elementary*(d(:, 1)*(v(:, 2) + ions*v(:, 3)) &
-                + v(:, 1)*(d(:, 2) + ions*d(:, 3)))
+                + v(:, 1)*(d(:, 2) + ions*d(:, 3) + plasma%ion_slopes*v(:, 3)))
         end associate
         call add_fast(case%model, geometry, input, state, fast, eq, map%nfp, plasma%knots, pressure)
     end subroutine steady_profiles
 
-    pure function steady_plasma_of(case, geometry, input, u, helicity) result(plasma)
+    pure function steady_plasma_of(case, geometry, input, u, helicity, fast) result(plasma)
         !! Profiles for the bootstrap current from the logarithms u of T_e, T_i and n_e at the nodes,
-        !! continued from case%edge to the edge of the plasma
+        !! continued from case%edge to the edge of the plasma. fast: ions in input%fast, whose
+        !! charge outside of the nodes thermal ions leave as well
         type(profile_case_t), intent(in) :: case
         type(profile_geometry_t), intent(in) :: geometry
         type(profile_input_t), intent(in) :: input
         real(dp), intent(in) :: u(3, 0:geometry%n)
         integer, intent(in) :: helicity
+        type(steady_fast_t), intent(in), optional :: fast
         type(bootstrap_plasma_t) :: plasma
-        real(dp) :: main, pair, unused, x, inner, outer
+        type(composition_t) :: fuel
+        real(dp) :: main, pair, unused, x, inner, outer, charges
         integer :: n, m, k
         n = geometry%n; m = 0
         if (case%edge < 1) m = max(2, nint((1 - case%edge)*n/case%edge))
@@ -109,6 +134,10 @@ contains
         plasma%helicity = helicity
         ! Ash, the mixture of isotopes and tungsten count, as in the transport
         call composition(case%model, main, plasma%ions, pair, plasma%z, input, [(k, k=0, n)])
+        allocate (plasma%ion_share(n + m + 1))
+        do k = 0, n
+            call composition(case%model, main, plasma%ion_share(k + 1), pair, input=input, nodes=[k], change=fuel)
+        end do
         plasma%knots(:n + 1) = geometry%rho**2
         plasma%values(:n + 1, :) = exp(transpose(u([3, 1, 2], :)))
         call power_series(case%density, case%edge**2, inner, unused)
@@ -121,11 +150,17 @@ contains
                 at(1) = last(1)
                 if (inner > 0) at(1) = last(1)*outer/inner
                 at(2:3) = (1 - x)*last(2:3) + x*[case%boundary_te, case%boundary_ti]
+                plasma%ion_share(n + 1 + k) = plasma%ion_share(n + 1)
+                if (.not. present(fast)) cycle
+                charges = interpolate(fast%rho, fast%charges, sqrt(s))
+                plasma%ion_share(n + 1 + k) = plasma%ion_share(n + 1) &
+                    + (input%fast%charge*input%fast%fraction(n) - charges/at(1))/fuel%charge
             end associate
         end do
         do k = 1, 3
             plasma%slopes(:, k) = monotone_slopes(plasma%knots, plasma%values(:, k))
         end do
+        plasma%ion_slopes = monotone_slopes(plasma%knots, plasma%ion_share)
     end function steady_plasma_of
 
     pure type(steady_fast_t) function steady_fast_source(source, alphas, anisotropy, field) &
@@ -140,6 +175,7 @@ contains
         o%rho = [(source%rho(0:n - 1) + source%rho(1:n))/2, source%rho(n)]
         o%parallel = [source%parallel, edge_value(source%parallel)]
         o%perpendicular = [source%perpendicular, edge_value(source%perpendicular)]
+        o%charges = [source%charges, edge_value(source%charges)]
         o%source = source
     contains
         pure real(dp) function edge_value(p)
@@ -149,10 +185,12 @@ contains
         end function edge_value
     end function steady_fast_source
 
-    subroutine add_source(source, geometry, input)
-        !! Power and particles of each shell on the nodes of the transport, their sum inside of its
-        !! edge exact
+    subroutine add_source(source, rho, charges, geometry, input)
+        !! Power, particles and reactions of each shell on the nodes of the transport, their sum
+        !! inside of its edge exact, and the fast ions themselves, whose charge thermal ions leave.
+        !! That is linear in rho, because steps would be gradients of the thermal ions
         type(fast_ion_profiles_t), intent(in) :: source
+        real(dp), intent(in) :: rho(:), charges(:)
         type(profile_geometry_t), intent(in) :: geometry
         type(profile_input_t), intent(inout) :: input
         real(dp) :: face(0:geometry%n + 1)
@@ -162,6 +200,18 @@ contains
             input%heat_e = input%heat_e + on_nodes(source%electrons)
             input%heat_i = input%heat_i + on_nodes(source%ions + source%thermal)
             input%particles = input%particles + on_nodes(source%particles)
+            if (.not. any(source%charges > 0)) return
+            allocate (input%fast)
+            associate (f => input%fast)
+                f%mass = source%mass; f%charge = source%charge
+                allocate (f%fraction(0:n), f%pressure(0:n), f%reactions(channels, 0:n))
+                f%fraction(:) = [(interpolate(rho, charges, geometry%rho(k)), k=0, n)] &
+                    /(f%charge*input%density)
+                f%pressure(:) = on_nodes((source%parallel + 2*source%perpendicular)/3)
+                do k = 1, channels
+                    f%reactions(k, :) = on_nodes(source%reactions(k, :))
+                end do
+            end associate
         end associate
     contains
         function on_nodes(density) result(y)
@@ -174,6 +224,19 @@ contains
             end do
         end function on_nodes
     end subroutine add_source
+
+    subroutine check_thermal(model, input, message)
+        !! Refuses more charge of fast ions than the electrons leave next to the impurities
+        type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
+        character(:), allocatable, intent(inout) :: message
+        real(dp) :: main, ions, pair
+        integer :: k
+        do k = 0, ubound(input%density, 1)
+            call composition(model, main, ions, pair, input=input, nodes=[k])
+            if (.not. main > 0) message = 'the fast ions leave no room for thermal ions'
+        end do
+    end subroutine check_thermal
 
     subroutine add_fast(model, geometry, input, state, fast, eq, nfp, knots, pressure)
         type(profile_model_t), intent(in) :: model

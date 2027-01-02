@@ -513,47 +513,67 @@ contains
             !! temperature or density scale its whole profile
             real(dp), intent(out), dimension(:, :, :) :: slope, level
             integer, intent(out) :: status
-            type(turbulent_line_t) :: kept
+            integer :: failed(6, size(face)), job
+            slope = 0; level = 0; failed = 0
+            !$omp parallel
+            !$omp single
+            !$omp taskloop grainsize(1) default(shared)
+            do job = 0, size(failed) - 1
+                call probe_one(mod(job, 6) + 1, job/6 + 1, slope, level, failed)
+            end do
+            !$omp end taskloop
+            !$omp end single
+            !$omp end parallel
+            status = maxval(failed)
+        end subroutine probe_modes
+
+        subroutine probe_one(i, k, slope, level, failed)
+            !! Derivative by gradient i or, from 4 on, by a level
+            integer, intent(in) :: i, k
+            real(dp), intent(inout), dimension(:, :, :) :: slope, level
+            integer, intent(inout) :: failed(:, :)
+            type(turbulent_line_t) :: own
             type(profile_state_t) :: other
             real(dp) :: shifted(3), there(3)
-            integer :: i, k
-            slope = 0; level = 0; status = 0
-            do k = 1, size(face)
-                if (.not. any(abs(y(:, k)) > 0)) cycle
-                kept = lines(k)
-                do i = first, 3
-                    shifted = x(:, k)
-                    shifted(i) = shifted(i) + probe
-                    call modes(k, state, shifted, there, status)
-                    if (status /= 0) return
-                    slope(:, i, k) = (there - y(:, k))/probe
-                    lines(k) = kept
-                end do
-                do i = 1, 4 - first
-                    other = state
-                    other%u(i, :) = other%u(i, :) + probe
-                    call modes(k, other, x(:, k), there, status)
-                    if (status /= 0) return
-                    level(:, i, k) = (there - y(:, k))/probe
-                    lines(k) = kept
-                end do
-            end do
-        end subroutine probe_modes
+            if (.not. any(abs(y(:, k)) > 0)) return
+            if (i < first .or. i > 7 - first) return
+            own = lines(k)
+            shifted = x(:, k)
+            other = state
+            if (i <= 3) then
+                shifted(i) = shifted(i) + probe
+            else
+                other%u(i - 3, :) = other%u(i - 3, :) + probe
+            end if
+            call modes(own, k, other, shifted, there, failed(i, k))
+            if (i <= 3) then
+                slope(:, i, k) = (there - y(:, k))/probe
+            else
+                level(:, i - 3, k) = (there - y(:, k))/probe
+            end if
+        end subroutine probe_one
 
         subroutine all_modes(s, x, y, status)
             type(profile_state_t), intent(in) :: s
             real(dp), intent(in) :: x(:, :)
             real(dp), intent(out) :: y(:, :)
             integer, intent(out) :: status
-            integer :: k
+            integer :: k, failed(size(face))
+            !$omp parallel
+            !$omp single
+            !$omp taskloop grainsize(1) default(shared)
             do k = 1, size(face)
-                call modes(k, s, x(:, k), y(:, k), status)
-                if (status /= 0) return
+                call modes(lines(k), k, s, x(:, k), y(:, k), failed(k))
             end do
+            !$omp end taskloop
+            !$omp end single
+            !$omp end parallel
+            status = maxval(failed)
         end subroutine all_modes
 
-        subroutine modes(k, state, x, y, status)
+        subroutine modes(line, k, state, x, y, status)
             !! Heat of electrons and ions and particle flux of the electrons at gradients x
+            type(turbulent_line_t), intent(inout) :: line !! of face k, whose tracks it follows
             integer, intent(in) :: k
             type(profile_state_t), intent(in) :: state
             real(dp), intent(in) :: x(3)
@@ -563,14 +583,14 @@ contains
             real(dp), allocatable :: flux(:, :, :)
             real(dp) :: electrons, all(2, 4), beta
             integer :: a, count
-            call turbulent_species(lines(k), g, model, input, state, face(k), x, s, count)
-            call turbulent_surface(lines(k), g, model, input, state, face(k), x, beta)
+            call turbulent_species(line, g, model, input, state, face(k), x, s, count)
+            call turbulent_surface(line, g, model, input, state, face(k), x, beta)
             allocate (flux(2, 3, count))
             y = 0; status = 0
-            if (.not. is_calm(k, 1, x)) then
-                call gk_turbulent_flux(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), &
-                    flux, status, lines(k)%tracks, beta=beta, &
-                    stellarator=lines(k)%stellarator)
+            if (.not. is_calm(line, 1, x)) then
+                call gk_turbulent_flux(line%line, line%dl, line%turns, s(:count), &
+                    flux, status, line%tracks, beta=beta, &
+                    stellarator=line%stellarator)
                 if (status /= 0) then
                     status = TURBULENCE_FAILED
                     return
@@ -586,28 +606,30 @@ contains
                 do a = 3, count
                     if (.not. s(a)%fast) y(2) = y(2) + all(2, a)
                 end do
-                y = y*turbulent_quench(lines(k), model, state, face(k))
-                call remember(k, 1, x, lines(k)%tracks)
+                y = y*turbulent_quench(line, model, state, face(k))
+                call remember(line, 1, x, line%tracks)
             end if
-            if (is_calm(k, 2, x)) return
-            call gk_electron_scale(lines(k)%line, lines(k)%dl, lines(k)%turns, s(:count), &
-                electrons, status, lines(k)%electron_tracks)
+            if (is_calm(line, 2, x)) return
+            call gk_electron_scale(line%line, line%dl, line%turns, s(:count), &
+                electrons, status, line%electron_tracks)
             if (status /= 0) status = TURBULENCE_FAILED
             y(1) = y(1) + electrons
-            call remember(k, 2, x, lines(k)%electron_tracks)
+            call remember(line, 2, x, line%electron_tracks)
         end subroutine modes
 
-        logical function is_calm(k, scale, x)
-            integer, intent(in) :: k, scale
+        pure logical function is_calm(line, scale, x)
+            type(turbulent_line_t), intent(in) :: line
+            integer, intent(in) :: scale
             real(dp), intent(in) :: x(3)
-            is_calm = all(abs(x - lines(k)%calm(:, scale)) <= calm)
+            is_calm = all(abs(x - line%calm(:, scale)) <= calm)
         end function is_calm
 
-        subroutine remember(k, scale, x, tracks)
-            integer, intent(in) :: k, scale
+        subroutine remember(line, scale, x, tracks)
+            type(turbulent_line_t), intent(inout) :: line
+            integer, intent(in) :: scale
             real(dp), intent(in) :: x(3)
             type(gk_tracks_t), intent(in) :: tracks
-            lines(k)%calm(:, scale) = merge(huge(1.0_dp), x, any(tracks%carrier > 0))
+            line%calm(:, scale) = merge(huge(1.0_dp), x, any(tracks%carrier > 0))
         end subroutine remember
     end subroutine profile_solve_turbulent
 

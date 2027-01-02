@@ -25,6 +25,44 @@ their fits within twice their scatter in most cases. Outside of them IPB98(y,2),
 the two-term laws fail for TCV (6 discharges), the two-term law with a conductive pedestal fails for PBX-M, the law of
 MAST fails for NSTX, and no law without a fitted factor follows the trend of three cases of W7-X.
 
+### Each law against its source
+
+Every law is checked with a number that its own publication, or one of the same database, prints. The test [`confinement_laws`](../test/test_confinement_laws.f90) does it, with
+the rounding of the printed digits as limit. Only some publications print a confinement time for given inputs. The others print the exponents in dimensionless
+numbers or the ratio of two laws for a device, which depend on every exponent or on the prefactor.
+
+| Law | Printed number | Printed | MILCA |
+|---|---|---|---|
+| IPB98(y,2), two terms, Petty 2008, ITPA20, ITPA20-IL, both electrostatic laws, spherical gyro-Bohm, Globus-M2, MAST, I-mode of C-Mod, ISS04, both symbolic regressions | confinement times or factors of devices | [list](../doc/user/quantities/confinement.md) | within the rounding |
+| ITER89-P | ITER of 1990 in [Yushmanov 1990](https://arxiv.org/abs/1910.02381), ITER of 1997 in [Kaye 1997](https://doi.org/10.1088/0029-5515/37/9/i10) | 1.95 s, 2.3 s | 1.94, 2.26 |
+| L-mode thermal | ITER of 1997, full power and before the transition, Kaye 1997 | 2.2 s, 2.4 s | 2.17, 2.39 |
+| Goldston | prefactor in A, W and cm, and equation (8) with the pressure in place of the power, [Goldston 1984](https://www.osti.gov/servlets/purl/5208115) | 6.4e-8, 4.3e2 | 6.43e-8, 4.36e2 |
+| ohmic, linear | dashed line for C-Mod in figure 2 of [Rice 2020](https://doi.org/10.1088/1741-4326/abac4b), read | 50 ms | 50.7 ms |
+| ohmic, saturated | is ITER89-P there | 1 | 1 |
+| I-mode of EAST | fit to the power alone at 2 MW | 60 ms | 57 ms, 8 % for current and density that are not printed |
+| errors in all variables | powers of \(\rho_*,\beta,\nu_*\) in equation (17b) of [McDonald 2007](https://doi.org/10.1088/0029-5515/47/3/001) | -2.67, -0.57, -0.14 | -2.67, -0.57, -0.14 |
+| NSTX, all, with small ELMs and by components | the same, tables of Kaye 2006 and Buxton 2019 | | within 0.03 |
+| NSTX with other geometry | equal to IPB98(y,2) for the reference plasma of [Menard 2019](https://doi.org/10.1098/rsta.2017.0440) | 1 | 0.99 |
+| pedestal without type III modes | similarity constraint, from which its author fits | 5 | 5.03 |
+| ISS95 | powers of \(\rho_*,\beta,\nu_*\) of \(\tau/\tau_{\text{Bohm}}\), table 6 of Yamada 2005 | -0.71, -0.16, -0.04 | -0.71, -0.16, -0.04 |
+| ISS04 with other weights | the same, equation (3) of Dinklage 2007 | -1.22, 0.06, -0.11 | -1.22, 0.06, -0.11 |
+| ISS04, version 3 | the same, equation (3) of its paper | -0.90, -0.14, -0.01 | -0.90, -0.14, -0.01 |
+| gyro-Bohm law of W7-X | the same, by its derivation | -1, 0, 0 | -1, 0, 0 |
+| ISS95 with the prefactor of W7-AS | ratio of ISS04 to it in W7-X and ASDEX Upgrade, from the mean deviations in Stroth 2021 | 1.24, 1.25 | 1.25, 1.27 |
+| common fit of W7-X, W7-AS and ASDEX Upgrade | measured time over the law above in W7-X and ASDEX Upgrade | 0.87, 0.84 | 0.88, 0.83 |
+| W7-AS | the law above describes W7-AS | 1 | 1.0 |
+| heliotrons | ratio to ISS95, whose prefactor is the mean of two families | 0.67 | 0.67 |
+| LHD law | ISS95 over it in the first year of LHD, [Fujiwara 1999](https://doi.org/10.1088/0029-5515/39/11Y/305) | 2/1.5 | 1.27 |
+| Lackner-Gottardi | its own level over ISS95 there | 1.5 | 1.5 |
+| LHD at high density | factor of equation (10) for the minor radius of 0.64 m in Miyazawa 2006 | 79.8 | 73.0, 15 % for the minor radius within 7 % |
+| LHD in hydrogen and deuterium | ratio of a pair of equal \(\rho_*,\beta,\nu_*\), [below](#stellarators) | 1.65 | 1.64 |
+| negative triangularity | mean over 260 phases of its data | 1 | 1.01 |
+| NSTX without density, own fit, sum of both symbolic regressions | prefactor in other units; no publication; sum of two laws of the first row | | |
+
+The last three rows and that of LHD at high density are calculated here and not by the test. The mass does not enter the Goldston law: the paper fits it to L-modes with deuterium as target
+plasma. The form \((M/1.5)^{1/2}\) in PROCESS came later: Yushmanov 1990 lists the law as \(0.030\,M^{1/2}\), and \(0.037/1.5^{1/2}=0.0302\). In deuterium
+it gives 15 % more than the original, for deuterium with tritium 29 %.
+
 ### Stored enhancement factors
 
 | Law | Rows | Within 0.1 % |
@@ -189,7 +227,7 @@ Equal inputs at 200 points, one value for every definition of the elongation.
 | I-mode | cfspopcon | 0.971 to 1.009 | thesis there, paper here | |
 | heliotrons | PROCESS | 0.980 | two roundings of one coefficient | 0 |
 | spherical gyro-Bohm | PROCESS | 0.891 | density in 1e20 instead of 1e19 m^-3 there | 0 |
-| Goldston | PROCESS | 0.78 to 1.22 | mass factor \((M/1.5)^{1/2}\) there | 0 |
+| Goldston | PROCESS | 0.78 to 1.22 | mass factor \((M/1.5)^{1/2}\) there, none in the original | 0 |
 | ohmic linear | PROCESS | 1.03 to 1.58 | no elongation there, the review has \(\kappa^{1/2}\) | 0 |
 | negative triangularity | PROCESS | 0.17 to 69, median 2.4 | size, shape and mass left out there | 0 |
 
@@ -202,7 +240,6 @@ area belongs to the exponents, so the printed times of these two laws are too sh
 ## Limits
 
 - No public rows of MAST Upgrade, NSTX-U, EAST or of stellarators. No I-mode rows.
-- The mass factor of the Goldston law is not decided: only the abstract of the original was available.
 - L-modes: two devices. ASDEX L-modes have no total energy in the database.
 - Laws for NSTX, MAST, I-mode and negative triangularity come from one device each. Their size dependence is assumed.
 - All H-mode laws share most of the database. Their agreement is no confirmation.

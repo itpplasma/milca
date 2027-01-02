@@ -22,9 +22,9 @@ program gen_gk_tube
     implicit none
     type(leaf_writer_t) :: w
     type(expr_t) :: q(2), h(2), p(2), m(2), s(2), l(2), y(2), r(2), half, two
-    type(expr_t) :: v, mu, b, db, gp, cv, gb, ky, fn, tn, j0, sf, hyp, damp, wq, ff, en, wt, wd, rate(2), back(2)
+    type(expr_t) :: v, mu, b, db, gp, cv, gb, ky, fn, tn, j0, sf, hyp, damp, wq, ff, en, wt, wd, rate(2), adjoint(4)
     type(expr_t) :: gx, gy, px, py, scale, k, tau, a(2), den, kx, g2, g21, g22, sh, c1, c2, c10, c20, k2, pairing
-    type(expr_t) :: c(2), e(2), x(2), vt, zt, vp, j1, bk, nu, weight(3)
+    type(expr_t) :: c(2), e(2), x(2), vt, zt, vp, j1, bk, nu, weight(3), total(2), current(2), density(2), stream(2), frame(2), bracket, moment(6), collide(2)
     integer :: cuda
 
     half = rat(1, 2); two = num(2)
@@ -53,15 +53,16 @@ program gen_gk_tube
     call w%emit('gk_tube_velocity', names('v mu bm'), names('en sf'), [en, exp(-en/two)], ad=.true.)
 
     vt = sym('vt'); zt = sym('zt'); x = p - vt*v*a
-    call both('gk_tube_total', names('qr qi pr pi ar ai v vt zt j0 sf'), names('hr hi'), q + zt*j0*sf*x)
-    call both('gk_tube_current', names('qr qi v vt j0 wq'), names('cr ci'), vt*v*j0*wq*q)
+    total = q + zt*j0*sf*x; current = vt*v*j0*wq*q; density = j0*wq*q; stream = -v*gp*k*times_i(h)
+    call both('gk_tube_total', names('qr qi pr pi ar ai v vt zt j0 sf'), names('hr hi'), total)
+    call both('gk_tube_current', names('qr qi v vt j0 wq'), names('cr ci'), current)
     ! Ampere's law, (2/beta) k^2 a + sum n zt z vt^2 int v^2 J0^2 F a = current
     call both('gk_tube_induction', names('cr ci den'), names('ar ai'), c/den)
-    call both('gk_tube_density', names('qr qi j0 wq'), names('nr ni'), j0*wq*q)
+    call both('gk_tube_density', names('qr qi j0 wq'), names('nr ni'), density)
     call both('gk_tube_potential', names('qr qi ar ai tau den'), names('pr pi'), (q + tau*a)/den)
     ! Streaming of a derivative along the line, and of a wave exp(i k z)
     call w%emit('gk_tube_advect', names('hr hi v gp'), names('sr si'), -v*gp*h, ad=.true.)
-    call both('gk_tube_stream', names('hr hi k v gp'), names('sr si'), -v*gp*k*times_i(h))
+    call both('gk_tube_stream', names('hr hi k v gp'), names('sr si'), stream)
 
     wd = cv*v**2 + gb*mu*b
     wt = -ky*(fn + tn*(en - 3*half))
@@ -71,9 +72,9 @@ program gen_gk_tube
     ! Adjoint at the state l: s and m are streaming and d/dv of l. y goes into the field
     ! equation as it is and as y + i wt l/zt (the drive), and keeps -hyp l outside of it.
     y = s - mu*gp*db*m + wd*times_i(l) - damp*l
-    back = y + wt/zt*times_i(l)
+    adjoint = [y - hyp*l, y + wt/zt*times_i(l)]
     call both('gk_tube_adjoint', names('lr li mr mi sr si v zt mu bm bz gp wc wb ky fn tn hyp damp'), &
-        names('dr di cr ci'), [y - hyp*l, back])
+        names('dr di cr ci'), adjoint)
     ! Re conj(l) (drift and drive) = Re conj(adjoint) (h, zt j0 sf x) at every point
     pairing = dot(l, -wd*times_i(h) - wt*j0*sf*times_i(x)) - dot(wd*times_i(l), h) - dot(wt/zt*times_i(l), zt*j0*sf*x)
     call require(pairing, 'adjoint of drift and drive')
@@ -81,9 +82,10 @@ program gen_gk_tube
     call both('gk_tube_drive', names('pr pi ar ai v vt mu bm ky fn tn j0 sf'), names('dr di'), wt*r)
 
     gx = sym('gx'); gy = sym('gy'); px = sym('px'); py = sym('py'); scale = sym('scale')
+    frame = [px - vt*v*gx, py - vt*v*gy]; bracket = scale*(gx*py - gy*px)
     ! Gradients of the potential in the moving frame from those of phi and A
-    call both('gk_tube_frame', names('px py gx gy v vt'), names('dx dy'), [px - vt*v*gx, py - vt*v*gy])
-    call both('gk_tube_bracket', names('gx gy px py scale'), names('d'), [scale*(gx*py - gy*px)])
+    call both('gk_tube_frame', names('px py gx gy v vt'), names('dx dy'), frame)
+    call both('gk_tube_bracket', names('gx gy px py scale'), names('d'), [bracket])
     ! Heat flux Im(conj(x) J0 en q) and particle flux, its energy left out, with the Hermitian weight 2, and free energy |q|^2/2
     call both('gk_tube_flux', names('qr qi pr pi ar ai v vt mu bm ky j0 wq ff'), names('d g'), &
         two*ff*ky*wq*j0*(x(1)*q(2) - x(2)*q(1))*[en, num(1)])
@@ -94,13 +96,36 @@ program gen_gk_tube
     ! the operator with the derivatives in v and mu given as m and s. Both use the same three weights, so that
     ! the operator is symmetric in the free-energy product
     weight = [v*j0, vp*j1, (v**2 + two*mu*b - num(3))*j0]
+    moment = wq*[weight(1)*q, weight(2)*q, weight(3)*q/num(3)]
+    collide = nu*(m + s - bk*h + sf*(weight(1)*a + weight(2)*c + weight(3)*e))
     call w%emit('gk_tube_speed', names('mu bm'), names('vp'), [sqrt(two*mu*b)], ad=.false.)
     call both('gk_tube_moment', names('qr qi v mu bm vp j0 j1 wq'), names('ar ai cr ci er ei'), &
-        wq*[weight(1)*q, weight(2)*q, weight(3)*q/num(3)])
+        moment)
     call both('gk_tube_collide', names('hr hi mr mi sr si ar ai cr ci er ei v mu bm vp j0 j1 sf bk nu'), names('dr di'), &
-        nu*(m + s - bk*h + sf*(weight(1)*a + weight(2)*c + weight(3)*e)))
+        collide)
 
     call w%line('end module milca_gk_tube_leaves')
+    call w%close()
+
+    ! The leaves of the right-hand side on the CPU over the velocities v_par at one mu, the bracket over points in x: a
+    ! formula inside the loop becomes vector operations and a call does not
+    call w%open('gen_gk_tube', 'src/generated/milca_gk_tube_batch.f90')
+    call w%line('! Generated by gen/gen_gk_tube.f90; do not edit.')
+    call w%emit_batch('gk_tube_total', names('qr qi pr pi ar ai v vt zt j0 sf'), names('hr hi'), total, &
+        names('pr pi ar ai vt zt j0'))
+    call w%emit_batch('gk_tube_density', names('qr qi j0 wq'), names('nr ni'), density, names('j0'))
+    call w%emit_batch('gk_tube_current', names('qr qi v vt j0 wq'), names('cr ci'), current, names('vt j0'))
+    call w%emit_batch('gk_tube_stream', names('hr hi k v gp'), names('sr si'), stream, names('k gp'))
+    call w%emit_batch('gk_tube_rate', names('qr qi hr hi pr pi ar ai mr mi sr si v vt mu bm bz gp wc wb ky fn tn j0 sf hyp damp'), &
+        names('dr di'), rate, names('pr pi ar ai vt mu bm bz gp wc wb ky fn tn j0 hyp damp'))
+    call w%emit_batch('gk_tube_adjoint', names('lr li mr mi sr si v zt mu bm bz gp wc wb ky fn tn hyp damp'), &
+        names('dr di cr ci'), adjoint, names('zt mu bm bz gp wc wb ky fn tn hyp damp'))
+    call w%emit_batch('gk_tube_moment', names('qr qi v mu bm vp j0 j1 wq'), names('ar ai cr ci er ei'), moment, &
+        names('mu bm vp j0 j1'))
+    call w%emit_batch('gk_tube_collide', names('hr hi mr mi sr si ar ai cr ci er ei v mu bm vp j0 j1 sf bk nu'), names('dr di'), &
+        collide, names('ar ai cr ci er ei mu bm vp j0 j1 bk nu'))
+    call w%emit_batch('gk_tube_frame', names('px py gx gy v vt'), names('dx dy'), frame, names('v vt'))
+    call w%emit_batch('gk_tube_bracket', names('gx gy px py scale'), names('d'), [bracket], names('scale'))
     call w%close()
     close (cuda)
 contains

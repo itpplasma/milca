@@ -18,7 +18,7 @@ module milca_ideal_flux
     use fortfem_bspline_feec, only: evaluate_bspline_basis
     use fortsparse, only: csc_z_t, csc_from_triplet, fortsparse_status_t, &
         FORTSPARSE_OK, status_set, FORTSPARSE_INVALID_MATRIX
-    use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array, &
+    use milca_ideal_flux_leaves, only: flux_jets_array, flux_aligned_array, flux_form_matrix_array, &
         flux_potential_array, flux_coupling_array, flux_hot_form_array
     use milca_ideal_dw, only: dw_intuitive_terms
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot
@@ -1041,8 +1041,7 @@ contains
         ! D^theta = J mu B^theta + eta B_zeta/B^2 and
         ! D^zeta = J mu B^zeta - eta B_theta/B^2, and the Galerkin projection
         ! uses harmonics of mu and eta (phase e^{i(m_a theta + n_a zeta)}), so
-        ! that one harmonic of eta is a displacement across B. The angular
-        ! derivatives of this map are central differences. lambda holds the
+        ! that one harmonic of eta is a displacement across B. lambda holds the
         ! 2 size(m) eigenvalues of the pencil, in the units of flux_assemble,
         ! ascending; binormal, if present, the share of the kinetic energy of
         ! each eigenvector in eta (1: shear Alfven, 0: slow).
@@ -1052,13 +1051,13 @@ contains
         real(dp), intent(out) :: lambda(:)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: binormal(:)
-        real(dp), parameter :: twopi = 2*acos(-1.0_dp), h = 1e-5_dp
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         complex(dp), allocatable :: mm0(:, :), x(:)
         integer, parameter :: rr = 4
         complex(dp), allocatable :: k(:, :), mm(:, :), jet(:, :), work(:)
         real(dp), allocatable :: rwork(:)
         real(dp) :: wf(12, 12), wm(3, 3), we(12, 12), jac, th, ze, w, tm(3, 3), &
-            tt(3, 3), tz(3, 3), tp(3, 3), tq(3, 3)
+            tt(3, 3), tz(3, 3), am(12, 12)
         complex(dp) :: ph, im, in
         integer :: nh, nt, i, j, a, info, st, p, q, c, u, col, bad
         status = 1
@@ -1069,7 +1068,7 @@ contains
         k = 0; mm = 0
         bad = 0
         !$omp parallel do collapse(2) schedule(dynamic) default(shared) &
-        !$omp private(i, j, th, ze, wf, wm, we, jac, st, p, q, tm, tp, tq, tt, tz, w, &
+        !$omp private(i, j, th, ze, wf, wm, we, jac, st, p, q, tm, am, tt, tz, w, &
         !$omp jet, a, ph, im, in, u, col, c) reduction(+:k, mm, bad)
         do j = 1, nzeta
             do i = 1, ntheta
@@ -1086,17 +1085,12 @@ contains
                         we(p, q) = wf(p, q) - wf(p, rr)*wf(rr, q)/wf(rr, rr)
                     end do
                 end do
-                call aligned_map(equilibrium, rho, th, ze, tm, st)
+                call aligned_jets(equilibrium, rho, th, ze, am, st)
                 if (st /= 0) then
                     bad = bad + 1
                     cycle
                 end if
-                call aligned_map(equilibrium, rho, th + h, ze, tp, st)
-                call aligned_map(equilibrium, rho, th - h, ze, tq, st)
-                tt = (tp - tq)/(2*h)
-                call aligned_map(equilibrium, rho, th, ze + h, tp, st)
-                call aligned_map(equilibrium, rho, th, ze - h, tq, st)
-                tz = (tp - tq)/(2*h)
+                tm = am(1:3, 1:3); tt = am(7:9, 1:3); tz = am(10:12, 1:3)
                 w = abs(jac)/(ntheta*nzeta)
                 jet = 0
                 do a = 1, nh
@@ -1138,59 +1132,30 @@ contains
 
     !> Jets (D, D_rho, D_theta, D_zeta) of the densities from the jets of
     !> (E, mu, eta): D^rho = E/B^2, D^theta = J mu B^theta + eta B_zeta/B^2,
-    !> D^zeta = J mu B^zeta - eta B_theta/B^2 (aligned_map). E = B^2 D^rho
+    !> D^zeta = J mu B^zeta - eta B_theta/B^2. E = B^2 D^rho
     !> makes (E, eta B_zeta, -eta B_theta) the density of B^2 xi_perp, whose
     !> divergence is the fast-wave compression: with flux-function B_theta,
     !> B_zeta (Boozer angles) it stays in the harmonic space up to the radial
-    !> variation of B_theta, B_zeta. Other angles give spurious modes. The
-    !> derivatives of the map are central differences.
+    !> variation of B_theta, B_zeta. Other angles give spurious modes.
     subroutine aligned_jets(equilibrium, rho, theta, zeta, am, status)
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: rho, theta, zeta
         real(dp), intent(out) :: am(12, 12)
         integer, intent(out) :: status
-        real(dp), parameter :: h = 1e-5_dp
-        real(dp) :: t0(3, 3), tp(3, 3), tq(3, 3), td(3, 3, 3)
-        integer :: d, st(6)
-        call aligned_map(equilibrium, rho, theta, zeta, t0, status)
-        if (status /= 0) return
-        call aligned_map(equilibrium, rho + h, theta, zeta, tp, st(1))
-        call aligned_map(equilibrium, rho - h, theta, zeta, tq, st(2))
-        td(:, :, 1) = (tp - tq)/(2*h)
-        call aligned_map(equilibrium, rho, theta + h, zeta, tp, st(3))
-        call aligned_map(equilibrium, rho, theta - h, zeta, tq, st(4))
-        td(:, :, 2) = (tp - tq)/(2*h)
-        call aligned_map(equilibrium, rho, theta, zeta + h, tp, st(5))
-        call aligned_map(equilibrium, rho, theta, zeta - h, tq, st(6))
-        td(:, :, 3) = (tp - tq)/(2*h)
-        status = maxval(abs(st))
-        if (status /= 0) return
-        am = 0
-        do d = 0, 3
-            am(1 + 3*d:3 + 3*d, 1 + 3*d:3 + 3*d) = t0
-            if (d > 0) am(1 + 3*d:3 + 3*d, 1:3) = td(:, :, d)
-        end do
-    end subroutine aligned_jets
-
-    subroutine aligned_map(equilibrium, rho, theta, zeta, tm, status)
-        class(flux_equilibrium_t), intent(in) :: equilibrium
-        real(dp), intent(in) :: rho, theta, zeta
-        real(dp), intent(out) :: tm(3, 3)
-        integer, intent(out) :: status
         type(flux_point_t) :: e
-        real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12), b2
-        ! b is the Cartesian field; J B^theta = psi' (iota - lambda_zeta),
-        ! J B^zeta = psi' (1 + lambda_theta), B_u = b . x_u.
+        real(dp) :: m(5, 4), t(3, 3)
+        integer :: d
         call equilibrium%evaluate(rho, theta, zeta, e)
-        call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, &
-            e%pp, e%lam, jac, b, g, q, t)
-        b2 = dot_product(b, b)
-        status = 1
-        if (.not. (b2 > 0) .or. .not. ieee_is_finite(jac)) return
-        tm = 0
-        tm(1, 1) = 1/b2
-        tm(2:3, 2) = e%psi1*[e%iota - e%lam(2), 1 + e%lam(1)]
-        tm(2:3, 3) = [dot_product(b, e%xu(:, 3)), -dot_product(b, e%xu(:, 2))]/b2
+        call flux_aligned_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%lam, m)
+        am = 0; t = 0; status = 1
+        if (.not. all(ieee_is_finite(m)) .or. .not. m(1, 1) > 0) return
+        do d = 3, 0, -1
+            t(1, 1) = m(1, d + 1); t(2:3, 2) = m(2:3, d + 1); t(2:3, 3) = m(4:5, d + 1)
+            am(1 + 3*d:3 + 3*d, 1:3) = t
+        end do
+        do d = 1, 3
+            am(1 + 3*d:3 + 3*d, 1 + 3*d:3 + 3*d) = t
+        end do
         status = 0
-    end subroutine aligned_map
+    end subroutine aligned_jets
 end module milca_ideal_flux

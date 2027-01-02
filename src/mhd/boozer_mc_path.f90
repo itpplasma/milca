@@ -8,7 +8,6 @@
 !> and its transpose backwards over the stored steps.
 module milca_boozer_mc_path
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortnum_cubic_spline, only: cubic_spline_eval
     use fortnum_generated_rk54_dp_finish, only: fortnum_rk54_dp_finish
     use fortnum_generated_rk54_dp_stage2, only: fortnum_rk54_dp_stage2
     use fortnum_generated_rk54_dp_stage3, only: fortnum_rk54_dp_stage3
@@ -48,29 +47,18 @@ contains
         type(boozer_mc_field_t), intent(in) :: f
         type(boozer_mc_tables_t), intent(out) :: t
         real(dp), allocatable :: copy(:, :)
-        real(dp) :: h, ends(3, 2), slopes(3, 2)
-        integer :: n, p, c, k
+        real(dp) :: h
+        integer :: n, p, c
         n = size(f%r); p = f%b%degree
         t%degree = p; t%cells = n
         t%per = [(2*n - 1)/2.0_dp, f%b%axis(2)%n/f%b%axis(2)%period, &
             f%b%axis(3)%n/f%b%axis(3)%period]
         h = 1/t%per(1)
-        allocate (t%radial(0:p, 0:p, n), t%first(n), t%profile(0:3, 3, n), t%low(n), t%width(n))
+        allocate (t%radial(0:p, 0:p, n), t%first(n), t%profile(0:3, 3, n))
+        t%low = f%low; t%width = f%width
         do c = 1, n
             call pieces(f%b%axis(1), p, (c - 1.5_dp)*h, h, t%radial(:, :, c), t%first(c))
-            t%low(c) = merge(0.0_dp, f%r(max(c - 1, 1))**2, c == 1)
-            t%width(c) = f%r(c)**2 - t%low(c)
-            do k = 1, 2
-                associate (s => t%low(c) + (k - 1)*t%width(c))
-                    call cubic_spline_eval(f%flux, s, ends(:2, k), slopes(:2, k))
-                    call cubic_spline_eval(f%current, s, ends(3:, k), slopes(3:, k))
-                end associate
-            end do
-            slopes = slopes*t%width(c)
-            t%profile(0, :, c) = ends(:, 1)
-            t%profile(1, :, c) = slopes(:, 1)
-            t%profile(2, :, c) = 3*(ends(:, 2) - ends(:, 1)) - 2*slopes(:, 1) - slopes(:, 2)
-            t%profile(3, :, c) = 2*(ends(:, 1) - ends(:, 2)) + slopes(:, 1) + slopes(:, 2)
+            t%profile(:, :, c) = transpose(f%surfaces(:, :, c))
         end do
         allocate (t%angular(0:p, 0:p), copy(0:p, 0:p))
         call pieces(f%b%axis(2), p, 0.0_dp, 1/t%per(2), t%angular, t%first_angle(1))

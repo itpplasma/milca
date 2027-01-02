@@ -119,6 +119,7 @@ program gen_ideal_flux
     call emit_symmetry()
     call emit_straight_angle()
     call emit_angle_change()
+    call emit_aligned()
     ! Covariant B_theta, B_zeta and sqrt(g), the data of the Boozer and
     ! Hamada angle changes (docs/stability-flux-coordinates.md, (S3.15)-(S3.20)).
     call writer%emit('flux_covariant', [inames(1:9), inames(28:28), inames(30:30), &
@@ -941,6 +942,37 @@ contains
         call writer%emit('flux_angle_change', an(1:at), on, o)
     end subroutine emit_angle_change
 
+    subroutine emit_aligned()
+        ! Entries of the map from the aligned unknowns to the densities (docs/stability-flux-coordinates.md)
+        ! and their derivatives in rho, theta and zeta:
+        ! m = (1/B^2, sqrt(g) B^theta, sqrt(g) B^zeta, B . x_zeta/B^2, -B . x_theta/B^2)
+        type(expr_t) :: entry(5, 0:3), b2, b2u(3), low(2), lowu(2, 3)
+        character(8) :: names(20)
+        integer :: c, w
+        b2 = b(1)*b(1) + b(2)*b(2) + b(3)*b(3)
+        do c = 1, 2
+            low(c) = b(1)*xu(1, 4 - c) + b(2)*xu(2, 4 - c) + b(3)*xu(3, 4 - c)
+        end do
+        entry(1, 0) = 1/b2; entry(2, 0) = sb(1); entry(3, 0) = sb(2)
+        entry(4, 0) = low(1)/b2; entry(5, 0) = -low(2)/b2
+        do w = 1, 3
+            b2u(w) = 2*(b(1)*bu(1, w) + b(2)*bu(2, w) + b(3)*bu(3, w))
+            do c = 1, 2
+                lowu(c, w) = bu(1, w)*xu(1, 4 - c) + bu(2, w)*xu(2, 4 - c) + bu(3, w)*xu(3, 4 - c) &
+                    + b(1)*xuu(1, 4 - c, w) + b(2)*xuu(2, 4 - c, w) + b(3)*xuu(3, 4 - c, w)
+            end do
+            entry(1, w) = -b2u(w)/b2**2; entry(2, w) = sbu(1, w); entry(3, w) = sbu(2, w)
+            entry(4, w) = (lowu(1, w) - low(1)*b2u(w)/b2)/b2
+            entry(5, w) = -(lowu(2, w) - low(2)*b2u(w)/b2)/b2
+        end do
+        do w = 0, 3
+            do c = 1, 5
+                write(names(c + 5*w), '(a,i1,i1)') 'm', c, w
+            end do
+        end do
+        call writer%emit('flux_aligned', [inames(:31), inames(33:39)], names, reshape(entry, [20]))
+    end subroutine emit_aligned
+
     subroutine jets(prefix, x, with_value, an, at)
         ! x(u,0) = d_u, x(u,v) = d_u d_v (symmetric), x(0,0) the value.
         character(*), intent(in) :: prefix
@@ -1007,6 +1039,14 @@ contains
                 args = args//trim(item)
             end do
         end do
+        call writer%line('pure subroutine flux_aligned_array(xu, xuu, psi1, psi2, iota, iota1, lam, m)')
+        call writer%line('    ! m(:, 1) the entries, m(:, 2:4) their derivatives in rho, theta and zeta')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), psi1, psi2, iota, iota1, lam(7)')
+        call writer%line('    real(dp), intent(out) :: m(5,4)')
+        call wrapped_call('flux_aligned', without(args(:index(args, 'jac,') - 2), 'pp,lam(1)', 'lam(1)') &
+            //','//elements('m', 5, 4))
+        call writer%line('end subroutine flux_aligned_array')
         call writer%line('pure subroutine flux_jets_array(xu, xuu, psi1, psi2, &')
         call writer%line('        iota, iota1, pp, lam, jac, b, g, q, t)')
         call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')

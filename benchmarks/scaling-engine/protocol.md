@@ -70,5 +70,6 @@ that changes between rows of one device acts as noise here, so its variance is s
 | ten stellarators against ISS95 added, with the priors above | second set of published measurements |
 | IPB98(y,2) has seen nine of the 16 devices, not nearly all. Its score is also given on the other seven | found by the check of the result |
 | NumPyro with the deviations integrated out (`numpyro_marginal.py`) added | the version with all deviations diverges |
+| NumPyro with Student errors on at most 60 rows per device, the weights as parameters | on all rows with all deviations it had 497 divergent steps in hours |
 
 No prior, split or criterion was changed.

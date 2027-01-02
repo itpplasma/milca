@@ -13,6 +13,7 @@ ordered_subpage: plasma-bundle.md
                  pellet.md
                  profile-transport.md
                  profile-evolution.md
+                 density-limit.md
                  electron-cyclotron-heating.md
                  electron-cyclotron-conversion.md
                  electron-cyclotron-start-up.md
@@ -68,6 +69,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | penetration of a fuel pellet and its source of density | `pellet_fuelling` | namelist, VMEC `wout` or G-EQDSK | [fuel pellets](pellet.html) |
 | steady profiles of temperature and density | `profile_transport` | namelist with ellipses or a table, VMEC `wout` | [profile transport](profile-transport.html) |
 | temperature and density in time | `profile_evolution` | the same and a namelist of the changes | [profiles in time](profile-evolution.html) |
+| largest density against radiation | `density_limit` | as `profile_transport` | [density limit](density-limit.html) |
 | tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | current quench of a disruption, runaway electrons | `current_quench` | namelist, VMEC `wout` | [current quench](disruption-runaways.html) |
 | load of the first wall by neutrons, damage and lifetime | `neutron_load` | namelist, VMEC `wout` or G-EQDSK, wall | [neutron load](neutron-load.html) |

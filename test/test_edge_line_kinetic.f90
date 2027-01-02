@@ -185,7 +185,7 @@ contains
                 c%phi = phi(k)
                 call line_solve(op, c, r, st)
                 call require(st == LINE_KINETIC_OK, 'solution')
-                tau = (sum(r%n1) - (r%n1(1) + r%n1(41))/2)/40; energy = sum(r%gamma)/2
+                tau = (sum(r%n1) - (r%n1(0) + r%n1(40))/2)/40; energy = sum(r%gamma)/2
                 balance = sum(r%wall)/(2*l*c%particles(1)) - 1
                 call wall_mc_slab(nustar(i)/2, 1.0_dp, 20000, 0.04_dp, 11_int64, m(1), st, phi(k))
                 call wall_mc_slab(nustar(i)/2, 1.0_dp, 40000, 0.02_dp, 12_int64, m(2), st, phi(k))
