@@ -33,7 +33,8 @@
 !! (o) W7-X at r/a = 0.7 on three turns with Boltzmann electrons against a linear run of GX on the same
 !!     192 points. LINE_W7X holds the line that GX computed from the fixed-boundary standard
 !!     configuration of https://github.com/landreman/vmec_equilibria. GX: 32 x 12 moments, means over the
-!!     last quarter of 450 outputs, which scatter by 3e-5. Limit: pitch cells and energies, 1e-3
+!!     last quarter of 450 outputs, which scatter by 3e-5. Limit: pitch cells and energies, 1e-3.
+!!     The two fastest modes of a search with contour integrals on every second point and those on all points
 !! usage: test_gk_line CBC32_EIK LINE_W7X
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -400,13 +401,13 @@ contains
         real(dp), parameter :: ky(3) = [0.65_dp, 0.8_dp, 1.05_dp]
         complex(dp), parameter :: gx(3) = [(0.16032_dp, 0.22905_dp), (0.25367_dp, 0.28064_dp), &
             (0.44284_dp, 0.31458_dp)]
-        type(gk_line_t) :: line
+        type(gk_line_t) :: line, half
         type(gk_species_t) :: s(2)
         character(512) :: path
         real(dp), allocatable :: raw(:, :)
-        complex(dp), allocatable :: phi(:)
-        complex(dp) :: w
-        integer :: unit, points, k, st
+        complex(dp), allocatable :: phi(:), shapes(:, :)
+        complex(dp) :: w, whole(28), sparse(28)
+        integer :: unit, points, k, st, count, found
         call get_command_argument(2, path)
         open (newunit=unit, file=trim(path), status='old', action='read')
         read (unit, *) points, line%dl
@@ -426,6 +427,19 @@ contains
             print '(f5.2, 2(a, 2f9.5))', ky(k), '  W7-X: omega, gamma', w, '  GX', gx(k)
             call check('W7-X against GX', abs(w - gx(k))/abs(gx(k)), 3e-3_dp)
         end do
+        ! Contour integrals on all points and on every second one
+        call gk_line_setup(line, 14, 6, 10, 3)
+        half%dl = 2*line%dl; half%bmag = line%bmag(::2); half%wave2 = line%wave2(::2)
+        half%curvature = line%curvature(::2); half%gradb = line%gradb(::2)
+        call gk_line_setup(half, 7, 3, 6, 3)
+        allocate (shapes(points, 28))
+        call gk_line_modes(line, s, ky(2), (0.0_dp, 0.51_dp), [1.9_dp, 0.5_dp], 80, 1e-8_dp, whole, shapes, count, st)
+        if (st /= 0 .or. count < 2) error stop 'modes of W7-X'
+        call gk_line_modes(line, s, ky(2), (0.0_dp, 0.51_dp), [1.9_dp, 0.5_dp], 40, 1e-8_dp, sparse, shapes, found, st, &
+            wanted=2, coarse=half)
+        if (st /= 0 .or. found < 2) error stop 'modes of W7-X from half of the points'
+        print '(a, 2i3, 8f9.5)', 'modes of W7-X', count, found, whole(:2), sparse(:2)
+        call check('modes from half of the points', maxval(abs(sparse(:2) - whole(:2))/abs(whole(:2))), 1e-6_dp)
     end subroutine stellarator
 
     subroutine many_wells()

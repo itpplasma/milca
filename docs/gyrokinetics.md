@@ -390,6 +390,7 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | straight field line, `g_p` alone | integral over the Maxwellian | 1.9e-3 |
 | `g_p` with `beta` = 0.002, `k_y rho` = 0.1 | 14 against 28 trapped pitch cells | 0.6 % |
 | W7-X at `r/a` = 0.7, `a/L_T` = 4, `a/L_n` = 1, Boltzmann electrons, `k_y rho` = 0.65 to 1.05 | GX on the same 192 points | 0.07 to 0.18 % (complex `omega`) |
+| the same line, the two fastest modes with contour integrals on every second point | on all points | 1e-16 |
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
@@ -662,6 +663,9 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
 - Against a search with twice the nodes and the full velocity grid, the fastest, second and third mode of a wave number grow more than 1 % too slowly in 1, 10 and 19 %
   of the cases on 27 lines of W7-X. This scatters the fluxes of ions and electrons by 2 %, and lowers them by 6 % on one line close to the threshold. The 43 tokamak cases change by 0.2 %.
+- Three times the nodes and the full velocity grid change the heat fluxes of the base case of the CGYRO runs by less than 0.2 % for `a/L_Ti = a/L_Te` = 1.1 to 2.3 at `a/L_n` = 1. Closer to the threshold, in
+  the state of test `profile_turbulence` (`a/L_Ti` = 1.9, `a/L_Te` = 1.6, `a/L_n` = 0.3, ion heat flux 0.25), they change the ion flux by 0.8 %, the electron flux by 1.5 % and the flux at `k_y rho_i` = 0.27 by 35 %,
+  because slow modes are found incompletely. Other settings of the search gave 0.23 to 0.26 there, so that such a flux is uncertain by 5 to 10 %.
 - A repeated search also follows the modes down from the stronger drives. Started from the known modes alone it missed the second mode of `k_y = 0.05`,
   which takes 18 % of the intensity.
 - All wave numbers of a line take 170 processor seconds in W7-X and 300 to 600 in LHD with two kinetic species and collisions.
