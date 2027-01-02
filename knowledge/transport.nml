@@ -139,9 +139,9 @@
 &claim supports = 'chi_finite_size', stance = 'supports', reference = '10.1088/0029-5515/47/6/S02', read = 'F', kind = 'review',
     design = 'none', errors = 'none', test = 'none', independent = T, deviation = 0,
     text = 'transition quoted at a/rho_i above 300' /
-&claim supports = 'chi_finite_size', stance = 'limits', reference = '10.1103/physrevlett.105.155001', read = 'A',
+&claim supports = 'chi_finite_size', stance = 'limits', reference = '10.1103/physrevlett.105.155001', read = 'F',
     kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
-    text = 'two global codes agree, the width of the strong gradient region in gyroradii sets the reduction' /
+    text = 'two global codes agree: 0.6 of the local flux at a/rho_s 140, 0.14 at 70, within 10 % from 280, set by the width of the gradient region in gyroradii' /
 &relation name = 'heat_pulse_ratio', target = 'heat_pulse_diffusivity', label = 'heat pulse over power balance diffusivity',
     kind = 'power', source = 'heat_diffusivity', 'stiffness', exponent = 1, 1, coefficient = 1, dimensional = T,
     link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both',
@@ -1692,7 +1692,7 @@
 &claim supports = 'GK_local', stance = 'supports', reference = '10.1103/physrevlett.120.075001', read = 'A', kind = 'experiment',
     devices = 'Alcator C-Mod', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'local quasilinear transport reproduces rise time and density limit of cold pulses' /
-&claim supports = 'GK_local', stance = 'limits', reference = '10.1103/physrevlett.105.155001', read = 'A', kind = 'benchmark',
+&claim supports = 'GK_local', stance = 'limits', reference = '10.1103/physrevlett.105.155001', read = 'F', kind = 'benchmark',
     design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'width of the gradient region in gyroradii sets the departure from the local flux' /
 &claim supports = 'GK_local', stance = 'supports', reference = '10.1088/1741-4326/acc3af', read = 'F', kind = 'benchmark',
@@ -1848,7 +1848,7 @@
 &adjustment name = 'gk_local_limit', model = 'GK', quantity = 'normalized_gyroradius', factor = 0, 0, reason = 'convention',
     sensitivity = 'weak', exponent = -0.5, text = 'flux tubes take the limit of vanishing gyroradius at constant gradients',
     consequence = 'good in the core of large devices, too high flux in small devices, barriers and pedestals' /
-&claim supports = 'gk_local_limit', stance = 'supports', reference = '10.1103/physrevlett.105.155001', read = 'A',
+&claim supports = 'gk_local_limit', stance = 'supports', reference = '10.1103/physrevlett.105.155001', read = 'F',
     kind = 'benchmark', design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 0,
     text = 'global flux falls below the local one for narrow gradient regions' /
 &adjustment name = 'ql_saturation', model = 'GF', quantity = 'heat_diffusivity', factor = 0.5, 2, reason = 'fit',
