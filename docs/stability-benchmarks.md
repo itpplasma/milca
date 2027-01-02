@@ -28,7 +28,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
 | [firehose and mirror limits](#hessian-of-the-map-energy) | dispersion relation of a uniform plasma | growth rate within 7e-4, compressional modes within 1e-3, growth on the unstable side only | verified |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: in the cylinder at 1e2 its elements at the wall and the induction it leaves out explain half of the difference on its finest mesh and most of it on 2.5 mm, 0.6 and 0.2 % are open |
 | [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified, kinks of a tokamak and a rotating ellipse without a second code |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
 | [vertical mode of a stellarator](#vertical-mode-of-a-stellarator) | energy of Fu, Phys. Plasmas 7, 1079 (2000) | external transform at the limit 0.2695 against 0.2697 of the total, extrapolated in deformation, pitch and 1/R_0 | verified |
@@ -702,7 +702,7 @@ plasma to that of the vacuum, nu the viscosity and p_o the pressure outside the 
 
 nu and p_o at 100 m are scaled to the same ratio to the time and the poloidal field as at 10 m.
 
-- Most of the difference is the error of M3D-C1 at the faces of the wall. Its elements have continuous second derivatives
+- A large part of the difference is the error of M3D-C1 at the faces of the wall. Its elements have continuous second derivatives
   at the vertices, so the current density cannot jump there, and the rate is too high in proportion to the cells at the
   wall. `cylinder_wall_kink_elements.py` solves the radial problem in the variables, weak form, elements and radii of the
   mesh of M3D-C1, and independently with a vector potential (gamma tau_A, r_c = 0.975 m, at 1e2 with nu = 1e-5, at 10 with
