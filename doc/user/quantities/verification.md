@@ -875,7 +875,7 @@ flowchart TB
     linkStyle 4 stroke:#c99a00,stroke-width:3px
     line_kinetics ---|"0.5 %"| transport_3d
     linkStyle 5 stroke:#888888,stroke-width:3px
-    line_kinetics ---|"0.1 %"| wall_markers
+    line_kinetics ---|"0.2 %"| wall_markers
     linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     test_particles_exact ---|"0.1 %"| orbit_monte_carlo
     linkStyle 7 stroke:#2e7d4f,stroke-width:3px
@@ -899,7 +899,7 @@ flowchart TB
 | fluid transport in 3D from the axis to the wall and two-point model of the scrape-off layer | temperature upstream and at the target | \(P_{rad}/P\) \(0\) | 5e-7, verified | 2e-6 | none, equal equations | Spitzer conductivity, sheath | `heat_3d_two_point` |
 | ion orbits to the wall, continuum and ion orbits to the wall, Monte Carlo | confinement time and energy of ions lost to a limiter | \(\nu\tau\) \(1\) | 1.3 %, accepted | 2.7 % | none, equal equations. Cause: statistical error of the markers, 1.2 % and 0.8 % | source, no electric field | `edge_wall_torus_slab_limit` `edge_wall_losses` |
 | drift kinetics along an open field line and fluid transport in 3D from the axis to the wall | electron heat flux along a line between two plates | \(\lambda/L\) \(6.00\cdot10^{-3}\) | 0.5 %, undecided | 1.3 % | \((\lambda/L_T)^2\) | density, sheath in front of the wall | `edge_line_kinetic_mesh` |
-| drift kinetics along an open field line and ion orbits to the wall, Monte Carlo | time of ions between walls behind a sheath | \(\nu\tau\) \(0.3\) to \(3\) | 0.1 %, verified | 0.5 % | none, equal equations. Cause: resolution of the loss cone, extrapolated from two numbers of degrees | rates of the collisions | `edge_line_kinetic_losses` |
+| drift kinetics along an open field line and ion orbits to the wall, Monte Carlo | time of ions between walls behind a sheath | \(\nu\tau\) \(0.3\) to \(3\) | 0.2 %, verified | 0.5 % | none, equal equations. Cause: resolution of the loss cone, extrapolated from two numbers of degrees | rates of the collisions | `edge_line_kinetic_losses` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | share of the charge states | \(z\) \(0\) to \(4\) | 0.1 %, verified | 0.4 % | none, equal equations. Cause: statistical error of the markers | rate coefficients | `plasma_mc_states` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | density of atoms in front of a wall | \(x\nu/v\) \(0\) to \(2\) | 0.6 %, verified | 1.0 % | none, equal equations. Cause: curvature of the wall, 0.2 %, and statistics | rate coefficients | `plasma_mc_penetration` |
 | charge states, atoms in front of a wall, diffusion in a sphere and orbits with collisions from the axis to the wall | particles left in a sphere after diffusion across a toroidal field | \(Dt/a^2\) \(0.05\) to \(0.25\) | 0.8 %, accepted | 1.3 % | none, equal equations. Cause: statistical error of the markers | none | `plasma_mc_sphere` |

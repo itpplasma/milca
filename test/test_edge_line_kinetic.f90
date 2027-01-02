@@ -54,6 +54,7 @@ program test_edge_line_kinetic
     select case (check)
     case ('conduction'); call conduction()
     case ('streaming'); call free_streaming()
+    case ('cone'); call cone_edge()
     case ('losses'); call losses()
     case ('limit'); call limit()
     case ('mirror'); call mirror()
@@ -163,8 +164,8 @@ contains
     subroutine losses()
         ! An edge of the elements lies at the slowest ion that passes the sheath. Behind a sheath f
         ! jumps at the loss cone, and the Legendre degrees converge as 1/lmax: two of them are
-        ! extrapolated. long: time and energy of the Monte Carlo with 2 to 4 million markers at each
-        ! of two to six time steps, docs/edge-line-kinetics.md, within 0.1 and 0.05 %.
+        ! extrapolated. long: time and energy of the Monte Carlo with 0.4 to 4 million markers at each
+        ! of four to six time steps, docs/edge-line-kinetics.md, within 0.1 and 0.05 %.
         real(dp), parameter :: long(2, 2) = reshape([4.516_dp, 2.2753_dp, 16.079_dp, 2.6954_dp], &
             [2, 2])
         integer, parameter :: degrees(2) = [23, 47]
@@ -237,6 +238,32 @@ contains
             end do
         end do
     end subroutine losses
+
+    !> Ions behind a sheath with twice as many degrees on a velocity grid so coarse that it has
+    !> converged in them, 2e-6. With 24 points the integral over the loss cone is off by 1e-3 then.
+    subroutine cone_edge()
+        integer, parameter :: degrees(2) = [95, 191]
+        type(line_operator_t) :: op
+        type(line_case_t) :: c
+        type(line_result_t) :: r
+        type(collop_species_t) :: d
+        real(dp) :: nuhat, tau(2), energy, balance
+        integer :: j, st
+        d = collop_species_t(deuteron, 1.0_dp, density, temperature)
+        nuhat = collop_nuhat(d, d, logarithm)
+        call uniform(c, 0.3_dp*collop_vth(d)/nuhat, 4, 0.0_dp)
+        c%particles = c%n*nuhat; c%phi = 1
+        do j = 1, 2
+            call line_operator_build(op, [d], reshape([logarithm], [1, 1]), &
+                [0.0_dp, 1.0_dp, 2.4_dp, 5.0_dp], 6, degrees(j), COLLOP_TEST_PARTICLE, st)
+            call require(st == LINE_KINETIC_OK, 'operator')
+            call line_solve(op, c, r, st)
+            call require(st == LINE_KINETIC_OK, 'solution')
+            call outcome(c, r, tau(j), energy, balance)
+        end do
+        print '(a, 2f10.6)', 'degrees 95 and 191', tau
+        call require(abs(tau(2)/tau(1) - 1) < 1e-4_dp, 'integral over the loss cone')
+    end subroutine cone_edge
 
     !> Time to the wall times the rate of one per ion, energy of a lost ion over T, and the error
     !> of the particle balance.

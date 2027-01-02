@@ -92,6 +92,7 @@ kinetic over fluid is taken outside of 5 m from the walls and 8 m from the middl
 | the same with a maximum \(2B\) in the middle | half of it | 0.513 |
 | \(L_c/l\) without collisions, from \(\lambda/l=10\) and 32 | 0.457 | 0.452 |
 | heat flux of the fluid at \(\lambda/L=0.006\) | 1 | 1.002 to 1.006 |
+| time behind a sheath on a coarse grid for \(l_{max}=95\) and 191 | equal | within \(10^{-6}\) |
 
 Ions born uniformly between two walls and scattered by ions, against [Monte Carlo and ordinates](edge-wall-loads.md), with \(\nu_*\) of that page,
 \(\tau\hat\nu\) the time to the wall and \(\varepsilon\) the energy over \(T\):
@@ -100,16 +101,17 @@ Ions born uniformly between two walls and scattered by ions, against [Monte Carl
 |---|---|---|---|---|---|
 | 0.3 | 0 | 0.480 | 0.471 ± 0.005 | 1.602 | 1.609 ± 0.010 |
 | 0.3 | 1 | 4.512 | 4.516 ± 0.003 | 2.275 | 2.275 ± 0.001 |
-| 0.3 | 3 | 68.5 | 68.8 ± 0.3 | 4.115 | 4.114 ± 0.004 |
+| 0.3 | 3 | 68.5 | 68.61 ± 0.06 | 4.115 | 4.116 ± 0.001 |
 | 3 | 0 | 4.86 | 4.85 ± 0.04 | 1.939 | 1.946 ± 0.011 |
 | 3 | 1 | 16.07 | 16.08 ± 0.02 | 2.693 | 2.695 ± 0.001 |
-| 3 | 3 | 163.9 | 165.0 ± 0.8 | 4.569 | 4.558 ± 0.005 |
+| 3 | 3 | 163.9 | 164.2 ± 0.2 | 4.569 | 4.570 ± 0.001 |
 
 Behind a sheath \(f\) jumps at the edge of the loss cone, and its Legendre series converges only as \(1/l_{max}\): \(\tau\hat\nu=4.407\), 4.459 and
 4.483 for \(l_{max}=23\), 47 and 95 at \(\nu_*=0.3\), \(\phi=1\). The rows with a sheath extrapolate 23 and 47 with this order, on 18 elements
 in \(x\) and 40 cells along the line that become narrower towards the walls. At \(l_{max}=23\) alone the time is 2 to 3 % too short.
 Twice as many cells change it by 0.05 %, three elements instead of two between the edges by 0.02 %. The step of the Monte Carlo is of
-first order too, 0.7 % of the time at \(c=0.04\) there, and its values are extrapolated to zero from two to six steps.
+first order too, 0.7 % of the time at \(c=0.04\) there and 2.8 % at \(\phi=3\), and its values are extrapolated to zero from three to six steps
+with 0.4 to 4 million markers each. Both methods agree within 0.2 % in the time and 0.1 % in the energy.
 
 ## Use on the mesh
 

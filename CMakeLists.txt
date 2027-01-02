@@ -1662,7 +1662,7 @@ foreach(check fluid orbits)
 endforeach()
 add_executable(test_edge_line_kinetic test/test_edge_line_kinetic.f90)
 target_link_libraries(test_edge_line_kinetic PRIVATE milca_continuum)
-foreach(check conduction streaming mirror limit losses mesh)
+foreach(check conduction streaming mirror limit cone losses mesh)
     add_test(NAME edge_line_kinetic_${check} COMMAND test_edge_line_kinetic ${check})
     set_tests_properties(edge_line_kinetic_${check} PROPERTIES PROCESSORS 2
         ENVIRONMENT "OMP_NUM_THREADS=2")
