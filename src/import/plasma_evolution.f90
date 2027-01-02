@@ -82,15 +82,16 @@ contains
         status = 0
     end subroutine plasma_current_begin
 
-    subroutine plasma_current_set(self, case, g, u, voltage)
+    subroutine plasma_current_set(self, case, g, input, u, voltage)
         !! Equation of the current and its heat and q for the profiles u. voltage [V] at the edge
         !! of a current that is not held
         type(plasma_current_t), intent(inout) :: self
         type(profile_case_t), intent(in) :: case
         type(profile_geometry_t), intent(inout) :: g
+        type(profile_input_t), intent(in) :: input
         real(dp), intent(in) :: u(3, 0:g%n), voltage
         real(dp), allocatable :: eta(:), driven(:)
-        call coefficients(self, case, g, u, eta, driven)
+        call coefficients(self, case, g, input, u, eta, driven)
         call current_diffusion_renew(self%diffusion, eta, driven, self%along*voltage)
         call effect(self, g)
     end subroutine plasma_current_set
@@ -115,7 +116,7 @@ contains
         first = before; first%heat_e = first%heat_e + start%heat
         ! The first pass takes the profiles of the start for those of the end
         do pass = 1, 2
-            call coefficients(self, case, g, state%u, eta, driven)
+            call coefficients(self, case, g, now, state%u, eta, driven)
             self%diffusion = start%diffusion
             call current_diffusion_follow(self%diffusion, dt, eta, driven, self%along*voltage, &
                 merge(self%sense*mu0/(2*pi)*current, start%diffusion%edge_current, &
@@ -129,14 +130,15 @@ contains
             if (status /= 0) state%status = status
             if (state%status /= 0) return
         end do
-        call plasma_current_set(self, case, g, state%u, voltage)
+        call plasma_current_set(self, case, g, now, state%u, voltage)
     end subroutine plasma_step
 
-    subroutine coefficients(self, case, g, u, eta, driven)
+    subroutine coefficients(self, case, g, input, u, eta, driven)
         !! Resistivity and driven average <J_d.B> at the faces for the present current
         type(plasma_current_t), intent(inout) :: self
         type(profile_case_t), intent(in) :: case
         type(profile_geometry_t), intent(in) :: g
+        type(profile_input_t), intent(in) :: input
         real(dp), intent(in) :: u(3, 0:g%n)
         real(dp), allocatable, intent(out) :: eta(:), driven(:)
         type(bootstrap_plasma_t) :: plasma
@@ -145,7 +147,7 @@ contains
         n = size(self%diffusion%iota)
         self%surface%iota = at_faces(self%diffusion, self%diffusion%iota)
         self%surface%i = face_current(self%diffusion)
-        plasma = steady_plasma_of(case, g, u, self%helicity)
+        plasma = steady_plasma_of(case, g, input, u, self%helicity)
         eta = 1/neoclassical_conductivity(self%surface, plasma, self%nfp)
         driven = self%factor*self%with_field*self%field*self%drive
         allocate (own(n + 1), source=0.0_dp)

@@ -13,13 +13,16 @@ program test_steady_plasma
     !     equilibrium without the beam and leaves out the current across the field that closes it:
     !     0.9 %, and 0.7 % for another equilibrium and 20 shells (benchmarks/steady-plasma/beam_loop.py).
     !     The energy of the fast ions is that of the table, on the volumes of this equilibrium.
+    ! ash FILE OTHER: the ITER plasma with 5 % helium ash and no other impurity. Once Z_eff is left to the
+    !     program, once it is given as 0.90 + 4*0.05 = 1.10. Both are the same plasma, up to the last
+    !     change of the iteration.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_inquire_variable, &
         nf90_inquire_dimension, nf90_get_var, NF90_NOWRITE, NF90_NOERR
     implicit none
     character(512) :: mode, path
     real(dp), allocatable :: s(:), current(:), iota(:)
-    real(dp) :: inside, t, ohmic
+    real(dp) :: inside, t, ohmic, found(2)
     integer :: ncid, j
     call get_command_argument(1, mode)
     call get_command_argument(2, path)
@@ -40,8 +43,15 @@ program test_steady_plasma
         call close_to('current', scalar('ctor'), 15.0e6_dp, 1.0e-3_dp)
     case ('beam')
         call beam()
+    case ('ash')
+        found = [scalar('loop_voltage'), scalar('bootstrap_current')]
+        call get_command_argument(3, path)
+        if (nf90_close(ncid) /= NF90_NOERR) error stop 'close'
+        if (nf90_open(trim(path), NF90_NOWRITE, ncid) /= NF90_NOERR) error stop 'open'
+        call close_to('loop voltage', found(1), scalar('loop_voltage'), 1.0e-4_dp)
+        call close_to('bootstrap current', found(2), scalar('bootstrap_current'), 1.0e-4_dp)
     case default
-        error stop 'usage: test_steady_plasma voltage|balance|beam FILE'
+        error stop 'usage: test_steady_plasma voltage|balance|beam|ash FILE [OTHER]'
     end select
     if (nf90_close(ncid) /= NF90_NOERR) error stop 'close'
 contains

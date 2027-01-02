@@ -74,7 +74,7 @@ contains
         ampere = 0.8e6_dp
         call plasma_current_begin(eq, 1, 1.0_dp, cells, [(0.0_dp, k=0, cells)], .true., 0.0_dp, flow, ampere, status)
         if (status /= 0) error stop 'current'
-        call plasma_current_set(flow, case, g, state%u, 0.0_dp)
+        call plasma_current_set(flow, case, g, weak, state%u, 0.0_dp)
         ! The profiles first leave their start, which the steps do not resolve
         dt = duration/steps; now = weak
         do k = 1, steps

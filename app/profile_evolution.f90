@@ -166,7 +166,7 @@ contains
         dt = duration/steps
         allocate (energy(0:cells, 0:2), source=0.0_dp)
         energy(:, 2) = energy_of(g, now, state)
-        if (with_current) call begin_current(cells, state%u, g, flow, ampere)
+        if (with_current) call begin_current(cells, now, state%u, g, flow, ampere)
         if (report) call print_state(0.0_dp, g, now, state, flow)
         do k = 1, steps
             before = now
@@ -190,8 +190,9 @@ contains
         allocate (rise(0:cells), source=(3*energy(:, 2) - 4*energy(:, 1) + energy(:, 0))/(2*dt))
     end subroutine evolve
 
-    subroutine begin_current(cells, u, g, flow, ampere)
+    subroutine begin_current(cells, now, u, g, flow, ampere)
         integer, intent(in) :: cells
+        type(profile_input_t), intent(in) :: now
         real(dp), intent(in) :: u(:, :)
         type(profile_geometry_t), intent(inout) :: g
         type(plasma_current_t), intent(out) :: flow
@@ -206,7 +207,7 @@ contains
             driven, hold_current, external_inductance, flow, ampere, st)
         if (st /= 0) call fail('current of the equilibrium')
         flow%bootstrap = bootstrap; flow%helicity = helicity; flow%factor = factor(drive, 0.0_dp)
-        call plasma_current_set(flow, case, g, u, factor(loop_voltage, 0.0_dp))
+        call plasma_current_set(flow, case, g, now, u, factor(loop_voltage, 0.0_dp))
     end subroutine begin_current
 
     function energy_of(g, now, state) result(w)

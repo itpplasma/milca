@@ -8,7 +8,8 @@ program neoclassical_surfaces_program
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_chart_surfaces, bootstrap_parallel
-    use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
+    use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_errors, &
+        neoclassical_options_t, &
         neoclassical_surface_t, neoclassical_geometry
     use milca_dk_ambipolar, only: ambipolar_surface_t
     use milca_dk_moment, only: moment_collisions_t
@@ -25,16 +26,18 @@ program neoclassical_surfaces_program
     ! flux with the classical one or as the drift-kinetic equation gives it
     real(dp) :: impurity_charge(10) = 0, impurity_mass(10) = 183.84_dp
     logical :: classical = .true.
+    ! Numerical errors from three more solutions with lower resolutions
+    logical :: errors = .true.
     type(neoclassical_options_t) :: options
     namelist /neoclassical/ equilibrium, s, density, electron_temperature, ion_temperature, &
-        effective_charge, helicity, boozer, options, impurity_charge, impurity_mass, classical
+        effective_charge, helicity, boozer, options, impurity_charge, impurity_mass, classical, errors
     type(vmec_flux_t) :: source
     type(sfl_flux_t) :: chart
     type(bootstrap_plasma_t) :: plasma
     type(bootstrap_surface_t), allocatable :: averages(:)
-    type(neoclassical_surface_t), allocatable :: found(:)
+    type(neoclassical_surface_t), allocatable :: found(:), band(:)
     real(dp), allocatable :: rho(:)
-    integer :: io, status, k, nfp
+    integer :: io, status, k, nfp, coarse
     if (command_argument_count() /= 1) call fail('usage: neoclassical_surfaces INPUT')
     call get_command_argument(1, path)
     open (newunit=io, file=trim(path), status='old', action='read', iostat=status)
@@ -58,6 +61,14 @@ program neoclassical_surfaces_program
     print '(a)', '# s, <j.B> [T A/m^2] of drift kinetics and of the formula, dPhi/drho [V], '// &
         '<Gamma.grad rho> [m^-3 s^-1] of electrons and ions,', &
         '# <Q.grad rho> [W/m^3] of electrons and ions, deviation of |B| from its symmetry, status'
+    if (errors) call error_lines()
+    do k = 1, size(rho)
+        ! Numbers of docs/bootstrap-current.md, the flux of the asymmetry grows with its square
+        if (found(k)%asymmetry > 1.0e-3_dp .and. found(k)%asymmetry <= options%symmetry) &
+            print '(a, f8.5, a)', '# s =', rho(k)**2, ' is solved with one angle. Left out: the '// &
+            'fluxes of the asymmetry of |B|, in a quasi-axisymmetric field with 1.5 % of it 0.56 '// &
+            'of the ion particle and 0.11 of the ion heat flux. options%symmetry = 0 keeps them'
+    end do
     do k = 1, size(rho)
         print '(f8.5,8es14.6,i3)', rho(k)**2, found(k)%parallel, bootstrap_parallel(averages(k), &
             plasma, nfp), found(k)%potential, found(k)%particle, found(k)%energy, &
@@ -66,6 +77,19 @@ program neoclassical_surfaces_program
     if (impurity_charge(1) > 0) call impurity()
     if (status /= 0) call fail('a surface has no solution, status 2: no electric field, 3: solver')
 contains
+    subroutine error_lines()
+        call neoclassical_errors(chart, nfp, source%b0, rho, plasma, options, found, band, coarse)
+        print '(a)', '# Numerical errors of the resolution in the same columns, estimated'
+        do k = 1, size(rho)
+            if (band(k)%status /= 0) then
+                print '(a, f8.5, a)', '# error ', rho(k)**2, ' unknown'
+            else
+                print '(a, f8.5, es14.6, a14, 6es14.6)', '# error ', rho(k)**2, band(k)%parallel, &
+                    '-', band(k)%potential, band(k)%particle, band(k)%energy
+            end if
+        end do
+    end subroutine error_lines
+
     subroutine impurity()
         type(impurity_surface_t) :: surface
         type(moment_collisions_t) :: pair
