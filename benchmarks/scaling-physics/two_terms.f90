@@ -7,7 +7,7 @@
 program two_terms
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_two_term_law, only: two_term_t
-    use milca_scaling_posterior, only: hierarchy_level_t, scaling_prior_t
+    use fortinfer_hierarchy, only: hierarchy_level_t, hierarchy_prior_t
     use scaling_table, only: read_table, number_of, split
     implicit none
     integer, parameter :: p = 9, laws = 3, chains = 4, draws = 4000
@@ -89,7 +89,7 @@ contains
             mean(1) = sum(barrier(x(rows, :)))/size(rows); width(1) = 0.5_dp; width(2:p + 1) = 0.2_dp
             mean(2:p + 1) = [0.4_dp, 1.6_dp, 0.0_dp, -1.0_dp, 2.6_dp, 0.0_dp, 1.0_dp + 1.2_dp*elongated(rows), 1.6_dp, 0.0_dp]
         end select
-        call fit%setup(x(rows, :), y(rows), level, shot(rows), scaling_prior_t(), mean, width)
+        call fit%setup(x(rows, :), y(rows), level, shot(rows), hierarchy_prior_t(), mean, width)
         if (.not. fit%good) return
         allocate (start(fit%parameters)); start = 0; start(:fit%scales) = log(0.1_dp)
         if (law == 2) start(fit%scales + 2:fit%scales + p + 1) = 0.2_dp

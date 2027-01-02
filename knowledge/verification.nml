@@ -268,7 +268,7 @@
     parameter = '\rho_*/\rho_{*0}', range_lo = 0.94, range_hi = 1, term = 'transport with other scaling than gyro-Bohm', neglected = 0.11, error = 1e-3, 0.03, deviation = 0.114,
     cause = 'the law gives -2.69, gyro-Bohm transport -3', shared = 'none', test = 'model_pairs_similarity', 'scaling_law' /
 &pair name = 'posterior_wide_priors', first = 'confinement_posterior', second = 'confinement_law', kind = 'limit', configuration = 'both', quantity = 'exponents at the maximum of the restricted likelihood',
-    parameter = '1/\text{width of the priors}', range_lo = 1e-6, range_hi = 1e-4, term = 'priors', neglected = 1e-8, error = 1e-9, 1e-9, deviation = 2.1e-9, shared = 'mean of the inputs of a device', test = 'scaling_posterior' /
+    parameter = '1/\text{width of the priors}', range_lo = 1e-6, range_hi = 1e-4, term = 'priors', neglected = 1e-8, error = 1e-9, 1e-9, deviation = 2.1e-9, shared = 'mean of the inputs of a device', test = 'fortinfer/hierarchy' /
 &pair name = 'trend_difference', first = 'confinement_posterior', second = 'confinement_law', kind = 'equations', configuration = 'both', quantity = 'exponent between devices minus that inside them',
     parameter = '\text{devices}', range_lo = 12, range_hi = 12, error = 6e-3, 1e-9, deviation = 1.2e-3, shared = 'equal rows per device', test = 'scaling_diagnosis' /
 

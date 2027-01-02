@@ -1,15 +1,15 @@
 # Models with coefficients from measurements on many devices, and the error budget of model chains.
-# FortInfer samples the posterior of scaling laws. It reuses the fortnum target.
-set(MILCA_FORTINFER_REVISION "c957ff6e114157f1ddce862dc632d40507d59716")
+# FortInfer owns the statistics: posterior distributions, evidence, comparison of models.
+set(MILCA_FORTINFER_REVISION "f78ae5f49334668a66711e8755fb9fc7a098fb9e")
 FetchContent_Declare(fortinfer
     GIT_REPOSITORY https://github.com/lazy-fortran/fortinfer.git
     GIT_TAG ${MILCA_FORTINFER_REVISION})
 FetchContent_MakeAvailable(fortinfer)
 target_link_libraries(milca_empirical PUBLIC fortinfer)
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
-    src/empirical/posterior_checks.f90 src/empirical/scaling_posterior.f90
-    src/empirical/law_average.f90 src/empirical/scaling_diagnosis.f90 src/empirical/scaling_variables.f90
-    src/empirical/smooth_discrepancy.f90 src/empirical/two_term_law.f90
+ 
+  src/empirical/scaling_diagnosis.f90 src/empirical/scaling_variables.f90
+  src/empirical/two_term_law.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_beams.f90
     src/empirical/operating_map.f90
@@ -33,8 +33,7 @@ milca_test_labels(power_ledger_share fast CLASSES core TARGETS test_power_ledger
 milca_test_labels(power_ledger_boundary fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
-foreach(name model_budget scaling_law scaling_diagnosis scaling_posterior scaling_variables law_average model_chain
-        smooth_discrepancy two_term_law confinement_laws)
+foreach(name model_budget scaling_law scaling_diagnosis scaling_variables model_chain two_term_law confinement_laws)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
     add_test(NAME ${name} COMMAND test_${name} ${CMAKE_SOURCE_DIR}/knowledge)
@@ -136,6 +135,10 @@ if(MILCA_BUILD_EXTRAS)
     # The names of all tests, known at the end of the configuration, for the table of model pairs
     function(milca_write_test_names)
         get_property(names DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY TESTS)
+        # Tables cite the tests of the pinned FortInfer as fortinfer/NAME
+        file(GLOB upstream RELATIVE ${fortinfer_SOURCE_DIR}/test ${fortinfer_SOURCE_DIR}/test/test_*.f90)
+        list(TRANSFORM upstream REPLACE "test_(.*)\\.f90" "fortinfer/\\1")
+        list(APPEND names ${upstream})
         list(JOIN names "\n" text)
         file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/registered_tests.txt CONTENT "${text}\n")
     endfunction()

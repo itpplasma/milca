@@ -6,11 +6,10 @@ program test_scaling_diagnosis
     use fortnum_rng, only: rng_t, rng_seed, rng_normal
     use fortnum_status, only: fortnum_status_t
     use milca_scaling_diagnosis
-    use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t, POSTERIOR_OK
+    use fortinfer_hierarchy, only: hierarchy_t, hierarchy_level_t, hierarchy_prior_t, POSTERIOR_OK
     implicit none
     logical :: failed = .false.
 
-    call tables()
     call distances()
     call numbers()
     call paradox()
@@ -34,39 +33,6 @@ contains
         logical, intent(in) :: good
         call check(name, merge(0.0_dp, 1.0_dp, good), 0.5_dp)
     end subroutine require
-
-    subroutine tables()
-        ! Abramowitz and Stegun, tables 26.10 (t) and 26.9 (F). Exact limits for 13 of 16 from the zeros of
-        ! the binomial sums, here summed. 3.33 is rounded by up to 0.005, which is 2e-4 of the probability
-        real(dp) :: q, tail
-        integer :: j
-        call check('t, 5 %, 1 degree of freedom: 12.706', abs(student_quantile(0.05_dp, 1.0_dp) - 12.706_dp), 6e-4_dp)
-        call check('t, 5 %, 10: 2.228', abs(student_quantile(0.05_dp, 10.0_dp) - 2.228_dp), 6e-4_dp)
-        call check('t, 1 %, 30: 2.750', abs(student_quantile(0.01_dp, 30.0_dp) - 2.750_dp), 6e-4_dp)
-        call check('F, 5 %, 5 and 10: 3.33', abs(fisher_tail(3.33_dp, 5.0_dp, 10.0_dp) - 0.05_dp), 2e-4_dp)
-        call check('F, 1 %, 8 and 4: 14.80', abs(fisher_tail(14.80_dp, 8.0_dp, 4.0_dp) - 0.01_dp), 1e-5_dp)
-        q = binomial_limit(13, 16, .true.); tail = 0
-        do j = 13, 16
-            tail = tail + choose(16, j)*q**j*(1 - q)**(16 - j)
-        end do
-        call check('13 of 16, lower limit', abs(tail - 0.025_dp), 1e-12_dp)
-        q = binomial_limit(13, 16, .false.); tail = 0
-        do j = 0, 13
-            tail = tail + choose(16, j)*q**j*(1 - q)**(16 - j)
-        end do
-        call check('13 of 16, upper limit', abs(tail - 0.025_dp), 1e-12_dp)
-        call check('largest difference, 3 devices', &
-            abs(calibration_distance([0.1_dp, 0.2_dp, 0.9_dp]) - (2/3.0_dp - 0.2_dp)), 1e-14_dp)
-    end subroutine tables
-
-    pure real(dp) function choose(n, k) result(c)
-        integer, intent(in) :: n, k
-        integer :: i
-        c = 1
-        do i = 1, k
-            c = c*(n - k + i)/i
-        end do
-    end function choose
 
     subroutine distances()
         ! T^2/(devices - 1) + 1 is the ratio of the determinants of the sums of squares with and without the
@@ -270,7 +236,7 @@ contains
         type(rng_t) :: generator
         type(fortnum_status_t) :: status
         type(trend_t), allocatable :: trend(:)
-        type(scaling_posterior_t) :: fit
+        type(hierarchy_t) :: fit
         real(dp), allocatable :: x(:, :), y(:), both(:, :), mean(:, :), b(:, :)
         integer, allocatable :: at(:)
         real(dp) :: centre, width, error
@@ -281,7 +247,7 @@ contains
         call device_means(x, at, mean)
         allocate (both(size(y), 2)); both(:, 1) = x(:, 1); both(:, 2) = mean(at, 1)
         call fit%setup(both, y, [hierarchy_level_t(at, .true.)], [integer ::], both(:0, :), y(:0), &
-            scaling_prior_t(level=100.0_dp, exponent=100.0_dp, group=10.0_dp, slope=10.0_dp, row=10.0_dp), .false.)
+            hierarchy_prior_t(level=100.0_dp, exponent=100.0_dp, group=10.0_dp, slope=10.0_dp, row=10.0_dp), .false.)
         call fit%approximate(draws, 1_int64)
         call require('posterior: reliable', fit%status == POSTERIOR_OK)
         b = fit%coefficients()

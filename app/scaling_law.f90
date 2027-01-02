@@ -43,19 +43,20 @@
 !! of its variance at the rows, default 0.01, or of `features` ones, default 2000.
 program scaling_law
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
-    use milca_law_average, only: stacking_weights, pseudo_weights, bridge_evidence
-    use milca_posterior_checks, only: mixture_log_density, mixture_cdf, mixture_quantile
+    use fortinfer_weights, only: stacking_weights, pseudo_weights
+    use fortinfer_mixture, only: mixture_log_density, mixture_cdf, mixture_quantile
     use milca_scaling_diagnosis, only: trend_t, distance_t, find_trends, device_slopes, slopes_disagree, &
-        find_distance, dimensionless_map, device_means, binomial_limit, calibration_distance, &
-        calibration_limit, FALSE_ALARM, TREND_AGREES, TREND_OPEN, TREND_SIZE, TREND_SIGN
-    use milca_scaling_law, only: scaling_law_t, similarity_constraint, LAW_OK
-    use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t, &
+        find_distance, dimensionless_map, device_means, FALSE_ALARM, TREND_AGREES, TREND_OPEN, TREND_SIZE, TREND_SIGN
+    use fortinfer_tails, only: binomial_limit, calibration_distance, calibration_limit
+    use fortinfer_random_effects, only: random_effects_t, RANDOM_EFFECTS_OK
+    use milca_scaling_law, only: similarity_constraint
+    use fortinfer_hierarchy, only: hierarchy_evidence, hierarchy_t, hierarchy_level_t, hierarchy_prior_t, &
         sampling_t, POSTERIOR_OK
-    use milca_smooth_discrepancy, only: smooth_discrepancy_t
+    use fortinfer_process, only: process_features_t
     use milca_scaling_variables, only: scaling_variables_t, scan_mean, variable_name
     implicit none
     integer, parameter :: most = 16
-    type(scaling_law_t) :: fitted
+    type(random_effects_t) :: fitted
     character(1024) :: path, file
     character(256) :: reason
     character(32) :: device, output, inputs(most), roles(most), name, label
@@ -79,10 +80,10 @@ program scaling_law
         real(dp), allocatable :: design(:, :), offset(:), width(:), rest(:)
         real(dp) :: amplitude = 0
         logical :: power = .true.
-        type(smooth_discrepancy_t) :: process
+        type(process_features_t) :: process
     end type design_t
     type :: fit_t
-        type(scaling_posterior_t) :: fit
+        type(hierarchy_t) :: fit
     end type fit_t
     type :: mode_t
         real(dp), allocatable :: at(:)
@@ -137,7 +138,7 @@ program scaling_law
     call read_statements()
     call set_constraint()
     call fitted%fit(x, y, at, constraint, value)
-    if (fitted%status /= LAW_OK) call fail('the inputs do not determine the exponents')
+    if (fitted%status /= RANDOM_EFFECTS_OK) call fail('the inputs do not determine the exponents')
     call print_law()
     call print_trends()
     call print_left_out()
@@ -407,7 +408,7 @@ contains
 
     subroutine print_left_out()
         ! Each device is predicted by a fit to the others
-        type(scaling_law_t) :: other
+        type(random_effects_t) :: other
         logical :: inside(size(y))
         real(dp) :: guess(size(y)), error(size(y)), ratio(size(devices)), measured, spread_
         integer :: k, j, rows
@@ -417,7 +418,7 @@ contains
             inside = at /= k; rows = count(.not. inside)
             call other%fit(x(pack([(j, j=1, size(y))], inside), :), pack(y, inside), &
                 pack(merge(at - 1, at, at > k), inside), constraint, value)
-            if (other%status /= LAW_OK) call fail('no fit without '//trim(devices(k)))
+            if (other%status /= RANDOM_EFFECTS_OK) call fail('no fit without '//trim(devices(k)))
             call other%predict(sum(x, 1, spread(.not. inside, 2, p))/rows, measured, sigma)
             measured = sum(y, .not. inside)/rows - measured
             ! The mean of few rows scatters as well
@@ -655,7 +656,7 @@ contains
 
     subroutine set_up(fit, rows, levels, without, which, only_mode, start)
         ! levels: the rows of the levels class, device, configuration that are in use
-        type(scaling_posterior_t), intent(out) :: fit
+        type(hierarchy_t), intent(out) :: fit
         integer, intent(in) :: rows(:)
         integer, intent(out), allocatable :: levels(:)
         character(*), intent(in), optional :: without
@@ -671,7 +672,7 @@ contains
         real(dp), allocatable :: mean(:), width(:), b(:, :), at_b(:)
         integer :: pass, passes
         logical :: good
-        type(scaling_prior_t) :: prior
+        type(hierarchy_prior_t) :: prior
         real(dp) :: covariance(p + 1, p + 1, 1)
         integer, allocatable :: number(:)
         integer :: k, i, part, c
@@ -751,7 +752,7 @@ contains
     end subroutine set_up
 
     subroutine find_modes()
-        type(scaling_posterior_t) :: fit
+        type(hierarchy_t) :: fit
         integer, allocatable :: levels(:)
         logical :: good
         integer :: k, c, j
@@ -914,7 +915,7 @@ contains
 
     subroutine print_widening(fit, group, middle, mean, variance)
         ! How much of the interval comes from the distance to the data: the same device in their middle
-        type(scaling_posterior_t), intent(in) :: fit
+        type(hierarchy_t), intent(in) :: fit
         integer, intent(in) :: group(:)
         real(dp), intent(in) :: middle(:, :), mean(:), variance(:)
         real(dp), allocatable :: m(:), v(:)
@@ -970,7 +971,7 @@ contains
     end function half_width
 
     subroutine print_diagnosis(fit)
-        type(scaling_posterior_t), intent(in) :: fit
+        type(hierarchy_t), intent(in) :: fit
         print '(a, f9.3, a, f6.3, a, f5.2)', 'ln evidence (normal errors) ', fit%log_evidence, ' +- ', &
             fit%log_evidence_error, ', khat ', fit%khat
         if (method == 'sample' .and. .not. allocated(fit%rhat)) call fail('the chains did not start')
@@ -985,7 +986,7 @@ contains
         real(dp), intent(out) :: score(:)
             !! ln of the predictive density of each device
         logical, intent(in) :: show
-        type(scaling_posterior_t) :: fit
+        type(hierarchy_t) :: fit
         integer, allocatable :: inside(:), outside(:), levels(:), group(:)
         real(dp), allocatable :: mean(:), variance(:)
         ! Designs whose evidence is smaller by this factor get no draws, exp(-30) = 1e-13 of all
@@ -1083,7 +1084,7 @@ contains
                     end if
                     if (fit%status /= POSTERIOR_OK) call fail('no reliable posterior of the law '//trim(name))
                     if (method == 'sample') then
-                        call bridge_evidence(fit, chains, int(seed, int64), fit%log_evidence, fit%log_evidence_error, good)
+                        call hierarchy_evidence(fit, chains, int(seed, int64), fit%log_evidence, fit%log_evidence_error, good)
                         if (.not. good) call fail('no marginal likelihood of '//trim(name))
                     end if
                     if (size(designs) > 1) print '(a, 2f6.2, a, f10.3)', 'amplitude, length ', designs(k)%amplitude, &

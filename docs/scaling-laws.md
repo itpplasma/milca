@@ -229,7 +229,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 
 ### Checks
 
-`test/test_scaling_posterior.f90`, `test/test_law_average.f90` and `test/test_smooth_discrepancy.f90`.
+The fits, the marginal likelihood and the weights come from [FortInfer](https://github.com/lazy-fortran/fortinfer), with the tests `hierarchy`, `weights` and `process` there.
 
 | Check | Agreement |
 |---|---|
@@ -666,8 +666,8 @@ project](prediction-roadmap.md#repositories).
 
 `test/test_scaling_diagnosis.f90` checks the warnings on cases built for each, on good cases and by their rate on synthetic devices, the distances against ratios of
 determinants, and the difference between the trends against the posterior.
-`test/test_scaling_law.f90` checks the variances against the closed estimate of a balanced design, the fit against a solve
-with the full covariance matrix of all rows, and the constraint against confinement times built from dimensionless numbers.
+The test `random_effects` of FortInfer checks the variances against the closed estimate of a balanced design, the fit against a solve
+with the full covariance matrix of all rows. `test/test_scaling_law.f90` checks the constraint against confinement times built from dimensionless numbers.
 
 The [posterior distribution](#posterior-distribution) needs one more namelist. Several `&law` are compared and averaged.
 

@@ -51,7 +51,7 @@ OMP_NUM_THREADS=16,4 OMP_MAX_ACTIVE_LEVELS=2 BUILD/benchmark_two_terms groups.cs
 | SciPy (ODRPACK) | | BSD | regression with errors in all variables |
 | VMEC++ | 0.9.5 | MIT | equilibria of stellarators |
 | [TORAX](https://github.com/google-deepmind/torax) with fusion_surrogates (QLKNN 7/11) | 2.0.0 | Apache 2.0 | confinement time of the same rows |
-| [scikit-learn](https://scikit-learn.org) | 1.10.0 | BSD | Gaussian process, `test/test_smooth_discrepancy.f90` |
+| [scikit-learn](https://scikit-learn.org) | 1.10.0 | BSD | Gaussian process, test `process` of FortInfer |
 | [SciPy](https://scipy.org) | 1.18.1 | BSD | Gaussian process with all levels, the same test and `process_rows.py` |
 
 ## Priors with half and twice the scales

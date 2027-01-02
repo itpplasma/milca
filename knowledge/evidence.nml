@@ -342,9 +342,9 @@
 &evidence rung = 'confinement_law', step = 'measurements', against = 'W7-X at 0.5 MW, ISS04 with factor 1', quantity = 'confinement time', deviation = 0.99, error = 0.0, 0.22,
     cause = 'unknown, the laws agree at 2 MW', link = 'docs/confinement-laws.md#stellarators' /
 &evidence rung = 'confinement_law', step = 'limits', against = 'balanced design', quantity = 'variances inside and between devices', deviation = 1e-6, error = 1e-6, 0.0,
-    test = 'scaling_law', link = 'docs/scaling-laws.md#program' /
+    test = 'fortinfer/random_effects', link = 'docs/scaling-laws.md#program' /
 &evidence rung = 'confinement_posterior', step = 'limits', against = 'full covariance matrix of all rows', quantity = 'ln of the density, absolute', deviation = 1e-13, error = 1e-13, 1e-13,
-    test = 'scaling_posterior', link = 'docs/scaling-laws.md#checks' /
+    test = 'fortinfer/hierarchy', link = 'docs/scaling-laws.md#checks' /
 &evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'confinement time of ITER from 16 tokamaks', deviation = 0.003, error = 0.005, 0.005,
     shared = 'data and priors', link = 'benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro' /
 &evidence rung = 'confinement_posterior', step = 'limits', against = 'exact linear constraint', quantity = 'exponent under a prior of small width', deviation = 3e-8, error = 1e-7, 0.0,
@@ -354,7 +354,7 @@
 &evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'power exponent, synthetic law with errors in an input', deviation = 0.01, error = 0.01, 0.01,
     cause = 'error of the draws', shared = 'priors', link = 'docs/scaling-laws.md#checks' /
 &evidence rung = 'confinement_posterior', step = 'codes', against = 'scikit-learn 1.10', quantity = 'Gaussian process: ln of the marginal likelihood, mean and variance, absolute', deviation = 4e-10, error = 5e-9, 5e-9,
-    test = 'smooth_discrepancy', link = 'docs/scaling-laws.md#checks' /
+    test = 'fortinfer/process', link = 'docs/scaling-laws.md#checks' /
 &evidence rung = 'confinement_posterior', step = 'measurements', against = '16 tokamaks, each left out', quantity = 'share inside the 68 % interval', deviation = 0.19, error = 0.17, 0.0,
     cause = 'sampling error of 13 of 16', shared = 'devices used to develop the method', link = 'docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels' /
 &evidence rung = 'confinement_posterior', step = 'measurements', against = '10 stellarators, each left out', quantity = 'share inside the 68 % interval', deviation = 0.17, error = 0.22, 0.0,

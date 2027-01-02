@@ -4,12 +4,12 @@ module milca_scaling_diagnosis
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_cholesky, only: cholesky_factorization_t
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
-    use milca_scaling_law, only: scaling_law_t, LAW_OK
+    use fortinfer_random_effects, only: random_effects_t, RANDOM_EFFECTS_OK
+    use fortinfer_tails, only: student_tail, student_quantile, fisher_tail
     implicit none
     private
     public :: trend_t, distance_t, find_trends, device_slopes, slopes_disagree, find_distance, &
-        dimensionless_map, device_means, student_tail, student_quantile, fisher_tail, binomial_limit, &
-        calibration_distance, calibration_limit
+        dimensionless_map, device_means
     integer, parameter, public :: TREND_AGREES = 0, TREND_OPEN = 1, TREND_SIZE = 2, TREND_SIGN = 3
     real(dp), parameter, public :: FALSE_ALARM = 0.05_dp
         !! Share of good data that raise a warning
@@ -126,7 +126,7 @@ contains
         integer, intent(in) :: at(:)
         type(trend_t), allocatable, intent(out) :: trend(:)
         logical, intent(out) :: good
-        type(scaling_law_t) :: law
+        type(random_effects_t) :: law
         real(dp), allocatable :: mean(:, :), zy(:, :), sums(:, :), squares(:, :, :), inner(:, :, :)
         real(dp) :: b(size(x, 2)), inverse(size(x, 2), size(x, 2)), rest, origin(size(x, 2) + 1)
         real(dp) :: middle(size(x, 2) + 1), information(size(x, 2), size(x, 2)), part(size(x, 2))
@@ -188,7 +188,7 @@ contains
         used = pack([(j, j=1, p)], [(sum(zy(:, j)**2) > 1e-12_dp*sum(x(:, j)**2 + 1), j=1, p)])
         if (size(used) > 0) then
             call law%fit(zy(:, used), y, at, zy(:0, used), y(:0))
-            if (law%status == LAW_OK) then
+            if (law%status == RANDOM_EFFECTS_OK) then
                 do k = 1, size(used)
                     j = used(k)
                     trend(j)%inside = law%b(k + 1); trend(j)%scatter = law%sigma_device(k + 1)
@@ -244,7 +244,7 @@ contains
         ! (S - S l (1 + l S l)^-1 l S)/sigma^2 with l = ratio of the scatter of exponents to that of rows
         real(dp), intent(in) :: s(:, :)
         integer, intent(in) :: used(:)
-        type(scaling_law_t), intent(in) :: law
+        type(random_effects_t), intent(in) :: law
         real(dp), intent(out) :: information(:, :)
         real(dp) :: k(size(used), size(used)), inverse(size(used), size(used)), ls(size(used), size(used))
         real(dp) :: l(size(used))
@@ -421,100 +421,4 @@ contains
         end function unit
     end subroutine dimensionless_map
 
-    pure real(dp) function beta_ratio(x, y, a, b) result(f)
-        ! Regularised incomplete beta function I_x(a, b), y = 1 - x, by the continued fraction
-        ! 26.5.8 of Abramowitz and Stegun with the method of Lentz
-        real(dp), intent(in) :: x, y, a, b
-        real(dp) :: front, c, d, term, u, v, p, q
-        integer :: m
-        f = merge(0.0_dp, 1.0_dp, x <= 0)
-        if (x <= 0 .or. y <= 0) return
-        u = x; v = y; p = a; q = b
-        if (x > (a + 1)/(a + b + 2)) then
-            u = y; v = x; p = b; q = a
-        end if
-        front = exp(log_gamma(p + q) - log_gamma(p) - log_gamma(q) + p*log(u) + q*log(v))/p
-        c = 1; d = 1/(1 - (p + q)*u/(p + 1)); f = d
-        do m = 1, 2000
-            term = m*(q - m)*u/((p + 2*m - 1)*(p + 2*m))
-            d = 1/(1 + term*d); c = 1 + term/c; f = f*c*d
-            term = -(p + m)*(p + q + m)*u/((p + 2*m)*(p + 2*m + 1))
-            d = 1/(1 + term*d); c = 1 + term/c; f = f*c*d
-            if (abs(c*d - 1) < 1e-15_dp) exit
-        end do
-        f = front*f
-        if (x > (a + 1)/(a + b + 2)) f = 1 - f
-    end function beta_ratio
-
-    pure real(dp) function student_tail(t, nu) result(q)
-        !! Probability of a larger |t| of Student's distribution
-        real(dp), intent(in) :: t, nu
-        q = beta_ratio(nu/(nu + t**2), t**2/(nu + t**2), nu/2, 0.5_dp)
-    end function student_tail
-
-    pure real(dp) function fisher_tail(f, a, b) result(q)
-        !! Probability of a larger ratio of variances with a and b degrees of freedom
-        real(dp), intent(in) :: f, a, b
-        q = beta_ratio(b/(b + a*f), a*f/(b + a*f), b/2, a/2)
-    end function fisher_tail
-
-    pure real(dp) function student_quantile(q, nu) result(t)
-        !! |t| that is exceeded with the probability q
-        real(dp), intent(in) :: q, nu
-        real(dp) :: low, high
-        integer :: i
-        low = -30; high = 60
-        do i = 1, 60
-            t = 0.5_dp*(low + high)
-            if (student_tail(exp(t), nu) > q) then
-                low = t
-            else
-                high = t
-            end if
-        end do
-        t = exp(t)
-    end function student_quantile
-
-    pure real(dp) function binomial_limit(hits, n, lower) result(q)
-        !! Exact limits of a probability at 95 % from hits of n (Clopper and Pearson 1934)
-        integer, intent(in) :: hits, n
-        logical, intent(in) :: lower
-        real(dp) :: low, high, tail
-        integer :: i
-        q = merge(0.0_dp, 1.0_dp, lower)
-        if (hits == merge(0, n, lower)) return
-        low = 0; high = 1
-        do i = 1, 60
-            ! Probability of at least hits successes: I_q(hits, n - hits + 1)
-            q = 0.5_dp*(low + high)
-            if (lower) then
-                tail = beta_ratio(q, 1 - q, real(hits, dp), n - hits + 1.0_dp)
-            else
-                tail = beta_ratio(1 - q, q, real(n - hits, dp), hits + 1.0_dp)
-            end if
-            if ((tail > 0.025_dp) .eqv. lower) then
-                high = q
-            else
-                low = q
-            end if
-        end do
-    end function binomial_limit
-
-    pure real(dp) function calibration_distance(position) result(d)
-        !! Largest difference between the share of devices below a quantile and the stated one
-        real(dp), intent(in) :: position(:)
-            !! Quantile of each measured value in its own prediction
-        real(dp) :: n
-        integer :: k
-        n = size(position); d = 0
-        do k = 1, size(position)
-            d = max(d, count(position <= position(k))/n - position(k), position(k) - count(position < position(k))/n)
-        end do
-    end function calibration_distance
-
-    pure real(dp) function calibration_limit(n) result(d)
-        !! Exceeded by correct predictions of n devices in 5 % of the cases (Stephens 1970)
-        integer, intent(in) :: n
-        d = 1.358_dp/(sqrt(real(n, dp)) + 0.12_dp + 0.11_dp/sqrt(real(n, dp)))
-    end function calibration_limit
 end module milca_scaling_diagnosis

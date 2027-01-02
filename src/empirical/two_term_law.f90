@@ -11,14 +11,14 @@ module milca_two_term_law
     use fortnum_rng, only: rng_t, rng_seed, rng_split, rng_normal
     use fortnum_status, only: fortnum_status_t, status_set, FORTNUM_OK, FORTNUM_DOMAIN_ERROR
     use fortinfer_nuts, only: nuts_sample, nuts_options_t, nuts_result_t
-    use milca_posterior_checks, only: split_rhat, effective_size
-    use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t, POSTERIOR_OK
+    use fortinfer_chains, only: split_rhat, effective_size
+    use fortinfer_hierarchy, only: hierarchy_t, hierarchy_level_t, hierarchy_prior_t, POSTERIOR_OK
     implicit none
     private
     public :: two_term_t
 
     type :: two_term_t
-        type(scaling_posterior_t) :: total, edge
+        type(hierarchy_t) :: total, edge
             !! Groups and standard deviations of ln tau and of ln tau_edge
         logical :: measured = .false., good = .false.
         integer :: p = 0, scales = 0, parameters = 0
@@ -41,7 +41,7 @@ contains
             !! Logarithms, x(row, input), y of tau
         type(hierarchy_level_t), intent(in) :: level(:)
         integer, intent(in) :: discharge(:)
-        type(scaling_prior_t), intent(in) :: prior
+        type(hierarchy_prior_t), intent(in) :: prior
             !! That of the standard deviations counts
         real(dp), intent(in) :: mean(:), width(:)
             !! Of (a_0, a, c_0, c), the constants at the mean of the inputs

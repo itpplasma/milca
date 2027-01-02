@@ -4,6 +4,8 @@ fortnum:ad/fortnum_ad_interfaces
 here:lapack_small
 fortnum:linalg/fortnum_cholesky
 fortopt:fortopt_bfgs
+fortinfer:fortinfer_tails
+fortinfer:fortinfer_random_effects
 empirical/scaling_law
 empirical/scaling_diagnosis
 here:browser
