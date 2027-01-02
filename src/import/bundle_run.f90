@@ -197,22 +197,18 @@ contains
         type(shop_t), intent(inout) :: shop
         real(dp), parameter :: per_reaction = reaction_energy(CHANNEL_DT)*1.0e6_dp*charge
         type(shells_t) :: many, few
-        real(dp) :: fine(5), coarse(5), moved(5, 2), input(5), edge_error
+        real(dp) :: fine(5), coarse(5), input(5), edge_error
         real(dp), dimension(2) :: e, i, n !! with many and few shells
         integer :: k
         real(dp) :: start
         start = seconds()
         many = shells(eq, nfp, 40); few = shells(eq, nfp, 20)
-        call integrate(p, many, [0.0_dp, 0.0_dp], fine)
-        call integrate(halved(p), few, [0.0_dp, 0.0_dp], coarse)
+        call integrate(p, many, fine)
+        call integrate(halved(p), few, coarse)
         edge_error = 0
         if (allocated(self%gfile)) edge_error = volume_error(shop%directory//'/'//shop%equilibrium, fine(1))
         input = -1
-        if (p%complete .and. p%errors) then
-            call integrate(p, many, [1.0_dp, 0.0_dp], moved(:, 1))
-            call integrate(p, many, [0.0_dp, 1.0_dp], moved(:, 2))
-            input = sqrt((moved(:, 1) - fine)**2 + (moved(:, 2) - fine)**2)
-        end if
+        if (p%complete .and. p%errors) call moved_integrals(self, many, fine, input)
         call done(shop, 'account', '', seconds() - start)
         ! Errors of shells, nodes and of the shape of the last surface add to each integral
         coarse = abs(fine - coarse) + edge_error*abs(fine)
@@ -302,32 +298,71 @@ contains
         end subroutine thin
     end function halved
 
-    subroutine integrate(p, grid, shift, sums)
-        !! Volume, energy [J], bremsstrahlung [W], D-T reactions [1/s], electrons. shift moves
-        !! density and temperature of all species by that many standard deviations of the electrons
+    subroutine moved_integrals(self, grid, sums, input)
+        !! Standard deviations of the integrals from independent errors: density of all species
+        !! together, which keeps the plasma neutral, temperature of the electrons and all ions that
+        !! state no error of their own, and density and temperature of each ion that states one
+        type(bundle_t), intent(in) :: self
+        type(shells_t), intent(in) :: grid
+        real(dp), intent(in) :: sums(5)
+        real(dp), intent(out) :: input(5)
+        type(bundle_t) :: b
+        integer :: j
+        input = 0
+        b = self
+        b%density = self%density + self%density_error
+        do j = 1, size(self%ions)
+            b%ions(j)%density = self%ions(j)%density*(b%density/self%density)
+            if (allocated(self%ions(j)%fast)) b%ions(j)%fast = self%ions(j)%fast*(b%density/self%density)
+        end do
+        call move()
+        b%temperature = self%temperature + self%temperature_error
+        do j = 1, size(self%ions)
+            if (.not. allocated(self%ions(j)%temperature_error)) b%ions(j)%temperature = &
+                self%ions(j)%temperature*(b%temperature/self%temperature)
+        end do
+        call move()
+        do j = 1, size(self%ions)
+            if (allocated(self%ions(j)%density_error)) then
+                b%ions(j)%density = self%ions(j)%density + self%ions(j)%density_error
+                call move()
+            end if
+            if (allocated(self%ions(j)%temperature_error)) then
+                b%ions(j)%temperature = self%ions(j)%temperature + self%ions(j)%temperature_error
+                call move()
+            end if
+        end do
+    contains
+        subroutine move()
+            real(dp) :: other(5)
+            call integrate(resampled(b), grid, other)
+            input = sqrt(input**2 + (other - sums)**2)
+            b = self
+        end subroutine move
+    end subroutine moved_integrals
+
+    subroutine integrate(p, grid, sums)
+        !! Volume, energy [J], bremsstrahlung [W], D-T reactions [1/s], electrons
         type(plasma_t), intent(in) :: p
         type(shells_t), intent(in) :: grid
-        real(dp), intent(in) :: shift(2)
         real(dp), intent(out) :: sums(5)
-        real(dp) :: n, t, rate, slope, l, dl, electrons, ions
+        real(dp) :: rate, slope, l, dl, electrons, ions
         integer :: k
         sums = 0
         sums(1) = sum(grid%volume)
         if (.not. p%complete) return
         do k = 1, size(grid%x)
             associate (w => grid%volume(k), x => grid%x(k))
-                n = 1 + shift(1)*between(p%x, p%density_error, x)
-                t = 1 + shift(2)*between(p%x, p%temperature_error, x)
-                electrons = n*between(p%x, p%density, x)
-                sums(2) = sums(2) + w*1.5_dp*n*t*between(p%x, p%pressure, x)
+                electrons = between(p%x, p%density, x)
+                sums(2) = sums(2) + w*1.5_dp*between(p%x, p%pressure, x)
                 sums(5) = sums(5) + w*electrons
-                call bremsstrahlung(t*between(p%x, p%temperature, x), between(p%x, p%zeff, x), l, dl)
+                call bremsstrahlung(between(p%x, p%temperature, x), between(p%x, p%zeff, x), l, dl)
                 sums(3) = sums(3) + w*electrons**2*l
-                ions = t*between(p%x, p%ion_temperature, x)
+                ions = between(p%x, p%ion_temperature, x)
                 ! Below the range of the fit the rate is less than 1e-10 of that at 10 keV
                 if (ions < 200) cycle
                 call dt_reactivity(ions*1.0e-3_dp, rate, slope)
-                sums(4) = sums(4) + w*n**2*rate*between(p%x, p%deuterium, x)*between(p%x, p%tritium, x)
+                sums(4) = sums(4) + w*rate*between(p%x, p%deuterium, x)*between(p%x, p%tritium, x)
             end associate
         end do
     end subroutine integrate

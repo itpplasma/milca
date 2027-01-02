@@ -159,6 +159,16 @@ contains
             if (r%values(k)%name == 'thermal energy') call check('its error from the input', &
                 r%values(k)%input/r%values(k)%value, sqrt(0.1_dp**2 + 0.05_dp**2), 1.0e-6_dp)
         end do
+        ! The first ion, a quarter of the pressure, states errors of its own. It no longer follows the
+        ! temperature error of the electrons
+        b%ions(1)%density_error = 0.08_dp*b%ions(1)%density
+        b%ions(1)%temperature_error = 0.3_dp*b%ions(1)%temperature
+        call bundle_run_all(b, '.', '/nowhere', r, message)
+        do k = 1, size(r%values)
+            if (r%values(k)%name == 'thermal energy') call check('its error with one of a single ion', &
+                r%values(k)%input/r%values(k)%value, sqrt(0.05_dp**2 + (0.1_dp*0.75_dp)**2 &
+                + (0.08_dp/4)**2 + (0.3_dp/4)**2), 1.0e-6_dp)
+        end do
         call require('programs that are missing', count(r%models%state == 'failed') == 1 .and. &
             r%models(2)%name == 'nested_equilibrium')
     end subroutine thermal

@@ -150,7 +150,8 @@ The drift-kinetic equation takes each thermal ion of the bundle as a species of 
 scaled together so that their charge is that of the electrons, because fast ions are no species here. An ion below 1e-9 of the electrons is left out. The cost grows with the
 square of the number of species: five ions of STEP take 17 minutes on 32 cores with the errors, one kind of ions seconds. The report states the error of the model as not known.
 
-The errors in `&profiles` are applied to all species together. Those in `&ion` are not used yet.
+The errors in `&profiles` are applied to all species together, those in `&ion` to that ion alone and independently. An ion with a `temperature_error` of its own does not follow that of the electrons.
+The errors of single ions enter the integrals of `account`. The other programs take one relative error for the density and one for the temperature, so that they see those of `&profiles` only.
 
 Cost for the example: 100 s on 16 cores for two runs with the comparison.
 
