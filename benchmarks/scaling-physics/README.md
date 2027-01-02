@@ -24,6 +24,8 @@ python configurations/boundary.py w7x $D/w7x/input.W7-X_standard_configuration E
 python configurations/boundary.py atf $D/atf/ATF_output.h5 EQ 1.9
 python configurations/boundary.py hsx $D/hsx/HSX_output.h5 EQ
 python configurations/factor.py BUILD/profile_transport EQ       # 11 s on 16 threads
+python configurations/factor.py BUILD/profile_transport EQ MODES # inputs with gyrokinetic modes, for each of the six
+( cd MODES; BUILD/profile_transport modes-NAME.nml > stell-NAME.txt )      # 2 to 15 min on 32 to 64 threads, then factor.py again
 python configurations/lhd_points.py PAPER.pdf      # measured levels of LHD in factor.py, needs PyMuPDF
 
 ninja -C BUILD benchmark_two_terms

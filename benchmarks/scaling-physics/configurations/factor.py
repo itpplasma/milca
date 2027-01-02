@@ -1,8 +1,10 @@
 """Confinement of stellarators calculated from the field lines against measured levels (../protocol.md, section 4).
 
-Usage: factor.py PROFILE_TRANSPORT EQUILIBRIA. EQUILIBRIA: directory with the wout files of lhd_axis.py and
+Usage: factor.py PROFILE_TRANSPORT EQUILIBRIA [MODES]. EQUILIBRIA: directory with the wout files of lhd_axis.py and
 boundary.py. The same density, power and edge temperature in all three positions of the LHD axis, so that
 only the geometry differs. Turbulence: fits to gyrokinetic runs by averages along field lines (docs/profile-transport.md, P10 to P12).
+MODES: directory for linear gyrokinetic modes instead, without ripple and for one setting. Without stell-NAME.txt there, its input
+modes-NAME.nml is written for a run of minutes, else that output is read.
 """
 import re
 import subprocess
@@ -17,8 +19,9 @@ program, folder = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 # LHD, markers in the vector graphics of Yamada et al. 2004, 67, 36 and 16 points: geometric mean of the effective ripple, mean of
 # ln(measured/ISS04) and its standard error
 LHD = {"3.60": (0.052, -0.166, 0.020), "3.75": (0.121, -0.483, 0.015), "3.90": (0.253, -0.785, 0.026)}
+modes = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
 # Density [1e19 m^-3], power [MW], temperature at the edge [eV]
-SETTINGS = [(3, 5, 200), (3, 5, 400), (2, 2.5, 300), (5, 10, 300)]
+SETTINGS = [(3, 5, 300)] if modes else [(3, 5, 200), (3, 5, 400), (2, 2.5, 300), (5, 10, 300)]
 # Measured over ISS95, docs/scaling-laws.md#stellarators
 OTHERS = {"w7x": ((5, 5, 300), 0.009, 1.17), "atf": ((5, 1, 100), 0.0, 0.70), "hsx": ((2, 0.1, 100), 0.005, 0.73)}
 
@@ -35,16 +38,22 @@ def calculated(name, n, p, edge, effective):
     with netCDF4.Dataset(wout) as d:
         iota = np.abs(d["iotaf"][:])
         size = [float(d[k][...]) for k in ("Aminor_p", "Rmajor_p", "volavgB")]
-    deck = folder / "deck.nml"
+    deck = (modes or folder) / (f"modes-{name}.nml" if modes else "deck.nml")
     deck.write_text(f"""&profiles
-  equilibrium = '{wout}', edge = 0.9, line_turbulence = T, cells = 60
+  equilibrium = '{wout}', edge = 0.9, line_turbulence = {'F' if modes else 'T'}, cells = 60
   density = {1.1 * n}e19, {-0.3 * n}e19
   power_e = {p / 2}e6, power_i = {p / 2}e6, width_e = 0.5, width_i = 0.5
   edge_te = {edge}, edge_ti = {edge}, centre = {5 * edge}
-  model%mass = 1, model%ripple = {effective**1.5}, model%harmonic = 0.7 /
+  model%mass = 1, model%ripple = {effective**1.5}, model%harmonic = 0.7
+  mode_radii = {4 if modes else 0}, mode_tolerance = 0.02 /
 """)
-    text = subprocess.run([program, deck], capture_output=True, text=True, check=True).stdout
-    tau = float(re.search(r"tau_thermal\s+(\S+)", text).group(1))
+    if modes:
+        result = modes / f"stell-{name}.txt"
+        text = result.read_text() if result.exists() else ""
+    else:
+        text = subprocess.run([program, deck], capture_output=True, text=True, check=True).stdout
+    found = re.search(r"tau_thermal\s+(\S+)", text)
+    tau = float(found.group(1)) if found else np.nan
     law = laws(size[0], size[1], p, n, size[2], iota[round(4 / 9 * (len(iota) - 1))])
     return np.log(tau) - np.array(law)
 
@@ -83,8 +92,11 @@ def left_out(x, y, inside, error, out, factor):
 level, error = (np.array([v[k] for v in LHD.values()]) for k in (1, 2))
 names, measured = ["LHD", *OTHERS], np.log([1.22, *(v[2] for v in OTHERS.values())])
 print("| Axis, m | measured/ISS04, ln | " + " | ".join(f"{n}e19, {p} MW, {t} eV" for n, p, t in SETTINGS) + " |")
-for title, factor in (("turbulence", 0), ("turbulence and ripple", 1)):
+for title, factor in (("gyrokinetic modes", 0),) if modes else (("turbulence", 0), ("turbulence and ripple", 1)):
     table = np.array([[calculated(k, *setting, factor * e[0]) for setting in SETTINGS] for k, e in LHD.items()])
+    others = [calculated(k, *v[0], factor * v[1])[1] for k, v in OTHERS.items()]
+    if np.isnan(table).any() or np.isnan(others).any():
+        sys.exit("run the inputs in MODES first")
     change = table[:, :, 0] - table[0, :, 0]
     print(f"\n{title}")
     for k, y, d, row in zip(LHD, level, error, change):
@@ -100,7 +112,7 @@ for title, factor in (("turbulence", 0), ("turbulence and ripple", 1)):
         print(f"exponent inside LHD, {setting}: {exponent[-1][0]:.1f} +- {exponent[-1][1]:.1f}, "
               f"chi squared {(w * rest * rest).sum():.0f}")
     # The level of LHD is the mean over all positions of the axis
-    x = np.array([table[:, 0, 1].mean(), *(calculated(k, *v[0], factor * v[1])[1] for k, v in OTHERS.items())])
+    x = np.array([table[:, 0, 1].mean(), *others])
     print("exponent between the devices: {:.1f} +- {:.1f}".format(*line(x, measured)))
     print("| Device | measured/ISS95, ln | calculated | distance, width without factor | with factor | gain in ln density |")
     gain = []

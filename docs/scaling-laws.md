@@ -564,37 +564,42 @@ exponents, because only the product of the inputs is known.
 
 ### Configuration factor
 
-Turbulence calculated from averages along the field lines does not explain the differences between stellarators: when the axis of LHD moves, the measured confinement changes by 0.62 in \(\ln\tau\), the calculated one by 0.07. A factor counts if one power of it describes the configurations inside a device and the
+Turbulence calculated from averages along the field lines does not explain the differences between stellarators: when the axis of LHD moves, the measured confinement falls by 0.62 in \(\ln\tau\), while the calculated one changes by 0.07 or, with linear gyrokinetic modes, rises by 0.24. A factor counts if one power of it describes the configurations inside a device and the
 devices, brings W7-X closer and improves left-out devices ([protocol](../benchmarks/scaling-physics/protocol.md#4-configuration-factor-of-stellarators)). The candidate is the confinement time that
-[`profile_transport`](profile-transport.md) calculates with the turbulence of [field lines](profile-transport.md#stellarator-turbulence), over the law. LHD with its axis moved by a vertical field is the test inside a device: same coils, density and power.
+[`profile_transport`](profile-transport.md) calculates with the turbulence of [field lines](profile-transport.md#stellarator-turbulence) or of [linear gyrokinetic modes](profile-transport.md#modes) at four radii, over the law. LHD with its axis moved by a vertical field is the test inside a device: same coils, density and power.
 
-| LHD, axis | measured/ISS04, \(\ln\) to 3.60 m | turbulence | turbulence and effective ripple |
+| LHD, axis | measured/ISS04, \(\ln\) to 3.60 m | turbulence | turbulence and effective ripple | gyrokinetic modes |
+|---|---|---|---|---|
+| 3.60 m | 0 | 0 | 0 | 0 |
+| 3.75 m | -0.32 ± 0.03 | 0.07 | 0.03 | 0.17 |
+| 3.90 m | -0.62 ± 0.03 | 0.05 | -0.03 | 0.24 |
+
+| Device | measured/ISS95, \(\ln\) | turbulence | turbulence and effective ripple | gyrokinetic modes |
+|---|---|---|---|---|
+| LHD, mean of the positions | 0.20 | -0.05 | -0.15 | -0.07 |
+| W7-X | 0.16 | -0.15 | -0.15 | -0.10 |
+| ATF | -0.36 | -0.07 | -0.07, ripple not included | -0.01 |
+| HSX | -0.32 | -0.04 | -0.04 | -0.01 |
+
+| Test | turbulence | turbulence and effective ripple | gyrokinetic modes |
 |---|---|---|---|
-| 3.60 m | 0 | 0 | 0 |
-| 3.75 m | -0.32 ± 0.03 | 0.07 | 0.03 |
-| 3.90 m | -0.62 ± 0.03 | 0.05 | -0.03 |
-
-| Device | measured/ISS95, \(\ln\) | turbulence | turbulence and effective ripple |
-|---|---|---|---|
-| LHD, mean of the positions | 0.20 | -0.05 | -0.15 |
-| W7-X | 0.16 | -0.15 | -0.15 |
-| ATF | -0.36 | -0.07 | -0.07, ripple not included |
-| HSX | -0.32 | -0.04 | -0.04 |
-
-| Test | turbulence | turbulence and effective ripple |
-|---|---|---|
-| exponent inside LHD, 1 for a right calculation | -4.8 ± 0.4 | 1.9 ± 0.5 |
-| \(\chi^2\) of the three positions about it, one degree of freedom | 195 | 357 |
-| exponent between the devices | -2.6 ± 3.7 | -4.8 ± 1.1 |
-| W7-X from the others, without factor 0.31 in \(\ln\) | -0.16 | 0.44 |
-| gain in the score on left-out devices | -0.09 ± 0.33 | 0.00 ± 0.33 |
-| result | fails: no power describes LHD, wrong sign, no gain | fails: no power describes LHD, signs differ, no gain |
+| exponent inside LHD, 1 for a right calculation | -4.8 ± 0.4 | 1.9 ± 0.5 | -2.3 ± 0.1 |
+| \(\chi^2\) of the three positions about it, one degree of freedom | 195 | 357 | 24 |
+| exponent between the devices | -2.6 ± 3.7 | -4.8 ± 1.1 | -6.0 ± 1.3 |
+| W7-X from the others, without factor 0.31 in \(\ln\) | -0.16 | 0.44 | 0.15 |
+| gain in the score on left-out devices | -0.09 ± 0.33 | 0.00 ± 0.33 | -0.06 ± 0.55 |
+| result | fails: no power describes LHD, wrong sign, no gain | fails: no power describes LHD, signs differ, no gain | fails: no power describes LHD, exponents differ, no gain |
 
 - The exponents of the turbulence inside LHD and between the devices agree within their errors, and W7-X comes closer. By these two numbers alone the factor would pass, with the sign opposite to its meaning:
   the device with less calculated turbulence would confine worse. Four devices cannot exclude such a chance.
 - Density, power and edge temperature change the calculated numbers inside LHD by at most 0.007. The edge temperature is taken as equal in all positions. A change of the edge with the axis could carry the measured trend, but no public data show it.
 - The ripple counts with the \(1/\nu\) regime without the radial electric field, an upper limit. Fields: vacuum, LHD from its coils by VMEC++.
-- Open: the same with linear gyrokinetic modes instead of the averages along field lines.
+- Gyrokinetic modes: electromagnetic, kinetic electrons, collisions, fluxes by [(I9)](gyrokinetics.md#stellarator-flux-rule), one setting (3e19 m\(^{-3}\), 5 MW, 300 eV in LHD), no ripple. The confinement times are
+  59.5, 65.9 and 69.7 ms in LHD from 3.60 to 3.90 m, 97.2 ms in W7-X, 23.9 ms in ATF and 4.78 ms in HSX. Inside LHD they miss the measured trend by 0.86 in \(\ln\tau\).
+  The saturation rule and the other model errors leave 0.25 in each \(\ln\tau\), so 0.86 is 2.4 times the error of a difference even if they were independent between the positions. Two versions of the search for the modes
+  differ by 0.002. Points along the line change the fluxes by [up to 5 %](profile-transport.md#modes), estimated as 0.02 in \(\ln\tau\).
+- So the linear modes of a field line at equal edge temperature do not hold the cause of the lower confinement of LHD with the axis further out. Not in this calculation: ripple together with the modes, a change of the edge with
+  the axis, and zonal flows that differ between the positions.
 
 ## Program
 
