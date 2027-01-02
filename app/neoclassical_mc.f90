@@ -11,7 +11,9 @@
 !!   r_low, r_high range of the field [m]; n_r, n_theta, n_zeta its grid
 !!   radii         local: surfaces, global: edges of the bins [m]
 !!   global, width, markers, seed, step, c0, c1, longest, start: see nmc_control_t
-!!   ion_mass [kg], ion_z, lnlambda
+!!   ion_mass [kg], ion_z
+!!   lnlambda      Coulomb logarithm, by default (0) that of the plasma at each radius
+!!   errors        print the numerical errors (default), for twice the computing time
 !!   nu_star, v_e  local, one speed: conventions of Beidler et al. (2011), nu* =
 !!                 R_0 nu_D/(|iota| v), v_E = E_r/(v B_0), at v = the thermal speed
 !! /
@@ -20,6 +22,8 @@
 !!   flux r, Gamma and Q driven by dn/dr, dT/dr, E_r and all three
 !!   d r x D    local: diffusion coefficient of the markers near x = v/v_th
 !!   dstar r nu* v_E D*  local, one speed: over the plateau value of the tokamak
+!!   error steps|times ...  after a line of fluxes or D*: its change with steps twice as long, and
+!!                 with half the time before and while fluxes are taken, each with its standard error
 program neoclassical_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
@@ -31,19 +35,19 @@ program neoclassical_mc
     character(1) :: species = 'e'
     real(dp) :: minor_radius = 0, r_low = 0, r_high = 0, radii(200) = huge(1.0_dp), width = 1, &
         step = 0.25_dp, c0 = 3, c1 = 3, longest = 3e3_dp, start(2) = 0, ion_mass = 1.67262192369e-27_dp, ion_z = 1, &
-        lnlambda = 17, nu_star(100) = 0, v_e(100) = 0
+        lnlambda = 0, nu_star(100) = 0, v_e(100) = 0
     integer :: n_r = 40, n_theta = 64, n_zeta = 64, markers = 1000
     integer(int64) :: seed = 1
-    logical :: global = .false.
+    logical :: global = .false., errors = .true.
     namelist /neoclassical_mc_input/ boozer_file, profile_file, species, minor_radius, r_low, &
         r_high, n_r, n_theta, n_zeta, radii, global, width, markers, seed, step, c0, c1, longest, start, &
-        ion_mass, ion_z, lnlambda, nu_star, v_e
+        ion_mass, ion_z, lnlambda, nu_star, v_e, errors
     type(boozer_file_t) :: eq
     type(boozer_surface_t) :: surf
     type(nmc_field_t) :: f
     type(nmc_plasma_t) :: p
     type(nmc_control_t) :: control
-    type(nmc_flux_t) :: flux
+    type(nmc_flux_t) :: flux, steps, times
     real(dp), allocatable :: row(:, :), place(:)
     real(dp) :: line(5), a, b0, v, plateau
     integer :: u, io, status, k, j, s
@@ -67,9 +71,15 @@ program neoclassical_mc
     call nmc_field(f, eq, a, r_low, r_high, [n_r, n_theta, n_zeta], status)
     if (status /= NMC_OK) error stop 'field'
     s = merge(1, 2, species == 'e')
-    call nmc_plasma(p, f, row(1, :), transpose(row([2, 2], :))*spread([1.0_dp, 1/ion_z], 1, &
-        size(row, 2)), transpose(row([4, 3], :)), row(5, :), [me, ion_mass], [-1.0_dp, ion_z], s, &
-        lnlambda, status)
+    associate (density => transpose(row([2, 2], :))*spread([1.0_dp, 1/ion_z], 1, size(row, 2)))
+        if (lnlambda > 0) then
+            call nmc_plasma(p, f, row(1, :), density, transpose(row([4, 3], :)), row(5, :), &
+                [me, ion_mass], [-1.0_dp, ion_z], s, status, lnlambda)
+        else
+            call nmc_plasma(p, f, row(1, :), density, transpose(row([4, 3], :)), row(5, :), &
+                [me, ion_mass], [-1.0_dp, ion_z], s, status)
+        end if
+    end associate
     if (status /= NMC_OK) error stop 'profiles'
     place = pack(radii, radii < huge(1.0_dp))
     control = nmc_control_t(markers=markers, seed=seed, global=global, width=width, step=step, &
@@ -88,6 +98,11 @@ program neoclassical_mc
             if (status /= NMC_OK) error stop 'run'
             print '(a,f9.5,4es14.6,i15)', 'dstar ', place(1), nu_star(k), v_e(k), &
                 flux%d(1, 1)/plateau, flux%d_error(1, 1)/plateau, flux%steps
+            if (.not. errors) cycle
+            call nmc_changes(f, p, control, place, flux, steps, times, status)
+            if (status /= NMC_OK) error stop 'run'
+            print '(a,2es14.6)', 'error steps ', steps%d(1, 1)/plateau, steps%d_error(1, 1)/plateau, &
+                'error times ', times%d(1, 1)/plateau, times%d_error(1, 1)/plateau
         end do
         stop
     end if
@@ -95,10 +110,15 @@ program neoclassical_mc
     if (status /= NMC_OK) error stop 'run'
     print '(a,i12,i16,es12.3)', '# lost, steps, largest error of v^2 in a step:', flux%lost, flux%steps, &
         flux%energy_error
+    if (errors) then
+        call nmc_changes(f, p, control, place, flux, steps, times, status)
+        if (status /= NMC_OK) error stop 'run'
+    end if
     do k = 1, size(flux%gamma, 1)
-        print '(a,f9.5,16es14.6)', 'flux ', merge((place(k) + place(min(k + 1, size(place))))/2, &
-            place(k), global), (flux%gamma(k, j), flux%gamma_error(k, j), j=1, 4), &
-            (flux%q(k, j), flux%q_error(k, j), j=1, 4)
+        call print_fluxes('flux ', flux)
+        if (.not. errors) cycle
+        call print_fluxes('error steps ', steps)
+        call print_fluxes('error times ', times)
     end do
     if (.not. global) then
         do k = 1, size(place)
@@ -109,6 +129,14 @@ program neoclassical_mc
         end do
     end if
 contains
+    subroutine print_fluxes(name, x)
+        character(*), intent(in) :: name
+        type(nmc_flux_t), intent(in) :: x
+        print '(a,f9.5,16es14.6)', name, merge((place(k) + place(min(k + 1, size(place))))/2, &
+            place(k), global), (x%gamma(k, j), x%gamma_error(k, j), j=1, 4), &
+            (x%q(k, j), x%q_error(k, j), j=1, 4)
+    end subroutine print_fluxes
+
     !> temperature of the species at the first surface [J]
     real(dp) function interpolated_temperature() result(t)
         integer :: m
