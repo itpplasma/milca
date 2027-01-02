@@ -4,7 +4,7 @@ usage: uv run --no-project --with numpy,h5py python -I tubes.py DATA.h5 TUBES_PE
 
 Tubes drawn at random from each of the five classes of equilibria, with the gradients of their run with varied
 gradients, among those with a heat flux above 1. TUBE.csv holds the fields of gk_nl_line, TUBE.nml the settings of
-the paper, tubes.csv the heat flux <Q.grad x> of GX with its standard deviation in time.
+the paper, tubes.csv the heat flux <Q.grad x> of GX. Q_stds of the data set repeats Q_avgs and is not read (README.md).
 """
 import pathlib
 import sys
@@ -22,9 +22,9 @@ rng = np.random.default_rng(1)
 folder.mkdir(parents=True, exist_ok=True)
 with h5py.File(source) as f, open(folder / "tubes.csv", "w") as table:
     kind, run, z = f["equilibrium_class"][:], f["varied_gradient_simulations"], f["z"][:]
-    q, std, mean_grad = run["Q_avgs"][:], run["Q_stds"][:], f["FSA_grad_xs"][:]
+    q, mean_grad = run["Q_avgs"][:], f["FSA_grad_xs"][:]
     length = (z[1] - z[0]) * len(z)
-    table.write("tube,class,tprim,fprim,Q_gx,std_gx,mean_grad_x\n")
+    table.write("tube,class,tprim,fprim,Q_gx,mean_grad_x\n")
     for c in range(5):
         for n in np.sort(rng.choice(np.flatnonzero((kind == c) & (q > 1)), each, False)):
             b, gradb, curvature, drift, gyy, gxy, gxx = f["raw_feature_tensor"][n].astype(float).T
@@ -35,4 +35,4 @@ with h5py.File(source) as f, open(folder / "tubes.csv", "w") as table:
                 out.write(f"{t:.6g},{d:.6g},{q[n]:.5g}\n")
                 np.savetxt(out, line, "%.6g", ",")
             (folder / f"{n}.nml").write_text(SETTINGS.format(n=n, length=length))
-            table.write(f"{n},{c},{t:.5g},{d:.5g},{q[n]:.5g},{std[n]:.5g},{mean_grad[n]:.5g}\n")
+            table.write(f"{n},{c},{t:.5g},{d:.5g},{q[n]:.5g},{mean_grad[n]:.5g}\n")
