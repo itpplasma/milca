@@ -3,6 +3,7 @@
 Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#flux-tube-electrons).
 
 `electrons.nml` is the input of `gk_tube_plasma`, `electrons_gx.in` that of [GX](https://bitbucket.org/gyrokinetics/gx) 3865a53 (MIT) with `test/data/gk-cbc/cbc24.eik.out`.
+`seeds.sh` runs both codes in a small box with heavier electrons from many initial states.
 The published reference is the nonlinear case of the GX paper, [arXiv:2209.06731](https://arxiv.org/abs/2209.06731), by N. R. Mandell,
 W. Dorland, I. Abel, R. Gaur, P. Kim, M. Martin and T. Qian.
 
@@ -14,7 +15,7 @@ W. Dorland, I. Abel, R. Gaur, P. Kim, M. Martin and T. Qian.
 | box | `y0 = 28.2`, linked by twist and shift | same |
 | `a/L_T`, `a/L_n` of both species, `T_i/T_e` | 2.49, 0.8, 1 | same |
 | `m_e/m_i` | 2.7e-4 | 1/3670 |
-| `beta` | 1e-3, without the change of `B` | same |
+| `beta` | 1e-3, without the change of `B` along the field | 1e-3 with that change: `fbpar` is 1 in GX 3865a53 unless the input sets it, and this input does not. In the comparison from [one initial state](../gk2-cbc-gx/README.md) it makes 0.7 % of the ion heat flux |
 | collision frequencies of ions, electrons | 1.65e-4, 0.01, Dougherty operator | same |
 | filter along the field | `nu_v_kpar`, `nu_v = 1`, `p_v = 8` | its defaults, power half the number of Hermite moments |
 | hyperviscosity | `d_perp = 0.05`, fourth power | same |

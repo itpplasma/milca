@@ -1097,7 +1097,7 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 
 - MILCA takes a quarter of the time of GX at 8 x 4 and 8 x 8 velocities and 28 % of it at 16 x 8.
 - At 16 x 8 velocities the heat fluxes are 1.5 % apart with a statistical error of 4 %. At 8 x 8 that of MILCA is 6 % lower with an error of 2 %, at 8 x 4 it is 12 % higher.
-  The cause of the difference at 8 x 8 is open.
+  The cause of the differences is open.
 - The values of MILCA were computed before the change of the alternating mode on `k_y = 0` [below](#flux-tube-electrons). Its effect with Boltzmann electrons is not yet measured.
 - At 8 x 4 the cause is the grid of 4 perpendicular velocities. GX rises by 17 % from 4 to 8 perpendicular moments, MILCA stays within its error. GX at 8 x 4 is close to 16 x 8 only
   because the errors of both directions cancel. The codes share the Hermite functions in `v_par`, but MILCA takes nodes in `mu B_min` and GX Laguerre moments in `mu B(z)`.
@@ -1110,8 +1110,40 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 | `k_y rho = 0.5` | 0.161, 0.161, 0.146, 0.133, 0.138 | 0.147, 0.158, 0.139, 0.141, 0.137 |
 
 - Collisions remove the dependence on the grid. With `nu = 0.05 v_t/a` the growth rates change by less than 0.1 % from 16 x 8 to 16 x 16 velocities for `k_y rho` from 0.1 to 0.5, and both
-  codes agree within 0.1 % on either grid ([growth_nu005.csv](../benchmarks/gk2-cbc-gx/growth_nu005.csv)). The heat fluxes of this case
-  are not yet compared.
+  codes agree within 0.1 % on either grid ([growth_nu005.csv](../benchmarks/gk2-cbc-gx/growth_nu005.csv)). The heat fluxes
+  agree as well, see the small case below.
+- Without collisions a difference stays. At 16 x 8 velocities, from `t = 300` to 3900 or 5000, three runs of MILCA give 6.58 +- 0.07 and two runs of GX to 3750 give 6.84 +- 0.09
+  ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)). These runs of MILCA predate the change of the alternating mode, too. The cause is open. The growth rates of this grid differ by up to 5 % at `k_y rho = 0.5`.
+
+<a id="flux-tube-same-state"></a>**From one initial state.** Both codes start from the same random density, large enough that the bracket changes `phi` by its own size
+before `t = 1`, and take the same fixed steps of RK4, without the damping at the ends of the chains. 48 x 16 x 24 points, 16 x 8 velocities, `t = 2` with Boltzmann and `t = 0.3` with kinetic
+electrons of `m_e/m_i = 2.7e-4` at `beta = 0.001`
+([same_state.sh](../benchmarks/gk2-cbc-gx/same_state.sh)):
+
+| | Boltzmann electrons, `nu = 0.05` | kinetic electrons, `A` |
+|---|---|---|
+| heat flux of the ions, MILCA and GX | 1.34523, 1.34523 | 1.28772, 1.28859 |
+| the same with 16 x 16 velocities | | 1.28836, 1.28859 |
+| heat flux of the electrons | | 1.73268, 1.73295 |
+| difference of `phi` over all modes of `k_y > 0` | 8e-4 | 6e-3 |
+| the same smoothed from point to point along the line | 3e-4 | 7e-4 |
+| without the bracket in MILCA | 1.2 | |
+
+- Most of the difference in `phi` is the mode that alternates from point to point along the line, for which a derivative on the grid has no defined sign. Smoothing with the weights 1/4, 1/2, 1/4 removes
+  it. Half the time step and other velocities leave the difference unchanged.
+- With 4 perpendicular velocities the electron heat flux differs by 0.9 % and `phi` by 1.4 %: the two perpendicular discretisations differ there.
+- GX 3865a53 includes the change of `|B|` by the fluctuations unless `fbpar = 0` is set. It raises the ion heat flux by 0.7 % here. The published input with kinetic electrons does not set it.
+
+**Small case.** 64 x 32 x 24 points, `y0 = 14.1`, 8 x 8 velocities, `nu = 0.05`, to `t = 600`, mean over `t >= 150` and over many random initial states, error from their spread
+([seeds.sh](../benchmarks/gk2-cbc-gx/seeds.sh), [data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)):
+
+| | `Q_i` | initial states | time per run on one RTX PRO 6000 |
+|---|---|---|---|
+| MILCA | 6.35 +- 0.06 | 72 | 20 s |
+| GX | 6.40 +- 0.09 | 27 | 131 s |
+
+The means are 0.8 % apart, with a statistical error of the difference of 1.7 %.
+
 - On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. MILCA uses 249 MB of the card.
 - On the processor a step of the 8 x 4 case takes 0.033 s with 32 threads of an EPYC 9455 (sCluster) and one of the 16 x 8 case 0.11 s, which makes 22 min and 2.0 h for the runs.
   The transforms take 16 velocities or 16 points at a time with split real and imaginary parts
@@ -1139,13 +1171,30 @@ The change of the slope against the quadratic fit is reported as truncation. It 
 | `<x^2> = 1/(1 - a^2)` of the process `x' = a x + noise`, 400 ensembles of 20 runs: error of the slope over its stated error | mean 0.06, variance 1.08, expected 0 and 1.15 (Student's t with 15 degrees of freedom) |
 | Lorenz equations at `r = 28`, `d<z>/dr`, against the regression of [arXiv:1202.5229](https://arxiv.org/abs/1202.5229) with three standard errors | 1.000 +- 0.007 (one standard error), 1.01 +- 0.04 |
 
+In turbulence: 108 runs of the small Cyclone case above, 9 each at `a/L_T` = 2.09, 2.29, 2.69 and 2.89 and 72 at 2.49, 36 min on one card, give `dQ_i/d(a/L_T) = 9.0 +- 0.8` with a truncation of 0.6,
+so `d ln Q_i/d ln(a/L_T) = 3.5 +- 0.3`. The spread of `Q_i` between the runs grows from 0.1 to 0.6 over this range, while (T3a) takes one value for all.
+
 `mean_derivative FILE P0` reads a table of parameter and mean and prints value, slope and both errors.
 
 <a id="flux-tube-stellarators"></a>**Stellarator tubes.** `line = 'FILE'` in `&gk2` reads the fields of a tube in place of an eik file. Every mode is then periodic along the
 tube and `k_x = i/x0`, as in the runs of GX for [random and optimised stellarators](https://arxiv.org/abs/2502.11657). The card takes the
 Dougherty operator of GK1. It acts on `h` and is symmetric in (T1), so that (T2) gains the term `(h, C h) <= 0` and the adjoint uses the same operator.
 Card and CPU agree with collisions and periodic modes to 6e-15 in double and 5e-7 in single precision (CTest `gk_tube_gpu`).
-The comparison with the published heat fluxes is open. Erratum of the published data set: its standard deviations `Q_stds`
+Seven tubes of the data set, `<|grad x|> Q_i` over `t` from 150 to 800 with its statistical error ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)):
+
+| tube | MILCA, 8 x 8 velocities | own run of GX, 8 x 4 | published, 8 x 4 |
+|---|---|---|---|
+| 23720 | 3.41 +- 0.21 | 4.00 +- 0.33 | 4.26 |
+| 25674 | 5.20 +- 0.06 | 5.16 +- 0.11 | 5.48 |
+| 38436 | 26.6 +- 0.4 | 27.7 +- 0.7 | 28.7 |
+| 48497 | 3.21 +- 0.08 | 3.43 +- 0.09 | 3.25 |
+| 54181 | 2.15 +- 0.37 | 2.08 +- 0.44 | 2.73 |
+| 54976 | 37.5 +- 0.6 | 39.0 +- 0.6 | 40.0 |
+| 62182 | 79.1 +- 5.7 | | 70.8 |
+
+Four perpendicular velocities do not resolve these tubes. From one initial state both codes differ by 20 to 27 % in `phi` of `k_y > 0` and by up to 4 % in the heat flux of tube 54976 at 8 x 4 velocities,
+and by 7 to 13 % and 0.4 % at 16 x 8. In tube 23720 the heat flux differs by 2.5 % and 0.05 % ([same_state.sh](../benchmarks/gk3-stellarator-gx/same_state.sh)). The equations therefore agree. Long runs of both codes with
+equal velocities, 8 x 8 or more, are open. Erratum of the published data set: its standard deviations `Q_stds`
 are a copy of the means `Q_avgs`, so that the statistical error of a published value does not follow from it. The [true values](../benchmarks/gk3-stellarator-gx/README.md) are in the archive of the same record. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
 
 <a id="flux-tube-electrons"></a>**Kinetic electrons and magnetic fluctuations.** [gk_tube_species.f90](../src/continuum/gk_tube_species.f90) couples any number of
@@ -1182,9 +1231,11 @@ form, and the gradients of every species enter the derivatives. The change of `|
 - On `k_y = 0` the mode that alternates from point to point takes the derivative `i k` for `k_x > 0` and `-i k` for `k_x < 0`. Without a derivative electrons cannot stream along
   it, and 0.44 of the potential above stays.
 
-The nonlinear Cyclone case against the published runs of GX is open. A run to `t = 520` without that derivative gave `Q_i = 6.5` and `Q_e = 1.6` as means after `t = 200`, GX gives 23.6 +- 3.2 and
-7.3 +- 0.9. With it, from the same input and initial state, the means over `t` from 50 to 100 are 23.4 and 7.5, without it 15.8 and 4.5 there. This window is too short for a statistical error,
-so agreement is not yet shown. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
+The nonlinear Cyclone case with 192 x 64 x 24 points and 16 x 4 velocities gives `Q_i = 23.6 +- 0.9` and `Q_e = 7.6 +- 0.3` over `t` from 100 to 290. The published run of GX gives 23.6 +- 3.2
+and 7.3 +- 0.9. Without the derivative of the alternating mode the run stays at 6.5 and 1.6. The comparison [from one initial state](#flux-tube-same-state) tests the equations more sharply.
+A small box of 48 x 16 x 24 points and 16 x 8 velocities with `m_e/m_i = 0.01`, `nu_i = 0.01` and `nu_e = 0.05` over `t` from 50 to 150
+([seeds.sh](../benchmarks/gk4-electrons-gx/seeds.sh)) gives `Q_i = 59 +- 4` and `Q_e = 35 +- 2` from 12 initial states, GX 57 +- 6 and 33 +- 4 from four. A run takes 102 s and 290 s on one RTX PRO 6000.
+Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
 
 <a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, implicit design.** Two kernels are
 [timed](../benchmarks/gk-gpu/README.md), the explicit code of the [section above](#flux-tube-electrons) exists, the implicit one does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with

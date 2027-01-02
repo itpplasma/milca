@@ -10,6 +10,8 @@ Data: M. Landreman, J. Y. Choi, C. Alves, P. Balaprakash, R. M. Churchill, R. Co
 | `tubes.py` | draws tubes from each of the five classes of equilibria and writes the input of `gk_tube_turb` |
 | `tubes.sbatch` | the runs, one after the other on one card |
 | `heat_flux.py` | mean heat flux, standard error and free-energy account against the published value |
+| `eik.py` | a tube as geometry file and input of GX |
+| `same_state.sh` | both codes from one initial state of finite amplitude, mode by mode |
 
 | Setting | MILCA | published runs of GX |
 |---|---|---|

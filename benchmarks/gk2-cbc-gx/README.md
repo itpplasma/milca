@@ -7,7 +7,8 @@ Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#nonlinear-flux-tube-c
 | `cyclone.nml`, `cyclone_gx.in` | the case for `gk_tube_turb` and for GX, the latter from `benchmarks/nonlinear/cyclone` of [GX](https://bitbucket.org/gyrokinetics/gx) 3865a53 (MIT) with the geometry file `test/data/gk-cbc/cbc24.eik.out` |
 | `cyclone.sbatch` | three random initial states at 8 x 4, 8 x 8 and 16 x 8 velocities with both codes on one card |
 | `heat_flux.py`, `heat_flux.csv` | mean heat flux, its standard error and the free-energy account of each run |
-| `small.in`, `det_*.in`, `res_*.in`, `gx_init.py`, `gx_small.sbatch`, `compare.py` | small case from one initial state in both codes, mode by mode in time |
+| `small.in`, `gx_init.py`, `same_state.sh`, `compare.py` | both codes from one initial state of finite amplitude with fixed steps, mode by mode, with Boltzmann or kinetic electrons: `bash same_state.sh REPOSITORY BUILD_FOLDER GX PYTHON electrons "8 4" "16 8" "16 16"` |
+| `seeds.sh` | the small case with collisions: 64 x 32 x 24 points, `y0 = 14.1`, 8 x 8 velocities, `nu = 0.05`, `t = 600`, many initial states in both codes |
 | `growth.sbatch`, `growth.py`, `growth.csv` | its growth rate and frequency per `k_y` without the bracket at five velocity grids |
 | `growth_nu005.csv`, `collisions.sbatch` | the same with `nu = 0.05` (`growth.sbatch ... 0.05 "8 4" "8 8" "16 8" "16 16"`), and the nonlinear case with it to `t = 3000` at 16 x 8 velocities |
 
