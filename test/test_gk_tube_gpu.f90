@@ -6,7 +6,7 @@ program test_gk_tube_gpu
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
-        gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra
+        gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state
     use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_rhs_jvp, gk_nl_rhs_vjp, GK_PARAMETERS
     use milca_gk_tube_gpu, only: gk_gpu_t, gk_gpu_init, gk_gpu_free, gk_gpu_put, gk_gpu_get, gk_gpu_rhs, gk_gpu_jvp, &
         gk_gpu_vjp, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_sums_t, gk_gpu_group_t, gk_gpu_join, gk_gpu_part, &
@@ -123,6 +123,21 @@ contains
         call gk_nl_rhs_vjp(s, q, l, a, ap)
         call gk_gpu_vjp(g, 4, 6, 7, s%dt_step, ag, st); call fetch()
         call check('adjoint', distance(a, b))
+        call gk_gpu_free(g)
+        ! exp(-v^2/4 - mu B/2) of the largest velocities is zero in single precision
+        call gk_nl_random_state(s, 1.0_dp, 1); q = s%q
+        call gk_nl_random_state(s, 1.0_dp, 2); l = s%q
+        bound = 4e-6_dp    ! the sums over 96 velocities add rounding to that of the transforms
+        call gk_gpu_init(g, s, .true., .true., st)
+        if (st /= 0) error stop 'gk_gpu_init'
+        call gk_gpu_put(g, 4, q, st); call gk_gpu_put(g, 6, l, st); call gk_gpu_put(g, 0, q, st)
+        call gk_nl_rhs_vjp(s, q, l, a, ap)
+        call gk_gpu_vjp(g, 4, 6, 7, s%dt_step, ag, st); call fetch()
+        call check('adjoint in single precision', distance(a, b))
+        call gk_gpu_diagnose(g, s, r, st)
+        if (st /= 0) error stop 'gk_gpu_diagnose'
+        call gk_nl_energy(s, q, wg, wp)
+        call check('free energy in single precision', max(abs(r%w_g - wg)/wg, abs(r%w_phi - wp)/wp))
         call gk_gpu_free(g)
     end subroutine many_velocities
 

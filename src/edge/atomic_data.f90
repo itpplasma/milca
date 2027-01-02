@@ -187,7 +187,7 @@ contains
         real(dp), intent(in) :: x, second
         real(dp), intent(out) :: y, dy_dx, dy_dsecond
         integer, intent(out) :: status
-        real(dp) :: q(0:8), dq(0:8), p, dp_dlx, dp_dls, unused, s_table, ds_dsecond, eps
+        real(dp) :: q(0:8), dq(0:8), ln, p, dp_dlx, dp_dls, unused, s_table, ds_dsecond, eps
         integer :: i, table_status
 
         y = 0; dy_dx = 0; dy_dsecond = 0
@@ -221,8 +221,9 @@ contains
             dy_dsecond = dy_dsecond*ds_dsecond
         case (ATOMIC_FORM_LOG_POLY)
             if (data%second_dependent) then
+                ln = log(second*data%second_scale)
                 do i = 0, 8
-                    call log_poly8(log(second*data%second_scale), data%coef(i, 0), &
+                    call log_poly8(ln, data%coef(i, 0), &
                         data%coef(i, 1), data%coef(i, 2), data%coef(i, 3), data%coef(i, 4), &
                         data%coef(i, 5), data%coef(i, 6), data%coef(i, 7), data%coef(i, 8), &
                         q(i), dq(i))
@@ -230,10 +231,11 @@ contains
             else
                 q = data%coef(:, 0); dq = 0
             end if
-            call log_poly8(log(x), q(0), q(1), q(2), q(3), q(4), q(5), q(6), q(7), q(8), &
-                p, dp_dlx)
-            call log_poly8(log(x), dq(0), dq(1), dq(2), dq(3), dq(4), dq(5), dq(6), dq(7), &
-                dq(8), dp_dls, unused)
+            ln = log(x)
+            call log_poly8(ln, q(0), q(1), q(2), q(3), q(4), q(5), q(6), q(7), q(8), p, dp_dlx)
+            dp_dls = 0
+            if (data%second_dependent) call log_poly8(ln, dq(0), dq(1), dq(2), dq(3), dq(4), &
+                dq(5), dq(6), dq(7), dq(8), dp_dls, unused)
             y = data%y_scale*exp(p)
             dy_dx = y*dp_dlx/x
             if (data%second_dependent) dy_dsecond = y*dp_dls/second

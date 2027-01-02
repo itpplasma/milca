@@ -1151,6 +1151,10 @@ the streaming, 7 % to the update of the state. Wall time on one RTX PRO 6000:
 - A tile of the bracket holds 512 slabs of 192 x 64 points or as many more of a smaller grid.
 - A repeat in alternation on one card, with start and setup, gave 9.6, 5.4 and 3.0 s with kinetic electrons, 18.8, 13.8 and 11.4 s in the large case with collisions, and 31.0, 25.6 and 21.0 s in that without collisions to `t = 60`.
 - `checkpoint = n` in `&gk2` writes the state to `OUT.restart` after every `n` outputs. The same command then continues an interrupted run with the numbers of an uninterrupted one (CTests `gk_tube_restart`, `gk_tube_gpu_restart`).
+- The Maxwellian `f` of the largest velocities is zero in single precision from about 32 perpendicular velocities on. The card keeps it at the smallest normal number, because free energy and adjoint divide by it.
+  Tube 54976 at 8 x 32 velocities then gives the heat flux of 8 x 16 within 2e-5 at `t = 1.5` (CTest `gk_tube_gpu` checks energy and adjoint at 96 x 34).
+- A fixed step (`dt_max` with a large `cfl`) has to stay below about 2.6 over the spectral radius. The sum of the rates in the head of `OUT.q.dat` is an upper bound of the radius and grows with the largest `mu`: 280 and 527 at
+  16 and 32 perpendicular velocities of this tube, where steps of 0.005 are stable and 0.01 is not at 32.
 - What is left is bound by the memory of the card: a stage of the large case moves its state, 69 MB, about 50 times. Several runs at once on one card take as long as one after the other.
 
 <a id="flux-tube-same-state"></a>**From one initial state.** Both codes start from the same random density, large enough that the bracket changes `phi` by its own size

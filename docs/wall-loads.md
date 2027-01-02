@@ -305,10 +305,12 @@ The same births followed for 1 s, in more equilibria. Each cell holds the number
 - SIMPLE in Boozer angles and MILCA differ by at most 10 of 2048 births, 0.5 %, in the number lost.
 - SIMPLE in flux coordinates and MILCA differ by at most 17, 0.8 %, but by 33 in the QI with 2 periods. ASCOT5, in space, loses fewer there as well. SIMPLE with \(K\) in Boozer angles loses 299 and MILCA 300: the cause
   is the angles, not the orbits. The file has a radial current, with which Boozer angles are not exact. Without it MILCA loses 209.
-- ASCOT5 in HSX loses 21 of 1024 more than MILCA, 3.9 standard deviations. SIMPLE at small steps loses 213 to 218 of these births and MILCA at a tenth of the tolerance 212, so neither angles nor tolerance explain it. The cause is open, and
-  the field of ASCOT5 on its cylindrical grid is the suspect. Its interpolation between the surfaces leaves \(|\mathbf B\cdot\nabla s|/(B|\nabla s|)=2\times10^{-4}\) (rms), and a grid twice as fine does not lower it. From smooth harmonics it is
-  \(4\times10^{-5}\), and the times of loss within 10 ms agree with MILCA to 0.5 % (median) instead of 7 %. Of 1024 births ASCOT5 then loses 173 within 30 ms, MILCA 179, and 193 with the interpolated field on 240 planes, but 180 on the 108 planes of the table.
-  Orbits of ASCOT5 over 1 s in the smooth field decide it. 396 births are enough, those with \(w B_{\max}>0.95\,E\), as the other 628 pass all maxima of \(B\) and no run loses them. Within 10 ms they give the same 145 losses as all 1024. Orbits of MILCA in space lose 2.6 times as many in HSX within 10 ms as in Boozer angles, and the number falls with a finer grid.
+- ASCOT5 in HSX loses 21 of 1024 more than MILCA, 3.9 standard deviations. The cause is the field of ASCOT5 on its cylindrical grid. Its interpolation between the surfaces leaves \(|\mathbf B\cdot\nabla s|/(B|\nabla s|)=2\times10^{-4}\) (rms), and
+  a grid twice as fine does not lower it. From smooth harmonics it is \(4\times10^{-5}\). Over 1 s at the tolerance \(10^{-8}\) ASCOT5 loses 242 in the interpolated field and 219 in the smooth one, 28 births only in the first and 5 only in the second.
+  MILCA loses 214 and at a tenth of the tolerance 212. The 5 more in the smooth field are 1.3 standard deviations. Late losses make the difference: up to 30 ms the three have 189, 176 and 179.
+  Neither angles nor tolerance explain it, as SIMPLE at small steps loses 213 to 218. 396 births are enough for this, those with \(w B_{\max}>0.95\,E\), as the other 628 pass all maxima of \(B\) and no run loses them. 252 of them, which no code loses
+  between 20 ms and 1 s, were followed for 30 ms only.
+  Orbits of MILCA in space lose 2.6 times as many in HSX within 10 ms as in Boozer angles, and the number falls with a finer grid.
 - FIRM3D at the tolerance \(10^{-8}\) is not converged at 1 s: of the same 1024 births it loses 296 instead of 328 at \(10^{-10}\) in W7-X and 452 instead of 371 in the CTH-like field.
 - ESSOS loses 82 of 1024 fewer in the QI with 1 period. Its \(B\) is that of booz_xform, as in FIRM3D, and the file has a radial current. Whether this explains all of it is open.
 - At the tolerance \(10^{-9}\) for \(10^{-8}\) the number in MILCA changes by 2 to 5 of 2048 in W7-X, LHD, HSX and the QA with \(\beta=0.025\), and the energy by at most \(1\times10^{-4}\) for \(9\times10^{-4}\) (rms).

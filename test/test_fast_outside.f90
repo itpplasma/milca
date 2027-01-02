@@ -125,11 +125,77 @@ program test_fast_outside
         if (abs(sum(share) - n) > 1.0e-9_dp*n) error stop 'number of ions'
     end do
     if (lost < n/20 .or. back < 5) error stop 'nothing tested'
+    call rings_on_the_wall()
     call no_collisions_outside()
     call centres_outside()
     call atoms_on_the_wall()
     call atoms_twice()
 contains
+    !> A wall 3 cm from the plasma, nearer than the radius of gyration of 2 to 4 cm: an ion hits it while its
+    !> centre is still in the plasma. The ends are those of the same ions followed in space with their
+    !> rings, except where the angle of gyration decides in front of the wall.
+    subroutine rings_on_the_wall()
+        type(edge_mesh_t), target :: close
+        type(fast_outside_t), target :: near
+        type(boozer_mc_end_t), allocatable :: seen(:)
+        type(flux_point_t) :: p, q
+        type(orbit_t) :: o
+        type(rng_t) :: g
+        real(dp) :: polygon(2, 65), normal(3), b(3), t, used, phase, u(3), miss
+        integer :: i, tri, status, other, inside, all_lost, later
+        do i = 0, 64
+            call chart%evaluate(1.0_dp, 2*pi*i/64, 0.0_dp, p)
+            normal = [p%xu(3, 2), 0.0_dp, -p%xu(1, 2)]/hypot(p%xu(1, 2), p%xu(3, 2))
+            normal = sign(0.03_dp, dot_product(normal, p%xu(:, 1)))*normal
+            polygon(:, i + 1) = [hypot(p%x(1), p%x(2)) + normal(1), p%x(3) + normal(3)]
+        end do
+        call mesh_add_revolution(close, 1, polygon, 0.0_dp, 2*pi, 360)
+        call mesh_finalize(close, 48)
+        near%orbit%field => solovev; near%orbit%mesh => close; near%orbit%gyro = .true.
+        near%space => space; near%mass = deuteron; near%hit => hit
+        hit = fast_hit_t()
+        call near%build(1, status)
+        if (status /= 0) error stop 'edge'
+        call near%rings(energy)
+        print '(a, f7.3, es10.2)', 'rings reach the wall from the radius, error of the distance [m]: ', near%reach, near%error
+        call boozer_mc_run(f, ions, particle, 1.0_dp, energy, control, seen, status, given, outside=near)
+        if (status /= BOOZER_MC_OK) error stop 'run with a close wall'
+        other = 0; inside = 0; all_lost = 0; later = 0
+        !$omp parallel do private(p, q, b, o, g, t, tri, used, phase, u, miss, status) schedule(dynamic) &
+        !$omp reduction(+:other, inside, all_lost, later)
+        do i = 1, n
+            call marker_rng(3_int64, i, g)
+            call chart%evaluate(sqrt(given(1, i)), given(2, i), given(3, i), p)
+            b = space%unit*flux_field(p)
+            o%motion = MOVE_CENTRE; o%mass = deuteron; o%charge = 1; o%x = p%x
+            o%u = given(4, i)*speed; o%w = deuteron*(speed**2 - o%u**2)/(2*norm2(b)*qe)
+            t = 0; tri = 0
+            do while (t < control%t_max .and. tri == 0)
+                call rng_uniform(g, phase)
+                call orbit_move(near%orbit, o, 0.01_dp/speed, phase, used, tri, status)
+                if (status /= FIELD_OK) error stop 'field'
+                t = t + used
+            end do
+            if ((seen(i)%kind == END_LOST) .neqv. (tri > 0)) other = other + 1
+            if (tri == 0) cycle
+            all_lost = all_lost + 1
+            ! the unknown angle of gyration is worth less than 1 m of the way
+            if (seen(i)%kind == END_LOST .and. abs(seen(i)%t - t)*speed > 1) later = later + 1
+            ! the centre of the particle at the hit
+            call solovev%eval(o%x, b, status)
+            o%x = o%x + deuteron/qe*[o%v(2)*b(3) - o%v(3)*b(2), o%v(3)*b(1) - o%v(1)*b(3), &
+                o%v(1)*b(2) - o%v(2)*b(1)]/dot_product(b, b)
+            call space%find(o%x, u, q, miss)
+            if (miss < 1.0e-9_dp*space%label%size .and. u(1) < 1) inside = inside + 1
+        end do
+        !$omp end parallel do
+        print '(a, 4i5)', 'close wall: lost in space, with the centre in the plasma, other end and later in flux coordinates: ', &
+            all_lost, inside, other, later
+        if (inside < 20) error stop 'no ring tested'
+        ! without the rings 4 ions have another end and 11 hit the wall later
+        if (other + later > 4) error stop 'rings on the wall'
+    end subroutine rings_on_the_wall
+
     !> Ions born in the plasma with their centre outside. The canonical momentum of the particle at
     !> birth, exact in the field of Solovev, is that of its guiding centre up to the second order of
     !> the gyration radius over the minor radius, 0.05. A centre on the wrong side is off by 0.1.

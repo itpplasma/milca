@@ -2,7 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
-    !                  [points=FILE] [steps=N] [mint=K] [stability] [noband] [check] [swept] [x2]
+    !                  [points=FILE] [steps=N] [mint=K] [stability] [noband] [check] [swept] [x2] [island=T]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -22,6 +22,7 @@ program milca_mrxmhd
     ! noband: without the two coarser solves that estimate the error. The program starts itself for them, with level=K.
     ! check: three columns of the Jacobian against central differences, at the cost of about one Newton step each.
     ! swept: unknowns of the interfaces are their swept area instead of the displacement along the normal, with mint < mpol.
+    ! island=T: O line and edges of every island that closes after one turn, on Z = 0 at phi = 0, from traces of T turns.
     ! x2 (after COILS CURRENTS) replaces the vacuum region by the boundary-
     ! integral exterior of the plasma boundary, which then moves; curtor must
     ! be zero.
@@ -36,6 +37,7 @@ program milca_mrxmhd
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
         mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits, &
         mrx_eq_fixed_points, mrx_eq_traced_start, mrx_eq_full_torus, mrx_eq_second_variation, MRX_EQ_OK
+    use milca_mrx_island, only: mrx_island_t, mrx_eq_islands
     use milca_refinement_band, only: settled_ratio, refinement_band, largest_ratio, print_band, coarser_run, coarse_name
     implicit none
     type(spectre_mrx_t) :: d
@@ -53,7 +55,9 @@ program milca_mrxmhd
     real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg, moving
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
-    integer :: norb, il, nstep, mint, level = 0
+    integer :: norb, il, nstep, mint, level = 0, island_turns = 0
+    type(mrx_island_t), allocatable :: islands(:)
+    real(dp), allocatable :: crossings(:, :)
     logical :: band = .true.
     real(dp) :: lowest = huge(1.0_dp)
     real(dp) :: t0, t1, jerr, jmin, jmax
@@ -83,6 +87,8 @@ program milca_mrxmhd
             read (arg(7:), *) nstep
         else if (index(arg, 'mint=') == 1) then
             read (arg(6:), *) mint
+        else if (index(arg, 'island=') == 1) then
+            read (arg(8:), *) island_turns
         else if (arg == 'stability') then
             variation = .true.
         else if (arg == 'check') then
@@ -258,6 +264,7 @@ program milca_mrxmhd
     if (len(points_file) > 0) call field_at_points(points_file)
     if (.not. solved) error stop 'not converged or folded'
     if (variation) call stability()
+    if (island_turns > 0 .and. level == 0) call print_islands()
     if (level > 0) call write_results()
     if (band) call report_band()
     if (nperiod > 0) then
@@ -344,7 +351,7 @@ contains
         rest = ''
         do k = 7, command_argument_count()
             call get_command_argument(k, arg)
-            if (index(arg, 'points=') == 1 .or. index(arg, 'steps=') == 1 .or. index(arg, 'mint=') == 1) cycle
+            if (any([character(7) :: 'points=', 'island=', 'steps=', 'mint='] == arg(:index(arg, '=')))) cycle
             rest = rest//' "'//trim(arg)//'"'
         end do
         do k = 1, 2
@@ -474,6 +481,25 @@ contains
                 (maxloc(share, 1) - 1)/(2*nk - 1) + 1
         end do
     end subroutine
+
+    subroutine print_islands()
+        integer :: region, k
+        allocate (crossings(4, d%nfp))
+        do region = 1, nreg
+            call mrx_eq_islands(eq, region, island_turns, islands)
+            do k = 1, size(islands)
+                associate (w => islands(k))
+                    print '(a,i0,a,f0.1,a,f10.6,a,es11.4,a,i0)', 'island region ', region, '  theta/pi ', &
+                        w%theta/acos(-1.0_dp), '  O line R ', w%r, ' m  residue ', w%residue, '  status ', w%status
+                    if (w%status /= 0) cycle
+                    print '(a,2f11.6,a,f10.6,a,es8.1,a)', '    edges R ', w%edge, ' m  width ', abs(w%edge(2) - w%edge(1)), &
+                        ' m, error of the traces ', w%error, ' m'
+                    call mrx_eq_poincare(eq, region, w%rho, w%theta, d%nfp, 2*nstep, crossings, status)
+                    print '(a,*(2f11.6,:,","))', '    O line in the field periods, R Z ', crossings(:2, :)
+                end associate
+            end do
+        end do
+    end subroutine print_islands
 
     subroutine field_at_points(file)
         ! B at the points (phi R Z) of file: the region and (rho, theta) of each

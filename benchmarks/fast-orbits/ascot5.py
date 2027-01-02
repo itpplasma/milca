@@ -34,8 +34,9 @@ TIMES = (1e-5, 1e-4, 1e-3, 1e-2, 1.0)
 CASES = (("along", -19.2, False, False, False, 40000), ("against", 19.2, False, False, False, 40000),
          ("along-diffusion", -19.2, False, False, True, 40000), ("against-diffusion", 19.2, False, False, True, 40000),
          ("against-wall-gyration", 19.2, True, True, True, 8000))
-# Every 100th birth of along and against without collisions
-FREE, FREE_TIME = ("along-free", "against-free"), 1e-3
+# Without collisions: name, case of the births and every which of them, wall and gyration
+FREE, FREE_TIME = (("along-free", "along", 100, False), ("against-free", "against", 100, False),
+                   ("wall-gyration-free", "against-wall-gyration", 1, True)), 1e-3
 
 
 def run(*command):
@@ -85,14 +86,14 @@ def milca(name, toroidal_angle, wall, diffusion, build, markers):
     (work / f"{name}-orbits.nml").write_text(deck)
 
 
-def milca_free(name):
-    source = (work / f"{name.removesuffix('-free')}-births.csv").read_text().splitlines(True)
-    (work / f"{name}-births.csv").write_text("".join(source[:4] + source[4::100]))
+def milca_free(name, source, every, wall):
+    source = (work / f"{source}-births.csv").read_text().splitlines(True)
+    (work / f"{name}-births.csv").write_text("".join(source[:4] + source[4::every]))
     (work / f"{name}-orbits.nml").write_text(f"""&alpha
   equilibrium = 'tokamak.geqdsk', boozer = 24, 0, grid = 48, 64, 14
   beam_file = '{name}-births.csv', mass = 2.014, charge = 1
   density = 2*1e10, temperature = 2*1, ion_mass = 2.014, ion_share = 1, 0
-  control%t_max = {FREE_TIME}, control%tolerance = 1e-8, times = {FREE_TIME}, markers_file = '{name}-ends.csv'
+  control%t_max = {FREE_TIME}, control%tolerance = 1e-8, times = {FREE_TIME}, markers_file = '{name}-ends.csv'{", wall_file = 'wall.nml'" * wall}
 /
 """)
 
@@ -101,7 +102,8 @@ def read_births(name):
     return np.genfromtxt(work / f"{name}-births.csv", delimiter=",", skip_header=4)
 
 
-def prepare(name, births, wall, gyration, diffusion, collisions=True):
+def prepare(name, births, wall, gyration, diffusion, collisions=True, atoms=None):
+    """atoms(new) writes the neutral gas and the cross sections of its reactions."""
     r, z, psi, f, axis, psi_axis, psi_edge = geqdsk(work / "tokamak.geqdsk")
     path = work / f"{name}.h5"
     path.unlink(missing_ok=True)
@@ -120,10 +122,12 @@ def prepare(name, births, wall, gyration, diffusion, collisions=True):
     text = (work / "wall.nml").read_text()
     corners = [np.array([float(a) for a in re.search(rf"wall_{c} = (.*)", text)[1].strip(" ,").split(",")])[:-1] for c in "rz"]
     new("wall_2D", nelements=len(corners[0]), r=corners[0], z=corners[1])
-    for kind in ("N0_1D", "Boozer", "MHD_STAT", "asigma_loc"):
+    for kind in ("Boozer", "MHD_STAT", *(() if atoms else ("N0_1D", "asigma_loc"))):
         new(kind)
+    if atoms:
+        atoms(new)
     write_markers(new, births, 2.014, 2)
-    write_options(new, wall, gyration, diffusion, collisions)
+    write_options(new, wall, gyration, diffusion, collisions, atoms=atoms is not None)
 
 
 def write_markers(new, births, mass, mass_number):
@@ -134,12 +138,13 @@ def write_markers(new, births, mass, mass_number):
         vr=c * v[:, 0] + s * v[:, 1], vphi=c * v[:, 1] - s * v[:, 0], vz=v[:, 2], anum=mass_number * one, znum=one, weight=births[:, 6], time=0 * one)
 
 
-def write_options(new, wall, gyration, diffusion=True, collisions=True):
+def write_options(new, wall, gyration, diffusion=True, collisions=True, atoms=False):
     o = Opt.get_default()
     o.update(SIM_MODE=1 if gyration else 2, ENABLE_ADAPTIVE=int(not collisions), ADAPTIVE_TOL_ORBIT=1e-10, ADAPTIVE_TOL_CCOL=0.01, ADAPTIVE_MAX_DRHO=0.1, ADAPTIVE_MAX_DPHI=20,
              FIXEDSTEP_USE_USERDEFINED=int(not gyration), FIXEDSTEP_USERDEFINED=1e-7, FIXEDSTEP_GYRODEFINED=40, ENDCOND_SIMTIMELIM=1, ENDCOND_LIM_SIMTIME=10.0, ENDCOND_MAX_MILEAGE=1.0,
              ENDCOND_ENERGYLIM=1, ENDCOND_MIN_ENERGY=1.0, ENDCOND_MIN_THERMAL=1.5, ENDCOND_WALLHIT=int(wall), ENDCOND_RHOLIM=int(not wall),
-             ENDCOND_MAX_RHO=EDGE**0.5, ENDCOND_MIN_RHO=0.0, ENABLE_ORBIT_FOLLOWING=1, ENABLE_COULOMB_COLLISIONS=int(collisions), DISABLE_GCDIFF_CCOLL=int(not diffusion))
+             ENDCOND_MAX_RHO=EDGE**0.5, ENDCOND_MIN_RHO=0.0, ENABLE_ORBIT_FOLLOWING=1, ENABLE_COULOMB_COLLISIONS=int(collisions), DISABLE_GCDIFF_CCOLL=int(not diffusion),
+             ENABLE_ATOMIC=2 * atoms)  # 2: no reactions outside of the tables, which is outside of the plasma
     if not collisions:
         o.update(ENDCOND_MAX_MILEAGE=FREE_TIME, ENDCOND_ENERGYLIM=0)
     if collisions and not wall:
@@ -263,7 +268,7 @@ def free():
     r, z, psi, f, axis, psi_axis, psi_edge = geqdsk(work / "tokamak.geqdsk")
     spline, (poloidal, toroidal) = RectBivariateSpline(r, z, psi), toroidal_label(r, z, psi, f, axis, psi_axis, psi_edge)
     print("case,births,lost in both,lost in MILCA only,lost in ASCOT5 only,median loss time [s],its difference [s],difference of rho of those kept")
-    for name in FREE:
+    for name, *_ in FREE:
         own = np.genfromtxt(work / f"{name}-ends.csv", delimiter=",", names=True)
         kind, time, _, x = ends(work / f"{name}.h5", len(own))
         a, b = own["kind"] == 3, kind == 3
@@ -282,9 +287,9 @@ if __name__ == "__main__":
         for name, angle, wall, gyration, diffusion, markers in CASES:
             milca(name, angle, wall, diffusion, build, int(markers * share))
             prepare(name, read_births(name), wall, gyration, diffusion)
-        for name in FREE:
-            milca_free(name)
-            prepare(name, read_births(name), False, False, False, collisions=False)
+        for name, source, every, wall in FREE:
+            milca_free(name, source, every, wall)
+            prepare(name, read_births(name), wall, wall, False, collisions=False)
     elif sys.argv[1] == "free":
         free()
     elif sys.argv[1] == "profiles":

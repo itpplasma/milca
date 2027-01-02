@@ -119,7 +119,9 @@ contains
             n = 0
             return
         end if
-        k = min(c%planes - 1, int(modulo(atan2(x(2), x(1)), 2*pi)/(2*pi)*c%planes))
+        k = 0
+        if (c%planes > 1) &
+            k = min(c%planes - 1, int(modulo(atan2(x(2), x(1)), 2*pi)/(2*pi)*c%planes))
         n = 1 + i + c%nr*(k + c%planes*j)
     end function cell_of
 

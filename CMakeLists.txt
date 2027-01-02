@@ -65,7 +65,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "e29495c91193ceca8a37ea22f443a68a30e103b9")
-set(MILCA_FORTNUM_REVISION "ba6c8e058888f9ce94d782a852aff772fe542e54")
+set(MILCA_FORTNUM_REVISION "1f16fbc2f83bc378ee783629b42e52181992c8a7")
 set(MILCA_FORTIO_REVISION 26889d0c1b6c54c99e2d6d8e7f9f38c3e490c316)
 set(MILCA_FORTOPT_REVISION "5472f26953e832a869834a6dc8a3ab8728cbc3a6")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
@@ -712,7 +712,7 @@ if(MILCA_ENABLE_CUDA_GS_SOLVE)
     enable_language(CUDA)
     set(FORTSPARSE_ENABLE_NATIVE_CUDA ON CACHE BOOL "" FORCE)
 endif()
-set(MILCA_FORTSPARSE_REVISION "689f95741677ae190b0631c75f494dd0cc13ea04")
+set(MILCA_FORTSPARSE_REVISION "8383362e965e068674830a8cd1daa0c77f6d01df")
 set(FORTSPARSE_ENABLE_SUPERLU OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_UMFPACK_IPC OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_MUMPS OFF CACHE BOOL "" FORCE)
@@ -772,7 +772,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/spline_fourier_relaxed.f90
     src/mhd/flux_surface_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
-    src/mhd/mrx_coils.f90 src/mhd/mrx_exterior.f90
+    src/mhd/mrx_coils.f90 src/mhd/mrx_exterior.f90 src/mhd/mrx_island.f90
     src/generated/milca_toroidal_profile_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/toroidal_profile.f90
     src/mhd/spline_fourier_start.f90
@@ -898,6 +898,10 @@ add_executable(test_mrx_traced_start test/test_mrx_traced_start.f90)
 target_link_libraries(test_mrx_traced_start PRIVATE milca)
 add_test(NAME mrx_traced_start COMMAND test_mrx_traced_start)
 milca_test_labels(mrx_traced_start fast CLASSES mhd TARGETS test_mrx_traced_start)
+add_executable(test_mrx_island test/test_mrx_island.f90)
+target_link_libraries(test_mrx_island PRIVATE milca)
+add_test(NAME mrx_island_width COMMAND test_mrx_island)
+milca_test_labels(mrx_island_width fast CLASSES mhd TARGETS test_mrx_island)
 # Boundary and coils of the precise QA case, downloaded from simsopt and
 # converted by benchmarks/nn1_qa/qa_data.py.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)

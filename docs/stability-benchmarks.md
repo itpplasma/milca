@@ -28,7 +28,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
 | [firehose and mirror limits](#hessian-of-the-map-energy) | dispersion relation of a uniform plasma | growth rate within 7e-4, compressional modes within 1e-3, growth on the unstable side only | verified |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: in the cylinder at 1e2 its elements at the wall and the induction it leaves out explain half of the difference on its finest mesh and most of it on 2.5 mm, 0.6 and 0.2 % are open |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 1e2 and 10, where M3D-C1 is resolved around the wall, tokamak within 0.3 % at 1 and 10 and 1 % without a wall and at 1e2, where M3D-C1 is extrapolated to vacuum | verified |
 | [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified, kinks of a tokamak and a rotating ellipse without a second code |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
 | [vertical mode of a stellarator](#vertical-mode-of-a-stellarator) | energy of Fu, Phys. Plasmas 7, 1079 (2000) | external transform at the limit 0.2695 against 0.2697 of the total, extrapolated in deformation, pitch and 1/R_0 | verified |
@@ -689,45 +689,51 @@ for it, which gives (L) to 1e-4 at 1000 m:
 | 10 | 9.539e-2 | 9.727e-2 | 9.575e-2 |
 | 1e2 | 1.0379e-2 | 1.0614e-2 | 1.0415e-2 |
 
-gamma tau_A of M3D-C1 against the last column. r_c is the radius where the resistivity rises from that of the
-plasma to that of the vacuum, nu the viscosity and p_o the pressure outside the plasma:
+r_c is the radius where the resistivity rises from that of the plasma to that of the vacuum (0.975 m unless given), nu the
+viscosity (1e-5 at 1e2, 1e-6 at 10) and p_o the pressure outside the plasma (1e-4). `cylinder_wall_kink_elements.py` solves the
+radial problem in the variables, weak form, elements and radii of the mesh of M3D-C1, and independently with a vector potential.
+gamma tau_A of M3D-C1 with the error of its time step removed (see below):
 
-| tau_w/tau_A | R_0 | r_c | nu | p_o | M3D-C1 | exact | difference |
-|---|---|---|---|---|---|---|---|
-| 10 | 10 m | 0.975 m | 1e-6 | 1e-4 | 9.569e-2 | 9.575e-2 | -0.1 % |
-| 1e2 | 10 m | 0.975 m | 1e-5 | 1e-4 | 1.0564e-2 | 1.0415e-2 | 1.4 % |
-| 1e2 | 10 m | 1.025 m | 1e-5 | 1e-4 | 1.0453e-2 | 1.0415e-2 | 0.4 % |
-| 1e2 | 10 m | 1.025 m | 1e-6 | 1e-5 | 1.0551e-2 | 1.0415e-2 | 1.3 % |
-| 1e2 | 100 m | 1.025 m | 1e-6 | 1e-5 | 1.009e-2 to 1.016e-2 | 1.0189e-2 | -1.0 to -0.3 % |
+| tau_w/tau_A | cells at the wall | points around it | M3D-C1 | its elements in r | vector potential |
+|---|---|---|---|---|---|
+| 1e2 | 2.5 mm | 96 | 1.0553e-2 | 1.0541e-2 | 1.0431e-2 |
+| 1e2 | 2.5 mm | 384 | 1.0526e-2 | 1.0541e-2 | 1.0431e-2 |
+| 1e2 | 1.25 mm | 96 | 1.0543e-2 | 1.0498e-2 | 1.0431e-2 |
+| 1e2 | 1.25 mm | 192 | 1.0471e-2 | 1.0498e-2 | 1.0431e-2 |
+| 1e2 | 1.25 mm | 384 | 1.0474e-2 | 1.0498e-2 | 1.0431e-2 |
+| 1e2 | 0.625 mm | 384 | 1.0431e-2 | 1.0476e-2 | 1.0431e-2 |
+| 10 | 2.5 mm | 96 | 9.551e-2 | 9.531e-2 | 9.428e-2 |
+| 10 | 2.5 mm | 384 | 9.526e-2 | 9.531e-2 | 9.428e-2 |
+| 10 | 1.25 mm | 96 | 9.546e-2 | 9.498e-2 | 9.428e-2 |
+| 10 | 1.25 mm | 384 | 9.491e-2 | 9.498e-2 | 9.428e-2 |
 
-nu and p_o at 100 m are scaled to the same ratio to the time and the poloidal field as at 10 m.
+- The elements of M3D-C1 have continuous second derivatives at the vertices, so the current density cannot jump at the faces of
+  the wall, and the rate is too high in proportion to the cells there. With the current free to jump the radial solution is
+  1.0455e-2 and 9.465e-2 on every mesh.
+- With 96 points around the wall the cells are 78 mm long and 1.25 mm thin, and the rate does not follow the radial elements below
+  2.5 mm. With 192 or 384 points it does, and at 0.625 mm it is that of the vector potential. Cells of half the size in the
+  plasma change nothing.
+- M3D-C1 leaves out the time derivative of the field outside the wall, and with it a surface term of the toroidal flux
+  at the outer face. This raises the rate by 0.2 % at 1e2 and 0.4 % at 10, and by less than 0.05 % at 100 m.
+- Viscosity, outer pressure, resistivity and density of M3D-C1 change the exact rate by 0.2 % at 1e2 and lower it by 1.5 % at 10.
+- With 96 points the rate also moved by up to 1.6 % with the outer pressure, r_c and the resistivity. With 384 points and 2.5 mm it
+  follows the radial elements (1e2, without Ohmic heating except in the first row):
 
-- A large part of the difference is the error of M3D-C1 at the faces of the wall. Its elements have continuous second derivatives
-  at the vertices, so the current density cannot jump there, and the rate is too high in proportion to the cells at the
-  wall. `cylinder_wall_kink_elements.py` solves the radial problem in the variables, weak form, elements and radii of the
-  mesh of M3D-C1, and independently with a vector potential (gamma tau_A, r_c = 0.975 m, at 1e2 with nu = 1e-5, at 10 with
-  1e-6, p_o = 1e-4):
+| r_c | nu | p_o | plasma resistivity | M3D-C1 | its elements in r |
+|---|---|---|---|---|---|
+| 0.975 m | 1e-5 | 1e-5 | 1e-7 | 1.0555e-2 | 1.0542e-2 |
+| 1.025 m | 1e-6 | 1e-5 | 1e-7 | 1.0482e-2 | 1.0508e-2 |
+| 1.025 m | 1e-6 | 1e-5 | 1e-6 | 1.0506e-2 | 1.0511e-2 |
 
-| tau_w/tau_A | cells at the wall | M3D-C1 | its elements in r | current free to jump | and induction outside the wall | vector potential |
-|---|---|---|---|---|---|---|
-| 1e2 | 5 mm | 1.064e-2 | 1.0629e-2 | 1.0455e-2 | 1.0433e-2 | 1.0431e-2 |
-| 1e2 | 2.5 mm | 1.056e-2 | 1.0541e-2 | 1.0455e-2 | 1.0433e-2 | 1.0431e-2 |
-| 1e2 | 1.25 mm | 1.056e-2 | 1.0498e-2 | 1.0455e-2 | 1.0433e-2 | 1.0431e-2 |
-| 10 | 2.5 mm | 9.574e-2 | 9.531e-2 | 9.466e-2 | 9.428e-2 | 9.428e-2 |
-| 10 | 1.25 mm | 9.569e-2 | 9.498e-2 | 9.465e-2 | 9.428e-2 | 9.428e-2 |
-
-  - M3D-C1 leaves out the time derivative of the field outside the wall, and with it a surface term of the toroidal flux
-    at the outer face. This raises the rate by 0.2 % at 1e2 and 0.4 % at 10, and by less than 0.05 % at 100 m.
-  - Viscosity, outer pressure, resistivity and density of M3D-C1 change the exact rate by 0.2 % at 1e2. At 10 they lower it
-    by 1.5 %, which hides the error of the elements in the table above.
-  - After that 0.2 to 0.3 % remain at 1e2 on 2.5 mm, also for r_c = 1.025 m, and 0.5 % at 10. On 1.25 mm 0.6 and 0.7 %
-    remain, because M3D-C1 does not follow the radial elements below 2.5 mm. The reason for that is open.
-  - The larger changes of M3D-C1 with the outer pressure (1.4 % for p_o = 1e-5 at r_c = 0.975 m), the resistivity and the adiabatic
-    index are not in the radial problem, where each is below 0.1 %. At 100 m M3D-C1 is 0.9 %
-    above its elements in r for r_c = 0.975 m and 1.8 % below for 1.025 m.
-- Changes of the rate at 1e2 and 10 m: 0.7 % for ten times the resistivity, -0.1 % without Ohmic heating, less than 0.05 %
-  for adiabatic index 1 instead of 5/3, 0.4 % for 10, none for half the time step.
-- The mesh has cells of 1.25 to 5 mm at the faces of the wall.
+- **Time step.** The weight of the new time level is 0.6 (`thimp`). Its first-order error raises the rate by 0.1 gamma dt. The rate
+  gamma follows from the one of the run, g, by exp(g dt) = (1 + 0.4 gamma dt)/(1 - 0.6 gamma dt). In the tokamak this maps 4.118 at
+  dt = 5 and 4.038 at dt = 1 both to 4.021 in 1e4 1/s.
+- **100 m, open.** With nu = 1e-7, p_o = 1e-7, 2.5 mm and 384 points the kinetic energy needs 12 growth times to follow the mode. Then
+  M3D-C1 is 1.9 % below its elements in r, with 1.0088e-2 against 1.0288e-2 for r_c = 0.975 m and 1.0033e-2 against 1.0262e-2 for
+  1.025 m. Density diffusion and heat conduction of 1e-8 instead of 1e-10 lower the rate by 1.1 %, 1.25 mm cells by 1 %, half the time step and
+  the regularisation at the axis do not change it.
+- Changes of the rate at 1e2 and 10 m with 96 points: -0.1 % without Ohmic heating, less than 0.05 % for adiabatic index 1
+  instead of 5/3, 0.4 % for 10.
 - The plasma stays a good conductor up to r_c and carries no current beyond r_0. With r_c = r_0 the projection of the step on
   the mesh leaves a resistivity of up to 1e-3 inside the plasma. For r_c between them its tail makes the rate depend on
   the resistivity.
@@ -740,16 +746,26 @@ nu and p_o at 100 m are scaled to the same ratio to the time and the poloidal fi
 vacuum and a thin wall, M3D-C1 a wall of 1 cm, resistivity 1e-7, viscosity 1e-6, `iconst_bz = 0` and a plasma of density
 0.01 and pressure p_o outside the edge. Growth rates of the (2, -1) kink in 1e4 1/s:
 
-| tau_w/tau_A | MILCA | M3D-C1 | p_o | difference | M3D-C1, extrapolated | difference |
-|---|---|---|---|---|---|---|
-| no wall | 7.32 | 7.165 | 5e-5 | -2.1 % | 7.27 | -0.7 % |
-| 1 | 6.65 | 6.561 | 1e-4 | -1.3 % | | |
-| 10 | 4.13 | 4.079 | 2e-4 | -1.2 % | | |
-| 1e2 | 0.948 | 0.949 | 2e-5 | 0.1 % | 0.946 to 0.957 | -0.2 to 0.9 % |
+| tau_w/tau_A | MILCA | M3D-C1, finest run | extrapolated | difference |
+|---|---|---|---|---|
+| no wall | 7.318 | 7.140 | 7.25 | -1.0 % |
+| 1 | 6.654 | 6.499 | 6.63 | -0.3 % |
+| 10 | 4.114 | 4.007 | 4.11 | -0.1 % |
+| 1e2 | 0.944 | 0.944 | 0.942 to 0.953 | -0.3 to 0.9 % |
 
-- No wall: 7.123, 7.151 and 7.165 at p_o = 2e-4, 1e-4 and 5e-5, and 7.059 with an outside density of 0.02. Both effects
-  extrapolated linearly give 7.27.
-- 10: a wall of 2 cm gives 4.051, so a thin one adds 0.028.
+The rates of M3D-C1 are without the error of the time step. Each row of the next table changes one setting, the last column
+is the sum of the linear extrapolations to vacuum, no viscosity, a thin wall and an infinitely fine mesh:
+
+| tau_w/tau_A | cells at the wall 2.5, 1.25, 0.625 mm | outside density 0.01, 0.02 | p_o = 1e-4, 2e-4, 4e-4 | viscosity 1e-6, 1e-7 | added in total |
+|---|---|---|---|---|---|
+| no wall | | 7.125, 7.034 | 7.125, 7.098 | | 0.11 |
+| 1 | 6.517, 6.504, 6.499 | 6.504, 6.428 | 6.504, 6.475 | 6.504, 6.532 | 0.13 |
+| 10 | 4.06, 4.021, 4.007 | 4.021, 3.989 | 4.021 at 2e-4, 3.970 at 4e-4 | | 0.10 |
+
+- The plasma outside the edge lowers the rate most. At 1 a lower density of 0.005 is unstable numerically and p_o = 5e-5 gives
+  6.519. At 10 p_o = 1e-4 lets a second, faster mode into the kinetic energy.
+- Ten times less resistivity changes the rate at 1 by less than 0.01 %.
+- At 10 a wall of 2 cm lowers the rate by 0.028, so a thin one adds as much. At 1 this is not known.
 - 1e2, dependence on mesh and p_o:
 
 | mesh (mm) | p_o = 5e-4 | 2e-4 | 1e-4 | 5e-5 | 2e-5 | 2e-5, viscosity 1e-7 |
@@ -759,12 +775,13 @@ vacuum and a thin wall, M3D-C1 a wall of 1 cm, resistivity 1e-7, viscosity 1e-6,
 | 3.75 | | | 0.933 | | 0.946 | 0.949 |
 
 - Extrapolation at 1e2: the last column gives 0.928 or 0.940 on an infinitely fine mesh, for an error of first or second
-  order. A thin wall adds 0.010, an outer boundary at infinity instead of 4 a 0.004, both from
+  order, without the error of the time step 0.5 % less. A thin wall adds 0.010, an outer boundary at infinity instead of 4 a 0.004, both from
   the thin-wall relation, no outside pressure 0.003. An outside density of 0.03 changes the rate by 0.1 %.
 - The mode at 1e2 is close to marginal. 1 % in the rate without a wall changes it by 5 %.
 - With the toroidal field held at the outer boundary (`iconst_bz = 1`), which is no property of a wall, M3D-C1 gives 0.86 at
   1e2.
-- MILCA gives 7.32 with 32 and 48 radial cells, and 0.101 at 1e3.
+- MILCA reads the circle of the wall from a file, because a wall scaled from the edge is not the circle of M3D-C1 and gives 0.3 % more at 10.
+  Its rates are the same to 4 digits with 32 and 48 radial cells. At 1e3 it gives 0.101.
 
 **Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
 wall. Precise QA at <beta> = 1 % and 1.056 T on the axis, 64 x 32 points on the edge, ideal plasma of density 1e-7 kg/m^3, adiabatic index 0,

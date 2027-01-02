@@ -34,7 +34,11 @@ module milca_fast_orbits
         !> Wall on which the atoms that leave the plasma end, and the way of an ion that is born
         !> again with its centre outside. It is lost at once without them
         type(fast_outside_t), pointer :: outside => null()
+        !> Density of the gas [m^-3] as atoms, where that is a bound of it on the ring of gyration, see
+        !> exchange_rings. Without it the ion meets the density at its centre
+        real(dp), allocatable :: gas(:)
     contains
+        procedure :: rings => exchange_rings
         procedure :: flight => atoms_flight
     end type
 
@@ -102,8 +106,63 @@ contains
         place(4) = min(max(place(4), -1.0_dp), 1.0_dp)
     end subroutine centre
 
+    !> The gyrating particle meets the gas [m^-3], given at equal distances of r from 0 to 1, not its
+    !> centre. The events have the rate at the largest density on any ring of gyration up to the energy
+    !> [J], and a tenth more, about a centre at r, and the flight refuses the share that is too much.
+    subroutine exchange_rings(self, gas, energy)
+        class(fast_exchange_t), intent(inout) :: self
+        real(dp), intent(in) :: gas(:), energy
+        integer, parameter :: nodes = 64, nt = 64, nz = 16
+        real(dp) :: b(3), normal(3), ring(0:nodes), steep(0:nodes), density(0:nodes), bound(-1:nodes + 1), left
+        type(flux_point_t) :: p
+        integer :: i, j, k, last, way
+        self%gas = max(gas, 1.0_dp)
+        ring = 0; steep = 0; bound = 1
+        !$omp parallel do private(b, normal, p, i, j)
+        do k = 1, nodes
+            do j = 1, nz
+                do i = 1, nt
+                    call self%space%label%eq%evaluate(real(k, dp)/nodes, 2*pi*i/nt, 2*pi*j/nz, p)
+                    b = self%space%unit*flux_field(p)
+                    normal = cross(p%xu(:, 2), p%xu(:, 3))
+                    ring(k) = max(ring(k), sqrt(2*1.1_dp*energy*self%mass)/(qe*norm2(b)))
+                    steep(k) = max(steep(k), norm2(normal)/abs(dot_product(p%xu(:, 1), normal)))
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        ring(0) = ring(1); steep(0) = steep(1)
+        density = [(gas_at(self%gas, real(k, dp)/nodes), k=0, nodes)]
+        ! a way of the length l passes no more surfaces than the steepest place of each allows
+        do k = 0, nodes
+            bound(k) = density(k)
+            do way = -1, 1, 2
+                left = ring(k); last = k
+                do while (left > 0 .and. last + way >= 0 .and. last + way <= nodes)
+                    left = left - 1/(nodes*max(steep(last), steep(last + way)))
+                    last = last + way
+                    bound(k) = max(bound(k), density(last))
+                end do
+            end do
+        end do
+        ! the neighbours cover what lies between the nodes
+        self%atoms = [(maxval(bound(k - 1:k + 1)), k=0, nodes)]
+    end subroutine exchange_rings
+
+    !> Exponential between the nodes, as the rate takes it
+    pure real(dp) function gas_at(gas, r)
+        real(dp), intent(in) :: gas(:), r
+        real(dp) :: x
+        integer :: k
+        x = min(max(r, 0.0_dp), 1.0_dp)*(size(gas) - 1)
+        k = min(int(x) + 1, size(gas) - 1)
+        x = x - k + 1
+        gas_at = gas(k)**(1 - x)*gas(k + 1)**x
+    end function gas_at
+
     !> Straight flight from the particle at a random gyration angle until the atom is ionised with
     !> the stopping cross section of the beam or leaves the plasma, with a wall for the last time.
+    !> An event that the density at the particle does not allow leaves the ion as it is.
     subroutine atoms_flight(self, marker, place, speed, pitch, g, lost)
         class(fast_exchange_t), intent(in) :: self
         integer, intent(in) :: marker
@@ -125,6 +184,14 @@ contains
         v = speed*(pitch*e3 + sqrt(max(1 - pitch**2, 0.0_dp))*(cos(2*pi*u)*e1 + sin(2*pi*u)*e2))
         x = p%x - km*cross(v, b)/dot_product(b, b)
         gyration = 2*km*speed/norm2(b)
+        if (allocated(self%gas)) then
+            call self%space%find(x, q, p, miss)
+            n = 0
+            if (miss < 1.0e-9_dp*self%space%label%size) n = gas_at(self%gas, q(1))
+            call rng_uniform(g, u)
+            lost = .false.
+            if (u*gas_at(self%atoms, hypot(place(1), place(2))) >= n) return
+        end if
         call rng_uniform(g, u)
         depth = -log(1 - u)
         h = self%step*self%space%label%size
