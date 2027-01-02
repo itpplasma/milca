@@ -198,7 +198,7 @@ program alpha_orbits
         if (nint(charge) /= 1) call fail('charge exchange is for ions of hydrogen')
         allocate (exchange)
         exchange%space => space; exchange%plasma = plasma; exchange%mass = particle%mass
-        exchange%atoms = max(atoms(:n), 1.0_dp)
+        call exchange%rings(atoms(:n), energy*qe)
     end if
     if (profiles_file /= '') then
         allocate (tally)
@@ -346,6 +346,12 @@ contains
         outside%space => space; outside%mass = particle%mass; outside%charge = charge
         call outside%build(nfp, status)
         if (status /= 0) call fail('the Boozer angles jump at the edge, more harmonics are needed')
+        call outside%rings(energy*qe)
+        if (outside%reach < 1) then
+            write (error_unit, '(a, f6.3, a)') 'the wall is within a gyration radius of the plasma from the radius ', &
+                outside%reach, ' on'
+            if (device /= 'cpu') call fail('a wall so close is for the CPU')
+        end if
         n = control%markers
         if (allocated(given)) n = size(given, 2)
         allocate (hit(n))

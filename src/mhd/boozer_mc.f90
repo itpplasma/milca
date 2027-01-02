@@ -165,9 +165,15 @@ module milca_boozer_mc
         procedure(scatter_move), deferred :: move
     end type
 
-    !> Space around the plasma, for ions that cross the edge
+    !> Space around the plasma, for ions that cross the edge or whose ring of gyration touches the wall
+    !> from inside of the plasma
     type, abstract :: boozer_mc_outside_t
+        !> Least radius r from which a ring reaches the wall, 1 if none does. gap: distance [m] of the wall
+        !> at equal steps of r from reach to 1, of theta and of zeta around the torus, with its error.
+        real(dp) :: reach = 1, error = 0
+        real(dp), allocatable :: gap(:, :, :)
     contains
+        procedure :: touches => outside_touches
         procedure(outside_flight), deferred :: flight
     end type
 
@@ -613,11 +619,16 @@ contains
     contains
         ! End, collision or next step of lane k after a step.
         subroutine accepted()
-            logical :: out, caught
+            logical :: out, caught, rings
             real(dp) :: share, before_step, span, radius(2), u
             integer :: i
             out = hypot(y(1, k), y(2, k)) >= edge
-            if (out) call cross_edge()
+            rings = .false.
+            if (present(outside)) then
+                if (allocated(outside%gap)) rings = &
+                    max(hypot(from(1, k), from(2, k)), hypot(y(1, k), y(2, k))) > outside%reach
+            end if
+            if (out .or. rings) call cross_edge(rings, out)
             caught = .false.
             if (present(exchange)) then
                 before_step = depth(k)
@@ -849,29 +860,48 @@ contains
             batch = 1 + mod(marker(k) - 1, mine%batches)
         end function batch
 
-        ! Time and place where the step crosses the edge, on the cubic through both ends with
-        ! their rates.
-        subroutine cross_edge()
-            real(dp) :: ends_y(4, 2), rates(4, 2), field(2), h, share, lower, upper, place(4)
-            integer :: i
+        ! Time and place where the step crosses the edge, or with rings where the ring of gyration touches
+        ! the wall before, on the cubic through both ends with their rates. out: one of both happens.
+        subroutine cross_edge(rings, out)
+            logical, intent(in) :: rings
+            logical, intent(inout) :: out
+            real(dp) :: ends_y(4, 2), rates(4, 2), field(2), h, share, lower, upper, ring
+            integer :: i, n
             ends_y(:, 1) = from(:, k); ends_y(:, 2) = y(:, k)
             call boozer_mc_drift(f, km, [w(k), w(k)], ends_y, rates, field)
             h = t - before(k)
-            lower = 0; upper = 1
+            lower = 0; upper = 1; ring = 0
+            if (rings) then
+                ring = sqrt(2*w(k)*km/minval(field))
+                ! no longer than the cells of the table
+                n = 1 + int(max(norm2(y(:2, k) - from(:2, k))*size(outside%gap, 2), &
+                    abs(y(3, k) - from(3, k))*size(outside%gap, 3))/(2*pi))
+                do i = 0, n
+                    upper = real(i, dp)/n
+                    if (is_out(cubic(ends_y, h*rates, upper), ring)) exit
+                    lower = upper
+                end do
+                out = i <= n
+                if (.not. out) return
+            end if
             do i = 1, 50
                 share = (lower + upper)/2
-                place = (1 - share)*ends_y(:, 1) + share*ends_y(:, 2) + share*(1 - share)*( &
-                    (1 - share)*(h*rates(:, 1) - ends_y(:, 2) + ends_y(:, 1)) - &
-                    share*(h*rates(:, 2) - ends_y(:, 2) + ends_y(:, 1)))
-                if (hypot(place(1), place(2)) >= edge) then
+                if (is_out(cubic(ends_y, h*rates, share), ring)) then
                     upper = share
                 else
                     lower = share
                 end if
             end do
             t = before(k) + share*h
-            y(:, k) = place
+            y(:, k) = cubic(ends_y, h*rates, share)
         end subroutine cross_edge
+
+        ! Outside of the edge, or the ring of this radius [m] on the wall, 0 for none
+        logical function is_out(place, ring)
+            real(dp), intent(in) :: place(4), ring
+            is_out = hypot(place(1), place(2)) >= edge
+            if (ring > 0 .and. .not. is_out) is_out = outside%touches(place(:3), ring)
+        end function is_out
 
         ! Error and longest step of a lane at its speed.
         subroutine scales(lane)
@@ -1008,6 +1038,39 @@ contains
         call rng_uniform(g, u)
         depth = -log(1 - u)
     end subroutine boozer_mc_swap
+
+    !> Place at the share of a step on the cubic through its ends with the changes at their rates.
+    pure function cubic(ends, change, share) result(place)
+        real(dp), intent(in) :: ends(4, 2), change(4, 2), share
+        real(dp) :: place(4)
+        place = (1 - share)*ends(:, 1) + share*ends(:, 2) + share*(1 - share)*( &
+            (1 - share)*(change(:, 1) - ends(:, 2) + ends(:, 1)) - &
+            share*(change(:, 2) - ends(:, 2) + ends(:, 1)))
+    end function cubic
+
+    !> Whether a ring of gyration with the radius ring [m] about place = (r cos(theta), r sin(theta), zeta)
+    !> touches the wall, up to the error of the table.
+    pure logical function outside_touches(self, place, ring) result(touches)
+        class(boozer_mc_outside_t), intent(in) :: self
+        real(dp), intent(in) :: place(3), ring
+        real(dp) :: r, x(3), gap
+        integer :: i(3), j, k, n(3)
+        touches = .false.
+        r = hypot(place(1), place(2))
+        if (r <= self%reach .or. .not. allocated(self%gap)) return
+        n = shape(self%gap)
+        x = [(min(r, 1.0_dp) - self%reach)/(1 - self%reach)*(n(1) - 1), &
+            modulo(atan2(place(2), place(1))/(2*pi), 1.0_dp)*n(2), modulo(place(3)/(2*pi), 1.0_dp)*n(3)]
+        i = min(int(x), [n(1) - 2, n(2) - 1, n(3) - 1]); x = x - i
+        gap = 0
+        do k = 0, 1
+            do j = 0, 1
+                gap = gap + merge(x(2), 1 - x(2), j == 1)*merge(x(3), 1 - x(3), k == 1)* &
+                    dot_product([1 - x(1), x(1)], self%gap(i(1) + 1:i(1) + 2, 1 + mod(i(2) + j, n(2)), 1 + mod(i(3) + k, n(3))))
+            end do
+        end do
+        touches = gap < ring + self%error
+    end function outside_touches
 
     !> Way of an ion at the edge y and the time t through the space around the plasma to where it
     !> enters again, or lost. The way around the axis and the turning points there count.

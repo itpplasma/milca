@@ -899,6 +899,18 @@ set_tests_properties(fast_orbits_program PROPERTIES TIMEOUT 240 FIXTURES_REQUIRE
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(fast_orbits_program fast CLASSES mhd apps
     TARGETS neutral_beam alpha_orbits nested_equilibrium)
+# Field and tables of the comparison with ASCOT5 in W7-X, where Python has the packages
+if(Python3_FOUND)
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import h5py, netCDF4, scipy"
+        RESULT_VARIABLE milca_w7x_python OUTPUT_QUIET ERROR_QUIET)
+    if(milca_w7x_python EQUAL 0)
+        file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/w7x-field)
+        add_test(NAME fast_orbits_w7x_field COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/test/check_w7x_field.py
+            ${CMAKE_SOURCE_DIR}/benchmarks/fast-orbits ${CMAKE_BINARY_DIR}/w7x-field)
+        set_tests_properties(fast_orbits_w7x_field PROPERTIES TIMEOUT 60)
+        milca_test_labels(fast_orbits_w7x_field fast CLASSES mhd)
+    endif()
+endif()
 include(cmake/milca_boozer_gpu.cmake)
 add_executable(neoclassical_surfaces app/neoclassical_surfaces.f90)
 target_link_libraries(neoclassical_surfaces PRIVATE milca_ideal_vmec)

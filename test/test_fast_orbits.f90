@@ -471,7 +471,7 @@ contains
         integer, parameter :: n = 8000, flights = 40000, angles = 48, fine = 2000
         real(dp), parameter :: energy = 3.0e4_dp*qe, atoms = 1.0e17_dp
         real(dp) :: given(4, n), sigma, v, nu, share, mean, x(3), e(3), b(3), e1(3), e2(3), u(3), &
-            miss, l, depth, start(3), place(3), pitch, d(4), stop_rate, &
+            miss, l, depth, start(3), place(3), pitch, d(4), stop_rate, sigma_cx, &
             way(3, fine), flown(3, fine)
         real(dp), allocatable :: centres(:, :)
         type(boozer_mc_tally_t) :: tally
@@ -487,6 +487,7 @@ contains
         nu = exchange%rate(0.3_dp, v)
         call beam_exchange(energy/(1.0e3_dp*qe)/(deuteron/dalton), sigma)
         call same('rate', nu, atoms*sigma*1.0e-20_dp*v, 0.0_dp, 1.0e-12_dp)
+        sigma_cx = sigma
         do k = 1, n
             given(:, k) = [0.1_dp*golden(k, 0.754877666_dp), 2*pi*golden(k, 0.569840291_dp), &
                 2*pi*golden(k, 0.438447187_dp), 1 - 0.1_dp*golden(k, 0.618033989_dp)]
@@ -545,6 +546,30 @@ contains
         !$omp end parallel do
         call same('atoms that leave', share, mean, sqrt(mean*(1 - mean)/flights), 0.003_dp)
         if (mean < 0.1_dp .or. mean > 0.9_dp) error stop 'nothing tested'
+        ! gas that grows by e over 1/30 of the minor radius, a gyration radius is 0.03: the events at the
+        ! bound times the share that the flight takes have the rate at the gyrating particle
+        exchange%plasma%density = [1, 1]*1.0e-12_dp
+        call exchange%rings(1.0e10_dp*exp([0.0_dp, 30.0_dp]), energy)
+        mean = 0
+        do i = 1, angles
+            u = 0.2_dp*e + sqrt(1 - 0.04_dp)*(cos(2*pi*i/angles)*e1 + sin(2*pi*i/angles)*e2)
+            call space%find(x - deuteron*v/(qe*dot_product(b, b))*cross(u, b), d(:3), p, miss)
+            mean = mean + 1.0e10_dp*exp(30*d(1))/angles
+        end do
+        share = 0
+        !$omp parallel do private(g, place, pitch, lost) reduction(+:share)
+        do k = 1, flights
+            call marker_rng(control%seed, k, g)
+            place = start; pitch = 0.2_dp
+            call exchange%flight(k, place, v, pitch, g, lost)
+            if (lost) share = share + 1.0_dp/flights
+        end do
+        !$omp end parallel do
+        mean = mean/(exchange%rate(0.7_dp, v)/(sigma_cx*1.0e-20_dp*v))
+        call same('gas at the particle', share, mean, sqrt(mean*(1 - mean)/flights), 0.01_dp)
+        if (mean*exchange%rate(0.7_dp, v)/(sigma_cx*1.0e-20_dp*v) < 1.1_dp*1.0e10_dp*exp(21.0_dp)) &
+            error stop 'no gyration tested'
+        deallocate (exchange%gas)
         ! an atom that is ionised at once becomes an ion with the same guiding centre, up to the second
         ! order of the gyration radius. Two radii are 0.06 of the minor radius
         exchange%plasma%density = [1, 1]*1.0e6_dp
