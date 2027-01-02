@@ -235,7 +235,7 @@ with the speed \(V_n\) of E x B through the wall. The density \(n_t\) at the wal
 rest of the heat of the sheath. The electrons that the sheath returns for those of E x B have the temperature at the wall.
 
 Plasma that is faster than sound at the node, \(Wc_sb_n=ub_n+V_n\) with \(W>1\), arrives with this speed, and \(1+s\) in (17a) becomes \(1+(s+W-1)W\). With \(c_s\) the wall would take \(n_tc_s=n(c_s^2+u^2)/2c_s\) ions but the momentum of \(n u\) ions only,
-and the rest would speed up without limit. The speed is exactly \(c_s\) up to \(W=1\) and goes over into \(W\) above it, \(1+w^3/(w^2+\frac1{400})\) with \(w=W-1\). A corner that is rounded on both sides lets ions at \(W=1\) arrive 5 % too fast, which costs the electrons of an isothermal flow between two plates 0.9 % of their temperature.
+and the rest would speed up without limit. \(W\) goes over into 1 within a twentieth around it. Ions at \(W=1\) then arrive 2.5 % too fast, which costs the electrons of an isothermal flow between two plates 0.45 % of their temperature. A corner that is exact up to \(W=1\) has no slope there, and the Newton steps of TCV-X21 on 95 x 275 nodes cycle at the cells where the flow reaches the speed of sound.
 Without a potential no current flows, so the plate takes as many electrons as ions at any \(W\).
 
 Ions do not come back from the wall along the field, so \(s\) stays above zero. It stays below 2.5, since (17a) has no density \(n_t>0\) for all \(u\) where E x B leaves the wall with more than \(2c_sb_n\). Both limits are rounded over 0.1. The cross section of the legs that end next to each other is scaled to that of the field through the faces of the wall. It would otherwise be that

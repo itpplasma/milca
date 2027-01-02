@@ -1866,6 +1866,15 @@ contains
                 error(3) = max(error(3), by*maxval(abs((fp(:3) - fm(:3))/(2*g*by) - df(:3, j))/f(:3)))
             end do
         end do
+        ! At the speed of sound the ions at the plate still follow those at the node. Without that
+        ! nothing holds the flow there, and Newton cycles in a large plasma.
+        do i = 1, 30
+            y(4) = sqrt(qe*sum(exp(z))/model%mass(2))
+            call target_state(model, m, l, y, z, f, df, w, dw, ok)
+        end do
+        by = (df(8, 4) - f(8)/f(7)*df(7, 4))/(model%mass(2)*f(7))
+        print '(a, f7.3)', 'slope of the speed at the plate in that at the node', by
+        call require(by > 0.3_dp .and. by < 0.7_dp, 'flow at the speed of sound')
         y(4) = ieee_value(0.0_dp, ieee_quiet_nan)
         call target_state(model, m, l, y, z, f, df, w, dw, ok)
         call require(.not. ok, 'no state at a plate for an undefined flow')
@@ -2811,7 +2820,8 @@ contains
     end subroutine viscosity
 
     ! Plasma between two plates whose flow rises in proportion to the distance from the middle and
-    ! has the speed of sound at both plates. With a constant viscosity eta its stress is the same
+    ! has the speed of sound at both plates, or 1.02 of it as the change to plasma that arrives
+    ! faster is rounded over a twentieth. With a constant viscosity eta its stress is the same
     ! everywhere, up to the plate. It then pushes no node, heats every cell with eta (du/ds)^2 and
     ! takes the power eta u du/ds out of each plate. Without the stress on the last
     ! stretch the nodes next to the plates carry all of it.
@@ -2820,7 +2830,7 @@ contains
         type(flow_model_t) :: model
         real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, t = 20
         real(dp), allocatable :: y(:, :), r1(:, :), r2(:, :)
-        real(dp) :: cs, slope, eta, area, push, heat, power
+        real(dp) :: cs, slope, eta, area, push, heat, power, last, over
         integer :: i
         logical :: ok
         call tube_mesh(m, r0, half, 36)
@@ -2828,8 +2838,12 @@ contains
         model%tau0 = 4e8_dp; model%stress_limit = 1e9_dp
         ! The plates are as warm as the plasma.
         model%kap0 = 1e13_dp; model%limit = 1e9_dp
-        cs = sqrt(2*qe*t/model%mass(2))
-        slope = cs/(r0*half)
+        cs = sqrt(2*qe*t/model%mass(2)); last = maxval(m%x(2, :) - pi)/half
+        over = 1
+        do i = 1, 50
+            over = 1 + (last*over - 1 + sqrt((last*over - 1)**2 + 0.0025_dp))/2
+        end do
+        slope = over*cs/(r0*half)
         eta = 1.28_dp*qe*model%tau0*sqrt(2*model%mass(2)/model%mass(1))*t**2.5_dp
         allocate (y(5, m%n), r1(5, m%n), r2(5, m%n))
         do i = 1, m%n
@@ -2846,7 +2860,7 @@ contains
         push = maxval(abs(r2(4, :)))/speed/(eta*slope*area/16)
         heat = -sum(r2(2, :))/(eta*slope**2*sum(m%vol))
         ! The residuals of the momentum count with the unit speed.
-        power = (sum(r2(2, :)) + sum(y(4, :)*r2(4, :)))/(2*eta*cs*slope*area)
+        power = (sum(r2(2, :)) + sum(y(4, :)*r2(4, :)))/(2*eta*over*cs*slope*area)
         print '(a, 4es11.3)', 'force on a node over the stress, heat and power at the plates', &
             push, heat, power
         call require(push < 1e-5_dp, 'force of a constant stress')
