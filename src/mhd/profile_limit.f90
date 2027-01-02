@@ -91,8 +91,8 @@ contains
         integer, parameter :: most = 400
         real(dp), parameter :: longest = 0.3_dp, shortest = 1.0e-7_dp
         !> Density above a turning point at which the plasma settles again, and the least part that it
-        !! keeps of its energy above that of a plasma as cold as the edge, if it stays hot
-        real(dp), parameter :: step = 0.01_dp, kept = 1/3.0_dp
+        !! keeps of the difference of T_e between axis and edge, if it stays hot
+        real(dp), parameter :: step = 0.01_dp, kept = 0.2_dp
         type(profile_state_t) :: state
         type(point_t) :: here, next, at
         type(system_t) :: s
@@ -275,17 +275,6 @@ contains
             out = sum(flux(:2, :, g%n)) + sum(source(:, g%n))
         end function through_edge
 
-        real(dp) function energy(p)
-            !! Beyond that of a plasma at the temperatures of the edge
-            type(point_t), intent(in) :: p
-            real(dp) :: full(3, 0:g%n), content(3, 0:g%n - 1), cold(3, 0:g%n - 1)
-            full(:, :g%n - 1) = reshape(p%u, [3, g%n]); full(:, g%n) = 0
-            content = profile_content(g, model, input, full)
-            full(1, :) = log(input%edge_te); full(2, :) = log(input%edge_ti)
-            cold = profile_content(g, model, input, full)
-            energy = sum(content(:2, :) - cold(:2, :))
-        end function energy
-
         subroutine jump(from, to, hot)
             !! Steady state that the plasma finds above the density of a turning point
             type(point_t), intent(in) :: from
@@ -300,8 +289,8 @@ contains
             hot = settled%status == 0
             if (.not. hot) return
             to%u = reshape(settled%u(:, :g%n - 1), [m]); to%du = 0; to%dscale = 1
-            hot = energy(to) > kept*energy(from)
             limit%after = exp(to%u(1))
+            hot = limit%after - input%edge_te > kept*(exp(from%u(1)) - input%edge_te)
             if (.not. hot) return
             call direct(to, hot)
             to%out = through_edge(to)

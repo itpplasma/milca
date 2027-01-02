@@ -337,3 +337,5 @@
     cause = 'sampling error of 13 of 16', shared = 'devices used to develop the method', link = 'docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels' /
 &evidence rung = 'confinement_posterior', step = 'measurements', against = '10 stellarators, each left out', quantity = 'share inside the 68 % interval', deviation = 0.17, error = 0.22, 0.0,
     cause = 'sampling error of 8 of 10', link = 'docs/scaling-laws.md#outside-of-the-set' /
+&evidence rung = 'profile_limit', step = 'codes', against = 'open transport code', needed = 'density ramp with equal cooling factor and transport up to the loss of the steady state' /
+&evidence rung = 'profile_limit', step = 'measurements', against = 'limits of tokamaks and stellarators', needed = 'impurity content and edge temperature of each discharge at the limit' /
