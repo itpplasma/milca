@@ -45,6 +45,8 @@ The heat flux is a sum of terms. Each is one generated kernel for the face betwe
 $$\chi_i^{\rm ITG}=q^{\nu}\,\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2R}\Big[\chi_s\Big(\frac R{L_{Ti}}-\kappa_i\Big)_++\chi_0\Big],\qquad
 \kappa_i=\frac43\Big(1+\frac{T_i}{T_e}\Big)\Big(1+\frac{2\hat s}q\Big), \tag{P4}$$
 
+with $\hat s=0$ where the shear is negative unless `model%limit_reversed` is set.
+
 $$\chi_e=\tfrac12\chi_i^{\rm ITG}(\chi_0=0)+q^{\nu}\,\frac{\sqrt{m_i}\,T_e^{3/2}}{e^2B^2R}\Big[\chi_{s,e}\Big(\frac R{L_{Te}}-\kappa_e\Big)_++\chi_0\Big]. \tag{P5}$$
 
 | Coefficient | Value | Published range | Source |
