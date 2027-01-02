@@ -35,7 +35,7 @@ program gen_edge_transport
     type(leaf_writer_t) :: w
     type(expr_t) :: re, ri, la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
-        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, fast, along, went, ls, &
+        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, fast, along, went, slow, ls, &
         x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh, ga, gb, eta0, alp, hs, hot
 
 
@@ -204,6 +204,8 @@ program gen_edge_transport
     n = exp(li)*(1 + sym('mw')*(n - 1))
     power = area*n*sqrt(c/mi)
     gas = power*along
+    ! With me = 1 the momentum through the plate has the mean speed of cell and plate.
+    slow = went - sym('me')*(went - sqrt(mi/c)*u)/2
     fa = re*gas*qe*exp(ze)*(log(n) + ze - li - ye)
     fb = ri*gas*qe*exp(zi)*(log(n) + zi - li - yi)
     ! Random electrons balance sonic ions at a barrier lam that falls with the speed of the
@@ -228,14 +230,14 @@ program gen_edge_transport
         (exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x', 'sl'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
-        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on', 'mw', 'own'], &
+        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on', 'mw', 'own', 'me'], &
         [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o', 'mo', 'all', 'eb', &
         'mu'], &
         [gas, gas*c*went**2/2, fa, fb, &
         rat(5_8, 2_8)*re*power*fast*qe*exp(ye) - (rat(5_8, 2_8) + alp)*exp(ye)*ti, &
         rat(5_8, 2_8)*ri*gas*qe*exp(yi), (sym('two') + bar)*d*qe*exp(ze), sym('gami')*ri*gas*qe*exp(zi), ti, &
         ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(re*exp(li))*te, &
-        area*(n*(1 + along*went)*c - exp(li)*qe*(re*exp(ye) + ri*exp(yi))), power, rat(5_8, 2_8)*re*(1 - lim)*power*qe*exp(ze), &
+        area*(n*(1 + along*slow)*c - exp(li)*qe*(re*exp(ye) + ri*exp(yi))), power, rat(5_8, 2_8)*re*(1 - lim)*power*qe*exp(ze), &
         power*went*sqrt(mi*c)])
 
     ! Loss al n cs of the ions and be n cs T of the heat through a surface at the distance del

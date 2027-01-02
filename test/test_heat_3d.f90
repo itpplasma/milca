@@ -1248,7 +1248,134 @@ contains
         print '(a, 2es10.2)', 'two flows that meet, largest change of the momentum per step and half a step', jump
         call require(jump(2) < 0.6_dp*jump(1), 'momentum where two flows meet')
         call pushed_ions()
+        call speed_through_plate()
+        call speed_with_drift()
     end subroutine density_choices
+
+    !> Isothermal flow of a uniform source between two plates that take ions with the speed of
+    !> sound c. The pressure in the middle over m c times the ions per area that arrive is 2. Where
+    !> their momentum has the mean speed of cell and plate it is (3 + M)/2 with M of the last cell.
+    subroutine speed_through_plate()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(flow_state_t) :: state
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e23_dp
+        real(dp) :: over(3, 2), rest(3, 2), middle(3, 2), last(3, 2), cs, te, ti, far, near(2)
+        integer :: c, k, a, st, i(2)
+        do k = 1, 2
+            ! Newton does not settle with the speed of the plate on five cells.
+            do c = 3 - k, 3
+                if (allocated(state%y)) deallocate (state%y)
+                call tube_mesh(m, r0, half, 12*3**(c - 1))
+                model%kap0 = 1e11_dp; model%power = 0; model%limit = 1e9_dp; model%length = 1e9_dp
+                model%d = spread(1.0_dp, 1, m%n); model%eta = model%d
+                model%chi = spread(model%d, 1, 2); model%push = 0*model%d
+                model%source = rate*m%vol
+                model%heat = spread(100*qe*model%source, 1, 2)
+                model%wall_momentum = .false.; model%upstream_density = .true.
+                model%mean_speed = k == 2
+                ! The exact flow at the temperatures that the heat of 100 eV per ion gives.
+                te = 100/(model%gamma(1) + pi/2 - 1)
+                ti = (100 + (pi/2 - 1.5_dp)*te)/(model%gamma(2) + 0.5_dp)
+                cs = sqrt(qe*(te + ti)/model%mass(2))
+                allocate (state%y(4, m%n))
+                do a = 1, m%n
+                    near(1) = (m%x(2, a) - pi)/half
+                    near(1) = near(1)/(1 + sqrt(max(0.0_dp, 1 - near(1)**2)))
+                    state%y(:, a) = [log(te), log(ti), log(2*rate*r0*half/cs/(1 + near(1)**2)), &
+                        near(1)*cs/speed*sign(1.0_dp, m%b(2, a))]
+                end do
+                call flow_solve(m, model, state, st, verbose=.false.)
+                call require(st == HEAT_OK, 'flow to plates with the mean speed')
+                cs = sqrt(qe*sum(exp(state%y(:2, 1)))/model%mass(2))
+                ! Nodes of one line, the two next to the middle on both sides or on one.
+                near = huge(near); i = 0; far = 0
+                do a = 1, m%n
+                    if (hypot(m%x(1, a) - m%x(1, 1), m%x(3, a) - m%x(3, 1)) > 1e-6_dp) cycle
+                    if (abs(m%x(2, a) - pi) > far) last(c, k) = abs(state%y(4, a))*speed/cs
+                    far = max(far, abs(m%x(2, a) - pi))
+                    if (abs(m%x(2, a) - pi) < near(1) - 1e-9_dp) then
+                        near = [abs(m%x(2, a) - pi), near(1)]; i = [a, i(1)]
+                    else if (abs(m%x(2, a) - pi) < near(2) - 1e-9_dp) then
+                        near(2) = abs(m%x(2, a) - pi); i(2) = a
+                    end if
+                end do
+                middle(c, k) = sum(exp(state%y(3, i)))/2*cs/(rate*r0*half)
+                over(c, k) = merge(2.0_dp, (3 + last(c, k))/2, k == 1)
+                rest(c, k) = abs(middle(c, k)/over(c, k) - 1)
+            end do
+            print '(a, *(g0.4, 1x))', 'pressure in the middle over the momentum of sound ', &
+                middle(3 - k:, k), 'M of the last cell', last(3 - k:, k), 'error of the balance', rest(3 - k:, k)
+        end do
+        call require(all(rest(2:, 1) < 1e-3_dp) .and. all(rest(:, 2) < 1e-3_dp), 'momentum through the plate')
+        ! Both end at the exact flow, the mean speed with the root of the step.
+        call require(all(abs(middle(2:, 2) - 2) < 0.75_dp*abs(middle(:2, 2) - 2)), 'order of the mean speed')
+    end subroutine speed_through_plate
+
+    !> The same choice for plasma that E x B brings to the plate or takes from it along with the flow.
+    subroutine speed_with_drift()
+        use fortsparse, only: csc_sum_t, csc_matvec
+        type(slab_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        type(flow_model_t) :: model
+        type(csc_sum_t) :: jac
+        real(dp), parameter :: r0 = 20, half = 0.5_dp, t = 20, g = 0.5_dp, h = 1e-5_dp, mach = 0.3_dp
+        real(dp), allocatable :: y(:, :), way(:, :), r(:, :), mean(:, :), up(:, :), down(:, :), out(:, :)
+        real(dp) :: c, worst, slopes, arrive, kap0(2), share
+        integer :: i, l, a, found
+        logical :: ok
+        field%periods = 0; field%r0 = r0
+        call mesh_add_revolution(wall, 1, reshape([r0 - 0.3_dp, -half, r0 + 0.3_dp, -half, &
+            r0 + 0.3_dp, half, r0 - 0.3_dp, half, r0 - 0.3_dp, -half], [2, 5]), 0.0_dp, 2*pi, 90)
+        call mesh_finalize(wall, 32)
+        grid%planes = 120; grid%order = 2
+        grid%r = reshape([(r0 - 0.25_dp + (i - 0.5_dp)/10, i=1, 5)], [5, 1])
+        grid%z = reshape([(-half + (i - 0.5_dp)*2*half/14, i=1, 14)], [14, 1])
+        call fa_build(m, field, wall, grid, i)
+        call require(i == FA_OK, 'slab')
+        call uniform_model(m, model)
+        model%wall_momentum = .false.; model%drift = 1
+        kap0 = model%kap0
+        model%kap0 = 1e13_dp; model%limit = 1e9_dp
+        c = sqrt(2*qe*t/model%mass(2))
+        allocate (y(5, m%n), way(5, m%n), r(5, m%n), mean(5, m%n), up(5, m%n), down(5, m%n), out(3, m%nlegs))
+        do i = 1, m%n
+            y(:, i) = [log(t), log(t), log(1e18_dp), mach*sign(1.0_dp, m%x(3, i)*m%b(3, i))*c/speed, &
+                -g*field%b*c*field%f/m%x(1, i)*(m%x(1, i) - r0)/volt]
+            way(:, i) = [(sin(real(7*l + 3*i, dp)), l=1, 5)]
+        end do
+        call flow_residual(m, model, y, r, ok, wall=out)
+        call require(ok, 'plates with E x B')
+        model%mean_speed = .true.
+        call flow_residual(m, model, y, mean, ok)
+        worst = 0; found = 0
+        do a = 1, m%n
+            arrive = sum(out(3, :), mask=m%from == a .and. m%tri > 0)
+            if (.not. arrive > 0) cycle
+            if (abs(m%x(1, a) - r0) > 0.15_dp) cycle
+            found = found + 1
+            ! E x B goes up. Along the field go 1 - g there and 1 + g below, in units of c.
+            share = merge(1 - g, 1 + g, m%x(3, a) > 0)
+            ! The share has a rounded corner at 0, a hundredth there.
+            worst = max(worst, abs(2*abs(mean(4, a) - r(4, a))/(speed*model%mass(2)*c*arrive) - &
+                (share - mach)))
+        end do
+        ! The slopes without corners, at which ends of a leg are equal or nothing drifts.
+        model%kap0 = kap0
+        y(1:3, :) = y(1:3, :) + way(1:3, :)/10
+        y(5, :) = y(5, :) + way(5, :)/100
+        call flow_residual(m, model, y, r, ok, jac=jac)
+        call flow_residual(m, model, y + h*way, up, ok)
+        call flow_residual(m, model, y - h*way, down, ok)
+        r = transpose(reshape(csc_matvec(jac%a, reshape(transpose(way), [size(way)])), [m%n, 5]))
+        slopes = maxval(maxval(abs((up - down)/(2*h) - r), 2)/maxval(abs(r), 2))
+        print '(a, i4, 2es10.2)', 'mean speed through plates with E x B, cells, error of the momentum, slopes', &
+            found, worst, slopes
+        call require(found > 0 .and. worst < 2e-2_dp, 'mean speed with E x B')
+        call require(slopes < 1e-7_dp, 'slopes with the mean speed')
+    end subroutine speed_with_drift
 
     !> Ions that are pushed to more than the speed of sound between two plates. All of their momentum
     !> has to reach the plates, or they speed up without end and the wall takes more heat than they have:
