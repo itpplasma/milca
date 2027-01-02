@@ -2515,7 +2515,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench plasma_closures bootstrap neutral_beam ion_cyclotron vertical_stability)
+            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()

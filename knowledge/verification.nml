@@ -86,6 +86,7 @@
 &rung name = 'thin_orbits_tokamak', field = 'fast', level = 'reduced', configuration = 'tokamak', label = 'thin orbits of the equivalent tokamak', milca = 'orbit_wells' /
 &rung name = 'beam_fokker_planck', field = 'fast', level = 'principles', chain = 'beam', configuration = 'both', label = 'Fokker-Planck equation of fast ions', milca = 'test of neutral_beam' /
 &rung name = 'slowing_down', field = 'fast', level = 'reduced', chain = 'beam', configuration = 'both', label = 'beam deposition and slowing down', milca = 'neutral_beam' /
+&rung name = 'beam_wall', field = 'fast', level = 'principles', configuration = 'both', label = 'beam lines from the grid through the plasma to the triangles of the wall', milca = 'neutral_beam, wall_heat', gap = 'no second model of beam atoms with a wall and the same cross sections' /
 &rung name = 'fast_orbits', field = 'fast', level = 'principles', configuration = 'both', label = 'orbits of fast ions with collisions, losses and charge exchange', milca = 'alpha_orbits', gap = 'wall of a stellarator, rotation' /
 &rung name = 'ion_cyclotron_tail_exact', field = 'fast', level = 'exact', configuration = 'both', label = 'energy, pressures and isotropic limit of heated ions' /
 &rung name = 'ion_cyclotron_tail', field = 'fast', level = 'principles', configuration = 'both', label = 'Fokker-Planck equation of ions heated by ion cyclotron waves', milca = 'tail_solve', gap = 'orbits of finite width, collisions of the heated ions with each other' /

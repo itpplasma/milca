@@ -1,0 +1,13 @@
+! Deuterium beam of 80 keV from a grid of beamlets, its power on the wall of
+! ../fast-orbits/wall.nml and the births of its ions. tokamak.geqdsk is written by
+!   test_fast_outside tokamak.geqdsk
+&injection
+  equilibrium = 'tokamak.geqdsk'
+  energy = 80, mass = 2.014, power = 2, shares = 0.75, 0.15, 0.10
+  launcher = 8.0, 0.0, 0.0, toroidal_angle = 8.3
+  grid_lines = 20000, grid_width = 0.22, 0.50, grid_focus = 6.5, 8.5, divergence = 1.0, 1.0
+  density = 4.0e19, 3.9e19, 3.7e19, 3.4e19, 3.0e19, 1.0e19
+  temperature = 3000, 2800, 2200, 1400, 700, 100
+  wall_file = 'wall.nml', loads_file = 'shine.csv'
+  births_file = 'wall-births.csv', markers = 4000
+/
