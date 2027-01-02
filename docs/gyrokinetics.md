@@ -1060,8 +1060,11 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 | `k_y rho = 0.3` | 0.134, 0.136, 0.131, 0.124, 0.126 | 0.125, 0.134, 0.128, 0.126, 0.126 |
 | `k_y rho = 0.5` | 0.161, 0.161, 0.146, 0.133, 0.138 | 0.147, 0.158, 0.139, 0.141, 0.137 |
 
-- On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. A node of sCluster takes 0.087 s per step at its best thread count, 48, measured over 520 steps, which makes
-  57 min for the run. MILCA uses 249 MB of the card.
+- On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. MILCA uses 249 MB of the card.
+- On the processor a step of the 8 x 4 case takes 0.033 s with 32 threads of an EPYC 9455 (sCluster) and one of the 16 x 8 case 0.11 s, which makes 22 min and 2.0 h for the runs.
+  The transforms take 16 velocities or 16 points at a time with split real and imaginary parts
+  ([fourier_batch.f90](../src/core/fourier_batch.f90)), the terms at a point are generated loops over `v_par`, and every linked chain and every pair of `mu` and `z` is the work
+  of one thread in arrays that stay in its cache. 80 steps of 64 x 32 x 24 points and 16 x 8 velocities with collisions take 23 s on one thread and 2.3 s on 16 threads.
 
 - The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output.
 - The adjoint over a long run grows exponentially. Derivatives of time averages come from [independent runs](#derivatives-of-time-averages).
