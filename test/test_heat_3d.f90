@@ -5,7 +5,8 @@ module heat_3d_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_field, only: edge_field_t, FIELD_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, &
+        fa_onto, FA_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), big = 1e60_dp
     type, extends(edge_field_t) :: circular_field_t
@@ -134,6 +135,8 @@ program test_heat_3d
         call drift()
     case ('drift_wall')
         call drift_wall()
+    case ('surface_steps')
+        call surface_steps()
     case ('drift_sheath')
         call drift_sheath()
     case ('charge_states')
@@ -1330,7 +1333,7 @@ contains
             wall(:, :), strength(:), first(:, :)
         type(fa_solver_t) :: solver
         logical, allocatable :: inner(:)
-        real(dp) :: error(2, 2), lost
+        real(dp) :: error(2, 2), lost, carried
         integer :: c, i
         logical :: ok
         field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
@@ -1401,6 +1404,19 @@ contains
         print '(a, 3es10.2)', 'core: balance, change by its potential, spread', lost - 1, error(:, 1)
         call require(ok .and. abs(lost - 1) < 1e-3_dp, 'balance around a core')
         call require(error(1, 1) < 1e-4_dp .and. abs(error(2, 1)) < 1e-12_dp, 'core of one density')
+        ! E x B across the plasma with surfaces in place of the wall. It carries forty times what
+        ! diffusion does over the plasma, and as much as that from cell to cell.
+        deallocate (imp%core)
+        imp%passing = spread(1, 1, size(m%rim, 2))
+        do i = 1, m%n
+            y(5, i) = 10*(m%x(1, i) - 0.6_dp*m%x(3, i))/volt
+        end do
+        call charge_states_solve(m, imp, y, n, wall, ok, carried=carried)
+        call require(ok, 'charges through surfaces')
+        lost = (sum(matmul(n, m%side*imp%d))/imp%decay + carried)/sum(imp%source)
+        print '(a, 2es10.2)', 'balance and lowest density with surfaces', lost - 1, minval(n)/maxval(n)
+        call require(abs(lost - 1) < 1e-3_dp, 'balance with surfaces')
+        call require(minval(n) > -1e-3_dp*maxval(n), 'positive densities with surfaces')
     end subroutine charge_drifts
 
     ! Colder and thinner towards the plates, with a slow flow to them.
@@ -1812,6 +1828,7 @@ contains
         call ring_mesh(m, model, field, inner, 0.5_dp, 24)
         model%drift = 1; model%ln_core = log(n0); model%leaks = [3e-3_dp, 2e-2_dp]
         model%ambipolar = 0*model%d; model%poloidal = 0*model%d
+        model%passing = merge(1, 0, hypot(m%x(1, m%rim(1, :)) - r0, m%x(3, m%rim(1, :))) > 0.4_dp)
         allocate (y(5, m%n), r(5, m%n), up(5, m%n), down(5, m%n), v(5, m%n))
         do a = 1, m%n
             v(:, a) = [(sin(real(7*a + 3*i, dp)), i=1, 5)]
@@ -2071,7 +2088,7 @@ contains
         type(csc_t) :: a
         real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :), one(:), exact(:)
         real(dp), parameter :: near = 1e-4_dp
-        real(dp) :: h, g(-1:1), error(3, 2)
+        real(dp) :: h, g(-1:1), error(6, 2), lost(3), balance(2), top
         integer :: c, i, k
         logical :: ok_all(2)
         field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
@@ -2105,15 +2122,121 @@ contains
             call charge_drift(m, model%mass(2), spread(1.0_dp, 1, m%n), y, 1, a)
             one = csc_matvec(a, exp(y(3, :)))
             ! Te = Ti, so that the current is that of twice the pressure.
-            error(:, c) = [maxval(abs(r1(3, :)/(100*qe) - exact)), maxval(abs(r1(5, :)/ &
+            error(:3, c) = [maxval(abs(r1(3, :)/(100*qe) - exact)), maxval(abs(r1(5, :)/ &
                 (volt*2*qe) - exact)), maxval(abs(one - exact))]/maxval(abs(exact))
-            print '(a, i4, 3es10.2)', 'drift at the wall, error of ions, current, charges', &
-                16*c, error(:, c)
+            ! Surfaces in place of the wall let the drift pass, with the plasma of the node, half
+            ! a cell away. Without them it would pile up with the flux that exact held so far.
+            top = maxval(abs(exact))
+            do i = 1, m%n
+                exact(i) = (pressure(m%x(1, i), m%x(3, i) + near) - &
+                    pressure(m%x(1, i), m%x(3, i) - near))/near/field%f*m%vol(i)
+            end do
+            model%passing = spread(1, 1, size(m%rim, 2))
+            call flow_residual(m, model, y, r1, ok_all(2), side=lost)
+            r1 = r1 - r0
+            call charge_drift(m, model%mass(2), spread(1.0_dp, 1, m%n), y, 1, a, model%passing)
+            one = csc_matvec(a, exp(y(3, :)))
+            error(4:, c) = [maxval(abs(r1(3, :)/(100*qe) - exact)), maxval(abs(r1(5, :)/ &
+                (volt*2*qe) - exact)), maxval(abs(one - exact))]/top
+            ! Balances with E x B, a flow and Te /= Ti.
+            do i = 1, m%n
+                y(:, i) = y(:, i) + 0.2_dp*[(sin(3*m%x(1, i) + k*m%x(3, i)), k=1, 5)]
+            end do
+            model%drift = 0
+            call flow_residual(m, model, y, r0, ok_all(1))
+            model%drift = 1
+            call flow_residual(m, model, y, r1, ok_all(2), side=lost)
+            r1 = r1 - r0
+            balance = [sum(r1(3, :))/(100*qe)/lost(3) - 1, (sum(r1(:2, :)) + &
+                sum(y(5, :)*r1(5, :) + y(4, :)*r1(4, :) - model%mass(2)*(speed*y(4, :))**2/2* &
+                r1(3, :)/(100*qe)))/sum(lost(:2)) - 1]
+            print '(a, i4, 6es10.2)', 'drift at the wall and through a surface, error of ions, '// &
+                'current, charges', 16*c, error(:, c)
+            print '(a, 2es10.2)', 'balance of ions and energy', balance
+            call require(maxval(abs(balance)) < 1e-9_dp, 'what the drifts carry through a surface')
+            deallocate (model%passing)
             deallocate (y, r1, r0, exact)
         end do
         call require(all(error(:, 2) < 0.1_dp .and. error(:, 1)/error(:, 2) > 1.7_dp), &
             'drift at the wall')
     end subroutine drift_wall
+
+    ! E x B along a surface that the grid meets in steps of three cells. The density falls across
+    ! it. None of the flow crosses the surface, so that whole steps let out as much as they take in.
+    subroutine surface_steps()
+        use fortsparse, only: csc_t
+        use milca_charge_states_3d, only: charge_drift
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        type(flow_model_t) :: model
+        type(csc_t) :: a
+        integer, parameter :: cells = 24
+        real(dp), parameter :: h = 1.0_dp/cells, normal(2) = [1, 3]/sqrt(10.0_dp)
+        real(dp), allocatable :: y(:, :), up(:, :), down(:, :), past(:, :), flow(:, :), depth(:)
+        integer, allocatable :: passing(:)
+        logical, allocatable :: steps(:)
+        real(dp) :: net(2, 2)
+        integer :: i, j, k
+        logical :: ok(2)
+        field%r0 = 200; field%f = -200; field%q0 = 50; field%q2 = 0; field%periods = 0
+        call mesh_add_revolution(wall, 1, reshape([199.5_dp, -0.5_dp, 200.5_dp, -0.5_dp, 200.5_dp, &
+            0.5_dp, 199.5_dp, 0.5_dp, 199.5_dp, -0.5_dp], [2, 5]), 0.0_dp, 2*pi, 90)
+        call mesh_finalize(wall, 32)
+        grid%planes = 8; grid%order = 4
+        grid%r = spread([(199.5_dp + (i - 0.5_dp)*h, i=1, cells)], 2, 1)
+        grid%z = grid%r - 200
+        grid%keep = reshape([((distance(grid%r(i, 1), grid%z(j, 1), h) > 0, i=1, cells), j=1, cells)], &
+            [cells, cells, 1])
+        call fa_build(m, field, wall, grid, i)
+        call require(i == FA_OK, 'box with steps')
+        depth = distance(m%x(1, :), m%x(3, :), h)
+        call uniform_model(m, model)
+        model%drift = 1
+        model%passing = [(0, i=1, size(m%rim, 2))]
+        steps = [(.false., i=1, m%n)]
+        do i = 1, size(m%rim, 2)
+            associate (to => m%past(:2, i))
+                if (minval(to) < 1 .or. maxval(to) > cells) cycle
+                model%passing(i) = 1
+                steps(m%rim(1, i)) = abs(m%x(3, m%rim(1, i)) - 0.5_dp*h) < 1.1_dp*h
+            end associate
+        end do
+        allocate (y(5, m%n), up(5, m%n), down(5, m%n), past(m%n, 2), flow(m%n, 2))
+        do k = 1, 2
+            if (k == 2) call fa_onto(m, spread(normal, 2, m%n), depth, model%beside, model%share)
+            ! Half the difference of the flows of both directions leaves out the other drifts.
+            do j = 1, 2
+                do i = 1, m%n
+                    y(:, i) = [log(3.0_dp), log(3.0_dp), log(1e19_dp) + 0.5_dp*depth(i)/h, 0.0_dp, &
+                        (9 + (3 - 2*j)*0.15_dp*depth(i)/h)/volt]
+                end do
+                call flow_residual(m, model, y, up, ok(1))
+                passing = model%passing; model%passing = 0
+                call flow_residual(m, model, y, down, ok(2))
+                model%passing = passing
+                call require(all(ok), 'plasma with steps')
+                flow(:, j) = up(3, :) - down(3, :)
+                call charge_drift(m, model%mass(2), spread(1.0_dp, 1, m%n), y, 1, a, model%passing, &
+                    past(:, j), model%beside, model%share)
+                past(:, j) = past(:, j)*exp(y(3, :))
+            end do
+            net(:, k) = [sum(flow(:, 1) - flow(:, 2), steps)/sum(abs(flow(:, 1) - flow(:, 2)), steps), &
+                sum(past(:, 1) - past(:, 2), steps)/sum(abs(past(:, 1) - past(:, 2)), steps)]
+        end do
+        print '(a, i4, 4es10.2)', 'net share of the ions along steps, state of the cell and surface', &
+            count(steps), net
+        call require(count(steps) == 9 .and. all(abs(net(:, 1)) > 0.05_dp), 'steps of three cells')
+        ! E x B goes with R/B_phi, that is R^2, which changes by 2 (3 h)/R over a step.
+        call require(all(abs(net(:, 2)) < 6*h/field%r0), 'no ions from a flow along the surface')
+    end subroutine surface_steps
+
+    ! From the surface through x + 3 z = h/6 into the plasma at r = 200 + x.
+    elemental real(dp) function distance(r, z, h)
+        real(dp), intent(in) :: r, z, h
+        distance = (h/6 - (r - 200) - 3*z)/sqrt(10.0_dp)
+    end function distance
 
     function at_rest(x, z) result(y)
         real(dp), intent(in) :: x, z
@@ -2137,7 +2260,7 @@ contains
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :), r2(:, :)
-        real(dp) :: error(2), top, exact, heat, still, spin(2), tau
+        real(dp) :: error(2), top, exact, heat, still, spin(3), tau
         integer :: c, i, kind
         logical :: ok
         field%r0 = 1.65_dp; field%f = -4; field%q0 = 2; field%q2 = 0
@@ -2206,8 +2329,8 @@ contains
             end do
             call uniform_model(m, model)
             model%tau0 = 4e10_dp
-            do kind = 1, 2
-                model%drift = kind - 1
+            do kind = 1, 3
+                model%drift = min(kind - 1, 1); model%drift_stress = kind < 3
                 model%viscosity = 0
                 call flow_residual(m, model, y, r0, ok)
                 model%viscosity = 1.28_dp
@@ -2221,6 +2344,7 @@ contains
             deallocate (y, r1, r0)
         end do
         call require(spin(2) < 0.02_dp*spin(1), 'viscosity of a rotation')
+        call require(abs(spin(3)/spin(1) - 1) < 1e-10_dp, 'stress of the flow along the field alone')
         ! 24 - ln(n^(1/2)/T) = 12.03 at 20 eV and 1e13 cm^-3, 23 - ln(n^(1/2)/T^(3/2)) = 9.68 at 3 eV,
         ! where n in cm^-3 [NRL Plasma Formulary].
         call heat_coulomb(model%heat_model_t, 15.0_dp)
@@ -2478,6 +2602,18 @@ contains
         do nf = 5, 6
             if (nf == 6) then
                 model%ds = 2*model%d
+                ! Two surfaces in place of parts of the wall, one with a leak. Ions come in through
+                ! some of their faces.
+                model%drift = 1
+                model%passing = merge(1, merge(2, 0, m%x(3, m%rim(1, :)) < -0.2_dp), &
+                    m%x(3, m%rim(1, :)) > 0.2_dp)
+                allocate (model%leak(m%n), source=0.0_dp)
+                do i = 1, size(m%rim, 2)
+                    if (model%passing(i) == 1) model%leak(m%rim(1, i)) = 0.01_dp
+                end do
+                model%leaks = [3e-3_dp, 2e-2_dp]
+                call fa_onto(m, reshape([(0.0_dp, sign(1.0_dp, m%x(3, i)), i=1, m%n)], [2, m%n]), &
+                    spread(0.01_dp, 1, m%n), model%beside, model%share)
                 deallocate (y, v, rp, rm, jv, lost)
             end if
             allocate (y(nf, m%n), v(nf, m%n), rp(nf, m%n), rm(nf, m%n), jv(nf, m%n), &
@@ -2508,7 +2644,8 @@ contains
             ! Ions and atoms leave through the wall only.
             given = sum(model%source)
             w = sum(rp([3, nf], :))/(100*qe) + given
-            u = sum(lost(3, :))*(1 - model%atoms%recycling) + side(3) + losses(3)
+            u = sum(lost(3, :))*(1 - model%atoms%recycling) + side(3) + losses(3) - &
+                model%atoms%recycling*sum(side_ions(m, model, y))
             print '(a, 2es11.2)', 'balance of particles', w/u - 1, losses(3)/u
             call require(abs(w/u - 1) < 1e-10_dp .and. losses(3) > 0.01_dp*u, 'particles')
             ! Heat and motion lose what the wall, the light and the new ions take.
@@ -2525,6 +2662,8 @@ contains
                 qe*ionisation_ev*losses(2)/u
             call require(abs(w/u - 1) < 1e-10_dp, 'energy')
         end do
+        deallocate (model%passing, model%leak, model%beside, model%share)
+        model%drift = 0
         call particles_for_fluid(m, model)
         model%atoms%carries = .false.
         call particles_for_fluid(m, model)

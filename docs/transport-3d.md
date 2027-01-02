@@ -68,13 +68,15 @@ The stress acts up to the wall. Between the last node and the wall it follows fr
 
 The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n_e\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
 
-Four options bring these closures to the form of published runs of edge codes. Each is off by default.
+Six settings bring these closures to the form of published runs of edge codes. None is the default.
 
 | Option | Instead | Form | Use |
 |---|---|---|---|
 | `limit_form = 'harmonic'` | `'smooth'`, \(1/\sqrt{1+x^2}\) | \(1/(1+\lvert x\rvert)\) for both heat fluxes and the stress at \(x\) times the limit | [Schneider et al. 2006](https://doi.org/10.1002/ctpp.200610001), Sec. 2.1.4, and [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eq. (43). Near the limit it lets 30 % less heat pass. Both forms join the collisional and the free flux by hand and neither is derived, so the choice is a convention and a comparison takes that of the reference |
 | `thermal_force_limited` | 0.71 | 0.71 falls as the conduction of the electrons does, with the same \(x\) | SOLPS-ITER |
 | `low_collisionality` | factor 1 | (5a) | SOLPS-ITER on closed surfaces, see below |
+| `stress_limit = 0.6667` | 0.5 | SOLPS-ITER limits \(\eta_0\nabla_\parallel u\) to the share 0.5 of \(p_i\) and multiplies by \(\frac43\) afterwards | SOLPS-ITER |
+| `drift_stress = F` | \(W\) of (2a) | \(W=0\), the stress of the flow along the field alone. A rigid rotation then has a stress, which is wrong, but small in front of walls | SOLPS-ITER. Its manual of the equations (B2-SOLPS5.2, 31 August 2022, page 47) multiplies the strain of both drifts by zero, and the published state of TCV-X21 keeps the momentum without them, on closed surfaces as well |
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
 
 `low_collisionality = T, T` weakens the conduction (first) and the stress (second) of the ions along the field on the closed surfaces of an axisymmetric field, by
@@ -272,7 +274,11 @@ selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) st
 |---|---|
 | inner | \(n\) = `inner_density_m3`, \(u=0\), no net current, one \(T_e\) and one \(T_i\), whose values follow from the power `power_w` that each species brings in. Atoms that arrive do not return |
 | outer, area \(S\) | ions \(\alpha\,nc_sS\) with the momentum \(m_iu\) each, heat \(\beta\,nc_sT_\sigma S\) of each species, \(c_s^2=(T_e+T_i)/m_i\), (\(\alpha,\beta\)) = `side_leak`. The share `recycling` of the ions returns as atoms of \(T_i\) or, with `side_release = 'reflected'`, as from a wall. Carbon leaves with \(\alpha n_kc_sS\) and stays away |
-| private | no flux |
+| private | no flux by diffusion |
+
+The drifts pass the outer and the private surface on top of these conditions, in either direction: E x B through the face with \(n\), \(T_\sigma\) and \(u\) continued linearly in \(\ln n\), \(\ln T_\sigma\) and \(u\) from the cell to the surface (`fa_onto`), and the gradient and curvature of the field with
+\(2G/(eBR)\) along \(Z\), \(G\) the means of the moving Maxwellian below, of particles, momentum, energy and current (`pass`). A surface closed to them would collect the ions, as if a wall stood there that returns none: in the private region of TCV-X21 the density would rise towards
+the surface instead of falling. At the stairs the flow along the surface leaves one cell and enters the next. With one state at the surface for both nothing remains of it, while the states of the cells, at different distances, would leave 9 % of it behind per step where the density falls by \(e^{0.5}\) per cell. The density of each charge of carbon falls towards the surface like that of the fuel. Ions that are lost through a surface return as atoms, those beside the plasma by `side_release`. Carbon that leaves with them stays away.
 
 The power through the inner surface counts conduction, \(\frac52T\) per particle that diffuses and \(\frac32T\) per particle that E x B carries. The published fluxes of SOLPS-ITER add up
 this way. The energy that enters the plasma (`power_W_electrons_inner`, `power_W_ions_inner`) is larger by \(T\) per particle of E x B.
@@ -293,7 +299,7 @@ To repeat a case of SOLPS-ITER:
 | `BCENE`, `BCENI` 16 with the power | `power_w` |
 | `BCCON` 1 with the density, `BCMOM` 1 with 0 at the core | `inner_density_m3`, \(u=0\) |
 | `BCCON` 10 and `BCENE`, `BCENI` 14 with negative numbers | `side_leak` = their magnitudes. These are shares of the flux at the speed of sound, not lengths |
-| value 2 with 0 in the private region | `private_at_m` |
+| value 2 with 0 in the private region | `private_at_m`. Both set the flux by diffusion, which the output `fna_nodrift` shows, and the drifts pass |
 | `GAMMAE` | `secondary_electrons`. \(q_e=\big(\frac2{1-\delta}-1+x\big)T_e\Gamma_e\) there equals (15), because the work of the pressure stands in the volume |
 | `BCENI` 15 with 1.5 at a target | `sheath(2)` = 2.5 for the same reason |
 | `RECYCT` of EIRENE, the share of all atoms and ions that returns | `recycling` for the ions, `pump` = 1 - `RECYCT` with `pump_of_all` for the atoms |
@@ -533,6 +539,9 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | current across a toroidal field at uniform \(n\) and \(T_e\) from 8 to 115 eV, \(D_\sigma\propto T_e\), two meshes | \(6\cdot10^{-5}\), \(1.5\cdot10^{-5}\) |
 | given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.1 %, 4.4 and 1.0 %, 4.8 and 1.2 % |
 | magnetic drift into the cells at a flat wall that no ion passes, pressure changing along it: ions, current and charge 1 of an impurity, 16 and 32 cells (`drift_wall`) | 12 and 5.3 % |
+| the same at surfaces that the drifts pass, over the flux of the closed wall | 12 and 5.3 % |
+| E x B along a surface that the grid meets in steps of three cells, net ions over the flow through the steps (`surface_steps`) | \(4\cdot10^{-4}\), the change of \(R^2\) over a step at most \(1.3\cdot10^{-3}\) |
+| ions and energy that the cells lose by drifts over what passes the surfaces, with flow and potential | \(2\cdot10^{-12}\) |
 | ions at two plates with E x B of 0.4 and 0.8 \(c_sb_n\) towards one of them and a uniform source, exact shares \((2\pm V/c_sb)/4\), 14 and 42 rows (`drift_sheath`) | 0.2 % of all ions, density 4 and 8 % with 42 rows |
 | ions into a plate from a plasma at 3 and 0.5 times the speed of sound, exact fluxes \(nu\) and \(n(c_s^2+u^2)/2c_s\) (`sheath`) | 0.03 and 0.001 % |
 | power that drifts take from nodes and wall together, with plates and current (`coupled`) | \(2\cdot10^{-15}\) |
@@ -796,58 +805,13 @@ almost no load between 46° and 57°, the inboard one covers a third of the rang
 
 ## Measured target load of TCV
 
-Discharges TCV-X21 (Oliveira et al. 2021, open data), L-mode at 0.93 T, with the equilibrium of the data set. 120 kW, the value of the paper, cross the separatrix
-and enter through the electrons here, \(D=\chi=1\) m²/s is assumed and \(4.2\cdot10^{21}\) s⁻¹ particles are chosen to meet the density at the
-separatrix. The table has no potential, drifts, atoms and radiation, 60 × 170 nodes. The load along the field on the outer target is measured by infrared, its width is the integral
-over the largest value at the outer midplane:
+TCV-X21 (Oliveira et al. 2021, open data) is an L-mode at 0.93 T measured in both directions of the field. The case takes the settings of the published SOLPS-ITER calibration with kinetic atoms and carbon
+([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)): \(D\), \(\chi_e\), \(\chi_i\), viscosity, power to each species, recycling, pump, secondary electrons, current across the field and the harmonic form of all limits. MILCA fits none of them.
+The density at the outer midplane is the measured one. The deviation counts all probes and Thomson scattering:
 
-| | measured, \(\nabla B\) drift to the X-point | away from it | here | 100 × 284 nodes | \(D=\chi=0.5\) outside |
-|---|---|---|---|---|---|
-| largest load along the field | 3.5 MW/m² | 5.3 MW/m² | 4.5 MW/m² | 4.9 MW/m² | 5.7 MW/m² |
-| width | 8.4 mm | 7.3 mm | 13.7 mm | 13.1 mm | 12.0 mm |
-| \(n\), \(T_e\) at the separatrix, 10¹⁹ m⁻³ | 0.73, 40 eV | 0.51, 41 eV | 0.67, 62 eV | 0.67, 65 eV | 0.91, 51 eV |
-| largest \(T_e\) at the outer, inner target | 17, 14 eV | 17, 22 eV | 45, 46 eV | 46, 48 eV | 35, 36 eV |
+$$d=\Big\langle\Big(\frac{\text{calculated}-\text{measured}}{\text{error}}\Big)^2\Big\rangle^{1/2}.$$
 
-The largest load lies between the two directions of the field, the width is 1.6 to 1.9 times too large and the targets are 2 to 3 times too hot. Load times width, the
-power on the outer target, is 2.1 and 1.6 times the measured one.
-
-Atoms from recycling make up most of the difference in width and temperature. The same case with (20), 60 × 170 nodes and steps below \(10^{-4}\):
-
-| Recycling | 0 | 0.9 | 0.99 | 0.99, 2 % carbon | measured, both directions |
-|---|---|---|---|---|---|
-| largest load along the field, MW/m² | 4.5 | 4.8 | 4.4 | 2.1 | 3.5, 5.3 |
-| width, mm | 13.7 | 9.3 | 8.8 | 9.3 | 8.4, 7.3 |
-| largest \(T_e\) at the outer target, eV | 45 | 24 | 17.5 | 8.6 | 17, 17 |
-| largest \(T_e\) at the inner target, eV | 46 | 30 | 27 | 25 | 14, 22 |
-| largest \(n\) at the outer target, 10¹⁹ m⁻³ | 0.41 | 1.4 | 1.8 | 2.0 | 0.24, 0.24 |
-| \(T_e\) at the separatrix, eV | 62 | 54 | 53 | 49 | 40, 41 |
-
-- With 0.99 the load, the width and \(T_e\) of the outer target fit within 27 %, 21 % and 5 %, but its density is 7 to 8 times too high. No recycling in the table fits all four, so the atoms of TCV are not reproduced.
-- Recycling and carbon are assumed. Neither is measured in the data set.
-- Particles in the same plasma are ionised inside the separatrix with a share of 0.17, the fluid with 0.07.
-- Four further cases, with 4 % carbon, with \(D=\chi=0.5\) and 2 m²/s and with the density of the other direction, did not converge. Their steps repeat at \(3\cdot10^{-4}\) to \(10^{-2}\).
-
-With the coefficients of SOLPS-ITER [arXiv:2609.27435](https://arxiv.org/abs/2609.27435) (\(D=0.39\), \(\chi_e=2.14\), \(\chi_i=0.99\) m²/s), recycling 0.99, the density measured
-at the outer midplane (7.3 and 5.9 in 10¹⁸ m⁻³), \(D_\sigma=0.01\) m²/s and \(L_c\) on every line, 60 × 170 nodes. Peak and integral of the ion flux along the field in 10²² m⁻²s⁻¹ and 10²⁰ m⁻¹s⁻¹, and
-the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculated}-\text{measured})^2/\text{error}^2\rangle^{1/2}\):
-
-| \(\nabla B\) drift to the X-point / away from it | inner target | outer target | \(d\) |
-|---|---|---|---|
-| measured, peak | 33 ± 6 / 12 ± 3 | 19 ± 4 / 18 ± 1 | |
-| measured, integral | 32 / 16 | 21 / 17 | |
-| no drifts, fluid atoms | 26, 32 | 26, 43 | 3.64 |
-| drifts, fluid atoms, peak | 34 / 11 | 22 / 14 | 3.35 / 2.90 |
-| integral | 50 / 22 | 42 / 28 | |
-| drifts, kinetic atoms, 2.1 % carbon, peak | 15 / 8 | 12 / 10 | 1.41 / 2.00 |
-| integral | 22 / 16 | 24 / 17 | |
-| SOLPS-ITER, which fitted the coefficients to these data | | | 1.34 to 1.39 |
-
-- The rows with drifts were calculated before (17a), with E x B that stops in the cells at the wall, and without the faces of the cells at the wall in the magnetic drifts, which moved ions along the plates, towards the private side of the inner one with the \(\nabla B\) drift to the
-  X-point. With both, the settings of SOLPS-ITER and \(h=9\) mm the flux 5 mm into the private region of the outer plate falls from 10 to 6 \(\cdot10^{22}\) m⁻²s⁻¹ (SOLPS-ITER 5, measured 6).
-- Drifts bring the asymmetry of the targets, kinetic atoms the integral at the outer one. The profiles there are too wide. With the \(\nabla B\) drift away from the X-point the targets are too hot.
-- The rounds of the particles start in the plasma of the fluid atoms or in that of another case. Both end in the same state within \(5\cdot10^{-4}\) in \(\ln n\) (root mean square, the largest difference is \(5\cdot10^{-3}\)).
-- `ion_markers` = 20000 guiding centres in the plasma without drifts return the peaks of the fluid within 10 % and the integrals within 7 %. With drifts and kinetic atoms they bring 1.3 times the ions of the fluid to the inner target. The potential does not respond to them.
-- The score, its cases and other codes are in [plasma-edge](https://github.com/itpplasma/plasma-edge).
+Cases, settings row by row, profiles and \(d\) of MILCA and of other codes are in [plasma-edge](https://github.com/itpplasma/plasma-edge), what the comparison has taught in the [lessons](lessons/edge-transport.md).
 
 ## Limits of validity
 

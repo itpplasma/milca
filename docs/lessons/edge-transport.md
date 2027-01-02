@@ -1,0 +1,45 @@
+# Lessons: edge transport
+
+Scope: density, flow, temperatures and potential of the plasma edge with walls, drifts and atoms, solved by
+`milca_flow_3d`. Equations are in [transport-3d.md](../transport-3d.md).
+
+Reference: published state of TCV-X21 from [SOLPS-ITER](https://arxiv.org/abs/2609.27435) with kinetic atoms and carbon,
+and the measurements of [TCV-X21](https://arxiv.org/abs/2109.01618). Notation: legs are the pieces of a field line between
+a node and the next plane or a wall, the private region lies below the X-point between the two divertor legs.
+
+## Missing terms
+
+- **Stress of the ions up to the wall.** The stress along the field stopped at the last node. In front of a wall the
+  ions speed up most, so these nodes felt only the stress of their other side, with the wrong sign of the sum.
+  The flow into the plates became too fast next to them and the private region held twice the density.
+  A flux that ends at a boundary needs its last stretch in every equation it enters. The check is a flow
+  \(u\propto s\) up to the plates, whose constant stress may push no node.
+- **E x B through the wall.** With E x B that stops in the cell at the wall the plasma piles up there. It has to enter
+  the sheath, and the speed of sound at the wall includes it.
+- **Magnetic drift at the wall.** The cell at the wall needs its faces on the wall in the magnetic drift as well.
+  Without them ions move along the plate.
+- **Drifts through surfaces in the vacuum.** A surface that ends the plasma beside the wall has to let the drifts pass.
+  Closed, it collected the ions below the X-point and the density rose towards the surface of the private region, where that of the
+  reference falls. A condition "flux 0" there concerns the diffusion alone. The published fluxes show it, \(2\cdot10^{16}\) ions/s by
+  diffusion and \(2\cdot10^{19}\) by drifts.
+  On a grid in \(R,Z\) the surface has steps, and the flow along it leaves and enters through them. It has to carry one state
+  in both directions, that at the surface. Any other choice makes the steps a source of ions as large as the whole loss.
+
+## Method of comparison
+
+- **Operators on the state of the reference.** With the published plasma on the nodes of MILCA every term of every
+  balance can be compared by itself. Pressure, inertia, drifts, diffusion and atoms agreed, the stress did not, first at the plates and then, for the settings below, above the X-point. Profiles
+  of two converged solutions could not show this, since all fields had moved.
+- **One field held at the reference.** With density, temperatures or potential held the error stayed. With the flow held it
+  vanished, which pointed to the momentum balance.
+- **Same quantity on both sides.** The heat of the ions at the sheath counts \(\frac32T_i\) or \(\frac52T_i\) per ion, a
+  Mach number may be positive towards one plate or along the field, and sources may or may not contain the
+  recombination. Each of these looked like an error of a code at first.
+- **Weights in the output of the reference.** The published fluxes of momentum and of the corrected particles of SOLPS-ITER
+  contain \(2\pi R\), since its momentum equation is that of the angular momentum. Read without it they look five times
+  too large at \(R=0.8\) m, and the stress wrong by \(R/0.8\) m. A factor that is nearly constant over a region is no
+  constant until it has been compared at small and large \(R\).
+- **Settings from the output, not from their names.** The input of SOLPS-ITER limits the stress to the share 0.5 of \(p_i\). It does so before the
+  factor \(\frac43\), so the share is 0.67. Its stress leaves out the strain of the drifts across the field. Both follow from the coefficients and limit factors
+  that the published state contains, and the sum of all terms in each region shows that none is missing.
+- **Finer cells do not cure a missing term.** On cells of 5.5 mm the excess in the private region grew.
