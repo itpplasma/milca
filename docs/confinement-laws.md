@@ -89,9 +89,13 @@ least squares of the paper, repeated with both, decide for the area:
 | 1 + triangularity | 0.36 | 0.361 | 0.386 |
 | largest deviation of the nine exponents from the print | | 0.006 | 0.032 |
 
-The printed exponents of ITPA20-IL follow from the area as well, within 0.01 in 5246 of its 5260 rows. The tables therefore take the area for ITPA20,
-ITPA20-IL and our own fit to the same column. IPB98(y,2) keeps the volume, which its stored factors confirm. The median ratio of volume to area
+The printed exponents of ITPA20-IL follow from the area as well: all of them, and the factor 0.067, as printed. Its rows follow from the limits that the paper names, with
+the limits themselves included: the counts per device of its table 1 come out, 5259 of 5260 rows. The one missing row belongs to COMPASS, of which the public table has 15 of 16.
+The tables therefore take the area for ITPA20, ITPA20-IL and our own fit to the same column. IPB98(y,2) keeps the volume, which its stored factors confirm. The median ratio of volume to area
 elongation is 0.92 to 1.0, in TFTR 1.08, so the wrong one shifts \(\tau\) by up to 6 % in spherical tokamaks.
+
+The two-term laws, equations (2) to (7) of Cordey 2003, agree with the print of the
+[conference paper](https://www-pub.iaea.org/mtcd/publications/pdf/csp_019c/pdf/ctp_02.pdf) in every exponent and factor and with its table of ITER and FIRE.
 
 ### Printed scatter
 
@@ -157,6 +161,18 @@ the measured range.
 From A to D every law loses a factor of two against the measurement. Three cases cannot tell whether the exponents of
 density and power are wrong or the plasma at 0.5 MW differs in kind.
 
+The law of LHD in hydrogen and deuterium, \(\tau=0.072\,M^{0}B^{0.84}n^{0.76}P^{-0.87}\), stands in the tables as printed in equation (1) of
+[Yamada 2019](https://doi.org/10.1103/physrevlett.123.185001) ([accepted text](https://nifs-repository.repo.nii.ac.jp/record/10708/files/Phys.Rev.Lett.123_pp185001.pdf)). Erratum: its dimensionless form, equation (2) there, does not follow from it. With \(P=3nTV/\tau\) at fixed size
+
+| | \(M\) | \(\rho_*\) | \(\nu_*\) | \(\beta\) |
+|---|---|---|---|---|
+| \(\tau\Omega_i\), printed | 0.99 | -2.98 | 0.19 | -0.30 |
+| from equation (1) | 0.40 | -2.81 | 1.48 | -2.33 |
+
+The pair of equal \(\rho_*,\nu_*,\beta\) in the same paper decides: \(B\) higher by \(2^{3/4}\), \(n\) by 2, \(T\) by \(2^{1/2}\) and \(P\) by 1.71 in deuterium give \(\tau\) higher by 1.65 and \(\tau\Omega_i\) by
+1.39, which is \(M^{0.48}\). \(M^{0.99}\) would need 1.99. So the gain with mass at equal dimensionless numbers is half of the printed one. The exponent of
+\(\rho_*\) stays close to -3. Those of \(\nu_*\) and \(\beta\) are uncertain, because \(P^{-0.87}\) turns an error of 0.01 into 8 % of each exponent.
+
 ### Other codes
 
 Equal inputs at 200 points, one value for every definition of the elongation.
@@ -178,7 +194,10 @@ Equal inputs at 200 points, one value for every definition of the elongation.
 | negative triangularity | PROCESS | 0.17 to 69, median 2.4 | size, shape and mass left out there | 0 |
 
 The printed STEP values (STEP team 2024) decide the unit of the density: they agree with the form here within 0.14 %, and are
-12 % away from the other. For negative triangularity the 260 phases of the fit decide: measured over law is 1.01 here.
+12 % away from the other. They also tell the elongation that STEP used, which the paper does not state. At a triangularity of 0.6 all four points give 2.48 to 2.50 from
+each of IPB98(y,2), ITPA20 and ITPA20-IL, so one value went into all three. A plasma with the printed \(\kappa=2.8\) at 95 % of the flux and an aspect ratio of 1.8 has
+2.44 to 2.52 by its volume and 2.66 to 2.71 by its area (Miller shape, triangularity 0.5 to 0.6): it is the one by the volume. For ITPA20 and ITPA20-IL the
+area belongs to the exponents, so the printed times of these two laws are too short by the power of the ratio 1.08, 6 % and 5 %. For negative triangularity the 260 phases of the fit decide: measured over law is 1.01 here.
 
 ## Limits
 
@@ -194,6 +213,7 @@ The printed STEP values (STEP team 2024) decide the unit of the density: they ag
 ninja -C build confinement_laws
 benchmarks/confinement-laws/run.sh build DB5.2.3.csv STD5.csv work nt_scaling_shotlist.csv
 python3 -I benchmarks/confinement-laws/outside.py STD5.csv
+python3 -I benchmarks/confinement-laws/selection.py DB5.2.3.csv STD5.csv
 python3 -I benchmarks/confinement-laws/codes.py build/confinement_laws knowledge PROCESS cfspopcon work
 ```
 

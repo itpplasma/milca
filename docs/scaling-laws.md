@@ -479,6 +479,8 @@ exponents, because only the product of the inputs is known.
 - No [calculated factor](#configuration-factor) passes the test of trends either. The band without a factor is the result.
 - The L-mode of ASDEX Upgrade lies at 1.12 times ISS95, inside the range of the stellarators.
 - HSX plasmas hold fast electrons, and ISS04 left them out of its fit.
+- The error 0.40 of ISS95 in the [tables](../knowledge/transport.nml) is the rms of these ten levels about the law. HSX is one of them, so its confinement time is no test of that error.
+  The other nine give 0.40 as well, and HSX at -0.32 lies inside. This is the test without its own value.
 
 ### Configuration factor
 
