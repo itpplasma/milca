@@ -1092,6 +1092,7 @@ form, and the gradients of every species enter the derivatives. The change of `|
 | free energy made by streaming, mirror force, drifts and bracket, over `|h| |dq/dt|` | 5e-18 |
 | complex frequency against the line, `k_y rho = 0.3`, `m_e/m_i = 0.04`, `beta` = 0, 0.002, 0.015, 16 x 8 velocities, 7 turns | 0.56, 0.70, 0.35 % |
 | the same with 24 x 8 and 16 x 12 velocities | 0.98, 0.97, 0.41 % and 0.51, 0.66, 0.36 % |
+| zonal potential of an ion density `cos(8 theta)` after the electron transit, over its start, where 16 points make it alternate and where 32 resolve it | 0.0003, 0.004 |
 | card against CPU, right-hand side, tangent, adjoint and ten steps, double and single precision | 5e-15, 6e-7 |
 | particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1.1e-7 of the largest flux, the rounding of single precision |
 
@@ -1101,7 +1102,12 @@ form, and the gradients of every species enter the derivatives. The change of `|
 - The damping at the ends acts on `h`, which amplifies it in `phi` by `sum_s n Z^2/T` over the left side of (T4). In boxes whose chains end at small `k_perp` this exceeds
   the limit of RK4, and `gk_plasma_init` returns status 2. The Cyclone box with 192 x 64 points stays a factor of 7 below it.
 
-The nonlinear Cyclone case against the published runs of GX is open. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
+- On `k_y = 0` the mode that alternates from point to point takes the derivative `i k` for `k_x > 0` and `-i k` for `k_x < 0`. Without a derivative electrons cannot stream along
+  it, and 0.44 of the potential above stays.
+
+The nonlinear Cyclone case against the published runs of GX is open. A run to `t = 520` without that derivative gave `Q_i = 6.5` and `Q_e = 1.6` as means after `t = 200`, GX gives 23.6 +- 3.2 and
+7.3 +- 0.9. With it, from the same input and initial state, the means over `t` from 50 to 100 are 23.4 and 7.5, without it 15.8 and 4.5 there. This window is too short for a statistical error,
+so agreement is not yet shown. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
 
 <a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, implicit design.** Two kernels are
 [timed](../benchmarks/gk-gpu/README.md), the explicit code of the [section above](#flux-tube-electrons) exists, the implicit one does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
