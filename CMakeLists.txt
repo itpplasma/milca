@@ -610,8 +610,10 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/edge/transport_profiles.f90 src/edge/edge_probes.f90
     src/edge/charge_states_3d.f90 src/edge/impurity_line.f90 src/edge/line_heat.f90
     src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
-add_executable(test_heat_3d test/edge_cells_grid.f90 test/test_heat_3d.f90)
-target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
+add_library(edge_cells_grid STATIC EXCLUDE_FROM_ALL test/edge_cells_grid.f90)
+target_link_libraries(edge_cells_grid PRIVATE milca_core)
+add_executable(test_heat_3d test/test_heat_3d.f90)
+target_link_libraries(test_heat_3d PRIVATE edge_cells_grid milca_continuum milca_mhd)
 foreach(check conservation exchange_place derivative two_point line order aligned aligned_drift cells_file pollution island walk radius boxes loads
         coupled refactor between_grids flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift drift_wall surface_steps drift_sheath viscosity wall_viscosity charge_states charge_drifts limits density_choices low_collisionality mixture impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment cold_node inner_surface inner_drift)
@@ -3545,8 +3547,8 @@ add_test(NAME edge_transport_atoms_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check
 add_test(NAME edge_transport_domain_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_domain.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-add_executable(make_edge_cells test/edge_cells_grid.f90 test/make_edge_cells.f90)
-target_link_libraries(make_edge_cells PRIVATE milca_mhd)
+add_executable(make_edge_cells test/make_edge_cells.f90)
+target_link_libraries(make_edge_cells PRIVATE edge_cells_grid milca_mhd)
 add_test(NAME edge_transport_cells_app COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_edge_cells.sh
     $<TARGET_FILE:edge_transport> ${CMAKE_SOURCE_DIR}/test/edge_transport_sn.nml
     $<TARGET_FILE:make_edge_cells>

@@ -1317,6 +1317,8 @@ contains
             call row('power_W_ions_inner', flow%inner(2), 0.0_dp)
             call row('ions_inner_s', flow%inner(3), 0.0_dp)
             call row('ions_side_s', flow%side(3), 0.0_dp)
+            ! Drifts may bring more in through a surface than they take out, which are no atoms.
+            call row('ions_entering_side_s', sum(leaked()) - flow%side(3), 0.0_dp)
         end if
         if (allocated(model%atoms)) then
             associate (a => exp(flow%y(size(flow%y, 1), :)))

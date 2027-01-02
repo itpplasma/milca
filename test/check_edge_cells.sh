@@ -42,13 +42,15 @@ awk -F, '
       print v[k, "power_balance"], v[k, "particle_balance"], v[k, "ions_inner_s"]
       if (!(v[k, "power_balance"]^2 < 1e-6 && v[k, "particle_balance"]^2 < 1e-6)) exit 1
     }
-    # With fluid atoms the ions that enter are those that the wall and the inner surface keep.
-    a = v[1, "ions_inner_s"]/v[1, "atoms_pumped_s"] - 1
+    # With fluid atoms the ions that enter, here also through the private surface, are those that the
+    # wall and the inner surface keep.
+    for (k = 1; k <= 2; k++) enter[k] = v[k, "ions_inner_s"] + v[k, "ions_entering_side_s"]
+    a = enter[1]/v[1, "atoms_pumped_s"] - 1
     # The particles end at the wall, in the inner ring or as ions, as in check_edge_domain.sh.
-    kept = (1 - v[2, "share_ionised_particles"])*(v[2, "ions_to_wall_s"] + v[2, "ions_side_s"])
+    kept = (1 - v[2, "share_ionised_particles"])*(v[2, "ions_to_wall_s"] + v[2, "atoms_from_side_s"])
     q = (v[2, "atoms_pumped_s"] + v[2, "atoms_absorbed_inner_s"])/kept - 1
-    b = v[2, "ions_inner_s"]/kept - 1
-    c = v[2, "atoms_from_side_s"]/v[2, "ions_side_s"] - 1
+    b = enter[2]/kept - 1
+    c = v[2, "atoms_from_side_s"]/(v[2, "ions_side_s"] + v[2, "ions_entering_side_s"]) - 1
     print "ions in over atoms kept, fluid, particles", a, b, "ends of the particles", q, c
     exit !(a*a < 1e-10 && q*q < 0.02^2 && b*b < 0.1^2 && c*c < 1e-10)
   }' $dir/fluid_summary.csv $dir/particles_summary.csv $dir/particles_nodes.csv
