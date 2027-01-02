@@ -198,34 +198,47 @@ contains
     !> the private region, across which the flux changes as across the inner one, and 0 there and at
     !> plates. Cells with an inner one are core, and edge holds the two corners of each side of
     !> it. Area [m^2] of the outer one per cell, the unit vector out of the plasma in (R, Z)
-    !> and the distance [m] of the centre of the cell.
-    subroutine aligned_rims(m, cells, surface, core, edge, area, normal, depth)
+    !> and the distance [m] of the centre of the cell. next and share serve as in fa_onto, with the
+    !> gradient between the two cells behind it, because neighbours on a curved surface
+    !> lie farther inside than thin cells are wide.
+    subroutine aligned_rims(m, cells, surface, core, edge, area, normal, depth, next, share)
         type(fa_mesh_t), intent(in) :: m
         type(aligned_cells_t), intent(in) :: cells
         integer, allocatable, intent(out) :: surface(:), edge(:, :)
         logical, allocatable, intent(out) :: core(:)
-        real(dp), allocatable, intent(out) :: area(:), normal(:, :), depth(:)
+        real(dp), allocatable, intent(out) :: area(:), normal(:, :), depth(:), share(:, :)
+        integer, allocatable, intent(out) :: next(:, :)
         integer, allocatable :: beside(:, :)
         logical :: open(m%n)
         real(dp) :: p(2, 2), inwards, along(m%n)
-        integer :: a, s, k, l, ends(2)
+        integer :: a, s, k, l, c, c2, ends(2)
         call neighbours(cells, beside)
         open = aligned_open(m)
         allocate (core(m%n), source=.false.)
         allocate (area(m%n), normal(2, m%n), depth(m%n), source=0.0_dp)
         allocate (surface(count(beside == 0)), source=0)
         allocate (edge(2, 0))
+        allocate (next(9, size(surface)), share(9, size(surface)))
+        share = 0; share(1, :) = 1
         along = 0; k = 0; inwards = 0
         do a = 1, m%n
             do s = 1, 4
                 if (beside(s, a) > 0) cycle
                 k = k + 1
+                next(:, k) = a
                 if (modulo(s, 2) == 0) cycle
                 ends = cells%cell([s, modulo(s, 4) + 1], a)
                 p = cells%corner(:, ends)
                 normal(:, a) = [p(2, 2) - p(2, 1), p(1, 1) - p(1, 2)]/norm2(p(:, 2) - p(:, 1))
                 depth(a) = dot_product(normal(:, a), sum(p, 2)/2 - m%x([1, 3], a))
                 area(a) = pi*sum(p(1, :))*norm2(p(:, 2) - p(:, 1))
+                c = beside(4 - s, a); c2 = 0
+                if (c > 0) c2 = beside(4 - findloc(beside(:, c), a, 1), c)
+                if (c2 > 0) then
+                    next(2:3, k) = [c, c2]
+                    share(2:3, k) = [1, -1]*depth(a)/ &
+                        dot_product(normal(:, a), m%x([1, 3], c) - m%x([1, 3], c2))
+                end if
                 along(a) = normal(1, a)*m%b(3, a) - normal(2, a)*m%b(1, a)
                 if (open(a)) then
                     surface(k) = 1

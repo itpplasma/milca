@@ -768,8 +768,7 @@ contains
 
     !> Weights share of the nodes beside(:, l) that continue a field linearly from the cell a at the
     !> face m%rim(:, l) to a surface at the distance depth(a) [m] along normal(:, a) in (R, Z),
-    !> with the gradient of least squares over its eight neighbours in the grid, or those with a
-    !> common side where there is none. The cell has the share 1 and no
+    !> with the gradient of least squares over its eight neighbours. The cell has the share 1 and no
     !> part in the gradient. With a larger share a flow from the surface into a cell would grow
     !> faster than what the cell holds, and an excess would feed itself. With a smaller one a flow
     !> out of an empty cell would go on. Without three neighbours that are not on a line the field
@@ -780,42 +779,27 @@ contains
         integer, allocatable, intent(out) :: beside(:, :)
         real(dp), allocatable, intent(out) :: share(:, :)
         real(dp) :: d(2, 9), q(3), det, g(2)
-        integer :: place(3, m%n), around(4, m%n), l, a, b, i, j, k, s
+        integer :: place(3, m%n), l, a, b, i, j, k, s
         allocate (beside(9, size(m%rim, 2)), share(9, size(m%rim, 2)))
-        around = 0
-        if (allocated(m%id)) then
-            do k = 1, m%stored
-                do j = 1, size(m%id, 2)
-                    do i = 1, size(m%id, 1)
-                        if (m%id(i, j, k) > 0) place(:, m%id(i, j, k)) = [i, j, k]
-                    end do
+        do k = 1, m%stored
+            do j = 1, size(m%id, 2)
+                do i = 1, size(m%id, 1)
+                    if (m%id(i, j, k) > 0) place(:, m%id(i, j, k)) = [i, j, k]
                 end do
             end do
-        else
-            do l = 1, size(m%face, 2)
-                do i = 1, 2
-                    a = m%face(i, l)
-                    around(findloc(around(:, a), 0, 1), a) = m%face(3 - i, l)
-                end do
-            end do
-        end if
+        end do
         do l = 1, size(m%rim, 2)
             a = m%rim(1, l)
             beside(:, l) = a; share(:, l) = [1.0_dp, spread(0.0_dp, 1, 8)]
             d = 0; s = 1
-            do i = 1, 9
-                if (allocated(m%id)) then
-                    b = 0
-                    associate (at => place(1:2, a) + [modulo(i - 1, 3), (i - 1)/3] - 1)
-                        if (all(at >= 1 .and. at <= shape(m%id(:, :, 1)))) &
-                            b = m%id(at(1), at(2), place(3, a))
-                    end associate
-                else
-                    b = merge(around(min(i, 4), a), 0, i <= 4)
-                end if
-                if (b == 0 .or. b == a) cycle
-                s = s + 1
-                beside(s, l) = b; d(:, s) = m%x([1, 3], b) - m%x([1, 3], a)
+            do j = place(2, a) - 1, place(2, a) + 1
+                do i = place(1, a) - 1, place(1, a) + 1
+                    if (min(i, j) < 1 .or. i > size(m%id, 1) .or. j > size(m%id, 2)) cycle
+                    b = m%id(i, j, place(3, a))
+                    if (b == 0 .or. b == a) cycle
+                    s = s + 1
+                    beside(s, l) = b; d(:, s) = m%x([1, 3], b) - m%x([1, 3], a)
+                end do
             end do
             if (s < 4) cycle
             d(:, 2:s) = d(:, 2:s) - spread(sum(d(:, 2:s), 2)/(s - 1), 2, s - 1)

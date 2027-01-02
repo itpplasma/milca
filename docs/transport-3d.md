@@ -287,7 +287,17 @@ of this page hold on it unchanged. Edge codes for tokamaks use such cells, so th
 - **Drifts.** \(\mathbf E\times\mathbf B\) moves the volume \(2\pi\frac{R}{B_\phi}(\phi_2-\phi_1)\) per time through the side between the corners 1 and 2. The potential of a corner is the mean of all cells around it,
   eight at an X-point. One potential per corner keeps the flow of a uniform plasma free of divergence, and a potential constant on the surfaces moves no plasma across them. Weights exact for a field linear in \(R,Z\) lose this: the cells are long and bent, and the value of a cell belongs to its surface and not to its centre of gravity.
 
-Tests: `heat_3d_aligned` solves for a given temperature on straight and twisted cells, also with 1e8 times the conduction along the field, and `heat_3d_aligned_drift` compares the drifts with their exact divergences. Both converge with the square of the cell size.
+`cells_file` in `&numerics` of `edge_transport` reads the cells from a text file: comment lines that start with `#`, the numbers of corners and cells, \(R\ Z\) [m] of every corner, and for every cell the numbers of its four corners in order around it, counted from 1. The sides between its corners 1 and 2 and between 3 and 4 lie on surfaces. Cells that name the same two corners are neighbours, and a side across the surfaces without a neighbour is a plate.
+
+- **Regions.** A flux tube that ends at a plate is open. Sides on surfaces without a neighbour have the conditions of the next section: those of closed cells are the inner surface, those of open cells the private one where the flux changes across them as across the inner one, otherwise the outer one.
+- **Inner surface.** The innermost closed cells hold \(n\) = `inner_density_m3` and one temperature per species, in place of the strip behind the surface. To have these values right at a surface the file adds a thin ring of cells inside of it.
+- **Radius.** \(\rho\) and the connection length come from the grid in \(R,Z\) of `grid_nodes`, which serves nothing else.
+- **Drifts through the surfaces.** The state at the surface continues that of the cell with the slope between the two cells behind it (`aligned_rims`). Neighbours along a curved surface lie farther inside than the cells are wide and would spoil a fit.
+- **Atoms.** The particles see the constant state of the cell that contains them (`bg3d_cells`) and add to the sums of this cell, without a mean across the separatrix. Outside of all cells they meet no plasma, and they end at the innermost cells. `cells_quads` finds the cell from a grid of candidates.
+
+The option needs an axisymmetric field, `inner_density_m3`, `potential` and closed cells, and refuses `inner_at_m`, `outer_at_m`, `private_at_m` and what these refuse. Plates must lie within the length of the last cell from the wall.
+
+Tests: `heat_3d_aligned` solves for a given temperature on straight and twisted cells, also with 1e8 times the conduction along the field, and `heat_3d_aligned_drift` compares the drifts with their exact divergences. Both converge with the square of the cell size. `heat_3d_cells_file` checks the place of points, volumes, the direction of the flow for both signs of \(B_\phi\), the regions around a single null and the loads on its floor, and `edge_transport_cells_app` the balances of plasma and atoms on such cells.
 
 ## Plasma between magnetic surfaces
 

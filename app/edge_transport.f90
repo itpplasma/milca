@@ -1019,14 +1019,14 @@ contains
         call fa_from(m, whole%x, reshape([(label%rho(i), label%u(i), label%reach(:, i), &
             i=1, whole%n)], [4, whole%n]), here, same)
         label%open = aligned_open(m); label%u = here(2, :); label%reach = here(3:, :)
-        call aligned_rims(m, cells, model%passing, model%core, edge, model%leak, outward, model%deep)
+        call aligned_rims(m, cells, model%passing, model%core, edge, model%leak, outward, model%deep, &
+            model%beside, model%share)
         if (.not. any(model%core) .or. all(model%core)) error stop &
             'edge_transport: cells_file needs closed cells around the inner surface and more'
         ! The fit mixes cells on both sides of the separatrix.
         label%rho = merge(max(here(1, :), 1 + 1e-6_dp), min(here(1, :), 1 - 1e-6_dp), label%open)
         inner_rho = maxval(label%rho, mask=model%core)
         label%rho = merge(label%rho, max(label%rho, inner_rho), model%core)
-        call fa_onto(m, outward, model%deep, model%beside, model%share)
         model%leaks = side_leak
         model%behind = model%core
         model%gauge = merge(m%vol, 0.0_dp, model%core)/sum(m%vol, mask=model%core)
