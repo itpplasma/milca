@@ -7,7 +7,7 @@ module milca_flow_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
     use fortsparse, only: csc_sum_t
-    use fortsparse, only: csc_t, csc_from_triplet, csc_transpose, fortsparse_status_t
+    use fortsparse, only: csc_t, csc_from_triplet, csc_matvec, csc_transpose, fortsparse_status_t
     use milca_species, only: qe => elementary_charge_si
     use milca_atoms_3d, only: atoms_t, impurity_radiation_t, entries_t, triplets_t, &
         atoms_terms, leg_matrix, radiation_terms, ionisation_ev, ln_rate, molecule_rate, &
@@ -135,6 +135,7 @@ module milca_flow_3d
     type :: flow_work_t
         type(csc_sum_t) :: jac
         type(fa_solver_t) :: solver
+        type(fa_solver_t) :: current    ! of the potential alone
     end type
 
 contains
@@ -589,6 +590,8 @@ contains
                 falls, two, many(1), many(2), model%force(m%from(l)), model%force_limit(), &
                 model%limit_form, merge(1.0_dp, 0.0_dp, v > 0), &    ! no pressure by a flow away
                 merge(1.0_dp, 0.0_dp, model%wall_momentum), &
+                merge(1.0_dp, 0.0_dp, .not. model%wall_momentum .and. v > slip*sqrt(qe*(many(1)* &
+                exp(z(1)) + many(2)*exp(z(2)))/model%ion_mass(m%from(l)))), &
                 t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                 t(9, 1), t(10, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), &
                 t(7, 2), t(8, 2), t(9, 2), t(10, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), &
@@ -771,7 +774,8 @@ contains
                     y(2, a) + rich(2), far(2) + ends(2), &
                     sg*speed*y(4, a), sg*speed*far(4), aa, ab, both, model%ion_mass(a), &
                     2*both - model%ion_mass(a), qe, real(s, dp), &
-                    merge(1.0_dp, 0.0_dp, model%upstream_density), model%damping, &
+                    merge(1.0_dp, 0.0_dp, model%upstream_density), &
+                    merge(1.0_dp, 0.0_dp, sg*(aa*y(4, a) + ab*far(4)) > 0), model%damping, &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                     t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
                     t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &
@@ -1967,6 +1971,9 @@ contains
                 call follow(last + rise)
                 cycle
             end if
+            ! Nothing but Newton brings the current into balance, and its surplus heats the plasma
+            ! however short the step is.
+            if (electric .and. step <= 1e-2_dp) call settle_potential(m, now, work, state%y, r, 1/step)
             if (step > 1e-2_dp .and. step_size > 0.3_dp .and. norm2(r) > 30*size_before) then
                 ! The step was too long. From where it led only very short ones would go on.
                 state%y = before
@@ -2124,6 +2131,78 @@ contains
             now%drift = model%drift*max(path - 1, 0.0_dp)
         end subroutine follow
     end subroutine flow_solve
+
+    !> The potential that balances the current (5) in the plasma of y, with drifts that at the end
+    !> of the time 1/rate, in which the inertia of the ions holds it. r and work%jac are those of
+    !> y before and after. Newton goes back where the balance gets worse, because the current of the
+    !> electrons grows with the exponential of the potential on one side of it and is constant on
+    !> the other.
+    subroutine settle_potential(m, model, work, y, r, rate)
+        type(fa_mesh_t), intent(in) :: m
+        type(flow_model_t), intent(in) :: model
+        type(flow_work_t), intent(inout) :: work
+        real(dp), intent(inout) :: y(:, :), r(:, :)
+        real(dp), intent(in) :: rate
+        real(dp), parameter :: settled = 1e-2_dp    ! of Te
+        type(csc_t) :: a, first, still
+        type(fortsparse_status_t) :: st
+        real(dp) :: d(m%n), trial(size(y, 1), m%n), now(size(y, 1), m%n), start(m%n), left(m%n), &
+            new(m%n), share
+        integer :: it
+        logical :: ok, good
+        work%current%group = [1]
+        start = y(5, :); left = r(5, :)
+        do it = 1, 30
+            call block_of(work%jac%a, 4*m%n, m%n, a, st)
+            call solver_solve(work%current, m, a, -left, d, ok, 1e-4_dp)
+            if (.not. ok) return
+            if (.not. volt*maxval(abs(d)*exp(-y(1, :))) > settled) return
+            if (it == 1 .and. model%drift > 0) then
+                first = a
+                call flow_residual(m, model, y, now, ok, jac=work%jac, rate=0.0_dp)
+                call block_of(work%jac%a, 4*m%n, m%n, still, st)
+            end if
+            share = 1; trial = y
+            do
+                trial(5, :) = y(5, :) + share*d
+                call flow_residual(m, model, trial, now, ok)
+                new = now(5, :)
+                if (allocated(first%val)) new = new + csc_matvec(first, trial(5, :) - start) - &
+                    csc_matvec(still, trial(5, :) - start)
+                if (ok) ok = norm2(new) < (1 - 1e-4_dp*share)*norm2(left)
+                if (ok .or. share < 1e-6_dp) exit
+                share = share/2
+            end do
+            if (ok) then
+                y = trial; left = new
+            end if
+            call flow_residual(m, model, y, r, good, jac=work%jac, rate=rate)
+            if (.not. ok) return
+        end do
+    end subroutine settle_potential
+
+    !> The rows and columns first + 1 to first + n of a.
+    subroutine block_of(a, first, n, part, st)
+        type(csc_t), intent(in) :: a
+        integer, intent(in) :: first, n
+        type(csc_t), intent(out) :: part
+        type(fortsparse_status_t), intent(out) :: st
+        integer, allocatable :: row(:), col(:)
+        real(dp), allocatable :: val(:)
+        integer :: j, k, top
+        associate (from => a%col_ptr(first + 1), to => a%col_ptr(first + n + 1) - 1)
+            allocate (row(to - from + 1), col(to - from + 1), val(to - from + 1))
+        end associate
+        top = 0
+        do j = 1, n
+            do k = a%col_ptr(first + j), a%col_ptr(first + j + 1) - 1
+                if (a%row_idx(k) <= first .or. a%row_idx(k) > first + n) cycle
+                top = top + 1
+                row(top) = a%row_idx(k) - first; col(top) = j; val(top) = a%val(k)
+            end do
+        end do
+        call csc_from_triplet(n, n, row(:top), col(:top), val(:top), part, st)
+    end subroutine block_of
 
     !> Ionisation couples all fields of a node, so they stay together while the blocks are small.
     pure function fields_together(m, model) result(group)
