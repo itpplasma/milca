@@ -6,7 +6,8 @@ usage: python3 -I compare.py MILCA_PREFIX GX_PREFIX [T1 T2 ...]
 MILCA_PREFIX.{q.dat,phi.bin}, GX_PREFIX.{out.nc,big.nc}
 Prints at the output times of GX next to T1 ... the difference of phi over its size, both as square sums over modes
 and line, for all modes, for k_y > 0 and for k_y > 0 smoothed along the line with the weights 1/4, 1/2, 1/4, which
-remove the mode that alternates from point to point, and the heat flux of every species in both codes.
+remove the mode that alternates from point to point, and the heat flux of every species in both codes. Last the mean heat flux
+from 0.3 of the run on up to five times, the same output times in both.
 """
 import sys
 
@@ -48,3 +49,8 @@ for want in [float(x) for x in sys.argv[3:]] or tg[:: max(1, len(tg) // 12)]:
     e = [np.linalg.norm(a) / np.linalg.norm(b) for a, b in ((d, p), (d[1:], p[1:]), (smooth(d[1:]), smooth(p[1:])))]
     flux = " | ".join(f"{qm[n, 2 + s]:.5f} | {qg[j, s]:.5f}" for s in range(species))
     print(f"| {tg[k]:.4f} | {e[0]:.1e} | {e[1]:.1e} | {e[2]:.1e} | {flux} |")
+near = abs(qm[:, 0][:, None] - tq).argmin(0)
+t0 = 0.3 * tq[-1]
+for end in np.linspace(t0, tq[-1], 6)[1:]:
+    m = (tq >= t0) & (tq <= end) & (abs(qm[near, 0] - tq) < 2e-4)
+    print(f"mean heat flux for t = {t0:.1f} .. {end:.1f}:", "  ".join(f"{qm[near[m], 2 + s].mean():.4f} {qg[m, s].mean():.4f}" for s in range(species)))

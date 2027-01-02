@@ -1132,6 +1132,8 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
   agree as well, see the small case below.
 - Without collisions a difference stays. At 16 x 8 velocities, from `t = 300` to 3900 or 5000, three runs of MILCA give 6.58 +- 0.07 and two runs of GX to 3750 give 6.84 +- 0.09
   ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)). These runs of MILCA predate the change of the alternating mode, too. The cause is open. The growth rates of this grid differ by up to 5 % at `k_y rho = 0.5`.
+  The equations agree, see [below](#flux-tube-same-state). The damping at the ends is not the cause: its rate was 8 % lower in MILCA, and in the small case the heat flux is 6.12 +- 0.11, 6.25 +- 0.12 and 6.40 +- 0.08
+  at `ends_step` = 0.0161, 0.0322 and 0.0644 with 24 initial states each, which makes 0.3 % for 8 %. Statistics (2.3 standard errors), structures in velocity that this grid does not resolve and the older MILCA are left.
 
 <a id="flux-tube-card-time"></a>**Time on the card.** A profile of a stage of RK4 at 16 x 8 velocities with collisions gave 36 % to the bracket, 33 % to mirror force, collisions and the sum of the terms, 20 % to
 the streaming, 7 % to the update of the state. Wall time on one RTX PRO 6000:
@@ -1167,6 +1169,20 @@ electrons of `m_e/m_i = 2.7e-4` at `beta = 0.001`
   it. Half the time step and other velocities leave the difference unchanged.
 - Without collisions (`NU=0.0 bash same_state.sh ...`) the heat flux at `t = 2` is 1.40998 in MILCA and 1.40995 in GX with 16 x 8 velocities, 1.41013 and 1.41014 with 24 x 12, and `phi` of `k_y > 0` differs by
   1.3e-3 and 1.0e-3. The equations of both codes therefore agree there, too, and the 3.9 % between the long runs can come from statistics, from structures in velocity that this grid does not resolve, or from the older MILCA.
+- The codes stay together through the first saturation, and the heat flux can be compared there without the error of its statistics. Equal damping at the ends, `nu = 0.05` for
+  Boltzmann electrons, `m_e/m_i = 0.01`, `nu_i = 0.01`, `nu_e = 0.05` for kinetic ones, 16 x 16 velocities, two initial states ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)):
+
+  | Mean heat flux, MILCA and GX | first state | second state |
+  |---|---|---|
+  | Boltzmann electrons, `t` from 18 to 60 | 4.214, 4.206 | 5.638, 5.643 |
+  | kinetic electrons, `Q_i`, `t` from 6 to 20, the first burst | 70.72, 70.62 | 50.80, 50.77 |
+  | kinetic electrons, `Q_e` | 42.47, 42.45 | 28.91, 28.91 |
+
+  The largest difference is 0.2 %. At `t = 56` `phi` differs by 2 %. With 8 perpendicular velocities the differences are 0.8 and 0.3 %.
+- Without collisions the codes part earlier. `phi` differs by 3.4 % at `t = 8` with 16 x 8 velocities and by 1.8 % with 24 x 16, with collisions by 0.4 %. From `t = 20` on they follow different
+  paths, and the mean to `t = 60` tells nothing about the codes.
+- CTest `gk_tube_gx` repeats the comparison with kinetic electrons in a box of 16 x 10 x 24 points against stored numbers of GX, without the bracket to `t = 4` and with it to `t = 2`. `phi` of each `k_y`, averaged over the line,
+  agrees within 1.7e-3 and the heat fluxes within 9e-4. The test allows 5e-3 and 2e-3. Twice the `beta`, twice the hyperviscosity, a reversed radial drift, a reversed bracket and a bracket without `A` all fail it.
 - With 4 perpendicular velocities the electron heat flux differs by 0.9 % and `phi` by 1.4 %: the two perpendicular discretisations differ there.
 - GX 3865a53 includes the change of `|B|` by the fluctuations unless `fbpar = 0` is set. It raises the ion heat flux by 0.7 % here. The published input with kinetic electrons does not set it.
 
@@ -1229,7 +1245,8 @@ Seven tubes of the data set, `<|grad x|> Q_i` over `t` from 150 to 800 with its 
 | 62182 | 79.1 +- 5.7 | | 70.8 |
 
 Four perpendicular velocities do not resolve these tubes. From one initial state both codes differ by 20 to 27 % in `phi` of `k_y > 0` and by up to 4 % in the heat flux of tube 54976 at 8 x 4 velocities,
-and by 7 to 13 % and 0.4 % at 16 x 8. In tube 23720 the heat flux differs by 2.5 % and 0.05 % ([same_state.sh](../benchmarks/gk3-stellarator-gx/same_state.sh)). The equations therefore agree. Long runs of both codes with
+and by 7 to 13 % and 0.4 % at 16 x 8. In tube 23720 the heat flux differs by 2.5 % and 0.05 % ([same_state.sh](../benchmarks/gk3-stellarator-gx/same_state.sh)). The equations therefore agree. While the
+turbulence of tube 54976 still grows, the mean heat flux over `t` from 9 to 17 is 15.77 and 15.67 at 16 x 8 velocities, 0.6 % apart, and 16.04 and 15.78 at 8 x 8. Later the codes part. Long runs of both codes with
 equal velocities, 8 x 8 or more, are open. Equal velocities do not give the published values either: five of the six own runs of GX lie 2 to 24 % below them with the same 8 x 4 velocities, 0.8 to 2.9 of their standard errors,
 one lies 6 % above. Erratum of the published data set: its standard deviations `Q_stds`
 are a copy of the means `Q_avgs`, so that the statistical error of a published value does not follow from it. The [true values](../benchmarks/gk3-stellarator-gx/README.md) are in the archive of the same record. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
@@ -1268,8 +1285,22 @@ form, and the gradients of every species enter the derivatives. The change of `|
 - On `k_y = 0` the mode that alternates from point to point takes the derivative `i k` for `k_x > 0` and `-i k` for `k_x < 0`. Without a derivative electrons cannot stream along
   it, and 0.44 of the potential above stays.
 
+Without the bracket, `gk_tube_plasma` against GX from one initial state, 48 x 16 x 24 points, `y0 = 10`, `beta = 0.001`, largest difference over `k_y rho` from 0.1 to 0.5 and over the 15 zonal modes
+([linear.sh](../benchmarks/gk4-electrons-gx/linear.sh), [data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)):
+
+| `m_e/m_i`, `nu_i`, `nu_e` | velocities | `t` | growth rate | frequency | zonal `phi(t)` over its largest value | long-time zonal `phi`, mean over the line, over the start |
+|---|---|---|---|---|---|---|
+| 0.01, 0.01, 0.05 | 16 x 8 | 60 | 0.7 % | 0.4 % | 0.026 | 0.002 |
+| | 16 x 16 | 60 | 0.2 % | 0.2 % | 0.020 | 0.002 |
+| 2.7e-4, 1.65e-4, 0.01 | 16 x 8 | 40 | 1.5 % | 1.0 % | 0.08 | 0.007 |
+| | 24 x 16 | 20 | 0.2 % | 0.2 % | 0.017 | 0.022 |
+
+- The zonal potential settles at the same value in both codes. The traces differ most at the largest `k_x` for the heavy electrons, 1e-3 at the smallest.
+- Real electrons at low collisionality need more than 16 x 8 velocities: both codes change, and come together at 24 x 16. The zonal mean of the last row covers 10 time units alone, in which the modes of the smallest `k_x` still oscillate.
+
 The nonlinear Cyclone case with 192 x 64 x 24 points and 16 x 4 velocities gives `Q_i = 23.6 +- 0.9` and `Q_e = 7.6 +- 0.3` over `t` from 100 to 290. The published run of GX gives 23.6 +- 3.2
-and 7.3 +- 0.9. Without the derivative of the alternating mode the run stays at 6.5 and 1.6. The comparison [from one initial state](#flux-tube-same-state) tests the equations more sharply.
+and 7.3 +- 0.9. Without the derivative of the alternating mode the run stays at 6.5 and 1.6. The error of the published run
+allows a difference of 14 %. The comparison [from one initial state](#flux-tube-same-state) tests the equations more sharply.
 A small box of 48 x 16 x 24 points and 16 x 8 velocities with `m_e/m_i = 0.01`, `nu_i = 0.01` and `nu_e = 0.05` over `t` from 50 to 150
 ([seeds.sh](../benchmarks/gk4-electrons-gx/seeds.sh)) gives `Q_i = 59 +- 4` and `Q_e = 35 +- 2` from 12 initial states, GX 57 +- 6 and 33 +- 4 from four. A run takes 102 s and 290 s on one RTX PRO 6000.
 Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
