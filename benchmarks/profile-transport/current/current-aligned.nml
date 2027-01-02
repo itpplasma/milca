@@ -16,6 +16,7 @@
   model%stiffness_e = 0
   model%axisymmetric = 0
   model%width = 0.001
+  model%limit_reversed = 1
   model%bremsstrahlung = 0
 /
 &evolution

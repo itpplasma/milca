@@ -144,7 +144,9 @@ def milca(wout, out, program, name, z, cells, dt):
         "density": f"{DENSITY[0]}, {DENSITY[1] - DENSITY[0]}", "edge_te": 1e3 * EDGE, "edge_ti": 1e3 * EDGE,
         "model%mass": MASS, "model%convection": 0, "model%q_exponent": 0, "model%stiffness_i": STIFFNESS,
         "model%electron_share": SHARE, "model%residual_i": 0, "model%residual_e": 0, "model%stiffness_e": 0,
-        "model%axisymmetric": 0, "model%width": 1e-3, "model%bremsstrahlung": 0,
+        "model%axisymmetric": 0, "model%width": 1e-3,
+        # TORAX takes the absolute value of the shear, which the bootstrap current reverses next to the axis
+        "model%limit_reversed": 1, "model%bremsstrahlung": 0,
     }
     times, values = zip(*AMPERES.items())
     steps = round(TIMES[-1] / dt)

@@ -1,7 +1,7 @@
 #!/bin/sh
 # check_evolution_current_torax.sh NESTED_EQUILIBRIUM PROFILE_EVOLUTION BENCHMARKS: current, heat and temperatures of
-# a ramp against the table of TORAX, with 100 of its 200 cells. Bound 1 %: the two codes differ by up to 0.9 %, MILCA
-# changes by 0.12 % from 100 to 200 cells
+# a ramp against the table of TORAX, with 100 of its 200 cells. Bound 0.7 %: the two codes differ by up to 0.41 %
+# with 200 cells, TORAX changes by 0.25 % and MILCA by 0.18 % from 100 to 200 cells
 set -e
 "$1" --config "$3"/current-diffusion/equilibrium.nml > nested.out
 cp "$3"/profile-transport/current/current-aligned.txt .
@@ -17,6 +17,6 @@ sed -n '2,6p' ramp.out | awk '
           if (!(($1 + 0, key) in torax)) continue
           n++; d = $(column[i])/torax[$1 + 0, key] - 1
           printf "%s s, %s: difference %.3f %%\n", $1, key, 100*d
-          if (d*d > 1e-4) bad = 1
+          if (d*d > 4.9e-5) bad = 1
       } }
     END { if (bad || n != 21) exit 1 }' FS=, "$3/profile-transport/current/torax_current.csv" FS=' ' -

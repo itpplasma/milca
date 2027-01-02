@@ -94,16 +94,18 @@ second ([script, decks, table](../benchmarks/profile-transport/README.md), test 
 Tokamak with $R=3$ m, $a=1$ m, elongation 1.6, 2.5 T, deuterium, 5 MW. The current rises from 1.1 to 2.2 MA in 2 s and then stays
 ([script, deck, table](../benchmarks/profile-transport/README.md), test `plasma_evolution_torax`). Largest difference at 1, 2 and 4 s in %, 200 cells in both:
 
-| Case | $T_e$, $T_i$ | loop voltage | ohmic heat | $l_i$ | bootstrap current |
-|---|---|---|---|---|---|
-| no bootstrap current | 0.39 | 0.46 | 0.63 | 0.40 | |
-| with it | 0.74 | 0.96 | 26 | 0.62 | 0.40 |
-| with it, TORAX changed in the two points below | 0.87 | 0.29 | 0.25 | 0.26 | 0.65 |
-| change from 100 to 200 cells, MILCA, TORAX | 0.17, 0.25 | 0.09, 0.04 | 0.07, 0.05 | 0.07, 0.02 | 0.12, 0.01 |
+| Case | $T_e$, $T_i$, $\rho=0.2$ to 0.8 | the same, $\rho=0$ | loop voltage | ohmic heat | $l_i$ | bootstrap current |
+|---|---|---|---|---|---|---|
+| no bootstrap current | 0.10 | 0.39 | 0.46 | 0.63 | 0.39 | |
+| with it | 0.76 | 0.67 | 0.92 | 26 | 0.54 | 0.30 |
+| with it, TORAX changed in the two points below | 0.11 | 0.41 | 0.25 | 0.23 | 0.18 | 0.01 |
+| change from 100 to 200 cells, MILCA, TORAX | 0.12, 0.01 | 0.18, 0.25 | 0.09, 0.04 | 0.07, 0.05 | 0.07, 0.02 | 0.13, 0.01 |
 
-- Changed in TORAX for the last case: its ohmic heat $\sigma\langle E\cdot B\rangle^2/\langle B^2\rangle$ leaves out the work on the bootstrap current, 14 to 26 % of the heat here, so that (T4) does not close. (T3) replaces
-  it. The trapped fraction is the integral over the surfaces instead of a formula, 0.3 % apart at $\rho=0.5$.
+- Changed in TORAX for the last case: its ohmic heat $\sigma\langle E\cdot B\rangle^2/\langle B^2\rangle$ leaves out the work on the bootstrap current, which makes the heat of MILCA 15 to 26 % higher
+  here, so that (T4) does not close. (T3) replaces it. The trapped fraction is the integral over the surfaces instead of a formula, 0.3 % apart at $\rho=0.5$.
 - Same: surface averages, conductivity and bootstrap formulas, ion law with the major radius of each surface in its diffusivity. Independent: equations of both, their coupling, grids, steps.
-- Open: 0.9 % in $T_e$ at $\rho=0.2$ and 0.7 % on the axis after 4 s, where $q$ is 2 % apart. It is not there without the bootstrap current (0.2 %), and neither grid explains it.
+- The bootstrap current reverses the shear next to the axis. TORAX raises the ion threshold with the absolute value of the shear, MILCA by default only with positive shear.
+  `model%limit_reversed = 1` takes the absolute value and is set here. Without it $T_e$ at $\rho=0.2$ is 0.9 % lower after 4 s.
+- On the axis TORAX still changes by 0.25 % from 100 to 200 cells and MILCA by 0.18 %.
 
 [1] TORAX v2.0.0, `critical_gradient.py`, [arXiv:2406.06718](https://arxiv.org/abs/2406.06718). The original, Guo and Romanelli, Phys. Fluids B 5, 520 (1993), was not read.
