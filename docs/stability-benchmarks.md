@@ -541,9 +541,37 @@ With the uniform kinematic viscosity nu at p_a = 1 Pa and 1.938e-6 Ohm m, growth
 The viscosity of JOREK's model 183 is nu divided by the squared field, matched on the magnetic axis
 (`milca_jorek from-milca`). Its magnetic and kinetic energies grow at the same rate at the end of the runs.
 
-M3D-C1 at nu = 0.1 m^2/s, three-dimensional version with the toroidal field free at the wall, gives 5.66e3, 6.36e3 and 6.83e3 1/s
-with time steps of 0.65, 0.32 and 0.16 us. The changes fall by a factor of 1.5 per halving. With factors between 1.5 and 2 for the
-smaller steps the limit lies between 7.3e3 and 7.8e3 1/s, around MILCA and JOREK.
+**M3D-C1, open.** The three-dimensional version at nu = 0.1 m^2/s with the toroidal field free at the wall gave 5.66e3, 6.36e3 and 6.83e3 1/s
+with time steps of 0.65, 0.32 and 0.16 us (`isplitstep = 1`, `imp_mod = 0`, `thimp = 1`). The cause of the dependence on the time step is this
+time advance. It adds thimp dt L v to the force, with the operator L of ideal MHD and the velocity v. In the resistive layer, where the
+force of ideal MHD and the resistive diffusion almost cancel, this is not small although gamma dt is 2.5e-3. With `imp_mod = 1`, the default of
+M3D-C1, the term is dt L (v_new - v_old) and smaller by the factor gamma dt.
+
+The (2, -1) mode of a cylinder with R_0/a, eta, nu and time steps of W7-A shows this in the two-dimensional version. Exact are Chebyshev points in r,
+with the time advance of M3D-C1 or without an error in time
+([script](../benchmarks/stellarator-stability/README.md)). Rates in units of 1e-4 v_A/a, 2.780 for small time steps. A time step of 20 a/v_A is
+0.57 us in W7-A:
+
+| time advance | dt (a/v_A) | exact in r | 858 triangles | 3432 | 13728 |
+|---|---|---|---|---|---|
+| `imp_mod = 0` | 20 | 2.532 | 1.331 | 2.180 | 2.499 |
+| `imp_mod = 0` | 10 | 2.651 | 1.532 | 2.390 | |
+| `imp_mod = 1` | 20 | 2.781 | 2.279 | 2.761 | |
+| `imp_mod = 1` | 40 | 2.780 | | 2.736 | 2.776 |
+| `imp_mod = 1` | 80 | 2.768 | | 2.671 | |
+| `imp_mod = 1` | 160 | 2.711 | | 2.512 | |
+
+- With `imp_mod = 1` M3D-C1 agrees within 0.15 % on the finest mesh and within 0.7 % on 3432 triangles with the step of 20.
+- With `imp_mod = 0` the errors of step and mesh add up to half of the rate. They fall more slowly than in proportion to the step on the coarse mesh,
+  as in W7-A. Extrapolations from such runs are not reliable.
+- W7-A on 858 triangles and 40 planes with a step of 1.3 us gives 2.2e3 1/s with `imp_mod = 0` and 5.6e3 1/s with `imp_mod = 1`, continued from the first.
+  This mesh is too coarse for a comparison with the 7.67e3 1/s of MILCA. In the cylinder it lowers the rate by 18 %.
+- Open is W7-A with `imp_mod = 1` on 3432 triangles, which the cylinder needs for 1 %. A step of 1.3 us takes 20 s on 80 cores and the run about
+  270 steps, 120 of them with `imp_mod = 0`, which damps the Alfven waves of the initial state.
+- On 40 cores M3D-C1 had not made a time step after 6 minutes, because `zernike_polynomial` calls itself twice per order, `vmec_interpl` scales all flux surfaces for
+  every point, and the initial noise has 40000 waves. With a loop that gives the same polynomials, only the four surfaces that enter, and one wave as
+  the initial state (`icsym = 3`), the time steps begin after about 4 minutes. Patch, inputs and histories are in the
+  [benchmark data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability/growth/m3dc1-time-advance).
 
 **Ballooning mode, n = 10,** (p_a, p_b) = (5 kPa, 1 Pa) and (10 kPa, 100 Pa),
 p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
@@ -1704,8 +1732,8 @@ kinetic energy is constant.
 | 1e-4 | 3e-4 | 0.02397 | 0.02737 | 0.02950 | 0.03071 | 0.0320 | 0.0324 | 1.2 % |
 
 - The toroidal field is free at the wall (`iconst_bz = 0`). The extrapolation is the quadratic through the last three time steps, the line
-  through the last two gives 0.0319 in the second row. The split time advance lowers the rate at a finite step, as for the
-  [resistive wall](#external-kink-with-a-resistive-wall).
+  through the last two gives 0.0319 in the second row. The split time advance lowers the rate at a finite step. The runs have `imp_mod = 0`, whose
+  error is explained for [W7-A](#w7-a-tearing-and-ballooning-modes). `imp_mod = 1` avoids it.
 - 32 toroidal planes raise the rate of the second row at time step 2 by 0.7 %, from 0.02397 to 0.02413. This leaves 0.5 % of its
   difference.
 - The fastest MILCA mode of the second row is (13, -6), followed by (9, -4) with 0.0284.
