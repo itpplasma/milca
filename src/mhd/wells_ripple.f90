@@ -15,7 +15,8 @@ module milca_wells_ripple
     use fortnum_quadrature, only: gauss_legendre
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame, &
         boozer_point_t, boozer_point
-    use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_wells_samples
+    use milca_orbit_wells, only: well_t, orbit_line_t, orbit_line, orbit_line_field, &
+        orbit_wells_find, orbit_wells_samples
     implicit none
     private
     public :: wells_eps_eff
@@ -37,6 +38,7 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: xe(:), we(:)
         type(well_t), allocatable :: wells(:)
+        type(orbit_line_t) :: line
         real(dp) :: q, theta_hi, bmin, bmax, y2, y3, total, lo, hi, bp, lam, h, ri
         integer :: p, k, j, n, samples
         status = 1
@@ -53,6 +55,7 @@ contains
             call line_sample(theta_hi*(j - 0.5_dp)/n, theta_hi/n, y2, y3, bmin, bmax)
         end do
         !$omp end parallel do
+        call orbit_line(surf, phi0, 0.0_dp, theta_hi, samples, line)
         allocate (xe(n_eta), we(n_eta))
         call gauss_legendre(n_eta, xe, we)
         total = 0
@@ -66,7 +69,7 @@ contains
             do k = 1, n_eta
                 bp = (lo + (hi - lo)*(xe(k) + 1)/2)/b0
                 lam = 1/(bp*b0)
-                call orbit_wells_find(surf, phi0, lam, 0.0_dp, theta_hi, samples, wells)
+                call orbit_wells_find(line, lam, wells)
                 do j = 1, size(wells)
                     call well_h_i(wells(j), lam, h, ri)
                     if (ri > 0) total = total + (hi - lo)/(2*b0)*we(k)*h*h/ri
@@ -103,25 +106,20 @@ contains
             type(well_t), intent(in) :: well
             real(dp), intent(in) :: lam
             real(dp), intent(out) :: h, ri
-            real(dp), allocatable :: x(:), w(:)
-            type(boozer_frame_t) :: fr
-            real(dp) :: c, d, th, dphi, root, kg
+            real(dp) :: c, d, t, dphi, root, kg, b(4)
             integer :: n, i
             c = (well%theta_a + well%theta_b)/2
             d = (well%theta_b - well%theta_a)/2
             n = max(16, ceiling(n_gauss*2*d/pi))
-            allocate (x(n), w(n))
-            call gauss_legendre(n, x, w)
             h = 0; ri = 0
             do i = 1, n
-                th = c + d*sin(x(i)*pi/2)
-                dphi = abs(q)*d*cos(x(i)*pi/2)*w(i)*pi/2
-                fr = boozer_frame(surf, th, phi0 + q*th)
-                root = sqrt(max(0.0_dp, 1 - lam*fr%bmod))
-                kg = (surf%g_cov*fr%bmod_t - surf%i_cov*fr%bmod_p) &
-                    /(surf%g_cov + surf%iota*surf%i_cov)
-                ri = ri + dphi*root/fr%bmod**2
-                h = h + dphi*root/fr%bmod**2*(4*b0/fr%bmod - lam*b0)*kg*sqrt(lam*b0)
+                t = pi*((i - 0.5_dp)/n - 0.5_dp)
+                dphi = abs(q)*d*cos(t)*pi/n
+                b = orbit_line_field(line, c + d*sin(t))
+                root = sqrt(max(0.0_dp, 1 - lam*b(1)))
+                kg = (surf%g_cov*b(3) - surf%i_cov*b(4))/(surf%g_cov + surf%iota*surf%i_cov)
+                ri = ri + dphi*root/b(1)**2
+                h = h + dphi*root/b(1)**2*(4*b0/b(1) - lam*b0)*kg*sqrt(lam*b0)
             end do
         end subroutine well_h_i
     end subroutine wells_eps_eff

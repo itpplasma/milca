@@ -285,8 +285,10 @@ k = (G dB/dtheta - I dB/dphi_B)/(G + iota I) = |grad psi| k_G,   b' = 1/(lambda 
 
 along one field line of many poloidal turns, with `|grad psi| = psi' |grad s|`
 ([wells_ripple.f90](../src/mhd/wells_ripple.f90), `wells_eps_eff BC R0 B0 N_TURNS S...`, which also prints
-[Gamma_c](wall-loads.md#fast-measures-of-the-losses)). The wells are searched with eight samples per shortest wave of `B` on the line
-(`orbit_wells_samples`), since the 50 coils of W7-X give `B` about 60 short waves per poloidal turn. With 64 samples per turn the ripple of W7-X came out 6 % low.
+[Gamma_c](wall-loads.md#fast-measures-of-the-losses)). `B` and its
+derivatives are summed once at 16 points per shortest wave on the line (`orbit_line`), since the 50 coils of W7-X give `B` about 60 short waves per poloidal
+turn. All levels take them from there by a polynomial of degree 11, which leaves 1e-9 of the amplitude of that wave. A line next to a low rational
+covers the surface only after `orbit_line_turns`, and the program warns if it is shorter.
 
 | check | case | result |
 |---|---|---|
@@ -294,7 +296,7 @@ along one field line of many poloidal turns, with `|grad psi| = psi' |grad s|`
 | same `+ delta B0 cos theta` | `delta = 1e-3, 2e-3` | ratio 3.98, `delta^2` |
 | `B = B0 (1 - 0.1 cos(40 phi_B) + 1e-3 cos theta)`, 108 wells per turn | limit of short wells: mean of `sin(theta)^2` times an integral over one well | 3e-4, expected error `(2 pi iota/40)^2 = 3e-3` (same CTest) |
 | W7-X, VMEC++ low beta, C++ booz_xform | `s = 0.1, 0.25, 0.5, 0.75`, 40 turns | NEO within 0.2 to 0.9 % once its booz_xform phase sign is fixed; `<|grad s|>` equals the VMEC `A/V'` within 3e-4 |
-| [7 stellarators](../benchmarks/effective-ripple), `s = 0.5` | NEO of STELLOPT, same Boozer harmonics | 64 levels of `B`, 60 turns: within 0.4 % on 5 surfaces, 1.5 % in CSX, 13 % in NCSX, whose `iota` is within 1e-4 of 3/7, 2 % after 240 turns. 16 levels: 1.3 % in W7-X, 3.0 % in ARIES-CS, 4.6 % in CSX |
+| [7 stellarators](../benchmarks/effective-ripple), `s = 0.5` | NEO of STELLOPT, same Boozer harmonics | 60 turns: within 0.03 % on 4 surfaces, 0.4 % in ARIES-CS, 0.6 % in CSX, 13 % in NCSX, whose `iota` is within 1e-4 of 3/7. 960 turns: all within 0.5 % |
 
 ### Binormal drift and the superbanana plateau
 
@@ -325,7 +327,7 @@ there at leading order [10].
 | check | case | result |
 |---|---|---|
 | no binormal drift | five periods, several wells per period | `nu F` against the closed-form `<sum int H^2/(lambda I) dlambda>`: 9e-4 and 4e-3 for 32 and 64 levels (CTest `wells_kinetic_limits`) |
-| superbanana plateau | `B = B0 (1 - 0.1 cos theta + 1e-3 cos(theta - 3 phi))`, the precession reverses at `lambda_r` | `F = A + B sqrt(nu)` from `nu = 1e-6, 3e-7` with 1024 levels gives `A` 2 % above `F_res = iota^2 pi sum_k |d_k|^2/(|k| |R'|)` (CTest `wells_kinetic_resonance`, slow, gate 5 %) |
+| superbanana plateau | `B = B0 (1 - 0.1 cos theta + 1e-3 cos(theta - 3 phi))`, the precession reverses at `lambda_r` | `F = A + B sqrt(nu)` from `nu = 1e-6, 3e-7` with 1024 levels gives `A` 2 % above `F_res = iota^2 pi sum_k |d_k|^2/(|k| |R'|)` (CTest `wells_kinetic_resonance`, gate 5 %) |
 
 ## Fast-ion drive of a shear-Alfven mode (stage A2 at omega_A)
 
