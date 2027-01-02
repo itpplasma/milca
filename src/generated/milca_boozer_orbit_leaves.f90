@@ -208,4 +208,226 @@ pure elemental subroutine boozer_motion(u, h_u, h_psi, h_t, h_z, iota, g, i, g_s
 
 end subroutine boozer_motion
 
+
+pure elemental subroutine boozer_rates(co, si, r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, iota, g, &
+        i, g_s, i_s, psi_s, rx, ry, rz, ru)
+    real(dp), intent(in) :: co, si, r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, iota, g, i, g_s, &
+        i_s, psi_s
+    real(dp), intent(out) :: rx, ry, rz, ru
+    real(dp) :: inv_psi_s, inv_psi_s_u, prod_p_one, iota_m_prod, inv_total, inv_r, b_u_inv_km, &
+        w_p_b_u_inv_km_u, prod, prod_b_t_g_m_b_z_i, prod_2, total_inv_total, half_prod_total, &
+        prod_p_b_u_inv_km_b, prod_3
+
+    inv_psi_s = 1.0_dp/psi_s
+    inv_psi_s_u = inv_psi_s*u
+    prod_p_one = inv_psi_s_u*(i_s - q_t*0.5_dp) + 1
+    iota_m_prod = iota - inv_psi_s_u*(g_s - q_z*0.5_dp)
+    inv_total = 1.0_dp/(prod_p_one*g + iota_m_prod*i)
+    inv_r = 1.0_dp/r
+    b_u_inv_km = b*u/km
+    w_p_b_u_inv_km_u = w + b_u_inv_km*u
+    prod = inv_psi_s*w_p_b_u_inv_km_u
+    prod_b_t_g_m_b_z_i = prod*(b_t*g - b_z*i)
+    prod_2 = prod_b_t_g_m_b_z_i*inv_r*0.5_dp
+    total_inv_total = inv_total*(prod_p_one*b_z + iota_m_prod*b_t)
+    half_prod_total = prod*(inv_r*b_r - total_inv_total*q)*0.5_dp
+    prod_p_b_u_inv_km_b = prod_b_t_g_m_b_z_i*inv_total*q*0.5_dp + b_u_inv_km*b
+    prod_3 = r*(half_prod_total*g + prod_p_b_u_inv_km_b*iota_m_prod)
+    rx = -inv_total*(prod_2*co + prod_3*si)
+    ry = inv_total*(prod_3*co - prod_2*si)
+    rz = -inv_total*(half_prod_total*i - prod_p_b_u_inv_km_b*prod_p_one)
+    ru = -total_inv_total*w_p_b_u_inv_km_u
+
+end subroutine boozer_rates
+
+
+pure elemental subroutine boozer_rates_tangent(co, si, r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, &
+        iota, g, i, g_s, i_s, psi_s, b_rr, b_rt, b_rz, b_tt, b_tz, b_zz, q_r, q_rt, q_rz, q_tt, q_tz, q_zz, &
+        iota_s, g_ss, i_ss, dx, dy, dz, du, dw, dkm, rx, ry, rz, ru)
+    real(dp), intent(in) :: co, si, r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, iota, g, i, g_s, &
+        i_s, psi_s, b_rr, b_rt, b_rz, b_tt, b_tz, b_zz, q_r, q_rt, q_rz, q_tt, q_tz, q_zz, iota_s, g_ss, &
+        i_ss, dx, dy, dz, du, dw, dkm
+    real(dp), intent(out) :: rx, ry, rz, ru
+    real(dp) :: inv_psi_s, inv_psi_s_i_s_m_half_q_t, prod_p_one, inv_psi_s_g_s_m_half_q_z, &
+        iota_m_prod, inv_total, inv_km, inv_km_u, inv_km_u_b, w_p_inv_km_u_b_u, co_dx_p_dy_si, &
+        co_dx_p_dy_si_r, two_co_dx_p_dy_si_r, co_dy_m_dx_si, inv_r, co_dy_m_dx_si_inv_r, inv_psi_s_u, &
+        prod_p_prod_m_prod, prod, prod_p_one_b_z, total, total_2, dw_p_inv_km_u_total, total_3, prod_m_prod, &
+        total_4, w_p_inv_km_u_b_u_total, inv_total_q, inv_psi_s_inv_total_q, total_5, total_inv_total, &
+        co_dx_p_dy_si_inv_r, inv_r_b_r, prod_2, half_g, b_z_i, b_t_g_m_b_z_i, co_dx_p_dy_si_r_g_s, &
+        two_co_dx_p_dy_si_r_g_s, co_dx_p_dy_si_r_i_s, total_6, prod_p_prod, prod_3, prod_4, inv_km_b, &
+        total_7, prod_5, total_8, prod_p_prod_2, total_5_inv_total, half_inv_psi_s_inv_r, total_9, &
+        co_dy_m_dx_si_co, total_10, total_11, prod_2_m_prod, total_12, half_i
+
+    inv_psi_s = 1.0_dp/psi_s
+    inv_psi_s_i_s_m_half_q_t = inv_psi_s*(i_s - q_t*0.5_dp)
+    prod_p_one = inv_psi_s_i_s_m_half_q_t*u + 1
+    inv_psi_s_g_s_m_half_q_z = inv_psi_s*(g_s - q_z*0.5_dp)
+    iota_m_prod = iota - inv_psi_s_g_s_m_half_q_z*u
+    inv_total = 1.0_dp/(prod_p_one*g + iota_m_prod*i)
+    inv_km = 1.0_dp/km
+    inv_km_u = inv_km*u
+    inv_km_u_b = inv_km_u*b
+    w_p_inv_km_u_b_u = w + inv_km_u_b*u
+    co_dx_p_dy_si = co*dx + dy*si
+    co_dx_p_dy_si_r = co_dx_p_dy_si*r
+    two_co_dx_p_dy_si_r = co_dx_p_dy_si_r*2
+    co_dy_m_dx_si = co*dy - dx*si
+    inv_r = 1.0_dp/r
+    co_dy_m_dx_si_inv_r = co_dy_m_dx_si*inv_r
+    inv_psi_s_u = inv_psi_s*u
+    prod_p_prod_m_prod = two_co_dx_p_dy_si_r*iota_s + inv_psi_s_u*((co_dx_p_dy_si*q_rz + &
+        co_dy_m_dx_si_inv_r*q_tz + dz*q_zz)*0.5_dp - two_co_dx_p_dy_si_r*g_ss) - inv_psi_s_g_s_m_half_q_z*du
+    prod = w_p_inv_km_u_b_u*prod_p_prod_m_prod
+    prod_p_one_b_z = prod_p_one*b_z
+    total = prod_p_one_b_z + iota_m_prod*b_t
+    total_2 = co_dx_p_dy_si*b_r + co_dy_m_dx_si_inv_r*b_t + b_z*dz
+    dw_p_inv_km_u_total = dw + inv_km_u*(total_2*u + b*(du*2 - inv_km_u*dkm))
+    total_3 = co_dx_p_dy_si*b_rz + co_dy_m_dx_si_inv_r*b_tz + b_zz*dz
+    prod_m_prod = inv_psi_s_i_s_m_half_q_t*du - inv_psi_s_u*((co_dx_p_dy_si*q_rt + &
+        co_dy_m_dx_si_inv_r*q_tt + dz*q_tz)*0.5_dp - two_co_dx_p_dy_si_r*i_ss)
+    total_4 = co_dx_p_dy_si*b_rt + co_dy_m_dx_si_inv_r*b_tt + b_tz*dz
+    w_p_inv_km_u_b_u_total = w_p_inv_km_u_b_u*(total_3*prod_p_one + prod_m_prod*b_z + total_4* &
+        iota_m_prod)
+    inv_total_q = inv_total*q
+    inv_psi_s_inv_total_q = inv_psi_s*inv_total_q
+    total_5 = two_co_dx_p_dy_si_r*(prod_p_one*g_s + iota_m_prod*i_s) + prod_p_prod_m_prod*i + &
+        prod_m_prod*g
+    total_inv_total = inv_total*(co_dx_p_dy_si*q_r + co_dy_m_dx_si_inv_r*q_t - inv_total_q*total_5 + &
+        dz*q_z)
+    co_dx_p_dy_si_inv_r = co_dx_p_dy_si*inv_r
+    inv_r_b_r = inv_r*b_r
+    prod_2 = inv_psi_s*(w_p_inv_km_u_b_u*(inv_r*(co_dx_p_dy_si*b_rr + co_dy_m_dx_si_inv_r*b_rt + &
+        b_rz*dz) - total*total_inv_total) + inv_r_b_r*(dw_p_inv_km_u_total - w_p_inv_km_u_b_u* &
+        co_dx_p_dy_si_inv_r))
+    half_g = g*0.5_dp
+    b_z_i = b_z*i
+    b_t_g_m_b_z_i = b_t*g - b_z_i
+    co_dx_p_dy_si_r_g_s = co_dx_p_dy_si_r*g_s
+    two_co_dx_p_dy_si_r_g_s = co_dx_p_dy_si_r_g_s*2
+    co_dx_p_dy_si_r_i_s = co_dx_p_dy_si_r*i_s
+    total_6 = total_3*i - total_4*g + co_dx_p_dy_si_r_i_s*b_z*2
+    prod_p_prod = w_p_inv_km_u_b_u*(two_co_dx_p_dy_si_r_g_s*b_t - total_6) + dw_p_inv_km_u_total* &
+        b_t_g_m_b_z_i
+    prod_3 = inv_psi_s_inv_total_q*0.5_dp
+    prod_4 = w_p_inv_km_u_b_u*b_t_g_m_b_z_i
+    inv_km_b = inv_km*b
+    total_7 = inv_psi_s*total_inv_total*prod_4*0.5_dp + inv_km_b*(b*du + u*(total_2*2 - inv_km_b* &
+        dkm))
+    prod_5 = inv_psi_s*w_p_inv_km_u_b_u*(inv_r_b_r - total*inv_total_q)
+    total_8 = prod_3*prod_4 + inv_km_u_b*b
+    prod_p_prod_2 = prod_p_prod_m_prod*total_8 + co_dx_p_dy_si_r_g_s*prod_5
+    total_5_inv_total = total_5*inv_total
+    half_inv_psi_s_inv_r = inv_psi_s*inv_r*0.5_dp
+    total_9 = half_g*prod_5 + total_8*iota_m_prod
+    co_dy_m_dx_si_co = co_dy_m_dx_si*co
+    total_10 = w_p_inv_km_u_b_u*total_6 + dw_p_inv_km_u_total*b_z_i - b_t*(w_p_inv_km_u_b_u* &
+        two_co_dx_p_dy_si_r_g_s + dw_p_inv_km_u_total*g)
+    total_11 = w_p_inv_km_u_b_u_total + prod_p_one_b_z*dw_p_inv_km_u_total + b_t*(prod + &
+        dw_p_inv_km_u_total*iota_m_prod)
+    prod_2_m_prod = prod_2 - inv_psi_s_inv_total_q*total_11
+    total_12 = total_7 - prod_3*total_10
+    half_i = i*0.5_dp
+    rx = -inv_total*(half_inv_psi_s_inv_r*(prod_p_prod*co - prod_4*(co_dy_m_dx_si_inv_r*si + co* &
+        (co_dx_p_dy_si_inv_r + total_5_inv_total))) + total_9*(co_dy_m_dx_si_co + si*(co_dx_p_dy_si - &
+        total_5_inv_total*r)) + r*si*(prod_p_prod_2 - half_g*(inv_psi_s_inv_total_q* &
+        (w_p_inv_km_u_b_u_total + prod*b_t + total*dw_p_inv_km_u_total) - prod_2) + iota_m_prod*(total_7 + &
+        prod_p_prod*prod_3)))
+    ry = inv_total*(half_inv_psi_s_inv_r*(prod_4*(total_5_inv_total*si - inv_r*(co_dy_m_dx_si_co - &
+        co_dx_p_dy_si*si)) + total_10*si) - co_dy_m_dx_si*total_9*si + co*(co_dx_p_dy_si*total_9 + r* &
+        (prod_p_prod_2 + half_g*prod_2_m_prod + iota_m_prod*total_12 - total_5_inv_total*total_9)))
+    rz = inv_total*(prod_m_prod*total_8 + prod_p_one*total_12 - co_dx_p_dy_si_r_i_s*prod_5 + &
+        total_5_inv_total*(prod_5*half_i - prod_p_one*total_8) - prod_2_m_prod*half_i)
+    ru = -inv_total*(total_11 - w_p_inv_km_u_b_u*total*total_5_inv_total)
+
+end subroutine boozer_rates_tangent
+
+
+pure elemental subroutine boozer_rates_adjoint(co, si, r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, &
+        iota, g, i, g_s, i_s, psi_s, b_rr, b_rt, b_rz, b_tt, b_tz, b_zz, q_r, q_rt, q_rz, q_tt, q_tz, q_zz, &
+        iota_s, g_ss, i_ss, lx, ly, lz, lu, gx, gy, gz, gu, gw, gkm)
+    real(dp), intent(in) :: co, si, r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_z, iota, g, i, g_s, &
+        i_s, psi_s, b_rr, b_rt, b_rz, b_tt, b_tz, b_zz, q_r, q_rt, q_rz, q_tt, q_tz, q_zz, iota_s, g_ss, &
+        i_ss, lx, ly, lz, lu
+    real(dp), intent(out) :: gx, gy, gz, gu, gw, gkm
+    real(dp) :: i_s_m_half_q_t, inv_psi_s, inv_psi_s_u, prod_p_one, g_s_m_half_q_z, iota_m_prod, &
+        inv_total, co_ly_m_lx_si, co_ly_m_lx_si_r, prod_p_one_lz_p_prod, prod_p_one_lz_p_prod_b, &
+        co_ly_m_lx_si_r_g_m_i_lz, prod, inv_total_q, total, total_2, total_total_2, inv_r, inv_r_b_r, &
+        co_lx_p_ly_si, inv_r_co_lx_p_ly_si, inv_psi_s_total, b_t_g_m_b_z_i, prod_2, total_total_2_m_prod, &
+        total_total_2_m_prod_u, prod_m_prod, inv_km, inv_km_u, prod_m_prod_inv_km_u, inv_km_u_b, &
+        w_p_inv_km_u_b_u, inv_psi_s_total_2, prod_3, half_g, half_inv_psi_s, prod_p_inv_km_u_b_b, &
+        prod_3_half_g_p_prod, prod_4, total_w_p_inv_km_u_b_u, half_i, total_inv_total, total_3, total_4, &
+        inv_total_prod_m_prod, two_total_inv_total, total_5, total_6, total_7, half_inv_r_total_m_prod
+
+    i_s_m_half_q_t = i_s - q_t*0.5_dp
+    inv_psi_s = 1.0_dp/psi_s
+    inv_psi_s_u = inv_psi_s*u
+    prod_p_one = i_s_m_half_q_t*inv_psi_s_u + 1
+    g_s_m_half_q_z = g_s - q_z*0.5_dp
+    iota_m_prod = iota - inv_psi_s_u*g_s_m_half_q_z
+    inv_total = 1.0_dp/(prod_p_one*g + iota_m_prod*i)
+    co_ly_m_lx_si = co*ly - lx*si
+    co_ly_m_lx_si_r = co_ly_m_lx_si*r
+    prod_p_one_lz_p_prod = prod_p_one*lz + iota_m_prod*co_ly_m_lx_si_r
+    prod_p_one_lz_p_prod_b = prod_p_one_lz_p_prod*b
+    co_ly_m_lx_si_r_g_m_i_lz = co_ly_m_lx_si_r*g - i*lz
+    prod = co_ly_m_lx_si_r_g_m_i_lz*inv_psi_s
+    inv_total_q = inv_total*q
+    total = lu + prod*inv_total_q*0.5_dp
+    total_2 = prod_p_one*b_z + iota_m_prod*b_t
+    total_total_2 = total*total_2
+    inv_r = 1.0_dp/r
+    inv_r_b_r = inv_r*b_r
+    co_lx_p_ly_si = co*lx + ly*si
+    inv_r_co_lx_p_ly_si = inv_r*co_lx_p_ly_si
+    inv_psi_s_total = inv_psi_s*(prod_p_one_lz_p_prod*inv_total_q - inv_r_co_lx_p_ly_si)
+    b_t_g_m_b_z_i = b_t*g - b_z*i
+    prod_2 = inv_psi_s_total*b_t_g_m_b_z_i
+    total_total_2_m_prod = total_total_2 - (prod_2 + prod*inv_r_b_r)*0.5_dp
+    total_total_2_m_prod_u = total_total_2_m_prod*u
+    prod_m_prod = prod_p_one_lz_p_prod_b*2 - total_total_2_m_prod_u
+    inv_km = 1.0_dp/km
+    inv_km_u = inv_km*u
+    prod_m_prod_inv_km_u = prod_m_prod*inv_km_u
+    inv_km_u_b = inv_km_u*b
+    w_p_inv_km_u_b_u = w + inv_km_u_b*u
+    inv_psi_s_total_2 = inv_psi_s*(inv_r_b_r - inv_total_q*total_2)
+    prod_3 = w_p_inv_km_u_b_u*inv_psi_s_total_2
+    half_g = g*0.5_dp
+    half_inv_psi_s = inv_psi_s*0.5_dp
+    prod_p_inv_km_u_b_b = inv_total_q*b_t_g_m_b_z_i*w_p_inv_km_u_b_u*half_inv_psi_s + inv_km_u_b*b
+    prod_3_half_g_p_prod = prod_3*half_g + prod_p_inv_km_u_b_b*iota_m_prod
+    prod_4 = prod_3_half_g_p_prod*co_ly_m_lx_si
+    total_w_p_inv_km_u_b_u = total*w_p_inv_km_u_b_u
+    half_i = i*0.5_dp
+    total_inv_total = inv_total*(w_p_inv_km_u_b_u*(total_total_2*2 - prod_2)*0.5_dp - prod_4*r + lz* &
+        (prod_3*half_i - prod_p_inv_km_u_b_b*prod_p_one))
+    total_3 = prod_p_inv_km_u_b_b*lz - total_w_p_inv_km_u_b_u*b_z + total_inv_total*g
+    total_4 = prod_p_inv_km_u_b_b*co_ly_m_lx_si_r - total_w_p_inv_km_u_b_u*b_t + total_inv_total*i
+    inv_total_prod_m_prod = inv_total*(prod_p_one_lz_p_prod*b_t_g_m_b_z_i - &
+        co_ly_m_lx_si_r_g_m_i_lz*total_2)
+    two_total_inv_total = total_inv_total*2
+    total_5 = inv_psi_s_total*half_g - total*iota_m_prod
+    total_6 = total*prod_p_one + inv_psi_s_total*half_i
+    total_7 = prod_4 + prod_m_prod_inv_km_u*b_r + w_p_inv_km_u_b_u*(total_5*b_rt - total_6*b_rz) - &
+        half_inv_psi_s*(u*(total_3*q_rt - total_4*q_rz + r*(total_4*g_ss - total_3*i_ss)*4) - &
+        w_p_inv_km_u_b_u*(inv_r*(inv_r_co_lx_p_ly_si*b_t_g_m_b_z_i - co_ly_m_lx_si_r_g_m_i_lz*(inv_r_b_r - &
+        b_rr)) + inv_total_prod_m_prod*q_r)) + r*(total_4*iota_s*2 + g_s*(w_p_inv_km_u_b_u*(inv_psi_s_total* &
+        b_t + inv_psi_s_total_2*co_ly_m_lx_si_r) + prod_p_one*two_total_inv_total) + i_s* &
+        (two_total_inv_total*iota_m_prod - w_p_inv_km_u_b_u*(inv_psi_s_total*b_z + inv_psi_s_total_2*lz)))
+    half_inv_r_total_m_prod = inv_r*(w_p_inv_km_u_b_u*(inv_psi_s*(inv_r*(co_ly_m_lx_si_r_g_m_i_lz* &
+        b_rt - b_t_g_m_b_z_i*co_ly_m_lx_si) + inv_total_prod_m_prod*q_t) + total_5*b_tt*2 - total_6*b_tz*2) &
+        + u*(prod_m_prod*inv_km*b_t*2 - inv_psi_s*(total_3*q_tt - total_4*q_tz)))*0.5_dp - co_lx_p_ly_si* &
+        prod_3_half_g_p_prod
+    gx = inv_total*(total_7*co - half_inv_r_total_m_prod*si)
+    gy = inv_total*(total_7*si + half_inv_r_total_m_prod*co)
+    gz = inv_total*(prod_m_prod_inv_km_u*b_z + w_p_inv_km_u_b_u*(total_5*b_tz - total_6*b_zz) + &
+        half_inv_psi_s*(w_p_inv_km_u_b_u*(co_ly_m_lx_si_r_g_m_i_lz*inv_r*b_rz + inv_total_prod_m_prod*q_z) - &
+        u*(total_3*q_tz - total_4*q_zz)))
+    gu = -inv_total*(inv_psi_s*(total_4*g_s_m_half_q_z - i_s_m_half_q_t*total_3) - inv_km*b* &
+        (prod_p_one_lz_p_prod_b - total_total_2_m_prod_u*2))
+    gw = -total_total_2_m_prod*inv_total
+    gkm = -inv_km*inv_km_u_b*inv_total*(prod_p_one_lz_p_prod_b - total_total_2_m_prod_u)
+
+end subroutine boozer_rates_adjoint
+
 end module milca_boozer_orbit_leaves

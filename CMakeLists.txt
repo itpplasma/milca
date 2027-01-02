@@ -2640,6 +2640,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(boozer_orbit_leaf_regeneration fast CLASSES equilibrium
         TARGETS gen_boozer_orbit)
+    add_test(NAME boozer_orbit_cuda_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_boozer_orbit>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_boozer_orbit_leaves.cuh
+        -DWORK=${CMAKE_BINARY_DIR}/boozer-orbit-cuda-regeneration
+        -DLEAF=milca_boozer_orbit_leaves.cuh
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(boozer_orbit_cuda_leaf_regeneration fast CLASSES equilibrium
+        TARGETS gen_boozer_orbit)
     add_test(NAME ntv_boozer_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_ntv_boozer>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_ntv_boozer_leaves.f90
