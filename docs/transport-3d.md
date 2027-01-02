@@ -404,6 +404,9 @@ $$w_k\to\frac{w_k+\nu_k\tau_kv_k}{1+\nu_k\tau_k},\qquad\tau_k\to\frac{\tau_k}{1+
 
 also in \(d_k\), which is the balance of friction and inertia with upstream speeds. \(\nu_k\) and \(v_k\) come from the net flows between the nodes and are iterated together with the densities. Viscosity and the curvature of the magnetic drift are left out.
 
+`carbon_friction` adds the friction of the charges on each other, in the same way: \(\nu_k\) gains \(\sum_j1/\tau_{kj}\) and \(v_k\) the speeds of the other charges, weighted with it. \(\tau_{kj}\) is the friction time above with \(m_i=m_z\) and \(n_i=n_jj^2\), so that the force
+\(m_zn_k/\tau_{kj}\propto n_kn_jk^2j^2\) is the same on both and the momentum of carbon does not change. This is the friction between the charges of an impurity in SOLPS-ITER (manual B2-SOLPS5.2, 31 August 2022, p. 8, factor \(K=1\)). Its factor of \(Z_{eff}\) in the friction on the fuel is not used here.
+
 ### Carbon of the wall
 
 `carbon_wall` takes the source of (18) from a wall of carbon and lets all charges act on the plasma. It needs `impurity_charge = 6` and `atom_rounds`, in whose rounds it is solved. Without it
@@ -642,6 +645,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charge 1 and 2 that stream freely, electrons of the fuel against the same number with up to \(e^2\) from an impurity (`charge_states`) | \(10^{-4}\) |
 | a part of the fuel named impurity of its mass and charge, between plates with uneven temperatures and even pressure: share of the fuel, exact constant, 75 and 225 planes (`charge_states`) | \(9\cdot10^{-4}\), \(1.1\cdot10^{-4}\). Without the pressure of \(\nabla T_i\) the test fails |
 | ions born at rest in a fuel with the speed \(\alpha x\) between two plates, exact density with inertia twice that without, 75 and 225 planes (`charge_states`) | 2.4 and 0.8 % |
+| speeds of two charges in a field and their whole momentum, without and with friction on each other at the known rate (`charge_states`) | 4·10⁻⁴, 2·10⁻⁴ |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | momentum that ions of charge 1 carry out of each node between plates in a field that drives them at 78 times the speed of the fuel, exact \(m_zu\) per ion made (`charge_states`) | \(10^{-12}\) |
 | the same with the speed of the fuel in E x B, diffusion and losses at the side (`charge_drifts`) | \(10^{-6}\) |

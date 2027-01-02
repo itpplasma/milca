@@ -50,6 +50,8 @@ module milca_charge_states_3d
         !> of a cut plasma the potential follows from no balance, and ions that drifted in it
         !> alone would pile up.
         logical, allocatable :: core(:)
+        !> What flight takes along: the inertia of the charges and their friction on each other.
+        logical :: inertia = .true., mutual = .false.
         !> Faces m%rim that the drifts pass, those not 0, as in milca_flow_3d. None if absent.
         integer, allocatable :: passing(:), beside(:, :)
         real(dp), allocatable :: share(:, :)
@@ -65,8 +67,9 @@ contains
     !> node, and (3, :) their kinetic energy [W] that goes to other nodes, whose sum is 0. It is
     !> that of ions with the speed of the fuel, at which the plasma carries the heat of all ions and
     !> the pressure does its work on them. With flight the ions have inertia: flight(1, :, :) is the
-    !> rate [1/s] per ion at which others arrive in a node or are born there and (2, :, :) their mean
-    !> speed along the field [m/s], for every charge and node. It enters as the guess, 0 if none.
+    !> rate [1/s] per ion at which others arrive in a node, are born there or, with mutual, rub on it,
+    !> and (2, :, :) their mean speed along the field [m/s], for every charge and node. It enters as
+    !> the guess, 0 if none.
     subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept, carried, momentum, flight)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
@@ -88,6 +91,8 @@ contains
         !> Drifts of every charge and the largest exchange between cells that they ask for.
         type(csc_t), allocatable :: move(:), back1(:)
         real(dp), allocatable :: old(:)
+        !> By how much the speeds of the last round changed, relative to the largest, by density.
+        real(dp) :: behind
         !> The exchange from cell pair(1, :) to pair(2, :) of the charge pair(3, :) is
         !> by(1, :) n(pair(1, :)) - by(2, :) n(pair(2, :)).
         integer, allocatable :: pair(:, :)
@@ -168,6 +173,8 @@ contains
             end if
             if (allocated(old)) then
                 ok = maxval(abs(x - old)) < settled*maxval(abs(x))
+                ! Where nothing flows apart the densities settle before the speeds.
+                if (present(flight)) ok = ok .and. behind < settled
                 if (ok) exit
             end if
             old = x
@@ -229,26 +236,29 @@ contains
         !> flight of the densities x. Between two nodes the ions that flow in net bring the speed of
         !> the other one, those that change their charge bring that of the old charge, and atoms are
         !> ionised at rest. The speeds of all nodes for these flows come from sweeps: with the last
-        !> ones alone the inertia would move on by one node per round.
+        !> ones alone the inertia would move on by one node per round. Charges that collide in a node
+        !> draw on each other in the same way.
         subroutine fly()
             type(csc_t) :: into_node
-            real(dp) :: u(z, m%n), drive(z, m%n), tau(z, m%n), rate(z, m%n), lead(z, m%n), f(z, m%nlegs), moved, last
+            real(dp) :: u(z, m%n), drive(z, m%n), tau(z, m%n), rate(z, m%n), lead(z, m%n), f(z, m%nlegs)
+            real(dp) :: logarithm(m%n), moved, last
             real(dp), allocatable :: net(:), part(:)
             integer, allocatable :: first(:), source(:)
             integer :: i1, i2, j1, k1, p1, sweep, count
             call speeds(u, f)
+            logarithm = imp%coulomb_log
+            if (allocated(imp%log_ratio)) logarithm = logarithm/imp%log_ratio
             do i1 = 1, m%n
-                last = imp%coulomb_log
-                if (allocated(imp%log_ratio)) last = last/imp%log_ratio(i1)
                 do k1 = 1, z
                     call impurity_friction_time(imp%mass, imp%ion, exp(y(2, i1)), exp(y(3, i1)), &
-                        real(k1, dp), last, tau(k1, i1))
+                        real(k1, dp), logarithm(i1), tau(k1, i1))
                 end do
             end do
             drive = u + flight(1, :, :)*tau*(u - flight(2, :, :))
             call csc_transpose(a, into_node, st)
             allocate (net(z*m%n), source=0.0_dp)
-            allocate (part(2*size(a%val)), source(2*size(a%val)), first(z*m%n + 1))
+            i1 = 2*size(a%val) + z*(z - 1)*m%n
+            allocate (part(i1), source(i1), first(z*m%n + 1))
             count = 0; rate = 0
             do j1 = 1, z*m%n
                 first(j1) = count + 1
@@ -256,6 +266,18 @@ contains
                 if (allocated(imp%closed)) then
                     if (imp%closed(i1)) cycle
                 end if
+                moved = m%vol(i1)*max(x(j1), 1e-12_dp*maxval(x))
+                do p1 = merge(1, z + 1, imp%mutual), z
+                    i2 = (p1 - 1)*m%n + i1
+                    if (p1 == k1 .or. .not. x(i2) > 0) cycle
+                    count = count + 1
+                    ! Ions of the density n and the charge p rub like n p^2 of charge 1.
+                    call impurity_friction_time(imp%mass, imp%mass, exp(y(2, i1)), x(i2)*p1**2, &
+                        real(k1, dp), logarithm(i1), part(count))
+                    part(count) = 1/part(count); source(count) = i2
+                    rate(k1, i1) = rate(k1, i1) + part(count)
+                end do
+                if (.not. imp%inertia) cycle
                 associate (from => into_node%row_idx(into_node%col_ptr(j1):into_node%col_ptr(j1 + 1) - 1), &
                         coming => into_node%val(into_node%col_ptr(j1):into_node%col_ptr(j1 + 1) - 1), &
                         to => a%row_idx(a%col_ptr(j1):a%col_ptr(j1 + 1) - 1), &
@@ -267,8 +289,7 @@ contains
                         if ((to(p1) - 1)/m%n + 1 == k1) net(to(p1)) = net(to(p1)) + going(p1)*x(j1)
                     end do
                     net(j1) = 0
-                    moved = m%vol(i1)*max(x(j1), 1e-12_dp*maxval(x))
-                    if (k1 == 1) rate(k1, i1) = max(imp%source(i1), 0.0_dp)/moved
+                    if (k1 == 1) rate(k1, i1) = rate(k1, i1) + max(imp%source(i1), 0.0_dp)/moved
                     do p1 = 1, size(from) + size(to)
                         if (p1 <= size(from)) then
                             i2 = from(p1)
@@ -302,6 +323,7 @@ contains
                 if (last < 1e-6_dp*maxval(abs(u))) exit
             end do
             where (rate > 0) lead = lead/rate
+            behind = maxval(n*abs(lead - flight(2, :, :)))/max(maxval(n*abs(lead)), tiny(1.0_dp))
             flight(1, :, :) = (flight(1, :, :) + rate)/2
             flight(2, :, :) = (flight(2, :, :) + lead)/2
         end subroutine fly
@@ -312,7 +334,7 @@ contains
         !> of the fuel.
         subroutine speeds(u, f)
             real(dp), intent(out) :: u(:, :), f(:, :)
-            real(dp) :: share(z, m%n), dense(z), past(z), most(z), sg
+            real(dp) :: share(z, m%n), dense(z), past(z), most(z), full(z), sg
             integer :: l1, i1, a1
             logical :: still(m%n)
             still = .false.
@@ -332,8 +354,13 @@ contains
                 dense = max(merge(n(:, a1), past, f(:, l1) > 0), 0.0_dp)
                 ! The accurate weights of the conduction can draw more out of an end that is almost
                 ! empty than positive densities allow.
-                most = (conduct(:, l1) + merge(give(:, l1), take(:, l1), f(:, l1) > 0))*dense
-                most = sg*sign(min(abs(f(:, l1)), most), f(:, l1))
+                most = conduct(:, l1) + merge(give(:, l1), take(:, l1), f(:, l1) > 0)
+                full = 0
+                where (most*dense > 0) full = min(abs(f(:, l1))/(most*dense), 1.0_dp)
+                ! A flow that turns around must not change the weight of its leg by a step, or the
+                ! speeds of charges that drag each other along jump back and forth there.
+                dense = full*dense + (1 - full)*max(n(:, a1) + past, 0.0_dp)/2
+                most = sg*sign(full*most*dense, f(:, l1))
                 dense = m%area(l1)*dense
                 u(:, a1) = u(:, a1) + most; share(:, a1) = share(:, a1) + dense
                 do i1 = m%first(l1), m%first(l1 + 1) - 1

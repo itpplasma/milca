@@ -1076,6 +1076,7 @@ contains
         call require(ok .and. error(1) < 0.01_dp, 'loss beside the plasma')
         call charge_momentum()
         call charge_inertia()
+        call charge_friction()
     end subroutine charge_states
 
     !> A strong field along the lines drives ions between two plates at one speed w, faster than the
@@ -1161,6 +1162,66 @@ contains
         end do
         call require(error(2) < 0.02_dp .and. error(1) > 2*error(2), 'inertia of the ions')
     end subroutine charge_inertia
+
+    !> Charges 1 and 2 in a uniform field E and almost no fuel. Charge 1 is born at rest, turns into
+    !> charge 2 at the rate make, and both get lost at the rate lose. Friction on each other draws
+    !> their speeds together at the rates a and b of the two and leaves the momentum of both alone.
+    subroutine charge_friction()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, amu = 1.66053906892e-27_dp, ti = 20, &
+            lose = 1e5_dp, make = 2e5_dp, thin = 1e12_dp, many = 1e19_dp, field = 100, &
+            eps0 = 8.8541878128e-12_dp
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), flight(:, :, :), momentum(:, :)
+        logical, allocatable :: middle(:)
+        real(dp) :: u(2), exact(2), a, b, push, rub, error, sum_out, along, apart(2)
+        integer :: c, i, k
+        logical :: ok
+        call tube_mesh(m, r0, half, 180)
+        allocate (y(5, m%n), n(2, m%n), wall(2, m%nlegs), flight(2, 2, m%n), momentum(3, m%n))
+        n = 0
+        y(1:2, :) = log(ti); y(3, :) = log(thin); y(4, :) = 0
+        y(5, :) = -field*r0*(m%x(2, :) - pi)*sign(1.0_dp, m%b(2, :))/volt
+        imp%length = spread(1e12_dp, 1, m%n); imp%d = spread(0.0_dp, 1, m%n)
+        ! Density many of charge 1 and twice as much of charge 2.
+        imp%source = (lose + make)*many*m%vol
+        imp%ionisation = spread([make/thin], 2, m%n); imp%recombination = 0*imp%ionisation
+        imp%sound = spread(1e4_dp, 1, m%n); imp%leak = lose*m%vol/1e4_dp
+        middle = abs(m%x(2, :) - pi) < half/2
+        push = qe*field/(imp%mass*amu)
+        do c = 1, 2
+            imp%mutual = c == 2
+            if (c == 1) flight = 0
+            call charge_states_solve(m, imp, y, n, wall, ok, guess=n, momentum=momentum, flight=flight)
+            call require(ok, 'charges that rub')
+            ! Momentum per time and volume between Maxwellians of one temperature, over m (u - u').
+            rub = merge(1.0_dp, 0.0_dp, c == 2)*4*sqrt(2*pi)/3*(2*qe**2/(4*pi*eps0))**2* &
+                imp%coulomb_log*sqrt(imp%mass*amu/2)/(imp%mass*amu*(ti*qe)**1.5_dp)
+            a = rub*2*many; b = rub*many
+            ! (lose + make + a) u - a u' = push and (lose + b) u' - (lose + b) u = 2 push
+            exact(1) = (push + a*2*push/(lose + b))/(lose + make)
+            exact(2) = exact(1) + 2*push/(lose + b)
+            error = 0
+            do i = 1, m%n
+                if (.not. middle(i)) cycle
+                ! Charge 2 meets charge 1 at the rate lose + b, by ionisation and friction, and
+                ! itself from the next cells at the rate along. What is lost has u(1) + 2 u(2).
+                sum_out = momentum(1, i)/(imp%mass*amu*lose*many*m%vol(i))
+                along = flight(1, 2, i) - lose - b
+                u(1) = (flight(1, 2, i)*flight(2, 2, i) - along*sum_out/2)/(lose + b - along/2)
+                u(2) = (sum_out - u(1))/2
+                do k = 1, 2
+                    error = max(error, abs(u(k)*sign(1.0_dp, m%b(2, i))/exact(k) - 1))
+                end do
+                error = max(error, abs(abs(sum_out)*lose/(5*push) - 1))
+            end do
+            apart(c) = exact(2) - exact(1)
+            print '(a, 4es11.3)', 'two charges in a field, error of speeds and momentum, speeds, rate', error, &
+                exact, a + b
+            call require(error < 2e-3_dp, 'speeds of two charges')
+        end do
+        call require(apart(2) < 0.8_dp*apart(1), 'friction draws the charges together')
+    end subroutine charge_friction
 
     !> A share of the fuel named impurity of its mass and charge, in a plasma of even pressure with
     !> uneven temperatures that flows to two plates and reaches the speed of sound there. It feels
