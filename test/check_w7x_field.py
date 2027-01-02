@@ -9,6 +9,7 @@ these uses the formulas of the field. The tables of losses are checked with two 
 import contextlib
 import io
 import sys
+from multiprocessing.pool import ThreadPool
 from pathlib import Path
 
 import h5py
@@ -41,7 +42,7 @@ def wout(path, ripple):
             file.createVariable(name, "f8", ("radius", "mode"))[:] = value
         for name, value in (("phi", FLUX * s), ("iotaf", IOTA[0] + IOTA[1] * s)):
             file.createVariable(name, "f8", ("radius",))[:] = value
-    return tool.File(path)
+    return tool.File(path, tool.NODES)
 
 
 def check(what, found, limit):
@@ -77,6 +78,38 @@ way = solve_ivp(line, (0, 2 * np.pi * turns), start, rtol=1e-8, max_step=0.05).y
 turned = abs(np.unwrap(np.arctan2(way[1], way[0] - 5.48))[[0, -1]] @ [-1, 1]) / 2 / np.pi
 s = at(start)[0][3]
 check("turns of a field line", abs(turned / turns / (IOTA[0] + IOTA[1] * s) - 1), 1e-2)
+
+# with outside the field of the file inside and another one from 1.1 of the root of s on, both 1 % apart at the edge
+nodes = [np.linspace(*tool.BOX[:2], 61), np.arange(40) * 2 * np.pi / 40, np.linspace(*tool.BOX[2:], 61)]
+x, turn, y = np.meshgrid(*nodes, indexing="ij")
+
+
+def far(x, turn, y):
+    """Smooth, and different in every direction. turn: angle over a field period."""
+    return np.stack([0.2 * np.sin(turn) * y, -14 / x + 0.1 * np.cos(turn), 0.1 * (x - 5.5) + 0.05 * np.sin(turn)])
+
+
+# processes would run this file again, and few planes are enough
+tool.multiprocessing.Pool, tool.NODES, tool.FINE, tool.WIDTH = ThreadPool, (91, 8, 91), (91, 8, 91), 0.1
+r, z = np.linspace(*tool.BOX[:2], tool.NODES[0]), np.linspace(*tool.BOX[2:], tool.NODES[2])
+with h5py.File(work / "grids.h5", "w") as out:
+    for name, outside in (("whole", False), ("wall", True)):
+        group = out.create_group(name)
+        for k, v in zip(("br", "bphi", "bz"), far(x, turn, y)):
+            group[k] = v.transpose(2, 1, 0)
+        group["psi"] = 0 * x.transpose(2, 1, 0)
+        for k in ("b_", "psi_"):
+            for n in ("nr", "nphi", "nz"):
+                group[k + n] = np.array([1], "i4")
+        group["axis_nphi"], group["axisr"], group["axisz"] = np.array([1], "i4"), np.zeros(1), np.zeros(1)
+        tool.plasma_field(group, work / "wout_ripple.nc", outside)
+    whole, wall = (np.stack([out[name][k][:].transpose(2, 1, 0) for k in ("br", "bphi", "bz")]) for name in ("whole", "wall"))
+    root = np.sqrt(out["wall/psi"][:].transpose(2, 1, 0))
+other = far(*np.meshgrid(r, np.arange(tool.NODES[1]) * 2 * np.pi / tool.NODES[1], z, indexing="ij"))
+check("field of the file inside", abs(wall - whole)[:, root < 1].max(), 1e-12)
+check("the other field outside", abs(wall - other)[:, root > 1.1].max(), 1e-4)
+middle = (root > 1.045) & (root < 1.055)
+check("half of both between", abs(wall - (whole + other) / 2)[:, middle].max() / abs(whole - other)[:, middle].max(), 0.1)
 
 # four markers of 1 to 4 ions, one lost in both codes, one in MILCA only, one in one of two runs of ASCOT5, with half of their energy
 speed, mass = 2e6, 1.008 * tool.U
