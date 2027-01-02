@@ -171,6 +171,8 @@ two to three of their standard errors apart, with it one to two. The sums over t
 It does not explain the energy lost with full gyration. 0.3 of the 0.7 % arise without collisions, from ions at the limit of the lost orbits (\(v_\parallel/v\) = 0.53 to 0.61), so from the orbit of the centre against that of the particle.
 The centre is known to first order in the gyroradius: the means of place and \(v_\parallel\) over two gyrations of the particle, which differ in second order, change 39 ions, but away from ASCOT5.
 The rest, 0.4 ± 0.2 %, is open. Collisions in the plasma at the gyrating particle instead of the centre do not explain it, they lower the energy lost by 0.2 ± 0.1 %.
+A difference of half this size is there for guiding centres in both codes too: against the current with classical diffusion, 40000 ions, ASCOT5 loses 0.21 ± 0.07 % of the energy more than the mean of six runs of MILCA with other random numbers (43.4 and 43.2 %), and 0.06 ± 0.11 % more without the diffusion. The error takes one run of ASCOT5 to scatter as one of MILCA.
+Steps of the centre of 0.5 mm instead of 1.8 mm change the energy lost in MILCA by 0.03 ± 0.04 %, so their length is not the cause.
 
 ## Width of the orbits
 
