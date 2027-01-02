@@ -1356,7 +1356,7 @@ contains
         subroutine current_to(id, c)
             integer, intent(in) :: id(3)
             real(dp), intent(in) :: c(2)
-            real(dp) :: u(13, 4), yn(5, 3), amb, flow
+            real(dp) :: u(13, 4), yn(5, 3), amb, flow, inertia
             integer :: i1, j1
             yn = y(:5, id)
             amb = 0; flow = 0
@@ -1376,6 +1376,15 @@ contains
             u(9:11, :) = u(9:11, :)*volt
             u(12:13, :) = u(12:13, :)*speed
             call between(id, 5, u(:, 1)*unit(5))
+            ! On the way to the solution the inertia of the ions, n m/B^2 dE/dt, lets the potential
+            ! change no faster than in a plasma. Nothing else ties its value on a closed surface to
+            ! the one before, and a jump heats electrons on the way.
+            if (present(rate)) then
+                inertia = (exp(yn(3, 1)) + exp(yn(3, 2)))/2*model%mass(2)/ &
+                    sum(m%b(:, id(1))**2)*c(1)*rate*volt*unit(5)
+                call put(5, id(1), 5, id(1), inertia); call put(5, id(1), 5, id(2), -inertia)
+                call put(5, id(2), 5, id(2), inertia); call put(5, id(2), 5, id(1), -inertia)
+            end if
             call between(id, 3, u(:, 1)*unit(3)/qe)
             call between(id, 4, u(:, 2)*unit(4))
             call between(id, 2, u(:, 3))

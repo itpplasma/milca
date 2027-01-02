@@ -35,7 +35,7 @@ program edge_transport_main
         sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, fa_from, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_work_t, flow_solve, flow_response, flow_residual, &
@@ -166,6 +166,7 @@ program edge_transport_main
     ! early_markers > 0 are followed instead of atom_markers in all but the last five rounds, whose
     ! means halve the noise of the earlier ones each time.
     integer :: atom_markers = 0, atom_rounds = 0, ion_markers = 0, early_markers = 0
+    real(dp) :: first_round_step = 1e-4_dp    ! [s] of the plasma in the first round
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -556,8 +557,10 @@ contains
         if (again) then
             call pass_rounds(writing=.false.)
             print '(a, i4)', ' goes on after round', rounds_done
-        else if (atom_rounds > 0 .and. same) then
-            ! The particles start in this plasma, which may be one with particles already.
+        else if (atom_rounds > 0 .and. start_csv /= '') then
+            ! The particles start in this plasma, which may be one with particles already. The
+            ! plasma with fluid atoms may be far from both.
+            first_round_step = merge(1e-4_dp, 1e-8_dp, same)
             allocate (flow%wall(3, m%nlegs), flow%plate(4, m%nlegs), first(size(flow%y, 1), m%n))
             call flow_residual(m, model, flow%y, first, ok, wall=flow%wall, plate=flow%plate)
             if (.not. ok) error stop 'edge_transport: start_csv is no plasma of this case'
@@ -668,16 +671,15 @@ contains
         call probe_write(path//'_probes.csv', names, t)
     end subroutine write_probes
 
-    ! First guess from the nodes of an earlier run with the same fields, on any grid: means over
-    ! its nodes nearby with a width of half their spacing. Between two grids the fields get
-    ! errors that drive large currents. The potential takes them up in the first steps, which
-    ! are too short for the plasma to move.
+    ! First guess from the nodes of an earlier run with the same fields, on any grid.
+    ! Between two grids the fields get errors that drive large currents. The potential takes them
+    ! up in the first steps, which are too short for the plasma to move.
     subroutine plasma_from(file, same)
         character(len=*), intent(in) :: file
         logical, intent(out) :: same
         character(len=512) :: line
-        real(dp), allocatable :: old(:, :), d2(:), w(:)
-        real(dp) :: v(14)
+        real(dp), allocatable :: old(:, :)
+        real(dp) :: v(14), here(6, m%n)
         integer :: in, io, a
         allocate (old(14, 0))
         open (newunit=in, file=file, status='old', action='read', iostat=io)
@@ -693,17 +695,12 @@ contains
             any(old(14, :) <= 0)) .or. (potential .and. all(abs(old(13, :)) <= 0))) &
             error stop 'edge_transport: start_csv lacks a field of this case'
         old(9:11, :) = log(old(9:11, :)); old(14, :) = log(max(old(14, :), tiny(1.0_dp)))
-        same = .true.
+        call fa_from(m, old(:3, :), old(9:14, :), here, same)
         do a = 1, m%n
-            d2 = (old(1, :) - m%x(1, a))**2 + (old(3, :) - m%x(3, a))**2 + &
-                (m%x(1, a)*(old(2, :) - m%x(2, a)))**2
-            same = same .and. minval(d2) < 1e-12_dp
-            w = exp(-8*pi*(d2 - minval(d2))*old(1, :)/old(4, :))
-            v = matmul(old, w)/sum(w)
-            flow%y(:4, a) = [v(10), v(11), v(9), v(12)*sqrt(qe*(exp(v(10)) + exp(v(11)))/ &
-                mass_kg)/speed]
-            if (potential) flow%y(5, a) = v(13)/volt
-            if (allocated(model%atoms)) flow%y(size(flow%y, 1), a) = v(14)
+            flow%y(:4, a) = [here(2, a), here(3, a), here(1, a), here(4, a)*sqrt(qe*(exp(here(2, a)) + &
+                exp(here(3, a)))/mass_kg)/speed]
+            if (potential) flow%y(5, a) = here(5, a)/volt
+            if (allocated(model%atoms)) flow%y(size(flow%y, 1), a) = here(6, a)
         end do
     end subroutine plasma_from
 
@@ -1494,7 +1491,7 @@ contains
             ! An error of an early round halves in every later one.
             call flow_solve(m, model, flow, st, merge(max(tolerance, 1e-3_dp), tolerance, &
                 round <= atom_rounds - 5), max_iterations=500, verbose=.true., begun=.true., &
-                first_step=1e-4_dp, kept=work)
+                first_step=merge(first_round_step, 1e-4_dp, round == 1), kept=work)
             if (st /= HEAT_OK) error stop 'edge_transport: flow with particles'
             if (hollow) print '(a, 2es11.3)', ' ions in and atoms absorbed at the inner boundary', &
                 flow%inner(3), sum([(res(k)%ends(1, MC_CORE), k=1, 3)])

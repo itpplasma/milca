@@ -19,7 +19,8 @@ module milca_field_aligned_mesh
     use milca_edge_fieldline, only: fieldline_step, fieldline_follow, LINE_HIT, LINE_FAILED
     implicit none
     private
-    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_cut, fa_onto
+    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_cut, fa_onto, &
+        fa_from
 
     integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
     integer, parameter :: SHORT = 1, LONG = 2
@@ -675,6 +676,68 @@ contains
             if (min(i1, j1) >= 1 .and. i1 <= nr .and. j1 <= nz) id = m%id(i1, j1, k1)
         end function neighbour
     end subroutine plane_links
+
+    !> Values v of fields at the nodes from those, old, at the places x = (R, phi, Z) of another grid
+    !> in square cells: a quadratic fit in R and Z to the cells around in the nearest plane, within
+    !> their range. A mean of them would be of first order, and its errors in the temperature and the
+    !> potential drive heat and currents along the field that only very short steps follow. A
+    !> node at a place of the other grid takes the values there. same: all do.
+    subroutine fa_from(m, x, old, v, same)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp), intent(in) :: x(:, :), old(:, :)
+        real(dp), intent(out) :: v(:, :)
+        logical, intent(out) :: same
+        real(dp) :: d2(size(x, 2)), h, a(6, 6), b(6, size(old, 1)), p(6), w
+        integer :: near(size(x, 2)), count1, i, j, k, c
+        logical :: all_same
+        all_same = .true.
+        !$omp parallel do schedule(static) private(d2, h, a, b, p, w, near, count1, j, k, c) &
+        !$omp reduction(.and.: all_same)
+        do i = 1, m%n
+            associate (plane => x(2, minloc(abs(x(2, :) - m%x(2, i)), 1)))
+                d2 = (x(1, :) - m%x(1, i))**2 + (x(3, :) - m%x(3, i))**2
+                where (abs(x(2, :) - plane) > 1e-9_dp) d2 = huge(1.0_dp)
+                c = minloc(d2, 1)
+                v(:, i) = old(:, c)
+                if (d2(c) + (m%x(1, i)*(plane - m%x(2, i)))**2 < 1e-12_dp) cycle
+            end associate
+            all_same = .false.
+            h = sqrt(minval((x(1, :) - x(1, c))**2 + (x(3, :) - x(3, c))**2, &
+                d2 < huge(1.0_dp) .and. [(j /= c, j=1, size(x, 2))]))
+            count1 = 0; a = 0; b = 0
+            do j = 1, size(x, 2)
+                if (d2(j) > (3*h)**2) cycle
+                count1 = count1 + 1; near(count1) = j
+                p(:3) = [1.0_dp, (x(1, j) - m%x(1, i))/h, (x(3, j) - m%x(3, i))/h]
+                p(4:) = [p(2)**2, p(2)*p(3), p(3)**2]
+                w = exp(-d2(j)/h**2)
+                do k = 1, 6
+                    a(:, k) = a(:, k) + w*p*p(k)
+                end do
+                do k = 1, size(old, 1)
+                    b(:, k) = b(:, k) + w*p*old(k, j)
+                end do
+            end do
+            ! At an edge with few cells around the fit is undetermined. This chooses the flat one.
+            do k = 2, 6
+                a(k, k) = a(k, k) + merge(1e-6_dp, 1e-4_dp, k < 4)*a(1, 1)
+            end do
+            do k = 1, 5
+                do j = k + 1, 6
+                    w = a(j, k)/a(k, k)
+                    a(j, k:) = a(j, k:) - w*a(k, k:); b(j, :) = b(j, :) - w*b(k, :)
+                end do
+            end do
+            do k = 6, 1, -1
+                b(k, :) = (b(k, :) - matmul(a(k, k + 1:), b(k + 1:, :)))/a(k, k)
+            end do
+            associate (around => pack(near(:count1), d2(near(:count1)) < (1.6_dp*h)**2))
+                if (size(around) == 0) cycle
+                v(:, i) = min(max(b(1, :), minval(old(:, around), 2)), maxval(old(:, around), 2))
+            end associate
+        end do
+        same = all_same
+    end subroutine fa_from
 
     !> Weights share of the nodes beside(:, l) that continue a field linearly from the cell a at the
     !> face m%rim(:, l) to a surface at the distance depth(a) [m] along normal(:, a) in (R, Z),

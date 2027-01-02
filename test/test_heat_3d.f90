@@ -5,7 +5,7 @@ module heat_3d_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_field, only: edge_field_t, FIELD_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, &
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_from, &
         fa_onto, FA_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), big = 1e60_dp
@@ -181,6 +181,8 @@ program test_heat_3d
         call loads()
     case ('boxes')
         call boxes()
+    case ('between_grids')
+        call between_grids()
     case ('derivative')
         call derivative()
     case ('two_point')
@@ -450,6 +452,46 @@ contains
         print '(a, f8.4)', 'largest error of rho', worst
         call require(worst < 0.03_dp, 'rho in boxes')
     end subroutine boxes
+
+    ! Fields from a grid of half the cell size have an eighth of the error at the same places. A mean
+    ! has half or a quarter. At the edge and across a jump they stay within the values around.
+    subroutine between_grids()
+        type(fa_mesh_t) :: m
+        real(dp), parameter :: width = 0.1_dp
+        real(dp), allocatable :: x(:, :), old(:, :), v(:, :)
+        real(dp) :: worst(2)
+        integer :: i, j, k, n
+        logical :: same
+        m%n = 400
+        allocate (m%x(3, m%n), v(2, m%n))
+        do i = 1, m%n
+            m%x(:, i) = [1.5_dp + width*(0.5_dp + 0.3_dp*sin(7.0_dp*i)), 1.0_dp, &
+                width*(0.5_dp + 0.3_dp*cos(11.0_dp*i))]
+        end do
+        do k = 1, 2
+            n = 10*k
+            ! The plane at phi = 2 holds other values.
+            x = reshape([(([1.5_dp + width*(i - 0.5_dp)/n, 1.0_dp + j/(n*n), width*(modulo(j, n*n)/n &
+                + 0.5_dp)/n], i=1, n), j=0, 2*n*n - 1, n)], [3, 2*n*n])
+            old = reshape([(smooth(x(:, i)), merge(1.0_dp, 0.0_dp, x(1, i) > 1.55_dp), i=1, 2*n*n)], &
+                [2, 2*n*n])
+            call fa_from(m, x, old, v, same)
+            worst(k) = maxval([(abs(v(1, i) - smooth(m%x(:, i))), i=1, m%n)])
+            call require(.not. same .and. minval(v(2, :)) > -1e-12_dp .and. maxval(v(2, :)) < 1 + 1e-12_dp, &
+                'range')
+        end do
+        print '(a, 2es10.2)', 'largest error', worst
+        call require(worst(2) < worst(1)/6, 'order')
+        m%n = size(x, 2); m%x = x
+        deallocate (v); allocate (v(2, m%n))
+        call fa_from(m, x, old, v, same)
+        call require(same .and. maxval(abs(v - old)) < 1e-15_dp, 'same places')
+    end subroutine between_grids
+
+    pure real(dp) function smooth(x)
+        real(dp), intent(in) :: x(3)
+        smooth = x(2)*exp(10*(x(1) - 1.5_dp))*sin(25*x(3))
+    end function smooth
 
     ! The Jacobian and the response in chi against differences.
     subroutine derivative()
