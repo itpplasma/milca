@@ -2541,7 +2541,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability neoclassical_mc)
+            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability neoclassical_mc beam_fusion)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2665,6 +2665,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(neoclassical_mc_leaf_regeneration fast CLASSES continuum
         TARGETS gen_neoclassical_mc)
+    add_test(NAME beam_fusion_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_beam_fusion>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_beam_fusion_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/beam-fusion-regeneration
+        -DLEAF=milca_beam_fusion_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(beam_fusion_leaf_regeneration fast CLASSES empirical
+        TARGETS gen_beam_fusion)
     add_test(NAME boozer_orbit_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_boozer_orbit>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_boozer_orbit_leaves.f90
@@ -3095,6 +3103,7 @@ set_source_files_properties(src/generated/milca_radiation_reaction_leaves.f90
 # Reactions of the fuel (docs/fuel-mixture.md), below the 0-D and the profile balance that use them
 target_sources(milca_core PRIVATE src/generated/milca_fusion_reactivity_leaves.f90
     src/core/fusion_channels.f90 src/core/coulomb_logarithm.f90 src/core/beam_fusion.f90
+    src/generated/milca_beam_fusion_leaves.f90
     src/quantum/fusion_reactivity.f90)
 set_source_files_properties(src/generated/milca_fusion_reactivity_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")

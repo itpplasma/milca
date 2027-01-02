@@ -3,6 +3,9 @@ module milca_beam_fusion
     !! numbers from there). Energies and temperatures in keV, masses in u.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre, gauss_hermite
+    use milca_beam_fusion_leaves, only: beam_slowing_time, beam_slowing_time_jvp, beam_critical, &
+        beam_critical_jvp, beam_node, beam_rest, beam_target_rate, beam_reactions, &
+        beam_reactions_jvp, beam_pair_node
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
     use milca_fusion_channels, only: channels, channel_first, channel_second, channel_once, &
         isotopes, isotope_mass, channel_product
@@ -20,6 +23,11 @@ module milca_beam_fusion
     !> Speed [m/s] of 1 u with the energy m v^2 = 1 keV
     real(dp), parameter :: unit_speed = sqrt(kev/dalton)
     real(dp), parameter :: join_mean = 1.5_dp !! energy over T at which an ion joins the plasma
+    real(dp), parameter :: eps0 = 8.8541878128e-12_dp, electron = 9.1093837015e-31_dp, &
+        elementary = kev/1.0e3_dp
+    !> Slowing-down time [s] of mass [u] (temperature [keV])^(3/2)/(density [m^-3] logarithm)
+    real(dp), parameter :: unit_time = 3*(2*pi)**1.5_dp*(eps0/elementary**2)**2*dalton*kev &
+        *sqrt(kev/electron)
 
     !> Nodes and weights, once for all calls
     type :: fast_rule_t
@@ -83,23 +91,19 @@ contains
         integer, intent(in) :: channel, fast
         real(dp), intent(in) :: v, t
         real(dp), intent(out) :: rate, dv, dt
-        real(dp) :: mu, width, vr(gauss), p(gauss), slope(gauss)
+        real(dp) :: vr(gauss), p(gauss), slope(gauss)
+        real(dp) :: mu, m
         integer :: target
         rate = 0; dv = 0; dt = 0
         target = fast_target(channel, fast)
         if (target == 0) return
-        mu = isotope_mass(fast)*isotope_mass(target)/(isotope_mass(fast) + isotope_mass(target))
-        width = sqrt(2*t/isotope_mass(target))
-        vr = v + width*rule%eta
-        where (abs(vr) < tiny(1.0_dp)) vr = tiny(1.0_dp)
-        ! sigma v_r^2 = 2 (E sigma)/mu
+        m = isotope_mass(target)
+        mu = isotope_mass(fast)*m/(isotope_mass(fast) + m)
+        vr = v + sqrt(2*t/m)*rule%eta
         call channel_product(channel, max(mu*vr**2/2, 1.0e-3_dp), p, slope)
-        p = sign(1.0_dp, vr)*p; slope = mu*abs(vr)*slope
-        associate (c => 2*unit_speed*millibarn/(mu*sqrt(pi)*v), w => rule%hermite, x => rule%eta)
-            rate = c*sum(w*p)
-            dv = c*sum(w*slope) - rate/v
-            dt = c*sum(w*slope*x)*width/(2*t)
-        end associate
+        p = sign(rule%hermite, vr)*p; slope = rule%hermite*abs(vr)*slope
+        call beam_target_rate(v, t, m, mu, unit_speed*millibarn, sum(p), sum(slope), sum(slope*rule%eta), &
+            rate, dv, dt)
     end subroutine target_reactivity
 
     pure subroutine fast_yield(rule, fast, active, energy, t, critical, y)
@@ -109,22 +113,16 @@ contains
         logical, intent(in) :: active(channels)
         real(dp), intent(in) :: energy, t, critical
         type(fast_yield_t), intent(out) :: y
-        real(dp) :: top, low, cube, v, g, dg(2), f, df, span, dcube, dtop, dlow, along(3), weight(3)
+        real(dp) :: v, g, dg(2), f, along(3), weight(3), low
         integer :: i, k
-        if (energy <= join_mean*t) return
-        associate (m => isotope_mass(fast))
-            top = sqrt(2*energy/m); low = sqrt(2*join_mean*t/m)
-            cube = (2*critical/m)**1.5_dp
-            dtop = top/(2*energy); dlow = low/(2*t); dcube = 1.5_dp*cube/critical
-        end associate
-        span = top - low
+        low = join_mean*t
+        if (energy <= low) return
         do i = 1, steps
-            v = low + span*(1 + rule%x(i))/2
             ! Change of this node and of its weight with the energy, temperature, critical energy
-            along = [dtop*(1 + rule%x(i))/2, dlow*(1 - rule%x(i))/2, 0.0_dp]
-            f = rule%legendre(i)/2*span*v**2/(v**3 + cube)
-            df = f*(2/v - 3*v**2/(v**3 + cube))
-            weight = df*along + [f/span*dtop, -f/span*dlow, -f/(v**3 + cube)*dcube]
+            along(3) = 0
+            call beam_node(rule%x(i), rule%legendre(i), energy, low, critical, isotope_mass(fast), &
+                v, f, along(1), along(2), weight(1), weight(2), weight(3))
+            along(2) = join_mean*along(2); weight(2) = join_mean*weight(2)
             do k = 1, channels
                 if (.not. active(k)) cycle
                 call target_reactivity(rule, k, fast, v, t, g, dg(1), dg(2))
@@ -133,21 +131,15 @@ contains
                     + [0.0_dp, dg(2), 0.0_dp])
             end do
         end do
-        y%rest = log((top**3 + cube)/(low**3 + cube))/3
-        y%drest(1) = top**2*dtop/(top**3 + cube)
-        y%drest(2) = -low**2*dlow/(low**3 + cube)
-        y%drest(3) = (1/(top**3 + cube) - 1/(low**3 + cube))*dcube/3
+        call beam_rest(energy, low, critical, y%rest, y%drest(1), y%drest(2), y%drest(3))
+        y%drest(2) = join_mean*y%drest(2)
     end subroutine fast_yield
 
     elemental real(dp) function slowing_time(mass, charge, te, n, logarithm) result(tau)
         !! On electrons of the temperature te and density n [m^-3] [s], (6) of
         !! docs/neutral-beams.md. Mass in u, a product of powers of all arguments
         real(dp), intent(in) :: mass, charge, te, n, logarithm
-        real(dp), parameter :: eps0 = 8.8541878128e-12_dp, electron = 9.1093837015e-31_dp, &
-            elementary = kev/1.0e3_dp
-        real(dp), parameter :: unit = 3*(2*pi)**1.5_dp*(eps0/elementary**2)**2*dalton*kev &
-            *sqrt(kev/electron)
-        tau = unit*mass*te*sqrt(te)/(charge**2*n*logarithm)
+        call beam_slowing_time(mass, charge, te, n, logarithm, unit_time, tau)
     end function slowing_time
 
     pure type(fast_slowing_t) function fast_slowing(mass, charge, energy, denergy, plasma, change) &
@@ -155,17 +147,17 @@ contains
         !! (1) for an ion of the energy [keV]
         real(dp), intent(in) :: mass, charge, energy, denergy
         type(fast_plasma_t), intent(in) :: plasma, change
-        real(dp), parameter :: electron = 9.1093837015e-31_dp/dalton
+        real(dp) :: unused
         associate (p => plasma, d => change)
             call coulomb_electron(p%n, 1.0e3_dp*p%te, o%electrons, d%n, 1.0e3_dp*d%te, o%delectrons)
             call coulomb_fast(p%n, 1.0e3_dp*p%te, 1.0e3_dp*energy, mass, charge*p%charge, p%mass, &
                 o%ions, d%n, 1.0e3_dp*d%te, 1.0e3_dp*denergy, o%dions, d%mass, charge*d%charge)
-            o%stop = mass/electron*(0.75_dp*sqrt(pi)*electron*p%pair)**(2.0_dp/3)
-            o%critical = p%te*o%stop*(o%ions/o%electrons)**(2.0_dp/3)
-            o%dcritical = o%critical*(d%te/p%te + 2*(d%pair/p%pair + o%dions/o%ions &
-                - o%delectrons/o%electrons)/3)
-            o%time = slowing_time(mass, charge, p%te, p%n, o%electrons)
-            o%dtime = o%time*(1.5_dp*d%te/p%te - d%n/p%n - o%delectrons/o%electrons)
+            call beam_critical(mass, p%te, p%pair, o%electrons, o%ions, electron/dalton, o%critical, o%stop)
+            call beam_critical_jvp(mass, p%te, p%pair, o%electrons, o%ions, electron/dalton, 0.0_dp, d%te, &
+                d%pair, o%delectrons, o%dions, 0.0_dp, o%dcritical, unused)
+            call beam_slowing_time(mass, charge, p%te, p%n, o%electrons, unit_time, o%time)
+            call beam_slowing_time_jvp(mass, charge, p%te, p%n, o%electrons, unit_time, 0.0_dp, 0.0_dp, &
+                d%te, d%n, o%delectrons, 0.0_dp, o%dtime)
         end associate
     end function fast_slowing
 
@@ -201,7 +193,7 @@ contains
         type(fast_rates_t), intent(out) :: o, d
         type(fast_slowing_t) :: s
         real(dp), dimension(channels, isotopes) :: per, dper
-        real(dp) :: sv(channels), dsv(channels), born, dborn, along(3), once
+        real(dp) :: sv(channels), dsv(channels), born, dborn, along(3), once, second
         integer :: i, k, a, b
         per = 0; dper = 0
         do i = 1, size(isotope)
@@ -222,21 +214,13 @@ contains
                 fast => o%density, dfast => d%density)
             do k = 1, channels
                 a = channel_first(k); b = channel_second(k); once = channel_once(k)
-                o%of_fast(k, :) = [per(k, a)*n(b), -per(k, a)*fast(b)]
-                d%of_fast(k, :) = [dper(k, a)*n(b) + per(k, a)*dn(b), &
-                    -dper(k, a)*fast(b) - per(k, a)*dfast(b)]
-                if (a /= b) then
-                    o%of_fast(k, :) = o%of_fast(k, :) + [per(k, b)*n(a), -per(k, b)*fast(a)]
-                    d%of_fast(k, :) = d%of_fast(k, :) + [dper(k, b)*n(a) + per(k, b)*dn(a), &
-                        -dper(k, b)*fast(a) - per(k, b)*dfast(a)]
-                end if
-                ! Thermal pairs that are missing, because one or both of the ions are fast
-                o%linear(k) = o%of_fast(k, 1) - once*sv(k)*(n(a)*fast(b) + n(b)*fast(a))
-                o%square(k) = o%of_fast(k, 2) + once*sv(k)*fast(a)*fast(b)
-                d%linear(k) = d%of_fast(k, 1) - once*(dsv(k)*(n(a)*fast(b) + n(b)*fast(a)) &
-                    + sv(k)*(dn(a)*fast(b) + n(a)*dfast(b) + dn(b)*fast(a) + n(b)*dfast(a)))
-                d%square(k) = d%of_fast(k, 2) + once*(dsv(k)*fast(a)*fast(b) &
-                    + sv(k)*(dfast(a)*fast(b) + fast(a)*dfast(b)))
+                ! Like ions: each fast one counts once
+                second = merge(1.0_dp, 0.0_dp, a /= b)
+                call beam_reactions(per(k, a), second*per(k, b), n(a), n(b), fast(a), fast(b), once, sv(k), &
+                    o%of_fast(k, 1), o%of_fast(k, 2), o%linear(k), o%square(k))
+                call beam_reactions_jvp(per(k, a), second*per(k, b), n(a), n(b), fast(a), fast(b), once, sv(k), &
+                    dper(k, a), second*dper(k, b), dn(a), dn(b), dfast(a), dfast(b), 0.0_dp, dsv(k), &
+                    d%of_fast(k, 1), d%of_fast(k, 2), d%linear(k), d%square(k))
             end do
         end associate
     end subroutine fast_rates
@@ -244,7 +228,8 @@ contains
     pure real(dp) function slowing_density(energy, low, critical) result(rest)
         !! (3) between the energies low and energy
         real(dp), intent(in) :: energy, low, critical
-        rest = log((energy**1.5_dp + critical**1.5_dp)/(low**1.5_dp + critical**1.5_dp))/3
+        real(dp) :: unused(3)
+        call beam_rest(energy, low, critical, rest, unused(1), unused(2), unused(3))
     end function slowing_density
 
     pure real(dp) function fast_pair_reactivity(channel, fast, energy, t, critical) result(rate)
@@ -253,7 +238,7 @@ contains
         integer, intent(in) :: channel, fast(2)
         real(dp), intent(in) :: energy(2), t, critical(2)
         integer, parameter :: n = 24
-        real(dp) :: x(n), w(n), v(n, 2), f(n, 2), mu, a, b, vr(n), p(n), unused(n), m(2)
+        real(dp) :: x(n), w(n), v(n, 2), f(n, 2), mu, e(n), weight(n), p(n), unused(n, 5), m(2)
         integer :: i, j
         rate = 0
         if (fast_target(channel, fast(1)) /= fast(2)) return
@@ -261,17 +246,15 @@ contains
         call gauss_legendre(n, x, w)
         m = isotope_mass(fast); mu = product(m)/sum(m)
         do i = 1, 2
-            a = sqrt(2*join_mean*t/m(i)); b = sqrt(2*energy(i)/m(i))
-            v(:, i) = a + (b - a)*(1 + x)/2
-            f(:, i) = w*v(:, i)**2/(v(:, i)**3 + (2*critical(i)/m(i))**1.5_dp)
+            call beam_node(x, w, energy(i), join_mean*t, critical(i), m(i), v(:, i), f(:, i), &
+                unused(:, 1), unused(:, 2), unused(:, 3), unused(:, 4), unused(:, 5))
             f(:, i) = f(:, i)/sum(f(:, i))
         end do
         do i = 1, n
             do j = 1, n
-                a = abs(v(i, 1) - v(j, 2)); b = v(i, 1) + v(j, 2)
-                vr = a + (b - a)*(1 + x)/2
-                call channel_product(channel, max(mu*vr**2/2, 1.0e-3_dp), p, unused)
-                rate = rate + f(i, 1)*f(j, 2)*sum(w*p)*(b - a)/2/(mu*v(i, 1)*v(j, 2))
+                call beam_pair_node(v(i, 1), v(j, 2), abs(v(i, 1) - v(j, 2)), x, w, mu, e, weight)
+                call channel_product(channel, max(e, 1.0e-3_dp), p, unused(:, 1))
+                rate = rate + f(i, 1)*f(j, 2)*sum(weight*p)
             end do
         end do
         rate = rate*unit_speed*millibarn
