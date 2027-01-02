@@ -596,11 +596,12 @@ contains
         type(flow_model_t) :: model
         type(flow_state_t) :: state
         real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e23_dp
-        real(dp) :: error(3, 2), x, xi, mach, cs, te, ti, n0, work
+        real(dp) :: error(3, 3), x, xi, mach, cs, te, ti, n0, work
         integer :: c, i, st
         ! Three times the planes leave the plates half way between two of them.
-        do c = 1, 2
-            call tube_mesh(m, r0, half, 12*3**c)
+        do c = 1, 3
+            call tube_mesh(m, r0, half, 12*3**min(c, 2))
+            if (c == 3) model%damping = 0.125_dp
             model%kap0 = 1e11_dp; model%power = 0; model%limit = 1e9_dp; model%length = 1e9_dp
             model%d = spread(1.0_dp, 1, m%n); model%eta = model%d
             model%chi = spread(model%d, 1, 2); model%push = 0*model%d
@@ -633,6 +634,7 @@ contains
         print '(a, 3f6.2)', 'order', log(error(:, 1)/error(:, 2))/log(3.0_dp)
         call require(all(error(:, 2) < 0.03_dp), 'sonic flow')
         call require(all(error(:, 1)/error(:, 2) > 2.2_dp), 'order of the sonic flow')
+        call require(all(error(2:, 3) < error(2:, 2)), 'sonic flow with less damping')
     end subroutine sonic
 
     ! Without net current electrons are in balance along the line, so between a hot middle and
@@ -1907,6 +1909,9 @@ contains
             call require(empty_end(10.0_dp, 1.0_dp, h, -0.5_dp) < 0, &
                 'ions out of an empty end that flows away')
         end do
+        ! Between similar ends at rest the flux is the share of the damping times c (n_a - n_b)/2.
+        h = empty_end(1.0_dp, 1.0_dp, 0.0_dp, thin=0.02_dp, damping=0.125_dp)
+        call require(abs(h/(0.125_dp*(exp(0.02_dp) - 1)/2) - 1) < 1e-5_dp, 'share of the damping')
         ! Legs of half the area start from either end.
         call require(abs(empty_plane()/(2*empty_end(40.0_dp, 100.0_dp, 0.9_dp)) - 1) < 0.01_dp, &
             'ions out of an empty plane with an impurity')
@@ -1949,16 +1954,19 @@ contains
 
     !> Ions from the end a of a leg without particles to the end b in units of n c_s there, for the
     !> temperature (and ions per ion of the fuel) and the mass of a in units of those of b, and the
-    !> flow of b away from a and that of a, 0 if absent, over c_s of b.
-    real(dp) function empty_end(hot, heavy, away, own)
+    !> flow of b away from a and that of a, 0 if absent, over c_s of b. Not empty but of the density
+    !> exp(thin) if present, and with the share damping of the first-order part, 0 if absent.
+    real(dp) function empty_end(hot, heavy, away, own, thin, damping)
         use milca_edge_transport_leaves, only: leg_flow
         real(dp), intent(in) :: hot, heavy, away
-        real(dp), intent(in), optional :: own
-        real(dp) :: t(9, 7), flow
-        flow = 0
+        real(dp), intent(in), optional :: own, thin, damping
+        real(dp) :: t(9, 7), flow, ln_n, part
+        flow = 0; ln_n = -700; part = 0
+        if (present(thin)) ln_n = thin
+        if (present(damping)) part = damping
         if (present(own)) flow = own
-        call leg_flow(-700.0_dp, 0.0_dp, log(hot/2), log(0.5_dp), log(hot/2), log(0.5_dp), flow, &
-            away, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, &
+        call leg_flow(ln_n, 0.0_dp, log(hot/2), log(0.5_dp), log(hot/2), log(0.5_dp), flow, &
+            away, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, part, &
             t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
             t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
             t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &
@@ -2168,15 +2176,17 @@ contains
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(3, 2), top(3), exact(3), balance, limit, unit(3), a, &
+        real(dp) :: error(3, 3), top(3), exact(3), balance, limit, unit(3), a, &
             leak(2)
         integer :: c, i
         logical :: ok
         field%periods = 0
         field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
-        do c = 1, 2
-            call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
+        ! The third time without the centrifugal force.
+        do c = 1, 3
+            call circular_mesh(m, field, 0.5_dp, 16*min(c, 2), 8, 6)
             call uniform_model(m, model)
+            model%centrifugal = c < 3
             allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
             do i = 1, m%n
                 y(:, i) = moving(m%x(1, i), m%x(3, i))
@@ -2195,13 +2205,13 @@ contains
             do i = 1, m%n
                 if (hypot(m%x(1, i) - 1.65_dp, m%x(3, i)) > 1.0_dp/3) cycle
                 exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe), &
-                        field)/field%f
+                        field, merge(1.0_dp, 0.0_dp, c < 3))/field%f
                 error(:, c) = max(error(:, c), abs(r1([3, 4, 2], i)/unit/m%vol(i) - exact))
                 top = max(top, abs(exact))
             end do
             error(:, c) = error(:, c)/top
             print '(a, i5, 4es11.2)', 'drifts, error of particles, momentum, heat, balance', &
-                16*c, error(:, c), balance
+                16*min(c, 2), error(:, c), balance
             call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts')
             ! Cold ions have no heat to lose. Between cells of different density and flow the
             ! drifts bring them that of the relative motion, also where the drifts set in.
@@ -2248,6 +2258,7 @@ contains
             deallocate (y, r1, r0, model%drifting)
         end do
         call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
+        call require(all(error(:, 3) < 0.03_dp), 'drifts without the centrifugal force')
     end subroutine drift
 
     ! Isothermal flow between two plates across Z with E x B at the speed V = g b c towards the
@@ -2735,14 +2746,14 @@ contains
     ! which is the energy without that of the flow. The plane is crossed with w = R B_phi/B^2,
     !   v_E = w/R (dphi/dZ, -dphi/dR),   and by the magnetic drifts with p/(e R) (dw/dZ, -dw/dR),
     ! where the circles of circular_field_t have B_p = F rho/(R0 q0 R).
-    function divergences(r, z, k0, circles) result(e)
-        real(dp), intent(in) :: r, z, k0
+    function divergences(r, z, k0, circles, ce) result(e)
+        real(dp), intent(in) :: r, z, k0, ce
         type(circular_field_t), intent(in) :: circles
         real(dp), parameter :: h = 1e-4_dp
         real(dp) :: e(3), y(5), n, u, carried(3), field(2), dr(7), dz(7), way, grad(2), bend(7)
         y = moving(r, z); n = exp(y(3)); u = y(4)
-        dr = (contents(r + h, z, k0) - contents(r - h, z, k0))/(2*h)
-        dz = (contents(r, z + h, k0) - contents(r, z - h, k0))/(2*h)
+        dr = (contents(r + h, z, k0, ce) - contents(r - h, z, k0, ce))/(2*h)
+        dz = (contents(r, z + h, k0, ce) - contents(r, z - h, k0, ce))/(2*h)
         way = crossing(r, z, circles)/r
         grad = [crossing(r + h, z, circles) - crossing(r - h, z, circles), &
             crossing(r, z + h, circles) - crossing(r, z - h, circles)]/(2*h*r)
@@ -2763,12 +2774,14 @@ contains
         crossing = r**2/(1 + ((r - circles%r0)**2 + z**2)/(circles%r0*circles%q0)**2)
     end function crossing
 
-    function contents(rr, zz, k0) result(g)
-        real(dp), intent(in) :: rr, zz, k0
+    !> With ce = 0 instead of 1 without the centrifugal force. The heat e(3) above of a uniform
+    !> flow is then that of ions at rest.
+    function contents(rr, zz, k0, ce) result(g)
+        real(dp), intent(in) :: rr, zz, k0, ce
         real(dp) :: g(7), v(5), t, k
         v = moving(rr, zz); t = exp(v(2)); k = k0*v(4)**2
-        g = exp(v(3))*[1.0_dp, v(4), t, t + k, v(4)*(2*t + k), &
-            2.5_dp*t**2 + 4.5_dp*t*k + k**2, 0.0_dp]
+        g = exp(v(3))*[1.0_dp, v(4), t, t + ce*k, v(4)*(2*t + ce*k), &
+            2.5_dp*t**2 + (3 + 1.5_dp*ce)*t*k + ce*k**2, 0.0_dp]
         g(7) = volt*v(5)
     end function contents
 
@@ -3785,7 +3798,7 @@ contains
                     rho = hypot(m%x(1, i) - 1.65_dp, m%x(3, i))
                     if (rho < 0.16_dp .or. rho > 0.34_dp) cycle
                     exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe), &
-                        field)/field%f
+                        field, 1.0_dp)/field%f
                     error(:, c) = max(error(:, c), abs(r1([3, 4, 2], i)/unit/m%vol(i) - exact))
                     top = max(top, abs(exact))
                 end do

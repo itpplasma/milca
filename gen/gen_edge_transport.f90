@@ -105,10 +105,13 @@ program gen_edge_transport
     ! the flow at the other end would draw particles out of an empty one that is hotter, holds
     ! more impurity or flows more slowly. Momentum and energy travel with the state
     ! up a + (1 - up) b upstream, and with ud = 1 the mean flow carries the density from there too.
+    ! Between similar ends the share da of the pressure difference damps densities that alternate.
+    ! More of it is an error of first order in the step.
     ea = sym('ea'); eb = sym('eb'); ia = sym('ia'); ib = sym('ib')
     ga = sym('ga'); gb = sym('gb'); eta0 = sym('eta0')
     ua = sym('ua'); ub = sym('ub'); aa = sym('aa'); ab = sym('ab')
-    gas = qe*((exp(ea) + exp(ia))*exp(la) - (exp(eb) + exp(ib))*exp(lb))*(aa + ab)/2
+    fa = (exp(ea) + exp(ia))*exp(la); fb = (exp(eb) + exp(ib))*exp(lb)
+    gas = qe*(fa - fb)*(aa + ab)/2*(sym('da') + (1 - sym('da'))*((fa - fb)/(fa + fb))**4)
     pa = qe*(exp(ea) + exp(ia)); pb = qe*(exp(eb) + exp(ib))
     fa = sqrt(pa/sym('ma') + ua**2)/pa
     fb = sqrt(pb/sym('mb') + ub**2)/pb
@@ -120,7 +123,7 @@ program gen_edge_transport
     fa = aa*qe*(exp(lb)*(exp(eb) + exp(ib)) - exp(la)*(exp(ea) + exp(ia)))
     fb = aa*ua*qe*(exp(lb + eb) - exp(la + ea))
     call emit_all('leg_flow', [character(3) :: 'la', 'lb', 'ea', 'eb', 'ia', 'ib', 'ua', 'ub'], &
-        [character(3) :: 'aa', 'ab', 'mi', 'ma', 'mb', 'qe', 'up', 'ud'], &
+        [character(3) :: 'aa', 'ab', 'mi', 'ma', 'mb', 'qe', 'up', 'ud', 'da'], &
         [character(3) :: 'n', 'm', 'e', 'i', 'f', 'w', 'v'], [n, mi*n*u, &
         rat(5_8, 2_8)*qe*te*n, rat(5_8, 2_8)*qe*ti*n, fa, fb, &
         aa*ua*qe*(exp(lb + ib) - exp(la + ia)) + &
@@ -282,11 +285,13 @@ program gen_edge_transport
         [gas, gas*(ua + ub - up*(ub - ua))/2])
 
     ! Means of (v_perp^2/2 + v^2) m/2 times 1, v and the energy over a Maxwellian moving along
-    ! the field with u. The factor k0 u^2 is the energy of the flow in eV.
-    te = exp(ii); x = sym('k0')*sym('u')**2; n = exp(li)
-    call emit_all('drift_moments', [character(3) :: 'li', 'ii', 'u'], [character(3) :: 'k0'], &
-        [character(3) :: 'n', 'p', 'e'], [n*(te + x), n*sym('u')*(2*te + x), &
-        n*(rat(5_8, 2_8)*te**2 + rat(9_8, 2_8)*te*x + x**2)])
+    ! the field with u. The factor k0 u^2 is the energy of the flow in eV. With ce = 0 instead of 1
+    ! the ions do not drift by the centrifugal force. The heat that remains without the energy of
+    ! the flow is then 5/2 n T^2.
+    te = exp(ii); x = sym('k0')*sym('u')**2; n = exp(li); c = sym('ce')
+    call emit_all('drift_moments', [character(3) :: 'li', 'ii', 'u'], [character(3) :: 'k0', 'ce'], &
+        [character(3) :: 'n', 'p', 'e'], [n*(te + c*x), n*sym('u')*(2*te + c*x), &
+        n*(rat(5_8, 2_8)*te**2 + (3 + rat(3_8, 2_8)*c)*te*x + c*x**2)])
     ya = sym('ga'); yb = sym('gb')
     up = (yb - ya)/(ya + yb)
     call emit_all('drift_fade', [character(3) :: 'ga', 'gb'], [character(3) ::], &
