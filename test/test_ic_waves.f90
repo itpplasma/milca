@@ -430,7 +430,7 @@ contains
         type(ic_contour_t) :: c
         type(ic_plane_t) :: p
         type(ic_species_t), parameter :: one(1) = [ic_species_t(1.0_dp, IC_U)]
-        real(dp) :: label, b(3), up(3), down(3), at(2), volume(2), part(1, 2), exact(2), x
+        real(dp) :: label, b(3), up(3), down(3), at(2), volume(2), part(1, 2), exact(2), x, step(2)
         real(dp), allocatable :: unit(:, :, :)
         integer :: i, k
         call g%contour(0.7_dp, 64, c)
@@ -438,6 +438,11 @@ contains
             at = c%at(:, i)
             call g%place(at, label, b)
             call require(abs(label - 0.7_dp) < 1.0e-12_dp, 'label of the contour')
+            ! Along the field to both sides in the plane
+            step = h*b([1, 3])/norm2(b)
+            call g%place(at + step, label, up); call g%place(at - step, label, down)
+            call require(abs((norm2(up) - norm2(down))/(2*h) - c%slope(i)) < 1.0e-6_dp, &
+                'slope of the field')
             ! Divergence of the field
             call g%place(at + [h, 0.0_dp], label, up); call g%place(at - [h, 0.0_dp], label, down)
             x = ((at(1) + h)*up(1) - (at(1) - h)*down(1))/(2*h*at(1))
