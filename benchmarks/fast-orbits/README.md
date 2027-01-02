@@ -7,6 +7,7 @@ Method and findings: [docs/fast-ions.md](../../docs/fast-ions.md#against-ascot5)
 | `ascot5.py`, `run.sh` | tokamak of `examples/fast-orbits/wall.nml`: births of `neutral_beam` followed by `alpha_orbits` and by ASCOT5 until they are thermal or lost |
 | `exchange.py` | the same tokamak with atoms: charge exchange, ionisation of the atoms on their way, ions and atoms on the wall, full gyration in ASCOT5 |
 | `invariants.py` | the ions that only one code loses without collisions, followed as particles and as guiding centres from the same births |
+| `chance.py` | the births of this tokamak that collisions lose or keep by chance within 1 ms, many times in both codes, for differences of 0.01 % of the births |
 | `w7x.py` | W7-X with the coils and the boundary of simsopt and a wall 10 cm outside of the plasma, full gyration in ASCOT5 |
 | `w7x_field.py` | the same beam with guiding centres in both codes up to the edge of the plasma, in ASCOT5 with the field of the equilibrium file that MILCA takes, or with that of the coils. Its `table` takes the mean over repeated runs, also for the wall run of `w7x.py` |
 

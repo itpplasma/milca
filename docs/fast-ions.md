@@ -157,7 +157,7 @@ The same births of a beam of 80 keV in a tokamak, in the same field and plasma, 
 | gyration in ASCOT5, wall, 8000 ions against the current, classical diffusion in both | 43.8 % on the wall in MILCA, mean of 8 runs with other random numbers, and 43.9 % in ASCOT5, difference 0.1 ± 0.25 %. Energy lost 43.3 and 43.6 % of that of the beam, 0.3 ± 0.2 % lower in MILCA |
 | the same without collisions, 1 ms | 28 ions reach the wall only in ASCOT5 and 4 only in MILCA, 0.30 ± 0.07 % of the energy, [explained below](#the-wall-within-a-radius-of-gyration) |
 | charge exchange and ionisation of the atoms, wall, gyration in ASCOT5, no collisions, 24000 ions along the current, 1 ms | ions on the wall 880 ± 3 in MILCA, mean of 8 runs, and 883 in ASCOT5, atoms 1094 ± 9 and 1108. One run scatters by 8 and 26 |
-| the same with collisions, 1 ms, 32000 ions | atoms on the wall 4.82 % in MILCA, mean of 8 runs, and 4.79 % in ASCOT5, difference 0.03 ± 0.13 %. Ions 0.12 ± 0.05 % fewer in MILCA, 3.09 and 3.20 %, and 0.08 ± 0.03 % fewer without the gas, so charge exchange is not the cause. Collision steps four times shorter change neither |
+| the same with collisions, 1 ms, 32000 ions | atoms on the wall 4.82 % in MILCA, mean of 8 runs, and 4.79 % in ASCOT5, difference 0.03 ± 0.13 %. Ions 0.12 ± 0.05 % fewer in MILCA, 3.09 and 3.20 %, and 0.08 ± 0.03 % fewer without the gas, so charge exchange is not the cause, [see below](#the-centre-of-first-order-with-collisions) |
 | the same until they are thermal, 5760 ions, classical diffusion in both | on the wall as ions 5.5 % in both, as ions or atoms 44.3 % in MILCA, mean of 10 runs, and 45.2 % in ASCOT5, mean of 2, difference 0.8 ± 0.5 %. Energy 34.1 and 34.7 %, difference 0.55 ± 0.3 %. 0.66 ± 0.22 % of it arises within 1 ms, where six more runs of ASCOT5 lower it to 0.26 ± 0.13 %, so most of that is chance. 0.2 ± 0.4 % arises later |
 
 The same for a beam of 55 keV hydrogen in the standard configuration of W7-X, born at 8000 or 32000 places, with the errors of the number of ions:
@@ -196,6 +196,31 @@ ASCOT5 takes the coefficients of Suzuki et al. for 100 keV to 10 MeV per mass nu
 
 A smaller difference is there for guiding centres in both codes too: against the current with classical diffusion, 40000 ions, ASCOT5 loses 0.21 ± 0.07 % of the energy more than the mean of six runs of MILCA with other random numbers (43.4 and 43.2 %), and 0.06 ± 0.11 % more without the diffusion. The error takes one run of ASCOT5 to scatter as one of MILCA.
 Steps of the centre of 0.5 mm instead of 1.8 mm change the energy lost in MILCA by 0.03 ± 0.04 %, so their length is not the cause.
+
+### The centre of first order with collisions
+
+Within 1 ms collisions decide about 586 of 32000 births in the tokamak with the wall 3 cm away. All others are lost always or never. [`chance.py`](../benchmarks/fast-orbits/chance.py) follows only
+these many times, 30 times each in ASCOT5 and 40 to 160 times in MILCA. This needs 3 minutes and finds differences ten times smaller than one run of all births. Ions lost, in percent of all births:
+
+| MILCA | less ASCOT5 (0.570 ± 0.006) |
+|---|---|
+| as it is | −0.053 ± 0.006 |
+| no collisions, in both codes | +0.011 |
+| collisions after every step of the orbit, error 10⁻⁸ | −0.041 ± 0.006 |
+| collisions also on the way in front of the wall | −0.047 ± 0.007 |
+| density and temperature at the particle instead of its centre | −0.046 ± 0.007 |
+| steps of the classical diffusion 18 times shorter | −0.054 ± 0.007 |
+| twice the harmonics and nodes of the field | −0.055 ± 0.007 |
+| centre of second order at birth and in front of the wall | −0.025 ± 0.006 |
+| the same, collisions after every step, error 10⁻⁸ | −0.014 ± 0.006 |
+
+- Half the time step in ASCOT5 gives 0.578 ± 0.006. Of 7594 other births it loses 3 that MILCA keeps, 0.03 ± 0.016 % of all births.
+- MILCA changes between the particle and its centre at birth and where the ring comes near the wall. It takes \(mv_\perp^2/2B\) as the moment, which oscillates by 0.8 % within a gyration. With the term of the next order
+  (R. G. Littlejohn, J. Plasma Phys. 29, 111 (1983)) 0.02 % are left. The trial takes this moment and the surface with the exact canonical momentum. Most of the difference is this error, a smaller part the time between collisions.
+- Both changes are needed. With the better centre at birth alone the difference is −0.005 ± 0.006, but without collisions MILCA then loses 0.042 % too many. This agreement is a compensation.
+- With the better centre MILCA still loses 11 passing ions without collisions that ASCOT5 keeps. Followed as particles in splines of the file, they stay 0.3 to 3.4 mm away from the wall for 1 ms. With twice the
+  harmonics and nodes 4 of them and one other are left, so that this is mostly an error of the chart.
+- The better centre is not in the program. The trial takes the flux of a tokamak, and a stellarator needs the second order of the place without a symmetry. The rest of 0.014 to 0.023 % of the births, 0.4 to 0.7 % of the lost ions, has no shown cause.
 
 ## Width of the orbits
 
