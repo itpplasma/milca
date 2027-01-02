@@ -543,8 +543,9 @@ here, because curvature and grad-B drift are then equal and both codes solve the
 - With magnetic fluctuations and no fast ions (`beta = 0.33 %`, `k_y rho_s` 0.2 to 0.6) the growth rate of MILCA on 5 turns is 2.2 to 3.6 % higher, the frequency agrees within 0.7 %. CGYRO contains the fluctuation of
   `|B|` here, MILCA the curvature drift in its place.
 - The curvature drift is a good replacement at this `beta` (set `strength`, 9 turns). Equation (I4b) raises the growth rate by 0.6 to 0.9 % without fast ions at `k_y rho_s` 0.2 to 0.6 and by 2 to 2.5 % with fast
-  helium 3 at 0.2 to 0.5, and lowers the frequency by 1 %. Against the curvature drift CGYRO has the same frequency to 0.2 %, against (I4b) a frequency 1 % higher. **Undecided** which part of
-  this is the error of either code: without magnetic fluctuations its frequency is 0.5 % above that of MILCA.
+  helium 3 at 0.2 to 0.5, and lowers the frequency by 1 %.
+- Points along the line limit the comparison of frequencies. From 32 to 64 points per turn CGYRO changes at `k_y rho_s = 0.5` without fast ions by 0.2 %. At 64 points its electrostatic frequency is 0.540 and its growth rate 0.292,
+  MILCA has 0.539 and 0.295 at 96. With magnetic fluctuations CGYRO has 0.521 and 0.202, MILCA 0.517 and 0.209 with (I4b), 0.522 and 0.208 with the curvature drift. The growth rates of MILCA stay 1 and 3 % higher.
 - GS2 and CGYRO both give the electrostatic growth rates of MILCA for this input. Relative to no fast ions CGYRO has 0.58, 0.54 and 0.57 at 9, 11.5 and 14 `T_e`, MILCA 0.59, 0.56 and 0.58 on 5 turns, GENE
   0.68, 0.64 and 0.64. The electrostatic difference to GENE therefore comes from the input that the paper does not state, or from GENE, and not from the equations or the numerics of MILCA.
 
