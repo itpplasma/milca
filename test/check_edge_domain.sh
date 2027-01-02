@@ -28,7 +28,7 @@ options="limit_form = 'harmonic', thermal_force_limited = T, coulomb_log_cold = 
 options="$options, low_collisionality = T, T, ion_impact = 'maxwellian', side_release = 'reflected'"
 options="$options, reflection_files = '$dir/share.dat', '$dir/energy.dat'"
 options="$options, side_files = '$dir/all.dat', '$dir/all-energy.dat'"
-sed -i "s#atom_rounds#$options, atom_rounds#" $dir/particles.nml
+sed -i.bak "s#atom_rounds#$options, atom_rounds#" $dir/particles.nml
 # One round from its end without drifts, which carry ions out with the temperature of their cell.
 sed -e "s/'particles'/'still'/; s/drifts = 1/drifts = 0/; s/atom_rounds = [0-9]*/atom_rounds = 1/" \
     -e "s#start_csv = '[^']*'#start_csv = '$dir/particles_nodes.csv'#" \
