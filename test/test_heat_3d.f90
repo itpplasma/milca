@@ -1560,17 +1560,18 @@ contains
         call require(error(2) < 0.01_dp, 'conductivity across the field')
     end subroutine conductivity
 
-    ! Plasma between two circles without a wall in it. The nodes up to depth beyond the inner
-    ! one belong to the inner boundary, and the faces to places beyond the outer one leak.
-    subroutine ring_mesh(m, model, field, inner, outer, depth, cells)
+    ! Plasma between two circles without a wall in it. Three cells behind the inner one carry the
+    ! flux to it, and the next three hold it. The faces to places beyond the outer one leak.
+    subroutine ring_mesh(m, model, field, inner, outer, cells)
         type(fa_mesh_t), intent(out) :: m
         type(flow_model_t), intent(out) :: model
         type(circular_field_t), intent(in) :: field
-        real(dp), intent(in) :: inner, outer, depth
+        real(dp), intent(in) :: inner, outer
         integer, intent(in) :: cells
         type(edge_mesh_t) :: wall
         type(fa_grid_t) :: grid
         real(dp) :: far(cells, cells), normal(2, cells, cells, 1)
+        real(dp), allocatable :: past(:)
         integer :: i, j, st
         real(dp) :: a
         a = outer + 0.1_dp
@@ -1585,19 +1586,21 @@ contains
             normal(1, :, j, 1) = (grid%r(:, 1) - field%r0)/far(:, j)
             normal(2, :, j, 1) = grid%z(j, 1)/far(:, j)
         end do
-        grid%keep = reshape(far < outer .and. far > inner - depth, [cells, cells, 1])
+        grid%keep = reshape(far < outer .and. far > inner - 6*(grid%r(2, 1) - grid%r(1, 1)), [cells, cells, 1])
         call fa_build(m, field, wall, grid, st)
         call require(st == FA_OK, 'ring')
         call uniform_model(m, model)
-        model%core = hypot(m%x(1, :) - field%r0, m%x(3, :)) < inner
+        past = (inner - hypot(m%x(1, :) - field%r0, m%x(3, :)))/(grid%r(2, 1) - grid%r(1, 1))
+        model%core = past > 3; model%behind = past > 0
+        model%gauge = linear_mean(m%vol*exp(-past**2), past)
         model%leak = fa_cut(m, reshape(far >= outer, [cells, cells, 1]), normal)
+        model%deep = outer - hypot(m%x(1, :) - field%r0, m%x(3, :))
     end subroutine ring_mesh
 
     ! Power P per species through the inner circle and out of the outer one at r = a as
     ! b n c_s T S without particles: T(a) from that power and T(r) = T(a) + P ln(a/r)/(4 pi^2 R0
     ! chi n). Then the same temperatures everywhere and a leak of ions: n(r) = n(a) + G ln(a/r)/
-    ! (4 pi^2 R0 D) with G = c n(a) c_s S. Exact for R0 >> a. The boundary lies between two
-    ! nodes, which gives an error of first order in the mesh.
+    ! (4 pi^2 R0 D) with G = c n(a) c_s S. Exact for R0 >> a.
     subroutine inner_surface()
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
@@ -1610,9 +1613,9 @@ contains
         field%r0 = r0; field%f = 100; field%q0 = 3; field%q2 = 0; field%periods = 0
         area = 4*pi**2*r0*outer
         do c = 1, 2
-            call ring_mesh(m, model, field, inner, outer, 4*1.2_dp/(30*c), 30*c)
+            call ring_mesh(m, model, field, inner, outer, 30*c)
             error(1, c) = sum(model%leak)/area - 1
-            model%tau0 = 0; model%ln_core = log(n0); model%leaks = [0.0_dp, leaks(2)]
+            model%tau0 = 0; model%aim = log(n0); model%leaks = [0.0_dp, leaks(2)]
             deallocate (model%ds)
             model%heat = spread(merge(m%vol, 0.0_dp, model%core), 1, 2)
             model%heat = model%heat*power/sum(model%heat(1, :))
@@ -1625,7 +1628,7 @@ contains
             t_out = (power/(leaks(2)*n0*area*qe*sqrt(2*qe/model%mass(2))))**(2.0_dp/3)
             t_in = t_out + power*log(outer/inner)/(4*pi**2*r0*n0*qe)
             a = findloc(model%core, .true., 1)
-            error(2, c) = maxval(abs(exp(state%y(:2, a))/t_in - 1))
+            error(2, c) = maxval(abs(exp(matmul(state%y(:2, :), model%gauge))/t_in - 1))
             call require(all(abs(state%y(1, :) - state%y(1, a)) < 1e-9_dp .or. &
                 .not. model%core), 'one temperature at the inner boundary')
             ! The stairs of the boundary drive a small flow, by which the electrons heat the ions.
@@ -1650,7 +1653,8 @@ contains
     end subroutine inner_surface
 
     ! A potential d sin(theta) in a uniform plasma drives n d 2 pi^2 r (2 R0)/F through the circle
-    ! of radius r (the integral of R/B_phi d(phi) along it with R/B_phi = R^2/F), and brings
+    ! of radius r, which is 4 pi n d R0/(r F) times the area in it (the integral
+    ! of R/B_phi d(phi) along it with R/B_phi = R^2/F), and brings
     ! 3/2 T per particle into the plasma. The derivatives of all terms against differences.
     subroutine inner_drift()
         use fortsparse, only: csc_t, csc_matvec
@@ -1661,12 +1665,12 @@ contains
         real(dp), parameter :: r0 = 3, inner = 0.3_dp, height = 20, n0 = 1e19_dp, t0 = 80, &
             step = 1e-6_dp
         real(dp), allocatable :: y(:, :), r(:, :), up(:, :), down(:, :), v(:, :)
-        real(dp) :: through(3), exact, error(2), rate, off
-        integer :: c, a, i
+        real(dp) :: through(3), exact(2), gain(2), error(2), rate, off, h, hidden
+        integer :: c, a, i, j
         logical :: ok
         field%r0 = r0; field%f = 6; field%q0 = 3; field%q2 = 0; field%periods = 0
         do c = 1, 2
-            call ring_mesh(m, model, field, inner, 0.5_dp, 4*1.2_dp/(40*c), 40*c)
+            call ring_mesh(m, model, field, inner, 0.5_dp, 40*c)
             model%drift = 1; model%ln_core = log(n0)
             model%ambipolar = 0*model%d; model%poloidal = 0*model%d
             ! Only E x B moves anything.
@@ -1677,17 +1681,24 @@ contains
             end do
             call flow_residual(m, model, y, r, ok, inner=through)
             call require(ok, 'ring with drifts')
-            exact = n0*height*4*pi**2*r0*inner/field%f
-            error(c) = abs(abs(through(3))/exact - 1)
+            ! The cells around the axis up to the boundary, whose area replaces pi r^2.
+            h = 1.2_dp/(40*c)
+            hidden = h**2*count([((hypot(i - 0.5_dp, j - 0.5_dp)*h <= inner - 6*h, i=1, 20*c), &
+                j=1, 20*c)])*4
+            exact = n0*height*4*pi*r0/(inner*field%f)*(hidden + h**2*[count(model%core), &
+                count(model%behind)])
+            error(c) = abs(abs(through(3))/exact(1) - 1)
             a = findloc(model%core, .true., 1)
-            print '(a, i4, 3es11.2)', 'flux by E x B, error, heat per particle and T', 40*c, error(c), &
-                r(1, a)/(through(3)*qe*t0), through(1)/(through(3)*qe*t0)
-            call require(all(abs(r(:2, a)/(through(3)*qe*t0) - 1.5_dp) < 1e-9_dp) .and. &
-                all(abs(through(:2)/(through(3)*qe*t0) - 2.5_dp) < 1e-9_dp), 'heat with E x B')
+            ! The work of the pressure is that at the circle.
+            gain = (2.5_dp*abs(through(3)) - abs(r(:2, a))/(qe*t0))/exact(2)
+            print '(a, i4, 4es11.2)', 'flux by E x B, error, work and heat per particle', 40*c, &
+                error(c), gain, through(1)/(through(3)*qe*t0)
+            call require(all(abs(gain - 1) < 1e-9_dp) .and. &
+                all(abs(abs(through(:2))/(qe*t0) - abs(r(:2, a))/(qe*t0) - exact(2)) < 1e-9_dp*exact(2)), 'heat with E x B')
             deallocate (y, r)
         end do
-        call require(maxval(error) < 0.02_dp, 'flux by E x B')
-        call ring_mesh(m, model, field, inner, 0.5_dp, 0.12_dp, 24)
+        call require(maxval(error) < 1e-10_dp, 'flux by E x B')
+        call ring_mesh(m, model, field, inner, 0.5_dp, 24)
         model%drift = 1; model%ln_core = log(n0); model%leaks = [3e-3_dp, 2e-2_dp]
         model%ambipolar = 0*model%d; model%poloidal = 0*model%d
         allocate (y(5, m%n), r(5, m%n), up(5, m%n), down(5, m%n), v(5, m%n))

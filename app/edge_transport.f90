@@ -37,7 +37,7 @@ program edge_transport_main
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, flow_residual, &
-        density_gauge, flow_leak, speed, volt
+        density_gauge, linear_mean, flow_leak, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
         mc_recycling_source_t, mc_point_source_t, mc_wall_source_t, MC_OK, MC_CORE, MC_IONISED, &
         MC_TIME, MC_LOST, &
@@ -232,6 +232,12 @@ program edge_transport_main
     integer, allocatable :: beyond(:, :)
     !> Direction in (R, Z) across the surfaces, away from the middle of the plasma.
     real(dp), allocatable :: outward(:, :)
+    !> Distance [m] of the nodes of the whole plasma from the outer boundary.
+    real(dp), allocatable :: margin(:)
+    !> Its nodes behind the inner surface and those of them that hold one density and temperature.
+    logical, allocatable :: behind(:), held(:)
+    !> Weights of the density at the inner surface.
+    real(dp), allocatable :: at_inner(:)
     real(dp) :: inner_rho = 0
     logical :: cut, hollow
     !> Carbon of the wall: atoms and ions of every charge [m^-3] per node, ions into the wall [1/s]
@@ -702,7 +708,7 @@ contains
             associate (a => model%atoms)
                 a%recycling = recycling; a%pump = pump; a%release = release_ev
                 a%limit = atom_limit
-                if (hollow) a%sink = model%core
+                if (hollow) a%sink = model%behind
                 status = ATOMIC_OK
                 call atomic_read_adf11(trim(atom_files(1)), 1, a%ionisation, status(1))
                 call atomic_read_adf11(trim(atom_files(2)), 1, a%recombination, status(2))
@@ -948,15 +954,17 @@ contains
     end subroutine setup_nodes
 
     ! Nodes yes of the whole plasma that lie between the surfaces through inner_at_m, outer_at_m
-    ! and private_at_m. Beyond the inner one the interpolation along the field needs a few more.
+    ! and private_at_m, and those behind the inner one that carry the flux to it.
     subroutine cut_plasma(yes)
         logical, intent(inout) :: yes(:)
         real(dp), allocatable :: psi(:), at(:)
-        real(dp) :: slope, b(3), size1, sign1, centre(2)
+        real(dp) :: slope, b(3), size1, sign1, centre(2), depth
         logical :: known(2), linked(m%n)
         integer :: a, s, before
         if (m%stored /= 1) error stop 'edge_transport: surfaces need an axisymmetric field'
         allocate (psi(m%n), at(3), beyond(grid_nodes(1), grid_nodes(2)))
+        allocate (margin(m%n), held(m%n), behind(m%n), at_inner(m%n))
+        margin = 0; held = .false.; behind = .false.; at_inner = 0
         beyond = 0
         centre = m%x([1, 3], maxloc(label%u, 1))
         call flux_from(field, centre, m%x(1, :), m%x(3, :), psi, known(1))
@@ -975,18 +983,29 @@ contains
                     if (r3(2) > 0) yes(a) = .true.
                     if (label%open(a)) then
                         if (r3(2) > 0 .and. psi(a) > at(2)) beyond(i, j) = BEYOND_OUTER
+                        call field%eval([m%x(1, a), 0.0_dp, m%x(3, a)], b, s)
+                        margin(a) = (at(2) - psi(a))/(m%x(1, a)*hypot(b(1), b(3)))
                         if (r3(3) > 0 .and. psi(a) < at(3)) beyond(i, j) = BEYOND_PRIVATE
-                    else if (r3(1) > 0 .and. psi(a) < at(1)) then
+                    else if (r3(1) > 0) then
                         call field%eval([m%x(1, a), 0.0_dp, m%x(3, a)], b, s)
                         slope = m%x(1, a)*hypot(b(1), b(3))
                         size1 = max(m%grid%r(2, 1) - m%grid%r(1, 1), m%grid%z(2, 1) - m%grid%z(1, 1))
-                        if (at(1) - psi(a) > (order/2 + 1)*size1*slope) beyond(i, j) = BEYOND_INNER
+                        ! Cells behind the surface. The interpolation from a node of the plasma
+                        ! reaches none of those held, and theirs none of those left out.
+                        depth = (at(1) - psi(a))/(slope*size1)
+                        behind(a) = depth > 0; held(a) = depth > order/2 + 1
+                        at_inner(a) = m%vol(a)*exp(-depth**2)
+                        if (depth > 2*(order/2 + 1)) beyond(i, j) = BEYOND_INNER
                     end if
                     if (beyond(i, j) /= 0) yes(a) = .false.
                 end do
             end do
         end associate
-        if (hollow) inner_rho = radius_at(psi, at(1))
+        if (hollow) then
+            inner_rho = radius_at(psi, at(1))
+            where (.not. yes) at_inner = 0
+            at_inner = linear_mean(at_inner, psi - at(1))
+        end if
         ! What lies between the surfaces elsewhere in the vessel has no plasma.
         linked = yes .and. .not. label%open
         do
@@ -1032,9 +1051,19 @@ contains
         real(dp) :: normal(2, size(m%id, 1), size(m%id, 2), 1), sign1, centre(2)
         integer :: a
         if (hollow) then
-            model%core = label%rho < inner_rho .and. .not. label%open
-            model%ln_core = log(inner_density_m3)
-            where (model%core) model%ln_n = model%ln_core
+            allocate (model%core(m%n), model%behind(m%n), model%gauge(m%n))
+            do j = 1, size(m%id, 2)
+                do i = 1, size(m%id, 1)
+                    if (m%id(i, j, 1) == 0) cycle
+                    a = whole%id(i, j, 1)
+                    model%core(m%id(i, j, 1)) = held(a)
+                    model%behind(m%id(i, j, 1)) = behind(a)
+                    model%gauge(m%id(i, j, 1)) = at_inner(a)
+                end do
+            end do
+            model%aim = log(inner_density_m3)
+            model%ln_core = model%aim
+            where (model%behind) model%ln_n = model%ln_core
             model%heat = spread(merge(m%vol, 0.0_dp, model%core), 1, 2)
         end if
         if (.not. outer_at_m(1) > 0) return
@@ -1054,10 +1083,12 @@ contains
             end do
         end do
         normal = sign(1.0_dp, sign1)*normal
-        allocate (outward(2, m%n), source=0.0_dp)
+        allocate (outward(2, m%n), model%deep(m%n), source=0.0_dp)
         do j = 1, size(m%id, 2)
             do i = 1, size(m%id, 1)
-                if (m%id(i, j, 1) > 0) outward(:, m%id(i, j, 1)) = normal(:, i, j, 1)
+                if (m%id(i, j, 1) == 0) cycle
+                outward(:, m%id(i, j, 1)) = normal(:, i, j, 1)
+                model%deep(m%id(i, j, 1)) = max(margin(whole%id(i, j, 1)), 0.0_dp)
             end do
         end do
         model%leak = max(fa_cut(m, reshape(beyond == BEYOND_OUTER, [shape(beyond), 1]), normal), &
@@ -1078,7 +1109,7 @@ contains
         call radial_mesh(radial, m, label, rho)
         model1 = model
         deallocate (model1%ln_n, model1%chi, model1%heat, model1%free)
-        if (allocated(model1%core)) deallocate (model1%core)
+        if (allocated(model1%core)) deallocate (model1%core, model1%behind, model1%gauge)
         if (allocated(model1%leak)) deallocate (model1%leak)
         if (allocated(model1%coupled)) model1%coupled = merge(1.0_dp, 0.0_dp, rho > exchange_rho)
         allocate (model1%free(knots), model1%ln_n(knots), model1%chi(2, knots), &
@@ -1244,6 +1275,7 @@ contains
         real(dp), intent(in), optional :: source(:), atoms(:)
         type(impurity_t) :: imp
         real(dp), allocatable :: n1(:, :), wall1(:, :), rate(:)
+        real(dp) :: leak(4, 3)
         integer :: k, f
         imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
         imp%coulomb_log = merge(coulomb_log, usual_log, coulomb_log > 0); imp%length = model%free
@@ -1255,7 +1287,14 @@ contains
         if (present(source)) then
             imp%sound = [(sqrt(qe*sum(exp(flow%y(:2, k) + model%rich(:, k)))/ &
                 model%ion_mass(k)), k=1, m%n)]
-            if (allocated(model%leak)) imp%leak = model%leaks(1)*model%leak
+            if (allocated(model%leak)) then
+                ! It thins out towards the boundary like the fuel.
+                allocate (imp%leak(m%n))
+                do k = 1, m%n
+                    leak = flow_leak(model, k, flow%y(:, k))
+                    imp%leak(k) = leak(1, 1)/(imp%sound(k)*exp(flow%y(3, k)))
+                end do
+            end if
         end if
         if (present(source) .and. potential .and. drifts > 0) then
             imp%drift = spread(drifts, 1, m%n)
@@ -1368,7 +1407,7 @@ contains
         do round = 1, atom_rounds
             call atoms_follow(round, tally, res)
             ! What atoms do beyond the inner boundary is not part of the plasma.
-            if (hollow) where (spread(model%core, 1, size(tally, 1))) tally = 0
+            if (hollow) where (spread(model%behind, 1, size(tally, 1))) tally = 0
             made = sum(tally([CELL_IONISED, CELL_BORN], :))
             print '(a, i3, 2es10.2)', ' round, atoms, share made ions inside', round, &
                 sum(tally(CELL_NUMBER, :)), &
@@ -1455,7 +1494,7 @@ contains
         if (ion_impact == 'maxwellian') call ions_at_wall(source, atom%wall(1))
         allocate (born%x(3, m%n), born%cdf(m%n))
         call atoms_recombined(m, model%atoms, flow%y, born%cdf)
-        if (hollow) where (model%core) born%cdf = 0
+        if (hollow) where (model%behind) born%cdf = 0
         if (allocated(model%leak) .and. side_release == 'atoms') born%cdf = born%cdf + &
             recycling*leaked()
         do a = 1, m%n
@@ -1719,11 +1758,11 @@ contains
 
     ! Ions [1/s] per node through the outer boundary.
     function leaked() result(s)
-        real(dp) :: s(m%n), f(4)
+        real(dp) :: s(m%n), f(4, 3)
         integer :: a
         do a = 1, m%n
             f = flow_leak(model, a, flow%y(:, a))
-            s(a) = f(1)
+            s(a) = f(1, 1)
         end do
     end function leaked
 
@@ -1808,7 +1847,7 @@ contains
         call row('atoms_particles', found(2), 0.0_dp)
         ! What the plasma does not get back it gave to the wall.
         call atoms_recombined(m, model%atoms, flow%y, tally(1, :))
-        if (hollow) where (model%core) tally(1, :) = 0
+        if (hollow) where (model%behind) tally(1, :) = 0
         if (hollow) call row('atoms_absorbed_inner_s', &
             sum([(res(k)%ends(1, MC_CORE), k=1, 3)]), 0.0_dp)
         if (allocated(model%leak) .and. side_release == 'atoms') tally(1, :) = tally(1, :) + &

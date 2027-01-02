@@ -264,8 +264,11 @@ selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) st
 The power through the inner surface counts conduction, \(\frac52T\) per particle that diffuses and \(\frac32T\) per particle that E x B carries. The published fluxes of SOLPS-ITER add up
 this way. The energy that enters the plasma (`power_W_electrons_inner`, `power_W_ions_inner`) is larger by \(T\) per particle of E x B.
 
-Nodes up to `order/2+1` cells beyond the inner surface take its values, so that the interpolation along the field keeps its order. Their energy balances add up to one equation per
-species. The boundary lies between two nodes of the grid, an error of first order. The faces towards the vacuum form stairs, of which only the projection on the surface counts.
+Behind the inner surface a strip of `order/2+1` cells carries the flux to it, without radiation, atoms or exchange of heat, so that the profiles go on smoothly through the surface. As many cells
+behind the strip have one density and one temperature per species. Their energy balances add up to one equation per species, and their density is such that the mean of \(\ln n\) on the surface is that of
+`inner_density_m3`. Constant values right at the surface would give the profiles a kink there, and the interpolation along the field would spread it over several cells: with cells of 9 mm the fall of \(T\)
+over the 10 mm up to the separatrix of TCV-X21 came out at half its value. At the outer surface \(n_s\) and \(T_s\) of its conditions follow from those of the node at the distance \(\delta\),
+\(D(n-n_s)/\delta=\alpha n_sc_s\) and \(\chi\frac{n+n_s}2(T-T_s)/\delta+\frac54(T+T_s)\alpha n_sc_s=\beta n_sc_sT_s\). The values of the node instead would take up to three times the heat at \(h=9\) mm. The faces towards the vacuum form stairs, of which only the projection on the surface counts.
 Between inner surface and separatrix \(a=0\) in (16), as in the scrape-off layer. `drift_rho = 0` keeps the drifts at full strength up to the inner surface.
 
 With `inner_at_m` the one-dimensional result is missing (NaN), and `neoclassical`, `ripple`, `density_separatrix_m3`, the trace of an impurity, `ion_markers` and `probe_csv` are refused. `carbon_wall` works.
@@ -530,9 +533,9 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | particles and energy of ions, electrons and atoms, uniform flow | \(10^{-15}\), \(10^{-14}\) |
 | sources of particles (22) at every node and the power they take, given numbers | \(2\cdot10^{-11}\) |
 | atoms in a sphere that reflects \(0.2+0.6\cos^2\) of them, impacts and energy, exact | 0.2 %, 0.05 %, statistical error 0.3 % |
-| power through a ring of 0.2 m between two surfaces out of \(\beta nc_sTS\), temperature at the inner one, closed form, cells of 48 and 24 mm | 16 % and 3.1 % |
-| ions through the same ring out of \(\alpha nc_sS\), closed form | 0.4 % and 0.1 % |
-| E x B through the inner surface for \(\phi\propto\sin\theta\), energy per particle in units of \(T\) | 0.6 %, 1.5 exactly |
+| power through a ring of 0.2 m between two surfaces out of \(\beta nc_sTS\), temperature at the inner one, closed form, cells of 40 and 20 mm | 4.9 % and 0.4 % |
+| ions through the same ring out of \(\alpha nc_sS\), closed form | 2.3 % and 0.3 % |
+| E x B through the inner surface for \(\phi\propto\sin\theta\), energy per particle in units of \(T\) | \(10^{-13}\), 1.5 exactly |
 | Jacobian with the conditions at both surfaces and drifts | \(2\cdot10^{-8}\) |
 | area of the outer surface of TCV-X21, cells of 4 mm, integral along the contour of the flux | 12.09 and 12.06 m² |
 | ions that enter a single-null plasma at the inner surface less the atoms kept there and by the wall, fluid atoms | \(10^{-10}\) |
