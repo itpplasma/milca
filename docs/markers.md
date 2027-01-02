@@ -113,6 +113,7 @@ Tests `boozer_mc_path_*`, in a stellarator with 31 of 96 particles lost:
 | card in single | 6e-6, 9e-5, 1e-4 |
 | all particles to their end, card in double | same fate for all 96, median difference of \(r\) 6e-11 |
 | card in single | another fate for 1 of 96, as from twice the tolerance. Median difference of \(r\) 3e-4 to 5e-4 on two cards, 5e-4 from twice the tolerance |
+| births with their own energies and weights, 15 % lost, losses on the card against the CPU | 1e-8 in both precisions |
 
 After some hundred transits two orbits with different rounding differ by more than the tolerance, and only numbers of losses can be compared.
 
