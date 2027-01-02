@@ -287,7 +287,8 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
   Deuterium with carbon agrees with SFINCS within [0.5 %](bootstrap-current.md#several-kinds-of-ions). SFINCS decides nothing for STEP itself yet: with 180 polynomials and 9 speeds the fluxes of D, T, He
   and Ar at \(\rho=0.3\) are within 3 % of MILCA at 61 angles and 6 % at 91, while its current falls from 1.31 to 0.56 and its electrons carry another charge than its ions
   ([script](../benchmarks/bundle/several_ions.py)).
-- STEP: **the current of JETTO is not explained**. It lies 18 to 23 % above drift kinetics and 13 to 19 % above the formula. The file does not name the model behind it.
+- STEP: **the current of JETTO is not explained**. It lies 18 to 23 % above drift kinetics and 13 to 19 % above the formula. The file does not name the
+  model behind it, the paper of the scenario [11] does in section 3.6: NCLASS [12], equations of fluid moments with fitted viscosities. Its error in this plasma is not known.
 
 ## Sources
 
@@ -301,3 +302,5 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
 8. STEP flat top SPP-001 of OpenSTEP, CC BY 4.0, in the files of TORAX.
 9. H.-S. Bosch and G. M. Hale, Nucl. Fusion 32, 611 (1992).
 10. TORAX 2.0.0, [github.com/google-deepmind/torax](https://github.com/google-deepmind/torax), Apache-2.0, run only. J. Citrin et al., arXiv:2406.06718 (2024).
+11. E. Tholerus et al., Nucl. Fusion 64, 106030 (2024), [arXiv:2403.09460](https://arxiv.org/abs/2403.09460). OpenSTEP names it as the source of SPP-001.
+12. W. A. Houlberg, K. C. Shaing, S. P. Hirshman and M. C. Zarnstorff, Phys. Plasmas 4, 3230 (1997).
