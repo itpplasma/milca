@@ -1,7 +1,8 @@
 !> v^2 in the curvature drift of the flux tube with v2_hermite (milca_gk_tube_nonlinear) against the ladder of the Hermite
 !! functions psi_m(v) = He_m(v) exp(-v^2/4)/(m! (2 pi)^(1/2))^(1/2), cut behind m = nv - 1 as the moments of GX:
 !!   v^2 psi_m = ((m + 1)(m + 2))^(1/2) psi_(m+2) + (2 m + 1) psi_m + (m (m - 1))^(1/2) psi_(m-2).
-!! The square at the nodes has the same elements but the last, nv - 1 in place of 2 nv - 1.
+!! The square at the nodes has the same elements but the last, nv - 1 in place of 2 nv - 1. The functions have a complex
+!! factor, because the real and the imaginary part take separate lines of the operator.
 !! usage: test_gk_tube_square CBC24_EIK
 program test_gk_tube_square
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -9,6 +10,7 @@ program test_gk_tube_square
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_rhs
     implicit none
     integer, parameter :: nv = 8
+    complex(dp), parameter :: factor = (1, 2)
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
@@ -36,7 +38,7 @@ program test_gk_tube_square
         cvd = s%cvd
         ! These functions have no density, so that phi = 0 and h = q
         do m = 3, nv - 1
-            s%q = spread(spread(spread(spread(cmplx(psi(:, m), 0, dp), 2, s%nmu), 3, s%nz), 4, s%nkx), 5, s%nky)
+            s%q = spread(spread(spread(spread(factor*psi(:, m), 2, s%nmu), 3, s%nz), 4, s%nkx), 5, s%nky)
             call gk_nl_rhs(s, s%q, d)
             s%cvd = 0
             call gk_nl_rhs(s, s%q, still)
@@ -49,7 +51,7 @@ program test_gk_tube_square
                 do i = 1, s%nkx
                     if (i == 1 .and. j == 1) cycle
                     do k = 1, s%nz
-                        wrong = max(wrong, maxval(abs(d(:, 2, k, i, j) - still(:, 2, k, i, j) + (0, 1)*cvd(k, i, j)*expected)))
+                        wrong = max(wrong, maxval(abs(d(:, 2, k, i, j) - still(:, 2, k, i, j) + (0, 1)*factor*cvd(k, i, j)*expected)))
                     end do
                 end do
             end do
