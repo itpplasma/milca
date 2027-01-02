@@ -178,6 +178,10 @@ program edge_transport_main
     ! early_markers > 0 are followed instead of atom_markers in all but the last five rounds, whose
     ! means halve the noise of the earlier ones each time.
     integer :: atom_markers = 0, atom_rounds = 0, ion_markers = 0, early_markers = 0
+    ! Once a round changes ln T, ln n and u/speed by less than rounds_settled, only the last five
+    ! follow. Each halves what is left, so an error of about rounds_settled/32 remains. 0 makes
+    ! all of atom_rounds.
+    real(dp) :: rounds_settled = 0
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -234,7 +238,7 @@ program edge_transport_main
         impurity_radiates, carbon_wall, chemical_yield, &
         radiator, radiator_share, radiator_rho, radiator_ne_tau, &
         atom_files, recycling, pump, pump_of_all, release_ev, &
-        atom_limit, atom_markers, early_markers, atom_rounds, reflection_files, side_files, &
+        atom_limit, atom_markers, early_markers, rounds_settled, atom_rounds, reflection_files, side_files, &
         molecule_file, hydrogen_file, wall_k, &
         ion_angle_deg, ion_impact, side_release, mirror, ion_markers, density_separatrix_m3, &
         density_place_m
@@ -249,6 +253,7 @@ program edge_transport_main
     !> Means of the particles over the rounds and the last round that is complete.
     real(dp), allocatable :: mean_tally(:, :)
     integer :: rounds_done = 0
+    integer :: last_round = huge(1)    ! that rounds_settled leaves
     real(dp) :: moved = 1    ! largest change of ln T, ln n and u/speed by the last round
     !> Heat of the ions and push without the atoms of carbon.
     real(dp), allocatable :: heat_alone(:), push_alone(:)
@@ -1578,7 +1583,10 @@ contains
             print '(a, i3, 2es10.2)', ' atoms as particles, change', round, moved, &
                 sqrt(sum(m%vol*(flow%y(3, :) - old(3, :))**2)/sum(m%vol))
             rounds_done = round
+            if (moved < rounds_settled) last_round = min(last_round, round + 5)
+            atom_rounds = min(atom_rounds, last_round)
             call pass_rounds(writing=.true.)
+            if (round >= atom_rounds) exit
         end do
     end subroutine kinetic_atoms
 
@@ -1611,9 +1619,11 @@ contains
         call f%pass_fixed(flow%atoms)
         flow%fuel = balance(1); flow%side = balance(2:4); flow%defect = balance(5:6)
         flow%change = balance(7); flow%inner = balance(8:10)
-        balance(:2) = [flow%dirt, moved]
-        call f%pass_fixed(balance(:2))
+        balance(:3) = [flow%dirt, moved, real(last_round, dp)]
+        call f%pass_fixed(balance(:3))
         flow%dirt = balance(1); moved = balance(2)
+        if (rounds_settled > 0) last_round = nint(balance(3))
+        atom_rounds = min(atom_rounds, last_round)
         call f%pass(flow%iterations)
         call f%close()
         if (.not. f%ok) error stop 'edge_transport: file of the rounds'
