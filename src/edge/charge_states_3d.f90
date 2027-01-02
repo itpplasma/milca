@@ -260,8 +260,8 @@ contains
         integer, allocatable :: row(:), col(:)
         real(dp), allocatable :: v(:)
         real(dp) :: flux, energy(2), past(m%n), v1(2), part(9)
-        integer :: l, i, id(6), top, id1(9)
-        top = 28*size(m%face, 2) + 15*size(m%rim, 2)
+        integer :: l, i, id(size(m%face, 1)), top, id1(9)
+        top = 4*(size(m%face, 1) + 1)*size(m%face, 2) + (2*size(m%face, 1) + 3)*size(m%rim, 2)
         allocate (row(top), col(top), v(top))
         top = 0
         do l = 1, size(m%face, 2)
@@ -271,12 +271,12 @@ contains
             do i = 1, 2
                 call put(id(1), id(i), flux/2); call put(id(2), id(i), -flux/2)
             end do
-            do i = 1, 6
+            do i = 1, size(m%face, 1)
                 call put(id(i), id(2), m%turn(i, l)*energy(2))
                 call put(id(i), id(1), -m%turn(i, l)*energy(1))
             end do
             ! Both orders, so that the matrix and its transpose share the pattern.
-            do i = 1, 6
+            do i = 1, size(m%face, 1)
                 call put(id(1), id(i), 0.0_dp); call put(id(2), id(i), 0.0_dp)
             end do
         end do
@@ -285,7 +285,7 @@ contains
         do l = 1, size(m%rim, 2)
             id = m%rim(:, l)
             energy(1) = strength(id(1))*(exp(y(2, id(1))) + mass*(speed*y(4, id(1)))**2/(2*qe))/k
-            do i = 1, 6
+            do i = 1, size(m%face, 1)
                 call put(id(i), id(1), -m%turn_rim(i, l)*energy(1)); call put(id(1), id(i), 0.0_dp)
             end do
             if (.not. present(passing)) cycle

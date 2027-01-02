@@ -603,7 +603,7 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/edge/cells.f90 src/edge/test_collisions.f90 src/edge/plasma_mc.f90)
 # Transport in three dimensions from the axis to the wall (docs/transport-3d.md).
 target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
-    src/edge/field_aligned_mesh.f90)
+    src/edge/field_aligned_mesh.f90 src/edge/aligned_mesh.f90)
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/edge/state_file.f90 src/edge/heat_3d.f90
     src/edge/atoms_3d.f90 src/edge/atoms_kinetic_3d.f90 src/edge/flow_3d.f90
@@ -612,7 +612,7 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
-foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
+foreach(check conservation exchange_place derivative two_point line order aligned aligned_drift pollution island walk radius boxes loads
         coupled refactor between_grids flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift drift_wall surface_steps drift_sheath viscosity wall_viscosity charge_states charge_drifts limits low_collisionality mixture impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment cold_node inner_surface inner_drift)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})

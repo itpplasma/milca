@@ -268,6 +268,19 @@ The places of the entries of the matrix do not change between the steps of Newto
 Factors serve later steps, also those of the next round of particles, as preconditioner of the iteration until it needs many steps. Threads that move between cores make the
 barriers slow, so runs with many threads set `OMP_PROC_BIND=true`.
 
+## Cells along the magnetic surfaces
+
+`aligned_build` fills the same mesh `fa_mesh_t` from quadrilateral cells in \(R,Z\) whose sides lie on magnetic surfaces or across them, in an axisymmetric field. All equations
+of this page hold on it unchanged. Edge codes for tokamaks use such cells, so their grids can be read and their solutions compared cell by cell. Stellarators, islands and stochastic regions need the grid in \(R,Z\).
+
+- **Along the field.** A leg joins the centres of two cells of one flux tube. Its cross section is the flux of \(\mathbf B\) through the common side over \(|B|\), half for each of the two legs, and its length
+  that of the field line from one centre through the side to the other. There is no interpolation and so no conduction across the surfaces by it. At a plate the leg ends on the side of the cell.
+- **Across the field.** Each quarter of a cell takes the gradient from the differences to its two neighbours, with the tensor of the grid in \(R,Z\). Sides need not be at right angles to the surfaces.
+- **Drifts.** \(\mathbf E\times\mathbf B\) moves the volume \(2\pi\frac{R}{B_\phi}(\phi_2-\phi_1)\) per time through the side between the corners 1 and 2. The potential of a corner comes from all cells around it,
+  eight at an X-point, with the weights closest to their mean that are exact for a linear field. One potential per corner keeps the flow of a uniform plasma free of divergence. At the edge of the plasma it is the mean.
+
+Tests: `heat_3d_aligned` solves for a given temperature on straight and twisted cells, also with 1e8 times the conduction along the field, and `heat_3d_aligned_drift` compares the drifts with their exact divergences. Both converge with the square of the cell size.
+
 ## Plasma between magnetic surfaces
 
 Edge codes solve the plasma between a surface inside the separatrix and one in the vacuum. `inner_at_m`, `outer_at_m` and `private_at_m` \(=R,Z\) cut an axisymmetric
