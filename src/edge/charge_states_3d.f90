@@ -60,7 +60,7 @@ contains
         !> Drifts of every charge and the largest exchange between cells that they ask for.
         type(csc_t), allocatable :: move(:), back1(:)
         real(dp), allocatable :: old(:)
-        real(dp), parameter :: settled = 1e-3_dp
+        real(dp), parameter :: settled = 1e-4_dp
         integer, parameter :: rounds = 30
         z = size(imp%ionisation, 1) + 1
         allocate (give(z, m%nlegs), take(z, m%nlegs), conduct(z, m%nlegs))
@@ -135,7 +135,6 @@ contains
             call solver_solve(solver, m, a, b, x, ok)
             if (.not. ok .or. .not. allocated(move)) exit
             if (round > 1) then
-                x = (x + old)/2
                 ok = maxval(abs(x - old)) < settled*maxval(abs(x))
                 if (ok) exit
             end if
@@ -165,10 +164,12 @@ contains
         !> The mean of two cells on their face lets values alternate, since the drifts carry more
         !> than diffusion does. Exchange between cells with the largest rate that the drifts ask
         !> for makes the scheme that of the upstream cell. It counts with the square of the
-        !> relative difference of the cells, all of it in the first round.
+        !> relative difference of the cells, rate (a - b)^3/(a + b)^2, all of it in the first round.
+        !> The others are steps of Newton. As the term is of first degree in the densities, its
+        !> derivatives times the densities are the term itself.
         subroutine drifts()
             integer :: k1, j1, i1, p1
-            real(dp) :: rate, fade, ends(2)
+            real(dp) :: rate, up, down, ends(2)
             do k1 = 1, z
                 at = (k1 - 1)*m%n
                 call add(move(k1))
@@ -178,13 +179,15 @@ contains
                         if (i1 >= j1) cycle
                         rate = max(move(k1)%val(p1), back1(k1)%val(p1), 0.0_dp)
                         if (.not. rate > 0) cycle
-                        fade = 1
+                        up = 1; down = 1
                         if (round > 1) then
-                            ends = max(old(at + [i1, j1]), 0.0_dp)
-                            fade = ((ends(1) - ends(2))/max(sum(ends), tiny(1.0_dp)))**2
+                            ends = max(old(at + [i1, j1]), 0.0_dp)/ &
+                                max(sum(old(at + [i1, j1]), old(at + [i1, j1]) > 0), tiny(1.0_dp))
+                            up = (ends(1) - ends(2))**2*(ends(1) + 5*ends(2))
+                            down = (ends(1) - ends(2))**2*(5*ends(1) + ends(2))
                         end if
-                        call put(at + i1, at + i1, rate*fade); call put(at + i1, at + j1, -rate*fade)
-                        call put(at + j1, at + j1, rate*fade); call put(at + j1, at + i1, -rate*fade)
+                        call put(at + i1, at + i1, rate*up); call put(at + i1, at + j1, -rate*down)
+                        call put(at + j1, at + j1, rate*down); call put(at + j1, at + i1, -rate*up)
                     end do
                 end do
             end do

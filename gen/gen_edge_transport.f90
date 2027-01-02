@@ -18,6 +18,7 @@ program gen_edge_transport
     ! - target_flow: particles and kinetic energy into the wall, work of the pressure on
     !   the way, heat that the flow carries at the node and through the sheath, current and
     !   its power.
+    ! - side_flow: loss through a surface beside the node.
     ! - leg_current, cross_current: current along and across the field and its power.
     ! - carried_face: what the drift carries between two cells.
     ! - drift_moments, drift_fade, ion_drift_fade: what the magnetic drifts of moving ions
@@ -34,7 +35,7 @@ program gen_edge_transport
     type(leaf_writer_t) :: w
     type(expr_t) :: re, ri, la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
-        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, fast, along, &
+        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, fast, along, ls, &
         x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh, ga, gb, eta0, alp, hs, hot
 
 
@@ -211,6 +212,22 @@ program gen_edge_transport
         ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(re*exp(li))*te, &
         area*(n*(1 + along**2)*c - exp(li)*qe*(re*exp(ye) + ri*exp(yi))), power, rat(5_8, 2_8)*re*(1 - lim)*power*qe*exp(ze), &
         gas*sqrt(mi*c)])
+
+    ! Loss al n cs of the ions and be n cs T of the heat through a surface at the distance del
+    ! from the node, per area. ls, ze and zi hold at the surface. rn, re and ri, which vanish
+    ! there, equate the losses with the diffusion and conduction from the node.
+    ls = sym('ls'); d = sym('d')
+    c = sqrt(qe*(sym('re')*exp(ze) + sym('ri')*exp(zi))/mi)*exp(ls)
+    gas = sym('al')*c
+    fa = sym('be')*c*qe*exp(ze); fb = sym('be')*c*qe*exp(zi)
+    call emit_all('side_flow', [character(3) :: 'li', 'ye', 'yi', 'ls', 'ze', 'zi'], &
+        [character(4) :: 'al', 'be', 'del', 'd', 'chie', 'chii', 'mi', 'qe', 're', 'ri'], &
+        [character(3) :: 'n', 'e', 'i', 'rn', 're', 'ri'], [gas, fa, fb, &
+        d*(exp(li) - exp(ls)) - sym('del')*gas, &
+        sym('chie')*(exp(li) + exp(ls))/2*(exp(ye) - exp(ze)) + &
+        sym('del')*(rat(5_8, 4_8)*(exp(ye) + exp(ze))*gas - fa/qe), &
+        sym('chii')*(exp(li) + exp(ls))/2*(exp(yi) - exp(zi)) + &
+        sym('del')*(rat(5_8, 4_8)*(exp(yi) + exp(zi))*gas - fb/qe)])
 
     ! Ohm's law along the field.
     pa = sym('pa'); pb = sym('pb')

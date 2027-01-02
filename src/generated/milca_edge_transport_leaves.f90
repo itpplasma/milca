@@ -1173,6 +1173,111 @@ pure elemental subroutine target_flow(li, ye, yi, ph, v, ze, zi, x, sl, area, la
 end subroutine target_flow
 
 
+pure elemental subroutine side_flow(li, ye, yi, ls, ze, zi, al, be, del, d, chie, chii, mi, qe, re, &
+        ri, fn, fn_li, fn_ye, fn_yi, fn_ls, fn_ze, fn_zi, fe, fe_li, fe_ye, fe_yi, fe_ls, fe_ze, fe_zi, fi, &
+        fi_li, fi_ye, fi_yi, fi_ls, fi_ze, fi_zi, frn, frn_li, frn_ye, frn_yi, frn_ls, frn_ze, frn_zi, fre, &
+        fre_li, fre_ye, fre_yi, fre_ls, fre_ze, fre_zi, fri, fri_li, fri_ye, fri_yi, fri_ls, fri_ze, fri_zi)
+    real(dp), intent(in) :: li, ye, yi, ls, ze, zi, al, be, del, d, chie, chii, mi, qe, re, ri
+    real(dp), intent(out) :: fn, fn_li, fn_ye, fn_yi, fn_ls, fn_ze, fn_zi, fe, fe_li, fe_ye, fe_yi, &
+        fe_ls, fe_ze, fe_zi, fi, fi_li, fi_ye, fi_yi, fi_ls, fi_ze, fi_zi, frn, frn_li, frn_ye, frn_yi, &
+        frn_ls, frn_ze, frn_zi, fre, fre_li, fre_ye, fre_yi, fre_ls, fre_ze, fre_zi, fri, fri_li, fri_ye, &
+        fri_yi, fri_ls, fri_ze, fri_zi
+    real(dp) :: exp_ls, exp_ze, exp_ze_re, exp_zi, exp_zi_ri, qe_inv_mi, sqrt_prod, &
+        exp_ls_sqrt_prod, exp_ls_sqrt_prod_al, qe_inv_mi_inv_sqrt_prod, prod, prod_al, prod_al_exp_ze_re, &
+        prod_al_exp_zi_ri, be_qe, be_qe_exp_ls_sqrt_prod, prod_2, prod_3, exp_ls_be_qe, prod_exp_zi_ri, &
+        half_be_qe, prod_4, prod_exp_ze_re, exp_ls_sqrt_prod_del, exp_ls_sqrt_prod_del_al, exp_li, &
+        sqrt_prod_del, half_del, exp_ye, chie_exp_ze_m_exp_ye, half_exp_ls_p_exp_li, c5_4_al, total, &
+        half_exp_li, prod_5, prod_6, sqrt_prod_c5_4_al_m_be, exp_ls_del, exp_yi, chii_exp_zi_m_exp_yi, &
+        total_2, prod_7
+
+    exp_ls = exp(ls)
+    exp_ze = exp(ze)
+    exp_ze_re = exp_ze*re
+    exp_zi = exp(zi)
+    exp_zi_ri = exp_zi*ri
+    qe_inv_mi = qe/mi
+    sqrt_prod = sqrt(qe_inv_mi*(exp_ze_re + exp_zi_ri))
+    exp_ls_sqrt_prod = exp_ls*sqrt_prod
+    exp_ls_sqrt_prod_al = exp_ls_sqrt_prod*al
+    qe_inv_mi_inv_sqrt_prod = qe_inv_mi/sqrt_prod
+    prod = exp_ls*qe_inv_mi_inv_sqrt_prod
+    prod_al = prod*al
+    prod_al_exp_ze_re = prod_al*exp_ze_re
+    prod_al_exp_zi_ri = prod_al*exp_zi_ri
+    be_qe = be*qe
+    be_qe_exp_ls_sqrt_prod = be_qe*exp_ls_sqrt_prod
+    prod_2 = be_qe_exp_ls_sqrt_prod*exp_ze
+    prod_3 = qe_inv_mi_inv_sqrt_prod*0.5_dp
+    exp_ls_be_qe = exp_ls*be_qe
+    prod_exp_zi_ri = prod*exp_zi_ri
+    half_be_qe = be_qe*0.5_dp
+    prod_4 = be_qe_exp_ls_sqrt_prod*exp_zi
+    prod_exp_ze_re = prod*exp_ze_re
+    exp_ls_sqrt_prod_del = exp_ls_sqrt_prod*del
+    exp_ls_sqrt_prod_del_al = exp_ls_sqrt_prod_del*al
+    exp_li = exp(li)
+    sqrt_prod_del = sqrt_prod*del
+    half_del = del*0.5_dp
+    exp_ye = exp(ye)
+    chie_exp_ze_m_exp_ye = chie*(exp_ze - exp_ye)
+    half_exp_ls_p_exp_li = (exp_ls + exp_li)*0.5_dp
+    c5_4_al = al*1.25_dp
+    total = c5_4_al*(exp_ze + exp_ye) - exp_ze*be
+    half_exp_li = exp_li*0.5_dp
+    prod_5 = exp_ls_sqrt_prod_del_al*1.25_dp
+    prod_6 = half_exp_ls_p_exp_li*chie
+    sqrt_prod_c5_4_al_m_be = sqrt_prod*(c5_4_al - be)
+    exp_ls_del = exp_ls*del
+    exp_yi = exp(yi)
+    chii_exp_zi_m_exp_yi = chii*(exp_zi - exp_yi)
+    total_2 = c5_4_al*(exp_yi + exp_zi) - exp_zi*be
+    prod_7 = half_exp_ls_p_exp_li*chii
+    fn = exp_ls_sqrt_prod_al
+    fn_li = 0
+    fn_ye = 0
+    fn_yi = 0
+    fn_ls = exp_ls_sqrt_prod_al
+    fn_ze = prod_al_exp_ze_re*0.5_dp
+    fn_zi = prod_al_exp_zi_ri*0.5_dp
+    fe = prod_2
+    fe_li = 0
+    fe_ye = 0
+    fe_yi = 0
+    fe_ls = prod_2
+    fe_ze = exp_ls_be_qe*exp_ze*(sqrt_prod + prod_3*exp_ze_re)
+    fe_zi = exp_ze*prod_exp_zi_ri*half_be_qe
+    fi = prod_4
+    fi_li = 0
+    fi_ye = 0
+    fi_yi = 0
+    fi_ls = prod_4
+    fi_ze = half_be_qe*prod_exp_ze_re*exp_zi
+    fi_zi = exp_ls_be_qe*exp_zi*(sqrt_prod + prod_3*exp_zi_ri)
+    frn = -exp_ls_sqrt_prod_del_al - d*(exp_ls - exp_li)
+    frn_li = exp_li*d
+    frn_ye = 0
+    frn_yi = 0
+    frn_ls = -exp_ls*(d + sqrt_prod_del*al)
+    frn_ze = -prod_al_exp_ze_re*half_del
+    frn_zi = -prod_al_exp_zi_ri*half_del
+    fre = exp_ls_sqrt_prod_del*total - chie_exp_ze_m_exp_ye*half_exp_ls_p_exp_li
+    fre_li = -chie_exp_ze_m_exp_ye*half_exp_li
+    fre_ye = exp_ye*(prod_5 + prod_6)
+    fre_yi = 0
+    fre_ls = -exp_ls*(chie_exp_ze_m_exp_ye*0.5_dp - sqrt_prod_del*total)
+    fre_ze = -exp_ze*(prod_6 - exp_ls_del*(sqrt_prod_c5_4_al_m_be + prod_3*total*re))
+    fre_zi = prod_exp_zi_ri*half_del*total
+    fri = exp_ls_sqrt_prod_del*total_2 - half_exp_ls_p_exp_li*chii_exp_zi_m_exp_yi
+    fri_li = -half_exp_li*chii_exp_zi_m_exp_yi
+    fri_ye = 0
+    fri_yi = exp_yi*(prod_5 + prod_7)
+    fri_ls = -exp_ls*(chii_exp_zi_m_exp_yi*0.5_dp - sqrt_prod_del*total_2)
+    fri_ze = prod_exp_ze_re*half_del*total_2
+    fri_zi = -exp_zi*(prod_7 - exp_ls_del*(sqrt_prod_c5_4_al_m_be + prod_3*total_2*ri))
+
+end subroutine side_flow
+
+
 pure elemental subroutine leg_current(la, lb, ea, eb, pa, pb, kap0, m, lc, s, area, qe, up, alp, &
         alf, hs, hot, fj, fj_la, fj_lb, fj_ea, fj_eb, fj_pa, fj_pb, fq, fq_la, fq_lb, fq_ea, fq_eb, fq_pa, &
         fq_pb, fw, fw_la, fw_lb, fw_ea, fw_eb, fw_pa, fw_pb)
