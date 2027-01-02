@@ -19,7 +19,7 @@ module milca_field_aligned_mesh
     use milca_edge_fieldline, only: fieldline_step, fieldline_follow, LINE_HIT, LINE_FAILED
     implicit none
     private
-    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_cut, fa_onto, &
+    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_span, fa_cut, fa_onto, &
         fa_from
 
     integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
@@ -72,10 +72,11 @@ module milca_field_aligned_mesh
         !> the divergence of a flow along the wall needs them.
         integer, allocatable :: rim(:, :)
         real(dp), allocatable :: turn_rim(:, :)
-        real(dp), allocatable :: span_rim(:)    !< R/B_phi there
+        real(dp), allocatable :: span_rim(:)    !< span there
+        real(dp), allocatable :: span(:)        !< fa_span of every node
         integer, allocatable :: past(:, :)      !< place (i, j, plane) in the grid behind it
         !> Volume per time and eV that the gradient and curvature of the field move out through
-        !> it, those of 2 T/(e B R) along Z.
+        !> it, -2 pi times the change of span from its first to its second end.
         real(dp), allocatable :: lift(:)
         !> Side faces of cells next to the wall [m^2], per node.
         real(dp), allocatable :: side(:)
@@ -167,7 +168,7 @@ contains
         end do
         if (m%n == 0) return
         m%before = [(count(m%id(:, :, :k) > 0), k=0, m%stored)]
-        allocate (m%x(3, m%n), m%b(3, m%n), m%vol(m%n), m%side(m%n))
+        allocate (m%x(3, m%n), m%b(3, m%n), m%vol(m%n), m%side(m%n), m%span(m%n))
         do k = 1, m%stored
             do j = 1, nz
                 do i = 1, nr
@@ -190,7 +191,9 @@ contains
         end do
         if (bad > 0) return
         call plane_links(m, dphi*copies)
-        call plane_faces(m, dphi*copies, leaving)
+        m%span = [(fa_span(m%x(1, a), m%b(:, a), m%stored == 1), a=1, m%n)]
+        call plane_faces(m, field, dphi*copies, leaving, bad)
+        if (bad > 0) return
         m%near = [(max(t(-1, a)%tri, t(1, a)%tri) > 0, a=1, m%n)]
         open_line = m%near
         if (allocated(grid%open)) open_line = open_line .or. pack(grid%open, m%id > 0)
@@ -537,19 +540,35 @@ contains
         end do
     end subroutine doors
 
-    !> With b . grad(phi) = 0 the drift across the field moves plasma through the plane with
-    !> e_phi x grad(phi)/B_phi. The difference of the potential between the ends of a face,
-    !> each the mean of the nodes around it, makes a uniform plasma flow without divergence
-    !> but for the gradient of R/B_phi.
+    !> Weight of the drifts in the plane. Out of a cell the potential phi carries the volume
+    !> 2 pi span (phi_2 - phi_1) through the face from 1 to 2, and the gradient and curvature of
+    !> the field carry -2 pi T/e (span_2 - span_1).
+    !> In axisymmetry both are exact with R B_phi/B^2, which is the flux of curl(B/B^2) for a
+    !> vacuum field. In the planes of a stellarator it is R/B_phi: with b . grad(phi) = 0 the
+    !> drift moves plasma through the plane with e_phi x grad(phi)/B_phi, and the rest goes along
+    !> the field.
+    pure real(dp) function fa_span(r, b, axisymmetric) result(span)
+        real(dp), intent(in) :: r, b(3)
+        logical, intent(in) :: axisymmetric
+        span = r/b(2)
+        if (axisymmetric) span = r*b(2)/dot_product(b, b)
+    end function fa_span
+
+    !> The difference of the potential between the ends of a face, each the mean of the nodes
+    !> around it, makes a uniform plasma flow without divergence but for the gradient of span.
     !> leaving is the flux of B [T m^2] out of each cell through faces without a neighbour and the
     !> sum of its magnitudes.
-    subroutine plane_faces(m, angle, leaving)
+    subroutine plane_faces(m, field, angle, leaving, bad)
         type(fa_mesh_t), intent(inout) :: m
+        class(edge_field_t), intent(in) :: field
         real(dp), intent(in) :: angle
         real(dp), allocatable, intent(out) :: leaving(:, :)
+        integer, intent(out) :: bad        !< ends of faces where the field failed
         integer :: i, j, k, l, pass, along, a, b, e(2), id(6), rims, way
-        real(dp) :: c(6), wide
+        real(dp) :: c(6), wide, step(2), at(2), b3(3), span(2)
+        integer :: s, st
         allocate (leaving(2, m%n), source=0.0_dp)
+        bad = 0
         do pass = 1, 2
             l = 0; rims = 0
             do k = 1, m%stored
@@ -566,12 +585,16 @@ contains
                                 call ends(way*e)
                                 m%rim(:, rims) = merge(id, a, id > 0)
                                 m%past(:, rims) = [i + way*e(1), j + way*e(2), k]
-                                m%lift(rims) = merge(0.0_dp, way*2*angle*(m%grid%r(2, k) - &
-                                    m%grid%r(1, k))/m%b(2, a), along == 1)
-                                ! R B_phi hardly changes over a cell.
-                                wide = merge(m%grid%r(2, k) - m%grid%r(1, k), 0.0_dp, along == 1)
-                                m%span_rim(rims) = m%x(1, a)/m%b(2, a)* &
-                                    (1 + (1 + way*wide/m%x(1, a))**2)/2
+                                step = [m%grid%r(2, k) - m%grid%r(1, k), &
+                                    m%grid%z(2, k) - m%grid%z(1, k)]/2
+                                do s = 1, 2
+                                    at = m%x([1, 3], a) + step*(way*e + (2*s - 3)*(1 - e))
+                                    call edge_field_cyl(field, at(1), m%x(2, a), at(2), b3, st)
+                                    if (st /= FIELD_OK) bad = bad + 1
+                                    span(s) = fa_span(at(1), b3, m%stored == 1)
+                                end do
+                                m%span_rim(rims) = sum(span)/2
+                                m%lift(rims) = -way*(3 - 2*along)*angle*(span(2) - span(1))
                                 wide = way*angle*m%x(1, a)*merge(m%b(1, a)*(m%grid%z(2, k) - &
                                     m%grid%z(1, k)), m%b(3, a)*(m%grid%r(2, k) - m%grid%r(1, k)), along == 1)
                                 leaving(:, a) = leaving(:, a) + [wide, abs(wide)]
@@ -583,8 +606,7 @@ contains
                             call ends(e)
                             m%face(:, l) = merge(id, a, id > 0)
                             m%beyond(:, l) = [node(i - e(1), j - e(2)), node(i + 2*e(1), j + 2*e(2))]
-                            m%turn(:, l) = c*angle*(3 - 2*along)*sum(m%x(1, [a, b]) &
-                                /m%b(2, [a, b]))/2
+                            m%turn(:, l) = c*angle*(3 - 2*along)*sum(m%span([a, b]))/2
                         end do
                     end do
                 end do

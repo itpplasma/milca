@@ -209,12 +209,13 @@ within 0.2 % (`closed_surface` of `test_heat_3d`). The current along the field b
 E x B carries \(n\), \(m_inu\) and \(\frac52nT\) through the faces of the cells in the plane,
 
 $$\mathbf v_E=\frac{\mathbf B\times\nabla\phi}{B^2},\qquad
-\Big(\int\mathbf v_E\cdot d\mathbf S\Big)_{\varphi}=2\pi\frac{R}{B_\varphi}\,(\phi_2-\phi_1), \tag{17}$$
+\Big(\int\mathbf v_E\cdot d\mathbf S\Big)_{\varphi}=2\pi w\,(\phi_2-\phi_1),\qquad w=\frac{RB_\varphi}{B^2}, \tag{17}$$
 
-with the potentials at the two ends of a face, so that a constant \(R/B_\varphi\) makes the flow free of sources. (17) sets \(B=B_\varphi\), an error of
-\((B_p/B_\varphi)^2\), and drops the flow out of the plane. The magnetic drifts have the
+with the potentials at the two ends of a face, so that a constant \(w\) makes the flow free of sources. In axisymmetry (17) is exact. \(B_p\) is small in \(w\) but not in its slope, which drives the magnetic drifts:
+\(B_p^2/B^2\) changes over the minor radius and \(R\) over the major one. With \(w=R/B_\varphi\) the drift across the surfaces at the outer midplane of TCV is up to 20 % too large. In the planes of a stellarator \(w=R/B_\varphi\), the flow
+through the plane of a potential that is constant along the field, and the rest of the flow out of the plane is dropped. The magnetic drifts have the
 divergence of \(\mathbf b\times\nabla p/(eB)\) and are built as the adjoint of the work of E x B. The sum of all powers therefore stays that of
-the walls. At the wall a cell lacks faces. The work and its adjoint include them, and the plasma that E x B brings passes them into the sheath by (17a). The flux \(\mathbf b\times\nabla p/(eB)\) differs from that of the guiding centres, \(2p/(eBR)\) along \(Z\), by a curl, which would otherwise
+the walls. At the wall a cell lacks faces. The work and its adjoint include them, and the plasma that E x B brings passes them into the sheath by (17a). The flux \(\mathbf b\times\nabla p/(eB)\) differs from that of the guiding centres, \(p/e\) times the curl of \(\mathbf B/B^2\), by a curl, which would otherwise
 carry plasma from one side of the largest pressure on a plate to the other, by \(R/2L_p\) times the drift where \(p\) changes over \(L_p\) along the wall.
 
 Ions arrive at the wall with the speed of sound along the normal component \(b_n\) of the field, drifts included. The flow along the field then has the share \(s\) of it,

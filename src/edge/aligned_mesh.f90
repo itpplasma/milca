@@ -4,7 +4,7 @@
 module milca_aligned_mesh
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_field, only: edge_field_t, edge_field_cyl, FIELD_OK
-    use milca_field_aligned_mesh, only: fa_mesh_t, FA_OK, FA_BAD_INPUT, FA_FIELD
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_span, FA_OK, FA_BAD_INPUT, FA_FIELD
     implicit none
     private
     public :: aligned_cells_t, aligned_build
@@ -26,8 +26,8 @@ contains
         type(aligned_cells_t), intent(in) :: cells
         integer, intent(out) :: status
         integer, allocatable :: beside(:, :)
-        real(dp), allocatable :: middle(:, :, :), b(:, :, :), flux(:, :)
-        real(dp) :: p(2, 4), d(2), xa(2), side(2, 2), part(2)
+        real(dp), allocatable :: middle(:, :, :), b(:, :, :), flux(:, :), span(:, :)
+        real(dp) :: at(3), p(2, 4), d(2), xa(2), side(2, 2), part(2)
         integer :: a, s, c, l, k, bad, st, pair(2)
         status = FA_BAD_INPUT
         m%n = size(cells%cell, 2); m%stored = 1; m%before = [0, m%n]
@@ -35,8 +35,8 @@ contains
         if (any(cells%cell < 1 .or. cells%cell > size(cells%corner, 2))) return
         call neighbours(cells, beside)
         if (any(beside < 0)) return
-        allocate (m%x(3, m%n), m%b(3, m%n), m%vol(m%n), m%side(m%n), source=0.0_dp)
-        allocate (middle(2, 4, m%n), b(3, 4, m%n), flux(4, m%n))
+        allocate (m%x(3, m%n), m%b(3, m%n), m%vol(m%n), m%side(m%n), m%span(m%n), source=0.0_dp)
+        allocate (middle(2, 4, m%n), b(3, 4, m%n), flux(4, m%n), span(4, m%n))
         bad = 0
         do a = 1, m%n
             p = cells%corner(:, cells%cell(:, a))
@@ -45,8 +45,12 @@ contains
             m%x(:, a) = [xa(1), 0.0_dp, xa(2)]
             call edge_field_cyl(field, xa(1), 0.0_dp, xa(2), m%b(:, a), st)
             if (st /= FIELD_OK) bad = bad + 1
+            m%span(a) = fa_span(xa(1), m%b(:, a), .true.)
             do s = 1, 4
                 call through(p(:, s), p(:, modulo(s, 4) + 1), middle(:, s, a), b(:, s, a), flux(s, a))
+                call edge_field_cyl(field, p(1, s), 0.0_dp, p(2, s), at, st)
+                if (st /= FIELD_OK) bad = bad + 1
+                span(s, a) = fa_span(p(1, s), at, .true.)
                 if (modulo(s, 2) == 1 .and. beside(s, a) == 0) m%side(a) = m%side(a) + &
                     2*pi*middle(1, s, a)*norm2(p(:, modulo(s, 4) + 1) - p(:, s))
             end do
@@ -112,7 +116,7 @@ contains
             end do
         end do
         m%link = m%link(:, :m%nlinks); m%c = m%c(:, :m%nlinks)
-        call faces(m, cells, beside, middle, b)
+        call faces(m, cells, beside, span)
     contains
         !> Length of a field line from the centre of the cell a1 to its side s1, and the integral of
         !> |B| along it.
@@ -145,14 +149,14 @@ contains
         end subroutine through
     end subroutine aligned_build
 
-    !> E x B moves the volume 2 pi R/B_phi (phi_2 - phi_1) per time out of a cell through the
-    !> side from corner 1 to 2, which runs around it against the clock. Each corner has one
-    !> potential, so that the sum around a cell vanishes for a constant R/B_phi.
-    subroutine faces(m, cells, beside, middle, b)
+    !> E x B moves the volume 2 pi span (phi_2 - phi_1) per time out of a cell through the
+    !> side from corner 1 to 2, which runs around it against the clock (fa_span). Each corner has
+    !> one potential, so that the sum around a cell vanishes for a constant span.
+    subroutine faces(m, cells, beside, span)
         type(fa_mesh_t), intent(inout) :: m
         type(aligned_cells_t), intent(in) :: cells
         integer, intent(in) :: beside(:, :)
-        real(dp), intent(in) :: middle(:, :, :), b(:, :, :)   !< (R, Z) and field on the sides
+        real(dp), intent(in) :: span(:, :)   !< fa_span at the first corner of each side
         integer, allocatable :: around(:, :), many(:)
         real(dp), allocatable :: share(:, :)
         real(dp) :: w
@@ -194,15 +198,15 @@ contains
                     past(2) = beside(modulo(v + 1, 4) + 1, other)
                     m%beyond(:, n1) = past
                     id = [i, other]
-                    w = pi*sum(m%x(1, id)/m%b(2, id))
+                    w = pi*sum(m%span(id))
                     call stencil(m%face(:, n1), m%turn(:, n1))
                 else
                     n2 = n2 + 1
                     id = i
-                    m%span_rim(n2) = middle(1, j, i)/b(2, j, i)
+                    m%span_rim(n2) = (span(j, i) + span(modulo(j, 4) + 1, i))/2
                     w = 2*pi*m%span_rim(n2)
                     call stencil(m%rim(:, n2), m%turn_rim(:, n2))
-                    m%lift(n2) = -4*pi*(cells%corner(1, ends(2)) - cells%corner(1, ends(1)))/b(2, j, i)
+                    m%lift(n2) = -2*pi*(span(modulo(j, 4) + 1, i) - span(j, i))
                 end if
             end do
         end do
