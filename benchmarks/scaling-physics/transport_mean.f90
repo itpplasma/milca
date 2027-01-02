@@ -12,9 +12,10 @@ program transport_mean
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport, only: profile_input_t, profile_state_t, profile_observables, inputs, observables, &
         composition
+    use milca_plasma_response, only: plasma_t, plasma_tokamak
     use scaling_table, only: read_table, split
     implicit none
-    real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi, qe = 1.602176634e-19_dp, edge = 0.9_dp
+    real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp
     integer, parameter :: known = 7, varied = 4
     !> Standard deviations: the published ranges of spread_input, and 0.5 of ln of the edge pressure: 0.35
     !! against four measured heights and 1.6 times 0.32 between the calculated ones and the law below
@@ -95,22 +96,18 @@ contains
         type(profile_input_t) :: input
         type(profile_state_t) :: state
         character(:), allocatable :: message
-        real(dp) :: a, power, bp, q, pressure, main, ions, pair, n0, n1, value(observables), change(observables, inputs), w
+        type(plasma_t) :: plasma
+        real(dp) :: power, edge, pressure, main, ions, pair, n0, n1, value(observables), change(observables, inputs), w
         good = .false.; ln_tau = 0; slope = 0
-        a = x(8)*x(5); power = x(4)*1e6_dp
-        case%major = x(5); case%minor = a; case%elongation = x(7); case%field = x(2); case%edge = edge; case%cells = cells
-        q = pi*a**2*x(2)*(1 + x(7)**2)/(mu0*x(5)*x(1)*1e6_dp)
-        case%iota(:2) = [1.0_dp, 1/q - 1]
+        power = x(4)*1e6_dp
+        plasma = plasma_tokamak(x(1)*1e6_dp, x(2), x(3)*1e19_dp, power, x(5), x(7), x(8), x(9), cells)
+        case = plasma%case; edge = case%edge; pressure = plasma%barrier
         ! The line average of 1 - p rho^2
         n0 = x(3)*1e19_dp/(1 - p(4)/3); n1 = n0*(1 - p(4)*edge**2)
         case%density(:2) = [n0, -n0*p(4)]
         case%power_e = p(1)*power; case%power_i = (1 - p(1))*power; case%width_e = p(3); case%width_i = p(3)
-        case%model%mass = x(9); case%model%zeff = p(2); case%model%impurity_charge = 6
+        case%model%zeff = p(2)
         call composition(case%model, main, ions, pair)
-        ! Pressure of an edge barrier with the width 0.076 beta_p^0.5 of EPED and beta_N = 8.12 width^(3/4), the
-        ! mean of the heights that MILCA calculates for ITER, JET, Alcator C-Mod and two DIII-D plasmas
-        bp = mu0*x(1)*1e6_dp/(2*pi*a*sqrt((1 + x(7)**2)/2))
-        pressure = (8.12_dp*0.076_dp**0.75_dp*x(1)*x(2)/(100*a)*bp**(-0.75_dp))**1.6_dp/(2*mu0)
         case%edge_te = pressure/(n1*(1 + ions)*qe); case%edge_ti = case%edge_te; case%centre = 3*case%edge_te
         case%mode_radii = modes
         call profile_case_build(case, case%cells, g, input, message)
@@ -120,7 +117,7 @@ contains
         call profile_observables(g, case%model, input, state, value, change)
         ! Outside of the edge the pressure falls linearly in rho to zero: mean over the volume
         ! integral_e^1 (1 - r)/(1 - e) 2 r dr = (1 - e)(1 + 2 e)/3
-        w = 1.5_dp*pressure*2*pi**2*x(5)*a**2*x(7)*(1 - edge)*(1 + 2*edge)/3
+        w = 1.5_dp*pressure*2*pi**2*x(5)*case%minor**2*x(7)*(1 - edge)*(1 + 2*edge)/3
         ln_tau = log((value(4) + w)/power)
         slope(:inputs) = change(4, :)*value(4)/(value(4) + w)
         slope(inputs + 1) = slope(4) + slope(5) + w/(value(4) + w)

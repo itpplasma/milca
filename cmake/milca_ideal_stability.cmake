@@ -739,7 +739,7 @@ add_executable(profile_transport app/profile_transport.f90)
 target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
 # Needs the ITPA confinement database, which is not part of this repository
 add_executable(benchmark_transport_mean EXCLUDE_FROM_ALL benchmarks/scaling-physics/transport_mean.f90)
-target_link_libraries(benchmark_transport_mean PRIVATE milca_ideal_vmec benchmark_scaling_table)
+target_link_libraries(benchmark_transport_mean PRIVATE milca_operating_profiles benchmark_scaling_table)
 add_executable(benchmark_stellarator_tube EXCLUDE_FROM_ALL
     benchmarks/scaling-physics/configurations/stellarator_tube.f90)
 target_link_libraries(benchmark_stellarator_tube PRIVATE milca_ideal_vmec)

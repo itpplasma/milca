@@ -1,0 +1,424 @@
+module milca_joint_model
+    !! Joint model of stored energies and temperatures of tokamaks and stellarators (docs/joint-posterior.md).
+    !! All plasmas obey the same balances and share the unknown parts of the transport. Devices, their
+    !! classes and single plasmas deviate from it inside the equations. What enters nearly linearly is
+    !! integrated out exactly, the rest is left to a sampler in the unit cube.
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64
+    use fortnum_rng, only: rng_t, rng_seed, rng_normal
+    use fortnum_status, only: fortnum_status_t, status_set, FORTNUM_OK, FORTNUM_DOMAIN_ERROR
+    use fortinfer_grouped, only: grouped_density
+    use fortinfer_surface, only: response_basis_t
+    use fortinfer_tails, only: normal_quantile
+    use milca_plasma_response
+    implicit none
+    private
+    public :: joint_model_t, joint_plasma_t, joint_prior_t, joint_likelihood, joint_unknowns
+
+    integer, parameter, public :: CONVENTIONAL = 1, SPHERICAL = 2, STELLARATOR = 3, classes = 3
+    !> Unknowns. The transfer is the spread between the classes, the next three are the deviations of the classes in
+    !! its units. The spreads are those between devices and between plasmas of a device
+    integer, parameter, public :: LEVEL = 1, ELECTRONS = 2, RESIDUAL = 3, LIMIT_I = 4, LIMIT_E = 5, LOSSES = 6, &
+        EXPONENT_Q = 7, BARRIER = 8, BARRIER_SPHERICAL = 9, BORDER = 10, EXPONENT_SIZE = 11, CRITICAL = 12, &
+        EXPONENT_BETA = 13, EXPONENT_COLLISIONS = 14, TRANSFER = 15, CLASS_1 = 16, SPREAD_FLUX = 19, &
+        SPREAD_BARRIER = 20, ROW_FLUX = 21, ROW_BARRIER = 22, ERROR_SCALE = 23, unknowns = 23
+    character(24), parameter, public :: unknown_name(unknowns) = [character(24) :: 'turbulence', 'electrons_over_ions', &
+        'residual_over_ions', 'threshold_ions', 'threshold_electrons', 'collisions', 'q_exponent', 'barrier', &
+        'barrier_spherical', 'border_stellarator', 'size_exponent', 'critical_size', 'beta_exponent', &
+        'collision_exponent', 'transfer', 'class_conventional', 'class_spherical', 'class_stellarator', 'device_flux', &
+        'device_barrier', 'plasma_flux', 'plasma_barrier', 'temperature_errors']
+    !> Measured quantities that count
+    integer, parameter, public :: measured = LOCAL_I
+
+    !> Centres and widths of the normal priors. The spreads and the transfer are positive halves of them
+    type :: joint_prior_t
+        real(dp) :: centre(unknowns) = 0
+        real(dp) :: width(unknowns) = [1.0_dp, 0.92_dp, 0.69_dp, 0.3_dp, 0.25_dp, 0.2_dp, 0.3_dp, 0.18_dp, 1.0_dp, 0.69_dp, &
+            0.15_dp, 0.41_dp, 0.3_dp, 0.3_dp, 0.5_dp, 1.0_dp, 1.0_dp, 1.0_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.5_dp]
+    end type joint_prior_t
+
+    !> One measured plasma. y: logarithms, error: their standard deviations, 0 without a measurement
+    type :: joint_plasma_t
+        character(32) :: name = '', device = ''
+        integer :: class = CONVENTIONAL, group = 0
+        type(plasma_t) :: plasma
+        real(dp) :: y(measured) = 0, error(measured) = 0
+        logical :: border_known = .false. !! measured temperature at the outer boundary of the calculation
+        logical :: counts = .true. !! in the likelihood
+    end type joint_plasma_t
+
+    !> Inputs of the surfaces: the first nine changes of milca_plasma_response
+    integer, parameter :: inputs = EDGE, degree = 3, kept = COLLISIONALITY
+    !> Deviations of every plasma that are integrated out: share of the electrons, impurity, width of the heating, peaking
+    !! of the density, then heating power and density as measured, and an error common to energy and temperatures
+    !! from the same profiles. The first four also as a deviation of the whole device, with errors of the calibration of
+    !! energy, T_e and T_i
+    integer, parameter :: quiet = 6, per_row = 2 + quiet + 1, per_device = 2 + 4 + 3
+    real(dp), parameter :: step(quiet) = [0.1_dp, 0.2_dp, 0.2_dp, 0.05_dp, 0.05_dp, 0.05_dp]
+    real(dp), parameter :: quiet_row(quiet + 1) = [0.1_dp, 0.2_dp, 0.2_dp, 0.05_dp, 0.1_dp, 0.05_dp, 0.05_dp], &
+        quiet_device(7) = [0.15_dp, 0.3_dp, 0.2_dp, 0.07_dp, 0.05_dp, 0.07_dp, 0.1_dp]
+    !> Relative error of a temperature at the boundary that was measured
+    real(dp), parameter :: known_border = 0.15_dp, ripple_width = 0.5_dp
+
+    type :: joint_model_t
+        type(joint_plasma_t), allocatable :: row(:)
+        character(32), allocatable :: device(:)
+        type(joint_prior_t) :: prior
+        type(response_basis_t) :: basis
+        !> Responses of each plasma: (term, response, row), their errors (response, row) and their slopes in the quiet
+        !! deviations (response, deviation, row)
+        real(dp), allocatable :: surface(:, :, :), rms(:, :), slope(:, :, :)
+        real(dp) :: reference(3) = 0 !! of size_law_t
+        !> ln S of each plasma at the centre, from which its surfaces count the turbulence. They then hold in the
+        !! middle of the range that the plasma takes
+        real(dp), allocatable :: offset(:)
+        logical, allocatable :: fine(:)
+    contains
+        procedure :: groups => joint_groups
+        procedure :: learn => joint_learn
+        procedure :: law => joint_law
+        procedure :: shift => joint_shift
+        procedure :: rows => joint_rows
+        procedure :: density => joint_density
+        procedure :: simulate => joint_simulate
+    end type joint_model_t
+
+contains
+
+    subroutine joint_groups(self)
+        !! Numbers the devices
+        class(joint_model_t), intent(inout) :: self
+        integer :: k, j
+        if (allocated(self%device)) deallocate (self%device)
+        allocate (self%device(0))
+        do k = 1, size(self%row)
+            j = findloc(self%device, self%row(k)%device, 1)
+            if (j == 0) then
+                self%device = [self%device, self%row(k)%device]; j = size(self%device)
+            end if
+            self%row(k)%group = j
+        end do
+    end subroutine joint_groups
+
+    pure function joint_unknowns(prior, u) result(x)
+        !! Point of the unit cube to the unknowns
+        type(joint_prior_t), intent(in) :: prior
+        real(dp), intent(in) :: u(unknowns)
+        real(dp) :: x(unknowns), v
+        integer :: k
+        do k = 1, unknowns
+            v = min(max(u(k), 1e-300_dp), 1 - epsilon(1.0_dp))
+            select case (k)
+            case (TRANSFER, SPREAD_FLUX, SPREAD_BARRIER, ROW_FLUX, ROW_BARRIER)
+                x(k) = prior%centre(k) + prior%width(k)*normal_quantile(min(0.5_dp + v/2, 1 - epsilon(1.0_dp)/2))
+            case default
+                x(k) = prior%centre(k) + prior%width(k)*normal_quantile(v)
+            end select
+        end do
+    end function joint_unknowns
+
+    subroutine joint_learn(self, centre, width, points, seed, status)
+        !! Surfaces through the exact responses at normal points around `centre` with `width`. The reference of the
+        !! size law is the mean of the local numbers of all plasmas at the centre without reduction in small devices
+        class(joint_model_t), intent(inout) :: self
+        real(dp), intent(in) :: centre(inputs), width(inputs)
+        integer, intent(in) :: points
+        integer(int64), intent(in) :: seed
+        type(fortnum_status_t), intent(out) :: status
+        type(rng_t) :: generator
+        type(size_law_t), parameter :: plain = size_law_t()
+        real(dp) :: x(inputs, points), change(changes), value(responses), other(responses)
+        real(dp), allocatable :: y(:, :), local(:, :)
+        type(size_law_t) :: law
+        integer :: n, k, i
+        logical :: good
+        n = size(self%row)
+        call rng_seed(generator, seed, status)
+        do k = 1, points
+            do i = 1, inputs
+                call rng_normal(generator, x(i, k))
+            end do
+            x(:, k) = centre + width*x(:, k)
+        end do
+        call self%basis%setup(centre, width, degree, x, status)
+        if (status%code /= FORTNUM_OK) return
+        if (allocated(self%surface)) deallocate (self%surface, self%rms, self%slope, self%fine, self%offset)
+        allocate (self%surface(self%basis%terms, kept, n), self%rms(kept, n), self%slope(kept, quiet, n), self%fine(n), &
+            self%offset(n))
+        allocate (y(points, kept), local(3, n)); self%fine = .true.; self%slope = 0
+        change = 0; change(:inputs) = centre
+        !$omp parallel do schedule(dynamic) private(value, good)
+        do k = 1, n
+            call plasma_response(self%row(k)%plasma, change, plain, value, good)
+            self%fine(k) = good; local(:, k) = value(GYRORADIUS:COLLISIONALITY)
+        end do
+        if (.not. all(self%fine)) then
+            call status_set(status, FORTNUM_DOMAIN_ERROR, 'no steady state at the centre')
+            return
+        end if
+        self%reference = sum(local, 2)/n
+        law = size_law_t(critical=exp(self%prior%centre(CRITICAL))/120, reference=self%reference)
+        !$omp parallel do schedule(dynamic) private(i, change, value, other, good) firstprivate(y)
+        do k = 1, n
+            change = 0; change(:inputs) = centre
+            call plasma_response(self%row(k)%plasma, change, law, value, good, self%offset(k))
+            self%fine(k) = good
+            do i = 1, points
+                change = 0; change(:inputs) = moved(x(:, i), self%offset(k))
+                call plasma_response(self%row(k)%plasma, change, plain, value, good)
+                self%fine(k) = self%fine(k) .and. good
+                y(i, :) = value(:kept)
+            end do
+            call self%basis%coefficients(y, self%surface(:, :, k), self%rms(:, k))
+            do i = 1, quiet
+                change = 0; change(:inputs) = moved(centre, self%offset(k))
+                change(EDGE + i) = step(i); call plasma_response(self%row(k)%plasma, change, plain, value, good)
+                self%fine(k) = self%fine(k) .and. good
+                change(EDGE + i) = -step(i); call plasma_response(self%row(k)%plasma, change, plain, other, good)
+                self%fine(k) = self%fine(k) .and. good
+                self%slope(:, i, k) = (value(:kept) - other(:kept))/(2*step(i))
+            end do
+        end do
+        if (.not. all(self%fine)) call status_set(status, FORTNUM_DOMAIN_ERROR, 'no steady state at some points')
+    end subroutine joint_learn
+
+    pure function joint_law(self, x) result(law)
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(unknowns)
+        type(size_law_t) :: law
+        law = size_law_t(size=x(EXPONENT_SIZE), beta=x(EXPONENT_BETA), collisions=x(EXPONENT_COLLISIONS), &
+            critical=exp(x(CRITICAL))/120, reference=self%reference)
+    end function joint_law
+
+    pure function joint_shift(self, x, class, border_known) result(change)
+        !! Changes of the transport of a class of devices, without the deviation of one device
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(unknowns)
+        integer, intent(in) :: class
+        logical, intent(in) :: border_known
+        real(dp) :: change(changes), here
+        associate (unused => self%reference)
+        end associate
+        here = x(LEVEL) + x(TRANSFER)*x(CLASS_1 + class - 1)
+        change = 0
+        change(STRENGTH_I) = here; change(STRENGTH_E) = here + x(ELECTRONS); change(STRENGTH_RESIDUAL) = here + x(RESIDUAL)
+        change(THRESHOLD_I) = x(LIMIT_I); change(THRESHOLD_E) = x(LIMIT_E); change(COLLISIONS) = x(LOSSES)
+        change(SAFETY) = x(EXPONENT_Q)
+        select case (class)
+        case (CONVENTIONAL)
+            change(EDGE) = x(BARRIER)
+        case (SPHERICAL)
+            change(EDGE) = x(BARRIER) + x(BARRIER_SPHERICAL)
+        case default
+            if (.not. border_known) change(EDGE) = x(BORDER)
+        end select
+    end function joint_shift
+
+    subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good)
+        !! Expected logarithms (measured, row) and the loadings (measured, deviation, row) of everything that is
+        !! integrated out
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(unknowns)
+        real(dp), intent(out) :: mean(:, :), row(:, :, :), row_variance(:, :), group(:, :, :), group_variance(:), variance(:, :)
+        logical, intent(out) :: good
+        integer, parameter :: kinds = classes + 1
+        !> Nodes along the factor of the turbulence. A surface of degree 3 is a cubic along them
+        real(dp), parameter :: node(0:degree) = [-3.0_dp, -1.0_dp, 1.0_dp, 3.0_dp]
+        real(dp) :: change(changes), term(self%basis%terms, 0:degree, 2, kinds), slope(self%basis%terms, inputs), &
+            ripples(self%basis%terms, 0:degree, kinds)
+        real(dp) :: line(0:degree, kept), side(0:degree, kept), rip(0:degree, kept), weight(0:degree), dweight(0:degree)
+        real(dp) :: f, df, ds(3), local(3), force(kept), along(kept), edged(kept), z
+        type(size_law_t) :: law
+        integer :: k, i, j, kind
+        logical :: used(kinds)
+        law = self%law(x); good = .true.; mean = 0; row = 0; group = 0; variance = 1; row_variance = 0
+        used = .false.
+        do k = 1, size(self%row)
+            used(kind_of(self%row(k))) = .true.
+        end do
+        do kind = 1, kinds
+            if (.not. used(kind)) cycle
+            change = self%shift(x, min(kind, classes), kind > classes)
+            do j = 0, degree
+                call self%basis%evaluate(moved(change(:inputs), node(j)), term(:, j, 1, kind), slope)
+                term(:, j, 2, kind) = slope(:, EDGE); ripples(:, j, kind) = slope(:, RIPPLE)
+            end do
+        end do
+        group_variance = [x(SPREAD_FLUX)**2, x(SPREAD_BARRIER)**2, quiet_device**2]
+        do k = 1, size(self%row)
+            kind = kind_of(self%row(k))
+            line = matmul(transpose(term(:, :, 1, kind)), self%surface(:, :, k))
+            side = matmul(transpose(term(:, :, 2, kind)), self%surface(:, :, k))
+            ! Newton's method for z = ln S - offset at the local numbers, which are cubics in z
+            z = 0
+            do i = 1, 40
+                call cubic(z, weight, dweight)
+                local = matmul(weight, line(:, GYRORADIUS:COLLISIONALITY))
+                f = size_factor(law, local) - self%offset(k) - z
+                ds = [law%size - 3/(1 + (exp(local(1))/law%critical)**(-3)), law%beta, law%collisions]
+                df = dot_product(ds, matmul(dweight, line(:, GYRORADIUS:COLLISIONALITY))) - 1
+                if (abs(f) < 1e-9_dp) exit
+                ! Within the range of the surfaces
+                z = max(-5.0_dp, min(5.0_dp, z + max(-1.0_dp, min(1.0_dp, merge(-f/df, f, df < -0.05_dp)))))
+            end do
+            if (.not. abs(f) < 1e-6_dp .or. .not. df < -0.05_dp) then
+                good = .false.
+                return
+            end if
+            mean(:, k) = matmul(weight, line(:, :measured))
+            along = matmul(dweight, line); edged = matmul(weight, side)
+            ! A push changes the plasma, and the plasma the factor S. The factor df is that of this feedback
+            force = along; row(:, 1, k) = total(force); group(:, 1, k) = row(:, 1, k)
+            row(:, 2, k) = total(edged); group(:, 2, k) = row(:, 2, k)
+            row_variance(:, k) = [x(ROW_FLUX)**2, x(ROW_BARRIER)**2, quiet_row**2]
+            do i = 1, quiet
+                row(:, 2 + i, k) = total(self%slope(:, i, k))
+                if (i <= 4) group(:, 2 + i, k) = row(:, 2 + i, k)
+            end do
+            row(:, per_row, k) = 1
+            group(ENERGY, 7, k) = 1; group([MEAN_E, CENTRE_E, LOCAL_E], 8, k) = 1; group([MEAN_I, CENTRE_I, LOCAL_I], 9, k) = 1
+            if (self%row(k)%class == STELLARATOR) then
+                ! Widths of the unknown border are in x, a measured one has its own error. Loss by ripple
+                group(:, 2, k) = 0
+                row_variance(2, k) = merge(known_border**2, x(ROW_BARRIER)**2, self%row(k)%border_known)
+                rip = matmul(transpose(ripples(:, :, kind)), self%surface(:, :, k))
+                group(:, 6, k) = 0; row(:, 6, k) = total(matmul(weight, rip)); row_variance(6, k) = ripple_width**2
+                group(:, 3, k) = 0; row(:, 3, k) = 0; group(:, 5, k) = 0; row(:, 5, k) = 0
+            end if
+            variance(:, k) = self%row(k)%error**2
+            variance(2:, k) = variance(2:, k)*exp(2*x(ERROR_SCALE))
+            ! Error of the surface
+            variance(:, k) = variance(:, k) + self%rms(:measured, k)**2
+        end do
+    contains
+        pure integer function kind_of(p)
+            type(joint_plasma_t), intent(in) :: p
+            kind_of = merge(classes + 1, p%class, p%class == STELLARATOR .and. p%border_known)
+        end function kind_of
+
+        pure function total(push) result(y)
+            real(dp), intent(in) :: push(:)
+            real(dp) :: y(measured)
+            y = push(:measured) + along(:measured)*dot_product(ds, push(GYRORADIUS:COLLISIONALITY))/(-df)
+        end function total
+
+        pure subroutine cubic(z, weight, dweight)
+            !! Lagrange polynomials on the nodes and their derivatives
+            real(dp), intent(in) :: z
+            real(dp), intent(out) :: weight(0:degree), dweight(0:degree)
+            integer :: a, b, c
+            real(dp) :: part
+            weight = 1; dweight = 0
+            do a = 0, degree
+                do b = 0, degree
+                    if (b == a) cycle
+                    weight(a) = weight(a)*(z - node(b))/(node(a) - node(b))
+                    part = 1/(node(a) - node(b))
+                    do c = 0, degree
+                        if (c /= a .and. c /= b) part = part*(z - node(c))/(node(a) - node(c))
+                    end do
+                    dweight(a) = dweight(a) + part
+                end do
+            end do
+        end subroutine cubic
+    end subroutine joint_rows
+
+    pure function moved(change, z) result(there)
+        !! exp(z) times the turbulence
+        real(dp), intent(in) :: change(inputs), z
+        real(dp) :: there(inputs)
+        there = change
+        there([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) = change([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) + z
+    end function moved
+
+    subroutine joint_density(self, x, by_device, good, deviation, covariance, expected)
+        !! ln of the density of the measurements of each device. deviation, covariance: of the deviations of each device after
+        !! its measurements. expected: mean of every logarithm without deviations
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(unknowns)
+        real(dp), intent(out) :: by_device(:)
+        logical, intent(out) :: good
+        real(dp), intent(out), optional :: deviation(:, :), covariance(:, :, :), expected(:, :)
+        real(dp), allocatable :: mean(:, :), row(:, :, :), row_variance(:, :), group(:, :, :), variance(:, :)
+        real(dp), allocatable :: r(:), v(:), a(:, :), b(:, :)
+        real(dp) :: group_variance(per_device), value, m(per_device), c(per_device, per_device), root(per_row)
+        integer, allocatable :: first(:)
+        integer :: n, k, i, g, count_
+        n = size(self%row)
+        allocate (mean(measured, n), row(measured, per_row, n), row_variance(per_row, n), group(measured, per_device, n), &
+            variance(measured, n), r(measured*n), v(measured*n), a(measured*n, per_row), b(measured*n, per_device))
+        call self%rows(x, mean, row, row_variance, group, group_variance, variance, good)
+        by_device = -huge(1.0_dp)
+        if (present(expected)) expected = mean
+        if (.not. good) return
+        do g = 1, size(self%device)
+            first = [1]; count_ = 0
+            do k = 1, n
+                if (self%row(k)%group /= g .or. .not. self%row(k)%counts) cycle
+                root = sqrt(row_variance(:, k))
+                do i = 1, measured
+                    if (.not. self%row(k)%error(i) > 0) cycle
+                    count_ = count_ + 1
+                    r(count_) = self%row(k)%y(i) - mean(i, k); v(count_) = variance(i, k)
+                    a(count_, :) = row(i, :, k)*root; b(count_, :) = group(i, :, k)
+                end do
+                first = [first, count_ + 1]
+            end do
+            call grouped_density(first, r(:count_), v(:count_), a(:count_, :), [(1.0_dp, i=1, per_row)], &
+                b(:count_, :), group_variance, value, m, c, good)
+            if (.not. good) return
+            by_device(g) = value
+            if (present(deviation)) deviation(:, g) = m
+            if (present(covariance)) covariance(:, :, g) = c
+        end do
+    end subroutine joint_density
+
+    subroutine joint_likelihood(n, u, f, context, status)
+        !! For nested_sample
+        integer, intent(in) :: n
+        real(dp), intent(in) :: u(n)
+        real(dp), intent(out) :: f
+        class(*), intent(inout) :: context
+        type(fortnum_status_t), intent(out) :: status
+        logical :: good
+        f = -huge(1.0_dp); good = .false.
+        select type (context)
+        type is (joint_model_t)
+            block
+                real(dp) :: by_device(size(context%device))
+                call context%density(joint_unknowns(context%prior, u), by_device, good)
+                f = sum(by_device)
+            end block
+        end select
+        call status_set(status, merge(FORTNUM_OK, FORTNUM_DOMAIN_ERROR, good), '')
+    end subroutine joint_likelihood
+
+    subroutine joint_simulate(self, x, generator, good)
+        !! Replaces the measurements by draws of the model at x
+        class(joint_model_t), intent(inout) :: self
+        real(dp), intent(in) :: x(unknowns)
+        type(rng_t), intent(inout) :: generator
+        logical, intent(out) :: good
+        real(dp) :: mean(measured, size(self%row)), row(measured, per_row, size(self%row)), row_variance(per_row, size(self%row)), &
+            group(measured, per_device, size(self%row)), group_variance(per_device), variance(measured, size(self%row)), &
+            shared(per_device, size(self%device)), own(per_row), e
+        integer :: k, i
+        call self%rows(x, mean, row, row_variance, group, group_variance, variance, good)
+        if (.not. good) return
+        do k = 1, size(self%device)
+            do i = 1, per_device
+                call rng_normal(generator, e); shared(i, k) = e*sqrt(group_variance(i))
+            end do
+        end do
+        do k = 1, size(self%row)
+            do i = 1, per_row
+                call rng_normal(generator, e); own(i) = e*sqrt(row_variance(i, k))
+            end do
+            do i = 1, measured
+                if (.not. self%row(k)%error(i) > 0) cycle
+                call rng_normal(generator, e)
+                self%row(k)%y(i) = mean(i, k) + dot_product(group(i, :, k), shared(:, self%row(k)%group)) &
+                    + dot_product(row(i, :, k), own) + e*sqrt(variance(i, k))
+            end do
+        end do
+    end subroutine joint_simulate
+end module milca_joint_model
