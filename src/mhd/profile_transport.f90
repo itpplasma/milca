@@ -136,6 +136,8 @@ module milca_profile_transport
         !> Factors (electrons, ions) of the closed collisional laws at the faces 1:n if allocated,
         !! the fluxes of a drift-kinetic solver over those of profile_fluxes
         real(dp), allocatable :: kinetic(:, :)
+        !> eps_eff^(3/2) at the faces 1:n over model%ripple if allocated
+        real(dp), allocatable :: ripple(:)
         !> Particle flow of a drift-kinetic solver over the density at the faces 1:n [m^3/s] if
         !! allocated, instead of the closed laws. Counts if solve_density
         real(dp), allocatable :: drift(:)
@@ -398,6 +400,9 @@ contains
                 colle = sqrt(2.0_dp)*collision_rate(me, zeff); dcolle = colle*d%zeff/zeff
                 ripe = 21.45_dp*m%ripple/(g%field*g%major)**2
                 ripi = 36*m%ripple/(charge*g%field*g%major)**2
+                if (allocated(input%ripple)) then
+                    ripe = ripe*input%ripple(j); ripi = ripi*input%ripple(j)
+                end if
                 root = 1.22_dp*m%harmonic**2*eps**1.5_dp/sqrt(g%field*g%major) &
                     *(g%radius(g%n)/m%electric)**1.5_dp
                 call flux_ripple(te1, ti1, n1, te2, ti2, n2, area, ripe, ripi, root, colle, &

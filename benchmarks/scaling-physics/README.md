@@ -27,6 +27,10 @@ python configurations/factor.py BUILD/profile_transport EQ       # 11 s on 16 th
 python configurations/factor.py BUILD/profile_transport EQ MODES # inputs with gyrokinetic modes, for each of the six
 ( cd MODES; BUILD/profile_transport modes-NAME.nml > stell-NAME.txt )      # 2 to 15 min on 32 to 64 threads, then factor.py again
 python configurations/lhd_points.py PAPER.pdf      # measured levels of LHD in factor.py, needs PyMuPDF
+python configurations/lhd_curves.py TANAKA.pdf PROFILES.csv        # measured profiles of LHD, needs pdfimages and Pillow
+python configurations/lhd_profiles.py BUILD/profile_transport EQ PROFILES.csv WORK         # against the calculation, causes of the difference, 4 min on 32 threads
+python configurations/lhd_profiles.py BUILD/profile_transport EQ PROFILES.csv WORK modes   # inputs with gyrokinetic modes, then again
+BUILD/benchmark_stellarator_tube EQ/wout_3.60.nc 0.7 0 1 96 3 0 t3.60      # line and linear rule, then gk_tube_turb with line = 't3.60.csv', 2 to 4 min on one card
 
 ninja -C BUILD benchmark_two_terms
 OMP_NUM_THREADS=16,4 OMP_MAX_ACTIVE_LEVELS=2 BUILD/benchmark_two_terms groups.csv      # edge barrier and core
@@ -37,6 +41,7 @@ OMP_NUM_THREADS=16,4 OMP_MAX_ACTIVE_LEVELS=2 BUILD/benchmark_two_terms groups.cs
 | `groups.csv` | [ITPA H-mode database](https://osf.io/drwcq), standard set DB5 | CC-BY 4.0 |
 | scans of \(\beta\) and \(\nu_*\) | numbers quoted in the text of Frassinetti et al. [2016](https://www.osti.gov/servlets/purl/1820862) and [2017](https://www.osti.gov/servlets/purl/1820863), and [Petty et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) | facts, listed in the [protocol](protocol.md) |
 | measured/ISS04 and effective ripple of LHD | markers in the vector graphics of [Yamada et al. 2004](https://www.osti.gov/etdeweb/servlets/purl/20633172), 119 points read by `configurations/lhd_points.py` with an error of 0.5 to 3.5 % and not copied here, means in `configurations/factor.py` | facts |
+| profiles, heating and effective ripple of LHD at three positions of the axis | [Tanaka et al. 2020](https://conferences.iaea.org/event/214/contributions/17531/), Figs. 4 and 5, read by `configurations/lhd_curves.py` and not copied here | facts |
 | coils and boundary of LHD | [FOCUS](https://github.com/PrincetonUniversity/FOCUS) e4bb49b0, `examples/lhd` | GPL-3.0, downloaded only |
 | W7-X, ATF, HSX | [list](../../docs/public-configurations.md) | downloaded only |
 

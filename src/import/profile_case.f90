@@ -77,6 +77,8 @@ module milca_profile_case
         character(1024) :: fast_ions = ''
         real(dp) :: fast_mass = 2, fast_charge = 1
         real(dp) :: mode_beta = 1 !! factor on beta of the modes
+        !> eps_eff^(3/2) over model%ripple as coefficients of powers of rho**2, uniform if all are 0
+        real(dp) :: ripple_shape(10) = 0
         real(dp), allocatable :: rows(:, :) !! lines of table
         real(dp), allocatable :: fast(:, :) !! rho, density, pressure, power to electrons and ions
     end type profile_case_t
@@ -91,7 +93,7 @@ contains
             power_i, width_e, width_i, particles, width_n, edge_te, edge_ti, centre, &
             spread_input(inputs), kinetic_tolerance, boundary_te, boundary_ti, tungsten, &
             tungsten_diffusion, tungsten_speed, mode_tolerance, beam_power(2), beam_energy(2), &
-            beam_width(2), beam_shares(3, 2), fast_mass, fast_charge, mode_beta
+            beam_width(2), beam_shares(3, 2), fast_mass, fast_charge, mode_beta, ripple_shape(10)
         character(4) :: beam_isotope(2)
         character(2) :: impurity
         real(dp) :: impurity_fraction, impurity_residence
@@ -106,7 +108,8 @@ contains
             edge_te, edge_ti, centre, model, spread_input, boundary_te, boundary_ti, &
             tungsten, tungsten_diffusion, tungsten_speed, beam_power, beam_energy, beam_width, &
             beam_shares, beam_isotope, fast_ions, fast_mass, fast_charge, mode_beta, impurity, &
-            impurity_fraction, impurity_residence
+            impurity_fraction, impurity_residence, ripple_shape
+        ripple_shape = self%ripple_shape
         impurity = self%impurity; impurity_fraction = self%impurity_fraction
         impurity_residence = self%impurity_residence
         beam_power = self%beam_power; beam_energy = self%beam_energy; beam_width = self%beam_width
@@ -145,7 +148,7 @@ contains
             kinetic_radii, boozer, kinetic_tolerance, neoclassical, line_turbulence, &
             mode_radii, mode_tolerance, tungsten, tungsten_diffusion, tungsten_speed, impurity, &
             impurity_fraction, impurity_residence, fast_ions, fast_mass, &
-            fast_charge, mode_beta)
+            fast_charge, mode_beta, ripple_shape)
         if (cells < 8 .or. mod(cells, 2) /= 0) message = 'cells has to be even and at least 8'
         if (any(self%model%amount < 0)) message = 'amounts of the fuel cannot be negative'
         call profile_mixture(self%model)
@@ -459,6 +462,11 @@ contains
         end associate
         data%edge_te = self%edge_te; data%edge_ti = self%edge_ti
         data%solve_density = self%solve_density
+        if (any(abs(self%ripple_shape) > 0)) then
+            data%ripple = [(dot_product(self%ripple_shape, &
+                [1.0_dp, ((j - 0.5_dp)*self%edge/n)**[(2*i, i=1, 9)]]), j=1, n)]
+            if (any(data%ripple < 0)) message = 'ripple_shape is negative'
+        end if
         if (any(self%beam_power > 0)) call add_beams()
         if (allocated(self%fast)) call add_fast_ions()
         if (self%impurity_fraction > 0) then

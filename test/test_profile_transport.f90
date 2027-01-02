@@ -21,6 +21,7 @@ program test_profile_transport
     case ('parabola'); call parabola()
     case ('threshold'); call threshold()
     case ('neoclassical'); call neoclassical()
+    case ('ripple'); call ripple()
     case ('exchange'); call exchange()
     case ('sources'); call sources()
     case ('balance'); call balance()
@@ -268,6 +269,44 @@ contains
         print '(a, 4es10.2)', 'fluxes of T_e, T_i, n and stiff profile: ', error
         if (maxval(error(:3)) > 1.0e-8_dp .or. error(4) > 1.0e-4_dp) error stop 'local law'
     end subroutine local
+
+    subroutine ripple()
+        !! Electrons and ions under uniform heating lose all of it by the ripple, here in the 1/nu regime. With eps_eff^(3/2)
+        !! in proportion to S = 1 + c rho^2, lambda(T, n) S dT/drho ~ rho, so that T is a function of the integral of
+        !! rho/S up to the edge alone. T(rho) is then that of S = 1 at rho', edge^2 - rho'^2 = ln(S(edge)/S(rho))/c
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input
+        type(profile_state_t) :: uniformly, shaped
+        real(dp), parameter :: c = 8, edge = 0.9_dp
+        real(dp) :: same, x, error(2), effect(2)
+        integer :: i, j, k, m, n
+        model = quiet(); model%ripple = 1.0e-2_dp; model%harmonic = 1.0e3_dp
+        do m = 1, 2
+            n = 200*m
+            call geometry_ellipse(r0, a, kappa, b0, [1.0_dp], n, edge, g)
+            call uniform(g, 2.0e5_dp, 1.0e7_dp, 5.0e19_dp, 5.0e3_dp, input)
+            call solve(g, model, input, uniformly, 1.0e4_dp)
+            input%ripple = [(1 + c*((j - 0.5_dp)*edge/n)**2, j=1, n)]
+            call solve(g, model, input, shaped, 1.0e4_dp)
+            error(m) = 0
+            do j = n/10, n
+                same = sqrt(edge**2 - log((1 + c*edge**2)/(1 + c*g%rho(j)**2))/c)*n/edge
+                k = min(int(same), n - 1)
+                ! T^(9/2) is almost linear in rho^2
+                x = (same**2 - k**2)/(2*k + 1)
+                do i = 1, 2
+                    error(m) = max(error(m), abs(shaped%u(i, j) - log((1 - x)*exp(4.5_dp*uniformly%u(i, k)) &
+                        + x*exp(4.5_dp*uniformly%u(i, k + 1)))/4.5_dp))
+                end do
+            end do
+            effect = uniformly%u(:2, 0) - shaped%u(:2, 0)
+        end do
+        print '(a, 2es9.1, a, 2f6.3)', 'ripple growing outwards, error of ln T on 200 and 400 cells ', error, &
+            ', change of ln T_e(0), ln T_i(0) ', effect
+        if (any(effect < 0.1_dp)) error stop 'the ripple has no effect'
+        if (error(2) > 1.0e-4_dp) error stop 'ripple'
+    end subroutine ripple
 
     subroutine neoclassical()
         !! No turbulence. Banana limit chi = 0.66 q^2 rho_i^2 nu_i/eps^1.5 (1 + 2.85 sqrt(eps) ...)

@@ -81,6 +81,7 @@ $$\frac{\langle\mathbf Q_e\cdot\nabla x\rangle}{\langle|\nabla x|\rangle}=c_0\,g
 
 - The definition of $Q$ over $\langle|\nabla x|\rangle$ is that of the code of [8]. For [9] it is assumed.
 - $\chi_e=\chi_i/2$ from the ion scale stays as in (P5). It is a tokamak value.
+- The runs behind (P10) have $g_n>-0.5$. Where the density rises outwards more steeply, (P10) raises the flux and [nonlinear runs](scaling-laws.md#axis-of-lhd) lower it. `model%line_density = 0` leaves the term out.
 - (P10) does not hold in tokamaks: in the Cyclone case it gives 2.3 to 2.7 and nonlinear runs 7.2 [11]. They keep (P4).
 
 <a id="modes"></a>**Turbulence from linear modes** (`mode_radii = K`, `src/import/profile_turbulence.f90`). The modes of a field line with kinetic electrons, collisions and
@@ -149,7 +150,8 @@ field, taken as published in secondary sources, and for a ripple $\epsilon_{\rm 
 $$\frac1\chi=\frac1{\chi_{1/\nu}}+\frac1{\chi_{\sqrt\nu}},\qquad \chi_{1/\nu}\propto\epsilon_{\rm eff}^{3/2}\frac{T^2\tau}{B^2R^2},\qquad
 \chi_{\sqrt\nu}\propto\Big(\frac{b_{10}}{\epsilon}\Big)^2\frac{T^2\epsilon^{3/2}}{\sqrt{\tau BR}\,E_r^{3/2}},\qquad E_r=c_E\frac{T_i}{ea}. \tag{P6}$$
 
-They are the fast form and not a second neoclassical model.
+They are the fast form and not a second neoclassical model. $\epsilon_{\rm eff}^{3/2}$ is uniform or, with `ripple_shape`, a polynomial in $\rho^2$: in
+LHD it [grows outwards by up to 40 times](scaling-laws.md#axis-of-lhd).
 
 **Drift-kinetic heat flux** (`kinetic_radii`, `src/import/profile_kinetic.f90`). The [local drift-kinetic equation](bootstrap-current.md#drift-kinetics) of any
 nested equilibrium, with its ambipolar electric field, replaces (P6). At a few radii $\rho_k$ its conducted heat gives the factor
@@ -183,6 +185,7 @@ of every node.
 | `threshold` (L2), $\chi_s=10^6$ | $T_e=T_a\,e^{\kappa_ea(1-\rho)/R}$ | 1e-6, falls as $1/\chi_s$ |
 | `threshold`, ions at uniform $T_e$ | $y/(1+y)\propto e^{-\kappa a\rho/R}$, $y=T_i/T_e$ | 2e-4 |
 | `local` (P13) | flux at the gradients of the solution, prescribed gradients at large $S$ | 3e-11, 8e-8 |
+| `ripple` | electrons, $1/\nu$ regime, $\epsilon_{\rm eff}^{3/2}\propto S=1+8\rho^2$: $T(\rho)$ equals that of $S=1$ where $\int\rho\,d\rho/S$ up to the edge is the same | 4e-5, second order |
 | `neoclassical` | banana limit, collisional limit $1.6\,q^2\rho_i^2/\tau_i$ | 0.8 %, 1.5 % |
 | `exchange` | $\ln(T_e/T_i)\propto1/P_{ei}$, rate of the NRL formulary | 4e-7, 2e-4 |
 | `sources`, flat profiles | power balance in 0-D, ion share by quadrature | 1e-6 |
