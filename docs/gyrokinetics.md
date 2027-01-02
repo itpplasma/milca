@@ -1135,6 +1135,8 @@ electrons of `m_e/m_i = 2.7e-4` at `beta = 0.001`
 
 - Most of the difference in `phi` is the mode that alternates from point to point along the line, for which a derivative on the grid has no defined sign. Smoothing with the weights 1/4, 1/2, 1/4 removes
   it. Half the time step and other velocities leave the difference unchanged.
+- Without collisions (`NU=0.0 bash same_state.sh ...`) the heat flux at `t = 2` is 1.40998 in MILCA and 1.40995 in GX with 16 x 8 velocities, 1.41013 and 1.41014 with 24 x 12, and `phi` of `k_y > 0` differs by
+  1.3e-3 and 1.0e-3. The equations of both codes therefore agree there, too, and the 3.9 % between the long runs can come from statistics, from structures in velocity that this grid does not resolve, or from the older MILCA.
 - With 4 perpendicular velocities the electron heat flux differs by 0.9 % and `phi` by 1.4 %: the two perpendicular discretisations differ there.
 - GX 3865a53 includes the change of `|B|` by the fluctuations unless `fbpar = 0` is set. It raises the ion heat flux by 0.7 % here. The published input with kinetic electrons does not set it.
 
@@ -1198,7 +1200,8 @@ Seven tubes of the data set, `<|grad x|> Q_i` over `t` from 150 to 800 with its 
 
 Four perpendicular velocities do not resolve these tubes. From one initial state both codes differ by 20 to 27 % in `phi` of `k_y > 0` and by up to 4 % in the heat flux of tube 54976 at 8 x 4 velocities,
 and by 7 to 13 % and 0.4 % at 16 x 8. In tube 23720 the heat flux differs by 2.5 % and 0.05 % ([same_state.sh](../benchmarks/gk3-stellarator-gx/same_state.sh)). The equations therefore agree. Long runs of both codes with
-equal velocities, 8 x 8 or more, are open. Erratum of the published data set: its standard deviations `Q_stds`
+equal velocities, 8 x 8 or more, are open. Equal velocities do not give the published values either: five of the six own runs of GX lie 2 to 24 % below them with the same 8 x 4 velocities, 0.8 to 2.9 of their standard errors,
+one lies 6 % above. Erratum of the published data set: its standard deviations `Q_stds`
 are a copy of the means `Q_avgs`, so that the statistical error of a published value does not follow from it. The [true values](../benchmarks/gk3-stellarator-gx/README.md) are in the archive of the same record. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
 
 <a id="flux-tube-electrons"></a>**Kinetic electrons and magnetic fluctuations.** [gk_tube_species.f90](../src/continuum/gk_tube_species.f90) couples any number of
