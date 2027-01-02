@@ -273,6 +273,12 @@ contains
         ! Both slopes vanish within the curvature times half a step of the grid
         call check('pass, slope in density', op%d_needed(map%at(1))/op%loss, 0.0_dp, 0.02_dp)
         call check('pass, slope in temperature', op%d_needed(map%at(2))/op%loss, 0.0_dp, 0.02_dp)
+        ! An impurity with more charge than the electrons leaves no fuel: no state and no path
+        options%points = [3, 3]
+        call plain(map, options, [given_t('confinement_time', 1.0_dp), given_t('impurity_charge', 20.0_dp), &
+            given_t('impurity_concentration', 0.1_dp)], [chosen_t ::], [limit_t('density', value=1.0e22_dp)])
+        call map%start_power(map%base(0*map%middle), op, power, density, temperature)
+        call check('no path without states', merge(1.0_dp, 0.0_dp, power > 1.0e300_dp), 1.0_dp, 0.0_dp)
     end subroutine pass
 
     subroutine published()

@@ -5,6 +5,7 @@ program neutron_load_program
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_chart_file, only: chart_file_read
     use milca_flux_chart, only: flux_equilibrium_t
+    use milca_power_ledger, only: reaction_energy, neutron_energy, CHANNEL_DT
     use milca_pellet, only: scaled_equilibrium_t
     use milca_profile_geometry, only: interpolate
     use milca_wall_surface, only: wall_surface_read
@@ -12,9 +13,8 @@ program neutron_load_program
     use milca_neutron_load
     implicit none
     integer, parameter :: nodes = 201
-    !> Neutron 14.08 MeV, reaction 17.6 MeV as in milca_profile_transport
-    real(dp), parameter :: joule = 1.602176634e-13_dp, neutron = 14.08_dp*joule, &
-        reaction = 17.6_dp*joule
+    real(dp), parameter :: joule = 1.602176634e-13_dp, neutron = neutron_energy(CHANNEL_DT)*joule, &
+        reaction = reaction_energy(CHANNEL_DT)*joule
     !> Displacements per atom in steel per MW a/m^2: usual value and range of published blankets,
     !> and relative scatter of published loads of whole designs about the model, for the values of
     !> labels below (docs/neutron-load.md)
