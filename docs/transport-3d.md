@@ -397,6 +397,13 @@ falls over a cell, down to \(-10^{-3}\) of the maximum in the test and not in th
 lines \(w_k=0\), because an error of the interpolated \(T_i\) enters with \(\beta_k\approx2.1k^2\) for carbon. All charges of a node are solved together. \(I\), \(\alpha\) and the
 radiation come from ADF11 files.
 
+`carbon_inertia` keeps the inertia of the charges of [carbon](#carbon-of-the-wall). Without it every new ion has the speed (19) at once. \(\mathrm C^+\) in front of a plate is ionised again before friction has brought it to the speed of the fuel, so it is slower, and it hands its speed on to \(\mathrm C^{2+}\). With the rate
+\(\nu_k\) per ion at which ions flow into a node or are born there and their mean speed \(v_k\), 0 for ionised atoms,
+
+$$w_k\to\frac{w_k+\nu_k\tau_kv_k}{1+\nu_k\tau_k},\qquad\tau_k\to\frac{\tau_k}{1+\nu_k\tau_k},$$
+
+also in \(d_k\), which is the balance of friction and inertia with upstream speeds. \(\nu_k\) and \(v_k\) come from the net flows between the nodes and are iterated together with the densities. Viscosity and the curvature of the magnetic drift are left out.
+
 ### Carbon of the wall
 
 `carbon_wall` takes the source of (18) from a wall of carbon and lets all charges act on the plasma. It needs `impurity_charge = 6` and `atom_rounds`, in whose rounds it is solved. Without it
@@ -634,6 +641,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charges with one density behind the inner surface for two potentials there (`charge_drifts`) | the same |
 | charge 1 and 2 that stream freely, electrons of the fuel against the same number with up to \(e^2\) from an impurity (`charge_states`) | \(10^{-4}\) |
 | a part of the fuel named impurity of its mass and charge, between plates with uneven temperatures and even pressure: share of the fuel, exact constant, 75 and 225 planes (`charge_states`) | \(9\cdot10^{-4}\), \(1.1\cdot10^{-4}\). Without the pressure of \(\nabla T_i\) the test fails |
+| ions born at rest in a fuel with the speed \(\alpha x\) between two plates, exact density with inertia twice that without, 75 and 225 planes (`charge_states`) | 2.4 and 0.8 % |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | momentum that ions of charge 1 carry out of each node between plates in a field that drives them at 78 times the speed of the fuel, exact \(m_zu\) per ion made (`charge_states`) | \(10^{-12}\) |
 | the same with the speed of the fuel in E x B, diffusion and losses at the side (`charge_drifts`) | \(10^{-6}\) |
