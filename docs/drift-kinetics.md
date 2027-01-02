@@ -416,8 +416,8 @@ The preconditioner therefore gets larger collision rates at \(l>0\), by 3e-3 of 
 depend on it, only the number of iterations. If the iteration stalls, the elimination is repeated in double precision with 1e-3.
 `bits = 64` keeps everything in double precision without this term.
 
-**Error.** The solver error is the residual of 1e-10. The error of the discretisation is not estimated by the program, it needs a second
-run with more points and polynomials.
+**Error.** The solver error is the residual of 1e-10. The error of the discretisation is larger. `neoclassical_surfaces` estimates it
+from coarser solutions, on the GPU as well. The derivatives of `neoclassical_gradient` have no estimate.
 
 **Checks** (`dk_surface_gpu_*`, field without symmetry, with and without electric field): transport matrix, its derivative
 in the electric field and transposed solutions agree with the CPU within 6e-9 in single and 3e-9 in double precision, at a residual

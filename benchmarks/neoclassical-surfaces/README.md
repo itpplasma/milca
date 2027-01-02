@@ -206,7 +206,8 @@ since the memory limits it.
 
 **Against other codes.** Fluxes and current of one surface without derivatives, two species. SFINCS with 32 processes on 32 cores, MUMPS
 and 8 speed nodes, yancc on the same card with its default solver and residual 1e-6, 8 speed nodes, pitch angles in place of Legendre
-polynomials, without its compilation of 240 to 380 s. MILCA: whole program `neoclassical_surfaces`.
+polynomials, without its compilation of 240 to 380 s. MILCA: whole program `neoclassical_surfaces` with
+`errors = F`, for the error estimate solves three coarser surfaces in addition.
 
 | | Points, Legendre or pitch | Time | Memory | \(\langle j\cdot B\rangle\) | \(\Gamma_e\) | \(\Gamma_i\) | \(Q_e\) | \(Q_i\) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

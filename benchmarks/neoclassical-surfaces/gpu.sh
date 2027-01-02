@@ -10,12 +10,14 @@ python3 "$(dirname "$0")/compare.py" write "$2" "$potential" "$4" "$5" "$6" "$di
 cd "$directory"
 sed -i "s|^  options%ntheta|  options%gpu%bits = $bits, $extra\n&|" milca.nml
 for program in neoclassical_surfaces neoclassical_gradient; do
+    # The error estimate of the fluxes solves three more surfaces, neoclassical_gradient does not know it
+    [ $program = neoclassical_surfaces ] && sed 's/^&neoclassical$/&\n  errors = F/' milca.nml > input.nml || cp milca.nml input.nml
     echo "== $* $program"
     if [ "$bits" != 0 ]; then
         nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 200 > card.txt &
         watch=$!
     fi
-    /usr/bin/time -f "# whole program %e s, memory of the host %M KB" "$program" milca.nml 2>&1
+    /usr/bin/time -f "# whole program %e s, memory of the host %M KB" "$program" input.nml 2>&1
     if [ "$bits" != 0 ]; then
         kill $watch
         echo "# memory of the card $(sort -n card.txt | tail -1) MiB"
