@@ -5,6 +5,7 @@ program test_edge_wall_torus
     !               trapped orbit of the generated guiding-centre leaf;
     !   balance     births per shell against the source S0 n(r)/n_sep and
     !               the outflow of all surfaces against the source rate;
+    !   logarithm   without a given Coulomb logarithm that of the plasma at the place of the ion;
     !   slab_limit  at r/r0 = 1e-5 the limiter receives S0 pi r0 per face
     !               and the slab continuum loss time and energy;
     !   trapped     collisionless, drift-free confined fraction against the
@@ -36,6 +37,8 @@ program test_edge_wall_torus
         call invariants()
     case ('balance')
         call balance()
+    case ('logarithm')
+        call logarithm()
     case ('slab_limit')
         call slab_limit()
     case ('trapped')
@@ -49,7 +52,7 @@ program test_edge_wall_torus
     case ('core_resolution')
         call core_resolution()
     case default
-        error stop 'usage: test_edge_wall_torus invariants|balance|slab_limit|trapped|'// &
+        error stop 'usage: test_edge_wall_torus invariants|balance|logarithm|slab_limit|trapped|'// &
             'b1_spline|b1_energy|flow_kick|core_resolution'
     end select
     print '(a)', 'edge wall torus: '//trim(check)
@@ -136,6 +139,41 @@ contains
         call require(abs(out/res%source_rate - 1) < 1e-12_dp, 'outflow equals the source')
     end subroutine balance
 
+    ! Formulary of the NRL (2018), page 34, for one kind of ions: 23 - ln(Z^3 sqrt(2 n)/T^1.5) with n in
+    ! cm^-3, T in eV. Its constant is 0.44 below that of the code. Equal markers with the logarithm given
+    ! and taken from a uniform plasma have equal fates, with another one they have not
+    subroutine logarithm()
+        type(collop_species_t) :: ions
+        type(wall_torus_t) :: c
+        type(wall_torus_result_t) :: own, given, fixed
+        type(b1_t) :: b
+        real(dp) :: value, kappa
+        integer :: status
+        ions = collop_species_t(m=md, z=1.0_dp, n=1e19_dp, t=20*collop_qe)
+        value = wall_logarithm(ions, 0.0_dp)
+        print '(a, 2f9.4)', 'Coulomb logarithm, formulary', value, 23 - log(sqrt(2e13_dp)/20**1.5_dp)
+        call require(abs(value - (23 - log(sqrt(2e13_dp)/20**1.5_dp)) - 0.4388_dp) < 1e-3_dp, 'formulary')
+        call require(abs(wall_logarithm(ions, 15.0_dp) - 15) <= 0, 'given logarithm')
+        c = wall_torus_t(n_sep=1e19_dp, lambda_n=1e30_dp, lambda_t=1e30_dp)
+        call wall_torus_run(c, 2000, 0.04_dp, 5_int64, own, status)
+        call require(status == TORUS_OK .and. own%stuck == 0, 'torus run')
+        c%coulomb_log = value
+        call wall_torus_run(c, 2000, 0.04_dp, 5_int64, given, status)
+        c%coulomb_log = 15
+        call wall_torus_run(c, 2000, 0.04_dp, 5_int64, fixed, status)
+        call require(maxval(abs(own%s - given%s)) < 1e-6_dp*maxval(abs(given%s)), 'logarithm of the plasma')
+        call require(maxval(abs(fixed%s - given%s)) > 1e-3_dp*maxval(abs(given%s)), 'logarithm without effect')
+        ! Electrons: conduction alone gives T_u^(7/2) = 7 q l/(2 kappa0), the target is cold. The usual
+        ! coefficient 2400 W/m/eV^3.5 at 13 and the electron formula of docs/bootstrap-current.md
+        b = b1_t(n_sep=1e20_dp, q_sep=1e8_dp)
+        call wall_b1_logarithm(b, 50.0_dp, value, status)
+        kappa = 2400*13/value
+        print '(a, 2f9.4)', 'logarithm of the electrons, from conduction', value, &
+            31.3_dp - log(sqrt(1e20_dp)/(3.5_dp*1e8_dp*50/kappa)**(2.0_dp/7))
+        call require(status == B1_OK .and. abs(value - (31.3_dp - log(sqrt(1e20_dp)/ &
+            (3.5_dp*1e8_dp*50/kappa)**(2.0_dp/7)))) < 0.1_dp, 'electrons of the tube')
+    end subroutine logarithm
+
     pure real(dp) function shell_average(lo, hi, a, lam)
         real(dp), intent(in) :: lo, hi, a, lam
         ! int r exp(-(r - a)/lam) dr = -lam (r + lam) exp(-(r - a)/lam)
@@ -154,7 +192,7 @@ contains
         real(dp) :: l, nu1, est(2, 2), se(2, 2), tau, tau_se, en, en_se, g, g_se, q, q_se, a(2)
         integer :: status, b, j
         c = wall_torus_t(r0=1e4_dp, b0=1e6_dp, r_lcfs=0.1_dp, r_wall=0.1001_dp, lambda_n=1e6_dp, &
-            lambda_t=1e6_dp, radial_bins=2)
+            lambda_t=1e6_dp, radial_bins=2, coulomb_log=15.0_dp)
         l = pi*c%r0*sqrt(1 + (0.10005_dp/(c%qs*c%r0))**2)
         sp = collop_species_t(m=c%mass, z=c%charge_number, n=1e19_dp, t=c%t_sep)
         nu1 = 2*l*collop_nuhat(sp, sp, c%coulomb_log)/collop_vth(sp)

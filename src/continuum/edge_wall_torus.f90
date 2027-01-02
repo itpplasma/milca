@@ -24,7 +24,8 @@ module milca_edge_wall_torus
     use fortnum_tensor_bspline, only: tensor_bspline_t, tensor_bspline_init, &
         tensor_bspline_eval, tensor_bspline_eval_grad
     use milca_dk_collop, only: collop_species_t, collop_nuhat, collop_vth
-    use milca_edge_background, only: b1_t, b1_state_t, b1_setup, b1_chart_point, B1_OK, &
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
+    use milca_edge_background, only: b1_t, b1_state_t, b1_tube_t, b1_tube, b1_setup, b1_chart_point, B1_OK, &
         B1_TORUS
     use milca_edge_test_collisions, only: landau_rates, landau_kick, landau_step
     use milca_edge_wall_mc, only: wall_mc_marker_rng
@@ -33,7 +34,7 @@ module milca_edge_wall_torus
     private
     public :: wall_torus_t, wall_torus_result_t, wall_torus_background_t, wall_torus_run, &
         wall_torus_flux, wall_torus_profile, wall_torus_b1_build, wall_torus_b1_eval, &
-        wall_torus_collide, wall_torus_collision_time
+        wall_torus_collide, wall_torus_collision_time, wall_logarithm, wall_b1_logarithm
 
     integer, parameter, public :: TORUS_OK = 0, TORUS_BAD_INPUT = 1
     !> Surfaces of a tally bin; confined and born bins are radial shells, the
@@ -46,12 +47,12 @@ module milca_edge_wall_torus
     integer(int64), parameter :: max_steps = 100000000_int64
 
     !> Case in SI units; t_sep in J, source S0 in m^-3 s^-1. r_core < 0
-    !> puts the core boundary at r_lcfs.
+    !> puts the core boundary at r_lcfs. coulomb_log = 0 takes that of the plasma at the place of the ion.
     type :: wall_torus_t
         real(dp) :: r0 = 1, qs = 3, b0 = 1, r_lcfs = 0.25_dp, r_wall = 0.3_dp, r_core = -1
         real(dp) :: mass = 3.3435837768e-27_dp, charge_number = 1
         real(dp) :: n_sep = 1e19_dp, t_sep = 20*qe, lambda_n = 0.02_dp, lambda_t = 0.03_dp
-        real(dp) :: coulomb_log = 15, source = 1e22_dp, t_max = huge(1.0_dp)
+        real(dp) :: coulomb_log = 0, source = 1e22_dp, t_max = huge(1.0_dp)
         integer :: radial_bins = 10, poloidal_bins = 12
     end type
 
@@ -78,6 +79,38 @@ module milca_edge_wall_torus
         real(dp) :: rr(0:ngrid), cdf(0:ngrid)
     end type
 contains
+
+    !> Coulomb logarithm of ions with each other: the given one, or with given = 0 that of their plasma
+    pure real(dp) function wall_logarithm(ions, given) result(value)
+        type(collop_species_t), intent(in) :: ions
+        real(dp), intent(in) :: given
+        value = given
+        ! Without ions there are no collisions, whatever the logarithm
+        if (.not. given > 0 .and. ions%n > 0) call coulomb_ion(ions%n, ions%t/qe, ions%z, value)
+    end function wall_logarithm
+
+    !> Coulomb logarithm of the electrons at the upstream end of the tube at the last closed surface with
+    !> the half length l: its temperature follows from the heat conduction, which needs the logarithm
+    subroutine wall_b1_logarithm(b, l, value, status)
+        type(b1_t), intent(in) :: b
+        real(dp), intent(in) :: l
+        real(dp), intent(out) :: value
+        integer, intent(out) :: status
+        type(b1_t) :: now
+        type(b1_tube_t) :: tube
+        real(dp) :: last
+        integer :: i
+        now = b; value = 15
+        ! T_u grows as the logarithm to 2/7, so every step divides the error by more than 30
+        do i = 1, 20
+            last = value; now%lnlambda = value
+            call b1_setup(now, status)
+            if (status == B1_OK) call b1_tube(now, 0.0_dp, l, tube, status)
+            if (status /= B1_OK) return
+            call coulomb_electron(tube%n_u, tube%t_u/qe, value)
+            if (abs(value - last) < 1.0e-12_dp*value) exit
+        end do
+    end subroutine wall_b1_logarithm
 
     !> n(r)/n_sep or T(r)/T_sep: flat inside r_lcfs, exponential outside.
     pure real(dp) function wall_torus_profile(c, r, decay)
@@ -475,7 +508,7 @@ contains
             flow = 0
         end if
         vt = collop_vth(sp)
-        nuhat = collop_nuhat(sp, sp, c%coulomb_log)
+        nuhat = collop_nuhat(sp, sp, wall_logarithm(sp, c%coulomb_log))
     end subroutine plasma
 
     !> Classical RK4 step of (r, theta, phi, v_par) at fixed mu.

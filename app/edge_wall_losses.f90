@@ -15,7 +15,8 @@ program edge_wall_losses_main
     use milca_edge_wall_mc, only: wall_mc_t, wall_mc_slab, wall_mc_trace, wall_mc_marker_rng, &
         wall_mc_sheath, WALL_MC_OK
     use milca_edge_wall_torus, only: wall_torus_t, wall_torus_result_t, wall_torus_run, &
-        wall_torus_flux, wall_torus_profile, wall_torus_background_t, wall_torus_b1_build, &
+        wall_torus_flux, wall_torus_profile, wall_logarithm, wall_b1_logarithm, &
+        wall_torus_background_t, wall_torus_b1_build, &
         TORUS_OK, TORUS_LIMITER_MINUS, TORUS_LIMITER_PLUS, TORUS_WALL, TORUS_CORE, &
         TORUS_CONFINED, TORUS_BORN, TORUS_LARMOR
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK, B1_TORUS
@@ -30,10 +31,10 @@ program edge_wall_losses_main
     ! &benchmark_case
     character(len=8) :: case_id = ''
     character(len=256) :: title = '', observables = '', reference = ''
-    ! &background: the test ions are this species
+    ! &background: the test ions are this species. coulomb_log = 0: from density and temperature
     character(len=16) :: species = 'D+'
     real(dp) :: mass_kg = 3.3435837768e-27_dp, charge_number = 1, density_m3 = 1e19_dp, &
-        temperature_ev = 20, coulomb_log = 15, source_m3_s = 1e22_dp
+        temperature_ev = 20, coulomb_log = 0, source_m3_s = 1e22_dp
     ! &geometry
     character(len=16) :: kind = 'slab'
     real(dp) :: half_length_m = 5, r_lcfs_m = 0.05_dp, r_wall_m = 0.15_dp, &
@@ -185,11 +186,11 @@ contains
         real(dp), allocatable :: rows(:, :)
         integer :: k, nk, status
         sp = test_species(density_m3, temperature_ev)
-        lam = collop_vth(sp)/collop_nuhat(sp, sp, coulomb_log)
+        lam = collop_vth(sp)/collop_nuhat(sp, sp, wall_logarithm(sp, coulomb_log))
         nk = count(nustar > 0)
         allocate (rows(12, nk))
         rows = -1
-        write (csv, '(a,es22.15,a,es22.15)') '# nuhat_s: ', collop_nuhat(sp, sp, coulomb_log), &
+        write (csv, '(a,es22.15,a,es22.15)') '# nuhat_s: ', collop_nuhat(sp, sp, wall_logarithm(sp, coulomb_log)), &
             ' vth_m_s: ', collop_vth(sp)
         write (csv, '(a,i0,a,i0,a,i0,a,f6.3,a,i0)') '# continuum: ordinates ', ordinates, &
             ' (check ', ordinates_check, '), element order ', order, '; monte_carlo: dt_factor ', &
@@ -199,9 +200,9 @@ contains
             'q_wall_W_m2,err_q_wall_W_m2,d_eff_vth_lambda,status'
         do k = 1, nk
             l = nustar(k)*lam/2
-            call wall_slab_solve(sp, coulomb_log, l, speed_edges, order, ordinates, c, status)
+            call wall_slab_solve(sp, wall_logarithm(sp, coulomb_log), l, speed_edges, order, ordinates, c, status)
             if (status /= WALL_SLAB_OK) error stop 'edge_wall_losses: continuum solve failed'
-            call wall_slab_solve(sp, coulomb_log, l, speed_edges, order, ordinates_check, c2, &
+            call wall_slab_solve(sp, wall_logarithm(sp, coulomb_log), l, speed_edges, order, ordinates_check, c2, &
                 status)
             if (status /= WALL_SLAB_OK) error stop 'edge_wall_losses: continuum solve failed'
             tau = c2%tau*c2%nuhat
@@ -270,10 +271,10 @@ contains
                 r = lo + (hi - lo)*(xg(j) + 1)/2
                 sp = test_species(profile(r, lambda_n_m)*density_m3, &
                     profile(r, lambda_t_m)*temperature_ev)
-                call wall_slab_solve(sp, coulomb_log, half_length_m, speed_edges, order, &
+                call wall_slab_solve(sp, wall_logarithm(sp, coulomb_log), half_length_m, speed_edges, order, &
                     ordinates, c, status)
                 if (status /= WALL_SLAB_OK) error stop 'edge_wall_losses: continuum solve failed'
-                call wall_slab_solve(sp, coulomb_log, half_length_m, speed_edges, order, &
+                call wall_slab_solve(sp, wall_logarithm(sp, coulomb_log), half_length_m, speed_edges, order, &
                     ordinates_check, c2, status)
                 if (status /= WALL_SLAB_OK) error stop 'edge_wall_losses: continuum solve failed'
                 w = wg(j)*(hi - lo)/2*2*pi*r/area
@@ -286,7 +287,7 @@ contains
             sp = test_species(profile((lo + hi)/2, lambda_n_m)*density_m3, &
                 profile((lo + hi)/2, lambda_t_m)*temperature_ev)
             write (csv, '(a,6(",",g0),",candidate")') 'continuum', lo, hi, qc(1:3, b), &
-                2*half_length_m*collop_nuhat(sp, sp, coulomb_log)/collop_vth(sp)
+                2*half_length_m*collop_nuhat(sp, sp, wall_logarithm(sp, coulomb_log))/collop_vth(sp)
         end do
         ! Monte Carlo: birth radius from the cumulative source on a fine grid.
         allocate (rr(0:4000), cdf(0:4000))
@@ -309,7 +310,7 @@ contains
             r = rr(j - 1) + (rr(j) - rr(j - 1))*(u - cdf(j - 1))/(cdf(j) - cdf(j - 1))
             sp = test_species(profile(r, lambda_n_m)*density_m3, &
                 profile(r, lambda_t_m)*temperature_ev)
-            nu_r = 2*half_length_m*collop_nuhat(sp, sp, coulomb_log)/collop_vth(sp)
+            nu_r = 2*half_length_m*collop_nuhat(sp, sp, wall_logarithm(sp, coulomb_log))/collop_vth(sp)
             call wall_mc_trace(nu_r/2, 1.0_dp, dt_factor, g, t, e, ok)
             if (.not. ok) cycle
             b = min(nb, int(r/r_wall_m*nb) + 1)
@@ -363,12 +364,15 @@ contains
             'energy_flux_W_m2,err_energy_flux_W_m2,status'
         do k = 1, nk
             if (count(nustar > 0) > 0) then
-                sp = test_species(density_m3, temperature_ev)
-                c%n_sep = density_m3*nustar(k)/(2*lsep*collop_nuhat(sp, sp, coulomb_log)/ &
-                    collop_vth(sp))
+                ! The logarithm depends on the density that gives nustar
+                do j = 1, 20
+                    sp = test_species(c%n_sep, temperature_ev)
+                    c%n_sep = c%n_sep*nustar(k)/(2*lsep*collop_nuhat(sp, sp, wall_logarithm(sp, coulomb_log))/ &
+                        collop_vth(sp))
+                end do
             end if
             sp = test_species(c%n_sep, temperature_ev)
-            nus = 2*lsep*collop_nuhat(sp, sp, coulomb_log)/collop_vth(sp)
+            nus = 2*lsep*collop_nuhat(sp, sp, wall_logarithm(sp, coulomb_log))/collop_vth(sp)
             call wall_torus_run(c, markers, dt_factor, seed + 2*k, m1, status)
             if (status /= TORUS_OK .or. m1%stuck > 0) error stop 'edge_wall_losses: torus'
             call wall_torus_run(c, markers, dt_factor/2, seed + 2*k + 1, m2, status)
@@ -392,10 +396,10 @@ contains
                     r = lo + (hi - lo)*(xg(j) + 1)/2
                     sp = test_species(c%n_sep*wall_torus_profile(c, r, lambda_n_m), &
                         temperature_ev*wall_torus_profile(c, r, lambda_t_m))
-                    call wall_slab_solve(sp, coulomb_log, half_connection(r), speed_edges, &
+                    call wall_slab_solve(sp, wall_logarithm(sp, coulomb_log), half_connection(r), speed_edges, &
                         order, ordinates, s1, status)
                     if (status /= WALL_SLAB_OK) error stop 'edge_wall_losses: continuum solve'
-                    call wall_slab_solve(sp, coulomb_log, half_connection(r), speed_edges, &
+                    call wall_slab_solve(sp, wall_logarithm(sp, coulomb_log), half_connection(r), speed_edges, &
                         order, ordinates_check, s2, status)
                     if (status /= WALL_SLAB_OK) error stop 'edge_wall_losses: continuum solve'
                     ! average over the annulus: weight r dr/int r dr
@@ -480,6 +484,10 @@ contains
         b = b1_t(geometry=B1_TORUS, b0=b0_t, r0=r0_m, qs=safety_factor, r_wall=r_wall_m, &
             rho_lcfs=r_lcfs_m, n_sep=density_m3, q_sep=q_sep_w_m2, lambda_n=lambda_n_m, &
             lambda_q=lambda_q_m, m_i=mass_kg, lnlambda=coulomb_log)
+        if (.not. coulomb_log > 0) then
+            call wall_b1_logarithm(b, half_connection(r_lcfs_m), b%lnlambda, status)
+            if (status /= B1_OK) error stop 'edge_wall_losses: Coulomb logarithm of B1'
+        end if
         call b1_setup(b, status)
         if (status /= B1_OK) error stop 'edge_wall_losses: B1 setup'
         call b1_tube(b, 0.0_dp, half_connection(r_lcfs_m), tube, status)

@@ -7,6 +7,9 @@ program test_edge_radiative_limit
     integer :: rc
     p%j_parallel = 1e6_dp/acos(-1.0_dp)
     p%p_external = 3e5_dp
+    call edge_equilibrium_density(p,100.0_dp,n,ft,rc)
+    if (rc /= EDGE_INVALID) error stop 'missing Coulomb logarithm accepted'
+    p%coulomb_log = 15
     call greenwald_reference_density(1e6_dp,1.0_dp,ngw,rc)
     if (rc /= EDGE_OK .or. abs(ngw/(1e20_dp/acos(-1.0_dp))-1)>1e-13_dp) &
         error stop 'Greenwald empirical reference'

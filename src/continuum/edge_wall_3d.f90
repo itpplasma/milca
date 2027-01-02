@@ -18,7 +18,7 @@ module milca_edge_wall_3d
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_PHI, BG_N, BG_T, BG_U, &
         BG_RHO, BG_NF
     use milca_edge_wall_mc, only: wall_mc_marker_rng
-    use milca_edge_wall_torus, only: wall_torus_collide, wall_torus_collision_time
+    use milca_edge_wall_torus, only: wall_torus_collide, wall_torus_collision_time, wall_logarithm
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move
     implicit none
     private
@@ -31,11 +31,12 @@ module milca_edge_wall_3d
     integer(int64), parameter :: max_steps = 100000000_int64
 
     !> Species and source; lengths in m, energies in J, source S0 in
-    !> m^-3 s^-1; step_length sets the transit part of the time step.
+    !> m^-3 s^-1; coulomb_log = 0 takes that of the plasma at the place of the
+    !> ion; step_length sets the transit part of the time step.
     type :: wall3d_t
         real(dp) :: mass = 3.3435837768e-27_dp, charge_number = 1
         real(dp) :: n_sep = 1e19_dp, lambda_n = 0.02_dp, source = 1e22_dp
-        real(dp) :: coulomb_log = 15, rho_birth = 0.1_dp, delta_core = 0
+        real(dp) :: coulomb_log = 0, rho_birth = 0.1_dp, delta_core = 0
         real(dp) :: step_length = 1, t_max = huge(1.0_dp)
         logical :: collisions = .true.
     end type
@@ -240,7 +241,7 @@ contains
             sp = collop_species_t(m=c%mass, z=c%charge_number, n=max(f(BG_N), 0.0_dp), &
                 t=max(f(BG_T), 1e-3_dp*qe))
             vt = collop_vth(sp)
-            nuhat = collop_nuhat(sp, sp, c%coulomb_log)
+            nuhat = collop_nuhat(sp, sp, wall_logarithm(sp, c%coulomb_log))
         end subroutine plasma
 
     end subroutine trace
