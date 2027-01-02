@@ -57,4 +57,4 @@ grep '^# ' duct.txt
 awk '/ionised by the gas/ {g = $3} /stops/ {s = $8} /leave it/ {l = $3} /^p_missed/ {m = $2} /^# external/ {c = ($3^2 < 1e-20)}
     END {print g, s, l, m; exit !(c && g > 0.1 && s > 0.1 && (g + s + l - 2)^2 < 1e-6 && (m - g - s)^2 < 1e-6)}' duct.txt
 awk -F, '/^#/ {if ($1 == "# source_W") w = $2; next} $1 == "x_m" {next} {e += $7*($4^2 + $5^2 + $6^2)*2.014*1.66053907e-27/2}
-    END {print e, w; exit !(e > 0 && e <= w*(1 + 1e-9) && e > 0.5*w)}' gas.csv
+    END {print e, w; exit !(e > 0 && (e/w - 1)^2 < 9e-4)}' gas.csv

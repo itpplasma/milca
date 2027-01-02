@@ -38,24 +38,65 @@ contains
     subroutine frames()
         type(beam_duct_t) :: duct
         real(dp), allocatable :: scraped(:)
-        real(dp) :: first, second, upright
+        real(dp) :: first, second, upright, ionised, sigma, slope, near_gas, all_gas
+        real(dp) :: axis(3), left(3), at(3), place(2), seen(2, 2)
+        real(dp), allocatable :: x(:, :), v(:, :), weight(:)
+        integer :: j
         duct%frame = [2.0_dp, 4.0_dp]
+        duct%at = [real(dp) ::]; duct%gas = [real(dp) ::]
         duct%half = reshape([0.02_dp, 0.05_dp, 0.05_dp, 1.0_dp], [2, 2])
         duct%centre = reshape([0.01_dp, 0.0_dp, 0.03_dp, 0.0_dp], [2, 2])
-        call duct_frames(duct, beam, lines, scraped)
+        call duct_frames(duct, beam, lines, scraped, ionised)
         ! horizontal angles from -0.005 to 0.015 pass the first, from -0.005 to 0.02 the second one
         upright = erf(0.05_dp/2/0.02_dp)
         first = upright*(erf(1.5_dp) + erf(0.5_dp))/2
         call near(scraped(1), 1 - first, 4*sqrt(first*(1 - first)/n), 'first frame')
+        call near(ionised, 0.0_dp, 0.0_dp, 'no gas')
         call near(scraped(2), 0.0_dp, 4.0_dp/n, 'frame in the shadow')
         deallocate (scraped)
         duct%centre(1, 2) = 0.06_dp
         lines%stopped = huge(1.0_dp); lines%inside = .true.
-        call duct_frames(duct, beam, lines, scraped)
+        call duct_frames(duct, beam, lines, scraped, ionised)
         ! now from 0.0025
         second = upright*(erf(0.5_dp) + erf(0.25_dp))/2
         call near(scraped(2), second, 4*sqrt(second*(1 - second)/n), 'second frame')
         call near(count(lines%inside)/real(n, dp), 1 - sum(scraped), 1.0e-9_dp, 'lines that are left')
+        ! an opening to the left and above: no line that passes is more than half of it from its centre
+        deallocate (scraped)
+        duct%centre(:, 1) = [0.01_dp, 0.02_dp]; duct%half(:, 2) = 10
+        lines%stopped = huge(1.0_dp); lines%inside = .true.
+        call duct_frames(duct, beam, lines, scraped, ionised)
+        axis = beam%direction/norm2(beam%direction)
+        left = [-axis(2), axis(1), 0.0_dp]/norm2(axis(:2))
+        seen(:, 1) = huge(1.0_dp); seen(:, 2) = -huge(1.0_dp)
+        do j = 1, n
+            if (.not. lines(j)%inside) cycle
+            at = lines(j)%origin - beam%position + 2*lines(j)%along/dot_product(lines(j)%along, axis)
+            at = at - 2*axis
+            place = [dot_product(at, left), at(3)/norm2(axis(:2))]
+            seen(:, 1) = min(seen(:, 1), place); seen(:, 2) = max(seen(:, 2), place)
+        end do
+        call near(seen(1, 1), -0.01_dp, 1.0e-4_dp, 'right edge'); call near(seen(1, 2), 0.03_dp, 1.0e-4_dp, 'left edge')
+        call near(seen(2, 1), -0.03_dp, 1.0e-4_dp, 'lower edge'); call near(seen(2, 2), 0.07_dp, 1.0e-3_dp, 'upper edge')
+        duct%centre(:, 1) = [0.01_dp, 0.0_dp]
+        ! gas in front of the first frame, 10^19 m^-2, and behind it, 4 10^19 m^-2, which meets only
+        ! the lines that are left
+        deallocate (scraped)
+        duct%frame = [2.0_dp]; duct%half = duct%half(:, :1); duct%centre = duct%centre(:, :1)
+        duct%at = [1.0_dp, 2.0_dp, 4.0_dp]; duct%gas = [0.0_dp, 2.0e19_dp, 2.0e19_dp]
+        lines%stopped = huge(1.0_dp); lines%inside = .true.
+        call duct_frames(duct, beam, lines, scraped, ionised)
+        near_gas = 0; all_gas = 0
+        do j = 1, 3
+            call gas_cross_section(beam%energy/j/beam%mass, sigma, slope)
+            near_gas = near_gas + beam%share(j)*exp(-1.0e19_dp*sigma)
+            all_gas = all_gas + beam%share(j)*exp(-5.0e19_dp*sigma)
+        end do
+        call near(scraped(1), (1 - first)*near_gas, 4*sqrt(first*(1 - first)/n), 'frame behind gas')
+        call near(ionised, (1 - first)*(1 - near_gas) + first*(1 - all_gas), 4*sqrt(first*(1 - first)/n), 'gas and frame')
+        call gas_births(duct, beam, lines, n, x, v, weight)
+        call near(sum(weight*norm2(v, 1)**2)*beam%mass*1.66053906892e-27_dp/2/3.0e6_dp, ionised, 1.0e-3_dp, &
+            'ions in front of the frame')
         lines%stopped = huge(1.0_dp); lines%inside = .true.
     end subroutine frames
 

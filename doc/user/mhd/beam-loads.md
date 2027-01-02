@@ -22,7 +22,7 @@ Keys of `&injection` for the wall, besides those of [neutral beams](neutral-beam
 | `wall_file` | case with `&geometry`, its wall is used | none |
 | `port` | distance in m from the launcher at which a beam enters the vessel. -1: the wall is closed, and each line enters through the first surface that it meets | -1 |
 | `loads_file` | triangle, place, power in W and its derivatives for each line | none |
-| `frame_at`, `frame_size`, `frame_centre` | distance in m of each frame of the duct along the axis, width and height of its opening and its centre in m | none |
+| `frame_at`, `frame_size`, `frame_centre` | distance in m of each frame of the duct along the axis, width and height of its opening, and its centre to the left of the axis, seen along the beam, and above it, in m. The frames stand in front of the plasma, in the order of their distance | none |
 | `gas_at`, `gas_density` | distances in m from the launcher and molecules per m³ there, linear between them | none |
 | `gas_births_file` | `markers` ions that the gas makes, `beam_file` of `alpha_orbits` | none |
 | `coil_file`, `clearance` | filaments of the coils (number of coils, then name, number of points and the points in m), distance in m that the beam should keep | none, 0 |

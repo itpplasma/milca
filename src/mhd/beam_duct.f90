@@ -11,7 +11,7 @@ module milca_beam_duct
 
     type :: beam_duct_t
         !> Distance [m] of each frame along the axis of the beam, half width and half height of its
-        !> opening and its centre, horizontal and vertical [m]
+        !> opening and its centre, to the left seen along the beam and upwards [m]
         real(dp), allocatable :: frame(:), half(:, :), centre(:, :)
         !> Density of the molecules [m^-3], linear between the distances [m] and 0 beyond them
         real(dp), allocatable :: at(:), gas(:)
@@ -53,16 +53,22 @@ contains
         end do
     end function duct_column
 
-    subroutine duct_frames(duct, beam, lines, scraped)
-        !! Ends the lines that a frame stops: they miss the plasma and the wall. scraped: share of
-        !! the power of the beam on each frame
+    subroutine duct_frames(duct, beam, lines, scraped, ionised)
+        !! Ends the lines that a frame stops: they miss the plasma and the wall. Shares of the power
+        !! of the beam from the grid: scraped on each frame, and ionised by the gas in front of it
+        !! or on the whole way
         type(beam_duct_t), intent(in) :: duct
         type(beam_t), intent(in) :: beam
         type(beam_line_t), intent(inout) :: lines(:)
         real(dp), allocatable, intent(out) :: scraped(:)
-        real(dp) :: axis(3), e(3, 2), away(3), along
+        real(dp), intent(out) :: ionised
+        real(dp) :: axis(3), e(3, 2), away(3), along, sigma(3), slope, left
         integer :: i, k
         allocate (scraped(size(duct%frame)), source=0.0_dp)
+        ionised = 0
+        do i = 1, 3
+            call gas_cross_section(beam%energy/i/beam%mass, sigma(i), slope)
+        end do
         axis = beam%direction/norm2(beam%direction)
         call grid_axes(axis, e(:, 1), e(:, 2))
         do k = 1, size(lines)
@@ -73,10 +79,14 @@ contains
                     away = away + along*o%along
                     if (all(abs(matmul(away, e) - duct%centre(:, i)) <= duct%half(:, i))) cycle
                     o%inside = .false.; o%triangle = 0; o%stopped = along
-                    scraped(i) = scraped(i) + o%weight
                     exit
                 end associate
             end do
+            associate (o => lines(k))
+                left = sum(beam%share*exp(-sigma*duct%column(o%stopped)))
+                ionised = ionised + o%weight*(1 - left)
+                if (i <= size(duct%frame)) scraped(i) = scraped(i) + o%weight*left
+            end associate
         end do
     end subroutine duct_frames
 

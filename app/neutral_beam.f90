@@ -73,7 +73,7 @@ program neutral_beam
     type(beam_result_t) :: result, coarse
     type(beam_duct_t) :: duct
     real(dp), allocatable :: scraped(:)
-    real(dp) :: passed(3), reionised = 0, sigma, slope
+    real(dp) :: passed(3), ionised = 0, sigma, slope
     real(dp) :: values(listed), numerical(listed), input(listed), model(listed)
     real(dp) :: slopes(listed, beam_inputs), lower(listed), errors(beam_inputs)
     character(1024) :: arg, reason
@@ -120,7 +120,7 @@ program neutral_beam
     if (status /= 0) call fail('surface averages')
     call beam_lines(space, beam, points/2, lines)
     if (wall_file /= '') call find_wall()
-    call duct_frames(duct, beam, lines, scraped)
+    call duct_frames(duct, whole, lines, scraped, ionised)
     call report_duct()
     call beam_heat(space, lines, beam, plasma, result)
     if (loads_file /= '') call write_loads()
@@ -132,7 +132,7 @@ program neutral_beam
     beam%rings = max(rings - 1, 1); beam%grid%lines = (grid_lines + 1)/2
     call beam_lines(space, beam, max(points/4, 2), lines)
     if (wall_file /= '') call find_wall()
-    call duct_frames(duct, beam, lines, scraped)
+    call duct_frames(duct, whole, lines, scraped, ionised)
     call beam_heat(space, lines, beam, plasma, coarse)
     if (result%missed >= 1 .and. wall_file == '') call fail('the beam misses the plasma')
     if (result%missed > 0) print '(a, f7.4)', '# share of the power that misses the plasma', &
@@ -198,7 +198,7 @@ contains
         call ledger%set(P_BEAM, power, ORIGIN_GIVEN)
         call ledger%set(P_SHINE, beam%power*result%shine)
         ! the gas of the duct keeps its part of the beam away from the plasma
-        call ledger%set(P_MISSED, beam%power*result%missed + reionised)
+        call ledger%set(P_MISSED, beam%power*result%missed + power - beam%power)
         call ledger%set(P_FAST_BORN, beam%power*(1 - result%shine - result%missed), ORIGIN_REMAINDER)
         call ledger%set(P_TO_ELECTRONS, values(2)); call ledger%set(P_TO_IONS, values(3))
         call ledger%set(W_FAST, values(5))
@@ -247,6 +247,8 @@ contains
         integer :: m
         m = count(frame_at >= 0)
         duct%frame = frame_at(:m); duct%half = frame_size(:, :m)/2; duct%centre = frame_centre(:, :m)
+        if (any(duct%frame(2:) <= duct%frame(:m - 1)) .or. any(duct%half <= 0)) &
+            call fail('frame_at must increase and frame_size be positive')
         m = count(gas_at >= 0)
         duct%at = gas_at(:m); duct%gas = gas_density(:m)
         if (m == 1 .or. any(duct%at(2:) <= duct%at(:m - 1)) .or. any(duct%gas < 0)) &
@@ -256,7 +258,6 @@ contains
             call gas_cross_section(energy/i/mass, sigma, slope)
             passed(i) = beam%share(i)*exp(-sigma*duct%column(huge(1.0_dp)))
         end do
-        reionised = power*(1 - sum(passed))
         whole = beam
         beam%power = power*sum(passed); beam%share = passed/sum(passed)
     end subroutine read_duct
@@ -265,20 +266,24 @@ contains
         real(dp), allocatable :: x(:, :), v(:, :), weight(:)
         type(fast_ion_profiles_t) :: o
         call gas_births(duct, whole, lines, markers, x, v, weight)
-        o%power = 1.0e6_dp*reionised; o%source = sum(weight)
+        o%power = 1.0e6_dp*power*ionised; o%source = sum(weight)
         call write_ions(gas_births_file, x, v, weight, o)
     end subroutine write_gas_births
 
     subroutine report_duct()
         type(coil_set_t) :: coils
         real(dp) :: least, far, close
+        do i = 1, size(lines)
+            if (.not. lines(i)%stopped < huge(1.0_dp) .or. .not. allocated(lines(i)%way)) cycle
+            if (lines(i)%way(0) < lines(i)%stopped) call fail('a frame stands in the plasma')
+        end do
         if (size(duct%frame) + size(duct%at) > 0) then
-            print '(a, es11.4, a)', '# duct: ', reionised, ' MW ionised by the gas'
+            print '(a, es11.4, a)', '# duct: ', power*ionised, ' MW ionised by the gas'
             do i = 1, size(scraped)
                 print '(a, f7.3, a, es11.4, a)', '# duct: frame at ', duct%frame(i), ' m stops ', &
-                    beam%power*scraped(i), ' MW'
+                    power*scraped(i), ' MW'
             end do
-            print '(a, es11.4, a)', '# duct: ', beam%power*(1 - sum(scraped)), ' MW leave it'
+            print '(a, es11.4, a)', '# duct: ', power*(1 - ionised - sum(scraped)), ' MW leave it'
         end if
         if (gas_births_file /= '') call write_gas_births()
         if (coil_file == '') return
@@ -324,7 +329,8 @@ contains
             'ln_energy,ln_stopping'
         do k = 1, size(lines)
             associate (o => lines(k))
-                if (.not. o%weight > 0) cycle
+                ! what a frame stops reaches neither the wall nor the space beside it
+                if (.not. o%weight > 0 .or. o%stopped < huge(1.0_dp)) cycle
                 write (io, '(i0, *(:, ",", es15.7))') o%triangle, o%origin + merge(o%wall, 0.0_dp, &
                     o%triangle > 0)*o%along, 1.0e6_dp*beam%power*result%behind(:, k)
             end associate

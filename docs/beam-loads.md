@@ -42,7 +42,7 @@ Rectangular frames at the distances \(l_i\) along the axis stop the lines that m
 
 \[ c_k\to c_k\exp\Big(-\sigma_{01}(E/k)\int n_g\,dl\Big). \tag{9} \]
 
-\(\sigma_{01}\) is linear in the logarithms between the eight values from 10 to 120 keV per mass number of table 1 in [4], 0.92 to 1.6·10⁻²⁰ m² with an error of 20 to 40 %. `gas_births_file` lists the ions that (9) makes.
+\(\sigma_{01}\) is linear in the logarithms between the eight values from 10 to 120 keV per mass number of table 1 in [4], 0.92 to 1.6·10⁻²⁰ m² with an error of 20 to 40 %. The gas behind a frame ionises only what the frame lets pass. `gas_births_file` lists the ions that (9) makes.
 `alpha_orbits` follows them in the field around the plasma [to the wall](fast-ions.md#to-the-wall), which then has to contain the duct.
 
 The distance to the coils is the smallest one of a line, up to its end, and the straight pieces of the filaments. `clearance` also gives the share of the power that passes closer than that.
@@ -70,6 +70,8 @@ Test `beam_duct`, 200000 lines:
 | power on two frames off the axis, point source with two divergences | error functions | 0.3149 and 0.3670 against 0.3140 and 0.3677 | 4 σ, 0.004 |
 | ions of the gas of each energy, all and in front of a place | (9) for a profile of straight pieces | 2·10⁻⁵ | 10⁻⁴ of the beam |
 | loss at 10¹⁹ molecules per m², 20 to 120 keV | 10 %, text of [4] | 9 to 15 % | 8.5 to 15.5 % |
+| edges of an opening to the left and above the axis | place of the lines that pass | 10⁻⁶ m | 10⁻⁴ m, the upper one 10⁻³ m |
+| frame behind a part of the gas: power on it, ionised power and power of the listed ions | error functions times (9) up to the frame | 0.2738, 0.3845 and 0.3843 against 0.2730 and 0.3848 | 4 σ, 0.004 |
 | distance to a ring, from inside, beside it and from a line that ends before it | geometry of the circle | 10⁻⁷ m | 10⁻⁶ m |
 | share of the power closer than 1 cm to a wire | error functions | 0.2398 against 0.2400 | 4 σ |
 | frame, gas, plasma and wall together | power of the beam | rounding | 10⁻⁶ |
@@ -128,14 +130,13 @@ The beam of the example with one change each, 64000 lines on cells of 4 cm ([scr
 | half of the energy | 0.030 | 0.27 to 0.34 | 0.03, 0.2 | never |
 | 1.5 times the energy | 0.152 | 1.3 to 1.4 | 0.1, 0.4 | never |
 
-The load lies between the lower and the upper estimate (5). A beam that runs further inside meets the column earlier and crosses the plasma once. At half of the energy a quarter of the beam has less than 10 keV per mass number, where the fit of the cross section begins.
+The load lies between the lower and the upper estimate (5). Under a steady load the tiles reach 1200 °C at 1.9 MW/m², the time close to this limit has an error as large as itself. A beam that runs further inside meets the column earlier and crosses the plasma once. At half of the energy a quarter of the beam has less than 10 keV per mass number, where the fit of the cross section begins.
 
 ## Limits and cost
 
 - The frames have no thickness and are perpendicular to the axis. Atoms that they scrape off heat nothing else. There is no scattering in the gas, no excited atoms and no neutralisation of ions, and the density of the gas is an input.
 - No published discharge with the gas density along its duct was found. The ionised power is therefore only as good as the density and \(\sigma_{01}\).
 - The derivatives hold the beam behind the duct fixed.
-
 - Published loads of beam dumps give no shape of the tiles and no angle of incidence. Source 7 of W7-X on a plane perpendicular to its axis, without plasma, has by (1) 20 MW/m² for 2 MW and 1° at a distance of 10 m and 29 MW/m² at 8.4 m. The calculation of [3] has 20 MW/m²
   on the real dump. This is no test. The shine-through itself is compared with measurements [there](neutral-beams.md#comparison-with-experiments).
 - The derivatives hold for a fixed wall. A triangle on which no line falls has none.
