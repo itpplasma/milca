@@ -24,4 +24,7 @@ if(MILCA_ENABLE_CUDA)
     add_test(NAME gk_tube_gpu COMMAND test_gk_tube_gpu ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
     milca_test_labels(gk_tube_gpu fast CLASSES continuum TARGETS test_gk_tube_gpu)
     set_tests_properties(gk_tube_gpu PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+    add_test(NAME gk_tube_gpu_restart COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_gk_tube_restart.sh
+        $<TARGET_FILE:gk_tube_turb> ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc24.eik.out gpu WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    milca_test_labels(gk_tube_gpu_restart fast CLASSES continuum TARGETS gk_tube_turb)
 endif()

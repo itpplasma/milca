@@ -1149,6 +1149,8 @@ the streaming, 7 % to the update of the state. Wall time on one RTX PRO 6000:
 - The points of all chains lie in the order (point, velocity, chain), so that neighbouring modes stay neighbours in the transforms along the line. A stage writes `h` and the streaming
   in one order alone.
 - A tile of the bracket holds 512 slabs of 192 x 64 points or as many more of a smaller grid.
+- A repeat in alternation on one card, with start and setup, gave 9.6, 5.4 and 3.0 s with kinetic electrons, 18.8, 13.8 and 11.4 s in the large case with collisions, and 31.0, 25.6 and 21.0 s in that without collisions to `t = 60`.
+- `checkpoint = n` in `&gk2` writes the state to `OUT.restart` after every `n` outputs. The same command then continues an interrupted run with the numbers of an uninterrupted one (CTests `gk_tube_restart`, `gk_tube_gpu_restart`).
 - What is left is bound by the memory of the card: a stage of the large case moves its state, 69 MB, about 50 times. Several runs at once on one card take as long as one after the other.
 
 <a id="flux-tube-same-state"></a>**From one initial state.** Both codes start from the same random density, large enough that the bracket changes `phi` by its own size
@@ -1170,16 +1172,18 @@ electrons of `m_e/m_i = 2.7e-4` at `beta = 0.001`
 - Without collisions (`NU=0.0 bash same_state.sh ...`) the heat flux at `t = 2` is 1.40998 in MILCA and 1.40995 in GX with 16 x 8 velocities, 1.41013 and 1.41014 with 24 x 12, and `phi` of `k_y > 0` differs by
   1.3e-3 and 1.0e-3. The equations of both codes therefore agree there, too, and the 3.9 % between the long runs can come from statistics, from structures in velocity that this grid does not resolve, or from the older MILCA.
 - The codes stay together through the first saturation, and the heat flux can be compared there without the error of its statistics. Equal damping at the ends, `nu = 0.05` for
-  Boltzmann electrons, `m_e/m_i = 0.01`, `nu_i = 0.01`, `nu_e = 0.05` for kinetic ones, 16 x 16 velocities, two initial states ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)):
+  Boltzmann electrons, `m_e/m_i = 0.01`, `nu_i = 0.01`, `nu_e = 0.05` for kinetic ones, 16 x 16 velocities, three initial states ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)):
 
-  | Mean heat flux, MILCA and GX | first state | second state |
-  |---|---|---|
-  | Boltzmann electrons, `t` from 18 to 60 | 4.214, 4.206 | 5.638, 5.643 |
-  | kinetic electrons, `Q_i`, `t` from 6 to 20, the first burst | 70.72, 70.62 | 50.80, 50.77 |
-  | kinetic electrons, `Q_e` | 42.47, 42.45 | 28.91, 28.91 |
+  | Mean heat flux, MILCA and GX | first state | second state | third state |
+  |---|---|---|---|
+  | Boltzmann electrons, `t` from 18 to 60 | 4.214, 4.206 | 5.638, 5.643 | 3.880, 3.882 |
+  | kinetic electrons, `Q_i`, `t` from 6 to 20, the first burst | 70.72, 70.62 | 50.80, 50.77 | 40.18, 39.79 |
+  | kinetic electrons, `Q_e` | 42.47, 42.45 | 28.91, 28.91 | 23.32, 23.10 |
 
-  The largest difference is 0.2 %. At `t = 56` `phi` differs by 2 %. With 8 perpendicular velocities the differences are 0.8 and 0.3 %.
-- Without collisions the codes part earlier. `phi` differs by 3.4 % at `t = 8` with 16 x 8 velocities and by 1.8 % with 24 x 16, with collisions by 0.4 %. From `t = 20` on they follow different
+  The largest difference is 0.2 % with Boltzmann and 1.0 % with kinetic electrons. The latter arises after `t = 17`, when the two runs part: `phi` differs by 2 % at `t = 16.5` and by 10 % at 19.5.
+  Up to `t = 17` the heat fluxes of this state are 0.1 % apart. With Boltzmann electrons `phi` of `k_y > 0` differs by 2 to 5 % at `t = 56`. With 8 perpendicular velocities the differences are 0.8 and 0.3 %.
+- Without collisions the codes part earlier. `phi` differs by 3.4 % at `t = 8` with 16 x 8 velocities and by 1.8 % with 24 x 16, with collisions by 0.4 %. The mean heat flux over `t` from 6 to 18
+  differs by 0.1 to 0.4 % in three states with 16 x 8 velocities and by 0.06 % with 24 x 16. From `t = 20` on they follow different
   paths, and the mean to `t = 60` tells nothing about the codes.
 - CTest `gk_tube_gx` repeats the comparison with kinetic electrons in a box of 16 x 10 x 24 points against stored numbers of GX, without the bracket to `t = 4` and with it to `t = 2`. `phi` of each `k_y`, averaged over the line,
   agrees within 1.7e-3 and the heat fluxes within 9e-4. The test allows 5e-3 and 2e-3. Twice the `beta`, twice the hyperviscosity, a reversed radial drift, a reversed bracket and a bracket without `A` all fail it.
@@ -1245,7 +1249,16 @@ Seven tubes of the data set, `<|grad x|> Q_i` over `t` from 150 to 800 with its 
 | 62182 | 79.1 +- 5.7 | | 70.8 |
 
 Four perpendicular velocities do not resolve these tubes. From one initial state both codes differ by 20 to 27 % in `phi` of `k_y > 0` and by up to 4 % in the heat flux of tube 54976 at 8 x 4 velocities,
-and by 7 to 13 % and 0.4 % at 16 x 8. In tube 23720 the heat flux differs by 2.5 % and 0.05 % ([same_state.sh](../benchmarks/gk3-stellarator-gx/same_state.sh)). The equations therefore agree. While the
+and by 7 to 13 % and 0.4 % at 16 x 8. In tube 23720 the heat flux differs by 2.5 % and 0.05 % ([same_state.sh](../benchmarks/gk3-stellarator-gx/same_state.sh)). The equations therefore agree. The difference
+is that of the two representations of `J0`, at the nodes in MILCA and by its Laguerre series in GX. Right after the start, tube 54976, 8 parallel velocities, over `phi` of the modes `k_y > 0` with `k = |(k_x, k_y)| rho`:
+
+| perpendicular velocities | `k < 0.5` | 0.5 to 1 | 1 to 1.5 | 1.5 to 2 | 2 to 3 | heat flux at `t = 1.5`, MILCA and GX |
+|---|---|---|---|---|---|---|
+| 4 | 3e-3 | 7e-2 | 0.20 | 0.36 | 0.71 | 1.0669, 1.0959 |
+| 8 | 6e-5 | 7e-3 | 0.09 | 0.20 | 0.40 | 1.1231, 1.1239 |
+| 16 | 2e-5 | 6e-5 | 7e-3 | 0.09 | 0.21 | 1.1241, 1.1243 |
+
+While the
 turbulence of tube 54976 still grows, the mean heat flux over `t` from 9 to 17 is 15.77 and 15.67 at 16 x 8 velocities, 0.6 % apart, and 16.04 and 15.78 at 8 x 8. Later the codes part. Long runs of both codes with
 equal velocities, 8 x 8 or more, are open. Equal velocities do not give the published values either: five of the six own runs of GX lie 2 to 24 % below them with the same 8 x 4 velocities, 0.8 to 2.9 of their standard errors,
 one lies 6 % above. Erratum of the published data set: its standard deviations `Q_stds`
