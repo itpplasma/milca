@@ -157,6 +157,8 @@
     link = 'docs/profile-transport.md#benchmarks', shared = 'transport law' /
 &evidence rung = 'profile_evolution', step = 'codes', against = 'TORAX', quantity = 'temperatures and density from one start with equal laws, 0.25 to 4 s', deviation = 0.0031, error = 6e-4, 3.2e-3,
     link = 'docs/profile-evolution.md#comparison-with-torax', shared = 'transport law, surface averages', cause = 'value of TORAX on the axis, elsewhere 0.11 %' /
+&evidence rung = 'profile_evolution', step = 'codes', against = 'TORAX with the work on the bootstrap current', quantity = 'temperatures, loop voltage, heat and inductance in a ramp of the current', deviation = 0.0087, error = 1.7e-3, 2.5e-3,
+    link = 'docs/profile-evolution.md#current-against-torax', shared = 'transport law, bootstrap formula, surface averages', cause = 'open, next to the axis with bootstrap current only' /
 &evidence rung = 'profile_evolution', step = 'measurements', against = 'heat pulses', needed = 'published pulse with profiles, power and equilibrium of the discharge' /
 &evidence rung = 'profile_solver', step = 'measurements', against = '6 tokamak discharges', quantity = 'ion temperature at 0.4 of the radius', deviation = 0.95,
     cause = 'rotation, fast ions and the ratio of the temperatures', link = 'docs/profile-transport.md#measurements' /

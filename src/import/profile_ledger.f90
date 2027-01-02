@@ -11,16 +11,17 @@ module milca_profile_ledger
 
 contains
 
-    function profile_ledger(g, model, input, state, title, rise) result(l)
+    function profile_ledger(g, model, input, state, title, rise, induced) result(l)
         !! The heat through the boundary is that of the gradients there, so the thermal balance
         !! tests the solution. Radiation and heat of the alpha particles come as sums.
-        !! rise: change in time of the thermal energy of each cell [W], without it the state is steady
+        !! rise: change in time of the thermal energy of each cell [W], without it the state is steady.
+        !! induced: part of input%heat_e that is the work of the electric field on the current [W/m^3]
         type(profile_geometry_t), intent(in) :: g
         type(profile_model_t), intent(in) :: model
         type(profile_input_t), intent(in) :: input
         type(profile_state_t), intent(in) :: state
         character(*), intent(in) :: title
-        real(dp), intent(in), optional :: rise(0:g%n)
+        real(dp), intent(in), optional :: rise(0:g%n), induced(0:)
         type(power_ledger_t) :: l
         real(dp), parameter :: qe = 1.602176634e-19_dp, mega = 1.0e6_dp*qe !! 1 MeV [J]
         integer, parameter :: part(*) = [P_TO_ELECTRONS, P_TO_IONS, P_THERMALISED, P_PROMPT, &
@@ -55,12 +56,16 @@ contains
             end associate
         end do
         if (.not. model%ohmic) ohmic = 0
+        if (present(induced)) then
+            ohmic = 1.0e-6_dp*sum(g%volume*induced); direct = direct - ohmic
+        end if
         call l%no_beam()
         do k = 1, size(part)
             call l%set(part(k), 0.0_dp, ORIGIN_CONTAINED)
         end do
         call l%set(P_OTHER, direct, ORIGIN_GIVEN); call l%set(P_DIRECT, direct)
-        call l%set(P_OHMIC, ohmic, merge(ORIGIN_CALCULATED, ORIGIN_NEGLECTED, model%ohmic))
+        call l%set(P_OHMIC, ohmic, merge(ORIGIN_CALCULATED, ORIGIN_NEGLECTED, model%ohmic &
+            .or. present(induced)))
         rate = profile_reactions(g, model, input, state)
         ! Born, where the heat comes from the sum over the cells
         charged = 1.0e-6_dp*mega*sum(rate*(reaction_energy - neutron_energy))

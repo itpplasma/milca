@@ -13,6 +13,8 @@ Results and references: [docs/profile-transport.md](../../docs/profile-transport
 
 The head of each script gives its command. `torax_evolution.py`, with the same version of TORAX, compares
 [the evolution in time](../../docs/profile-evolution.md#comparison-with-torax). Its decks for `profile_evolution` and its table are in `evolution/`.
+`torax_current.py` adds [the current](../../docs/profile-evolution.md#current-against-torax), with a deck and the table in `current/`.
+Its equilibrium is `../current-diffusion/equilibrium.nml`.
 
 | Discharge | $T_e$ model/measured at rho 0.2, 0.4, 0.6 | $T_i$ |
 |---|---|---|

@@ -38,6 +38,7 @@ flowchart TB
         shafranov["expansion in the inverse aspect ratio (Shafranov)"]
         fast_isotropic["isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions"]
         island_width["saturated island from the energy of the 3D equilibrium"]
+        profile_evolution["profiles of temperature and density in time"]
     end
     exact_equilibrium ---|"5e-6"| grad_shafranov
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -53,10 +54,12 @@ flowchart TB
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     exact_equilibrium ---|"1e-4"| nonnested
     linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    nested_map ---|"0.2 %"| profile_evolution
+    linkStyle 7 stroke:#b5452c,stroke-width:3px
     relaxed_regions ---|"3.0 %"| island_width
-    linkStyle 7 stroke:#c99a00,stroke-width:3px
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
     nested_map ---|"0.1 %"| resistive_mhd
-    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -77,6 +80,7 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         island_width["saturated island from the energy of the 3D equilibrium"]
+        profile_evolution["profiles of temperature and density in time"]
     end
     coil_field ---|"1e-4"| relaxed_regions
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -88,8 +92,10 @@ flowchart TB
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     coil_field ---|"1.0 %"| nonnested
     linkStyle 4 stroke:#c99a00,stroke-width:3px
+    nested_map ---|"0.2 %"| profile_evolution
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
     relaxed_regions ---|"3.0 %"| island_width
-    linkStyle 5 stroke:#c99a00,stroke-width:3px
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -103,6 +109,7 @@ flowchart TB
 | Grad-Shafranov equation and nonlinear visco-resistive MHD | shift of the axis at rest | \(a/R_0\) \(0.1\) to \(0.33\), \(\beta_p\) \(0.02\) to \(1\) | 1.0 %, verified | 1.0 % | none, equal equations | current profile | `vrmhd_torus_shafranov` |
 | exact equilibria: Solov'ev, screw pinch, sheared toroidal states and 3D equilibrium with islands | field and pressure of an axisymmetric state | \(elements\) \(8\) to \(32\) | 1e-4, verified | 2e-4 | none, equal equations | none | `nonnested_coupled_solovev_p2` `nonnested_n0_solovev_p3` |
 | vacuum field of coils and 3D equilibrium with islands | width of a vacuum island | \(w/a\) \(0.17\) | 1.0 %, accepted | 1.1 % | none, equal equations. Cause: mesh, largest element 0.2 % of the island at the last refinement | none | `nonnested_vacuum_helical_coil_island` |
+| nested 3D equilibrium and profiles of temperature and density in time | temperatures, loop voltage and heat of a steady plasma with its current | \(t/\tau_R\) \(10\) | 0.2 %, open | 0.2 % | \(e^{-t/\tau_R}\). Cause: cells, 3e-4 with 400 of them | fluxes, sources and conductivity | `plasma_evolution_steady` |
 | relaxed regions between ideal interfaces and saturated island from the energy of the 3D equilibrium | width of an island | \(w/a\) \(0.2\) | 3.0 %, accepted | 5.0 % | change of the shear across the island, \((w/a)^2\). Cause: change of the shear across the island | outer ideal region | `nested_islands` |
 | nested 3D equilibrium and nonlinear visco-resistive MHD | field and current density of an elliptic tokamak | \(\beta\) \(0.01\) | 0.1 %, verified | 0.1 % | none, equal equations | none | `vrmhd_nested_ellipse` |
 
@@ -1160,7 +1167,7 @@ flowchart TB
 | orbits of fast ions with collisions, losses and charge exchange | wall of a stellarator, rotation |
 | Fokker-Planck equation of ions heated by ion cyclotron waves | orbits of finite width, collisions of the heated ions with each other |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
-| profiles of temperature and density in time | species, current and equilibrium in time |
+| profiles of temperature and density in time | species and equilibrium in time |
 | pellet ablation, deposition and drift | no second model of ablation or drift |
 | current quench with runaway electrons | losses in stochastic fields, 3D wall |
 | relativistic kinetic equation of electrons | finite orbits, losses |
