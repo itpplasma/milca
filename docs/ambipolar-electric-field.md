@@ -188,6 +188,11 @@ The covariant component B_r is set to zero, exact for a vacuum field without
 toroidal current. Collisions are pitch-angle scattering without momentum
 conservation, as in the local model. E_r(r) is prescribed.
 
+Motion, scattering, (9) and the weight of the markers at the start come from `gen/gen_neoclassical_mc.f90`, which proves that
+the motion along B conserves the magnetic moment, that the scattering has the mean and the spread of the Lorentz operator
+to first order in the step, and that the weight is the Maxwellian over the density from which the markers are drawn. The shares
+of (9) are the derivatives of ln f_M.
+
 Pitch-angle scattering leaves the total energy H = K + Z e Phi of a particle unchanged. Without a
 source the particles of each H therefore spread over the radius like an isolated group, their flux falls
 with time and ends at zero: no steady state exists. In a plasma heating, fuelling and energy
