@@ -31,7 +31,7 @@ module milca_dk_surface
     use milca_dk_mono, only: mono_factor_t, mono_surface_point, mono_factor_rates, &
         mono_solve, mono_solve_transpose, mono_coupling, mono_surface_operators, MONO_OK
     use milca_dk_ntv, only: ntv_collision_rows, NTV_OK
-    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_moments, COLLOP_FULL, &
+    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_moments, collop_qe, COLLOP_FULL, &
         COLLOP_MOMENTUM
     use milca_dk_surface_gpu, only: surface_device_t, surface_gpu_t, surface_gpu_init, surface_gpu_factor, &
         surface_gpu_solve, GPU_OK, GPU_SINGULAR, GPU_STALLED
@@ -39,7 +39,7 @@ module milca_dk_surface
         dk_surface_flux_point, dk_surface_torque_point, dk_surface_prescribed_flux_point
     implicit none
     private
-    public :: surface_transport, surface_fluxes, surface_prescribed_fluxes, surface_coefficients
+    public :: surface_transport, surface_fluxes, surface_prescribed_fluxes, surface_coefficients, surface_drive
     public :: surface_full_exb_t, surface_full_exb_setup, surface_full_exb_apply
     integer, parameter, public :: SURFACE_OK = 0, SURFACE_BAD_INPUT = 1, &
         SURFACE_SINGULAR = 2, SURFACE_NO_CONVERGENCE = 3, SURFACE_NO_GPU = 4
@@ -300,6 +300,28 @@ contains
         status = SURFACE_OK
     end subroutine surface_fluxes
 
+    !> Factors (jf, sb) of the drives of surface_transport under the forces of surface_fluxes, whose
+    !! sum is the response in the units of surface_prescribed_fluxes.
+    subroutine surface_drive(q, i_over_g, species, ln_n_prime, ln_t_prime, phi_prime, parallel_field, &
+            drive)
+        real(dp), intent(in) :: q, i_over_g, ln_n_prime(:), ln_t_prime(:), phi_prime, parallel_field
+        type(collop_species_t), intent(in) :: species(:)
+        real(dp), intent(out) :: drive(:, :)
+        real(dp) :: force(3), unused(2), d(3)
+        integer :: a, k
+        do a = 1, size(species)
+            call dk_surface_force_point(ln_n_prime(a), ln_t_prime(a), phi_prime, parallel_field, &
+                species(a)%z, collop_qe, species(a)%t, force(1), force(2), force(3))
+            do k = 1, 3
+                ! The flow of a response 1/2 to this drive alone
+                d = 0; d(k) = 0.5_dp
+                call dk_surface_flux_point(q, i_over_g, species(a)%n, species(a)%t, 0.0_dp, 0.0_dp, d(1), &
+                    0.0_dp, 0.0_dp, d(2), 0.0_dp, 0.0_dp, d(3), force(1), force(2), force(3), &
+                    unused(1), unused(2), drive(k, a))
+            end do
+        end do
+    end subroutine surface_drive
+
     !> SI fluxes of species responses in the units of their unknowns (f = F h),
     !> such as d_prescribed of surface_transport: <Gamma.grad psi_t>, the
     !> kinetic-energy flux and <b u_parallel>, as surface_fluxes.
@@ -382,12 +404,15 @@ contains
     !> The mean belongs to the condition <w h_0> = 0 of node m. Not with
     !> full_local_electric.
     !>
+    !> combined(jf, sb): one solution with the sum of the drives times these factors (surface_drive) in
+    !! place of one for each. response(:, a) holds its moments for surface_prescribed_fluxes, d is 0.
+    !!
     !> gpu: a GPU for the solver, the CPU by default. Equations, tolerance and double precision of
     !> the residual are the same. Not with full_local_electric.
     subroutine surface_transport(b, nper, q, i_over_g, kappa, species, lnlambda, grid, &
             model, n_leg, d, iterations, status, electric_rate, d_drate, full_local_electric, &
             phi1, d_phi, flow_local, flow_local_phi, condense_isotropic, prescribed, &
-            d_prescribed, solution, drives, weights, adjoint, adjoint_mean, gpu)
+            d_prescribed, solution, drives, weights, adjoint, adjoint_mean, gpu, combined, response)
         real(dp), intent(in) :: b(:, :), q, i_over_g, kappa
         integer, intent(in) :: nper, n_leg
         type(collop_species_t), intent(in) :: species(:)
@@ -409,6 +434,8 @@ contains
         real(dp), intent(in), optional :: weights(:, :, :)
         real(dp), intent(out), optional :: adjoint(:, 0:, :, :), adjoint_mean(:, :)
         type(surface_device_t), intent(in), optional :: gpu
+        real(dp), intent(in), optional :: combined(:, :)
+        real(dp), intent(out), optional :: response(:, :)
         type(mono_factor_t), target :: geo
         type(surface_gpu_t) :: card
         type(transport_basis_t), allocatable, target :: bases(:)
@@ -441,6 +468,14 @@ contains
         ns = size(species)
         if (any(shape(d) /= [ns, ns, 3, 3]) .or. mod(n_leg, 2) /= 0) return
         d = 0
+        if (present(response)) response = 0
+        if (present(combined)) then
+            if (.not. present(response)) return
+            if (any(shape(combined) /= [3, ns]) .or. any(shape(response) /= [3, ns])) return
+            if (present(d_drate) .or. present(phi1) .or. present(flow_local) .or. present(solution)) return
+        end if
+        ! Their operators take the lumped nodes
+        if (grid%gauss .and. (present(phi1) .or. present(prescribed) .or. present(full_local_electric))) return
         if (present(d_phi) .or. present(flow_local_phi)) then
             if (.not. present(phi1)) return
         end if
@@ -578,7 +613,20 @@ contains
                 end associate
             end do
         end do
-        call solve_all(many, found, st)
+        if (present(combined)) then
+            do c = 1, size(drive, 2)
+                many(:, :, :, c) = combined(drive(2, c), drive(1, c))*many(:, :, :, c)
+                if (c > 1) many(:, :, :, 1) = many(:, :, :, 1) + many(:, :, :, c)
+            end do
+            call solve_all(many(:, :, :, :1), found, st)
+            if (st /= SURFACE_OK) return
+            do a = 1, ns
+                response(:, a) = moments(found(:, :, :, 1), a)
+            end do
+            drive = drive(:, :0)
+        else
+            call solve_all(many, found, st)
+        end if
         if (st /= SURFACE_OK) return
         do c = 1, size(drive, 2)
             sb = drive(1, c); jf = drive(2, c)
@@ -891,7 +939,7 @@ contains
         subroutine prepare_card(stat)
             integer, intent(out) :: stat
             integer :: k, most
-            most = count(wanted)*ns
+            most = merge(1, count(wanted)*ns, present(combined))
             if (present(weights)) most = max(most, size(weights, 3))
             do
                 call surface_gpu_init(card, geo, coll, reshape(ratio, [nm]), electric_rows, size(bases), &

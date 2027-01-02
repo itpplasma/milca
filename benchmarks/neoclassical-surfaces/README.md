@@ -144,11 +144,9 @@ Values of the same solutions against SFINCS:
 | | \(\langle j\cdot B\rangle\) | \(\Gamma_e\) | \(\Gamma_i\) | \(Q_e\) | \(Q_i\) |
 |---|---|---|---|---|---|
 | QA, MILCA | -2.449e+06 | 4.4e+17 | 9.86e+17 | 1142 | 2.06e+04 |
-| MILCA, 14 speed nodes | 31 × 15, 60 | 3.6 s | 6 GB | -2.449e+06 | 4.399e+17 | 9.859e+17 | 1142 | 2.066e+04 |
 | SFINCS | -2.471e+06 | 4.398e+17 | 9.684e+17 | 1140 | 2.06e+04 |
 | difference | -0.9 % | +0.1 % | +1.8 % | +0.2 % | +0.0 % |
 | QH, MILCA | -1.063e+06 | 3.761e+16 | 3.492e+17 | 123 | 3970 |
-| MILCA, 14 speed nodes | 31 × 21, 100 | 4.4 s | 16 GB | -1.064e+06 | 3.785e+16 | 3.493e+17 | 123.0 | 3963 |
 | SFINCS | -1.059e+06 | 3.735e+16 | 3.485e+17 | 122.3 | 3960 |
 | difference | +0.4 % | +0.7 % | +0.2 % | +0.6 % | +0.3 % |
 | W7-X, 3 kV · s, MILCA | -4.532e+04 | 4.311e+18 | 1.078e+19 | 5578 | 1.33e+04 |
@@ -188,19 +186,19 @@ python yancc_surface.py w7x 3 43 43 161 8      # case, potential / s in kV, thet
 of the CPU within 1.4e-6 (QA), 4e-7 (QH) and 7e-7 (W7-X, 3 kV · s, 35 × 35 points), which is the last printed digit.
 
 Time of a whole run, with all derivatives. GPU: RTX PRO 6000 Max-Q at 300 W with 24 threads of the host. CPU: one node with two
-EPYC 9455, all 96 cores. Speed grid of both: default, 24 nodes per species.
+EPYC 9455, all 96 cores. Both with `options%elements = 6`, 24 nodes per species, and the GPU with the default of 8 Gauss points as well.
 
-| | Points, Legendre | CPU | GPU, 32 bits | Ratio | Memory CPU | GPU, card + host |
-| --- | --- | --- | --- | --- | --- | --- |
-| QA | 31 × 15, 100 | 120 s | 5.8 s | 21 | 35 GB | 16 + 2 GB |
-| QH | 41 × 21, 140 | 367 s | 13.8 s | 27 | 161 GB | 56 + 3 GB |
-| W7-X, 3 kV · s | 35 × 35, 100 | 822 s | 24.2 s | 34 | 231 GB | 78 + 4 GB |
-| W7-X, ambipolar, with the search for the field | 29 × 29, 100 | 1965 s with 32 threads | 275 s | | 111 GB | 60 + 3 GB |
-| W7-X, 3 kV · s | 43 × 43, 100 | | 359 s | | 522 GB | 81 + 104 GB |
+| | Points, Legendre | CPU | GPU, 32 bits | Ratio | Memory CPU | GPU, card + host | GPU, 8 speeds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| QA | 31 × 15, 100 | 120 s | 5.8 s | 21 | 35 GB | 16 + 2 GB | 5.1 s |
+| QH | 41 × 21, 140 | 367 s | 13.8 s | 27 | 161 GB | 56 + 3 GB | 7.1 s |
+| W7-X, 3 kV · s | 35 × 35, 100 | 822 s | 24.2 s | 34 | 231 GB | 78 + 4 GB | 10.4 s |
+| W7-X, ambipolar, with the search for the field | 29 × 29, 100 | 1965 s with 32 threads | 275 s | | 111 GB | 60 + 3 GB | 58 s |
+| W7-X, 3 kV · s | 43 × 43, 100 | | 359 s | | 522 GB | 81 + 104 GB | 21 s |
 
 The card computes in double precision at a small fraction of its rate in single precision: with `bits = 64` QA takes 28 s and QH 96 s.
 
-With 43 × 43 points about 70 % of the matrices wait in the memory of the host, and their copies take most of the time. The ratio
+With 43 × 43 points and 24 nodes about 70 % of the matrices wait in the memory of the host, and their copies take most of the time. The ratio
 is not that of the processors alone: on the GPU the preconditioner is in single precision, stores half as many matrices and
 serves all right-hand sides in one pass. The CPU solver does none of this, and it gains only 1.4 to 1.5 from 32 to 96 cores,
 since the memory limits it.
@@ -208,25 +206,33 @@ since the memory limits it.
 **Against other codes.** Fluxes and current of one surface without derivatives, two species. SFINCS with 32 processes on 32 cores, MUMPS
 and 8 speed nodes, yancc on the same card with its default solver and residual 1e-6, 8 speed nodes, pitch angles in place of Legendre
 polynomials, without its compilation of 240 to 380 s. MILCA: whole program `neoclassical_surfaces` with
-`errors = F`, for the error estimate solves three coarser surfaces in addition.
+`errors = F`, for the error estimate solves three coarser surfaces in addition. Its rows use the default of 8 Gauss points in speed
+([method](../../docs/drift-kinetics.md#gauss-points-in-speed)). "24 nodes" is `options%elements = 6`, the former default, and the tables
+above use it.
 
 | | Points, Legendre or pitch | Time | Memory | \(\langle j\cdot B\rangle\) | \(\Gamma_e\) | \(\Gamma_i\) | \(Q_e\) | \(Q_i\) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| QA, MILCA | 31 × 15, 100 | 4.6 s | 15 GB | -2.449e+06 | 4.400e+17 | 9.860e+17 | 1142 | 2.060e+04 |
+| QA, MILCA | 31 × 15, 60 | 3.8 s | | -2.450e+06 | 4.399e+17 | 9.848e+17 | 1142 | 2.061e+04 |
+| MILCA | 31 × 15, 100 | 4.3 s | | -2.450e+06 | 4.399e+17 | 9.849e+17 | 1142 | 2.062e+04 |
+| MILCA, 24 nodes | 31 × 15, 100 | 5.7 s | 15 GB | -2.449e+06 | 4.400e+17 | 9.860e+17 | 1142 | 2.060e+04 |
 | SFINCS | 31 × 15, 100 | 13.7 s | 11 GB | -2.467e+06 | 4.391e+17 | 9.270e+17 | 1138 | 2.035e+04 |
 | SFINCS | 51 × 15, 140 | 46 s | 41 GB | -2.471e+06 | 4.398e+17 | 9.685e+17 | 1140 | 2.060e+04 |
 | yancc | 31 × 15, 101 | 4.1 s | 3 GB | -2.596e+06 | 4.512e+17 | 9.5e+16 | 1154 | 1.842e+04 |
 | yancc | 51 × 31, 201 | 50 s | 15 GB | -2.470e+06 | 4.406e+17 | 7.369e+17 | 1139 | 1.973e+04 |
 | yancc | 61 × 41, 301 | 184 s | 33 GB | -2.460e+06 | 4.400e+17 | 8.221e+17 | 1139 | 2.000e+04 |
-| QH, MILCA | 41 × 21, 140 | 9.0 s | 56 GB | -1.063e+06 | 3.761e+16 | 3.492e+17 | 123.0 | 3970 |
+| QH, MILCA | 31 × 21, 100 | 2.8 s | | -1.063e+06 | 3.751e+16 | 3.488e+17 | 123.0 | 3971 |
+| MILCA | 41 × 21, 140 | 4.5 s | | -1.063e+06 | 3.752e+16 | 3.491e+17 | 123.0 | 3972 |
+| MILCA, 24 nodes | 41 × 21, 140 | 9.0 s | 56 GB | -1.063e+06 | 3.761e+16 | 3.492e+17 | 123.0 | 3970 |
 | SFINCS | 41 × 21, 140 | 54 s | 52 GB | -1.108e+06 | 3.939e+16 | 3.641e+17 | 127.2 | 4164 |
 | SFINCS, table above | 61 × 41, 160 | more than 3.5 h | | -1.059e+06 | 3.735e+16 | 3.485e+17 | 122.3 | 3960 |
 | yancc | 41 × 21, 141 | 12 s | 6 GB | -1.079e+06 | 3.767e+16 | 2.102e+17 | 119.8 | 3341 |
 | yancc | 61 × 41, 161 | 61 s | 19 GB | -1.059e+06 | 3.672e+16 | 2.566e+17 | 118.7 | 3524 |
-| W7-X, 3 kV · s, MILCA | 35 × 35, 100 | 14.8 s | 78 GB | -4.532e+04 | 4.311e+18 | 1.078e+19 | 5578 | 1.330e+04 |
-| MILCA | 43 × 43, 100 | 200 s | 81 + 92 GB | -4.515e+04 | 4.309e+18 | 1.058e+19 | 5574 | 1.299e+04 |
-| MILCA | 35 × 35, 160 | 109 s | 83 + 50 GB | -4.532e+04 | 4.313e+18 | 1.086e+19 | 5582 | 1.344e+04 |
-| MILCA, 14 speed nodes | 43 × 43, 160 | 1007 s | 97 + 79 GB | -4.510e+04 | 4.311e+18 | 1.070e+19 | 5580 | 1.318e+04 |
+| W7-X, 3 kV · s, MILCA | 35 × 35, 100 | 6.3 s | | -4.531e+04 | 4.312e+18 | 1.077e+19 | 5578 | 1.330e+04 |
+| MILCA | 43 × 43, 100 | 12.0 s | | -4.515e+04 | 4.310e+18 | 1.058e+19 | 5575 | 1.299e+04 |
+| MILCA | 43 × 43, 160 | 18.4 s | | -4.507e+04 | 4.313e+18 | 1.069e+19 | 5580 | 1.317e+04 |
+| MILCA, 7 speeds | 51 × 51, 160 | 92 s | | -4.512e+04 | 4.313e+18 | 1.073e+19 | 5580 | 1.324e+04 |
+| MILCA, 24 nodes | 35 × 35, 100 | 15.1 s | 78 GB | -4.532e+04 | 4.311e+18 | 1.078e+19 | 5578 | 1.330e+04 |
+| MILCA, 24 nodes | 43 × 43, 100 | 200 s | 81 + 92 GB | -4.515e+04 | 4.309e+18 | 1.058e+19 | 5574 | 1.299e+04 |
 | SFINCS | 35 × 35, 100 | 27 s | 46 GB | -4.524e+04 | 4.311e+18 | 1.048e+19 | 5579 | 1.294e+04 |
 | SFINCS | 43 × 43, 160 | 78 s | 131 GB | -4.549e+04 | 4.313e+18 | 1.076e+19 | 5581 | 1.333e+04 |
 | SFINCS, 96 processes | 51 × 51, 160 | 98 s | | -4.513e+04 | 4.313e+18 | 1.074e+19 | 5582 | 1.328e+04 |
@@ -237,19 +243,18 @@ polynomials, without its compilation of 240 to 380 s. MILCA: whole program `neoc
 SFINCS gains little from more cores: with 96 instead of 32 processes the first rows take 15 s (QA), 53 s (QH), 20 s and 66 s (W7-X).
 
 **At the same error.** The cheapest of the runs tried whose outputs are within 1.5 % of the finest SFINCS solution and that refinement
-confirms, \(\Gamma_i\) of QA excepted. Finest: QA 51 × 15, 140; QH 61 × 41, 160; W7-X 51 × 51, 160. MILCA with 14 speed nodes per
-species, SFINCS with 96 processes on a whole node.
+confirms, \(\Gamma_i\) of QA excepted. Finest: QA 51 × 15, 140; QH 61 × 41, 160; W7-X 51 × 51, 160. MILCA with 8 speeds,
+SFINCS with 96 processes on a whole node.
 
 | | MILCA, GPU | Largest deviation | SFINCS | Largest deviation | Ratio |
 | --- | --- | --- | --- | --- | --- |
-| QA | 31 × 15, 60: 3.6 s | 0.9 %, \(\Gamma_i\) 1.8 % | 51 × 15, 60, 6 speeds: 9.6 s | 0.9 %, \(\Gamma_i\) 1.7 % | 2.6 |
-| QH | 31 × 21, 100: 4.4 s | 1.4 % (\(\Gamma_e\)) | 51 × 31, 100: 75 s | 1.1 % (\(Q_i\)) | 17 |
-| W7-X, 3 kV · s | 43 × 43, 160: 1007 s | 0.8 % (\(Q_i\)) | 43 × 43, 100, 6 speeds: 26 s | 1.0 % | 0.03 |
+| QA | 31 × 15, 60: 3.8 s | 0.9 %, \(\Gamma_i\) 1.7 % | 51 × 15, 60, 6 speeds: 9.6 s | 0.9 %, \(\Gamma_i\) 1.7 % | 2.5 |
+| QH | 31 × 21, 100: 2.8 s | 0.5 % (\(Q_e\)) | 51 × 31, 100: 75 s | 1.1 % (\(Q_i\)) | 27 |
+| W7-X, 3 kV · s | 43 × 43, 160: 18.4 s | 0.8 % (\(Q_i\)) | 43 × 43, 100, 6 speeds: 26 s | 1.0 % | 1.4 |
 
-- **In W7-X the GPU loses to SFINCS at this error.** The ion fluxes of MILCA need 43 × 43 points and 160 polynomials: from 35 × 35
-  points they change by 1.5 to 2.3 %, from 100 to 160 polynomials by 0.8 to 1.4 %. The matrices then exceed the memory of the
-  card and are copied in every iteration. Coarser runs (29 × 29 or 35 × 35 points, 100 polynomials, 15 s) are as close to SFINCS,
-  but by chance, for their own errors are larger.
+- W7-X needs 43 × 43 points and 160 polynomials: from 35 × 35 points the ion fluxes change by 1.5 to 2.3 %, from 100 to 160
+  polynomials by 0.8 to 1.4 %. With 8 speeds the matrices of this case, 70 GB in single precision, fit on the card. With 14 and more
+  nodes most of them were copied in every iteration, which took 1007 s. 51 × 51 points exceed the card again.
 - \(\Gamma_i\) of QA is the value without agreement to 1 % (above). In SFINCS it depends on the speed grid: 9.845e17, 9.647e17 and
   9.685e17 with 6, 7 and 8 nodes (51 × 15 points, 100 polynomials), 1.0042e18 with 10 nodes (71 × 15). MILCA lies inside of this
   range, and a converged value of SFINCS is missing: 10 and 12 nodes with 51 × 15 points did not finish.
@@ -258,9 +263,15 @@ species, SFINCS with 96 processes on a whole node.
 MONKES is not compared, for its repositories carry no licence. Published is about one minute on one core for the coefficients at one speed
 ([Escoto et al. 2024](https://doi.org/10.1088/1741-4326/ad3fc9)), without the collision operator that couples the speeds.
 
-**Speed grid.** `options%elements = 2, options%order = 8` has 14 nodes per species in place of 24 and the same values within 0.7 %
-(QH, \(\Gamma_e\)). It needs 14 to 38 % less memory of the card. QA and QH take 8 and 16 % less time, W7-X 78 % more,
-for the iterations triple. The default stays.
+**Speed grid.** Change of current and fluxes from one number of Gauss points to the next, and time on the card:
+
+| | 7 to 8 | 8 to 9 | 9 speeds to 24 nodes | 7, 8, 9 speeds | 24 nodes |
+| --- | --- | --- | --- | --- | --- |
+| QA, 31 × 15, 100 | 0.2 % | 0.1 % | 0.1 % | 4.0, 4.2, 4.4 s | 5.7 s |
+| QH, 41 × 21, 140 | 0.2 % | 0.1 % | 0.1 % | 4.1, 4.5, 5.3 s | 9.0 s |
+| W7-X, 35 × 35, 100 | 0.1 % | 0.1 % | 0.1 % | 5.7, 6.2, 7.3 s | 15.1 s |
+
+On the CPU, 32 cores of an EPYC 9455, 8 speeds take 15 in place of 26 s (QA), 41 in place of 75 s (QH) and 84 in place of 171 s (W7-X).
 
 ## Tokamak
 

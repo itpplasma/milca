@@ -11,10 +11,11 @@ module milca_neoclassical_chart
     use milca_spline_fourier_flux, only: sf_flux
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         power_series
-    use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK, COLLOP_LORENTZ, &
-        COLLOP_FULL
+    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, collop_gauss_grid, &
+        COLLOP_OK, COLLOP_LORENTZ, COLLOP_FULL
     use milca_dk_surface_gpu, only: surface_device_t
-    use milca_dk_surface, only: surface_transport, surface_fluxes, surface_coefficients, SURFACE_OK
+    use milca_dk_surface, only: surface_transport, surface_fluxes, surface_prescribed_fluxes, &
+        surface_coefficients, surface_drive, SURFACE_OK
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
         ambipolar_current, ambipolar_roots, ambipolar_select, radial_current_t, &
         ambipolar_logarithms, coarser_resolution, COARSER, AMBIPOLAR_OK
@@ -22,7 +23,7 @@ module milca_neoclassical_chart
     implicit none
     private
     public :: neoclassical_surfaces, neoclassical_errors, neoclassical_parallel, neoclassical_geometry, &
-        neoclassical_profiles
+        neoclassical_profiles, neoclassical_speeds, neoclassical_coarser
 
     integer, parameter, public :: NEOCLASSICAL_OK = 0, NEOCLASSICAL_BAD_INPUT = 1, &
         NEOCLASSICAL_NO_ROOT = 2, NEOCLASSICAL_FAILED = 3
@@ -36,9 +37,10 @@ module milca_neoclassical_chart
     end type surface_current_t
 
     type, public :: neoclassical_options_t
-        !> Points on one field period (odd), Legendre polynomials (even), elements and order in speed
-        integer :: ntheta = 25, nzeta = 25, legendre = 60, elements = 6, order = 5
-        !> Largest speed over the thermal speed
+        !> Points on one field period (odd), Legendre polynomials (even), Gauss points in speed
+        integer :: ntheta = 25, nzeta = 25, legendre = 60, speeds = 8
+        !> With elements > 0 instead elements of this order up to speed times the thermal speed
+        integer :: elements = 0, order = 5
         real(dp) :: speed = 5
         !> Ion mass in u
         real(dp) :: mass = 2.014_dp
@@ -87,8 +89,8 @@ contains
         allocate (surfaces(size(rho)))
         status = NEOCLASSICAL_BAD_INPUT
         if (options%legendre < 4 .or. mod(options%legendre, 2) /= 0) return
-        call collop_make_grid(options%speed, options%elements, options%order, s%grid, status)
-        if (status /= COLLOP_OK) return
+        call neoclassical_speeds(options, s%grid, status)
+        if (status /= NEOCLASSICAL_OK) return
         s%n_leg = options%legendre
         s%gpu = options%gpu
         do k = 1, size(rho)
@@ -114,13 +116,41 @@ contains
         status = maxval(surfaces%status)
     end subroutine neoclassical_surfaces
 
+    subroutine neoclassical_speeds(options, grid, status)
+        type(neoclassical_options_t), intent(in) :: options
+        type(collop_grid_t), intent(out) :: grid
+        integer, intent(out) :: status
+        if (options%elements == 0) then
+            call collop_gauss_grid(options%speeds, grid, status)
+        else
+            call collop_make_grid(options%speed, options%elements, options%order, grid, status)
+        end if
+        status = merge(NEOCLASSICAL_OK, NEOCLASSICAL_BAD_INPUT, status == COLLOP_OK)
+    end subroutine neoclassical_speeds
+
+    subroutine neoclassical_coarser(direction, options, status)
+        !! coarser_resolution in the points or elements in speed that the options use
+        integer, intent(in) :: direction
+        type(neoclassical_options_t), intent(inout) :: options
+        integer, intent(out) :: status
+        integer :: speeds
+        speeds = merge(options%speeds, options%elements, options%elements == 0)
+        call coarser_resolution(direction, options%ntheta, options%nzeta, options%legendre, speeds, status)
+        if (options%elements == 0) then
+            options%speeds = speeds
+        else
+            options%elements = speeds
+        end if
+        status = merge(NEOCLASSICAL_OK, NEOCLASSICAL_BAD_INPUT, status == AMBIPOLAR_OK)
+    end subroutine neoclassical_coarser
+
     subroutine neoclassical_errors(boozer, nfp, unit, rho, plasma, options, surfaces, errors, status)
         !! Numerical errors of surfaces, the solutions of neoclassical_surfaces, from the changes
         !! with coarser_resolution. While the polynomials do not
         !! resolve the layer at the trapped orbits, the error falls with the inverse of their number
         !! and is twice the change. Once resolved it falls faster, as in speed, where the splines are
-        !! of high order. No bound: the speed of the convergence is assumed, and the harmonics of the
-        !! Boozer angles and the equilibrium are the same.
+        !! or Gauss points are of high order. No bound: the speed of the convergence is assumed, and the
+        !! harmonics of the Boozer angles and the equilibrium are the same.
         class(flux_equilibrium_t), intent(in) :: boozer
         integer, intent(in) :: nfp
         real(dp), intent(in) :: unit, rho(:)
@@ -136,9 +166,8 @@ contains
         errors%status = surfaces%status
         do direction = 1, COARSER
             fewer = options
-            call coarser_resolution(direction, fewer%ntheta, fewer%nzeta, fewer%legendre, &
-                fewer%elements, status)
-            if (status /= AMBIPOLAR_OK) then
+            call neoclassical_coarser(direction, fewer, status)
+            if (status /= NEOCLASSICAL_OK) then
                 status = NEOCLASSICAL_BAD_INPUT
                 return
             end if
@@ -405,16 +434,17 @@ contains
         type(neoclassical_surface_t), intent(inout) :: o
         integer, intent(out) :: status
         real(dp) :: phi_prime, rate
-        real(dp), allocatable :: d(:, :, :, :), flow(:), particle(:), energy(:)
+        real(dp), allocatable :: d(:, :, :, :), flow(:), particle(:), energy(:), drive(:, :), response(:, :)
         integer :: iterations, ns
         ns = size(s%species)
-        allocate (d(ns, ns, 3, 3), flow(ns), particle(ns), energy(ns))
+        allocate (d(ns, ns, 3, 3), flow(ns), particle(ns), energy(ns), drive(3, ns), response(3, ns))
         call dk_ambipolar_electric(-o%potential, s%psi_r, s%q, s%i_over_g, phi_prime, rate)
+        call surface_drive(s%q, s%i_over_g, s%species, s%dln_n/s%psi_r, s%dln_t/s%psi_r, phi_prime, 0.0_dp, drive)
         call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, s%lnlambda, &
             s%grid, COLLOP_FULL, s%n_leg, d, iterations, status, electric_rate=rate, &
-            drives=[.true., .true., .false.], gpu=s%gpu)
-        if (status == SURFACE_OK) call surface_fluxes(d, s%q, s%i_over_g, s%species, &
-            s%dln_n/s%psi_r, s%dln_t/s%psi_r, phi_prime, 0.0_dp, particle, energy, flow, status)
+            drives=[.true., .true., .false.], gpu=s%gpu, combined=drive, response=response)
+        if (status == SURFACE_OK) call surface_prescribed_fluxes(response, s%q, s%i_over_g, s%species, &
+            particle, energy, flow, status)
         if (status == SURFACE_OK) then
             o%parallel = b0*elementary*sum(s%species%z*s%species%n*flow)
             particle = particle/s%psi_r; energy = energy/s%psi_r

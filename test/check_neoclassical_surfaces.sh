@@ -37,7 +37,7 @@ done
 cat > gradient.nml <<'N'
 &neoclassical equilibrium = 'wout_bootstrap.nc', s = 0.5
   density = 5e19, -4e19, electron_temperature = 1000, -800, ion_temperature = 1000, -800
-  options%ntheta = 9, options%nzeta = 1, options%legendre = 16, options%elements = 3, options%logarithms = 17, 17
+  options%ntheta = 9, options%nzeta = 1, options%legendre = 16, options%speeds = 6, options%logarithms = 17, 17
   options%potential = 0, 1000 /
 &gradient m = 0, 1, n = 0, 0, step = 1e-3 /
 N
@@ -46,8 +46,8 @@ awk '/difference/ {for (i = 1; i <= 5; i++) {d = $(i + 1); e = (row[i] - d)/d; i
     checked++; next}
   NF > 6 {for (i = 1; i <= 5; i++) row[i] = $(NF - 6 + i)}
   END {print "derivatives", checked, "largest deviation from differences", worst; exit !(checked == 9 && worst < 5e-4)}' gradient.txt
-# Its printed errors hold the distance to a finer solution
-sed 's/ntheta = 9/ntheta = 19/; s/legendre = 16/legendre = 40/; s/elements = 3/elements = 7/; s/step = 1e-3/errors = F/' \
+# Its printed errors hold the distance to a finer solution, on elements in place of Gauss points in speed
+sed 's/ntheta = 9/ntheta = 19/; s/legendre = 16/legendre = 40/; s/speeds = 6/elements = 7/; s/step = 1e-3/errors = F/' \
   gradient.nml > gradient-fine.nml
 "$3" gradient-fine.nml > gradient-fine.txt
 awk 'FNR == 1 {f++} /difference/ {next} /^# error/ {n++; for (i = 1; i <= 5; i++) band[n, i] = $(NF - 6 + i); next}

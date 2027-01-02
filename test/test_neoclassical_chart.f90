@@ -66,6 +66,7 @@ program test_neoclassical_chart
     case ('ambipolar'); call ambipolar()
     case ('ions'); call ions()
     case ('steady'); call steady_temperature()
+    case ('speeds'); call speeds()
     case default; error stop 'unknown case'
     end select
 contains
@@ -115,6 +116,7 @@ contains
         if (abs(coulomb_ions(4e19_dp/3000 + 36*2e18_dp/500, 6.0_dp, 2.014_dp, 3000.0_dp, 12.011_dp, &
             500.0_dp) - 16.196_dp) > 0.1_dp) error stop 'Coulomb logarithm of unlike ions'
         density = 5e19_dp*[1.0_dp, -0.5_dp]
+        options%elements = 0 ! Gauss points in speed
         call solve(tokamak, 1, 0)
         reference = s(1)
         options%ion_charge(:2) = 1
@@ -175,6 +177,22 @@ contains
         if (status /= NEOCLASSICAL_OK) error stop 'geometry'
         if (abs(geometric*(tokamak%g/(b0*tokamak%iota))**2 - 1) > 1e-10_dp) error stop 'classical'
     end subroutine classical
+
+    subroutine speeds()
+        ! 13 Gauss points against 40 of elements, which change by 3e-5 to 48 and 56, in an electric
+        ! field: 1.4e-4. With scattering lumped at the Gauss points 7e-4.
+        helical%ripple = 0.05_dp; options%potential(2) = 3000
+        plasma%density = plasma%density/10
+        options%elements = 10
+        call solve(helical, n, 0)
+        reference = s(1)
+        options%elements = 0; options%speeds = 13
+        call solve(helical, n, 0)
+        print '(a, 5es10.2)', 'deviations of 13 speeds ', s(1)%parallel/reference%parallel - 1, &
+            s(1)%particle/reference%particle - 1, s(1)%energy/reference%energy - 1
+        if (any(abs([s(1)%parallel/reference%parallel, s(1)%particle/reference%particle, &
+            s(1)%energy/reference%energy] - 1) > 2.5e-4_dp)) error stop 'speeds'
+    end subroutine speeds
 
     subroutine ambipolar()
         ! Without symmetry the electric field that pitch-angle scattering alone finds leaves fluxes that

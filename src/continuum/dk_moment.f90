@@ -214,6 +214,9 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: rows(:, :, :, :, :), ratio(:, :), vt(:), tz(:)
         integer :: ns, nx, a, c, k
+        status = MOMENT_BAD_INPUT
+        ! Scattering couples its speeds, which a monoenergetic table cannot hold
+        if (grid%gauss) return
         ns = size(species)
         call ntv_collision_rows(species, lnlambda, grid, COLLOP_FULL, 2, rows, ratio, &
             self%d3, self%d4, self%d6, vt, tz, status, nu=self%nu)
@@ -243,6 +246,8 @@ contains
         real(dp), allocatable :: rows(:, :, :, :, :), ratio(:, :), vt(:), tz(:), nu(:, :)
         real(dp) :: only(size(mass), size(mass))
         integer :: ns, nx, a, c, k
+        status = MOMENT_BAD_INPUT
+        if (grid%gauss) return
         ns = size(mass); nx = grid%n - 1
         self%grid = grid; self%mass = mass
         allocate (self%nu(nx, ns, ns), self%own(nx, nx, ns, ns), self%partner(nx, nx, ns, ns))
