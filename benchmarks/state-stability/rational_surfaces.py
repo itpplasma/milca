@@ -80,7 +80,7 @@ def vmec(c, current=1.0, pressure=1.0, surfaces=(51, 101, 201)):
             am=pressure*c['pressure']*np.array([1.0, -2.0, 1.0]), pres_scale=1.0, rbc=rbc, zbs=zbs,
             raxis_c=rbc[0, ntor:].copy(), zaxis_s=-zbs[0, ntor:], ns_array=np.array(steps),
             ftol_array=np.full(len(steps), 1e-12), niter_array=np.full(len(steps), 20000), delt=0.7)
-        wout = vmecpp.run(one, max_threads=2, verbose=False).wout
+        wout = vmecpp.run(one, max_threads=int(threads), verbose=False).wout
         found.append(((np.arange(ns - 1) + 0.5)/(ns - 1), np.asarray(wout.iotas)[1:]))
     return found
 

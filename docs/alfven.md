@@ -715,7 +715,8 @@ CTest `alfven_mc_a3`, circular field `B = B0 (1 - eps0 s^(1/2) cos theta)`:
 | (29a), 8 shifts of 512 points | (26) and markers | 1.3 %, within the standard error of 5 % |
 
 Power of the linear mode in the field of this test (`omega = 1.5e5 rad/s`,
-`n = n0 exp(-2.5 s)`), full resolution, +- one standard error:
+`n = n0 exp(-2.5 s)`), full resolution, +- one standard error
+(`test_alfven_mc 20 10000000 10 1`, `test_alfven_mc 20 points 32768 60 12`, `test_alfven_mc 20 surfaces 48 96`):
 
 | `T_f` | markers | (29a), 4 x 32768 points, 240 speeds | (26), 48 surfaces, 96 pitches |
 |---|---|---|---|

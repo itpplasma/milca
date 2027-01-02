@@ -241,6 +241,9 @@
     link = 'docs/stability-benchmarks.md' /
 &evidence rung = 'ideal_modes', step = 'codes', against = 'DCON, GPEC.jl', quantity = 'pressure limit of a tokamak', deviation = 0.003,
     link = 'docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl' /
+&evidence rung = 'ideal_modes', step = 'codes', against = 'GPEC.jl', quantity = 'pressure limit of a tokamak at 200 to 440 kA', deviation = 0.03,
+    cause = 'largest where the limit falls with the 18th power of the current, 0.2 % in the current. 1.2 % or less at the other five currents',
+    link = 'docs/steady-plasma.md#stability-of-the-state' /
 &evidence rung = 'ideal_modes', step = 'limits', against = 'energy of Fu, 2000', quantity = 'external transform that stabilises the vertical mode of an elongated stellarator', deviation = 7e-4,
     error = 8e-4, 0.0, cause = 'extrapolated in deformation, pitch and inverse aspect ratio', link = 'docs/stability-benchmarks.md#vertical-mode-of-a-stellarator' /
 &evidence rung = 'ideal_modes', step = 'codes', against = 'STBAL, published', quantity = 'ballooning limit of TFTR 66887 with beam ions over its pressure', deviation = 0.037,
