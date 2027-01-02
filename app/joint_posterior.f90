@@ -86,13 +86,15 @@ contains
             share, peaking
         table = ''; prefix = 'joint'; left_out = ''; prior_name = ''; prior_scale = 1; prior_centre = 0
         within = [1.3_dp, 1.3_dp, 1.1_dp, 0.3_dp, 0.25_dp, 0.3_dp, 0.5_dp, 0.3_dp, 0.6_dp]
-        points = 700; exact = 200; cells = 40; seed = 1; live = 400; batch = 32; slices = 0; draws = 2000; synthetic = 0
+        points = 900; exact = 200; cells = 40; seed = 1; live = 400; batch = 32; slices = 0; draws = 2000; synthetic = 0
         use_energy = .true.; use_temperature = .true.; use_centre = .true.; sample = .true.; alpha_effect = 0.2_dp
         open (newunit=io, file=trim(input), status='old', action='read', iostat=st)
         if (st /= 0) call fail('cannot open '//trim(input))
         read (io, nml=run, iostat=st, iomsg=reason)
         if (st /= 0) call fail(trim(reason))
         allocate (model%row(0), goal(0))
+        model%uses = use_temperature; model%uses(ENERGY) = use_energy
+        model%uses([CENTRE_E, CENTRE_I]) = use_temperature .and. use_centre
         call set_prior()
         if (table /= '') call read_rows()
         rewind (io)
@@ -185,9 +187,6 @@ contains
         where (v > 0)
             one%y = log(v); one%error = e
         end where
-        if (.not. use_energy) one%error(ENERGY) = 0
-        if (.not. use_temperature) one%error(MEAN_E:) = 0
-        if (.not. use_centre) one%error([CENTRE_E, CENTRE_I]) = 0
     end subroutine put
 
     subroutine report_surfaces()
@@ -281,7 +280,7 @@ contains
             do g = 1, measured
                 if (.not. model%row(i)%error(g) > 0) cycle
                 write (io, '(2(a, ","), i0, ",", l1, ",", i0, 3(",", es14.6))') trim(model%row(i)%name), &
-                    trim(model%row(i)%device), model%row(i)%class, model%row(i)%counts, g, model%row(i)%y(g), a(g, i), &
+                    trim(model%row(i)%device), model%row(i)%class, model%row(i)%counts .and. model%uses(g), g, model%row(i)%y(g), a(g, i), &
                     sqrt(b(g, i) - a(g, i)**2)
             end do
         end do

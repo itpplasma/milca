@@ -35,8 +35,8 @@ module milca_joint_model
         real(dp) :: centre(unknowns) = [0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.8_dp, &
             0.0_dp, 0.3_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
             0.0_dp, 0.0_dp]
-        real(dp) :: width(unknowns) = [1.0_dp, 0.92_dp, 0.69_dp, 0.3_dp, 0.25_dp, 0.2_dp, 0.3_dp, 0.18_dp, 1.0_dp, 0.4_dp, &
-            0.3_dp, 0.15_dp, 0.69_dp, 0.15_dp, 0.41_dp, 0.3_dp, 0.3_dp, 0.5_dp, 1.0_dp, 1.0_dp, 1.0_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.5_dp]
+        real(dp) :: width(unknowns) = [1.0_dp, 0.92_dp, 0.69_dp, 0.3_dp, 0.25_dp, 0.2_dp, 0.3_dp, 0.18_dp, 1.0_dp, 0.6_dp, &
+            0.3_dp, 0.3_dp, 0.69_dp, 0.15_dp, 0.41_dp, 0.3_dp, 0.3_dp, 0.5_dp, 1.0_dp, 1.0_dp, 1.0_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.5_dp]
     end type joint_prior_t
 
     !> One measured plasma. y: logarithms, error: their standard deviations, 0 without a measurement
@@ -65,6 +65,7 @@ module milca_joint_model
     real(dp), parameter :: known_border = 0.15_dp, ripple_width = 0.5_dp
 
     type :: joint_model_t
+        logical :: uses(measured) = .true. !! quantities in the likelihood
         type(joint_plasma_t), allocatable :: row(:)
         character(32), allocatable :: device(:)
         type(joint_prior_t) :: prior
@@ -262,25 +263,27 @@ contains
         end do
     end function joint_widths
 
-    subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good)
+    subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good, full)
         !! Expected logarithms (measured, row) and the loadings (measured, deviation, row) of everything that is
-        !! integrated out
+        !! integrated out, for the quantities with a measurement or for all with `full`
         class(joint_model_t), intent(in) :: self
         real(dp), intent(in) :: x(unknowns)
         real(dp), intent(out) :: mean(:, :), row(:, :, :), row_variance(:, :), group(:, :, :), group_variance(:), variance(:, :)
         logical, intent(out) :: good
-        integer, parameter :: nodes = (degree + 1)**2
-        !> Nodes along the factors on the turbulence and on the pressure of the barrier. A surface of degree 3 is a cubic
-        !! along each of them
-        real(dp), parameter :: node(0:degree) = [-3.0_dp, -1.0_dp, 1.0_dp, 3.0_dp], ledge(0:degree) = node/2
-        real(dp) :: change(changes), term(self%basis%terms, 0:degree, 0:degree, kinds), slope(self%basis%terms, inputs), &
-            ripples(self%basis%terms, 0:degree, kinds), spare(self%basis%terms)
-        real(dp) :: line(nodes, kept), rip(0:degree, kept), weight(nodes, 0:2), flux_weight(0:degree)
+        logical, intent(in), optional :: full
+        integer, parameter :: nodes = (degree + 1)*(degree + 2)/2
+        !> Nodes (i, j) with i + j <= 3 at first + space*(i, j), along the factors on the turbulence and on the pressure of the
+        !! barrier. They fix a surface of degree 3 in both
+        real(dp), parameter :: corner(2) = [-3.0_dp, -1.5_dp], space(2) = [2.0_dp, 1.0_dp]
+        real(dp) :: change(changes), term(self%basis%terms, nodes, kinds), slope(self%basis%terms, inputs), &
+            ripples(self%basis%terms, nodes, kinds)
+        real(dp) :: line(nodes, kept), rip(nodes, kept), weight(nodes, 0:2)
         real(dp) :: f(2), jacobian(2, 2), determinant, ds(3), local(3), along(kept), edged(kept), z(2), move(2)
         type(size_law_t) :: law
         type(barrier_law_t) :: top
         integer :: k, i, j, m, kind
-        logical :: used(kinds)
+        logical :: used(kinds), all_
+        all_ = .false.; if (present(full)) all_ = full
         law = self%law(x); top = self%barrier_law(x)
         good = .true.; mean = 0; row = 0; group = 0; variance = 1; row_variance = 0
         used = .false.
@@ -291,20 +294,29 @@ contains
             if (.not. used(kind)) cycle
             change = self%shift(x, min(kind, classes), kind > classes)
             change(:inputs) = change(:inputs) - self%base(:, kind)
+            m = 0
             do j = 0, degree
-                do m = 0, degree
-                    call self%basis%evaluate(moved(change(:inputs), node(j), ledge(m)), term(:, j, m, kind), slope)
+                do i = 0, degree - j
+                    m = m + 1
+                    associate (there => moved(change(:inputs), corner(1) + i*space(1), corner(2) + j*space(2)))
+                        if (kind < STELLARATOR) then
+                            call self%basis%evaluate(there, term(:, m, kind))
+                        else
+                            call self%basis%evaluate(there, term(:, m, kind), slope); ripples(:, m, kind) = slope(:, RIPPLE)
+                        end if
+                    end associate
                 end do
-                if (kind < STELLARATOR) cycle
-                call self%basis%evaluate(moved(change(:inputs), node(j), 0.0_dp), spare, slope)
-                ripples(:, j, kind) = slope(:, RIPPLE)
             end do
         end do
         group_variance = [x(SPREAD_FLUX)**2, x(SPREAD_BARRIER)**2, quiet_device**2]
         do k = 1, size(self%row)
             kind = kind_of(self%row(k))
-            do m = 0, degree
-                line(m*(degree + 1) + 1:(m + 1)*(degree + 1), :) = matmul(transpose(term(:, :, m, kind)), self%surface(:, :, k))
+            line = 0
+            do i = 1, kept
+                if (i <= measured .and. i /= ENERGY .and. .not. all_) then
+                    if (.not. self%row(k)%error(i) > 0) cycle
+                end if
+                line(:, i) = matmul(self%surface(:, i, k), term(:, :, kind))
             end do
             ! Newton's method for z = (ln S - offset, ln of the factor on the barrier - height), which follow from the local
             ! numbers and the energy, cubics in z
@@ -350,8 +362,7 @@ contains
                 group(:, 2, k) = 0
                 row_variance(2, k) = merge(known_border**2, x(ROW_BARRIER)**2, self%row(k)%border_known)
                 rip = matmul(transpose(ripples(:, :, kind)), self%surface(:, :, k))
-                call cubic(z(1), node, flux_weight)
-                group(:, 6, k) = 0; row(:, 6, k) = total(matmul(flux_weight, rip), 0.0_dp); row_variance(6, k) = ripple_width**2
+                group(:, 6, k) = 0; row(:, 6, k) = total(matmul(weight(:, 0), rip), 0.0_dp); row_variance(6, k) = ripple_width**2
                 group(:, 3, k) = 0; row(:, 3, k) = 0; group(:, 5, k) = 0; row(:, 5, k) = 0
             end if
             variance(:, k) = self%row(k)%error**2
@@ -383,41 +394,28 @@ contains
         end function total
 
         pure subroutine cubics(z, weight)
-            !! Products of Lagrange polynomials on the nodes and their derivatives to z(1) and z(2)
+            !! Lagrange polynomials of degree 3 on the triangle of nodes and their derivatives to z(1) and z(2)
             real(dp), intent(in) :: z(2)
             real(dp), intent(out) :: weight(nodes, 0:2)
-            real(dp) :: w1(0:degree), d1(0:degree), w2(0:degree), d2(0:degree)
-            integer :: a
-            call cubic(z(1), node, w1, d1); call cubic(z(2), ledge, w2, d2)
-            do a = 0, degree
-                associate (i => a*(degree + 1))
-                    weight(i + 1:i + degree + 1, 0) = w1*w2(a); weight(i + 1:i + degree + 1, 1) = d1*w2(a)
-                    weight(i + 1:i + degree + 1, 2) = w1*d2(a)
-                end associate
+            real(dp) :: p(0:degree, 3), d(0:degree, 3), t(3)
+            integer :: i, j, m
+            t(:2) = (z - corner)/space; t(3) = degree - t(1) - t(2)
+            p(0, :) = 1; d(0, :) = 0
+            do i = 1, degree
+                p(i, :) = p(i - 1, :)*(t - i + 1)/i; d(i, :) = (d(i - 1, :)*(t - i + 1) + p(i - 1, :))/i
+            end do
+            m = 0
+            do j = 0, degree
+                do i = 0, degree - j
+                    m = m + 1
+                    associate (k => degree - i - j)
+                        weight(m, 0) = p(i, 1)*p(j, 2)*p(k, 3)
+                        weight(m, 1) = (d(i, 1)*p(k, 3) - p(i, 1)*d(k, 3))*p(j, 2)/space(1)
+                        weight(m, 2) = (d(j, 2)*p(k, 3) - p(j, 2)*d(k, 3))*p(i, 1)/space(2)
+                    end associate
+                end do
             end do
         end subroutine cubics
-
-        pure subroutine cubic(z, node, weight, slope)
-            !! Lagrange polynomials on the nodes and their derivatives
-            real(dp), intent(in) :: z, node(0:degree)
-            real(dp), intent(out) :: weight(0:degree)
-            real(dp), intent(out), optional :: slope(0:degree)
-            integer :: a, b, c
-            real(dp) :: part, sum_
-            do a = 0, degree
-                weight(a) = 1; sum_ = 0
-                do b = 0, degree
-                    if (b == a) cycle
-                    weight(a) = weight(a)*(z - node(b))/(node(a) - node(b))
-                    part = 1/(node(a) - node(b))
-                    do c = 0, degree
-                        if (c /= a .and. c /= b) part = part*(z - node(c))/(node(a) - node(c))
-                    end do
-                    sum_ = sum_ + part
-                end do
-                if (present(slope)) slope(a) = sum_
-            end do
-        end subroutine cubic
     end subroutine joint_rows
 
     pure integer function kind_of(p)
@@ -450,7 +448,7 @@ contains
         n = size(self%row)
         allocate (mean(measured, n), row(measured, per_row, n), row_variance(per_row, n), group(measured, per_device, n), &
             variance(measured, n), r(measured*n), v(measured*n), a(measured*n, per_row), b(measured*n, per_device))
-        call self%rows(x, mean, row, row_variance, group, group_variance, variance, good)
+        call self%rows(x, mean, row, row_variance, group, group_variance, variance, good, full=present(expected))
         by_device = -huge(1.0_dp)
         if (present(expected)) expected = mean
         if (.not. good) return
@@ -460,7 +458,7 @@ contains
                 if (self%row(k)%group /= g .or. .not. self%row(k)%counts) cycle
                 root = sqrt(row_variance(:, k))
                 do i = 1, measured
-                    if (.not. self%row(k)%error(i) > 0) cycle
+                    if (.not. (self%row(k)%error(i) > 0 .and. self%uses(i))) cycle
                     count_ = count_ + 1
                     r(count_) = self%row(k)%y(i) - mean(i, k); v(count_) = variance(i, k)
                     a(count_, :) = row(i, :, k)*root; b(count_, :) = group(i, :, k)

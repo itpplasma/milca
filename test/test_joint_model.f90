@@ -41,7 +41,7 @@ program test_joint_model
     x([EXPONENT_SIZE, EXPONENT_BETA, EXPONENT_COLLISIONS]) = [-0.1_dp, 0.2_dp, 0.1_dp]
     x([BARRIER_Q, BARRIER_DENSITY, BARRIER_BETA]) = [1.1_dp, 0.3_dp, 0.45_dp]
     x([TRANSFER, CLASS_1, CLASS_1 + 1, BARRIER_SPHERICAL]) = [0.3_dp, 0.5_dp, -1.0_dp, -0.3_dp]
-    call model%rows(x, mean, row, rv, group, gv, variance, good)
+    call model%rows(x, mean, row, rv, group, gv, variance, good, full=.true.)
     call check('solved', merge(0.0_dp, 1.0_dp, good), 0.5_dp)
     do k = 1, n
         change = model%shift(x, model%row(k)%class, .false.)
@@ -71,10 +71,10 @@ program test_joint_model
     ! Surfaces around another point hold there, with the same reference of the size law
     near = model
     call near%learn(x, 0.3_dp*within, 300, 6_int64, status)
-    call near%rows(x, mean, row, rv, group, gv, variance, good)
+    call near%rows(x, mean, row, rv, group, gv, variance, good, full=.true.)
     call check('surfaces around a point', maxval(abs(exact(:measured, :) - mean)), 2e-3_dp)
     call check('their reference', maxval(abs(near%reference - model%reference)), 1e-14_dp)
-    call model%rows(x, mean, row, rv, group, gv, variance, good)
+    call model%rows(x, mean, row, rv, group, gv, variance, good, full=.true.)
 
     ! The density is highest, on average, where the measurements come from
     call rng_seed(generator, 11_int64, status)
