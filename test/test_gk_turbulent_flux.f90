@@ -11,7 +11,8 @@
 !! (f) tungsten as a trace and at a density of 1e-6 n_e has the same flux per density;
 !! (g) the heat fluxes do not depend on the direction of a sheared flow;
 !! (h) stellarator: the nonlinear GX run of one flux tube of Landreman et al., a run of the fit of C,
-!!     within a factor of 2, which the rule misses by more without omega or |grad x|.
+!!     within a factor of 2, which the rule misses by more without omega or |grad x|. Its 96 points take
+!!     contour integrals on every second one, the same line with 48 points those on all: 1e-3 apart.
 !! usage: test_gk_turbulent_flux STELLARATOR_TUBE
 
 program test_gk_turbulent_flux
@@ -87,7 +88,7 @@ contains
     subroutine stellarator()
         integer, parameter :: points = 96
         character(512) :: path
-        real(dp) :: tube(8, points), drive(3), fluxes(2, 3, 2)
+        real(dp) :: tube(8, points), drive(3), fluxes(2, 3, 2), half(2, 3, 2)
         type(gk_species_t) :: ions(2)
         integer :: unit
         call get_command_argument(1, path)
@@ -105,6 +106,9 @@ contains
         print '(a, f8.2, a, f8.2)', 'heat in a stellarator', heat(ions(1), fluxes(:, :, 1)), &
             '  GX ', drive(3)
         call check('against GX', abs(log(heat(ions(1), fluxes(:, :, 1))/drive(3))), log(2.0_dp))
+        call gk_turbulent_flux(tube(:, ::2), 2*75.4_dp/points, 1.0_dp, ions, half, status, stellarator=.true.)
+        if (status /= 0) error stop 'modes on half of the points'
+        call check('half of the points', abs(heat(ions(1), half(:, :, 1))/heat(ions(1), fluxes(:, :, 1)) - 1), 0.02_dp)
     end subroutine stellarator
 
     subroutine run(species, flux, tracks)
