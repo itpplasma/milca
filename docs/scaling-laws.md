@@ -226,6 +226,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | the same, exponents against a fit of all data | within the error of the draws |
 | both routes against each other | within the error of the draws |
 | [lme4](https://doi.org/10.18637/jss.v067.i01) on STD5, restricted likelihood without constraint | all printed digits |
+| [NumPyro](https://num.pyro.ai) with the [priors](#priors) ([table](../benchmarks/scaling-physics/README.md#numpyro)) | all seven cases within 0.12 of the standard deviation, ITER within 1.2 % |
 | [NumPyro](https://num.pyro.ai) on the tokamak set ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | exponents within 0.016, 0.05 of their standard deviation, ITER 4.08 s against 4.09 |
 | NumPyro, synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
 | [loo](https://mc-stan.org/loo), weights of seven laws | stacking equal in three digits, pseudo-weights within 0.002 |
@@ -331,7 +332,10 @@ Each statement is linear in \(b\) about the solution and iterated. The draws are
   (Student distribution, 15 degrees of freedom), and of up to 0.045 for the largest of the seven comparisons made here.
   It meets the [criterion](../benchmarks/scaling-physics/protocol.md#criteria) for a default. It stays off because of this margin and because all 16 devices were known before.
 - The marginal likelihood prefers Bohm to no prior and the score does not. The data leave both open: \(\rho_*^{-2}\) lies just outside of the 95 % interval.
-- The data say \(\beta^{-0.95}\), most scans less. Triangularity, rotation and fast ions differ between devices and are in no scan, so this stays open.
+- The data say \(\beta^{-0.95}\), scans in DIII-D and JET about 0. The difference is not one between devices: the rows of DIII-D and JET themselves give -1.0 and -1.2. In JET the published error of the power and the rate
+  of the gas, which the scans hold and the database does not, explain it: with both, \(\beta^{-0.93}\) becomes \(\beta^{-0.18\pm0.06}\). In ASDEX Upgrade the same two turn -1.84 into -1.05 ± 0.23, next to -0.9 of
+  its own scan. In DIII-D the error of the power alone gives -0.76, and the public table has no gas rate
+  ([table](../benchmarks/scaling-physics/README.md#exponent-of-beta-inside-the-devices)). The correction takes the whole 12 % as independent between discharges, so it is the largest possible one.
 
 Sources of (6): Kadomtsev, Sov. J. Plasma Phys. 1, 295 (1975), [Luce, Petty and Cordey 2008](https://doi.org/10.1088/0741-3335/50/4/043001). Conversion of a printed law: both terms of [McDonald et al.
 2006](https://www-pub.iaea.org/MTCD/Meetings/FEC2006/ex_p3-5.pdf), equations (5) and (6), agree within the rounding of the print.

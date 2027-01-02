@@ -7,7 +7,8 @@ Results and equations: [docs/scaling-laws.md](../../docs/scaling-laws.md#dimensi
 ninja -C BUILD scaling_law; cp groups.csv cases/*.nml WORK; cd WORK
 BUILD/scaling_law priors.nml             # six laws, 5 min on 24 threads. priors-half, priors-double, scans-wide likewise
 python -I spurious.py groups.csv         # fits in variables that contain the confinement time, needs SciPy
-python -I numpyro_priors.py groups.csv gyro-bohm numpyro.csv        # 10 min on 24 threads, or scans-gyro-bohm
+python -I numpyro_priors.py groups.csv gyro-bohm numpyro.csv        # 10 min on 24 threads, or soft, bohm, scans, scans-gyro-bohm, scans-wide, scans-wide-gyro-bohm
+python -I beta_inside.py groups.csv DB5.2.3.csv         # exponent of beta inside DIII-D, JET and ASDEX Upgrade
 
 ninja -C BUILD benchmark_transport_mean
 BUILD/benchmark_transport_mean groups.csv calculated.csv            # confinement time of every row, 6 s on 16 threads
@@ -19,13 +20,14 @@ python configurations/boundary.py w7x $D/w7x/input.W7-X_standard_configuration E
 python configurations/boundary.py atf $D/atf/ATF_output.h5 EQ 1.9
 python configurations/boundary.py hsx $D/hsx/HSX_output.h5 EQ
 python configurations/factor.py BUILD/profile_transport EQ       # 11 s on 16 threads
+python configurations/lhd_points.py PAPER.pdf      # measured levels of LHD in factor.py, needs PyMuPDF
 ```
 
 | Data | Source | Licence |
 |---|---|---|
 | `groups.csv` | [ITPA H-mode database](https://osf.io/drwcq), standard set DB5 | CC-BY 4.0 |
-| scans of \(\beta\) and \(\nu_*\) | numbers quoted in the text of Frassinetti et al. [2016](https://www.osti.gov/servlets/purl/1820862) and [2017](https://www.osti.gov/servlets/purl/1820863), and [Luce et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) | facts, listed in the [protocol](protocol.md) |
-| measured/ISS04 and effective ripple of LHD | markers in the vector graphics of [Yamada et al. 2004](https://www.osti.gov/etdeweb/servlets/purl/20633172), 119 points read with an error of 0.5 to 3.5 % and not copied here, means in `configurations/factor.py` | facts |
+| scans of \(\beta\) and \(\nu_*\) | numbers quoted in the text of Frassinetti et al. [2016](https://www.osti.gov/servlets/purl/1820862) and [2017](https://www.osti.gov/servlets/purl/1820863), and [Petty et al. 1998](https://doi.org/10.1088/0029-5515/38/8/306) | facts, listed in the [protocol](protocol.md) |
+| measured/ISS04 and effective ripple of LHD | markers in the vector graphics of [Yamada et al. 2004](https://www.osti.gov/etdeweb/servlets/purl/20633172), 119 points read by `configurations/lhd_points.py` with an error of 0.5 to 3.5 % and not copied here, means in `configurations/factor.py` | facts |
 | coils and boundary of LHD | [FOCUS](https://github.com/PrincetonUniversity/FOCUS) e4bb49b0, `examples/lhd` | GPL-3.0, downloaded only |
 | W7-X, ATF, HSX | [list](../../docs/public-configurations.md) | downloaded only |
 
@@ -66,7 +68,33 @@ The program takes each statement on \(\rho_*,\beta,\nu_*\) as linear in the engi
 The largest difference is 0.08 of the standard deviation, as large as the change that the program prints for the weights (0.08 to 0.17). With a target acceptance of 0.95 the first runs had 1 and 10 divergent
 steps. They do not count by the protocol, and the acceptance was raised to 0.99.
 
+The other priors, 6000 draws, no divergent step, \(\hat R\le1.008\), at least 770 effective draws. NumPyro first, here second:
+
+| Median | `soft` | `bohm` | `scans` | `scans-wide` | `scans-wide` and gyro-Bohm |
+|---|---|---|---|---|---|
+| exponent of \(\rho_*\) | -2.887, -2.899 | -2.405, -2.400 | -2.871, -2.895 | -2.842, -2.846 | -2.915, -2.928 |
+| \(\beta\) | -0.877, -0.918 | -1.026, -1.052 | -0.575, -0.596 | -0.772, -0.790 | -0.766, -0.797 |
+| \(\nu_*\) | -0.120, -0.115 | -0.097, -0.092 | -0.255, -0.256 | -0.150, -0.146 | -0.150, -0.146 |
+| \(q\) | -2.83, -2.91 | -2.70, -2.76 | -2.24, -2.28 | -2.64, -2.68 | -2.68, -2.73 |
+| ITER, conventional class | 4.07 s, 4.08 | 3.19, 3.17 | 4.82, 4.87 | 4.25, 4.24 | 4.40, 4.42 |
+
+The largest difference is 0.12 of the standard deviation (\(\beta\)), again with the sign and size of the change by the weights (up to 0.17).
+
 The medians of ITER differ by 0.006 in \(\ln\tau\). Their standard errors are 0.005 here (4000 independent draws) and 0.004 in NumPyro (6154 effective draws), from 1.25 times the standard deviation 0.25 over the root of the number.
+
+## Exponent of beta inside the devices
+
+`beta_inside.py`: least squares in the rows of one device with one level per wall and divertor, 68 % from 1000 draws of the discharges. The exponents of current, field, density and power
+determine those of \(\rho_*,\beta,\nu_*,q\). Corrected for the published error of the power of 12 % as in [equation (5)](../../docs/scaling-laws.md#errors-in-the-inputs), and with the rate of the gas as one more
+input in the rows that hold it. The scans are those of the [protocol](protocol.md).
+
+| Device | rows | scans | rows alone | error of the power | gas rate held | both |
+|---|---|---|---|---|---|---|
+| DIII-D | 388 | 0.03 ± 0.11 | -1.03 (-1.40 to -0.82) | -0.76 (-1.04 to -0.58) | no data | |
+| JET | 2628 | -0.01 ± 0.11, 0.1 ± 0.4, -1.2 ± 0.6 | -1.20 (-1.28 to -1.11) | -0.85 (-0.92 to -0.78) | | |
+| JET, rows with the gas rate | 1627 | | -0.93 (-1.03 to -0.85) | -0.54 (-0.61 to -0.48) | -0.51 (-0.60 to -0.44) | -0.18 (-0.24 to -0.12) |
+| ASDEX Upgrade | 2144 | -0.9 | -2.36 (-2.56 to -2.14) | -1.73 (-1.90 to -1.52) | | |
+| ASDEX Upgrade, rows with the gas rate | 1302 | | -1.84 (-2.07 to -1.60) | -1.12 (-1.30 to -0.91) | -1.78 (-2.04 to -1.49) | -1.05 (-1.24 to -0.79) |
 
 ## Calculated confinement time against each device
 
