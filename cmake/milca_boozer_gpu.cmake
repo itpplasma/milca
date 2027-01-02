@@ -17,7 +17,7 @@ else()
 endif()
 add_executable(test_boozer_mc_path test/test_boozer_mc_path.f90)
 target_link_libraries(test_boozer_mc_path PRIVATE milca_ideal_vmec)
-set(cases tables order derivatives losses kicks)
+set(cases tables order derivatives losses kicks midpoint midpoint_losses)
 if(MILCA_ENABLE_CUDA)
     list(APPEND cases gpu_double gpu_single gpu_collisions_double gpu_collisions_single
         gpu_flights_double gpu_flights_single)

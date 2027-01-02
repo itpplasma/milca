@@ -7,9 +7,10 @@ program alpha_orbits
     use fortnum_rng, only: rng_t
     use milca_edge_impurity_mc, only: marker_rng
     use milca_boozer_mc, only: boozer_mc_field_t, boozer_mc_field, boozer_mc_profiles, &
-        boozer_mc_control_t, boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, BOOZER_MC_OK, &
-        END_THERMAL, END_LOST, END_EXCHANGE, boozer_mc_tally_t, &
+        boozer_mc_control_t, boozer_mc_end_t, boozer_mc_run, boozer_mc_births, &
+        boozer_mc_loss, BOOZER_MC_OK, END_THERMAL, END_LOST, END_EXCHANGE, boozer_mc_tally_t, &
         TALLY_PROMPT, TALLY_ORBIT, TALLY_EXCHANGE
+    use milca_boozer_mc_midpoint, only: midpoint_run
     use milca_boozer_mc_gpu, only: boozer_mc_gpu_t, boozer_mc_gpu_init, boozer_mc_gpu_run, GPU_ABSENT
     use milca_beam_stopping, only: beam_stopping_build
     use milca_chart_file, only: chart_file_read
@@ -222,8 +223,12 @@ program alpha_orbits
     call system_clock(clock(2))
     select case (device)
     case ('cpu')
-        call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
-            energies, weights, tally, exchange, outside, scatter)
+        if (control%integrator == 'midpoint') then
+            call midpoint_steps()
+        else
+            call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
+                energies, weights, tally, exchange, outside, scatter)
+        end if
     case ('gpu', 'gpu-double')
         call boozer_mc_gpu_init(card, f, device == 'gpu', status)
         if (status == GPU_ABSENT) call fail('no GPU, or built without MILCA_ENABLE_CUDA')
@@ -260,6 +265,25 @@ program alpha_orbits
         close (io)
     end if
 contains
+    !> Orbits without collisions by symplectic steps
+    subroutine midpoint_steps()
+        real(dp) :: length
+        if (control%collisions .or. allocated(tally) .or. allocated(exchange) .or. &
+            allocated(outside)) call fail('the midpoint rule is for orbits without collisions, '// &
+            'profiles_file, atoms and wall_file')
+        if (.not. allocated(given)) then
+            if (.not. f%plasma .or. control%markers < 1) call fail('no births')
+            allocate (given(4, control%markers))
+            call boozer_mc_births(f, control%seed, given)
+        end if
+        allocate (ends(size(given, 2)))
+        ends%born = energy*qe
+        if (allocated(energies)) ends%born = energies
+        if (allocated(weights)) ends%weight = weights
+        call midpoint_run(f, particle%mass, charge, control, given, ends, status, length)
+        write (error_unit, '(a, es10.3, a)') 'step of the midpoint rule: ', length, ' m'
+    end subroutine midpoint_steps
+
     ! Derivatives of the shares lost by the logarithm of the births at every point of their profile
     subroutine write_slopes()
         real(dp) :: slope(n, 2), error(n, 2)

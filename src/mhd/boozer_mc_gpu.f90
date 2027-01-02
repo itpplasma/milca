@@ -158,7 +158,8 @@ contains
         status = BOOZER_MC_BAD_INPUT
         if (.not. (mass > 0 .and. charge > 0 .and. energy > 0 .and. control%tolerance > 0 .and. &
             control%t_max > 0 .and. control%edge > 0 .and. control%edge <= 1 .and. &
-            control%collision_steps > 0 .and. g%lanes > 0)) return
+            control%collision_steps > 0 .and. g%lanes > 0 .and. &
+            control%integrator == 'adaptive')) return
         if (control%collisions) then
             if (.not. (present(ions) .and. f%plasma)) return
             if (.not. allocated(ions%mass)) return

@@ -8,6 +8,7 @@ One pusher follows fast ions in Boozer angles, on the CPU with OpenMP and on one
 | `gen/gen_boozer_orbit.f90` | equations, tangent and adjoint for Fortran and CUDA |
 | `src/mhd/boozer_mc.f90` | field, births, orbits with collisions, CPU |
 | `src/mhd/boozer_mc_collide.f90` | collisions, CPU. Friction and diffusion from `gen/gen_edge_impurity.f90`, also for CUDA |
+| `src/mhd/boozer_mc_midpoint.f90` | [symplectic steps](#symplectic-steps) without collisions, with their derivatives, CPU |
 | `src/mhd/boozer_mc_path.f90` | orbits with fixed steps and their derivatives, CPU, tables of the field for the card |
 | `src/mhd/boozer_mc_score.f90` | derivatives of losses |
 | `src/mhd/boozer_mc_gpu.cu`, `.f90` | all of this on the card except flights of atoms and ways outside of the plasma. CUDA is switched on with `-DMILCA_ENABLE_CUDA=ON` |
@@ -23,6 +24,29 @@ $$
 
 The same bracket, for any Hamiltonian in the place of \(H\), moves the markers in Alfvén waves (`boozer_motion`, [Alfvén eigenmodes](alfven.md)). FortSym proves \(\dot H=0\).
 Markers of the edge move in space or in a torus without Boozer angles and keep their own equations.
+
+## Symplectic steps
+
+`control%integrator = 'midpoint'` takes the implicit midpoint rule for orbits without collisions, sums, atoms and ways outside, on the CPU. With \(\chi=\int\iota\,ds\) and \(K=B_\psi\) the coordinates
+
+$$
+\mathbf z=(\rho\cos\alpha,\ \rho\sin\alpha,\ \zeta,\ P),\qquad \rho^2=s+\frac{uI}{\psi_s},\quad \alpha=\theta-uK,\quad P=\frac{uG}{\psi_s}-\chi \tag{5}
+$$
+
+turn the Lagrangian into \(\psi_s(\rho^2\dot\alpha+P\dot\zeta)-H\) up to \(uK\,d(uI)/dt\), a term of second order in the gyroradius that is zero without \(K\). The symplectic form is constant, so that
+
+$$
+\mathbf z_1=\mathbf z_0+h\,\dot{\mathbf z}(\mathbf y_m),\qquad \mathbf z(\mathbf y_m)-\tfrac h2\dot{\mathbf z}(\mathbf y_m)=\mathbf z_0 \tag{6}
+$$
+
+is a symplectic map without \(K\), regular at the axis. The rates contain \(K\) in full. The error of \(H\) is of second order in \(h\) and does not grow with the time. FortSym generates \(\mathbf z\), \(\dot{\mathbf z}\) and their derivatives.
+
+- Newton's method for \(\mathbf y_m\) starts from the cubic through the last four and stops after a correction below \(10^{-3}\), whose square is the error left. This takes the field at one to two places per step, with its second derivatives.
+- An orbit whose equation does not converge starts again with half the step.
+- `control%step_length` is the step along the field in m. With 0 it is chosen from 256 births over 1000 steps such that the relative error of the energy is `control%energy_error`, \(10^{-3}\) (rms), and at most \(2\pi G/(32B)\), which gives 0.3 % in the frequency of a motion once around the torus.
+- `midpoint_path_jvp` and `midpoint_path_vjp` are the derivative of the map (6) by birth, \(w\) and \(k\), and its transpose, with one linear system of four equations per step.
+
+The adaptive steps stay the default. They hold the error of a single orbit, and only they have collisions.
 
 ## Collisions, sums and flights
 
@@ -126,8 +150,18 @@ Times are those of the orbits, per particle. The rest of a run of MILCA, equilib
 | | SIMPLE, midpoint | not given | 0.16 | 0.18 | 542 / 542 |
 
 - With many particles one card is 6 times as fast as one node of 96 cores. For 2048 particles both take about the same time, and with the rest of the run the node is faster.
-- SIMPLE is faster than MILCA, 3 to 11 times on the card and 11 to 57 times on the node. It prints no energy error. Taken from its orbits, with 2048 births on the CPU, it is 2.6e-5 in LP-QA, 3.4e-3 in N3ARE and 3.6e-3 in W7-X, near that of MILCA at \(10^{-6}\). Its symplectic midpoint rule reaches it with fewer, larger steps.
-- The node times of MILCA in the table are older than the joint evaluation of the splines, which takes 41 to 46 % of the time at \(10^{-6}\) (2048 births, 32 threads of one EPYC 9455).
+The midpoint rule for the same 2048 births over 10 ms on 32 threads of one EPYC 9455 that had other jobs too, all runs of a row after each other. Time of the orbits in s, and births lost only in this run / only in MILCA at \(10^{-8}\):
+
+| Equilibrium | MILCA, \(10^{-8}\) | MILCA, \(10^{-6}\) | MILCA, midpoint | SIMPLE, midpoint | Energy error of MILCA, \(10^{-6}\) / midpoint |
+|---|---|---|---|---|---|
+| LP-QA | 12.3 | 5.0, 5 / 13 | 1.00, 6 / 12 | 0.61, 6 / 11 | 2.2e-4 / 6.0e-5 |
+| N3ARE | 35.8 | 13.5, 58 / 59 | 1.97, 68 / 64 | 0.84, 67 / 69 | 1.6e-3 / 2.7e-3 |
+| W7-X | 52.1 | 22.1, 29 / 41 | 2.64, 31 / 32 | 0.97, 38 / 39 | 1.8e-3 / 1.6e-3 |
+
+- The midpoint rule is 5 to 8 times as fast as the adaptive steps at a like error of the energy. Ions lost within 0.1 ms leave at the same time within 4e-4 (median).
+- SIMPLE needs 1.6 to 2.7 times less time still. It computes in single precision, MILCA on the CPU in double.
+- On the card SIMPLE is 3 to 11 times faster than MILCA. It prints no energy error. Taken from its orbits, with 2048 births on the CPU, it is 2.6e-5 in LP-QA, 3.4e-3 in N3ARE and 3.6e-3 in W7-X.
+- The times of the node in this table are those of the adaptive steps before the joint evaluation of the splines, which takes 41 to 46 % of the time at \(10^{-6}\).
 - Against MILCA on the node at \(10^{-8}\), the numbers lost differ by at most 1.8 standard errors, from the births that only one of both runs loses. Those are 0.5 to 1 % of the births in LP-QA, 3 to 4 % in W7-X and 5 to 7 % in N3ARE. Another tolerance alone changes as many.
 
 ## Checks
@@ -143,6 +177,11 @@ Tests `boozer_mc_path_*`, in a stellarator with 31 of 96 particles lost:
 | VJP against JVP | 7e-13 |
 | card in double against the CPU, 200 steps: place, JVP, VJP | 1e-13, 1e-12, 8e-13 |
 | card in single | 6e-6, 9e-5, 1e-4 |
+| midpoint rule against the steps of fifth order: error of the place at half the step | order 2.00 |
+| its JVP against differences, VJP against JVP | 2e-8, 1e-14 |
+| form \(2\,dX\wedge dY+dP\wedge d\zeta\) after 100 steps against that at the start | 1.4e-7 with \(K\), 2e-17 without |
+| its energy error over 20 and 200 lengths of the field | 1.1e-4 and 1.0e-4 |
+| its losses against the adaptive steps at \(10^{-9}\) | another fate for 1 of 96 with 25 lost, early losses within 0.3 steps |
 | all particles to their end, card in double | same fate for all 96, median difference of \(r\) 6e-11 |
 | card in single | another fate for 1 of 96, as from twice the tolerance. Median difference of \(r\) 3e-4 to 5e-4 on two cards, 5e-4 from twice the tolerance |
 | births with their own energies and weights, 15 % lost, losses on the card against the CPU | 1e-8 in both precisions |

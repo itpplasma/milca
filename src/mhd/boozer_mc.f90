@@ -38,7 +38,8 @@ module milca_boozer_mc
         boozer_mc_exchange_t, boozer_mc_outside_t, boozer_mc_scatter_t, boozer_mc_births, boozer_mc_tally_start, &
         boozer_mc_state_t, boozer_mc_finish, &
         boozer_mc_tally_end, boozer_mc_tally_away, boozer_mc_swap, boozer_mc_away
-    integer, parameter, public :: BOOZER_MC_OK = 0, BOOZER_MC_BAD_INPUT = 1, BOOZER_MC_CHART = 2
+    integer, parameter, public :: BOOZER_MC_OK = 0, BOOZER_MC_BAD_INPUT = 1, BOOZER_MC_CHART = 2, &
+        BOOZER_MC_STEP = 3
     integer, parameter, public :: END_TIME = 1, END_THERMAL = 2, END_LOST = 3, &
         END_EXCHANGE = 4
     !> Tally per shell: number of ions, m v_par^2, m v_perp^2/2 [J], Z e v_par B [A m T], power to
@@ -97,6 +98,11 @@ module milca_boozer_mc
         !> mean steps of the orbit between collisions, at most, and longest share of the collision time
         integer :: collision_steps = 32
         real(dp) :: collision_share = 2e-3_dp
+        !> 'adaptive' or 'midpoint' (milca_boozer_mc_midpoint, without collisions), length of a
+        !> step of the midpoint rule along the field [m], and the relative error of the energy, rms
+        !> over the ions, from which it is chosen if it is 0
+        character(16) :: integrator = 'adaptive'
+        real(dp) :: step_length = 0, energy_error = 1e-3_dp
     end type
 
     type :: boozer_mc_end_t
@@ -438,7 +444,8 @@ contains
         end if
         if (.not. (particle%mass > 0 .and. charge > 0 .and. energy > 0 .and. control%markers > 0 &
             .and. control%tolerance > 0 .and. control%t_max > 0 .and. control%edge > 0 &
-            .and. control%edge <= 1 .and. control%collision_steps > 0)) return
+            .and. control%edge <= 1 .and. control%collision_steps > 0 &
+            .and. control%integrator == 'adaptive')) return
         if (present(given)) then
             if (size(given, 1) /= 4 .or. size(given, 2) < 1) return
             if (.not. (all(given(1, :) >= 0) .and. all(abs(given(4, :)) <= 1))) return

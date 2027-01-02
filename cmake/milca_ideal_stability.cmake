@@ -124,7 +124,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
-    src/import/booz_xform_file.f90 src/mhd/boozer_mc_collide.f90 src/mhd/boozer_mc.f90 src/mhd/boozer_mc_path.f90 src/mhd/boozer_mc_gpu.f90 src/mhd/boozer_mc_score.f90
+    src/import/booz_xform_file.f90 src/mhd/boozer_mc_collide.f90 src/mhd/boozer_mc.f90 src/mhd/boozer_mc_path.f90 src/mhd/boozer_mc_midpoint.f90 src/generated/milca_boozer_midpoint_leaves.f90 src/mhd/boozer_mc_gpu.f90 src/mhd/boozer_mc_score.f90
     src/mhd/fast_orbits.f90 src/mhd/fast_outside.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
