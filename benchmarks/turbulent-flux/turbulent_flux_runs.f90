@@ -146,24 +146,25 @@ contains
             call stellarator_line(4 + shift)
             stellarator = .true.
         end if
-        print '(a)', 'device,tprim_i,tprim_e,fprim,heat_i,heat_e,stella_heat_i,stella_heat_e'
-        do d = 1, merge(4, 3, shift > 0)
+        print '(a)', 'device,electrons,tprim_i,tprim_e,fprim,heat_i,heat_e,stella_heat_i,stella_heat_e'
+        do d = 1, merge(4, 3, shift > 0 .or. stellarator)
             do k = 0, 8
                 s(1) = gk_species_t(fprim=k/2.0_dp, tprim=ti(d))
                 s(2) = gk_species_t(charge=-1.0_dp, mass=1/1836.0_dp, fprim=k/2.0_dp, tprim=te(d), &
                     boltzmann=d == 4)
                 call fluxes(turns)
-                print '(a, 7(",", f0.3))', trim(device), ti(d), te(d), k/2.0_dp, &
+                print '(2a, 7(",", f0.3))', trim(device), ','//trim(merge('boltzmann', 'kinetic  ', d == 4)), ti(d), te(d), k/2.0_dp, &
                     sum(flux(2, :, 1))/unit, sum(flux(2, :, 2))/unit, &
-                    published(trim(device), 'Qi', ti(d), te(d), k/2.0_dp), &
-                    published(trim(device), 'Qe', ti(d), te(d), k/2.0_dp)
+                    published(trim(device), 'Qi', d == 4, ti(d), te(d), k/2.0_dp), &
+                    published(trim(device), 'Qe', d == 4, ti(d), te(d), k/2.0_dp)
             end do
         end do
     end subroutine stella
 
-    real(dp) function published(device, what, ti, te, fprim) result(value)
+    real(dp) function published(device, what, boltzmann, ti, te, fprim) result(value)
         !! -1 where the figure has no point
         character(*), intent(in) :: device, what
+        logical, intent(in) :: boltzmann
         real(dp), intent(in) :: ti, te, fprim
         character(20) :: text(3)
         real(dp) :: number(4)
@@ -173,7 +174,7 @@ contains
         do
             read (io, *, iostat=status) text, number
             if (status /= 0) exit
-            if (text(1) == device .and. text(2) == what .and. text(3) == 'kinetic' .and. &
+            if (text(1) == device .and. text(2) == what .and. text(3) == merge('boltzmann', 'kinetic  ', boltzmann) .and. &
                 all(abs(number(:3) - [ti, te, fprim]) < 0.03_dp)) value = number(4)
         end do
         close (io)

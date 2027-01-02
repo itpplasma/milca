@@ -4,7 +4,8 @@ usage: gx_kinetic.py decks DIRECTORY NAME=WOUT ...
        gx_kinetic.py collect DIRECTORY > gx_kinetic.csv        needs netCDF4 and numpy
 
 One directory per run, flux tube through the outboard side at r/a = 0.7, one poloidal turn. T_e = T_i, deuterium,
-no collisions. GX needs magnetic fluctuations or a small step with kinetic electrons, so that beta = 1e-4.
+no collisions. GX needs magnetic fluctuations with kinetic electrons, so that beta = 1e-4. The fast waves of this beta
+are unstable in ARIES-CS with the usual step (cfl = 0.9), linear as well, and stable with cfl = 0.4 or beta = 1e-3.
 """
 import math
 import pathlib
@@ -18,7 +19,7 @@ DRIVES = [(3, 0, 0, True), (3, 0, 1.5, True), (3, 3, 1, True), (0, 3, 1, True), 
 def deck(wout, drive, **change):
     ti, te, n, kinetic = drive
     count = 2 if kinetic else 1
-    p = dict(ntheta=64, nx=80, ny=80, nhermite=16, nlaguerre=8, y0=21.0, t_max=300.0, dt=0.1) | change
+    p = dict(ntheta=64, nx=80, ny=80, nhermite=16, nlaguerre=8, y0=21.0, t_max=300.0, dt=0.1, cfl=0.4) | change
 
     def row(*v):
         return "[" + ", ".join(str(float(a)) for a in v[:count]) + "]"
@@ -43,7 +44,7 @@ def deck(wout, drive, **change):
 [Time]
  dt = {p['dt']}
  t_max = {p['t_max']}
- cfl = 0.9
+ cfl = {p['cfl']}
  scheme = "rk3"
 [Initialization]
  init_field = "density"

@@ -19,7 +19,9 @@ for path in sys.argv[1:]:
     name = rows[0].get('device', 'electron scale' if code == 'published' else code)
     groups = {'': lambda r: True}
     if code == 'stella':
-        groups = {' a/Ln < 1': lambda r: float(r['fprim']) < 1, ' a/Ln >= 1': lambda r: float(r['fprim']) >= 1}
+        groups = {' a/Ln < 1': lambda r: r['electrons'] == 'kinetic' and float(r['fprim']) < 1,
+                  ' a/Ln >= 1': lambda r: r['electrons'] == 'kinetic' and float(r['fprim']) >= 1,
+                  ' boltzmann': lambda r: r['electrons'] == 'boltzmann'}
     for label, member in groups.items():
         for flux in ('heat_i', 'heat_e') if code != 'published' else ('heat_e',):
             # Values below 0.3 are as small as the reading error
