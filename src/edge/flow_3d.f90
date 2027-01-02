@@ -74,6 +74,8 @@ module milca_flow_3d
         !> Strength of the drifts, 0 without and 1 with them, and its factor per node.
         real(dp) :: drift = 0
         real(dp), allocatable :: drifting(:)
+        !> The magnetic drifts contain that by the centrifugal force of the flow.
+        logical :: centrifugal = .true.
         !> Share of the conductivity along the field, below 1 on the way to the solution only.
         real(dp) :: link = 1
         !> Atoms of the fuel and radiation of an impurity, if allocated.
@@ -766,7 +768,7 @@ contains
                     y(2, a) + rich(2), far(2) + ends(2), &
                     sg*speed*y(4, a), sg*speed*far(4), aa, ab, both, model%ion_mass(a), &
                     2*both - model%ion_mass(a), qe, real(s, dp), &
-                    merge(1.0_dp, 0.0_dp, model%upstream_density), &
+                    merge(1.0_dp, 0.0_dp, model%upstream_density), model%damping, &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                     t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
                     t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &
@@ -1440,7 +1442,7 @@ contains
                     dp1(5, :3, i1) = [qe*ne*te*unit(5), qe*ni*ti*unit(5), p(5, i1)]
                 end associate
                 call drift_moments(y(3, i1), y(2, i1), y(4, i1), model%mass(2)*speed**2/(2*qe), &
-                    p(3, i1), dp1(3, 3, i1), dp1(3, 2, i1), dp1(3, 4, i1), &
+                    merge(1.0_dp, 0.0_dp, model%centrifugal), p(3, i1), dp1(3, 3, i1), dp1(3, 2, i1), dp1(3, 4, i1), &
                     p(4, i1), dp1(4, 3, i1), dp1(4, 2, i1), dp1(4, 4, i1), &
                     p(2, i1), dp1(2, 3, i1), dp1(2, 2, i1), dp1(2, 4, i1))
             end do

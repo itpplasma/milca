@@ -38,6 +38,8 @@ module milca_heat_3d
         logical :: wall_momentum = .true.
         !> The flow along the field carries the density upstream and not the mean flux of both ends.
         logical :: upstream_density = .false.
+        !> Share of the first-order part of (12) between similar ends, 1 as written there.
+        real(dp) :: damping = 1
         !> The same length per node instead.
         real(dp), allocatable :: free(:)
         real(dp) :: mass(2) = [m_e, 3.3435837768e-27_dp]

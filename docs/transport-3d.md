@@ -68,7 +68,7 @@ The stress acts up to the wall. Between the last node and the wall it follows fr
 
 The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n_e\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
 
-Eight settings bring these closures to the form of published runs of edge codes. None is the default.
+Nine settings bring these closures to the form of published runs of edge codes. None is the default.
 
 | Option | Instead | Form | Use |
 |---|---|---|---|
@@ -80,6 +80,7 @@ Eight settings bring these closures to the form of published runs of edge codes.
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
 | `wall_density = 'cell'` | \(n_t\) from the momentum, (17a) | \(n_t=n\) of the cell in front of the plate, whose ions leave with \(c_s\) even if the flow there is faster | SOLPS-ITER. In the published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) the ion flux to the plates is \(nc_s\) of the last cell. (17a) gives half of it for plasma at rest in the cell and the same at \(u=c_s\), and keeps the momentum between cell and plate |
 | `flow_density = 'upstream'` | mean flux of both ends in (12) | the density of the upstream end times the mean of \(u\) | SOLPS-ITER, the same states. Of first order in the step, where the mean is of second |
+| `centrifugal_drift = F` | \(G_n,G_u,G_E\) [below](#potential-and-drifts) | \(G_n=nT_i\), \(G_u=2nuT_i\), \(G_E=n(\frac52T_i^2+3kT_i)\), which leaves \(\frac52nT_i^2\) as the heat | SOLPS-ITER, whose published magnetic drift is that of \(p_i\) alone. At \(u=0.5\sqrt{T_i/m_i}\) the centrifugal force adds 13 % to the drift of the ions |
 
 **Thermal force with a limit.** The manual of SOLPS-ITER (B2-SOLPS5.2, 31 August 2022) limits the thermal force in Ohm's law and leaves the 0.71 in the electron heat flux without a limit. The seven published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) show both.
 The limit in Ohm's law is that of the conduction on every face. In the convective heat, the coefficient of the current is 0.71 where the limit is weak, and 0.74 to 1.5 where it takes more than half of the conduction and a limited one would be below 0.36.
@@ -170,6 +171,10 @@ carries \(m_iu\) and \(\frac52T\) of the upstream end. The second term couples n
 first order in the step. The mean of \(\lambda\) turns to the larger one, because \(\Gamma\) from an empty end must not be positive. This holds for a flow up to \(2.4c\) at the other one, whatever the state of the empty end. With \(\lambda\) of a mean
 \(c\) or \(u\) an end that is hotter, flows more slowly or holds more [carbon](#carbon-of-the-wall) loses particles that it does not have. The work \(u\nabla_\parallel p\) uses the force of (2). The kinetic energy that upstream values, viscosity and new ions
 at rest take out of the flow heats the ions, so that the wall receives the power given.
+
+`flow_damping` \(=\alpha\) multiplies the second term of (12) by \(\alpha+(1-\alpha)\delta^4\) with \(\delta=(p_a-p_b)/(p_a+p_b)\). The default 1 is (12) as written. The term is needed in full between an empty end and a dense one,
+where \(\delta\approx1\), and in part against densities that alternate from node to node, which the mean flow and the pressure force do not see. In a smooth plasma it only adds an error of first order:
+7 % of the flow along the field of TCV-X21 on 24 to 60 cells per surface. With \(\alpha=\frac18\) the error of the isothermal flow between two plates falls from 2.9 to 1.2 % of \(c\) on 45 planes (`heat_3d_sonic`).
 
 Diffusion \(\Gamma_{ij}\propto D(n_i-n_j)\) between neighbours in the plane carries \(\frac52\,(n_iT_i+n_jT_j)/(n_i+n_j)\). The plain mean of both temperatures, of the same
 second order, draws \(\frac54T_jD(n_i-n_j)\) from a cold node \(i\) beside a hot and thin one. Conduction returns \(\chi n_jT_j\), less once \(n_i/n_j>1+\frac45\chi/D\), and
