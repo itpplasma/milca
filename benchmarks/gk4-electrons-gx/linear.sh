@@ -3,7 +3,7 @@
 # usage, in an empty folder on a machine with a card: bash linear.sh REPOSITORY GK_TUBE_PLASMA GX PYTHON MASS "NU_I NU_E" DT T_MAX "NV NMU" ...
 # NX (48) and NY (16) of the environment set the grid across the field, DAMP (0.1) the damping at the ends of the chains.
 # linear.csv: growth rate and frequency per k_y over the second half of the run. zonal.csv: potential of k_y = 0 per k_x, columns in growth.py
-set -eu
+set -eu; export LC_ALL=C    # a point in the numbers of printf
 S=$1/benchmarks; milca=$2; gx=$3; python=$4; mass=$5; read -r nui nue <<< "$6"; dt=$7; end=$8 nx=${NX:-48} ny=${NY:-16} damp=${DAMP:-0.1}; shift 8
 unset $(env | grep -o '^SLURM_[A-Z_]*')    # MPI of GX
 cp $S/../test/data/gk-cbc/cbc24.eik.out .

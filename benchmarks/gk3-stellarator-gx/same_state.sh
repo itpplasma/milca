@@ -2,7 +2,7 @@
 # One initial state of finite amplitude in gk_tube_turb and GX on a tube of tubes.py, compared mode by mode.
 # DT (0.01) and END (4) of the environment: END beyond the saturation compares the heat flux of the turbulence, see gk2-cbc-gx/same_state.sh.
 # usage, in a folder with TUBE.csv and TUBE.nml: bash same_state.sh REPOSITORY GK_TUBE_TURB GX PYTHON TUBE "NV NMU" ...
-set -eu
+set -eu; export LC_ALL=C    # a point in the numbers of printf
 S=$1/benchmarks; milca=$2; gx=$3; python=$4; tube=$5 dt=${DT:-0.01} end=${END:-4}; shift 5
 unset $(env | grep -o '^SLURM_[A-Z_]*')    # MPI of GX
 for grid in "$@"; do
