@@ -11,6 +11,8 @@
 !!   r_low, r_high range of the field [m]; n_r, n_theta, n_zeta its grid
 !!   radii         local: surfaces, global: edges of the bins [m]
 !!   global, width, markers, seed, step, c0, c1, longest, start: see nmc_control_t
+!!   source        global: keeps the profiles by a source of radius and total energy (default). Without
+!!                 it the fluxes fall with time where orbits are wide. hold, cell, groups: see nmc_control_t
 !!   ion_mass [kg], ion_z
 !!   lnlambda      Coulomb logarithm, by default (0) that of the plasma at each radius
 !!   errors        print the numerical errors (default), for twice the computing time
@@ -35,13 +37,13 @@ program neoclassical_mc
     character(1) :: species = 'e'
     real(dp) :: minor_radius = 0, r_low = 0, r_high = 0, radii(200) = huge(1.0_dp), width = 1, &
         step = 0.25_dp, c0 = 3, c1 = 3, longest = 3e3_dp, start(2) = 0, ion_mass = 1.67262192369e-27_dp, ion_z = 1, &
-        lnlambda = 0, nu_star(100) = 0, v_e(100) = 0
-    integer :: n_r = 40, n_theta = 64, n_zeta = 64, markers = 1000
+        lnlambda = 0, nu_star(100) = 0, v_e(100) = 0, hold = 0.25_dp, cell = 0.02_dp
+    integer :: n_r = 40, n_theta = 64, n_zeta = 64, markers = 1000, groups = 16
     integer(int64) :: seed = 1
-    logical :: global = .false., errors = .true.
+    logical :: global = .false., errors = .true., source = .true.
     namelist /neoclassical_mc_input/ boozer_file, profile_file, species, minor_radius, r_low, &
         r_high, n_r, n_theta, n_zeta, radii, global, width, markers, seed, step, c0, c1, longest, start, &
-        ion_mass, ion_z, lnlambda, nu_star, v_e, errors
+        ion_mass, ion_z, lnlambda, nu_star, v_e, errors, source, hold, cell, groups
     type(boozer_file_t) :: eq
     type(boozer_surface_t) :: surf
     type(nmc_field_t) :: f
@@ -82,8 +84,13 @@ program neoclassical_mc
     end associate
     if (status /= NMC_OK) error stop 'profiles'
     place = pack(radii, radii < huge(1.0_dp))
+    source = source .and. global
+    ! markers of one total energy have to keep their kinetic energy within a cell
+    if (source .and. any(abs(row(5, :)*p%z)*cell/width > row(merge(4, 3, species == 'e'), :))) &
+        error stop 'source: the potential changes by more than T in a cell, take a smaller cell or source = F'
     control = nmc_control_t(markers=markers, seed=seed, global=global, width=width, step=step, &
-        c0=c0, c1=c1, longest=longest, start=start)
+        c0=c0, c1=c1, longest=longest, start=start, source=source, hold=hold, &
+        cell=cell, groups=groups)
     if (nu_star(1) > 0) then
         call boozer_surface(eq, (place(1)/a)**2, surf, status)
         if (status /= BOOZER_OK .or. size(place) /= 1) error stop 'one surface is needed'

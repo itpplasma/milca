@@ -19,6 +19,12 @@
 !>         full field, B . grad(r) = 0. width multiplies the magnetic drift at
 !>         unchanged E x B drift, and the fluxes are divided by width^2, so that
 !>         width -> 0 is a local limit that keeps the exchange of K with E_r.
+!>
+!> source: pitch-angle scattering leaves the total energy H of a marker unchanged, so without a
+!>         source the particles of each H spread over the radius until their flux is zero. A source of
+!>         r and H alone keeps the mean of df over the surface and the pitch at zero and with it the
+!>         profiles, as the local equation does. Markers of similar H then run together, and
+!>         the mean of df/f_M in a radial cell is taken from each.
 module milca_neoclassical_mc
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_cubic_spline, only: cubic_spline_t, cubic_spline_init, cubic_spline_eval
@@ -77,6 +83,28 @@ module milca_neoclassical_mc
         real(dp) :: start(2) = 0
         !> local, one speed for all markers if positive: v [m/s], nu_D [1/s], and dPhi/dpsi [1/s]
         real(dp) :: speed = 0, nu = 0, phi_prime = 0
+        !> global: source that keeps the profiles, acting every hold relaxation times on cells of
+        !> the width cell [m] and the given number of groups of the total energy
+        logical :: source = .false.
+        real(dp) :: hold = 0.25_dp, cell = 0.02_dp
+        integer :: groups = 16
+    end type
+
+    !> A marker between two actions of the source, in the variables of follow.
+    type :: marker_t
+        real(dp) :: y(4), w, t, energy, kinetic, weight, v, f_ratio, log_n, log_t, temp, deviation(3), relax
+        type(rng_t) :: g
+        integer(int64) :: word
+        integer :: bits
+    end type
+
+    !> Markers that run together: order(first:last) from their time t until finish, fluxes from start on.
+    type :: together_t
+        type(marker_t), allocatable :: marker(:)
+        real(dp), allocatable :: sums(:, :, :, :)
+        integer, allocatable :: order(:)
+        integer :: last = 0
+        real(dp) :: start = 0, finish = 0
     end type
 
     !> mean and standard error, (bin, drive): particle [1/(m^2 s)] and kinetic
@@ -86,8 +114,8 @@ module milca_neoclassical_mc
     type :: nmc_flux_t
         real(dp), allocatable :: gamma(:, :), gamma_error(:, :), q(:, :), q_error(:, :), &
             d(:, :), d_error(:, :)
-        !> markers that left the field, all steps, global: largest change of v^2 in a step
-        !> against that from the conserved energy
+        !> markers that left the field (with a source they come back with df = 0), all steps,
+        !> global: largest change of v^2 in a step against that from the conserved energy
         integer :: lost = 0
         integer(int64) :: steps = 0
         real(dp) :: energy_error = 0
@@ -276,14 +304,19 @@ contains
         if (control%global) then
             if (control%start(1) < f%r_low .or. control%start(2) > f%r_high .or. &
                 control%start(2) <= control%start(1) .or. any(place(2:) <= place(:nb))) return
-        else if (control%width /= 1) then
+        else if (control%width /= 1 .or. control%source) then
             return
         end if
+        if (control%source .and. .not. (control%hold > 0 .and. control%cell > 0 .and. control%groups > 0)) return
         allocate (total(nb, 4, 2), square(nb, 4, 2), d(nb, nmc_speed_bins, 0:2), volume(nb), source=0.0_dp)
         next = 0; lost = 0; steps = 0; worst = 0
-        !$omp parallel reduction(+: total, square, d, lost, steps) reduction(max: worst)
-        call follow(f, p, control, place, nb, next, total, square, d, lost, steps, worst)
-        !$omp end parallel
+        if (control%source) then
+            call run_together(f, p, control, place, nb, total, square, d, lost, steps, worst)
+        else
+            !$omp parallel reduction(+: total, square, d, lost, steps) reduction(max: worst)
+            call follow(f, p, control, place, nb, next, total, square, d, lost, steps, worst)
+            !$omp end parallel
+        end if
         ! total: sums over the markers, square: of the squares per marker
         if (control%global) then
             volume = [(volume_between(f, place(k), place(k + 1)), k=1, nb)]
@@ -310,8 +343,8 @@ contains
     end subroutine nmc_run
 
     !> Numerical errors of flux, the result of nmc_run with the same arguments: its change with steps
-    !> twice as long and with half the time before and while fluxes are taken. The errors of the
-    !> changes are statistical and hold the noise of both runs.
+    !> twice as long and a source twice as coarse in time, radius and energy, and with half the
+    !> time before and while fluxes are taken. The errors of the changes are statistical and hold the noise of both runs.
     subroutine nmc_changes(f, p, control, place, flux, steps, times, status)
         type(nmc_field_t), intent(in) :: f
         type(nmc_plasma_t), intent(in) :: p
@@ -323,6 +356,7 @@ contains
         type(nmc_control_t) :: other
         other = control
         other%step = 2*control%step; other%collision = 2*control%collision
+        other%hold = 2*control%hold; other%cell = 2*control%cell; other%groups = max(1, control%groups/2)
         call nmc_run(f, p, other, place, steps, status)
         if (status /= NMC_OK) return
         call change(steps)
@@ -357,9 +391,118 @@ contains
         v = v*(r2 - r1)/(3*n)
     end function volume_between
 
-    !> The markers of one thread. next is the last marker taken by any thread.
+    !> Groups of markers of similar total energy, one after the other, with the source between
+    !> stretches of hold relaxation times.
+    subroutine run_together(f, p, control, place, nb, total, square, d, lost, steps, worst)
+        type(nmc_field_t), intent(in) :: f
+        type(nmc_plasma_t), intent(in) :: p
+        type(nmc_control_t), intent(in) :: control
+        real(dp), intent(in) :: place(:)
+        integer, intent(in) :: nb
+        real(dp), intent(inout) :: total(:, :, :), square(:, :, :), d(:, :, 0:), worst
+        integer, intent(inout) :: lost
+        integer(int64), intent(inout) :: steps
+        type(together_t) :: kept
+        type(rng_t) :: g
+        real(dp), allocatable :: relax(:)
+        real(dp) :: own(nb, 4, 2), time, shift
+        integer :: group, first, next, j, n, stretches
+        n = control%markers
+        allocate (kept%marker(n))
+        allocate (kept%sums(nb, 3, 2, n), source=0.0_dp)
+        next = 0
+        !$omp parallel reduction(+: total, square, d, lost, steps) reduction(max: worst)
+        call follow(f, p, control, place, nb, next, total, square, d, lost, steps, worst, kept)
+        !$omp end parallel
+        kept%order = ascending(kept%marker%energy)
+        call marker_rng(control%seed, n + 1, g)
+        stretches = max(1, nint((control%c0 + control%c1)/control%hold))
+        do group = 1, min(control%groups, n)
+            first = 1 + int((group - 1)*int(n, int64)/min(control%groups, n))
+            kept%last = int(group*int(n, int64)/min(control%groups, n))
+            ! one clock per group: the median of the relaxation times at the starts
+            relax = kept%marker(kept%order(first:kept%last))%relax
+            relax = relax(ascending(relax))
+            time = relax((size(relax) + 1)/2)
+            kept%start = control%c0*time
+            do j = 1, stretches
+                kept%finish = (control%c0 + control%c1)*time*j/stretches
+                next = first - 1
+                !$omp parallel reduction(+: total, square, d, lost, steps) reduction(max: worst)
+                call follow(f, p, control, place, nb, next, total, square, d, lost, steps, worst, kept)
+                !$omp end parallel
+                ! cells at a random place each time, so that no steps of df stay at their edges
+                call rng_uniform(g, shift)
+                call keep_profiles(kept%marker, kept%order(first:kept%last), f%r_low - shift*control%cell, &
+                    control%cell, 2 + int((f%r_high - f%r_low)/control%cell))
+            end do
+            do j = first, kept%last
+                associate (m => kept%order(j))
+                    own(:, :3, :) = kept%sums(:, :, :, m)*kept%marker(m)%weight/(control%c1*time)
+                end associate
+                own(:, 4, :) = sum(own(:, :3, :), 2)
+                total = total + own
+                square = square + own**2
+            end do
+        end do
+    end subroutine run_together
+
+    !> Takes from df of each marker the mean of df/f_M of its cell, per drive. Its own part of the
+    !> mean damps df by 1/(markers in the cell) per action. Without this part few markers in a cell
+    !> would amplify each other.
+    pure subroutine keep_profiles(marker, those, r_first, cell, n)
+        type(marker_t), intent(inout) :: marker(:)
+        integer, intent(in) :: those(:), n
+        real(dp), intent(in) :: r_first, cell
+        real(dp) :: df(3, n), maxwellian(n)
+        integer :: i, c
+        df = 0; maxwellian = 0
+        do i = 1, size(those)
+            associate (q => marker(those(i)))
+                c = min(n, 1 + int((q%y(1) - r_first)/cell))
+                df(:, c) = df(:, c) + q%weight*q%deviation
+                maxwellian(c) = maxwellian(c) + q%weight*q%f_ratio
+            end associate
+        end do
+        do i = 1, size(those)
+            associate (q => marker(those(i)))
+                c = min(n, 1 + int((q%y(1) - r_first)/cell))
+                if (maxwellian(c) > 0) q%deviation = q%deviation - df(:, c)/maxwellian(c)*q%f_ratio
+            end associate
+        end do
+    end subroutine keep_profiles
+
+    !> Places of the values of x in ascending order (merge sort).
+    pure function ascending(x) result(order)
+        real(dp), intent(in) :: x(:)
+        integer :: order(size(x)), old(size(x)), n, width, low, middle, high, i, j, k
+        logical :: left
+        n = size(x)
+        order = [(i, i=1, n)]
+        width = 1
+        do while (width < n)
+            old = order
+            do low = 1, n, 2*width
+                middle = min(low + width, n + 1); high = min(low + 2*width, n + 1)
+                i = low; j = middle
+                do k = low, high - 1
+                    left = j >= high
+                    if (.not. left .and. i < middle) left = x(old(i)) <= x(old(j))
+                    if (left) then
+                        order(k) = old(i); i = i + 1
+                    else
+                        order(k) = old(j); j = j + 1
+                    end if
+                end do
+            end do
+            width = 2*width
+        end do
+    end function ascending
+
+    !> The markers of one thread. next is the last marker taken by any thread. With kept the markers of
+    !> a group go on until its finish and are stored again. The first call, without a group, only starts them.
     subroutine follow(f, p, control, place, nb, next, total, square, d, lost, steps, &
-            worst)
+            worst, kept)
         type(nmc_field_t), intent(in) :: f
         type(nmc_plasma_t), intent(in) :: p
         type(nmc_control_t), intent(in) :: control
@@ -369,19 +512,30 @@ contains
         real(dp), intent(inout) :: total(:, :, :), square(:, :, :), d(:, :, 0:)
         integer(int64), intent(inout) :: steps
         real(dp), intent(inout) :: worst
+        type(together_t), intent(inout), optional :: kept
         !> y = (r, theta, zeta, xi or u); k the four slopes of a step
         real(dp) :: y(4, lanes), stage(4, lanes), k(4, lanes, 4), b(lanes), db(3, lanes)
         real(dp), dimension(lanes) :: w, h, t, start, finish, energy, kinetic, weight, v, moved, &
-            dt, f_ratio, log_n, log_t, temp, product
+            dt, f_ratio, log_n, log_t, temp, product, relax
         real(dp) :: deviation(3, lanes), sums(nb, 3, 2, lanes), km, xi, nu, kick, tp(7), mean, dw(3), &
             dr, new_ratio, k_new, middle, flux_part(3), part
         type(rng_t) :: g(lanes)
         integer(int64) :: word(lanes)
         integer, dimension(lanes) :: bits, marker, surface, speed_bin
         integer :: active, i, j, m
-        logical :: gone
+        logical :: gone, go_on
         km = control%width*p%mass/(p%z*qe)
         active = 0
+        go_on = .false.
+        if (present(kept)) then
+            go_on = kept%last > 0
+            if (.not. go_on) then
+                do while (fresh(1))
+                    call store(1)
+                end do
+                return
+            end if
+        end if
         do i = 1, lanes
             if (.not. fresh(i)) exit
             active = i
@@ -468,8 +622,16 @@ contains
                     if (t(i) > start(i)) product(i) = product(i) + (moved(i) + dr/2)*dr
                     moved(i) = moved(i) + dr
                 end if
+                if (gone) lost = lost + 1
+                if (gone .and. go_on) then
+                    ! back from the edge with f_M, at the angles where a stellarator-symmetric field has
+                    ! the same |B| and the opposite radial drift, which keeps the density of markers
+                    y(:, i) = y(:, i) - k(:, i, 1)
+                    y(2:3, i) = -y(2:3, i)
+                    deviation(:, i) = 0
+                    gone = .false.
+                end if
                 if (gone .or. t(i) >= finish(i)) then
-                    if (gone) lost = lost + 1
                     call done(i)
                     if (.not. fresh(i)) then
                         call copy(active, i)
@@ -523,6 +685,11 @@ contains
             next = next + 1
             m = next
             !$omp end atomic
+            if (go_on) then
+                fresh = m <= kept%last
+                if (fresh) call load(i, kept%order(m))
+                return
+            end if
             fresh = m <= control%markers
             if (.not. fresh) return
             marker(i) = m
@@ -583,14 +750,39 @@ contains
             call look_up(8, f%table, f, y(1, i), e)
             x = v(i)*e(1)*b(i)/(e(2) + e(1)*e(3))/nu
             x = min(1 + 3/x**2, control%longest)/nu
+            relax(i) = x
             t(i) = 0; start(i) = control%c0*x; finish(i) = (control%c0 + control%c1)*x
             moved(i) = 0; product(i) = 0; f_ratio(i) = 1; bits(i) = 0
             deviation(:, i) = 0; sums(:, :, :, i) = 0
         end function fresh
 
+        subroutine load(i, m)
+            integer, intent(in) :: i, m
+            marker(i) = m
+            associate (q => kept%marker(m))
+                y(:, i) = q%y; w(i) = q%w; t(i) = q%t; energy(i) = q%energy; kinetic(i) = q%kinetic
+                weight(i) = q%weight; v(i) = q%v; f_ratio(i) = q%f_ratio; log_n(i) = q%log_n; log_t(i) = q%log_t
+                temp(i) = q%temp; deviation(:, i) = q%deviation; relax(i) = q%relax
+                g(i) = q%g; word(i) = q%word; bits(i) = q%bits
+            end associate
+            h(i) = control%step; start(i) = kept%start; finish(i) = kept%finish
+            sums(:, :, :, i) = 0
+        end subroutine load
+
+        subroutine store(i)
+            integer, intent(in) :: i
+            kept%marker(marker(i)) = marker_t(y(:, i), w(i), t(i), energy(i), kinetic(i), weight(i), v(i), &
+                f_ratio(i), log_n(i), log_t(i), temp(i), deviation(:, i), relax(i), g(i), word(i), bits(i))
+            kept%sums(:, :, :, marker(i)) = kept%sums(:, :, :, marker(i)) + sums(:, :, :, i)
+        end subroutine store
+
         subroutine done(i)
             integer, intent(in) :: i
             real(dp) :: coefficient, x, pr(7), own(nb, 4, 2)
+            if (go_on) then
+                call store(i)
+                return
+            end if
             own = 0
             if (control%global) then
                 own(:, :3, :) = sums(:, :, :, i)*weight(i)/(finish(i) - start(i))
@@ -620,7 +812,7 @@ contains
             log_n(to) = log_n(from); log_t(to) = log_t(from); temp(to) = temp(from)
             deviation(:, to) = deviation(:, from); sums(:, :, :, to) = sums(:, :, :, from)
             g(to) = g(from); word(to) = word(from); bits(to) = bits(from); marker(to) = marker(from)
-            surface(to) = surface(from); speed_bin(to) = speed_bin(from)
+            surface(to) = surface(from); speed_bin(to) = speed_bin(from); relax(to) = relax(from)
             k(:, to, :) = k(:, from, :); dt(to) = dt(from)
         end subroutine copy
     end subroutine follow
