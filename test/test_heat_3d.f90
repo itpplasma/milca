@@ -631,7 +631,7 @@ contains
     ! A second matrix with entries that the first one lacks, then the first one again. A new
     ! factorisation solves each within the few iterations that rounding needs.
     subroutine refactor()
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         use fortsparse, only: csc_matvec
         use milca_field_aligned_solver, only: fa_solver_t, solver_solve
         type(circular_field_t) :: field
@@ -1153,7 +1153,7 @@ contains
     ! name the balances of the plasma stay those without. A plasma at rest stays at rest where the
     ! pressure of all its particles is constant. Jacobian against differences.
     subroutine mixture_in_plasma()
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         use fortsparse, only: csc_matvec
         use milca_charge_states_3d, only: mixture
         use milca_edge_atomic_data, only: ATOMIC_RATE, ATOMIC_POWER
@@ -1783,7 +1783,7 @@ contains
     ! of R/B_phi d(phi) along it with R/B_phi = R^2/F), and brings
     ! 3/2 T per particle into the plasma. The derivatives of all terms against differences.
     subroutine inner_drift()
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         use fortsparse, only: csc_matvec
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
@@ -1862,7 +1862,7 @@ contains
 
     ! Potential [V] without net current out of any node, for given plasma.
     subroutine current_balance(m, model, y, phi)
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         real(dp), intent(in) :: y(:, :)
@@ -1982,7 +1982,7 @@ contains
     ! plates then get n c b in the ratio (2 + g)/(2 - g), the density at a plate is that of the
     ! whole flux and particles leave at the rate S.
     subroutine drift_sheath()
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         type(slab_field_t) :: field
         type(fa_mesh_t) :: m
         type(edge_mesh_t) :: wall
@@ -2465,7 +2465,7 @@ contains
 
     ! The Jacobian of the coupled equations against differences.
     subroutine coupled()
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         use fortsparse, only: csc_matvec
         type(circular_field_t) :: field
         type(edge_mesh_t) :: wall
@@ -2569,7 +2569,7 @@ contains
     ! Exact derivatives with atoms and radiation, and what leaves the plasma at any state
     ! against what the wall, the radiation and the new ions take.
     subroutine atoms()
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         use fortsparse, only: csc_matvec
         use milca_atoms_3d, only: atoms_t, impurity_radiation_t, ionisation_ev
         use milca_edge_atomic_data, only: ATOMIC_RATE, ATOMIC_POWER
@@ -2674,7 +2674,7 @@ contains
     ! particles give, less what recombination takes: ions, momentum and energy of the ions,
     ! and from the electrons 13.6 eV per ion and the light.
     subroutine particles_for_fluid(m, model)
-        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_sum_t
         use fortsparse, only: csc_matvec
         use milca_atoms_kinetic_3d, only: atoms_correction
         use milca_atoms_3d, only: ionisation_ev

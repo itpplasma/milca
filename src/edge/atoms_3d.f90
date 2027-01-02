@@ -5,7 +5,7 @@
 !> equations of the ions for energy and momentum become those of ions and atoms together.
 module milca_atoms_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_csc_sum, only: csc_sum_t
+    use fortsparse, only: csc_sum_t
     use fortsparse, only: sparse_solver_t, sparse_factor, sparse_solve, sparse_free, &
         fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
