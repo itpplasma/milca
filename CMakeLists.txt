@@ -385,7 +385,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_dk_hp_leaves.f90 src/continuum/dk_hp.f90
     src/continuum/dk_hp_energy.f90
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
-    src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
+    src/continuum/dk_surface_gpu.f90 src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
     src/continuum/dk_surface_adjoint.f90 src/continuum/dk_moment_gradient.f90
     src/continuum/dk_surface_gradient.f90 src/continuum/dk_ripple.f90
     src/generated/milca_dk_island_leaves.f90 src/continuum/anderson.f90 src/continuum/dk_island.f90
@@ -3649,7 +3649,13 @@ if(MILCA_FORTSYM_BUILD)
     add_executable(gen_correlation_hierarchy gen/gen_correlation_hierarchy.f90)
     target_link_libraries(gen_correlation_hierarchy PRIVATE milca_gen_support)
 endif()
-target_sources(milca_core PRIVATE src/core/series_statistics.f90)
+target_sources(milca_core PRIVATE src/core/series_statistics.f90 src/core/mean_derivative.f90)
+add_executable(mean_derivative app/mean_derivative.f90)
+target_link_libraries(mean_derivative PRIVATE milca)
+add_executable(test_mean_derivative test/test_mean_derivative.f90)
+target_link_libraries(test_mean_derivative PRIVATE milca)
+add_test(NAME mean_derivative COMMAND test_mean_derivative)
+milca_test_labels(mean_derivative fast CLASSES continuum TARGETS test_mean_derivative mean_derivative)
 target_sources(milca_classical PRIVATE src/generated/milca_correlation_hierarchy_leaves.f90
     src/classical/ocp_monte_carlo.f90 src/classical/correlation_hierarchy.f90 src/classical/ocp_hnc.f90)
 set_source_files_properties(src/generated/milca_correlation_hierarchy_leaves.f90
@@ -5006,6 +5012,7 @@ include(cmake/milca_separatrix.cmake)
 include(cmake/milca_current_sheet.cmake)
 include(cmake/milca_drift_turbulence.cmake)
 include(cmake/milca_empirical.cmake)
+include(cmake/milca_dk_gpu.cmake)
 include(cmake/milca_engineering.cmake)
 target_sources(milca_feec_n PRIVATE
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_parametric_bem_products.f90

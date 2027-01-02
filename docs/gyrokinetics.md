@@ -372,6 +372,10 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
   With `H = 0` for passing particles in `C` the growth rate at `nu = 0.1` was 12 % too low.
 - The flux of each species splits into the parts of `omega Z/T`, `f` and `t`: convection, diffusion and thermodiffusion.
 
+- With collisions the cost grows with the averages, whose number is that of the wells times the trapped cells. On two turns of a stellarator with 16 points per field
+  period a response takes 0.06 s in W7-X (188 points, 172 averages), 1.5 s in LHD at 3.60 m (834, 458) and 2.8 s in ATF (1072, 658) on one core. Most averages
+  reach one well alone, and sums over their own points replace the full product, which took 4 s of 6 s in LHD.
+
 | Test `gk_line` | Reference | Deviation |
 |---|---|---|
 | uniform `phi`, trapped particles, no drift | `H = (omega Z/T + omega_T) phi/omega` | 2e-15 |
@@ -385,6 +389,7 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
+| collisions with 9 wells and `A`: moments of a given field | matrix times this field | 1e-15 |
 
 <a id="derivatives-on-the-line"></a>**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
 `W = sum_s (a_s Gamma_s + b_s Q_s)` of the quasilinear fluxes in all inputs `p`: `B`, `|grad y|^2/B^2`, curvature and grad-B drift at every point, step of the
@@ -1002,21 +1007,32 @@ time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f
 | tangent against central differences, adjoint against the pairing, right-hand side and time step (CTest `gk_tube_gradient`) | 3e-10, 8e-15 |
 | complex frequency of the ion mode against the [line](#field-line-integral), `k_y rho` = 0.2, 0.3, 0.4, 0.5 (CTest `gk_tube_growth`) | 0.4, 0.2, 0.2, 0.3 % with 32 x 24 velocities, 0.6, 0.3, 0.5, 0.8 % with 32 x 16 |
 | its derivatives in both gradients at `k_y rho = 0.3`, from the left and right eigenvectors of the time step, against the adjoint of the line | 1.6 %, and the tube changes by 3.3 % from 32 x 16 to 32 x 24 velocities |
-| zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2 (CTest `gk_tube_residual`) | -0.2 +- 1.9 %, 0.0 +- 1.1 % in the limit of the velocity grid |
+| zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2, steady state of the discrete equations at 3072 velocities and 64 points (CTest `gk_tube_residual`) | 0.4, 0.1 % |
+| zonal residual of the runs in time against that steady state at their own 24 and 48 velocities | within 0.07 % |
 
-`h` jumps at the boundary between trapped and passing particles. The error of the velocity grid therefore falls only between `n_v^(-1/2)`, the distance of the nodes, and
-`n_v^(-1)`. The two limits below assume either power for 32 and 64 velocities and enclose the orbit average. Runs without filter to `t = 800`, 12 perpendicular velocities:
+`h` jumps at the boundary between trapped and passing particles, where `n_v` nodes resolve only a width of `n_v^(-1/2)`. The steady state of the discrete equations follows without steps in time.
+With `dG/dt = L h` and a skew `L` it is the projection on the kernel of `L`,
 
-| `n_v` | `k_x rho = 0.05` | `k_x rho = 0.2` |
+```
+h = lim_(s -> 0) s (s - L)^(-1) (G_0 + J0 phi F),                                                                          (T3b)
+```
+
+and `L` couples a Hermite function to two neighbours on each side, so that elimination gives the residual at thousands of velocities. It repeats the runs to `t = 800`, which take hours at 96 velocities,
+within 0.01 %, and shows that the whole deviation of a run is the error of its velocity grid. 12 perpendicular velocities:
+
+| `n_v`, points along the line | `k_x rho = 0.05` | `k_x rho = 0.2` |
 |---|---|---|
-| 16 | 0.1236 | 0.1253 |
-| 24 | 0.1198 | 0.1232 |
-| 32 | 0.1178 | 0.1214 |
-| 48 | 0.1157 | 0.1200 |
-| 64 | 0.1148 | 0.1196 |
-| limits | 0.1075, 0.1117 | 0.1152, 0.1177 |
+| 24, 32 | 0.1198 | 0.1232 |
+| 48, 32 | 0.1157 | 0.1200 |
+| 96, 32 | 0.1134 | 0.1183 |
+| 384, 32 | 0.1112 | 0.1170 |
+| 3072, 32 | 0.1105 | 0.1172 |
+| 3072, 64 | 0.1102 | 0.1166 |
+| 3072, 96 | 0.1102 | 0.1164 |
+| 12288, 96 | 0.1100 | 0.1166 |
 | orbit average | 0.1098 | 0.1164 |
 
+The number of parallel velocities has to be even. With an odd number one node lies at `v_par = 0` and never streams, and the residual at `k_x rho = 0.05` is 30 % too low at 27 velocities.
 With 16 parallel velocities and no filter the residual is 13 % too high at `k_x rho = 0.05`.
 
 Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single precision, setup, transfers and diagnostics included. `Q_i` is the mean over `t` from
@@ -1048,16 +1064,34 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
   57 min for the run. MILCA uses 249 MB of the card.
 
 - The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output.
-- Derivatives of time averages are open. The adjoint over a long run grows exponentially, and an ensemble average needs runs with a stated error.
+- The adjoint over a long run grows exponentially. Derivatives of time averages come from [independent runs](#derivatives-of-time-averages).
 - The card takes no upwind streaming, no split collisions and no filter in the magnetic moment. `gk_gpu_init` refuses them.
 
 Inputs, job and the script of the heat fluxes: [benchmarks/gk2-cbc-gx](../benchmarks/gk2-cbc-gx/README.md).
+
+<a id="derivatives-of-time-averages"></a>**Derivatives of time averages.** [mean_derivative.f90](../src/core/mean_derivative.f90) fits a cubic in the parameter to the means
+`y_i` of independent runs at four or more values around `p_0` and takes its slope,
+
+```
+dy/dp = sum_i c_i y_i,   error = S (sum_i c_i^2)^(1/2),   S^2 = variance of the means of runs with the same p,             (T3a)
+```
+
+with `c_i` the weights of the least-squares fit. `S` comes from runs that differ only in their initial state, so that it needs no correlation time and contains slow changes within a run.
+The change of the slope against the quadratic fit is reported as truncation. It estimates the error of the lower order and is no bound. The cost is that of the runs, for every parameter anew.
+
+| Check (CTest `mean_derivative`) | Result |
+|---|---|
+| `<x^2> = 1/(1 - a^2)` of the process `x' = a x + noise`, 400 ensembles of 20 runs: error of the slope over its stated error | mean 0.06, variance 1.08, expected 0 and 1.15 (Student's t with 15 degrees of freedom) |
+| Lorenz equations at `r = 28`, `d<z>/dr`, against the regression of [arXiv:1202.5229](https://arxiv.org/abs/1202.5229) with three standard errors | 1.000 +- 0.007 (one standard error), 1.01 +- 0.04 |
+
+`mean_derivative FILE P0` reads a table of parameter and mean and prints value, slope and both errors.
 
 <a id="flux-tube-stellarators"></a>**Stellarator tubes.** `line = 'FILE'` in `&gk2` reads the fields of a tube in place of an eik file. Every mode is then periodic along the
 tube and `k_x = i/x0`, as in the runs of GX for [random and optimised stellarators](https://arxiv.org/abs/2502.11657). The card takes the
 Dougherty operator of GK1. It acts on `h` and is symmetric in (T1), so that (T2) gains the term `(h, C h) <= 0` and the adjoint uses the same operator.
 Card and CPU agree with collisions and periodic modes to 6e-15 in double and 5e-7 in single precision (CTest `gk_tube_gpu`).
-The comparison with the published heat fluxes is open. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
+The comparison with the published heat fluxes is open. Erratum of the published data set: its standard deviations `Q_stds`
+are a copy of the means `Q_avgs`, so that the statistical error of a published value does not follow from it. The [true values](../benchmarks/gk3-stellarator-gx/README.md) are in the archive of the same record. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
 
 <a id="flux-tube-electrons"></a>**Kinetic electrons and magnetic fluctuations.** [gk_tube_species.f90](../src/continuum/gk_tube_species.f90) couples any number of
 flux tubes of one species by common fields. With `n`, `T`, `m`, `Z` over the reference, `v_par` over `(T_ref/m_ref)^(1/2)` and `beta = 2 mu_0 n_ref T_ref/B_ref^2`
@@ -1079,8 +1113,9 @@ form, and the gradients of every species enter the derivatives. The change of `|
 | free energy made by streaming, mirror force, drifts and bracket, over `|h| |dq/dt|` | 5e-18 |
 | complex frequency against the line, `k_y rho = 0.3`, `m_e/m_i = 0.04`, `beta` = 0, 0.002, 0.015, 16 x 8 velocities, 7 turns | 0.56, 0.70, 0.35 % |
 | the same with 24 x 8 and 16 x 12 velocities | 0.98, 0.97, 0.41 % and 0.51, 0.66, 0.36 % |
+| zonal potential of an ion density `cos(8 theta)` after the electron transit, over its start, where 16 points make it alternate and where 32 resolve it | 0.0003, 0.004 |
 | card against CPU, right-hand side, tangent, adjoint and ten steps, double and single precision | 5e-15, 6e-7 |
-| particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1e-8 |
+| particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1.1e-7 of the largest flux, the rounding of single precision |
 
 - The end of a chain matters with kinetic electrons: their response reaches beyond the ions. Against the line of the same length, three turns leave 10 % in the frequency, 1.5 % for the kinetic ballooning mode at `beta = 0.015`,
   five turns 2 %, seven and nine turns less than 1 %. The change with the
@@ -1088,7 +1123,12 @@ form, and the gradients of every species enter the derivatives. The change of `|
 - The damping at the ends acts on `h`, which amplifies it in `phi` by `sum_s n Z^2/T` over the left side of (T4). In boxes whose chains end at small `k_perp` this exceeds
   the limit of RK4, and `gk_plasma_init` returns status 2. The Cyclone box with 192 x 64 points stays a factor of 7 below it.
 
-The nonlinear Cyclone case against the published runs of GX is open. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
+- On `k_y = 0` the mode that alternates from point to point takes the derivative `i k` for `k_x > 0` and `-i k` for `k_x < 0`. Without a derivative electrons cannot stream along
+  it, and 0.44 of the potential above stays.
+
+The nonlinear Cyclone case against the published runs of GX is open. A run to `t = 520` without that derivative gave `Q_i = 6.5` and `Q_e = 1.6` as means after `t = 200`, GX gives 23.6 +- 3.2 and
+7.3 +- 0.9. With it, from the same input and initial state, the means over `t` from 50 to 100 are 23.4 and 7.5, without it 15.8 and 4.5 there. This window is too short for a statistical error,
+so agreement is not yet shown. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
 
 <a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, implicit design.** Two kernels are
 [timed](../benchmarks/gk-gpu/README.md), the explicit code of the [section above](#flux-tube-electrons) exists, the implicit one does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with

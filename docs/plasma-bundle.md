@@ -146,14 +146,14 @@ prints. Each program can be run again from there with its own input.
 A model that does not apply or fails is listed with the reason. No model of ion cyclotron waves is run. The chart of a G-EQDSK file ends at 99 % of the poloidal
 flux, as a separatrix has no regular chart. All integrals and powers refer to the plasma inside of it, and `boundary in rho of the bundle` says where it lies.
 
-The drift-kinetic equation has one kind of ions. They get the effective charge and the temperature that gives them the pressure of all ions, because the current follows
-the gradient of the pressure. This is good for hydrogen with few impurities only. The gradient of the ion temperature drives a current with the factor \(1+\alpha\), and for one kind
-of ions \(\alpha\) hardly depends on their charge, while impurities in hydrogen bring it towards zero ([numbers](#one-kind-of-ions)). In STEP with an effective charge of 3
-the current is 10 to 19 % below the formula of Redl, which takes impurities into account. The report states the error of the model as not known.
+The drift-kinetic equation takes each thermal ion of the bundle as a species of its own, with its charge, mass, density and temperature, up to 12. The densities of the ions are
+scaled together so that their charge is that of the electrons, because fast ions are no species here. An ion below 1e-9 of the electrons is left out. The cost grows with the
+square of the number of species: five ions of STEP take 17 minutes on 32 cores with the errors, one kind of ions seconds. The report states the error of the model as not known.
 
-The errors in `&profiles` are applied to all species together. Those in `&ion` are not used yet.
+The errors in `&profiles` are applied to all species together, those in `&ion` to that ion alone and independently. An ion with a `temperature_error` of its own does not follow that of the electrons.
+The errors of single ions enter the integrals of `account`. The other programs take one relative error for the density and one for the temperature, so that they see those of `&profiles` only.
 
-Cost for the example: 100 s on 16 cores for two runs with the comparison.
+Cost for the example: 10 minutes on 16 cores, nearly all of it for the bootstrap current with four kinds of ions.
 
 ## Results
 
@@ -197,8 +197,12 @@ Written is version 4.1.1 of the dictionary, read are versions 3 and 4.
 | `&launcher` | `ec_launchers.beam`: `launching_position`, `steering_angle_pol` \(=\operatorname{atan2}(-e_Z,-e_R)\), `steering_angle_tor` \(=\arcsin e_\phi\), `spot.size`, `phase.curvature` |
 | `&antenna` | `ic_antennas.antenna`: `frequency`, `power_launched` |
 | `&wall` with a polygon | `wall.description_2d.limiter.unit.outline` |
+| `&wall` with a mesh | `wall.description_ggd`, one for each mesh: points and triangles of `grid_ggd.space` in x, y, z |
+| `&coils` | `coils_non_axisymmetric.coil`: straight `conductor.elements` in \(R,\phi,Z\), current in A for one turn |
+| `&equilibrium` with a `wout` file | `equilibrium`: `grids_ggd` with 24 surfaces, 48 poloidal angles and 24 toroidal angles per period in \(R,\phi,Z\), hexahedra between them, `time_slice.ggd.b_field_*` at the points, `profiles_1d` with \(\psi,\Phi,q,p\) |
 
-Not exported, with a note: a VMEC equilibrium, coils and STL meshes. Not read: units of a beam with several groups of beamlets beyond the first one.
+The dictionary has no place for the Fourier coefficients of a `wout` file, so that `import` does not rebuild the equilibrium from its points and says so. Give it the `wout` file together
+with the IMAS file. Coils and meshes of an IMAS file become files of MAKEGRID and STL in the bundle. Not read: units of a beam with several groups of beamlets beyond the first one.
 Files without the nuclear charge get it from name or mass, grids that leave out the axis or the edge are continued there, both with a note.
 An IMAS file whose content has another convention than its version demands is refused, and `--cocos` states the one it has.
 
@@ -214,14 +218,21 @@ An IMAS file whose content has another convention than its version demands is re
 | text written and read | 0 | 0 | 17 digits |
 | G-EQDSK written and read | 5e-10 | 4e-9 | ten digits of the format, boundary in m |
 | IMAS written and read, both signs of current and field | 1.4e-16 | 1e-13 | roundings |
+| coils with 3 and 4 points and two meshes of unlike size through IMAS, then through files of MAKEGRID and STL | 9e-16 m, 0 | 6e-15 m, 0 | roundings of \(R,\phi\) |
+| field at the exported points of a circular torus: toroidal and poloidal flux against \(\Phi\) and \(\psi\) of the profiles, both signs of \(q\) | 1e-15 | 2e-3, 5e-3 | trapezoid rule |
+| volume of the exported cells | 2.9e-3 | 4e-3 | 48 chords |
 | 38 damaged bundles and 21 damaged G-EQDSK files | all refused, each message on a bundle names the cause | | |
 
 [Independent readers](../benchmarks/bundle/README.md) share no code with the reader and writer here:
 
 | Statement | Relative difference | Limit |
 |---|---|---|
-| imas-python [2] validates all seven IDS of the export and returns the profiles | 0 | 1e-15 |
+| imas-python [2] validates all eight IDS of the export and returns the profiles | 0 | 1e-15 |
 | direction of the wave, tangency radius and sense of the beam from the definitions in the dictionary | 2e-16 | 1e-15 |
+| corners of coils and of a mesh, m | 2e-15, 0 | 1e-14, 0 |
+| quasi-axisymmetric reactor [13]: edge against the Fourier series of the file, m | 7e-15 | 1e-9 |
+| its field strength against that of VMEC, interpolated between half-mesh surfaces | 6.2e-5 | 1e-3 |
+| its volume in tetrahedra against VMEC, 48 chords | 3.6e-3 | 1e-2 |
 | the plasma turned into 16 conventions by OMAS [5] and imported | 2.7e-10 | 1e-9 |
 | ITER hybrid scenario of CHEASE [6, 7] in COCOS 2, 11 (current and field turned) and 17 | 3.1e-10 | 1e-8 |
 | the same as IMAS file of CHEASE | 3.6e-10 | 1e-8 |
@@ -249,8 +260,8 @@ A comparison with measurements does not apply: this is an exchange format, no mo
 
 `compare` names each of nine parts of the input, changed by 1 % in one of two bundles, and nothing else.
 
-`plasma_bundle` checks the input of the drift-kinetic equation for an effective charge that rises with the radius: pressure of the ions and its gradient are those of deuterium and carbon
-together, within 1e-3 and 5e-3 (differences over two of 40 steps).
+`plasma_bundle` checks the input of the drift-kinetic equation for deuterium and carbon whose share rises outwards, with fast ions: density, temperature and their gradients of each ion,
+scaled to the charge of the electrons, within the limits of the differences over two of 40 steps.
 
 `bundle_routes` ([test](../test/test_bundle_routes.f90)) runs the example from its G-EQDSK file and from the `wout` file that `nested_equilibrium` makes of it, so that the
 models read another file through another chart: 22 numbers differ by at most 4.1e-6, within the numerical errors that the runs state, and 12 profiles by at most
@@ -265,42 +276,30 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
 | | mean density [10¹⁹ m⁻³] | 8.1800 | 8.1805 | 0.006 | 0.011 | agree |
 | | D-T power [MW] | 790.08 | 790.26 | 0.02 | 0.54 | agree |
 | | bremsstrahlung [MW] | 12.732 | 13.247 | 3.9 | not known | undecided |
-| | \(\langle j\cdot B\rangle\) at 0.3, 0.5, 0.7 [10⁶ T A/m²] | 1.301, 1.637, 1.841 | 1.204, 1.518, 1.719 | 7.4, 7.3, 6.6 | not known | undecided |
+| | \(\langle j\cdot B\rangle\) at 0.3, 0.5, 0.7 [10⁶ T A/m²] | 1.306, 1.644, 1.852 | 1.204, 1.518, 1.719 | 7.8, 7.7, 7.2 | not known | undecided |
 | STEP flat top, TORAX | volume | 708.08 | 703.71 | 0.62 | 0.04 | DIFFER |
 | | thermal energy | 611.30 | 608.88 | 0.40 | 0.03 | DIFFER |
 | | mean density | 15.277 | 15.277 | 0.0003 | 0.05 | agree |
 | | D-T power | 1687.0 | 1703.3 | 0.96 | 0.60 | DIFFER |
 | | bremsstrahlung | 109.12 | 112.49 | 3.0 | not known | undecided |
-| | \(\langle j\cdot B\rangle\) | 1.209, 1.262, 1.474 | 1.342, 1.393, 1.541 | 9.9, 9.4, 4.4 | not known | undecided |
+| | \(\langle j\cdot B\rangle\) | 1.388, 1.416, 1.559 | 1.342, 1.393, 1.541 | 3.4, 1.7, 1.2 | not known | undecided |
 | STEP flat top, file of JETTO | volume | 708.08 | 704.60 | 0.49 | not known | undecided |
-| | \(\langle j\cdot B\rangle\) | 1.209, 1.262, 1.474 | 1.644, 1.716, 1.925 | 26, 26, 23 | not known | undecided |
+| | \(\langle j\cdot B\rangle\) | 1.388, 1.416, 1.559 | 1.644, 1.716, 1.925 | 16, 17, 19 | not known | undecided |
 
 - Integrals of the exact equilibrium agree with TORAX [10] within the errors of both. Shared are the input and, for the D-T power, the fit of Bosch and Hale.
 - Bremsstrahlung: the cause is the relativistic correction. TORAX takes the fit of Stott, MILCA one with separate terms for ions and electrons. Both fits
   on the profiles of TORAX have the ratio 1.0403, which is the ratio of both results (1.0405). Which of them is closer to the exact radiation is not decided here.
-- Bootstrap current: TORAX evaluates the formula of Redl. The same formula in MILCA gives 1.209 at \(\rho=0.3\) on the exact equilibrium, 1.204 comes from TORAX. The rest is the
-  difference between the formula and the drift-kinetic equation, which agrees with NEO-2 and SFINCS to [1 %](bootstrap-current.md#comparison-with-sfincs-and-neo-2) for one kind of ions.
+- Bootstrap current: TORAX evaluates the formula of Redl. The same formula in MILCA gives 1.207 at \(\rho=0.3\) on the exact equilibrium, 1.204 comes from TORAX. The rest is the
+  difference between the formula and the drift-kinetic equation, which agrees with NEO-2 and SFINCS to [1 %](bootstrap-current.md#comparison-with-sfincs-and-neo-2).
 - STEP: independent contours of \(\psi\) enclose 708.09 m³. MILCA lies 0.002 %, TORAX 0.6 % and the file of JETTO 0.5 % below. TORAX also takes its own
   charges of the impurities and one ratio of D to T for all radii, so that its energy and power do not belong to quite the same plasma.
-- STEP: **the bootstrap current is open**. The drift-kinetic value of MILCA lies 23 to 26 % below that of JETTO, the formula of Redl in MILCA (1.490, 1.538, 1.638 at the three
-  radii) 9 to 15 %, both relative to JETTO. Which model JETTO used is not in the file. The next section explains why the two values of MILCA differ. A drift-kinetic
-  solution with all five ions would decide the rest.
-
-### One kind of ions
-
-Coefficient \(\alpha\) of the gradient of the ion temperature, from runs with one gradient at a time at \(\rho=0.3\), equal pressures of electrons and ions
-([script](../benchmarks/bundle/ion_coefficient.py)):
-
-| Charge of the ions | Exact equilibrium, drift kinetics | formula of Redl | STEP, drift kinetics | formula of Redl |
-|---|---|---|---|---|
-| 1.0 | -0.67 | -0.70 | -0.64 | -0.68 |
-| 1.2 | -0.66 | -0.63 | -0.64 | -0.62 |
-| 2.0 | -0.63 | -0.37 | -0.63 | -0.41 |
-| 3.0 | -0.60 | -0.06 | -0.61 | -0.17 |
-
-For charge 1 both agree within 0.04. Towards higher charge the drift-kinetic value stays, because ions of one kind collide with each other in the same way whatever their charge is. The
-formula was fitted to solutions for hydrogen with carbon, effective charge 1 to 3.5 [11]. Heavy impurities such as the xenon in STEP were not part of the fit. STEP has an effective charge of 3.06 at \(\rho=0.3\). With its gradients
-there the two values of \(\alpha\) give currents in the ratio 1.21. The runs give 1.23.
+- STEP: five ions of their own, D, T, He, Ar and Xe, raise the current of drift kinetics by 15, 12 and 6 % over one kind of ions with the same charge and pressure, because like
+  ions damp no flow that they share. The formula of Redl with [the collisions of hydrogen with all ions](bootstrap-current.md#model) gives 1.456, 1.510 and 1.621, which is 5, 7 and 4 % above.
+  Deuterium with carbon agrees with SFINCS within [0.5 %](bootstrap-current.md#several-kinds-of-ions). SFINCS decides nothing for STEP itself yet: with 180 polynomials and 9 speeds the fluxes of D, T, He
+  and Ar at \(\rho=0.3\) are within 3 % of MILCA at 61 angles and 6 % at 91, while its current falls from 1.31 to 0.56 and its electrons carry another charge than its ions
+  ([script](../benchmarks/bundle/several_ions.py)).
+- STEP: **the current of JETTO is not explained**. It lies 18 to 23 % above drift kinetics and 13 to 19 % above the formula. The file does not name the
+  model behind it, the paper of the scenario [11] does in section 3.6: NCLASS [12], equations of fluid moments with fitted viscosities. Its error in this plasma is not known.
 
 ## Sources
 
@@ -314,4 +313,6 @@ there the two values of \(\alpha\) give currents in the ratio 1.21. The runs giv
 8. STEP flat top SPP-001 of OpenSTEP, CC BY 4.0, in the files of TORAX.
 9. H.-S. Bosch and G. M. Hale, Nucl. Fusion 32, 611 (1992).
 10. TORAX 2.0.0, [github.com/google-deepmind/torax](https://github.com/google-deepmind/torax), Apache-2.0, run only. J. Citrin et al., arXiv:2406.06718 (2024).
-11. A. Redl et al., Phys. Plasmas 28, 022502 (2021), section III.
+11. E. Tholerus et al., Nucl. Fusion 64, 106030 (2024), [arXiv:2403.09460](https://arxiv.org/abs/2403.09460). OpenSTEP names it as the source of SPP-001.
+12. W. A. Houlberg, K. C. Shaing, S. P. Hirshman and M. C. Zarnstorff, Phys. Plasmas 4, 3230 (1997).
+13. M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022). Test file of [SIMSOPT](https://github.com/hiddenSymmetries/simsopt) 1.8.1, MIT.

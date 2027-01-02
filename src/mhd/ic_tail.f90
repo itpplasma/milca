@@ -7,8 +7,9 @@ module milca_ic_tail
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_lapack_lu, only: fortnum_dgbtrf, fortnum_dgbtrs
     use fortnum_quadrature, only: gauss_legendre, gauss_lobatto_legendre
+    use milca_beam_fusion, only: slowing_time
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
-    use milca_ic_dielectric, only: IC_C, IC_E, IC_EPS0, IC_ME, IC_U, ic_species_t
+    use milca_ic_dielectric, only: IC_C, IC_E, IC_EPS0, IC_U, ic_species_t
     use milca_ion_cyclotron_leaves, only: ic_collision, ic_segment, ic_direction
     implicit none
     private
@@ -252,8 +253,8 @@ contains
         real(dp) function slowing(e) result(t)
             ! Time of (7) on the electrons [s]
             type(tail_background_t), intent(in) :: e
-            t = 3*(2*pi)**1.5_dp*IC_EPS0**2*species%mass*(e%temperature*IC_E)**1.5_dp &
-                /(sqrt(IC_ME)*species%charge**2*IC_E**4*e%density*e%logarithm)
+            t = slowing_time(species%mass/IC_U, species%charge, e%temperature/1000, &
+                e%density, e%logarithm)
         end function slowing
 
         subroutine mesh(top)

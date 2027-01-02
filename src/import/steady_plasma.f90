@@ -4,7 +4,7 @@ module milca_steady_plasma
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_chart_surfaces, neoclassical_conductivity, power_series
-    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+    use milca_beam_fusion, only: fast_plasma_t, fast_slowing_t, fast_slowing
     use milca_fusion_channels, only: channels, charged_product
     use milca_fast_ions, only: fast_ion_profiles_t
     use milca_flux_chart, only: flux_point_t, flux_field, flux_jacobian
@@ -20,8 +20,8 @@ module milca_steady_plasma
     use milca_spline_fourier_surfaces, only: sf_surface_count
     implicit none
     private
-    public :: steady_profiles, ohmic_parallel, monotone_slopes, steady_fast_t, steady_pressure_t, steady_fast_source, &
-        alpha_pressure, pressure_split, surface_averages
+    public :: steady_profiles, steady_plasma_of, ohmic_parallel, monotone_slopes, steady_fast_t, &
+        steady_pressure_t, steady_fast_source, alpha_pressure, pressure_split, surface_averages
     real(dp), parameter :: pi = acos(-1.0_dp), elementary = 1.602176634e-19_dp
     real(dp), parameter :: mu0 = 4.0e-7_dp*pi
 
@@ -68,8 +68,7 @@ contains
         type(profile_geometry_t) :: geometry
         type(profile_input_t) :: input
         type(profile_state_t) :: state
-        real(dp) :: drift(2), force(2), main, pair, change(observables, inputs), unused, x
-        integer :: n, m, k
+        real(dp) :: drift(2), force(2), change(observables, inputs)
         ! Their pressure would be missing in the equilibrium
         message = 'the steady plasma calculates its fast ions and takes no table of them'
         if (case%fast_ions /= '') return
@@ -83,27 +82,7 @@ contains
         call profile_case_solve(case, geometry, input, state, message, eq, map%nfp, 1.0_dp)
         if (message /= '') return
         call profile_observables(geometry, case%model, input, state, value, change)
-        n = case%cells; m = 0
-        if (case%edge < 1) m = max(2, nint((1 - case%edge)*n/case%edge))
-        allocate (plasma%knots(n + m + 1), plasma%values(n + m + 1, 3), &
-            plasma%slopes(n + m + 1, 3))
-        plasma%helicity = helicity
-        plasma%z = max(case%model%zeff, case%model%charge)
-        call composition(case%model, main, plasma%ions, pair)
-        plasma%knots(:n + 1) = geometry%rho**2
-        plasma%values(:n + 1, :) = exp(transpose(state%u([3, 1, 2], :)))
-        do k = 1, m
-            x = k/real(m, dp)
-            associate (s => plasma%knots(n + 1 + k), at => plasma%values(n + 1 + k, :))
-                s = (case%edge + x*(1 - case%edge))**2
-                call power_series(case%density, s, at(1), unused)
-                at(2:3) = (1 - x)*[case%edge_te, case%edge_ti] &
-                    + x*[case%boundary_te, case%boundary_ti]
-            end associate
-        end do
-        do k = 1, 3
-            plasma%slopes(:, k) = monotone_slopes(plasma%knots, plasma%values(:, k))
-        end do
+        plasma = steady_plasma_of(case, geometry, input, state%u, helicity)
         associate (v => plasma%values, d => plasma%slopes, ions => plasma%ions)
             pressure%values = elementary*v(:, 1)*(v(:, 2) + ions*v(:, 3))
             pressure%slopes = elementary*(d(:, 1)*(v(:, 2) + ions*v(:, 3)) &
@@ -111,6 +90,43 @@ contains
         end associate
         call add_fast(case%model, geometry, input, state, fast, eq, map%nfp, plasma%knots, pressure)
     end subroutine steady_profiles
+
+    pure function steady_plasma_of(case, geometry, input, u, helicity) result(plasma)
+        !! Profiles for the bootstrap current from the logarithms u of T_e, T_i and n_e at the nodes,
+        !! continued from case%edge to the edge of the plasma
+        type(profile_case_t), intent(in) :: case
+        type(profile_geometry_t), intent(in) :: geometry
+        type(profile_input_t), intent(in) :: input
+        real(dp), intent(in) :: u(3, 0:geometry%n)
+        integer, intent(in) :: helicity
+        type(bootstrap_plasma_t) :: plasma
+        real(dp) :: main, pair, unused, x, inner, outer
+        integer :: n, m, k
+        n = geometry%n; m = 0
+        if (case%edge < 1) m = max(2, nint((1 - case%edge)*n/case%edge))
+        allocate (plasma%knots(n + m + 1), plasma%values(n + m + 1, 3), &
+            plasma%slopes(n + m + 1, 3))
+        plasma%helicity = helicity
+        ! Ash, the mixture of isotopes and tungsten count, as in the transport
+        call composition(case%model, main, plasma%ions, pair, plasma%z, input, [(k, k=0, n)])
+        plasma%knots(:n + 1) = geometry%rho**2
+        plasma%values(:n + 1, :) = exp(transpose(u([3, 1, 2], :)))
+        call power_series(case%density, case%edge**2, inner, unused)
+        do k = 1, m
+            x = k/real(m, dp)
+            associate (s => plasma%knots(n + 1 + k), at => plasma%values(n + 1 + k, :), &
+                    last => plasma%values(n + 1, :))
+                s = (case%edge + x*(1 - case%edge))**2
+                call power_series(case%density, s, outer, unused)
+                at(1) = last(1)
+                if (inner > 0) at(1) = last(1)*outer/inner
+                at(2:3) = (1 - x)*last(2:3) + x*[case%boundary_te, case%boundary_ti]
+            end associate
+        end do
+        do k = 1, 3
+            plasma%slopes(:, k) = monotone_slopes(plasma%knots, plasma%values(:, k))
+        end do
+    end function steady_plasma_of
 
     pure type(steady_fast_t) function steady_fast_source(source, alphas, anisotropy, field) &
             result(o)
@@ -210,27 +226,25 @@ contains
         type(profile_input_t), intent(in) :: input
         integer, intent(in) :: k
         real(dp), intent(in) :: state(3)
-        real(dp), parameter :: zero(inputs) = 0, amu = 1.66053907e-27_dp, me = 9.1093837e-31_dp, &
-            eps0 = 8.8541878128e-12_dp
+        real(dp), parameter :: zero(inputs) = 0
         type(composition_t) :: fuel
-        real(dp) :: power(2), slope(2), fusion, dark, unused(2), main, ions, pair, lne, lni, tau, &
-            critical, share, rest, rate(channels), birth
+        type(fast_slowing_t) :: slow
+        real(dp) :: power(2), slope(2), fusion, dark, unused(2), main, ions, pair, share, rest, &
+            rate(channels), birth
         integer :: i
         call node_power(geometry, model, input, k, state, [0.0_dp, 0.0_dp, 0.0_dp], zero, power, &
             slope, fusion, unused(1), dark, unused(2), rate)
         call composition(model, main, ions, pair, input=input, nodes=[k], change=fuel)
         p = 0
         do i = 1, size(charged_product)
-            associate (f => charged_product(i), te => state(1), n => state(3))
+            associate (f => charged_product(i))
                 if (.not. rate(f%channel) > 0) cycle
                 birth = 1.0e3_dp*f%energy ! [eV]
-                call coulomb_electron(n, te, lne)
-                call coulomb_fast(n, te, birth, f%mass, f%charge*fuel%charge, fuel%mass, lni)
-                tau = 3*(2*pi)**1.5_dp*eps0**2*f%mass*amu*(elementary*te)**1.5_dp &
-                    /(sqrt(me)*f%charge**2*elementary**4*n*lne)
-                critical = f%mass*te*(0.75_dp*sqrt(pi)*pair*lni/lne*sqrt(amu/me))**(2.0_dp/3)
-                call beam_partition(sqrt(birth/critical), share, rest)
-                p = p + rate(f%channel)*birth*elementary*model%alpha_confined*(1 - share)*tau/3
+                slow = fast_slowing(f%mass, f%charge, f%energy, 0.0_dp, fast_plasma_t( &
+                    te=state(1)/1000, ti=state(2)/1000, n=state(3), charge=fuel%charge, &
+                    mass=fuel%mass, pair=pair), fast_plasma_t())
+                call beam_partition(sqrt(f%energy/slow%critical), share, rest)
+                p = p + rate(f%channel)*birth*elementary*model%alpha_confined*(1 - share)*slow%time/3
             end associate
         end do
     end function alpha_pressure

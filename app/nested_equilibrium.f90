@@ -16,7 +16,7 @@ program nested_equilibrium
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_read, fast_ion_add
     use milca_profile_geometry, only: interpolate
     use milca_profile_case, only: profile_case_t, profile_case_read
-    use milca_profile_transport, only: observables, observable_name
+    use milca_profile_transport, only: observables, observable_name, composition
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed
     use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t, neoclassical_parallel, &
@@ -983,6 +983,7 @@ contains
 
     subroutine admit_bootstrap()
         character(:), allocatable :: reason
+        real(dp) :: main_ions, all_ions, pair, effective
         if (direction /= 'inverse') error stop 'nested_equilibrium: bootstrap needs direction = inverse'
         if (any(pressure /= 0) .or. any(pressure_values /= 0) .or. pressure_type /= 'power_series') &
             error stop 'nested_equilibrium: bootstrap takes the pressure from the kinetic profiles'
@@ -996,8 +997,9 @@ contains
                 steady%density(1) <= 0)) reason = 'needs density and no equilibrium or table'
             if (reason == '' .and. steady%model%ohmic) &
                 reason = 'total_current gives the ohmic heating, not model%ohmic'
+            call composition(steady%model, main_ions, all_ions, pair, effective)
             if (reason == '' .and. neoclassical_radii > 0 .and. &
-                steady%model%zeff > steady%model%charge) &
+                (effective > steady%model%charge*(1 + 1.0e-12_dp) .or. steady%tungsten > 0)) &
                 reason = 'neoclassical_radii holds a plasma of one ion species'
             if (reason /= '') then
                 write (error_unit, '(a)') trim(transport_file)//': '//reason

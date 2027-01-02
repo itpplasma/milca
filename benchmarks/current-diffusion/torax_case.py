@@ -28,8 +28,9 @@ GRIDS = [(50, 0.04), (100, 0.02), (200, 0.01)]
 TAYLOR = 10
 
 
-def surfaces(wout, count=401, angles=256):
-    """Averages over the flux surfaces of an axisymmetric VMEC file at equal steps in rho."""
+def surfaces(wout, count=401, angles=256, field=False):
+    """Averages over the flux surfaces of an axisymmetric VMEC file at equal steps in rho, with field
+    instead rho, the squared field and the Jacobian at equal steps in the angle."""
     with netCDF4.Dataset(wout) as f:
         m = np.array(f["xm"][:])
         rmnc, zmns = np.array(f["rmnc"][:]), np.array(f["zmns"][:])
@@ -63,6 +64,8 @@ def surfaces(wout, count=401, angles=256):
     grad = (np.abs(CubicSpline(s, iotaf)(rho**2)) * flux / np.pi * rho)[:, None] * big_r * arc / jac
     poloidal = grad / big_r
     b2 = poloidal**2 + (f_pol[:, None] / big_r) ** 2
+    if field:
+        return rho, b2, jac
     psi = CubicSpline(s, np.abs(iotaf)).antiderivative()(rho**2) * flux / (2 * np.pi)
     return {
         "PSIchease=psi/2pi": psi / (R0**2 * B0),

@@ -1,7 +1,7 @@
 """The tokamak set with priors on the dimensionless exponents in NumPyro, without their linear form.
 
-Usage: numpyro_priors.py groups.csv {gyro-bohm|scans-gyro-bohm} OUTPUT.csv. Needs numpyro (Apache 2.0).
-Sampled: 14 standard deviations, the level and the eight exponents left by the constraint. The prior of the exponents
+Usage: numpyro_priors.py groups.csv CASE OUTPUT.csv. CASE: a key of PRIORS. Needs numpyro (Apache 2.0).
+Sampled: 14 standard deviations, the level and the eight exponents left by the constraint, nine in the case soft. The prior of the exponents
 is that of docs/scaling-laws.md times the normal density of the exponents of rho, beta and nu, which are solved from
 the energy balance. Deviations of the groups are integrated out. Shares data, priors and equation with MILCA, no code.
 """
@@ -20,7 +20,10 @@ numpyro.enable_x64()
 INPUTS = ["IP", "BT", "NEL", "PLTH", "RGEO", "DELTA1", "KAPPAA", "EPS", "MEFF"]
 ITER = np.log([15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5])
 # Mean and error of the priors. Those of the scans are printed by scaling_law, which a quadrature in the test confirms
-PRIORS = {"gyro-bohm": {0: (-3.0, 0.3)}, "scans-gyro-bohm": {0: (-3.0, 0.3), 1: None, 2: None}}
+# Keys: rho, beta, nu, q, and 4 for the size at fixed values of them. None: from the scans
+PRIORS = {"gyro-bohm": {0: (-3.0, 0.3)}, "scans-gyro-bohm": {0: (-3.0, 0.3), 1: None, 2: None},
+          "bohm": {0: (-2.0, 0.3)}, "soft": {4: (0.0, 0.2)}, "scans": {1: None, 2: None},
+          "scans-wide": {1: None, 2: None}, "scans-wide-gyro-bohm": {0: (-3.0, 0.3), 1: None, 2: None}}
 SCANS = {1: ([0.03, -0.01, 0.1, -1.2, -0.6, -0.9], [0.11, 0.11, 0.4, 0.6, 0.15, 0.15]),
          2: ([-0.455, -0.35, -0.6, -0.35, -0.75, -0.82, -1.0], [0.105, 0.04, 0.1, 0.15, 0.15, 0.1, 0.2])}
 table, case, target = sys.argv[1:]
@@ -36,7 +39,9 @@ def scan_mean(value, error):
     w = w / (1 + (s / 0.5) ** 2 / 3) ** 2
     w /= w.sum()
     centre = (w * mean).sum()
-    return centre, np.sqrt((w * (1 / precision + (mean - centre) ** 2)).sum())
+    variance = (w * (1 / precision + (mean - centre) ** 2)).sum()
+    # wide: a single device differs from the mean by the scatter as well
+    return centre, np.sqrt(variance + ("wide" in case) * (w * s**2).sum())
 
 
 prior = {k: v or scan_mean(*SCANS[k]) for k, v in PRIORS[case].items()}
@@ -58,6 +63,9 @@ kind, device, wall, shot = (index(c) for c in ("CLASS", "DEVICE", "TOK", "DISCHA
 change = np.array([-1, -5, -8, -3, 4, 0, 0, 0, 0]) / 4
 fixed = change * 1.25 / (change @ change)
 basis = np.linalg.svd(change[None])[2][1:].T
+if case == "soft":  # no exact constraint
+    fixed, basis = np.zeros(9), np.eye(9)
+free = 1 + basis.shape[1]  # level and exponents
 columns = [np.ones((n, 1)), x @ basis, np.eye(2)[kind], np.eye(16)[device], np.eye(18)[wall]]
 for i in range(9):
     inside = x[:, i] - np.array([x[device == g, i].mean() for g in range(16)])[device]
@@ -93,9 +101,9 @@ def parts(s, w):
     row, both = s[12] ** 2, s[12] ** 2 + sizes * s[13] ** 2
     gram = within / row + jnp.tensordot(1 / both, between, 1)
     c = jnp.concatenate([-w, jnp.ones(1)])
-    place = jnp.concatenate([jnp.arange(9), jnp.array([189])])
-    right = gram[9:189, :][:, place] @ c
-    a = jnp.eye(180) + width[:, None] * gram[9:189, 9:189] * width
+    place, groups = jnp.append(jnp.arange(free), free + 180), slice(free, free + 180)
+    right = gram[groups][:, place] @ c
+    a = jnp.eye(180) + width[:, None] * gram[groups, groups] * width
     low = jnp.linalg.cholesky(a)
     half = jax.scipy.linalg.solve_triangular(low, width * right, lower=True)
     value = -0.5 * (n * jnp.log(2 * jnp.pi) + (n - len(count)) * jnp.log(row) + (many * jnp.log(both)).sum()
@@ -105,16 +113,16 @@ def parts(s, w):
 
 # Centre and scale of a first normal approximation, so that the sampler starts near the posterior
 s0 = jnp.array([0.3, 0.1, 0.15, 0.46, 0.6, 0.29, 0.16, 3.0, 0.8, 0.9, 0.6, 0.3, 0.08, 0.105])
-slope = jax.grad(lambda w: parts(s0, w)[0] - 0.5 * ((w / jnp.array([5.0] + [1.5] * 8)) ** 2).sum())
-hessian = -jax.jacfwd(slope)(jnp.zeros(9))
-middle = jnp.linalg.solve(hessian, slope(jnp.zeros(9)))
+slope = jax.grad(lambda w: parts(s0, w)[0] - 0.5 * ((w / jnp.array([5.0] + [1.5] * (free - 1))) ** 2).sum())
+hessian = -jax.jacfwd(slope)(jnp.zeros(free))
+middle = jnp.linalg.solve(hessian, slope(jnp.zeros(free)))
 spread = jnp.linalg.cholesky(jnp.linalg.inv(hessian))
 
 
 def model():
     half_t = dist.TruncatedDistribution(dist.StudentT(3.0, 0.0, 0.5), low=0.0)
     s = numpyro.sample("s", half_t.expand([14]).to_event(1))
-    v = numpyro.sample("v", dist.ImproperUniform(dist.constraints.real_vector, (), (9,)))
+    v = numpyro.sample("v", dist.ImproperUniform(dist.constraints.real_vector, (), (free,)))
     w = numpyro.deterministic("w", middle + spread @ v)
     numpyro.factor("prior", -0.5 * (w[0] / 5) ** 2 - 0.5 * ((w[1:] / 1.5) ** 2).sum())
     u = dimensionless(fixed + basis @ w[1:])

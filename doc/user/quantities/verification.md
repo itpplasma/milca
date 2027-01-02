@@ -38,6 +38,7 @@ flowchart TB
         shafranov["expansion in the inverse aspect ratio (Shafranov)"]
         fast_isotropic["isotropic pressure \((p_\parallel+p_\perp)/2\) in place of fast ions"]
         island_width["saturated island from the energy of the 3D equilibrium"]
+        profile_evolution["profiles of temperature and density in time"]
     end
     exact_equilibrium ---|"5e-6"| grad_shafranov
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -53,10 +54,12 @@ flowchart TB
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     exact_equilibrium ---|"1e-4"| nonnested
     linkStyle 6 stroke:#2e7d4f,stroke-width:3px
+    nested_map ---|"0.2 %"| profile_evolution
+    linkStyle 7 stroke:#b5452c,stroke-width:3px
     relaxed_regions ---|"3.0 %"| island_width
-    linkStyle 7 stroke:#c99a00,stroke-width:3px
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
     nested_map ---|"0.1 %"| resistive_mhd
-    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -77,6 +80,7 @@ flowchart TB
     end
     subgraph reduced["reduced models"]
         island_width["saturated island from the energy of the 3D equilibrium"]
+        profile_evolution["profiles of temperature and density in time"]
     end
     coil_field ---|"1e-4"| relaxed_regions
     linkStyle 0 stroke:#2e7d4f,stroke-width:3px
@@ -88,8 +92,10 @@ flowchart TB
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
     coil_field ---|"1.0 %"| nonnested
     linkStyle 4 stroke:#c99a00,stroke-width:3px
+    nested_map ---|"0.2 %"| profile_evolution
+    linkStyle 5 stroke:#b5452c,stroke-width:3px
     relaxed_regions ---|"3.0 %"| island_width
-    linkStyle 5 stroke:#c99a00,stroke-width:3px
+    linkStyle 6 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -103,6 +109,7 @@ flowchart TB
 | Grad-Shafranov equation and nonlinear visco-resistive MHD | shift of the axis at rest | \(a/R_0\) \(0.1\) to \(0.33\), \(\beta_p\) \(0.02\) to \(1\) | 1.0 %, verified | 1.0 % | none, equal equations | current profile | `vrmhd_torus_shafranov` |
 | exact equilibria: Solov'ev, screw pinch, sheared toroidal states and 3D equilibrium with islands | field and pressure of an axisymmetric state | \(elements\) \(8\) to \(32\) | 1e-4, verified | 2e-4 | none, equal equations | none | `nonnested_coupled_solovev_p2` `nonnested_n0_solovev_p3` |
 | vacuum field of coils and 3D equilibrium with islands | width of a vacuum island | \(w/a\) \(0.17\) | 1.0 %, accepted | 1.1 % | none, equal equations. Cause: mesh, largest element 0.2 % of the island at the last refinement | none | `nonnested_vacuum_helical_coil_island` |
+| nested 3D equilibrium and profiles of temperature and density in time | temperatures, loop voltage and heat of a steady plasma with its current | \(t/\tau_R\) \(10\) | 0.2 %, open | 0.2 % | \(e^{-t/\tau_R}\). Cause: cells, 3e-4 with 400 of them | fluxes, sources and conductivity | `plasma_evolution_steady` |
 | relaxed regions between ideal interfaces and saturated island from the energy of the 3D equilibrium | width of an island | \(w/a\) \(0.2\) | 3.0 %, accepted | 5.0 % | change of the shear across the island, \((w/a)^2\). Cause: change of the shear across the island | outer ideal region | `nested_islands` |
 | nested 3D equilibrium and nonlinear visco-resistive MHD | field and current density of an elliptic tokamak | \(\beta\) \(0.01\) | 0.1 %, verified | 0.1 % | none, equal equations | none | `vrmhd_nested_ellipse` |
 
@@ -308,38 +315,40 @@ flowchart TB
     linkStyle 7 stroke:#c99a00,stroke-width:3px
     drift_kinetics_2d ---|"8.9 %"| fitted_neoclassical
     linkStyle 8 stroke:#b5452c,stroke-width:3px
+    drift_kinetics_2d ---|"11 %"| fitted_neoclassical
+    linkStyle 9 stroke:#888888,stroke-width:3px
     drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
-    linkStyle 9 stroke:#b5452c,stroke-width:3px
+    linkStyle 10 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.1 %"| drift_kinetics_moments
-    linkStyle 10 stroke:#888888,stroke-width:3px
+    linkStyle 11 stroke:#888888,stroke-width:3px
     drift_kinetics_3d ---|"3.7 %"| drift_kinetics_moments
-    linkStyle 11 stroke:#b5452c,stroke-width:3px
+    linkStyle 12 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.5 %"| closed_neoclassical
-    linkStyle 12 stroke:#c99a00,stroke-width:3px
+    linkStyle 13 stroke:#c99a00,stroke-width:3px
     ntv_finite_orbits ---|"1e-7"| ntv_thin_orbits
-    linkStyle 13 stroke:#2e7d4f,stroke-width:3px
-    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 14 stroke:#2e7d4f,stroke-width:3px
-    collision_limits ---|"2e-4"| profile_solver
+    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 15 stroke:#2e7d4f,stroke-width:3px
-    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    collision_limits ---|"2e-4"| profile_solver
     linkStyle 16 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 17 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"14 %"| closed_neoclassical
-    linkStyle 17 stroke:#b5452c,stroke-width:3px
+    linkStyle 18 stroke:#b5452c,stroke-width:3px
     orbit_monte_carlo ---|"1.6 %"| transport_3d
-    linkStyle 18 stroke:#888888,stroke-width:3px
+    linkStyle 19 stroke:#888888,stroke-width:3px
     orbit_monte_carlo ---|"13 %"| transport_3d
-    linkStyle 19 stroke:#c99a00,stroke-width:3px
+    linkStyle 20 stroke:#c99a00,stroke-width:3px
     orbit_monte_carlo ---|"0.3 %"| transport_3d
-    linkStyle 20 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 21 stroke:#2e7d4f,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 21 stroke:#c99a00,stroke-width:3px
-    collision_operator ---|"1.0 %"| drift_kinetics_2d
     linkStyle 22 stroke:#c99a00,stroke-width:3px
+    collision_operator ---|"1.0 %"| drift_kinetics_2d
+    linkStyle 23 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 23 stroke:#b5452c,stroke-width:3px
+    linkStyle 24 stroke:#b5452c,stroke-width:3px
     collision_operator ---|"0.1 %"| cyclotron_current
-    linkStyle 24 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 25 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -419,6 +428,7 @@ flowchart TB
 | drift kinetics at one energy and trapped particles in the wells of a field line | diffusion of ripple-trapped particles, effective ripple | \(\nu R/v\) \(6.00\cdot10^{-5}\) to \(2.50\cdot10^{-4}\), \(\epsilon_h\) \(0.05\) to \(0.1\) | 7.0 %, accepted | 11 % | layer at the trapping boundary, \(\sqrt\nu\). Cause: the excess halves when the collision frequency falls by 4 | none | `model_pairs_ripple` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current | \(\nu_{*e}\) \(0.065\) to \(0.35\), \(\epsilon\) \(0.15\) | 1.0 %, accepted | 8.9 % | fit error against SFINCS. Cause: fit of one trapped fraction | Coulomb logarithm | `model_pairs_current` `neoclassical_chart_symmetry` `bootstrap_current_published` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current of a collisional plasma | \(\nu_{*e}\) \(1.85\), \(\epsilon\) \(0.15\) | 8.9 %, open | 8.4 % | fit error against SFINCS | Coulomb logarithm | `model_pairs_current` |
+| drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current of deuterium with carbon | \(Z_{\rm eff}\) \(2.5\), \(\nu_{*e}\) \(0.49\), \(\epsilon\) \(0.1\) | 11 %, undecided | 11 % | fit error stated by its authors | Coulomb logarithm | `neoclassical_chart_ions` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | parallel conductivity | \(\nu_{*e}\) \(0.065\) to \(1.85\), \(\epsilon\) \(0.15\) | 2.7 %, open | 0.5 % | error of the fit, not given | Coulomb logarithm | `model_pairs_current` |
 | banana, plateau and collisional limits and drift kinetics with moments of the collisions, impurities | diffusivity and speed of collisional tungsten | \(m_i/m_z\) \(0.011\) | 1.1 %, undecided | 1.2 % | mass ratio \(m_i/m_z\) | Coulomb logarithm | `dk_moment_friction` |
 | drift kinetics in two angles and drift kinetics with moments of the collisions, impurities | flux of ions and tungsten by the gradients of the ions | \(\epsilon_h\) \(0\) to \(0.04\) | 3.7 %, open | 1.1 % | field particles in Legendre degrees above 1, size not estimated. Cause: pitch-angle scattering alone in Legendre degrees above 1 | collision operator | `dk_moment_kinetic` `impurity_transport_operators` |
@@ -1160,7 +1170,7 @@ flowchart TB
 | orbits of fast ions with collisions, losses and charge exchange | wall of a stellarator, rotation |
 | Fokker-Planck equation of ions heated by ion cyclotron waves | orbits of finite width, collisions of the heated ions with each other |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
-| profiles of temperature and density in time | species, current and equilibrium in time |
+| profiles of temperature and density in time | species and equilibrium in time |
 | pellet ablation, deposition and drift | no second model of ablation or drift |
 | current quench with runaway electrons | losses in stochastic fields, 3D wall |
 | relativistic kinetic equation of electrons | finite orbits, losses |

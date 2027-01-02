@@ -952,7 +952,7 @@ contains
         type(scaling_posterior_t) :: fit
         integer, allocatable :: inside(:), outside(:), levels(:), group(:)
         real(dp), allocatable :: mean(:), variance(:)
-        real(dp) :: measured, position, extra, place(size(devices)), width(size(devices))
+        real(dp) :: measured, position, place(size(devices)), width(size(devices))
         type(draws_t) :: parts(size(designs))
         integer :: k, j, c, discharges
         if (show) print '(/, a, /, a)', '| Device | rows | ln measured/median | ' &
@@ -972,15 +972,10 @@ contains
                     if (j > 0) group(1) = fit%level(1)%at(j)
                 end if
                 associate (now => designs(c))
-                    call fit%predict(sum(now%design(outside, :), 1)/size(outside), group, 0, int(seed, int64), &
-                        parts(c)%mean, parts(c)%variance)
+                    ! With the scatter of the mean of these rows
+                    call fit%predict(sum(now%design(outside, :), 1)/size(outside), group, size(outside), int(seed, int64), &
+                        parts(c)%mean, parts(c)%variance, discharges)
                     parts(c)%mean = parts(c)%mean + sum(now%offset(outside))/size(outside)
-                    ! Scatter of the mean of these rows
-                    do j = 1, size(parts(c)%mean)
-                        extra = exp(2*fit%theta(fit%scale_index(0, 1), j))/size(outside)
-                        if (discharge /= '') extra = extra + exp(2*fit%theta(fit%scale_index(0, 2), j))/discharges
-                        parts(c)%variance(j) = parts(c)%variance(j) + extra
-                    end do
                     parts(c)%variance = parts(c)%variance + now%amplitude**2*sum(now%rest(outside))/size(outside)
                     parts(c)%log_evidence = fit%log_evidence
                 end associate

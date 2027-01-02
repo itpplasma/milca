@@ -14,7 +14,7 @@ module milca_bundle
     private
     public :: bundle_t, ion_t, source_t, beam_t, launcher_t, antenna_t, wall_t
     public :: bundle_start, bundle_read, bundle_write, bundle_check, bundle_note, file_format, integer_text, &
-        shared_grid
+        shared_grid, bundle_keep_parts
 
     !> Version of the text form. A reader refuses any other one
     integer, parameter, public :: bundle_version = 1
@@ -703,6 +703,109 @@ contains
             w%box(:, 1) = min(w%box(:, 1), point); w%box(:, 2) = max(w%box(:, 2), point)
         end subroutine extend
     end subroutine read_mesh
+
+    subroutine bundle_keep_parts(self, directory, message)
+        !! Files for the coils and meshes that came from an IMAS file, so that the bundle is complete
+        type(bundle_t), intent(inout) :: self
+        character(*), intent(in) :: directory
+        character(:), allocatable, intent(out) :: message
+        character(:), allocatable :: name
+        integer :: k, j
+        message = ''
+        if (self%coils == '' .and. allocated(self%ampere_turns)) then
+            self%coils = 'coils.imas'
+            call write_coils(self, directory//'/coils.imas', message)
+        end if
+        do k = 1, size(self%walls)
+            if (self%walls(k)%file /= '' .or. .not. allocated(self%walls(k)%mesh)) cycle
+            name = trim(self%walls(k)%name)
+            do j = 1, len(name)
+                if (verify(name(j:j), 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.') > 0) &
+                    name(j:j) = '_'
+            end do
+            if (name(max(1, len(name) - 3):) /= '.stl') name = name//'.stl'
+            name = 'wall'//integer_text(k)//'_'//name
+            self%walls(k)%file = name
+            if (message == '') call write_mesh(directory//'/'//name, self%walls(k)%mesh, message)
+        end do
+    end subroutine bundle_keep_parts
+
+    subroutine write_coils(self, path, message)
+        !! Format of MAKEGRID with the currents in A. Every coil is a group
+        type(bundle_t), intent(in) :: self
+        character(*), intent(in) :: path
+        character(:), allocatable, intent(out) :: message
+        character(:), allocatable :: name
+        integer :: io, status, k, j
+        message = ''
+        open (newunit=io, file=path, status='replace', action='write', iostat=status)
+        if (status /= 0) then
+            message = 'cannot write '//path
+            return
+        end if
+        write (io, '(a)') 'periods 1', 'begin filament', 'mirror NIL'
+        associate (c => self%coil_set)
+            do k = 1, c%ncoil
+                do j = c%first(k), c%first(k + 1) - 1
+                    write (io, '(4es25.16e3)') c%a(:, j), self%ampere_turns(k)
+                end do
+                ! A name is one word in this format
+                name = trim(c%name(k))
+                do j = 1, len(name)
+                    if (name(j:j) == ' ') name(j:j) = '_'
+                end do
+                if (name == '') name = 'coil_'//integer_text(k)
+                write (io, '(4es25.16e3, 1x, i0, 1x, a)') c%a(:, c%first(k)), 0.0_dp, k, name
+            end do
+        end associate
+        write (io, '(a)') 'end'
+        close (io)
+    end subroutine write_coils
+
+    subroutine write_mesh(path, mesh, message)
+        !! Binary STL holds single precision. Other numbers are written as text
+        character(*), intent(in) :: path
+        real(dp), intent(in) :: mesh(:, :, :)
+        character(:), allocatable, intent(out) :: message
+        character(80) :: title
+        integer :: io, status, k
+        message = ''; title = 'written by milca_bundle'
+        if (all(real(real(mesh), dp) == mesh)) then
+            open (newunit=io, file=path, access='stream', form='unformatted', status='replace', iostat=status)
+            if (status == 0) then
+                write (io) title, size(mesh, 3)
+                do k = 1, size(mesh, 3)
+                    write (io) real(normal(mesh(:, :, k))), real(mesh(:, :, k)), achar(0)//achar(0)
+                end do
+            end if
+        else
+            open (newunit=io, file=path, status='replace', iostat=status)
+            if (status == 0) then
+                write (io, '(a)') 'solid mesh'
+                do k = 1, size(mesh, 3)
+                    write (io, '(a, 3es25.16e3)') 'facet normal', normal(mesh(:, :, k))
+                    write (io, '(a)') 'outer loop'
+                    write (io, '(a, 3es25.16e3)') 'vertex ', mesh(:, 1, k), 'vertex ', mesh(:, 2, k), 'vertex ', &
+                        mesh(:, 3, k)
+                    write (io, '(a)') 'endloop', 'endfacet'
+                end do
+                write (io, '(a)') 'endsolid mesh'
+            end if
+        end if
+        if (status /= 0) then
+            message = 'cannot write '//path
+            return
+        end if
+        close (io)
+    contains
+        pure function normal(x) result(n)
+            real(dp), intent(in) :: x(3, 3)
+            real(dp) :: n(3), a(3), b(3)
+            a = x(:, 2) - x(:, 1); b = x(:, 3) - x(:, 1)
+            n = a([2, 3, 1])*b([3, 1, 2]) - a([3, 1, 2])*b([2, 3, 1])
+            if (norm2(n) > 0) n = n/norm2(n)
+        end function normal
+    end subroutine write_mesh
 
     subroutine bundle_check(self, message)
         !! Errors stop, notes are added

@@ -59,9 +59,9 @@ program test_current_diffusion_gradient
     logical :: held
     seed = [(cos(1.3_dp*k), k=1, n)]
     eta = [(1.0e-7_dp*(1 + 0.3_dp*k), k=0, n)]; driven = [(2.0e5_dp*(1 + sin(0.7_dp*k)), k=0, n)]
-    do step = 1, 3
-        held = step == 1; inductance = merge(4.0e-6_dp, 0.0_dp, step == 3)
-        call current_diffusion_build(bent_t(), 1, 1.5_dp, eta, driven, voltage, held, self, status, inductance)
+    do step = 1, 4
+        held = step == 1 .or. step == 4; inductance = merge(4.0e-6_dp, 0.0_dp, step == 3)
+        call current_diffusion_build(bent_t(), 1, 1.5_dp, eta, driven, voltage, held, self, status, inductance, step > 2)
         if (status /= 0) error stop 'build'
         call current_diffusion_gradient(bent_t(), 1, 1.5_dp, self, duration, steps, seed, gradient, status)
         if (status /= 0) error stop 'gradient'
@@ -77,7 +77,7 @@ program test_current_diffusion_gradient
             end do
         end associate
         do kind = 1, 6
-            if (held .and. kind == 4 .or. step < 3 .and. kind == 6) cycle
+            if (held .and. kind == 4 .or. step /= 3 .and. kind == 6) cycle
             do k = 1, 2
                 h = 1.0e-2_dp/2**k
                 want = (value(kind, h) - value(kind, -h))/(2*h)
@@ -102,7 +102,7 @@ contains
         if (kind == 3) source = driven*(1 + h*[(cos(0.8_dp*j), j=0, n)])
         if (kind == 4) loop = voltage*(1 + h)
         if (kind == 5) eq%size_of = h
-        call current_diffusion_build(eq, 1, 1.5_dp, resistivity, source, loop, held, moved, status, outside)
+        call current_diffusion_build(eq, 1, 1.5_dp, resistivity, source, loop, held, moved, status, outside, step > 2)
         if (status /= 0) error stop 'moved build'
         if (kind == 1) moved%iota = moved%iota + h*[(sin(0.9_dp*j), j=1, n)]
         call current_diffusion_steps(moved, duration, steps, status)

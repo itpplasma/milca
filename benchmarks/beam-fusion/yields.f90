@@ -14,7 +14,7 @@ program yields
     integer :: i, j
     rule = fast_rule()
     pure_t = [0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp]; equal = [0.0_dp, 0.5_dp, 0.5_dp, 0.0_dp]
-    print '(a)', 'case,fast,E,Te,Ti,n,tau_s,critical,ln_e,ln_i,rate_DT,rest,Q_DT'
+    print '(a)', 'case,fast,E,Te,Ti,n,tau_s,critical,ln_e,ln_i,rate_DT,rest,Q_DT,rate_DD_n'
     do j = 1, size(te)
         do i = 1, size(energy)
             call one('cold tritium', DEUTERIUM, energy(i), te(j), 1.0e-3_dp, 3.0e19_dp, pure_t)
@@ -37,15 +37,18 @@ contains
         real(dp), intent(in) :: e, te, ti, n, share(isotopes)
         type(fast_yield_t) :: y
         type(fuel_mixture_t) :: mix
+        logical :: active(channels)
         real(dp) :: lne, lni, critical, tau
         mix = fuel_mixture(share)
         call coulomb_electron(n, 1000*te, lne)
         call coulomb_fast(n, 1000*te, 1000*e, isotope_mass(fast), 1.0_dp, mix%mass, lni)
         critical = te*isotope_mass(fast)*amu/me*(0.75_dp*sqrt(pi)*me/amu*mix%slowing*lni/lne)**(2.0_dp/3)
         tau = slowing_time(isotope_mass(fast), 1.0_dp, te, n, lne)
-        call fast_yield(rule, fast, [.true., .false., .false., .false.], e, ti, critical, y)
-        print '(4a, 11(",", es13.6))', name, ',', trim(isotope_name(fast)), '', e, te, ti, n, tau, &
+        ! Tritium reacts with no tritium in these channels
+        active = .false.; active(CHANNEL_DT) = .true.; active(CHANNEL_DDN) = fast == DEUTERIUM
+        call fast_yield(rule, fast, active, e, ti, critical, y)
+        print '(4a, 12(",", es13.6))', name, ',', trim(isotope_name(fast)), '', e, te, ti, n, tau, &
             critical, lne, lni, y%rate(1), y%rest, &
-            n*share(fast_target(CHANNEL_DT, fast))*tau*y%rate(1)*channel_energy(1)/e
+            n*share(fast_target(CHANNEL_DT, fast))*tau*y%rate(1)*channel_energy(1)/e, y%rate(CHANNEL_DDN)
     end subroutine one
 end program yields

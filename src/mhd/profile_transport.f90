@@ -7,7 +7,7 @@ module milca_profile_transport
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_bootstrap_leaves, only: bootstrap_conductivity
-    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast, coulomb_ion
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
     use milca_beam_fusion, only: fast_rule_t, fast_yield_t, fast_rule, fast_target, fast_yield, &
         fast_pair_reactivity, fast_plasma_t, fast_slowing_t, fast_slowing, fast_rates_t, &
         fast_yields, fast_rates
@@ -69,6 +69,7 @@ module milca_profile_transport
         ! Turbulence, chi = q^nu T^(3/2) sqrt(m)/(e B)^2/R [stiffness (R/L_T - limit)_+ + residual]
         real(dp) :: q_exponent = 1.5_dp
         real(dp) :: stiffness_i = 1.2_dp, limit_i = 4.0_dp/3, limit_shear = 2
+        real(dp) :: limit_reversed = 0 !! share of limit_shear with which negative shear raises the limit
         !> Factors on stiffness and threshold of milca_itg_lines, which replace the ion law above
         !! on a geometry with field lines, and the rise of R/L_Ti,crit per R/L_n there
         real(dp) :: line_stiffness = 1, line_limit = 1, line_density = 1.10_dp
@@ -318,7 +319,7 @@ contains
                 a1 => ds(1), b1 => ds(2), c1 => ds(3), a2 => ds(4), b2 => ds(5), c2 => ds(6), &
                 m => model)
             gyro = g%q(j)**m%q_exponent*sqrt(mass/qe)/(g%field**2*g%major)
-            limit = m%limit_i*(1 + m%limit_shear*max(0.0_dp, g%shear(j))/g%q(j))
+            limit = m%limit_i*(1 + m%limit_shear*max(g%shear(j), -m%limit_reversed*g%shear(j))/g%q(j))
             gyro_i = gyro; stiff = m%stiffness_i; base = m%residual_i; dense = 0
             if (allocated(g%line_limit)) then
                 ! T_i = T_e in the runs behind the law, where 1 + T_i/T_e = 2
@@ -464,9 +465,10 @@ contains
         real(dp), intent(out), optional :: rate(channels), drate(channels), beamed(channels)
         type(fast_yield_t), intent(in), optional :: yields(:)
         real(dp) :: into(2), dinto(2)
-        real(dp) :: c(4), dc(4), p(4), dp_(4), main, ions, pair, ratio, lne, lni, dlne, dlni, unused
-        real(dp) :: zeff, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, stop, &
+        real(dp) :: c(4), dc(4), p(4), dp_(4), main, ions, pair, ratio, lne, dlne, unused
+        real(dp) :: zeff, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, &
             born_rate(channels), dborn_rate(channels)
+        type(fast_slowing_t) :: o
         type(composition_t) :: d
         integer :: i
         call composition(model, main, ions, pair, zeff, input, [k], dk, d)
@@ -525,14 +527,13 @@ contains
                 born = born_rate(f%channel)*1.0e3_dp*f%energy*qe*model%alpha_confined
                 dborn = dborn_rate(f%channel)*1.0e3_dp*f%energy*qe*model%alpha_confined &
                     + born*dk(FUSION)
-                ! Critical energy over T_e with equal Coulomb logarithms of electrons and ions
-                stop = f%mass*amu/me*(0.75_dp*sqrt(pi)*me/amu*pair)**(2.0_dp/3)
-                call coulomb_fast(s(3), s(1), 1.0e3_dp*f%energy, f%mass, f%charge*d%charge, d%mass, &
-                    lni, ds(3), ds(1), 0.0_dp, dlni, d%dmass, f%charge*d%dcharge)
-                call charged_power(s(1), born, 1.0e3_dp*f%energy, stop, lne, lni, share(1), &
-                    share(2))
-                call charged_power_jvp(s(1), born, 1.0e3_dp*f%energy, stop, lne, lni, ds(1), dborn, &
-                    0.0_dp, stop*2*d%pair/(3*pair), dlne, dlni, dshare(1), dshare(2))
+                o = fast_slowing(f%mass, f%charge, f%energy, 0.0_dp, around(s, pair, d), &
+                    around_change(ds, d))
+                call charged_power(s(1), born, 1.0e3_dp*f%energy, o%stop, o%electrons, o%ions, &
+                    share(1), share(2))
+                call charged_power_jvp(s(1), born, 1.0e3_dp*f%energy, o%stop, o%electrons, o%ions, &
+                    ds(1), dborn, 0.0_dp, o%stop*2*d%pair/(3*pair), o%delectrons, o%dions, &
+                    dshare(1), dshare(2))
                 heat = heat + share; dheat = dheat + dshare
             end associate
         end do
@@ -569,6 +570,13 @@ contains
         around = fast_plasma_t(s(1)/1000, s(2)/1000, s(3), d%share, d%charge, d%mass, pair)
     end function around
 
+    pure type(fast_plasma_t) function around_change(ds, d)
+        !! The change of around with that of the node values and of the composition
+        real(dp), intent(in) :: ds(3)
+        type(composition_t), intent(in) :: d
+        around_change = fast_plasma_t(ds(1)/1000, ds(2)/1000, ds(3), d%dshare, d%dcharge, d%dmass, d%pair)
+    end function around_change
+
     pure function beam_yields(model, input, k, s) result(y)
         !! Costly part of the beams at node k
         type(profile_model_t), intent(in) :: model
@@ -604,7 +612,7 @@ contains
         integer :: i
         heat = 0; dheat = 0
         plasma = around(s, pair, d)
-        change = fast_plasma_t(ds(1)/1000, ds(2)/1000, ds(3), d%dshare, d%dcharge, d%dmass, d%pair)
+        change = around_change(ds, d)
         do i = 1, size(input%beam)
             associate (beam => input%beam(i))
                 births(i) = beam%births(k)

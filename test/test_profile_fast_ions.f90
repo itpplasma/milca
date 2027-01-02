@@ -1,9 +1,14 @@
 program test_profile_fast_ions
     !! Fast ions of a table in the profiles (docs/profile-transport.md, "Fast ions"): power, dilution and
     !! neutrality, temperature and gradients of their species, and the shift of the surfaces by
-    !! their pressure against an exact solution
+    !! their pressure against an exact solution. Tungsten without source feels the main ions that the
+    !! fast ones leave, as in a plasma without fast ions of that density
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_edge_cooling_rate, only: cooling_t, cooling_species
+    use milca_dk_moment, only: moment_collisions_t
     use milca_gk_line, only: gk_species_t
+    use milca_impurity_transport, only: impurity_surface_t, impurity_circle, impurity_pair, impurity_profile, &
+        IMPURITY_OK
     use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
     use milca_profile_transport, only: profile_input_t, profile_state_t, composition
@@ -44,6 +49,7 @@ program test_profile_fast_ions
     call near('power to the electrons', sum(input%heat_e*g%volume), 3.0e4_dp*total, 1e-10_dp)
     call near('power to the ions', sum(input%heat_i*g%volume), 1.2e4_dp*total, 1e-10_dp)
     call species()
+    call tungsten()
     call surfaces()
 contains
     subroutine species()
@@ -80,6 +86,36 @@ contains
         call near('thermal ions', ions, s(1)%density + s(3)%density, 1e-12_dp)
         call near('rate of exchange', pair, s(1)%density/2 + s(3)%density*36/12, 1e-12_dp)
     end subroutine species
+
+    subroutine tungsten()
+        type(impurity_surface_t) :: one(1)
+        type(moment_collisions_t) :: pair
+        type(cooling_t) :: atom
+        type(profile_input_t) :: with(2)
+        real(dp), dimension(3, 0:cells) :: u, left
+        real(dp) :: mass, none_d(cells), none_v(cells), density(0:cells, 3), slope(1)
+        integer :: k
+        with = input; deallocate (with(2)%fast)
+        ! Up to a quarter of the charge on the axis
+        with(1)%fast%fraction = 1.67_dp*with(1)%fast%fraction
+        u(1, :) = log(t0*(1 - g%rho**2)); u(2, :) = u(1, :); u(3, :) = log(input%density)
+        left = u
+        ! Main ions of Z_eff = 1.5 with carbon: 1 - 6 (Z_eff - 1)/(6 (6 - 1)) of n_e without the fast ones
+        left(3, :) = log(input%density*(1 - 2*with(1)%fast%fraction/(1 - 6*0.5_dp/30)))
+        call cooling_species('W', atom, status)
+        if (status == 0) call impurity_pair(2.0_dp, 183.84_dp, pair, status)
+        if (status == 0) call impurity_circle(g, face, 0.15_dp, one(1), status)
+        none_d = 1e-3_dp; none_v = 0
+        do k = 1, 3
+            if (status /= 0) error stop 'tungsten'
+            call impurity_profile(g, case%model, with(min(k, 2)), merge(left, u, k == 2), one, [face], pair, atom, &
+                [0.0_dp], none_d, none_v, 1.0e14_dp, density(:, k), slope, status)
+            print '(a, es14.6)', 'dln n_W/drho without flux', slope
+        end do
+        ! Rounding of the density at two nodes over the step of 1/200 that divides their difference
+        call near('tungsten in the ions left', log(density(0, 1)/density(cells, 1)), log(density(0, 2)/density(cells, 2)), 1e-9_dp)
+        if (abs(log(density(0, 3)/density(0, 1))) < 0.05_dp) error stop 'the fast ions change nothing'
+    end subroutine tungsten
 
     subroutine surfaces()
         !! psi = c (r^2 + a_3 x r^2), r^2 = x^2 + z^2/kappa^2, to first order in r/R with dp/dpsi and

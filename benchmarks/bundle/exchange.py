@@ -11,6 +11,7 @@ import sys
 import urllib.request
 import warnings
 
+import netCDF4
 import numpy as np
 
 warnings.filterwarnings("ignore")
@@ -22,6 +23,9 @@ SOURCE = f"https://raw.githubusercontent.com/google-deepmind/torax/{COMMIT}/tora
 FILES = ["geo/iterhybrid_cocos02.eqdsk", "geo/iterhybrid_cocos11.eqdsk", "geo/iterhybrid_cocos17.eqdsk",
          "geo/STEP_SPP_001_ECHD_ftop.eqdsk", "imas/STEP_SPP_001_ECHD_ftop.nc",
          "imas/ITERhybrid_COCOS17_IDS_ddv4.nc"]
+# Quasi-axisymmetric stellarator of Landreman and Paul 2022 at the size of a reactor, test file of SIMSOPT (MIT)
+SIMSOPT = "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/d6bea2bd62b76f46e0a3bbcdecf1944a35d5b92b/"
+WOUT = "wout_LandremanPaul2021_QA_reactorScale_lowres_reference.nc"
 CONVENTIONS = [*range(1, 9), *range(11, 19)]
 build, work = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
 EXAMPLE = pathlib.Path(__file__).resolve().parents[2] / "examples/bundle/tokamak"
@@ -120,6 +124,8 @@ def cartesian(position, components):
 
 
 work.mkdir(parents=True, exist_ok=True)
+if not (work/WOUT).exists():
+    urllib.request.urlretrieve(SIMSOPT + "tests/test_files/" + WOUT, work/WOUT)
 for name in FILES:
     target = work/pathlib.Path(name).name
     if not target.exists():
@@ -131,7 +137,8 @@ out = work/"example.nc"
 must("export", EXAMPLE, out)
 text = (EXAMPLE/"bundle.nml").read_text()
 with imas.DBEntry(str(out), "r") as entry:
-    for name in ["equilibrium", "core_profiles", "core_sources", "nbi", "ec_launchers", "ic_antennas", "wall"]:
+    for name in ["equilibrium", "core_profiles", "core_sources", "nbi", "ec_launchers", "ic_antennas", "wall",
+                 "coils_non_axisymmetric"]:
         entry.get(name, autoconvert=False).validate()
     profiles = entry.get("core_profiles").profiles_1d[0]
     beam = entry.get("nbi").unit[0]
@@ -165,6 +172,86 @@ closest = abs(x[0]*d[1] - x[1]*d[0])/math.hypot(d[0], d[1])
 beamlets = beam.beamlets_group[0]
 report("tangency radius of the beam", abs(float(beamlets.tangency_radius)/closest - 1), 1e-15)
 report("sense of the beam", abs(int(beamlets.direction) - math.copysign(1, x[0]*d[1] - x[1]*d[0])), 0)
+
+# Coils and a mesh, and a stellarator on a grid, with the points of the files read here
+def coil_file(path):
+    """Corners of every closed line in the format of MAKEGRID, the last one equals the first"""
+    lines, corners = [], []
+    for line in path.read_text().splitlines()[3:]:
+        words = line.split()
+        if len(words) < 4:
+            break
+        corners.append([float(w) for w in words[:3]])
+        if len(words) > 4:
+            lines.append(np.array(corners))
+            corners = []
+    return lines
+
+
+def octahedron(path, centre, size):
+    """Binary STL file with 8 triangles"""
+    ends = [np.array(centre) + size*s*np.eye(3)[k] for k in range(3) for s in (1, -1)]
+    facets = [[ends[i], ends[2 + j], ends[4 + k]] for i in range(2) for j in range(2) for k in range(2)]
+    with open(path, "wb") as file:
+        file.write(b" "*80 + np.array([len(facets)], "<u4").tobytes())
+        for f in facets:
+            file.write(np.zeros(3, "<f4").tobytes() + np.array(f, "<f4").tobytes() + bytes(2))
+    return np.array(facets, "<f4").astype(float)
+
+
+with imas.DBEntry(str(out), "r") as entry:
+    coils = entry.get("coils_non_axisymmetric").coil
+    worst = 0
+    for coil, corners in zip(coils, coil_file(EXAMPLE/"coils.tokamak"), strict=True):
+        e = coil.conductor[0].elements
+        for name, given in (("start_points", corners[:-1]), ("end_points", corners[1:])):
+            r, phi, z = (np.array(getattr(getattr(e, name), x)) for x in ("r", "phi", "z"))
+            worst = max(worst, np.max(np.abs(np.stack([r*np.cos(phi), r*np.sin(phi), z], 1) - given)))
+report("coils by imas-python, m", worst, 1e-14)
+mesh = work/"mesh"
+mesh.mkdir(exist_ok=True)
+facets = octahedron(mesh/"block.stl", [0, 0, 0], 20)
+(mesh/WOUT).write_bytes((work/WOUT).read_bytes())
+(mesh/"bundle.nml").write_text(f"""&bundle version = 1 device = 'stellarator' title = 'quasi-axisymmetric' /
+&equilibrium file = '{WOUT}' /
+&wall name = 'block' file = 'block.stl' /
+""")
+must("export", mesh, work/"mesh.nc")
+with imas.DBEntry(str(work/"mesh.nc"), "r") as entry:
+    for name in ("equilibrium", "wall"):
+        entry.get(name, autoconvert=False).validate()
+    space = entry.get("wall").description_ggd[0].grid_ggd[0].space[0].objects_per_dimension
+    points = np.array([list(o.geometry) for o in space[0].object], float)
+    nodes = np.array([list(o.nodes) for o in space[2].object], int)
+    report("mesh by imas-python, m", np.max(np.abs(points[nodes - 1] - facets)), 0)
+    equilibrium = entry.get("equilibrium")
+    grid = equilibrium.grids_ggd[0].grid[0].space[0].objects_per_dimension
+    points = np.array([list(o.geometry) for o in grid[0].object], float)
+    cells = np.array([list(o.nodes) for o in grid[3].object], int) - 1
+    ggd = equilibrium.time_slice[0].ggd[0]
+    field = np.stack([np.array(getattr(ggd, f"b_field_{x}")[0].values) for x in ("r", "phi", "z")], 1)
+with netCDF4.Dataset(work/WOUT) as file:
+    v = {k: np.array(file[k]) for k in ("xm", "xn", "rmnc", "zmns", "xm_nyq", "xn_nyq", "bmnc", "volume_p", "ns")}
+points, field = (x.reshape(-1, 48, 24, 3) for x in (points, field))
+theta = 2*np.pi*np.arange(48)/48
+s_half = (np.arange(1, v["ns"]) - 0.5)/(v["ns"] - 1)
+largest = {"R": 0, "B": 0}
+for k in range(0, len(points), 7):
+    angle = np.outer(theta, v["xm"]) - 2*np.pi*k/len(points)*v["xn"]
+    r = np.cos(angle) @ v["rmnc"][-1]
+    largest["R"] = max(largest["R"], np.max(np.abs(r - points[k, :, -1, 0])))
+    angle = np.outer(theta, v["xm_nyq"]) - 2*np.pi*k/len(points)*v["xn_nyq"]
+    for i in (8, 16, 22):
+        b = np.cos(angle) @ np.array([np.interp((i/24)**2, s_half, c) for c in v["bmnc"][1:].T])
+        largest["B"] = max(largest["B"], np.max(np.abs(np.linalg.norm(field[k, :, i - 1], axis=1)/b - 1)))
+report("edge of the stellarator against its Fourier series, m", largest["R"], 1e-9)
+report("field strength against that of VMEC on the half mesh", largest["B"], 1e-3)
+# Cells as sums of six tetrahedra. The outer chords leave out (2 pi/48)^2/6 of the cross section
+corner = np.concatenate([points.reshape(-1, 3)])[cells]
+xyz = np.stack([corner[..., 0]*np.cos(corner[..., 1]), corner[..., 0]*np.sin(corner[..., 1]), corner[..., 2]], -1)
+volume = sum(np.abs(np.einsum("ij,ij->i", xyz[:, b] - xyz[:, a], np.cross(xyz[:, c] - xyz[:, a], xyz[:, d] - xyz[:, a]))).sum()/6
+             for a, b, c, d in ((0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6), (0, 7, 4, 6), (0, 4, 5, 6), (0, 5, 1, 6)))
+report("volume of the cells against VMEC", abs(volume/v["volume_p"]/(1 - 1/24**2) - 1), 0.01)
 
 # The same plasma in the 16 conventions by OMAS, exported by us to COCOS 17
 original = eqdsk(EXAMPLE/"equilibrium.eqdsk")

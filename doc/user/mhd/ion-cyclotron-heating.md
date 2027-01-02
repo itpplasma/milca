@@ -30,6 +30,7 @@ The [example](https://github.com/itpplasma/milca/tree/main/examples/ion-cyclotro
 | `angle` | toroidal angle of the plane in degrees, for the line in a stellarator | 0 |
 | `width` | least width of a resonance over the frequency, 0 for that of the mesh | 0 |
 | `centred` | response at the mean wave number of field and current, false: at that of the field | true |
+| `errors` | numerical error of the shares from a second solution with three quarters of the waves, up to a third of the time more | true |
 | `shells` | shells of the profile | 20 |
 | `fields_file` | table of the field and the absorbed power in the plane | none |
 
@@ -42,10 +43,12 @@ Output of the example:
 e          0.02280
 D          0.33966
 H          0.63753
+# numerical error of the shares   0.00722
 ```
 
-`defect` is the error of the energy balance. `unresolved` is the share of the field in the two shortest waves of each direction. Repeat a run with 1.5 times the waves until the shares stay: 32 × 32
-waves take 6 s on 16 cores, 64 × 64 a minute and 2.4 GB on 32 cores. Without collisions a cold plasma needs more waves than a hot one.
+`defect` is the error of the energy balance. `unresolved` is the share of the field in the two shortest waves of each direction. The numerical error of the shares
+is three times their largest change with three quarters of the waves. It is an estimate, no bound. Take more waves until it is small enough: 32 × 32
+waves take 7 to 9 s on 16 cores, 64 × 64 a minute and 2.4 GB on 32 cores. Without collisions a cold plasma needs more waves than a hot one.
 
 Then follow the power density and the power inside of each shell, and the power ledger. The electrons can have a negative density in
 a shell that is thinner than a wavelength. Their sum over the surfaces inside is the result.

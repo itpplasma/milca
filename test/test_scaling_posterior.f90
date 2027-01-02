@@ -40,7 +40,9 @@ program test_scaling_posterior
     call restricted()
     call attenuation()
     call new_device()
-    call two_samplers()
+    call mean_of_rows()
+    call two_samplers(.false.)
+    call two_samplers(.true.)
     call chains()
     call refused()
     if (failed) error stop 1
@@ -328,6 +330,32 @@ contains
             4*sqrt(0.09_dp/size(mean)))
     end subroutine new_device
 
+    subroutine mean_of_rows()
+        ! Scatter of the mean of 12 rows of 3 discharges, 0.1 per row and 0.2 per discharge:
+        ! 0.01/12 + 0.04/3, for Student errors with nu = 9 times the mean nu/(nu - 2) of the weights
+        type(scaling_posterior_t) :: fit
+        real(dp), allocatable :: mean(:), with(:), without(:)
+        real(dp) :: value, deviation
+        integer :: i
+        logical :: student
+        do i = 1, 2
+            student = i == 2
+            call fit%setup(x, y, levels(2:), discharge, x(:0, :), y(:0), scaling_prior_t(), student)
+            if (allocated(fit%theta)) deallocate (fit%theta)
+            allocate (fit%theta(fit%parameters, 20000), source=0.0_dp)
+            fit%theta(fit%scale_index(0, 1), :) = log(0.1_dp); fit%theta(fit%scale_index(0, 2), :) = log(0.2_dp)
+            if (student) fit%theta(fit%scale_index(0, 3), :) = log(8.0_dp)
+            call fit%predict(x(1, :), [0], 0, 1_int64, mean, without)
+            deallocate (mean)
+            call fit%predict(x(1, :), [0], 12, 1_int64, mean, with, 3)
+            call spread_of(with - without, value, deviation)
+            deallocate (mean, with, without)
+            call check(trim(merge('Student', 'normal ', student))//': variance of a mean of rows', &
+                abs(value/(0.01_dp/12 + 0.04_dp/3) - merge(9.0_dp/7, 1.0_dp, student)), &
+                merge(4*deviation/sqrt(20000.0_dp)/(0.01_dp/12 + 0.04_dp/3), 1e-10_dp, student))
+        end do
+    end subroutine mean_of_rows
+
     real(dp) function weights_error(old, weight, x_new, y_new, group) result(error)
         ! Ratios of the weights of the first draws against the normal density of the new rows with the
         ! covariance written out. Weights above the median can be smoothed and are not compared.
@@ -352,18 +380,25 @@ contains
         error = high - low
     end function weights_error
 
-    subroutine two_samplers()
-        ! Normal errors: all parameters sampled, or only the standard deviations and the others drawn
-        ! from their normal distribution
+    subroutine two_samplers(student)
+        ! All parameters sampled, or only the standard deviations and the others drawn from their normal
+        ! distribution. For Student errors the latter at weights of the discharges that are drawn as well
+        logical, intent(in) :: student
         type(scaling_posterior_t) :: fit(2)
         type(scaling_prior_t) :: prior
         real(dp) :: mean(2), deviation(2), worst
+        character(:), allocatable :: name
         integer :: i, k
+        name = merge('two samplers, Student: ', 'two samplers:          ', student)
+        ! About 2.6 degrees of freedom, far from normal errors
+        if (student) prior%student = [0.5_dp, 0.5_dp]
         do i = 1, 2
-            call fit(i)%setup(x, y, levels, discharge, x(:0, :), y(:0), prior, .false.)
-            call fit(i)%sample(sampling_t(draws=2000, seed=int(20 + i, int64), &
+            call fit(i)%setup(x, y, levels, discharge, x(:0, :), y(:0), prior, student)
+            call fit(i)%sample(sampling_t(draws=merge(4000, 2000, student), seed=int(20 + i, int64), &
                 accept=0.99_dp, explicit=i == 1))
-            call check('two samplers: status', real(fit(i)%status, dp), 0.5_dp)
+            if (student) print '(a, 3f10.4, 2i8)', name, maxval(fit(i)%rhat), minval(fit(i)%bulk), minval(fit(i)%tail), &
+                fit(i)%divergent, fit(i)%evaluations
+            call check(name//'status', real(fit(i)%status, dp), 0.5_dp)
         end do
         worst = 0
         do k = 1, fit(1)%parameters
@@ -374,7 +409,7 @@ contains
             worst = max(worst, abs(mean(1) - mean(2))/norm2(deviation))
         end do
         ! Largest of 28 normal numbers, exceeded in 1 of 1000 runs
-        call check('two samplers: difference/error', worst, 4.1_dp)
+        call check(name//'difference/error', worst, 4.1_dp)
     end subroutine two_samplers
 
     subroutine chains()

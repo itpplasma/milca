@@ -504,48 +504,59 @@ contains
         complex(dp), intent(out), optional :: heat(:, :), slope(:)
         complex(dp), intent(in), optional :: phi(:, :), along(:, :)
         complex(dp), allocatable :: h(:, :, :), dh(:, :), closure(:, :), dclosure(:, :)
-        complex(dp), allocatable :: mean(:, :), dmean(:, :), carried(:, :), back(:, :), dback(:, :)
-        complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :), x(:), known(:, :)
+        complex(dp), allocatable :: mean(:, :), dmean(:, :), carried(:, :), averaged(:, :)
+        complex(dp), allocatable :: unit(:, :, :), dunit(:, :, :)
+        complex(dp), allocatable :: back(:, :), dback(:, :) !! (average, row)
         real(dp) :: gyro(t%nz, t%fields), w, v, rate, per_orbit
         type(gk_energy_t) :: p
         integer, allocatable :: pivot(:)
-        integer :: e, k, i, j, n, m, nt, z, info, side, parts, own, f, row
-        integer, allocatable :: column(:)
+        integer :: e, k, i, j, n, m, nt, z, info, side, parts, own, f, row, g, at, wide
         density = 0
         if (present(slope)) slope = 0
         if (present(heat)) heat = 0
         m = size(density, 1)
         nt = merge(size(t%mass), 0, s%nu > 0 .and. s%birth <= 0)
-        allocate (closure(nt, nt), dclosure(nt, nt), pivot(nt), mean(nt, m), dmean(nt, 1), &
-            back(size(density, 2), nt), dback(size(density, 2), nt))
+        allocate (closure(nt, nt), dclosure(nt, nt), pivot(nt), averaged(m, nt), dmean(nt, 1), &
+            back(nt, size(density, 2)), dback(nt, size(density, 2)))
         do e = 1, size(t%energy)
             p = gk_energy(t, s, e)
             v = sqrt(p%e)
             rate = s%nu/v**3*(s%zeff + (1 - 1/(2*v**2))*erf(v) + exp(-v**2)/(v*sqrt(acos(-1.0_dp))))
-            mean = 0; dmean = 0; back = 0; dback = 0; closure = 0; dclosure = 0
+            averaged = 0; dmean = 0; back = 0; dback = 0; closure = 0; dclosure = 0
             do k = 1, t%cells
                 n = t%last(k) - t%first(k) + 1
-                column = [(((f - 1)*t%nz + i, i=t%first(k), t%last(k)), f=1, t%fields)]
-                if (present(phi)) column = [1, 2, 3]
+                ! Columns of h: for each field the points of the cell, or the three terms with phi
+                wide = merge(3, n, present(phi))
                 parts = t%part(t%last(k)) - t%part(t%first(k)) + 1
-                allocate (h(size(column), n, 2), dh(n, 2), unit(n, 2, parts), dunit(n, 2, parts))
+                allocate (h(merge(3, n*t%fields, present(phi)), n, 2), dh(n, 2), &
+                    unit(n, 2, parts), dunit(n, 2, parts))
                 call orbit(t, s, k, e, ky, omega, h, unit, gyro(:n, :), phi, along, dh, dunit)
                 do i = 1, n
                     z = t%first(k) + i - 1
                     do f = 1, t%fields
                         row = z + (f - 1)*t%nz
                         w = p%weight*t%share(z, k)*gyro(i, f)
-                        x = (h(:, i, 1) + (-1)**(f - 1)*h(:, i, 2))/2
-                        density(column, row) = density(column, row) + w*x
+                        do g = 0, size(h, 1)/wide - 1
+                            at = merge(0, g*t%nz + t%first(k) - 1, present(phi))
+                            associate (x => w/2*(h(g*wide + 1:(g + 1)*wide, i, 1) &
+                                    + (-1)**(f - 1)*h(g*wide + 1:(g + 1)*wide, i, 2)))
+                                density(at + 1:at + wide, row) = density(at + 1:at + wide, row) + x
+                                if (present(heat)) heat(at + 1:at + wide, row) = &
+                                    heat(at + 1:at + wide, row) + p%e*x
+                            end associate
+                        end do
                         if (present(slope)) &
                             slope(row) = slope(row) + w*(dh(i, 1) + (-1)**(f - 1)*dh(i, 2))/2
-                        if (present(heat)) heat(column, row) = heat(column, row) + w*p%e*x
                     end do
                     if (nt == 0) cycle
                     do side = 1, 2
                         own = average_index(t, k, side, z)
                         per_orbit = t%share(z, k)/t%bmag(z)/t%mass(own)/2
-                        mean(own, column) = mean(own, column) + per_orbit*h(:, i, side)
+                        do g = 0, size(h, 1)/wide - 1
+                            at = merge(0, g*t%nz + t%first(k) - 1, present(phi))
+                            averaged(at + 1:at + wide, own) = averaged(at + 1:at + wide, own) &
+                                + per_orbit*h(g*wide + 1:(g + 1)*wide, i, side)
+                        end do
                         dmean(own, 1) = dmean(own, 1) + per_orbit*dh(i, side)
                         do j = 1, parts
                             ! The first average of this cell and direction, then along the line
@@ -554,8 +565,8 @@ contains
                                     row = z + (f - 1)*t%nz
                                     w = p%weight*t%share(z, k)*gyro(i, f) &
                                         *merge(-1, 1, f == 2 .and. side == 2)
-                                    back(row, from) = back(row, from) + w*unit(i, side, j)/2
-                                    dback(row, from) = dback(row, from) + w*dunit(i, side, j)/2
+                                    back(from, row) = back(from, row) + w*unit(i, side, j)/2
+                                    dback(from, row) = dback(from, row) + w*dunit(i, side, j)/2
                                 end do
                                 closure(own, from) = closure(own, from) + per_orbit*unit(i, side, j)
                                 dclosure(own, from) = dclosure(own, from) &
@@ -573,18 +584,26 @@ contains
                 closure(k, k) = closure(k, k) + 1
             end do
             call fortnum_zgetrf(nt, nt, closure, nt, pivot, info)
+            mean = transpose(averaged)
             call fortnum_zgetrs('N', nt, m, closure, nt, pivot, mean, nt, info)
             if (present(slope)) then
                 carried = reshape(matmul(mean, reshape(along, [m])), [nt, 1])
                 dmean = dmean + rate*matmul(dclosure, scatter(carried))
                 call fortnum_zgetrs('N', nt, 1, closure, nt, pivot, dmean, nt, info)
-                slope = slope + rate*matmul(dback, reshape(scatter(carried), [nt])) &
-                    + rate*matmul(back, reshape(scatter(dmean), [nt]))
+                slope = slope + rate*matmul(reshape(scatter(carried), [nt]), dback) &
+                    + rate*matmul(reshape(scatter(dmean), [nt]), back)
             end if
-            mean = rate*scatter(mean)
-            known = transpose(matmul(back, mean))
-            density = density + known
-            if (present(heat)) heat = heat + p%e*known
+            averaged = rate*transpose(scatter(mean))
+            ! A trapped cell reaches the points of its well alone, so most of back is zero on a line
+            ! with many wells
+            do row = 1, size(density, 2)
+                do own = 1, nt
+                    if (.not. abs(back(own, row)) > 0) cycle
+                    density(:, row) = density(:, row) + back(own, row)*averaged(:, own)
+                    if (present(heat)) heat(:, row) = heat(:, row) &
+                        + p%e*back(own, row)*averaged(:, own)
+                end do
+            end do
         end do
     contains
         ! Products with t%pitch, which has few entries per row and column

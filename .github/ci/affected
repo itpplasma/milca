@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Runs the tests that a change can affect: affected [-n] PASSED [CTEST_ARGUMENTS]
+
+PASSED is a file with one line per test that has passed, a hash of everything
+the test reads. -n only lists the tests to run. What counts as read:
+- the programs and files in the command, with their content,
+- files and folders of the repository whose path is in the command, in the
+  environment or in the program itself. Without a path below the top folder,
+  all files that are no sources or notes,
+- shared libraries of the build that a program or script names,
+- the same of the tests it depends on.
+The commit that milca_build_info writes into programs does not count. A test
+that looks at the whole build folder always runs.
+"""
+import functools
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+
+SOURCES = ('.f90', '.F90', '.f', '.c', '.cpp', '.cu', '.h', '.md')
+root = os.getcwd()
+build = os.path.join(root, 'build')
+head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, check=True).stdout.strip()
+tracked = subprocess.run(['git', 'ls-files', '-z'], capture_output=True, check=True,
+                         text=True).stdout.split('\0')[:-1]
+found = re.compile(re.escape(root.encode()) + rb'(?:/[\w.+-]+)*/?')
+
+
+@functools.cache
+def content(path):
+    with open(path, 'rb') as file:
+        return file.read().replace(head, b'0' * len(head))
+
+
+@functools.cache
+def digest(path):
+    return hashlib.sha256(content(path)).hexdigest()
+
+
+@functools.cache
+def tree(folder):
+    """All tracked files below a folder, of the top folder only the data."""
+    below = os.path.relpath(folder, root) + '/'
+    files = [f for f in tracked if f.startswith(below)] if below != './' else \
+        [f for f in tracked if not f.endswith(SOURCES)]
+    return [f + digest(f) for f in files if os.path.isfile(f)]
+
+
+@functools.cache
+def paths(data):
+    return sorted({p.decode().rstrip('/') for p in found.findall(data)})
+
+
+def inputs(data, of_program):
+    """What a text or a program names in the repository."""
+    read = []
+    for path in paths(data):
+        if path.startswith(build + '/') or path == build:
+            # Output of a build step, or a folder to write to
+            if not of_program and os.path.isfile(path):
+                read.append(path + digest(path))
+            continue
+        # Literals follow each other in a program without a mark between them
+        while not os.path.exists(path):
+            path = path[:-1].rstrip('/')
+        if len(path) < len(root):
+            continue
+        if os.path.isdir(path):
+            read += tree(path)
+        elif not (of_program and path.endswith(SOURCES)):
+            # Programs name their sources in messages
+            read.append(path + digest(path))
+    return read
+
+
+def keys(tests):
+    by_name = {t['name']: t for t in tests}
+    setup = {}
+    for t in tests:
+        t['set'] = {p['name']: p['value'] for p in t.get('properties', [])}
+        for fixture in t['set'].get('FIXTURES_SETUP', []):
+            setup.setdefault(fixture, []).append(t['name'])
+
+    @functools.cache
+    def key(name):
+        t = by_name[name]
+        command = t.get('command', [])
+        if any(a.rstrip('/').endswith(build) for a in command):
+            return None
+        read = [name, *command, str(t['set'].get('ENVIRONMENT')), str(t['set'].get('WILL_FAIL')),
+                str(t['set'].get('PASS_REGULAR_EXPRESSION')), str(t['set'].get('FAIL_REGULAR_EXPRESSION'))]
+        text = '\n'.join([*command, *t['set'].get('ENVIRONMENT', [])])
+        folder = t['set'].get('WORKING_DIRECTORY', build)
+        if not folder.startswith(build):
+            text += '\n' + folder
+        read += inputs(text.encode(), False)
+        for path in paths(text.encode()):
+            if not os.path.isfile(path):
+                continue
+            data = content(path)
+            program = data[:4] in (b'\x7fELF', b'\xcf\xfa\xed\xfe')
+            read += [digest(lib) for lib in libraries if os.path.basename(lib).encode() in data]
+            read += inputs(data, program)
+            if not program and re.search(rb'CMAKE_CURRENT_LIST|CMAKE_SOURCE_DIR|dirname|__file__', data):
+                read += tree(root)
+        needed = list(t['set'].get('DEPENDS', []))
+        for fixture in t['set'].get('FIXTURES_REQUIRED', []):
+            needed += setup.get(fixture, [])
+        for other in needed:
+            if other in by_name and other != name:
+                below = key(other)
+                if below is None:
+                    return None
+                read.append(below)
+        return hashlib.sha256('\n'.join(read).encode()).hexdigest()
+
+    return {name: key(name) for name in by_name}
+
+
+def main():
+    arguments = sys.argv[1:]
+    only_list = arguments[0] == '-n'
+    store, *options = arguments[only_list:]
+    global libraries
+    libraries = [os.path.join(folder, f) for folder, _, files in sorted(os.walk(build))
+                 for f in sorted(files) if f.endswith(('.so', '.dylib'))]
+    listing = ['ctest', '--test-dir', build, '--show-only=json-v1']
+    every = json.loads(subprocess.run(listing, capture_output=True, check=True).stdout)['tests']
+    chosen = {t['name'] for t in json.loads(subprocess.run(
+        listing + options, capture_output=True, check=True).stdout)['tests']}
+    number = {t['name']: k for k, t in enumerate(every, 1)}
+    key = keys(every)
+    passed = set()
+    if os.path.exists(store):
+        with open(store) as file:
+            passed = set(file.read().split())
+    run = [n for n in number if n in chosen and key[n] not in passed]
+    print(f'{len(run)} of {len(chosen)} tests to run', flush=True)
+    if only_list:
+        print('\n'.join(run))
+        return 0
+    if not run:
+        return 0
+    # Fixtures come along by themselves
+    report = os.path.join(build, 'affected.xml')
+    status = subprocess.run(['ctest', '--test-dir', build, '--output-on-failure', '--output-junit', report,
+                             '-j', str(os.cpu_count()), '-I', '0,0,0,' + ','.join(str(number[n]) for n in run)]).returncode
+    import xml.etree.ElementTree
+    good = {c.get('name') for c in xml.etree.ElementTree.parse(report).getroot().iter('testcase')
+            if c.get('status') == 'run'}
+    now = {key[n] for n in number if n in good and key[n]}
+    # Only what the present tests read stays in the list
+    keep = (passed & {k for k in key.values() if k}) | now
+    with open(store, 'w') as file:
+        file.write('\n'.join(sorted(keep)) + '\n')
+    return status
+
+
+sys.exit(main())

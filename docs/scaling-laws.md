@@ -87,7 +87,7 @@ no measurement error. The [posterior distribution](#posterior-distribution) remo
 ## Posterior distribution
 
 For ITER at 15 MA the hierarchical law gives 4.1 s, with 68 % between 3.1 and 5.5 s. Its intervals hold 13 of 16 left-out devices at 68 % and
-15 of 16 at 95 %. Errors in the inputs do not improve the prediction and stay off by default. Student errors have no reliable result on this set yet.
+15 of 16 at 95 %. Errors in the inputs do not improve the prediction and stay off by default. Student errors describe the rows better, with 5.3 degrees of freedom, and the devices left out slightly worse, so they stay off as well.
 
 The namelist `&hierarchy` of `scaling_law` adds levels above and below the device, priors, and the full distribution of all parameters.
 Row \(k\) of discharge \(d\) has with the groups \(g_l\) of the levels \(l\) = class, device, configuration
@@ -109,7 +109,7 @@ Groups with few rows are drawn towards the mean of their level, those with many 
 | Route | What it does | Cost for 6228 rows, 16 devices, 13 standard deviations |
 |---|---|---|
 | fast (default) | \(w,\eta,\zeta\) integrated exactly, maximum over \(\ln(s,t,\sigma)\), importance sampling from a Student distribution about it | 1.5 s on 24 threads, 16 s with all devices left out |
-| sample | No-U-Turn sampler on the same density, \(w\) and \(\eta\) drawn afterwards. Student errors: all parameters sampled | 9 min with all devices left out |
+| sample | No-U-Turn sampler on the same density, \(w\) and \(\eta\) drawn afterwards. Student errors: the same by turns with the weights of the discharges | 9 min with all devices left out, Student errors 18 min on 8 threads |
 
 Both give ln of the marginal likelihood with its error. The fast route stops with an error if the importance weights are too uneven (\(\hat k\ge0.7\)), the sampler if
 a step diverges, split \(\hat R\ge1.01\), or fewer than 400 draws are effective. In the sampler each \(\eta\) is replaced by \(\eta\sqrt{1+is^2}\) with the information \(i\) of the data on
@@ -169,8 +169,24 @@ device and sits in \(\zeta\) and \(\eta\), where it cannot be told from true dif
 
 ### Student errors
 
-All rows of a discharge share one weight, so that a whole discharge can be an outlier. The intervals of all tested parameters are right on synthetic data (table in [Checks](#checks)). On
-the tokamak set 35 of 16000 steps of the sampler diverge, so no result is given.
+All rows of a discharge share one weight \(\lambda_d\), so that a whole discharge can be an outlier: \(\zeta_d\) and its \(e_k\) have the variances \(t^2/\lambda_d\) and \(\sigma^2/\lambda_d\),
+\(\lambda_d\sim\chi^2_\nu/\nu\). Given the weights all errors are normal and the density with \(w,\eta,\zeta\) integrated out holds. The sampler therefore takes turns: \(\nu\) with the weights integrated out
+(slice sampling), the weights, a No-U-Turn step for \(\ln(s,t,\sigma)\), and the other parameters from their normal distribution.
+
+| | normal errors | Student errors |
+|---|---|---|
+| degrees of freedom | | 5.3 (4.6 to 6.2) |
+| scatter of discharges, rows | 0.105, 0.078 | 0.091, 0.058 |
+| exponent of the current | 0.96 (0.71 to 1.20) | 1.01 (0.75 to 1.26) |
+| power | -0.68 (-0.78 to -0.59) | -0.69 (-0.78 to -0.59) |
+| major radius | 1.96 (1.66 to 2.27) | 1.91 (1.60 to 2.24) |
+| ITER, conventional class | 4.1 s (2.3 to 7.5) | 4.2 s (2.2 to 7.9) |
+| score of left-out devices | 0.03 ± 0.20 | -0.01 ± 0.18 |
+| inside 68 %, 95 % | 13, 15 of 16 | 12, 15 |
+
+The errors do have heavy tails. They belong to single discharges, and a new device is uncertain by the scatter between devices, which hardly changes. The score falls by 0.037 ± 0.019,
+so normal errors stay the default. 16000 draws, no divergent step, \(\hat R\le1.002\), at least 3500 of them effective. Sampling all
+parameters together, as before, is not reliable on this set: chains stay in one place for long, one of three runs ended with \(\hat R\) = 1.006 and the others with 1.012 and 1.27.
 
 ### Averages over laws
 
@@ -213,7 +229,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 
 ### Checks
 
-`test/test_scaling_posterior.f90` and `test/test_law_average.f90`.
+`test/test_scaling_posterior.f90`, `test/test_law_average.f90` and `test/test_smooth_discrepancy.f90`.
 
 | Check | Agreement |
 |---|---|
@@ -221,11 +237,14 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | gradients against differences | 1e-9 |
 | density of all parameters = marginal times conditional density | 7e-13 |
 | limit of wide priors against the restricted likelihood (2), exponents | 2e-9 |
+| Gaussian process against [scikit-learn](https://scikit-learn.org) on twelve rows: marginal likelihood, mean, variance | 4e-10, 1e-10, 5e-12 |
 | marginal likelihood against quadrature in two dimensions | 0.004, 1.2 of its error |
 | new device by update: weights against the full covariance matrix of its rows | 2e-12 |
 | the same, exponents against a fit of all data | within the error of the draws |
-| both routes against each other | within the error of the draws |
+| both routes against each other, and the two samplers for Student errors | within the error of the draws |
+| scatter of the mean of several rows of a new device, normal and Student errors, against its exact value | within the error of the draws |
 | [lme4](https://doi.org/10.18637/jss.v067.i01) on STD5, restricted likelihood without constraint | all printed digits |
+| [NumPyro](https://num.pyro.ai) with the [priors](#priors) ([table](../benchmarks/scaling-physics/README.md#numpyro)) | all seven cases within 0.12 of the standard deviation, ITER within 1.2 % |
 | [NumPyro](https://num.pyro.ai) on the tokamak set ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | exponents within 0.016, 0.05 of their standard deviation, ITER 4.08 s against 4.09 |
 | NumPyro, synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
 | [loo](https://mc-stan.org/loo), weights of seven laws | stacking equal in three digits, pseudo-weights within 0.002 |
@@ -237,7 +256,7 @@ Twelve synthetic devices in three classes:
 | Errors | rows per device | cases | new device inside 68 % | 95 % | all parameters inside 68 % | 95 % | largest \(\chi^2\) of 20 bins (19 ± 6) |
 |---|---|---|---|---|---|---|---|
 | normal | 8 | 10000 | 0.686 ± 0.005 | 0.952 ± 0.002 | 0.675 to 0.690 | 0.943 to 0.952 | 32 |
-| Student | 8 | 970 of 1000 | 0.679 ± 0.015 | 0.935 ± 0.007 | 0.651 to 0.698 | 0.942 to 0.957 | 27 |
+| Student | 8 | 4000 | 0.683 ± 0.007 | 0.945 ± 0.003 | 0.669 to 0.686 | 0.945 to 0.954 | 20.0, mean of 40 groups (19 ± 1) |
 | in the inputs | 8 | 4000 | 0.679 ± 0.007 | 0.941 ± 0.003 | scatter of rows 0.58 | 0.85 | 1668, scatter of rows |
 | in the inputs | 32 | 3998 of 4000 | 0.683 ± 0.007 | 0.952 ± 0.003 | 0.664 to 0.690 | 0.935 to 0.953 | 95, scatter of rows |
 | in the inputs | 128 | 4000 | 0.681 ± 0.007 | 0.954 ± 0.003 | 0.659 to 0.696 | 0.941 to 0.955 | 34, scatter of rows |
@@ -331,7 +350,10 @@ Each statement is linear in \(b\) about the solution and iterated. The draws are
   (Student distribution, 15 degrees of freedom), and of up to 0.045 for the largest of the seven comparisons made here.
   It meets the [criterion](../benchmarks/scaling-physics/protocol.md#criteria) for a default. It stays off because of this margin and because all 16 devices were known before.
 - The marginal likelihood prefers Bohm to no prior and the score does not. The data leave both open: \(\rho_*^{-2}\) lies just outside of the 95 % interval.
-- The data say \(\beta^{-0.95}\), most scans less. Triangularity, rotation and fast ions differ between devices and are in no scan, so this stays open.
+- The data say \(\beta^{-0.95}\), scans in DIII-D and JET about 0. The difference is not one between devices: the rows of DIII-D and JET themselves give -1.0 and -1.2. In JET the published error of the power and the rate
+  of the gas, which the scans hold and the database does not, explain it: with both, \(\beta^{-0.93}\) becomes \(\beta^{-0.18\pm0.06}\). In ASDEX Upgrade the same two turn -1.84 into -1.05 ± 0.23, next to -0.9 of
+  its own scan. In DIII-D the error of the power alone gives -0.76, and the public table has no gas rate
+  ([table](../benchmarks/scaling-physics/README.md#exponent-of-beta-inside-the-devices)). The correction takes the whole 12 % as independent between discharges, so it is the largest possible one.
 
 Sources of (6): Kadomtsev, Sov. J. Plasma Phys. 1, 295 (1975), [Luce, Petty and Cordey 2008](https://doi.org/10.1088/0741-3335/50/4/043001). Conversion of a printed law: both terms of [McDonald et al.
 2006](https://www-pub.iaea.org/MTCD/Meetings/FEC2006/ex_p3-5.pdf), equations (5) and (6), agree within the rounding of the print.
@@ -363,7 +385,9 @@ $$
 - Without the fit of \(c\), measured times are 0.83 of the calculated ones in the mean, rms 0.37 in \(\ln\tau\) over all rows. The devices lie between 0.3 (TFTR, 2 rows) and 1.4 (PBX-M, indented plasma).
   ITER gets 3.0 s, the power law with its data 4.1 s.
 - The marginal likelihood prefers the Gaussian process to the power law by 648. It rates rows of known devices, of which it describes the trends, and says nothing about a new device.
-  Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before, so a larger amplitude or shorter length may raise it further.
+  Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before. With amplitude 1 it is lower by at least 239. With length 0.5 the 500 features leave 56 % of the variance of the process, and the value
+  for amplitude 0.1 equals that of 0.3 and 1. So short a process returns to the calculation half a standard deviation from the rows and does not change the prediction of a new device.
+- Numerical error: 60 cells change \(\ln\tau\) against 240 by 2.0e-5 in the rms of the 6228 rows and by 2.9e-4 at most. 30 and 120 cells show second order. Differences between laws are 1000 times larger.
 - Most of the loss of score comes from TFTR and PBX-M (without them it is 0.17 instead of 0.54), with the linear \(\delta\) from DIII-D instead. The power law fails for TCV, the calculation does not.
 - The rows push some of the eleven inputs far out of their assumed errors: the density peaking by 3.7 ± 0.7 errors and the width of the heating by 3.0 ± 0.9 without \(\delta\). There \(\theta\) stands in for physics that
   the calculation lacks. It is not a measurement of these inputs.
@@ -371,6 +395,56 @@ $$
 - On synthetic devices with a known bias of the calculation the process recovers it inside the data, with a stated error of at most 0.042 of \(\ln\tau\) and true deviations of half the stated error, and returns to the calculation outside (`test/test_smooth_discrepancy.f90`).
 - Cost: the calculation of all rows with derivatives takes 6 s on 16 threads, the Gaussian process with all left-out devices 2.3 h on 48, the other laws minutes.
 - EP5 had a Gaussian process about the power law and found no gain either.
+
+### Other transport for the same plasmas
+
+Two more models of the turbulence and another program agree largely with the closed laws on which devices are too low and too high (correlation 0.87 to 0.996). So most of the deviation belongs to what all of them share, the
+given edge, the profiles of heat and density and the effects left out. The law of the turbulence changes single devices by up to 0.7 in \(\ln\tau\) (NSTX). Three rows of each of 16 tokamaks (TFTR has two), all inputs equal:
+
+| Transport | rows | mean \(\ln\) measured/calculated | rms | scatter of the devices | correlation with the closed laws | score of devices left out minus IPB98(y,2) |
+|---|---|---|---|---|---|---|
+| closed laws | 47 | -0.22 | 0.49 | 0.39 | | -0.79 ± 0.37 |
+| [linear gyrokinetic modes](profile-transport.md#modes) | 47 | -0.34 | 0.54 | 0.38 | 0.97 | -0.59 ± 0.32 |
+| TORAX, Bohm and gyro-Bohm | 47 | -0.02 | 0.54 | 0.52 | 0.87 | -0.68 ± 0.31 |
+| closed laws, 13 conventional tokamaks | 38 | -0.31 | 0.52 | 0.36 | | -0.79 ± 0.41 |
+| linear gyrokinetic modes, the same | 38 | -0.45 | 0.58 | 0.31 | 0.98 | -0.60 ± 0.36 |
+| TORAX, Bohm and gyro-Bohm, the same | 38 | -0.22 | 0.43 | 0.33 | 0.88 | -0.68 ± 0.35 |
+| TORAX, QLKNN, the same | 38 | -0.28 | 0.54 | 0.39 | 0.996 | -0.85 ± 0.40 |
+
+- On the 38 plasmas TORAX with QLKNN and the closed laws differ by 8 % in the rms, the modes and the closed laws by 16 %. Measurement and calculation differ by 50 %.
+- Scatter and correlation are those of the means of the devices. IPB98(y,2), fitted to confinement, has rms 0.21 on the 47 rows.
+- [TORAX](https://github.com/google-deepmind/torax) has its own equations, grid, collisional transport and exchange between electrons and ions. QLKNN is a fit to quasilinear gyrokinetic fluxes of conventional tokamaks. In MAST,
+  NSTX and START its plasma still heats up after 30 confinement times, so it gives no steady state there.
+- Error of TORAX: 50 against 100 cells 0.8 % in the rms, 1.4 % at most. Steps of a quarter of the length change QLKNN by 0.3 % and 1 %.
+- The modes predict a device left out better than the closed laws, by 0.20 ± 0.08 in the score. They still lose against the fitted law, like every transport model here.
+- TFTR (-1.2), JT-60U (-0.6) and ASDEX (-0.5) have lower measured times in all models, PBX-M and NSTX higher ones.
+
+## Edge barrier and core
+
+The confinement time of tokamaks does not tell which part of the energy sits in the edge barrier. A law with a term for each needs the energy of the edge measured in the same rows, and no public table holds it.
+The public database has temperatures and densities on the axis and averaged over the volume, but none at the top of the barrier. The published heights of the [edge barrier](edge-barrier.md) belong to nine other plasmas.
+
+$$
+\ln\tau=\ln\big(e^{A}+e^{C}\big)+\text{deviations of (4)},\quad A=a_0+a\cdot(x-\bar x),\quad C=c_0+c\cdot(x-\bar x),\qquad \ln\tau_\text{edge}=A+\text{deviations}. \tag{10}
+$$
+
+Exchanging \(A\) and \(C\) changes nothing in the first equation. Without the second one only a prior tells the edge from the core. `src/empirical/two_term_law.f90` integrates the deviations exactly and samples the 20 coefficients and the standard deviations.
+
+| Synthetic, 10 devices, 120 rows | error of an exponent of edge, core | sampler |
+|---|---|---|
+| \(\tau\) only | 0.65, 0.31 | chains stay in different maxima |
+| \(\tau_\text{edge}\) in 40 rows too | 0.05, 0.09, truth recovered (\(\chi^2=3.6\) for 6 coefficients) | converged |
+
+| Tokamak set | edge share of JET, 68 % | ITER | result |
+|---|---|---|---|
+| one term | | 4.0 s, 95 % 2.4 to 6.7 | converged |
+| two terms, equal priors, exponents 0 ± 2 | 0.18 to 0.87 | 11 to 188 s (68 %) | several maxima, \(\hat R=1.5\), does not count. One term grows with \(R^{7}\) from a few per cent of the energy |
+| edge with exponents ± 0.2 and height (± 0.5 in \(\ln\)) of the calculated [barrier](edge-barrier.md) | 0.82 to 0.91 | 7.7 s, 95 % 3.0 to 37 | converged, but the edge term takes over nearly the whole energy and its field exponent moves from 1.6 to 0.8, four errors of its prior |
+
+- The third law does not describe the barrier. The calculated height holds 58 % of the energy at the mean of the rows, the fit gives it 97 %. It uses the edge term as the single power law and the core as a small correction.
+- No gain on left-out devices: score -0.29 against 0.00 of one term, a difference of -0.29 ± 0.20 (4 chains of 4000 draws). 14 of its 16 fits are reliable. Without DIII-D or Alcator C-Mod one chain of four stays in another
+  maximum (\(\hat R=1.53\)), which is the ambiguity of the two terms again. It does not change the result: with the best or the worst chain for both devices the difference is -0.26 or -0.30.
+- What the data do determine is the sum: exponents of \(\tau\) in the middle of the data. What is needed: the pressure at the top of the barrier in the rows of the database. 40 such rows would do in the synthetic case.
 
 ## Trends inside and between devices
 
@@ -479,6 +553,8 @@ exponents, because only the product of the inputs is known.
 - No [calculated factor](#configuration-factor) passes the test of trends either. The band without a factor is the result.
 - The L-mode of ASDEX Upgrade lies at 1.12 times ISS95, inside the range of the stellarators.
 - HSX plasmas hold fast electrons, and ISS04 left them out of its fit.
+- The error 0.40 of ISS95 in the [tables](../knowledge/transport.nml) is the rms of these ten levels about the law. HSX is one of them, so its confinement time is no test of that error.
+  The other nine give 0.40 as well, and HSX at -0.32 lies inside. This is the test without its own value.
 
 ### Configuration factor
 

@@ -14,13 +14,14 @@ python -I itpa20.py STD5.csv DB5.2.3.csv # printed least squares of ITPA20, elon
 python -I errors_in_inputs.py data errors.csv; BUILD/scaling_law errors-synthetic.nml
 python -I errors_in_inputs.py fit errors.csv
 python -I numpyro_marginal.py groups.csv numpyro.csv            # 4 min on 24 threads
-python -I numpyro_posterior.py groups.csv student student.csv   # every deviation sampled, more than 20 min, no accepted result yet
+python -I numpyro_posterior.py groups.csv student student.csv   # every deviation sampled, 1 h on 12 threads, no accepted result
+python -I numpyro_posterior.py groups.csv student-t student.csv # discharges integrated out, needs SciPy
 python -I outside.py DB5.2.3.csv STD5.csv       # points for devices outside of the set
 python -I stellarators.py points.csv stellarators.csv; BUILD/scaling_law stellarators.nml
 ```
 
 `calibration.f90` is linked to the library `milca_empirical`: `calibration CASES {normal|student|errors} SEED ROWS`, 4000 cases with normal errors in
-a few minutes on 24 threads.
+a few minutes on 24 threads, with Student errors 20 s per case on two.
 
 | Data | Source | Licence |
 |---|---|---|
@@ -38,7 +39,7 @@ a few minutes on 24 threads.
 | `hierarchy`, `sampled` | all levels, fast route and sampler |
 | `plain` | devices as the only level |
 | `slopes` | exponents that differ between configurations too |
-| `student`, `student-fit` | heavy tails |
+| `student` | heavy tails |
 | `errors-10` to `errors-100`, `errors-synthetic` | share of the published variances that changes from row to row, known law |
 | `prior-*`, `laws-prior-*` | half and twice the scales, half-normal, wider exponents |
 | `laws` | weights of seven laws |
@@ -51,6 +52,7 @@ a few minutes on 24 threads.
 | `hierarchy` | 0.031 ± 0.195 | 13 of 16 | 15 of 16 | 4.09 s | 2.26 to 7.46 | 4129.6 |
 | `sampled` | 0.032 ± 0.198 | 13 | 15 | 4.08 | 2.24 to 7.49 | 4129.4 |
 | `plain` | 0.016 ± 0.225 | 12 | 15 | 4.13 | 2.21 to 7.68 | 3247.2 |
+| `student` | -0.006 ± 0.182 | 12 | 15 | 4.18 | 2.24 to 7.91 | |
 | `prior-half` | 0.045 ± 0.208 | 13 | 15 | 4.08 | 2.28 to 7.30 | 4125.6 |
 | `prior-double` | 0.023 ± 0.187 | 13 | 15 | 4.08 | 2.23 to 7.60 | 4129.3 |
 | `prior-normal` | 0.010 ± 0.189 | 12 | 15 | 4.06 | 2.18 to 7.50 | 4114.4 |
@@ -58,8 +60,6 @@ a few minutes on 24 threads.
 
 `slopes`, with exponents that also differ between configurations, needs the sampler, because the fast route refuses it (\(\hat k=1.0\)). All devices:
 power exponent -0.683 (-0.773 to -0.585) against -0.684, no divergent step, \(\hat R\) 1.005, at least 547 effective draws. Its left-out devices are not computed yet.
-
-`student-fit` is not reported: 35 of 16000 steps diverge, which the protocol does not accept.
 
 ## Tokamak set with NumPyro
 
@@ -79,7 +79,10 @@ power exponent -0.683 (-0.773 to -0.585) against -0.684, no divergent step, \(\h
 The medians of all nine exponents agree within 0.016, which is 0.05 of their standard deviation. The two programs share data, priors and equation, no code.
 
 `numpyro_posterior.py` samples every deviation instead. Its first version, with all of them in units of their standard deviation, had 273 divergent steps of 6000 and
-\(\hat R\) up to 1.03 and does not count by the protocol. The script now samples the exponents of the devices directly. That version has no result yet.
+\(\hat R\) up to 1.03 and does not count by the protocol. The script now samples the exponents of the devices directly. With Student errors 497 of its 16000 steps diverge,
+\(\hat R\) reaches 1.024 and only 265 draws are effective, so it does not count either. Its medians are near those of `student` all the same: degrees of freedom 5.29 against 5.30, power -0.691 against -0.689,
+scatter of discharges 0.0906 and 0.091, of rows 0.0577 and 0.058, every exponent within 0.15 of its standard deviation. The case `student-t` removes the weights and the deviations of the discharges by
+their exact integral, which the script checks by quadrature.
 
 ## Coverage
 

@@ -199,6 +199,15 @@ These rules are hard constraints:
   backend interface with dummy optional methods.
 - Prefer composition over inheritance and explicit/reentrant state over global
   mutable state.
+- **Errors:** code that a solve or an operation can reach never calls `stop` or
+  `error stop`, including code in fortfem and fortsparse on that path. A
+  failure travels back as a status, Go style: the last dummy argument is the
+  status, the caller checks it right after the call and returns at once.
+  Operations exposed to C or Python report the fortad codes (0 success,
+  1 invalid input, 2 not converged, 3 singular, 4 derivative unavailable,
+  5 internal). A failed value is never differentiated, an undefined
+  derivative (an axis on a mesh node or edge) is code 4 and never a silent
+  zero, and error estimates are outputs, not statuses.
 - Extract a reusable abstraction at the latest responsible moment after real
   implementations/consumers reveal the seam. Do not create architecture
   ceremony merely to resemble a diagram.
@@ -483,12 +492,22 @@ optimization. Planned scope is not implemented functionality.
   `ctest --test-dir build -j 32 -L <class> -LE slow` (or configure the
   `dev-fast` preset and run `ctest --preset <class>`). Run only the tests
   affected by a change; never the full suite.
-- When several agents work at once, builds and tests run on the cluster with
-  `scripts/remote_check.sh [-f] TARGET... -- CTEST_ARGUMENTS` (`-f`: ffc), called in the working
-  copy. It takes the changed files, compiles only what they affect and returns
-  the output and exit status of ctest. Here only single files are compiled and
-  tests of a few seconds run. Runs of other codes and every case over a minute
-  go to the cluster as well.
+- **Small before large, fast before full.** Every model climbs four steps, and a
+  step starts when the one before has passed:
+  1. one term, operator, orbit or mode in seconds, against an exact value or an
+     open code with the same settings and the same small grid;
+  2. a coarse case with all terms in at most five minutes in both codes, 1 %
+     apart or with the cause shown;
+  3. speed: profile that case on CPU and GPU, best known algorithm first, until
+     the full case fits into an hour on one node or card. GPUs are few, so the
+     CPU path is optimised as well;
+  4. the full case, with checkpoints, a stated question and an expected time.
+- Builds and short tests use whatever is free: work Macs, institute PCs through
+  Condor, a free node or card of the clusters. `scripts/remote_check.sh [-f]
+  TARGET... -- CTEST_ARGUMENTS` (`-f`: ffc), called in the working copy, builds
+  on the cluster and returns the exit status of ctest. On the development host
+  only single files are compiled and tests of a few seconds run. No run of hours
+  waits in a queue before the small case has passed.
 
 ## Communication
 

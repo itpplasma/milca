@@ -1,0 +1,9 @@
+! Steady tokamak at 0.9 MA for the test plasma_evolution_steady, without a limit of iota by sawteeth
+&nested_input
+  nfp = 1, mpol = 1, ntor = 0, phiedge = 3.4
+  rbc(0,0) = 1.7, rbc(0,1) = 0.6, zbs(0,1) = 0.9
+  iota = 0.9, -0.6
+  bootstrap = T, transport_file = 'evolution_steady-profiles.nml', total_current = 9e5
+  radial_elements = 16, map_mpol = 10
+  wout_file = 'wout_steady.nc'
+/

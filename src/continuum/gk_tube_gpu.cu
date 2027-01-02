@@ -422,7 +422,7 @@ extern "C" int NAME(gk_gpu_create)(const int* n, const double* p, const double* 
         TRY(cufftPlanMany(&plan, 1, one, one, 1, len, one, 1, len, FFT_C2C, count*nvel)); s->chains.push_back({plan, at});
         for (auto& l : b.second) { for (int e = 0; e < len; e++, c++) { if (c >= points) return -2;
                 mode[c] = l[e/d.nz]*d.nz + e%d.nz; base[c] = (int)(at + e); length[c] = len;
-                double k = (e < len/2 + 1 ? e : e - len)/(double)links; wave[2*c] = l[0] < d.nkx && 2*e == len ? 0 : k; wave[2*c + 1] = fabs(k); }
+                double k = (e < len/2 + 1 ? e : e - len)/(double)links; wave[2*c] = l[0] < d.nkx && 2*e == len && kx[l[0]] < 0 ? -k : k; wave[2*c + 1] = fabs(k); }
             at += (size_t)len*nvel; } }
     if (c != points) return -2;
     TRY(s->load(t.mode, mode.data(), points)); TRY(s->load(t.base, base.data(), points)); TRY(s->load(t.length, length.data(), points)); TRY(s->load(t.wave, wave.data(), 2*points));

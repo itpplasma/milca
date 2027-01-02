@@ -23,8 +23,15 @@
 !! (k) ions of ever higher energy only dilute the others: the growth rate without them within their
 !!     density over their temperature, for both distributions.
 !! (l) fast Maxwellian ions in resonance with their drift, in a uniform field and potential, against the
+<<<<<<< HEAD
 !!     integral over both velocities. Limit: error of the rule in ln E, 5e-4, and of the pitch cells;
 !! (m) the same with the responses to A and dB_par, their field equations included
+=======
+!!     integral over both velocities. Limit: error of the rule in ln E, 5e-4, and of the pitch cells
+!! (m) collisions on a line with many wells, magnetic fluctuations and three parts: moments of a given
+!!     field against the matrix times this field, which share the orbits but not their sums, the
+!!     heat at a single energy E against E times the density, and M'(omega) against differences
+>>>>>>> origin/main
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -89,6 +96,7 @@ program test_gk_line
     call born_on_straight_orbits()
     call hot_in_resonance()
     call rounded_maxima()
+    call many_wells()
 
     ! (d)
     call gk_line_setup(t, 24, 12, 16)
@@ -372,6 +380,34 @@ contains
         call gk_line_matrix(line, one, 0.4_dp, w, rounded)
         call check('maxima apart by rounding', maxval(abs(rounded - equal))/maxval(abs(equal)), 1e-7_dp)
     end subroutine rounded_maxima
+
+    subroutine many_wells()
+        type(gk_line_t) :: line
+        integer, parameter :: points = 120
+        real(dp), parameter :: pi = acos(-1.0_dp), step = 1e-4_dp
+        complex(dp) :: field(points, 2), cells(2*points, 2*points), total(2*points), &
+            parts(3, 2*points), heat(3, 2*points), ahead(2*points, 2*points), behind(2*points, 2*points), &
+            change(2*points)
+        integer :: i
+        line%dl = 0.1_dp; line%beta = 0.01_dp
+        line%bmag = [(1 - 0.05_dp*cos(2*pi*i/40.0_dp) - 0.1_dp*cos(2*pi*i/13.0_dp), i=1, points)]
+        line%wave2 = [(1 + (i/60.0_dp - 1)**2, i=1, points)]
+        line%curvature = [(0.3_dp*cos(0.2_dp*i), i=1, points)]; line%gradb = line%curvature
+        call gk_line_setup(line, 8, 4, 4, 3)
+        line%energy = line%energy(2:2); line%weight = line%weight(2:2)
+        field = reshape([(cmplx(cos(0.3_dp*i), sin(0.7_dp*i), dp), i=1, 2*points)], [points, 2])
+        call response(line, one(1), 0.4_dp, w, cells)
+        call response(line, one(1), 0.4_dp, w, parts, heat=heat, phi=field)
+        total = matmul(reshape(field, [2*points]), cells)
+        call check('moments of a field', maxval(abs(parts(1, :) + one(1)%fprim*parts(2, :) &
+            + one(1)%tprim*parts(3, :) - total))/maxval(abs(total)), 1e-12_dp)
+        call check('heat at one energy', maxval(abs(heat - line%energy(1)*parts))/maxval(abs(heat)), 1e-14_dp)
+        call gk_line_matrix(line, one, 0.4_dp, w, cells, reshape(field, [2*points]), change)
+        call gk_line_matrix(line, one, 0.4_dp, w + step, ahead)
+        call gk_line_matrix(line, one, 0.4_dp, w - step, behind)
+        total = matmul(ahead - behind, reshape(field, [2*points]))/(2*step)
+        call check('derivative in omega, many wells', maxval(abs(total - change))/maxval(abs(change)), 1e-5_dp)
+    end subroutine many_wells
 
     function reference(k) result(om)
         !! Root of the flux tube on 32 points per turn, 32 v_par and 16 mu nodes

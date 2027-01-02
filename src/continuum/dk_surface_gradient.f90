@@ -82,7 +82,8 @@ contains
             zeta(nm, nt), electric(nm), mean(n, 0:point%lmax, nm))
         call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, s%lnlambda, &
             s%grid, s%model, s%n_leg, d, iterations, status, electric_rate=rate, solution=h, &
-            drives=[.true., .true., .false.], weights=weights, adjoint=lambda, adjoint_mean=zeta)
+            drives=[.true., .true., .false.], weights=weights, adjoint=lambda, adjoint_mean=zeta, &
+            gpu=s%gpu)
         if (status /= SURFACE_OK) return
         do a = 1, ns
             call dk_surface_electric_scale(1.0_dp, vt(a), s%grid%x(2:), ratio(:, a), &

@@ -732,9 +732,8 @@ set_tests_properties(current_diffusion_torax PROPERTIES TIMEOUT 120 PROCESSORS 4
 add_executable(profile_transport app/profile_transport.f90)
 target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
 # Needs the ITPA confinement database, which is not part of this repository
-add_executable(benchmark_transport_mean EXCLUDE_FROM_ALL
-    benchmarks/scaling-physics/scaling_table.f90 benchmarks/scaling-physics/transport_mean.f90)
-target_link_libraries(benchmark_transport_mean PRIVATE milca_ideal_vmec)
+add_executable(benchmark_transport_mean EXCLUDE_FROM_ALL benchmarks/scaling-physics/transport_mean.f90)
+target_link_libraries(benchmark_transport_mean PRIVATE milca_ideal_vmec benchmark_scaling_table)
 add_executable(test_profile_transport test/test_profile_transport.f90)
 target_link_libraries(test_profile_transport PRIVATE milca_ideal_flux_charts milca_quantum)
 foreach(case parabola threshold neoclassical exchange sources balance derivatives order
@@ -759,6 +758,26 @@ add_test(NAME profile_evolution_torax COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-torax)
 set_tests_properties(profile_evolution_torax PROPERTIES TIMEOUT 60)
 milca_test_labels(profile_evolution_torax fast CLASSES mhd TARGETS profile_evolution)
+add_executable(test_plasma_evolution test/test_plasma_evolution.f90)
+target_link_libraries(test_plasma_evolution PRIVATE milca_ideal_vmec)
+add_test(NAME plasma_evolution_energy COMMAND test_plasma_evolution)
+set_tests_properties(plasma_evolution_energy PROPERTIES TIMEOUT 60
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(plasma_evolution_energy fast CLASSES mhd TARGETS test_plasma_evolution)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-steady)
+add_test(NAME plasma_evolution_steady COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_evolution_current.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:profile_evolution> ${CMAKE_SOURCE_DIR}/test/data
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-steady)
+set_tests_properties(plasma_evolution_steady PROPERTIES TIMEOUT 60
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(plasma_evolution_steady fast CLASSES mhd apps TARGETS nested_equilibrium profile_evolution)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-current-torax)
+add_test(NAME plasma_evolution_torax COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_evolution_current_torax.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:profile_evolution> ${CMAKE_SOURCE_DIR}/benchmarks
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-current-torax)
+set_tests_properties(plasma_evolution_torax PROPERTIES TIMEOUT 60
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(plasma_evolution_torax fast CLASSES mhd apps TARGETS nested_equilibrium profile_evolution)
 add_executable(test_itg_lines test/test_itg_lines.f90)
 target_link_libraries(test_itg_lines PRIVATE milca)
 foreach(case circular faces fluxes tangent)
@@ -786,10 +805,10 @@ endforeach()
 target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90
     src/import/impurity_transport.f90 src/import/profile_kinetic.f90
     src/import/profile_turbulence.f90 src/import/profile_case.f90 src/import/profile_ledger.f90
-    src/import/steady_plasma.f90)
+    src/import/steady_plasma.f90 src/import/plasma_evolution.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
-foreach(case symmetry ambipolar steady)
+foreach(case symmetry ambipolar steady ions)
     add_test(NAME neoclassical_chart_${case} COMMAND test_neoclassical_chart ${case})
     set_tests_properties(neoclassical_chart_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
@@ -833,7 +852,7 @@ add_test(NAME fast_orbits_equilibrium COMMAND nested_equilibrium
 set_tests_properties(fast_orbits_equilibrium PROPERTIES TIMEOUT 120 FIXTURES_SETUP fast_orbits
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(fast_orbits_equilibrium fast CLASSES mhd TARGETS nested_equilibrium)
-foreach(case slowing losses exchange births surface reactions)
+foreach(case slowing losses places exchange births surface reactions)
     add_test(NAME fast_orbits_${case} COMMAND test_fast_orbits ${case} wout_tokamak.nc
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/fast-orbits)
     set_tests_properties(fast_orbits_${case} PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED fast_orbits
@@ -917,6 +936,20 @@ set_tests_properties(steady_plasma_beam PROPERTIES TIMEOUT 120
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(steady_plasma_beam fast CLASSES mhd apps
     TARGETS test_steady_plasma nested_equilibrium neutral_beam)
+set(case ${CMAKE_BINARY_DIR}/steady-plasma/ash)
+file(MAKE_DIRECTORY ${case})
+add_test(NAME steady_plasma_ash WORKING_DIRECTORY ${case}
+    COMMAND sh -c "cp ${CMAKE_SOURCE_DIR}/examples/steady-plasma/iter*.nml . \
+        && sed -i 's/model%zeff.*model%fuel/model%helium = 0.05, model%fuel/' iter-profiles.nml \
+        && $<TARGET_FILE:nested_equilibrium> --config iter.nml \
+        && mv output/nested_equilibrium.nc ash.nc \
+        && sed -i 's/model%helium/model%zeff = 1.1, &/' iter-profiles.nml \
+        && $<TARGET_FILE:nested_equilibrium> --config iter.nml \
+        && $<TARGET_FILE:test_steady_plasma> ash ash.nc output/nested_equilibrium.nc")
+set_tests_properties(steady_plasma_ash PROPERTIES TIMEOUT 240
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(steady_plasma_ash fast CLASSES mhd apps
+    TARGETS test_steady_plasma nested_equilibrium)
 add_executable(test_fast_pressure test/test_fast_pressure.f90)
 target_link_libraries(test_fast_pressure PRIVATE milca_ideal_vmec)
 foreach(case alphas split current shift)

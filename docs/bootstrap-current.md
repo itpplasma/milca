@@ -44,6 +44,11 @@ $$
 
 Prefactors and Coulomb logarithms: (A13) to (A16) of [2].
 
+Hydrogen with impurities: \(Z\) is the effective charge, \(p_i\) and its gradients are sums over all ions. In \(\nu_{*i}\propto n_iZ^4\) the product becomes
+\(\sum_bn_bZ_b^2=n_eZ_{\rm eff}\), since a hydrogen ion collides with all ions. This is the charge of Koh et al. [5] for hydrogen. \(n_iZ_{\rm eff}^4\), as
+(A14) of [2] reads, is meant for one kind of ions and gives 6 times the collisions at \(Z_{\rm eff}=2.5\). The current of the case with carbon [below](#several-kinds-of-ions) is then
+35 % instead of 10.5 % above the drift-kinetic one.
+
 ## Drift kinetics
 
 Without symmetry no formula for \(\langle j\cdot B\rangle\) holds. The current and the fluxes then follow from the
@@ -67,6 +72,8 @@ of species \(a\).
   \(\sum_a q_a\langle\Gamma_a\cdot\nabla\psi\rangle=0\). A scan with pitch-angle scattering finds the stable root and secant
   steps with the full operator reduce the net current to 0.1 % of the sum of both fluxes. In a field with broken helical
   symmetry the ion flux at the root of pitch-angle scattering is 2.2 times the electron flux, so the second step is needed.
+- Several kinds of ions, each with charge, mass, density and temperature: `options%ion_charge`, `ion_mass`, `ion_density`, `ion_temperature` of
+  `neoclassical_surfaces`, up to 12. Their charge has to be that of the electrons within 0.1 %, otherwise the program stops.
 - In the equilibrium (4) is solved at a few radii. Between them \(\langle j\cdot B\rangle\) over
 
   $$
@@ -108,6 +115,16 @@ $$
   on it, and both steps repeat until \(I\) changes by less than
   `current_tolerance` of its maximum. The first current comes from the start map
   and the input `iota`.
+
+## Numerical errors
+
+`neoclassical_surfaces` prints an error in front of its table: twice the sum of the changes with two thirds of the
+points on the surface, two thirds of the polynomials in \(\xi\) and one element less in speed, each on its own, since
+together they may cancel. While the polynomials do not resolve the layer at the trapped orbits, the error falls with
+the inverse of their number, and the change is half of it. The estimate is no bound. It leaves out the equilibrium, the
+harmonics of the Boozer angles and the models. A field taken as symmetric loses the fluxes of its asymmetry, which
+the program says and the error does not hold. It costs about as much as the solution again or twice that, `errors = F`
+skips it.
 
 ## Results
 
@@ -188,6 +205,18 @@ the particle flux and of the flux of kinetic energy.
 
 ## Tests
 
+### Several kinds of ions
+
+Deuterium with carbon, \(Z_{\rm eff}=2.5\), in the field \(|B|=1+0.1\cos\theta+0.03\sin2\theta\) of a tokamak with \(\iota=5.3\), \(T_e\approx1.1\) keV, \(T_i\approx1.6\) keV, Coulomb logarithms 17
+(test `neoclassical_chart_ions`, which lists the plasma). SFINCS: 51 angles, 180 polynomials, 10 speeds, last change at most 0.3 %. MILCA changes by at most 0.5 % with 100 polynomials and 12 elements in speed.
+
+| | \(\langle j\cdot B\rangle\) (T A/m²) | \(\Gamma_e\) (m⁻³ s⁻¹) | \(\Gamma_D\) | \(\Gamma_C\) |
+| --- | --- | --- | --- | --- |
+| SFINCS | 2.2611e4 | 7.3452e16 | 2.9715e17 | -3.6993e16 |
+| MILCA, 31 × 60, over SFINCS | -0.38 % | -0.04 % | -0.52 % | 0.04 % |
+
+Two halves of one kind of ions give the fluxes of the whole within 1.3e-7. The charge that the ions carry out is that of the electrons within 0.2 %.
+
 `bootstrap_current_*`: (2) against simsopt, (3) against quadrature for
 the solver's map and for any flux chart, the extrema of \(|B|\) between grid points, (7) against Ampère's law on the solved field, and the QA
 equilibrium against the published profiles. `neoclassical_chart`: a helically symmetric field in one and in two angles
@@ -209,3 +238,5 @@ equilibrium file to SI units.
 1. A. Redl et al., Phys. Plasmas 28, 022502 (2021).
 2. M. Landreman, S. Buller, M. Drevlak, Phys. Plasmas 29, 082501 (2022).
 3. Data of [2], [doi:10.5281/zenodo.6810762](https://doi.org/10.5281/zenodo.6810762), CC BY 4.0.
+4. R. Hager, C. S. Chang, Phys. Plasmas 23, 042503 (2016), (1) of [PPPL-5244](https://bp-pub.pppl.gov/pub_report/2016/PPPL-5244%20Report.pdf).
+5. S. Koh et al., Phys. Plasmas 19, 072505 (2012), as quoted in [4].

@@ -1,8 +1,9 @@
-"""The model of protocol.md in NumPyro with every deviation of a discharge sampled explicitly.
+"""The model of protocol.md in NumPyro with the deviations of the groups sampled explicitly.
 
-Usage: numpyro_posterior.py groups.csv {normal|student} OUTPUT.csv
+Usage: numpyro_posterior.py groups.csv {normal|student|student-t} OUTPUT.csv
 Needs numpyro (Apache 2.0). MILCA integrates the discharges out, here they and the weights of Student
-errors are parameters, so the two share the data and the priors, not the likelihood.
+errors are parameters, so the two share the data and the priors, not the likelihood. student-t: the rows of a
+discharge follow their multivariate Student distribution, which has neither its deviation nor its weight as parameter.
 """
 import csv
 import sys
@@ -41,6 +42,32 @@ basis = np.linalg.svd(change[None])[2][1:].T
 fixed = change * goal / length**2
 
 
+count = np.bincount(shot)
+
+
+def student_t(r, h, t2, nu):
+    """ln density of the residuals r, a discharge with m rows having the scale matrix h 1 + t2 11'."""
+    total = jnp.zeros(len(count)).at[shot].add(r)
+    square = jnp.zeros(len(count)).at[shot].add(r**2)
+    q = (square - t2 / (h + t2 * count) * total**2) / h
+    gamma = jax.scipy.special.gammaln
+    return jnp.sum(gamma((nu + count) / 2) - gamma(nu / 2) - count / 2 * jnp.log(nu * jnp.pi)
+                   - ((count - 1) * jnp.log(h) + jnp.log(h + t2 * count)) / 2 - (nu + count) / 2 * jnp.log1p(q / nu))
+
+
+# Against the same distribution as a mean of normal ones over the weight, discharges of up to three rows
+if errors == "student-t":
+    from scipy import integrate, stats as known
+    for r in ([0.3], [0.3, -0.1], [0.3, -0.1, 0.4]):
+        m, keep_count, keep_shot = len(r), count, shot
+        cover = 0.04 * np.eye(m) + 0.09
+        value = integrate.quad(lambda w: known.gamma.pdf(w, 2.5, scale=1 / 2.5)
+                               * known.multivariate_normal.pdf(r, np.zeros(m), cover / w), 0, np.inf, epsabs=1e-13)[0]
+        count, shot = np.array([m]), np.zeros(m, int)
+        assert abs(float(student_t(jnp.array(r), 0.04, 0.09, 5.0)) - np.log(value)) < 1e-8
+        count, shot = keep_count, keep_shot
+
+
 def model():
     half = lambda: dist.TruncatedDistribution(dist.StudentT(3.0, 0.0, 0.5), low=0.0)
     level = numpyro.sample("level", dist.Normal(0, 5))
@@ -57,16 +84,20 @@ def model():
     slope = numpyro.sample("e_slope", dist.Normal(0, s_slope).expand([16, 9]).to_event(2))
     mean += jnp.sum(inside * slope[device], 1)
     factor = 1.0
-    if errors == "student":
+    if errors != "normal":
         t = numpyro.sample("t", dist.Normal(2, 1))
         nu = numpyro.deterministic("nu", 1 + jnp.exp(t))
+    if errors == "student-t":
+        numpyro.factor("y", student_t(y - mean, scale["s_row"]**2, scale["s_shot"]**2, nu))
+        return
+    if errors == "student":
         weight = numpyro.sample("weight", dist.Gamma(nu / 2, nu / 2).expand([shot.max() + 1]).to_event(1))
         factor = 1 / jnp.sqrt(weight[shot])
     shift = scale["s_shot"] * unit("e_shot", [shot.max() + 1])[shot]
     numpyro.sample("y", dist.Normal(mean + factor * shift, factor * scale["s_row"]), obs=y)
 
 
-sampler = MCMC(NUTS(model, target_accept_prob=0.95, max_tree_depth=11), num_warmup=2000, num_samples=4000,
+sampler = MCMC(NUTS(model, target_accept_prob=0.99 if errors == "student-t" else 0.95, max_tree_depth=11), num_warmup=2000, num_samples=4000,
                num_chains=4, progress_bar=False)
 sampler.run(jax.random.PRNGKey(1))
 draws = sampler.get_samples(group_by_chain=True)

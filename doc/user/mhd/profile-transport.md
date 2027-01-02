@@ -33,6 +33,7 @@ in eV. `rho` is the square root of the normalized toroidal flux.
 | `beam_shares(1:3, 1:2)` | parts of the power of each beam at the full energy, a half and a third of it | 1, 0, 0 |
 | `model%ripple` | effective ripple to the power 3/2, from `wells_eps_eff` | 0 |
 | `model%convection` | factor on the heat \(\frac52T\Gamma\) that particles carry, 0 if the diffusivities are effective ones that hold it | 1 |
+| `model%limit_reversed` | factor with which negative magnetic shear raises the threshold of the closed ion law, 1 takes the absolute value of the shear | 0 |
 | `kinetic_radii` | with `equilibrium`: number of radii at which the drift-kinetic equation gives the collisional heat flux, and with `solve_density` the particle flux, 0 takes closed laws | 0 |
 | `neoclassical%...`, `boozer` | its settings as in [`nested_equilibrium`](../nested-equilibrium.html#bootstrap-current), harmonics of the Boozer angles | , 16, 12 |
 | `tungsten` | density of tungsten over \(n_e\) at `edge`, which radiates in coronal equilibrium, dilutes the fuel and raises \(Z_{\rm eff}\) ([equations](https://github.com/itpplasma/milca/blob/main/docs/impurity-transport.md)). Its neoclassical flux counts in a tokamak, and in a stellarator with `kinetic_radii`. A stellarator needs `kinetic_radii`, `mode_radii` or `tungsten_diffusion` | 0 |

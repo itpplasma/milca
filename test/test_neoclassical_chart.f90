@@ -36,7 +36,8 @@ program test_neoclassical_chart
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_chart_surfaces, bootstrap_parallel
     use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
-        neoclassical_surface_t, neoclassical_geometry, NEOCLASSICAL_OK
+        neoclassical_surface_t, neoclassical_geometry, NEOCLASSICAL_OK, NEOCLASSICAL_BAD_INPUT
+    use milca_coulomb_logarithm, only: coulomb_ions
     use milca_dk_ambipolar, only: ambipolar_surface_t
     use milca_profile_geometry, only: profile_geometry_t, geometry_chart
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
@@ -63,6 +64,7 @@ program test_neoclassical_chart
     select case (which)
     case ('symmetry'); call symmetry()
     case ('ambipolar'); call ambipolar()
+    case ('ions'); call ions()
     case ('steady'); call steady_temperature()
     case default; error stop 'unknown case'
     end select
@@ -99,6 +101,67 @@ contains
         print '(a,es10.2)', 'electric field ', s(1)%parallel/reference%parallel - 1
         if (abs(s(1)%parallel/reference%parallel - 1) > 0.02_dp) error stop 'electric field'
     end subroutine symmetry
+
+    subroutine ions()
+        ! One kind of ions as two halves is the same plasma. Deuterium with carbon at an effective
+        ! charge of 2.5 against SFINCS (BSD, commit in docs/bootstrap-current.md) with 51 angles, 180
+        ! Legendre polynomials and 10 speeds, whose last change with any of them is 0.3 %. One kind
+        ! of ions with that charge differs, because like ions damp no flow that they share.
+        real(dp), parameter :: other(4) = [2.2611e4_dp, 7.3452e16_dp, 2.9715e17_dp, -3.6993e16_dp]
+        real(dp), parameter :: share = 0.05_dp !! of carbon in the electrons
+        real(dp) :: density(2), one, deviation(4)
+        ! 4e13 cm^-3 of deuterium at 3 keV and 2e12 cm^-3 of carbon at 0.5 keV give 16.196 by the
+        ! NRL formula in its own units, whose constant 23 is 29.91 in m^-3 and 30 here
+        if (abs(coulomb_ions(4e19_dp/3000 + 36*2e18_dp/500, 6.0_dp, 2.014_dp, 3000.0_dp, 12.011_dp, &
+            500.0_dp) - 16.196_dp) > 0.1_dp) error stop 'Coulomb logarithm of unlike ions'
+        density = 5e19_dp*[1.0_dp, -0.5_dp]
+        call solve(tokamak, 1, 0)
+        reference = s(1)
+        options%ion_charge(:2) = 1
+        options%ion_density(:2, 1) = 0.3_dp*density; options%ion_density(:2, 2) = 0.7_dp*density
+        options%ion_temperature(:2, 1) = 1200*[1.0_dp, -0.7_dp]
+        options%ion_temperature(:2, 2) = options%ion_temperature(:2, 1)
+        call solve(tokamak, 1, 0)
+        ! The solver stops at a residual of 1e-10. The common flow of the ions, which only the
+        ! electrons damp, is known less well
+        call equal(1e-6_dp, 'two halves of the ions')
+        if (abs(s(1)%ion_particle(1)/s(1)%ion_particle(2)/(3.0_dp/7) - 1) > 1e-6_dp) &
+            error stop 'share of each half'
+        options%ion_charge(2) = 6; options%ion_mass(2) = 12.011_dp
+        options%logarithms = 17; options%ntheta = 31; options%legendre = 60
+        options%ion_density(:2, 1) = (1 - 6*share)*density; options%ion_density(:2, 2) = share*density
+        ! A steep temperature of the ions shows its coefficient
+        options%ion_temperature(:2, 1) = 2400*[1.0_dp, -0.95_dp]
+        options%ion_temperature(:2, 2) = options%ion_temperature(:2, 1)
+        call solve(tokamak, 1, 0)
+        print '(a, 3es14.6)', 'charge through the surface, electrons, ions ', s(1)%particle(1), &
+            s(1)%ion_charge, s(1)%ion_particle(2)
+        if (abs(s(1)%ion_charge/s(1)%particle(1) - 1) > 5e-3_dp) error stop 'radial current'
+        deviation = [s(1)%parallel, s(1)%particle(1), s(1)%ion_particle]/other - 1
+        print '(a, 4f9.5)', 'deuterium and carbon over SFINCS, current and fluxes ', deviation
+        if (any(abs(deviation) > 0.01_dp)) error stop 'deuterium and carbon'
+        ! The formula with the collisions of deuterium with both kinds of ions, in both the Coulomb
+        ! logarithms of the plasma. The fit misses by 10.5 % here. The limit only tells this from the
+        ! 35 % with the effective charge to the fourth power.
+        options%logarithms = 0
+        call solve(tokamak, 1, 0)
+        call bootstrap_chart_surfaces(tokamak, 1, 1.0_dp, rho, 65, 1, surface, status)
+        plasma%z = 2.5_dp; plasma%ions = 1 - 5*share; plasma%ion = 2400*[1.0_dp, -0.95_dp]
+        formula = bootstrap_parallel(surface(1), plasma, 1)
+        print '(a, 2es14.6)', 'deuterium and carbon, drift kinetics and formula ', s(1)%parallel, formula
+        if (abs(formula/s(1)%parallel - 1) > 0.15_dp) error stop 'formula for a mixture'
+        ! The same pressure of one kind of ions
+        options%logarithms = 17
+        options%ion_charge = 0
+        plasma%ion = plasma%ion*plasma%z*plasma%ions; plasma%ions = 0
+        call solve(tokamak, 1, 0)
+        one = s(1)%parallel
+        print '(a, es14.6)', 'one kind of ions ', one
+        if (abs(one/other(1) - 1) < 0.05_dp) error stop 'one kind'
+        options%ion_charge(:2) = [1, 6]; options%ion_density(1, 1) = 1.01_dp*options%ion_density(1, 1)
+        call neoclassical_surfaces(tokamak, 1, 1.0_dp, rho, plasma, options, s, status)
+        if (status /= NEOCLASSICAL_BAD_INPUT) error stop 'plasma with a charge'
+    end subroutine ions
 
     subroutine classical(field, nfp, helicity)
         ! |grad psi| = |B| in this field, which leaves (B0/(G q))^2 of the tokamak

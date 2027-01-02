@@ -34,6 +34,8 @@ module milca_bundle_run
         logical :: errors = .false.
         real(dp) :: hydrogen_mass = 2, zeff_mean = 1, share(2) = 0 !! of D and T in the electrons
         integer :: impurity = 6
+        !> Density, temperature and charge of each kind of ions at the nodes, and its mass [u]
+        real(dp), allocatable :: each_density(:, :), each_temperature(:, :), each_charge(:, :), mass(:)
     end type plasma_t
 
     type :: shells_t
@@ -124,6 +126,9 @@ contains
         p%density_error = 0; p%temperature_error = 0; p%deuterium = 0; p%tritium = 0
         allocate (charges(size(self%ions)), source=0.0_dp)
         allocate (hydrogen(4), source=0.0_dp)
+        allocate (p%each_density(nodes, size(self%ions)), p%each_temperature(nodes, size(self%ions)), &
+            p%each_charge(nodes, size(self%ions)))
+        p%mass = self%ions%a
         do k = 1, nodes
             p%density(k) = between(self%rho, self%density, p%rho(k))
             p%temperature(k) = between(self%rho, self%temperature, p%rho(k))
@@ -138,11 +143,9 @@ contains
                     t = between(self%rho, o%temperature, p%rho(k))
                     ni = ni + n; most = most + n*t
                     p%pressure(k) = p%pressure(k) + charge*n*t
-                    if (allocated(o%charge)) then
-                        p%zeff(k) = p%zeff(k) + n*between(self%rho, o%charge, p%rho(k))**2
-                    else
-                        p%zeff(k) = p%zeff(k) + n*o%z**2
-                    end if
+                    p%each_density(k, j) = n; p%each_temperature(k, j) = t; p%each_charge(k, j) = o%z
+                    if (allocated(o%charge)) p%each_charge(k, j) = between(self%rho, o%charge, p%rho(k))
+                    p%zeff(k) = p%zeff(k) + n*p%each_charge(k, j)**2
                     if (allocated(o%fast)) p%zeff(k) = p%zeff(k) + o%z**2*between(self%rho, o%fast, p%rho(k))
                     charges(j) = charges(j) + p%x(k)*n*o%z**2
                     i = nint(o%a)
@@ -194,22 +197,18 @@ contains
         type(shop_t), intent(inout) :: shop
         real(dp), parameter :: per_reaction = reaction_energy(CHANNEL_DT)*1.0e6_dp*charge
         type(shells_t) :: many, few
-        real(dp) :: fine(5), coarse(5), moved(5, 2), input(5), edge_error
+        real(dp) :: fine(5), coarse(5), input(5), edge_error
         real(dp), dimension(2) :: e, i, n !! with many and few shells
         integer :: k
         real(dp) :: start
         start = seconds()
         many = shells(eq, nfp, 40); few = shells(eq, nfp, 20)
-        call integrate(p, many, [0.0_dp, 0.0_dp], fine)
-        call integrate(halved(p), few, [0.0_dp, 0.0_dp], coarse)
+        call integrate(p, many, fine)
+        call integrate(halved(p), few, coarse)
         edge_error = 0
         if (allocated(self%gfile)) edge_error = volume_error(shop%directory//'/'//shop%equilibrium, fine(1))
         input = -1
-        if (p%complete .and. p%errors) then
-            call integrate(p, many, [1.0_dp, 0.0_dp], moved(:, 1))
-            call integrate(p, many, [0.0_dp, 1.0_dp], moved(:, 2))
-            input = sqrt((moved(:, 1) - fine)**2 + (moved(:, 2) - fine)**2)
-        end if
+        if (p%complete .and. p%errors) call moved_integrals(self, many, fine, input)
         call done(shop, 'account', '', seconds() - start)
         ! Errors of shells, nodes and of the shape of the last surface add to each integral
         coarse = abs(fine - coarse) + edge_error*abs(fine)
@@ -299,32 +298,71 @@ contains
         end subroutine thin
     end function halved
 
-    subroutine integrate(p, grid, shift, sums)
-        !! Volume, energy [J], bremsstrahlung [W], D-T reactions [1/s], electrons. shift moves
-        !! density and temperature of all species by that many standard deviations of the electrons
+    subroutine moved_integrals(self, grid, sums, input)
+        !! Standard deviations of the integrals from independent errors: density of all species
+        !! together, which keeps the plasma neutral, temperature of the electrons and all ions that
+        !! state no error of their own, and density and temperature of each ion that states one
+        type(bundle_t), intent(in) :: self
+        type(shells_t), intent(in) :: grid
+        real(dp), intent(in) :: sums(5)
+        real(dp), intent(out) :: input(5)
+        type(bundle_t) :: b
+        integer :: j
+        input = 0
+        b = self
+        b%density = self%density + self%density_error
+        do j = 1, size(self%ions)
+            b%ions(j)%density = self%ions(j)%density*(b%density/self%density)
+            if (allocated(self%ions(j)%fast)) b%ions(j)%fast = self%ions(j)%fast*(b%density/self%density)
+        end do
+        call move()
+        b%temperature = self%temperature + self%temperature_error
+        do j = 1, size(self%ions)
+            if (.not. allocated(self%ions(j)%temperature_error)) b%ions(j)%temperature = &
+                self%ions(j)%temperature*(b%temperature/self%temperature)
+        end do
+        call move()
+        do j = 1, size(self%ions)
+            if (allocated(self%ions(j)%density_error)) then
+                b%ions(j)%density = self%ions(j)%density + self%ions(j)%density_error
+                call move()
+            end if
+            if (allocated(self%ions(j)%temperature_error)) then
+                b%ions(j)%temperature = self%ions(j)%temperature + self%ions(j)%temperature_error
+                call move()
+            end if
+        end do
+    contains
+        subroutine move()
+            real(dp) :: other(5)
+            call integrate(resampled(b), grid, other)
+            input = sqrt(input**2 + (other - sums)**2)
+            b = self
+        end subroutine move
+    end subroutine moved_integrals
+
+    subroutine integrate(p, grid, sums)
+        !! Volume, energy [J], bremsstrahlung [W], D-T reactions [1/s], electrons
         type(plasma_t), intent(in) :: p
         type(shells_t), intent(in) :: grid
-        real(dp), intent(in) :: shift(2)
         real(dp), intent(out) :: sums(5)
-        real(dp) :: n, t, rate, slope, l, dl, electrons, ions
+        real(dp) :: rate, slope, l, dl, electrons, ions
         integer :: k
         sums = 0
         sums(1) = sum(grid%volume)
         if (.not. p%complete) return
         do k = 1, size(grid%x)
             associate (w => grid%volume(k), x => grid%x(k))
-                n = 1 + shift(1)*between(p%x, p%density_error, x)
-                t = 1 + shift(2)*between(p%x, p%temperature_error, x)
-                electrons = n*between(p%x, p%density, x)
-                sums(2) = sums(2) + w*1.5_dp*n*t*between(p%x, p%pressure, x)
+                electrons = between(p%x, p%density, x)
+                sums(2) = sums(2) + w*1.5_dp*between(p%x, p%pressure, x)
                 sums(5) = sums(5) + w*electrons
-                call bremsstrahlung(t*between(p%x, p%temperature, x), between(p%x, p%zeff, x), l, dl)
+                call bremsstrahlung(between(p%x, p%temperature, x), between(p%x, p%zeff, x), l, dl)
                 sums(3) = sums(3) + w*electrons**2*l
-                ions = t*between(p%x, p%ion_temperature, x)
+                ions = between(p%x, p%ion_temperature, x)
                 ! Below the range of the fit the rate is less than 1e-10 of that at 10 keV
                 if (ions < 200) cycle
                 call dt_reactivity(ions*1.0e-3_dp, rate, slope)
-                sums(4) = sums(4) + w*n**2*rate*between(p%x, p%deuterium, x)*between(p%x, p%tritium, x)
+                sums(4) = sums(4) + w*rate*between(p%x, p%deuterium, x)*between(p%x, p%tritium, x)
             end associate
         end do
     end subroutine integrate
@@ -747,24 +785,35 @@ contains
         real(dp), intent(in) :: x
         integer, intent(in) :: degree_ !! largest one of the Legendre polynomials
         integer, intent(in) :: points !! in theta for a tokamak
-        integer :: io
+        real(dp), parameter :: trace = 1.0e-9_dp !! of the electrons, left out
+        real(dp), allocatable :: density(:), z(:)
+        real(dp) :: scale
+        integer, allocatable :: kinds(:)
+        integer :: io, k, j
         open (newunit=io, file=shop%directory//'/'//file//'.nml', status='replace')
         write (io, '(a)') '&neoclassical', "  equilibrium = '"//shop%wout//"'"
         call put(io, 's', [x**2])
         call put(io, 'density', tangent(p, p%density, x))
         call put(io, 'electron_temperature', tangent(p, p%temperature, x))
-        ! The equation has one kind of ions with the effective charge, which are fewer than the ions of
-        ! the bundle. The current follows the gradient of the pressure, so that this temperature
-        ! gives them the pressure of all ions. The part of the ion temperature gradient is then that
-        ! of one kind of ions, smaller than beside impurities (docs/plasma-bundle.md). The charge
-        ! is that of this surface at all radii, as in the equation: its slope is no gradient of pressure
-        call put(io, 'ion_temperature', between(p%x, p%zeff, x)*tangent(p, p%pressure/(charge*p%density) &
-            - p%temperature, x))
-        call put(io, 'effective_charge', [between(p%x, p%zeff, x)])
-        call put(io, 'options%mass', [p%hydrogen_mass])
+        ! Each charge is that of this surface at all radii, as in the equation: its slope is no gradient
+        ! of pressure. The equation needs a neutral plasma, so that all thermal ions are scaled by one
+        ! number close to 1, which also makes up for fast ions.
+        density = [(between(p%x, p%each_density(:, k), x), k=1, size(p%mass))]
+        z = [(between(p%x, p%each_charge(:, k), x), k=1, size(p%mass))]
+        kinds = pack([(k, k=1, size(p%mass))], density > trace*between(p%x, p%density, x) .and. z > 0)
+        scale = between(p%x, p%density, x)/sum(density(kinds)*z(kinds))
+        call put(io, 'options%ion_charge', z(kinds)); call put(io, 'options%ion_mass', p%mass(kinds))
+        do j = 1, size(kinds)
+            k = kinds(j)
+            call put(io, 'options%ion_density(:2, '//integer_text(j)//')', &
+                scale*tangent(p, p%each_density(:, k), x))
+            call put(io, 'options%ion_temperature(:2, '//integer_text(j)//')', &
+                tangent(p, p%each_temperature(:, k), x))
+        end do
         write (io, '(a, i0)') '  options%legendre = ', degree_
         if (self%device == 'tokamak') then
-            write (io, '(a)') '  helicity = 0', '  boozer = 16, 0', '  options%nzeta = 1'
+            ! The ladder of degrees gives the error
+            write (io, '(a)') '  helicity = 0', '  boozer = 16, 0', '  options%nzeta = 1', '  errors = F'
             write (io, '(a, i0)') '  options%ntheta = ', points
         else
             write (io, '(a)') '  options%ambipolar = .true.'

@@ -9,7 +9,7 @@ module milca_scaling_posterior
     !!
     !! Normal errors: w and eta are integrated out exactly, `marginal` is a density of the few
     !! standard deviations. Student errors: `joint` is the density of all parameters, and all rows
-    !! of one discharge share one weight.
+    !! of one discharge share one weight. Given the weights the errors are normal and `marginal` holds.
     !!
     !! Errors of the inputs: the true inputs of one group of the lowest level are normal about their mean
     !! with the covariance T = (observed covariance) - (covariance of the errors), cut at zero.
@@ -63,7 +63,7 @@ module milca_scaling_posterior
         integer(int64) :: seed = 1
         real(dp) :: accept = 0.95_dp
         logical :: explicit = .false.
-            !! Sample all parameters also for normal errors
+            !! Sample all parameters from `joint` also without errors of the inputs
     end type sampling_t
 
     type :: cell_t
@@ -98,7 +98,7 @@ module milca_scaling_posterior
         logical, private :: held = .false., diagonal = .false.
             !! diagonal: map has one element per column, b_i = center_i + map(i, i) w_i
     contains
-        procedure :: setup, marginal, joint, approximate, sample, predict, update, coefficients
+        procedure :: setup, marginal, joint, approximate, sample, predict, update, coefficients, around
         procedure :: scale_index
     end type scaling_posterior_t
 
@@ -391,10 +391,9 @@ contains
         class(scaling_posterior_t), intent(inout) :: self
         integer, intent(in) :: discharge(:)
         logical, intent(out) :: good
-        real(dp) :: row(self%p + 2), total(self%p + 2)
         integer, allocatable :: rows(:)
         logical :: taken(self%n)
-        integer :: c, k, i, m, found, filled, q
+        integer :: c, k, i, found, filled, q
         good = .true.; q = self%p + 2
         allocate (self%order(self%n), self%first(self%n + 1))
         taken = .false.; found = 0; filled = 0
@@ -414,20 +413,35 @@ contains
         do c = 1, size(self%cell)
             allocate (self%cell(c)%square(q, q), self%cell(c)%sums(q, q, self%most), &
                 self%cell(c)%count(self%most))
+        end do
+        call add_rows(self, spread(1.0_dp, 1, found))
+    end subroutine find_discharges
+
+    pure subroutine add_rows(self, weight)
+        ! Sums over the rows with one weight per discharge
+        class(scaling_posterior_t), intent(inout) :: self
+        real(dp), intent(in) :: weight(:)
+        real(dp) :: row(self%p + 2), total(self%p + 2)
+        integer :: c, k, i, j, m
+        do c = 1, size(self%cell)
             self%cell(c)%square = 0; self%cell(c)%sums = 0; self%cell(c)%count = 0
         end do
-        do k = 1, found
+        do k = 1, size(weight)
             m = self%first(k + 1) - self%first(k); total = 0
             associate (cell => self%cell(self%cell_of(self%order(self%first(k)))))
                 do i = self%first(k), self%first(k + 1) - 1
                     row = [self%z(self%order(i), :), self%y(self%order(i))]; total = total + row
-                    cell%square = cell%square + spread(row, 2, q)*spread(row, 1, q)
+                    do j = 1, size(row)
+                        cell%square(:, j) = cell%square(:, j) + weight(k)*row*row(j)
+                    end do
                 end do
-                cell%sums(:, :, m) = cell%sums(:, :, m) + spread(total, 2, q)*spread(total, 1, q)
+                do j = 1, size(row)
+                    cell%sums(:, j, m) = cell%sums(:, j, m) + weight(k)*total*total(j)
+                end do
                 cell%count(m) = cell%count(m) + 1
             end associate
         end do
-    end subroutine find_discharges
+    end subroutine add_rows
 
     pure integer function scale_index(self, level, column) result(k)
         !! Position in theta of ln of the standard deviation of the value (column = 1) or of exponent
@@ -627,6 +641,60 @@ contains
         if (present(mean)) mean = m
         if (present(factor)) factor = chol
     end subroutine marginal
+
+    subroutine around(self, curve, t, f, in_t, in_curve, good)
+        !! ln of the density of t and the data if the common law is the given `curve` of ln y at the rows,
+        !! linear or not, with the deviations of the groups and discharges integrated out. Normal errors
+        class(scaling_posterior_t), intent(inout) :: self
+        real(dp), intent(in) :: curve(:), t(:)
+        real(dp), intent(out) :: f, in_t(:), in_curve(:)
+        logical, intent(out) :: good
+        real(dp), allocatable :: m(:), total(:)
+        real(dp) :: r(self%n), gamma(self%p + 1, size(self%cell)), matrix(self%p + 1, self%offset(size(self%offset))), h, t2, shared
+        integer :: index(size(matrix, 2)), c, k, i, j, used, q
+        logical :: was_held
+        q = self%p + 2; r = self%y - curve; was_held = self%held; self%held = .true.
+        self%center = 0
+        allocate (total(q))
+        do c = 1, size(self%cell)
+            self%cell(c)%square(:, q) = 0; self%cell(c)%sums(:, q, :) = 0
+        end do
+        do k = 1, size(self%first) - 1
+            total = 0; c = self%cell_of(self%order(self%first(k)))
+            associate (cell => self%cell(c), m_rows => self%first(k + 1) - self%first(k))
+                do i = self%first(k), self%first(k + 1) - 1
+                    j = self%order(i)
+                    cell%square(:q - 1, q) = cell%square(:q - 1, q) + self%z(j, :)*r(j)
+                    cell%square(q, q) = cell%square(q, q) + r(j)**2
+                    total(:q - 1) = total(:q - 1) + self%z(j, :); total(q) = total(q) + r(j)
+                end do
+                cell%sums(:, q, m_rows) = cell%sums(:, q, m_rows) + total*total(q)
+            end associate
+        end do
+        do c = 1, size(self%cell)
+            self%cell(c)%square(q, :) = self%cell(c)%square(:, q); self%cell(c)%sums(q, :, :) = self%cell(c)%sums(:, q, :)
+        end do
+        call self%marginal(t, f, in_t, good, m)
+        if (.not. good) then
+            self%held = was_held
+            return
+        end if
+        ! V^-1 r = D^-1 (r - deviations at their mean), D: rows and discharges
+        h = exp(2*t(self%scale_index(0, 1))); t2 = 0
+        if (self%discharges) t2 = exp(2*t(self%scale_index(0, 2)))
+        do c = 1, size(self%cell)
+            call local_columns(self, c, t, index, matrix, used)
+            gamma(:, c) = matmul(matrix(:, :used), m(index(:used)))
+        end do
+        self%held = was_held
+        do k = 1, size(self%first) - 1
+            associate (rows => self%order(self%first(k):self%first(k + 1) - 1))
+                in_curve(rows) = r(rows) - matmul(self%z(rows, :), gamma(:, self%cell_of(rows(1))))
+                shared = t2*sum(in_curve(rows))/(h + t2*size(rows))
+                in_curve(rows) = (in_curve(rows) - shared)/h
+            end associate
+        end do
+    end subroutine around
 
     pure subroutine cell_coefficients(self, c, theta, gamma)
         class(scaling_posterior_t), intent(in) :: self
@@ -1027,6 +1095,10 @@ contains
         if (allocated(self%rhat)) deallocate (self%rhat, self%bulk, self%tail)
         call self%approximate(proposals, options%seed)
         if (self%status == POSTERIOR_INVALID .or. self%status == POSTERIOR_NO_MODE) return
+        if (self%student .and. .not. (self%errors .or. options%explicit)) then
+            call sample_weights(self, options)
+            return
+        end if
         n = self%scales; if (self%student .or. options%explicit) n = self%parameters
         pooled = self%theta(:n, :)
         do k = 1, size(pooled, 2)
@@ -1089,14 +1161,171 @@ contains
             call complete(self, problem, generator)
         end if
         self%divergent = sum([(chain(k)%n_divergent, k=1, size(chain))])
+        call diagnose(self, options%chains)
+    end subroutine sample
+
+    subroutine diagnose(self, chains)
+        ! theta holds the draws of one chain after the other
+        class(scaling_posterior_t), intent(inout) :: self
+        integer, intent(in) :: chains
+        integer :: i, kept
+        kept = size(self%theta, 2)/chains
         allocate (self%rhat(self%parameters), self%bulk(self%parameters), self%tail(self%parameters))
         do i = 1, self%parameters
-            self%rhat(i) = split_rhat(reshape(self%theta(i, :), [kept, options%chains]))
-            call effective_size(reshape(self%theta(i, :), [kept, options%chains]), self%bulk(i), self%tail(i))
+            self%rhat(i) = split_rhat(reshape(self%theta(i, :), [kept, chains]))
+            call effective_size(reshape(self%theta(i, :), [kept, chains]), self%bulk(i), self%tail(i))
         end do
+        self%status = POSTERIOR_UNRELIABLE
         if (self%divergent == 0 .and. maxval(self%rhat) < 1.01_dp &
             .and. min(minval(self%bulk), minval(self%tail)) > 400) self%status = POSTERIOR_OK
-    end subroutine sample
+    end subroutine diagnose
+
+    subroutine sample_weights(self, options)
+        ! Student errors of a discharge are normal ones with the variance over a weight, weight ~
+        ! chi^2(nu)/nu. By turns: nu with the weights integrated out, the weights, the standard deviations
+        ! from `marginal` with these weights, and the other parameters from their normal distribution.
+        ! `joint` has a long curved ridge instead, where a chain can stay in one place.
+        class(scaling_posterior_t), intent(inout) :: self
+        type(sampling_t), intent(in) :: options
+        type(scaling_posterior_t) :: normal
+        type(cholesky_factorization_t) :: metric
+        type(fortnum_status_t) :: info
+        type(rng_t) :: root
+        real(dp), allocatable :: covariance(:, :), draws(:, :, :), last(:, :)
+        integer :: divergent(options%chains), evaluations(options%chains), k, n, kept, pass
+        logical :: good(options%chains)
+        select type (self)
+        type is (scaling_posterior_t)
+            normal = self
+        end select
+        normal%student = .false.; normal%scales = self%scales - 1; normal%parameters = self%parameters - 1
+        n = normal%scales; allocate (last(self%parameters, options%chains))
+        do k = 1, options%chains
+            last(:, k) = self%theta(:, 1 + (k - 1)*(size(self%theta, 2)/options%chains))
+        end do
+        call rng_seed(root, options%seed + 1, info)
+        do pass = 1, 2
+            kept = size(self%theta, 2)
+            associate (t => self%theta(:n, :) - spread(sum(self%theta(:n, :), 2)/kept, 2, kept))
+                covariance = matmul(t, transpose(t))/kept
+            end associate
+            call metric%factorize(covariance, info)
+            self%status = POSTERIOR_UNRELIABLE
+            if (info%code /= FORTNUM_OK) return
+            kept = options%draws; if (pass == 1) kept = max(300, options%warmup)
+            if (allocated(draws)) deallocate (draws)
+            allocate (draws(self%parameters, kept, options%chains))
+            !$omp parallel do schedule(dynamic)
+            do k = 1, options%chains
+                call weighted_chain(self, normal, metric%lower, options, int(10*k + pass, int64), root, &
+                    last(:, k), draws(:, :, k), divergent(k), evaluations(k), good(k))
+            end do
+            !$omp end parallel do
+            self%evaluations = self%evaluations + sum(evaluations)
+            if (.not. all(good)) return
+            self%theta = reshape(draws, [self%parameters, kept*options%chains])
+        end do
+        self%divergent = sum(divergent)
+        call diagnose(self, options%chains)
+    end subroutine sample_weights
+
+    subroutine weighted_chain(self, start, metric, options, stream, root, last, draws, divergent, evaluations, good)
+        class(scaling_posterior_t), intent(in) :: self
+        type(scaling_posterior_t), intent(in) :: start
+        real(dp), intent(in) :: metric(:, :)
+        type(sampling_t), intent(in) :: options
+        integer(int64), intent(in) :: stream
+        type(rng_t), intent(in) :: root
+        real(dp), intent(inout) :: last(:)
+        real(dp), intent(out) :: draws(:, :)
+        integer, intent(out) :: divergent, evaluations
+        logical, intent(out) :: good
+        type(scaling_posterior_t) :: normal, given
+        type(nuts_result_t) :: step
+        type(nuts_options_t) :: move
+        type(fortnum_status_t) :: info
+        type(rng_t) :: generator
+        real(dp) :: q(size(self%first) - 1), weight(size(self%first) - 1), nu
+        integer :: k, j, n, m, rows(size(self%first) - 1)
+        normal = start; n = normal%scales; divergent = 0; evaluations = 0; good = .false.
+        rows = self%first(2:) - self%first(:size(rows))
+        given%scales = n; given%parameters = normal%parameters; allocate (given%theta(given%parameters, 1))
+        call rng_split(root, stream, generator, info)
+        move = nuts_options_t(n_warmup=options%warmup, n_samples=1, target_accept=options%accept)
+        do k = 1 - options%warmup, size(draws, 2)
+            q = squares(self, last)
+            last(n + 1) = degrees(last(n + 1)); nu = 1 + exp(last(n + 1))
+            do j = 1, size(weight)
+                m = rows(j); weight(j) = (nu + m)/(inverse_chi(generator, nu + m)*(nu + q(j)))
+            end do
+            call add_rows(normal, weight)
+            ! The step is adapted once in the middle of the warm-up, at typical weights, and then kept
+            if (k == 1 - options%warmup/2) move = nuts_options_t(n_warmup=options%warmup, n_samples=1, &
+                target_accept=options%accept)
+            call nuts_sample(density, n, last(:n), metric, move, generator, normal, step, info)
+            if (info%code /= FORTNUM_OK) return
+            move = nuts_options_t(n_warmup=0, n_samples=1, step_size=step%step_size)
+            evaluations = evaluations + step%n_evaluations
+            given%theta(:n, 1) = step%x(:, 1)
+            call complete(given, normal, generator)
+            last(:n) = given%theta(:n, 1); last(n + 2:) = given%theta(n + 1:, 1)
+            if (k < 1) cycle
+            draws(:, k) = last; divergent = divergent + step%n_divergent
+        end do
+        good = .true.
+    contains
+        real(dp) function degrees(x) result(v)
+            ! ln(nu - 1) from its density with the weights integrated out: slice sampling, Neal (2003)
+            real(dp), intent(in) :: x
+            real(dp) :: level, low, high, u
+            call rng_uniform(generator, u); level = ln_density(x) + log(max(u, tiny(u)))
+            call rng_uniform(generator, u); low = x - u; high = low + 1
+            do while (ln_density(low) > level)
+                low = low - 1
+            end do
+            do while (ln_density(high) > level)
+                high = high + 1
+            end do
+            do
+                call rng_uniform(generator, u); v = low + u*(high - low)
+                if (ln_density(v) >= level) exit
+                if (v < x) low = v
+                if (v >= x) high = v
+            end do
+        end function degrees
+
+        real(dp) function ln_density(v) result(f)
+            real(dp), intent(in) :: v
+            real(dp) :: nu
+            integer :: m
+            nu = 1 + exp(v)
+            f = -0.5_dp*((v - self%prior%student(1))/self%prior%student(2))**2 - 0.5_dp*sum((nu + rows)*log(1 + q/nu))
+            do m = 1, self%most
+                f = f + count(rows == m)*(log_gamma((nu + m)/2) - log_gamma(nu/2) - 0.5_dp*m*log(nu))
+            end do
+        end function ln_density
+    end subroutine weighted_chain
+
+    function squares(self, theta) result(q)
+        ! r' V^-1 r of the residuals r of each discharge, V = h + t2 11'
+        class(scaling_posterior_t), intent(in) :: self
+        real(dp), intent(in) :: theta(:)
+        real(dp) :: q(size(self%first) - 1), gamma(self%p + 1, size(self%cell)), r(self%most), h, t2
+        integer :: k, i, j, m, cell
+        do cell = 1, size(self%cell)
+            call cell_coefficients(self, cell, theta, gamma(:, cell))
+        end do
+        h = exp(2*theta(self%scale_index(0, 1))); t2 = 0
+        if (self%discharges) t2 = exp(2*theta(self%scale_index(0, 2)))
+        do k = 1, size(q)
+            m = self%first(k + 1) - self%first(k)
+            do i = 1, m
+                j = self%order(self%first(k) + i - 1)
+                r(i) = self%y(j) - dot_product(self%z(j, :), gamma(:, self%cell_of(j)))
+            end do
+            q(k) = (sum(r(:m)**2) - t2/(h + t2*m)*sum(r(:m))**2)/h
+        end do
+    end function squares
 
     function coefficients(self) result(b)
         !! Draws of ln of the value at the mean of the inputs and of the exponents, b(:, draw)
@@ -1106,21 +1335,25 @@ contains
             + matmul(self%map, self%theta(self%scales + 1:self%scales + self%free, :))
     end function coefficients
 
-    subroutine predict(self, x, group, rows, seed, mean, variance)
+    subroutine predict(self, x, group, rows, seed, mean, variance, discharges)
         !! ln of the value at the logarithms x of the inputs, for each draw normal with `mean` and
         !! `variance`. group(level): a group of the fit, or 0 for a new one, whose own mean of the
-        !! inputs is x. rows = 0: mean of the group. rows = n > 0: mean of n rows of n discharges
+        !! inputs is x. rows = 0: mean of the group. rows = n > 0: mean of n rows of `discharges`
+        !! discharges with equal numbers of rows, default n
         class(scaling_posterior_t), intent(in) :: self
         real(dp), intent(in) :: x(:)
         integer, intent(in) :: group(:), rows
         integer(int64), intent(in) :: seed
         real(dp), intent(out), allocatable :: mean(:), variance(:)
+        integer, intent(in), optional :: discharges
         type(rng_t) :: generator
         type(fortnum_status_t) :: status
         real(dp) :: z(self%p + 1), b(self%p + 1), u, scatter
-        integer :: k, i, j, l, at, draws
+        integer :: k, i, j, l, at, draws, shots
         draws = size(self%theta, 2); z = [1.0_dp, x - self%mean]
         allocate (mean(draws), variance(draws)); variance = 0
+        shots = rows
+        if (present(discharges)) shots = discharges
         call rng_seed(generator, seed, status)
         do k = 1, draws
             associate (t => self%theta(:, k))
@@ -1140,35 +1373,36 @@ contains
                     i = i + self%columns(l)
                 end do
                 if (rows == 0) cycle
-                scatter = exp(2*t(i + 1))
-                if (self%discharges) scatter = scatter + exp(2*t(i + 2))
+                scatter = exp(2*t(i + 1))/rows
+                if (self%discharges) scatter = scatter + exp(2*t(i + 2))/shots
                 if (self%student) then
-                    ! Mean of the weights of n discharges
+                    ! Mean of the weights of the discharges
                     u = 0
-                    do j = 1, rows
-                        u = u + inverse_chi(1 + exp(t(self%scales)))
+                    do j = 1, shots
+                        u = u + inverse_chi(generator, 1 + exp(t(self%scales)))
                     end do
-                    scatter = scatter*u/rows
+                    scatter = scatter*u/shots
                 end if
-                variance(k) = variance(k) + scatter/rows
+                variance(k) = variance(k) + scatter
             end associate
         end do
-    contains
-        real(dp) function inverse_chi(nu) result(w)
-            ! nu/chi^2(nu) by the method of Marsaglia and Tsang (2000) for shapes a > 1/2
-            real(dp), intent(in) :: nu
-            real(dp) :: d, c, v, normal, uniform
-            d = nu/2 + 1 - 1.0_dp/3; c = 1/sqrt(9*d)
-            do
-                call rng_normal(generator, normal); v = (1 + c*normal)**3
-                if (.not. v > 0) cycle
-                call rng_uniform(generator, uniform)
-                if (log(max(uniform, tiny(v))) < 0.5_dp*normal**2 + d*(1 - v + log(v))) exit
-            end do
-            call rng_uniform(generator, uniform)
-            w = nu/(2*d*v*max(uniform, tiny(v))**(2/nu))
-        end function inverse_chi
     end subroutine predict
+
+    real(dp) function inverse_chi(generator, nu) result(w)
+        ! nu/chi^2(nu) by the method of Marsaglia and Tsang (2000) for shapes a > 1/2
+        type(rng_t), intent(inout) :: generator
+        real(dp), intent(in) :: nu
+        real(dp) :: d, c, v, normal, uniform
+        d = nu/2 + 1 - 1.0_dp/3; c = 1/sqrt(9*d)
+        do
+            call rng_normal(generator, normal); v = (1 + c*normal)**3
+            if (.not. v > 0) cycle
+            call rng_uniform(generator, uniform)
+            if (log(max(uniform, tiny(v))) < 0.5_dp*normal**2 + d*(1 - v + log(v))) exit
+        end do
+        call rng_uniform(generator, uniform)
+        w = nu/(2*d*v*max(uniform, tiny(v))**(2/nu))
+    end function inverse_chi
 
     subroutine update(self, new, smoothed, khat, good)
         !! Weights that turn the draws of this posterior into those of the joint posterior with the

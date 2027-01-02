@@ -1,6 +1,6 @@
 # The nonlinear flux tube on a GPU (docs/gyrokinetics.md). Without the option the entry
 # points report status -1, so that every caller builds and links everywhere.
-option(MILCA_ENABLE_CUDA "Build the GPU path of the nonlinear flux tube" OFF)
+option(MILCA_ENABLE_CUDA "Build the GPU paths" OFF)
 if(MILCA_ENABLE_CUDA)
     if(NOT CMAKE_CUDA_ARCHITECTURES)
         set(CMAKE_CUDA_ARCHITECTURES native)

@@ -17,7 +17,7 @@ program neoclassical_gradient_program
         MOMENT_OK
     use milca_dk_moment_gradient, only: moment_gradient_t, moment_flux_gradient, &
         moment_surface_gradient, moment_ambipolar, moment_ambipolar_gradient
-    use milca_dk_surface, only: SURFACE_OK
+    use milca_dk_surface, only: SURFACE_OK, SURFACE_NO_GPU
     use milca_dk_surface_adjoint, only: surface_target_t, surface_gradient_t
     use milca_dk_surface_gradient, only: surface_gradients
     implicit none
@@ -60,8 +60,10 @@ program neoclassical_gradient_program
     read (io, nml=gradient, iostat=status, iomsg=reason)
     if (status /= 0) call fail('namelist gradient: '//trim(reason))
     close (io)
+    if (any(options%ion_charge /= 0)) call fail('derivatives only for one kind of ions')
     if (s(1) <= 0 .or. s(1) > 1) call fail('surface outside of 0 < s <= 1')
     if (collisions /= 'full' .and. collisions /= 'momentum') call fail('collisions: full or momentum')
+    if (moment .and. options%gpu%bits /= 0) call fail('the moment form runs on the CPU only')
     call vmec_flux_read(trim(equilibrium), 1.0_dp, source, status, reason)
     if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
     nfp = source%state%nfp
@@ -72,7 +74,7 @@ program neoclassical_gradient_program
         helicity)
     call collop_make_grid(options%speed, options%elements, options%order, base%grid, status)
     if (status /= 0) call fail('speed grid')
-    base%n_leg = options%legendre
+    base%n_leg = options%legendre; base%gpu = options%gpu
     base%model = merge(COLLOP_FULL, COLLOP_MOMENTUM, collisions == 'full')
     options%symmetry = 0
     call neoclassical_geometry(chart, nfp, source%b0, sqrt(s(1)), 0, options, base, b0, asymmetry, &
@@ -228,6 +230,7 @@ contains
             call surface_gradients(at, er, w(:last), options%ambipolar, value(:last), g(:last), &
                 solutions, status)
         end associate
+        if (status == SURFACE_NO_GPU) call fail('options%gpu: no GPU in this build or too little memory')
         if (status /= SURFACE_OK) call fail('derivatives')
         do i = 1, last
             rows(:, i) = physical(g(i), value(i), i == 1)

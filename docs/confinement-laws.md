@@ -25,6 +25,44 @@ their fits within twice their scatter in most cases. Outside of them IPB98(y,2),
 the two-term laws fail for TCV (6 discharges), the two-term law with a conductive pedestal fails for PBX-M, the law of
 MAST fails for NSTX, and no law without a fitted factor follows the trend of three cases of W7-X.
 
+### Each law against its source
+
+Every law is checked with a number that its own publication, or one of the same database, prints. The test [`confinement_laws`](../test/test_confinement_laws.f90) does it, with
+the rounding of the printed digits as limit. Only some publications print a confinement time for given inputs. The others print the exponents in dimensionless
+numbers or the ratio of two laws for a device, which depend on every exponent or on the prefactor.
+
+| Law | Printed number | Printed | MILCA |
+|---|---|---|---|
+| IPB98(y,2), two terms, Petty 2008, ITPA20, ITPA20-IL, both electrostatic laws, spherical gyro-Bohm, Globus-M2, MAST, I-mode of C-Mod, ISS04, both symbolic regressions | confinement times or factors of devices | [list](../doc/user/quantities/confinement.md) | within the rounding |
+| ITER89-P | ITER of 1990 in [Yushmanov 1990](https://arxiv.org/abs/1910.02381), ITER of 1997 in [Kaye 1997](https://doi.org/10.1088/0029-5515/37/9/i10) | 1.95 s, 2.3 s | 1.94, 2.26 |
+| L-mode thermal | ITER of 1997, full power and before the transition, Kaye 1997 | 2.2 s, 2.4 s | 2.17, 2.39 |
+| Goldston | prefactor in A, W and cm, and equation (8) with the pressure in place of the power, [Goldston 1984](https://www.osti.gov/servlets/purl/5208115) | 6.4e-8, 4.3e2 | 6.43e-8, 4.36e2 |
+| ohmic, linear | dashed line for C-Mod in figure 2 of [Rice 2020](https://doi.org/10.1088/1741-4326/abac4b), read | 50 ms | 50.7 ms |
+| ohmic, saturated | is ITER89-P there | 1 | 1 |
+| I-mode of EAST | fit to the power alone at 2 MW | 60 ms | 57 ms, 8 % for current and density that are not printed |
+| errors in all variables | powers of \(\rho_*,\beta,\nu_*\) in equation (17b) of [McDonald 2007](https://doi.org/10.1088/0029-5515/47/3/001) | -2.67, -0.57, -0.14 | -2.67, -0.57, -0.14 |
+| NSTX, all, with small ELMs and by components | the same, tables of Kaye 2006 and Buxton 2019 | | within 0.03 |
+| NSTX with other geometry | equal to IPB98(y,2) for the reference plasma of [Menard 2019](https://doi.org/10.1098/rsta.2017.0440) | 1 | 0.99 |
+| pedestal without type III modes | similarity constraint, from which its author fits | 5 | 5.03 |
+| ISS95 | powers of \(\rho_*,\beta,\nu_*\) of \(\tau/\tau_{\text{Bohm}}\), table 6 of Yamada 2005 | -0.71, -0.16, -0.04 | -0.71, -0.16, -0.04 |
+| ISS04 with other weights | the same, equation (3) of Dinklage 2007 | -1.22, 0.06, -0.11 | -1.22, 0.06, -0.11 |
+| ISS04, version 3 | the same, equation (3) of its paper | -0.90, -0.14, -0.01 | -0.90, -0.14, -0.01 |
+| gyro-Bohm law of W7-X | the same, by its derivation | -1, 0, 0 | -1, 0, 0 |
+| ISS95 with the prefactor of W7-AS | ratio of ISS04 to it in W7-X and ASDEX Upgrade, from the mean deviations in Stroth 2021 | 1.24, 1.25 | 1.25, 1.27 |
+| common fit of W7-X, W7-AS and ASDEX Upgrade | measured time over the law above in W7-X and ASDEX Upgrade | 0.87, 0.84 | 0.88, 0.83 |
+| W7-AS | the law above describes W7-AS | 1 | 1.0 |
+| heliotrons | ratio to ISS95, whose prefactor is the mean of two families | 0.67 | 0.67 |
+| LHD law | ISS95 over it in the first year of LHD, [Fujiwara 1999](https://doi.org/10.1088/0029-5515/39/11Y/305) | 2/1.5 | 1.27 |
+| Lackner-Gottardi | its own level over ISS95 there | 1.5 | 1.5 |
+| LHD at high density | factor of equation (10) for the minor radius of 0.64 m in Miyazawa 2006 | 79.8 | 73.0, 15 % for the minor radius within 7 % |
+| LHD in hydrogen and deuterium | ratio of a pair of equal \(\rho_*,\beta,\nu_*\), [below](#stellarators) | 1.65 | 1.64 |
+| negative triangularity | mean over 260 phases of its data | 1 | 1.01 |
+| NSTX without density, own fit, sum of both symbolic regressions | prefactor in other units; no publication; sum of two laws of the first row | | |
+
+The last three rows and that of LHD at high density are calculated here and not by the test. The mass does not enter the Goldston law: the paper fits it to L-modes with deuterium as target
+plasma. The form \((M/1.5)^{1/2}\) in PROCESS came later: Yushmanov 1990 lists the law as \(0.030\,M^{1/2}\), and \(0.037/1.5^{1/2}=0.0302\). In deuterium
+it gives 15 % more than the original, for deuterium with tritium 29 %.
+
 ### Stored enhancement factors
 
 | Law | Rows | Within 0.1 % |
@@ -89,9 +127,13 @@ least squares of the paper, repeated with both, decide for the area:
 | 1 + triangularity | 0.36 | 0.361 | 0.386 |
 | largest deviation of the nine exponents from the print | | 0.006 | 0.032 |
 
-The printed exponents of ITPA20-IL follow from the area as well, within 0.01 in 5246 of its 5260 rows. The tables therefore take the area for ITPA20,
-ITPA20-IL and our own fit to the same column. IPB98(y,2) keeps the volume, which its stored factors confirm. The median ratio of volume to area
+The printed exponents of ITPA20-IL follow from the area as well: all of them, and the factor 0.067, as printed. Its rows follow from the limits that the paper names, with
+the limits themselves included: the counts per device of its table 1 come out, 5259 of 5260 rows. The one missing row belongs to COMPASS, of which the public table has 15 of 16.
+The tables therefore take the area for ITPA20, ITPA20-IL and our own fit to the same column. IPB98(y,2) keeps the volume, which its stored factors confirm. The median ratio of volume to area
 elongation is 0.92 to 1.0, in TFTR 1.08, so the wrong one shifts \(\tau\) by up to 6 % in spherical tokamaks.
+
+The two-term laws, equations (2) to (7) of Cordey 2003, agree with the print of the
+[conference paper](https://www-pub.iaea.org/mtcd/publications/pdf/csp_019c/pdf/ctp_02.pdf) in every exponent and factor and with its table of ITER and FIRE.
 
 ### Printed scatter
 
@@ -157,6 +199,18 @@ the measured range.
 From A to D every law loses a factor of two against the measurement. Three cases cannot tell whether the exponents of
 density and power are wrong or the plasma at 0.5 MW differs in kind.
 
+The law of LHD in hydrogen and deuterium, \(\tau=0.072\,M^{0}B^{0.84}n^{0.76}P^{-0.87}\), stands in the tables as printed in equation (1) of
+[Yamada 2019](https://doi.org/10.1103/physrevlett.123.185001) ([accepted text](https://nifs-repository.repo.nii.ac.jp/record/10708/files/Phys.Rev.Lett.123_pp185001.pdf)). Erratum: its dimensionless form, equation (2) there, does not follow from it. With \(P=3nTV/\tau\) at fixed size
+
+| | \(M\) | \(\rho_*\) | \(\nu_*\) | \(\beta\) |
+|---|---|---|---|---|
+| \(\tau\Omega_i\), printed | 0.99 | -2.98 | 0.19 | -0.30 |
+| from equation (1) | 0.40 | -2.81 | 1.48 | -2.33 |
+
+The pair of equal \(\rho_*,\nu_*,\beta\) in the same paper decides: \(B\) higher by \(2^{3/4}\), \(n\) by 2, \(T\) by \(2^{1/2}\) and \(P\) by 1.71 in deuterium give \(\tau\) higher by 1.65 and \(\tau\Omega_i\) by
+1.39, which is \(M^{0.48}\). \(M^{0.99}\) would need 1.99. So the gain with mass at equal dimensionless numbers is half of the printed one. The exponent of
+\(\rho_*\) stays close to -3. Those of \(\nu_*\) and \(\beta\) are uncertain, because \(P^{-0.87}\) turns an error of 0.01 into 8 % of each exponent.
+
 ### Other codes
 
 Equal inputs at 200 points, one value for every definition of the elongation.
@@ -173,17 +227,19 @@ Equal inputs at 200 points, one value for every definition of the elongation.
 | I-mode | cfspopcon | 0.971 to 1.009 | thesis there, paper here | |
 | heliotrons | PROCESS | 0.980 | two roundings of one coefficient | 0 |
 | spherical gyro-Bohm | PROCESS | 0.891 | density in 1e20 instead of 1e19 m^-3 there | 0 |
-| Goldston | PROCESS | 0.78 to 1.22 | mass factor \((M/1.5)^{1/2}\) there | 0 |
+| Goldston | PROCESS | 0.78 to 1.22 | mass factor \((M/1.5)^{1/2}\) there, none in the original | 0 |
 | ohmic linear | PROCESS | 1.03 to 1.58 | no elongation there, the review has \(\kappa^{1/2}\) | 0 |
 | negative triangularity | PROCESS | 0.17 to 69, median 2.4 | size, shape and mass left out there | 0 |
 
 The printed STEP values (STEP team 2024) decide the unit of the density: they agree with the form here within 0.14 %, and are
-12 % away from the other. For negative triangularity the 260 phases of the fit decide: measured over law is 1.01 here.
+12 % away from the other. They also tell the elongation that STEP used, which the paper does not state. At a triangularity of 0.6 all four points give 2.48 to 2.50 from
+each of IPB98(y,2), ITPA20 and ITPA20-IL, so one value went into all three. A plasma with the printed \(\kappa=2.8\) at 95 % of the flux and an aspect ratio of 1.8 has
+2.44 to 2.52 by its volume and 2.66 to 2.71 by its area (Miller shape, triangularity 0.5 to 0.6): it is the one by the volume. For ITPA20 and ITPA20-IL the
+area belongs to the exponents, so the printed times of these two laws are too short by the power of the ratio 1.08, 6 % and 5 %. For negative triangularity the 260 phases of the fit decide: measured over law is 1.01 here.
 
 ## Limits
 
 - No public rows of MAST Upgrade, NSTX-U, EAST or of stellarators. No I-mode rows.
-- The mass factor of the Goldston law is not decided: only the abstract of the original was available.
 - L-modes: two devices. ASDEX L-modes have no total energy in the database.
 - Laws for NSTX, MAST, I-mode and negative triangularity come from one device each. Their size dependence is assumed.
 - All H-mode laws share most of the database. Their agreement is no confirmation.
@@ -194,6 +250,7 @@ The printed STEP values (STEP team 2024) decide the unit of the density: they ag
 ninja -C build confinement_laws
 benchmarks/confinement-laws/run.sh build DB5.2.3.csv STD5.csv work nt_scaling_shotlist.csv
 python3 -I benchmarks/confinement-laws/outside.py STD5.csv
+python3 -I benchmarks/confinement-laws/selection.py DB5.2.3.csv STD5.csv
 python3 -I benchmarks/confinement-laws/codes.py build/confinement_laws knowledge PROCESS cfspopcon work
 ```
 

@@ -26,7 +26,7 @@
     quantity = 'electron_temperature', 'heating_power', low = 0.5, 0.1, high = 1, 0.3, text = 'rise of the temperature with the power of the waves' /
 &plasma device = 'GOLEM', kind = 'small', configuration = 'tokamak', reference = '10.15407/ujpe66.3.231', read = 'F',
     quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'plasma_current', 'density', 'electron_temperature',
-    low = 0.4, 0.06, 0.5, 0.006, 2e18, 0.08, high = 0.4, 0.06, 0.5, 0.008, 3e19, 0.1, text = 'upper limits of field, current and temperature, one discharge' /
+    low = 0.4, 0.085, 0.5, 0.006, 2e18, 0.08, high = 0.4, 0.085, 0.5, 0.008, 3e19, 0.1, text = 'upper limits of field, current and temperature, one discharge' /
 &plasma device = 'ISTTOK', kind = 'small', configuration = 'tokamak', reference = '10.48550/arXiv.1804.07123', read = 'F',
     quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'plasma_current', 'density', 'electron_temperature',
     low = 0.46, 0.085, 0.5, 0.004, 6.5e18, 0.1, high = 0.46, 0.085, 0.5, 0.006, 6.5e18, 0.15 /
@@ -49,7 +49,7 @@
     quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'electron_temperature', low = 3, 0.5, 2.3, 0.001, high = 3, 0.9, 2.7, 0.005,
     text = 'input of a calculation, temperature before burn-through' /
 &plasma device = 'GOLEM', kind = 'startup', configuration = 'tokamak', reference = '10.15407/ujpe66.3.231', read = 'F',
-    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'density', low = 0.4, 0.06, 0.5, 1e17, high = 0.4, 0.06, 0.5, 1e18, text = 'breakdown, upper limit of the field' /
+    quantity = 'major_radius', 'minor_radius', 'magnetic_field', 'density', low = 0.4, 0.085, 0.5, 1e17, high = 0.4, 0.085, 0.5, 1e18, text = 'breakdown, upper limit of the field' /
 
 ! large: present large devices and planned reactors. The ranges in core.nml have to contain them
 &plasma device = 'W7-X', kind = 'large', configuration = 'stellarator', reference = '10.1088/0741-3335/59/1/014018', read = 'F',

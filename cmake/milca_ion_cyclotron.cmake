@@ -27,11 +27,15 @@ set_tests_properties(ion_cyclotron_chart PROPERTIES TIMEOUT 60)
 milca_test_labels(ion_cyclotron_chart fast CLASSES mhd TARGETS test_ic_chart)
 # Shares of electrons, D and H of the example against AORSA (benchmarks/ion-cyclotron, case minority,
 # 96 modes), with the response at the wave number of the field as in that code. Both
-# codes still move by 0.0017, from 64 to 96 and from 32 to 96 modes
+# codes still move by 0.0017, from 64 to 96 and from 32 to 96 modes. The printed error holds the distance
+# of 32 modes to 0.0199, 0.3313, 0.6488 of the same benchmark with 96 modes and is below 1 %
 add_test(NAME ion_cyclotron_program COMMAND sh -c "sed 's/modes = 32, 32/&, centred = .false./' \
     ${CMAKE_SOURCE_DIR}/examples/ion-cyclotron/tokamak.nml > ion-cyclotron.nml \
     && $<TARGET_FILE:ion_cyclotron> ion-cyclotron.nml | awk 'function off(x) {return ($2 - x)^2 < 0.0035^2} \
-        {print} /^e /{e = off(0.0211)} /^D /{d = off(0.3319)} /^H /{h = off(0.6470)} END {exit !(e && d && h)}'")
+        function far(x) {x = ($2 - x)^2; if (x > most) most = x} \
+        {print} /^e /{e = off(0.0211); far(0.0199)} /^D /{d = off(0.3319); far(0.3313)} \
+        /^H /{h = off(0.6470); far(0.6488)} /numerical error/{held = $NF^2 >= most && $NF < 0.01 && most > 0} \
+        END {exit !(e && d && h && held)}'")
 set_tests_properties(ion_cyclotron_program PROPERTIES TIMEOUT 120 PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ion_cyclotron_program fast CLASSES mhd apps TARGETS ion_cyclotron)

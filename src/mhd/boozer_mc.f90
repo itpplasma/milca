@@ -71,7 +71,7 @@ module milca_boozer_mc
         real(dp), allocatable :: weakest(:), density(:)
         !> electron density [m^-3], temperatures of electrons and ions [J] and births over r
         logical :: plasma = .false.
-        type(cubic_spline_t) :: profile
+        real(dp), allocatable :: profile(:, :)
         real(dp), allocatable :: births(:)
     end type
 
@@ -84,7 +84,7 @@ module milca_boozer_mc
         logical :: collisions = .true.
         !> s at which a marker is lost
         real(dp) :: edge = 1
-        !> longest time between collisions: steps of the orbit, share of the collision time
+        !> mean steps of the orbit between collisions, at most, and longest share of the collision time
         integer :: collision_steps = 32
         real(dp) :: collision_share = 2e-3_dp
     end type
@@ -314,18 +314,17 @@ contains
         q(:first - 1, :, :) = inner
     end subroutine regular_core
 
-    !> Electron density [m^-3], temperature [eV] and births, up to a factor, at
-    !> equal distances of r = sqrt(s) from 0 to 1. The ions have the temperature of the
-    !> electrons unless theirs is given.
+    !> Electron density [m^-3], temperature [eV] and births, up to a factor, at equal distances of
+    !> r = sqrt(s) from 0 to 1, with straight lines between them as in milca_neutral_beam. The ions
+    !> have the temperature of the electrons unless theirs is given.
     subroutine boozer_mc_profiles(f, density, temperature, births, status, ion_temperature)
         type(boozer_mc_field_t), intent(inout) :: f
         real(dp), intent(in) :: density(:), temperature(:), births(:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: ion_temperature(:)
         real(dp) :: ions(size(temperature))
-        integer :: k
         status = BOOZER_MC_BAD_INPUT
-        if (size(density) < 4 .or. size(temperature) /= size(density) .or. &
+        if (size(density) < 2 .or. size(temperature) /= size(density) .or. &
             size(births) /= size(density)) return
         if (minval(density) < 0 .or. minval(temperature) <= 0 .or. minval(births) < 0 .or. &
             .not. maxval(births) > 0) return
@@ -335,9 +334,7 @@ contains
             if (minval(ion_temperature) <= 0) return
             ions = ion_temperature
         end if
-        call cubic_spline_init([((k - 1.0_dp)/(size(density) - 1), k=1, size(density))], &
-            reshape([density, temperature*qe, ions*qe], [size(density), 3]), f%profile, k)
-        if (k /= 0) return
+        f%profile = reshape([density, temperature*qe, ions*qe], [size(density), 3])
         f%births = births
         f%plasma = .true.
         status = BOOZER_MC_OK
@@ -446,12 +443,15 @@ contains
         type(rk54_state4_t) :: s(lanes)
         type(rk54_controls4_t) :: step(lanes)
         type(rng_t) :: g(lanes)
-        ! at the last collision: time, speed; mu/(Z e); time between collisions
-        real(dp), dimension(lanes) :: since, last, w, pause, before
+        ! speed at the last collision; mu/(Z e); longest time of a collision
+        real(dp), dimension(lanes) :: last, w, pause, before
+        ! in a group of steps with one collision: chance summed up to it, 0 after it, and up to the end
+        ! of the group, longest time of a collision
+        real(dp), dimension(lanes) :: due, left, allowed
         ! time and place at the start of the step
         real(dp) :: from(4, lanes)
         real(dp) :: y(4, lanes), d(4, lanes), b(lanes), km, nu, background(BG_NF), &
-            slope(3, BG_NF), v(3), speed, p(3), p_r(3), t, &
+            slope(3, BG_NF), v(3), speed, p(3), t, &
             rate(2)
         ! optical depth up to the next charge exchange, angle swept about the axis, turning points
         real(dp), dimension(lanes) :: depth, swept
@@ -495,7 +495,8 @@ contains
         ! End, collision or next step of lane k after a step.
         subroutine accepted()
             logical :: out, caught
-            real(dp) :: share, before_step
+            real(dp) :: share, before_step, span, radius(2), u
+            integer :: i
             out = hypot(y(1, k), y(2, k)) >= edge
             if (out) call cross_edge()
             caught = .false.
@@ -517,6 +518,8 @@ contains
                 from(1, k)*y(1, k) + from(2, k)*y(2, k))
             if (from(4, k)*y(4, k) < 0) turns(k) = turns(k) + 1
             if (present(tally)) call tally_step()
+            span = t - before(k)
+            radius = [hypot(from(1, k), from(2, k)), hypot(y(1, k), y(2, k))]
             if (out .and. present(outside)) call go_outside(out)
             if (out) then
                 ! collisionless since the last collision, so at its speed
@@ -524,36 +527,43 @@ contains
                 return
             end if
             wait(k) = wait(k) - 1
-            if (wait(k) <= 0 .or. t - since(k) >= pause(k) .or. t >= control%t_max .or. caught) then
+            if (control%collisions) call draw(span)
+            if (merge(span > 0, wait(k) <= 0 .or. t >= control%t_max, control%collisions) &
+                .or. caught) then
                 b(k) = strength(f, hypot(y(1, k), y(2, k)), atan2(y(2, k), y(1, k)), y(3, k))
                 v(3) = y(4, k)*b(k)/km
                 speed = sqrt(v(3)**2 + 2*w(k)*b(k)/km)
-                if (control%collisions) then
+                if (control%collisions .and. span > 0) then
                     ! the motion keeps the speed, the scheme up to its error
                     v(3) = v(3)*last(k)/speed
                     v(1) = sqrt(max(last(k)**2 - v(3)**2, 0.0_dp)); v(2) = 0
-                    call cubic_spline_eval(f%profile, hypot(y(1, k), y(2, k)), p, p_r)
-                    background(BG_N) = max(p(1), 0.0_dp)
-                    call collide(1, TALLY_ELECTRONS)
-                    call collide(2, TALLY_IONS)
+                    ! in the plasma of any place of the step: that of its end alone would be one too
+                    ! far out for an ion on its way out
+                    call rng_uniform(g(k), u)
+                    radius(1) = min((1 - u)*radius(1) + u*radius(2), 1.0_dp)
+                    u = radius(1)*(size(f%profile, 1) - 1)
+                    i = min(int(u), size(f%profile, 1) - 2)
+                    p = f%profile(i + 1, :) + (u - i)*(f%profile(i + 2, :) - f%profile(i + 1, :))
+                    background(BG_N) = p(1)
+                    call collide(1, TALLY_ELECTRONS, span, radius(1))
+                    call collide(2, TALLY_IONS, span, radius(1))
                     s(k)%y(4) = km*v(3)/b(k)
                     s(k)%stage = 1 ! the derivative has changed
                     w(k) = km*(last(k)**2 - v(3)**2)/(2*b(k))
                     pause(k) = control%collision_share/max(sum(rate), tiny(1.0_dp))
                     call scales(k)
-                else
+                    if (particle%mass*last(k)**2/2 < control%thermal_factor*background(BG_T)) then
+                        call finish(END_THERMAL)
+                        return
+                    end if
+                else if (.not. control%collisions) then
                     last(k) = speed
                 end if
-                since(k) = t
                 wait(k) = control%collision_steps
-                if (control%collisions .and. particle%mass*last(k)**2/2 < &
-                    control%thermal_factor*background(BG_T)) then
-                    call finish(END_THERMAL)
-                    return
-                else if (t >= control%t_max) then
-                    call finish(END_TIME)
-                    return
-                end if
+            end if
+            if (t >= control%t_max) then
+                call finish(END_TIME)
+                return
             end if
             if (caught) then
                 call take_electron(caught)
@@ -565,17 +575,44 @@ contains
             k = k + 1
         end subroutine accepted
 
-        ! Collisions since the last ones on electrons (1) or ions (2), last with the temperature of
-        ! the ions in background.
-        subroutine collide(part, quantity)
+        ! Time [s] of the collisions of a step that took the time span, 0 for none. They happen with the
+        ! chance p and then for the time span/p, which has the mean span at every place. A fixed number
+        ! of steps in between would prefer the places where the steps are short. One collision in each
+        ! group of steps, whose chances add up to 1, keeps the scatter small. Where a group ends must
+        ! not depend on the collision in it, so that what this changes counts from the next group on.
+        subroutine draw(span)
+            real(dp), intent(inout) :: span
+            real(dp) :: p, rest, part, u
+            integer :: n
+            p = 1
+            if (allowed(k) > 0) p = min(max(1.0_dp/control%collision_steps, span/allowed(k)), 1.0_dp)
+            rest = p; n = 0
+            do while (rest > 0)
+                part = min(rest, left(k))
+                if (due(k) > 0) then
+                    due(k) = max(due(k) - part, 0.0_dp)
+                    if (due(k) <= 0) n = n + 1
+                end if
+                rest = rest - part; left(k) = left(k) - part
+                if (left(k) > 0) exit
+                call rng_uniform(g(k), u)
+                left(k) = 1; due(k) = 1 - u; allowed(k) = pause(k)
+            end do
+            span = n*span/p
+        end subroutine draw
+
+        ! Collisions of the time span on electrons (1) or ions (2), last with the temperature of the
+        ! ions in background.
+        subroutine collide(part, quantity, span, radius)
             integer, intent(in) :: part, quantity
+            real(dp), intent(in) :: span, radius
             integer :: shell, age, group
             background(BG_T) = max(p(part + 1), 1e-3_dp*qe)
             call mc_collide(ions, particle, charge, background, slope, [0.0_dp, 0.0_dp, b(k)], &
-                t - since(k), g(k), v, rate(part), part)
+                span, g(k), v, rate(part), part)
             speed = norm2(v)
             if (present(tally)) then
-                shell = shell_of(hypot(y(1, k), y(2, k))); age = bin(); group = batch()
+                shell = shell_of(radius); age = bin(); group = batch()
                 mine%shell(quantity, shell, age, group) = mine%shell(quantity, shell, age, group) &
                     + ends(marker(k))%weight*particle%mass*(last(k)**2 - speed**2)/2
             end if
@@ -678,7 +715,6 @@ contains
             end if
             if (lost) return
             ! no collisions outside, and the way around the axis and the turning points there count
-            since(k) = since(k) + t - left
             swept(k) = swept(k) + atan2(y(1, k)*place(2) - y(2, k)*place(1), &
                 y(1, k)*place(1) + y(2, k)*place(2))
             if (along*y(4, k) < 0) turns(k) = turns(k) + 1
@@ -779,7 +815,8 @@ contains
                 if (lane > active) return
                 s(lane) = s(active); step(lane) = step(active); g(lane) = g(active)
                 y(:, lane) = y(:, active); d(:, lane) = d(:, active); w(lane) = w(active)
-                marker(lane) = marker(active); since(lane) = since(active)
+                marker(lane) = marker(active); due(lane) = due(active); left(lane) = left(active)
+                allowed(lane) = allowed(active)
                 last(lane) = last(active); pause(lane) = pause(active); wait(lane) = wait(active)
                 before(lane) = before(active); from(:, lane) = from(:, active)
                 depth(lane) = depth(active); swept(lane) = swept(active)
@@ -807,7 +844,11 @@ contains
             call scales(lane)
             call rk54_initialize4(s(lane), 0.0_dp, start, step(lane)%hmax/4)
             y(:, lane) = start; before(lane) = 0; from(:, lane) = start
-            since(lane) = 0; wait(lane) = 1
+            wait(lane) = 1
+            if (control%collisions) then
+                call rng_uniform(g(lane), due(lane))
+                due(lane) = 1 - due(lane); left(lane) = 1; allowed(lane) = 0
+            end if
             swept(lane) = 0; turns(lane) = 0
             if (present(exchange)) then
                 call rng_uniform(g(lane), start(4))

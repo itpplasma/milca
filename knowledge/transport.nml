@@ -474,7 +474,7 @@
     deviation = 0, text = 'electrons always gyro-Bohm in scans of rho_*, ions not in all regimes' /
 &claim supports = 'normalized_time_gyrobohm', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
     kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
-    deviation = 0, text = 'exponent -2.98 at fixed other numbers in the regression for hydrogen and deuterium' /
+    deviation = 0, text = 'printed exponent -2.98, -2.81 from the law in engineering variables of the same paper' /
 &relation name = 'normalized_time_bohm', target = 'normalized_confinement', label = 'Bohm transport', kind = 'power',
     source = 'normalized_gyroradius', exponent = -2, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'D',
     configuration = 'both', model = 'DIM', limit = 'theory: eddies of the size of the plasma', derivation = 'normalized_time_bohm' /
@@ -566,7 +566,7 @@
     text = 'Bayesian comparison of kinetic models on W7-AS at low beta disagrees with the dimensionless form of ISS04, no model preferred at high beta' /
 &claim supports = 'iss04_dimensionless', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
     kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
-    deviation = 0, text = 'LHD: rho_* -2.98, nu_* 0.19, beta -0.30, mass 0.99' /
+    deviation = 0, text = 'LHD: rho_* -2.81 from the law in engineering variables, printed -2.98 does not follow from it (docs/confinement-laws.md)' /
 
 ! Confinement time from theory
 &relation name = 'tau_gyrobohm', target = 'confinement_time', label = 'gyro-Bohm transport in engineering variables',
@@ -722,11 +722,11 @@
 &relation name = 'tau_goldston', target = 'confinement_time', label = 'Goldston law, auxiliary heating', kind = 'power',
     source = 'plasma_current', 'heating_power', 'major_radius', 'minor_radius', 'elongation', exponent = 1, -0.5, 1.75, -0.37, 0.5,
     coefficient = 0.037, link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak',
-    valid = 'L-mode, no ohmic part', model = 'EMP', limit = 'experiment: small devices of 1984',
+    valid = 'L-mode with deuterium as target plasma, no ohmic part', model = 'EMP', limit = 'experiment: small devices of 1984',
     contradiction = 'violates the similarity constraint, 6.0 in place of 5', shared = 'l_mode_database' /
-&claim supports = 'tau_goldston', stance = 'supports', reference = '10.1088/0741-3335/26/1A/308', read = 'A', kind = 'review',
+&claim supports = 'tau_goldston', stance = 'supports', reference = '10.1088/0741-3335/26/1A/308', read = 'F', kind = 'review',
     design = 'observation', errors = 'none', test = 'none', independent = F, deviation = 0,
-    text = 'first law with power degradation for strong auxiliary heating' /
+    text = 'eq. 6 for deuterium as target plasma, without a factor for the mass, size from ISX-B, D-III, PDX and ASDEX' /
 &relation name = 'tau_mass_jet', target = 'confinement_time', label = 'isotope experiments in JET H-mode', kind = 'power',
     source = 'ion_mass', exponent = 0.5, coefficient = 0, link = 'causal', evidence = 'empirical', accuracy = 'C',
     configuration = 'tokamak', valid = 'ELMy H-mode in hydrogen and deuterium', model = 'EMP',
@@ -1130,9 +1130,32 @@
 &law relation = 'tau_l_thermal', regime = 'L-mode', year = 1997, data = 'ITERL.DB, 1312 points of 13 devices',
     power = 'loss power, absorbed minus dW/dt, charge-exchange and orbit losses, radiation not subtracted', density = 'line average',
     energy = 'thermal', elongation = 'axes', overlap = 'ITER89-P', published = 0.023, last_digit = 0.001 /
-&law relation = 'tau_goldston', regime = 'L-mode', year = 1984, data = 'L-modes with auxiliary heating before 1984',
+&law relation = 'tau_goldston', regime = 'L-mode', year = 1984, data = 'L-modes of ISX-B, D-III, PDX and ASDEX in deuterium',
     power = 'total, radiation not subtracted', density = 'none', energy = 'total', elongation = 'axes', overlap = 'ITER89-P',
     published = 0.037, last_digit = 0.001 /
+&printed relation = 'tau_goldston', reference = '10.1088/0741-3335/26/1A/308', place = 'eq. 6, 6.4e-8 in A, W and cm',
+    source = 'plasma_current', 'heating_power', 'major_radius', 'minor_radius', 'elongation', value = 1, 1, 1, 1, 1, result = 0.0368282,
+    last_digit = 0.000575 /
+&printed relation = 'tau_iter89p', reference = '10.1088/0029-5515/30/10/001', place = 'eq. 10, ITER of 1990, 22 MA',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 22, 4.9, 1.3e+20, 150, 6, 2.21, 2.7906977, 2.5, result = 1.95, last_digit = 0.01 /
+&printed relation = 'tau_iter89p', reference = '10.1088/0029-5515/37/9/i10', place = 'section 5, ITER of 1997, 21 MA',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 21, 5.68, 1.3e+20, 192, 8.14, 1.6, 2.9071429, 2.5, result = 2.3, last_digit = 0.1 /
+&printed relation = 'tau_l_thermal', reference = '10.1088/0029-5515/37/9/i10', place = 'section 5, ITER of 1997, 21 MA',
+    source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
+    value = 21, 5.68, 1.3e+20, 192, 8.14, 1.6, 2.9071429, 2.5, result = 2.2, last_digit = 0.1 /
+&printed relation = 'tau_l_thermal', reference = '10.1088/0029-5515/37/9/i10',
+    place = 'section 5, ITER of 1997 before the transition, 5e19 m^-3 and 100 MW', source = 'plasma_current', 'magnetic_field', 'density',
+    'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass', value = 21, 5.68, 5e+19, 100, 8.14, 1.6, 2.9071429, 2.5,
+    result = 2.4, last_digit = 0.1 /
+&printed relation = 'tau_ohmic_linear', reference = '10.1088/1741-4326/abac4b',
+    place = 'figure 2, dashed line of Alcator C-Mod, density at 50 ms read from the figure',
+    source = 'density', 'safety_factor', 'major_radius', 'minor_radius', 'elongation', value = 1.28e+20, 4.4, 0.68, 0.22, 1.6,
+    result = 0.05, last_digit = 0.001, reading = 0.03 /
+&printed relation = 'tau_imode_east', reference = 'https://arxiv.org/abs/2607.13390',
+    place = 'figure 6, fit to the power alone at 2 MW. Current of 0.4 to 0.5 MA and density of 1.8 to 6e19 m^-3 change the value by 8 %',
+    source = 'plasma_current', 'density', 'heating_power', value = 0.45, 4e+19, 2, result = 0.0597, last_digit = 0.001, reading = 0.08 /
 &printed relation = 'tau_ipb98y2', reference = 'https://arxiv.org/abs/2403.09460',
     place = 'tables 4 and 5, STEP point EC-HD, confinement time over the factor. Elongation 2.5 from the factor of IPB98(y,2)',
     source = 'plasma_current', 'magnetic_field', 'density', 'heating_power', 'major_radius', 'elongation', 'aspect_ratio', 'ion_mass',
