@@ -29,7 +29,8 @@ $$
 $$
 
 \(n_e\), \(T\), \(p\): density, temperature, pressure of electrons \(e\) and of one ion
-species \(i\) with charge \(Z\) and \(n_i=n_e/Z\). \(\langle\cdot\rangle\): flux-surface
+species \(i\) with charge \(Z\) and \(n_i=n_e/Z\). Where [fast ions](steady-plasma.md#beams) or impurities make \(x=n_i/n_e\) depend on the radius,
+\((p_e+p_i)\,d\ln n_e/d\psi\) becomes \((dp_e/d\psi+dp_i/d\psi)\) at fixed temperatures, which adds \(n_eT_i\,dx/d\psi\), and \(n_e/Z\) in (5) becomes \(n_i\). \(\langle\cdot\rangle\): flux-surface
 average. \(L_{31},L_{32},L_{34},\alpha\) are the fits (A2) to (A11) of [2]. Their
 arguments are \(Z\), the trapped fraction \(f_t\) and the collisionalities
 \(\nu_{*e},\nu_{*i}\):
@@ -183,7 +184,7 @@ the particle flux and of the flux of kinetic energy.
 | | SFINCS, 61 × 41 × 160 | -1.059e6 | 3.735e16 | 3.485e17 | 1.223e2 | 3.960e3 |
 | W7-X, 3 kV · s | MILCA, 35 × 35 × 100 | -4.532e4 | 4.311e18 | 1.078e19 | 5.578e3 | 1.330e4 |
 | | SFINCS, 43 × 43 × 160 | -4.549e4 | 4.313e18 | 1.076e19 | 5.581e3 | 1.333e4 |
-| W7-X, no field | MILCA, 43 × 43 × 100 | -3.295e4 | 3.509e18 | 3.630e20 | 4.775e3 | 4.751e5 |
+| W7-X, no field | MILCA, 43 × 43 × 100 | -3.292e4 | 3.508e18 | 3.630e20 | 4.774e3 | 4.750e5 |
 | | SFINCS, 59 × 59 × 200 | -3.270e4 | 3.514e18 | 3.637e20 | 4.782e3 | 4.763e5 |
 
 | Tokamak | \(\langle j\cdot B\rangle\) (T A/m²) |
@@ -192,15 +193,15 @@ the particle flux and of the flux of kinetic energy.
 | MILCA, 41 points, 120 polynomials | -9.370e5 |
 | NEO-2, 6 and 8 Laguerre and Legendre functions | -9.369e5, -9.356e5 |
 
-- Current: 0.9 % (QA), 0.4 % (QH), 0.4 % (W7-X with field), 0.8 % (W7-X without field), 0.15 % (tokamak).
+- Current: 0.9 % (QA), 0.4 % (QH), 0.4 % (W7-X with field), 0.7 % (W7-X without field), 0.15 % (tokamak).
 - Last refinement, W7-X without field: MILCA changes by 0.2 % from 35 × 35 to 43 × 43 points, SFINCS by 0.6 % from
   51 × 51 to 59 × 59.
 - Fluxes: within 0.7 %, but \(\Gamma_i\) of QA is 1.8 % above SFINCS. 0.5 % of it come from the
   [radial current of the file](stability-flux-coordinates.md#radial-current), which MILCA removes, the rest is open. The MILCA values
-  of W7-X without field and of QA with one angle still contain this current.
+  of QA with one angle still contain this current.
 - One angle: the current of the QA field agrees within 0.01 % with both angles in 2.7 s instead of 4 min. The ion flux of
   the remaining asymmetry is lost, so one angle gives 0.44 of the ion particle flux and 0.89 of the ion heat flux.
-- W7-X, field from equal fluxes: \(d\Phi/d\sqrt s=5.82\) kV, \(\langle j\cdot B\rangle=-3.80\cdot10^4\) T A/m². Formula (2) for a
+- W7-X, field from equal fluxes: \(d\Phi/d\sqrt s=5.79\) kV, \(\langle j\cdot B\rangle=-3.79\cdot10^4\) T A/m² at 43 × 43 points. Formula (2) for a
   tokamak gives \(-2.23\cdot10^6\), a factor of 59 too much.
 
 ## Tests

@@ -110,6 +110,8 @@
 &rung name = 'profile_exact', field = 'burn', level = 'exact', configuration = 'both', label = 'profiles of constant conductivity' /
 &rung name = 'profile_solver', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'steady profiles of temperature and density', milca = 'profile_transport' /
 &rung name = 'profile_evolution', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'profiles of temperature and density in time', milca = 'profile_evolution', gap = 'species and equilibrium in time' /
+&rung name = 'profile_limit', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'largest density with steady profiles', confidence = 'density limit', milca = 'density_limit', gap = 'measured limits' /
+&rung name = 'radiating_cylinder', field = 'burn', level = 'exact', configuration = 'both', label = 'radiating plasma as an initial value problem' /
 &rung name = 'zero_d', field = 'burn', level = 'empirical', chain = 'fusion', configuration = 'both', label = '0-D power balance', milca = 'operating_map, plasma_chain' /
 &rung name = 'reaction_rates', field = 'burn', level = 'principles', chain = 'fusion', configuration = 'both', label = 'fusion cross sections averaged over energies', confidence = 'nuclear reaction rates', milca = 'fusion_reactivity' /
 &rung name = 'beam_reactions', field = 'burn', level = 'reduced', chain = 'fusion', configuration = 'both', label = 'beam-target reactions over the slowing down', milca = 'profile_transport' /
@@ -286,6 +288,8 @@
     parameter = '\epsilon', range_lo = 0.08, range_hi = 0.08, error = 1e-9, 1e-9, deviation = 4e-11, shared = 'same quadrature', test = 'model_pairs_orbits' /
 &pair name = 'beam_slowing', first = 'beam_fokker_planck', second = 'slowing_down', kind = 'equations', configuration = 'both', quantity = 'current, pressure and heating of fast ions',
     parameter = 'v/v_c', range_lo = 1, range_hi = 3, error = 0, 0.002, deviation = 0.002, shared = 'Coulomb logarithm, no finite orbits', test = 'neutral_beam' /
+&pair name = 'beam_profiles', first = 'slowing_down', second = 'beam_reactions', kind = 'equations', configuration = 'both', quantity = 'heat of electrons and ions and D-T reactions of a beam with the same births, from the table of nested_equilibrium and in profile_transport',
+    parameter = 'Z_eff', range_lo = 1, range_hi = 1.8, error = 1e-5, 1e-5, deviation = 0.009, cause = 'one Coulomb logarithm of the ions in place of one for carbon, 5e-5 without carbon', shared = 'cross sections, law of slowing down', test = 'neutral_beam', 'steady_plasma_beam' /
 &pair name = 'orbits_slowing', first = 'beam_fokker_planck', second = 'fast_orbits', kind = 'equations', configuration = 'both', quantity = 'number, energy and heating of fast ions on thin orbits',
     parameter = 'E/T', range_lo = 200, range_hi = 300, error = 1e-4, 0.0015, deviation = 0.0011, cause = 'statistical error of the markers', shared = 'Coulomb logarithm, Maxwellian plasma', test = 'fast_orbits_slowing' /
 &pair name = 'orbits_space', first = 'guiding_centre', second = 'fast_orbits', kind = 'equations', configuration = 'tokamak', quantity = 'canonical momentum on the wall of ions that leave the plasma',
@@ -323,6 +327,10 @@
     parameter = 'T_{edge}/T_0', range_lo = 0.01, range_hi = 0.1, error = 0, 1e-10, deviation = 2.2e-15, shared = 'none', test = 'profile_transport_parabola', 'profile_transport_sources' /
 &pair name = 'decay_in_time', first = 'profile_exact', second = 'profile_evolution', kind = 'equations', configuration = 'both', quantity = 'decay of temperatures and density, heat pulse',
     parameter = 't/\tau', range_lo = 0, range_hi = 1, error = 0, 1.6e-4, deviation = 1.6e-4, cause = 'second order in cells and steps', shared = 'none', test = 'profile_evolution_decay', 'profile_evolution_pulse' /
+&pair name = 'radiating_cylinder_limit', first = 'radiating_cylinder', second = 'profile_limit', kind = 'equations', configuration = 'both', quantity = 'largest density with a steady state, without and with heating',
+    parameter = 'cells', range_lo = 100, range_hi = 400, error = 1e-6, 1.4e-5, deviation = 1.4e-5, cause = 'second order in the cells', shared = 'cooling factor of carbon', test = 'profile_limit_cylinder', 'profile_limit_heated' /
+&pair name = 'collapse_time', first = 'profile_limit', second = 'profile_evolution', kind = 'limit', configuration = 'both', quantity = 'time until the plasma collapses just above its largest density',
+    parameter = 'n/n_{lim} - 1', range_lo = 6e-5, range_hi = 2.5e-4, term = '\(\sqrt{n/n_{lim}-1}\)', neglected = 0.016, error = 0, 1e-3, deviation = 0.012, cause = 'next order of the expansion at the limit', shared = 'fluxes and sources', test = 'profile_limit_passage' /
 &pair name = 'steady_limit', first = 'profile_solver', second = 'profile_evolution', kind = 'limit', configuration = 'both', quantity = 'temperatures and density long after a change of the sources',
     parameter = 't/\tau_E', range_lo = 1e4, range_hi = 1e4, term = '\(e^{-t/\tau_E}\)', neglected = 0, error = 1e-11, 1e-11, deviation = 1.8e-15, shared = 'fluxes and sources', test = 'profile_evolution_steady' /
 &pair name = 'steady_current', first = 'nested_map', second = 'profile_evolution', kind = 'limit', configuration = 'both', quantity = 'temperatures, loop voltage and heat of a steady plasma with its current',

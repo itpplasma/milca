@@ -46,6 +46,7 @@ program test_smooth_discrepancy
     call check('far away: features and lost variance', maxval(abs(one)) + 1 - rest, 1e-15_dp)
     call regression()
     call other_program()
+    call all_levels()
     call recovery()
     if (failures > 0) error stop 1
 contains
@@ -166,6 +167,54 @@ contains
         call check('mean against scikit-learn', error(1), 1e-9_dp)
         call check('variance against scikit-learn', error(2), 1e-9_dp)
     end subroutine other_program
+
+    subroutine all_levels()
+        ! 240 rows of six devices in two classes, with two exponents that differ between devices, one common exponent and
+        ! discharges of one to five rows. Reference: multivariate_normal of SciPy 1.18.1 with the covariance of all rows,
+        !   25 + 1.5^2 x1 x1' + 0.3^2 k(x, x') + 0.3^2 (same class) + 0.05^2 (same row)
+        !   + (same device) (0.1^2 + 0.2^2 c1 c1' + 0.15^2 c2 c2' + 0.07^2 (same discharge)),  c = x - mean of the device
+        integer, parameter :: rows = 240
+        real(dp), parameter :: reference = 286.7640781407_dp, scales(6) = [0.3_dp, 0.1_dp, 0.2_dp, 0.15_dp, 0.05_dp, 0.07_dp]
+        real(dp), parameter :: step = 1e-2_dp
+        type(smooth_discrepancy_t) :: all
+        type(scaling_posterior_t) :: fit
+        type(scaling_prior_t) :: prior
+        type(hierarchy_level_t) :: level(2)
+        real(dp) :: points(rows, 2), values(rows), f, g(6), up(4), other(6), t(6), expected
+        real(dp), allocatable :: design(:, :), zero(:)
+        integer :: i, j, part(rows)
+        logical :: good
+        part = [(1 + mod(i, 6), i=1, rows)]
+        do i = 1, rows
+            points(i, :) = [sin(0.7_dp*i) + 0.5_dp*part(i), cos(1.3_dp*i)]
+            values(i) = 0.3_dp*sin(2.1_dp*i) + 0.1_dp*part(i) + 0.2_dp*points(i, 1)
+        end do
+        call all%setup(points, length, 1e-13_dp, rows)
+        allocate (design(rows, 2 + size(all%points, 2)))
+        do i = 1, rows
+            design(i, :2) = points(i, :); call all%features(points(i, :), design(i, 3:), rest)
+        end do
+        level(1)%at = 1 + mod(part, 2); level(2)%at = part; level(2)%slopes = .true.; level(2)%only = [1, 2]
+        prior%widths = [1.5_dp, 0.0_dp, spread(0.3_dp, 1, size(design, 2) - 2)]
+        zero = spread(0.0_dp, 1, size(design, 2))
+        call fit%setup(design, values, level, int(sqrt(real([(i, i=1, rows)], dp))), design(:0, :), values(:0), prior, .false., &
+            mean=zero)
+        t = log(scales)
+        call fit%marginal(t, f, g, good)
+        ! Half-t density with 3 degrees of freedom of the standard deviations, times the standard deviation for its ln
+        expected = reference + sum(t + log(4/(sqrt(3.0_dp)*acos(-1.0_dp)*0.5_dp)) - 2*log(1 + (scales/0.5_dp)**2/3))
+        call check('240 rows, all levels: marginal likelihood', abs(f - expected), 1e-8_dp)
+        do i = 1, 6
+            do j = 1, 4
+                other = t; other(i) = other(i) + step*merge(j - 3, j - 2, j < 3)
+                call fit%marginal(other, up(j), g, good)
+            end do
+            call fit%marginal(t, f, g, good)
+            up(1) = (8*(up(3) - up(2)) - (up(4) - up(1)))/(12*step)
+            worst = merge(0.0_dp, worst, i == 1); worst = max(worst, abs(up(1) - g(i)))
+        end do
+        call check('240 rows, all levels: gradient', worst, 1e-4_dp)
+    end subroutine all_levels
 
     subroutine recovery()
         ! The bias of the calculation inside the data within its error, and no statement far away

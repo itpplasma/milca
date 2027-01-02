@@ -14,6 +14,7 @@ normalised toroidal flux, and hold averages over their volume \(\Delta V\), so t
 | `particles`, `density` | ions that join the thermal plasma, 1/(m³ s), and density of the fast ions \(n_f\), 1/m³ |
 | `parallel`, `perpendicular` | \(p_\parallel=\langle\int mv_\parallel^2f\,d^3v\rangle\), \(p_\perp=\langle\int\tfrac12mv_\perp^2f\,d^3v\rangle\), Pa |
 | `unshielded`, `current` | \(\langle\mathbf j\cdot\mathbf B\rangle/\langle B^2\rangle^{1/2}\) of the fast ions alone and with the electrons that they drag, positive along \(\mathbf B\), A/m² |
+| `charges`, `mass`, `charge` | \(\sum_fZ_fn_f\), 1/m³, and mass and charge number of the ions, means over their density. The table has the last two in a line above its columns |
 | `reactions` | reactions with thermal ions per channel, 1/(m³ s): D(t,n), D(d,n), D(d,p), ³He(d,p), in the table `D_T_n`, `D_D_n`, `D_D_p`, `He3_D_p` |
 | `power`, `source` | power and particles per second of the source |
 | `lost`, `escaped` | power and particles per second of each loss |
@@ -32,12 +33,12 @@ Every provider closes both balances to rounding, \(k\) over the losses:
 \[ P=\sum_{\text{shells}}(p_e+p_i+p_{th})\,\Delta V+\sum_kP_k+\frac{dW_f}{dt},\qquad
 S=\sum_{\text{shells}}s\,\Delta V+\sum_kS_k+\frac{dN_f}{dt}. \tag{1} \]
 
-`energy_defect` and `particle_defect` return the difference of both sides. `fast_ion_add` adds sources on the same shells and `fast_ion_write` writes a table, `fast_ion_read` reads it, and [`nested_equilibrium`](steady-plasma.md#beams) heats its plasma with it.
+`energy_defect` and `particle_defect` return the difference of both sides. `fast_ion_add` adds sources on the same shells, and `fast_ion_write` writes a table, `fast_ion_read` reads it, and [`nested_equilibrium`](steady-plasma.md#beams) heats its plasma with it.
 The energy of the ions that react stays in the plasma, and their number is not subtracted: the error is the share `reactions` / `source`.
 
 | Provider | Model | Zero |
 |---|---|---|
-| `beam_profiles` of [`neutral_beam`](neutral-beams.md), key `profiles_file` | steady slowing down on the surface of birth | `prompt`, `orbit`, `exchange`, `reactions`, `stored`, `growth` |
+| `beam_profiles` of [`neutral_beam`](neutral-beams.md), key `profiles_file` | steady slowing down on the surface of birth | `prompt`, `orbit`, `exchange`, `stored`, `growth`, and `reactions` in a mixture of isotopes |
 | `fast_orbit_profiles` of `alpha_orbits`, key `profiles_file` | [orbits](#orbits) from birth until the ion is lost or thermal | none |
 
 The slowing down without diffusion in energy gives all energy to the plasma. `beam_profiles` moves \(\tfrac32T\) per ion from the thermal ions to

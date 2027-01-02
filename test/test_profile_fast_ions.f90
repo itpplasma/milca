@@ -11,7 +11,8 @@ program test_profile_fast_ions
         IMPURITY_OK
     use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse
-    use milca_profile_transport, only: profile_input_t, profile_state_t, composition
+    use milca_profile_transport, only: profile_input_t, profile_state_t, composition, &
+        node_power, inputs
     use milca_profile_turbulence, only: turbulent_line_t, turbulent_ellipses, turbulent_surface, &
         turbulent_species
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_profiles, fast_ion_write
@@ -51,7 +52,33 @@ program test_profile_fast_ions
     call species()
     call tungsten()
     call surfaces()
+    call fusion()
 contains
+    subroutine fusion()
+        !! Reactions of the fast ions heat the plasma with the energies of their charged products:
+        !! 3.52 MeV of D-T, 0.82 MeV of D-D with a neutron, 1.01 + 3.02 MeV with a proton, 3.67 +
+        !! 14.68 MeV of D-He-3 (NRL formulary), which the table of the code rounds to 0.3 %
+        real(dp), parameter :: rate(4) = [3.0e15_dp, 2.0e15_dp, 1.0e15_dp, 5.0e14_dp], &
+            energy(4) = [3.52e6_dp, 0.82e6_dp, 4.03e6_dp, 18.35e6_dp], zero(inputs) = 0
+        real(dp) :: power(2), before(2), slope(2), alpha, none, dark, counted(4), beamed(4)
+        call node_power(g, case%model, input, face, [t0, t0, n0], [0.0_dp, 0.0_dp, 0.0_dp], zero, before, &
+            slope, alpha, none, dark, none, counted)
+        call require(all(abs(counted) <= 0), 'no fusion without reactions of fast ions')
+        allocate (input%fast%reactions(4, 0:cells), source=0.0_dp)
+        input%fast%reactions(:, face) = rate
+        call node_power(g, case%model, input, face, [t0, t0, n0], [0.0_dp, 0.0_dp, 0.0_dp], zero, power, &
+            slope, alpha, none, dark, none, counted, beamed=beamed)
+        call near('heat of the reactions of fast ions', sum(power - before), qe*dot_product(rate, energy), 3e-3_dp)
+        call near('their number', sum(counted), sum(rate), 1e-14_dp)
+        call near('as those of fast ions', sum(beamed), sum(rate), 1e-14_dp)
+    end subroutine fusion
+
+    subroutine require(good, name)
+        logical, intent(in) :: good
+        character(*), intent(in) :: name
+        if (.not. good) error stop name
+    end subroutine require
+
     subroutine species()
         type(gk_species_t) :: s(4)
         type(turbulent_line_t) :: line(1)

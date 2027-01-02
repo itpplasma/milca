@@ -78,6 +78,9 @@ $j_f$ is the parallel current density of the fast ions and $j$ that with the ele
 coefficient of the [bootstrap current](bootstrap-current.md) with its trapped fraction and collisionality. $\Delta\Phi_k$ is the toroidal flux in the shell.
 The torque is given in axisymmetric fields. A stellarator damps the flow by its viscosity.
 
+The table `profiles_file` also holds the reactions of the beam ions with the hydrogen ions of the plasma, (3) of [beam fusion](beam-fusion.md#equations) for each energy. The target
+density is what $Z_{\rm eff}$ and the density of the fast ions leave. `ion_mass` names the isotope, and a mean mass between two of them gives no reactions.
+
 Dropped terms:
 
 - Orbits, followed in [`alpha_orbits`](fast-ions.md#orbits) from the births of this program: an ion here slows down on the surface of its birth and keeps its pitch apart from (9). Losses are missing. The program gives the share of ions born on trapped orbits
@@ -102,6 +105,8 @@ Test program `test_neutral_beam`, proofs in `gen/gen_neutral_beam.f90`.
 | pressures | $p_\parallel - p_\perp = 2W_2/V$ in a uniform plasma | $2\times10^{-3}$ |
 | conservation | $P_e + P_i + f_{st}P_b = P_b$, births, torque $= m_bv_0R_tP_b(1-f_{st})/E$ | $10^{-12}$ |
 | derivatives | all outputs in all inputs against differences | $10^{-6}$ |
+| reactions of D in T at 2 keV, 100 and 50 keV | integral over the energy with the cross section in the centre of mass | $10^{-3}$ |
+| heat and reactions in each shell of a D-T plasma | beams of [`profile_transport`](beam-fusion.md) with the same births | $5\times10^{-5}$, 0.9 % with carbon at $Z_{\rm eff}=1.8$, whose own Coulomb logarithm `profile_transport` replaces by that of the fuel |
 | symmetry | one plane against three dimensions, both handednesses, reversed field, a field period further | $10^{-7}$ |
 
 ## Comparison with the exact collision operator
@@ -178,7 +183,6 @@ It covers the median of JT-60U.
 - Orbits and prompt losses from the drift orbits of MILCA, charge exchange with a neutral density.
 - Derivatives in the position and direction of the beam and in the equilibrium.
 - $L_{31}$ has an infinite slope in $Z_{\rm eff}$ at 1. That term of the derivative is left out there.
-- Fusion neutrons from beam ions.
 
 ## References
 

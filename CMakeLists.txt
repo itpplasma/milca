@@ -768,7 +768,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/spline_fourier_relaxed.f90
     src/mhd/flux_surface_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
-    src/mhd/mrx_coils.f90
+    src/mhd/mrx_coils.f90 src/mhd/mrx_exterior.f90
     src/generated/milca_toroidal_profile_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/toroidal_profile.f90
     src/mhd/spline_fourier_start.f90
@@ -785,7 +785,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/current_diffusion.f90
     src/generated/milca_profile_transport_leaves.f90
     src/mhd/profile_geometry.f90 src/mhd/profile_transport.f90 src/mhd/itg_lines.f90
-    src/mhd/profile_evolution.f90
+    src/mhd/profile_evolution.f90 src/mhd/profile_limit.f90
     src/generated/milca_current_quench_leaves.f90
     src/mhd/runaway_rates.f90
     src/mhd/runaway_kinetics.f90
@@ -919,6 +919,19 @@ set_tests_properties(mrx_free_boundary_qa_vacuum PROPERTIES
     FIXTURES_REQUIRED nn1_qa_data
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_free_boundary_qa_vacuum slow CLASSES mhd TARGETS test_mrx_free_boundary)
+add_test(NAME mrx_free_boundary_qa_x2
+    COMMAND test_mrx_free_boundary ${qa_dir} x2)
+set_tests_properties(mrx_free_boundary_qa_x2 PROPERTIES
+    FIXTURES_REQUIRED nn1_qa_data
+    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=8" PROCESSORS 8)
+milca_test_labels(mrx_free_boundary_qa_x2 slow CLASSES mhd TARGETS test_mrx_free_boundary)
+# X2 exterior of the plasma boundary (docs/equilibrium-mrxmhd.md (10)-(13)).
+add_executable(test_mrx_exterior test/test_mrx_exterior.f90)
+target_link_libraries(test_mrx_exterior PRIVATE milca)
+add_test(NAME mrx_exterior_exact_field COMMAND test_mrx_exterior)
+set_tests_properties(mrx_exterior_exact_field PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(mrx_exterior_exact_field fast CLASSES mhd TARGETS test_mrx_exterior)
 add_test(NAME mrx_beltrami_qa_biot_savart
     COMMAND test_mrx_beltrami ${qa_dir})
 set_tests_properties(mrx_beltrami_qa_biot_savart PROPERTIES
@@ -2140,7 +2153,7 @@ add_test(NAME equilibrium_nested_free-boundary-manufactured-ellipse COMMAND ${CM
     -P ${CMAKE_SOURCE_DIR}/test/check_manufactured_ellipse.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-manufactured-ellipse PROPERTIES
     TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-milca_test_labels(equilibrium_nested_free-boundary-manufactured-ellipse fast CLASSES mhd
+milca_test_labels(equilibrium_nested_free-boundary-manufactured-ellipse slow CLASSES mhd
     TARGETS nested_equilibrium test_manufactured_ellipse)
 # The energy trust region from the deck boundary shifted by 0.15 m, past the
 # shell of the vacuum term fixed at the start: the vacuum term follows the
@@ -3009,6 +3022,12 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_impurity_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/edge-impurity-regeneration
         -DLEAF=milca_edge_impurity_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_test(NAME edge_impurity_cuda_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_impurity>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_impurity_leaves.cuh
+        -DWORK=${CMAKE_BINARY_DIR}/edge-impurity-cuda-regeneration
+        -DLEAF=milca_edge_impurity_leaves.cuh
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_beliaev_budker gen/gen_beliaev_budker.f90)
     target_link_libraries(gen_beliaev_budker PRIVATE milca_gen_support)

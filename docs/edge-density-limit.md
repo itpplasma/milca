@@ -8,6 +8,7 @@ The model is a 0D edge-shell energy balance. It does **not** derive a universal
 Greenwald coefficient and does not predict disruptions. The
 empirical Greenwald line-averaged density is reported as a **separate
 reference quantity**, not substituted for the model's local-edge threshold.
+The same turning point with full profiles: [density limit from the profiles](density-limit.md).
 
 ## Governing equation and units
 

@@ -14,7 +14,7 @@ module milca_profile_transport
     use milca_fusion_channels, only: fuel_mixture_t, fuel_mixture, charged_product, channels, &
         isotope_mass, isotopes, channel_energy, DEUTERIUM, TRITIUM, HELIUM3, CHANNEL_DT, CHANNEL_DHE3
     use milca_fusion_reactivity_leaves, only: channel_rates, channel_rates_jvp
-    use milca_edge_cooling_rate, only: cooling_t, cooling_rate, COOLING_CORONAL
+    use milca_edge_cooling_rate, only: cooling_t, cooling_rate, cooling_rate_smooth, COOLING_CORONAL
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport_leaves, only: flux_ion_gradient_jvp, flux_electron_gradient_jvp, &
@@ -99,7 +99,8 @@ module milca_profile_transport
 
     !> Trace impurity in coronal equilibrium at the nodes 0:n: density over n_e and mean charge,
     !! held by the solver, which takes the radiation with its slope in T_e. pick: temperatures
-    !! [eV] that choose the range of the fitted cooling factor, which jumps between its ranges
+    !! [eV] that choose the range of the fitted cooling factor, which jumps between its ranges.
+    !! Without pick one range turns into the next, as a path through many states needs it
     type :: profile_impurity_t
         type(cooling_t) :: atom
         real(dp) :: mass = 0 !! atomic units
@@ -120,6 +121,8 @@ module milca_profile_transport
     type :: profile_fast_species_t
         real(dp) :: mass = 2, charge = 1 !! mass in atomic units
         real(dp), allocatable :: fraction(:), pressure(:) !! [Pa]
+        !> Their reactions with the thermal ions if allocated [1/(m^3 s)], (channel, node), held
+        real(dp), allocatable :: reactions(:, :)
     end type profile_fast_species_t
 
     !> Allocated with the bounds 0:n. particles [m^-3 s^-1] counts if solve_density, otherwise
@@ -466,7 +469,7 @@ contains
         type(fast_yield_t), intent(in), optional :: yields(:)
         real(dp) :: into(2), dinto(2)
         real(dp) :: c(4), dc(4), p(4), dp_(4), main, ions, pair, ratio, lne, dlne, unused
-        real(dp) :: zeff, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, &
+        real(dp) :: zeff, seen, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, &
             born_rate(channels), dborn_rate(channels)
         type(fast_slowing_t) :: o
         type(composition_t) :: d
@@ -474,11 +477,15 @@ contains
         call composition(model, main, ions, pair, zeff, input, [k], dk, d)
         c = 0; dc = 0
         c(1) = model%exchange*3*me/amu*pair*qe*sqrt(2.0_dp)*collision_rate(me, 1.0_dp)
-        call bremsstrahlung(s(1), zeff, c(2), dc(2))
+        seen = zeff
+        ! The cooling factor of this impurity contains its bremsstrahlung
+        if (allocated(input%impurity)) &
+            seen = zeff - input%impurity%fraction(k)*input%impurity%charge(k)**2
+        call bremsstrahlung(s(1), seen, c(2), dc(2))
         c(2) = model%bremsstrahlung*c(2); dc(2) = model%bremsstrahlung*dc(2)*ds(1)
         if (abs(d%zeff) > 0) then
             ! Linear in Z_eff
-            call bremsstrahlung(s(1), zeff + 1, slope, unused)
+            call bremsstrahlung(s(1), seen + 1, slope, unused)
             dc(2) = dc(2) + (model%bremsstrahlung*slope - c(2))*d%zeff
         end if
         c(3) = model%cooling
@@ -493,8 +500,12 @@ contains
         dc(1) = c(1)*(dk(EXCHANGE) + d%pair/pair)
         if (allocated(input%impurity)) then
             associate (heavy => input%impurity)
-                call cooling_rate(heavy%atom, s(1), heavy%pick(k), COOLING_CORONAL, cooling, slope, &
-                    unused)
+                if (allocated(heavy%pick)) then
+                    call cooling_rate(heavy%atom, s(1), heavy%pick(k), COOLING_CORONAL, cooling, &
+                        slope, unused)
+                else
+                    call cooling_rate_smooth(heavy%atom, s(1), COOLING_CORONAL, cooling, slope)
+                end if
                 c(3) = c(3) + heavy%fraction(k)*cooling
                 dc(3) = heavy%fraction(k)*slope*ds(1)
             end associate
@@ -518,6 +529,12 @@ contains
             else
                 call beam_node(model, input, k, s, ds, dk, main, pair, d, &
                     beam_yields(model, input, k, s), born_rate, dborn_rate, into, dinto, beamed)
+            end if
+        end if
+        if (allocated(input%fast)) then
+            if (allocated(input%fast%reactions)) then
+                born_rate = born_rate + input%fast%reactions(:, k)
+                if (present(beamed)) beamed = beamed + input%fast%reactions(:, k)
             end if
         end if
         heat = 0; dheat = 0
@@ -806,9 +823,11 @@ contains
         if (allocated(input%impurity)) then
             ! Arrays allocated by the assignment of an expression count from 1
             associate (heavy => input%impurity)
-                if (any([lbound(heavy%fraction), lbound(heavy%charge), lbound(heavy%pick)] /= 0) &
-                    .or. any([ubound(heavy%fraction), ubound(heavy%charge), ubound(heavy%pick)] &
-                    /= g%n)) return
+                if (any([lbound(heavy%fraction), lbound(heavy%charge)] /= 0) &
+                    .or. any([ubound(heavy%fraction), ubound(heavy%charge)] /= g%n)) return
+                if (allocated(heavy%pick)) then
+                    if (lbound(heavy%pick, 1) /= 0 .or. ubound(heavy%pick, 1) /= g%n) return
+                end if
             end associate
         end if
         do k = 0, g%n
