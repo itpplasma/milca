@@ -275,8 +275,8 @@ contains
         !> Nodes (i, j) with i + j <= 3 at first + space*(i, j), along the factors on the turbulence and on the pressure of the
         !! barrier. They fix a surface of degree 3 in both
         real(dp), parameter :: corner(2) = [-3.0_dp, -1.5_dp], space(2) = [2.0_dp, 1.0_dp]
-        real(dp) :: change(changes), term(self%basis%terms, nodes, kinds), slope(self%basis%terms, inputs), &
-            ripples(self%basis%terms, nodes, kinds)
+        real(dp) :: change(changes), term(nodes, self%basis%terms, kinds), slope(self%basis%terms, inputs), &
+            ripples(self%basis%terms, nodes, kinds), here(self%basis%terms)
         real(dp) :: line(nodes, kept), rip(nodes, kept), weight(nodes, 0:2)
         real(dp) :: f(2), jacobian(2, 2), determinant, ds(3), local(3), along(kept), edged(kept), z(2), move(2)
         type(size_law_t) :: law
@@ -300,11 +300,12 @@ contains
                     m = m + 1
                     associate (there => moved(change(:inputs), corner(1) + i*space(1), corner(2) + j*space(2)))
                         if (kind < STELLARATOR) then
-                            call self%basis%evaluate(there, term(:, m, kind))
+                            call self%basis%evaluate(there, here)
                         else
-                            call self%basis%evaluate(there, term(:, m, kind), slope); ripples(:, m, kind) = slope(:, RIPPLE)
+                            call self%basis%evaluate(there, here, slope); ripples(:, m, kind) = slope(:, RIPPLE)
                         end if
                     end associate
+                    term(m, :, kind) = here
                 end do
             end do
         end do
@@ -316,7 +317,10 @@ contains
                 if (i <= measured .and. i /= ENERGY .and. .not. all_) then
                     if (.not. self%row(k)%error(i) > 0) cycle
                 end if
-                line(:, i) = matmul(self%surface(:, i, k), term(:, :, kind))
+                ! Most of the time of a sample: short columns in the inner loop
+                do j = 1, self%basis%terms
+                    line(:, i) = line(:, i) + term(:, j, kind)*self%surface(j, i, k)
+                end do
             end do
             ! Newton's method for z = (ln S - offset, ln of the factor on the barrier - height), which follow from the local
             ! numbers and the energy, cubics in z
