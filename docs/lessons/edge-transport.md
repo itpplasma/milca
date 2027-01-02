@@ -70,8 +70,8 @@ a node and the next plane or a wall, the private region lies below the X-point b
   Two forms of the force failed in the small case with carbon. Held without a slope in the speed of the fuel it let the rounds diverge, and with the kinetic energy of carbon at its own speed, next to heat that moves with the fuel, it cooled the ions of a node without end.
 - **Accuracy in the wrong coordinates.** Weights exact for fields linear in \(R,Z\) gave the corners of long bent cells a potential that varied along a surface where that of the cells did not. E x B then drove plasma across the surfaces and emptied the cells at the top of the inner leg.
   The test on straight cells could not show it. A potential constant on bent surfaces does.
-- **Look at the densities before the rates.** The electrons lost 200 W too little in the outer leg of TCV-X21. With the published densities of carbon our rates gave the published loss within 0.2 %, so the densities of \(C^+\) to \(C^{3+}\) were too low. The ions left the leg too fast.
-  Their friction was that of a slow single ion and not of a Maxwellian, and a part of their pressure was missing. A test whose reference repeats the formula could not show it. An impurity that is the fuel itself does.
+- **Look at the densities before the rates.** The electrons lost 200 W too little in the outer leg of TCV-X21. With the published densities of carbon our rates gave the published loss within 0.2 %, so the densities of \(C^+\) to \(C^{3+}\) were too low.
+  The search found friction of a slow single ion instead of a Maxwellian and a missing part of the pressure. Correcting both brought \(T_e\) at the plate closer to the published one but the loss by 9 W only, so they are not its cause, which is open. A test whose reference repeats the formula could not show it. An impurity that is the fuel itself does.
 - **Finer cells do not cure a missing term.** On cells of 5.5 mm the excess in the private region grew.
 
 ## Newton that repeats itself
