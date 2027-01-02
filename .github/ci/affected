@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Runs the tests that a change can affect: affected [-n] PASSED [CTEST_ARGUMENTS]
+"""Runs the tests that a change can affect: affected [-n] [-p K/N] PASSED [CTEST_ARGUMENTS]
 
 PASSED is a file with one line per test that has passed, a hash of everything
-the test reads. -n only lists the tests to run. What counts as read:
+the test reads. -n only lists the tests to run. -p takes the part K of N, tests
+that need another one stay with it. What counts as read:
 - the programs and files in the command, with their content,
 - files and folders of the repository whose path is in the command, in the
   environment or in the program itself. Without a path below the top folder,
@@ -120,10 +121,35 @@ def keys(tests):
     return {name: key(name) for name in by_name}
 
 
+def share(run, tests, part, parts):
+    """The part of the tests to run, in turn by groups that need each other."""
+    group = {t['name']: t['name'] for t in tests}
+
+    def first(name):
+        while group[name] != name:
+            name = group[name]
+        return name
+
+    with_fixture = {}
+    for t in tests:
+        needed = [n for n in t['set'].get('DEPENDS', []) if n in group]
+        for kind in ('FIXTURES_SETUP', 'FIXTURES_REQUIRED', 'FIXTURES_CLEANUP'):
+            needed += [with_fixture.setdefault(f, t['name']) for f in t['set'].get(kind, [])]
+        for other in needed:
+            group[first(other)] = first(t['name'])
+    place = {g: k % parts for k, g in enumerate(dict.fromkeys(first(n) for n in run))}
+    return [n for n in run if place[first(n)] == part - 1]
+
+
 def main():
     arguments = sys.argv[1:]
     only_list = arguments[0] == '-n'
-    store, *options = arguments[only_list:]
+    arguments = arguments[only_list:]
+    part, parts = 1, 1
+    if arguments[0] == '-p':
+        part, parts = map(int, arguments[1].split('/'))
+        arguments = arguments[2:]
+    store, *options = arguments
     global libraries
     libraries = [os.path.join(folder, f) for folder, _, files in sorted(os.walk(build))
                  for f in sorted(files) if f.endswith(('.so', '.dylib'))]
@@ -139,6 +165,9 @@ def main():
             passed = set(file.read().split())
     run = [n for n in number if n in chosen and key[n] not in passed]
     print(f'{len(run)} of {len(chosen)} tests to run', flush=True)
+    if parts > 1:
+        run = share(run, every, part, parts)
+        print(f'{len(run)} of them in part {part} of {parts}', flush=True)
     if only_list:
         print('\n'.join(run))
         return 0
