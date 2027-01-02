@@ -168,31 +168,35 @@ pure elemental subroutine ion_electron_exchange(li, ye, yi, qe, m, mi, tau0, f, 
 end subroutine ion_electron_exchange
 
 
-pure elemental subroutine leg_flow(la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, qe, up, fn, fn_la, &
-        fn_lb, fn_ea, fn_eb, fn_ia, fn_ib, fn_ua, fn_ub, fm, fm_la, fm_lb, fm_ea, fm_eb, fm_ia, fm_ib, &
-        fm_ua, fm_ub, fe, fe_la, fe_lb, fe_ea, fe_eb, fe_ia, fe_ib, fe_ua, fe_ub, fi, fi_la, fi_lb, fi_ea, &
-        fi_eb, fi_ia, fi_ib, fi_ua, fi_ub, ff, ff_la, ff_lb, ff_ea, ff_eb, ff_ia, ff_ib, ff_ua, ff_ub, fw, &
-        fw_la, fw_lb, fw_ea, fw_eb, fw_ia, fw_ib, fw_ua, fw_ub, fv, fv_la, fv_lb, fv_ea, fv_eb, fv_ia, &
-        fv_ib, fv_ua, fv_ub)
-    real(dp), intent(in) :: la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, qe, up
+pure elemental subroutine leg_flow(la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, ma, mb, qe, up, fn, &
+        fn_la, fn_lb, fn_ea, fn_eb, fn_ia, fn_ib, fn_ua, fn_ub, fm, fm_la, fm_lb, fm_ea, fm_eb, fm_ia, &
+        fm_ib, fm_ua, fm_ub, fe, fe_la, fe_lb, fe_ea, fe_eb, fe_ia, fe_ib, fe_ua, fe_ub, fi, fi_la, fi_lb, &
+        fi_ea, fi_eb, fi_ia, fi_ib, fi_ua, fi_ub, ff, ff_la, ff_lb, ff_ea, ff_eb, ff_ia, ff_ib, ff_ua, &
+        ff_ub, fw, fw_la, fw_lb, fw_ea, fw_eb, fw_ia, fw_ib, fw_ua, fw_ub, fv, fv_la, fv_lb, fv_ea, fv_eb, &
+        fv_ia, fv_ib, fv_ua, fv_ub)
+    real(dp), intent(in) :: la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, ma, mb, qe, up
     real(dp), intent(out) :: fn, fn_la, fn_lb, fn_ea, fn_eb, fn_ia, fn_ib, fn_ua, fn_ub, fm, fm_la, &
         fm_lb, fm_ea, fm_eb, fm_ia, fm_ib, fm_ua, fm_ub, fe, fe_la, fe_lb, fe_ea, fe_eb, fe_ia, fe_ib, &
         fe_ua, fe_ub, fi, fi_la, fi_lb, fi_ea, fi_eb, fi_ia, fi_ib, fi_ua, fi_ub, ff, ff_la, ff_lb, ff_ea, &
         ff_eb, ff_ia, ff_ib, ff_ua, ff_ub, fw, fw_la, fw_lb, fw_ea, fw_eb, fw_ia, fw_ib, fw_ua, fw_ub, fv, &
         fv_la, fv_lb, fv_ea, fv_eb, fv_ia, fv_ib, fv_ua, fv_ub
     real(dp) :: exp_la, aa_ua, exp_lb, ab_ub, exp_ea, exp_ia, exp_ea_p_exp_ia, exp_eb, exp_ib, &
-        exp_eb_p_exp_ib, total, total_2, qe_inv_mi, ua_p_ub, quarter_ua_p_ub, sqrt_total, inv_total_2, &
-        inv_total_2_aa_p_ab, prod, total_3, half_total_3, exp_la_total, exp_lb_total, total_inv_sqrt_total, &
-        prod_m_prod, prod_2, prod_2_exp_ea, prod_3, prod_3_exp_eb, prod_2_exp_ia, prod_3_exp_ib, prod_4, &
-        prod_4_p_exp_la_aa, prod_4_p_exp_lb_ab, total_3_mi, one_m_up, one_m_up_ub_p_ua_up, &
-        half_one_m_up_ub_p_ua_up, exp_la_total_mi, exp_lb_total_mi, one_m_up_ub_p_ua_up_mi, prod_5, prod_6, &
-        total_3_up, half_mi, total_3_one_m_up, total_3_qe, total_4, c5_4_total_4, exp_la_total_qe, &
-        exp_lb_total_qe, prod_2_total_4, c5_4_exp_ea_qe, prod_3_total_4, c5_4_exp_eb_qe, c5_4_exp_ia_qe, &
-        c5_4_exp_ib_qe, prod_4_p_exp_la_aa_qe, prod_4_p_exp_lb_ab_qe, total_5, c5_4_total_5, prod_2_total_5, &
-        prod_3_total_5, aa_qe, exp_la_aa_qe, exp_lb_aa_qe, exp_eb_p_lb, exp_ea_p_la, exp_eb_p_lb_m_ea_p_la, &
-        aa_qe_ua, exp_ea_p_la_aa_qe_ua, exp_eb_p_lb_aa_qe_ua, exp_ib_p_lb, exp_ia_p_la, &
-        exp_ib_p_lb_m_ia_p_la, ua_m_ub, ua_m_ub_one_m_two_up, prod_7, quarter_prod_7, aa_qe_ua_exp_ia_p_la, &
-        aa_qe_ua_exp_ib_p_lb, quarter_prod_7_mi, quarter_ua_m_ub, ua_m_ub_one_m_two_up_mi
+        exp_eb_p_exp_ib, total, inv_qe, inv_qe_sq, inv_qe_sq_sq, qe_inv_ma, ua_p_ub, quarter_ua_p_ub_sq, &
+        total_2, sqrt_total_2, inv_exp_ea_p_exp_ia, prod, prod_sq, qe_inv_mb, total_3, sqrt_total_3, &
+        inv_exp_eb_p_exp_ib, prod_2, prod_2_sq, inv_qe_sq_sq_norm_sq, inv_qe_cube, inv_prod, &
+        inv_prod_aa_p_ab, inv_prod_aa_p_ab_qe, prod_3, total_4, half_total_4, exp_la_total, &
+        exp_lb_ab_ub_m_prod, inv_sqrt_total_2, prod_4, prod_4_prod_m_prod, two_total_inv_qe_cube, half_qe, &
+        prod_5, prod_6, prod_6_exp_ea, inv_sqrt_total_3, prod_7, prod_7_prod_2_m_prod, prod_8, &
+        prod_8_exp_eb, prod_6_exp_ia, prod_8_exp_ib, prod_9, prod_9_p_exp_la_aa, prod_9_p_exp_lb_ab, &
+        total_4_mi, one_m_up, one_m_up_ub_p_ua_up, half_one_m_up_ub_p_ua_up, exp_la_total_mi, &
+        exp_lb_ab_ub_m_prod_mi, one_m_up_ub_p_ua_up_mi, prod_10, prod_11, total_4_up, half_mi, &
+        total_4_one_m_up, total_4_qe, total_5, c5_4_total_5, exp_la_total_qe, exp_lb_ab_ub_m_prod_qe, &
+        prod_6_total_5, c5_4_exp_ea_qe, prod_8_total_5, c5_4_exp_eb_qe, c5_4_exp_ia_qe, c5_4_exp_ib_qe, &
+        prod_9_p_exp_la_aa_qe, prod_9_p_exp_lb_ab_qe, total_6, c5_4_total_6, prod_6_total_6, prod_8_total_6, &
+        aa_qe, exp_la_aa_qe, exp_lb_aa_qe, exp_eb_p_lb, exp_ea_p_la, exp_eb_p_lb_m_ea_p_la, aa_qe_ua, &
+        exp_ea_p_la_aa_qe_ua, exp_eb_p_lb_aa_qe_ua, exp_ib_p_lb, exp_ia_p_la, exp_ib_p_lb_m_ia_p_la, &
+        ua_m_ub, ua_m_ub_one_m_two_up, prod_12, quarter_prod_12, aa_qe_ua_exp_ia_p_la, aa_qe_ua_exp_ib_p_lb, &
+        quarter_prod_12_mi, quarter_ua_m_ub, ua_m_ub_one_m_two_up_mi
 
     exp_la = exp(la)
     aa_ua = aa*ua
@@ -205,58 +209,84 @@ pure elemental subroutine leg_flow(la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, q
     exp_ib = exp(ib)
     exp_eb_p_exp_ib = exp_eb + exp_ib
     total = exp_la*exp_ea_p_exp_ia - exp_eb_p_exp_ib*exp_lb
-    total_2 = exp_eb_p_exp_ib + exp_ea_p_exp_ia
-    qe_inv_mi = qe/mi
+    inv_qe = 1.0_dp/qe
+    inv_qe_sq = inv_qe**2
+    inv_qe_sq_sq = inv_qe_sq**2
+    qe_inv_ma = qe/ma
     ua_p_ub = ua + ub
-    quarter_ua_p_ub = ua_p_ub*0.25_dp
-    sqrt_total = sqrt(total_2*qe_inv_mi*0.5_dp + ua_p_ub*quarter_ua_p_ub)
-    inv_total_2 = 1.0_dp/total_2
-    inv_total_2_aa_p_ab = inv_total_2*(aa + ab)
-    prod = sqrt_total*inv_total_2_aa_p_ab
-    total_3 = exp_la*aa_ua + total*prod + exp_lb*ab_ub
-    half_total_3 = total_3*0.5_dp
-    exp_la_total = exp_la*(aa_ua + prod*exp_ea_p_exp_ia)
-    exp_lb_total = exp_lb*(ab_ub - exp_eb_p_exp_ib*prod)
-    total_inv_sqrt_total = total/sqrt_total
-    prod_m_prod = qe_inv_mi*total_inv_sqrt_total*0.25_dp - total*sqrt_total*inv_total_2
-    prod_2 = inv_total_2_aa_p_ab*(prod_m_prod + exp_la*sqrt_total)
-    prod_2_exp_ea = prod_2*exp_ea
-    prod_3 = inv_total_2_aa_p_ab*(prod_m_prod - sqrt_total*exp_lb)
-    prod_3_exp_eb = prod_3*exp_eb
-    prod_2_exp_ia = prod_2*exp_ia
-    prod_3_exp_ib = prod_3*exp_ib
-    prod_4 = quarter_ua_p_ub*inv_total_2_aa_p_ab*total_inv_sqrt_total
-    prod_4_p_exp_la_aa = prod_4 + exp_la*aa
-    prod_4_p_exp_lb_ab = prod_4 + exp_lb*ab
-    total_3_mi = total_3*mi
+    quarter_ua_p_ub_sq = ua_p_ub**2*0.25_dp
+    total_2 = quarter_ua_p_ub_sq + qe_inv_ma*exp_ea_p_exp_ia
+    sqrt_total_2 = sqrt(total_2)
+    inv_exp_ea_p_exp_ia = 1.0_dp/exp_ea_p_exp_ia
+    prod = sqrt_total_2*inv_exp_ea_p_exp_ia
+    prod_sq = prod**2
+    qe_inv_mb = qe/mb
+    total_3 = quarter_ua_p_ub_sq + exp_eb_p_exp_ib*qe_inv_mb
+    sqrt_total_3 = sqrt(total_3)
+    inv_exp_eb_p_exp_ib = 1.0_dp/exp_eb_p_exp_ib
+    prod_2 = sqrt_total_3*inv_exp_eb_p_exp_ib
+    prod_2_sq = prod_2**2
+    inv_qe_sq_sq_norm_sq = inv_qe_sq_sq*(prod_sq**2 + prod_2_sq**2)
+    inv_qe_cube = inv_qe*inv_qe_sq
+    inv_prod = 1.0_dp/(inv_qe_cube*(prod*prod_sq + prod_2*prod_2_sq))
+    inv_prod_aa_p_ab = inv_prod*(aa + ab)
+    inv_prod_aa_p_ab_qe = inv_prod_aa_p_ab*qe
+    prod_3 = inv_qe_sq_sq_norm_sq*inv_prod_aa_p_ab_qe*0.5_dp
+    total_4 = exp_la*aa_ua + total*prod_3 + exp_lb*ab_ub
+    half_total_4 = total_4*0.5_dp
+    exp_la_total = exp_la*(aa_ua + prod_3*exp_ea_p_exp_ia)
+    exp_lb_ab_ub_m_prod = exp_lb*(ab_ub - exp_eb_p_exp_ib*prod_3)
+    inv_sqrt_total_2 = 1.0_dp/sqrt_total_2
+    prod_4 = inv_exp_ea_p_exp_ia*prod_sq
+    prod_4_prod_m_prod = prod_4*(prod - qe_inv_ma*inv_sqrt_total_2*0.5_dp)
+    two_total_inv_qe_cube = total*inv_qe_cube*2
+    half_qe = qe*0.5_dp
+    prod_5 = total*inv_qe_sq*inv_prod*1.5_dp
+    prod_6 = inv_prod_aa_p_ab*(prod*prod_4_prod_m_prod*two_total_inv_qe_cube - inv_qe_sq_sq_norm_sq* &
+        (exp_la*half_qe + prod_4_prod_m_prod*prod_5))
+    prod_6_exp_ea = prod_6*exp_ea
+    inv_sqrt_total_3 = 1.0_dp/sqrt_total_3
+    prod_7 = inv_exp_eb_p_exp_ib*prod_2_sq
+    prod_7_prod_2_m_prod = prod_7*(prod_2 - qe_inv_mb*inv_sqrt_total_3*0.5_dp)
+    prod_8 = inv_prod_aa_p_ab*(prod_2*two_total_inv_qe_cube*prod_7_prod_2_m_prod + &
+        inv_qe_sq_sq_norm_sq*(exp_lb*half_qe - prod_5*prod_7_prod_2_m_prod))
+    prod_8_exp_eb = prod_8*exp_eb
+    prod_6_exp_ia = prod_6*exp_ia
+    prod_8_exp_ib = prod_8*exp_ib
+    prod_9 = total*ua_p_ub*inv_prod_aa_p_ab_qe*(inv_qe_sq_sq*(inv_exp_ea_p_exp_ia*prod_4 + &
+        inv_exp_eb_p_exp_ib*prod_7)*0.5_dp - inv_qe_sq_sq_norm_sq*inv_qe_cube*inv_prod*(total_2* &
+        inv_sqrt_total_2*inv_exp_ea_p_exp_ia**3 + total_3*inv_sqrt_total_3*inv_exp_eb_p_exp_ib**3)*0.375_dp)
+    prod_9_p_exp_la_aa = prod_9 + exp_la*aa
+    prod_9_p_exp_lb_ab = prod_9 + exp_lb*ab
+    total_4_mi = total_4*mi
     one_m_up = 1 - up
     one_m_up_ub_p_ua_up = one_m_up*ub + ua*up
     half_one_m_up_ub_p_ua_up = one_m_up_ub_p_ua_up*0.5_dp
     exp_la_total_mi = exp_la_total*mi
-    exp_lb_total_mi = exp_lb_total*mi
+    exp_lb_ab_ub_m_prod_mi = exp_lb_ab_ub_m_prod*mi
     one_m_up_ub_p_ua_up_mi = one_m_up_ub_p_ua_up*mi
-    prod_5 = prod_2*one_m_up_ub_p_ua_up_mi*0.5_dp
-    prod_6 = prod_3*one_m_up_ub_p_ua_up_mi*0.5_dp
-    total_3_up = total_3*up
+    prod_10 = prod_6*one_m_up_ub_p_ua_up_mi*0.5_dp
+    prod_11 = prod_8*one_m_up_ub_p_ua_up_mi*0.5_dp
+    total_4_up = total_4*up
     half_mi = mi*0.5_dp
-    total_3_one_m_up = total_3*one_m_up
-    total_3_qe = total_3*qe
-    total_4 = one_m_up*exp_eb + exp_ea*up
-    c5_4_total_4 = total_4*1.25_dp
+    total_4_one_m_up = total_4*one_m_up
+    total_4_qe = total_4*qe
+    total_5 = exp_ea*up + one_m_up*exp_eb
+    c5_4_total_5 = total_5*1.25_dp
     exp_la_total_qe = exp_la_total*qe
-    exp_lb_total_qe = exp_lb_total*qe
-    prod_2_total_4 = prod_2*total_4
+    exp_lb_ab_ub_m_prod_qe = exp_lb_ab_ub_m_prod*qe
+    prod_6_total_5 = prod_6*total_5
     c5_4_exp_ea_qe = exp_ea*qe*1.25_dp
-    prod_3_total_4 = prod_3*total_4
+    prod_8_total_5 = prod_8*total_5
     c5_4_exp_eb_qe = exp_eb*qe*1.25_dp
     c5_4_exp_ia_qe = exp_ia*qe*1.25_dp
     c5_4_exp_ib_qe = exp_ib*qe*1.25_dp
-    prod_4_p_exp_la_aa_qe = prod_4_p_exp_la_aa*qe
-    prod_4_p_exp_lb_ab_qe = prod_4_p_exp_lb_ab*qe
-    total_5 = one_m_up*exp_ib + exp_ia*up
-    c5_4_total_5 = total_5*1.25_dp
-    prod_2_total_5 = prod_2*total_5
-    prod_3_total_5 = prod_3*total_5
+    prod_9_p_exp_la_aa_qe = prod_9_p_exp_la_aa*qe
+    prod_9_p_exp_lb_ab_qe = prod_9_p_exp_lb_ab*qe
+    total_6 = one_m_up*exp_ib + exp_ia*up
+    c5_4_total_6 = total_6*1.25_dp
+    prod_6_total_6 = prod_6*total_6
+    prod_8_total_6 = prod_8*total_6
     aa_qe = aa*qe
     exp_la_aa_qe = exp_la*aa_qe
     exp_lb_aa_qe = exp_lb*aa_qe
@@ -271,54 +301,54 @@ pure elemental subroutine leg_flow(la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, q
     exp_ib_p_lb_m_ia_p_la = exp_ib_p_lb - exp_ia_p_la
     ua_m_ub = ua - ub
     ua_m_ub_one_m_two_up = ua_m_ub*(1 - up*2)
-    prod_7 = ua_m_ub*ua_m_ub_one_m_two_up
-    quarter_prod_7 = prod_7*0.25_dp
+    prod_12 = ua_m_ub*ua_m_ub_one_m_two_up
+    quarter_prod_12 = prod_12*0.25_dp
     aa_qe_ua_exp_ia_p_la = aa_qe_ua*exp_ia_p_la
     aa_qe_ua_exp_ib_p_lb = aa_qe_ua*exp_ib_p_lb
-    quarter_prod_7_mi = prod_7*mi*0.25_dp
+    quarter_prod_12_mi = prod_12*mi*0.25_dp
     quarter_ua_m_ub = ua_m_ub*0.25_dp
     ua_m_ub_one_m_two_up_mi = ua_m_ub_one_m_two_up*mi
-    fn = half_total_3
+    fn = half_total_4
     fn_la = exp_la_total*0.5_dp
-    fn_lb = exp_lb_total*0.5_dp
-    fn_ea = prod_2_exp_ea*0.5_dp
-    fn_eb = prod_3_exp_eb*0.5_dp
-    fn_ia = prod_2_exp_ia*0.5_dp
-    fn_ib = prod_3_exp_ib*0.5_dp
-    fn_ua = prod_4_p_exp_la_aa*0.5_dp
-    fn_ub = prod_4_p_exp_lb_ab*0.5_dp
-    fm = total_3_mi*half_one_m_up_ub_p_ua_up
+    fn_lb = exp_lb_ab_ub_m_prod*0.5_dp
+    fn_ea = -prod_6_exp_ea*0.5_dp
+    fn_eb = -prod_8_exp_eb*0.5_dp
+    fn_ia = -prod_6_exp_ia*0.5_dp
+    fn_ib = -prod_8_exp_ib*0.5_dp
+    fn_ua = prod_9_p_exp_la_aa*0.5_dp
+    fn_ub = prod_9_p_exp_lb_ab*0.5_dp
+    fm = total_4_mi*half_one_m_up_ub_p_ua_up
     fm_la = half_one_m_up_ub_p_ua_up*exp_la_total_mi
-    fm_lb = half_one_m_up_ub_p_ua_up*exp_lb_total_mi
-    fm_ea = prod_5*exp_ea
-    fm_eb = prod_6*exp_eb
-    fm_ia = prod_5*exp_ia
-    fm_ib = prod_6*exp_ib
-    fm_ua = half_mi*(total_3_up + prod_4_p_exp_la_aa*one_m_up_ub_p_ua_up)
-    fm_ub = half_mi*(total_3_one_m_up + prod_4_p_exp_lb_ab*one_m_up_ub_p_ua_up)
-    fe = total_3_qe*c5_4_total_4
-    fe_la = c5_4_total_4*exp_la_total_qe
-    fe_lb = c5_4_total_4*exp_lb_total_qe
-    fe_ea = c5_4_exp_ea_qe*(total_3_up + prod_2_total_4)
-    fe_eb = c5_4_exp_eb_qe*(total_3_one_m_up + prod_3_total_4)
-    fe_ia = prod_2_total_4*c5_4_exp_ia_qe
-    fe_ib = prod_3_total_4*c5_4_exp_ib_qe
-    fe_ua = c5_4_total_4*prod_4_p_exp_la_aa_qe
-    fe_ub = c5_4_total_4*prod_4_p_exp_lb_ab_qe
-    fi = total_3_qe*c5_4_total_5
-    fi_la = exp_la_total_qe*c5_4_total_5
-    fi_lb = exp_lb_total_qe*c5_4_total_5
-    fi_ea = c5_4_exp_ea_qe*prod_2_total_5
-    fi_eb = c5_4_exp_eb_qe*prod_3_total_5
-    fi_ia = c5_4_exp_ia_qe*(total_3_up + prod_2_total_5)
-    fi_ib = c5_4_exp_ib_qe*(total_3_one_m_up + prod_3_total_5)
-    fi_ua = prod_4_p_exp_la_aa_qe*c5_4_total_5
-    fi_ub = prod_4_p_exp_lb_ab_qe*c5_4_total_5
+    fm_lb = half_one_m_up_ub_p_ua_up*exp_lb_ab_ub_m_prod_mi
+    fm_ea = -exp_ea*prod_10
+    fm_eb = -prod_11*exp_eb
+    fm_ia = -exp_ia*prod_10
+    fm_ib = -prod_11*exp_ib
+    fm_ua = half_mi*(total_4_up + prod_9_p_exp_la_aa*one_m_up_ub_p_ua_up)
+    fm_ub = half_mi*(total_4_one_m_up + prod_9_p_exp_lb_ab*one_m_up_ub_p_ua_up)
+    fe = total_4_qe*c5_4_total_5
+    fe_la = c5_4_total_5*exp_la_total_qe
+    fe_lb = c5_4_total_5*exp_lb_ab_ub_m_prod_qe
+    fe_ea = c5_4_exp_ea_qe*(total_4_up - prod_6_total_5)
+    fe_eb = c5_4_exp_eb_qe*(total_4_one_m_up - prod_8_total_5)
+    fe_ia = -prod_6_total_5*c5_4_exp_ia_qe
+    fe_ib = -prod_8_total_5*c5_4_exp_ib_qe
+    fe_ua = c5_4_total_5*prod_9_p_exp_la_aa_qe
+    fe_ub = c5_4_total_5*prod_9_p_exp_lb_ab_qe
+    fi = total_4_qe*c5_4_total_6
+    fi_la = exp_la_total_qe*c5_4_total_6
+    fi_lb = exp_lb_ab_ub_m_prod_qe*c5_4_total_6
+    fi_ea = -c5_4_exp_ea_qe*prod_6_total_6
+    fi_eb = -c5_4_exp_eb_qe*prod_8_total_6
+    fi_ia = c5_4_exp_ia_qe*(total_4_up - prod_6_total_6)
+    fi_ib = c5_4_exp_ib_qe*(total_4_one_m_up - prod_8_total_6)
+    fi_ua = prod_9_p_exp_la_aa_qe*c5_4_total_6
+    fi_ub = prod_9_p_exp_lb_ab_qe*c5_4_total_6
     ff = -total*aa_qe
-    ff_la = -exp_la_aa_qe*exp_ea_p_exp_ia
+    ff_la = -exp_ea_p_exp_ia*exp_la_aa_qe
     ff_lb = exp_eb_p_exp_ib*exp_lb_aa_qe
     ff_ea = -exp_ea*exp_la_aa_qe
-    ff_eb = exp_lb_aa_qe*exp_eb
+    ff_eb = exp_eb*exp_lb_aa_qe
     ff_ia = -exp_ia*exp_la_aa_qe
     ff_ib = exp_lb_aa_qe*exp_ib
     ff_ua = 0
@@ -332,16 +362,16 @@ pure elemental subroutine leg_flow(la, lb, ea, eb, ia, ib, ua, ub, aa, ab, mi, q
     fw_ib = 0
     fw_ua = aa_qe*exp_eb_p_lb_m_ea_p_la
     fw_ub = 0
-    fv = aa_qe_ua*exp_ib_p_lb_m_ia_p_la - total_3_mi*quarter_prod_7
-    fv_la = -exp_la_total_mi*quarter_prod_7 - aa_qe_ua_exp_ia_p_la
-    fv_lb = aa_qe_ua_exp_ib_p_lb - exp_lb_total_mi*quarter_prod_7
-    fv_ea = -prod_2_exp_ea*quarter_prod_7_mi
-    fv_eb = -prod_3_exp_eb*quarter_prod_7_mi
-    fv_ia = -prod_2_exp_ia*quarter_prod_7_mi - aa_qe_ua_exp_ia_p_la
-    fv_ib = aa_qe_ua_exp_ib_p_lb - prod_3_exp_ib*quarter_prod_7_mi
-    fv_ua = aa_qe*exp_ib_p_lb_m_ia_p_la - ua_m_ub_one_m_two_up_mi*(half_total_3 + &
-        prod_4_p_exp_la_aa*quarter_ua_m_ub)
-    fv_ub = ua_m_ub_one_m_two_up_mi*(half_total_3 - prod_4_p_exp_lb_ab*quarter_ua_m_ub)
+    fv = aa_qe_ua*exp_ib_p_lb_m_ia_p_la - quarter_prod_12*total_4_mi
+    fv_la = -quarter_prod_12*exp_la_total_mi - aa_qe_ua_exp_ia_p_la
+    fv_lb = aa_qe_ua_exp_ib_p_lb - quarter_prod_12*exp_lb_ab_ub_m_prod_mi
+    fv_ea = quarter_prod_12_mi*prod_6_exp_ea
+    fv_eb = quarter_prod_12_mi*prod_8_exp_eb
+    fv_ia = quarter_prod_12_mi*prod_6_exp_ia - aa_qe_ua_exp_ia_p_la
+    fv_ib = aa_qe_ua_exp_ib_p_lb + quarter_prod_12_mi*prod_8_exp_ib
+    fv_ua = aa_qe*exp_ib_p_lb_m_ia_p_la - ua_m_ub_one_m_two_up_mi*(half_total_4 + quarter_ua_m_ub* &
+        prod_9_p_exp_la_aa)
+    fv_ub = ua_m_ub_one_m_two_up_mi*(half_total_4 - quarter_ua_m_ub*prod_9_p_exp_lb_ab)
 
 end subroutine leg_flow
 
@@ -550,10 +580,11 @@ pure elemental subroutine cross_flow(li, la, lb, ei, ea, ii, ia, ui, ua, ub, d, 
         fe_lb, fe_ei, fe_ea, fe_ii, fe_ia, fe_ui, fe_ua, fe_ub, fi, fi_li, fi_la, fi_lb, fi_ei, fi_ea, &
         fi_ii, fi_ia, fi_ui, fi_ua, fi_ub, fh, fh_li, fh_la, fh_lb, fh_ei, fh_ea, fh_ii, fh_ia, fh_ui, &
         fh_ua, fh_ub
-    real(dp) :: exp_li, exp_la, exp_lb, total, total_d, caa_p_cab, exp_li_caa_p_cab, exp_la_caa, &
-        exp_lb_cab, d_ua_p_ui, half_d_ua_p_ui, ua_m_ui, ua_m_ui_caa, cab_ui_m_ub, total_2, exp_li_eta, &
-        half_d_ua_p_ui_mi, half_total_d, exp_li_eta_mi, exp_li_eta_mi_cab, exp_ea, exp_ei, exp_ea_p_exp_ei, &
-        d_qe, c5_4_d_qe_total, prod, exp_ia, exp_ii, exp_ia_p_exp_ii, prod_2, prod_3
+    real(dp) :: exp_li, exp_la, exp_lb, total, total_d, caa_p_cab, caa_p_cab_d, exp_la_caa, &
+        exp_lb_cab, ua_p_ui, ua_p_ui_d, ua_m_ui, ua_m_ui_caa, cab_ui_m_ub, total_2, exp_li_eta, &
+        half_ua_p_ui_d_mi, half_total_d, exp_li_eta_mi, exp_li_eta_mi_cab, exp_ea_p_la, exp_ei_p_li, &
+        exp_ea_p_la_p_ei_p_li, inv_exp_li_p_exp_la, inv_exp_li_p_exp_la_d_qe, prod, prod_2, prod_3, prod_4, &
+        exp_la_caa_p_prod_2, prod_5, exp_ia_p_la, exp_ii_p_li, exp_ia_p_la_p_ii_p_li, prod_6
 
     exp_li = exp(li)
     exp_la = exp(la)
@@ -561,33 +592,37 @@ pure elemental subroutine cross_flow(li, la, lb, ei, ea, ii, ia, ui, ua, ub, d, 
     total = caa*(exp_li - exp_la) + cab*(exp_li - exp_lb)
     total_d = total*d
     caa_p_cab = caa + cab
-    exp_li_caa_p_cab = exp_li*caa_p_cab
+    caa_p_cab_d = caa_p_cab*d
     exp_la_caa = exp_la*caa
     exp_lb_cab = exp_lb*cab
-    d_ua_p_ui = d*(ua + ui)
-    half_d_ua_p_ui = d_ua_p_ui*0.5_dp
+    ua_p_ui = ua + ui
+    ua_p_ui_d = ua_p_ui*d
     ua_m_ui = ua - ui
     ua_m_ui_caa = ua_m_ui*caa
     cab_ui_m_ub = cab*(ui - ub)
     total_2 = ua_m_ui_caa - cab_ui_m_ub
     exp_li_eta = exp_li*eta
-    half_d_ua_p_ui_mi = d_ua_p_ui*mi*0.5_dp
+    half_ua_p_ui_d_mi = ua_p_ui_d*mi*0.5_dp
     half_total_d = total_d*0.5_dp
     exp_li_eta_mi = exp_li_eta*mi
     exp_li_eta_mi_cab = exp_li_eta_mi*cab
-    exp_ea = exp(ea)
-    exp_ei = exp(ei)
-    exp_ea_p_exp_ei = exp_ea + exp_ei
-    d_qe = d*qe
-    c5_4_d_qe_total = d_qe*total*1.25_dp
-    prod = exp_ea_p_exp_ei*d_qe*1.25_dp
-    exp_ia = exp(ia)
-    exp_ii = exp(ii)
-    exp_ia_p_exp_ii = exp_ia + exp_ii
-    prod_2 = d_qe*exp_ia_p_exp_ii*1.25_dp
-    prod_3 = ua_m_ui*total_2*exp_li_eta_mi
+    exp_ea_p_la = exp(ea + la)
+    exp_ei_p_li = exp(ei + li)
+    exp_ea_p_la_p_ei_p_li = exp_ea_p_la + exp_ei_p_li
+    inv_exp_li_p_exp_la = 1.0_dp/(exp_li + exp_la)
+    inv_exp_li_p_exp_la_d_qe = inv_exp_li_p_exp_la*d*qe
+    prod = inv_exp_li_p_exp_la_d_qe*total*2.5_dp
+    prod_2 = inv_exp_li_p_exp_la*total
+    prod_3 = exp_li*(caa_p_cab - prod_2)
+    prod_4 = inv_exp_li_p_exp_la_d_qe*2.5_dp
+    exp_la_caa_p_prod_2 = exp_la_caa + exp_la*prod_2
+    prod_5 = inv_exp_li_p_exp_la_d_qe*exp_lb_cab*2.5_dp
+    exp_ia_p_la = exp(ia + la)
+    exp_ii_p_li = exp(ii + li)
+    exp_ia_p_la_p_ii_p_li = exp_ia_p_la + exp_ii_p_li
+    prod_6 = ua_m_ui*total_2*exp_li_eta_mi
     fn = total_d
-    fn_li = exp_li_caa_p_cab*d
+    fn_li = exp_li*caa_p_cab_d
     fn_la = -exp_la_caa*d
     fn_lb = -exp_lb_cab*d
     fn_ei = 0
@@ -597,10 +632,10 @@ pure elemental subroutine cross_flow(li, la, lb, ei, ea, ii, ia, ui, ua, ub, d, 
     fn_ui = 0
     fn_ua = 0
     fn_ub = 0
-    fm = mi*(half_d_ua_p_ui*total - total_2*exp_li_eta)
-    fm_li = exp_li*mi*(half_d_ua_p_ui*caa_p_cab - total_2*eta)
-    fm_la = -half_d_ua_p_ui_mi*exp_la_caa
-    fm_lb = -half_d_ua_p_ui_mi*exp_lb_cab
+    fm = mi*(ua_p_ui_d*total*0.5_dp - total_2*exp_li_eta)
+    fm_li = exp_li*mi*(ua_p_ui*caa_p_cab_d*0.5_dp - total_2*eta)
+    fm_la = -half_ua_p_ui_d_mi*exp_la_caa
+    fm_lb = -half_ua_p_ui_d_mi*exp_lb_cab
     fm_ei = 0
     fm_ea = 0
     fm_ii = 0
@@ -608,30 +643,30 @@ pure elemental subroutine cross_flow(li, la, lb, ei, ea, ii, ia, ui, ua, ub, d, 
     fm_ui = mi*(half_total_d + exp_li_eta*caa_p_cab)
     fm_ua = mi*(half_total_d - exp_li_eta*caa)
     fm_ub = -exp_li_eta_mi_cab
-    fe = exp_ea_p_exp_ei*c5_4_d_qe_total
-    fe_li = prod*exp_li_caa_p_cab
-    fe_la = -prod*exp_la_caa
-    fe_lb = -prod*exp_lb_cab
-    fe_ei = exp_ei*c5_4_d_qe_total
-    fe_ea = exp_ea*c5_4_d_qe_total
+    fe = exp_ea_p_la_p_ei_p_li*prod
+    fe_li = prod_4*(exp_ei_p_li*total + exp_ea_p_la_p_ei_p_li*prod_3)
+    fe_la = prod_4*(exp_ea_p_la*total - exp_ea_p_la_p_ei_p_li*exp_la_caa_p_prod_2)
+    fe_lb = -exp_ea_p_la_p_ei_p_li*prod_5
+    fe_ei = exp_ei_p_li*prod
+    fe_ea = exp_ea_p_la*prod
     fe_ii = 0
     fe_ia = 0
     fe_ui = 0
     fe_ua = 0
     fe_ub = 0
-    fi = c5_4_d_qe_total*exp_ia_p_exp_ii
-    fi_li = prod_2*exp_li_caa_p_cab
-    fi_la = -prod_2*exp_la_caa
-    fi_lb = -prod_2*exp_lb_cab
+    fi = prod*exp_ia_p_la_p_ii_p_li
+    fi_li = prod_4*(prod_3*exp_ia_p_la_p_ii_p_li + exp_ii_p_li*total)
+    fi_la = prod_4*(exp_ia_p_la*total - exp_la_caa_p_prod_2*exp_ia_p_la_p_ii_p_li)
+    fi_lb = -prod_5*exp_ia_p_la_p_ii_p_li
     fi_ei = 0
     fi_ea = 0
-    fi_ii = c5_4_d_qe_total*exp_ii
-    fi_ia = c5_4_d_qe_total*exp_ia
+    fi_ii = prod*exp_ii_p_li
+    fi_ia = prod*exp_ia_p_la
     fi_ui = 0
     fi_ua = 0
     fi_ub = 0
-    fh = prod_3
-    fh_li = prod_3
+    fh = prod_6
+    fh_li = prod_6
     fh_la = 0
     fh_lb = 0
     fh_ei = 0

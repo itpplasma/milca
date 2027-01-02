@@ -1285,6 +1285,7 @@ contains
         imp%source = imp%source*impurity_s/sum(imp%source)
         if (present(source)) imp%source = source
         if (present(source)) then
+            imp%rich = model%rich(1, :)
             imp%sound = [(sqrt(qe*sum(exp(flow%y(:2, k) + model%rich(:, k)))/ &
                 model%ion_mass(k)), k=1, m%n)]
             if (allocated(model%leak)) then
@@ -1406,8 +1407,6 @@ contains
         if (.not. ok) error stop 'edge_transport: atoms without a limit'
         do round = 1, atom_rounds
             call atoms_follow(round, tally, res)
-            ! What atoms do beyond the inner boundary is not part of the plasma.
-            if (hollow) where (spread(model%behind, 1, size(tally, 1))) tally = 0
             made = sum(tally([CELL_IONISED, CELL_BORN], :))
             print '(a, i3, 2es10.2)', ' round, atoms, share made ions inside', round, &
                 sum(tally(CELL_NUMBER, :)), &
@@ -1510,18 +1509,18 @@ contains
         tally = at_nodes(cells, res(1)%cell) + at_nodes(cells, res(2)%cell)
         allocate (res(3)%tri, source=0*res(1)%tri)
         if (.not. allocated(model%leak) .or. side_release == 'atoms') return
-        beside%cdf = recycling*leaked()
+        allocate (beside%inward(3, m%n), beside%impact)
+        beside%impact%t = exp(flow%y(2, :))
+        beside%cdf = recycling*leaked(beside%impact%t)
         beside%rate = sum(beside%cdf)
         beside%cdf = [(sum(beside%cdf(:a)), a=1, m%n)]/beside%rate
         beside%x = born%x; beside%e_slow = release_ev; beside%wall_ev = source%wall_ev
-        allocate (beside%inward(3, m%n), beside%impact)
         do a = 1, m%n
             beside%inward(:, a) = -[outward(1, a)*cos(m%x(2, a)), outward(1, a)*sin(m%x(2, a)), &
                 outward(2, a)]
         end do
         beside%impact%wall = atom%wall(1); beside%impact%recycling = recycling
         if (side_files(1) /= '') beside%impact%wall = wall_of_atoms(side_files)
-        beside%impact%t = exp(flow%y(2, :))
         allocate (beside%impact%drift(2, m%n), beside%impact%sheath(m%n), source=0.0_dp)
         deallocate (res(3)%tri)
         call mc_run(space, plasma, atom, beside, control, res(3), cells)
@@ -1580,12 +1579,16 @@ contains
             z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
     end subroutine atoms_in_plasma
 
-    ! Sums of the cells next to each node.
+    ! Sums of the cells next to each node. Atoms end at the inner boundary, so what they do in a cell
+    ! across it belongs to the nodes of the plasma.
     function at_nodes(cells, cell) result(tally)
         type(edge_cells_t), intent(in) :: cells
         real(dp), intent(in) :: cell(:, :)
         real(dp) :: tally(size(cell, 1), m%n), x(3), turn
         integer :: k, l
+        logical :: plasma(m%n)
+        plasma = .true.
+        if (hollow) plasma = .not. model%behind
         tally = 0
         turn = 2*pi/max(field%periods, 1)
         do l = 1, cells%n
@@ -1593,7 +1596,7 @@ contains
             x = cell_centre(cells, l)
             x = [hypot(x(1), x(2)), modulo(atan2(x(2), x(1)), turn), x(3)]
             k = minloc((m%x(1, :) - x(1))**2 + (m%x(3, :) - x(3))**2 + merge(0.0_dp, &
-                (x(1)*(modulo(m%x(2, :) - x(2) + turn/2, turn) - turn/2))**2, m%stored == 1), 1)
+                (x(1)*(modulo(m%x(2, :) - x(2) + turn/2, turn) - turn/2))**2, m%stored == 1), 1, plasma)
             tally(:, k) = tally(:, k) + cell(:, l)
         end do
     end function at_nodes
@@ -1756,13 +1759,17 @@ contains
         end do
     end subroutine write_carbon
 
-    ! Ions [1/s] per node through the outer boundary.
-    function leaked() result(s)
+    ! Ions [1/s] per node through the outer boundary and their temperature there, less than that
+    ! of the node.
+    function leaked(ti) result(s)
+        real(dp), intent(inout), optional :: ti(:)
         real(dp) :: s(m%n), f(4, 3)
         integer :: a
         do a = 1, m%n
             f = flow_leak(model, a, flow%y(:, a))
             s(a) = f(1, 1)
+            if (present(ti) .and. s(a) > 0 .and. side_leak(2) > 0) ti(a) = &
+                f(1, 3)/s(a)*side_leak(1)/(side_leak(2)*qe)
         end do
     end function leaked
 

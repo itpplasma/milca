@@ -168,6 +168,8 @@ program test_heat_3d
         call atoms_kinetic()
     case ('detachment')
         call detachment()
+    case ('cold_node')
+        call cold_node()
     case ('inner_surface')
         call inner_surface()
     case ('inner_drift')
@@ -895,7 +897,7 @@ contains
         type(impurity_t) :: imp
         real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e18_dp
         integer, parameter :: steps = 20000
-        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :)
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), plain(:, :), shared(:, :)
         real(dp) :: ref(0:steps), h, x, sound, error(2), k(4), at
         integer :: c, i, j
         logical :: ok
@@ -941,6 +943,21 @@ contains
         error(1) = maxval(abs(n(2, :)/n(1, :)/3 - 1), mask=abs(m%x(2, :) - pi) < 0.8_dp*half)
         print '(a, es11.3)', 'coronal ratio of the charges, error', error(1)
         call require(ok .and. error(1) < 1e-3_dp, 'coronal ratio')
+        ! The field follows from the electrons. Ions that stream freely do not see whether those
+        ! belong to main ions or to an impurity.
+        imp%length = spread(1e-3_dp, 1, m%n)
+        plain = y
+        plain(3, :) = y(3, :) + 2*cos((m%x(2, :) - pi)/half)
+        call charge_states_solve(m, imp, plain, n, wall, ok)
+        call require(ok, 'field of the main ions')
+        imp%rich = plain(3, :) - y(3, :)
+        allocate (shared, mold=n)
+        call charge_states_solve(m, imp, y, shared, wall, ok)
+        error(1) = maxval(abs(shared/n - 1))
+        print '(a, es11.3)', 'electrons of an impurity instead of main ions, error', error(1)
+        call require(ok .and. error(1) < 1e-3_dp, 'field of the electrons of an impurity')
+        deallocate (imp%rich)
+        imp%length = spread(1e9_dp, 1, m%n)
         ! Where far more leave through a boundary beside the plasma than along the field, that
         ! loss n c_s balances the source in every node.
         imp%leak = 1e3_dp*m%vol; imp%sound = spread(2e4_dp, 1, m%n)
@@ -1598,6 +1615,75 @@ contains
         model%leak = fa_cut(m, reshape(far >= outer, [cells, cells, 1]), normal)
         model%deep = outer - hypot(m%x(1, :) - field%r0, m%x(3, :))
     end subroutine ring_mesh
+
+    !> A cold dense node beside a hot thin one gains heat at any ratio of the densities, and
+    !> on a smooth profile the particles carry 5/2 T each to second order in the spacing.
+    subroutine cold_node()
+        real(dp) :: f(2), ratio, h, err(2)
+        integer :: k
+        ratio = 2
+        do k = 1, 12
+            ! From the thin node at 100 eV to the dense one at 1e-3 eV, per qe.
+            call cross_ions(0.0_dp, log(ratio), log(100.0_dp), log(1e-3_dp), 1.0_dp, f)
+            call require(sum(f) > 0, 'heat flows from a cold dense node to a hot thin one')
+            ratio = 2*ratio
+        end do
+        h = 0.2_dp
+        do k = 1, 2
+            ! n = exp(-s), T = exp(-2 s) around s = 0, with the flux 5/2 n T of the unit D.
+            call cross_ions(h/2, -h/2, h, -h, 1/h, f)
+            err(k) = abs(f(1)/2.5_dp - 1)
+            h = h/2
+        end do
+        call require(err(1) < 0.05_dp .and. err(1) > 3.5_dp*err(2), 'order of the carried heat')
+        ! Nor does an empty end of a leg give ions to the flow up to 0.9 c_s at the other one, be it
+        ! hotter, or rich and heavy by an impurity.
+        call require(empty_end(1.0_dp, 1.0_dp) < 0, 'ions out of an empty end')
+        call require(empty_end(10.0_dp, 1.0_dp) < 0, 'ions out of an empty hot end')
+        call require(empty_end(40.0_dp, 100.0_dp) < 0, 'ions out of an empty end with an impurity')
+    end subroutine cold_node
+
+    !> Ions from the end a of a leg without particles and at rest to the end b in units of n c_s
+    !> there, for the temperature (and ions per ion of the fuel) and the mass of a in units of those of b.
+    real(dp) function empty_end(hot, heavy)
+        use milca_edge_transport_leaves, only: leg_flow
+        real(dp), intent(in) :: hot, heavy
+        real(dp) :: t(9, 7)
+        call leg_flow(-700.0_dp, 0.0_dp, log(hot/2), log(0.5_dp), log(hot/2), log(0.5_dp), 0.0_dp, &
+            0.9_dp, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, &
+            t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
+            t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
+            t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &
+            t(7, 3), t(8, 3), t(9, 3), t(1, 4), t(2, 4), t(3, 4), t(4, 4), t(5, 4), &
+            t(6, 4), t(7, 4), t(8, 4), t(9, 4), t(1, 5), t(2, 5), t(3, 5), t(4, 5), &
+            t(5, 5), t(6, 5), t(7, 5), t(8, 5), t(9, 5), t(1, 6), t(2, 6), t(3, 6), &
+            t(4, 6), t(5, 6), t(6, 6), t(7, 6), t(8, 6), t(9, 6), t(1, 7), t(2, 7), &
+            t(3, 7), t(4, 7), t(5, 7), t(6, 7), t(7, 7), t(8, 7), t(9, 7))
+        empty_end = t(1, 1)
+        print '(a, 3es11.3)', 'ions out of an empty end, heat and mass of it', empty_end, hot, heavy
+    end function empty_end
+
+    !> Heat f of the ions from a node i to its neighbour a by diffusion with D = 1 and by
+    !> conduction with chi = 3, per elementary charge.
+    subroutine cross_ions(li, la, ti, ta, c, f)
+        use milca_edge_transport_leaves, only: cross_flow, cross_heat
+        real(dp), intent(in) :: li, la, ti, ta, c
+        real(dp), intent(out) :: f(2)
+        real(dp) :: u(11, 5), x(5), z(5)
+        call cross_flow(li, la, la, ti, ta, ti, ta, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, c, &
+            0.0_dp, 1.0_dp, 1.0_dp, &
+            u(1, 1), u(2, 1), u(3, 1), u(4, 1), u(5, 1), u(6, 1), u(7, 1), u(8, 1), &
+            u(9, 1), u(10, 1), u(11, 1), u(1, 2), u(2, 2), u(3, 2), u(4, 2), u(5, 2), &
+            u(6, 2), u(7, 2), u(8, 2), u(9, 2), u(10, 2), u(11, 2), u(1, 3), u(2, 3), &
+            u(3, 3), u(4, 3), u(5, 3), u(6, 3), u(7, 3), u(8, 3), u(9, 3), u(10, 3), &
+            u(11, 3), u(1, 4), u(2, 4), u(3, 4), u(4, 4), u(5, 4), u(6, 4), u(7, 4), &
+            u(8, 4), u(9, 4), u(10, 4), u(11, 4), &
+            u(1, 5), u(2, 5), u(3, 5), u(4, 5), u(5, 5), u(6, 5), u(7, 5), u(8, 5), &
+            u(9, 5), u(10, 5), u(11, 5))
+        call cross_heat(li, ti, ta, ta, 3.0_dp, 1.0_dp, c, 0.0_dp, 0.0_dp, x(1), x(2), x(3), &
+            x(4), x(5), z(1), z(2), z(3), z(4), z(5))
+        f = [u(1, 4), x(1)]
+    end subroutine cross_ions
 
     ! Power P per species through the inner circle and out of the outer one at r = a as
     ! b n c_s T S without particles: T(a) from that power and T(r) = T(a) + P ln(a/r)/(4 pi^2 R0

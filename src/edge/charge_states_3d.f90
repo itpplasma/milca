@@ -37,6 +37,10 @@ module milca_charge_states_3d
         !> field up to the error of the interpolation, which the thermal force would multiply
         !> by up to 3 Z^2. Flow and forces are left out.
         logical, allocatable :: closed(:)
+        !> Logarithm of the electrons per main ion, whose pressure the field along itself balances,
+        !> 0 if absent. Without it a place that the impurity has emptied of main ions would attract
+        !> still more of its charges.
+        real(dp), allocatable :: rich(:)
         !> Strength of the drifts at the nodes, none if absent. They need the potential in y.
         real(dp), allocatable :: drift(:)
     end type
@@ -298,11 +302,11 @@ contains
         real(dp), intent(in) :: y(:, :), slip(:)
         real(dp), intent(out) :: give(:, :), take(:, :), conduct(:, :)
         real(dp) :: here(4), far(4), te(2), ti(2), phi(2), u, field, mu, alpha, beta, tau, t2, t3, &
-            other, w, d, s, sg, area, sound, fast, along, free, p
+            other, w, d, s, sg, area, sound, fast, along, free, p, more(2)
         integer :: l, a, k, i
         logical :: rest
         !$omp parallel do schedule(static) private(here, far, te, ti, phi, u, field, mu, alpha, &
-        !$omp beta, tau, t2, t3, other, w, d, s, sg, area, sound, fast, along, free, p, a, k, i, rest)
+        !$omp beta, tau, t2, t3, other, w, d, s, sg, area, sound, fast, along, free, p, a, k, i, rest, more)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -318,13 +322,15 @@ contains
             fast = sg*speed*y(4, a)/sound - along
             sound = sound*(along + (fast + sqrt(fast**2 + 0.01_dp))/2)
             area = m%area(l)
-            phi = 0
+            phi = 0; more = 0
             if (m%tri(l) > 0) then
                 far = here
                 far(4) = sg*sound/speed
             else
                 far = 0
+                if (allocated(imp%rich)) more(1) = imp%rich(a)
                 do i = m%first(l), m%first(l + 1) - 1
+                    if (allocated(imp%rich)) more(2) = more(2) + m%share(i)*imp%rich(m%node(i))
                     far = far + m%share(i)*y(:4, m%node(i))
                     if (size(y, 1) > 4) phi(2) = phi(2) + volt*m%share(i)*y(5, m%node(i))
                 end do
@@ -335,7 +341,8 @@ contains
             else
                 ! Without current the field balances the pressure and the thermal force of the
                 ! electrons.
-                phi = [0.0_dp, sum(te)/2*(far(3) - here(3)) + 1.71_dp*(te(2) - te(1))]
+                phi = [0.0_dp, sum(te)/2*(far(3) + more(2) - here(3) - more(1)) + &
+                    1.71_dp*(te(2) - te(1))]
             end if
             field = (phi(1) - phi(2))/s
             u = sg*speed*(here(4) + far(4))/2

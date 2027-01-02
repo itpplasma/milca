@@ -642,7 +642,8 @@ contains
                 ! of them: the pressure of an impurity drags the fuel with it.
                 call leg_flow(y(3, a), far(3), y(1, a) + rich(1), far(1) + ends(1), &
                     y(2, a) + rich(2), far(2) + ends(2), &
-                    sg*speed*y(4, a), sg*speed*far(4), aa, ab, both, qe, real(s, dp), &
+                    sg*speed*y(4, a), sg*speed*far(4), aa, ab, both, model%ion_mass(a), &
+                    2*both - model%ion_mass(a), qe, real(s, dp), &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                     t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
                     t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &
