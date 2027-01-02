@@ -125,8 +125,9 @@ program edge_transport_main
     ! wall_k. Ions and atoms of the fuel and of carbon sputter more. Carbon that meets the wall
     ! stays there. Its ions take energy from the electrons, dilute the fuel and change the
     ! collisions. A fifth of impurity_files, charge exchange with atoms of the fuel, is optional.
-    ! carbon_inertia brings new ions of it to the speed of the others by friction.
-    logical :: carbon_wall = .false., carbon_inertia = .false.
+    ! carbon_inertia brings new ions of it to the speed of the others by friction, and with
+    ! carbon_friction its charges rub on each other and not on the fuel alone.
+    logical :: carbon_wall = .false., carbon_inertia = .false., carbon_friction = .false.
     real(dp) :: chemical_yield = 0.035_dp
     ! impurity_radiates cools the electrons with this trace, in rounds of impurity and plasma.
     ! Instead radiator_share of the density radiates as the element radiator.
@@ -237,7 +238,7 @@ program edge_transport_main
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
-        impurity_radiates, carbon_wall, carbon_inertia, chemical_yield, &
+        impurity_radiates, carbon_wall, carbon_inertia, carbon_friction, chemical_yield, &
         radiator, radiator_share, radiator_rho, radiator_ne_tau, &
         atom_files, recycling, pump, pump_of_all, release_ev, &
         atom_limit, atom_markers, early_markers, rounds_settled, atom_rounds, reflection_files, side_files, &
@@ -260,7 +261,7 @@ program edge_transport_main
     !> Heat of the ions and push without the atoms of carbon.
     real(dp), allocatable :: heat_alone(:), push_alone(:)
     !> Charges of the carbon in the last plasma and the factors of their balance.
-    !> Charges of the last round and what their inertia keeps, unallocated without it.
+    !> Charges of the last round and what their inertia and friction keep, unallocated without.
     real(dp), allocatable :: last_charges(:, :), last_flight(:, :, :)
     type(fa_solver_t) :: carbon_factors
     real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :), ions(:, :)
@@ -1454,7 +1455,8 @@ contains
             call coefficient(impurity_files(5), k + 1, rate)
             imp%recombination(k, :) = imp%recombination(k, :) + rate*atoms*exp(-model%ln_n)
         end do
-        if (carbon_inertia .and. .not. allocated(last_flight)) &
+        imp%inertia = carbon_inertia; imp%mutual = carbon_friction
+        if ((carbon_inertia .or. carbon_friction) .and. .not. allocated(last_flight)) &
             allocate (last_flight(2, impurity_charge, m%n), source=0.0_dp)
         if (present(source) .and. allocated(last_charges)) then
             call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok, &
