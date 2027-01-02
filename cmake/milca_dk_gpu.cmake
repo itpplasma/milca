@@ -1,0 +1,26 @@
+# The drift-kinetic solver of a surface on a GPU (docs/drift-kinetics.md). Without the option
+# MILCA_ENABLE_CUDA (milca_gk_gpu.cmake) the entry points report status -1, so that every caller builds and links everywhere.
+if(MILCA_ENABLE_CUDA)
+    add_library(milca_dk_gpu OBJECT src/continuum/dk_surface_gpu.cu)
+    target_compile_features(milca_dk_gpu PRIVATE cuda_std_17)
+    target_sources(milca_continuum PRIVATE $<TARGET_OBJECTS:milca_dk_gpu>)
+    target_link_libraries(milca_continuum PUBLIC CUDA::cublas CUDA::cudart_static stdc++)
+else()
+    target_sources(milca_continuum PRIVATE src/continuum/dk_surface_gpu_absent.c)
+endif()
+add_executable(test_dk_surface_gpu test/test_dk_surface_gpu.f90)
+target_link_libraries(test_dk_surface_gpu PRIVATE milca)
+if(MILCA_ENABLE_CUDA)
+    # The third case keeps most matrices in the memory of the host
+    set(cases "32" "64" "32 0.01")
+else()
+    set(cases "absent")
+endif()
+foreach(case IN LISTS cases)
+    string(REPLACE " " "_" name "${case}")
+    string(REPLACE " " ";" arguments "${case}")
+    add_test(NAME dk_surface_gpu_${name} COMMAND test_dk_surface_gpu ${arguments})
+    milca_test_labels(dk_surface_gpu_${name} fast CLASSES continuum TARGETS test_dk_surface_gpu)
+    set_tests_properties(dk_surface_gpu_${name} PROPERTIES PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+endforeach()

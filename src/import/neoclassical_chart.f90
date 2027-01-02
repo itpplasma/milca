@@ -14,6 +14,7 @@ module milca_neoclassical_chart
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
     use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK, COLLOP_LORENTZ, &
         COLLOP_FULL
+    use milca_dk_surface_gpu, only: surface_device_t
     use milca_dk_surface, only: surface_transport, surface_fluxes, surface_coefficients, SURFACE_OK
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
         ambipolar_current, ambipolar_roots, ambipolar_select, radial_current_t, AMBIPOLAR_OK
@@ -50,6 +51,8 @@ module milca_neoclassical_chart
         !! potential(1) + potential(2) s + ... [V]. It changes nothing in a symmetric field.
         logical :: ambipolar = .false.
         real(dp) :: potential(10) = 0
+        !> A GPU with gpu%bits = 32 for the full drift-kinetic equation (docs/drift-kinetics.md)
+        type(surface_device_t) :: gpu
     end type neoclassical_options_t
 
     type, public :: neoclassical_surface_t
@@ -79,6 +82,7 @@ contains
         call collop_make_grid(options%speed, options%elements, options%order, s%grid, status)
         if (status /= COLLOP_OK) return
         s%n_leg = options%legendre
+        s%gpu = options%gpu
         do k = 1, size(rho)
             associate (o => surfaces(k))
                 call neoclassical_geometry(boozer, nfp, unit, rho(k), plasma%helicity, options, s, &
@@ -379,7 +383,7 @@ contains
         call dk_ambipolar_electric(-o%potential, s%psi_r, s%q, s%i_over_g, phi_prime, rate)
         call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, s%lnlambda, &
             s%grid, COLLOP_FULL, s%n_leg, d, iterations, status, electric_rate=rate, &
-            drives=[.true., .true., .false.])
+            drives=[.true., .true., .false.], gpu=s%gpu)
         if (status == SURFACE_OK) call surface_fluxes(d, s%q, s%i_over_g, s%species, &
             s%dln_n/s%psi_r, s%dln_t/s%psi_r, phi_prime, 0.0_dp, o%particle, o%energy, flow, status)
         if (status == SURFACE_OK) then

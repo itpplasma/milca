@@ -24,6 +24,7 @@ module milca_dk_ambipolar
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan, ieee_value, &
         ieee_quiet_nan
     use milca_dk_surface, only: surface_transport, surface_fluxes, SURFACE_OK
+    use milca_dk_surface_gpu, only: surface_device_t
     use milca_dk_collop, only: collop_species_t, collop_grid_t, COLLOP_LORENTZ
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_electric, dk_ambipolar_electric_jvp, &
         dk_ambipolar_radial, dk_ambipolar_radial_jvp, dk_ambipolar_segment
@@ -45,6 +46,7 @@ module milca_dk_ambipolar
     type :: ambipolar_surface_t
         real(dp), allocatable :: b(:, :)
         integer :: nper = 1, n_leg = 0, model = COLLOP_LORENTZ
+        type(surface_device_t) :: gpu
         real(dp) :: q = 0, i_over_g = 0, kappa = 0, psi_r = 0
         type(collop_species_t), allocatable :: species(:)
         real(dp), allocatable :: lnlambda(:, :), dln_n(:), dln_t(:)
@@ -119,12 +121,13 @@ contains
             ! null space, and the rate derivative excites them: J only.
             call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, &
                 s%lnlambda, s%grid, s%model, s%n_leg, d, p%iterations, st, &
-                electric_rate=rate, drives=[.true., .true., .false.])
+                electric_rate=rate, drives=[.true., .true., .false.], gpu=s%gpu)
             d_rate = 0
         else
             call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, &
                 s%lnlambda, s%grid, s%model, s%n_leg, d, p%iterations, st, &
-                electric_rate=rate, d_drate=d_rate, drives=[.true., .true., .false.])
+                electric_rate=rate, d_drate=d_rate, drives=[.true., .true., .false.], &
+                gpu=s%gpu)
         end if
         if (st /= SURFACE_OK) return
         call surface_fluxes(d, s%q, s%i_over_g, s%species, s%dln_n/s%psi_r, &

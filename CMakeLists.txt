@@ -385,7 +385,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/generated/milca_dk_hp_leaves.f90 src/continuum/dk_hp.f90
     src/continuum/dk_hp_energy.f90
     src/generated/milca_dk_ntv_leaves.f90 src/continuum/dk_ntv.f90
-    src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
+    src/continuum/dk_surface_gpu.f90 src/continuum/dk_surface.f90 src/continuum/dk_moment.f90
     src/continuum/dk_surface_adjoint.f90 src/continuum/dk_moment_gradient.f90
     src/continuum/dk_surface_gradient.f90 src/continuum/dk_ripple.f90
     src/generated/milca_dk_island_leaves.f90 src/continuum/anderson.f90 src/continuum/dk_island.f90
@@ -5006,6 +5006,7 @@ include(cmake/milca_separatrix.cmake)
 include(cmake/milca_current_sheet.cmake)
 include(cmake/milca_drift_turbulence.cmake)
 include(cmake/milca_empirical.cmake)
+include(cmake/milca_dk_gpu.cmake)
 include(cmake/milca_engineering.cmake)
 target_sources(milca_feec_n PRIVATE
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_parametric_bem_products.f90
