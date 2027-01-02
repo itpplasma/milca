@@ -77,6 +77,13 @@ module milca_edge_line_kinetic
             real(dp), intent(inout) :: b(ldb, *)
             integer, intent(out) :: info
         end subroutine dgetrs
+        subroutine dgemm(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
+            import :: dp
+            character, intent(in) :: transa, transb
+            integer, intent(in) :: m, n, k, lda, ldb, ldc
+            real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+            real(dp), intent(inout) :: c(ldc, *)
+        end subroutine dgemm
     end interface
 contains
 
@@ -177,14 +184,14 @@ contains
             volume(m - 1) = volume(m - 1) + weight(m)/2
             volume(m) = volume(m) + weight(m)/2
             call streaming(m, left, right)
-            part = resolved(m, left)
-            diag(:, :, m - 1) = diag(:, :, m - 1) + weight(m)*matmul(transpose(left), part)
-            part = resolved(m, right)
-            diag(:, :, m) = diag(:, :, m) + weight(m)*matmul(transpose(right), part)
-            up(:, :, m) = weight(m)*matmul(transpose(left), part)
+            part = resolved(m, nb, left)
+            call add_coupled(weight(m), left, part, diag(:, :, m - 1))
+            part = resolved(m, nb, right)
+            call add_coupled(weight(m), right, part, diag(:, :, m))
+            call add_coupled(weight(m), left, part, up(:, :, m))
             if (.not. c%closure) cycle
             call gradient(m, drive)
-            o = reshape(resolved(m, reshape(drive, [nb, 1])), [nb])
+            o = reshape(resolved(m, 1, reshape(drive, [nb, 1])), [nb])
             rhs(:, 1, m - 1) = rhs(:, 1, m - 1) - weight(m)*matmul(transpose(left), o)
             rhs(:, 1, m) = rhs(:, 1, m) - weight(m)*matmul(transpose(right), o)
         end do
@@ -219,7 +226,7 @@ contains
         ! Elimination from the first node to the last and back.
         do j = 0, ns
             if (j > 0) then
-                diag(:, :, j) = diag(:, :, j) - matmul(transpose(up(:, :, j)), left)
+                call add_coupled(-1.0_dp, up(:, :, j), left, diag(:, :, j))
                 rhs(:, :, j) = rhs(:, :, j) - matmul(transpose(up(:, :, j)), rhs(:, :, j - 1))
             end if
             call dgetrf(nb, nb, diag(1, 1, j), nb, piv, info)
@@ -269,7 +276,7 @@ contains
             call streaming(m, left, right)
             drive = 0
             if (c%closure) call gradient(m, drive)
-            o = -reshape(resolved(m, reshape(matmul(left, e(:, m - 1)) + matmul(right, e(:, m)) + &
+            o = -reshape(resolved(m, 1, reshape(matmul(left, e(:, m - 1)) + matmul(right, e(:, m)) + &
                 drive, [nb, 1])), [nb])
             factor = shell/3*(c%n(m) + c%n(m + 1))/2*thermal_speed(m)
             slope = (c%t(m) + c%t(m + 1))/2
@@ -340,16 +347,29 @@ contains
                 matmul(op%stream, op%x**2 - 2.5_dp)
         end subroutine gradient
 
+        !> c + scale a^T b, where a couples only neighbouring degrees
+        subroutine add_coupled(scale1, a, b, c1)
+            real(dp), intent(in) :: scale1, a(nb, nb), b(nb, nb)
+            real(dp), intent(inout) :: c1(nb, nb)
+            integer :: i, k1
+            do i = 1, op%half
+                do k1 = max(i - 1, 1), min(i + 1, op%half)
+                    call dgemm('T', 'N', nv, nb, nv, scale1, a((k1 - 1)*nv + 1, (i - 1)*nv + 1), nb, &
+                        b((k1 - 1)*nv + 1, 1), nb, 1.0_dp, c1((i - 1)*nv + 1, 1), nb)
+                end do
+            end do
+        end subroutine add_coupled
+
         !> The inverse of the collisions of the odd degrees between two nodes.
-        function resolved(m1, a) result(r)
-            integer, intent(in) :: m1
-            real(dp), intent(in) :: a(:, :)
-            real(dp) :: r(size(a, 1), size(a, 2))
+        function resolved(m1, columns, a) result(r)
+            integer, intent(in) :: m1, columns
+            real(dp), intent(in) :: a(nb, columns)
+            real(dp) :: r(nb, columns)
             integer :: i
             do i = 1, op%half
-                associate (rows => (i - 1)*nv)
-                    r(rows + 1:rows + nv, :) = &
-                        matmul(op%resolvent(:, :, i), a(rows + 1:rows + nv, :))
+                associate (row => (i - 1)*nv + 1)
+                    call dgemm('N', 'N', nv, columns, nv, 1.0_dp, op%resolvent(1, 1, i), nv, &
+                        a(row, 1), nb, 0.0_dp, r(row, 1), nb)
                 end associate
             end do
             r = r*2/(collisions(m1) + collisions(m1 + 1))
@@ -360,10 +380,11 @@ contains
             integer, intent(in) :: i
             real(dp), intent(in) :: phi
             real(dp), intent(out) :: w(:, :)
-            integer, parameter :: nx = 24
-            real(dp) :: node(nx), gauss(nx), phi_x(op%grid%order), unused(op%grid%order), &
+            real(dp) :: node(max(24, 2*op%half)), gauss(max(24, 2*op%half)), phi_x(op%grid%order), unused(op%grid%order), &
                 xq, wq, pitch(op%half, op%half), cuts(3), p(0:2*op%half), xi, low, factor
-            integer :: el, q1, k1, k2, first, l, piece, i1, i2
+            integer :: nx, el, q1, k1, k2, first, l, piece, i1, i2
+            ! exact for xi times a product of two Legendre polynomials
+            nx = size(node)
             call gauss_legendre(nx, node, gauss)
             w = 0
             factor = shell/2*c%n(i)*sqrt(2*c%t(i)/op%species%m)/c%b(i)
