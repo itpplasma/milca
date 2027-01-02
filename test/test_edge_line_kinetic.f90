@@ -161,32 +161,65 @@ contains
     !> Ions of a uniform Maxwellian source among ions at rest, walls behind a sheath that
     !> returns slow ones, against the Monte Carlo and, without a sheath, the ordinates.
     subroutine losses()
-        ! An edge of the elements lies at the slowest ion that passes the sheath.
+        ! An edge of the elements lies at the slowest ion that passes the sheath. Behind a sheath f
+        ! jumps at the loss cone, and the Legendre degrees converge as 1/lmax: two of them are
+        ! extrapolated. long: time and energy of the Monte Carlo with 2 to 4 million markers at each
+        ! of two to six time steps, docs/edge-line-kinetics.md, within 0.1 and 0.05 %.
+        real(dp), parameter :: long(2, 2) = reshape([4.516_dp, 2.2753_dp, 16.079_dp, 2.6954_dp], &
+            [2, 2])
+        integer, parameter :: degrees(2) = [23, 47]
         real(dp), parameter :: nustar(2) = [0.3_dp, 3.0_dp], phi(2) = [0.0_dp, 1.0_dp], &
-            fine(0:7) = [0.0_dp, 0.5_dp, 1.0_dp, 1.4_dp, 1.8_dp, 2.4_dp, 3.4_dp, 5.0_dp]
-        type(line_operator_t) :: op
-        type(line_case_t) :: c
+            fine(0:7) = [0.0_dp, 0.5_dp, 1.0_dp, 1.4_dp, 1.8_dp, 2.4_dp, 3.4_dp, 5.0_dp], &
+            cone(0:18) = [0.0_dp, 0.25_dp, 0.5_dp, 0.65_dp, 0.8_dp, 0.9_dp, 1.0_dp, 1.1_dp, 1.2_dp, &
+            1.35_dp, 1.5_dp, 1.7_dp, 1.9_dp, 2.2_dp, 2.5_dp, 3.0_dp, 3.5_dp, 4.25_dp, 5.0_dp]
+        type(line_operator_t) :: op, sheath(2)
+        type(line_case_t) :: c, graded
         type(line_result_t) :: r
         type(wall_mc_t) :: m(2)
         type(wall_slab_t) :: slab
         type(collop_species_t) :: d
-        real(dp) :: l, nuhat, vt, tau, energy, balance, mc(2), error(2)
-        integer :: i, k, st
+        real(dp) :: l, nuhat, vt, tau, energy, balance, mc(2), error(2), two(2, 2), x
+        integer :: i, j, k, st
         d = collop_species_t(deuteron, 1.0_dp, density, temperature)
         nuhat = collop_nuhat(d, d, logarithm); vt = collop_vth(d)
         call line_operator_build(op, [d], reshape([logarithm], [1, 1]), fine, 6, 23, &
             COLLOP_TEST_PARTICLE, st)
         call require(st == LINE_KINETIC_OK, 'operator')
+        do j = 1, 2
+            call line_operator_build(sheath(j), [d], reshape([logarithm], [1, 1]), cone, 6, &
+                degrees(j), COLLOP_TEST_PARTICLE, st)
+            call require(st == LINE_KINETIC_OK, 'operator behind a sheath')
+        end do
         do i = 1, size(nustar)
             l = nustar(i)/2*vt/nuhat
             call uniform(c, 2*l, 40, 0.0_dp)
             c%particles = c%n*nuhat ! one per ion and collision time
+            graded = c
+            do j = 0, 40
+                x = j/20.0_dp - 1
+                graded%s(j + 1) = l*(1 + sign(1 - (1 - abs(x))**3, x))
+            end do
             do k = 1, size(phi)
-                c%phi = phi(k)
-                call line_solve(op, c, r, st)
-                call require(st == LINE_KINETIC_OK, 'solution')
-                tau = (sum(r%n1) - (r%n1(0) + r%n1(40))/2)/40; energy = sum(r%gamma)/2
-                balance = sum(r%wall)/(2*l*c%particles(1)) - 1
+                if (k == 1) then
+                    c%phi = phi(k)
+                    call line_solve(op, c, r, st)
+                    call require(st == LINE_KINETIC_OK, 'solution')
+                    call outcome(c, r, tau, energy, balance)
+                else
+                    graded%phi = phi(k)
+                    do j = 1, 2
+                        call line_solve(sheath(j), graded, r, st)
+                        call require(st == LINE_KINETIC_OK, 'solution behind a sheath')
+                        call outcome(graded, r, tau, energy, balance)
+                        two(:, j) = [tau, energy]
+                    end do
+                    two(:, 1) = two(:, 2) + (two(:, 2) - two(:, 1))*(degrees(1) + 1)/ &
+                        real(degrees(2) - degrees(1), dp)
+                    tau = two(1, 1); energy = two(2, 1)
+                    print '(a, f5.1, 4f9.4)', 'sheath', nustar(i), two(:, 1), long(:, i)
+                    call require(abs(tau/long(1, i) - 1) < 0.005_dp, 'time behind a sheath')
+                    call require(abs(energy/long(2, i) - 1) < 0.003_dp, 'energy behind a sheath')
+                end if
                 call wall_mc_slab(nustar(i)/2, 1.0_dp, 20000, 0.04_dp, 11_int64, m(1), st, phi(k))
                 call wall_mc_slab(nustar(i)/2, 1.0_dp, 40000, 0.02_dp, 12_int64, m(2), st, phi(k))
                 mc = [2*m(2)%tau - m(1)%tau, 2*m(2)%energy - m(1)%energy]
@@ -195,7 +228,7 @@ contains
                 print '(a, 2f5.1, 2(3x, 2f9.4, a, f7.4), es10.2)', 'losses', nustar(i), phi(k), &
                     tau, mc(1), ' +-', error(1), energy, mc(2), ' +-', error(2), balance
                 call require(abs(balance) < 1e-9_dp, 'particles')
-                call require(abs(tau - mc(1)) < 3*error(1) + 0.02_dp*mc(1), 'time to the wall')
+                call require(abs(tau - mc(1)) < 3*error(1) + 0.01_dp*mc(1), 'time to the wall')
                 call require(abs(energy - mc(2)) < 3*error(2) + 0.005_dp*mc(2), 'energy')
                 if (k > 1) cycle
                 call wall_slab_solve(d, logarithm, l, edges, 6, 16, slab, st)
@@ -204,6 +237,20 @@ contains
             end do
         end do
     end subroutine losses
+
+    !> Time to the wall times the rate of one per ion, energy of a lost ion over T, and the error
+    !> of the particle balance.
+    pure subroutine outcome(c, r, tau, energy, balance)
+        type(line_case_t), intent(in) :: c
+        type(line_result_t), intent(in) :: r
+        real(dp), intent(out) :: tau, energy, balance
+        integer :: n
+        real(dp) :: length
+        n = size(c%s); length = c%s(n) - c%s(1)
+        tau = sum((r%n1(:n - 2) + r%n1(1:))/2*(c%s(2:) - c%s(:n - 1)))/length
+        energy = sum(r%gamma)/2
+        balance = sum(r%wall)/(length*c%particles(1)) - 1
+    end subroutine outcome
 
     !> Heat flux of T (1 + d cos(pi s/l)) between reflecting ends. Without collisions f1 is
     !> given by the drive and the heat source, 1.8/sqrt(pi) n v_t d T, in terms of

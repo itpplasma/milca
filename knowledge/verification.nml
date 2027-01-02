@@ -314,7 +314,7 @@
 &pair name = 'line_heat', first = 'line_kinetics', second = 'transport_3d', kind = 'limit', configuration = 'both', quantity = 'electron heat flux along a line between two plates',
     parameter = '\lambda/L', range_lo = 0.006, range_hi = 0.006, term = '\((\lambda/L_T)^2\)', neglected = 0.01, error = 0.002, 1e-3, deviation = 0.0055, shared = 'density, sheath in front of the wall', test = 'edge_line_kinetic_mesh' /
 &pair name = 'line_markers', first = 'line_kinetics', second = 'wall_markers', kind = 'equations', configuration = 'both', quantity = 'time of ions between walls behind a sheath',
-    parameter = '\nu\tau', range_lo = 0.3, range_hi = 3, error = 0.01, 0.01, deviation = 0.033, cause = 'resolution of the loss cone and time step of the markers', shared = 'rates of the collisions', test = 'edge_line_kinetic_losses' /
+    parameter = '\nu\tau', range_lo = 0.3, range_hi = 3, error = 0.003, 0.002, deviation = 0.001, cause = 'resolution of the loss cone, extrapolated from two numbers of degrees', shared = 'rates of the collisions', test = 'edge_line_kinetic_losses' /
 &pair name = 'charge_states', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'share of the charge states',
     parameter = 'z', range_lo = 0, range_hi = 4, error = 0, 0.004, deviation = 0.0013, cause = 'statistical error of the markers', shared = 'rate coefficients', test = 'plasma_mc_states' /
 &pair name = 'atoms_wall', first = 'test_particles_exact', second = 'orbit_monte_carlo', kind = 'equations', configuration = 'both', quantity = 'density of atoms in front of a wall',

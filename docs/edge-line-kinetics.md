@@ -83,7 +83,7 @@ kinetic over fluid is taken outside of 5 m from the walls and 8 m from the middl
 
 ## Checks
 
-`test_edge_line_kinetic`, at most 30 s each:
+`test_edge_line_kinetic`, at most 50 s each:
 
 | Check | Expected | Found |
 |---|---|---|
@@ -99,14 +99,17 @@ Ions born uniformly between two walls and scattered by ions, against [Monte Carl
 | \(\nu_*\) | \(\phi\) | \(\tau\hat\nu\) | Monte Carlo | \(\varepsilon\) | Monte Carlo |
 |---|---|---|---|---|---|
 | 0.3 | 0 | 0.480 | 0.471 ± 0.005 | 1.602 | 1.609 ± 0.010 |
-| 0.3 | 1 | 4.44 | 4.49 ± 0.04 | 2.268 | 2.273 ± 0.009 |
-| 0.3 | 3 | 66.9 | 68.7 ± 0.6 | 4.095 | 4.117 ± 0.008 |
+| 0.3 | 1 | 4.512 | 4.516 ± 0.003 | 2.275 | 2.275 ± 0.001 |
+| 0.3 | 3 | 68.5 | 68.8 ± 0.3 | 4.115 | 4.114 ± 0.004 |
 | 3 | 0 | 4.86 | 4.85 ± 0.04 | 1.939 | 1.946 ± 0.011 |
-| 3 | 1 | 15.7 | 16.2 ± 0.1 | 2.669 | 2.689 ± 0.010 |
-| 3 | 3 | 159 | 163 ± 1.4 | 4.541 | 4.559 ± 0.009 |
+| 3 | 1 | 16.07 | 16.08 ± 0.02 | 2.693 | 2.695 ± 0.001 |
+| 3 | 3 | 163.9 | 165.0 ± 0.8 | 4.569 | 4.558 ± 0.005 |
 
-The time behind a sheath is 1 to 3 % lower than that of the Monte Carlo, up to \(3.8\,\sigma\). Finer grids in \(x\), \(\xi\) and \(s\) move
-the first case with \(\phi=1\) between 4.43 and 4.46. The step of the Monte Carlo is of first order and extrapolated.
+Behind a sheath \(f\) jumps at the edge of the loss cone, and its Legendre series converges only as \(1/l_{max}\): \(\tau\hat\nu=4.407\), 4.459 and
+4.483 for \(l_{max}=23\), 47 and 95 at \(\nu_*=0.3\), \(\phi=1\). The rows with a sheath extrapolate 23 and 47 with this order, on 18 elements
+in \(x\) and 40 cells along the line that become narrower towards the walls. At \(l_{max}=23\) alone the time is 2 to 3 % too short.
+Twice as many cells change it by 0.05 %, three elements instead of two between the edges by 0.02 %. The step of the Monte Carlo is of
+first order too, 0.7 % of the time at \(c=0.04\) there, and its values are extrapolated to zero from two to six steps.
 
 ## Use on the mesh
 
