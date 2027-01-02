@@ -11,7 +11,7 @@
 module milca_gk_tube_gradient
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_tube_nonlinear, only: gk_nl_t, gk_nl_rhs, gk_nl_fields, gk_nl_chain_apply, gk_nl_add_bracket, &
-        gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide
+        gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide, gk_nl_v2_rest
     use milca_gk_tube_leaves, only: gk_tube_total, gk_tube_drive, gk_tube_product
     use gk_tube_adjoint_batch_mod, only: gk_tube_adjoint_batch
     use milca_gk_dougherty, only: add_left_product, add_right_product
@@ -138,6 +138,7 @@ contains
         y(:, :, 1) = st(:, :, k, i, j)%re; y(:, :, 2) = st(:, :, k, i, j)%im
         m = 0
         call add_left_product(s%nv, 2*s%nmu, 1.0_dp, s%dv, x, m)
+        if (s%v2_hermite) call gk_nl_v2_rest(s, -s%cvd(k, i, j), x, y)
         do b = 1, s%nmu
             call gk_tube_adjoint_batch(s%nv, x(1, b, 1), x(1, b, 2), m(1, b, 1), m(1, b, 2), y(1, b, 1), y(1, b, 2), s%v, &
                 d(1, b, 1), d(1, b, 2), e(1, b, 1), e(1, b, 2), s%zt, s%mu(b), s%bmag(k), s%dbdz(k), s%gradpar, s%cvd(k, i, j), &

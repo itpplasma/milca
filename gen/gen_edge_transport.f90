@@ -181,7 +181,8 @@ program gen_edge_transport
     ! potential ph of the node [V] and the sheath.
     u = sym('v')
     ! Electrons re and ions ri of all kinds per ion of the fuel, more than one with an
-    ! impurity, move with these ions.
+    ! impurity, leave with the fuel at the speed of sound of the whole mass mi. The fuel has the
+    ! share fu of it and brings its own momentum only, that of an impurity has its own flow.
     re = sym('re'); ri = sym('ri')
     c = qe*(re*exp(ze) + ri*exp(zi))
     ! Ions arrive with the speed of sound, of which the flow along the field has the share sl
@@ -199,6 +200,7 @@ program gen_edge_transport
     ! Where the flow of the node exceeds the speed of sound, own = 1, they still keep their own speed
     ! went, up to a tenth of that of sound. With that of sound the rest would speed up without end
     ! and the wall would take the heat of the ions for the difference, more than they have.
+    ! Only the fuel, the share fu of the mass, is that fast.
     went = along + sym('own')*(sqrt(mi/c)*u - lim)**2/(sqrt(mi/c)*u - lim + rat(1_8, 10_8))
     n = (qe*(re*exp(ye) + ri*exp(yi)) + sym('on')*mi*u**2 + (1 - lim)*sqrt(mi*c)*u)/((1 + along*fast)*c)
     n = exp(li)*(1 + sym('mw')*(n - 1))
@@ -230,15 +232,15 @@ program gen_edge_transport
         (exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x', 'sl'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
-        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on', 'mw', 'own', 'me'], &
+        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on', 'mw', 'own', 'fu', 'me'], &
         [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o', 'mo', 'all', 'eb', &
         'mu'], &
-        [gas, gas*c*went**2/2, fa, fb, &
+        [gas, gas*c*(sym('fu')*went**2 + (1 - sym('fu'))*along**2)/2, fa, fb, &
         rat(5_8, 2_8)*re*power*fast*qe*exp(ye) - (rat(5_8, 2_8) + alp)*exp(ye)*ti, &
         rat(5_8, 2_8)*ri*gas*qe*exp(yi), (sym('two') + bar)*d*qe*exp(ze), sym('gami')*ri*gas*qe*exp(zi), ti, &
         ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(re*exp(li))*te, &
-        area*(n*(1 + along*slow)*c - exp(li)*qe*(re*exp(ye) + ri*exp(yi))), power, rat(5_8, 2_8)*re*(1 - lim)*power*qe*exp(ze), &
-        power*went*sqrt(mi*c)])
+        area*(n*(1 + sym('fu')*along*slow)*c - exp(li)*qe*(re*exp(ye) + ri*exp(yi))), power, rat(5_8, 2_8)*re*(1 - lim)*power*qe*exp(ze), &
+        sym('fu')*power*went*sqrt(mi*c)])
 
     ! Loss al n cs of the ions and be n cs T of the heat through a surface at the distance del
     ! from the node, per area. ls, ze and zi hold at the surface. rn, re and ri, which vanish

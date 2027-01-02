@@ -37,6 +37,16 @@ pure elemental subroutine impurity_collision_times(mz, mi, ti, tz, ni, z, lnl, t
 end subroutine impurity_collision_times
 
 
+pure elemental subroutine impurity_friction_time(mz, mi, ti, ni, z, lnl, tau)
+    real(dp), intent(in) :: mz, mi, ti, ni, z, lnl
+    real(dp), intent(out) :: tau
+
+    tau = mz*ti*sqrt(ti/mi)*sqrt(mi/mz + 1)*int(z'00000D5E9C473800',kind=selected_int_kind(18))/ &
+        (lnl*ni*z**2)
+
+end subroutine impurity_friction_time
+
+
 pure elemental subroutine impurity_ou_step(a, decay, disp, var_v, cov, var_s)
     real(dp), intent(in) :: a
     real(dp), intent(out) :: decay, disp, var_v, cov, var_s
@@ -108,6 +118,19 @@ pure elemental subroutine impurity_fluid_force(z, alpha_e, beta_i, qe, e_par, dt
     v_eq = v_i + qe_total*tau_s/mz
 
 end subroutine impurity_fluid_force
+
+
+pure elemental subroutine impurity_inertia(v_eq, tau_s, nu, v_in, v, tau)
+    real(dp), intent(in) :: v_eq, tau_s, nu, v_in
+    real(dp), intent(out) :: v, tau
+    real(dp) :: nu_tau_s, inv_nu_tau_s_p_one
+
+    nu_tau_s = nu*tau_s
+    inv_nu_tau_s_p_one = 1.0_dp/(nu_tau_s + 1)
+    v = inv_nu_tau_s_p_one*(v_eq + nu_tau_s*v_in)
+    tau = inv_nu_tau_s_p_one*tau_s
+
+end subroutine impurity_inertia
 
 
 pure elemental subroutine impurity_balance_integrand(mz, v_i, qe, ti, tau_s, z, e_par, alpha_e, dte, &

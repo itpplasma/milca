@@ -106,7 +106,7 @@ program test_heat_3d
     use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
         wall_load, flute_factor
     use milca_charge_states_3d, only: impurity_t, charge_states_solve
-    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
+    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_friction_time, &
         impurity_fluid_force
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_species, only: qe => elementary_charge_si
@@ -148,6 +148,7 @@ program test_heat_3d
         call drift_sheath()
     case ('charge_states')
         call charge_states()
+        call fuel_in_fuel()
     case ('limits')
         call limits()
     case ('density_choices')
@@ -1073,7 +1074,152 @@ contains
         error(1) = maxval(abs(sum(n, 1)*2e4_dp*1e3_dp/rate - 1))
         print '(a, es11.3)', 'density with a boundary beside, error', error(1)
         call require(ok .and. error(1) < 0.01_dp, 'loss beside the plasma')
+        call charge_momentum()
+        call charge_inertia()
     end subroutine charge_states
+
+    !> A strong field along the lines drives ions between two plates at one speed w, faster than the
+    !> fuel. Each node then gives m w per ion that it makes, whatever the density.
+    subroutine charge_momentum()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e18_dp, te = 20, ti = 30, &
+            own = 0.1_dp
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), momentum(:, :)
+        real(dp) :: mu, alpha, beta, tau, other, w, field, error
+        integer :: l
+        logical :: ok
+        call tube_mesh(m, r0, half, 180)
+        allocate (y(5, m%n), n(1, m%n), wall(1, m%nlegs), momentum(3, m%n))
+        y(1, :) = log(te); y(2, :) = log(ti); y(3, :) = log(1e20_dp); y(4, :) = own
+        ! More than forty times Ti between two planes: diffusion carries e^-40 of the flow back.
+        y(5, :) = -40*ti*180/(2*half)*(m%x(2, :) - pi)*sign(1.0_dp, m%b(2, :))/volt
+        imp%length = spread(1e12_dp, 1, m%n); imp%d = spread(0.0_dp, 1, m%n)
+        imp%source = rate*m%vol
+        allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
+        call charge_states_solve(m, imp, y, n, wall, ok, momentum=momentum)
+        call impurity_force_coefficients(1.0_dp, imp%mass, imp%ion, mu, alpha, beta)
+        call impurity_friction_time(imp%mass, imp%ion, ti, 1e20_dp, 1.0_dp, imp%coulomb_log, tau)
+        error = 0
+        do l = 1, m%nlegs
+            if (m%tri(l) > 0) cycle
+            ! Lines farther out are longer and have less of a field.
+            field = abs(y(5, m%from(l)) - y(5, m%node(m%first(l))))*volt/m%length(l)
+            call impurity_fluid_force(1.0_dp, alpha, beta, qe, field, 0.0_dp, 0.0_dp, own*speed, tau, &
+                imp%mass*1.66053906892e-27_dp, other, w)
+            error = max(error, abs(momentum(1, m%from(l))/(imp%mass*1.66053906892e-27_dp*w* &
+                imp%source(m%from(l))) - 1))
+        end do
+        print '(a, 2es11.3)', 'momentum of ions with a speed of their own, error, speed over the fuel', &
+            error, w/(own*speed)
+        call require(ok .and. w > 1.5_dp*own*speed, 'speed of the ions')
+        call require(error < 1e-6_dp, 'momentum of ions with a speed of their own')
+        ! Nodes pass the energy on, and none of it appears or gets lost between them.
+        call require(abs(sum(momentum(3, :))) <= 1e-9_dp*sum(abs(momentum(3, :))), 'kinetic energy')
+        call require(all(momentum(2, :) > 0), 'mass that leaves')
+    end subroutine charge_momentum
+
+    !> Ions of charge 1 born at rest everywhere between two plates, where the fuel moves with the
+    !> speed alpha x. Their exact speed is beta x with 2 tau beta^2 + beta = alpha: half of the force
+    !> brings new ions to the speed of the others and half speeds all up on their way. The density
+    !> is the source over beta, here twice that without inertia.
+    subroutine charge_inertia()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e18_dp, te = 50
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), flight(:, :, :)
+        real(dp) :: tau, alpha, beta, error(2), without
+        logical, allocatable :: middle(:)
+        integer :: c
+        logical :: ok
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 60*3**c)
+            allocate (y(4, m%n), n(1, m%n), wall(1, m%nlegs), flight(2, 1, m%n))
+            alpha = 1.9_dp*sqrt(2*qe*te/(imp%ion*1.66053906892e-27_dp))/(r0*half)
+            call impurity_friction_time(imp%mass, imp%ion, te, 1e19_dp, 1.0_dp, imp%coulomb_log, tau)
+            ! The fuel has as many ions as it takes for beta = alpha/2.
+            y(3, :) = log(1e19_dp*tau*alpha)
+            beta = alpha/2
+            y(1:2, :) = log(te)
+            y(4, :) = alpha*(m%x(2, :) - pi)*r0/speed*sign(1.0_dp, m%b(2, :))
+            imp%length = spread(1e12_dp, 1, m%n); imp%d = spread(0.0_dp, 1, m%n)
+            imp%source = rate*m%vol
+            allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
+            ! Nothing comes back from the plates, where the ions are faster than their sound.
+            middle = abs(m%x(2, :) - pi) < half/2
+            call charge_states_solve(m, imp, y, n, wall, ok)
+            call require(ok, 'ions without inertia')
+            without = maxval(abs(n(1, :)*alpha/rate - 1), mask=middle)
+            flight = 0
+            call charge_states_solve(m, imp, y, n, wall, ok, flight=flight)
+            call require(ok, 'ions with inertia')
+            error(c) = maxval(abs(n(1, :)*beta/rate - 1), mask=middle)
+            print '(a, i5, 2es11.3)', 'density of ions born at rest, planes, error, without inertia', &
+                m%n/16, error(c), without
+            deallocate (y, n, wall, flight, imp%ionisation, imp%recombination)
+            call require(without < 0.02_dp, 'speed of the fuel without inertia')
+        end do
+        call require(error(2) < 0.02_dp .and. error(1) > 2*error(2), 'inertia of the ions')
+    end subroutine charge_inertia
+
+    !> A share of the fuel named impurity of its mass and charge, in a plasma of even pressure with
+    !> uneven temperatures that flows to two plates and reaches the speed of sound there. It feels
+    !> the forces of the fuel, which add up to zero, and stays the same share everywhere. Near the
+    !> plates the rounded corner of the speed of sound counts.
+    subroutine fuel_in_fuel()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, long = r0*half, &
+            share = 1e-3_dp
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), once(:, :)
+        real(dp) :: error(2), x, sound, change
+        logical, allocatable :: middle(:)
+        integer :: c, i
+        logical :: ok
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 60*3**c)
+            allocate (y(4, m%n), n(1, m%n), wall(1, m%nlegs))
+            imp%mass = imp%ion
+            sound = sqrt(qe*(uneven(1, 1.0_dp) + uneven(2, 1.0_dp))/(imp%ion*1.66053906892e-27_dp))
+            imp%length = spread(1e9_dp, 1, m%n); imp%d = spread(1.0_dp, 1, m%n)
+            allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
+            if (allocated(imp%source)) deallocate (imp%source)
+            allocate (imp%source(m%n))
+            do i = 1, m%n
+                x = (m%x(2, i) - pi)*r0/long
+                y(:3, i) = log([uneven(1, x), uneven(2, x), even_pressure(x)])
+                y(4, i) = sound*x/speed*sign(1.0_dp, m%b(2, i))
+                change = (even_pressure(x + 1e-4_dp) - even_pressure(x - 1e-4_dp))/2e-4_dp
+                imp%source(i) = share*m%vol(i)*sound/long*(even_pressure(x) + x*change)
+            end do
+            call charge_states_solve(m, imp, y, n, wall, ok)
+            call require(ok, 'fuel in the fuel')
+            middle = abs(m%x(2, :) - pi) < half/2
+            error(c) = maxval(abs(n(1, :)/(share*exp(y(3, :))) - 1), mask=middle)
+            if (c == 1) deallocate (y, n, wall, imp%ionisation, imp%recombination)
+        end do
+        print '(a, 2es11.3)', 'share of the fuel in itself, error', error
+        call require(error(2) < 1e-3_dp .and. error(1) > 4*error(2), 'share of the fuel in itself')
+        ! A logarithm of its own in every node.
+        imp%coulomb_log = 12
+        call charge_states_solve(m, imp, y, n, wall, ok)
+        once = n
+        imp%coulomb_log = 15; imp%log_ratio = spread(1.25_dp, 1, m%n)
+        call charge_states_solve(m, imp, y, n, wall, ok)
+        call require(ok .and. maxval(abs(n/once - 1)) < 1e-9_dp, 'logarithm of the nodes')
+    end subroutine fuel_in_fuel
+
+    !> Electrons (1) and ions (2) [eV] of fuel_in_fuel and its density, x1 = 1 at the plate.
+    pure real(dp) function uneven(kind, x1)
+        integer, intent(in) :: kind
+        real(dp), intent(in) :: x1
+        uneven = merge(30 - 10*x1**2, 50 - 30*x1**2, kind == 1)
+    end function uneven
+
+    pure real(dp) function even_pressure(x1)
+        real(dp), intent(in) :: x1
+        even_pressure = 8e21_dp/(uneven(1, x1) + uneven(2, x1))
+    end function even_pressure
 
     ! A hot and moving node between others that are even. With the limits 1/(1 + x^2)^(1/2) the
     ! share of the heat of either species and of the stress that is left gives x, and 1/(1 + x)
@@ -1250,6 +1396,7 @@ contains
         call pushed_ions()
         call speed_through_plate()
         call speed_with_drift()
+        call heavy_gate()
     end subroutine density_choices
 
     !> Isothermal flow of a uniform source between two plates that take ions with the speed of
@@ -1413,6 +1560,75 @@ contains
             'momentum of pushed ions')
     end subroutine pushed_ions
 
+    !> E x B that is faster than sound takes fuel at two and three times the speed of sound c into a
+    !> plate, with an impurity that doubles its mass. From one to the other each ion brings more of the
+    !> kinetic energy of the fuel, whose speed is c x^2/(x + 1/10) for x c in the node. The impurity
+    !> brings the same, with c times the share of the flow along the field. And the slopes of all
+    !> balances.
+    subroutine heavy_gate()
+        use fortsparse, only: csc_sum_t, csc_matvec
+        type(slab_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        type(flow_model_t) :: model
+        type(csc_sum_t) :: jac
+        real(dp), parameter :: r0 = 20, half = 0.5_dp, t = 20, h = 1e-5_dp
+        real(dp), allocatable :: y(:, :), way(:, :), r(:, :), up(:, :), down(:, :), out(:, :, :)
+        real(dp) :: c, exact, worst, slopes, g, kap0(2)
+        integer :: i, l, k, found
+        logical :: ok
+        field%periods = 0; field%r0 = r0
+        call mesh_add_revolution(wall, 1, reshape([r0 - 0.3_dp, -half, r0 + 0.3_dp, -half, &
+            r0 + 0.3_dp, half, r0 - 0.3_dp, half, r0 - 0.3_dp, -half], [2, 5]), 0.0_dp, 2*pi, 90)
+        call mesh_finalize(wall, 32)
+        grid%planes = 120; grid%order = 2
+        grid%r = reshape([(r0 - 0.25_dp + (i - 0.5_dp)/10, i=1, 5)], [5, 1])
+        grid%z = reshape([(-half + (i - 0.5_dp)*2*half/14, i=1, 14)], [14, 1])
+        call fa_build(m, field, wall, grid, i)
+        call require(i == FA_OK, 'slab')
+        call uniform_model(m, model)
+        model%wall_momentum = .false.; model%drift = 1
+        kap0 = model%kap0
+        model%kap0 = 1e13_dp; model%limit = 1e9_dp
+        model%heavy = spread(2.0_dp, 1, m%n)
+        c = sqrt(qe*t/model%mass(2))
+        allocate (y(5, m%n), way(5, m%n), r(5, m%n), up(5, m%n), down(5, m%n), out(3, m%nlegs, 3))
+        do k = 1, 3
+            g = merge(20.0_dp, 0.5_dp, k < 3)    ! speed of E x B over that of sound
+            do i = 1, m%n
+                y(:, i) = [log(t), log(t), log(1e18_dp), (4 - k)*sign(1.0_dp, m%x(3, i)*m%b(3, i))*c/speed, &
+                    -g*field%b*c*field%f/m%x(1, i)*(m%x(1, i) - r0)/volt]
+                way(:, i) = [(sin(real(7*l + 3*i, dp)), l=1, 5)]
+            end do
+            call flow_residual(m, model, y, r, ok, wall=out(:, :, k))
+            call require(ok, 'impurity with E x B at the plates')
+        end do
+        ! The slopes without corners, at which ends of a leg are equal.
+        model%kap0 = kap0
+        y(1:3, :) = y(1:3, :) + way(1:3, :)/10
+        ! Nor those of faces through which nothing drifts, where the upstream cell changes.
+        y(5, :) = y(5, :) + way(5, :)/100
+        call flow_residual(m, model, y, r, ok, jac=jac)
+        call flow_residual(m, model, y + h*way, up, ok)
+        call flow_residual(m, model, y - h*way, down, ok)
+        r = transpose(reshape(csc_matvec(jac%a, reshape(transpose(way), [size(way)])), [m%n, 5]))
+        slopes = maxval(maxval(abs((up - down)/(2*h) - r), 2)/maxval(abs(r), 2))
+        worst = 0; found = 0
+        exact = model%mass(2)*c**2/2*((9/3.1_dp)**2 - (4/2.1_dp)**2)
+        do l = 1, m%nlegs
+            ! E x B goes up, into the upper plate.
+            if (.not. (m%tri(l) > 0 .and. m%xend(3, l) > 0)) cycle
+            if (abs(m%x(1, m%from(l)) - r0) > 0.15_dp) cycle
+            found = found + 1
+            worst = max(worst, abs((out(2, l, 1)/out(3, l, 1) - out(2, l, 2)/out(3, l, 2))/exact - 1))
+        end do
+        print '(a, i4, 2es10.2)', 'impurity that E x B takes into a plate, legs, error of the energy, slopes', &
+            found, worst, slopes
+        call require(found > 0 .and. worst < 1e-2_dp, 'energy of an impurity at the plate')
+        call require(slopes < 1e-7_dp, 'slopes with an impurity at the plate')
+    end subroutine heavy_gate
+
     !> Factors of ions with few collisions on closed surfaces. That of the conduction times the
     !> banana to Pfirsch-Schlueter heat flux of Chang and Hinton is the flux 1.6 q^2 rho^2/tau of
     !> the Pfirsch-Schlueter regime at every collisionality, which it was made for. Shape of a
@@ -1565,7 +1781,7 @@ contains
             force(4) = [0.7110_dp, 0.9052_dp, 1.016_dp, 1.090_dp], share = 0.25_dp, &
             g = 1e-6_dp, eps = 1e-12_dp
         real(dp), allocatable :: y(:, :), yn(:, :), r0(:, :), r1(:, :), v(:, :), rp(:, :), &
-            rm(:, :), jv(:, :)
+            rm(:, :), jv(:, :), flux(:, :)
         logical, allocatable :: inner(:)
         real(dp) :: n(4), rich(2), mixed(5), error(6), t, ne, want
         integer :: z, i, l, k
@@ -1622,19 +1838,6 @@ contains
             call require(all(error([1, 5]) < 1e-9_dp), 'other name')
             ! The drifts of the impurity are those of its own balance.
             call require(k > 0 .or. all(error < 1e-9_dp), 'other name without drifts')
-            if (k > 0) cycle
-            ! The same inertia, of the fuel and of an impurity that moves with it.
-            bare = named
-            bare%mass(2) = model%mass(2); allocate (bare%heavy(m%n), source=1 + share)
-            bare%mixed(4, :) = (1 + share)**2; bare%mixed(2, :) = 1
-            bare%kap0(2) = model%kap0(2)
-            call flow_residual(m, bare, yn, r1, ok)
-            r1(3, :) = (1 + share)*r1(3, :)
-            do i = 1, 5
-                error(i) = maxval(abs(r1(i, :) - r0(i, :)))/maxval(abs(r0(i, :)))
-            end do
-            print '(a, 5es10.2)', 'inertia of an impurity, error of the balances', error(:5)
-            call require(ok .and. all(error([2, 3, 4]) < 1e-9_dp), 'inertia of an impurity')
         end do
         deallocate (y, r0, r1)
         ! Uneven shares between two plates, at rest.
@@ -1667,6 +1870,8 @@ contains
         model%heat_model_t = bare%heat_model_t; model%rich = 0.2_dp + 0*spread(model%d, 1, 2)
         allocate (model%mixed(5, m%n), source=0.8_dp)
         model%heavy = [(1.3_dp + 0.2_dp*sin(4.0_dp*i), i=1, m%n)]
+        model%drag = reshape([(m%vol(i)*[0.3_dp*cos(3.0_dp*i), 1e-5_dp*(1.1_dp + sin(2.0_dp*i))], &
+            i=1, m%n)], [2, m%n])
         model%limit_form = 1; model%limit_force = .true.
         model%wall_momentum = .false.; model%upstream_density = .true.
         model%d = bare%d; model%eta = bare%eta; model%ds = bare%ds; model%drift = 1
@@ -1678,6 +1883,21 @@ contains
                 0.05_dp*[(sin(7.0_dp*i + 3*k), k=1, 5)]
             v(:, i) = [(cos(5.0_dp*i + 2*k), k=1, 5)]
         end do
+        ! The fuel carries its own momentum and the force of the impurity does work on it. Out of
+        ! balance the power given and what the flow, the current and the force lack are the power
+        ! into the walls.
+        allocate (flux(3, m%nlegs))
+        do k = 0, 1
+            named = model
+            if (k == 1) deallocate (named%drag, named%heavy)
+            named%drift = 0; named%eta = 0*model%eta; named%wall_momentum = .true.
+            call flow_residual(m, named, y, r0, ok, wall=flux)
+            error(1 + k) = (sum(r0(1:2, :)) + sum(named%heat) + sum(y(4:5, :)*r0(4:5, :)) + &
+                sum(named%push*speed*y(4, :)) - sum(r0(3, :)*(speed*y(4, :))**2)/(100*qe)* &
+                named%mass(2)/2 - sum(flux(1:2, :)))/sum(flux(1:2, :))
+        end do
+        print '(a, 2es10.2)', 'power of a flow with an impurity, without, error', error(:2)
+        call require(ok .and. all(abs(error(:2)) < 1e-10_dp), 'power of a flow with an impurity')
         call flow_residual(m, model, y, r0, ok)
         call require(ok, 'plasma between the plates')
         allocate (model%dirt)
@@ -1827,7 +2047,7 @@ contains
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(impurity_t) :: imp
-        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), loss(:)
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), loss(:), momentum(:, :)
         real(dp), parameter :: speed_e = 40, angle = 2*pi/12    ! m/s
         real(dp) :: h, carried, balance, worst
         integer :: i, k, solved
@@ -1862,6 +2082,15 @@ contains
         print '(a, i4, es10.2)', 'directions with filled cells, balance and lowest density', solved, worst
         call require(solved == 12, 'charges in cells that the drifts fill')
         call require(worst < 1e-3_dp, 'balance in cells that the drifts fill')
+        ! Without forces they keep the speed of the fuel through all of this.
+        allocate (momentum(3, m%n))
+        y(4, :) = 1e-3_dp
+        call charge_states_solve(m, imp, y, n, wall, ok, momentum=momentum)
+        call require(ok, 'drifts and flow')
+        worst = maxval(abs(momentum(1, :)/(imp%mass*1.66053906892e-27_dp*1e-3_dp*speed*imp%source) - 1))
+        print '(a, es10.2)', 'momentum of ions with the speed of the fuel in drifts, error', worst
+        call require(ok .and. worst < 1e-3_dp, 'momentum in drifts')
+        call require(abs(sum(momentum(3, :))) <= 1e-9_dp*sum(abs(momentum(3, :))), 'kinetic energy in drifts')
     end subroutine filled_cells
 
     ! Colder and thinner towards the plates, with a slow flow to them.
@@ -1877,14 +2106,15 @@ contains
     real(dp) function change(imp, rate, x1, n1)
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: rate, x1, n1
-        real(dp) :: te, ti, mu, alpha, beta, tau, t2, t3, other, field, w, d
+        real(dp) :: te, ti, mu, alpha, beta, tau, other, field, w, d
         te = exp(plasma(x1, 1)); ti = exp(plasma(x1, 2))
         ! E = -(T_e n'/n + 1.71 T_e') of an electron fluid without current.
         field = te*(x1/200)/(1 - (x1/20)**2) + 1.71_dp*x1/5
         call impurity_force_coefficients(2.0_dp, imp%mass, imp%ion, mu, alpha, beta)
-        call impurity_collision_times(imp%mass, imp%ion, ti, ti, exp(plasma(x1, 3)), 2.0_dp, &
-            imp%coulomb_log, tau, t2, t3)
-        call impurity_fluid_force(2.0_dp, alpha, beta, qe, field, -x1/5, -x1/4, 300*x1, tau, &
+        call impurity_friction_time(imp%mass, imp%ion, ti, exp(plasma(x1, 3)), 2.0_dp, &
+            imp%coulomb_log, tau)
+        ! The gradient of T_i in the pressure of the impurity takes one from beta.
+        call impurity_fluid_force(2.0_dp, alpha, beta - 1, qe, field, -x1/5, -x1/4, 300*x1, tau, &
             imp%mass*1.66053906892e-27_dp, other, w)
         d = tau*qe*ti/(imp%mass*1.66053906892e-27_dp)
         change = (w*n1 - rate*x1)/d

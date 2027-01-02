@@ -17,7 +17,7 @@ module milca_gk_tube_step
     implicit none
     private
     public :: gk_nl_t, gk_nl_fields, gk_nl_rhs, gk_nl_rk4, gk_nl_dt, gk_nl_chain_apply, gk_nl_moments, gk_nl_add_bracket, &
-        gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide, ALL_TERMS, COLLISIONLESS, COLLISIONS
+        gk_nl_add_pair_bracket, gk_nl_combine, gk_nl_collide, gk_nl_v2_rest, ALL_TERMS, COLLISIONLESS, COLLISIONS
     !> Velocities and points in x transformed together, so that the work arrays stay in the cache of a core
     integer, parameter :: BATCH = 16, BLOCK = 16
     !> Chain of n links: plan on its n nz points, and k of exp(i k z) in the order of the transform.
@@ -43,6 +43,9 @@ module milca_gk_tube_step
         integer :: p_perp = 2, p_v = 4, p_mu = 6
         real(dp) :: cfl = 0.9_dp, dt_max = 0.05_dp
         logical :: par_fourier = .false., nu_v_kpar = .false.
+        !> v^2 of the curvature drift as its matrix among the nv Hermite functions, as in GX, and not as the square at the
+        !> nodes. The matrices differ by v2_rest = nv psi psi^T, psi the last function: <v^2> = 2 nv - 1 there, at the nodes nv - 1
+        logical :: v2_hermite = .false.
         !> Every mode periodic on the segment, k_x = i/x0 with the given x0
         logical :: periodic = .false.
         real(dp) :: damp_ends = 0, dt_step = 1
@@ -65,7 +68,7 @@ module milca_gk_tube_step
         real(dp) :: t = 0
         complex(dp), allocatable :: phi(:, :, :), apar(:, :, :)
         real(dp), allocatable :: kx(:), ky(:), v(:), mu(:), bmag(:), dbdz(:)
-        real(dp), allocatable :: dv(:, :), hv(:, :), hmu(:, :)
+        real(dp), allocatable :: dv(:, :), hv(:, :), hmu(:, :), v2_rest(:, :)
         real(dp), allocatable :: w(:, :, :), sf(:, :, :), en(:, :, :)
         real(dp), allocatable :: j0(:, :, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), hyp(:, :)
         real(dp), allocatable :: wz(:), fluxfac(:), avgden(:)
@@ -299,6 +302,7 @@ contains
                 x(:, :, 1) = q(:, :, k, i, j)%re; x(:, :, 2) = q(:, :, k, i, j)%im
                 m = 0
                 call add_left_product(s%nv, 2*s%nmu, 1.0_dp, s%dv, h(1, 1, 1, p), m)
+                if (s%v2_hermite) call gk_nl_v2_rest(s, s%cvd(k, i, j), h(1, 1, 1, p), st(1, 1, 1, p))
                 do b = 1, s%nmu
                     call gk_tube_rate_batch(s%nv, x(1, b, 1), x(1, b, 2), h(1, b, 1, p), h(1, b, 2, p), m(1, b, 1), m(1, b, 2), &
                         st(1, b, 1, p), st(1, b, 2, p), s%v, s%sf(1, b, k), d(1, b, 1), d(1, b, 2), s%phi(k, i, j)%re, &
@@ -324,6 +328,17 @@ contains
             end do
         end do
     end subroutine linear_chain
+
+    !> d = d - i drift (v2_rest h).
+    subroutine gk_nl_v2_rest(s, drift, h, d)
+        type(gk_nl_t), intent(in) :: s
+        real(dp), intent(in) :: drift, h(s%nv, s%nmu, 2)
+        real(dp), intent(inout) :: d(s%nv, s%nmu, 2)
+        real(dp) :: r(s%nv, s%nmu, 2)
+        r = 0
+        call add_left_product(s%nv, 2*s%nmu, drift, s%v2_rest, h, r)
+        d(:, :, 1) = d(:, :, 1) + r(:, :, 2); d(:, :, 2) = d(:, :, 2) - r(:, :, 1)
+    end subroutine gk_nl_v2_rest
 
     !> d = d + C(h) at point k of mode (i, j).
     subroutine gk_nl_collide(s, k, i, j, h, d)

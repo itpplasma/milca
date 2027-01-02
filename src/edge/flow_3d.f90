@@ -48,6 +48,11 @@ module milca_flow_3d
         real(dp) :: tangent = 1, change = 0
         !> Particles [1/s] and momentum along the field [N] given to each node.
         real(dp), allocatable :: source(:), push(:)
+        !> Force (1) [N] and its slope (2) [kg/s] in the speed of the node with which an impurity
+        !> slows the fuel down, none if absent. It is the momentum that its charges carry out of the
+        !> node (charge_states_solve), and grows with a speed that friction gives to them. The work
+        !> on the flow is heat of the ions.
+        real(dp), allocatable :: drag(:, :)
         !> Atoms at each node besides those of the last unknown, a negative number if there are
         !> less. The electrons ionise them and make them shine. extra(1:2) is the heat of the
         !> ions [W], with the energy that new ions gain from the flow, and the momentum along the
@@ -418,23 +423,24 @@ contains
             dw(1, j) = dw(1, j) + t(at(j), 10) + dot_product(d, t(7:8, 10))
         end do
         ! What the work and the flow of the node exceed the kinetic energy at the wall heats
-        ! the ions. The part of the current has gone to the electrons and the wall.
+        ! the ions. The part of the current has gone to the electrons and the wall. An impurity has
+        ! its kinetic energy at the wall from them too, and its momentum at the node in drag.
         associate (kin => t(:, 2) - t(:, 11) + t(:, 3) + t(:, 4))
-            w(2) = w(2) + f(6)*v - heavy*y(4)**2/2*f(3) - kin(1)
+            w(2) = w(2) + f(6)*v - model%mass(2)*y(4)**2/2*f(3) - kin(1)
             do j = 1, 5
-                dw(2, j) = dw(2, j) + v*df(6, j) - heavy*y(4)**2/2*df(3, j) - kin(at(j)) - &
+                dw(2, j) = dw(2, j) + v*df(6, j) - model%mass(2)*y(4)**2/2*df(3, j) - kin(at(j)) - &
                     dot_product(kin(7:8), -[a(2, 2)*b(1, j) - a(1, 2)*b(2, j), &
                     a(1, 1)*b(2, j) - a(2, 1)*b(1, j)]/det)
             end do
         end associate
-        dw(2, 4) = dw(2, 4) + f(6) - heavy*y(4)*f(3)
+        dw(2, 4) = dw(2, 4) + f(6) - model%mass(2)*y(4)*f(3)
         if (.not. present(by_slip)) return
         dc = -[a(2, 2)*c(1) - a(1, 2)*c(2), a(1, 1)*c(2) - a(2, 1)*c(1)]/det
         by_slip(:8) = t(10, of) + matmul(dc, t(7:8, of))
         by_slip(9) = t(10, 3) + t(10, 10) + dot_product(dc, t(7:8, 3) + t(7:8, 10))
         ! The kinetic energy in t(:, 2) has got the power of the current as well.
         by_slip(10) = v*by_slip(6) + t(10, 4) + dot_product(dc, t(7:8, 4)) - &
-            heavy*y(4)**2/2*by_slip(3) - (t(10, 2) - t(10, 11) + t(10, 3) + t(10, 4)) - dot_product(dc, t(7:8, 2) - &
+            model%mass(2)*y(4)**2/2*by_slip(3) - (t(10, 2) - t(10, 11) + t(10, 3) + t(10, 4)) - dot_product(dc, t(7:8, 2) - &
             t(7:8, 11) + t(7:8, 3) + t(7:8, 4))
     end subroutine target_state
 
@@ -457,8 +463,8 @@ contains
         if (.not. f(7) > 0) return
         b = [norm2(m%b(:, a)), m%bend(l)]/m%bmean(l)
         ! Flow and density at the wall, from the ions there and their momentum.
-        u = f(8)/(model%ion_mass(a)*f(7))
-        du = ([df(8, :), by_slip(8)]/model%ion_mass(a) - u*[df(7, :), by_slip(7)])/f(7)
+        u = f(8)/(model%mass(2)*f(7))
+        du = ([df(8, :), by_slip(8)]/model%mass(2) - u*[df(7, :), by_slip(7)])/f(7)
         p = qe*exp(y(:2) + [model%richer(1, a), model%richer(2, a)])
         n = log(f(7)/(m%area(l)/b(2))) - log(sum(p)/model%ion_mass(a))/2
         dn = [df(7, :), by_slip(7)]/f(7)
@@ -608,7 +614,7 @@ contains
                 model%limit_form, merge(1.0_dp, 0.0_dp, v > 0), &    ! no pressure by a flow away
                 merge(1.0_dp, 0.0_dp, model%wall_momentum), &
                 merge(1.0_dp, 0.0_dp, .not. model%wall_momentum .and. v > slip*sqrt(qe*(many(1)* &
-                exp(z(1)) + many(2)*exp(z(2)))/model%ion_mass(m%from(l)))), &
+                exp(z(1)) + many(2)*exp(z(2)))/model%ion_mass(m%from(l)))), model%mass(2)/model%ion_mass(m%from(l)), &
                 merge(1.0_dp, 0.0_dp, model%mean_speed), &
                 t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                 t(9, 1), t(10, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), &
@@ -671,7 +677,7 @@ contains
         !> brings to the cell.
         real(dp), allocatable :: slip(:, :), by(:, :, :), enters(:, :)
         integer, allocatable :: gate(:), faces(:, :)
-        real(dp) :: more_out, rise, moved(10), drag(7, 3)
+        real(dp) :: more_out, rise, moved(10), drag(7, 3), ride, by_ride(2)
         logical :: good
         !> Nodes and unknowns of the derivatives of the current across the field.
         integer, parameter :: who(12) = [1, 2, 3, 1, 1, 2, 3, 1, 2, 3, 1, 2], &
@@ -697,7 +703,7 @@ contains
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
         !$omp private(a, k, far, warm, rich, ends, means, t, kin) &
         !$omp private(h, z, w, dw, df, wl, sg, aa, ab, both, b0, own, s, good, x, more_out, &
-        !$omp rise, moved, e, drag, send, half, lead)
+        !$omp rise, moved, e, drag, ride, by_ride, send, half, lead)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -748,29 +754,42 @@ contains
                     ! there. What this costs in kinetic energy is heat of the ions.
                     rise = gate_ratio(l)
                     more_out = (1 - slip(1, a))*rise
-                    kin = model%ion_mass(a)*(speed*y(4, a))**2/2
-                    both = wl(8)**2/(2*model%ion_mass(a)*wl(7))
+                    kin = model%mass(2)*(speed*y(4, a))**2/2
+                    both = (wl(8)/model%mass(2))**2/(2*wl(7))
+                    ! An impurity arrives with the speed of sound also where the fuel is faster.
+                    ride = (model%ion_mass(a) - model%mass(2))/2*slip(1, a)**2*wl(7)**3/ &
+                        (m%area(l)*m%bmean(l)/m%bend(l)*exp(y(3, a)))**2
+                    by_ride = [3*ride/wl(7), 0.0_dp]
+                    if (model%wall_momentum) then
+                        ride = (model%ion_mass(a) - model%mass(2))*both
+                        by_ride = [-ride/wl(7), 2*ride/wl(8)]
+                    end if
+                    both = model%mass(2)*both
                     half = merge(0.5_dp, 0.0_dp, model%mean_speed)
-                    lead = model%ion_mass(a)*own(4)
+                    lead = model%mass(2)*own(4)
                     send = (1 - half)*wl(8) + half*lead*wl(7)
                     rich = qe*[2.5_dp, model%gamma(2)]*exp(y(:2, a) + [model%richer(1, a), &
                         model%richer(2, a)])
-                    enters(:, l) = more_out*[rich(1)*wl(7), rich(2)*wl(7) + both, wl(7)]
-                    h = [rich(1)*wl(7), (rich(2) + kin)*wl(7) + both - own(4)*send, wl(7), &
+                    enters(:, l) = more_out*[rich(1)*wl(7), rich(2)*wl(7) + both + ride, wl(7)]
+                    h = [rich(1)*wl(7), (rich(2) + kin)*wl(7) + both + ride - own(4)*send, wl(7), &
                         sg*send, 0.0_dp]
                     g(1, :nf, l) = g(1, :nf, l) + more_out*h(:nf)
                     by(:, l, 2) = -rise*h
+                    if (.not. model%wall_momentum) by(2, l, 2) = by(2, l, 2) + more_out*2*ride/slip(1, a)
                     moved(1:5) = push(moved(7), moved(8), rich, [kin, both, own(4), half, lead], &
                         wl(7:8), sg)
+                    moved(2) = moved(2) + dot_product(by_ride, moved(7:8))
                     by(:, l, 1) = by(:, l, 1) + more_out*moved(1:5)
                     do s = 1, nf
                         moved(1:5) = push(df(7, s), df(8, s), rich, [kin, both, own(4), half, lead], &
                             wl(7:8), sg)
+                        moved(2) = moved(2) + dot_product(by_ride, df(7:8, s))
+                        if (s == 3 .and. .not. model%wall_momentum) moved(2) = moved(2) - 2*ride
                         if (s < 3) moved(s) = moved(s) + rich(s)*wl(7)
-                        if (s == 4) moved(2) = moved(2) + model%ion_mass(a)*speed**2*y(4, a)*wl(7) &
+                        if (s == 4) moved(2) = moved(2) + model%mass(2)*speed**2*y(4, a)*wl(7) &
                             - sg*speed*send
                         if (s == 4) moved([2, 4]) = moved([2, 4]) + &
-                            half*model%ion_mass(a)*speed*wl(7)*[-sg*own(4), 1.0_dp]
+                            half*model%mass(2)*speed*wl(7)*[-sg*own(4), 1.0_dp]
                         g(1 + s, :nf, l) = g(1 + s, :nf, l) + more_out*moved(:nf)
                     end do
                 end if
@@ -792,10 +811,10 @@ contains
             ab = m%area(l)*m%bmean(l)/m%bend(l)
             do s = 1, 0, -1
                 ! Temperatures times the electrons and ions per ion of the fuel, which moves all
-                ! of them: the pressure of an impurity drags the fuel with it.
+                ! of them: the pressure of an impurity drags the fuel with it. Its inertia is in drag.
                 call leg_flow(y(3, a), far(3), y(1, a) + rich(1), far(1) + ends(1), &
                     y(2, a) + rich(2), far(2) + ends(2), &
-                    sg*speed*y(4, a), sg*speed*far(4), aa, ab, both, model%ion_mass(a), &
+                    sg*speed*y(4, a), sg*speed*far(4), aa, ab, model%mass(2), model%ion_mass(a), &
                     2*both - model%ion_mass(a), qe, real(s, dp), &
                     merge(1.0_dp, 0.0_dp, model%upstream_density), &
                     merge(1.0_dp, 0.0_dp, sg*(aa*y(4, a) + ab*far(4)) > 0), model%damping, &
@@ -949,6 +968,13 @@ contains
             kin = model%mass(2)*speed**2/2*model%source(a)
             r(2, a) = r(2, a) - kin*y(4, a)**2
             call put(2, a, 4, a, -2*kin*y(4, a))
+            if (allocated(model%drag)) then
+                kin = model%drag(1, a) + model%drag(2, a)*speed*y(4, a)
+                r(4, a) = r(4, a) + unit(4)*kin
+                r(2, a) = r(2, a) - speed*y(4, a)*kin
+                call put(4, a, 4, a, unit(4)*model%drag(2, a)*speed)
+                call put(2, a, 4, a, -speed*(kin + model%drag(2, a)*speed*y(4, a)))
+            end if
             if (.not. present(rate)) cycle
             ! Energy, particles and momentum stored in the volume of the node.
             kin = m%vol(a)*exp(y(3, a))*rate
@@ -1144,16 +1170,16 @@ contains
                 if (.not. model%leak(a1) > 0) cycle
                 f1 = flow_leak(model, a1, y(:, a1))
                 r(:3, a1) = r(:3, a1) + [f1(1, 2:), unit(3)*f1(1, 1)]
-                r(4, a1) = r(4, a1) + unit(4)*model%ion_mass(a1)*speed*y(4, a1)*f1(1, 1)
+                r(4, a1) = r(4, a1) + unit(4)*model%mass(2)*speed*y(4, a1)*f1(1, 1)
                 if (present(lost)) lost = lost + f1(1, [2, 3, 1]) + &
-                    [0.0_dp, model%ion_mass(a1)*(speed*y(4, a1))**2/2*f1(1, 1), 0.0_dp]
-                call put(4, a1, 4, a1, unit(4)*model%ion_mass(a1)*speed*f1(1, 1))
+                    [0.0_dp, model%mass(2)*(speed*y(4, a1))**2/2*f1(1, 1), 0.0_dp]
+                call put(4, a1, 4, a1, unit(4)*model%mass(2)*speed*f1(1, 1))
                 do e1 = 1, 3
                     do s1 = 1, 2
                         call put(s1, a1, e1, a1, f1(1 + e1, 1 + s1))
                     end do
                     call put(3, a1, e1, a1, unit(3)*f1(1 + e1, 1))
-                    call put(4, a1, e1, a1, unit(4)*model%ion_mass(a1)*speed*y(4, a1)* &
+                    call put(4, a1, e1, a1, unit(4)*model%mass(2)*speed*y(4, a1)* &
                         f1(1 + e1, 1))
                 end do
             end do
@@ -1321,8 +1347,7 @@ contains
             near = [(model%richer(i1, id(1)), i1=1, 2)]; next = [(model%richer(i1, id(2)), i1=1, 2)]
             call cross_flow(yn(3, 1), yn(3, 2), yn(3, 3), yn(1, 1) + near(1), yn(1, 2) + next(1), &
                 yn(2, 1) + near(2), yn(2, 2) + next(2), speed*yn(4, 1), speed*yn(4, 2), speed*yn(4, 3), model%d(id(1)), &
-                model%eta(id(1)), c(1), c(2), merge(model%ion_mass(id(1)), &
-                (model%ion_mass(id(1)) + model%ion_mass(id(2)))/2, out), qe, &
+                model%eta(id(1)), c(1), c(2), model%mass(2), qe, &
                 u(1, 1), u(2, 1), u(3, 1), u(4, 1), u(5, 1), u(6, 1), u(7, 1), u(8, 1), &
                 u(9, 1), u(10, 1), u(11, 1), u(1, 2), u(2, 2), u(3, 2), u(4, 2), u(5, 2), &
                 u(6, 2), u(7, 2), u(8, 2), u(9, 2), u(10, 2), u(11, 2), u(1, 3), u(2, 3), &

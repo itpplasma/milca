@@ -65,8 +65,13 @@ a node and the next plane or a wall, the private region lies below the X-point b
   compared face by face with \(T\nabla(1/B^2)\), showed it. The test of the drifts had a field with \(B_p\ll B\) and an exact solution for \(B=B_\varphi\), so it could not.
 - **Coefficients are not fluxes.** The conductivities in the output of SOLPS-ITER hold the whole area of a face, and the flux has the part that faces the field. Where the cells are slanted by 75 degrees the two differ by a factor of four, which looked like an error of the code.
   Rebuild the published flux from the published coefficients before judging them.
+- **The mass of an impurity moves with the impurity.** Carbon has half of the mass of the deuterium in the inner leg of TCV-X21 and flows at another speed, 14 km/s rms apart. With its mass in the inertia of the fuel the density deviated by 6 % from the published one,
+  with its own momentum by 4 %. The speed of sound at the plates does contain the mass of all ions.
+  Two forms of the force failed in the small case with carbon. Held without a slope in the speed of the fuel it let the rounds diverge, and with the kinetic energy of carbon at its own speed, next to heat that moves with the fuel, it cooled the ions of a node without end.
 - **Accuracy in the wrong coordinates.** Weights exact for fields linear in \(R,Z\) gave the corners of long bent cells a potential that varied along a surface where that of the cells did not. E x B then drove plasma across the surfaces and emptied the cells at the top of the inner leg.
   The test on straight cells could not show it. A potential constant on bent surfaces does.
+- **Look at the densities before the rates.** The electrons lost 200 W too little in the outer leg of TCV-X21. With the published densities of carbon our rates gave the published loss within 0.2 %, so the densities of \(C^+\) to \(C^{3+}\) were too low.
+  The search found friction of a slow single ion instead of a Maxwellian and a missing part of the pressure. Correcting both brought \(T_e\) at the plate closer to the published one but the loss by 9 W only, so they are not its cause, which is open. A test whose reference repeats the formula could not show it. An impurity that is the fuel itself does.
 - **Finer cells do not cure a missing term.** On cells of 5.5 mm the excess in the private region grew.
 
 ## Newton that repeats itself

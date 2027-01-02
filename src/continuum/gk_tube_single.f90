@@ -28,13 +28,13 @@ contains
         f%vt = real(s%vt, kind(f%y0)); f%zt = real(s%zt, kind(f%y0))
         f%nu_v = real(s%nu_v, kind(f%y0)); f%nu_mu = real(s%nu_mu, kind(f%y0)); f%nu = real(s%nu, kind(f%y0))
         f%cfl = real(s%cfl, kind(f%y0)); f%dt_max = real(s%dt_max, kind(f%y0)); f%rate_lin = real(s%rate_lin, kind(f%y0))
-        f%par_fourier = s%par_fourier; f%nu_v_kpar = s%nu_v_kpar
+        f%par_fourier = s%par_fourier; f%nu_v_kpar = s%nu_v_kpar; f%v2_hermite = s%v2_hermite
         f%damp_ends = real(s%damp_ends, kind(f%y0)); f%ends_step = real(s%ends_step, kind(f%y0))
         f%dz = real(s%dz, kind(f%y0)); f%gradpar = real(s%gradpar, kind(f%y0)); f%kxfac = real(s%kxfac, kind(f%y0))
         f%nchain = s%nchain; f%ch_j = s%ch_j; f%ch_n = s%ch_n; f%ch_i = s%ch_i
         f%ikx = s%ikx; f%conj_kx = s%conj_kx; f%place = s%place; f%mirror = s%mirror
         f%endw = s%endw; f%hvk = s%hvk; f%kx = s%kx; f%ky = s%ky; f%v = s%v; f%mu = s%mu; f%bmag = s%bmag; f%dbdz = s%dbdz
-        f%dv = s%dv; f%hv = s%hv; f%hmu = s%hmu; f%w = s%w; f%sf = s%sf; f%j0 = s%j0; f%j1 = s%j1; f%den = s%den
+        f%dv = s%dv; f%hv = s%hv; f%hmu = s%hmu; f%v2_rest = s%v2_rest; f%w = s%w; f%sf = s%sf; f%j0 = s%j0; f%j1 = s%j1; f%den = s%den
         f%cvd = s%cvd; f%gbd = s%gbd; f%hyp = s%hyp; f%wz = s%wz; f%avgden = s%avgden
         f%lv = s%lv; f%y_matrix = s%y_matrix; f%kperp2 = s%kperp2
         f%q = s%q; f%phi = s%phi; f%apar = s%apar

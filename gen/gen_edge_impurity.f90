@@ -60,6 +60,7 @@ program gen_edge_impurity
     type(expr_t) :: t, vx, vy, om, dx, dy
     type(expr_t) :: v1, v2, v3, a1, a3, d1, d2, d3, mi_kg, bf, qe, cs_l, om_l, v_mps
     type(expr_t) :: xi, pdf_fm, surv_fm, anti_fm
+    type(expr_t) :: nui, vin, vq, shorter
     type(expr_t) :: epar, dte, dti, vi, taus, aes, bis, fother, veq, bal(4), uv(3), gv(3), fvec(3)
     type(expr_t) :: gdotu, vp(3)
     type(expr_t) :: kr, tr, ex, kpow, u2, cth, dirv(3), xs0, sg, tauv, vv, cv, cd, nn1, nn2
@@ -94,6 +95,11 @@ program gen_edge_impurity
         /((1 + mi/mz)*ni*z**2*lnl), &
         num_r('1.47')*rat(10000000000000_int64, 1_int64)*mz*tz*sqrt(ti/mi)/(ni*z**2*lnl), &
         num_r('0.71')*rat(10000000000000_int64, 1_int64)*mz*ti*sqrt(ti/mi)/(ni*z**2*lnl)])
+    ! tau_s is that of a slow ion. The mean over a Maxwellian of the same temperature is longer by
+    ! (1 + mi/mz)**(3/2), since the faster ions of it collide less.
+    call w%emit('impurity_friction_time', ['mz ', 'mi ', 'ti ', 'ni ', 'z  ', 'lnl'], ['tau'], &
+        [num_r('1.47')*rat(10000000000000_int64, 1_int64)*mz*ti*sqrt(ti/mi)*sqrt(1 + mi/mz) &
+        /(ni*z**2*lnl)])
 
     ! --- exact step of the velocity-relaxation process --------------------
     a = sym('a')
@@ -124,6 +130,14 @@ program gen_edge_impurity
     call prove(mz*(vi - veq)/taus + fother, 'fluid force vanishes at v_eq')
     call w%emit('impurity_fluid_force', ['z      ', 'alpha_e', 'beta_i ', 'qe     ', 'e_par  ', &
         'dte    ', 'dti    ', 'v_i    ', 'tau_s  ', 'mz     '], ['f_other', 'v_eq   '], [fother, veq])
+    ! Ions that arrive or are born at the rate nu per ion present, with the mean speed v_in, have
+    ! to be brought to the speed of the others: m_z (v_eq - v)/tau_s = m_z nu (v - v_in).
+    nui = sym('nu'); vin = sym('v_in'); vq = sym('v_eq')
+    shorter = taus/(1 + nui*taus)
+    call prove((vq - shorter*(vq/taus + nui*vin))/taus - nui*(shorter*(vq/taus + nui*vin) - vin), &
+        'balance of friction and inertia')
+    call w%emit('impurity_inertia', ['v_eq ', 'tau_s', 'nu   ', 'v_in '], ['v  ', 'tau'], &
+        [shorter*(vq/taus + nui*vin), shorter])
     ! Zero-flux balance of the same force with the impurity pressure gradient
     ! at T_z = T_i (Stangeby 2000, Eqs. 6.54-6.58, p. 309): d ln n_z/ds =
     ! F_z(v_z = 0)/(e T_i) - (dT_i/ds)/T_i, split into the friction, electric

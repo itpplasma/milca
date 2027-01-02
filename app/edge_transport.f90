@@ -125,7 +125,8 @@ program edge_transport_main
     ! wall_k. Ions and atoms of the fuel and of carbon sputter more. Carbon that meets the wall
     ! stays there. Its ions take energy from the electrons, dilute the fuel and change the
     ! collisions. A fifth of impurity_files, charge exchange with atoms of the fuel, is optional.
-    logical :: carbon_wall = .false.
+    ! carbon_inertia brings new ions of it to the speed of the others by friction.
+    logical :: carbon_wall = .false., carbon_inertia = .false.
     real(dp) :: chemical_yield = 0.035_dp
     ! impurity_radiates cools the electrons with this trace, in rounds of impurity and plasma.
     ! Instead radiator_share of the density radiates as the element radiator.
@@ -236,7 +237,7 @@ program edge_transport_main
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
         neoclassical, ripple, ripple_harmonic, ripple_electric, &
         impurity_charge, impurity_mass_u, impurity_s, impurity_rho, impurity_files, &
-        impurity_radiates, carbon_wall, chemical_yield, &
+        impurity_radiates, carbon_wall, carbon_inertia, chemical_yield, &
         radiator, radiator_share, radiator_rho, radiator_ne_tau, &
         atom_files, recycling, pump, pump_of_all, release_ev, &
         atom_limit, atom_markers, early_markers, rounds_settled, atom_rounds, reflection_files, side_files, &
@@ -259,7 +260,8 @@ program edge_transport_main
     !> Heat of the ions and push without the atoms of carbon.
     real(dp), allocatable :: heat_alone(:), push_alone(:)
     !> Charges of the carbon in the last plasma and the factors of their balance.
-    real(dp), allocatable :: last_charges(:, :)
+    !> Charges of the last round and what their inertia keeps, unallocated without it.
+    real(dp), allocatable :: last_charges(:, :), last_flight(:, :, :)
     type(fa_solver_t) :: carbon_factors
     real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :), ions(:, :)
     character(len=:), allocatable :: commit, tree, path
@@ -1396,18 +1398,20 @@ contains
 
     ! Density n of every charge, ions into the wall per leg and radiation of each node [W].
     ! With source, ions of charge 1 made at each node [1/s], and atoms of the fuel [m^-3] those of
-    ! the wall.
-    subroutine trace_of_impurity(power, n, wall, lost, source, atoms)
+    ! the wall. momentum is that of charge_states_solve.
+    subroutine trace_of_impurity(power, n, wall, lost, source, atoms, momentum)
         real(dp), allocatable, intent(out) :: power(:)
         real(dp), allocatable, intent(out), optional :: n(:, :), wall(:, :)
         real(dp), intent(out), optional :: lost
         real(dp), intent(in), optional :: source(:), atoms(:)
+        real(dp), intent(out), optional :: momentum(:, :)
         type(impurity_t) :: imp
         real(dp), allocatable :: n1(:, :), wall1(:, :), rate(:)
         real(dp) :: leak(4, 3), carried
         integer :: k, f
         imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
         imp%coulomb_log = merge(coulomb_log, usual_log, coulomb_log > 0); imp%length = model%free
+        if (allocated(model%log_ratio)) imp%log_ratio = model%log_ratio
         imp%decay = decay_m
         imp%d = model%d; imp%closed = .not. label%open
         if (allocated(model%core)) imp%core = model%core
@@ -1450,12 +1454,14 @@ contains
             call coefficient(impurity_files(5), k + 1, rate)
             imp%recombination(k, :) = imp%recombination(k, :) + rate*atoms*exp(-model%ln_n)
         end do
+        if (carbon_inertia .and. .not. allocated(last_flight)) &
+            allocate (last_flight(2, impurity_charge, m%n), source=0.0_dp)
         if (present(source) .and. allocated(last_charges)) then
             call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok, &
-                last_charges, carbon_factors, carried)
+                last_charges, carbon_factors, carried, momentum, last_flight)
         else
             call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok, &
-                kept=carbon_factors, carried=carried)
+                kept=carbon_factors, carried=carried, momentum=momentum, flight=last_flight)
         end if
         if (present(source)) last_charges = n1
         if (.not. ok) error stop 'edge_transport: impurity'
@@ -1616,6 +1622,7 @@ contains
         call f%pass(carbon); call f%pass(carbon_lost); call f%pass(last_charges)
         if (carbon_wall .and. .not. writing) model%dirt%n = carbon
         call f%pass(model%more_atoms); call f%pass(model%heavy); call f%pass(model%push)
+        call f%pass(model%drag)
         call f%pass(heat_alone); call f%pass(push_alone)
         call f%pass(model%atoms%electrons)
         call f%pass_fixed(carbon_from)
@@ -1870,7 +1877,8 @@ contains
         type(edge_cells_t) :: cells
         type(mc_result_t) :: res
         real(dp), allocatable :: power(:), n(:, :), lost(:, :), new(:, :)
-        real(dp) :: legs(5, m%nlegs), arrive(5, mesh%ntri), tally(CELL_N, m%n), share, side
+        real(dp) :: legs(5, m%nlegs), arrive(5, mesh%ntri), tally(CELL_N, m%n), share, side, &
+            momentum(3, m%n)
         integer :: a, k, l, t, nt
         call carbon_released(legs)
         call wall_load(m, legs, field, mesh, 5, arrive)
@@ -1910,17 +1918,23 @@ contains
         if (.not. allocated(model%rich)) then
             allocate (model%rich(2, m%n), source=0.0_dp)
             allocate (model%mixed(5, m%n), model%heavy(m%n), source=1.0_dp)
+            allocate (model%drag(2, m%n), source=0.0_dp)
             heat_alone = model%heat(2, :); push_alone = model%push
         end if
         state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
-        call trace_of_impurity(power, n, lost, side, source=tally(CELL_IONISED, :), atoms=atoms)
+        call trace_of_impurity(power, n, lost, side, source=tally(CELL_IONISED, :), atoms=atoms, &
+            momentum=momentum)
         allocate (new(0:6, m%n))
         new(0, :) = tally(CELL_NUMBER, :)/m%vol; new(1:, :) = max(n, 0.0_dp)
         share = merge(1.0_dp, 0.5_dp, round == 1)
         carbon = (1 - share)*carbon + share*new
         carbon_lost = (1 - share)*carbon_lost + share*lost
-        model%heat(2, :) = (1 - share)*model%heat(2, :) + share*(heat_alone + tally(CELL_POWER, :))
+        model%heat(2, :) = (1 - share)*model%heat(2, :) + share*(heat_alone + tally(CELL_POWER, :) - &
+            momentum(3, :))
         model%push = (1 - share)*model%push + share*(push_alone + tally(CELL_MOMENTUM, :))
+        ! As a line in the speed of the fuel, in which the charges were found.
+        momentum(1, :) = momentum(1, :) - momentum(2, :)*speed*flow%y(4, :)
+        model%drag = (1 - share)*model%drag + share*momentum(:2, :)
         do a = 1, m%n
             call mixture(exp(flow%y(3, a)), carbon(1:, a), carbon_u, mass_kg/amu, &
                 model%rich(:, a), model%mixed(:, a))

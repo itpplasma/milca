@@ -12,12 +12,14 @@ Data: M. Landreman, J. Y. Choi, C. Alves, P. Balaprakash, R. M. Churchill, R. Co
 | `heat_flux.py` | mean heat flux, standard error and free-energy account against the published value |
 | `eik.py` | a tube as geometry file and input of GX |
 | `same_state.sh` | both codes from one initial state of finite amplitude, mode by mode |
+| `seeds.sh` | the small tube, 32 x 32 x 96 points and equal velocities, many random initial states in both codes |
 
 | Setting | MILCA | published runs of GX |
 |---|---|---|
 | points in x, y, along the line | 64, 64, 96 | same |
 | parallel velocity | 8 Gauss-Hermite nodes | 8 Hermite moments: the same polynomials |
 | perpendicular velocity | 4 Gauss-Laguerre nodes in `mu B_min`, `J0` at the nodes | 4 Laguerre moments in `mu B(z)`, `J0` by its Laguerre series: other functions, whose effect on the heat flux is [measured](../../docs/gyrokinetics.md#nonlinear-flux-tube-card) in the Cyclone case |
+| `v_par^2` of the curvature drift | square at the nodes, with `v2_hermite` the matrix of GX | matrix among the Hermite moments, [measured](../../docs/gyrokinetics.md#flux-tube-square) |
 | box | `x0 = y0 = 10`, every mode periodic along a line of length 75.4 `a` | same |
 | `a/L_T`, `a/L_n` | of each tube | same |
 | electrons, collisions | Boltzmann, Dougherty operator with `nu = 0.01` | same |

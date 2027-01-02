@@ -72,6 +72,9 @@ program alpha_orbits
     logical :: own_lambda = .false., radial = .true.
     ! Collisions move the guiding centre (classical diffusion)
     logical :: classical_diffusion = .false.
+    ! The last gyration in front of the wall as a particle. Without it the centre itself hits the wall,
+    ! as in codes that follow guiding centres only
+    logical :: wall_gyration = .true.
     ! Largest difference of the fields of the equilibrium and of wall_file at the edge
     real(dp) :: most_field = 0.02_dp
     ! Largest variation of the covariant components on a surface over G
@@ -89,7 +92,8 @@ program alpha_orbits
         births_file, mass, strength_file, own_lambda, radial, most_deviation, &
         charge, beam_file, ion_temperature, atoms, power, profiles_file, errors_file, shells, &
         impurity, source_time, source_factor, profile_times, wall_file, hits_file, &
-        most_field, device, lanes, slopes_file, classical_diffusion
+        most_field, device, lanes, slopes_file, classical_diffusion, &
+        wall_gyration
     class(flux_equilibrium_t), allocatable :: source
     type(vmec_flux_t) :: vmec
     type(sfl_flux_t), target :: chart
@@ -342,11 +346,11 @@ contains
         call geometry_setup(trim(wall_file))
         allocate (outside)
         outside%orbit%field => wall_field; outside%orbit%mesh => wall_mesh
-        outside%orbit%gyro = .true.
+        outside%orbit%gyro = wall_gyration
         outside%space => space; outside%mass = particle%mass; outside%charge = charge
         call outside%build(nfp, status)
         if (status /= 0) call fail('the Boozer angles jump at the edge, more harmonics are needed')
-        call outside%rings(energy*qe)
+        if (wall_gyration) call outside%rings(energy*qe)
         if (outside%reach < 1) then
             write (error_unit, '(a, f6.3, a)') 'the wall is within a gyration radius of the plasma from the radius ', &
                 outside%reach, ' on'
