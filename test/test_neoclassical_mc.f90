@@ -34,7 +34,8 @@ program test_neoclassical_mc
     psi_r = surf%psi_prime*2*place/a**2
     select case (check)
     case ('local'); call local()
-    case ('global'); call global()
+    case ('global'); call global(0.001_dp, 3e3_dp, .false.)
+    case ('source'); call global(0.06_dp, 6e2_dp, .true.)
     case ('energy'); call energy()
     case ('errors'); call errors()
     case ('logarithm'); call logarithm()
@@ -129,17 +130,24 @@ contains
     ! the charge and the E x B drift count. The width keeps the diffusion of fast ions
     ! over the whole run far below the 2 cm in which markers start: at width 0.01
     ! the share of dT/dr is 10 % too small because markers leave and none come in.
-    subroutine global()
+    ! With a source that keeps the profiles this holds also where the markers diffuse through
+    ! their whole range, in a bin away from its edges, where markers come back with df = 0. Without
+    ! it this run gives 78 % of the particle and 70 % of the energy flux of dT/dr.
+    subroutine global(width, er, source)
+        real(dp), intent(in) :: width, er
+        logical, intent(in) :: source
         type(nmc_control_t) :: control
         type(nmc_flux_t) :: flux
         type(ambipolar_surface_t) :: s
         type(ambipolar_point_t) :: point
-        real(dp), parameter :: er = 3e3_dp
         real(dp) :: x, te, ti
         integer :: k
         call plasma(2, er)
-        control = nmc_control_t(markers=96000, global=.true., width=0.001_dp, longest=200.0_dp, &
-            start=[place - 0.01_dp, place + 0.01_dp])
+        control = nmc_control_t(markers=96000, global=.true., width=width, longest=200.0_dp, &
+            start=place + merge(3, 1, source)*[-0.01_dp, 0.01_dp], source=source)
+        if (source) then
+            control%markers = 24000; control%c0 = 10; control%c1 = 10
+        end if
         call nmc_run(f, p, control, [place - 0.01_dp, place + 0.01_dp], flux, status)
         if (status /= NMC_OK) error stop 'run'
         x = place/a
