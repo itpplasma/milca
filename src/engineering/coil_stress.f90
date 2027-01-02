@@ -13,9 +13,9 @@ module milca_coil_stress
         line_energy
 
     real(dp), parameter :: pi = acos(-1.0_dp)
-    !> Inductance of a ring with a rectangular section from its line: too small by up to this times the square
+    !> Inductance of a ring with a rectangular section from sum_lines: off by up to this times the square
     !! of the larger side over the radius, sides 0.05 to 0.3 m at 1 m (docs/coil-stress.md)
-    real(dp), parameter :: ring_error = 0.022_dp
+    real(dp), parameter :: ring_error = 0.017_dp
 
     !> n layers, layer i between the radii r(i) and r(i + 1). Stiffness in the plane and along the axis [Pa], force
     !! density load(1) + load(2) r + load(3)/r along the radius [N/m^3], axial force [N]
