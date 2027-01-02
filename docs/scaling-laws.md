@@ -87,7 +87,7 @@ no measurement error. The [posterior distribution](#posterior-distribution) remo
 ## Posterior distribution
 
 For ITER at 15 MA the hierarchical law gives 4.1 s, with 68 % between 3.1 and 5.5 s. Its intervals hold 13 of 16 left-out devices at 68 % and
-15 of 16 at 95 %. Errors in the inputs do not improve the prediction and stay off by default. Student errors have no reliable result on this set yet.
+15 of 16 at 95 %. Errors in the inputs do not improve the prediction and stay off by default. Student errors describe the rows better, with 5.3 degrees of freedom, and the devices left out slightly worse, so they stay off as well.
 
 The namelist `&hierarchy` of `scaling_law` adds levels above and below the device, priors, and the full distribution of all parameters.
 Row \(k\) of discharge \(d\) has with the groups \(g_l\) of the levels \(l\) = class, device, configuration
@@ -109,7 +109,7 @@ Groups with few rows are drawn towards the mean of their level, those with many 
 | Route | What it does | Cost for 6228 rows, 16 devices, 13 standard deviations |
 |---|---|---|
 | fast (default) | \(w,\eta,\zeta\) integrated exactly, maximum over \(\ln(s,t,\sigma)\), importance sampling from a Student distribution about it | 1.5 s on 24 threads, 16 s with all devices left out |
-| sample | No-U-Turn sampler on the same density, \(w\) and \(\eta\) drawn afterwards. Student errors: all parameters sampled | 9 min with all devices left out |
+| sample | No-U-Turn sampler on the same density, \(w\) and \(\eta\) drawn afterwards. Student errors: the same by turns with the weights of the discharges | 9 min with all devices left out, Student errors 18 min on 8 threads |
 
 Both give ln of the marginal likelihood with its error. The fast route stops with an error if the importance weights are too uneven (\(\hat k\ge0.7\)), the sampler if
 a step diverges, split \(\hat R\ge1.01\), or fewer than 400 draws are effective. In the sampler each \(\eta\) is replaced by \(\eta\sqrt{1+is^2}\) with the information \(i\) of the data on
@@ -169,8 +169,24 @@ device and sits in \(\zeta\) and \(\eta\), where it cannot be told from true dif
 
 ### Student errors
 
-All rows of a discharge share one weight, so that a whole discharge can be an outlier. The intervals of all tested parameters are right on synthetic data (table in [Checks](#checks)). On
-the tokamak set 35 of 16000 steps of the sampler diverge, so no result is given.
+All rows of a discharge share one weight \(\lambda_d\), so that a whole discharge can be an outlier: \(\zeta_d\) and its \(e_k\) have the variances \(t^2/\lambda_d\) and \(\sigma^2/\lambda_d\),
+\(\lambda_d\sim\chi^2_\nu/\nu\). Given the weights all errors are normal and the density with \(w,\eta,\zeta\) integrated out holds. The sampler therefore takes turns: \(\nu\) with the weights integrated out
+(slice sampling), the weights, a No-U-Turn step for \(\ln(s,t,\sigma)\), and the other parameters from their normal distribution.
+
+| | normal errors | Student errors |
+|---|---|---|
+| degrees of freedom | | 5.3 (4.6 to 6.2) |
+| scatter of discharges, rows | 0.105, 0.078 | 0.091, 0.058 |
+| exponent of the current | 0.96 (0.71 to 1.20) | 1.01 (0.75 to 1.26) |
+| power | -0.68 (-0.78 to -0.59) | -0.69 (-0.78 to -0.59) |
+| major radius | 1.96 (1.66 to 2.27) | 1.91 (1.60 to 2.24) |
+| ITER, conventional class | 4.1 s (2.3 to 7.5) | 4.2 s (2.2 to 7.9) |
+| score of left-out devices | 0.03 ± 0.20 | -0.01 ± 0.18 |
+| inside 68 %, 95 % | 13, 15 of 16 | 12, 15 |
+
+The errors do have heavy tails. They belong to single discharges, and a new device is uncertain by the scatter between devices, which hardly changes. The score falls by 0.037 ± 0.019,
+so normal errors stay the default. 16000 draws, no divergent step, \(\hat R\le1.002\), at least 3500 of them effective. Sampling all
+parameters together, as before, is not reliable on this set: chains stay in one place for long, one of three runs ended with \(\hat R\) = 1.006 and the others with 1.012 and 1.27.
 
 ### Averages over laws
 
@@ -224,7 +240,8 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | marginal likelihood against quadrature in two dimensions | 0.004, 1.2 of its error |
 | new device by update: weights against the full covariance matrix of its rows | 2e-12 |
 | the same, exponents against a fit of all data | within the error of the draws |
-| both routes against each other | within the error of the draws |
+| both routes against each other, and the two samplers for Student errors | within the error of the draws |
+| scatter of the mean of several rows of a new device, normal and Student errors, against its exact value | within the error of the draws |
 | [lme4](https://doi.org/10.18637/jss.v067.i01) on STD5, restricted likelihood without constraint | all printed digits |
 | [NumPyro](https://num.pyro.ai) on the tokamak set ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | exponents within 0.016, 0.05 of their standard deviation, ITER 4.08 s against 4.09 |
 | NumPyro, synthetic law with errors in an input, every true input sampled | power -0.608, here -0.602, half width of 95 % 0.11 and 0.12 |
@@ -237,7 +254,7 @@ Twelve synthetic devices in three classes:
 | Errors | rows per device | cases | new device inside 68 % | 95 % | all parameters inside 68 % | 95 % | largest \(\chi^2\) of 20 bins (19 ± 6) |
 |---|---|---|---|---|---|---|---|
 | normal | 8 | 10000 | 0.686 ± 0.005 | 0.952 ± 0.002 | 0.675 to 0.690 | 0.943 to 0.952 | 32 |
-| Student | 8 | 970 of 1000 | 0.679 ± 0.015 | 0.935 ± 0.007 | 0.651 to 0.698 | 0.942 to 0.957 | 27 |
+| Student | 8 | 4000 | 0.683 ± 0.007 | 0.945 ± 0.003 | 0.669 to 0.686 | 0.945 to 0.954 | 20.0, mean of 40 groups (19 ± 1) |
 | in the inputs | 8 | 4000 | 0.679 ± 0.007 | 0.941 ± 0.003 | scatter of rows 0.58 | 0.85 | 1668, scatter of rows |
 | in the inputs | 32 | 3998 of 4000 | 0.683 ± 0.007 | 0.952 ± 0.003 | 0.664 to 0.690 | 0.935 to 0.953 | 95, scatter of rows |
 | in the inputs | 128 | 4000 | 0.681 ± 0.007 | 0.954 ± 0.003 | 0.659 to 0.696 | 0.941 to 0.955 | 34, scatter of rows |

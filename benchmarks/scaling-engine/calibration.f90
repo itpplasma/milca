@@ -80,7 +80,7 @@ program calibration
         end if
         if (kind /= 'student') call fit%approximate(4000, int(r, int64))
         if (fit%status /= POSTERIOR_OK .or. kind == 'student') then
-            sampled = sampled + 1; call fit%sample(sampling_t(draws=1000, seed=int(r, int64), accept=0.98_dp))
+            sampled = sampled + 1; call fit%sample(sampling_t(draws=merge(4000, 1000, kind == 'student'), seed=int(r, int64), accept=0.98_dp))
         end if
         if (fit%status /= POSTERIOR_OK) then
             failed = failed + 1; cycle

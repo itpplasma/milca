@@ -64,6 +64,8 @@ that changes between rows of one device acts as noise here, so its variance is s
 | exponents that also differ between configurations (`cases/slopes.nml`) added | the scatter between configurations is as large as that between devices |
 | the sampler for normal errors runs on the density with deviations integrated out, the deviations are drawn afterwards | same posterior, 21 gradients per draw |
 | the sampler for Student errors scales each deviation with the information of the data | 566 divergent steps without, same posterior |
+| Student errors: the weights of the discharges are drawn, all else as for normal errors given the weights | the joint density gave \(\hat R\) of 1.006, 1.012 and 1.27 in three runs, same posterior |
+| 16000 draws for Student errors | effective size of the degrees of freedom |
 | "plain hierarchical law" of criterion 3: `cases/plain.nml`, devices as the only level | was not defined |
 | ten stellarators against ISS95 added, with the priors above | second set of published measurements |
 | IPB98(y,2) has seen nine of the 16 devices, not nearly all. Its score is also given on the other seven | found by the check of the result |
