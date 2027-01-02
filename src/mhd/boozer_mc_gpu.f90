@@ -100,14 +100,14 @@ contains
     !> boozer_mc_run without collisions: the same births, ends and errors per step, but ends%prompt is
     !> set for births outside of the edge alone. steps holds the attempted steps of each marker.
     subroutine boozer_mc_gpu_run(g, f, mass, charge, energy, control, ends, status, given, energies, &
-            steps)
+            weights, steps)
         type(boozer_mc_gpu_t), intent(in) :: g
         type(boozer_mc_field_t), intent(in) :: f
         real(dp), intent(in) :: mass, charge, energy !! [kg], charge number, at birth [J]
         type(boozer_mc_control_t), intent(in) :: control
         type(boozer_mc_end_t), allocatable, intent(out) :: ends(:)
         integer, intent(out) :: status
-        real(dp), intent(in), optional :: given(:, :), energies(:)
+        real(dp), intent(in), optional :: given(:, :), energies(:), weights(:)
         integer, allocatable, intent(out), optional :: steps(:)
         real(dp), allocatable :: birth(:, :), y(:, :), last(:, :), w(:), v(:), b(:), t(:), d(:, :)
         integer, allocatable :: kind(:), count(:), inside(:)
@@ -135,7 +135,11 @@ contains
             if (size(energies) /= size(ends)) return
             ends%born = energies
         end if
-        if (.not. all(ends%born > 0)) return
+        if (present(weights)) then
+            if (size(weights) /= size(ends)) return
+            ends%weight = weights
+        end if
+        if (.not. all(ends%born > 0 .and. ends%weight >= 0)) return
         ends%kind = END_LOST; ends%energy = ends%born; ends%prompt = .true.
         ends%s = birth(1, :); ends%pitch = birth(4, :)
         ends%s_end = birth(1, :); ends%theta = birth(2, :); ends%zeta = birth(3, :)

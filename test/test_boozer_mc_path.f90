@@ -207,6 +207,7 @@ contains
             worst(3), bound, place(2), change(2), scale(6)
         integer :: lost, k, other, allowed, farther
         integer, allocatable :: count(:)
+        real(dp), allocatable :: energies(:)
         call boozer_mc_gpu_init(g, f, single, status)
         if (status /= BOOZER_MC_OK) error stop 'no card'
         call directions(dx, l)
@@ -268,6 +269,19 @@ contains
             if (other > allowed .or. place(1) > control%tolerance) error stop 'ends'
         end if
         if (change(2) > 2*change(1)) error stop 'energy'
+
+        ! births of a beam: each with its own energy and weight, over ten lengths of |B|
+        energies = energy*[(1/real(1 + mod(k, 3), dp), k=1, orbits)]
+        control%t_max = control%t_max/20
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, cpu, status, given, energies, energies)
+        if (status /= BOOZER_MC_OK) error stop 'run of a beam'
+        call boozer_mc_gpu_run(g, f, alpha_mass, 2.0_dp, energy, control, card, status, given, energies, energies)
+        if (status /= BOOZER_MC_OK) error stop 'run of a beam on the card'
+        place = [maxval(abs(boozer_mc_loss(cpu, control%t_max) - boozer_mc_loss(card, control%t_max))), &
+            maxval(abs(cpu%s_end - card%s_end))]
+        print '(a,f8.5,a,2es10.2)', 'beam, lost: ', sum(boozer_mc_loss(cpu, control%t_max)*[1, 0, 0, 0]), &
+            ', difference on the card of losses and s: ', place
+        if (any(place > merge(1e-3_dp, 1e-7_dp, single))) error stop 'beam'
         call boozer_mc_gpu_free(g)
     end subroutine gpu
 

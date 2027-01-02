@@ -218,7 +218,7 @@ program alpha_orbits
         if (status == GPU_ABSENT) call fail('no GPU, or built without MILCA_ENABLE_CUDA')
         if (lanes > 0) card%lanes = lanes
         if (status == BOOZER_MC_OK) call boozer_mc_gpu_run(card, f, particle%mass, charge, &
-            energy*qe, control, ends, status, given, energies, steps)
+            energy*qe, control, ends, status, given, energies, weights, steps)
         if (status == BOOZER_MC_OK) write (error_unit, '(a, es10.3)') 'attempted steps: ', &
             sum(real(steps, dp))
     case default
