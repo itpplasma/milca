@@ -2,5 +2,5 @@
 &data file = 'groups.csv', device = 'DEVICE', output = 'TAUTH', free = 0,
       inputs = 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', 'EPS', 'MEFF',
       roles = 'current', 'field', 'density', 'power', 'size' /
-&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', student = T, method = 'sample', draws = 8000 /
+&hierarchy class = 'CLASS', configuration = 'TOK', discharge = 'DISCHARGE', student = T, method = 'sample', draws = 16000, chains = 8 /
 &point label = 'ITER, 15 MA', values = 15, 5.3, 10.3, 87, 6.2, 1.48, 1.7, 0.32, 2.5 /
