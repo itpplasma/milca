@@ -44,6 +44,8 @@ contains
         call mrx_eq_islands(eq, 2, 200, islands)
         if (size(islands) /= 2) error stop 'two chains expected'
         if (any(islands%status /= 0)) error stop 'edges'
+        if (any((islands%edge(1) - islands%r)*(islands%edge(2) - islands%r) >= 0)) &
+            error stop 'the edges do not enclose the O line'
         ! F(r2 + eps cos(u), u) = const to first order in eps
         g = -eps*(2*r2 - 2*rs**2/r2)/major/(r2**2/r1**2 - r1**2/r2**2)
         x_line = root(slope, rs - 0.05_dp, rs + 0.05_dp, -1, 0.0_dp, g, major)

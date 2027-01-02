@@ -268,7 +268,7 @@ Performance:
   | 9 | vacuum for the family with n = 0: done, agrees with GPEC.jl ([results](docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)) | B1 | L1, L10, C4 |
   | 10 | ideal wall of any shape from a file: done, vacuum matrix and beta limit agree with GPEC.jl and DCON ([results](docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)) | B3 | L1, M2, C1, C4 |
   | | **C. Conductors** | | |
-  | 11 | closed thin resistive wall: done, cylinder within 0.1 % of M3D-C1 at wall times of 10 and 1e2, tokamak within 0.3 % at 1 and 10 and 1 % at 1e2 ([results](docs/stability-benchmarks.md#external-kink-with-a-resistive-wall)), open is the cylinder of 100 m length, 1.9 % | B4 | C2 (d), N3 |
+  | 11 | closed thin resistive wall: done, cylinders of 10 and 100 m within 0.3 % between M3D-C1 and the radial problem in its elements, tokamak within 0.3 % at wall times of 1 and 10 and 1 % at 1e2 ([results](docs/stability-benchmarks.md#external-kink-with-a-resistive-wall)) | B4 | C2 (d), N3 |
   | 12 | ports, separate parts and coils as conductors: conductors alone agree with ThinCurr, open is a second code with plasma | B5 | M2, M3, C6, N4 |
   | 13 | feedback coils: vertical mode agrees with straight filaments, open is a second code with plasma | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12, N4 |
   | | **D. Device report** | | |
@@ -293,7 +293,7 @@ Performance:
   | | **H. Comparison codes** | | |
   | 28 | JOREK: cause of the deviation on the rotating ellipse below 5e-6 Ohm m and on W7-A at 1.938e-7 Ohm m | with 8 | C3, N1, [defect procedure](docs/stability.md#defects-in-comparison-codes) |
   | 29 | JOREK: ideal wall with free boundary, run with `develop` that contains iterorganization/JOREK#65 | with 8 | C3 with an ideal wall |
-  | 30 | M3D-C1: numerical instability at low viscosity on precise QA (the slower growth came from the time step and too few planes) | with 1 | C2 (b), defect procedure |
+  | 30 | M3D-C1: numerical instability at low viscosity on precise QA (the slower growth came from the time step and too few planes), growth of slow modes lowered by the [resistivity outside the wall](docs/stability-benchmarks.md#external-kink-with-a-resistive-wall) | with 1 | C2 (b), defect procedure |
 
   Order: 1, 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. H runs beside the task it names. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
 

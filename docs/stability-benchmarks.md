@@ -28,7 +28,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
 | [firehose and mirror limits](#hessian-of-the-map-energy) | dispersion relation of a uniform plasma | growth rate within 7e-4, compressional modes within 1e-3, growth on the unstable side only | verified |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 1e2 and 10, where M3D-C1 is resolved around the wall, tokamak within 0.3 % at 1 and 10 and 1 % without a wall and at 1e2, where M3D-C1 is extrapolated to vacuum | verified |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder: M3D-C1 within 0.3 % of the radial problem in its own elements at 1e2, 10 and for 100 m, tokamak within 0.3 % at 1 and 10 and 1 % without a wall and at 1e2, where M3D-C1 is extrapolated to vacuum | verified |
 | [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified, kinks of a tokamak and a rotating ellipse without a second code |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
 | [vertical mode of a stellarator](#vertical-mode-of-a-stellarator) | energy of Fu, Phys. Plasmas 7, 1079 (2000) | external transform at the limit 0.2695 against 0.2697 of the total, extrapolated in deformation, pitch and 1/R_0 | verified |
@@ -711,8 +711,10 @@ gamma tau_A of M3D-C1 with the error of its time step removed (see below):
   the wall, and the rate is too high in proportion to the cells there. With the current free to jump the radial solution is
   1.0455e-2 and 9.465e-2 on every mesh.
 - With 96 points around the wall the cells are 78 mm long and 1.25 mm thin, and the rate does not follow the radial elements below
-  2.5 mm. With 192 or 384 points it does, and at 0.625 mm it is that of the vector potential. Cells of half the size in the
-  plasma change nothing.
+  2.5 mm. With 192 or 384 points it does within 0.3 %. Cells of half the size in the plasma change nothing.
+- At 0.625 mm the table shows 0.4 % less than the radial elements, and its agreement with the vector potential is a coincidence of
+  two errors. More than half of it is the error of the next item: with `eta_vac` = 0.1 the run gives 1.0456e-2, 0.2 % below the elements. They tend to
+  1.0455e-2, not to 1.0431e-2, because of the missing induction outside the wall (below).
 - M3D-C1 leaves out the time derivative of the field outside the wall, and with it a surface term of the toroidal flux
   at the outer face. This raises the rate by 0.2 % at 1e2 and 0.4 % at 10, and by less than 0.05 % at 100 m.
 - Viscosity, outer pressure, resistivity and density of M3D-C1 change the exact rate by 0.2 % at 1e2 and lower it by 1.5 % at 10.
@@ -728,10 +730,25 @@ gamma tau_A of M3D-C1 with the error of its time step removed (see below):
 - **Time step.** The weight of the new time level is 0.6 (`thimp`). Its first-order error raises the rate by 0.1 gamma dt. The rate
   gamma follows from the one of the run, g, by exp(g dt) = (1 + 0.4 gamma dt)/(1 - 0.6 gamma dt). In the tokamak this maps 4.118 at
   dt = 5 and 4.038 at dt = 1 both to 4.021 in 1e4 1/s.
-- **100 m, open.** With nu = 1e-7, p_o = 1e-7, 2.5 mm and 384 points the kinetic energy needs 12 growth times to follow the mode. Then
-  M3D-C1 is 1.9 % below its elements in r, with 1.0088e-2 against 1.0288e-2 for r_c = 0.975 m and 1.0033e-2 against 1.0262e-2 for
-  1.025 m. Density diffusion and heat conduction of 1e-8 instead of 1e-10 lower the rate by 1.1 %, 1.25 mm cells by 1 %, half the time step and
-  the regularisation at the axis do not change it.
+- **Resistivity outside the wall.** There M3D-C1 has no induction, so its resistivity `eta_vac` cannot change the rate of the modelled mode.
+  The rate of the code falls with it nevertheless, by about 2e-6 in units of v_A per m at `eta_vac` = 1, the default. That is 1.9 % at 100 m, 0.2 %
+  at 1e2 and 10 m, and would be 0.02 % at 10. Use `eta_vac` = 0.1. gamma tau_A at 1e2 and 100 m, nu = 1e-7, p_o = 1e-7, plasma resistivity
+  1e-8, diffusion of density and heat 1e-10, 384 points. `eta_max`, by default `eta_vac`, is the resistivity between r_c and the wall:
+
+| r_c | cells at the wall | `eta_vac` | `eta_max` | M3D-C1 | its elements in r | difference |
+|---|---|---|---|---|---|---|
+| 0.975 m | 2.5 mm | 1 | 1 | 1.0088e-2 | 1.0288e-2 | -1.9 % |
+| 0.975 m | 2.5 mm, 768 points | 1 | 1 | 1.0078e-2 | 1.0288e-2 | -2.0 % |
+| 0.975 m | 2.5 mm | 0.1 | 1 | 1.0289e-2 | 1.0288e-2 | 0.0 % |
+| 0.975 m | 2.5 mm | 0.1 | 0.1 | 1.0269e-2 | 1.0273e-2 | 0.0 % |
+| 0.975 m | 2.5 mm | 0.01 | 0.01 | 1.0265e-2 | 1.0253e-2 | 0.1 % |
+| 0.975 m | 1.25 mm | 0.1 | 0.1 | 1.0230e-2 | 1.0231e-2 | 0.0 % |
+| 1.025 m | 2.5 mm | 1 | 1 | 1.0033e-2 | 1.0262e-2 | -2.2 % |
+| 1.025 m | 2.5 mm | 0.1 | 0.1 | 1.0234e-2 | 1.0257e-2 | -0.2 % |
+
+  Rounding or the tolerance of the linear solve would act like this, which of them does is not known. Density diffusion and heat conduction of
+  1e-8 instead of 1e-10 lower the rate at 100 m by 1.1 %. Half the time step and the regularisation at the axis do not change it. The kinetic energy
+  needs 12 growth times to follow the mode, the magnetic energy 7.
 - Changes of the rate at 1e2 and 10 m with 96 points: -0.1 % without Ohmic heating, less than 0.05 % for adiabatic index 1
   instead of 5/3, 0.4 % for 10.
 - The plasma stays a good conductor up to r_c and carries no current beyond r_0. With r_c = r_0 the projection of the step on

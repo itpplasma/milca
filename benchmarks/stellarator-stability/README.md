@@ -29,7 +29,8 @@ error of MILCA and M3D-C1.
 of finite thickness, the reference for M3D-C1.
 
 `cylinder_wall_kink_elements.py [NAME=VALUE ...]` solves the same kink with the profiles of the M3D-C1 runs, once in the elements of
-M3D-C1 on its radial mesh and once with a vector potential. It shows the error of M3D-C1 at the faces of the wall.
+M3D-C1 on its radial mesh and once with a vector potential. It shows the error of M3D-C1 at the faces of the wall. `VACUUM` and `HALO` are
+`eta_vac` and `eta_max` of M3D-C1.
 
 `anisotropic_pinch.py T_PERP_OVER_T_PAR RESISTIVITY|free [POINTS]` solves the m = 1 mode of a straight pinch with T_perp /= T_par. Its rates are the
 reference of `map_spectrum_pinch`.
@@ -170,6 +171,7 @@ build/benchmark_vacuum_matrix tok.nc vmec 0 -6 6 0 144 24 wall.txt W.txt
 - `benchmark_vacuum_matrix` takes a distance of the wall or a `wall_file`. The file of a tokamak needs `nfp` = 8 or
   more than 24 toroidal points.
 - `w7x.nc` is the `wout_file` of `examples/nested-equilibrium/spline-fourier-w7x-standard.nml`.
+- Set `OPENBLAS_NUM_THREADS=1`. The circular tokamak with a wall time of 1 takes 10 to 12 s with 8 to 32 threads on sCluster, and 53 s without it.
 - `mhd_stability` needs `free = T`, `rows = -1,-4,16`, `gam = 0`, `delta = 1e-8`, `wall_file`, and for the
   tokamak `pack = 30, pack_w = 0.02, pack_iota = 0.5`. The limits without a wall need
   `rows = -1,-8,24`, `delta = 1e-6`, `cells = 256`, `pack = 100, pack_w = 0.01, pack_iota = 0.5`.
