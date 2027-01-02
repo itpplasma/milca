@@ -1105,8 +1105,9 @@ form, and the gradients of every species enter the derivatives. The change of `|
 - On `k_y = 0` the mode that alternates from point to point takes the derivative `i k` for `k_x > 0` and `-i k` for `k_x < 0`. Without a derivative electrons cannot stream along
   it, and 0.44 of the potential above stays.
 
-The nonlinear Cyclone case against the published runs of GX is open. A run to `t = 520` without that derivative gave `Q_i` = 6 to 10 after `t = 200`, where GX and GS2 give about 24. Whether the
-derivative explains this is not yet shown. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
+The nonlinear Cyclone case against the published runs of GX is open. A run to `t = 520` without that derivative gave `Q_i = 6.5` and `Q_e = 1.6` as means after `t = 200`, GX gives 23.6 +- 3.2 and
+7.3 +- 0.9. With it, from the same input and initial state, the means over `t` from 50 to 100 are 23.4 and 7.5, without it 15.8 and 4.5 there. This window is too short for a statistical error,
+so agreement is not yet shown. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
 
 <a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, implicit design.** Two kernels are
 [timed](../benchmarks/gk-gpu/README.md), the explicit code of the [section above](#flux-tube-electrons) exists, the implicit one does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
