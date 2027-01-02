@@ -367,8 +367,8 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
   of the electrons left a remainder and modes grew at up to 60 times the sound rate.
 - A cell of `lambda` holds the exact share of the Maxwellian, the difference of `xi` between its edges, also at the turning points.
 - (I4) becomes `M(omega) phi = 0`, a matrix of the size of the line. Two-sided inverse iteration with the exact `M'` finds a root in 4 to 7 steps.
-  A contour integral gives start values for all roots in a region. They need no accuracy and come from fewer pitch cells and energies. The search refines them by
-  falling growth rate and ends when the modes asked for grow 1.3 times faster than every start value left.
+  A contour integral gives start values for all roots in a region. They need no accuracy and come from fewer pitch cells and energies, in stellarators also from every second point.
+  They are refined by falling growth rate. The search ends when the modes asked for grow 1.3 times faster than every start value left.
 - An electron that leaves the trapped region keeps its `H` over several turns, since a transit is short against `1/omega`, and returns to a well.
   With `H = 0` for passing particles in `C` the growth rate at `nu = 0.1` was 12 % too low.
 - The flux of each species splits into the parts of `omega Z/T`, `f` and `t`: convection, diffusion and thermodiffusion.
@@ -660,9 +660,11 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   follows the modes down in three steps, also between neighbouring wave numbers. The contour integral at the full gradients counts the modes
   found so as known and refines only start values that could outgrow them. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
-- Against a search with twice the nodes and the full velocity grid, the fastest, second and third mode of a wave number grow more than 1 % too slowly in 2, 8 and 17 %
-  of the cases on 27 lines of W7-X. This scatters the fluxes of ions and electrons by 2 %. The 43 tokamak cases change by 0.1 %.
-- All wave numbers of a line take 250 processor seconds in W7-X and 700 in LHD with two kinetic species and collisions.
+- Against a search with twice the nodes and the full velocity grid, the fastest, second and third mode of a wave number grow more than 1 % too slowly in 1, 10 and 19 %
+  of the cases on 27 lines of W7-X. This scatters the fluxes of ions and electrons by 2 %, and lowers them by 6 % on one line close to the threshold. The 43 tokamak cases change by 0.2 %.
+- A repeated search also follows the modes down from the stronger drives. Started from the known modes alone it missed the second mode of `k_y = 0.05`,
+  which takes 18 % of the intensity.
+- All wave numbers of a line take 170 processor seconds in W7-X and 300 to 600 in LHD with two kinetic species and collisions.
   Following the modes of a near state costs a small part of it.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
