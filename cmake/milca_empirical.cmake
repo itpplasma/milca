@@ -9,7 +9,7 @@ target_link_libraries(milca_empirical PUBLIC fortinfer)
 target_sources(milca_empirical PRIVATE src/empirical/model_budget.f90 src/empirical/scaling_law.f90
     src/empirical/posterior_checks.f90 src/empirical/scaling_posterior.f90
     src/empirical/law_average.f90 src/empirical/scaling_diagnosis.f90 src/empirical/scaling_variables.f90
-    src/empirical/smooth_discrepancy.f90
+    src/empirical/smooth_discrepancy.f90 src/empirical/two_term_law.f90
     src/empirical/knowledge.f90 src/empirical/model_chain.f90 src/empirical/chain_case.f90
     src/generated/milca_operating_map_leaves.f90 src/empirical/operating_beams.f90
     src/empirical/operating_map.f90
@@ -34,7 +34,7 @@ milca_test_labels(power_ledger_boundary fast CLASSES core TARGETS test_power_led
 milca_test_labels(power_ledger fast CLASSES core TARGETS test_power_ledger)
 milca_test_labels(power_ledger_unlike fast CLASSES core TARGETS test_power_ledger)
 foreach(name model_budget scaling_law scaling_diagnosis scaling_posterior scaling_variables law_average model_chain
-        smooth_discrepancy confinement_laws)
+        smooth_discrepancy two_term_law confinement_laws)
     add_executable(test_${name} test/test_${name}.f90)
     target_link_libraries(test_${name} PRIVATE milca_empirical)
     add_test(NAME ${name} COMMAND test_${name} ${CMAKE_SOURCE_DIR}/knowledge)
@@ -87,6 +87,10 @@ target_link_libraries(benchmark_fuel_mixture PRIVATE milca_empirical)
 # Needs the ITPA confinement database, which is not part of this repository
 add_executable(benchmark_next_device EXCLUDE_FROM_ALL benchmarks/next-measurement/next_device.f90)
 target_link_libraries(benchmark_next_device PRIVATE milca_empirical)
+# One target for the module, ninja refuses two rules for the same file
+add_library(benchmark_scaling_table STATIC EXCLUDE_FROM_ALL benchmarks/scaling-physics/scaling_table.f90)
+add_executable(benchmark_two_terms EXCLUDE_FROM_ALL benchmarks/scaling-physics/two_terms.f90)
+target_link_libraries(benchmark_two_terms PRIVATE milca_empirical benchmark_scaling_table)
 if(MILCA_BUILD_EXTRAS)
     add_executable(operating_map app/operating_map.f90)
     target_link_libraries(operating_map PRIVATE milca_operating_profiles)

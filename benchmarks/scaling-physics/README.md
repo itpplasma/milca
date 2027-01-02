@@ -24,6 +24,9 @@ python configurations/boundary.py atf $D/atf/ATF_output.h5 EQ 1.9
 python configurations/boundary.py hsx $D/hsx/HSX_output.h5 EQ
 python configurations/factor.py BUILD/profile_transport EQ       # 11 s on 16 threads
 python configurations/lhd_points.py PAPER.pdf      # measured levels of LHD in factor.py, needs PyMuPDF
+
+ninja -C BUILD benchmark_two_terms
+OMP_NUM_THREADS=16,4 OMP_MAX_ACTIVE_LEVELS=2 BUILD/benchmark_two_terms groups.csv      # edge barrier and core
 ```
 
 | Data | Source | Licence |
