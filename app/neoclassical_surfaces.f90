@@ -63,6 +63,13 @@ program neoclassical_surfaces_program
         '# <Q.grad rho> [W/m^3] of electrons and ions, deviation of |B| from its symmetry, status'
     if (errors) call error_lines()
     do k = 1, size(rho)
+        ! Numbers of docs/bootstrap-current.md, the flux of the asymmetry grows with its square
+        if (found(k)%asymmetry > 1.0e-3_dp .and. found(k)%asymmetry <= options%symmetry) &
+            print '(a, f8.5, a)', '# s =', rho(k)**2, ' is solved with one angle. Left out: the '// &
+            'fluxes of the asymmetry of |B|, in a quasi-axisymmetric field with 1.5 % of it 0.56 '// &
+            'of the ion particle and 0.11 of the ion heat flux. options%symmetry = 0 keeps them'
+    end do
+    do k = 1, size(rho)
         print '(f8.5,8es14.6,i3)', rho(k)**2, found(k)%parallel, bootstrap_parallel(averages(k), &
             plasma, nfp), found(k)%potential, found(k)%particle, found(k)%energy, &
             found(k)%asymmetry, found(k)%status
