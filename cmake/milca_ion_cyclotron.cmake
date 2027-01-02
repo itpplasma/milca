@@ -46,7 +46,8 @@ add_test(NAME ion_cyclotron_tail_weak COMMAND sh -c "sed 's/collisions = 0, 0.02
     s/power = 1,/power = 1e-6,/' ${CMAKE_SOURCE_DIR}/examples/ion-cyclotron/tokamak.nml > ion-cyclotron-weak.nml \
     && $<TARGET_FILE:ion_cyclotron> ion-cyclotron-weak.nml | awk '{print} /^ +[12] +-12 / {n++; for (k = 5; k < 8; k++) \
         {d = $k - old[k]; old[k] = $k; if (n == 2 && d^2 > 1e-8) bad = 1}} END {exit !(n == 2 && !bad)}'")
-# The profiles for the transport hold the power of the ions with a tail, and their energy is that of the ledger
+# The profiles for the transport hold the power of the ions with a tail, and their energy is that of the ledger. The
+# electrons get the power of Spitzer's slowing down
 add_test(NAME ion_cyclotron_tail_profiles COMMAND sh -c "$<TARGET_FILE:nested_equilibrium> \
     --config ${CMAKE_SOURCE_DIR}/examples/heating/tokamak.nml && sed 's/modes = 32, 32/modes = 24, 24/' \
     ${CMAKE_SOURCE_DIR}/examples/ion-cyclotron/tail.nml > ion-cyclotron-tail.nml \
@@ -54,7 +55,8 @@ add_test(NAME ion_cyclotron_tail_profiles COMMAND sh -c "$<TARGET_FILE:nested_eq
     && tail -n +9 tail.csv | awk -F, 'NR > FNR {if (/^w_fast/) {split($0, a, \" +\"); w = a[2]} \
         if (/^# fast .*closed/) c = 1; if (/^p_fast_born/) {split($0, a, \" +\"); b = a[2]} next} \
         {p += ($4 + $5)*$3/1e6; e += ($9/2 + $10)*$3/1e6} \
-        END {exit !(c && b > 0.3 && (p/b - 1)^2 < 1e-16 && (e/w - 1)^2 < 1e-16)}' - ion-cyclotron-tail.log")
+        END {exit !(c && b > 0.3 && (p/b - 1)^2 < 1e-16 && (e/w - 1)^2 < 1e-16)}' - ion-cyclotron-tail.log \
+    && sh ${CMAKE_SOURCE_DIR}/test/check_tail_electrons.sh ion-cyclotron-tail.nml tail.csv")
 foreach(case weak profiles)
     set_tests_properties(ion_cyclotron_tail_${case} PROPERTIES TIMEOUT 120 PROCESSORS 8
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/ion-cyclotron-tail

@@ -103,7 +103,7 @@ at $\rho$ = 0.75 and a margin of 1 cm:
 
 The codes agree within 0.7 % of the power, as much as AORSA changes with its margin. From 48 to 64 modes MILCA moves by 0.0015 and AORSA by 0.0146, for H and ³He towards MILCA. Without
 collisions of the electrons AORSA gives them a negative power at 64 modes in the small case with the antenna at the wall. On the same 32 cores the small case at 32 × 32 modes takes AORSA
-26 s and MILCA 1 s, the other at 64 × 64 AORSA 189 s and MILCA 16 s.
+25 s and MILCA 1 s, the other at 64 × 64 AORSA 190 s and MILCA 16 to 22 s. The response at the mean wave number, the default of MILCA, takes three times as long as that of the field: 4 s and 70 s.
 
 Power inside of a surface over that of the wave with 96 × 96 modes, electrons, D and H, from `profiles.py`:
 

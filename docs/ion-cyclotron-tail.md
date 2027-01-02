@@ -92,6 +92,7 @@ for every distribution. In a uniform field the kicks act across it, and $p_\para
 | `converged` | mesh with twice the steps that ends at 1.5 times the energy: energy and power to electrons, harmonics 1, 2 | 0.1 % |
 | `ion_cyclotron_tail_weak` | 1 W: the shares of the wave stay those of the Maxwellian | 3e-5 |
 | `ion_cyclotron_tail_profiles` | profiles for the transport against the absorbed power and the ledger | 1e-8 |
+| the same | power to the electrons in the four inner shells against $2W/\tau_s$ with the slowing-down time of Spitzer, for any distribution slower than the electrons | 3 % |
 
 (7) leaves out terms of the order $v^2/v_e^2$. Friction and diffusion on the electrons fall as $1-\tfrac35v^2/v_e^2$, which adds to the energy
 
