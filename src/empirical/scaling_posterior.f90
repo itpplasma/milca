@@ -16,7 +16,9 @@ module milca_scaling_posterior
     !! Given the observed x the true x and the error of y are normal, which changes z, y and the
     !! variance of a row.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
+    use fortnum_blas3, only: dsyrk => fortnum_dsyrk
     use fortnum_ad_interfaces, only: fortnum_ad_status_t
+    use fortnum_lapack_chol, only: dpotri => fortnum_dpotri
     use fortnum_cholesky, only: cholesky_factorization_t
     use fortnum_rng, only: rng_t, rng_seed, rng_split, rng_normal, rng_uniform
     use fortnum_special_gamma, only: digamma_complex
@@ -69,15 +71,22 @@ module milca_scaling_posterior
     type :: cell_t
         !! Rows with equal groups and equal covariance of the errors
         integer, allocatable :: group(:), count(:)
-            !! count(m): discharges with m rows
+            !! count(k): discharges with lengths(k) rows
         real(dp), allocatable :: square(:, :), sums(:, :, :)
-            !! Sum of (z, y)(z, y)' over the rows, sums(:, :, m) of the same of discharge totals
+            !! Sum of (z, y)(z, y)' over the rows, only the columns `lead` that differ between groups.
+            !! sums(:, :, k) of the same of the totals of discharges with lengths(k) rows
         real(dp), allocatable :: error(:, :)
             !! Covariance of (true x, error of y) at given observed x
         real(dp) :: extra = 0
             !! Variance of a row from the errors, at the last conditional mean of the exponents
         integer :: rows = 0
     end type cell_t
+
+    type :: pool_t
+        !! The same sums with all columns, lower triangles column by column, of all cells with equal variance of a
+        !! row: square in column 1, sums for lengths(k) in column k + 1
+        real(dp), allocatable :: sums(:, :)
+    end type pool_t
 
     type :: scaling_posterior_t
         integer :: n = 0, p = 0, free = 0, scales = 0, parameters = 0, status = POSTERIOR_INVALID
@@ -93,6 +102,10 @@ module milca_scaling_posterior
         integer, allocatable, private :: cell_of(:), order(:), first(:), offset(:), columns(:), part(:, :)
             !! part(i, l): coefficient that differs in column i of level l
         type(cell_t), allocatable, private :: cell(:)
+        type(pool_t), allocatable, private :: pool(:)
+            !! One for all cells, or with errors of the inputs one for each
+        integer, allocatable, private :: lead(:), lengths(:)
+            !! lengths: the different numbers of rows of a discharge
         real(dp), allocatable, private :: information(:)
         integer, private :: most = 1
         logical, private :: held = .false., diagonal = .false.
@@ -179,6 +192,8 @@ contains
             k = k + self%columns(l)
         end do
 
+        self%lead = pack([(i, i=1, p + 1)], [(i == 1 .or. any([(any(self%part(:self%columns(l), l) == i), &
+            l=1, size(level))]), i=1, p + 1)])
         call find_cells(self, covariance_of)
         if (self%errors) call correct_inputs(self, errors, covariance_of, good)
         if (.not. good) return
@@ -410,35 +425,65 @@ contains
             filled = filled + size(rows); taken(rows) = .true.; self%most = max(self%most, size(rows))
         end do
         self%first(found + 1) = filled + 1; self%first = self%first(:found + 1)
-        do c = 1, size(self%cell)
-            allocate (self%cell(c)%square(q, q), self%cell(c)%sums(q, q, self%most), &
-                self%cell(c)%count(self%most))
-        end do
-        call add_rows(self, spread(1.0_dp, 1, found))
+        associate (long => self%first(2:) - self%first(:found))
+            self%lengths = pack([(i, i=1, self%most)], [(any(long == i), i=1, self%most)])
+        end associate
+        allocate (self%pool(merge(size(self%cell), 1, self%errors)))
+        call add_rows(self)
     end subroutine find_discharges
 
-    pure subroutine add_rows(self, weight)
-        ! Sums over the rows with one weight per discharge
+    subroutine add_rows(self, weight)
+        ! Sums over the rows with one weight per discharge, default 1
         class(scaling_posterior_t), intent(inout) :: self
-        real(dp), intent(in) :: weight(:)
-        real(dp) :: row(self%p + 2), total(self%p + 2)
-        integer :: c, k, i, j, m
-        do c = 1, size(self%cell)
-            self%cell(c)%square = 0; self%cell(c)%sums = 0; self%cell(c)%count = 0
+        real(dp), intent(in), optional :: weight(:)
+        real(dp), allocatable :: rows(:, :), totals(:, :), full(:, :)
+        integer :: shots(size(self%first) - 1), cell_of(size(self%first) - 1), c, d, k, i, j, m, q, n, found, at
+        q = self%p + 2; cell_of = self%cell_of(self%order(self%first(:size(shots))))
+        if (.not. allocated(self%pool(1)%sums)) then
+            do c = 1, size(self%pool)
+                allocate (self%pool(c)%sums(q*(q + 1)/2, size(self%lengths) + 1))
+            end do
+        end if
+        do c = 1, size(self%pool)
+            self%pool(c)%sums = 0
         end do
-        do k = 1, size(weight)
-            m = self%first(k + 1) - self%first(k); total = 0
-            associate (cell => self%cell(self%cell_of(self%order(self%first(k)))))
-                do i = self%first(k), self%first(k + 1) - 1
-                    row = [self%z(self%order(i), :), self%y(self%order(i))]; total = total + row
-                    do j = 1, size(row)
-                        cell%square(:, j) = cell%square(:, j) + weight(k)*row*row(j)
+        allocate (full(q, q))
+        do c = 1, size(self%cell)
+            associate (cell => self%cell(c), pool => self%pool(min(c, size(self%pool))))
+                if (.not. allocated(cell%square)) allocate (cell%square(q, size(self%lead)), &
+                    cell%sums(q, size(self%lead), size(self%lengths)), cell%count(size(self%lengths)))
+                cell%square = 0
+                do k = 1, size(self%lengths)
+                    m = self%lengths(k); found = 0
+                    do d = 1, size(shots)
+                        if (cell_of(d) /= c .or. self%first(d + 1) - self%first(d) /= m) cycle
+                        found = found + 1; shots(found) = d
                     end do
+                    cell%count(k) = found; cell%sums(:, :, k) = 0
+                    if (found == 0) cycle
+                    allocate (rows(q, found*m), totals(q, found)); totals = 0; n = 0
+                    do d = 1, found
+                        do i = self%first(shots(d)), self%first(shots(d) + 1) - 1
+                            n = n + 1; rows(:q - 1, n) = self%z(self%order(i), :); rows(q, n) = self%y(self%order(i))
+                            if (present(weight)) rows(:, n) = rows(:, n)*sqrt(weight(shots(d)))
+                            totals(:, d) = totals(:, d) + rows(:, n)
+                        end do
+                    end do
+                    cell%square = cell%square + matmul(rows, transpose(rows(self%lead, :)))
+                    cell%sums(:, :, k) = matmul(totals, transpose(totals(self%lead, :)))
+                    do i = 1, 2
+                        if (i == 1) call dsyrk('L', 'N', q, n, 1.0_dp, rows, q, 0.0_dp, full, q)
+                        if (i == 2) call dsyrk('L', 'N', q, found, 1.0_dp, totals, q, 0.0_dp, full, q)
+                        at = 0
+                        do j = 1, q
+                            associate (to => pool%sums(at + 1:at + q - j + 1, merge(1, k + 1, i == 1)))
+                                to = to + full(j:, j)
+                            end associate
+                            at = at + q - j + 1
+                        end do
+                    end do
+                    deallocate (rows, totals)
                 end do
-                do j = 1, size(row)
-                    cell%sums(:, j, m) = cell%sums(:, j, m) + weight(k)*total*total(j)
-                end do
-                cell%count(m) = cell%count(m) + 1
             end associate
         end do
     end subroutine add_rows
@@ -487,55 +532,25 @@ contains
         end if
     end subroutine prior_of_scales
 
-    subroutine local_columns(self, c, t, index, matrix, used)
-        ! Coefficients in cell c of z as center + matrix (w, eta)(index)
+    pure subroutine local_columns(self, c, t, index, matrix)
+        ! Coefficients `lead` of z in cell c: common law + matrix (w, eta)(index). The index ascends
         class(scaling_posterior_t), intent(in) :: self
         integer, intent(in) :: c
         real(dp), intent(in) :: t(:)
-        integer, intent(out) :: index(:), used
+        integer, intent(out) :: index(:)
         real(dp), intent(out) :: matrix(:, :)
         integer :: l, i, k, g
-        matrix = 0; used = merge(0, self%free, self%held); k = 0
-        if (.not. self%held) then
-            index(:used) = [(i, i=1, used)]; matrix(:, :used) = self%map
-        end if
+        matrix = 0; k = 0
         do l = 1, size(self%level)
             g = self%cell(c)%group(l)
             do i = 1, self%columns(l)
-                used = used + 1; k = k + 1
-                index(used) = merge(0, self%free, self%held) + self%offset(l) &
-                    + (g - 1)*self%columns(l) + i
-                matrix(self%part(i, l), used) = exp(t(k))
-                if (i > 1) matrix(1, used) = -exp(t(k))*self%shift(self%part(i, l) - 1, g, l)
+                k = k + 1
+                index(k) = merge(0, self%free, self%held) + self%offset(l) + (g - 1)*self%columns(l) + i
+                matrix(findloc(self%lead, self%part(i, l), 1), k) = exp(t(k))
+                if (i > 1) matrix(1, k) = -exp(t(k))*self%shift(self%part(i, l) - 1, g, l)
             end do
         end do
     end subroutine local_columns
-
-    pure function times_columns(self, a, matrix) result(product)
-        ! a times matrix of local_columns. Without constraint its first columns hold one element each
-        class(scaling_posterior_t), intent(in) :: self
-        real(dp), intent(in) :: a(:, :), matrix(:, :)
-        real(dp) :: product(size(a, 1), size(matrix, 2))
-        integer :: i, m
-        m = merge(self%free, 0, self%diagonal .and. .not. self%held)
-        do i = 1, m
-            product(:, i) = a(:, i)*matrix(i, i)
-        end do
-        product(:, m + 1:) = matmul(a, matrix(:, m + 1:))
-    end function times_columns
-
-    pure function columns_times(self, matrix, a) result(product)
-        ! matrix of local_columns times a
-        class(scaling_posterior_t), intent(in) :: self
-        real(dp), intent(in) :: a(:, :), matrix(:, :)
-        real(dp) :: product(size(matrix, 1), size(a, 2))
-        integer :: i, m
-        m = merge(self%free, 0, self%diagonal .and. .not. self%held)
-        product = matmul(matrix(:, m + 1:), a(m + 1:, :))
-        do i = 1, m
-            product(i, :) = product(i, :) + matrix(i, i)*a(i, :)
-        end do
-    end function columns_times
 
     subroutine marginal(self, t, f, gradient, good, mean, factor)
         !! ln of the density of t and the data for normal errors, all other parameters integrated out,
@@ -546,101 +561,227 @@ contains
         logical, intent(out) :: good
         real(dp), intent(out), allocatable, optional :: mean(:)
         type(cholesky_factorization_t), intent(out), optional :: factor
-        real(dp), allocatable :: a(:, :), rhs(:), m(:), inverse(:, :), matrix(:, :), part(:, :)
-        real(dp) :: b(self%p + 2, self%p + 2), db(self%p + 2, self%p + 2), dt(self%p + 2, self%p + 2)
-        real(dp) :: second(self%p + 2, self%p + 2), h, ratio, lost, dh, dd, t2, constant
-        integer, allocatable :: index(:)
+        call evaluate(self, t, f, good, gradient, mean, factor)
+    end subroutine marginal
+
+    subroutine evaluate(self, t, f, good, gradient, mean, factor)
+        ! `marginal`, without the gradient at a third of the cost. The coefficients are center + map w + E eta,
+        ! E has only the rows `lead`. So the block of w needs the sums over all cells, and only the blocks with
+        ! eta those of each cell
+        class(scaling_posterior_t), intent(in) :: self
+        real(dp), intent(in) :: t(:)
+        real(dp), intent(out) :: f
+        logical, intent(out) :: good
+        real(dp), intent(out), optional :: gradient(:)
+        real(dp), intent(out), allocatable, optional :: mean(:)
+        type(cholesky_factorization_t), intent(out), optional :: factor
+        real(dp), allocatable :: a(:, :), rhs(:), m(:), inverse(:, :), packed(:), columns(:, :), local(:, :)
+        real(dp), dimension(size(self%lead), sum(self%columns)) :: matrix
+        real(dp) :: strip(self%p + 2, size(self%lead)), common(self%p + 2), slope(self%scales)
+        real(dp) :: bent(size(self%lead), size(self%lead)), own(size(self%lead))
+        real(dp) :: h, ratio, dh, dd, t2, constant, of_sums(size(self%lengths) + 1)
+        real(dp), dimension(size(self%lengths) + 1, size(self%pool)) :: value, in_h, in_t
+        real(dp) :: lost(size(self%lengths))
+        integer :: index(size(matrix, 2)), c, q, i, j, k, l, g, unknown, row_at, n, at, info
         type(cholesky_factorization_t) :: chol
         type(fortnum_status_t) :: status
-        integer :: c, q, i, j, k, l, g, used, pass, unknown, row_at
-        q = self%p + 1; unknown = self%offset(size(self%offset)) + merge(0, self%free, self%held)
-        allocate (a(unknown, unknown), rhs(unknown), index(unknown), matrix(q, unknown), part(q, unknown))
-        call prior_of_scales(self, t(:size(t)), f, gradient)
+        q = self%p + 1; n = merge(0, self%free, self%held); unknown = self%offset(size(self%offset)) + n
+        allocate (a(unknown, unknown), rhs(unknown), columns(size(index), q), local(size(index), q + 1))
+        call prior_of_scales(self, t(:size(t)), f, slope(:size(t)))
         row_at = self%scale_index(0, 1); t2 = 0
         if (self%discharges) t2 = exp(2*t(row_at + 1))
-        a = 0; rhs = 0; constant = self%n*ln_2pi; dh = 0; dd = 0
+        a = 0; rhs = 0; constant = self%n*ln_2pi
         do i = 1, unknown
             a(i, i) = 1
         end do
-        do pass = 1, 2
-            do c = 1, size(self%cell)
-                associate (cell => self%cell(c))
-                    call local_columns(self, c, t, index, matrix, used)
-                    h = exp(2*t(row_at)) + cell%extra; ratio = t2/h
-                    ! b = sum over discharges of (z, y)' V^-1 (z, y), V = h + t2 11'. Derivatives with
-                    ! respect to h and t2 as db and dt.
-                    b = cell%square; db = -cell%square; dt = 0
-                    if (self%discharges) then
-                        do i = 1, self%most
-                            if (cell%count(i) == 0) cycle
-                            lost = 1/(1 + ratio*i)
-                            b = b - ratio*lost*cell%sums(:, :, i)
-                            db = db + ratio*lost*(1 + lost)*cell%sums(:, :, i)
-                            dt = dt - lost**2*cell%sums(:, :, i)
-                        end do
-                    end if
-                    b = b/h; db = db/h**2; dt = dt/h**2
-                    part(:, :used) = times_columns(self, b(:q, :q), matrix(:, :used))
-                    if (pass == 1) then
-                        constant = constant + cell%rows*log(h)
-                        if (self%discharges) constant = constant &
-                            + sum(cell%count*log(1 + ratio*[(i, i=1, self%most)]))
-                        second(:, 1) = [self%center, -1.0_dp]
-                        constant = constant + dot_product(second(:, 1), matmul(b, second(:, 1)))
-                        second(:, 2) = -matmul(b, second(:, 1))
-                        rhs(index(:used)) = rhs(index(:used)) &
-                            + matmul(second(:q, 2), matrix(:, :used))
-                        a(index(:used), index(:used)) = a(index(:used), index(:used)) &
-                            + times_columns(self, transpose(part(:, :used)), matrix(:, :used))
-                    else
-                        ! Mean of (coefficients, -1)(coefficients, -1)'
-                        second = 0
-                        second(:q, :q) = columns_times(self, matrix(:, :used), transpose(columns_times(self, &
-                            matrix(:, :used), inverse(index(:used), index(:used)))))
-                        b(:, 1) = [self%center + matmul(matrix(:, :used), m(index(:used))), -1.0_dp]
-                        second = second + spread(b(:, 1), 2, q + 1)*spread(b(:, 1), 1, q + 1)
-                        dh = dh - 0.5_dp*(cell%rows/h + sum(db*second))
-                        if (self%discharges) then
-                            do i = 1, self%most
-                                lost = 1/(1 + ratio*i)
-                                dh = dh + 0.5_dp*cell%count(i)*ratio*i*lost/h
-                                dd = dd - 0.5_dp*cell%count(i)*i*lost/h
-                            end do
-                            dd = dd - 0.5_dp*sum(dt*second)
-                        end if
-                    end if
-                end associate
-            end do
-            if (pass == 2) exit
-            m = rhs; good = .true.
+        do c = 1, size(self%pool)
+            ! Sum over discharges of (z, y)' V^-1 (z, y), V = h + t2 11', from the sums, and its derivatives
+            ! with respect to h and t2
+            h = exp(2*t(row_at)) + self%cell(c)%extra; ratio = t2/h
+            lost = 1/(1 + ratio*self%lengths)
+            value(:, c) = [1.0_dp, -ratio*lost]/h
+            in_h(:, c) = [-1.0_dp, ratio*lost*(1 + lost)]/h**2; in_t(:, c) = [0.0_dp, -lost**2]/h**2
+            packed = matmul(self%pool(c)%sums, value(:, c))
+            common = times_packed(packed, [self%center, -1.0_dp])
+            constant = constant + dot_product(common, [self%center, -1.0_dp])
+            if (self%held) cycle
+            rhs(:n) = rhs(:n) - matmul(common(:q), self%map)
+            at = 0
+            if (self%diagonal) then
+                do j = 1, n
+                    a(j:n, j) = a(j:n, j) + packed(at + 1:at + n - j + 1)*self%map(j, j)*[(self%map(i, i), i=j, n)]
+                    at = at + q + 2 - j
+                end do
+            else
+                a(:n, :n) = a(:n, :n) + matmul(transpose(self%map), matmul(unpacked(packed, q), self%map))
+            end if
+        end do
+        do c = 1, size(self%cell)
+            associate (cell => self%cell(c), v => value(:, min(c, size(self%pool))))
+                h = exp(2*t(row_at)) + cell%extra
+                constant = constant + cell%rows*log(h) + sum(cell%count*log(1 + t2/h*self%lengths))
+                call local_columns(self, c, t, index, matrix)
+                strip = v(1)*cell%square
+                do k = 1, size(self%lengths)
+                    if (cell%count(k) > 0) strip = strip + v(k + 1)*cell%sums(:, :, k)
+                end do
+                local = matmul(transpose(matrix), transpose(strip))
+                rhs(index) = rhs(index) - matmul(local, [self%center, -1.0_dp])
+                if (.not. self%held) then
+                    call times_map(self, local, columns)
+                    do j = 1, n
+                        a(index, j) = a(index, j) + columns(:, j)
+                    end do
+                end if
+                a(index, index) = a(index, index) + matmul(local(:, self%lead), matrix)
+            end associate
+        end do
+        m = rhs; good = .true.
+        if (unknown > 0) then
+            call chol%factorize(a, status); good = status%code == FORTNUM_OK
+            if (.not. good) return
+            call chol%solve(m, status)
+            constant = constant + 2*sum(log([(chol%lower(i, i), i=1, unknown)]))
+        end if
+        f = f - 0.5_dp*(constant - dot_product(rhs, m))
+        if (present(gradient)) then
+            ! Mean of (coefficients, -1)(coefficients, -1)' times the derivatives of the sums
             inverse = a
             if (unknown > 0) then
-                call chol%factorize(a, status); good = status%code == FORTNUM_OK
-                if (.not. good) return
-                call chol%solve(m, status)
-                constant = constant + 2*sum(log([(chol%lower(i, i), i=1, unknown)]))
-                inverse = 0
-                do i = 1, unknown
-                    inverse(i, i) = 1
-                end do
-                call chol%solve(inverse, status)
+                inverse = chol%lower
+                call dpotri('L', unknown, inverse, unknown, info)
             end if
-            f = f - 0.5_dp*(constant - dot_product(rhs, m))
-        end do
-        k = 0; j = merge(0, self%free, self%held)
-        do l = 1, size(self%level)
-            do i = 1, self%columns(l)
-                k = k + 1
-                do g = j + self%offset(l) + i, j + self%offset(l + 1), self%columns(l)
-                    gradient(k) = gradient(k) + m(g)**2 + inverse(g, g) - 1
+            dh = 0; dd = 0
+            if (.not. self%held) then
+                common = [self%center + matmul(self%map, m(:n)), -1.0_dp]
+                packed = mean_square(self, inverse(:n, :n), common)
+            else
+                common = [self%center, -1.0_dp]; packed = mean_square(self, inverse(:0, :0), common)
+            end if
+            do c = 1, size(self%pool)
+                of_sums = matmul(packed, self%pool(c)%sums)
+                dh = dh - 0.5_dp*dot_product(of_sums, in_h(:, c)); dd = dd - 0.5_dp*dot_product(of_sums, in_t(:, c))
+            end do
+            do c = 1, size(self%cell)
+                associate (cell => self%cell(c), at_pool => min(c, size(self%pool)))
+                    call local_columns(self, c, t, index, matrix)
+                    h = exp(2*t(row_at)) + cell%extra; lost = 1/(1 + t2/h*self%lengths)
+                    dh = dh - 0.5_dp*(cell%rows - sum(cell%count*t2/h*self%lengths*lost))/h
+                    dd = dd - 0.5_dp*sum(cell%count*self%lengths*lost)/h
+                    own = matmul(matrix, m(index))
+                    strip = spread(common, 2, size(own))*spread(own, 1, q + 1)
+                    if (.not. self%held) strip(:q, :) = strip(:q, :) &
+                        + matmul(self%map, matmul(transpose(inverse(index, :n)), transpose(matrix)))
+                    bent = symmetric(inverse, index, matrix) + spread(own, 2, size(own))*spread(own, 1, size(own))
+                    strip = 2*strip
+                    strip(self%lead, :) = strip(self%lead, :) + bent
+                    of_sums = [sum(strip*cell%square), (sum(strip*cell%sums(:, :, k)), k=1, size(self%lengths))]
+                    dh = dh - 0.5_dp*dot_product(of_sums, in_h(:, at_pool))
+                    dd = dd - 0.5_dp*dot_product(of_sums, in_t(:, at_pool))
+                end associate
+            end do
+            k = 0
+            do l = 1, size(self%level)
+                do i = 1, self%columns(l)
+                    k = k + 1
+                    do g = n + self%offset(l) + i, n + self%offset(l + 1), self%columns(l)
+                        slope(k) = slope(k) + m(g)**2 + inverse(g, g) - 1
+                    end do
                 end do
             end do
-        end do
-        gradient(row_at) = gradient(row_at) + 2*exp(2*t(row_at))*dh
-        if (self%discharges) gradient(row_at + 1) = gradient(row_at + 1) + 2*t2*dd
+            slope(row_at) = slope(row_at) + 2*exp(2*t(row_at))*dh
+            if (self%discharges) slope(row_at + 1) = slope(row_at + 1) + 2*t2*dd
+            gradient = slope(:size(gradient))
+        end if
         if (present(mean)) mean = m
         if (present(factor)) factor = chol
-    end subroutine marginal
+    end subroutine evaluate
+
+    pure subroutine times_map(self, a, product)
+        ! a map, whose columns hold one element each without constraint
+        class(scaling_posterior_t), intent(in) :: self
+        real(dp), intent(in) :: a(:, :)
+        real(dp), intent(out) :: product(:, :)
+        integer :: i
+        product = 0
+        if (self%diagonal) then
+            do i = 1, self%free
+                product(:, i) = a(:, i)*self%map(i, i)
+            end do
+        else
+            product(:, :self%free) = matmul(a(:, :self%p + 1), self%map)
+        end if
+    end subroutine times_map
+
+    pure function mean_square(self, covariance, common) result(packed)
+        ! Lower triangle of map covariance map' + common common', elements beside the diagonal twice, so that the sum
+        ! over the triangle is the one over the matrix. Only the lower triangle of `covariance` is used
+        class(scaling_posterior_t), intent(in) :: self
+        real(dp), intent(in) :: covariance(:, :), common(:)
+        real(dp) :: packed(size(common)*(size(common) + 1)/2)
+        real(dp), allocatable :: full(:, :)
+        integer :: i, j, n, q, at
+        n = size(covariance, 1); q = size(common) - 1; at = 0
+        if (n > 0 .and. .not. self%diagonal) then
+            full = covariance
+            do j = 2, n
+                full(:j - 1, j) = full(j, :j - 1)
+            end do
+            full = matmul(self%map, matmul(full, transpose(self%map)))
+        end if
+        do j = 1, q + 1
+            associate (column => packed(at + 1:at + q + 2 - j))
+                column = common(j)*common(j:)
+                if (n > 0 .and. j <= q) then
+                    if (self%diagonal) then
+                        column(:n - j + 1) = column(:n - j + 1) + self%map(j, j)*covariance(j:, j)*[(self%map(i, i), i=j, n)]
+                    else
+                        column(:q - j + 1) = column(:q - j + 1) + full(j:, j)
+                    end if
+                end if
+                column(2:) = 2*column(2:)
+            end associate
+            at = at + q + 2 - j
+        end do
+    end function mean_square
+
+    pure function symmetric(inverse, index, matrix) result(product)
+        ! matrix inverse(index, index) matrix' from the lower triangle, index ascending
+        real(dp), intent(in) :: inverse(:, :), matrix(:, :)
+        integer, intent(in) :: index(:)
+        real(dp) :: product(size(matrix, 1), size(matrix, 1)), part(size(index), size(index))
+        integer :: j
+        part = inverse(index, index)
+        do j = 2, size(index)
+            part(:j - 1, j) = part(j, :j - 1)
+        end do
+        product = matmul(matrix, matmul(part, transpose(matrix)))
+    end function symmetric
+
+    pure function times_packed(packed, x) result(y)
+        real(dp), intent(in) :: packed(:), x(:)
+        real(dp) :: y(size(x))
+        integer :: j, at, n
+        y = 0; at = 0; n = size(x)
+        do j = 1, n
+            y(j:) = y(j:) + packed(at + 1:at + n - j + 1)*x(j)
+            y(j) = y(j) + dot_product(packed(at + 2:at + n - j + 1), x(j + 1:))
+            at = at + n - j + 1
+        end do
+    end function times_packed
+
+    pure function unpacked(packed, n) result(full)
+        ! The leading n x n part of a matrix with n + 1 rows
+        real(dp), intent(in) :: packed(:)
+        integer, intent(in) :: n
+        real(dp) :: full(n, n)
+        integer :: j, at
+        at = 0
+        do j = 1, n
+            full(j:, j) = packed(at + 1:at + n - j + 1); full(j, j:) = full(j:, j)
+            at = at + n - j + 2
+        end do
+    end function unpacked
 
     subroutine around(self, curve, t, f, in_t, in_curve, good)
         !! ln of the density of t and the data if the common law is the given `curve` of ln y at the rows,
@@ -650,29 +791,34 @@ contains
         real(dp), intent(out) :: f, in_t(:), in_curve(:)
         logical, intent(out) :: good
         real(dp), allocatable :: m(:), total(:)
-        real(dp) :: r(self%n), gamma(self%p + 1, size(self%cell)), matrix(self%p + 1, self%offset(size(self%offset))), h, t2, shared
-        integer :: index(size(matrix, 2)), c, k, i, j, used, q
+        real(dp) :: r(self%n), gamma(size(self%lead), size(self%cell)), matrix(size(self%lead), sum(self%columns)), h, t2, shared
+        integer :: index(size(matrix, 2)), c, k, i, j, q, last
         logical :: was_held
         q = self%p + 2; r = self%y - curve; was_held = self%held; self%held = .true.
         self%center = 0
-        allocate (total(q))
+        allocate (total(size(self%lead) + 1)); last = size(self%pool(1)%sums, 1)
+        ! With center = 0 and no common law only the columns `lead` and r enter
         do c = 1, size(self%cell)
-            self%cell(c)%square(:, q) = 0; self%cell(c)%sums(:, q, :) = 0
+            self%cell(c)%square(q, :) = 0; self%cell(c)%sums(q, :, :) = 0
+        end do
+        do c = 1, size(self%pool)
+            self%pool(c)%sums(last, :) = 0
         end do
         do k = 1, size(self%first) - 1
             total = 0; c = self%cell_of(self%order(self%first(k)))
-            associate (cell => self%cell(c), m_rows => self%first(k + 1) - self%first(k))
-                do i = self%first(k), self%first(k + 1) - 1
-                    j = self%order(i)
-                    cell%square(:q - 1, q) = cell%square(:q - 1, q) + self%z(j, :)*r(j)
-                    cell%square(q, q) = cell%square(q, q) + r(j)**2
-                    total(:q - 1) = total(:q - 1) + self%z(j, :); total(q) = total(q) + r(j)
+            j = findloc(self%lengths, self%first(k + 1) - self%first(k), 1)
+            associate (cell => self%cell(c), pool => self%pool(min(c, size(self%pool))), lead => self%lead, &
+                    rows => self%order(self%first(k):self%first(k + 1) - 1))
+                do i = 1, size(rows)
+                    cell%square(q, :) = cell%square(q, :) + self%z(rows(i), lead)*r(rows(i))
+                    total = total + [self%z(rows(i), lead), r(rows(i))]
                 end do
-                cell%sums(:, q, m_rows) = cell%sums(:, q, m_rows) + total*total(q)
+                associate (sum_r => total(size(total)))
+                    cell%sums(q, :, j) = cell%sums(q, :, j) + total(:size(lead))*sum_r
+                    pool%sums(last, 1) = pool%sums(last, 1) + sum(r(rows)**2)
+                    pool%sums(last, j + 1) = pool%sums(last, j + 1) + sum_r**2
+                end associate
             end associate
-        end do
-        do c = 1, size(self%cell)
-            self%cell(c)%square(q, :) = self%cell(c)%square(:, q); self%cell(c)%sums(q, :, :) = self%cell(c)%sums(:, q, :)
         end do
         call self%marginal(t, f, in_t, good, m)
         if (.not. good) then
@@ -683,13 +829,13 @@ contains
         h = exp(2*t(self%scale_index(0, 1))); t2 = 0
         if (self%discharges) t2 = exp(2*t(self%scale_index(0, 2)))
         do c = 1, size(self%cell)
-            call local_columns(self, c, t, index, matrix, used)
-            gamma(:, c) = matmul(matrix(:, :used), m(index(:used)))
+            call local_columns(self, c, t, index, matrix)
+            gamma(:, c) = matmul(matrix, m(index))
         end do
         self%held = was_held
         do k = 1, size(self%first) - 1
             associate (rows => self%order(self%first(k):self%first(k + 1) - 1))
-                in_curve(rows) = r(rows) - matmul(self%z(rows, :), gamma(:, self%cell_of(rows(1))))
+                in_curve(rows) = r(rows) - matmul(self%z(rows, self%lead), gamma(:, self%cell_of(rows(1))))
                 shared = t2*sum(in_curve(rows))/(h + t2*size(rows))
                 in_curve(rows) = (in_curve(rows) - shared)/h
             end associate
@@ -794,14 +940,16 @@ contains
         if (self%student) gradient(self%scales) = gradient(self%scales) + (nu - 1)*dnu
     end subroutine joint
 
-    subroutine approximate(self, draws, seed)
+    subroutine approximate(self, draws, seed, start_at)
         !! Normal approximation of `marginal` at its maximum, corrected by importance sampling with
         !! `draws` points, repeated with the mean and covariance found if the weights are uneven. Gives the
         !! evidence, draws of all parameters and khat, above 0.7 of which the result is unreliable.
-        !! Student errors are treated as normal here.
+        !! Student errors are treated as normal here. Without draws only the evidence of the normal approximation
+        !! and `mode`, from where `start_at` can take up the search again.
         class(scaling_posterior_t), intent(inout) :: self
         integer, intent(in) :: draws
         integer(int64), intent(in) :: seed
+        real(dp), intent(in), optional :: start_at(:)
         integer, parameter :: tail_degrees = 5
         type(scaling_posterior_t) :: normal
         type(bfgs_result_t) :: result
@@ -831,13 +979,14 @@ contains
                 ! The density can have several maxima
                 allocate (start(s)); start = log(0.1_dp*5.0_dp**(k - 2))
                 if (pass > 1) start = best
+                if (present(start_at) .and. pass == 1) start = start_at
                 call bfgs_minimize(negative, start, normal, result, &
                     bfgs_options_t(gradient_tolerance=1e-8_dp))
                 if (result%gradient_norm < 1e-5_dp .and. -result%value > top) then
                     top = -result%value; self%mode = start; found = .true.
                 end if
                 deallocate (start)
-                if (pass > 1) exit
+                if (pass > 1 .or. present(start_at)) exit
             end do
             if (.not. found) return
             best = self%mode
@@ -845,6 +994,7 @@ contains
             if (.not. good) return
             self%mode = best
             call normal%marginal(best, f, up, good, m, precision)
+            self%log_evidence = f + 0.5_dp*s*ln_2pi - sum(log([(chol%lower(i, i), i=1, s)]))
             if (.not. self%errors) exit
             all = [best, m]
             do c = 1, size(normal%cell)
@@ -855,6 +1005,10 @@ contains
                 end associate
             end do
         end do
+        if (draws == 0) then
+            self%status = POSTERIOR_OK
+            return
+        end if
         self%cell = normal%cell
         ! Precision i that the data give each deviation s eta: eta has the variance 1/(1 + i s^2)
         allocate (inverse(size(m), size(m))); inverse = 0
@@ -897,12 +1051,10 @@ contains
                 points(:, k) = best + matmul(chol%lower, noise)
             end do
             good = .true.
-            !$omp parallel do private(f, up, valid) reduction(.and.: good) schedule(static)
+            !$omp parallel do private(f, valid) reduction(.and.: good) schedule(static)
             do k = 1, draws
-                allocate (up(s))
-                call normal%marginal(points(:, k), f, up, valid); good = good .and. valid
+                call evaluate(normal, points(:, k), f, valid); good = good .and. valid
                 weight(k) = f + 0.5_dp*(tail_degrees + s)*log(1 + smooth(k)/tail_degrees)
-                deallocate (up)
             end do
             !$omp end parallel do
             if (.not. good .and. pass == 1) return
@@ -947,7 +1099,7 @@ contains
         type(scaling_posterior_t), intent(in) :: normal
         type(rng_t), intent(inout) :: generator
         type(cholesky_factorization_t) :: precision
-        real(dp), allocatable :: m(:), g(:)
+        real(dp), allocatable :: m(:)
         real(dp) :: f
         integer :: k, i, first
         logical :: good
@@ -957,10 +1109,9 @@ contains
                 call rng_normal(generator, self%theta(i, k))
             end do
         end do
-        !$omp parallel do private(f, g, good, m, precision, i) schedule(static)
+        !$omp parallel do private(f, good, m, precision, i) schedule(static)
         do k = 1, size(self%theta, 2)
-            allocate (g(normal%scales))
-            call normal%marginal(self%theta(:normal%scales, k), f, g, good, m, precision)
+            call evaluate(normal, self%theta(:normal%scales, k), f, good, mean=m, factor=precision)
             ! precision = L L', so L^-T times independent normal numbers has the covariance
             associate (v => self%theta(first:, k), low => precision%lower)
                 do i = size(v), 1, -1
@@ -968,7 +1119,6 @@ contains
                 end do
                 v = m + v
             end associate
-            deallocate (g)
         end do
         !$omp end parallel do
     end subroutine complete
@@ -981,15 +1131,23 @@ contains
         type(cholesky_factorization_t), intent(out) :: factor
         logical, intent(out) :: good
         real(dp), parameter :: h = 1e-4_dp
-        real(dp) :: hessian(size(t), size(t)), up(size(t)), down(size(t)), g(size(t)), step(size(t)), f
+        real(dp) :: hessian(size(t), size(t)), g(size(t)), step(size(t)), f
+        real(dp) :: slope(size(t), size(t), 2)
         type(fortnum_status_t) :: status
-        integer :: pass, i
+        integer :: pass, i, side
+        logical :: valid
         do pass = 1, 20
-            do i = 1, size(t)
-                step = 0; step(i) = h
-                call problem%marginal(t + step, f, up, good); call problem%marginal(t - step, f, down, good)
-                hessian(:, i) = (down - up)/(2*h)
+            good = .true.
+            !$omp parallel do collapse(2) private(step, f, valid) reduction(.and.: good) schedule(static)
+            do side = 1, 2
+                do i = 1, size(t)
+                    step = t; step(i) = t(i) + merge(h, -h, side == 1)
+                    call problem%marginal(step, f, slope(:, i, side), valid); good = good .and. valid
+                end do
             end do
+            !$omp end parallel do
+            if (.not. good) return
+            hessian = (slope(:, :, 2) - slope(:, :, 1))/(2*h)
             hessian = 0.5_dp*(hessian + transpose(hessian))
             call factor%factorize(hessian, status); good = status%code == FORTNUM_OK
             if (.not. good) return
