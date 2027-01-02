@@ -94,6 +94,11 @@ program gen_edge_impurity
         /((1 + mi/mz)*ni*z**2*lnl), &
         num_r('1.47')*rat(10000000000000_int64, 1_int64)*mz*tz*sqrt(ti/mi)/(ni*z**2*lnl), &
         num_r('0.71')*rat(10000000000000_int64, 1_int64)*mz*ti*sqrt(ti/mi)/(ni*z**2*lnl)])
+    ! tau_s is that of a slow ion. The mean over a Maxwellian of the same temperature is longer by
+    ! (1 + mi/mz)**(3/2), since the faster ions of it collide less.
+    call w%emit('impurity_friction_time', ['mz ', 'mi ', 'ti ', 'ni ', 'z  ', 'lnl'], ['tau'], &
+        [num_r('1.47')*rat(10000000000000_int64, 1_int64)*mz*ti*sqrt(ti/mi)*sqrt(1 + mi/mz) &
+        /(ni*z**2*lnl)])
 
     ! --- exact step of the velocity-relaxation process --------------------
     a = sym('a')

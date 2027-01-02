@@ -37,6 +37,16 @@ pure elemental subroutine impurity_collision_times(mz, mi, ti, tz, ni, z, lnl, t
 end subroutine impurity_collision_times
 
 
+pure elemental subroutine impurity_friction_time(mz, mi, ti, ni, z, lnl, tau)
+    real(dp), intent(in) :: mz, mi, ti, ni, z, lnl
+    real(dp), intent(out) :: tau
+
+    tau = mz*ti*sqrt(ti/mi)*sqrt(mi/mz + 1)*int(z'00000D5E9C473800',kind=selected_int_kind(18))/ &
+        (lnl*ni*z**2)
+
+end subroutine impurity_friction_time
+
+
 pure elemental subroutine impurity_ou_step(a, decay, disp, var_v, cov, var_s)
     real(dp), intent(in) :: a
     real(dp), intent(out) :: decay, disp, var_v, cov, var_s

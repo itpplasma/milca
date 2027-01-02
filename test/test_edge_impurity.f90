@@ -1769,6 +1769,23 @@ contains
         ! m_i = 2 amu, the masses of the book's examples.
         call impurity_collision_times(12.0_dp, 2.0_dp, 50.0_dp, 50.0_dp, 1.0e19_dp, 4.0_dp, 15.0_dp, ts, tp, tt)
         call check('tau_s', ts, 15.75e-6_dp, 1e-3_dp)
+        ! Friction of a Maxwellian on another one of the same temperature: the slowing down of ions
+        ! of the speed v falls as (erf(x) - 2 x exp(-x^2)/sqrt(pi))/x^3, x = v/v_th of the field,
+        ! and counts with v^2.
+        do k = 1, 3
+            lam = 12/6.0_dp**(k - 1)
+            call impurity_collision_times(lam, 2.0_dp, 50.0_dp, 50.0_dp, 1.0e19_dp, 4.0_dp, 15.0_dp, ts, tp, tt)
+            call impurity_friction_time(lam, 2.0_dp, 50.0_dp, 1.0e19_dp, 4.0_dp, 15.0_dp, tp)
+            gl = 0; nt = 0
+            do z = 1, 4000
+                e0 = (z - 0.5_dp)*2e-3_dp
+                cs = e0*sqrt(2/lam)
+                coef = e0**4*exp(-e0**2)
+                nt = nt + coef
+                gl = gl + coef*0.75_dp*sqrt(pi)*(erf(cs) - 2*cs*exp(-cs**2)/sqrt(pi))/cs**3
+            end do
+            call check('tau_s over the friction time of a Maxwellian', ts/tp, gl/nt, 1e-5_dp)
+        end do
         ! Eqs. 6.35, 6.97 for C1+..C6+ at 10 eV, n = 1e19 (recomputed values
         ! to three digits; tolerance half a unit of the last digit)
         do z = 1, 6

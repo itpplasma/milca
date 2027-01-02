@@ -387,9 +387,10 @@ laws (P6) of the [profile solver](profile-transport.md), the harmonic \(b_{10}\)
 A trace of mass \(m_z\) with the charges \(k=1\dots Z\) in the plasma of (1) to (4), with ionisation \(I_k\) from \(k\) to \(k+1\) and recombination \(\alpha_{k+1}\) back:
 
 $$\nabla\cdot(n_kw_k\mathbf b-d_k\nabla_\parallel n_k\mathbf b-D\nabla_\perp n_k)=S_k+n_e\big(I_{k-1}n_{k-1}-(I_k+\alpha_k)n_k+\alpha_{k+1}n_{k+1}\big), \tag{18}$$
-$$w_k=u+\frac{\tau_k}{m_z}\big(keE_\parallel+0.71k^2\nabla_\parallel T_e+\beta_k\nabla_\parallel T_i\big),\qquad d_k=\frac{\tau_kT_i}{m_z}. \tag{19}$$
+$$w_k=u+\frac{\tau_k}{m_z}\big(keE_\parallel+0.71k^2\nabla_\parallel T_e+(\beta_k-1)\nabla_\parallel T_i\big),\qquad d_k=\frac{\tau_kT_i}{m_z}. \tag{19}$$
 
-\(\tau_k\), \(\beta_k\) are those of the [edge impurities](edge-impurities.md). The inertia of (2) is dropped, \(d_k\) is limited to the thermal speed times \(L_c\), and the
+\(\beta_k\) is that of the [edge impurities](edge-impurities.md). The pressure \(n_kT_i\) takes the 1 from it and gives \(d_k\). \(\tau_k=\tau_s(1+m_i/m_z)^{3/2}\) is the friction time of a Maxwellian at \(T_i\), \(\tau_s\) there that of a slow ion, with the
+Coulomb logarithm of the node, as for the heat. The inertia of (2) is dropped, \(d_k\) is limited to the thermal speed times \(L_c\), and the
 ions reach the wall with the speed of sound of the plasma. The flux of a leg is that of the exact solution between its ends, split into a flow \(w_k\) from the
 upstream end with the positive weights and a conduction with the \(6\times6\) weights of the heat. The conduction can leave \(n_k<0\) where the density
 falls over a cell, down to \(-10^{-3}\) of the maximum in the test and not in the tokamak below on 44 × 72 nodes. On closed
@@ -632,6 +633,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
 | charges with one density behind the inner surface for two potentials there (`charge_drifts`) | the same |
 | charge 1 and 2 that stream freely, electrons of the fuel against the same number with up to \(e^2\) from an impurity (`charge_states`) | \(10^{-4}\) |
+| a part of the fuel named impurity of its mass and charge, between plates with uneven temperatures and even pressure: share of the fuel, exact constant, 75 and 225 planes (`charge_states`) | \(9\cdot10^{-4}\), \(1.1\cdot10^{-4}\). Without the pressure of \(\nabla T_i\) the test fails |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | momentum that ions of charge 1 carry out of each node between plates in a field that drives them at 78 times the speed of the fuel, exact \(m_zu\) per ion made (`charge_states`) | \(10^{-12}\) |
 | the same with the speed of the fuel in E x B, diffusion and losses at the side (`charge_drifts`) | \(10^{-6}\) |
