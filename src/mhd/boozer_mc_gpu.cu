@@ -434,7 +434,7 @@ template<class R> int fill(memory& mem, field<R>& f, const int* n, const double*
     return 0;
 }
 // Markers and sums go to the card and come back
-template<class R> int run(const field<R>& f, control c, plasma p, gas g, tally sum, marker* markers)
+template<class R> int run(const field<R>& f, control c, plasma p, gas g, tally sum, marker* markers, int stop)
 {
     memory mem; marker* all; int *lane, *next, *active; bool full = p.on || sum.on || g.n || c.outside;
     if (c.lanes > c.markers) c.lanes = c.markers;
@@ -449,8 +449,8 @@ template<class R> int run(const field<R>& f, control c, plasma p, gas g, tally s
         if (sum.rates) TRY(mem.copy(&sum.rate, rate, (size_t)sum.rates*(sum.n - Q_REACTION)*sum.shells));
         TRY(mem.copy(&sum.shell, shell_, cells)); TRY(mem.copy(&sum.lost, lost_, lost)); TRY(mem.copy(&sum.alive, alive_, alive));
     }
-    // With work for the host the last half of the lanes does not wait for its slowest marker
-    for (int left = l; left > (g.n || c.outside ? l/2 : 0);) {
+    // The last `stop` lanes do not wait for their slowest marker
+    for (int left = l, once = 1; once || left > stop; once = 0) {
         TRY(cudaMemset(active, 0, sizeof(int)));
         if (full) follow<R, true><<<blocks(l), BLOCK>>>(f, c, p, g, sum, all, lane, next, active);
         else follow<R, false><<<blocks(l), BLOCK>>>(f, c, p, g, sum, all, lane, next, active);
@@ -497,7 +497,7 @@ int boozer_gpu_create(int single, const int* n, const double* p, const double* c
 void boozer_gpu_destroy(void* handle) { delete (device*)handle; }
 // Follows the markers until they end or need the host, those of the kind 0 go on in the next call. n: markers, lanes, attempts, collisions,
 // cells of the profiles, species, steps between collisions, sums, size of a cell of them, shells, ages, batches, energies of the reaction
-// rates, nodes of the atoms, ways outside. p: control, mass, charge [C], thermal energy over T, share of the collision time, Coulomb
+// rates, nodes of the atoms, ways outside, markers that may be left. p: control, mass, charge [C], thermal energy over T, share of the collision time, Coulomb
 // logarithm, constant of the Debye length, lowest temperature and speed, lowest energy and spacing of the rates, keV/u over speed^2.
 // species: mass, charge [C] and share of each
 int boozer_gpu_run(void* handle, const int* n, const double* p, const double* species, const double* profile, const double* atoms,
@@ -518,7 +518,7 @@ int boozer_gpu_run(void* handle, const int* n, const double* p, const double* sp
         sum.rate = (double*)rate; sum.lowest = p[14]; sum.spacing = p[15]; sum.charge = p[7]; if (sum.n - Q_REACTION > CHANNELS) return 1;
         sum.shell = shell; sum.lost = lost; sum.alive = alive;
     }
-    return d->single ? run(d->f, c, q, g, sum, (marker*)markers) : run(d->d, c, q, g, sum, (marker*)markers);
+    return d->single ? run(d->f, c, q, g, sum, (marker*)markers, n[15]) : run(d->d, c, q, g, sum, (marker*)markers, n[15]);
 }
 int boozer_gpu_jvp(void* handle, int n, int steps, double km, const double* w, const double* h, double* y, const double* dx, double* dy)
 {

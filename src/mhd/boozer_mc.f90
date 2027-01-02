@@ -36,6 +36,7 @@ module milca_boozer_mc
     public :: boozer_mc_field_t, boozer_mc_field, boozer_mc_profiles, boozer_mc_control_t, &
         boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, boozer_mc_drift, boozer_mc_tally_t, &
         boozer_mc_exchange_t, boozer_mc_outside_t, boozer_mc_births, boozer_mc_tally_start, &
+        boozer_mc_state_t, boozer_mc_finish, &
         boozer_mc_tally_end, boozer_mc_tally_away, boozer_mc_swap, boozer_mc_away
     integer, parameter, public :: BOOZER_MC_OK = 0, BOOZER_MC_BAD_INPUT = 1, BOOZER_MC_CHART = 2
     integer, parameter, public :: END_TIME = 1, END_THERMAL = 2, END_LOST = 3, &
@@ -73,6 +74,9 @@ module milca_boozer_mc
         type(tensor_bspline_t) :: b
         !> iota and G [T m], and I over s
         type(cubic_spline_t) :: flux, current
+        !> both in cell c of the radius, (c - 3/2) h <= r <= (c - 1/2) h: iota, G and I as powers of
+        !> (s - low)/width, which the orbits take without a search. Quantity, power, cell
+        real(dp), allocatable :: surfaces(:, :, :), low(:), width(:)
         !> smallest |B| and dV/ds up to a factor at r
         real(dp), allocatable :: weakest(:), density(:)
         !> electron density [m^-3], temperatures of electrons and ions [J] and births over r
@@ -124,6 +128,17 @@ module milca_boozer_mc
         !> (2, TALLY_PROMPT .. TALLY_EXCHANGE, age, batch), and of the ions alive at the edges
         !> of the ages (2, edge, batch)
         real(dp), allocatable :: shell(:, :, :, :), lost(:, :, :, :), alive(:, :, :)
+    end type
+
+    !> Ion number marker on its way, between two steps: y and w = mu/(Z e), speed, time, next step h and
+    !> error of the last one, angle around the axis and turning points, optical depth up to the next
+    !> charge exchange, its group of collisions (due, left, allowed and pause of follow), random
+    !> numbers, steps so far, and whether the last one was rejected.
+    type :: boozer_mc_state_t
+        integer :: marker = 0, turns = 0, steps = 0
+        real(dp) :: y(4), w, speed, t, h, error, swept, depth, due, left, allowed, pause
+        logical :: rejected = .false.
+        type(rng_t) :: random
     end type
 
     !> Atoms of hydrogen at rest, of which an ion of hydrogen takes the electron, with the density
@@ -263,6 +278,7 @@ contains
         if (m /= 0) return
         call cubic_spline_init(f%r**2, profile(:, :2), f%flux, m)
         if (m /= 0) return
+        call surface_cells(f)
         ! root mean square of the change along the field over that of |B|
         allocate (x(3, n(2)*n(3)), value(2, n(2)*n(3)), df(3, 2, n(2)*n(3)))
         do j = n(1)/4, n(1), max(n(1)/8, 1)
@@ -279,6 +295,29 @@ contains
         end do
         status = BOOZER_MC_OK
     end subroutine boozer_mc_field
+
+    !> flux and current of f as powers of s in each cell of the radius.
+    subroutine surface_cells(f)
+        type(boozer_mc_field_t), intent(inout) :: f
+        real(dp) :: ends(3, 2), slopes(3, 2)
+        integer :: c, k
+        f%low = [0.0_dp, f%r(:size(f%r) - 1)**2]
+        f%width = f%r**2 - f%low
+        allocate (f%surfaces(3, 0:3, size(f%r)))
+        do c = 1, size(f%r)
+            do k = 1, 2
+                associate (s => f%low(c) + (k - 1)*f%width(c))
+                    call cubic_spline_eval(f%flux, s, ends(:2, k), slopes(:2, k))
+                    call cubic_spline_eval(f%current, s, ends(3:, k), slopes(3:, k))
+                end associate
+            end do
+            slopes = slopes*f%width(c)
+            f%surfaces(:, 0, c) = ends(:, 1)
+            f%surfaces(:, 1, c) = slopes(:, 1)
+            f%surfaces(:, 2, c) = 3*(ends(:, 2) - ends(:, 1)) - 2*slopes(:, 1) - slopes(:, 2)
+            f%surfaces(:, 3, c) = 2*(ends(:, 1) - ends(:, 2)) + slopes(:, 1) + slopes(:, 2)
+        end do
+    end subroutine surface_cells
 
     !> Below s = core the harmonics m of q = |B| or B_r/r in theta are r^m times a
     !> cubic in s fitted to the radii outside, as libneo does for the harmonics of an
@@ -420,6 +459,28 @@ contains
         status = BOOZER_MC_OK
     end subroutine boozer_mc_run
 
+    !> The ions in states to their end, as boozer_mc_run would do with them. ends and tally are those of
+    !> all ions, states returns the number of steps.
+    subroutine boozer_mc_finish(f, ions, particle, charge, control, states, ends, tally, exchange, &
+            outside)
+        type(boozer_mc_field_t), intent(in) :: f
+        type(mc_plasma_t), intent(in) :: ions
+        type(mc_particle_t), intent(in) :: particle
+        real(dp), intent(in) :: charge
+        type(boozer_mc_control_t), intent(in) :: control
+        type(boozer_mc_state_t), intent(inout) :: states(:)
+        type(boozer_mc_end_t), intent(inout) :: ends(:)
+        type(boozer_mc_tally_t), intent(inout), optional :: tally
+        class(boozer_mc_exchange_t), intent(in), optional :: exchange
+        class(boozer_mc_outside_t), intent(in), optional :: outside
+        integer :: next
+        next = 0
+        !$omp parallel
+        call follow(f, ions, particle, charge, control, next, ends, tally=tally, exchange=exchange, &
+            outside=outside, states=states)
+        !$omp end parallel
+    end subroutine boozer_mc_finish
+
     !> Empty sums for the births in ends, with those outside of the edge lost at once.
     subroutine boozer_mc_tally_start(tally, ends, charge, control, status)
         type(boozer_mc_tally_t), intent(inout) :: tally
@@ -453,9 +514,9 @@ contains
         status = BOOZER_MC_OK
     end subroutine boozer_mc_tally_start
 
-    !> The markers of one thread. next is the last marker taken by any thread.
+    !> The markers of one thread. next is the last marker, or state, taken by any thread.
     subroutine follow(f, ions, particle, charge, control, next, ends, given, tally, &
-            exchange, outside)
+            exchange, outside, states)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -467,6 +528,7 @@ contains
         type(boozer_mc_tally_t), intent(inout), optional :: tally
         class(boozer_mc_exchange_t), intent(in), optional :: exchange
         class(boozer_mc_outside_t), intent(in), optional :: outside
+        type(boozer_mc_state_t), intent(inout), optional :: states(:)
         type(boozer_mc_tally_t) :: mine
         type(rk54_state4_t) :: s(lanes)
         type(rk54_controls4_t) :: step(lanes)
@@ -483,7 +545,8 @@ contains
         ! optical depth up to the next charge exchange, angle swept about the axis, turning points
         real(dp), dimension(lanes) :: depth, swept
         integer, dimension(lanes) :: turns
-        integer, dimension(lanes) :: marker, wait
+        ! number of the marker, and of its state
+        integer, dimension(lanes) :: marker, from_state, wait
         integer :: active, k, request
         real(dp) :: edge
         logical :: fresh
@@ -768,6 +831,8 @@ contains
                 if (present(tally)) call boozer_mc_tally_end(mine, marker(k), kind, &
                     hypot(y(1, k), y(2, k)), t, e%weight*[1.0_dp, e%energy], e%prompt)
             end associate
+            if (present(states)) states(from_state(k))%steps = states(from_state(k))%steps &
+                + s(k)%naccepted + s(k)%nrejected
             call fill(k, fresh)
             if (fresh) k = k + 1
         end subroutine finish
@@ -785,7 +850,8 @@ contains
                 m = next
                 !$omp end atomic
                 fresh = m <= size(ends)
-                if (.not. fresh) exit
+                if (present(states)) fresh = m <= size(states)
+                if (.not. fresh .or. present(states)) exit
                 if (ends(m)%kind == 0) exit ! else lost at birth
             end do
             if (.not. fresh) then
@@ -797,11 +863,16 @@ contains
                 last(lane) = last(active); pause(lane) = pause(active); wait(lane) = wait(active)
                 before(lane) = before(active); from(:, lane) = from(:, active)
                 depth(lane) = depth(active); swept(lane) = swept(active)
-                turns(lane) = turns(active)
+                turns(lane) = turns(active); from_state(lane) = from_state(active)
                 active = active - 1
                 return
             end if
             active = max(active, lane)
+            if (present(states)) then
+                call resume(lane, states(m))
+                from_state(lane) = m
+                return
+            end if
             marker(lane) = m
             call marker_rng(control%seed, m, g(lane))
             if (present(given)) then
@@ -833,6 +904,22 @@ contains
             end if
             ends(m)%s = start(1)**2 + start(2)**2; ends(m)%pitch = pitch; ends(m)%b = b(lane)
         end subroutine fill
+
+        subroutine resume(lane, o)
+            integer, intent(in) :: lane
+            type(boozer_mc_state_t), intent(in) :: o
+            marker(lane) = o%marker; g(lane) = o%random
+            last(lane) = o%speed; w(lane) = o%w; pause(lane) = o%pause
+            call scales(lane)
+            call rk54_initialize4(s(lane), o%t, o%y, o%h)
+            s(lane)%first_step = o%steps == 0
+            s(lane)%after_reject = o%rejected
+            s(lane)%previous_error = o%error
+            y(:, lane) = o%y; before(lane) = o%t; from(:, lane) = o%y
+            wait(lane) = control%collision_steps
+            due(lane) = o%due; left(lane) = o%left; allowed(lane) = o%allowed
+            swept(lane) = o%swept; turns(lane) = o%turns; depth(lane) = o%depth
+        end subroutine resume
     end subroutine follow
 
     !> Charge exchange of an ion at y with w = mu/(Z e): flight of the atom to where it is an ion again,
@@ -928,20 +1015,27 @@ contains
         real(dp), intent(in) :: km, w(:), y(:, :)
         real(dp), intent(out) :: d(:, :), b(:)
         real(dp) :: p(3, size(w)), value(2, size(w)), slope(3, 2, size(w)), flux(3, size(w)), &
-            flux_s(3, size(w))
-        real(dp), dimension(size(w)) :: r
+            flux_s(3, size(w)), z
+        real(dp), dimension(size(w)) :: r, cosine, sine
         type(fortnum_status_t) :: fs
-        integer :: k
-        r = max(hypot(y(1, :), y(2, :)), axis)
+        integer :: k, c
+        r = sqrt(y(1, :)**2 + y(2, :)**2)
+        cosine = merge(y(1, :), 1.0_dp, r > 0)/merge(r, 1.0_dp, r > 0)
+        sine = y(2, :)/merge(r, 1.0_dp, r > 0)
+        r = max(r, axis)
         p(1, :) = r
         p(2, :) = atan2(y(2, :), y(1, :))
         p(3, :) = y(3, :)
         call tensor_bspline_eval_grad(f%b, p, value, slope, fs)
         do k = 1, size(w)
-            call cubic_spline_eval(f%flux, r(k)**2, flux(:2, k), flux_s(:2, k))
-            call cubic_spline_eval(f%current, r(k)**2, flux(3:, k), flux_s(3:, k))
+            c = min(int(r(k)*(size(f%r) - 0.5_dp) + 0.5_dp) + 1, size(f%r))
+            z = (r(k)**2 - f%low(c))/f%width(c)
+            flux(:, k) = f%surfaces(:, 0, c) + z*(f%surfaces(:, 1, c) + z*(f%surfaces(:, 2, c) &
+                + z*f%surfaces(:, 3, c)))
+            flux_s(:, k) = (f%surfaces(:, 1, c) + z*(2*f%surfaces(:, 2, c) &
+                + 3*z*f%surfaces(:, 3, c)))/f%width(c)
         end do
-        call boozer_rates(cos(p(2, :)), sin(p(2, :)), r, y(4, :), w, km, value(1, :), slope(1, 1, :), &
+        call boozer_rates(cosine, sine, r, y(4, :), w, km, value(1, :), slope(1, 1, :), &
             slope(2, 1, :), slope(3, 1, :), value(2, :), slope(2, 2, :), slope(3, 2, :), &
             flux(1, :), flux(2, :), flux(3, :), flux_s(2, :), flux_s(3, :), f%psi_s, &
             d(1, :), d(2, :), d(3, :), d(4, :))
