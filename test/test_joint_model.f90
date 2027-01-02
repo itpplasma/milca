@@ -4,6 +4,7 @@ program test_joint_model
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_rng, only: rng_t, rng_seed, rng_normal
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
+    use fortinfer_gaussian, only: gaussian_logpdf
     use milca_joint_model
     use milca_plasma_response
     implicit none
@@ -19,6 +20,7 @@ program test_joint_model
     integer, parameter :: draws = 4000
     real(dp), allocatable :: cloud(:, :)
     real(dp) :: y(unknowns)
+    real(dp) :: solved(measured, n), covariance(CENTRE_I, CENTRE_I)
     integer :: k, i, j
     logical :: good, failed = .false.
 
@@ -115,6 +117,19 @@ program test_joint_model
         end do
     end do
     call world%density(x, best, good)
+    ! The exact numbers replace the surfaces and their error, against the normal distribution of the first device
+    call world%solve(x, solved, good)
+    call check('exact numbers', maxval(abs(solved - exact(:measured, :))), 1e-7_dp)
+    call world%density(x, by, good, exact=solved)
+    do i = 1, CENTRE_I
+        do j = 1, CENTRE_I
+            covariance(i, j) = sum(group(i, :, 1)*gv*group(j, :, 1)) + sum(row(i, :, 1)*rv(:, 1)*row(j, :, 1))
+        end do
+        covariance(i, i) = covariance(i, i) + 0.1_dp**2*merge(1.0_dp, exp(2*x(ERROR_SCALE)), i == ENERGY)
+    end do
+    call gaussian_logpdf(world%row(1)%y(:CENTRE_I), exact(:CENTRE_I, 1), covariance, worst, status)
+    call check('density with exact numbers', abs(by(1) - worst), 1e-5_dp)
+    call check('which differs from the surfaces', 1e-3_dp/abs(best(1) - worst), 1.0_dp)
     world%row(2)%counts = .false.
     call world%density(x, by, good)
     call check('a device that does not count', abs(by(2)) + abs(by(1) - best(1)) + abs(by(3) - best(3)), 1e-12_dp)

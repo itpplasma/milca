@@ -108,8 +108,31 @@ From launched power and fuel to fusion power, losses and loads, for thin startup
 | D11 ([EP11 to EP14](prediction-roadmap.md#steps)) | scaling laws and typical ranges below \(10^{19}\) m\(^{-3}\) and 0.5 MW and for larger stellarators, configuration factor only from measures whose trend inside the devices agrees with that [between them](scaling-laws.md#trends-inside-and-between-devices), which the effective ripple fails | laws without data there, factor unknown for devices not built. [Typical ranges](../doc/user/quantities/plasmas.md) and the [error outside of the data](confinement-laws.md#outside-of-the-data) for H-modes of tokamaks done | the interval for a new device holds the scatter between and inside devices and covers devices left out as often as it states, every use outside of the data warns and widens its error |
 | D12 | one documented bundle of equilibrium, coils, wall, profiles, launchers and beams for import and export | [bundle with import, export, run and comparison](plasma-bundle.md), each thermal ion a species of the bootstrap current. Open: bootstrap current of STEP against JETTO, ion cyclotron waves, neutron load on meshes, a stellarator through `run` | a bundle written by others runs without code, and its round trip changes nothing |
 | D13 | complete discharges without a fitted coefficient | components validated one by one | beam-heated tokamak, D-T discharge, W7-X with waves and with beams, startup of a stellarator, ITER and a stellarator reactor, each with its error budget |
+| D14 | [whole discharge](#whole-discharge) from breakdown to ramp-down with every event that can end it | parts for given states, no program that follows one discharge through them | the steps S1 to S8 below |
 
-D1 comes first. D2, D3, D5 to D8 and D11 run side by side. D4 follows D3, D9 follows D2 and D8, D10 follows D9, D12 follows D1, D13 is last.
+D1 comes first. D2, D3, D5 to D8 and D11 run side by side. D4 follows D3, D9 follows D2 and D8, D10 follows D9, D12 follows D1, D13 follows
+them and D14 is last.
+
+#### Whole discharge
+
+A tokamak or stellarator can fail before it reaches its steady state. One program advances profiles, current, equilibrium, coils and
+heating in time, and asks the existing stability and edge models at each step for their margins. An event changes the state, such as the
+profiles after a sawtooth crash, or ends the discharge. The teaching model of a tokamak discharge with disruptions stays separate, since its models are
+simplified.
+
+| | Step | Exists | Missing | Done when |
+|---|---|---|---|---|
+| S1 | ramp of current, shape, density and heating, and ramp-down | profiles and current in time (D9), flux of the ramp | sequence of equilibria with free boundary and moving surfaces, currents in coils and wall, ion species, rotation | flux, energy and particles close over the ramp, one published ramp-up of a tokamak and one of a stellarator |
+| S2 | breakdown and burn-through | [start with cyclotron waves](cyclotron-start-up.md) | Ohmic breakdown, ionisation and radiation of impurities in the cold plasma | published limits of pressure, loop voltage and wave power |
+| S3 | margins along the discharge | ideal, resistive, wall and [vertical](vertical-stability.md) modes of a given state, [density limit](density-limit.md) | automatic evaluation at each step with error and time to the limit | the first limit crossed is the one observed in published discharges, and quiet discharges raise no alarm |
+| S4 | radiative collapse | collapse time of evolving profiles | transport of charge states, coupled edge, recovery after less fuelling | collapses of W7-X and of a tokamak in time and density |
+| S5 | islands | width and stability of a given state, nonlinear MHD | growth in time with bootstrap and polarisation current, rotation, locking to error fields, islands at the edge of a stellarator that move with the bootstrap current | growth and saturation against nonlinear MHD and a published discharge |
+| S6 | sawteeth, transition to H-mode and back, edge-localised modes | height of the [edge barrier](edge-barrier.md) | trigger, crash and recovery of each, heat pulse on the wall | period and lost energy of published discharges |
+| S7 | disruption, vertical displacement and quench, loss of a stellarator plasma | [current quench with runaway electrons](disruption-runaways.md) | trigger from S3 to S6, loads on wall and coils | published quench times and runaway currents |
+| S8 | control and planning | derivatives of profiles in all inputs and in the shape of the heating | derivatives through current and equilibrium, position and profile control, search for a path that keeps every margin | a planned path beats the given one in the same model and keeps its margins under the uncertainties of the inputs |
+
+S1 and S3 come first, since they give every later step its state and its alarm. S4 and S5 follow for both kinds of device, S6 and S7 for
+tokamaks, S2 and S8 last. Events are switched on one at a time, and without them the program equals that of D9.
 
 The state of each model of a discharge at these rungs is on [one page](../doc/user/quantities/confidence.md), gaps first.
 

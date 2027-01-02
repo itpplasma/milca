@@ -12,7 +12,8 @@ module milca_joint_model
     use milca_plasma_response
     implicit none
     private
-    public :: joint_model_t, joint_plasma_t, joint_prior_t, joint_likelihood, joint_unknowns
+    public :: joint_model_t, joint_plasma_t, joint_prior_t, joint_likelihood, joint_posterior_density, &
+        joint_unknowns, normal_share
 
     integer, parameter, public :: CONVENTIONAL = 1, SPHERICAL = 2, STELLARATOR = 3, classes = 3
     !> Unknowns. The transfer is the spread between the classes, the next three are the deviations of the classes in
@@ -91,6 +92,7 @@ module milca_joint_model
         procedure :: rows => joint_rows
         procedure :: density => joint_density
         procedure :: window => joint_window
+        procedure :: solve => joint_solve
         procedure :: simulate => joint_simulate
     end type joint_model_t
 
@@ -457,14 +459,68 @@ contains
         there(EDGE) = change(EDGE) + e
     end function moved
 
-    subroutine joint_density(self, x, by_device, good, deviation, covariance, expected)
+    subroutine joint_solve(self, x, y, good)
+        !! ln of the numbers of each plasma without deviations from the exact equations
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(unknowns)
+        real(dp), intent(out) :: y(:, :)
+        logical, intent(out) :: good
+        real(dp) :: value(responses), change(changes)
+        type(size_law_t) :: law
+        type(barrier_law_t) :: top
+        integer :: k
+        logical :: fine, failed
+        law = self%law(x); top = self%barrier_law(x); failed = .false.
+        !$omp parallel do schedule(dynamic) private(value, change, fine) shared(failed)
+        do k = 1, size(self%row)
+            if (failed) cycle
+            change = self%shift(x, self%row(k)%class, self%row(k)%border_known)
+            call plasma_response(self%row(k)%plasma, change, law, value, fine, top=top)
+            y(:, k) = value(:measured)
+            if (.not. fine) failed = .true.
+        end do
+        good = .not. failed
+    end subroutine joint_solve
+
+    subroutine joint_posterior_density(n, u, f, context, status)
+        !! For importance_sample: ln of the density of the measurements times the prior, in the normal coordinates u of the
+        !! unknowns. The plasmas solve the exact equations, and the surfaces only give the effect of the deviations
+        integer, intent(in) :: n
+        real(dp), intent(in) :: u(n)
+        real(dp), intent(out) :: f
+        class(*), intent(inout) :: context
+        type(fortnum_status_t), intent(out) :: status
+        logical :: good
+        f = -huge(1.0_dp); good = .false.
+        select type (context)
+        type is (joint_model_t)
+            block
+                real(dp) :: by_device(size(context%device)), exact(measured, size(context%row)), x(unknowns)
+                x = joint_unknowns(context%prior, normal_share(u))
+                call context%solve(x, exact, good)
+                if (good) call context%density(x, by_device, good, exact=exact)
+                f = sum(by_device) - 0.5_dp*sum(u**2) - 0.5_dp*n*log(2*acos(-1.0_dp))
+            end block
+        end select
+        call status_set(status, merge(FORTNUM_OK, FORTNUM_DOMAIN_ERROR, good), '')
+    end subroutine joint_posterior_density
+
+    elemental real(dp) function normal_share(z)
+        !! Probability of a normal variable below z
+        real(dp), intent(in) :: z
+        normal_share = 0.5_dp*erfc(-z/sqrt(2.0_dp))
+    end function normal_share
+
+    subroutine joint_density(self, x, by_device, good, deviation, covariance, expected, exact)
         !! ln of the density of the measurements of each device. deviation, covariance: of the deviations of each device after
-        !! its measurements. expected: mean of every logarithm without deviations
+        !! its measurements. expected: mean of every logarithm without deviations. exact: the same by joint_solve, used in place of
+        !! the surfaces and their error
         class(joint_model_t), intent(in) :: self
         real(dp), intent(in) :: x(unknowns)
         real(dp), intent(out) :: by_device(:)
         logical, intent(out) :: good
         real(dp), intent(out), optional :: deviation(:, :), covariance(:, :, :), expected(:, :)
+        real(dp), intent(in), optional :: exact(:, :)
         real(dp), allocatable :: mean(:, :), row(:, :, :), row_variance(:, :), group(:, :, :), variance(:, :)
         real(dp), allocatable :: r(:), v(:), a(:, :), b(:, :)
         real(dp) :: group_variance(per_device), value, m(per_device), c(per_device, per_device), root(per_row)
@@ -477,6 +533,9 @@ contains
         by_device = -huge(1.0_dp)
         if (present(expected)) expected = mean
         if (.not. good) return
+        if (present(exact)) then
+            mean = exact; variance = variance - self%rms(:measured, :)**2
+        end if
         do g = 1, size(self%device)
             first = [1]; count_ = 0
             do k = 1, n

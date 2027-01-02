@@ -7,7 +7,9 @@ program joint_posterior
     use fortnum_rng, only: rng_t, rng_seed, rng_normal, rng_uniform
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use fortinfer_nested, only: nested_options_t, nested_result_t, nested_sample
+    use fortinfer_importance, only: importance_options_t, importance_result_t, importance_sample
     use fortinfer_psis, only: psis_smooth
+    use fortinfer_tails, only: normal_quantile
     use milca_joint_model
     use milca_plasma_response
     use milca_profile_case, only: profile_case_t, profile_case_read
@@ -24,24 +26,23 @@ program joint_posterior
     type(target_t), allocatable :: goal(:)
     type(nested_options_t) :: options
     type(nested_result_t) :: fit
+    type(importance_result_t) :: final
     type(fortnum_status_t) :: status
     character(1024) :: input, table, prefix
     character(32) :: left_out(most), prior_name(most)
     real(dp) :: prior_scale(most), prior_centre(most), within(EDGE), truth(unknowns)
-    logical :: exact !! weights of the exact equations for the draws
-    integer :: points, cells, seed, live, batch, slices, draws, synthetic
+    integer :: points, cells, seed, live, batch, draws, synthetic, samples, rounds
+    real(dp) :: effective
     real(dp) :: alpha_effect !! width of the effect of alpha heating on turbulence, for which there is no measurement
     logical :: use_energy, use_temperature, use_centre, sample
-    real(dp), allocatable :: x(:, :), weight(:)
+    real(dp), allocatable :: x(:, :), found(:), weight(:)
     real(dp) :: off(measured)
-    real(dp), allocatable :: ratio(:)
-    integer, parameter :: passes = 6
+    integer, parameter :: passes = 4
     real(dp), parameter :: enough = 0.035_dp
-    integer :: outside
-    integer :: k, pass, missing
+    integer :: k, pass, outside
     integer(int64) :: t0, t1, rate
-    namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, within, points, exact, cells, seed, &
-        live, batch, slices, draws, synthetic, use_energy, use_temperature, use_centre, sample, alpha_effect
+    namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, within, points, cells, seed, &
+        live, batch, draws, samples, rounds, effective, synthetic, use_energy, use_temperature, use_centre, sample, alpha_effect
     call get_command_argument(1, input)
     call system_clock(t0, rate)
     call read_input()
@@ -53,35 +54,27 @@ program joint_posterior
     call stamp('surfaces', points)
     if (synthetic > 0) call make_data()
     if (.not. sample) stop
-    ! Rough posteriors show where the surfaces have to be good, until the exact model confirms them there
+    ! Rough posteriors on the surfaces show where these have to be good
     do pass = 1, passes
-        options = nested_options_t(live=100, batch=batch, slices=20, draws=500, seed=int(seed + 100*pass, int64))
+        options = nested_options_t(live=live, batch=batch, slices=20, draws=500, seed=int(seed + 100*pass, int64))
         call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
         if (status%code /= FORTNUM_OK) call fail(status%msg)
+        if (allocated(x)) deallocate (x)
         allocate (x(unknowns, size(fit%u, 2)))
         do k = 1, size(x, 2)
             x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
         end do
-        call at_draws(32, off, ratio, missing)
-        print '(a, 7f8.4, a, i0, a)', '# error of the surfaces at draws of a rough posterior', off, ', ', outside, ' of 32 at the edge of the window'
-        if (sqrt(sum(off**2)/measured) < enough .and. outside < 4) exit
+        call check_surfaces(32, off, outside)
+        print '(a, f9.2, a, 7f8.4, a, i0, a)', 'ln evidence on the surfaces ', fit%log_evidence, ', their error at draws', off, ', ', &
+            outside, ' of 32 at the edge of the window'
+        if (pass == passes .or. (sqrt(sum(off**2)/measured) < enough .and. outside < 8)) exit
         call model%learn(sum(x, 2)/size(x, 2), within, points, int(seed + pass, int64), status, draws=x)
         if (status%code /= FORTNUM_OK) call fail(status%msg)
         call report_surfaces()
         call stamp('surfaces around the posterior', points)
-        deallocate (x)
     end do
-    if (allocated(x)) deallocate (x)
-    options = nested_options_t(live=live, batch=batch, slices=slices, draws=draws, seed=int(seed, int64) + 77_int64)
-    call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
-    if (status%code /= FORTNUM_OK) call fail(status%msg)
-    call stamp('nested sampling', int(fit%evaluations))
-    allocate (x(unknowns, size(fit%u, 2)))
-    do k = 1, size(x, 2)
-        x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
-    end do
-    if (exact) call correct()
-    call stamp('exact model', size(x, 2))
+    call sample_exact()
+    call stamp('exact model', size(final%weight))
     call summary()
     call fits()
     if (size(goal) > 0) call predict()
@@ -103,7 +96,8 @@ contains
             share, peaking
         table = ''; prefix = 'joint'; left_out = ''; prior_name = ''; prior_scale = 1; prior_centre = 0
         within = [1.3_dp, 1.3_dp, 1.1_dp, 0.3_dp, 0.25_dp, 0.3_dp, 0.5_dp, 0.3_dp, 0.6_dp]
-        points = 900; exact = .true.; cells = 40; seed = 1; live = 400; batch = 32; slices = 0; draws = 2000; synthetic = 0
+        points = 900; cells = 40; seed = 1; live = 100; batch = 32; draws = 2000; synthetic = 0
+        samples = 600; rounds = 12; effective = 1000
         use_energy = .true.; use_temperature = .true.; use_centre = .true.; sample = .true.; alpha_effect = 0.2_dp
         open (newunit=io, file=trim(input), status='old', action='read', iostat=st)
         if (st /= 0) call fail('cannot open '//trim(input))
@@ -217,29 +211,40 @@ contains
     end subroutine report_surfaces
 
     subroutine make_data()
-        !! Measurements of a world drawn from the prior
+        !! Measurements of a world drawn from the prior, by the exact equations
+        type(joint_model_t) :: world
         type(rng_t) :: generator
-        real(dp) :: u(unknowns)
-        integer :: k, tries
+        real(dp) :: u(unknowns), exact(measured, size(model%row)), expected(measured, size(model%row)), by(size(model%device))
+        integer :: k, i, tries
         logical :: good
         call rng_seed(generator, int(synthetic, int64), status)
-        do tries = 1, 1000
+        do tries = 1, 100
             do k = 1, unknowns
                 call rng_uniform(generator, u(k))
             end do
             truth = joint_unknowns(model%prior, u)
-            call model%simulate(truth, generator, good)
+            call model%solve(truth, exact, good)
+            if (.not. good) cycle
+            ! Surfaces around this world for the effect of the deviations
+            world = model
+            call world%learn(truth, 0.5_dp*within, points, int(seed, int64), status)
+            good = status%code == FORTNUM_OK
+            if (good) call world%density(truth, by, good, expected=expected)
+            world%rms = 0
+            if (good) call world%simulate(truth, generator, good)
             if (good) exit
         end do
         if (.not. good) call fail('no synthetic world')
+        do i = 1, size(model%row)
+            where (model%row(i)%error > 0) model%row(i)%y = world%row(i)%y + exact(:, i) - expected(:, i)
+        end do
+        print '(a, i0)', '# world drawn from the prior after tries: ', tries
     end subroutine make_data
 
     subroutine summary()
         integer :: io, k
         allocate (weight(size(x, 2))); weight = 1.0_dp/size(weight)
-        print '(a, f12.3, a, f7.3)', 'ln evidence', fit%log_evidence, ' +- ', fit%error
-        print '(a, f8.2, a, f9.0, 2(a, f7.4))', 'information', fit%information, ' nats, effective draws', fit%samples, &
-            ', distance of ranks ', fit%rank_distance, ' limit ', fit%rank_limit
+        print '(a, f12.3, a, f7.3)', 'ln evidence', final%log_evidence, ' +- ', final%error
         print '(a)', '# unknown, mean, standard deviation, 16 %, 84 %, prior centre and width'//merge(', truth, rank', '             ', &
             synthetic > 0)
         do k = 1, unknowns
@@ -250,9 +255,9 @@ contains
             end associate
         end do
         open (newunit=io, file=trim(prefix)//'-draws.csv', status='replace', action='write')
-        write (io, '(*(a, :, ","))') 'log_likelihood', (trim(unknown_name(k)), k=1, unknowns)
+        write (io, '(*(a, :, ","))') 'log_density', (trim(unknown_name(k)), k=1, unknowns)
         do k = 1, size(x, 2)
-            write (io, '(*(es14.6, :, ","))') fit%log_likelihood(k), x(:, k)
+            write (io, '(*(es14.6, :, ","))') found(k), x(:, k)
         end do
         close (io)
     end subroutine summary
@@ -336,69 +341,50 @@ contains
         value = log_sum(each) - log(real(size(each), dp))
     end function left_density
 
-    subroutine at_draws(n, off, ratio, missing)
-        !! The exact model at n of the draws x. off: root mean square error of the surfaces in each response, ratio: ln of the
-        !! exact density over that with the surfaces, missing: number of plasmas without a solution
+    subroutine check_surfaces(n, off, outside)
+        !! off: root mean square error of the surfaces in each response at n of the draws x. outside: draws at the edge of the window
         integer, intent(in) :: n
         real(dp), intent(out) :: off(measured)
-        real(dp), allocatable, intent(out) :: ratio(:)
-        integer, intent(out) :: missing
-        type(joint_model_t) :: other
-        real(dp) :: old(size(model%device)), new(size(model%device)), change(changes), value(responses)
-        real(dp), allocatable :: expected(:, :), y(:, :)
-        integer :: k, i, j
+        integer, intent(out) :: outside
+        real(dp) :: by(size(model%device)), y(measured, size(model%row)), expected(measured, size(model%row))
+        integer :: k, j, solved
         logical :: good
-        allocate (expected(measured, size(model%row)), y(measured, size(model%row)), ratio(n))
-        off = 0; missing = 0; outside = 0
+        off = 0; outside = 0; solved = 0
         do k = 1, n
             j = 1 + (k - 1)*(size(x, 2)/n)
-            call model%density(x(:, j), old, good, expected=expected)
-            !$omp parallel do schedule(dynamic) private(change, value, good) reduction(+:missing)
-            do i = 1, size(model%row)
-                change = model%shift(x(:, j), model%row(i)%class, model%row(i)%border_known)
-                call plasma_response(model%row(i)%plasma, change, model%law(x(:, j)), value, good, &
-                    top=model%barrier_law(x(:, j)))
-                if (.not. good) missing = missing + 1
-                y(:, i) = merge(value(:measured), expected(:, i), good)
-            end do
-            off = off + sum((y - expected)**2, 2)/(n*size(model%row))
-            ! The same residuals with the exact mean
-            other = model; other%rms = 0
-            do i = 1, size(other%row)
-                other%row(i)%y = other%row(i)%y - (y(:, i) - expected(:, i))
-            end do
-            call other%density(x(:, j), new, good)
-            ratio(k) = sum(new - old) - model%window(x(:, j))
             outside = outside + merge(1, 0, model%window(x(:, j)) < 0)
+            call model%solve(x(:, j), y, good); if (.not. good) cycle
+            call model%density(x(:, j), by, good, expected=expected); if (.not. good) cycle
+            solved = solved + 1; off = off + sum((y - expected)**2, 2)/size(model%row)
         end do
-        off = sqrt(off)
-    end subroutine at_draws
+        off = sqrt(off/max(solved, 1))
+    end subroutine check_surfaces
 
-    subroutine correct()
-        !! Draws of the posterior of the exact model: those of the surfaces, drawn again with the ratio of both densities
-        real(dp) :: smooth(size(x, 2)), khat, total, u
+    subroutine sample_exact()
+        !! Draws x of equal weight and the evidence from the exact equations, beginning with the draws of the surfaces
+        real(dp) :: start(unknowns, size(x, 2)), total, u
         type(rng_t) :: generator
-        integer :: pick(size(x, 2)), n, j, k
-        n = size(x, 2)
-        call at_draws(n, off, ratio, missing)
-        call psis_smooth(ratio, smooth, khat, status)
-        print '(a, 7f8.4)', '# error of the surfaces at the draws', off
-        print '(a, f8.3, a, f8.3, a, f6.2, a, f7.1, a, i0, a, i0, a, i0)', 'exact model: correction of ln evidence ', &
-            log_sum(smooth) - log(real(n, dp)), ', spread ', sqrt(sum((ratio - sum(ratio)/n)**2)/n), ', khat ', khat, &
-            ', effective draws ', sum(exp(smooth - maxval(smooth)))**2/sum(exp(2*(smooth - maxval(smooth)))), ' of ', n, &
-            ', not solved ', missing, ', at the edge of the window ', outside
-        smooth = exp(smooth - log_sum(smooth))
-        call rng_seed(generator, int(seed, int64) + 991_int64, status); call rng_uniform(generator, u)
-        ! Systematic resampling: the number of copies differs from n times the weight by less than one
-        k = 1; total = smooth(1)
-        do j = 1, n
-            do while (total*n < j - 1 + u .and. k < n)
-                k = k + 1; total = total + smooth(k)
-            end do
-            pick(j) = k
+        integer :: j, k
+        do j = 1, size(start, 2)
+            start(:, j) = [(normal_quantile(min(max(fit%u(k, j), 1e-12_dp), 1 - 1e-12_dp)), k=1, unknowns)]
         end do
-        x = x(:, pick); fit%log_likelihood = fit%log_likelihood(pick) + ratio(pick)
-    end subroutine correct
+        call importance_sample(unknowns, joint_posterior_density, start, &
+            importance_options_t(points=samples, rounds=rounds, enough=effective, least=min(150.0_dp, samples/3.0_dp), &
+                seed=int(seed, int64) + 77_int64), model, final, status)
+        if (.not. allocated(final%weight)) call fail(status%msg)
+        print '(a, i0, a, f7.1, a, i0, a, f6.2)', 'exact model: rounds ', final%rounds, ', effective draws ', final%samples, ' of ', &
+            size(final%weight), ', khat ', final%khat
+        call rng_seed(generator, int(seed, int64) + 991_int64, status); call rng_uniform(generator, u)
+        ! Systematic resampling: the number of copies differs from the weight times draws by less than one
+        deallocate (x); allocate (x(unknowns, draws), found(draws))
+        k = 1; total = final%weight(1)
+        do j = 1, draws
+            do while (total*draws < j - 1 + u .and. k < size(final%weight))
+                k = k + 1; total = total + final%weight(k)
+            end do
+            x(:, j) = joint_unknowns(model%prior, normal_share(final%x(:, k))); found(j) = final%log_density(k)
+        end do
+    end subroutine sample_exact
 
     subroutine predict()
         !! Every target at every draw with new deviations of a device of its class, and of a plasma, by the exact model
