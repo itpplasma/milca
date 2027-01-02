@@ -38,12 +38,14 @@ program ion_cyclotron
     real(dp) :: width = 0
     !> Tensor at the mean wave number of field and current, or at that of the field
     logical :: centred = .true.
+    !> Numerical error of the shares from a second solution with three quarters of the waves
+    logical :: errors = .true.
     integer :: shells = 20
     character(1024) :: fields_file = ''
     namelist /waves/ equilibrium, major, minor, elongation, field, safety, name, charge, mass, &
         density, temperature, harmonics, collisions, frequency, power, toroidal, share, antenna_rho, &
         antenna_r, antenna_height, antenna_z, antenna_width, wall, decay, vacuum, modes, line, &
-        angle, width, shells, centred, fields_file
+        angle, width, shells, centred, errors, fields_file
     class(flux_equilibrium_t), allocatable, target :: source
     class(ic_geometry_t), allocatable :: geometry
     type(ic_solovev_t) :: solovev
@@ -51,9 +53,11 @@ program ion_cyclotron
     type(ic_species_t), allocatable :: species(:)
     type(ic_profiles_t) :: profiles
     type(ic_plane_t), allocatable :: plane(:)
+    type(ic_plane_t) :: coarse_plane
     type(ic_wave_t), allocatable :: wave(:)
+    type(ic_wave_t) :: coarse
     real(dp), allocatable :: edges(:), volume(:), deposit(:, :), part(:, :), rho(:, :)
-    real(dp), allocatable :: parts(:, :)
+    real(dp), allocatable :: parts(:, :), change(:, :)
     real(dp) :: unit
     logical :: axisymmetric
     integer :: io, status, i, k, s, n, ns, nt, nfp
@@ -103,30 +107,41 @@ program ion_cyclotron
     profiles%perpendicular = temperature(:n, :ns)
     profiles%decay = decay; profiles%lowest = vacuum; profiles%wall = wall
     allocate (edges(0:shells), source=[(k/real(shells, dp), k=0, shells)])
-    allocate (volume(shells), deposit(ns + 1, shells), part(ns + 1, shells), parts(ns + 1, nt))
+    allocate (volume(shells), deposit(ns + 1, shells), part(ns + 1, shells), parts(ns + 1, nt), change(ns + 1, nt))
     allocate (plane(nt), wave(nt))
     print '(a)', '#  mode  defect  unresolved  shares of the species'
     deposit = 0
     do i = 1, nt
-        call solve_wave(i)
+        ! The last one leaves its rho for write_fields
+        if (errors) call solve_wave(i, merge(2*nint(0.375_dp*modes), 1, modes > 1), coarse_plane, coarse)
+        call solve_wave(i, modes, plane(i), wave(i))
         if (modes(2) > 1) then
             call ic_shares(geometry, plane(i), edges, wave(i)%power, volume, part)
             deposit = deposit + share(i)*part
         end if
         parts(:, i) = wave(i)%share
+        if (errors) change(:, i) = coarse%share - wave(i)%share
         print '(i7, 2es10.2, *(f9.5))', toroidal(i), wave(i)%defect, wave(i)%unresolved, &
             wave(i)%share(:ns)
     end do
     if (len_trim(fields_file) > 0) call write_fields()
     parts(:, 1) = matmul(parts, share(:nt))
-    print '(a)', '# species, share of the absorbed power'
-    do s = 1, ns
-        print '(a8, f10.5)', label(s), parts(s, 1)
-    end do
+    if (errors) then
+        ! The resonances are as wide as a cell, so the error falls with the first power of the waves
+        ! at the slowest and is then three times the change
+        change(:, 1) = 3*abs(matmul(change, share(:nt)))
+        print '(a)', '# species, share of the absorbed power, its numerical error'
+        print '(a8, 2f10.5)', (label(s), parts(s, 1), change(s, 1), s=1, ns)
+    else
+        print '(a)', '# species, share of the absorbed power'
+        print '(a8, f10.5)', (label(s), parts(s, 1), s=1, ns)
+    end if
     if (modes(2) > 1) call report()
 contains
-    subroutine solve_wave(i)
-        integer, intent(in) :: i
+    subroutine solve_wave(i, modes, plane, wave)
+        integer, intent(in) :: i, modes(2)
+        type(ic_plane_t), intent(out) :: plane
+        type(ic_wave_t), intent(out) :: wave
         type(ic_contour_t) :: edge
         type(ic_antenna_t) :: antenna
         real(dp) :: corner(2), extent(2), low(2), high(2), b(3), label
@@ -139,17 +154,17 @@ contains
         if (modes(2) == 1) then
             corner(2) = line - 0.5_dp; extent(2) = 1
         end if
-        call ic_plane(corner, extent, modes, species, 2*pi*frequency, real(toroidal(i), dp), plane(i))
+        call ic_plane(corner, extent, modes, species, 2*pi*frequency, real(toroidal(i), dp), plane)
         ! Change of the gyrofrequency over omega in a cell
-        plane(i)%width = width; plane(i)%centred = centred
+        plane%width = width; plane%centred = centred
         call geometry%place([0.5_dp*(low(1) + high(1)), line], label, b)
-        if (.not. width > 0) plane(i)%width = extent(1)/(2*modes(1))/(0.5_dp*(low(1) + high(1)))
+        if (.not. width > 0) plane%width = extent(1)/(2*modes(1))/(0.5_dp*(low(1) + high(1)))
         antenna = ic_antenna_t(antenna_rho, antenna_r, antenna_z, antenna_width, antenna_height)
-        call ic_fill(geometry, profiles, antenna, plane(i), rho)
-        if (.not. maxval(abs(plane(i)%current)) > 1.0e-3_dp) call fail('no antenna inside the wall')
-        call ic_solve(plane(i), wave(i))
-        if (wave(i)%status /= 0) call fail('equations of the wave')
-        k = count(.not. ieee_finite(wave(i)%share))
+        call ic_fill(geometry, profiles, antenna, plane, rho)
+        if (.not. maxval(abs(plane%current)) > 1.0e-3_dp) call fail('no antenna inside the wall')
+        call ic_solve(plane, wave)
+        if (wave%status /= 0) call fail('equations of the wave')
+        k = count(.not. ieee_finite(wave%share))
         if (k > 0) call fail('field of the wave')
     end subroutine solve_wave
 
