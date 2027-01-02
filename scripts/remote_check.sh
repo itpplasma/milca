@@ -71,7 +71,7 @@ extra=(-DCMAKE_Fortran_FLAGS=-ffree-line-length-none)
 if [ "$compiler" = ffc ]; then
     # Objects of another compiler version do not fit, and ninja does not see it.
     [ -z "$(rsync -rlpi --checksum --delete "$1/ffc/" "$root/ffc/")" ] || rm -rf "$root/build-ffc"
-    fortran=$root/ffc/bin/gfortran build=build-ffc extra=(-DMILCA_BUILD_EXTRAS=OFF)
+    fortran=$root/ffc/bin/gfortran build=build-ffc extra=(-DMILCA_BUILD_EXTRAS=ON)
 fi
 cmake -S src -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPILER="$fortran" \
     "${extra[@]}" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
