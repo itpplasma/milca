@@ -502,6 +502,12 @@ optimization. Planned scope is not implemented functionality.
      the full case fits into an hour on one node or card. GPUs are few, so the
      CPU path is optimised as well;
   4. the full case, with checkpoints, a stated question and an expected time.
+
+  Each model keeps a mode with exactly the equations and settings of the
+  literature or the reference code, which passes the steps first. An improvement
+  is a separate option, off by default and added one at a time, whose
+  documentation gives its reason, its purpose and the evidence that it is better.
+  Results show it as a further curve beside the matching mode.
 - Builds and short tests use whatever is free: work Macs, institute PCs through
   Condor, a free node or card of the clusters. `scripts/remote_check.sh [-f]
   TARGET... -- CTEST_ARGUMENTS` (`-f`: ffc), called in the working copy, builds
