@@ -175,7 +175,7 @@ contains
         type(moments_t) :: m
         integer :: k, at
         call map%moments(base, best%temperature, m, .true.)
-        call map%evaluate(base, best%density, best%temperature, m, best, .true.)
+        call map%evaluate(base, (best%density), (best%temperature), m, best, .true.)
         call print_states([best])
         print '(a)', '', '| Limit | used [%] |', '|---|---|'
         do k = 1, size(limit)

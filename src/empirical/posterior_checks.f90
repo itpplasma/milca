@@ -28,13 +28,16 @@ contains
         end function plain
     end function split_rhat
 
-    subroutine effective_size(x, bulk, tail)
-        !! Number of independent draws with the same error of the centre and of the 5 and 95 % quantiles
+    subroutine effective_size(x, bulk, tail, mean)
+        !! Number of independent draws with the same error of the centre, of the 5 and 95 % quantiles and
+        !! of the mean, which is smaller than that of the centre where the distribution has a long tail
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: bulk, tail
+        real(dp), intent(out), optional :: mean
         real(dp), allocatable :: half(:, :), sorted(:)
         integer :: n
         half = split(x); bulk = size_of(ranked(half))
+        if (present(mean)) mean = size_of(half)
         sorted = pack(x, .true.); call sort(sorted); n = size(sorted)
         tail = min(size_of(merge(1.0_dp, 0.0_dp, half <= sorted(max(1, nint(0.05_dp*n))))), &
             size_of(merge(1.0_dp, 0.0_dp, half <= sorted(nint(0.95_dp*n)))))

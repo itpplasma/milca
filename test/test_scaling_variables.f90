@@ -52,8 +52,8 @@ contains
     subroutine inverse()
         ! Error of central differences h^2 |f'''|/6 + 1e-16/h
         type(scaling_variables_t) :: v
-        real(dp) :: u(9), b(9), du(9, 9), db(9, 9), up(9), down(9), at(9), difference(9, 9), c(5)
-        real(dp), allocatable :: constraint(:, :), value(:)
+        real(dp) :: u(9), b(9), du(9, 9), db(9, 9), up(9), down(9), at(9), difference(9, 9)
+        real(dp), allocatable :: constraint(:, :), value(:), c(:)
         real(dp), parameter :: h = 1e-5_dp
         integer :: i
         logical :: good
