@@ -100,18 +100,18 @@ program gen_edge_transport
 
     ! Mean of the fluxes of both ends plus the pressure difference in units of m c^2 with
     ! the sound speed c, times the fastest speed (c^2 + u^2)^(1/2) of a signal. It couples
-    ! neighbours and vanishes with the pressure gradient. Of the two factors, one with c and
-    ! the mass of each end, the mean turns to the larger one. The one of a mean c would let
-    ! a flow up to the speed of sound draw particles out of an empty end that is hotter or
-    ! holds more impurity than the other. Momentum and energy travel with the state
+    ! neighbours and vanishes with the pressure gradient. Of the two factors, one with c, u
+    ! and the mass of each end, the mean turns to the larger one. With the mean c or u of both
+    ! the flow at the other end would draw particles out of an empty one that is hotter, holds
+    ! more impurity or flows more slowly. Momentum and energy travel with the state
     ! up a + (1 - up) b upstream, and with ud = 1 the mean flow carries the density from there too.
     ea = sym('ea'); eb = sym('eb'); ia = sym('ia'); ib = sym('ib')
     ga = sym('ga'); gb = sym('gb'); eta0 = sym('eta0')
     ua = sym('ua'); ub = sym('ub'); aa = sym('aa'); ab = sym('ab')
     gas = qe*((exp(ea) + exp(ia))*exp(la) - (exp(eb) + exp(ib))*exp(lb))*(aa + ab)/2
     pa = qe*(exp(ea) + exp(ia)); pb = qe*(exp(eb) + exp(ib))
-    fa = sqrt(pa/sym('ma') + (ua + ub)**2/4)/pa
-    fb = sqrt(pb/sym('mb') + (ua + ub)**2/4)/pb
+    fa = sqrt(pa/sym('ma') + ua**2)/pa
+    fb = sqrt(pb/sym('mb') + ub**2)/pb
     n = (aa*exp(la)*ua + ab*exp(lb)*ub + gas*(fa**4 + fb**4)/(fa**3 + fb**3))/2 + &
         sym('ud')*((up*exp(la) + (1 - up)*exp(lb))*(aa*ua + ab*ub) - aa*exp(la)*ua - ab*exp(lb)*ub)/2
     u = up*ua + (1 - up)*ub

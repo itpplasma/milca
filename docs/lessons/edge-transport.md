@@ -75,3 +75,7 @@ a node and the next plane or a wall, the private region lies below the X-point b
   the reference does not do. The heat of a piece of a field line then had a minimum with a corner at equal temperatures, and the plasma asked for less.
 - **How it was found.** Printed per step: the nodes with the largest difference between the residual and its linear prediction. All belonged to one leg and one equation.
 - **Smoothing hides the cause.** A rounded corner also let Newton converge. The form of the term in the manual and in the published fluxes showed that the corner was an error.
+- **The balance of one cell, term by term.** A cell above the X-point emptied by three orders within some steps. It lay at a surface that E x B crosses, which was the suspect. Printed per term, the faces brought ions in, and the field lines took ten times as
+  many out. The flux of a leg held an empty end back only against a flow up to the speed of sound at the other one, and the flow there was faster.
+- **Cells that feed themselves.** What flows in with the density of the cell itself belongs to its own coefficient, with the sign of growth. If outflow with the mean of two cells does not cover it, only a nonlinear term bounds the density, and Newton jumps between its solutions.
+  Halved steps only hid this. One row of the matrix, printed at the cell with the largest change, showed it.
