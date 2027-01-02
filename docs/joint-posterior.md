@@ -37,14 +37,15 @@ the plasma that they produce. \(g=d=\gamma=0\) is the formula of EPED type alone
 
 The logarithms of energy, averaged, central and local temperatures are compared with the measured ones. All deviations of
 devices and plasmas act nearly linearly and are integrated out exactly as normal variables
-([FortInfer](https://github.com/lazy-fortran/fortinfer), `fortinfer_grouped`). The other unknowns, listed in `unknown_name` of
-`milca_joint_model` with their priors, are sampled by nested sampling, which also gives the evidence.
+([FortInfer](https://github.com/lazy-fortran/fortinfer), `fortinfer_grouped`). The other unknowns are listed in `unknown_name` of
+`milca_joint_model` with their priors.
 
-Polynomials of degree 3 in nine changes of the transport replace the profile equations during sampling, one set per plasma
-(`fortinfer_surface`). The feedback through (1) and (2) is solved on them for each sample. A rough posterior comes first, and the
-final polynomials are centred on it. Their error at points left out enters the likelihood, and the program solves the exact
-equations at `exact` samples and prints the change of the evidence and the reliability \(\hat k\) of this correction. \(\hat k<0.7\) is
-needed.
+1. Polynomials of degree 3 in nine changes of the transport stand for the profile equations, one set per plasma
+   (`fortinfer_surface`). The feedback through (1) and (2) is solved on them for each sample.
+2. Nested sampling finds the region of the posterior on them. New polynomials cover this region until their error at its draws
+   is small.
+3. Adaptive importance sampling (`fortinfer_importance`) gives the posterior and the evidence from the exact equations of every plasma.
+   The polynomials then give only the effect of the deviations, not the expected numbers. The Pareto shape \(\hat k<0.7\) of the weights is needed.
 
 ## Rules of the data
 
@@ -60,7 +61,7 @@ joint_posterior input.nml
 
 `&run` names the table of tokamaks, the samples and priors: `left_out` are devices whose data do not count, `prior_name`,
 `prior_scale` and `prior_centre` change a prior, `synthetic` replaces the data by those of a world drawn from the priors,
-`use_energy`, `use_temperature` and `use_centre` select the measurements. `&plasma` adds a plasma of a
+`samples` are solved per round, at most `rounds` times or until `effective` independent draws are there, `use_energy`, `use_temperature` and `use_centre` select the measurements. `&plasma` adds a plasma of a
 [profile case](profile-transport.md), `&target` a device to predict. The program writes the samples, measured and predicted
 numbers of every plasma, the predictive density of every device left out, and the predictions. In those a new device has its own
 deviations, and the effect of alpha heating on turbulence, for which there is no measurement, has the width `alpha_effect`.
@@ -69,7 +70,7 @@ deviations, and the effect of alpha heating on turbulence, for which there is no
 
 `test_plasma_response`: plasmas with equal dimensionless numbers, both feedbacks against plasmas in which the factors are given, a
 cold plasma with the energy of its barrier. `test_joint_model`: expected numbers and effects of deviations against the exact
-solution, mean and variance of simulated measurements, a device that does not count.
+solution, mean and variance of simulated measurements, the density of a device against the normal distribution, a device that does not count.
 
 Not in the model: rotation and its shear, the ratio of the temperatures in the thresholds, the density profile as a result, bursts of the edge. They
 are part of the deviations of plasmas and devices.
