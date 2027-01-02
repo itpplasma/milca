@@ -1,8 +1,9 @@
 !! Energy confinement time calculated by profile_transport for every row of a table of tokamak discharges
 !! and its changes with the inputs that the table does not hold (protocol.md, section 3).
 !!
-!! Usage: transport_mean groups.csv OUTPUT.csv [RADII PER_DEVICE]. RADII > 0: fluxes from linear gyrokinetic
+!! Usage: transport_mean groups.csv OUTPUT.csv [RADII PER_DEVICE [CELLS]]. RADII > 0: fluxes from linear gyrokinetic
 !! modes at so many radii, for PER_DEVICE rows of each device next to the quantiles of ln(tau/tau_IPB98).
+!! PER_DEVICE = 0: all rows. CELLS: of the profiles, default 60.
 !! Columns added: TAUSIM [s], and S_... = d ln TAUSIM for one standard deviation of each input.
 !! No coefficient is fitted to confinement times.
 program transport_mean
@@ -24,16 +25,18 @@ program transport_mean
     character(1024) :: source, target, argument
     character(4096), allocatable :: lines(:)
     character(32), allocatable :: cell(:)
-    integer :: io, n, k, radii, per, failed
+    integer :: io, n, k, radii, per, failed, cells
     real(dp), allocatable :: v(:, :), tau(:, :)
     logical, allocatable :: wanted(:)
     character(8), parameter :: names(10) = [character(8) :: 'IP', 'BT', 'NEL', 'PLTH', 'RGEO', 'DELTA1', 'KAPPAA', &
         'EPS', 'MEFF', 'TAUTH']
     call get_command_argument(1, source); call get_command_argument(2, target)
-    radii = 0; per = 0
-    if (command_argument_count() == 4) then
+    radii = 0; per = 0; cells = 60
+    if (command_argument_count() >= 4) then
         call get_command_argument(3, argument); read (argument, *) radii
         call get_command_argument(4, argument); read (argument, *) per
+        call get_command_argument(5, argument)
+        if (argument /= '') read (argument, *) cells
     end if
     call read_table(source, names, lines, v)
     n = size(v, 2); allocate (tau(1 + known + varied, n), wanted(n)); wanted = .true.
@@ -95,7 +98,7 @@ contains
         real(dp) :: a, power, bp, q, pressure, main, ions, pair, n0, n1, value(observables), change(observables, inputs), w
         good = .false.; ln_tau = 0; slope = 0
         a = x(8)*x(5); power = x(4)*1e6_dp
-        case%major = x(5); case%minor = a; case%elongation = x(7); case%field = x(2); case%edge = edge; case%cells = 60
+        case%major = x(5); case%minor = a; case%elongation = x(7); case%field = x(2); case%edge = edge; case%cells = cells
         q = pi*a**2*x(2)*(1 + x(7)**2)/(mu0*x(5)*x(1)*1e6_dp)
         case%iota(:2) = [1.0_dp, 1/q - 1]
         ! The line average of 1 - p rho^2

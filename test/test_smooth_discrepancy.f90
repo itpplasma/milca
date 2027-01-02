@@ -45,6 +45,7 @@ program test_smooth_discrepancy
     call process%features([30.0_dp, 0.0_dp], one, rest)
     call check('far away: features and lost variance', maxval(abs(one)) + 1 - rest, 1e-15_dp)
     call regression()
+    call other_program()
     call recovery()
     if (failures > 0) error stop 1
 contains
@@ -115,6 +116,56 @@ contains
         call check('mean against regression with all rows', error(1), 1e-8_dp)
         call check('variance against regression with all rows', error(2), 1e-8_dp)
     end subroutine regression
+
+    subroutine other_program()
+        ! GaussianProcessRegressor of scikit-learn 1.10.0 on twelve rows of four devices. Kernel 25 + s^2 k(x, y) + 0.01 for
+        ! equal devices, alpha = 9e-4. Its variances of a new device less the 0.01 of the level
+        integer, parameter :: rows = 12
+        real(dp), parameter :: size_of(2) = [0.3_dp, 0.1_dp], at(2, 3) = reshape([-1.4_dp, 0.2_dp, 0.3_dp, -0.1_dp, &
+            4.0_dp, 0.5_dp], [2, 3])
+        real(dp), parameter :: likelihood(2) = [-25.2723425464_dp, -76.9323317559_dp]
+        real(dp), parameter :: means(3, 2) = reshape([-0.017075338091_dp, -0.000659712295_dp, -0.018119335204_dp, &
+            0.037490978159_dp, 0.006648352609_dp, 0.090341691380_dp], [3, 2])
+        real(dp), parameter :: variances(3, 2) = reshape([0.003754794582_dp, 0.003769846678_dp, 0.080134658067_dp, &
+            0.002985624006_dp, 0.002978970488_dp, 0.011984254701_dp], [3, 2])
+        type(smooth_discrepancy_t) :: few
+        type(scaling_posterior_t) :: fit
+        type(scaling_prior_t) :: prior
+        type(hierarchy_level_t) :: level(1)
+        type(cholesky_factorization_t) :: precision
+        real(dp) :: points(rows, 2), values(rows), f(2), g(2), error(2)
+        real(dp), allocatable :: m(:), row(:), part(:), given(:, :), zero(:)
+        integer :: i, j
+        logical :: good
+        do i = 1, rows
+            points(i, :) = [0.5_dp*i - 3.25_dp, 0.1_dp*mod(7*i, 11) - 0.5_dp]; values(i) = 0.05_dp*mod(5*i, 13) - 0.3_dp
+        end do
+        level(1)%at = [(1 + mod(i, 4), i = 1, rows)]
+        call few%setup(points, length, 1e-14_dp, rows)
+        allocate (given(rows, size(few%points, 2)), part(size(few%points, 2))); error = 0
+        do i = 1, rows
+            call few%features(points(i, :), given(i, :), rest)
+        end do
+        zero = spread(0.0_dp, 1, size(given, 2))
+        do j = 1, 2
+            prior%widths = spread(size_of(j), 1, size(given, 2))
+            call fit%setup(given, values, level, [integer ::], given(:0, :), values(:0), prior, .false., mean=zero)
+            call fit%marginal(log([0.1_dp, 0.03_dp]), f(j), g, good, m, precision)
+            do i = 1, 3
+                deallocate (part); allocate (part(size(given, 2)))
+                call few%features(at(:, i), part, rest)
+                row = [fit%map(1, 1), size_of(j)*part, spread(0.0_dp, 1, size(m) - size(part) - 1)]; part = row
+                call precision%solve(part, info)
+                ! The variance that the features leave is part of the process
+                error = max(error, abs([dot_product(row, m) - means(i, j), &
+                    dot_product(row, part) + size_of(j)**2*rest - variances(i, j)]))
+            end do
+        end do
+        ! Both densities hold the same prior of the standard deviations
+        call check('marginal likelihood against scikit-learn', abs(f(1) - f(2) - likelihood(1) + likelihood(2)), 1e-8_dp)
+        call check('mean against scikit-learn', error(1), 1e-9_dp)
+        call check('variance against scikit-learn', error(2), 1e-9_dp)
+    end subroutine other_program
 
     subroutine recovery()
         ! The bias of the calculation inside the data within its error, and no statement far away

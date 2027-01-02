@@ -160,6 +160,10 @@
 &evidence rung = 'profile_evolution', step = 'codes', against = 'TORAX with the work on the bootstrap current', quantity = 'temperatures, loop voltage, heat and inductance in a ramp of the current', deviation = 0.0041, error = 1.8e-3, 2.5e-3,
     link = 'docs/profile-evolution.md#current-against-torax', shared = 'transport law, bootstrap formula, surface averages', cause = 'cells of both on the axis, elsewhere 0.25 % and below' /
 &evidence rung = 'profile_evolution', step = 'measurements', against = 'heat pulses', needed = 'published pulse with profiles, power and equilibrium of the discharge' /
+&evidence rung = 'profile_solver', step = 'codes', against = 'TORAX with QLKNN 7/11, 38 plasmas of 13 tokamaks', quantity = 'energy confinement time with the turbulence of each program, rms', deviation = 0.081,
+    cause = 'laws of the turbulence', shared = 'edge, sources and density', link = 'docs/scaling-laws.md#other-transport-for-the-same-plasmas' /
+&evidence rung = 'profile_solver', step = 'measurements', against = '6228 plasmas of 16 tokamaks', quantity = 'energy confinement time, rms', deviation = 0.37,
+    cause = 'given edge, heating and density profiles', link = 'docs/scaling-laws.md#calculated-mean-with-a-discrepancy' /
 &evidence rung = 'profile_solver', step = 'measurements', against = '6 tokamak discharges', quantity = 'ion temperature at 0.4 of the radius', deviation = 0.95,
     cause = 'rotation, fast ions and the ratio of the temperatures', link = 'docs/profile-transport.md#measurements' /
 &evidence rung = 'profile_solver', step = 'measurements', against = '3 plasmas of W7-X', quantity = 'central temperatures', deviation = 0.27,
@@ -198,6 +202,9 @@
     link = 'docs/gyrokinetics.md' /
 &evidence rung = 'quasilinear', step = 'measurements', against = '6 tokamak discharges', quantity = 'ion temperature at 0.4 of the radius', deviation = 0.65,
     cause = 'fast ions are missing in JET, 30 % in the others', link = 'docs/profile-transport.md#measurements' /
+&evidence rung = 'quasilinear', step = 'measurements', against = '47 plasmas of 16 tokamaks', quantity = 'energy confinement time, standard deviation between devices', deviation = 0.38,
+    cause = 'given edge, heating and density profiles: the closed laws and two laws of TORAX deviate for the same devices', shared = 'settings of the edge and the sources',
+    link = 'docs/scaling-laws.md#other-transport-for-the-same-plasmas' /
 &evidence rung = 'quasilinear', step = 'measurements', against = 'W7-X', quantity = 'confinement time of silicon', deviation = 0.19,
     cause = 'heat of the modes is not that of the discharge at all radii', link = 'docs/impurity-transport.md#checks' /
 
@@ -317,6 +324,8 @@
     cause = 'error of the draws', shared = 'data and priors', link = 'benchmarks/scaling-physics/README.md#numpyro' /
 &evidence rung = 'confinement_posterior', step = 'codes', against = 'NumPyro 0.23', quantity = 'power exponent, synthetic law with errors in an input', deviation = 0.01, error = 0.01, 0.01,
     cause = 'error of the draws', shared = 'priors', link = 'docs/scaling-laws.md#checks' /
+&evidence rung = 'confinement_posterior', step = 'codes', against = 'scikit-learn 1.10', quantity = 'Gaussian process: ln of the marginal likelihood, mean and variance, absolute', deviation = 4e-10, error = 5e-9, 5e-9,
+    test = 'smooth_discrepancy', link = 'docs/scaling-laws.md#checks' /
 &evidence rung = 'confinement_posterior', step = 'measurements', against = '16 tokamaks, each left out', quantity = 'share inside the 68 % interval', deviation = 0.19, error = 0.17, 0.0,
     cause = 'sampling error of 13 of 16', shared = 'devices used to develop the method', link = 'docs/scaling-laws.md#tokamaks-in-h-mode-with-all-levels' /
 &evidence rung = 'confinement_posterior', step = 'measurements', against = '10 stellarators, each left out', quantity = 'share inside the 68 % interval', deviation = 0.17, error = 0.22, 0.0,

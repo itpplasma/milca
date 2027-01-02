@@ -12,6 +12,9 @@ python -I beta_inside.py groups.csv DB5.2.3.csv         # exponent of beta insid
 
 ninja -C BUILD benchmark_transport_mean
 BUILD/benchmark_transport_mean groups.csv calculated.csv            # confinement time of every row, 6 s on 16 threads
+BUILD/benchmark_transport_mean groups.csv fine.csv 0 0 240          # the same with 240 cells
+BUILD/benchmark_transport_mean groups.csv modes.csv 4 3             # gyrokinetic modes at 4 radii for 3 rows per device, 6 h on 32 threads, 0 3 with closed laws
+python -I torax_rows.py closed.csv torax.csv qlknn 0 1 50 4         # TORAX on these rows, 20 min, or bohm_gyrobohm
 BUILD/scaling_law calculated.nml         # 2.3 h on 48 threads, without the Gaussian process minutes
 
 D=../configurations/data; python ../configurations/fetch.py lhd w7x atf hsx         # then equilibria with VMEC++, here in benchmarks/scaling-physics
@@ -36,6 +39,8 @@ python configurations/lhd_points.py PAPER.pdf      # measured levels of LHD in f
 | NumPyro, JAX | 0.23.0, 0.12.2 | Apache 2.0 | posterior with priors on \(\rho_*,\beta,\nu_*\), the energy balance solved in each step |
 | SciPy (ODRPACK) | | BSD | regression with errors in all variables |
 | VMEC++ | 0.9.5 | MIT | equilibria of stellarators |
+| [TORAX](https://github.com/google-deepmind/torax) with fusion_surrogates (QLKNN 7/11) | 2.0.0 | Apache 2.0 | confinement time of the same rows |
+| [scikit-learn](https://scikit-learn.org) | 1.10.0 | BSD | Gaussian process, `test/test_smooth_discrepancy.f90` |
 
 ## Priors with half and twice the scales
 
@@ -98,23 +103,27 @@ input in the rows that hold it. The scans are those of the [protocol](protocol.m
 
 ## Calculated confinement time against each device
 
-Mean of \(\ln\)(measured/calculated), no fit, and the change for one error of the pressure of the edge:
+Mean of \(\ln\)(measured/calculated), no fit, and the change for one error of the pressure of the edge. On the right the means with the transport of TORAX
+(`torax_rows.py`), for equal inputs:
 
-| Device | rows | mean | scatter | edge |
-|---|---|---|---|---|
-| ASDEX | 431 | -0.46 | 0.23 | 0.41 |
-| ASDEX Upgrade | 2144 | -0.18 | 0.32 | 0.40 |
-| Alcator C-Mod | 45 | -0.28 | 0.12 | 0.40 |
-| COMPASS | 15 | -0.63 | 0.27 | 0.36 |
-| DIII-D | 388 | -0.09 | 0.34 | 0.40 |
-| JET | 2628 | -0.18 | 0.28 | 0.38 |
-| JFT-2M | 69 | -0.04 | 0.16 | 0.39 |
-| JT-60U | 100 | -0.59 | 0.28 | 0.44 |
-| MAST | 39 | 0.16 | 0.13 | 0.25 |
-| NSTX | 185 | 0.32 | 0.16 | 0.22 |
-| PBX-M | 59 | 0.36 | 0.22 | 0.42 |
-| PDX | 97 | -0.37 | 0.23 | 0.40 |
-| START | 8 | 0.26 | 0.04 | 0.21 |
-| TCV | 11 | -0.41 | 0.27 | 0.44 |
-| TdeV | 7 | -0.43 | 0.05 | 0.45 |
-| TFTR | 2 | -1.21 | 0.00 | 0.37 |
+| Device | rows | mean | scatter | edge | TORAX, Bohm and gyro-Bohm | TORAX, QLKNN |
+|---|---|---|---|---|---|---|
+| ASDEX | 431 | -0.46 | 0.23 | 0.41 | -0.63 | -0.48 |
+| ASDEX Upgrade | 2144 | -0.18 | 0.32 | 0.40 | -0.05 | -0.14 |
+| Alcator C-Mod | 45 | -0.28 | 0.12 | 0.40 | 0.00 | -0.22 |
+| COMPASS | 15 | -0.63 | 0.27 | 0.36 | -0.39 | -0.66 |
+| DIII-D | 388 | -0.09 | 0.34 | 0.40 | 0.13 | -0.09 |
+| JET | 2628 | -0.18 | 0.28 | 0.38 | -0.06 | -0.10 |
+| JFT-2M | 69 | -0.04 | 0.16 | 0.39 | -0.14 | 0.03 |
+| JT-60U | 100 | -0.59 | 0.28 | 0.44 | -0.50 | -0.57 |
+| MAST | 39 | 0.16 | 0.13 | 0.25 | 0.68 | not steady |
+| NSTX | 185 | 0.32 | 0.16 | 0.22 | 1.01 | not steady |
+| PBX-M | 59 | 0.36 | 0.22 | 0.42 | 0.40 | 0.44 |
+| PDX | 97 | -0.37 | 0.23 | 0.40 | -0.54 | -0.39 |
+| START | 8 | 0.26 | 0.04 | 0.21 | 0.72 | not steady |
+| TCV | 11 | -0.41 | 0.27 | 0.44 | -0.23 | -0.34 |
+| TdeV | 7 | -0.43 | 0.05 | 0.45 | -0.38 | -0.48 |
+| TFTR | 2 | -1.21 | 0.00 | 0.37 | -0.88 | -1.24 |
+
+On the 13 conventional tokamaks (5996 rows) the rms is 0.37 with the closed laws, 0.41 with QLKNN and 0.32 with Bohm and gyro-Bohm. QLKNN and the closed laws differ by 0.14 in the rms. In 24 of these rows QLKNN changes the energy
+by more than 1 % over the last two of 30 confinement times, by 7 % at most.
