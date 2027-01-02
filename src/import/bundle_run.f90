@@ -34,6 +34,8 @@ module milca_bundle_run
         logical :: errors = .false.
         real(dp) :: hydrogen_mass = 2, zeff_mean = 1, share(2) = 0 !! of D and T in the electrons
         integer :: impurity = 6
+        !> Density, temperature and charge of each kind of ions at the nodes, and its mass [u]
+        real(dp), allocatable :: each_density(:, :), each_temperature(:, :), each_charge(:, :), mass(:)
     end type plasma_t
 
     type :: shells_t
@@ -124,6 +126,9 @@ contains
         p%density_error = 0; p%temperature_error = 0; p%deuterium = 0; p%tritium = 0
         allocate (charges(size(self%ions)), source=0.0_dp)
         allocate (hydrogen(4), source=0.0_dp)
+        allocate (p%each_density(nodes, size(self%ions)), p%each_temperature(nodes, size(self%ions)), &
+            p%each_charge(nodes, size(self%ions)))
+        p%mass = self%ions%a
         do k = 1, nodes
             p%density(k) = between(self%rho, self%density, p%rho(k))
             p%temperature(k) = between(self%rho, self%temperature, p%rho(k))
@@ -138,11 +143,9 @@ contains
                     t = between(self%rho, o%temperature, p%rho(k))
                     ni = ni + n; most = most + n*t
                     p%pressure(k) = p%pressure(k) + charge*n*t
-                    if (allocated(o%charge)) then
-                        p%zeff(k) = p%zeff(k) + n*between(self%rho, o%charge, p%rho(k))**2
-                    else
-                        p%zeff(k) = p%zeff(k) + n*o%z**2
-                    end if
+                    p%each_density(k, j) = n; p%each_temperature(k, j) = t; p%each_charge(k, j) = o%z
+                    if (allocated(o%charge)) p%each_charge(k, j) = between(self%rho, o%charge, p%rho(k))
+                    p%zeff(k) = p%zeff(k) + n*p%each_charge(k, j)**2
                     if (allocated(o%fast)) p%zeff(k) = p%zeff(k) + o%z**2*between(self%rho, o%fast, p%rho(k))
                     charges(j) = charges(j) + p%x(k)*n*o%z**2
                     i = nint(o%a)
@@ -747,21 +750,31 @@ contains
         real(dp), intent(in) :: x
         integer, intent(in) :: degree_ !! largest one of the Legendre polynomials
         integer, intent(in) :: points !! in theta for a tokamak
-        integer :: io
+        real(dp), parameter :: trace = 1.0e-9_dp !! of the electrons, left out
+        real(dp), allocatable :: density(:), z(:)
+        real(dp) :: scale
+        integer, allocatable :: kinds(:)
+        integer :: io, k, j
         open (newunit=io, file=shop%directory//'/'//file//'.nml', status='replace')
         write (io, '(a)') '&neoclassical', "  equilibrium = '"//shop%wout//"'"
         call put(io, 's', [x**2])
         call put(io, 'density', tangent(p, p%density, x))
         call put(io, 'electron_temperature', tangent(p, p%temperature, x))
-        ! The equation has one kind of ions with the effective charge, which are fewer than the ions of
-        ! the bundle. The current follows the gradient of the pressure, so that this temperature
-        ! gives them the pressure of all ions. The part of the ion temperature gradient is then that
-        ! of one kind of ions, smaller than beside impurities (docs/plasma-bundle.md). The charge
-        ! is that of this surface at all radii, as in the equation: its slope is no gradient of pressure
-        call put(io, 'ion_temperature', between(p%x, p%zeff, x)*tangent(p, p%pressure/(charge*p%density) &
-            - p%temperature, x))
-        call put(io, 'effective_charge', [between(p%x, p%zeff, x)])
-        call put(io, 'options%mass', [p%hydrogen_mass])
+        ! Each charge is that of this surface at all radii, as in the equation: its slope is no gradient
+        ! of pressure. The equation needs a neutral plasma, so that all thermal ions are scaled by one
+        ! number close to 1, which also makes up for fast ions.
+        density = [(between(p%x, p%each_density(:, k), x), k=1, size(p%mass))]
+        z = [(between(p%x, p%each_charge(:, k), x), k=1, size(p%mass))]
+        kinds = pack([(k, k=1, size(p%mass))], density > trace*between(p%x, p%density, x) .and. z > 0)
+        scale = between(p%x, p%density, x)/sum(density(kinds)*z(kinds))
+        call put(io, 'options%ion_charge', z(kinds)); call put(io, 'options%ion_mass', p%mass(kinds))
+        do j = 1, size(kinds)
+            k = kinds(j)
+            call put(io, 'options%ion_density(:2, '//integer_text(j)//')', &
+                scale*tangent(p, p%each_density(:, k), x))
+            call put(io, 'options%ion_temperature(:2, '//integer_text(j)//')', &
+                tangent(p, p%each_temperature(:, k), x))
+        end do
         write (io, '(a, i0)') '  options%legendre = ', degree_
         if (self%device == 'tokamak') then
             ! The ladder of degrees gives the error

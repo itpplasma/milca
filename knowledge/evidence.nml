@@ -213,6 +213,8 @@
     cause = 'fit', link = 'docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2' /
 &evidence rung = 'drift_kinetics_2d', step = 'codes', against = 'NEO-2', quantity = 'parallel current of a tokamak', deviation = 0.0015, error = 0.0033, 0.0014,
     link = 'docs/bootstrap-current.md#comparison-with-sfincs-and-neo-2' /
+&evidence rung = 'drift_kinetics_2d', step = 'codes', against = 'SFINCS', quantity = 'parallel current and fluxes of deuterium with carbon', deviation = 0.0052, error = 0.005, 0.003,
+    link = 'docs/bootstrap-current.md#several-kinds-of-ions' /
 &evidence rung = 'drift_kinetics_2d', step = 'limits', against = 'banana and collisional limits', needed = 'current and conductivity with the full collision operator. Limits are tested at one energy only' /
 &evidence rung = 'drift_kinetics_2d', step = 'measurements', against = 'loop voltage and current of a tokamak', needed = 'published discharge with profiles and equilibrium' /
 &evidence rung = 'fitted_neoclassical', step = 'limits', against = 'all electrons trapped, no collisions', quantity = 'coefficient of the density gradient', deviation = 1e-12, error = 1e-9, 0.0,

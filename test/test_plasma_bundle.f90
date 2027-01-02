@@ -636,7 +636,7 @@ contains
         if (message == '') call check('boundary of the wout file [m]', sum(b%wout%gr(:, size(b%wout%sf))), &
             r0 + 1.8_dp, 1.0e-14_dp*r0)
         call require('format found', b%format == 'wout')
-        if (message == '') call one_kind_of_ions(b)
+        if (message == '') call kinds_of_ions(b)
         call write_wout('wout_circle.nc', -b0*r0, 0.0_dp)
         call read_text(text, b, message)
         call require('field against the coils: '//message, index(message, 'Check currents, their signs') > 0)
@@ -645,32 +645,34 @@ contains
         call require('no tokamak: '//message, index(message, 'depends on the toroidal angle') > 0)
     end subroutine vmec_files
 
-    subroutine one_kind_of_ions(given)
-        !! The drift-kinetic equation has one kind of ions. In a plasma of deuterium and carbon, whose
-        !! share rises outwards, they need the pressure of both and its gradient. s = rho^2
+    subroutine kinds_of_ions(given)
+        !! Input of the drift-kinetic equation for deuterium and carbon of unlike temperatures, whose
+        !! share rises outwards, with 2 % of the charge in fast ions and a kind that is absent.
+        !! s = rho^2
         type(bundle_t), intent(in) :: given
         type(bundle_t) :: b
         type(results_t) :: unused
         character(:), allocatable :: message
-        real(dp), parameter :: s = 0.25_dp
-        real(dp) :: density(2), ion_temperature(2), effective_charge, n, c, t, &
-            pressure, slope
+        real(dp), parameter :: s = 0.25_dp, fast = 0.02_dp
+        real(dp) :: electrons(2), density(2, 2), temperature(2, 2), ion_charge(2), ion_mass(2), expected(2, 2)
         character(256) :: line
         integer :: io, k, status
         call execute_command_line('mkdir -p input && cp wout_circle.nc input', exitstat=status)
         b = given
         b%rho = [(k/400.0_dp, k=0, 400)]
         deallocate (b%ions, b%beams, b%launchers, b%antennas, b%walls, b%sources)
-        allocate (b%ions(2), b%beams(0), b%launchers(0), b%antennas(0), b%walls(0), b%sources(0))
+        allocate (b%ions(3), b%beams(0), b%launchers(0), b%antennas(0), b%walls(0), b%sources(0))
         if (allocated(b%density_error)) deallocate (b%density_error)
-        b%ions%z = [1, 6]; b%ions%a = [2, 12]
+        b%ions%z = [1, 2, 6]; b%ions%a = [2, 4, 12]
         b%temperature = 1.0e4_dp*(1 - 0.8_dp*b%rho**2)
         b%ions(1)%density = 1.0e20_dp*(1 - 0.5_dp*b%rho**2)
-        b%ions(2)%density = 2.0e18_dp*(1 + b%rho**2)
-        b%density = b%ions(1)%density + 6*b%ions(2)%density
-        do k = 1, 2
-            b%ions(k)%temperature = b%temperature
-        end do
+        b%ions(2)%density = 0*b%rho
+        b%ions(3)%density = 2.0e18_dp*(1 + b%rho**2)
+        b%density = (b%ions(1)%density + 6*b%ions(3)%density)/(1 - fast)
+        b%ions(1)%fast = fast*b%density
+        b%ions(1)%temperature = 2*b%temperature
+        b%ions(2)%temperature = b%temperature
+        b%ions(3)%temperature = b%temperature
         call bundle_run_all(b, '.', '/nowhere', unused, message)
         call require('input of the drift kinetics: '//message, message == '')
         open (newunit=io, file='neoclassical_2_80.nml', status='old', action='read', iostat=status)
@@ -681,24 +683,33 @@ contains
             read (io, '(a)', iostat=status) line
             if (status /= 0) exit
             select case (adjustl(line))
-            case ('density ='); read (io, *) density
-            case ('ion_temperature ='); read (io, *) ion_temperature
-            case ('effective_charge ='); read (io, *) effective_charge
+            case ('density ='); read (io, *) electrons
+            case ('options%ion_charge ='); read (io, *) ion_charge
+            case ('options%ion_mass ='); read (io, *) ion_mass
+            case ('options%ion_density(:2, 1) ='); read (io, *) density(:, 1)
+            case ('options%ion_density(:2, 2) ='); read (io, *) density(:, 2)
+            case ('options%ion_temperature(:2, 1) ='); read (io, *) temperature(:, 1)
+            case ('options%ion_temperature(:2, 2) ='); read (io, *) temperature(:, 2)
             end select
         end do
         close (io)
-        n = (density(1) + s*density(2))/effective_charge
-        t = ion_temperature(1) + s*ion_temperature(2)
-        pressure = 1.0e24_dp*(1 - 0.8_dp*s)*(1.02_dp - 0.48_dp*s)
-        slope = 1.0e24_dp*(-0.8_dp*(1.02_dp - 0.48_dp*s) - 0.48_dp*(1 - 0.8_dp*s))
-        c = 1.0e20_dp*(1 - 0.5_dp*s) + 7.2e19_dp*(1 + s)
-        call check('effective charge', effective_charge, c/(1.0e20_dp*(1 - 0.5_dp*s) + 1.2e19_dp*(1 + s)), &
-            1.0e-3_dp)
-        call check('pressure of one kind of ions [eV/m^3]', n*t, pressure, 1.0e-3_dp*pressure)
-        ! Differences over two steps of 1/40 in rho: 2 h^2 times the ratio of the terms in s^2 and s
-        call check('its gradient', density(2)/effective_charge*t + n*ion_temperature(2), slope, &
-            -5.0e-3_dp*slope)
-    end subroutine one_kind_of_ions
+        call require('the absent kind is left out', all(nint(ion_charge) == [1, 6]) .and. &
+            all(nint(ion_mass) == [2, 12]))
+        electrons(1) = electrons(1) + s*electrons(2)
+        density(1, :) = density(1, :) + s*density(2, :); temperature(1, :) = temperature(1, :) + s*temperature(2, :)
+        call check('charge of the ions over that of the electrons', sum(ion_charge*density(1, :))/electrons(1), &
+            1.0_dp, 1.0e-12_dp)
+        ! Values, then slopes in s. The fast ions are counted as thermal ones
+        expected = reshape([1.0e20_dp*(1 - 0.5_dp*s), -0.5e20_dp, 2.0e18_dp*(1 + s), 2.0e18_dp], [2, 2])/(1 - fast)
+        do k = 1, 2
+            ! Straight lines between nodes 1/40 apart, differences over two steps: h^2 times the
+            ! curvature, exact for parabolas up to the lines
+            call check('density of a kind of ions', density(1, k), expected(1, k), 1.0e-3_dp*expected(1, k))
+            call check('its slope', density(2, k), expected(2, k), 5.0e-3_dp*abs(expected(2, k)))
+            call check('its temperature [eV]', temperature(1, k), (3 - k)*1.0e4_dp*(1 - 0.8_dp*s), 10.0_dp)
+            call check('the slope of it', temperature(2, k), -(3 - k)*8.0e3_dp, 40.0_dp*(3 - k))
+        end do
+    end subroutine kinds_of_ions
 
     subroutine write_wout(path, field, toroidal)
         !! R = r0 + 1.8 rho cos(theta - toroidal phi), Z = 1.8 rho sin

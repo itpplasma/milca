@@ -7,7 +7,7 @@ program neoclassical_surfaces_program
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
-        bootstrap_chart_surfaces, bootstrap_parallel
+        bootstrap_chart_surfaces, bootstrap_parallel, power_series
     use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_errors, &
         neoclassical_options_t, &
         neoclassical_surface_t, neoclassical_geometry
@@ -57,6 +57,17 @@ program neoclassical_surfaces_program
         helicity)
     call bootstrap_chart_surfaces(chart, nfp, source%b0, rho, 65, 65, averages, status)
     if (status /= 0) call fail('surface averages')
+    if (any(options%ion_charge /= 0)) then
+        if (any(ion_temperature /= 0) .or. effective_charge /= 1) call fail('options%ion_charge: '// &
+            'the kinds of ions take the place of ion_temperature and effective_charge')
+        if (impurity_charge(1) > 0) call fail('trace impurities only beside one kind of ions')
+        if (any(count(options%ion_charge /= 0) < [(k, k=1, size(options%ion_charge))] &
+            .and. options%ion_charge /= 0)) call fail('options%ion_charge has a gap')
+        do k = 1, size(rho)
+            if (.not. is_neutral(rho(k)**2)) call fail('the charge of the ions differs from that of '// &
+                'the electrons by more than 0.1 %')
+        end do
+    end if
     call neoclassical_surfaces(chart, nfp, source%b0, rho, plasma, options, found, status)
     print '(a)', '# s, <j.B> [T A/m^2] of drift kinetics and of the formula, dPhi/drho [V], '// &
         '<Gamma.grad rho> [m^-3 s^-1] of electrons and ions,', &
@@ -71,12 +82,61 @@ program neoclassical_surfaces_program
     end do
     do k = 1, size(rho)
         print '(f8.5,8es14.6,i3)', rho(k)**2, found(k)%parallel, bootstrap_parallel(averages(k), &
-            plasma, nfp), found(k)%potential, found(k)%particle, found(k)%energy, &
+            one_kind(rho(k)**2), nfp), found(k)%potential, found(k)%particle, found(k)%energy, &
             found(k)%asymmetry, found(k)%status
     end do
     if (impurity_charge(1) > 0) call impurity()
+    if (any(options%ion_charge /= 0)) call ion_lines()
     if (status /= 0) call fail('a surface has no solution, status 2: no electric field, 3: solver')
 contains
+    logical function is_neutral(at)
+        real(dp), intent(in) :: at
+        real(dp) :: n, ni, slope, total
+        integer :: i
+        call power_series(density, at, n, slope)
+        total = 0
+        do i = 1, count(options%ion_charge /= 0)
+            call power_series(options%ion_density(:, i), at, ni, slope)
+            total = total + options%ion_charge(i)*ni
+        end do
+        is_neutral = abs(total - n) <= 1.0e-3_dp*abs(n)
+    end function is_neutral
+
+    type(bootstrap_plasma_t) function one_kind(at) result(p)
+        !! Of several kinds of ions the formula takes their number, the effective charge, their mean
+        !! temperature and its slope and the slope of their pressure, here straight lines through at
+        real(dp), intent(in) :: at
+        real(dp) :: n, dn, te, dte, ni, dni, t, dt, ions, squares, pressure, slope, steep
+        integer :: i
+        p = plasma
+        if (all(options%ion_charge == 0)) return
+        call power_series(density, at, n, dn)
+        call power_series(electron_temperature, at, te, dte)
+        ions = 0; squares = 0; pressure = 0; slope = 0; steep = 0
+        do i = 1, count(options%ion_charge /= 0)
+            call power_series(options%ion_density(:, i), at, ni, dni)
+            call power_series(options%ion_temperature(:, i), at, t, dt)
+            ions = ions + ni; squares = squares + ni*options%ion_charge(i)**2
+            pressure = pressure + ni*t; slope = slope + ni*dt + dni*t
+            steep = steep + ni*dt
+        end do
+        t = pressure/ions; dt = steep/ions
+        p%density = [n - dn*at, dn]; p%electron = [te - dte*at, dte]; p%ion = [t - dt*at, dt]
+        p%z = squares/n; p%ions = ions/n; p%ions_slope = (slope - steep)/(n*t) - ions*dn/n**2
+    end function one_kind
+
+    subroutine ion_lines()
+        integer :: i
+        print '(a)', '# ion s, charge, mass [u], <Gamma.grad rho> [m^-3 s^-1], <Q.grad rho> [W/m^3]'
+        do k = 1, size(rho)
+            if (.not. allocated(found(k)%ion_particle)) cycle
+            do i = 1, size(found(k)%ion_particle)
+                print '(a, 3f9.4, 2es14.6)', '# ion', rho(k)**2, options%ion_charge(i), &
+                    options%ion_mass(i), found(k)%ion_particle(i), found(k)%ion_energy(i)
+            end do
+        end do
+    end subroutine ion_lines
+
     subroutine error_lines()
         call neoclassical_errors(chart, nfp, source%b0, rho, plasma, options, found, band, coarse)
         print '(a)', '# Numerical errors of the resolution in the same columns, estimated'

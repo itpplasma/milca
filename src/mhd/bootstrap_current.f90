@@ -36,6 +36,7 @@ module milca_bootstrap_current
         real(dp) :: z = 1
         integer :: helicity = 0
         real(dp) :: ions = 0 !! 1/z unless positive
+        real(dp) :: ions_slope = 0 !! of ions in s, where the mixture changes with the radius
         !> Instead of the coefficients: (n_e, T_e, T_i) and their slopes in s on knots
         real(dp), allocatable :: knots(:), values(:, :), slopes(:, :)
     contains
@@ -268,12 +269,19 @@ contains
         ni = n/plasma%z
         ! (10), (A13)-(A16)
         call bootstrap_collisionality(surface, m, n, te, plasma%z, nue, qr)
-        call coulomb_ion(ni, ti, plasma%z, lni)
-        nui = 4.90e-18_dp*qr*ni*plasma%z**4*lni/ti**2
+        if (plasma%ions > 0) then
+            ! Hydrogen with impurities: it collides with all ions, n_i Z^4 -> sum of n_b Z_b^2
+            ! (docs/bootstrap-current.md)
+            call coulomb_ion(n, ti, 1.0_dp, lni)
+            nui = 4.90e-18_dp*qr*n*plasma%z*lni/ti**2
+        else
+            call coulomb_ion(ni, ti, plasma%z, lni)
+            nui = 4.90e-18_dp*qr*ni*plasma%z**4*lni/ti**2
+        end if
         call bootstrap_coefficients(surface%trapped, nue, nui, plasma%z, l31, l32, alpha)
         ni = n*plasma%share()
         jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
-            *(l31*(n*te + ni*ti)*dn/n + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
+            *(l31*((n*te + ni*ti)*dn/n + n*ti*plasma%ions_slope) + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
     end function bootstrap_parallel
 
     elemental real(dp) function banana_width(surface, plasma, nfp, mass) result(width)
@@ -338,7 +346,8 @@ contains
         integer, intent(in) :: nfp
         real(dp) :: n, te, ti, dn, dte, dti, slope
         call plasma%at(surface%s, n, te, ti, dn, dte, dti)
-        slope = elementary*(dn*(te + ti*plasma%share()) + n*(dte + dti*plasma%share()))
+        slope = elementary*(dn*(te + ti*plasma%share()) + n*(dte + dti*plasma%share() &
+            + ti*plasma%ions_slope))
         c = 0
         if (slope /= 0) c = bootstrap_parallel(surface, plasma, nfp)/(surface%b2*slope)
     end function bootstrap_ratio
