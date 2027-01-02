@@ -5,8 +5,8 @@
 !> equations of the ions for energy and momentum become those of ions and atoms together.
 module milca_atoms_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, &
-        sparse_solver_t, sparse_factor, sparse_solve, sparse_free, &
+    use milca_csc_sum, only: csc_sum_t
+    use fortsparse, only: sparse_solver_t, sparse_factor, sparse_solve, sparse_free, &
         fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, ATOMIC_OK
     use milca_edge_cooling_rate, only: cooling_t, cooling_rate_smooth
@@ -17,7 +17,7 @@ module milca_atoms_3d
     implicit none
     private
     public :: charges_power, atoms_t, impurity_radiation_t, triplets_t, atoms_terms, atoms_solve, &
-        radiation_terms, exchange_matrix, ln_rate, molecule_rate, approach
+        radiation_terms, leg_matrix, entries_t, ln_rate, molecule_rate, approach
 
     real(dp), parameter, public :: ionisation_ev = 13.598_dp
 
@@ -60,6 +60,16 @@ module milca_atoms_3d
     end type
 
     !> Entries of a sparse matrix.
+    !> Entries of the matrix total, without those in the first skip rows and columns and in the
+    !> rows where drop holds.
+    type :: entries_t
+        type(csc_sum_t), pointer :: total => null()
+        integer :: skip = 0
+        logical, allocatable :: drop(:)
+    contains
+        procedure :: add => entries_add
+    end type
+
     type :: triplets_t
         integer :: top = 0
         integer, allocatable :: row(:), col(:)
@@ -68,6 +78,19 @@ module milca_atoms_3d
         procedure :: add => triplets_add
     end type
 contains
+
+    subroutine entries_add(self, row, col, value)
+        class(entries_t), intent(inout) :: self
+        integer, intent(in) :: row, col
+        real(dp), intent(in) :: value
+        if (.not. abs(value) > 0 .or. min(row, col) <= self%skip) return
+        if (allocated(self%drop)) then
+            if (row <= size(self%drop)) then
+                if (self%drop(row)) return
+            end if
+        end if
+        call self%total%add(row - self%skip, col - self%skip, value)
+    end subroutine entries_add
 
     subroutine triplets_add(self, row, col, value)
         class(triplets_t), intent(inout) :: self
@@ -151,7 +174,7 @@ contains
         type(atoms_t), intent(in) :: gas
         real(dp), intent(in) :: mass, speed, plasma(:, :), ions(:, :), unit(:)
         real(dp), intent(inout) :: r(:, :)
-        type(triplets_t), intent(inout), optional :: jac
+        type(entries_t), intent(inout), optional :: jac
         real(dp), intent(out) :: total(4)
         real(dp), parameter :: one_way = 1/sqrt(8*atan(1.0_dp))
         !> Rate [1/s] of a sink, in which atoms move by less than a millimetre.
@@ -399,17 +422,16 @@ contains
         real(dp), intent(inout) :: y(:, :)
         logical, intent(out) :: ok
         real(dp), intent(in), optional :: source(:), tol
-        type(triplets_t) :: jac
-        type(csc_t) :: a
+        type(entries_t) :: jac
+        type(csc_sum_t), target :: a
         type(sparse_solver_t) :: solver
         type(fortsparse_status_t) :: st
-        integer, allocatable :: mine(:), row(:), col(:)
-        real(dp), allocatable :: value(:)
         real(dp) :: r(size(y, 1), m%n), arrive(size(y, 1), m%nlegs), unit(size(y, 1)), d(m%n), &
             total(4), enough
         type(atoms_t) :: now
-        integer :: it, na, k, top
+        integer :: it, na, j, k
         na = size(y, 1)
+        jac%total => a; jac%skip = (na - 1)*m%n
         arrive = 0; arrive(1, :) = ions
         ok = .false.
         enough = 1e-9_dp
@@ -420,19 +442,20 @@ contains
         do it = 1, 200
             ! Every equation counts in units of its own node.
             unit = 1
-            r = 0; jac%top = 0
+            r = 0
+            call a%start(m%n, m%n)
             call atoms_terms(m, now, mass, speed, y, arrive, unit, r, total, jac)
             if (present(source)) r(na, :) = r(na, :) - source
-            top = (na - 1)*m%n
-            mine = pack([(k, k=1, jac%top)], jac%row(:jac%top) > top .and. jac%col(:jac%top) > top)
-            row = jac%row(mine) - top; col = jac%col(mine) - top; value = jac%value(mine)
+            call a%finish(st)
             d = 0
-            do k = 1, size(row)
-                if (row(k) == col(k)) d(row(k)) = d(row(k)) + value(k)
+            do j = 1, m%n
+                do k = a%a%col_ptr(j), a%a%col_ptr(j + 1) - 1
+                    if (a%a%row_idx(k) == j) d(j) = a%a%val(k)
+                end do
             end do
-            call csc_from_triplet(m%n, m%n, row, col, value/d(row), a, st)
+            a%a%val = a%a%val/d(a%a%row_idx)
             solver%options%lu_method = FORTSPARSE_LU_SUPERNODAL
-            call sparse_factor(solver, a, st)
+            call sparse_factor(solver, a%a, st)
             if (.not. status_ok(st)) return
             r(na, :) = -r(na, :)/d
             call sparse_solve(solver, r(na, :), d, st)
@@ -445,59 +468,105 @@ contains
         end do
     end subroutine atoms_solve
 
-    !> Derivative of the exchange of the flux df with the far ends of the given weights:
-    !> step^T dF with the rows own node minus far end in step.
-    subroutine exchange_matrix(m, weight, df, a)
+    !> Adds to total what the legs give. The flux df goes from the node to the far end, step^T dF
+    !> with the rows own node minus far end in step, and own counts in the balances of the node
+    !> only. Both hold the value and its derivatives in the state of the node and in that of the
+    !> far end, which has the given weights. Every column of the matrix is summed by one thread.
+    subroutine leg_matrix(m, weight, df, own, total)
         type(fa_mesh_t), intent(in) :: m
-        real(dp), intent(in) :: weight(:), df(:, :, :)
-        type(csc_t), intent(out) :: a
-        type(csc_t) :: step, flux, back
-        type(fortsparse_status_t) :: st
-        integer, allocatable :: row(:), col(:)
-        real(dp), allocatable :: value(:)
-        integer :: e, s, k, l, p, nt, n
-        nt = size(df, 2); n = m%n
-        k = nt**2*(m%nlegs + size(m%node))
-        allocate (row(k), col(k), value(k))
-        p = 0
+        real(dp), intent(in) :: weight(:), df(:, :, :), own(:, :, :)
+        type(csc_sum_t), intent(inout) :: total
+        integer :: head(m%n + 1), leg(m%nlegs + size(m%node)), place(m%nlegs + size(m%node)), &
+            into(0:size(df, 2)*m%n)
+        integer, allocatable :: rows(:), mark(:)
+        real(dp), allocatable :: work(:)
+        real(dp) :: d, share
+        integer :: n, nt, j, s, e, i, k, l, p, q, at, top, nodes, here
+        n = m%n; nt = size(df, 2)
+        into = [(i, i=0, nt*n)]
+        if (allocated(total%into)) into(1:) = total%into
+        ! Legs around each node, with their weight there, place 0 for the node they start from.
+        head = 0
         do l = 1, m%nlegs
-            if (m%tri(l) > 0) cycle
-            do e = 1, nt
-                p = p + 1
-                row(p) = nt*(l - 1) + e; col(p) = (e - 1)*n + m%from(l); value(p) = 1
-                do k = m%first(l), m%first(l + 1) - 1
-                    if (.not. abs(weight(k)) > 0) cycle
-                    p = p + 1
-                    row(p) = nt*(l - 1) + e; col(p) = (e - 1)*n + m%node(k)
-                    value(p) = -weight(k)
-                end do
+            head(m%from(l)) = head(m%from(l)) + 1
+            do k = m%first(l), m%first(l + 1) - 1
+                if (abs(weight(k)) > 0) head(m%node(k)) = head(m%node(k)) + 1
             end do
         end do
-        call csc_from_triplet(nt*m%nlegs, nt*n, row(:p), col(:p), value(:p), step, st)
-        p = 0
-        do l = 1, m%nlegs
-            if (m%tri(l) > 0) cycle
-            do e = 1, nt
-                do s = 1, nt
-                    if (abs(df(1 + s, e, l)) > 0) then
-                        p = p + 1
-                        row(p) = nt*(l - 1) + e; col(p) = (s - 1)*n + m%from(l)
-                        value(p) = df(1 + s, e, l)
+        do j = 2, n + 1
+            head(j) = head(j) + head(j - 1)
+        end do
+        do l = m%nlegs, 1, -1
+            leg(head(m%from(l))) = l; place(head(m%from(l))) = 0
+            head(m%from(l)) = head(m%from(l)) - 1
+            do k = m%first(l), m%first(l + 1) - 1
+                if (.not. abs(weight(k)) > 0) cycle
+                leg(head(m%node(k))) = l; place(head(m%node(k))) = k
+                head(m%node(k)) = head(m%node(k)) - 1
+            end do
+        end do
+        !$omp parallel private(rows, mark, work, d, share, s, e, i, k, l, p, q, at, top, nodes, here)
+        allocate (rows(nt*n), mark(n), source=0)
+        allocate (work(0:nt*n), source=0.0_dp)
+        !$omp do schedule(dynamic, 32)
+        do j = 1, n
+            nodes = 0
+            do p = head(j) + 1, head(j + 1)
+                l = leg(p)
+                call touch(m%from(l), j, mark, rows, nodes)
+                do q = m%first(l), m%first(l + 1) - 1
+                    if (abs(weight(q)) > 0) call touch(m%node(q), j, mark, rows, nodes)
+                end do
+            end do
+            top = nodes
+            do e = 2, nt
+                rows(top + 1:top + nodes) = rows(:nodes) + (e - 1)*n
+                top = top + nodes
+            end do
+            k = 0
+            do i = 1, top
+                if (into(rows(i)) == 0) cycle
+                k = k + 1
+                rows(k) = into(rows(i))
+            end do
+            top = k
+            do s = 1, nt
+                do p = head(j) + 1, head(j + 1)
+                    l = leg(p); k = place(p)
+                    share = 1; at = 1 + s
+                    if (k > 0) then
+                        share = weight(k); at = 1 + nt + s
                     end if
-                    if (.not. abs(df(1 + nt + s, e, l)) > 0) cycle
-                    do k = m%first(l), m%first(l + 1) - 1
-                        if (.not. abs(weight(k)) > 0) cycle
-                        p = p + 1
-                        row(p) = nt*(l - 1) + e; col(p) = (s - 1)*n + m%node(k)
-                        value(p) = weight(k)*df(1 + nt + s, e, l)
+                    here = m%from(l)
+                    do e = 1, size(own, 2)
+                        d = share*own(at, e, l)
+                        work(into((e - 1)*n + here)) = work(into((e - 1)*n + here)) + d
+                    end do
+                    do e = 1, nt
+                        d = share*df(at, e, l)
+                        if (.not. abs(d) > 0) cycle
+                        work(into((e - 1)*n + here)) = work(into((e - 1)*n + here)) + d
+                        do q = m%first(l), m%first(l + 1) - 1
+                            i = into((e - 1)*n + m%node(q))
+                            work(i) = work(i) - weight(q)*d
+                        end do
                     end do
                 end do
+                call total%add_column((s - 1)*n + j, work(1:), rows, top)
+                work(0) = 0
             end do
         end do
-        call csc_from_triplet(nt*m%nlegs, nt*n, row(:p), col(:p), value(:p), flux, st)
-        call csc_transpose(step, back, st)
-        call csc_matmul(back, flux, a, st)
-    end subroutine exchange_matrix
+        !$omp end parallel
+    contains
+        subroutine touch(node, j1, mark1, rows1, nodes1)
+            integer, intent(in) :: node, j1
+            integer, intent(inout) :: mark1(:), rows1(:), nodes1
+            if (mark1(node) == j1) return
+            mark1(node) = j1
+            nodes1 = nodes1 + 1
+            rows1(nodes1) = node
+        end subroutine touch
+    end subroutine leg_matrix
 
     !> Power that an impurity takes from the electrons of every node, which are exp(rich(a)) per
     !> ion of the fuel.
@@ -506,7 +575,7 @@ contains
         type(impurity_radiation_t), intent(in) :: dirt
         real(dp), intent(in) :: y(:, :)
         real(dp), intent(inout) :: r(:, :)
-        type(triplets_t), intent(inout), optional :: jac
+        type(entries_t), intent(inout), optional :: jac
         real(dp), intent(out) :: power(:)
         real(dp), intent(in), optional :: rich(:)
         real(dp) :: rate, dt, t, part(3)

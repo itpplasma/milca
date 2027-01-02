@@ -277,6 +277,13 @@ contains
         type(fortnum_status_t) :: fs
         y = bg%values
         y(BG_N:BG_T, :, :, :) = log(max(y(BG_N:BG_T, :, :, :), tiny(1.0_dp)))
+        if (maxval(abs(y - spread(y(:, :, 1, :), 3, size(y, 3)))) <= 0) then
+            ! Equal planes: the spline along them would cost four times as much for nothing.
+            call tensor_bspline_init(bg%spline, bg%r, bg%z, y(:, :, 1, :), 3, [.false., .false.], &
+                [0.0_dp, 0.0_dp], fs)
+            status = merge(BG3D_OK, BG3D_BAD_INPUT, fs%code == FORTNUM_OK)
+            return
+        end if
         call tensor_bspline_init(bg%spline, bg%r, bg%phi, bg%z, y, 3, &
             [.false., .true., .false.], [0.0_dp, bg%period, 0.0_dp], fs)
         status = merge(BG3D_OK, BG3D_BAD_INPUT, fs%code == FORTNUM_OK)
@@ -374,15 +381,33 @@ contains
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: f(BG_NF)
         real(dp), intent(out), optional :: df(3, BG_NF)
-        real(dp) :: p(3, 1), f1(BG_NF, 1), d1(3, BG_NF, 1), r, c, s
+        real(dp) :: p(3, 1), f1(BG_NF, 1), d1(3, BG_NF, 1), d2(2, BG_NF, 1), r, c, s
         integer :: k
         type(fortnum_status_t) :: fs
-        r = hypot(x(1), x(2))
+        r = sqrt(x(1)**2 + x(2)**2)
         c = x(1)/r
         s = x(2)/r
-        p(:, 1) = [min(max(r, bg%r(1)), bg%r(size(bg%r))), &
-            modulo(atan2(x(2), x(1)), bg%period), &
+        p(:, 1) = [min(max(r, bg%r(1)), bg%r(size(bg%r))), 0.0_dp, &
             min(max(x(3), bg%z(1)), bg%z(size(bg%z)))]
+        if (bg%spline%ndim == 2) then
+            p(2, 1) = p(3, 1)
+            if (present(df)) then
+                call tensor_bspline_eval_grad(bg%spline, p(:2, :), f1, d2, fs)
+                df(1, :) = c*d2(1, :, 1)
+                df(2, :) = s*d2(1, :, 1)
+                df(3, :) = d2(2, :, 1)
+            else
+                call tensor_bspline_eval(bg%spline, p(:2, :), f1, fs)
+            end if
+            f = f1(:, 1)
+            f(BG_N:BG_T) = exp(f(BG_N:BG_T))
+            if (.not. present(df)) return
+            do k = BG_N, BG_T
+                df(:, k) = f(k)*df(:, k)
+            end do
+            return
+        end if
+        p(2, 1) = modulo(atan2(x(2), x(1)), bg%period)
         if (present(df)) then
             call tensor_bspline_eval_grad(bg%spline, p, f1, d1, fs)
             df(1, :) = c*d1(1, :, 1) - s*d1(2, :, 1)/r

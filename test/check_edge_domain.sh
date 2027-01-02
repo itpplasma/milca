@@ -73,6 +73,12 @@ awk -F, '
       print "power beside that given", e, i, "bound", ev*te, ev*ti
       if (!(e*e < (k == 1 ? 1e4 : ev*te)^2 && i*i < (k == 1 ? 1e4 : ev*ti)^2)) exit 1
     }
+    # The ions balance with those that the particles make, and the particles by themselves.
+    if (!(v[2, "particle_balance"]^2 < 1e-3^2)) exit 1
+    q = v[2, "atoms_pumped_s"] + v[2, "atoms_absorbed_inner_s"]
+    q = q/((1 - v[2, "share_ionised_particles"])*(v[2, "ions_to_wall_s"] + v[2, "ions_side_s"])) - 1
+    print "kept by wall and inner boundary", q
+    if (!(q*q < 0.02^2)) exit 1
     a = v[1, "ions_inner_s"]/v[1, "atoms_pumped_s"] - 1
     b = v[2, "ions_inner_s"]/((1 - v[2, "share_ionised_particles"])* \
       (v[2, "ions_to_wall_s"] + v[2, "ions_side_s"])) - 1

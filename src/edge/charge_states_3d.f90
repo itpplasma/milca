@@ -43,23 +43,31 @@ module milca_charge_states_3d
         real(dp), allocatable :: rich(:)
         !> Strength of the drifts at the nodes, none if absent. They need the potential in y.
         real(dp), allocatable :: drift(:)
+        !> Nodes that share one density of every charge, none if absent. Behind the inner surface
+        !> of a cut plasma the potential follows from no balance, and ions that drifted in it
+        !> alone would pile up.
+        logical, allocatable :: core(:)
     end type
 contains
 
     !> Density n(charge, node) [m^-3] in the plasma y = (ln Te, ln Ti, ln n, u/speed and, if
-    !> present, potential/volt) and ions per time [1/s] into the wall per leg and charge.
-    subroutine charge_states_solve(m, imp, y, n, wall, ok)
+    !> present, potential/volt) and ions per time [1/s] into the wall per leg and charge. With
+    !> drifts the density guess of a similar plasma and the factors kept from it save steps.
+    subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: y(:, :)
         real(dp), intent(out) :: n(:, :), wall(:, :)
         logical, intent(out) :: ok
-        type(fa_solver_t) :: solver
+        real(dp), intent(in), optional :: guess(:, :)
+        type(fa_solver_t), intent(inout), optional, target :: kept
+        type(fa_solver_t), target :: own
+        type(fa_solver_t), pointer :: solver
         type(csc_t) :: a, across, step, back, flux, along
         type(fortsparse_status_t) :: st
         real(dp), allocatable :: v(:), x(:), b(:), give(:, :), take(:, :), size1(:), &
             conduct(:, :), slip(:), rest(:, :)
-        integer, allocatable :: row(:), col(:), r2(:), c2(:)
+        integer, allocatable :: row(:), col(:), r2(:), c2(:), into(:)
         integer :: z, k, l, i, at, top, round, held
         !> Drifts of every charge and the largest exchange between cells that they ask for.
         type(csc_t), allocatable :: move(:), back1(:)
@@ -85,7 +93,7 @@ contains
         ! With no conduction along the field only the part across it remains.
         call fa_diffusion(m, tiny(1.0_dp), imp%d, 1.0_dp, across)
         ! Every charge: transport in the nodes and to the neighbours, side and reactions.
-        top = z*(size(across%val) + 7*m%n + &
+        top = z*(size(across%val) + 8*m%n + &
             m%nlegs + 3*size(m%node))
         call csc_matmul(back, step, along, st)
         top = top + z*size(along%val)
@@ -101,7 +109,16 @@ contains
         top = 0
         size1 = m%vol*exp(y(3, :))
         b = 0
-        b(:m%n) = imp%source
+        into = [(i, i=1, z*m%n)]
+        if (allocated(imp%core)) then
+            do k = 1, z
+                where (imp%core) into((k - 1)*m%n + 1:k*m%n) = (k - 1)*m%n + findloc(imp%core, &
+                    .true., 1)
+            end do
+        end if
+        do i = 1, m%n
+            b(into(i)) = b(into(i)) + imp%source(i)
+        end do
         do k = 1, z
             at = (k - 1)*m%n
             call csc_from_triplet(m%nlegs, m%n, r2, c2, [conduct(k, :), &
@@ -129,16 +146,25 @@ contains
                 call put(at + i, at + m%n + i, -size1(i)*imp%recombination(k, i))
             end do
         end do
+        do i = 1, z*m%n
+            if (into(i) == i) cycle
+            top = top + 1
+            row(top) = i; col(top) = i; v(top) = 1
+        end do
         ! Reactions are faster than transport and tie the charges of a node together.
+        solver => own
+        if (present(kept)) solver => kept
         solver%group = spread(1, 1, z)
         held = top
+        if (present(guess)) old = reshape(transpose(guess), [z*m%n])
         do round = 1, rounds
             top = held
             if (allocated(move)) call drifts()
             call csc_from_triplet(z*m%n, z*m%n, row(:top), col(:top), v(:top), a, st)
             call solver_solve(solver, m, a, b, x, ok)
+            x = x(into)
             if (.not. ok .or. .not. allocated(move)) exit
-            if (round > 1) then
+            if (allocated(old)) then
                 ok = maxval(abs(x - old)) < settled*maxval(abs(x))
                 if (ok) exit
             end if
@@ -168,7 +194,7 @@ contains
         !> The mean of two cells on their face lets values alternate, since the drifts carry more
         !> than diffusion does. Exchange between cells with the largest rate that the drifts ask
         !> for makes the scheme that of the upstream cell. It counts with the square of the
-        !> relative difference of the cells, rate (a - b)^3/(a + b)^2, all of it in the first round.
+        !> relative difference of the cells, rate (a - b)^3/(a + b)^2, all of it without a guess.
         !> The others are steps of Newton. As the term is of first degree in the densities, its
         !> derivatives times the densities are the term itself.
         subroutine drifts()
@@ -184,7 +210,7 @@ contains
                         rate = max(move(k1)%val(p1), back1(k1)%val(p1), 0.0_dp)
                         if (.not. rate > 0) cycle
                         up = 1; down = 1
-                        if (round > 1) then
+                        if (allocated(old)) then
                             ends = max(old(at + [i1, j1]), 0.0_dp)/ &
                                 max(sum(old(at + [i1, j1]), old(at + [i1, j1]) > 0), tiny(1.0_dp))
                             up = (ends(1) - ends(2))**2*(ends(1) + 5*ends(2))
@@ -201,7 +227,7 @@ contains
             integer, intent(in) :: i1, j1
             real(dp), intent(in) :: value
             top = top + 1
-            row(top) = i1; col(top) = j1; v(top) = value
+            row(top) = into(i1); col(top) = into(j1); v(top) = value
         end subroutine put
     end subroutine charge_states_solve
 

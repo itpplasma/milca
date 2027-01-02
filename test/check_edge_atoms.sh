@@ -78,6 +78,25 @@ sed -e "s/'again'/'carbon'/" \
     -e "s#atom_markers#carbon_wall = T, impurity_charge = 6, impurity_files = $files, atom_markers#" \
     $dir/again.nml > $dir/carbon.nml
 for name in fluid particles again molecules settled carbon; do "$1" --config $dir/$name.nml > $dir/$name.log; done
+# A run that ends after two rounds and goes on does what one without a break does. What one round
+# leaves to the next shows in the nodes and in the carbon.
+sed -e "s/'carbon'/'broken'/; s/atom_rounds = 4/atom_rounds = 2/" $dir/carbon.nml > $dir/broken.nml
+sed -e "s/'carbon'/'broken'/; s/tolerance/continue_rounds = T, tolerance/" $dir/carbon.nml > $dir/rest.nml
+rm -f $dir/broken_rounds.dat
+"$1" --config $dir/broken.nml > $dir/broken.log
+"$1" --config $dir/rest.nml > $dir/rest.log
+grep -q 'goes on after round *2' $dir/rest.log
+for kind in nodes carbon; do
+  awk -F, -v kind=$kind '
+    FNR > 1 {for (i = 9; i <= (kind == "nodes" ? 11 : 13); i++)
+      if (NR == FNR) a[FNR, i] = $i; else {
+        d = $i - a[FNR, i]; s = $i + a[FNR, i]
+        if (d < 0) d = -d
+        if (s > 0 && $i > 1e10 || kind == "nodes") if (2*d/s > most) most = 2*d/s
+        n++}}
+    END {print kind, "after a break differ by", most + 0; exit !(n > 1000 && most < 1e-3)}' \
+    $dir/carbon_$kind.csv $dir/broken_$kind.csv
+done
 # Both balances of carbon hold in every round, that of its charges up to the last change of their
 # iteration, 0.1 %. The fuel comes from the last plasma, carbon from the mean of the rounds.
 awk -F, '

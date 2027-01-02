@@ -78,6 +78,15 @@ contains
         g%period = 2*pi/max(periods, 1)
         g%lo = [r(1), z(1)]
         g%hi = [r(2), z(2)]
+        if (maxval(abs(bc - spread(bc(:, :, 1, :), 3, n(3)))) <= 0) then
+            ! Equal planes: the spline along them would cost four times as much for nothing.
+            call tensor_bspline_init(g%spline, &
+                [(r(1) + (r(2) - r(1))*i/real(n(2) - 1, dp), i=0, n(2) - 1)], &
+                [(z(1) + (z(2) - z(1))*i/real(n(4) - 1, dp), i=0, n(4) - 1)], bc(:, :, 1, :), 3, &
+                [.false., .false.], [0.0_dp, 0.0_dp], fs)
+            if (fs%code == FORTNUM_OK) status = 0
+            return
+        end if
         call tensor_bspline_init(g%spline, &
             [(r(1) + (r(2) - r(1))*i/real(n(2) - 1, dp), i=0, n(2) - 1)], &
             [(g%period*i/real(n(3), dp), i=0, n(3) - 1)], &
@@ -92,15 +101,21 @@ contains
         real(dp), intent(out) :: b(3)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: jac(3, 3)
-        real(dp) :: p(3, 1), f(3, 1), d(3, 3, 1), r, j(9)
+        real(dp) :: p(3, 1), f(3, 1), d(3, 3, 1), d2(2, 3, 1), r, j(9)
         type(fortnum_status_t) :: fs
-        r = hypot(x(1), x(2))
+        r = sqrt(x(1)**2 + x(2)**2)
         b = 0
         status = FIELD_OUTSIDE
         if (r < self%lo(1) .or. r > self%hi(1) .or. x(3) < self%lo(2) .or. &
             x(3) > self%hi(2)) return
-        p(:, 1) = [r, modulo(atan2(x(2), x(1)), self%period), x(3)]
-        call tensor_bspline_eval_grad(self%spline, p, f, d, fs)
+        if (self%spline%ndim == 2) then
+            p(:2, 1) = [r, x(3)]
+            call tensor_bspline_eval_grad(self%spline, p(:2, :), f, d2, fs)
+            d(1, :, 1) = d2(1, :, 1); d(2, :, 1) = 0; d(3, :, 1) = d2(2, :, 1)
+        else
+            p(:, 1) = [r, modulo(atan2(x(2), x(1)), self%period), x(3)]
+            call tensor_bspline_eval_grad(self%spline, p, f, d, fs)
+        end if
         ! d(derivative R, phi, Z; component)
         call cyl_to_cart(x(1), x(2), f(1, 1), f(2, 1), f(3, 1), d(1, 1, 1), d(2, 1, 1), &
             d(3, 1, 1), d(1, 2, 1), d(2, 2, 1), d(3, 2, 1), d(1, 3, 1), d(2, 3, 1), &

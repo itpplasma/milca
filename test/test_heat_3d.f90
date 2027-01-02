@@ -628,7 +628,8 @@ contains
     ! A second matrix with entries that the first one lacks, then the first one again. A new
     ! factorisation solves each within the few iterations that rounding needs.
     subroutine refactor()
-        use fortsparse, only: csc_t, csc_matvec
+        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_matvec
         use milca_field_aligned_solver, only: fa_solver_t, solver_solve
         type(circular_field_t) :: field
         type(edge_mesh_t) :: wall
@@ -636,7 +637,7 @@ contains
         type(heat_model_t) :: heat
         type(heat_state_t) :: state
         type(flow_model_t) :: model
-        type(csc_t) :: jac(2)
+        type(csc_sum_t) :: jac(2)
         type(fa_solver_t) :: solver
         real(dp), allocatable :: y(:, :), r(:, :), x(:), found(:)
         integer :: i, k, before
@@ -657,12 +658,12 @@ contains
             model%drift = k - 1
             call flow_residual(m, model, y, r, ok, jac=jac(k), rate=1e5_dp)
         end do
-        call require(size(jac(2)%val) > size(jac(1)%val), 'further entries')
+        call require(size(jac(2)%a%val) > size(jac(1)%a%val), 'further entries')
         do i = 1, 3
             k = 1 + mod(i - 1, 2)
             solver%ready = .false.
             before = solver%steps
-            call solver_solve(solver, m, jac(k), csc_matvec(jac(k), x), found, ok)
+            call solver_solve(solver, m, jac(k)%a, csc_matvec(jac(k)%a, x), found, ok)
             print '(a, i3, es10.2)', 'iterations, error', solver%steps - before, &
                 maxval(abs(found - x))
             call require(ok .and. solver%steps - before <= 3, 'factors of the matrix')
@@ -1149,13 +1150,14 @@ contains
     ! name the balances of the plasma stay those without. A plasma at rest stays at rest where the
     ! pressure of all its particles is constant. Jacobian against differences.
     subroutine mixture_in_plasma()
-        use fortsparse, only: csc_t, csc_matvec
+        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_matvec
         use milca_charge_states_3d, only: mixture
         use milca_edge_atomic_data, only: ATOMIC_RATE, ATOMIC_POWER
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model, named, bare
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         real(dp), parameter :: conduct(4) = [3.1616_dp, 4.890_dp, 6.064_dp, 6.920_dp], &
             resist(4) = [0.5129_dp, 0.4408_dp, 0.3965_dp, 0.3752_dp], &
             force(4) = [0.7110_dp, 0.9052_dp, 1.016_dp, 1.090_dp], share = 0.25_dp, &
@@ -1302,7 +1304,7 @@ contains
         print '(a, es10.2)', 'power of the charges, error', error(1)
         ! The other terms of the balance of the node are larger and take digits.
         call require(error(1) < 1e-6_dp, 'power of the charges')
-        jv = transpose(reshape(csc_matvec(jac, [transpose(v)]), [m%n, 5]))
+        jv = transpose(reshape(csc_matvec(jac%a, [transpose(v)]), [m%n, 5]))
         call flow_residual(m, model, y + g*v, rp, ok)
         call flow_residual(m, model, y - g*v, rm, ok)
         do i = 1, 5
@@ -1318,13 +1320,15 @@ contains
     subroutine charge_drifts()
         use fortsparse, only: csc_t, csc_matvec
         use milca_charge_states_3d, only: charge_drift
+        use milca_field_aligned_solver, only: fa_solver_t
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         type(impurity_t) :: imp
         type(csc_t) :: a
         real(dp), allocatable :: y(:, :), r0(:, :), r1(:, :), one(:), three(:), cold(:), n(:, :), &
-            wall(:, :), strength(:)
+            wall(:, :), strength(:), first(:, :)
+        type(fa_solver_t) :: solver
         logical, allocatable :: inner(:)
         real(dp) :: error(2, 2), lost
         integer :: c, i
@@ -1379,6 +1383,24 @@ contains
         print '(a, 2es10.2)', 'balance and lowest density', lost - 1, minval(n)/maxval(n)
         call require(abs(lost - 1) < 1e-3_dp, 'balance with drifts')
         call require(minval(n) > -1e-3_dp*maxval(n), 'positive densities')
+        ! Nodes that share one density: no potential deep among them moves the ions outside. The
+        ! second solution starts from the first and its factors.
+        imp%core = hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.25_dp
+        call charge_states_solve(m, imp, y, n, wall, ok, kept=solver)
+        call require(ok, 'charges around a core')
+        first = n
+        where (hypot(m%x(1, :) - 1.65_dp, m%x(3, :)) < 0.1_dp) y(5, :) = y(5, :) + 1
+        call charge_states_solve(m, imp, y, n, wall, ok, first, solver)
+        lost = sum(matmul(n, m%side*imp%d))/imp%decay/sum(imp%source)
+        error(1, 1) = maxval(abs(n - first))/maxval(n)
+        error(2, 1) = 0
+        do i = 1, 3
+            error(2, 1) = max(error(2, 1), maxval(n(i, :), mask=imp%core)/ &
+                minval(n(i, :), mask=imp%core) - 1)
+        end do
+        print '(a, 3es10.2)', 'core: balance, change by its potential, spread', lost - 1, error(:, 1)
+        call require(ok .and. abs(lost - 1) < 1e-3_dp, 'balance around a core')
+        call require(error(1, 1) < 1e-4_dp .and. abs(error(2, 1)) < 1e-12_dp, 'core of one density')
     end subroutine charge_drifts
 
     ! Colder and thinner towards the plates, with a slow flow to them.
@@ -1745,11 +1767,12 @@ contains
     ! of R/B_phi d(phi) along it with R/B_phi = R^2/F), and brings
     ! 3/2 T per particle into the plasma. The derivatives of all terms against differences.
     subroutine inner_drift()
-        use fortsparse, only: csc_t, csc_matvec
+        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_matvec
         type(circular_field_t) :: field
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         real(dp), parameter :: r0 = 3, inner = 0.3_dp, height = 20, n0 = 1e19_dp, t0 = 80, &
             step = 1e-6_dp
         real(dp), allocatable :: y(:, :), r(:, :), up(:, :), down(:, :), v(:, :)
@@ -1799,7 +1822,7 @@ contains
         call flow_residual(m, model, y, r, ok, jac=jac)
         call flow_residual(m, model, y + step*v, up, ok)
         call flow_residual(m, model, y - step*v, down, ok)
-        r = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [5*m%n])), [m%n, 5]))
+        r = transpose(reshape(csc_matvec(jac%a, reshape(transpose(v), [5*m%n])), [m%n, 5]))
         up = (up - down)/(2*step)
         do i = 1, 5
             off = maxval(abs(up(i, :) - r(i, :)))/maxval(abs(up(i, :)))
@@ -1822,12 +1845,12 @@ contains
 
     ! Potential [V] without net current out of any node, for given plasma.
     subroutine current_balance(m, model, y, phi)
-        use fortsparse, only: csc_t
+        use milca_csc_sum, only: csc_sum_t
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         real(dp), intent(in) :: y(:, :)
         real(dp), allocatable, intent(out) :: phi(:)
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         real(dp), allocatable :: r(:, :), full(:, :)
         integer :: j, k, info, pivot(m%n)
         logical :: ok
@@ -1835,8 +1858,8 @@ contains
         call flow_residual(m, model, y, r, ok, jac=jac)
         call require(ok, 'balance of the currents')
         do j = 1, m%n
-            do k = jac%col_ptr(4*m%n + j), jac%col_ptr(4*m%n + j + 1) - 1
-                if (jac%row_idx(k) > 4*m%n) full(jac%row_idx(k) - 4*m%n, j) = jac%val(k)
+            do k = jac%a%col_ptr(4*m%n + j), jac%a%col_ptr(4*m%n + j + 1) - 1
+                if (jac%a%row_idx(k) > 4*m%n) full(jac%a%row_idx(k) - 4*m%n, j) = jac%a%val(k)
             end do
             ! Without a wall the level of the potential is free.
             full(j, j) = full(j, j)*(1 + 1e-9_dp)
@@ -1942,13 +1965,13 @@ contains
     ! plates then get n c b in the ratio (2 + g)/(2 - g), the density at a plate is that of the
     ! whole flux and particles leave at the rate S.
     subroutine drift_sheath()
-        use fortsparse, only: csc_t
+        use milca_csc_sum, only: csc_sum_t
         type(slab_field_t) :: field
         type(fa_mesh_t) :: m
         type(edge_mesh_t) :: wall
         type(fa_grid_t) :: grid
         type(flow_model_t) :: model
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         real(dp), allocatable :: y(:, :), r(:, :), full(:, :), step(:), to_wall(:, :)
         integer, allocatable :: pivot(:)
         real(dp), parameter :: r0 = 20, half = 0.5_dp, t = 20, rate = 1e22_dp
@@ -1989,9 +2012,9 @@ contains
                     call require(ok, 'plasma between plates')
                     full = 0
                     do j = 2*m%n + 1, 4*m%n
-                        do k = jac%col_ptr(j), jac%col_ptr(j + 1) - 1
-                            i = jac%row_idx(k)
-                            if (i > 2*m%n .and. i <= 4*m%n) full(i - 2*m%n, j - 2*m%n) = jac%val(k)
+                        do k = jac%a%col_ptr(j), jac%a%col_ptr(j + 1) - 1
+                            i = jac%a%row_idx(k)
+                            if (i > 2*m%n .and. i <= 4*m%n) full(i - 2*m%n, j - 2*m%n) = jac%a%val(k)
                         end do
                     end do
                     step = -[r(3, :), r(4, :)]
@@ -2318,14 +2341,15 @@ contains
 
     ! The Jacobian of the coupled equations against differences.
     subroutine coupled()
-        use fortsparse, only: csc_t, csc_matvec
+        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_matvec
         type(circular_field_t) :: field
         type(edge_mesh_t) :: wall
         type(fa_mesh_t) :: m
         type(heat_model_t) :: heat
         type(heat_state_t) :: state
         type(flow_model_t) :: model
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         real(dp), allocatable :: y(:, :), v(:, :), rp(:, :), rm(:, :), jv(:, :), lost(:, :)
         real(dp), parameter :: g = 1e-6_dp
         real(dp) :: side(3), w, beyond(2)
@@ -2374,7 +2398,7 @@ contains
                 'power of the drifts with walls')
             model%drift = 1
         end if
-        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
+        jv = transpose(reshape(csc_matvec(jac%a, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
         call flow_residual(m, model, y + g*v, rp, ok)
         call flow_residual(m, model, y - g*v, rm, ok)
         do e = 1, nf
@@ -2421,7 +2445,8 @@ contains
     ! Exact derivatives with atoms and radiation, and what leaves the plasma at any state
     ! against what the wall, the radiation and the new ions take.
     subroutine atoms()
-        use fortsparse, only: csc_t, csc_matvec
+        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_matvec
         use milca_atoms_3d, only: atoms_t, impurity_radiation_t, ionisation_ev
         use milca_edge_atomic_data, only: ATOMIC_RATE, ATOMIC_POWER
         use milca_edge_cooling_rate, only: cooling_power_law
@@ -2431,7 +2456,7 @@ contains
         type(heat_model_t) :: heat
         type(heat_state_t) :: state
         type(flow_model_t) :: model
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         real(dp), allocatable :: y(:, :), v(:, :), rp(:, :), rm(:, :), jv(:, :), lost(:, :)
         real(dp), parameter :: g = 1e-6_dp
         real(dp) :: side(3), losses(5), w, u, given
@@ -2467,7 +2492,7 @@ contains
                 v(nf, i) = cos(29.0_dp*i)
             end do
             call flow_residual(m, model, y, rp, ok, jac=jac)
-            jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
+            jv = transpose(reshape(csc_matvec(jac%a, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
             call flow_residual(m, model, y + g*v, rp, ok)
             call flow_residual(m, model, y - g*v, rm, ok)
             do e = 1, nf
@@ -2510,14 +2535,15 @@ contains
     ! particles give, less what recombination takes: ions, momentum and energy of the ions,
     ! and from the electrons 13.6 eV per ion and the light.
     subroutine particles_for_fluid(m, model)
-        use fortsparse, only: csc_t, csc_matvec
+        use milca_csc_sum, only: csc_sum_t
+        use fortsparse, only: csc_matvec
         use milca_atoms_kinetic_3d, only: atoms_correction
         use milca_atoms_3d, only: ionisation_ev
         use milca_edge_atomic_data, only: ATOMIC_RATE
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(inout) :: model
         type(flow_model_t) :: bare
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         real(dp) :: mol(6, m%n), new, paid
         real(dp) :: y(6, m%n), r(6, m%n), v(6, m%n), rp(6, m%n), rm(6, m%n), jv(6, m%n), &
             r0(5, m%n), given(4, m%n), lost(3, m%nlegs), found(4), want(4), u, n, &
@@ -2582,7 +2608,7 @@ contains
         end do
         y = y + 0.1_dp*cshift(v, 1, 2)
         call flow_residual(m, model, y, r, ok(1), jac=jac)
-        jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [6*m%n])), [m%n, 6]))
+        jv = transpose(reshape(csc_matvec(jac%a, reshape(transpose(v), [6*m%n])), [m%n, 6]))
         call flow_residual(m, model, y + 1e-6_dp*v, rp, ok(1))
         call flow_residual(m, model, y - 1e-6_dp*v, rm, ok(2))
         off = [(norm2((rp(i, :) - rm(i, :))/2e-6_dp - jv(i, :))/norm2(jv(i, :)), i=1, 4)]
