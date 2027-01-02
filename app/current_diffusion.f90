@@ -47,7 +47,10 @@ program current_diffusion
     if (n > 0) then
         if (knots(1) > 0 .or. knots(n) < 1 .or. any(knots(2:n) <= knots(:n - 1))) call fail('knots have to rise from 0 to 1')
     end if
-    eta = profile(resistivity); driven = eq%b0*profile(driven_current)
+    eta = profile(resistivity); driven = 0
+    ! The chart has no surface on the axis itself
+    call bootstrap_chart_surfaces(eq, eq%state%nfp, eq%b0, sqrt([1.0e-6_dp, faces(1:)]), angles, angles, surfaces, st)
+    if (st /= 0) call fail('averages for the bootstrap current and the resistivity')
     if (density(1) > 0) then
         plasma = bootstrap_plasma_t(density, electron_temperature, ion_temperature, effective_charge, helicity)
         if (n > 0) then
@@ -58,12 +61,10 @@ program current_diffusion
                 plasma%slopes(:, k) = monotone_slopes(knots(:n), plasma%values(:, k))
             end do
         end if
-        ! The chart has no surface on the axis itself
-        call bootstrap_chart_surfaces(eq, eq%state%nfp, eq%b0, sqrt([1.0e-6_dp, faces(1:)]), angles, angles, surfaces, st)
-        if (st /= 0) call fail('averages for the bootstrap current and the resistivity')
-        if (bootstrap) driven(1:) = driven(1:) + bootstrap_parallel(surfaces(2:), plasma, eq%state%nfp)
+        if (bootstrap) driven(1:) = bootstrap_parallel(surfaces(2:), plasma, eq%state%nfp)
         if (all(abs(resistivity) <= 0)) eta = 1/neoclassical_conductivity(surfaces, plasma, eq%state%nfp)
     end if
+    driven = driven + sqrt(surfaces(1)%b2)*profile(driven_current)
     if (.not. all(eta > 0 .and. eta < huge(eta))) call fail('the resistivity has to be positive up to the edge')
     if (hold_current .and. abs(external_inductance) > 0) call fail('external_inductance needs hold_current = .false.')
     if (.not. hold_current .and. final_current < unset) call fail('final_current needs hold_current = .true.')

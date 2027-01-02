@@ -21,6 +21,13 @@ M
 "$2" start.nml > start.txt
 awk -v e="$expected" 'NR == 2 {first = $2} {last = $2} END {print "from no current [A]", first, last
   if (first*first > 1e-6*e*e || last/e < 0.997 || last/e > 1.003) exit 1}' start.txt
+# A uniform driven current density of 1e4 A/m^2 in the circle of radius 1 m. Bound: (a/R)^2 = 1 %
+cat > driven.nml <<'M'
+&diffusion equilibrium = 'wout_bootstrap.nc', resistivity = 5e-8, duration = 500, outputs = 5, hold_current = F,
+  driven_current = 1e4 /
+M
+"$2" driven.nml | awk '{i = $2} END {if (i < 0) i = -i; print "driven current [A]", i
+  if (i < 0.99*31416 || i > 1.01*31416) exit 1}'
 # A held current that rises linearly
 cat > ramp.nml <<'M'
 &diffusion equilibrium = 'wout_bootstrap.nc', resistivity = 5e-8, duration = 2, outputs = 4, start_without_current = T,
