@@ -702,9 +702,29 @@ plasma to that of the vacuum, nu the viscosity and p_o the pressure outside the 
 
 nu and p_o at 100 m are scaled to the same ratio to the time and the poloidal field as at 10 m.
 
-- The difference at 1e2 is not explained, so this row stays undecided. In the limit without viscosity and outer pressure
-  1.3 % remain at 10 m and vanish within the scatter at 100 m. A change of the plasma energy by 0.24 % suffices for it,
-  because that energy nearly cancels the one of the vacuum.
+- Most of the difference is the error of M3D-C1 at the faces of the wall. Its elements have continuous second derivatives
+  at the vertices, so the current density cannot jump there, and the rate is too high in proportion to the cells at the
+  wall. `cylinder_wall_kink_elements.py` solves the radial problem in the variables, weak form, elements and radii of the
+  mesh of M3D-C1, and independently with a vector potential (gamma tau_A, r_c = 0.975 m, at 1e2 with nu = 1e-5, at 10 with
+  1e-6, p_o = 1e-4):
+
+| tau_w/tau_A | cells at the wall | M3D-C1 | its elements in r | current free to jump | and induction outside the wall | vector potential |
+|---|---|---|---|---|---|---|
+| 1e2 | 5 mm | 1.064e-2 | 1.0629e-2 | 1.0455e-2 | 1.0433e-2 | 1.0431e-2 |
+| 1e2 | 2.5 mm | 1.056e-2 | 1.0541e-2 | 1.0455e-2 | 1.0433e-2 | 1.0431e-2 |
+| 1e2 | 1.25 mm | 1.056e-2 | 1.0498e-2 | 1.0455e-2 | 1.0433e-2 | 1.0431e-2 |
+| 10 | 2.5 mm | 9.574e-2 | 9.531e-2 | 9.466e-2 | 9.428e-2 | 9.428e-2 |
+| 10 | 1.25 mm | 9.569e-2 | 9.498e-2 | 9.465e-2 | 9.428e-2 | 9.428e-2 |
+
+  - M3D-C1 leaves out the time derivative of the field outside the wall, and with it a surface term of the toroidal flux
+    at the outer face. This raises the rate by 0.2 % at 1e2 and 0.4 % at 10, and by less than 0.05 % at 100 m.
+  - Viscosity, outer pressure, resistivity and density of M3D-C1 change the exact rate by 0.2 % at 1e2. At 10 they lower it
+    by 1.5 %, which hides the error of the elements in the table above.
+  - After that 0.2 to 0.3 % remain at 1e2 on 2.5 mm, also for r_c = 1.025 m, and 0.5 % at 10. On 1.25 mm 0.6 and 0.7 %
+    remain, because M3D-C1 does not follow the radial elements below 2.5 mm. The reason for that is open.
+  - The larger changes of M3D-C1 with the outer pressure (1.4 % for p_o = 1e-5 at r_c = 0.975 m), the resistivity and the adiabatic
+    index are not in the radial problem, where each is below 0.1 %. At 100 m M3D-C1 is 0.9 %
+    above its elements in r for r_c = 0.975 m and 1.8 % below for 1.025 m.
 - Changes of the rate at 1e2 and 10 m: 0.7 % for ten times the resistivity, -0.1 % without Ohmic heating, less than 0.05 %
   for adiabatic index 1 instead of 5/3, 0.4 % for 10, none for half the time step.
 - The mesh has cells of 1.25 to 5 mm at the faces of the wall.
