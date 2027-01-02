@@ -12,7 +12,7 @@ for j in 0:nz-1, i in 0:mt-1
 end
 for ns in ([-5,0,5],[-4,1,6],[-3,2,7])
     inp=V.VacuumInput(x=x,y=y,z=z,mtheta_in=mt,nzeta_in=nz,m_modes=collect(-6:6),n_modes=ns,mtheta=mt,nzeta=nz,nfp=nfp)
-    ws=wall>0 ? V.WallShapeSettings(shape="conformal",standoff_fraction=wall,equal_arc_wall=false) : V.WallShapeSettings()
+    ws=wall>0 ? V.ConformalWall(standoff_fraction=wall,equal_arc_wall=false) : nothing
     r=V.compute_vacuum_response(inp,ws)
     ev=eigvals(Hermitian(r.wv))
     println("EV ",ns[2]," ",mt," ",nz," ",wall," ",join([@sprintf("%.10e",v) for v in ev]," "))

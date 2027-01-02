@@ -1538,12 +1538,23 @@ successor GPEC.jl [R3] print it in the unit of MILCA, so absolute values are com
 | | 0.1 | n = 1, m = -15 to 11 | 2e-4 |
 | W7-X standard, GPEC.jl | none | n_0 = 0, 1 and 2, three n each, m = -6 to 6 | 2e-4 |
 | | 0.1 | n_0 = 1 and 2, three n each, m = -6 to 6 | 3e-4 |
+| Edge of the tokamak below, GPEC.jl | none | n = 1, m = -6 to 6 | 4e-10 |
+| | from a file | n = 1, m = -6 to 6 | 3e-9 |
+| | none | n = 0, m = -6 to 6 without 0 | 4e-10 |
+| | from a file | n = 0, m = -6 to 6 without 0 | 2e-9 |
 
 - The wall has a constant distance to the edge, in units of half the extent of the plasma in R.
 - For DCON the matrix contains the factors m - nq, in the PEST angle.
 - On W7-X with the wall the largest eigenvalue converges slowest: GPEC.jl changes it by 7e-3, 2e-3 and 6e-4 between grids
   of 72 x 48, 96 x 64, 128 x 88 and 160 x 112 points per period, MILCA by 8e-4 and 8e-5 between 72 x 48, 96 x 64 and 120 x 80.
-- For n_0 = 0 GPEC.jl leaves out the fields that link the torus, which `vacuum_matrix` adds. Compared is the rest.
+- For n_0 = 0 the fields that link the torus carry net currents. GPEC.jl leaves them out. `vacuum_matrix` keeps both as unknowns,
+  and the benchmark program gives them their values of least energy, which are those without currents. GPEC.jl's row (0, 0) is
+  singular and left out.
+- The wall from a file has R = 0.98 + 0.5 cos(t + 0.3 sin t) m, Z = 0.725 sin(t + 0.05 sin 2t) + 0.02 sin 2t m. Each code alone: 96 x 16 and
+  144 x 24 points of MILCA differ by 1.5e-8, 64 x 48 and 96 x 64 of GPEC.jl by 2e-7. Its 2D matrix with 512 points is off by 5e-5.
+- A field without plasma current and pressure is stable with a free edge in both families of a rotating ellipse, for ideal and resistive
+  modes, and kinks of both appear with a current (`state_stability_vacuum`). In the VMEC angle the (5, 2) kink is missed
+  with |n| <= 2, in the Boozer angle it is found.
 
 **Limits.** Ideal modes n = 1. The marginal point of DCON is the zero of its smallest energy, that of MILCA the zero of the
 growth rate gamma, from p_0 - p_c = a gamma^2 + b gamma through three growth rates for the pressure limits p_c. The term in
