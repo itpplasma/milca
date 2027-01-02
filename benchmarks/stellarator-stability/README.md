@@ -25,6 +25,9 @@ points. Its rates are the reference of `resistive_modes_motion`.
 `cylinder_tearing.py` solves the tearing mode of the circular tokamak straightened to a cylinder, with its axis, for the
 error of MILCA and M3D-C1.
 
+`cylinder_tearing_steps.py [NAME=VALUE ...]` solves the tearing mode of a cylinder with the time advances of M3D-C1. It shows the error of the
+time step, for the [W7-A mode](../../docs/stability-benchmarks.md#w7-a-tearing-and-ballooning-modes).
+
 `cylinder_wall_kink.py R0 TAU [THICKNESS ROUT]` solves the external kink of a cylinder of finite length with a resistive wall
 of finite thickness, the reference for M3D-C1.
 

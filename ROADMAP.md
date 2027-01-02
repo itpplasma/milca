@@ -262,7 +262,7 @@ Performance:
   | Nr. | Task | Step | Checks |
   |---|---|---|---|
   | | **A. Trust in the solver** | | |
-  | 1 | resistive modes of precise QA with the current of force balance: agree with M3D-C1 at two viscosities ([results](docs/stability-benchmarks.md#quasi-axisymmetric-resistive-modes)), open is C2 (a) | B0 | L4, M1, C2 (a) then (b) |
+  | 1 | resistive modes of precise QA with the current of force balance: agree with M3D-C1 at two viscosities ([results](docs/stability-benchmarks.md#quasi-axisymmetric-resistive-modes)), open is C2 (a), whose [error of the time step](docs/stability-benchmarks.md#w7-a-tearing-and-ballooning-modes) is explained, on 3432 triangles | B0 | L4, M1, C2 (a) then (b) |
   | | **B. Free edge and ideal wall** | | |
   | 8 | free edge of a resistive plasma: comparison with M3D-C1 and JOREK | B2 | C2 (c), C3 |
   | 9 | vacuum for the family with n = 0: done, agrees with GPEC.jl ([results](docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)) | B1 | L1, L10, C4 |
