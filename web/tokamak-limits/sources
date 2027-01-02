@@ -1,5 +1,6 @@
 generated/milca_plasma_closure_leaves
 core/plasma_closures
+core/coulomb_logarithm
 mhd/ballooning_s_alpha
 mhd/cylinder_stability
 continuum/tokamak_discharge

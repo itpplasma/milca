@@ -24,6 +24,7 @@ module milca_tokamak_discharge
     use milca_cylinder_stability, only: cyl_current_from_q, cyl_kink_energy, &
         cyl_tearing_delta_prime, CYL_OK, CYL_RESONANT_INSIDE
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung, cooling_two_power
+    use milca_coulomb_logarithm, only: coulomb_electron
     use milca_ballooning_s_alpha, only: ballooning_critical_alpha, &
         ballooning_first_zero, BALLOON_OK
     implicit none
@@ -42,7 +43,7 @@ module milca_tokamak_discharge
     public :: td_limits, td_run, milca_td_limits, milca_td_run, milca_td_sizes
 
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi, &
-        kev = 1.602176634e-16_dp, mp = 1.67262192e-27_dp, lnlam = 17
+        kev = 1.602176634e-16_dp, mp = 1.67262192e-27_dp
     integer, parameter :: NBAL = 30
     real(dp), save :: bal_s(NBAL), bal_alpha(NBAL)
     logical, save :: bal_ready = .false.
@@ -129,10 +130,14 @@ contains
         v = v*4*pi*pi*p%r0*p%ae**2
     end function
 
-    pure real(dp) function spitzer(p, t) result(eta)
+    !> Resistivity [Ohm m] at the temperature t [keV] and density n [m^-3]. In the cold plasma of a
+    !> current quench the Coulomb logarithm is half of that in the hot core.
+    pure real(dp) function spitzer(p, t, n) result(eta)
         type(plasma_t), intent(in) :: p
-        real(dp), intent(in) :: t
-        eta = spitzer_resistivity(1000*max(t, 1e-3_dp), p%zeff, lnlam)
+        real(dp), intent(in) :: t, n
+        real(dp) :: logarithm
+        call coulomb_electron(n, 1000*max(t, 1e-3_dp), logarithm)
+        eta = spitzer_resistivity(1000*max(t, 1e-3_dp), p%zeff, logarithm)
     end function
 
     !> Radiated power density / n_e^2 [W m^3], t in keV: bremsstrahlung and a carbon-like
@@ -224,12 +229,12 @@ contains
         do i = 1, TD_NX
             v = cell_volume(p, i)
             call radiation(p, p%t(i), l, dl)
-            pohm = pohm + spitzer(p, p%t(i))*j(i)**2*v
+            pohm = pohm + spitzer(p, p%t(i), p%n(i))*j(i)**2*v
             prad = prad + p%n(i)**2*l*v
             norm = norm + p%heat(i)*v
         end do
         paux = p%paux
-        vloop = 2*pi*p%r0*spitzer(p, p%t(TD_NX))*j(TD_NX)
+        vloop = 2*pi*p%r0*spitzer(p, p%t(TD_NX), p%n(TD_NX))*j(TD_NX)
     end subroutine
 
     !> Calibrates the auxiliary power and the transport level so that the
@@ -259,7 +264,7 @@ contains
         do i = 1, ic
             v = cell_volume(p, i)
             call radiation(p, p%t(i), l, dl)
-            pin = pin + (spitzer(p, p%t(i))*j(i)**2 + p%paux*p%heat(i)/norm &
+            pin = pin + (spitzer(p, p%t(i), p%n(i))*j(i)**2 + p%paux*p%heat(i)/norm &
                 - p%n(i)**2*l)*v
         end do
         grad = abs(p%t(ic+1) - p%t(ic-1))/(2*h)*kev/p%ae
@@ -393,7 +398,7 @@ contains
         end if
         out(37) = 2.8_dp
         out(38) = 4*out(3)
-        out(39) = mu0*p%ae**2/spitzer(p, p%t(1))
+        out(39) = mu0*p%ae**2/spitzer(p, p%t(1), p%n(1))
         out(40) = p%chi0
         call current_density(p, j)
         prof(:, 1) = p%t
@@ -452,7 +457,7 @@ contains
                 kf = (p%n(i)*chi(i) + p%n(i-1)*chi(i-1))
                 cl = xf*kf/(p%ae**2*h)
             end if
-            eta = spitzer(p, p%t(i))
+            eta = spitzer(p, p%t(i), p%n(i))
             call radiation(p, p%t(i), rl, drl)
             ! Radiation and Ohmic heating implicit: R (T_new/T)^m and eta j^2 (T_new/T)^(-3/2),
             ! linearised at T. With m >= 1 both keep T positive through the radiative collapse.
@@ -486,9 +491,9 @@ contains
         d(1) = 1; r(1) = 0
         do i = 2, TD_NX-1
             xf = (real(i, dp) - 0.5_dp)*h
-            er = (spitzer(p, p%t(i)) + spitzer(p, p%t(i+1)))/(2*xf)
+            er = (spitzer(p, p%t(i), p%n(i)) + spitzer(p, p%t(i+1), p%n(i+1)))/(2*xf)
             xf = (real(i, dp) - 1.5_dp)*h
-            el = (spitzer(p, p%t(i)) + spitzer(p, p%t(i-1)))/(2*xf)
+            el = (spitzer(p, p%t(i), p%n(i)) + spitzer(p, p%t(i-1), p%n(i-1)))/(2*xf)
             c = dt*p%x(i)/(mu0*p%ae**2*h*h)
             d(i) = 1 + c*(er + el)
             u(i) = -c*er
@@ -498,7 +503,7 @@ contains
         if (feedback) then
             d(TD_NX) = 1; r(TD_NX) = ip_target
         else
-            c = dt*p%r0*spitzer(p, p%t(TD_NX))/(p%lext*p%ae**2*h)
+            c = dt*p%r0*spitzer(p, p%t(TD_NX), p%n(TD_NX))/(p%lext*p%ae**2*h)
             d(TD_NX) = 1 + c
             l(TD_NX) = -c
             r(TD_NX) = p%cur(TD_NX)
@@ -579,9 +584,12 @@ contains
         real(dp) :: ip_now, w21, w32, x21, x32, rd21, rd32, wseed, chi_mult, taua
         real(dp) :: xi, gam, z, gamv, gap, xnow, ip0, t0prev, ipprev, wprev, rel
         real(dp) :: w, pohm, paux, prad, vloop, tau, wsat, rate, dw, g, gmax, br
-        real(dp) :: t_last_saw, dtcap, wtq, trec, finer
-        integer :: phase, cause, m, rc, rc21, rc32, step, mgrow, k
-        logical :: feedback
+        real(dp) :: t_last_saw, dtcap, wtq, trec, finer, divisor
+        integer :: phase, cause, m, rc, rc21, rc32, step, mgrow, k, recorded
+        logical :: feedback, ended
+        !> Steps of a quench per record. Heating, radiation and current take turns in a step, so its
+        !> length has an error of first order in the step: 14 % at one step per record
+        integer, parameter :: parts = 4
         nrec = 0
         series = 0
         profiles = 0
@@ -621,6 +629,7 @@ contains
         ip0 = p%ip
         t_last_saw = -1
         trec = -1
+        recorded = phase
         wtq = 1
         do step = 1, 10*maxrec
             ip_now = ramp_value(t, settle, dur, ip_i, ip_f)
@@ -728,15 +737,17 @@ contains
             if (abs(z) > gap) xnow = max(0.0_dp, 1 - (abs(z) - gap)/(p%a*p%kappa))
             t = t + dt
             ! Flat-top and slow island growth are thinned to about 1500 records;
-            ! every step from an ideal mode or quench on is kept.
-            if (phase >= TD_IDEAL .or. t - trec >= (settle + dur)/1500 .or. &
-                t >= tend) then
+            ! every step of an ideal mode and every fourth of a quench is kept.
+            ended = phase >= TD_THERMAL_QUENCH .and. (xnow < 0.25_dp .or. p%cur(TD_NX) < 0.01_dp*ip0)
+            if (phase == TD_IDEAL .or. phase /= recorded .or. ended .or. &
+                (phase > TD_IDEAL .and. mod(step, parts) == 0) .or. &
+                (phase <= TD_IDEAL .and. (t - trec >= (settle + dur)/1500 .or. t >= tend))) then
                 call record()
                 trec = t
+                recorded = phase
             end if
             if (nrec >= maxrec) exit
-            if (phase >= TD_THERMAL_QUENCH .and. (xnow < 0.25_dp .or. &
-                p%cur(TD_NX) < 0.01_dp*ip0)) then
+            if (ended) then
                 phase = TD_TERMINATED
                 series(21, nrec) = phase
                 exit
@@ -750,12 +761,13 @@ contains
             w = stored_energy(p)
             rel = max(abs(p%t(1) - t0prev)/t0prev, abs(p%cur(TD_NX) - ipprev) &
                 /max(ipprev, 1.0_dp), abs(w - wprev)/max(wprev, 1.0_dp), 1e-12_dp)
-            dt = dt*min(1.5_dp, max(0.3_dp, 0.03_dp/(finer*rel)))
+            divisor = merge(parts*finer, finer, phase >= TD_THERMAL_QUENCH)
+            dt = dt*min(1.5_dp, max(0.3_dp, 0.03_dp/(divisor*rel)))
             dtcap = dt0
             if (phase == TD_TEARING) dtcap = min(dtcap, island_time())
             if (phase == TD_IDEAL) dtcap = min(dtcap, 0.1_dp/gam)
             if (phase >= TD_THERMAL_QUENCH) dtcap = min(dtcap, 0.05_dp/gamv)
-            dt = min(max(dt, 1e-9_dp), dtcap/finer)
+            dt = min(max(dt, 1e-9_dp), dtcap/divisor)
         end do
         status = 0
     contains
@@ -768,9 +780,9 @@ contains
             rs = xs*p%ae
             if (rsd > 0) then
                 wsat = rs*rsd/(rsd + 12)
-                rate = 1.22_dp*spitzer(p, interp(p%t, xs))/mu0*(rsd/rs)*(1 - wi/wsat)
+                rate = 1.22_dp*spitzer(p, interp(p%t, xs), interp(p%n, xs))/mu0*(rsd/rs)*(1 - wi/wsat)
             else
-                rate = 1.22_dp*spitzer(p, interp(p%t, xs))/mu0*rsd/rs
+                rate = 1.22_dp*spitzer(p, interp(p%t, xs), interp(p%n, xs))/mu0*rsd/rs
             end if
             wn = max(wseed, wi + dt*rate)
         end function
