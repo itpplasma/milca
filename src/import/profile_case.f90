@@ -360,7 +360,7 @@ contains
                 return
             end if
             if (.not. allocated(density)) allocate (density(0:geometry%n))
-            call impurity_profile(geometry, self%model, state%u, surfaces, at, pair, atom, dphi, &
+            call impurity_profile(geometry, self%model, data, state%u, surfaces, at, pair, atom, dphi, &
                 diffusion, speed, self%tungsten*exp(state%u(3, geometry%n)), density, gradient, st)
             if (st /= IMPURITY_OK) message = 'flux of tungsten'
             if (.not. allocated(data%impurity)) then

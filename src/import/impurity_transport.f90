@@ -196,15 +196,17 @@ contains
         end do
     end function impurity_density
 
-    subroutine impurity_profile(g, model, u, surfaces, face, pair, atom, dphi, &
+    subroutine impurity_profile(g, model, input, u, surfaces, face, pair, atom, dphi, &
             turbulent_diffusion, turbulent_speed, edge, density, gradient, status)
         !! Steady density [m^-3] without source of an impurity in coronal equilibrium, edge at the
         !! outermost node. u: ln T_e, ln T_i, ln n_e at the nodes, dphi: d Phi/d rho [V] at the
         !! faces face of the surfaces, turbulent coefficients at all faces as in impurity_flow.
         !! gradient: d ln n/d rho without flux and without turbulence at the faces face. Without
-        !! faces the turbulent coefficients are all.
+        !! faces the turbulent coefficients are all. The main ions are those that the impurity and
+        !! the fast ions of input leave.
         type(profile_geometry_t), intent(in) :: g
         type(profile_model_t), intent(in) :: model
+        type(profile_input_t), intent(in) :: input
         integer, intent(in) :: face(:)
         type(impurity_surface_t), intent(in) :: surfaces(:)
         type(moment_collisions_t), intent(in) :: pair
@@ -212,17 +214,19 @@ contains
         real(dp), intent(in) :: u(:, 0:), dphi(:), turbulent_diffusion(:), turbulent_speed(:), edge
         real(dp), intent(out) :: density(0:), gradient(:)
         integer, intent(out) :: status
-        real(dp) :: diffusion(size(face)), speed, mean(3), slope(3), main, ions, unused, z, h, &
+        real(dp) :: diffusion(size(face)), speed, mean(3), slope(3), main(0:1), ions, unused, z, h, &
             x(g%n), rho(size(face)), d(g%n), v(g%n)
-        integer :: j, k
-        call composition(model, main, ions, unused)
+        integer :: i, j, k
         h = g%edge/g%n; rho = (face - 0.5_dp)*h; x = [((j - 0.5_dp)*h, j=1, g%n)]
         do k = 1, size(face)
             j = face(k)
             mean = exp((u(:, j - 1) + u(:, j))/2); slope = (u(:, j) - u(:, j - 1))/h
+            do i = 0, 1
+                call composition(model, main(i), ions, unused, input=input, nodes=[j - 1 + i])
+            end do
             call cooling_charge(atom, mean(1), COOLING_CORONAL, z, unused)
-            call impurity_coefficients(surfaces(k), pair, model%charge, main*mean(3), mean(2), &
-                slope(3), slope(2), dphi(k), z, edge, diffusion(k), speed, status)
+            call impurity_coefficients(surfaces(k), pair, model%charge, sqrt(main(0)*main(1))*mean(3), &
+                mean(2), slope(3) + log(main(1)/main(0))/h, slope(2), dphi(k), z, edge, diffusion(k), speed, status)
             if (status /= IMPURITY_OK) return
             gradient(k) = speed/diffusion(k)
         end do

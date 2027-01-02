@@ -122,7 +122,7 @@ and power. They add their power to the heating and replace main ions,
 $$n_i=\frac{n_e-Z_{\rm imp}n_{\rm imp}-Z_fn_f}{Z_i},\qquad
 -\frac{d\ln n_i}{d\rho}=g_n+\frac{Z_fn_f}{Z_in_i}\Big(g_n+\frac{d\ln n_f}{d\rho}\Big), \tag{P17}$$
 
-in all laws but the neoclassical flux of `tungsten`, which takes undiluted main ions. `operating_map` and `steady_plasma` refuse the table. The program does not know where the table comes from: `beam_power` or the fusion power of the model for the same ions would count them twice. With `mode_radii` they are one more kinetic species, a Maxwellian of temperature $T_f=p_f/n_f$ with its own gradients, and $p_f$ joins $p$ in $\beta_p$ and
+in all laws, also in the neoclassical flux of `tungsten`. `operating_map` and `steady_plasma` refuse the table. The program does not know where the table comes from: `beam_power` or the fusion power of the model for the same ions would count them twice. With `mode_radii` they are one more kinetic species, a Maxwellian of temperature $T_f=p_f/n_f$ with its own gradients, and $p_f$ joins $p$ in $\beta_p$ and
 in the pressure gradient of (P15). Their turbulent heat flux is not part of the balance (P13) of the thermal plasma, and their profile stays as given.
 At finite $\beta$ the [quasilinear rule does not hold](gyrokinetics.md#fast-ions) with fast ions. `mode_beta = 0` leaves the magnetic fluctuations out.
 
