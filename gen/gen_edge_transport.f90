@@ -192,9 +192,9 @@ program gen_edge_transport
     lim = sym('sl')
     fast = sqrt(mi/c)*u - lim
     ! With mw = 0 ions leave with the speed of sound and the density of the node, whatever momentum they had.
-    ! Up to the speed of sound this is exact, above it goes over within a twentieth of it.
-    fast = (fast + sqrt(fast**2 + rat(1_8, 1000000000000_8)))/2
-    fast = 1 + sym('mw')*fast**3/(fast**2 + rat(1_8, 400_8))
+    ! The corner is rounded over a twentieth on both sides. Without a slope at the speed of sound
+    ! the flow there has no restoring force and Newton cycles.
+    fast = 1 + sym('mw')*(fast + sqrt(fast**2 + rat(1_8, 400_8)))/2
     along = lim + fast - 1
     ! Where the flow of the node exceeds the speed of sound, own = 1, they still keep their own speed
     ! went, up to a tenth of that of sound. With that of sound the rest would speed up without end
