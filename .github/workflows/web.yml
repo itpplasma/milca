@@ -23,6 +23,7 @@ on:
       - src/core/power_ledger.f90
       - src/core/fusion_channels.f90
       - src/core/coulomb_logarithm.f90
+      - src/generated/milca_beam_fusion_leaves.f90
       - src/core/beam_fusion.f90
       - src/empirical/operating_beams.f90
       - src/empirical/scaling_law.f90
