@@ -34,8 +34,8 @@ program joint_posterior
     real(dp), allocatable :: x(:, :), weight(:)
     real(dp) :: off(measured)
     real(dp), allocatable :: ratio(:)
-    integer, parameter :: passes = 5
-    real(dp), parameter :: enough = 0.03_dp
+    integer, parameter :: passes = 3
+    real(dp), parameter :: enough = 0.035_dp
     integer :: k, pass, missing
     integer(int64) :: t0, t1, rate
     namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, within, points, exact, cells, seed, &
