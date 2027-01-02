@@ -10,9 +10,10 @@ module milca_aligned_mesh
     use milca_edge_targets, only: edge_mesh_t, mesh_nearest
     implicit none
     private
-    public :: aligned_cells_t, aligned_build, aligned_onto, aligned_open, aligned_rims
+    public :: aligned_cells_t, aligned_build, aligned_onto, aligned_open, aligned_rims, &
+        aligned_corners
 
-    real(dp), parameter :: pi = acos(-1.0_dp)
+    real(dp), parameter :: pi = acos(-1.0_dp), beyond_plate = 0.1_dp
 
     !> Corners (R, Z) and the four of each cell in order around it. The sides between corners 1 and 2
     !> and between 3 and 4 lie on surfaces. Cells that share two corners are neighbours.
@@ -153,30 +154,52 @@ contains
         end subroutine through
     end subroutine aligned_build
 
-    !> Triangles of the wall that the legs at the plates end on: what a line from the centre of the cell
-    !> meets, or the nearest one within the length of the leg. FA_BAD_INPUT if there is none.
+    !> Triangles of the wall that the legs at the plates end on, what a line from the centre of the cell
+    !> meets or else the nearest one. FA_BAD_INPUT where the wall is not at the plate, farther
+    !> from the middle of its side than aligned_corners reaches.
     subroutine aligned_onto(m, field, wall, status)
         type(fa_mesh_t), intent(inout) :: m
         class(edge_field_t), intent(in) :: field
         type(edge_mesh_t), intent(in) :: wall
         integer, intent(out) :: status
         real(dp) :: xe(3), length
-        integer :: l, a, st
+        integer :: l, a, near, st
         status = FA_BAD_INPUT
         do l = 1, m%nlegs
             if (m%tri(l) == 0) cycle
             a = m%from(l)
+            call mesh_nearest(wall, m%xend(:, l), 2*beyond_plate* &
+                norm2(m%xend([1, 3], l) - m%x([1, 3], a)), xe, near)
+            if (near == 0) return
             call fieldline_follow(field, wall, [m%x(1, a), 0.0_dp, m%x(3, a)], &
                 m%dir(l)*nint(sign(1.0_dp, m%b(2, a))), m%length(l)/(20*m%x(1, a)), &
                 2*m%length(l), length, xe, m%tri(l), st)
-            if (st == LINE_HIT) cycle
-            associate (away => norm2(m%xend([1, 3], l) - m%x([1, 3], a)))
-                call mesh_nearest(wall, [m%xend(1, l), 0.0_dp, m%xend(3, l)], away, xe, m%tri(l))
-            end associate
-            if (m%tri(l) == 0) return
+            if (st /= LINE_HIT) m%tri(l) = near
         end do
         status = FA_OK
     end subroutine aligned_onto
+
+    !> Corners of the cells for particles. At plates they reach on by the share beyond_plate of the
+    !> length of the cell: the flat triangles of the wall lie a little inside of a round plate,
+    !> and a particle that starts between both would make its first step in a vacuum.
+    function aligned_corners(cells) result(corner)
+        type(aligned_cells_t), intent(in) :: cells
+        real(dp), allocatable :: corner(:, :)
+        integer, allocatable :: beside(:, :)
+        integer :: a, s
+        call neighbours(cells, beside)
+        corner = cells%corner
+        do a = 1, size(cells%cell, 2)
+            do s = 2, 4, 2
+                if (beside(s, a) > 0) cycle
+                associate (at => cells%cell([s, modulo(s, 4) + 1], a), &
+                        before => cells%cell([s - 1, modulo(s + 1, 4) + 1], a))
+                    corner(:, at) = cells%corner(:, at) + beyond_plate* &
+                        (cells%corner(:, at) - cells%corner(:, before))
+                end associate
+            end do
+        end do
+    end function aligned_corners
 
     !> Cells of the flux tubes that end at a plate.
     function aligned_open(m) result(open)

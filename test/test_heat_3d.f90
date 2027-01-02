@@ -96,7 +96,7 @@ program test_heat_3d
     use heat_3d_case
     use milca_heat_3d
     use milca_aligned_mesh, only: aligned_cells_t, aligned_build, aligned_onto, aligned_open, &
-        aligned_rims
+        aligned_rims, aligned_corners
     use milca_edge_cells, only: edge_cells_t, cells_quads, cells_read, cell_of, cell_empty, &
         cell_in_hole, cell_volume, cell_centre, cells_draw
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_cells, bg3d_eval, BG_NF
@@ -3894,8 +3894,9 @@ contains
             slope(2) = [0.7_dp, -0.4_dp]
         type(edge_solovev_t) :: sv
         type(aligned_cells_t) :: cells
-        type(fa_mesh_t) :: m
-        type(edge_mesh_t) :: wall
+        type(edge_cells_t) :: tiles
+        type(fa_mesh_t) :: m, m2
+        type(edge_mesh_t) :: wall, far
         integer, allocatable :: kind(:), layer(:), surface(:), edge(:, :), beside(:, :)
         logical, allocatable :: core(:)
         real(dp), allocatable :: area(:), normal(:, :), depth(:), share(:, :), load(:, :), power(:, :), &
@@ -3951,6 +3952,19 @@ contains
         call mesh_finalize(wall, 64)
         call aligned_onto(m, sv, wall, st)
         call require(st == FA_OK, 'plates on the wall')
+        ! A particle that starts within a few percent of the cell beyond its plate is in it.
+        call cells_quads(tiles, aligned_corners(cells), cells%cell, edge)
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            xl = m%xend([1, 3], l) + 0.05_dp*2*(m%xend([1, 3], l) - m%x([1, 3], m%from(l)))
+            call require(cell_of(tiles, [xl(1), 0.0_dp, xl(2)]) == m%from(l), 'cell beyond a plate')
+        end do
+        call mesh_add_revolution(far, 1, reshape([1.0_dp, floor_z - 0.01_dp, 2.35_dp, floor_z - 0.01_dp, &
+            2.35_dp, 1.1_dp, 1.0_dp, 1.1_dp, 1.0_dp, floor_z - 0.01_dp], [2, 5]), 0.0_dp, 2*pi, 360)
+        call mesh_finalize(far, 64)
+        m2 = m
+        call aligned_onto(m2, sv, far, st)
+        call require(st /= FA_OK, 'plates apart from the wall')
         m%grid%planes = 16; m%grid%substeps = 4
         allocate (power(1, m%nlegs), load(1, wall%ntri))
         power(1, :) = merge(real([(l, l=1, m%nlegs)], dp), 0.0_dp, m%tri > 0)

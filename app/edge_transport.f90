@@ -35,7 +35,7 @@ program edge_transport_main
         sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
-    use milca_aligned_mesh, only: aligned_cells_t, aligned_build, aligned_onto, aligned_open, aligned_rims
+    use milca_aligned_mesh, only: aligned_cells_t, aligned_build, aligned_onto, aligned_open, aligned_rims, aligned_corners
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, fa_from, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
@@ -1030,7 +1030,7 @@ contains
         model%leaks = side_leak
         model%behind = model%core
         model%gauge = merge(m%vol, 0.0_dp, model%core)/sum(m%vol, mask=model%core)
-        call cells_quads(tiles, cells%corner, cells%cell, edge)
+        call cells_quads(tiles, aligned_corners(cells), cells%cell, edge)
         print '(a, f8.3)', ' area of the outer boundary [m2]', sum(model%leak)
     end subroutine setup_cells
 
