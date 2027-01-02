@@ -400,7 +400,8 @@ contains
             z = z + d
             if (maxval(abs(d)) < 1e-12_dp) exit
         end do
-        ok = maxval(abs(d)) < 1e-9_dp
+        ! Without heat that arrives there is no balance, and r, a and b have no value.
+        ok = ok .and. s > 2 .and. maxval(abs(d)) < 1e-9_dp
         t(:, 7) = t(:, 7) - t(:, 15)
         ! The ions gain the energy of the flow and that of the current in the sheath.
         t(:, 2) = t(:, 2) + t(:, 11)
