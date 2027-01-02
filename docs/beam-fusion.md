@@ -85,6 +85,7 @@ Test `beam_fusion`, all four reactions and every choice of the fast isotope. $\s
 |---|---|---|
 | $Q_b=17.59\,{\rm MeV}\,n_T\tau_sy/E_0$ of deuterons in cold tritium, $T_e$ 2 to 50 keV, 125 to 500 keV | figure of Jassby [1], read to 0.02 | 0.94 to 0.99 |
 | the same at 100 keV, where $d\ln Q_b/d\ln E_0=2.4$ | | 0.93 to 0.95 |
+| $y/y_0$ of D in D and T, and of T in D, warm fuel of 5 to 20 keV, 50 to 400 keV, same $E_c$ and fit of $\sigma$, 36 cases | DRESS [8], random pairs | 0.9990 to 1.0002, standard errors 1e-4 to 5e-4, **verified** |
 | $y/y_0$ of D and T in cold fuel with the same $E_c$ and $\sigma$, 50 to 500 keV | PROCESS with its cross section replaced | 0.9998 to 1.0008, **verified** |
 | the same with its own cross section, the fit of Duane (1972) | PROCESS | 0.97 to 1.08 |
 | reactions per ion, each with its own $\sigma$, $\tau_s$ and $E_c$ | PROCESS | 0.98 to 1.20 |
@@ -126,16 +127,22 @@ three energies are not published. They are chosen so that the fast ions have the
 
 - Each part agrees with TRANSP within 9 % in D-D and 2 % in D-T. The sum lies 1.1 standard errors below the measurement, as that of TRANSP lies 0.8 below.
 - The shares 50:30:20, the only ones in the sources read, give 1.91, two standard errors below the measurement. The result depends on the energy of the fast ions of TRANSP more than on anything in (1) to (6).
-- **Open:** the fast ions of TRANSP need 26 to 28 MW of births here, more than was injected, because Figure 7 of [2] has longer times to slow down:
+- The fast ions of TRANSP need 26 to 28 MW of births here, more than was injected, because Figure 7 of [2] has longer times to slow down. Its caption calls the curves classical estimates with local
+  parameters and says that TRANSP uses Monte Carlo methods instead. They test (1), not the distribution of TRANSP. Time until $\frac32T_i$ here over the curves of Figure 7(a), read to 0.005 s (alpha particles 0.01 s),
+  for the D-T case:
 
-| Time until $\frac32T_i$ [s], D-T | D, $x=0$ | T, $x=0$ | D, $x=0.5$ | T, $x=0.5$ |
+| $x$ | D, T, alpha | D, T, alpha with $\ln\Lambda_i=\ln\Lambda_e$ | D/T here | D/T in the figure |
 |---|---|---|---|---|
-| here, $\ln\Lambda_i=22.7$, $\ln\Lambda_e=17.3$ in the centre | 0.098 | 0.087 | 0.146 | 0.143 |
-| here with $\ln\Lambda_i=\ln\Lambda_e$ | 0.120 | 0.107 | 0.173 | 0.174 |
-| TRANSP, read to 0.005 | 0.14 | 0.10 | 0.19 | 0.18 |
+| 0.02 | 0.72, 0.87, 0.87 | 0.90, 1.11, 0.97 | 1.12 | 1.37 |
+| 0.2 | 0.73, 0.85, 0.88 | 0.91, 1.07, 0.97 | 1.10 | 1.30 |
+| 0.5 | 0.79, 0.82, 0.92 | 0.95, 1.02, 0.99 | 0.99 | 1.06 |
+| 0.7 | 0.91, 0.95, 0.99 | 1.07, 1.14, 1.06 | 0.91 | 0.97 |
+| 0.9 | 0.91, 0.95, 0.90 | 1.03, 1.10, 0.96 | 0.84 | 0.90 |
 
-The Coulomb logarithm of the ions can therefore explain most of it, and would lower the births below the injected power. TRANSP does not state its own. It cannot explain the ratio of 1.4 ± 0.1 between D and T in the centre:
-for equal energies (1) gives at most $\sqrt{m_T/m_D}=1.22$. TRANSP also includes orbits and ions that are caught again after charge exchange.
+- With one Coulomb logarithm for electrons and ions the alpha particles agree within 6 %, with $\ln\Lambda_i=22.7$ and $\ln\Lambda_e=17.3$ as here they are up to 13 % faster. One logarithm also lowers the births here by
+  about a fifth, below the injected power. The ions of the beam meet other ions at a smaller impact parameter than electrons, so the larger $\ln\Lambda_i$ stays.
+- D and T of the figure contradict each other near the axis. For equal energies at birth and at the end (1) gives $t_D/t_T\le\sqrt{m_T/m_D}=1.22$ for every temperature, density and logarithm, and the figure has 1.37 ± 0.08 at $x=0.02$ and
+  1.30 ± 0.07 at 0.2. The paper does not say which input of the two curves differs.
 
 ## Limits
 
@@ -154,3 +161,4 @@ for equal energies (1) gives at most $\sqrt{m_T/m_D}=1.22$. TRANSP also includes
 5. T. H. Stix, Plasma Phys. 14, 367 (1972)
 6. M. Keilhacker et al., JET-P(98)36, Table II
 7. PPPL-2318 (1986), deuterium beams of 70 to 80 kV of TFTR
+8. J. Eriksson et al., Comput. Phys. Commun. 199, 40 (2016), DRESS, [pydress 1.0](https://pypi.org/project/pydress/1.0/), MIT
