@@ -2,17 +2,17 @@
 !! its bracket, against the roots of the integral equation on the line (milca_gk_line), which follows
 !! the orbits in energy and pitch and has no time step, no Hermite or Laguerre functions and no
 !! condition at the end of a chain. Both with Boltzmann electrons.
-!! Their derivatives in both gradients at k_y = 0.3: for the tube from the right and left eigenvectors of
-!! the right-hand side A, (l, dA q)/(l, q), the left one by steps with the adjoint of A, for the line
-!! from its own adjoint equation.
+!! At k_y = 0.3 also the quasilinear weight of the heat flux, and the derivatives of frequency and weight in both
+!! gradients, for the tube from milca_gk_tube_modes, for the line from its own adjoint equations.
 !! usage: test_gk_tube_growth CBC32_EIK [NV NMU LINKS T_END]
 program test_gk_tube_growth
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_miller, only: gk_miller_t, gk_miller_line
     use milca_gk_line, only: gk_line_t, gk_species_t, gk_line_setup, gk_line_root
-    use milca_gk_line_gradient, only: gk_gradient_t, gk_line_root_gradient, LINE_F => GK_FPRIM, LINE_T => GK_TPRIM
-    use milca_gk_tube_gradient, only: gk_nl_rhs_vjp, gk_nl_product, GK_FPRIM, GK_TPRIM, GK_PARAMETERS
+    use milca_gk_line_gradient, only: gk_gradient_t, gk_line_root_gradient, gk_line_flux_gradient, LINE_F => GK_FPRIM, LINE_T => GK_TPRIM
+    use milca_gk_tube_gradient, only: GK_FPRIM, GK_TPRIM
+    use milca_gk_tube_modes, only: gk_nl_mode_t, gk_nl_mode, gk_nl_mode_gradient
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_fields, &
         gk_nl_step
     implicit none
@@ -24,6 +24,7 @@ program test_gk_tube_growth
     real(dp) :: t_end = 60, band, change
     integer :: n, st, nv = 32, nmu = 24, links = 3
     complex(dp) :: on_line(2), in_tube(2)
+    real(dp) :: weight_line(3), weight_tube(3)
     logical :: bad = .false.
     call get_command_argument(1, path)
     call gk_eik_read(trim(path), e, st)
@@ -76,6 +77,9 @@ contains
         call gk_line_root_gradient(t, s, k, w, phi, slopes, st)
         if (st /= 0) error stop 'root gradient'
         on_line = [slopes%species(LINE_F, 1), slopes%species(LINE_T, 1)]
+        call gk_line_flux_gradient(t, s, k, w, phi, reshape([0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp], [2, 2]), weight_line(1), slopes, st)
+        if (st /= 0) error stop 'flux gradient'
+        weight_line(2:) = real([slopes%species(LINE_F, 1), slopes%species(LINE_T, 1)], dp)
     end function root
 
     !> i d ln(phi)/dt at the middle of the chain through k_x = 0, over the last third of the run.
@@ -83,10 +87,9 @@ contains
         real(dp), intent(in) :: k
         logical, intent(in) :: derivative
         type(gk_nl_t) :: s
+        type(gk_nl_mode_t) :: mode
         complex(dp) :: a, b, sum_log
-        complex(dp), allocatable :: l(:, :, :, :, :), q(:, :, :, :, :), zero(:, :, :, :, :), k1(:, :, :, :, :), k2(:, :, :, :, :), &
-            k3(:, :, :, :, :), k4(:, :, :, :, :)
-        real(dp) :: dt, part(GK_PARAMETERS, 2), none(GK_PARAMETERS)
+        real(dp) :: dt
         integer :: i, j, n, steps, first
         s%ny = 4; s%nv = nv; s%nmu = nmu; s%y0 = 1/k; s%nx = 3*5*(links/2) + 1
         s%fprim = 0.8_dp; s%tprim = 2.49_dp; s%nonlinear = .false.
@@ -117,24 +120,11 @@ contains
         end do
         w = (0, 1)*sum_log/((steps - first)*dt)
         if (.not. derivative) return
-        q = s%q
-        l = conjg(q)
-        allocate (zero, k1, k2, k3, k4, mold=q)
-        zero = 0
-        do n = 1, steps
-            call gk_nl_rhs_vjp(s, zero, l, k1, none)
-            call gk_nl_rhs_vjp(s, zero, l + dt/2*k1, k2, none)
-            call gk_nl_rhs_vjp(s, zero, l + dt/2*k2, k3, none)
-            call gk_nl_rhs_vjp(s, zero, l + dt*k3, k4, none)
-            l = l + dt/6*(k1 + 2*k2 + 2*k3 + k4)
-            if (mod(n, 50) == 0) l = l/maxval(abs(l))
-        end do
-        ! scaled to (l, q) = 1, and the eigenvalue of A is -i omega
-        a = cmplx(gk_nl_product(s, l, q), gk_nl_product(s, (0, 1)*l, q), dp)
-        l = l/conjg(a)
-        call gk_nl_rhs_vjp(s, q, l, k1, part(:, 1))
-        call gk_nl_rhs_vjp(s, q, (0, 1)*l, k1, part(:, 2))
-        in_tube = (0, 1)*cmplx(part([GK_FPRIM, GK_TPRIM], 1), part([GK_FPRIM, GK_TPRIM], 2), dp)
+        call gk_nl_mode(s, dt, steps/4, mode)
+        call gk_nl_mode_gradient(s, dt, steps, mode)
+        print '(a, 3es9.1)', '   residuals of the mode, of its left vector and of the adjoint of the weight', mode%residual
+        in_tube = mode%domega([GK_FPRIM, GK_TPRIM])
+        weight_tube = [mode%weight, mode%dweight([GK_FPRIM, GK_TPRIM])]
     end function chain
 
     subroutine compare_derivatives()
@@ -143,5 +133,9 @@ contains
         ! 0.03: the tube changes by 3.3 % from 32 x 16 to 32 x 24 velocities, since the derivative contains both
         ! eigenvectors. Its exactness for given velocities is the matter of test_gk_tube_gradient
         if (maxval(abs(in_tube - on_line))/maxval(abs(on_line)) > 0.03_dp) bad = .true.
+        print '(a, 3f9.5)', '   weight of the heat flux and its derivatives in both gradients, line', weight_line
+        print '(a, 3f9.5)', '                                                                  tube', weight_tube
+        if (any(abs(weight_tube - weight_line) > [0.01_dp, 0.03_dp, 0.03_dp]* &
+            [weight_line(1), maxval(abs(weight_line(2:)))*[1, 1]])) bad = .true.
     end subroutine compare_derivatives
 end program test_gk_tube_growth

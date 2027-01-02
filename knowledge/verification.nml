@@ -390,6 +390,8 @@
     parameter = 'S_0', range_lo = 0.01, range_hi = 0.04, term = 'compression, order S_0', neglected = 1.2e-4, error = 1e-6, 1e-6, deviation = 1.2e-4, shared = 'none', test = 'reduced_mhd_low_beta_limit' /
 &pair name = 'field_line_integral', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'linear growth rate and frequency of the Cyclone case',
     parameter = 'k_y\rho_i', range_lo = 0.2, range_hi = 0.5, error = 0.005, 0.01, deviation = 0.004, shared = 'geometry file, adiabatic electrons', test = 'gk_line', 'gk_tube_growth' /
+&pair name = 'field_line_weight', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'quasilinear weight of the ion heat flux, Cyclone case',
+    parameter = 'k_y\rho_i', range_lo = 0.3, range_hi = 0.3, error = 0.02, 0.01, deviation = 0.001, shared = 'adiabatic electrons', test = 'gk_tube_growth' /
 &pair name = 'field_line_electrons', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'frequency and growth with kinetic electrons and magnetic fluctuations, Cyclone case',
     parameter = '\beta', range_lo = 0, range_hi = 0.015, error = 0.01, 0.001, deviation = 0.007, shared = 'geometry file, mass ratio of 1/25', test = 'gk_tube_species' /
 &pair name = 'field_line_fast_ions', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'frequency and growth with kinetic electrons, magnetic fluctuations and fast helium 3, Cyclone case',

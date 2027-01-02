@@ -4,6 +4,8 @@
 !! (2) JVP of right-hand side and step against central differences in state and parameters, whose
 !!     error falls with the second power of the step for the quadratic right-hand side: here to rounding.
 !! (3) VJP against JVP by (l, J dq) = (J^T l, dq), with filters, end damping and collisions.
+!! (4) Frequency and quasilinear weight of the dominant mode: the derivatives of milca_gk_tube_modes against central
+!!     differences of modes found anew.
 !! usage: test_gk_tube_gradient CBC32_EIK
 program test_gk_tube_gradient
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -12,6 +14,7 @@ program test_gk_tube_gradient
         gk_nl_fields, gk_nl_heat_flux, gk_nl_energy
     use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_adjoint_total, gk_nl_rhs_jvp, gk_nl_rhs_vjp, gk_nl_step_jvp, gk_nl_step_vjp, &
         GK_PARAMETERS
+    use milca_gk_tube_modes, only: gk_nl_mode_t, gk_nl_mode, gk_nl_mode_gradient
     implicit none
     integer, parameter :: nz = 32
     type(gk_eik_t) :: e
@@ -28,6 +31,7 @@ program test_gk_tube_gradient
     do variant = 1, 3
         call derivatives(variant)
     end do
+    call mode_derivatives()
     print '(a)', 'All tests passed!'
 contains
     subroutine setup(s, variant)
@@ -147,4 +151,47 @@ contains
         call gk_nl_init(s, g, st)
         if (st /= 0) error stop 'init'
     end subroutine perturbed
+
+    subroutine mode_derivatives()
+        type(gk_nl_t) :: s
+        type(gk_nl_mode_t) :: r, up, low
+        real(dp), parameter :: eps(GK_PARAMETERS) = [1e-3_dp, 1e-3_dp, 1e-3_dp, 1e-3_dp]
+        real(dp) :: d(GK_PARAMETERS), error(2), size_d(2)
+        complex(dp), allocatable :: first(:, :, :, :, :)
+        integer :: n
+        call mode(s, 0*eps, r)
+        first = s%q
+        call gk_nl_mode_gradient(s, 2/s%rate_lin, 3100, r)
+        print '(a, 2f10.6, a, f10.6, a, 3es9.1)', 'mode: omega', r%omega, '  weight', r%weight, '  residuals', r%residual
+        error = 0
+        size_d = [maxval(abs(r%domega)), maxval(abs(r%dweight))]
+        do n = 1, GK_PARAMETERS
+            d = 0; d(n) = eps(n)
+            call mode(s, d, up, first); call mode(s, -d, low, first)
+            print '(a, i2, 2(a, 2es14.6), 2(a, es14.6))', 'parameter', n, '  d omega', r%domega(n), '  differences', &
+                (up%omega - low%omega)/(2*eps(n)), '  d weight', r%dweight(n), '  differences', (up%weight - low%weight)/(2*eps(n))
+            error(1) = max(error(1), abs(r%domega(n) - (up%omega - low%omega)/(2*eps(n))))
+            error(2) = max(error(2), abs(r%dweight(n) - (up%weight - low%weight)/(2*eps(n))))
+        end do
+        ! The iteration leaves 1e-8 in a mode, over eps = 1e-3
+        if (any(error > 1e-4_dp*size_d)) error stop 'FAIL: derivatives of the mode'
+    end subroutine mode_derivatives
+
+    !> The ion mode at k_y = 0.3 on three turns, from a mode of nearby parameters if given
+    subroutine mode(s, d, r, first)
+        type(gk_nl_t), intent(out) :: s
+        real(dp), intent(in) :: d(GK_PARAMETERS)
+        type(gk_nl_mode_t), intent(out) :: r
+        complex(dp), intent(in), optional :: first(:, :, :, :, :)
+        s%nx = 16; s%ny = 4; s%nv = 8; s%nmu = 4; s%y0 = 1/0.3_dp; s%nonlinear = .false.; s%par_fourier = .true.
+        s%nu_v_kpar = .true.; s%damp_ends = 0.1_dp; s%dt_step = 0.05_dp
+        s%fprim = 0.8_dp + d(1); s%tprim = 2.49_dp + d(2); s%d_perp = 0.05_dp + d(3); s%nu_v = 1 + d(4)
+        call gk_nl_init(s, g, st)
+        if (st /= 0) error stop 'init'
+        do m = 1, s%nkx
+            s%q(:, :, :, m, 2) = s%sf*exp(-(s%kx(m)*s%y0)**2*0.1_dp)
+        end do
+        if (present(first)) s%q = first
+        call gk_nl_mode(s, 2/s%rate_lin, merge(1600, 3100, present(first)), r)
+    end subroutine mode
 end program test_gk_tube_gradient

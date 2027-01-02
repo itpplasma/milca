@@ -371,7 +371,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_line_gradient.f90 src/continuum/gk_miller.f90
     src/continuum/gk_turbulent_flux.f90
     src/generated/milca_gk_tube_leaves.f90 src/generated/milca_gk_tube_batch.f90 src/continuum/gk_tube_nonlinear.f90
-    src/continuum/gk_tube_gradient.f90 src/continuum/gk_tube_species.f90 src/continuum/gk_tube_gpu.f90
+    src/continuum/gk_tube_gradient.f90 src/continuum/gk_tube_modes.f90 src/continuum/gk_tube_species.f90 src/continuum/gk_tube_gpu.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
@@ -1972,7 +1972,8 @@ milca_test_labels(gk_tube_residual slow CLASSES continuum TARGETS test_gk_tube_r
 set_tests_properties(gk_tube_residual PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
 add_test(NAME gk_tube_growth COMMAND test_gk_tube_growth ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_tube_growth slow CLASSES continuum TARGETS test_gk_tube_growth)
-set_tests_properties(gk_tube_growth PROPERTIES PROCESSORS 24 ENVIRONMENT "OMP_NUM_THREADS=24")
+# One thread takes one chain of linked modes, of which there are few here.
+set_tests_properties(gk_tube_growth PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(test_fourier_batch test/test_fourier_batch.f90)
 target_link_libraries(test_fourier_batch PRIVATE milca)
 add_test(NAME fourier_batch COMMAND test_fourier_batch)

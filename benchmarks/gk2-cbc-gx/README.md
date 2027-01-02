@@ -9,6 +9,7 @@ Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#nonlinear-flux-tube-c
 | `heat_flux.py`, `heat_flux.csv` | mean heat flux, its standard error and the free-energy account of each run |
 | `small.in`, `det_*.in`, `res_*.in`, `gx_init.py`, `gx_small.sbatch`, `compare.py` | small case from one initial state in both codes, mode by mode in time |
 | `growth.sbatch`, `growth.py`, `growth.csv` | its growth rate and frequency per `k_y` without the bracket at five velocity grids |
+| `growth_nu005.csv`, `collisions.sbatch` | the same with `nu = 0.05` (`growth.sbatch ... 0.05 "8 4" "8 8" "16 8" "16 16"`), and the nonlinear case with it to `t = 3000` at 16 x 8 velocities |
 
 Settings of both codes at 8 x 4 velocities. The two perpendicular discretisations differ and agree only in the limit of many velocities:
 
