@@ -51,7 +51,7 @@ FortSym derives the drift and proves its Euler-Lagrange equations and the conser
 - Births follow a rate over \(r\) and the volume \(\propto1/B^2\) on each surface. A particle at \(s=1\) is lost. One run gives the loss at every time.
 - Time and place of a loss lie on the cubic through both ends of the last step with their rates.
 
-`alpha_orbits INPUT` takes a VMEC file, density, temperature and births ([input](../examples/alpha-orbits/aries-cs.nml)). A particle of ARIES-CS costs 0.5 s on one core until it is slowed down, 50 s with the
+`alpha_orbits INPUT` takes a VMEC file, density, temperature and births ([input](../examples/alpha-orbits/aries-cs.nml)). A particle of ARIES-CS costs 0.2 s on one core until it is slowed down, 50 s with the
 orbits in space.
 
 Keys for the comparison with other codes, particle by particle ([births, runs and results](https://github.com/itpplasma/simple-benchmark), not public yet):
@@ -318,7 +318,7 @@ Alpha particles followed with collisions, published against calculated share of 
 |---|---|---|---|---|---|
 | ITER, \(q_{95}=5.3\) | 20 ms | 0.66 % | | 0.14 % [5] | analytic equilibrium and assumed profiles here, scenario at 9 MA with field ripple and a wall in 3D in [5] |
 | ITER, \(q_{95}=3\) | 20 ms | 0.19 % | | | as above |
-| ARIES-CS, profiles and births of [6] | until slowed down | \(5.4\pm0.1\) % | \(4.9\pm0.2\) % | 5 % [6] | public boundary of ARIES-CS, not known to be that of [6] |
+| ARIES-CS, profiles and births of [6] | until slowed down | \(5.07\pm0.07\) % | \(5.06\pm0.13\) % | 5 % [6] | public boundary of ARIES-CS, not known to be that of [6] |
 | the same, \(\beta=6.4\) % | until slowed down | | \(5.5\pm0.2\) % | | |
 
 ITER confirms nothing, because the equilibrium and profiles of [5] are not published as files.

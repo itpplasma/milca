@@ -126,7 +126,7 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | births in shells | deposition of `neutral_beam` | 0.7 % of the largest | 1 % |
 | guiding centre | canonical toroidal momentum of the particle | defect 3.6·10⁻⁴ and 9·10⁻⁵ at twice the field: second order | ratio > 3 |
 | ions left in thin gas | \(e^{-\nu_{cx}t}\) | 1.004 ± 0.003, 1.006 ± 0.005, 1.014 ± 0.009 | 4 σ |
-| mean square of the steps of the centre in space, passing ions at 60 keV, each direction across the field | frequencies of the NRL formulary, averaged over the time at each place | 0.995 and 0.990 ± 0.008 | 10⁻² and 4 σ |
+| mean square of the steps of the centre in space, passing ions at 60 keV, each direction across the field | frequencies of the NRL formulary, averaged over the time at each place | 0.995 and 0.990 ± 0.008, correlation of both 0.008 ± 0.006 | 10⁻² and 4 σ |
 | atoms that leave a dense plasma | quadrature over the angle of gyration | 1.002 ± 0.003 | 4 σ |
 | guiding centre after an exchange without flight | the one before | 5·10⁻⁴ | 5·10⁻³ of the minor radius |
 | \(\sigma_{cx}\) | another fit of the data of Barnett [3] | within 3 % | 5 % |
@@ -144,16 +144,19 @@ The same births of a beam of 80 keV in a tokamak, in the same field and plasma, 
 | Step | Found |
 |---|---|
 | orbits without collisions, 800 ions, 1 ms | every ion has the same fate in both codes, and is lost at the same time within 0.06 µs of 5 to 12 µs |
-| collisions, guiding centres in both, 40000 ions each along and against the current | density, both pressures, current, heat of electrons and of ions over the plasma agree within 0.6 %, with errors of 0.1 to 0.3 %. The shells scatter as their errors allow |
+| collisions, guiding centres in both, 40000 ions each along and against the current | density, both pressures, current, heat of electrons and of ions over the plasma agree within 0.6 %, and within 0.8 % with other random numbers in MILCA, with errors of 0.1 to 0.3 %. The shells scatter as their errors allow |
 | lost ions | 44.7 % in MILCA and 44.8 % in ASCOT5 against the current, difference 0.1 ± 0.15 % of the ions, and 0.3 ± 0.1 % of them more in MILCA along it, where 5 % are lost |
 | energy of the ions when they are thermal | MILCA 1.9 % lower, 0.05 to 0.1 % of the energy of the beam. A collision over 0.2 % of its time carries an ion past \(\tfrac32T_i\). With a quarter of that time (`control%collision_share`) 40 ± 10 of the 59 eV are gone, where the square root of the time predicts 30 |
-| gyration in ASCOT5, wall, 8000 ions against the current | 43.3 and 43.9 % on the wall, difference 0.5 ± 0.3 %. Energy lost 0.9 ± 0.25 % of that of the beam lower in MILCA, 42.7 and 43.6 % |
+| gyration in ASCOT5, wall, 8000 ions against the current | 43.6 % on the wall in MILCA, mean of six runs with other random numbers, and 43.9 % in ASCOT5, difference 0.3 ± 0.2 %. Energy lost 0.7 ± 0.2 % of that of the beam lower in MILCA, 42.9 and 43.6 % |
+| the same without collisions, 1 ms | 28 ions reach the wall only in ASCOT5 and 4 only in MILCA, 0.30 ± 0.07 % of the energy. Steps four times shorter in ASCOT5 and other random numbers in MILCA change at most one ion |
 
 A collision leaves the ion at its place and so moves the guiding centre, [(8) of the wall loads](wall-loads.md#collisions). `classical_diffusion = .true.` adds this classical diffusion, which ASCOT5 has by default. It is off by default,
 runs on the CPU only and takes 15 % more time. In ASCOT5 it lowers the density and the current near the axis by 1 to 3 %. Without it in MILCA the shells of density, pressures and current along the current are
 two to three of their standard errors apart, with it one to two. The sums over the plasma agree within 0.8 %, the lost ions within 0.3 % of the born ones. A third of the length of its steps changes neither.
 
-It does not explain the energy lost with full gyration. That difference, three standard errors of 8000 ions, is open.
+It does not explain the energy lost with full gyration. 0.3 of the 0.7 % arise without collisions, from ions at the limit of the lost orbits (\(v_\parallel/v\) = 0.53 to 0.61), so from the orbit of the centre against that of the particle.
+The centre is known to first order in the gyroradius: the means of place and \(v_\parallel\) over two gyrations of the particle, which differ in second order, change 39 ions, but away from ASCOT5.
+The rest, 0.4 ± 0.2 %, is open. Collisions in the plasma at the gyrating particle instead of the centre do not explain it, they lower the energy lost by 0.2 ± 0.1 %.
 
 ## Width of the orbits
 

@@ -1,5 +1,5 @@
 !> Steps of the centres by collisions with the sums of the squares of their parts in two directions
-!> across the field and along it [m^2] and their number.
+!> across the field and along it, of the product of the first two [m^2], and their number.
 module watched_scatter
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_orbit, only: orbit_frame
@@ -8,7 +8,7 @@ module watched_scatter
     implicit none
     private
     public :: watched_t, sums_of_steps
-    real(dp), target :: sums_of_steps(4) = 0
+    real(dp), target :: sums_of_steps(5) = 0
     type, extends(fast_scatter_t) :: watched_t
         real(dp), pointer :: sums(:) => null()
     contains
@@ -30,7 +30,7 @@ contains
         d = after%x - before%x
         !$omp critical
         self%sums = self%sums + [dot_product(d, e1)**2, dot_product(d, e2)**2, dot_product(d, b)**2, &
-            1.0_dp]
+            dot_product(d, e1)*dot_product(d, e2), 1.0_dp]
         !$omp end critical
     contains
         subroutine chart_point(p)
@@ -424,7 +424,7 @@ contains
         real(dp), parameter :: density = 2.0e20_dp, t = 1000, energy = 6.0e4_dp*qe, pitch = 0.8_dp, &
             logarithm = 17, span = 2.0e-4_dp
         real(dp) :: given(4, n), rate(2), turn, along, v, b, first, xi2, w, weight, mean, expected, &
-            sums(4)
+            sums(5)
         type(watched_t) :: shift
         type(flux_point_t) :: p
         integer :: i, k
@@ -455,10 +455,13 @@ contains
             weight = weight + w
         end do
         expected = n*span*mean/weight
-        print '(a, f8.1)', 'steps per ion: ', sums(4)/n
-        call same('across the field', sums(1), expected, sqrt(2/sums(4))*expected, 0.01_dp)
-        call same('the other direction', sums(2), expected, sqrt(2/sums(4))*expected, 0.01_dp)
+        print '(a, f8.1)', 'steps per ion: ', sums(5)/n
+        call same('across the field', sums(1), expected, sqrt(2/sums(5))*expected, 0.01_dp)
+        call same('the other direction', sums(2), expected, sqrt(2/sums(5))*expected, 0.01_dp)
         if (sums(3) > 1.0e-6_dp*sums(1)) error stop 'along the field'
+        ! equal squares alone do not tell two independent steps from one on the diagonal
+        print '(a, f9.5)', 'correlation of both directions: ', sums(4)/expected
+        if (abs(sums(4)) > 4*expected/sqrt(sums(5))) error stop 'the directions are not independent'
     end subroutine scatter
 
     ! Without collisions in a thin plasma every atom leaves it: the ions left at the age t are
