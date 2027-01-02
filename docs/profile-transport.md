@@ -268,6 +268,29 @@ The last two lines take the modes without rotation where the rotation was not me
 - JET with hot ions stays a factor of 2 to 3 too cold in all models. Its shear of the electric drift changes the temperatures by less than 12 %. Fast ions are not contained.
 - JT-60U gets the ions right within 12 % and the electrons up to a factor of 2 too hot.
 
+**Cause of the error of the electrons.** Fluxes at the measured gradients against the power balance, at $r/a$ = 0.3 to 0.8 of these seven discharges and of two of DIII-D
+([channel_fluxes.py](../benchmarks/turbulent-flux/channel_fluxes.py)), with rotation and magnetic fluctuations. TGLF with its saturation rule SAT2, another linear solver and another rule
+fitted to other runs, gets the same plasmas. No coefficient of either model was fitted to these discharges.
+
+| | electrons | ions |
+|---|---|---|
+| surfaces with a flux above 0.05 of the balance in both models | 41 of 54 | 42 of 54 |
+| rms of the logarithm, (P13) over balance | 2.37 | 2.46 |
+| TGLF over balance | 2.45 | 2.43 |
+| (P13) over TGLF | 0.95 | 1.19 |
+| correlation of the two deviations from the balance | 0.92 | 0.88 |
+| (P13) over TGLF, median | 0.85 | 0.78 |
+| median of $d\ln q/d\ln(a/L_T)$, both gradients together | 4.7 | 5.1 |
+| median change of both gradients that gives the balance | 23 % | 33 % |
+
+- The deviation from the measurement is shared. JT-60U, where the electrons are too hot, has 0.08 and 0.19 of the heat of electrons and ions with (P13), 0.07 and 0.18 with TGLF. JET 40542 has 42 and 44 times
+  the heat of the electrons. The cause is therefore not the saturation rule or the linear solver of MILCA. It lies in what both models share: the measured gradients and the power
+  balance, or the local quasilinear description.
+- Turbulence at the electron scale is not the cause. TGLF contains it, and it carries 9 % of its electron heat in the median. At JT-60U it is 28 and 51 % at $r/a$ = 0.6 and 0.5, which still leaves a factor of 17.
+- A flux at a measured gradient is no sharp test, since an error of a fifth of the gradients changes it by a factor of 2.5. Turned around, the temperature gradients are off by a quarter to a third.
+- SAT1 and SAT3 of TGLF give correlations of 0.87 to 0.91.
+- Open: whether the gradients or the quasilinear description are wrong in JT-60U. A nonlinear run at its gradients decides it.
+
 **Stellarators.** Transport of electron-heated W7-X plasmas is described in [7] by
 
 $$\chi_i=\frac{\sqrt{m_i}\,T_i^{3/2}}{e^2B^2a},\qquad\chi_e=0.7\ {\rm m^2/s}. \tag{P7}$$

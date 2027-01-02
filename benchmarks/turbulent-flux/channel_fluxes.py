@@ -96,7 +96,6 @@ class Discharge:
         return [self.local(p, r)[0] / (slope / self.a) / self.units(r)[3] for p in self.power()]
 
 
-
 class Archived(Discharge):
     """A discharge of the ITPA profile database in the same form."""
 
@@ -255,6 +254,20 @@ def compare(gacode, database, milca, *others):
                 one = [x[1:] for x in rows if x[0] == name]
                 print(f"{variant:14} {model:14} {name:14} median over balance, electrons and ions: "
                       + " ".join(f"{np.median([x[i] for x in one]):.2f}" for i in (0, 1)))
+        first, *rest = pooled
+        for model in rest:
+            shared(variant, model, [(a[1:], b[1:]) for a, b in zip(pooled[first], pooled[model]) if a[0] == b[0]]
+                   if len(pooled[first]) == len(pooled[model]) else [])
+
+
+def shared(variant, model, pairs):
+    """How much of the deviation from the power balance a second model has as well."""
+    for i, side in enumerate(("electrons", "ions")):
+        x = np.log([(a[i], b[i]) for a, b in pairs if min(a[i], b[i]) > 0.05])
+        if len(x) > 2:
+            rms = lambda y: np.sqrt(np.mean(y**2))
+            print(f"{variant:14} {model:14} {side:9} {len(x)} surfaces, rms logarithm over balance, first model and this one: "
+                  f"{rms(x[:, 0]):.2f} {rms(x[:, 1]):.2f}, between them {rms(x[:, 0] - x[:, 1]):.2f}, correlation {np.corrcoef(x.T)[0, 1]:.2f}")
 
 
 if __name__ == "__main__":
