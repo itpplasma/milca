@@ -1,0 +1,5 @@
+&plasma
+ eik='cbc24.eik.out', out='electrons', nx=192, ny=64, nv=16, nmu=4, y0=28.2, jtwist=0,
+ species=2, charge=1,-1, mass=1,2.7e-4, density=1,1, temperature=1,1, fprim=0.8,0.8, tprim=2.49,2.49, nu=1.65e-4,0.01,
+ beta=1e-3, d_perp=0.05, nu_v=1, p_v=8, damp_ends=0.1, t_max=600, t_avg=300, dt_out=0.5, seed=1, device='gpu'
+/

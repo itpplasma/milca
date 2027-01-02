@@ -112,48 +112,157 @@ pure elemental subroutine gk_tube_velocity_vjp(v, mu, bm, ben, bsf, gv, gmu, gbm
 end subroutine gk_tube_velocity_vjp
 
 
-pure elemental subroutine gk_tube_total(qr, qi, pr, pi, j0, sf, hr, hi)
-    real(dp), intent(in) :: qr, qi, pr, pi, j0, sf
+pure elemental subroutine gk_tube_total(qr, qi, pr, pi, ar, ai, v, vt, zt, j0, sf, hr, hi)
+    real(dp), intent(in) :: qr, qi, pr, pi, ar, ai, v, vt, zt, j0, sf
     real(dp), intent(out) :: hr, hi
-    real(dp) :: j0_sf
+    real(dp) :: v_vt, j0_sf_zt
 
-    j0_sf = j0*sf
-    hr = qr + j0_sf*pr
-    hi = qi + j0_sf*pi
+    v_vt = v*vt
+    j0_sf_zt = j0*sf*zt
+    hr = qr + j0_sf_zt*(pr - v_vt*ar)
+    hi = qi + j0_sf_zt*(pi - v_vt*ai)
 
 end subroutine gk_tube_total
 
 
-pure elemental subroutine gk_tube_total_jvp(qr, qi, pr, pi, j0, sf, dqr, dqi, dpr, dpi, dj0, dsf, &
-        dhr, dhi)
-    real(dp), intent(in) :: qr, qi, pr, pi, j0, sf, dqr, dqi, dpr, dpi, dj0, dsf
+pure elemental subroutine gk_tube_total_jvp(qr, qi, pr, pi, ar, ai, v, vt, zt, j0, sf, dqr, dqi, &
+        dpr, dpi, dar, dai, dv, dvt, dzt, dj0, dsf, dhr, dhi)
+    real(dp), intent(in) :: qr, qi, pr, pi, ar, ai, v, vt, zt, j0, sf, dqr, dqi, dpr, dpi, dar, dai, &
+        dv, dvt, dzt, dj0, dsf
     real(dp), intent(out) :: dhr, dhi
-    real(dp) :: j0_sf, dj0_sf_p_dsf_j0
+    real(dp) :: v_vt, pr_m_v_vt_ar, j0_sf, j0_sf_dzt, dv_vt_p_dvt_v, dj0_sf_p_dsf_j0
 
+    v_vt = v*vt
+    pr_m_v_vt_ar = pr - v_vt*ar
     j0_sf = j0*sf
+    j0_sf_dzt = j0_sf*dzt
+    dv_vt_p_dvt_v = dv*vt + dvt*v
     dj0_sf_p_dsf_j0 = dj0*sf + dsf*j0
-    dhr = dqr + j0_sf*dpr + dj0_sf_p_dsf_j0*pr
-    dhi = dqi + j0_sf*dpi + dj0_sf_p_dsf_j0*pi
+    dhr = dqr + pr_m_v_vt_ar*j0_sf_dzt - zt*(j0_sf*(v_vt*dar + dv_vt_p_dvt_v*ar - dpr) - &
+        pr_m_v_vt_ar*dj0_sf_p_dsf_j0)
+    dhi = dqi - j0_sf*zt*(v_vt*dai + dv_vt_p_dvt_v*ai - dpi) + (j0_sf_dzt + dj0_sf_p_dsf_j0*zt)* &
+        (pi - v_vt*ai)
 
 end subroutine gk_tube_total_jvp
 
 
-pure elemental subroutine gk_tube_total_vjp(qr, qi, pr, pi, j0, sf, bhr, bhi, gqr, gqi, gpr, gpi, &
-        gj0, gsf)
-    real(dp), intent(in) :: qr, qi, pr, pi, j0, sf, bhr, bhi
-    real(dp), intent(out) :: gqr, gqi, gpr, gpi, gj0, gsf
-    real(dp) :: j0_sf, bhi_pi_p_bhr_pr
+pure elemental subroutine gk_tube_total_vjp(qr, qi, pr, pi, ar, ai, v, vt, zt, j0, sf, bhr, bhi, &
+        gqr, gqi, gpr, gpi, gar, gai, gv, gvt, gzt, gj0, gsf)
+    real(dp), intent(in) :: qr, qi, pr, pi, ar, ai, v, vt, zt, j0, sf, bhr, bhi
+    real(dp), intent(out) :: gqr, gqi, gpr, gpi, gar, gai, gv, gvt, gzt, gj0, gsf
+    real(dp) :: j0_sf, j0_sf_zt, j0_sf_zt_bhr, j0_sf_zt_bhi, v_vt, j0_sf_zt_ai_bhi_p_ar_bhr, total, &
+        total_zt
 
     j0_sf = j0*sf
-    bhi_pi_p_bhr_pr = bhi*pi + bhr*pr
+    j0_sf_zt = j0_sf*zt
+    j0_sf_zt_bhr = j0_sf_zt*bhr
+    j0_sf_zt_bhi = j0_sf_zt*bhi
+    v_vt = v*vt
+    j0_sf_zt_ai_bhi_p_ar_bhr = j0_sf_zt*(ai*bhi + ar*bhr)
+    total = bhi*(pi - v_vt*ai) + bhr*(pr - v_vt*ar)
+    total_zt = total*zt
     gqr = bhr
     gqi = bhi
-    gpr = j0_sf*bhr
-    gpi = j0_sf*bhi
-    gj0 = bhi_pi_p_bhr_pr*sf
-    gsf = bhi_pi_p_bhr_pr*j0
+    gpr = j0_sf_zt_bhr
+    gpi = j0_sf_zt_bhi
+    gar = -j0_sf_zt_bhr*v_vt
+    gai = -j0_sf_zt_bhi*v_vt
+    gv = -j0_sf_zt_ai_bhi_p_ar_bhr*vt
+    gvt = -j0_sf_zt_ai_bhi_p_ar_bhr*v
+    gzt = j0_sf*total
+    gj0 = total_zt*sf
+    gsf = total_zt*j0
 
 end subroutine gk_tube_total_vjp
+
+
+pure elemental subroutine gk_tube_current(qr, qi, v, vt, j0, wq, cr, ci)
+    real(dp), intent(in) :: qr, qi, v, vt, j0, wq
+    real(dp), intent(out) :: cr, ci
+    real(dp) :: j0_v_vt_wq
+
+    j0_v_vt_wq = j0*v*vt*wq
+    cr = j0_v_vt_wq*qr
+    ci = j0_v_vt_wq*qi
+
+end subroutine gk_tube_current
+
+
+pure elemental subroutine gk_tube_current_jvp(qr, qi, v, vt, j0, wq, dqr, dqi, dv, dvt, dj0, dwq, &
+        dcr, dci)
+    real(dp), intent(in) :: qr, qi, v, vt, j0, wq, dqr, dqi, dv, dvt, dj0, dwq
+    real(dp), intent(out) :: dcr, dci
+    real(dp) :: j0_vt, j0_vt_wq, j0_vt_wq_dv, total
+
+    j0_vt = j0*vt
+    j0_vt_wq = j0_vt*wq
+    j0_vt_wq_dv = j0_vt_wq*dv
+    total = j0_vt*dwq + wq*(dj0*vt + dvt*j0)
+    dcr = j0_vt_wq_dv*qr + v*(j0_vt_wq*dqr + total*qr)
+    dci = j0_vt_wq*dqi*v + qi*(j0_vt_wq_dv + total*v)
+
+end subroutine gk_tube_current_jvp
+
+
+pure elemental subroutine gk_tube_current_vjp(qr, qi, v, vt, j0, wq, bcr, bci, gqr, gqi, gv, gvt, &
+        gj0, gwq)
+    real(dp), intent(in) :: qr, qi, v, vt, j0, wq, bcr, bci
+    real(dp), intent(out) :: gqr, gqi, gv, gvt, gj0, gwq
+    real(dp) :: j0_v, vt_wq, j0_v_vt_wq, bci_qi_p_bcr_qr, vt_wq_bci_qi_p_bcr_qr, &
+        j0_v_bci_qi_p_bcr_qr
+
+    j0_v = j0*v
+    vt_wq = vt*wq
+    j0_v_vt_wq = j0_v*vt_wq
+    bci_qi_p_bcr_qr = bci*qi + bcr*qr
+    vt_wq_bci_qi_p_bcr_qr = vt_wq*bci_qi_p_bcr_qr
+    j0_v_bci_qi_p_bcr_qr = j0_v*bci_qi_p_bcr_qr
+    gqr = j0_v_vt_wq*bcr
+    gqi = j0_v_vt_wq*bci
+    gv = vt_wq_bci_qi_p_bcr_qr*j0
+    gvt = j0_v_bci_qi_p_bcr_qr*wq
+    gj0 = vt_wq_bci_qi_p_bcr_qr*v
+    gwq = j0_v_bci_qi_p_bcr_qr*vt
+
+end subroutine gk_tube_current_vjp
+
+
+pure elemental subroutine gk_tube_induction(cr, ci, den, ar, ai)
+    real(dp), intent(in) :: cr, ci, den
+    real(dp), intent(out) :: ar, ai
+    real(dp) :: inv_den
+
+    inv_den = 1.0_dp/den
+    ar = inv_den*cr
+    ai = inv_den*ci
+
+end subroutine gk_tube_induction
+
+
+pure elemental subroutine gk_tube_induction_jvp(cr, ci, den, dcr, dci, dden, dar, dai)
+    real(dp), intent(in) :: cr, ci, den, dcr, dci, dden
+    real(dp), intent(out) :: dar, dai
+    real(dp) :: inv_den, inv_den_dden
+
+    inv_den = 1.0_dp/den
+    inv_den_dden = inv_den*dden
+    dar = inv_den*(dcr - inv_den_dden*cr)
+    dai = inv_den*(dci - inv_den_dden*ci)
+
+end subroutine gk_tube_induction_jvp
+
+
+pure elemental subroutine gk_tube_induction_vjp(cr, ci, den, bar, bai, gcr, gci, gden)
+    real(dp), intent(in) :: cr, ci, den, bar, bai
+    real(dp), intent(out) :: gcr, gci, gden
+    real(dp) :: inv_den
+
+    inv_den = 1.0_dp/den
+    gcr = inv_den*bar
+    gci = inv_den*bai
+    gden = -inv_den**2*(bai*ci + bar*cr)
+
+end subroutine gk_tube_induction_vjp
 
 
 pure elemental subroutine gk_tube_density(qr, qi, j0, wq, nr, ni)
@@ -326,34 +435,38 @@ pure elemental subroutine gk_tube_stream_vjp(hr, hi, k, v, gp, bsr, bsi, ghr, gh
 end subroutine gk_tube_stream_vjp
 
 
-pure elemental subroutine gk_tube_rate(qr, qi, hr, hi, pr, pi, mr, mi, sr, si, v, mu, bm, bz, gp, &
-        wc, wb, ky, fn, tn, j0, sf, hyp, damp, dr, di)
-    real(dp), intent(in) :: qr, qi, hr, hi, pr, pi, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, &
-        fn, tn, j0, sf, hyp, damp
+pure elemental subroutine gk_tube_rate(qr, qi, hr, hi, pr, pi, ar, ai, mr, mi, sr, si, v, vt, mu, &
+        bm, bz, gp, wc, wb, ky, fn, tn, j0, sf, hyp, damp, dr, di)
+    real(dp), intent(in) :: qr, qi, hr, hi, pr, pi, ar, ai, mr, mi, sr, si, v, vt, mu, bm, bz, gp, &
+        wc, wb, ky, fn, tn, j0, sf, hyp, damp
     real(dp), intent(out) :: dr, di
-    real(dp) :: bz_gp_mu, bm_mu, v_sq, bm_mu_wb_p_v_sq_wc, j0_ky_sf_fn_p_prod
+    real(dp) :: bz_gp_mu, bm_mu, v_sq, bm_mu_wb_p_v_sq_wc, v_vt, j0_ky_sf_fn_p_prod
 
     bz_gp_mu = bz*gp*mu
     bm_mu = bm*mu
     v_sq = v**2
     bm_mu_wb_p_v_sq_wc = bm_mu*wb + v_sq*wc
+    v_vt = v*vt
     j0_ky_sf_fn_p_prod = j0*ky*sf*(fn + tn*(bm_mu + v_sq*0.5_dp - 1.5_dp))
-    dr = sr + bz_gp_mu*mr + bm_mu_wb_p_v_sq_wc*hi - (j0_ky_sf_fn_p_prod*pi + damp*hr + hyp*qr)
-    di = si + bz_gp_mu*mi + j0_ky_sf_fn_p_prod*pr - (bm_mu_wb_p_v_sq_wc*hr + damp*hi + hyp*qi)
+    dr = sr + bz_gp_mu*mr + bm_mu_wb_p_v_sq_wc*hi - (j0_ky_sf_fn_p_prod*(pi - v_vt*ai) + damp*hr + &
+        hyp*qr)
+    di = si + bz_gp_mu*mi + j0_ky_sf_fn_p_prod*(pr - v_vt*ar) - (bm_mu_wb_p_v_sq_wc*hr + damp*hi + &
+        hyp*qi)
 
 end subroutine gk_tube_rate
 
 
-pure elemental subroutine gk_tube_rate_jvp(qr, qi, hr, hi, pr, pi, mr, mi, sr, si, v, mu, bm, bz, &
-        gp, wc, wb, ky, fn, tn, j0, sf, hyp, damp, dqr, dqi, dhr, dhi, dpr, dpi, dmr, dmi, dsr, dsi, dv, &
-        dmu, dbm, dbz, dgp, dwc, dwb, dky, dfn, dtn, dj0, dsf, dhyp, ddamp, ddr, ddi)
-    real(dp), intent(in) :: qr, qi, hr, hi, pr, pi, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, &
-        fn, tn, j0, sf, hyp, damp, dqr, dqi, dhr, dhi, dpr, dpi, dmr, dmi, dsr, dsi, dv, dmu, dbm, dbz, dgp, &
-        dwc, dwb, dky, dfn, dtn, dj0, dsf, dhyp, ddamp
+pure elemental subroutine gk_tube_rate_jvp(qr, qi, hr, hi, pr, pi, ar, ai, mr, mi, sr, si, v, vt, &
+        mu, bm, bz, gp, wc, wb, ky, fn, tn, j0, sf, hyp, damp, dqr, dqi, dhr, dhi, dpr, dpi, dar, dai, dmr, &
+        dmi, dsr, dsi, dv, dvt, dmu, dbm, dbz, dgp, dwc, dwb, dky, dfn, dtn, dj0, dsf, dhyp, ddamp, ddr, &
+        ddi)
+    real(dp), intent(in) :: qr, qi, hr, hi, pr, pi, ar, ai, mr, mi, sr, si, v, vt, mu, bm, bz, gp, &
+        wc, wb, ky, fn, tn, j0, sf, hyp, damp, dqr, dqi, dhr, dhi, dpr, dpi, dar, dai, dmr, dmi, dsr, dsi, &
+        dv, dvt, dmu, dbm, dbz, dgp, dwc, dwb, dky, dfn, dtn, dj0, dsf, dhyp, ddamp
     real(dp), intent(out) :: ddr, ddi
-    real(dp) :: gp_mu, dgp_mu_p_dmu_gp, gp_mu_dbz, bm_mu, v_sq, bm_mu_wb_p_v_sq_wc, &
-        bm_mu_p_half_v_sq_m_c3_2, fn_p_prod, fn_p_prod_j0, ky_sf, ky_sf_fn_p_prod_j0, dbm_mu, &
-        dbm_mu_p_bm_dmu, dv_v, two_dv_v_wc_p_v_sq_dwc, ky_sf_total_p_prod
+    real(dp) :: gp_mu, dgp_mu_p_dmu_gp, gp_mu_dbz, bm_mu, v_sq, bm_mu_wb_p_v_sq_wc, dbm_mu, &
+        dbm_mu_p_bm_dmu, dv_v, v_sq_dwc_p_two_dv_v_wc, dv_vt_p_dvt_v, v_vt, bm_mu_p_half_v_sq_m_c3_2, &
+        fn_p_prod, fn_p_prod_j0, ky_sf, fn_p_prod_j0_ky_sf, prod_p_ky_sf_total
 
     gp_mu = gp*mu
     dgp_mu_p_dmu_gp = dgp*mu + dmu*gp
@@ -361,37 +474,42 @@ pure elemental subroutine gk_tube_rate_jvp(qr, qi, hr, hi, pr, pi, mr, mi, sr, s
     bm_mu = bm*mu
     v_sq = v**2
     bm_mu_wb_p_v_sq_wc = bm_mu*wb + v_sq*wc
+    dbm_mu = dbm*mu
+    dbm_mu_p_bm_dmu = dbm_mu + bm*dmu
+    dv_v = dv*v
+    v_sq_dwc_p_two_dv_v_wc = v_sq*dwc + dv_v*wc*2
+    dv_vt_p_dvt_v = dv*vt + dvt*v
+    v_vt = v*vt
     bm_mu_p_half_v_sq_m_c3_2 = bm_mu + v_sq*0.5_dp - 1.5_dp
     fn_p_prod = fn + bm_mu_p_half_v_sq_m_c3_2*tn
     fn_p_prod_j0 = fn_p_prod*j0
     ky_sf = ky*sf
-    ky_sf_fn_p_prod_j0 = ky_sf*fn_p_prod_j0
-    dbm_mu = dbm*mu
-    dbm_mu_p_bm_dmu = dbm_mu + bm*dmu
-    dv_v = dv*v
-    two_dv_v_wc_p_v_sq_dwc = dv_v*wc*2 + v_sq*dwc
-    ky_sf_total_p_prod = ky_sf*(fn_p_prod*dj0 + j0*(dfn + bm_mu_p_half_v_sq_m_c3_2*dtn + tn* &
-        (dbm_mu_p_bm_dmu + dv_v))) + fn_p_prod_j0*(dky*sf + dsf*ky)
-    ddr = dsr - ky_sf_fn_p_prod_j0*dpi - ky_sf_total_p_prod*pi + gp_mu_dbz*mr + bm_mu_wb_p_v_sq_wc* &
-        dhi + bz*(gp_mu*dmr + dgp_mu_p_dmu_gp*mr) - damp*dhr - ddamp*hr - dhyp*qr - dqr*hyp + hi* &
-        (two_dv_v_wc_p_v_sq_dwc + dbm_mu_p_bm_dmu*wb + bm_mu*dwb)
-    ddi = dsi + gp_mu*bz*dmi + ky_sf_fn_p_prod_j0*dpr + ky_sf_total_p_prod*pr - bm_mu_wb_p_v_sq_wc* &
-        dhr - damp*dhi - ddamp*hi - dhyp*qi - dqi*hyp - hr*(two_dv_v_wc_p_v_sq_dwc + dbm_mu*wb + bm*(dmu* &
-        wb + dwb*mu)) + mi*(gp_mu_dbz + dgp_mu_p_dmu_gp*bz)
+    fn_p_prod_j0_ky_sf = fn_p_prod_j0*ky_sf
+    prod_p_ky_sf_total = fn_p_prod_j0*(dky*sf + dsf*ky) + ky_sf*(fn_p_prod*dj0 + j0*(dfn + &
+        bm_mu_p_half_v_sq_m_c3_2*dtn + tn*(dbm_mu_p_bm_dmu + dv_v)))
+    ddr = dsr + fn_p_prod_j0_ky_sf*(dv_vt_p_dvt_v*ai + v_vt*dai - dpi) - prod_p_ky_sf_total*(pi - &
+        v_vt*ai) + gp_mu_dbz*mr + bm_mu_wb_p_v_sq_wc*dhi + bz*(gp_mu*dmr + dgp_mu_p_dmu_gp*mr) - damp*dhr - &
+        ddamp*hr - dhyp*qr - dqr*hyp + hi*(v_sq_dwc_p_two_dv_v_wc + bm_mu*dwb + dbm_mu_p_bm_dmu*wb)
+    ddi = dsi + gp_mu*bz*dmi - fn_p_prod_j0_ky_sf*(dv_vt_p_dvt_v*ar + v_vt*dar - dpr) + &
+        prod_p_ky_sf_total*(pr - v_vt*ar) - bm_mu_wb_p_v_sq_wc*dhr - damp*dhi - ddamp*hi - dhyp*qi - dqi* &
+        hyp - hr*(v_sq_dwc_p_two_dv_v_wc + dbm_mu*wb + bm*(dmu*wb + dwb*mu)) + mi*(gp_mu_dbz + &
+        dgp_mu_p_dmu_gp*bz)
 
 end subroutine gk_tube_rate_jvp
 
 
-pure elemental subroutine gk_tube_rate_vjp(qr, qi, hr, hi, pr, pi, mr, mi, sr, si, v, mu, bm, bz, &
-        gp, wc, wb, ky, fn, tn, j0, sf, hyp, damp, bdr, bdi, gqr, gqi, ghr, ghi, gpr, gpi, gmr, gmi, gsr, &
-        gsi, gv, gmu, gbm, gbz, ggp, gwc, gwb, gky, gfn, gtn, gj0, gsf, ghyp, gdamp)
-    real(dp), intent(in) :: qr, qi, hr, hi, pr, pi, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, &
-        fn, tn, j0, sf, hyp, damp, bdr, bdi
-    real(dp), intent(out) :: gqr, gqi, ghr, ghi, gpr, gpi, gmr, gmi, gsr, gsi, gv, gmu, gbm, gbz, &
-        ggp, gwc, gwb, gky, gfn, gtn, gj0, gsf, ghyp, gdamp
+pure elemental subroutine gk_tube_rate_vjp(qr, qi, hr, hi, pr, pi, ar, ai, mr, mi, sr, si, v, vt, &
+        mu, bm, bz, gp, wc, wb, ky, fn, tn, j0, sf, hyp, damp, bdr, bdi, gqr, gqi, ghr, ghi, gpr, gpi, gar, &
+        gai, gmr, gmi, gsr, gsi, gv, gvt, gmu, gbm, gbz, ggp, gwc, gwb, gky, gfn, gtn, gj0, gsf, ghyp, &
+        gdamp)
+    real(dp), intent(in) :: qr, qi, hr, hi, pr, pi, ar, ai, mr, mi, sr, si, v, vt, mu, bm, bz, gp, &
+        wc, wb, ky, fn, tn, j0, sf, hyp, damp, bdr, bdi
+    real(dp), intent(out) :: gqr, gqi, ghr, ghi, gpr, gpi, gar, gai, gmr, gmi, gsr, gsi, gv, gvt, &
+        gmu, gbm, gbz, ggp, gwc, gwb, gky, gfn, gtn, gj0, gsf, ghyp, gdamp
     real(dp) :: bm_mu, v_sq, bm_mu_wb_p_v_sq_wc, bm_mu_p_half_v_sq_m_c3_2, fn_p_prod, j0_ky, &
-        j0_ky_sf, fn_p_prod_j0_ky_sf, bz_mu, bz_mu_gp, bdi_pr_m_bdr_pi, bdi_pr_m_bdr_pi_j0_ky_sf, prod, &
-        bdi_hr_m_bdr_hi, bdi_mi_p_bdr_mr, bdi_mi_p_bdr_mr_gp, total, prod_2, prod_2_sf
+        j0_ky_sf, fn_p_prod_j0_ky_sf, fn_p_prod_j0_ky_sf_bdi, fn_p_prod_j0_ky_sf_bdr, v_vt, bz_mu, bz_mu_gp, &
+        prod, total, total_j0_ky_sf, total_j0_ky_sf_tn, bdi_hr_m_bdr_hi, bdi_mi_p_bdr_mr, &
+        bdi_mi_p_bdr_mr_gp, total_2, total_fn_p_prod, total_fn_p_prod_sf
 
     bm_mu = bm*mu
     v_sq = v**2
@@ -401,51 +519,59 @@ pure elemental subroutine gk_tube_rate_vjp(qr, qi, hr, hi, pr, pi, mr, mi, sr, s
     j0_ky = j0*ky
     j0_ky_sf = j0_ky*sf
     fn_p_prod_j0_ky_sf = fn_p_prod*j0_ky_sf
+    fn_p_prod_j0_ky_sf_bdi = fn_p_prod_j0_ky_sf*bdi
+    fn_p_prod_j0_ky_sf_bdr = fn_p_prod_j0_ky_sf*bdr
+    v_vt = v*vt
     bz_mu = bz*mu
     bz_mu_gp = bz_mu*gp
-    bdi_pr_m_bdr_pi = bdi*pr - bdr*pi
-    bdi_pr_m_bdr_pi_j0_ky_sf = bdi_pr_m_bdr_pi*j0_ky_sf
-    prod = bdi_pr_m_bdr_pi_j0_ky_sf*tn
+    prod = fn_p_prod_j0_ky_sf*(ai*bdr - ar*bdi)
+    total = bdi*(pr - v_vt*ar) - bdr*(pi - v_vt*ai)
+    total_j0_ky_sf = total*j0_ky_sf
+    total_j0_ky_sf_tn = total_j0_ky_sf*tn
     bdi_hr_m_bdr_hi = bdi*hr - bdr*hi
     bdi_mi_p_bdr_mr = bdi*mi + bdr*mr
     bdi_mi_p_bdr_mr_gp = bdi_mi_p_bdr_mr*gp
-    total = prod - bdi_hr_m_bdr_hi*wb
-    prod_2 = bdi_pr_m_bdr_pi*fn_p_prod
-    prod_2_sf = prod_2*sf
+    total_2 = total_j0_ky_sf_tn - bdi_hr_m_bdr_hi*wb
+    total_fn_p_prod = total*fn_p_prod
+    total_fn_p_prod_sf = total_fn_p_prod*sf
     gqr = -bdr*hyp
     gqi = -bdi*hyp
     ghr = -bm_mu_wb_p_v_sq_wc*bdi - bdr*damp
     ghi = bm_mu_wb_p_v_sq_wc*bdr - bdi*damp
-    gpr = fn_p_prod_j0_ky_sf*bdi
-    gpi = -fn_p_prod_j0_ky_sf*bdr
+    gpr = fn_p_prod_j0_ky_sf_bdi
+    gpi = -fn_p_prod_j0_ky_sf_bdr
+    gar = -v_vt*fn_p_prod_j0_ky_sf_bdi
+    gai = fn_p_prod_j0_ky_sf_bdr*v_vt
     gmr = bz_mu_gp*bdr
     gmi = bz_mu_gp*bdi
     gsr = bdr
     gsi = bdi
-    gv = v*(prod*0.5_dp - bdi_hr_m_bdr_hi*wc)*2
-    gmu = bdi_mi_p_bdr_mr_gp*bz + total*bm
-    gbm = total*mu
+    gv = prod*vt + v*(total_j0_ky_sf_tn*0.5_dp - bdi_hr_m_bdr_hi*wc)*2
+    gvt = prod*v
+    gmu = bdi_mi_p_bdr_mr_gp*bz + total_2*bm
+    gbm = total_2*mu
     gbz = bdi_mi_p_bdr_mr_gp*mu
-    ggp = bdi_mi_p_bdr_mr*bz_mu
+    ggp = bz_mu*bdi_mi_p_bdr_mr
     gwc = -bdi_hr_m_bdr_hi*v_sq
     gwb = -bm_mu*bdi_hr_m_bdr_hi
-    gky = prod_2_sf*j0
-    gfn = bdi_pr_m_bdr_pi_j0_ky_sf
-    gtn = bdi_pr_m_bdr_pi_j0_ky_sf*bm_mu_p_half_v_sq_m_c3_2
-    gj0 = prod_2_sf*ky
-    gsf = prod_2*j0_ky
+    gky = total_fn_p_prod_sf*j0
+    gfn = total_j0_ky_sf
+    gtn = total_j0_ky_sf*bm_mu_p_half_v_sq_m_c3_2
+    gj0 = total_fn_p_prod_sf*ky
+    gsf = total_fn_p_prod*j0_ky
     ghyp = -bdi*qi - bdr*qr
     gdamp = -bdi*hi - bdr*hr
 
 end subroutine gk_tube_rate_vjp
 
 
-pure elemental subroutine gk_tube_adjoint(lr, li, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, fn, &
-        tn, hyp, damp, dr, di, cr, ci)
-    real(dp), intent(in) :: lr, li, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, fn, tn, hyp, damp
+pure elemental subroutine gk_tube_adjoint(lr, li, mr, mi, sr, si, v, zt, mu, bm, bz, gp, wc, wb, ky, &
+        fn, tn, hyp, damp, dr, di, cr, ci)
+    real(dp), intent(in) :: lr, li, mr, mi, sr, si, v, zt, mu, bm, bz, gp, wc, wb, ky, fn, tn, hyp, &
+        damp
     real(dp), intent(out) :: dr, di, cr, ci
     real(dp) :: damp_p_hyp, bz_gp_mu, bm_mu, v_sq, bm_mu_wb_p_v_sq_wc, total, bz_gp_mu_mi, total_2, &
-        ky_fn_p_prod
+        ky_inv_zt_fn_p_prod
 
     damp_p_hyp = damp + hyp
     bz_gp_mu = bz*gp*mu
@@ -455,24 +581,25 @@ pure elemental subroutine gk_tube_adjoint(lr, li, mr, mi, sr, si, v, mu, bm, bz,
     total = bz_gp_mu*mr + bm_mu_wb_p_v_sq_wc*li
     bz_gp_mu_mi = bz_gp_mu*mi
     total_2 = si + bm_mu_wb_p_v_sq_wc*lr
-    ky_fn_p_prod = ky*(fn + tn*(bm_mu + v_sq*0.5_dp - 1.5_dp))
+    ky_inv_zt_fn_p_prod = ky*(fn + tn*(bm_mu + v_sq*0.5_dp - 1.5_dp))/zt
     dr = sr - damp_p_hyp*lr - total
     di = total_2 - damp_p_hyp*li - bz_gp_mu_mi
-    cr = sr + ky_fn_p_prod*li - (total + damp*lr)
-    ci = total_2 - (bz_gp_mu_mi + ky_fn_p_prod*lr + damp*li)
+    cr = sr + ky_inv_zt_fn_p_prod*li - (total + damp*lr)
+    ci = total_2 - (bz_gp_mu_mi + ky_inv_zt_fn_p_prod*lr + damp*li)
 
 end subroutine gk_tube_adjoint
 
 
-pure elemental subroutine gk_tube_adjoint_jvp(lr, li, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, &
-        fn, tn, hyp, damp, dlr, dli, dmr, dmi, dsr, dsi, dv, dmu, dbm, dbz, dgp, dwc, dwb, dky, dfn, dtn, &
-        dhyp, ddamp, ddr, ddi, dcr, dci)
-    real(dp), intent(in) :: lr, li, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, fn, tn, hyp, &
-        damp, dlr, dli, dmr, dmi, dsr, dsi, dv, dmu, dbm, dbz, dgp, dwc, dwb, dky, dfn, dtn, dhyp, ddamp
+pure elemental subroutine gk_tube_adjoint_jvp(lr, li, mr, mi, sr, si, v, zt, mu, bm, bz, gp, wc, wb, &
+        ky, fn, tn, hyp, damp, dlr, dli, dmr, dmi, dsr, dsi, dv, dzt, dmu, dbm, dbz, dgp, dwc, dwb, dky, &
+        dfn, dtn, dhyp, ddamp, ddr, ddi, dcr, dci)
+    real(dp), intent(in) :: lr, li, mr, mi, sr, si, v, zt, mu, bm, bz, gp, wc, wb, ky, fn, tn, hyp, &
+        damp, dlr, dli, dmr, dmi, dsr, dsi, dv, dzt, dmu, dbm, dbz, dgp, dwc, dwb, dky, dfn, dtn, dhyp, &
+        ddamp
     real(dp), intent(out) :: ddr, ddi, dcr, dci
     real(dp) :: bm_mu, dbm_mu, dbm_mu_p_bm_dmu, dv_v, v_sq, two_dv_v_wc_p_v_sq_dwc, &
         bm_mu_wb_p_v_sq_wc, gp_mu, dgp_mu_p_dmu_gp, gp_mu_dbz, total, gp_mu_dmi, total_2, total_3, &
-        bm_mu_p_half_v_sq_m_c3_2, fn_p_prod, fn_p_prod_ky, total_4
+        bm_mu_p_half_v_sq_m_c3_2, inv_zt, inv_zt_fn_p_prod, inv_zt_fn_p_prod_ky, total_4
 
     bm_mu = bm*mu
     dbm_mu = dbm*mu
@@ -490,30 +617,31 @@ pure elemental subroutine gk_tube_adjoint_jvp(lr, li, mr, mi, sr, si, v, mu, bm,
     total_2 = two_dv_v_wc_p_v_sq_dwc + dbm_mu*wb + bm*(dmu*wb + dwb*mu)
     total_3 = dsi + bm_mu_wb_p_v_sq_wc*dlr - damp*dli - ddamp*li
     bm_mu_p_half_v_sq_m_c3_2 = bm_mu + v_sq*0.5_dp - 1.5_dp
-    fn_p_prod = fn + bm_mu_p_half_v_sq_m_c3_2*tn
-    fn_p_prod_ky = fn_p_prod*ky
-    total_4 = fn_p_prod*dky - total_2 + ky*(dfn + bm_mu_p_half_v_sq_m_c3_2*dtn + tn* &
-        (dbm_mu_p_bm_dmu + dv_v))
+    inv_zt = 1.0_dp/zt
+    inv_zt_fn_p_prod = inv_zt*(fn + bm_mu_p_half_v_sq_m_c3_2*tn)
+    inv_zt_fn_p_prod_ky = inv_zt_fn_p_prod*ky
+    total_4 = total_2 + inv_zt*(inv_zt_fn_p_prod_ky*dzt - ky*(dfn + bm_mu_p_half_v_sq_m_c3_2*dtn + &
+        tn*(dbm_mu_p_bm_dmu + dv_v))) - inv_zt_fn_p_prod*dky
     ddr = -total - dhyp*lr - dlr*hyp - li*(two_dv_v_wc_p_v_sq_dwc + bm_mu*dwb + dbm_mu_p_bm_dmu*wb)
     ddi = total_3 - gp_mu_dmi*bz + total_2*lr - dhyp*li - dli*hyp - mi*(gp_mu_dbz + dgp_mu_p_dmu_gp* &
         bz)
-    dcr = fn_p_prod_ky*dli - total + total_4*li
-    dci = total_3 - gp_mu_dbz*mi - fn_p_prod_ky*dlr - total_4*lr - bz*(gp_mu_dmi + dgp_mu_p_dmu_gp* &
-        mi)
+    dcr = inv_zt_fn_p_prod_ky*dli - total - total_4*li
+    dci = total_3 - gp_mu_dbz*mi - inv_zt_fn_p_prod_ky*dlr + total_4*lr - bz*(gp_mu_dmi + &
+        dgp_mu_p_dmu_gp*mi)
 
 end subroutine gk_tube_adjoint_jvp
 
 
-pure elemental subroutine gk_tube_adjoint_vjp(lr, li, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, &
-        fn, tn, hyp, damp, bdr, bdi, bcr, bci, glr, gli, gmr, gmi, gsr, gsi, gv, gmu, gbm, gbz, ggp, gwc, &
-        gwb, gky, gfn, gtn, ghyp, gdamp)
-    real(dp), intent(in) :: lr, li, mr, mi, sr, si, v, mu, bm, bz, gp, wc, wb, ky, fn, tn, hyp, &
+pure elemental subroutine gk_tube_adjoint_vjp(lr, li, mr, mi, sr, si, v, zt, mu, bm, bz, gp, wc, wb, &
+        ky, fn, tn, hyp, damp, bdr, bdi, bcr, bci, glr, gli, gmr, gmi, gsr, gsi, gv, gzt, gmu, gbm, gbz, &
+        ggp, gwc, gwb, gky, gfn, gtn, ghyp, gdamp)
+    real(dp), intent(in) :: lr, li, mr, mi, sr, si, v, zt, mu, bm, bz, gp, wc, wb, ky, fn, tn, hyp, &
         damp, bdr, bdi, bcr, bci
-    real(dp), intent(out) :: glr, gli, gmr, gmi, gsr, gsi, gv, gmu, gbm, gbz, ggp, gwc, gwb, gky, &
-        gfn, gtn, ghyp, gdamp
+    real(dp), intent(out) :: glr, gli, gmr, gmi, gsr, gsi, gv, gzt, gmu, gbm, gbz, ggp, gwc, gwb, &
+        gky, gfn, gtn, ghyp, gdamp
     real(dp) :: bci_p_bdi, bm_mu, v_sq, bm_mu_wb_p_v_sq_wc, bm_mu_p_half_v_sq_m_c3_2, fn_p_prod, &
-        fn_p_prod_ky, bcr_p_bdr, bz_mu, bz_mu_gp, bci_lr_m_bcr_li, bci_lr_m_bcr_li_ky, &
-        bci_lr_m_bcr_li_ky_tn, total, total_2, total_3, total_3_gp
+        inv_zt, inv_zt_ky, fn_p_prod_inv_zt_ky, bcr_p_bdr, bz_mu, bz_mu_gp, bci_lr_m_bcr_li, prod, prod_tn, &
+        total, fn_p_prod_inv_zt, prod_tn_p_total_wb, total_2, total_2_gp
 
     bci_p_bdi = bci + bdi
     bm_mu = bm*mu
@@ -521,101 +649,165 @@ pure elemental subroutine gk_tube_adjoint_vjp(lr, li, mr, mi, sr, si, v, mu, bm,
     bm_mu_wb_p_v_sq_wc = bm_mu*wb + v_sq*wc
     bm_mu_p_half_v_sq_m_c3_2 = bm_mu + v_sq*0.5_dp - 1.5_dp
     fn_p_prod = fn + bm_mu_p_half_v_sq_m_c3_2*tn
-    fn_p_prod_ky = fn_p_prod*ky
+    inv_zt = 1.0_dp/zt
+    inv_zt_ky = inv_zt*ky
+    fn_p_prod_inv_zt_ky = fn_p_prod*inv_zt_ky
     bcr_p_bdr = bcr + bdr
     bz_mu = bz*mu
     bz_mu_gp = bz_mu*gp
     bci_lr_m_bcr_li = bci*lr - bcr*li
-    bci_lr_m_bcr_li_ky = bci_lr_m_bcr_li*ky
-    bci_lr_m_bcr_li_ky_tn = bci_lr_m_bcr_li_ky*tn
+    prod = bci_lr_m_bcr_li*inv_zt_ky
+    prod_tn = prod*tn
     total = bcr_p_bdr*li - bci_p_bdi*lr
-    total_2 = bci_lr_m_bcr_li_ky_tn + total*wb
-    total_3 = bci_p_bdi*mi + bcr_p_bdr*mr
-    total_3_gp = total_3*gp
-    glr = bci_p_bdi*bm_mu_wb_p_v_sq_wc - (fn_p_prod_ky*bci + bcr_p_bdr*damp + bdr*hyp)
-    gli = fn_p_prod_ky*bcr - (bci_p_bdi*damp + bm_mu_wb_p_v_sq_wc*bcr_p_bdr + bdi*hyp)
-    gmr = -bz_mu_gp*bcr_p_bdr
+    fn_p_prod_inv_zt = fn_p_prod*inv_zt
+    prod_tn_p_total_wb = prod_tn + total*wb
+    total_2 = bci_p_bdi*mi + bcr_p_bdr*mr
+    total_2_gp = total_2*gp
+    glr = bci_p_bdi*bm_mu_wb_p_v_sq_wc - (bcr_p_bdr*damp + fn_p_prod_inv_zt_ky*bci + bdr*hyp)
+    gli = fn_p_prod_inv_zt_ky*bcr - (bci_p_bdi*damp + bcr_p_bdr*bm_mu_wb_p_v_sq_wc + bdi*hyp)
+    gmr = -bcr_p_bdr*bz_mu_gp
     gmi = -bci_p_bdi*bz_mu_gp
     gsr = bcr_p_bdr
     gsi = bci_p_bdi
-    gv = -v*(bci_lr_m_bcr_li_ky_tn*0.5_dp + total*wc)*2
-    gmu = -total_2*bm - total_3_gp*bz
-    gbm = -total_2*mu
-    gbz = -total_3_gp*mu
-    ggp = -total_3*bz_mu
+    gv = -v*(prod_tn*0.5_dp + total*wc)*2
+    gzt = prod*fn_p_prod_inv_zt
+    gmu = -prod_tn_p_total_wb*bm - total_2_gp*bz
+    gbm = -prod_tn_p_total_wb*mu
+    gbz = -total_2_gp*mu
+    ggp = -bz_mu*total_2
     gwc = -total*v_sq
     gwb = -total*bm_mu
-    gky = -bci_lr_m_bcr_li*fn_p_prod
-    gfn = -bci_lr_m_bcr_li_ky
-    gtn = -bci_lr_m_bcr_li_ky*bm_mu_p_half_v_sq_m_c3_2
+    gky = -bci_lr_m_bcr_li*fn_p_prod_inv_zt
+    gfn = -prod
+    gtn = -prod*bm_mu_p_half_v_sq_m_c3_2
     ghyp = -bdi*li - bdr*lr
     gdamp = -bci_p_bdi*li - bcr_p_bdr*lr
 
 end subroutine gk_tube_adjoint_vjp
 
 
-pure elemental subroutine gk_tube_drive(pr, pi, v, mu, bm, ky, fn, tn, j0, sf, dr, di)
-    real(dp), intent(in) :: pr, pi, v, mu, bm, ky, fn, tn, j0, sf
+pure elemental subroutine gk_tube_drive(pr, pi, ar, ai, v, vt, mu, bm, ky, fn, tn, j0, sf, dr, di)
+    real(dp), intent(in) :: pr, pi, ar, ai, v, vt, mu, bm, ky, fn, tn, j0, sf
     real(dp), intent(out) :: dr, di
-    real(dp) :: j0_ky_sf_fn_p_prod
+    real(dp) :: v_vt, j0_ky_sf_fn_p_prod
 
+    v_vt = v*vt
     j0_ky_sf_fn_p_prod = j0*ky*sf*(fn + tn*(bm*mu + v**2*0.5_dp - 1.5_dp))
-    dr = -j0_ky_sf_fn_p_prod*pi
-    di = j0_ky_sf_fn_p_prod*pr
+    dr = -j0_ky_sf_fn_p_prod*(pi - v_vt*ai)
+    di = j0_ky_sf_fn_p_prod*(pr - v_vt*ar)
 
 end subroutine gk_tube_drive
 
 
-pure elemental subroutine gk_tube_drive_jvp(pr, pi, v, mu, bm, ky, fn, tn, j0, sf, dpr, dpi, dv, &
-        dmu, dbm, dky, dfn, dtn, dj0, dsf, ddr, ddi)
-    real(dp), intent(in) :: pr, pi, v, mu, bm, ky, fn, tn, j0, sf, dpr, dpi, dv, dmu, dbm, dky, dfn, &
-        dtn, dj0, dsf
+pure elemental subroutine gk_tube_drive_jvp(pr, pi, ar, ai, v, vt, mu, bm, ky, fn, tn, j0, sf, dpr, &
+        dpi, dar, dai, dv, dvt, dmu, dbm, dky, dfn, dtn, dj0, dsf, ddr, ddi)
+    real(dp), intent(in) :: pr, pi, ar, ai, v, vt, mu, bm, ky, fn, tn, j0, sf, dpr, dpi, dar, dai, &
+        dv, dvt, dmu, dbm, dky, dfn, dtn, dj0, dsf
     real(dp), intent(out) :: ddr, ddi
-    real(dp) :: bm_mu_p_half_v_sq_m_c3_2, fn_p_prod, fn_p_prod_j0, fn_p_prod_j0_sf, &
-        fn_p_prod_j0_sf_ky, total
+    real(dp) :: v_vt, pi_m_v_vt_ai, pi_m_v_vt_ai_sf, bm_mu_p_half_v_sq_m_c3_2, fn_p_prod, &
+        fn_p_prod_ky, fn_p_prod_ky_dj0, fn_p_prod_ky_j0, fn_p_prod_ky_j0_dsf, dv_vt_p_dvt_v, total, &
+        pr_m_v_vt_ar
 
+    v_vt = v*vt
+    pi_m_v_vt_ai = pi - v_vt*ai
+    pi_m_v_vt_ai_sf = pi_m_v_vt_ai*sf
     bm_mu_p_half_v_sq_m_c3_2 = bm*mu + v**2*0.5_dp - 1.5_dp
     fn_p_prod = fn + bm_mu_p_half_v_sq_m_c3_2*tn
-    fn_p_prod_j0 = fn_p_prod*j0
-    fn_p_prod_j0_sf = fn_p_prod_j0*sf
-    fn_p_prod_j0_sf_ky = fn_p_prod_j0_sf*ky
-    total = fn_p_prod_j0_sf*dky + ky*(fn_p_prod_j0*dsf + sf*(fn_p_prod*dj0 + j0*(dfn + &
-        bm_mu_p_half_v_sq_m_c3_2*dtn + tn*(bm*dmu + dbm*mu + dv*v))))
-    ddr = -fn_p_prod_j0_sf_ky*dpi - total*pi
-    ddi = fn_p_prod_j0_sf_ky*dpr + total*pr
+    fn_p_prod_ky = fn_p_prod*ky
+    fn_p_prod_ky_dj0 = fn_p_prod_ky*dj0
+    fn_p_prod_ky_j0 = fn_p_prod_ky*j0
+    fn_p_prod_ky_j0_dsf = fn_p_prod_ky_j0*dsf
+    dv_vt_p_dvt_v = dv*vt + dvt*v
+    total = fn_p_prod*dky + ky*(dfn + bm_mu_p_half_v_sq_m_c3_2*dtn + tn*(bm*dmu + dbm*mu + dv*v))
+    pr_m_v_vt_ar = pr - v_vt*ar
+    ddr = fn_p_prod_ky_j0*sf*(v_vt*dai + dv_vt_p_dvt_v*ai - dpi) - total*pi_m_v_vt_ai_sf*j0 - &
+        pi_m_v_vt_ai*fn_p_prod_ky_j0_dsf - pi_m_v_vt_ai_sf*fn_p_prod_ky_dj0
+    ddi = pr_m_v_vt_ar*fn_p_prod_ky_j0_dsf + sf*(total*pr_m_v_vt_ar*j0 + pr_m_v_vt_ar* &
+        fn_p_prod_ky_dj0 - fn_p_prod_ky_j0*(v_vt*dar + dv_vt_p_dvt_v*ar - dpr))
 
 end subroutine gk_tube_drive_jvp
 
 
-pure elemental subroutine gk_tube_drive_vjp(pr, pi, v, mu, bm, ky, fn, tn, j0, sf, bdr, bdi, gpr, &
-        gpi, gv, gmu, gbm, gky, gfn, gtn, gj0, gsf)
-    real(dp), intent(in) :: pr, pi, v, mu, bm, ky, fn, tn, j0, sf, bdr, bdi
-    real(dp), intent(out) :: gpr, gpi, gv, gmu, gbm, gky, gfn, gtn, gj0, gsf
+pure elemental subroutine gk_tube_drive_vjp(pr, pi, ar, ai, v, vt, mu, bm, ky, fn, tn, j0, sf, bdr, &
+        bdi, gpr, gpi, gar, gai, gv, gvt, gmu, gbm, gky, gfn, gtn, gj0, gsf)
+    real(dp), intent(in) :: pr, pi, ar, ai, v, vt, mu, bm, ky, fn, tn, j0, sf, bdr, bdi
+    real(dp), intent(out) :: gpr, gpi, gar, gai, gv, gvt, gmu, gbm, gky, gfn, gtn, gj0, gsf
     real(dp) :: bm_mu_p_half_v_sq_m_c3_2, fn_p_prod, j0_ky, j0_ky_sf, fn_p_prod_j0_ky_sf, &
-        bdi_pr_m_bdr_pi, j0_ky_sf_bdi_pr_m_bdr_pi, prod, prod_2, prod_2_sf
+        fn_p_prod_j0_ky_sf_bdi, fn_p_prod_j0_ky_sf_bdr, v_vt, total, ai_bdr_m_ar_bdi, j0_ky_sf_total, &
+        j0_ky_sf_total_tn, fn_p_prod_total, fn_p_prod_total_sf
 
     bm_mu_p_half_v_sq_m_c3_2 = bm*mu + v**2*0.5_dp - 1.5_dp
     fn_p_prod = fn + bm_mu_p_half_v_sq_m_c3_2*tn
     j0_ky = j0*ky
     j0_ky_sf = j0_ky*sf
     fn_p_prod_j0_ky_sf = fn_p_prod*j0_ky_sf
-    bdi_pr_m_bdr_pi = bdi*pr - bdr*pi
-    j0_ky_sf_bdi_pr_m_bdr_pi = j0_ky_sf*bdi_pr_m_bdr_pi
-    prod = j0_ky_sf_bdi_pr_m_bdr_pi*tn
-    prod_2 = fn_p_prod*bdi_pr_m_bdr_pi
-    prod_2_sf = prod_2*sf
-    gpr = fn_p_prod_j0_ky_sf*bdi
-    gpi = -fn_p_prod_j0_ky_sf*bdr
-    gv = prod*v
-    gmu = prod*bm
-    gbm = prod*mu
-    gky = prod_2_sf*j0
-    gfn = j0_ky_sf_bdi_pr_m_bdr_pi
-    gtn = bm_mu_p_half_v_sq_m_c3_2*j0_ky_sf_bdi_pr_m_bdr_pi
-    gj0 = prod_2_sf*ky
-    gsf = j0_ky*prod_2
+    fn_p_prod_j0_ky_sf_bdi = fn_p_prod_j0_ky_sf*bdi
+    fn_p_prod_j0_ky_sf_bdr = fn_p_prod_j0_ky_sf*bdr
+    v_vt = v*vt
+    total = bdi*(pr - v_vt*ar) - bdr*(pi - v_vt*ai)
+    ai_bdr_m_ar_bdi = ai*bdr - ar*bdi
+    j0_ky_sf_total = j0_ky_sf*total
+    j0_ky_sf_total_tn = j0_ky_sf_total*tn
+    fn_p_prod_total = fn_p_prod*total
+    fn_p_prod_total_sf = fn_p_prod_total*sf
+    gpr = fn_p_prod_j0_ky_sf_bdi
+    gpi = -fn_p_prod_j0_ky_sf_bdr
+    gar = -fn_p_prod_j0_ky_sf_bdi*v_vt
+    gai = fn_p_prod_j0_ky_sf_bdr*v_vt
+    gv = j0_ky_sf*(ai_bdr_m_ar_bdi*fn_p_prod*vt + total*tn*v)
+    gvt = ai_bdr_m_ar_bdi*fn_p_prod_j0_ky_sf*v
+    gmu = j0_ky_sf_total_tn*bm
+    gbm = j0_ky_sf_total_tn*mu
+    gky = fn_p_prod_total_sf*j0
+    gfn = j0_ky_sf_total
+    gtn = bm_mu_p_half_v_sq_m_c3_2*j0_ky_sf_total
+    gj0 = fn_p_prod_total_sf*ky
+    gsf = fn_p_prod_total*j0_ky
 
 end subroutine gk_tube_drive_vjp
+
+
+pure elemental subroutine gk_tube_frame(px, py, gx, gy, v, vt, dx, dy)
+    real(dp), intent(in) :: px, py, gx, gy, v, vt
+    real(dp), intent(out) :: dx, dy
+    real(dp) :: v_vt
+
+    v_vt = v*vt
+    dx = px - v_vt*gx
+    dy = py - v_vt*gy
+
+end subroutine gk_tube_frame
+
+
+pure elemental subroutine gk_tube_frame_jvp(px, py, gx, gy, v, vt, dpx, dpy, dgx, dgy, dv, dvt, ddx, &
+        ddy)
+    real(dp), intent(in) :: px, py, gx, gy, v, vt, dpx, dpy, dgx, dgy, dv, dvt
+    real(dp), intent(out) :: ddx, ddy
+    real(dp) :: dvt_v
+
+    dvt_v = dvt*v
+    ddx = dpx - dvt_v*gx - vt*(dgx*v + dv*gx)
+    ddy = dpy - dgy*v*vt - gy*(dvt_v + dv*vt)
+
+end subroutine gk_tube_frame_jvp
+
+
+pure elemental subroutine gk_tube_frame_vjp(px, py, gx, gy, v, vt, bdx, bdy, gpx, gpy, ggx, ggy, gv, &
+        gvt)
+    real(dp), intent(in) :: px, py, gx, gy, v, vt, bdx, bdy
+    real(dp), intent(out) :: gpx, gpy, ggx, ggy, gv, gvt
+    real(dp) :: v_vt, bdx_gx_p_bdy_gy
+
+    v_vt = v*vt
+    bdx_gx_p_bdy_gy = bdx*gx + bdy*gy
+    gpx = bdx
+    gpy = bdy
+    ggx = -v_vt*bdx
+    ggy = -v_vt*bdy
+    gv = -bdx_gx_p_bdy_gy*vt
+    gvt = -bdx_gx_p_bdy_gy*v
+
+end subroutine gk_tube_frame_vjp
 
 
 pure elemental subroutine gk_tube_bracket(gx, gy, px, py, scale, d)
@@ -651,63 +843,85 @@ pure elemental subroutine gk_tube_bracket_vjp(gx, gy, px, py, scale, bd, ggx, gg
 end subroutine gk_tube_bracket_vjp
 
 
-pure elemental subroutine gk_tube_flux(qr, qi, pr, pi, v, mu, bm, ky, j0, wq, ff, d)
-    real(dp), intent(in) :: qr, qi, pr, pi, v, mu, bm, ky, j0, wq, ff
-    real(dp), intent(out) :: d
+pure elemental subroutine gk_tube_flux(qr, qi, pr, pi, ar, ai, v, vt, mu, bm, ky, j0, wq, ff, d, g)
+    real(dp), intent(in) :: qr, qi, pr, pi, ar, ai, v, vt, mu, bm, ky, j0, wq, ff
+    real(dp), intent(out) :: d, g
+    real(dp) :: v_vt, ff_j0_ky_wq_total
 
-    d = -ff*j0*ky*wq*(bm*mu + v**2*0.5_dp)*(pi*qr - pr*qi)*2
+    v_vt = v*vt
+    ff_j0_ky_wq_total = ff*j0*ky*wq*(qi*(pr - v_vt*ar) - qr*(pi - v_vt*ai))
+    d = ff_j0_ky_wq_total*(bm*mu + v**2*0.5_dp)*2
+    g = ff_j0_ky_wq_total*2
 
 end subroutine gk_tube_flux
 
 
-pure elemental subroutine gk_tube_flux_jvp(qr, qi, pr, pi, v, mu, bm, ky, j0, wq, ff, dqr, dqi, dpr, &
-        dpi, dv, dmu, dbm, dky, dj0, dwq, dff, dd)
-    real(dp), intent(in) :: qr, qi, pr, pi, v, mu, bm, ky, j0, wq, ff, dqr, dqi, dpr, dpi, dv, dmu, &
-        dbm, dky, dj0, dwq, dff
-    real(dp), intent(out) :: dd
-    real(dp) :: bm_mu_p_half_v_sq, pi_qr_m_pr_qi, pi_qr_m_pr_qi_ff, dd_prod, dd_prod_wq
+pure elemental subroutine gk_tube_flux_jvp(qr, qi, pr, pi, ar, ai, v, vt, mu, bm, ky, j0, wq, ff, &
+        dqr, dqi, dpr, dpi, dar, dai, dv, dvt, dmu, dbm, dky, dj0, dwq, dff, dd, dg)
+    real(dp), intent(in) :: qr, qi, pr, pi, ar, ai, v, vt, mu, bm, ky, j0, wq, ff, dqr, dqi, dpr, &
+        dpi, dar, dai, dv, dvt, dmu, dbm, dky, dj0, dwq, dff
+    real(dp), intent(out) :: dd, dg
+    real(dp) :: v_vt, pr_m_v_vt_ar, pi_m_v_vt_ai, total, total_ff, total_ff_wq, total_ff_wq_ky, &
+        dv_vt_p_dvt_v, total_2
 
-    bm_mu_p_half_v_sq = bm*mu + v**2*0.5_dp
-    pi_qr_m_pr_qi = pi*qr - pr*qi
-    pi_qr_m_pr_qi_ff = pi_qr_m_pr_qi*ff
-    dd_prod = bm_mu_p_half_v_sq*pi_qr_m_pr_qi_ff
-    dd_prod_wq = dd_prod*wq
-    dd = -(dd_prod_wq*dj0*ky + j0*(dd_prod_wq*dky + ky*(dd_prod*dwq + wq*(bm_mu_p_half_v_sq* &
-        (pi_qr_m_pr_qi*dff - ff*(dpr*qi + dqi*pr - (dpi*qr + dqr*pi))) + pi_qr_m_pr_qi_ff*(bm*dmu + dbm*mu + &
-        dv*v)))))*2
+    v_vt = v*vt
+    pr_m_v_vt_ar = pr - v_vt*ar
+    pi_m_v_vt_ai = pi - v_vt*ai
+    total = pr_m_v_vt_ar*qi - pi_m_v_vt_ai*qr
+    total_ff = total*ff
+    total_ff_wq = total_ff*wq
+    total_ff_wq_ky = total_ff_wq*ky
+    dv_vt_p_dvt_v = dv*vt + dvt*v
+    total_2 = total_ff_wq_ky*dj0 + j0*(total_ff_wq*dky + ky*(total_ff*dwq + wq*(total*dff - ff*(qi* &
+        (v_vt*dar + dv_vt_p_dvt_v*ar - dpr) - pr_m_v_vt_ar*dqi - (qr*(v_vt*dai + dv_vt_p_dvt_v*ai - dpi) - &
+        pi_m_v_vt_ai*dqr)))))
+    dd = (total_ff_wq_ky*j0*(bm*dmu + dbm*mu + dv*v) + total_2*(bm*mu + v**2*0.5_dp))*2
+    dg = total_2*2
 
 end subroutine gk_tube_flux_jvp
 
 
-pure elemental subroutine gk_tube_flux_vjp(qr, qi, pr, pi, v, mu, bm, ky, j0, wq, ff, bd, gqr, gqi, &
-        gpr, gpi, gv, gmu, gbm, gky, gj0, gwq, gff)
-    real(dp), intent(in) :: qr, qi, pr, pi, v, mu, bm, ky, j0, wq, ff, bd
-    real(dp), intent(out) :: gqr, gqi, gpr, gpi, gv, gmu, gbm, gky, gj0, gwq, gff
-    real(dp) :: bm_mu_p_half_v_sq, j0_ky, bd_ff, bd_ff_wq, j0_ky_bd_ff_wq, prod, pi_qr_m_pr_qi, &
-        prod_2, prod_3, two_bd_ff_wq_prod_3, two_j0_ky_prod_3
+pure elemental subroutine gk_tube_flux_vjp(qr, qi, pr, pi, ar, ai, v, vt, mu, bm, ky, j0, wq, ff, &
+        bd, bg, gqr, gqi, gpr, gpi, gar, gai, gv, gvt, gmu, gbm, gky, gj0, gwq, gff)
+    real(dp), intent(in) :: qr, qi, pr, pi, ar, ai, v, vt, mu, bm, ky, j0, wq, ff, bd, bg
+    real(dp), intent(out) :: gqr, gqi, gpr, gpi, gar, gai, gv, gvt, gmu, gbm, gky, gj0, gwq, gff
+    real(dp) :: v_vt, pi_m_v_vt_ai, total, ff_j0, ky_wq, ff_j0_ky_wq, total_ff_j0_ky_wq, &
+        two_total_ff_j0_ky_wq, pr_m_v_vt_ar, total_ff_j0_ky_wq_qi, total_ff_j0_ky_wq_qr, two_v_vt, total_2, &
+        total_2_bd, ai_qr_m_ar_qi, prod, total_2_total, two_total_2_total_ff_j0, two_total_2_total_ky_wq
 
-    bm_mu_p_half_v_sq = bm*mu + v**2*0.5_dp
-    j0_ky = j0*ky
-    bd_ff = bd*ff
-    bd_ff_wq = bd_ff*wq
-    j0_ky_bd_ff_wq = j0_ky*bd_ff_wq
-    prod = bm_mu_p_half_v_sq*j0_ky_bd_ff_wq*2
-    pi_qr_m_pr_qi = pi*qr - pr*qi
-    prod_2 = j0_ky_bd_ff_wq*pi_qr_m_pr_qi*2
-    prod_3 = bm_mu_p_half_v_sq*pi_qr_m_pr_qi
-    two_bd_ff_wq_prod_3 = bd_ff_wq*prod_3*2
-    two_j0_ky_prod_3 = j0_ky*prod_3*2
-    gqr = -prod*pi
-    gqi = prod*pr
-    gpr = prod*qi
-    gpi = -prod*qr
-    gv = -prod_2*v
-    gmu = -prod_2*bm
-    gbm = -prod_2*mu
-    gky = -two_bd_ff_wq_prod_3*j0
-    gj0 = -two_bd_ff_wq_prod_3*ky
-    gwq = -two_j0_ky_prod_3*bd_ff
-    gff = -two_j0_ky_prod_3*bd*wq
+    v_vt = v*vt
+    pi_m_v_vt_ai = pi - v_vt*ai
+    total = bg + bd*(bm*mu + v**2*0.5_dp)
+    ff_j0 = ff*j0
+    ky_wq = ky*wq
+    ff_j0_ky_wq = ff_j0*ky_wq
+    total_ff_j0_ky_wq = total*ff_j0_ky_wq
+    two_total_ff_j0_ky_wq = total_ff_j0_ky_wq*2
+    pr_m_v_vt_ar = pr - v_vt*ar
+    total_ff_j0_ky_wq_qi = total_ff_j0_ky_wq*qi
+    total_ff_j0_ky_wq_qr = total_ff_j0_ky_wq*qr
+    two_v_vt = v_vt*2
+    total_2 = pr_m_v_vt_ar*qi - pi_m_v_vt_ai*qr
+    total_2_bd = total_2*bd
+    ai_qr_m_ar_qi = ai*qr - ar*qi
+    prod = total_2_bd*ff_j0_ky_wq*2
+    total_2_total = total_2*total
+    two_total_2_total_ff_j0 = total_2_total*ff_j0*2
+    two_total_2_total_ky_wq = total_2_total*ky_wq*2
+    gqr = -pi_m_v_vt_ai*two_total_ff_j0_ky_wq
+    gqi = two_total_ff_j0_ky_wq*pr_m_v_vt_ar
+    gpr = total_ff_j0_ky_wq_qi*2
+    gpi = -total_ff_j0_ky_wq_qr*2
+    gar = -total_ff_j0_ky_wq_qi*two_v_vt
+    gai = total_ff_j0_ky_wq_qr*two_v_vt
+    gv = ff_j0_ky_wq*(total_2_bd*v + ai_qr_m_ar_qi*total*vt)*2
+    gvt = ai_qr_m_ar_qi*two_total_ff_j0_ky_wq*v
+    gmu = prod*bm
+    gbm = prod*mu
+    gky = two_total_2_total_ff_j0*wq
+    gj0 = two_total_2_total_ky_wq*ff
+    gwq = two_total_2_total_ff_j0*ky
+    gff = two_total_2_total_ky_wq*j0
 
 end subroutine gk_tube_flux_vjp
 

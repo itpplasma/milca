@@ -1044,8 +1044,39 @@ Dougherty operator of GK1. It acts on `h` and is symmetric in (T1), so that (T2)
 Card and CPU agree with collisions and periodic modes to 6e-15 in double and 5e-7 in single precision (CTest `gk_tube_gpu`).
 The comparison with the published heat fluxes is open. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
 
-<a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, design.** Two kernels are
-[timed](../benchmarks/gk-gpu/README.md), the code for it does not exist. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
+<a id="flux-tube-electrons"></a>**Kinetic electrons and magnetic fluctuations.** [gk_tube_species.f90](../src/continuum/gk_tube_species.f90) couples any number of
+flux tubes of one species by common fields. With `n`, `T`, `m`, `Z` over the reference, `v_par` over `(T_ref/m_ref)^(1/2)` and `beta = 2 mu_0 n_ref T_ref/B_ref^2`
+
+```
+q_s = h_s - (Z/T) J0 f (phi - v_par A),
+sum_s n Z^2/T (1 - int J0^2 F) phi = sum_s n Z int J0 G F,                                                     (T4)
+((2/beta) k_perp^2 + sum_s n Z^2/T int v_par^2 J0^2 F) A = sum_s n Z int v_par J0 G F,                          (T5)
+```
+
+and the bracket takes `J0 (phi - v_par A)`. The integrals on the left of (T4) and (T5) use the nodes of the right side, so that the large skin term cancels
+without error at small `k_perp`. In the product `sum_s n T (,)_s` the two field equations are symmetric. Free-energy balance and adjoint (T3) therefore keep their
+form, and the gradients of every species enter the derivatives. The change of `|B|` is left out, as on the
+[line](#field-line-integral). The steps are explicit and resolve the electron transit.
+
+| Check | Result |
+|---|---|
+| tangent of the nonlinear right-hand side against central differences, adjoint against the pairing | 1.8e-10, 9e-16 |
+| free energy made by streaming, mirror force, drifts and bracket, over `|h| |dq/dt|` | 5e-18 |
+| complex frequency against the line, `k_y rho = 0.3`, `m_e/m_i = 0.04`, `beta` = 0, 0.002, 0.015, 16 x 8 velocities, 7 turns | 0.56, 0.70, 0.35 % |
+| the same with 24 x 8 and 16 x 12 velocities | 0.98, 0.97, 0.41 % and 0.51, 0.66, 0.36 % |
+| card against CPU, right-hand side, tangent, adjoint and ten steps, double and single precision | 5e-15, 6e-7 |
+| particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1e-8 |
+
+- The end of a chain matters with kinetic electrons: their response reaches beyond the ions. Against the line of the same length, three turns leave 10 % in the frequency, 1.5 % for the kinetic ballooning mode at `beta = 0.015`,
+  five turns 2 %, seven and nine turns less than 1 %. The change with the
+  velocities and with the length puts the error of the tube at 1 %, and the agreement is no better than that.
+- The damping at the ends acts on `h`, which amplifies it in `phi` by `sum_s n Z^2/T` over the left side of (T4). In boxes whose chains end at small `k_perp` this exceeds
+  the limit of RK4, and `gk_plasma_init` returns status 2. The Cyclone box with 192 x 64 points stays a factor of 7 below it.
+
+The nonlinear Cyclone case against the published runs of GX is open. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
+
+<a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, implicit design.** Two kernels are
+[timed](../benchmarks/gk-gpu/README.md), the explicit code of the [section above](#flux-tube-electrons) exists, the implicit one does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with
 Boltzmann electrons in the Cyclone case (192 x 64 x 24 points) and needs 159 min on four A100 cards against 5.5 min on one
 ([tables of arXiv:2209.06731](https://arxiv.org/abs/2209.06731)). With `h` the nonadiabatic part, `chi = J0 (phi - v_par A)` and `{,}` the E x B bracket
 

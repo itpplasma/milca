@@ -2,9 +2,11 @@ program gen_gk_tube
     ! Pointwise formulas of the nonlinear flux tube (docs/gyrokinetics.md, GK2),
     ! for the CPU in double and for CUDA in single and double precision. The state
     ! q = G exp(-v^2/4 - mu B/2) and the potential p are complex: qr + i qi. The
-    ! nonadiabatic part is h = q + J0 sf p with sf = exp(-v^2/4 - mu B/2).
+    ! nonadiabatic part is h = q + zt J0 sf x with sf = exp(-v^2/4 - mu B/2) and the potential in the moving
+    ! frame x = p - vt v a, a the parallel vector potential, vt the thermal speed over that of the reference,
+    ! zt charge over temperature.
     !   dq/dt = s + mu gradpar B' (dh/dv) - i (cv v^2 + gb mu B) h
-    !           - i wt J0 sf p - hyp q - damp h + bracket,
+    !           - i wt J0 sf x - hyp q - damp h + bracket,
     !   wt = -k_y (fprim + tprim (v^2/2 + mu B - 3/2)),
     ! s the streaming along the chain with its filter. The adjoint is that of the
     ! free-energy product sum conj(a) b (w/sf) wz, in which streaming, mirror force
@@ -22,7 +24,7 @@ program gen_gk_tube
     type(expr_t) :: q(2), h(2), p(2), m(2), s(2), l(2), y(2), r(2), half, two
     type(expr_t) :: v, mu, b, db, gp, cv, gb, ky, fn, tn, j0, sf, hyp, damp, wq, ff, en, wt, wd, rate(2), back(2)
     type(expr_t) :: gx, gy, px, py, scale, k, tau, a(2), den, kx, g2, g21, g22, sh, c1, c2, c10, c20, k2, pairing
-    type(expr_t) :: c(2), e(2), vp, j1, bk, nu, weight(3)
+    type(expr_t) :: c(2), e(2), x(2), vt, zt, vp, j1, bk, nu, weight(3)
     integer :: cuda
 
     half = rat(1, 2); two = num(2)
@@ -50,7 +52,11 @@ program gen_gk_tube
     en = v**2/two + mu*b
     call w%emit('gk_tube_velocity', names('v mu bm'), names('en sf'), [en, exp(-en/two)], ad=.true.)
 
-    call both('gk_tube_total', names('qr qi pr pi j0 sf'), names('hr hi'), q + j0*sf*p)
+    vt = sym('vt'); zt = sym('zt'); x = p - vt*v*a
+    call both('gk_tube_total', names('qr qi pr pi ar ai v vt zt j0 sf'), names('hr hi'), q + zt*j0*sf*x)
+    call both('gk_tube_current', names('qr qi v vt j0 wq'), names('cr ci'), vt*v*j0*wq*q)
+    ! Ampere's law, (2/beta) k^2 a + sum n zt z vt^2 int v^2 J0^2 F a = current
+    call both('gk_tube_induction', names('cr ci den'), names('ar ai'), c/den)
     call both('gk_tube_density', names('qr qi j0 wq'), names('nr ni'), j0*wq*q)
     call both('gk_tube_potential', names('qr qi ar ai tau den'), names('pr pi'), (q + tau*a)/den)
     ! Streaming of a derivative along the line, and of a wave exp(i k z)
@@ -59,26 +65,28 @@ program gen_gk_tube
 
     wd = cv*v**2 + gb*mu*b
     wt = -ky*(fn + tn*(en - 3*half))
-    rate = s + mu*gp*db*m - wd*times_i(h) - wt*j0*sf*times_i(p) - hyp*q - damp*h
-    call both('gk_tube_rate', names('qr qi hr hi pr pi mr mi sr si v mu bm bz gp wc wb ky fn tn j0 sf hyp damp'), &
+    rate = s + mu*gp*db*m - wd*times_i(h) - wt*j0*sf*times_i(x) - hyp*q - damp*h
+    call both('gk_tube_rate', names('qr qi hr hi pr pi ar ai mr mi sr si v vt mu bm bz gp wc wb ky fn tn j0 sf hyp damp'), &
         names('dr di'), rate)
     ! Adjoint at the state l: s and m are streaming and d/dv of l. y goes into the field
-    ! equation as it is and as y + i wt l (the drive), and keeps -hyp l outside of it.
+    ! equation as it is and as y + i wt l/zt (the drive), and keeps -hyp l outside of it.
     y = s - mu*gp*db*m + wd*times_i(l) - damp*l
-    back = y + wt*times_i(l)
-    call both('gk_tube_adjoint', names('lr li mr mi sr si v mu bm bz gp wc wb ky fn tn hyp damp'), &
+    back = y + wt/zt*times_i(l)
+    call both('gk_tube_adjoint', names('lr li mr mi sr si v zt mu bm bz gp wc wb ky fn tn hyp damp'), &
         names('dr di cr ci'), [y - hyp*l, back])
-    ! Re conj(l) (drift and drive) = Re conj(adjoint) (h, j0 sf p) at every point
-    pairing = dot(l, -wd*times_i(h) - wt*j0*sf*times_i(p)) - dot(wd*times_i(l), h) - dot(wt*times_i(l), j0*sf*p)
+    ! Re conj(l) (drift and drive) = Re conj(adjoint) (h, zt j0 sf x) at every point
+    pairing = dot(l, -wd*times_i(h) - wt*j0*sf*times_i(x)) - dot(wd*times_i(l), h) - dot(wt/zt*times_i(l), zt*j0*sf*x)
     call require(pairing, 'adjoint of drift and drive')
-    r = -j0*sf*times_i(p)
-    call both('gk_tube_drive', names('pr pi v mu bm ky fn tn j0 sf'), names('dr di'), wt*r)
+    r = -j0*sf*times_i(x)
+    call both('gk_tube_drive', names('pr pi ar ai v vt mu bm ky fn tn j0 sf'), names('dr di'), wt*r)
 
     gx = sym('gx'); gy = sym('gy'); px = sym('px'); py = sym('py'); scale = sym('scale')
+    ! Gradients of the potential in the moving frame from those of phi and A
+    call both('gk_tube_frame', names('px py gx gy v vt'), names('dx dy'), [px - vt*v*gx, py - vt*v*gy])
     call both('gk_tube_bracket', names('gx gy px py scale'), names('d'), [scale*(gx*py - gy*px)])
-    ! Heat flux Im(conj(p) J0 en q), its Hermitian weight 2 included, and free energy |q|^2/2
-    call both('gk_tube_flux', names('qr qi pr pi v mu bm ky j0 wq ff'), names('d'), &
-        [two*ff*ky*wq*j0*en*(p(1)*q(2) - p(2)*q(1))])
+    ! Heat flux Im(conj(x) J0 en q) and particle flux, its energy left out, with the Hermitian weight 2, and free energy |q|^2/2
+    call both('gk_tube_flux', names('qr qi pr pi ar ai v vt mu bm ky j0 wq ff'), names('d g'), &
+        two*ff*ky*wq*j0*(x(1)*q(2) - x(2)*q(1))*[en, num(1)])
     call both('gk_tube_energy', names('qr qi wq sf'), names('d'), [wq/sf*dot(q, q)/two])
     call both('gk_tube_product', names('qr qi lr li wq sf'), names('d'), [wq/sf*dot(q, l)])
 
