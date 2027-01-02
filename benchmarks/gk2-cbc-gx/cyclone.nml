@@ -1,0 +1,4 @@
+&gk2
+ eik='cbc24.eik.out', out='cbc_1', nx=192, ny=64, nv=8, nmu=4, y0=28.2, jtwist=0, fprim=0.8, tprim=2.49,
+ par_fourier=.true., damp_ends=0.1, nu_v=1, p_v=4, nu_v_kpar=.true., d_perp=0.05, p_perp=2, t_max=1000, t_avg=300, seed=1, device='gpu'
+/

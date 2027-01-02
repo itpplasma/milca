@@ -10,7 +10,8 @@ the electrons, $\sigma$ the effective stopping cross section. The part $N$ of th
 
 $$\frac{dN}{dl} = -n_e\sigma N,\qquad N(l) = \exp\Big(-\int_0^l n_e\sigma\,dl'\Big),\qquad f_{st} = N(L), \tag{1}$$
 
-with the shine-through $f_{st}$ after the path $L$ in the plasma. $\sigma$ is the fit of Suzuki et al. [1] with
+with the shine-through $f_{st}$ after the path $L$ in the plasma. A line that leaves the plasma on the inside of the torus can meet it a second time. With `wall_file` every passage in front of the
+wall counts. Without it the column of the torus is taken to stand there and only the first one counts. $\sigma$ is the fit of Suzuki et al. [1] with
 $\varepsilon = \ln(E/A_b)$ in keV, $N_{19} = n_e/10^{19}\,\mathrm m^{-3}$ and $U = \ln T_e$ in keV:
 
 $$\sigma_H = \frac{A_1}{E/A_b}(1 + A_2\varepsilon + A_3\varepsilon^2)\big\{1 + [1 - e^{-A_4N_{19}}]^{A_5}(A_6 + A_7\varepsilon + A_8\varepsilon^2)\big\}
@@ -92,6 +93,7 @@ Test program `test_neutral_beam`, proofs in `gen/gen_neutral_beam.f90`.
 | Limit | Result | Error |
 |---|---|---|
 | uniform slab | $f_{st} = e^{-n_e\sigma L}$ for each energy, births from differences of exponentials | $10^{-6}$ and $10^{-4}$ in a torus of aspect ratio 100 |
+| line through the hole of a torus, uniform plasma | both passages with the length from the geometry, one where the wall stands between them | $10^{-6}$ for the shine-through and its slope, $10^{-3}$ for the births of the second passage |
 | steady distribution | $f = S\tau_s/[4\pi(v^3+v_c^3)]$ solves $\nabla_v\cdot(\dot vf) = 0$ | proved |
 | (10) to (12) | motion of one ion by Runge-Kutta steps, 5 keV to 5 MeV | $10^{-6}$ |
 | $Z_{\rm eff} = Z_b = 1$, no trapped electrons | $j = 0$, full shielding | $10^{-9}$ |

@@ -4,7 +4,11 @@
 !! examples/neutral-beams).
 program neutral_beam
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
+    use milca_beam_duct, only: beam_duct_t, duct_frames, gas_cross_section, gas_births, line_to_coils
+    use milca_coils_3d, only: coil_set_t, coil_set_read
+    use milca_beam_source, only: beam_grid_t
     use milca_beam_stopping, only: beam_stopping_build
+    use milca_edge_case, only: geometry_read, geometry_setup, wall_mesh => mesh
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_write, LOSS_SHINE, LOSS_BESIDE
     use milca_flux_line, only: line_direction
     use milca_chart_file, only: chart_file_read
@@ -32,6 +36,22 @@ program neutral_beam
     ! Launcher R [m], phi [deg], Z [m], angles [deg] and shape [m] of the beam as in ec_heating
     real(dp) :: launcher(3) = 0, toroidal_angle = 0, poloidal_angle = 0, radius = 0, focus = 0
     integer :: rings = 3, spokes = 8
+    ! Grid of beamlets in place of radius, focus, rings and spokes: number of random lines, and
+    ! horizontal and vertical size [m], focus [m] and divergence [deg]
+    integer :: grid_lines = 0, seed = 1
+    real(dp) :: grid_width(2) = 0, grid_focus(2) = 0, divergence(2) = 0
+    ! Case with &geometry whose wall the beam meets, distance [m] from the launcher at which it
+    ! enters the vessel, or -1 for a wall without an opening, and the power of each line on the
+    ! wall for wall_heat
+    character(1024) :: wall_file = '', loads_file = ''
+    real(dp) :: port = -1
+    ! Frames in the duct: distance [m] from the launcher along the axis, full width and height of the
+    ! opening [m] and its centre. Gas: molecules [m^-3], linear between distances [m], and the ions
+    ! that it makes, for alpha_orbits. Coils with the distance [m] that the beam should keep
+    integer, parameter :: frames = 20
+    real(dp) :: frame_at(frames) = -1, frame_size(2, frames) = 0, frame_centre(2, frames) = 0
+    real(dp) :: gas_at(frames) = -1, gas_density(frames) = 0, clearance = 0
+    character(1024) :: gas_births_file = '', coil_file = ''
     ! n_e [m^-3] and T_e [eV] at equidistant rho from 0 to 1, Zeff, charge of the impurity, mass
     ! number of the hydrogen ions
     real(dp) :: density(most) = -1, temperature(most) = -1, zeff = 1.5_dp, ion_mass = 2
@@ -42,13 +62,18 @@ program neutral_beam
     namelist /injection/ equilibrium, energy, mass, power, shares, launcher, toroidal_angle, &
         poloidal_angle, radius, focus, rings, spokes, density, temperature, zeff, ion_mass, &
         impurity, density_error, temperature_error, energy_error, zeff_error, shells, points, &
-        profiles_file, births_file, markers
+        profiles_file, births_file, markers, grid_lines, seed, grid_width, grid_focus, divergence, &
+        wall_file, loads_file, port, frame_at, frame_size, frame_centre, gas_at, gas_density, &
+        gas_births_file, coil_file, clearance
     class(flux_equilibrium_t), allocatable, target :: source
     type(beam_space_t) :: space
-    type(beam_t) :: beam
+    type(beam_t) :: beam, whole
     type(beam_plasma_t) :: plasma
     type(beam_line_t), allocatable :: lines(:)
     type(beam_result_t) :: result, coarse
+    type(beam_duct_t) :: duct
+    real(dp), allocatable :: scraped(:)
+    real(dp) :: passed(3), ionised = 0, sigma, slope
     real(dp) :: values(listed), numerical(listed), input(listed), model(listed)
     real(dp) :: slopes(listed, beam_inputs), lower(listed), errors(beam_inputs)
     character(1024) :: arg, reason
@@ -68,6 +93,8 @@ program neutral_beam
     if (.not. (energy > 0 .and. mass > 0 .and. power > 0 .and. min(rings, spokes) > 0)) &
         call fail('energy, mass, power, rings and spokes must be positive')
     if (abs(sum(shares) - 1) > 1.0e-3_dp .or. any(shares < 0)) call fail('shares must add up to 1')
+    if (grid_lines < 0 .or. any(grid_width < 0) .or. any(divergence < 0)) call fail('negative grid')
+    if (loads_file /= '' .and. wall_file == '') call fail('loads_file needs wall_file')
     if (shells < 2 .or. points < 4) call fail('shells or points too small')
     call beam_stopping_build(ion_mass, impurity, plasma%stopping, status)
     if (status /= 0) call fail('ion_mass or impurity without a cross section')
@@ -84,21 +111,30 @@ program neutral_beam
     beam = beam_t(energy, mass, power, shares/sum(shares), &
         [launcher(1)*cos(launcher(2)*degree), launcher(1)*sin(launcher(2)*degree), launcher(3)], &
         line_direction(launcher(2)*degree, toroidal_angle*degree, poloidal_angle*degree), radius, &
-        focus, rings, spokes)
+        focus, rings, spokes, beam_grid_t(grid_lines, seed, grid_width, grid_focus, &
+        divergence*degree))
+    if (wall_file /= '') call read_wall()
+    call read_duct()
     call beam_space_build(source, merge(1, nfp, axisymmetric), field, shells, &
         space, status, axisymmetric)
     if (status /= 0) call fail('surface averages')
     call beam_lines(space, beam, points/2, lines)
+    if (wall_file /= '') call find_wall()
+    call duct_frames(duct, whole, lines, scraped, ionised)
+    call report_duct()
     call beam_heat(space, lines, beam, plasma, result)
+    if (loads_file /= '') call write_loads()
     if (profiles_file /= '') then
         call fast_ion_write(beam_profiles(space, beam, plasma, result), trim(profiles_file), status)
         if (status /= 0) call fail('cannot write '//trim(profiles_file))
     end if
     if (births_file /= '') call write_births()
-    beam%rings = max(rings - 1, 1)
+    beam%rings = max(rings - 1, 1); beam%grid%lines = (grid_lines + 1)/2
     call beam_lines(space, beam, max(points/4, 2), lines)
+    if (wall_file /= '') call find_wall()
+    call duct_frames(duct, whole, lines, scraped, ionised)
     call beam_heat(space, lines, beam, plasma, coarse)
-    if (result%missed >= 1) call fail('the beam misses the plasma')
+    if (result%missed >= 1 .and. wall_file == '') call fail('the beam misses the plasma')
     if (result%missed > 0) print '(a, f7.4)', '# share of the power that misses the plasma', &
         result%missed
     call summary(result, values, slopes)
@@ -160,8 +196,10 @@ contains
         end do
         call ledger%set(DW_FAST, 0.0_dp, ORIGIN_GIVEN)
         call ledger%set(P_BEAM, power, ORIGIN_GIVEN)
-        call ledger%set(P_SHINE, power*result%shine); call ledger%set(P_MISSED, power*result%missed)
-        call ledger%set(P_FAST_BORN, power*(1 - result%shine - result%missed), ORIGIN_REMAINDER)
+        call ledger%set(P_SHINE, beam%power*result%shine)
+        ! the gas of the duct keeps its part of the beam away from the plasma
+        call ledger%set(P_MISSED, beam%power*result%missed + power - beam%power)
+        call ledger%set(P_FAST_BORN, beam%power*(1 - result%shine - result%missed), ORIGIN_REMAINDER)
         call ledger%set(P_TO_ELECTRONS, values(2)); call ledger%set(P_TO_IONS, values(3))
         call ledger%set(W_FAST, values(5))
         if (any(nint(mass) == [1, 2, 3])) call ledger%set(particle(nint(mass), FLOW_INJECTED), &
@@ -180,13 +218,18 @@ contains
 
     subroutine write_births()
         real(dp), allocatable :: x(:, :), v(:, :), weight(:)
-        type(fast_ion_profiles_t) :: o
-        integer :: k
         call beam_births(space, lines, beam, plasma, markers, x, v, weight, status)
         if (status /= 0) call fail('no births')
-        open (newunit=io, file=trim(births_file), status='replace', iostat=status)
-        if (status /= 0) call fail('cannot write '//trim(births_file))
-        o = beam_profiles(space, beam, plasma, result)
+        call write_ions(births_file, x, v, weight, beam_profiles(space, beam, plasma, result))
+    end subroutine write_births
+
+    subroutine write_ions(path, x, v, weight, o)
+        character(*), intent(in) :: path
+        real(dp), intent(in) :: x(:, :), v(:, :), weight(:)
+        type(fast_ion_profiles_t), intent(in) :: o
+        integer :: k
+        open (newunit=io, file=trim(path), status='replace', iostat=status)
+        if (status /= 0) call fail('cannot write '//trim(path))
         write (io, '(a, es23.15, a, es23.15)') '# source_W,', o%power, ',source_per_s,', o%source
         write (io, '(a, es23.15, a, es23.15)') '# lost_shine_W,', o%lost(LOSS_SHINE), ',per_s,', &
             o%escaped(LOSS_SHINE)
@@ -197,7 +240,103 @@ contains
             write (io, '(*(es23.15, :, ","))') x(:, k), v(:, k), weight(k)
         end do
         close (io)
-    end subroutine write_births
+    end subroutine write_ions
+
+    subroutine read_duct()
+        !! Takes the atoms that the gas ionises out of the beam
+        integer :: m
+        m = count(frame_at >= 0)
+        duct%frame = frame_at(:m); duct%half = frame_size(:, :m)/2; duct%centre = frame_centre(:, :m)
+        if (any(duct%frame(2:) <= duct%frame(:m - 1)) .or. any(duct%half <= 0)) &
+            call fail('frame_at must increase and frame_size be positive')
+        m = count(gas_at >= 0)
+        duct%at = gas_at(:m); duct%gas = gas_density(:m)
+        if (m == 1 .or. any(duct%at(2:) <= duct%at(:m - 1)) .or. any(duct%gas < 0)) &
+            call fail('gas_at must increase and gas_density be positive')
+        if (gas_births_file /= '' .and. .not. duct%column(huge(1.0_dp)) > 0) call fail('no gas')
+        do i = 1, 3
+            call gas_cross_section(energy/i/mass, sigma, slope)
+            passed(i) = beam%share(i)*exp(-sigma*duct%column(huge(1.0_dp)))
+        end do
+        whole = beam
+        beam%power = power*sum(passed); beam%share = passed/sum(passed)
+    end subroutine read_duct
+
+    subroutine write_gas_births()
+        real(dp), allocatable :: x(:, :), v(:, :), weight(:)
+        type(fast_ion_profiles_t) :: o
+        call gas_births(duct, whole, lines, markers, x, v, weight)
+        o%power = 1.0e6_dp*power*ionised; o%source = sum(weight)
+        call write_ions(gas_births_file, x, v, weight, o)
+    end subroutine write_gas_births
+
+    subroutine report_duct()
+        type(coil_set_t) :: coils
+        real(dp) :: least, far, close
+        do i = 1, size(lines)
+            if (.not. lines(i)%stopped < huge(1.0_dp) .or. .not. allocated(lines(i)%way)) cycle
+            if (lines(i)%way(0) < lines(i)%stopped) call fail('a frame stands in the plasma')
+        end do
+        if (size(duct%frame) + size(duct%at) > 0) then
+            print '(a, es11.4, a)', '# duct: ', power*ionised, ' MW ionised by the gas'
+            do i = 1, size(scraped)
+                print '(a, f7.3, a, es11.4, a)', '# duct: frame at ', duct%frame(i), ' m stops ', &
+                    power*scraped(i), ' MW'
+            end do
+            print '(a, es11.4, a)', '# duct: ', power*(1 - ionised - sum(scraped)), ' MW leave it'
+        end if
+        if (gas_births_file /= '') call write_gas_births()
+        if (coil_file == '') return
+        call coil_set_read(coils, trim(coil_file), status)
+        if (status /= 0) call fail('cannot read '//trim(coil_file))
+        least = huge(1.0_dp); close = 0
+        !$omp parallel do private(far) reduction(min:least) reduction(+:close)
+        do i = 1, size(lines)
+            if (lines(i)%stopped < huge(1.0_dp) .or. .not. lines(i)%weight > 0) cycle
+            ! up to the wall or the last point in the plasma
+            far = 2*norm2(beam%position)
+            if (lines(i)%inside) far = lines(i)%way(ubound(lines(i)%way, 1))
+            if (lines(i)%triangle > 0) far = lines(i)%wall
+            far = line_to_coils(coils, lines(i)%origin, lines(i)%along, far)
+            least = min(least, far)
+            if (far < clearance) close = close + lines(i)%weight
+        end do
+        !$omp end parallel do
+        print '(a, f8.4, a, es10.3, a, f7.4, a)', '# coils: closest line ', least, &
+            ' m from the filaments, ', close, ' of the power closer than ', clearance, ' m'
+    end subroutine report_duct
+
+    subroutine read_wall()
+        open (newunit=io, file=trim(wall_file), status='old', action='read', iostat=status)
+        if (status /= 0) call fail('cannot open '//trim(wall_file))
+        call geometry_read(io, status, reason)
+        if (status /= 0) call fail('namelist geometry: '//trim(reason))
+        close (io)
+        call geometry_setup(trim(wall_file))
+    end subroutine read_wall
+
+    subroutine find_wall()
+        call beam_walls(space, wall_mesh, port, lines, status)
+        if (status > 0) call fail('the plasma begins before port or reaches beyond the wall')
+    end subroutine find_wall
+
+    ! Power of each line on the wall, and its derivatives in the inputs of beam_heat
+    subroutine write_loads()
+        integer :: k
+        open (newunit=io, file=trim(loads_file), status='replace', iostat=status)
+        if (status /= 0) call fail('cannot write '//trim(loads_file))
+        write (io, '(a)') 'triangle,x_m,y_m,z_m,power_W,ln_density,ln_temperature,zeff,'// &
+            'ln_energy,ln_stopping'
+        do k = 1, size(lines)
+            associate (o => lines(k))
+                ! what a frame stops reaches neither the wall nor the space beside it
+                if (.not. o%weight > 0 .or. o%stopped < huge(1.0_dp)) cycle
+                write (io, '(i0, *(:, ",", es15.7))') o%triangle, o%origin + merge(o%wall, 0.0_dp, &
+                    o%triangle > 0)*o%along, 1.0e6_dp*beam%power*result%behind(:, k)
+            end associate
+        end do
+        close (io)
+    end subroutine write_loads
 
     subroutine fail(message)
         character(*), intent(in) :: message

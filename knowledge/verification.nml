@@ -86,6 +86,7 @@
 &rung name = 'thin_orbits_tokamak', field = 'fast', level = 'reduced', configuration = 'tokamak', label = 'thin orbits of the equivalent tokamak', milca = 'orbit_wells' /
 &rung name = 'beam_fokker_planck', field = 'fast', level = 'principles', chain = 'beam', configuration = 'both', label = 'Fokker-Planck equation of fast ions', milca = 'test of neutral_beam' /
 &rung name = 'slowing_down', field = 'fast', level = 'reduced', chain = 'beam', configuration = 'both', label = 'beam deposition and slowing down', milca = 'neutral_beam' /
+&rung name = 'beam_wall', field = 'fast', level = 'principles', configuration = 'both', label = 'beam lines from the grid through the plasma to the triangles of the wall', milca = 'neutral_beam, wall_heat', gap = 'no second model of beam atoms with a wall and the same cross sections' /
 &rung name = 'fast_orbits', field = 'fast', level = 'principles', configuration = 'both', label = 'orbits of fast ions with collisions, losses and charge exchange', milca = 'alpha_orbits', gap = 'wall of a stellarator, rotation' /
 &rung name = 'ion_cyclotron_tail_exact', field = 'fast', level = 'exact', configuration = 'both', label = 'energy, pressures and isotropic limit of heated ions' /
 &rung name = 'ion_cyclotron_tail', field = 'fast', level = 'principles', configuration = 'both', label = 'Fokker-Planck equation of ions heated by ion cyclotron waves', milca = 'tail_solve', gap = 'orbits of finite width, collisions of the heated ions with each other' /
@@ -371,7 +372,9 @@
 &pair name = 'low_beta', first = 'resistive_mhd', second = 'reduced_mhd', kind = 'limit', configuration = 'both', quantity = 'pressure change with sound waves and a source',
     parameter = 'S_0', range_lo = 0.01, range_hi = 0.04, term = 'compression, order S_0', neglected = 1.2e-4, error = 1e-6, 1e-6, deviation = 1.2e-4, shared = 'none', test = 'reduced_mhd_low_beta_limit' /
 &pair name = 'field_line_integral', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'linear growth rate and frequency of the Cyclone case',
-    parameter = 'k_y\rho_i', range_lo = 0.3, range_hi = 0.3, error = 0.005, 0.015, deviation = 0.003, shared = 'geometry file, adiabatic electrons', test = 'gk_line' /
+    parameter = 'k_y\rho_i', range_lo = 0.2, range_hi = 0.5, error = 0.005, 0.01, deviation = 0.004, shared = 'geometry file, adiabatic electrons', test = 'gk_line', 'gk_tube_growth' /
+&pair name = 'field_line_electrons', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'frequency and growth with kinetic electrons and magnetic fluctuations, Cyclone case',
+    parameter = '\beta', range_lo = 0, range_hi = 0.015, error = 0.01, 0.001, deviation = 0.007, shared = 'geometry file, mass ratio of 1/25', test = 'gk_tube_species' /
 &pair name = 'hot_ions_drift', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of fast Maxwellian ions in resonance with their drift',
     parameter = 'T_f/T_e', range_lo = 20, range_hi = 20, error = 0, 0.001, deviation = 0.00075, shared = 'uniform field and potential', test = 'gk_line' /
 &pair name = 'slowing_down_response', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of slowing-down ions on straight orbits',

@@ -17,6 +17,7 @@ ordered_subpage: plasma-bundle.md
                  electron-cyclotron-start-up.md
                  ion-cyclotron-heating.md
                  neutral-beams.md
+                 beam-loads.md
                  neutron-load.md
                  benchmarks.md
                  gaps.md
@@ -76,6 +77,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | start of a plasma with cyclotron waves | `ec_startup` | namelist | [start with cyclotron waves](electron-cyclotron-start-up.html) |
 | heating by waves near the gyrofrequencies of the ions | `ion_cyclotron` | namelist, VMEC `wout` or G-EQDSK | [ion cyclotron heating](ion-cyclotron-heating.html) |
 | heating, current and torque by neutral beams | `neutral_beam` | namelist, VMEC `wout` | [neutral beams](neutral-beams.html) |
+| heat load of beams and lost fast ions on the wall | `wall_heat` | namelist, tables of `neutral_beam` and `alpha_orbits` | [loads of beams](beam-loads.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 
 [Benchmarks](benchmarks.html) lists the comparisons with other codes.

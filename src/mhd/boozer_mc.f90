@@ -2,7 +2,7 @@
 !> (docs/wall-loads.md, "Confined region").
 !>
 !> The guiding centre needs |B|, the radial covariant component B_r and the
-!> profiles iota, G and I only (boozer_drift), r = sqrt(s). |B| and B_r/r are one
+!> profiles iota, G and I only (boozer_rates), r = sqrt(s). |B| and B_r/r are one
 !> tensor B-spline over (r, theta, zeta). Rows beyond the axis, the values at
 !> (r, theta + pi), keep them smooth there, and the orbit is stepped in
 !> r cos(theta), r sin(theta) with Dormand and Prince's 5(4) pair at a given
@@ -23,7 +23,7 @@ module milca_boozer_mc
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use fortnum_tensor_bspline, only: tensor_bspline_t, tensor_bspline_init, &
         tensor_bspline_eval, tensor_bspline_eval_grad
-    use milca_boozer_orbit_leaves, only: boozer_drift
+    use milca_boozer_orbit_leaves, only: boozer_rates
     use milca_edge_background_3d, only: BG_NF, BG_N, BG_T
     use milca_edge_impurity_mc, only: marker_rng
     use milca_fast_ions, only: REACTION_CHANNELS
@@ -34,7 +34,7 @@ module milca_boozer_mc
     private
     public :: boozer_mc_field_t, boozer_mc_field, boozer_mc_profiles, boozer_mc_control_t, &
         boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, boozer_mc_drift, boozer_mc_tally_t, &
-        boozer_mc_exchange_t, boozer_mc_outside_t
+        boozer_mc_exchange_t, boozer_mc_outside_t, boozer_mc_births
     integer, parameter, public :: BOOZER_MC_OK = 0, BOOZER_MC_BAD_INPUT = 1, BOOZER_MC_CHART = 2
     integer, parameter, public :: END_TIME = 1, END_THERMAL = 2, END_LOST = 3, &
         END_EXCHANGE = 4
@@ -51,9 +51,11 @@ module milca_boozer_mc
     !> the interpolation error is never divided by a smaller radius.
     !> markers advanced together, degree of the spline, rows beyond the axis
     integer, parameter :: lanes = 32, degree = 5, beyond = 6
-    real(dp), parameter :: axis = 1e-3_dp, core = 0.05_dp
+    real(dp), parameter, public :: boozer_mc_axis = 1e-3_dp
+    real(dp), parameter :: axis = boozer_mc_axis, core = 0.05_dp
     !> longest step over the length in which |B| changes by its variation
-    real(dp), parameter :: longest = 1
+    real(dp), parameter, public :: boozer_mc_longest = 1
+    real(dp), parameter :: longest = boozer_mc_longest
 
     type :: boozer_mc_field_t
         integer :: nfp = 1
@@ -151,11 +153,12 @@ module milca_boozer_mc
             real(dp), intent(in) :: r, speed
         end function exchange_rate
 
-        !> Way of the atom from the ion with the guiding centre place = (r cos(theta),
+        !> Way of the atom from the ion of the marker with the guiding centre place = (r cos(theta),
         !> r sin(theta), zeta) and the pitch v_par/v to where it is an ion again, or lost.
-        subroutine exchange_flight(self, place, speed, pitch, g, lost)
+        subroutine exchange_flight(self, marker, place, speed, pitch, g, lost)
             import :: boozer_mc_exchange_t, rng_t, dp
             class(boozer_mc_exchange_t), intent(in) :: self
+            integer, intent(in) :: marker
             real(dp), intent(inout) :: place(3), pitch
             real(dp), intent(in) :: speed
             type(rng_t), intent(inout) :: g
@@ -585,7 +588,7 @@ contains
             real(dp) :: place(3), pitch, field, u
             place = y(:3, k)
             pitch = min(max(s(k)%y(4)*b(k)/(km*last(k)), -1.0_dp), 1.0_dp)
-            call exchange%flight(place, last(k), pitch, g(k), lost)
+            call exchange%flight(marker(k), place, last(k), pitch, g(k), lost)
             if (.not. lost) lost = hypot(place(1), place(2)) >= edge
             if (lost) then
                 y(:3, k) = place
@@ -822,7 +825,7 @@ contains
         real(dp), intent(out) :: d(:, :), b(:)
         real(dp) :: p(3, size(w)), value(2, size(w)), slope(3, 2, size(w)), flux(3, size(w)), &
             flux_s(3, size(w))
-        real(dp), dimension(size(w)) :: r, along, across
+        real(dp), dimension(size(w)) :: r
         type(fortnum_status_t) :: fs
         integer :: k
         r = max(hypot(y(1, :), y(2, :)), axis)
@@ -834,11 +837,10 @@ contains
             call cubic_spline_eval(f%flux, r(k)**2, flux(:2, k), flux_s(:2, k))
             call cubic_spline_eval(f%current, r(k)**2, flux(3:, k), flux_s(3:, k))
         end do
-        call boozer_drift(r, y(4, :), w, km, value(1, :), slope(1, 1, :), slope(2, 1, :)/r, &
-            slope(3, 1, :), value(2, :), slope(2, 2, :), slope(3, 2, :), flux(1, :), flux(2, :), &
-            flux(3, :), flux_s(2, :), flux_s(3, :), f%psi_s, along, across, d(3, :), d(4, :))
-        d(1, :) = along*cos(p(2, :)) - across*sin(p(2, :))
-        d(2, :) = along*sin(p(2, :)) + across*cos(p(2, :))
+        call boozer_rates(cos(p(2, :)), sin(p(2, :)), r, y(4, :), w, km, value(1, :), slope(1, 1, :), &
+            slope(2, 1, :), slope(3, 1, :), value(2, :), slope(2, 2, :), slope(3, 2, :), &
+            flux(1, :), flux(2, :), flux(3, :), flux_s(2, :), flux_s(3, :), f%psi_s, &
+            d(1, :), d(2, :), d(3, :), d(4, :))
         b = value(1, :)
     end subroutine boozer_mc_drift
 
@@ -852,6 +854,24 @@ contains
         call tensor_bspline_eval(f%b, x, value, fs)
         b = value(1, 1)
     end function strength
+
+    !> s, theta, zeta and v_par/v of the births that boozer_mc_run draws for the seed.
+    subroutine boozer_mc_births(f, seed, given)
+        type(boozer_mc_field_t), intent(in) :: f
+        integer(int64), intent(in) :: seed
+        real(dp), intent(out) :: given(:, :)
+        type(rng_t) :: g
+        real(dp) :: x, y, zeta, b, pitch
+        integer :: m
+        !$omp parallel do private(g, x, y, zeta, b, pitch)
+        do m = 1, size(given, 2)
+            call marker_rng(seed, m, g)
+            call birth(f, g, x, y, zeta, b)
+            call rng_uniform(g, pitch)
+            given(:, m) = [x**2 + y**2, atan2(y, x), zeta, 2*pitch - 1]
+        end do
+        !$omp end parallel do
+    end subroutine boozer_mc_births
 
     !> Place of birth: s from births dV/ds, the angles from the volume 1/B^2.
     subroutine birth(f, g, x, y, zeta, b)

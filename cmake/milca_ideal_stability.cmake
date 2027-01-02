@@ -124,7 +124,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
-    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90
+    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90 src/mhd/boozer_mc_path.f90 src/mhd/boozer_mc_gpu.f90
     src/mhd/fast_orbits.f90 src/mhd/fast_outside.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
@@ -827,7 +827,7 @@ endforeach()
 add_executable(test_fast_outside test/test_fast_outside.f90)
 target_link_libraries(test_fast_outside PRIVATE milca_ideal_vmec)
 add_test(NAME fast_orbits_outside COMMAND test_fast_outside)
-set_tests_properties(fast_orbits_outside PROPERTIES TIMEOUT 120 PROCESSORS 4
+set_tests_properties(fast_orbits_outside PROPERTIES TIMEOUT 240 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(fast_orbits_outside fast CLASSES mhd TARGETS test_fast_outside)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/fast-outside)
@@ -845,6 +845,7 @@ set_tests_properties(fast_orbits_program PROPERTIES TIMEOUT 240 FIXTURES_REQUIRE
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(fast_orbits_program fast CLASSES mhd apps
     TARGETS neutral_beam alpha_orbits nested_equilibrium)
+include(cmake/milca_boozer_gpu.cmake)
 add_executable(neoclassical_surfaces app/neoclassical_surfaces.f90)
 target_link_libraries(neoclassical_surfaces PRIVATE milca_ideal_vmec)
 add_executable(neoclassical_gradient app/neoclassical_gradient.f90)

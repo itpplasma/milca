@@ -320,6 +320,8 @@ contains
             end do
         end do
         r%tri = 1; r%first = 1; r%bend = 1; r%bmean = 1
+        allocate (r%door(r%nlegs), source=0)
+        allocate (r%part(r%nlegs), r%doorway(n), r%ending(n), source=0.0_dp)
         allocate (r%b(3, n), source=0.0_dp)
         r%b(2, :) = 1
     end subroutine radial_mesh

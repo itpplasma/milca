@@ -689,7 +689,9 @@ H = (Z e/(2 m)) (rho_par - alpha)^2 B^2 + mu B/(Z e) + phi,
 alpha = Re sum_a (iota m_a + N)/((G + iota I) omega) f_a e^{i(m_a theta + N zeta - omega t)},      (28)
 ```
 
-and the White-Chance equations keep their form at any amplitude.
+and the White-Chance equations keep their form at any amplitude. They come from
+the definition that also gives `boozer_drift`, the motion of alpha particles and of the
+neoclassical markers ([gen_boozer_orbit.f90](../gen/gen_boozer_orbit.f90)).
 `E - (omega/N) Z e P_zeta` is an exact invariant without collisions. Markers step
 by RK4 in `(s^(1/2) cos theta, s^(1/2) sin theta, zeta, rho_par)`, which is regular
 on the axis. The step resolves the fastest phase of a marker, by its streaming, by

@@ -198,11 +198,25 @@ $$\mathbf v_E=\frac{\mathbf B\times\nabla\phi}{B^2},\qquad
 with the potentials at the two ends of a face, so that a constant \(R/B_\varphi\) makes the flow free of sources. (17) sets \(B=B_\varphi\), an error of
 \((B_p/B_\varphi)^2\), and drops the flow out of the plane. The magnetic drifts have the
 divergence of \(\mathbf b\times\nabla p/(eB)\) and are built as the adjoint of the work of E x B. The sum of all powers therefore stays that of
-the walls. At the wall a cell lacks faces. No plasma passes there, since the sheath
-takes what arrives, but the work and its adjoint include these faces. The flux \(\mathbf b\times\nabla p/(eB)\) differs from that of the guiding centres, \(2p/(eBR)\) along \(Z\), by a curl, which would otherwise
+the walls. At the wall a cell lacks faces. The work and its adjoint include them, and the plasma that E x B brings passes them into the sheath by (17a). The flux \(\mathbf b\times\nabla p/(eB)\) differs from that of the guiding centres, \(2p/(eBR)\) along \(Z\), by a curl, which would otherwise
 carry plasma from one side of the largest pressure on a plate to the other, by \(R/2L_p\) times the drift where \(p\) changes over \(L_p\) along the wall.
-E x B towards a wall collects in the cells there until the sheath takes it. In TCV-X21 with 60 × 170 nodes the density of the one row of cells at the inner plate then exceeds that of the next one several times, so that
-the flux next to the strike point is not reliable on this grid. The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The magnetic drifts
+
+Ions arrive at the wall with the speed of sound along the normal component \(b_n\) of the field, drifts included. The flow along the field then has the share \(s\) of it,
+
+$$n_tc_sb_n=n_t\,(s\,c_sb_n+V_n),\qquad s=1-\frac{V_n}{c_sb_n},\qquad
+n_tm_ic_s^2(1+s)=n\big(T_e+T_i+m_iu^2+(1-s)\,m_ic_su\big), \tag{17a}$$
+
+with the speed \(V_n\) of E x B through the wall. The density \(n_t\) at the wall follows from the momentum along the field between the node and the wall, where the last term is what E x B carries. Without E x B it is
+\(n(T_e+T_i+m_iu^2)/2m_ic_s^2\). The cell at the wall gives the part \(1-s\) of the ions to E x B, with \(\frac52T_e\) and \(\gamma_iT_i\) each and the momentum of the flow at the wall. The legs carry the part \(s\), the whole current and the
+rest of the heat of the sheath. The electrons that the sheath returns for those of E x B have the temperature at the wall.
+
+Plasma that is faster than sound at the node, \(Wc_sb_n=ub_n+V_n\) with \(W>1\), arrives with this speed, and \(1+s\) in (17a) becomes \(1+(s+W-1)W\). With \(c_s\) the wall would take \(n_tc_s=n(c_s^2+u^2)/2c_s\) ions but the momentum of \(n u\) ions only,
+and the rest would speed up without limit. \(W\) goes over into 1 within a tenth around it, which changes the flux of ions by 0.1 % at most because (17a) has its maximum at \(W=1\).
+
+Ions do not come back from the wall along the field, so \(s\) stays above zero. It stays below 2.5, since (17a) has no density \(n_t>0\) for all \(u\) where E x B leaves the wall with more than \(2c_sb_n\). Both limits are rounded over 0.1. The cross section of the legs that end next to each other is scaled to that of the field through the faces of the wall. It would otherwise be that
+of whole rows of nodes, and the density between two plates would be wrong by the same ratio, 18 % with 1.4 rows per step. Where the field runs along a wall of steps both corrections are off.
+
+The mean of two cells is replaced by the upstream value as they differ by a large factor, which keeps \(n>0\). The magnetic drifts
 take \(\sum_jC_{aj}p_j\) from node \(a\). There the exchange \(\max(C_{aj},C_{ja},0)(p_a-p_j)\) is added in the same way. The exchange carries the weight \(s=\delta^4\) with \(\delta=(p_a-p_j)/(p_a+p_j)\), so that it acts between cells that differ by a large factor and leaves smooth profiles alone. The ions have one weight for
 \(n\), \(u\) and energy, which compares density, heat and the energy of the relative motion \(\frac12m_i(u_a-u_j)^2\) with \(T_a+T_j\). No cell then gives more heat than it has.
 
@@ -493,6 +507,9 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | current across a toroidal field at uniform \(n\) and \(T_e\) from 8 to 115 eV, \(D_\sigma\propto T_e\), two meshes | \(6\cdot10^{-5}\), \(1.5\cdot10^{-5}\) |
 | given \(\phi\), \(T\), \(n\) and \(u\approx0.8\,c_s\), all drifts, 16 and 32 cells: particles, momentum, heat | 4.6 and 1.1 %, 4.4 and 1.0 %, 4.8 and 1.2 % |
 | magnetic drift into the cells at a flat wall that no ion passes, pressure changing along it: ions, current and charge 1 of an impurity, 16 and 32 cells (`drift_wall`) | 12 and 5.3 % |
+| ions at two plates with E x B of 0.4 and 0.8 \(c_sb_n\) towards one of them and a uniform source, exact shares \((2\pm V/c_sb)/4\), 14 and 42 rows (`drift_sheath`) | 0.2 % of all ions, density 4 and 8 % with 42 rows |
+| ions into a plate from a plasma at 3 and 0.5 times the speed of sound, exact fluxes \(nu\) and \(n(c_s^2+u^2)/2c_s\) (`sheath`) | 0.03 and 0.001 % |
+| power that drifts take from nodes and wall together, with plates and current (`coupled`) | \(2\cdot10^{-15}\) |
 | largest cooling over largest heating of ions of 0.01 eV by drifts between cells of different \(n\) and \(u\), also where the drifts set in | \(5\cdot10^{-5}\) |
 | net over total flow of particles by magnetic drifts through a circle where they set in, pressures constant on circles, 16 and 32 cells, exact 0 | \(1.3\cdot10^{-3}\), \(3\cdot10^{-5}\) |
 | given \(\phi\), \(T\), \(n\) and \(u\): heat, kinetic energy and power of the current together | \(<10^{-11}\) |
@@ -795,8 +812,8 @@ the deviation from all probes and Thomson scattering, \(d=\langle(\text{calculat
 | integral | 22 / 16 | 24 / 17 | |
 | SOLPS-ITER, which fitted the coefficients to these data | | | 1.34 to 1.39 |
 
-- The rows with drifts were calculated without the faces of the cells at the wall in the magnetic drifts, which moved ions along the plates, towards the private side of the inner one with the \(\nabla B\) drift to the
-  X-point. With the settings of SOLPS-ITER the faces raise the peak there from 15 to 20 and lower the flux 6 mm into the private region from 11.5 to 7.0 (measured 2.8), after 4 rounds of the particles.
+- The rows with drifts were calculated before (17a), with E x B that stops in the cells at the wall, and without the faces of the cells at the wall in the magnetic drifts, which moved ions along the plates, towards the private side of the inner one with the \(\nabla B\) drift to the
+  X-point. With both, the settings of SOLPS-ITER and \(h=9\) mm the flux 5 mm into the private region of the outer plate falls from 10 to 6 \(\cdot10^{22}\) m⁻²s⁻¹ (SOLPS-ITER 5, measured 6).
 - Drifts bring the asymmetry of the targets, kinetic atoms the integral at the outer one. The profiles there are too wide. With the \(\nabla B\) drift away from the X-point the targets are too hot.
 - The rounds of the particles start in the plasma of the fluid atoms or in that of another case. Both end in the same state within \(5\cdot10^{-4}\) in \(\ln n\) (root mean square, the largest difference is \(5\cdot10^{-3}\)).
 - `ion_markers` = 20000 guiding centres in the plasma without drifts return the peaks of the fluid within 10 % and the integrals within 7 %. With drifts and kinetic atoms they bring 1.3 times the ions of the fluid to the inner target. The potential does not respond to them.

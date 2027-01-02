@@ -6,11 +6,13 @@ module milca_neutral_beam
     ! lengths m, field T, current A, torque N m.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
+    use milca_beam_source, only: beam_grid_t, grid_lines, line_on_wall
     use milca_beam_stopping, only: beam_stopping_t, beam_cross_section
     use milca_bootstrap_current, only: bootstrap_surface_t, bootstrap_chart_surfaces, &
         bootstrap_collisionality
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_profiles, LOSS_SHINE, LOSS_BESIDE
+    use milca_edge_targets, only: edge_mesh_t
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field
     use milca_flux_label, only: flux_label_build
     use milca_flux_line, only: flux_space_t, line_plasma_t, line_integral, line_spread, &
@@ -23,7 +25,7 @@ module milca_neutral_beam
     implicit none
     private
     public :: beam_t, beam_plasma_t, beam_space_t, beam_line_t, beam_result_t, beam_slowing_t
-    public :: beam_space_build, beam_lines, beam_heat, beam_slow, beam_speed, beam_profiles, beam_births, beam_shielding
+    public :: beam_space_build, beam_lines, beam_walls, beam_heat, beam_slow, beam_speed, beam_profiles, beam_births, beam_shielding
 
     real(dp), parameter :: dalton = 1.66053906892e-27_dp, elementary = 1.602176634e-19_dp
     real(dp), parameter :: electron = 9.1093837015e-31_dp, eps0 = 8.8541878128e-12_dp
@@ -44,7 +46,7 @@ module milca_neutral_beam
         BEAM_PARALLEL = 4, BEAM_PERPENDICULAR = 5, BEAM_FAST = 6, BEAM_UNSHIELDED = 7, &
         BEAM_CURRENT = 8, BEAM_TORQUE = 9, BEAM_QUANTITIES = 9
 
-    !> Gaussian beam of hydrogen atoms (line_bundle) with the shares of the power in the energies E,
+    !> Gaussian beam of hydrogen atoms (line_bundle), or the lines of a grid, with the shares of the power in the energies E,
     !> E/2 and E/3
     type :: beam_t
         real(dp) :: energy = 0, mass = 2.014_dp, power = 0
@@ -52,6 +54,7 @@ module milca_neutral_beam
         real(dp) :: position(3) = 0, direction(3) = [1.0_dp, 0.0_dp, 0.0_dp]
         real(dp) :: radius = 0, focus = 0
         integer :: rings = 1, spokes = 1
+        type(beam_grid_t) :: grid
     end type beam_t
 
     !> Hydrogen ions of the mass ion and one impurity, that of stopping
@@ -67,12 +70,18 @@ module milca_neutral_beam
         type(bootstrap_surface_t), allocatable :: surface(:) !! at the centres of the shells
     end type beam_space_t
 
-    !> A line inside the plasma at an odd number of equidistant points
+    !> A line, and its passages through the plasma, each at the same odd number of equidistant points.
+    !> beam_lines gives the first one, beam_walls those that follow in front of the wall
     type :: beam_line_t
-        real(dp) :: weight = 0, step = 0, lever = 0 !! radius of tangency, positive along phi
+        real(dp) :: weight = 0, lever = 0 !! radius of tangency, positive along phi
+        real(dp), allocatable :: step(:) !! of each passage
         logical :: inside = .false.
-        real(dp) :: start(3) = 0, along(3) = 0 !! first point and direction
-        real(dp), allocatable :: label(:), pitch(:), field(:) !! pitch: v . B/(v B)
+        real(dp) :: along(3) = 0, origin(3) = 0 !! at the launcher
+        integer :: triangle = 0 !! of the wall, 0: none
+        real(dp) :: wall = 0 !! its distance from origin
+        real(dp) :: stopped = huge(1.0_dp) !! distance of a frame that stops it (milca_beam_duct)
+        !> Distance from origin of each point, label, v . B/(v B) and field
+        real(dp), allocatable :: way(:), label(:), pitch(:), field(:)
     end type beam_line_t
 
     type :: beam_slowing_t
@@ -94,6 +103,9 @@ module milca_neutral_beam
         !> Power [MW] of 3 T/2 per ion, which the ions keep and the powers contain
         real(dp) :: thermal = 0
         real(dp), allocatable :: shell(:, :), derivative(:, :, :) !! (output, shell, input)
+        !> Share of the power of the beam that is left on a line behind the plasma and its
+        !> derivatives: (0:beam_inputs, line)
+        real(dp), allocatable :: behind(:, :)
     end type beam_result_t
 contains
     elemental real(dp) function beam_speed(energy, mass)
@@ -133,35 +145,118 @@ contains
         integer, intent(in) :: n
         type(beam_line_t), allocatable, intent(out) :: lines(:)
         real(dp), allocatable :: weight(:), x0(:, :), d0(:, :)
-        real(dp) :: along(3), enter, leave, x(3), u(3), b(3), miss
-        type(flux_point_t) :: p
-        integer :: i, k, status
-        call line_bundle(beam%position, beam%direction, beam%radius, beam%focus, beam%rings, &
-            beam%spokes, weight, x0, d0)
+        real(dp) :: along(3), enter, leave
+        integer :: k, status
+        if (beam%grid%lines > 0) then
+            call grid_lines(beam%grid, beam%position, beam%direction, weight, x0, d0, status)
+            if (status /= 0) error stop 'beam_lines: seed'
+        else
+            call line_bundle(beam%position, beam%direction, beam%radius, beam%focus, beam%rings, &
+                beam%spokes, weight, x0, d0)
+        end if
         allocate (lines(size(weight)))
         !$omp parallel do default(none) schedule(dynamic) shared(space, n, lines, weight, x0, d0) &
-        !$omp private(along, enter, leave, x, u, b, miss, p, i, status)
+        !$omp private(along, enter, leave, status)
         do k = 1, size(lines)
-            lines(k)%weight = weight(k)
+            lines(k)%weight = weight(k); lines(k)%origin = x0(:, k)
+            lines(k)%along = d0(:, k)/norm2(d0(:, k))
             call space%chord(x0(:, k), x0(:, k) + d0(:, k), along, enter, leave, status)
             if (status /= 0) cycle
-            associate (o => lines(k))
-                o%inside = .true.
-                o%step = (leave - enter)/(2*n)
-                o%start = x0(:, k) + enter*along; o%along = along
-                o%lever = x0(1, k)*along(2) - x0(2, k)*along(1)
-                allocate (o%label(0:2*n), o%pitch(0:2*n), o%field(0:2*n))
-                do i = 0, 2*n
-                    x = x0(:, k) + (enter + i*o%step)*along
-                    call space%find(x, u, p, miss)
-                    b = space%unit*flux_field(p)
-                    o%label(i) = u(1); o%field(i) = norm2(b)
-                    o%pitch(i) = dot_product(b, along)/o%field(i)
-                end do
-            end associate
+            lines(k)%inside = .true.
+            lines(k)%lever = x0(1, k)*along(2) - x0(2, k)*along(1)
+            allocate (lines(k)%step(0), lines(k)%way(0:-1), lines(k)%label(0:-1), &
+                lines(k)%pitch(0:-1), lines(k)%field(0:-1))
+            call add_passage(space, enter, leave, n, lines(k))
         end do
         !$omp end parallel do
     end subroutine beam_lines
+
+    subroutine add_passage(space, enter, leave, n, line)
+        !! The way from enter to leave through the plasma at 2 n + 1 points
+        type(beam_space_t), intent(in) :: space
+        real(dp), intent(in) :: enter, leave
+        integer, intent(in) :: n
+        type(beam_line_t), intent(inout) :: line
+        real(dp) :: way(0:2*n), label(0:2*n), pitch(0:2*n), field(0:2*n), u(3), b(3), miss, step
+        type(flux_point_t) :: p
+        integer :: i, last
+        step = (leave - enter)/(2*n)
+        do i = 0, 2*n
+            way(i) = enter + i*step
+            call space%find(line%origin + way(i)*line%along, u, p, miss)
+            b = space%unit*flux_field(p)
+            label(i) = u(1); field(i) = norm2(b)
+            pitch(i) = dot_product(b, line%along)/field(i)
+        end do
+        last = size(line%way) + 2*n
+        line%step = [line%step, step]
+        call append(line%way, way); call append(line%label, label)
+        call append(line%pitch, pitch); call append(line%field, field)
+    contains
+        subroutine append(all, more)
+            real(dp), allocatable, intent(inout) :: all(:)
+            real(dp), intent(in) :: more(0:)
+            real(dp), allocatable :: both(:)
+            allocate (both(0:last))
+            both(:last - size(more)) = all; both(last - size(more) + 1:) = more
+            call move_alloc(both, all)
+        end subroutine append
+    end subroutine add_passage
+
+    pure subroutine line_depth(line, rate, depth)
+        !! Integral of rate along the line, which is 0 between the passages
+        type(beam_line_t), intent(in) :: line
+        real(dp), intent(in) :: rate(0:)
+        real(dp), intent(out) :: depth(0:)
+        integer :: k, m, first
+        m = size(line%label)/size(line%step)
+        do k = 1, size(line%step)
+            first = (k - 1)*m
+            call line_integral(rate(first:first + m - 1), line%step(k), depth(first:first + m - 1))
+            if (k > 1) depth(first:first + m - 1) = depth(first:first + m - 1) + depth(first - 1)
+        end do
+    end subroutine line_depth
+
+    subroutine beam_walls(space, mesh, port, lines, status)
+        !! Finds the triangle that each line meets beyond port (line_on_wall), and the passages
+        !! through the plasma after the first one. What
+        !! stands in front of the plasma takes the line out of it. status: number of lines on
+        !! which the plasma begins before port or reaches beyond the wall
+        type(beam_space_t), intent(in) :: space
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: port
+        type(beam_line_t), intent(inout) :: lines(:)
+        integer, intent(out) :: status
+        real(dp) :: enter, leave, along(3), from(3), ahead
+        integer :: k, none
+        status = 0
+        !$omp parallel do private(enter, leave, along, from, ahead, none) reduction(+:status) &
+        !$omp schedule(dynamic)
+        do k = 1, size(lines)
+            associate (o => lines(k))
+                call line_on_wall(mesh, o%origin, o%along, port, o%wall, o%triangle)
+                if (.not. o%inside) cycle
+                enter = o%way(0); leave = o%way(ubound(o%way, 1))
+                if (o%wall <= enter) then
+                    o%inside = .false.
+                else if (enter < port .or. o%wall < leave) then
+                    status = status + 1
+                else
+                    do
+                        ! off the edge by more than the tolerance of chord
+                        ahead = leave + 1.0e-6_dp*space%label%size
+                        from = o%origin + ahead*o%along
+                        call space%chord(from, from + o%along, along, enter, leave, none)
+                        enter = enter + ahead; leave = leave + ahead
+                        if (none /= 0 .or. o%triangle > 0 .and. enter >= o%wall) exit
+                        if (o%triangle > 0 .and. leave > o%wall) status = status + 1
+                        call add_passage(space, enter, leave, ubound(o%label, 1)/(2*size(o%step)), o)
+                    end do
+                end if
+            end associate
+        end do
+        !$omp end parallel do
+    end subroutine beam_walls
 
     pure subroutine beam_slow(plasma, energy, mass, n, t, slow)
         !! (6) to (12) for ions born at the energy
@@ -207,30 +302,37 @@ contains
         !> passing orbits, of the lever arm, and the births on trapped orbits
         integer, parameter :: moments = 6
         real(dp) :: born(moments, size(space%volume), 0:beam_inputs)
-        real(dp) :: left(0:beam_inputs), rate, energy, share, atoms(3)
+        real(dp), allocatable :: left(:, :)
+        real(dp) :: crossed(0:beam_inputs), rate, energy, share, atoms(3)
         integer :: j, k
+        allocate (left(0:beam_inputs, size(lines)))
         allocate (result%shell(BEAM_QUANTITIES, size(space%volume)), source=0.0_dp)
         allocate (result%derivative(BEAM_QUANTITIES, size(space%volume), beam_inputs), &
             source=0.0_dp)
+        allocate (result%behind(0:beam_inputs, size(lines)), source=0.0_dp)
         do k = 1, size(lines)
-            if (.not. lines(k)%inside) result%missed = result%missed + lines(k)%weight
+            if (lines(k)%inside) cycle
+            result%missed = result%missed + lines(k)%weight
+            result%behind(0, k) = lines(k)%weight
         end do
         atoms = 0
         do j = 1, 3
             if (.not. beam%share(j) > 0) cycle
             energy = beam%energy/j; share = beam%share(j)
             born = 0; left = 0
-            !$omp parallel do default(none) shared(space, lines, beam, plasma, energy) &
-            !$omp reduction(+:born, left)
+            !$omp parallel do default(none) shared(space, lines, beam, plasma, energy, left) &
+            !$omp reduction(+:born)
             do k = 1, size(lines)
                 if (lines(k)%inside .and. lines(k)%weight > 0) &
-                    call attenuate(space, lines(k), plasma, energy, beam%mass, born, left)
+                    call attenuate(space, lines(k), plasma, energy, beam%mass, born, left(:, k))
             end do
             !$omp end parallel do
-            result%shine = result%shine + share*left(0)
-            result%dshine = result%dshine + share*left(1:)
+            result%behind = result%behind + share*left
+            crossed = sum(left, 2)
+            result%shine = result%shine + share*crossed(0)
+            result%dshine = result%dshine + share*crossed(1:)
             rate = beam%power*share/(energy*unit_energy)
-            result%crossed = result%crossed + rate*left(0)
+            result%crossed = result%crossed + rate*crossed(0)
             born = rate*born
             atoms = atoms + sum(born([1, 2, 6], :, 0), 2)
             ! The power is given and the rate falls with the energy
@@ -259,7 +361,7 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: sum_to(:), depth(:), rate(:)
         real(dp) :: total, target, energy, dens, temp, sigma, d(4), low, high, part, of_energy
-        integer :: i, j, k, m, points, start, of(n)
+        integer :: i, j, k, m, points, start, last, of(n)
         points = 0
         do k = 1, size(lines)
             if (lines(k)%inside) points = max(points, ubound(lines(k)%label, 1))
@@ -275,13 +377,15 @@ contains
                 start = ((j - 1)*size(lines) + k - 1)*points
                 sum_to(start + 1:start + points) = sum_to(start)
                 if (.not. (lines(k)%inside .and. beam%share(j) > 0 .and. lines(k)%weight > 0)) cycle
-                do i = 0, points
+                last = ubound(lines(k)%label, 1)
+                do i = 0, last
                     call plasma%at(lines(k)%label(i), dens, temp)
                     call beam_cross_section(plasma%stopping, energy/beam%mass, dens, temp, &
                         plasma%zeff, sigma, d)
                     rate(i) = dens*sigma
                 end do
-                call line_integral(rate, lines(k)%step, depth)
+                call line_depth(lines(k), rate(:last), depth(:last))
+                depth(last:) = depth(last)
                 sum_to(start + 1:start + points) = sum_to(start) + beam%share(j)*lines(k)%weight &
                     *(1 - exp(-depth(1:)))
             end do
@@ -299,7 +403,9 @@ contains
             k = 1 + mod(m/points, size(lines))
             low = sum_to(m); high = sum_to(m + 1)
             part = (target - low)/(high - low)
-            x(:, i) = lines(k)%start + (mod(m, points) + part)*lines(k)%step*lines(k)%along
+            associate (o => lines(k), at => mod(m, points))
+                x(:, i) = o%origin + ((1 - part)*o%way(at) + part*o%way(at + 1))*o%along
+            end associate
             v(:, i) = beam_speed(beam%energy/j, beam%mass)*lines(k)%along
             of(i) = j
         end do
@@ -389,7 +495,7 @@ contains
             end associate
         end do
         do k = 0, beam_inputs
-            call line_integral(rate(:, k), line%step, depth(:, k))
+            call line_depth(line, rate(:, k), depth(:, k))
         end do
         atoms(:, 0) = line%weight*exp(-depth(:, 0))
         do k = 1, beam_inputs

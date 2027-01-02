@@ -26,6 +26,12 @@
 &evidence rung = 'guiding_centre', step = 'limits', against = 'constants of motion in a symmetric field, 400 births', quantity = 'loss of each particle and angle where it leaves', deviation = 5e-6, error = 5e-5, 0.0,
     test = 'boozer_mc_invariants', link = 'docs/wall-loads.md#checks' /
 
+&evidence rung = 'beam_wall', step = 'limits', against = 'Gaussian beamlets on a tilted plane and a cylinder', quantity = 'load of each triangle, square of the deviation over its variance minus 1',
+    deviation = 0.04, error = 0.032, 0.0, cause = 'statistical error of the lines', test = 'beam_loads', link = 'docs/beam-loads.md#checks' /
+&evidence rung = 'beam_wall', step = 'codes', against = 'BBNBI of ASCOT5', quantity = 'share of the power on the wall behind a plasma, 254 cells of 4 cm within their statistical errors', deviation = 0.008, error = 0.0012, 0.005,
+    shared = 'stopping cross section, equilibrium', link = 'docs/beam-loads.md#comparison-with-bbnbi' /
+&evidence rung = 'beam_wall', step = 'measurements', against = 'W7-X, source 7 without plasma', blocked = 'the published peak loads and temperatures of the beam dump come without distance and shape of its tiles' /
+
 ! wave
 &evidence rung = 'cyclotron_rays', step = 'codes', against = 'raytrax', quantity = 'optical depth of six waves in W7-X and a tokamak', deviation = 0.06,
     cause = 'hot polarisation with the energy flux of the cold wave in raytrax', link = 'docs/electron-cyclotron-waves.md#comparison-with-other-codes' /
@@ -166,8 +172,8 @@
 &evidence rung = 'closed_neoclassical', step = 'measurements', against = 'plasma with little turbulence', needed = 'ion heat flux after pellets in a stellarator or in an internal barrier, with profiles' /
 
 ! turbulence
-&evidence rung = 'gyrokinetics', step = 'codes', against = 'GX', quantity = 'nonlinear ion heat flux of the Cyclone case', deviation = 0.06, error = 0.03, 0.11,
-    link = 'docs/design-roadmap.md#a-small-work-large-gain' /
+&evidence rung = 'gyrokinetics', step = 'codes', against = 'GX', quantity = 'nonlinear ion heat flux of the Cyclone case, 16 x 8 velocities', deviation = 0.01, error = 0.034, 0.02,
+    link = 'docs/gyrokinetics.md#nonlinear-flux-tube-card' /
 &evidence rung = 'quasilinear', step = 'codes', against = 'nonlinear CGYRO, 43 tokamak runs', quantity = 'ion heat flux, rms', deviation = 0.40,
     cause = 'saturation rule, its constant is fitted to these runs', link = 'docs/gyrokinetics.md#turbulent-fluxes' /
 &evidence rung = 'quasilinear', step = 'codes', against = 'nonlinear stella, 4 Cyclone runs', quantity = 'ion heat flux at a flat density, rms', deviation = 0.9,
