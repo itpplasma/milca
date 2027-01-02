@@ -532,7 +532,7 @@ much in lines at 5 to 60 eV and \(10^{18}\) to \(10^{19}\) m⁻³. Deuterium ato
 The ion is drawn from the Maxwellian without the weight of its relative velocity.
 
 With `early_markers` all but the last five rounds follow that many particles instead of `atom_markers`, and their plasmas are solved to \(10^{-3}\), because every later round halves the error of
-an earlier one. Each round leaves `_rounds.dat` with the plasma, the means of the particles and the carbon. `continue_rounds` goes on from there, also to a larger `atom_rounds`.
+an earlier one. Once a round has changed the logarithms of density and temperatures and the Mach number nowhere by more than 0.05, the next one solves for the steady plasma at once, without steps in time. Each round leaves `_rounds.dat` with the plasma, the means of the particles and the carbon. `continue_rounds` goes on from there, also to a larger `atom_rounds`.
 `particle_balance` in `_summary.csv` compares the ions that the particles make with those that leave, `atoms_pumped_s` counts the particles that the wall keeps.
 
 ## Derivatives and probes
