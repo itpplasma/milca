@@ -4,7 +4,7 @@ module milca_profile_limit
     !! turning point, beyond which the radiation exceeds the heating of any profile.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use milca_profile_evolution, only: profile_content
+    use milca_profile_evolution, only: profile_content, profile_step
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_fluxes, balances, inputs, rows, band, terms
@@ -24,10 +24,8 @@ module milca_profile_limit
         !! that does not happen before the limit
         real(dp) :: dark = 0
         !> Factor at the first turning point. If it is below the limit, the plasma jumps there to a
-        !! colder edge, stays hot and is steady up to the limit
+        !! colder edge, still radiates less than its heating and is steady up to the limit
         real(dp) :: first = 0
-        !> T_e on the axis [eV] of the steady state 1 % above the limit, 0 if none was found
-        real(dp) :: after = 0
         !> Derivatives of the logarithm of the density at the limit in the logarithms of the inputs
         !! and of the density of input%impurity
         real(dp) :: change(inputs) = 0, impurity = 0
@@ -90,9 +88,8 @@ contains
         real(dp), intent(in), optional :: highest
         integer, parameter :: most = 400
         real(dp), parameter :: longest = 0.3_dp, shortest = 1.0e-7_dp
-        !> Density above a turning point at which the plasma settles again, and the least part that it
-        !! keeps of the difference of T_e between axis and edge, if it stays hot
-        real(dp), parameter :: step = 0.01_dp, kept = 0.2_dp
+        !> Density above a turning point at which the plasma is followed in time
+        real(dp), parameter :: step = 1.0e-3_dp
         type(profile_state_t) :: state
         type(point_t) :: here, next, at
         type(system_t) :: s
@@ -102,18 +99,20 @@ contains
         m = 3*g%n
         top = 1.0e2_dp
         if (present(highest)) top = highest
-        factor = 2
+        ! Above the limit the solver may find a cold plasma that the edge heats
+        factor = 2; ok = .false.
         do k = 0, 6
             factor = factor/2
             call profile_solve(g, model, profile_dense(input, factor), centre, state)
-            if (state%status == 0) exit
+            if (state%status /= 0) cycle
+            here%u = reshape(state%u(:, :g%n - 1), [m]); here%scale = log(factor)
+            here%out = surplus(here); ok = .true.
+            if (here%out > 0) exit
         end do
-        if (state%status /= 0) return
-        here%u = reshape(state%u(:, :g%n - 1), [m]); here%scale = log(factor)
+        if (.not. ok) return
         allocate (here%du(m), source=0.0_dp)
         here%dscale = 1
         call direct(here, ok)
-        here%out = through_edge(here)
         limit%status = LIMIT_LOST
         allocate (limit%path(2, 0))
         length = 0.05_dp
@@ -142,7 +141,6 @@ contains
             if (.not. limit%first > 0) limit%first = exp(at%scale)
             call jump(at, here, ok)
             if (.not. ok) exit
-            if (.not. limit%dark > 0 .and. at%out > 0 .and. here%out <= 0) limit%dark = exp(here%scale)
             length = 0.05_dp
         end do
         if (k <= most) call evaluate(at)
@@ -259,41 +257,65 @@ contains
             call direct(to, ok)
             ! A sharp bend is another branch or a step too long
             if (ok) ok = dot(from%du, to%du) + from%dscale*to%dscale > 0.8_dp
-            to%out = through_edge(to)
+            to%out = surplus(to)
         end subroutine advance
 
-        real(dp) function through_edge(p) result(out)
+        real(dp) function surplus(p) result(out)
+            !! Heating less radiation [W], the heat through the edge in a steady state
             type(point_t), intent(in) :: p
-            type(profile_input_t) :: now
+            out = surplus_of(profile_dense(input, exp(p%scale)), reshape(p%u, [3, g%n]))
+        end function surplus
+
+        real(dp) function surplus_of(now, u) result(out)
+            type(profile_input_t), intent(in) :: now
+            real(dp), intent(in) :: u(3, 0:g%n - 1)
             type(profile_state_t) :: state
             real(dp) :: flux(3, terms, g%n), source(2, 0:g%n), radiated
-            now = profile_dense(input, exp(p%scale))
             allocate (state%u(3, 0:g%n))
-            state%u(:, :g%n - 1) = reshape(p%u, [3, g%n])
+            state%u(:, :g%n - 1) = u
             state%u(:, g%n) = log([now%edge_te, now%edge_ti, now%density(g%n)])
             call profile_fluxes(g, model, now, state, flux, source, radiated)
-            out = sum(flux(:2, :, g%n)) + sum(source(:, g%n))
-        end function through_edge
+            out = sum(source)
+        end function surplus_of
 
         subroutine jump(from, to, hot)
-            !! Steady state that the plasma finds above the density of a turning point
+            !! Where the plasma goes in time just above the density of a turning point. It is lost once
+            !! it radiates more than its heating, as the collapses of experiments are defined
             type(point_t), intent(in) :: from
             type(point_t), intent(inout) :: to
             logical, intent(out) :: hot
-            type(profile_state_t) :: settled
-            real(dp) :: start(3, 0:g%n)
-            start = 0; start(:, :g%n - 1) = reshape(from%u, [3, g%n])
+            integer, parameter :: most = 5000
+            real(dp), parameter :: change = 0.05_dp !! of a temperature over the largest in one step
+            real(dp), parameter :: shortest_step = 1.0e-12_dp !! [s], below it a temperature falls to zero
+            type(profile_input_t) :: now
+            type(profile_state_t) :: state
+            real(dp) :: before(3, 0:g%n), dt, largest
+            integer :: i
+            hot = from%out > 0
+            if (.not. hot) return
             to%scale = from%scale + log(1 + step)
-            limit%after = 0
-            call profile_solve(g, model, profile_dense(input, exp(to%scale)), centre, settled, start)
-            hot = settled%status == 0
-            if (.not. hot) return
-            to%u = reshape(settled%u(:, :g%n - 1), [m]); to%du = 0; to%dscale = 1
-            limit%after = exp(to%u(1))
-            hot = limit%after - input%edge_te > kept*(exp(from%u(1)) - input%edge_te)
-            if (.not. hot) return
+            now = profile_dense(input, exp(to%scale))
+            allocate (state%u(3, 0:g%n))
+            state%u(:, :g%n - 1) = reshape(from%u, [3, g%n])
+            state%u(:, g%n) = log([now%edge_te, now%edge_ti, now%density(g%n)])
+            dt = 1.0e-4_dp; state%status = 0; hot = .false.
+            do i = 1, most
+                before = state%u
+                call profile_step(g, model, now, now, dt, state)
+                largest = maxval(abs(exp(state%u(:2, :)) - exp(before(:2, :))))/maxval(exp(before(:2, :)))
+                if (state%status /= 0 .or. largest > 2*change) then
+                    state%u = before; dt = dt/4
+                    if (dt < shortest_step) return
+                    cycle
+                end if
+                if (surplus_of(now, state%u(:, :g%n - 1)) < 0) return
+                if (maxval(abs(state%u - before)) < 1.0e-6_dp .and. dt > 1.0e6_dp) exit
+                dt = min(1.0e10_dp, dt*min(2.0_dp, change/max(largest, tiny(1.0_dp))))
+            end do
+            if (i > most) return
+            to%u = reshape(state%u(:, :g%n - 1), [m]); to%du = 0; to%dscale = 1
             call direct(to, hot)
-            to%out = through_edge(to)
+            to%out = surplus(to)
         end subroutine jump
 
         subroutine dark(from, to)

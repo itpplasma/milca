@@ -240,24 +240,27 @@ contains
     !> Cooling rate without the jumps of the fits at the edges, which would leave the balance of
     !> a volume without a solution. Within a twentieth of an edge it turns from one fit to the
     !> other.
-    elemental subroutine cooling_rate_smooth(species, t, ne_tau, rate, drate_dt)
+    elemental subroutine cooling_rate_smooth(species, t, ne_tau, rate, drate_dt, drate_dlt)
         type(cooling_t), intent(in) :: species
         real(dp), intent(in) :: t, ne_tau
         real(dp), intent(out) :: rate, drate_dt
+        real(dp), intent(out), optional :: drate_dlt !! in ln(n_e tau)
         real(dp), parameter :: width = 0.05_dp
-        real(dp) :: upper, slope, unused, x, w
+        real(dp) :: upper, slope, dwell, other, x, w
         integer :: k
         k = minloc(abs(log(species%edge(2:6)/t)), 1) + 1
         x = (1 + log(t/species%edge(k))/width)/2
         if (x <= 0 .or. x >= 1) then
-            call cooling_rate(species, t, t, ne_tau, rate, drate_dt, unused)
+            call cooling_rate(species, t, t, ne_tau, rate, drate_dt, dwell)
+            if (present(drate_dlt)) drate_dlt = dwell
             return
         end if
-        call cooling_rate(species, t, species%edge(k)*(1 - width), ne_tau, rate, drate_dt, unused)
-        call cooling_rate(species, t, species%edge(k), ne_tau, upper, slope, unused)
+        call cooling_rate(species, t, species%edge(k)*(1 - width), ne_tau, rate, drate_dt, dwell)
+        call cooling_rate(species, t, species%edge(k), ne_tau, upper, slope, other)
         w = x**2*(3 - 2*x)
         drate_dt = (1 - w)*drate_dt + w*slope + 3*x*(1 - x)/(width*t)*(upper - rate)
         rate = (1 - w)*rate + w*upper
+        if (present(drate_dlt)) drate_dlt = (1 - w)*dwell + w*other
     end subroutine cooling_rate_smooth
 
     !> Mean charge and its derivatives in ln(n_e tau) and T, pick as in cooling_rate.

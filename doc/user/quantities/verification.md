@@ -1192,7 +1192,7 @@ flowchart TB
 | Fokker-Planck equation of ions heated by ion cyclotron waves | orbits of finite width, collisions of the heated ions with each other |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |
 | profiles of temperature and density in time | species and equilibrium in time |
-| largest density with steady profiles | measured limits |
+| largest density with steady profiles | transport of the charge states of the impurity |
 | pellet ablation, deposition and drift | no second model of ablation or drift |
 | current quench with runaway electrons | losses in stochastic fields, 3D wall |
 | relativistic kinetic equation of electrons | finite orbits, losses |
