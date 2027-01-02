@@ -269,7 +269,7 @@ and drifts it would leave its state first.
 
 `start_csv` takes the `_nodes.csv` of an earlier run with the same fields as first guess, on the same or another grid.
 A quadratic fit to the nodes around carries the fields between grids. A mean of these nodes is of first order, and its errors in \(T_e\) and \(\phi\) drive currents that heat the plasma at the X-point.
-With `atom_rounds` the particles start directly in this plasma, in the first round with steps from \(10^{-8}\) s on another grid and \(10^{-4}\) s on the same one. A solution with fluid atoms in between may lie far from both: in TCV-X21 with reversed field it empties the region at the X-point.
+With `atom_rounds` the particles start directly in this plasma, with steps from \(10^{-4}\) s. A solution with fluid atoms in between may lie far from both: in TCV-X21 with reversed field it empties the region at the X-point.
 
 On the way to the solution the current in (4) contains the inertia of the ions, \(-\nabla\cdot\big(\tfrac{nm_i}{B^2}\,\partial_t\nabla_\perp\phi\big)\), which vanishes in the steady state. It acts once the drifts have set in. Without it nothing ties the potential of a closed surface to its value before the step, and jumps of 50 to 100 V heat electrons until Newton fails.
 
@@ -532,7 +532,7 @@ much in lines at 5 to 60 eV and \(10^{18}\) to \(10^{19}\) m⁻³. Deuterium ato
 The ion is drawn from the Maxwellian without the weight of its relative velocity.
 
 With `early_markers` all but the last five rounds follow that many particles instead of `atom_markers`, and their plasmas are solved to \(10^{-3}\), because every later round halves the error of
-an earlier one. Each round leaves `_rounds.dat` with the plasma, the means of the particles and the carbon. `continue_rounds` goes on from there, also to a larger `atom_rounds`.
+an earlier one. Once a round has changed the logarithms of density and temperatures and the Mach number nowhere by more than 0.05, the next one solves for the steady plasma at once, without steps in time. Each round leaves `_rounds.dat` with the plasma, the means of the particles and the carbon. `continue_rounds` goes on from there, also to a larger `atom_rounds`.
 `particle_balance` in `_summary.csv` compares the ions that the particles make with those that leave, `atoms_pumped_s` counts the particles that the wall keeps.
 
 ## Derivatives and probes

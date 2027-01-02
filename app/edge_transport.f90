@@ -178,7 +178,6 @@ program edge_transport_main
     ! early_markers > 0 are followed instead of atom_markers in all but the last five rounds, whose
     ! means halve the noise of the earlier ones each time.
     integer :: atom_markers = 0, atom_rounds = 0, ion_markers = 0, early_markers = 0
-    real(dp) :: first_round_step = 1e-4_dp    ! [s] of the plasma in the first round
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -250,6 +249,7 @@ program edge_transport_main
     !> Means of the particles over the rounds and the last round that is complete.
     real(dp), allocatable :: mean_tally(:, :)
     integer :: rounds_done = 0
+    real(dp) :: moved = 1    ! largest change of ln T, ln n and u/speed by the last round
     !> Heat of the ions and push without the atoms of carbon.
     real(dp), allocatable :: heat_alone(:), push_alone(:)
     !> Charges of the carbon in the last plasma and the factors of their balance.
@@ -566,7 +566,6 @@ contains
             ! On the same nodes the potential has settled already. Between two grids it settles
             ! while the plasma hardly moves.
             if (potential) first_step = merge(1e-7_dp, 1e-10_dp, same)
-            same = same .or. .not. potential
             begun = .true.
         else if (allocated(model%atoms)) then
             flow%y(size(flow%y, 1), :) = flow%y(3, :) - 5
@@ -582,7 +581,6 @@ contains
         else if (atom_rounds > 0 .and. start_csv /= '') then
             ! The particles start in this plasma, which may be one with particles already. The
             ! plasma with fluid atoms may be far from both.
-            first_round_step = merge(1e-4_dp, 1e-8_dp, same)
             allocate (flow%wall(3, m%nlegs), flow%plate(4, m%nlegs), first(size(flow%y, 1), m%n))
             call flow_residual(m, model, flow%y, first, ok, wall=flow%wall, plate=flow%plate)
             if (.not. ok) error stop 'edge_transport: start_csv is no plasma of this case'
@@ -1529,6 +1527,7 @@ contains
         real(dp), allocatable :: tally(:, :), old(:, :)
         real(dp) :: match, made
         integer :: round, k
+        logical :: long
         type(flow_work_t) :: work
         if (rounds_done == 0) then
             allocate (model%extra(4, m%n), model%more_atoms(m%n), source=0.0_dp)
@@ -1565,15 +1564,18 @@ contains
             end if
             model%held = flow%y([3, 2, size(flow%y, 1), 4], :)
             old = flow%y
-            ! An error of an early round halves in every later one.
+            ! An error of an early round halves in every later one. Once a round hardly moves the
+            ! plasma it starts from its steady state, for which the factors of the last round still
+            ! serve. Steps in time would need new ones, and again at their end.
+            long = moved < 0.05_dp
             call flow_solve(m, model, flow, st, merge(max(tolerance, 1e-3_dp), tolerance, &
                 round <= atom_rounds - 5), max_iterations=500, verbose=.true., begun=.true., &
-                first_step=merge(first_round_step, 1e-4_dp, round == 1), kept=work)
+                first_step=merge(1e4_dp, 1e-4_dp, long), kept=work)
             if (st /= HEAT_OK) error stop 'edge_transport: flow with particles'
             if (hollow) print '(a, 2es11.3)', ' ions in and atoms absorbed at the inner boundary', &
                 flow%inner(3), sum([(res(k)%ends(1, MC_CORE), k=1, 3)])
-            print '(a, i3, 2es10.2)', ' atoms as particles, change', round, &
-                maxval(abs(flow%y(:4, :) - old(:4, :))), &
+            moved = maxval(abs(flow%y(:4, :) - old(:4, :)))
+            print '(a, i3, 2es10.2)', ' atoms as particles, change', round, moved, &
                 sqrt(sum(m%vol*(flow%y(3, :) - old(3, :))**2)/sum(m%vol))
             rounds_done = round
             call pass_rounds(writing=.true.)
@@ -1609,9 +1611,9 @@ contains
         call f%pass_fixed(flow%atoms)
         flow%fuel = balance(1); flow%side = balance(2:4); flow%defect = balance(5:6)
         flow%change = balance(7); flow%inner = balance(8:10)
-        balance(1) = flow%dirt
-        call f%pass_fixed(balance(:1))
-        flow%dirt = balance(1)
+        balance(:2) = [flow%dirt, moved]
+        call f%pass_fixed(balance(:2))
+        flow%dirt = balance(1); moved = balance(2)
         call f%pass(flow%iterations)
         call f%close()
         if (.not. f%ok) error stop 'edge_transport: file of the rounds'
