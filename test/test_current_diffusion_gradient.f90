@@ -40,7 +40,7 @@ end module test_bent_chart
 
 program test_current_diffusion_gradient
     ! Derivatives of the diffused iota against central differences of the solver, with the edge current
-    ! held and with a loop voltage, one kind of input at a time.
+    ! held, with a loop voltage and with an inductance outside, one kind of input at a time.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use test_bent_chart, only: bent_t, bent_change
     use milca_flux_chart, only: flux_point_t
@@ -49,18 +49,19 @@ program test_current_diffusion_gradient
     implicit none
     integer, parameter :: n = 10, steps = 7
     real(dp), parameter :: duration = 0.6_dp, voltage = 0.02_dp
-    character(11), parameter :: names(5) = ['start      ', 'resistivity', 'driven     ', 'voltage    ', 'equilibrium']
+    character(11), parameter :: names(6) = ['start      ', 'resistivity', 'driven     ', 'voltage    ', 'equilibrium', &
+        'inductance ']
     type(current_diffusion_t) :: self
     type(current_diffusion_gradient_t) :: gradient
     type(flux_point_t) :: d
-    real(dp) :: seed(n), eta(0:n), driven(0:n), got(5), want, errors(2), h
+    real(dp) :: seed(n), eta(0:n), driven(0:n), got(6), want, errors(2), h, inductance
     integer :: k, kind, status, step
     logical :: held
     seed = [(cos(1.3_dp*k), k=1, n)]
     eta = [(1.0e-7_dp*(1 + 0.3_dp*k), k=0, n)]; driven = [(2.0e5_dp*(1 + sin(0.7_dp*k)), k=0, n)]
-    do step = 1, 2
-        held = step == 1
-        call current_diffusion_build(bent_t(), 1, 1.5_dp, eta, driven, voltage, held, self, status)
+    do step = 1, 3
+        held = step == 1; inductance = merge(4.0e-6_dp, 0.0_dp, step == 3)
+        call current_diffusion_build(bent_t(), 1, 1.5_dp, eta, driven, voltage, held, self, status, inductance)
         if (status /= 0) error stop 'build'
         call current_diffusion_gradient(bent_t(), 1, 1.5_dp, self, duration, steps, seed, gradient, status)
         if (status /= 0) error stop 'gradient'
@@ -68,21 +69,21 @@ program test_current_diffusion_gradient
         got(1) = dot_product(gradient%start, [(sin(0.9_dp*k), k=1, n)])
         got(2) = dot_product(gradient%resistivity, eta*[(cos(0.4_dp*k), k=0, n)])
         got(3) = dot_product(gradient%driven, driven*[(cos(0.8_dp*k), k=0, n)])
-        got(4) = gradient%voltage*voltage
+        got(4) = gradient%voltage*voltage; got(6) = gradient%inductance*inductance
         associate (at => gradient%equilibrium%at)
             do k = 1, size(at, 2)
                 d = bent_change(at(1, k), at(2, k), at(3, k))
                 got(5) = got(5) + flux_point_dot(gradient%equilibrium%point(k), d)
             end do
         end associate
-        do kind = 1, 5
-            if (held .and. kind == 4) cycle
+        do kind = 1, 6
+            if (held .and. kind == 4 .or. step < 3 .and. kind == 6) cycle
             do k = 1, 2
                 h = 1.0e-2_dp/2**k
                 want = (value(kind, h) - value(kind, -h))/(2*h)
                 errors(k) = abs(got(kind) - want)/abs(want)
             end do
-            print '(a, l2, es14.6, 2es10.2)', names(kind), held, got(kind), errors
+            print '(a, i2, es14.6, 2es10.2)', names(kind), step, got(kind), errors
             ! Second order of the differences down to their rounding
             if (errors(2) > max(0.3_dp*errors(1), 1.0e-9_dp) .or. errors(2) > 1.0e-3_dp) error stop 'derivative'
         end do
@@ -93,14 +94,15 @@ contains
         real(dp), intent(in) :: h
         type(current_diffusion_t) :: moved
         type(bent_t) :: eq
-        real(dp) :: resistivity(0:n), source(0:n), loop
+        real(dp) :: resistivity(0:n), source(0:n), loop, outside
         integer :: j
-        resistivity = eta; source = driven; loop = voltage
+        resistivity = eta; source = driven; loop = voltage; outside = inductance
+        if (kind == 6) outside = inductance*(1 + h)
         if (kind == 2) resistivity = eta*(1 + h*[(cos(0.4_dp*j), j=0, n)])
         if (kind == 3) source = driven*(1 + h*[(cos(0.8_dp*j), j=0, n)])
         if (kind == 4) loop = voltage*(1 + h)
         if (kind == 5) eq%size_of = h
-        call current_diffusion_build(eq, 1, 1.5_dp, resistivity, source, loop, held, moved, status)
+        call current_diffusion_build(eq, 1, 1.5_dp, resistivity, source, loop, held, moved, status, outside)
         if (status /= 0) error stop 'moved build'
         if (kind == 1) moved%iota = moved%iota + h*[(sin(0.9_dp*j), j=1, n)]
         call current_diffusion_steps(moved, duration, steps, status)

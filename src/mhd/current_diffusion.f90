@@ -12,6 +12,7 @@ module milca_current_diffusion
     private
     public :: current_diffusion_t, current_diffusion_build, current_diffusion_steps, current_diffusion_enclosed
     public :: current_diffusion_gradient_t, current_diffusion_gradient
+    public :: current_diffusion_renew, current_diffusion_voltage
 
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
 
@@ -22,7 +23,11 @@ module milca_current_diffusion
         real(dp), allocatable :: slope(:), offset(:), matrix(:, :), source(:)
         !> Enclosed current [A] at the edge if held, otherwise the loop voltage is
         logical :: current_held = .true.
-        real(dp) :: edge_current = 0
+        real(dp) :: edge_current = 0 !! at the edge over 2 pi/mu0 [T m]
+        !> Otherwise the plasma is the secondary circuit of a loop voltage [V] along zeta less the change
+        !! of its own flux outside: voltage - inductance [H] times the change of its current in time
+        real(dp) :: voltage = 0, inductance = 0
+        real(dp), allocatable :: ramp(:) !! derivative of source in edge_current
         !> Data of the build that its derivatives need: G at the centres and faces, V'/(4 pi^2),
         !> resistivity and driven average at the faces, d psi/ds
         real(dp), allocatable :: g(:), faces(:), volume(:), resistivity(:), driven(:)
@@ -33,7 +38,7 @@ module milca_current_diffusion
     type :: current_diffusion_gradient_t
         !> in iota of the start at fixed edge current, resistivity and driven average at the faces
         real(dp), allocatable :: start(:), resistivity(:), driven(:)
-        real(dp) :: voltage = 0
+        real(dp) :: voltage = 0, inductance = 0
         !> in the equilibrium that sets start, edge current and averages, for vmec_flux_pullback
         type(flux_gradient_t) :: equilibrium
     end type current_diffusion_gradient_t
@@ -51,28 +56,31 @@ module milca_current_diffusion
         end subroutine dgesv
     end interface
 contains
-    subroutine current_diffusion_build(eq, nfp, unit, resistivity, driven, voltage, held, self, status)
+    subroutine current_diffusion_build(eq, nfp, unit, resistivity, driven, voltage, held, self, status, &
+            inductance)
         !! eq: magnetic field in units of unit [T], lengths in m. resistivity [Ohm m] and driven, the
         !! average <J_d.B> [T A/m^2], at the faces s = 0, 1/n, ..., 1. held: keep the enclosed
-        !! current of the start, otherwise the edge has the loop voltage [V] along zeta.
+        !! current of the start, otherwise the edge has the loop voltage [V] along zeta, less the
+        !! external inductance [H] times the change of the current.
         class(flux_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: nfp
         real(dp), intent(in) :: unit, resistivity(0:), driven(0:), voltage
         logical, intent(in) :: held
         type(current_diffusion_t), intent(out) :: self
         integer, intent(out) :: status
-        real(dp), allocatable :: g(:), faces(:), volume(:), flow(:, :), current(:, :)
-        real(dp) :: unused(2), psi_s, h, edge(3), g_s
+        real(dp), intent(in), optional :: inductance
+        real(dp), allocatable :: faces(:), volume(:)
+        real(dp) :: unused(2), h
         integer :: n, k
         n = ubound(resistivity, 1); h = 1.0_dp/n
         status = 1
         if (n < 4 .or. size(driven) /= n + 1) return
-        allocate (self%iota(n), self%slope(n), self%offset(n), self%source(n), self%matrix(n, n))
-        allocate (g(n), faces(0:n), volume(0:n), flow(0:n, 0:n), current(n, 0:n))
+        allocate (self%iota(n), self%slope(n), self%offset(n), self%g(n), faces(0:n), volume(0:n))
         self%s = [((k - 0.5_dp)*h, k=1, n)]
         !$omp parallel do default(shared) private(unused)
         do k = 1, n
-            call average(eq, nfp, unit, self%s(k), self%iota(k), self%slope(k), self%offset(k), g(k), unused(1))
+            call average(eq, nfp, unit, self%s(k), self%iota(k), self%slope(k), self%offset(k), self%g(k), &
+                unused(1))
         end do
         !$omp end parallel do
         !$omp parallel do default(shared) private(unused)
@@ -81,61 +89,129 @@ contains
             call average(eq, nfp, unit, max(k*h, 1.0e-6_dp*h), unused(1), unused(2), unused(2), faces(k), volume(k))
         end do
         !$omp end parallel do
-        psi_s = toroidal_flux(eq, unit)
+        self%psi_s = toroidal_flux(eq, unit)
         self%current_held = held
-        ! Columns 1 to n: factors of iota, column 0: constant part
-        current = 0
-        do k = 1, n
-            current(k, k) = self%slope(k); current(k, 0) = self%offset(k)
-        end do
-        flow = 0
-        ! I = 0 on the axis, parabola through the next two centres
-        flow(0, :) = faces(0)*(3*current(1, :) - current(2, :)/3)/h
-        do k = 1, n - 1
-            flow(k, :) = faces(k)*(current(k + 1, :) - current(k, :))/h &
-                - (g(k + 1) - g(k))/h*(current(k + 1, :) + current(k, :))/2
-        end do
-        edge = [8.0_dp/3, -3.0_dp, 1.0_dp/3]/h
+        if (present(inductance)) self%inductance = inductance
         self%edge_current = dot_product([-1.0_dp, 3.0_dp]/2, &
             self%slope(n - 1:)*self%iota(n - 1:) + self%offset(n - 1:))
-        g_s = (faces(n) - g(n))*2/h
-        flow(n, :) = faces(n)*(edge(2)*current(n, :) + edge(3)*current(n - 1, :))
-        flow(n, 0) = flow(n, 0) + (faces(n)*edge(1) - g_s)*self%edge_current
-        do k = 0, n
-            flow(k, :) = resistivity(k)*flow(k, :)/(mu0*psi_s)
-            flow(k, 0) = flow(k, 0) - resistivity(k)*driven(k)*volume(k)
-        end do
-        if (.not. held) then
-            flow(n, :) = 0; flow(n, 0) = voltage/(2*pi)
-        end if
-        self%g = g; self%psi_s = psi_s
-        allocate (self%faces, source=faces)
-        allocate (self%volume, source=volume)
-        allocate (self%resistivity, source=resistivity)
-        allocate (self%driven, source=driven)
-        do k = 1, n
-            self%matrix(k, :) = (flow(k, 1:) - flow(k - 1, 1:))/(h*psi_s)
-            self%source(k) = (flow(k, 0) - flow(k - 1, 0))/(h*psi_s)
-        end do
+        call move_alloc(faces, self%faces); call move_alloc(volume, self%volume)
+        call current_diffusion_renew(self, resistivity, driven, voltage)
         status = 0
     end subroutine current_diffusion_build
 
-    subroutine current_diffusion_steps(self, duration, steps, status)
-        !! L-stable method of order 2 with two implicit stages
+    subroutine current_diffusion_renew(self, resistivity, driven, voltage)
+        !! Equation with new coefficients, as of current_diffusion_build, for the present iota and edge
+        type(current_diffusion_t), intent(inout) :: self
+        real(dp), intent(in) :: resistivity(0:), driven(0:), voltage
+        real(dp), allocatable :: flow(:, :)
+        real(dp) :: h
+        integer :: n, k
+        n = size(self%iota); h = 1.0_dp/n
+        self%voltage = voltage
+        if (.not. allocated(self%matrix)) allocate (self%matrix(n, n), self%source(n), self%ramp(n), &
+            self%resistivity(0:n), self%driven(0:n))
+        self%resistivity(:) = resistivity; self%driven(:) = driven
+        call flows(self, flow)
+        do k = 1, n
+            self%matrix(k, :) = (flow(k, 1:) - flow(k - 1, 1:))/(h*self%psi_s)
+            self%source(k) = (flow(k, 0) - flow(k - 1, 0))/(h*self%psi_s)
+        end do
+        self%ramp = 0
+        if (self%current_held) self%ramp(n) = edge_flow(self)/(h*self%psi_s)
+        ! The edge takes part in the change of the current, which the last two cells give
+        associate (own => 1 + edge_weight(self, n), next => edge_weight(self, n - 1))
+            self%matrix(n, :) = (self%matrix(n, :) - next*self%matrix(n - 1, :))/own
+            self%source(n) = (self%source(n) - next*self%source(n - 1))/own
+        end associate
+    end subroutine current_diffusion_renew
+
+    subroutine flows(self, flow)
+        !! d chi/dt at the faces but for the external inductance: columns 1 to n are factors of iota,
+        !! column 0 the constant part
+        type(current_diffusion_t), intent(in) :: self
+        real(dp), allocatable, intent(out) :: flow(:, :)
+        real(dp), allocatable :: current(:, :)
+        real(dp) :: h, edge(3)
+        integer :: n, k
+        n = size(self%iota); h = 1.0_dp/n
+        allocate (flow(0:n, 0:n), current(n, 0:n), source=0.0_dp)
+        do k = 1, n
+            current(k, k) = self%slope(k); current(k, 0) = self%offset(k)
+        end do
+        ! I = 0 on the axis, parabola through the next two centres
+        flow(0, :) = self%faces(0)*(3*current(1, :) - current(2, :)/3)/h
+        do k = 1, n - 1
+            flow(k, :) = self%faces(k)*(current(k + 1, :) - current(k, :))/h &
+                - (self%g(k + 1) - self%g(k))/h*(current(k + 1, :) + current(k, :))/2
+        end do
+        edge = [8.0_dp/3, -3.0_dp, 1.0_dp/3]/h
+        flow(n, :) = self%faces(n)*(edge(2)*current(n, :) + edge(3)*current(n - 1, :))
+        do k = 0, n
+            flow(k, :) = self%resistivity(k)*flow(k, :)/(mu0*self%psi_s)
+            flow(k, 0) = flow(k, 0) - self%resistivity(k)*self%driven(k)*self%volume(k)
+        end do
+        flow(n, 0) = flow(n, 0) + edge_flow(self)*self%edge_current
+        if (.not. self%current_held) then
+            flow(n, :) = 0; flow(n, 0) = self%voltage/(2*pi)
+        end if
+    end subroutine flows
+
+    pure real(dp) function edge_flow(self) result(factor)
+        !! Derivative of the flow through the edge in the current held there
+        type(current_diffusion_t), intent(in) :: self
+        integer :: n
+        n = size(self%iota)
+        factor = self%resistivity(n)/(mu0*self%psi_s)*n*(self%faces(n)*8/3.0_dp - 2*(self%faces(n) - self%g(n)))
+    end function edge_flow
+
+    pure real(dp) function edge_weight(self, k) result(weight)
+        !! Derivative of inductance/mu0 I(edge)/(h psi_s) in iota of cell k. The current I counts against
+        !! zeta in a left-handed chart, where slope psi_s < 0, and the voltage along it
+        type(current_diffusion_t), intent(in) :: self
+        integer, intent(in) :: k
+        integer :: n
+        n = size(self%iota)
+        weight = 0
+        if (.not. self%current_held) weight = self%inductance*n/mu0*merge(1.5_dp, -0.5_dp, k == n) &
+            *self%slope(k)/self%psi_s*sign(1.0_dp, self%slope(n)*self%psi_s)
+    end function edge_weight
+
+    function current_diffusion_voltage(self) result(voltage)
+        !! Loop voltage [V] along zeta at the faces
+        type(current_diffusion_t), intent(in) :: self
+        real(dp), allocatable :: voltage(:)
+        real(dp), allocatable :: flow(:, :), change(:)
+        integer :: n
+        n = size(self%iota)
+        call flows(self, flow)
+        allocate (voltage(0:n), source=2*pi*(flow(:, 0) + matmul(flow(:, 1:), self%iota)))
+        change = matmul(self%matrix(n - 1:, :), self%iota) + self%source(n - 1:)
+        voltage(n) = voltage(n) - 2*pi*self%psi_s/n*(edge_weight(self, n - 1)*change(1) + edge_weight(self, n)*change(2))
+    end function current_diffusion_voltage
+
+    subroutine current_diffusion_steps(self, duration, steps, status, edge)
+        !! L-stable method of order 2 with two implicit stages. edge: value that edge_current of a
+        !! held current reaches at the end, linear in time
         type(current_diffusion_t), intent(inout) :: self
         real(dp), intent(in) :: duration
         integer, intent(in) :: steps
         integer, intent(out) :: status
-        real(dp), allocatable :: inverse(:, :), first(:)
-        real(dp) :: dt
+        real(dp), intent(in), optional :: edge
+        real(dp), allocatable :: inverse(:, :), first(:), early(:)
+        real(dp) :: dt, rise
         integer :: k
         dt = duration/steps
         call stage_inverse(self, dt, inverse, status)
         if (status /= 0) return
+        rise = 0
+        if (present(edge)) rise = (edge - self%edge_current)/steps
         do k = 1, steps
-            first = matmul(inverse, self%iota + stage*dt*self%source)
+            early = self%source + stage*rise*self%ramp
+            self%source = self%source + rise*self%ramp
+            first = matmul(inverse, self%iota + stage*dt*early)
             self%iota = matmul(inverse, self%iota + (1 - stage)/stage*(first - self%iota) + stage*dt*self%source)
         end do
+        if (present(edge)) self%edge_current = edge
     end subroutine current_diffusion_steps
 
     subroutine stage_inverse(self, dt, inverse, status)
@@ -166,12 +242,15 @@ contains
         ! Column 0 belongs to the source, 1 to n to the matrix. averages: derivatives in iota, slope,
         ! offset, G and V' of a surface
         real(dp), allocatable :: flow(:, :), centres(:, :), sides(:, :)
-        real(dp) :: psi
+        type(current_diffusion_t) :: bare
+        real(dp) :: psi, lever(2)
         integer :: n, k
         n = size(self%iota)
         call steps_transpose(self, duration, steps, seed, gradient%start, flow, status)
         if (status /= 0) return
-        call build_transpose(self, flow, gradient, centres, sides, psi)
+        call edge_transpose(self, flow, bare, lever, gradient%inductance, psi)
+        call build_transpose(bare, flow, gradient, centres, sides, psi)
+        centres(2, n - 1:) = centres(2, n - 1:) + lever
         allocate (gradient%equilibrium%at(3, (2*n + 1)*angles**2 + 1), gradient%equilibrium%point((2*n + 1)*angles**2 + 1))
         associate (at => gradient%equilibrium%at, point => gradient%equilibrium%point, block => angles**2)
             !$omp parallel do default(shared)
@@ -223,6 +302,31 @@ contains
         end do
     end subroutine steps_transpose
 
+    subroutine edge_transpose(self, change, bare, lever, inductance, psi)
+        !! change: derivatives in source and matrix, on return in those of bare, which are without the
+        !! external inductance. lever: derivatives in slope of the last two cells
+        type(current_diffusion_t), intent(in) :: self
+        real(dp), intent(inout) :: change(:, 0:)
+        type(current_diffusion_t), intent(out) :: bare
+        real(dp), intent(out) :: lever(2), inductance, psi
+        real(dp) :: own, next, by_own, by_next
+        integer :: n
+        n = size(self%iota); bare = self
+        own = edge_weight(self, n); next = edge_weight(self, n - 1)
+        bare%matrix(n, :) = (1 + own)*self%matrix(n, :) + next*self%matrix(n - 1, :)
+        bare%source(n) = (1 + own)*self%source(n) + next*self%source(n - 1)
+        by_next = -(change(n, 0)*self%source(n - 1) + dot_product(change(n, 1:), self%matrix(n - 1, :)))/(1 + own)
+        by_own = -(change(n, 0)*self%source(n) + dot_product(change(n, 1:), self%matrix(n, :)))/(1 + own)
+        lever = [by_next*next/self%slope(n - 1), by_own*own/self%slope(n)]
+        ! The derivative at no inductance follows from that of the weights, which are linear in it
+        bare%inductance = 1
+        inductance = by_next*edge_weight(bare, n - 1) + by_own*edge_weight(bare, n)
+        bare%inductance = 0
+        psi = -(by_next*next + by_own*own)/self%psi_s
+        change(n - 1, :) = change(n - 1, :) - next/(1 + own)*change(n, :)
+        change(n, :) = change(n, :)/(1 + own)
+    end subroutine edge_transpose
+
     subroutine build_transpose(self, change, gradient, centres, sides, psi)
         ! change: derivatives in source (column 0) and matrix. start of gradient: in iota, on return with
         ! the part of the edge current only in centres
@@ -230,7 +334,7 @@ contains
         real(dp), intent(in) :: change(:, 0:)
         type(current_diffusion_gradient_t), intent(inout) :: gradient
         real(dp), allocatable, intent(out) :: centres(:, :), sides(:, :)
-        real(dp), intent(out) :: psi
+        real(dp), intent(inout) :: psi
         ! flow: derivatives in the fluxes at the faces, value: the fluxes without the driven part
         real(dp), allocatable :: flow(:, :), current(:, :), slot(:, :), total(:, :)
         real(dp) :: h, edge(3), held, g_s, scale
@@ -244,7 +348,7 @@ contains
             flow(k, :) = flow(k, :) + change(k, :)/(h*self%psi_s)
             flow(k - 1, :) = flow(k - 1, :) - change(k, :)/(h*self%psi_s)
         end do
-        psi = -(sum(change(:, 0)*self%source) + sum(change(:, 1:)*self%matrix))/self%psi_s
+        psi = psi - (sum(change(:, 0)*self%source) + sum(change(:, 1:)*self%matrix))/self%psi_s
         if (.not. self%current_held) then
             gradient%voltage = flow(n, 0)/(2*pi); flow(n, :) = 0
         end if
