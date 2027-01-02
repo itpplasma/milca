@@ -30,6 +30,7 @@ module milca_gk_line
     use fortnum_lapack_lu, only: fortnum_zgetrf, fortnum_zgetrs
     use fortnum_lapack_ggev, only: fortnum_zggev
     use fortnum_quadrature, only: gauss_gen_laguerre, gauss_legendre_ab
+    use milca_gk_line_leaves, only: gk_slowing_node, gk_slowing_shell
     !$ use omp_lib, only: omp_in_parallel
     implicit none
     private
@@ -306,7 +307,6 @@ contains
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: s
         integer, intent(in) :: i
-        real(dp) :: x, y, ratio, scale, part, d_scale, d_part(2), total, d_total
         if (s%birth <= 0) then
             if (s%fast) then
                 p%e = t%hot(i); p%weight = t%hot_weight(i)
@@ -316,38 +316,17 @@ contains
             p%source = [1.0_dp, 1.0_dp, p%e - 1.5_dp]
             return
         end if
-        ! With x = v/v_b and y = (v_c/v_b)^3 the density of (3) is scale x^2 dx/(x^3 + y)
-        x = t%fast(i)
-        y = (s%critical/s%birth)**1.5_dp
-        ratio = log(1 + 1/y)
-        scale = 3/ratio
-        d_scale = 3/(ratio**2*y*(1 + y))
-        p%e = s%birth*x**2
-        p%change(1, 1) = x**2
         if (i == size(t%fast)) then
-            ! int -dF/dE over the jump
-            p%weight = t%fast_weight(i)*scale/(2*s%birth*(1 + y))
+            p%e = s%birth; p%change(1, 1) = 1
             p%source = [1.0_dp, 0.0_dp, 0.0_dp]
-            p%change(2, 1) = -p%weight/s%birth
-            d_total = p%weight*(d_scale/scale - 1/(1 + y))
+            call gk_slowing_shell(t%fast_weight(i), s%birth, s%critical, p%weight, p%change(2, 1), &
+                p%change(2, 2))
         else
-            part = 1/(x**3 + y)
-            p%weight = t%fast_weight(i)*scale*x**2*part
-            d_total = p%weight*(d_scale/scale - part)
-            total = scale/(1 + y)
-            p%source = [1.5_dp*x/s%birth*part, 1.0_dp, (total - 3*y*part)/2]
-            d_part(1) = -1.5_dp*x/s%birth*part**2
-            d_part(2) = ((d_scale - total)/(1 + y) - 3*part + 3*y*part**2)/2
-            p%change(3, :) = d_part(1)*slopes_of_y()
-            p%change(3, 1) = p%change(3, 1) - p%source(1)/s%birth
-            p%change(5, :) = d_part(2)*slopes_of_y()
+            p%source(2) = 1
+            call gk_slowing_node(t%fast(i), t%fast_weight(i), s%birth, s%critical, p%e, p%weight, &
+                p%source(1), p%source(3), p%change(1, 1), p%change(2, 1), p%change(3, 1), &
+                p%change(5, 1), p%change(2, 2), p%change(3, 2), p%change(5, 2))
         end if
-        p%change(2, :) = p%change(2, :) + d_total*slopes_of_y()
-    contains
-        pure function slopes_of_y() result(d)
-            real(dp) :: d(2)
-            d = 1.5_dp*y*[-1/s%birth, 1/s%critical]
-        end function slopes_of_y
     end function gk_energy
 
     elemental real(dp) function gk_disc(x) result(mean)

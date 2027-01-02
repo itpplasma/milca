@@ -14,6 +14,8 @@ module milca_ec_passes
         EC_MISSED, EC_RESONANCE, EC_STATE
     use milca_ec_deposition, only: ec_flux_medium_t, ec_beam_t, ec_enter, ec_deposit, &
         ec_directions, EC_PARAMETERS
+    use milca_ec_wave_leaves, only: ec_reflection, ec_reflection_jvp, ec_reflection_mean, &
+        ec_reflection_mean_jvp, ec_impedance, ec_impedance_jvp
     implicit none
     private
     public :: ec_wall_t, ec_passes_t, ec_background_t
@@ -266,9 +268,8 @@ contains
             ! At the wall, the end of a pass
             real(dp), intent(in) :: length
             integer, intent(in) :: hit
-            real(dp), parameter :: h = 1.0e-6_dp
-            real(dp) :: n(3), kept_power, up, down, hs, a, b
-            complex(dp) :: e1(3), e2(3), e0(3)
+            real(dp) :: n(3), kept_power, change, r, dr, turn(3), a, b
+            complex(dp) :: e0(3)
             integer :: k
             n = w%wall%mesh%normal(:, hit)
             if (dot_product(n, d) > 0) n = -n
@@ -278,16 +279,16 @@ contains
             end do
             x = x + length*d
             e0 = e
-            call ec_reflect(e0, d, n, zeta(0.0_dp), e, kept_power)
+            call ec_impedance(w%wave%frequency, w%wall%resistivity, mu0, light, r)
+            call ec_reflect(e0, d, n, (1, -1)*r, e, kept_power)
             kept_power = kept_power*(1 - w%wall%loss)
             do k = 1, w%np
-                hs = h/max(norm2(dd(:, k)) + norm2(abs(de(:, k))), 1.0_dp)
-                call ec_reflect(e0 + hs*de(:, k), unit(d + hs*dd(:, k)), n, &
-                    zeta(hs*w%dscale(1, k)), e1, up)
-                call ec_reflect(e0 - hs*de(:, k), unit(d - hs*dd(:, k)), n, &
-                    zeta(-hs*w%dscale(1, k)), e2, down)
-                de(:, k) = (e1 - e2)/(2*hs)
-                dw(k) = dw(k)*kept_power + p*(1 - w%wall%loss)*(up - down)/(2*hs)
+                dr = 0
+                if (r > 0) call ec_impedance_jvp(w%wave%frequency, w%wall%resistivity, mu0, light, &
+                    w%wave%frequency*w%dscale(1, k), 0.0_dp, 0.0_dp, 0.0_dp, dr)
+                turn = dd(:, k) - d*dot_product(d, dd(:, k))
+                call reflect_change(e0, d, n, (1, -1)*r, de(:, k), turn, (1, -1)*dr, change)
+                dw(k) = dw(k)*kept_power + p*(1 - w%wall%loss)*change
                 dd(:, k) = dd(:, k) - 2*n*dot_product(n, dd(:, k))
             end do
             d = unit(d - 2*n*dot_product(n, d))
@@ -302,12 +303,6 @@ contains
             kept = merge(source, 0, w%wall%keep_mode .and. .not. first)
             first = .false.
         end subroutine reflect
-
-        complex(dp) function zeta(s)
-            ! Surface impedance over that of vacuum at the frequency exp(s) f
-            real(dp), intent(in) :: s
-            zeta = (1, -1)*sqrt(pi*w%wave%frequency*exp(s)*w%wall%resistivity/mu0)/light
-        end function zeta
 
         subroutine split()
             ! Shares of both modes in the field e and their derivatives
@@ -403,26 +398,39 @@ contains
         real(dp), intent(in) :: d(3), n(3)
         complex(dp), intent(out) :: reflected(3)
         real(dp), intent(out) :: power
-        complex(dp) :: rs, rp, es, ep
-        real(dp) :: s(3), p(3), c
-        c = abs(dot_product(d, n))
-        rs = (zeta*c - 1)/(zeta*c + 1); rp = (zeta - c)/(zeta + c)
+        real(dp) :: m(3), r(3), i(3)
+        ! towards the wave
+        m = -sign(1.0_dp, dot_product(d, n))*n
         if (.not. norm2(abs(e)) > 0) then
-            reflected = 0; power = (abs(rs)**2 + abs(rp)**2)/2
+            reflected = 0
+            call ec_reflection_mean(-dot_product(d, m), real(zeta), aimag(zeta), power)
             return
         end if
-        s = cross(d, n)
-        if (norm2(s) > 1.0e-12_dp) then
-            s = s/norm2(s)
-        else
-            s = ec_across(d)
-        end if
-        p = cross(s, d)
-        es = sum(s*e); ep = sum(p*e)
-        reflected = rs*es*s + rp*ep*(p - 2*dot_product(p, n)*n)
-        power = sum(abs(reflected)**2)/sum(abs(e)**2)
-        reflected = reflected/norm2(abs(reflected))
+        call ec_reflection(real(e(1)), real(e(2)), real(e(3)), aimag(e(1)), aimag(e(2)), aimag(e(3)), &
+            d(1), d(2), d(3), m(1), m(2), m(3), real(zeta), aimag(zeta), r(1), r(2), r(3), i(1), i(2), &
+            i(3), power)
+        reflected = cmplx(r, i, dp)
     end subroutine ec_reflect
+
+    subroutine reflect_change(e, d, n, zeta, de, dd, dzeta, dpower)
+        ! Derivatives of ec_reflect at a fixed plane, d n < 0. de: of the field before, then behind it
+        complex(dp), intent(in) :: e(3), zeta, dzeta
+        real(dp), intent(in) :: d(3), n(3), dd(3)
+        complex(dp), intent(inout) :: de(3)
+        real(dp), intent(out) :: dpower
+        real(dp) :: r(3), i(3)
+        if (.not. norm2(abs(e)) > 0) then
+            de = 0
+            call ec_reflection_mean_jvp(-dot_product(d, n), real(zeta), aimag(zeta), &
+                -dot_product(dd, n), real(dzeta), aimag(dzeta), dpower)
+            return
+        end if
+        call ec_reflection_jvp(real(e(1)), real(e(2)), real(e(3)), aimag(e(1)), aimag(e(2)), &
+            aimag(e(3)), d(1), d(2), d(3), n(1), n(2), n(3), real(zeta), aimag(zeta), real(de(1)), &
+            real(de(2)), real(de(3)), aimag(de(1)), aimag(de(2)), aimag(de(3)), dd(1), dd(2), dd(3), &
+            0.0_dp, 0.0_dp, 0.0_dp, real(dzeta), aimag(dzeta), r(1), r(2), r(3), i(1), i(2), i(3), dpower)
+        de = cmplx(r, i, dp)
+    end subroutine reflect_change
 
     real(dp) function ec_wall_absorption(wall, frequency) result(mean)
         !! Absorbed fraction of isotropic waves without polarisation: 2 int c dc of the absorption at
@@ -430,15 +438,13 @@ contains
         type(ec_wall_t), intent(in) :: wall
         real(dp), intent(in) :: frequency
         integer, parameter :: n = 20000
-        complex(dp) :: none(3), zeta
-        real(dp) :: c, power
+        real(dp) :: c, power, r
         integer :: i
-        zeta = (1, -1)*sqrt(pi*frequency*wall%resistivity/mu0)/light
+        call ec_impedance(frequency, wall%resistivity, mu0, light, r)
         mean = 0
         do i = 1, n
             c = ((i - 0.5_dp)/n)**2
-            call ec_reflect([(0.0_dp, 0.0_dp), (0.0_dp, 0.0_dp), (0.0_dp, 0.0_dp)], &
-                [sqrt(1 - c**2), 0.0_dp, -c], [0.0_dp, 0.0_dp, 1.0_dp], zeta, none, power)
+            call ec_reflection_mean(c, r, -r, power)
             mean = mean + 2*c*(1 - power*(1 - wall%loss))*2*((i - 0.5_dp)/n)/n
         end do
     end function ec_wall_absorption

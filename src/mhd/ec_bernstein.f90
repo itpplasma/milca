@@ -15,7 +15,8 @@ module milca_ec_bernstein
     use milca_ec_slab, only: ec_slab_t, ec_slab, ec_slab_beam, ec_mjolhus, EC_SLAB_OK
     use milca_flux_line, only: line_bundle
     use milca_ec_deposition, only: ec_flux_medium_t, ec_beam_t, ec_enter, ec_deposit, ec_yield
-    use milca_ec_wave_leaves, only: ec_path_along
+    use milca_ec_wave_leaves, only: ec_path_along, ec_bernstein, ec_bernstein_harmonic, &
+        ec_resonant_argument, ec_resonant_weight, ec_resonant_prefactor
     use milca_current_drive, only: drive_profile_t, drive_response_t
     implicit none
     private
@@ -57,33 +58,29 @@ contains
         real(dp), intent(in) :: perp2, par, x, y, u
         complex(dp), intent(out) :: d, g(5)
         integer, parameter :: most = 120
-        real(dp) :: gam(0:most + 1), b, width, slope, z0, zn
-        complex(dp) :: z, dz, s, sb, sz, sy
-        integer :: n, top
+        real(dp), parameter :: flat = 1.0e-5_dp
+        real(dp) :: gam(0:most + 1), b, width, bend, slope, sums(8), part(8), re(6), im(6)
+        complex(dp) :: z
+        integer :: n, top, k
         b = max(perp2*u/(2*y**2), 1.0e-14_dp)
         top = min(most, 6 + int(6*sqrt(b) + 0.2_dp*b))
         call scaled_bessel(b, top + 1, gam)
         ! The limit N_par = 0 is regular but for the resonances
-        width = max(abs(par), 1.0e-5_dp)*sqrt(u); z0 = 1/width
-        s = 0; sb = 0; sz = 0; sy = 0
+        width = max(abs(par), flat)*sqrt(u); bend = 0
+        if (abs(par) > flat) bend = 1/par
+        sums = 0
         do n = -top, top
-            associate (k => abs(n))
-                zn = (1 - n*y)/width
-                z = (0, 1)*sqrt(pi)*faddeeva_w(cmplx(zn, 0, dp))
-                dz = -2*(1 + zn*z)
-                slope = (gam(abs(k - 1)) + gam(k + 1))/2 - gam(k)
-                s = s + gam(k)*z; sb = sb + slope*z
-                sz = sz + gam(k)*dz*zn; sy = sy - gam(k)*dz*n/width
-            end associate
+            k = abs(n)
+            z = (0, 1)*sqrt(pi)*faddeeva_w(cmplx((1 - n*y)/width, 0, dp))
+            slope = (gam(abs(k - 1)) + gam(k + 1))/2 - gam(k)
+            call ec_bernstein_harmonic(real(n, dp), y, width, gam(k), slope, real(z), aimag(z), part(1), &
+                part(2), part(3), part(4), part(5), part(6), part(7), part(8))
+            sums = sums + part
         end do
-        ! d/d ln(width) of zeta_0 sum Gamma Z is -zeta_0 (sum Gamma Z + sum Gamma Z' zeta_n)
-        d = perp2 + par**2 + 2*x/u*(1 + z0*s)
-        g(1) = 1 + 2*x/u*z0*sb*u/(2*y**2)
-        g(2) = 2*par
-        if (abs(par) > 1.0e-5_dp) g(2) = g(2) - 2*x/u*z0*(s + sz)/par
-        g(3) = 2/u*(1 + z0*s)
-        g(4) = 2*x/u*z0*(sy - 2*b/y*sb)
-        g(5) = -2*x/u**2*(1 + z0*s) + 2*x/u*z0*(sb*b/u - (s + sz)/(2*u))
+        call ec_bernstein(perp2, par, x, y, u, width, bend, sums(1), sums(2), sums(3), &
+            sums(4), sums(5), sums(6), sums(7), sums(8), re(1), re(2), re(3), re(4), &
+            re(5), re(6), im(1), im(2), im(3), im(4), im(5), im(6))
+        d = cmplx(re(1), im(1), dp); g = cmplx(re(2:), im(2:), dp)
     end subroutine bernstein_dispersion
 
     real(dp) function bernstein_damping(perp2, par, x, y, u) result(damping)
@@ -95,23 +92,23 @@ contains
         !! Im D of bernstein_dispersion is too large by a multiple there.
         real(dp), intent(in) :: perp2, par, x, y, u
         integer, parameter :: points = 64
-        real(dp) :: node(points), weight(points), theta, p, low, high, gam, norm, j
+        real(dp) :: node(points), weight(points), theta, p, low, high, square, part, factor
         integer :: n, i
         damping = 0
         theta = u/2; p = abs(par)
-        ! K_2(1/theta) exp(1/theta), next term 0.3 theta^4
-        norm = sqrt(pi*theta/2)*(1 + theta*(15 + theta*(105/16.0_dp - theta*315/128.0_dp))/8)
         do n = -1, 4
             call resonance(n*y, p, theta, low, high)
             if (high <= low) cycle
             call gauss_legendre_ab(points, low, high, node, weight)
             do i = 1, points
-                gam = n*y + p*node(i)
-                j = bessel_jn(abs(n), sqrt(perp2*max(gam**2 - 1 - node(i)**2, 0.0_dp))/y)
-                damping = damping + weight(i)*gam**2*j**2*exp(-(gam - 1)/theta)
+                call ec_resonant_argument(node(i), n*y, p, perp2, y, square)
+                call ec_resonant_weight(node(i), n*y, p, theta, &
+                    bessel_jn(abs(n), sqrt(max(square, 0.0_dp))), part)
+                damping = damping + weight(i)*part
             end do
         end do
-        damping = pi*x/(2*theta**2*norm)*damping
+        call ec_resonant_prefactor(x, theta, factor)
+        damping = factor*damping
     end function bernstein_damping
 
     pure subroutine resonance(ny, p, theta, low, high)
@@ -141,7 +138,7 @@ contains
         real(dp), intent(in) :: perp2, par, y, theta, b
         type(drive_response_t), intent(in) :: response
         integer, parameter :: points = 64
-        real(dp) :: node(points), weight(points), cut(4), p, gam, w, total, gain, qa, qb, disc
+        real(dp) :: node(points), weight(points), cut(4), p, square, w, total, gain, qa, qb, disc
         real(dp) :: momentum, lambda, dp_, dlambda
         integer :: n, i, j
         total = 0; gain = 0; p = abs(par)
@@ -157,9 +154,10 @@ contains
                 if (cut(j + 1) <= cut(j)) cycle
                 call gauss_legendre_ab(points, cut(j), cut(j + 1), node, weight)
                 do i = 1, points
-                    gam = n*y + p*node(i)
-                    w = weight(i)*gam**2*exp(-(gam - 1)/theta)*bessel_jn(abs(n), &
-                        sqrt(perp2*max(gam**2 - 1 - node(i)**2, 0.0_dp))/y)**2
+                    call ec_resonant_argument(node(i), n*y, p, perp2, y, square)
+                    call ec_resonant_weight(node(i), n*y, p, theta, &
+                        bessel_jn(abs(n), sqrt(max(square, 0.0_dp))), w)
+                    w = weight(i)*w
                     call ec_path_along(node(i), n*y, p, b, momentum, lambda, dp_, dlambda)
                     total = total + w
                     gain = gain + w*response%kick(momentum, lambda, node(i), dp_, dlambda)
