@@ -583,6 +583,7 @@ contains
                 model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), &
                 falls, two, many(1), many(2), model%force(m%from(l)), model%force_limit(), &
                 model%limit_form, merge(1.0_dp, 0.0_dp, v > 0), &    ! no pressure by a flow away
+                merge(1.0_dp, 0.0_dp, model%wall_momentum), &
                 t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                 t(9, 1), t(10, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), &
                 t(7, 2), t(8, 2), t(9, 2), t(10, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), &

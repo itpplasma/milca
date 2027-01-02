@@ -33,6 +33,9 @@ module milca_heat_3d
         real(dp) :: limit_form = 0
         !> The limit of the electrons holds for their thermal force too.
         logical :: limit_force = .false.
+        !> The density at the wall follows from the momentum on the way there. Otherwise it is that
+        !> of the node, and the ions leave with the speed of sound even if they were faster.
+        logical :: wall_momentum = .true.
         !> The same length per node instead.
         real(dp), allocatable :: free(:)
         real(dp) :: mass(2) = [m_e, 3.3435837768e-27_dp]

@@ -185,9 +185,11 @@ program gen_edge_transport
     ! less than their mean momentum and so speed up the rest without end.
     lim = sym('sl')
     fast = sqrt(mi/c)*u - lim
-    fast = 1 + (fast + sqrt(fast**2 + rat(1_8, 100_8)))/2
+    ! With mw = 0 ions leave with the speed of sound and the density of the node, whatever momentum they had.
+    fast = 1 + sym('mw')*(fast + sqrt(fast**2 + rat(1_8, 100_8)))/2
     along = lim + fast - 1
-    n = exp(li)*(qe*(re*exp(ye) + ri*exp(yi)) + sym('on')*mi*u**2 + (1 - lim)*sqrt(mi*c)*u)/((1 + along*fast)*c)
+    n = (qe*(re*exp(ye) + ri*exp(yi)) + sym('on')*mi*u**2 + (1 - lim)*sqrt(mi*c)*u)/((1 + along*fast)*c)
+    n = exp(li)*(1 + sym('mw')*(n - 1))
     power = area*n*sqrt(c/mi)
     gas = power*along
     fa = re*gas*qe*exp(ze)*(log(n) + ze - li - ye)
@@ -212,7 +214,7 @@ program gen_edge_transport
         (exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x', 'sl'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
-        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on'], &
+        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on', 'mw'], &
         [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o', 'mo', 'all', 'eb', &
         'mu'], &
         [gas, gas*c*along**2/2, fa, fb, &
