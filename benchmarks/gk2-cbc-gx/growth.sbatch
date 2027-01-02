@@ -12,7 +12,7 @@ echo nv,nmu,ky,gamma_milca,gamma_gx,omega_milca,omega_gx > growth.csv
 for r in "${grids[@]}"; do
     set -- $r; n=$1_$2
     sed "s/nhermite = .*/nhermite = $1/; s/nlaguerre = .*/nlaguerre = $2/; s/nonlinear_mode = .*/nonlinear_mode = false/
-        s/t_max = .*/t_max = 120.0/; s/^ dt = .*/ dt = 0.01/; s/vnewk = .*/vnewk = [ $nu ]/; s/nwrite = .*/nwrite = 50/; s/nwrite_big = .*/nwrite_big = 50/" $S/det_8_4_hc.in > g$n.in
+        s/t_max = .*/t_max = 120.0/; s/^ dt = .*/ dt = 0.01/; s/vnewk = .*/vnewk = [ $nu ]/; s/nwrite = .*/nwrite = 50/; s/nwrite_big = .*/nwrite_big = 50/" $S/small.in > g$n.in
     $python $S/gx_init.py init.restart.nc 48 16 24 $1 $2 1e-3 1
     $gx g$n.in > g$n.log 2>&1
     cat > m$n.nml <<N
