@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <map>
 #include <new>
+#include <limits>
 #include <vector>
 #include "milca_gk_tube_leaves.cuh"
 
@@ -398,7 +399,10 @@ extern "C" int NAME(gk_gpu_create)(const int* n, const double* p, const double* 
     t.gradpar = p[0]; t.tau = p[1]; t.fprim = p[2]; t.tprim = p[3]; t.kxfac = p[4]; s->damp_ends = p[5]; s->cfl = p[6]; s->dt_max = p[7]; s->rate_lin = p[8]; t.nu = p[9]; t.vt = p[10]; t.zt = p[11]; t.source = p[12]; s->ends_step = p[13];
     s->kxmax = 0; s->kymax = 0; for (int i = 0; i < d.nkx; i++) s->kxmax = fmax(s->kxmax, kx[i]); for (int i = 0; i < d.nky; i++) s->kymax = fmax(s->kymax, ky[i]);
     TRY(s->load(t.kx, kx, d.nkx)); TRY(s->load(t.ky, ky, d.nky)); TRY(s->load(t.v, v, d.nv)); TRY(s->load(t.mu, mu, d.nmu)); TRY(s->load(t.bmag, bmag, d.nz));
-    TRY(s->load(t.dbdz, dbdz, d.nz)); TRY(s->load(t.dv, dv, d.nv*d.nv)); TRY(s->load(t.hvk, hvk, d.nv*d.nv)); TRY(s->load(t.w, w, d.slabs)); TRY(s->load(t.sf, sf, d.slabs));
+    TRY(s->load(t.dbdz, dbdz, d.nz)); TRY(s->load(t.dv, dv, d.nv*d.nv)); TRY(s->load(t.hvk, hvk, d.nv*d.nv)); TRY(s->load(t.w, w, d.slabs));
+    // Large velocities underflow in single precision, and the sums and the adjoint divide by sf: 1/sf stays finite
+    std::vector<double> floored(sf, sf + d.slabs); for (double& f : floored) f = fmax(f, (double)std::numeric_limits<real>::min());
+    TRY(s->load(t.sf, floored.data(), d.slabs));
     TRY(s->load(t.j0, j0, (size_t)d.fields*d.modes)); TRY(s->load(t.den, den, points)); TRY(s->load(t.cvd, cvd, points)); TRY(s->load(t.gbd, gbd, points));
     TRY(s->load(t.hyp, hyp, d.modes)); TRY(s->load(t.endw, endw, points)); TRY(s->load(s->wz, wz, d.nz)); TRY(s->load(t.fluxfac, fluxfac, d.nz));
     TRY(s->load(t.lv, lv, d.nv*d.nv)); TRY(s->load(t.ly, ly, (size_t)d.nz*d.nmu*d.nmu)); TRY(s->load(t.vp, vp, d.fields)); TRY(s->load(t.k2, k2, points));
