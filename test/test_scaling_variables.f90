@@ -3,7 +3,7 @@ program test_scaling_variables
     !! against printed conversions, and statements about exponents as a prior against Gaussian conditioning.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_scaling_law, only: similarity_constraint
-    use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t
+    use fortinfer_hierarchy, only: hierarchy_t, hierarchy_level_t, hierarchy_prior_t
     use milca_scaling_variables, only: scaling_variables_t, scan_mean, RHO, BETA, NU, SAFETY, LENGTH
     implicit none
     character(10), parameter :: roles(9) = [character(10) :: 'current', 'field', 'density', 'power', 'size', &
@@ -113,8 +113,8 @@ contains
 
     subroutine knowledge()
         ! The prior N(0, S) of b with K b = k +- s has the covariance S - S K' (K S K' + s^2)^-1 K S
-        type(scaling_posterior_t) :: fit
-        type(scaling_prior_t) :: prior
+        type(hierarchy_t) :: fit
+        type(hierarchy_prior_t) :: prior
         type(hierarchy_level_t) :: level(1)
         integer, parameter :: n = 12, p = 3
         real(dp) :: x(n, p), y(n), known(2, p), s(3, 3), ks(2, 3), c(2, 2), inverse(2, 2), at(p), cov(3, 3)
@@ -163,8 +163,8 @@ contains
 
     subroutine restricted_exponents()
         ! A width of zero holds the exponent, a narrow statement approaches the exact constraint
-        type(scaling_posterior_t) :: hard, narrow
-        type(scaling_prior_t) :: prior, knows
+        type(hierarchy_t) :: hard, narrow
+        type(hierarchy_prior_t) :: prior, knows
         type(hierarchy_level_t) :: level(1)
         integer, parameter :: n = 40
         real(dp) :: x(n, 2), y(n), a(1), b(1), g(2), f(2)

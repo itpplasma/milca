@@ -7,7 +7,8 @@
 program next_device
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_model_budget, only: model_budget_t
-    use milca_scaling_law, only: scaling_law_t, similarity_constraint, LAW_OK
+    use fortinfer_random_effects, only: random_effects_t, RANDOM_EFFECTS_OK
+    use milca_scaling_law, only: similarity_constraint
     implicit none
     integer, parameter :: p = 9, known_devices = 8, draws = 20
     character(8), parameter :: roles(p) = [character(8) :: 'current', 'field', 'density', 'power', &
@@ -86,7 +87,7 @@ contains
     subroutine study(show)
         ! Expected and real gain of every remaining device for the present target
         logical, intent(in) :: show
-        type(scaling_law_t) :: law
+        type(random_effects_t) :: law
         type(model_budget_t) :: budget, after
         real(dp) :: power(p + 3, p + 3), own(p + 3), root(p + 1, p + 1), guess, sigma, noise
         real(dp) :: error, variance(size(devices)), new(size(devices)), shift(size(devices)), other
@@ -100,7 +101,7 @@ contains
         use = known(at)
         call law%fit(x(pack([(k, k=1, size(y))], use), :), pack(y, use), number(pack(at, use)), &
             constraint, value)
-        if (law%status /= LAW_OK) call fail('no fit without '//trim(devices(target)))
+        if (law%status /= RANDOM_EFFECTS_OK) call fail('no fit without '//trim(devices(target)))
         call root_of(law%covariance, root)
         call law%predict(center(:, target), guess, sigma)
         error = level(target) - guess

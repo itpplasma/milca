@@ -3,7 +3,7 @@
 #   build.sh OUTDIR
 # Writes the page, OUTDIR/index.html, with the WebAssembly in OUTDIR/milca_scaling.mjs and the measurements
 # in OUTDIR/measurements.mjs. Needs LFortran (LFORTRAN) with WITH_TARGET_WASM, emscripten (EMCC), node, and the network for
-# FortNum, FortOpt (pinned in CMakeLists.txt, or FORTNUM and FORTOPT) and the data (or STD5, a local STD5.csv).
+# FortNum, FortOpt, FortInfer (at the pinned commits, or FORTNUM, FORTOPT and FORTINFER) and the data (or STD5, a local STD5.csv).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)

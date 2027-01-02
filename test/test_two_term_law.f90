@@ -3,7 +3,7 @@ program test_two_term_law
     !! of the terms, and a known synthetic truth recovered with the energy of the edge measured.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, error_unit
     use milca_two_term_law, only: two_term_t
-    use milca_scaling_posterior, only: hierarchy_level_t, scaling_prior_t
+    use fortinfer_hierarchy, only: hierarchy_level_t, hierarchy_prior_t
     implicit none
     integer, parameter :: devices = 10, each = 12, n = devices*each, p = 2
     real(dp), parameter :: edge(3) = [log(0.3_dp), 1.5_dp, -0.3_dp], core(3) = [log(0.7_dp), 2.6_dp, -0.9_dp]
@@ -16,7 +16,7 @@ program test_two_term_law
 
     call synthetic()
     call dense_density()
-    call both%setup(x, y, level, shot, scaling_prior_t(), [edge(1), 0.0_dp, 0.0_dp, core(1), 0.0_dp, 0.0_dp], &
+    call both%setup(x, y, level, shot, hierarchy_prior_t(), [edge(1), 0.0_dp, 0.0_dp, core(1), 0.0_dp, 0.0_dp], &
         spread(3.0_dp, 1, 6), ln_edge(rows), rows)
     call both%sample(start_of(both), 4, 1000, 11_int64)
     call expect('diagnostics', merge(0.0_dp, 1.0_dp, both%good), 0.5_dp)
@@ -30,10 +30,10 @@ program test_two_term_law
     call expect('known truth, chi squared', dot_product(distance, solved(covariance, distance)), 22.5_dp)
 
     ! Without the energy of the edge the same prior for both terms leaves each exponent at either truth
-    call sum_only%setup(x, y, level, shot, scaling_prior_t(), [-0.7_dp, 2.0_dp, -0.6_dp, -0.7_dp, 2.0_dp, -0.6_dp], &
+    call sum_only%setup(x, y, level, shot, hierarchy_prior_t(), [-0.7_dp, 2.0_dp, -0.6_dp, -0.7_dp, 2.0_dp, -0.6_dp], &
         spread(1.0_dp, 1, 6))
     call exchange(sum_only)
-    call sum_only%setup(x, y, level, shot, scaling_prior_t(), [edge(1), 2.0_dp, -0.6_dp, core(1), 2.0_dp, -0.6_dp], &
+    call sum_only%setup(x, y, level, shot, hierarchy_prior_t(), [edge(1), 2.0_dp, -0.6_dp, core(1), 2.0_dp, -0.6_dp], &
         [0.3_dp, 1.0_dp, 1.0_dp, 0.3_dp, 1.0_dp, 1.0_dp])
     call sum_only%sample(start_of(sum_only), 2, 400, 12_int64)
     b = sum_only%coefficients()
@@ -71,7 +71,7 @@ contains
         real(dp) :: f, high, low, v(n, n), w(40, 40), r(n), s(40), difference, two(2), dense(2), bb(6)
         logical :: good
         integer :: i, j, which
-        call law%setup(x, y, level, shot, scaling_prior_t(), [edge, core], spread(0.5_dp, 1, 6), ln_edge(rows), rows)
+        call law%setup(x, y, level, shot, hierarchy_prior_t(), [edge, core], spread(0.5_dp, 1, 6), ln_edge(rows), rows)
         t = start_of(law); allocate (g(size(t)), up(size(t)))
         do which = 1, 2
             t = log([0.2_dp, 0.1_dp, 0.06_dp, 0.07_dp, 0.12_dp, 1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp])

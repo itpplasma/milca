@@ -9,7 +9,7 @@ module milca_next_measurement
     use milca_model_chain, only: model_chain_t, NODE_GIVEN
     implicit none
     private
-    public :: candidate_t, candidates_read, price_of, expected_after, learned
+    public :: candidate_t, candidates_read, price_of, learned
 
     type :: candidate_t
         character(64) :: label = ''
@@ -104,50 +104,6 @@ contains
             end do
         end subroutine row
     end subroutine price_of
-
-    pure subroutine expected_after(y, m, sigma, after, belief)
-        !! y: samples of a prediction, 0 and 1 for an event. m: the measured logarithm without
-        !! its error at the same samples. sigma: error of the measurement. after: root of the
-        !! expected variance of y after it. belief(k): expectation of y after the outcome of
-        !! sample k. Each sample weighs with its likelihood, and the sample that made the outcome
-        !! does not judge it.
-        real(dp), intent(in) :: y(:), m(:), sigma
-        real(dp), intent(out) :: after
-        real(dp), intent(out), optional :: belief(:)
-        real(dp), parameter :: least_samples = 0.5_dp !! an effective number of 2
-        real(dp), allocatable :: w(:)
-        real(dp) :: outcome, total, mean, variance, step
-        integer :: k, n
-        n = size(y); after = 0
-        allocate (w(n))
-        do k = 1, n
-            ! Normal quantiles in the order of the golden ratio in place of random errors
-            step = modulo(k*0.6180339887498949_dp, 1.0_dp)
-            outcome = m(k) + sigma*quantile(step)
-            w = exp(-((m - outcome)/sigma)**2/2); w(k) = 0
-            total = sum(w); w = w/max(total, tiny(1.0_dp))
-            if (total > 0 .and. sum(w**2) < least_samples) then
-                mean = sum(w*y); variance = sum(w*(y - mean)**2)/(1 - sum(w**2))
-            else
-                ! Too few samples near this outcome to learn from it
-                mean = sum(y)/n; variance = sum((y - mean)**2)/n
-            end if
-            after = after + variance/n
-            if (present(belief)) belief(k) = mean
-        end do
-        after = sqrt(after)
-    end subroutine expected_after
-
-    pure real(dp) function quantile(p)
-        !! Standard normal quantile, by Newton steps on the error function
-        real(dp), intent(in) :: p
-        integer :: i
-        quantile = 0
-        do i = 1, 60
-            quantile = quantile + max(-1.0_dp, min(1.0_dp, (p - erfc(-quantile/sqrt(2.0_dp))/2) &
-                *sqrt(2*acos(-1.0_dp))*exp(quantile**2/2)))
-        end do
-    end function quantile
 
     subroutine learned(tables, candidate, chain, errors, m, sigma, message)
         !! Measured logarithm m at the samples errors of the own chain and its error sigma. In

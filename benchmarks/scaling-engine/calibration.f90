@@ -1,4 +1,4 @@
-!! Simulation-based calibration (Talts et al. 2018, arXiv:1804.06788) of milca_scaling_posterior:
+!! Simulation-based calibration (Talts et al. 2018, arXiv:1804.06788) of fortinfer_hierarchy:
 !! parameters are drawn from the prior and data from the model, written out here row by row. The rank of
 !! the true value among the draws of its posterior is then uniform, and intervals for a new device
 !! cover as often as stated, if density, sampler and prediction are right.
@@ -8,15 +8,15 @@ program calibration
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_rng, only: rng_t, rng_seed, rng_normal, rng_uniform
     use fortnum_status, only: fortnum_status_t
-    use milca_posterior_checks, only: mixture_cdf
-    use milca_scaling_posterior, only: scaling_posterior_t, hierarchy_level_t, scaling_prior_t, sampling_t, &
+    use fortinfer_mixture, only: mixture_cdf
+    use fortinfer_hierarchy, only: hierarchy_t, hierarchy_level_t, hierarchy_prior_t, sampling_t, &
         POSTERIOR_OK
     implicit none
     integer, parameter :: devices = 12, bins = 20, tested = 9
     character(18), parameter :: names(tested + 1) = [character(18) :: 'value', 'exponent 1', 'exponent 2', &
         's class', 's device', 's exponent 1', 's exponent 2', 's rows', 's discharges', 'new device']
-    type(scaling_posterior_t) :: fit
-    type(scaling_prior_t) :: prior
+    type(hierarchy_t) :: fit
+    type(hierarchy_prior_t) :: prior
     type(hierarchy_level_t) :: level(2)
     type(rng_t) :: generator
     type(fortnum_status_t) :: info

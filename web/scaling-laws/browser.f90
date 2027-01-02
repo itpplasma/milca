@@ -3,7 +3,8 @@
 module milca_scaling_browser
     use, intrinsic :: iso_c_binding, only: c_int, c_double
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_scaling_law, only: scaling_law_t, similarity_constraint, LAW_OK
+    use fortinfer_random_effects, only: random_effects_t, RANDOM_EFFECTS_OK
+    use milca_scaling_law, only: similarity_constraint
     use milca_scaling_diagnosis, only: trend_t, distance_t, find_trends, device_slopes, slopes_disagree, &
         find_distance, dimensionless_map, device_means
     implicit none
@@ -14,7 +15,7 @@ module milca_scaling_browser
         '', 'elongation', 'aspect', 'mass']
     real(dp), allocatable :: x(:, :), y(:), z(:, :), map(:, :)
     integer, allocatable :: at(:), discharge(:)
-    type(scaling_law_t), allocatable :: law(:)
+    type(random_effects_t), allocatable :: law(:)
         !! law(1): all devices, law(g + 1): without device g
 
 contains
@@ -117,7 +118,7 @@ contains
         end do
         call law(without + 1)%fit(part, rest, owner, constraint, value)
         status = law(without + 1)%status
-        if (status /= LAW_OK) return
+        if (status /= RANDOM_EFFECTS_OK) return
         out(4) = law(without + 1)%sigma_row; out(5) = law(without + 1)%sigma_device(1)
         if (without == 0) return
         call law(without + 1)%predict(point, predicted, sigma)

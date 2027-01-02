@@ -12,7 +12,8 @@ program operating_map
         operating_map_t
     use milca_operating_ledger, only: operating_ledger
     use milca_power_ledger, only: power_ledger_t
-    use milca_next_measurement, only: candidate_t, candidates_read, expected_after, learned
+    use milca_next_measurement, only: candidate_t, candidates_read, learned
+    use fortinfer_design, only: expected_after
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_operating_profiles, only: profiles_state
     use milca_profile_case, only: profile_case_t, profile_case_read, profile_case_build
