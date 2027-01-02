@@ -757,6 +757,16 @@ foreach(case decay pulse manufactured balance steady derivatives)
     set_tests_properties(profile_evolution_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(profile_evolution_${case} fast CLASSES mhd TARGETS test_profile_evolution)
 endforeach()
+# Largest density with a steady state (docs/density-limit.md).
+add_executable(density_limit app/density_limit.f90)
+target_link_libraries(density_limit PRIVATE milca_ideal_vmec)
+add_executable(test_profile_limit test/test_profile_limit.f90)
+target_link_libraries(test_profile_limit PRIVATE milca_mhd)
+foreach(case cylinder heated layer none derivatives passage)
+    add_test(NAME profile_limit_${case} COMMAND test_profile_limit ${case})
+    set_tests_properties(profile_limit_${case} PROPERTIES TIMEOUT 60)
+    milca_test_labels(profile_limit_${case} fast CLASSES mhd TARGETS test_profile_limit)
+endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-torax)
 add_test(NAME profile_evolution_torax COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_evolution_torax.sh
     $<TARGET_FILE:profile_evolution> ${CMAKE_SOURCE_DIR}/benchmarks/profile-transport/evolution

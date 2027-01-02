@@ -84,7 +84,7 @@ program profile_transport
             input%turbulence%unit = (law%unit(1::2) + law%unit(2::2))/2
         end associate
     end if
-    if (allocated(factors%impurity)) then
+    if (allocated(tungsten)) then
         input%impurity = factors%impurity
         associate (heavy => factors%impurity, nodes => half%n)
             ! Nodes are counted from zero

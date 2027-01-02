@@ -14,7 +14,7 @@ module milca_profile_transport
     use milca_fusion_channels, only: fuel_mixture_t, fuel_mixture, charged_product, channels, &
         isotope_mass, isotopes, channel_energy, DEUTERIUM, TRITIUM, HELIUM3, CHANNEL_DT, CHANNEL_DHE3
     use milca_fusion_reactivity_leaves, only: channel_rates, channel_rates_jvp
-    use milca_edge_cooling_rate, only: cooling_t, cooling_rate, COOLING_CORONAL
+    use milca_edge_cooling_rate, only: cooling_t, cooling_rate, cooling_rate_smooth, COOLING_CORONAL
     use milca_plasma_closures, only: spitzer_resistivity, bremsstrahlung
     use milca_profile_geometry, only: profile_geometry_t
     use milca_profile_transport_leaves, only: flux_ion_gradient_jvp, flux_electron_gradient_jvp, &
@@ -99,7 +99,8 @@ module milca_profile_transport
 
     !> Trace impurity in coronal equilibrium at the nodes 0:n: density over n_e and mean charge,
     !! held by the solver, which takes the radiation with its slope in T_e. pick: temperatures
-    !! [eV] that choose the range of the fitted cooling factor, which jumps between its ranges
+    !! [eV] that choose the range of the fitted cooling factor, which jumps between its ranges.
+    !! Without pick one range turns into the next, as a path through many states needs it
     type :: profile_impurity_t
         type(cooling_t) :: atom
         real(dp) :: mass = 0 !! atomic units
@@ -499,8 +500,12 @@ contains
         dc(1) = c(1)*(dk(EXCHANGE) + d%pair/pair)
         if (allocated(input%impurity)) then
             associate (heavy => input%impurity)
-                call cooling_rate(heavy%atom, s(1), heavy%pick(k), COOLING_CORONAL, cooling, slope, &
-                    unused)
+                if (allocated(heavy%pick)) then
+                    call cooling_rate(heavy%atom, s(1), heavy%pick(k), COOLING_CORONAL, cooling, &
+                        slope, unused)
+                else
+                    call cooling_rate_smooth(heavy%atom, s(1), COOLING_CORONAL, cooling, slope)
+                end if
                 c(3) = c(3) + heavy%fraction(k)*cooling
                 dc(3) = heavy%fraction(k)*slope*ds(1)
             end associate
@@ -818,9 +823,11 @@ contains
         if (allocated(input%impurity)) then
             ! Arrays allocated by the assignment of an expression count from 1
             associate (heavy => input%impurity)
-                if (any([lbound(heavy%fraction), lbound(heavy%charge), lbound(heavy%pick)] /= 0) &
-                    .or. any([ubound(heavy%fraction), ubound(heavy%charge), ubound(heavy%pick)] &
-                    /= g%n)) return
+                if (any([lbound(heavy%fraction), lbound(heavy%charge)] /= 0) &
+                    .or. any([ubound(heavy%fraction), ubound(heavy%charge)] /= g%n)) return
+                if (allocated(heavy%pick)) then
+                    if (lbound(heavy%pick, 1) /= 0 .or. ubound(heavy%pick, 1) /= g%n) return
+                end if
             end associate
         end if
         do k = 0, g%n
