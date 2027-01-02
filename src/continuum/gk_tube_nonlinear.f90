@@ -366,8 +366,9 @@ contains
 
     !> y = op x on every periodically extended chain: op = d/dz (kind 1), |d/dz| (kind 2), or the
     !> streaming -v gradpar d/dz with the filter of nu_v_kpar (kind 3), each part switched by the options,
-    !> or the adjoint of it (kind 4). On the real lines k_y = 0 the Nyquist mode has no derivative, a wave
-    !> i k there would break f(-k_x) = conj f(k_x).
+    !> or the adjoint of it (kind 4). On the real lines k_y = 0 the Nyquist mode takes i k for k_x > 0 and -i k for
+    !> k_x < 0, which keeps f(-k_x) = conj f(k_x). Without a derivative electrons could not stream along a potential that
+    !> alternates from point to point, and it would grow without a limit.
     subroutine gk_nl_chain_apply(s, kind, x, y)
         type(gk_nl_t), intent(in) :: s
         integer, intent(in) :: kind
@@ -397,7 +398,7 @@ contains
                 end do
                 do p = 1, l
                     kd = k(p)
-                    if (j == 1 .and. 2*(p - 1) == l) kd = 0
+                    if (j == 1 .and. 2*(p - 1) == l .and. s%ikx(s%ch_i(1, c)) < 0) kd = -kd
                     select case (kind)
                     case (1)
                         f(:, p) = (0, 1)*kd*u(p, :)
