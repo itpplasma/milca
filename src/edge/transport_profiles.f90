@@ -350,14 +350,24 @@ contains
             a = m%from(l)
             k = merge(1, modulo(nint(m%x(2, a)*m%grid%planes/(2*pi)), m%stored) + 1, &
                 m%stored == 1)
-            h = [m%grid%r(2, k) - m%grid%r(1, k), m%grid%z(2, k) - m%grid%z(1, k)]
-            ! Neighbours may pass the edge of a target and end later.
-            reach = 2*pi*m%x(1, a)/m%grid%planes*norm2(m%b(:, a))/abs(m%b(2, a))
+            if (allocated(m%plate)) then
+                h = m%plate(:, 2, l) - m%plate(:, 1, l)
+                reach = m%length(l)
+            else
+                h = [m%grid%r(2, k) - m%grid%r(1, k), m%grid%z(2, k) - m%grid%z(1, k)]
+                ! Neighbours may pass the edge of a target and end later.
+                reach = 2*pi*m%x(1, a)/m%grid%planes*norm2(m%b(:, a))/abs(m%b(2, a))
+            end if
             legs = 0
             do j = 1, n
                 do i = 1, n
                     x = m%x(:, a)
-                    if (n > 1) x([1, 3]) = x([1, 3]) + h*(([i, j] - 0.5_dp)/n - 0.5_dp)
+                    ! Over the cell, or over the width of the flux tube in front of the plate.
+                    if (n > 1 .and. allocated(m%plate)) then
+                        x([1, 3]) = x([1, 3]) + h*((n*(j - 1) + i - 0.5_dp)/n**2 - 0.5_dp)
+                    else if (n > 1) then
+                        x([1, 3]) = x([1, 3]) + h*(([i, j] - 0.5_dp)/n - 0.5_dp)
+                    end if
                     if (.not. mesh_inside(wall, cartesian(x))) cycle
                     call strike(x, m%dir(l)*nint(sign(1.0_dp, m%b(2, a))), 2*reach, st)
                     if (st == 0) cycle

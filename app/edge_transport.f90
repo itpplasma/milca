@@ -21,12 +21,12 @@ program edge_transport_main
     use milca_edge_atomic_fits, only: bohdansky
     use milca_edge_atomic_readers, only: atomic_read_adf11, atomic_read_amjuel, &
         atomic_read_milca
-    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, BG_NF, BG_PHI, BG_N, BG_T, &
+    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_given, bg3d_cells, BG_NF, BG_PHI, BG_N, BG_T, &
         BG_U, BG_RHO
     use milca_edge_case, only: geometry_read, geometry_write, geometry_setup, field, mesh, &
         axis, tag_names
     use milca_edge_cooling_rate, only: cooling_species, cooling_rate_smooth, COOLING_OK
-    use milca_edge_cells, only: edge_cells_t, cells_build, cell_of, cell_volume, cell_centre
+    use milca_edge_cells, only: edge_cells_t, cells_build, cells_quads, cells_read, cell_of, cell_volume, cell_centre
     use milca_edge_impurity_mc, only: RATES_DATA
     use milca_edge_impurity_surface, only: imp_wall_t, wall_response, WALL_DATA_SET, &
         flux_maxwell_yield, emission_energy_max
@@ -35,6 +35,7 @@ program edge_transport_main
         sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
+    use milca_aligned_mesh, only: aligned_cells_t, aligned_build, aligned_onto, aligned_open, aligned_rims, aligned_corners
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, fa_from, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
@@ -201,6 +202,14 @@ program edge_transport_main
     ! viscosity (viscosity_ratio), power, density at the separatrix,
     ! loss = 1 - recycling and radiator. surface is a name of the wall, or empty.
     character(len=256) :: csv_dir = 'output', start_csv = '', probe_csv = ''
+    ! cells_file, if given, replaces the grid by cells along the magnetic surfaces of an axisymmetric
+    ! field: lines of '#', the number of corners and of cells, R Z [m] of each corner and the
+    ! numbers of the four corners of each cell. The sides between corners 1 and 2 and between 3 and
+    ! 4 lie on surfaces, the others across them, at a plate if no cell follows. The innermost
+    ! closed cells hold the state of the inner boundary of inner_at_m, and the conditions of outer_at_m
+    ! and private_at_m apply to the other sides without a neighbour. The particles see the plasma of
+    ! the cell they are in and none outside. grid_nodes only serve the radius.
+    character(len=256) :: cells_file = ''
     ! Every round of atom_rounds leaves <case_id>_rounds.dat. continue_rounds goes on from there
     ! if this file exists, also towards a larger atom_rounds.
     logical :: continue_rounds = .false.
@@ -224,7 +233,7 @@ program edge_transport_main
         density_place_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir, &
-        start_csv, probe_csv, continue_rounds
+        start_csv, probe_csv, continue_rounds, cells_file
     type(fa_mesh_t) :: m, radial
     type(fa_label_t) :: label
     type(flow_model_t) :: model, model1
@@ -261,6 +270,8 @@ program edge_transport_main
     real(dp), allocatable :: at_inner(:)
     real(dp) :: inner_rho = 0
     logical :: cut, hollow
+    !> Those of cells_file.
+    type(edge_cells_t) :: tiles
     !> Carbon of the wall: atoms and ions of every charge [m^-3] per node, ions into the wall [1/s]
     !> per charge and leg, yields of the fuel and of carbon.
     real(dp), allocatable :: carbon(:, :), carbon_lost(:, :)
@@ -869,10 +880,12 @@ contains
         real(dp), allocatable :: wider(:)
         type(fa_mesh_t) :: whole
         integer :: status, s
-        hollow = inner_at_m(1) > 0
+        hollow = inner_at_m(1) > 0 .or. cells_file /= ''
         cut = any([inner_at_m(1), outer_at_m(1), private_at_m(1)] > 0)
+        if (cells_file /= '' .and. (cut .or. field%periods /= 0)) error stop &
+            'edge_transport: cells_file needs an axisymmetric field and has its own surfaces'
         if (hollow .and. .not. (inner_density_m3 > 0 .and. potential)) error stop &
-            'edge_transport: inner_at_m needs inner_density_m3 and potential'
+            'edge_transport: an inner surface needs inner_density_m3 and potential'
         if (hollow .and. (neoclassical .or. ripple > 0 .or. density_separatrix_m3 > 0 .or. &
             (impurity_charge > 0 .and. .not. carbon_wall) .or. ion_markers > 0 .or. &
             probe_csv /= '')) &
@@ -892,29 +905,33 @@ contains
         ! Across the field 1 m^2/s, along it fast enough for a constant value on a line.
         call label_build(label, m, field, mesh, 1.0_dp, 1e7_dp, exit_m_s, dphi, lmax_m, ok)
         if (.not. ok) error stop 'edge_transport: radius'
-        ! The far plasma is colder than the model allows and carries no heat.
-        allocate (grid%keep(grid_nodes(1), grid_nodes(2), m%stored), source=.false.)
-        yes = plasma_nodes(m, label, vacuum)
-        if (particles_s > 0 .or. hollow) allocate (grid%open, source=grid%keep)
-        if (cut) call cut_plasma(yes)
-        do s = 1, m%stored
-            do j = 1, grid_nodes(2)
-                do i = 1, grid_nodes(1)
-                    if (m%id(i, j, s) == 0) cycle
-                    grid%keep(i, j, s) = yes(m%id(i, j, s))
-                    if (allocated(grid%open)) grid%open(i, j, s) = label%open(m%id(i, j, s))
+        if (cells_file /= '') then
+            call setup_cells()
+        else
+            ! The far plasma is colder than the model allows and carries no heat.
+            allocate (grid%keep(grid_nodes(1), grid_nodes(2), m%stored), source=.false.)
+            yes = plasma_nodes(m, label, vacuum)
+            if (particles_s > 0 .or. hollow) allocate (grid%open, source=grid%keep)
+            if (cut) call cut_plasma(yes)
+            do s = 1, m%stored
+                do j = 1, grid_nodes(2)
+                    do i = 1, grid_nodes(1)
+                        if (m%id(i, j, s) == 0) cycle
+                        grid%keep(i, j, s) = yes(m%id(i, j, s))
+                        if (allocated(grid%open)) grid%open(i, j, s) = label%open(m%id(i, j, s))
+                    end do
                 end do
             end do
-        end do
-        whole = m
-        call fa_build(m, field, mesh, grid, status)
-        if (status /= FA_OK) error stop 'edge_transport: mesh'
-        if (cut) then
-            ! The radius is that in the whole plasma.
-            call label_of_part(whole)
-        else
-            call label_build(label, m, field, mesh, 1.0_dp, 1e7_dp, exit_m_s, dphi, lmax_m, ok)
-            if (.not. ok) error stop 'edge_transport: radius'
+            whole = m
+            call fa_build(m, field, mesh, grid, status)
+            if (status /= FA_OK) error stop 'edge_transport: mesh'
+            if (cut) then
+                ! The radius is that in the whole plasma.
+                call label_of_part(whole)
+            else
+                call label_build(label, m, field, mesh, 1.0_dp, 1e7_dp, exit_m_s, dphi, lmax_m, ok)
+                if (.not. ok) error stop 'edge_transport: radius'
+            end if
         end if
         print '(a, i9)', ' nodes with plasma', m%n
         model%mass(2) = mass_kg
@@ -963,6 +980,7 @@ contains
             end associate
         end do
         if (cut) call cut_model(whole)
+        if (hollow) call hold_inner()
         if (exchange_rho > 0) model%coupled = merge(1.0_dp, 0.0_dp, label%rho > exchange_rho)
         model%d = merge(d_core_m2_s, d_edge_m2_s, label%rho < 1)
         if (flute_limit > 1) then
@@ -980,6 +998,49 @@ contains
             model%heat(s, :) = model%heat(s, :)*power_w(s)/sum(model%heat(s, :))
         end do
     end subroutine setup_nodes
+
+    ! Mesh of the cells in cells_file with the radius of that in (R, Z). The innermost closed cells
+    ! hold the state of the inner surface.
+    subroutine setup_cells()
+        type(fa_mesh_t) :: whole
+        type(aligned_cells_t) :: cells
+        integer, allocatable :: edge(:, :)
+        real(dp), allocatable :: here(:, :)
+        logical :: same
+        call cells_read(cells_file, cells%corner, cells%cell, ok)
+        if (.not. ok) error stop 'edge_transport: cells_file'
+        whole = m
+        call aligned_build(m, field, cells, st)
+        if (st /= FA_OK) error stop 'edge_transport: the cells of cells_file make no mesh'
+        m%grid%planes = planes; m%grid%substeps = substeps
+        call aligned_onto(m, field, mesh, st)
+        if (st /= FA_OK) error stop 'edge_transport: cells_file ends apart from the wall'
+        allocate (here(4, m%n))
+        call fa_from(m, whole%x, reshape([(label%rho(i), label%u(i), label%reach(:, i), &
+            i=1, whole%n)], [4, whole%n]), here, same)
+        label%open = aligned_open(m); label%u = here(2, :); label%reach = here(3:, :)
+        call aligned_rims(m, cells, model%passing, model%core, edge, model%leak, outward, model%deep, &
+            model%beside, model%share)
+        if (.not. any(model%core) .or. all(model%core)) error stop &
+            'edge_transport: cells_file needs closed cells around the inner surface and more'
+        ! The fit mixes cells on both sides of the separatrix.
+        label%rho = merge(max(here(1, :), 1 + 1e-6_dp), min(here(1, :), 1 - 1e-6_dp), label%open)
+        inner_rho = maxval(label%rho, mask=model%core)
+        label%rho = merge(label%rho, max(label%rho, inner_rho), model%core)
+        model%leaks = side_leak
+        model%behind = model%core
+        model%gauge = merge(m%vol, 0.0_dp, model%core)/sum(m%vol, mask=model%core)
+        call cells_quads(tiles, aligned_corners(cells), cells%cell, edge)
+        print '(a, f8.3)', ' area of the outer boundary [m2]', sum(model%leak)
+    end subroutine setup_cells
+
+    ! Density and heat of the plasma with an inner surface.
+    subroutine hold_inner()
+        model%aim = log(inner_density_m3)
+        model%ln_core = model%aim
+        where (model%behind) model%ln_n = model%ln_core
+        model%heat = spread(merge(m%vol, 0.0_dp, model%core), 1, 2)
+    end subroutine hold_inner
 
     ! Nodes yes of the whole plasma that lie between the surfaces through inner_at_m, outer_at_m
     ! and private_at_m, and those behind the inner one that carry the flux to it.
@@ -1092,10 +1153,6 @@ contains
                     model%gauge(m%id(i, j, 1)) = at_inner(a)
                 end do
             end do
-            model%aim = log(inner_density_m3)
-            model%ln_core = model%aim
-            where (model%behind) model%ln_n = model%ln_core
-            model%heat = spread(merge(m%vol, 0.0_dp, model%core), 1, 2)
         end if
         if (max(outer_at_m(1), private_at_m(1)) <= 0) return
         allocate (model%passing(size(m%past, 2)), source=0)
@@ -1254,12 +1311,14 @@ contains
         call row('power_exchange_W', state%exchange, 0.0_dp)
         call row('power_W_side', sum(state%side), 0.0_dp)
         call row('power_W_ions_side', state%side(2), 0.0_dp)
-        if (cut .and. allocated(flow%y)) then
+        if ((cut .or. hollow) .and. allocated(flow%y)) then
             call row('inner_rho', inner_rho, 0.0_dp)
             call row('power_W_electrons_inner', flow%inner(1), 0.0_dp)
             call row('power_W_ions_inner', flow%inner(2), 0.0_dp)
             call row('ions_inner_s', flow%inner(3), 0.0_dp)
             call row('ions_side_s', flow%side(3), 0.0_dp)
+            ! Drifts may bring more in through a surface than they take out, which are no atoms.
+            call row('ions_entering_side_s', sum(leaked()) - flow%side(3), 0.0_dp)
         end if
         if (allocated(model%atoms)) then
             associate (a => exp(flow%y(size(flow%y, 1), :)))
@@ -1678,8 +1737,19 @@ contains
         integer, intent(in) :: seed
         real(dp) :: r(grid_nodes(1)), z(grid_nodes(2)), dr, dz
         integer :: nk
-        call plasma_on_grid(bg, 2, r, z, dr, dz, nk)
-        call plasma_on_grid(electrons, 1, r, z, dr, dz, nk)
+        if (cells_file /= '') then
+            call plasma_in_cells(bg, 2)
+            call plasma_in_cells(electrons, 1)
+            cells = tiles
+            dr = thickness()
+        else
+            call plasma_on_grid(bg, 2, r, z, dr, dz, nk)
+            call plasma_on_grid(electrons, 1, r, z, dr, dz, nk)
+            call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
+                z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
+            if (cut) cells%empty = reshape(spread(beyond == BEYOND_OUTER .or. &
+                beyond == BEYOND_PRIVATE, 2, cells%planes), [cells%n])
+        end if
         space%field => field; space%mesh => mesh; space%bg => bg
         plasma%bg => bg; plasma%electrons => electrons
         plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
@@ -1688,11 +1758,38 @@ contains
         control%until_ionised = .true.; control%t_max = 1
         control%dt_factor = 1; control%step_length = dr; control%seed = seed
         if (hollow) control%core_depth = 1 - inner_rho
-        call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
-            z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
-        if (cut) cells%empty = reshape(spread(beyond == BEYOND_OUTER .or. beyond == BEYOND_PRIVATE, 2, &
-            cells%planes), [cells%n])
     end subroutine atoms_in_plasma
+
+    ! The state of the cell that holds a particle, without a mean over the separatrix. Particles end
+    ! in the innermost cells.
+    subroutine plasma_in_cells(bg, species)
+        type(edge_bg3d_t), intent(out) :: bg
+        integer, intent(in) :: species
+        real(dp) :: values(BG_NF, m%n), rest(BG_NF, 2)
+        values = 0; rest = 0
+        values(BG_N, :) = exp(flow%y(3, :))
+        if (species == 1) values(BG_N, :) = values(BG_N, :)*[(exp(model%richer(1, i)), i=1, m%n)]
+        values(BG_T, :) = qe*exp(flow%y(species, :))
+        values(BG_U, :) = speed*flow%y(4, :)
+        values(BG_PHI, :) = volt*flow%y(5, :)
+        values(BG_RHO, :) = merge(-1.0_dp, label%rho - 1, model%behind)
+        rest(BG_N, 1) = inner_density_m3
+        rest(BG_T, :) = qe; rest(BG_RHO, 1) = -1; rest(BG_RHO, 2) = 1
+        call bg3d_cells(bg, tiles, values, rest, st)
+        if (st /= 0) error stop 'edge_transport: plasma of the particles'
+    end subroutine plasma_in_cells
+
+    ! Mean width [m] of the cells across the surfaces, weighted by their number.
+    real(dp) function thickness()
+        integer :: a
+        thickness = 0
+        do a = 1, m%n
+            associate (p => tiles%corner(:, tiles%quad(:, a)))
+                thickness = thickness + m%vol(a)/(pi*m%x(1, a)*(norm2(p(:, 2) - p(:, 1)) + &
+                    norm2(p(:, 4) - p(:, 3))))/m%n
+            end associate
+        end do
+    end function thickness
 
     ! Sums of the cells next to each node. Atoms end at the inner boundary, so what they do in a cell
     ! across it belongs to the nodes of the plasma.
@@ -1710,6 +1807,12 @@ contains
         turn = 2*pi/max(field%periods, 1)
         do l = 1, cells%n
             if (.not. any(abs(cell(:, l)) > 0)) cycle
+            if (allocated(cells%quad)) then
+                if (plasma(l)) then
+                    tally(:, l) = tally(:, l) + cell(:, l)
+                    cycle
+                end if
+            end if
             x = cell_centre(cells, l)
             x = [hypot(x(1), x(2)), modulo(atan2(x(2), x(1)), turn), x(3)]
             k = minloc((m%x(1, :) - x(1))**2 + (m%x(3, :) - x(3))**2 + merge(0.0_dp, &

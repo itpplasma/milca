@@ -25,12 +25,13 @@ module milca_edge_background_3d
         tensor_bspline_eval, tensor_bspline_eval_grad
     use milca_edge_background, only: b1_t, b1_state_t, b1_setup, b1_tube_point, B1_OK
     use milca_edge_field, only: edge_field_t
+    use milca_edge_cells, only: edge_cells_t, cell_of, cell_in_hole
     use milca_edge_targets, only: edge_mesh_t, mesh_inside
     use milca_edge_fieldline, only: fieldline_follow, fieldline_point, fieldline_step, LINE_HIT, &
         LINE_OPEN_END
     implicit none
     private
-    public :: edge_bg3d_t, bg3d_build, bg3d_given, bg3d_core, bg3d_eval, bg3d_label, rho_cap
+    public :: edge_bg3d_t, bg3d_build, bg3d_given, bg3d_cells, bg3d_core, bg3d_eval, bg3d_label, rho_cap
 
     integer, parameter, public :: BG3D_OK = 0, BG3D_BAD_INPUT = 1, BG3D_B1_FAILED = 2
     !> Components of the interpolated background.
@@ -53,6 +54,10 @@ module milca_edge_background_3d
         integer, allocatable :: niface(:)
         logical, allocatable :: open(:, :, :), inside(:, :, :)
         type(tensor_bspline_t) :: spline
+        !> One state per quadrilateral of cells instead, and those in the hole in their middle, 1,
+        !> and outside of them, 2.
+        type(edge_cells_t) :: cells
+        real(dp), allocatable :: state(:, :), rest(:, :)
     end type
 contains
 
@@ -195,6 +200,20 @@ contains
         bg%rho = values(BG_RHO, :, :, :)
         call interpolate(bg, status)
     end subroutine bg3d_given
+
+    !> Background with the state(:, n) in the quadrilateral n of cells, constant as the tallies are,
+    !> and rest(:, 1) in the hole in their middle and rest(:, 2) outside of them.
+    subroutine bg3d_cells(bg, cells, state, rest, status)
+        type(edge_bg3d_t), intent(out) :: bg
+        type(edge_cells_t), intent(in) :: cells
+        real(dp), intent(in) :: state(:, :), rest(:, :)
+        integer, intent(out) :: status
+        status = BG3D_BAD_INPUT
+        if (.not. allocated(cells%quad)) return
+        if (any(shape(state) /= [BG_NF, cells%n]) .or. any(shape(rest) /= [BG_NF, 2])) return
+        bg%cells = cells; bg%state = state; bg%rest = rest
+        status = BG3D_OK
+    end subroutine bg3d_cells
 
     !> Profiles of the closed region. The mean of the distance to its boundary
     !> along a field line is constant on nested surfaces, islands and
@@ -384,6 +403,16 @@ contains
         real(dp) :: p(3, 1), f1(BG_NF, 1), d1(3, BG_NF, 1), d2(2, BG_NF, 1), r, c, s
         integer :: k
         type(fortnum_status_t) :: fs
+        if (allocated(bg%state)) then
+            if (present(df)) df = 0
+            k = cell_of(bg%cells, x)
+            if (k > 0) then
+                f = bg%state(:, k)
+            else
+                f = bg%rest(:, merge(1, 2, cell_in_hole(bg%cells, x)))
+            end if
+            return
+        end if
         r = sqrt(x(1)**2 + x(2)**2)
         c = x(1)/r
         s = x(2)/r

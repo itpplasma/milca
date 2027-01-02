@@ -95,7 +95,13 @@ end module heat_3d_case
 program test_heat_3d
     use heat_3d_case
     use milca_heat_3d
-    use milca_aligned_mesh, only: aligned_cells_t, aligned_build
+    use milca_aligned_mesh, only: aligned_cells_t, aligned_build, aligned_onto, aligned_open, &
+        aligned_rims, aligned_corners
+    use milca_edge_cells, only: edge_cells_t, cells_quads, cells_read, cell_of, cell_empty, &
+        cell_in_hole, cell_volume, cell_centre, cells_draw
+    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_cells, bg3d_eval, BG_NF
+    use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_psin, SOLOVEV_SN, SOLOVEV_OK
+    use edge_cells_grid, only: single_null_cells, CLOSED_CELL, OUTER_CELL, PRIVATE_CELL
     use milca_flow_3d
     use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
         wall_load, flute_factor
@@ -198,6 +204,9 @@ program test_heat_3d
         call aligned()
     case ('aligned_drift')
         call aligned_drift()
+    case ('cells_file')
+        call cells_of_file()
+        call cells_of_single_null()
     case ('pollution')
         call pollution()
     case ('island')
@@ -3804,6 +3813,235 @@ contains
         print '(a, 2es11.2)', 'E x B along and across the surfaces of the potential', top(:2)
         call require(top(1) > 0 .and. top(2) < 1e-12_dp*top(1), 'no flow across the surfaces')
     end subroutine aligned_drift
+
+    ! A ring of cells from a file: every point in one cell, the volumes those of polygons turned
+    ! around the axis, 2 pi R0 N/2 sin(2 pi/N) (b^2 - a^2), random points uniform in the volume,
+    ! and a flow along B that leaves against the density, whatever the sign of B_phi.
+    subroutine cells_of_file()
+        use fortnum_rng, only: rng_t, rng_uniform
+        integer, parameter :: layers = 4, around = 24, many = 40000
+        real(dp), parameter :: r0 = 1.65_dp, a = 0.2_dp, b = 0.5_dp, turn = 0.3_dp, h = 1e-4_dp
+        type(edge_cells_t) :: c
+        type(edge_bg3d_t) :: bg
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(rng_t) :: g
+        real(dp), allocatable :: corner(:, :), state(:, :), y(:, :), r(:, :, :)
+        integer, allocatable :: quad(:, :), edge(:, :)
+        real(dp) :: x(3), u(2), f(BG_NF), rest(BG_NF, 2), mean(3), rho, off, exact, b3(3), up
+        integer :: i, j, k, n, unit, place, sign1
+        logical :: ok
+        open (newunit=unit, file='cells_ring.txt', status='replace', action='write')
+        write (unit, '(a/a)') '# ring', '# of cells'
+        write (unit, *) (layers + 1)*around, layers*around
+        do i = 0, layers
+            do j = 0, around - 1
+                write (unit, *) r0 + (a + (b - a)*i/layers)*cos(2*pi*j/around + turn), &
+                    (a + (b - a)*i/layers)*sin(2*pi*j/around + turn)
+            end do
+        end do
+        do i = 0, layers - 1
+            do j = 0, around - 1
+                k = modulo(j + 1, around) - j
+                n = i*around + j + 1
+                write (unit, *) n + k, n, n + around, n + around + k
+            end do
+        end do
+        close (unit)
+        call cells_read('cells_ring.txt', corner, quad, ok)
+        call require(ok, 'file of cells')
+        open (newunit=unit, file='cells_ring.txt', status='old')
+        close (unit, status='delete')
+        edge = reshape([(j, modulo(j, around) + 1, j=1, around)], [2, around])
+        call cells_quads(c, corner, quad, edge)
+        off = sum([(cell_volume(c, n), n=1, c%n)])/(pi*r0*around*sin(2*pi/around)*(b**2 - a**2)) - 1
+        call require(abs(off) < 1e-13_dp, 'volume of the ring')
+
+        ! The layer and the sector of a point between rings of straight sides.
+        do i = 1, many
+            call rng_uniform(g, u(1)); call rng_uniform(g, u(2))
+            u = 1.2_dp*b*(2*u - 1)
+            rho = modulo(atan2(u(2), u(1)) - turn, 2*pi)*around/(2*pi)
+            j = int(rho)
+            ! Distance from the centre across the side, as the minor radius of its corners.
+            rho = hypot(u(1), u(2))*cos((rho - j - 0.5_dp)*2*pi/around)/cos(pi/around)
+            k = floor((rho - a)/(b - a)*layers)
+            place = merge(k*around + j + 1, 0, k >= 0 .and. k < layers)
+            call rng_uniform(g, up)
+            x = [(r0 + u(1))*cos(6*up), (r0 + u(1))*sin(6*up), u(2)]
+            call require(cell_of(c, x) == place, 'cell of a point')
+            call require(cell_in_hole(c, x) .eqv. rho < a, 'hole')
+            call require(cell_empty(c, x) .eqv. rho > b, 'outside')
+        end do
+        ! Points on the sides belong to one of both cells.
+        do n = 1, c%n
+            do j = 1, 4
+                u = (corner(:, quad(j, n)) + corner(:, quad(modulo(j, 4) + 1, n)))/2
+                if (norm2(u - [r0, 0.0_dp]) > 0.98_dp*b .or. norm2(u - [r0, 0.0_dp]) < 1.02_dp*a) cycle
+                call require(cell_of(c, [u(1), 0.0_dp, u(2)]) > 0, 'point on a side')
+            end do
+        end do
+        ! Mean place of random points, known to the width over the root of their number.
+        do n = 1, c%n, 7
+            mean = 0
+            do i = 1, many
+                call cells_draw(c, n, g, x)
+                if (i < 200) call require(cell_of(c, x) == n, 'random point in its cell')
+                mean = mean + [hypot(x(1), x(2)), 0.0_dp, x(3)]/many
+            end do
+            call require(norm2(mean - cell_centre(c, n)) < 5*0.05_dp/sqrt(real(many, dp)), &
+                'random points in a cell')
+        end do
+
+        ! The particles see the state of their cell, without a transition.
+        state = spread([(real(i, dp), i=1, BG_NF)], 2, c%n)*spread([(real(n, dp), n=1, c%n)], 1, BG_NF)
+        rest = reshape([(-1.0_dp, i=1, BG_NF), (-2.0_dp, i=1, BG_NF)], [BG_NF, 2])
+        call bg3d_cells(bg, c, state, rest, i)
+        call require(i == 0, 'background of cells')
+        do j = 0, 2*layers + 1
+            ! Next to both sides of every surface.
+            rho = (a + (b - a)*(j/2)/layers)*cos(pi/around) + merge(-1e-9_dp, 1e-9_dp, modulo(j, 2) == 0)
+            x = [r0 + rho*cos(turn + pi/around), 0.0_dp, rho*sin(turn + pi/around)]
+            call bg3d_eval(bg, x, f)
+            k = (j + 1)/2
+            if (k == 0) call require(all(abs(f - rest(:, 1)) <= 0), 'state in the hole')
+            if (k > layers) call require(all(abs(f - rest(:, 2)) <= 0), 'state outside')
+            if (k > 0 .and. k <= layers) &
+                call require(all(abs(f - state(:, (k - 1)*around + 1)) <= 0), 'state of a cell')
+        end do
+
+        ! div(n u b) = n u (b . grad ln n - b . grad |B|/|B|) for a constant u along B.
+        do sign1 = -1, 1, 2
+            field%r0 = r0; field%f = 4*sign1; field%q0 = 3; field%q2 = 0
+            call circle_cells(m, field, [0.1_dp, 0.4_dp], 12, 96, 0.0_dp)
+            call uniform_model(m, model)
+            allocate (y(5, m%n), r(5, m%n, 2))
+            do k = 1, 2
+                do i = 1, m%n
+                    y(:, i) = [log(50.0_dp), log(50.0_dp), log(1e19_dp) + 2*m%x(3, i), 0.1_dp*(3 - 2*k), &
+                        0.0_dp]
+                end do
+                call flow_residual(m, model, y, r(:, :, k), ok)
+                call require(ok, 'flow on a ring')
+            end do
+            off = 0; rho = 0
+            do i = 2*96 + 1, m%n - 2*96
+                b3 = m%b(:, i)/norm2(m%b(:, i))
+                x = [m%x(1, i), 0.0_dp, m%x(3, i)]
+                call field%eval(x + h*[b3(1), 0.0_dp, b3(3)], mean, j)
+                up = norm2(mean)
+                call field%eval(x - h*[b3(1), 0.0_dp, b3(3)], mean, j)
+                exact = 0.1_dp*speed*exp(y(3, i))*(2*b3(3) - log(up/norm2(mean))/(2*h))
+                off = max(off, abs((r(3, i, 1) - r(3, i, 2))/(2*100*qe*m%vol(i)) - exact))
+                rho = max(rho, abs(exact))
+            end do
+            print '(a, i3, es11.2)', 'flow along B out of the cells, sign of B_phi, error', sign1, off/rho
+            call require(off < 0.02_dp*rho, 'flow along B')
+            deallocate (y, r)
+        end do
+    end subroutine cells_of_file
+
+    ! Cells around a single null. Which end at a plate, which lie at the inner, the outer and the
+    ! private surface, how far these are, where the legs meet the wall and what it receives.
+    subroutine cells_of_single_null()
+        integer, parameter :: layers(3) = [8, 6, 4]
+        real(dp), parameter :: eps = 0.32_dp, kappa = 1.7_dp, delta = 0.33_dp, floor_z = -1.1_dp, &
+            slope(2) = [0.7_dp, -0.4_dp]
+        type(edge_solovev_t) :: sv
+        type(aligned_cells_t) :: cells
+        type(edge_cells_t) :: tiles
+        type(fa_mesh_t) :: m, m2
+        type(edge_mesh_t) :: wall, far
+        integer, allocatable :: kind(:), layer(:), surface(:), edge(:, :), beside(:, :)
+        logical, allocatable :: core(:)
+        real(dp), allocatable :: area(:), normal(:, :), depth(:), share(:, :), load(:, :), power(:, :), &
+            flux(:)
+        real(dp) :: xl(2), off, line(1), place(2)
+        integer :: st, a, l, t, i
+        xl = [1 - 1.1_dp*delta*eps, -1.1_dp*kappa*eps]
+        sv%r0 = 1.65_dp; sv%b0 = -2.5_dp; sv%psi0 = 5
+        call solovev_fit(sv, SOLOVEV_SN, eps, kappa, delta, xl, [xl(1), -xl(2)], 0.0_dp, st)
+        call require(st == SOLOVEV_OK, 'equilibrium')
+        call single_null_cells(sv, floor_z, 48, 6, layers, [0.15_dp, 0.04_dp, 0.01_dp], cells, &
+            kind, layer)
+        call aligned_build(m, sv, cells, st)
+        call require(st == FA_OK, 'mesh around a single null')
+        call require(all(aligned_open(m) .eqv. kind /= CLOSED_CELL), 'cells of open tubes')
+        call aligned_rims(m, cells, surface, core, edge, area, normal, depth, beside, share)
+        call require(all(core .eqv. (kind == CLOSED_CELL .and. layer == layers(1))), 'inner cells')
+        call require(size(edge, 2) == count(core), 'sides of the hole')
+        call require(all((area > 0) .eqv. (kind == OUTER_CELL .and. layer == layers(2))), 'outer cells')
+        do l = 1, size(surface)
+            a = m%rim(1, l)
+            t = 0
+            if (kind(a) == OUTER_CELL .and. layer(a) == layers(2)) t = 1
+            if (kind(a) == PRIVATE_CELL .and. layer(a) == layers(3)) t = 2
+            call require(surface(l) == t .or. (surface(l) == 0 .and. m%near(a)), 'surface of a side')
+        end do
+        call require(count(surface == 1) == count(area > 0) .and. count(surface == 2) == &
+            count(kind == PRIVATE_CELL .and. layer == layers(3)), 'sides at the surfaces')
+
+        ! The flux at a side from that in the cells, both as means of their corners. Below the X-point
+        ! the distance from it is the root of the flux, and the four layers have the widths 0.5, 0.207,
+        ! 0.159 and 0.134. The two behind the last one give 2*0.134/(0.207 + 0.159) of its gradient.
+        allocate (flux(m%n))
+        do a = 1, m%n
+            flux(a) = sum([(solovev_psin(sv, cells%corner(:, cells%cell(i, a))), i=1, 4)])/4
+        end do
+        off = 0
+        do l = 1, size(surface)
+            a = m%rim(1, l)
+            if (surface(l) == 0) cycle
+            call require(depth(a) > 0, 'distance of the surface')
+            line(1) = 1 + merge(0.04_dp, -0.01_dp, surface(l) == 1)
+            off = max(off, abs(dot_product(share(:, l), flux(beside(:, l))) - line(1))/ &
+                abs(flux(a) - line(1)))
+        end do
+        print '(a, es11.2)', 'error of the flux at the surfaces over its change from the cell', off
+        call require(off < 1 - 2*0.134_dp/(0.207_dp + 0.159_dp) + 0.03_dp, 'flux at the surfaces')
+
+        ! The floor of triangles 5 mm wide takes what the legs carry, where their tubes end.
+        call mesh_add_revolution(wall, 1, reshape([1.0_dp, floor_z, (1.3_dp + 0.005_dp*i, floor_z, &
+            i=0, 60), 2.35_dp, floor_z, 2.35_dp, 1.1_dp, 1.0_dp, 1.1_dp, 1.0_dp, floor_z], [2, 66]), &
+            0.0_dp, 2*pi, 360)
+        call mesh_finalize(wall, 64)
+        call aligned_onto(m, sv, wall, st)
+        call require(st == FA_OK, 'plates on the wall')
+        ! A particle that starts within a few percent of the cell beyond its plate is in it.
+        call cells_quads(tiles, aligned_corners(cells), cells%cell, edge)
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            xl = m%xend([1, 3], l) + 0.05_dp*2*(m%xend([1, 3], l) - m%x([1, 3], m%from(l)))
+            call require(cell_of(tiles, [xl(1), 0.0_dp, xl(2)]) == m%from(l), 'cell beyond a plate')
+        end do
+        call mesh_add_revolution(far, 1, reshape([1.0_dp, floor_z - 0.01_dp, 2.35_dp, floor_z - 0.01_dp, &
+            2.35_dp, 1.1_dp, 1.0_dp, 1.1_dp, 1.0_dp, floor_z - 0.01_dp], [2, 5]), 0.0_dp, 2*pi, 360)
+        call mesh_finalize(far, 64)
+        m2 = m
+        call aligned_onto(m2, sv, far, st)
+        call require(st /= FA_OK, 'plates apart from the wall')
+        m%grid%planes = 16; m%grid%substeps = 4
+        allocate (power(1, m%nlegs), load(1, wall%ntri))
+        power(1, :) = merge(real([(l, l=1, m%nlegs)], dp), 0.0_dp, m%tri > 0)
+        call wall_load(m, power, sv, wall, 5, load)
+        call require(abs(sum(load)/sum(power) - 1) < 1e-12_dp, 'load of the legs')
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            call require(abs(sum(wall%v(3, :, m%tri(l)))/3 - floor_z) < 1e-9_dp, 'leg on the floor')
+        end do
+        ! The mean place, known to half of a triangle.
+        place = [sum(load(1, :)*hypot(sum(wall%v(1, :, :), 1), sum(wall%v(2, :, :), 1))/3), &
+            sum(power(1, :)*sum(m%plate(1, :, :), 1)/2)]/sum(power)
+        print '(a, 2f8.4)', 'mean place of the loads and the plates', place
+        call require(abs(place(1) - place(2)) < 2.5e-3_dp, 'place of the load')
+        do t = 1, wall%ntri
+            if (.not. load(1, t) > 0) cycle
+            place(1) = hypot(sum(wall%v(1, :, t)), sum(wall%v(2, :, t)))/3
+            call require(any(m%tri > 0 .and. abs(place(1) - sum(m%plate(1, :, :), 1)/2) < 5e-3_dp + &
+                abs(m%plate(1, 2, :) - m%plate(1, 1, :))/2), 'load between the plates')
+        end do
+    end subroutine cells_of_single_null
 
     ! With tilt the solution does not depend on phi.
     pure real(dp) function exact(x, tilt) result(t)

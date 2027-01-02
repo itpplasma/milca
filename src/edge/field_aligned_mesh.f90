@@ -86,6 +86,8 @@ module milca_field_aligned_mesh
         integer, allocatable :: door(:)
         real(dp), allocatable :: doorway(:), ending(:)
         real(dp), allocatable :: part(:)    !< of a leg in the legs next to the same cell
+        !> Ends (R, Z) of the sides where the legs of cells along the surfaces meet a plate.
+        real(dp), allocatable :: plate(:, :, :)
         !> Nodes whose line meets the wall within one step.
         logical, allocatable :: near(:)
     end type
