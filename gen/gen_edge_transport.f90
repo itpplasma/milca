@@ -34,7 +34,7 @@ program gen_edge_transport
     type(leaf_writer_t) :: w
     type(expr_t) :: re, ri, la, lb, ya, yb, kap0, p, qe, m, alf, lc, s, area, tm, n, v, qsh, q, wide, bar, &
         power, li, yi, chi, caa, cab, cbb, fa, fb, mi, z, ye, ze, zi, up, ea, eb, ia, ib, ei, &
-        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, &
+        ii, ua, ub, ui, aa, ab, te, ti, gas, c, u, d, eta, fast, along, &
         x, lam, ph, pa, pb, pi, ni, na, nb, lim, sh, ga, gb, eta0, alp, hs, hot
 
 
@@ -170,8 +170,18 @@ program gen_edge_transport
     ! impurity, move with these ions.
     re = sym('re'); ri = sym('ri')
     c = qe*(re*exp(ze) + ri*exp(zi))
-    n = exp(li)*(qe*(re*exp(ye) + ri*exp(yi)) + mi*u**2)/(2*c)
-    gas = area*n*sqrt(c/mi)
+    ! Ions arrive with the speed of sound, of which the flow along the field has the share sl
+    ! and E x B the rest. Momentum along the field that E x B brings on the way is that of the
+    ! flow at the node with the rest of the speed of sound. Where both are faster than sound
+    ! already at the node, ions leave with this speed fast c. A wall that took its ions with c only would take
+    ! less than their mean momentum and so speed up the rest without end.
+    lim = sym('sl')
+    fast = sqrt(mi/c)*u - lim
+    fast = 1 + (fast + sqrt(fast**2 + rat(1_8, 100_8)))/2
+    along = lim + fast - 1
+    n = exp(li)*(qe*(re*exp(ye) + ri*exp(yi)) + sym('on')*mi*u**2 + (1 - lim)*sqrt(mi*c)*u)/((1 + along*fast)*c)
+    power = area*n*sqrt(c/mi)
+    gas = power*along
     fa = re*gas*qe*exp(ze)*(log(n) + ze - li - ye)
     fb = ri*gas*qe*exp(zi)*(log(n) + zi - li - yi)
     ! Random electrons balance sonic ions at a barrier lam that falls with the speed of the
@@ -181,20 +191,26 @@ program gen_edge_transport
     ! No more electrons than the random flux reach a sheath without a barrier, so the barrier
     ! is the positive part of x, rounded over a tenth of the temperature.
     bar = (x + sqrt(x**2 + rat(1_8, 100_8)))/2
-    d = re*gas*exp(lam - bar)
-    ti = qe*(re*gas - d)
+    ! E x B carries no current. It brings the heat 5/2 Te or gami Ti of each of its particles to the
+    ! sheath, and the flow along the field the rest. The electrons that the sheath then sends back
+    ! along the field, eb, have the temperature of the wall.
+    d = re*power*exp(lam - bar)
+    ti = qe*(re*power*fast - d)
     tm = (exp(ye) + exp(ze))/2
     ! The thermal force of electrons falls with their conduction where alf limits both.
     alp = sym('alp')/limiter(heat_ratio(ye, ze, re*exp(li), exp(ye)))
     te = ph + tm*(log(n) - li) + (1 + alp)*(exp(ze) - exp(ye)) - x*exp(ze)
-    call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x'], &
+    call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x', 'sl'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
-        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs'], &
-        [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o'], &
-        [gas, gas*c/2, fa, fb, &
-        rat(5_8, 2_8)*re*gas*qe*exp(ye) - (rat(5_8, 2_8) + alp)*exp(ye)*ti, &
+        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on'], &
+        [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o', 'mo', 'all', 'eb', &
+        'mu'], &
+        [gas, gas*c*along**2/2, fa, fb, &
+        rat(5_8, 2_8)*re*power*fast*qe*exp(ye) - (rat(5_8, 2_8) + alp)*exp(ye)*ti, &
         rat(5_8, 2_8)*ri*gas*qe*exp(yi), (sym('two') + bar)*d*qe*exp(ze), sym('gami')*ri*gas*qe*exp(zi), ti, &
-        ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(re*exp(li))*te])
+        ti*(ph - x*exp(ze)), ti*x*exp(ze), sym('tube')/s*conductivity(re*exp(li))*te, &
+        area*(n*(1 + along**2)*c - exp(li)*qe*(re*exp(ye) + ri*exp(yi))), power, rat(5_8, 2_8)*re*(1 - lim)*power*qe*exp(ze), &
+        gas*sqrt(mi*c)])
 
     ! Ohm's law along the field.
     pa = sym('pa'); pb = sym('pb')

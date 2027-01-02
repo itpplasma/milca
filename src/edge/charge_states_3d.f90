@@ -11,7 +11,7 @@ module milca_charge_states_3d
         impurity_fluid_force
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
-    use milca_flow_3d, only: speed, volt
+    use milca_flow_3d, only: speed, volt, plate_slip
     use milca_transport_profiles, only: fa_diffusion
     implicit none
     private
@@ -54,7 +54,7 @@ contains
         type(csc_t) :: a, across, step, back, flux, along
         type(fortsparse_status_t) :: st
         real(dp), allocatable :: v(:), x(:), b(:), give(:, :), take(:, :), size1(:), &
-            conduct(:, :)
+            conduct(:, :), slip(:), rest(:, :)
         integer, allocatable :: row(:), col(:), r2(:), c2(:)
         integer :: z, k, l, i, at, top, round, held
         !> Drifts of every charge and the largest exchange between cells that they ask for.
@@ -64,7 +64,11 @@ contains
         integer, parameter :: rounds = 30
         z = size(imp%ionisation, 1) + 1
         allocate (give(z, m%nlegs), take(z, m%nlegs), conduct(z, m%nlegs))
-        call leg_fluxes(m, imp, y, give, take, conduct)
+        allocate (slip(m%n), rest(2, m%n))
+        slip = 1
+        if (allocated(imp%drift)) call plate_slip(m, imp%drift, [(sound_at(imp, y, i), i=1, m%n)], &
+            y(5, :), slip, rest(1, :), rest(2, :))
+        call leg_fluxes(m, imp, y, slip, give, take, conduct)
         ! What leaves the node arrives at the nodes around the far end. The conduction takes the
         ! density there with the accurate weights: d_k exceeds D by five orders, and positive
         ! weights would spread the ions across the field like a D of this size. The flow
@@ -77,7 +81,7 @@ contains
         ! With no conduction along the field only the part across it remains.
         call fa_diffusion(m, tiny(1.0_dp), imp%d, 1.0_dp, across)
         ! Every charge: transport in the nodes and to the neighbours, side and reactions.
-        top = z*(size(across%val) + 6*m%n + &
+        top = z*(size(across%val) + 7*m%n + &
             m%nlegs + 3*size(m%node))
         call csc_matmul(back, step, along, st)
         top = top + z*size(along%val)
@@ -112,6 +116,8 @@ contains
             do i = 1, m%n
                 if (imp%decay > 0) call put(at + i, at + i, m%side(i)*imp%d(i)/imp%decay)
                 if (allocated(imp%leak)) call put(at + i, at + i, imp%leak(i)*sound_at(imp, y, i))
+                ! What E x B brings to a cell at the wall enters the sheath there.
+                call put(at + i, at + i, (1 - slip(i))*m%ending(i)*sound_at(imp, y, i))
                 if (k == z) cycle
                 call put(at + i, at + i, size1(i)*imp%ionisation(k, i))
                 call put(at + m%n + i, at + i, -size1(i)*imp%ionisation(k, i))
@@ -139,7 +145,11 @@ contains
         n = transpose(reshape(x, [m%n, z]))
         wall = 0
         do l = 1, m%nlegs
-            if (m%tri(l) > 0) wall(:, l) = give(:, l)*n(:, m%from(l))
+            if (m%tri(l) == 0) cycle
+            wall(:, l) = give(:, l)*n(:, m%from(l))
+            i = m%door(l)
+            if (i > 0) wall(:, l) = wall(:, l) + (1 - slip(i))*sound_at(imp, y, i)* &
+                m%ending(i)*m%part(l)*n(:, i)
         end do
     contains
         subroutine add(part)
@@ -278,18 +288,18 @@ contains
     !>   F = give n_node - take n_far + conduct (n_node - n_far).
     !> The flux with the drift w and the diffusivity d is that of the exact solution between the
     !> ends, A d/s (B(-p) n_node - B(p) n_far), p = w s/d, B(p) = p/(exp(p) - 1) = B(-p) - p.
-    !> At the wall the ions arrive with the speed of sound.
-    subroutine leg_fluxes(m, imp, y, give, take, conduct)
+    !> At the wall the ions arrive with the share slip of the speed of sound.
+    subroutine leg_fluxes(m, imp, y, slip, give, take, conduct)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
-        real(dp), intent(in) :: y(:, :)
+        real(dp), intent(in) :: y(:, :), slip(:)
         real(dp), intent(out) :: give(:, :), take(:, :), conduct(:, :)
         real(dp) :: here(4), far(4), te(2), ti(2), phi(2), u, field, mu, alpha, beta, tau, t2, t3, &
-            other, w, d, s, sg, area, sound, free, p
+            other, w, d, s, sg, area, sound, fast, along, free, p
         integer :: l, a, k, i
         logical :: rest
         !$omp parallel do schedule(static) private(here, far, te, ti, phi, u, field, mu, alpha, &
-        !$omp beta, tau, t2, t3, other, w, d, s, sg, area, sound, free, p, a, k, i, rest)
+        !$omp beta, tau, t2, t3, other, w, d, s, sg, area, sound, fast, along, free, p, a, k, i, rest)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -299,6 +309,11 @@ contains
             here = y(:4, a)
             te = exp(here(1)); ti = exp(here(2))
             sound = sound_at(imp, y, a)
+            ! A faster flow leaves with its own speed, as that of the fuel does.
+            along = 1
+            if (m%door(l) > 0) along = slip(m%door(l))
+            fast = sg*speed*y(4, a)/sound - along
+            sound = sound*(along + (fast + sqrt(fast**2 + 0.01_dp))/2)
             area = m%area(l)
             phi = 0
             if (m%tri(l) > 0) then

@@ -72,6 +72,12 @@ module milca_field_aligned_mesh
         real(dp), allocatable :: span_rim(:)    !< R/B_phi there
         !> Side faces of cells next to the wall [m^2], per node.
         real(dp), allocatable :: side(:)
+        !> Cell with a face at the wall next to the end of a leg there, 0 without, and the cross
+        !> section [m^2] of the flux tubes through the faces of a cell, and that of the legs that
+        !> end next to it.
+        integer, allocatable :: door(:)
+        real(dp), allocatable :: doorway(:), ending(:)
+        real(dp), allocatable :: part(:)    !< of a leg in the legs next to the same cell
         !> Nodes whose line meets the wall within one step.
         logical, allocatable :: near(:)
     end type
@@ -91,6 +97,7 @@ contains
         integer, intent(out) :: status
         type(fa_trace_t), allocatable :: t(:, :)
         real(dp), allocatable :: w(:, :, :), w2(:, :, :)
+        real(dp), allocatable :: leaving(:, :)    ! flux of the field through the faces at the wall
         logical, allocatable :: open_line(:)
         integer, allocatable :: ids(:, :, :), cnt(:, :), kinds(:, :, :)
         real(dp) :: dphi, copies, flux, wp(4)
@@ -176,7 +183,7 @@ contains
         end do
         if (bad > 0) return
         call plane_links(m, dphi*copies)
-        call plane_faces(m, dphi*copies)
+        call plane_faces(m, dphi*copies, leaving)
         m%near = [(max(t(-1, a)%tri, t(1, a)%tri) > 0, a=1, m%n)]
         open_line = m%near
         if (allocated(grid%open)) open_line = open_line .or. pack(grid%open, m%id > 0)
@@ -225,6 +232,7 @@ contains
             end do
         end do
         m%first(m%nlegs + 1) = q
+        call doors(m, leaving)
         status = FA_OK
     end subroutine fa_build
 
@@ -454,15 +462,87 @@ contains
         end do
     end subroutine lagrange
 
+    !> E x B reaches the wall through the faces of the cells there, the flow along the field
+    !> through the ends of the legs, which lie within one step of it. Each end belongs to the
+    !> nearest cell at the wall that has one itself.
+    !> Whole rows of nodes lie within this step, so that the flux of the field in their legs is not
+    !> that through the wall, which those next to each other get here together. Otherwise the
+    !> density at the wall would be wrong by the ratio of both.
+    subroutine doors(m, leaving)
+        type(fa_mesh_t), intent(inout) :: m
+        real(dp), intent(in) :: leaving(:, :)
+        logical :: edge(m%n)
+        integer :: l, a, b, k
+        real(dp) :: wide(2), gap, far, tubes(3), carried(m%n), ratio(m%n)
+        real(dp), parameter :: near = 3.5_dp    ! in cells
+        allocate (m%door(m%nlegs), source=0)
+        allocate (m%doorway(m%n), m%ending(m%n), source=0.0_dp)
+        allocate (m%part(m%nlegs), source=0.0_dp)
+        edge = .false.
+        edge(m%rim(1, :)) = .true.
+        edge = edge .and. m%near
+        !$omp parallel do schedule(dynamic, 64) private(a, k, wide, gap, far)
+        do l = 1, m%nlegs
+            if (m%tri(l) == 0) cycle
+            k = count(m%before < m%from(l))
+            wide = [m%grid%r(2, k) - m%grid%r(1, k), m%grid%z(2, k) - m%grid%z(1, k)]
+            gap = 2
+            do a = m%before(k) + 1, merge(m%before(min(k + 1, m%stored)), m%n, k < m%stored)
+                if (.not. edge(a)) cycle
+                far = norm2((m%x([1, 3], a) - m%xend([1, 3], l))/wide)
+                if (far < gap) m%door(l) = a
+                gap = min(gap, far)
+            end do
+        end do
+        carried = 0
+        do l = 1, m%nlegs
+            a = m%door(l)
+            if (a > 0) carried(a) = carried(a) + m%area(l)*m%bmean(l)
+        end do
+        ratio = 0
+        !$omp parallel do schedule(dynamic, 64) private(b, k, wide, tubes)
+        do a = 1, m%n
+            if (.not. carried(a) > 0) cycle
+            k = count(m%before < a)
+            wide = [m%grid%r(2, k) - m%grid%r(1, k), m%grid%z(2, k) - m%grid%z(1, k)]
+            tubes = 0
+            do b = m%before(k) + 1, merge(m%before(min(k + 1, m%stored)), m%n, k < m%stored)
+                if (.not. edge(b)) cycle
+                if (norm2((m%x([1, 3], b) - m%x([1, 3], a))/wide) < near) &
+                    tubes = tubes + [leaving(:, b), carried(b)]
+            end do
+            ! Where the field runs along the wall, what passes the faces of a staircase cancels,
+            ! and their sum says nothing.
+            if (abs(tubes(1)) > tubes(2)/2) ratio(a) = abs(tubes(1))/tubes(3)
+            if (ratio(a) < 0.3_dp .or. ratio(a) > 3) ratio(a) = 0
+        end do
+        do l = 1, m%nlegs
+            a = m%door(l)
+            if (a == 0) cycle
+            if (.not. ratio(a) > 0) then
+                m%door(l) = 0
+                cycle
+            end if
+            m%area(l) = m%area(l)*ratio(a)
+            m%part(l) = m%area(l)*m%bmean(l)/(ratio(a)*carried(a))
+            m%ending(a) = m%ending(a) + m%area(l)*m%bmean(l)/m%bend(l)
+            m%doorway(a) = m%doorway(a) + m%part(l)*abs(leaving(1, a))/m%bend(l)
+        end do
+    end subroutine doors
+
     !> With b . grad(phi) = 0 the drift across the field moves plasma through the plane with
     !> e_phi x grad(phi)/B_phi. The difference of the potential between the ends of a face,
     !> each the mean of the nodes around it, makes a uniform plasma flow without divergence
     !> but for the gradient of R/B_phi.
-    subroutine plane_faces(m, angle)
+    !> leaving is the flux of B [T m^2] out of each cell through faces without a neighbour and the
+    !> sum of its magnitudes.
+    subroutine plane_faces(m, angle, leaving)
         type(fa_mesh_t), intent(inout) :: m
         real(dp), intent(in) :: angle
+        real(dp), allocatable, intent(out) :: leaving(:, :)
         integer :: i, j, k, l, pass, along, a, b, e(2), id(6), rims, way
         real(dp) :: c(6), wide
+        allocate (leaving(2, m%n), source=0.0_dp)
         do pass = 1, 2
             l = 0; rims = 0
             do k = 1, m%stored
@@ -482,6 +562,9 @@ contains
                                 wide = merge(m%grid%r(2, k) - m%grid%r(1, k), 0.0_dp, along == 1)
                                 m%span_rim(rims) = m%x(1, a)/m%b(2, a)* &
                                     (1 + (1 + way*wide/m%x(1, a))**2)/2
+                                wide = way*angle*m%x(1, a)*merge(m%b(1, a)*(m%grid%z(2, k) - &
+                                    m%grid%z(1, k)), m%b(3, a)*(m%grid%r(2, k) - m%grid%r(1, k)), along == 1)
+                                leaving(:, a) = leaving(:, a) + [wide, abs(wide)]
                                 m%turn_rim(:, rims) = way*c*angle*(3 - 2*along)*m%span_rim(rims)
                             end do
                             if (b == 0) cycle
