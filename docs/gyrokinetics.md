@@ -338,11 +338,19 @@ sum_s Z n (Z/T phi - int J0 H F_M d^3v) = 0,
 (2/beta) k_perp^2 A - sum_s Z n int v_par J0 H F_M d^3v = 0,   beta = 2 mu_0 n_e T_ref/B_ref^2.   (I4)
 ```
 
+With `compression` the fluctuation of the field strength `S = dB_par/B` takes part as a third field. It adds
+`(T/Z) E (1 - xi^2) L S` to `J0 (phi - v_par A)` in (I1), with `L = 2 J1(x)/x` for `J0 = J0(x)`, and obeys the balance of the perpendicular pressure,
+
+```
+-(2/beta) B^2 S - sum_s n T int E (1 - xi^2) L H F_M d^3v = 0.                          (I4b)
+```
+
 `c` and `g` are the curvature and grad-B drifts per `k_y`, `C` scatters averages `<H>` in pitch. The line is cut into parts of about one turn. An average
 covers one pitch cell on one part, for trapped particles in both directions, for passing ones in one. `Omega` is the angular velocity of a toroidal rotation, and
-`v_par` and `g_p` are in units of the reference speed. `A = e v_ref A_par/T_ref` is the fluctuation of the field direction, without `beta` it is zero. Dropped: the
-fluctuation of `|B|`, energy scattering, momentum conservation of collisions, Coriolis and centrifugal force of the rotation. Without the fluctuation of `|B|` the
-grad-B drift is replaced by the curvature drift, which contains the pressure gradient that the fluctuation would cancel.
+`v_par` and `g_p` are in units of the reference speed. `A = e v_ref A_par/T_ref` is the fluctuation of the field direction, without `beta` it is zero. Dropped:
+energy scattering, momentum conservation of collisions, Coriolis and centrifugal force of the rotation. Without `compression`, the default, the
+grad-B drift is replaced by the curvature drift, which contains the pressure gradient that the fluctuation of the field strength would cancel.
+Test `gk_line` compares the matrix of the three fields with the direct integral over both velocities for a wave along which nothing varies, `gk_line_gradient` its derivatives with differences.
 
 - `E` and `lambda` are constant along an orbit, so (I1) has no mirror force and is solved by an integrating factor. With `u = |v_par|` and
   `a = i (omega_d - omega) dl/u` over a step, `J0 phi` linear in time,
@@ -538,7 +546,14 @@ here, because curvature and grad-B drift are then equal and both codes solve the
 - The deviations of 2.0 and 2.5 % at 11.5 and 19 `T_e` stand out. There the values of CGYRO scatter about a smooth curve in `T_f`, those of MILCA do not, and GS2 gives 0.1652 at 11.5 `T_e` on 5 turns. This points to
   the 16 energies of CGYRO, too few for the narrow resonance as 24 Gauss points are in MILCA, but no run has shown it.
 - With magnetic fluctuations and no fast ions (`beta = 0.33 %`, `k_y rho_s` 0.2 to 0.6) the growth rate of MILCA on 5 turns is 2.2 to 3.6 % higher, the frequency agrees within 0.7 %. CGYRO contains the fluctuation of
-  `|B|` here, MILCA the curvature drift in its place, so that this also measures that approximation.
+  `|B|` here, MILCA the curvature drift in its place.
+- The curvature drift is a good replacement at this `beta` (set `strength`, 9 turns). Equation (I4b) raises the growth rate by 0.6 to 0.9 % without fast ions at `k_y rho_s` 0.2 to 0.6 and by 2 to 2.5 % with fast
+  helium 3 at 0.2 to 0.5, and lowers the frequency by 1 %.
+- Points along the line limit the comparison of frequencies. From 32 to 64 points per turn CGYRO changes at `k_y rho_s = 0.5` without fast ions by 0.2 %. At 64 points its electrostatic frequency is 0.540 and its growth rate 0.292,
+  MILCA has 0.539 and 0.295 at 96. With magnetic fluctuations CGYRO has 0.521 and 0.202, MILCA 0.517 and 0.209 with (I4b), 0.522 and 0.208 with the curvature drift. The growth rates of MILCA stay 1 and 3 % higher.
+- The fluctuation of `|B|` matters for the kinetic ballooning mode. At `beta = 1 %`, `k_y rho_s = 0.3` and no fast ions, CGYRO has the frequency 1.006 and the growth rate 0.205 without it, 0.934 and 0.296 with it.
+  MILCA gives 0.932 and 0.302 with (I4b), 0.939 and 0.311 with the curvature drift (13 turns, 32 points per turn). Close to the smallest growth rate, at `beta = 0.66 %`, MILCA has 0.096 with (I4b) and CGYRO 0.075
+  with 12 energies and 32 pitch angles. **Undecided**: neither number is converged there.
 - GS2 and CGYRO both give the electrostatic growth rates of MILCA for this input. Relative to no fast ions CGYRO has 0.58, 0.54 and 0.57 at 9, 11.5 and 14 `T_e`, MILCA 0.59, 0.56 and 0.58 on 5 turns, GENE
   0.68, 0.64 and 0.64. The electrostatic difference to GENE therefore comes from the input that the paper does not state, or from GENE, and not from the equations or the numerics of MILCA.
 
@@ -568,7 +583,7 @@ effect on the line is small and of opposite sign.
 - With magnetic fluctuations the rule fails. GENE falls to about 0.73 from 6.9 to 12 `T_e`, as without them, and to about 0.52 with `q` = 1 and `R/L_Tf` = 33
   (read from figure 5 by eye). The rule rises by a factor of 12 on the circle, falls to 0.43 with elongation 1.3 and to 0.23 in the case of `q` = 1.
   Over `n_e T_e c_s (rho_s/a)^2` the flux of the rule on the circle is 27.9 without fast ions, 3.3 at 6.9 `T_e` and 143 at 24 `T_e`, where the fast ions drive a mode of their own.
-  With elongation the minimum lies at 9 `T_e`. Nonlinear runs of JET discharges find that magnetic fluctuations reduce the flux by significantly more than the growth rate, and
+  With elongation the minimum lies at 9 `T_e`. The fluctuation of `|B|` is not the cause: with (I4b) the rule gives 28.5 and 3.3 (set `transport-strength`). Nonlinear runs of JET discharges find that magnetic fluctuations reduce the flux by significantly more than the growth rate, and
   that fast ions add to it ([Citrin et al.](https://arxiv.org/abs/1303.2217), section 3.6.1). The rule has no mechanism for this part. Fluxes at finite `beta` with fast ions need nonlinear runs.
 
 **Nonlinear runs of GX** for the same circle ([nonlinear.py](../benchmarks/fast-ions/nonlinear.py), `results/gx_nonlinear.csv`), all species kinetic, no collisions,
@@ -598,7 +613,7 @@ effect on the line is small and of opposite sign.
 - GX gives 0.81 ± 0.05, 0.74 ± 0.09 and 0.82 ± 0.06 for the table against GENE above, GENE 0.73, 0.67 and 0.61 ± 0.04. At 24 `T_e` the two codes differ by more than their errors. The shape of the surface in GENE is unknown.
 - Limits: the finer grid, 160 x 96 in the same box, gives an ion flux 12 % lower at 12 `T_e`, within the statistical error. Points along the line, moments and the size of the box were not varied.
 
-**Not contained**: anisotropic distributions of beams and of ion cyclotron heating, collisions of fast ions in energy, and the fluctuation of `|B|`.
+**Not contained**: anisotropic distributions of beams and of ion cyclotron heating, and collisions of fast ions in energy.
 
 Cost: 6 minutes on 24 cores for the 88 growth rates of set `helium`, 12 minutes for the 36 flux spectra of set `transport`.
 

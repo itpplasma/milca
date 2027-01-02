@@ -22,13 +22,14 @@ program fast_ion_cases
     real(dp) :: pressure, jump
     real(dp) :: charge, density, temperature, mass, fprim, tprim, nu, zeff, birth, critical, sheared
     logical :: boltzmann, fast, transport, scales
+    logical :: compression !! fluctuation of |B|
     logical :: model !! s-alpha: shifted circles to lowest order in r/R but for B, without pressure
     type(gk_species_t) :: s(most)
     integer :: io, status, i
 
     namelist /surface/ name, r, major, q, shear, shift, kappa, s_kappa, delta, s_delta, beta, turns, ky, &
         centre, axes, species, points, trapped, passing, energies, pressure, jump, transport, scales, &
-        model
+        model, compression
     namelist /ion/ charge, density, temperature, mass, fprim, tprim, nu, zeff, birth, critical, boltzmann, &
         fast, sheared
 
@@ -38,7 +39,8 @@ program fast_ion_cases
     do
         name = ''; r = 0.5_dp; major = 3; q = 2; shear = 1; shift = 0; kappa = 1; s_kappa = 0; delta = 0
         s_delta = 0; beta = 0; turns = 5; ky = 0; species = 0; points = 160; trapped = 16; passing = 8
-        energies = 24; transport = .false.; scales = .false.; model = .false.; pressure = 1; jump = 1; centre = 0; axes = 0
+        energies = 24; transport = .false.; scales = .false.; model = .false.; compression = .false.
+        pressure = 1; jump = 1; centre = 0; axes = 0
         read (io, nml=surface, iostat=status)
         if (status /= 0) exit
         do i = 1, species
@@ -72,7 +74,8 @@ contains
         if (model) call circles(t%dl, line)
         if (transport) then
             allocate (all(2, 3, size(s)))
-            call gk_turbulent_flux(line, t%dl, turns, s, all, st, tracks, beta=beta)
+            call gk_turbulent_flux(line, t%dl, turns, s, all, st, tracks, beta=beta, &
+                compression=compression)
             if (st /= 0) error stop 'fluxes'
             if (scales) then
                 call gk_electron_scale(line, t%dl, turns, s, own_scale(1), st)
@@ -84,7 +87,7 @@ contains
             return
         end if
         t%bmag = line(1, :); t%wave2 = line(3, :)/line(1, :)**2
-        t%curvature = line(5, :); t%gradb = line(6, :); t%beta = beta
+        t%curvature = line(5, :); t%gradb = line(6, :); t%beta = beta; t%compression = compression
         call gk_line_setup(t, trapped, passing, energies, max(1, nint(turns)))
         t%fast_weight(energies) = jump
         allocate (phi(points*t%fields, 14))
