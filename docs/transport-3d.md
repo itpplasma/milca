@@ -276,6 +276,8 @@ On the way to the solution the current in (4) contains the inertia of the ions, 
 In steps of at most 10 ms the potential is solved first, for the plasma at hand, by Newton with a line search until it changes by less than \(10^{-2}T_e/e\). Nothing else brings the current (4) into balance, and a surplus heats the electrons of a thin cell at a plate however short the step is.
 The steady state does not depend on this.
 
+Far from the steady state the viscosity of (2a) is held in the slopes, between cells and at the plates alike. A stress at its limit hardly changes with \(u\), so its tangent sends Newton past the speed where the stress turns round, to the limit on the other side and back.
+
 With `wall_density = 'cell'` the plates of SOLPS-ITER set \(u=c_s\) (boundary condition 13 of its manual), and its plasma is hardly ever faster. Where \(u>c_s\) in the last cell, momentum and energy leave with \(c_s+(u-c_s)^2/(u-0.9c_s)\), which is \(c_s\) at \(u=c_s\) and \(u\) less a tenth of \(c_s\) at most.
 With \(c_s\) for both, the plasma keeps the rest of its momentum and speeds up further, and the heat of the ions pays for the lost energy until none is left: no steady state exists.
 TCV-X21 with atoms and conduction without the
@@ -612,6 +614,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | stress of \(u\propto B^{-1/2}\), power of the stress and of its heat together | \(3\cdot10^{-12}\), \(10^{-14}\) |
 | ions that arrive at 0.5 to 7 times the speed of sound without a potential, current and heat \(\gamma_eT_e\) of the electrons; with one, a balance for \(T_e/T_i\) from 1/243 to 729 and \(\phi=\pm4T_e/e\) (`fast_ions`) | \(10^{-14}\) |
 | flow with \(u\propto s\) up to the speed at which it reaches two plates, force of its constant stress on any node, heat and power at the plates (`wall_viscosity`) | \(3\cdot10^{-10}\) of the stress, \(<10^{-6}\) |
+| plasma at rest whose stress is at its limit at both plates: slope in \(u\) for the first steps of Newton over \(\alpha p_i/c_s\), the one of a held viscosity (`wall_viscosity`) | \(1+10^{-6}\) |
 | stress of a rigid rotation \(\phi=-\omega\psi\) over that without \(W\), two meshes | 0.4 and 0.7 % |
 | Coulomb logarithm of the NRL formulary at two states, by hand | 12.03 and 9.68 |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |

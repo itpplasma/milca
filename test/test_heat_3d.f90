@@ -2826,12 +2826,14 @@ contains
     ! takes the power eta u du/ds out of each plate. Without the stress on the last
     ! stretch the nodes next to the plates carry all of it.
     subroutine wall_viscosity()
+        use fortsparse, only: csc_sum_t
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, t = 20
         real(dp), allocatable :: y(:, :), r1(:, :), r2(:, :)
-        real(dp) :: cs, slope, eta, area, push, heat, power, last, over
-        integer :: i
+        real(dp) :: cs, slope, eta, area, push, heat, power, last, over, pull
+        type(csc_sum_t) :: jac(2)
+        integer :: i, j, k
         logical :: ok
         call tube_mesh(m, r0, half, 36)
         call uniform_model(m, model)
@@ -2866,6 +2868,29 @@ contains
         call require(push < 1e-5_dp, 'force of a constant stress')
         call require(abs(heat - 1) < 1e-6_dp, 'heat of a constant stress')
         call require(abs(power + 1) < 1e-6_dp, 'power of the stress at the plates')
+        ! Plasma at rest far above the limit of the stress, which then pulls at both plates with the
+        ! share alf of the ion pressure p. The slope for Newton is that of a held viscosity, alf p over
+        ! the speed of sound. The tangent is next to nothing and throws the flow beyond it.
+        model%stress_limit = 0.5_dp; model%tau0 = 4e14_dp; model%tangent = 0; model%wall_momentum = .false.
+        y(4, :) = 0
+        do i = 1, 2
+            model%viscosity = merge(0.0_dp, 1.28_dp, i == 1)
+            call flow_residual(m, model, y, r1, ok, jac=jac(i))
+            call require(ok, 'plasma at rest between plates')
+        end do
+        pull = 0
+        do i = 1, m%n
+            do j = 1, 2
+                associate (a => jac(j)%a)
+                    do k = a%col_ptr(3*m%n + i), a%col_ptr(3*m%n + i + 1) - 1
+                        if (a%row_idx(k) > 3*m%n .and. a%row_idx(k) <= 4*m%n) pull = pull + (2*j - 3)*a%val(k)
+                    end do
+                end associate
+            end do
+        end do
+        pull = pull/speed**2/(2*area*0.5_dp*qe*1e19_dp*t/cs)
+        print '(a, f9.6)', 'slope of the limited stress at the plates over that of a held viscosity', pull
+        call require(abs(pull - 1) < 1e-3_dp, 'slope of the limited stress')
     end subroutine wall_viscosity
 
     ! Flow (1) times B^(1/2), its slope along the field over B^2 (2) and the slope of that
