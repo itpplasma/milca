@@ -740,9 +740,12 @@ target_link_libraries(profile_transport PRIVATE milca_ideal_vmec)
 # Needs the ITPA confinement database, which is not part of this repository
 add_executable(benchmark_transport_mean EXCLUDE_FROM_ALL benchmarks/scaling-physics/transport_mean.f90)
 target_link_libraries(benchmark_transport_mean PRIVATE milca_ideal_vmec benchmark_scaling_table)
+add_executable(benchmark_stellarator_tube EXCLUDE_FROM_ALL
+    benchmarks/scaling-physics/configurations/stellarator_tube.f90)
+target_link_libraries(benchmark_stellarator_tube PRIVATE milca_ideal_vmec)
 add_executable(test_profile_transport test/test_profile_transport.f90)
 target_link_libraries(test_profile_transport PRIVATE milca_ideal_flux_charts milca_quantum)
-foreach(case parabola threshold neoclassical exchange sources balance derivatives order
+foreach(case parabola threshold neoclassical ripple exchange sources balance derivatives order
         geometry kinetic local impurity)
     add_test(NAME profile_transport_${case} COMMAND test_profile_transport ${case})
     set_tests_properties(profile_transport_${case} PROPERTIES TIMEOUT 60)

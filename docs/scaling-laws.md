@@ -564,7 +564,7 @@ exponents, because only the product of the inputs is known.
 
 ### Configuration factor
 
-Turbulence calculated from averages along the field lines does not explain the differences between stellarators: when the axis of LHD moves, the measured confinement falls by 0.62 in \(\ln\tau\), while the calculated one changes by 0.07 or, with linear gyrokinetic modes, rises by 0.24. A factor counts if one power of it describes the configurations inside a device and the
+Turbulence calculated from averages along the field lines does not explain the differences between stellarators: when the axis of LHD moves, the measured confinement falls by 0.62 in \(\ln\tau\), while the calculated one changes by 0.07 or, with linear gyrokinetic modes, rises by 0.24 ([cause](#axis-of-lhd)). A factor counts if one power of it describes the configurations inside a device and the
 devices, brings W7-X closer and improves left-out devices ([protocol](../benchmarks/scaling-physics/protocol.md#4-configuration-factor-of-stellarators)). The candidate is the confinement time that
 [`profile_transport`](profile-transport.md) calculates with the turbulence of [field lines](profile-transport.md#stellarator-turbulence) or of [linear gyrokinetic modes](profile-transport.md#modes) at four radii, over the law. LHD with its axis moved by a vertical field is the test inside a device: same coils, density and power.
 
@@ -592,15 +592,63 @@ devices, brings W7-X closer and improves left-out devices ([protocol](../benchma
 
 - The exponents of the turbulence inside LHD and between the devices agree within their errors, and W7-X comes closer. By these two numbers alone the factor would pass, with the sign opposite to its meaning:
   the device with less calculated turbulence would confine worse. Four devices cannot exclude such a chance.
-- Density, power and edge temperature change the calculated numbers inside LHD by at most 0.007. The edge temperature is taken as equal in all positions. A change of the edge with the axis could carry the measured trend, but no public data show it.
+- Density, power and edge temperature change the calculated numbers inside LHD by at most 0.007. The edge temperature and the density profile are taken as equal in all positions, which is [not so in the experiment](#axis-of-lhd).
 - The ripple counts with the \(1/\nu\) regime without the radial electric field, an upper limit. Fields: vacuum, LHD from its coils by VMEC++.
 - Gyrokinetic modes: electromagnetic, kinetic electrons, collisions, fluxes by [(I9)](gyrokinetics.md#stellarator-flux-rule), one setting (3e19 m\(^{-3}\), 5 MW, 300 eV in LHD), no ripple. The confinement times are
   59.5, 65.9 and 69.7 ms in LHD from 3.60 to 3.90 m, 97.2 ms in W7-X, 23.9 ms in ATF and 4.78 ms in HSX. Inside LHD they miss the measured trend by 0.86 in \(\ln\tau\).
   The saturation rule and the other model errors leave 0.25 in each \(\ln\tau\), so 0.86 is 2.4 times the error of a difference even if they were independent between the positions. Two versions of the search for the modes
   differ by 0.002. Points along the line change the fluxes by [up to 5 %](profile-transport.md#modes), estimated as 0.02 in \(\ln\tau\)
   at most. In W7-X 8 instead of 16 points per period change them by up to 7 % and \(\ln\tau\) by 0.0004.
-- So the linear modes of a field line at equal edge temperature do not hold the cause of the lower confinement of LHD with the axis further out. Not in this calculation: ripple together with the modes, a change of the edge with
-  the axis, and zonal flows that differ between the positions.
+- So the field line at equal density and edge temperature does not hold the cause of the lower confinement of LHD with the axis further out. The next section shows it.
+
+### Axis of LHD
+
+Why does LHD confine worse with the axis further out? In three discharges with the same field (2.5 T) and nearly the same heating the profiles are published: [Tanaka et al. 2020](https://conferences.iaea.org/event/214/contributions/17531/),
+Fig. 5, electron cyclotron heating of 3.4, 3.2 and 2.9 MW, mean density 1.15, 1.04 and 0.95e19 m\(^{-3}\). [`profile_transport`](profile-transport.md) takes the density, the heating and the temperatures at \(\rho=0.9\) from them, the effective
+ripple from Fig. 4 as a function of the radius (at \(\rho=0.95\) 5, 22 and 41 % for 3.60, 3.75 and 3.90 m), and calculates the temperatures inside. Nothing is fitted. ISS04 expects a change of \(\ln\tau\) below 0.02 from density and power.
+
+| Axis | \(\ln\tau\) to 3.60 m, measured | calculated | 100 eV at \(\rho=1\) instead | energy inside 0.9, \(\ln\)(calculated/measured) | \(T_e,T_i\) at \(\rho=0.5\) [keV], measured | calculated |
+|---|---|---|---|---|---|---|
+| 3.60 m | 0 | 0 | 0 | -0.04 | 3.38, 1.03 | 3.05, 0.94 |
+| 3.75 m | -0.49 | -0.48 | -0.45 | 0.03 | 2.29, 0.77 | 2.42, 0.70 |
+| 3.90 m | -0.85 | -0.83 | -0.70 | 0.05 | 1.80, 0.59 | 1.89, 0.59 |
+
+The same with two other laws of turbulence, and the change of \(\ln\tau\) from 3.60 to 3.90 m by each input, averaged over all orders in which the inputs can be exchanged:
+
+| Turbulence | all | field line | ripple | shape of \(n\) | level of \(n\) | heating | \(T\) at 0.9 |
+|---|---|---|---|---|---|---|---|
+| fits on [field lines](profile-transport.md#stellarator-turbulence) | -0.83 | -0.01 | -0.23 | -0.22 | -0.17 | 0.07 | -0.27 |
+| without the density gradient of the ions | -0.80 | -0.01 | -0.22 | -0.19 | -0.17 | 0.07 | -0.27 |
+| also without the electron scale | -0.72 | -0.01 | -0.31 | -0.11 | -0.17 | 0.07 | -0.19 |
+
+- [Linear gyrokinetic modes](profile-transport.md#modes) instead of these laws, with the ripple of \(\rho=0.7\) at all radii: -0.39 at 3.75 m (four radii) and -0.59 at 3.90 m (three radii), measured -0.49 and -0.85. With the edge temperature of 3.60 m they give
+  -0.22 and -0.38. With equal profiles and no ripple the same modes gave the [wrong sign](#configuration-factor), +0.17 and +0.24. The rest at 3.90 m, 0.26, is below the model error.
+- So the field line at fixed profiles is not the cause. The ripple losses are, together with the lower density inside and the colder edge that the experiment shows with them. Half or twice the turbulence changes the total by at most 0.02.
+- The comparison [above](#configuration-factor) took one density profile, one edge temperature and a uniform ripple for all positions, and a colder plasma, whose ripple losses fall with \(T^{7/2}/n\). There the same calculation gives -0.10. With the density shapes of the
+  experiment at 3e19 m\(^{-3}\) and 5 MW it gives -0.25 and -0.35 (-0.08 and -0.20 without density gradient and electron scale) against -0.32 and -0.62 in the database. The profiles of those discharges are not published, so the rest of 0.27 is not
+  assigned. It is below the model error of a difference, 0.35.
+- Edge: with 100 eV at \(\rho=1\) in all positions \(T_e(0.9)\) is 0.79, 0.37 and 0.37 keV, measured 1.11, 0.62 and 0.37 keV. Without the electron scale it is 1.33, 1.04 and 0.87 keV. The colder edge is therefore partly calculated, and how much depends on the law.
+- The density rises outwards at 3.75 and 3.90 m. Tanaka et al. attribute this to neoclassical thermodiffusion, which grows with the ripple. Here the density is an input, and this link is not calculated.
+- **Zonal flows.** Nonlinear runs of [`gk_tube_turb`](gyrokinetics.md#flux-tube-stellarators) with Boltzmann electrons on the same lines as rule (I9), \(\rho=0.7\), one turn, 64 x 64 x 96 points, 8 x 8 velocities, \(t\) from 100 to 250, one initial state, ion heat flux
+  \(\langle\mathbf Q\cdot\nabla x\rangle\):
+
+  | Axis | \(a/L_T\), \(a/L_n\) | nonlinear | (I9) | (P10) | zonal over other \(\langle\phi^2\rangle\) |
+  |---|---|---|---|---|---|
+  | 3.60 m | 3, 0 | 6.0 ± 0.3 | 9.2 | 6.4 | 0.66 |
+  | 3.90 m | 3, 0 | 7.6 ± 0.7 | 7.7 | 6.4 | 0.54 |
+  | 3.60 m | 3, 1.2 | 4.1 ± 0.1 | 4.5 | 3.3 | 1.04 |
+  | 3.90 m | 3, 1.2 | 7.8 ± 0.4 | 3.6 | 3.2 | 0.53 |
+  | 3.90 m | 3, -1 | 3.8 ± 0.5 | 6.9 | 9.1 | 0.37 |
+  | 3.90 m | 2, 0 | 2.0 ± 0.8 | 1.2 | 2.7 | 0.60 |
+  | 3.90 m | 2, 1 | 2.4 ± 1.0 | 0.7 | 0.9 | 0.41 |
+  | 3.90 m | 2, -1 | 0.002 | 0.3 | 4.4 | 0 |
+
+  The zonal flows are weaker with the axis further out, as [Watanabe et al. 2008](https://doi.org/10.1103/PhysRevLett.100.195002) found, and the nonlinear flux exceeds the linear rule by 1.5 to 2.4 times more there. The profiles are stiff: 1.5 to 3 times the turbulence at 3.90 m
+  lowers \(\ln\tau\) by 0.02 to 0.07. So zonal flows are a small part of the cause.
+- (P10) does not hold where the density rises outwards: its runs have \(a/L_n>-0.5\), and it gives more flux there, the nonlinear runs less. The second and third line of the table leave its density term out.
+- Errors: measured temperatures and densities about 10 to 15 %, reading of the figure 1 %, width of the heating assumed (0.12 in \(\rho\)). The ripple counts by the closed law (P6).
+
+Scripts: [`lhd_curves.py`, `lhd_profiles.py`, `stellarator_tube.f90`](../benchmarks/scaling-physics/README.md).
 
 ## Program
 
