@@ -174,8 +174,6 @@ contains
                 ok = maxval(abs(x - old)) < settled*maxval(abs(x))
                 if (ok) exit
             end if
-            ! Newton can cycle around the densities where the exchange has a kink.
-            if (round > 8) x = (x + old)/2
             old = x
         end do
         if (.not. ok) return
@@ -207,12 +205,27 @@ contains
         !> relative difference of the cells, rate (a - b)^3/(a + b)^2, all of it without a guess.
         !> The others are steps of Newton. As the term is of first degree in the densities, its
         !> derivatives times the densities are the term itself.
+        !> A cell that the drifts fill through a surface in the vacuum with its own density, and
+        !> that loses only the mean with its neighbours, would grow by itself. The exchange keeps
+        !> the share of its outflow that makes up for this. Otherwise only its nonlinear part would
+        !> bound the density, with several solutions between which Newton cycles.
         subroutine drifts()
             integer :: k1, j1, i1, p1
-            real(dp) :: rate, up, down, ends(2)
+            real(dp) :: rate, up, down, ends(2), least(m%n), leaves, own1, share1
             do k1 = 1, z
                 at = (k1 - 1)*m%n
                 call add(move(k1))
+                do j1 = 1, m%n
+                    leaves = 0; own1 = 0
+                    do p1 = back1(k1)%col_ptr(j1), back1(k1)%col_ptr(j1 + 1) - 1
+                        if (back1(k1)%row_idx(p1) == j1) then
+                            own1 = back1(k1)%val(p1)
+                        else
+                            leaves = leaves + max(back1(k1)%val(p1), 0.0_dp)
+                        end if
+                    end do
+                    least(j1) = min(max(-own1, 0.0_dp)/max(leaves, tiny(1.0_dp)), 1.0_dp)
+                end do
                 do j1 = 1, m%n
                     do p1 = move(k1)%col_ptr(j1), move(k1)%col_ptr(j1 + 1) - 1
                         i1 = move(k1)%row_idx(p1)
@@ -225,6 +238,8 @@ contains
                                 max(sum(old(at + [i1, j1]), old(at + [i1, j1]) > 0), tiny(1.0_dp))
                             up = (ends(1) - ends(2))**2*(ends(1) + 5*ends(2))
                             down = (ends(1) - ends(2))**2*(5*ends(1) + ends(2))
+                            share1 = least(merge(i1, j1, move(k1)%val(p1) > 0))
+                            up = share1 + (1 - share1)*up; down = share1 + (1 - share1)*down
                         end if
                         call put(at + i1, at + i1, rate*up); call put(at + i1, at + j1, -rate*down)
                         call put(at + j1, at + j1, rate*down); call put(at + j1, at + i1, -rate*up)

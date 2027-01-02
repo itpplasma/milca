@@ -164,11 +164,11 @@ A field that is symmetric in \(\varphi\) needs one plane, whose lines return to 
 Unknowns per node are \(\ln T_e,\ln T_i,\ln n,u\). Between the node \(a\) and the far end \(b\) of a leg with the areas \(A_a,A_b\)
 
 $$\Gamma=\tfrac12(A_an_au_a+A_bn_bu_b)+\tfrac{A_a+A_b}4\,\frac{\lambda_a^4+\lambda_b^4}{\lambda_a^3+\lambda_b^3}\,(p_a-p_b),\qquad
-\lambda=\frac{\sqrt{c^2+\bar u^2}}{m_ic^2},\quad c^2=\frac{T_e+T_i}{m_i},\quad\bar u=\frac{u_a+u_b}2, \tag{12}$$
+\lambda=\frac{\sqrt{c^2+u^2}}{m_ic^2},\quad c^2=\frac{T_e+T_i}{m_i}, \tag{12}$$
 
 carries \(m_iu\) and \(\frac52T\) of the upstream end. The second term couples neighbours, vanishes with the pressure gradient and is an error of
-first order in the step. The mean of \(\lambda\) turns to the larger one, because \(\Gamma\) from an empty end must not be positive at a flow up to \(c\) at the other one. With \(\lambda\) of a mean
-\(c\) an end that is hotter, or holds more [carbon](#carbon-of-the-wall), loses particles that it does not have. The work \(u\nabla_\parallel p\) uses the force of (2). The kinetic energy that upstream values, viscosity and new ions
+first order in the step. The mean of \(\lambda\) turns to the larger one, because \(\Gamma\) from an empty end must not be positive. This holds for a flow up to \(2.4c\) at the other one, whatever the state of the empty end. With \(\lambda\) of a mean
+\(c\) or \(u\) an end that is hotter, flows more slowly or holds more [carbon](#carbon-of-the-wall) loses particles that it does not have. The work \(u\nabla_\parallel p\) uses the force of (2). The kinetic energy that upstream values, viscosity and new ions
 at rest take out of the flow heats the ions, so that the wall receives the power given.
 
 Diffusion \(\Gamma_{ij}\propto D(n_i-n_j)\) between neighbours in the plane carries \(\frac52\,(n_iT_i+n_jT_j)/(n_i+n_j)\). The plain mean of both temperatures, of the same
@@ -380,7 +380,9 @@ nothing changes. Released atoms per second:
 | carbon ions of the charge \(k\), which fall through \(k\) times the sheath with the flow of the fuel, and carbon atoms | \(Y\) of carbon on carbon | Thompson up to the energy of the impact |
 
 All leave with a cosine distribution and fly until they are ionised. Carbon that meets the wall stays there. (18) then has the drifts of the charges: E x B of (17) and
-\(\nabla\cdot(\mathbf b\times\nabla G_k/(keB))\) with \(G_k=n_k(T_i+m_zu^2/2)\). Exchange as for the fuel keeps \(n_k>0\), here with the weight \(\delta^2\) and iterated until \(n_k\) changes by less than \(10^{-3}\).
+\(\nabla\cdot(\mathbf b\times\nabla G_k/(keB))\) with \(G_k=n_k(T_i+m_zu^2/2)\). Exchange as for the fuel keeps \(n_k>0\), here with the weight \(\delta^2\) and iterated until \(n_k\) changes by less than \(10^{-4}\).
+A cell that E x B fills through a surface in the vacuum takes in ions by its own density, and the mean with its neighbours takes too few out. Its faces keep the share of the
+exchange that makes up for this, up to the upstream value, or the cell would grow by itself and the iteration would not end.
 Behind the inner surface of a plasma [between surfaces](#plasma-between-magnetic-surfaces) no balance sets \(\phi\). Each \(n_k\) has one value there, as \(n\) has, or E x B of that \(\phi\) would pile up charges
 at single nodes.
 
@@ -551,7 +553,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | \(T_e+T_i\) between axis and edge against a cylinder | 1.000 in 2D, 0.981 in 1D |
 | derivatives (23) in six coefficients against plasmas solved with others, plasma and ions on the wall | \(10^{-4}\) |
 | Jacobian, derivative in \(\chi\) | \(2\cdot10^{-9}\), \(4\cdot10^{-9}\) against differences |
-| ions that an empty end of a leg gives to a flow of \(0.9\,c_s\) at the other one, ends equal, 10 times as hot, or with 40 times the pressure and 100 times the mass per ion (`cold_node`) | none |
+| ions that an empty end of a leg gives to a flow of 0.8, 1.6 and \(2.4\,c_s\) at the other one, ends equal, 10 times as hot, also with a flow of \(0.5\,c_s\) the other way, or with 40 times the pressure and 100 times the mass per ion (`cold_node`) | none |
 | heat from a node of \(10^{-3}\) eV beside one of 100 eV, densities 2 to 4096 times as high, \(\chi=3D\), and the carried heat on exponential profiles (`cold_node`) | none leaves, order 2 |
 | isothermal flow between two plates, exact solution, 45 planes | \(T\) 0.2 %, \(n\) 2.4 %, Mach number 0.029, orders 1.0, 0.8, 0.75 |
 | the same, power on the wall | \(<10^{-8}\) |
@@ -585,6 +587,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charges with one density behind the inner surface for two potentials there (`charge_drifts`) | the same |
 | charge 1 and 2 that stream freely, electrons of the fuel against the same number with up to \(e^2\) from an impurity (`charge_states`) | \(10^{-4}\) |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
+| charges that E x B carries through a plasma of 8 cells with a loss of 3 % per cell, 12 directions of the flow (`charge_drifts`) | all found, balance \(10^{-7}\) |
 | drifts of charge 1 with the mass of the fuel against those of the fuel, 16 and 32 cells (`charge_drifts`) | 0.033 and 0.002 % |
 | \(\kappa_e\) and \(\sigma_\parallel\) for \(Z=2\dots4\) against the coefficients of Braginskii (`mixture`) | 2.0 and 1.4 % |
 | a fifth of the fuel named impurity of its own mass and charge, all balances without drifts, electrons and current with drifts | \(10^{-13}\) |

@@ -1585,7 +1585,52 @@ contains
         print '(a, 2es10.2)', 'balance and lowest density with surfaces', lost - 1, minval(n)/maxval(n)
         call require(abs(lost - 1) < 1e-3_dp, 'balance with surfaces')
         call require(minval(n) > -1e-3_dp*maxval(n), 'positive densities with surfaces')
+        call filled_cells()
     end subroutine charge_drifts
+
+    !> E x B through a plasma of eight cells across, in which the charges change little from cell
+    !> to cell and get lost slowly. A cell at the surface takes in ions by its own density and must
+    !> not grow by itself: the densities are found for every direction of the flow.
+    subroutine filled_cells()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), loss(:)
+        real(dp), parameter :: speed_e = 40, angle = 2*pi/12    ! m/s
+        real(dp) :: h, carried, balance, worst
+        integer :: i, k, solved
+        logical :: ok
+        ! The flow changes by 2 h/R from one face of a cell to the next, less than the loss.
+        field%r0 = 20; field%f = -20; field%q0 = 6; field%q2 = 0
+        call circular_mesh(m, field, 0.5_dp, 8, 8, 6)
+        h = 1/8.0_dp
+        allocate (y(5, m%n), n(1, m%n), wall(1, m%nlegs))
+        y(1:2, :) = 0; y(3, :) = log(1e19_dp); y(4, :) = 0
+        ! So short a free path leaves nothing of the conduction along the field.
+        imp%length = spread(1e-9_dp, 1, m%n)
+        imp%d = spread(0.01_dp*speed_e*h, 1, m%n)
+        imp%drift = spread(1.0_dp, 1, m%n)
+        imp%passing = spread(1, 1, size(m%rim, 2))
+        allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
+        loss = 0.03_dp*speed_e/h*m%vol
+        imp%leak = loss; imp%sound = spread(1.0_dp, 1, m%n)
+        imp%source = 1e18_dp*m%vol*exp(-((m%x(1, :) - field%r0 + 0.05_dp)**2 + (m%x(3, :) + 0.1_dp)**2)/0.5_dp)
+        solved = 0; worst = 0
+        do k = 1, 12
+            do i = 1, m%n
+                y(5, i) = speed_e*(cos(k*angle)*(m%x(1, i) - field%r0) + &
+                    sin(k*angle)*m%x(3, i))/volt
+            end do
+            call charge_states_solve(m, imp, y, n, wall, ok, carried=carried)
+            if (.not. ok) cycle
+            solved = solved + 1
+            balance = (sum(loss*n(1, :)) + carried)/sum(imp%source) - 1
+            worst = max(worst, abs(balance), -minval(n)/maxval(n))
+        end do
+        print '(a, i4, es10.2)', 'directions with filled cells, balance and lowest density', solved, worst
+        call require(solved == 12, 'charges in cells that the drifts fill')
+        call require(worst < 1e-3_dp, 'balance in cells that the drifts fill')
+    end subroutine filled_cells
 
     ! Colder and thinner towards the plates, with a slow flow to them.
     pure real(dp) function plasma(x1, field1)
@@ -1842,13 +1887,19 @@ contains
             h = h/2
         end do
         call require(err(1) < 0.05_dp .and. err(1) > 3.5_dp*err(2), 'order of the carried heat')
-        ! Nor does an empty end of a leg give ions to the flow up to 0.9 c_s at the other one, be it
-        ! hotter, or rich and heavy by an impurity.
-        call require(empty_end(1.0_dp, 1.0_dp) < 0, 'ions out of an empty end')
-        call require(empty_end(10.0_dp, 1.0_dp) < 0, 'ions out of an empty hot end')
-        call require(empty_end(40.0_dp, 100.0_dp) < 0, 'ions out of an empty end with an impurity')
+        ! Nor does an empty end of a leg give ions to the flow at the other one, up to 2.4 times
+        ! the speed of sound, be it hotter, rich and heavy by an impurity, or with a flow of its own.
+        do k = 1, 3
+            h = 0.8_dp*k
+            call require(empty_end(1.0_dp, 1.0_dp, h) < 0, 'ions out of an empty end')
+            call require(empty_end(10.0_dp, 1.0_dp, h) < 0, 'ions out of an empty hot end')
+            call require(empty_end(40.0_dp, 100.0_dp, h) < 0, &
+                'ions out of an empty end with an impurity')
+            call require(empty_end(10.0_dp, 1.0_dp, h, -0.5_dp) < 0, &
+                'ions out of an empty end that flows away')
+        end do
         ! Legs of half the area start from either end.
-        call require(abs(empty_plane()/(2*empty_end(40.0_dp, 100.0_dp)) - 1) < 0.01_dp, &
+        call require(abs(empty_plane()/(2*empty_end(40.0_dp, 100.0_dp, 0.9_dp)) - 1) < 0.01_dp, &
             'ions out of an empty plane with an impurity')
     end subroutine cold_node
 
@@ -1887,14 +1938,18 @@ contains
         print '(a, es11.3)', 'ions out of an empty plane', empty_plane
     end function empty_plane
 
-    !> Ions from the end a of a leg without particles and at rest to the end b in units of n c_s
-    !> there, for the temperature (and ions per ion of the fuel) and the mass of a in units of those of b.
-    real(dp) function empty_end(hot, heavy)
+    !> Ions from the end a of a leg without particles to the end b in units of n c_s there, for the
+    !> temperature (and ions per ion of the fuel) and the mass of a in units of those of b, and the
+    !> flow of b away from a and that of a, 0 if absent, over c_s of b.
+    real(dp) function empty_end(hot, heavy, away, own)
         use milca_edge_transport_leaves, only: leg_flow
-        real(dp), intent(in) :: hot, heavy
-        real(dp) :: t(9, 7)
-        call leg_flow(-700.0_dp, 0.0_dp, log(hot/2), log(0.5_dp), log(hot/2), log(0.5_dp), 0.0_dp, &
-            0.9_dp, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, &
+        real(dp), intent(in) :: hot, heavy, away
+        real(dp), intent(in), optional :: own
+        real(dp) :: t(9, 7), flow
+        flow = 0
+        if (present(own)) flow = own
+        call leg_flow(-700.0_dp, 0.0_dp, log(hot/2), log(0.5_dp), log(hot/2), log(0.5_dp), flow, &
+            away, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, &
             t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
             t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
             t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &
@@ -1904,7 +1959,8 @@ contains
             t(4, 6), t(5, 6), t(6, 6), t(7, 6), t(8, 6), t(9, 6), t(1, 7), t(2, 7), &
             t(3, 7), t(4, 7), t(5, 7), t(6, 7), t(7, 7), t(8, 7), t(9, 7))
         empty_end = t(1, 1)
-        print '(a, 3es11.3)', 'ions out of an empty end, heat and mass of it', empty_end, hot, heavy
+        print '(a, 5es11.3)', 'ions out of an empty end, heat and mass of it, flows', empty_end, &
+            hot, heavy, away, flow
     end function empty_end
 
     !> Heat f of the ions from a node i to its neighbour a by diffusion with D = 1 and by
