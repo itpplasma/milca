@@ -61,11 +61,13 @@ module milca_field_aligned_mesh
         !> a weight is negative and the density falls over a few cells. Next to open lines
         !> they are the positive weights of order 2, else the same as weight.
         real(dp), allocatable :: share(:)
-        !> Faces between neighbours 1 and 2 in the plane, which look along +R or +Z, and the six
-        !> nodes around their two ends. turn times a potential in V at these nodes is the volume
+        !> Faces between neighbours 1 and 2 in the plane, which look from 1 to 2, and the nodes
+        !> around their two ends, six in a grid in (R, Z). turn times a potential in V at these nodes is the volume
         !> per time [m^3/s] that E x B carries through the face.
         integer, allocatable :: face(:, :)
         real(dp), allocatable :: turn(:, :)
+        !> Nodes before neighbour 1 and after neighbour 2 on the line through both, 0 without one.
+        integer, allocatable :: beyond(:, :)
         !> The same out of cell rim(1) through faces without a neighbour. No plasma passes them, but
         !> the divergence of a flow along the wall needs them.
         integer, allocatable :: rim(:, :)
@@ -580,13 +582,14 @@ contains
                             if (pass == 1) cycle
                             call ends(e)
                             m%face(:, l) = merge(id, a, id > 0)
+                            m%beyond(:, l) = [node(i - e(1), j - e(2)), node(i + 2*e(1), j + 2*e(2))]
                             m%turn(:, l) = c*angle*(3 - 2*along)*sum(m%x(1, [a, b]) &
                                 /m%b(2, [a, b]))/2
                         end do
                     end do
                 end do
             end do
-            if (pass == 1) allocate (m%face(6, l), m%turn(6, l), m%rim(6, rims), &
+            if (pass == 1) allocate (m%face(6, l), m%turn(6, l), m%beyond(2, l), m%rim(6, rims), &
                 m%turn_rim(6, rims), m%span_rim(rims), m%past(3, rims), m%lift(rims))
         end do
     contains

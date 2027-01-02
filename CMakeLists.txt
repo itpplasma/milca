@@ -612,7 +612,7 @@ target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
     src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
-foreach(check conservation exchange_place derivative two_point line order aligned pollution island walk radius boxes loads
+foreach(check conservation exchange_place derivative two_point line order aligned aligned_drift pollution island walk radius boxes loads
         coupled refactor between_grids flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift drift_wall surface_steps drift_sheath viscosity wall_viscosity charge_states charge_drifts limits low_collisionality mixture impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment cold_node inner_surface inner_drift)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})

@@ -112,6 +112,7 @@ contains
             end do
         end do
         m%link = m%link(:, :m%nlinks); m%c = m%c(:, :m%nlinks)
+        call faces(m, cells, beside, middle, b)
     contains
         !> Length of a field line from the centre of the cell a1 to its side s1, and the integral of
         !> |B| along it.
@@ -143,6 +144,96 @@ contains
             end do
         end subroutine through
     end subroutine aligned_build
+
+    !> E x B moves the volume 2 pi R/B_phi (phi_2 - phi_1) per time out of a cell through the
+    !> side from corner 1 to 2, which runs around it against the clock. Each corner has one
+    !> potential, so that the sum around a cell vanishes for a constant R/B_phi.
+    subroutine faces(m, cells, beside, middle, b)
+        type(fa_mesh_t), intent(inout) :: m
+        type(aligned_cells_t), intent(in) :: cells
+        integer, intent(in) :: beside(:, :)
+        real(dp), intent(in) :: middle(:, :, :), b(:, :, :)   !< (R, Z) and field on the sides
+        integer, allocatable :: around(:, :), many(:)
+        real(dp), allocatable :: share(:, :)
+        real(dp) :: w
+        integer :: i, j, v, top, n1, n2, other, ends(2), id(2), past(2)
+        allocate (many(size(cells%corner, 2)), source=0)
+        do i = 1, m%n
+            many(cells%cell(:, i)) = many(cells%cell(:, i)) + 1
+        end do
+        allocate (around(maxval(many), size(many)), source=0)
+        allocate (share(maxval(many), size(many)), source=0.0_dp)
+        many = 0
+        do i = 1, m%n
+            do j = 1, 4
+                v = cells%cell(j, i)
+                many(v) = many(v) + 1
+                around(many(v), v) = i
+            end do
+        end do
+        do v = 1, size(many)
+            if (many(v) > 0) share(:many(v), v) = corner_weights( &
+                m%x([1, 3], around(:many(v), v)) - spread(cells%corner(:, v), 2, many(v)))
+        end do
+        top = 2*maxval(many) + 2
+        n1 = count(beside > 0)/2; n2 = count(beside == 0)
+        allocate (m%face(top, n1), m%beyond(2, n1), m%rim(top, n2), m%span_rim(n2), m%lift(n2))
+        allocate (m%turn(top, n1), m%turn_rim(top, n2), source=0.0_dp)
+        allocate (m%door(m%nlegs), source=0)
+        allocate (m%doorway(m%n), m%ending(m%n), m%part(m%nlegs), source=0.0_dp)
+        n1 = 0; n2 = 0
+        do i = 1, m%n
+            do j = 1, 4
+                other = beside(j, i)
+                if (other > 0 .and. other < i) cycle
+                ends = cells%cell([j, modulo(j, 4) + 1], i)
+                if (other > 0) then
+                    n1 = n1 + 1
+                    past = [beside(modulo(j + 1, 4) + 1, i), 0]
+                    v = findloc(beside(:, other), i, 1)
+                    past(2) = beside(modulo(v + 1, 4) + 1, other)
+                    m%beyond(:, n1) = past
+                    id = [i, other]
+                    w = pi*sum(m%x(1, id)/m%b(2, id))
+                    call stencil(m%face(:, n1), m%turn(:, n1))
+                else
+                    n2 = n2 + 1
+                    id = i
+                    m%span_rim(n2) = middle(1, j, i)/b(2, j, i)
+                    w = 2*pi*m%span_rim(n2)
+                    call stencil(m%rim(:, n2), m%turn_rim(:, n2))
+                    m%lift(n2) = -4*pi*(cells%corner(1, ends(2)) - cells%corner(1, ends(1)))/b(2, j, i)
+                end if
+            end do
+        end do
+        ! What E x B brings to a plate leaves through the sheath on the same side.
+        do i = 1, m%nlegs
+            if (m%tri(i) == 0) cycle
+            j = m%from(i)
+            m%door(i) = j; m%part(i) = 1
+            m%ending(j) = m%area(i)*m%bmean(i)/m%bend(i)
+            m%doorway(j) = m%ending(j)
+        end do
+    contains
+        subroutine stencil(node, turn)
+            integer, intent(out) :: node(:)
+            real(dp), intent(out) :: turn(:)
+            integer :: e, q, at, k1
+            node = id(1); turn = 0
+            node(:2) = id
+            k1 = 2
+            do e = 1, 2
+                do q = 1, many(ends(e))
+                    at = findloc(node(:k1), around(q, ends(e)), 1)
+                    if (at == 0) then
+                        k1 = k1 + 1; at = k1
+                        node(at) = around(q, ends(e))
+                    end if
+                    turn(at) = turn(at) + w*(2*e - 3)*share(q, ends(e))
+                end do
+            end do
+        end subroutine stencil
+    end subroutine faces
 
     !> Cells behind the four sides, 0 without one. -1 marks a side of more than two cells, or one that
     !> lies on a surface for one cell and across it for the other.
@@ -192,6 +283,25 @@ contains
         x = p(:, 1) + x/area
         volume = 2*pi*x(1)*area
     end subroutine centroid
+
+    !> Weights of the cells around a corner, at the distances d from it, that are closest to the mean
+    !> and give a linear field exactly. Fewer than four cells at an edge of the plasma take the mean.
+    pure function corner_weights(d) result(w)
+        real(dp), intent(in) :: d(:, :)
+        real(dp) :: w(size(d, 2)), a(3, size(d, 2)), g(3, 4)
+        integer :: k
+        w = 1.0_dp/size(d, 2)
+        if (size(d, 2) < 4) return
+        a(1, :) = 1; a(2:, :) = d/maxval(abs(d))
+        g(:, :3) = matmul(a, transpose(a))
+        g(:, 4) = [1.0_dp, 0.0_dp, 0.0_dp] - matmul(a, w)
+        do k = 1, 3
+            g(k, :) = g(k, :)/g(k, k)
+            g(modulo(k, 3) + 1, :) = g(modulo(k, 3) + 1, :) - g(modulo(k, 3) + 1, k)*g(k, :)
+            g(modulo(k + 1, 3) + 1, :) = g(modulo(k + 1, 3) + 1, :) - g(modulo(k + 1, 3) + 1, k)*g(k, :)
+        end do
+        w = w + matmul(g(:, 4), a)
+    end function corner_weights
 
     !> (aa, ab, bb) of grad u . (I + b_p b_p/b_phi^2) . grad u for the differences of u along the
     !> columns of e.

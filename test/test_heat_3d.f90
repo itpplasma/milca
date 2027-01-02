@@ -194,6 +194,8 @@ program test_heat_3d
         call order()
     case ('aligned')
         call aligned()
+    case ('aligned_drift')
+        call aligned_drift()
     case ('pollution')
         call pollution()
     case ('island')
@@ -3437,27 +3439,13 @@ contains
     real(dp) function on_surfaces(layers, around, ratio, twist, tilt) result(e)
         integer, intent(in) :: layers, around
         real(dp), intent(in) :: ratio, twist, tilt
-        type(aligned_cells_t) :: cells
         type(fa_mesh_t) :: m
         type(heat_model_t) :: model
         type(heat_state_t) :: state
         type(circular_field_t) :: field
-        real(dp) :: s, rho, theta, fp(3), fm(3), g(3), h, t(2)
+        real(dp) :: s, fp(3), fm(3), g(3), h, t(2)
         integer :: i, j, st, c
-        allocate (cells%corner(2, (layers + 1)*around), cells%cell(4, layers*around))
-        do i = 0, layers
-            rho = 0.3_dp + 0.5_dp*i/layers
-            do j = 1, around
-                theta = 2*pi*j/around + twist*(rho - 0.3_dp)
-                cells%corner(:, i*around + j) = [field%r0 + rho*cos(theta), rho*sin(theta)]
-                if (i == layers) cycle
-                c = modulo(j, around) + 1
-                cells%cell(:, i*around + j) = [i*around + c, i*around + j, (i + 1)*around + j, &
-                    (i + 1)*around + c]
-            end do
-        end do
-        call aligned_build(m, field, cells, st)
-        call require(st == FA_OK, 'aligned mesh')
+        call circle_cells(m, field, [0.3_dp, 0.8_dp], layers, around, twist)
         call linear_model(model, m, ratio, 1.0_dp)
         model%tau0 = 0
         do i = 1, m%n
@@ -3520,6 +3508,77 @@ contains
         print '(a, 2i5, 2es11.3)', 'cells, planes, error', cells, planes, e, &
             maxval(abs(exp(state%y(2, :) - model%value(2, :)) - 1))
     end function manufactured
+
+    ! Cells between circles of the minor radii span, whose other sides turn by twist per minor radius.
+    subroutine circle_cells(m, field, span, layers, around, twist)
+        type(fa_mesh_t), intent(out) :: m
+        type(circular_field_t), intent(in) :: field
+        real(dp), intent(in) :: span(2), twist
+        integer, intent(in) :: layers, around
+        type(aligned_cells_t) :: cells
+        real(dp) :: rho, theta
+        integer :: i, j, c, st
+        allocate (cells%corner(2, (layers + 1)*around), cells%cell(4, layers*around))
+        do i = 0, layers
+            rho = span(1) + (span(2) - span(1))*i/layers
+            do j = 1, around
+                theta = 2*pi*j/around + twist*(rho - span(1))
+                cells%corner(:, i*around + j) = [field%r0 + rho*cos(theta), rho*sin(theta)]
+                if (i == layers) cycle
+                c = modulo(j, around) + 1
+                cells%cell(:, i*around + j) = [i*around + c, i*around + j, (i + 1)*around + j, &
+                    (i + 1)*around + c]
+            end do
+        end do
+        call aligned_build(m, field, cells, st)
+        call require(st == FA_OK, 'aligned mesh')
+    end subroutine circle_cells
+
+    ! The drifts against their exact divergences on cells along the surfaces, straight and twisted,
+    ! and the power that they exchange.
+    subroutine aligned_drift()
+        type(circular_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
+        real(dp) :: error(3, 2), top(3), exact(3), balance, unit(3), rho
+        integer :: c, i, k
+        logical :: ok
+        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
+        do k = 0, 1
+            do c = 1, 2
+                call circle_cells(m, field, [0.1_dp, 0.4_dp], 12*c, 48*c, 2.0_dp*k)
+                call uniform_model(m, model)
+                allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
+                do i = 1, m%n
+                    y(:, i) = moving(m%x(1, i), m%x(3, i))
+                end do
+                call flow_residual(m, model, y, r0, ok)
+                model%drift = 1
+                call flow_residual(m, model, y, r1, ok)
+                call require(ok, 'plasma with drifts on aligned cells')
+                r1 = r1 - r0
+                balance = (sum(r1(1:2, :)) + sum(y(5, :)*r1(5, :)) + sum(y(4, :)*r1(4, :)) - &
+                    model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*r1(3, :)))/ &
+                    sum(abs(y(5, :)*r1(5, :)))
+                error(:, c) = 0; top = 0; unit = [100*qe, model%mass(2)*speed**2, qe]
+                do i = 1, m%n
+                    rho = hypot(m%x(1, i) - 1.65_dp, m%x(3, i))
+                    if (rho < 0.16_dp .or. rho > 0.34_dp) cycle
+                    exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe))/field%f
+                    error(:, c) = max(error(:, c), abs(r1([3, 4, 2], i)/unit/m%vol(i) - exact))
+                    top = max(top, abs(exact))
+                end do
+                error(:, c) = error(:, c)/top
+                print '(a, 2i5, 4es11.2)', 'aligned cells, error of particles, momentum, heat, balance', &
+                    k, 12*c, error(:, c), balance
+                call require(abs(balance) < 1e-12_dp, 'power of the drifts on aligned cells')
+                deallocate (y, r1, r0)
+            end do
+            call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), &
+                'drifts on aligned cells')
+        end do
+    end subroutine aligned_drift
 
     ! With tilt the solution does not depend on phi.
     pure real(dp) function exact(x, tilt) result(t)

@@ -264,7 +264,7 @@ contains
             call jac%add(a, 2*n + a, v(2)*(heat + flow*y(4, a)))
             call jac%add(a, n + a, v(2)*heat)
             call jac%add(a, 3*n + a, 2*v(2)*flow)
-            do k = 1, 6
+            do k = 1, size(m%face, 1)
                 if (abs(m%turn_rim(k, l)) > 0) call jac%add(a, 4*n + m%rim(k, l), &
                     w*density*volt*m%turn_rim(k, l))
             end do
@@ -1100,7 +1100,7 @@ contains
                 call put(e1, b1, k1, a1, slope*slip(2 + k1, a1))
             end do
             do q1 = 1, count(faces(:, a1) > 0)
-                do k1 = 1, 6
+                do k1 = 1, size(m%face, 1)
                     rate1 = m%turn_rim(k1, faces(q1, a1))
                     if (abs(rate1) > 0) call put(e1, b1, 5, m%rim(k1, faces(q1, a1)), &
                         slope*slip(2, a1)*drift_share(a1)*volt*rate1)
@@ -1421,7 +1421,7 @@ contains
             real(dp) :: p(5, n), dp1(5, 4, n), t1(5, 2), f1(5), work(2), content(4), z1(2), &
                 flux, jump, weight, u1, bend, still(3), two(2), share1(2)
             real(dp) :: out1(nf, n)
-            integer :: l1, k1, e1, s1, i1, id(6), from
+            integer :: l1, k1, e1, s1, i1, id(size(m%face, 1)), from
             if (.not. model%drift > 0) return
             out1 = 0
             !> E x B carries enthalpy, particles and momentum. p is what the magnetic drifts
@@ -1464,7 +1464,7 @@ contains
                     jump = work(2) - work(1)
                     out1(e1, id(1)) = out1(e1, id(1)) + flux*(f1(1) - jump)
                     out1(e1, id(2)) = out1(e1, id(2)) - flux*(f1(1) + jump)
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (.not. abs(m%turn(k1, l1)) > 0) cycle
                         call place(e1, id(1), 5, id(k1), weight*volt*m%turn(k1, l1)* &
                             (f1(1) - jump))
@@ -1494,7 +1494,7 @@ contains
                 do i1 = 1, 2
                     jump = 3 - 2*i1
                     out1(2, id(i1)) = out1(2, id(i1)) + jump*flux*f1(1)
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (.not. abs(m%turn(k1, l1)) > 0) cycle
                         call put(2, id(i1), 5, id(k1), jump*weight*volt*m%turn(k1, l1)*f1(1))
                     end do
@@ -1515,7 +1515,7 @@ contains
                     call place(4, id(i1), 4, id(i1), -flux*u1)
                     call put(2, id(i1), 3, id(i1), -flux*u1*two(i1)**2)
                     call put(2, id(i1), 4, id(i1), -2*flux*u1*two(i1))
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (.not. abs(m%turn(k1, l1)) > 0) cycle
                         jump = weight*volt*m%turn(k1, l1)*u1*two(i1)
                         call place(4, id(i1), 5, id(k1), -jump)
@@ -1527,7 +1527,7 @@ contains
                 end do
                 do e1 = 1, 5
                     jump = share1(2)*p(e1, id(2)) - share1(1)*p(e1, id(1))
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (.not. abs(m%turn(k1, l1)) > 0) cycle
                         out1(e1, id(k1)) = out1(e1, id(k1)) + m%turn(k1, l1)*jump
                         do s1 = 1, 4
@@ -1552,13 +1552,13 @@ contains
                     out1(e1, id(1)) = out1(e1, id(1)) + flux*jump
                     call place(e1, id(1), 3, id(1), flux*jump)
                     call place(e1, id(1), e1, id(1), flux*jump)
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (abs(m%turn_rim(k1, l1)) > 0) call place(e1, id(1), 5, id(k1), &
                             weight*volt*m%turn_rim(k1, l1)*jump)
                     end do
                 end do
                 do e1 = 1, 5
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (.not. abs(m%turn_rim(k1, l1)) > 0) cycle
                         out1(e1, id(k1)) = out1(e1, id(k1)) - weight*m%turn_rim(k1, l1)*p(e1, id(1))
                         do s1 = 1, 4
@@ -1622,7 +1622,7 @@ contains
                             call place(e1, a1, s1, id1(k1), part(k1)*v1(1)*dq(e1, s1))
                         end do
                     end do
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (abs(m%turn_rim(k1, l1)) > 0) call place(e1, a1, 5, m%rim(k1, l1), &
                             w1*volt*m%turn_rim(k1, l1)*q1(e1))
                     end do
@@ -1633,7 +1633,7 @@ contains
         !> E x B enters with 3/2 T per particle and the work of the pressure is not in the heat.
         !> The core gives it, so that this holds at the surface where the plasma begins.
         subroutine enter(id, l1, flux, weight)
-            integer, intent(in) :: id(6), l1
+            integer, intent(in) :: id(size(m%face, 1)), l1
             real(dp), intent(in) :: flux, weight
             real(dp) :: p1
             integer :: h, s1, k1, to, a1
@@ -1645,7 +1645,7 @@ contains
                 r(s1, a1) = r(s1, a1) - to*flux*p1
                 call put(s1, a1, 3, id(h), -to*flux*p1)
                 call put(s1, a1, s1, id(h), -to*flux*p1)
-                do k1 = 1, 6
+                do k1 = 1, size(m%face, 1)
                     if (abs(m%turn(k1, l1)) > 0) call put(s1, a1, 5, id(k1), &
                         -to*weight*volt*m%turn(k1, l1)*p1)
                 end do
@@ -1667,7 +1667,7 @@ contains
         !> c = 1.61, and -k where the poloidal flow is k dT/dr/(e B). The Jacobian leaves it out.
         function across() result(slope)
             real(dp) :: slope(n), sums(3, n), rest(n), all1(n), part1(3), k1
-            integer :: l1, i1, id(6)
+            integer :: l1, i1, id(size(m%face, 1))
             sums = 0; rest = 0; all1 = 0
             do l1 = 1, size(m%face, 2)
                 id = m%face(:, l1)
@@ -1709,13 +1709,13 @@ contains
             real(dp), allocatable :: v1(:)
             real(dp) :: span, own1, fade, dfade(4, 2), rate2, sign2, gap, change
             integer :: l2, k2, a2, b2, e2, s2, i2, top2, ends(2)
-            top2 = 24*size(m%face, 2) + 12*size(m%rim, 2)
+            top2 = 2*size(m%face, 1)*(2*size(m%face, 2) + size(m%rim, 2))
             allocate (row1(top2), col1(top2))
             allocate (v1(top2), source=0.0_dp)
             top2 = 0
             do l2 = 1, size(m%face, 2)
                 span = sum(m%x(1, m%face(:2, l2))/m%b(2, m%face(:2, l2)))/2
-                do k2 = 1, 6
+                do k2 = 1, size(m%face, 1)
                     if (.not. abs(m%turn(k2, l2)) > 0) cycle
                     a2 = m%face(k2, l2)
                     own1 = 1 - m%x(1, a2)/m%b(2, a2)/span
@@ -1732,7 +1732,7 @@ contains
             do l2 = 1, size(m%rim, 2)
                 b2 = m%rim(1, l2)
                 if (core(b2)) cycle
-                do k2 = 2, 6
+                do k2 = 2, size(m%rim, 1)
                     a2 = m%rim(k2, l2)
                     if (.not. abs(m%turn_rim(k2, l2)) > 0) cycle
                     row1(top2 + 1:top2 + 2) = [a2, b2]
@@ -1791,14 +1791,7 @@ contains
             real(dp) :: q1(4, n), dq(4, 4, n), c1(4), left(3, 2), dleft(4, 2, 0:4, 2), rate1, &
                 weight, flux, gap, all_left, kin1, &
                 others(0:4), change
-            integer :: at(3, n), who(4), step1(3), l1, i1, k1, s1, e1, sp, i2, j2, k2
-            do k2 = 1, size(m%id, 3)
-                do j2 = 1, size(m%id, 2)
-                    do i2 = 1, size(m%id, 1)
-                        if (m%id(i2, j2, k2) > 0) at(:, m%id(i2, j2, k2)) = [i2, j2, k2]
-                    end do
-                end do
-            end do
+            integer :: who(4), l1, i1, k1, s1, e1, sp
             dq = 0
             do i1 = 1, n
                 kin1 = model%mass(2)*speed**2*y(4, i1)*exp(y(3, i1))
@@ -1816,10 +1809,7 @@ contains
                 if (.not. weight > 0) cycle
                 weight = weight*volt/128
                 flux = dot_product(m%turn(:, l1), y(5, m%face(:, l1)))
-                who(2:3) = m%face(:2, l1)
-                step1 = at(:, who(3)) - at(:, who(2))
-                who(1) = beyond(at(:, who(2)) - step1)
-                who(4) = beyond(at(:, who(3)) + step1)
+                who = [m%beyond(1, l1), m%face(:2, l1), m%beyond(2, l1)]
                 ! Where the next node is missing the values go on in a straight line.
                 c1 = [-0.5_dp, 1.5_dp, -1.5_dp, 0.5_dp]
                 if (who(1) == 0) c1(1:3) = c1(1:3) - 0.5_dp*[-1, 2, -1]
@@ -1852,7 +1842,7 @@ contains
                     change = weight*abs(flux)*all_left*gap
                     out1(e1, who(2)) = out1(e1, who(2)) + change
                     out1(e1, who(3)) = out1(e1, who(3)) - change
-                    do k1 = 1, 6
+                    do k1 = 1, size(m%face, 1)
                         if (.not. abs(m%turn(k1, l1)) > 0) cycle
                         change = weight*sign(1.0_dp, flux)*m%turn(k1, l1)*all_left*gap
                         call place(e1, who(2), 5, m%face(k1, l1), change)
@@ -1873,13 +1863,6 @@ contains
                 end do
             end do
         end subroutine damp
-
-        !> Node at (i, j, plane) of the grid, 0 outside of it and of the plasma.
-        integer function beyond(at1)
-            integer, intent(in) :: at1(3)
-            beyond = 0
-            if (all(at1 > 0) .and. all(at1 <= shape(m%id))) beyond = m%id(at1(1), at1(2), at1(3))
-        end function beyond
 
         !> Entry of an equation of the drifts and its part in the heat of the ions.
         subroutine place(e1, a1, e2, a2, value)
