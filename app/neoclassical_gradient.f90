@@ -72,7 +72,7 @@ program neoclassical_gradient_program
         helicity)
     call collop_make_grid(options%speed, options%elements, options%order, base%grid, status)
     if (status /= 0) call fail('speed grid')
-    base%n_leg = options%legendre
+    base%n_leg = options%legendre; base%gpu = options%gpu
     base%model = merge(COLLOP_FULL, COLLOP_MOMENTUM, collisions == 'full')
     options%symmetry = 0
     call neoclassical_geometry(chart, nfp, source%b0, sqrt(s(1)), 0, options, base, b0, asymmetry, &

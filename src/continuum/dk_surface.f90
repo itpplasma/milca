@@ -33,6 +33,8 @@ module milca_dk_surface
     use milca_dk_ntv, only: ntv_collision_rows, NTV_OK
     use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_moments, COLLOP_FULL, &
         COLLOP_MOMENTUM
+    use milca_dk_surface_gpu, only: surface_device_t, surface_gpu_t, surface_gpu_init, surface_gpu_factor, &
+        surface_gpu_solve, GPU_OK, GPU_SINGULAR, GPU_STALLED
     use milca_dk_mono_leaves, only: dk_surface_electric_scale, dk_surface_force_point, &
         dk_surface_flux_point, dk_surface_torque_point, dk_surface_prescribed_flux_point
     implicit none
@@ -40,7 +42,7 @@ module milca_dk_surface
     public :: surface_transport, surface_fluxes, surface_prescribed_fluxes, surface_coefficients
     public :: surface_full_exb_t, surface_full_exb_setup, surface_full_exb_apply
     integer, parameter, public :: SURFACE_OK = 0, SURFACE_BAD_INPUT = 1, &
-        SURFACE_SINGULAR = 2, SURFACE_NO_CONVERGENCE = 3
+        SURFACE_SINGULAR = 2, SURFACE_NO_CONVERGENCE = 3, SURFACE_NO_GPU = 4
 
     real(dp), parameter :: pi = 4*atan(1.0_dp)
     ! Relative residual of the FGMRES solves.
@@ -62,6 +64,8 @@ module milca_dk_surface
     type :: transport_basis_t
         type(mono_factor_t), allocatable :: factor(:)
         real(dp), allocatable :: v(:, :), inverse(:, :)
+        !> Diagonals of V^-1 R^-1 C_l V, rate(0:lmax, nm), and of the electric drift
+        real(dp), allocatable :: rate(:, :), electric(:)
     end type
     !> Data of surface_transport that its bordered operator and modal
     !> preconditioner read: h(n, 0:lmax, nm) with nm = ns nx speed nodes.
@@ -377,10 +381,13 @@ contains
     !> functional sum_(j, a) weights(j, a, t) moment_j of species a, moments as in d.
     !> The mean belongs to the condition <w h_0> = 0 of node m. Not with
     !> full_local_electric.
+    !>
+    !> gpu: a GPU for the solver, the CPU by default. Equations, tolerance and double precision of
+    !> the residual are the same. Not with full_local_electric.
     subroutine surface_transport(b, nper, q, i_over_g, kappa, species, lnlambda, grid, &
             model, n_leg, d, iterations, status, electric_rate, d_drate, full_local_electric, &
             phi1, d_phi, flow_local, flow_local_phi, condense_isotropic, prescribed, &
-            d_prescribed, solution, drives, weights, adjoint, adjoint_mean)
+            d_prescribed, solution, drives, weights, adjoint, adjoint_mean, gpu)
         real(dp), intent(in) :: b(:, :), q, i_over_g, kappa
         integer, intent(in) :: nper, n_leg
         type(collop_species_t), intent(in) :: species(:)
@@ -401,20 +408,26 @@ contains
         logical, intent(in), optional :: drives(3)
         real(dp), intent(in), optional :: weights(:, :, :)
         real(dp), intent(out), optional :: adjoint(:, 0:, :, :), adjoint_mean(:, :)
+        type(surface_device_t), intent(in), optional :: gpu
         type(mono_factor_t), target :: geo
+        type(surface_gpu_t) :: card
         type(transport_basis_t), allocatable, target :: bases(:)
         type(surface_full_exb_t), target :: full_exb
         real(dp), allocatable, target :: ratio(:, :), d3(:), vt(:), coll(:, :, :), &
             lo(:, :, :), up(:, :, :), rinv(:), electric_rows(:)
         real(dp), allocatable :: rows(:, :, :, :, :), d4(:), d6(:), &
-            tz(:), rhs(:, :, :), x(:, :, :), radial(:), measure(:), bv(:), &
-            electric_unit(:), dx(:, :, :), d_par(:, :), b_par(:), &
+            tz(:), rhs(:, :, :), x(:, :, :), many(:, :, :, :), &
+            found(:, :, :, :), radial(:), measure(:), bv(:), &
+            electric_unit(:), d_par(:, :), b_par(:), &
             b_drift(:), d_perp(:, :), dphi(:), xg(:, :, :, :, :), eps(:), epar(:), &
             pitch_a(:, :), pitch_b(:, :), d2(:, :), m1(:, :), unused(:, :), unused_v(:), &
             field_rows(:, :, :, :, :), full_rows(:, :, :, :, :), full_ratio(:, :), &
             unused_d3(:), unused_d4(:), unused_d6(:), unused_vt(:), unused_tz(:)
         real(dp) :: j0, rate
-        integer :: n, lmax, ns, nx, nm, a, sb, jf, k, l, st, its
+        integer :: n, lmax, ns, nx, nm, a, sb, jf, k, l, st, its, c
+        logical :: accurate
+        type(surface_device_t) :: device
+        integer, allocatable :: drive(:, :)
         logical :: full, condense, wanted(3)
 
         status = SURFACE_BAD_INPUT
@@ -423,6 +436,8 @@ contains
         iterations = 0
         wanted = .true.
         if (present(drives)) wanted = drives
+        if (present(gpu)) device = gpu
+        if (all(device%bits /= [0, 32, 64])) return
         ns = size(species)
         if (any(shape(d) /= [ns, ns, 3, 3]) .or. mod(n_leg, 2) /= 0) return
         d = 0
@@ -460,7 +475,7 @@ contains
         full = .false.
         if (present(full_local_electric)) full = full_local_electric
         if (present(electric_rate)) rate = electric_rate
-        if (.not. ieee_is_finite(rate)) return
+        if (.not. ieee_is_finite(rate) .or. (full .and. device%bits /= 0)) return
         if (present(d_drate)) then
             if (any(shape(d_drate) /= shape(d))) return
             d_drate = 0
@@ -527,6 +542,15 @@ contains
             call factorise(bases(2), st)
         end if
         if (st /= SURFACE_OK) return
+        ! Double precision of the elimination costs a multiple, and most surfaces do not need it
+        accurate = device%bits == 64
+        if (device%bits /= 0) then
+            call prepare_card(st)
+            if (st /= GPU_OK) then
+                status = card_status(st)
+                return
+            end if
+        end if
 
         bv = reshape(b, [n])
         ! Radial drive (1 + xi^2) S/b, S = b_drift/q, in terms of the dk_mono
@@ -537,65 +561,65 @@ contains
         allocate (rhs(n, 0:lmax, nm))
         if (present(phi1) .and. (present(d_phi) .or. present(flow_local_phi))) &
             allocate (xg(n, 0:lmax, nm, ns, 3))
-        do sb = 1, ns
-            do jf = 1, 3
-                if (.not. wanted(jf)) cycle
-                rhs = 0
-                do k = 1, nx
-                    associate (m => (sb - 1)*nx + k, row => ratio(k, sb)/(vt(sb)*d3(k)))
-                        if (jf < 3) then
-                            rhs(:, 0, m) = row*tz(sb)*merge(d4(k), d6(k), jf == 1)*radial
-                            rhs(:, 2, m) = row*tz(sb)*merge(d4(k), d6(k), jf == 1) &
-                                *(-2/(kappa*q))*geo%p%drift2
-                        else
-                            rhs(:, 1, m) = row*vt(sb)*d3(k)*geo%p%drive_e
-                        end if
-                    end associate
-                end do
-                call solve(rhs, x, its, st)
-                iterations = iterations + its
-                if (st /= SURFACE_OK) then
-                    status = st
-                    return
-                end if
-                do a = 1, ns
-                    d(a, sb, :, jf) = moments(x, a)
-                    if (present(flow_local)) flow_local(:, a, sb, jf) = local_flow(x, a)
-                end do
-                if (present(solution)) solution(:, :, :, sb, jf) = x
-                if (allocated(xg)) xg(:, :, :, sb, jf) = x
-                if (.not. present(d_drate)) cycle
-                if (full) then
-                    call full_electric_action(x, rhs)
-                    rhs = -rhs
-                else
-                    do k = 1, nm
-                        rhs(:, :, k) = -electric_unit(k)*matmul(geo%exb, x(:, :, k))
-                    end do
-                end if
-                call solve(rhs, dx, its, st)
-                iterations = iterations + its
-                if (st /= SURFACE_OK) then
-                    status = st
-                    return
-                end if
-                do a = 1, ns
-                    d_drate(a, sb, :, jf) = moments(dx, a)
-                end do
+        drive = reshape([((sb, jf, jf=1, 3), sb=1, ns)], [2, 3*ns])
+        drive = drive(:, pack([(c, c=1, 3*ns)], wanted(drive(2, :))))
+        allocate (many(n, 0:lmax, nm, size(drive, 2)), source=0.0_dp)
+        do c = 1, size(drive, 2)
+            sb = drive(1, c); jf = drive(2, c)
+            do k = 1, nx
+                associate (m => (sb - 1)*nx + k, row => ratio(k, sb)/(vt(sb)*d3(k)))
+                    if (jf < 3) then
+                        many(:, 0, m, c) = row*tz(sb)*merge(d4(k), d6(k), jf == 1)*radial
+                        many(:, 2, m, c) = row*tz(sb)*merge(d4(k), d6(k), jf == 1) &
+                            *(-2/(kappa*q))*geo%p%drift2
+                    else
+                        many(:, 1, m, c) = row*vt(sb)*d3(k)*geo%p%drive_e
+                    end if
+                end associate
             end do
         end do
-        if (present(weights)) then
-            do jf = 1, size(weights, 3)
-                call functional(weights(:, :, jf), rhs)
-                call solve(rhs, x, its, st, adjoint_mean(:, jf))
-                iterations = iterations + its
-                if (st /= SURFACE_OK) then
-                    status = st
-                    return
+        call solve_all(many, found, st)
+        if (st /= SURFACE_OK) return
+        do c = 1, size(drive, 2)
+            sb = drive(1, c); jf = drive(2, c)
+            do a = 1, ns
+                d(a, sb, :, jf) = moments(found(:, :, :, c), a)
+                if (present(flow_local)) flow_local(:, a, sb, jf) = local_flow(found(:, :, :, c), a)
+            end do
+            if (present(solution)) solution(:, :, :, sb, jf) = found(:, :, :, c)
+            if (allocated(xg)) xg(:, :, :, sb, jf) = found(:, :, :, c)
+        end do
+        if (present(d_drate)) then
+            do c = 1, size(drive, 2)
+                if (full) then
+                    call full_electric_action(found(:, :, :, c), rhs)
+                    many(:, :, :, c) = -rhs
+                else
+                    do k = 1, nm
+                        many(:, :, k, c) = -electric_unit(k)*matmul(geo%exb, found(:, :, k, c))
+                    end do
                 end if
-                adjoint(:, :, :, jf) = x
+            end do
+            call solve_all(many, found, st)
+            if (st /= SURFACE_OK) return
+            do c = 1, size(drive, 2)
+                do a = 1, ns
+                    d_drate(a, drive(1, c), :, drive(2, c)) = moments(found(:, :, :, c), a)
+                end do
             end do
         end if
+        if (present(weights)) then
+            deallocate (many)
+            allocate (many(n, 0:lmax, nm, size(weights, 3)))
+            do jf = 1, size(weights, 3)
+                call functional(weights(:, :, jf), many(:, :, :, jf))
+            end do
+            call solve_all(many, found, st, adjoint_mean)
+            if (st /= SURFACE_OK) return
+            adjoint = found
+        end if
+        deallocate (many)
+        if (allocated(found)) deallocate (found)
         if (present(prescribed)) then
             ! Field-particle rows of the full operator, in the row scaling of
             ! coll (the test-particle rows set it for every model).
@@ -623,12 +647,8 @@ contains
                     end do
                 end do
             end do
-            call solve(rhs, x, its, st)
-            iterations = iterations + its
-            if (st /= SURFACE_OK) then
-                status = st
-                return
-            end if
+            call solve_one(rhs, x, st)
+            if (st /= SURFACE_OK) return
             if (present(d_prescribed)) then
                 do a = 1, ns
                     d_prescribed(:, a) = moments(x, a)
@@ -668,12 +688,8 @@ contains
                             end if
                         end associate
                     end do
-                    call solve(rhs, x, its, st)
-                    iterations = iterations + its
-                    if (st /= SURFACE_OK) then
-                        status = st
-                        return
-                    end if
+                    call solve_one(rhs, x, st)
+                    if (st /= SURFACE_OK) return
                     do a = 1, ns
                         if (present(d_phi)) d_phi(a, sb, :, jf) = moments(x, a)
                         if (present(flow_local_phi)) flow_local_phi(:, a, sb, jf) = &
@@ -832,15 +848,16 @@ contains
         subroutine factorise(basis, status)
             type(transport_basis_t), intent(inout) :: basis
             integer, intent(out) :: status
-            real(dp) :: w(nm, nm), collision_rate(0:lmax, nm), mode_electric(nm)
+            real(dp) :: w(nm, nm)
             integer :: m, a, k, first, last, mode_status(nm)
+            allocate (basis%rate(0:lmax, nm))
             do l = 0, lmax
                 do m = 1, nm
                     w(m, :) = rinv(m)*coll(m, :, l)
                 end do
                 w = matmul(basis%inverse, matmul(w, basis%v))
                 do m = 1, nm
-                    collision_rate(l, m) = -w(m, m)
+                    basis%rate(l, m) = -w(m, m)
                 end do
             end do
             if (full .and. rate /= 0) then
@@ -856,18 +873,100 @@ contains
             else
                 w = matmul(basis%inverse, spread(rinv*electric_rows, 2, nm)*basis%v)
             end if
-            mode_electric = [(w(m, m), m=1, nm)]
+            basis%electric = [(w(m, m), m=1, nm)]
+            status = SURFACE_OK
+            if (device%bits /= 0) return
             allocate (basis%factor(nm))
             !$omp parallel do schedule(dynamic, 1) default(shared) private(m)
             do m = 1, nm
                 basis%factor(m) = geo
                 if (full .and. rate /= 0) basis%factor(m)%exb = full_exb%d_perp
-                basis%factor(m)%omega_e = mode_electric(m)
-                call mono_factor_rates(basis%factor(m), collision_rate(:, m), mode_status(m))
+                basis%factor(m)%omega_e = basis%electric(m)
+                call mono_factor_rates(basis%factor(m), basis%rate(:, m), mode_status(m))
             end do
             !$omp end parallel do
             status = merge(SURFACE_OK, SURFACE_SINGULAR, all(mode_status == MONO_OK))
         end subroutine factorise
+
+        subroutine prepare_card(stat)
+            integer, intent(out) :: stat
+            integer :: k, most
+            most = count(wanted)*ns
+            if (present(weights)) most = max(most, size(weights, 3))
+            do
+                call surface_gpu_init(card, geo, coll, reshape(ratio, [nm]), electric_rows, size(bases), &
+                    device, accurate, most, stat)
+                do k = 1, size(bases)
+                    if (stat == GPU_OK) call surface_gpu_factor(card, k, bases(k)%v, bases(k)%inverse, &
+                        bases(k)%rate, bases(k)%electric, stat)
+                end do
+                if (stat /= GPU_SINGULAR .or. accurate) exit
+                accurate = .true.
+            end do
+        end subroutine prepare_card
+
+        integer function card_status(stat)
+            integer, intent(in) :: stat
+            select case (stat)
+            case (GPU_OK); card_status = SURFACE_OK
+            case (GPU_SINGULAR); card_status = SURFACE_SINGULAR
+            case (GPU_STALLED); card_status = SURFACE_NO_CONVERGENCE
+            case default; card_status = SURFACE_NO_GPU
+            end select
+        end function card_status
+
+        !> Solutions of many right-hand sides, on the CPU one after the other. A failure sets
+        !> the status of the surface.
+        subroutine solve_all(rhs, x, stat, mean)
+            real(dp), intent(in) :: rhs(:, 0:, :, :)
+            real(dp), allocatable, intent(inout) :: x(:, :, :, :)
+            integer, intent(out) :: stat
+            real(dp), intent(out), optional :: mean(:, :)
+            real(dp), allocatable :: one(:, :, :), last(:, :), residual(:)
+            integer, allocatable :: count_(:)
+            integer :: j
+            if (allocated(x)) deallocate (x)
+            allocate (x(n, 0:lmax, nm, size(rhs, 4)))
+            stat = SURFACE_OK
+            if (size(rhs, 4) == 0) return
+            if (device%bits /= 0) then
+                allocate (last(nm, size(rhs, 4)), residual(size(rhs, 4)), count_(size(rhs, 4)))
+                do
+                    call surface_gpu_solve(card, present(mean), rhs, x, last, tolerance, &
+                        merge(max_iterations, restart_max/2, accurate), count_, residual, stat)
+                    if (stat /= GPU_STALLED .or. accurate) exit
+                    iterations = iterations + sum(count_)
+                    accurate = .true.
+                    count_ = 0
+                    call prepare_card(stat)
+                    if (stat /= GPU_OK) exit
+                end do
+                iterations = iterations + sum(count_)
+                stat = card_status(stat)
+                if (present(mean)) mean = last
+            else
+                do j = 1, size(rhs, 4)
+                    if (present(mean)) then
+                        call solve(rhs(:, :, :, j), one, its, stat, mean(:, j))
+                    else
+                        call solve(rhs(:, :, :, j), one, its, stat)
+                    end if
+                    iterations = iterations + its
+                    if (stat /= SURFACE_OK) exit
+                    x(:, :, :, j) = one
+                end do
+            end if
+            if (stat /= SURFACE_OK) status = stat
+        end subroutine solve_all
+
+        subroutine solve_one(rhs, x, stat)
+            real(dp), intent(in) :: rhs(:, 0:, :)
+            real(dp), allocatable, intent(inout) :: x(:, :, :)
+            integer, intent(out) :: stat
+            real(dp), allocatable :: all_x(:, :, :, :)
+            call solve_all(reshape(rhs, [n, lmax + 1, nm, 1]), all_x, stat)
+            x = reshape(all_x, [n, lmax + 1, nm])
+        end subroutine solve_one
 
         !> FGMRES on the bordered operator: unknowns h(n, 0:lmax, nm) and the
         !> density sources mu(nm). With mean the transposed system, whose last unknowns it returns.

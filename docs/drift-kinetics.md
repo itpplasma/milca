@@ -251,7 +251,7 @@ residual that the first one leaves, z = P_1 r, then z + P_2 (r - A z). On a W7-X
 surface at 3 keV with electric field this takes 64 iterations, the modes alone
 stagnate and the nodes alone take 950. The cost per iteration is the memory
 traffic of the preconditioner (about 6 n^2 values per degree and mode per
-application).
+application). The same system on a GPU: [below](#a-surface-on-the-gpu).
 
 Reference checks of the 3D surface operator:
 
@@ -384,6 +384,44 @@ values in W7-X agree within 1.2 %. `surface_gradients` is therefore the one to u
   ([ambipolar field](ambipolar-electric-field.md)).
 - \(\iota\) is independent here. In an equilibrium it also moves the Boozer angles, which the map to \(b(\theta,\zeta)\) contains.
 - Derivatives in densities and temperatures at fixed gradients are missing, as they change the collisions.
+
+#### A surface on the GPU
+
+`surface_transport(..., gpu=surface_device_t(bits=32))` solves the same discrete equation to the same residual on one GPU, for values,
+tangents and transposed solutions. In the programs: `options%gpu%bits = 32`. It needs a build with `MILCA_ENABLE_CUDA`. The card gets
+the arrays of the discrete operator from the host, no formula of the plasma is written a second time.
+
+**Where the time goes.** On the CPU more than two thirds of a run are the triangular solves of the preconditioner. They read every
+stored matrix once per iteration and right-hand side, so the bandwidth of the memory sets their time and more threads help little. On
+the card
+
+1. the preconditioner keeps the inverse of each Schur complement in the degree \(l\),
+
+\[ S_l=D_l-U_lS_{l+1}^{-1}L_{l+1}, \tag{G1} \]
+
+   \(D_l\) collisions, electric drift and the constraint of the density, \(U_l\), \(L_l\) streaming and mirror force between
+   neighbouring degrees. That is \(n^2\) numbers for \(n\) surface points, in single precision a quarter of the memory of the
+   factors on the CPU. \(U_l\), \(L_l\) act as derivatives along \(\theta\) and \(\zeta\) and are not stored;
+2. all drives, and then all transposed right-hand sides, iterate together, so that one pass through the memory serves all;
+3. matrices that do not fit stay in the memory of the host and are copied ahead while the card multiplies.
+
+| Number | Value |
+|---|---|
+| memory of the matrices, \(n_l\) Legendre polynomials, \(n_m\) speed nodes of all species, two preconditioners | \(8\,n^2n_ln_m\) bytes |
+| operations of the elimination | \(\approx 4\,n^3n_ln_m\) |
+
+**Precision.** The Krylov vectors, the operator and the residual that decides are in double precision, and only the preconditioner is
+rounded. At low collisionality the numbers in (G1) span a range of (streaming/collision rate)², which single precision does not hold.
+The preconditioner therefore gets larger collision rates at \(l>0\), by 3e-3 of the largest streaming factor. The solution does not
+depend on it, only the number of iterations. If the iteration stalls, the elimination is repeated in double precision with 1e-3.
+`bits = 64` keeps everything in double precision without this term.
+
+**Checks** (`dk_surface_gpu_*`, field without symmetry, with and without electric field): transport matrix, its derivative
+in the electric field and transposed solutions agree with the CPU within 4e-9 in single and 2e-9 in double precision, at a residual
+of 1e-10, also with most matrices in the memory of the host. Three stellarators with time, memory and other codes:
+[benchmark](../benchmarks/neoclassical-surfaces/README.md#gpu).
+
+**Limits.** One card. Not with `full_local_electric`. The moment form, `dk_mono` and the axisymmetric solvers stay on the CPU.
 
 #### Effective ripple
 
@@ -1057,8 +1095,7 @@ Data layout for batched or GPU execution: the blocks are dense, contiguous
 n_theta x n_theta arrays indexed by l, and the factorisation is a sequence of
 small dense LU and triangular solves per l. Energy nodes, species and toroidal
 harmonics give independent block systems of the same shape, solved as one
-batch. A port waits for a profile of the full operator and must beat the CPU
-at matched accuracy.
+batch. The full operator uses this on a [GPU](#a-surface-on-the-gpu).
 
 ### Orbit-class spectral elements (`dk_hp`)
 

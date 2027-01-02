@@ -42,7 +42,7 @@ module milca_dk_mono
     public :: mono_point_t, mono_factor_t, mono_factor, mono_solve, mono_apply, mono_drives
     public :: mono_solve_transpose
     public :: mono_coupling, mono_coefficients_3d, mono_surface_operators
-    public :: mono_surface_point, mono_factor_rates
+    public :: mono_surface_point, mono_factor_rates, mono_degrees
     integer, parameter, public :: MONO_OK = 0, MONO_BAD_INPUT = 1, &
         MONO_SINGULAR = 2
 
@@ -71,12 +71,14 @@ module milca_dk_mono
     !> and the LU of the bordered l = 0 system.
     type :: mono_factor_t
         integer :: n = 0, lmax = 0
-        integer, private :: ntheta = 0, nzeta = 0
+        integer :: ntheta = 0, nzeta = 0
         real(dp) :: nu = 0
         real(dp) :: omega_e = 0
         real(dp), allocatable :: d(:, :), s_lu(:, :, :), y(:, :, :), border_lu(:, :)
         real(dp), allocatable :: exb(:, :)
-        real(dp), allocatable, private :: dtheta(:, :), dzeta(:, :)
+        !> d = I x dtheta + dzeta x I, exb = advection (I x dtheta + drift_zeta dzeta x I)
+        real(dp), allocatable :: dtheta(:, :), dzeta(:, :), advection(:)
+        real(dp) :: drift_zeta = 0
         integer, allocatable :: s_piv(:, :), border_piv(:)
         type(mono_point_t) :: p
     end type
@@ -384,7 +386,7 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: omega_e
         real(dp), allocatable :: bv(:), b_par(:), b_drift(:), weight(:), scratch(:, :)
-        real(dp), allocatable :: d_perp(:, :), advection(:)
+        real(dp), allocatable :: d_perp(:, :)
         integer :: n
 
         status = MONO_BAD_INPUT
@@ -414,9 +416,10 @@ contains
         f%p%weight = weight/f%p%weight_sum
         if (present(omega_e)) then
             f%omega_e = omega_e
-            allocate (advection(n), f%exb(n, n))
-            call dk_mono_exb_point(bv, real(n, dp)/f%p%weight_sum, 1.0_dp, advection)
-            f%exb = spread(advection, 2, n)*d_perp
+            allocate (f%advection(n), f%exb(n, n))
+            call dk_mono_exb_point(bv, real(n, dp)/f%p%weight_sum, 1.0_dp, f%advection)
+            f%exb = spread(f%advection, 2, n)*d_perp
+            f%drift_zeta = -i_over_g/q
         end if
     end subroutine mono_surface_point
 
@@ -651,17 +654,28 @@ contains
         end do
     end function apply_operator
 
+    !> Factors of stream D and of mirror in row l, for x_{l-1} (lower) and x_{l+1} (upper)
+    elemental subroutine mono_degrees(l, lower_stream, lower_mirror, upper_stream, upper_mirror)
+        integer, intent(in) :: l
+        real(dp), intent(out) :: lower_stream, lower_mirror, upper_stream, upper_mirror
+        lower_stream = l/real(2*l - 1, dp)
+        lower_mirror = (l - 1)*l/real(2*l - 1, dp)
+        upper_stream = (l + 1)/real(2*l + 3, dp)
+        upper_mirror = -(l + 1)*(l + 2)/real(2*l + 3, dp)
+    end subroutine mono_degrees
+
     !> Coefficient of x_{l+1} in row l: xi P_{l+1} and (1 - xi^2) P'_{l+1}
     !> have P_l components (l + 1)/(2l + 3) and (l + 1)(l + 2)/(2l + 3).
     pure function upper(d, p, l) result(m)
         real(dp), intent(in) :: d(:, :)
         type(mono_point_t), intent(in) :: p
         integer, intent(in) :: l
-        real(dp) :: m(size(d, 1), size(d, 1))
+        real(dp) :: m(size(d, 1), size(d, 1)), stream, mirror, unused(2)
         integer :: i
+        call mono_degrees(l, unused(1), unused(2), stream, mirror)
         do i = 1, size(d, 1)
-            m(:, i) = (p%stream*(l + 1)/real(2*l + 3, dp))*d(:, i)
-            m(i, i) = m(i, i) - p%mirror(i)*(l + 1)*(l + 2)/real(2*l + 3, dp)
+            m(:, i) = p%stream*stream*d(:, i)
+            m(i, i) = m(i, i) + p%mirror(i)*mirror
         end do
     end function upper
 
@@ -671,11 +685,12 @@ contains
         real(dp), intent(in) :: d(:, :)
         type(mono_point_t), intent(in) :: p
         integer, intent(in) :: l
-        real(dp) :: m(size(d, 1), size(d, 1))
+        real(dp) :: m(size(d, 1), size(d, 1)), stream, mirror, unused(2)
         integer :: i
+        call mono_degrees(l, stream, mirror, unused(1), unused(2))
         do i = 1, size(d, 1)
-            m(:, i) = (p%stream*l/real(2*l - 1, dp))*d(:, i)
-            m(i, i) = m(i, i) + p%mirror(i)*(l - 1)*l/real(2*l - 1, dp)
+            m(:, i) = p%stream*stream*d(:, i)
+            m(i, i) = m(i, i) + p%mirror(i)*mirror
         end do
     end function lower
 
